@@ -30,6 +30,24 @@ sudo -u "$APP_USER" git config --global --add safe.directory "$APP_DIR" 2>/dev/n
 sudo -u "$APP_USER" git -C "$APP_DIR" fetch origin "$BRANCH"
 sudo -u "$APP_USER" git -C "$APP_DIR" reset --hard "origin/$BRANCH"
 
+# 2G VPS: Nuxt/Vite build OOMs without swap / headroom.
+if [[ ! -s /swapfile ]]; then
+  echo "Creating /swapfile (2G) for build headroom"
+  fallocate -l 2G /swapfile || dd if=/dev/zero of=/swapfile bs=1M count=2048
+  chmod 600 /swapfile
+  mkswap /swapfile
+  swapon /swapfile
+  grep -q '^/swapfile ' /etc/fstab || echo '/swapfile none swap sw 0 0' >>/etc/fstab
+elif ! swapon --show | grep -q .; then
+  swapon /swapfile || true
+fi
+
+WARPED=0
+if systemctl is-active --quiet warp-svc 2>/dev/null; then
+  systemctl stop warp-svc || true
+  WARPED=1
+fi
+
 sudo -u "$APP_USER" bash -lc "
   set -euo pipefail
   cd '$APP_DIR'
@@ -37,12 +55,17 @@ sudo -u "$APP_USER" bash -lc "
   source '$ENV_FILE'
   set +a
   export NODE_ENV=production
+  export NODE_OPTIONS=\"\${NODE_OPTIONS:---max-old-space-size=1536}\"
   export NUXT_PUBLIC_WEB_APP_URL=\"\${NUXT_PUBLIC_WEB_APP_URL:-https://cof-board.com}\"
   npm ci
   npm run build
   cd .output/server
   npm install --omit=dev --no-audit --no-fund
 "
+
+if [[ "$WARPED" -eq 1 ]]; then
+  systemctl start warp-svc || true
+fi
 
 systemctl restart cof-board
 sleep 2
