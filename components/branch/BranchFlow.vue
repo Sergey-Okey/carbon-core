@@ -179,7 +179,7 @@ const boardSearchActiveId = ref<string | null>(null)
 const searchMatchIndex = ref(0)
 const defaultEdgeOptions = computed(() => ({
   type: 'default',
-  pathOptions: { curvature: 0.35 },
+  pathOptions: { curvature: 0.2 },
   animated: false,
   style: { stroke: 'var(--dim)', strokeWidth: 1.35 },
 }))

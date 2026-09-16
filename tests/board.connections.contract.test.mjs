@@ -48,11 +48,11 @@ test('board edges use bezier curves instead of sharp smoothstep elbows', async (
   const layout = await read('composables/useAutoLayout.ts')
 
   assert.match(store, /type: 'default'/)
-  assert.match(store, /curvature: 0\.35/)
+  assert.match(store, /curvature: 0\.2/)
   assert.doesNotMatch(store, /smoothstep/)
   assert.match(flow, /type: 'default'/)
   assert.match(flow, /connection-line-type="default"/)
-  assert.match(flow, /curvature: 0\.35/)
+  assert.match(flow, /curvature: 0\.2/)
   assert.doesNotMatch(flow, /smoothstep/)
   assert.match(demo, /type: 'default'/)
   assert.doesNotMatch(demo, /smoothstep/)

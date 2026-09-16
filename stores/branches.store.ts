@@ -7,7 +7,7 @@ import { useTasksStore } from './tasks.store'
 import { accessAwareStorage } from '~/utils/accessStorage'
 
 const edgeStyle = { stroke: 'var(--dim)', strokeWidth: 1.35 }
-const edgePathOptions = { curvature: 0.35 }
+const edgePathOptions = { curvature: 0.2 }
 const defaultMarkerColor = '#d6d6d6'
 
 type PortSide = 'top' | 'right' | 'bottom' | 'left'
