@@ -6,8 +6,8 @@ import type { Branch, BranchId, Milestone } from '~/types/branch.types'
 import { useTasksStore } from './tasks.store'
 import { accessAwareStorage } from '~/utils/accessStorage'
 
-const edgeStyle = { stroke: 'var(--dim)', strokeWidth: 1.15 }
-const edgePathOptions = { borderRadius: 16, offset: 10 }
+const edgeStyle = { stroke: 'var(--dim)', strokeWidth: 1.35 }
+const edgePathOptions = { curvature: 0.35 }
 const defaultMarkerColor = '#d6d6d6'
 
 type PortSide = 'top' | 'right' | 'bottom' | 'left'
@@ -53,7 +53,7 @@ function createEdge(
     target,
     sourceHandle: sourceHandle || sourcePort(source),
     targetHandle: targetHandle || targetPort(target),
-    type: 'smoothstep',
+    type: 'default',
     pathOptions: edgePathOptions,
     animated: false,
     style: edgeStyle,
@@ -190,7 +190,7 @@ export const useBranchesStore = defineStore(
           ...next,
           sourceHandle: sourcePort(next.source, side),
           targetHandle: targetPort(next.target, oppositePortSide(side)),
-          type: next.type || 'smoothstep',
+          type: 'default',
           pathOptions: edgePathOptions,
           style: edgeStyle,
         } as Edge
@@ -200,7 +200,7 @@ export const useBranchesStore = defineStore(
         ...next,
         sourceHandle: next.sourceHandle || sourcePort(next.source),
         targetHandle: next.targetHandle || targetPort(next.target),
-        type: next.type || 'smoothstep',
+        type: 'default',
         pathOptions: edgePathOptions,
         style: edgeStyle,
       } as Edge
@@ -771,7 +771,11 @@ export const useBranchesStore = defineStore(
       return findBranchByMilestone(nodeId)?.id ?? null
     }
 
-    function canConnectNodes(sourceId: string, targetId: string): BoardActionResult {
+    function canConnectNodes(
+      sourceId: string,
+      targetId: string,
+      options: { allowExisting?: boolean } = {}
+    ): BoardActionResult {
       if (sourceId === targetId) {
         return { ok: false, reason: 'Нельзя связать узел с самим собой' }
       }
@@ -782,6 +786,7 @@ export const useBranchesStore = defineStore(
         return { ok: false, reason: 'Узел связи не найден' }
       }
       if (
+        !options.allowExisting &&
         edges.value.some(
           (edge) => edge.source === sourceId && edge.target === targetId
         )

@@ -76,6 +76,12 @@
                   <span class="task-picker__title">{{ task.title }}</span>
                   <span v-if="task.meta" class="task-picker__hint">{{ task.meta }}</span>
                 </span>
+                <span
+                  v-if="showType"
+                  class="task-picker__mark"
+                  :class="task.type"
+                  :aria-label="TYPE_GROUP_LABELS[task.type]"
+                >{{ typeLetter(task.type) }}</span>
               </button>
             </section>
           </div>
@@ -217,6 +223,18 @@ const triggerLabel = computed(() => {
   if (!count) return 'Выбрать задачи'
   return `Выбрано: ${count}`
 })
+
+function typeLetter(type: TaskType) {
+  const map: Partial<Record<TaskType, string>> = {
+    HABIT: 'П',
+    TASK_DAY: 'Д',
+    TASK_WEEK: 'Н',
+    TASK_MONTH: 'М',
+    TASK_YEAR: 'Г',
+    PURCHASE: 'К',
+  }
+  return map[type] || type.charAt(0).toUpperCase()
+}
 
 function optionId(id: string) {
   return `board-task-${id}`
@@ -426,7 +444,7 @@ onBeforeUnmount(() => {
 .task-picker__option {
   @include nest-item;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-2);
   width: 100%;
@@ -468,6 +486,22 @@ onBeforeUnmount(() => {
     background: var(--color-accent);
     box-shadow: inset 0 0 0 2px var(--color-surface-1);
   }
+}
+
+.task-picker__mark {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--space-5);
+  height: var(--space-5);
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--color-text-muted) 16%, transparent);
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  line-height: 1;
+  letter-spacing: 0;
 }
 
 .task-picker__copy {

@@ -86,11 +86,11 @@ test('pomodoro keeps custom durations and a horizon task', async () => {
   assert.match(panel, /task\.type\.startsWith\('TASK_'\)/)
 })
 
-test('focus today widget stays a compact 300-500px column', async () => {
+test('focus today widget stays a 300px column', async () => {
   const panel = await read('components/focus/FocusPanel.vue')
   assert.match(panel, /class="today-shell"/)
-  assert.match(panel, /minmax\(300px, 500px\)/)
-  assert.match(panel, /max-width: 500px/)
+  assert.match(panel, /grid-template-columns: 300px minmax\(0, 1fr\) minmax\(0, 1fr\)/)
+  assert.match(panel, /max-width: 300px/)
 })
 
 test('board fit view uses the last touched branch and its stages', async () => {

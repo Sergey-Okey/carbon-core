@@ -436,7 +436,7 @@ onBeforeUnmount(() => {
 
 .focus-grid {
   display: grid;
-  grid-template-columns: minmax(300px, 500px) minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: 300px minmax(0, 1fr) minmax(0, 1fr);
   grid-auto-flow: dense;
   gap: var(--space-4);
   width: 100%;
@@ -453,8 +453,13 @@ onBeforeUnmount(() => {
   }
 
   :deep(.today-shell) {
-    width: 100%;
-    max-width: 500px;
+    width: 300px;
+    max-width: 300px;
+
+    .widget-shell__body {
+      flex: 1 1 auto;
+      min-height: 0;
+    }
   }
 }
 
@@ -731,6 +736,7 @@ onBeforeUnmount(() => {
   flex-direction: column;
   gap: var(--space-4);
   min-height: 0;
+  height: 100%;
   width: 100%;
 }
 
@@ -744,11 +750,11 @@ onBeforeUnmount(() => {
   strong {
     color: var(--color-text-primary);
     font-family: 'Space Grotesk', var(--font-sans);
-    font-size: clamp(2rem, 5vw, 2.6rem);
+    font-size: clamp(3.2rem, 22vw, 4.4rem);
     font-weight: var(--weight-bold);
     font-variant-numeric: tabular-nums;
-    letter-spacing: -0.05em;
-    line-height: 0.95;
+    letter-spacing: -0.06em;
+    line-height: 0.9;
   }
 
   span {
@@ -761,6 +767,7 @@ onBeforeUnmount(() => {
 .today-progress {
   display: grid;
   gap: var(--space-2);
+  margin-top: auto;
 }
 
 .today-progress__meta {
@@ -825,7 +832,7 @@ onBeforeUnmount(() => {
 @media (max-width: 1100px) {
   .focus-grid {
     gap: var(--space-3);
-    grid-template-columns: minmax(280px, 360px) minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: 300px minmax(0, 1fr) minmax(0, 1fr);
 
     :deep(.widget-shell.span-4) {
       grid-column: auto;
@@ -852,6 +859,7 @@ onBeforeUnmount(() => {
     }
 
     :deep(.today-shell) {
+      width: 100%;
       max-width: none;
     }
   }

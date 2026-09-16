@@ -544,7 +544,7 @@ export function useAutoLayout() {
       ...edge,
       sourceHandle: sourcePortId(edge.source, sourceSide),
       targetHandle: targetPortId(edge.target, targetSide),
-      type: edge.type || 'smoothstep',
+      type: 'default',
     }))
 
     return { nodes: layoutedNodes, edges: syncedEdges }

@@ -12,7 +12,7 @@ import {
   accessAwareStorage,
 } from '~/utils/accessStorage'
 
-const edgeStyle = { stroke: 'var(--dim)', strokeWidth: 1.15 }
+const edgeStyle = { stroke: 'var(--dim)', strokeWidth: 1.35 }
 const DEMO_BRANCH_IDS = ['COF'] as const
 const COL = 340
 const ROW = 156
@@ -219,8 +219,8 @@ function buildDemoEdges(): Edge[] {
     target,
     sourceHandle: `source-right-${source}`,
     targetHandle: `source-left-${target}`,
-    type: 'smoothstep',
-    pathOptions: { borderRadius: 16, offset: 10 },
+    type: 'default',
+    pathOptions: { curvature: 0.35 },
     animated: false,
     style: edgeStyle,
   }))

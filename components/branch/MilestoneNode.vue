@@ -550,33 +550,30 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
   .handle {
     z-index: 12;
     overflow: visible !important;
-    width: 28px !important;
-    height: 28px !important;
-    min-width: 28px !important;
-    min-height: 28px !important;
+    width: 8px !important;
+    height: 8px !important;
+    min-width: 8px !important;
+    min-height: 8px !important;
     border: none !important;
-    border-radius: 50% !important;
-    background: transparent !important;
+    border-radius: 999px !important;
+    background: var(--node-handle-color) !important;
     box-shadow: none !important;
     outline: none;
     cursor: crosshair;
     pointer-events: auto !important;
+    opacity: 0.45;
     transition: opacity 120ms ease;
 
-    &::after {
+    &::before {
       content: '';
       position: absolute;
       top: 50%;
       left: 50%;
-      width: 8px !important;
-      height: 8px !important;
-      border: none;
-      border-radius: 50%;
-      background: var(--node-handle-color) !important;
-      opacity: 0.45;
+      width: 28px;
+      height: 28px;
+      border-radius: 999px;
       transform: translate(-50%, -50%);
-      box-shadow: none;
-      pointer-events: none;
+      pointer-events: auto;
     }
   }
 
@@ -585,32 +582,29 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
   .handle:active,
   .handle.connecting {
     box-shadow: none !important;
-
-    &::after {
-      opacity: 1;
-    }
+    opacity: 1;
   }
 
   .handle-top,
   .handle-top:hover,
   .handle-top:active,
   .handle-top.connecting {
-    top: 0 !important;
+    top: -6px !important;
     left: 50% !important;
     right: auto !important;
     bottom: auto !important;
-    transform: translate(-50%, -50%) !important;
+    transform: translateX(-50%) !important;
   }
 
   .handle-bottom,
   .handle-bottom:hover,
   .handle-bottom:active,
   .handle-bottom.connecting {
-    bottom: 0 !important;
+    bottom: -6px !important;
     left: 50% !important;
     top: auto !important;
     right: auto !important;
-    transform: translate(-50%, 50%) !important;
+    transform: translateX(-50%) !important;
   }
 
   .handle-left,
@@ -618,10 +612,10 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
   .handle-left:active,
   .handle-left.connecting {
     top: 50% !important;
-    left: 0 !important;
+    left: -6px !important;
     right: auto !important;
     bottom: auto !important;
-    transform: translate(-50%, -50%) !important;
+    transform: translateY(-50%) !important;
   }
 
   .handle-right,
@@ -629,14 +623,14 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
   .handle-right:active,
   .handle-right.connecting {
     top: 50% !important;
-    right: 0 !important;
+    right: -6px !important;
     left: auto !important;
     bottom: auto !important;
-    transform: translate(50%, -50%) !important;
+    transform: translateY(-50%) !important;
   }
 
-  &:hover .handle::after,
-  &.selected .handle::after {
+  &:hover .handle,
+  &.selected .handle {
     opacity: 1;
   }
 }

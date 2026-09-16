@@ -20,15 +20,10 @@
             <Check :size="14" />
           </button>
           <span
-            v-if="archived"
-            class="task-type is-archive"
-            aria-label="Архив"
-          >А</span>
-          <span
-            v-else-if="task.type !== 'HABIT'"
+            v-if="task.type !== 'HABIT'"
             class="task-type"
-            :class="task.type"
-            :aria-label="typeTitle"
+            :class="[task.type, { 'is-archive': archived }]"
+            :aria-label="archived ? `Архив · ${typeTitle}` : typeTitle"
           >{{ typeLabel }}</span>
         </div>
       </div>
@@ -46,6 +41,7 @@
       >
         <div
           v-if="
+            archived ||
             task.type === 'HABIT' ||
             linkedBranches.length ||
             taskTags.length ||
@@ -108,7 +104,7 @@
               <ChevronRight :size="14" />
             </button>
           </div>
-          <p v-else-if="task.type === 'HABIT'" class="meta-placeholder">Нет тегов</p>
+          <p v-else-if="task.type === 'HABIT' || archived" class="meta-placeholder">Нет тегов</p>
         </div>
 
         <div class="actions">
@@ -132,12 +128,21 @@
                 :key="horizon.type"
                 type="button"
                 class="archive-move__dot"
+                :class="{ 'is-current': horizon.type === task.type }"
                 :disabled="horizon.disabled"
                 :aria-label="horizon.aria"
                 :data-tooltip="horizon.tooltip"
                 @click.stop="emit('move', task.id, horizon.type)"
               >{{ horizon.letter }}</button>
             </div>
+            <button
+              class="restore-btn"
+              aria-label="Вернуть в горизонт"
+              :data-tooltip="'Вернуть в ' + typeTitle.toLowerCase()"
+              @click.stop="emit('restore', task.id)"
+            >
+              <RotateCcw :size="16" />
+            </button>
             <button class="edit-btn" aria-label="Редактировать" @click.stop="emit('edit', task)">
               <Edit :size="16" />
             </button>
@@ -590,6 +595,11 @@ h4 {
     color: var(--color-text-muted);
     cursor: not-allowed;
     opacity: 0.45;
+  }
+
+  &.is-current:not(:disabled) {
+    background: color-mix(in srgb, var(--color-accent) 22%, transparent);
+    color: var(--color-text-primary);
   }
 }
 

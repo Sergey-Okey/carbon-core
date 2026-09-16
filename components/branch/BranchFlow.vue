@@ -48,6 +48,7 @@
       :snap-to-grid="true"
       :snap-grid="[20, 20]"
       :connection-mode="ConnectionMode.Loose"
+      connection-line-type="default"
       :pan-on-drag="[0, 1, 2]"
       :selection-on-drag="false"
       :select-nodes-on-drag="false"
@@ -177,10 +178,10 @@ const boardSearchQuery = ref('')
 const boardSearchActiveId = ref<string | null>(null)
 const searchMatchIndex = ref(0)
 const defaultEdgeOptions = computed(() => ({
-  type: 'smoothstep',
-  pathOptions: { borderRadius: 16, offset: 10 },
+  type: 'default',
+  pathOptions: { curvature: 0.35 },
   animated: false,
-  style: { stroke: 'var(--dim)', strokeWidth: 1.15 },
+  style: { stroke: 'var(--dim)', strokeWidth: 1.35 },
 }))
 
 const history = ref<{ branches: Branch[]; edges: Edge[] }[]>([])
@@ -282,7 +283,11 @@ function isValidConnection(connection: Connection) {
   if (!connection.source || !connection.target) return false
   const normalized = normalizeConnection(connection)
   if (!normalized.source || !normalized.target) return false
-  return branchesStore.canConnectNodes(normalized.source, normalized.target).ok
+  // Vue Flow also runs this when ingesting v-model edges. Rejecting
+  // already-stored pairs would drop every demo/user connection from the canvas.
+  return branchesStore.canConnectNodes(normalized.source, normalized.target, {
+    allowExisting: true,
+  }).ok
 }
 
 function moveSelectedMilestone(branchId: string) {
@@ -422,8 +427,8 @@ function syncNodesAndEdges() {
         ({
           ...baseEdgeOptions,
           ...edge,
+          type: baseEdgeOptions.type,
           pathOptions: {
-            ...((edge as Edge & { pathOptions?: typeof baseEdgeOptions.pathOptions }).pathOptions || {}),
             ...baseEdgeOptions.pathOptions,
           },
           style: {
@@ -1068,7 +1073,7 @@ onUnmounted(() => {
 })
 
 watch(
-  () => [branchesStore.branches, branchesStore.edges],
+  () => [branchesStore.branches, branchesStore.edges, defaultEdgeOptions.value],
   () => syncNodesAndEdges(),
   { immediate: true, deep: true }
 )
@@ -1162,9 +1167,10 @@ watch(
   box-shadow: none !important;
 }
 
-:deep(.vue-flow__edge-path) {
+:deep(.vue-flow__edge-path),
+:deep(.vue-flow__connection-path) {
   stroke: var(--dim);
-  stroke-width: 1.15;
+  stroke-width: 1.35;
   stroke-linecap: round;
   stroke-linejoin: round;
 }

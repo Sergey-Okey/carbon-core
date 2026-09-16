@@ -182,12 +182,14 @@ function handleQuickTask(data: TaskFormData) {
 
 .visual-row {
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) 1px minmax(180px, 0.65fr);
+  grid-template-columns: minmax(0, 1fr) 1px max-content;
   align-items: start;
   column-gap: var(--space-4);
 
   > :last-child {
     grid-column: 3;
+    width: max-content;
+    max-width: 100%;
   }
 
   &::after {
@@ -220,6 +222,8 @@ function handleQuickTask(data: TaskFormData) {
     > :last-child {
       grid-column: 1;
       grid-row: 3;
+      width: auto;
+      max-width: 100%;
     }
 
     &::after {

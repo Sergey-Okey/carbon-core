@@ -17,18 +17,6 @@
             <em v-if="!compact">{{ colorCaption }}</em>
           </span>
         </button>
-        <div v-if="!compact && savedColors.length" class="quick-strip" aria-label="Быстрые цвета">
-          <button
-            v-for="color in savedColors"
-            :key="color"
-            type="button"
-            class="quick-dot"
-            :class="{ active: normalizeColor(modelValue) === normalizeColor(color) }"
-            :style="{ '--custom-color': color }"
-            :aria-label="color"
-            @click="emit('update:modelValue', color)"
-          />
-        </div>
         <button
           v-if="!compact"
           type="button"
@@ -39,6 +27,18 @@
         >
           <Bookmark :size="15" :stroke-width="2.2" />
         </button>
+      </div>
+      <div v-if="!compact && savedColors.length" class="quick-strip" aria-label="Быстрые цвета">
+        <button
+          v-for="color in savedColors"
+          :key="color"
+          type="button"
+          class="quick-dot"
+          :class="{ active: normalizeColor(modelValue) === normalizeColor(color) }"
+          :style="{ '--custom-color': color }"
+          :aria-label="color"
+          @click="emit('update:modelValue', color)"
+        />
       </div>
     </div>
 
@@ -411,7 +411,8 @@ function apply() {
 
 <style scoped lang="scss">
 .custom-color-picker {
-  display: inline-flex;
+  display: flex;
+  width: auto;
   min-width: 0;
   max-width: 100%;
 
@@ -427,21 +428,27 @@ function apply() {
 
 .color-picker-stack {
   display: grid;
-  gap: var(--space-1);
-  min-width: 0;
+  justify-items: start;
+  gap: var(--space-2);
+  width: max-content;
   max-width: 100%;
+  min-width: 0;
 }
 
 .color-trigger-row {
   display: flex;
   align-items: center;
-  gap: var(--space-1);
+  justify-content: flex-start;
+  gap: var(--space-2);
   min-width: 0;
+  width: max-content;
+  max-width: 100%;
 }
 
 .compact .color-trigger-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  width: 100%;
 }
 
 .compact .color-picker-stack {
@@ -449,6 +456,14 @@ function apply() {
 }
 
 .inline {
+  .color-picker-stack {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    width: auto;
+  }
+
   .color-picker-stack,
   .color-trigger-row,
   .quick-strip {
@@ -457,7 +472,8 @@ function apply() {
   }
 
   .color-trigger-row {
-    flex-wrap: wrap;
+    width: auto;
+    flex: 0 0 auto;
     gap: var(--space-2);
   }
 
@@ -465,6 +481,7 @@ function apply() {
   .color-save {
     display: grid;
     place-items: center;
+    flex: 0 0 auto;
     width: 36px;
     height: 36px;
     min-height: 36px;
@@ -509,10 +526,11 @@ function apply() {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
+  flex: 0 1 auto;
   width: auto;
   min-width: 0;
-  height: 36px;
-  min-height: 36px;
+  height: 40px;
+  min-height: 40px;
   padding: 0;
 
   @media (hover: hover) and (pointer: fine) {
@@ -532,8 +550,8 @@ function apply() {
   display: grid;
   place-items: center;
   flex: 0 0 auto;
-  width: 36px;
-  height: 36px;
+  width: 40px;
+  height: 40px;
   color: var(--color-text-secondary);
 
   &:disabled {
@@ -562,6 +580,7 @@ function apply() {
   }
 
   em {
+    @include text-ellipsis;
     color: var(--color-text-muted);
     font-size: var(--text-xs);
     font-style: normal;
@@ -573,8 +592,8 @@ function apply() {
 .color-preview {
   display: inline-grid;
   place-items: center;
-  width: var(--space-7);
-  height: var(--space-7);
+  width: var(--space-8);
+  height: var(--space-8);
   border-radius: 10px;
   background: var(--custom-color);
   color: var(--custom-ink, #fff);
@@ -586,17 +605,17 @@ function apply() {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1);
-  width: 100%;
+  min-width: 0;
   min-height: 0;
 }
 
 .quick-dot {
-  width: var(--space-7);
-  height: var(--space-7);
+  width: var(--space-8);
+  height: var(--space-8);
   margin: 0;
   padding: 0;
   border: none;
-  border-radius: 8px;
+  border-radius: 10px;
   background: var(--custom-color);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-text-primary) 12%, transparent);
   cursor: pointer;

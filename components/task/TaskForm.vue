@@ -26,9 +26,9 @@
       <div
         v-if="form.type !== 'HABIT'"
         class="form-row"
-        :class="{ 'is-single': !(editing && !hideType) }"
+        :class="{ 'is-single': !showTypeField }"
       >
-        <AppFormField v-if="editing && !hideType" label="Тип">
+        <AppFormField v-if="showTypeField" label="Тип">
           <AppSelect v-model="form.type" :options="taskTypeOptions" />
         </AppFormField>
 
@@ -223,6 +223,13 @@ const form = reactive({
   tagIds: [] as string[],
   tags: [] as TaskTag[],
 })
+
+const showTypeField = computed(
+  () =>
+    form.type !== 'HABIT' &&
+    !props.hideType &&
+    (editing.value || props.allowArchive)
+)
 
 const allTags = computed<Tag[]>(() => tagsStore.tags)
 const availableTags = computed<Tag[]>(() =>
