@@ -408,7 +408,7 @@ function drawSmoothEdge(
     targetX: to.x,
     targetY: to.y,
     targetPosition: sideToPosition(targetSide),
-    curvature: 0.2,
+    curvature: 0.12,
   })
 
   ctx.save()
