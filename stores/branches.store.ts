@@ -17,7 +17,8 @@ function sourcePort(nodeId: string, side: PortSide = 'right') {
 }
 
 function targetPort(nodeId: string, side: PortSide = 'left') {
-  return sourcePort(nodeId, side)
+  // Loose mode: one source handle per side is both start and drop target.
+  return `source-${side}-${nodeId}`
 }
 
 function oppositePortSide(side: PortSide): PortSide {
@@ -30,6 +31,14 @@ function oppositePortSide(side: PortSide): PortSide {
 function dominantPortSide(dx: number, dy: number): PortSide {
   if (Math.abs(dx) >= Math.abs(dy)) return dx >= 0 ? 'right' : 'left'
   return dy >= 0 ? 'bottom' : 'top'
+}
+
+function isSourceHandle(handle?: string | null) {
+  return !!handle && handle.startsWith('source-')
+}
+
+function isTargetHandle(handle?: string | null) {
+  return !!handle && handle.startsWith('target-')
 }
 
 function createEdge(
@@ -136,31 +145,62 @@ export const useBranchesStore = defineStore(
     }
 
     function normalizeEdgePorts(edge: Edge, forceFromPositions = false): Edge {
-      const sourceSide = portSideFromHandle(edge.sourceHandle) || 'right'
-      const targetSide = portSideFromHandle(edge.targetHandle) || 'left'
-      const sourceCenter = getNodeCenter(edge.source)
-      const targetCenter = getNodeCenter(edge.target)
-      const canCompute = !!sourceCenter && !!targetCenter && forceFromPositions
+      let next = { ...edge }
+
+      if (isTargetHandle(next.sourceHandle)) {
+        next = {
+          ...next,
+          source: edge.target,
+          target: edge.source,
+          sourceHandle: edge.targetHandle,
+          targetHandle: edge.sourceHandle,
+        }
+      }
+
+      if (isSourceHandle(next.targetHandle) || isTargetHandle(next.targetHandle)) {
+        const side = portSideFromHandle(next.targetHandle) || 'left'
+        next = {
+          ...next,
+          targetHandle: targetPort(next.target, side),
+        }
+      }
+
+      if (isTargetHandle(next.sourceHandle)) {
+        const side = portSideFromHandle(next.sourceHandle) || 'right'
+        next = {
+          ...next,
+          sourceHandle: sourcePort(next.source, side),
+        }
+      }
+
+      const sourceCenter = getNodeCenter(next.source)
+      const targetCenter = getNodeCenter(next.target)
+      const canCompute =
+        !!sourceCenter &&
+        !!targetCenter &&
+        (forceFromPositions ||
+          !isSourceHandle(next.sourceHandle) ||
+          !isSourceHandle(next.targetHandle))
 
       if (canCompute && sourceCenter && targetCenter) {
         const dx = targetCenter.x - sourceCenter.x
         const dy = targetCenter.y - sourceCenter.y
         const side = dominantPortSide(dx, dy)
         return {
-          ...edge,
-          sourceHandle: sourcePort(edge.source, side),
-          targetHandle: sourcePort(edge.target, oppositePortSide(side)),
-          type: edge.type || 'smoothstep',
+          ...next,
+          sourceHandle: sourcePort(next.source, side),
+          targetHandle: targetPort(next.target, oppositePortSide(side)),
+          type: next.type || 'smoothstep',
           pathOptions: edgePathOptions,
           style: edgeStyle,
         } as Edge
       }
 
       return {
-        ...edge,
-        sourceHandle: sourcePort(edge.source, sourceSide),
-        targetHandle: sourcePort(edge.target, targetSide),
-        type: edge.type || 'smoothstep',
+        ...next,
+        sourceHandle: next.sourceHandle || sourcePort(next.source),
+        targetHandle: next.targetHandle || targetPort(next.target),
+        type: next.type || 'smoothstep',
         pathOptions: edgePathOptions,
         style: edgeStyle,
       } as Edge

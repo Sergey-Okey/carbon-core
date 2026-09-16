@@ -147,10 +147,10 @@ const nodeStyle = computed(() => ({
 }))
 
 const nodePorts = [
-  { side: 'top' as const, position: Position.Top },
-  { side: 'left' as const, position: Position.Left },
-  { side: 'right' as const, position: Position.Right },
-  { side: 'bottom' as const, position: Position.Bottom },
+  { side: 'top', position: Position.Top },
+  { side: 'left', position: Position.Left },
+  { side: 'right', position: Position.Right },
+  { side: 'bottom', position: Position.Bottom },
 ]
 
 const iconComponent = computed(() => {
@@ -606,6 +606,7 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
     outline: none;
     cursor: crosshair;
     pointer-events: auto !important;
+    transition: opacity 120ms ease;
 
     &::after {
       content: '';
@@ -626,7 +627,8 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
 
   .handle.connectionindicator,
   .handle:hover,
-  .handle:active {
+  .handle:active,
+  .handle.connecting {
     box-shadow: none !important;
 
     &::after {

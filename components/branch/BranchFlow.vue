@@ -53,7 +53,7 @@
       :select-nodes-on-drag="false"
       :multi-selection-key-code="['Control', 'Meta', 'Shift']"
       :zoom-on-scroll="true"
-      :connection-radius="80"
+      :connection-radius="72"
       :node-drag-threshold="8"
       :nodes-connectable="true"
       :fit-view-on-init="false"
