@@ -117,15 +117,26 @@
               hint="Минимум 8 символов"
               :error="fieldErrors.resetPassword || undefined"
             >
-              <AppInput
-                v-model="resetPassword"
-                type="password"
-                placeholder="Введите новый пароль"
-                autocomplete="new-password"
-                maxlength="128"
-                :invalid="Boolean(fieldErrors.resetPassword)"
-                @update:model-value="onResetPasswordInput"
-              />
+              <div class="password-field">
+                <AppInput
+                  v-model="resetPassword"
+                  :type="showResetPassword ? 'text' : 'password'"
+                  placeholder="Введите новый пароль"
+                  autocomplete="new-password"
+                  maxlength="128"
+                  :invalid="Boolean(fieldErrors.resetPassword)"
+                  @update:model-value="onResetPasswordInput"
+                />
+                <button
+                  type="button"
+                  class="password-toggle"
+                  :aria-label="showResetPassword ? 'Скрыть пароль' : 'Показать пароль'"
+                  @click="showResetPassword = !showResetPassword"
+                >
+                  <EyeOff v-if="showResetPassword" :size="16" />
+                  <Eye v-else :size="16" />
+                </button>
+              </div>
             </AppFormField>
             <p v-if="resetMessage" class="success-text">{{ resetMessage }}</p>
             <p v-if="error" class="error-text">{{ error }}</p>
@@ -151,11 +162,14 @@
             >
               <AppInput
                 v-model="resetEmail"
-                type="email"
+                type="text"
                 inputmode="email"
+                name="email"
                 placeholder="email@example.com"
-                autocomplete="email"
+                autocomplete="username"
                 maxlength="254"
+                spellcheck="false"
+                autocapitalize="none"
                 :invalid="Boolean(fieldErrors.resetEmail)"
                 @update:model-value="onResetEmailInput"
               />
@@ -202,12 +216,16 @@
 
             <AppFormField label="Email" :error="fieldErrors.email || undefined">
               <AppInput
+                :key="`email-${effectiveMode}`"
                 v-model="form.email"
-                type="email"
+                type="text"
                 inputmode="email"
+                name="email"
                 placeholder="email@example.com"
-                autocomplete="email"
+                autocomplete="username"
                 maxlength="254"
+                spellcheck="false"
+                autocapitalize="none"
                 :invalid="Boolean(fieldErrors.email)"
                 @update:model-value="onEmailInput"
               />
@@ -231,38 +249,62 @@
             </AppFormField>
 
             <div class="password-row">
-              <AppFormField
-                label="Пароль"
-                :error="fieldErrors.password || undefined"
-              >
-                <AppInput
-                  v-model="form.password"
-                  type="password"
-                  placeholder="Введите пароль"
-                  maxlength="128"
-                  :autocomplete="
-                    isRegister ? 'new-password' : 'current-password'
-                  "
-                  :invalid="Boolean(fieldErrors.password)"
-                  @update:model-value="onPasswordInput"
-                />
-              </AppFormField>
+                <AppFormField
+                  label="Пароль"
+                  :error="fieldErrors.password || undefined"
+                >
+                  <div class="password-field">
+                    <AppInput
+                      v-model="form.password"
+                      :type="showPassword ? 'text' : 'password'"
+                      placeholder="Введите пароль"
+                      maxlength="128"
+                      :autocomplete="
+                        isRegister ? 'new-password' : 'current-password'
+                      "
+                      :invalid="Boolean(fieldErrors.password)"
+                      @update:model-value="onPasswordInput"
+                    />
+                    <button
+                      type="button"
+                      class="password-toggle"
+                      :aria-label="showPassword ? 'Скрыть пароль' : 'Показать пароль'"
+                      @click="showPassword = !showPassword"
+                    >
+                      <EyeOff v-if="showPassword" :size="16" />
+                      <Eye v-else :size="16" />
+                    </button>
+                  </div>
+                </AppFormField>
 
-              <AppFormField
-                v-if="isRegister"
-                label="Подтвердите пароль"
-                :error="fieldErrors.passwordConfirm || undefined"
-              >
-                <AppInput
-                  v-model="form.passwordConfirm"
-                  type="password"
-                  placeholder="Повторите пароль"
-                  autocomplete="new-password"
-                  maxlength="128"
-                  :invalid="Boolean(fieldErrors.passwordConfirm)"
-                  @update:model-value="onPasswordConfirmInput"
-                />
-              </AppFormField>
+                <AppFormField
+                  v-if="isRegister"
+                  label="Подтвердите пароль"
+                  :error="fieldErrors.passwordConfirm || undefined"
+                >
+                  <div class="password-field">
+                    <AppInput
+                      v-model="form.passwordConfirm"
+                      :type="showPasswordConfirm ? 'text' : 'password'"
+                      placeholder="Повторите пароль"
+                      autocomplete="new-password"
+                      maxlength="128"
+                      :invalid="Boolean(fieldErrors.passwordConfirm)"
+                      @update:model-value="onPasswordConfirmInput"
+                    />
+                    <button
+                      type="button"
+                      class="password-toggle"
+                      :aria-label="
+                        showPasswordConfirm ? 'Скрыть пароль' : 'Показать пароль'
+                      "
+                      @click="showPasswordConfirm = !showPasswordConfirm"
+                    >
+                      <EyeOff v-if="showPasswordConfirm" :size="16" />
+                      <Eye v-else :size="16" />
+                    </button>
+                  </div>
+                </AppFormField>
             </div>
 
             <p v-if="isRegister" class="password-hint">
@@ -395,7 +437,7 @@
 
 <script setup lang="ts">
 import { useMediaQuery } from '@vueuse/core'
-import { ArrowLeft, Play } from 'lucide-vue-next'
+import { ArrowLeft, Eye, EyeOff, Play } from 'lucide-vue-next'
 import { resetDemoData } from '~/utils/accessStorage'
 import { seedDemoWorkspaceIfNeeded } from '~/utils/demoSeed'
 import {
@@ -500,6 +542,9 @@ const pendingVerification = reactive({ active: false, email: '', code: '' })
 const resetMode = ref(false)
 const resetEmail = ref('')
 const resetPassword = ref('')
+const showPassword = ref(false)
+const showPasswordConfirm = ref(false)
+const showResetPassword = ref(false)
 const resetMessage = ref('')
 const isRequestingReset = ref(false)
 const isConfirmingReset = ref(false)
@@ -1155,6 +1200,40 @@ async function submit() {
   display: grid;
   gap: var(--space-5);
   min-width: 0;
+}
+
+.password-field {
+  position: relative;
+  min-width: 0;
+
+  :deep(.app-input) {
+    padding-inline-end: var(--space-11);
+    -webkit-text-security: none;
+  }
+}
+
+.password-toggle {
+  position: absolute;
+  top: 50%;
+  right: var(--space-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--space-8);
+  height: var(--space-8);
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-muted);
+  transform: translateY(-50%);
+  cursor: pointer;
+}
+
+:deep(input[name='email']),
+:deep(input[autocomplete='username']) {
+  -webkit-text-security: none !important;
 }
 
 .verification-card {

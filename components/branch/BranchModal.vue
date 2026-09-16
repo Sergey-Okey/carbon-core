@@ -4,6 +4,7 @@
     as-form
     size="lg"
     allow-overflow
+    :close-on-backdrop="false"
     @close="emit('close')"
     @submit="handleSubmit"
   >
@@ -23,36 +24,18 @@
       </AppFormField>
 
       <AppFormField label="Описание" for-id="branch-description">
-        <AppInput
+        <AppNoteEditor
           id="branch-description"
+          ref="noteEditorRef"
           v-model="form.description"
-          multiline
+          label="Описание ветки"
           placeholder="Опишите направление..."
-          :rows="3"
         />
       </AppFormField>
 
       <div class="visual-row">
         <AppFormField label="Иконка">
-          <div class="icon-section">
-              <TransitionGroup name="reveal-item" tag="div" class="icons-grid">
-                <button
-                  v-for="icon in visibleIconOptions"
-                  :key="icon"
-                  type="button"
-                  class="icon-option"
-                  :class="{ active: form.icon === icon }"
-                  :aria-label="icon"
-                  @click="form.icon = icon"
-                >
-                  <component :is="iconComponent(icon)" :size="20" />
-                </button>
-              </TransitionGroup>
-              <button type="button" class="icons-toggle" @click="iconsExpanded = !iconsExpanded">
-                {{ iconsExpanded ? 'Скрыть иконки' : `Ещё ${iconOptions.length - 9}` }}
-                <ChevronDown :size="15" :class="{ rotated: iconsExpanded }" />
-              </button>
-          </div>
+          <AppIconPicker v-model="form.icon" />
         </AppFormField>
 
         <AppFormField label="Цвет маркера">
@@ -66,7 +49,7 @@
           :tasks="availableTasks"
           :elsewhere-ids="[...linkedTaskIds]"
           show-type
-          @create="showQuickTask = true"
+          @create="openQuickTask"
         />
       </AppFormField>
 
@@ -90,34 +73,9 @@
 </template>
 
 <script setup lang="ts">
-import {
-  Award,
-  Bell,
-  BookOpen,
-  Brain,
-  Briefcase,
-  CalendarDays,
-  ChevronDown,
-  Code,
-  Compass,
-  Dumbbell,
-  Flag,
-  FolderKanban,
-  GraduationCap,
-  Heart,
-  Home,
-  Lightbulb,
-  Map,
-  Plane,
-  Rocket,
-  Target,
-  TrendingUp,
-  Trophy,
-  Users,
-  WalletCards,
-} from 'lucide-vue-next'
 import type { Branch } from '~/types/branch.types'
 import type { TaskFormData } from '~/types/task.types'
+import { isBoardLinkableTask } from '~/utils/taskArchive'
 
 const props = defineProps<{ branch?: Branch | null }>()
 const emit = defineEmits<{
@@ -129,9 +87,10 @@ const emit = defineEmits<{
   (e: 'delete'): void
 }>()
 
-const iconsExpanded = ref(false)
 const nameTouched = ref(false)
 const showQuickTask = ref(false)
+const noteEditorRef = ref<{ flush?: () => void } | null>(null)
+let createFormHydrated = false
 const tasksStore = useTasksStore()
 const branchesStore = useBranchesStore()
 const linkedTaskIds = computed(() => {
@@ -148,62 +107,8 @@ const linkedTaskIds = computed(() => {
   return ids
 })
 const availableTasks = computed(() =>
-  tasksStore.tasks.filter((task) => !task.done && task.type !== 'HABIT' && task.type !== 'PURCHASE')
+  tasksStore.tasks.filter((task) => isBoardLinkableTask(task))
 )
-
-const iconOptions = [
-  'trending-up',
-  'dumbbell',
-  'brain',
-  'users',
-  'target',
-  'briefcase',
-  'heart',
-  'book-open',
-  'award',
-  'code',
-  'rocket',
-  'flag',
-  'compass',
-  'map',
-  'plane',
-  'home',
-  'graduation-cap',
-  'lightbulb',
-  'trophy',
-  'wallet-cards',
-  'folder-kanban',
-  'calendar-days',
-]
-const visibleIconOptions = computed(() => (iconsExpanded.value ? iconOptions : iconOptions.slice(0, 9)))
-
-const iconComponent = (name: string) => {
-  const map: Record<string, any> = {
-    'trending-up': TrendingUp,
-    dumbbell: Dumbbell,
-    brain: Brain,
-    users: Users,
-    target: Target,
-    briefcase: Briefcase,
-    heart: Heart,
-    'book-open': BookOpen,
-    award: Award,
-    code: Code,
-    rocket: Rocket,
-    flag: Flag,
-    compass: Compass,
-    map: Map,
-    plane: Plane,
-    home: Home,
-    'graduation-cap': GraduationCap,
-    lightbulb: Lightbulb,
-    trophy: Trophy,
-    'wallet-cards': WalletCards,
-    'folder-kanban': FolderKanban,
-    'calendar-days': CalendarDays,
-  }
-  return map[name] || Target
-}
 
 const canSubmit = computed(() => form.name.trim().length > 0)
 
@@ -216,27 +121,34 @@ const form = reactive({
 })
 
 watch(
-  () => props.branch,
-  (newBranch) => {
+  () => props.branch?.id,
+  () => {
+    if (!props.branch && createFormHydrated) return
+    createFormHydrated = !props.branch
     nameTouched.value = false
-    iconsExpanded.value = false
 
-    if (newBranch) {
-      form.name = newBranch.displayName
-      form.icon = newBranch.icon
-      form.description = newBranch.description || ''
-      form.markerColor = newBranch.markerColor || newBranch.backgroundColor || '#d6d6d6'
-        form.taskIds = [...(newBranch.directTaskIds || newBranch.taskIds || [])]
-    } else {
-      form.name = ''
-      form.icon = 'target'
-      form.description = ''
-      form.markerColor = '#d6d6d6'
-      form.taskIds = []
+    if (props.branch) {
+      form.name = props.branch.displayName
+      form.icon = props.branch.icon
+      form.description = props.branch.description || ''
+      form.markerColor = props.branch.markerColor || props.branch.backgroundColor || '#d6d6d6'
+      form.taskIds = [...(props.branch.directTaskIds || props.branch.taskIds || [])]
+      return
     }
+
+    form.name = ''
+    form.icon = 'target'
+    form.description = ''
+    form.markerColor = '#d6d6d6'
+    form.taskIds = []
   },
   { immediate: true }
 )
+
+function openQuickTask() {
+  noteEditorRef.value?.flush?.()
+  showQuickTask.value = true
+}
 
 function handleSubmit() {
   nameTouched.value = true
@@ -253,6 +165,7 @@ function handleQuickTask(data: TaskFormData) {
     targetTime: data.targetTime,
     tagIds: data.tagIds || [],
     tags: data.tags || [],
+    archivedAt: data.archivedAt,
   })
   if (!task) return
   form.taskIds.push(task.id)
@@ -287,85 +200,6 @@ function handleQuickTask(data: TaskFormData) {
   }
 }
 
-.icon-section {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.icons-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(var(--control-icon-size), 1fr));
-  align-items: center;
-  justify-items: center;
-  width: 100%;
-  gap: var(--space-1);
-}
-
-.icons-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  align-self: flex-start;
-  padding: var(--space-1) var(--space-2);
-  color: var(--dim);
-  font-size: var(--text-xs);
-  background: transparent;
-  border: var(--ui-border);
-  border-radius: var(--border-radius-pill);
-  cursor: pointer;
-  transition:
-    background 0.16s ease,
-    color 0.16s ease,
-    border-color 0.16s ease;
-
-  svg {
-    transition: transform var(--transition-standard);
-  }
-
-  .rotated {
-    transform: rotate(180deg);
-  }
-}
-
-.icon-option {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  justify-self: center;
-  width: var(--control-icon-size);
-  height: var(--control-icon-size);
-  min-width: var(--control-icon-size);
-  aspect-ratio: 1;
-  color: var(--dim);
-  background: transparent;
-  border: none;
-  border-radius: var(--border-radius-pill);
-  cursor: pointer;
-  transition:
-    color 0.16s ease,
-    background 0.16s ease,
-    border-color 0.16s ease,
-    transform 0.16s ease;
-
-  &:hover {
-    color: var(--text);
-    background: color-mix(in srgb, var(--accent) 8%, transparent);
-    transform: translateY(-1px);
-  }
-
-  &.active {
-    color: var(--bg);
-    background: var(--accent);
-  }
-
-  &.active:hover {
-    color: var(--bg);
-    background: var(--accent);
-  }
-}
-
 .footer-actions {
   display: flex;
   justify-content: flex-end;
@@ -373,37 +207,6 @@ function handleQuickTask(data: TaskFormData) {
   margin-left: auto;
 }
 
-.expand-enter-active,
-.expand-leave-active {
-  transition:
-    opacity 160ms ease,
-    transform 180ms cubic-bezier(0.2, 0, 0, 1);
-  will-change: opacity, transform;
-}
-
-.expand-enter-from,
-.expand-leave-to {
-  opacity: 0;
-  transform: translateY(-5px);
-}
-
-.reveal-item-enter-active,
-.reveal-item-leave-active,
-.reveal-item-move {
-  transition:
-    opacity 0.16s ease,
-    transform 0.18s ease;
-}
-
-.reveal-item-enter-from,
-.reveal-item-leave-to {
-  opacity: 0;
-  transform: translateY(-5px) scale(0.88);
-}
-
-.reveal-item-leave-active {
-  position: absolute;
-}
 @media (max-width: 640px) {
   .board-form {
     gap: var(--space-3);
@@ -427,18 +230,6 @@ function handleQuickTask(data: TaskFormData) {
     }
   }
 
-  .icons-grid {
-    grid-template-columns: repeat(auto-fit, minmax(var(--space-10), 1fr));
-    gap: var(--space-2);
-  }
-
-  .icons-toggle {
-    width: 100%;
-    justify-content: center;
-    white-space: normal;
-    text-align: center;
-  }
-
   .footer-actions {
     width: 100%;
     flex-direction: column;
@@ -447,13 +238,6 @@ function handleQuickTask(data: TaskFormData) {
     :deep(.app-button) {
       width: 100%;
     }
-  }
-
-  .icon-option {
-    width: var(--space-10);
-    height: var(--space-10);
-    min-width: var(--space-10);
-    min-height: var(--space-10);
   }
 }
 </style>

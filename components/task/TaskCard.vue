@@ -20,7 +20,12 @@
             <Check :size="14" />
           </button>
           <span
-            v-if="task.type !== 'HABIT'"
+            v-if="archived"
+            class="task-type is-archive"
+            aria-label="Архив"
+          >А</span>
+          <span
+            v-else-if="task.type !== 'HABIT'"
             class="task-type"
             :class="task.type"
             :aria-label="typeTitle"
@@ -30,18 +35,21 @@
 
       <p
         class="task-desc"
-        :class="{ 'task-desc--placeholder': !task.description?.trim() }"
+        :class="{ 'task-desc--placeholder': !descriptionPreview }"
       >
-        {{ task.description?.trim() || 'Нет описания' }}
+        {{ descriptionPreview || 'Нет описания' }}
       </p>
 
-      <div class="task-bottom">
+      <div
+        class="task-bottom"
+        :class="{ 'is-archive': archived }"
+      >
         <div
           v-if="
             task.type === 'HABIT' ||
             linkedBranches.length ||
             taskTags.length ||
-            (task.type !== 'HABIT' && !!(task.targetTime || task.targetDate))
+            !!(task.targetTime || task.targetDate)
           "
           class="task-info"
         >
@@ -105,13 +113,38 @@
 
         <div class="actions">
           <button
-            v-if="restoreMode"
+            v-if="restoreMode === 'deleted' || restoreMode === 'completed'"
             class="restore-btn"
             :aria-label="restoreButtonTitle"
             @click.stop="emit('restore', task.id)"
           >
             <RotateCcw :size="16" />
           </button>
+          <template v-else-if="archived">
+            <div
+              class="archive-move"
+              role="group"
+              aria-label="Переместить в горизонт"
+              @click.stop
+            >
+              <button
+                v-for="horizon in horizonButtons"
+                :key="horizon.type"
+                type="button"
+                class="archive-move__dot"
+                :disabled="horizon.disabled"
+                :aria-label="horizon.aria"
+                :data-tooltip="horizon.tooltip"
+                @click.stop="emit('move', task.id, horizon.type)"
+              >{{ horizon.letter }}</button>
+            </div>
+            <button class="edit-btn" aria-label="Редактировать" @click.stop="emit('edit', task)">
+              <Edit :size="16" />
+            </button>
+            <button class="delete-btn" aria-label="Удалить" @click.stop="handleDelete">
+              <Trash2 :size="16" />
+            </button>
+          </template>
           <template v-else>
             <button
               class="complete-btn"
@@ -123,6 +156,14 @@
             >
               <CheckCircle v-if="isCompleted" :size="18" />
               <Circle v-else :size="18" />
+            </button>
+            <button
+              v-if="canArchive"
+              class="archive-btn"
+              aria-label="Перенести в архив"
+              @click.stop="emit('archive', task.id)"
+            >
+              <Archive :size="16" />
             </button>
             <button class="edit-btn" aria-label="Редактировать" @click.stop="emit('edit', task)">
               <Edit :size="16" />
@@ -138,19 +179,24 @@
 </template>
 
 <script setup lang="ts">
-import type { Task } from '~/types/task.types'
-import { CheckCircle, Check, Circle, Trash2, Edit, Calendar, ChevronLeft, ChevronRight, RotateCcw } from 'lucide-vue-next'
+import type { Task, TaskType } from '~/types/task.types'
+import { CheckCircle, Check, Circle, Trash2, Edit, Calendar, ChevronLeft, ChevronRight, RotateCcw, Archive } from 'lucide-vue-next'
+import { canArchiveTask, HORIZON_OPTIONS, isArchivedTask } from '~/utils/taskArchive'
+import { noteToPlain } from '~/utils/noteMarkup'
 
-const props = defineProps<{ task: Task; disableToggle?: boolean; restoreMode?: 'completed' | 'deleted' }>()
+const props = defineProps<{ task: Task; disableToggle?: boolean; restoreMode?: 'completed' | 'deleted' | 'archived' }>()
 const emit = defineEmits<{
   (e: 'toggle', id: string): void
   (e: 'delete', id: string): void
   (e: 'edit', task: Task): void
   (e: 'restore', id: string): void
+  (e: 'archive', id: string): void
+  (e: 'move', id: string, type: TaskType): void
 }>()
 
 const tagsStore = useTagsStore()
 const branchesStore = useBranchesStore()
+const tasksStore = useTasksStore()
 const { success, info } = useNotification()
 const { confirm } = useConfirm()
 
@@ -245,6 +291,42 @@ const scheduleValue = computed(() => {
 })
 
 const isCompleted = computed(() => !!props.task.done)
+const descriptionPreview = computed(() => noteToPlain(props.task.description || ''))
+const archived = computed(() => isArchivedTask(props.task))
+const canArchive = computed(() => canArchiveTask(props.task))
+function canMoveTo(type: TaskType) {
+  return tasksStore.canAddTask(type)
+}
+
+const HORIZON_LETTERS: Partial<Record<TaskType, string>> = {
+  TASK_DAY: 'Д',
+  TASK_WEEK: 'Н',
+  TASK_MONTH: 'М',
+  TASK_YEAR: 'Г',
+}
+
+const HORIZON_PREP: Partial<Record<TaskType, string>> = {
+  TASK_DAY: 'день',
+  TASK_WEEK: 'неделю',
+  TASK_MONTH: 'месяц',
+  TASK_YEAR: 'год',
+}
+
+const horizonButtons = computed(() =>
+  HORIZON_OPTIONS.map((horizon) => {
+    const name = HORIZON_PREP[horizon.type] || horizon.label.toLowerCase()
+    const disabled = !canMoveTo(horizon.type)
+    return {
+      type: horizon.type,
+      letter: HORIZON_LETTERS[horizon.type] || horizon.label.charAt(0),
+      disabled,
+      aria: `Переместить на ${name}`,
+      tooltip: disabled
+        ? `На ${name} уже есть 3 задачи`
+        : `Переместить на ${name}`,
+    }
+  })
+)
 
 const isHabitDoneToday = computed(() => {
   if (props.task.type !== 'HABIT' || !props.task.lastCompletedAt) return false
@@ -255,20 +337,32 @@ const isVisuallyCompleted = computed(() => props.task.type !== 'HABIT' && props.
 
 const isOverdue = computed(() => {
   if (isVisuallyCompleted.value) return false
+  if (props.task.type === 'HABIT' && isHabitDoneToday.value) return false
   if (!props.task.targetDate) return false
   return props.task.targetDate < new Date().toISOString().split('T')[0]
 })
 
 const completeButtonTitle = computed(() => {
-  if (props.task.type === 'HABIT' && isHabitDoneToday.value) return 'Выполнить ещё раз'
+  if (props.task.type === 'HABIT' && isHabitDoneToday.value) {
+    return 'Сегодня уже выполнена'
+  }
   return 'Выполнить'
 })
-const restoreButtonTitle = computed(() =>
-  props.restoreMode === 'deleted' ? 'Восстановить задачу' : 'Вернуть в активные'
-)
+const restoreButtonTitle = computed(() => {
+  if (props.restoreMode === 'deleted') return 'Восстановить задачу'
+  if (props.restoreMode === 'archived' || archived.value) return 'Вернуть в горизонт'
+  return 'Вернуть в активные'
+})
 
 function handleToggle() {
-  if (props.disableToggle || (props.task.type !== 'HABIT' && isCompleted.value)) return
+  if (
+    props.disableToggle ||
+    archived.value ||
+    (props.task.type === 'HABIT' && isHabitDoneToday.value) ||
+    (props.task.type !== 'HABIT' && isCompleted.value)
+  ) {
+    return
+  }
 
   success(
     props.task.type === 'HABIT'
@@ -436,6 +530,67 @@ h4 {
   flex: 0 0 auto;
   min-width: 0;
   flex-wrap: nowrap;
+
+  &.is-archive {
+    align-items: center;
+    gap: var(--space-3);
+  }
+}
+
+.archive-move {
+  @include nest-shell(var(--radius-full), var(--space-1));
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  border: var(--ui-border);
+  background: var(--color-surface-1);
+  box-shadow: var(--shadow-xs);
+}
+
+.archive-move__dot {
+  @include nest-item;
+  box-sizing: border-box;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: var(--space-7);
+  height: var(--space-7);
+  margin: 0;
+  padding: 0;
+  aspect-ratio: 1;
+  border: none;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--color-text-muted) 14%, transparent);
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    background var(--transition-standard),
+    color var(--transition-standard);
+
+  @media (hover: hover) and (pointer: fine) {
+    &:hover:not(:disabled) {
+      background: color-mix(in srgb, var(--color-accent) 18%, transparent);
+      color: var(--color-text-primary);
+    }
+  }
+
+  &:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--color-accent) 40%, transparent);
+    outline-offset: 1px;
+  }
+
+  &:disabled {
+    color: var(--color-text-muted);
+    cursor: not-allowed;
+    opacity: 0.45;
+  }
 }
 
 .task-info {
@@ -592,6 +747,10 @@ h4 {
   text-transform: uppercase;
   cursor: default;
   white-space: nowrap;
+
+  &.is-archive {
+    background: color-mix(in srgb, var(--color-text-muted) 22%, transparent);
+  }
 }
 
 .actions {
@@ -644,6 +803,10 @@ h4 {
   color: var(--color-text-primary);
 }
 
+.archive-btn:hover {
+  color: var(--color-text-primary);
+}
+
 .delete-btn:hover {
   color: var(--color-error);
 }
@@ -684,6 +847,20 @@ h4 {
     justify-content: space-between;
     gap: var(--space-2);
     width: 100%;
+
+    &.is-archive {
+      flex-wrap: wrap;
+      align-items: center;
+    }
+  }
+
+  .archive-move {
+    margin-inline-start: auto;
+  }
+
+  .archive-move__dot {
+    width: var(--space-8);
+    height: var(--space-8);
   }
 
   .task-info {

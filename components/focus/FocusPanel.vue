@@ -2,10 +2,40 @@
   <section class="focus-page" aria-label="Фокус" data-tour="focus-page">
     <div class="focus-grid page-enter-stack">
       <AnalyticsWidgetShell
+        class="today-shell"
+        title="Сегодня"
+        :subtitle="sessionStatusLabel"
+        :icon="Flame"
+        :span="4"
+        enter="bounce-in"
+        :draggable="false"
+      >
+        <div class="today-body">
+          <div class="today-stat">
+            <strong>{{ completedSessions }}</strong>
+            <span>{{ sessionLabel }}</span>
+          </div>
+
+          <div class="today-progress" aria-label="Прогресс текущей сессии">
+            <div class="today-progress__meta">
+              <span>Сессия</span>
+              <span>{{ progressPercent }}%</span>
+            </div>
+            <div class="today-progress__track" role="progressbar" :aria-valuenow="progressPercent" aria-valuemin="0" aria-valuemax="100">
+              <span class="today-progress__fill" :style="{ width: `${progressPercent}%` }" />
+            </div>
+            <p class="today-tip">
+              Задайте минуты в режиме, затем стартуйте. Счётчик дня сохраняется сам.
+            </p>
+          </div>
+        </div>
+      </AnalyticsWidgetShell>
+
+      <AnalyticsWidgetShell
         title="Сессия"
         :subtitle="sessionSubtitle"
         :icon="Target"
-        :span="8"
+        :span="4"
         enter="fade-up"
         :draggable="false"
       >
@@ -54,25 +84,27 @@
         </div>
       </AnalyticsWidgetShell>
 
-      <div class="focus-side">
-        <AnalyticsWidgetShell
-          title="Режим"
-          :subtitle="`${activePreset.minutes} мин`"
-          :icon="Timer"
-          enter="slide-left"
-          :draggable="false"
-          fluid
-        >
-          <div class="mode-body">
-            <div class="preset-seg" data-tour="focus-presets" role="radiogroup" aria-label="Пресеты фокуса">
+      <AnalyticsWidgetShell
+        title="Режим"
+        :subtitle="`${activePreset.minutes} мин`"
+        :icon="Timer"
+        :span="4"
+        enter="slide-left"
+        :draggable="false"
+      >
+        <div class="mode-body">
+          <div class="preset-seg" data-tour="focus-presets" role="radiogroup" aria-label="Пресеты фокуса">
+            <div
+              v-for="preset in presets"
+              :key="preset.key"
+              class="preset-chip"
+              :class="{ active: activePreset.key === preset.key }"
+            >
               <button
-                v-for="preset in presets"
-                :key="preset.key"
                 type="button"
-                class="preset-chip"
+                class="preset-chip__select"
                 role="radio"
                 :aria-checked="activePreset.key === preset.key"
-                :class="{ active: activePreset.key === preset.key }"
                 @click="setPreset(preset.key)"
               >
                 <span class="preset-chip__icon" aria-hidden="true">
@@ -80,43 +112,36 @@
                 </span>
                 <span class="preset-chip__copy">
                   <span class="preset-chip__label">{{ preset.label }}</span>
-                  <em>{{ preset.minutes }} мин</em>
+                  <em>мин</em>
                 </span>
-                <strong class="preset-chip__value">{{ preset.minutes }}</strong>
               </button>
+              <input
+                class="preset-chip__value"
+                type="number"
+                inputmode="numeric"
+                min="1"
+                max="180"
+                :value="preset.minutes"
+                :aria-label="`Минуты для режима ${preset.label}`"
+                @focus="activatePreset(preset.key)"
+                @change="onPresetMinutes(preset.key, $event)"
+              />
             </div>
           </div>
-        </AnalyticsWidgetShell>
-
-        <AnalyticsWidgetShell
-          title="Сегодня"
-          :subtitle="sessionStatusLabel"
-          :icon="Flame"
-          enter="bounce-in"
-          :draggable="false"
-          fluid
-        >
-          <div class="today-body">
-            <div class="today-stat">
-              <strong>{{ completedSessions }}</strong>
-              <span>{{ sessionLabel }}</span>
-            </div>
-
-            <div class="today-progress" aria-label="Прогресс текущей сессии">
-              <div class="today-progress__meta">
-                <span>Сессия</span>
-                <span>{{ progressPercent }}%</span>
-              </div>
-              <div class="today-progress__track" role="progressbar" :aria-valuenow="progressPercent" aria-valuemin="0" aria-valuemax="100">
-                <span class="today-progress__fill" :style="{ width: `${progressPercent}%` }" />
-              </div>
-              <p class="today-tip">
-                Выберите длительность, затем стартуйте. Счётчик дня сохраняется сам.
-              </p>
-            </div>
-          </div>
-        </AnalyticsWidgetShell>
-      </div>
+          <AppFormField label="Задача сессии">
+            <BoardTaskPicker
+              v-model="selectedTaskIds"
+              :tasks="focusTasks"
+              single
+              hide-create
+              allow-empty
+              empty-label="Без задачи"
+              label="Задача сессии"
+              show-type
+            />
+          </AppFormField>
+        </div>
+      </AnalyticsWidgetShell>
     </div>
   </section>
 </template>
@@ -136,32 +161,60 @@ import {
   FOCUS_STATE_KEY,
   emitFocusTimerUpdate,
   getFocusPresetSeconds,
+  readFocusDurations,
+  readFocusTaskId,
+  writeFocusDurations,
+  writeFocusTaskId,
   type FocusPresetKey,
 } from '~/utils/focusTimer'
+import { isArchivedTask } from '~/utils/taskArchive'
 
-const { push } = useNotification()
+const { toast } = useNotification()
 const guidedTour = useGuidedTourStore()
 const { trigger } = useFeedback()
+const tasksStore = useTasksStore()
 
-const presets = [
-  { key: 'focus' as const, label: 'Фокус', minutes: 25, icon: Target },
-  { key: 'short' as const, label: 'Пауза', minutes: 5, icon: Coffee },
-  { key: 'long' as const, label: 'Отдых', minutes: 15, icon: Timer },
-]
+const customDurations = ref(readFocusDurations())
+const selectedTaskId = ref(readFocusTaskId())
+const selectedTaskIds = computed({
+  get: () => (selectedTaskId.value ? [selectedTaskId.value] : []),
+  set: (ids: string[]) => {
+    selectedTaskId.value = ids[0] || ''
+  },
+})
+
+const presets = computed(() => [
+  { key: 'focus' as const, label: 'Фокус', minutes: customDurations.value.focus, icon: Target },
+  { key: 'short' as const, label: 'Пауза', minutes: customDurations.value.short, icon: Coffee },
+  { key: 'long' as const, label: 'Отдых', minutes: customDurations.value.long, icon: Timer },
+])
 
 const activePresetKey = ref<FocusPresetKey>('focus')
-const remainingSeconds = ref(presets[0].minutes * 60)
+const remainingSeconds = ref(getFocusPresetSeconds('focus'))
 const isRunning = ref(false)
 const completedSessions = ref(0)
 let intervalId: number | null = null
 
 const activePreset = computed(() =>
-  presets.find((preset) => preset.key === activePresetKey.value) ?? presets[0]
+  presets.value.find((preset) => preset.key === activePresetKey.value) ?? presets.value[0]
 )
 
-const sessionSubtitle = computed(() =>
-  isRunning.value ? `${activePreset.value.label} · идёт` : `${activePreset.value.label} · готов`
+const focusTasks = computed(() =>
+  tasksStore.tasks.filter(
+    (task) => task.type.startsWith('TASK_') && !task.done && !isArchivedTask(task)
+  )
 )
+
+const selectedTaskTitle = computed(
+  () => focusTasks.value.find((task) => task.id === selectedTaskId.value)?.title || ''
+)
+
+const sessionSubtitle = computed(() => {
+  const taskPart = selectedTaskTitle.value ? ` · ${selectedTaskTitle.value}` : ''
+  return isRunning.value
+    ? `${activePreset.value.label}${taskPart} · идёт`
+    : `${activePreset.value.label}${taskPart} · готов`
+})
 
 const todayKey = computed(() => {
   const date = new Date()
@@ -217,6 +270,33 @@ function setPreset(key: FocusPresetKey) {
   persistState()
 }
 
+function activatePreset(key: FocusPresetKey) {
+  if (activePresetKey.value === key) return
+  setPreset(key)
+}
+
+function onPresetMinutes(key: FocusPresetKey, event: Event | string | number | undefined) {
+  const raw = event instanceof Event ? (event.target as HTMLInputElement).value : event
+  const minutes = Math.min(180, Math.max(1, Math.round(Number(raw) || 1)))
+  customDurations.value = {
+    ...customDurations.value,
+    [key]: minutes,
+  }
+  writeFocusDurations(customDurations.value)
+  if (activePresetKey.value === key && !isRunning.value) {
+    remainingSeconds.value = minutes * 60
+  }
+  persistState()
+}
+
+watch(selectedTaskId, (taskId) => {
+  if (taskId && !focusTasks.value.some((task) => task.id === taskId)) {
+    selectedTaskId.value = ''
+    return
+  }
+  writeFocusTaskId(taskId)
+})
+
 function toggleTimer() {
   if (isRunning.value) {
     stopTimer()
@@ -245,9 +325,8 @@ function tick() {
   stopTimer()
   completedSessions.value += 1
   persistSessions()
-  push({
+  toast({
     type: 'success',
-    category: 'user',
     message: `${activePreset.value.label} завершён`,
   })
   void trigger('focusComplete')
@@ -357,7 +436,7 @@ onBeforeUnmount(() => {
 
 .focus-grid {
   display: grid;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-template-columns: minmax(300px, 500px) minmax(0, 1fr) minmax(0, 1fr);
   grid-auto-flow: dense;
   gap: var(--space-4);
   width: 100%;
@@ -367,24 +446,15 @@ onBeforeUnmount(() => {
     animation-delay: var(--enter-delay, 0ms);
   }
 
-  :deep(.widget-shell.span-8) {
-    --tile-h: 560px;
+  :deep(.widget-shell.span-4) {
+    grid-column: auto;
+    --tile-h: 420px;
     min-height: var(--space-16);
   }
-}
 
-.focus-side {
-  display: grid;
-  grid-column: span 4;
-  grid-template-rows: 1.15fr 0.85fr;
-  gap: var(--space-4);
-  min-width: 0;
-  min-height: var(--space-16);
-  height: 100%;
-
-  :deep(.widget-shell.is-fluid) {
-    height: 100%;
-    min-height: 0;
+  :deep(.today-shell) {
+    width: 100%;
+    max-width: 500px;
   }
 }
 
@@ -410,7 +480,7 @@ onBeforeUnmount(() => {
   position: relative;
   display: grid;
   place-items: center;
-  width: min(100%, 360px);
+  width: min(100%, 220px);
   aspect-ratio: 1;
   flex: 0 0 auto;
   margin-inline: auto;
@@ -475,7 +545,7 @@ onBeforeUnmount(() => {
     min-width: 5.25ch;
     max-width: 100%;
     font-family: 'Space Grotesk', var(--font-sans);
-    font-size: clamp(2.8rem, 8vw, 4.8rem);
+    font-size: clamp(1.8rem, 4vw, 2.8rem);
     font-weight: var(--weight-bold);
     font-variant-numeric: tabular-nums;
     letter-spacing: -0.055em;
@@ -508,7 +578,7 @@ onBeforeUnmount(() => {
   justify-content: center;
   gap: var(--space-2);
   width: 100%;
-  max-width: 360px;
+  max-width: 220px;
 }
 
 .mode-body {
@@ -517,6 +587,7 @@ onBeforeUnmount(() => {
   flex-direction: column;
   min-height: 0;
   width: 100%;
+  gap: var(--space-3);
 }
 
 .preset-seg {
@@ -535,28 +606,18 @@ onBeforeUnmount(() => {
 .preset-chip {
   @include nest-item;
   display: grid;
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2);
   flex: 1 1 0;
   width: 100%;
-  min-height: var(--space-16);
-  margin: 0;
-  padding: var(--space-3) var(--space-4);
-  border: none;
-  background: transparent;
+  min-height: var(--space-14);
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
   color: var(--color-text-secondary);
-  cursor: pointer;
-  font: inherit;
-  text-align: left;
   transition:
     background var(--transition-standard),
     color var(--transition-standard);
-
-  &:focus-visible {
-    outline: 2px solid color-mix(in srgb, var(--color-accent) 40%, transparent);
-    outline-offset: 1px;
-  }
 
   @media (hover: hover) and (pointer: fine) {
     &:hover:not(.active) {
@@ -578,6 +639,27 @@ onBeforeUnmount(() => {
     .preset-chip__copy em {
       opacity: 0.85;
     }
+  }
+}
+
+.preset-chip__select {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+
+  &:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--color-accent) 40%, transparent);
+    outline-offset: 1px;
   }
 }
 
@@ -615,20 +697,38 @@ onBeforeUnmount(() => {
 }
 
 .preset-chip__value {
+  width: 3.4ch;
+  min-width: 3.4ch;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--color-text-primary);
   font-family: 'Space Grotesk', var(--font-sans);
   font-size: clamp(1.6rem, 2.4vw, 2.1rem);
   font-weight: var(--weight-bold);
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.04em;
   line-height: 1;
-  color: var(--color-text-primary);
+  text-align: right;
+  appearance: textfield;
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: 0 1px 0 currentColor;
+  }
+
+  &::-webkit-outer-spin-button,
+  &::-webkit-inner-spin-button {
+    appearance: none;
+    margin: 0;
+  }
 }
 
 .today-body {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
-  justify-content: space-between;
   gap: var(--space-4);
   min-height: 0;
   width: 100%;
@@ -636,14 +736,15 @@ onBeforeUnmount(() => {
 
 .today-stat {
   display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
+  flex-direction: row;
+  align-items: baseline;
+  gap: var(--space-2);
   min-width: 0;
 
   strong {
     color: var(--color-text-primary);
     font-family: 'Space Grotesk', var(--font-sans);
-    font-size: clamp(2.4rem, 4vw, 3.2rem);
+    font-size: clamp(2rem, 5vw, 2.6rem);
     font-weight: var(--weight-bold);
     font-variant-numeric: tabular-nums;
     letter-spacing: -0.05em;
@@ -660,7 +761,6 @@ onBeforeUnmount(() => {
 .today-progress {
   display: grid;
   gap: var(--space-2);
-  margin-top: auto;
 }
 
 .today-progress__meta {
@@ -690,6 +790,7 @@ onBeforeUnmount(() => {
 
 .today-tip {
   @include meta-text;
+  @include text-clamp(3);
 }
 
 @keyframes focus-tick-in {
@@ -724,21 +825,13 @@ onBeforeUnmount(() => {
 @media (max-width: 1100px) {
   .focus-grid {
     gap: var(--space-3);
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-columns: minmax(280px, 360px) minmax(0, 1fr) minmax(0, 1fr);
 
-    :deep(.widget-shell.span-8) {
-      grid-column: span 6;
-      --tile-h: auto;
+    :deep(.widget-shell.span-4) {
+      grid-column: auto;
+      --tile-h: 380px;
       min-height: var(--space-16);
-      height: auto;
     }
-  }
-
-  .focus-side {
-    grid-column: span 6;
-    grid-template-rows: auto auto;
-    min-height: 0;
-    height: auto;
   }
 }
 
@@ -751,25 +844,16 @@ onBeforeUnmount(() => {
     grid-template-columns: 1fr;
     gap: var(--space-3);
 
-    :deep(.widget-shell.span-8) {
+    :deep(.widget-shell.span-4) {
       grid-column: span 1;
       --tile-h: auto;
       min-height: 0;
       height: auto;
     }
-  }
 
-  .focus-side {
-    grid-column: span 1;
-    grid-template-rows: auto auto;
-    gap: var(--space-3);
-    min-height: 0;
-    height: auto;
-    order: 1;
-  }
-
-  .focus-grid :deep(.widget-shell.span-8) {
-    order: 0;
+    :deep(.today-shell) {
+      max-width: none;
+    }
   }
 
   .preset-chip {
@@ -778,7 +862,7 @@ onBeforeUnmount(() => {
   }
 
   .timer-stage {
-    width: min(100%, 300px);
+    width: min(100%, 240px);
   }
 
   .timer-center {
@@ -814,8 +898,7 @@ onBeforeUnmount(() => {
 
 @include narrow {
   .focus-page,
-  .focus-grid,
-  .focus-side {
+  .focus-grid {
     gap: var(--space-2);
   }
 }

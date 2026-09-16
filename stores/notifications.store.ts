@@ -114,6 +114,8 @@ export const useNotificationsStore = defineStore(
       const id = createId()
       const createdAt = new Date().toISOString()
       const category: NotificationCategory = options.category ?? 'system'
+      const title = options.title?.trim() || undefined
+      const detail = options.detail?.trim() || undefined
 
       inbox.value.unshift({
         id,
@@ -122,17 +124,19 @@ export const useNotificationsStore = defineStore(
         message,
         createdAt,
         read: false,
-        title: options.title,
+        important: true,
+        title,
+        detail,
       })
       if (inbox.value.length > INBOX_LIMIT) {
         inbox.value = inbox.value.slice(0, INBOX_LIMIT)
       }
 
-      if (!options.silent && options.toast !== false) {
+      if (options.toast === true && !options.silent) {
         enqueueToast({
           id: `${id}-toast`,
           type,
-          message,
+          message: title || message,
           duration: toastDurationMs(options.duration),
           action: options.action,
         })
@@ -146,9 +150,7 @@ export const useNotificationsStore = defineStore(
       message: string,
       options: NotifyOptions = {}
     ) {
-      const shouldPersist =
-        options.persist === true ||
-        (options.persist !== false && (type === 'warning' || type === 'error'))
+      const shouldPersist = options.important === true || options.persist === true
 
       if (shouldPersist) {
         return push({
@@ -156,10 +158,11 @@ export const useNotificationsStore = defineStore(
           message,
           category: options.category,
           title: options.title,
+          detail: options.detail,
           duration: options.duration,
           action: options.action,
           silent: options.silent,
-          toast: !options.silent,
+          toast: false,
         })
       }
 
@@ -232,11 +235,15 @@ export const useNotificationsStore = defineStore(
           pick: ['inbox'],
           afterHydrate: (ctx) => {
             const state = ctx.store as ReturnType<typeof useNotificationsStore>
-            state.inbox = state.inbox.map((item) => ({
-              ...item,
-              read: typeof item.read === 'boolean' ? item.read : true,
-              category: item.category || 'system',
-            }))
+            state.inbox = state.inbox
+              .map((item) => ({
+                ...item,
+                read: typeof item.read === 'boolean' ? item.read : true,
+                category: item.category || 'system',
+                important: item.important === true || Boolean(item.title),
+                detail: item.detail || undefined,
+              }))
+              .filter((item) => item.important)
           },
         }
       : undefined,

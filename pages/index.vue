@@ -52,12 +52,14 @@
         <TaskSections
           :show-active-sections="showActiveSections"
           :show-completed-section="showCompletedSection"
+          :show-archive-section="showArchiveSection"
           :habits="visibleHabits"
           :day-tasks="visibleDayTasks"
           :week-tasks="visibleWeekTasks"
           :month-tasks="visibleMonthTasks"
           :year-tasks="visibleYearTasks"
           :completed-tasks="visibleCompletedTasks"
+          :archived-tasks="visibleArchivedTasks"
           :deleted-tasks="visibleDeletedTasks"
           @add="openTaskCreator"
           @edit="openTaskEditor"
@@ -68,6 +70,8 @@
             v-if="showTaskForm"
             :task="editingTask"
             :default-type="activeTaskType"
+            :allow-archive="creatingIntoArchive"
+            :default-archived="creatingIntoArchive"
             @close="closeTaskForm"
             @save="handleTaskSave"
           />
@@ -104,6 +108,7 @@ const { saveTask } = useTaskActions()
 const showTaskForm = ref(false)
 const activeTaskType = ref<TaskType>('TASK_DAY')
 const editingTask = ref<Task | undefined>(undefined)
+const creatingIntoArchive = ref(false)
 const isMobileBoard = ref(import.meta.client ? window.innerWidth < 768 : true)
 const {
   taskSearch,
@@ -113,12 +118,14 @@ const {
   isTasksEmpty,
   showActiveSections,
   showCompletedSection,
+  showArchiveSection,
   visibleHabits,
   visibleDayTasks,
   visibleWeekTasks,
   visibleMonthTasks,
   visibleYearTasks,
   visibleCompletedTasks,
+  visibleArchivedTasks,
   visibleDeletedTasks,
 } = useTaskFilters()
 
@@ -135,8 +142,9 @@ onUnmounted(() => {
   window.removeEventListener('resize', syncMobileBoard)
 })
 
-function openTaskCreator(type: TaskType) {
-  if (!tasksStore.canAddTask(type)) {
+function openTaskCreator(type: TaskType, archived = false) {
+  creatingIntoArchive.value = Boolean(archived)
+  if (!archived && !tasksStore.canAddTask(type)) {
     warning('Лимит задач на этот период исчерпан')
     return
   }
@@ -148,6 +156,7 @@ function openTaskCreator(type: TaskType) {
 }
 
 function openTaskEditor(task: Task) {
+  creatingIntoArchive.value = false
   activeTaskType.value = task.type
   editingTask.value = task
   showTaskForm.value = true
@@ -167,6 +176,7 @@ watch(
 function closeTaskForm() {
   showTaskForm.value = false
   editingTask.value = undefined
+  creatingIntoArchive.value = false
 }
 
 function handleTaskSave(taskData: Partial<Task> & { createBranch?: boolean }) {

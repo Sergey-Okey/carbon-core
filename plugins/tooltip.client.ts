@@ -49,7 +49,7 @@ function placeTooltip(target: TooltipTarget, tooltip: HTMLDivElement) {
   tooltip.style.width = 'max-content'
   const tooltipRect = tooltip.getBoundingClientRect()
   const width = Math.min(tooltipRect.width || maxWidth, maxWidth)
-  const height = tooltipRect.height
+  const height = tooltipRect.height || tooltip.offsetHeight
 
   let left = rect.left + rect.width / 2 - width / 2
   let top = rect.top - height - gap
@@ -63,7 +63,6 @@ function placeTooltip(target: TooltipTarget, tooltip: HTMLDivElement) {
     left = rect.left - width - gap
     top = rect.top + rect.height / 2 - height / 2
   }
-
 
   if (position === 'top' && top < margin) {
     top = rect.bottom + gap
@@ -87,21 +86,21 @@ function showTooltip(target: TooltipTarget) {
     hideTimer = null
   }
 
-  activeTarget = target
   const tooltip = ensureTooltip()
+  const sameTarget = activeTarget === target && tooltip.classList.contains('is-visible')
+  activeTarget = target
+  if (sameTarget && tooltip.textContent === text) return
+
   tooltip.textContent = text
-  tooltip.style.display = 'block'
   tooltip.classList.remove('is-visible')
+  placeTooltip(target, tooltip)
 
   if (placeFrame) window.cancelAnimationFrame(placeFrame)
   placeFrame = window.requestAnimationFrame(() => {
+    if (activeTarget !== target) return
     placeTooltip(target, tooltip)
-
-    placeFrame = window.requestAnimationFrame(() => {
-      placeTooltip(target, tooltip)
-      tooltip.classList.add('is-visible')
-      placeFrame = 0
-    })
+    tooltip.classList.add('is-visible')
+    placeFrame = 0
   })
 }
 
@@ -109,7 +108,6 @@ function hideTooltip() {
   if (!tooltipEl) return
 
   tooltipEl.classList.remove('is-visible')
-  tooltipEl.style.display = 'none'
   activeTarget = null
 }
 

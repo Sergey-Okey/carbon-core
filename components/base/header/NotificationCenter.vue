@@ -57,19 +57,12 @@
               v-for="item in notificationHistory"
               :key="item.id"
               class="history-item"
-              :class="[
-                item.type,
-                {
-                  unread: item.read === false,
-                  expanded: expandedId === item.id,
-                },
-              ]"
+              :class="[item.type, { unread: item.read === false }]"
               role="listitem"
               tabindex="0"
-              :aria-expanded="expandedId === item.id"
-              @click="toggleExpanded(item.id)"
-              @keydown.enter.prevent="toggleExpanded(item.id)"
-              @keydown.space.prevent="toggleExpanded(item.id)"
+              @click="openDetail(item)"
+              @keydown.enter.prevent="openDetail(item)"
+              @keydown.space.prevent="openDetail(item)"
             >
               <span class="indicator" aria-hidden="true" />
               <div class="history-copy">
@@ -78,8 +71,8 @@
                   <span class="meta-dot" aria-hidden="true">·</span>
                   <span class="category-label">{{ categoryLabel(item.category) }}</span>
                 </div>
-                <p v-if="item.title" class="history-title">{{ item.title }}</p>
-                <p class="history-message">{{ item.message }}</p>
+                <p class="history-title">{{ item.title || preview(item.message) }}</p>
+                <p v-if="item.title" class="history-message">{{ preview(item.message) }}</p>
                 <time class="history-time" :datetime="item.createdAt">
                   {{ formatRelativeRu(item.createdAt) }}
                 </time>
@@ -104,6 +97,25 @@
         </section>
       </Transition>
     </Teleport>
+
+    <AppModal
+      v-if="selected"
+      :title="selected.title || typeLabel(selected.type)"
+      :kicker="`${typeLabel(selected.type)} · ${categoryLabel(selected.category)}`"
+      size="sm"
+      @close="selected = null"
+    >
+      <div class="notice-detail">
+        <p class="notice-detail__body">{{ selected.detail || selected.message }}</p>
+        <time v-if="selected.createdAt" class="notice-detail__time" :datetime="selected.createdAt">
+          {{ formatRelativeRu(selected.createdAt) }}
+        </time>
+      </div>
+      <template #footer>
+        <AppButton type="button" variant="secondary" @click="dismissSelected">Удалить</AppButton>
+        <AppButton type="button" variant="primary" @click="selected = null">Понятно</AppButton>
+      </template>
+    </AppModal>
   </div>
 </template>
 
@@ -115,6 +127,7 @@ import {
   type NotificationType,
 } from '~/composables/useNotification'
 import { formatNotificationCountRu } from '~/utils/pluralRu'
+import type { InboxNotification } from '~/types/notification.types'
 
 const {
   notificationHistory,
@@ -122,6 +135,7 @@ const {
   removeHistoryItem,
   clearNotificationHistory,
   markAllRead,
+  markRead,
 } = useNotification()
 
 const props = defineProps<{
@@ -138,7 +152,7 @@ const isOpen = computed({
 })
 const root = ref<HTMLElement | null>(null)
 const panel = ref<HTMLElement | null>(null)
-const expandedId = ref<string | null>(null)
+const selected = ref<InboxNotification | null>(null)
 
 const totalCount = computed(() => notificationHistory.value.length)
 
@@ -227,16 +241,26 @@ function togglePanel() {
   const next = !isOpen.value
   isOpen.value = next
   if (next) markAllRead()
-  else expandedId.value = null
 }
 
 function closePanel() {
   isOpen.value = false
-  expandedId.value = null
 }
 
-function toggleExpanded(id: string) {
-  expandedId.value = expandedId.value === id ? null : id
+function preview(message: string) {
+  return message.split('\n').find((line) => line.trim()) || message
+}
+
+function openDetail(item: InboxNotification) {
+  markRead(item.id)
+  selected.value = item
+  closePanel()
+}
+
+function dismissSelected() {
+  if (!selected.value) return
+  removeHistoryItem(selected.value.id)
+  selected.value = null
 }
 
 function handleDocumentClick(event: MouseEvent) {
@@ -355,21 +379,6 @@ onBeforeUnmount(() => {
     background: color-mix(in srgb, var(--color-accent) 6%, transparent);
   }
 
-  &.expanded {
-    .history-title {
-      white-space: normal;
-      overflow: visible;
-      text-overflow: unset;
-    }
-
-    .history-message {
-      -webkit-line-clamp: unset;
-      display: block;
-      overflow: visible;
-      white-space: pre-line;
-    }
-  }
-
   &:focus-visible {
     outline: none;
     box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-accent) 28%, transparent);
@@ -452,6 +461,26 @@ onBeforeUnmount(() => {
   color: var(--color-text-muted, var(--dim));
   font-size: var(--text-xs);
   line-height: var(--leading-tight);
+}
+
+.notice-detail {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.notice-detail__body {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+  overflow-wrap: break-word;
+  white-space: pre-line;
+}
+
+.notice-detail__time {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
 }
 
 :deep(.empty-state) {

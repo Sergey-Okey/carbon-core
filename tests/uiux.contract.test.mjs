@@ -181,3 +181,28 @@ test('select size modifiers do not inherit AppModal size-sm', async () => {
   assert.match(search, /\.app-search-root\.size-sm/)
   assert.doesNotMatch(search, /\n\s+\.size-sm\s+&/)
 })
+
+test('inbox keeps only important notices and opens a detail modal', async () => {
+  const store = await read('stores/notifications.store.ts')
+  const center = await read('components/base/header/NotificationCenter.vue')
+  const composable = await read('composables/useNotification.ts')
+
+  assert.match(store, /important: true/)
+  assert.match(store, /toast === true/)
+  assert.doesNotMatch(store, /type === 'warning' \|\| type === 'error'/)
+  assert.match(store, /filter\(\(item\) => item\.important\)/)
+  assert.match(composable, /toast: false/)
+  assert.match(center, /openDetail\(item\)/)
+  assert.match(center, /<AppModal/)
+  assert.match(center, /notice-detail__body/)
+})
+
+test('settings accent colors split into system and custom without a wrapping shell', async () => {
+  const settings = await read('components/settings/SettingsPanel.vue')
+  assert.match(settings, />Системные</)
+  assert.match(settings, />Свои</)
+  assert.match(settings, /class="accent-group"/)
+  assert.doesNotMatch(settings, /color-block/)
+  assert.doesNotMatch(settings, /accent-controls[\s\S]{0,280}@include nest-shell/)
+  assert.match(settings, /border-inline-start/)
+})

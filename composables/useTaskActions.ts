@@ -77,9 +77,14 @@ export function useTaskActions() {
     tasksStore.deleteTask(taskId)
   }
 
+  function archiveTask(taskId: string) {
+    tasksStore.archiveTask(taskId)
+  }
+
   return {
     saveTask,
     toggleTask,
     removeTask,
+    archiveTask,
   }
 }

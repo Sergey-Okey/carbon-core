@@ -26,6 +26,7 @@ export interface Branch {
   milestones: Milestone[]
   order: number
   position?: { x: number; y: number }
+  detached?: boolean
 }
 
 export type BranchNodeData =

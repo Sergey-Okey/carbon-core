@@ -135,15 +135,18 @@
           <h2>Достижения</h2>
         </header>
         <div class="badge-grid">
-          <div
+          <button
             v-for="badge in primaryBadges"
             :key="badge.id"
+            type="button"
             class="badge"
             :class="{ locked: !badge.earned }"
-            :title="badge.title"
+            :style="{ '--badge-color': badge.color }"
+            :aria-label="badge.title"
+            @click="openAchievement(badge)"
           >
             <component :is="badge.icon" class="badge__icon" aria-hidden="true" />
-          </div>
+          </button>
         </div>
       </article>
 
@@ -164,7 +167,8 @@
               :key="index"
               class="heat-cell"
               :data-level="cell.level"
-              :title="cell.title"
+              :data-tooltip="cell.title || undefined"
+              data-tooltip-position="bottom"
             />
           </div>
         </div>
@@ -282,23 +286,69 @@
         </div>
       </article>
     </div>
+
+    <AppModal
+      v-if="selectedAchievement"
+      :title="selectedAchievement.title"
+      size="sm"
+      close-on-backdrop
+      @close="selectedAchievement = null"
+    >
+      <div
+        class="achievement-card"
+        :style="{ '--badge-color': selectedAchievement.color }"
+      >
+        <div
+          class="achievement-card__icon"
+          :class="{ locked: !selectedAchievement.earned }"
+          :style="{ '--badge-color': selectedAchievement.color }"
+        >
+          <component :is="selectedAchievement.icon" :size="36" aria-hidden="true" />
+        </div>
+        <p class="achievement-card__text">{{ selectedAchievement.description }}</p>
+        <div class="achievement-card__progress">
+          <div class="achievement-card__meta">
+            <span>{{ selectedAchievement.earned ? 'Получено' : 'Прогресс' }}</span>
+            <strong>{{ selectedAchievement.current }}/{{ selectedAchievement.target }}</strong>
+          </div>
+          <div
+            class="achievement-card__track"
+            role="progressbar"
+            :aria-valuenow="selectedAchievement.percent"
+            aria-valuemin="0"
+            aria-valuemax="100"
+          >
+            <i :style="{ width: `${selectedAchievement.percent}%` }" />
+          </div>
+          <p class="achievement-card__remain">{{ selectedAchievement.remainText }}</p>
+        </div>
+      </div>
+    </AppModal>
   </section>
 </template>
 
 <script setup lang="ts">
+import type { Component } from 'vue'
 import {
+  Archive,
   Award,
   CalendarDays,
   Camera,
   CheckSquare,
+  Compass,
   Crown,
+  Flag,
   Flame,
+  GitBranch,
+  Heart,
+  Layers,
   LogOut,
   Medal,
   Pencil,
   Rocket,
   Sparkles,
   Star,
+  Sunrise,
   Target,
   Timer,
   Trash2,
@@ -309,6 +359,7 @@ import {
 import { accessAwareStorage } from '~/utils/accessStorage'
 import { mergeActivityCounts } from '~/utils/analyticsMath'
 import { upgradeAvatarUrl } from '~/utils/avatarUrl'
+import { isArchivedTask } from '~/utils/taskArchive'
 
 const MAX_AVATAR_DIMENSION = 720
 const AVATAR_QUALITY = 0.92
@@ -317,6 +368,7 @@ const accessStore = useAccessStore()
 const authStore = useAuthStore()
 const tasksStore = useTasksStore()
 const userStore = useUserStore()
+const branchesStore = useBranchesStore()
 const { confirm } = useConfirm()
 const { success, warning, info } = useNotification()
 const router = useRouter()
@@ -393,25 +445,60 @@ const displayBio = computed(
   () => form.bio.trim() || 'Пока без описания — добавьте пару строк о себе.'
 )
 
-type BadgeItem = { id: string; title: string; icon: Component; earned: boolean }
+type BadgeItem = {
+  id: string
+  title: string
+  description: string
+  icon: Component
+  earned: boolean
+  current: number
+  target: number
+  percent: number
+  remainText: string
+  color: string
+}
 
-const primaryBadges = computed<BadgeItem[]>(() => [
-  { id: 'lvl1', title: 'Уровень 1+', icon: Zap, earned: userStore.level >= 1 },
-  { id: 'lvl3', title: 'Уровень 3+', icon: Flame, earned: userStore.level >= 3 },
-  { id: 'lvl5', title: 'Уровень 5+', icon: Trophy, earned: userStore.level >= 5 },
-  { id: 'lvl8', title: 'Уровень 8+', icon: Crown, earned: userStore.level >= 8 },
-  { id: 'tasks10', title: '10 задач', icon: CheckSquare, earned: userStore.completedTasksCount >= 10 },
-  { id: 'tasks25', title: '25 задач', icon: Target, earned: userStore.completedTasksCount >= 25 },
-  { id: 'tasks50', title: '50 задач', icon: Rocket, earned: userStore.completedTasksCount >= 50 },
-  { id: 'tasks100', title: '100 задач', icon: Star, earned: userStore.completedTasksCount >= 100 },
-  { id: 'silver', title: 'Серебро+', icon: Medal, earned: ['Серебро', 'Золото', 'Платина'].includes(userStore.league) },
-  { id: 'gold', title: 'Золото+', icon: Award, earned: ['Золото', 'Платина'].includes(userStore.league) },
-  { id: 'platinum', title: 'Платина', icon: Trophy, earned: userStore.league === 'Платина' },
-  { id: 'today', title: 'Сделано сегодня', icon: CalendarDays, earned: todayCount.value > 0 },
-  { id: 'week', title: 'Активная неделя', icon: Flame, earned: weekTotal.value >= 5 },
-  { id: 'focus', title: 'Фокус сегодня', icon: Timer, earned: focusSessionsToday.value > 0 },
-  { id: 'spark', title: 'Есть активность', icon: Sparkles, earned: yearTotal.value > 0 },
-])
+function stepsLeft(remain: number) {
+  if (remain <= 0) return 'Уже получено.'
+  const mod100 = remain % 100
+  const mod10 = remain % 10
+  if (mod100 >= 11 && mod100 <= 14) return `До цели осталось ${remain} шагов.`
+  if (mod10 === 1) return `До цели остался ${remain} шаг.`
+  if (mod10 >= 2 && mod10 <= 4) return `До цели осталось ${remain} шага.`
+  return `До цели осталось ${remain} шагов.`
+}
+
+function makeBadge(
+  id: string,
+  title: string,
+  description: string,
+  icon: Component,
+  current: number,
+  target: number,
+  color: string
+): BadgeItem {
+  const safeTarget = Math.max(1, target)
+  const clamped = Math.max(0, current)
+  const earned = clamped >= safeTarget
+  return {
+    id,
+    title,
+    description,
+    icon,
+    earned,
+    current: Math.min(clamped, safeTarget),
+    target: safeTarget,
+    percent: Math.min(100, Math.round((clamped / safeTarget) * 100)),
+    remainText: stepsLeft(Math.max(0, safeTarget - clamped)),
+    color,
+  }
+}
+
+const selectedAchievement = ref<BadgeItem | null>(null)
+
+function openAchievement(badge: BadgeItem) {
+  selectedAchievement.value = badge
+}
 
 const levelPercent = computed(() =>
   Math.max(0, Math.min(100, userStore.levelProgressPercent || 0))
@@ -480,9 +567,7 @@ const yearCells = computed(() => {
     const level = count === 0 ? 0 : count === 1 ? 1 : count === 2 ? 2 : count <= 4 ? 3 : 4
     cells.push({
       level,
-      title: count
-        ? `${key}: ${count}`
-        : key,
+      title: heatCellLabel(key, count),
     })
   }
 
@@ -540,11 +625,94 @@ const weekDays = computed(() => {
 const weekTotal = computed(() => weekDays.value.reduce((sum, day) => sum + day.count, 0))
 const todayCount = computed(() => weekDays.value[weekDays.value.length - 1]?.count || 0)
 
+const activityStreak = computed(() => {
+  const cursor = new Date()
+  if (!(historyMap.value.get(localDateKey(cursor)) || 0)) {
+    cursor.setDate(cursor.getDate() - 1)
+  }
+  let streak = 0
+  while (historyMap.value.get(localDateKey(cursor)) || 0) {
+    streak += 1
+    cursor.setDate(cursor.getDate() - 1)
+  }
+  return streak
+})
+
+const habitCount = computed(() => tasksStore.getHabits().length)
+const habitsDoneToday = computed(() => {
+  const today = localDateKey(new Date())
+  return tasksStore.getHabits().filter((habit) => {
+    if (!habit.lastCompletedAt) return false
+    return localDateKey(new Date(habit.lastCompletedAt)) === today
+  }).length
+})
+const branchCount = computed(() => branchesStore.branches.length)
+const completedMilestones = computed(
+  () =>
+    branchesStore.branches.reduce(
+      (sum, branch) =>
+        sum + branch.milestones.filter((milestone) => milestone.status === 'completed').length,
+      0
+    )
+)
+const archivedCount = computed(() => tasksStore.getArchivedTasks().length)
+const yearHorizonCount = computed(
+  () => tasksStore.tasks.filter((task) => task.type === 'TASK_YEAR').length
+)
+
+const primaryBadges = computed<BadgeItem[]>(() => [
+  makeBadge('lvl1', 'Искра', 'Откройте первый уровень. С него начинается любая длинная работа.', Zap, userStore.level, 1, '#f59e0b'),
+  makeBadge('lvl3', 'Разгон', 'Дойдите до третьего уровня и закрепите ритм.', Flame, userStore.level, 3, '#fb7185'),
+  makeBadge('lvl5', 'Опора', 'Пятый уровень. Система уже держит дисциплину.', Trophy, userStore.level, 5, '#38bdf8'),
+  makeBadge('lvl8', 'Корона', 'Восьмой уровень — редкий рубеж устойчивой работы.', Crown, userStore.level, 8, '#fbbf24'),
+  makeBadge('tasks10', 'Десятка', 'Закройте 10 задач, чтобы почувствовать ход работы.', CheckSquare, userStore.completedTasksCount, 10, '#4caf7f'),
+  makeBadge('tasks25', 'Четверть пути', '25 выполненных задач — это уже не случайность.', Target, userStore.completedTasksCount, 25, '#22d3ee'),
+  makeBadge('tasks50', 'Полсотни', '50 задач. Делать становится привычкой.', Rocket, userStore.completedTasksCount, 50, '#818cf8'),
+  makeBadge('tasks100', 'Сотня', '100 закрытых задач. Это уже характер.', Star, userStore.completedTasksCount, 100, '#eab308'),
+  makeBadge('silver', 'Серебро', 'Наберите 1000 очков лиги, чтобы выйти из бронзы.', Medal, userStore.leaguePoints, 1000, '#c0c0c0'),
+  makeBadge('gold', 'Золото', '3000 очков лиги открывают золотой ранг.', Award, userStore.leaguePoints, 3000, '#ffd700'),
+  makeBadge('platinum', 'Платина', '6000 очков лиги — верхняя лига приложения.', Trophy, userStore.leaguePoints, 6000, '#e5e4e2'),
+  makeBadge('today', 'Сегодня', 'Закройте хотя бы одну задачу сегодня.', CalendarDays, todayCount.value, 1, '#34d399'),
+  makeBadge('week', 'Недельный ритм', 'Пять выполнений за неделю держат форму.', Flame, weekTotal.value, 5, '#f97316'),
+  makeBadge('focus', 'Фокус', 'Запустите хотя бы одну сессию сосредоточения сегодня.', Timer, focusSessionsToday.value, 1, '#a78bfa'),
+  makeBadge('year', 'Год в работе', 'Любая активность в этом году уже считается.', Sparkles, yearTotal.value, 1, '#2dd4bf'),
+  makeBadge('habit-day', 'Привычка дня', 'Отметьте привычку хотя бы раз сегодня.', Heart, habitsDoneToday.value, 1, '#f43f5e'),
+  makeBadge('habits3', 'Три привычки', 'Держите три активные привычки.', Layers, habitCount.value, 3, '#c084fc'),
+  makeBadge('branch1', 'Первая ветка', 'Создайте первую ветку на доске.', GitBranch, branchCount.value, 1, '#60a5fa'),
+  makeBadge('branch3', 'Архитектор', 'Соберите три ветки направления.', Compass, branchCount.value, 3, '#818cf8'),
+  makeBadge('stage', 'Этап пройден', 'Закройте хотя бы один этап.', Flag, completedMilestones.value, 1, '#4ade80'),
+  makeBadge('streak3', 'Серия', 'Три дня подряд с выполнениями.', Sunrise, activityStreak.value, 3, '#fb923c'),
+  makeBadge('streak7', 'Марафон', 'Семь дней подряд с выполнениями.', Flame, activityStreak.value, 7, '#ef4444'),
+  makeBadge('archive', 'Архив в порядке', 'Отправьте задачу в архив, не удаляя её.', Archive, archivedCount.value, 1, '#94a3b8'),
+  makeBadge('focus3', 'Глубокий фокус', 'Три сессии сосредоточения за день.', Timer, focusSessionsToday.value, 3, '#7c3aed'),
+  makeBadge('year-horizon', 'Годовой горизонт', 'Поставьте хотя бы одну задачу на год.', Star, yearHorizonCount.value, 1, '#facc15'),
+])
+
 function localDateKey(date: Date) {
   const year = date.getFullYear()
   const month = String(date.getMonth() + 1).padStart(2, '0')
   const day = String(date.getDate()).padStart(2, '0')
   return `${year}-${month}-${day}`
+}
+
+function heatCellLabel(key: string, count: number) {
+  const [year, month, day] = key.split('-').map(Number)
+  const label = new Date(year, month - 1, day).toLocaleDateString('ru-RU', {
+    day: 'numeric',
+    month: 'short',
+  })
+  if (!count) return label
+  const mod100 = count % 100
+  const mod10 = count % 10
+  const unit =
+    mod100 >= 11 && mod100 <= 14
+      ? 'выполнений'
+      : mod10 === 1
+        ? 'выполнение'
+        : mod10 >= 2 && mod10 <= 4
+          ? 'выполнения'
+          : 'выполнений'
+  return `${label} · ${count} ${unit}`
 }
 
 function formatDate(value: string) {
@@ -603,20 +771,46 @@ async function compressAvatar(file: File): Promise<string> {
   return canvas.toDataURL('image/jpeg', AVATAR_QUALITY)
 }
 
+async function persistAvatar() {
+  const payload = {
+    name: (form.name || userStore.profile.name || authStore.currentUser?.name || '').trim(),
+    email: (form.email || userStore.profile.email || authStore.currentUser?.email || '').trim(),
+    bio: form.bio.trim(),
+    avatar: form.avatar,
+  }
+  if (!payload.name) payload.name = payload.email.split('@')[0] || 'COF User'
+  try {
+    if (authStore.isAuthenticated) {
+      const result = await authStore.updateProfile(payload)
+      if (!result.success) {
+        formError.value = result.error || 'Не удалось сохранить фото'
+        return
+      }
+    } else {
+      userStore.updateProfile(payload)
+    }
+    success(form.avatar ? 'Фото профиля сохранено' : 'Фото профиля убрано')
+  } catch {
+    formError.value = 'Не удалось сохранить фото'
+  }
+}
+
 async function handleAvatarChange(event: Event) {
   const file = (event.target as HTMLInputElement).files?.[0]
   if (!file) return
   try {
     form.avatar = await compressAvatar(file)
     formError.value = ''
+    await persistAvatar()
   } catch {
     formError.value = 'Не удалось обработать изображение'
   }
 }
 
-function removeAvatar() {
+async function removeAvatar() {
   form.avatar = ''
   formError.value = ''
+  await persistAvatar()
 }
 
 function startEditing() {
@@ -792,6 +986,12 @@ async function deleteAccount() {
 .tile--heatmap {
   grid-area: heat;
   gap: var(--space-3);
+
+  .tile-head h2 {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 }
 
 .tile--activity {
@@ -1098,34 +1298,115 @@ async function deleteAccount() {
   display: grid;
   flex: 1 1 auto;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  grid-template-rows: repeat(3, 1fr);
+  grid-auto-rows: minmax(44px, 1fr);
   place-items: center;
   gap: var(--space-2);
   min-height: 0;
+  overflow: auto;
+}
+
+.badge,
+.achievement-card__icon {
+  --badge-color: var(--color-accent);
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--badge-color) 42%, var(--ui-border-color));
+  background: color-mix(in srgb, var(--badge-color) 18%, var(--glass-surface));
+  color: var(--badge-color);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--badge-color) 10%, transparent);
 }
 
 .badge {
-  display: grid;
-  place-items: center;
   box-sizing: border-box;
   width: 100%;
-  max-width: 56px;
+  max-width: 52px;
   aspect-ratio: 1 / 1;
-  border: var(--ui-border);
+  margin: 0;
+  padding: 0;
   border-radius: var(--radius-full);
-  background: color-mix(in srgb, var(--color-accent) 14%, var(--color-surface-2));
-  color: var(--color-text-primary);
+  cursor: pointer;
 
   &.locked {
-    opacity: 0.35;
-    filter: grayscale(0.6);
+    opacity: 0.38;
+    filter: grayscale(0.7);
+    color: var(--color-text-muted);
+    border-color: var(--ui-border-color);
+    background: var(--color-surface-2);
+    box-shadow: none;
   }
 }
 
 .badge__icon {
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
   flex-shrink: 0;
+}
+
+.achievement-card {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-4);
+  text-align: center;
+}
+
+.achievement-card__icon {
+  width: var(--space-16);
+  height: var(--space-16);
+  border-radius: var(--radius-full);
+
+  &.locked {
+    opacity: 0.45;
+    filter: grayscale(0.5);
+    color: var(--color-text-muted);
+  }
+}
+
+.achievement-card__track i {
+  background: var(--badge-color, var(--color-accent));
+}
+
+.achievement-card__text {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+}
+
+.achievement-card__progress {
+  display: grid;
+  gap: var(--space-2);
+  width: 100%;
+  min-width: 0;
+}
+
+.achievement-card__meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+
+.achievement-card__track {
+  height: var(--space-2);
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background: var(--color-surface-2);
+
+  i {
+    display: block;
+    height: 100%;
+    background: var(--color-accent);
+  }
+}
+
+.achievement-card__remain {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
 }
 
 .heatmap-shell {

@@ -46,7 +46,7 @@
             type="button"
             class="select-option"
             :class="{
-              active: option.value === modelValue,
+              selected: option.value === modelValue,
               highlighted: index === highlightedIndex,
             }"
             :style="{ '--option-color': option.color || 'var(--color-accent)' }"
@@ -56,9 +56,11 @@
             @mouseenter="highlightedIndex = index"
             @click="selectOption(option)"
           >
-            <span v-if="option.color" class="option-dot" />
-            <span class="option-label">{{ option.label }}</span>
-            <Check v-if="option.value === modelValue" :size="15" />
+            <span class="option-check" aria-hidden="true" />
+            <span class="option-copy">
+              <span v-if="option.color" class="option-dot" />
+              <span class="option-label">{{ option.label }}</span>
+            </span>
           </button>
         </div>
       </Transition>
@@ -67,7 +69,7 @@
 </template>
 
 <script setup lang="ts">
-import { Check, ChevronDown } from 'lucide-vue-next'
+import { ChevronDown } from 'lucide-vue-next'
 import type { AppSelectOption } from '~/types/ui.types'
 
 const props = withDefaults(
@@ -125,19 +127,19 @@ function updateMenuPosition() {
 
   const rect = root.getBoundingClientRect()
   const gap = 8
-  const maxHeight = 240
+  const maxHeight = 320
   const availableBelow = window.innerHeight - rect.bottom - gap
   const availableAbove = rect.top - gap
-  const openUp = availableBelow < 180 && availableAbove > availableBelow
+  const openUp = availableBelow < 280 && availableAbove > availableBelow
   const menuHeight = Math.min(maxHeight, openUp ? availableAbove : availableBelow)
 
   menuPlacement.value = openUp ? 'top' : 'bottom'
   menuStyle.value = {
     left: `${rect.left}px`,
     top: openUp ? `${rect.top - gap}px` : `${rect.bottom + gap}px`,
-    width: `${rect.width}px`,
-    maxHeight: `${Math.max(140, menuHeight)}px`,
-    zIndex: 'var(--z-dropdown)',
+    width: `${Math.max(rect.width, 280)}px`,
+    maxHeight: `${Math.max(180, menuHeight)}px`,
+    zIndex: 'calc(var(--z-modal) + 40)',
   }
 }
 
@@ -313,13 +315,14 @@ onBeforeUnmount(() => {
 
 .select-option {
   @include nest-item;
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  justify-content: space-between;
   gap: var(--space-2);
   inline-size: 100%;
+  min-width: 0;
   min-height: var(--control-height-sm);
-  padding-inline: var(--space-2);
+  padding: var(--space-2);
   border: none;
   background: transparent;
   color: var(--color-text-primary);
@@ -331,8 +334,14 @@ onBeforeUnmount(() => {
     background var(--transition-standard),
     color var(--transition-standard);
 
+  .option-copy {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+
   .option-label {
-    flex: 1;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -344,30 +353,28 @@ onBeforeUnmount(() => {
     opacity: 0.5;
   }
 
-  &.highlighted {
+  &.highlighted,
+  &:hover:not(:disabled) {
     background: color-mix(in srgb, var(--color-accent) 8%, transparent);
   }
 
-  &.active {
-    background: var(--color-accent);
-    color: var(--color-bg);
-    font-weight: var(--weight-semibold);
-  }
-
-  &.active.highlighted {
-    background: var(--color-accent);
-    color: var(--color-bg);
+  &.selected {
+    background: color-mix(in srgb, var(--color-accent) 14%, transparent);
   }
 }
 
-@media (hover: hover) and (pointer: fine) {
-  .select-option:hover:not(:disabled):not(.active) {
-    background: color-mix(in srgb, var(--color-accent) 8%, transparent);
-  }
+.option-check {
+  width: var(--control-glyph);
+  height: var(--control-glyph);
+  flex: 0 0 var(--control-glyph);
+  border: var(--ui-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-1);
 
-  .select-option.active:hover {
+  .selected & {
+    border-color: var(--color-accent);
     background: var(--color-accent);
-    color: var(--color-bg);
+    box-shadow: inset 0 0 0 2px var(--color-surface-1);
   }
 }
 

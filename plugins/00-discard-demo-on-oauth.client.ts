@@ -12,13 +12,14 @@ export default defineNuxtPlugin(() => {
   const oauthOk = params.get('oauth') === 'success'
   const exitPending = sessionStorage.getItem('cof-exit-demo') === '1'
   const workspaceFresh = sessionStorage.getItem('cof-workspace-fresh') === '1'
-  const workspaceReset = sessionStorage.getItem('cof-workspace-reset') === '1'
 
   if (params.get('welcome') === '1') {
     markWelcomeRegistrationPending()
   }
 
-  if (oauthOk || exitPending || workspaceFresh || workspaceReset) {
+  // Workspace reset must keep carbon-user / session. Only oauth, leaving demo,
+  // and a fresh account should drop leftover demo keys.
+  if (oauthOk || exitPending || workspaceFresh) {
     discardDemoWorkspace()
   }
 

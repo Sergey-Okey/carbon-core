@@ -6,6 +6,7 @@ import { useSettingsStore } from '~/stores/settings.store'
 import { useUserStore } from '~/stores/user.store'
 import type { AiApplyResult, AiEntityRef, AiOperation } from '~/types/ai.types'
 import type { Task, TaskType } from '~/types/task.types'
+import { isArchivedTask } from '~/utils/taskArchive'
 
 function resolveId(id: string | undefined, refs: Map<string, string>) {
   if (!id) return ''
@@ -374,7 +375,16 @@ function applyOne(
         return nothingToChange(operation.op, 'задаче')
       }
       if (Object.keys(updates).length) tasks.updateTask(id, updates)
-      if (operation.done === true && !task.done) tasks.completeTask(id)
+      if (operation.done === true && !task.done) {
+        if (isArchivedTask(task)) {
+          return {
+            op: operation.op,
+            ok: false,
+            detail: 'Сначала верните задачу из архива в горизонт',
+          }
+        }
+        tasks.completeTask(id)
+      }
       if (operation.done === false && task.done) tasks.reopenTask(id)
       return {
         op: operation.op,
@@ -387,6 +397,13 @@ function applyOne(
       const id = resolveId(operation.id, refs)
       const task = tasks.tasks.find((item) => item.id === id)
       if (!task) return { op: operation.op, ok: false, detail: 'Задача не найдена' }
+      if (isArchivedTask(task)) {
+        return {
+          op: operation.op,
+          ok: false,
+          detail: 'Сначала верните задачу из архива в горизонт',
+        }
+      }
       tasks.completeTask(id)
       return {
         op: operation.op,

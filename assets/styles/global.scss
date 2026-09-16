@@ -105,18 +105,14 @@ textarea {
   pointer-events: none;
   backface-visibility: hidden;
   -webkit-font-smoothing: antialiased;
-  transform: translate3d(0, var(--space-1), 0) scale(0.98);
-  transition:
-    opacity var(--transition-standard),
-    transform var(--transition-standard),
-    visibility var(--transition-standard);
-  will-change: opacity, transform;
+  transform: none;
+  transition: opacity 120ms ease;
 }
 
 .app-tooltip.is-visible {
   opacity: 1;
   visibility: visible;
-  transform: translate3d(0, 0, 0) scale(1);
+  transform: none;
 }
 
 @media (max-width: 767px) {

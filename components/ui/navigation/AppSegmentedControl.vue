@@ -10,12 +10,17 @@
       :key="option.value"
       type="button"
       class="segment-option"
-      :class="{ active: modelValue === option.value }"
+      :class="{
+        active: modelValue === option.value,
+        'has-short': Boolean(option.shortLabel),
+      }"
       role="radio"
       :aria-checked="modelValue === option.value"
+      :title="option.label"
       @click="emit('update:modelValue', option.value)"
     >
-      {{ option.label }}
+      <span class="segment-option__full">{{ option.label }}</span>
+      <span v-if="option.shortLabel" class="segment-option__short">{{ option.shortLabel }}</span>
     </button>
   </div>
 </template>
@@ -23,6 +28,7 @@
 <script setup lang="ts">
 export type SegmentOption = {
   label: string
+  shortLabel?: string
   value: string
 }
 
@@ -34,7 +40,7 @@ withDefaults(
     size?: 'sm' | 'md'
   }>(),
   {
-    label: 'Режим',
+    label: 'Сортировка',
     size: 'md',
   }
 )
@@ -47,11 +53,13 @@ const emit = defineEmits<{
 <style scoped lang="scss">
 .app-segmented {
   @include nest-shell(var(--radius-md), var(--space-1));
+  container-type: inline-size;
   display: grid;
   grid-auto-columns: minmax(0, 1fr);
   grid-auto-flow: column;
   gap: var(--space-1);
   min-inline-size: 0;
+  width: 100%;
   min-height: var(--control-height-md);
   border: var(--ui-border);
   background: var(--color-surface-1);
@@ -85,6 +93,17 @@ const emit = defineEmits<{
   transition:
     background var(--transition-standard),
     color var(--transition-standard);
+
+  .segment-option__full,
+  .segment-option__short {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .segment-option__short {
+    display: none;
+  }
 
   &:focus-visible {
     outline: 2px solid color-mix(in srgb, var(--color-accent) 40%, transparent);
@@ -120,6 +139,16 @@ const emit = defineEmits<{
   .segment-option {
     padding-inline: var(--space-1);
     font-size: var(--text-xs);
+  }
+}
+
+@container (max-width: 560px) {
+  .segment-option.has-short .segment-option__full {
+    display: none;
+  }
+
+  .segment-option.has-short .segment-option__short {
+    display: inline;
   }
 }
 </style>

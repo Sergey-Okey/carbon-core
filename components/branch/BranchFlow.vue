@@ -2,8 +2,42 @@
   <div
     ref="boardWrapper"
     class="branch-flow-wrapper"
-    :class="{ 'is-auto-layouting': isAutoLayoutAnimating }"
+    :class="{
+      'is-auto-layouting': isAutoLayoutAnimating,
+      'is-connecting': isConnectingHandles,
+    }"
   >
+    <div
+      v-if="showFirstSteps"
+      class="board-first-steps"
+    >
+      <div class="board-first-steps__card">
+        <h3>Первые шаги</h3>
+        <p>Доска пустая. Начните с ветки, затем добавьте этап и свяжите их.</p>
+        <ol>
+          <li>
+            <strong>Ветка</strong>
+            <span>Кнопка «+» на панели внизу создаёт первую ветку.</span>
+          </li>
+          <li>
+            <strong>Этап</strong>
+            <span>Выберите ветку и нажмите плюс с кругом на панели внизу.</span>
+          </li>
+          <li>
+            <strong>Связь</strong>
+            <span>Потяните точку на краю карточки к другой точке.</span>
+          </li>
+        </ol>
+        <div class="board-first-steps__actions">
+          <AppButton type="button" variant="primary" @click="openAddBranchModal">
+            Создать ветку
+          </AppButton>
+          <AppButton type="button" variant="ghost" @click="dismissFirstSteps">
+            Больше не показывать
+          </AppButton>
+        </div>
+      </div>
+    </div>
     <VueFlow
       :key="flowRenderKey"
       v-model:nodes="nodes"
@@ -19,11 +53,16 @@
       :select-nodes-on-drag="false"
       :multi-selection-key-code="['Control', 'Meta', 'Shift']"
       :zoom-on-scroll="true"
-      :connection-radius="28"
+      :connection-radius="80"
+      :node-drag-threshold="8"
+      :nodes-connectable="true"
       :fit-view-on-init="false"
       :nodes-draggable="true"
       :edges-updatable="true"
       :nodes-focusable="false"
+      :is-valid-connection="isValidConnection"
+      @connect-start="onConnectStart"
+      @connect-end="onConnectEnd"
       @node-drag-stop="onNodeDragStop"
       @edges-change="onEdgesChange"
       @connect="onConnect"
@@ -44,6 +83,8 @@
         :search-query="boardSearchQuery"
         :search-results="boardSearchResults"
         :search-active-id="boardSearchActiveId"
+        :can-move-milestone="canMoveSelectedMilestone"
+        :move-branch-options="moveBranchOptions"
         @fit-view="fitBoardView"
         @align-layout="alignLayoutSmart"
         @export-png="exportBoardPng"
@@ -53,6 +94,7 @@
         @search-next="onBoardSearchNext"
         @add-branch="openAddBranchModal"
         @add-milestone="addMilestoneToSelectedBranch"
+        @move-milestone="moveSelectedMilestone"
         @delete-selected="deleteSelected"
         @undo="undo"
         @redo="redo"
@@ -63,6 +105,7 @@
           :data="nodeProps.data"
           :selected="isNodeSelected(nodeProps.id)"
           @edit="openBranchEditor(nodeProps.data.branchId)"
+          @add-stage="addMilestoneToSelectedBranch(nodeProps.data.branchId)"
         />
       </template>
       <template #node-milestone-node="nodeProps">
@@ -125,7 +168,7 @@ const settingsStore = useSettingsStore()
 const guidedTour = useGuidedTourStore()
 const tasksStore = useTasksStore()
 const uiStore = useUIStore()
-const { fitView, getSelectedNodes } = useVueFlow()
+const { fitView, getSelectedNodes, connectionStartHandle } = useVueFlow()
 const { applyNetworkLayout } = useAutoLayout()
 const { confirm } = useConfirm()
 const { success, info, warning, error: notifyError } = useNotification()
@@ -154,12 +197,25 @@ type FlowNode = Node<BranchNodeData> & { selected?: boolean }
 const nodes = shallowRef<FlowNode[]>([])
 const edges = shallowRef<Edge[]>([])
 const isMobile = ref(false)
+const FIRST_STEPS_KEY = 'cof-board-first-steps-hidden'
+const hideFirstSteps = ref(
+  import.meta.client && localStorage.getItem(FIRST_STEPS_KEY) === '1'
+)
+const showFirstSteps = computed(
+  () => !hideFirstSteps.value && branchesStore.branches.length === 0
+)
+
+function dismissFirstSteps() {
+  hideFirstSteps.value = true
+  if (import.meta.client) localStorage.setItem(FIRST_STEPS_KEY, '1')
+}
 const selectedNodeId = ref<string | null>(null)
 const selectedEdgeId = ref<string | null>(null)
 const selectedEdge = shallowRef<Edge | null>(null)
 const edgeSnapshot = shallowRef<Edge[]>([])
 const isSyncingFlow = ref(false)
 const isAutoLayoutAnimating = ref(false)
+const isConnectingHandles = ref(false)
 const editingMilestone = ref<Milestone | null>(null)
 const creatingMilestone = ref(false)
 const branchModal = ref<{ visible: boolean; branch: Branch | null }>({
@@ -180,8 +236,63 @@ const emptyMilestone: Milestone = {
   position: { x: 0, y: 0 },
 }
 
-const canAddBranch = computed(() => !selectedNodeId.value && !selectedEdgeId.value)
-const canAddMilestone = computed(() => selectedNodeId.value !== null)
+const canAddBranch = computed(() => true)
+const canAddMilestone = computed(
+  () => branchesStore.branches.some((branch) => !branch.detached)
+)
+const selectedMilestoneBranch = computed(() => {
+  if (selectedControlType.value !== 'milestone' || !selectedNodeId.value) return null
+  return getBranchByNodeId(selectedNodeId.value) || null
+})
+const canMoveSelectedMilestone = computed(
+  () =>
+    selectedControlType.value === 'milestone' &&
+    branchesStore.branches.filter((branch) => !branch.detached).length > 1
+)
+const moveBranchOptions = computed(() =>
+  branchesStore.branches
+    .filter(
+      (branch) =>
+        !branch.detached && branch.id !== selectedMilestoneBranch.value?.id
+    )
+    .map((branch) => ({
+      label: branch.displayName,
+      value: branch.id,
+      color: branch.markerColor || branch.backgroundColor,
+    }))
+)
+
+watch(
+  connectionStartHandle,
+  (handle) => {
+    isConnectingHandles.value = !!handle
+  },
+  { immediate: true }
+)
+
+function onConnectStart() {
+  isConnectingHandles.value = true
+}
+
+function onConnectEnd() {
+  isConnectingHandles.value = !!connectionStartHandle.value
+}
+
+function isValidConnection(connection: Connection) {
+  if (!connection.source || !connection.target) return false
+  const normalized = normalizeConnection(connection)
+  if (!normalized.source || !normalized.target) return false
+  return branchesStore.canConnectNodes(normalized.source, normalized.target).ok
+}
+
+function moveSelectedMilestone(branchId: string) {
+  if (!selectedNodeId.value || selectedControlType.value !== 'milestone') return
+  const branch = branchesStore.branches.find((item) => item.id === branchId)
+  if (!branch) return
+  branchesStore.moveMilestoneToBranch(selectedNodeId.value, branchId)
+  saveToHistory()
+  success(`Этап перенесён в «${branch.displayName}»`)
+}
 const selectedNodeIds = computed(() => {
   const fromNodes = nodes.value.filter((node) => node.selected).map((node) => node.id)
   if (fromNodes.length) return fromNodes
@@ -269,19 +380,21 @@ function syncNodesAndEdges() {
   const previouslySelected = new Set(nodes.value.filter((node) => node.selected).map((node) => node.id))
   const newNodes: FlowNode[] = []
   branchesStore.branches.forEach((branch) => {
-    newNodes.push({
-      id: branch.id,
-      type: 'branch-node',
-      position: branch.position || { x: 100, y: 100 },
-      selected: previouslySelected.has(branch.id),
-      data: {
-        type: 'branch',
-        branchId: branch.id,
-        milestone: null,
-        branchIcon: branch.icon,
-        branchColor: branch.markerColor || branch.backgroundColor,
-      },
-    })
+    if (!branch.detached) {
+      newNodes.push({
+        id: branch.id,
+        type: 'branch-node',
+        position: branch.position || { x: 100, y: 100 },
+        selected: previouslySelected.has(branch.id),
+        data: {
+          type: 'branch',
+          branchId: branch.id,
+          milestone: null,
+          branchIcon: branch.icon,
+          branchColor: branch.markerColor || branch.backgroundColor,
+        },
+      })
+    }
     branch.milestones.forEach((milestone) => {
       newNodes.push({
         id: milestone.id,
@@ -329,16 +442,8 @@ function syncNodesAndEdges() {
 function normalizeConnection(connection: Connection): Connection {
   if (!connection.source || !connection.target) return connection
 
-  let source = connection.source
-  let target = connection.target
-  let sourceHandle = connection.sourceHandle
-  let targetHandle = connection.targetHandle
-
-  if (sourceHandle?.startsWith('target-')) {
-    ;[source, target] = [target, source]
-    ;[sourceHandle, targetHandle] = [targetHandle, sourceHandle]
-  }
-
+  const source = connection.source
+  const target = connection.target
   const sideFromHandle = (handle?: string | null) => {
     if (!handle) return null as 'top' | 'right' | 'bottom' | 'left' | null
     if (handle.includes('-top-')) return 'top'
@@ -348,32 +453,12 @@ function normalizeConnection(connection: Connection): Connection {
     return null
   }
 
-  if (targetHandle?.startsWith('source-')) {
-    const side = sideFromHandle(targetHandle) || 'left'
-    targetHandle = `target-${side}-${target}`
-  }
-
-  if (sourceHandle?.startsWith('target-')) {
-    const side = sideFromHandle(sourceHandle) || 'right'
-    sourceHandle = `source-${side}-${source}`
-  }
-
-  if (!sourceHandle?.startsWith('source-')) {
-    const side = sideFromHandle(sourceHandle) || 'right'
-    sourceHandle = `source-${side}-${source}`
-  }
-
-  if (!targetHandle?.startsWith('target-')) {
-    const side = sideFromHandle(targetHandle) || 'left'
-    targetHandle = `target-${side}-${target}`
-  }
-
   return {
     ...connection,
     source,
     target,
-    sourceHandle,
-    targetHandle,
+    sourceHandle: `source-${sideFromHandle(connection.sourceHandle) || 'right'}-${source}`,
+    targetHandle: `source-${sideFromHandle(connection.targetHandle) || 'left'}-${target}`,
   }
 }
 
@@ -448,13 +533,16 @@ async function deleteSelected() {
     if (!ok) return
 
     const ids = new Set(selectedNodeIds.value)
+    const deletedBranchIds = new Set(
+      branchesStore.branches.filter((branch) => ids.has(branch.id)).map((branch) => branch.id)
+    )
+    deletedBranchIds.forEach((branchId) => branchesStore.deleteBranch(branchId))
     branchesStore.branches
-      .filter((branch) => ids.has(branch.id))
-      .forEach((branch) => branchesStore.deleteBranch(branch.id))
-    branchesStore.branches
-      .flatMap((branch) => branch.milestones)
-      .filter((milestone) => ids.has(milestone.id))
-      .forEach((milestone) => branchesStore.deleteMilestone(milestone.id))
+      .flatMap((branch) => branch.milestones.map((milestone) => ({ branch, milestone })))
+      .filter(
+        ({ branch, milestone }) => ids.has(milestone.id) && !deletedBranchIds.has(branch.id)
+      )
+      .forEach(({ milestone }) => branchesStore.deleteMilestone(milestone.id))
     selectedNodeId.value = null
     setNodesSelected([])
     saveToHistory()
@@ -622,7 +710,7 @@ function getBoardSearchMatches(query: string) {
   const matches: { id: string; label: string; kind: string }[] = []
   branchesStore.branches.forEach((branch) => {
     const branchName = branch.displayName || ''
-    if (branchName.toLowerCase().includes(normalized)) {
+    if (!branch.detached && branchName.toLowerCase().includes(normalized)) {
       matches.push({ id: branch.id, label: branchName, kind: 'Ветка' })
     }
     branch.milestones.forEach((milestone) => {
@@ -739,7 +827,16 @@ function addMilestoneToSelectedBranch(sourceNodeId?: string) {
   }
 
   if (!selectedNodeId.value) {
-    warning('Выберите ветку или этап')
+    const fallbackId =
+      branchesStore.lastTouchedBranchId &&
+      branchesStore.branches.some((branch) => branch.id === branchesStore.lastTouchedBranchId)
+        ? branchesStore.lastTouchedBranchId
+        : branchesStore.branches.at(-1)?.id
+    if (fallbackId) selectedNodeId.value = fallbackId
+  }
+
+  if (!selectedNodeId.value) {
+    warning('Сначала создайте ветку, затем добавьте этап')
     return
   }
 
@@ -898,7 +995,18 @@ function onNodeDragStop({
 async function fitBoardView() {
   if (isMobile.value) return
 
+  const branchId =
+    (branchesStore.lastTouchedBranchId &&
+    branchesStore.branches.some((branch) => branch.id === branchesStore.lastTouchedBranchId)
+      ? branchesStore.lastTouchedBranchId
+      : branchesStore.branches.at(-1)?.id) || ''
+  const branch = branchesStore.branches.find((item) => item.id === branchId)
+  const nodeIds = branch
+    ? [branch.id, ...branch.milestones.map((milestone) => milestone.id)]
+    : undefined
+
   await fitView({
+    nodes: nodeIds,
     padding: {
       top: '88px',
       right: '28px',
@@ -1049,6 +1157,11 @@ watch(
   }
 }
 
+:deep(.vue-flow__handle) {
+  border: none !important;
+  box-shadow: none !important;
+}
+
 :deep(.vue-flow__edge-path) {
   stroke: var(--dim);
   stroke-width: 1.15;
@@ -1084,5 +1197,62 @@ watch(
 :deep(.vue-flow__edge.selected .vue-flow__edge-path) {
   stroke: var(--accent) !important;
   stroke-width: 2.4 !important;
+}
+
+.board-first-steps {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  padding: var(--space-6);
+  pointer-events: none;
+}
+
+.board-first-steps__card {
+  @include surface-panel;
+  pointer-events: auto;
+  display: grid;
+  gap: var(--space-4);
+  width: min(420px, 100%);
+  padding: var(--space-5);
+  border: var(--ui-border);
+  border-radius: var(--radius-lg);
+
+  h3,
+  p {
+    margin: 0;
+  }
+
+  h3 {
+    font-size: var(--text-lg);
+  }
+
+  p,
+  li span {
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+    line-height: var(--leading-normal);
+  }
+
+  ol {
+    display: grid;
+    gap: var(--space-3);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  li {
+    display: grid;
+    gap: var(--space-1);
+    min-width: 0;
+  }
+}
+
+.board-first-steps__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
 }
 </style>

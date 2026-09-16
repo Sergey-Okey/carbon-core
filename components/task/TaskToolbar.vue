@@ -55,9 +55,9 @@
         </AppSelect>
       </div>
 
-      <div class="view-switch" aria-label="Режим задач">
+      <div class="view-switch" aria-label="Сортировка задач">
         <div class="view-switch__head">
-          <span class="control-label">Режим</span>
+          <span class="control-label">Сортировка</span>
           <button
             v-if="hasActiveFilters"
             type="button"
@@ -71,7 +71,7 @@
           v-model="viewModel"
           size="sm"
           :options="viewOptions"
-          label="Режим задач"
+          label="Сортировка задач"
         />
       </div>
     </div>
@@ -82,7 +82,7 @@
 import { ChevronDown, ChevronUp, Search, Tags, X } from 'lucide-vue-next'
 import type { AppSelectOption } from '~/types/ui.types'
 
-type TaskView = 'active' | 'all' | 'completed'
+type TaskView = 'active' | 'all' | 'completed' | 'archive'
 
 const COLLAPSE_STORAGE_KEY = 'cof-tasks-toolbar-collapsed'
 
@@ -102,9 +102,10 @@ const emit = defineEmits<{
 }>()
 
 const viewOptions = [
-  { label: 'Активные', value: 'active' },
+  { label: 'Активные', shortLabel: 'Актив.', value: 'active' },
   { label: 'Все', value: 'all' },
-  { label: 'Завершённые', value: 'completed' },
+  { label: 'Завершённые', shortLabel: 'Готово', value: 'completed' },
+  { label: 'Архив', value: 'archive' },
 ]
 
 const activeTagLabel = computed(() => {
@@ -200,7 +201,7 @@ watch(isCollapsed, (value) => {
 
 .toolbar-body {
   display: grid;
-  grid-template-columns: minmax(220px, 1.25fr) minmax(180px, 0.85fr) minmax(292px, auto);
+  grid-template-columns: minmax(160px, 1fr) minmax(140px, 0.75fr) minmax(0, 1.35fr);
   gap: var(--panel-gap);
   align-items: end;
 
@@ -210,6 +211,12 @@ watch(isCollapsed, (value) => {
   }
 }
 
+.search-field,
+.filter-field,
+.view-switch {
+  min-width: 0;
+}
+
 .toolbar-toggle {
   display: none;
 }
@@ -217,12 +224,16 @@ watch(isCollapsed, (value) => {
 label,
 .control-label {
   display: block;
+  min-width: 0;
   margin-bottom: var(--space-2);
+  overflow: hidden;
   color: var(--color-text-muted);
   font-size: var(--text-xs);
   font-weight: var(--weight-medium);
   letter-spacing: 0.05em;
+  text-overflow: ellipsis;
   text-transform: uppercase;
+  white-space: nowrap;
 }
 
 .view-switch__head {
@@ -319,14 +330,20 @@ label,
   }
 
   .view-switch {
+    min-width: 0;
+
     :deep(.app-segmented) {
       --nest-pad: 2px;
       min-height: var(--control-height-sm);
       padding: var(--nest-pad);
     }
 
-    :deep(.segment-option) {
-      min-height: var(--control-height-sm);
+    :deep(.segment-option.has-short .segment-option__full) {
+      display: none;
+    }
+
+    :deep(.segment-option.has-short .segment-option__short) {
+      display: inline;
     }
   }
 }

@@ -48,7 +48,7 @@ function sourcePortId(nodeId: string, side: HandleSide) {
 }
 
 function targetPortId(nodeId: string, side: HandleSide) {
-  return `target-${side}-${nodeId}`
+  return sourcePortId(nodeId, side)
 }
 
 function nodeBranchId(node: Node): string | null {

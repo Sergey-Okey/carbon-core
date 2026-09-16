@@ -154,6 +154,7 @@ defineEmits<{
     height: auto;
     flex: 1 1 0;
     min-height: 0;
+    overflow: visible;
   }
 
   &.enter-fade-up {
@@ -391,6 +392,10 @@ defineEmits<{
   min-height: 0;
   min-width: 0;
   overflow: hidden;
+
+  .is-fluid & {
+    overflow: visible;
+  }
 }
 
 .widget-shell__foot {

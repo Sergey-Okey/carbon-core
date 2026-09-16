@@ -2,7 +2,9 @@
   <div
     class="task-list"
     :class="{
-      'task-list--habits': isCollapsible,
+      'task-list--collapsible': isCollapsible,
+      'task-list--habits': isHabits,
+      'task-list--archive': isArchive,
       'is-collapsed': isCollapsible && isCollapsed,
     }"
   >
@@ -83,6 +85,8 @@
           @delete="handleDelete"
           @edit="handleEdit"
           @restore="handleRestore"
+          @archive="handleArchive"
+          @move="handleMove"
         />
         <EmptyState
           v-if="tasks.length === 0"
@@ -110,6 +114,7 @@ import { Plus, Info, ChevronDown } from 'lucide-vue-next'
 import type { Task, TaskFormData, TaskType } from '~/types/task.types'
 
 const HABITS_COLLAPSE_KEY = 'cof-habits-collapsed'
+const ARCHIVE_COLLAPSE_KEY = 'cof-archive-collapsed'
 
 const props = defineProps<{
   taskType: TaskType | 'HABITS'
@@ -121,17 +126,17 @@ const props = defineProps<{
   emptyText?: string
   externalForm?: boolean
   disableToggle?: boolean
-  restoreMode?: 'completed' | 'deleted'
+  restoreMode?: 'completed' | 'deleted' | 'archived'
 }>()
 
 const emit = defineEmits<{
-  (e: 'add', type: TaskType): void
+  (e: 'add', type: TaskType, archived?: boolean): void
   (e: 'edit', task: Task): void
 }>()
 
 const tasksStore = useTasksStore()
 const { warning, success } = useNotification()
-const { saveTask, toggleTask, removeTask } = useTaskActions()
+const { saveTask, toggleTask, removeTask, archiveTask } = useTaskActions()
 const showForm = ref(false)
 const editingTask = ref<Task | undefined>(undefined)
 const isRuleTooltipVisible = ref(false)
@@ -139,7 +144,12 @@ const ruleTooltipPosition = ref({ x: 0, y: 0 })
 const ruleTooltipPlacement = ref<'top' | 'bottom'>('top')
 const isCollapsed = ref(false)
 
-const isCollapsible = computed(() => props.taskType === 'HABITS')
+const isHabits = computed(() => props.taskType === 'HABITS')
+const isArchive = computed(() => props.restoreMode === 'archived')
+const isCollapsible = computed(() => isHabits.value || isArchive.value)
+const collapseStorageKey = computed(() =>
+  isArchive.value ? ARCHIVE_COLLAPSE_KEY : HABITS_COLLAPSE_KEY
+)
 
 const tasks = computed(() => {
   if (props.tasksOverride) return props.tasksOverride
@@ -151,7 +161,7 @@ const tasks = computed(() => {
 
 onMounted(() => {
   if (!import.meta.client || !isCollapsible.value) return
-  const saved = localStorage.getItem(HABITS_COLLAPSE_KEY)
+  const saved = localStorage.getItem(collapseStorageKey.value)
   if (saved !== null) {
     isCollapsed.value = saved === 'true' || saved === '1'
   }
@@ -159,7 +169,7 @@ onMounted(() => {
 
 watch(isCollapsed, (value) => {
   if (!import.meta.client || !isCollapsible.value) return
-  localStorage.setItem(HABITS_COLLAPSE_KEY, String(value))
+  localStorage.setItem(collapseStorageKey.value, String(value))
 })
 
 function toggleCollapsed() {
@@ -191,6 +201,10 @@ const listHint = computed(() => {
     return `${tasks.value.length} завершено`
   }
 
+  if (props.restoreMode === 'archived') {
+    return `${tasks.value.length} в архиве`
+  }
+
   if (props.hideAdd && props.hideRuleHint) {
     return `${tasks.value.length} завершено`
   }
@@ -203,13 +217,15 @@ const listHint = computed(() => {
 })
 
 const isAddLimited = computed(() => {
+  if (isArchive.value || isHabits.value) return false
   const type = props.defaultType || (props.taskType as TaskType)
-  return props.taskType !== 'HABITS' && !tasksStore.canAddTask(type)
+  return !tasksStore.canAddTask(type)
 })
 
-const addButtonTitle = computed(() =>
-  isAddLimited.value ? 'Завершите одну задачу, чтобы добавить новую' : 'Добавить'
-)
+const addButtonTitle = computed(() => {
+  if (isArchive.value) return 'Создать задачу'
+  return isAddLimited.value ? 'Завершите одну задачу, чтобы добавить новую' : 'Добавить'
+})
 
 const tourTarget = computed(() => {
   const type = props.defaultType || props.taskType
@@ -246,8 +262,8 @@ function hideRuleTooltip() {
 function handleAddClick() {
   const type = props.defaultType || (props.taskType as TaskType)
 
-  if (props.taskType === 'HABITS') {
-    if (props.externalForm) emit('add', type)
+  if (props.taskType === 'HABITS' || isArchive.value) {
+    if (props.externalForm) emit('add', type, isArchive.value)
     else showForm.value = true
     return
   }
@@ -290,13 +306,45 @@ function handleRestore(taskId: string) {
   const restored =
     props.restoreMode === 'deleted'
       ? tasksStore.restoreTask(taskId)
-      : tasksStore.reopenTask(taskId)
+      : props.restoreMode === 'archived'
+        ? tasksStore.unarchiveTask(taskId)
+        : tasksStore.reopenTask(taskId)
 
   if (restored) {
-    success('Задача восстановлена')
+    success(
+      props.restoreMode === 'archived'
+        ? 'Задача возвращена в горизонт'
+        : 'Задача восстановлена'
+    )
   } else {
-    warning('Сначала освободите место: в горизонте уже 3 активные задачи.')
+    warning('Сначала освободите место: на этот горизонт уже есть 3 задачи.')
   }
+}
+
+function handleMove(taskId: string, type: TaskType) {
+  const moved = tasksStore.unarchiveTask(taskId, type)
+  if (moved) {
+    const labels: Record<string, string> = {
+      TASK_DAY: 'день',
+      TASK_WEEK: 'неделю',
+      TASK_MONTH: 'месяц',
+      TASK_YEAR: 'год',
+    }
+    success(`Задача перенесена на ${labels[type] || 'горизонт'}`)
+    return
+  }
+  const full: Record<string, string> = {
+    TASK_DAY: 'На день уже есть 3 задачи',
+    TASK_WEEK: 'На неделю уже есть 3 задачи',
+    TASK_MONTH: 'На месяц уже есть 3 задачи',
+    TASK_YEAR: 'На год уже есть 3 задачи',
+  }
+  warning(full[type] || 'На этот горизонт уже есть 3 задачи.')
+}
+
+function handleArchive(taskId: string) {
+  archiveTask(taskId)
+  success('Задача перенесена в архив')
 }
 
 function closeForm() {
@@ -443,8 +491,8 @@ function handleSave(taskData: TaskFormData) {
     transition: transform var(--transition-standard);
   }
 
-  // Habits: stable header box — panel paint only when collapsed (no layout jump)
-  &.task-list--habits {
+  // Collapsible header box — panel paint only when collapsed
+  &.task-list--collapsible {
     padding-top: 0;
 
     .list-header--collapsible {
@@ -495,12 +543,19 @@ function handleSave(taskData: TaskFormData) {
       height: 36px;
       min-height: var(--space-9);
     }
+  }
 
-    .tasks {
-      display: grid;
-      grid-template-columns: repeat(5, minmax(0, 1fr));
-      gap: var(--space-2);
-    }
+  &.task-list--habits .tasks {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: var(--space-2);
+  }
+
+  &.task-list--archive .tasks {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--space-3);
+    align-items: stretch;
   }
 
   @media (max-width: 1180px) {
@@ -525,7 +580,7 @@ function handleSave(taskData: TaskFormData) {
       gap: var(--space-2);
     }
 
-    &.task-list--habits {
+    &.task-list--collapsible {
       .list-header--collapsible {
         margin-bottom: var(--space-4);
       }
@@ -543,12 +598,13 @@ function handleSave(taskData: TaskFormData) {
         height: var(--touch-target);
         min-height: var(--space-11);
       }
+    }
 
-      .tasks {
-        grid-template-columns: 1fr;
-        align-content: start;
-        align-items: start;
-      }
+    &.task-list--habits .tasks,
+    &.task-list--archive .tasks {
+      grid-template-columns: 1fr;
+      align-content: start;
+      align-items: start;
     }
   }
 
@@ -558,7 +614,7 @@ function handleSave(taskData: TaskFormData) {
       margin-bottom: var(--space-3);
     }
 
-    &.task-list--habits {
+    &.task-list--collapsible {
       .list-header--collapsible {
         margin-bottom: var(--space-3);
       }
@@ -566,10 +622,11 @@ function handleSave(taskData: TaskFormData) {
       &.is-collapsed .list-header--collapsible {
         margin-bottom: 0;
       }
+    }
 
-      .tasks {
-        grid-template-columns: 1fr;
-      }
+    &.task-list--habits .tasks,
+    &.task-list--archive .tasks {
+      grid-template-columns: 1fr;
     }
   }
 }

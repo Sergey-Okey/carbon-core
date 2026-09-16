@@ -12,6 +12,7 @@ import { useBranchesStore } from './branches.store'
 import { useRewardsStore } from './rewards.store'
 import { useTagsStore } from './tags.store'
 import { useUserStore } from './user.store'
+import { isArchivedTask } from '~/utils/taskArchive'
 
 type NewTaskData = Omit<Task, 'id' | 'createdAt' | 'done'> & {
   id?: string
@@ -30,6 +31,7 @@ export type CompletionLogEntry = {
 const COMPLETION_LOG_MAX_DAYS = 90
 const COMPLETION_LOG_MAX = 3000
 const HISTORY_MAX_DAYS = 90
+const DELETED_TASK_TTL_MS = 3 * 24 * 60 * 60 * 1000
 
 export const useTasksStore = defineStore(
   'tasks',
@@ -45,7 +47,9 @@ export const useTasksStore = defineStore(
     }
 
     function getActiveTasksByType(type: TaskType): Task[] {
-      return tasks.value.filter((task) => task.type === type && !task.done)
+      return tasks.value.filter(
+        (task) => task.type === type && !task.done && !isArchivedTask(task)
+      )
     }
 
     function canAddTask(type: TaskType): boolean {
@@ -98,7 +102,11 @@ export const useTasksStore = defineStore(
     }
 
     function addTask(taskData: NewTaskData): Task | null {
-      if (!canAddTask(taskData.type)) return null
+      const archived = isArchivedTask({
+        archivedAt: taskData.archivedAt,
+        done: false,
+      })
+      if (!archived && !canAddTask(taskData.type)) return null
 
       const newTask: Task = {
         id: taskData.id || uuidv4(),
@@ -127,7 +135,7 @@ export const useTasksStore = defineStore(
 
     function completeTask(id: string) {
       const task = tasks.value.find((item) => item.id === id)
-      if (!task) return
+      if (!task || isArchivedTask(task)) return
 
       const userStore = useUserStore()
       const branchesStore = useBranchesStore()
@@ -136,6 +144,10 @@ export const useTasksStore = defineStore(
       const at = Date.now()
 
       if (task.type === 'HABIT') {
+        const alreadyDoneToday =
+          task.lastCompletedAt &&
+          getLocalDateKey(new Date(task.lastCompletedAt)) === getTodayDateString()
+        if (alreadyDoneToday) return
         task.lastCompletedAt = at
         userStore.addLeaguePoints(25 * Math.max(1, tags.length))
         recordCompletion(task, at)
@@ -159,6 +171,13 @@ export const useTasksStore = defineStore(
       branchesStore.refreshMilestonesByTaskId(task.id)
     }
 
+    function pruneDeletedTasks() {
+      const cutoff = Date.now() - DELETED_TASK_TTL_MS
+      deletedTasks.value = deletedTasks.value.filter(
+        (task) => task.deletedAt >= cutoff
+      )
+    }
+
     function deleteTask(id: string) {
       const index = tasks.value.findIndex((task) => task.id === id)
       if (index === -1) return
@@ -168,7 +187,7 @@ export const useTasksStore = defineStore(
         ...deletedTask,
         deletedAt: Date.now(),
       })
-      deletedTasks.value = deletedTasks.value.slice(0, 30)
+      pruneDeletedTasks()
       const branchesStore = useBranchesStore()
       branchesStore.removeTaskFromMilestones(id)
     }
@@ -178,7 +197,7 @@ export const useTasksStore = defineStore(
       if (index === -1) return null
 
       const task = deletedTasks.value[index]
-      if (!canAddTask(task.type)) return null
+      if (!isArchivedTask(task) && !canAddTask(task.type)) return null
 
       deletedTasks.value.splice(index, 1)
       const restoredTask: Task = {
@@ -188,6 +207,44 @@ export const useTasksStore = defineStore(
       delete (restoredTask as Partial<DeletedTask>).deletedAt
       tasks.value.push(restoredTask)
       return restoredTask
+    }
+
+    function archiveTask(id: string) {
+      const task = tasks.value.find((item) => item.id === id)
+      if (!task || task.done || !task.type.startsWith('TASK_') || isArchivedTask(task)) {
+        return
+      }
+
+      task.archivedAt = Date.now()
+      task.updatedAt = Date.now()
+      const branchesStore = useBranchesStore()
+      branchesStore.refreshMilestonesByTaskId(id)
+    }
+
+    function unarchiveTask(id: string, type?: TaskType): Task | null {
+      const task = tasks.value.find((item) => item.id === id)
+      if (!task || !isArchivedTask(task)) return null
+
+      const nextType =
+        type && type.startsWith('TASK_') ? type : task.type
+      if (!canAddTask(nextType)) return null
+
+      task.type = nextType
+      if (nextType === 'TASK_DAY') {
+        task.targetDate = getTodayDateString()
+        if (!task.targetTime) task.targetTime = '09:00'
+      } else {
+        task.targetTime = ''
+      }
+      delete task.archivedAt
+      task.updatedAt = Date.now()
+      const branchesStore = useBranchesStore()
+      branchesStore.refreshMilestonesByTaskId(id)
+      return task
+    }
+
+    function getArchivedTasks(): Task[] {
+      return tasks.value.filter((task) => isArchivedTask(task))
     }
 
     function reopenTask(id: string): Task | null {
@@ -238,7 +295,7 @@ export const useTasksStore = defineStore(
       const userStore = useUserStore()
 
       tasks.value.forEach((task) => {
-        if (task.type !== 'TASK_DAY') return
+        if (task.type !== 'TASK_DAY' || isArchivedTask(task)) return
 
         if (task.targetDate && task.targetDate < today) {
           if (!task.done) userStore.reduceLeaguePoints(50)
@@ -255,7 +312,7 @@ export const useTasksStore = defineStore(
     }
 
     function getCompletedTasks(): Task[] {
-      return tasks.value.filter((task) => task.done)
+      return tasks.value.filter((task) => task.done && !isArchivedTask(task))
     }
 
     function getHabits(): Task[] {
@@ -344,13 +401,17 @@ export const useTasksStore = defineStore(
       deleteTask,
       restoreTask,
       reopenTask,
+      archiveTask,
+      unarchiveTask,
       clearDeletedTasks,
       updateTask,
       resetDailyTasks,
       getTasksByType,
       getCompletedTasks,
+      getArchivedTasks,
       getHabits,
       canAddTask,
+      pruneDeletedTasks,
       replaceCompletionLog,
       appendCompletionLog,
       reconcileCompletionStats,

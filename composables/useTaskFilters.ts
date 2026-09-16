@@ -3,8 +3,9 @@ import { useTagsStore } from '~/stores/tags.store'
 import { useTasksStore } from '~/stores/tasks.store'
 import type { AppSelectOption } from '~/types/ui.types'
 import type { Task, TaskTag, TaskType } from '~/types/task.types'
+import { isArchivedTask } from '~/utils/taskArchive'
 
-export type TaskView = 'active' | 'all' | 'completed'
+export type TaskView = 'active' | 'all' | 'completed' | 'archive'
 
 export function useTaskFilters() {
   const tasksStore = useTasksStore()
@@ -15,8 +16,15 @@ export function useTaskFilters() {
   const taskView = ref<TaskView>('active')
 
   const isTasksEmpty = computed(() => tasksStore.tasks.length === 0)
-  const showActiveSections = computed(() => taskView.value !== 'completed')
-  const showCompletedSection = computed(() => taskView.value !== 'active')
+  const showActiveSections = computed(
+    () => taskView.value !== 'completed' && taskView.value !== 'archive'
+  )
+  const showCompletedSection = computed(
+    () => taskView.value === 'all' || taskView.value === 'completed'
+  )
+  const showArchiveSection = computed(
+    () => taskView.value === 'all' || taskView.value === 'archive'
+  )
   const hasActiveFilters = computed(
     () =>
       taskSearch.value.trim() !== '' ||
@@ -25,6 +33,17 @@ export function useTaskFilters() {
   )
   const tagOptions = computed<AppSelectOption[]>(() => {
     const options = new Map<string, AppSelectOption>()
+
+    tagsStore.tags.forEach((tag) => {
+      const key = getTagFilterKey(tag)
+      if (!options.has(key)) {
+        options.set(key, {
+          label: tag.name,
+          value: key,
+          color: tag.color,
+        })
+      }
+    })
 
     tasksStore.tasks.forEach((task) => {
       getTaskTags(task).forEach((tag) => {
@@ -60,9 +79,15 @@ export function useTaskFilters() {
   const visibleYearTasks = computed(() => getVisibleTasksByType('TASK_YEAR'))
   const visibleCompletedTasks = computed(() =>
     tasksStore.tasks
-      .filter((task) => task.type !== 'HABIT' && task.done)
+      .filter((task) => task.type !== 'HABIT' && task.done && !isArchivedTask(task))
       .filter((task) => matchesTaskFilters(task))
       .sort((a, b) => getCompletedTime(b) - getCompletedTime(a))
+  )
+  const visibleArchivedTasks = computed(() =>
+    tasksStore
+      .getArchivedTasks()
+      .filter((task) => matchesTaskFilters(task))
+      .sort((a, b) => (b.archivedAt || 0) - (a.archivedAt || 0))
   )
   const visibleDeletedTasks = computed(() =>
     tasksStore.deletedTasks
@@ -72,7 +97,10 @@ export function useTaskFilters() {
   )
 
   function getVisibleTasksByType(type: TaskType): Task[] {
-    return tasksStore.getTasksByType(type).filter((task) => matchesTaskFilters(task))
+    return tasksStore
+      .getTasksByType(type)
+      .filter((task) => !isArchivedTask(task))
+      .filter((task) => matchesTaskFilters(task))
   }
 
   function matchesTaskFilters(task: Task): boolean {
@@ -118,6 +146,7 @@ export function useTaskFilters() {
     isTasksEmpty,
     showActiveSections,
     showCompletedSection,
+    showArchiveSection,
     hasActiveFilters,
     clearFilters,
     visibleHabits,
@@ -126,6 +155,7 @@ export function useTaskFilters() {
     visibleMonthTasks,
     visibleYearTasks,
     visibleCompletedTasks,
+    visibleArchivedTasks,
     visibleDeletedTasks,
   }
 }

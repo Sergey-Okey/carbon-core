@@ -20,18 +20,35 @@
           />
           <div class="divider"></div>
 
-          <button @click="$emit('fit-view')" aria-label="Сбросить вид">
+          <button
+            data-tooltip="Сбросить вид"
+            data-tooltip-position="top"
+            @click="$emit('fit-view')"
+            aria-label="Сбросить вид"
+          >
             <Maximize :size="18" />
           </button>
-          <button @click="$emit('align-layout')" aria-label="Выровнять доску">
+          <button
+            data-tooltip="Выровнять доску"
+            data-tooltip-position="top"
+            @click="$emit('align-layout')"
+            aria-label="Выровнять доску"
+          >
             <LayoutGrid :size="18" />
           </button>
-          <button @click="$emit('export-png')" aria-label="Экспортировать доску в PNG">
+          <button
+            data-tooltip="Экспорт в PNG"
+            data-tooltip-position="top"
+            @click="$emit('export-png')"
+            aria-label="Экспортировать доску в PNG"
+          >
             <ImageDown :size="18" />
           </button>
           <div class="divider"></div>
 
           <button
+            data-tooltip="Добавить ветку"
+            data-tooltip-position="top"
             @click="$emit('add-branch')"
             aria-label="Добавить ветку"
             data-tour="board-add-branch"
@@ -40,6 +57,8 @@
             <Plus :size="18" />
           </button>
           <button
+            :data-tooltip="milestoneTooltip"
+            data-tooltip-position="top"
             @click="$emit('add-milestone')"
             :aria-label="milestoneTooltip"
             data-tour="board-add-milestone"
@@ -47,10 +66,58 @@
           >
             <PlusCircle :size="18" />
           </button>
+          <div
+            v-if="canMoveMilestone"
+            ref="moveMenuRoot"
+            class="board-menu"
+            :class="{ open: moveMenuOpen }"
+          >
+            <button
+              type="button"
+              data-tooltip="Переместить в другую ветку"
+              data-tooltip-position="top"
+              :aria-expanded="moveMenuOpen"
+              aria-haspopup="listbox"
+              aria-label="Переместить в другую ветку"
+              :disabled="!moveBranchOptions.length"
+              @click="toggleMoveMenu"
+            >
+              <FolderInput :size="18" />
+            </button>
+            <Teleport to="body">
+              <Transition name="select-pop">
+                <div
+                  v-if="moveMenuOpen"
+                  ref="moveMenuEl"
+                  class="board-menu__list"
+                  :class="moveMenuPlacement"
+                  :style="moveMenuStyle"
+                  role="listbox"
+                  aria-label="Выберите ветку"
+                >
+                  <p class="board-menu__title">Переместить в ветку</p>
+                  <button
+                    v-for="option in moveBranchOptions"
+                    :key="option.value"
+                    type="button"
+                    class="board-menu__option"
+                    role="option"
+                    :style="{ '--option-color': option.color || 'var(--color-accent)' }"
+                    @click="selectMoveBranch(option.value)"
+                  >
+                    <span v-if="option.color" class="board-menu__dot" />
+                    <span>{{ option.label }}</span>
+                  </button>
+                </div>
+              </Transition>
+            </Teleport>
+          </div>
           <div class="divider"></div>
 
           <button
             v-if="hasSelection"
+            :data-tooltip="deleteTooltip"
+            data-tooltip-position="top"
             @click="$emit('delete-selected')"
             :aria-label="deleteTooltip"
             class="delete-btn"
@@ -60,10 +127,22 @@
           </button>
           <div v-if="hasSelection" class="divider"></div>
 
-          <button @click="$emit('undo')" aria-label="Отменить" :disabled="!canUndo">
+          <button
+            data-tooltip="Отменить"
+            data-tooltip-position="top"
+            @click="$emit('undo')"
+            aria-label="Отменить"
+            :disabled="!canUndo"
+          >
             <Undo :size="18" />
           </button>
-          <button @click="$emit('redo')" aria-label="Повторить" :disabled="!canRedo">
+          <button
+            data-tooltip="Повторить"
+            data-tooltip-position="top"
+            @click="$emit('redo')"
+            aria-label="Повторить"
+            :disabled="!canRedo"
+          >
             <Redo :size="18" />
           </button>
         </div>
@@ -84,14 +163,18 @@ import {
   Redo,
   LayoutGrid,
   ImageDown,
+  FolderInput,
 } from 'lucide-vue-next'
 import type { AppSearchResult } from '~/components/ui/forms/AppSearch.vue'
+import type { AppSelectOption } from '~/types/ui.types'
 
 const props = defineProps<{
   canUndo?: boolean
   canRedo?: boolean
   canAddBranch?: boolean
   canAddMilestone?: boolean
+  canMoveMilestone?: boolean
+  moveBranchOptions?: AppSelectOption[]
   hasSelection?: boolean
   selectionType?: 'branch' | 'milestone' | 'edge' | 'none'
   searchQuery?: string
@@ -105,6 +188,7 @@ const emit = defineEmits([
   'export-png',
   'add-branch',
   'add-milestone',
+  'move-milestone',
   'delete-selected',
   'undo',
   'redo',
@@ -117,10 +201,17 @@ const emit = defineEmits([
 const searchQuery = computed(() => props.searchQuery ?? '')
 const searchResults = computed(() => props.searchResults ?? [])
 const searchActiveId = computed(() => props.searchActiveId ?? null)
+const moveBranchOptions = computed(() => props.moveBranchOptions ?? [])
+const moveMenuRoot = ref<HTMLElement | null>(null)
+const moveMenuEl = ref<HTMLElement | null>(null)
+const moveMenuOpen = ref(false)
+const moveMenuPlacement = ref<'top' | 'bottom'>('top')
+const moveMenuStyle = ref<Record<string, string>>({})
 
-const milestoneTooltip = computed(() =>
-  props.canAddMilestone ? 'Добавить этап' : 'Выберите ветку или этап'
-)
+const milestoneTooltip = computed(() => {
+  if (props.canAddMilestone) return 'Добавить этап к ветке'
+  return 'Сначала создайте ветку'
+})
 const deleteTooltip = computed(() =>
   props.selectionType === 'edge' ? 'Разорвать связь' : 'Удалить выбранное'
 )
@@ -129,6 +220,64 @@ function onClear() {
   emit('update:searchQuery', '')
   emit('update:searchActiveId', null)
 }
+
+function closeMoveMenu() {
+  moveMenuOpen.value = false
+}
+
+function updateMoveMenuPosition() {
+  const root = moveMenuRoot.value
+  if (!root || !moveMenuOpen.value) return
+  const trigger = root.querySelector('button')
+  const rect = (trigger || root).getBoundingClientRect()
+  const gap = 8
+  const width = Math.max(220, rect.width)
+  const left = Math.min(window.innerWidth - width - 12, Math.max(12, rect.left + rect.width - width))
+  const openUp = rect.top > window.innerHeight - rect.bottom
+  moveMenuPlacement.value = openUp ? 'top' : 'bottom'
+  moveMenuStyle.value = {
+    left: `${left}px`,
+    top: openUp ? `${rect.top - gap}px` : `${rect.bottom + gap}px`,
+    width: `${width}px`,
+    zIndex: 'var(--z-dropdown)',
+  }
+}
+
+function toggleMoveMenu() {
+  if (!moveBranchOptions.value.length) return
+  moveMenuOpen.value = !moveMenuOpen.value
+  if (moveMenuOpen.value) nextTick(updateMoveMenuPosition)
+}
+
+function selectMoveBranch(branchId: string) {
+  emit('move-milestone', branchId)
+  closeMoveMenu()
+}
+
+function handleDocumentPointerDown(event: PointerEvent) {
+  const target = event.target as Node
+  if (moveMenuRoot.value?.contains(target) || moveMenuEl.value?.contains(target)) return
+  closeMoveMenu()
+}
+
+watch(
+  () => props.canMoveMilestone,
+  (canMove) => {
+    if (!canMove) closeMoveMenu()
+  }
+)
+
+onMounted(() => {
+  document.addEventListener('pointerdown', handleDocumentPointerDown)
+  window.addEventListener('resize', updateMoveMenuPosition)
+  window.addEventListener('scroll', updateMoveMenuPosition, true)
+})
+
+onBeforeUnmount(() => {
+  document.removeEventListener('pointerdown', handleDocumentPointerDown)
+  window.removeEventListener('resize', updateMoveMenuPosition)
+  window.removeEventListener('scroll', updateMoveMenuPosition, true)
+})
 </script>
 
 <style scoped lang="scss">
@@ -146,10 +295,12 @@ function onClear() {
 }
 
 .board-controls-surface {
-  @include surface-panel;
+  @include glass;
   @include nest-shell(var(--border-radius-pill), 6px);
-  background: var(--color-surface-1);
   overflow: visible;
+  background: var(--glass-surface);
+  backdrop-filter: var(--glass-filter);
+  -webkit-backdrop-filter: var(--glass-filter);
 }
 
 .board-controls {
@@ -217,8 +368,93 @@ function onClear() {
   .divider {
     width: 1px;
     height: 20px;
-    background: var(--ui-border-color);
     margin: 0 var(--space-1);
+    background: var(--ui-border-color);
   }
+}
+
+.board-menu {
+  position: relative;
+}
+
+.board-menu__list {
+  @include surface-panel;
+  @include nest-shell(var(--radius-md), var(--space-1));
+  position: fixed;
+  display: grid;
+  gap: 2px;
+  min-width: 220px;
+  padding: var(--space-1);
+  overflow: auto;
+  max-height: min(280px, calc(100vh - 24px));
+  transform-origin: bottom center;
+
+  &.top {
+    transform: translateY(-100%);
+  }
+
+  &.bottom {
+    transform-origin: top center;
+  }
+}
+
+.board-menu__title {
+  margin: 0;
+  padding: var(--space-2) var(--space-3) var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.board-menu__option {
+  @include nest-item;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: var(--space-9);
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  background: transparent;
+  color: var(--color-text-primary);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: start;
+
+  span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &:hover,
+  &:focus-visible {
+    background: color-mix(in srgb, var(--color-accent) 10%, transparent);
+  }
+}
+
+.board-menu__dot {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-full);
+  background: var(--option-color);
+}
+
+.select-pop-enter-active,
+.select-pop-leave-active {
+  transition:
+    opacity var(--transition-standard),
+    transform var(--transition-standard);
+}
+
+.select-pop-enter-from,
+.select-pop-leave-to {
+  opacity: 0;
+  transform: translateY(6px) scale(0.98);
 }
 </style>

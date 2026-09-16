@@ -1,5 +1,11 @@
 <template>
-  <AppModal :title="modalTitle" as-form @close="emit('close')" @submit="handleSubmit">
+  <AppModal
+    :title="modalTitle"
+    as-form
+    :close-on-backdrop="false"
+    @close="emit('close')"
+    @submit="handleSubmit"
+  >
     <div class="modal-form">
       <AppFormField label="Название">
         <AppInput
@@ -9,15 +15,20 @@
         />
       </AppFormField>
 
-      <AppFormField label="Описание">
-        <AppInput
+      <AppFormField label="Описание" for-id="task-description">
+        <AppNoteEditor
+          id="task-description"
           v-model="form.description"
-          placeholder="Краткое описание задачи (необязательно)"
+          :placeholder="descriptionPlaceholder"
         />
       </AppFormField>
 
-      <div v-if="!hideType && form.type !== 'HABIT'" class="form-row">
-        <AppFormField label="Тип">
+      <div
+        v-if="form.type !== 'HABIT'"
+        class="form-row"
+        :class="{ 'is-single': !(editing && !hideType) }"
+      >
+        <AppFormField v-if="editing && !hideType" label="Тип">
           <AppSelect v-model="form.type" :options="taskTypeOptions" />
         </AppFormField>
 
@@ -87,7 +98,16 @@
 
       <div v-if="!editing && form.type !== 'HABIT'" class="form-toggle-row">
         <span class="checkbox-text">Создать ветку по задаче</span>
-        <AppSwitch v-model="createBranch" aria-label="Создать ветку по задаче" />
+        <AppSwitch
+          v-model="createBranch"
+          :disabled="placeInArchive"
+          aria-label="Создать ветку по задаче"
+        />
+      </div>
+
+      <div v-if="allowArchive && !editing && form.type !== 'HABIT'" class="form-toggle-row">
+        <span class="checkbox-text">Поместить в архив</span>
+        <AppSwitch v-model="placeInArchive" aria-label="Поместить в архив" />
       </div>
     </div>
 
@@ -155,6 +175,8 @@ const props = defineProps<{
   task?: Task
   defaultType?: TaskType
   hideType?: boolean
+  allowArchive?: boolean
+  defaultArchived?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -167,6 +189,16 @@ const branchesStore = useBranchesStore()
 const { success, warning } = useNotification()
 const editing = computed(() => !!props.task)
 const createBranch = ref(false)
+const placeInArchive = ref(Boolean(props.defaultArchived))
+watch(placeInArchive, (value) => {
+  if (value) createBranch.value = false
+})
+watch(
+  () => props.defaultArchived,
+  (value) => {
+    if (!editing.value) placeInArchive.value = Boolean(value)
+  }
+)
 const taskTypeOptions: AppSelectOption[] = [
   { label: 'На день', value: 'TASK_DAY' },
   { label: 'На неделю', value: 'TASK_WEEK' },
@@ -214,6 +246,12 @@ const titlePlaceholder = computed(() => {
     : 'Пример: подготовить отчёт'
 })
 
+const descriptionPlaceholder = computed(() => {
+  return form.type === 'HABIT'
+    ? 'Что входит в привычку'
+    : 'Краткое описание задачи'
+})
+
 watch(
   () => props.task,
   (newTask) => {
@@ -226,6 +264,7 @@ watch(
       form.tagIds = [...newTask.tagIds]
       form.tags = getTaskTags(newTask)
       createBranch.value = false
+      placeInArchive.value = false
     } else {
       form.title = ''
       form.description = ''
@@ -235,6 +274,7 @@ watch(
       form.tagIds = []
       form.tags = []
       createBranch.value = false
+      placeInArchive.value = Boolean(props.defaultArchived)
     }
   },
   { immediate: true }
@@ -276,7 +316,9 @@ function handleSubmit() {
     targetTime: form.type === 'TASK_DAY' ? form.targetTime : '',
     tagIds: [...form.tagIds],
     tags: form.tags.map((tag, index) => ({ ...tag, order: index })),
-    createBranch: !editing.value && createBranch.value,
+    createBranch: !editing.value && createBranch.value && !placeInArchive.value,
+    archivedAt:
+      !editing.value && placeInArchive.value ? Date.now() : props.task?.archivedAt,
   })
 }
 const showAddTagModal = ref(false)
@@ -384,6 +426,10 @@ function getTodayDateString() {
   gap: var(--space-4);
   align-items: start;
 
+  &.is-single {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   @include mobile {
     grid-template-columns: 1fr;
     gap: var(--space-4);
@@ -405,8 +451,10 @@ function getTodayDateString() {
 .tag-color-row {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--space-2);
+  width: 100%;
+  min-width: 0;
 }
 
 .available-tags {

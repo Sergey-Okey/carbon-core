@@ -44,10 +44,9 @@ export function emptyWorkspaceStores(options: { includePrefs?: boolean } = {}) {
     leaguePoints: 0,
     completedTasksCount: 0,
   })
-  userStore.resetProfile()
 
   const branchesStore = useBranchesStore()
-  branchesStore.$patch({ branches: [] })
+  branchesStore.$patch({ branches: [], lastTouchedBranchId: '' })
   branchesStore.replaceEdges([])
 
   useAiStore().$patch({ memory: [], lastMessage: '' })

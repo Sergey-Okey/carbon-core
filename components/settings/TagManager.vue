@@ -2,7 +2,7 @@
   <div class="tag-manager">
     <form class="tag-create" @submit.prevent="createTag">
       <AppInput v-model="newTagName" placeholder="Новый тег" aria-label="Название нового тега" />
-      <AppCustomColorPicker v-model="newTagColor" label="Цвет нового тега" />
+      <AppCustomColorPicker v-model="newTagColor" label="Цвет" compact />
       <AppButton type="submit" variant="primary" :disabled="!newTagName.trim()">
         <Plus :size="16" />
         Создать
@@ -14,7 +14,7 @@
         <template v-if="editingId === tag.id">
           <div class="tag-edit">
             <AppInput v-model="draftName" aria-label="Название тега" @keydown.enter.prevent="saveEdit(tag.id)" />
-            <AppCustomColorPicker v-model="draftColor" label="Цвет тега" />
+            <AppCustomColorPicker v-model="draftColor" label="Цвет" compact />
           </div>
           <div class="tag-actions">
             <button type="button" aria-label="Отменить" @click="cancelEdit">
@@ -152,9 +152,23 @@ function usageLabel(id: string) {
 
 .tag-create {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  align-items: center;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) auto;
+  align-items: stretch;
   gap: var(--space-2);
+  min-width: 0;
+
+  :deep(.custom-color-picker),
+  :deep(.app-button) {
+    width: 100%;
+    height: 100%;
+  }
+
+  :deep(.color-picker-stack),
+  :deep(.color-trigger-row),
+  :deep(.color-trigger) {
+    width: 100%;
+    height: 100%;
+  }
 }
 
 .tag-list {

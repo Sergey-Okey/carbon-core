@@ -24,7 +24,9 @@ export interface InboxNotification {
   message: string
   createdAt: string
   read: boolean
+  important: boolean
   title?: string
+  detail?: string
 }
 
 export type ToastOptions = {
@@ -39,7 +41,8 @@ export type PushOptions = {
   message: string
   category?: NotificationCategory
   title?: string
-  
+  detail?: string
+  important?: boolean
   toast?: boolean
   duration?: number
   action?: NotificationAction
@@ -47,12 +50,12 @@ export type PushOptions = {
 }
 
 export type NotifyOptions = {
-  
   persist?: boolean
-  
+  important?: boolean
   silent?: boolean
   category?: NotificationCategory
   title?: string
+  detail?: string
   duration?: number
   action?: NotificationAction
 }

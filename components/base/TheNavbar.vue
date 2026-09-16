@@ -21,6 +21,8 @@
         class="nav-item"
         :class="{ active: uiStore.activeNav === item.id }"
         :aria-label="item.label"
+        :data-tooltip="isMobile ? undefined : item.label"
+        data-tooltip-position="right"
         :aria-current="uiStore.activeNav === item.id ? 'page' : undefined"
         :data-tour="`nav-${item.id}`"
         @click="handleNavClick(item.id)"

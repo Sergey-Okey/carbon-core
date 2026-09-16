@@ -16,7 +16,11 @@
     <div class="node-main">
       <div class="node-header">
         <span class="node-icon" aria-hidden="true">
-          <component :is="iconComponent" :size="18" />
+          <component
+            :is="iconComponent"
+            :size="18"
+            :weight="iconWeight"
+          />
         </span>
         <div class="header-actions">
           <div class="node-marker"></div>
@@ -52,10 +56,7 @@
       <div v-if="isExpanded" class="node-details">
         <section class="detail-section">
           <h5 class="detail-label">Описание</h5>
-          <p v-if="branchDescription" class="detail-text">
-            {{ branchDescription }}
-          </p>
-          <p v-else class="detail-empty">Нет описания</p>
+          <AppNoteContent class="detail-text" :source="branchDescription" />
         </section>
 
         <section class="detail-section">
@@ -70,7 +71,7 @@
               v-for="(task, index) in linkedTasks"
               :key="task.id"
               class="task-row"
-              :class="{ done: task.done }"
+              :class="{ done: task.done, archived: isArchivedTask(task) }"
             >
               <span class="task-index" aria-hidden="true">{{ index + 1 }}</span>
               <span class="task-title">{{ task.title }}</span>
@@ -82,129 +83,35 @@
     </Transition>
 
     <Handle
-      :id="`target-top-${data.branchId}`"
-      type="target"
-      :position="Position.Top"
-      :connectable="true"
-      :connectable-start="true"
-      :connectable-end="true"
-      class="handle handle-top handle-target"
-      :style="targetHandleStyle"
-    />
-    <Handle
-      :id="`source-top-${data.branchId}`"
+      v-for="port in nodePorts"
+      :id="`source-${port.side}-${data.branchId}`"
+      :key="port.side"
       type="source"
-      :position="Position.Top"
+      :position="port.position"
       :connectable="true"
       :connectable-start="true"
       :connectable-end="true"
-      class="handle handle-top handle-source"
-      :style="sourceHandleStyle"
-    />
-    <Handle
-      :id="`target-left-${data.branchId}`"
-      type="target"
-      :position="Position.Left"
-      :connectable="true"
-      :connectable-start="true"
-      :connectable-end="true"
-      class="handle handle-left handle-target"
-      :style="targetHandleStyle"
-    />
-    <Handle
-      :id="`source-left-${data.branchId}`"
-      type="source"
-      :position="Position.Left"
-      :connectable="true"
-      :connectable-start="true"
-      :connectable-end="true"
-      class="handle handle-left handle-source"
-      :style="sourceHandleStyle"
-    />
-    <Handle
-      :id="`target-right-${data.branchId}`"
-      type="target"
-      :position="Position.Right"
-      :connectable="true"
-      :connectable-start="true"
-      :connectable-end="true"
-      class="handle handle-right handle-target"
-      :style="targetHandleStyle"
-    />
-    <Handle
-      :id="`source-right-${data.branchId}`"
-      type="source"
-      :position="Position.Right"
-      :connectable="true"
-      :connectable-start="true"
-      :connectable-end="true"
-      class="handle handle-right handle-source"
-      :style="sourceHandleStyle"
-    />
-    <Handle
-      :id="`target-bottom-${data.branchId}`"
-      type="target"
-      :position="Position.Bottom"
-      :connectable="true"
-      :connectable-start="true"
-      :connectable-end="true"
-      class="handle handle-bottom handle-target"
-      :style="targetHandleStyle"
-    />
-    <Handle
-      :id="`source-bottom-${data.branchId}`"
-      type="source"
-      :position="Position.Bottom"
-      :connectable="true"
-      :connectable-start="true"
-      :connectable-end="true"
-      class="handle handle-bottom handle-source"
-      :style="sourceHandleStyle"
+      class="handle nodrag nopan"
+      :class="`handle-${port.side}`"
     />
   </GlassCard>
 </template>
 
 <script setup lang="ts">
 import { Handle, Position } from '@vue-flow/core'
-import {
-  TrendingUp,
-  Dumbbell,
-  Brain,
-  Users,
-  Target,
-  PenSquare,
-  ChevronDown,
-  Briefcase,
-  Heart,
-  BookOpen,
-  Globe,
-  Award,
-  Coffee,
-  Music,
-  Camera,
-  Code,
-  CalendarDays,
-  Compass,
-  Flag,
-  FolderKanban,
-  GraduationCap,
-  HelpCircle,
-  Home,
-  Lightbulb,
-  Map,
-  Plane,
-  Rocket,
-  Trophy,
-  WalletCards,
-} from 'lucide-vue-next'
+import { PenSquare, ChevronDown } from 'lucide-vue-next'
 import type { BranchNodeData } from '~/types/branch.types'
+import { isArchivedTask } from '~/utils/taskArchive'
+import { boardIconComponent, boardIconWeight } from '~/utils/boardIcons'
 
 const props = defineProps<{
   data: Extract<BranchNodeData, { type: 'branch' }>
   selected?: boolean
   forceExpanded?: boolean
 }>()
-const emit = defineEmits<{ (e: 'edit', branchId: string): void }>()
+const emit = defineEmits<{
+  (e: 'edit', branchId: string): void
+}>()
 
 const tasksStore = useTasksStore()
 const branchesStore = useBranchesStore()
@@ -239,51 +146,18 @@ const nodeStyle = computed(() => ({
   '--node-handle-color': branchColor.value,
 }))
 
-const sourceHandleStyle = computed(() => ({
-  background: branchColor.value,
-  borderColor: branchColor.value,
-}))
-
-const targetHandleStyle = computed(() => ({
-  background: branchColor.value,
-  borderColor: branchColor.value,
-}))
+const nodePorts = [
+  { side: 'top' as const, position: Position.Top },
+  { side: 'left' as const, position: Position.Left },
+  { side: 'right' as const, position: Position.Right },
+  { side: 'bottom' as const, position: Position.Bottom },
+]
 
 const iconComponent = computed(() => {
   const branch = branchesStore.branches.find(
     (b) => b.id === props.data.branchId
   )
-  const iconName = branch?.icon || 'help-circle'
-  const map: Record<string, any> = {
-    'trending-up': TrendingUp,
-    dumbbell: Dumbbell,
-    brain: Brain,
-    users: Users,
-    target: Target,
-    briefcase: Briefcase,
-    heart: Heart,
-    'book-open': BookOpen,
-    globe: Globe,
-    award: Award,
-    coffee: Coffee,
-    music: Music,
-    camera: Camera,
-    code: Code,
-    rocket: Rocket,
-    flag: Flag,
-    compass: Compass,
-    map: Map,
-    plane: Plane,
-    home: Home,
-    'graduation-cap': GraduationCap,
-    lightbulb: Lightbulb,
-    trophy: Trophy,
-    'wallet-cards': WalletCards,
-    'folder-kanban': FolderKanban,
-    'calendar-days': CalendarDays,
-    'help-circle': HelpCircle,
-  }
-  return map[iconName] || HelpCircle
+  return boardIconComponent(branch?.icon || 'help-circle')
 })
 
 const isBranchCompleted = computed(() => {
@@ -293,6 +167,8 @@ const isBranchCompleted = computed(() => {
   if (!branch || branch.milestones.length === 0) return false
   return branch.milestones.every((m) => m.status === 'completed')
 })
+
+const iconWeight = computed(() => boardIconWeight(isBranchCompleted.value))
 
 const totalTasks = computed(() => {
   branchesStore.graphRevision
@@ -416,7 +292,6 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
   .node-icon :deep(svg) {
     width: var(--control-glyph);
     height: var(--control-glyph);
-    stroke-width: 2.2;
     display: block;
   }
 
@@ -649,7 +524,6 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
 
     .detail-text {
       color: var(--text);
-      white-space: pre-wrap;
     }
 
     .detail-empty {
@@ -685,6 +559,12 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
           color: var(--success);
         }
       }
+
+      &.archived {
+        .task-title {
+          color: var(--dim);
+        }
+      }
     }
 
     .task-index {
@@ -713,37 +593,51 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
   }
 
   .handle {
-    z-index: 10;
-    width: 12px !important;
-    height: 12px !important;
-    min-width: 12px !important;
-    min-height: var(--space-3) !important;
+    z-index: 12;
+    overflow: visible !important;
+    width: 28px !important;
+    height: 28px !important;
+    min-width: 28px !important;
+    min-height: 28px !important;
+    border: none !important;
     border-radius: 50% !important;
-    opacity: 0.34;
-    border: 1.5px solid color-mix(in srgb, var(--node-handle-color) 70%, var(--ui-border-color));
-    background: var(--node-handle-color) !important;
-    box-shadow: none;
-    pointer-events: all !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    outline: none;
     cursor: crosshair;
-    transition:
-      opacity var(--transition-standard),
-      outline-color var(--transition-standard);
+    pointer-events: auto !important;
+
+    &::after {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 8px !important;
+      height: 8px !important;
+      border: none;
+      border-radius: 50%;
+      background: var(--node-handle-color) !important;
+      opacity: 0.45;
+      transform: translate(-50%, -50%);
+      box-shadow: none;
+      pointer-events: none;
+    }
   }
 
-  .handle-target {
-    z-index: 10;
+  .handle.connectionindicator,
+  .handle:hover,
+  .handle:active {
+    box-shadow: none !important;
+
+    &::after {
+      opacity: 1;
+    }
   }
 
-  .handle-source {
-    z-index: 11;
-  }
-
-  .handle.connectionindicator {
-    z-index: 12 !important;
-    opacity: 1;
-  }
-
-  .handle-top {
+  .handle-top,
+  .handle-top:hover,
+  .handle-top:active,
+  .handle-top.connecting {
     top: 0 !important;
     left: 50% !important;
     right: auto !important;
@@ -751,7 +645,10 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
     transform: translate(-50%, -50%) !important;
   }
 
-  .handle-bottom {
+  .handle-bottom,
+  .handle-bottom:hover,
+  .handle-bottom:active,
+  .handle-bottom.connecting {
     bottom: 0 !important;
     left: 50% !important;
     top: auto !important;
@@ -759,7 +656,10 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
     transform: translate(-50%, 50%) !important;
   }
 
-  .handle-left {
+  .handle-left,
+  .handle-left:hover,
+  .handle-left:active,
+  .handle-left.connecting {
     top: 50% !important;
     left: 0 !important;
     right: auto !important;
@@ -767,7 +667,10 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
     transform: translate(-50%, -50%) !important;
   }
 
-  .handle-right {
+  .handle-right,
+  .handle-right:hover,
+  .handle-right:active,
+  .handle-right.connecting {
     top: 50% !important;
     right: 0 !important;
     left: auto !important;
@@ -775,18 +678,9 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
     transform: translate(50%, -50%) !important;
   }
 
-  &:hover .handle,
-  &.selected .handle {
-    opacity: 0.95;
-    outline: 2px solid color-mix(in srgb, var(--node-handle-color) 30%, transparent);
-    outline-offset: 2px;
-  }
-
-  .handle:hover,
-  .handle:active {
+  &:hover .handle::after,
+  &.selected .handle::after {
     opacity: 1;
-    outline: 2px solid color-mix(in srgb, var(--node-handle-color) 45%, transparent);
-    outline-offset: 2px;
   }
 }
 

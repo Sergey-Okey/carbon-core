@@ -60,9 +60,7 @@ export function useNotification() {
       notification.source === 'platform' ||
       notification.important === true
 
-    const persist =
-      forcePersist ||
-      (notification.persist !== false && (type === 'warning' || type === 'error'))
+    const persist = forcePersist || notification.persist === true
 
     if (persist) {
       const id = store.push({
@@ -72,7 +70,7 @@ export function useNotification() {
         duration: notification.duration,
         action: notification.action,
         silent: notification.silent,
-        toast: !notification.silent,
+        toast: false,
       })
       buzz(type, notification.silent)
       return id

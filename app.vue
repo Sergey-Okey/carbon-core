@@ -15,7 +15,7 @@ import { saveAutoBackup } from "~/utils/backup";
 import { getBackendFetchOptions, getBackendUrl } from "~/utils/backend";
 import { browserLog } from "~/utils/browserLog";
 import { seedDemoWorkspaceIfNeeded } from "~/utils/demoSeed";
-import { emptyWorkspaceStores } from "~/utils/emptyWorkspace";
+import { emptyWorkspaceStores, persistWorkspaceStores } from "~/utils/emptyWorkspace";
 import {
   consumeWelcomeRegistrationPending,
   WELCOME_INBOX_MESSAGE,
@@ -123,6 +123,26 @@ function canSyncToCloud() {
   );
 }
 
+function workspaceLooksLikeDemo() {
+  if (userStore.profile.email === "demo@coreoflife.app") return true;
+  return branchesStore.branches.some((branch) => branch.id === "COF");
+}
+
+function syncLooksLikeDemo(data: SyncResponse) {
+  const profile = data.user?.profile as { email?: string } | undefined;
+  if (profile?.email === "demo@coreoflife.app") return true;
+  return Boolean(
+    data.branches?.branches?.some((branch) => branch.id === "COF"),
+  );
+}
+
+function stripDemoWorkspaceIfPresent() {
+  if (accessStore.isDemo || !workspaceLooksLikeDemo()) return false;
+  emptyWorkspaceStores();
+  persistWorkspaceStores();
+  return true;
+}
+
 onMounted(async () => {
   await settingsStore.ready;
   await authStore.init();
@@ -149,6 +169,7 @@ onMounted(async () => {
     browserLog.info("sync", "Sync disabled in demo mode");
     await seedDemoWorkspaceIfNeeded();
   } else if (!canSyncToCloud()) {
+    stripDemoWorkspaceIfPresent();
     syncStatus.setState("local");
     browserLog.info("sync", "Cloud sync idle: local or signed-out session");
   } else
@@ -171,33 +192,44 @@ onMounted(async () => {
           query: { userId: syncUserId.value },
           ...getBackendFetchOptions(),
         });
-        if (data.user) userStore.$patch(data.user);
-        if (data.tasks) tasksStore.$patch(data.tasks);
-        if (data.branches?.branches) {
-          branchesStore.$patch({ branches: data.branches.branches });
-        }
-        if (data.branches?.edges) branchesStore.replaceEdges(data.branches.edges);
-        if (data.rewards) rewardsStore.$patch(data.rewards);
-        if (data.tags) {
-          tagsStore.$patch(data.tags);
-          tagsStore.normalizeTags(tasksStore.tasks);
+        const skipDemoCloud = !accessStore.isDemo && syncLooksLikeDemo(data);
+        if (!skipDemoCloud) {
+          if (data.user) userStore.$patch(data.user);
+          if (data.tasks) tasksStore.$patch(data.tasks);
+          if (data.branches?.branches) {
+            branchesStore.$patch({ branches: data.branches.branches });
+          }
+          if (data.branches?.edges) {
+            branchesStore.replaceEdges(data.branches.edges);
+          }
+          if (data.rewards) rewardsStore.$patch(data.rewards);
+          if (data.tags) {
+            tagsStore.$patch(data.tags);
+            tagsStore.normalizeTags(tasksStore.tasks);
+          }
+        } else {
+          emptyWorkspaceStores();
+          browserLog.info("sync", "Ignored demo payload on a real account");
         }
         if (data.ui) uiStore.$patch(data.ui);
         if (data.settings) {
           settingsStore.$patch(data.settings);
           settingsStore.applyRuntimeSettings();
         }
+        stripDemoWorkspaceIfPresent();
         await pushToCloud();
         browserLog.info("sync", "Initial sync completed", {
           mode: authStore.authMode,
         });
       }
     } catch {
+      stripDemoWorkspaceIfPresent();
       syncStatus.setState(navigator.onLine ? "error" : "offline");
       browserLog.warn("sync", "Cloud sync unavailable, using local data");
     }
 
   tasksStore.resetDailyTasks();
+  tasksStore.pruneDeletedTasks();
   tagsStore.normalizeTags(tasksStore.tasks);
   tasksStore.reconcileCompletionStats();
   scheduleNextReset();
@@ -233,7 +265,9 @@ function showWelcomeRegistrationIfNeeded() {
     type: "success",
     title: WELCOME_INBOX_TITLE,
     message: WELCOME_INBOX_MESSAGE,
+    detail: WELCOME_INBOX_MESSAGE,
     category: "system",
+    important: true,
     toast: false,
   })
 
@@ -287,6 +321,28 @@ async function pushToCloud() {
     syncStatus.setState(navigator.onLine ? "error" : "offline");
     browserLog.error("sync", "Cloud sync failed", {
       online: navigator.onLine,
+    });
+    const { push, notificationHistory } = useNotification();
+    const title = navigator.onLine ? "Синхронизация не удалась" : "Нет соединения";
+    if (
+      notificationHistory.value.some(
+        (item) => item.title === title && item.read === false,
+      )
+    ) {
+      return;
+    }
+    push({
+      type: "error",
+      category: "system",
+      important: true,
+      toast: false,
+      title,
+      message: navigator.onLine
+        ? "Не удалось сохранить данные в облаке."
+        : "Сеть недоступна, облако не обновлено.",
+      detail: navigator.onLine
+        ? "Сервер не принял изменения. Проверьте вход и повторите позже — локальные данные на этом устройстве сохранены."
+        : "Нет сети, поэтому облачная копия не обновилась. Задачи и доска остаются на этом устройстве и уйдут в облако после восстановления связи.",
     });
   }
 }

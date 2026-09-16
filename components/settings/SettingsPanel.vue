@@ -110,17 +110,24 @@
               </div>
             </div>
             <div class="accent-controls">
-              <AppColorPicker
-                :model-value="settingsStore.accentColor"
-                :options="accentOptions"
-                label="Акцент интерфейса"
-                @update:model-value="setPresetAccent"
-              />
-              <AppCustomColorPicker
-                :model-value="settingsStore.accentColor"
-                :active="isCustomAccent"
-                @update:model-value="setAccentColor"
-              />
+              <section class="accent-group" aria-label="Системные цвета">
+                <p class="accent-group__label">Системные</p>
+                <AppColorPicker
+                  :model-value="settingsStore.accentColor"
+                  :options="accentOptions"
+                  label="Системные цвета"
+                  @update:model-value="setPresetAccent"
+                />
+              </section>
+              <section class="accent-group" aria-label="Свои цвета">
+                <p class="accent-group__label">Свои</p>
+                <AppCustomColorPicker
+                  inline
+                  :model-value="settingsStore.accentColor"
+                  :active="isCustomAccent"
+                  @update:model-value="setAccentColor"
+                />
+              </section>
             </div>
           </div>
         </div>
@@ -320,7 +327,7 @@
             </span>
             <div class="row-copy">
               <span>Сброс данных</span>
-              <em>Удаляет профиль, задачи, прогресс и настройки</em>
+              <em>Удаляет задачи, доску и прогресс. Профиль остаётся</em>
             </div>
           </div>
           <AppButton type="button" variant="danger" @click="resetAllData">
@@ -562,12 +569,16 @@ function restoreAutoBackup() {
 
 async function resetAllData() {
   const confirmed = await confirm(
-    'Удалить профиль, задачи, прогресс и настройки? Это действие нельзя отменить.'
+    'Удалить задачи, доску, теги и прогресс? Профиль и вход сохранятся.'
   )
   if (!confirmed) return
 
   const wasDemo = accessStore.isDemo
-  accessStore.wipeLocalWorkspace({ markFresh: false, includePrefs: true })
+  accessStore.wipeLocalWorkspace({
+    markFresh: false,
+    includePrefs: true,
+    discardDemo: false,
+  })
   if (wasDemo) {
     markDemoWorkspaceCleared()
   } else {
@@ -831,9 +842,31 @@ async function resetAllData() {
 .accent-controls {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-3);
-  width: 100%;
+  align-items: start;
+  width: fit-content;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.accent-group {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+
+  & + & {
+    margin-inline-start: var(--space-4);
+    padding-inline-start: var(--space-4);
+    border-inline-start: 1px solid color-mix(in srgb, var(--color-text-primary) 10%, transparent);
+  }
+}
+
+.accent-group__label {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
 .action-grid {
@@ -910,6 +943,19 @@ async function resetAllData() {
   .time-range,
   .action-grid {
     grid-template-columns: 1fr;
+  }
+
+  .accent-controls {
+    flex-direction: column;
+  }
+
+  .accent-group + .accent-group {
+    margin-inline-start: 0;
+    padding-inline-start: 0;
+    border-inline-start: 0;
+    margin-block-start: var(--space-3);
+    padding-block-start: var(--space-3);
+    border-block-start: 1px solid color-mix(in srgb, var(--color-text-primary) 10%, transparent);
   }
 
   .danger-row {

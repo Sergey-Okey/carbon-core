@@ -33,6 +33,7 @@ export interface Task {
   xpReward?: number
   createdAt: number
   updatedAt?: number
+  archivedAt?: number
 }
 
 export type TaskFormData = Partial<Task> & {

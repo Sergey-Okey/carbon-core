@@ -52,6 +52,20 @@
   </template>
 
   <TaskList
+    v-if="showArchiveSection"
+    task-type="TASK_DAY"
+    title="Архив"
+    default-type="TASK_DAY"
+    external-form
+    hide-rule-hint
+    disable-toggle
+    restore-mode="archived"
+    :tasks-override="archivedTasks"
+    empty-text="В архиве пока нет задач."
+    @add="(type) => emit('add', type, true)"
+    @edit="emit('edit', $event)"
+  />
+  <TaskList
     v-if="showCompletedSection"
     task-type="TASK_DAY"
     title="Завершённые"
@@ -66,9 +80,8 @@
     @edit="emit('edit', $event)"
   />
   <TaskList
-    v-if="showCompletedSection"
-    task-type="TASK_DAY"
     title="Удалённые"
+    task-type="TASK_DAY"
     default-type="TASK_DAY"
     external-form
     hide-add
@@ -88,17 +101,19 @@ import type { Task, TaskType } from '~/types/task.types'
 defineProps<{
   showActiveSections: boolean
   showCompletedSection: boolean
+  showArchiveSection: boolean
   habits: Task[]
   dayTasks: Task[]
   weekTasks: Task[]
   monthTasks: Task[]
   yearTasks: Task[]
   completedTasks: Task[]
+  archivedTasks: Task[]
   deletedTasks: Task[]
 }>()
 
 const emit = defineEmits<{
-  (e: 'add', type: TaskType): void
+  (e: 'add', type: TaskType, archived?: boolean): void
   (e: 'edit', task: Task): void
 }>()
 </script>

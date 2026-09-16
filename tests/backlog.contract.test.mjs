@@ -1,0 +1,120 @@
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import test from 'node:test'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..')
+const read = (relativePath) => readFile(join(root, relativePath), 'utf8')
+
+test('new accounts strip demo workspace and never seed outside demo mode', async () => {
+  const app = await read('app.vue')
+  const seed = await read('utils/demoSeed.ts')
+
+  assert.match(app, /function stripDemoWorkspaceIfPresent/)
+  assert.match(app, /demo@coreoflife\.app/)
+  assert.match(app, /branch\.id === "COF"/)
+  assert.match(app, /skipDemoCloud/)
+  assert.match(seed, /if \(!accessStore\.isDemo\) return false/)
+})
+
+test('profile avatar saves immediately and achievements open a detail card', async () => {
+  const profile = await read('components/profile/ProfilePanel.vue')
+  assert.match(profile, /async function persistAvatar/)
+  assert.match(profile, /await persistAvatar\(\)/)
+  assert.match(profile, /selectedAchievement/)
+  assert.match(profile, /achievement-card__track/)
+  assert.match(profile, /remainText/)
+})
+
+test('auth email is plain text and password can be revealed', async () => {
+  const auth = await read('components/auth/AuthPanel.vue')
+  assert.match(auth, /class="password-toggle"/)
+  assert.match(auth, /showPassword/)
+  assert.match(auth, /type="text"/)
+  assert.match(auth, /autocomplete="username"/)
+  assert.match(auth, /-webkit-text-security: none/)
+  assert.doesNotMatch(auth, /v-model="form.email"[\s\S]*type="email"/)
+})
+
+test('tag filters include tags from settings, not only used tags', async () => {
+  const filters = await read('composables/useTaskFilters.ts')
+  assert.match(filters, /tagsStore\.tags\.forEach/)
+})
+
+test('creating a task does not show the type selector', async () => {
+  const form = await read('components/task/TaskForm.vue')
+  assert.match(form, /v-if="editing && !hideType"/)
+  assert.doesNotMatch(form, /label="Тип задачи"/)
+})
+
+test('deleted tasks expire after three days and stay in their own section', async () => {
+  const store = await read('stores/tasks.store.ts')
+  const sections = await read('components/task/TaskSections.vue')
+  assert.match(store, /DELETED_TASK_TTL_MS = 3 \* 24 \* 60 \* 60 \* 1000/)
+  assert.match(store, /function pruneDeletedTasks/)
+  assert.match(sections, /title="Удалённые"/)
+  assert.match(sections, /restore-mode="deleted"/)
+})
+
+test('deleting a milestone keeps the parent branch and deleting a branch keeps its stages', async () => {
+  const store = await read('stores/branches.store.ts')
+  assert.match(store, /function deleteMilestone/)
+  assert.doesNotMatch(
+    store,
+    /if \(branch\.milestones\.length === 0\) \{\s*deleteBranch\(branch\.id\)/
+  )
+  assert.match(store, /branch\.detached = true/)
+  assert.doesNotMatch(store, /milestone\.icon = branch\.icon/)
+})
+
+test('habits can be completed only once per day', async () => {
+  const store = await read('stores/tasks.store.ts')
+  const card = await read('components/task/TaskCard.vue')
+  assert.match(store, /alreadyDoneToday/)
+  assert.match(card, /Сегодня уже выполнена/)
+  assert.match(card, /task\.type === 'HABIT' && isHabitDoneToday/)
+})
+
+test('pomodoro keeps custom durations and a horizon task', async () => {
+  const timer = await read('utils/focusTimer.ts')
+  const panel = await read('components/focus/FocusPanel.vue')
+  assert.match(timer, /FOCUS_DURATION_KEY/)
+  assert.match(timer, /writeFocusTaskId/)
+  assert.match(panel, /selectedTaskId/)
+  assert.match(panel, /onPresetMinutes/)
+  assert.match(panel, /task\.type\.startsWith\('TASK_'\)/)
+})
+
+test('focus today widget stays a compact 300-500px column', async () => {
+  const panel = await read('components/focus/FocusPanel.vue')
+  assert.match(panel, /class="today-shell"/)
+  assert.match(panel, /minmax\(300px, 500px\)/)
+  assert.match(panel, /max-width: 500px/)
+})
+
+test('board fit view uses the last touched branch and its stages', async () => {
+  const flow = await read('components/branch/BranchFlow.vue')
+  const store = await read('stores/branches.store.ts')
+  assert.match(store, /lastTouchedBranchId/)
+  assert.match(flow, /branch\.milestones\.map\(\(milestone\) => milestone\.id\)/)
+  assert.match(flow, /showFirstSteps/)
+  assert.match(flow, /add-stage/)
+})
+
+test('board icons support fill and the picker opens as a popover', async () => {
+  const icons = await read('utils/boardIcons.ts')
+  const picker = await read('components/ui/forms/AppIconPicker.vue')
+  const note = await read('components/ui/forms/AppNoteEditor.vue')
+  const branchNode = await read('components/branch/BranchNode.vue')
+
+  assert.match(icons, /function boardIconWeight/)
+  assert.match(icons, /@phosphor-icons\/vue/)
+  assert.doesNotMatch(icons, /fill: 'currentColor'/)
+  assert.match(picker, /Teleport to="body"/)
+  assert.match(picker, /icon-picker__popover/)
+  assert.match(note, /note-editor__toolbar/)
+  assert.doesNotMatch(note, /note-editor__toolbar[\s\S]{0,180}color-surface-2/)
+  assert.match(branchNode, /background: transparent/)
+  assert.match(branchNode, /width: 8px !important/)
+})

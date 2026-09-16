@@ -2,6 +2,7 @@ import { getSmoothStepPath, Position } from '@vue-flow/core'
 import type { Edge } from '@vue-flow/core'
 import type { Branch } from '~/types/branch.types'
 import type { Task } from '~/types/task.types'
+import { noteToPlain } from '~/utils/noteMarkup'
 
 const BRANCH_W = 240
 const MILESTONE_W = 220
@@ -446,7 +447,7 @@ function buildExportNodes(
     const contentW = BRANCH_W - DETAIL_PAD * 2
     const detailH = measureDetailHeight(
       ctx,
-      branch.description?.trim() || '',
+      noteToPlain(branch.description || ''),
       branchTasks,
       contentW
     )
@@ -463,7 +464,7 @@ function buildExportNodes(
       baseH: BRANCH_BASE_H,
       title: branch.displayName || 'Ветка',
       color,
-      description: branch.description?.trim() || '',
+      description: noteToPlain(branch.description || ''),
       tasks: branchTasks,
       completedCount: branchTasks.filter((t) => t.done).length,
       totalCount: branchTasks.length,
@@ -479,7 +480,7 @@ function buildExportNodes(
       const mContentW = MILESTONE_W - DETAIL_PAD * 2
       const mDetailH = measureDetailHeight(
         ctx,
-        milestone.description?.trim() || '',
+        noteToPlain(milestone.description || ''),
         milestoneTasks,
         mContentW
       )
@@ -494,7 +495,7 @@ function buildExportNodes(
         baseH: MILESTONE_BASE_H,
         title: milestone.name || 'Этап',
         color: milestoneColor,
-        description: milestone.description?.trim() || '',
+        description: noteToPlain(milestone.description || ''),
         tasks: milestoneTasks,
         completedCount: milestoneTasks.filter((t) => t.done).length,
         totalCount: milestone.taskIds.length,

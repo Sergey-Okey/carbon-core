@@ -7,7 +7,7 @@
       aria-haspopup="listbox"
       @click="toggle"
     >
-      <span class="task-picker__value">{{ triggerLabel }}</span>
+      <span class="task-picker__value" :class="{ muted: single && !modelValue.length }">{{ triggerLabel }}</span>
       <ChevronDown :size="16" class="task-picker__arrow" />
     </button>
 
@@ -18,7 +18,7 @@
         :class="menuPlacement"
         :style="menuStyle"
         role="listbox"
-        aria-multiselectable="true"
+        :aria-multiselectable="!single"
         :aria-label="label"
       >
           <div class="task-picker__search">
@@ -33,37 +33,54 @@
           </div>
 
           <div class="task-picker__list">
-            <p v-if="!visibleTasks.length" class="task-picker__empty">
-              {{ query.trim() ? 'Ничего не найдено' : 'Нет доступных задач' }}
-            </p>
             <button
-              v-for="task in visibleTasks"
-              :id="optionId(task.id)"
-              :key="task.id"
+              v-if="single && allowEmpty"
               type="button"
               class="task-picker__option"
-              :class="{ selected: modelValue.includes(task.id), elsewhere: task.elsewhere }"
+              :class="{ selected: !modelValue.length }"
               role="option"
-              :aria-selected="modelValue.includes(task.id)"
-              :disabled="task.elsewhere"
-              @click="toggleTask(task.id)"
+              :aria-selected="!modelValue.length"
+              @click="clearSelection"
             >
               <span class="task-picker__check" aria-hidden="true" />
               <span class="task-picker__copy">
-                <span class="task-picker__title">{{ task.title }}</span>
-                <span v-if="task.elsewhere" class="task-picker__hint">Уже привязана</span>
-              </span>
-              <span
-                v-if="showType"
-                class="task-picker__marker"
-                :aria-label="typeMeta(task.type).title"
-              >
-                {{ typeMeta(task.type).label }}
+                <span class="task-picker__title">{{ emptyLabel }}</span>
               </span>
             </button>
+            <p v-if="!groupedTasks.length" class="task-picker__empty">
+              {{ query.trim() ? 'Ничего не найдено' : 'Нет доступных задач' }}
+            </p>
+            <section
+              v-for="group in groupedTasks"
+              :key="group.id"
+              class="task-picker__group"
+            >
+              <h5 class="task-picker__group-title">{{ group.label }}</h5>
+              <button
+                v-for="task in group.tasks"
+                :id="optionId(task.id)"
+                :key="task.id"
+                type="button"
+                class="task-picker__option"
+                :class="{
+                  selected: modelValue.includes(task.id),
+                  elsewhere: task.elsewhere,
+                }"
+                role="option"
+                :aria-selected="modelValue.includes(task.id)"
+                :disabled="task.elsewhere"
+                @click="toggleTask(task.id)"
+              >
+                <span class="task-picker__check" aria-hidden="true" />
+                <span class="task-picker__copy">
+                  <span class="task-picker__title">{{ task.title }}</span>
+                  <span v-if="task.meta" class="task-picker__hint">{{ task.meta }}</span>
+                </span>
+              </button>
+            </section>
           </div>
 
-          <button type="button" class="task-picker__create" @click="createTask">
+          <button v-if="!hideCreate" type="button" class="task-picker__create" @click="createTask">
             <Plus :size="16" />
             Создать и привязать задачу
           </button>
@@ -75,6 +92,7 @@
 <script setup lang="ts">
 import { ChevronDown, Plus } from 'lucide-vue-next'
 import type { Task, TaskType } from '~/types/task.types'
+import { isArchivedTask } from '~/utils/taskArchive'
 
 const props = withDefaults(
   defineProps<{
@@ -83,11 +101,19 @@ const props = withDefaults(
     label?: string
     showType?: boolean
     elsewhereIds?: string[]
+    single?: boolean
+    hideCreate?: boolean
+    allowEmpty?: boolean
+    emptyLabel?: string
   }>(),
   {
     label: 'Выбрать задачи',
     showType: false,
     elsewhereIds: () => [],
+    single: false,
+    hideCreate: false,
+    allowEmpty: false,
+    emptyLabel: 'Без задачи',
   }
 )
 
@@ -105,33 +131,92 @@ const menuStyle = ref<Record<string, string>>({})
 
 const elsewhere = computed(() => new Set(props.elsewhereIds))
 
-const visibleTasks = computed(() => {
+const TYPE_GROUP_ORDER: TaskType[] = [
+  'HABIT',
+  'TASK_DAY',
+  'TASK_WEEK',
+  'TASK_MONTH',
+  'TASK_YEAR',
+  'PURCHASE',
+]
+
+const TYPE_GROUP_LABELS: Record<TaskType, string> = {
+  HABIT: 'Привычки',
+  TASK_DAY: 'День',
+  TASK_WEEK: 'Неделя',
+  TASK_MONTH: 'Месяц',
+  TASK_YEAR: 'Год',
+  PURCHASE: 'Покупки',
+}
+
+type PickerTask = Task & { elsewhere: boolean; meta: string }
+
+const groupedTasks = computed(() => {
   const needle = query.value.trim().toLowerCase()
-  return props.tasks
-    .filter((task) => !needle || task.title.toLowerCase().includes(needle))
-    .map((task) => ({
+  const selected: PickerTask[] = []
+  const archived: PickerTask[] = []
+  const taken: PickerTask[] = []
+  const byType = new Map<TaskType, PickerTask[]>()
+
+  for (const task of props.tasks) {
+    if (needle && !task.title.toLowerCase().includes(needle)) continue
+
+    const isSelected = props.modelValue.includes(task.id)
+    const isTaken = elsewhere.value.has(task.id) && !isSelected
+    const archivedTask = isArchivedTask(task)
+    const typeLabel = TYPE_GROUP_LABELS[task.type]
+    const metaParts: string[] = []
+
+    if (isTaken) metaParts.push('Уже привязана')
+    else if (archivedTask && isSelected) metaParts.push('В архиве')
+    if (isSelected && typeLabel && !archivedTask) metaParts.push(typeLabel)
+
+    const item: PickerTask = {
       ...task,
-      elsewhere: elsewhere.value.has(task.id) && !props.modelValue.includes(task.id),
-    }))
+      elsewhere: isTaken,
+      meta: metaParts.join(' · '),
+    }
+
+    if (isSelected && !props.single) {
+      selected.push(item)
+      continue
+    }
+    if (isTaken) {
+      taken.push(item)
+      continue
+    }
+    if (archivedTask) {
+      archived.push(item)
+      continue
+    }
+
+    const bucket = byType.get(task.type) || []
+    bucket.push(item)
+    byType.set(task.type, bucket)
+  }
+
+  return [
+    { id: 'selected', label: 'Выбрано', tasks: selected },
+    ...TYPE_GROUP_ORDER.map((type) => ({
+      id: type,
+      label: TYPE_GROUP_LABELS[type],
+      tasks: byType.get(type) || [],
+    })),
+    { id: 'archive', label: 'Архив', tasks: archived },
+    { id: 'elsewhere', label: 'Уже привязаны', tasks: taken },
+  ].filter((group) => group.tasks.length)
 })
 
 const triggerLabel = computed(() => {
+  if (props.single) {
+    const selectedId = props.modelValue[0]
+    if (!selectedId) return props.emptyLabel
+    return props.tasks.find((task) => task.id === selectedId)?.title || props.emptyLabel
+  }
   const count = props.modelValue.length
   if (!count) return 'Выбрать задачи'
   return `Выбрано: ${count}`
 })
-
-function typeMeta(type: TaskType) {
-  const map: Record<TaskType, { label: string; title: string }> = {
-    HABIT: { label: 'П', title: 'Привычка' },
-    TASK_DAY: { label: 'Д', title: 'День' },
-    TASK_WEEK: { label: 'Н', title: 'Неделя' },
-    TASK_MONTH: { label: 'М', title: 'Месяц' },
-    TASK_YEAR: { label: 'Г', title: 'Год' },
-    PURCHASE: { label: 'К', title: 'Покупка' },
-  }
-  return map[type]
-}
 
 function optionId(id: string) {
   return `board-task-${id}`
@@ -158,10 +243,21 @@ function toggle() {
 
 function toggleTask(id: string) {
   if (elsewhere.value.has(id) && !props.modelValue.includes(id)) return
+  if (props.single) {
+    const next = props.modelValue.includes(id) && props.allowEmpty ? [] : [id]
+    emit('update:modelValue', next)
+    close()
+    return
+  }
   const next = props.modelValue.includes(id)
     ? props.modelValue.filter((item) => item !== id)
     : [...props.modelValue, id]
   emit('update:modelValue', next)
+}
+
+function clearSelection() {
+  emit('update:modelValue', [])
+  close()
 }
 
 function createTask() {
@@ -185,9 +281,9 @@ function updateMenuPosition() {
   menuStyle.value = {
     left: `${rect.left}px`,
     top: openUp ? `${rect.top - gap}px` : `${rect.bottom + gap}px`,
-    width: `${Math.max(rect.width, 280)}px`,
+    width: `${Math.max(rect.width, 320)}px`,
     maxHeight: `${Math.max(180, menuHeight)}px`,
-    zIndex: 'var(--z-dropdown)',
+    zIndex: 'calc(var(--z-modal) + 40)',
   }
 }
 
@@ -253,6 +349,10 @@ onBeforeUnmount(() => {
 
 .task-picker__value {
   @include text-ellipsis;
+
+  &.muted {
+    color: var(--color-text-muted);
+  }
 }
 
 .task-picker__arrow {
@@ -291,10 +391,30 @@ onBeforeUnmount(() => {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: var(--space-2);
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
+}
+
+.task-picker__group {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.task-picker__group-title {
+  @include meta-text;
+  margin: 0;
+  padding: var(--space-2) var(--space-2) var(--space-1);
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  letter-spacing: 0.04em;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
 }
 
 .task-picker__empty {
@@ -306,7 +426,7 @@ onBeforeUnmount(() => {
 .task-picker__option {
   @include nest-item;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   gap: var(--space-2);
   width: 100%;
@@ -364,22 +484,12 @@ onBeforeUnmount(() => {
 
 .task-picker__hint {
   @include meta-text;
+  min-width: 0;
+  overflow: hidden;
   font-size: var(--caption-size);
   line-height: var(--caption-leading);
-}
-
-.task-picker__marker {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--space-6);
-  height: var(--space-6);
-  flex: 0 0 auto;
-  border-radius: var(--radius-full);
-  background: color-mix(in srgb, var(--color-accent) 8%, transparent);
-  color: var(--color-text-secondary);
-  font-size: var(--caption-size);
-  font-weight: var(--weight-bold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .task-picker__create {

@@ -17,7 +17,7 @@ function sourcePort(nodeId: string, side: PortSide = 'right') {
 }
 
 function targetPort(nodeId: string, side: PortSide = 'left') {
-  return `target-${side}-${nodeId}`
+  return sourcePort(nodeId, side)
 }
 
 function oppositePortSide(side: PortSide): PortSide {
@@ -30,14 +30,6 @@ function oppositePortSide(side: PortSide): PortSide {
 function dominantPortSide(dx: number, dy: number): PortSide {
   if (Math.abs(dx) >= Math.abs(dy)) return dx >= 0 ? 'right' : 'left'
   return dy >= 0 ? 'bottom' : 'top'
-}
-
-function isSourceHandle(handle?: string | null) {
-  return !!handle && handle.startsWith('source-')
-}
-
-function isTargetHandle(handle?: string | null) {
-  return !!handle && handle.startsWith('target-')
 }
 
 function createEdge(
@@ -78,6 +70,11 @@ export const useBranchesStore = defineStore(
     const branches = ref<Branch[]>([])
     const edges = shallowRef<Edge[]>([])
     const graphRevision = ref(0)
+    const lastTouchedBranchId = ref('')
+
+    function touchBranch(branchId?: string | null) {
+      if (branchId) lastTouchedBranchId.value = branchId
+    }
 
     function getBranch(branchId: string): Branch | undefined {
       return branches.value.find((branch) => branch.id === branchId)
@@ -139,62 +136,31 @@ export const useBranchesStore = defineStore(
     }
 
     function normalizeEdgePorts(edge: Edge, forceFromPositions = false): Edge {
-      let next = { ...edge }
-
-      if (isTargetHandle(next.sourceHandle)) {
-        next = {
-          ...next,
-          source: edge.target,
-          target: edge.source,
-          sourceHandle: edge.targetHandle,
-          targetHandle: edge.sourceHandle,
-        }
-      }
-
-      if (isSourceHandle(next.targetHandle)) {
-        const side = portSideFromHandle(next.targetHandle) || 'left'
-        next = {
-          ...next,
-          targetHandle: targetPort(next.target, side),
-        }
-      }
-
-      if (isTargetHandle(next.sourceHandle)) {
-        const side = portSideFromHandle(next.sourceHandle) || 'right'
-        next = {
-          ...next,
-          sourceHandle: sourcePort(next.source, side),
-        }
-      }
-
-      const sourceCenter = getNodeCenter(next.source)
-      const targetCenter = getNodeCenter(next.target)
-      const canCompute =
-        !!sourceCenter &&
-        !!targetCenter &&
-        (forceFromPositions ||
-          !isSourceHandle(next.sourceHandle) ||
-          !isTargetHandle(next.targetHandle))
+      const sourceSide = portSideFromHandle(edge.sourceHandle) || 'right'
+      const targetSide = portSideFromHandle(edge.targetHandle) || 'left'
+      const sourceCenter = getNodeCenter(edge.source)
+      const targetCenter = getNodeCenter(edge.target)
+      const canCompute = !!sourceCenter && !!targetCenter && forceFromPositions
 
       if (canCompute && sourceCenter && targetCenter) {
         const dx = targetCenter.x - sourceCenter.x
         const dy = targetCenter.y - sourceCenter.y
         const side = dominantPortSide(dx, dy)
         return {
-          ...next,
-          sourceHandle: sourcePort(next.source, side),
-          targetHandle: targetPort(next.target, oppositePortSide(side)),
-          type: next.type || 'smoothstep',
+          ...edge,
+          sourceHandle: sourcePort(edge.source, side),
+          targetHandle: sourcePort(edge.target, oppositePortSide(side)),
+          type: edge.type || 'smoothstep',
           pathOptions: edgePathOptions,
           style: edgeStyle,
         } as Edge
       }
 
       return {
-        ...next,
-        sourceHandle: next.sourceHandle || sourcePort(next.source),
-        targetHandle: next.targetHandle || targetPort(next.target),
-        type: next.type || 'smoothstep',
+        ...edge,
+        sourceHandle: sourcePort(edge.source, sourceSide),
+        targetHandle: sourcePort(edge.target, targetSide),
+        type: edge.type || 'smoothstep',
         pathOptions: edgePathOptions,
         style: edgeStyle,
       } as Edge
@@ -236,19 +202,6 @@ export const useBranchesStore = defineStore(
       )
       const reachable = collectReachableNodeIds(startId)
       return new Set([...reachable].filter((id) => milestoneIds.has(id)))
-    }
-
-    function countIncomingEdges(nodeId: string) {
-      const normalizedEdges: Edge[] = (edges.value as Edge[]).map((edge) =>
-        normalizeEdgePorts(edge)
-      )
-      return normalizedEdges.filter((edge) => edge.target === nodeId).length
-    }
-
-    function wouldCreateCycle(sourceId: string, targetId: string) {
-
-      if (sourceId === targetId) return true
-      return collectReachableNodeIds(targetId).has(sourceId)
     }
 
     function collectRelatedMilestoneIds(startIds: string | string[]): Set<string> {
@@ -354,13 +307,6 @@ export const useBranchesStore = defineStore(
       cleanupEdges()
     }
 
-    function deleteBranchIfEmpty(branchId: string) {
-      const branch = getBranch(branchId)
-      if (branch && branch.milestones.length === 0) {
-        deleteBranch(branchId)
-      }
-    }
-
     function updateMilestoneStatus(milestone: Milestone) {
       const tasksStore = useTasksStore()
       const linkedTasks = milestone.taskIds
@@ -456,10 +402,8 @@ export const useBranchesStore = defineStore(
       return branch ? collectBranchTaskIds(branch) : []
     }
 
-    function syncMilestoneIcon(milestoneId: string) {
-      const branch = findBranchByMilestone(milestoneId)
-      const milestone = findMilestone(milestoneId)
-      if (branch && milestone) milestone.icon = branch.icon
+    function syncMilestoneIcon(_milestoneId: string) {
+      return
     }
 
     function addEdge(edge: Edge) {
@@ -473,6 +417,7 @@ export const useBranchesStore = defineStore(
       }
       const normalizedEdge: Edge = normalizeEdgePorts(edge)
       edges.value = [...(edges.value as Edge[]), normalizedEdge]
+      touchBranch(getOwnerBranchId(normalizedEdge.source) || getOwnerBranchId(normalizedEdge.target))
       normalizeBoard()
     }
 
@@ -491,6 +436,7 @@ export const useBranchesStore = defineStore(
       if (!edge) return
 
       edges.value = (edges.value as Edge[]).filter((item) => item.id !== edge.id)
+      touchBranch(getOwnerBranchId(edge.source) || getOwnerBranchId(edge.target))
       normalizeBoard()
     }
 
@@ -533,7 +479,9 @@ export const useBranchesStore = defineStore(
         position: { x: lastPosition.x, y: nextY },
       }
       branches.value.push(newBranch)
+      touchBranch(newBranch.id)
       normalizeBoard()
+      return newBranch
     }
 
     function updateBranch(branchId: string, updates: Partial<Branch>) {
@@ -545,11 +493,10 @@ export const useBranchesStore = defineStore(
       if (taskIds) branch.directTaskIds = [...taskIds]
       const nextColor = branch.markerColor
       branch.milestones.forEach((milestone) => {
-        milestone.icon = branch.icon
-        // Milestones can carry their own colour, so only inherited ones follow the branch.
         const own = milestone.markerColor || milestone.backgroundColor
         if (nextColor && (!own || own === previousColor)) milestone.markerColor = nextColor
       })
+      touchBranch(branchId)
       normalizeBoard()
     }
 
@@ -562,10 +509,23 @@ export const useBranchesStore = defineStore(
     }
 
     function deleteBranch(branchId: string) {
-      branches.value = branches.value.filter((branch) => branch.id !== branchId)
+      const branch = getBranch(branchId)
+      if (!branch) return
+
       edges.value = edges.value.filter(
         (edge) => edge.source !== branchId && edge.target !== branchId
       )
+
+      if (branch.milestones.length) {
+        branch.detached = true
+      } else {
+        branches.value = branches.value.filter((item) => item.id !== branchId)
+      }
+
+      if (lastTouchedBranchId.value === branchId) {
+        lastTouchedBranchId.value =
+          branches.value.find((item) => !item.detached)?.id || branches.value.at(-1)?.id || ''
+      }
       normalizeBoard()
     }
 
@@ -594,6 +554,7 @@ export const useBranchesStore = defineStore(
         },
       }
       branch?.milestones.push(milestone)
+      touchBranch(branch?.id)
       normalizeBoard()
       return milestone
     }
@@ -647,6 +608,7 @@ export const useBranchesStore = defineStore(
 
       branch.milestones.push(milestone)
       edges.value = [...edges.value, createEdge(sourceId, milestone.id)]
+      touchBranch(branch.id)
       normalizeBoard()
       return milestone
     }
@@ -655,6 +617,7 @@ export const useBranchesStore = defineStore(
       const milestone = findMilestone(milestoneId)
       if (!milestone) return
       Object.assign(milestone, updates)
+      touchBranch(findBranchByMilestone(milestoneId)?.id)
       normalizeBoard()
     }
 
@@ -667,11 +630,8 @@ export const useBranchesStore = defineStore(
       edges.value = edges.value.filter(
         (edge) => edge.source !== milestoneId && edge.target !== milestoneId
       )
-      if (branch.milestones.length === 0) {
-        deleteBranch(branch.id)
-      } else {
-        normalizeBoard()
-      }
+      touchBranch(branch.id)
+      normalizeBoard()
     }
 
     function moveMilestoneToBranch(
@@ -697,7 +657,7 @@ export const useBranchesStore = defineStore(
         movedIds.has(milestone.id)
       )
       movedMilestones.forEach((milestone) => {
-        milestone.icon = targetBranch.icon
+        if (!milestone.icon) milestone.icon = 'target'
       })
 
       if (sourceBranch.id !== targetBranch.id) {
@@ -726,9 +686,6 @@ export const useBranchesStore = defineStore(
       const source = attachAfterMilestoneId || targetBranch.id
       edges.value = [...edges.value, createEdge(source, milestoneId)]
 
-      if (sourceBranch.id !== targetBranch.id) {
-        deleteBranchIfEmpty(sourceBranch.id)
-      }
       normalizeBoard()
     }
 
@@ -766,8 +723,52 @@ export const useBranchesStore = defineStore(
       branches.value.push(newBranch)
       edges.value = [...edges.value, createEdge(newBranchId, milestone.id)]
 
-      deleteBranchIfEmpty(sourceBranch.id)
       normalizeBoard()
+    }
+
+    function getOwnerBranchId(nodeId: string): string | null {
+      if (getBranch(nodeId)) return nodeId
+      return findBranchByMilestone(nodeId)?.id ?? null
+    }
+
+    function canConnectNodes(sourceId: string, targetId: string): BoardActionResult {
+      if (sourceId === targetId) {
+        return { ok: false, reason: 'Нельзя связать узел с самим собой' }
+      }
+
+      const sourceKind = getNodeKind(sourceId)
+      const targetKind = getNodeKind(targetId)
+      if (!sourceKind || !targetKind) {
+        return { ok: false, reason: 'Узел связи не найден' }
+      }
+      if (
+        edges.value.some(
+          (edge) => edge.source === sourceId && edge.target === targetId
+        )
+      ) {
+        return { ok: false, reason: 'Такая связь уже существует' }
+      }
+      if (sourceKind === 'branch' && targetKind === 'branch') {
+        return { ok: false, reason: 'Связывайте ветку с этапом' }
+      }
+
+      const sourceBranchId = getOwnerBranchId(sourceId)
+      const targetBranchId = getOwnerBranchId(targetId)
+      if (!sourceBranchId || !targetBranchId) {
+        return { ok: false, reason: 'Источник связи не найден' }
+      }
+
+      if (sourceBranchId !== targetBranchId) {
+        return {
+          ok: false,
+          reason:
+            sourceKind === 'milestone' && targetKind === 'milestone'
+              ? 'Этапы разных веток нельзя связать'
+              : 'Связи только внутри одной ветки',
+        }
+      }
+
+      return { ok: true }
     }
 
     function connectNodes(
@@ -776,63 +777,9 @@ export const useBranchesStore = defineStore(
       sourceHandle?: string | null,
       targetHandle?: string | null
     ): BoardActionResult {
-      if (sourceId === targetId) {
-        return { ok: false, reason: 'Нельзя связать узел с самим собой' }
-      }
-
-      const sourceKind = getNodeKind(sourceId)
-      const targetKind = getNodeKind(targetId)
-      if (
-        edges.value.some(
-          (edge) => edge.source === sourceId && edge.target === targetId
-        )
-      ) {
-        return { ok: false, reason: 'Такая связь уже существует' }
-      }
-      if (!sourceKind || !targetKind) {
-        return { ok: false, reason: 'Узел связи не найден' }
-      }
-      if (sourceKind === 'branch' && targetKind === 'branch') {
-        return { ok: false, reason: 'Связывайте ветку с этапом' }
-      }
-
-      const sourceBranch =
-        sourceKind === 'branch' ? getBranch(sourceId) : findBranchByMilestone(sourceId)
-      if (!sourceBranch) return { ok: false, reason: 'Источник связи не найден' }
-
-      if (wouldCreateCycle(sourceId, targetId)) {
-        return { ok: false, reason: 'Нельзя создавать замыкающую связь' }
-      }
-
-      if (targetKind === 'branch') {
-        if (sourceKind !== 'milestone') {
-          return { ok: false, reason: 'К ветке можно подключить только этап' }
-        }
-        moveMilestoneToBranch(sourceId, targetId)
-        return { ok: true }
-      }
-
-      const targetBranch = findBranchByMilestone(targetId)
-      if (!targetBranch) return { ok: false, reason: 'Целевой этап не найден' }
-
-      if (countIncomingEdges(targetId) > 0) {
-        return {
-          ok: false,
-          reason: 'У этапа уже есть входящая связь — сначала удалите старую',
-        }
-      }
-
-      if (sourceKind === 'branch') {
-        addEdge(createEdge(sourceId, targetId, sourceHandle, targetHandle))
-        return { ok: true }
-      }
-
-      if (sourceBranch.id === targetBranch.id) {
-        addEdge(createEdge(sourceId, targetId, sourceHandle, targetHandle))
-        return { ok: true }
-      }
-
-      moveMilestoneToBranch(sourceId, targetBranch.id, targetId)
+      const check = canConnectNodes(sourceId, targetId)
+      if (!check.ok) return check
+      addEdge(createEdge(sourceId, targetId, sourceHandle, targetHandle))
       return { ok: true }
     }
 
@@ -851,6 +798,7 @@ export const useBranchesStore = defineStore(
       branches,
       edges,
       graphRevision,
+      lastTouchedBranchId,
       addBranch,
       deleteBranch,
       addMilestone,
@@ -871,6 +819,7 @@ export const useBranchesStore = defineStore(
       removeTaskFromMilestones,
       syncMilestoneIcon,
       attachMilestoneToBranch,
+      canConnectNodes,
       connectNodes,
       moveMilestoneToBranch,
       detachMilestoneFromBranch,

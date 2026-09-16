@@ -46,7 +46,13 @@ export const useAccessStore = defineStore('access', () => {
    * Otherwise pinia-persist rewrites demo tasks into localStorage as soon as
    * accessAwareStorage starts pointing at the real account storage.
    */
-  function wipeLocalWorkspace(options: { markFresh?: boolean; includePrefs?: boolean } = {}) {
+  function wipeLocalWorkspace(
+    options: {
+      markFresh?: boolean
+      includePrefs?: boolean
+      discardDemo?: boolean
+    } = {}
+  ) {
     if (!import.meta.client) return
 
     try {
@@ -58,7 +64,9 @@ export const useAccessStore = defineStore('access', () => {
       })
     }
 
-    discardDemoWorkspace()
+    if (options.discardDemo !== false) {
+      discardDemoWorkspace()
+    }
 
     try {
       persistWorkspaceStores()
