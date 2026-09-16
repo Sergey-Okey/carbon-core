@@ -1,0 +1,5 @@
+# Keep deploy/shell scripts Unix-safe on Windows checkouts.
+*.sh text eol=lf
+deploy/**/*.sh text eol=lf
+deploy/**/*.mjs text eol=lf
+deploy/systemd/* text eol=lf

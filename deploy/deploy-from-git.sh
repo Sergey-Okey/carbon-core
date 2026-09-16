@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+# Deploy origin/$BRANCH onto the VPS.
+# Safe on a 2G box: ensures swap, frees WARP during build, caps Node heap.
+# Tolerates CRLF if a Windows checkout ever lands in the tree.
+
 set -euo pipefail
 
 APP_DIR="${COF_APP_DIR:-/var/www/cof-board/app}"
@@ -7,6 +11,9 @@ BRANCH="${COF_DEPLOY_BRANCH:-stable}"
 LOG_FILE="${COF_DEPLOY_LOG:-/var/log/cof-board-deploy.log}"
 LOCK_FILE="/tmp/cof-board-deploy.lock"
 APP_USER="${COF_APP_USER:-ubuntuuser}"
+SWAP_FILE="${COF_SWAP_FILE:-/swapfile}"
+SWAP_SIZE_MB="${COF_SWAP_SIZE_MB:-2048}"
+NODE_HEAP_MB="${COF_NODE_HEAP_MB:-1536}"
 
 exec >>"$LOG_FILE" 2>&1
 echo "=== deploy $(date -Is) branch=$BRANCH ==="
@@ -26,24 +33,58 @@ if [[ ! -f "$ENV_FILE" ]]; then
   exit 1
 fi
 
+ensure_swap() {
+  if swapon --show | grep -q .; then
+    return 0
+  fi
+  if [[ ! -s "$SWAP_FILE" ]]; then
+    echo "Creating ${SWAP_SIZE_MB}M swap at $SWAP_FILE"
+    if ! fallocate -l "${SWAP_SIZE_MB}M" "$SWAP_FILE" 2>/dev/null; then
+      dd if=/dev/zero of="$SWAP_FILE" bs=1M count="$SWAP_SIZE_MB" status=none
+    fi
+    chmod 600 "$SWAP_FILE"
+    mkswap "$SWAP_FILE"
+  fi
+  swapon "$SWAP_FILE" || true
+  if [[ -f /etc/fstab ]] && ! grep -q "^${SWAP_FILE} " /etc/fstab; then
+    echo "${SWAP_FILE} none swap sw 0 0" >>/etc/fstab
+  fi
+}
+
+normalize_script_crlf() {
+  local path="$1"
+  if [[ -f "$path" ]] && grep -q $'\r' "$path" 2>/dev/null; then
+    echo "Stripping CRLF from $path"
+    sed -i 's/\r$//' "$path"
+  fi
+}
+
 sudo -u "$APP_USER" git config --global --add safe.directory "$APP_DIR" 2>/dev/null || true
 sudo -u "$APP_USER" git -C "$APP_DIR" fetch origin "$BRANCH"
 sudo -u "$APP_USER" git -C "$APP_DIR" reset --hard "origin/$BRANCH"
 
-# 2G VPS: Nuxt/Vite build OOMs without swap / headroom.
-if [[ ! -s /swapfile ]]; then
-  echo "Creating /swapfile (2G) for build headroom"
-  fallocate -l 2G /swapfile || dd if=/dev/zero of=/swapfile bs=1M count=2048
-  chmod 600 /swapfile
-  mkswap /swapfile
-  swapon /swapfile
-  grep -q '^/swapfile ' /etc/fstab || echo '/swapfile none swap sw 0 0' >>/etc/fstab
-elif ! swapon --show | grep -q .; then
-  swapon /swapfile || true
-fi
+# Keep the live entrypoint + repo scripts Unix-LF after every pull.
+normalize_script_crlf "$APP_DIR/deploy/deploy-from-git.sh"
+normalize_script_crlf "$APP_DIR/deploy/setup-server-git.sh"
+normalize_script_crlf "$APP_DIR/deploy/webhook-listener.mjs"
+install -m 755 "$APP_DIR/deploy/deploy-from-git.sh" /var/www/cof-board/deploy-from-git.sh
+normalize_script_crlf /var/www/cof-board/deploy-from-git.sh
+
+ensure_swap
+echo "Memory before build:"
+free -h || true
 
 WARPED=0
+restore_warp() {
+  if [[ "$WARPED" -eq 1 ]]; then
+    systemctl start warp-svc || true
+    WARPED=0
+  fi
+}
+trap restore_warp EXIT
+
 if systemctl is-active --quiet warp-svc 2>/dev/null; then
+  echo "Stopping warp-svc for build headroom"
   systemctl stop warp-svc || true
   WARPED=1
 fi
@@ -55,23 +96,23 @@ sudo -u "$APP_USER" bash -lc "
   source '$ENV_FILE'
   set +a
   export NODE_ENV=production
-  export NODE_OPTIONS=\"\${NODE_OPTIONS:---max-old-space-size=1536}\"
+  export NODE_OPTIONS=\"\${NODE_OPTIONS:---max-old-space-size=${NODE_HEAP_MB}}\"
   export NUXT_PUBLIC_WEB_APP_URL=\"\${NUXT_PUBLIC_WEB_APP_URL:-https://cof-board.com}\"
+  echo \"NODE_OPTIONS=\$NODE_OPTIONS\"
   npm ci
   npm run build
   cd .output/server
   npm install --omit=dev --no-audit --no-fund
 "
 
-if [[ "$WARPED" -eq 1 ]]; then
-  systemctl start warp-svc || true
-fi
+restore_warp
+trap - EXIT
 
 systemctl restart cof-board
-sleep 2
+sleep 3
 
 if curl -sf http://127.0.0.1:3000/api/health >/dev/null; then
-  echo "Deploy OK $(date -Is)"
+  echo "Deploy OK $(date -Is) HEAD=$(sudo -u "$APP_USER" git -C "$APP_DIR" rev-parse --short HEAD)"
 else
   echo "Deploy finished but health check failed $(date -Is)"
   exit 1

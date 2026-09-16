@@ -1,6 +1,6 @@
 # Deploy cof-board.com
 
-VPS: `ubuntu@195.209.213.16` (app user: `ubuntuuser`)  
+VPS: `ubuntuuser@195.209.213.16`  
 App path: `/var/www/cof-board/app`  
 Service: `cof-board.service`  
 Webhook: `cof-board-webhook.service`
@@ -12,7 +12,7 @@ Webhook: `cof-board-webhook.service`
 ### Первичная настройка сервера
 
 ```bash
-ssh -i privatekey-1103714.pem ubuntu@195.209.213.16
+ssh -i privatekey-1103714.pem ubuntuuser@195.209.213.16
 sudo bash /var/www/cof-board/app/deploy/setup-server-git.sh
 ```
 
@@ -23,6 +23,10 @@ sudo bash /var/www/cof-board/app/deploy/deploy-from-git.sh
 ```
 
 Лог: `/var/log/cof-board-deploy.log`
+
+На VPS (≈2 ГБ RAM) деплой сам включает swap, на время `nuxt build` останавливает `warp-svc`,
+ставит `NODE_OPTIONS=--max-old-space-size=1536` и нормализует CRLF в shell-скриптах.
+Webhook тоже прогоняет скрипт через LF-нормализацию, чтобы Windows-checkout не ломал `pipefail`.
 
 ### GitHub webhook
 

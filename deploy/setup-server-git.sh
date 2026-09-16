@@ -39,9 +39,24 @@ if [[ -f "$ENV_BACKUP" ]]; then
 fi
 
 echo "==> install deploy scripts"
+# Force LF so bash never sees Windows CRLF from a bad checkout.
+sed -i 's/\r$//' "$APP_DIR/deploy/deploy-from-git.sh" "$APP_DIR/deploy/setup-server-git.sh" 2>/dev/null || true
 install -m 755 "$APP_DIR/deploy/deploy-from-git.sh" "$ROOT/deploy-from-git.sh"
+sed -i 's/\r$//' "$ROOT/deploy-from-git.sh"
 touch /var/log/cof-board-deploy.log
 chown ubuntuuser:ubuntuuser /var/log/cof-board-deploy.log
+
+# Persist swap for Nuxt builds on the 2G VPS.
+if ! swapon --show | grep -q .; then
+  echo "==> enabling 2G swap"
+  if [[ ! -s /swapfile ]]; then
+    fallocate -l 2G /swapfile || dd if=/dev/zero of=/swapfile bs=1M count=2048
+    chmod 600 /swapfile
+    mkswap /swapfile
+  fi
+  swapon /swapfile || true
+  grep -q '^/swapfile ' /etc/fstab || echo '/swapfile none swap sw 0 0' >>/etc/fstab
+fi
 
 if [[ ! -f "$ROOT/.webhook-secret" ]]; then
   openssl rand -hex 32 | tee "$ROOT/.webhook-secret" >/dev/null

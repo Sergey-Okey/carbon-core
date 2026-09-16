@@ -1,7 +1,9 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import { spawn } from 'node:child_process'
 import { createServer } from 'node:http'
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync, unlinkSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 const PORT = Number(process.env.COF_WEBHOOK_PORT || 9876)
 const SECRET_FILE = process.env.COF_WEBHOOK_SECRET_FILE || '/var/www/cof-board/.webhook-secret'
@@ -28,6 +30,7 @@ function shouldDeploy(payload) {
   return ref === `refs/heads/${BRANCH}`
 }
 
+/** Windows checkouts can leave CRLF; bash then dies on `set -o pipefail\\r`. */
 function runDeploy() {
   if (deployRunning) {
     return Promise.resolve({ skipped: true })
@@ -35,13 +38,31 @@ function runDeploy() {
 
   deployRunning = true
   return new Promise((resolve, reject) => {
-    const child = spawn('bash', [DEPLOY_SCRIPT], {
+    const raw = readFileSync(DEPLOY_SCRIPT)
+    const lf = Buffer.from(raw.toString('utf8').replace(/\r\n/g, '\n').replace(/\r/g, '\n'))
+    const tmp = join(tmpdir(), `cof-deploy-${process.pid}-${Date.now()}.sh`)
+    writeFileSync(tmp, lf, { mode: 0o755 })
+
+    const child = spawn('bash', [tmp], {
       stdio: 'inherit',
       env: process.env,
     })
 
-    child.on('error', reject)
+    const cleanup = () => {
+      try {
+        unlinkSync(tmp)
+      } catch {
+        // ignore
+      }
+    }
+
+    child.on('error', (error) => {
+      cleanup()
+      deployRunning = false
+      reject(error)
+    })
     child.on('close', (code) => {
+      cleanup()
       deployRunning = false
       if (code === 0) resolve({ ok: true })
       else reject(new Error(`deploy exited with code ${code}`))
