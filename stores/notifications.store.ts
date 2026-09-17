@@ -127,6 +127,9 @@ export const useNotificationsStore = defineStore(
         important: true,
         title,
         detail,
+        actionKind: options.actionKind,
+        actionId: options.actionId?.trim() || undefined,
+        actionLabel: options.actionLabel?.trim() || options.action?.label,
       })
       if (inbox.value.length > INBOX_LIMIT) {
         inbox.value = inbox.value.slice(0, INBOX_LIMIT)
@@ -242,6 +245,9 @@ export const useNotificationsStore = defineStore(
                 category: item.category || 'system',
                 important: item.important === true || Boolean(item.title),
                 detail: item.detail || undefined,
+                actionKind: item.actionKind,
+                actionId: item.actionId || undefined,
+                actionLabel: item.actionLabel || undefined,
               }))
               .filter((item) => item.important)
           },

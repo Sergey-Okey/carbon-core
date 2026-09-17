@@ -15,7 +15,7 @@
           v-if="notif.action"
           class="toast-action"
           type="button"
-          @click.stop="notif.action.handler"
+          @click.stop="runAction(notif)"
         >
           {{ notif.action.label }}
         </button>
@@ -25,7 +25,14 @@
 </template>
 
 <script setup lang="ts">
+import type { ToastNotification } from '~/types/notification.types'
+
 const { notifications, removeNotification } = useNotification()
+
+function runAction(notif: ToastNotification) {
+  notif.action?.handler()
+  removeNotification(notif.id)
+}
 </script>
 
 <style scoped lang="scss">

@@ -77,6 +77,7 @@ const uiStore = useUIStore();
 const authStore = useAuthStore();
 const accessStore = useAccessStore();
 const syncStatus = useSyncStatus();
+const friendsApi = useFriends();
 const syncEndpoint = getBackendUrl("/api/sync");
 const backendFetch = $fetch as unknown as <T = unknown>(
   url: string,
@@ -272,6 +273,14 @@ onMounted(async () => {
   });
 
   showWelcomeRegistrationIfNeeded();
+  if (friendsApi.canUseFriends()) friendsApi.start();
+  watch(
+    () => [authStore.isAuthenticated, accessStore.isDemo, authStore.authMode] as const,
+    () => {
+      if (friendsApi.canUseFriends()) friendsApi.start();
+      else friendsApi.stop();
+    },
+  );
 });
 
 function showWelcomeRegistrationIfNeeded() {
@@ -382,6 +391,7 @@ onUnmounted(() => {
   window.removeEventListener("offline", handleOffline);
   if (dailyResetTimer !== null) window.clearTimeout(dailyResetTimer);
   syncUnsubscribers.splice(0).forEach((unsubscribe) => unsubscribe());
+  friendsApi.stop();
 });
 
 function handleOnline() {

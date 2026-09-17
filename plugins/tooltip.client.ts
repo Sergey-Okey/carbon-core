@@ -35,7 +35,15 @@ function getTooltipText(target: TooltipTarget) {
     target.removeAttribute('title')
   }
 
-  return target.dataset.tooltip || target.dataset.nativeTitle || ''
+  const text = (target.dataset.tooltip || target.dataset.nativeTitle || '').trim()
+  if (!text) return ''
+
+  const visible = (target.innerText || target.textContent || '')
+    .replace(/\s+/g, ' ')
+    .trim()
+  if (visible && visible === text) return ''
+
+  return text
 }
 
 function placeTooltip(target: TooltipTarget, tooltip: HTMLDivElement) {

@@ -1,5 +1,6 @@
 export type NotificationType = 'info' | 'success' | 'warning' | 'error'
 export type NotificationCategory = 'system' | 'user'
+export type InboxActionKind = 'accept-friend'
 
 export interface NotificationAction {
   label: string
@@ -27,6 +28,9 @@ export interface InboxNotification {
   important: boolean
   title?: string
   detail?: string
+  actionKind?: InboxActionKind
+  actionId?: string
+  actionLabel?: string
 }
 
 export type ToastOptions = {
@@ -46,6 +50,9 @@ export type PushOptions = {
   toast?: boolean
   duration?: number
   action?: NotificationAction
+  actionKind?: InboxActionKind
+  actionId?: string
+  actionLabel?: string
   silent?: boolean
 }
 

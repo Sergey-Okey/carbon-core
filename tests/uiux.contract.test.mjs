@@ -21,11 +21,13 @@ test('launch and toast surfaces expose polite live regions', async () => {
 test('segmented control and color picker keep radiogroup semantics', async () => {
   const segmented = await read('components/ui/navigation/AppSegmentedControl.vue')
   const colorPicker = await read('components/ui/forms/AppColorPicker.vue')
+  const tooltip = await read('plugins/tooltip.client.ts')
 
   assert.match(segmented, /role="radiogroup"/)
   assert.match(segmented, /aria-checked/)
   assert.match(colorPicker, /role="radiogroup"/)
   assert.match(colorPicker, /:aria-label="label"/)
+  assert.match(tooltip, /visible === text/)
 })
 
 test('analytics widgets expose img roles and panel labeling', async () => {
@@ -195,6 +197,8 @@ test('inbox keeps only important notices and opens a detail modal', async () => 
   assert.match(center, /openDetail\(item\)/)
   assert.match(center, /<AppModal/)
   assert.match(center, /notice-detail__body/)
+  assert.match(center, /actionKind === 'accept-friend'/)
+  assert.match(center, /acceptFromNotice/)
 })
 
 test('settings accent colors split into system and custom without a wrapping shell', async () => {

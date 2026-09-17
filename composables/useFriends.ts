@@ -24,6 +24,19 @@ type FriendsResponse = {
 
 type SearchResponse = { users: PublicUser[] }
 
+const LIST_POLL_MS = 8_000
+
+const friends = ref<FriendshipItem[]>([])
+const pending = ref<FriendshipItem[]>([])
+const searchResults = ref<PublicUser[]>([])
+const loading = ref(false)
+const searching = ref(false)
+const seenRequestIds = new Set<string>()
+
+let listPollTimer: ReturnType<typeof setInterval> | null = null
+let started = false
+let pulling = false
+
 function getErrorMessage(error: unknown, fallback: string) {
   if (typeof error !== 'object' || error === null) return fallback
   const candidate = error as { statusMessage?: unknown; data?: { statusMessage?: unknown } }
@@ -36,18 +49,13 @@ function getErrorMessage(error: unknown, fallback: string) {
 export function useFriends() {
   const accessStore = useAccessStore()
   const authStore = useAuthStore()
-  const { success, error: notifyError, warning } = useNotification()
+  const { success, error: notifyError, warning, push, notificationHistory, removeHistoryItem } =
+    useNotification()
 
   const backendFetch = $fetch as unknown as <T = unknown>(
     url: string,
     opts?: Record<string, unknown>
   ) => Promise<T>
-
-  const friends = ref<FriendshipItem[]>([])
-  const pending = ref<FriendshipItem[]>([])
-  const searchResults = ref<PublicUser[]>([])
-  const loading = ref(false)
-  const searching = ref(false)
 
   function canUseFriends() {
     return (
@@ -59,22 +67,86 @@ export function useFriends() {
     )
   }
 
-  async function refresh() {
+  function normalizeFriendship(item: FriendshipItem): FriendshipItem {
+    return {
+      ...item,
+      user: {
+        ...item.user,
+        avatar: upgradeAvatarUrl(item.user.avatar || ''),
+      },
+    }
+  }
+
+  function removeFriendRequestNotice(friendshipId: string) {
+    notificationHistory.value
+      .filter((item) => item.actionKind === 'accept-friend' && item.actionId === friendshipId)
+      .forEach((item) => removeHistoryItem(item.id))
+  }
+
+  function syncFriendRequestNotices(list: FriendshipItem[]) {
+    const incoming = list.filter(
+      (item) => item.direction === 'incoming' && item.status === 'pending'
+    )
+    const incomingIds = new Set(incoming.map((item) => item.id))
+
+    for (const notice of [...notificationHistory.value]) {
+      if (notice.actionKind !== 'accept-friend' || !notice.actionId) continue
+      if (!incomingIds.has(notice.actionId)) {
+        removeHistoryItem(notice.id)
+        seenRequestIds.delete(notice.actionId)
+      }
+    }
+
+    for (const request of incoming) {
+      if (seenRequestIds.has(request.id)) continue
+      const alreadyInInbox = notificationHistory.value.some(
+        (item) => item.actionKind === 'accept-friend' && item.actionId === request.id
+      )
+      seenRequestIds.add(request.id)
+      if (alreadyInInbox) continue
+
+      const name = request.user.name || 'Пользователь'
+      push({
+        type: 'info',
+        category: 'user',
+        title: 'Запрос в друзья',
+        message: `${name} хочет добавить вас в друзья`,
+        detail: `${name} отправил запрос в друзья. Можно принять прямо из уведомления.`,
+        important: true,
+        toast: true,
+        actionKind: 'accept-friend',
+        actionId: request.id,
+        actionLabel: 'Принять',
+        action: {
+          label: 'Принять',
+          handler: () => {
+            void accept(request.id)
+          },
+        },
+      })
+    }
+  }
+
+  async function refresh(opts?: { silent?: boolean }) {
     if (!canUseFriends()) {
       friends.value = []
       pending.value = []
       return
     }
-    loading.value = true
+    if (pulling) return
+    pulling = true
+    if (!opts?.silent) loading.value = true
     try {
       const data = await backendFetch<FriendsResponse>(getBackendUrl('/api/friends'), {
         ...getBackendFetchOptions(),
       })
       friends.value = (data.friends || []).map(normalizeFriendship)
       pending.value = (data.pending || []).map(normalizeFriendship)
+      syncFriendRequestNotices(pending.value)
     } catch {
-      notifyError('Не удалось загрузить друзей')
+      if (!opts?.silent) notifyError('Не удалось загрузить друзей')
     } finally {
+      pulling = false
       loading.value = false
     }
   }
@@ -138,10 +210,14 @@ export function useFriends() {
         method: 'POST',
         ...getBackendFetchOptions(),
       })
+      removeFriendRequestNotice(friendshipId)
+      seenRequestIds.delete(friendshipId)
       success('Теперь вы друзья')
       await refresh()
+      return true
     } catch {
       notifyError('Не удалось принять запрос')
+      return false
     }
   }
 
@@ -151,10 +227,14 @@ export function useFriends() {
         method: 'DELETE',
         ...getBackendFetchOptions(),
       })
+      removeFriendRequestNotice(friendshipId)
+      seenRequestIds.delete(friendshipId)
       success('Готово')
       await refresh()
+      return true
     } catch {
       notifyError('Не удалось обновить список')
+      return false
     }
   }
 
@@ -177,13 +257,21 @@ export function useFriends() {
     }
   }
 
-  function normalizeFriendship(item: FriendshipItem): FriendshipItem {
-    return {
-      ...item,
-      user: {
-        ...item.user,
-        avatar: upgradeAvatarUrl(item.user.avatar || ''),
-      },
+  function start() {
+    if (!import.meta.client || started) return
+    started = true
+    void refresh()
+    listPollTimer = setInterval(() => {
+      if (canUseFriends()) void refresh({ silent: true })
+    }, LIST_POLL_MS)
+  }
+
+  function stop() {
+    if (!started) return
+    started = false
+    if (listPollTimer) {
+      clearInterval(listPollTimer)
+      listPollTimer = null
     }
   }
 
@@ -200,5 +288,7 @@ export function useFriends() {
     accept,
     remove,
     inviteToBoard,
+    start,
+    stop,
   }
 }

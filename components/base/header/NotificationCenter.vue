@@ -76,6 +76,30 @@
                 <time class="history-time" :datetime="item.createdAt">
                   {{ formatRelativeRu(item.createdAt) }}
                 </time>
+                <div
+                  v-if="item.actionKind === 'accept-friend'"
+                  class="history-actions"
+                  @click.stop
+                >
+                  <AppButton
+                    type="button"
+                    variant="primary"
+                    size="sm"
+                    :loading="busyId === item.actionId"
+                    @click="acceptFromNotice(item)"
+                  >
+                    {{ item.actionLabel || 'Принять' }}
+                  </AppButton>
+                  <AppButton
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    :disabled="busyId === item.actionId"
+                    @click="declineFromNotice(item)"
+                  >
+                    Отклонить
+                  </AppButton>
+                </div>
               </div>
               <AppButton
                 variant="ghost"
@@ -113,7 +137,25 @@
       </div>
       <template #footer>
         <AppButton type="button" variant="secondary" @click="dismissSelected">Удалить</AppButton>
-        <AppButton type="button" variant="primary" @click="selected = null">Понятно</AppButton>
+        <template v-if="selected.actionKind === 'accept-friend'">
+          <AppButton
+            type="button"
+            variant="ghost"
+            :disabled="busyId === selected.actionId"
+            @click="declineFromNotice(selected)"
+          >
+            Отклонить
+          </AppButton>
+          <AppButton
+            type="button"
+            variant="primary"
+            :loading="busyId === selected.actionId"
+            @click="acceptFromNotice(selected)"
+          >
+            {{ selected.actionLabel || 'Принять' }}
+          </AppButton>
+        </template>
+        <AppButton v-else type="button" variant="primary" @click="selected = null">Понятно</AppButton>
       </template>
     </AppModal>
   </div>
@@ -137,6 +179,7 @@ const {
   markAllRead,
   markRead,
 } = useNotification()
+const friendsApi = useFriends()
 
 const props = defineProps<{
   open: boolean
@@ -153,6 +196,7 @@ const isOpen = computed({
 const root = ref<HTMLElement | null>(null)
 const panel = ref<HTMLElement | null>(null)
 const selected = ref<InboxNotification | null>(null)
+const busyId = ref('')
 
 const totalCount = computed(() => notificationHistory.value.length)
 
@@ -261,6 +305,34 @@ function dismissSelected() {
   if (!selected.value) return
   removeHistoryItem(selected.value.id)
   selected.value = null
+}
+
+async function acceptFromNotice(item: InboxNotification) {
+  const friendshipId = item.actionId
+  if (!friendshipId || busyId.value) return
+  busyId.value = friendshipId
+  try {
+    const ok = await friendsApi.accept(friendshipId)
+    if (!ok) return
+    removeHistoryItem(item.id)
+    if (selected.value?.id === item.id) selected.value = null
+  } finally {
+    busyId.value = ''
+  }
+}
+
+async function declineFromNotice(item: InboxNotification) {
+  const friendshipId = item.actionId
+  if (!friendshipId || busyId.value) return
+  busyId.value = friendshipId
+  try {
+    const ok = await friendsApi.remove(friendshipId)
+    if (!ok) return
+    removeHistoryItem(item.id)
+    if (selected.value?.id === item.id) selected.value = null
+  } finally {
+    busyId.value = ''
+  }
 }
 
 function handleDocumentClick(event: MouseEvent) {
@@ -461,6 +533,13 @@ onBeforeUnmount(() => {
   color: var(--color-text-muted, var(--dim));
   font-size: var(--text-xs);
   line-height: var(--leading-tight);
+}
+
+.history-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-top: var(--space-1);
 }
 
 .notice-detail {
