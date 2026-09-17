@@ -430,6 +430,9 @@ onBeforeUnmount(() => {
 
 <style scoped lang="scss">
 :global(.vue-flow__panel.top.right:has(.board-tabs-shell)) {
+  top: var(--space-2) !important;
+  right: var(--space-3) !important;
+  margin: 0 !important;
   overflow: visible;
   pointer-events: none;
   z-index: 10;
@@ -438,7 +441,7 @@ onBeforeUnmount(() => {
 .board-tabs-shell {
   position: relative;
   pointer-events: auto;
-  transform: translate(-12px, 12px);
+  transform: none;
 }
 
 .board-tabs-surface {
@@ -709,7 +712,7 @@ onBeforeUnmount(() => {
 
 @include mobile {
   .board-tabs-shell {
-    transform: translate(-8px, 8px);
+    transform: none;
   }
 
   .board-tabs__dot,

@@ -1024,8 +1024,8 @@ async function fitBoardView() {
   await fitView({
     nodes: nodeIds,
     padding: {
-      top: '88px',
-      right: '28px',
+      top: '24px',
+      right: '72px',
       bottom: '92px',
       left: '92px',
     },

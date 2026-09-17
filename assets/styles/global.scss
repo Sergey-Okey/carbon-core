@@ -262,6 +262,21 @@ body::after {
   background-color: var(--color-bg, #121212);
 }
 
+html.is-roadmap,
+html.is-roadmap body {
+  overflow-x: clip;
+  overflow-y: auto;
+  overscroll-behavior-y: auto;
+  block-size: auto;
+  min-block-size: 100%;
+}
+
+html.is-roadmap #__nuxt {
+  overflow: visible;
+  min-height: 100%;
+  block-size: auto;
+}
+
 html.compact-ui {
   --border-radius-lg: var(--space-3);
 }

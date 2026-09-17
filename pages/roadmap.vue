@@ -13,6 +13,7 @@
         <NuxtLink to="/onboarding">Onboarding</NuxtLink>
         <NuxtLink to="/support">Поддержка</NuxtLink>
         <NuxtLink to="/auth">Войти</NuxtLink>
+        <ThemeToggleButton class="roadmap-theme-toggle" />
       </div>
     </nav>
 
@@ -96,6 +97,16 @@ useSeoMeta({
   description:
     'Дорожная карта Core of Life: доски, привычки, архив, аналитика и публичные страницы продукта.',
   robots: 'index, follow',
+})
+
+onMounted(() => {
+  document.documentElement.classList.add('is-roadmap')
+  document.body.classList.add('is-roadmap')
+})
+
+onBeforeUnmount(() => {
+  document.documentElement.classList.remove('is-roadmap')
+  document.body.classList.remove('is-roadmap')
 })
 
 type RoadmapStatus = 'live' | 'progress' | 'planned'
@@ -234,11 +245,24 @@ function statusLabel(status: RoadmapStatus) {
 <style scoped lang="scss">
 .roadmap-page {
   position: relative;
+  z-index: 10;
+  isolation: isolate;
+  box-sizing: border-box;
+  width: 100%;
+  min-block-size: 100vh;
   min-block-size: 100dvh;
   padding: clamp(var(--space-4), 4vw, var(--space-10));
-  overflow-x: hidden;
+  padding-bottom: calc(
+    clamp(var(--space-4), 4vw, var(--space-10)) + env(safe-area-inset-bottom, 0px)
+  );
+  overflow-x: clip;
+  overflow-y: visible;
   background: var(--bg);
   color: var(--text);
+}
+
+.roadmap-theme-toggle {
+  flex: 0 0 auto;
 }
 
 .roadmap-bg {
@@ -246,6 +270,7 @@ function statusLabel(status: RoadmapStatus) {
   inset: 0;
   pointer-events: none;
   overflow: hidden;
+  min-height: 100%;
 }
 
 .roadmap-bg__glow {
@@ -559,6 +584,15 @@ function statusLabel(status: RoadmapStatus) {
   .roadmap-nav {
     flex-direction: column;
     align-items: flex-start;
+  }
+
+  .roadmap-nav__links {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .roadmap-theme-toggle {
+    margin-inline-start: auto;
   }
 
   .roadmap-foot {
