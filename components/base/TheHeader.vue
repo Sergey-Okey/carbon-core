@@ -174,7 +174,7 @@ const sectionTitles: Record<NavSection, string> = {
   board: 'Доска',
   tasks: 'Задачи',
   shop: 'Фокус',
-  friends: 'Друзья',
+  friends: 'Общий доступ',
   analytics: 'Аналитика',
   settings: 'Настройки',
 }

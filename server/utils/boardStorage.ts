@@ -26,6 +26,7 @@ export type SharedBoardSummary = {
   updatedAt: string
   role: SharedBoardRole
   ownerId: string
+  ownerName: string
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -129,9 +130,11 @@ export async function listSharedBoardsForUser(userId: string): Promise<SharedBoa
       b.icon,
       b.marker_color,
       b.updated_at,
-      m.role
+      m.role,
+      COALESCE(u.name, '') AS owner_name
     FROM cof_shared_board_members m
     INNER JOIN cof_shared_boards b ON b.id = m.board_id
+    LEFT JOIN cof_users u ON u.id = b.owner_id
     WHERE m.user_id = ${userId}
     ORDER BY b.updated_at DESC
   `
@@ -150,6 +153,7 @@ export async function listSharedBoardsForUser(userId: string): Promise<SharedBoa
           : String(row.updated_at || ''),
       role,
       ownerId: String(row.owner_id),
+      ownerName: String(row.owner_name || '').slice(0, 80),
     }
   })
 }

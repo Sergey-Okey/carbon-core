@@ -41,9 +41,9 @@ import {
   CheckSquare,
   LayoutGrid,
   Settings,
+  Share2,
   Sparkles,
   Timer,
-  Users,
 } from 'lucide-vue-next'
 import type { NavSection } from '~/stores/ui.store'
 
@@ -82,7 +82,7 @@ const navItems = computed(() => {
     { id: 'board' as const, label: boardLabel, icon: boardIcon },
     { id: 'tasks' as const, label: 'Задачи', icon: CheckSquare },
     { id: 'shop' as const, label: 'Фокус', icon: Timer },
-    { id: 'friends' as const, label: 'Друзья', icon: Users },
+    { id: 'friends' as const, label: 'Общий доступ', icon: Share2 },
     { id: 'analytics' as const, label: 'Аналитика', icon: BarChart2 },
     { id: 'settings' as const, label: 'Настройки', icon: Settings },
   ]

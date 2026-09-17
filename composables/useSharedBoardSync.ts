@@ -1,8 +1,20 @@
 import type { BoardDoc } from '~/types/branch.types'
 import { getBackendFetchOptions, getBackendUrl } from '~/utils/backend'
 
+export type SharedBoardSummary = {
+  id: string
+  name: string
+  icon: string
+  markerColor: string
+  inviteCode?: string
+  updatedAt: string
+  role: 'owner' | 'member'
+  ownerId: string
+  ownerName: string
+}
+
 type BoardResponse = { board: BoardDoc }
-type BoardsListResponse = { boards: Array<{ id: string; updatedAt: string }> }
+type BoardsListResponse = { boards: SharedBoardSummary[] }
 
 const POLL_MS = 8_000
 
@@ -22,6 +34,7 @@ export function useSharedBoardSync() {
   let pulling = false
   let pushTimer: ReturnType<typeof setTimeout> | null = null
   const unsubscribers: Array<() => void> = []
+  const sharedSummaries = ref<SharedBoardSummary[]>([])
 
   function canUseSharedBoards() {
     if (!import.meta.client) return false
@@ -40,6 +53,56 @@ export function useSharedBoardSync() {
     pushTimer = setTimeout(() => {
       void pushSharedBoard(boardId)
     }, 1200)
+  }
+
+  async function refreshSharedSummaries() {
+    if (!canUseSharedBoards()) {
+      sharedSummaries.value = []
+      return []
+    }
+    try {
+      const list = await backendFetch<BoardsListResponse>(getBackendUrl('/api/boards'), {
+        ...getBackendFetchOptions(),
+      })
+      sharedSummaries.value = (list.boards || []).map((board) => ({
+        id: board.id,
+        name: board.name || 'Доска',
+        icon: board.icon || 'folder-kanban',
+        markerColor: board.markerColor || '#d6d6d6',
+        inviteCode: board.inviteCode,
+        updatedAt: board.updatedAt || '',
+        role: board.role === 'owner' ? 'owner' : 'member',
+        ownerId: board.ownerId || '',
+        ownerName: board.ownerName || '',
+      }))
+      return sharedSummaries.value
+    } catch {
+      return sharedSummaries.value
+    }
+  }
+
+  async function openSharedBoard(boardId: string) {
+    if (!canUseSharedBoards()) {
+      notifyError('Войдите в аккаунт')
+      return false
+    }
+    try {
+      const data = await backendFetch<BoardResponse>(
+        getBackendUrl(`/api/boards/${boardId}`),
+        { ...getBackendFetchOptions() }
+      )
+      const local = branchesStore.boards.find((board) => board.id === data.board.id)
+      if (!local && !branchesStore.canAddBoard()) {
+        warning('Не больше 5 досок — удалите одну, чтобы открыть общую')
+        return false
+      }
+      branchesStore.applyRemoteBoard(data.board)
+      branchesStore.setActiveBoard(data.board.id)
+      return true
+    } catch {
+      notifyError('Не удалось открыть доску')
+      return false
+    }
   }
 
   async function shareBoard(boardId: string) {
@@ -157,10 +220,8 @@ export function useSharedBoardSync() {
     if (!canUseSharedBoards() || pulling) return
     pulling = true
     try {
-      const list = await backendFetch<BoardsListResponse>(getBackendUrl('/api/boards'), {
-        ...getBackendFetchOptions(),
-      })
-      for (const summary of list.boards || []) {
+      const list = await refreshSharedSummaries()
+      for (const summary of list) {
         const local = branchesStore.boards.find((board) => board.id === summary.id)
         const localTime = Date.parse(local?.updatedAt || '')
         const remoteTime = Date.parse(summary.updatedAt || '')
@@ -261,6 +322,9 @@ export function useSharedBoardSync() {
     stopSharing,
     pushSharedBoard,
     pullSharedBoards,
+    refreshSharedSummaries,
+    openSharedBoard,
+    sharedSummaries,
     sharedBoards,
     start,
     stop,
