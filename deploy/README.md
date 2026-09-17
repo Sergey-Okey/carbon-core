@@ -80,10 +80,11 @@ API-ключ — в кабинете smtp.bz → «Мой профиль». Ес
 (плагин `server/plugins/00-ensure-schema.ts`), если `DATABASE_URL` / `NUXT_DATABASE_URL`
 указывает на живой PostgreSQL. Health: `GET /api/health` → `sharedBoards: true`.
 
-Локально: `npm run db:up` (Docker Postgres) → `npm run dev`.
-Нужны включённые WSL2 + виртуализация CPU (Hyper-V / SVM). Без них Docker Desktop
-на Windows не поднимет engine — для разработки используйте VPS/`cof-board.com`
-или внешний managed Postgres в `DATABASE_URL`.
+**Production DB живёт на VPS**, не на машине разработчика. На сервере уже стоит
+system PostgreSQL (`127.0.0.1:5432`) и Docker Engine. Опциональный compose:
+`deploy/docker-compose.postgres.yml` (не поднимайте его поверх занятого 5432).
+
+Локальный Docker для разработки не обязателен.
 
 ## Агент на VPS: Cloudflare Workers AI
 

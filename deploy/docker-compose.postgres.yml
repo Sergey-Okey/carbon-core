@@ -1,0 +1,24 @@
+# Optional Postgres on the VPS via Docker.
+# Production currently uses system PostgreSQL on 127.0.0.1:5432 — do not start this
+# compose while that service is bound to the same port, or change the host port first.
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: cof-postgres
+    restart: unless-stopped
+    ports:
+      - '127.0.0.1:5432:5432'
+    environment:
+      POSTGRES_DB: cof
+      POSTGRES_USER: cof
+      POSTGRES_PASSWORD: ${COF_POSTGRES_PASSWORD:?set COF_POSTGRES_PASSWORD}
+    volumes:
+      - cof_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U cof -d cof']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  cof_pg_data:
