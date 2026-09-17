@@ -31,6 +31,7 @@ export function useSharedBoardSync() {
 
   let pollTimer: ReturnType<typeof setInterval> | null = null
   let pushing = false
+  let pendingPushId: string | null = null
   let pulling = false
   let pushTimer: ReturnType<typeof setTimeout> | null = null
   const unsubscribers: Array<() => void> = []
@@ -180,7 +181,11 @@ export function useSharedBoardSync() {
   }
 
   async function pushSharedBoard(boardId: string) {
-    if (!canUseSharedBoards() || pushing) return
+    if (!canUseSharedBoards()) return
+    if (pushing) {
+      pendingPushId = boardId
+      return
+    }
     const board = branchesStore.boards.find((item) => item.id === boardId && item.shared)
     if (!board) return
 
@@ -213,6 +218,9 @@ export function useSharedBoardSync() {
       }
     } finally {
       pushing = false
+      const queued = pendingPushId
+      pendingPushId = null
+      if (queued) void pushSharedBoard(queued)
     }
   }
 

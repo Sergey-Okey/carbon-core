@@ -241,6 +241,14 @@ onUnmounted(() => {
   border: var(--ui-border);
   background: var(--color-surface-1);
   scrollbar-width: thin;
+  mask-image: linear-gradient(90deg, #000 0%, #000 calc(100% - 28px), transparent 100%);
+  -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 calc(100% - 28px), transparent 100%);
+
+  &:hover,
+  &:focus-within {
+    mask-image: none;
+    -webkit-mask-image: none;
+  }
 }
 
 .icon-picker__tab {
@@ -248,7 +256,6 @@ onUnmounted(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 0;
   flex: 0 0 auto;
   margin: 0;
   padding: var(--space-1) var(--space-3);
@@ -260,8 +267,6 @@ onUnmounted(() => {
   font-size: var(--text-xs);
   font-weight: var(--weight-medium);
   line-height: var(--leading-tight);
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 
   &:hover,

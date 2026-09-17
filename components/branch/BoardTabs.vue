@@ -234,8 +234,8 @@
           <AppInput
             id="board-join-code"
             v-model="joinCode"
-            placeholder="Например A1B2C3D4E5"
-            maxlength="24"
+            placeholder="Код приглашения"
+            maxlength="40"
           />
         </AppFormField>
         <template #footer>
@@ -385,8 +385,15 @@ async function removeBoard(boardId: string) {
       : `Удалить доску «${board.name}»?`
   )
   if (!ok) return
-  if (board.shared) await sharedSync.stopSharing(boardId)
-  if (!board.shared || board.role === 'owner') branchesStore.deleteBoard(boardId)
+  if (board.shared) {
+    const stopped = await sharedSync.stopSharing(boardId)
+    if (!stopped) return
+    if (board.role === 'member') {
+      closeActions()
+      return
+    }
+  }
+  branchesStore.deleteBoard(boardId)
   closeActions()
 }
 
@@ -399,7 +406,11 @@ async function onShare(boardId: string) {
   closeActions()
   const board = boards.value.find((item) => item.id === boardId)
   if (!board) return
-  if (board.shared && board.inviteCode) {
+  if (board.shared) {
+    if (board.role !== 'owner' || !board.inviteCode) {
+      notifyError('Код доступа видит только владелец доски')
+      return
+    }
     shareBoardId.value = boardId
     shareCode.value = board.inviteCode
     shareRole.value = board.role
@@ -473,10 +484,12 @@ onBeforeUnmount(() => {
 
 <style scoped lang="scss">
 :global(.vue-flow__panel.top.right:has(.board-tabs-shell)) {
-  /* Match navbar inset from the left edge (`layouts/default.vue` board rail). */
-  top: var(--space-3) !important;
+  /* Vertically center on the right edge, same inset as navbar rail. */
+  top: 50% !important;
   right: var(--space-3) !important;
+  bottom: auto !important;
   margin: 0 !important;
+  transform: translateY(-50%);
   overflow: visible;
   pointer-events: none;
   z-index: 10;

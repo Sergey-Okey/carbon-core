@@ -34,7 +34,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 export function createInviteCode() {
-  return randomBytes(5).toString('hex').toUpperCase().slice(0, 10)
+  return randomBytes(16).toString('hex').toUpperCase().slice(0, 32)
 }
 
 export function normalizeBoardPayload(value: unknown): Pick<
@@ -200,7 +200,7 @@ export async function createSharedBoard(
   })
   const updatedAt = board.updatedAt || new Date().toISOString()
 
-  await sql`
+  const inserted = await sql`
     INSERT INTO cof_shared_boards (
       id, owner_id, invite_code, name, icon, marker_color, payload, updated_at
     )
@@ -214,24 +214,49 @@ export async function createSharedBoard(
       ${payload}::jsonb,
       ${updatedAt}::timestamptz
     )
-    ON CONFLICT (id) DO UPDATE SET
-      name = EXCLUDED.name,
-      icon = EXCLUDED.icon,
-      marker_color = EXCLUDED.marker_color,
-      payload = EXCLUDED.payload,
-      updated_at = EXCLUDED.updated_at
-    WHERE cof_shared_boards.owner_id = ${userId}
+    ON CONFLICT (id) DO NOTHING
+    RETURNING id
   `
+
+  if (inserted[0]) {
+    await sql`
+      INSERT INTO cof_shared_board_members (board_id, user_id, role)
+      VALUES (${board.id}, ${userId}, 'owner')
+      ON CONFLICT (board_id, user_id) DO NOTHING
+    `
+    const created = await getSharedBoardForUser(board.id, userId)
+    if (!created) throw new Error('Failed to create shared board')
+    return { ...created, inviteCode }
+  }
+
+  // Board already exists — only the real owner may refresh it via create.
+  const existing = await sql`
+    SELECT owner_id, invite_code
+    FROM cof_shared_boards
+    WHERE id = ${board.id}
+    LIMIT 1
+  `
+  if (!existing[0] || String(existing[0].owner_id) !== userId) {
+    throw new Error('Forbidden')
+  }
 
   await sql`
-    INSERT INTO cof_shared_board_members (board_id, user_id, role)
-    VALUES (${board.id}, ${userId}, 'owner')
-    ON CONFLICT (board_id, user_id) DO UPDATE SET role = 'owner'
+    UPDATE cof_shared_boards
+    SET
+      name = ${board.name},
+      icon = ${board.icon},
+      marker_color = ${board.markerColor || '#d6d6d6'},
+      payload = ${payload}::jsonb,
+      updated_at = ${updatedAt}::timestamptz
+    WHERE id = ${board.id} AND owner_id = ${userId}
   `
 
-  const created = await getSharedBoardForUser(board.id, userId)
-  if (!created) throw new Error('Failed to create shared board')
-  return { ...created, inviteCode }
+  const current = await getSharedBoardForUser(board.id, userId)
+  if (!current || current.role !== 'owner') throw new Error('Forbidden')
+  return {
+    ...current,
+    inviteCode: String(existing[0].invite_code || current.inviteCode || ''),
+  }
 }
 
 export async function updateSharedBoardLww(
@@ -284,7 +309,7 @@ export async function joinSharedBoardByCode(
   if (!sql) throw new Error('Database unavailable')
 
   const inviteCode = rawCode.trim().toUpperCase()
-  if (!inviteCode || inviteCode.length > 24) throw new TypeError('Invalid invite code')
+  if (!inviteCode || inviteCode.length > 40) throw new TypeError('Invalid invite code')
 
   await ensureBoardTables(sql)
   const rows = await sql`

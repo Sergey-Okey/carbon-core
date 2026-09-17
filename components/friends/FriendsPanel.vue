@@ -280,7 +280,7 @@
           id="share-join-code"
           v-model="joinCode"
           placeholder="Например A1B2C3D4E5"
-          maxlength="24"
+          maxlength="40"
         />
       </AppFormField>
       <template #footer>
@@ -451,6 +451,19 @@ onMounted(() => {
   gap: var(--space-4);
   width: 100%;
   align-items: start;
+}
+
+@media (max-width: 1100px) {
+  .share-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: var(--space-3);
+  }
+}
+
+@media (max-width: 767px) {
+  .share-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .locked {

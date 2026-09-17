@@ -2,7 +2,7 @@
   <article
     class="widget-shell"
     :class="[
-      !fluid && span ? `span-${span}` : null,
+      span ? `span-${span}` : null,
       enter ? `enter-${enter}` : null,
       {
         'is-dragging': dragging,

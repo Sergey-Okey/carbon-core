@@ -25,7 +25,10 @@ export default defineEventHandler(async (event) => {
     return {
       board: toClientBoardDoc(created),
     }
-  } catch {
+  } catch (error) {
+    if (error instanceof Error && error.message === 'Forbidden') {
+      throw createError({ statusCode: 403, statusMessage: 'Forbidden' })
+    }
     throw createError({
       statusCode: 503,
       statusMessage: 'Could not create shared board',
