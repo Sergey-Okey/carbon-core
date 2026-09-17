@@ -1,7 +1,7 @@
 import { createError, getRouterParam } from 'h3'
-import { enforceRateLimit } from '../../../utils/rateLimit'
-import { requireAuthSession, requireBoardDatabase } from '../../../utils/boardAuth'
-import { declineOrRemoveFriendship } from '../../../utils/friendStorage'
+import { enforceRateLimit } from '../../utils/rateLimit'
+import { requireAuthSession, requireBoardDatabase } from '../../utils/boardAuth'
+import { declineOrRemoveFriendship } from '../../utils/friendStorage'
 
 export default defineEventHandler(async (event) => {
   const session = requireAuthSession(event)
