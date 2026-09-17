@@ -26,8 +26,8 @@
               v-model="query"
               size="sm"
               type="search"
-              placeholder="Найти задачу"
-              aria-label="Найти задачу"
+              placeholder="Найти задачу или привычку"
+              aria-label="Найти задачу или привычку"
               @keydown.stop
             />
           </div>
@@ -88,7 +88,7 @@
 
           <button v-if="!hideCreate" type="button" class="task-picker__create" @click="createTask">
             <Plus :size="16" />
-            Создать и привязать задачу
+            Создать и привязать
           </button>
         </div>
     </Teleport>

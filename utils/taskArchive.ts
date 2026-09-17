@@ -17,9 +17,9 @@ export function isHorizonTask(type: TaskType) {
 }
 
 export function isBoardLinkableTask(task: Task) {
-  return (
-    !task.done && task.type !== 'HABIT' && task.type !== 'PURCHASE'
-  )
+  if (task.type === 'PURCHASE') return false
+  if (task.done) return false
+  return task.type === 'HABIT' || isHorizonTask(task.type)
 }
 
 export const HORIZON_OPTIONS: Array<{ type: TaskType; label: string }> = [

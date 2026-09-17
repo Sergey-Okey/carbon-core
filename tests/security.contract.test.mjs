@@ -73,6 +73,8 @@ test('cloud sync requires a session and ignores client-spoofed userId', async ()
   assert.match(backupRestore, /statusCode: 401/)
   assert.match(backupRestore, /writeSyncState/)
   assert.match(backupRestore, /userId: session\.id/)
+  assert.match(backupRestore, /from '\.\.\/\.\.\/utils\/backupStorage'/)
+  assert.match(backupRestore, /from '\.\.\/\.\.\/utils\/authStorage'/)
 })
 
 test('auth and payment endpoints enforce rate limits', async () => {

@@ -5,6 +5,7 @@ import { v4 as uuidv4 } from 'uuid'
 import type { Branch, BranchId, Milestone } from '~/types/branch.types'
 import { useTasksStore } from './tasks.store'
 import { accessAwareStorage } from '~/utils/accessStorage'
+import { isHorizonTask } from '~/utils/taskArchive'
 
 const edgeStyle = { stroke: 'var(--dim)', strokeWidth: 1.35 }
 const edgePathOptions = { curvature: 0 }
@@ -349,11 +350,14 @@ export const useBranchesStore = defineStore(
 
     function updateMilestoneStatus(milestone: Milestone) {
       const tasksStore = useTasksStore()
-      const linkedTasks = milestone.taskIds
+      const linkedHorizon = milestone.taskIds
         .map((id) => tasksStore.tasks.find((task) => task.id === id))
-        .filter(Boolean)
+        .filter(
+          (task): task is NonNullable<typeof task> =>
+            Boolean(task) && isHorizonTask(task!.type)
+        )
 
-      if (linkedTasks.length === 0) {
+      if (linkedHorizon.length === 0) {
         if (milestone.achieved || milestone.status === 'completed') {
           milestone.status = 'completed'
           milestone.achieved = true
@@ -361,12 +365,12 @@ export const useBranchesStore = defineStore(
         return
       }
 
-      const completed = linkedTasks.filter((task) => task?.done).length
+      const completed = linkedHorizon.filter((task) => task.done).length
 
       if (completed === 0) {
         milestone.status = 'pending'
         milestone.achieved = false
-      } else if (completed >= linkedTasks.length) {
+      } else if (completed >= linkedHorizon.length) {
         milestone.status = 'completed'
         milestone.achieved = true
       } else {

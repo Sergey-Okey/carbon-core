@@ -38,17 +38,35 @@
         </button>
       </div>
       <div class="node-foot">
-        <div class="progress-dashes" v-if="indicatorTasks > 0">
-          <span
-            v-for="i in indicatorTasks"
-            :key="i"
-            class="dash"
-            :class="{ filled: i <= completedIndicatorTasks }"
-          ></span>
-        </div>
-        <div class="task-counter">
-          {{ completedIndicatorTasks }} / {{ indicatorTasks }} задач
-        </div>
+        <template v-if="hasLinkedHabits">
+          <div class="habit-metrics">
+            <span class="habit-chip">
+              <Flame :size="12" aria-hidden="true" />
+              {{ habitSummary.completions }} вып.
+            </span>
+            <span class="habit-chip">серия {{ habitSummary.streak }}</span>
+          </div>
+          <div class="task-counter">
+            {{ habitSummary.habitCount }}
+            {{ habitSummary.habitCount === 1 ? 'привычка' : 'привычек' }}
+            <template v-if="horizonTasks.length">
+              · {{ completedHorizonTasks }}/{{ horizonTasks.length }} задач
+            </template>
+          </div>
+        </template>
+        <template v-else>
+          <div v-if="indicatorTasks > 0" class="progress-dashes">
+            <span
+              v-for="i in indicatorTasks"
+              :key="i"
+              class="dash"
+              :class="{ filled: i <= completedIndicatorTasks }"
+            ></span>
+          </div>
+          <div class="task-counter">
+            {{ completedIndicatorTasks }} / {{ indicatorTasks }} задач
+          </div>
+        </template>
       </div>
     </div>
 
@@ -62,16 +80,40 @@
           />
         </section>
 
+        <section v-if="linkedHabits.length" class="detail-section">
+          <div class="detail-heading">
+            <h5 class="detail-label">Привычки</h5>
+            <span class="detail-count">
+              {{ habitSummary.completions }} вып. · серия {{ habitSummary.streak }}
+            </span>
+          </div>
+          <ul class="task-list">
+            <li
+              v-for="(task, index) in linkedHabits"
+              :key="task.id"
+              class="task-row"
+              :class="{ done: isHabitDoneToday(task) }"
+            >
+              <span class="task-index" aria-hidden="true">{{ index + 1 }}</span>
+              <span class="task-title">{{ task.title }}</span>
+              <span class="task-meta">
+                {{ habitStatFor(task.id).completions }} ·
+                {{ habitStatFor(task.id).streak }}д
+              </span>
+            </li>
+          </ul>
+        </section>
+
         <section class="detail-section">
           <div class="detail-heading">
             <h5 class="detail-label">Задачи</h5>
-            <span v-if="linkedTasks.length" class="detail-count">
-              {{ completedLinkedTasks }}/{{ linkedTasks.length }}
+            <span v-if="horizonTasks.length" class="detail-count">
+              {{ completedHorizonTasks }}/{{ horizonTasks.length }}
             </span>
           </div>
-          <ul v-if="linkedTasks.length" class="task-list">
+          <ul v-if="horizonTasks.length" class="task-list">
             <li
-              v-for="(task, index) in linkedTasks"
+              v-for="(task, index) in horizonTasks"
               :key="task.id"
               class="task-row"
               :class="{ done: task.done, archived: isArchivedTask(task) }"
@@ -102,10 +144,13 @@
 
 <script setup lang="ts">
 import { Handle, Position } from '@vue-flow/core'
-import { PenSquare, ChevronDown } from 'lucide-vue-next'
+import { PenSquare, ChevronDown, Flame } from 'lucide-vue-next'
 import type { Milestone, BranchNodeData } from '~/types/branch.types'
-import { isArchivedTask } from '~/utils/taskArchive'
+import type { Task } from '~/types/task.types'
+import { isArchivedTask, isHorizonTask } from '~/utils/taskArchive'
 import { boardIconComponent, boardIconWeight } from '~/utils/boardIcons'
+import { getLocalDateKey } from '~/utils/analyticsMath'
+import { computeHabitStat, summarizeHabits } from '~/utils/habitStats'
 
 const props = defineProps<{
   data: Extract<BranchNodeData, { type: 'milestone' }>
@@ -145,18 +190,41 @@ const iconComponent = computed(() =>
 )
 const iconWeight = computed(() => boardIconWeight(milestone.value.status === 'completed'))
 
-const linkedTasks = computed(() => {
-  return tasksStore.tasks.filter((t) => milestone.value.taskIds.includes(t.id))
-})
+const linkedTasks = computed(() =>
+  tasksStore.tasks.filter((task) => milestone.value.taskIds.includes(task.id))
+)
+const linkedHabits = computed(() =>
+  linkedTasks.value.filter((task) => task.type === 'HABIT')
+)
+const horizonTasks = computed(() =>
+  linkedTasks.value.filter((task) => isHorizonTask(task.type))
+)
+const hasLinkedHabits = computed(() => linkedHabits.value.length > 0)
 
-const completedLinkedTasks = computed(
-  () => linkedTasks.value.filter((t) => t.done).length
+const habitSummary = computed(() =>
+  summarizeHabits(
+    linkedHabits.value.map((task) => task.id),
+    tasksStore.completionLog
+  )
 )
 
-const indicatorTasks = computed(() => milestone.value.taskIds.length)
-const completedIndicatorTasks = computed(
-  () => linkedTasks.value.filter((t) => t.done).length
+function habitStatFor(taskId: string) {
+  return computeHabitStat(tasksStore.completionLog, taskId)
+}
+
+function isHabitDoneToday(task: Task) {
+  if (!task.lastCompletedAt) return false
+  return (
+    getLocalDateKey(new Date(task.lastCompletedAt)) === getLocalDateKey(new Date())
+  )
+}
+
+const completedHorizonTasks = computed(
+  () => horizonTasks.value.filter((task) => task.done).length
 )
+
+const indicatorTasks = computed(() => horizonTasks.value.length)
+const completedIndicatorTasks = computed(() => completedHorizonTasks.value)
 
 function togglePinned() {
   isPinned.value = !isPinned.value
@@ -366,6 +434,36 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
     font-size: var(--text-xs);
     color: var(--dim);
     margin: 0;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .habit-metrics {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+    min-width: 0;
+  }
+
+  .habit-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    min-width: 0;
+    max-width: 100%;
+    padding: 2px var(--space-2);
+    border-radius: var(--radius-nested, var(--border-radius-sm));
+    background: color-mix(in srgb, var(--node-marker-color) 16%, var(--glass-surface));
+    color: var(--node-marker-color);
+    font-size: var(--text-2xs);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    line-height: var(--leading-tight);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .expand-btn {
@@ -496,7 +594,7 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
 
     .task-row {
       display: grid;
-      grid-template-columns: 1.25rem minmax(0, 1fr);
+      grid-template-columns: 1.25rem minmax(0, 1fr) auto;
       column-gap: var(--space-2);
       align-items: baseline;
       min-width: 0;
@@ -539,11 +637,22 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
       color: var(--text);
       font-size: var(--text-xs);
       line-height: var(--leading-normal);
-      overflow-wrap: anywhere;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
 
       &::first-letter {
         text-transform: uppercase;
       }
+    }
+
+    .task-meta {
+      grid-column: 3;
+      color: var(--dim);
+      font-size: var(--text-2xs);
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
     }
   }
 

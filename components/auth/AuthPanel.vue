@@ -426,6 +426,7 @@
 
           <div class="legal-links">
             <NuxtLink to="/terms">Условия использования</NuxtLink>
+            <NuxtLink to="/roadmap">Roadmap</NuxtLink>
             <NuxtLink to="/privacy">Конфиденциальность</NuxtLink>
             <NuxtLink to="/support">Поддержка</NuxtLink>
           </div>

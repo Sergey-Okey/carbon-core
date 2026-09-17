@@ -1,5 +1,5 @@
 import { createError, readBody } from 'h3'
-import { isAuthDatabaseConfigured } from '../utils/authStorage'
+import { isAuthDatabaseConfigured } from '../../utils/authStorage'
 import {
   parseServerBackup,
   parseWorkspaceSnapshot,
@@ -7,9 +7,9 @@ import {
   saveUserBackup,
   type ServerBackupRecord,
   type WorkspaceSnapshot,
-} from '../utils/backupStorage'
-import { readOAuthSession } from '../utils/oauth'
-import { writeSyncState } from '../utils/syncStorage'
+} from '../../utils/backupStorage'
+import { readOAuthSession } from '../../utils/oauth'
+import { writeSyncState } from '../../utils/syncStorage'
 
 export default defineEventHandler(async (event) => {
   const session = readOAuthSession(event)

@@ -3,6 +3,7 @@
     <nav>
       <NuxtLink class="brand" to="/onboarding">COF</NuxtLink>
       <div aria-label="Публичные страницы">
+        <NuxtLink to="/roadmap">Roadmap</NuxtLink>
         <NuxtLink to="/privacy" active-class="active">Конфиденциальность</NuxtLink>
         <NuxtLink to="/terms" active-class="active">Условия</NuxtLink>
         <NuxtLink to="/support" active-class="active">Поддержка</NuxtLink>

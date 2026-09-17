@@ -47,10 +47,11 @@ function onOrdered() {
 }
 
 onMounted(() => {
+  // Hard cap so a broken loader can never leave the black boot screen forever.
   fallbackTimer = window.setTimeout(() => {
     fallbackTimer = 0
     finishLaunch()
-  }, fallbackMs)
+  }, Math.min(fallbackMs, 2800))
 })
 
 onUnmounted(() => {

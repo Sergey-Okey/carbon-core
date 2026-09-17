@@ -177,7 +177,7 @@ onMounted(async () => {
     stripDemoWorkspaceIfPresent();
     await pushToCloud();
     browserLog.info("sync", "Backup import pushed to cloud");
-  } else
+  } else {
     try {
       const freshWorkspace =
         import.meta.client &&
@@ -232,6 +232,7 @@ onMounted(async () => {
       syncStatus.setState(navigator.onLine ? "error" : "offline");
       browserLog.warn("sync", "Cloud sync unavailable, using local data");
     }
+  }
 
   tasksStore.resetDailyTasks();
   tasksStore.pruneDeletedTasks();
