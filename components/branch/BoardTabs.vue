@@ -430,7 +430,8 @@ onBeforeUnmount(() => {
 
 <style scoped lang="scss">
 :global(.vue-flow__panel.top.right:has(.board-tabs-shell)) {
-  top: var(--space-2) !important;
+  /* Match navbar inset from the left edge (`layouts/default.vue` board rail). */
+  top: var(--space-3) !important;
   right: var(--space-3) !important;
   margin: 0 !important;
   overflow: visible;
