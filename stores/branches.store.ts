@@ -7,7 +7,7 @@ import { useTasksStore } from './tasks.store'
 import { accessAwareStorage } from '~/utils/accessStorage'
 
 const edgeStyle = { stroke: 'var(--dim)', strokeWidth: 1.35 }
-const edgePathOptions = { curvature: 0.12 }
+const edgePathOptions = { curvature: 0 }
 const defaultMarkerColor = '#d6d6d6'
 
 type PortSide = 'top' | 'right' | 'bottom' | 'left'
@@ -635,13 +635,13 @@ export const useBranchesStore = defineStore(
       const milestone: Milestone = {
         id: uuidv4(),
         name: data.name || 'Новый этап',
-        icon: branch.icon,
+        icon: data.icon || branch.icon || 'target',
         description: data.description || '',
         markerColor: data.markerColor || data.backgroundColor || branch.markerColor || branch.backgroundColor || defaultMarkerColor,
         status: data.status || 'pending',
         taskIds: data.taskIds || [],
         position: data.position || {
-          x: sourcePosition.x + 300,
+          x: sourcePosition.x + 260,
           y: sourcePosition.y,
         },
       }
@@ -649,6 +649,47 @@ export const useBranchesStore = defineStore(
       branch.milestones.push(milestone)
       edges.value = [...edges.value, createEdge(sourceId, milestone.id)]
       touchBranch(branch.id)
+      normalizeBoard()
+      return milestone
+    }
+
+    function createStandaloneMilestone(data: Partial<Milestone>): Milestone {
+      const anchor =
+        branches.value.find((branch) => !branch.detached)?.position ||
+        branches.value.at(-1)?.position ||
+        { x: 120, y: 120 }
+
+      const milestone: Milestone = {
+        id: uuidv4(),
+        name: data.name || 'Новый этап',
+        icon: data.icon || 'target',
+        description: data.description || '',
+        markerColor: data.markerColor || data.backgroundColor || defaultMarkerColor,
+        status: data.status || 'pending',
+        taskIds: data.taskIds || [],
+        position: data.position || {
+          x: anchor.x + 280,
+          y: anchor.y + 40,
+        },
+      }
+
+      const container: Branch = {
+        id: uuidv4(),
+        displayName: milestone.name,
+        icon: milestone.icon || 'help-circle',
+        description: '',
+        markerColor: milestone.markerColor || defaultMarkerColor,
+        taskIds: [],
+        directTaskIds: [],
+        milestones: [milestone],
+        order: branches.value.length,
+        detached: true,
+        position: {
+          x: Math.max(40, milestone.position.x - 280),
+          y: milestone.position.y,
+        },
+      }
+      branches.value.push(container)
       normalizeBoard()
       return milestone
     }
@@ -677,7 +718,8 @@ export const useBranchesStore = defineStore(
     function moveMilestoneToBranch(
       milestoneId: string,
       branchId: string,
-      attachAfterMilestoneId?: string
+      attachAfterMilestoneId?: string,
+      options: { attachEdge?: boolean } = {}
     ) {
       const location = getMilestoneLocation(milestoneId)
       const targetBranch = getBranch(branchId)
@@ -705,6 +747,10 @@ export const useBranchesStore = defineStore(
           (milestone) => !movedIds.has(milestone.id)
         )
 
+        if (sourceBranch.detached && sourceBranch.milestones.length === 0) {
+          branches.value = branches.value.filter((item) => item.id !== sourceBranch.id)
+        }
+
         const insertAfterIndex = attachAfterMilestoneId
           ? targetBranch.milestones.findIndex(
               (item) => item.id === attachAfterMilestoneId
@@ -723,8 +769,10 @@ export const useBranchesStore = defineStore(
         return sourceMoved === targetMoved
       })
 
-      const source = attachAfterMilestoneId || targetBranch.id
-      edges.value = [...edges.value, createEdge(source, milestoneId)]
+      if (options.attachEdge !== false) {
+        const source = attachAfterMilestoneId || targetBranch.id
+        edges.value = [...edges.value, createEdge(source, milestoneId)]
+      }
 
       normalizeBoard()
     }
@@ -804,12 +852,14 @@ export const useBranchesStore = defineStore(
       }
 
       if (sourceBranchId !== targetBranchId) {
+        // Allow attaching a milestone created on another / fallback branch —
+        // connectNodes re-parents it onto the counterpart's branch.
+        if (sourceKind === 'milestone' || targetKind === 'milestone') {
+          return { ok: true }
+        }
         return {
           ok: false,
-          reason:
-            sourceKind === 'milestone' && targetKind === 'milestone'
-              ? 'Этапы разных веток нельзя связать'
-              : 'Связи только внутри одной ветки',
+          reason: 'Связи только внутри одной ветки',
         }
       }
 
@@ -824,6 +874,29 @@ export const useBranchesStore = defineStore(
     ): BoardActionResult {
       const check = canConnectNodes(sourceId, targetId)
       if (!check.ok) return check
+
+      const sourceKind = getNodeKind(sourceId)
+      const targetKind = getNodeKind(targetId)
+      const sourceBranchId = getOwnerBranchId(sourceId)
+      const targetBranchId = getOwnerBranchId(targetId)
+
+      if (
+        sourceBranchId &&
+        targetBranchId &&
+        sourceBranchId !== targetBranchId
+      ) {
+        const skipEdge = { attachEdge: false as const }
+        if (sourceKind === 'milestone' && targetKind === 'branch') {
+          moveMilestoneToBranch(sourceId, targetId, undefined, skipEdge)
+        } else if (sourceKind === 'milestone' && targetKind === 'milestone') {
+          moveMilestoneToBranch(sourceId, targetBranchId, undefined, skipEdge)
+        } else if (targetKind === 'milestone' && sourceKind === 'branch') {
+          moveMilestoneToBranch(targetId, sourceId, undefined, skipEdge)
+        } else if (targetKind === 'milestone' && sourceKind === 'milestone') {
+          moveMilestoneToBranch(targetId, sourceBranchId, undefined, skipEdge)
+        }
+      }
+
       addEdge(createEdge(sourceId, targetId, sourceHandle, targetHandle))
       return { ok: true }
     }
@@ -849,6 +922,7 @@ export const useBranchesStore = defineStore(
       addMilestone,
       addMilestoneWithoutEdge,
       createMilestoneFromSource,
+      createStandaloneMilestone,
       updateMilestone,
       deleteMilestone,
       addEdge,

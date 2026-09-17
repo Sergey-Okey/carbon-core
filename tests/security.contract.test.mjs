@@ -59,6 +59,8 @@ test('oauth session cookies are httpOnly with lax sameSite and signed HMAC', asy
 test('cloud sync requires a session and ignores client-spoofed userId', async () => {
   const syncGet = await read('server/api/sync.get.ts')
   const syncPost = await read('server/api/sync.post.ts')
+  const backupPost = await read('server/api/backup.post.ts')
+  const backupRestore = await read('server/api/backup/restore.post.ts')
 
   assert.match(syncGet, /isAuthDatabaseConfigured\(\) && !session/)
   assert.match(syncGet, /statusCode: 401/)
@@ -66,6 +68,11 @@ test('cloud sync requires a session and ignores client-spoofed userId', async ()
   assert.match(syncPost, /isAuthDatabaseConfigured\(\) && !session/)
   assert.match(syncPost, /statusCode: 401/)
   assert.match(syncPost, /payload\.userId = session\.id/)
+  assert.match(backupPost, /statusCode: 401/)
+  assert.match(backupPost, /saveUserBackup\(session\.id/)
+  assert.match(backupRestore, /statusCode: 401/)
+  assert.match(backupRestore, /writeSyncState/)
+  assert.match(backupRestore, /userId: session\.id/)
 })
 
 test('auth and payment endpoints enforce rate limits', async () => {

@@ -7,14 +7,14 @@ import { fileURLToPath } from 'node:url'
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const read = (relativePath) => readFile(join(root, relativePath), 'utf8')
 
-test('milestones connect only inside the same parent branch', async () => {
+test('milestones can connect across branches by re-parenting on connect', async () => {
   const store = await read('stores/branches.store.ts')
   const flow = await read('components/branch/BranchFlow.vue')
 
   assert.match(store, /function canConnectNodes/)
-  assert.match(store, /Этапы разных веток нельзя связать/)
   assert.match(store, /Связи только внутри одной ветки/)
-  assert.doesNotMatch(store, /moveMilestoneToBranch\(sourceId, targetBranch\.id/)
+  assert.match(store, /attachEdge:\s*false/)
+  assert.match(store, /moveMilestoneToBranch\(sourceId, targetBranchId/)
   assert.match(flow, /:is-valid-connection="isValidConnection"/)
   assert.match(flow, /canConnectNodes\(normalized\.source, normalized\.target/)
   assert.match(flow, /allowExisting:\s*true/)
@@ -48,11 +48,11 @@ test('board edges use bezier curves instead of sharp smoothstep elbows', async (
   const layout = await read('composables/useAutoLayout.ts')
 
   assert.match(store, /type: 'default'/)
-  assert.match(store, /curvature: 0\.12/)
+  assert.match(store, /curvature: 0/)
   assert.doesNotMatch(store, /smoothstep/)
   assert.match(flow, /type: 'default'/)
   assert.match(flow, /connection-line-type="default"/)
-  assert.match(flow, /curvature: 0\.12/)
+  assert.match(flow, /curvature: 0/)
   assert.doesNotMatch(flow, /smoothstep/)
   assert.match(demo, /type: 'default'/)
   assert.doesNotMatch(demo, /smoothstep/)

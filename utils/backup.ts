@@ -1,24 +1,52 @@
+import type { Edge } from '@vue-flow/core'
+import {
+  ACCESS_DATA_KEYS,
+  accessAwareStorage,
+} from '~/utils/accessStorage'
+import { persistWorkspaceStores } from '~/utils/emptyWorkspace'
+
 export const AUTO_BACKUP_KEY = 'carbon-autobackup-latest'
+/** After restore, skip cloud pull once — server already holds the restored snapshot. */
+export const BACKUP_IMPORT_FLAG = 'cof-backup-import'
 
 export interface BackupPayload {
   version: 1
   exportedAt: string
   data: Record<string, unknown>
+  /** Sync-shaped workspace used by the server backup/restore APIs. */
+  workspace?: WorkspaceSnapshot
 }
 
-const STORAGE_KEYS = [
-  'carbon-user',
+export type WorkspaceSnapshot = {
+  user?: Record<string, unknown>
+  tasks?: Record<string, unknown>
+  branches?: Record<string, unknown>
+  rewards?: Record<string, unknown>
+  tags?: Record<string, unknown>
+  ui?: Record<string, unknown>
+  settings?: Record<string, unknown>
+}
+
+/** Account / session keys always live in raw localStorage. */
+export const ACCOUNT_BACKUP_KEYS = [
   'carbon-users',
   'carbon-auth',
   'carbon-onboarding',
-  'carbon-tasks',
-  'carbon-branches',
-  'carbon-rewards',
-  'carbon-tags',
-  'carbon-ui',
-  'carbon-settings',
-  'carbon-ai',
 ] as const
+
+/** Workspace keys go through accessAwareStorage (demo vs real account). */
+export const WORKSPACE_BACKUP_KEYS = [...ACCESS_DATA_KEYS] as const
+
+export const STORAGE_KEYS = [
+  ...ACCOUNT_BACKUP_KEYS,
+  ...WORKSPACE_BACKUP_KEYS,
+] as const
+
+type StorageKey = (typeof STORAGE_KEYS)[number]
+
+function isWorkspaceKey(key: string): key is (typeof WORKSPACE_BACKUP_KEYS)[number] {
+  return (WORKSPACE_BACKUP_KEYS as readonly string[]).includes(key)
+}
 
 function safeParse(raw: string | null, fallback: unknown) {
   if (!raw) return fallback
@@ -30,23 +58,88 @@ function safeParse(raw: string | null, fallback: unknown) {
   }
 }
 
+function readStoredValue(key: StorageKey): unknown {
+  if (!import.meta.client) return null
+  const raw = isWorkspaceKey(key)
+    ? accessAwareStorage.getItem(key)
+    : localStorage.getItem(key)
+  return safeParse(raw, null)
+}
+
+function writeStoredValue(key: StorageKey, value: unknown) {
+  if (!import.meta.client) return
+
+  if (value === null || value === undefined) {
+    if (isWorkspaceKey(key)) accessAwareStorage.removeItem(key)
+    else localStorage.removeItem(key)
+    return
+  }
+
+  const serialized = JSON.stringify(value)
+  if (isWorkspaceKey(key)) accessAwareStorage.setItem(key, serialized)
+  else localStorage.setItem(key, serialized)
+}
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null
+}
+
+function isBackupPayload(value: unknown): value is BackupPayload {
+  if (!value || typeof value !== 'object') return false
+  const candidate = value as Partial<BackupPayload>
+  const hasData = !!candidate.data && typeof candidate.data === 'object'
+  const hasWorkspace = !!candidate.workspace && typeof candidate.workspace === 'object'
+  return (
+    candidate.version === 1 &&
+    typeof candidate.exportedAt === 'string' &&
+    (hasData || hasWorkspace)
+  )
+}
+
+/** Live Pinia → sync-shaped workspace for server backup/restore. */
+export function buildWorkspaceSnapshot(): WorkspaceSnapshot {
+  if (!import.meta.client) return {}
+
+  persistWorkspaceStores()
+
+  const branchesStore = useBranchesStore()
+  return {
+    user: { ...useUserStore().$state } as Record<string, unknown>,
+    tasks: { ...useTasksStore().$state } as Record<string, unknown>,
+    branches: {
+      ...branchesStore.$state,
+      edges: [...branchesStore.edges],
+    } as Record<string, unknown>,
+    rewards: { ...useRewardsStore().$state } as Record<string, unknown>,
+    tags: { ...useTagsStore().$state } as Record<string, unknown>,
+    ui: { ...useUIStore().$state } as Record<string, unknown>,
+    settings: { ...useSettingsStore().$state } as Record<string, unknown>,
+  }
+}
+
+/** Flush Pinia → storage, then snapshot every backup key + workspace. */
 export function buildBackupPayload(): BackupPayload {
   if (!import.meta.client) {
     return {
       version: 1,
       exportedAt: new Date().toISOString(),
       data: {},
+      workspace: {},
     }
   }
 
+  const workspace = buildWorkspaceSnapshot()
   const data = Object.fromEntries(
-    STORAGE_KEYS.map((key) => [key, safeParse(localStorage.getItem(key), null)])
+    STORAGE_KEYS.map((key) => [key, readStoredValue(key)])
   )
 
   return {
     version: 1,
     exportedAt: new Date().toISOString(),
     data,
+    workspace,
   }
 }
 
@@ -59,25 +152,208 @@ export function saveAutoBackup() {
 
 export function readAutoBackup(): BackupPayload | null {
   if (!import.meta.client) return null
-  return safeParse(
-    localStorage.getItem(AUTO_BACKUP_KEY),
-    null
-  ) as BackupPayload | null
+  const parsed = safeParse(localStorage.getItem(AUTO_BACKUP_KEY), null)
+  return isBackupPayload(parsed) ? parsed : null
 }
 
-export function restoreBackupPayload(payload: BackupPayload | null) {
-  if (!import.meta.client || !payload?.data) return false
+/** Apply sync-shaped workspace into live Pinia stores. */
+export function hydrateStoresFromWorkspace(workspace: WorkspaceSnapshot | null | undefined) {
+  if (!import.meta.client || !workspace) return
 
-  for (const key of STORAGE_KEYS) {
-    if (Object.prototype.hasOwnProperty.call(payload.data, key)) {
-      const value = payload.data[key]
-      if (value === null || value === undefined) {
-        localStorage.removeItem(key)
-      } else {
-        localStorage.setItem(key, JSON.stringify(value))
-      }
+  if (workspace.tasks) {
+    const tasks = workspace.tasks
+    useTasksStore().$patch({
+      tasks: Array.isArray(tasks.tasks) ? tasks.tasks : [],
+      deletedTasks: Array.isArray(tasks.deletedTasks) ? tasks.deletedTasks : [],
+      completedTasksHistory: Array.isArray(tasks.completedTasksHistory)
+        ? tasks.completedTasksHistory
+        : [],
+      completionLog: Array.isArray(tasks.completionLog) ? tasks.completionLog : [],
+    })
+  }
+
+  if (workspace.branches) {
+    const branches = workspace.branches
+    const branchesStore = useBranchesStore()
+    branchesStore.$patch({
+      branches: Array.isArray(branches.branches) ? branches.branches : [],
+      lastTouchedBranchId:
+        typeof branches.lastTouchedBranchId === 'string'
+          ? branches.lastTouchedBranchId
+          : '',
+    })
+    branchesStore.replaceEdges(
+      Array.isArray(branches.edges) ? (branches.edges as Edge[]) : []
+    )
+  }
+
+  if (workspace.rewards) {
+    useRewardsStore().$patch({
+      rewards: Array.isArray(workspace.rewards.rewards) ? workspace.rewards.rewards : [],
+    })
+  }
+
+  if (workspace.tags) {
+    useTagsStore().$patch({
+      tags: Array.isArray(workspace.tags.tags) ? workspace.tags.tags : [],
+    })
+    useTagsStore().normalizeTags(useTasksStore().tasks)
+  }
+
+  if (workspace.user) useUserStore().$patch(workspace.user)
+  if (workspace.ui) useUIStore().$patch(workspace.ui)
+
+  if (workspace.settings) {
+    const settingsStore = useSettingsStore()
+    settingsStore.$patch(workspace.settings)
+    settingsStore.applyRuntimeSettings()
+  }
+
+  persistWorkspaceStores()
+}
+
+/** Apply restored workspace from legacy carbon-* keys into live Pinia stores. */
+export function hydrateStoresFromBackupData(data: Record<string, unknown>) {
+  if (!import.meta.client) return
+
+  if (Object.prototype.hasOwnProperty.call(data, 'carbon-tasks')) {
+    const tasks = asRecord(data['carbon-tasks'])
+    useTasksStore().$patch({
+      tasks: Array.isArray(tasks?.tasks) ? tasks.tasks : [],
+      deletedTasks: Array.isArray(tasks?.deletedTasks) ? tasks.deletedTasks : [],
+      completedTasksHistory: Array.isArray(tasks?.completedTasksHistory)
+        ? tasks.completedTasksHistory
+        : [],
+      completionLog: Array.isArray(tasks?.completionLog) ? tasks.completionLog : [],
+    })
+  }
+
+  if (Object.prototype.hasOwnProperty.call(data, 'carbon-branches')) {
+    const branches = asRecord(data['carbon-branches'])
+    const branchesStore = useBranchesStore()
+    branchesStore.$patch({
+      branches: Array.isArray(branches?.branches) ? branches.branches : [],
+      lastTouchedBranchId:
+        typeof branches?.lastTouchedBranchId === 'string'
+          ? branches.lastTouchedBranchId
+          : '',
+    })
+    branchesStore.replaceEdges(
+      Array.isArray(branches?.edges) ? (branches.edges as Edge[]) : []
+    )
+  }
+
+  if (Object.prototype.hasOwnProperty.call(data, 'carbon-rewards')) {
+    const rewards = asRecord(data['carbon-rewards'])
+    useRewardsStore().$patch({
+      rewards: Array.isArray(rewards?.rewards) ? rewards.rewards : [],
+    })
+  }
+
+  if (Object.prototype.hasOwnProperty.call(data, 'carbon-tags')) {
+    const tags = asRecord(data['carbon-tags'])
+    useTagsStore().$patch({
+      tags: Array.isArray(tags?.tags) ? tags.tags : [],
+    })
+    useTagsStore().normalizeTags(useTasksStore().tasks)
+  }
+
+  if (Object.prototype.hasOwnProperty.call(data, 'carbon-user')) {
+    const user = asRecord(data['carbon-user'])
+    if (user) useUserStore().$patch(user)
+  }
+
+  if (Object.prototype.hasOwnProperty.call(data, 'carbon-ui')) {
+    const ui = asRecord(data['carbon-ui'])
+    if (ui) useUIStore().$patch(ui)
+  }
+
+  if (Object.prototype.hasOwnProperty.call(data, 'carbon-settings')) {
+    const settings = asRecord(data['carbon-settings'])
+    if (settings) {
+      const settingsStore = useSettingsStore()
+      settingsStore.$patch(settings)
+      settingsStore.applyRuntimeSettings()
     }
   }
 
+  if (Object.prototype.hasOwnProperty.call(data, 'carbon-ai')) {
+    const ai = asRecord(data['carbon-ai'])
+    if (ai) {
+      useAiStore().$patch({
+        memory: Array.isArray(ai.memory) ? ai.memory : [],
+        lastMessage: typeof ai.lastMessage === 'string' ? ai.lastMessage : '',
+      })
+    }
+  }
+
+  if (Object.prototype.hasOwnProperty.call(data, 'carbon-notifications')) {
+    const notifications = asRecord(data['carbon-notifications'])
+    if (notifications) useNotificationsStore().$patch(notifications)
+  }
+
+  persistWorkspaceStores()
+}
+
+export function restoreBackupPayload(payload: unknown) {
+  if (!import.meta.client || !isBackupPayload(payload)) return false
+
+  if (payload.workspace) {
+    hydrateStoresFromWorkspace(payload.workspace)
+  }
+
+  if (payload.data) {
+    for (const key of STORAGE_KEYS) {
+      if (!Object.prototype.hasOwnProperty.call(payload.data, key)) continue
+      writeStoredValue(key, payload.data[key])
+    }
+    if (!payload.workspace) {
+      hydrateStoresFromBackupData(payload.data)
+    } else {
+      persistWorkspaceStores()
+    }
+  }
+
+  sessionStorage.setItem(BACKUP_IMPORT_FLAG, '1')
   return true
+}
+
+export function markBackupImportPending() {
+  if (!import.meta.client) return
+  sessionStorage.setItem(BACKUP_IMPORT_FLAG, '1')
+}
+
+export function consumeBackupImportFlag() {
+  if (!import.meta.client) return false
+  if (sessionStorage.getItem(BACKUP_IMPORT_FLAG) !== '1') return false
+  sessionStorage.removeItem(BACKUP_IMPORT_FLAG)
+  return true
+}
+
+/** Convert a legacy carbon-* backup into a sync-shaped workspace when possible. */
+export function workspaceFromBackupPayload(payload: BackupPayload): WorkspaceSnapshot | null {
+  if (payload.workspace && Object.keys(payload.workspace).length) {
+    return payload.workspace
+  }
+
+  if (!payload.data) return null
+
+  const workspace: WorkspaceSnapshot = {}
+  const user = asRecord(payload.data['carbon-user'])
+  const tasks = asRecord(payload.data['carbon-tasks'])
+  const branches = asRecord(payload.data['carbon-branches'])
+  const rewards = asRecord(payload.data['carbon-rewards'])
+  const tags = asRecord(payload.data['carbon-tags'])
+  const ui = asRecord(payload.data['carbon-ui'])
+  const settings = asRecord(payload.data['carbon-settings'])
+
+  if (user) workspace.user = user
+  if (tasks) workspace.tasks = tasks
+  if (branches) workspace.branches = branches
+  if (rewards) workspace.rewards = rewards
+  if (tags) workspace.tags = tags
+  if (ui) workspace.ui = ui
+  if (settings) workspace.settings = settings
+
+  return Object.keys(workspace).length ? workspace : null
 }

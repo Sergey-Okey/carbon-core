@@ -47,10 +47,10 @@
           <div class="divider"></div>
 
           <button
-            data-tooltip="Добавить ветку"
+            :data-tooltip="branchTooltip"
             data-tooltip-position="top"
             @click="$emit('add-branch')"
-            aria-label="Добавить ветку"
+            :aria-label="branchTooltip"
             data-tour="board-add-branch"
             :disabled="!canAddBranch"
           >
@@ -209,8 +209,12 @@ const moveMenuPlacement = ref<'top' | 'bottom'>('top')
 const moveMenuStyle = ref<Record<string, string>>({})
 
 const milestoneTooltip = computed(() => {
-  if (props.canAddMilestone) return 'Добавить этап к ветке'
-  return 'Сначала создайте ветку'
+  if (props.canAddMilestone) return 'Добавить этап'
+  return 'Нельзя добавить этап'
+})
+const branchTooltip = computed(() => {
+  if (props.canAddBranch) return 'Добавить ветку'
+  return 'Снимите выделение с этапа'
 })
 const deleteTooltip = computed(() =>
   props.selectionType === 'edge' ? 'Разорвать связь' : 'Удалить выбранное'

@@ -30,6 +30,7 @@ type ExportNode = {
   h: number
   title: string
   color: string
+  icon: string
   description: string
   tasks: ExportTask[]
   completedCount: number
@@ -260,17 +261,61 @@ function drawProgressDashes(
   }
 }
 
+function drawMarkerChip(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  size: number,
+  color: string
+) {
+  const r = Math.max(2, size * 0.22)
+  roundRectPath(ctx, x, y, size, size, r)
+  ctx.fillStyle = color
+  ctx.fill()
+}
+
+function drawIconBadge(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  size: number,
+  color: string,
+  icon: string
+) {
+  const r = Math.max(4, size * 0.28)
+  roundRectPath(ctx, x, y, size, size, r)
+  ctx.fillStyle = color
+  ctx.globalAlpha = 0.18
+  ctx.fill()
+  ctx.globalAlpha = 1
+
+  ctx.strokeStyle = color
+  ctx.lineWidth = 1.25
+  roundRectPath(ctx, x, y, size, size, r)
+  ctx.stroke()
+
+  const label = (icon || '?').trim().slice(0, 1).toUpperCase() || '?'
+  ctx.fillStyle = color
+  ctx.font = `700 ${Math.round(size * 0.48)}px Inter, system-ui, sans-serif`
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.fillText(label, x + size / 2, y + size / 2 + 0.5)
+  ctx.textAlign = 'left'
+  ctx.textBaseline = 'alphabetic'
+}
+
 function drawCard(ctx: CanvasRenderingContext2D, node: ExportNode, theme: ThemeColors) {
   const radius = node.kind === 'branch' ? 16 : 14
+  const marker = node.color || theme.accent
   roundRectPath(ctx, node.x, node.y, node.w, node.h, radius)
   ctx.fillStyle = theme.surface
   ctx.fill()
 
   if (node.kind === 'branch') {
-    drawDashedBorder(ctx, node.x, node.y, node.w, node.h, radius, node.color || theme.accent)
+    drawDashedBorder(ctx, node.x, node.y, node.w, node.h, radius, marker)
   } else {
-    ctx.strokeStyle = theme.border
-    ctx.lineWidth = 1.25
+    ctx.strokeStyle = marker
+    ctx.lineWidth = 2
     roundRectPath(ctx, node.x, node.y, node.w, node.h, radius)
     ctx.stroke()
   }
@@ -279,20 +324,22 @@ function drawCard(ctx: CanvasRenderingContext2D, node: ExportNode, theme: ThemeC
   const contentW = node.w - CARD_PAD * 2
   let cy = node.y + CARD_PAD
 
+  const iconSize = 22
+  drawIconBadge(ctx, contentX, cy, iconSize, marker, node.icon)
+  drawMarkerChip(ctx, node.x + node.w - CARD_PAD - 10, cy + 6, 10, marker)
 
-  ctx.fillStyle = node.color || theme.accent
-  ctx.fillRect(node.x + node.w - CARD_PAD - 8, cy + 4, 8, 8)
-
-
+  const titleX = contentX + iconSize + 10
+  const titleW = Math.max(40, contentW - iconSize - 24)
   ctx.fillStyle = theme.text
   ctx.font = '600 15px Inter, system-ui, sans-serif'
-  const titleLines = wrapText(ctx, node.title, contentW - 20, 2)
+  const titleLines = wrapText(ctx, node.title, titleW, 2)
+  let titleCy = cy + 2
   for (const line of titleLines) {
-    ctx.fillText(line, contentX, cy + 14)
-    cy += 18
+    ctx.fillText(line, titleX, titleCy + 14)
+    titleCy += 18
   }
+  cy = Math.max(cy + iconSize + 8, titleCy + 4)
 
-  cy += 6
   drawProgressDashes(
     ctx,
     contentX,
@@ -300,7 +347,7 @@ function drawCard(ctx: CanvasRenderingContext2D, node: ExportNode, theme: ThemeC
     contentW,
     node.totalCount,
     node.completedCount,
-    node.color || theme.accent,
+    marker,
     theme.border
   )
   if (node.totalCount > 0) cy += 12
@@ -408,7 +455,7 @@ function drawSmoothEdge(
     targetX: to.x,
     targetY: to.y,
     targetPosition: sideToPosition(targetSide),
-    curvature: 0.12,
+    curvature: 0,
   })
 
   ctx.save()
@@ -428,14 +475,46 @@ function tasksForIds(tasks: Task[], ids: string[]): ExportTask[] {
     .map((task) => ({ title: task.title, done: !!task.done }))
 }
 
+function resolveExportIds(
+  branches: Branch[],
+  selectedNodeIds?: string[] | null
+): Set<string> | null {
+  if (!selectedNodeIds?.length) return null
+
+  const selected = new Set(selectedNodeIds)
+  const exportIds = new Set<string>()
+  const selectedOnlyMilestones = [...selected].every((id) =>
+    branches.some((branch) => branch.milestones.some((m) => m.id === id))
+  )
+
+  for (const branch of branches) {
+    if (selected.has(branch.id)) {
+      exportIds.add(branch.id)
+      for (const milestone of branch.milestones) exportIds.add(milestone.id)
+      continue
+    }
+
+    for (const milestone of branch.milestones) {
+      if (selected.has(milestone.id)) {
+        exportIds.add(milestone.id)
+        if (!selectedOnlyMilestones) exportIds.add(branch.id)
+      }
+    }
+  }
+
+  return exportIds.size ? exportIds : null
+}
+
 function buildExportNodes(
   ctx: CanvasRenderingContext2D,
   branches: Branch[],
   tasks: Task[],
   theme: ThemeColors,
-  getBranchTaskIds?: (branchId: string) => string[]
+  getBranchTaskIds?: (branchId: string) => string[],
+  selectedNodeIds?: string[] | null
 ): ExportNode[] {
   const nodes: ExportNode[] = []
+  const exportIds = resolveExportIds(branches, selectedNodeIds)
 
   for (const branch of branches) {
     const uniqueIds = getBranchTaskIds
@@ -453,24 +532,29 @@ function buildExportNodes(
     const isCompleted =
       branch.milestones.length > 0 && branch.milestones.every((m) => m.status === 'completed')
 
-    nodes.push({
-      id: branch.id,
-      kind: 'branch',
-      x: branch.position?.x ?? 100,
-      y: branch.position?.y ?? 100,
-      w: BRANCH_W,
-      h: BRANCH_BASE_H + DETAIL_GAP + detailH,
-      baseH: BRANCH_BASE_H,
-      title: branch.displayName || 'Ветка',
-      color,
-      description: noteToPlain(branch.description || ''),
-      tasks: branchTasks,
-      completedCount: branchTasks.filter((t) => t.done).length,
-      totalCount: branchTasks.length,
-      isCompleted,
-    })
+    if (!exportIds || exportIds.has(branch.id)) {
+      nodes.push({
+        id: branch.id,
+        kind: 'branch',
+        x: branch.position?.x ?? 100,
+        y: branch.position?.y ?? 100,
+        w: BRANCH_W,
+        h: BRANCH_BASE_H + DETAIL_GAP + detailH,
+        baseH: BRANCH_BASE_H,
+        title: branch.displayName || 'Ветка',
+        color,
+        icon: branch.icon || 'target',
+        description: noteToPlain(branch.description || ''),
+        tasks: branchTasks,
+        completedCount: branchTasks.filter((t) => t.done).length,
+        totalCount: branchTasks.length,
+        isCompleted,
+      })
+    }
 
     for (const milestone of branch.milestones) {
+      if (exportIds && !exportIds.has(milestone.id)) continue
+
       const milestoneTasks = tasksForIds(tasks, milestone.taskIds)
       const milestoneColor = resolveColor(
         milestone.markerColor || milestone.backgroundColor || branch.markerColor || branch.backgroundColor,
@@ -494,6 +578,7 @@ function buildExportNodes(
         baseH: MILESTONE_BASE_H,
         title: milestone.name || 'Этап',
         color: milestoneColor,
+        icon: milestone.icon || branch.icon || 'target',
         description: noteToPlain(milestone.description || ''),
         tasks: milestoneTasks,
         completedCount: milestoneTasks.filter((t) => t.done).length,
@@ -511,11 +596,12 @@ export type ExportBoardImageInput = {
   edges: Edge[]
   tasks: Task[]
   getBranchTaskIds?: (branchId: string) => string[]
+  selectedNodeIds?: string[] | null
   filename?: string
 }
 
 export async function exportBoardImage(input: ExportBoardImageInput): Promise<void> {
-  const { branches, edges, tasks, getBranchTaskIds } = input
+  const { branches, edges, tasks, getBranchTaskIds, selectedNodeIds } = input
   if (!branches.length) throw new Error('empty')
 
   const theme = readTheme()
@@ -523,7 +609,14 @@ export async function exportBoardImage(input: ExportBoardImageInput): Promise<vo
   const measureCtx = measureCanvas.getContext('2d')
   if (!measureCtx) throw new Error('canvas')
 
-  const nodes = buildExportNodes(measureCtx, branches, tasks, theme, getBranchTaskIds)
+  const nodes = buildExportNodes(
+    measureCtx,
+    branches,
+    tasks,
+    theme,
+    getBranchTaskIds,
+    selectedNodeIds
+  )
   if (!nodes.length) throw new Error('empty')
 
   const byId = new Map(nodes.map((node) => [node.id, node]))
@@ -549,13 +642,7 @@ export async function exportBoardImage(input: ExportBoardImageInput): Promise<vo
     const source = byId.get(edge.source)
     const target = byId.get(edge.target)
     if (!source || !target) continue
-    const branch =
-      branches.find((b) => b.id === source.id) ||
-      branches.find((b) => b.milestones.some((m) => m.id === source.id))
-    const color = resolveColor(
-      branch?.markerColor || branch?.backgroundColor,
-      theme.dim
-    )
+    const color = resolveColor(source.color, theme.dim)
     drawSmoothEdge(ctx, source, target, color)
   }
 

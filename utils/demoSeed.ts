@@ -220,7 +220,7 @@ function buildDemoEdges(): Edge[] {
     sourceHandle: `source-right-${source}`,
     targetHandle: `source-left-${target}`,
     type: 'default',
-    pathOptions: { curvature: 0.12 },
+    pathOptions: { curvature: 0 },
     animated: false,
     style: edgeStyle,
   }))

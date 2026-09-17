@@ -11,7 +11,7 @@
 <script setup lang="ts">
 import { v4 as uuidv4 } from "uuid";
 import { useDebounceFn } from "@vueuse/core";
-import { saveAutoBackup } from "~/utils/backup";
+import { saveAutoBackup, consumeBackupImportFlag } from "~/utils/backup";
 import { getBackendFetchOptions, getBackendUrl } from "~/utils/backend";
 import { browserLog } from "~/utils/browserLog";
 import { seedDemoWorkspaceIfNeeded } from "~/utils/demoSeed";
@@ -172,6 +172,11 @@ onMounted(async () => {
     stripDemoWorkspaceIfPresent();
     syncStatus.setState("local");
     browserLog.info("sync", "Cloud sync idle: local or signed-out session");
+  } else if (consumeBackupImportFlag()) {
+    // JSON / auto-backup restore must win over an empty or stale cloud snapshot.
+    stripDemoWorkspaceIfPresent();
+    await pushToCloud();
+    browserLog.info("sync", "Backup import pushed to cloud");
   } else
     try {
       const freshWorkspace =

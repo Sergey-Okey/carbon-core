@@ -42,17 +42,6 @@
           <AppCustomColorPicker v-model="form.markerColor" label="Выбрать цвет" />
         </AppFormField>
       </div>
-
-      <AppFormField v-if="branch" label="Задачи ветки">
-        <BoardTaskPicker
-          v-model="form.taskIds"
-          :tasks="availableTasks"
-          :elsewhere-ids="[...linkedTaskIds]"
-          show-type
-          @create="openQuickTask"
-        />
-      </AppFormField>
-
     </div>
 
     <template #footer>
@@ -69,13 +58,10 @@
       </div>
     </template>
   </AppModal>
-  <TaskForm v-if="showQuickTask" default-type="TASK_DAY" @close="showQuickTask = false" @save="handleQuickTask" />
 </template>
 
 <script setup lang="ts">
 import type { Branch } from '~/types/branch.types'
-import type { TaskFormData } from '~/types/task.types'
-import { isBoardLinkableTask } from '~/utils/taskArchive'
 
 const props = defineProps<{ branch?: Branch | null }>()
 const emit = defineEmits<{
@@ -88,27 +74,8 @@ const emit = defineEmits<{
 }>()
 
 const nameTouched = ref(false)
-const showQuickTask = ref(false)
 const noteEditorRef = ref<{ flush?: () => void } | null>(null)
 let createFormHydrated = false
-const tasksStore = useTasksStore()
-const branchesStore = useBranchesStore()
-const linkedTaskIds = computed(() => {
-  const ids = new Set<string>()
-  for (const branch of branchesStore.branches) {
-    const currentBranch = props.branch?.id === branch.id
-    if (!currentBranch) {
-      for (const id of branch.directTaskIds || branch.taskIds || []) ids.add(id)
-    }
-    for (const milestone of branch.milestones) {
-      for (const id of milestone.taskIds || []) ids.add(id)
-    }
-  }
-  return ids
-})
-const availableTasks = computed(() =>
-  tasksStore.tasks.filter((task) => isBoardLinkableTask(task))
-)
 
 const canSubmit = computed(() => form.name.trim().length > 0)
 
@@ -145,31 +112,17 @@ watch(
   { immediate: true }
 )
 
-function openQuickTask() {
-  noteEditorRef.value?.flush?.()
-  showQuickTask.value = true
-}
-
 function handleSubmit() {
   nameTouched.value = true
   if (!canSubmit.value) return
-  emit('save', { ...form, name: form.name.trim() })
-}
-
-function handleQuickTask(data: TaskFormData) {
-  const task = tasksStore.addTask({
-    title: data.title || 'Новая задача',
-    description: data.description,
-    type: data.type || 'TASK_DAY',
-    targetDate: data.targetDate,
-    targetTime: data.targetTime,
-    tagIds: data.tagIds || [],
-    tags: data.tags || [],
-    archivedAt: data.archivedAt,
+  noteEditorRef.value?.flush?.()
+  emit('save', {
+    ...form,
+    name: form.name.trim(),
+    taskIds: props.branch
+      ? [...(props.branch.directTaskIds || props.branch.taskIds || [])]
+      : [],
   })
-  if (!task) return
-  form.taskIds.push(task.id)
-  showQuickTask.value = false
 }
 </script>
 

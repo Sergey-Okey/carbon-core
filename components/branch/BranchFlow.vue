@@ -173,13 +173,13 @@ const { fitView, getSelectedNodes, connectionStartHandle } = useVueFlow()
 const { applyNetworkLayout } = useAutoLayout()
 const { confirm } = useConfirm()
 const { success, info, warning, error: notifyError } = useNotification()
-const connectionSpacing = ref(56)
+const connectionSpacing = ref(40)
 const boardSearchQuery = ref('')
 const boardSearchActiveId = ref<string | null>(null)
 const searchMatchIndex = ref(0)
 const defaultEdgeOptions = computed(() => ({
   type: 'default',
-  pathOptions: { curvature: 0.12 },
+  pathOptions: { curvature: 0 },
   animated: false,
   style: { stroke: 'var(--dim)', strokeWidth: 1.35 },
 }))
@@ -237,10 +237,8 @@ const emptyMilestone: Milestone = {
   position: { x: 0, y: 0 },
 }
 
-const canAddBranch = computed(() => true)
-const canAddMilestone = computed(
-  () => branchesStore.branches.some((branch) => !branch.detached)
-)
+const canAddBranch = computed(() => selectedControlType.value !== 'milestone')
+const canAddMilestone = computed(() => true)
 const selectedMilestoneBranch = computed(() => {
   if (selectedControlType.value !== 'milestone' || !selectedNodeId.value) return null
   return getBranchByNodeId(selectedNodeId.value) || null
@@ -617,17 +615,17 @@ function alignLayout() {
   if (branchesStore.branches.length === 0) return
 
   const density = {
-    compact: { branchGapY: 220 },
-    normal: { branchGapY: 260 },
-    wide: { branchGapY: 320 },
+    compact: { branchGapY: 160 },
+    normal: { branchGapY: 190 },
+    wide: { branchGapY: 230 },
   }[settingsStore.boardLayoutDensity]
   const cols = settingsStore.boardColumns
   const milestoneGapX = connectionSpacing.value
-  const branchGapX = Math.max(connectionSpacing.value * 4, 620)
+  const branchGapX = Math.max(connectionSpacing.value * 3.5, 420)
   const branchGapY = density.branchGapY
-  const milestoneStartX = Math.max(connectionSpacing.value + 80, 220)
-  const startX = 100
-  const startY = 100
+  const milestoneStartX = Math.max(connectionSpacing.value + 48, 160)
+  const startX = 80
+  const startY = 80
 
   branchesStore.branches.forEach((branch, index) => {
     const col = index % cols
@@ -657,9 +655,9 @@ function alignLayoutSmart() {
   if (branchesStore.branches.length === 0) return
 
   const density = {
-    compact: { nodeSep: 56, rankSep: 100, componentGap: 96 },
-    normal: { nodeSep: 72, rankSep: 128, componentGap: 120 },
-    wide: { nodeSep: 88, rankSep: 156, componentGap: 148 },
+    compact: { nodeSep: 24, rankSep: 48, componentGap: 40 },
+    normal: { nodeSep: 32, rankSep: 64, componentGap: 52 },
+    wide: { nodeSep: 40, rankSep: 80, componentGap: 64 },
   }[settingsStore.boardLayoutDensity]
 
   isAutoLayoutAnimating.value = true
@@ -676,9 +674,9 @@ function alignLayoutSmart() {
     {
       rankSep: density.rankSep,
       nodeSep: density.nodeSep,
-      marginX: Math.max(64, uiStore.panelWidth + 28),
-      marginY: 64,
-      snapGrid: 20,
+      marginX: Math.max(40, Math.min(96, uiStore.panelWidth * 0.35 + 20)),
+      marginY: 40,
+      snapGrid: 16,
       edgeGap: density.rankSep,
       componentGap: density.componentGap,
     }
@@ -831,30 +829,24 @@ function addMilestoneToSelectedBranch(sourceNodeId?: string) {
     selectedEdge.value = null
   }
 
-  if (!selectedNodeId.value) {
-    const fallbackId =
-      branchesStore.lastTouchedBranchId &&
-      branchesStore.branches.some((branch) => branch.id === branchesStore.lastTouchedBranchId)
-        ? branchesStore.lastTouchedBranchId
-        : branchesStore.branches.at(-1)?.id
-    if (fallbackId) selectedNodeId.value = fallbackId
-  }
-
-  if (!selectedNodeId.value) {
-    warning('Сначала создайте ветку, затем добавьте этап')
-    return
-  }
-
   openMilestoneCreator()
 }
 
 function handleCreateMilestone(data: Partial<Milestone>) {
-  if (!selectedNodeId.value) return
+  const selection =
+    selectedControlType.value === 'branch' || selectedControlType.value === 'milestone'
+      ? selectedNodeId.value
+      : null
 
-  const newMilestone = branchesStore.createMilestoneFromSource(selectedNodeId.value, data)
+  const newMilestone = selection
+    ? branchesStore.createMilestoneFromSource(selection, data)
+    : branchesStore.createStandaloneMilestone(data)
+
   if (!newMilestone) return
 
   creatingMilestone.value = false
+  selectedNodeId.value = newMilestone.id
+  setNodesSelected([newMilestone.id])
   guidedTour.handleAction('milestone-created')
   saveToHistory()
 }
@@ -886,6 +878,8 @@ function openBranchEditor(branchId: string) {
 }
 
 function openAddBranchModal() {
+  if (!canAddBranch.value) return
+
   selectedNodeId.value = null
   selectedEdgeId.value = null
   selectedEdge.value = null
@@ -907,7 +901,7 @@ function handleSaveBranch(data: any) {
       data.name,
       data.icon,
       data.description,
-      data.taskIds,
+      [],
       data.markerColor || data.backgroundColor
     )
   }
@@ -1040,8 +1034,13 @@ async function exportBoardPng() {
       edges: branchesStore.edges as Edge[],
       tasks: tasksStore.tasks,
       getBranchTaskIds: (branchId) => branchesStore.getBranchTaskIds(branchId),
+      selectedNodeIds: selectedNodeIds.value.length ? [...selectedNodeIds.value] : null,
     })
-    success('Доска экспортирована в PNG')
+    success(
+      selectedNodeIds.value.length
+        ? 'Выделение экспортировано в PNG'
+        : 'Доска экспортирована в PNG'
+    )
   } catch {
     notifyError('Не удалось экспортировать доску')
   }
@@ -1058,11 +1057,6 @@ onMounted(() => {
   window.addEventListener('keydown', handleKeyDown)
   nextTick(() => {
     syncNodesAndEdges()
-    if (!isMobile.value) {
-      requestAnimationFrame(() => {
-        void fitBoardView()
-      })
-    }
     saveToHistory()
   })
 })

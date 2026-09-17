@@ -24,16 +24,11 @@ function snap(value: number, grid: number) {
 }
 
 function getNodeSize(node: Node) {
-  const measured = node.dimensions
-  if (measured?.width && measured?.height) {
-    return {
-      width: Math.max(measured.width, 180),
-      height: Math.max(measured.height, 100),
-    }
-  }
-  if (node.type === 'branch-node') return { width: 240, height: 148 }
-  if (node.type === 'milestone-node') return { width: 220, height: 136 }
-  return { width: 220, height: 136 }
+  // Use compact card footprint only. Measured dimensions include expanded
+  // detail panels and inflate auto-layout spacing.
+  if (node.type === 'branch-node') return { width: 240, height: 112 }
+  if (node.type === 'milestone-node') return { width: 220, height: 104 }
+  return { width: 220, height: 104 }
 }
 
 function oppositeSide(side: HandleSide): HandleSide {
@@ -506,12 +501,12 @@ export function useAutoLayout() {
   ): NetworkLayoutResult {
     if (nodes.length === 0) return { nodes: [], edges }
 
-    const snapGrid = options.snapGrid || 20
-    const nodeSep = options.nodeSep || 48
-    const edgeGap = options.edgeGap || options.rankSep || 96
-    const componentGap = options.componentGap || 72
-    const marginX = options.marginX || 80
-    const marginY = options.marginY || 80
+    const snapGrid = options.snapGrid || 16
+    const nodeSep = options.nodeSep || 32
+    const edgeGap = options.edgeGap || options.rankSep || 64
+    const componentGap = options.componentGap || 48
+    const marginX = options.marginX || 48
+    const marginY = options.marginY || 48
     const flow = flowFromDirection(direction)
 
     const layoutedNodes = nodes.map((node) => ({

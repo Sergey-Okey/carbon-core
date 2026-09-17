@@ -255,7 +255,7 @@
             </span>
             <div class="row-copy">
               <span>Авто-бэкап при выходе</span>
-              <em>Сохраняет профиль, авторизацию и прогресс</em>
+              <em>Копия задач, доски и прогресса на сервере</em>
             </div>
             <AppSwitch
               :model-value="settingsStore.autoBackup"
@@ -285,7 +285,7 @@
           <AppButton
             type="button"
             variant="secondary"
-            :disabled="accessStore.isDemo"
+            :disabled="accessStore.isDemo || backupBusy"
             @click="createBackup"
           >
             <Download :size="16" />
@@ -294,7 +294,7 @@
           <AppButton
             type="button"
             variant="secondary"
-            :disabled="accessStore.isDemo"
+            :disabled="accessStore.isDemo || backupBusy"
             @click="exportData"
           >
             <FileJson :size="16" />
@@ -303,7 +303,7 @@
           <AppButton
             type="button"
             variant="secondary"
-            :disabled="accessStore.isDemo"
+            :disabled="accessStore.isDemo || backupBusy"
             @click="importData"
           >
             <Upload :size="16" />
@@ -312,7 +312,7 @@
           <AppButton
             type="button"
             variant="secondary"
-            :disabled="accessStore.isDemo"
+            :disabled="accessStore.isDemo || backupBusy"
             @click="restoreAutoBackup"
           >
             <RotateCcw :size="16" />
@@ -364,17 +364,37 @@ import { persistWorkspaceStores } from '~/utils/emptyWorkspace'
 import { ACCENT_COLORS } from '~/stores/settings.store'
 import {
   buildBackupPayload,
+  buildWorkspaceSnapshot,
+  hydrateStoresFromWorkspace,
+  markBackupImportPending,
   readAutoBackup,
   restoreBackupPayload,
   saveAutoBackup,
+  workspaceFromBackupPayload,
+  type BackupPayload,
 } from '~/utils/backup'
+import { getBackendFetchOptions, getBackendUrl } from '~/utils/backend'
 
 const settingsStore = useSettingsStore()
 const accessStore = useAccessStore()
+const authStore = useAuthStore()
 const { confirm } = useConfirm()
 const { success, warning, error: notifyError } = useNotification()
 const router = useRouter()
 const entered = ref(false)
+const backupBusy = ref(false)
+
+const canUseServerBackup = computed(
+  () =>
+    !accessStore.isDemo &&
+    authStore.isAuthenticated &&
+    authStore.authMode !== 'local'
+)
+
+const backendFetch = $fetch as unknown as <T = unknown>(
+  url: string,
+  options?: Record<string, unknown>
+) => Promise<T>
 
 onMounted(() => {
   requestAnimationFrame(() => {
@@ -505,10 +525,32 @@ function resetAppearance() {
   success('Оформление сброшено')
 }
 
-function createBackup() {
-  saveAutoBackup()
-  settingsStore.recordBackup()
-  success('Резервная копия создана')
+async function createBackup() {
+  if (backupBusy.value) return
+  backupBusy.value = true
+  try {
+    const payload = saveAutoBackup()
+    if (canUseServerBackup.value) {
+      await backendFetch(getBackendUrl('/api/backup'), {
+        method: 'POST',
+        ...getBackendFetchOptions(),
+        body: {
+          exportedAt: payload?.exportedAt || new Date().toISOString(),
+          workspace: payload?.workspace || buildWorkspaceSnapshot(),
+        },
+      })
+      settingsStore.recordBackup()
+      success('Бэкап сохранён на сервере')
+      return
+    }
+    settingsStore.recordBackup()
+    success('Локальная резервная копия создана')
+  } catch (err) {
+    console.error(err)
+    notifyError('Не получилось сохранить бэкап на сервере')
+  } finally {
+    backupBusy.value = false
+  }
 }
 
 function exportData() {
@@ -528,30 +570,93 @@ function exportData() {
   }
 }
 
+async function applyRestoredWorkspace(
+  workspace: ReturnType<typeof buildWorkspaceSnapshot>,
+  exportedAt?: string
+) {
+  hydrateStoresFromWorkspace(workspace)
+  saveAutoBackup()
+  if (exportedAt) settingsStore.recordBackup()
+  markBackupImportPending()
+  success('Данные восстановлены. Перезагрузка...')
+  window.location.reload()
+}
+
 function importData() {
   const input = document.createElement('input')
   input.type = 'file'
-  input.accept = '.json'
+  input.accept = '.json,application/json'
   input.onchange = async (event: Event) => {
     const file = (event.target as HTMLInputElement).files?.[0]
     if (!file) return
 
+    backupBusy.value = true
     try {
-      const payload = JSON.parse(await file.text())
-      const restored = restoreBackupPayload(payload)
+      const parsed = JSON.parse(await file.text()) as BackupPayload
+      const workspace =
+        workspaceFromBackupPayload(parsed) ||
+        (parsed as { workspace?: ReturnType<typeof buildWorkspaceSnapshot> }).workspace
+
+      if (!workspace) {
+        const restored = restoreBackupPayload(parsed)
+        if (!restored) throw new Error('Restore failed')
+        success('Данные импортированы. Перезагрузка...')
+        window.location.reload()
+        return
+      }
+
+      if (canUseServerBackup.value) {
+        const result = await backendFetch<{
+          workspace: ReturnType<typeof buildWorkspaceSnapshot>
+          exportedAt: string
+        }>(getBackendUrl('/api/backup/restore'), {
+          method: 'POST',
+          ...getBackendFetchOptions(),
+          body: {
+            exportedAt: parsed.exportedAt || new Date().toISOString(),
+            workspace,
+          },
+        })
+        await applyRestoredWorkspace(result.workspace, result.exportedAt)
+        return
+      }
+
+      const restored = restoreBackupPayload({
+        version: 1,
+        exportedAt: parsed.exportedAt || new Date().toISOString(),
+        data: parsed.data || {},
+        workspace,
+      })
       if (!restored) throw new Error('Restore failed')
       success('Данные импортированы. Перезагрузка...')
-      setTimeout(() => window.location.reload(), 1000)
+      window.location.reload()
     } catch (err) {
       console.error(err)
       notifyError('Не получилось открыть этот файл')
+    } finally {
+      backupBusy.value = false
     }
   }
   input.click()
 }
 
-function restoreAutoBackup() {
+async function restoreAutoBackup() {
+  if (backupBusy.value) return
+  backupBusy.value = true
   try {
+    if (canUseServerBackup.value) {
+      const result = await backendFetch<{
+        workspace: ReturnType<typeof buildWorkspaceSnapshot>
+        exportedAt: string
+      }>(getBackendUrl('/api/backup/restore'), {
+        method: 'POST',
+        ...getBackendFetchOptions(),
+        body: {},
+      })
+      await applyRestoredWorkspace(result.workspace, result.exportedAt)
+      return
+    }
+
     const backup = readAutoBackup()
     if (!backup) {
       warning('Нет сохранённой копии')
@@ -560,10 +665,17 @@ function restoreAutoBackup() {
     const restored = restoreBackupPayload(backup)
     if (!restored) throw new Error('Restore failed')
     success('Данные восстановлены. Перезагрузка...')
-    setTimeout(() => window.location.reload(), 1000)
+    window.location.reload()
   } catch (err) {
     console.error(err)
+    const status = Number((err as { statusCode?: number })?.statusCode || 0)
+    if (status === 404) {
+      warning('На сервере ещё нет бэкапа — сначала создайте копию')
+      return
+    }
     notifyError('Не получилось восстановить данные')
+  } finally {
+    backupBusy.value = false
   }
 }
 

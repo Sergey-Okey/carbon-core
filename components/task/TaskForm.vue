@@ -301,13 +301,11 @@ watch(
   () => form.type,
   (newType) => {
     if (newType === 'TASK_DAY') {
-      form.targetDate = getTodayDateString()
       if (!form.targetTime) form.targetTime = '09:00'
       return
     }
 
     form.targetTime = ''
-    if (!form.targetDate) form.targetDate = getTodayDateString()
   },
   { immediate: true }
 )
@@ -319,7 +317,7 @@ function handleSubmit() {
     ...form,
     title: form.title.trim(),
     description: form.description.trim(),
-    targetDate: form.type === 'TASK_DAY' ? getTodayDateString() : form.targetDate,
+    targetDate: form.targetDate,
     targetTime: form.type === 'TASK_DAY' ? form.targetTime : '',
     tagIds: [...form.tagIds],
     tags: form.tags.map((tag, index) => ({ ...tag, order: index })),
@@ -407,14 +405,6 @@ function getTaskTags(task: Task): TaskTag[] {
     color: tag.color,
     order: index,
   }))
-}
-
-function getTodayDateString() {
-  const now = new Date()
-  const year = now.getFullYear()
-  const month = String(now.getMonth() + 1).padStart(2, '0')
-  const day = String(now.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
 }
 </script>
 
