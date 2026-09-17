@@ -26,8 +26,8 @@
               v-model="query"
               size="sm"
               type="search"
-              placeholder="Найти задачу или привычку"
-              aria-label="Найти задачу или привычку"
+              :placeholder="searchPlaceholder"
+              :aria-label="searchPlaceholder"
               @keydown.stop
             />
           </div>
@@ -48,7 +48,7 @@
               </span>
             </button>
             <p v-if="!groupedTasks.length" class="task-picker__empty">
-              {{ query.trim() ? 'Ничего не найдено' : 'Нет доступных задач' }}
+              {{ query.trim() ? 'Ничего не найдено' : emptyListLabel }}
             </p>
             <section
               v-for="group in groupedTasks"
@@ -213,6 +213,19 @@ const groupedTasks = computed(() => {
   ].filter((group) => group.tasks.length)
 })
 
+const isHabitsPicker = computed(() => {
+  if ((props.label || '').toLowerCase().includes('привыч')) return true
+  return props.tasks.length > 0 && props.tasks.every((task) => task.type === 'HABIT')
+})
+
+const searchPlaceholder = computed(() =>
+  isHabitsPicker.value ? 'Найти привычку' : 'Найти задачу или привычку'
+)
+
+const emptyListLabel = computed(() =>
+  isHabitsPicker.value ? 'Нет доступных привычек' : 'Нет доступных задач'
+)
+
 const triggerLabel = computed(() => {
   if (props.single) {
     const selectedId = props.modelValue[0]
@@ -220,7 +233,7 @@ const triggerLabel = computed(() => {
     return props.tasks.find((task) => task.id === selectedId)?.title || props.emptyLabel
   }
   const count = props.modelValue.length
-  if (!count) return 'Выбрать задачи'
+  if (!count) return props.label || 'Выбрать задачи'
   return `Выбрано: ${count}`
 })
 

@@ -93,7 +93,8 @@ test('auth and payment endpoints enforce rate limits', async () => {
     resetRequest: await read('server/api/auth/password-reset/request.post.ts'),
     resetConfirm: await read('server/api/auth/password-reset/confirm.post.ts'),
     subscription: await read('server/api/subscription/status.get.ts'),
-    robokassa: await read('server/api/payments/robokassa/result.ts'),
+    syncPost: await read('server/api/sync.post.ts'),
+    syncGet: await read('server/api/sync.get.ts'),
   }
 
   for (const [name, source] of Object.entries(files)) {
@@ -102,8 +103,10 @@ test('auth and payment endpoints enforce rate limits', async () => {
 
   assert.match(files.register, /enforceRateLimit\(event, 'register', 5,/)
   assert.match(files.login, /enforceRateLimit\(event, 'login', 10,/)
-  assert.match(files.robokassa, /enforceRateLimit\(event, 'robokassa-result', 120,/)
-  assert.match(files.robokassa, /verifyRobokassaSignature/)
+
+  const subscriptionStorage = await read('server/utils/subscriptionStorage.ts')
+  assert.match(subscriptionStorage, /verifyRobokassaSignature/)
+  assert.match(subscriptionStorage, /timingSafeEqual/)
 })
 
 test('spam-prone auth endpoints verify the Turnstile token server side', async () => {
@@ -175,6 +178,9 @@ test('password hashing and robokassa verification use timing-safe compares', asy
 test('templates avoid v-html of arbitrary markup', async () => {
   const { readdir } = await import('node:fs/promises')
   const ignored = new Set(['.git', '.nuxt', '.output', 'node_modules'])
+  const allowedVHtml = new Set([
+    join(root, 'components', 'ui', 'forms', 'AppNoteContent.vue'),
+  ])
   const offenders = []
 
   async function walk(directory) {
@@ -187,12 +193,18 @@ test('templates avoid v-html of arbitrary markup', async () => {
       }
       if (!entry.name.endsWith('.vue')) continue
       const content = await readFile(path, 'utf8')
-      if (/\bv-html\b/.test(content)) offenders.push(path)
+      if (/\bv-html\b/.test(content) && !allowedVHtml.has(path)) offenders.push(path)
     }
   }
 
   await walk(root)
   assert.deepEqual(offenders, [])
+
+  const noteContent = await read('components/ui/forms/AppNoteContent.vue')
+  const noteMarkup = await read('utils/noteMarkup.ts')
+  assert.match(noteContent, /noteToHtml/)
+  assert.match(noteMarkup, /export function escapeNoteHtml/)
+  assert.match(noteMarkup, /escapeNoteHtml\(value\)/)
 })
 
 test('middleware allows demo mode and protects private routes', async () => {

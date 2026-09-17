@@ -3,8 +3,8 @@
     <div class="friends-hero">
       <h2>Друзья и совместная работа</h2>
       <p>
-        Ищите людей по имени или точному email, принимайте запросы и зовите друзей
-        править общие доски.
+        Ищите людей по имени, точному email или ID из профиля, принимайте запросы
+        и зовите друзей править общие доски.
       </p>
     </div>
 
@@ -26,8 +26,8 @@
             id="friends-search"
             v-model="searchQuery"
             type="search"
-            placeholder="Имя или точный email"
-            maxlength="64"
+            placeholder="Имя, email или ID"
+            maxlength="128"
             @keydown.enter.prevent="runSearch"
           />
         </AppFormField>
@@ -47,6 +47,7 @@
             </span>
             <div class="friends-copy">
               <strong>{{ user.name }}</strong>
+              <span class="friends-id" :title="user.id">{{ user.id }}</span>
             </div>
             <AppButton
               type="button"
@@ -59,7 +60,7 @@
           </li>
         </ul>
         <p v-if="searched && !searchResults.length && !searching" class="friends-empty">
-          Никого не нашли. Для email нужен точный адрес.
+          Никого не нашли. Для email и ID нужен точный совпадающий текст.
         </p>
       </div>
 
@@ -72,6 +73,7 @@
             <div class="friends-copy">
               <strong>{{ item.user.name }}</strong>
               <span>{{ item.direction === 'incoming' ? 'Входящий запрос' : 'Исходящий запрос' }}</span>
+              <span class="friends-id" :title="item.user.id">{{ item.user.id }}</span>
             </div>
             <div class="friends-actions">
               <AppButton
@@ -101,6 +103,7 @@
             <div class="friends-copy">
               <strong>{{ item.user.name }}</strong>
               <span>Друг</span>
+              <span class="friends-id" :title="item.user.id">{{ item.user.id }}</span>
             </div>
             <div class="friends-actions">
               <AppButton
@@ -346,6 +349,15 @@ onBeforeUnmount(() => {
     color: var(--color-text-muted);
     font-size: var(--text-xs);
   }
+}
+
+.friends-id {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+  font-size: var(--text-xs);
+  opacity: 0.85;
 }
 
 .friends-actions {

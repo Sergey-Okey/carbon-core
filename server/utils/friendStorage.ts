@@ -36,11 +36,12 @@ export function escapeLikePattern(value: string) {
 
 export function normalizeSearchQuery(raw: unknown) {
   if (typeof raw !== 'string') return ''
-  return raw.trim().slice(0, 64)
+  return raw.trim().slice(0, 128)
 }
 
 export function isValidUserIdParam(value: unknown): value is string {
-  return typeof value === 'string' && /^[a-zA-Z0-9_-]{8,128}$/.test(value)
+  // Cloud ids are `provider:subject` (e.g. google:…, local:…); local uuids stay alnum.
+  return typeof value === 'string' && /^[a-zA-Z0-9_.:-]{8,128}$/.test(value)
 }
 
 async function ensureFriendTables(sql: NonNullable<ReturnType<typeof getDatabase>>) {
@@ -132,6 +133,7 @@ export async function searchUsers(viewerId: string, rawQuery: unknown): Promise<
   if (query.length < 2) return []
 
   const looksLikeEmail = query.includes('@') && query.length <= 254
+  const looksLikeId = isValidUserIdParam(query)
   const like = `%${escapeLikePattern(query)}%`
 
   const rows = looksLikeEmail
@@ -143,15 +145,24 @@ export async function searchUsers(viewerId: string, rawQuery: unknown): Promise<
           AND lower(email) = ${query.toLowerCase()}
         LIMIT 10
       `
-    : await sql`
-        SELECT id, name, avatar
-        FROM cof_users
-        WHERE id <> ${viewerId}
-          AND email_verified_at IS NOT NULL
-          AND name ILIKE ${like} ESCAPE '\'
-        ORDER BY name ASC
-        LIMIT 20
-      `
+    : looksLikeId
+      ? await sql`
+          SELECT id, name, avatar
+          FROM cof_users
+          WHERE id <> ${viewerId}
+            AND email_verified_at IS NOT NULL
+            AND id = ${query}
+          LIMIT 1
+        `
+      : await sql`
+          SELECT id, name, avatar
+          FROM cof_users
+          WHERE id <> ${viewerId}
+            AND email_verified_at IS NOT NULL
+            AND name ILIKE ${like} ESCAPE '\'
+          ORDER BY name ASC
+          LIMIT 20
+        `
 
   return rows.map((row) => mapPublicUser(row as Record<string, unknown>))
 }

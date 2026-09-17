@@ -33,23 +33,20 @@ export async function readSyncState(userId: string): Promise<StoredSyncState> {
 }
 
 export async function writeSyncState(payload: SyncPayload) {
-  try {
-    const sql = getDatabase()
-    if (!sql) return { persisted: false as const, mode: 'local' as const }
+  const sql = getDatabase()
+  if (!sql) return { persisted: false as const, mode: 'local' as const }
 
-    const { userId, ...state } = payload
-    await ensureSyncTable(sql)
-    await sql`
-      INSERT INTO cof_sync_state (user_id, payload, updated_at)
-      VALUES (${userId}, ${JSON.stringify(state)}::jsonb, NOW())
-      ON CONFLICT (user_id)
-      DO UPDATE SET payload = EXCLUDED.payload, updated_at = NOW()
-    `
+  const { userId, ...state } = payload
+  const safeJson = JSON.stringify(state).replaceAll('\\u0000', '')
+  await ensureSyncTable(sql)
+  await sql`
+    INSERT INTO cof_sync_state (user_id, payload, updated_at)
+    VALUES (${userId}, ${safeJson}::jsonb, NOW())
+    ON CONFLICT (user_id)
+    DO UPDATE SET payload = EXCLUDED.payload, updated_at = NOW()
+  `
 
-    return { persisted: true as const, mode: 'database' as const }
-  } catch {
-    return { persisted: false as const, mode: 'local' as const }
-  }
+  return { persisted: true as const, mode: 'database' as const }
 }
 
 export async function getDatabaseHealth() {

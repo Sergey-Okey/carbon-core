@@ -139,6 +139,38 @@ export const useBranchesStore = defineStore(
       bindBoard(migrated)
     }
 
+    /** After cloud/backup patch: keep top-level branches/edges as source of truth. */
+    function hydrateBoardsAfterSync() {
+      if (!boards.value.length) {
+        ensureBoardsHydrated()
+        flushActiveBoard()
+        return
+      }
+
+      const active =
+        boards.value.find((board) => board.id === activeBoardId.value) ||
+        boards.value[0]
+      if (!active) {
+        ensureBoardsHydrated()
+        flushActiveBoard()
+        return
+      }
+
+      if (activeBoardId.value !== active.id) {
+        activeBoardId.value = active.id
+      }
+
+      const hasLiveGraph =
+        branches.value.length > 0 || (edges.value as Edge[]).length > 0
+      if (hasLiveGraph) {
+        flushActiveBoard()
+        return
+      }
+
+      bindBoard(active)
+      flushActiveBoard()
+    }
+
     function getActiveBoard(): BoardDoc | undefined {
       return boards.value.find((board) => board.id === activeBoardId.value)
     }
@@ -1151,6 +1183,7 @@ export const useBranchesStore = defineStore(
       resetBoards,
       flushActiveBoard,
       ensureBoardsHydrated,
+      hydrateBoardsAfterSync,
       getActiveBoard,
       addBranch,
       deleteBranch,

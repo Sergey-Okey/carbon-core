@@ -3,6 +3,7 @@ import { isValidUserId } from '../utils/syncPayload'
 import { readSyncState } from '../utils/syncStorage'
 import { isAuthDatabaseConfigured } from '../utils/authStorage'
 import { readOAuthSession } from '../utils/oauth'
+import { enforceRateLimit } from '../utils/rateLimit'
 
 export default defineEventHandler(async (event) => {
   const session = readOAuthSession(event)
@@ -13,5 +14,6 @@ export default defineEventHandler(async (event) => {
   if (!isValidUserId(userId)) {
     throw createError({ statusCode: 400, statusMessage: 'Invalid userId' })
   }
+  enforceRateLimit(event, `sync:read:${session?.id || userId}`, 60, 60_000)
   return readSyncState(userId)
 })

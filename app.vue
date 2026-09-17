@@ -11,7 +11,7 @@
 <script setup lang="ts">
 import { v4 as uuidv4 } from "uuid";
 import { useDebounceFn } from "@vueuse/core";
-import { saveAutoBackup, consumeBackupImportFlag } from "~/utils/backup";
+import { saveAutoBackup, consumeBackupImportFlag, buildWorkspaceSnapshot } from "~/utils/backup";
 import { getBackendFetchOptions, getBackendUrl } from "~/utils/backend";
 import { browserLog } from "~/utils/browserLog";
 import { seedDemoWorkspaceIfNeeded } from "~/utils/demoSeed";
@@ -222,8 +222,7 @@ onMounted(async () => {
             if (Array.isArray(data.branches.edges)) {
               branchesStore.replaceEdges(data.branches.edges);
             }
-            branchesStore.ensureBoardsHydrated();
-            branchesStore.flushActiveBoard();
+            branchesStore.hydrateBoardsAfterSync();
           }
           if (data.rewards) rewardsStore.$patch(data.rewards);
           if (data.tags) {
@@ -325,20 +324,19 @@ async function pushToCloud() {
   try {
     syncStatus.setState("syncing");
     browserLog.info("sync", "Sending cloud sync payload");
-    await backendFetch(syncEndpoint, {
+    branchesStore.flushActiveBoard();
+    const workspace = buildWorkspaceSnapshot();
+    const result = await backendFetch<{ persisted?: boolean }>(syncEndpoint, {
       method: "POST",
       ...getBackendFetchOptions(),
       body: {
         userId: syncUserId.value,
-        user: { ...userStore.$state },
-        tasks: { ...tasksStore.$state },
-        branches: { ...branchesStore.$state },
-        rewards: { ...rewardsStore.$state },
-        tags: { ...tagsStore.$state },
-        ui: { ...uiStore.$state },
-        settings: { ...settingsStore.$state },
+        ...workspace,
       },
     });
+    if (result && result.persisted === false) {
+      throw new Error("Sync not persisted");
+    }
     syncStatus.setState("synced");
     browserLog.info("sync", "Cloud sync completed");
   } catch {

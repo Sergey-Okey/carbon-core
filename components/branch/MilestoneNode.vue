@@ -73,7 +73,9 @@
     <Transition name="expand">
       <div v-if="isExpanded" class="node-details">
         <section class="detail-section">
-          <h5 class="detail-label">Описание</h5>
+          <div class="detail-heading">
+            <h5 class="detail-label">Описание</h5>
+          </div>
           <AppNoteContent
             class="detail-text"
             :source="data.milestone.description"
@@ -388,7 +390,7 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
 
   .node-title-row {
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     gap: var(--space-2);
     flex: 0 0 auto;
     min-width: 0;
@@ -397,11 +399,14 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
   h4 {
     flex: 1 1 auto;
     min-width: 0;
+    margin: 0;
+    overflow: hidden;
+    color: var(--text);
     font-size: var(--text-sm);
     font-weight: 600;
-    margin: 0;
-    color: var(--text);
-    word-break: break-word;
+    line-height: var(--leading-tight);
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .node-foot {
@@ -411,6 +416,7 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
     margin-top: auto;
     flex: 0 0 auto;
     min-width: 0;
+    align-items: stretch;
   }
 
   .progress-dashes {
@@ -443,6 +449,7 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
   .habit-metrics {
     display: flex;
     flex-wrap: wrap;
+    align-items: center;
     gap: var(--space-1);
     min-width: 0;
   }
@@ -453,7 +460,8 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
     gap: var(--space-1);
     min-width: 0;
     max-width: 100%;
-    padding: 2px var(--space-2);
+    min-height: var(--space-5);
+    padding: 0 var(--space-2);
     border-radius: var(--radius-nested, var(--border-radius-sm));
     background: color-mix(in srgb, var(--node-marker-color) 16%, var(--glass-surface));
     color: var(--node-marker-color);
@@ -542,10 +550,11 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
 
     .detail-heading {
       display: flex;
-      align-items: baseline;
+      align-items: center;
       justify-content: space-between;
       gap: var(--space-2);
-      min-height: 1em;
+      min-width: 0;
+      min-height: var(--space-4);
     }
 
     .detail-label {
@@ -594,10 +603,11 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
 
     .task-row {
       display: grid;
-      grid-template-columns: 1.25rem minmax(0, 1fr) auto;
+      grid-template-columns: 1.25rem minmax(0, 1fr) minmax(0, auto);
       column-gap: var(--space-2);
-      align-items: baseline;
+      align-items: center;
       min-width: 0;
+      min-height: var(--space-5);
       padding: var(--space-1) 0;
       margin: 0;
       background: none;

@@ -102,9 +102,10 @@ function isBackupPayload(value: unknown): value is BackupPayload {
 export function buildWorkspaceSnapshot(): WorkspaceSnapshot {
   if (!import.meta.client) return {}
 
+  const branchesStore = useBranchesStore()
+  branchesStore.flushActiveBoard()
   persistWorkspaceStores()
 
-  const branchesStore = useBranchesStore()
   return {
     user: { ...useUserStore().$state } as Record<string, unknown>,
     tasks: { ...useTasksStore().$state } as Record<string, unknown>,
@@ -188,8 +189,7 @@ export function hydrateStoresFromWorkspace(workspace: WorkspaceSnapshot | null |
     branchesStore.replaceEdges(
       Array.isArray(branches.edges) ? (branches.edges as Edge[]) : []
     )
-    branchesStore.ensureBoardsHydrated()
-    branchesStore.flushActiveBoard()
+    branchesStore.hydrateBoardsAfterSync()
   }
 
   if (workspace.rewards) {
@@ -249,8 +249,7 @@ export function hydrateStoresFromBackupData(data: Record<string, unknown>) {
     branchesStore.replaceEdges(
       Array.isArray(branches?.edges) ? (branches.edges as Edge[]) : []
     )
-    branchesStore.ensureBoardsHydrated()
-    branchesStore.flushActiveBoard()
+    branchesStore.hydrateBoardsAfterSync()
   }
 
   if (Object.prototype.hasOwnProperty.call(data, 'carbon-rewards')) {

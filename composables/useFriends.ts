@@ -23,6 +23,15 @@ type FriendsResponse = {
 
 type SearchResponse = { users: PublicUser[] }
 
+function getErrorMessage(error: unknown, fallback: string) {
+  if (typeof error !== 'object' || error === null) return fallback
+  const candidate = error as { statusMessage?: unknown; data?: { statusMessage?: unknown } }
+  const message = String(
+    candidate.statusMessage || candidate.data?.statusMessage || ''
+  ).trim()
+  return message || fallback
+}
+
 export function useFriends() {
   const accessStore = useAccessStore()
   const authStore = useAuthStore()
@@ -105,8 +114,19 @@ export function useFriends() {
       success('Запрос отправлен')
       await refresh()
       return true
-    } catch {
-      notifyError('Не удалось отправить запрос')
+    } catch (error) {
+      const statusMessage = getErrorMessage(error, '')
+      if (/already friends/i.test(statusMessage)) {
+        warning('Вы уже друзья')
+      } else if (/pending/i.test(statusMessage)) {
+        warning('Запрос уже отправлен')
+      } else if (/not found/i.test(statusMessage)) {
+        notifyError('Пользователь не найден')
+      } else if (/invalid user id/i.test(statusMessage)) {
+        notifyError('Некорректный ID пользователя')
+      } else {
+        notifyError('Не удалось отправить запрос')
+      }
       return false
     }
   }
@@ -130,6 +150,7 @@ export function useFriends() {
         method: 'DELETE',
         ...getBackendFetchOptions(),
       })
+      success('Готово')
       await refresh()
     } catch {
       notifyError('Не удалось обновить список')

@@ -35,5 +35,7 @@ test('shared boards API requires auth and persists LWW payloads', async () => {
   assert.match(tabs, /Присоединиться по коду/)
   assert.match(tabs, /shareBoard/)
   assert.match(app, /data\.branches\.boards/)
+  assert.match(app, /hydrateBoardsAfterSync|buildWorkspaceSnapshot/)
   assert.match(backup, /branches\?\.boards/)
+  assert.match(backup, /hydrateBoardsAfterSync/)
 })

@@ -31,6 +31,20 @@
         >
           Убрать фото
         </AppButton>
+        <div v-if="profileUserId" class="profile-id">
+          <span class="profile-id__label">ID</span>
+          <code class="profile-id__value" :title="profileUserId">{{ profileUserId }}</code>
+          <AppButton
+            type="button"
+            variant="ghost"
+            size="sm"
+            class="profile-id__copy"
+            aria-label="Скопировать ID"
+            @click="copyProfileId"
+          >
+            <Copy :size="14" />
+          </AppButton>
+        </div>
       </article>
 
       <article class="tile tile--readme" style="--enter-i: 1">
@@ -336,6 +350,7 @@ import {
   Camera,
   CheckSquare,
   Compass,
+  Copy,
   Crown,
   Flag,
   Flame,
@@ -441,6 +456,17 @@ onUnmounted(() => {
 
 const displayName = computed(() => form.name.trim() || userStore.displayName || 'Без имени')
 const displayEmail = computed(() => form.email.trim() || authStore.currentUser?.email || 'Не указан')
+const profileUserId = computed(() => authStore.currentUser?.id?.trim() || '')
+
+async function copyProfileId() {
+  if (!profileUserId.value || !import.meta.client) return
+  try {
+    await navigator.clipboard.writeText(profileUserId.value)
+    success('ID скопирован')
+  } catch {
+    warning('Не удалось скопировать ID')
+  }
+}
 const displayBio = computed(
   () => form.bio.trim() || 'Пока без описания — добавьте пару строк о себе.'
 )
@@ -1179,8 +1205,47 @@ async function deleteAccount() {
 }
 
 .avatar-remove {
+  flex-shrink: 0;
   width: 100%;
   max-width: 280px;
+}
+
+.profile-id {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-width: 0;
+  max-width: min(280px, 100%);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-2);
+}
+
+.profile-id__label {
+  flex-shrink: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.profile-id__value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-primary);
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+  font-size: var(--text-xs);
+  line-height: var(--leading-tight);
+}
+
+.profile-id__copy {
+  flex-shrink: 0;
+  padding-inline: var(--space-1);
 }
 
 .readme-body {

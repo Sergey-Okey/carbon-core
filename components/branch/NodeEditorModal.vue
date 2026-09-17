@@ -55,15 +55,29 @@
         />
       </AppFormField>
 
-      <AppFormField label="Привязанные задачи">
-        <BoardTaskPicker
-          v-model="form.taskIds"
-          :tasks="activeTasks"
-          :elsewhere-ids="elsewhereIds"
-          show-type
-          @create="openQuickTask"
-        />
-      </AppFormField>
+      <div class="bind-stack">
+        <AppFormField label="Привязанные привычки">
+          <BoardTaskPicker
+            :model-value="habitIds"
+            :tasks="habitTasks"
+            :elsewhere-ids="elsewhereIds"
+            label="Выбрать привычки"
+            @update:model-value="setHabitIds"
+            @create="openQuickHabit"
+          />
+        </AppFormField>
+
+        <AppFormField label="Привязанные задачи">
+          <BoardTaskPicker
+            :model-value="linkedTaskIds"
+            :tasks="nonHabitTasks"
+            :elsewhere-ids="elsewhereIds"
+            show-type
+            @update:model-value="setLinkedTaskIds"
+            @create="openQuickTask"
+          />
+        </AppFormField>
+      </div>
     </div>
 
     <template #footer>
@@ -87,7 +101,7 @@
   </AppModal>
   <TaskForm
     v-if="showQuickTask"
-    default-type="TASK_DAY"
+    :default-type="quickCreateType"
     allow-archive
     @close="showQuickTask = false"
     @save="handleQuickTask"
@@ -111,6 +125,7 @@ const branchesStore = useBranchesStore()
 const { confirm } = useConfirm()
 const nameTouched = ref(false)
 const showQuickTask = ref(false)
+const quickCreateType = ref<'HABIT' | 'TASK_DAY'>('TASK_DAY')
 const noteEditorRef = ref<{ flush?: () => void } | null>(null)
 let createFormHydrated = false
 
@@ -131,8 +146,32 @@ const taskIdsLinkedToOtherMilestones = computed(
 const activeTasks = computed(() =>
   tasksStore.tasks.filter((task) => isBoardLinkableTask(task))
 )
+const habitTasks = computed(() =>
+  activeTasks.value.filter((task) => task.type === 'HABIT')
+)
+const nonHabitTasks = computed(() =>
+  activeTasks.value.filter((task) => task.type !== 'HABIT')
+)
 const elsewhereIds = computed(() => [...taskIdsLinkedToOtherMilestones.value])
 const canSubmit = computed(() => form.name.trim().length > 0)
+
+const habitIdSet = computed(
+  () => new Set(habitTasks.value.map((task) => task.id))
+)
+const habitIds = computed(() =>
+  form.taskIds.filter((id) => habitIdSet.value.has(id))
+)
+const linkedTaskIds = computed(() =>
+  form.taskIds.filter((id) => !habitIdSet.value.has(id))
+)
+
+function setHabitIds(ids: string[]) {
+  form.taskIds = [...ids, ...linkedTaskIds.value]
+}
+
+function setLinkedTaskIds(ids: string[]) {
+  form.taskIds = [...habitIds.value, ...ids]
+}
 
 const form = reactive({
   name: '',
@@ -175,8 +214,15 @@ watch(
   { immediate: true }
 )
 
+function openQuickHabit() {
+  noteEditorRef.value?.flush?.()
+  quickCreateType.value = 'HABIT'
+  showQuickTask.value = true
+}
+
 function openQuickTask() {
   noteEditorRef.value?.flush?.()
+  quickCreateType.value = 'TASK_DAY'
   showQuickTask.value = true
 }
 
@@ -228,6 +274,27 @@ function handleQuickTask(data: TaskFormData) {
   display: flex;
   flex-direction: column;
   gap: var(--space-5);
+  min-width: 0;
+}
+
+.bind-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+
+  :deep(.app-form-field) {
+    gap: var(--space-2);
+  }
+
+  :deep(.task-picker),
+  :deep(.task-picker__trigger) {
+    width: 100%;
+  }
+
+  :deep(.task-picker__value) {
+    min-width: 0;
+  }
 }
 
 .visual-row {
@@ -235,6 +302,12 @@ function handleQuickTask(data: TaskFormData) {
   grid-template-columns: minmax(0, 1fr) 1px max-content;
   align-items: start;
   column-gap: var(--space-4);
+  min-width: 0;
+
+  > :first-child,
+  > :last-child {
+    min-width: 0;
+  }
 
   > :last-child {
     grid-column: 3;
@@ -262,6 +335,10 @@ function handleQuickTask(data: TaskFormData) {
 @media (max-width: 640px) {
   .board-form {
     gap: var(--space-3);
+  }
+
+  .bind-stack {
+    gap: var(--space-2);
   }
 
   .visual-row {
