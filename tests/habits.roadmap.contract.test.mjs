@@ -23,14 +23,16 @@ test('habits can be linked to milestones and show streak metrics', async () => {
   assert.match(store, /isHorizonTask\(task!\.type\)/)
 })
 
-test('roadmap page uses analytics widget shell and design tokens', async () => {
+test('roadmap page keeps public shell tokens and live/upcoming sections', async () => {
   const page = await read('pages/roadmap.vue')
   const publicNav = await read('components/base/PublicInfoPage.vue')
 
-  assert.match(page, /AnalyticsWidgetShell/)
   assert.match(page, /roadmap-page/)
+  assert.match(page, /roadmap-now/)
+  assert.match(page, /track-list/)
   assert.match(page, /var\(--space-/)
   assert.match(page, /var\(--color-accent\)/)
   assert.match(page, /layout:\s*false/)
+  assert.match(page, /Общий доступ/)
   assert.match(publicNav, /to="\/roadmap"/)
 })

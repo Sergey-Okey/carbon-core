@@ -31,9 +31,9 @@
         >
           Убрать фото
         </AppButton>
-        <div v-if="profileUserId" class="profile-id">
+        <div v-if="profileUserCode" class="profile-id">
           <span class="profile-id__label">ID</span>
-          <code class="profile-id__value" :title="profileUserId">{{ profileUserId }}</code>
+          <code class="profile-id__value" :title="profileUserCodeRaw">{{ profileUserCode }}</code>
           <AppButton
             type="button"
             variant="ghost"
@@ -456,12 +456,24 @@ onUnmounted(() => {
 
 const displayName = computed(() => form.name.trim() || userStore.displayName || 'Без имени')
 const displayEmail = computed(() => form.email.trim() || authStore.currentUser?.email || 'Не указан')
-const profileUserId = computed(() => authStore.currentUser?.id?.trim() || '')
+const profileUserCodeRaw = computed(() => {
+  const user = authStore.currentUser
+  const code = String(user?.code || '').trim()
+  if (/^\d{6,12}$/.test(code)) return code
+  const id = String(user?.id || '').trim()
+  if (/^\d{6,12}$/.test(id)) return id
+  return ''
+})
+const profileUserCode = computed(() =>
+  profileUserCodeRaw.value
+    ? profileUserCodeRaw.value.replace(/(\d{4})(?=\d)/g, '$1 ').trim()
+    : ''
+)
 
 async function copyProfileId() {
-  if (!profileUserId.value || !import.meta.client) return
+  if (!profileUserCodeRaw.value || !import.meta.client) return
   try {
-    await navigator.clipboard.writeText(profileUserId.value)
+    await navigator.clipboard.writeText(profileUserCodeRaw.value)
     success('ID скопирован')
   } catch {
     warning('Не удалось скопировать ID')
@@ -1239,6 +1251,8 @@ async function deleteAccount() {
   white-space: nowrap;
   color: var(--color-text-primary);
   font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
   font-size: var(--text-xs);
   line-height: var(--leading-tight);
 }

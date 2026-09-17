@@ -324,8 +324,8 @@ onUnmounted(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: var(--control-icon-size);
-  height: var(--control-icon-size);
+  width: var(--space-10);
+  height: var(--space-10);
   margin: 0;
   padding: 0;
   color: var(--color-text-muted);
@@ -333,16 +333,23 @@ onUnmounted(() => {
   border: none;
   border-radius: var(--radius-full);
   cursor: pointer;
-  transition: color var(--transition-standard);
+  transition:
+    color var(--transition-standard),
+    background var(--transition-standard),
+    transform var(--duration-fast) var(--ease-standard);
 
   &:hover {
     color: var(--color-text-primary);
-    background: transparent;
+    background: color-mix(in srgb, var(--color-accent) 8%, transparent);
+  }
+
+  &:active {
+    transform: scale(0.94);
   }
 
   &.active {
     color: var(--color-accent);
-    background: transparent;
+    background: color-mix(in srgb, var(--color-accent) 12%, transparent);
   }
 }
 

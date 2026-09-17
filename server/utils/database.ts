@@ -24,17 +24,27 @@ export function isDatabaseConfigured() {
   return Boolean(getDatabaseUrl())
 }
 
+export function resetDatabasePool() {
+  const ending = pool
+  pool = null
+  poolUrl = ''
+  void ending?.end().catch(() => undefined)
+}
+
 export function getDatabase(): SqlClient | null {
   const databaseUrl = getDatabaseUrl()
   if (!databaseUrl) return null
 
   if (!pool || poolUrl !== databaseUrl) {
-    void pool?.end()
+    resetDatabasePool()
     pool = new Pool({
       connectionString: databaseUrl,
       max: 10,
       idleTimeoutMillis: 30_000,
       connectionTimeoutMillis: 5_000,
+    })
+    pool.on('error', () => {
+      resetDatabasePool()
     })
     poolUrl = databaseUrl
   }
@@ -44,7 +54,25 @@ export function getDatabase(): SqlClient | null {
       (query, part, index) => query + part + (index < values.length ? `$${index + 1}` : ''),
       ''
     )
-    const result = await pool!.query(text, values)
-    return result.rows as Record<string, unknown>[]
+    try {
+      const result = await pool!.query(text, values)
+      return result.rows as Record<string, unknown>[]
+    } catch (error) {
+      const code =
+        typeof error === 'object' && error && 'code' in error
+          ? String((error as { code?: unknown }).code || '')
+          : ''
+      // Drop dead pool so the next call reconnects.
+      if (
+        code === 'ECONNREFUSED' ||
+        code === 'ETIMEDOUT' ||
+        code === '57P01' ||
+        code === '57P02' ||
+        code === '57P03'
+      ) {
+        resetDatabasePool()
+      }
+      throw error
+    }
   }
 }

@@ -4,6 +4,7 @@ import { getDatabase } from './database'
 export type FriendshipStatus = 'pending' | 'accepted' | 'blocked'
 export type PublicUser = {
   id: string
+  code: string
   name: string
   avatar: string
 }
@@ -22,8 +23,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function mapPublicUser(row: Record<string, unknown>): PublicUser {
+  const id = String(row.id || '')
+  const code = String(row.public_code || '').trim() || (/^\d{6,12}$/.test(id) ? id : '')
   return {
-    id: String(row.id || ''),
+    id,
+    code,
     name: String(row.name || 'Пользователь').slice(0, 80),
     avatar: String(row.avatar || ''),
   }
@@ -40,8 +44,8 @@ export function normalizeSearchQuery(raw: unknown) {
 }
 
 export function isValidUserIdParam(value: unknown): value is string {
-  // Cloud ids are `provider:subject` (e.g. google:…, local:…); local uuids stay alnum.
-  return typeof value === 'string' && /^[a-zA-Z0-9_.:-]{8,128}$/.test(value)
+  // Short digit codes (6–12), legacy provider:subject, and alnum device ids.
+  return typeof value === 'string' && /^(\d{6,12}|[a-zA-Z0-9_.:-]{8,128})$/.test(value)
 }
 
 async function ensureFriendTables(sql: NonNullable<ReturnType<typeof getDatabase>>) {
@@ -72,6 +76,8 @@ async function ensureFriendTables(sql: NonNullable<ReturnType<typeof getDatabase
     CREATE INDEX IF NOT EXISTS cof_friendships_addressee_idx
     ON cof_friendships (addressee_id, status)
   `
+  // Best-effort: public digit codes live on cof_users (created by auth schema).
+  await sql`ALTER TABLE cof_users ADD COLUMN IF NOT EXISTS public_code TEXT`.catch(() => [])
 }
 
 function friendshipId(a: string, b: string) {
@@ -89,11 +95,13 @@ function mapFriendship(
     requesterId === viewerId
       ? {
           id: addresseeId,
+          code: String(row.addressee_code || '').trim() || (/^\d{6,12}$/.test(addresseeId) ? addresseeId : ''),
           name: String(row.addressee_name || 'Пользователь'),
           avatar: String(row.addressee_avatar || ''),
         }
       : {
           id: requesterId,
+          code: String(row.requester_code || '').trim() || (/^\d{6,12}$/.test(requesterId) ? requesterId : ''),
           name: String(row.requester_name || 'Пользователь'),
           avatar: String(row.requester_avatar || ''),
         }
@@ -110,6 +118,7 @@ function mapFriendship(
     direction,
     user: {
       id: other.id,
+      code: other.code,
       name: other.name.slice(0, 80),
       avatar: other.avatar,
     },
@@ -132,30 +141,33 @@ export async function searchUsers(viewerId: string, rawQuery: unknown): Promise<
   const query = normalizeSearchQuery(rawQuery)
   if (query.length < 2) return []
 
+  const digitsOnly = query.replace(/\D/g, '')
   const looksLikeEmail = query.includes('@') && query.length <= 254
-  const looksLikeId = isValidUserIdParam(query)
+  const looksLikeCode = /^\d{6,12}$/.test(digitsOnly)
+  const looksLikeId = !looksLikeCode && isValidUserIdParam(query)
   const like = `%${escapeLikePattern(query)}%`
+  const idLookup = looksLikeCode ? digitsOnly : query
 
   const rows = looksLikeEmail
     ? await sql`
-        SELECT id, name, avatar
+        SELECT id, name, avatar, public_code
         FROM cof_users
         WHERE id <> ${viewerId}
           AND email_verified_at IS NOT NULL
           AND lower(email) = ${query.toLowerCase()}
         LIMIT 10
       `
-    : looksLikeId
+    : looksLikeCode || looksLikeId
       ? await sql`
-          SELECT id, name, avatar
+          SELECT id, name, avatar, public_code
           FROM cof_users
           WHERE id <> ${viewerId}
             AND email_verified_at IS NOT NULL
-            AND id = ${query}
+            AND (id = ${idLookup} OR public_code = ${idLookup})
           LIMIT 1
         `
       : await sql`
-          SELECT id, name, avatar
+          SELECT id, name, avatar, public_code
           FROM cof_users
           WHERE id <> ${viewerId}
             AND email_verified_at IS NOT NULL
@@ -182,8 +194,10 @@ export async function listFriendships(viewerId: string): Promise<FriendshipView[
       f.updated_at,
       req.name AS requester_name,
       req.avatar AS requester_avatar,
+      req.public_code AS requester_code,
       adr.name AS addressee_name,
-      adr.avatar AS addressee_avatar
+      adr.avatar AS addressee_avatar,
+      adr.public_code AS addressee_code
     FROM cof_friendships f
     INNER JOIN cof_users req ON req.id = f.requester_id
     INNER JOIN cof_users adr ON adr.id = f.addressee_id

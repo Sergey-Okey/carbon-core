@@ -161,7 +161,7 @@
               </span>
               <div class="person-copy">
                 <span>{{ user.name }}</span>
-                <em class="person-id" :title="user.id">{{ user.id }}</em>
+                <em class="person-id" :title="userCodeRaw(user)">{{ userCodeLabel(user) }}</em>
               </div>
               <AppButton type="button" variant="secondary" size="sm" @click="sendRequest(user.id)">
                 Добавить
@@ -173,7 +173,7 @@
               class="block-empty"
               size="sm"
               title="Никого не нашли"
-              description="Для email и ID нужен точный текст."
+              description="Для email и числового ID нужен точный текст."
               :icon="Search"
             />
             <EmptyState
@@ -181,7 +181,7 @@
               class="block-empty"
               size="sm"
               title="Найдите человека"
-              description="Имя, точный email или ID из профиля."
+              description="Имя, точный email или числовой ID из профиля."
               :icon="Search"
             />
           </template>
@@ -366,6 +366,19 @@ function initials(name: string) {
     .join('')
 }
 
+function userCodeRaw(user: { id: string; code?: string }) {
+  const code = String(user.code || '').trim()
+  if (/^\d{6,12}$/.test(code)) return code
+  const id = String(user.id || '').trim()
+  if (/^\d{6,12}$/.test(id)) return id
+  return ''
+}
+
+function userCodeLabel(user: { id: string; code?: string }) {
+  const raw = userCodeRaw(user)
+  return raw ? raw.replace(/(\d{4})(?=\d)/g, '$1 ').trim() : '—'
+}
+
 function openAuth() {
   void router.push('/auth')
 }
@@ -508,12 +521,17 @@ onMounted(() => {
   transition:
     border-color var(--transition-standard),
     background var(--transition-standard),
-    transform var(--transition-standard);
+    transform var(--duration-fast) var(--ease-standard),
+    box-shadow var(--transition-standard);
 
   &:hover,
   &:focus-visible {
     border-color: color-mix(in srgb, var(--board-mark, var(--color-accent)) 45%, transparent);
     background: color-mix(in srgb, var(--board-mark, var(--color-accent)) 8%, var(--color-surface-2));
+  }
+
+  &:active {
+    transform: scale(0.985);
   }
 
   &.active {
@@ -545,15 +563,15 @@ onMounted(() => {
   justify-content: center;
   width: var(--space-10);
   height: var(--space-10);
-  border-radius: var(--radius-md);
+  border-radius: max(0px, calc(var(--radius-lg) - var(--space-4)));
   background: color-mix(in srgb, var(--board-mark, var(--color-accent)) 16%, transparent);
   color: var(--board-mark, var(--color-accent));
 }
 
 .board-tile__signal {
   position: absolute;
-  top: var(--space-3);
-  right: var(--space-3);
+  top: var(--space-4);
+  right: var(--space-4);
   z-index: 1;
   display: inline-flex;
   color: color-mix(in srgb, var(--board-mark, var(--color-accent)) 75%, var(--color-text-muted));
@@ -580,6 +598,7 @@ onMounted(() => {
     @include meta-text;
     @include text-ellipsis;
     font-style: normal;
+    text-wrap: pretty;
   }
 }
 
@@ -623,16 +642,24 @@ onMounted(() => {
   border: var(--ui-border);
   border-radius: var(--radius-md);
   background: var(--color-surface-2);
+  transition:
+    border-color var(--transition-standard),
+    background var(--transition-standard);
+
+  &:hover {
+    border-color: color-mix(in srgb, var(--color-accent) 28%, var(--ui-border-color));
+    background: color-mix(in srgb, var(--color-accent) 4%, var(--color-surface-2));
+  }
 }
 
 .person-avatar {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: var(--space-9);
-  height: var(--space-9);
+  width: var(--space-10);
+  height: var(--space-10);
   overflow: hidden;
-  border-radius: var(--radius-md);
+  border-radius: max(0px, calc(var(--radius-md) - var(--space-2)));
   background: var(--color-surface-1);
   color: var(--color-text-secondary);
   font-size: var(--text-xs);
@@ -642,6 +669,8 @@ onMounted(() => {
     width: 100%;
     height: 100%;
     object-fit: cover;
+    outline: 1px solid color-mix(in srgb, var(--color-text-primary) 12%, transparent);
+    outline-offset: -1px;
   }
 }
 
@@ -668,6 +697,9 @@ onMounted(() => {
 
 .person-id {
   font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  color: var(--dim);
 }
 
 .person-actions {

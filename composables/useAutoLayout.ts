@@ -24,11 +24,10 @@ function snap(value: number, grid: number) {
 }
 
 function getNodeSize(node: Node) {
-  // Use compact card footprint only. Measured dimensions include expanded
-  // detail panels and inflate auto-layout spacing.
-  if (node.type === 'branch-node') return { width: 240, height: 88 }
-  if (node.type === 'milestone-node') return { width: 220, height: 84 }
-  return { width: 220, height: 84 }
+  // Compact card footprint — keep layout tight like a dense graph (Obsidian-style).
+  if (node.type === 'branch-node') return { width: 220, height: 88 }
+  if (node.type === 'milestone-node') return { width: 200, height: 84 }
+  return { width: 200, height: 84 }
 }
 
 function oppositeSide(side: HandleSide): HandleSide {
@@ -365,7 +364,7 @@ function layoutSingleNetwork(
     network.nodeIds.reduce((max, id) => {
       const node = byId.get(id)
       return node ? Math.max(max, nodeFlowSize(node)) : max
-    }, 0) + edgeGap
+    }, 0) + Math.max(8, edgeGap)
 
   const subtreeSpan = (id: string): number => {
     const cached = spanCache.get(id)
@@ -453,7 +452,8 @@ function layoutSingleNetwork(
     })
   }
 
-  resolveNodeOverlaps(network.nodeIds, byId, nodeSep, snapGrid, crossAxis)
+  resolveNodeOverlaps(network.nodeIds, byId, Math.max(6, nodeSep * 0.5), snapGrid, crossAxis)
+  compressRanks(network.nodeIds, byId, ranks, edgeGap, snapGrid, horizontal)
 
   const bounds = getComponentBounds(network.nodeIds, byId)
   if (Number.isFinite(bounds.minX)) {
@@ -461,6 +461,66 @@ function layoutSingleNetwork(
   }
 
   return flow
+}
+
+/** Pull rank columns/rows together until the visible gap matches edgeGap. */
+function compressRanks(
+  nodeIds: string[],
+  byId: Map<string, Node>,
+  ranks: Map<string, number>,
+  edgeGap: number,
+  snapGrid: number,
+  horizontal: boolean
+) {
+  const byRank = new Map<number, string[]>()
+  nodeIds.forEach((id) => {
+    const rank = ranks.get(id) ?? 0
+    const list = byRank.get(rank) || []
+    list.push(id)
+    byRank.set(rank, list)
+  })
+
+  const orderedRanks = [...byRank.keys()].sort((a, b) => a - b)
+  if (orderedRanks.length < 2) return
+
+  let prevMax = -Infinity
+  orderedRanks.forEach((rank, index) => {
+    const ids = byRank.get(rank) || []
+    let min = Infinity
+    let max = -Infinity
+    ids.forEach((id) => {
+      const node = byId.get(id)
+      if (!node) return
+      const size = getNodeSize(node)
+      if (horizontal) {
+        min = Math.min(min, node.position.x)
+        max = Math.max(max, node.position.x + size.width)
+      } else {
+        min = Math.min(min, node.position.y)
+        max = Math.max(max, node.position.y + size.height)
+      }
+    })
+    if (!Number.isFinite(min)) return
+
+    if (index === 0) {
+      prevMax = max
+      return
+    }
+
+    const target = prevMax + edgeGap
+    const delta = target - min
+    if (delta < -0.5) {
+      ids.forEach((id) => {
+        const node = byId.get(id)
+        if (!node) return
+        if (horizontal) node.position.x = snap(node.position.x + delta, snapGrid)
+        else node.position.y = snap(node.position.y + delta, snapGrid)
+      })
+      prevMax = max + delta
+    } else {
+      prevMax = max
+    }
+  })
 }
 
 function packNetworks(
@@ -472,19 +532,32 @@ function packNetworks(
   snapGrid: number
 ) {
   const ordered = [...networks].sort((a, b) => a.branchId.localeCompare(b.branchId))
+  // Dense cluster: left → right, wrap — short gaps like Obsidian local graph.
+  let cursorX = marginX
   let cursorY = marginY
+  let rowHeight = 0
+  const rowLimit = 1180
 
   ordered.forEach((network) => {
     const bounds = getComponentBounds(network.nodeIds, byId)
     if (!Number.isFinite(bounds.minX)) return
+    const width = bounds.maxX - bounds.minX
     const height = bounds.maxY - bounds.minY
+
+    if (cursorX > marginX && cursorX + width > rowLimit) {
+      cursorX = marginX
+      cursorY += rowHeight + componentGap
+      rowHeight = 0
+    }
+
     moveComponent(
       network.nodeIds,
       byId,
-      snap(marginX - bounds.minX, snapGrid),
+      snap(cursorX - bounds.minX, snapGrid),
       snap(cursorY - bounds.minY, snapGrid)
     )
-    cursorY += height + componentGap
+    cursorX += width + componentGap
+    rowHeight = Math.max(rowHeight, height)
   })
 }
 
@@ -501,12 +574,12 @@ export function useAutoLayout() {
   ): NetworkLayoutResult {
     if (nodes.length === 0) return { nodes: [], edges }
 
-    const snapGrid = options.snapGrid || 16
-    const nodeSep = options.nodeSep || 20
-    const edgeGap = options.edgeGap || options.rankSep || 40
-    const componentGap = options.componentGap || 36
-    const marginX = options.marginX || 36
-    const marginY = options.marginY || 36
+    const snapGrid = options.snapGrid || 4
+    const nodeSep = options.nodeSep || 12
+    const edgeGap = options.edgeGap || options.rankSep || 14
+    const componentGap = options.componentGap || 20
+    const marginX = options.marginX || 16
+    const marginY = options.marginY || 16
     const flow = flowFromDirection(direction)
 
     const layoutedNodes = nodes.map((node) => ({

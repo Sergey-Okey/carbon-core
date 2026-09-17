@@ -305,7 +305,7 @@ function showWelcomeRegistrationIfNeeded() {
   }
 }
 
-async function pushToCloud() {
+async function pushToCloud(attempt = 0) {
   if (accessStore.isDemo) {
     syncStatus.setState("local");
     browserLog.info("sync", "Skip sync: demo mode");
@@ -340,6 +340,11 @@ async function pushToCloud() {
     syncStatus.setState("synced");
     browserLog.info("sync", "Cloud sync completed");
   } catch {
+    if (attempt < 1 && navigator.onLine) {
+      browserLog.warn("sync", "Cloud sync retrying once");
+      await new Promise((resolve) => setTimeout(resolve, 1200));
+      return pushToCloud(attempt + 1);
+    }
     syncStatus.setState(navigator.onLine ? "error" : "offline");
     browserLog.error("sync", "Cloud sync failed", {
       online: navigator.onLine,

@@ -8,6 +8,8 @@ export type AuthProvider = OAuthProvider | 'local'
 
 export type OAuthProfile = {
   id: string
+  /** Digit-only public handle when known. */
+  code?: string
   email: string
   name: string
   avatar: string

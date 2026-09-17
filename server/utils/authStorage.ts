@@ -3,8 +3,42 @@ import type { OAuthProfile } from './oauth'
 import { getDatabase } from './database'
 
 export type AccountProfile = OAuthProfile & {
+  /** Digit-only public handle shown in profile / friends search. */
+  code: string
   bio: string
   createdAt: string
+}
+
+const PUBLIC_CODE_LENGTH = 8
+const LOCAL_ID_LENGTH = 8
+
+function createDigitCode(length: number) {
+  let out = String(randomInt(1, 10))
+  for (let index = 1; index < length; index += 1) {
+    out += String(randomInt(0, 10))
+  }
+  return out
+}
+
+async function allocateDigitCode(
+  sql: NonNullable<ReturnType<typeof getDatabase>>,
+  length: number,
+  column: 'id' | 'public_code' = 'public_code'
+) {
+  for (let attempt = 0; attempt < 12; attempt += 1) {
+    const code = createDigitCode(length)
+    const rows =
+      column === 'id'
+        ? await sql`SELECT 1 FROM cof_users WHERE id = ${code} LIMIT 1`
+        : await sql`SELECT 1 FROM cof_users WHERE public_code = ${code} LIMIT 1`
+    if (!rows.length) return code
+  }
+  throw createError({ statusCode: 503, statusMessage: 'Could not allocate user code' })
+}
+
+function friendshipHash(a: string, b: string) {
+  const [left, right] = a < b ? [a, b] : [b, a]
+  return createHash('sha256').update(`friend:${left}:${right}`).digest('hex').slice(0, 32)
 }
 
 export function isAuthDatabaseConfigured() {
@@ -34,10 +68,16 @@ async function ensureUsersTable(sql: NonNullable<ReturnType<typeof getDatabase>>
   await sql`ALTER TABLE cof_users ADD COLUMN IF NOT EXISTS terms_accepted_at TIMESTAMPTZ`
   await sql`ALTER TABLE cof_users ADD COLUMN IF NOT EXISTS terms_version TEXT`
   await sql`ALTER TABLE cof_users ADD COLUMN IF NOT EXISTS email_verified_at TIMESTAMPTZ`
+  await sql`ALTER TABLE cof_users ADD COLUMN IF NOT EXISTS public_code TEXT`
   await sql`
     CREATE UNIQUE INDEX IF NOT EXISTS cof_users_provider_identity
     ON cof_users(provider, provider_id)
     WHERE provider_id IS NOT NULL
+  `
+  await sql`
+    CREATE UNIQUE INDEX IF NOT EXISTS cof_users_public_code_uidx
+    ON cof_users(public_code)
+    WHERE public_code IS NOT NULL
   `
 }
 
@@ -126,7 +166,7 @@ export async function loginAccount(email: string, password: string) {
   await ensureUsersTable(sql)
 
   const rows = await sql`
-    SELECT id, email, password_hash, name, avatar, bio, provider, email_verified_at, created_at
+    SELECT id, email, password_hash, name, avatar, bio, provider, public_code, email_verified_at, created_at
     FROM cof_users
     WHERE email = ${email.trim().toLowerCase()}
     LIMIT 1
@@ -138,7 +178,11 @@ export async function loginAccount(email: string, password: string) {
   if (!row.email_verified_at) {
     throw createError({ statusCode: 403, statusMessage: 'Email verification is required' })
   }
-  return mapAccount(row)
+  const resolvedId = await resolveLegacyLocalUserId(sql, String(row.id))
+  if (resolvedId !== String(row.id)) {
+    return getAccountById(resolvedId)
+  }
+  return mapAccount(await ensureUserPublicCode(sql, row))
 }
 
 export async function createEmailVerificationCode(email: string) {
@@ -213,16 +257,18 @@ export async function verifyEmailCode(email: string, code: string) {
     await sql`DELETE FROM cof_pending_registrations WHERE email = ${normalizedEmail}`
     throw createError({ statusCode: 409, statusMessage: 'Email is already registered' })
   }
-  const id = `local:${randomBytes(16).toString('hex')}`
+  const id = await allocateDigitCode(sql, LOCAL_ID_LENGTH, 'id')
   const verified = await sql`
     INSERT INTO cof_users (
-      id, email, password_hash, name, phone, provider, terms_accepted_at, terms_version, email_verified_at
+      id, email, password_hash, name, phone, provider, public_code,
+      terms_accepted_at, terms_version, email_verified_at
     )
     VALUES (
       ${id}, ${normalizedEmail}, ${String(row.password_hash)}, ${String(row.name)},
-      ${String(row.phone || '')}, 'local', NOW(), ${String(row.terms_version)}, NOW()
+      ${String(row.phone || '')}, 'local', ${id},
+      NOW(), ${String(row.terms_version)}, NOW()
     )
-    RETURNING id, email, name, avatar, bio, phone, provider, created_at
+    RETURNING id, email, name, avatar, bio, phone, provider, public_code, created_at
   `
   await sql`DELETE FROM cof_pending_registrations WHERE email = ${normalizedEmail}`
   return mapAccount(verified[0])
@@ -321,9 +367,9 @@ export async function upsertOAuthAccount(profile: OAuthProfile, termsVersion = '
         email_verified_at = COALESCE(email_verified_at, NOW()),
         updated_at = NOW()
       WHERE id = ${String(byProvider[0].id)}
-      RETURNING id, email, name, avatar, bio, provider, created_at
+      RETURNING id, email, name, avatar, bio, provider, public_code, created_at
     `
-    return { user: mapAccount(rows[0] as Record<string, unknown>), created: false }
+    return { user: mapAccount(await ensureUserPublicCode(sql, rows[0] as Record<string, unknown>)), created: false }
   }
 
   // Same email already registered (e.g. local password account) — sign into it instead of failing UNIQUE(email).
@@ -339,24 +385,27 @@ export async function upsertOAuthAccount(profile: OAuthProfile, termsVersion = '
         email_verified_at = COALESCE(email_verified_at, NOW()),
         updated_at = NOW()
       WHERE id = ${String(byEmail[0].id)}
-      RETURNING id, email, name, avatar, bio, provider, created_at
+      RETURNING id, email, name, avatar, bio, provider, public_code, created_at
     `
-    return { user: mapAccount(rows[0] as Record<string, unknown>), created: false }
+    return { user: mapAccount(await ensureUserPublicCode(sql, rows[0] as Record<string, unknown>)), created: false }
   }
 
   if (termsVersion !== '2026-06-07') {
     throw createError({ statusCode: 403, statusMessage: 'Terms consent is required' })
   }
 
+  const id = await allocateDigitCode(sql, LOCAL_ID_LENGTH, 'id')
+  const publicCode = id
   const rows = await sql`
     INSERT INTO cof_users (
-      id, email, name, avatar, provider, provider_id, terms_accepted_at, terms_version, email_verified_at
+      id, email, name, avatar, provider, provider_id, public_code,
+      terms_accepted_at, terms_version, email_verified_at
     )
     VALUES (
-      ${profile.id}, ${email}, ${profile.name}, ${profile.avatar},
-      ${profile.provider}, ${providerId}, NOW(), ${termsVersion}, NOW()
+      ${id}, ${email}, ${profile.name}, ${profile.avatar},
+      ${profile.provider}, ${providerId}, ${publicCode}, NOW(), ${termsVersion}, NOW()
     )
-    RETURNING id, email, name, avatar, bio, provider, created_at
+    RETURNING id, email, name, avatar, bio, provider, public_code, created_at
   `
   return { user: mapAccount(rows[0] as Record<string, unknown>), created: true }
 }
@@ -366,15 +415,16 @@ export async function getAccountById(id: string) {
   if (!sql) throw createError({ statusCode: 503, statusMessage: 'Account database is not configured' })
   await ensureUsersTable(sql)
 
+  const resolvedId = await resolveLegacyLocalUserId(sql, id)
   const rows = await sql`
-    SELECT id, email, name, avatar, bio, provider, created_at
+    SELECT id, email, name, avatar, bio, provider, public_code, created_at
     FROM cof_users
-    WHERE id = ${id}
+    WHERE id = ${resolvedId}
     LIMIT 1
   `
   const row = rows[0] as Record<string, unknown> | undefined
   if (!row) throw createError({ statusCode: 404, statusMessage: 'Account not found' })
-  return mapAccount(row)
+  return mapAccount(await ensureUserPublicCode(sql, row))
 }
 export async function updateAccount(
   id: string,
@@ -384,7 +434,7 @@ export async function updateAccount(
   if (!sql) throw createError({ statusCode: 503, statusMessage: 'Account database is not configured' })
   await ensureUsersTable(sql)
   const currentRows = await sql`
-    SELECT id, email, name, avatar, bio, provider, created_at FROM cof_users WHERE id = ${id} LIMIT 1
+    SELECT id, email, name, avatar, bio, provider, public_code, created_at FROM cof_users WHERE id = ${id} LIMIT 1
   `
   const current = currentRows[0] as Record<string, unknown> | undefined
   if (!current) throw createError({ statusCode: 404, statusMessage: 'Account not found' })
@@ -398,9 +448,9 @@ export async function updateAccount(
       UPDATE cof_users
       SET email = ${email}, name = ${name}, avatar = ${avatar}, bio = ${bio}, updated_at = NOW()
       WHERE id = ${id}
-      RETURNING id, email, name, avatar, bio, provider, created_at
+      RETURNING id, email, name, avatar, bio, provider, public_code, created_at
     `
-    return mapAccount(rows[0])
+    return mapAccount(await ensureUserPublicCode(sql, rows[0] as Record<string, unknown>))
   } catch {
     throw createError({ statusCode: 409, statusMessage: 'Email is already in use' })
   }
@@ -440,8 +490,11 @@ function verifyPassword(password: string, stored: string) {
 }
 
 function mapAccount(row: Record<string, unknown>): AccountProfile {
+  const id = String(row.id)
+  const code = String(row.public_code || '').trim() || (/^\d{6,10}$/.test(id) ? id : '')
   return {
-    id: String(row.id),
+    id,
+    code,
     email: String(row.email),
     name: String(row.name),
     avatar: String(row.avatar || ''),
@@ -449,4 +502,98 @@ function mapAccount(row: Record<string, unknown>): AccountProfile {
     provider: String(row.provider) as AccountProfile['provider'],
     createdAt: new Date(String(row.created_at)).toISOString(),
   }
+}
+
+async function ensureUserPublicCode(
+  sql: NonNullable<ReturnType<typeof getDatabase>>,
+  row: Record<string, unknown>
+) {
+  const existing = String(row.public_code || '').trim()
+  // Keep short digit codes; refresh legacy long ones (e.g. 16-digit).
+  if (/^\d{6,10}$/.test(existing)) return row
+  const id = String(row.id)
+  const code = /^\d{6,10}$/.test(id)
+    ? id
+    : await allocateDigitCode(sql, PUBLIC_CODE_LENGTH, 'public_code')
+  await sql`UPDATE cof_users SET public_code = ${code}, updated_at = NOW() WHERE id = ${id}`
+  return { ...row, public_code: code }
+}
+
+async function rewriteUserReferences(
+  sql: NonNullable<ReturnType<typeof getDatabase>>,
+  oldId: string,
+  newId: string
+) {
+  await sql`UPDATE cof_sync_state SET user_id = ${newId} WHERE user_id = ${oldId}`
+  await sql`UPDATE cof_user_backups SET user_id = ${newId} WHERE user_id = ${oldId}`
+  await sql`UPDATE cof_shared_boards SET owner_id = ${newId} WHERE owner_id = ${oldId}`
+  await sql`UPDATE cof_shared_board_members SET user_id = ${newId} WHERE user_id = ${oldId}`
+  await sql`UPDATE cof_board_presence SET user_id = ${newId} WHERE user_id = ${oldId}`
+  await sql`UPDATE cof_password_reset_tokens SET user_id = ${newId} WHERE user_id = ${oldId}`
+
+  const friendships = await sql`
+    SELECT id, requester_id, addressee_id, status, created_at, updated_at
+    FROM cof_friendships
+    WHERE requester_id = ${oldId} OR addressee_id = ${oldId}
+  `
+  for (const row of friendships) {
+    const requester = String(row.requester_id) === oldId ? newId : String(row.requester_id)
+    const addressee = String(row.addressee_id) === oldId ? newId : String(row.addressee_id)
+    const nextId = friendshipHash(requester, addressee)
+    const prevId = String(row.id)
+    if (prevId === nextId && requester === String(row.requester_id) && addressee === String(row.addressee_id)) {
+      continue
+    }
+    await sql`DELETE FROM cof_friendships WHERE id = ${prevId}`
+    await sql`
+      INSERT INTO cof_friendships (id, requester_id, addressee_id, status, created_at, updated_at)
+      VALUES (
+        ${nextId}, ${requester}, ${addressee}, ${String(row.status)},
+        ${row.created_at as string}, ${row.updated_at as string}
+      )
+      ON CONFLICT (id) DO UPDATE SET
+        requester_id = EXCLUDED.requester_id,
+        addressee_id = EXCLUDED.addressee_id,
+        status = EXCLUDED.status,
+        updated_at = NOW()
+    `
+  }
+}
+
+/** Rewrite legacy `local:hex` primary keys to digit-only ids once. */
+async function resolveLegacyLocalUserId(
+  sql: NonNullable<ReturnType<typeof getDatabase>>,
+  id: string
+) {
+  if (!id.startsWith('local:')) return id
+
+  const existing = await sql`
+    SELECT id, email, name, avatar, bio, provider, public_code, created_at
+    FROM cof_users
+    WHERE id = ${id}
+    LIMIT 1
+  `
+  const row = existing[0] as Record<string, unknown> | undefined
+  if (!row) return id
+
+  const newId = await allocateDigitCode(sql, LOCAL_ID_LENGTH, 'id')
+  const email = String(row.email)
+  const parkedEmail = `${email}.__mig__.${Date.now()}`
+
+  // Park email so the new row can keep the real address (UNIQUE).
+  await sql`UPDATE cof_users SET email = ${parkedEmail}, updated_at = NOW() WHERE id = ${id}`
+  await sql`
+    INSERT INTO cof_users (
+      id, email, password_hash, name, avatar, bio, phone, provider, provider_id,
+      public_code, terms_accepted_at, terms_version, email_verified_at, created_at, updated_at
+    )
+    SELECT
+      ${newId}, ${email}, password_hash, name, avatar, bio, phone, provider, provider_id,
+      ${newId}, terms_accepted_at, terms_version, email_verified_at, created_at, NOW()
+    FROM cof_users
+    WHERE id = ${id}
+  `
+  await rewriteUserReferences(sql, id, newId)
+  await sql`DELETE FROM cof_users WHERE id = ${id}`
+  return newId
 }

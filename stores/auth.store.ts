@@ -11,6 +11,8 @@ import { browserLog } from '~/utils/browserLog'
 
 export interface User {
   id: string
+  /** Digit-only public handle for profile / friends. */
+  code?: string
   email: string
   password: string
   name: string

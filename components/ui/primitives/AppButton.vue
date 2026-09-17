@@ -59,11 +59,16 @@ const isDisabled = computed(() => props.disabled || props.loading)
     background var(--transition-standard),
     border-color var(--transition-standard),
     color var(--transition-standard),
-    opacity var(--transition-standard);
+    opacity var(--transition-standard),
+    transform var(--duration-fast) var(--ease-standard);
 
   &:focus-visible {
     outline: 2px solid color-mix(in srgb, var(--color-accent) 40%, transparent);
     outline-offset: 2px;
+  }
+
+  &:active:not(:disabled):not([data-disabled]):not([data-loading]) {
+    transform: scale(0.96);
   }
 
   &:disabled,

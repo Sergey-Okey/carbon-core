@@ -17,7 +17,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 export function isValidUserId(value: unknown): value is string {
-  return typeof value === 'string' && value.length >= 16 && value.length <= 128
+  return (
+    typeof value === 'string' &&
+    value.length >= 8 &&
+    value.length <= 128 &&
+    /^[a-zA-Z0-9_.:-]+$/.test(value)
+  )
 }
 
 export function parseSyncPayload(value: unknown): SyncPayload {

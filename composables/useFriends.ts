@@ -3,6 +3,7 @@ import { upgradeAvatarUrl } from '~/utils/avatarUrl'
 
 export type PublicUser = {
   id: string
+  code?: string
   name: string
   avatar: string
 }

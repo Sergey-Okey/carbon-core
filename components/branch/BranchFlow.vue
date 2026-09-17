@@ -88,8 +88,8 @@
       :node-types="nodeTypes"
       :default-edge-options="defaultEdgeOptions"
       :default-viewport="{ zoom: 1, x: 0, y: 0 }"
-      :snap-to-grid="true"
-      :snap-grid="[20, 20]"
+      :snap-to-grid="false"
+      :snap-grid="[1, 1]"
       :connection-mode="ConnectionMode.Loose"
       connection-line-type="default"
       :pan-on-drag="[0, 1, 2]"
@@ -98,7 +98,7 @@
       :multi-selection-key-code="['Control', 'Meta', 'Shift']"
       :zoom-on-scroll="true"
       :connection-radius="72"
-      :node-drag-threshold="8"
+      :node-drag-threshold="4"
       :nodes-connectable="true"
       :fit-view-on-init="false"
       :nodes-draggable="true"
@@ -859,9 +859,10 @@ function alignLayoutSmart() {
   if (branchesStore.branches.length === 0) return
 
   const density = {
-    compact: { nodeSep: 16, rankSep: 36, componentGap: 28 },
-    normal: { nodeSep: 24, rankSep: 48, componentGap: 40 },
-    wide: { nodeSep: 32, rankSep: 64, componentGap: 52 },
+    // Obsidian-like: short edges, cards almost touching.
+    compact: { nodeSep: 10, rankSep: 12, componentGap: 16 },
+    normal: { nodeSep: 14, rankSep: 16, componentGap: 22 },
+    wide: { nodeSep: 20, rankSep: 24, componentGap: 32 },
   }[settingsStore.boardLayoutDensity]
 
   isAutoLayoutAnimating.value = true
@@ -878,9 +879,9 @@ function alignLayoutSmart() {
     {
       rankSep: density.rankSep,
       nodeSep: density.nodeSep,
-      marginX: Math.max(28, Math.min(72, uiStore.panelWidth * 0.28 + 16)),
-      marginY: 28,
-      snapGrid: 16,
+      marginX: Math.max(12, Math.min(40, uiStore.panelWidth * 0.18 + 8)),
+      marginY: 16,
+      snapGrid: 4,
       edgeGap: density.rankSep,
       componentGap: density.componentGap,
     }
@@ -1461,25 +1462,31 @@ watch(
   h3 {
     font-size: var(--text-lg);
     font-weight: var(--weight-semibold);
+    text-wrap: balance;
   }
 
   p {
     color: var(--color-text-secondary);
     font-size: var(--text-sm);
     line-height: var(--leading-normal);
+    text-wrap: pretty;
   }
 }
 
 .board-first-steps__dismiss {
   flex: 0 0 auto;
+  min-height: var(--space-10);
   margin: 0;
-  padding: var(--space-1) var(--space-2);
+  padding: var(--space-2) var(--space-3);
   border: none;
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--color-text-secondary);
   font-size: var(--text-xs);
   cursor: pointer;
+  transition:
+    color var(--transition-standard),
+    background var(--transition-standard);
 
   &:hover,
   &:focus-visible {
@@ -1495,6 +1502,7 @@ watch(
 }
 
 .board-coach {
+  @include nest-shell(var(--radius-md), var(--space-4));
   display: grid;
   align-content: start;
   gap: var(--space-3);
@@ -1502,12 +1510,12 @@ watch(
   min-height: 100%;
   padding: var(--space-4);
   border: var(--ui-border);
-  border-radius: var(--radius-md);
   background: var(--color-surface-1);
   transition:
     border-color var(--transition-standard),
     box-shadow var(--transition-standard),
-    background var(--transition-standard);
+    background var(--transition-standard),
+    transform var(--duration-fast) var(--ease-standard);
 
   &.active {
     border-color: color-mix(in srgb, var(--color-accent) 40%, var(--ui-border-color));
@@ -1516,6 +1524,11 @@ watch(
 
   &.done {
     background: color-mix(in srgb, var(--color-success, #3ecf8e) 8%, var(--color-surface-1));
+  }
+
+  &.pulse {
+    border-color: color-mix(in srgb, var(--color-accent) 55%, var(--ui-border-color));
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-accent) 22%, transparent);
   }
 
   h4,
@@ -1535,6 +1548,7 @@ watch(
     color: var(--color-text-secondary);
     font-size: var(--text-xs);
     line-height: var(--leading-normal);
+    text-wrap: pretty;
   }
 }
 
@@ -1546,12 +1560,12 @@ watch(
 }
 
 .board-coach__icon {
+  @include nest-item;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
-  border-radius: var(--radius-sm);
+  width: var(--space-10);
+  height: var(--space-10);
   background: color-mix(in srgb, var(--color-accent) 12%, transparent);
   color: var(--color-accent);
 }
@@ -1560,6 +1574,7 @@ watch(
 .board-coach__badge {
   font-size: var(--text-xs);
   font-weight: var(--weight-medium);
+  font-variant-numeric: tabular-nums;
   color: var(--color-text-muted);
 }
 
@@ -1574,14 +1589,16 @@ watch(
 }
 
 .board-coach__hint {
+  min-height: var(--space-8);
   margin: 0;
-  padding: 0;
+  padding: var(--space-1) 0;
   border: none;
   background: transparent;
   color: var(--color-text-secondary);
   font-size: var(--text-xs);
   text-align: left;
   cursor: pointer;
+  transition: color var(--transition-standard);
 
   &:hover,
   &:focus-visible {
@@ -1596,6 +1613,7 @@ watch(
   gap: var(--space-3);
   color: var(--color-text-muted);
   font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
 }
 
 .board-first-steps__progress {

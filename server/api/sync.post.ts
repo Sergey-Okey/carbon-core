@@ -4,6 +4,8 @@ import { writeSyncState } from '../utils/syncStorage'
 import { isAuthDatabaseConfigured } from '../utils/authStorage'
 import { readOAuthSession } from '../utils/oauth'
 import { enforceRateLimit } from '../utils/rateLimit'
+import { ensureAllSchemas } from '../utils/ensureSchema'
+import { isDatabaseConfigured } from '../utils/database'
 
 export default defineEventHandler(async (event) => {
   const session = readOAuthSession(event)
@@ -11,6 +13,14 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 401, statusMessage: 'Authentication required' })
   }
   enforceRateLimit(event, `sync:write:${session?.id || 'anon'}`, 45, 60_000)
+
+  if (isDatabaseConfigured()) {
+    try {
+      await ensureAllSchemas()
+    } catch {
+      // writeSyncState will surface a clear 503 if the DB is down
+    }
+  }
 
   let payload
   try {

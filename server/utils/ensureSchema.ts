@@ -107,5 +107,21 @@ export async function ensureAllSchemas() {
     ON cof_board_presence (board_id, last_seen DESC)
   `
 
+  // Public digit codes for profile / friends search (auth module also ensures this).
+  await sql`
+    DO $$
+    BEGIN
+      IF EXISTS (
+        SELECT 1 FROM information_schema.tables
+        WHERE table_schema = 'public' AND table_name = 'cof_users'
+      ) THEN
+        ALTER TABLE cof_users ADD COLUMN IF NOT EXISTS public_code TEXT;
+        CREATE UNIQUE INDEX IF NOT EXISTS cof_users_public_code_uidx
+          ON cof_users(public_code)
+          WHERE public_code IS NOT NULL;
+      END IF;
+    END $$;
+  `
+
   return { ok: true as const, reason: 'ready' as const }
 }

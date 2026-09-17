@@ -3,7 +3,7 @@
     <div class="roadmap-bg" aria-hidden="true">
       <div class="roadmap-bg__glow roadmap-bg__glow--a" />
       <div class="roadmap-bg__glow roadmap-bg__glow--b" />
-      <div class="roadmap-bg__grid" />
+      <div class="roadmap-bg__noise" />
     </div>
 
     <nav class="roadmap-nav" aria-label="Публичные страницы">
@@ -18,54 +18,92 @@
     </nav>
 
     <header class="roadmap-hero page-enter-stack">
-      <p class="roadmap-hero__eyebrow">Product direction</p>
-      <h1 class="roadmap-hero__title">Roadmap Core of Life</h1>
+      <p class="roadmap-hero__eyebrow">Product direction · 2026</p>
+      <h1 class="roadmap-hero__title">Что уже в Core of Life и что дальше</h1>
       <p class="roadmap-hero__lead">
-        Карта развития продукта в языке аналитики: фокус, серии, ясность доски и спокойный
-        интерфейс на одних токенах.
+        Одна карта фокуса: доски, задачи, привычки, Pomodoro и облачная синхронизация —
+        без шума и без лишних экранов.
       </p>
-      <div class="roadmap-hero__meta">
-        <span class="status-chip is-live">{{ liveCount }} в продукте</span>
-        <span class="status-chip is-progress">{{ progressCount }} в работе</span>
-        <span class="status-chip is-planned">{{ plannedCount }} в плане</span>
+      <div class="roadmap-hero__meta" role="list">
+        <span class="status-chip is-live" role="listitem">{{ liveCount }} в продукте</span>
+        <span class="status-chip is-progress" role="listitem">{{ progressCount }} в работе</span>
+        <span class="status-chip is-planned" role="listitem">{{ plannedCount }} в плане</span>
       </div>
     </header>
 
-    <section class="roadmap-grid page-enter-stack" aria-label="Дорожная карта">
-      <AnalyticsWidgetShell
-        v-for="(item, index) in roadmapItems"
-        :key="item.id"
-        :title="item.title"
-        :subtitle="item.subtitle"
-        :icon="item.icon"
-        :span="item.span"
-        :enter="item.enter"
-        :draggable="false"
-        :style="{ '--enter-i': index }"
-      >
-        <template #aside>
-          <span class="status-chip" :class="`is-${item.status}`">{{ statusLabel(item.status) }}</span>
-        </template>
-
-        <div class="roadmap-card">
-          <p class="roadmap-card__text">{{ item.body }}</p>
-          <ul class="roadmap-card__points">
-            <li v-for="point in item.points" :key="point">
-              <span class="roadmap-card__dot" aria-hidden="true" />
-              <span>{{ point }}</span>
-            </li>
-          </ul>
-          <div class="roadmap-card__bar" role="img" :aria-label="`Готовность ${item.progress}%`">
-            <i :style="{ width: `${item.progress}%` }" />
+    <section class="roadmap-now page-enter-stack" aria-label="Сейчас в продукте">
+      <div class="roadmap-now__head">
+        <h2>Сейчас</h2>
+        <p>База, на которой уже можно жить каждый день.</p>
+      </div>
+      <div class="roadmap-now__grid">
+        <article
+          v-for="(item, index) in liveItems"
+          :key="item.id"
+          class="now-card"
+          :style="{ '--enter-i': index }"
+        >
+          <div class="now-card__icon" aria-hidden="true">
+            <component :is="item.icon" :size="18" />
           </div>
-        </div>
-      </AnalyticsWidgetShell>
+          <div class="now-card__body">
+            <h3>{{ item.title }}</h3>
+            <p>{{ item.body }}</p>
+          </div>
+          <span class="status-chip is-live">В продукте</span>
+        </article>
+      </div>
+    </section>
+
+    <section class="roadmap-track page-enter-stack" aria-label="Дорожная карта">
+      <div class="roadmap-track__head">
+        <h2>Дальше</h2>
+        <p>Приоритеты по мере готовности — без обещаний сроков.</p>
+      </div>
+
+      <ol class="track-list">
+        <li
+          v-for="(item, index) in upcomingItems"
+          :key="item.id"
+          class="track-item"
+          :class="`is-${item.status}`"
+          :style="{ '--enter-i': index }"
+        >
+          <div class="track-item__rail" aria-hidden="true">
+            <span class="track-item__dot" />
+          </div>
+          <div class="track-item__card">
+            <div class="track-item__top">
+              <div class="track-item__title-row">
+                <span class="track-item__icon" aria-hidden="true">
+                  <component :is="item.icon" :size="16" />
+                </span>
+                <h3>{{ item.title }}</h3>
+              </div>
+              <span class="status-chip" :class="`is-${item.status}`">
+                {{ statusLabel(item.status) }}
+              </span>
+            </div>
+            <p class="track-item__body">{{ item.body }}</p>
+            <ul class="track-item__points">
+              <li v-for="point in item.points" :key="point">{{ point }}</li>
+            </ul>
+            <div
+              class="track-item__bar"
+              role="img"
+              :aria-label="`Готовность ${item.progress}%`"
+            >
+              <i :style="{ width: `${item.progress}%` }" />
+            </div>
+          </div>
+        </li>
+      </ol>
     </section>
 
     <footer class="roadmap-foot">
       <div class="roadmap-foot__copy">
-        <strong>Аналитика — ориентир UI</strong>
-        <p>Виджеты, сетка и статусные чипы используют те же токены, что и рабочее приложение.</p>
+        <strong>Прозрачный план</strong>
+        <p>Обновляем roadmap вместе с релизом. Запросы и баги — через поддержку.</p>
       </div>
       <div class="roadmap-foot__actions">
         <NuxtLink class="roadmap-btn roadmap-btn--primary" to="/onboarding">К onboarding</NuxtLink>
@@ -79,23 +117,23 @@
 import type { Component } from 'vue'
 import {
   LayoutGrid,
-  Tags,
   Flame,
   Timer,
-  Sparkles,
   BarChart2,
-  Map,
   Layers3,
+  RadioTower,
+  Tags,
+  Sparkles,
+  Share2,
+  ShieldCheck,
 } from 'lucide-vue-next'
-import AnalyticsWidgetShell from '~/components/analytics/AnalyticsWidgetShell.vue'
-import type { WidgetEnterMotion } from '~/components/analytics/AnalyticsWidgetShell.vue'
 
 definePageMeta({ layout: false })
 
 useSeoMeta({
   title: 'Roadmap — Core of Life',
   description:
-    'Дорожная карта Core of Life: доски, привычки, архив, аналитика и публичные страницы продукта.',
+    'Дорожная карта Core of Life: доски, привычки, друзья, общая работа и облачная синхронизация.',
   robots: 'index, follow',
 })
 
@@ -114,125 +152,109 @@ type RoadmapStatus = 'live' | 'progress' | 'planned'
 type RoadmapItem = {
   id: string
   title: string
-  subtitle: string
   body: string
-  points: string[]
+  points?: string[]
   status: RoadmapStatus
   progress: number
-  span: 4 | 8
-  enter: WidgetEnterMotion
   icon: Component
 }
 
-const roadmapItems: RoadmapItem[] = [
+const liveItems: RoadmapItem[] = [
   {
     id: 'board',
-    title: 'Доска и связи',
-    subtitle: 'Ветки, этапы, хендлы',
-    body: 'Свободное создание этапов, компактный автолейаут и связи, которые можно собрать вручную.',
-    points: [
-      'Этапы без обязательного выделения ветки',
-      'Связь этапов с переносом между ветками',
-      'Экспорт PNG с маркерами и выделением',
-    ],
+    title: 'Доски и связи',
+    body: 'Несколько досок, ветки, этапы, автолейаут и PNG-экспорт.',
     status: 'live',
-    progress: 86,
-    span: 8,
-    enter: 'fade-up',
+    progress: 100,
     icon: LayoutGrid,
   },
   {
     id: 'habits',
-    title: 'Привычки на этапах',
-    subtitle: 'Стрик вместо прогресс-бара',
-    body: 'Привязка привычек к этапам: выполнения и текущая серия прямо на карточке.',
-    points: ['Выбор привычек в пикере этапа', 'Счётчик выполнений и streak', 'Задачи и привычки раздельно в деталях'],
+    title: 'Привычки и горизонты',
+    body: 'Слоты дня/недели/месяца/года, streak и архив без шума.',
     status: 'live',
-    progress: 92,
-    span: 4,
-    enter: 'bounce-in',
+    progress: 100,
     icon: Flame,
-  },
-  {
-    id: 'archive',
-    title: 'Архив и удалённые',
-    subtitle: 'Горизонты без шума',
-    body: 'Архив для задач вне слотов, восстановление удалённых в течение трёх дней.',
-    points: ['Нельзя выполнить в архиве', 'Привязка архивных задач к этапам', 'Корзина с TTL 3 дня'],
-    status: 'live',
-    progress: 88,
-    span: 4,
-    enter: 'scale-pop',
-    icon: Layers3,
   },
   {
     id: 'focus',
     title: 'Pomodoro',
-    subtitle: 'Сессия с задачей',
-    body: 'Таймер с привязкой к задаче из горизонтов и своими длительностями работы и пауз.',
-    points: ['Выбор задачи сессии', 'Сохранение длительностей', 'Только горизонты, без архива'],
+    body: 'Сессия с задачей, свои длительности и счётчик дня.',
     status: 'live',
-    progress: 90,
-    span: 4,
-    enter: 'spin-soft',
+    progress: 100,
     icon: Timer,
   },
   {
     id: 'analytics',
     title: 'Аналитика',
-    subtitle: 'Ориентир визуального языка',
-    body: 'Сетка виджетов, тренды, тепловая карта и привычки — эталон плотности и движения UI.',
-    points: ['Единые shell-виджеты', 'Токены цвета и радиусов', 'Enter-анимации без шума'],
+    body: 'Виджеты активности, тепловая карта, категории и баланс.',
     status: 'live',
-    progress: 95,
-    span: 4,
-    enter: 'expand-blur',
+    progress: 100,
     icon: BarChart2,
   },
   {
-    id: 'boards-tabs',
-    title: 'Несколько досок',
-    subtitle: 'Вкладки пространств',
-    body: 'Отдельные доски как вкладки: создание, переключение и изоляция сетей ветвей.',
-    points: ['Интерфейс вкладок', 'Создание новой доски', 'Изоляция данных доски'],
-    status: 'planned',
-    progress: 18,
-    span: 4,
-    enter: 'slide-left',
-    icon: Map,
+    id: 'cloud',
+    title: 'Облачный аккаунт',
+    body: 'Вход, числовой ID, синхронизация workspace между устройствами.',
+    status: 'live',
+    progress: 100,
+    icon: ShieldCheck,
+  },
+  {
+    id: 'share',
+    title: 'Общий доступ',
+    body: 'Друзья, приглашения и совместные доски по коду.',
+    status: 'live',
+    progress: 100,
+    icon: RadioTower,
+  },
+]
+
+const upcomingItems: RoadmapItem[] = [
+  {
+    id: 'collab-rights',
+    title: 'Права на общих досках',
+    body: 'Роли владельца и участника заметнее: кто правит, кто только смотрит.',
+    points: ['Явные роли в UI', 'Безопасное удаление / выход', 'Присутствие на доске'],
+    status: 'progress',
+    progress: 62,
+    icon: Share2,
   },
   {
     id: 'tags',
-    title: 'Теги и фильтры',
-    subtitle: 'Синхрон настроек',
-    body: 'Теги из настроек сразу доступны в фильтрах; дальше — более выразительная аналитика тегов.',
-    points: ['Живое обновление фильтров', 'Цвет и ветка тега', 'Глубже в аналитике'],
+    title: 'Теги глубже',
+    body: 'Теги уже живут в фильтрах — усиливаем аналитику и быстрые срезы.',
+    points: ['Цвет и ветка тега', 'Фильтры без лагов', 'Виджет тегов в аналитике'],
     status: 'progress',
-    progress: 64,
-    span: 4,
-    enter: 'wipe-up',
+    progress: 58,
     icon: Tags,
   },
   {
-    id: 'public',
-    title: 'Onboarding и Roadmap',
-    subtitle: 'Публичный контур',
-    body: 'Отдельные страницы вне основного shell: знакомство с продуктом и прозрачный план развития.',
-    points: ['Эта страница как концепт', 'Onboarding без app-chrome', 'Единые токены с аналитикой'],
+    id: 'archive',
+    title: 'Архив и корзина',
+    body: 'Дожимаем сценарии восстановления и привязку архивных задач к этапам.',
+    points: ['TTL корзины 3 дня', 'Архив без выполнения', 'Связь с этапами'],
     status: 'progress',
-    progress: 55,
-    span: 8,
-    enter: 'slide-right',
+    progress: 74,
+    icon: Layers3,
+  },
+  {
+    id: 'agent',
+    title: 'Агент на доске',
+    body: 'Подсказки и правки карты через агента — спокойно и по делу.',
+    points: ['Контекст активной доски', 'Безопасное применение', 'Короткие ответы'],
+    status: 'planned',
+    progress: 22,
     icon: Sparkles,
   },
 ]
 
-const liveCount = computed(() => roadmapItems.filter((item) => item.status === 'live').length)
+const liveCount = computed(() => liveItems.length)
 const progressCount = computed(
-  () => roadmapItems.filter((item) => item.status === 'progress').length
+  () => upcomingItems.filter((item) => item.status === 'progress').length
 )
 const plannedCount = computed(
-  () => roadmapItems.filter((item) => item.status === 'planned').length
+  () => upcomingItems.filter((item) => item.status === 'planned').length
 )
 
 function statusLabel(status: RoadmapStatus) {
@@ -256,7 +278,6 @@ function statusLabel(status: RoadmapStatus) {
     clamp(var(--space-4), 4vw, var(--space-10)) + env(safe-area-inset-bottom, 0px)
   );
   overflow-x: clip;
-  overflow-y: visible;
   background: var(--bg);
   color: var(--text);
 }
@@ -270,50 +291,48 @@ function statusLabel(status: RoadmapStatus) {
   inset: 0;
   pointer-events: none;
   overflow: hidden;
-  min-height: 100%;
 }
 
 .roadmap-bg__glow {
   position: absolute;
   border-radius: 50%;
-  filter: blur(80px);
-  opacity: 0.35;
+  filter: blur(90px);
+  opacity: 0.32;
 
   &--a {
-    width: min(48vw, 420px);
-    height: min(48vw, 420px);
-    top: -8%;
-    left: -6%;
-    background: color-mix(in srgb, var(--color-accent) 28%, transparent);
+    width: min(52vw, 440px);
+    height: min(52vw, 440px);
+    top: -10%;
+    left: -8%;
+    background: color-mix(in srgb, var(--color-accent) 26%, transparent);
   }
 
   &--b {
-    width: min(42vw, 360px);
-    height: min(42vw, 360px);
-    right: -4%;
-    bottom: 12%;
-    background: color-mix(in srgb, var(--color-success) 18%, transparent);
+    width: min(40vw, 340px);
+    height: min(40vw, 340px);
+    right: -6%;
+    bottom: 18%;
+    background: color-mix(in srgb, var(--color-success) 16%, transparent);
   }
 }
 
-.roadmap-bg__grid {
+.roadmap-bg__noise {
   position: absolute;
   inset: 0;
-  background-image:
-    linear-gradient(color-mix(in srgb, var(--ui-border-color) 70%, transparent) 1px, transparent 1px),
-    linear-gradient(90deg, color-mix(in srgb, var(--ui-border-color) 70%, transparent) 1px, transparent 1px);
-  background-size: 48px 48px;
-  mask-image: radial-gradient(circle at 50% 20%, #000 20%, transparent 75%);
-  opacity: 0.45;
+  opacity: 0.04;
+  background-image: radial-gradient(var(--ui-border-color) 0.6px, transparent 0.6px);
+  background-size: 3px 3px;
+  mask-image: linear-gradient(180deg, #000 0%, transparent 88%);
 }
 
 .roadmap-nav,
 .roadmap-hero,
-.roadmap-grid,
+.roadmap-now,
+.roadmap-track,
 .roadmap-foot {
   position: relative;
   z-index: 1;
-  width: min(1120px, 100%);
+  width: min(960px, 100%);
   margin-inline: auto;
 }
 
@@ -322,7 +341,7 @@ function statusLabel(status: RoadmapStatus) {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-4);
-  padding-block-end: var(--space-6);
+  padding-block-end: var(--space-5);
   border-bottom: var(--ui-border);
 }
 
@@ -332,6 +351,7 @@ function statusLabel(status: RoadmapStatus) {
   font-size: var(--text-md);
   font-weight: var(--weight-semibold);
   text-decoration: none;
+  letter-spacing: -0.02em;
 }
 
 .roadmap-nav__links {
@@ -357,7 +377,7 @@ function statusLabel(status: RoadmapStatus) {
 }
 
 .roadmap-hero {
-  padding-block: clamp(var(--space-10), 8vw, var(--space-16)) var(--space-8);
+  padding-block: clamp(var(--space-10), 7vw, var(--space-16)) var(--space-8);
 }
 
 .roadmap-hero__eyebrow {
@@ -371,19 +391,22 @@ function statusLabel(status: RoadmapStatus) {
 
 .roadmap-hero__title {
   margin: 0;
+  max-width: 16ch;
   font-family: 'Space Grotesk', sans-serif;
-  font-size: clamp(var(--text-2xl), 5vw, 3rem);
+  font-size: clamp(var(--text-2xl), 4.6vw, 2.75rem);
   font-weight: var(--weight-semibold);
   line-height: var(--leading-tight);
   letter-spacing: -0.03em;
+  text-wrap: balance;
 }
 
 .roadmap-hero__lead {
-  max-width: 42rem;
+  max-width: 40rem;
   margin: var(--space-4) 0 0;
   color: var(--color-text-secondary);
   font-size: var(--text-md);
   line-height: var(--leading-normal);
+  text-wrap: pretty;
 }
 
 .roadmap-hero__meta {
@@ -429,58 +452,223 @@ function statusLabel(status: RoadmapStatus) {
   }
 }
 
-.roadmap-grid {
+.roadmap-now,
+.roadmap-track {
+  margin-top: clamp(var(--space-6), 4vw, var(--space-10));
+}
+
+.roadmap-now__head,
+.roadmap-track__head {
+  margin-bottom: var(--space-5);
+
+  h2 {
+    margin: 0;
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: var(--text-xl);
+    font-weight: var(--weight-semibold);
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+
+  p {
+    margin: var(--space-2) 0 0;
+    color: var(--dim);
+    font-size: var(--text-sm);
+    text-wrap: pretty;
+  }
+}
+
+.roadmap-now__grid {
   display: grid;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
-  gap: var(--space-4);
-  align-items: stretch;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
 }
 
-.roadmap-card {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-  min-height: 100%;
-  padding: var(--space-1) 0 0;
+.now-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  column-gap: var(--space-3);
+  row-gap: var(--space-2);
+  align-items: start;
+  min-width: 0;
+  padding: var(--space-4);
+  border: var(--ui-border);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--glass-surface) 88%, transparent);
 }
 
-.roadmap-card__text {
-  margin: 0;
+.now-card__icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
   color: var(--text);
-  font-size: var(--text-sm);
-  line-height: var(--leading-normal);
 }
 
-.roadmap-card__points {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
+.now-card__body {
+  min-width: 0;
+
+  h3 {
+    margin: 0;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semibold);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  p {
+    margin: var(--space-1) 0 0;
+    color: var(--color-text-secondary);
+    font-size: var(--text-xs);
+    line-height: var(--leading-normal);
+    text-wrap: pretty;
+  }
+}
+
+.now-card .status-chip {
+  grid-column: 1 / -1;
+  width: max-content;
+}
+
+.track-list {
   margin: 0;
   padding: 0;
   list-style: none;
-}
-
-.roadmap-card__points li {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: var(--space-2);
-  align-items: start;
-  min-width: 0;
-  color: var(--color-text-secondary);
-  font-size: var(--text-xs);
-  line-height: var(--leading-normal);
+  gap: var(--space-4);
 }
 
-.roadmap-card__dot {
-  width: 6px;
-  height: 6px;
-  margin-top: 0.4em;
+.track-item {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: stretch;
+}
+
+.track-item__rail {
+  position: relative;
+  display: flex;
+  justify-content: center;
+}
+
+.track-item__rail::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  width: 1px;
+  background: color-mix(in srgb, var(--ui-border-color) 80%, transparent);
+}
+
+.track-item:last-child .track-item__rail::before {
+  inset-block-end: 50%;
+}
+
+.track-item__dot {
+  position: relative;
+  z-index: 1;
+  width: 10px;
+  height: 10px;
+  margin-top: 1.35rem;
   border-radius: 50%;
-  background: var(--color-accent);
+  border: 2px solid var(--ui-border-color);
+  background: var(--bg);
+}
+
+.track-item.is-progress .track-item__dot {
+  border-color: var(--warning);
+  background: color-mix(in srgb, var(--warning) 35%, var(--bg));
+}
+
+.track-item.is-planned .track-item__dot {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--ui-border-color));
+}
+
+.track-item__card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-4);
+  border: var(--ui-border);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--glass-surface) 92%, transparent);
+}
+
+.track-item__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.track-item__title-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+
+  h3 {
+    margin: 0;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semibold);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.track-item__icon {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--text);
   flex: 0 0 auto;
 }
 
-.roadmap-card__bar {
+.track-item__body {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+  text-wrap: pretty;
+}
+
+.track-item__points {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: var(--space-1);
+
+  li {
+    position: relative;
+    padding-inline-start: var(--space-4);
+    color: var(--dim);
+    font-size: var(--text-xs);
+    line-height: var(--leading-normal);
+
+    &::before {
+      content: '';
+      position: absolute;
+      left: 0;
+      top: 0.45em;
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: var(--color-accent);
+    }
+  }
+}
+
+.track-item__bar {
   margin-top: auto;
   height: 4px;
   border-radius: var(--border-radius-pill);
@@ -493,7 +681,7 @@ function statusLabel(status: RoadmapStatus) {
     border-radius: inherit;
     background: linear-gradient(
       90deg,
-      color-mix(in srgb, var(--color-accent) 70%, transparent),
+      color-mix(in srgb, var(--color-accent) 65%, transparent),
       var(--color-accent)
     );
   }
@@ -525,29 +713,26 @@ function statusLabel(status: RoadmapStatus) {
     color: var(--dim);
     font-size: var(--text-sm);
     line-height: var(--leading-normal);
+    text-wrap: pretty;
   }
 }
 
 .roadmap-foot__actions {
-  @include nest-shell(var(--radius-md), var(--space-1));
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-1);
+  gap: var(--space-2);
   width: max-content;
   max-width: 100%;
-  background: transparent;
-  border: none;
-  padding: 0;
 }
 
 .roadmap-btn {
-  @include nest-item;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   min-height: var(--touch-target);
   padding: 0 var(--space-4);
   border: 1px solid var(--ui-border-color);
+  border-radius: var(--radius-full);
   background: var(--glass-surface);
   color: var(--text);
   font-size: var(--text-sm);
@@ -570,13 +755,9 @@ function statusLabel(status: RoadmapStatus) {
   }
 }
 
-@media (max-width: 900px) {
-  .roadmap-grid {
+@media (max-width: 720px) {
+  .roadmap-now__grid {
     grid-template-columns: 1fr;
-  }
-
-  :deep(.widget-shell) {
-    grid-column: 1 / -1 !important;
   }
 }
 

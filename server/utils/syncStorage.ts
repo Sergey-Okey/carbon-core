@@ -1,4 +1,4 @@
-import { getDatabase } from './database'
+import { getDatabase, resetDatabasePool } from './database'
 import { parseSyncPayload, type SyncPayload } from './syncPayload'
 
 export type StoredSyncState = Omit<SyncPayload, 'userId'>
@@ -28,6 +28,7 @@ export async function readSyncState(userId: string): Promise<StoredSyncState> {
 
     return (rows[0]?.payload as StoredSyncState | undefined) ?? {}
   } catch {
+    resetDatabasePool()
     return {}
   }
 }
@@ -38,21 +39,30 @@ export async function writeSyncState(payload: SyncPayload) {
 
   const { userId, ...state } = payload
   const safeJson = JSON.stringify(state).replaceAll('\\u0000', '')
-  await ensureSyncTable(sql)
-  await sql`
-    INSERT INTO cof_sync_state (user_id, payload, updated_at)
-    VALUES (${userId}, ${safeJson}::jsonb, NOW())
-    ON CONFLICT (user_id)
-    DO UPDATE SET payload = EXCLUDED.payload, updated_at = NOW()
-  `
-
-  return { persisted: true as const, mode: 'database' as const }
+  try {
+    await ensureSyncTable(sql)
+    await sql`
+      INSERT INTO cof_sync_state (user_id, payload, updated_at)
+      VALUES (${userId}, ${safeJson}::jsonb, NOW())
+      ON CONFLICT (user_id)
+      DO UPDATE SET payload = EXCLUDED.payload, updated_at = NOW()
+    `
+    return { persisted: true as const, mode: 'database' as const }
+  } catch (error) {
+    resetDatabasePool()
+    throw error
+  }
 }
 
 export async function getDatabaseHealth() {
   const sql = getDatabase()
   if (!sql) return { configured: false as const, reachable: false as const }
 
-  await sql`SELECT 1`
-  return { configured: true as const, reachable: true as const }
+  try {
+    await sql`SELECT 1`
+    return { configured: true as const, reachable: true as const }
+  } catch {
+    resetDatabasePool()
+    return { configured: true as const, reachable: false as const }
+  }
 }
