@@ -210,13 +210,28 @@ export function useSharedBoardSync() {
     }
   }
 
+  async function heartbeatPresence(boardId: string) {
+    if (!canUseSharedBoards()) return
+    try {
+      await backendFetch(getBackendUrl(`/api/boards/${boardId}/presence`), {
+        method: 'POST',
+        ...getBackendFetchOptions(),
+      })
+    } catch {
+      // Presence is best-effort and must not block editing.
+    }
+  }
+
   function start() {
     if (!import.meta.client) return
     void pullSharedBoards()
     pollTimer = setInterval(() => {
       void pullSharedBoards()
       const active = branchesStore.getActiveBoard()
-      if (active?.shared) void pushSharedBoard(active.id)
+      if (active?.shared) {
+        void pushSharedBoard(active.id)
+        void heartbeatPresence(active.id)
+      }
     }, POLL_MS)
 
     unsubscribers.push(

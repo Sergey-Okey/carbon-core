@@ -1,0 +1,179 @@
+import { getDatabase } from './database'
+import { areAcceptedFriends, isValidUserIdParam } from './friendStorage'
+import {
+  getSharedBoardForUser,
+  toClientBoardDoc,
+  type SharedBoardRecord,
+} from './boardStorage'
+
+export type BoardPresenceUser = {
+  userId: string
+  name: string
+  avatar: string
+  lastSeen: string
+}
+
+async function ensurePresenceTable(sql: NonNullable<ReturnType<typeof getDatabase>>) {
+  await sql`
+    CREATE TABLE IF NOT EXISTS cof_board_presence (
+      board_id TEXT NOT NULL,
+      user_id TEXT NOT NULL,
+      name TEXT NOT NULL DEFAULT '',
+      avatar TEXT NOT NULL DEFAULT '',
+      last_seen TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY (board_id, user_id)
+    )
+  `
+  await sql`
+    CREATE INDEX IF NOT EXISTS cof_board_presence_seen_idx
+    ON cof_board_presence (board_id, last_seen DESC)
+  `
+}
+
+export async function inviteFriendToBoard(
+  ownerId: string,
+  boardId: string,
+  friendUserId: string
+) {
+  if (!isValidUserIdParam(boardId) || !isValidUserIdParam(friendUserId)) {
+    throw new TypeError('Invalid id')
+  }
+  if (friendUserId === ownerId) throw new Error('Self')
+
+  const sql = getDatabase()
+  if (!sql) throw new Error('Database unavailable')
+
+  const board = await getSharedBoardForUser(boardId, ownerId)
+  if (!board || board.role !== 'owner') throw new Error('Forbidden')
+
+  const friends = await areAcceptedFriends(ownerId, friendUserId)
+  if (!friends) throw new Error('Not friends')
+
+  const userRows = await sql`
+    SELECT id FROM cof_users
+    WHERE id = ${friendUserId} AND email_verified_at IS NOT NULL
+    LIMIT 1
+  `
+  if (!userRows[0]) throw new Error('Not found')
+
+  await sql`
+    INSERT INTO cof_shared_board_members (board_id, user_id, role)
+    VALUES (${boardId}, ${friendUserId}, 'member')
+    ON CONFLICT (board_id, user_id) DO NOTHING
+  `
+
+  return getSharedBoardForUser(boardId, ownerId)
+}
+
+export async function listBoardMembers(userId: string, boardId: string) {
+  const sql = getDatabase()
+  if (!sql) throw new Error('Database unavailable')
+
+  const board = await getSharedBoardForUser(boardId, userId)
+  if (!board) throw new Error('Forbidden')
+
+  const rows = await sql`
+    SELECT
+      m.user_id,
+      m.role,
+      m.joined_at,
+      u.name,
+      u.avatar
+    FROM cof_shared_board_members m
+    INNER JOIN cof_users u ON u.id = m.user_id
+    WHERE m.board_id = ${boardId}
+    ORDER BY
+      CASE WHEN m.role = 'owner' THEN 0 ELSE 1 END,
+      m.joined_at ASC
+    LIMIT 50
+  `
+
+  return {
+    board: toClientBoardDoc(board),
+    members: rows.map((row) => ({
+      userId: String(row.user_id),
+      role: row.role === 'owner' ? 'owner' : 'member',
+      name: String(row.name || 'Пользователь').slice(0, 80),
+      avatar: String(row.avatar || ''),
+      joinedAt:
+        row.joined_at instanceof Date
+          ? row.joined_at.toISOString()
+          : String(row.joined_at || ''),
+    })),
+  }
+}
+
+export async function touchBoardPresence(
+  userId: string,
+  boardId: string,
+  name: string,
+  avatar: string
+) {
+  const sql = getDatabase()
+  if (!sql) throw new Error('Database unavailable')
+
+  const board = await getSharedBoardForUser(boardId, userId)
+  if (!board) throw new Error('Forbidden')
+
+  await ensurePresenceTable(sql)
+  const safeName = (name || 'Участник').trim().slice(0, 80) || 'Участник'
+  const safeAvatar = (avatar || '').slice(0, 500)
+
+  await sql`
+    INSERT INTO cof_board_presence (board_id, user_id, name, avatar, last_seen)
+    VALUES (${boardId}, ${userId}, ${safeName}, ${safeAvatar}, NOW())
+    ON CONFLICT (board_id, user_id)
+    DO UPDATE SET
+      name = EXCLUDED.name,
+      avatar = EXCLUDED.avatar,
+      last_seen = NOW()
+  `
+
+  // Drop stale presence rows for this board.
+  await sql`
+    DELETE FROM cof_board_presence
+    WHERE board_id = ${boardId}
+      AND last_seen < NOW() - INTERVAL '2 minutes'
+  `
+
+  return listBoardPresence(userId, boardId)
+}
+
+export async function listBoardPresence(
+  userId: string,
+  boardId: string
+): Promise<BoardPresenceUser[]> {
+  const sql = getDatabase()
+  if (!sql) throw new Error('Database unavailable')
+
+  const board = await getSharedBoardForUser(boardId, userId)
+  if (!board) throw new Error('Forbidden')
+
+  await ensurePresenceTable(sql)
+  const rows = await sql`
+    SELECT user_id, name, avatar, last_seen
+    FROM cof_board_presence
+    WHERE board_id = ${boardId}
+      AND last_seen > NOW() - INTERVAL '45 seconds'
+    ORDER BY last_seen DESC
+    LIMIT 20
+  `
+
+  return rows.map((row) => ({
+    userId: String(row.user_id),
+    name: String(row.name || 'Участник').slice(0, 80),
+    avatar: String(row.avatar || ''),
+    lastSeen:
+      row.last_seen instanceof Date
+        ? row.last_seen.toISOString()
+        : String(row.last_seen || ''),
+  }))
+}
+
+export async function ensureCollabSchema() {
+  const sql = getDatabase()
+  if (!sql) return
+  await ensurePresenceTable(sql)
+}
+
+export type { SharedBoardRecord }

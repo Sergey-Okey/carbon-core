@@ -81,6 +81,7 @@
       <div v-if="uiStore.activeNav === 'shop'">
         <LazyFocusPanel />
       </div>
+      <LazyFriendsPanel v-if="uiStore.activeNav === 'friends'" />
       <LazyAnalyticsPanel v-if="uiStore.activeNav === 'analytics'" />
       <LazySettingsPanel v-if="uiStore.activeNav === 'settings'" />
       </div>

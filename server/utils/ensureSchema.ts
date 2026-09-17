@@ -64,5 +64,48 @@ export async function ensureAllSchemas() {
     ON cof_shared_boards (invite_code)
   `
 
+  await sql`
+    CREATE TABLE IF NOT EXISTS cof_friendships (
+      id TEXT PRIMARY KEY,
+      requester_id TEXT NOT NULL,
+      addressee_id TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      CONSTRAINT cof_friendships_not_self CHECK (requester_id <> addressee_id),
+      CONSTRAINT cof_friendships_status_chk CHECK (status IN ('pending', 'accepted', 'blocked'))
+    )
+  `
+  await sql`
+    CREATE UNIQUE INDEX IF NOT EXISTS cof_friendships_pair_uidx
+    ON cof_friendships (
+      LEAST(requester_id, addressee_id),
+      GREATEST(requester_id, addressee_id)
+    )
+  `
+  await sql`
+    CREATE INDEX IF NOT EXISTS cof_friendships_requester_idx
+    ON cof_friendships (requester_id, status)
+  `
+  await sql`
+    CREATE INDEX IF NOT EXISTS cof_friendships_addressee_idx
+    ON cof_friendships (addressee_id, status)
+  `
+
+  await sql`
+    CREATE TABLE IF NOT EXISTS cof_board_presence (
+      board_id TEXT NOT NULL,
+      user_id TEXT NOT NULL,
+      name TEXT NOT NULL DEFAULT '',
+      avatar TEXT NOT NULL DEFAULT '',
+      last_seen TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY (board_id, user_id)
+    )
+  `
+  await sql`
+    CREATE INDEX IF NOT EXISTS cof_board_presence_seen_idx
+    ON cof_board_presence (board_id, last_seen DESC)
+  `
+
   return { ok: true as const, reason: 'ready' as const }
 }

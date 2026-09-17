@@ -81,6 +81,9 @@ API-ключ — в кабинете smtp.bz → «Мой профиль». Ес
 указывает на живой PostgreSQL. Health: `GET /api/health` → `sharedBoards: true`.
 
 Локально: `npm run db:up` (Docker Postgres) → `npm run dev`.
+Нужны включённые WSL2 + виртуализация CPU (Hyper-V / SVM). Без них Docker Desktop
+на Windows не поднимет engine — для разработки используйте VPS/`cof-board.com`
+или внешний managed Postgres в `DATABASE_URL`.
 
 ## Агент на VPS: Cloudflare Workers AI
 

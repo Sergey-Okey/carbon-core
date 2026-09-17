@@ -79,6 +79,8 @@ test('cloud sync requires a session and ignores client-spoofed userId', async ()
   assert.match(backupRestore, /from '\.\.\/\.\.\/utils\/authStorage'/)
   assert.match(boardsGet, /requireAuthSession/)
   assert.match(boardsJoin, /requireAuthSession/)
+  assert.match(await read('server/api/friends/search.get.ts'), /requireAuthSession/)
+  assert.match(await read('server/api/friends/request.post.ts'), /enforceRateLimit/)
 })
 
 

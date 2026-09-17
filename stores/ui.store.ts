@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { accessAwareStorage } from '~/utils/accessStorage'
 
-export type NavSection = 'board' | 'tasks' | 'shop' | 'analytics' | 'settings'
+export type NavSection = 'board' | 'tasks' | 'shop' | 'friends' | 'analytics' | 'settings'
 
 export type NavTarget =
   | { kind: 'task'; id: string }
