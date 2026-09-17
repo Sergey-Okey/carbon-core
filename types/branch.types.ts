@@ -29,6 +29,24 @@ export interface Branch {
   detached?: boolean
 }
 
+/** One canvas among up to MAX_BOARDS local boards. */
+export interface BoardDoc {
+  id: string
+  name: string
+  icon: string
+  markerColor?: string
+  branches: Branch[]
+  edges: unknown[]
+  /** ISO timestamp for personal cloud sync / shared LWW. */
+  updatedAt?: string
+  /** Shared board is hosted on the server and can be joined by invite. */
+  shared?: boolean
+  inviteCode?: string
+  role?: 'owner' | 'member'
+}
+
+export const MAX_BOARDS = 5
+
 export type BranchNodeData =
   | {
       type: 'branch'

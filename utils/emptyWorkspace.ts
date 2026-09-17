@@ -46,7 +46,13 @@ export function emptyWorkspaceStores(options: { includePrefs?: boolean } = {}) {
   })
 
   const branchesStore = useBranchesStore()
-  branchesStore.$patch({ branches: [], lastTouchedBranchId: '' })
+  branchesStore.$patch({
+    boards: [],
+    activeBoardId: '',
+    branches: [],
+    lastTouchedBranchId: '',
+  })
+  branchesStore.resetBoards()
   branchesStore.replaceEdges([])
 
   useAiStore().$patch({ memory: [], lastMessage: '' })

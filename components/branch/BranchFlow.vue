@@ -74,6 +74,8 @@
     >
       <Background :variant="BackgroundVariant.Dots" :gap="20" :size="1.5" />
 
+      <BoardTabs />
+
       <BoardControls
         :can-undo="canUndo"
         :can-redo="canRedo"
@@ -361,8 +363,23 @@ function restoreSnapshot(index: number) {
     branches: JSON.parse(JSON.stringify(snapshot.branches)),
     edges: JSON.parse(JSON.stringify(snapshot.edges)),
   })
+  branchesStore.flushActiveBoard()
   syncNodesAndEdges()
   isRestoring.value = false
+}
+
+function resetBoardHistory() {
+  history.value = []
+  historyIndex.value = -1
+  selectedNodeId.value = null
+  selectedEdgeId.value = null
+  selectedEdge.value = null
+  flowRenderKey.value += 1
+  nextTick(() => {
+    syncNodesAndEdges()
+    saveToHistory()
+    fitBoardView()
+  })
 }
 
 function undo() {
@@ -1065,6 +1082,14 @@ onUnmounted(() => {
   window.removeEventListener('resize', checkMobile)
   window.removeEventListener('keydown', handleKeyDown)
 })
+
+watch(
+  () => branchesStore.activeBoardId,
+  (id, prev) => {
+    if (!prev || id === prev) return
+    resetBoardHistory()
+  }
+)
 
 watch(
   () => [branchesStore.branches, branchesStore.edges, defaultEdgeOptions.value],

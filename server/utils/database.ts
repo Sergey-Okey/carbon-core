@@ -11,7 +11,13 @@ let poolUrl = ''
 
 function getDatabaseUrl() {
   const databaseUrl = useRuntimeConfig().databaseUrl.trim()
-  return databaseUrl && !databaseUrl.includes('user:password@host/database') ? databaseUrl : ''
+  if (!databaseUrl) return ''
+  if (databaseUrl.includes('user:password@host/database')) return ''
+  if (databaseUrl.includes('replace-me')) return ''
+  // Local Prisma Postgres proxy is not compatible with node-pg.
+  if (databaseUrl.startsWith('prisma+')) return ''
+  if (!/^postgres(ql)?:\/\//i.test(databaseUrl)) return ''
+  return databaseUrl
 }
 
 export function isDatabaseConfigured() {

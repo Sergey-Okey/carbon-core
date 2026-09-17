@@ -1,0 +1,360 @@
+import { randomBytes } from 'node:crypto'
+import { getDatabase } from './database'
+import type { BoardDoc } from '~/types/branch.types'
+
+export type SharedBoardRole = 'owner' | 'member'
+
+export type SharedBoardRecord = {
+  id: string
+  ownerId: string
+  inviteCode: string
+  name: string
+  icon: string
+  markerColor: string
+  branches: unknown[]
+  edges: unknown[]
+  updatedAt: string
+  role?: SharedBoardRole
+}
+
+export type SharedBoardSummary = {
+  id: string
+  name: string
+  icon: string
+  markerColor: string
+  inviteCode?: string
+  updatedAt: string
+  role: SharedBoardRole
+  ownerId: string
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+export function createInviteCode() {
+  return randomBytes(5).toString('hex').toUpperCase().slice(0, 10)
+}
+
+export function normalizeBoardPayload(value: unknown): Pick<
+  BoardDoc,
+  'id' | 'name' | 'icon' | 'markerColor' | 'branches' | 'edges' | 'updatedAt'
+> {
+  if (!isRecord(value)) throw new TypeError('Invalid board')
+  const id = typeof value.id === 'string' ? value.id.trim() : ''
+  const name = typeof value.name === 'string' ? value.name.trim() : ''
+  if (!id || id.length > 80) throw new TypeError('Invalid board id')
+  if (!name || name.length > 48) throw new TypeError('Invalid board name')
+
+  return {
+    id,
+    name,
+    icon: typeof value.icon === 'string' && value.icon ? value.icon : 'folder-kanban',
+    markerColor:
+      typeof value.markerColor === 'string' && value.markerColor
+        ? value.markerColor
+        : '#d6d6d6',
+    branches: Array.isArray(value.branches) ? value.branches : [],
+    edges: Array.isArray(value.edges) ? value.edges : [],
+    updatedAt:
+      typeof value.updatedAt === 'string' && value.updatedAt
+        ? value.updatedAt
+        : new Date().toISOString(),
+  }
+}
+
+async function ensureBoardTables(sql: NonNullable<ReturnType<typeof getDatabase>>) {
+  await sql`
+    CREATE TABLE IF NOT EXISTS cof_shared_boards (
+      id TEXT PRIMARY KEY,
+      owner_id TEXT NOT NULL,
+      invite_code TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      icon TEXT NOT NULL DEFAULT 'folder-kanban',
+      marker_color TEXT NOT NULL DEFAULT '#d6d6d6',
+      payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `
+  await sql`
+    CREATE TABLE IF NOT EXISTS cof_shared_board_members (
+      board_id TEXT NOT NULL REFERENCES cof_shared_boards(id) ON DELETE CASCADE,
+      user_id TEXT NOT NULL,
+      role TEXT NOT NULL DEFAULT 'member',
+      joined_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY (board_id, user_id)
+    )
+  `
+  await sql`
+    CREATE INDEX IF NOT EXISTS cof_shared_board_members_user_idx
+    ON cof_shared_board_members (user_id)
+  `
+}
+
+function rowToRecord(
+  row: Record<string, unknown>,
+  role?: SharedBoardRole
+): SharedBoardRecord {
+  const payload = isRecord(row.payload) ? row.payload : {}
+  const updatedAt =
+    row.updated_at instanceof Date
+      ? row.updated_at.toISOString()
+      : String(row.updated_at || new Date().toISOString())
+
+  return {
+    id: String(row.id),
+    ownerId: String(row.owner_id),
+    inviteCode: String(row.invite_code),
+    name: String(row.name),
+    icon: String(row.icon || 'folder-kanban'),
+    markerColor: String(row.marker_color || '#d6d6d6'),
+    branches: Array.isArray(payload.branches) ? payload.branches : [],
+    edges: Array.isArray(payload.edges) ? payload.edges : [],
+    updatedAt,
+    role,
+  }
+}
+
+export async function listSharedBoardsForUser(userId: string): Promise<SharedBoardSummary[]> {
+  const sql = getDatabase()
+  if (!sql) return []
+
+  await ensureBoardTables(sql)
+  const rows = await sql`
+    SELECT
+      b.id,
+      b.owner_id,
+      b.invite_code,
+      b.name,
+      b.icon,
+      b.marker_color,
+      b.updated_at,
+      m.role
+    FROM cof_shared_board_members m
+    INNER JOIN cof_shared_boards b ON b.id = m.board_id
+    WHERE m.user_id = ${userId}
+    ORDER BY b.updated_at DESC
+  `
+
+  return rows.map((row) => {
+    const role = row.role === 'owner' ? 'owner' : 'member'
+    return {
+      id: String(row.id),
+      name: String(row.name),
+      icon: String(row.icon || 'folder-kanban'),
+      markerColor: String(row.marker_color || '#d6d6d6'),
+      inviteCode: role === 'owner' ? String(row.invite_code) : undefined,
+      updatedAt:
+        row.updated_at instanceof Date
+          ? row.updated_at.toISOString()
+          : String(row.updated_at || ''),
+      role,
+      ownerId: String(row.owner_id),
+    }
+  })
+}
+
+export async function getSharedBoardForUser(
+  boardId: string,
+  userId: string
+): Promise<SharedBoardRecord | null> {
+  const sql = getDatabase()
+  if (!sql) return null
+
+  await ensureBoardTables(sql)
+  const rows = await sql`
+    SELECT
+      b.*,
+      m.role
+    FROM cof_shared_boards b
+    INNER JOIN cof_shared_board_members m
+      ON m.board_id = b.id AND m.user_id = ${userId}
+    WHERE b.id = ${boardId}
+    LIMIT 1
+  `
+  if (!rows[0]) return null
+  const role = rows[0].role === 'owner' ? 'owner' : 'member'
+  const record = rowToRecord(rows[0], role)
+  if (role !== 'owner') {
+    return { ...record, inviteCode: '' }
+  }
+  return record
+}
+
+export async function createSharedBoard(
+  userId: string,
+  board: ReturnType<typeof normalizeBoardPayload>
+): Promise<SharedBoardRecord> {
+  const sql = getDatabase()
+  if (!sql) throw new Error('Database unavailable')
+
+  await ensureBoardTables(sql)
+  const inviteCode = createInviteCode()
+  const payload = JSON.stringify({
+    branches: board.branches,
+    edges: board.edges,
+  })
+  const updatedAt = board.updatedAt || new Date().toISOString()
+
+  await sql`
+    INSERT INTO cof_shared_boards (
+      id, owner_id, invite_code, name, icon, marker_color, payload, updated_at
+    )
+    VALUES (
+      ${board.id},
+      ${userId},
+      ${inviteCode},
+      ${board.name},
+      ${board.icon},
+      ${board.markerColor || '#d6d6d6'},
+      ${payload}::jsonb,
+      ${updatedAt}::timestamptz
+    )
+    ON CONFLICT (id) DO UPDATE SET
+      name = EXCLUDED.name,
+      icon = EXCLUDED.icon,
+      marker_color = EXCLUDED.marker_color,
+      payload = EXCLUDED.payload,
+      updated_at = EXCLUDED.updated_at
+    WHERE cof_shared_boards.owner_id = ${userId}
+  `
+
+  await sql`
+    INSERT INTO cof_shared_board_members (board_id, user_id, role)
+    VALUES (${board.id}, ${userId}, 'owner')
+    ON CONFLICT (board_id, user_id) DO UPDATE SET role = 'owner'
+  `
+
+  const created = await getSharedBoardForUser(board.id, userId)
+  if (!created) throw new Error('Failed to create shared board')
+  return { ...created, inviteCode }
+}
+
+export async function updateSharedBoardLww(
+  userId: string,
+  board: ReturnType<typeof normalizeBoardPayload>
+): Promise<{ ok: true; board: SharedBoardRecord } | { ok: false; board: SharedBoardRecord }> {
+  const sql = getDatabase()
+  if (!sql) throw new Error('Database unavailable')
+
+  const current = await getSharedBoardForUser(board.id, userId)
+  if (!current) throw new Error('Forbidden')
+
+  const clientTime = Date.parse(board.updatedAt || '')
+  const serverTime = Date.parse(current.updatedAt)
+  if (
+    Number.isFinite(serverTime) &&
+    Number.isFinite(clientTime) &&
+    serverTime > clientTime
+  ) {
+    return { ok: false, board: current }
+  }
+
+  const payload = JSON.stringify({
+    branches: board.branches,
+    edges: board.edges,
+  })
+  const updatedAt = board.updatedAt || new Date().toISOString()
+
+  await sql`
+    UPDATE cof_shared_boards
+    SET
+      name = ${board.name},
+      icon = ${board.icon},
+      marker_color = ${board.markerColor || '#d6d6d6'},
+      payload = ${payload}::jsonb,
+      updated_at = ${updatedAt}::timestamptz
+    WHERE id = ${board.id}
+  `
+
+  const next = await getSharedBoardForUser(board.id, userId)
+  if (!next) throw new Error('Board missing after update')
+  return { ok: true, board: next }
+}
+
+export async function joinSharedBoardByCode(
+  userId: string,
+  rawCode: string
+): Promise<SharedBoardRecord> {
+  const sql = getDatabase()
+  if (!sql) throw new Error('Database unavailable')
+
+  const inviteCode = rawCode.trim().toUpperCase()
+  if (!inviteCode || inviteCode.length > 24) throw new TypeError('Invalid invite code')
+
+  await ensureBoardTables(sql)
+  const rows = await sql`
+    SELECT *
+    FROM cof_shared_boards
+    WHERE invite_code = ${inviteCode}
+    LIMIT 1
+  `
+  if (!rows[0]) throw new Error('Not found')
+
+  const boardId = String(rows[0].id)
+  await sql`
+    INSERT INTO cof_shared_board_members (board_id, user_id, role)
+    VALUES (${boardId}, ${userId}, 'member')
+    ON CONFLICT (board_id, user_id) DO NOTHING
+  `
+
+  const joined = await getSharedBoardForUser(boardId, userId)
+  if (!joined) throw new Error('Join failed')
+  return joined
+}
+
+export async function regenerateInviteCode(
+  userId: string,
+  boardId: string
+): Promise<SharedBoardRecord> {
+  const sql = getDatabase()
+  if (!sql) throw new Error('Database unavailable')
+
+  const current = await getSharedBoardForUser(boardId, userId)
+  if (!current || current.role !== 'owner') throw new Error('Forbidden')
+
+  const inviteCode = createInviteCode()
+  await sql`
+    UPDATE cof_shared_boards
+    SET invite_code = ${inviteCode}
+    WHERE id = ${boardId} AND owner_id = ${userId}
+  `
+
+  const next = await getSharedBoardForUser(boardId, userId)
+  if (!next) throw new Error('Board missing')
+  return { ...next, inviteCode }
+}
+
+export async function leaveOrDeleteSharedBoard(userId: string, boardId: string) {
+  const sql = getDatabase()
+  if (!sql) throw new Error('Database unavailable')
+
+  const current = await getSharedBoardForUser(boardId, userId)
+  if (!current) throw new Error('Forbidden')
+
+  if (current.role === 'owner' || current.ownerId === userId) {
+    await sql`DELETE FROM cof_shared_boards WHERE id = ${boardId} AND owner_id = ${userId}`
+    return { deleted: true as const }
+  }
+
+  await sql`
+    DELETE FROM cof_shared_board_members
+    WHERE board_id = ${boardId} AND user_id = ${userId}
+  `
+  return { deleted: false as const, left: true as const }
+}
+
+export function toClientBoardDoc(record: SharedBoardRecord): BoardDoc {
+  return {
+    id: record.id,
+    name: record.name,
+    icon: record.icon,
+    markerColor: record.markerColor,
+    branches: (record.branches as BoardDoc['branches']) || [],
+    edges: record.edges || [],
+    updatedAt: record.updatedAt,
+    shared: true,
+    inviteCode: record.role === 'owner' ? record.inviteCode : undefined,
+    role: record.role || 'member',
+  }
+}

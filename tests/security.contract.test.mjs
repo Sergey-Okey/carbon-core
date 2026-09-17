@@ -61,6 +61,8 @@ test('cloud sync requires a session and ignores client-spoofed userId', async ()
   const syncPost = await read('server/api/sync.post.ts')
   const backupPost = await read('server/api/backup.post.ts')
   const backupRestore = await read('server/api/backup/restore.post.ts')
+  const boardsGet = await read('server/api/boards/index.get.ts')
+  const boardsJoin = await read('server/api/boards/join.post.ts')
 
   assert.match(syncGet, /isAuthDatabaseConfigured\(\) && !session/)
   assert.match(syncGet, /statusCode: 401/)
@@ -75,7 +77,10 @@ test('cloud sync requires a session and ignores client-spoofed userId', async ()
   assert.match(backupRestore, /userId: session\.id/)
   assert.match(backupRestore, /from '\.\.\/\.\.\/utils\/backupStorage'/)
   assert.match(backupRestore, /from '\.\.\/\.\.\/utils\/authStorage'/)
+  assert.match(boardsGet, /requireAuthSession/)
+  assert.match(boardsJoin, /requireAuthSession/)
 })
+
 
 test('auth and payment endpoints enforce rate limits', async () => {
   const files = {

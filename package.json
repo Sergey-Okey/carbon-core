@@ -15,7 +15,8 @@
     "release:check": "node scripts/release-check.mjs",
     "check": "npm run typecheck && npm run build",
     "start": "node .output/server/index.mjs",
-    "preview": "node node_modules/nuxt/bin/nuxt.mjs preview"
+    "preview": "node node_modules/nuxt/bin/nuxt.mjs preview",
+    "db:up": "node ./scripts/db-up.mjs"
   },
   "dependencies": {
     "@phosphor-icons/vue": "^2.2.1",

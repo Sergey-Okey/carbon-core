@@ -11,7 +11,11 @@ test('workspace wipe clears branches in memory before persist', async () => {
   const emptyWorkspace = await read('utils/emptyWorkspace.ts')
   const accessStore = await read('stores/access.store.ts')
 
-  assert.match(emptyWorkspace, /branchesStore\.\$patch\(\{\s*branches:\s*\[\],\s*lastTouchedBranchId:/)
+  assert.match(
+    emptyWorkspace,
+    /branchesStore\.\$patch\(\{\s*boards:\s*\[\],\s*activeBoardId:\s*'',\s*branches:\s*\[\],\s*lastTouchedBranchId:/
+  )
+  assert.match(emptyWorkspace, /branchesStore\.resetBoards\(\)/)
   assert.match(emptyWorkspace, /branchesStore\.replaceEdges\(\[\]\)/)
   assert.doesNotMatch(emptyWorkspace, /userStore\.resetProfile\(\)/)
   assert.match(accessStore, /emptyWorkspaceStores/)
@@ -42,6 +46,22 @@ test('fresh accounts do not hydrate a default COF demo tree', async () => {
   const app = await read('app.vue')
   assert.match(branches, /const branches = ref<Branch\[\]>\(\[\]\)/)
   assert.match(branches, /const edges = shallowRef<Edge\[\]>\(\[\]\)/)
+  assert.match(branches, /const boards = ref<BoardDoc\[\]>\(\[\]\)/)
+  assert.match(branches, /MAX_BOARDS/)
   assert.doesNotMatch(branches, /id: 'COF'/)
   assert.match(app, /stripDemoWorkspaceIfPresent/)
+})
+
+test('board tabs are capped at five with a right-corner switcher', async () => {
+  const types = await read('types/branch.types.ts')
+  const tabs = await read('components/branch/BoardTabs.vue')
+  const flow = await read('components/branch/BranchFlow.vue')
+  const store = await read('stores/branches.store.ts')
+
+  assert.match(types, /export const MAX_BOARDS = 5/)
+  assert.match(store, /boards\.value\.length < MAX_BOARDS/)
+  assert.match(tabs, /position="top-right"/)
+  assert.match(tabs, /board-tabs__dot/)
+  assert.match(tabs, /AppIconPicker/)
+  assert.match(flow, /<BoardTabs/)
 })

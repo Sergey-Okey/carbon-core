@@ -74,6 +74,14 @@ API-ключ — в кабинете smtp.bz → «Мой профиль». Ес
 
 После изменения `.env`: `sudo systemctl restart cof-board`
 
+## Shared boards (совместные доски)
+
+На старте Nitro сам создаёт таблицы `cof_shared_boards` / `cof_shared_board_members`
+(плагин `server/plugins/00-ensure-schema.ts`), если `DATABASE_URL` / `NUXT_DATABASE_URL`
+указывает на живой PostgreSQL. Health: `GET /api/health` → `sharedBoards: true`.
+
+Локально: `npm run db:up` (Docker Postgres) → `npm run dev`.
+
 ## Агент на VPS: Cloudflare Workers AI
 
 С IP SpaceWeb `openrouter.ai` отвечает `403 Access denied by security policy`.

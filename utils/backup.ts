@@ -176,6 +176,9 @@ export function hydrateStoresFromWorkspace(workspace: WorkspaceSnapshot | null |
     const branches = workspace.branches
     const branchesStore = useBranchesStore()
     branchesStore.$patch({
+      boards: Array.isArray(branches.boards) ? branches.boards : [],
+      activeBoardId:
+        typeof branches.activeBoardId === 'string' ? branches.activeBoardId : '',
       branches: Array.isArray(branches.branches) ? branches.branches : [],
       lastTouchedBranchId:
         typeof branches.lastTouchedBranchId === 'string'
@@ -185,6 +188,8 @@ export function hydrateStoresFromWorkspace(workspace: WorkspaceSnapshot | null |
     branchesStore.replaceEdges(
       Array.isArray(branches.edges) ? (branches.edges as Edge[]) : []
     )
+    branchesStore.ensureBoardsHydrated()
+    branchesStore.flushActiveBoard()
   }
 
   if (workspace.rewards) {
@@ -232,6 +237,9 @@ export function hydrateStoresFromBackupData(data: Record<string, unknown>) {
     const branches = asRecord(data['carbon-branches'])
     const branchesStore = useBranchesStore()
     branchesStore.$patch({
+      boards: Array.isArray(branches?.boards) ? branches.boards : [],
+      activeBoardId:
+        typeof branches?.activeBoardId === 'string' ? branches.activeBoardId : '',
       branches: Array.isArray(branches?.branches) ? branches.branches : [],
       lastTouchedBranchId:
         typeof branches?.lastTouchedBranchId === 'string'
@@ -241,6 +249,8 @@ export function hydrateStoresFromBackupData(data: Record<string, unknown>) {
     branchesStore.replaceEdges(
       Array.isArray(branches?.edges) ? (branches.edges as Edge[]) : []
     )
+    branchesStore.ensureBoardsHydrated()
+    branchesStore.flushActiveBoard()
   }
 
   if (Object.prototype.hasOwnProperty.call(data, 'carbon-rewards')) {

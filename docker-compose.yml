@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: cof-postgres
+    restart: unless-stopped
+    ports:
+      - '5432:5432'
+    environment:
+      POSTGRES_DB: cof
+      POSTGRES_USER: cof
+      POSTGRES_PASSWORD: cof_local_dev
+    volumes:
+      - cof_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U cof -d cof']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  cof_pg_data:

@@ -88,9 +88,12 @@ let dailyResetTimer: number | null = null;
 type SyncResponse = {
   user?: Partial<typeof userStore.$state>;
   tasks?: Partial<typeof tasksStore.$state>;
-  branches?: {
+  branches?: Partial<typeof branchesStore.$state> & {
+    boards?: typeof branchesStore.boards;
+    activeBoardId?: string;
     branches?: typeof branchesStore.branches;
     edges?: typeof branchesStore.edges;
+    lastTouchedBranchId?: string;
   };
   rewards?: Partial<typeof rewardsStore.$state>;
   tags?: Partial<typeof tagsStore.$state>;
@@ -201,11 +204,26 @@ onMounted(async () => {
         if (!skipDemoCloud) {
           if (data.user) userStore.$patch(data.user);
           if (data.tasks) tasksStore.$patch(data.tasks);
-          if (data.branches?.branches) {
-            branchesStore.$patch({ branches: data.branches.branches });
-          }
-          if (data.branches?.edges) {
-            branchesStore.replaceEdges(data.branches.edges);
+          if (data.branches) {
+            branchesStore.$patch({
+              boards: Array.isArray(data.branches.boards) ? data.branches.boards : [],
+              activeBoardId:
+                typeof data.branches.activeBoardId === 'string'
+                  ? data.branches.activeBoardId
+                  : '',
+              branches: Array.isArray(data.branches.branches)
+                ? data.branches.branches
+                : [],
+              lastTouchedBranchId:
+                typeof data.branches.lastTouchedBranchId === 'string'
+                  ? data.branches.lastTouchedBranchId
+                  : '',
+            });
+            if (Array.isArray(data.branches.edges)) {
+              branchesStore.replaceEdges(data.branches.edges);
+            }
+            branchesStore.ensureBoardsHydrated();
+            branchesStore.flushActiveBoard();
           }
           if (data.rewards) rewardsStore.$patch(data.rewards);
           if (data.tags) {

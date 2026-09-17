@@ -1,0 +1,34 @@
+import { createError, readBody } from 'h3'
+import { enforceRateLimit } from '../../utils/rateLimit'
+import { requireAuthSession, requireBoardDatabase } from '../../utils/boardAuth'
+import {
+  createSharedBoard,
+  normalizeBoardPayload,
+  toClientBoardDoc,
+} from '../../utils/boardStorage'
+
+export default defineEventHandler(async (event) => {
+  const session = requireAuthSession(event)
+  requireBoardDatabase()
+  await enforceRateLimit(event, `boards:create:${session.id}`, 20, 60_000)
+
+  let board
+  try {
+    const body = await readBody(event)
+    board = normalizeBoardPayload(body?.board ?? body)
+  } catch {
+    throw createError({ statusCode: 400, statusMessage: 'Invalid board payload' })
+  }
+
+  try {
+    const created = await createSharedBoard(session.id, board)
+    return {
+      board: toClientBoardDoc(created),
+    }
+  } catch {
+    throw createError({
+      statusCode: 503,
+      statusMessage: 'Could not create shared board',
+    })
+  }
+})

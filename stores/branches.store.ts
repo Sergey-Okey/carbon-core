@@ -1,8 +1,9 @@
 import { defineStore } from 'pinia'
-import { ref, shallowRef } from 'vue'
+import { ref, shallowRef, watch } from 'vue'
 import type { Edge } from '@vue-flow/core'
 import { v4 as uuidv4 } from 'uuid'
-import type { Branch, BranchId, Milestone } from '~/types/branch.types'
+import type { Branch, BranchId, BoardDoc, Milestone } from '~/types/branch.types'
+import { MAX_BOARDS } from '~/types/branch.types'
 import { useTasksStore } from './tasks.store'
 import { accessAwareStorage } from '~/utils/accessStorage'
 import { isHorizonTask } from '~/utils/taskArchive'
@@ -10,6 +11,22 @@ import { isHorizonTask } from '~/utils/taskArchive'
 const edgeStyle = { stroke: 'var(--dim)', strokeWidth: 1.35 }
 const edgePathOptions = { curvature: 0 }
 const defaultMarkerColor = '#d6d6d6'
+const defaultBoardIcon = 'folder-kanban'
+
+function createEmptyBoard(partial?: Partial<BoardDoc>): BoardDoc {
+  return {
+    id: partial?.id || uuidv4(),
+    name: partial?.name || 'Доска',
+    icon: partial?.icon || defaultBoardIcon,
+    markerColor: partial?.markerColor || defaultMarkerColor,
+    branches: partial?.branches || [],
+    edges: partial?.edges || [],
+    updatedAt: partial?.updatedAt || new Date().toISOString(),
+    shared: partial?.shared || false,
+    inviteCode: partial?.inviteCode,
+    role: partial?.role,
+  }
+}
 
 type PortSide = 'top' | 'right' | 'bottom' | 'left'
 
@@ -77,10 +94,200 @@ type BoardActionResult = {
 export const useBranchesStore = defineStore(
   'branches',
   () => {
+    const boards = ref<BoardDoc[]>([])
+    const activeBoardId = ref('')
     const branches = ref<Branch[]>([])
     const edges = shallowRef<Edge[]>([])
     const graphRevision = ref(0)
     const lastTouchedBranchId = ref('')
+    let syncingBoard = false
+
+    function flushActiveBoard() {
+      if (syncingBoard) return
+      const board = boards.value.find((item) => item.id === activeBoardId.value)
+      if (!board) return
+      board.branches = branches.value
+      board.edges = edges.value as unknown[]
+      board.updatedAt = new Date().toISOString()
+    }
+
+    function bindBoard(board: BoardDoc) {
+      syncingBoard = true
+      activeBoardId.value = board.id
+      branches.value = board.branches
+      edges.value = (board.edges as Edge[]) || []
+      lastTouchedBranchId.value = ''
+      graphRevision.value += 1
+      syncingBoard = false
+    }
+
+    function ensureBoardsHydrated() {
+      if (boards.value.length) {
+        const active =
+          boards.value.find((board) => board.id === activeBoardId.value) ||
+          boards.value[0]
+        bindBoard(active)
+        return
+      }
+
+      const migrated = createEmptyBoard({
+        name: 'Доска',
+        branches: branches.value,
+        edges: edges.value as unknown[],
+      })
+      boards.value = [migrated]
+      bindBoard(migrated)
+    }
+
+    function getActiveBoard(): BoardDoc | undefined {
+      return boards.value.find((board) => board.id === activeBoardId.value)
+    }
+
+    function canAddBoard() {
+      return boards.value.length < MAX_BOARDS
+    }
+
+    function setActiveBoard(boardId: string) {
+      if (!boardId || boardId === activeBoardId.value) return
+      const next = boards.value.find((board) => board.id === boardId)
+      if (!next) return
+      flushActiveBoard()
+      bindBoard(next)
+      normalizeBoard()
+    }
+
+    function addBoard(partial?: Partial<Pick<BoardDoc, 'name' | 'icon' | 'markerColor'>>) {
+      if (!canAddBoard()) return null
+      flushActiveBoard()
+      const nextIndex = boards.value.length + 1
+      const board = createEmptyBoard({
+        name: partial?.name || `Доска ${nextIndex}`,
+        icon: partial?.icon,
+        markerColor: partial?.markerColor,
+        branches: [],
+        edges: [],
+      })
+      boards.value.push(board)
+      bindBoard(board)
+      return board
+    }
+
+    function updateBoard(
+      boardId: string,
+      updates: Partial<
+        Pick<
+          BoardDoc,
+          | 'name'
+          | 'icon'
+          | 'markerColor'
+          | 'shared'
+          | 'inviteCode'
+          | 'updatedAt'
+          | 'branches'
+          | 'edges'
+        >
+      > & { role?: BoardDoc['role'] | null }
+    ) {
+      const board = boards.value.find((item) => item.id === boardId)
+      if (!board) return
+      if (typeof updates.name === 'string') {
+        const name = updates.name.trim()
+        if (name) board.name = name.slice(0, 48)
+      }
+      if (typeof updates.icon === 'string' && updates.icon) board.icon = updates.icon
+      if (typeof updates.markerColor === 'string' && updates.markerColor) {
+        board.markerColor = updates.markerColor
+      }
+      if (typeof updates.shared === 'boolean') board.shared = updates.shared
+      if (typeof updates.inviteCode === 'string') board.inviteCode = updates.inviteCode
+      if (updates.role === 'owner' || updates.role === 'member') board.role = updates.role
+      if (updates.role === null) board.role = undefined
+      if (typeof updates.updatedAt === 'string' && updates.updatedAt) {
+        board.updatedAt = updates.updatedAt
+      }
+      if (Array.isArray(updates.branches)) board.branches = updates.branches
+      if (Array.isArray(updates.edges)) board.edges = updates.edges
+
+      if (board.id === activeBoardId.value && (updates.branches || updates.edges)) {
+        syncingBoard = true
+        if (updates.branches) branches.value = board.branches
+        if (updates.edges) edges.value = (board.edges as Edge[]) || []
+        graphRevision.value += 1
+        syncingBoard = false
+      }
+    }
+
+    function upsertSharedBoard(doc: BoardDoc) {
+      const existing = boards.value.find((board) => board.id === doc.id)
+      if (existing) {
+        updateBoard(doc.id, {
+          name: doc.name,
+          icon: doc.icon,
+          markerColor: doc.markerColor,
+          shared: true,
+          inviteCode: doc.inviteCode,
+          role: doc.role,
+          updatedAt: doc.updatedAt,
+          branches: doc.branches,
+          edges: doc.edges,
+        })
+        return existing
+      }
+      if (!canAddBoard()) return null
+      flushActiveBoard()
+      const board = createEmptyBoard({
+        ...doc,
+        shared: true,
+      })
+      boards.value.push(board)
+      return board
+    }
+
+    function applyRemoteBoard(doc: BoardDoc) {
+      const local = boards.value.find((board) => board.id === doc.id)
+      if (!local) {
+        upsertSharedBoard(doc)
+        return
+      }
+      const localTime = Date.parse(local.updatedAt || '')
+      const remoteTime = Date.parse(doc.updatedAt || '')
+      if (Number.isFinite(localTime) && Number.isFinite(remoteTime) && localTime > remoteTime) {
+        return
+      }
+      updateBoard(doc.id, {
+        name: doc.name,
+        icon: doc.icon,
+        markerColor: doc.markerColor,
+        shared: true,
+        inviteCode: doc.inviteCode || local.inviteCode,
+        role: doc.role || local.role,
+        updatedAt: doc.updatedAt,
+        branches: doc.branches,
+        edges: doc.edges,
+      })
+    }
+
+    function deleteBoard(boardId: string) {
+      if (boards.value.length <= 1) return false
+      const index = boards.value.findIndex((board) => board.id === boardId)
+      if (index === -1) return false
+      const removingActive = boardId === activeBoardId.value
+      boards.value.splice(index, 1)
+      if (removingActive) {
+        const fallback = boards.value[Math.max(0, index - 1)] || boards.value[0]
+        bindBoard(fallback)
+        normalizeBoard()
+      } else {
+        flushActiveBoard()
+      }
+      return true
+    }
+
+    function resetBoards() {
+      const board = createEmptyBoard({ name: 'Доска', branches: [], edges: [] })
+      boards.value = [board]
+      bindBoard(board)
+    }
 
     function touchBranch(branchId?: string | null) {
       if (branchId) lastTouchedBranchId.value = branchId
@@ -907,20 +1114,44 @@ export const useBranchesStore = defineStore(
 
     function replaceEdges(nextEdges: Edge[]) {
       edges.value = nextEdges.map((edge) => normalizeEdgePorts(edge))
+      flushActiveBoard()
       normalizeBoard()
     }
 
     if (import.meta.client) {
+      ensureBoardsHydrated()
       syncAllBranchTaskIds()
       refreshAllBranches()
       cleanupEdges()
+      flushActiveBoard()
+
+      watch(
+        [branches, edges],
+        () => {
+          flushActiveBoard()
+        },
+        { deep: true }
+      )
     }
 
     return {
+      boards,
+      activeBoardId,
       branches,
       edges,
       graphRevision,
       lastTouchedBranchId,
+      canAddBoard,
+      setActiveBoard,
+      addBoard,
+      updateBoard,
+      upsertSharedBoard,
+      applyRemoteBoard,
+      deleteBoard,
+      resetBoards,
+      flushActiveBoard,
+      ensureBoardsHydrated,
+      getActiveBoard,
       addBranch,
       deleteBranch,
       addMilestone,
@@ -959,15 +1190,31 @@ export const useBranchesStore = defineStore(
           storage: accessAwareStorage,
           afterHydrate: (ctx) => {
             try {
-              const raw = accessAwareStorage.getItem('carbon-branches')
-              if (!raw) return
-              const parsed = JSON.parse(raw) as { edges?: Edge[] }
-              if (!Array.isArray(parsed.edges)) return
               const store = ctx.store as ReturnType<typeof useBranchesStore>
+              store.ensureBoardsHydrated()
 
-              store.replaceEdges(parsed.edges)
+              const raw = accessAwareStorage.getItem('carbon-branches')
+              if (!raw) {
+                store.flushActiveBoard()
+                return
+              }
+              const parsed = JSON.parse(raw) as {
+                edges?: Edge[]
+                boards?: BoardDoc[]
+                activeBoardId?: string
+              }
+
+              if (Array.isArray(parsed.boards) && parsed.boards.length) {
+                store.flushActiveBoard()
+                return
+              }
+
+              if (Array.isArray(parsed.edges)) {
+                store.replaceEdges(parsed.edges)
+              }
+              store.flushActiveBoard()
             } catch {
-
+              // Ignore corrupt persistence payloads.
             }
           },
         }
