@@ -427,19 +427,24 @@ onBeforeUnmount(() => {
 
 <style scoped lang="scss">
 .focus-page {
-  display: grid;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
   gap: var(--space-4);
   width: 100%;
   max-width: 100%;
   min-width: 0;
+  min-height: 0;
 }
 
 .focus-grid {
   display: grid;
+  flex: 1;
   grid-template-columns: 300px minmax(0, 1fr) minmax(0, 1fr);
   grid-auto-flow: dense;
   gap: var(--space-4);
   width: 100%;
+  min-height: 0;
   align-items: stretch;
 
   :deep(.widget-shell[class*='enter-']) {
@@ -448,7 +453,8 @@ onBeforeUnmount(() => {
 
   :deep(.widget-shell.span-4) {
     grid-column: auto;
-    --tile-h: 420px;
+    --tile-h: 100%;
+    height: 100%;
     min-height: var(--space-16);
   }
 
@@ -836,7 +842,8 @@ onBeforeUnmount(() => {
 
     :deep(.widget-shell.span-4) {
       grid-column: auto;
-      --tile-h: 380px;
+      --tile-h: 100%;
+      height: 100%;
       min-height: var(--space-16);
     }
   }

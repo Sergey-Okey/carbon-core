@@ -244,15 +244,28 @@ export function useFriends() {
       return false
     }
     try {
-      await backendFetch(getBackendUrl(`/api/boards/${boardId}/invite-friend`), {
-        method: 'POST',
-        ...getBackendFetchOptions(),
-        body: { userId },
-      })
-      success('Друг добавлен к доске')
+      const data = await backendFetch<{ board?: { name?: string } }>(
+        getBackendUrl(`/api/boards/${boardId}/invite-friend`),
+        {
+          method: 'POST',
+          ...getBackendFetchOptions(),
+          body: { userId },
+        }
+      )
+      const name = String(data?.board?.name || '').trim()
+      success(name ? `Друг приглашен на доску "${name}"` : 'Друг приглашен на доску')
       return true
-    } catch {
-      notifyError('Сначала откройте общий доступ к доске')
+    } catch (error) {
+      const statusMessage = getErrorMessage(error, '')
+      if (/not friends/i.test(statusMessage)) {
+        notifyError('Сначала добавьте человека в друзья')
+      } else if (/forbidden/i.test(statusMessage)) {
+        notifyError('Приглашать может только владелец доски')
+      } else if (/not found/i.test(statusMessage)) {
+        notifyError('Пользователь не найден')
+      } else {
+        notifyError('Не удалось пригласить на доску')
+      }
       return false
     }
   }

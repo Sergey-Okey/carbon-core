@@ -98,10 +98,14 @@ export async function ensureAllSchemas() {
       user_id TEXT NOT NULL,
       name TEXT NOT NULL DEFAULT '',
       avatar TEXT NOT NULL DEFAULT '',
+      cursor_x DOUBLE PRECISION,
+      cursor_y DOUBLE PRECISION,
       last_seen TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       PRIMARY KEY (board_id, user_id)
     )
   `
+  await sql`ALTER TABLE cof_board_presence ADD COLUMN IF NOT EXISTS cursor_x DOUBLE PRECISION`
+  await sql`ALTER TABLE cof_board_presence ADD COLUMN IF NOT EXISTS cursor_y DOUBLE PRECISION`
   await sql`
     CREATE INDEX IF NOT EXISTS cof_board_presence_seen_idx
     ON cof_board_presence (board_id, last_seen DESC)

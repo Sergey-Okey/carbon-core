@@ -104,11 +104,11 @@ test('diamond DAG does not double-count the shared sink', () => {
   assert.equal(hasOverlap(layouted, 8), null)
 
   const height = boundsOf(layouted).maxY - boundsOf(layouted).minY
-  assert.ok(height < 420, `diamond layout too tall: ${height}`)
+  assert.ok(height < 320, `diamond layout too tall: ${height}`)
 
   const gapLeft =
     byId.sink.position.x - (byId.left.position.x + 200)
-  assert.ok(gapLeft <= 40, `rank gap too wide: ${gapLeft}`)
+  assert.ok(gapLeft <= 24, `rank gap too wide: ${gapLeft}`)
 })
 
 test('dense cross-linked branch stays in columns without overlaps', () => {
@@ -167,7 +167,7 @@ test('dense cross-linked branch stays in columns without overlaps', () => {
   assert.ok(byId.release.position.x >= byId.deep.position.x)
 
   const height = boundsOf(layouted).maxY - boundsOf(layouted).minY
-  assert.ok(height < 900, `dense layout too tall: ${height}`)
+  assert.ok(height < 420, `dense layout too tall: ${height}`)
   const width = boundsOf(layouted).maxX - boundsOf(layouted).minX
   assert.ok(width < 1600, `dense layout too wide: ${width}`)
 })

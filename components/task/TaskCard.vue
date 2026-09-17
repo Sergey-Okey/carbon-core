@@ -28,12 +28,30 @@
         </div>
       </div>
 
-      <p
+      <div
         class="task-desc"
-        :class="{ 'task-desc--placeholder': !descriptionPreview }"
+        :class="{
+          'task-desc--placeholder': !hasDescription,
+          'is-expanded': descExpanded,
+        }"
       >
-        {{ descriptionPreview || 'Нет описания' }}
-      </p>
+        <div ref="descShellRef" class="task-desc__shell">
+          <AppNoteContent
+            v-if="hasDescription"
+            class="task-desc__content"
+            :source="task.description"
+          />
+          <p v-else class="task-desc__empty">Нет описания</p>
+        </div>
+        <button
+          v-if="hasDescription && (descOverflow || descExpanded)"
+          type="button"
+          class="task-desc__toggle"
+          @click.stop="descExpanded = !descExpanded"
+        >
+          {{ descExpanded ? 'Свернуть' : 'Развернуть' }}
+        </button>
+      </div>
 
       <div
         class="task-bottom"
@@ -187,7 +205,7 @@
 import type { Task, TaskType } from '~/types/task.types'
 import { CheckCircle, Check, Circle, Trash2, Edit, Calendar, ChevronLeft, ChevronRight, RotateCcw, Archive } from 'lucide-vue-next'
 import { canArchiveTask, HORIZON_OPTIONS, isArchivedTask } from '~/utils/taskArchive'
-import { noteToPlain } from '~/utils/noteMarkup'
+import { noteIsEmpty } from '~/utils/noteMarkup'
 
 const props = defineProps<{ task: Task; disableToggle?: boolean; restoreMode?: 'completed' | 'deleted' | 'archived' }>()
 const emit = defineEmits<{
@@ -246,17 +264,48 @@ function scrollTags(direction: number) {
   el.scrollBy({ left: direction * amount, behavior: 'smooth' })
 }
 
+function measureDescOverflow() {
+  const el = descShellRef.value
+  if (!el || !hasDescription.value) {
+    descOverflow.value = false
+    return
+  }
+  if (descExpanded.value) {
+    // Keep toggle visible while expanded; overflow already known.
+    return
+  }
+  descOverflow.value = el.scrollHeight > el.clientHeight + 1
+}
+
 watch(taskTags, () => {
   nextTick(updateTagShadows)
 })
 
+watch(
+  () => props.task.description,
+  () => {
+    descExpanded.value = false
+    nextTick(measureDescOverflow)
+  }
+)
+
+watch(
+  () => descExpanded.value,
+  () => nextTick(measureDescOverflow)
+)
+
 onMounted(() => {
-  nextTick(updateTagShadows)
+  nextTick(() => {
+    updateTagShadows()
+    measureDescOverflow()
+  })
   window.addEventListener('resize', updateTagShadows)
+  window.addEventListener('resize', measureDescOverflow)
 })
 
 onUnmounted(() => {
   window.removeEventListener('resize', updateTagShadows)
+  window.removeEventListener('resize', measureDescOverflow)
 })
 
 const typeLabel = computed(() => {
@@ -296,7 +345,10 @@ const scheduleValue = computed(() => {
 })
 
 const isCompleted = computed(() => !!props.task.done)
-const descriptionPreview = computed(() => noteToPlain(props.task.description || ''))
+const hasDescription = computed(() => !noteIsEmpty(props.task.description || ''))
+const descExpanded = ref(false)
+const descOverflow = ref(false)
+const descShellRef = ref<HTMLElement | null>(null)
 const archived = computed(() => isArchivedTask(props.task))
 const canArchive = computed(() => canArchiveTask(props.task))
 function canMoveTo(type: TaskType) {
@@ -500,22 +552,76 @@ h4 {
 }
 
 .task-desc {
-  display: -webkit-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
   margin: 0;
-  overflow: hidden;
   color: var(--color-text-muted);
   font-size: var(--text-xs);
   line-height: var(--leading-normal);
-  overflow-wrap: break-word;
-  word-break: normal;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  min-width: 0;
 }
 
-.task-desc--placeholder {
-  opacity: 0.72;
+.task-desc__shell {
+  min-width: 0;
+  overflow: hidden;
+  overflow-wrap: break-word;
+}
+
+.task-desc:not(.is-expanded) .task-desc__shell {
+  max-height: calc(1em * var(--leading-normal) * 2.35);
+}
+
+.task-desc.is-expanded .task-desc__shell {
+  max-height: 12rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: var(--space-1);
+  scrollbar-gutter: stable;
+
+  &::-webkit-scrollbar {
+    width: 4px;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    border-radius: var(--radius-sm);
+    background: var(--ui-border-color);
+  }
+}
+
+.task-desc__content {
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+  line-height: var(--leading-normal);
+}
+
+.task-desc__empty {
+  margin: 0;
+  color: var(--color-text-muted);
   font-style: italic;
+  opacity: 0.72;
+}
+
+.task-desc--placeholder .task-desc__empty {
+  opacity: 0.72;
+}
+
+.task-desc__toggle {
+  align-self: flex-start;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+  letter-spacing: 0.02em;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--color-text-primary);
+  }
 }
 
 .meta-placeholder {

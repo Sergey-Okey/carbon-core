@@ -34,16 +34,14 @@
         <div v-if="profileUserCode" class="profile-id">
           <span class="profile-id__label">ID</span>
           <code class="profile-id__value" :title="profileUserCodeRaw">{{ profileUserCode }}</code>
-          <AppButton
+          <button
             type="button"
-            variant="ghost"
-            size="sm"
             class="profile-id__copy"
             aria-label="Скопировать ID"
             @click="copyProfileId"
           >
-            <Copy :size="14" />
-          </AppButton>
+            <Copy :size="14" aria-hidden="true" />
+          </button>
         </div>
       </article>
 
@@ -1223,13 +1221,14 @@ async function deleteAccount() {
 }
 
 .profile-id {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  width: 100%;
+  width: max-content;
+  max-width: 100%;
   min-width: 0;
-  max-width: min(280px, 100%);
-  padding: var(--space-1) var(--space-2);
+  padding: var(--space-1);
+  padding-inline-start: var(--space-2);
   border-radius: var(--radius-sm);
   background: var(--color-surface-2);
 }
@@ -1244,7 +1243,6 @@ async function deleteAccount() {
 }
 
 .profile-id__value {
-  flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1258,8 +1256,32 @@ async function deleteAccount() {
 }
 
 .profile-id__copy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex-shrink: 0;
-  padding-inline: var(--space-1);
+  width: var(--space-7);
+  height: var(--space-7);
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  transition:
+    background var(--transition-standard),
+    color var(--transition-standard);
+
+  &:hover {
+    background: color-mix(in srgb, var(--color-accent) 10%, transparent);
+    color: var(--color-text-primary);
+  }
+
+  &:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--color-accent) 40%, transparent);
+    outline-offset: 1px;
+  }
 }
 
 .readme-body {

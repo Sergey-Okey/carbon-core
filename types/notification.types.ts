@@ -1,6 +1,6 @@
 export type NotificationType = 'info' | 'success' | 'warning' | 'error'
 export type NotificationCategory = 'system' | 'user'
-export type InboxActionKind = 'accept-friend'
+export type InboxActionKind = 'accept-friend' | 'open-board'
 
 export interface NotificationAction {
   label: string

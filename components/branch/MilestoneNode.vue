@@ -71,7 +71,11 @@
     </div>
 
     <Transition name="expand">
-      <div v-if="isExpanded" class="node-details">
+      <div
+        v-if="isExpanded"
+        class="node-details nowheel nodrag nopan"
+        @wheel.stop
+      >
         <section class="detail-section">
           <div class="detail-heading">
             <h5 class="detail-label">Описание</h5>
@@ -517,10 +521,14 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
     box-sizing: border-box;
     max-height: 260px;
     padding: var(--node-pad);
+    overflow-x: hidden;
     overflow-y: auto;
+    overscroll-behavior: contain;
     border-radius: var(--border-radius-md);
     font-size: var(--text-sm);
     word-wrap: break-word;
+    pointer-events: auto;
+    touch-action: pan-y;
 
     &::-webkit-scrollbar {
       width: 4px;

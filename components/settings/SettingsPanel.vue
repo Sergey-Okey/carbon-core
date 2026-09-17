@@ -705,10 +705,12 @@ async function resetAllData() {
 .settings {
   display: flex;
   flex-direction: column;
+  flex: 1;
   gap: var(--space-3);
   width: 100%;
   max-width: 100%;
   min-width: 0;
+  min-height: 0;
 }
 
 .demo-note {
@@ -745,13 +747,15 @@ async function resetAllData() {
 
 .settings-bento {
   display: grid;
+  flex: 1;
   grid-template-columns: repeat(12, minmax(0, 1fr));
   grid-template-areas:
     'appearance appearance appearance appearance appearance appearance appearance prefs prefs prefs prefs prefs'
     'tags tags tags tags tags tags data data data data data data';
   gap: var(--space-4);
   width: 100%;
-  align-items: start;
+  min-height: 0;
+  align-items: stretch;
 }
 
 .card {
@@ -760,7 +764,8 @@ async function resetAllData() {
   gap: var(--space-5);
   box-sizing: border-box;
   min-width: 0;
-  height: auto;
+  height: 100%;
+  min-height: 0;
   padding: var(--space-6);
   background: var(--color-surface-1);
   border: var(--ui-border);

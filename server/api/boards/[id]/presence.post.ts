@@ -1,4 +1,4 @@
-import { createError, getRouterParam } from 'h3'
+import { createError, getRouterParam, readBody } from 'h3'
 import { enforceRateLimit } from '../../../utils/rateLimit'
 import { requireAuthSession, requireBoardDatabase } from '../../../utils/boardAuth'
 import { listBoardPresence, touchBoardPresence } from '../../../utils/collabStorage'
@@ -7,20 +7,28 @@ export default defineEventHandler(async (event) => {
   const session = requireAuthSession(event)
   requireBoardDatabase()
   const id = getRouterParam(event, 'id') || ''
-  await enforceRateLimit(event, `boards:presence:${session.id}`, 120, 60_000)
+  await enforceRateLimit(event, `boards:presence:${session.id}`, 180, 60_000)
+
+  const body = await readBody<{ cursorX?: unknown; cursorY?: unknown }>(event).catch(
+    () => ({})
+  )
+  const cursorX =
+    typeof body?.cursorX === 'number' && Number.isFinite(body.cursorX) ? body.cursorX : null
+  const cursorY =
+    typeof body?.cursorY === 'number' && Number.isFinite(body.cursorY) ? body.cursorY : null
 
   try {
     const presence = await touchBoardPresence(
       session.id,
       id,
       session.name || 'Участник',
-      session.avatar || ''
+      session.avatar || '',
+      { x: cursorX, y: cursorY }
     )
     return { presence }
   } catch (error) {
     const message = error instanceof Error ? error.message : ''
     if (message === 'Forbidden') {
-      // Fallback read-only list if touch failed oddly — still forbid strangers.
       try {
         return { presence: await listBoardPresence(session.id, id) }
       } catch {

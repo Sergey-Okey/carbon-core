@@ -198,7 +198,9 @@ test('inbox keeps only important notices and opens a detail modal', async () => 
   assert.match(center, /<AppModal/)
   assert.match(center, /notice-detail__body/)
   assert.match(center, /actionKind === 'accept-friend'/)
+  assert.match(center, /actionKind === 'open-board'/)
   assert.match(center, /acceptFromNotice/)
+  assert.match(center, /openBoardFromNotice/)
 })
 
 test('settings accent colors split into system and custom without a wrapping shell', async () => {

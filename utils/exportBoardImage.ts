@@ -6,16 +6,19 @@ import { noteToPlain } from '~/utils/noteMarkup'
 
 const BRANCH_W = 240
 const MILESTONE_W = 220
-const BRANCH_BASE_H = 138
-const MILESTONE_BASE_H = 120
-const CARD_PAD = 14
+const CARD_PAD = 12
 const DETAIL_GAP = 10
 const DETAIL_PAD = 12
 const LINE = 16
 const MAX_DETAIL_H = 260
 const PACK_GAP = 28
-const CANVAS_PAD = 48
+const CANVAS_PAD = 56
 const PIXEL_RATIO = 2
+const DOT_GAP = 20
+const FONT = "600 14px Inter, 'Segoe UI', system-ui, sans-serif"
+const FONT_META = "500 12px Inter, 'Segoe UI', system-ui, sans-serif"
+const FONT_LABEL = "700 11px Inter, 'Segoe UI', system-ui, sans-serif"
+const FONT_BODY = "400 12px Inter, 'Segoe UI', system-ui, sans-serif"
 
 type PortSide = 'top' | 'right' | 'bottom' | 'left'
 
@@ -28,15 +31,15 @@ type ExportNode = {
   y: number
   w: number
   h: number
+  baseH: number
   title: string
   color: string
-  icon: string
   description: string
   tasks: ExportTask[]
   completedCount: number
   totalCount: number
   isCompleted: boolean
-  baseH: number
+  counterLabel: string
 }
 
 type ThemeColors = {
@@ -47,6 +50,7 @@ type ThemeColors = {
   dim: string
   accent: string
   success: string
+  dot: string
 }
 
 function cssVar(name: string, fallback: string): string {
@@ -66,14 +70,16 @@ function resolveColor(raw: string | undefined, fallback: string): string {
 }
 
 function readTheme(): ThemeColors {
+  const border = cssVar('--ui-border-color', cssVar('--border', '#2a2a2a'))
   return {
     bg: cssVar('--bg', '#121212'),
     surface: cssVar('--color-surface-1', cssVar('--surface', '#1e1e1e')),
-    border: cssVar('--ui-border-color', cssVar('--border', '#2a2a2a')),
+    border,
     text: cssVar('--text', '#f0f0f0'),
     dim: cssVar('--dim', '#888888'),
     accent: cssVar('--accent', '#d6d6d6'),
     success: cssVar('--success', '#4caf7f'),
+    dot: border,
   }
 }
 
@@ -103,39 +109,12 @@ function wrapText(
   else if (lines.length) {
     const last = lines[lines.length - 1]
     lines[lines.length - 1] =
-      ctx.measureText(`${last}…`).width <= maxWidth ? `${last}…` : `${last.slice(0, Math.max(1, last.length - 1))}…`
+      ctx.measureText(`${last}…`).width <= maxWidth
+        ? `${last}…`
+        : `${last.slice(0, Math.max(1, last.length - 1))}…`
   }
 
   return lines
-}
-
-function measureDetailHeight(
-  ctx: CanvasRenderingContext2D,
-  description: string,
-  tasks: ExportTask[],
-  contentWidth: number
-): number {
-  let height = DETAIL_PAD * 2
-  ctx.font = '700 11px Inter, system-ui, sans-serif'
-  height += LINE
-  ctx.font = '400 12px Inter, system-ui, sans-serif'
-  const descLines = description
-    ? wrapText(ctx, description, contentWidth, 4)
-    : ['Нет описания']
-  height += descLines.length * LINE + 10
-
-  ctx.font = '700 11px Inter, system-ui, sans-serif'
-  height += LINE + 4
-  ctx.font = '400 12px Inter, system-ui, sans-serif'
-  if (!tasks.length) {
-    height += LINE
-  } else {
-    const visible = Math.min(tasks.length, 8)
-    height += visible * LINE
-    if (tasks.length > 8) height += LINE
-  }
-
-  return Math.min(MAX_DETAIL_H, height)
 }
 
 function sideToPosition(side: PortSide): Position {
@@ -167,6 +146,15 @@ function portPoint(
     default:
       return { x: node.x, y: node.y + node.h / 2 }
   }
+}
+
+function handleToSide(handle?: string | null): PortSide | null {
+  if (!handle) return null
+  if (handle.includes('top')) return 'top'
+  if (handle.includes('right')) return 'right'
+  if (handle.includes('bottom')) return 'bottom'
+  if (handle.includes('left')) return 'left'
+  return null
 }
 
 function dominantSide(dx: number, dy: number): PortSide {
@@ -223,21 +211,26 @@ function roundRectPath(
   ctx.closePath()
 }
 
-function drawDashedBorder(
+function drawDotGrid(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
   w: number,
   h: number,
-  r: number,
   color: string
 ) {
   ctx.save()
-  ctx.strokeStyle = color
-  ctx.lineWidth = 2
-  ctx.setLineDash([5, 4])
-  roundRectPath(ctx, x, y, w, h, r)
-  ctx.stroke()
+  ctx.fillStyle = color
+  ctx.globalAlpha = 0.55
+  const startX = Math.floor(x / DOT_GAP) * DOT_GAP
+  const startY = Math.floor(y / DOT_GAP) * DOT_GAP
+  for (let px = startX; px <= x + w; px += DOT_GAP) {
+    for (let py = startY; py <= y + h; py += DOT_GAP) {
+      ctx.beginPath()
+      ctx.arc(px, py, 1.1, 0, Math.PI * 2)
+      ctx.fill()
+    }
+  }
   ctx.restore()
 }
 
@@ -256,67 +249,134 @@ function drawProgressDashes(
   const gap = 4
   const dashW = Math.max(4, (w - gap * (count - 1)) / count)
   for (let i = 0; i < count; i++) {
+    const dx = x + i * (dashW + gap)
+    roundRectPath(ctx, dx, y, dashW, 3, 1)
     ctx.fillStyle = i < completed ? filled : empty
-    ctx.fillRect(x + i * (dashW + gap), y, dashW, 3)
+    ctx.fill()
   }
 }
 
-function drawMarkerChip(
+function drawMarker(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  color: string,
+  kind: 'branch' | 'milestone'
+) {
+  if (kind === 'branch') {
+    roundRectPath(ctx, x, y, 8, 8, 1.5)
+    ctx.fillStyle = color
+    ctx.fill()
+    return
+  }
+  ctx.beginPath()
+  ctx.arc(x + 4, y + 4, 4, 0, Math.PI * 2)
+  ctx.fillStyle = color
+  ctx.globalAlpha = 0.85
+  ctx.fill()
+  ctx.globalAlpha = 1
+}
+
+function drawIconStroke(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
   size: number,
   color: string
 ) {
-  const r = Math.max(2, size * 0.22)
-  roundRectPath(ctx, x, y, size, size, r)
+  ctx.save()
+  ctx.strokeStyle = color
   ctx.fillStyle = color
+  ctx.lineWidth = 1.6
+  ctx.lineCap = 'round'
+  ctx.lineJoin = 'round'
+  const cx = x + size / 2
+  const cy = y + size / 2
+  const r = size * 0.28
+  ctx.beginPath()
+  ctx.moveTo(cx, y + 1)
+  ctx.lineTo(cx + r, cy + r * 0.15)
+  ctx.lineTo(cx, y + size - 1)
+  ctx.lineTo(cx - r, cy + r * 0.15)
+  ctx.closePath()
+  ctx.stroke()
+  ctx.beginPath()
+  ctx.arc(cx, cy + 1, 1.4, 0, Math.PI * 2)
   ctx.fill()
+  ctx.restore()
 }
 
-function drawIconBadge(
+function measureHeaderHeight(
   ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  size: number,
-  color: string,
-  icon: string
-) {
-  const r = Math.max(4, size * 0.28)
-  roundRectPath(ctx, x, y, size, size, r)
-  ctx.fillStyle = color
-  ctx.globalAlpha = 0.18
-  ctx.fill()
-  ctx.globalAlpha = 1
+  title: string,
+  width: number,
+  hasProgress: boolean,
+  isCompleted: boolean
+): number {
+  ctx.font = FONT
+  const titleW = width - CARD_PAD * 2 - 28
+  const titleLines = Math.max(1, wrapText(ctx, title, titleW, 2).length)
+  let h = CARD_PAD
+  h += 20
+  h += 8
+  h += titleLines * 18
+  h += 8
+  if (hasProgress) h += 3 + 8
+  h += 16
+  if (isCompleted) h += 8 + 16
+  h += CARD_PAD
+  return Math.max(72, h)
+}
 
-  ctx.strokeStyle = color
-  ctx.lineWidth = 1.25
-  roundRectPath(ctx, x, y, size, size, r)
-  ctx.stroke()
+function measureDetailHeight(
+  ctx: CanvasRenderingContext2D,
+  description: string,
+  tasks: ExportTask[],
+  contentWidth: number
+): number {
+  let height = DETAIL_PAD * 2
+  ctx.font = FONT_LABEL
+  height += LINE
+  ctx.font = FONT_BODY
+  const descLines = description
+    ? wrapText(ctx, description, contentWidth, 6)
+    : ['Нет описания']
+  height += descLines.length * LINE + 10
 
-  const label = (icon || '?').trim().slice(0, 1).toUpperCase() || '?'
-  ctx.fillStyle = color
-  ctx.font = `700 ${Math.round(size * 0.48)}px Inter, system-ui, sans-serif`
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'middle'
-  ctx.fillText(label, x + size / 2, y + size / 2 + 0.5)
-  ctx.textAlign = 'left'
-  ctx.textBaseline = 'alphabetic'
+  ctx.font = FONT_LABEL
+  height += LINE + 4
+  ctx.font = FONT_BODY
+  if (!tasks.length) {
+    height += LINE
+  } else {
+    const visible = Math.min(tasks.length, 10)
+    height += visible * LINE
+    if (tasks.length > 10) height += LINE
+  }
+
+  return Math.min(MAX_DETAIL_H, height)
 }
 
 function drawCard(ctx: CanvasRenderingContext2D, node: ExportNode, theme: ThemeColors) {
-  const radius = node.kind === 'branch' ? 16 : 14
+  const radius = 14
   const marker = node.color || theme.accent
-  roundRectPath(ctx, node.x, node.y, node.w, node.h, radius)
+
+  roundRectPath(ctx, node.x, node.y, node.w, node.baseH, radius)
   ctx.fillStyle = theme.surface
   ctx.fill()
 
   if (node.kind === 'branch') {
-    drawDashedBorder(ctx, node.x, node.y, node.w, node.h, radius, marker)
-  } else {
+    ctx.save()
     ctx.strokeStyle = marker
     ctx.lineWidth = 2
-    roundRectPath(ctx, node.x, node.y, node.w, node.h, radius)
+    ctx.setLineDash([5, 4])
+    roundRectPath(ctx, node.x, node.y, node.w, node.baseH, radius)
+    ctx.stroke()
+    ctx.restore()
+  } else {
+    ctx.strokeStyle = theme.border
+    ctx.lineWidth = 1
+    roundRectPath(ctx, node.x, node.y, node.w, node.baseH, radius)
     ctx.stroke()
   }
 
@@ -324,50 +384,44 @@ function drawCard(ctx: CanvasRenderingContext2D, node: ExportNode, theme: ThemeC
   const contentW = node.w - CARD_PAD * 2
   let cy = node.y + CARD_PAD
 
-  const iconSize = 22
-  drawIconBadge(ctx, contentX, cy, iconSize, marker, node.icon)
-  drawMarkerChip(ctx, node.x + node.w - CARD_PAD - 10, cy + 6, 10, marker)
+  drawIconStroke(ctx, contentX, cy, 18, marker)
+  drawMarker(ctx, node.x + node.w - CARD_PAD - 8, cy + 5, marker, node.kind)
+  cy += 20 + 8
 
-  const titleX = contentX + iconSize + 10
-  const titleW = Math.max(40, contentW - iconSize - 24)
   ctx.fillStyle = theme.text
-  ctx.font = '600 15px Inter, system-ui, sans-serif'
-  const titleLines = wrapText(ctx, node.title, titleW, 2)
-  let titleCy = cy + 2
-  for (const line of titleLines) {
-    ctx.fillText(line, titleX, titleCy + 14)
-    titleCy += 18
-  }
-  cy = Math.max(cy + iconSize + 8, titleCy + 4)
-
-  drawProgressDashes(
-    ctx,
-    contentX,
-    cy,
-    contentW,
-    node.totalCount,
-    node.completedCount,
-    marker,
-    theme.border
-  )
-  if (node.totalCount > 0) cy += 12
-
-  ctx.fillStyle = theme.dim
-  ctx.font = '500 12px Inter, system-ui, sans-serif'
-  const counter =
-    node.kind === 'branch'
-      ? `${node.totalCount} задач`
-      : `${node.completedCount} / ${node.totalCount} задач`
-  ctx.fillText(counter, contentX, cy + 12)
-  cy += 20
-
-  if (node.isCompleted) {
-    ctx.fillStyle = theme.success
-    ctx.font = '600 11px Inter, system-ui, sans-serif'
-    ctx.fillText('Выполнена', contentX, cy + 10)
+  ctx.font = FONT
+  const titleW = contentW - 24
+  for (const line of wrapText(ctx, node.title, titleW, 2)) {
+    ctx.fillText(line, contentX, cy + 12)
     cy += 18
   }
+  cy += 8
 
+  if (node.totalCount > 0) {
+    drawProgressDashes(
+      ctx,
+      contentX,
+      cy,
+      contentW,
+      node.totalCount,
+      node.completedCount,
+      theme.accent,
+      theme.border
+    )
+    cy += 3 + 8
+  }
+
+  ctx.fillStyle = theme.dim
+  ctx.font = FONT_META
+  ctx.fillText(node.counterLabel, contentX, cy + 11)
+  cy += 16
+
+  if (node.isCompleted) {
+    cy += 8
+    ctx.fillStyle = theme.success
+    ctx.font = '600 12px Inter, system-ui, sans-serif'
+    ctx.fillText('Выполнена', contentX, cy + 11)
+  }
 
   const detailY = node.y + node.baseH + DETAIL_GAP
   const detailH = node.h - node.baseH - DETAIL_GAP
@@ -387,14 +441,14 @@ function drawCard(ctx: CanvasRenderingContext2D, node: ExportNode, theme: ThemeC
   const bottom = detailY + detailH - DETAIL_PAD
 
   ctx.fillStyle = theme.dim
-  ctx.font = '700 11px Inter, system-ui, sans-serif'
-  ctx.fillText('Описание', dx, dy + 10)
+  ctx.font = FONT_LABEL
+  ctx.fillText('ОПИСАНИЕ', dx, dy + 10)
   dy += 18
 
-  ctx.fillStyle = theme.text
-  ctx.font = '400 12px Inter, system-ui, sans-serif'
+  ctx.fillStyle = node.description ? theme.text : theme.dim
+  ctx.font = FONT_BODY
   const desc = node.description || 'Нет описания'
-  for (const line of wrapText(ctx, desc, dw, 4)) {
+  for (const line of wrapText(ctx, desc, dw, 6)) {
     if (dy + LINE > bottom) return
     ctx.fillText(line, dx, dy + 10)
     dy += LINE
@@ -403,22 +457,22 @@ function drawCard(ctx: CanvasRenderingContext2D, node: ExportNode, theme: ThemeC
   dy += 8
   if (dy + LINE > bottom) return
   ctx.fillStyle = theme.dim
-  ctx.font = '700 11px Inter, system-ui, sans-serif'
+  ctx.font = FONT_LABEL
   const taskHeader =
     node.tasks.length > 0
-      ? `Задачи  ${node.tasks.filter((t) => t.done).length}/${node.tasks.length}`
-      : 'Задачи'
+      ? `ЗАДАЧИ  ${node.tasks.filter((t) => t.done).length}/${node.tasks.length}`
+      : 'ЗАДАЧИ'
   ctx.fillText(taskHeader, dx, dy + 10)
   dy += 18
 
-  ctx.font = '400 12px Inter, system-ui, sans-serif'
+  ctx.font = FONT_BODY
   if (!node.tasks.length) {
     ctx.fillStyle = theme.dim
     ctx.fillText('Нет привязанных задач', dx, dy + 10)
     return
   }
 
-  const visible = node.tasks.slice(0, 8)
+  const visible = node.tasks.slice(0, 10)
   visible.forEach((task, index) => {
     if (dy + LINE > bottom) return
     ctx.fillStyle = task.done ? theme.dim : theme.text
@@ -428,9 +482,9 @@ function drawCard(ctx: CanvasRenderingContext2D, node: ExportNode, theme: ThemeC
     dy += LINE
   })
 
-  if (node.tasks.length > 8 && dy + LINE <= bottom) {
+  if (node.tasks.length > 10 && dy + LINE <= bottom) {
     ctx.fillStyle = theme.dim
-    ctx.fillText(`+ ещё ${node.tasks.length - 8}`, dx, dy + 10)
+    ctx.fillText(`+ ещё ${node.tasks.length - 10}`, dx, dy + 10)
   }
 }
 
@@ -438,16 +492,26 @@ function drawSmoothEdge(
   ctx: CanvasRenderingContext2D,
   source: ExportNode,
   target: ExportNode,
+  edge: Edge,
   color: string
 ) {
   const dx = target.x + target.w / 2 - (source.x + source.w / 2)
   const dy = target.y + target.h / 2 - (source.y + source.h / 2)
-  const sourceSide = dominantSide(dx, dy)
+  const sourceSide =
+    handleToSide(typeof edge.sourceHandle === 'string' ? edge.sourceHandle : null) ||
+    dominantSide(dx, dy)
   const targetSide =
-    Math.abs(dx) >= Math.abs(dy) ? (dx >= 0 ? 'left' : 'right') : dy >= 0 ? 'top' : 'bottom'
+    handleToSide(typeof edge.targetHandle === 'string' ? edge.targetHandle : null) ||
+    (Math.abs(dx) >= Math.abs(dy) ? (dx >= 0 ? 'left' : 'right') : dy >= 0 ? 'top' : 'bottom')
 
-  const from = portPoint(source, sourceSide)
-  const to = portPoint(target, targetSide)
+  const from = portPoint(
+    { x: source.x, y: source.y, w: source.w, h: source.baseH },
+    sourceSide
+  )
+  const to = portPoint(
+    { x: target.x, y: target.y, w: target.w, h: target.baseH },
+    targetSide
+  )
   const [path] = getBezierPath({
     sourceX: from.x,
     sourceY: from.y,
@@ -519,18 +583,24 @@ function buildExportNodes(
   for (const branch of branches) {
     const uniqueIds = getBranchTaskIds
       ? getBranchTaskIds(branch.id)
-      : [...new Set([...(branch.directTaskIds || []), ...branch.milestones.flatMap((m) => m.taskIds), ...branch.taskIds])]
+      : [
+          ...new Set([
+            ...(branch.directTaskIds || []),
+            ...branch.milestones.flatMap((m) => m.taskIds),
+            ...branch.taskIds,
+          ]),
+        ]
     const branchTasks = tasksForIds(tasks, uniqueIds)
     const color = resolveColor(branch.markerColor || branch.backgroundColor, theme.accent)
-    const contentW = BRANCH_W - DETAIL_PAD * 2
-    const detailH = measureDetailHeight(
-      ctx,
-      noteToPlain(branch.description || ''),
-      branchTasks,
-      contentW
-    )
+    const title = branch.displayName || 'Ветка'
+    const description = noteToPlain(branch.description || '')
+    const completedCount = branchTasks.filter((t) => t.done).length
+    const totalCount = branchTasks.length
     const isCompleted =
       branch.milestones.length > 0 && branch.milestones.every((m) => m.status === 'completed')
+    const contentW = BRANCH_W - DETAIL_PAD * 2
+    const baseH = measureHeaderHeight(ctx, title, BRANCH_W, totalCount > 0, isCompleted)
+    const detailH = measureDetailHeight(ctx, description, branchTasks, contentW)
 
     if (!exportIds || exportIds.has(branch.id)) {
       nodes.push({
@@ -539,16 +609,16 @@ function buildExportNodes(
         x: branch.position?.x ?? 100,
         y: branch.position?.y ?? 100,
         w: BRANCH_W,
-        h: BRANCH_BASE_H + DETAIL_GAP + detailH,
-        baseH: BRANCH_BASE_H,
-        title: branch.displayName || 'Ветка',
+        h: baseH + DETAIL_GAP + detailH,
+        baseH,
+        title,
         color,
-        icon: branch.icon || 'target',
-        description: noteToPlain(branch.description || ''),
+        description,
         tasks: branchTasks,
-        completedCount: branchTasks.filter((t) => t.done).length,
-        totalCount: branchTasks.length,
+        completedCount,
+        totalCount,
         isCompleted,
+        counterLabel: `${totalCount} задач`,
       })
     }
 
@@ -557,16 +627,20 @@ function buildExportNodes(
 
       const milestoneTasks = tasksForIds(tasks, milestone.taskIds)
       const milestoneColor = resolveColor(
-        milestone.markerColor || milestone.backgroundColor || branch.markerColor || branch.backgroundColor,
+        milestone.markerColor ||
+          milestone.backgroundColor ||
+          branch.markerColor ||
+          branch.backgroundColor,
         theme.accent
       )
+      const mTitle = milestone.name || 'Этап'
+      const mDescription = noteToPlain(milestone.description || '')
+      const mCompleted = milestoneTasks.filter((t) => t.done).length
+      const mTotal = milestone.taskIds.length
+      const mDone = milestone.status === 'completed'
       const mContentW = MILESTONE_W - DETAIL_PAD * 2
-      const mDetailH = measureDetailHeight(
-        ctx,
-        noteToPlain(milestone.description || ''),
-        milestoneTasks,
-        mContentW
-      )
+      const mBaseH = measureHeaderHeight(ctx, mTitle, MILESTONE_W, mTotal > 0, mDone)
+      const mDetailH = measureDetailHeight(ctx, mDescription, milestoneTasks, mContentW)
 
       nodes.push({
         id: milestone.id,
@@ -574,16 +648,16 @@ function buildExportNodes(
         x: milestone.position?.x ?? 0,
         y: milestone.position?.y ?? 0,
         w: MILESTONE_W,
-        h: MILESTONE_BASE_H + DETAIL_GAP + mDetailH,
-        baseH: MILESTONE_BASE_H,
-        title: milestone.name || 'Этап',
+        h: mBaseH + DETAIL_GAP + mDetailH,
+        baseH: mBaseH,
+        title: mTitle,
         color: milestoneColor,
-        icon: milestone.icon || branch.icon || 'target',
-        description: noteToPlain(milestone.description || ''),
+        description: mDescription,
         tasks: milestoneTasks,
-        completedCount: milestoneTasks.filter((t) => t.done).length,
-        totalCount: milestone.taskIds.length,
-        isCompleted: milestone.status === 'completed',
+        completedCount: mCompleted,
+        totalCount: mTotal,
+        isCompleted: mDone,
+        counterLabel: `${mCompleted} / ${mTotal} задач`,
       })
     }
   }
@@ -636,14 +710,14 @@ export async function exportBoardImage(input: ExportBoardImageInput): Promise<vo
   ctx.scale(PIXEL_RATIO, PIXEL_RATIO)
   ctx.fillStyle = theme.bg
   ctx.fillRect(0, 0, width, height)
+  drawDotGrid(ctx, 0, 0, width, height, theme.dot)
   ctx.translate(CANVAS_PAD - minX, CANVAS_PAD - minY)
 
   for (const edge of edges) {
     const source = byId.get(edge.source)
     const target = byId.get(edge.target)
     if (!source || !target) continue
-    const color = resolveColor(source.color, theme.dim)
-    drawSmoothEdge(ctx, source, target, color)
+    drawSmoothEdge(ctx, source, target, edge, theme.dim)
   }
 
   for (const node of nodes) {

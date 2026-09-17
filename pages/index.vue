@@ -202,6 +202,8 @@ function handleTaskSave(taskData: Partial<Task> & { createBranch?: boolean }) {
   &:not(.is-board) {
     inline-size: min(100%, 1600px);
     margin-inline: auto;
+    flex: 1;
+    min-height: 0;
   }
 
   @include desktop {
@@ -238,6 +240,13 @@ function handleTaskSave(taskData: Partial<Task> & { createBranch?: boolean }) {
   width: 100%;
   min-width: 0;
 
+  &:not(.nav-view--board) {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
   &--board {
     height: 100%;
     min-height: 0;
@@ -245,13 +254,13 @@ function handleTaskSave(taskData: Partial<Task> & { createBranch?: boolean }) {
 }
 
 .content-section {
-  min-block-size: min(400px, 60dvh);
-  @include desktop {
-    min-block-size: 0;
-  }
+  min-block-size: 0;
 
-  @include mobile {
-    min-block-size: 0;
+  &:not(.is-board) {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
   }
 
   &.is-board {

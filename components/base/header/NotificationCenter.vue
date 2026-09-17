@@ -77,27 +77,39 @@
                   {{ formatRelativeRu(item.createdAt) }}
                 </time>
                 <div
-                  v-if="item.actionKind === 'accept-friend'"
+                  v-if="item.actionKind === 'accept-friend' || item.actionKind === 'open-board'"
                   class="history-actions"
                   @click.stop
                 >
+                  <template v-if="item.actionKind === 'accept-friend'">
+                    <AppButton
+                      type="button"
+                      variant="primary"
+                      size="sm"
+                      :loading="busyId === item.actionId"
+                      @click="acceptFromNotice(item)"
+                    >
+                      {{ item.actionLabel || 'Принять' }}
+                    </AppButton>
+                    <AppButton
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      :disabled="busyId === item.actionId"
+                      @click="declineFromNotice(item)"
+                    >
+                      Отклонить
+                    </AppButton>
+                  </template>
                   <AppButton
+                    v-else
                     type="button"
                     variant="primary"
                     size="sm"
                     :loading="busyId === item.actionId"
-                    @click="acceptFromNotice(item)"
+                    @click="openBoardFromNotice(item)"
                   >
-                    {{ item.actionLabel || 'Принять' }}
-                  </AppButton>
-                  <AppButton
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    :disabled="busyId === item.actionId"
-                    @click="declineFromNotice(item)"
-                  >
-                    Отклонить
+                    {{ item.actionLabel || 'Открыть' }}
                   </AppButton>
                 </div>
               </div>
@@ -155,6 +167,15 @@
             {{ selected.actionLabel || 'Принять' }}
           </AppButton>
         </template>
+        <AppButton
+          v-else-if="selected.actionKind === 'open-board'"
+          type="button"
+          variant="primary"
+          :loading="busyId === selected.actionId"
+          @click="openBoardFromNotice(selected)"
+        >
+          {{ selected.actionLabel || 'Открыть' }}
+        </AppButton>
         <AppButton v-else type="button" variant="primary" @click="selected = null">Понятно</AppButton>
       </template>
     </AppModal>
@@ -180,6 +201,8 @@ const {
   markRead,
 } = useNotification()
 const friendsApi = useFriends()
+const sharedSync = useSharedBoardSync()
+const uiStore = useUIStore()
 
 const props = defineProps<{
   open: boolean
@@ -330,6 +353,22 @@ async function declineFromNotice(item: InboxNotification) {
     if (!ok) return
     removeHistoryItem(item.id)
     if (selected.value?.id === item.id) selected.value = null
+  } finally {
+    busyId.value = ''
+  }
+}
+
+async function openBoardFromNotice(item: InboxNotification) {
+  const boardId = item.actionId
+  if (!boardId || busyId.value) return
+  busyId.value = boardId
+  try {
+    const ok = await sharedSync.openSharedBoard(boardId)
+    if (!ok) return
+    uiStore.setActiveNav('board')
+    removeHistoryItem(item.id)
+    if (selected.value?.id === item.id) selected.value = null
+    closePanel()
   } finally {
     busyId.value = ''
   }

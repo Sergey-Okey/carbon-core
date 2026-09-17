@@ -6,6 +6,7 @@
       'is-auto-layouting': isAutoLayoutAnimating,
       'is-connecting': isConnectingHandles,
     }"
+    @pointermove="onBoardPointerMove"
   >
     <div
       v-if="showFirstSteps"
@@ -187,6 +188,26 @@
       @save="handleSaveBranch"
       @delete="handleDeleteBranch"
     />
+
+    <div
+      v-if="remoteCursors.length"
+      class="presence-layer"
+      aria-hidden="true"
+      :style="presenceLayerStyle"
+    >
+      <div
+        v-for="user in remoteCursors"
+        :key="user.userId"
+        class="presence-cursor"
+        :style="{
+          transform: `translate(${user.cursorX}px, ${user.cursorY}px)`,
+          '--presence-color': presenceColor(user.userId),
+        }"
+      >
+        <span class="presence-cursor__pointer" />
+        <span class="presence-cursor__label">{{ user.name }}</span>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -222,8 +243,10 @@ const settingsStore = useSettingsStore()
 const guidedTour = useGuidedTourStore()
 const tasksStore = useTasksStore()
 const uiStore = useUIStore()
-const { fitView, getSelectedNodes, connectionStartHandle } = useVueFlow()
+const { fitView, getSelectedNodes, connectionStartHandle, screenToFlowCoordinate, viewport } =
+  useVueFlow()
 const { applyNetworkLayout } = useAutoLayout()
+const sharedSync = useSharedBoardSync()
 const { confirm } = useConfirm()
 const { success, info, warning, error: notifyError } = useNotification()
 const connectionSpacing = ref(40)
@@ -859,10 +882,10 @@ function alignLayoutSmart() {
   if (branchesStore.branches.length === 0) return
 
   const density = {
-    // Obsidian-like: short edges, cards almost touching.
-    compact: { nodeSep: 10, rankSep: 12, componentGap: 16 },
-    normal: { nodeSep: 14, rankSep: 16, componentGap: 22 },
-    wide: { nodeSep: 20, rankSep: 24, componentGap: 32 },
+    // Dagre defaults tuned denser for board cards.
+    compact: { nodeSep: 18, rankSep: 36, componentGap: 20 },
+    normal: { nodeSep: 28, rankSep: 48, componentGap: 28 },
+    wide: { nodeSep: 40, rankSep: 64, componentGap: 36 },
   }[settingsStore.boardLayoutDensity]
 
   isAutoLayoutAnimating.value = true
@@ -903,7 +926,17 @@ function alignLayoutSmart() {
   syncNodesAndEdges()
   saveToHistory()
   nextTick(() => {
-    void fitBoardView()
+    void fitView({
+      padding: {
+        top: '20px',
+        right: '48px',
+        bottom: '88px',
+        left: '72px',
+      },
+      minZoom: 0.15,
+      maxZoom: 1.25,
+      duration: 240,
+    })
     window.setTimeout(() => {
       isAutoLayoutAnimating.value = false
     }, 460)
@@ -1179,6 +1212,41 @@ function onPaneClick() {
   setNodesSelected([])
 }
 
+const PRESENCE_COLORS = ['#ef4444', '#22c55e', '#3b82f6', '#f59e0b', '#a855f7', '#14b8a6']
+
+function presenceColor(userId: string) {
+  let hash = 0
+  for (let i = 0; i < userId.length; i += 1) {
+    hash = (hash * 31 + userId.charCodeAt(i)) >>> 0
+  }
+  return PRESENCE_COLORS[hash % PRESENCE_COLORS.length]
+}
+
+const remoteCursors = computed(() =>
+  sharedSync.presenceUsers.value.filter(
+    (user) =>
+      typeof user.cursorX === 'number' &&
+      typeof user.cursorY === 'number' &&
+      Number.isFinite(user.cursorX) &&
+      Number.isFinite(user.cursorY)
+  )
+)
+
+const presenceLayerStyle = computed(() => {
+  const { x, y, zoom } = viewport.value
+  return {
+    transform: `translate(${x}px, ${y}px) scale(${zoom})`,
+  }
+})
+
+function onBoardPointerMove(event: PointerEvent) {
+  if (event.pointerType === 'touch') return
+  const active = branchesStore.getActiveBoard()
+  if (!active?.shared) return
+  const point = screenToFlowCoordinate({ x: event.clientX, y: event.clientY })
+  sharedSync.reportCursor(point)
+}
+
 function onNodeDragStop({
   node,
   nodes: draggedNodes,
@@ -1335,6 +1403,53 @@ watch(
     border-radius: 0;
     overflow: hidden;
   }
+}
+
+.presence-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  overflow: visible;
+  pointer-events: none;
+  transform-origin: 0 0;
+}
+
+.presence-cursor {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  will-change: transform;
+}
+
+.presence-cursor__pointer {
+  width: 12px;
+  height: 12px;
+  border: 2px solid #fff;
+  border-radius: 2px 10px 10px 10px;
+  background: var(--presence-color, var(--color-accent));
+  box-shadow: 0 1px 4px color-mix(in srgb, #000 28%, transparent);
+  transform: rotate(-12deg);
+}
+
+.presence-cursor__label {
+  max-width: 120px;
+  margin-left: 10px;
+  padding: 2px 6px;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--presence-color, var(--color-accent)) 88%, #111);
+  color: #fff;
+  font-size: 10px;
+  font-weight: var(--weight-medium);
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  box-shadow: 0 1px 3px color-mix(in srgb, #000 22%, transparent);
 }
 
 :deep(.vue-flow) {

@@ -27,7 +27,7 @@
                 :size="16"
                 :weight="boardIconWeight(board.id === activeBoardId)"
               />
-              <Wifi v-if="board.shared" class="board-tabs__live" :size="9" />
+              <RadioTower v-if="board.shared" class="board-tabs__live" :size="9" />
             </span>
           </button>
 
@@ -255,7 +255,7 @@
 
 <script setup lang="ts">
 import { Panel } from '@vue-flow/core'
-import { Link2, PenSquare, Plus, Share2, Trash2, Wifi } from 'lucide-vue-next'
+import { Link2, PenSquare, Plus, RadioTower, Share2, Trash2 } from 'lucide-vue-next'
 import { boardIconComponent, boardIconWeight } from '~/utils/boardIcons'
 
 const branchesStore = useBranchesStore()

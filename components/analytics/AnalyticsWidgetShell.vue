@@ -151,8 +151,8 @@ defineEmits<{
   }
 
   &.is-fluid {
-    height: auto;
-    flex: 1 1 0;
+    height: var(--tile-h, 100%);
+    flex: 1 1 auto;
     min-height: 0;
     overflow: visible;
   }

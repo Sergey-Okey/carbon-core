@@ -1,4 +1,5 @@
 import type { Node, Edge } from '@vue-flow/core'
+import dagre from 'dagre'
 
 type LayoutDirection = 'TB' | 'LR'
 
@@ -24,7 +25,6 @@ function snap(value: number, grid: number) {
 }
 
 function getNodeSize(node: Node) {
-  // Compact card footprint — keep layout tight like a dense graph (Obsidian-style).
   if (node.type === 'branch-node') return { width: 220, height: 88 }
   if (node.type === 'milestone-node') return { width: 200, height: 84 }
   return { width: 200, height: 84 }
@@ -108,145 +108,6 @@ function collectBranchNetworks(nodes: Node[], edges: Edge[]): Network[] {
   return networks.sort((a, b) => a.branchId.localeCompare(b.branchId))
 }
 
-function uniqueSorted(ids: string[]) {
-  return [...new Set(ids)].sort()
-}
-
-function buildAdjacency(network: Network) {
-  const outgoing = new Map<string, string[]>()
-  const incoming = new Map<string, string[]>()
-
-  network.edges.forEach((edge) => {
-    const outs = outgoing.get(edge.source) || []
-    outs.push(edge.target)
-    outgoing.set(edge.source, outs)
-
-    const ins = incoming.get(edge.target) || []
-    ins.push(edge.source)
-    incoming.set(edge.target, ins)
-  })
-
-  outgoing.forEach((list, key) => outgoing.set(key, uniqueSorted(list)))
-  incoming.forEach((list, key) => incoming.set(key, uniqueSorted(list)))
-
-  return { outgoing, incoming }
-}
-
-function compareByBoardOrder(a: string, b: string, byId: Map<string, Node>) {
-  const na = byId.get(a)
-  const nb = byId.get(b)
-  const dy = (na?.position.y ?? 0) - (nb?.position.y ?? 0)
-  if (dy) return dy
-  const dx = (na?.position.x ?? 0) - (nb?.position.x ?? 0)
-  if (dx) return dx
-  return a.localeCompare(b)
-}
-
-/** Shortest-path layers from the branch root. Used to pick one layout parent per node. */
-function computeBfsRanks(rootId: string, outgoing: Map<string, string[]>) {
-  const ranks = new Map<string, number>()
-  ranks.set(rootId, 0)
-  const queue = [rootId]
-
-  while (queue.length > 0) {
-    const id = queue.shift()!
-    const rank = ranks.get(id) || 0
-    for (const next of outgoing.get(id) || []) {
-      if (ranks.has(next)) continue
-      ranks.set(next, rank + 1)
-      queue.push(next)
-    }
-  }
-
-  return ranks
-}
-
-/** Longest-path layers so sinks sit on the far side of the flow. */
-function computeLongestPathRanks(
-  rootId: string,
-  nodeIds: string[],
-  outgoing: Map<string, string[]>,
-  incoming: Map<string, string[]>
-) {
-  const reachable = new Set(computeBfsRanks(rootId, outgoing).keys())
-  const indeg = new Map<string, number>()
-  reachable.forEach((id) => indeg.set(id, 0))
-  reachable.forEach((id) => {
-    for (const src of incoming.get(id) || []) {
-      if (reachable.has(src)) indeg.set(id, (indeg.get(id) || 0) + 1)
-    }
-  })
-  indeg.set(rootId, 0)
-
-  const remaining = new Map(indeg)
-  const queue = [...reachable].filter((id) => (remaining.get(id) || 0) === 0)
-  queue.sort((a, b) => (a === rootId ? -1 : b === rootId ? 1 : a.localeCompare(b)))
-
-  const topo: string[] = []
-  while (queue.length > 0) {
-    const id = queue.shift()!
-    topo.push(id)
-    for (const next of outgoing.get(id) || []) {
-      if (!reachable.has(next)) continue
-      const nextDeg = (remaining.get(next) || 0) - 1
-      remaining.set(next, nextDeg)
-      if (nextDeg === 0) queue.push(next)
-    }
-  }
-
-  const ranks = new Map<string, number>()
-  ranks.set(rootId, 0)
-  for (const id of topo) {
-    const current = ranks.get(id) || 0
-    for (const next of outgoing.get(id) || []) {
-      if (!reachable.has(next)) continue
-      ranks.set(next, Math.max(ranks.get(next) || 0, current + 1))
-    }
-  }
-
-  nodeIds.forEach((id) => {
-    if (ranks.has(id)) return
-    let best = 0
-    for (const src of incoming.get(id) || []) {
-      if (ranks.has(src)) best = Math.max(best, (ranks.get(src) || 0) + 1)
-    }
-    ranks.set(id, best)
-  })
-
-  return ranks
-}
-
-/**
- * BFS spanning tree: first visit wins, siblings keep the current board order.
- * Extra DAG edges stay drawn but do not steal or double-count subtrees.
- */
-function buildSpanningTree(
-  rootId: string,
-  nodeIds: string[],
-  outgoing: Map<string, string[]>,
-  byId: Map<string, Node>
-) {
-  const children = new Map<string, string[]>()
-  nodeIds.forEach((id) => children.set(id, []))
-
-  const visited = new Set<string>([rootId])
-  const queue = [rootId]
-
-  while (queue.length > 0) {
-    const id = queue.shift()!
-    const kids = (outgoing.get(id) || [])
-      .filter((target) => !visited.has(target))
-      .sort((a, b) => compareByBoardOrder(a, b, byId))
-    children.set(id, kids)
-    kids.forEach((kid) => {
-      visited.add(kid)
-      queue.push(kid)
-    })
-  }
-
-  return children
-}
-
 type LayoutBox = { id: string; x: number; y: number; w: number; h: number }
 
 function boxesOverlap(a: LayoutBox, b: LayoutBox, gap: number) {
@@ -258,7 +119,6 @@ function boxesOverlap(a: LayoutBox, b: LayoutBox, gap: number) {
   )
 }
 
-/** Lightweight safety net — tidy tree should already avoid overlaps. */
 function resolveNodeOverlaps(
   nodeIds: string[],
   byId: Map<string, Node>,
@@ -321,9 +181,8 @@ function flowFromDirection(direction: LayoutDirection): HandleSide {
 }
 
 /**
- * HubSpot-style tidy tree on a spanning tree of the DAG:
- * forced primary axis, subtree-height spacing, parent centered on children.
- * Shared descendants are counted once; columns follow BFS rank.
+ * Dagre layered layout (library default for Vue Flow graphs).
+ * Per-branch graphs keep boards tidy; edges stay bezier via handle sync.
  */
 function layoutSingleNetwork(
   network: Network,
@@ -342,118 +201,44 @@ function layoutSingleNetwork(
 
   if (!branchNode) return flow
 
-  const { outgoing, incoming } = buildAdjacency(network)
-  const ranks = computeLongestPathRanks(branchNode.id, network.nodeIds, outgoing, incoming)
-  const tree = buildSpanningTree(branchNode.id, network.nodeIds, outgoing, byId)
-  const placed = new Set<string>()
-  const spanCache = new Map<string, number>()
+  const graph = new dagre.graphlib.Graph()
+  graph.setDefaultEdgeLabel(() => ({}))
+  graph.setGraph({
+    rankdir: direction,
+    align: 'UL',
+    nodesep: Math.max(8, nodeSep),
+    ranksep: Math.max(12, edgeGap),
+    edgesep: Math.max(6, Math.round(nodeSep * 0.5)),
+    marginx: 0,
+    marginy: 0,
+  })
 
-  const kidsOf = (parentId: string) => tree.get(parentId) || []
-
-  const nodeCrossSize = (node: Node) => {
-    const size = getNodeSize(node)
-    return horizontal ? size.height : size.width
-  }
-
-  const nodeFlowSize = (node: Node) => {
-    const size = getNodeSize(node)
-    return horizontal ? size.width : size.height
-  }
-
-  const columnPitch =
-    network.nodeIds.reduce((max, id) => {
-      const node = byId.get(id)
-      return node ? Math.max(max, nodeFlowSize(node)) : max
-    }, 0) + Math.max(8, edgeGap)
-
-  const subtreeSpan = (id: string): number => {
-    const cached = spanCache.get(id)
-    if (cached !== undefined) return cached
-
+  network.nodeIds.forEach((id) => {
     const node = byId.get(id)
-    if (!node) return 0
-
-    const kids = kidsOf(id)
-    const self = nodeCrossSize(node)
-    let span = self
-    if (kids.length > 0) {
-      const childSpans = kids.map((kid) => subtreeSpan(kid))
-      const stacked =
-        childSpans.reduce((sum, value) => sum + value, 0) + nodeSep * (kids.length - 1)
-      span = Math.max(self, stacked)
-    }
-
-    spanCache.set(id, span)
-    return span
-  }
-
-  const placeTree = (id: string, crossCenter: number) => {
-    const node = byId.get(id)
-    if (!node || placed.has(id)) return
-
+    if (!node) return
     const size = getNodeSize(node)
-    const rank = ranks.get(id) ?? 0
-    const mainOrigin = rank * columnPitch
-    if (horizontal) {
-      node.position = {
-        x: snap(mainOrigin, snapGrid),
-        y: snap(crossCenter - size.height / 2, snapGrid),
-      }
-    } else {
-      node.position = {
-        x: snap(crossCenter - size.width / 2, snapGrid),
-        y: snap(mainOrigin, snapGrid),
-      }
+    graph.setNode(id, { width: size.width, height: size.height })
+  })
+
+  network.edges.forEach((edge) => {
+    if (!byId.has(edge.source) || !byId.has(edge.target)) return
+    graph.setEdge(edge.source, edge.target)
+  })
+
+  dagre.layout(graph)
+
+  network.nodeIds.forEach((id) => {
+    const node = byId.get(id)
+    const laid = graph.node(id)
+    if (!node || !laid) return
+    const size = getNodeSize(node)
+    node.position = {
+      x: snap(laid.x - size.width / 2, snapGrid),
+      y: snap(laid.y - size.height / 2, snapGrid),
     }
-    placed.add(id)
+  })
 
-    const kids = kidsOf(id).filter((kid) => !placed.has(kid))
-    if (kids.length === 0) return
-
-    const childSpans = kids.map((kid) => subtreeSpan(kid))
-    const total =
-      childSpans.reduce((sum, value) => sum + value, 0) + nodeSep * (kids.length - 1)
-    let cursor = crossCenter - total / 2
-
-    kids.forEach((kid, index) => {
-      const span = childSpans[index]
-      placeTree(kid, cursor + span / 2)
-      cursor += span + nodeSep
-    })
-  }
-
-  spanCache.clear()
-  const rootSpan = subtreeSpan(branchNode.id)
-  placeTree(branchNode.id, rootSpan / 2)
-
-  const orphans = network.nodeIds.filter((id) => !placed.has(id))
-  if (orphans.length > 0) {
-    const bounds = getComponentBounds([...placed], byId)
-    const maxRank = Math.max(0, ...[...ranks.values()])
-    orphans.forEach((id) => {
-      if (!ranks.has(id)) ranks.set(id, maxRank + 1)
-    })
-
-    orphans.forEach((id) => {
-      spanCache.delete(id)
-    })
-
-    const orphanSpans = orphans.map((id) => subtreeSpan(id))
-    const total =
-      orphanSpans.reduce((sum, value) => sum + value, 0) +
-      nodeSep * Math.max(orphans.length - 1, 0)
-    let cursor =
-      (Number.isFinite(bounds.minY) ? (bounds.minY + bounds.maxY) / 2 : 0) - total / 2
-
-    orphans.forEach((id, index) => {
-      const span = orphanSpans[index]
-      placeTree(id, cursor + span / 2)
-      cursor += span + nodeSep
-    })
-  }
-
-  resolveNodeOverlaps(network.nodeIds, byId, Math.max(6, nodeSep * 0.5), snapGrid, crossAxis)
-  compressRanks(network.nodeIds, byId, ranks, edgeGap, snapGrid, horizontal)
+  resolveNodeOverlaps(network.nodeIds, byId, Math.max(4, nodeSep * 0.5), snapGrid, crossAxis)
 
   const bounds = getComponentBounds(network.nodeIds, byId)
   if (Number.isFinite(bounds.minX)) {
@@ -461,66 +246,6 @@ function layoutSingleNetwork(
   }
 
   return flow
-}
-
-/** Pull rank columns/rows together until the visible gap matches edgeGap. */
-function compressRanks(
-  nodeIds: string[],
-  byId: Map<string, Node>,
-  ranks: Map<string, number>,
-  edgeGap: number,
-  snapGrid: number,
-  horizontal: boolean
-) {
-  const byRank = new Map<number, string[]>()
-  nodeIds.forEach((id) => {
-    const rank = ranks.get(id) ?? 0
-    const list = byRank.get(rank) || []
-    list.push(id)
-    byRank.set(rank, list)
-  })
-
-  const orderedRanks = [...byRank.keys()].sort((a, b) => a - b)
-  if (orderedRanks.length < 2) return
-
-  let prevMax = -Infinity
-  orderedRanks.forEach((rank, index) => {
-    const ids = byRank.get(rank) || []
-    let min = Infinity
-    let max = -Infinity
-    ids.forEach((id) => {
-      const node = byId.get(id)
-      if (!node) return
-      const size = getNodeSize(node)
-      if (horizontal) {
-        min = Math.min(min, node.position.x)
-        max = Math.max(max, node.position.x + size.width)
-      } else {
-        min = Math.min(min, node.position.y)
-        max = Math.max(max, node.position.y + size.height)
-      }
-    })
-    if (!Number.isFinite(min)) return
-
-    if (index === 0) {
-      prevMax = max
-      return
-    }
-
-    const target = prevMax + edgeGap
-    const delta = target - min
-    if (delta < -0.5) {
-      ids.forEach((id) => {
-        const node = byId.get(id)
-        if (!node) return
-        if (horizontal) node.position.x = snap(node.position.x + delta, snapGrid)
-        else node.position.y = snap(node.position.y + delta, snapGrid)
-      })
-      prevMax = max + delta
-    } else {
-      prevMax = max
-    }
-  })
 }
 
 function packNetworks(
@@ -532,7 +257,6 @@ function packNetworks(
   snapGrid: number
 ) {
   const ordered = [...networks].sort((a, b) => a.branchId.localeCompare(b.branchId))
-  // Dense cluster: left → right, wrap — short gaps like Obsidian local graph.
   let cursorX = marginX
   let cursorY = marginY
   let rowHeight = 0
@@ -575,9 +299,9 @@ export function useAutoLayout() {
     if (nodes.length === 0) return { nodes: [], edges }
 
     const snapGrid = options.snapGrid || 4
-    const nodeSep = options.nodeSep || 12
-    const edgeGap = options.edgeGap || options.rankSep || 14
-    const componentGap = options.componentGap || 20
+    const nodeSep = options.nodeSep || 16
+    const edgeGap = options.edgeGap || options.rankSep || 28
+    const componentGap = options.componentGap || 24
     const marginX = options.marginX || 16
     const marginY = options.marginY || 16
     const flow = flowFromDirection(direction)

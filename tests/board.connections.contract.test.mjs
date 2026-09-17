@@ -58,6 +58,7 @@ test('board edges use bezier curves instead of sharp smoothstep elbows', async (
   assert.doesNotMatch(demo, /smoothstep/)
   assert.match(exportImage, /getBezierPath/)
   assert.doesNotMatch(exportImage, /getSmoothStepPath/)
+  assert.doesNotMatch(exportImage, /html-to-image/)
   assert.match(layout, /type: 'default'/)
   assert.doesNotMatch(layout, /smoothstep/)
 })

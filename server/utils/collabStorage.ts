@@ -11,6 +11,8 @@ export type BoardPresenceUser = {
   name: string
   avatar: string
   lastSeen: string
+  cursorX: number | null
+  cursorY: number | null
 }
 
 async function ensurePresenceTable(sql: NonNullable<ReturnType<typeof getDatabase>>) {
@@ -20,10 +22,14 @@ async function ensurePresenceTable(sql: NonNullable<ReturnType<typeof getDatabas
       user_id TEXT NOT NULL,
       name TEXT NOT NULL DEFAULT '',
       avatar TEXT NOT NULL DEFAULT '',
+      cursor_x DOUBLE PRECISION,
+      cursor_y DOUBLE PRECISION,
       last_seen TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       PRIMARY KEY (board_id, user_id)
     )
   `
+  await sql`ALTER TABLE cof_board_presence ADD COLUMN IF NOT EXISTS cursor_x DOUBLE PRECISION`
+  await sql`ALTER TABLE cof_board_presence ADD COLUMN IF NOT EXISTS cursor_y DOUBLE PRECISION`
   await sql`
     CREATE INDEX IF NOT EXISTS cof_board_presence_seen_idx
     ON cof_board_presence (board_id, last_seen DESC)
@@ -107,7 +113,8 @@ export async function touchBoardPresence(
   userId: string,
   boardId: string,
   name: string,
-  avatar: string
+  avatar: string,
+  cursor?: { x: number | null; y: number | null }
 ) {
   const sql = getDatabase()
   if (!sql) throw new Error('Database unavailable')
@@ -118,14 +125,20 @@ export async function touchBoardPresence(
   await ensurePresenceTable(sql)
   const safeName = (name || 'Участник').trim().slice(0, 80) || 'Участник'
   const safeAvatar = (avatar || '').slice(0, 500)
+  const cursorX =
+    typeof cursor?.x === 'number' && Number.isFinite(cursor.x) ? cursor.x : null
+  const cursorY =
+    typeof cursor?.y === 'number' && Number.isFinite(cursor.y) ? cursor.y : null
 
   await sql`
-    INSERT INTO cof_board_presence (board_id, user_id, name, avatar, last_seen)
-    VALUES (${boardId}, ${userId}, ${safeName}, ${safeAvatar}, NOW())
+    INSERT INTO cof_board_presence (board_id, user_id, name, avatar, cursor_x, cursor_y, last_seen)
+    VALUES (${boardId}, ${userId}, ${safeName}, ${safeAvatar}, ${cursorX}, ${cursorY}, NOW())
     ON CONFLICT (board_id, user_id)
     DO UPDATE SET
       name = EXCLUDED.name,
       avatar = EXCLUDED.avatar,
+      cursor_x = COALESCE(EXCLUDED.cursor_x, cof_board_presence.cursor_x),
+      cursor_y = COALESCE(EXCLUDED.cursor_y, cof_board_presence.cursor_y),
       last_seen = NOW()
   `
 
@@ -151,7 +164,7 @@ export async function listBoardPresence(
 
   await ensurePresenceTable(sql)
   const rows = await sql`
-    SELECT user_id, name, avatar, last_seen
+    SELECT user_id, name, avatar, cursor_x, cursor_y, last_seen
     FROM cof_board_presence
     WHERE board_id = ${boardId}
       AND last_seen > NOW() - INTERVAL '45 seconds'
@@ -163,6 +176,14 @@ export async function listBoardPresence(
     userId: String(row.user_id),
     name: String(row.name || 'Участник').slice(0, 80),
     avatar: String(row.avatar || ''),
+    cursorX:
+      row.cursor_x == null || !Number.isFinite(Number(row.cursor_x))
+        ? null
+        : Number(row.cursor_x),
+    cursorY:
+      row.cursor_y == null || !Number.isFinite(Number(row.cursor_y))
+        ? null
+        : Number(row.cursor_y),
     lastSeen:
       row.last_seen instanceof Date
         ? row.last_seen.toISOString()
