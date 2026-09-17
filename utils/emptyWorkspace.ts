@@ -90,7 +90,7 @@ export function emptyWorkspaceStores(options: { includePrefs?: boolean } = {}) {
       lastBackupDate: null,
       boardConfirmEdgeDelete: true,
       boardConfirmBranchDelete: true,
-      boardLayoutDensity: 'normal',
+      boardLayoutDensity: 'compact',
       boardColumns: 4,
       boardShowNodeTypes: true,
     })

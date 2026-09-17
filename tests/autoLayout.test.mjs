@@ -29,7 +29,7 @@ function edge(source, target) {
 function boxes(nodes, gap = 0) {
   return nodes.map((node) => {
     const width = node.type === 'branch-node' ? 240 : 220
-    const height = node.type === 'branch-node' ? 148 : 136
+    const height = node.type === 'branch-node' ? 88 : 84
     return {
       id: node.id,
       x: node.position.x,
@@ -64,7 +64,7 @@ function boundsOf(nodes) {
   return nodes.reduce(
     (bounds, node) => {
       const width = node.type === 'branch-node' ? 240 : 220
-      const height = node.type === 'branch-node' ? 148 : 136
+      const height = node.type === 'branch-node' ? 88 : 84
       return {
         minX: Math.min(bounds.minX, node.position.x),
         minY: Math.min(bounds.minY, node.position.y),

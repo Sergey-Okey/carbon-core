@@ -40,8 +40,8 @@ import {
   BarChart2,
   CheckSquare,
   LayoutGrid,
+  RadioTower,
   Settings,
-  Share2,
   Sparkles,
   Timer,
 } from 'lucide-vue-next'
@@ -82,7 +82,7 @@ const navItems = computed(() => {
     { id: 'board' as const, label: boardLabel, icon: boardIcon },
     { id: 'tasks' as const, label: 'Задачи', icon: CheckSquare },
     { id: 'shop' as const, label: 'Фокус', icon: Timer },
-    { id: 'friends' as const, label: 'Общий доступ', icon: Share2 },
+    { id: 'friends' as const, label: 'Общий доступ', icon: RadioTower },
     { id: 'analytics' as const, label: 'Аналитика', icon: BarChart2 },
     { id: 'settings' as const, label: 'Настройки', icon: Settings },
   ]

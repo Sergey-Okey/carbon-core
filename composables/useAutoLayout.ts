@@ -26,9 +26,9 @@ function snap(value: number, grid: number) {
 function getNodeSize(node: Node) {
   // Use compact card footprint only. Measured dimensions include expanded
   // detail panels and inflate auto-layout spacing.
-  if (node.type === 'branch-node') return { width: 240, height: 112 }
-  if (node.type === 'milestone-node') return { width: 220, height: 104 }
-  return { width: 220, height: 104 }
+  if (node.type === 'branch-node') return { width: 240, height: 88 }
+  if (node.type === 'milestone-node') return { width: 220, height: 84 }
+  return { width: 220, height: 84 }
 }
 
 function oppositeSide(side: HandleSide): HandleSide {
@@ -502,11 +502,11 @@ export function useAutoLayout() {
     if (nodes.length === 0) return { nodes: [], edges }
 
     const snapGrid = options.snapGrid || 16
-    const nodeSep = options.nodeSep || 32
-    const edgeGap = options.edgeGap || options.rankSep || 64
-    const componentGap = options.componentGap || 48
-    const marginX = options.marginX || 48
-    const marginY = options.marginY || 48
+    const nodeSep = options.nodeSep || 20
+    const edgeGap = options.edgeGap || options.rankSep || 40
+    const componentGap = options.componentGap || 36
+    const marginX = options.marginX || 36
+    const marginY = options.marginY || 36
     const flow = flowFromDirection(direction)
 
     const layoutedNodes = nodes.map((node) => ({

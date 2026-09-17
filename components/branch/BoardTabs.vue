@@ -17,11 +17,18 @@
             :style="{ '--board-mark': board.markerColor || 'var(--color-accent)' }"
             @click="onBoardClick(board.id)"
           >
-            <component
-              :is="boardIconComponent(board.icon)"
-              :size="16"
-              :weight="boardIconWeight(board.id === activeBoardId)"
-            />
+            <span
+              class="board-tabs__icon-mark"
+              :style="{ color: board.markerColor || 'var(--color-accent)' }"
+              aria-hidden="true"
+            >
+              <component
+                :is="boardIconComponent(board.icon)"
+                :size="16"
+                :weight="boardIconWeight(board.id === activeBoardId)"
+              />
+              <Wifi v-if="board.shared" class="board-tabs__live" :size="9" />
+            </span>
           </button>
 
           <button
@@ -31,7 +38,7 @@
             data-tooltip="Новая доска"
             data-tooltip-position="left"
             aria-label="Новая доска"
-            @click="addBoard"
+            @click="openCreate"
           >
             <Plus :size="14" />
           </button>
@@ -75,6 +82,60 @@
       </Teleport>
 
       <AppModal
+        v-if="createOpen"
+        title="Новая доска"
+        as-form
+        size="sm"
+        allow-overflow
+        :close-on-backdrop="false"
+        @close="closeCreate"
+        @submit="submitCreate"
+      >
+        <div class="board-setup">
+          <div
+            class="board-setup__preview"
+            :style="{ '--board-mark': createColor || 'var(--color-accent)' }"
+          >
+            <span class="board-setup__mark" aria-hidden="true">
+              <component
+                :is="boardIconComponent(createIcon)"
+                :size="28"
+                :weight="boardIconWeight(true)"
+              />
+            </span>
+            <div class="board-setup__preview-copy">
+              <strong>{{ createName.trim() || 'Без названия' }}</strong>
+              <em>Иконка и цвет появятся во вкладках справа</em>
+            </div>
+          </div>
+          <AppFormField label="Название" for-id="board-create-name">
+            <AppInput
+              id="board-create-name"
+              v-model="createName"
+              placeholder="Например: Продукт, Учёба, Здоровье"
+              maxlength="48"
+            />
+          </AppFormField>
+          <AppFormField label="Иконка">
+            <AppIconPicker v-model="createIcon" />
+          </AppFormField>
+          <AppFormField label="Цвет маркера">
+            <AppCustomColorPicker v-model="createColor" label="Цвет маркера" compact />
+          </AppFormField>
+        </div>
+        <template #footer>
+          <div class="board-edit__footer">
+            <AppButton type="button" variant="secondary" @click="closeCreate">
+              Отмена
+            </AppButton>
+            <AppButton type="submit" variant="primary" :disabled="!createName.trim()">
+              Создать
+            </AppButton>
+          </div>
+        </template>
+      </AppModal>
+
+      <AppModal
         v-if="editingBoard"
         title="Доска"
         as-form
@@ -84,7 +145,23 @@
         @close="editingBoardId = null"
         @submit="saveEdit"
       >
-        <div class="board-edit">
+        <div class="board-setup">
+          <div
+            class="board-setup__preview"
+            :style="{ '--board-mark': editColor || 'var(--color-accent)' }"
+          >
+            <span class="board-setup__mark" aria-hidden="true">
+              <component
+                :is="boardIconComponent(editIcon)"
+                :size="28"
+                :weight="boardIconWeight(true)"
+              />
+            </span>
+            <div class="board-setup__preview-copy">
+              <strong>{{ editName.trim() || 'Без названия' }}</strong>
+              <em>Так доска выглядит в переключателе</em>
+            </div>
+          </div>
           <AppFormField label="Название" for-id="board-tab-name">
             <AppInput
               id="board-tab-name"
@@ -96,8 +173,8 @@
           <AppFormField label="Иконка">
             <AppIconPicker v-model="editIcon" />
           </AppFormField>
-          <AppFormField label="Цвет">
-            <AppCustomColorPicker v-model="editColor" label="Цвет маркера" />
+          <AppFormField label="Цвет маркера">
+            <AppCustomColorPicker v-model="editColor" label="Цвет маркера" compact />
           </AppFormField>
         </div>
         <template #footer>
@@ -178,7 +255,7 @@
 
 <script setup lang="ts">
 import { Panel } from '@vue-flow/core'
-import { Link2, PenSquare, Plus, Share2, Trash2 } from 'lucide-vue-next'
+import { Link2, PenSquare, Plus, Share2, Trash2, Wifi } from 'lucide-vue-next'
 import { boardIconComponent, boardIconWeight } from '~/utils/boardIcons'
 
 const branchesStore = useBranchesStore()
@@ -190,6 +267,10 @@ const rootRef = ref<HTMLElement | null>(null)
 const actionsRef = ref<HTMLElement | null>(null)
 const actionsOpen = ref(false)
 const actionsStyle = ref<Record<string, string>>({})
+const createOpen = ref(false)
+const createName = ref('')
+const createIcon = ref('folder-kanban')
+const createColor = ref('#d6d6d6')
 const editingBoardId = ref<string | null>(null)
 const editName = ref('')
 const editIcon = ref('folder-kanban')
@@ -244,11 +325,30 @@ function onBoardClick(boardId: string) {
   branchesStore.setActiveBoard(boardId)
 }
 
-function addBoard() {
+function openCreate() {
+  if (!canAdd.value) return
   closeActions()
-  const board = branchesStore.addBoard()
+  createName.value = ''
+  createIcon.value = 'folder-kanban'
+  createColor.value = '#d6d6d6'
+  createOpen.value = true
+}
+
+function closeCreate() {
+  createOpen.value = false
+}
+
+function submitCreate() {
+  const name = createName.value.trim()
+  if (!name) return
+  const board = branchesStore.addBoard({
+    name,
+    icon: createIcon.value,
+    markerColor: createColor.value,
+  })
   if (!board) return
-  startEdit(board.id)
+  createOpen.value = false
+  success('Доска создана')
 }
 
 function startEdit(boardId: string) {
@@ -444,6 +544,21 @@ onBeforeUnmount(() => {
   }
 }
 
+.board-tabs__icon-mark {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: inherit;
+}
+
+.board-tabs__live {
+  position: absolute;
+  right: -5px;
+  bottom: -4px;
+  color: var(--color-accent);
+}
+
 .board-tabs-actions {
   @include surface-panel;
   @include nest-shell(var(--radius-md), var(--space-1));
@@ -479,9 +594,56 @@ onBeforeUnmount(() => {
   }
 }
 
-.board-edit {
+.board-setup {
   display: grid;
   gap: var(--space-4);
+}
+
+.board-setup__preview {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-3);
+  border: var(--ui-border);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--board-mark, var(--color-accent)) 10%, var(--color-surface-1));
+}
+
+.board-setup__mark {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--board-mark, var(--color-accent)) 18%, transparent);
+  color: var(--board-mark, var(--color-accent));
+}
+
+.board-setup__preview-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+
+  strong {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--color-text-primary);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semibold);
+  }
+
+  em {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--color-text-secondary);
+    font-size: var(--text-xs);
+    font-style: normal;
+  }
 }
 
 .board-edit__footer {

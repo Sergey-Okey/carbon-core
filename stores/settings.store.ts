@@ -66,7 +66,7 @@ export const useSettingsStore = defineStore(
     const lastBackupDate = ref<string | null>(null)
     const boardConfirmEdgeDelete = ref<boolean>(true)
     const boardConfirmBranchDelete = ref<boolean>(true)
-    const boardLayoutDensity = ref<'compact' | 'normal' | 'wide'>('normal')
+    const boardLayoutDensity = ref<'compact' | 'normal' | 'wide'>('compact')
     const boardColumns = ref<number>(4)
     const boardShowNodeTypes = ref<boolean>(true)
 

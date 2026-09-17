@@ -11,31 +11,74 @@
       v-if="showFirstSteps"
       class="board-first-steps"
     >
-      <div class="board-first-steps__card">
-        <h3>Первые шаги</h3>
-        <p>Доска пустая. Начните с ветки, затем добавьте этап и свяжите их.</p>
-        <ol>
-          <li>
-            <strong>Ветка</strong>
-            <span>Кнопка «+» на панели внизу создаёт первую ветку.</span>
-          </li>
-          <li>
-            <strong>Этап</strong>
-            <span>Выберите ветку и нажмите плюс с кругом на панели внизу.</span>
-          </li>
-          <li>
-            <strong>Связь</strong>
-            <span>Потяните точку на краю карточки к другой точке.</span>
-          </li>
-        </ol>
-        <div class="board-first-steps__actions">
-          <AppButton type="button" variant="primary" @click="openAddBranchModal">
-            Создать ветку
-          </AppButton>
-          <AppButton type="button" variant="ghost" @click="dismissFirstSteps">
-            Больше не показывать
-          </AppButton>
+      <div class="board-first-steps__shell">
+        <header class="board-first-steps__head">
+          <div class="board-first-steps__copy">
+            <h3>Соберите первую карту</h3>
+            <p>Три коротких шага — и доска начнёт работать как карта направлений.</p>
+          </div>
+          <button
+            type="button"
+            class="board-first-steps__dismiss"
+            @click="dismissFirstSteps"
+          >
+            Скрыть
+          </button>
+        </header>
+
+        <div class="board-first-steps__grid" role="list">
+          <article
+            v-for="card in firstStepCards"
+            :key="card.id"
+            class="board-coach"
+            :class="{
+              done: card.done,
+              active: card.id === activeCoachId,
+              pulse: highlightControl === card.highlight,
+            }"
+            role="listitem"
+          >
+            <div class="board-coach__top">
+              <span class="board-coach__icon" aria-hidden="true">
+                <component :is="card.icon" :size="18" />
+              </span>
+              <span v-if="card.done" class="board-coach__badge">Готово</span>
+              <span v-else class="board-coach__step">{{ card.step }}</span>
+            </div>
+            <h4>{{ card.title }}</h4>
+            <p>{{ card.text }}</p>
+            <div class="board-coach__actions">
+              <AppButton
+                type="button"
+                :variant="card.id === activeCoachId ? 'primary' : 'secondary'"
+                size="sm"
+                @click="runCoachAction(card.id)"
+              >
+                <component :is="card.actionIcon" :size="14" />
+                {{ card.actionLabel }}
+              </AppButton>
+              <button
+                type="button"
+                class="board-coach__hint"
+                @click="showCoachHint(card.id)"
+              >
+                Как это работает
+              </button>
+            </div>
+          </article>
         </div>
+
+        <footer class="board-first-steps__foot">
+          <div class="board-first-steps__progress" aria-hidden="true">
+            <span
+              v-for="card in firstStepCards"
+              :key="`dot-${card.id}`"
+              class="board-first-steps__dot"
+              :class="{ on: card.done }"
+            />
+          </div>
+          <span>{{ coachProgressLabel }}</span>
+        </footer>
       </div>
     </div>
     <VueFlow
@@ -162,6 +205,14 @@ import BranchNode from './BranchNode.vue'
 import MilestoneNode from './MilestoneNode.vue'
 import type { Milestone, Branch, BranchNodeData } from '~/types/branch.types'
 import { exportBoardImage } from '~/utils/exportBoardImage'
+import {
+  GitBranch,
+  Link2,
+  Plus,
+  PlusCircle,
+  Sparkles,
+  Waypoints,
+} from 'lucide-vue-next'
 
 import '@vue-flow/core/dist/style.css'
 import '@vue-flow/core/dist/theme-default.css'
@@ -201,12 +252,147 @@ const nodes = shallowRef<FlowNode[]>([])
 const edges = shallowRef<Edge[]>([])
 const isMobile = ref(false)
 const FIRST_STEPS_KEY = 'cof-board-first-steps-hidden'
+const COACH_PROGRESS_KEY = 'cof-board-coach-progress'
 const hideFirstSteps = ref(
   import.meta.client && localStorage.getItem(FIRST_STEPS_KEY) === '1'
 )
+const highlightControl = ref<string | null>(null)
+let highlightTimer: ReturnType<typeof setTimeout> | null = null
+
+type CoachProgress = {
+  branch: boolean
+  milestone: boolean
+  link: boolean
+}
+
+const coachProgress = ref<CoachProgress>({
+  branch: false,
+  milestone: false,
+  link: false,
+})
+
+if (import.meta.client) {
+  try {
+    const raw = localStorage.getItem(COACH_PROGRESS_KEY)
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<CoachProgress>
+      coachProgress.value = {
+        branch: !!parsed.branch,
+        milestone: !!parsed.milestone,
+        link: !!parsed.link,
+      }
+    }
+  } catch {
+    /* ignore */
+  }
+}
+
 const showFirstSteps = computed(
   () => !hideFirstSteps.value && branchesStore.branches.length === 0
 )
+
+const firstStepCards = computed(() => [
+  {
+    id: 'branch' as const,
+    step: '01',
+    title: 'Ветка',
+    text: 'Крупное направление: проект, цель или область жизни.',
+    icon: GitBranch,
+    actionIcon: Plus,
+    actionLabel: 'Создать ветку',
+    highlight: 'board-add-branch',
+    done: coachProgress.value.branch,
+  },
+  {
+    id: 'milestone' as const,
+    step: '02',
+    title: 'Этап',
+    text: 'Разбейте направление на шаги. Добавляется к выбранной ветке.',
+    icon: Sparkles,
+    actionIcon: PlusCircle,
+    actionLabel: 'Показать кнопку',
+    highlight: 'board-add-milestone',
+    done: coachProgress.value.milestone,
+  },
+  {
+    id: 'link' as const,
+    step: '03',
+    title: 'Связь',
+    text: 'Потяните точку на краю карточки к другой — появится линия.',
+    icon: Waypoints,
+    actionIcon: Link2,
+    actionLabel: 'Как связать',
+    highlight: null,
+    done: coachProgress.value.link,
+  },
+])
+
+const activeCoachId = computed(() => {
+  const next = firstStepCards.value.find((card) => !card.done)
+  return next?.id || 'branch'
+})
+
+const coachProgressLabel = computed(() => {
+  const done = firstStepCards.value.filter((card) => card.done).length
+  return `${done} из ${firstStepCards.value.length} освоено`
+})
+
+function persistCoachProgress() {
+  if (!import.meta.client) return
+  localStorage.setItem(COACH_PROGRESS_KEY, JSON.stringify(coachProgress.value))
+}
+
+function markCoachDone(id: keyof CoachProgress) {
+  if (coachProgress.value[id]) return
+  coachProgress.value = { ...coachProgress.value, [id]: true }
+  persistCoachProgress()
+}
+
+function pulseControl(selector: string | null) {
+  if (highlightTimer) {
+    clearTimeout(highlightTimer)
+    highlightTimer = null
+  }
+  highlightControl.value = selector
+  if (!selector || !import.meta.client) return
+  const el = document.querySelector(`[data-tour="${selector}"]`) as HTMLElement | null
+  el?.classList.add('is-coach-pulse')
+  highlightTimer = setTimeout(() => {
+    el?.classList.remove('is-coach-pulse')
+    highlightControl.value = null
+    highlightTimer = null
+  }, 2200)
+}
+
+function runCoachAction(id: 'branch' | 'milestone' | 'link') {
+  if (id === 'branch') {
+    openAddBranchModal()
+    pulseControl('board-add-branch')
+    return
+  }
+  if (id === 'milestone') {
+    pulseControl('board-add-milestone')
+    info('Выберите ветку, затем нажмите плюс с кругом на нижней панели.')
+    return
+  }
+  pulseControl(null)
+  info('Наведите на карточку, зажмите точку на краю и протяните к другой карточке.')
+  markCoachDone('link')
+}
+
+function showCoachHint(id: 'branch' | 'milestone' | 'link') {
+  if (id === 'branch') {
+    info('Ветка — это контейнер для этапов. Начните с одного направления.')
+    pulseControl('board-add-branch')
+    return
+  }
+  if (id === 'milestone') {
+    info('Этап нельзя создать в пустоте: сначала нужна ветка, потом круговой плюс.')
+    pulseControl('board-add-milestone')
+    return
+  }
+  info('Связи показывают порядок и зависимости. Их можно перетягивать и удалять.')
+}
 
 function dismissFirstSteps() {
   hideFirstSteps.value = true
@@ -496,6 +682,7 @@ function onConnect(connection: Connection) {
     warning(result.reason || 'Связь недоступна')
     return
   }
+  markCoachDone('link')
   saveToHistory()
 }
 
@@ -632,15 +819,15 @@ function alignLayout() {
   if (branchesStore.branches.length === 0) return
 
   const density = {
-    compact: { branchGapY: 160 },
-    normal: { branchGapY: 190 },
-    wide: { branchGapY: 230 },
+    compact: { branchGapY: 132 },
+    normal: { branchGapY: 160 },
+    wide: { branchGapY: 196 },
   }[settingsStore.boardLayoutDensity]
   const cols = settingsStore.boardColumns
-  const milestoneGapX = connectionSpacing.value
-  const branchGapX = Math.max(connectionSpacing.value * 3.5, 420)
+  const milestoneGapX = Math.max(28, connectionSpacing.value - 8)
+  const branchGapX = Math.max(connectionSpacing.value * 2.6, 300)
   const branchGapY = density.branchGapY
-  const milestoneStartX = Math.max(connectionSpacing.value + 48, 160)
+  const milestoneStartX = Math.max(connectionSpacing.value + 28, 120)
   const startX = 80
   const startY = 80
 
@@ -672,9 +859,9 @@ function alignLayoutSmart() {
   if (branchesStore.branches.length === 0) return
 
   const density = {
-    compact: { nodeSep: 24, rankSep: 48, componentGap: 40 },
-    normal: { nodeSep: 32, rankSep: 64, componentGap: 52 },
-    wide: { nodeSep: 40, rankSep: 80, componentGap: 64 },
+    compact: { nodeSep: 16, rankSep: 36, componentGap: 28 },
+    normal: { nodeSep: 24, rankSep: 48, componentGap: 40 },
+    wide: { nodeSep: 32, rankSep: 64, componentGap: 52 },
   }[settingsStore.boardLayoutDensity]
 
   isAutoLayoutAnimating.value = true
@@ -691,8 +878,8 @@ function alignLayoutSmart() {
     {
       rankSep: density.rankSep,
       nodeSep: density.nodeSep,
-      marginX: Math.max(40, Math.min(96, uiStore.panelWidth * 0.35 + 20)),
-      marginY: 40,
+      marginX: Math.max(28, Math.min(72, uiStore.panelWidth * 0.28 + 16)),
+      marginY: 28,
       snapGrid: 16,
       edgeGap: density.rankSep,
       componentGap: density.componentGap,
@@ -865,6 +1052,7 @@ function handleCreateMilestone(data: Partial<Milestone>) {
   selectedNodeId.value = newMilestone.id
   setNodesSelected([newMilestone.id])
   guidedTour.handleAction('milestone-created')
+  markCoachDone('milestone')
   saveToHistory()
 }
 
@@ -923,7 +1111,10 @@ function handleSaveBranch(data: any) {
     )
   }
   branchModal.value.visible = false
-  if (isCreating) guidedTour.handleAction('branch-created')
+  if (isCreating) {
+    guidedTour.handleAction('branch-created')
+    markCoachDone('branch')
+  }
   saveToHistory()
 }
 
@@ -1081,6 +1272,10 @@ onMounted(() => {
 onUnmounted(() => {
   window.removeEventListener('resize', checkMobile)
   window.removeEventListener('keydown', handleKeyDown)
+  if (highlightTimer) {
+    clearTimeout(highlightTimer)
+    highlightTimer = null
+  }
 })
 
 watch(
@@ -1234,15 +1429,29 @@ watch(
   pointer-events: none;
 }
 
-.board-first-steps__card {
+.board-first-steps__shell {
   @include surface-panel;
   pointer-events: auto;
   display: grid;
   gap: var(--space-4);
-  width: min(420px, 100%);
+  width: min(920px, 100%);
   padding: var(--space-5);
   border: var(--ui-border);
   border-radius: var(--radius-lg);
+}
+
+.board-first-steps__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.board-first-steps__copy {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
 
   h3,
   p {
@@ -1251,33 +1460,188 @@ watch(
 
   h3 {
     font-size: var(--text-lg);
+    font-weight: var(--weight-semibold);
   }
 
-  p,
-  li span {
+  p {
     color: var(--color-text-secondary);
     font-size: var(--text-sm);
     line-height: var(--leading-normal);
   }
+}
 
-  ol {
-    display: grid;
-    gap: var(--space-3);
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
+.board-first-steps__dismiss {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+  cursor: pointer;
 
-  li {
-    display: grid;
-    gap: var(--space-1);
-    min-width: 0;
+  &:hover,
+  &:focus-visible {
+    color: var(--color-text-primary);
+    background: color-mix(in srgb, var(--color-accent) 10%, transparent);
   }
 }
 
-.board-first-steps__actions {
+.board-first-steps__grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.board-coach {
+  display: grid;
+  align-content: start;
+  gap: var(--space-3);
+  min-width: 0;
+  min-height: 100%;
+  padding: var(--space-4);
+  border: var(--ui-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-1);
+  transition:
+    border-color var(--transition-standard),
+    box-shadow var(--transition-standard),
+    background var(--transition-standard);
+
+  &.active {
+    border-color: color-mix(in srgb, var(--color-accent) 40%, var(--ui-border-color));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-accent) 18%, transparent);
+  }
+
+  &.done {
+    background: color-mix(in srgb, var(--color-success, #3ecf8e) 8%, var(--color-surface-1));
+  }
+
+  h4,
+  p {
+    margin: 0;
+  }
+
+  h4 {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semibold);
+  }
+
+  p {
+    color: var(--color-text-secondary);
+    font-size: var(--text-xs);
+    line-height: var(--leading-normal);
+  }
+}
+
+.board-coach__top {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
   gap: var(--space-2);
+}
+
+.board-coach__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--color-accent) 12%, transparent);
+  color: var(--color-accent);
+}
+
+.board-coach__step,
+.board-coach__badge {
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  color: var(--color-text-muted);
+}
+
+.board-coach__badge {
+  color: var(--color-success, #3ecf8e);
+}
+
+.board-coach__actions {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: auto;
+}
+
+.board-coach__hint {
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+  text-align: left;
+  cursor: pointer;
+
+  &:hover,
+  &:focus-visible {
+    color: var(--color-accent);
+  }
+}
+
+.board-first-steps__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+
+.board-first-steps__progress {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.board-first-steps__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-text-muted) 35%, transparent);
+
+  &.on {
+    background: var(--color-accent);
+  }
+}
+
+:global([data-tour='board-add-branch'].is-coach-pulse),
+:global([data-tour='board-add-milestone'].is-coach-pulse) {
+  animation: coach-pulse 0.9s ease-in-out 2;
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-accent) 45%, transparent);
+}
+
+@keyframes coach-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-accent) 40%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 8px transparent;
+  }
+}
+
+@include mobile {
+  .board-first-steps {
+    padding: var(--space-3);
+    align-items: end;
+  }
+
+  .board-first-steps__shell {
+    padding: var(--space-4);
+  }
+
+  .board-first-steps__grid {
+    grid-template-columns: 1fr;
+  }
 }
 </style>
