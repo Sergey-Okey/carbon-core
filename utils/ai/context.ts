@@ -177,6 +177,7 @@ export function compactAiContext(
       leaguePoints: context.progress.leaguePoints,
     },
     settings: context.settings,
+    ...(context.board ? { board: context.board } : {}),
     memory: context.memory.slice(-memoryLimit).map((item) => ({
       request: item.request.slice(0, 160),
       message: item.message.slice(0, 160),
@@ -327,5 +328,18 @@ export function buildAiContext(raw: unknown): AiContext {
     },
     settings: pickSettings(source.settings),
     memory: pickMemory(source.memory),
+    ...(isRecord(source.board)
+      ? {
+          board: {
+            id: asString(source.board.id, 80),
+            name: asString(source.board.name, 80) || 'Доска',
+            shared: asBoolean(source.board.shared),
+            ...(source.board.role === 'owner' || source.board.role === 'member'
+              ? { role: source.board.role as 'owner' | 'member' }
+              : {}),
+            writable: source.board.writable !== false,
+          },
+        }
+      : {}),
   }
 }

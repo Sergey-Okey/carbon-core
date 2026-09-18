@@ -227,6 +227,13 @@ export type AiContext = {
   }
   settings: Partial<Record<AiSettingsKey, string | number | boolean>>
   memory: { at: string; request: string; message: string; applied: string[] }[]
+  board?: {
+    id: string
+    name: string
+    shared: boolean
+    role?: 'owner' | 'member'
+    writable: boolean
+  }
 }
 
 export type AiActRequest = {
@@ -260,4 +267,11 @@ export type AiMemoryEntry = {
   message: string
   applied: string[]
   links?: AiEntityRef[]
+}
+
+export type AiChat = {
+  id: string
+  title: string
+  updatedAt: number
+  memory: AiMemoryEntry[]
 }

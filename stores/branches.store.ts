@@ -115,13 +115,16 @@ export const useBranchesStore = defineStore(
     const lastTouchedBranchId = ref('')
     let syncingBoard = false
 
-    function flushActiveBoard() {
+    function flushActiveBoard(opts?: { touch?: boolean }) {
       if (syncingBoard) return
       const board = boards.value.find((item) => item.id === activeBoardId.value)
       if (!board) return
       board.branches = branches.value
       board.edges = edges.value as unknown[]
-      board.updatedAt = new Date().toISOString()
+      // Position-only flushes must not bump updatedAt or they win LWW over remote task edits.
+      if (opts?.touch !== false) {
+        board.updatedAt = new Date().toISOString()
+      }
     }
 
     function bindBoard(board: BoardDoc) {
@@ -295,30 +298,44 @@ export const useBranchesStore = defineStore(
       return board
     }
 
-    function applyRemoteBoard(doc: BoardDoc) {
+    function applyRemoteBoard(doc: BoardDoc, opts?: { force?: boolean }) {
       const local = boards.value.find((board) => board.id === doc.id)
       if (!local) {
         upsertSharedBoard(doc)
+        if (Array.isArray(doc.tasks)) {
+          useTasksStore().upsertSharedTasks(doc.tasks)
+        }
         return
       }
       const localTime = Date.parse(local.updatedAt || '')
       const remoteTime = Date.parse(doc.updatedAt || '')
-      if (Number.isFinite(localTime) && Number.isFinite(remoteTime) && localTime > remoteTime) {
-        return
+      const skipGraph =
+        !opts?.force &&
+        Number.isFinite(localTime) &&
+        Number.isFinite(remoteTime) &&
+        localTime > remoteTime
+
+      if (!skipGraph) {
+        updateBoard(doc.id, {
+          name: doc.name,
+          icon: doc.icon,
+          markerColor: doc.markerColor,
+          shared: true,
+          inviteCode: doc.inviteCode || local.inviteCode,
+          role: doc.role || local.role,
+          updatedAt: doc.updatedAt,
+          branches: doc.branches,
+          edges: doc.edges,
+        })
       }
-      updateBoard(doc.id, {
-        name: doc.name,
-        icon: doc.icon,
-        markerColor: doc.markerColor,
-        shared: true,
-        inviteCode: doc.inviteCode || local.inviteCode,
-        role: doc.role || local.role,
-        updatedAt: doc.updatedAt,
-        branches: doc.branches,
-        edges: doc.edges,
-      })
+
+      // Task snapshots must apply even when the local graph clock is ahead
+      // (owner sitting on the board bumps updatedAt via layout edits).
       if (Array.isArray(doc.tasks)) {
         local.tasks = doc.tasks
+        if (local.id === activeBoardId.value) {
+          graphRevision.value += 1
+        }
       }
     }
 
@@ -749,16 +766,23 @@ export const useBranchesStore = defineStore(
       const linked = collectBoardLinkedTaskIds(board)
       if (linked.length > 0) return linked
 
-      // Shared board with no links stays empty until sync brings snapshots.
-      if (board.shared) return []
-
-      // Single local board without links yet: show the whole local task list.
-      if (boards.value.length <= 1) {
-        return useTasksStore().tasks.map((task) => task.id)
+      // Shared board: use embedded snapshots until graph links arrive.
+      if (board.shared) {
+        const snapIds = (board.tasks || [])
+          .map((task) => (task && typeof task.id === 'string' ? task.id : ''))
+          .filter(Boolean)
+        return snapIds
       }
 
-      // Multi-board: empty links means this board has no tasks yet.
-      return []
+      // Local board without links: show tasks not claimed by other boards.
+      const claimedElsewhere = new Set<string>()
+      for (const other of boards.value) {
+        if (other.id === board.id) continue
+        for (const id of collectBoardLinkedTaskIds(other)) claimedElsewhere.add(id)
+      }
+      return useTasksStore()
+        .tasks.filter((task) => !claimedElsewhere.has(task.id))
+        .map((task) => task.id)
     }
 
     /** Attach orphan tasks to the open board so other boards stay empty. */
@@ -1450,6 +1474,8 @@ export const useBranchesStore = defineStore(
       getBranchTaskIds,
       getActiveBoardTaskIds,
       linkTaskToActiveBoard,
+      ensureLegacyTasksClaimed,
+      claimUnlinkedTasksToActiveBoard,
       getBranchTotalTasks,
       getBranchCompletedTasks,
       refreshMilestonesByTaskId,

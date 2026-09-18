@@ -22,15 +22,18 @@
       :class="{ 'is-board': uiStore.activeNav === 'board' }"
     >
       <div
-        v-if="uiStore.activeNav === 'board'"
+        v-show="uiStore.activeNav === 'board'"
         class="nav-view nav-view--board"
+        :aria-hidden="uiStore.activeNav !== 'board'"
       >
-        <BranchMobileView v-if="isMobileBoard" />
-        <LazyBranchFlow v-else />
+        <template v-if="boardShellReady">
+          <BranchMobileView v-if="isMobileBoard" />
+          <LazyBranchFlow v-else />
+        </template>
       </div>
 
       <div
-        v-else
+        v-show="uiStore.activeNav !== 'board'"
         :key="uiStore.activeNav"
         class="nav-view page-enter-stack"
       >
@@ -114,6 +117,8 @@ const activeTaskType = ref<TaskType>('TASK_DAY')
 const editingTask = ref<Task | undefined>(undefined)
 const creatingIntoArchive = ref(false)
 const isMobileBoard = ref(import.meta.client ? window.innerWidth < 768 : true)
+const boardShellReady = ref(false)
+const branchesStore = useBranchesStore()
 const {
   taskSearch,
   selectedTagId,
@@ -171,7 +176,20 @@ watch(
   () => uiStore.activeNav,
   (nav) => {
     if (nav === 'tasks') tasksStore.pruneExpiredTasks()
-  }
+    if (nav === 'board') boardShellReady.value = true
+  },
+  { immediate: true }
+)
+
+// Switching boards on Tasks should warm the board graph in the background.
+watch(
+  () => branchesStore.activeBoardId,
+  () => {
+    if (uiStore.activeNav === 'tasks' || uiStore.activeNav === 'board') {
+      boardShellReady.value = true
+    }
+  },
+  { immediate: true }
 )
 
 watch(

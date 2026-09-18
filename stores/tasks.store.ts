@@ -152,6 +152,7 @@ export const useTasksStore = defineStore(
           getLocalDateKey(new Date(task.lastCompletedAt)) === getTodayDateString()
         if (alreadyDoneToday) return
         task.lastCompletedAt = at
+        task.updatedAt = at
         userStore.addLeaguePoints(25 * Math.max(1, tags.length))
         recordCompletion(task, at)
         branchesStore.refreshMilestonesByTaskId(task.id)
@@ -162,6 +163,7 @@ export const useTasksStore = defineStore(
 
       task.done = true
       task.completedAt = at
+      task.updatedAt = at
 
       const leagueGain = task.type === 'PURCHASE' ? 250 : 50
       userStore.addLeaguePoints(leagueGain * Math.max(1, tags.length))
@@ -386,6 +388,15 @@ export const useTasksStore = defineStore(
       )
     }
 
+    function taskMergeStamp(task: Pick<Task, 'updatedAt' | 'completedAt' | 'lastCompletedAt' | 'createdAt'>) {
+      return Math.max(
+        Number(task.updatedAt) || 0,
+        Number(task.completedAt) || 0,
+        Number(task.lastCompletedAt) || 0,
+        Number(task.createdAt) || 0
+      )
+    }
+
     /** Merge task snapshots from a shared board payload (collaborators need full bodies). */
     function upsertSharedTasks(incoming: Task[]) {
       if (!Array.isArray(incoming) || !incoming.length) return
@@ -412,6 +423,11 @@ export const useTasksStore = defineStore(
         const idx = tasks.value.findIndex((task) => task.id === normalized.id)
         if (idx >= 0) {
           const local = tasks.value[idx]
+          const localStamp = taskMergeStamp(local)
+          const remoteStamp = taskMergeStamp(normalized)
+          // Do not let an older shared snapshot undo a newer local completion.
+          if (remoteStamp < localStamp) continue
+          if (remoteStamp === localStamp && local.done && !normalized.done) continue
           tasks.value[idx] = { ...local, ...normalized, tagIds: normalized.tagIds }
         } else {
           tasks.value.push(normalized)
@@ -507,6 +523,11 @@ export const useTasksStore = defineStore(
           afterHydrate: (ctx) => {
             const store = ctx.store as ReturnType<typeof useTasksStore>
             store.sanitizeLoadedTasks()
+            try {
+              useBranchesStore().ensureLegacyTasksClaimed()
+            } catch {
+              // Branches store may not be ready yet during first hydrate.
+            }
           },
         }
       : undefined,

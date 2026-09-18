@@ -20,6 +20,13 @@ export function buildClientAiSnapshot(input: {
   progress: Record<string, unknown>
   settings: Record<string, unknown>
   memory: AiMemoryEntry[]
+  board?: {
+    id: string
+    name: string
+    shared: boolean
+    role?: 'owner' | 'member'
+    writable: boolean
+  }
 }): AiContext {
   const tags = input.tags.map((tag) => ({
     id: String(tag.id || ''),
@@ -46,5 +53,6 @@ export function buildClientAiSnapshot(input: {
     progress: input.progress,
     settings: input.settings,
     memory: input.memory,
+    ...(input.board ? { board: input.board } : {}),
   })
 }

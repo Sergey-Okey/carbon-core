@@ -446,7 +446,8 @@ onBeforeUnmount(() => {
   document.removeEventListener('pointerdown', handlePointerDown)
   window.removeEventListener('resize', updateActionsPosition)
   window.removeEventListener('scroll', updateActionsPosition, true)
-  sharedSync.stop()
+  // Do not stop shared sync here — lifecycle is owned by app.vue so live
+  // updates keep working on Tasks / other pages while the owner stays online.
 })
 </script>
 

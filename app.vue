@@ -80,6 +80,7 @@ const authStore = useAuthStore();
 const accessStore = useAccessStore();
 const syncStatus = useSyncStatus();
 const friendsApi = useFriends();
+const sharedSync = useSharedBoardSync();
 const syncEndpoint = getBackendUrl("/api/sync");
 const backendFetch = $fetch as unknown as <T = unknown>(
   url: string,
@@ -284,11 +285,14 @@ onMounted(async () => {
 
   showWelcomeRegistrationIfNeeded();
   if (friendsApi.canUseFriends()) friendsApi.start();
+  if (sharedSync.canUseSharedBoards()) sharedSync.start();
   watch(
     () => [authStore.isAuthenticated, accessStore.isDemo, authStore.authMode] as const,
     () => {
       if (friendsApi.canUseFriends()) friendsApi.start();
       else friendsApi.stop();
+      if (sharedSync.canUseSharedBoards()) sharedSync.start();
+      else sharedSync.stop();
     },
   );
 });
@@ -449,6 +453,7 @@ onUnmounted(() => {
   if (dailyResetTimer !== null) window.clearTimeout(dailyResetTimer);
   syncUnsubscribers.splice(0).forEach((unsubscribe) => unsubscribe());
   friendsApi.stop();
+  sharedSync.stop();
 });
 
 function handleOnline() {

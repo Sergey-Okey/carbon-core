@@ -55,7 +55,8 @@ export function emptyWorkspaceStores(options: { includePrefs?: boolean } = {}) {
   branchesStore.resetBoards()
   branchesStore.replaceEdges([])
 
-  useAiStore().$patch({ memory: [], lastMessage: '' })
+  useAiStore().$patch({ chats: [], activeChatId: '' })
+  useAiStore().ensureActiveChat()
   useNotificationsStore().clearInbox()
 
   if (options.includePrefs) {

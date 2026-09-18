@@ -289,10 +289,19 @@ export function hydrateStoresFromBackupData(data: Record<string, unknown>) {
   if (Object.prototype.hasOwnProperty.call(data, 'carbon-ai')) {
     const ai = asRecord(data['carbon-ai'])
     if (ai) {
-      useAiStore().$patch({
-        memory: Array.isArray(ai.memory) ? ai.memory : [],
-        lastMessage: typeof ai.lastMessage === 'string' ? ai.lastMessage : '',
-      })
+      const store = useAiStore()
+      if (Array.isArray(ai.chats) && ai.chats.length) {
+        store.$patch({
+          chats: ai.chats,
+          activeChatId: typeof ai.activeChatId === 'string' ? ai.activeChatId : '',
+        })
+        store.ensureActiveChat()
+      } else {
+        store.hydrateFromLegacy(
+          Array.isArray(ai.memory) ? ai.memory : [],
+          typeof ai.lastMessage === 'string' ? ai.lastMessage : ''
+        )
+      }
     }
   }
 

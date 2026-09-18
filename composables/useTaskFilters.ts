@@ -21,6 +21,8 @@ export function useTaskFilters() {
     branchesStore.graphRevision
     branchesStore.activeBoardId
     branchesStore.branches
+    // Tasks may hydrate after boards — keep the filter reactive.
+    tasksStore.tasks.length
     return new Set(branchesStore.getActiveBoardTaskIds())
   })
 

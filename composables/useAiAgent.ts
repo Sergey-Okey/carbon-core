@@ -11,6 +11,19 @@ import {
 import type { AiActResponse, AiApplyResult, AiEntityRef } from '~/types/ai.types'
 import { useAiStore } from '~/stores/ai.store'
 
+const BOARD_OPS = new Set([
+  'createBranch',
+  'updateBranch',
+  'deleteBranch',
+  'createMilestone',
+  'updateMilestone',
+  'deleteMilestone',
+  'connectNodes',
+  'disconnectNodes',
+  'linkTask',
+  'unlinkTask',
+])
+
 function getHttpStatus(error: unknown) {
   if (typeof error !== 'object' || error === null) return 0
   const candidate = error as {
@@ -30,13 +43,16 @@ export function useAiAgent() {
   const rewardsStore = useRewardsStore()
   const settingsStore = useSettingsStore()
   const userStore = useUserStore()
+  const uiStore = useUIStore()
   const aiStore = useAiStore()
   const pending = computed(() => aiStore.pending)
+  const status = computed(() => aiStore.status)
   const lastResults = ref<AiApplyResult[]>([])
   const liveRequest = ref('')
   const liveError = ref('')
 
   function collectSnapshot() {
+    const board = branchesStore.getActiveBoard()
     return buildClientAiSnapshot({
       tasks: tasksStore.tasks as unknown as Array<Record<string, unknown>>,
       deletedTasks: tasksStore.deletedTasks as unknown as Array<Record<string, unknown>>,
@@ -66,6 +82,15 @@ export function useAiAgent() {
         boardShowNodeTypes: settingsStore.boardShowNodeTypes,
       },
       memory: aiStore.memory,
+      board: board
+        ? {
+            id: board.id,
+            name: board.name,
+            shared: Boolean(board.shared),
+            role: board.role,
+            writable: !board.shared || board.role === 'owner',
+          }
+        : undefined,
     })
   }
 
@@ -87,7 +112,9 @@ export function useAiAgent() {
     const text = request.trim()
     if (text.length < 2 || aiStore.pending) return false
 
+    aiStore.ensureActiveChat()
     aiStore.setPending(true)
+    aiStore.setStatus('thinking')
     lastResults.value = []
     liveRequest.value = text
     liveError.value = ''
@@ -101,6 +128,7 @@ export function useAiAgent() {
           context: snapshot,
         },
       })
+      aiStore.setStatus('applying')
       let results: AiApplyResult[] = []
       try {
         results = applyAiOperations(payload.operations)
@@ -117,6 +145,9 @@ export function useAiAgent() {
         applied,
         links: mergeAiLinks(linksFromApplyResults(results), extraTitleLinks(message)),
       })
+      if (results.some((item) => item.ok && BOARD_OPS.has(item.op))) {
+        uiStore.setActiveNav('board')
+      }
       liveRequest.value = ''
       return true
     } catch (err) {
@@ -129,11 +160,17 @@ export function useAiAgent() {
 
   return {
     pending,
+    status,
     lastResults,
     liveRequest,
     liveError,
     lastMessage: computed(() => aiStore.lastMessage),
     memory: computed(() => aiStore.memory),
+    chats: computed(() => aiStore.chats),
+    activeChatId: computed(() => aiStore.activeChatId),
+    createChat: () => aiStore.createChat(),
+    selectChat: (id: string) => aiStore.selectChat(id),
+    deleteChat: (id: string) => aiStore.deleteChat(id),
     ask,
   }
 }

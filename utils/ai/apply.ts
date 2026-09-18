@@ -163,9 +163,46 @@ export function applyAiOperations(operations: AiOperation[]): AiApplyResult[] {
   const user = useUserStore()
   const refs = new Map<string, string>()
   const results: AiApplyResult[] = []
+  const board = branches.getActiveBoard()
+  // Agent may change local boards and shared boards the user owns - not foreign ones.
+  const boardWritable = !board?.shared || board.role === 'owner'
+  const boardMutations = new Set([
+    'createBranch',
+    'updateBranch',
+    'deleteBranch',
+    'createMilestone',
+    'updateMilestone',
+    'deleteMilestone',
+    'connectNodes',
+    'disconnectNodes',
+    'linkTask',
+    'unlinkTask',
+    'createTask',
+    'updateTask',
+    'completeTask',
+    'reopenTask',
+    'deleteTask',
+    'restoreTask',
+  ])
 
   for (const operation of operations) {
     try {
+      if (!boardWritable && boardMutations.has(operation.op)) {
+        results.push({
+          op: operation.op,
+          ok: false,
+          detail: 'Чужая доска недоступна для изменений',
+        })
+        continue
+      }
+      if (operation.op === 'updateProfile') {
+        results.push({
+          op: operation.op,
+          ok: false,
+          detail: 'Настройки аккаунта агенту недоступны',
+        })
+        continue
+      }
       const result = applyOne(operation, {
         tasks,
         branches,
@@ -518,13 +555,11 @@ function applyOne(
       return { op: operation.op, ok: true, detail: 'Настройки обновлены' }
     }
     case 'updateProfile': {
-      const updates = {
-        ...(operation.name ? { name: operation.name } : {}),
-        ...(operation.bio ? { bio: operation.bio } : {}),
+      return {
+        op: operation.op,
+        ok: false,
+        detail: 'Настройки аккаунта агенту недоступны',
       }
-      if (!Object.keys(updates).length) return nothingToChange(operation.op, 'профиле')
-      user.updateProfile(updates)
-      return { op: operation.op, ok: true, detail: 'Профиль обновлён' }
     }
     default:
       return { op: (operation as AiOperation).op, ok: false, detail: 'Неизвестное действие' }

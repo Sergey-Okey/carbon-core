@@ -366,12 +366,9 @@ function parseOperation(raw: unknown): AiOperation | null {
       if (!Object.keys(values).length) return null
       return { op, values }
     }
-    case 'updateProfile': {
-      const name = asOptionalString(raw.name, 80)
-      const bio = asOptionalString(firstOf(raw.bio, raw.about), 280)
-      if (!name && !bio) return null
-      return { op, name, bio }
-    }
+    case 'updateProfile':
+      // Account profile is out of agent scope.
+      return null
     default:
       return null
   }

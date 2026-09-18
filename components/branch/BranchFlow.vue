@@ -1269,8 +1269,8 @@ function onNodeDrag({
   applyDraggedPositions(moved)
   const active = branchesStore.getActiveBoard()
   if (active?.shared) {
-    branchesStore.flushActiveBoard()
-    sharedSync.schedulePush(active.id)
+    // Persist positions locally without bumping LWW clock / spamming PUT.
+    branchesStore.flushActiveBoard({ touch: false })
   }
 }
 

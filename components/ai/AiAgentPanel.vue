@@ -24,23 +24,51 @@
           <div class="agent-handle" aria-hidden="true" />
           <div class="panel-head-text">
             <h3>Агент</h3>
-            <p class="panel-head-note">Меняет доску, задачи и привычки</p>
+            <p class="panel-head-note">{{ statusNote }}</p>
           </div>
-          <AppButton
-            type="button"
-            variant="ghost"
-            icon-only
-            aria-label="Закрыть агента"
-            @click="emit('close')"
-          >
-            <X :size="20" />
-          </AppButton>
+          <div class="agent-head-actions">
+            <AppButton
+              type="button"
+              variant="ghost"
+              icon-only
+              aria-label="Новый чат"
+              :disabled="pending || typing"
+              @click="onNewChat"
+            >
+              <Plus :size="18" />
+            </AppButton>
+            <AppButton
+              type="button"
+              variant="ghost"
+              icon-only
+              aria-label="Закрыть агента"
+              @click="emit('close')"
+            >
+              <X :size="20" />
+            </AppButton>
+          </div>
         </header>
 
         <div class="agent-panel">
+      <div v-if="chats.length > 1 || memory.length" class="agent-chats" role="tablist" aria-label="Чаты">
+        <button
+          v-for="chat in chats"
+          :key="chat.id"
+          type="button"
+          class="agent-chat-tab"
+          role="tab"
+          :aria-selected="chat.id === activeChatId"
+          :class="{ active: chat.id === activeChatId }"
+          :disabled="pending || typing"
+          @click="onSelectChat(chat.id)"
+        >
+          <span class="agent-chat-tab__title">{{ chat.title }}</span>
+        </button>
+      </div>
+
       <div ref="threadRef" class="agent-thread" role="log" aria-live="polite" aria-relevant="additions">
         <div v-if="showEmpty" class="agent-empty">
-          <p>Напишите, что изменить — доску, привычки или задачи.</p>
+          <p>Опишите цель - спрошу детали и соберу ветки, этапы и задачи на доске.</p>
           <div class="agent-suggestions">
             <button
               v-for="hint in suggestions"
@@ -131,7 +159,7 @@
 </template>
 
 <script setup lang="ts">
-import { ArrowUp, X } from 'lucide-vue-next'
+import { ArrowUp, Plus, X } from 'lucide-vue-next'
 import type { AiEntityRef, AiMemoryEntry } from '~/types/ai.types'
 import { useAiAgent } from '~/composables/useAiAgent'
 import { linksFromQuotedTitles, stripPublicFallbackNotice } from '~/utils/ai/chat'
@@ -143,7 +171,18 @@ const emit = defineEmits<{
 const uiStore = useUIStore()
 const tasksStore = useTasksStore()
 const branchesStore = useBranchesStore()
-const { ask, pending, memory, liveRequest, liveError } = useAiAgent()
+const {
+  ask,
+  pending,
+  status,
+  memory,
+  liveRequest,
+  liveError,
+  chats,
+  activeChatId,
+  createChat,
+  selectChat,
+} = useAiAgent()
 const request = ref('')
 const composerRef = ref<HTMLTextAreaElement | null>(null)
 const threadRef = ref<HTMLElement | null>(null)
@@ -158,14 +197,19 @@ let typingTimer: number | null = null
 let typingUntil = 0
 let queuedStream: { id: string; text: string } | null = null
 
-// The local agent can answer in under 100 ms, so the dots need a floor to be seen.
 const TYPING_MIN_MS = 700
 
 const suggestions = [
-  'Что делать сегодня?',
-  'Разложи текущие цели на этапы',
+  'Что сделать сегодня?',
+  'Разложи цель на ветки и этапы',
   'Добавь привычку читать 20 минут',
 ]
+
+const statusNote = computed(() => {
+  if (status.value === 'thinking' || typing.value) return 'Думает и уточняет детали'
+  if (status.value === 'applying') return 'Меняет доску на глазах'
+  return 'Доска, задачи и привычки'
+})
 
 type ChatRow = {
   id: string
@@ -342,6 +386,24 @@ function submitHint(hint: string) {
   void submit()
 }
 
+function onNewChat() {
+  if (pending.value || typing.value) return
+  createChat()
+  request.value = ''
+  liveError.value = ''
+  nextTick(() => {
+    resizeComposer()
+    composerRef.value?.focus()
+  })
+}
+
+function onSelectChat(chatId: string) {
+  if (pending.value || typing.value) return
+  if (chatId === activeChatId.value) return
+  selectChat(chatId)
+  nextTick(scrollThread)
+}
+
 watch(
   () => uiStore.aiDraft,
   (draft) => {
@@ -470,6 +532,54 @@ onUnmounted(() => {
   @include panel-head;
 }
 
+.agent-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex: 0 0 auto;
+}
+
+.agent-chats {
+  display: flex;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: 0 var(--space-4) var(--space-2);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
+.agent-chat-tab {
+  flex: 0 0 auto;
+  max-width: 9.5rem;
+  min-width: 0;
+  padding: var(--space-1) var(--space-3);
+  border: var(--ui-border);
+  border-radius: var(--radius-full);
+  background: var(--color-surface-1);
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+  line-height: var(--leading-tight);
+  cursor: pointer;
+
+  &.active {
+    background: color-mix(in srgb, var(--accent) 14%, var(--color-surface-1));
+    color: var(--color-text-primary);
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+  }
+}
+
+.agent-chat-tab__title {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .sheet-backdrop {
   display: none;
 }
@@ -575,14 +685,10 @@ onUnmounted(() => {
   max-width: min(100%, 420px);
   min-width: 0;
   background: var(--color-surface-2);
-  color: #f4f4f4;
+  color: var(--color-text-primary);
 
   &.failed {
     background: color-mix(in srgb, var(--color-error) 10%, var(--color-surface-2));
-  }
-
-  :global(html.light-theme) & {
-    color: var(--color-text-primary);
   }
 }
 
@@ -614,12 +720,8 @@ onUnmounted(() => {
   width: var(--space-2);
   height: var(--space-2);
   border-radius: var(--radius-full);
-  background: #fff;
+  background: var(--color-text-primary);
   animation: agent-typing 1.1s ease-in-out infinite;
-
-  :global(html.light-theme) & {
-    background: var(--color-text-primary);
-  }
 
   &:nth-child(2) {
     animation-delay: 0.16s;

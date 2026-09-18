@@ -134,13 +134,14 @@ export function useSharedBoardSync() {
     return branchesStore.boards.filter((board) => board.shared)
   }
 
-  function applyRemoteQuietly(board: BoardDoc) {
+  function applyRemoteQuietly(board: BoardDoc, opts?: { force?: boolean }) {
     ignorePush = true
     try {
-      branchesStore.applyRemoteBoard(board)
+      // Tasks first so completed/state changes show even if graph LWW skips.
       if (board.tasks?.length) {
         tasksStore.upsertSharedTasks(board.tasks)
       }
+      branchesStore.applyRemoteBoard(board, opts)
     } finally {
       queueMicrotask(() => {
         ignorePush = false
@@ -213,6 +214,8 @@ export function useSharedBoardSync() {
   }
 
   function reconcileLocalSharedBoards(list: SharedBoardSummary[]) {
+    // Empty list often means auth/network glitch — do not delete local shared boards.
+    if (!list.length) return
     const remoteIds = new Set(list.map((board) => board.id))
     for (const board of [...branchesStore.boards]) {
       if (!board.shared) continue
@@ -294,8 +297,8 @@ export function useSharedBoardSync() {
 
   async function refreshSharedSummaries() {
     if (!canUseSharedBoards()) {
+      // Keep local shared boards; only clear remote summary UI.
       sharedSummaries.value = []
-      seenMemberBoardIds.clear()
       return []
     }
     try {
@@ -447,6 +450,8 @@ export function useSharedBoardSync() {
       const remoteBoard = err.data?.data?.board || err.data?.board
       if (err.statusCode === 409 && remoteBoard) {
         applyRemoteQuietly(remoteBoard)
+        // Re-push so local completions that won task-level merge are not lost.
+        schedulePush(boardId)
       }
     } finally {
       pushing = false
@@ -465,12 +470,16 @@ export function useSharedBoardSync() {
         const local = branchesStore.boards.find((board) => board.id === summary.id)
         const localTime = Date.parse(local?.updatedAt || '')
         const remoteTime = Date.parse(summary.updatedAt || '')
-        if (
+        const graphLooksFresh =
           local &&
           Number.isFinite(localTime) &&
           Number.isFinite(remoteTime) &&
           localTime >= remoteTime
-        ) {
+        // Active shared board: always refresh so task completions are not stuck
+        // behind a newer local layout clock.
+        const isActiveShared =
+          Boolean(local?.shared) && local?.id === branchesStore.activeBoardId
+        if (graphLooksFresh && !isActiveShared) {
           continue
         }
         const data = await backendFetch<BoardResponse>(
@@ -478,7 +487,7 @@ export function useSharedBoardSync() {
           { ...getBackendFetchOptions() }
         )
         if (!local && !branchesStore.canAddBoard()) continue
-        applyRemoteQuietly(data.board)
+        applyRemoteQuietly(data.board, isActiveShared ? { force: false } : undefined)
       }
     } catch {
       // Keep local boards when shared sync is unavailable.
@@ -502,15 +511,8 @@ export function useSharedBoardSync() {
         getBackendUrl(`/api/boards/${active.id}`),
         { ...getBackendFetchOptions() }
       )
-      const localTime = Date.parse(active.updatedAt || '')
-      const remoteTime = Date.parse(data.board.updatedAt || '')
-      if (
-        !Number.isFinite(localTime) ||
-        !Number.isFinite(remoteTime) ||
-        remoteTime > localTime
-      ) {
-        applyRemoteQuietly(data.board)
-      }
+      // Always merge; applyRemoteBoard skips stale graph but still refreshes tasks.
+      applyRemoteQuietly(data.board)
       await heartbeatPresence(active.id)
     } catch (error) {
       const status = (error as { statusCode?: number }).statusCode
@@ -658,7 +660,7 @@ export function useSharedBoardSync() {
       const selfId = String(authStore.currentUser?.id || '')
       if (actorId && actorId === selfId) return
       const board = data.board as BoardDoc | undefined
-      if (board?.id === boardId) applyRemoteQuietly(board)
+      if (board?.id === boardId) applyRemoteQuietly(board, { force: true })
       return
     }
     if (eventName === 'revoked' || eventName === 'closed') {
