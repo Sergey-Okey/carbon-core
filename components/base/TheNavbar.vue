@@ -204,6 +204,17 @@ async function handleNavClick(section: NavSection) {
 
   @include mobile {
     @include island-shell;
+    /* Navbar has 6 sections; token --island-count is 5 for the board dock. */
+    --island-count: 6;
+    width: min(
+      calc(
+        var(--island-count) * var(--island-item) + (var(--island-count) - 1) * var(--island-gap) + 2 *
+          var(--island-pad-inline) + 2 * var(--island-stroke)
+      ),
+      calc(100dvw - 2 * var(--space-3))
+    );
+    max-block-size: none;
+    overflow: visible;
     position: fixed;
     inset-inline-start: 50%;
     inset-inline-end: auto;
@@ -227,7 +238,7 @@ async function handleNavClick(section: NavSection) {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: flex-start;
+  justify-content: center;
   width: 100%;
   gap: var(--space-3);
 
@@ -236,11 +247,8 @@ async function handleNavClick(section: NavSection) {
     justify-content: center;
     gap: var(--island-gap);
     width: 100%;
-    max-inline-size: min(100vw - var(--space-6), 100%);
-    overflow-x: auto;
-    overflow-y: hidden;
-    overscroll-behavior-x: contain;
-    @include hide-scrollbar;
+    min-width: 0;
+    overflow: visible;
   }
 }
 
