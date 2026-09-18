@@ -578,16 +578,6 @@ h4 {
   overflow-y: auto;
   overscroll-behavior: contain;
   padding-right: var(--space-1);
-  scrollbar-gutter: stable;
-
-  &::-webkit-scrollbar {
-    width: 4px;
-  }
-
-  &::-webkit-scrollbar-thumb {
-    border-radius: var(--radius-sm);
-    background: var(--ui-border-color);
-  }
 }
 
 .task-desc__content {

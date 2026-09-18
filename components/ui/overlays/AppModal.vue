@@ -198,20 +198,6 @@ function handleBackdrop() {
     flex-direction: column;
     overflow: hidden;
     padding: 0;
-    scrollbar-gutter: auto;
-  }
-
-  &::-webkit-scrollbar {
-    width: var(--space-1);
-  }
-
-  &::-webkit-scrollbar-track {
-    background: transparent;
-  }
-
-  &::-webkit-scrollbar-thumb {
-    background: var(--ui-border-color);
-    border-radius: var(--radius-sm);
   }
 }
 

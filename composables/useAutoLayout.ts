@@ -116,12 +116,12 @@ function collectBranchNetworks(nodes: Node[], edges: Edge[]): Network[] {
 
 type LayoutBox = { id: string; x: number; y: number; w: number; h: number }
 
-function boxesOverlap(a: LayoutBox, b: LayoutBox, gap: number) {
+function boxesOverlap(a: LayoutBox, b: LayoutBox, gapX: number, gapY: number) {
   return (
-    a.x < b.x + b.w + gap &&
-    a.x + a.w + gap > b.x &&
-    a.y < b.y + b.h + gap &&
-    a.y + a.h + gap > b.y
+    a.x < b.x + b.w + gapX &&
+    a.x + a.w + gapX > b.x &&
+    a.y < b.y + b.h + gapY &&
+    a.y + a.h + gapY > b.y
   )
 }
 
@@ -129,13 +129,21 @@ function overlapAmount(aStart: number, aSize: number, bStart: number, bSize: num
   return Math.min(aStart + aSize + gap, bStart + bSize + gap) - Math.max(aStart, bStart)
 }
 
+/**
+ * Separate gaps per axis keep a calm cross-axis rhythm (nodeSep) while the rank
+ * axis owns the larger edge gap (rankGap). A single shared gap inflates the
+ * within-column spacing to the rank distance and breaks the timeline rhythm.
+ */
 function resolveNodeOverlaps(
   nodeIds: string[],
   byId: Map<string, Node>,
-  gap: number,
+  rankGap: number,
+  crossGap: number,
   snapGrid: number,
   rankAxis: 'x' | 'y' = 'x'
 ) {
+  const gapX = rankAxis === 'x' ? rankGap : crossGap
+  const gapY = rankAxis === 'x' ? crossGap : rankGap
   const boxes: LayoutBox[] = nodeIds
     .map((id) => {
       const node = byId.get(id)
@@ -163,19 +171,19 @@ function resolveNodeOverlaps(
       for (let j = i + 1; j < boxes.length; j++) {
         const a = boxes[i]
         const b = boxes[j]
-        if (!boxesOverlap(a, b, gap)) continue
+        if (!boxesOverlap(a, b, gapX, gapY)) continue
 
-        const overlapX = overlapAmount(a.x, a.w, b.x, b.w, gap)
-        const overlapY = overlapAmount(a.y, a.h, b.y, b.h, gap)
+        const overlapX = overlapAmount(a.x, a.w, b.x, b.w, gapX)
+        const overlapY = overlapAmount(a.y, a.h, b.y, b.h, gapY)
         const pushAlongRank = rankAxis === 'x' ? overlapY >= overlapX : overlapX >= overlapY
 
         if (pushAlongRank) {
-          if (rankAxis === 'x') b.x = a.x + a.w + gap
-          else b.y = a.y + a.h + gap
+          if (rankAxis === 'x') b.x = a.x + a.w + rankGap
+          else b.y = a.y + a.h + rankGap
         } else if (rankAxis === 'x') {
-          b.y = a.y + a.h + gap
+          b.y = a.y + a.h + crossGap
         } else {
-          b.x = a.x + a.w + gap
+          b.x = a.x + a.w + crossGap
         }
         moved = true
       }
@@ -219,7 +227,10 @@ function layoutSingleNetwork(
   if (!branchNode) return flow
 
   const sample = getNodeSize(branchNode)
-  const rankGap = Math.max(48, edgeGap, Math.round(sample.width * 0.28))
+  const crossGap = Math.max(16, nodeSep)
+  // Rank gap owns horizontal air: never below ~0.3 of a card width, the edge gap,
+  // or twice the cross-axis step, so edges stay readable and columns breathe.
+  const rankGap = Math.max(48, edgeGap, Math.round(sample.width * 0.3), crossGap * 2)
 
   const graph = new dagre.graphlib.Graph()
   graph.setDefaultEdgeLabel(() => ({}))
@@ -258,7 +269,7 @@ function layoutSingleNetwork(
     }
   })
 
-  resolveNodeOverlaps(network.nodeIds, byId, rankGap, snapGrid, rankAxis)
+  resolveNodeOverlaps(network.nodeIds, byId, rankGap, crossGap, snapGrid, rankAxis)
 
   const bounds = getComponentBounds(network.nodeIds, byId)
   if (Number.isFinite(bounds.minX)) {

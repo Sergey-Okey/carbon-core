@@ -332,7 +332,6 @@ onBeforeUnmount(() => {
   overflow-y: auto;
   overscroll-behavior: contain;
   border: var(--ui-border);
-  scrollbar-width: thin;
   scroll-snap-type: y proximity;
 }
 

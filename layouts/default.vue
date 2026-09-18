@@ -194,24 +194,5 @@ const isBoardLayout = computed(
     padding-inline-end: var(--app-main-pad-inline-end);
     padding-block-end: var(--app-main-pad-bottom);
   }
-
-  &::-webkit-scrollbar {
-    width: var(--space-2);
-  }
-
-  &::-webkit-scrollbar-track {
-    background: transparent;
-  }
-
-  &::-webkit-scrollbar-thumb {
-    background: var(--ui-border-color);
-    border-radius: var(--space-1);
-
-    @media (hover: hover) and (pointer: fine) {
-      &:hover {
-        background: var(--dim);
-      }
-    }
-  }
 }
 </style>

@@ -2,19 +2,22 @@
 @use 'variables' as *;
 @use 'mixins' as *;
 
-::-webkit-scrollbar {
-  width: var(--space-2);
-  height: var(--space-2);
+* {
+  @include hide-scrollbar;
 }
 
-::-webkit-scrollbar-track {
-  background: var(--color-surface-2);
-  border-radius: var(--radius-sm);
+html,
+body {
+  @include hide-scrollbar;
 }
 
-::-webkit-scrollbar-thumb {
-  background: var(--color-text-muted);
-  border-radius: var(--radius-sm);
+html.is-drag-scrolling {
+  user-select: none !important;
+}
+
+html.is-drag-scrolling:not(.custom-cursor-enabled),
+html.is-drag-scrolling:not(.custom-cursor-enabled) * {
+  cursor: grabbing !important;
 }
 
 .fade-enter-active,

@@ -192,3 +192,36 @@ test('simple tree still stacks children under the parent', () => {
   assert.equal(xs.size, 1)
   assert.equal(hasOverlap(layouted, 6), null)
 })
+
+test('siblings share a calm vertical step, not the rank gap', () => {
+  const nodeSep = 32
+  const rankSep = 96
+  const nodes = [
+    branchNode('root', 0),
+    milestoneNode('a', 'root', 0),
+    milestoneNode('b', 'root', 200),
+    milestoneNode('c', 'root', 400),
+  ]
+  const edges = [edge('root', 'a'), edge('root', 'b'), edge('root', 'c')]
+  const { nodes: layouted } = applyNetworkLayout(nodes, edges, 'LR', {
+    nodeSep,
+    edgeGap: rankSep,
+    marginX: 16,
+    marginY: 16,
+    snapGrid: 4,
+  })
+
+  const kids = layouted
+    .filter((node) => node.type === 'milestone-node')
+    .sort((first, second) => first.position.y - second.position.y)
+  const milestoneHeight = 92
+  const gaps = kids
+    .slice(1)
+    .map((node, index) => node.position.y - (kids[index].position.y + milestoneHeight))
+
+  // Each within-column gap follows nodeSep, never inflating to the rank gap.
+  gaps.forEach((gap) => {
+    assert.ok(gap >= 0, `siblings overlap vertically: ${gap}`)
+    assert.ok(gap < rankSep, `vertical step inflated to rank gap: ${gap}`)
+  })
+})

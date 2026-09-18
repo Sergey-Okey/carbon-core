@@ -21,11 +21,24 @@ function createEmptyBoard(partial?: Partial<BoardDoc>): BoardDoc {
     markerColor: partial?.markerColor || defaultMarkerColor,
     branches: partial?.branches || [],
     edges: partial?.edges || [],
+    tasks: partial?.tasks || [],
     updatedAt: partial?.updatedAt || new Date().toISOString(),
     shared: partial?.shared || false,
     inviteCode: partial?.inviteCode,
     role: partial?.role,
   }
+}
+
+function collectBoardLinkedTaskIds(board: BoardDoc): string[] {
+  const ids = new Set<string>()
+  for (const branch of board.branches || []) {
+    for (const id of branch.directTaskIds || []) ids.add(id)
+    for (const id of branch.taskIds || []) ids.add(id)
+    for (const milestone of branch.milestones || []) {
+      for (const id of milestone.taskIds || []) ids.add(id)
+    }
+  }
+  return [...ids]
 }
 
 type PortSide = 'top' | 'right' | 'bottom' | 'left'
@@ -127,6 +140,7 @@ export const useBranchesStore = defineStore(
           boards.value.find((board) => board.id === activeBoardId.value) ||
           boards.value[0]
         bindBoard(active)
+        ensureLegacyTasksClaimed()
         return
       }
 
@@ -183,13 +197,19 @@ export const useBranchesStore = defineStore(
       if (!boardId || boardId === activeBoardId.value) return
       const next = boards.value.find((board) => board.id === boardId)
       if (!next) return
+      ensureLegacyTasksClaimed()
       flushActiveBoard()
       bindBoard(next)
+      if (next.tasks?.length) {
+        useTasksStore().upsertSharedTasks(next.tasks)
+      }
       normalizeBoard()
     }
 
     function addBoard(partial?: Partial<Pick<BoardDoc, 'name' | 'icon' | 'markerColor'>>) {
       if (!canAddBoard()) return null
+      // Keep existing tasks on the current board before opening an empty one.
+      claimUnlinkedTasksToActiveBoard()
       flushActiveBoard()
       const nextIndex = boards.value.length + 1
       const board = createEmptyBoard({
@@ -297,6 +317,9 @@ export const useBranchesStore = defineStore(
         branches: doc.branches,
         edges: doc.edges,
       })
+      if (Array.isArray(doc.tasks)) {
+        local.tasks = doc.tasks
+      }
     }
 
     function deleteBoard(boardId: string) {
@@ -723,35 +746,53 @@ export const useBranchesStore = defineStore(
       graphRevision.value
       const board = getActiveBoard()
       if (!board) return []
-      const ids = new Set<string>()
-      for (const branch of board.branches || []) {
-        for (const id of branch.directTaskIds || []) ids.add(id)
-        for (const id of branch.taskIds || []) ids.add(id)
-        for (const milestone of branch.milestones || []) {
-          for (const id of milestone.taskIds || []) ids.add(id)
-        }
-      }
-      if (ids.size > 0) return [...ids]
+      const linked = collectBoardLinkedTaskIds(board)
+      if (linked.length > 0) return linked
 
       // Shared board with no links stays empty until sync brings snapshots.
       if (board.shared) return []
 
-      // Local board without links yet: show tasks not claimed by other boards.
-      const claimedElsewhere = new Set<string>()
-      for (const other of boards.value) {
-        if (other.id === board.id) continue
-        for (const branch of other.branches || []) {
-          for (const id of branch.directTaskIds || []) claimedElsewhere.add(id)
-          for (const id of branch.taskIds || []) claimedElsewhere.add(id)
-          for (const milestone of branch.milestones || []) {
-            for (const id of milestone.taskIds || []) claimedElsewhere.add(id)
-          }
-        }
+      // Single local board without links yet: show the whole local task list.
+      if (boards.value.length <= 1) {
+        return useTasksStore().tasks.map((task) => task.id)
       }
-      const tasksStore = useTasksStore()
-      return tasksStore.tasks
-        .filter((task) => !claimedElsewhere.has(task.id))
-        .map((task) => task.id)
+
+      // Multi-board: empty links means this board has no tasks yet.
+      return []
+    }
+
+    /** Attach orphan tasks to the open board so other boards stay empty. */
+    function claimUnlinkedTasksToActiveBoard() {
+      const board = getActiveBoard()
+      if (!board || board.shared) return
+      const claimed = new Set<string>()
+      for (const other of boards.value) {
+        for (const id of collectBoardLinkedTaskIds(other)) claimed.add(id)
+      }
+      const unlinked = useTasksStore()
+        .tasks.map((task) => task.id)
+        .filter((id) => !claimed.has(id))
+      if (!unlinked.length) return
+      for (const taskId of unlinked) linkTaskToActiveBoard(taskId)
+      graphRevision.value += 1
+    }
+
+    /** One-shot migration when several boards exist but nothing is linked yet. */
+    function ensureLegacyTasksClaimed() {
+      if (boards.value.length <= 1) return
+      const anyLinked = boards.value.some(
+        (board) => collectBoardLinkedTaskIds(board).length > 0
+      )
+      if (anyLinked) return
+      const target =
+        boards.value.find((board) => (board.branches || []).length > 0) ||
+        boards.value[0]
+      if (!target) return
+      if (target.id !== activeBoardId.value) {
+        flushActiveBoard()
+        bindBoard(target)
+      }
+      claimUnlinkedTasksToActiveBoard()
     }
 
     /** Keep newly created tasks visible on the tasks page for the open board. */

@@ -83,6 +83,7 @@
       </div>
     </div>
     <VueFlow
+      data-no-drag-scroll
       :key="flowRenderKey"
       v-model:nodes="nodes"
       v-model:edges="edges"

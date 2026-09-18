@@ -1039,24 +1039,7 @@ async function submit() {
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
   touch-action: pan-y;
-  scrollbar-gutter: stable;
-  scrollbar-width: thin;
-  scrollbar-color: color-mix(in srgb, var(--color-text-muted) 55%, transparent)
-    transparent;
   animation: fade-in var(--duration-normal) var(--ease-standard) both;
-
-  &::-webkit-scrollbar {
-    width: var(--space-2);
-  }
-
-  &::-webkit-scrollbar-track {
-    background: transparent;
-  }
-
-  &::-webkit-scrollbar-thumb {
-    border-radius: var(--radius-full);
-    background: color-mix(in srgb, var(--color-text-muted) 45%, transparent);
-  }
 
   :deep(.app-input) {
     @include form-control;

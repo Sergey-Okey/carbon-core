@@ -530,19 +530,6 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
     pointer-events: auto;
     touch-action: pan-y;
 
-    &::-webkit-scrollbar {
-      width: 4px;
-    }
-
-    &::-webkit-scrollbar-track {
-      background: transparent;
-    }
-
-    &::-webkit-scrollbar-thumb {
-      background: var(--ui-border-color);
-      border-radius: var(--border-radius-sm);
-    }
-
     .detail-section {
       display: flex;
       flex-direction: column;

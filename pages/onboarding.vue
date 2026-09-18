@@ -1059,10 +1059,6 @@ onUnmounted(() => {
   will-change: transform;
   scroll-snap-type: y mandatory;
   -webkit-overflow-scrolling: touch;
-
-  &::-webkit-scrollbar {
-    width: 0;
-  }
 }
 
 .section {

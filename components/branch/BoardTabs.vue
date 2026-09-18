@@ -297,6 +297,16 @@ function onBoardClick(boardId: string) {
     return
   }
   closeActions()
+  void switchBoard(boardId)
+}
+
+async function switchBoard(boardId: string) {
+  const board = boards.value.find((item) => item.id === boardId)
+  if (!board) return
+  if (board.shared) {
+    await sharedSync.openSharedBoard(boardId)
+    return
+  }
   branchesStore.setActiveBoard(boardId)
 }
 

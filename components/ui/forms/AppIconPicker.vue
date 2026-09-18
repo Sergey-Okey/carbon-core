@@ -240,7 +240,6 @@ onUnmounted(() => {
   overflow-x: auto;
   border: var(--ui-border);
   background: var(--color-surface-1);
-  scrollbar-width: thin;
   mask-image: linear-gradient(90deg, #000 0%, #000 calc(100% - 28px), transparent 100%);
   -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 calc(100% - 28px), transparent 100%);
 
