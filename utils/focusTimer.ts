@@ -139,3 +139,66 @@ export function emitFocusTimerAction(action: 'toggle' | 'reset') {
 
   window.dispatchEvent(new CustomEvent('cof:focus-timer-action', { detail: { action } }))
 }
+
+export function focusSessionsStorageKey(date = new Date()) {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `cof-focus-sessions-${year}-${month}-${day}`
+}
+
+export function readFocusSessionsCount(date = new Date()) {
+  if (!import.meta.client) return 0
+  const parsed = Number(accessAwareStorage.getItem(focusSessionsStorageKey(date)))
+  return Number.isFinite(parsed) ? Math.max(0, parsed) : 0
+}
+
+export function writeFocusSessionsCount(count: number, date = new Date()) {
+  if (!import.meta.client) return
+  accessAwareStorage.setItem(focusSessionsStorageKey(date), String(Math.max(0, Math.round(count))))
+}
+
+export function incrementFocusSessionsCount(date = new Date()) {
+  const next = readFocusSessionsCount(date) + 1
+  writeFocusSessionsCount(next, date)
+  return next
+}
+
+/** Idempotent: records a finished session once when endsAt is in the past. */
+export function completeFocusTimerIfDue(): {
+  state: FocusTimerState | null
+  completed: boolean
+} {
+  if (!import.meta.client) return { state: null, completed: false }
+
+  const state = readFocusTimerState()
+  if (!state) return { state: null, completed: false }
+
+  if (!state.isRunning || typeof state.endsAt !== 'number') {
+    return { state, completed: false }
+  }
+
+  const remainingSeconds = Math.max(0, Math.ceil((state.endsAt - Date.now()) / 1000))
+  if (remainingSeconds > 0) {
+    return {
+      state: { ...state, remainingSeconds },
+      completed: false,
+    }
+  }
+
+  incrementFocusSessionsCount()
+  const next: FocusTimerState = {
+    preset: state.preset,
+    remainingSeconds: 0,
+    isRunning: false,
+    endsAt: null,
+  }
+  writeFocusTimerState(next)
+  emitFocusTimerUpdate(next)
+  if (import.meta.client) {
+    window.dispatchEvent(
+      new CustomEvent('cof:focus-session-complete', { detail: { preset: state.preset } })
+    )
+  }
+  return { state: next, completed: true }
+}

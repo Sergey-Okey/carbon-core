@@ -10,7 +10,8 @@
         class="note-editor__btn"
         :class="{ active: states.bold }"
         aria-label="Жирный"
-        @mousedown.prevent="run('bold')"
+        @mousedown.prevent="onToolbarPointer"
+        @click="run('bold')"
       >
         <Bold :size="15" />
       </button>
@@ -19,7 +20,8 @@
         class="note-editor__btn"
         :class="{ active: states.italic }"
         aria-label="Курсив"
-        @mousedown.prevent="run('italic')"
+        @mousedown.prevent="onToolbarPointer"
+        @click="run('italic')"
       >
         <Italic :size="15" />
       </button>
@@ -29,7 +31,8 @@
         class="note-editor__btn"
         :class="{ active: states.ul }"
         aria-label="Маркированный список"
-        @mousedown.prevent="run('ul')"
+        @mousedown.prevent="onToolbarPointer"
+        @click="run('ul')"
       >
         <List :size="15" />
       </button>
@@ -38,7 +41,8 @@
         class="note-editor__btn"
         :class="{ active: states.ol }"
         aria-label="Нумерованный список"
-        @mousedown.prevent="run('ol')"
+        @mousedown.prevent="onToolbarPointer"
+        @click="run('ol')"
       >
         <ListOrdered :size="15" />
       </button>
@@ -47,7 +51,8 @@
         class="note-editor__btn"
         :class="{ active: states.check }"
         aria-label="Чек-лист"
-        @mousedown.prevent="toggleChecklist"
+        @mousedown.prevent="onToolbarPointer"
+        @click="toggleChecklist"
       >
         <ListTodo :size="15" />
       </button>
@@ -103,6 +108,8 @@ const isFocused = ref(false)
 const states = reactive({ bold: false, italic: false, ul: false, ol: false, check: false })
 const isEmpty = computed(() => noteIsEmpty(props.modelValue))
 let lastEmitted = props.modelValue
+let emitRaf = 0
+let savedRange: Range | null = null
 
 function paint(source: string) {
   const surface = surfaceRef.value
@@ -118,38 +125,88 @@ function currentList(): HTMLElement | null {
 }
 
 function syncStates() {
-  states.bold = document.queryCommandState('bold')
-  states.italic = document.queryCommandState('italic')
+  try {
+    states.bold = document.queryCommandState('bold')
+    states.italic = document.queryCommandState('italic')
+  } catch {
+    states.bold = false
+    states.italic = false
+  }
   const list = currentList()
   states.ol = list?.tagName === 'OL'
   states.ul = list?.tagName === 'UL' && list.getAttribute('data-note') !== 'check'
   states.check = list?.getAttribute('data-note') === 'check'
 }
 
+function captureSelection() {
+  const selection = window.getSelection()
+  if (!selection || selection.rangeCount === 0) {
+    savedRange = null
+    return
+  }
+  const range = selection.getRangeAt(0)
+  const surface = surfaceRef.value
+  if (!surface || !surface.contains(range.commonAncestorContainer)) {
+    savedRange = null
+    return
+  }
+  savedRange = range.cloneRange()
+}
+
+function onToolbarPointer() {
+  captureSelection()
+}
+
+function restoreSelection() {
+  if (!savedRange || !surfaceRef.value) return
+  const selection = window.getSelection()
+  if (!selection) return
+  selection.removeAllRanges()
+  selection.addRange(savedRange)
+}
+
 function emitNote() {
   const surface = surfaceRef.value
   if (!surface) return
   const next = htmlToNote(surface.innerHTML)
+  if (next === lastEmitted) {
+    syncStates()
+    return
+  }
   lastEmitted = next
   emit('update:modelValue', next)
   syncStates()
 }
 
+function scheduleEmit() {
+  if (emitRaf) cancelAnimationFrame(emitRaf)
+  emitRaf = requestAnimationFrame(() => {
+    emitRaf = 0
+    emitNote()
+  })
+}
+
 function onInput() {
-  emitNote()
+  scheduleEmit()
 }
 
 function onBlur() {
   isFocused.value = false
+  if (emitRaf) {
+    cancelAnimationFrame(emitRaf)
+    emitRaf = 0
+  }
   emitNote()
 }
 
 function focusSurface() {
-  surfaceRef.value?.focus()
+  surfaceRef.value?.focus({ preventScroll: true })
 }
 
 function run(command: 'bold' | 'italic' | 'ul' | 'ol') {
+  captureSelection()
   focusSurface()
+  restoreSelection()
   const map = {
     bold: 'bold',
     italic: 'italic',
@@ -173,7 +230,9 @@ function unwrapChecks(list: HTMLElement | null) {
 }
 
 function toggleChecklist() {
+  captureSelection()
   focusSurface()
+  restoreSelection()
   const list = currentList()
   if (list?.getAttribute('data-note') === 'check') {
     list.removeAttribute('data-note')
@@ -247,11 +306,19 @@ watch(
 )
 
 function flush() {
+  if (emitRaf) {
+    cancelAnimationFrame(emitRaf)
+    emitRaf = 0
+  }
   emitNote()
 }
 
 onMounted(() => {
   paint(props.modelValue)
+})
+
+onBeforeUnmount(() => {
+  if (emitRaf) cancelAnimationFrame(emitRaf)
 })
 
 defineExpose({ flush })
@@ -348,6 +415,16 @@ defineExpose({ flush })
 
   :deep(p:last-child) {
     margin-bottom: 0;
+  }
+
+  :deep(strong),
+  :deep(b) {
+    font-weight: var(--weight-semibold);
+  }
+
+  :deep(em),
+  :deep(i) {
+    font-style: italic;
   }
 
   :deep(ul),

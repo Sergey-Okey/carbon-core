@@ -53,6 +53,7 @@
           :show-active-sections="showActiveSections"
           :show-completed-section="showCompletedSection"
           :show-archive-section="showArchiveSection"
+          :show-deleted-section="showDeletedSection"
           :habits="visibleHabits"
           :day-tasks="visibleDayTasks"
           :week-tasks="visibleWeekTasks"
@@ -120,6 +121,7 @@ const {
   showActiveSections,
   showCompletedSection,
   showArchiveSection,
+  showDeletedSection,
   visibleHabits,
   visibleDayTasks,
   visibleWeekTasks,

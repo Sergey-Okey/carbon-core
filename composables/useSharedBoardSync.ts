@@ -37,8 +37,10 @@ type MembersResponse = { members: SharedBoardMember[] }
 
 const LIST_POLL_MS = 8_000
 const LIVE_POLL_MS = 2_000
-const CURSOR_SEND_MS = 60
-const PUSH_DEBOUNCE_MS = 120
+const LIVE_POLL_FALLBACK_MS = 400
+const CURSOR_SEND_MS = 32
+const PUSH_DEBOUNCE_MS = 16
+const SSE_RECONNECT_MS = 200
 
 const sharedSummaries = ref<SharedBoardSummary[]>([])
 const presenceUsers = ref<BoardPresenceUser[]>([])
@@ -59,6 +61,8 @@ let liveSource: EventSource | null = null
 let liveBoardId = ''
 let sseActive = false
 let ignorePush = false
+let sseReconnectTimer: ReturnType<typeof setTimeout> | null = null
+let livePollMode: 'live' | 'fallback' | null = null
 
 export function useSharedBoardSync() {
   const branchesStore = useBranchesStore()
@@ -624,12 +628,27 @@ export function useSharedBoardSync() {
   }
 
   function disconnectLive() {
+    if (sseReconnectTimer) {
+      clearTimeout(sseReconnectTimer)
+      sseReconnectTimer = null
+    }
     if (liveSource) {
       liveSource.close()
       liveSource = null
     }
     liveBoardId = ''
     sseActive = false
+  }
+
+  function scheduleLiveReconnect(boardId: string) {
+    if (sseReconnectTimer) return
+    sseReconnectTimer = setTimeout(() => {
+      sseReconnectTimer = null
+      if (!canUseSharedBoards()) return
+      const active = branchesStore.getActiveBoard()
+      if (!active?.shared || active.id !== boardId) return
+      connectLive(boardId)
+    }, SSE_RECONNECT_MS)
   }
 
   function connectLive(boardId: string) {
@@ -642,6 +661,7 @@ export function useSharedBoardSync() {
       liveSource = source
       const onEvent = (event: MessageEvent) => {
         sseActive = true
+        ensureLivePollMode('live')
         let payload: unknown = event.data
         try {
           payload = JSON.parse(String(event.data || '{}'))
@@ -652,6 +672,7 @@ export function useSharedBoardSync() {
       }
       source.addEventListener('hello', () => {
         sseActive = true
+        ensureLivePollMode('live')
       })
       source.addEventListener('cursor', onEvent)
       source.addEventListener('board', onEvent)
@@ -664,17 +685,24 @@ export function useSharedBoardSync() {
           liveSource = null
           liveBoardId = ''
         }
+        ensureLivePollMode('fallback')
+        scheduleLiveReconnect(boardId)
       }
     } catch {
       sseActive = false
+      ensureLivePollMode('fallback')
+      scheduleLiveReconnect(boardId)
     }
   }
 
-  function restartLiveLoop() {
+  function ensureLivePollMode(mode: 'live' | 'fallback') {
+    if (livePollMode === mode && livePollTimer) return
+    livePollMode = mode
     if (livePollTimer) {
       clearInterval(livePollTimer)
       livePollTimer = null
     }
+    const interval = mode === 'fallback' ? LIVE_POLL_FALLBACK_MS : LIVE_POLL_MS
     livePollTimer = setInterval(() => {
       const active = branchesStore.getActiveBoard()
       if (!active?.shared) {
@@ -685,7 +713,16 @@ export function useSharedBoardSync() {
       if (!liveSource) connectLive(active.id)
       if (!sseActive) void pullActiveSharedBoard()
       else void heartbeatPresence(active.id)
-    }, LIVE_POLL_MS)
+    }, interval)
+  }
+
+  function restartLiveLoop() {
+    livePollMode = null
+    if (livePollTimer) {
+      clearInterval(livePollTimer)
+      livePollTimer = null
+    }
+    ensureLivePollMode(sseActive ? 'live' : 'fallback')
     const active = branchesStore.getActiveBoard()
     if (active?.shared) connectLive(active.id)
   }
@@ -700,6 +737,7 @@ export function useSharedBoardSync() {
       clearInterval(livePollTimer)
       livePollTimer = null
     }
+    livePollMode = null
     disconnectLive()
   }
 
@@ -741,6 +779,10 @@ export function useSharedBoardSync() {
     if (cursorTimer) {
       clearTimeout(cursorTimer)
       cursorTimer = null
+    }
+    if (sseReconnectTimer) {
+      clearTimeout(sseReconnectTimer)
+      sseReconnectTimer = null
     }
     latestCursor = null
     presenceUsers.value = []

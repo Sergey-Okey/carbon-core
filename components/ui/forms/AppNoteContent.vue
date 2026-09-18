@@ -43,6 +43,16 @@ const html = computed(() => (noteIsEmpty(props.source) ? '' : noteToHtml(props.s
     margin-bottom: 0;
   }
 
+  :deep(strong),
+  :deep(b) {
+    font-weight: var(--weight-semibold);
+  }
+
+  :deep(em),
+  :deep(i) {
+    font-style: italic;
+  }
+
   :deep(ul),
   :deep(ol) {
     margin: 0 0 var(--space-2);

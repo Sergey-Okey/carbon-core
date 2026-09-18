@@ -711,6 +711,8 @@ async function resetAllData() {
   max-width: 100%;
   min-width: 0;
   min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 
 .demo-note {
@@ -747,15 +749,17 @@ async function resetAllData() {
 
 .settings-bento {
   display: grid;
-  flex: 1;
+  flex: none;
   grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-template-rows: max-content max-content;
   grid-template-areas:
     'appearance appearance appearance appearance appearance appearance appearance prefs prefs prefs prefs prefs'
     'tags tags tags tags tags tags data data data data data data';
   gap: var(--space-4);
   width: 100%;
   min-height: 0;
-  align-items: stretch;
+  align-items: start;
+  align-content: start;
 }
 
 .card {
@@ -764,7 +768,7 @@ async function resetAllData() {
   gap: var(--space-5);
   box-sizing: border-box;
   min-width: 0;
-  height: 100%;
+  height: auto;
   min-height: 0;
   padding: var(--space-6);
   background: var(--color-surface-1);
@@ -861,9 +865,8 @@ async function resetAllData() {
 .rows {
   display: flex;
   flex-direction: column;
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   min-width: 0;
-  min-height: 0;
   margin: 0 calc(var(--space-6) * -1);
 }
 

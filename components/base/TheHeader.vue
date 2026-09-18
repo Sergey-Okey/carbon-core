@@ -120,9 +120,11 @@
 import { ExternalLink, Pause, Play, RotateCcw, Target } from 'lucide-vue-next'
 import type { NavSection } from '~/stores/ui.store'
 import {
+  completeFocusTimerIfDue,
   emitFocusTimerAction,
   emitFocusTimerUpdate,
   getFocusPresetSeconds,
+  getFocusPresetLabel,
   readFocusTimerState,
   writeFocusTimerState,
   type FocusPresetKey,
@@ -313,10 +315,21 @@ function startFocusWidgetTicker(endsAt?: number | null) {
   const sync = () => {
     const nextRemaining = Math.max(0, Math.ceil((endsAt - Date.now()) / 1000))
     focusWidget.value.remainingSeconds = nextRemaining
-    if (nextRemaining <= 0) {
+    if (nextRemaining > 0) return
+
+    const { state, completed } = completeFocusTimerIfDue()
+    if (state) {
+      focusWidget.value = {
+        preset: state.preset,
+        isRunning: state.isRunning,
+        remainingSeconds: state.remainingSeconds,
+        label: getFocusPresetLabel(state.preset),
+      }
+    } else {
       focusWidget.value.isRunning = false
-      stopFocusWidgetTicker()
     }
+    stopFocusWidgetTicker()
+    if (completed) emitFocusTimerUpdate(state)
   }
 
   sync()
@@ -325,7 +338,8 @@ function startFocusWidgetTicker(endsAt?: number | null) {
 
 function syncFocusWidgetFromStorage() {
   try {
-    const state = readFocusTimerState()
+    const due = completeFocusTimerIfDue()
+    const state = due.state ?? readFocusTimerState()
     if (!state) {
       focusWidget.value = { preset: 'focus', isRunning: false, remainingSeconds: 0, label: 'Фокус' }
       stopFocusWidgetTicker()
@@ -336,12 +350,7 @@ function syncFocusWidgetFromStorage() {
       preset: state.preset,
       isRunning: state.isRunning,
       remainingSeconds: state.remainingSeconds,
-      label:
-        ({
-          focus: 'Фокус',
-          short: 'Пауза',
-          long: 'Отдых',
-        } satisfies Record<FocusPresetKey, string>)[state.preset] ?? 'Фокус',
+      label: getFocusPresetLabel(state.preset),
     }
 
     if (focusWidget.value.isRunning) {

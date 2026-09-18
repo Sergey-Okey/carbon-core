@@ -80,6 +80,7 @@
     @edit="emit('edit', $event)"
   />
   <TaskList
+    v-if="showDeletedSection"
     title="Удалённые"
     task-type="TASK_DAY"
     default-type="TASK_DAY"
@@ -102,6 +103,7 @@ defineProps<{
   showActiveSections: boolean
   showCompletedSection: boolean
   showArchiveSection: boolean
+  showDeletedSection: boolean
   habits: Task[]
   dayTasks: Task[]
   weekTasks: Task[]

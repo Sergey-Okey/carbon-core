@@ -115,6 +115,8 @@ import type { Task, TaskFormData, TaskType } from '~/types/task.types'
 
 const HABITS_COLLAPSE_KEY = 'cof-habits-collapsed'
 const ARCHIVE_COLLAPSE_KEY = 'cof-archive-collapsed'
+const COMPLETED_COLLAPSE_KEY = 'cof-completed-collapsed'
+const DELETED_COLLAPSE_KEY = 'cof-deleted-collapsed'
 
 const props = defineProps<{
   taskType: TaskType | 'HABITS'
@@ -146,10 +148,17 @@ const isCollapsed = ref(false)
 
 const isHabits = computed(() => props.taskType === 'HABITS')
 const isArchive = computed(() => props.restoreMode === 'archived')
-const isCollapsible = computed(() => isHabits.value || isArchive.value)
-const collapseStorageKey = computed(() =>
-  isArchive.value ? ARCHIVE_COLLAPSE_KEY : HABITS_COLLAPSE_KEY
+const isCompleted = computed(() => props.restoreMode === 'completed')
+const isDeleted = computed(() => props.restoreMode === 'deleted')
+const isCollapsible = computed(
+  () => isHabits.value || isArchive.value || isCompleted.value || isDeleted.value
 )
+const collapseStorageKey = computed(() => {
+  if (isCompleted.value) return COMPLETED_COLLAPSE_KEY
+  if (isDeleted.value) return DELETED_COLLAPSE_KEY
+  if (isArchive.value) return ARCHIVE_COLLAPSE_KEY
+  return HABITS_COLLAPSE_KEY
+})
 
 const tasks = computed(() => {
   if (props.tasksOverride) return props.tasksOverride

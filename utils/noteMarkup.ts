@@ -12,6 +12,7 @@ export function escapeNoteHtml(value: string) {
 
 function formatInline(value: string) {
   return escapeNoteHtml(value)
+    .replace(/\*\*\*(.+?)\*\*\*/g, '<strong><em>$1</em></strong>')
     .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
     .replace(/(^|[^*])\*(?!\*)(.+?)(?<!\*)\*(?!\*)/g, '$1<em>$2</em>')
 }
@@ -110,6 +111,7 @@ export function noteToPlain(source: string) {
     .replace(/^\s*[-*+]\s+\[(?: |x|X)\]\s+/gm, '')
     .replace(/^\s*[-*+]\s+/gm, '')
     .replace(/^\s*\d+\.\s+/gm, '')
+    .replace(/\*\*\*(.+?)\*\*\*/g, '$1')
     .replace(/\*\*(.+?)\*\*/g, '$1')
     .replace(/\*(.+?)\*/g, '$1')
     .replace(/\s+/g, ' ')
@@ -120,15 +122,65 @@ export function noteIsEmpty(source?: string | null) {
   return !noteToPlain(source || '')
 }
 
+function fontWeightBold(value: string) {
+  const normalized = value.trim().toLowerCase()
+  if (normalized === 'bold' || normalized === 'bolder') return true
+  const numeric = Number.parseInt(normalized, 10)
+  return Number.isFinite(numeric) && numeric >= 600
+}
+
+function looksBold(el: HTMLElement) {
+  if (el.tagName === 'STRONG' || el.tagName === 'B') return true
+  if (el.style.fontWeight && fontWeightBold(el.style.fontWeight)) return true
+  const attr = el.getAttribute('style') || ''
+  return /font-weight\s*:\s*(bold|bolder|[6-9]00)/i.test(attr)
+}
+
+function looksItalic(el: HTMLElement) {
+  if (el.tagName === 'EM' || el.tagName === 'I') return true
+  if (el.style.fontStyle === 'italic' || el.style.fontStyle === 'oblique') return true
+  const attr = el.getAttribute('style') || ''
+  return /font-style\s*:\s*(italic|oblique)/i.test(attr)
+}
+
+function wrapMarkers(text: string, bold: boolean, italic: boolean) {
+  if (!text) return ''
+  let core = text
+  let hadBold = false
+  let hadItalic = false
+  const triple = core.match(/^\*\*\*(.+)\*\*\*$/s)
+  if (triple) {
+    hadBold = true
+    hadItalic = true
+    core = triple[1]
+  } else {
+    const boldOnly = core.match(/^\*\*(.+)\*\*$/s)
+    if (boldOnly) {
+      hadBold = true
+      core = boldOnly[1]
+    } else {
+      const italicOnly = core.match(/^\*(.+)\*$/s)
+      if (italicOnly) {
+        hadItalic = true
+        core = italicOnly[1]
+      }
+    }
+  }
+  const nextBold = bold || hadBold
+  const nextItalic = italic || hadItalic
+  if (nextBold && nextItalic) return `***${core}***`
+  if (nextBold) return `**${core}**`
+  if (nextItalic) return `*${core}*`
+  return core
+}
+
 function inlineFromNode(node: Node): string {
   if (node.nodeType === Node.TEXT_NODE) return node.textContent || ''
   if (!(node instanceof HTMLElement)) return ''
   if (node.tagName === 'BR') return ''
   if (node.tagName === 'SPAN' && node.classList.contains('note-check')) return ''
   const inner = [...node.childNodes].map(inlineFromNode).join('')
-  if (node.tagName === 'STRONG' || node.tagName === 'B') return inner ? `**${inner}**` : ''
-  if (node.tagName === 'EM' || node.tagName === 'I') return inner ? `*${inner}*` : ''
-  return inner
+  return wrapMarkers(inner, looksBold(node), looksItalic(node))
 }
 
 function liText(li: HTMLElement) {

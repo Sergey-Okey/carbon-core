@@ -25,6 +25,7 @@ export function useTaskFilters() {
   const showArchiveSection = computed(
     () => taskView.value === 'all' || taskView.value === 'archive'
   )
+  const showDeletedSection = computed(() => taskView.value === 'archive')
   const hasActiveFilters = computed(
     () =>
       taskSearch.value.trim() !== '' ||
@@ -147,6 +148,7 @@ export function useTaskFilters() {
     showActiveSections,
     showCompletedSection,
     showArchiveSection,
+    showDeletedSection,
     hasActiveFilters,
     clearFilters,
     visibleHabits,

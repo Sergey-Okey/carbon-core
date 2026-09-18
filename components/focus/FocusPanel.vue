@@ -159,12 +159,15 @@ import {
 import { accessAwareStorage } from '~/utils/accessStorage'
 import {
   FOCUS_STATE_KEY,
+  completeFocusTimerIfDue,
   emitFocusTimerUpdate,
   getFocusPresetSeconds,
   readFocusDurations,
+  readFocusSessionsCount,
   readFocusTaskId,
   writeFocusDurations,
   writeFocusTaskId,
+  writeFocusTimerState,
   type FocusPresetKey,
 } from '~/utils/focusTimer'
 import { isArchivedTask } from '~/utils/taskArchive'
@@ -216,14 +219,6 @@ const sessionSubtitle = computed(() => {
     : `${activePreset.value.label}${taskPart} · готов`
 })
 
-const todayKey = computed(() => {
-  const date = new Date()
-  const year = date.getFullYear()
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
-})
-const storageKey = computed(() => `cof-focus-sessions-${todayKey.value}`)
 const totalSeconds = computed(() => activePreset.value.minutes * 60)
 const progress = computed(() => {
   if (!totalSeconds.value) return 0
@@ -314,6 +309,32 @@ function toggleTimer() {
   persistState()
 }
 
+function finishSession(fromAway = false) {
+  stopTimer()
+  remainingSeconds.value = 0
+  // Force overdue so the shared completer records the session once.
+  writeFocusTimerState({
+    preset: activePresetKey.value,
+    remainingSeconds: 0,
+    isRunning: true,
+    endsAt: Date.now() - 1000,
+  })
+  const { completed } = completeFocusTimerIfDue()
+  if (completed) {
+    loadSessions()
+    toast({
+      type: 'success',
+      message: fromAway
+        ? `${activePreset.value.label} завершён (пока вас не было)`
+        : `${activePreset.value.label} завершён`,
+    })
+    void trigger('focusComplete')
+    return
+  }
+  loadSessions()
+  persistState()
+}
+
 function tick() {
   if (remainingSeconds.value > 1) {
     remainingSeconds.value -= 1
@@ -321,16 +342,7 @@ function tick() {
     return
   }
 
-  remainingSeconds.value = 0
-  stopTimer()
-  completedSessions.value += 1
-  persistSessions()
-  toast({
-    type: 'success',
-    message: `${activePreset.value.label} завершён`,
-  })
-  void trigger('focusComplete')
-  persistState()
+  finishSession(false)
 }
 
 function resetTimer() {
@@ -348,13 +360,7 @@ function stopTimer() {
 }
 
 function loadSessions() {
-  const value = accessAwareStorage.getItem(storageKey.value)
-  const parsed = value ? Number(value) : 0
-  completedSessions.value = Number.isFinite(parsed) ? Math.max(0, parsed) : 0
-}
-
-function persistSessions() {
-  accessAwareStorage.setItem(storageKey.value, String(completedSessions.value))
+  completedSessions.value = readFocusSessionsCount()
 }
 
 function persistState() {
@@ -370,8 +376,34 @@ function persistState() {
   emitTimerState()
 }
 
+function applyRestoredState(state: {
+  preset?: FocusPresetKey
+  remainingSeconds?: number
+  isRunning?: boolean
+  endsAt?: number | null
+}) {
+  if (state.preset && presets.value.some((preset) => preset.key === state.preset)) {
+    activePresetKey.value = state.preset
+  }
+  if (Number.isFinite(state.remainingSeconds)) {
+    remainingSeconds.value = Math.max(0, Number(state.remainingSeconds))
+  }
+}
+
 function restoreState() {
   try {
+    const due = completeFocusTimerIfDue()
+    if (due.completed && due.state) {
+      applyRestoredState(due.state)
+      loadSessions()
+      toast({
+        type: 'success',
+        message: `${getPresetLabel(due.state.preset)} завершён (пока вас не было)`,
+      })
+      void trigger('focusComplete')
+      return
+    }
+
     const raw = accessAwareStorage.getItem(FOCUS_STATE_KEY)
     if (!raw) return
     const state = JSON.parse(raw) as {
@@ -380,22 +412,24 @@ function restoreState() {
       isRunning?: boolean
       endsAt?: number | null
     }
-    if (presets.some((preset) => preset.key === state.preset)) {
-      activePresetKey.value = state.preset as FocusPresetKey
-    }
-    if (Number.isFinite(state.remainingSeconds)) {
-      remainingSeconds.value = Math.max(0, Number(state.remainingSeconds))
-    }
+    applyRestoredState(state)
+
     if (state.isRunning && state.endsAt) {
       remainingSeconds.value = Math.max(0, Math.ceil((state.endsAt - Date.now()) / 1000))
       if (remainingSeconds.value > 0) {
         isRunning.value = true
         intervalId = window.setInterval(tick, 1000)
+      } else {
+        finishSession(true)
       }
     }
   } catch {
     accessAwareStorage.removeItem(FOCUS_STATE_KEY)
   }
+}
+
+function getPresetLabel(preset: FocusPresetKey) {
+  return presets.value.find((item) => item.key === preset)?.label || 'Фокус'
 }
 
 function handleFocusTimerAction(event: Event) {
@@ -412,15 +446,51 @@ function handleFocusTimerAction(event: Event) {
   }
 }
 
+function handleSessionComplete() {
+  loadSessions()
+  if (isRunning.value) {
+    stopTimer()
+    remainingSeconds.value = 0
+  }
+}
+
 onMounted(() => {
   loadSessions()
   restoreState()
   window.addEventListener('cof:focus-timer-action', handleFocusTimerAction)
+  window.addEventListener('cof:focus-session-complete', handleSessionComplete)
+  document.addEventListener('visibilitychange', handleVisibilityChange)
   emitTimerState()
 })
+
+function handleVisibilityChange() {
+  if (document.visibilityState !== 'visible') return
+  const due = completeFocusTimerIfDue()
+  if (due.completed && due.state) {
+    applyRestoredState(due.state)
+    stopTimer()
+    loadSessions()
+    toast({
+      type: 'success',
+      message: `${getPresetLabel(due.state.preset)} завершён`,
+    })
+    void trigger('focusComplete')
+    return
+  }
+  if (due.state?.isRunning && due.state.endsAt) {
+    remainingSeconds.value = due.state.remainingSeconds
+    if (!intervalId && remainingSeconds.value > 0) {
+      isRunning.value = true
+      intervalId = window.setInterval(tick, 1000)
+    }
+  }
+}
+
 onBeforeUnmount(() => {
   persistState()
   window.removeEventListener('cof:focus-timer-action', handleFocusTimerAction)
+  window.removeEventListener('cof:focus-session-complete', handleSessionComplete)
+  document.removeEventListener('visibilitychange', handleVisibilityChange)
   stopTimer()
 })
 </script>
