@@ -264,7 +264,10 @@ function handleQuickTask(data: TaskFormData) {
     archivedAt: data.archivedAt,
   })
   if (!task) return
-  form.taskIds.push(task.id)
+  if (!form.taskIds.includes(task.id)) form.taskIds.push(task.id)
+  branchesStore.linkTaskToActiveBoard(task.id)
+  const board = branchesStore.getActiveBoard()
+  if (board?.shared) useSharedBoardSync().flushPush(board.id)
   showQuickTask.value = false
 }
 </script>

@@ -37,7 +37,12 @@
         aria-label="Все иконки"
         :style="popoverStyle"
       >
-        <div class="icon-picker__tabs" role="tablist" aria-label="Категории иконок">
+        <div
+          ref="tabsEl"
+          class="icon-picker__tabs"
+          role="tablist"
+          aria-label="Категории иконок"
+        >
           <button
             v-for="group in BOARD_ICON_GROUPS"
             :key="group.id"
@@ -51,7 +56,12 @@
             {{ group.label }}
           </button>
         </div>
-        <div class="icons-grid icons-grid--panel" role="tabpanel" :aria-label="activeGroup.label">
+        <div
+          class="icons-grid icons-grid--panel"
+          role="tabpanel"
+          :aria-label="activeGroup.label"
+          @wheel.stop
+        >
           <button
             v-for="icon in activeGroup.icons"
             :key="icon"
@@ -92,6 +102,7 @@ const emit = defineEmits<{
 
 const rootEl = ref<HTMLElement | null>(null)
 const panelEl = ref<HTMLElement | null>(null)
+const tabsEl = ref<HTMLElement | null>(null)
 const open = ref(false)
 const previewLimit = 8
 const activeGroupId = ref(groupIdForIcon(props.modelValue))
@@ -125,10 +136,14 @@ watch(
 )
 
 watch(open, (isOpen) => {
-  if (!isOpen) return
+  if (!isOpen) {
+    tabsEl.value?.removeEventListener('wheel', onTabsWheel)
+    return
+  }
   nextTick(() => {
     updatePopoverPosition()
     requestAnimationFrame(updatePopoverPosition)
+    tabsEl.value?.addEventListener('wheel', onTabsWheel, { passive: false })
   })
 })
 
@@ -142,6 +157,17 @@ function togglePanel() {
 
 function selectIcon(icon: string) {
   emit('update:modelValue', icon)
+  open.value = false
+}
+
+function onTabsWheel(event: WheelEvent) {
+  const el = tabsEl.value
+  if (!el) return
+  if (el.scrollWidth <= el.clientWidth + 1) return
+  if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return
+  el.scrollLeft += event.deltaY
+  event.preventDefault()
+  event.stopPropagation()
 }
 
 function updatePopoverPosition() {
@@ -206,6 +232,7 @@ onUnmounted(() => {
   document.removeEventListener('keydown', handleKeydown)
   window.removeEventListener('resize', updatePopoverPosition)
   window.removeEventListener('scroll', updatePopoverPosition, true)
+  tabsEl.value?.removeEventListener('wheel', onTabsWheel)
 })
 </script>
 
@@ -222,7 +249,8 @@ onUnmounted(() => {
   @include nest-shell(var(--radius-lg), var(--space-2));
   position: fixed;
   z-index: var(--z-dropdown);
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: var(--space-2);
   min-width: 0;
   overflow: hidden;
@@ -235,11 +263,14 @@ onUnmounted(() => {
   @include nest-shell(var(--radius-md), var(--space-1));
   display: flex;
   flex-wrap: nowrap;
+  flex: 0 0 auto;
   gap: var(--space-1);
   min-width: 0;
   overflow-x: auto;
+  overscroll-behavior-x: contain;
   border: var(--ui-border);
   background: var(--color-surface-1);
+  @include hide-scrollbar;
   mask-image: linear-gradient(90deg, #000 0%, #000 calc(100% - 28px), transparent 100%);
   -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 calc(100% - 28px), transparent 100%);
 
@@ -290,9 +321,13 @@ onUnmounted(() => {
 }
 
 .icons-grid--panel {
+  flex: 1 1 auto;
   min-height: 0;
-  overflow: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding-right: 2px;
+  @include hide-scrollbar;
 }
 
 .icons-toggle {

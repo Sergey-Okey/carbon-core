@@ -41,6 +41,56 @@ function collectBoardLinkedTaskIds(board: BoardDoc): string[] {
   return [...ids]
 }
 
+function unionIds(local: string[] | undefined, remote: string[] | undefined): string[] {
+  const out = new Set<string>()
+  for (const id of local || []) if (id) out.add(id)
+  for (const id of remote || []) if (id) out.add(id)
+  return [...out]
+}
+
+/** Keep local graph task links when LWW skips a full branch replace. */
+function mergeRemoteTaskLinksIntoBoard(local: BoardDoc, remote: BoardDoc) {
+  if (!Array.isArray(remote.branches) || !remote.branches.length) return false
+  let changed = false
+  const localById = new Map((local.branches || []).map((branch) => [branch.id, branch]))
+  for (const remoteBranch of remote.branches) {
+    const localBranch = localById.get(remoteBranch.id)
+    if (!localBranch) continue
+
+    const nextDirect = unionIds(localBranch.directTaskIds, remoteBranch.directTaskIds)
+    const nextTaskIds = unionIds(localBranch.taskIds, remoteBranch.taskIds)
+    if (
+      nextDirect.length !== (localBranch.directTaskIds || []).length ||
+      nextDirect.some((id, index) => id !== (localBranch.directTaskIds || [])[index])
+    ) {
+      localBranch.directTaskIds = nextDirect
+      changed = true
+    }
+    if (
+      nextTaskIds.length !== (localBranch.taskIds || []).length ||
+      nextTaskIds.some((id, index) => id !== (localBranch.taskIds || [])[index])
+    ) {
+      localBranch.taskIds = nextTaskIds
+      changed = true
+    }
+
+    const localMs = new Map((localBranch.milestones || []).map((item) => [item.id, item]))
+    for (const remoteMs of remoteBranch.milestones || []) {
+      const localMilestone = localMs.get(remoteMs.id)
+      if (!localMilestone) continue
+      const nextMsTasks = unionIds(localMilestone.taskIds, remoteMs.taskIds)
+      if (
+        nextMsTasks.length !== (localMilestone.taskIds || []).length ||
+        nextMsTasks.some((id, index) => id !== (localMilestone.taskIds || [])[index])
+      ) {
+        localMilestone.taskIds = nextMsTasks
+        changed = true
+      }
+    }
+  }
+  return changed
+}
+
 type PortSide = 'top' | 'right' | 'bottom' | 'left'
 
 function sourcePort(nodeId: string, side: PortSide = 'right') {
@@ -121,6 +171,31 @@ export const useBranchesStore = defineStore(
       if (!board) return
       board.branches = branches.value
       board.edges = edges.value as unknown[]
+      // Keep shared task snapshots aligned with the live task store so
+      // collaborators and board-scoped filters do not drift from graph links.
+      if (board.shared) {
+        const tasksStore = useTasksStore()
+        const linked = new Set(collectBoardLinkedTaskIds(board))
+        board.tasks = tasksStore.tasks
+          .filter((task) => linked.has(task.id))
+          .map((task) => ({
+            id: task.id,
+            title: task.title,
+            description: task.description,
+            type: task.type,
+            tagIds: task.tagIds || [],
+            done: Boolean(task.done),
+            completedAt: task.completedAt,
+            targetDate: task.targetDate,
+            targetTime: task.targetTime,
+            lastCompletedAt: task.lastCompletedAt,
+            purchaseRewardId: task.purchaseRewardId,
+            xpReward: task.xpReward,
+            createdAt: task.createdAt,
+            updatedAt: task.updatedAt,
+            archivedAt: task.archivedAt,
+          }))
+      }
       // Position-only flushes must not bump updatedAt or they win LWW over remote task edits.
       if (opts?.touch !== false) {
         board.updatedAt = new Date().toISOString()
@@ -327,14 +402,37 @@ export const useBranchesStore = defineStore(
           branches: doc.branches,
           edges: doc.edges,
         })
+      } else if (mergeRemoteTaskLinksIntoBoard(local, doc)) {
+        if (local.id === activeBoardId.value) {
+          syncingBoard = true
+          branches.value = local.branches
+          graphRevision.value += 1
+          syncingBoard = false
+        }
       }
 
       // Task snapshots must apply even when the local graph clock is ahead
       // (owner sitting on the board bumps updatedAt via layout edits).
       if (Array.isArray(doc.tasks)) {
-        local.tasks = doc.tasks
-        if (local.id === activeBoardId.value) {
-          graphRevision.value += 1
+        const prev = local.tasks || []
+        const sameLength = prev.length === doc.tasks.length
+        const unchanged =
+          sameLength &&
+          doc.tasks.every((task, index) => {
+            const localTask = prev[index]
+            return (
+              localTask &&
+              localTask.id === task.id &&
+              Boolean(localTask.done) === Boolean(task.done) &&
+              (localTask.updatedAt || 0) === (task.updatedAt || 0) &&
+              (localTask.title || '') === (task.title || '')
+            )
+          })
+        if (!unchanged) {
+          local.tasks = doc.tasks
+          if (local.id === activeBoardId.value) {
+            graphRevision.value += 1
+          }
         }
       }
     }
@@ -764,15 +862,18 @@ export const useBranchesStore = defineStore(
       const board = getActiveBoard()
       if (!board) return []
       const linked = collectBoardLinkedTaskIds(board)
-      if (linked.length > 0) return linked
 
-      // Shared board: use embedded snapshots until graph links arrive.
+      // Shared boards: always union embedded snapshots so newly pushed tasks
+      // stay visible even if a newer local graph clock skipped remote links.
       if (board.shared) {
         const snapIds = (board.tasks || [])
           .map((task) => (task && typeof task.id === 'string' ? task.id : ''))
           .filter(Boolean)
-        return snapIds
+        if (!linked.length && !snapIds.length) return []
+        return [...new Set([...linked, ...snapIds])]
       }
+
+      if (linked.length > 0) return linked
 
       // Local board without links: show tasks not claimed by other boards.
       const claimedElsewhere = new Set<string>()

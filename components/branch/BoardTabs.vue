@@ -473,7 +473,11 @@ onBeforeUnmount(() => {
 .board-tabs-surface {
   @include glass;
   @include nest-shell(var(--border-radius-pill), 6px);
-  overflow: visible;
+  max-block-size: calc(100dvh - var(--app-header-stack, var(--space-16)) - var(--space-8));
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  @include hide-scrollbar;
   background: var(--glass-surface);
   backdrop-filter: var(--glass-filter);
   -webkit-backdrop-filter: var(--glass-filter);

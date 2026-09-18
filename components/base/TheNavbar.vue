@@ -1,6 +1,7 @@
 <template>
   <nav
     v-if="launchReady"
+    ref="navEl"
     class="nav-island"
     :class="{
       'is-mobile': isMobile,
@@ -56,7 +57,32 @@ const { onPointerDown, onPointerUp, consumeSwipe } = useBoardDockSwipe()
 
 const isMobile = ref(import.meta.client ? window.innerWidth < 768 : true)
 const showSwipeHint = ref(true)
+const navEl = ref<HTMLElement | null>(null)
 let hintTimer = 0
+let navWheelBound = false
+
+function onNavWheel(event: WheelEvent) {
+  const el = navEl.value
+  if (!el || isMobile.value) return
+  if (el.scrollHeight <= el.clientHeight + 1) return
+  // Keep wheel inside the icon rail when it can scroll.
+  el.scrollTop += event.deltaY
+  event.preventDefault()
+}
+
+function bindNavWheel() {
+  if (!import.meta.client || navWheelBound) return
+  const el = navEl.value
+  if (!el) return
+  el.addEventListener('wheel', onNavWheel, { passive: false })
+  navWheelBound = true
+}
+
+function unbindNavWheel() {
+  if (!navWheelBound || !navEl.value) return
+  navEl.value.removeEventListener('wheel', onNavWheel)
+  navWheelBound = false
+}
 const isBoard = computed(
   () => route.path === '/' && uiStore.activeNav === 'board'
 )
@@ -96,6 +122,7 @@ function checkMobile() {
 onMounted(() => {
   checkMobile()
   window.addEventListener('resize', checkMobile)
+  nextTick(() => bindNavWheel())
   if (
     window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
     document.documentElement.classList.contains('no-animations')
@@ -108,8 +135,14 @@ onMounted(() => {
   }, 4200)
 })
 
+watch(navEl, () => {
+  unbindNavWheel()
+  nextTick(() => bindNavWheel())
+})
+
 onUnmounted(() => {
   window.removeEventListener('resize', checkMobile)
+  unbindNavWheel()
   if (hintTimer) window.clearTimeout(hintTimer)
 })
 
@@ -158,10 +191,15 @@ async function handleNavClick(section: NavSection) {
   @include desktop {
     align-self: center;
     inline-size: var(--space-16);
+    max-block-size: calc(100dvh - var(--app-header-stack, var(--space-16)) - var(--space-6));
     margin-block: 0;
     margin-inline: auto;
     padding-block: var(--space-3);
     border: var(--ui-border);
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    @include hide-scrollbar;
   }
 
   @include mobile {
@@ -189,7 +227,7 @@ async function handleNavClick(section: NavSection) {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   width: 100%;
   gap: var(--space-3);
 
@@ -198,6 +236,11 @@ async function handleNavClick(section: NavSection) {
     justify-content: center;
     gap: var(--island-gap);
     width: 100%;
+    max-inline-size: min(100vw - var(--space-6), 100%);
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    @include hide-scrollbar;
   }
 }
 

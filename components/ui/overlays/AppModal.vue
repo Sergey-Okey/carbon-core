@@ -242,7 +242,7 @@ function handleBackdrop() {
   .app-modal.is-form-sheet {
     inline-size: 100%;
     max-inline-size: 560px;
-    max-block-size: min(86dvh, 720px);
+    max-block-size: min(92dvh, 760px);
     border: var(--ui-border);
     border-bottom: none;
     border-radius: var(--radius-lg) var(--radius-lg) 0 0;
@@ -254,6 +254,11 @@ function handleBackdrop() {
     }
   }
 
+  .app-modal:not(.is-form-sheet) {
+    width: min(100%, 520px);
+    max-height: min(calc(100dvh - var(--space-4)), 760px);
+  }
+
   .app-modal-header,
   .app-modal-footer {
     padding: var(--space-3);
@@ -262,11 +267,13 @@ function handleBackdrop() {
   .app-modal.is-form-sheet .app-modal-footer {
     align-items: stretch;
     flex-direction: column;
+    padding-bottom: max(var(--space-3), env(safe-area-inset-bottom, 0px));
   }
 
   .app-modal-body {
     padding: var(--space-3);
     overflow-y: auto;
+    overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;
 
     &.allow-overflow {

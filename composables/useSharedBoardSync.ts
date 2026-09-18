@@ -36,10 +36,10 @@ type PresenceResponse = { presence: BoardPresenceUser[] }
 type MembersResponse = { members: SharedBoardMember[] }
 
 const LIST_POLL_MS = 8_000
-const LIVE_POLL_MS = 2_000
-const LIVE_POLL_FALLBACK_MS = 400
+const LIVE_POLL_MS = 750
+const LIVE_POLL_FALLBACK_MS = 250
 const CURSOR_SEND_MS = 32
-const PUSH_DEBOUNCE_MS = 32
+const PUSH_DEBOUNCE_MS = 16
 const SSE_RECONNECT_MS = 200
 
 const sharedSummaries = ref<SharedBoardSummary[]>([])
@@ -755,8 +755,8 @@ export function useSharedBoardSync() {
         return
       }
       if (!liveSource) connectLive(active.id)
-      if (!sseActive) void pullActiveSharedBoard()
-      else void heartbeatPresence(active.id)
+      // Even with SSE, pull often so task/graph edits land in milliseconds.
+      void pullActiveSharedBoard()
     }, interval)
   }
 
@@ -810,7 +810,7 @@ export function useSharedBoardSync() {
       tasksStore.$subscribe(() => {
         if (ignorePush) return
         const active = branchesStore.getActiveBoard()
-        if (active?.shared) schedulePush(active.id)
+        if (active?.shared) flushPush(active.id)
       })
     )
   }

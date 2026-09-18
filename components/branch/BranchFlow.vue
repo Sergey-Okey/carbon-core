@@ -1267,11 +1267,6 @@ function onNodeDrag({
   isNodeDragging = true
   const moved = draggedNodes?.length ? draggedNodes : [node]
   applyDraggedPositions(moved)
-  const active = branchesStore.getActiveBoard()
-  if (active?.shared) {
-    // Persist positions locally without bumping LWW clock / spamming PUT.
-    branchesStore.flushActiveBoard({ touch: false })
-  }
 }
 
 function onNodeDragStop({
