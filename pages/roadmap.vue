@@ -1,11 +1,5 @@
 <template>
-  <main class="roadmap-page">
-    <div class="roadmap-bg" aria-hidden="true">
-      <div class="roadmap-bg__glow roadmap-bg__glow--a" />
-      <div class="roadmap-bg__glow roadmap-bg__glow--b" />
-      <div class="roadmap-bg__noise" />
-    </div>
-
+  <main class="roadmap-page" :class="{ 'is-ready': ready }">
     <nav class="roadmap-nav" aria-label="Публичные страницы">
       <NuxtLink class="roadmap-nav__brand" to="/onboarding">COF</NuxtLink>
       <div class="roadmap-nav__links">
@@ -13,68 +7,82 @@
         <NuxtLink to="/onboarding">Onboarding</NuxtLink>
         <NuxtLink to="/support">Поддержка</NuxtLink>
         <NuxtLink to="/auth">Войти</NuxtLink>
-        <ThemeToggleButton class="roadmap-theme-toggle" />
+        <ThemeToggleButton class="roadmap-theme" />
       </div>
     </nav>
 
-    <header class="roadmap-hero page-enter-stack">
-      <p class="roadmap-hero__eyebrow">Путь к COF 3.0</p>
-      <h1 class="roadmap-hero__title">От живого ядра к релизу на Mac</h1>
-      <p class="roadmap-hero__lead">
-        Центральная полоса - прогресс продукта. Цвет доходит до текущего этапа.
-        Ответвления - ключевые вехи: уже сделанные и те, что ведут к COF 3.0.
-      </p>
-      <div class="roadmap-hero__meta" role="list">
-        <span class="status-chip is-live" role="listitem">{{ doneCount }} сделано</span>
-        <span class="status-chip is-progress" role="listitem">Сейчас: тестирование</span>
-        <span class="status-chip is-goal" role="listitem">Цель: COF 3.0</span>
+    <header class="roadmap-hero">
+      <p class="roadmap-hero__eyebrow">Публичная карта продукта</p>
+      <h1 class="roadmap-hero__title">Roadmap</h1>
+      <div class="roadmap-hero__lead">
+        <p>
+          Программисты снова ходят в дырявых носках и едят доширак на завтрак, обед
+          и ужин. В бэклоге задач навалили столько, что он уже начинает издавать
+          тревожные звуки и просится в отпуск. Руководство, конечно, все понимает и
+          торжественно обещает:
+        </p>
+        <blockquote>
+          Ребята, премии будут! Честно-честно. Сразу после релиза COF 3.0.
+          <br />
+          Ну… наверное.
+        </blockquote>
+        <p>
+          Если, конечно, COF 3.0 когда-нибудь выйдет. И если к тому моменту у нас
+          еще останутся программисты.
+        </p>
       </div>
     </header>
 
     <section
-      class="roadmap-spine page-enter-stack"
+      ref="mapRef"
+      class="roadmap-map"
       aria-label="Дорожная карта к COF 3.0"
-      :style="{ '--spine-progress': `${spineProgress}%` }"
+      :class="{ 'is-ready': ready }"
+      :style="{ '--progress': `${progress}%`, '--cols': items.length }"
     >
-      <div class="roadmap-spine__head">
-        <h2>Траектория</h2>
-        <p>Полоса окрашена до этапа, на котором мы сейчас.</p>
-      </div>
+      <div class="roadmap-map__inner">
+        <ol class="roadmap-list">
+          <li class="roadmap-rail-item" aria-hidden="true">
+            <span class="roadmap-rail__base" />
+            <span class="roadmap-rail__fill" />
+            <span class="roadmap-rail__sweep" />
+            <span class="roadmap-rail__tip" />
+          </li>
 
-      <div class="spine" :class="{ 'is-ready': spineReady }">
-        <div class="spine__rail" aria-hidden="true">
-          <span class="spine__rail-base" />
-          <span class="spine__rail-fill" />
-          <span class="spine__rail-glow" />
-        </div>
-
-        <ol class="spine__list">
           <li
-            v-for="(item, index) in spineItems"
+            v-for="(item, index) in items"
             :key="item.id"
-            class="spine-node"
-            :class="[
-              `is-${item.side}`,
-              `is-${item.status}`,
-              { 'is-current': item.id === currentId, 'is-goal': item.goal },
-            ]"
-            :style="{ '--enter-i': index }"
+            class="roadmap-node"
+            :class="{
+              'is-done': item.status === 'done',
+              'is-current': item.id === currentId,
+              'is-goal': item.goal,
+              'is-next': item.status === 'planned',
+            }"
+            :style="{ '--i': index, '--col': index + 1 }"
           >
-            <div class="spine-node__axis" aria-hidden="true">
-              <span class="spine-node__stem" />
-              <span class="spine-node__knot">
-                <component :is="item.icon" :size="14" />
+            <div class="roadmap-node__meta">
+              <span class="roadmap-node__idx">{{ String(index + 1).padStart(2, '0') }}</span>
+              <span class="roadmap-node__phase">{{ item.phase }}</span>
+            </div>
+
+            <div class="roadmap-node__axis" aria-hidden="true">
+              <span class="roadmap-node__dot">
+                <span class="roadmap-node__dot-core" />
               </span>
             </div>
 
-            <article class="spine-node__card">
-              <div class="spine-node__top">
-                <h3>{{ item.title }}</h3>
-                <span class="status-chip" :class="chipClass(item)">
-                  {{ statusLabel(item) }}
-                </span>
-              </div>
-              <p>{{ item.body }}</p>
+            <article class="roadmap-node__card">
+              <h2 class="roadmap-node__title">
+                <span class="roadmap-node__name">{{ item.title }}</span>
+                <span
+                  v-if="item.status === 'progress' || item.goal"
+                  class="roadmap-node__flag"
+                >{{ flag(item) }}</span>
+              </h2>
+              <ul class="roadmap-node__points">
+                <li v-for="point in item.points" :key="point">{{ point }}</li>
+              </ul>
             </article>
           </li>
         </ol>
@@ -82,13 +90,7 @@
     </section>
 
     <footer class="roadmap-foot">
-      <div class="roadmap-foot__copy">
-        <strong>COF 3.0</strong>
-        <p>
-          Тестирование, доводка AI-агента, приложение под Mac и новая система достижений -
-          финальный отрезок перед релизом.
-        </p>
-      </div>
+      <p class="roadmap-foot__copy">© Core of Life. Все права защищены 2025-2026</p>
       <div class="roadmap-foot__actions">
         <NuxtLink class="roadmap-btn roadmap-btn--primary" to="/onboarding">К onboarding</NuxtLink>
         <NuxtLink class="roadmap-btn" to="/auth">Открыть приложение</NuxtLink>
@@ -98,173 +100,245 @@
 </template>
 
 <script setup lang="ts">
-import type { Component } from 'vue'
-import {
-  LayoutGrid,
-  Flame,
-  Timer,
-  BarChart2,
-  Cloud,
-  RadioTower,
-  FlaskConical,
-  Sparkles,
-  Laptop,
-  Trophy,
-  Rocket,
-} from 'lucide-vue-next'
-
 definePageMeta({ layout: false })
 
 useSeoMeta({
   title: 'Roadmap - Core of Life',
   description:
-    'Дорожная карта Core of Life к COF 3.0: сделанные вехи, тестирование, AI-агент, Mac и достижения.',
+    'Дорожная карта Core of Life к COF 3.0: доски, привычки, фокус, облако, тестирование, AI, Mac и достижения.',
   robots: 'index, follow',
 })
+
+const mapRef = ref<HTMLElement | null>(null)
+const ready = ref(false)
+
+let scrollTarget = 0
+let scrollRaf = 0
+
+function clampScroll(el: HTMLElement, value: number) {
+  const max = Math.max(0, el.scrollWidth - el.clientWidth)
+  return Math.min(max, Math.max(0, value))
+}
+
+function tickScroll() {
+  const el = mapRef.value
+  if (!el) {
+    scrollRaf = 0
+    return
+  }
+
+  const current = el.scrollLeft
+  const delta = scrollTarget - current
+  if (Math.abs(delta) < 0.4) {
+    el.scrollLeft = scrollTarget
+    scrollRaf = 0
+    return
+  }
+
+  el.scrollLeft = current + delta * 0.22
+  scrollRaf = requestAnimationFrame(tickScroll)
+}
+
+function onMapWheel(event: WheelEvent) {
+  const el = mapRef.value
+  if (!el || window.matchMedia('(max-width: 767px)').matches) return
+  if (el.scrollWidth <= el.clientWidth) return
+  if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) {
+    scrollTarget = clampScroll(el, el.scrollLeft + event.deltaX)
+    return
+  }
+
+      event.preventDefault()
+  scrollTarget = clampScroll(
+    el,
+    (scrollRaf ? scrollTarget : el.scrollLeft) + event.deltaY
+  )
+  if (!scrollRaf) scrollRaf = requestAnimationFrame(tickScroll)
+}
+
+function onMapScroll() {
+  const el = mapRef.value
+  if (!el || scrollRaf) return
+  scrollTarget = el.scrollLeft
+}
 
 onMounted(() => {
   document.documentElement.classList.add('is-roadmap')
   document.body.classList.add('is-roadmap')
+  const el = mapRef.value
+  if (el) {
+    scrollTarget = el.scrollLeft
+    el.addEventListener('wheel', onMapWheel, { passive: false })
+    el.addEventListener('scroll', onMapScroll, { passive: true })
+  }
   requestAnimationFrame(() => {
-    spineReady.value = true
+    requestAnimationFrame(() => {
+      ready.value = true
+    })
   })
 })
 
 onBeforeUnmount(() => {
+  const el = mapRef.value
+  el?.removeEventListener('wheel', onMapWheel)
+  el?.removeEventListener('scroll', onMapScroll)
+  if (scrollRaf) cancelAnimationFrame(scrollRaf)
   document.documentElement.classList.remove('is-roadmap')
   document.body.classList.remove('is-roadmap')
 })
 
-type SpineStatus = 'done' | 'progress' | 'planned' | 'goal'
-type SpineSide = 'left' | 'right'
+type Status = 'done' | 'progress' | 'planned' | 'goal'
 
-type SpineItem = {
+type Item = {
   id: string
+  phase: string
   title: string
-  body: string
-  status: SpineStatus
-  side: SpineSide
-  icon: Component
+  points: string[]
+  status: Status
   goal?: boolean
 }
 
 const currentId = 'testing'
 
-const spineItems: SpineItem[] = [
+const items: Item[] = [
   {
     id: 'boards',
-    title: 'Доски и связи',
-    body: 'Ветки, этапы, автолейаут и несколько досок в одном workspace.',
+    phase: 'ядро',
+    title: 'Доски',
+    points: [
+      'ветки и этапы на одной плоскости',
+      'связи и автолейаут без хаоса',
+      'несколько досок в workspace',
+    ],
     status: 'done',
-    side: 'left',
-    icon: LayoutGrid,
   },
   {
     id: 'habits',
-    title: 'Привычки и горизонты',
-    body: 'Слоты дня, недели, месяца и года со streak и архивом.',
+    phase: 'ритм',
+    title: 'Привычки',
+    points: [
+      'горизонты: день, неделя, месяц, год',
+      'streak и понятный архив',
+      'слоты без лишней нагрузки',
+    ],
     status: 'done',
-    side: 'right',
-    icon: Flame,
   },
   {
     id: 'focus',
-    title: 'Pomodoro',
-    body: 'Фокус-сессия с задачей, своими длительностями и счетчиком дня.',
+    phase: 'ритм',
+    title: 'Фокус',
+    points: [
+      'pomodoro с привязкой к задаче',
+      'свои длительности сессий',
+      'счетчик фокуса за день',
+    ],
     status: 'done',
-    side: 'left',
-    icon: Timer,
   },
   {
     id: 'analytics',
+    phase: 'обзор',
     title: 'Аналитика',
-    body: 'Виджеты активности, тепловая карта и баланс по категориям.',
+    points: [
+      'виджеты активности',
+      'тепловая карта привычек',
+      'баланс по категориям',
+    ],
     status: 'done',
-    side: 'right',
-    icon: BarChart2,
   },
   {
     id: 'cloud',
-    title: 'Облако и синхронизация',
-    body: 'Аккаунт, короткий ID и синхронизация workspace между устройствами.',
+    phase: 'сеть',
+    title: 'Облако',
+    points: [
+      'аккаунт и короткий id',
+      'синхронизация workspace',
+      'один ритм на устройствах',
+    ],
     status: 'done',
-    side: 'left',
-    icon: Cloud,
   },
   {
     id: 'share',
-    title: 'Общий доступ',
-    body: 'Друзья, приглашения и совместные доски по коду.',
+    phase: 'сеть',
+    title: 'Совместно',
+    points: [
+      'друзья и приглашения',
+      'общие доски по коду',
+      'безопасный доступ',
+    ],
     status: 'done',
-    side: 'right',
-    icon: RadioTower,
   },
   {
     id: 'testing',
+    phase: 'сейчас',
     title: 'Тестирование',
-    body: 'Прогон сценариев, стабильность sync и полировка edge-cases перед релизом.',
+    points: [
+      'прогон ключевых сценариев',
+      'стабильность sync',
+      'полировка edge-cases',
+    ],
     status: 'progress',
-    side: 'left',
-    icon: FlaskConical,
   },
   {
     id: 'agent',
+    phase: 'далее',
     title: 'AI-агент',
-    body: 'Доводка агента: контекст доски, безопасные правки и короткие ответы.',
+    points: [
+      'контекст доски в ответах',
+      'безопасные правки по запросу',
+      'короткие и точные ответы',
+    ],
     status: 'planned',
-    side: 'right',
-    icon: Sparkles,
   },
   {
     id: 'mac',
-    title: 'Приложение для Mac',
-    body: 'Нативный shell под macOS: быстрый запуск и привычные системные жесты.',
+    phase: 'далее',
+    title: 'Mac',
+    points: [
+      'нативный shell под macOS',
+      'быстрый запуск из Dock',
+      'привычные системные жесты',
+    ],
     status: 'planned',
-    side: 'left',
-    icon: Laptop,
   },
   {
     id: 'achievements',
-    title: 'Система достижений',
-    body: 'Переработанные награды: понятный прогресс без шума и геймификации ради галочек.',
+    phase: 'далее',
+    title: 'Достижения',
+    points: [
+      'понятный прогресс без шума',
+      'награды за реальный ритм',
+      'без геймификации ради галочек',
+    ],
     status: 'planned',
-    side: 'right',
-    icon: Trophy,
   },
   {
     id: 'cof-3',
+    phase: 'цель',
     title: 'COF 3.0',
-    body: 'Целевой релиз: стабильное ядро, Mac, AI и новая мотивация в одном ритме.',
+    points: [
+      'стабильное ядро продукта',
+      'Mac и AI в одном ритме',
+      'новая мотивация без перегруза',
+    ],
     status: 'goal',
-    side: 'left',
-    icon: Rocket,
     goal: true,
   },
 ]
 
-const spineReady = ref(false)
-const doneCount = computed(() => spineItems.filter((item) => item.status === 'done').length)
-
-const spineProgress = computed(() => {
-  const currentIndex = spineItems.findIndex((item) => item.id === currentId)
-  if (currentIndex < 0) return 0
-  // Fill through completed nodes and into the current stage.
-  const steps = spineItems.length - 1
-  return Math.round(((currentIndex + 0.55) / steps) * 100)
+const progress = computed(() => {
+  const index = items.findIndex((item) => item.id === currentId)
+  if (index < 0) return 0
+  const steps = items.length - 1
+  if (steps <= 0) return 100
+  // Rail starts at left edge of first column and ends at left edge of last;
+  // left-aligned knots sit on that path.
+  return Math.round((index / steps) * 100)
 })
 
-function statusLabel(item: SpineItem) {
-  if (item.goal) return 'Цель'
-  if (item.status === 'done') return 'Сделано'
-  if (item.status === 'progress') return 'Сейчас'
-  return 'Далее'
-}
-
-function chipClass(item: SpineItem) {
-  if (item.goal) return 'is-goal'
-  if (item.status === 'done') return 'is-live'
-  if (item.status === 'progress') return 'is-progress'
-  return 'is-planned'
+function flag(item: Item) {
+  if (item.goal) return 'цель'
+  if (item.status === 'progress') return 'сейчас'
+  return ''
 }
 </script>
 
@@ -277,66 +351,53 @@ function chipClass(item: SpineItem) {
   width: 100%;
   min-block-size: 100vh;
   min-block-size: 100dvh;
-  padding: clamp(var(--space-4), 4vw, var(--space-10));
+  padding: clamp(var(--space-4), 4vw, var(--space-12));
   padding-bottom: calc(
-    clamp(var(--space-4), 4vw, var(--space-10)) + env(safe-area-inset-bottom, 0px)
+    clamp(var(--space-4), 4vw, var(--space-12)) + env(safe-area-inset-bottom, 0px)
   );
-  overflow-x: clip;
+  overflow-x: hidden;
   background: var(--bg);
   color: var(--text);
-}
-
-.roadmap-theme-toggle {
-  flex: 0 0 auto;
-}
-
-.roadmap-bg {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  overflow: hidden;
-}
-
-.roadmap-bg__glow {
-  position: absolute;
-  border-radius: 50%;
-  filter: blur(90px);
-  opacity: 0.28;
-
-  &--a {
-    width: min(52vw, 440px);
-    height: min(52vw, 440px);
-    top: -10%;
-    left: -8%;
-    background: color-mix(in srgb, var(--color-accent) 26%, transparent);
-  }
-
-  &--b {
-    width: min(40vw, 340px);
-    height: min(40vw, 340px);
-    right: -6%;
-    bottom: 12%;
-    background: color-mix(in srgb, var(--color-success) 14%, transparent);
-  }
-}
-
-.roadmap-bg__noise {
-  position: absolute;
-  inset: 0;
-  opacity: 0.04;
-  background-image: radial-gradient(var(--ui-border-color) 0.6px, transparent 0.6px);
-  background-size: 3px 3px;
-  mask-image: linear-gradient(180deg, #000 0%, transparent 88%);
+  font-family: var(--font-sans);
 }
 
 .roadmap-nav,
 .roadmap-hero,
-.roadmap-spine,
+.roadmap-map,
 .roadmap-foot {
-  position: relative;
-  z-index: 1;
-  width: min(920px, 100%);
+  width: min(1080px, 100%);
   margin-inline: auto;
+  opacity: 0;
+  transform: translateY(var(--space-4));
+  transition-property: opacity, transform;
+  transition-duration: var(--duration-emphasized);
+  transition-timing-function: var(--ease-emphasized);
+}
+
+.roadmap-page.is-ready {
+  .roadmap-nav {
+    opacity: 1;
+    transform: none;
+    transition-delay: 40ms;
+  }
+
+  .roadmap-hero {
+    opacity: 1;
+    transform: none;
+    transition-delay: 120ms;
+  }
+
+  .roadmap-map {
+    opacity: 1;
+    transform: none;
+    transition-delay: 220ms;
+  }
+
+  .roadmap-foot {
+    opacity: 1;
+    transform: none;
+    transition-delay: 320ms;
+  }
 }
 
 .roadmap-nav {
@@ -344,13 +405,14 @@ function chipClass(item: SpineItem) {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-4);
-  padding-block-end: var(--space-5);
+  padding-block-end: var(--space-6);
   border-bottom: var(--ui-border);
 }
 
 .roadmap-nav__brand {
+  flex: 0 0 auto;
   color: var(--text);
-  font-family: 'Space Grotesk', sans-serif;
+  font-family: 'Space Grotesk', var(--font-sans);
   font-size: var(--text-md);
   font-weight: var(--weight-semibold);
   text-decoration: none;
@@ -360,8 +422,10 @@ function chipClass(item: SpineItem) {
 .roadmap-nav__links {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   justify-content: flex-end;
   gap: var(--space-3);
+  min-width: 0;
 
   a {
     @include inline-link;
@@ -371,6 +435,7 @@ function chipClass(item: SpineItem) {
     color: var(--color-text-secondary);
     font-size: var(--body-size);
     font-weight: var(--weight-medium);
+    line-height: var(--body-leading);
 
     &[aria-current='page'],
     &:hover {
@@ -379,363 +444,347 @@ function chipClass(item: SpineItem) {
   }
 }
 
+.roadmap-theme {
+  flex: 0 0 auto;
+}
+
 .roadmap-hero {
   padding-block: clamp(var(--space-10), 7vw, var(--space-16)) var(--space-8);
 }
 
 .roadmap-hero__eyebrow {
-  margin: 0 0 var(--space-2);
+  margin: 0 0 var(--space-3);
   color: var(--dim);
-  font-size: var(--text-2xs);
-  font-weight: 700;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
 
 .roadmap-hero__title {
   margin: 0;
-  max-width: 18ch;
-  font-family: 'Space Grotesk', sans-serif;
-  font-size: clamp(var(--text-2xl), 4.6vw, 2.75rem);
+  max-width: 12ch;
+  font-family: 'Space Grotesk', var(--font-sans);
+  font-size: var(--heading-hero);
   font-weight: var(--weight-semibold);
-  line-height: var(--leading-tight);
-  letter-spacing: -0.03em;
+  letter-spacing: var(--heading-display-tracking);
+  line-height: var(--heading-display-leading);
   text-wrap: balance;
 }
 
 .roadmap-hero__lead {
-  max-width: 40rem;
-  margin: var(--space-4) 0 0;
-  color: var(--color-text-secondary);
-  font-size: var(--text-md);
-  line-height: var(--leading-normal);
-  text-wrap: pretty;
-}
-
-.roadmap-hero__meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  margin-top: var(--space-5);
-}
-
-.status-chip {
-  display: inline-flex;
-  align-items: center;
-  min-width: 0;
-  max-width: 100%;
-  padding: 2px var(--space-2);
-  border-radius: var(--border-radius-pill);
-  border: 1px solid var(--ui-border-color);
-  background: var(--glass-surface);
+  max-width: 90ch;
+  margin: var(--space-5) 0 0;
   color: var(--dim);
-  font-size: var(--text-2xs);
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-
-  &.is-live {
-    border-color: color-mix(in srgb, var(--success) 40%, var(--ui-border-color));
-    color: var(--success);
-    background: color-mix(in srgb, var(--success) 12%, transparent);
-  }
-
-  &.is-progress {
-    border-color: color-mix(in srgb, var(--warning) 40%, var(--ui-border-color));
-    color: var(--warning);
-    background: color-mix(in srgb, var(--warning) 12%, transparent);
-  }
-
-  &.is-planned {
-    border-color: color-mix(in srgb, var(--accent) 28%, var(--ui-border-color));
-    color: var(--text);
-    background: color-mix(in srgb, var(--accent) 8%, transparent);
-  }
-
-  &.is-goal {
-    border-color: color-mix(in srgb, var(--accent) 50%, var(--ui-border-color));
-    color: var(--text);
-    background: color-mix(in srgb, var(--accent) 16%, transparent);
-  }
-}
-
-.roadmap-spine {
-  margin-top: clamp(var(--space-4), 3vw, var(--space-8));
-}
-
-.roadmap-spine__head {
-  margin-bottom: var(--space-8);
-  text-align: center;
-
-  h2 {
-    margin: 0;
-    font-family: 'Space Grotesk', sans-serif;
-    font-size: var(--text-xl);
-    font-weight: var(--weight-semibold);
-    letter-spacing: -0.02em;
-    text-wrap: balance;
-  }
+  font-size: var(--text-md);
+  line-height: var(--leading-relaxed);
 
   p {
-    margin: var(--space-2) 0 0;
-    color: var(--dim);
-    font-size: var(--text-sm);
+    margin: 0 0 var(--space-3);
+    text-wrap: pretty;
+
+    &:last-child {
+      margin-bottom: 0;
+    }
+  }
+
+  blockquote {
+    margin: 0 0 var(--space-3);
+    padding-left: var(--space-4);
+    border-left: 1px solid color-mix(in srgb, var(--text) 28%, transparent);
+    color: var(--text);
+    font-style: normal;
     text-wrap: pretty;
   }
 }
 
-.spine {
-  --spine-pad: clamp(7.5rem, 22vw, 11.5rem);
+.roadmap-map {
+  --roadmap-col: calc(var(--space-16) * 4);
+  --roadmap-gap: var(--space-6);
   position: relative;
-  padding-block: var(--space-2);
+  width: min(1080px, 100%);
+  margin-inline: auto;
+  padding-block: var(--space-4);
 }
 
-.spine__rail {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 50%;
-  z-index: 0;
-  width: 3px;
-  transform: translateX(-50%);
-  border-radius: var(--border-radius-pill);
-  overflow: hidden;
-}
-
-.spine__rail-base {
-  position: absolute;
-  inset: 0;
-  background: color-mix(in srgb, var(--ui-border-color) 88%, transparent);
-}
-
-.spine__rail-fill {
-  position: absolute;
-  inset-inline: 0;
-  top: 0;
-  height: 0;
-  border-radius: inherit;
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--success) 75%, var(--accent)),
-    color-mix(in srgb, var(--accent) 80%, var(--warning)),
-    var(--warning)
-  );
-  box-shadow: 0 0 18px color-mix(in srgb, var(--accent) 28%, transparent);
-  transition: height 1.1s var(--ease-emphasized);
-}
-
-.spine.is-ready .spine__rail-fill {
-  height: var(--spine-progress);
-}
-
-.spine__rail-glow {
-  position: absolute;
-  left: 50%;
-  top: calc(var(--spine-progress) - 8px);
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  transform: translate(-50%, 0) scale(0.4);
-  background: color-mix(in srgb, var(--warning) 70%, white);
-  opacity: 0;
-  pointer-events: none;
-}
-
-.spine.is-ready .spine__rail-glow {
-  opacity: 1;
-  transform: translate(-50%, 0) scale(1);
-  transition:
-    top 1.1s var(--ease-emphasized),
-    opacity var(--duration-slow) var(--ease-standard),
-    transform var(--duration-slow) var(--ease-emphasized);
-  animation: spine-pulse 2.4s var(--ease-standard) 1.1s infinite;
-}
-
-.spine__list {
+.roadmap-map__inner {
   position: relative;
-  z-index: 1;
+}
+
+.roadmap-rail-item {
+  display: none;
+}
+
+.roadmap-list {
+  list-style: none;
   margin: 0;
   padding: 0;
-  list-style: none;
-  display: grid;
-  gap: clamp(var(--space-5), 3vw, var(--space-8));
-}
-
-.spine-node {
-  --enter-i: 0;
-  position: relative;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  align-items: center;
-  gap: var(--space-3);
-  opacity: 0;
-  transform: translateY(12px);
-}
-
-.spine.is-ready .spine-node {
-  animation: spine-node-in 520ms var(--ease-emphasized) forwards;
-  animation-delay: calc(120ms + var(--enter-i) * 70ms);
-}
-
-.spine-node__axis {
-  position: relative;
-  z-index: 2;
-  grid-column: 2;
-  grid-row: 1;
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-}
-
-.spine-node__stem {
-  position: absolute;
-  top: 50%;
-  width: calc(var(--spine-pad) * 0.28);
-  height: 1px;
-  background: color-mix(in srgb, var(--ui-border-color) 90%, transparent);
-}
-
-.spine-node.is-left .spine-node__stem {
-  right: 50%;
-}
-
-.spine-node.is-right .spine-node__stem {
-  left: 50%;
-}
-
-.spine-node.is-done .spine-node__stem {
-  background: color-mix(in srgb, var(--success) 45%, var(--ui-border-color));
-}
-
-.spine-node.is-progress .spine-node__stem,
-.spine-node.is-current .spine-node__stem {
-  background: color-mix(in srgb, var(--warning) 55%, var(--ui-border-color));
-}
-
-.spine-node.is-goal .spine-node__stem {
-  background: color-mix(in srgb, var(--accent) 50%, var(--ui-border-color));
-}
-
-.spine-node__knot {
-  position: relative;
-  z-index: 1;
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  border: 1px solid var(--ui-border-color);
-  background: var(--bg);
-  color: var(--dim);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--bg) 88%, transparent);
-}
-
-.spine-node.is-done .spine-node__knot {
-  border-color: color-mix(in srgb, var(--success) 55%, var(--ui-border-color));
-  color: var(--success);
-  background: color-mix(in srgb, var(--success) 12%, var(--bg));
-}
-
-.spine-node.is-progress .spine-node__knot,
-.spine-node.is-current .spine-node__knot {
-  border-color: color-mix(in srgb, var(--warning) 60%, var(--ui-border-color));
-  color: var(--warning);
-  background: color-mix(in srgb, var(--warning) 14%, var(--bg));
-}
-
-.spine-node.is-goal .spine-node__knot {
-  border-color: color-mix(in srgb, var(--accent) 55%, var(--ui-border-color));
-  color: var(--text);
-  background: color-mix(in srgb, var(--accent) 16%, var(--bg));
-}
-
-.spine-node.is-current .spine-node__knot {
-  animation: knot-pulse 2.2s var(--ease-standard) infinite;
-}
-
-.spine-node__card {
-  @include nest-shell(var(--radius-lg), var(--space-4));
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--space-8);
+}
+
+.roadmap-node {
+  display: grid;
+  grid-template-columns: var(--space-8) minmax(0, 1fr);
+  grid-template-areas:
+    'axis meta'
+    'axis card';
+  column-gap: var(--space-4);
+  row-gap: var(--space-2);
   min-width: 0;
-  max-width: 22rem;
-  border: var(--ui-border);
-  background: color-mix(in srgb, var(--glass-surface) 92%, transparent);
-  transition:
-    border-color var(--transition-standard),
-    background var(--transition-standard),
-    transform var(--transition-standard);
 }
 
-.spine-node.is-left .spine-node__card {
-  grid-column: 1;
-  grid-row: 1;
-  justify-self: end;
-  text-align: right;
+.roadmap-node__meta,
+.roadmap-node__axis,
+.roadmap-node__card {
+  opacity: 0;
+  transform: translateY(var(--space-3));
+  transition-property: opacity, transform;
+  transition-duration: var(--duration-emphasized);
+  transition-timing-function: var(--ease-emphasized);
+  transition-delay: calc(260ms + var(--i) * 48ms);
+
+  .roadmap-map.is-ready & {
+    opacity: 1;
+    transform: none;
+  }
 }
 
-.spine-node.is-right .spine-node__card {
-  grid-column: 3;
-  grid-row: 1;
-  justify-self: start;
-  text-align: left;
-}
-
-.spine-node.is-left .spine-node__card .spine-node__top {
-  flex-direction: row-reverse;
-}
-
-.spine-node__top {
+.roadmap-node__meta {
+  grid-area: meta;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  align-items: baseline;
   gap: var(--space-2);
   min-width: 0;
 }
 
-.spine-node__card h3 {
-  margin: 0;
+.roadmap-node__idx,
+.roadmap-node__phase,
+.roadmap-node__flag {
+  @include meta-text;
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+
+.roadmap-node__phase {
   min-width: 0;
-  font-family: 'Space Grotesk', sans-serif;
-  font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
-  letter-spacing: -0.01em;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.spine-node__card p {
+.roadmap-node__axis {
+  grid-area: axis;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.roadmap-node__axis::after {
+  content: '';
+  flex: 1 1 auto;
+  width: 1px;
+  min-height: var(--space-8);
+  margin-top: var(--space-2);
+  background: var(--ui-border-color);
+}
+
+.roadmap-node__dot {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--space-4);
+  height: var(--space-4);
+  border-radius: var(--radius-full);
+  border: 1px solid var(--dim);
+  background: var(--bg);
+  flex: 0 0 auto;
+}
+
+.roadmap-node__dot-core {
+  width: var(--space-1);
+  height: var(--space-1);
+  border-radius: var(--radius-full);
+  background: transparent;
+}
+
+.roadmap-node__card {
+  grid-area: card;
+  min-width: 0;
+  padding-bottom: var(--space-3);
+  border-bottom: var(--ui-border);
+}
+
+.roadmap-node__title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-3);
+  min-width: 0;
+  font-family: var(--font-sans);
+  font-size: var(--heading-3-size);
+  font-weight: var(--heading-3-weight);
+  line-height: var(--heading-3-leading);
+  letter-spacing: var(--heading-3-tracking);
+}
+
+.roadmap-node__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.roadmap-node__points {
+  list-style: none;
   margin: 0;
-  color: var(--color-text-secondary);
-  font-size: var(--text-xs);
-  line-height: var(--leading-normal);
-  text-wrap: pretty;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+
+  li {
+    position: relative;
+    padding-left: var(--space-4);
+    color: var(--dim);
+    font-family: var(--font-sans);
+    font-size: var(--body-size);
+    font-weight: var(--weight-normal);
+    line-height: var(--leading-relaxed);
+    text-wrap: pretty;
+
+    &::before {
+      content: '';
+      position: absolute;
+      left: 0;
+      top: 0.55em;
+      width: var(--space-1);
+      height: var(--space-1);
+      border-radius: var(--radius-full);
+      background: color-mix(in srgb, var(--text) 40%, transparent);
+    }
+  }
 }
 
-.spine-node.is-done .spine-node__card {
-  border-color: color-mix(in srgb, var(--success) 22%, var(--ui-border-color));
+.roadmap-node.is-done {
+  .roadmap-node__dot {
+    border-color: var(--success);
+    background: var(--success);
+  }
+
+  .roadmap-node__dot-core {
+    opacity: 0;
+  }
+
+  .roadmap-node__name {
+    text-decoration: line-through;
+    text-decoration-thickness: 1px;
+    text-decoration-color: color-mix(in srgb, var(--text) 45%, transparent);
+  }
+
+  .roadmap-node__card::before {
+    background: color-mix(in srgb, var(--success) 55%, transparent);
+  }
 }
 
-.spine-node.is-progress .spine-node__card,
-.spine-node.is-current .spine-node__card {
-  border-color: color-mix(in srgb, var(--warning) 28%, var(--ui-border-color));
-  background: color-mix(in srgb, var(--warning) 6%, var(--glass-surface));
+.roadmap-node.is-current {
+  .roadmap-node__dot {
+    width: var(--space-5);
+    height: var(--space-5);
+    border-color: var(--text);
+    background: var(--bg);
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--text) 35%, transparent);
+    animation: roadmap-pulse 1.7s var(--ease-emphasized) infinite;
+  }
+
+  .roadmap-node__dot-core {
+    width: var(--space-2);
+    height: var(--space-2);
+    background: var(--text);
+    opacity: 1;
+  }
+
+  .roadmap-node__name,
+  .roadmap-node__flag,
+  .roadmap-node__points li {
+    color: var(--text);
+  }
 }
 
-.spine-node.is-goal .spine-node__card {
-  border-color: color-mix(in srgb, var(--accent) 32%, var(--ui-border-color));
-  background: color-mix(in srgb, var(--accent) 8%, var(--glass-surface));
+.roadmap-node.is-goal {
+  .roadmap-node__dot {
+    border-radius: var(--radius-sm);
+    border-color: var(--text);
+    background: var(--bg);
+  }
+
+  .roadmap-node__dot-core {
+    width: var(--space-2);
+    height: var(--space-2);
+    border-radius: var(--radius-sm);
+    background: var(--text);
+    opacity: 1;
+  }
 }
 
-@media (hover: hover) and (pointer: fine) {
-  .spine-node__card:hover {
-    border-color: color-mix(in srgb, var(--accent) 35%, var(--ui-border-color));
-    transform: translateY(-1px);
+.roadmap-node.is-next {
+  .roadmap-node__dot {
+    border-color: var(--dim);
+    background: transparent;
+  }
+
+  .roadmap-node__dot-core {
+    opacity: 0;
+  }
+}
+
+@keyframes roadmap-pulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--text) 40%, transparent);
+  }
+  70% {
+    box-shadow: 0 0 0 var(--space-3) transparent;
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+@keyframes roadmap-fill-run {
+  from {
+    width: 0;
+  }
+  to {
+    width: var(--progress);
+  }
+}
+
+@keyframes roadmap-tip-run {
+  0% {
+    left: 0;
+    opacity: 1;
+  }
+  85% {
+    left: var(--progress);
+    opacity: 1;
+  }
+  100% {
+    left: var(--progress);
+    opacity: 0;
+  }
+}
+
+@keyframes roadmap-sweep-run {
+  from {
+    left: 0;
+    opacity: 0.9;
+  }
+  to {
+    left: var(--progress);
+    opacity: 0;
   }
 }
 
@@ -744,37 +793,27 @@ function chipClass(item: SpineItem) {
   flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
-  gap: var(--space-5);
-  margin-top: clamp(var(--space-10), 6vw, var(--space-14));
-  padding-block: var(--space-8);
+  gap: var(--space-6);
+  margin-top: clamp(var(--space-10), 8vw, var(--space-16));
+  padding-top: var(--space-6);
   border-top: var(--ui-border);
 }
 
 .roadmap-foot__copy {
   min-width: 0;
-  max-width: 36rem;
-
-  strong {
-    display: block;
-    margin-bottom: var(--space-2);
-    font-size: var(--text-md);
-  }
-
-  p {
-    margin: 0;
-    color: var(--dim);
-    font-size: var(--text-sm);
-    line-height: var(--leading-normal);
-    text-wrap: pretty;
-  }
+  margin: 0;
+  flex: 1 1 16rem;
+  color: var(--dim);
+  font-family: var(--font-sans);
+  font-size: var(--body-size);
+  font-weight: var(--weight-normal);
+  line-height: var(--body-leading);
 }
 
 .roadmap-foot__actions {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2);
-  width: max-content;
-  max-width: 100%;
+  gap: var(--space-3);
 }
 
 .roadmap-btn {
@@ -782,159 +821,265 @@ function chipClass(item: SpineItem) {
   align-items: center;
   justify-content: center;
   min-height: var(--touch-target);
-  padding: 0 var(--space-4);
-  border: 1px solid var(--ui-border-color);
-  border-radius: var(--radius-full);
-  background: var(--glass-surface);
+  padding: var(--space-2) var(--space-4);
+  border: var(--ui-border);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--surface) 72%, transparent);
   color: var(--text);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
+  font-size: var(--body-size);
+  font-weight: var(--weight-medium);
+  line-height: var(--body-leading);
   text-decoration: none;
-  transition:
-    background var(--transition-standard),
-    border-color var(--transition-standard);
+  transition-property: background-color, border-color, color, transform;
+  transition-duration: var(--duration-fast);
+  transition-timing-function: var(--ease-standard);
 
-  &--primary {
-    border-color: color-mix(in srgb, var(--accent) 40%, var(--ui-border-color));
-    background: color-mix(in srgb, var(--accent) 16%, var(--glass-surface));
+  &:hover {
+    border-color: color-mix(in srgb, var(--text) 35%, var(--ui-border-color));
   }
 
-  @media (hover: hover) and (pointer: fine) {
+  &:active {
+    transform: scale(0.96);
+  }
+
+  &--primary {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--bg);
+
     &:hover {
-      border-color: color-mix(in srgb, var(--accent) 55%, var(--ui-border-color));
-      background: color-mix(in srgb, var(--accent) 12%, var(--glass-surface));
+      background: color-mix(in srgb, var(--accent) 88%, transparent);
     }
   }
 }
 
-@keyframes spine-node-in {
-  from {
+@media (min-width: 768px) {
+  .roadmap-map {
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    padding-block: var(--space-8) var(--space-4);
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    scroll-behavior: auto;
+
+    &::-webkit-scrollbar {
+      display: none;
+      width: 0;
+      height: 0;
+    }
+  }
+
+  .roadmap-map__inner {
+    width: max-content;
+    min-width: 100%;
+    padding-inline: 0;
+  }
+
+  .roadmap-list {
+    display: grid;
+    grid-template-columns: repeat(var(--cols), var(--roadmap-col));
+    grid-template-rows: auto var(--space-8) auto;
+    column-gap: var(--roadmap-gap);
+    row-gap: 0;
+    align-items: start;
+    width: max-content;
+    min-width: 100%;
+  }
+
+  .roadmap-node {
+    display: contents;
+  }
+
+  .roadmap-rail-item {
+    --rail-span: calc((var(--cols) - 1) * (var(--roadmap-col) + var(--roadmap-gap)));
+    display: block;
+    position: relative;
+    grid-row: 2;
+    grid-column: 1 / -1;
+    align-self: center;
+    justify-self: start;
+    width: var(--rail-span);
+    max-width: 100%;
+    height: 1px;
+    margin: 0;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .roadmap-rail__base,
+  .roadmap-rail__fill,
+  .roadmap-rail__sweep,
+  .roadmap-rail__tip {
+    position: absolute;
+    inset-block: 0;
+    height: 1px;
+  }
+
+  .roadmap-rail__base {
+    inset-inline: 0;
+    background: color-mix(in srgb, var(--text) 28%, transparent);
+  }
+
+  .roadmap-rail__fill {
+    left: 0;
+    width: 0;
+    background: var(--success);
+    transform-origin: left center;
+
+    .roadmap-map.is-ready & {
+      animation: roadmap-fill-run var(--duration-emphasized) var(--ease-emphasized) forwards;
+    }
+  }
+
+  .roadmap-rail__sweep {
+    top: 50%;
+    left: 0;
+    width: var(--space-10);
+    height: var(--space-1);
+    border-radius: var(--radius-full);
+    background: linear-gradient(
+      90deg,
+      transparent 0%,
+      color-mix(in srgb, var(--success) 85%, transparent) 50%,
+      transparent 100%
+    );
     opacity: 0;
-    transform: translateY(12px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
+    translate: 0 -50%;
+    pointer-events: none;
 
-@keyframes spine-pulse {
-  0%,
-  100% {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--warning) 35%, transparent);
-  }
-  50% {
-    box-shadow: 0 0 0 8px color-mix(in srgb, var(--warning) 0%, transparent);
-  }
-}
-
-@keyframes knot-pulse {
-  0%,
-  100% {
-    box-shadow:
-      0 0 0 4px color-mix(in srgb, var(--bg) 88%, transparent),
-      0 0 0 0 color-mix(in srgb, var(--warning) 30%, transparent);
-  }
-  50% {
-    box-shadow:
-      0 0 0 4px color-mix(in srgb, var(--bg) 88%, transparent),
-      0 0 0 8px color-mix(in srgb, var(--warning) 0%, transparent);
-  }
-}
-
-@media (max-width: 760px) {
-  .spine {
-    --spine-pad: 0;
-    padding-inline-start: var(--space-2);
+    .roadmap-map.is-ready & {
+      animation: roadmap-sweep-run 1.2s var(--ease-emphasized) 0.05s forwards;
+    }
   }
 
-  .spine__rail {
-    left: 18px;
-    transform: none;
+  .roadmap-rail__tip {
+    top: 50%;
+    left: 0;
+    width: var(--space-2);
+    height: var(--space-2);
+    border-radius: var(--radius-full);
+    background: var(--success);
+    translate: -50% -50%;
+    opacity: 0;
+    pointer-events: none;
+    z-index: 0;
+
+    .roadmap-map.is-ready & {
+      animation: roadmap-tip-run var(--duration-emphasized) var(--ease-emphasized) forwards;
+    }
   }
 
-  .spine-node {
-    grid-template-columns: 36px minmax(0, 1fr);
-    gap: var(--space-3);
-  }
-
-  .spine-node__axis {
-    grid-column: 1;
-  }
-
-  .spine-node.is-left .spine-node__card,
-  .spine-node.is-right .spine-node__card {
-    grid-column: 2;
+  .roadmap-node__meta {
     grid-row: 1;
-    justify-self: stretch;
-    width: 100%;
-    max-width: none;
+    grid-column: var(--col);
+    justify-content: flex-start;
+    margin-bottom: var(--space-3);
     text-align: left;
   }
 
-  .spine-node.is-left .spine-node__card .spine-node__top {
+  .roadmap-node__axis {
+    grid-row: 2;
+    grid-column: var(--col);
     flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    height: var(--space-8);
+    z-index: 1;
   }
 
-  .spine-node__stem {
-    width: 14px;
+  .roadmap-node__axis::after {
+    display: none;
   }
 
-  .spine-node.is-left .spine-node__stem,
-  .spine-node.is-right .spine-node__stem {
-    left: 50%;
-    right: auto;
+  .roadmap-node__dot {
+    position: relative;
+    z-index: 1;
+  }
+
+  .roadmap-node__card {
+    grid-row: 3;
+    grid-column: var(--col);
+    border-bottom: 0;
+    padding-bottom: 0;
+  }
+
+  .roadmap-node__card::before {
+    content: '';
+    display: block;
+    width: 1px;
+    height: var(--space-6);
+    margin: 0 0 var(--space-4);
+    margin-left: calc(var(--space-4) / 2 - 0.5px);
+    background: var(--ui-border-color);
+  }
+
+  .roadmap-node.is-current .roadmap-node__card::before {
+    margin-left: calc(var(--space-5) / 2 - 0.5px);
+  }
+
+  .roadmap-node__title {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-1);
+    text-align: left;
+  }
+
+  .roadmap-node__name {
+    white-space: normal;
+    text-align: left;
+    @include text-clamp(2);
+  }
+
+  .roadmap-node__points li {
+    text-align: left;
   }
 }
 
-@media (max-width: 640px) {
+@media (max-width: 767px) {
+  .roadmap-page {
+    padding-inline: max(var(--space-3), env(safe-area-inset-left, 0px))
+      max(var(--space-3), env(safe-area-inset-right, 0px));
+  }
+
   .roadmap-nav {
-    flex-direction: column;
-    align-items: flex-start;
+    flex-wrap: wrap;
   }
 
   .roadmap-nav__links {
-    width: 100%;
+    flex: 1 1 100%;
     justify-content: flex-start;
-  }
-
-  .roadmap-theme-toggle {
-    margin-inline-start: auto;
-  }
-
-  .roadmap-foot {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .roadmap-foot__actions {
-    width: 100%;
-
-    .roadmap-btn {
-      flex: 1 1 auto;
-    }
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .spine.is-ready .spine-node {
+  .roadmap-nav,
+  .roadmap-hero,
+  .roadmap-map,
+  .roadmap-foot,
+  .roadmap-node__meta,
+  .roadmap-node__axis,
+  .roadmap-node__card,
+  .roadmap-rail__fill,
+  .roadmap-rail__tip,
+  .roadmap-rail__sweep,
+  .roadmap-btn {
+    transition: none !important;
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+
+  .roadmap-map.is-ready .roadmap-rail__fill {
+    width: var(--progress);
+  }
+
+  .roadmap-map.is-ready .roadmap-rail__tip {
+    left: var(--progress);
+    opacity: 0;
+  }
+
+  .roadmap-node.is-current .roadmap-node__dot {
     animation: none;
-    opacity: 1;
-    transform: none;
-  }
-
-  .spine__rail-fill,
-  .spine__rail-glow {
-    transition: none;
-  }
-
-  .spine.is-ready .spine__rail-glow,
-  .spine-node.is-current .spine-node__knot {
-    animation: none;
-  }
-
-  .spine-node__card {
-    transition: none;
   }
 }
 </style>

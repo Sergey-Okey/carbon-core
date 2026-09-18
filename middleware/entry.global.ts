@@ -36,6 +36,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
     '/privacy',
     '/terms',
     '/support',
+    '/roadmap',
   ].includes(to.path)
 
   if ((to.path === '/auth' || to.path === '/register') && isAuthenticated) {
