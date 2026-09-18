@@ -85,6 +85,12 @@ const backendFetch = $fetch as unknown as <T = unknown>(
 ) => Promise<T>;
 const syncUnsubscribers: Array<() => void> = [];
 let dailyResetTimer: number | null = null;
+let lastSyncedFingerprint = "";
+let lastSyncErrorNotifyAt = 0;
+let syncBackoffUntil = 0;
+let syncInFlight = false;
+let syncQueued = false;
+const SYNC_ERROR_NOTIFY_COOLDOWN_MS = 10 * 60 * 1000;
 
 type SyncResponse = {
   user?: Partial<typeof userStore.$state>;
@@ -267,7 +273,6 @@ onMounted(async () => {
     branchesStore,
     rewardsStore,
     tagsStore,
-    uiStore,
     settingsStore,
   ].forEach((store) => {
     syncUnsubscribers.push(
@@ -317,6 +322,45 @@ function showWelcomeRegistrationIfNeeded() {
   }
 }
 
+function workspaceFingerprint(workspace: Record<string, unknown>) {
+  try {
+    return JSON.stringify(workspace);
+  } catch {
+    return "";
+  }
+}
+
+function notifySyncFailure(online: boolean) {
+  const now = Date.now();
+  if (now - lastSyncErrorNotifyAt < SYNC_ERROR_NOTIFY_COOLDOWN_MS) return;
+
+  const { push, notificationHistory } = useNotification();
+  const title = online ? "Синхронизация не удалась" : "Нет соединения";
+  if (
+    notificationHistory.value.some(
+      (item) => item.title === title && item.read === false,
+    )
+  ) {
+    lastSyncErrorNotifyAt = now;
+    return;
+  }
+
+  lastSyncErrorNotifyAt = now;
+  push({
+    type: "error",
+    category: "system",
+    important: true,
+    toast: false,
+    title,
+    message: online
+      ? "Не удалось сохранить данные в облаке."
+      : "Сеть недоступна, облако не обновлено.",
+    detail: online
+      ? "Сервер не принял изменения. Проверьте вход и повторите позже — локальные данные на этом устройстве сохранены."
+      : "Нет сети, поэтому облачная копия не обновилась. Задачи и доска остаются на этом устройстве и уйдут в облако после восстановления связи.",
+  });
+}
+
 async function pushToCloud(attempt = 0) {
   if (accessStore.isDemo) {
     syncStatus.setState("local");
@@ -333,11 +377,30 @@ async function pushToCloud(attempt = 0) {
     browserLog.warn("sync", "Skip sync: offline");
     return;
   }
+  if (Date.now() < syncBackoffUntil) {
+    browserLog.info("sync", "Skip sync: backoff");
+    return;
+  }
+  if (syncInFlight) {
+    syncQueued = true;
+    return;
+  }
+
+  branchesStore.flushActiveBoard();
+  const workspace = buildWorkspaceSnapshot();
+  const fingerprint = workspaceFingerprint(workspace);
+  if (
+    fingerprint &&
+    fingerprint === lastSyncedFingerprint &&
+    syncStatus.state.value === "synced"
+  ) {
+    return;
+  }
+
+  syncInFlight = true;
   try {
     syncStatus.setState("syncing");
     browserLog.info("sync", "Sending cloud sync payload");
-    branchesStore.flushActiveBoard();
-    const workspace = buildWorkspaceSnapshot();
     const result = await backendFetch<{ persisted?: boolean }>(syncEndpoint, {
       method: "POST",
       ...getBackendFetchOptions(),
@@ -349,40 +412,29 @@ async function pushToCloud(attempt = 0) {
     if (result && result.persisted === false) {
       throw new Error("Sync not persisted");
     }
+    lastSyncedFingerprint = fingerprint;
+    syncBackoffUntil = 0;
     syncStatus.setState("synced");
     browserLog.info("sync", "Cloud sync completed");
   } catch {
     if (attempt < 1 && navigator.onLine) {
       browserLog.warn("sync", "Cloud sync retrying once");
       await new Promise((resolve) => setTimeout(resolve, 1200));
+      syncInFlight = false;
       return pushToCloud(attempt + 1);
     }
+    syncBackoffUntil = Date.now() + (navigator.onLine ? 30_000 : 5_000);
     syncStatus.setState(navigator.onLine ? "error" : "offline");
     browserLog.error("sync", "Cloud sync failed", {
       online: navigator.onLine,
     });
-    const { push, notificationHistory } = useNotification();
-    const title = navigator.onLine ? "Синхронизация не удалась" : "Нет соединения";
-    if (
-      notificationHistory.value.some(
-        (item) => item.title === title && item.read === false,
-      )
-    ) {
-      return;
+    notifySyncFailure(navigator.onLine);
+  } finally {
+    syncInFlight = false;
+    if (syncQueued) {
+      syncQueued = false;
+      void syncToCloud();
     }
-    push({
-      type: "error",
-      category: "system",
-      important: true,
-      toast: false,
-      title,
-      message: navigator.onLine
-        ? "Не удалось сохранить данные в облаке."
-        : "Сеть недоступна, облако не обновлено.",
-      detail: navigator.onLine
-        ? "Сервер не принял изменения. Проверьте вход и повторите позже — локальные данные на этом устройстве сохранены."
-        : "Нет сети, поэтому облачная копия не обновилась. Задачи и доска остаются на этом устройстве и уйдут в облако после восстановления связи.",
-    });
   }
 }
 

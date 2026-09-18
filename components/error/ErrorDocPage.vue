@@ -3,15 +3,15 @@
     <div class="error-shell">
       <NuxtLink class="brand" to="/" @click.prevent="goHome">
         <img src="/favicon.svg" alt="" aria-hidden="true" />
-        <span>COF</span>
+        <span>CORE OF LIFE</span>
       </NuxtLink>
 
       <section class="error-center">
         <span class="eyebrow">{{ eyebrow }}</span>
-        <div class="error-code">{{ code }}</div>
+        <p class="error-code" aria-hidden="true">{{ code }}</p>
         <h1>{{ title }}</h1>
         <p class="description">{{ description }}</p>
-        <p class="joke">{{ joke }}</p>
+        <p v-if="joke" class="joke">{{ joke }}</p>
 
         <div class="actions">
           <AppButton variant="primary" @click="handlePrimaryAction">
@@ -19,11 +19,17 @@
             <Home v-else :size="17" />
             {{ primaryLabel }}
           </AppButton>
-          <AppButton variant="secondary" @click="goHome">На главную</AppButton>
+          <AppButton
+            v-if="primaryAction === 'reload'"
+            variant="secondary"
+            @click="goHome"
+          >
+            На главную
+          </AppButton>
         </div>
       </section>
 
-      <div class="footer-note">Код ошибки: {{ code }}</div>
+      <p class="footer-note">Код ошибки: {{ code }}</p>
     </div>
   </main>
 </template>
@@ -64,110 +70,142 @@ function handlePrimaryAction() {
 
 <style scoped lang="scss">
 .error-page {
+  box-sizing: border-box;
   min-height: 100vh;
   min-height: 100dvh;
-  padding: clamp(var(--space-4), 3vw, var(--space-7));
-  background: var(--bg);
-  color: var(--text);
+  padding: var(--space-4);
+  background: var(--color-bg);
+  color: var(--color-text-primary);
+
+  @media (min-width: 768px) {
+    padding: var(--space-6);
+  }
 }
 
 .error-shell {
+  @include nest-shell(var(--radius-lg), var(--panel-padding));
   @include surface-panel;
   display: grid;
   grid-template-rows: auto 1fr auto;
-  min-height: calc(100vh - clamp(var(--space-8), 6vw, var(--space-14)));
-  min-height: calc(100dvh - clamp(var(--space-8), 6vw, var(--space-14)));
-  padding: clamp(var(--space-5), 4vw, var(--space-8));
+  gap: var(--panel-gap);
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 720px;
+  min-height: calc(100vh - var(--space-8));
+  min-height: calc(100dvh - var(--space-8));
+  margin: 0 auto;
   border: var(--ui-border);
-  border-radius: var(--border-radius-xl);
 }
 
 .brand {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  width: fit-content;
-  color: var(--text);
-  font-family: 'Space Grotesk', sans-serif;
-  font-size: var(--text-md);
+  min-width: 0;
+  max-width: 100%;
+  color: var(--color-text-primary);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
   font-weight: var(--weight-bold);
+  letter-spacing: 0.04em;
   text-decoration: none;
+  text-transform: uppercase;
+
+  span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+  }
 
   img {
-    width: var(--space-8);
-    height: var(--space-8);
+    flex: 0 0 auto;
+    width: var(--space-7);
+    height: var(--space-7);
   }
 }
 
 .error-center {
   display: grid;
   align-content: center;
-  justify-items: center;
-  text-align: center;
+  justify-items: start;
   gap: var(--space-3);
-  width: min(100%, 720px);
-  margin: 0 auto;
+  width: 100%;
+  min-width: 0;
 }
 
 .eyebrow {
-  color: var(--dim);
+  overflow: hidden;
+  color: var(--color-text-muted);
   font-size: var(--text-xs);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
   letter-spacing: 0.08em;
+  text-overflow: ellipsis;
   text-transform: uppercase;
+  white-space: nowrap;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .error-code {
-  font-family: 'Space Grotesk', sans-serif;
-  font-size: clamp(7rem, 18vw, 14rem);
-  font-weight: 700;
+  margin: 0;
+  color: color-mix(in srgb, var(--color-text-primary) 16%, transparent);
+  font-family: var(--font-sans);
+  font-size: clamp(4.5rem, 18vw, 8rem);
+  font-weight: var(--weight-bold);
   line-height: 0.9;
-  letter-spacing: -0.08em;
-  color: color-mix(in srgb, var(--text) 18%, transparent);
+  letter-spacing: -0.06em;
   user-select: none;
 }
 
 h1 {
   margin: 0;
-  font-family: 'Space Grotesk', sans-serif;
-  font-size: clamp(2rem, 5vw, 3.8rem);
-  font-weight: 700;
-  line-height: 0.98;
-  letter-spacing: -0.05em;
+  max-width: 22ch;
+  color: var(--color-text-primary);
+  font-family: var(--font-sans);
+  font-size: clamp(var(--text-xl), 4vw, var(--heading-1-size));
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-tight);
+  letter-spacing: -0.03em;
 }
 
 .description,
 .joke {
-  @include meta-text;
-  max-width: 48ch;
+  margin: 0;
+  max-width: 42ch;
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
 }
 
 .joke {
-  color: var(--color-text-primary);
+  color: var(--color-text-muted);
 }
 
 .actions {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
   gap: var(--space-2);
-  margin-top: var(--space-3);
+  margin-top: var(--space-2);
+  width: 100%;
 }
 
 .footer-note {
-  @include meta-text;
-  text-align: center;
+  margin: 0;
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
 }
 
-@media (max-width: 640px) {
+@include mobile {
   .error-shell {
-    min-height: calc(100vh - var(--space-8));
     min-height: calc(100dvh - var(--space-8));
-    padding: var(--space-4);
   }
 
   .actions {
-    width: 100%;
     display: grid;
     grid-template-columns: 1fr;
 

@@ -12,7 +12,7 @@ export default defineEventHandler(async (event) => {
   if (isAuthDatabaseConfigured() && !session) {
     throw createError({ statusCode: 401, statusMessage: 'Authentication required' })
   }
-  enforceRateLimit(event, `sync:write:${session?.id || 'anon'}`, 45, 60_000)
+  enforceRateLimit(event, `sync:write:${session?.id || 'anon'}`, 120, 60_000)
 
   if (isDatabaseConfigured()) {
     try {
