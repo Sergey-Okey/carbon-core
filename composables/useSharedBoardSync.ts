@@ -116,6 +116,14 @@ export function useSharedBoardSync() {
     })
   }
 
+  function unshareLocalBoard(boardId: string) {
+    branchesStore.updateBoard(boardId, {
+      shared: false,
+      inviteCode: '',
+      role: null,
+    })
+  }
+
   function dropSharedMemberBoard(boardId: string, name: string, silent = false) {
     const local = branchesStore.boards.find((board) => board.id === boardId)
     if (!local || local.role !== 'member') return
@@ -124,18 +132,34 @@ export function useSharedBoardSync() {
       branchesStore.resetBoards()
     }
     seenMemberBoardIds.delete(boardId)
+    sharedSummaries.value = sharedSummaries.value.filter((item) => item.id !== boardId)
     presenceUsers.value = []
     if (!silent) notifyAccessClosed(name || local.name || 'Доска')
   }
 
-  function dropMissingMemberBoards(list: SharedBoardSummary[]) {
+  function applyClosedShare(boardId: string) {
+    const board = branchesStore.boards.find((item) => item.id === boardId)
+    sharedSummaries.value = sharedSummaries.value.filter((item) => item.id !== boardId)
+    seenMemberBoardIds.delete(boardId)
+    presenceUsers.value = []
+    if (!board) return
+    if (board.role === 'member') {
+      dropSharedMemberBoard(boardId, board.name, true)
+      return
+    }
+    unshareLocalBoard(boardId)
+  }
+
+  function reconcileLocalSharedBoards(list: SharedBoardSummary[]) {
     const remoteIds = new Set(list.map((board) => board.id))
-    const locals = branchesStore.boards.filter(
-      (board) => board.shared && board.role === 'member'
-    )
-    for (const board of locals) {
+    for (const board of [...branchesStore.boards]) {
+      if (!board.shared) continue
       if (remoteIds.has(board.id)) continue
-      dropSharedMemberBoard(board.id, board.name)
+      if (board.role === 'member') {
+        dropSharedMemberBoard(board.id, board.name)
+      } else {
+        unshareLocalBoard(board.id)
+      }
     }
   }
 
@@ -227,7 +251,7 @@ export function useSharedBoardSync() {
         ownerId: board.ownerId || '',
         ownerName: board.ownerName || '',
       }))
-      dropMissingMemberBoards(sharedSummaries.value)
+      reconcileLocalSharedBoards(sharedSummaries.value)
       notifyNewMemberBoards(sharedSummaries.value)
       return sharedSummaries.value
     } catch {
@@ -256,9 +280,12 @@ export function useSharedBoardSync() {
     } catch (error) {
       const status = (error as { statusCode?: number }).statusCode
       const local = branchesStore.boards.find((board) => board.id === boardId)
-      if ((status === 403 || status === 404) && local?.role === 'member') {
-        dropSharedMemberBoard(boardId, local.name)
-        return false
+      if (status === 403 || status === 404) {
+        if (local?.role === 'member') {
+          dropSharedMemberBoard(boardId, local.name)
+          return false
+        }
+        if (local?.shared) applyClosedShare(boardId)
       }
       notifyError('Не удалось открыть доску')
       return false
@@ -456,19 +483,14 @@ export function useSharedBoardSync() {
         method: 'DELETE',
         ...getBackendFetchOptions(),
       })
-      const board = branchesStore.boards.find((item) => item.id === boardId)
-      if (board?.role === 'member') {
-        branchesStore.deleteBoard(boardId)
-      } else if (board) {
-        branchesStore.updateBoard(boardId, {
-          shared: false,
-          inviteCode: '',
-          role: null,
-        })
-      }
-      presenceUsers.value = []
+      applyClosedShare(boardId)
       return true
-    } catch {
+    } catch (error) {
+      const status = (error as { statusCode?: number }).statusCode
+      if (status === 403 || status === 404) {
+        applyClosedShare(boardId)
+        return true
+      }
       notifyError('Не удалось закрыть общий доступ')
       return false
     }
