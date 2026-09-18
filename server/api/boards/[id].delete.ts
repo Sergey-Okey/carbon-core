@@ -1,7 +1,8 @@
 import { createError, getRouterParam } from 'h3'
 import { enforceRateLimit } from '../../utils/rateLimit'
 import { requireAuthSession, requireBoardDatabase } from '../../utils/boardAuth'
-import { leaveOrDeleteSharedBoard } from '../../utils/boardStorage'
+import { getSharedBoardForUser, leaveOrDeleteSharedBoard } from '../../utils/boardStorage'
+import { publishBoardLive } from '../../utils/boardLive'
 
 export default defineEventHandler(async (event) => {
   const session = requireAuthSession(event)
@@ -12,7 +13,16 @@ export default defineEventHandler(async (event) => {
   await enforceRateLimit(event, `boards:delete:${session.id}`, 30, 60_000)
 
   try {
-    return await leaveOrDeleteSharedBoard(session.id, id)
+    const current = await getSharedBoardForUser(id, session.id)
+    const result = await leaveOrDeleteSharedBoard(session.id, id)
+    if (current && result.deleted) {
+      publishBoardLive(id, {
+        type: 'closed',
+        boardId: id,
+        boardName: current.name || 'Доска',
+      })
+    }
+    return result
   } catch (error) {
     const message = error instanceof Error ? error.message : ''
     if (message === 'Forbidden') {

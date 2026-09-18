@@ -32,6 +32,7 @@ const COMPLETION_LOG_MAX_DAYS = 90
 const COMPLETION_LOG_MAX = 3000
 const HISTORY_MAX_DAYS = 90
 const DELETED_TASK_TTL_MS = 3 * 24 * 60 * 60 * 1000
+const COMPLETED_TASK_TTL_MS = 30 * 24 * 60 * 60 * 1000
 
 export const useTasksStore = defineStore(
   'tasks',
@@ -41,6 +42,8 @@ export const useTasksStore = defineStore(
     const completedTasksHistory = ref<{ date: string; count: number }[]>([])
 
     const completionLog = ref<CompletionLogEntry[]>([])
+
+    const purgedTaskIds = ref<string[]>([])
 
     function getTodayDateString(): string {
       return getLocalDateKey(new Date())
@@ -171,11 +174,53 @@ export const useTasksStore = defineStore(
       branchesStore.refreshMilestonesByTaskId(task.id)
     }
 
+    function rememberPurgedIds(ids: string[]) {
+      if (!ids.length) return
+      const next = new Set(purgedTaskIds.value)
+      ids.forEach((id) => next.add(id))
+      purgedTaskIds.value = [...next].slice(-3000)
+    }
+
     function pruneDeletedTasks() {
       const cutoff = Date.now() - DELETED_TASK_TTL_MS
-      deletedTasks.value = deletedTasks.value.filter(
-        (task) => task.deletedAt >= cutoff
-      )
+      const expired = deletedTasks.value.filter((task) => task.deletedAt < cutoff)
+      if (!expired.length) return
+      rememberPurgedIds(expired.map((task) => task.id))
+      deletedTasks.value = deletedTasks.value.filter((task) => task.deletedAt >= cutoff)
+    }
+
+    function completedTimestamp(task: Task): number {
+      return task.completedAt || task.updatedAt || task.createdAt || 0
+    }
+
+    function pruneCompletedTasks() {
+      const cutoff = Date.now() - COMPLETED_TASK_TTL_MS
+      const expired: string[] = []
+      const next = tasks.value.filter((task) => {
+        if (task.type === 'HABIT' || !task.done) return true
+        if (completedTimestamp(task) >= cutoff) return true
+        expired.push(task.id)
+        return false
+      })
+      if (!expired.length) return
+      rememberPurgedIds(expired)
+      tasks.value = next
+    }
+
+    function pruneExpiredTasks() {
+      pruneDeletedTasks()
+      pruneCompletedTasks()
+    }
+
+    function sanitizeLoadedTasks() {
+      const purged = new Set(purgedTaskIds.value)
+      if (purged.size) {
+        const kept = tasks.value.filter((task) => !purged.has(task.id))
+        if (kept.length !== tasks.value.length) tasks.value = kept
+        const keptDeleted = deletedTasks.value.filter((task) => !purged.has(task.id))
+        if (keptDeleted.length !== deletedTasks.value.length) deletedTasks.value = keptDeleted
+      }
+      pruneExpiredTasks()
     }
 
     function deleteTask(id: string) {
@@ -187,7 +232,7 @@ export const useTasksStore = defineStore(
         ...deletedTask,
         deletedAt: Date.now(),
       })
-      pruneDeletedTasks()
+      pruneExpiredTasks()
       const branchesStore = useBranchesStore()
       branchesStore.removeTaskFromMilestones(id)
     }
@@ -295,11 +340,10 @@ export const useTasksStore = defineStore(
       const userStore = useUserStore()
 
       tasks.value.forEach((task) => {
-        if (task.type !== 'TASK_DAY' || isArchivedTask(task)) return
+        if (task.type !== 'TASK_DAY' || isArchivedTask(task) || task.done) return
 
         if (task.targetDate && task.targetDate < today) {
-          if (!task.done) userStore.reduceLeaguePoints(50)
-          task.done = false
+          userStore.reduceLeaguePoints(50)
           task.targetDate = today
         } else if (!task.targetDate) {
           task.targetDate = today
@@ -396,6 +440,7 @@ export const useTasksStore = defineStore(
       deletedTasks,
       completedTasksHistory,
       completionLog,
+      purgedTaskIds,
       addTask,
       completeTask,
       deleteTask,
@@ -412,6 +457,9 @@ export const useTasksStore = defineStore(
       getHabits,
       canAddTask,
       pruneDeletedTasks,
+      pruneCompletedTasks,
+      pruneExpiredTasks,
+      sanitizeLoadedTasks,
       replaceCompletionLog,
       appendCompletionLog,
       reconcileCompletionStats,
@@ -419,7 +467,14 @@ export const useTasksStore = defineStore(
   },
   {
     persist: import.meta.client
-      ? { key: 'carbon-tasks', storage: accessAwareStorage }
+      ? {
+          key: 'carbon-tasks',
+          storage: accessAwareStorage,
+          afterHydrate: (ctx) => {
+            const store = ctx.store as ReturnType<typeof useTasksStore>
+            store.sanitizeLoadedTasks()
+          },
+        }
       : undefined,
   }
 )

@@ -28,8 +28,8 @@ function edge(source, target) {
 
 function boxes(nodes, gap = 0) {
   return nodes.map((node) => {
-    const width = node.type === 'branch-node' ? 220 : 200
-    const height = node.type === 'branch-node' ? 88 : 84
+    const width = node.type === 'branch-node' ? 240 : 220
+    const height = node.type === 'branch-node' ? 96 : 92
     return {
       id: node.id,
       x: node.position.x,
@@ -63,8 +63,8 @@ function hasOverlap(nodes, gap = 24) {
 function boundsOf(nodes) {
   return nodes.reduce(
     (bounds, node) => {
-      const width = node.type === 'branch-node' ? 220 : 200
-      const height = node.type === 'branch-node' ? 88 : 84
+      const width = node.type === 'branch-node' ? 240 : 220
+      const height = node.type === 'branch-node' ? 96 : 92
       return {
         minX: Math.min(bounds.minX, node.position.x),
         minY: Math.min(bounds.minY, node.position.y),
@@ -91,8 +91,8 @@ test('diamond DAG does not double-count the shared sink', () => {
   ]
 
   const { nodes: layouted } = applyNetworkLayout(nodes, edges, 'LR', {
-    nodeSep: 12,
-    edgeGap: 14,
+    nodeSep: 28,
+    edgeGap: 72,
     marginX: 16,
     marginY: 16,
     snapGrid: 4,
@@ -104,11 +104,11 @@ test('diamond DAG does not double-count the shared sink', () => {
   assert.equal(hasOverlap(layouted, 8), null)
 
   const height = boundsOf(layouted).maxY - boundsOf(layouted).minY
-  assert.ok(height < 320, `diamond layout too tall: ${height}`)
+  assert.ok(height < 520, `diamond layout too tall: ${height}`)
 
   const gapLeft =
-    byId.sink.position.x - (byId.left.position.x + 200)
-  assert.ok(gapLeft <= 24, `rank gap too wide: ${gapLeft}`)
+    byId.sink.position.x - (byId.left.position.x + 220)
+  assert.ok(gapLeft >= 64, `rank gap too tight: ${gapLeft}`)
 })
 
 test('dense cross-linked branch stays in columns without overlaps', () => {
@@ -148,8 +148,8 @@ test('dense cross-linked branch stays in columns without overlaps', () => {
   ]
 
   const { nodes: layouted } = applyNetworkLayout(nodes, edges, 'LR', {
-    nodeSep: 12,
-    edgeGap: 14,
+    nodeSep: 28,
+    edgeGap: 72,
     marginX: 16,
     marginY: 16,
     snapGrid: 4,
@@ -167,9 +167,9 @@ test('dense cross-linked branch stays in columns without overlaps', () => {
   assert.ok(byId.release.position.x >= byId.deep.position.x)
 
   const height = boundsOf(layouted).maxY - boundsOf(layouted).minY
-  assert.ok(height < 420, `dense layout too tall: ${height}`)
+  assert.ok(height < 900, `dense layout too tall: ${height}`)
   const width = boundsOf(layouted).maxX - boundsOf(layouted).minX
-  assert.ok(width < 1600, `dense layout too wide: ${width}`)
+  assert.ok(width < 2800, `dense layout too wide: ${width}`)
 })
 
 test('simple tree still stacks children under the parent', () => {
@@ -181,8 +181,8 @@ test('simple tree still stacks children under the parent', () => {
   ]
   const edges = [edge('root', 'a'), edge('root', 'b'), edge('root', 'c')]
   const { nodes: layouted } = applyNetworkLayout(nodes, edges, 'LR', {
-    nodeSep: 12,
-    edgeGap: 14,
+    nodeSep: 28,
+    edgeGap: 72,
     marginX: 12,
     marginY: 12,
     snapGrid: 4,

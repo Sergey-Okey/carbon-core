@@ -2,6 +2,7 @@ import { createError, getRouterParam, readBody } from 'h3'
 import { enforceRateLimit } from '../../../utils/rateLimit'
 import { requireAuthSession, requireBoardDatabase } from '../../../utils/boardAuth'
 import { listBoardPresence, touchBoardPresence } from '../../../utils/collabStorage'
+import { publishBoardLive } from '../../../utils/boardLive'
 
 export default defineEventHandler(async (event) => {
   const session = requireAuthSession(event)
@@ -25,6 +26,17 @@ export default defineEventHandler(async (event) => {
       session.avatar || '',
       { x: cursorX, y: cursorY }
     )
+    if (cursorX != null && cursorY != null) {
+      publishBoardLive(id, {
+        type: 'cursor',
+        userId: session.id,
+        name: (session.name || 'Участник').slice(0, 80),
+        avatar: (session.avatar || '').slice(0, 500),
+        x: cursorX,
+        y: cursorY,
+        at: Date.now(),
+      })
+    }
     return { presence }
   } catch (error) {
     const message = error instanceof Error ? error.message : ''

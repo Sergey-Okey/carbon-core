@@ -6,6 +6,7 @@ import {
   toClientBoardDoc,
   updateSharedBoardLww,
 } from '../../utils/boardStorage'
+import { publishBoardLive } from '../../utils/boardLive'
 
 export default defineEventHandler(async (event) => {
   const session = requireAuthSession(event)
@@ -32,7 +33,13 @@ export default defineEventHandler(async (event) => {
         data: { board: toClientBoardDoc(result.board) },
       })
     }
-    return { board: toClientBoardDoc(result.board) }
+    const next = toClientBoardDoc(result.board)
+    publishBoardLive(id, {
+      type: 'board',
+      actorId: session.id,
+      board: next,
+    })
+    return { board: next }
   } catch (error) {
     if (error && typeof error === 'object' && 'statusCode' in error) throw error
     const message = error instanceof Error ? error.message : ''

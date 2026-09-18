@@ -264,6 +264,11 @@ function scrollTags(direction: number) {
   el.scrollBy({ left: direction * amount, behavior: 'smooth' })
 }
 
+const hasDescription = computed(() => !noteIsEmpty(props.task.description || ''))
+const descExpanded = ref(false)
+const descOverflow = ref(false)
+const descShellRef = ref<HTMLElement | null>(null)
+
 function measureDescOverflow() {
   const el = descShellRef.value
   if (!el || !hasDescription.value) {
@@ -345,10 +350,6 @@ const scheduleValue = computed(() => {
 })
 
 const isCompleted = computed(() => !!props.task.done)
-const hasDescription = computed(() => !noteIsEmpty(props.task.description || ''))
-const descExpanded = ref(false)
-const descOverflow = ref(false)
-const descShellRef = ref<HTMLElement | null>(null)
 const archived = computed(() => isArchivedTask(props.task))
 const canArchive = computed(() => canArchiveTask(props.task))
 function canMoveTo(type: TaskType) {

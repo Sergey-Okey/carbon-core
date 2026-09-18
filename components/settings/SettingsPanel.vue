@@ -1013,7 +1013,13 @@ async function resetAllData() {
 }
 
 @media (max-width: 1100px) {
+  .settings {
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+
   .settings-bento {
+    flex: none;
     grid-template-columns: 1fr;
     grid-template-areas:
       'appearance'
@@ -1021,10 +1027,13 @@ async function resetAllData() {
       'tags'
       'data';
     gap: var(--space-3);
+    min-height: min-content;
+    align-items: start;
   }
 
   .card {
     height: auto;
+    min-height: 0;
   }
 }
 

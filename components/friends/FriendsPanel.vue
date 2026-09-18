@@ -335,37 +335,14 @@
       </template>
     </AppModal>
 
-    <AppModal
+    <BoardAccessModal
       v-if="shareBoardId"
-      title="Совместный доступ"
-      size="sm"
-      @close="shareBoardId = null"
-    >
-      <div class="board-share">
-        <p class="board-share__text">
-          Друга можно пригласить кнопкой в списке людей - код ему не нужен. Код остается как запасной способ.
-        </p>
-        <div class="board-share__code">
-          <code>{{ shareCode || '...' }}</code>
-          <AppButton
-            type="button"
-            variant="secondary"
-            :disabled="!shareCode"
-            @click="copyShareCode"
-          >
-            Копировать
-          </AppButton>
-        </div>
-        <AppButton
-          v-if="shareBoardRole === 'owner'"
-          type="button"
-          variant="danger"
-          @click="disableShare"
-        >
-          Закрыть доступ
-        </AppButton>
-      </div>
-    </AppModal>
+      :board-id="shareBoardId"
+      :invite-code="shareCode"
+      :role="shareBoardRole"
+      @close="shareBoardId = ''"
+      @updated="refreshBoards"
+    />
 
     <Teleport to="body">
       <Transition name="board-menu-pop">
@@ -429,7 +406,7 @@ const friendsApi = useFriends()
 const sharedSync = useSharedBoardSync()
 const router = useRouter()
 const { confirm } = useConfirm()
-const { warning, success, error: notifyError } = useNotification()
+const { warning, error: notifyError } = useNotification()
 
 const peopleTab = ref<'friends' | 'requests' | 'search'>('friends')
 const searchQuery = ref('')
@@ -623,34 +600,14 @@ async function openShare(boardId: string) {
   shareBoardRole.value = 'owner'
 }
 
-async function copyShareCode() {
-  if (!shareCode.value || !import.meta.client) return
-  try {
-    await navigator.clipboard.writeText(shareCode.value)
-    success('Код скопирован')
-  } catch {
-    notifyError('Не удалось скопировать код')
-  }
-}
-
-async function disableShare() {
-  if (!shareBoardId.value) return
-  const ok = await confirm('Закрыть общий доступ? Участники потеряют доску.')
-  if (!ok) return
-  const stopped = await sharedSync.stopSharing(shareBoardId.value)
-  if (!stopped) return
-  shareBoardId.value = ''
-  await refreshBoards()
-}
-
 async function leaveOrClose(boardId: string) {
   const board = sharedSummaries.value.find((item) => item.id === boardId)
   if (!board) return
-  const ok = await confirm(
-    board.role === 'member'
-      ? `Покинуть доску "${board.name}"?`
-      : `Закрыть общий доступ к доске "${board.name}"? Участники потеряют доску.`
-  )
+  if (board.role === 'owner') {
+    await openShare(boardId)
+    return
+  }
+  const ok = await confirm(`Покинуть доску "${board.name}"?`)
   if (!ok) return
   closeBoardMenu()
   const stopped = await sharedSync.stopSharing(boardId)

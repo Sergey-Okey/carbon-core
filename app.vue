@@ -204,7 +204,10 @@ onMounted(async () => {
         const skipDemoCloud = !accessStore.isDemo && syncLooksLikeDemo(data);
         if (!skipDemoCloud) {
           if (data.user) userStore.$patch(data.user);
-          if (data.tasks) tasksStore.$patch(data.tasks);
+          if (data.tasks) {
+            tasksStore.$patch(data.tasks);
+            tasksStore.sanitizeLoadedTasks();
+          }
           if (data.branches) {
             branchesStore.$patch({
               boards: Array.isArray(data.branches.boards) ? data.branches.boards : [],
@@ -253,7 +256,7 @@ onMounted(async () => {
   }
 
   tasksStore.resetDailyTasks();
-  tasksStore.pruneDeletedTasks();
+  pruneExpiredTaskRecords();
   tagsStore.normalizeTags(tasksStore.tasks);
   tasksStore.reconcileCompletionStats();
   scheduleNextReset();
@@ -404,6 +407,17 @@ function handleOffline() {
   browserLog.warn("network", "Connection lost");
 }
 
+function pruneExpiredTaskRecords() {
+  const completedIds = tasksStore.tasks
+    .filter((task) => task.done)
+    .map((task) => task.id);
+  tasksStore.pruneExpiredTasks();
+  const remaining = new Set(tasksStore.tasks.map((task) => task.id));
+  completedIds.forEach((id) => {
+    if (!remaining.has(id)) branchesStore.removeTaskFromMilestones(id);
+  });
+}
+
 function scheduleNextReset() {
   const now = new Date();
   const next4AM = new Date(now);
@@ -412,6 +426,7 @@ function scheduleNextReset() {
 
   dailyResetTimer = window.setTimeout(() => {
     tasksStore.resetDailyTasks();
+    pruneExpiredTaskRecords();
     scheduleNextReset();
   }, next4AM.getTime() - now.getTime());
 }

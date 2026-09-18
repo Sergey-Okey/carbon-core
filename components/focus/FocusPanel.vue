@@ -695,6 +695,7 @@ onBeforeUnmount(() => {
 }
 
 .preset-chip__label {
+  @include text-ellipsis;
   font-size: var(--text-md);
   font-weight: var(--weight-semibold);
   line-height: 1.2;
@@ -835,16 +836,22 @@ onBeforeUnmount(() => {
   }
 }
 
-@media (max-width: 1100px) {
+@include tablet {
   .focus-grid {
     gap: var(--space-3);
-    grid-template-columns: 300px minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 
     :deep(.widget-shell.span-4) {
       grid-column: auto;
-      --tile-h: 100%;
-      height: 100%;
-      min-height: var(--space-16);
+      --tile-h: auto;
+      height: auto;
+      min-height: 0;
+    }
+
+    :deep(.widget-shell.today-shell) {
+      grid-column: 1 / -1;
+      width: 100%;
+      max-width: none;
     }
   }
 }

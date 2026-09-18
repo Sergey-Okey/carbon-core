@@ -71,6 +71,42 @@ export async function inviteFriendToBoard(
   return getSharedBoardForUser(boardId, ownerId)
 }
 
+export async function removeBoardMember(
+  ownerId: string,
+  boardId: string,
+  memberId: string
+) {
+  if (!isValidUserIdParam(boardId) || !isValidUserIdParam(memberId)) {
+    throw new TypeError('Invalid id')
+  }
+  if (memberId === ownerId) throw new Error('Self')
+
+  const sql = getDatabase()
+  if (!sql) throw new Error('Database unavailable')
+
+  const board = await getSharedBoardForUser(boardId, ownerId)
+  if (!board || board.role !== 'owner') throw new Error('Forbidden')
+
+  const removed = await sql`
+    DELETE FROM cof_shared_board_members
+    WHERE board_id = ${boardId}
+      AND user_id = ${memberId}
+      AND role <> 'owner'
+    RETURNING user_id
+  `
+  if (!removed[0]) throw new Error('Not found')
+
+  await sql`
+    DELETE FROM cof_board_presence
+    WHERE board_id = ${boardId} AND user_id = ${memberId}
+  `
+
+  return {
+    board,
+    memberId,
+  }
+}
+
 export async function listBoardMembers(userId: string, boardId: string) {
   const sql = getDatabase()
   if (!sql) throw new Error('Database unavailable')

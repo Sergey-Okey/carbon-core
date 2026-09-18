@@ -46,6 +46,7 @@ test('tasks UI has a dedicated archive section and cannot complete there', async
   assert.match(sections, /@add="\(type\) => emit\('add', type, true\)"/)
   assert.match(toolbar, /Сортировка/)
   assert.match(toolbar, /AppSegmentedControl/)
+  assert.doesNotMatch(toolbar, /Сбросить/)
   assert.match(store, /function unarchiveTask\(id: string, type\?: TaskType\)/)
   assert.match(card, /emit\('archive'/)
 })

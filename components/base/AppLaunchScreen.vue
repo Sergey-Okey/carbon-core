@@ -70,7 +70,13 @@ onUnmounted(() => {
 }
 
 .launch-leave-active {
+  pointer-events: none;
   transition: opacity var(--transition-emphasized);
+}
+
+.launch-leave-from,
+.launch-leave-to {
+  pointer-events: none;
 }
 
 .launch-leave-to {

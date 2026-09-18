@@ -56,17 +56,7 @@
       </div>
 
       <div class="view-switch" aria-label="Сортировка задач">
-        <div class="view-switch__head">
-          <span class="control-label">Сортировка</span>
-          <button
-            v-if="hasActiveFilters"
-            type="button"
-            class="clear-filters"
-            @click="clearFilters"
-          >
-            Сбросить
-          </button>
-        </div>
+        <span class="control-label">Сортировка</span>
         <AppSegmentedControl
           v-model="viewModel"
           size="sm"
@@ -118,13 +108,6 @@ const activeViewLabel = computed(() => {
   return option?.label ?? ''
 })
 
-const hasActiveFilters = computed(
-  () =>
-    props.search.trim() !== '' ||
-    props.selectedTagId !== 'all' ||
-    props.view !== 'active'
-)
-
 const collapsedSummary = computed(() => {
   const parts: string[] = []
 
@@ -157,12 +140,6 @@ const viewModel = computed({
   get: () => props.view,
   set: (value: string) => emit('update:view', value as TaskView),
 })
-
-function clearFilters() {
-  emit('update:search', '')
-  emit('update:selectedTagId', 'all')
-  emit('update:view', 'active')
-}
 
 onMounted(() => {
   if (!import.meta.client) return
@@ -234,36 +211,6 @@ label,
   text-overflow: ellipsis;
   text-transform: uppercase;
   white-space: nowrap;
-}
-
-.view-switch__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  min-height: calc(var(--text-xs) * var(--leading-tight, 1.2) + var(--space-2));
-  margin-bottom: var(--space-2);
-
-  .control-label {
-    margin-bottom: 0;
-  }
-}
-
-.clear-filters {
-  margin: 0;
-  padding: 0;
-  border: none;
-  background: transparent;
-  color: var(--color-accent);
-  font: inherit;
-  font-size: var(--text-xs);
-  font-weight: var(--weight-semibold);
-  cursor: pointer;
-  transition: opacity var(--transition-standard);
-
-  &:hover {
-    opacity: 0.8;
-  }
 }
 
 .control-wrapper {

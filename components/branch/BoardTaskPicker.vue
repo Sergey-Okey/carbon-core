@@ -302,17 +302,23 @@ function updateMenuPosition() {
 
   const rect = root.getBoundingClientRect()
   const gap = 8
-  const maxHeight = 320
+  const maxHeight = 280
   const availableBelow = window.innerHeight - rect.bottom - gap
   const availableAbove = rect.top - gap
-  const openUp = availableBelow < 280 && availableAbove > availableBelow
-  const menuHeight = Math.min(maxHeight, openUp ? availableAbove : availableBelow)
+  const openUp = availableBelow < 220 && availableAbove > availableBelow
+  const menuHeight = Math.min(maxHeight, openUp ? availableAbove : Math.max(availableBelow, 180))
+  const width = Math.min(380, Math.max(280, Math.min(rect.width, 380)), window.innerWidth - 24)
+  const left = Math.min(
+    Math.max(12, rect.left),
+    Math.max(12, window.innerWidth - width - 12)
+  )
 
   menuPlacement.value = openUp ? 'top' : 'bottom'
   menuStyle.value = {
-    left: `${rect.left}px`,
+    left: `${left}px`,
     top: openUp ? `${rect.top - gap}px` : `${rect.bottom + gap}px`,
-    width: `${Math.max(rect.width, 320)}px`,
+    width: `${width}px`,
+    height: `${Math.max(180, menuHeight)}px`,
     maxHeight: `${Math.max(180, menuHeight)}px`,
     zIndex: 'calc(var(--z-modal) + 40)',
   }

@@ -61,7 +61,7 @@
             </button>
             <button type="button" class="board-tabs-actions__item" role="menuitem" @click="shareActive">
               <Share2 :size="14" />
-              {{ activeBoard?.shared ? 'Код доступа' : 'Поделиться' }}
+              {{ activeBoard?.shared ? 'Доступ' : 'Поделиться' }}
             </button>
             <button type="button" class="board-tabs-actions__item" role="menuitem" @click="openJoin">
               <Link2 :size="14" />
@@ -189,38 +189,13 @@
         </template>
       </AppModal>
 
-      <AppModal
+      <BoardAccessModal
         v-if="shareBoardId"
-        title="Совместный доступ"
-        size="sm"
+        :board-id="shareBoardId"
+        :invite-code="shareCode"
+        :role="shareRole"
         @close="shareBoardId = null"
-      >
-        <div class="board-share">
-          <p class="board-share__text">
-            Доска хранится на сервере. Отправьте код другу — он добавит её во вкладки
-            и сможет править вместе с вами.
-          </p>
-          <div class="board-share__code">
-            <code>{{ shareCode || '…' }}</code>
-            <AppButton
-              type="button"
-              variant="secondary"
-              :disabled="!shareCode"
-              @click="copyShareCode"
-            >
-              Копировать
-            </AppButton>
-          </div>
-          <AppButton
-            v-if="shareRole === 'owner'"
-            type="button"
-            variant="danger"
-            @click="disableShare"
-          >
-            Закрыть доступ
-          </AppButton>
-        </div>
-      </AppModal>
+      />
 
       <AppModal
         v-if="joinOpen"
@@ -260,7 +235,7 @@ import { boardIconComponent, boardIconWeight } from '~/utils/boardIcons'
 
 const branchesStore = useBranchesStore()
 const { confirm } = useConfirm()
-const { success, error: notifyError } = useNotification()
+const { error: notifyError } = useNotification()
 const sharedSync = useSharedBoardSync()
 
 const rootRef = ref<HTMLElement | null>(null)
@@ -428,24 +403,6 @@ async function shareActive() {
   await onShare(activeBoardId.value)
 }
 
-async function copyShareCode() {
-  if (!shareCode.value || !import.meta.client) return
-  try {
-    await navigator.clipboard.writeText(shareCode.value)
-    success('Код скопирован')
-  } catch {
-    notifyError('Не удалось скопировать код')
-  }
-}
-
-async function disableShare() {
-  if (!shareBoardId.value) return
-  const ok = await confirm('Закрыть общий доступ? Участники потеряют доску.')
-  if (!ok) return
-  await sharedSync.stopSharing(shareBoardId.value)
-  shareBoardId.value = null
-}
-
 function openJoin() {
   closeActions()
   joinCode.value = ''
@@ -475,6 +432,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  closeActions()
   document.removeEventListener('pointerdown', handlePointerDown)
   window.removeEventListener('resize', updateActionsPosition)
   window.removeEventListener('scroll', updateActionsPosition, true)

@@ -70,7 +70,13 @@ test('moving a milestone to another branch uses a dropdown, not a handle drop', 
 
   assert.match(controls, /Переместить в ветку/)
   assert.match(controls, /move-milestone/)
+  assert.match(controls, /Перенести на другую доску/)
+  assert.match(controls, /move-branch-board/)
   assert.match(flow, /@move-milestone="moveSelectedMilestone"/)
+  assert.match(flow, /@move-branch-board="moveSelectedBranchToBoard"/)
+  assert.match(flow, /moveBranchToBoard/)
   assert.match(editor, /v-model="form.branchId"/)
   assert.match(editor, /moveMilestoneToBranch/)
+  const store = await read('stores/branches.store.ts')
+  assert.match(store, /function moveBranchToBoard/)
 })

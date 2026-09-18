@@ -13,6 +13,14 @@ export type SharedBoardSummary = {
   ownerName: string
 }
 
+export type SharedBoardMember = {
+  userId: string
+  role: 'owner' | 'member'
+  name: string
+  avatar: string
+  joinedAt: string
+}
+
 export type BoardPresenceUser = {
   userId: string
   name: string
@@ -25,10 +33,12 @@ export type BoardPresenceUser = {
 type BoardResponse = { board: BoardDoc }
 type BoardsListResponse = { boards: SharedBoardSummary[] }
 type PresenceResponse = { presence: BoardPresenceUser[] }
+type MembersResponse = { members: SharedBoardMember[] }
 
 const LIST_POLL_MS = 8_000
 const LIVE_POLL_MS = 2_000
-const CURSOR_SEND_MS = 180
+const CURSOR_SEND_MS = 60
+const PUSH_DEBOUNCE_MS = 120
 
 const sharedSummaries = ref<SharedBoardSummary[]>([])
 const presenceUsers = ref<BoardPresenceUser[]>([])
@@ -45,6 +55,10 @@ let latestCursor: { x: number; y: number } | null = null
 const unsubscribers: Array<() => void> = []
 let started = false
 const seenMemberBoardIds = new Set<string>()
+let liveSource: EventSource | null = null
+let liveBoardId = ''
+let sseActive = false
+let ignorePush = false
 
 export function useSharedBoardSync() {
   const branchesStore = useBranchesStore()
@@ -71,11 +85,79 @@ export function useSharedBoardSync() {
     return branchesStore.boards.filter((board) => board.shared)
   }
 
+  function applyRemoteQuietly(board: BoardDoc) {
+    ignorePush = true
+    try {
+      branchesStore.applyRemoteBoard(board)
+    } finally {
+      queueMicrotask(() => {
+        ignorePush = false
+      })
+    }
+  }
+
   function schedulePush(boardId: string) {
+    if (ignorePush) return
     if (pushTimer) clearTimeout(pushTimer)
     pushTimer = setTimeout(() => {
       void pushSharedBoard(boardId)
-    }, 700)
+    }, PUSH_DEBOUNCE_MS)
+  }
+
+  function notifyAccessClosed(name: string) {
+    push({
+      type: 'warning',
+      category: 'user',
+      title: 'Доступ закрыт',
+      message: `Вам закрыли доступ к доске "${name}"`,
+      detail: 'Доска больше не показывается в панели общего доступа.',
+      important: true,
+      toast: true,
+    })
+  }
+
+  function dropSharedMemberBoard(boardId: string, name: string, silent = false) {
+    const local = branchesStore.boards.find((board) => board.id === boardId)
+    if (!local || local.role !== 'member') return
+    const removed = branchesStore.deleteBoard(boardId)
+    if (!removed && branchesStore.boards.some((board) => board.id === boardId)) {
+      branchesStore.resetBoards()
+    }
+    seenMemberBoardIds.delete(boardId)
+    presenceUsers.value = []
+    if (!silent) notifyAccessClosed(name || local.name || 'Доска')
+  }
+
+  function dropMissingMemberBoards(list: SharedBoardSummary[]) {
+    const remoteIds = new Set(list.map((board) => board.id))
+    const locals = branchesStore.boards.filter(
+      (board) => board.shared && board.role === 'member'
+    )
+    for (const board of locals) {
+      if (remoteIds.has(board.id)) continue
+      dropSharedMemberBoard(board.id, board.name)
+    }
+  }
+
+  function upsertPresenceCursor(user: {
+    userId: string
+    name?: string
+    avatar?: string
+    x: number
+    y: number
+  }) {
+    const selfId = String(authStore.currentUser?.id || '')
+    if (!user.userId || user.userId === selfId) return
+    const next = presenceUsers.value.filter((item) => item.userId !== user.userId)
+    next.push({
+      userId: user.userId,
+      name: user.name || 'Участник',
+      avatar: user.avatar || '',
+      lastSeen: new Date().toISOString(),
+      cursorX: user.x,
+      cursorY: user.y,
+    })
+    presenceUsers.value = next
   }
 
   function notifyNewMemberBoards(list: SharedBoardSummary[]) {
@@ -145,6 +227,7 @@ export function useSharedBoardSync() {
         ownerId: board.ownerId || '',
         ownerName: board.ownerName || '',
       }))
+      dropMissingMemberBoards(sharedSummaries.value)
       notifyNewMemberBoards(sharedSummaries.value)
       return sharedSummaries.value
     } catch {
@@ -167,10 +250,16 @@ export function useSharedBoardSync() {
         warning('Не больше 5 досок - удалите одну, чтобы открыть общую')
         return false
       }
-      branchesStore.applyRemoteBoard(data.board)
+      applyRemoteQuietly(data.board)
       branchesStore.setActiveBoard(data.board.id)
       return true
-    } catch {
+    } catch (error) {
+      const status = (error as { statusCode?: number }).statusCode
+      const local = branchesStore.boards.find((board) => board.id === boardId)
+      if ((status === 403 || status === 404) && local?.role === 'member') {
+        dropSharedMemberBoard(boardId, local.name)
+        return false
+      }
       notifyError('Не удалось открыть доску')
       return false
     }
@@ -232,7 +321,7 @@ export function useSharedBoardSync() {
       })
       const existing = branchesStore.boards.find((board) => board.id === data.board.id)
       if (existing) {
-        branchesStore.applyRemoteBoard(data.board)
+        applyRemoteQuietly(data.board)
         branchesStore.setActiveBoard(data.board.id)
       } else {
         const added = branchesStore.upsertSharedBoard(data.board)
@@ -242,7 +331,7 @@ export function useSharedBoardSync() {
         }
         branchesStore.setActiveBoard(data.board.id)
       }
-      success(`Вы на доске «${data.board.name}»`)
+      success(`Вы на доске "${data.board.name}"`)
       return data.board
     } catch {
       notifyError('Код не найден или сервер недоступен')
@@ -284,7 +373,7 @@ export function useSharedBoardSync() {
       }
       const remoteBoard = err.data?.data?.board || err.data?.board
       if (err.statusCode === 409 && remoteBoard) {
-        branchesStore.applyRemoteBoard(remoteBoard)
+        applyRemoteQuietly(remoteBoard)
       }
     } finally {
       pushing = false
@@ -316,7 +405,7 @@ export function useSharedBoardSync() {
           { ...getBackendFetchOptions() }
         )
         if (!local && !branchesStore.canAddBoard()) continue
-        branchesStore.applyRemoteBoard(data.board)
+        applyRemoteQuietly(data.board)
       }
     } catch {
       // Keep local boards when shared sync is unavailable.
@@ -330,6 +419,7 @@ export function useSharedBoardSync() {
     const active = branchesStore.getActiveBoard()
     if (!active?.shared) {
       presenceUsers.value = []
+      disconnectLive()
       return
     }
 
@@ -346,11 +436,14 @@ export function useSharedBoardSync() {
         !Number.isFinite(remoteTime) ||
         remoteTime > localTime
       ) {
-        branchesStore.applyRemoteBoard(data.board)
+        applyRemoteQuietly(data.board)
       }
       await heartbeatPresence(active.id)
-    } catch {
-      // Keep editing when live pull fails.
+    } catch (error) {
+      const status = (error as { statusCode?: number }).statusCode
+      if (status === 403 || status === 404) {
+        dropSharedMemberBoard(active.id, active.name)
+      }
     } finally {
       pullActiveBusy = false
     }
@@ -381,6 +474,41 @@ export function useSharedBoardSync() {
     }
   }
 
+  async function listMembers(boardId: string) {
+    if (!canUseSharedBoards()) return [] as SharedBoardMember[]
+    try {
+      const data = await backendFetch<MembersResponse>(
+        getBackendUrl(`/api/boards/${boardId}/members`),
+        { ...getBackendFetchOptions() }
+      )
+      return (data.members || []).map((member) => ({
+        userId: member.userId,
+        role: member.role === 'owner' ? 'owner' : 'member',
+        name: member.name || 'Пользователь',
+        avatar: member.avatar || '',
+        joinedAt: member.joinedAt || '',
+      }))
+    } catch {
+      notifyError('Не удалось загрузить участников')
+      return []
+    }
+  }
+
+  async function removeMember(boardId: string, userId: string) {
+    if (!canUseSharedBoards()) return false
+    try {
+      await backendFetch(getBackendUrl(`/api/boards/${boardId}/members/${userId}`), {
+        method: 'DELETE',
+        ...getBackendFetchOptions(),
+      })
+      success('Доступ закрыт')
+      return true
+    } catch {
+      notifyError('Не удалось закрыть доступ этому человеку')
+      return false
+    }
+  }
+
   async function heartbeatPresence(boardId: string, cursor?: { x: number; y: number } | null) {
     if (!canUseSharedBoards()) return
     try {
@@ -398,6 +526,7 @@ export function useSharedBoardSync() {
           body,
         }
       )
+      if (sseActive) return
       const selfId = String(authStore.currentUser?.id || '')
       presenceUsers.value = (data.presence || [])
         .filter((user) => user.userId && user.userId !== selfId)
@@ -414,6 +543,18 @@ export function useSharedBoardSync() {
     }
   }
 
+  async function sendCursor(boardId: string, point: { x: number; y: number }) {
+    try {
+      await backendFetch(getBackendUrl(`/api/boards/${boardId}/cursor`), {
+        method: 'POST',
+        ...getBackendFetchOptions(),
+        body: { x: point.x, y: point.y },
+      })
+    } catch {
+      void heartbeatPresence(boardId, point)
+    }
+  }
+
   function reportCursor(point: { x: number; y: number }) {
     if (!canUseSharedBoards()) return
     const active = branchesStore.getActiveBoard()
@@ -425,21 +566,119 @@ export function useSharedBoardSync() {
       cursorTimer = null
       const board = branchesStore.getActiveBoard()
       if (!board?.shared || !latestCursor) return
-      void heartbeatPresence(board.id, latestCursor)
+      void sendCursor(board.id, latestCursor)
     }, CURSOR_SEND_MS)
+  }
+
+  function handleLiveMessage(boardId: string, eventName: string, payload: unknown) {
+    const data = payload as Record<string, unknown>
+    if (eventName === 'cursor') {
+      const x = Number(data.x)
+      const y = Number(data.y)
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return
+      upsertPresenceCursor({
+        userId: String(data.userId || ''),
+        name: String(data.name || ''),
+        avatar: String(data.avatar || ''),
+        x,
+        y,
+      })
+      return
+    }
+    if (eventName === 'board') {
+      const actorId = String(data.actorId || '')
+      const selfId = String(authStore.currentUser?.id || '')
+      if (actorId && actorId === selfId) return
+      const board = data.board as BoardDoc | undefined
+      if (board?.id === boardId) applyRemoteQuietly(board)
+      return
+    }
+    if (eventName === 'revoked' || eventName === 'closed') {
+      const targetUser = String(data.userId || '')
+      const selfId = String(authStore.currentUser?.id || '')
+      if (eventName === 'revoked' && targetUser && targetUser !== selfId) return
+      dropSharedMemberBoard(boardId, String(data.boardName || ''), false)
+    }
+  }
+
+  function disconnectLive() {
+    if (liveSource) {
+      liveSource.close()
+      liveSource = null
+    }
+    liveBoardId = ''
+    sseActive = false
+  }
+
+  function connectLive(boardId: string) {
+    if (!import.meta.client || !canUseSharedBoards()) return
+    if (liveBoardId === boardId && liveSource) return
+    disconnectLive()
+    liveBoardId = boardId
+    try {
+      const source = new EventSource(getBackendUrl(`/api/boards/${boardId}/live`))
+      liveSource = source
+      const onEvent = (event: MessageEvent) => {
+        sseActive = true
+        let payload: unknown = event.data
+        try {
+          payload = JSON.parse(String(event.data || '{}'))
+        } catch {
+          payload = {}
+        }
+        handleLiveMessage(boardId, event.type, payload)
+      }
+      source.addEventListener('hello', () => {
+        sseActive = true
+      })
+      source.addEventListener('cursor', onEvent)
+      source.addEventListener('board', onEvent)
+      source.addEventListener('revoked', onEvent)
+      source.addEventListener('closed', onEvent)
+      source.onerror = () => {
+        sseActive = false
+        if (liveSource === source) {
+          source.close()
+          liveSource = null
+          liveBoardId = ''
+        }
+      }
+    } catch {
+      sseActive = false
+    }
+  }
+
+  function restartLiveLoop() {
+    if (livePollTimer) {
+      clearInterval(livePollTimer)
+      livePollTimer = null
+    }
+    livePollTimer = setInterval(() => {
+      const active = branchesStore.getActiveBoard()
+      if (!active?.shared) {
+        disconnectLive()
+        presenceUsers.value = []
+        return
+      }
+      if (!liveSource) connectLive(active.id)
+      if (!sseActive) void pullActiveSharedBoard()
+      else void heartbeatPresence(active.id)
+    }, LIVE_POLL_MS)
+    const active = branchesStore.getActiveBoard()
+    if (active?.shared) connectLive(active.id)
   }
 
   function startLiveLoop() {
     if (livePollTimer) return
-    livePollTimer = setInterval(() => {
-      void pullActiveSharedBoard()
-    }, LIVE_POLL_MS)
+    restartLiveLoop()
   }
 
   function stopLiveLoop() {
-    if (!livePollTimer) return
-    clearInterval(livePollTimer)
-    livePollTimer = null
+    if (livePollTimer) {
+      clearInterval(livePollTimer)
+      livePollTimer = null
+    }
+    disconnectLive()
   }
 
   function start() {
@@ -454,8 +693,13 @@ export function useSharedBoardSync() {
     unsubscribers.push(
       branchesStore.$subscribe(() => {
         const active = branchesStore.getActiveBoard()
-        if (active?.shared) schedulePush(active.id)
-        else presenceUsers.value = []
+        if (active?.shared) {
+          schedulePush(active.id)
+          connectLive(active.id)
+        } else {
+          presenceUsers.value = []
+          disconnectLive()
+        }
       })
     )
   }
@@ -487,6 +731,8 @@ export function useSharedBoardSync() {
     shareBoard,
     joinBoard,
     stopSharing,
+    listMembers,
+    removeMember,
     pushSharedBoard,
     pullSharedBoards,
     pullActiveSharedBoard,

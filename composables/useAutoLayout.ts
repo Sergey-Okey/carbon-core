@@ -25,9 +25,15 @@ function snap(value: number, grid: number) {
 }
 
 function getNodeSize(node: Node) {
-  if (node.type === 'branch-node') return { width: 220, height: 88 }
-  if (node.type === 'milestone-node') return { width: 200, height: 84 }
-  return { width: 200, height: 84 }
+  const measured =
+    (node as Node & { measured?: { width?: number; height?: number }; dimensions?: { width?: number; height?: number } })
+      .measured ||
+    (node as Node & { dimensions?: { width?: number; height?: number } }).dimensions
+  const fallback =
+    node.type === 'branch-node' ? { width: 240, height: 96 } : { width: 220, height: 92 }
+  const width = Math.max(fallback.width, Number(measured?.width) || 0)
+  const height = Math.max(fallback.height, Number(measured?.height) || 0)
+  return { width, height }
 }
 
 function oppositeSide(side: HandleSide): HandleSide {
@@ -119,12 +125,16 @@ function boxesOverlap(a: LayoutBox, b: LayoutBox, gap: number) {
   )
 }
 
+function overlapAmount(aStart: number, aSize: number, bStart: number, bSize: number, gap: number) {
+  return Math.min(aStart + aSize + gap, bStart + bSize + gap) - Math.max(aStart, bStart)
+}
+
 function resolveNodeOverlaps(
   nodeIds: string[],
   byId: Map<string, Node>,
   gap: number,
   snapGrid: number,
-  crossAxis: 'x' | 'y' = 'y'
+  rankAxis: 'x' | 'y' = 'x'
 ) {
   const boxes: LayoutBox[] = nodeIds
     .map((id) => {
@@ -142,9 +152,9 @@ function resolveNodeOverlaps(
     .filter((box): box is LayoutBox => !!box)
 
   boxes.sort((a, b) =>
-    crossAxis === 'y'
-      ? a.y - b.y || a.x - b.x || a.id.localeCompare(b.id)
-      : a.x - b.x || a.y - b.y || a.id.localeCompare(b.id)
+    rankAxis === 'x'
+      ? a.x - b.x || a.y - b.y || a.id.localeCompare(b.id)
+      : a.y - b.y || a.x - b.x || a.id.localeCompare(b.id)
   )
 
   for (let pass = 0; pass < 24; pass++) {
@@ -155,7 +165,14 @@ function resolveNodeOverlaps(
         const b = boxes[j]
         if (!boxesOverlap(a, b, gap)) continue
 
-        if (crossAxis === 'y') {
+        const overlapX = overlapAmount(a.x, a.w, b.x, b.w, gap)
+        const overlapY = overlapAmount(a.y, a.h, b.y, b.h, gap)
+        const pushAlongRank = rankAxis === 'x' ? overlapY >= overlapX : overlapX >= overlapY
+
+        if (pushAlongRank) {
+          if (rankAxis === 'x') b.x = a.x + a.w + gap
+          else b.y = a.y + a.h + gap
+        } else if (rankAxis === 'x') {
           b.y = a.y + a.h + gap
         } else {
           b.x = a.x + a.w + gap
@@ -193,7 +210,7 @@ function layoutSingleNetwork(
   const { edgeGap, nodeSep, snapGrid } = options
   const flow = flowFromDirection(direction)
   const horizontal = flow === 'left' || flow === 'right'
-  const crossAxis: 'x' | 'y' = horizontal ? 'y' : 'x'
+  const rankAxis: 'x' | 'y' = horizontal ? 'x' : 'y'
 
   const branchNode =
     byId.get(network.branchId) ||
@@ -201,14 +218,17 @@ function layoutSingleNetwork(
 
   if (!branchNode) return flow
 
+  const sample = getNodeSize(branchNode)
+  const rankGap = Math.max(48, edgeGap, Math.round(sample.width * 0.28))
+
   const graph = new dagre.graphlib.Graph()
   graph.setDefaultEdgeLabel(() => ({}))
   graph.setGraph({
     rankdir: direction,
     align: 'UL',
-    nodesep: Math.max(8, nodeSep),
-    ranksep: Math.max(12, edgeGap),
-    edgesep: Math.max(6, Math.round(nodeSep * 0.5)),
+    nodesep: Math.max(16, nodeSep),
+    ranksep: rankGap,
+    edgesep: Math.max(8, Math.round(nodeSep * 0.5)),
     marginx: 0,
     marginy: 0,
   })
@@ -238,7 +258,7 @@ function layoutSingleNetwork(
     }
   })
 
-  resolveNodeOverlaps(network.nodeIds, byId, Math.max(4, nodeSep * 0.5), snapGrid, crossAxis)
+  resolveNodeOverlaps(network.nodeIds, byId, rankGap, snapGrid, rankAxis)
 
   const bounds = getComponentBounds(network.nodeIds, byId)
   if (Number.isFinite(bounds.minX)) {
@@ -299,9 +319,9 @@ export function useAutoLayout() {
     if (nodes.length === 0) return { nodes: [], edges }
 
     const snapGrid = options.snapGrid || 4
-    const nodeSep = options.nodeSep || 16
-    const edgeGap = options.edgeGap || options.rankSep || 28
-    const componentGap = options.componentGap || 24
+    const nodeSep = options.nodeSep || 40
+    const edgeGap = options.edgeGap || options.rankSep || 96
+    const componentGap = options.componentGap || 48
     const marginX = options.marginX || 16
     const marginY = options.marginY || 16
     const flow = flowFromDirection(direction)
@@ -322,14 +342,6 @@ export function useAutoLayout() {
     })
 
     packNetworks(networks, byId, marginX, marginY, componentGap, snapGrid)
-
-    resolveNodeOverlaps(
-      layoutedNodes.map((node) => node.id),
-      byId,
-      nodeSep,
-      snapGrid,
-      direction === 'TB' ? 'x' : 'y'
-    )
 
     const { sourceSide, targetSide } = forcedFlowPorts(flow)
     const syncedEdges = validEdges.map((edge) => ({

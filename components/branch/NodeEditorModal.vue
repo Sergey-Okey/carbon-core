@@ -299,29 +299,21 @@ function handleQuickTask(data: TaskFormData) {
 
 .visual-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 1px max-content;
+  grid-template-columns: minmax(0, 1fr) max-content;
   align-items: start;
   column-gap: var(--space-4);
   min-width: 0;
 
-  > :first-child,
+  > :first-child {
+    min-width: 0;
+    padding-inline-end: var(--space-4);
+    border-inline-end: 1px solid var(--ui-border-color);
+  }
+
   > :last-child {
     min-width: 0;
-  }
-
-  > :last-child {
-    grid-column: 3;
     width: max-content;
     max-width: 100%;
-  }
-
-  &::after {
-    content: '';
-    grid-column: 2;
-    grid-row: 1;
-    align-self: stretch;
-    width: 1px;
-    background: var(--ui-border-color);
   }
 }
 
@@ -343,21 +335,18 @@ function handleQuickTask(data: TaskFormData) {
 
   .visual-row {
     grid-template-columns: 1fr;
-    grid-template-rows: auto 1px auto;
     row-gap: var(--space-4);
 
-    > :last-child {
-      grid-column: 1;
-      grid-row: 3;
-      width: auto;
-      max-width: 100%;
+    > :first-child {
+      padding-inline-end: 0;
+      padding-bottom: var(--space-4);
+      border-inline-end: 0;
+      border-bottom: 1px solid var(--ui-border-color);
     }
 
-    &::after {
-      grid-column: 1;
-      grid-row: 2;
+    > :last-child {
       width: auto;
-      height: 1px;
+      max-width: 100%;
     }
   }
 

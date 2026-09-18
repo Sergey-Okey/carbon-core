@@ -132,6 +132,8 @@
         :search-active-id="boardSearchActiveId"
         :can-move-milestone="canMoveSelectedMilestone"
         :move-branch-options="moveBranchOptions"
+        :can-move-board="canMoveSelectedBranch"
+        :move-board-options="moveBoardOptions"
         @fit-view="fitBoardView"
         @align-layout="alignLayoutSmart"
         @export-png="exportBoardPng"
@@ -142,6 +144,7 @@
         @add-branch="openAddBranchModal"
         @add-milestone="addMilestoneToSelectedBranch"
         @move-milestone="moveSelectedMilestone"
+        @move-branch-board="moveSelectedBranchToBoard"
         @delete-selected="deleteSelected"
         @undo="undo"
         @redo="redo"
@@ -189,25 +192,7 @@
       @delete="handleDeleteBranch"
     />
 
-    <div
-      v-if="remoteCursors.length"
-      class="presence-layer"
-      aria-hidden="true"
-      :style="presenceLayerStyle"
-    >
-      <div
-        v-for="user in remoteCursors"
-        :key="user.userId"
-        class="presence-cursor"
-        :style="{
-          transform: `translate(${user.cursorX}px, ${user.cursorY}px)`,
-          '--presence-color': presenceColor(user.userId),
-        }"
-      >
-        <span class="presence-cursor__pointer" />
-        <span class="presence-cursor__label">{{ user.name }}</span>
-      </div>
-    </div>
+    <BoardPresenceLayer />
   </div>
 </template>
 
@@ -459,6 +444,7 @@ const canMoveSelectedMilestone = computed(
     selectedControlType.value === 'milestone' &&
     branchesStore.branches.filter((branch) => !branch.detached).length > 1
 )
+const canMoveSelectedBranch = computed(() => selectedControlType.value === 'branch')
 const moveBranchOptions = computed(() =>
   branchesStore.branches
     .filter(
@@ -469,6 +455,15 @@ const moveBranchOptions = computed(() =>
       label: branch.displayName,
       value: branch.id,
       color: branch.markerColor || branch.backgroundColor,
+    }))
+)
+const moveBoardOptions = computed(() =>
+  branchesStore.boards
+    .filter((board) => board.id !== branchesStore.activeBoardId)
+    .map((board) => ({
+      label: board.name,
+      value: board.id,
+      color: board.markerColor,
     }))
 )
 
@@ -505,7 +500,25 @@ function moveSelectedMilestone(branchId: string) {
   if (!branch) return
   branchesStore.moveMilestoneToBranch(selectedNodeId.value, branchId)
   saveToHistory()
-  success(`Этап перенесён в «${branch.displayName}»`)
+  success(`Этап перенесен в "${branch.displayName}"`)
+}
+
+function moveSelectedBranchToBoard(boardId: string) {
+  if (!selectedNodeId.value || selectedControlType.value !== 'branch') return
+  const target = branchesStore.boards.find((board) => board.id === boardId)
+  if (!target) return
+  const source = branchesStore.getActiveBoard()
+  const ok = branchesStore.moveBranchToBoard(selectedNodeId.value, boardId)
+  if (!ok) {
+    warning('Не удалось перенести ветку')
+    return
+  }
+  selectedNodeId.value = null
+  setNodesSelected([])
+  saveToHistory()
+  success(`Ветка перенесена на доску "${target.name}"`)
+  if (source?.shared) void sharedSync.pushSharedBoard(source.id)
+  if (target.shared) void sharedSync.pushSharedBoard(target.id)
 }
 const selectedNodeIds = computed(() => {
   const fromNodes = nodes.value.filter((node) => node.selected).map((node) => node.id)
@@ -883,9 +896,9 @@ function alignLayoutSmart() {
 
   const density = {
     // Dagre defaults tuned denser for board cards.
-    compact: { nodeSep: 18, rankSep: 36, componentGap: 20 },
-    normal: { nodeSep: 28, rankSep: 48, componentGap: 28 },
-    wide: { nodeSep: 40, rankSep: 64, componentGap: 36 },
+    compact: { nodeSep: 28, rankSep: 72, componentGap: 36 },
+    normal: { nodeSep: 40, rankSep: 96, componentGap: 48 },
+    wide: { nodeSep: 56, rankSep: 128, componentGap: 64 },
   }[settingsStore.boardLayoutDensity]
 
   isAutoLayoutAnimating.value = true
@@ -896,7 +909,10 @@ function alignLayoutSmart() {
     (edge) => nodeIds.has(edge.source) && nodeIds.has(edge.target)
   )
   const { nodes: layoutedNodes, edges: syncedEdges } = applyNetworkLayout(
-    nodes.value,
+    nodes.value.map((node) => ({
+      ...node,
+      measured: node.measured || (node as Node & { dimensions?: { width: number; height: number } }).dimensions,
+    })),
     layoutEdges,
     'LR',
     {
@@ -1065,6 +1081,12 @@ function addMilestoneToSelectedBranch(sourceNodeId?: string) {
     selectedNodeId.value = sourceNodeId
     selectedEdgeId.value = null
     selectedEdge.value = null
+  } else if (
+    selectedControlType.value !== 'branch' &&
+    selectedControlType.value !== 'milestone' &&
+    branchesStore.lastTouchedBranchId
+  ) {
+    selectedNodeId.value = branchesStore.lastTouchedBranchId
   }
 
   openMilestoneCreator()
@@ -1074,7 +1096,7 @@ function handleCreateMilestone(data: Partial<Milestone>) {
   const selection =
     selectedControlType.value === 'branch' || selectedControlType.value === 'milestone'
       ? selectedNodeId.value
-      : null
+      : branchesStore.lastTouchedBranchId || null
 
   const newMilestone = selection
     ? branchesStore.createMilestoneFromSource(selection, data)
@@ -1211,33 +1233,6 @@ function onPaneClick() {
   selectedEdge.value = null
   setNodesSelected([])
 }
-
-const PRESENCE_COLORS = ['#ef4444', '#22c55e', '#3b82f6', '#f59e0b', '#a855f7', '#14b8a6']
-
-function presenceColor(userId: string) {
-  let hash = 0
-  for (let i = 0; i < userId.length; i += 1) {
-    hash = (hash * 31 + userId.charCodeAt(i)) >>> 0
-  }
-  return PRESENCE_COLORS[hash % PRESENCE_COLORS.length]
-}
-
-const remoteCursors = computed(() =>
-  sharedSync.presenceUsers.value.filter(
-    (user) =>
-      typeof user.cursorX === 'number' &&
-      typeof user.cursorY === 'number' &&
-      Number.isFinite(user.cursorX) &&
-      Number.isFinite(user.cursorY)
-  )
-)
-
-const presenceLayerStyle = computed(() => {
-  const { x, y, zoom } = viewport.value
-  return {
-    transform: `translate(${x}px, ${y}px) scale(${zoom})`,
-  }
-})
 
 function onBoardPointerMove(event: PointerEvent) {
   if (event.pointerType === 'touch') return
@@ -1403,53 +1398,6 @@ watch(
     border-radius: 0;
     overflow: hidden;
   }
-}
-
-.presence-layer {
-  position: absolute;
-  inset: 0;
-  z-index: 40;
-  overflow: visible;
-  pointer-events: none;
-  transform-origin: 0 0;
-}
-
-.presence-cursor {
-  position: absolute;
-  top: 0;
-  left: 0;
-  z-index: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  will-change: transform;
-}
-
-.presence-cursor__pointer {
-  width: 12px;
-  height: 12px;
-  border: 2px solid #fff;
-  border-radius: 2px 10px 10px 10px;
-  background: var(--presence-color, var(--color-accent));
-  box-shadow: 0 1px 4px color-mix(in srgb, #000 28%, transparent);
-  transform: rotate(-12deg);
-}
-
-.presence-cursor__label {
-  max-width: 120px;
-  margin-left: 10px;
-  padding: 2px 6px;
-  overflow: hidden;
-  border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--presence-color, var(--color-accent)) 88%, #111);
-  color: #fff;
-  font-size: 10px;
-  font-weight: var(--weight-medium);
-  line-height: 1.2;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  box-shadow: 0 1px 3px color-mix(in srgb, #000 22%, transparent);
 }
 
 :deep(.vue-flow) {

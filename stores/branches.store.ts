@@ -812,6 +812,111 @@ export const useBranchesStore = defineStore(
       normalizeBoard()
     }
 
+    function cloneBoardValue<T>(value: T): T {
+      return JSON.parse(JSON.stringify(value)) as T
+    }
+
+    function moveBranchToBoard(branchId: string, targetBoardId: string) {
+      if (!branchId || !targetBoardId || targetBoardId === activeBoardId.value) return false
+      flushActiveBoard()
+      const sourceBoard = getActiveBoard()
+      const targetBoard = boards.value.find((item) => item.id === targetBoardId)
+      const branch = branches.value.find((item) => item.id === branchId)
+      if (!sourceBoard || !targetBoard || !branch || branch.detached) return false
+
+      const currentEdges = edges.value as Edge[]
+      const milestoneById = new Map<string, { host: Branch; milestone: Milestone }>()
+      branches.value.forEach((item) => {
+        item.milestones.forEach((milestone) => {
+          milestoneById.set(milestone.id, { host: item, milestone })
+        })
+      })
+
+      const nodeIds = new Set<string>([branch.id, ...branch.milestones.map((item) => item.id)])
+      let growing = true
+      while (growing) {
+        growing = false
+        currentEdges.forEach((edge) => {
+          const hasSource = nodeIds.has(edge.source)
+          const hasTarget = nodeIds.has(edge.target)
+          if (hasSource === hasTarget) return
+          const other = hasSource ? edge.target : edge.source
+          if (!milestoneById.has(other) || nodeIds.has(other)) return
+          nodeIds.add(other)
+          growing = true
+        })
+      }
+
+      const stolen: Milestone[] = []
+      const stolenIds = new Set<string>()
+      nodeIds.forEach((id) => {
+        if (id === branch.id) return
+        const found = milestoneById.get(id)
+        if (!found || stolenIds.has(id)) return
+        stolen.push(cloneBoardValue(found.milestone))
+        stolenIds.add(id)
+        found.host.milestones = found.host.milestones.filter((item) => item.id !== id)
+      })
+
+      branches.value = branches.value.filter(
+        (item) => item.id === branchId || !item.detached || item.milestones.length > 0
+      )
+
+      const movingEdges = currentEdges.filter(
+        (edge) => nodeIds.has(edge.source) && nodeIds.has(edge.target)
+      )
+      const leftoverEdges = currentEdges.filter(
+        (edge) => !nodeIds.has(edge.source) && !nodeIds.has(edge.target)
+      )
+
+      const movedBranch = cloneBoardValue({ ...branch, milestones: stolen })
+      const targetBranches = (targetBoard.branches || []) as Branch[]
+      let minX = movedBranch.position?.x ?? 0
+      let minY = movedBranch.position?.y ?? 0
+      movedBranch.milestones.forEach((milestone) => {
+        minX = Math.min(minX, milestone.position?.x ?? minX)
+        minY = Math.min(minY, milestone.position?.y ?? minY)
+      })
+      let destY = 80
+      targetBranches.forEach((item) => {
+        destY = Math.max(destY, item.position?.y ?? destY)
+        item.milestones.forEach((milestone) => {
+          destY = Math.max(destY, milestone.position?.y ?? destY)
+        })
+      })
+      const dx = 80 - minX
+      const dy = destY + 200 - minY
+      movedBranch.position = {
+        x: (movedBranch.position?.x ?? 0) + dx,
+        y: (movedBranch.position?.y ?? 0) + dy,
+      }
+      movedBranch.milestones = movedBranch.milestones.map((milestone) => ({
+        ...milestone,
+        position: {
+          x: (milestone.position?.x ?? 0) + dx,
+          y: (milestone.position?.y ?? 0) + dy,
+        },
+      }))
+
+      branches.value = branches.value.filter((item) => item.id !== branchId)
+      edges.value = leftoverEdges
+      sourceBoard.branches = branches.value
+      sourceBoard.edges = leftoverEdges as unknown[]
+      if (lastTouchedBranchId.value === branchId) {
+        lastTouchedBranchId.value =
+          branches.value.find((item) => !item.detached)?.id || branches.value.at(-1)?.id || ''
+      }
+
+      const now = new Date().toISOString()
+      targetBoard.branches = [...targetBranches, movedBranch]
+      targetBoard.edges = [...((targetBoard.edges as Edge[]) || []), ...movingEdges]
+      targetBoard.updatedAt = now
+      sourceBoard.updatedAt = now
+      normalizeBoard()
+      graphRevision.value += 1
+      return true
+    }
+
     function addMilestoneWithoutEdge(
       branchId: BranchId | null,
       name: string,
@@ -1187,6 +1292,7 @@ export const useBranchesStore = defineStore(
       getActiveBoard,
       addBranch,
       deleteBranch,
+      moveBranchToBoard,
       addMilestone,
       addMilestoneWithoutEdge,
       createMilestoneFromSource,

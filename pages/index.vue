@@ -164,6 +164,13 @@ function openTaskEditor(task: Task) {
 }
 
 watch(
+  () => uiStore.activeNav,
+  (nav) => {
+    if (nav === 'tasks') tasksStore.pruneExpiredTasks()
+  }
+)
+
+watch(
   () => uiStore.pendingNavTarget,
   (target) => {
     if (!target || target.kind !== 'task') return

@@ -43,6 +43,7 @@ defineProps<{
 }
 
 .field-control {
+  width: 100%;
   min-width: 0;
 }
 
