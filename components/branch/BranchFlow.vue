@@ -896,7 +896,7 @@ function alignLayoutSmart() {
 
   const density = {
     // Dagre defaults tuned denser for board cards.
-    compact: { nodeSep: 28, rankSep: 72, componentGap: 36 },
+    compact: { nodeSep: 28, rankSep: 72, componentGap: 40 },
     normal: { nodeSep: 40, rankSep: 96, componentGap: 48 },
     wide: { nodeSep: 56, rankSep: 128, componentGap: 64 },
   }[settingsStore.boardLayoutDensity]
@@ -918,7 +918,7 @@ function alignLayoutSmart() {
     {
       rankSep: density.rankSep,
       nodeSep: density.nodeSep,
-      marginX: Math.max(12, Math.min(40, uiStore.panelWidth * 0.18 + 8)),
+      marginX: Math.max(16, Math.min(40, uiStore.panelWidth * 0.18 + 8)),
       marginY: 16,
       snapGrid: 4,
       edgeGap: density.rankSep,
@@ -1258,7 +1258,6 @@ function onNodeDragStop({
       branchesStore.updateMilestone(item.id, { position: item.position })
     }
   }
-  branchesStore.refreshEdgePortsFromPositions()
   syncNodesAndEdges()
   saveToHistory()
 }

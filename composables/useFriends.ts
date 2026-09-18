@@ -24,7 +24,7 @@ type FriendsResponse = {
 
 type SearchResponse = { users: PublicUser[] }
 
-const LIST_POLL_MS = 8_000
+const LIST_POLL_MS = 3_000
 
 const friends = ref<FriendshipItem[]>([])
 const pending = ref<FriendshipItem[]>([])
@@ -102,11 +102,13 @@ export function useFriends() {
       const alreadyInInbox = notificationHistory.value.some(
         (item) => item.actionKind === 'accept-friend' && item.actionId === request.id
       )
-      seenRequestIds.add(request.id)
-      if (alreadyInInbox) continue
+      if (alreadyInInbox) {
+        seenRequestIds.add(request.id)
+        continue
+      }
 
       const name = request.user.name || 'Пользователь'
-      push({
+      const noticeId = push({
         type: 'info',
         category: 'user',
         title: 'Запрос в друзья',
@@ -124,7 +126,12 @@ export function useFriends() {
           },
         },
       })
+      if (noticeId) seenRequestIds.add(request.id)
     }
+  }
+
+  function forgetSeenFriendRequests() {
+    seenRequestIds.clear()
   }
 
   async function refresh(opts?: { silent?: boolean }) {
@@ -303,5 +310,6 @@ export function useFriends() {
     inviteToBoard,
     start,
     stop,
+    forgetSeenFriendRequests,
   }
 }

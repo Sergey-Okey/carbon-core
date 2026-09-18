@@ -1019,6 +1019,10 @@ async function resetAllData() {
   .settings {
     overflow-x: hidden;
     overflow-y: auto;
+    padding-block-end: var(
+      --app-main-pad-bottom,
+      calc(var(--space-12) + var(--space-10) + env(safe-area-inset-bottom, 0px))
+    );
   }
 
   .settings-bento {

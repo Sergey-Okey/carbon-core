@@ -196,13 +196,18 @@ const {
   notificationHistory,
   unreadCount,
   removeHistoryItem,
-  clearNotificationHistory,
+  clearNotificationHistory: clearInbox,
   markAllRead,
   markRead,
 } = useNotification()
 const friendsApi = useFriends()
 const sharedSync = useSharedBoardSync()
 const uiStore = useUIStore()
+
+function clearNotificationHistory() {
+  clearInbox()
+  friendsApi.forgetSeenFriendRequests()
+}
 
 const props = defineProps<{
   open: boolean

@@ -114,28 +114,11 @@ let savedRange: Range | null = null
 function paint(source: string) {
   const surface = surfaceRef.value
   if (!surface) return
-  const html = noteToHtml(source)
-  surface.innerHTML = html || ''
+  surface.innerHTML = noteToHtml(source) || ''
 }
 
-function currentList(): HTMLElement | null {
-  const node = window.getSelection()?.anchorNode
-  const el = node instanceof HTMLElement ? node : node?.parentElement
-  return el?.closest('ul, ol') || null
-}
-
-function syncStates() {
-  try {
-    states.bold = document.queryCommandState('bold')
-    states.italic = document.queryCommandState('italic')
-  } catch {
-    states.bold = false
-    states.italic = false
-  }
-  const list = currentList()
-  states.ol = list?.tagName === 'OL'
-  states.ul = list?.tagName === 'UL' && list.getAttribute('data-note') !== 'check'
-  states.check = list?.getAttribute('data-note') === 'check'
+function focusSurface() {
+  surfaceRef.value?.focus({ preventScroll: true })
 }
 
 function captureSelection() {
@@ -163,6 +146,49 @@ function restoreSelection() {
   if (!selection) return
   selection.removeAllRanges()
   selection.addRange(savedRange)
+}
+
+function activeRange(): Range | null {
+  restoreSelection()
+  const selection = window.getSelection()
+  if (!selection || selection.rangeCount === 0) return null
+  const range = selection.getRangeAt(0)
+  const surface = surfaceRef.value
+  if (!surface || !surface.contains(range.commonAncestorContainer)) return null
+  return range
+}
+
+function nodeElement(node: Node | null): HTMLElement | null {
+  if (!node) return null
+  return node instanceof HTMLElement ? node : node.parentElement
+}
+
+function currentList(): HTMLElement | null {
+  return nodeElement(window.getSelection()?.anchorNode)?.closest('ul, ol') || null
+}
+
+function markAncestor(tag: 'strong' | 'em'): HTMLElement | null {
+  const surface = surfaceRef.value
+  const el = nodeElement(window.getSelection()?.anchorNode)
+  if (!surface || !el || !surface.contains(el)) return null
+  const found = el.closest(tag)
+  return found instanceof HTMLElement && surface.contains(found) ? found : null
+}
+
+function unwrapElement(el: HTMLElement) {
+  const parent = el.parentNode
+  if (!parent) return
+  while (el.firstChild) parent.insertBefore(el.firstChild, el)
+  parent.removeChild(el)
+}
+
+function syncStates() {
+  states.bold = !!markAncestor('strong') || !!nodeElement(window.getSelection()?.anchorNode)?.closest('b')
+  states.italic = !!markAncestor('em') || !!nodeElement(window.getSelection()?.anchorNode)?.closest('i')
+  const list = currentList()
+  states.ol = list?.tagName === 'OL'
+  states.ul = list?.tagName === 'UL' && list.getAttribute('data-note') !== 'check'
+  states.check = list?.getAttribute('data-note') === 'check'
 }
 
 function emitNote() {
@@ -199,25 +225,51 @@ function onBlur() {
   emitNote()
 }
 
-function focusSurface() {
-  surfaceRef.value?.focus({ preventScroll: true })
+function placeCaretIn(node: Node, atEnd = true) {
+  const selection = window.getSelection()
+  if (!selection) return
+  const range = document.createRange()
+  range.selectNodeContents(node)
+  range.collapse(!atEnd)
+  selection.removeAllRanges()
+  selection.addRange(range)
+  savedRange = range.cloneRange()
 }
 
-function run(command: 'bold' | 'italic' | 'ul' | 'ol') {
-  captureSelection()
+function toggleInline(tag: 'strong' | 'em') {
   focusSurface()
-  restoreSelection()
-  const map = {
-    bold: 'bold',
-    italic: 'italic',
-    ul: 'insertUnorderedList',
-    ol: 'insertOrderedList',
-  } as const
-  document.execCommand(map[command])
-  if (command === 'ul' || command === 'ol') {
-    const list = currentList()
-    if (list) list.removeAttribute('data-note')
-    unwrapChecks(list)
+  const range = activeRange()
+  const surface = surfaceRef.value
+  if (!surface || !range) return
+
+  const existing =
+    nodeElement(range.commonAncestorContainer)?.closest(tag) ||
+    nodeElement(range.commonAncestorContainer)?.closest(tag === 'strong' ? 'b' : 'i')
+  if (existing instanceof HTMLElement && surface.contains(existing)) {
+    unwrapElement(existing)
+    emitNote()
+    return
+  }
+
+  if (range.collapsed) {
+    const mark = document.createElement(tag)
+    mark.appendChild(document.createTextNode('\u200b'))
+    range.insertNode(mark)
+    placeCaretIn(mark, true)
+    emitNote()
+    return
+  }
+
+  try {
+    const mark = document.createElement(tag)
+    range.surroundContents(mark)
+    placeCaretIn(mark, true)
+  } catch {
+    const contents = range.extractContents()
+    const mark = document.createElement(tag)
+    mark.appendChild(contents)
+    range.insertNode(mark)
+    placeCaretIn(mark, true)
   }
   emitNote()
 }
@@ -229,22 +281,9 @@ function unwrapChecks(list: HTMLElement | null) {
   })
 }
 
-function toggleChecklist() {
-  captureSelection()
-  focusSurface()
-  restoreSelection()
-  const list = currentList()
-  if (list?.getAttribute('data-note') === 'check') {
-    list.removeAttribute('data-note')
-    unwrapChecks(list)
-    emitNote()
-    return
-  }
-  if (!list) document.execCommand('insertUnorderedList')
-  const next = currentList()
-  if (!next) return
-  next.setAttribute('data-note', 'check')
-  next.querySelectorAll('li').forEach((item) => {
+function decorateChecks(list: HTMLElement) {
+  list.querySelectorAll(':scope > li').forEach((item) => {
+    if (!(item instanceof HTMLElement)) return
     if (!item.querySelector('.note-check')) {
       item.insertAdjacentHTML(
         'afterbegin',
@@ -253,7 +292,112 @@ function toggleChecklist() {
     }
     if (!item.hasAttribute('data-checked')) item.setAttribute('data-checked', 'false')
   })
+}
+
+function unwrapList(list: HTMLElement) {
+  const parent = list.parentNode
+  if (!parent) return
+  const items = [...list.children].filter(
+    (child) => child instanceof HTMLElement && child.tagName === 'LI'
+  ) as HTMLElement[]
+  items.forEach((li) => {
+    const p = document.createElement('p')
+    ;[...li.childNodes].forEach((node) => {
+      if (node instanceof HTMLElement && node.classList.contains('note-check')) return
+      if (node instanceof HTMLElement && (node.tagName === 'UL' || node.tagName === 'OL')) return
+      p.appendChild(node)
+    })
+    if (!p.childNodes.length) p.appendChild(document.createElement('br'))
+    parent.insertBefore(p, list)
+  })
+  list.remove()
+}
+
+function currentBlock(): HTMLElement | null {
+  const surface = surfaceRef.value
+  const el = nodeElement(window.getSelection()?.anchorNode)
+  if (!surface || !el || !surface.contains(el)) return null
+  return el.closest('p, li, div') as HTMLElement | null
+}
+
+function ensureEditableBlock() {
+  const surface = surfaceRef.value
+  if (!surface) return null
+  if (!surface.childNodes.length) {
+    const p = document.createElement('p')
+    p.appendChild(document.createElement('br'))
+    surface.appendChild(p)
+    placeCaretIn(p, false)
+    return p
+  }
+  return currentBlock()
+}
+
+function toggleList(kind: 'ul' | 'ol' | 'check') {
+  focusSurface()
+  restoreSelection()
+  const surface = surfaceRef.value
+  if (!surface) return
+
+  const list = currentList()
+  const sameUl = kind === 'ul' && list?.tagName === 'UL' && list.getAttribute('data-note') !== 'check'
+  const sameOl = kind === 'ol' && list?.tagName === 'OL'
+  const sameCheck = kind === 'check' && list?.getAttribute('data-note') === 'check'
+
+  if (sameUl || sameOl || sameCheck) {
+    if (list) unwrapList(list)
+    emitNote()
+    return
+  }
+
+  if (list) {
+    const next = document.createElement(kind === 'ol' ? 'ol' : 'ul')
+    if (kind === 'check') next.setAttribute('data-note', 'check')
+    while (list.firstChild) next.appendChild(list.firstChild)
+    list.replaceWith(next)
+    if (kind === 'check') decorateChecks(next)
+    else unwrapChecks(next)
+    placeCaretIn(next.querySelector('li') || next, true)
+    emitNote()
+    return
+  }
+
+  const block = ensureEditableBlock()
+  if (!block || block === surface) return
+
+  const next = document.createElement(kind === 'ol' ? 'ol' : 'ul')
+  if (kind === 'check') next.setAttribute('data-note', 'check')
+  const li = document.createElement('li')
+  if (block.tagName === 'LI') {
+    while (block.firstChild) li.appendChild(block.firstChild)
+    const parentList = block.parentElement
+    parentList?.replaceWith(next)
+    next.appendChild(li)
+  } else {
+    while (block.firstChild) li.appendChild(block.firstChild)
+    if (!li.childNodes.length) li.appendChild(document.createElement('br'))
+    next.appendChild(li)
+    block.replaceWith(next)
+  }
+  if (kind === 'check') decorateChecks(next)
+  placeCaretIn(li, true)
   emitNote()
+}
+
+function run(command: 'bold' | 'italic' | 'ul' | 'ol') {
+  if (command === 'bold') {
+    toggleInline('strong')
+    return
+  }
+  if (command === 'italic') {
+    toggleInline('em')
+    return
+  }
+  toggleList(command)
+}
+
+function toggleChecklist() {
+  toggleList('check')
 }
 
 function onClick(event: MouseEvent) {
@@ -270,10 +414,26 @@ function onClick(event: MouseEvent) {
   emitNote()
 }
 
+function insertPlainText(text: string) {
+  const range = activeRange()
+  if (!range) return
+  range.deleteContents()
+  const node = document.createTextNode(text)
+  range.insertNode(node)
+  range.setStartAfter(node)
+  range.collapse(true)
+  const selection = window.getSelection()
+  selection?.removeAllRanges()
+  selection?.addRange(range)
+  savedRange = range.cloneRange()
+}
+
 function onKeydown(event: KeyboardEvent) {
   if (event.key === 'Tab') {
     event.preventDefault()
-    document.execCommand(event.shiftKey ? 'outdent' : 'indent')
+    focusSurface()
+    restoreSelection()
+    insertPlainText('  ')
     emitNote()
     return
   }
@@ -290,8 +450,9 @@ function onKeydown(event: KeyboardEvent) {
 
 function onPaste(event: ClipboardEvent) {
   event.preventDefault()
-  const text = event.clipboardData?.getData('text/plain') || ''
-  document.execCommand('insertText', false, text)
+  focusSurface()
+  restoreSelection()
+  insertPlainText(event.clipboardData?.getData('text/plain') || '')
   emitNote()
 }
 
