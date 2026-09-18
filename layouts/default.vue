@@ -66,7 +66,7 @@ const isBoardLayout = computed(
 
   @include desktop {
     flex-direction: row;
-    padding-block: var(--space-1) var(--space-3);
+    padding-block: var(--space-1) 0;
     padding-inline: var(--space-3);
     gap: var(--space-3);
   }
@@ -179,11 +179,11 @@ const isBoardLayout = computed(
   }
 
   @include desktop {
-    padding-block: var(--space-5);
+    padding-block: var(--space-5) var(--space-3);
     padding-inline: var(--space-4) var(--space-3);
 
     html.compact-ui & {
-      padding: var(--space-4) var(--space-2) var(--space-4) var(--space-3);
+      padding: var(--space-4) var(--space-2) var(--space-3) var(--space-3);
     }
   }
 

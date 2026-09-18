@@ -11,6 +11,8 @@
 </template>
 
 <script setup lang="ts">
+definePageMeta({ layout: false })
+
 useSeoMeta({
   title: '403 — Доступ ограничен',
   description: 'У текущего профиля нет доступа к этому разделу.',

@@ -524,7 +524,41 @@ export const useBranchesStore = defineStore(
 
     function collectBranchMilestoneIds(branchId: string): Set<string> {
       graphRevision.value
-      return collectRelatedMilestoneIds(branchId)
+      const milestoneIds = new Set(
+        getAllMilestones().map((milestone) => milestone.id)
+      )
+      const otherBranchIds = new Set(
+        branches.value.map((branch) => branch.id).filter((id) => id !== branchId)
+      )
+      const visitedNodes = new Set<string>([branchId])
+      const visitedMilestones = new Set<string>()
+      const queue = [branchId]
+      const normalizedEdges: Edge[] = (edges.value as Edge[]).map((edge) =>
+        normalizeEdgePorts(edge)
+      )
+
+      while (queue.length) {
+        const currentId = queue.shift()!
+
+        for (const edge of normalizedEdges) {
+          const nextId =
+            edge.source === currentId
+              ? edge.target
+              : edge.target === currentId
+                ? edge.source
+                : null
+
+          if (!nextId || visitedNodes.has(nextId)) continue
+          // Do not walk through other branch nodes — only this branch and its stage chain.
+          if (otherBranchIds.has(nextId)) continue
+
+          visitedNodes.add(nextId)
+          if (milestoneIds.has(nextId)) visitedMilestones.add(nextId)
+          queue.push(nextId)
+        }
+      }
+
+      return visitedMilestones
     }
 
     function findBranchByMilestone(milestoneId: string): Branch | undefined {
@@ -540,15 +574,14 @@ export const useBranchesStore = defineStore(
       const reachableMilestones = getAllMilestones().filter((milestone) =>
         reachableMilestoneIds.has(milestone.id)
       )
-      const milestoneTaskIds = new Set(reachableMilestones.flatMap((milestone) => milestone.taskIds))
+      const milestoneTaskIds = new Set(
+        reachableMilestones.flatMap((milestone) => milestone.taskIds)
+      )
       if (!branch.directTaskIds) {
         branch.directTaskIds = (branch.taskIds || []).filter((id) => !milestoneTaskIds.has(id))
       }
-      const ids = new Set<string>(branch.directTaskIds)
-      reachableMilestones.forEach((milestone) => {
-        milestone.taskIds.forEach((id) => ids.add(id))
-      })
-      return [...ids]
+      // Count only tasks on stages linked to this branch on the board (and between stages).
+      return [...milestoneTaskIds]
     }
 
     function syncBranchTaskIds(branch: Branch) {
@@ -685,6 +718,65 @@ export const useBranchesStore = defineStore(
       return branch ? collectBranchTaskIds(branch) : []
     }
 
+    /** All task ids linked on the active board (milestones + branch lists). */
+    function getActiveBoardTaskIds(): string[] {
+      graphRevision.value
+      const board = getActiveBoard()
+      if (!board) return []
+      const ids = new Set<string>()
+      for (const branch of board.branches || []) {
+        for (const id of branch.directTaskIds || []) ids.add(id)
+        for (const id of branch.taskIds || []) ids.add(id)
+        for (const milestone of branch.milestones || []) {
+          for (const id of milestone.taskIds || []) ids.add(id)
+        }
+      }
+      if (ids.size > 0) return [...ids]
+
+      // Shared board with no links stays empty until sync brings snapshots.
+      if (board.shared) return []
+
+      // Local board without links yet: show tasks not claimed by other boards.
+      const claimedElsewhere = new Set<string>()
+      for (const other of boards.value) {
+        if (other.id === board.id) continue
+        for (const branch of other.branches || []) {
+          for (const id of branch.directTaskIds || []) claimedElsewhere.add(id)
+          for (const id of branch.taskIds || []) claimedElsewhere.add(id)
+          for (const milestone of branch.milestones || []) {
+            for (const id of milestone.taskIds || []) claimedElsewhere.add(id)
+          }
+        }
+      }
+      const tasksStore = useTasksStore()
+      return tasksStore.tasks
+        .filter((task) => !claimedElsewhere.has(task.id))
+        .map((task) => task.id)
+    }
+
+    /** Keep newly created tasks visible on the tasks page for the open board. */
+    function linkTaskToActiveBoard(taskId: string) {
+      if (!taskId) return
+      const board = getActiveBoard()
+      if (!board) return
+      let branch =
+        branches.value.find((item) => item.id === lastTouchedBranchId.value) ||
+        branches.value[0]
+      if (!branch) {
+        addBranch('Задачи', 'folder-kanban', '', [taskId])
+        return
+      }
+      if (!branch.directTaskIds) branch.directTaskIds = []
+      if (!branch.directTaskIds.includes(taskId)) {
+        branch.directTaskIds = [...branch.directTaskIds, taskId]
+      }
+      if (!branch.taskIds.includes(taskId)) {
+        branch.taskIds = [...branch.taskIds, taskId]
+      }
+      touchBranch(branch.id)
+      flushActiveBoard()
+    }
+
     function syncMilestoneIcon(_milestoneId: string) {
       return
     }
@@ -789,6 +881,14 @@ export const useBranchesStore = defineStore(
     ) {
       const branch = branches.value.find((item) => item.id === branchId)
       if (branch) branch.position = position
+    }
+
+    function updateMilestonePosition(
+      milestoneId: string,
+      position: { x: number; y: number }
+    ) {
+      const milestone = findMilestone(milestoneId)
+      if (milestone) milestone.position = position
     }
 
     function deleteBranch(branchId: string) {
@@ -1305,7 +1405,10 @@ export const useBranchesStore = defineStore(
       updateEdge,
       updateBranch,
       updateBranchPosition,
+      updateMilestonePosition,
       getBranchTaskIds,
+      getActiveBoardTaskIds,
+      linkTaskToActiveBoard,
       getBranchTotalTasks,
       getBranchCompletedTasks,
       refreshMilestonesByTaskId,

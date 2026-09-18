@@ -11,6 +11,8 @@
 </template>
 
 <script setup lang="ts">
+definePageMeta({ layout: false })
+
 useSeoMeta({
   title: '429 — Слишком много запросов',
   description: 'Превышен лимит запросов. Попробуйте позже.',

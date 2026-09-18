@@ -11,6 +11,8 @@
 </template>
 
 <script setup lang="ts">
+definePageMeta({ layout: false })
+
 useSeoMeta({
   title: '500 — Внутренняя ошибка',
   description: 'На сервере произошла внутренняя ошибка.',

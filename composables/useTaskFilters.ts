@@ -1,4 +1,5 @@
 import { computed, ref, watch } from 'vue'
+import { useBranchesStore } from '~/stores/branches.store'
 import { useTagsStore } from '~/stores/tags.store'
 import { useTasksStore } from '~/stores/tasks.store'
 import type { AppSelectOption } from '~/types/ui.types'
@@ -10,12 +11,24 @@ export type TaskView = 'active' | 'all' | 'completed' | 'archive'
 export function useTaskFilters() {
   const tasksStore = useTasksStore()
   const tagsStore = useTagsStore()
+  const branchesStore = useBranchesStore()
 
   const taskSearch = ref('')
   const selectedTagId = ref('all')
   const taskView = ref<TaskView>('active')
 
-  const isTasksEmpty = computed(() => tasksStore.tasks.length === 0)
+  const activeBoardTaskIds = computed(() => {
+    branchesStore.graphRevision
+    branchesStore.activeBoardId
+    branchesStore.branches
+    return new Set(branchesStore.getActiveBoardTaskIds())
+  })
+
+  const isTasksEmpty = computed(() => {
+    const ids = activeBoardTaskIds.value
+    if (!ids.size) return true
+    return !tasksStore.tasks.some((task) => ids.has(task.id))
+  })
   const showActiveSections = computed(
     () => taskView.value !== 'completed' && taskView.value !== 'archive'
   )
@@ -34,6 +47,7 @@ export function useTaskFilters() {
   )
   const tagOptions = computed<AppSelectOption[]>(() => {
     const options = new Map<string, AppSelectOption>()
+    const boardIds = activeBoardTaskIds.value
 
     tagsStore.tags.forEach((tag) => {
       const key = getTagFilterKey(tag)
@@ -47,6 +61,7 @@ export function useTaskFilters() {
     })
 
     tasksStore.tasks.forEach((task) => {
+      if (!boardIds.has(task.id)) return
       getTaskTags(task).forEach((tag) => {
         const key = getTagFilterKey(tag)
         if (!options.has(key)) {
@@ -105,6 +120,8 @@ export function useTaskFilters() {
   }
 
   function matchesTaskFilters(task: Task): boolean {
+    if (!activeBoardTaskIds.value.has(task.id)) return false
+
     if (
       selectedTagId.value !== 'all' &&
       !getTaskTags(task).some((tag) => getTagFilterKey(tag) === selectedTagId.value)

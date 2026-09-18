@@ -13,6 +13,7 @@ export type SharedBoardRecord = {
   markerColor: string
   branches: unknown[]
   edges: unknown[]
+  tasks?: unknown[]
   updatedAt: string
   role?: SharedBoardRole
 }
@@ -39,7 +40,7 @@ export function createInviteCode() {
 
 export function normalizeBoardPayload(value: unknown): Pick<
   BoardDoc,
-  'id' | 'name' | 'icon' | 'markerColor' | 'branches' | 'edges' | 'updatedAt'
+  'id' | 'name' | 'icon' | 'markerColor' | 'branches' | 'edges' | 'tasks' | 'updatedAt'
 > {
   if (!isRecord(value)) throw new TypeError('Invalid board')
   const id = typeof value.id === 'string' ? value.id.trim() : ''
@@ -57,6 +58,7 @@ export function normalizeBoardPayload(value: unknown): Pick<
         : '#d6d6d6',
     branches: Array.isArray(value.branches) ? value.branches : [],
     edges: Array.isArray(value.edges) ? value.edges : [],
+    tasks: Array.isArray(value.tasks) ? (value.tasks as BoardDoc['tasks']) : [],
     updatedAt:
       typeof value.updatedAt === 'string' && value.updatedAt
         ? value.updatedAt
@@ -111,6 +113,7 @@ function rowToRecord(
     markerColor: String(row.marker_color || '#d6d6d6'),
     branches: Array.isArray(payload.branches) ? payload.branches : [],
     edges: Array.isArray(payload.edges) ? payload.edges : [],
+    tasks: Array.isArray(payload.tasks) ? payload.tasks : [],
     updatedAt,
     role,
   }
@@ -197,6 +200,7 @@ export async function createSharedBoard(
   const payload = JSON.stringify({
     branches: board.branches,
     edges: board.edges,
+    tasks: board.tasks || [],
   })
   const updatedAt = board.updatedAt || new Date().toISOString()
 
@@ -282,6 +286,7 @@ export async function updateSharedBoardLww(
   const payload = JSON.stringify({
     branches: board.branches,
     edges: board.edges,
+    tasks: board.tasks || [],
   })
   const updatedAt = board.updatedAt || new Date().toISOString()
 
@@ -381,6 +386,7 @@ export function toClientBoardDoc(record: SharedBoardRecord): BoardDoc {
     markerColor: record.markerColor,
     branches: (record.branches as BoardDoc['branches']) || [],
     edges: record.edges || [],
+    tasks: (record.tasks as BoardDoc['tasks']) || [],
     updatedAt: record.updatedAt,
     shared: true,
     inviteCode: record.role === 'owner' ? record.inviteCode : undefined,

@@ -39,7 +39,7 @@ const LIST_POLL_MS = 8_000
 const LIVE_POLL_MS = 2_000
 const LIVE_POLL_FALLBACK_MS = 400
 const CURSOR_SEND_MS = 32
-const PUSH_DEBOUNCE_MS = 16
+const PUSH_DEBOUNCE_MS = 32
 const SSE_RECONNECT_MS = 200
 
 const sharedSummaries = ref<SharedBoardSummary[]>([])
@@ -66,6 +66,7 @@ let livePollMode: 'live' | 'fallback' | null = null
 
 export function useSharedBoardSync() {
   const branchesStore = useBranchesStore()
+  const tasksStore = useTasksStore()
   const accessStore = useAccessStore()
   const authStore = useAuthStore()
   const uiStore = useUIStore()
@@ -76,6 +77,50 @@ export function useSharedBoardSync() {
     url: string,
     opts?: Record<string, unknown>
   ) => Promise<T>
+
+  function collectBoardTaskSnapshots(board: BoardDoc) {
+    const ids = new Set<string>()
+    for (const branch of board.branches || []) {
+      for (const id of branch.directTaskIds || []) ids.add(id)
+      for (const id of branch.taskIds || []) ids.add(id)
+      for (const milestone of branch.milestones || []) {
+        for (const id of milestone.taskIds || []) ids.add(id)
+      }
+    }
+    return [...ids]
+      .map((id) => tasksStore.tasks.find((task) => task.id === id))
+      .filter((task): task is NonNullable<typeof task> => Boolean(task))
+      .map((task) => ({
+        id: task.id,
+        title: task.title,
+        description: task.description,
+        type: task.type,
+        tagIds: task.tagIds || [],
+        done: Boolean(task.done),
+        completedAt: task.completedAt,
+        targetDate: task.targetDate,
+        targetTime: task.targetTime,
+        lastCompletedAt: task.lastCompletedAt,
+        purchaseRewardId: task.purchaseRewardId,
+        xpReward: task.xpReward,
+        createdAt: task.createdAt,
+        updatedAt: task.updatedAt,
+        archivedAt: task.archivedAt,
+      }))
+  }
+
+  function boardWirePayload(board: BoardDoc) {
+    return {
+      id: board.id,
+      name: board.name,
+      icon: board.icon,
+      markerColor: board.markerColor,
+      branches: board.branches,
+      edges: board.edges,
+      tasks: collectBoardTaskSnapshots(board),
+      updatedAt: board.updatedAt || new Date().toISOString(),
+    }
+  }
 
   function canUseSharedBoards() {
     if (!import.meta.client) return false
@@ -93,6 +138,9 @@ export function useSharedBoardSync() {
     ignorePush = true
     try {
       branchesStore.applyRemoteBoard(board)
+      if (board.tasks?.length) {
+        tasksStore.upsertSharedTasks(board.tasks)
+      }
     } finally {
       queueMicrotask(() => {
         ignorePush = false
@@ -104,8 +152,18 @@ export function useSharedBoardSync() {
     if (ignorePush) return
     if (pushTimer) clearTimeout(pushTimer)
     pushTimer = setTimeout(() => {
+      pushTimer = null
       void pushSharedBoard(boardId)
     }, PUSH_DEBOUNCE_MS)
+  }
+
+  function flushPush(boardId: string) {
+    if (ignorePush) return
+    if (pushTimer) {
+      clearTimeout(pushTimer)
+      pushTimer = null
+    }
+    void pushSharedBoard(boardId)
   }
 
   function notifyAccessClosed(name: string) {
@@ -310,15 +368,7 @@ export function useSharedBoardSync() {
         method: 'POST',
         ...getBackendFetchOptions(),
         body: {
-          board: {
-            id: board.id,
-            name: board.name,
-            icon: board.icon,
-            markerColor: board.markerColor,
-            branches: board.branches,
-            edges: board.edges,
-            updatedAt: board.updatedAt || new Date().toISOString(),
-          },
+          board: boardWirePayload(board),
         },
       })
       branchesStore.updateBoard(boardId, {
@@ -386,15 +436,7 @@ export function useSharedBoardSync() {
         method: 'PUT',
         ...getBackendFetchOptions(),
         body: {
-          board: {
-            id: board.id,
-            name: board.name,
-            icon: board.icon,
-            markerColor: board.markerColor,
-            branches: board.branches,
-            edges: board.edges,
-            updatedAt: board.updatedAt || new Date().toISOString(),
-          },
+          board: boardWirePayload(board),
         },
       })
     } catch (error) {
@@ -762,6 +804,13 @@ export function useSharedBoardSync() {
         }
       })
     )
+    unsubscribers.push(
+      tasksStore.$subscribe(() => {
+        if (ignorePush) return
+        const active = branchesStore.getActiveBoard()
+        if (active?.shared) schedulePush(active.id)
+      })
+    )
   }
 
   function stop() {
@@ -798,6 +847,8 @@ export function useSharedBoardSync() {
     listMembers,
     removeMember,
     pushSharedBoard,
+    flushPush,
+    schedulePush,
     pullSharedBoards,
     pullActiveSharedBoard,
     refreshSharedSummaries,

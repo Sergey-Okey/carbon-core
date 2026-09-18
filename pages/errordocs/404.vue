@@ -11,6 +11,8 @@
 </template>
 
 <script setup lang="ts">
+definePageMeta({ layout: false })
+
 useSeoMeta({
   title: '404 — Страница не найдена',
   description: 'Запрошенная страница не существует или была перемещена.',

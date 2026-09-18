@@ -46,7 +46,7 @@
           v-if="isTasksEmpty"
           class="tasks-empty-overview"
           title="Задач пока нет"
-          description="Добавьте первую привычку или задачу через кнопку плюс в нужном блоке."
+          description="На этой доске пока нет связанных задач. Добавьте через плюс или привяжите этап на доске веток."
         />
 
         <TaskSections
@@ -65,6 +65,8 @@
           @add="openTaskCreator"
           @edit="openTaskEditor"
         />
+
+        <TasksBoardIsland />
 
         <Teleport to="body">
           <LazyTaskForm
@@ -292,6 +294,7 @@ function handleTaskSave(taskData: Partial<Task> & { createBranch?: boolean }) {
   display: flex;
   flex-direction: column;
   gap: clamp(var(--space-4), 2vw, var(--space-6));
+  padding-block-start: var(--space-8);
 }
 
 .tasks-empty-overview {

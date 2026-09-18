@@ -386,6 +386,39 @@ export const useTasksStore = defineStore(
       )
     }
 
+    /** Merge task snapshots from a shared board payload (collaborators need full bodies). */
+    function upsertSharedTasks(incoming: Task[]) {
+      if (!Array.isArray(incoming) || !incoming.length) return
+      for (const snap of incoming) {
+        if (!snap || typeof snap.id !== 'string' || !snap.id) continue
+        if (!isTaskType(String(snap.type || ''))) continue
+        const normalized: Task = {
+          id: snap.id,
+          title: typeof snap.title === 'string' ? snap.title : '',
+          description: snap.description,
+          type: snap.type,
+          tagIds: Array.isArray(snap.tagIds) ? snap.tagIds : [],
+          done: Boolean(snap.done),
+          completedAt: snap.completedAt,
+          targetDate: snap.targetDate,
+          targetTime: snap.targetTime,
+          lastCompletedAt: snap.lastCompletedAt,
+          purchaseRewardId: snap.purchaseRewardId,
+          xpReward: snap.xpReward,
+          createdAt: typeof snap.createdAt === 'number' ? snap.createdAt : Date.now(),
+          updatedAt: snap.updatedAt,
+          archivedAt: snap.archivedAt,
+        }
+        const idx = tasks.value.findIndex((task) => task.id === normalized.id)
+        if (idx >= 0) {
+          const local = tasks.value[idx]
+          tasks.value[idx] = { ...local, ...normalized, tagIds: normalized.tagIds }
+        } else {
+          tasks.value.push(normalized)
+        }
+      }
+    }
+
     function reconcileCompletionStats() {
       const merged = mergeActivityCounts({
         history: completedTasksHistory.value,
@@ -450,6 +483,7 @@ export const useTasksStore = defineStore(
       unarchiveTask,
       clearDeletedTasks,
       updateTask,
+      upsertSharedTasks,
       resetDailyTasks,
       getTasksByType,
       getCompletedTasks,

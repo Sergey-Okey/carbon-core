@@ -1,7 +1,7 @@
 <template>
   <AppLaunchScreen />
   <PageLoadingOverlay />
-  <NuxtLayout>
+  <NuxtLayout v-if="!fatalError">
     <NuxtPage />
     <ConfirmDialog />
   </NuxtLayout>
@@ -22,6 +22,8 @@ import {
   WELCOME_INBOX_TITLE,
   WELCOME_TOAST_MESSAGE,
 } from "~/utils/registrationWelcome";
+
+const fatalError = useError()
 
 useHead({
   meta: [

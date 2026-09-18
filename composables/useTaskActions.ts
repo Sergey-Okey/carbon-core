@@ -48,6 +48,8 @@ export function useTaskActions() {
       return true
     }
 
+    branchesStore.linkTaskToActiveBoard(result.id)
+
     success(
       result.type === 'HABIT'
         ? `Привычка «${result.title}» добавлена`

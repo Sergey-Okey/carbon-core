@@ -108,6 +108,7 @@
       :is-valid-connection="isValidConnection"
       @connect-start="onConnectStart"
       @connect-end="onConnectEnd"
+      @node-drag="onNodeDrag"
       @node-drag-stop="onNodeDragStop"
       @edges-change="onEdgesChange"
       @connect="onConnect"
@@ -1242,6 +1243,36 @@ function onBoardPointerMove(event: PointerEvent) {
   sharedSync.reportCursor(point)
 }
 
+let isNodeDragging = false
+
+function applyDraggedPositions(moved: Node[]) {
+  for (const item of moved) {
+    if (item.type === 'branch-node') {
+      branchesStore.updateBranchPosition(item.id, item.position)
+    }
+    if (item.type === 'milestone-node') {
+      branchesStore.updateMilestonePosition(item.id, item.position)
+    }
+  }
+}
+
+function onNodeDrag({
+  node,
+  nodes: draggedNodes,
+}: {
+  node: Node
+  nodes?: Node[]
+}) {
+  isNodeDragging = true
+  const moved = draggedNodes?.length ? draggedNodes : [node]
+  applyDraggedPositions(moved)
+  const active = branchesStore.getActiveBoard()
+  if (active?.shared) {
+    branchesStore.flushActiveBoard()
+    sharedSync.schedulePush(active.id)
+  }
+}
+
 function onNodeDragStop({
   node,
   nodes: draggedNodes,
@@ -1250,16 +1281,12 @@ function onNodeDragStop({
   nodes?: Node[]
 }) {
   const moved = draggedNodes?.length ? draggedNodes : [node]
-  for (const item of moved) {
-    if (item.type === 'branch-node') {
-      branchesStore.updateBranchPosition(item.id, item.position)
-    }
-    if (item.type === 'milestone-node') {
-      branchesStore.updateMilestone(item.id, { position: item.position })
-    }
-  }
+  applyDraggedPositions(moved)
+  isNodeDragging = false
   syncNodesAndEdges()
   saveToHistory()
+  const active = branchesStore.getActiveBoard()
+  if (active?.shared) sharedSync.flushPush(active.id)
 }
 
 async function fitBoardView() {
@@ -1351,7 +1378,10 @@ watch(
 
 watch(
   () => [branchesStore.branches, branchesStore.edges, defaultEdgeOptions.value],
-  () => syncNodesAndEdges(),
+  () => {
+    if (isNodeDragging) return
+    syncNodesAndEdges()
+  },
   { immediate: true, deep: true }
 )
 

@@ -11,6 +11,8 @@
 </template>
 
 <script setup lang="ts">
+definePageMeta({ layout: false })
+
 useSeoMeta({
   title: '401 — Нужен вход',
   description: 'Для доступа к этой странице требуется авторизация.',

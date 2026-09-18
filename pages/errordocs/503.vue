@@ -11,6 +11,8 @@
 </template>
 
 <script setup lang="ts">
+definePageMeta({ layout: false })
+
 useSeoMeta({
   title: '503 — Сервис недоступен',
   description: 'Сервис временно недоступен. Попробуйте позже.',

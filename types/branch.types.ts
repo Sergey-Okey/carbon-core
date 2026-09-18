@@ -1,3 +1,5 @@
+import type { Task } from './task.types'
+
 export type BranchId = 'FIN' | 'BODY' | 'MIND' | 'LDR' | (string & {})
 
 export interface Milestone {
@@ -37,6 +39,8 @@ export interface BoardDoc {
   markerColor?: string
   branches: Branch[]
   edges: unknown[]
+  /** Linked task snapshots for shared-board sync (wire format). */
+  tasks?: Task[]
   /** ISO timestamp for personal cloud sync / shared LWW. */
   updatedAt?: string
   /** Shared board is hosted on the server and can be joined by invite. */
