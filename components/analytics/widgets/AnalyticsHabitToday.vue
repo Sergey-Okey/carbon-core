@@ -173,8 +173,8 @@ function iconOf(item: HabitTodayItem): Component {
   padding: var(--space-1);
   border: none;
   border-radius: var(--radius-full);
-  background: color-mix(in srgb, var(--color-text-primary) 10%, transparent);
-  color: var(--color-text-secondary);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
   cursor: pointer;
   outline: none;
   transition:
@@ -183,14 +183,14 @@ function iconOf(item: HabitTodayItem): Component {
     transform var(--transition-standard);
 
   &.on {
-    background: color-mix(in srgb, var(--accent) 70%, transparent);
-    color: var(--color-text-primary);
+    background: color-mix(in srgb, var(--accent) 32%, transparent);
+    color: var(--accent);
   }
 
   &.hot,
   &:focus-visible {
-    background: var(--accent);
-    color: var(--color-text-primary);
+    background: color-mix(in srgb, var(--accent) 48%, transparent);
+    color: var(--accent);
     transform: scale(1.03);
   }
 }

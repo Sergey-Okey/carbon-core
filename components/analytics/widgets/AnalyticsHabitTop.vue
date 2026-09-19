@@ -47,7 +47,7 @@ export type HabitTopItem = {
   status: string
 }
 
-const DOTS = 8
+const DOTS = 12
 
 const props = withDefaults(
   defineProps<{

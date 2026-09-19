@@ -934,7 +934,6 @@ async function resetAllData() {
   @include meta-text;
 }
 
-.card-foot {
 .card-stats {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
@@ -1168,7 +1167,8 @@ async function resetAllData() {
 @media (max-width: 1100px) {
   .settings {
     overflow-x: hidden;
-    overflow: visible;
+    overflow-y: auto;
+    padding-block-end: var(
       --app-main-pad-bottom,
       calc(var(--space-12) + var(--space-10) + env(safe-area-inset-bottom, 0px))
     );
@@ -1182,7 +1182,6 @@ async function resetAllData() {
       'prefs'
       'tags'
       'data';
-    gap: var(--space-3);
     gap: var(--panel-gap);
     align-items: start;
   }
@@ -1243,7 +1242,6 @@ async function resetAllData() {
 
   .accent-controls {
     flex-direction: column;
-  }
     width: 100%;
   }
 
@@ -1262,6 +1260,7 @@ async function resetAllData() {
 
   .accent-group :deep(.color-picker) {
     width: 100%;
+  }
 
   .danger-row {
     flex-direction: column;

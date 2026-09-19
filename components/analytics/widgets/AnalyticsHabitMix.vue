@@ -12,18 +12,14 @@
 
       <div class="habit-mix__chart" aria-hidden="true">
         <svg viewBox="0 0 120 120" class="habit-mix__svg">
-          <circle class="ring-track" cx="60" cy="60" r="46" />
-          <circle
-            v-for="seg in rings"
+          <circle class="ring-track" cx="60" cy="60" r="42" />
+          <path
+            v-for="seg in arcs"
             :key="seg.key"
             class="ring-seg"
             :class="{ hot: hoverKey === seg.key }"
-            cx="60"
-            cy="60"
-            r="46"
+            :d="seg.d"
             :stroke="seg.tone"
-            :stroke-dasharray="seg.dash"
-            :stroke-dashoffset="seg.offset"
             @pointerenter="hoverKey = seg.key"
             @pointerleave="hoverKey = ''"
           />
@@ -69,7 +65,10 @@ const props = withDefaults(
 )
 
 const hoverKey = ref('')
-const CIRC = 2 * Math.PI * 46
+const CX = 60
+const CY = 60
+const R = 42
+const GAP_DEG = 6
 
 const total = computed(() =>
   props.items.reduce((sum, item) => sum + item.value, 0)
@@ -92,16 +91,34 @@ const segments = computed(() =>
   }))
 )
 
-const rings = computed(() => {
-  let cursor = 0
+function polar(deg: number) {
+  const rad = ((deg - 90) * Math.PI) / 180
+  return {
+    x: CX + R * Math.cos(rad),
+    y: CY + R * Math.sin(rad),
+  }
+}
+
+function arcPath(a0: number, a1: number) {
+  const start = polar(a0)
+  const end = polar(a1)
+  const span = a1 - a0
+  if (span <= 0.1) return ''
+  const large = span > 180 ? 1 : 0
+  return `M ${start.x.toFixed(2)} ${start.y.toFixed(2)} A ${R} ${R} 0 ${large} 1 ${end.x.toFixed(2)} ${end.y.toFixed(2)}`
+}
+
+const arcs = computed(() => {
+  let angle = 0
   return segments.value.map((seg) => {
-    const len = total.value ? (seg.value / total.value) * CIRC : 0
-    const gap = Math.min(10, Math.max(6, len * 0.12))
-    const visible = Math.max(0, len - gap)
-    const dash = `${visible} ${CIRC - visible}`
-    const offset = -cursor
-    cursor += len
-    return { ...seg, dash, offset }
+    const span = total.value ? (seg.value / total.value) * 360 : 0
+    const a0 = angle + GAP_DEG / 2
+    const a1 = angle + span - GAP_DEG / 2
+    angle += span
+    return {
+      ...seg,
+      d: a1 > a0 ? arcPath(a0, a1) : '',
+    }
   })
 })
 
@@ -181,23 +198,24 @@ const detail = computed(() => {
   display: grid;
   place-items: center;
   flex: 1 1 auto;
+  width: 100%;
   min-height: 0;
   min-width: 0;
 }
 
 .habit-mix__svg {
-  width: min(100%, 220px);
-  height: min(100%, 220px);
+  width: 100%;
+  height: 100%;
   max-height: 100%;
   aspect-ratio: 1;
-  transform: rotate(-90deg);
 }
 
 .ring-track,
 .ring-seg {
   fill: none;
-  stroke-width: 14;
+  stroke-width: 12;
   stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .ring-track {
@@ -206,10 +224,10 @@ const detail = computed(() => {
 
 .ring-seg {
   cursor: default;
-  transition: stroke-width var(--transition-standard), opacity var(--transition-standard);
+  transition: stroke-width var(--transition-standard);
 
   &.hot {
-    stroke-width: 16;
+    stroke-width: 14;
   }
 }
 
