@@ -347,7 +347,7 @@ watch(
   position: relative;
   flex: 1 1 auto;
   width: 100%;
-  min-height: 0;
+  min-height: var(--space-16);
   overflow: hidden;
   border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--color-text-primary) 3%, transparent);
@@ -410,6 +410,16 @@ watch(
 }
 
 @media (max-width: 767px) {
+  .hologram {
+    gap: var(--space-2);
+  }
+
+  .hologram__stage {
+    flex: 0 0 auto;
+    height: calc(var(--space-16) * 2 + var(--space-8));
+    min-height: calc(var(--space-16) * 2 + var(--space-8));
+  }
+
   .hologram__caption,
   .hologram__hint {
     font-size: var(--text-xs);

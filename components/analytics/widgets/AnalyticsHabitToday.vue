@@ -1,0 +1,236 @@
+<template>
+  <div class="habit-today">
+    <div v-if="empty" class="habit-today__empty">
+      <p>Нет привычек</p>
+      <span>Добавьте привычки — чеклист появится здесь</span>
+    </div>
+    <template v-else>
+      <div class="habit-today__value">
+        <strong>{{ done }}</strong>
+        <span>из {{ total }}</span>
+      </div>
+
+      <div
+        class="habit-today__grid"
+        role="list"
+        :aria-label="`Закрыто ${done} из ${total}`"
+      >
+        <button
+          v-for="item in items"
+          :key="item.id"
+          type="button"
+          class="dot"
+          role="listitem"
+          :class="{ on: item.activeToday, hot: hoverId === item.id }"
+          :title="item.title"
+          :aria-label="item.title"
+          @pointerenter="hoverId = item.id"
+          @pointerleave="hoverId = ''"
+          @focus="hoverId = item.id"
+          @blur="hoverId = ''"
+        >
+          <component
+            :is="iconOf(item)"
+            class="dot__icon"
+            :size="22"
+            weight="bold"
+            aria-hidden="true"
+          />
+        </button>
+      </div>
+
+      <p class="habit-today__detail">{{ hoverHint }}</p>
+
+      <div class="habit-today__metrics">
+        <span class="metric">
+          <strong>{{ progress }}%</strong>
+          сегодня
+        </span>
+        <span class="metric">
+          <strong>{{ waiting }}</strong>
+          ждут
+        </span>
+      </div>
+    </template>
+  </div>
+</template>
+
+<script setup lang="ts">
+import type { Component } from 'vue'
+import { boardIconComponent, habitIconFromTitle } from '~/utils/boardIcons'
+
+export type HabitTodayItem = {
+  id: string
+  title: string
+  activeToday: boolean
+  label: string
+  icon?: string
+  completions?: number
+  streak?: number
+}
+
+const props = withDefaults(
+  defineProps<{
+    items: HabitTodayItem[]
+    empty?: boolean
+  }>(),
+  { empty: false }
+)
+
+const hoverId = ref('')
+const total = computed(() => props.items.length)
+const done = computed(() => props.items.filter((item) => item.activeToday).length)
+const waiting = computed(() => total.value - done.value)
+const progress = computed(() =>
+  total.value ? Math.round((done.value / total.value) * 100) : 0
+)
+
+const hoverHint = computed(() => {
+  const item = props.items.find((entry) => entry.id === hoverId.value)
+  if (!item) return `${done.value} закрыто · ${waiting.value} ждут`
+  const streak = item.streak != null ? ` · ${item.streak}д` : ''
+  return `${item.title}${streak}`
+})
+
+function iconOf(item: HabitTodayItem): Component {
+  return boardIconComponent(item.icon || habitIconFromTitle(item.title))
+}
+</script>
+
+<style scoped lang="scss">
+.habit-today {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.habit-today__empty {
+  display: grid;
+  place-content: center;
+  gap: var(--space-1);
+  flex: 1;
+  text-align: center;
+
+  p {
+    margin: 0;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semibold);
+  }
+
+  span {
+    color: var(--color-text-muted);
+    font-size: var(--text-xs);
+  }
+}
+
+.habit-today__value {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  flex: 0 0 auto;
+  min-width: 0;
+
+  strong {
+    color: var(--color-text-primary);
+    font-size: clamp(2rem, 4vw, 2.75rem);
+    font-weight: var(--weight-bold);
+    line-height: 1;
+    letter-spacing: -0.04em;
+    font-variant-numeric: tabular-nums;
+  }
+
+  span {
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+  }
+}
+
+.habit-today__grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 1fr);
+  gap: var(--space-2);
+  flex: 1 1 auto;
+  align-content: stretch;
+  min-height: 0;
+  min-width: 0;
+}
+
+.dot {
+  display: grid;
+  place-items: center;
+  place-self: center;
+  aspect-ratio: 1;
+  width: min(100%, 100%);
+  max-height: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: var(--space-1);
+  border: none;
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--color-text-primary) 10%, transparent);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  outline: none;
+  transition:
+    background var(--transition-standard),
+    color var(--transition-standard),
+    transform var(--transition-standard);
+
+  &.on {
+    background: color-mix(in srgb, var(--accent) 70%, transparent);
+    color: var(--color-text-primary);
+  }
+
+  &.hot,
+  &:focus-visible {
+    background: var(--accent);
+    color: var(--color-text-primary);
+    transform: scale(1.03);
+  }
+}
+
+.dot__icon {
+  display: block;
+  flex: 0 0 auto;
+  color: inherit;
+}
+
+.habit-today__detail {
+  margin: 0;
+  min-height: 1.2em;
+  overflow: hidden;
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.habit-today__metrics {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  margin-top: auto;
+}
+
+.metric {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+
+  strong {
+    color: var(--color-text-primary);
+    font-weight: var(--weight-semibold);
+    font-variant-numeric: tabular-nums;
+  }
+}
+</style>

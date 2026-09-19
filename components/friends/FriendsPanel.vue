@@ -705,7 +705,7 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   flex: 1;
-  gap: var(--space-4);
+  gap: var(--panel-gap);
   width: 100%;
   max-width: 100%;
   min-width: 0;
@@ -718,7 +718,7 @@ onBeforeUnmount(() => {
   grid-template-columns: repeat(12, minmax(0, 1fr));
   grid-auto-flow: dense;
   grid-auto-rows: minmax(0, auto);
-  gap: var(--space-4);
+  gap: var(--panel-gap);
   width: 100%;
   min-height: 0;
   align-items: stretch;

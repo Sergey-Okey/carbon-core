@@ -109,9 +109,7 @@ function handleInput(event: Event) {
     border-color: var(--color-accent);
     outline: none;
     background: var(--color-surface-2);
-    box-shadow:
-      var(--shadow-sm),
-      0 0 0 2px color-mix(in srgb, var(--color-accent) 28%, transparent);
+    box-shadow: var(--shadow-sm);
   }
 
   &:-webkit-autofill,
@@ -138,9 +136,8 @@ function handleInput(event: Event) {
 
     &:focus-visible {
       border-color: var(--color-error);
-      box-shadow:
-        var(--shadow-sm),
-        0 0 0 2px color-mix(in srgb, var(--color-error) 28%, transparent);
+      outline: none;
+      box-shadow: var(--shadow-sm);
     }
   }
 }

@@ -260,12 +260,19 @@ function onEnter(cell: HeatCell) {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  flex-wrap: wrap;
+  flex: 0 0 auto;
+  min-height: calc(var(--text-xs) * var(--leading-tight) + var(--space-1));
 }
 
 .heatmap__hint {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
   color: var(--color-text-secondary);
   font-size: var(--text-xs);
+  line-height: var(--leading-tight);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 
   strong {
     color: var(--color-text-primary);
@@ -277,6 +284,7 @@ function onEnter(cell: HeatCell) {
 .heatmap__scale {
   display: inline-flex;
   align-items: center;
+  flex: 0 0 auto;
   gap: var(--space-1);
   color: var(--color-text-muted);
   font-size: var(--text-2xs);
@@ -284,6 +292,7 @@ function onEnter(cell: HeatCell) {
   .cell {
     width: 10px;
     height: 10px;
+    flex: 0 0 auto;
     animation: none;
     cursor: default;
   }
@@ -310,8 +319,8 @@ function onEnter(cell: HeatCell) {
   }
 
   .heatmap__foot {
-    flex-direction: column;
-    align-items: flex-start;
+    flex-wrap: nowrap;
+    gap: var(--space-2);
   }
 
   .heatmap__hint,

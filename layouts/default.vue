@@ -28,7 +28,7 @@ const isBoardLayout = computed(
   );
   --app-main-pad-top: calc(
     env(safe-area-inset-top, 0px) + var(--space-2) + var(--space-11) + var(--space-2) + 1px +
-      var(--space-3)
+      var(--panel-gap)
   );
   --app-main-pad-inline-start: max(var(--space-3), env(safe-area-inset-left, 0px));
   --app-main-pad-inline-end: max(var(--space-3), env(safe-area-inset-right, 0px));
@@ -66,7 +66,7 @@ const isBoardLayout = computed(
 
   @include desktop {
     flex-direction: row;
-    padding-block: var(--space-1) 0;
+    padding-block: 0;
     padding-inline: var(--space-3);
     gap: var(--space-3);
   }
@@ -168,9 +168,11 @@ const isBoardLayout = computed(
   min-width: 0;
   min-height: 0;
   box-sizing: border-box;
+  background: transparent;
   overflow-x: hidden;
   overflow-y: auto;
-  padding-block: clamp(var(--space-4), 2vw, var(--space-5));
+  padding-block-start: var(--panel-gap);
+  padding-block-end: clamp(var(--space-4), 2vw, var(--space-5));
   padding-inline: clamp(var(--space-3), 3vw, var(--space-6));
   scroll-behavior: smooth;
 
@@ -179,7 +181,7 @@ const isBoardLayout = computed(
   }
 
   @include desktop {
-    padding-block: var(--space-5) var(--space-3);
+    padding-block: var(--panel-gap) var(--space-3);
     padding-inline: var(--space-4) var(--space-3);
 
     html.compact-ui & {
@@ -189,6 +191,7 @@ const isBoardLayout = computed(
 
   @include mobile {
     display: block;
+    /* Pad inside the scroller so content can pass under the glass header with blur. */
     padding-block-start: var(--app-main-pad-top);
     padding-inline-start: var(--app-main-pad-inline-start);
     padding-inline-end: var(--app-main-pad-inline-end);

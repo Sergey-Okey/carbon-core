@@ -24,9 +24,15 @@
         <div class="stat-item__header">
           <Zap :size="18" />
           <span>Ур. {{ userStore.level }}</span>
+          <span class="stat-item__progress">
+            {{ currentLevelProgress }}/{{ tasksNeededForNextLevel }}
+          </span>
         </div>
         <div class="stat-item__body">
-          <div class="dot-track">
+          <div
+            class="dot-track"
+            :aria-label="`Прогресс уровня ${currentLevelProgress} из ${tasksNeededForNextLevel}`"
+          >
             <div
               v-for="i in 20"
               :key="'lvl-' + i"
@@ -34,19 +40,17 @@
               :class="{ 'dot--active': i <= filledLevelDots }"
             />
           </div>
-          <span class="stat-item__progress">
-            {{ currentLevelProgress }}/{{ tasksNeededForNextLevel }}
-          </span>
         </div>
       </div>
 
-      <div class="stat-item">
+      <div class="stat-item" :class="leagueClass">
         <div class="stat-item__header">
-          <component :is="leagueIcon" :size="18" :class="leagueClass" />
+          <component :is="leagueIcon" :size="18" />
           <span>{{ userStore.league }}</span>
+          <span class="stat-item__progress">{{ leagueProgressPercent }}%</span>
         </div>
         <div class="stat-item__body">
-          <div class="dot-track">
+          <div class="dot-track" :aria-label="`Прогресс лиги ${leagueProgressPercent}%`">
             <div
               v-for="i in 20"
               :key="'lg-' + i"
@@ -54,7 +58,6 @@
               :class="{ 'dot--active': i <= filledLeagueDots }"
             />
           </div>
-          <span class="stat-item__progress">{{ leagueProgressPercent }}%</span>
         </div>
       </div>
 
@@ -136,7 +139,10 @@
           <Zap :size="15" />
           Ур. {{ userStore.level }}
         </span>
-        <span>{{ userStore.league }}</span>
+        <span :class="leagueClass">
+          <component :is="leagueIcon" :size="15" />
+          {{ userStore.league }}
+        </span>
         <span>{{ completed.day }}/3 сегодня</span>
         <span>{{ leagueProgressPercent }}% лига</span>
       </div>
@@ -150,11 +156,20 @@
 <script setup lang="ts">
 import { Award, ChevronDown, ChevronUp, Crown, Gem, Medal, Zap } from 'lucide-vue-next'
 import type { Task } from '~/types/task.types'
+import { mergeActivityCounts } from '~/utils/analyticsMath'
 
 const userStore = useUserStore()
 const tasksStore = useTasksStore()
 const isCollapsed = ref(false)
 const storageKey = 'cof-stats-overview-collapsed'
+
+const activityByDate = computed(() =>
+  mergeActivityCounts({
+    history: tasksStore.completedTasksHistory,
+    log: tasksStore.completionLog,
+    tasks: tasksStore.tasks,
+  })
+)
 
 const tasksNeededForNextLevel = computed(() => {
   const val = levelSize.value
@@ -254,11 +269,7 @@ const weeklyChart = computed(() => {
     const d = new Date(today)
     d.setDate(today.getDate() - i)
     const dateStr = toDateKey(d)
-    const count = tasksStore.tasks.filter((t: Task) => {
-      if (!t.done || !t.completedAt) return false
-      const completedDate = toDateKey(new Date(t.completedAt))
-      return completedDate === dateStr
-    }).length
+    const count = activityByDate.value.get(dateStr) ?? 0
 
     days.push({
       date: dateStr,
@@ -330,6 +341,11 @@ onMounted(() => {
   min-width: 0;
   padding: var(--space-3) calc(var(--space-3) + var(--control-icon-size) + var(--space-2))
     var(--space-3) var(--space-4);
+
+  @include tablet {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2);
+  }
 
   @include mobile {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -438,12 +454,18 @@ onMounted(() => {
   align-items: flex-start;
   min-width: 0;
   height: 100%;
-  animation: stats-item-in 240ms ease-out both;
+  padding: var(--space-2);
+  border-radius: var(--radius-md);
+  animation: stats-item-in 520ms cubic-bezier(0.16, 1, 0.3, 1) both;
 
   @for $i from 1 through 4 {
     &:nth-child(#{$i}) {
-      animation-delay: #{($i - 1) * 45}ms;
+      animation-delay: #{($i - 1) * 55}ms;
     }
+  }
+
+  @include tablet {
+    min-width: 0;
   }
 
   @include mobile {
@@ -452,6 +474,10 @@ onMounted(() => {
   }
 
   &--chart {
+    @include tablet {
+      min-width: 0;
+    }
+
     @include mobile {
       grid-column: 1 / -1;
       align-items: stretch;
@@ -461,12 +487,59 @@ onMounted(() => {
       grid-column: auto;
     }
   }
+
+  &--tasks {
+    container-type: inline-size;
+    container-name: tasks-stat;
+
+    @include tablet {
+      min-width: 0;
+    }
+
+    @include mobile {
+      grid-column: 1 / -1;
+    }
+
+    @media (max-width: 520px) {
+      grid-column: auto;
+    }
+  }
+
+  &.league-bronze,
+  &.league-silver,
+  &.league-gold,
+  &.league-platinum {
+    .stat-item__header {
+      color: var(--color-text-primary);
+    }
+
+    .stat-item__header svg {
+      color: var(--league-icon, var(--color-text-muted));
+    }
+  }
+
+  &.league-bronze {
+    --league-icon: var(--bronze);
+  }
+
+  &.league-silver {
+    --league-icon: var(--silver);
+  }
+
+  &.league-gold {
+    --league-icon: var(--gold);
+  }
+
+  &.league-platinum {
+    --league-icon: var(--platinum);
+  }
 }
 
 .stat-item__header {
   display: flex;
   align-items: center;
   gap: var(--space-2);
+  width: 100%;
   min-width: 0;
   font-weight: var(--weight-medium);
   font-size: var(--text-sm);
@@ -479,6 +552,11 @@ onMounted(() => {
   svg {
     flex-shrink: 0;
     color: var(--color-text-muted);
+  }
+
+  .stat-item__progress {
+    margin-inline-start: auto;
+    flex-shrink: 0;
   }
 }
 
@@ -500,6 +578,24 @@ onMounted(() => {
   flex: 1;
   gap: var(--space-1);
   min-width: 0;
+  padding-block: var(--space-1);
+  cursor: default;
+
+  @include mobile {
+    gap: 1px;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    &:hover .dot--active {
+      background: color-mix(in srgb, var(--color-text-primary) 78%, transparent);
+      transform: scale(1.2);
+    }
+
+    &:hover .dot:not(.dot--active) {
+      background: color-mix(in srgb, var(--color-text-primary) 22%, transparent);
+      transform: scale(1.05);
+    }
+  }
 }
 
 .dot {
@@ -510,11 +606,17 @@ onMounted(() => {
   opacity: 0;
   transform: scale(0.35);
   animation: stats-dot-in 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
-  transition: background var(--transition-standard);
+  transition:
+    background var(--transition-standard),
+    transform var(--transition-standard);
   justify-self: center;
 
+  @include mobile {
+    width: min(100%, 4px);
+  }
+
   &--active {
-    background: var(--color-accent);
+    background: color-mix(in srgb, var(--color-text-primary) 42%, transparent);
   }
 
   @for $i from 1 through 20 {
@@ -563,7 +665,23 @@ onMounted(() => {
   transition:
     background var(--transition-standard),
     border-color var(--transition-standard),
-    color var(--transition-standard);
+    color var(--transition-standard),
+    transform var(--transition-standard);
+
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      transform: translateY(-1px);
+    }
+
+    &:hover:not(.task-counter--done) {
+      background: color-mix(in srgb, var(--color-text-primary) 8%, var(--color-surface-2));
+      border-color: color-mix(in srgb, var(--color-text-primary) 18%, transparent);
+    }
+
+    &.task-counter--done:hover {
+      filter: brightness(1.06);
+    }
+  }
 
   &--done {
     background: var(--color-accent);
@@ -579,7 +697,7 @@ onMounted(() => {
 
 .task-counter__value {
   min-width: 0;
-  font-family: 'Space Grotesk', sans-serif;
+  font-family: 'Space Grotesk', var(--font-sans);
   font-weight: var(--weight-medium);
   font-variant-numeric: tabular-nums;
 }
@@ -619,6 +737,11 @@ onMounted(() => {
   width: 100%;
   min-height: var(--space-11);
   overflow: visible;
+
+  @include mobile {
+    min-height: var(--space-12);
+    gap: 1px;
+  }
 }
 
 .activity-day {
@@ -633,19 +756,28 @@ onMounted(() => {
   border: none;
   background: transparent;
   color: var(--color-text-muted);
-  cursor: default;
+  cursor: pointer;
   font: inherit;
+
+  @include mobile {
+    grid-template-rows: var(--space-10) auto;
+  }
 
   &:hover,
   &:focus-visible {
     outline: none;
 
     .activity-track {
-      background: color-mix(in srgb, var(--color-accent) 10%, transparent);
+      background: color-mix(in srgb, var(--color-text-primary) 12%, transparent);
     }
 
     .activity-fill {
       opacity: 1;
+      transform: scaleY(1.08);
+    }
+
+    .activity-label {
+      color: var(--color-text-primary);
     }
 
     .activity-tooltip {
@@ -675,6 +807,12 @@ onMounted(() => {
   overflow: hidden;
   border-radius: var(--radius-full);
   background: color-mix(in srgb, var(--ui-border-color) 38%, transparent);
+  transition: background var(--transition-standard);
+
+  @include mobile {
+    max-width: 12px;
+    height: var(--space-10);
+  }
 }
 
 .activity-fill {
@@ -686,7 +824,8 @@ onMounted(() => {
   transform-origin: bottom;
   transition:
     height var(--transition-standard),
-    opacity var(--transition-standard);
+    opacity var(--transition-standard),
+    transform var(--transition-standard);
 }
 
 .activity-day.empty .activity-fill {
@@ -733,17 +872,28 @@ onMounted(() => {
   visibility: hidden;
 }
 
+.league-bronze,
+.league-silver,
+.league-gold,
+.league-platinum {
+  color: var(--color-text-primary);
+
+  svg {
+    color: var(--league-icon, var(--color-text-muted));
+  }
+}
+
 .league-bronze {
-  color: var(--bronze);
+  --league-icon: var(--bronze);
 }
 .league-silver {
-  color: var(--silver);
+  --league-icon: var(--silver);
 }
 .league-gold {
-  color: var(--gold);
+  --league-icon: var(--gold);
 }
 .league-platinum {
-  color: var(--platinum);
+  --league-icon: var(--platinum);
 }
 
 @keyframes chart-fade-in {

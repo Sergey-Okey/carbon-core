@@ -301,25 +301,51 @@ function updateMenuPosition() {
   if (!root || !isOpen.value) return
 
   const rect = root.getBoundingClientRect()
-  const gap = 8
-  const maxHeight = 280
+  const rootStyles = getComputedStyle(document.documentElement)
+  const gap = Number.parseFloat(rootStyles.getPropertyValue('--space-2')) || 8
+  const gutter = Number.parseFloat(rootStyles.getPropertyValue('--space-3')) || 12
+  const maxMenu = Number.parseFloat(rootStyles.getPropertyValue('--space-16')) * 5 || 320
+  const minMenu = Number.parseFloat(rootStyles.getPropertyValue('--space-16')) * 2.5 || 160
+
+  const modalBody = root.closest('.app-modal-body') as HTMLElement | null
+  const modal = (modalBody ||
+    root.closest('.app-modal') ||
+    root.closest('[role="dialog"]')) as HTMLElement | null
+
+  let width = rect.width
+  let left = rect.left
+
+  if (modalBody) {
+    const bodyRect = modalBody.getBoundingClientRect()
+    const padL = Number.parseFloat(getComputedStyle(modalBody).paddingLeft) || 0
+    const padR = Number.parseFloat(getComputedStyle(modalBody).paddingRight) || 0
+    width = Math.max(0, bodyRect.width - padL - padR)
+    left = bodyRect.left + padL
+  } else if (modal) {
+    const modalRect = modal.getBoundingClientRect()
+    width = modalRect.width
+    left = modalRect.left
+  }
+
+  width = Math.min(width, window.innerWidth - gutter * 2)
+  left = Math.min(
+    Math.max(gutter, left),
+    Math.max(gutter, window.innerWidth - width - gutter)
+  )
+
   const availableBelow = window.innerHeight - rect.bottom - gap
   const availableAbove = rect.top - gap
-  const openUp = availableBelow < 220 && availableAbove > availableBelow
-  const menuHeight = Math.min(maxHeight, openUp ? availableAbove : Math.max(availableBelow, 180))
-  const width = Math.min(380, Math.max(280, Math.min(rect.width, 380)), window.innerWidth - 24)
-  const left = Math.min(
-    Math.max(12, rect.left),
-    Math.max(12, window.innerWidth - width - 12)
-  )
+  const openUp = availableAbove > availableBelow
+  const space = openUp ? availableAbove : availableBelow
+  const menuHeight = Math.min(maxMenu, Math.max(minMenu, space))
 
   menuPlacement.value = openUp ? 'top' : 'bottom'
   menuStyle.value = {
     left: `${left}px`,
     top: openUp ? `${rect.top - gap}px` : `${rect.bottom + gap}px`,
     width: `${width}px`,
-    height: `${Math.max(180, menuHeight)}px`,
-    maxHeight: `${Math.max(180, menuHeight)}px`,
+    height: `${menuHeight}px`,
+    maxHeight: `${menuHeight}px`,
     zIndex: 'calc(var(--z-modal) + 40)',
   }
 }

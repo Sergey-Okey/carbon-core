@@ -436,7 +436,7 @@ onBeforeUnmount(() => {
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
   gap: clamp(var(--space-2), 1.5vw, var(--space-3));
-  margin-block: max(var(--space-3), env(safe-area-inset-top, 0px)) var(--space-1);
+  margin-block: max(var(--space-3), env(safe-area-inset-top, 0px)) 0;
   margin-inline-start: max(var(--space-3), env(safe-area-inset-left, 0px));
   margin-inline-end: max(var(--space-3), env(safe-area-inset-right, 0px));
   padding-block: var(--space-2);

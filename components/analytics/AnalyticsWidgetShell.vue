@@ -1,5 +1,6 @@
 <template>
   <article
+    v-motion="shellMotion"
     class="widget-shell"
     :class="[
       span ? `span-${span}` : null,
@@ -56,6 +57,7 @@
 <script setup lang="ts">
 import type { Component } from 'vue'
 import { GripVertical } from 'lucide-vue-next'
+import { springHover } from '~/utils/motionPresets'
 
 export type WidgetEnterMotion =
   | 'fade-up'
@@ -94,6 +96,8 @@ withDefaults(
     fluid: false,
   }
 )
+
+const shellMotion = springHover()
 
 defineEmits<{
   dragstart: [event: DragEvent]
@@ -441,6 +445,7 @@ defineEmits<{
   }
 
   .widget-shell.is-fluid {
+    height: auto;
     min-height: var(--space-16);
   }
 

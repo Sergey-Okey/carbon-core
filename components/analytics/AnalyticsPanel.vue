@@ -5,15 +5,15 @@
       :class="{ 'is-reordering': Boolean(dragWidgetId) }"
     >
       <AnalyticsWidgetShell
-        title="Активность"
-        subtitle="Столбцы выполнений по дням"
+        title="Выполнения"
+        subtitle="Сколько закрыто по дням периода"
         :icon="Activity"
         :span="8"
         enter="fade-up"
         :style="tileStyle('activity')"
         :dragging="isDragging('activity')"
         :drop-target="isDrop('activity')"
-        drag-label="Перетащить виджет активности"
+        drag-label="Перетащить виджет выполнений"
         v-bind="dragHandlers('activity')"
       >
         <template #aside>
@@ -27,8 +27,8 @@
       </AnalyticsWidgetShell>
 
       <AnalyticsWidgetShell
-        title="Продуктивные часы"
-        subtitle="Когда вы выполняете больше всего"
+        title="Часы пик"
+        subtitle="В какое время больше всего закрытий"
         :icon="Clock"
         :span="4"
         enter="slide-left"
@@ -42,15 +42,15 @@
       </AnalyticsWidgetShell>
 
       <AnalyticsWidgetShell
-        title="Прогресс"
-        subtitle="Сводка по направлениям"
+        title="Направления"
+        subtitle="Сводка по веткам и этапам"
         :icon="Target"
         :span="4"
         enter="scale-pop"
         :style="tileStyle('focus')"
         :dragging="isDragging('focus')"
         :drop-target="isDrop('focus')"
-        drag-label="Перетащить виджет прогресса"
+        drag-label="Перетащить виджет направлений"
         v-bind="dragHandlers('focus')"
       >
         <AnalyticsNestedArcs
@@ -64,7 +64,7 @@
 
       <AnalyticsWidgetShell
         title="Категории"
-        subtitle="Структура задач"
+        subtitle="Доля типов задач"
         :icon="LayoutGrid"
         :aside="`${analyticsTasks.length}`"
         :span="4"
@@ -85,7 +85,7 @@
 
       <AnalyticsWidgetShell
         title="Баланс"
-        subtitle="Радар метрик фокуса"
+        subtitle="Радар: фокус, привычки, задачи"
         :icon="Radar"
         :span="4"
         enter="expand-blur"
@@ -127,7 +127,7 @@
         >
           <AnalyticsHeroProgress
             :value="activeHabitsToday"
-            unit="сегодня"
+            unit="закрыто"
             :progress="habitsProgress"
             :metrics="habitMetrics"
             :empty="!habitsCount"
@@ -138,7 +138,7 @@
 
         <AnalyticsWidgetShell
           title="Голограмма"
-          subtitle="Волновой пульс из активности"
+          subtitle="Пульс активности за период"
           :icon="Sparkles"
           :span="1"
           fluid
@@ -154,8 +154,91 @@
       </div>
 
       <AnalyticsWidgetShell
+        title="День"
+        subtitle="Привычки закрытые сегодня"
+        :icon="CheckCircle2"
+        :span="4"
+        enter="fade-up"
+        :style="tileStyle('habitToday')"
+        :dragging="isDragging('habitToday')"
+        :drop-target="isDrop('habitToday')"
+        drag-label="Перетащить виджет дня"
+        v-bind="dragHandlers('habitToday')"
+      >
+        <AnalyticsHabitToday :items="habitStats" :empty="!habitsCount" />
+      </AnalyticsWidgetShell>
+
+      <AnalyticsWidgetShell
+        title="Ритм"
+        subtitle="Стрик привычек за неделю"
+        :icon="CalendarRange"
+        :span="4"
+        enter="slide-left"
+        :style="tileStyle('habitWeek')"
+        :dragging="isDragging('habitWeek')"
+        :drop-target="isDrop('habitWeek')"
+        drag-label="Перетащить ритм привычек"
+        v-bind="dragHandlers('habitWeek')"
+      >
+        <AnalyticsHabitWeek
+          :days="habitWeekDays"
+          :streak="habitBestStreak.current"
+          :best="habitBestStreak.longest"
+          :empty="!habitsCount"
+        />
+      </AnalyticsWidgetShell>
+
+      <AnalyticsWidgetShell
+        title="Состав"
+        subtitle="Доли привычек в отметках"
+        :icon="PieChart"
+        :span="4"
+        enter="scale-pop"
+        :style="tileStyle('habitMix')"
+        :dragging="isDragging('habitMix')"
+        :drop-target="isDrop('habitMix')"
+        drag-label="Перетащить состав привычек"
+        v-bind="dragHandlers('habitMix')"
+      >
+        <AnalyticsHabitMix :items="habitMixItems" :empty="!habitMixItems.length" />
+      </AnalyticsWidgetShell>
+
+      <AnalyticsWidgetShell
+        title="Динамика"
+        subtitle="Отметки привычек по дням"
+        :icon="TrendingUp"
+        :span="8"
+        enter="wipe-up"
+        :style="tileStyle('habitTrend')"
+        :dragging="isDragging('habitTrend')"
+        :drop-target="isDrop('habitTrend')"
+        drag-label="Перетащить динамику привычек"
+        v-bind="dragHandlers('habitTrend')"
+      >
+        <AnalyticsHabitTrend
+          :series="habitTrendSeries"
+          :empty="!habitTrendSeries.some((day) => day.count > 0)"
+        />
+      </AnalyticsWidgetShell>
+
+      <AnalyticsWidgetShell
+        title="Лидеры"
+        subtitle="Привычки с самым длинным стриком"
+        :icon="ListOrdered"
+        :span="4"
+        enter="slide-right"
+        :style="tileStyle('habitTop')"
+        :dragging="isDragging('habitTop')"
+        :drop-target="isDrop('habitTop')"
+        drag-label="Перетащить лидеров привычек"
+        v-bind="dragHandlers('habitTop')"
+      >
+        <AnalyticsHabitTop :items="habitTopList" :empty="!habitTopList.length" />
+      </AnalyticsWidgetShell>
+
+      <AnalyticsWidgetShell
         title="Тепловая карта"
-        subtitle="Активность за 30 дней"
+        subtitle="Плотность активности за 30 дней"
         :icon="CalendarDays"
         :span="4"
         enter="wipe-up"
@@ -170,7 +253,7 @@
 
       <AnalyticsWidgetShell
         title="Теги"
-        subtitle="Какие теги преобладают"
+        subtitle="Какие метки встречаются чаще"
         :icon="Tags"
         :span="4"
         enter="slide-right"
@@ -195,14 +278,19 @@
 import {
   Activity,
   CalendarDays,
+  CalendarRange,
+  CheckCircle2,
   Clock,
   Crown,
   Flame,
   LayoutGrid,
+  ListOrdered,
+  PieChart,
   Radar,
   Sparkles,
   Tags,
   Target,
+  TrendingUp,
   Zap,
 } from 'lucide-vue-next'
 import type { AnalyticsWidgetId } from '~/stores/ui.store'
@@ -225,7 +313,12 @@ const {
   hourBarStats,
   taskTypeStats,
   habitsCount,
+  habitStats,
   activeHabitsToday,
+  habitWeekDays,
+  habitTrendSeries,
+  habitMixItems,
+  habitTopList,
   focusMetrics,
   focusScore,
   branchesProgressScore,
@@ -320,6 +413,16 @@ const habitMetrics = computed(() => [
   },
 ])
 
+const habitBestStreak = computed(() => {
+  let current = 0
+  let longest = 0
+  for (const habit of habitStats.value) {
+    current = Math.max(current, habit.streak)
+    longest = Math.max(longest, habit.longest)
+  }
+  return { current, longest }
+})
+
 const hologramMetrics = computed(() =>
   focusMetrics.value.slice(0, 4).map((metric) => ({
     key: metric.key,
@@ -409,7 +512,7 @@ function onTileDragEnd() {
 <style scoped lang="scss">
 .analytics {
   display: grid;
-  gap: var(--space-4);
+  gap: var(--panel-gap);
   width: 100%;
   max-width: 100%;
   min-width: 0;
@@ -421,7 +524,7 @@ function onTileDragEnd() {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
   grid-auto-flow: dense;
-  gap: var(--space-4);
+  gap: var(--panel-gap);
   width: 100%;
   align-items: start;
 
@@ -438,7 +541,7 @@ function onTileDragEnd() {
 .analytics-stack {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--panel-gap);
   box-sizing: border-box;
   grid-column: span 4;
   height: var(--tile-h, 500px);
@@ -489,26 +592,26 @@ function onTileDragEnd() {
 
 @media (max-width: 767px) {
   .analytics {
-    gap: var(--space-3);
+    gap: var(--panel-gap);
   }
 
   .analytics-grid {
     grid-template-columns: 1fr;
-    gap: var(--space-3);
+    gap: var(--panel-gap);
   }
 
   .analytics-stack {
     grid-column: span 1;
     height: auto;
     min-height: 0;
-    gap: var(--space-3);
+    gap: var(--panel-gap);
   }
 }
 
 @media (max-width: 420px) {
   .analytics,
   .analytics-grid {
-    gap: var(--space-2);
+    gap: var(--panel-gap);
   }
 }
 </style>

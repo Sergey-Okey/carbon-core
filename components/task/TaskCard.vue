@@ -122,7 +122,19 @@
               <ChevronRight :size="14" />
             </button>
           </div>
-          <p v-else-if="task.type === 'HABIT' || archived" class="meta-placeholder">Нет тегов</p>
+          <div
+            v-if="task.type === 'HABIT'"
+            class="habit-stat"
+            :aria-label="`Привычка: ${habitStat.completions} выполнений, стрик ${habitStat.streak}`"
+          >
+            <Flame :size="14" />
+            <span>{{ habitStat.completions }} · {{ habitStat.streak }}д</span>
+            <em v-if="isHabitDoneToday">сегодня</em>
+          </div>
+          <p v-else-if="archived" class="meta-placeholder">Нет тегов</p>
+          <p v-else-if="!taskTags.length && task.type !== 'HABIT'" class="meta-placeholder">
+            Нет тегов
+          </p>
         </div>
 
         <div class="actions">
@@ -203,9 +215,11 @@
 
 <script setup lang="ts">
 import type { Task, TaskType } from '~/types/task.types'
-import { CheckCircle, Check, Circle, Trash2, Edit, Calendar, ChevronLeft, ChevronRight, RotateCcw, Archive } from 'lucide-vue-next'
+import { CheckCircle, Check, Circle, Trash2, Edit, Calendar, ChevronLeft, ChevronRight, RotateCcw, Archive, Flame } from 'lucide-vue-next'
 import { canArchiveTask, HORIZON_OPTIONS, isArchivedTask } from '~/utils/taskArchive'
 import { noteIsEmpty } from '~/utils/noteMarkup'
+import { computeHabitStat } from '~/utils/habitStats'
+import { getLocalDateKey } from '~/utils/analyticsMath'
 
 const props = defineProps<{ task: Task; disableToggle?: boolean; restoreMode?: 'completed' | 'deleted' | 'archived' }>()
 const emit = defineEmits<{
@@ -391,6 +405,10 @@ const isHabitDoneToday = computed(() => {
   return getLocalDateKey(new Date(props.task.lastCompletedAt)) === getLocalDateKey(new Date())
 })
 
+const habitStat = computed(() =>
+  computeHabitStat(tasksStore.completionLog, props.task.id)
+)
+
 const isVisuallyCompleted = computed(() => props.task.type !== 'HABIT' && props.task.done)
 
 const isOverdue = computed(() => {
@@ -429,13 +447,6 @@ function handleToggle() {
   )
 
   emit('toggle', props.task.id)
-}
-
-function getLocalDateKey(date: Date): string {
-  const year = date.getFullYear()
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
 }
 
 async function handleDelete() {
@@ -719,6 +730,37 @@ h4 {
   padding: var(--space-1) var(--space-2);
   border-radius: var(--radius-full);
   white-space: nowrap;
+}
+
+.habit-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  font-variant-numeric: tabular-nums;
+
+  span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  em {
+    color: var(--accent);
+    font-style: normal;
+    font-weight: var(--weight-semibold);
+  }
+
+  svg {
+    flex-shrink: 0;
+    color: var(--accent);
+  }
 }
 
 .branch-link {

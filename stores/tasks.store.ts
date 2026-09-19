@@ -50,8 +50,14 @@ export const useTasksStore = defineStore(
     }
 
     function getActiveTasksByType(type: TaskType): Task[] {
+      // Limit is per active board — other boards must not block creation.
+      const boardIds = new Set(useBranchesStore().getActiveBoardTaskIds())
       return tasks.value.filter(
-        (task) => task.type === type && !task.done && !isArchivedTask(task)
+        (task) =>
+          task.type === type &&
+          !task.done &&
+          !isArchivedTask(task) &&
+          boardIds.has(task.id)
       )
     }
 

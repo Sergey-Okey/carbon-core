@@ -233,10 +233,32 @@
       <article class="card card--tags" style="--enter-i: 3">
         <header class="card-head">
           <h2>Теги</h2>
-          <span class="card-head__aside">общие</span>
+          <span class="card-head__aside">{{ tagsAsideLabel }}</span>
         </header>
         <p class="card-lead">Общие теги для задач и привычек. Изменение применяется везде.</p>
-        <TagManager />
+
+        <ul class="card-stats" aria-label="Сводка по тегам">
+          <li>
+            <strong>{{ tagsCount }}</strong>
+            <span>тегов</span>
+          </li>
+          <li>
+            <strong>{{ tagsOnTasks }}</strong>
+            <span>на задачах</span>
+          </li>
+          <li>
+            <strong>{{ tagsOnHabits }}</strong>
+            <span>на привычках</span>
+          </li>
+        </ul>
+
+        <div class="card-body">
+          <TagManager />
+        </div>
+
+        <p v-if="topTagLabel" class="card-note">
+          Чаще всего: {{ topTagLabel }}
+        </p>
       </article>
 
       <!-- Data -->
@@ -247,6 +269,25 @@
             {{ settingsStore.autoBackup ? 'авто-бэкап' : 'без бэкапа' }}
           </span>
         </header>
+
+        <ul class="card-stats" aria-label="Сводка по данным">
+          <li>
+            <strong>{{ workspaceStats.tasks }}</strong>
+            <span>задач</span>
+          </li>
+          <li>
+            <strong>{{ workspaceStats.habits }}</strong>
+            <span>привычек</span>
+          </li>
+          <li>
+            <strong>{{ workspaceStats.boards }}</strong>
+            <span>досок</span>
+          </li>
+          <li>
+            <strong>{{ workspaceStats.deleted }}</strong>
+            <span>в корзине</span>
+          </li>
+        </ul>
 
         <div class="rows">
           <div class="row">
@@ -378,11 +419,60 @@ import { getBackendFetchOptions, getBackendUrl } from '~/utils/backend'
 const settingsStore = useSettingsStore()
 const accessStore = useAccessStore()
 const authStore = useAuthStore()
+const tagsStore = useTagsStore()
+const tasksStore = useTasksStore()
+const branchesStore = useBranchesStore()
 const { confirm } = useConfirm()
 const { success, warning, error: notifyError } = useNotification()
 const router = useRouter()
 const entered = ref(false)
 const backupBusy = ref(false)
+
+const tagsCount = computed(() => tagsStore.tags.length)
+
+const tagsOnTasks = computed(
+  () =>
+    tasksStore.tasks.filter(
+      (task) =>
+        task.type !== 'HABIT' &&
+        (task.tagIds?.length || task.tags?.length)
+    ).length
+)
+
+const tagsOnHabits = computed(
+  () =>
+    tasksStore.tasks.filter(
+      (task) =>
+        task.type === 'HABIT' &&
+        (task.tagIds?.length || task.tags?.length)
+    ).length
+)
+
+const tagsAsideLabel = computed(() =>
+  tagsCount.value ? `${tagsCount.value} общих` : 'общие'
+)
+
+const topTagLabel = computed(() => {
+  if (!tagsStore.tags.length) return ''
+  let best: { name: string; count: number } | null = null
+  for (const tag of tagsStore.tags) {
+    const count = tasksStore.tasks.filter(
+      (task) =>
+        task.tagIds?.includes(tag.id) ||
+        task.tags?.some((item) => item.id === tag.id)
+    ).length
+    if (!best || count > best.count) best = { name: tag.name, count }
+  }
+  if (!best || best.count <= 0) return ''
+  return `${best.name} · ${best.count}`
+})
+
+const workspaceStats = computed(() => ({
+  tasks: tasksStore.tasks.filter((task) => task.type !== 'HABIT').length,
+  habits: tasksStore.getHabits().length,
+  boards: branchesStore.boards.length,
+  deleted: tasksStore.deletedTasks.length,
+}))
 
 const canUseServerBackup = computed(
   () =>
@@ -706,13 +796,12 @@ async function resetAllData() {
   display: flex;
   flex-direction: column;
   flex: 1;
-  gap: var(--space-3);
+  gap: var(--panel-gap);
   width: 100%;
   max-width: 100%;
   min-width: 0;
   min-height: 0;
-  overflow-x: hidden;
-  overflow-y: auto;
+  overflow: visible;
 }
 
 .demo-note {
@@ -720,9 +809,9 @@ async function resetAllData() {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
+  flex-shrink: 0;
   min-width: 0;
   padding: var(--space-3) var(--space-4);
-  border: var(--ui-border);
   border-radius: var(--radius-lg);
   background: var(--color-surface-1);
   opacity: 0;
@@ -761,21 +850,23 @@ async function resetAllData() {
     'appearance appearance appearance appearance appearance appearance appearance prefs prefs prefs prefs prefs'
     'tags tags tags tags tags tags data data data data data data';
   gap: var(--space-4);
-  width: 100%;
+  gap: var(--panel-gap);
   min-height: 0;
   align-items: start;
+  align-items: stretch;
   align-content: start;
 }
 
 .card {
   display: flex;
   flex-direction: column;
-  gap: var(--space-5);
+  gap: var(--panel-gap);
   box-sizing: border-box;
   min-width: 0;
   height: auto;
-  min-height: 0;
-  padding: var(--space-6);
+  min-height: 100%;
+  flex-shrink: 0;
+  overflow: hidden;
   background: var(--color-surface-1);
   border: var(--ui-border);
   border-radius: var(--radius-lg);
@@ -844,12 +935,66 @@ async function resetAllData() {
 }
 
 .card-foot {
+.card-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    min-width: 0;
+    padding: var(--space-3);
+    border: var(--ui-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface-2);
+  }
+
+  strong {
+    overflow: hidden;
+    color: var(--color-text-primary);
+    font-size: var(--text-lg);
+    font-weight: var(--weight-semibold);
+    line-height: var(--leading-tight);
+    font-variant-numeric: tabular-nums;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  span {
+    @include meta-text;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.card-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+}
+
+.card-note {
+  @include meta-text;
+  margin: 0;
+  margin-top: auto;
+  padding-top: var(--space-3);
+  border-top: var(--ui-border);
+}
+
+.card-foot {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
   flex: 0 0 auto;
-  margin-top: 0;
-  padding-top: var(--space-4);
+  margin-top: auto;
   border-top: var(--ui-border);
 
   :deep(.app-button) {
@@ -1011,7 +1156,7 @@ async function resetAllData() {
   justify-content: space-between;
   gap: var(--space-4);
   margin-top: 0;
-  padding-top: var(--space-4);
+  margin-top: auto;
   border-top: var(--ui-border);
 
   :deep(.app-button) {
@@ -1023,8 +1168,7 @@ async function resetAllData() {
 @media (max-width: 1100px) {
   .settings {
     overflow-x: hidden;
-    overflow-y: auto;
-    padding-block-end: var(
+    overflow: visible;
       --app-main-pad-bottom,
       calc(var(--space-12) + var(--space-10) + env(safe-area-inset-bottom, 0px))
     );
@@ -1039,7 +1183,7 @@ async function resetAllData() {
       'tags'
       'data';
     gap: var(--space-3);
-    min-height: min-content;
+    gap: var(--panel-gap);
     align-items: start;
   }
 
@@ -1100,6 +1244,12 @@ async function resetAllData() {
   .accent-controls {
     flex-direction: column;
   }
+    width: 100%;
+  }
+
+  .accent-group {
+    width: 100%;
+  }
 
   .accent-group + .accent-group {
     margin-inline-start: 0;
@@ -1109,6 +1259,9 @@ async function resetAllData() {
     padding-block-start: var(--space-3);
     border-block-start: 1px solid color-mix(in srgb, var(--color-text-primary) 10%, transparent);
   }
+
+  .accent-group :deep(.color-picker) {
+    width: 100%;
 
   .danger-row {
     flex-direction: column;

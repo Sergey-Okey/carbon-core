@@ -131,7 +131,9 @@
                   type="button"
                   class="password-toggle"
                   :aria-label="showResetPassword ? 'Скрыть пароль' : 'Показать пароль'"
-                  @click="showResetPassword = !showResetPassword"
+                  :aria-pressed="showResetPassword"
+                  @pointerdown.prevent
+                  @click="togglePasswordVisibility('reset', $event)"
                 >
                   <EyeOff v-if="showResetPassword" :size="16" />
                   <Eye v-else :size="16" />
@@ -269,7 +271,9 @@
                       type="button"
                       class="password-toggle"
                       :aria-label="showPassword ? 'Скрыть пароль' : 'Показать пароль'"
-                      @click="showPassword = !showPassword"
+                      :aria-pressed="showPassword"
+                      @pointerdown.prevent
+                      @click="togglePasswordVisibility('password', $event)"
                     >
                       <EyeOff v-if="showPassword" :size="16" />
                       <Eye v-else :size="16" />
@@ -298,7 +302,9 @@
                       :aria-label="
                         showPasswordConfirm ? 'Скрыть пароль' : 'Показать пароль'
                       "
-                      @click="showPasswordConfirm = !showPasswordConfirm"
+                      :aria-pressed="showPasswordConfirm"
+                      @pointerdown.prevent
+                      @click="togglePasswordVisibility('confirm', $event)"
                     >
                       <EyeOff v-if="showPasswordConfirm" :size="16" />
                       <Eye v-else :size="16" />
@@ -546,6 +552,35 @@ const resetPassword = ref('')
 const showPassword = ref(false)
 const showPasswordConfirm = ref(false)
 const showResetPassword = ref(false)
+
+function togglePasswordVisibility(
+  which: 'password' | 'confirm' | 'reset',
+  event: MouseEvent
+) {
+  const flag =
+    which === 'password'
+      ? showPassword
+      : which === 'confirm'
+        ? showPasswordConfirm
+        : showResetPassword
+  const button = event.currentTarget as HTMLElement | null
+  const input = button
+    ?.closest('.password-field')
+    ?.querySelector('input') as HTMLInputElement | null
+  const start = input?.selectionStart ?? null
+  const end = input?.selectionEnd ?? null
+  flag.value = !flag.value
+  void nextTick(() => {
+    if (!input) return
+    input.focus({ preventScroll: true })
+    if (start == null || end == null) return
+    try {
+      input.setSelectionRange(start, end)
+    } catch {
+      /* type=password may reject selection in some browsers */
+    }
+  })
+}
 const resetMessage = ref('')
 const isRequestingReset = ref(false)
 const isConfirmingReset = ref(false)
@@ -1200,6 +1235,7 @@ async function submit() {
   position: absolute;
   top: 50%;
   right: var(--space-2);
+  z-index: 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1213,6 +1249,13 @@ async function submit() {
   color: var(--color-text-muted);
   transform: translateY(-50%);
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+
+  &:focus-visible {
+    outline: none;
+    color: var(--color-text-primary);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-accent) 28%, transparent);
+  }
 }
 
 :deep(input[name='email']),

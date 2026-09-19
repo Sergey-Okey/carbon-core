@@ -1,6 +1,8 @@
 import { accessAwareStorage } from '~/utils/accessStorage'
+import { BOARD_ICON_NAMES } from '~/utils/boardIcons'
 
-export type FocusPresetKey = 'focus' | 'short' | 'long'
+export type FocusBuiltinKey = 'focus' | 'short' | 'long'
+export type FocusPresetKey = FocusBuiltinKey | (string & {})
 
 export type FocusTimerState = {
   preset: FocusPresetKey
@@ -13,9 +15,25 @@ export type FocusTimerSnapshot = FocusTimerState & {
   label: string
 }
 
+export type FocusCustomMode = {
+  id: string
+  label: string
+  minutes: number
+  color: string
+  /** Board icon name from `BOARD_ICON_NAMES`. */
+  icon: string
+}
+
+export type FocusModeStat = {
+  sessions: number
+  minutes: number
+}
+
 export const FOCUS_STATE_KEY = 'cof-focus-state'
 export const FOCUS_DURATION_KEY = 'cof-focus-durations'
 export const FOCUS_TASK_KEY = 'cof-focus-task'
+export const FOCUS_CUSTOM_MODES_KEY = 'cof-focus-custom-modes'
+export const FOCUS_MODE_STATS_KEY = 'cof-focus-mode-stats'
 
 const DEFAULT_DURATIONS: FocusDurations = { focus: 25, short: 5, long: 15 }
 
@@ -29,6 +47,10 @@ function clampMinutes(value: unknown, fallback: number) {
   const minutes = Number(value)
   if (!Number.isFinite(minutes)) return fallback
   return Math.min(180, Math.max(1, Math.round(minutes)))
+}
+
+function isBuiltinKey(key: string): key is FocusBuiltinKey {
+  return key === 'focus' || key === 'short' || key === 'long'
 }
 
 export function readFocusDurations(): FocusDurations {
@@ -53,9 +75,78 @@ export function writeFocusDurations(durations: FocusDurations) {
   accessAwareStorage.setItem(FOCUS_DURATION_KEY, JSON.stringify(durations))
 }
 
+export function readFocusCustomModes(): FocusCustomMode[] {
+  if (!import.meta.client) return []
+  try {
+    const raw = accessAwareStorage.getItem(FOCUS_CUSTOM_MODES_KEY)
+    if (!raw) return []
+    const parsed = JSON.parse(raw) as FocusCustomMode[]
+    if (!Array.isArray(parsed)) return []
+    return parsed
+      .filter((mode) => mode && typeof mode.id === 'string' && mode.id)
+      .map((mode) => ({
+        id: mode.id,
+        label: String(mode.label || 'Режим').slice(0, 24),
+        minutes: clampMinutes(mode.minutes, 25),
+        color: typeof mode.color === 'string' && mode.color ? mode.color : 'var(--accent)',
+        icon:
+          typeof mode.icon === 'string' && BOARD_ICON_NAMES.includes(mode.icon)
+            ? mode.icon
+            : 'target',
+      }))
+  } catch {
+    return []
+  }
+}
+
+export function writeFocusCustomModes(modes: FocusCustomMode[]) {
+  if (!import.meta.client) return
+  accessAwareStorage.setItem(FOCUS_CUSTOM_MODES_KEY, JSON.stringify(modes))
+}
+
+export function readFocusModeStats(): Record<string, FocusModeStat> {
+  if (!import.meta.client) return {}
+  try {
+    const raw = accessAwareStorage.getItem(FOCUS_MODE_STATS_KEY)
+    if (!raw) return {}
+    const parsed = JSON.parse(raw) as Record<string, FocusModeStat>
+    if (!parsed || typeof parsed !== 'object') return {}
+    const out: Record<string, FocusModeStat> = {}
+    for (const [key, value] of Object.entries(parsed)) {
+      out[key] = {
+        sessions: Math.max(0, Math.round(Number(value?.sessions) || 0)),
+        minutes: Math.max(0, Math.round(Number(value?.minutes) || 0)),
+      }
+    }
+    return out
+  } catch {
+    return {}
+  }
+}
+
+export function writeFocusModeStats(stats: Record<string, FocusModeStat>) {
+  if (!import.meta.client) return
+  accessAwareStorage.setItem(FOCUS_MODE_STATS_KEY, JSON.stringify(stats))
+}
+
+export function recordFocusModeSession(modeKey: string, minutes: number) {
+  const stats = readFocusModeStats()
+  const prev = stats[modeKey] || { sessions: 0, minutes: 0 }
+  stats[modeKey] = {
+    sessions: prev.sessions + 1,
+    minutes: prev.minutes + Math.max(1, Math.round(minutes)),
+  }
+  writeFocusModeStats(stats)
+  return stats[modeKey]
+}
+
 export function getFocusPresetSeconds(preset: FocusPresetKey) {
-  const durations = readFocusDurations()
-  return durations[preset] * 60
+  if (isBuiltinKey(preset)) {
+    const durations = readFocusDurations()
+    return durations[preset] * 60
+  }
+  const custom = readFocusCustomModes().find((mode) => mode.id === preset)
+  return (custom?.minutes || 25) * 60
 }
 
 export function readFocusTaskId(): string {
@@ -72,14 +163,16 @@ export function writeFocusTaskId(taskId: string) {
   accessAwareStorage.setItem(FOCUS_TASK_KEY, taskId)
 }
 
-const focusPresetLabels: Record<FocusPresetKey, string> = {
+const focusPresetLabels: Record<FocusBuiltinKey, string> = {
   focus: 'Фокус',
   short: 'Пауза',
   long: 'Отдых',
 }
 
 export function getFocusPresetLabel(preset: FocusPresetKey) {
-  return focusPresetLabels[preset] || focusPresetLabels.focus
+  if (isBuiltinKey(preset)) return focusPresetLabels[preset]
+  const custom = readFocusCustomModes().find((mode) => mode.id === preset)
+  return custom?.label || focusPresetLabels.focus
 }
 
 export function readFocusTimerState(): FocusTimerState | null {
@@ -90,7 +183,10 @@ export function readFocusTimerState(): FocusTimerState | null {
     if (!raw) return null
 
     const state = JSON.parse(raw) as Partial<FocusTimerState>
-    const preset = state.preset === 'short' || state.preset === 'long' ? state.preset : 'focus'
+    const preset =
+      typeof state.preset === 'string' && state.preset
+        ? state.preset
+        : 'focus'
     const remainingSeconds = Number.isFinite(state.remainingSeconds)
       ? Math.max(0, Number(state.remainingSeconds))
       : getFocusPresetSeconds(preset)
@@ -186,7 +282,9 @@ export function completeFocusTimerIfDue(): {
     }
   }
 
+  const minutes = Math.max(1, Math.round(getFocusPresetSeconds(state.preset) / 60))
   incrementFocusSessionsCount()
+  recordFocusModeSession(state.preset, minutes)
   const next: FocusTimerState = {
     preset: state.preset,
     remainingSeconds: 0,

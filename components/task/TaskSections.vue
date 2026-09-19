@@ -123,12 +123,10 @@ const emit = defineEmits<{
 <style scoped lang="scss">
 .task-sections {
   display: grid;
-  gap: var(--space-6);
-  padding-bottom: var(--space-6);
+  gap: var(--panel-gap);
+  padding-bottom: var(--panel-gap);
 
   @include mobile {
-    gap: var(--space-4);
-
     padding-bottom: 0;
   }
 }
@@ -136,11 +134,10 @@ const emit = defineEmits<{
 .task-section-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
-  gap: var(--space-5);
+  gap: var(--panel-gap);
 
   @include mobile {
     grid-template-columns: 1fr;
-    gap: var(--space-4);
   }
 }
 </style>

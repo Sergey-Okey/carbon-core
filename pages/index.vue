@@ -226,7 +226,7 @@ function handleTaskSave(taskData: Partial<Task> & { createBranch?: boolean }) {
 .dashboard {
   display: flex;
   flex-direction: column;
-  gap: clamp(var(--space-4), 2vw, var(--space-6));
+  gap: var(--panel-gap);
 
   &:not(.is-board) {
     inline-size: min(100%, 1600px);
@@ -237,14 +237,6 @@ function handleTaskSave(taskData: Partial<Task> & { createBranch?: boolean }) {
 
   @include desktop {
     min-block-size: 100%;
-  }
-
-  @include mobile {
-    gap: var(--space-3);
-  }
-
-  @include tablet {
-    gap: var(--space-3);
   }
 
   &.is-board {
@@ -311,8 +303,7 @@ function handleTaskSave(taskData: Partial<Task> & { createBranch?: boolean }) {
 .tasks-dashboard {
   display: flex;
   flex-direction: column;
-  gap: clamp(var(--space-4), 2vw, var(--space-6));
-  padding-block-start: var(--space-8);
+  gap: var(--panel-gap);
 }
 
 .tasks-empty-overview {

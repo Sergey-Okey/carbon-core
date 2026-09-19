@@ -44,6 +44,11 @@ export function formatCodeInput(value: string): string {
   return value.replace(/\D/g, '').slice(0, 6)
 }
 
+/** Keep password as typed; only strip control chars and cap length. */
+export function formatPasswordInput(value: string): string {
+  return value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').slice(0, 128)
+}
+
 export function validateName(value: string): string {
   const name = value.trim()
   if (!name) return 'Укажите имя'

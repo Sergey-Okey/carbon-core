@@ -38,7 +38,13 @@ function collectBoardLinkedTaskIds(board: BoardDoc): string[] {
       for (const id of milestone.taskIds || []) ids.add(id)
     }
   }
-  return [...ids]
+  // Habits are personal — never count as board-claimed / board-scoped tasks.
+  const habitIds = new Set(
+    useTasksStore()
+      .tasks.filter((task) => task.type === 'HABIT')
+      .map((task) => task.id)
+  )
+  return [...ids].filter((id) => id && !habitIds.has(id))
 }
 
 function unionIds(local: string[] | undefined, remote: string[] | undefined): string[] {
@@ -708,17 +714,13 @@ export const useBranchesStore = defineStore(
     }
 
     function collectBranchTaskIds(branch: Branch): string[] {
-      const reachableMilestoneIds = collectBranchMilestoneIds(branch.id)
-      const reachableMilestones = getAllMilestones().filter((milestone) =>
-        reachableMilestoneIds.has(milestone.id)
-      )
+      // Only stages owned by this branch — do not walk edges into other branches.
       const milestoneTaskIds = new Set(
-        reachableMilestones.flatMap((milestone) => milestone.taskIds)
+        (branch.milestones || []).flatMap((milestone) => milestone.taskIds || [])
       )
       if (!branch.directTaskIds) {
         branch.directTaskIds = (branch.taskIds || []).filter((id) => !milestoneTaskIds.has(id))
       }
-      // Count only tasks on stages linked to this branch on the board (and between stages).
       return [...milestoneTaskIds]
     }
 
@@ -836,19 +838,24 @@ export const useBranchesStore = defineStore(
       if (changed) refreshAllBranches()
     }
 
-    function getBranchTotalTasks(branchId: string): number {
+    function getBranchHorizonTasks(branchId: string) {
+      const tasksStore = useTasksStore()
       const branch = branches.value.find((item) => item.id === branchId)
-      if (!branch) return 0
-      return collectBranchTaskIds(branch).length
+      if (!branch) return []
+      return collectBranchTaskIds(branch)
+        .map((id) => tasksStore.tasks.find((task) => task.id === id))
+        .filter(
+          (task): task is NonNullable<typeof task> =>
+            Boolean(task) && isHorizonTask(task!.type)
+        )
+    }
+
+    function getBranchTotalTasks(branchId: string): number {
+      return getBranchHorizonTasks(branchId).length
     }
 
     function getBranchCompletedTasks(branchId: string): number {
-      const tasksStore = useTasksStore()
-      const branch = branches.value.find((item) => item.id === branchId)
-      if (!branch) return 0
-      return collectBranchTaskIds(branch).filter(
-        (id) => tasksStore.tasks.find((task) => task.id === id)?.done
-      ).length
+      return getBranchHorizonTasks(branchId).filter((task) => task.done).length
     }
 
     function getBranchTaskIds(branchId: string): string[] {
@@ -856,19 +863,24 @@ export const useBranchesStore = defineStore(
       return branch ? collectBranchTaskIds(branch) : []
     }
 
-    /** All task ids linked on the active board (milestones + branch lists). */
+    /** All task ids linked on the active board (milestones + branch lists). Habits never included. */
     function getActiveBoardTaskIds(): string[] {
       graphRevision.value
       const board = getActiveBoard()
       if (!board) return []
       const linked = collectBoardLinkedTaskIds(board)
+      const tasksStore = useTasksStore()
 
       // Shared boards: always union embedded snapshots so newly pushed tasks
       // stay visible even if a newer local graph clock skipped remote links.
       if (board.shared) {
         const snapIds = (board.tasks || [])
           .map((task) => (task && typeof task.id === 'string' ? task.id : ''))
-          .filter(Boolean)
+          .filter((id) => {
+            if (!id) return false
+            const task = tasksStore.tasks.find((item) => item.id === id)
+            return !task || task.type !== 'HABIT'
+          })
         if (!linked.length && !snapIds.length) return []
         return [...new Set([...linked, ...snapIds])]
       }
@@ -881,8 +893,8 @@ export const useBranchesStore = defineStore(
         if (other.id === board.id) continue
         for (const id of collectBoardLinkedTaskIds(other)) claimedElsewhere.add(id)
       }
-      return useTasksStore()
-        .tasks.filter((task) => !claimedElsewhere.has(task.id))
+      return tasksStore.tasks
+        .filter((task) => task.type !== 'HABIT' && !claimedElsewhere.has(task.id))
         .map((task) => task.id)
     }
 
@@ -895,8 +907,8 @@ export const useBranchesStore = defineStore(
         for (const id of collectBoardLinkedTaskIds(other)) claimed.add(id)
       }
       const unlinked = useTasksStore()
-        .tasks.map((task) => task.id)
-        .filter((id) => !claimed.has(id))
+        .tasks.filter((task) => task.type !== 'HABIT' && !claimed.has(task.id))
+        .map((task) => task.id)
       if (!unlinked.length) return
       for (const taskId of unlinked) linkTaskToActiveBoard(taskId)
       graphRevision.value += 1

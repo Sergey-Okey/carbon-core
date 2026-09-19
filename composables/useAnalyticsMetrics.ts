@@ -14,6 +14,8 @@ import {
   milestoneProgressWeight,
   weightedBranchesScore,
 } from '~/utils/analyticsMath'
+import { computeHabitStat } from '~/utils/habitStats'
+import { habitIconFromTitle } from '~/utils/boardIcons'
 
 export type AnalyticsRangeDays = 7 | 14 | 30
 
@@ -268,16 +270,132 @@ export function useAnalyticsMetrics(rangeDays?: Ref<AnalyticsRangeDays>) {
   const habitStats = computed(() =>
     analyticsTasks.value
       .filter((task) => task.type === 'HABIT')
-      .map((habit) => ({
-        id: habit.id,
-        title: habit.title,
-        activeToday: isSameLocalDay(habit.lastCompletedAt, todayKey.value),
-        label: isSameLocalDay(habit.lastCompletedAt, todayKey.value) ? 'сегодня' : 'ожидает',
-      }))
+      .map((habit) => {
+        const detail = computeHabitStat(
+          tasksStore.completionLog,
+          habit.id,
+          todayKey.value
+        )
+        const activeToday = isSameLocalDay(habit.lastCompletedAt, todayKey.value)
+        return {
+          id: habit.id,
+          title: habit.title,
+          activeToday,
+          label: activeToday ? 'сегодня' : 'ожидает',
+          icon: habitIconFromTitle(habit.title),
+          completions: detail.completions,
+          streak: detail.streak,
+          longest: detail.longest,
+        }
+      })
   )
 
   const activeHabitsToday = computed(
     () => habitStats.value.filter((habit) => habit.activeToday).length
+  )
+
+  const habitActivityByDate = computed(() => {
+    const daysMap = new Map<string, number>()
+    for (const entry of tasksStore.completionLog) {
+      if (entry.type !== 'HABIT') continue
+      const key = getLocalDateKey(new Date(entry.at))
+      daysMap.set(key, (daysMap.get(key) || 0) + 1)
+    }
+    for (const habit of analyticsTasks.value) {
+      if (habit.type !== 'HABIT' || !habit.lastCompletedAt) continue
+      const key = getLocalDateKey(new Date(habit.lastCompletedAt))
+      if (!daysMap.has(key)) daysMap.set(key, 1)
+    }
+    return daysMap
+  })
+
+  const habitWeekDays = computed(() => {
+    const range = createDateRange(7)
+    return range.map((date) => {
+      const doneIds = new Set<string>()
+      for (const entry of tasksStore.completionLog) {
+        if (entry.type !== 'HABIT') continue
+        if (getLocalDateKey(new Date(entry.at)) !== date.key) continue
+        doneIds.add(entry.taskId)
+      }
+      for (const habit of habitStats.value) {
+        const task = analyticsTasks.value.find((item) => item.id === habit.id)
+        if (
+          task?.lastCompletedAt &&
+          getLocalDateKey(new Date(task.lastCompletedAt)) === date.key
+        ) {
+          doneIds.add(habit.id)
+        }
+        if (date.key === todayKey.value && habit.activeToday) doneIds.add(habit.id)
+      }
+      const weekday = new Date(`${date.key}T12:00:00`).toLocaleDateString('ru-RU', {
+        weekday: 'short',
+      })
+      return {
+        key: date.key,
+        label: weekday.replace('.', ''),
+        shortLabel: date.shortLabel,
+        count: doneIds.size,
+        total: Math.max(habitsCount.value, 1),
+        done: doneIds.size > 0,
+        isToday: date.key === todayKey.value,
+      }
+    })
+  })
+
+  const habitTrendSeries = computed<ActivityDayPoint[]>(() => {
+    const range = createDateRange(days.value)
+    return range.map((date) => ({
+      date: date.key,
+      label: date.label,
+      shortLabel: date.shortLabel,
+      count: habitActivityByDate.value.get(date.key) ?? 0,
+      isToday: date.key === todayKey.value,
+    }))
+  })
+
+  const habitMixItems = computed(() => {
+    const range = createDateRange(days.value)
+    const rangeStart = range[0]?.key
+    const counts = new Map<string, number>()
+    for (const entry of tasksStore.completionLog) {
+      if (entry.type !== 'HABIT') continue
+      const key = getLocalDateKey(new Date(entry.at))
+      if (rangeStart && key < rangeStart) continue
+      counts.set(entry.taskId, (counts.get(entry.taskId) || 0) + 1)
+    }
+    for (const habit of habitStats.value) {
+      if (!counts.has(habit.id) && habit.completions > 0) {
+        counts.set(habit.id, habit.completions)
+      }
+    }
+    return habitStats.value
+      .map((habit) => ({
+        key: habit.id,
+        label: habit.title,
+        value: counts.get(habit.id) || 0,
+      }))
+      .filter((item) => item.value > 0)
+      .sort((a, b) => b.value - a.value)
+  })
+
+  const habitTopList = computed(() =>
+    [...habitStats.value]
+      .sort(
+        (a, b) =>
+          b.streak - a.streak ||
+          b.completions - a.completions ||
+          a.title.localeCompare(b.title, 'ru')
+      )
+      .map((habit) => ({
+        id: habit.id,
+        title: habit.title,
+        streak: habit.streak,
+        longest: habit.longest,
+        completions: habit.completions,
+        activeToday: habit.activeToday,
+        status: habit.activeToday ? 'сегодня' : habit.streak > 0 ? 'стрик' : 'пауза',
+      }))
   )
 
   const focusMetrics = computed(() => {
@@ -465,6 +583,10 @@ export function useAnalyticsMetrics(rangeDays?: Ref<AnalyticsRangeDays>) {
     habitsCount,
     habitStats,
     activeHabitsToday,
+    habitWeekDays,
+    habitTrendSeries,
+    habitMixItems,
+    habitTopList,
     focusMetrics,
     focusScore,
     branchesProgressScore,

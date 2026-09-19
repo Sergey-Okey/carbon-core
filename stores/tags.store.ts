@@ -125,8 +125,9 @@ export const useTagsStore = defineStore(
       return tags.value.find((tag) => tag.id === id)
     }
 
-    function getTagsByIds(ids: string[]): InternalTag[] {
-      const order = new Map(ids.map((id, index) => [id, index]))
+    function getTagsByIds(ids: string[] | null | undefined): InternalTag[] {
+      const list = ids || []
+      const order = new Map(list.map((id, index) => [id, index]))
       return tags.value
         .filter((tag) => order.has(tag.id))
         .sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0))

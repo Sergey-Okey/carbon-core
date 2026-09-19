@@ -27,9 +27,13 @@ export function useTaskFilters() {
   })
 
   const isTasksEmpty = computed(() => {
+    // Habits are personal — do not treat the board as empty when habits exist.
+    if (tasksStore.tasks.some((task) => task.type === 'HABIT')) return false
     const ids = activeBoardTaskIds.value
     if (!ids.size) return true
-    return !tasksStore.tasks.some((task) => ids.has(task.id))
+    return !tasksStore.tasks.some(
+      (task) => task.type !== 'HABIT' && ids.has(task.id)
+    )
   })
   const showActiveSections = computed(
     () => taskView.value !== 'completed' && taskView.value !== 'archive'

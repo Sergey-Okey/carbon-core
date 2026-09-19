@@ -148,6 +148,22 @@ function usageLabel(id: string) {
 .tag-manager {
   display: grid;
   gap: var(--space-3);
+  flex: 1 1 auto;
+  align-content: start;
+  min-height: 0;
+  height: 100%;
+}
+
+.tag-manager:has(.empty-state) {
+  grid-template-rows: auto 1fr;
+}
+
+.tag-manager :deep(.empty-state) {
+  display: grid;
+  place-content: center;
+  align-self: stretch;
+  min-height: 0;
+  height: 100%;
 }
 
 .tag-create {

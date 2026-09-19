@@ -516,3 +516,23 @@ export function boardIconComponent(name: string): Component {
 export function boardIconWeight(emphasized = false): BoardIconWeight {
   return emphasized ? 'bold' : 'regular'
 }
+
+/** Иконка привычки по названию (пока у Task нет поля icon). */
+export function habitIconFromTitle(title: string): string {
+  const text = title.toLowerCase().replace(/ё/g, 'е')
+  if (/зарядк|спорт|зал|бег|тренир|фитнес|йога|dumbbell/.test(text)) return 'dumbbell'
+  if (/медитац|осознан|дыхани|brain/.test(text)) return 'brain'
+  if (/чит|книг|учеб|язык|стр/.test(text)) return 'book-open'
+  if (/вод|гидрат|пить/.test(text)) return 'droplet'
+  if (/соцсет|телефон|экран|wifi|instagram|tiktok/.test(text)) return 'phone'
+  if (/вечерн|обзор|дневник|рефлекс/.test(text)) return 'moon'
+  if (/благодар|спасиб|сердц/.test(text)) return 'heart'
+  if (/прогулк|шаг|ходьб|foot/.test(text)) return 'footprints'
+  if (/расход|бюджет|деньг|финанс|учёт|учет/.test(text)) return 'wallet-cards'
+  if (/сон|bed/.test(text)) return 'bed'
+  if (/питани|еда|завтрак|ужин/.test(text)) return 'utensils'
+  if (/кофе|чай/.test(text)) return 'coffee'
+  if (/работ|проект|бизнес/.test(text)) return 'briefcase'
+  if (/код|программ/.test(text)) return 'code'
+  return 'target'
+}
