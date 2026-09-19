@@ -845,15 +845,13 @@ async function resetAllData() {
   display: grid;
   flex: none;
   grid-template-columns: repeat(12, minmax(0, 1fr));
-  grid-template-rows: max-content max-content;
+  grid-template-rows: auto auto;
   grid-template-areas:
     'appearance appearance appearance appearance appearance appearance appearance prefs prefs prefs prefs prefs'
     'tags tags tags tags tags tags data data data data data data';
-  gap: var(--space-4);
   gap: var(--panel-gap);
   min-height: 0;
   align-items: start;
-  align-items: stretch;
   align-content: start;
 }
 
@@ -864,8 +862,9 @@ async function resetAllData() {
   box-sizing: border-box;
   min-width: 0;
   height: auto;
-  min-height: 100%;
+  min-height: 0;
   flex-shrink: 0;
+  padding: var(--space-5);
   overflow: hidden;
   background: var(--color-surface-1);
   border: var(--ui-border);
@@ -1003,7 +1002,7 @@ async function resetAllData() {
 
 .group-label {
   margin: 0;
-  padding: var(--space-3) var(--space-6) var(--space-2);
+  padding: var(--space-3) 0 var(--space-2);
   color: var(--color-text-muted);
   font-size: var(--text-xs);
   font-weight: var(--weight-semibold);
@@ -1016,7 +1015,7 @@ async function resetAllData() {
   flex-direction: column;
   flex: 0 1 auto;
   min-width: 0;
-  margin: 0 calc(var(--space-6) * -1);
+  margin: 0;
 }
 
 .row {
@@ -1025,7 +1024,7 @@ async function resetAllData() {
   gap: var(--space-4);
   min-width: 0;
   min-height: var(--space-16);
-  padding: var(--space-4) var(--space-6);
+  padding: var(--space-4) 0;
   border-bottom: var(--ui-border);
 
   &:last-child {
@@ -1213,17 +1212,17 @@ async function resetAllData() {
   }
 
   .rows {
-    margin: 0 calc(var(--space-5) * -1);
+    margin: 0;
   }
 
   .group-label {
-    padding-inline: var(--space-5);
+    padding-inline: 0;
   }
 
   .row {
     min-height: var(--space-14);
     gap: var(--space-3);
-    padding: var(--space-3) var(--space-5);
+    padding: var(--space-3) 0;
   }
 
   .row-icon {

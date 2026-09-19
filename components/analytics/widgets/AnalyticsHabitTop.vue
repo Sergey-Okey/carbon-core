@@ -21,9 +21,9 @@
       >
         <span class="col__stack" aria-hidden="true">
           <span
-            v-for="t in DOTS"
+            v-for="t in BARS"
             :key="t"
-            class="bead"
+            class="bar"
             :class="{ on: t <= filled(item) }"
           />
         </span>
@@ -53,7 +53,7 @@ export type HabitTopItem = {
   icon?: string
 }
 
-const DOTS = 8
+const BARS = 7
 
 const props = withDefaults(
   defineProps<{
@@ -77,7 +77,7 @@ const detail = computed(() => {
 
 function filled(item: HabitTopItem) {
   const value = item.streak || item.longest || 0
-  return Math.max(1, Math.round((value / maxStreak.value) * DOTS))
+  return Math.max(1, Math.round((value / maxStreak.value) * BARS))
 }
 
 function iconOf(item: HabitTopItem): Component {
@@ -152,25 +152,26 @@ function iconOf(item: HabitTopItem): Component {
 .col__stack {
   display: flex;
   flex-direction: column-reverse;
-  justify-content: space-between;
-  align-items: center;
+  justify-content: flex-start;
+  align-items: stretch;
   gap: var(--space-1);
   width: 100%;
   height: 100%;
   min-height: 0;
-  padding: 0;
+  padding: var(--space-1) 0;
   overflow: hidden;
 }
 
-.bead {
-  flex: 0 0 auto;
-  width: var(--space-3);
-  height: var(--space-3);
-  border-radius: var(--radius-full);
+.bar {
+  flex: 1 1 0;
+  width: 100%;
+  min-height: var(--space-3);
+  max-height: var(--space-8);
+  border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--color-text-primary) 12%, transparent);
 
   &.on {
-    background: color-mix(in srgb, var(--accent) 70%, transparent);
+    background: color-mix(in srgb, var(--accent) 72%, transparent);
 
     .col.on &,
     .col.hot & {

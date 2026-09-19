@@ -14,6 +14,7 @@
         class="habit-today__grid"
         role="list"
         :aria-label="`Закрыто ${done} из ${total}`"
+        :style="gridStyle"
       >
         <button
           v-for="item in items"
@@ -22,6 +23,7 @@
           class="dot"
           role="listitem"
           :class="{ on: item.activeToday, hot: hoverId === item.id }"
+          :style="{ '--habit': item.color || 'var(--accent)' }"
           :title="item.title"
           :aria-label="item.title"
           @pointerenter="hoverId = item.id"
@@ -65,6 +67,7 @@ export type HabitTodayItem = {
   activeToday: boolean
   label: string
   icon?: string
+  color?: string
   completions?: number
   streak?: number
 }
@@ -84,6 +87,13 @@ const waiting = computed(() => total.value - done.value)
 const progress = computed(() =>
   total.value ? Math.round((done.value / total.value) * 100) : 0
 )
+
+const gridStyle = computed(() => {
+  const n = Math.max(total.value, 1)
+  const cols = Math.min(4, Math.max(2, Math.ceil(Math.sqrt(n))))
+  const rows = Math.max(1, Math.ceil(n / cols))
+  return { '--cols': String(cols), '--rows': String(rows) }
+})
 
 const hoverHint = computed(() => {
   const item = props.items.find((entry) => entry.id === hoverId.value)
@@ -151,54 +161,62 @@ function iconOf(item: HabitTodayItem): Component {
 }
 
 .habit-today__grid {
+  --cols: 3;
+  --rows: 3;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  grid-auto-rows: auto;
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  grid-template-rows: repeat(var(--rows), minmax(0, 1fr));
   gap: var(--space-2);
   flex: 1 1 auto;
-  align-content: center;
+  align-content: stretch;
   justify-items: center;
+  align-items: center;
   min-height: 0;
   min-width: 0;
-  overflow: visible;
+  overflow: hidden;
 }
 
 .dot {
+  --habit: var(--accent);
   display: grid;
   place-items: center;
   aspect-ratio: 1 / 1;
   width: 100%;
   height: auto;
   max-width: 100%;
+  max-height: 100%;
   margin: 0;
-  padding: var(--space-1);
+  padding: var(--space-2);
   border: none;
   border-radius: var(--radius-full);
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
-  color: var(--accent);
+  background: color-mix(in srgb, var(--habit) 16%, transparent);
+  color: var(--habit);
   cursor: pointer;
   outline: none;
+  box-sizing: border-box;
   transition:
     background var(--transition-standard),
     color var(--transition-standard),
     box-shadow var(--transition-standard);
 
   &.on {
-    background: color-mix(in srgb, var(--accent) 32%, transparent);
-    color: var(--accent);
+    background: color-mix(in srgb, var(--habit) 36%, transparent);
+    color: var(--habit);
   }
 
   &.hot,
   &:focus-visible {
-    background: color-mix(in srgb, var(--accent) 48%, transparent);
-    color: var(--accent);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent);
+    background: color-mix(in srgb, var(--habit) 52%, transparent);
+    color: var(--habit);
+    box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--habit) 72%, transparent);
   }
 }
 
 .dot__icon {
   display: block;
   flex: 0 0 auto;
+  width: clamp(var(--space-4), 38%, var(--space-6));
+  height: clamp(var(--space-4), 38%, var(--space-6));
   color: inherit;
 }
 

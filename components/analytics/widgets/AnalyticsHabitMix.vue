@@ -14,6 +14,10 @@
             :class="{ hot: hoverKey === seg.key }"
             :d="seg.d"
             :stroke="seg.tone"
+            :stroke-width="STROKE"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            fill="none"
             @pointerenter="hoverKey = seg.key"
             @pointerleave="hoverKey = ''"
           />
@@ -26,7 +30,10 @@
 
       <p class="habit-mix__detail">{{ detail }}</p>
 
-      <ul class="habit-mix__legend">
+      <ul
+        class="habit-mix__legend"
+        @wheel.stop
+      >
         <li
           v-for="seg in segments"
           :key="`l-${seg.key}`"
@@ -48,6 +55,7 @@ export type HabitMixItem = {
   key: string
   label: string
   value: number
+  color?: string
 }
 
 const props = withDefaults(
@@ -61,9 +69,11 @@ const props = withDefaults(
 const hoverKey = ref('')
 const CX = 60
 const CY = 60
-const R = 46
-/** Узкий шов между секторами одного кольца (butt-cap). */
-const GAP_DEG = 1.25
+const R = 48
+/** User-unit stroke — совпадает с атрибутом path, не с CSS px. */
+const STROKE = 12
+/** Явный зазор между round-cap, чтобы доли не наезжали. */
+const GAP_DEG = 24
 
 const shown = computed(() => props.items.slice(0, 6))
 
@@ -75,19 +85,19 @@ const allTotal = computed(() =>
   props.items.reduce((sum, item) => sum + item.value, 0)
 )
 
-const tones = [
-  'color-mix(in srgb, var(--accent) 95%, transparent)',
-  'color-mix(in srgb, var(--accent) 78%, transparent)',
-  'color-mix(in srgb, var(--accent) 62%, transparent)',
-  'color-mix(in srgb, var(--accent) 48%, transparent)',
-  'color-mix(in srgb, var(--accent) 34%, transparent)',
-  'color-mix(in srgb, var(--accent) 22%, transparent)',
+const fallbackTones = [
+  'var(--success)',
+  'var(--warning)',
+  'var(--gold)',
+  'var(--bronze)',
+  'var(--error)',
+  'var(--accent)',
 ]
 
 const segments = computed(() =>
   shown.value.map((item, index) => ({
     ...item,
-    tone: tones[index % tones.length],
+    tone: item.color || fallbackTones[index % fallbackTones.length],
     pct: total.value ? Math.round((item.value / total.value) * 100) : 0,
   }))
 )
@@ -111,12 +121,11 @@ function arcPath(a0: number, a1: number) {
 
 const arcs = computed(() => {
   let angle = 0
-  const n = Math.max(segments.value.length, 1)
-  const gap = Math.min(GAP_DEG, 360 / n / 4)
   return segments.value.map((seg) => {
     const span = total.value ? (seg.value / total.value) * 360 : 0
-    const a0 = angle + gap / 2
-    const a1 = angle + span - gap / 2
+    const pad = Math.min(GAP_DEG / 2, Math.max(span / 2 - 0.2, 0))
+    const a0 = angle + pad
+    const a1 = angle + span - pad
     angle += span
     return {
       ...seg,
@@ -185,28 +194,26 @@ const detail = computed(() => {
   place-items: center;
   flex: 1 1 auto;
   width: 100%;
-  min-height: 0;
+  min-height: var(--space-16);
   min-width: 0;
 }
 
 .habit-mix__svg {
-  width: min(100%, 100cqh);
-  height: auto;
+  width: 100%;
+  height: 100%;
+  max-width: min(100%, 100cqh);
   max-height: 100%;
   aspect-ratio: 1;
   justify-self: center;
+  overflow: visible;
 }
 
 .ring-seg {
-  fill: none;
-  stroke-width: 16;
-  stroke-linecap: butt;
-  stroke-linejoin: miter;
   cursor: default;
   transition: filter var(--transition-standard);
 
   &.hot {
-    filter: brightness(1.2);
+    filter: brightness(1.15);
   }
 }
 
@@ -258,13 +265,19 @@ const detail = computed(() => {
   list-style: none;
   flex: 0 1 auto;
   min-height: 0;
-  overflow: hidden;
+  /* ~4 строки видны; с 5-й — прокрутка колесом */
+  max-height: calc(var(--space-7) * 4);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
 
   li {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
     gap: var(--space-2);
+    min-height: var(--space-7);
     min-width: 0;
     cursor: default;
 

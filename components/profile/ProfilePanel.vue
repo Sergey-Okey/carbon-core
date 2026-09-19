@@ -199,7 +199,6 @@
       <article class="tile tile--activity" style="--enter-i: 4">
         <header class="tile-head">
           <h2>Активность</h2>
-          <span class="tile-head__aside">сегодня</span>
         </header>
 
         <div class="stat-rows">
@@ -941,9 +940,14 @@ async function deleteAccount() {
 
 <style scoped lang="scss">
 .profile {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  gap: var(--space-2);
   width: 100%;
   max-width: 100%;
   min-width: 0;
+  min-height: 0;
 }
 
 .profile-bento {
@@ -953,16 +957,16 @@ async function deleteAccount() {
     'avatar readme   readme   readme'
     'activity access account  account'
     'badges heat     heat     heat';
-  gap: var(--space-3);
+  gap: var(--space-2);
   width: 100%;
-  align-items: stretch;
+  align-items: start;
 }
 
 .tile {
   @include surface-panel;
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-2);
   min-width: 0;
   min-height: 0;
   padding: var(--space-4);
@@ -1004,8 +1008,8 @@ async function deleteAccount() {
   grid-area: avatar;
   align-items: center;
   justify-content: center;
-  gap: var(--space-3);
-  padding: var(--space-3);
+  gap: var(--space-2);
+  padding: var(--space-4);
 }
 
 .tile--readme {
@@ -1014,9 +1018,8 @@ async function deleteAccount() {
 
 .tile--badges {
   grid-area: badges;
-  gap: var(--space-3);
-  padding: var(--space-3);
-  height: 100%;
+  gap: var(--space-2);
+  padding: var(--space-4);
 }
 
 .tile--heatmap {
@@ -1044,30 +1047,43 @@ async function deleteAccount() {
 
 .tile-head {
   @include card-head;
+  gap: var(--space-2);
+
+  h2 {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 }
 
 .tile-head__aside {
   @include meta-text;
+  flex: 0 0 auto;
+  max-width: 40%;
+  overflow: hidden;
   font-weight: var(--weight-medium);
   letter-spacing: 0.02em;
   text-transform: lowercase;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .stat-rows {
   display: flex;
   flex-direction: column;
-  flex: 1;
+  flex: 0 1 auto;
   min-height: 0;
-  justify-content: space-evenly;
+  gap: 0;
 }
 
 .stat-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-3);
-  flex: 1;
-  min-height: var(--space-9);
+  gap: var(--space-2);
+  flex: 0 0 auto;
+  min-height: var(--space-8);
   padding-block: var(--space-1);
   border-bottom: var(--ui-border);
 
@@ -1287,16 +1303,15 @@ async function deleteAccount() {
 .readme-body {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-2);
   flex: 1;
   min-height: 0;
-  height: 100%;
 }
 
 .readme-form {
   display: grid;
   flex: 1;
-  gap: var(--space-5);
+  gap: var(--space-3);
   align-content: start;
   min-height: 0;
 }
@@ -1304,7 +1319,7 @@ async function deleteAccount() {
 .info-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: var(--space-5);
+  gap: var(--space-3);
 }
 
 .info-item {
@@ -1347,7 +1362,7 @@ async function deleteAccount() {
 .pair {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: var(--space-5);
+  gap: var(--space-3);
 }
 
 .field {
@@ -1597,7 +1612,7 @@ async function deleteAccount() {
       'account'
       'heat'
       'badges';
-    gap: var(--space-3);
+    gap: var(--space-2);
   }
 
   .tile--avatar {

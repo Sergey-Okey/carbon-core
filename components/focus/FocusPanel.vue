@@ -106,108 +106,122 @@
         v-bind="dragHandlers('mode')"
       >
         <div class="mode-body">
-          <div class="preset-seg" data-tour="focus-presets" role="radiogroup" aria-label="Пресеты фокуса">
+          <div class="mode-main">
             <div
-              v-for="preset in presets"
-              :key="preset.key"
-              class="preset-chip"
-              :class="{ active: activePreset.key === preset.key, custom: preset.custom }"
-              :style="preset.color ? { '--mode-color': preset.color } : undefined"
+              class="preset-seg"
+              data-tour="focus-presets"
+              role="radiogroup"
+              aria-label="Пресеты фокуса"
+              @wheel.stop
             >
-              <button
-                type="button"
-                class="preset-chip__select"
-                role="radio"
-                :aria-checked="activePreset.key === preset.key"
-                :aria-label="`${preset.label}, ${preset.minutes} мин`"
-                @click="setPreset(preset.key)"
+              <div
+                v-for="(preset, index) in presets"
+                :key="preset.key"
+                class="preset-chip"
+                :class="{ active: activePreset.key === preset.key, custom: preset.custom }"
+                :style="preset.color ? { '--mode-color': preset.color } : undefined"
               >
-                <span class="preset-chip__icon" aria-hidden="true">
-                  <component
-                    :is="preset.icon"
-                    :size="20"
-                    :weight="preset.custom ? 'bold' : undefined"
-                  />
-                </span>
-                <span class="preset-chip__copy">
-                  <span class="preset-chip__label">{{ preset.label }}</span>
-                  <em>мин</em>
-                </span>
-              </button>
-              <input
-                class="preset-chip__value"
-                type="number"
-                inputmode="numeric"
-                min="1"
-                max="180"
-                :value="preset.minutes"
-                :aria-label="`Минуты для режима ${preset.label}`"
-                @focus="activatePreset(preset.key)"
-                @change="onPresetMinutes(preset.key, $event)"
-              />
-              <button
-                v-if="preset.custom"
-                type="button"
-                class="preset-chip__remove"
-                :aria-label="`Удалить режим ${preset.label}`"
-                @click="removeCustomMode(preset.key)"
-              >
-                <Trash2 :size="14" />
-              </button>
-            </div>
-          </div>
-
-          <div class="mode-side">
-            <div class="custom-mode">
-              <p class="custom-mode__title">Свой режим</p>
-              <div class="custom-mode__row">
-                <AppInput
-                  v-model="draftMode.label"
-                  size="sm"
-                  placeholder="Название"
-                  aria-label="Название режима"
-                />
+                <button
+                  type="button"
+                  class="preset-chip__select"
+                  role="radio"
+                  :aria-checked="activePreset.key === preset.key"
+                  :aria-label="`${preset.label}, ${preset.minutes} мин`"
+                  @click="setPreset(preset.key)"
+                >
+                  <span class="preset-chip__index" aria-hidden="true">{{ index + 1 }}</span>
+                  <span class="preset-chip__copy">
+                    <span class="preset-chip__label">{{ preset.label }}</span>
+                    <em>мин</em>
+                  </span>
+                </button>
                 <input
-                  class="custom-mode__minutes"
+                  class="preset-chip__value"
                   type="number"
                   inputmode="numeric"
                   min="1"
                   max="180"
-                  :value="draftMode.minutes"
-                  aria-label="Минуты режима"
-                  @change="onDraftMinutes"
+                  :value="preset.minutes"
+                  :aria-label="`Минуты для режима ${preset.label}`"
+                  @focus="activatePreset(preset.key)"
+                  @change="onPresetMinutes(preset.key, $event)"
                 />
-                <AppCustomColorPicker
-                  v-model="draftMode.colorHex"
-                  compact
-                  inline
-                  label="Цвет режима"
-                  :active="true"
-                />
+                <button
+                  v-if="preset.custom"
+                  type="button"
+                  class="preset-chip__menu"
+                  :class="{ armed: armedDeleteKey === preset.key }"
+                  :aria-label="
+                    armedDeleteKey === preset.key
+                      ? `Удалить режим ${preset.label}`
+                      : `Меню режима ${preset.label}`
+                  "
+                  @click.stop="onCustomMenuClick(preset.key)"
+                  @pointerenter="cancelDisarm(preset.key)"
+                  @pointerleave="scheduleDisarm(preset.key)"
+                >
+                  <template v-if="armedDeleteKey === preset.key">
+                    <Trash2 :size="14" aria-hidden="true" />
+                    <span>Удалить</span>
+                  </template>
+                  <MoreVertical v-else :size="16" aria-hidden="true" />
+                </button>
               </div>
-              <div class="custom-mode__icons">
-                <AppIconPicker v-model="draftMode.icon" />
-              </div>
-              <AppButton type="button" variant="secondary" size="sm" @click="addCustomMode">
-                <Plus :size="16" />
-                Добавить режим
-              </AppButton>
             </div>
 
-            <div class="mode-side__task">
-              <AppFormField label="Задача сессии">
-                <BoardTaskPicker
-                  v-model="selectedTaskIds"
-                  :tasks="focusTasks"
-                  single
-                  hide-create
-                  allow-empty
-                  empty-label="Без задачи"
-                  label="Задача сессии"
-                  show-type
-                />
-              </AppFormField>
+            <div class="mode-side">
+              <div class="custom-mode">
+                <p class="custom-mode__title">Свой режим</p>
+                <div class="custom-mode__row">
+                  <AppInput
+                    v-model="draftMode.label"
+                    size="sm"
+                    placeholder="Название"
+                    aria-label="Название режима"
+                  />
+                  <input
+                    class="custom-mode__minutes"
+                    type="number"
+                    inputmode="numeric"
+                    min="1"
+                    max="180"
+                    :value="draftMode.minutes"
+                    aria-label="Минуты режима"
+                    @change="onDraftMinutes"
+                  />
+                  <AppCustomColorPicker
+                    v-model="draftMode.colorHex"
+                    compact
+                    inline
+                    label="Цвет режима"
+                    :active="true"
+                  />
+                </div>
+                <div class="custom-mode__icons">
+                  <AppIconPicker v-model="draftMode.icon" />
+                </div>
+                <AppButton type="button" variant="secondary" size="sm" @click="addCustomMode">
+                  <Plus :size="16" />
+                  Добавить режим
+                </AppButton>
+              </div>
             </div>
+          </div>
+
+          <div class="mode-task">
+            <AppFormField label="Задача сессии">
+              <BoardTaskPicker
+                v-model="selectedTaskIds"
+                :tasks="focusTasks"
+                single
+                numbered
+                hide-create
+                allow-empty
+                empty-label="Без задачи"
+                label="Задача сессии"
+                show-type
+              />
+            </AppFormField>
           </div>
         </div>
       </AnalyticsWidgetShell>
@@ -265,6 +279,7 @@ import {
   BarChart3,
   Coffee,
   Flame,
+  MoreVertical,
   Pause,
   Play,
   Plus,
@@ -510,6 +525,40 @@ function removeCustomMode(key: FocusPresetKey) {
   if (activePresetKey.value === key) {
     setPreset('focus')
   }
+}
+
+const armedDeleteKey = ref<FocusPresetKey | ''>('')
+let disarmTimer: ReturnType<typeof setTimeout> | null = null
+
+function clearDisarmTimer() {
+  if (!disarmTimer) return
+  clearTimeout(disarmTimer)
+  disarmTimer = null
+}
+
+function cancelDisarm(key: FocusPresetKey) {
+  if (armedDeleteKey.value !== key) return
+  clearDisarmTimer()
+}
+
+function scheduleDisarm(key: FocusPresetKey) {
+  if (armedDeleteKey.value !== key) return
+  clearDisarmTimer()
+  disarmTimer = setTimeout(() => {
+    if (armedDeleteKey.value === key) armedDeleteKey.value = ''
+    disarmTimer = null
+  }, 2000)
+}
+
+function onCustomMenuClick(key: FocusPresetKey) {
+  if (armedDeleteKey.value === key) {
+    clearDisarmTimer()
+    armedDeleteKey.value = ''
+    removeCustomMode(key)
+    return
+  }
+  clearDisarmTimer()
+  armedDeleteKey.value = key
 }
 
 const focusTasks = computed(() =>
@@ -805,6 +854,7 @@ function handleVisibilityChange() {
 }
 
 onBeforeUnmount(() => {
+  clearDisarmTimer()
   persistState()
   window.removeEventListener('cof:focus-timer-action', handleFocusTimerAction)
   window.removeEventListener('cof:focus-session-complete', handleSessionComplete)
@@ -1051,7 +1101,7 @@ onBeforeUnmount(() => {
 
 .mode-body {
   display: flex;
-  flex-direction: row;
+  flex-direction: column;
   align-items: stretch;
   gap: var(--space-3);
   flex: 1 1 auto;
@@ -1061,15 +1111,31 @@ onBeforeUnmount(() => {
   overflow: hidden;
 }
 
+.mode-main {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  gap: var(--space-3);
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.mode-task {
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
 @container focus-mode (max-width: 520px) {
-  .mode-body {
+  .mode-main {
     flex-direction: column;
-    overflow: auto;
   }
 
   .preset-seg {
     flex: 1 1 0;
-    min-height: var(--space-16);
+    min-height: calc(var(--space-12) * 3 + var(--space-1) * 2);
+    max-height: min(50dvh, calc(var(--space-12) * 6 + var(--space-1) * 5));
   }
 
   .mode-side {
@@ -1097,19 +1163,24 @@ onBeforeUnmount(() => {
   min-height: 0;
   width: 100%;
   height: auto;
+  overflow: hidden;
 }
 
 .preset-seg {
   @include nest-shell(var(--radius-md), var(--space-1));
+  @include hide-scrollbar;
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
   flex: 1 1 0;
   width: 100%;
   height: auto;
-  min-height: 0;
-  max-height: none;
-  overflow: auto;
+  min-height: calc(var(--space-12) * 3 + var(--space-1) * 2);
+  max-height: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   border: var(--ui-border);
   background: var(--color-surface-1);
   box-shadow: var(--shadow-xs);
@@ -1121,7 +1192,7 @@ onBeforeUnmount(() => {
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-2);
-  flex: 1 1 0;
+  flex: 0 0 auto;
   width: 100%;
   min-height: var(--space-12);
   min-width: 0;
@@ -1134,7 +1205,7 @@ onBeforeUnmount(() => {
   &.custom {
     grid-template-columns: minmax(0, 1fr) auto auto;
 
-    .preset-chip__icon {
+    .preset-chip__index {
       color: var(--mode-color, var(--color-accent));
       background: color-mix(in srgb, var(--mode-color, var(--color-accent)) 14%, transparent);
     }
@@ -1151,10 +1222,10 @@ onBeforeUnmount(() => {
     background: var(--mode-color, var(--color-accent));
     color: var(--color-bg);
 
-    .preset-chip__icon,
+    .preset-chip__index,
     .preset-chip__copy em,
     .preset-chip__value,
-    .preset-chip__remove {
+    .preset-chip__menu {
       color: inherit;
     }
 
@@ -1162,24 +1233,54 @@ onBeforeUnmount(() => {
       opacity: 0.85;
     }
 
-    .preset-chip__remove {
+    .preset-chip__menu {
       background: color-mix(in srgb, var(--color-bg) 18%, transparent);
+
+      &.armed {
+        color: var(--color-error);
+        background: color-mix(in srgb, var(--color-error) 16%, transparent);
+      }
     }
   }
 }
 
-.preset-chip__remove {
-  display: grid;
-  place-items: center;
+.preset-chip__menu {
+  @include nest-item;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  flex: 0 0 auto;
   width: var(--touch-target);
+  min-width: var(--touch-target);
   height: var(--touch-target);
   margin: 0;
   padding: 0;
   border: none;
-  border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--color-text-primary) 6%, transparent);
   color: var(--color-text-muted);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-semibold);
+  line-height: 1;
+  white-space: nowrap;
   cursor: pointer;
+  transition:
+    background var(--transition-standard),
+    color var(--transition-standard);
+
+  &.armed {
+    width: auto;
+    padding-inline: var(--space-2);
+    color: var(--color-error);
+    background: color-mix(in srgb, var(--color-error) 12%, transparent);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    &.armed:hover {
+      color: var(--color-error);
+      background: color-mix(in srgb, var(--color-error) 22%, transparent);
+    }
+  }
 
   &:focus-visible {
     outline: 2px solid color-mix(in srgb, var(--color-accent) 40%, transparent);
@@ -1270,12 +1371,6 @@ onBeforeUnmount(() => {
 }
 
 .custom-mode__icons {
-  min-width: 0;
-}
-
-.mode-side__task {
-  margin-top: auto;
-  flex: 0 0 auto;
   min-width: 0;
 }
 
@@ -1392,17 +1487,21 @@ onBeforeUnmount(() => {
   }
 }
 
-.preset-chip__icon {
+.preset-chip__index {
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
+  width: var(--space-8);
+  height: var(--space-8);
   border-radius: var(--radius-md);
   background: color-mix(in srgb, var(--color-text-primary) 6%, transparent);
   color: var(--color-accent);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
 }
 
-.preset-chip.active .preset-chip__icon {
+.preset-chip.active .preset-chip__index {
   background: color-mix(in srgb, var(--color-bg) 18%, transparent);
 }
 
@@ -1616,17 +1715,18 @@ onBeforeUnmount(() => {
     gap: var(--space-3);
   }
 
-  .mode-body {
+  .mode-main {
     flex-direction: column;
   }
 
   .preset-chip {
     min-height: var(--space-12);
-    flex: 1 1 0;
+    flex: 0 0 auto;
   }
 
   .preset-seg {
-    max-height: none;
+    min-height: calc(var(--space-12) * 3 + var(--space-1) * 2);
+    max-height: min(42dvh, calc(var(--space-12) * 5 + var(--space-1) * 4));
   }
 
   .custom-mode__row {

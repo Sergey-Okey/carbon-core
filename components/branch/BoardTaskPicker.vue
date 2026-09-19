@@ -32,7 +32,7 @@
             />
           </div>
 
-          <div class="task-picker__list">
+          <div class="task-picker__list" @wheel.stop>
             <button
               v-if="single && allowEmpty"
               type="button"
@@ -42,7 +42,12 @@
               :aria-selected="!modelValue.length"
               @click="clearSelection"
             >
-              <span class="task-picker__check" aria-hidden="true" />
+              <span
+                v-if="numbered"
+                class="task-picker__index"
+                aria-hidden="true"
+              >—</span>
+              <span v-else class="task-picker__check" aria-hidden="true" />
               <span class="task-picker__copy">
                 <span class="task-picker__title">{{ emptyLabel }}</span>
               </span>
@@ -71,7 +76,12 @@
                 :disabled="task.elsewhere"
                 @click="toggleTask(task.id)"
               >
-                <span class="task-picker__check" aria-hidden="true" />
+                <span
+                  v-if="numbered"
+                  class="task-picker__index"
+                  aria-hidden="true"
+                >{{ optionIndex(task.id) }}</span>
+                <span v-else class="task-picker__check" aria-hidden="true" />
                 <span class="task-picker__copy">
                   <span class="task-picker__title">{{ task.title }}</span>
                   <span v-if="task.meta" class="task-picker__hint">{{ task.meta }}</span>
@@ -111,6 +121,7 @@ const props = withDefaults(
     hideCreate?: boolean
     allowEmpty?: boolean
     emptyLabel?: string
+    numbered?: boolean
   }>(),
   {
     label: 'Выбрать задачи',
@@ -120,6 +131,7 @@ const props = withDefaults(
     hideCreate: false,
     allowEmpty: false,
     emptyLabel: 'Без задачи',
+    numbered: false,
   }
 )
 
@@ -247,6 +259,15 @@ function typeLetter(type: TaskType) {
     PURCHASE: 'К',
   }
   return map[type] || type.charAt(0).toUpperCase()
+}
+
+const flatTaskIds = computed(() =>
+  groupedTasks.value.flatMap((group) => group.tasks.map((task) => task.id))
+)
+
+function optionIndex(id: string) {
+  const index = flatTaskIds.value.indexOf(id)
+  return index >= 0 ? index + 1 : ''
 }
 
 function optionId(id: string) {
@@ -451,6 +472,7 @@ onBeforeUnmount(() => {
 }
 
 .task-picker__list {
+  @include hide-scrollbar;
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -458,6 +480,8 @@ onBeforeUnmount(() => {
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
 .task-picker__group {
@@ -530,6 +554,23 @@ onBeforeUnmount(() => {
     border-color: var(--color-accent);
     background: var(--color-accent);
     box-shadow: inset 0 0 0 2px var(--color-surface-1);
+  }
+}
+
+.task-picker__index {
+  display: grid;
+  place-items: center;
+  width: var(--control-glyph);
+  height: var(--control-glyph);
+  flex: 0 0 var(--control-glyph);
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+
+  .selected & {
+    color: var(--color-accent);
   }
 }
 

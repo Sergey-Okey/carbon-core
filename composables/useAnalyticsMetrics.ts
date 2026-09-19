@@ -3,7 +3,7 @@ import { useBranchesStore } from '~/stores/branches.store'
 import { useTasksStore } from '~/stores/tasks.store'
 import { useTagsStore } from '~/stores/tags.store'
 import { useUserStore } from '~/stores/user.store'
-import type { TaskType } from '~/types/task.types'
+import type { Task, TaskType } from '~/types/task.types'
 import {
   branchProgressPercent,
   computeActivityTrend,
@@ -44,6 +44,23 @@ const ANALYTICS_TASK_TYPES: TaskType[] = [
   'TASK_YEAR',
 ]
 
+const HABIT_FALLBACK_COLORS = [
+  'var(--success)',
+  'var(--warning)',
+  'var(--gold)',
+  'var(--bronze)',
+  'var(--error)',
+  'var(--accent)',
+]
+
+function hashHue(input: string) {
+  let hash = 0
+  for (let i = 0; i < input.length; i += 1) {
+    hash = (hash * 31 + input.charCodeAt(i)) >>> 0
+  }
+  return hash
+}
+
 function createDateRange(daysCount: number) {
   const today = new Date()
   return Array.from({ length: daysCount }, (_, index) => {
@@ -75,6 +92,16 @@ export function useAnalyticsMetrics(rangeDays?: Ref<AnalyticsRangeDays>) {
   const days = rangeDays ?? internalRange
 
   const todayKey = computed(() => getLocalDateKey(new Date()))
+
+  function colorForHabit(habit: Pick<Task, 'id' | 'tagIds' | 'tags'>) {
+    for (const tagId of habit.tagIds || []) {
+      const tag = tagsStore.getTagById(tagId)
+      if (tag?.color) return tag.color
+    }
+    const embedded = habit.tags?.find((tag) => tag.color)?.color
+    if (embedded) return embedded
+    return HABIT_FALLBACK_COLORS[hashHue(habit.id) % HABIT_FALLBACK_COLORS.length]
+  }
 
   const analyticsTasks = computed(() =>
     tasksStore.tasks.filter((task) => task.type !== 'PURCHASE')
@@ -283,6 +310,7 @@ export function useAnalyticsMetrics(rangeDays?: Ref<AnalyticsRangeDays>) {
           activeToday,
           label: activeToday ? 'сегодня' : 'ожидает',
           icon: habitIconFromTitle(habit.title),
+          color: colorForHabit(habit),
           completions: detail.completions,
           streak: detail.streak,
           longest: detail.longest,
@@ -369,14 +397,27 @@ export function useAnalyticsMetrics(rangeDays?: Ref<AnalyticsRangeDays>) {
         counts.set(habit.id, habit.completions)
       }
     }
-    return habitStats.value
+    const ranked = habitStats.value
       .map((habit) => ({
         key: habit.id,
         label: habit.title,
         value: counts.get(habit.id) || 0,
+        color: habit.color,
       }))
       .filter((item) => item.value > 0)
       .sort((a, b) => b.value - a.value)
+
+    const usedColors = new Set<string>()
+    return ranked.map((item) => {
+      let color = item.color
+      if (usedColors.has(color)) {
+        color =
+          HABIT_FALLBACK_COLORS.find((tone) => !usedColors.has(tone)) ||
+          HABIT_FALLBACK_COLORS[usedColors.size % HABIT_FALLBACK_COLORS.length]
+      }
+      usedColors.add(color)
+      return { ...item, color }
+    })
   })
 
   const habitTopList = computed(() =>
