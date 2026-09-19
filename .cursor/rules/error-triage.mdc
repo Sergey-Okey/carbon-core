@@ -1,0 +1,13 @@
+---
+description: Fast root-cause fixes
+alwaysApply: true
+---
+
+# Error triage
+
+1. Reproduce from description/logs
+2. Search same pattern in codebase
+3. Root cause, not symptom
+4. Minimal fix + how to verify
+5. UI → attach ui-verify checklist
+Never rewrite a module to silence one error.

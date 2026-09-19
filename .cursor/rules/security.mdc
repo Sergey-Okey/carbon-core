@@ -1,0 +1,15 @@
+---
+description: Security for auth, API, forms, shared boards
+globs: ["server/**/*","middleware/**/*","composables/**/*","components/auth/**/*","components/friends/**/*"]
+alwaysApply: false
+---
+
+# Security
+
+Auth / API / forms / shared access / user content:
+- No secrets in code
+- Validate + sanitize server-side
+- No unsanitized v-html from users
+- Session/ownership checks before mutations
+- Shared boards: access control on every write
+- Flag security impact; ask before changing sensitive paths

@@ -733,6 +733,7 @@ async function resetAllData() {
     flex-direction: column;
     gap: var(--space-1);
     min-width: 0;
+    flex: 1;
 
     strong {
       color: var(--color-text-primary);
@@ -742,8 +743,12 @@ async function resetAllData() {
 
     span {
       @include meta-text;
-      @include text-ellipsis;
+      @include text-clamp(2);
     }
+  }
+
+  :deep(.app-button) {
+    flex-shrink: 0;
   }
 }
 
@@ -1045,6 +1050,20 @@ async function resetAllData() {
 }
 
 @include mobile {
+  .demo-note {
+    flex-wrap: wrap;
+    align-items: stretch;
+
+    &__copy {
+      flex: 1 1 100%;
+    }
+
+    :deep(.app-button) {
+      width: 100%;
+      min-height: var(--touch-target);
+    }
+  }
+
   .card {
     gap: var(--space-4);
     padding: var(--space-5);

@@ -177,7 +177,7 @@ export const useBranchesStore = defineStore(
         const tasksStore = useTasksStore()
         const linked = new Set(collectBoardLinkedTaskIds(board))
         board.tasks = tasksStore.tasks
-          .filter((task) => linked.has(task.id))
+          .filter((task) => linked.has(task.id) && task.type !== 'HABIT')
           .map((task) => ({
             id: task.id,
             title: task.title,
@@ -923,6 +923,9 @@ export const useBranchesStore = defineStore(
     /** Keep newly created tasks visible on the tasks page for the open board. */
     function linkTaskToActiveBoard(taskId: string) {
       if (!taskId) return
+      const task = useTasksStore().tasks.find((item) => item.id === taskId)
+      // Habits stay personal and never join a board workspace / shared session.
+      if (task?.type === 'HABIT') return
       const board = getActiveBoard()
       if (!board) return
       let branch =

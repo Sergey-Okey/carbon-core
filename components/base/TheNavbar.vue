@@ -204,15 +204,6 @@ async function handleNavClick(section: NavSection) {
 
   @include mobile {
     @include island-shell;
-    /* Navbar has 6 sections; token --island-count is 5 for the board dock. */
-    --island-count: 6;
-    width: min(
-      calc(
-        var(--island-count) * var(--island-item) + (var(--island-count) - 1) * var(--island-gap) + 2 *
-          var(--island-pad-inline) + 2 * var(--island-stroke)
-      ),
-      calc(100dvw - 2 * var(--space-3))
-    );
     max-block-size: none;
     overflow: visible;
     position: fixed;

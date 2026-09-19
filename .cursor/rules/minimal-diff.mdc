@@ -1,0 +1,12 @@
+---
+description: Surgical diffs, token economy
+alwaysApply: true
+---
+
+# Minimal diff
+
+Smallest change that fixes the issue.
+No unrelated cleanups.
+No new components unless asked.
+Prefer existing mixins/tokens over new CSS.
+Search the same pattern first, fix root cause once.

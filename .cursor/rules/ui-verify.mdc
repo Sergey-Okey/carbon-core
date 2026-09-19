@@ -1,14 +1,13 @@
 ---
-description: Always verify UI and responsiveness in the browser after layout/UI changes
+description: Verify UI after every layout change
 alwaysApply: true
 ---
 
 # UI verification
 
-After any UI/layout change (panels, modals, grids, widgets, nav):
-
-1. Open the affected screen in the browser (local or current tab).
-2. Check **desktop (≥1100)**, **tablet (~768–1100)**, and **mobile (≤767)**.
-3. Verify grid spans actually apply — `AnalyticsWidgetShell` `fluid` must not collapse columns; widgets need readable width.
-4. For screenshots of broken layout, use `img-grid-analysis` when column proportions matter.
-5. Fix critical layout bugs before reporting “done”; do not stop at board-only checks if Shared Access / Analytics / Settings were touched.
+After any UI/layout change:
+1. Check the affected screen
+2. Desktop ≥1100, tablet ~768–1100, mobile ≤767
+3. Grids/widgets must keep readable width
+4. Fix critical layout before reporting done
+5. Always return a short visual checklist to the user

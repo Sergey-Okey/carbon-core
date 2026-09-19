@@ -278,26 +278,7 @@ function handleQuickTask(data: TaskFormData) {
   flex-direction: column;
   gap: var(--space-5);
   min-width: 0;
-}
-
-.bind-stack {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  min-width: 0;
-
-  :deep(.app-form-field) {
-    gap: var(--space-2);
-  }
-
-  :deep(.task-picker),
-  :deep(.task-picker__trigger) {
-    width: 100%;
-  }
-
-  :deep(.task-picker__value) {
-    min-width: 0;
-  }
+  width: 100%;
 }
 
 .visual-row {
@@ -306,6 +287,7 @@ function handleQuickTask(data: TaskFormData) {
   align-items: start;
   column-gap: var(--space-4);
   min-width: 0;
+  width: 100%;
 
   > :first-child {
     min-width: 0;
@@ -320,11 +302,35 @@ function handleQuickTask(data: TaskFormData) {
   }
 }
 
+.bind-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  width: 100%;
+
+  :deep(.app-form-field) {
+    gap: var(--space-2);
+    min-width: 0;
+  }
+
+  :deep(.task-picker),
+  :deep(.task-picker__trigger) {
+    width: 100%;
+    max-width: 100%;
+  }
+
+  :deep(.task-picker__value) {
+    min-width: 0;
+  }
+}
+
 .footer-actions {
   display: flex;
   justify-content: flex-end;
   gap: var(--space-2);
   margin-left: auto;
+  min-width: 0;
 }
 
 @media (max-width: 640px) {
@@ -337,7 +343,7 @@ function handleQuickTask(data: TaskFormData) {
   }
 
   .visual-row {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     row-gap: var(--space-4);
 
     > :first-child {
@@ -348,7 +354,7 @@ function handleQuickTask(data: TaskFormData) {
     }
 
     > :last-child {
-      width: auto;
+      width: 100%;
       max-width: 100%;
     }
   }

@@ -2,6 +2,7 @@
   <Teleport to="body">
     <Transition name="sheet-backdrop">
       <button
+        v-if="isSurfaceActive"
         type="button"
         class="sheet-backdrop"
         aria-label="Закрыть агента"
@@ -11,6 +12,7 @@
 
     <Transition name="agent-widget" appear>
       <form
+        v-if="isSurfaceActive"
         ref="shellRef"
         class="agent-shell"
         role="dialog"
@@ -187,6 +189,8 @@ const request = ref('')
 const composerRef = ref<HTMLTextAreaElement | null>(null)
 const threadRef = ref<HTMLElement | null>(null)
 const shellRef = ref<HTMLElement | null>(null)
+/** KeepAlive caches the instance; hide Teleport UI while deactivated. */
+const isSurfaceActive = ref(true)
 const streamId = ref('')
 const streamed = ref('')
 const shouldStream = ref(false)
@@ -489,9 +493,7 @@ function syncBodyLock(locked: boolean) {
 }
 
 onMounted(() => {
-  document.addEventListener('click', handleDocumentClick)
-  document.addEventListener('keydown', handleKeydown)
-  syncBodyLock(true)
+  isSurfaceActive.value = true
   nextTick(() => {
     resizeComposer()
     scrollThread()
@@ -499,7 +501,27 @@ onMounted(() => {
   })
 })
 
+onActivated(() => {
+  isSurfaceActive.value = true
+  document.addEventListener('click', handleDocumentClick)
+  document.addEventListener('keydown', handleKeydown)
+  syncBodyLock(true)
+  nextTick(() => {
+    resizeComposer()
+    scrollThread()
+  })
+})
+
+onDeactivated(() => {
+  isSurfaceActive.value = false
+  document.removeEventListener('click', handleDocumentClick)
+  document.removeEventListener('keydown', handleKeydown)
+  syncBodyLock(false)
+  // Keep thinking/pending request alive while the panel is cached.
+})
+
 onUnmounted(() => {
+  isSurfaceActive.value = false
   document.removeEventListener('click', handleDocumentClick)
   document.removeEventListener('keydown', handleKeydown)
   syncBodyLock(false)

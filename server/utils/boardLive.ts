@@ -5,6 +5,7 @@ export type BoardLiveCursor = {
   userId: string
   name: string
   avatar: string
+  accentColor?: string
   x: number
   y: number
   at: number

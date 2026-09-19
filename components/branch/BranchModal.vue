@@ -131,6 +131,8 @@ function handleSubmit() {
   display: flex;
   flex-direction: column;
   gap: var(--space-5);
+  min-width: 0;
+  width: 100%;
 }
 
 .visual-row {
@@ -138,9 +140,16 @@ function handleSubmit() {
   grid-template-columns: minmax(0, 1fr) 1px max-content;
   align-items: start;
   column-gap: var(--space-4);
+  min-width: 0;
+  width: 100%;
+
+  > :first-child {
+    min-width: 0;
+  }
 
   > :last-child {
     grid-column: 3;
+    min-width: 0;
     width: max-content;
     max-width: 100%;
   }
@@ -160,6 +169,7 @@ function handleSubmit() {
   justify-content: flex-end;
   gap: var(--space-2);
   margin-left: auto;
+  min-width: 0;
 }
 
 @media (max-width: 640px) {
@@ -168,14 +178,14 @@ function handleSubmit() {
   }
 
   .visual-row {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto 1px auto;
     row-gap: var(--space-4);
 
     > :last-child {
       grid-column: 1;
       grid-row: 3;
-      width: auto;
+      width: 100%;
       max-width: 100%;
     }
 

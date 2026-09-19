@@ -1,0 +1,19 @@
+---
+description: Only carbon tokens + mixins — no random CSS
+globs: ["**/*.{vue,scss,css}"]
+alwaysApply: true
+---
+
+# Custom UI (no component library)
+
+Spacing → only `--space-*` and semantic (`--panel-padding`, `--panel-gap`, `--touch-target`, `--control-height-*`).
+Radius → `--radius-sm|md|lg|full`. Nested chips/buttons inside padded shells → `@include nest-shell` + `@include nest-item` (inner = max(0, outer − pad)).
+Surfaces → `GlassCard` or `@include glass` / `frosted` / `surface-panel`.
+Text → ellipsis single-line; `@include text-clamp(n)` multi-line; truncating flex children need `min-width: 0`.
+
+Layout-shift debug order:
+1. Competing paddings (GlassCard + child)
+2. Missing `min-width: 0`
+3. Nested radius not via nest-shell
+4. Absolute offsets fighting the pad token
+Fix the token/mixin usage — do not add one-off CSS.

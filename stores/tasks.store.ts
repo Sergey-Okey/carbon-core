@@ -403,6 +403,8 @@ export const useTasksStore = defineStore(
       for (const snap of incoming) {
         if (!snap || typeof snap.id !== 'string' || !snap.id) continue
         if (!isTaskType(String(snap.type || ''))) continue
+        // Habits are personal — shared boards must never upsert them.
+        if (snap.type === 'HABIT') continue
         const normalized: Task = {
           id: snap.id,
           title: typeof snap.title === 'string' ? snap.title : '',

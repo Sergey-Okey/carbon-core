@@ -1,0 +1,46 @@
+{
+  "branch": "ui-test",
+  "date": "2026-09-19",
+  "viewportPrimary": "390x844",
+  "summary": {
+    "routesTested": 15,
+    "routeFails": 0,
+    "deepMobileSteps": 26,
+    "deepMobileFails": 0,
+    "deepDesktopSteps": 7,
+    "deepDesktopFails": 0
+  },
+  "routesMobile390": [
+    { "path": "/register", "ok": true },
+    { "path": "/auth", "ok": true },
+    { "path": "/privacy", "ok": true },
+    { "path": "/terms", "ok": true },
+    { "path": "/roadmap", "ok": true },
+    { "path": "/support", "ok": true },
+    { "path": "/onboarding", "ok": true },
+    { "path": "/profile", "ok": true },
+    { "path": "/errordocs/401", "ok": true },
+    { "path": "/errordocs/403", "ok": true },
+    { "path": "/errordocs/404", "ok": true },
+    { "path": "/errordocs/429", "ok": true },
+    { "path": "/errordocs/500", "ok": true },
+    { "path": "/errordocs/503", "ok": true },
+    { "path": "/", "ok": true, "note": "demo app shell" }
+  ],
+  "appInteractionsMobile": [
+    "tasks", "filters", "habit-create", "habit-edit", "stats-period",
+    "focus", "focus-start", "friends", "analytics", "analytics-range",
+    "settings", "theme-light", "settings-sound", "settings-color",
+    "notifications", "profile-menu", "subscription", "agent-panel",
+    "agent-closed", "board-hub", "dock-swap", "agent-chip", "board-tabs"
+  ],
+  "appInteractionsDesktop1280": [
+    "board", "branch-modal", "branch-icons-expanded", "stage-modal",
+    "stage-color", "task-add-attempt", "profile-page"
+  ],
+  "notes": [
+    "Vue Flow nodes may extend past viewport on tablet/desktop — expected for canvas pan, page scrollOk stays true.",
+    "Friends 'Войти' navigates to /auth — expected.",
+    "Island nav/dock width on mobile: 366px matching content gutters."
+  ]
+}

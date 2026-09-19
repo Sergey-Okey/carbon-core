@@ -12,7 +12,13 @@
       class="presence-cursor"
       :style="{ '--presence-color': colorOf(id) }"
     >
-      <span class="presence-cursor__pointer" />
+      <span class="presence-cursor__pointer" aria-hidden="true">
+        <svg viewBox="0 0 32 38" xmlns="http://www.w3.org/2000/svg">
+          <path
+            d="M5.6 4.8C4.35 3.95 2.8 5 3.1 6.45L7.65 31.9C7.95 33.55 10.1 33.9 10.95 32.45L16.95 23.2C17.55 22.3 18.5 21.8 19.6 21.75L27.65 21.6C29.35 21.55 29.9 19.35 28.5 18.4L5.6 4.8Z"
+          />
+        </svg>
+      </span>
       <span class="presence-cursor__label">{{ nameOf(id) }}</span>
     </div>
   </div>
@@ -21,17 +27,21 @@
 <script setup lang="ts">
 import { useVueFlow } from '@vue-flow/core'
 import { useSharedBoardSync } from '~/composables/useSharedBoardSync'
+import { useBranchesStore } from '~/stores/branches.store'
 
-const PRESENCE_COLORS = ['#ef4444', '#22c55e', '#3b82f6', '#f59e0b', '#a855f7', '#14b8a6']
+const FALLBACK_COLORS = ['#ef4444', '#22c55e', '#3b82f6', '#f59e0b', '#a855f7', '#14b8a6']
+const STALE_MS = 12_000
 
 type CursorTarget = {
   userId: string
   name: string
+  accentColor: string
   x: number
   y: number
 }
 
 const sharedSync = useSharedBoardSync()
+const branchesStore = useBranchesStore()
 const { viewport } = useVueFlow()
 
 const cursorIds = ref<string[]>([])
@@ -49,12 +59,12 @@ const layerStyle = computed(() => {
   }
 })
 
-function presenceColor(userId: string) {
+function fallbackColor(userId: string) {
   let hash = 0
   for (let i = 0; i < userId.length; i += 1) {
     hash = (hash * 31 + userId.charCodeAt(i)) >>> 0
   }
-  return PRESENCE_COLORS[hash % PRESENCE_COLORS.length]
+  return FALLBACK_COLORS[hash % FALLBACK_COLORS.length]
 }
 
 function nameOf(id: string) {
@@ -62,7 +72,7 @@ function nameOf(id: string) {
 }
 
 function colorOf(id: string) {
-  return colors.value[id] || PRESENCE_COLORS[0]
+  return colors.value[id] || FALLBACK_COLORS[0]
 }
 
 function bindCursorEl(id: string, el: Element | null) {
@@ -71,17 +81,25 @@ function bindCursorEl(id: string, el: Element | null) {
 }
 
 function readTargets(): CursorTarget[] {
+  const board = branchesStore.getActiveBoard()
+  if (!board?.shared) return []
+
+  const cutoff = Date.now() - STALE_MS
   return sharedSync.presenceUsers.value
-    .filter(
-      (user) =>
+    .filter((user) => {
+      const seen = Date.parse(user.lastSeen || '')
+      if (!Number.isFinite(seen) || seen < cutoff) return false
+      return (
         typeof user.cursorX === 'number' &&
         typeof user.cursorY === 'number' &&
         Number.isFinite(user.cursorX) &&
         Number.isFinite(user.cursorY)
-    )
+      )
+    })
     .map((user) => ({
       userId: user.userId,
       name: user.name || 'Участник',
+      accentColor: user.accentColor || fallbackColor(user.userId),
       x: user.cursorX as number,
       y: user.cursorY as number,
     }))
@@ -117,7 +135,7 @@ function tick() {
     seen.add(target.userId)
     nextIds.push(target.userId)
     nextNames[target.userId] = target.name
-    if (!nextColors[target.userId]) nextColors[target.userId] = presenceColor(target.userId)
+    nextColors[target.userId] = target.accentColor || fallbackColor(target.userId)
     const prev = drawn.get(target.userId)
     const x = prev ? prev.x + (target.x - prev.x) * 0.28 : target.x
     const y = prev ? prev.y + (target.y - prev.y) * 0.28 : target.y
@@ -159,13 +177,24 @@ function tick() {
 
 watch(
   () =>
-    sharedSync.presenceUsers.value.map((user) => [
-      user.userId,
-      user.cursorX,
-      user.cursorY,
-      user.name,
-    ]),
+    [
+      branchesStore.activeBoardId,
+      branchesStore.getActiveBoard()?.shared,
+      ...sharedSync.presenceUsers.value.map((user) => [
+        user.userId,
+        user.cursorX,
+        user.cursorY,
+        user.name,
+        user.accentColor,
+        user.lastSeen,
+      ]),
+    ] as const,
   () => {
+    if (!branchesStore.getActiveBoard()?.shared) {
+      cursorIds.value = []
+      stopLoop()
+      return
+    }
     if (readTargets().length) startLoop()
   },
   { flush: 'post' }
@@ -200,33 +229,44 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 2px;
+  gap: var(--space-1);
   will-change: transform;
+  filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.2));
 }
 
 .presence-cursor__pointer {
-  width: 12px;
-  height: 12px;
-  border: 2px solid #fff;
-  border-radius: 2px 10px 10px 10px;
-  background: var(--presence-color, var(--color-accent));
-  box-shadow: 0 1px 4px color-mix(in srgb, #000 28%, transparent);
-  transform: rotate(-12deg);
+  display: block;
+  width: 15px;
+  height: 18px;
+
+  svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+
+  path {
+    fill: var(--presence-color, var(--color-accent));
+    stroke: var(--color-bg);
+    stroke-linejoin: round;
+    stroke-linecap: round;
+    stroke-width: 2.4;
+  }
 }
 
 .presence-cursor__label {
   max-width: 120px;
   margin-left: 10px;
-  padding: 2px 6px;
+  padding: var(--space-1) var(--space-2);
   overflow: hidden;
-  border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--presence-color, var(--color-accent)) 88%, #111);
-  color: #fff;
-  font-size: 10px;
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--presence-color, var(--color-accent)) 88%, #000);
+  color: var(--color-bg);
+  font-size: var(--text-xs);
   font-weight: var(--weight-medium);
-  line-height: 1.2;
+  line-height: var(--leading-tight);
   text-overflow: ellipsis;
   white-space: nowrap;
-  box-shadow: 0 1px 3px color-mix(in srgb, #000 22%, transparent);
 }
 </style>

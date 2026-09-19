@@ -1,0 +1,35 @@
+---
+description: Core — ask first, minimal diff, only project tokens, huge codebase
+alwaysApply: true
+---
+
+# Core
+
+Before any non-trivial change:
+1. Ask 2–5 clarifying questions.
+2. Wait for answers.
+3. Short plan (≤5 bullets).
+4. Then code.
+
+Never guess visual intent or security behavior.
+
+Scope (project >20k LOC):
+- Never @ whole folders. Max 1–3 files. Read 40–120 lines.
+- Surgical diffs only. No drive-by refactors, no “while I’m here” cleanups.
+
+UI source of truth (nothing else):
+- Tokens: `assets/styles/tokens/` → `--space-1…16`, `--radius-sm|md|lg|full`, `--color-*`, `--panel-padding`, `--panel-gap`, `--touch-target`, `--control-height-*`, `--nest-radius`, `--radius-nested`
+- Mixins: `@include glass`, `@include frosted`, `@include surface-panel`, `@include nest-shell`, `@include nest-item`, `@include text-clamp`
+- Components: `GlassCard`, everything under `components/ui/` and `components/base/`
+- Icons only: Phosphor / Lucide already in project
+
+Forbidden:
+- Any UI library or utility framework (no Tailwind, no Headless UI, no shadcn, no Element, no Vuetify…)
+- Hard-coded px for padding/gap/radius (except 0 or 1px borders)
+- New hex colors or new tokens without explicit ask
+- Stacking GlassCard default padding + local padding (use `no-padding` when card owns `--node-pad`)
+
+After UI change:
+- List files + exact properties changed
+- Checklist: desktop ≥1100 / tablet / mobile ≤767
+- Do not say “done” until critical layout is fixed

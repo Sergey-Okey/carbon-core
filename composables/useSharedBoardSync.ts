@@ -28,6 +28,7 @@ export type BoardPresenceUser = {
   lastSeen: string
   cursorX: number | null
   cursorY: number | null
+  accentColor?: string
 }
 
 type BoardResponse = { board: BoardDoc }
@@ -87,9 +88,14 @@ export function useSharedBoardSync() {
         for (const id of milestone.taskIds || []) ids.add(id)
       }
     }
+    const habitIds = new Set(
+      tasksStore.tasks.filter((task) => task.type === 'HABIT').map((task) => task.id)
+    )
     return [...ids]
+      .filter((id) => !habitIds.has(id))
       .map((id) => tasksStore.tasks.find((task) => task.id === id))
       .filter((task): task is NonNullable<typeof task> => Boolean(task))
+      .filter((task) => task.type !== 'HABIT')
       .map((task) => ({
         id: task.id,
         title: task.title,
@@ -109,13 +115,30 @@ export function useSharedBoardSync() {
       }))
   }
 
+  function stripHabitIdsFromBranches(branches: BoardDoc['branches']) {
+    const habitIds = new Set(
+      tasksStore.tasks.filter((task) => task.type === 'HABIT').map((task) => task.id)
+    )
+    const keep = (ids: string[] | undefined) =>
+      (ids || []).filter((id) => id && !habitIds.has(id))
+    return (branches || []).map((branch) => ({
+      ...branch,
+      directTaskIds: keep(branch.directTaskIds),
+      taskIds: keep(branch.taskIds),
+      milestones: (branch.milestones || []).map((milestone) => ({
+        ...milestone,
+        taskIds: keep(milestone.taskIds),
+      })),
+    }))
+  }
+
   function boardWirePayload(board: BoardDoc) {
     return {
       id: board.id,
       name: board.name,
       icon: board.icon,
       markerColor: board.markerColor,
-      branches: board.branches,
+      branches: stripHabitIdsFromBranches(board.branches),
       edges: board.edges,
       tasks: collectBoardTaskSnapshots(board),
       updatedAt: board.updatedAt || new Date().toISOString(),
@@ -138,8 +161,10 @@ export function useSharedBoardSync() {
     ignorePush = true
     try {
       // Tasks first so completed/state changes show even if graph LWW skips.
-      if (board.tasks?.length) {
-        tasksStore.upsertSharedTasks(board.tasks)
+      // Habits are personal — never apply from a shared board payload.
+      const sharedTasks = (board.tasks || []).filter((task) => task && task.type !== 'HABIT')
+      if (sharedTasks.length) {
+        tasksStore.upsertSharedTasks(sharedTasks)
       }
       branchesStore.applyRemoteBoard(board, opts)
     } finally {
@@ -232,21 +257,33 @@ export function useSharedBoardSync() {
     userId: string
     name?: string
     avatar?: string
+    accentColor?: string
     x: number
     y: number
   }) {
     const selfId = String(authStore.currentUser?.id || '')
     if (!user.userId || user.userId === selfId) return
+    const active = branchesStore.getActiveBoard()
+    if (!active?.shared) {
+      presenceUsers.value = []
+      return
+    }
     const next = presenceUsers.value.filter((item) => item.userId !== user.userId)
     next.push({
       userId: user.userId,
       name: user.name || 'Участник',
       avatar: user.avatar || '',
+      accentColor: user.accentColor || '',
       lastSeen: new Date().toISOString(),
       cursorX: user.x,
       cursorY: user.y,
     })
     presenceUsers.value = next
+  }
+
+  function clearPresence() {
+    presenceUsers.value = []
+    latestCursor = null
   }
 
   function notifyNewMemberBoards(list: SharedBoardSummary[]) {
@@ -581,13 +618,23 @@ export function useSharedBoardSync() {
 
   async function heartbeatPresence(boardId: string, cursor?: { x: number; y: number } | null) {
     if (!canUseSharedBoards()) return
+    const active = branchesStore.getActiveBoard()
+    if (!active?.shared || active.id !== boardId) {
+      clearPresence()
+      return
+    }
     try {
-      const body =
-        cursor && Number.isFinite(cursor.x) && Number.isFinite(cursor.y)
-          ? { cursorX: cursor.x, cursorY: cursor.y }
-          : latestCursor
-            ? { cursorX: latestCursor.x, cursorY: latestCursor.y }
-            : {}
+      const settingsStore = useSettingsStore()
+      const body: Record<string, unknown> = {
+        accentColor: settingsStore.accentColor || '',
+      }
+      if (cursor && Number.isFinite(cursor.x) && Number.isFinite(cursor.y)) {
+        body.cursorX = cursor.x
+        body.cursorY = cursor.y
+      } else if (latestCursor) {
+        body.cursorX = latestCursor.x
+        body.cursorY = latestCursor.y
+      }
       const data = await backendFetch<PresenceResponse>(
         getBackendUrl(`/api/boards/${boardId}/presence`),
         {
@@ -598,12 +645,18 @@ export function useSharedBoardSync() {
       )
       if (sseActive) return
       const selfId = String(authStore.currentUser?.id || '')
+      const cutoff = Date.now() - 12_000
       presenceUsers.value = (data.presence || [])
         .filter((user) => user.userId && user.userId !== selfId)
+        .filter((user) => {
+          const seen = Date.parse(user.lastSeen || '')
+          return Number.isFinite(seen) && seen >= cutoff
+        })
         .map((user) => ({
           userId: user.userId,
           name: user.name || 'Участник',
           avatar: user.avatar || '',
+          accentColor: user.accentColor || '',
           lastSeen: user.lastSeen || '',
           cursorX: typeof user.cursorX === 'number' ? user.cursorX : null,
           cursorY: typeof user.cursorY === 'number' ? user.cursorY : null,
@@ -613,12 +666,29 @@ export function useSharedBoardSync() {
     }
   }
 
+  async function leavePresence(boardId: string) {
+    if (!boardId || !canUseSharedBoards()) return
+    try {
+      await backendFetch(getBackendUrl(`/api/boards/${boardId}/presence`), {
+        method: 'DELETE',
+        ...getBackendFetchOptions(),
+      })
+    } catch {
+      // best-effort
+    }
+  }
+
   async function sendCursor(boardId: string, point: { x: number; y: number }) {
     try {
+      const settingsStore = useSettingsStore()
       await backendFetch(getBackendUrl(`/api/boards/${boardId}/cursor`), {
         method: 'POST',
         ...getBackendFetchOptions(),
-        body: { x: point.x, y: point.y },
+        body: {
+          x: point.x,
+          y: point.y,
+          accentColor: settingsStore.accentColor || '',
+        },
       })
     } catch {
       void heartbeatPresence(boardId, point)
@@ -628,7 +698,10 @@ export function useSharedBoardSync() {
   function reportCursor(point: { x: number; y: number }) {
     if (!canUseSharedBoards()) return
     const active = branchesStore.getActiveBoard()
-    if (!active?.shared) return
+    if (!active?.shared) {
+      clearPresence()
+      return
+    }
     if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return
     latestCursor = { x: point.x, y: point.y }
     if (cursorTimer) return
@@ -642,6 +715,9 @@ export function useSharedBoardSync() {
 
   function handleLiveMessage(boardId: string, eventName: string, payload: unknown) {
     const data = payload as Record<string, unknown>
+    const active = branchesStore.getActiveBoard()
+    if (!active?.shared || active.id !== boardId) return
+
     if (eventName === 'cursor') {
       const x = Number(data.x)
       const y = Number(data.y)
@@ -650,6 +726,7 @@ export function useSharedBoardSync() {
         userId: String(data.userId || ''),
         name: String(data.name || ''),
         avatar: String(data.avatar || ''),
+        accentColor: String(data.accentColor || ''),
         x,
         y,
       })
@@ -798,10 +875,15 @@ export function useSharedBoardSync() {
       branchesStore.$subscribe(() => {
         const active = branchesStore.getActiveBoard()
         if (active?.shared) {
+          if (liveBoardId && liveBoardId !== active.id) {
+            void leavePresence(liveBoardId)
+            clearPresence()
+          }
           schedulePush(active.id)
           connectLive(active.id)
         } else {
-          presenceUsers.value = []
+          if (liveBoardId) void leavePresence(liveBoardId)
+          clearPresence()
           disconnectLive()
         }
       })
@@ -856,6 +938,7 @@ export function useSharedBoardSync() {
     refreshSharedSummaries,
     openSharedBoard,
     heartbeatPresence,
+    leavePresence,
     reportCursor,
     presenceUsers,
     sharedSummaries,

@@ -1,0 +1,14 @@
+---
+description: Clarifying questions before UI, auth, API, layout
+alwaysApply: true
+---
+
+# Ask first
+
+Before layout/spacing/radius/typography, GlassCard, auth/API, shared board/friends/presence, or any file >200 lines — ask:
+1. What exactly is wrong? (screenshot or precise description)
+2. Screen / breakpoint? (desktop ≥1100, tablet ~768–1100, mobile ≤767)
+3. One-off or pattern for the whole app?
+4. What must not break? (animation, presence, a11y, existing tokens)
+
+If already answered — do not re-ask. No code for non-trivial UI/security until answers.

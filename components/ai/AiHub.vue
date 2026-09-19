@@ -28,7 +28,7 @@
       </button>
     </div>
 
-    <BoardDock v-if="!uiStore.showAiAgent">
+    <BoardDock v-if="!uiStore.showAiAgent && uiStore.activeNav === 'board'">
       <form class="ai-hub__composer" @submit.prevent="submitDraft">
         <input
           v-model="draft"

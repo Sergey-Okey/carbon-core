@@ -13,27 +13,33 @@ export type BoardPresenceUser = {
   lastSeen: string
   cursorX: number | null
   cursorY: number | null
+  accentColor?: string
 }
 
 async function ensurePresenceTable(sql: NonNullable<ReturnType<typeof getDatabase>>) {
-  await sql`
-    CREATE TABLE IF NOT EXISTS cof_board_presence (
-      board_id TEXT NOT NULL,
-      user_id TEXT NOT NULL,
-      name TEXT NOT NULL DEFAULT '',
-      avatar TEXT NOT NULL DEFAULT '',
-      cursor_x DOUBLE PRECISION,
-      cursor_y DOUBLE PRECISION,
-      last_seen TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      PRIMARY KEY (board_id, user_id)
-    )
-  `
-  await sql`ALTER TABLE cof_board_presence ADD COLUMN IF NOT EXISTS cursor_x DOUBLE PRECISION`
-  await sql`ALTER TABLE cof_board_presence ADD COLUMN IF NOT EXISTS cursor_y DOUBLE PRECISION`
-  await sql`
-    CREATE INDEX IF NOT EXISTS cof_board_presence_seen_idx
-    ON cof_board_presence (board_id, last_seen DESC)
-  `
+  const { ensureSchemaOnce } = await import('./schemaOnce')
+  await ensureSchemaOnce('cof_board_presence', async () => {
+    await sql`
+      CREATE TABLE IF NOT EXISTS cof_board_presence (
+        board_id TEXT NOT NULL,
+        user_id TEXT NOT NULL,
+        name TEXT NOT NULL DEFAULT '',
+        avatar TEXT NOT NULL DEFAULT '',
+        cursor_x DOUBLE PRECISION,
+        cursor_y DOUBLE PRECISION,
+        accent_color TEXT NOT NULL DEFAULT '',
+        last_seen TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        PRIMARY KEY (board_id, user_id)
+      )
+    `
+    await sql`ALTER TABLE cof_board_presence ADD COLUMN IF NOT EXISTS cursor_x DOUBLE PRECISION`
+    await sql`ALTER TABLE cof_board_presence ADD COLUMN IF NOT EXISTS cursor_y DOUBLE PRECISION`
+    await sql`ALTER TABLE cof_board_presence ADD COLUMN IF NOT EXISTS accent_color TEXT NOT NULL DEFAULT ''`
+    await sql`
+      CREATE INDEX IF NOT EXISTS cof_board_presence_seen_idx
+      ON cof_board_presence (board_id, last_seen DESC)
+    `
+  })
 }
 
 export async function inviteFriendToBoard(
@@ -150,7 +156,8 @@ export async function touchBoardPresence(
   boardId: string,
   name: string,
   avatar: string,
-  cursor?: { x: number | null; y: number | null }
+  cursor?: { x: number | null; y: number | null },
+  accentColor?: string
 ) {
   const sql = getDatabase()
   if (!sql) throw new Error('Database unavailable')
@@ -161,31 +168,50 @@ export async function touchBoardPresence(
   await ensurePresenceTable(sql)
   const safeName = (name || 'Участник').trim().slice(0, 80) || 'Участник'
   const safeAvatar = (avatar || '').slice(0, 500)
+  const safeAccent = (accentColor || '').trim().slice(0, 32)
   const cursorX =
     typeof cursor?.x === 'number' && Number.isFinite(cursor.x) ? cursor.x : null
   const cursorY =
     typeof cursor?.y === 'number' && Number.isFinite(cursor.y) ? cursor.y : null
 
   await sql`
-    INSERT INTO cof_board_presence (board_id, user_id, name, avatar, cursor_x, cursor_y, last_seen)
-    VALUES (${boardId}, ${userId}, ${safeName}, ${safeAvatar}, ${cursorX}, ${cursorY}, NOW())
+    INSERT INTO cof_board_presence (board_id, user_id, name, avatar, cursor_x, cursor_y, accent_color, last_seen)
+    VALUES (${boardId}, ${userId}, ${safeName}, ${safeAvatar}, ${cursorX}, ${cursorY}, ${safeAccent}, NOW())
     ON CONFLICT (board_id, user_id)
     DO UPDATE SET
       name = EXCLUDED.name,
       avatar = EXCLUDED.avatar,
       cursor_x = COALESCE(EXCLUDED.cursor_x, cof_board_presence.cursor_x),
       cursor_y = COALESCE(EXCLUDED.cursor_y, cof_board_presence.cursor_y),
+      accent_color = CASE
+        WHEN EXCLUDED.accent_color <> '' THEN EXCLUDED.accent_color
+        ELSE cof_board_presence.accent_color
+      END,
       last_seen = NOW()
   `
 
-  // Drop stale presence rows for this board.
+  // Drop stale presence rows for this board (offline = gone quickly).
   await sql`
     DELETE FROM cof_board_presence
     WHERE board_id = ${boardId}
-      AND last_seen < NOW() - INTERVAL '2 minutes'
+      AND last_seen < NOW() - INTERVAL '20 seconds'
   `
 
   return listBoardPresence(userId, boardId)
+}
+
+export async function leaveBoardPresence(userId: string, boardId: string) {
+  if (!isValidUserIdParam(boardId) || !isValidUserIdParam(userId)) {
+    throw new TypeError('Invalid id')
+  }
+  const sql = getDatabase()
+  if (!sql) throw new Error('Database unavailable')
+
+  await ensurePresenceTable(sql)
+  await sql`
+    DELETE FROM cof_board_presence
+    WHERE board_id = ${boardId} AND user_id = ${userId}
+  `
 }
 
 export async function listBoardPresence(
@@ -200,10 +226,10 @@ export async function listBoardPresence(
 
   await ensurePresenceTable(sql)
   const rows = await sql`
-    SELECT user_id, name, avatar, cursor_x, cursor_y, last_seen
+    SELECT user_id, name, avatar, cursor_x, cursor_y, accent_color, last_seen
     FROM cof_board_presence
     WHERE board_id = ${boardId}
-      AND last_seen > NOW() - INTERVAL '45 seconds'
+      AND last_seen > NOW() - INTERVAL '12 seconds'
     ORDER BY last_seen DESC
     LIMIT 20
   `
@@ -212,6 +238,7 @@ export async function listBoardPresence(
     userId: String(row.user_id),
     name: String(row.name || 'Участник').slice(0, 80),
     avatar: String(row.avatar || ''),
+    accentColor: String(row.accent_color || '').slice(0, 32),
     cursorX:
       row.cursor_x == null || !Number.isFinite(Number(row.cursor_x))
         ? null

@@ -241,13 +241,20 @@ function handleBackdrop() {
 
   .app-modal.is-form-sheet {
     inline-size: 100%;
-    max-inline-size: 560px;
+    max-inline-size: 100%;
     max-block-size: min(92dvh, 760px);
     border: var(--ui-border);
     border-bottom: none;
     border-radius: var(--radius-lg) var(--radius-lg) 0 0;
     transform-origin: bottom center;
     box-shadow: var(--shadow-lg);
+
+    &.size-sm,
+    &.size-lg,
+    &.is-fill {
+      width: 100%;
+      max-width: 100%;
+    }
 
     &.allow-overflow {
       overflow: hidden;
@@ -272,13 +279,14 @@ function handleBackdrop() {
 
   .app-modal-body {
     padding: var(--space-3);
+    overflow-x: hidden;
     overflow-y: auto;
     overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;
 
     &.allow-overflow {
+      overflow-x: hidden;
       overflow-y: auto;
-      overflow-x: visible;
     }
 
     &.is-fill {

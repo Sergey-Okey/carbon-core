@@ -112,7 +112,9 @@
         </section>
       </Transition>
     </Teleport>
-    <LazyAiAgentPanel v-if="uiStore.showAiAgent" @close="uiStore.closeAiAgent()" />
+    <KeepAlive>
+      <LazyAiAgentPanel v-if="uiStore.showAiAgent" @close="uiStore.closeAiAgent()" />
+    </KeepAlive>
   </header>
 </template>
 

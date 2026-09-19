@@ -844,10 +844,36 @@ function apply() {
 }
 
 @include mobile {
+  .custom-color-picker.inline {
+    width: 100%;
+  }
+
+  .inline {
+    .color-picker-stack,
+    .color-trigger-row,
+    .quick-strip {
+      width: 100%;
+    }
+  }
+
   .color-trigger,
   .color-save {
     height: var(--touch-target);
     min-height: var(--touch-target);
+  }
+
+  .inline .color-trigger,
+  .inline .color-save {
+    width: var(--space-10);
+    height: var(--space-10);
+    min-height: var(--space-10);
+  }
+
+  .inline .color-preview,
+  .inline .quick-dot {
+    width: var(--space-10);
+    height: var(--space-10);
+    border-radius: 14px;
   }
 
   .color-save {

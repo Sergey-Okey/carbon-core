@@ -10,13 +10,17 @@ export default defineEventHandler(async (event) => {
   const id = getRouterParam(event, 'id') || ''
   await enforceRateLimit(event, `boards:presence:${session.id}`, 180, 60_000)
 
-  const body = await readBody<{ cursorX?: unknown; cursorY?: unknown }>(event).catch(
-    () => ({})
-  )
+  const body = await readBody<{
+    cursorX?: unknown
+    cursorY?: unknown
+    accentColor?: unknown
+  }>(event).catch(() => ({}))
   const cursorX =
     typeof body?.cursorX === 'number' && Number.isFinite(body.cursorX) ? body.cursorX : null
   const cursorY =
     typeof body?.cursorY === 'number' && Number.isFinite(body.cursorY) ? body.cursorY : null
+  const accentColor =
+    typeof body?.accentColor === 'string' ? body.accentColor.trim().slice(0, 32) : ''
 
   try {
     const presence = await touchBoardPresence(
@@ -24,7 +28,8 @@ export default defineEventHandler(async (event) => {
       id,
       session.name || 'Участник',
       session.avatar || '',
-      { x: cursorX, y: cursorY }
+      { x: cursorX, y: cursorY },
+      accentColor
     )
     if (cursorX != null && cursorY != null) {
       publishBoardLive(id, {
@@ -32,6 +37,7 @@ export default defineEventHandler(async (event) => {
         userId: session.id,
         name: (session.name || 'Участник').slice(0, 80),
         avatar: (session.avatar || '').slice(0, 500),
+        accentColor,
         x: cursorX,
         y: cursorY,
         at: Date.now(),

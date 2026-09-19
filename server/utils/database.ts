@@ -37,11 +37,23 @@ export function getDatabase(): SqlClient | null {
 
   if (!pool || poolUrl !== databaseUrl) {
     resetDatabasePool()
+    const wantSsl =
+      /(?:[?&]sslmode=)(require|verify-full|verify-ca)/i.test(databaseUrl) ||
+      process.env.DATABASE_SSL === 'require' ||
+      process.env.PGSSLMODE === 'require'
+    const rejectUnauthorized = process.env.DATABASE_SSL_REJECT_UNAUTHORIZED !== '0'
     pool = new Pool({
       connectionString: databaseUrl,
-      max: 10,
+      max: Number(process.env.DATABASE_POOL_MAX || 16),
       idleTimeoutMillis: 30_000,
       connectionTimeoutMillis: 5_000,
+      application_name: 'cof-board',
+      ...(wantSsl ? { ssl: { rejectUnauthorized } } : {}),
+    })
+    pool.on('connect', (client) => {
+      // Cap runaway queries so a bad request cannot pin the pool.
+      void client.query('SET statement_timeout = 15000').catch(() => undefined)
+      void client.query('SET idle_in_transaction_session_timeout = 20000').catch(() => undefined)
     })
     pool.on('error', () => {
       resetDatabasePool()

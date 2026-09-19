@@ -88,8 +88,25 @@ export function useTaskFilters() {
     }
   })
 
+  function matchesHabitFilters(task: Task): boolean {
+    if (
+      selectedTagId.value !== 'all' &&
+      !getTaskTags(task).some((tag) => getTagFilterKey(tag) === selectedTagId.value)
+    ) {
+      return false
+    }
+
+    const query = taskSearch.value.trim().toLowerCase()
+    if (!query) return true
+
+    return [task.title, task.description || ''].some((value) =>
+      value.toLowerCase().includes(query)
+    )
+  }
+
   const visibleHabits = computed(() =>
-    tasksStore.getHabits().filter((task) => matchesTaskFilters(task))
+    // Habits are personal workspace items — never scoped to the active board.
+    tasksStore.getHabits().filter((task) => matchesHabitFilters(task))
   )
   const visibleDayTasks = computed(() => getVisibleTasksByType('TASK_DAY'))
   const visibleWeekTasks = computed(() => getVisibleTasksByType('TASK_WEEK'))

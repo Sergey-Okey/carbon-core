@@ -67,31 +67,34 @@ export function normalizeBoardPayload(value: unknown): Pick<
 }
 
 async function ensureBoardTables(sql: NonNullable<ReturnType<typeof getDatabase>>) {
-  await sql`
-    CREATE TABLE IF NOT EXISTS cof_shared_boards (
-      id TEXT PRIMARY KEY,
-      owner_id TEXT NOT NULL,
-      invite_code TEXT NOT NULL UNIQUE,
-      name TEXT NOT NULL,
-      icon TEXT NOT NULL DEFAULT 'folder-kanban',
-      marker_color TEXT NOT NULL DEFAULT '#d6d6d6',
-      payload JSONB NOT NULL DEFAULT '{}'::jsonb,
-      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    )
-  `
-  await sql`
-    CREATE TABLE IF NOT EXISTS cof_shared_board_members (
-      board_id TEXT NOT NULL REFERENCES cof_shared_boards(id) ON DELETE CASCADE,
-      user_id TEXT NOT NULL,
-      role TEXT NOT NULL DEFAULT 'member',
-      joined_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      PRIMARY KEY (board_id, user_id)
-    )
-  `
-  await sql`
-    CREATE INDEX IF NOT EXISTS cof_shared_board_members_user_idx
-    ON cof_shared_board_members (user_id)
-  `
+  const { ensureSchemaOnce } = await import('./schemaOnce')
+  await ensureSchemaOnce('cof_shared_boards', async () => {
+    await sql`
+      CREATE TABLE IF NOT EXISTS cof_shared_boards (
+        id TEXT PRIMARY KEY,
+        owner_id TEXT NOT NULL,
+        invite_code TEXT NOT NULL UNIQUE,
+        name TEXT NOT NULL,
+        icon TEXT NOT NULL DEFAULT 'folder-kanban',
+        marker_color TEXT NOT NULL DEFAULT '#d6d6d6',
+        payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `
+    await sql`
+      CREATE TABLE IF NOT EXISTS cof_shared_board_members (
+        board_id TEXT NOT NULL REFERENCES cof_shared_boards(id) ON DELETE CASCADE,
+        user_id TEXT NOT NULL,
+        role TEXT NOT NULL DEFAULT 'member',
+        joined_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        PRIMARY KEY (board_id, user_id)
+      )
+    `
+    await sql`
+      CREATE INDEX IF NOT EXISTS cof_shared_board_members_user_idx
+      ON cof_shared_board_members (user_id)
+    `
+  })
 }
 
 function rowToRecord(

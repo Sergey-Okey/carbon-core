@@ -781,13 +781,20 @@ async function deleteSelected() {
     const deletedBranchIds = new Set(
       branchesStore.branches.filter((branch) => ids.has(branch.id)).map((branch) => branch.id)
     )
+
+    // Delete milestones first. A selected branch in multi-select removes its
+    // stages too — otherwise deleteBranch only detaches and leaves orphans.
+    const milestoneIdsToDelete = new Set<string>()
+    for (const branch of branchesStore.branches) {
+      for (const milestone of branch.milestones) {
+        if (ids.has(milestone.id) || deletedBranchIds.has(branch.id)) {
+          milestoneIdsToDelete.add(milestone.id)
+        }
+      }
+    }
+    milestoneIdsToDelete.forEach((milestoneId) => branchesStore.deleteMilestone(milestoneId))
     deletedBranchIds.forEach((branchId) => branchesStore.deleteBranch(branchId))
-    branchesStore.branches
-      .flatMap((branch) => branch.milestones.map((milestone) => ({ branch, milestone })))
-      .filter(
-        ({ branch, milestone }) => ids.has(milestone.id) && !deletedBranchIds.has(branch.id)
-      )
-      .forEach(({ milestone }) => branchesStore.deleteMilestone(milestone.id))
+
     selectedNodeId.value = null
     setNodesSelected([])
     saveToHistory()
