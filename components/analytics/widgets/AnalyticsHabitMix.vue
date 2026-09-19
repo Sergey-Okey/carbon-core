@@ -5,14 +5,8 @@
       <span>Отмечайте привычки — состав появится здесь</span>
     </div>
     <template v-else>
-      <div class="habit-mix__value">
-        <strong>{{ total }}</strong>
-        <span>отметок</span>
-      </div>
-
       <div class="habit-mix__chart" aria-hidden="true">
         <svg viewBox="0 0 120 120" class="habit-mix__svg">
-          <circle class="ring-track" cx="60" cy="60" r="42" />
           <path
             v-for="seg in arcs"
             :key="seg.key"
@@ -67,24 +61,31 @@ const props = withDefaults(
 const hoverKey = ref('')
 const CX = 60
 const CY = 60
-const R = 42
-const GAP_DEG = 6
+const R = 46
+/** Узкий шов между секторами одного кольца (butt-cap). */
+const GAP_DEG = 1.25
+
+const shown = computed(() => props.items.slice(0, 6))
 
 const total = computed(() =>
+  shown.value.reduce((sum, item) => sum + item.value, 0)
+)
+
+const allTotal = computed(() =>
   props.items.reduce((sum, item) => sum + item.value, 0)
 )
 
 const tones = [
-  'color-mix(in srgb, var(--accent) 92%, transparent)',
-  'color-mix(in srgb, var(--accent) 70%, var(--color-text-primary) 30%)',
-  'color-mix(in srgb, var(--accent) 48%, var(--color-text-primary) 52%)',
-  'color-mix(in srgb, var(--color-text-primary) 40%, transparent)',
-  'color-mix(in srgb, var(--accent) 32%, transparent)',
-  'color-mix(in srgb, var(--color-text-primary) 28%, transparent)',
+  'color-mix(in srgb, var(--accent) 95%, transparent)',
+  'color-mix(in srgb, var(--accent) 78%, transparent)',
+  'color-mix(in srgb, var(--accent) 62%, transparent)',
+  'color-mix(in srgb, var(--accent) 48%, transparent)',
+  'color-mix(in srgb, var(--accent) 34%, transparent)',
+  'color-mix(in srgb, var(--accent) 22%, transparent)',
 ]
 
 const segments = computed(() =>
-  props.items.slice(0, 6).map((item, index) => ({
+  shown.value.map((item, index) => ({
     ...item,
     tone: tones[index % tones.length],
     pct: total.value ? Math.round((item.value / total.value) * 100) : 0,
@@ -103,17 +104,19 @@ function arcPath(a0: number, a1: number) {
   const start = polar(a0)
   const end = polar(a1)
   const span = a1 - a0
-  if (span <= 0.1) return ''
+  if (span <= 0.05) return ''
   const large = span > 180 ? 1 : 0
   return `M ${start.x.toFixed(2)} ${start.y.toFixed(2)} A ${R} ${R} 0 ${large} 1 ${end.x.toFixed(2)} ${end.y.toFixed(2)}`
 }
 
 const arcs = computed(() => {
   let angle = 0
+  const n = Math.max(segments.value.length, 1)
+  const gap = Math.min(GAP_DEG, 360 / n / 4)
   return segments.value.map((seg) => {
     const span = total.value ? (seg.value / total.value) * 360 : 0
-    const a0 = angle + GAP_DEG / 2
-    const a1 = angle + span - GAP_DEG / 2
+    const a0 = angle + gap / 2
+    const a1 = angle + span - gap / 2
     angle += span
     return {
       ...seg,
@@ -135,7 +138,12 @@ const activeLabel = computed(() => {
 
 const detail = computed(() => {
   const seg = segments.value.find((item) => item.key === hoverKey.value)
-  if (!seg) return `${segments.value.length} привычек · ${total.value} отметок`
+  if (!seg) {
+    const extra = props.items.length > shown.value.length
+      ? ` · топ ${shown.value.length}`
+      : ''
+    return `${shown.value.length} привычек · ${allTotal.value} отметок${extra}`
+  }
   return `${seg.label} · ${seg.value} · ${seg.pct}%`
 })
 </script>
@@ -144,7 +152,7 @@ const detail = computed(() => {
 .habit-mix {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-2);
   flex: 1;
   min-height: 0;
   min-width: 0;
@@ -170,31 +178,9 @@ const detail = computed(() => {
   }
 }
 
-.habit-mix__value {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-2);
-  flex: 0 0 auto;
-  min-width: 0;
-
-  strong {
-    color: var(--color-text-primary);
-    font-size: clamp(2rem, 4vw, 2.75rem);
-    font-weight: var(--weight-bold);
-    line-height: 1;
-    letter-spacing: -0.04em;
-    font-variant-numeric: tabular-nums;
-  }
-
-  span {
-    color: var(--color-text-muted);
-    font-size: var(--text-sm);
-    font-weight: var(--weight-medium);
-  }
-}
-
 .habit-mix__chart {
   position: relative;
+  container-type: size;
   display: grid;
   place-items: center;
   flex: 1 1 auto;
@@ -204,30 +190,23 @@ const detail = computed(() => {
 }
 
 .habit-mix__svg {
-  width: 100%;
-  height: 100%;
+  width: min(100%, 100cqh);
+  height: auto;
   max-height: 100%;
   aspect-ratio: 1;
+  justify-self: center;
 }
 
-.ring-track,
 .ring-seg {
   fill: none;
-  stroke-width: 12;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.ring-track {
-  stroke: color-mix(in srgb, var(--color-text-primary) 8%, transparent);
-}
-
-.ring-seg {
+  stroke-width: 16;
+  stroke-linecap: butt;
+  stroke-linejoin: miter;
   cursor: default;
-  transition: stroke-width var(--transition-standard);
+  transition: filter var(--transition-standard);
 
   &.hot {
-    stroke-width: 14;
+    filter: brightness(1.2);
   }
 }
 
@@ -237,7 +216,7 @@ const detail = computed(() => {
   display: grid;
   place-content: center;
   justify-items: center;
-  gap: var(--space-1);
+  gap: 0;
   pointer-events: none;
 
   strong {
@@ -249,7 +228,7 @@ const detail = computed(() => {
   }
 
   span {
-    max-width: 7ch;
+    max-width: 8ch;
     overflow: hidden;
     color: var(--color-text-muted);
     font-size: var(--text-2xs);

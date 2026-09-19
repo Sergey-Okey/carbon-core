@@ -113,11 +113,11 @@ defineEmits<{
 .widget-shell {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--space-3);
   box-sizing: border-box;
   min-width: 0;
   height: var(--tile-h, 320px);
-  padding: var(--space-5);
+  padding: var(--space-4);
   overflow: hidden;
   border: var(--ui-border);
   border-radius: var(--radius-lg);

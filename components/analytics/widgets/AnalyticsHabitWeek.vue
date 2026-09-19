@@ -110,7 +110,7 @@ function fillWidth(day: HabitWeekDay) {
 .habit-week {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-2);
   flex: 1;
   min-height: 0;
   min-width: 0;
@@ -145,7 +145,7 @@ function fillWidth(day: HabitWeekDay) {
 
   strong {
     color: var(--color-text-primary);
-    font-size: clamp(2rem, 4vw, 2.75rem);
+    font-size: clamp(1.75rem, 3.5vw, 2.5rem);
     font-weight: var(--weight-bold);
     line-height: 1;
     letter-spacing: -0.04em;

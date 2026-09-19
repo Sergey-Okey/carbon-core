@@ -27,9 +27,11 @@
             :class="{ on: t <= filled(item) }"
           />
         </span>
-        <span class="col__rank">{{ index + 1 }}</span>
-        <span class="col__label">{{ shortTitle(item.title) }}</span>
+        <span class="col__icon" aria-hidden="true">
+          <component :is="iconOf(item)" :size="18" weight="bold" />
+        </span>
         <strong class="col__streak">{{ item.streak || 0 }}д</strong>
+        <span class="col__rank">{{ index + 1 }}</span>
       </button>
     </div>
     <p v-if="!empty && items.length" class="habit-top__detail">{{ detail }}</p>
@@ -37,6 +39,9 @@
 </template>
 
 <script setup lang="ts">
+import type { Component } from 'vue'
+import { boardIconComponent, habitIconFromTitle } from '~/utils/boardIcons'
+
 export type HabitTopItem = {
   id: string
   title: string
@@ -45,9 +50,10 @@ export type HabitTopItem = {
   completions: number
   activeToday: boolean
   status: string
+  icon?: string
 }
 
-const DOTS = 12
+const DOTS = 8
 
 const props = withDefaults(
   defineProps<{
@@ -74,10 +80,8 @@ function filled(item: HabitTopItem) {
   return Math.max(1, Math.round((value / maxStreak.value) * DOTS))
 }
 
-function shortTitle(title: string) {
-  const clean = title.trim()
-  if (clean.length <= 4) return clean
-  return clean.slice(0, 3)
+function iconOf(item: HabitTopItem): Component {
+  return boardIconComponent(item.icon || habitIconFromTitle(item.title))
 }
 </script>
 
@@ -85,11 +89,10 @@ function shortTitle(title: string) {
 .habit-top {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-2);
   flex: 1;
   min-height: 0;
   min-width: 0;
-  overflow: hidden;
 }
 
 .habit-top__empty {
@@ -149,62 +152,59 @@ function shortTitle(title: string) {
 .col__stack {
   display: flex;
   flex-direction: column-reverse;
-  justify-content: flex-start;
+  justify-content: space-between;
   align-items: center;
   gap: var(--space-1);
   width: 100%;
   height: 100%;
   min-height: 0;
-  padding: var(--space-1) 0;
+  padding: 0;
+  overflow: hidden;
 }
 
 .bead {
-  flex: 1 1 0;
-  width: min(100%, var(--space-6));
-  max-height: var(--space-6);
-  aspect-ratio: 1;
-  min-height: 0;
+  flex: 0 0 auto;
+  width: var(--space-3);
+  height: var(--space-3);
   border-radius: var(--radius-full);
   background: color-mix(in srgb, var(--color-text-primary) 12%, transparent);
 
   &.on {
     background: color-mix(in srgb, var(--accent) 70%, transparent);
 
-    .col.on & {
-      background: var(--accent);
-    }
-
+    .col.on &,
     .col.hot & {
       background: var(--accent);
     }
   }
 }
 
-.col__rank {
-  color: var(--color-text-muted);
-  font-size: var(--text-2xs);
-  font-weight: var(--weight-semibold);
-  font-variant-numeric: tabular-nums;
-}
+.col__icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: var(--space-8);
+  height: var(--space-8);
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
 
-.col__label {
-  max-width: 100%;
-  overflow: hidden;
-  color: var(--color-text-muted);
-  font-size: var(--text-2xs);
-  font-weight: var(--weight-medium);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  text-transform: lowercase;
-
+  .col.on &,
   .col.hot & {
-    color: var(--color-text-primary);
+    background: color-mix(in srgb, var(--accent) 32%, transparent);
   }
 }
 
 .col__streak {
   color: var(--color-text-primary);
   font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.col__rank {
+  color: var(--color-text-muted);
+  font-size: var(--text-2xs);
   font-weight: var(--weight-semibold);
   font-variant-numeric: tabular-nums;
 }

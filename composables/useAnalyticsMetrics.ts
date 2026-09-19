@@ -395,6 +395,7 @@ export function useAnalyticsMetrics(rangeDays?: Ref<AnalyticsRangeDays>) {
         completions: habit.completions,
         activeToday: habit.activeToday,
         status: habit.activeToday ? 'сегодня' : habit.streak > 0 ? 'стрик' : 'пауза',
+        icon: habit.icon,
       }))
   )
 

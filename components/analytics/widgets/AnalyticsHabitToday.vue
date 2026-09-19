@@ -101,7 +101,7 @@ function iconOf(item: HabitTodayItem): Component {
 .habit-today {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-2);
   flex: 1;
   min-height: 0;
   min-width: 0;
@@ -136,7 +136,7 @@ function iconOf(item: HabitTodayItem): Component {
 
   strong {
     color: var(--color-text-primary);
-    font-size: clamp(2rem, 4vw, 2.75rem);
+    font-size: clamp(1.75rem, 3.5vw, 2.5rem);
     font-weight: var(--weight-bold);
     line-height: 1;
     letter-spacing: -0.04em;
@@ -153,22 +153,23 @@ function iconOf(item: HabitTodayItem): Component {
 .habit-today__grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  grid-auto-rows: minmax(0, 1fr);
+  grid-auto-rows: auto;
   gap: var(--space-2);
   flex: 1 1 auto;
-  align-content: stretch;
+  align-content: center;
+  justify-items: center;
   min-height: 0;
   min-width: 0;
+  overflow: visible;
 }
 
 .dot {
   display: grid;
   place-items: center;
-  place-self: center;
-  aspect-ratio: 1;
-  width: min(100%, 100%);
-  max-height: 100%;
-  min-height: 0;
+  aspect-ratio: 1 / 1;
+  width: 100%;
+  height: auto;
+  max-width: 100%;
   margin: 0;
   padding: var(--space-1);
   border: none;
@@ -180,7 +181,7 @@ function iconOf(item: HabitTodayItem): Component {
   transition:
     background var(--transition-standard),
     color var(--transition-standard),
-    transform var(--transition-standard);
+    box-shadow var(--transition-standard);
 
   &.on {
     background: color-mix(in srgb, var(--accent) 32%, transparent);
@@ -191,7 +192,7 @@ function iconOf(item: HabitTodayItem): Component {
   &:focus-visible {
     background: color-mix(in srgb, var(--accent) 48%, transparent);
     color: var(--accent);
-    transform: scale(1.03);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent);
   }
 }
 
