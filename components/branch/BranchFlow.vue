@@ -511,6 +511,7 @@ function moveSelectedMilestone(branchId: string) {
   if (!branch) return
   branchesStore.moveMilestoneToBranch(selectedNodeId.value, branchId)
   saveToHistory()
+  flushActiveSharedBoard()
   success(`Этап перенесен в "${branch.displayName}"`)
 }
 
@@ -747,12 +748,14 @@ function onConnect(connection: Connection) {
   }
   markCoachDone('link')
   saveToHistory()
+  flushActiveSharedBoard()
 }
 
 function onEdgeUpdate({ edge, connection }: { edge: Edge; connection: Connection }) {
   if (!connection.source || !connection.target) {
     branchesStore.disconnectEdge(edge)
     saveToHistory()
+    flushActiveSharedBoard()
     return
   }
 
@@ -769,6 +772,7 @@ function onEdgeUpdate({ edge, connection }: { edge: Edge; connection: Connection
     warning(result.reason || 'Связь недоступна')
   }
   saveToHistory()
+  flushActiveSharedBoard()
 }
 
 function onEdgesChange(changes: any[]) {
@@ -790,6 +794,14 @@ function onEdgesChange(changes: any[]) {
   selectedEdgeId.value = null
   selectedEdge.value = null
   saveToHistory()
+  flushActiveSharedBoard()
+}
+
+function flushActiveSharedBoard() {
+  const active = branchesStore.getActiveBoard()
+  if (!active?.shared) return
+  branchesStore.touchActiveBoard()
+  sharedSync.flushPush(active.id)
 }
 
 async function deleteSelected() {
@@ -823,6 +835,7 @@ async function deleteSelected() {
     selectedNodeId.value = null
     setNodesSelected([])
     saveToHistory()
+    flushActiveSharedBoard()
     return
   }
 
@@ -852,6 +865,7 @@ async function deleteSelectedEdge() {
   selectedEdgeId.value = null
   selectedEdge.value = null
   saveToHistory()
+  flushActiveSharedBoard()
 }
 
 async function deleteSelectedBranch() {
@@ -870,6 +884,7 @@ async function deleteSelectedBranch() {
   branchesStore.deleteBranch(branch.id)
   selectedNodeId.value = null
   saveToHistory()
+  flushActiveSharedBoard()
 }
 
 async function deleteSelectedMilestone() {
@@ -936,11 +951,11 @@ function alignLayoutSmart() {
     wide: { nodeSep: 56, rankSep: 128, componentGap: 64 },
   }[settingsStore.boardLayoutDensity]
   const variants = [
-    { direction: 'LR' as const, nodeSep: density.nodeSep, rankSep: density.rankSep, componentGap: density.componentGap, label: 'связи слева направо' },
-    { direction: 'TB' as const, nodeSep: density.nodeSep, rankSep: density.rankSep, componentGap: density.componentGap, label: 'связи сверху вниз' },
-    { direction: 'LR' as const, nodeSep: 24, rankSep: 64, componentGap: 32, label: 'компактный' },
-    { direction: 'LR' as const, nodeSep: 64, rankSep: 160, componentGap: 96, label: 'воздушный' },
-    { direction: 'TB' as const, nodeSep: 64, rankSep: 160, componentGap: 96, label: 'воздушный сверху вниз' },
+    { direction: 'LR' as const, packMode: 'grid' as const, nodeSep: density.nodeSep, rankSep: density.rankSep, componentGap: density.componentGap, label: 'сетка слева направо' },
+    { direction: 'TB' as const, packMode: 'column' as const, nodeSep: density.nodeSep, rankSep: density.rankSep, componentGap: density.componentGap, label: 'дерево сверху вниз' },
+    { direction: 'LR' as const, packMode: 'row' as const, nodeSep: 24, rankSep: 64, componentGap: 32, label: 'компактная строка' },
+    { direction: 'LR' as const, packMode: 'staggered' as const, nodeSep: 64, rankSep: 160, componentGap: 96, label: 'воздушные ступеньки' },
+    { direction: 'TB' as const, packMode: 'tree' as const, nodeSep: 64, rankSep: 160, componentGap: 96, label: 'иерархическая сетка' },
   ]
   const selectedVariant = variants[variant]
 
@@ -966,6 +981,7 @@ function alignLayoutSmart() {
       snapGrid: 4,
       edgeGap: selectedVariant.rankSep,
       componentGap: selectedVariant.componentGap,
+      packMode: selectedVariant.packMode,
     }
   )
 
@@ -985,16 +1001,18 @@ function alignLayoutSmart() {
   syncNodesAndEdges()
   saveToHistory()
   nextTick(() => {
-    void fitView({
-      padding: {
-        top: '20px',
-        right: '48px',
-        bottom: '88px',
-        left: '72px',
-      },
-      minZoom: 0.15,
-      maxZoom: 1.25,
-      duration: 240,
+    requestAnimationFrame(() => {
+      void fitView({
+        padding: {
+          top: '48px',
+          right: '88px',
+          bottom: '132px',
+          left: '112px',
+        },
+        minZoom: 0.08,
+        maxZoom: 0.9,
+        duration: 320,
+      })
     })
     window.setTimeout(() => {
       isAutoLayoutAnimating.value = false
@@ -1172,6 +1190,7 @@ function handleCreateMilestone(data: Partial<Milestone>) {
   guidedTour.handleAction('milestone-created')
   markCoachDone('milestone')
   saveToHistory()
+  flushActiveSharedBoard()
 }
 
 function handleSaveMilestone(updates: Partial<Milestone>) {
@@ -1179,6 +1198,7 @@ function handleSaveMilestone(updates: Partial<Milestone>) {
   branchesStore.updateMilestone(editingMilestone.value.id, updates)
   editingMilestone.value = null
   saveToHistory()
+  flushActiveSharedBoard()
 }
 
 async function handleDeleteMilestone() {
@@ -1193,6 +1213,7 @@ async function handleDeleteMilestone() {
   branchesStore.deleteMilestone(milestone.id)
   editingMilestone.value = null
   saveToHistory()
+  flushActiveSharedBoard()
 }
 
 function openBranchEditor(branchId: string) {
@@ -1234,6 +1255,7 @@ function handleSaveBranch(data: any) {
     markCoachDone('branch')
   }
   saveToHistory()
+  flushActiveSharedBoard()
 }
 
 async function handleDeleteBranch() {
@@ -1249,6 +1271,7 @@ async function handleDeleteBranch() {
   branchModal.value.visible = false
   selectedNodeId.value = null
   saveToHistory()
+  flushActiveSharedBoard()
 }
 
 function onNodeClick({ node, event }: NodeMouseEvent) {

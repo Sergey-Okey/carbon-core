@@ -13,6 +13,7 @@ type LayoutOptions = {
   marginX?: number
   marginY?: number
   snapGrid?: number
+  packMode?: 'grid' | 'column' | 'row' | 'staggered' | 'tree'
 }
 
 export type NetworkLayoutResult = {
@@ -286,24 +287,37 @@ function packNetworks(
   marginX: number,
   marginY: number,
   componentGap: number,
-  snapGrid: number
+  snapGrid: number,
+  packMode: NonNullable<LayoutOptions['packMode']> = 'grid'
 ) {
   const ordered = [...networks].sort((a, b) => a.branchId.localeCompare(b.branchId))
   let cursorX = marginX
   let cursorY = marginY
   let rowHeight = 0
-  const rowLimit = 1180
+  const rowLimit =
+    packMode === 'row'
+      ? Number.POSITIVE_INFINITY
+      : packMode === 'staggered'
+        ? 860
+        : packMode === 'tree'
+          ? 680
+          : 1180
 
-  ordered.forEach((network) => {
+  ordered.forEach((network, index) => {
     const bounds = getComponentBounds(network.nodeIds, byId)
     if (!Number.isFinite(bounds.minX)) return
     const width = bounds.maxX - bounds.minX
     const height = bounds.maxY - bounds.minY
 
-    if (cursorX > marginX && cursorX + width > rowLimit) {
+    const forceColumn = packMode === 'column'
+    if (forceColumn || (cursorX > marginX && cursorX + width > rowLimit)) {
+      const rowIndex = forceColumn ? index : Math.floor(index / 2)
       cursorX = marginX
       cursorY += rowHeight + componentGap
       rowHeight = 0
+      if (packMode === 'staggered' || packMode === 'tree') {
+        cursorX += rowIndex % 2 === 1 ? 160 : 0
+      }
     }
 
     moveComponent(
@@ -312,6 +326,23 @@ function packNetworks(
       snap(cursorX - bounds.minX, snapGrid),
       snap(cursorY - bounds.minY, snapGrid)
     )
+
+    const branchNode = byId.get(network.branchId)
+    if (branchNode && packMode === 'column') {
+      moveComponent(
+        network.nodeIds,
+        byId,
+        snap(marginX - branchNode.position.x, snapGrid),
+        0
+      )
+    } else if (branchNode && packMode === 'row') {
+      moveComponent(
+        network.nodeIds,
+        byId,
+        0,
+        snap(marginY - branchNode.position.y, snapGrid)
+      )
+    }
     cursorX += width + componentGap
     rowHeight = Math.max(rowHeight, height)
   })
@@ -353,7 +384,15 @@ export function useAutoLayout() {
       layoutSingleNetwork(network, byId, { edgeGap, nodeSep, snapGrid }, direction)
     })
 
-    packNetworks(networks, byId, marginX, marginY, componentGap, snapGrid)
+    packNetworks(
+      networks,
+      byId,
+      marginX,
+      marginY,
+      componentGap,
+      snapGrid,
+      options.packMode
+    )
 
     const { sourceSide, targetSide } = forcedFlowPorts(flow)
     const syncedEdges = validEdges.map((edge) => ({

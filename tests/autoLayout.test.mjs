@@ -225,3 +225,33 @@ test('siblings share a calm vertical step, not the rank gap', () => {
     assert.ok(gap < rankSep, `vertical step inflated to rank gap: ${gap}`)
   })
 })
+
+test('pack modes change whole-branch placement', () => {
+  const nodes = []
+  const edges = []
+  for (const branchId of ['a', 'b', 'c']) {
+    nodes.push(branchNode(branchId))
+    nodes.push(milestoneNode(`${branchId}-1`, branchId))
+    edges.push(edge(branchId, `${branchId}-1`))
+  }
+
+  const column = applyNetworkLayout(nodes, edges, 'TB', {
+    marginX: 16,
+    marginY: 16,
+    componentGap: 48,
+    packMode: 'column',
+  }).nodes.filter((node) => node.type === 'branch-node')
+  const row = applyNetworkLayout(nodes, edges, 'LR', {
+    marginX: 16,
+    marginY: 16,
+    componentGap: 48,
+    packMode: 'row',
+  }).nodes.filter((node) => node.type === 'branch-node')
+
+  assert.equal(new Set(column.map((node) => node.position.x)).size, 1)
+  assert.equal(new Set(row.map((node) => node.position.y)).size, 1)
+  assert.notDeepEqual(
+    column.map((node) => node.position),
+    row.map((node) => node.position)
+  )
+})
