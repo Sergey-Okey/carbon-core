@@ -46,7 +46,7 @@ export interface BoardDoc {
   /** Shared board is hosted on the server and can be joined by invite. */
   shared?: boolean
   inviteCode?: string
-  role?: 'owner' | 'member'
+  role?: 'owner' | 'member' | 'editor' | 'viewer' | 'copy'
 }
 
 export const MAX_BOARDS = 5

@@ -867,17 +867,16 @@ onBeforeUnmount(() => {
 .focus-page {
   display: flex;
   flex-direction: column;
-  flex: 1;
   gap: var(--panel-gap);
   width: 100%;
   max-width: 100%;
   min-width: 0;
-  min-height: 0;
+  overflow: visible;
 }
 
 .focus-grid {
   display: grid;
-  flex: 1;
+  flex: 0 0 auto;
   grid-template-columns: minmax(260px, 0.85fr) minmax(0, 1.35fr);
   grid-template-rows: auto auto auto;
   grid-template-areas:

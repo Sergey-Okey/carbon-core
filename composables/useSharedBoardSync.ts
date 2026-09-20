@@ -8,14 +8,14 @@ export type SharedBoardSummary = {
   markerColor: string
   inviteCode?: string
   updatedAt: string
-  role: 'owner' | 'member'
+  role: 'owner' | 'member' | 'editor' | 'viewer' | 'copy'
   ownerId: string
   ownerName: string
 }
 
 export type SharedBoardMember = {
   userId: string
-  role: 'owner' | 'member'
+  role: 'owner' | 'member' | 'editor' | 'viewer' | 'copy'
   name: string
   avatar: string
   joinedAt: string
@@ -214,7 +214,7 @@ export function useSharedBoardSync() {
 
   function dropSharedMemberBoard(boardId: string, name: string, silent = false) {
     const local = branchesStore.boards.find((board) => board.id === boardId)
-    if (!local || local.role !== 'member') return
+    if (!local || local.role === 'owner' || !local.role) return
     const removed = branchesStore.deleteBoard(boardId)
     if (!removed && branchesStore.boards.some((board) => board.id === boardId)) {
       branchesStore.resetBoards()
@@ -245,7 +245,9 @@ export function useSharedBoardSync() {
     for (const board of [...branchesStore.boards]) {
       if (!board.shared) continue
       if (remoteIds.has(board.id)) continue
-      if (board.role === 'member') {
+      if (board.role === 'owner') {
+        unshareLocalBoard(board.id)
+      } else if (board.role) {
         dropSharedMemberBoard(board.id, board.name)
       } else {
         unshareLocalBoard(board.id)
@@ -349,7 +351,16 @@ export function useSharedBoardSync() {
         markerColor: board.markerColor || '#d6d6d6',
         inviteCode: board.inviteCode,
         updatedAt: board.updatedAt || '',
-        role: board.role === 'owner' ? 'owner' : 'member',
+        role:
+          board.role === 'owner'
+            ? 'owner'
+            : board.role === 'viewer'
+              ? 'viewer'
+              : board.role === 'copy'
+                ? 'copy'
+                : board.role === 'editor'
+                  ? 'editor'
+                  : 'member',
         ownerId: board.ownerId || '',
         ownerName: board.ownerName || '',
       }))
@@ -468,10 +479,14 @@ export function useSharedBoardSync() {
     }
     const board = branchesStore.boards.find((item) => item.id === boardId && item.shared)
     if (!board) return
+    // Members may edit; viewers (future) must not push.
+    if (board.role === 'viewer' || board.role === 'copy') return
 
     pushing = true
     try {
-      if (board.id === branchesStore.activeBoardId) branchesStore.flushActiveBoard()
+      if (board.id === branchesStore.activeBoardId) {
+        branchesStore.flushActiveBoard({ touch: true })
+      }
       await backendFetch<BoardResponse>(getBackendUrl(`/api/boards/${board.id}`), {
         method: 'PUT',
         ...getBackendFetchOptions(),
@@ -548,8 +563,9 @@ export function useSharedBoardSync() {
         getBackendUrl(`/api/boards/${active.id}`),
         { ...getBackendFetchOptions() }
       )
-      // Always merge; applyRemoteBoard skips stale graph but still refreshes tasks.
-      applyRemoteQuietly(data.board)
+      // Always take remote graph for the active shared board — local LWW clock
+      // must not hide collaborator edits until someone drags a node.
+      applyRemoteQuietly(data.board, { force: true })
       await heartbeatPresence(active.id)
     } catch (error) {
       const status = (error as { statusCode?: number }).statusCode

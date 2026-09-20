@@ -2,117 +2,139 @@
   <AppModal
     :title="modalTitle"
     as-form
+    size="md"
     :close-on-backdrop="false"
     @close="emit('close')"
     @submit="handleSubmit"
   >
-    <div class="modal-form">
-      <AppFormField label="Название">
-        <AppInput
-          v-model="form.title"
-          :placeholder="titlePlaceholder"
-          required
-        />
-      </AppFormField>
+    <div class="sheet-form">
+      <section class="sheet-form__section" aria-labelledby="task-main-title">
+        <h4 id="task-main-title" class="sheet-form__title">Основное</h4>
+        <div class="sheet-form__stack">
+          <AppFormField label="Название">
+            <AppInput
+              v-model="form.title"
+              :placeholder="titlePlaceholder"
+              required
+            />
+          </AppFormField>
 
-      <AppFormField label="Описание" for-id="task-description">
-        <AppNoteEditor
-          id="task-description"
-          v-model="form.description"
-          :placeholder="descriptionPlaceholder"
-        />
-      </AppFormField>
+          <AppFormField label="Описание" for-id="task-description">
+            <AppNoteEditor
+              id="task-description"
+              v-model="form.description"
+              :placeholder="descriptionPlaceholder"
+            />
+          </AppFormField>
+        </div>
+      </section>
 
-      <div
+      <section
         v-if="form.type !== 'HABIT'"
-        class="form-row"
-        :class="{ 'is-single': !showTypeField }"
+        class="sheet-form__section"
+        aria-labelledby="task-when-title"
       >
-        <AppFormField v-if="showTypeField" label="Тип">
-          <AppSelect v-model="form.type" :options="taskTypeOptions" />
-        </AppFormField>
+        <h4 id="task-when-title" class="sheet-form__title">Когда</h4>
+        <div
+          class="sheet-form__grid"
+          :class="{ 'is-single': !showTypeField }"
+        >
+          <AppFormField v-if="showTypeField" label="Тип">
+            <AppSelect v-model="form.type" :options="taskTypeOptions" />
+          </AppFormField>
 
-        <AppFormField :label="scheduleLabel">
-          <AppTimePicker v-if="isTodayTask" v-model="form.targetTime" />
-          <AppDatePicker v-else v-model="form.targetDate" />
-        </AppFormField>
-      </div>
+          <AppFormField :label="scheduleLabel">
+            <AppTimePicker v-if="isTodayTask" v-model="form.targetTime" />
+            <AppDatePicker v-else v-model="form.targetDate" />
+          </AppFormField>
+        </div>
+      </section>
 
-      <AppFormField label="Теги">
-        <div class="tags-cloud">
-          <template v-for="tag in form.tags" :key="tag.id">
-            <div class="tag-wrapper" :style="{ '--tag-color': tag.color || 'var(--color-accent)' }">
-              <button
-                type="button"
-                class="tag-btn active"
-                aria-pressed="true"
+      <section class="sheet-form__section" aria-labelledby="task-tags-title">
+        <h4 id="task-tags-title" class="sheet-form__title">Теги</h4>
+        <div class="sheet-form__stack sheet-form__stack--tight">
+          <div class="tags-cloud">
+            <template v-for="tag in form.tags" :key="tag.id">
+              <div
+                class="tag-wrapper"
                 :style="{ '--tag-color': tag.color || 'var(--color-accent)' }"
               >
-                <span class="tag-dot" />
-                <span class="tag-name">{{ tag.name }}</span>
-              </button>
-              <button
-                type="button"
-                class="tag-delete"
-                @click.stop="deleteTag(tag.id)"
-                aria-label="Отвязать тег"
-              >
-                <X :size="14" />
-              </button>
-            </div>
-          </template>
-          <button
-            type="button"
-            class="tag-btn add-tag-btn"
-            @click="openAddTagModal"
-            aria-label="Добавить тег"
-          >
-            <Plus :size="16" />
-            <span class="tag-name">Добавить</span>
-          </button>
-        </div>
+                <button
+                  type="button"
+                  class="tag-btn active"
+                  aria-pressed="true"
+                >
+                  <span class="tag-dot" />
+                  <span class="tag-name">{{ tag.name }}</span>
+                </button>
+                <button
+                  type="button"
+                  class="tag-delete"
+                  aria-label="Отвязать тег"
+                  @click.stop="deleteTag(tag.id)"
+                >
+                  <X :size="14" />
+                </button>
+              </div>
+            </template>
+            <button
+              type="button"
+              class="tag-btn add-tag-btn"
+              aria-label="Добавить тег"
+              @click="openAddTagModal"
+            >
+              <Plus :size="16" />
+              <span class="tag-name">Добавить</span>
+            </button>
+          </div>
 
-        <div class="available-tags">
-          <div class="available-tags__label">Выбрать из существующих</div>
-          <div class="tags-cloud">
-            <template v-if="allTags.length">
+          <div v-if="allTags.length" class="available-tags">
+            <p class="available-tags__label">Из существующих</p>
+            <div class="tags-cloud">
               <template v-if="availableTags.length">
-                <template v-for="tag in availableTags" :key="tag.id">
-                  <button
-                    type="button"
-                    class="tag-btn"
-                    :style="{ '--tag-color': tag.color || 'var(--color-accent)' }"
-                    @click="selectExistingTag(tag)"
-                  >
-                    <span class="tag-dot" />
-                    <span class="tag-name">{{ tag.name }}</span>
-                  </button>
-                </template>
+                <button
+                  v-for="tag in availableTags"
+                  :key="tag.id"
+                  type="button"
+                  class="tag-btn"
+                  :style="{ '--tag-color': tag.color || 'var(--color-accent)' }"
+                  @click="selectExistingTag(tag)"
+                >
+                  <span class="tag-dot" />
+                  <span class="tag-name">{{ tag.name }}</span>
+                </button>
               </template>
               <p v-else class="helper-text">Все теги выбраны</p>
-            </template>
-            <p v-else class="helper-text">Нет тегов</p>
+            </div>
           </div>
         </div>
-      </AppFormField>
+      </section>
 
-      <div v-if="!editing && form.type !== 'HABIT'" class="form-toggle-row">
-        <span class="checkbox-text">Создать ветку по задаче</span>
-        <AppSwitch
-          v-model="createBranch"
-          :disabled="placeInArchive"
-          aria-label="Создать ветку по задаче"
-        />
-      </div>
-
-      <div v-if="allowArchive && !editing && form.type !== 'HABIT'" class="form-toggle-row">
-        <span class="checkbox-text">Поместить в архив</span>
-        <AppSwitch v-model="placeInArchive" aria-label="Поместить в архив" />
-      </div>
+      <section
+        v-if="showExtras"
+        class="sheet-form__section"
+        aria-labelledby="task-extra-title"
+      >
+        <h4 id="task-extra-title" class="sheet-form__title">Ещё</h4>
+        <div class="sheet-form__toggles">
+          <div class="sheet-form__toggle">
+            <span>Создать ветку по задаче</span>
+            <AppSwitch
+              v-model="createBranch"
+              :disabled="placeInArchive"
+              aria-label="Создать ветку по задаче"
+            />
+          </div>
+          <div v-if="allowArchive" class="sheet-form__toggle">
+            <span>Поместить в архив</span>
+            <AppSwitch v-model="placeInArchive" aria-label="Поместить в архив" />
+          </div>
+        </div>
+      </section>
     </div>
 
     <template #footer>
-      <div class="modal-actions">
+      <div class="sheet-form__actions">
         <AppButton variant="secondary" @click="emit('close')">Отмена</AppButton>
         <AppButton type="submit" variant="primary" data-tour="task-save">
           {{ editing ? 'Сохранить' : submitButtonText }}
@@ -126,39 +148,39 @@
     title="Новый тег"
     size="sm"
     as-form
+    :close-on-backdrop="false"
     @close="closeAddTagModal"
     @submit="createTag"
   >
-    <div class="modal-form">
-      <AppFormField label="Название">
-        <AppInput v-model="newTagName" placeholder="Тег" required />
-      </AppFormField>
+    <div class="sheet-form">
+      <section class="sheet-form__section">
+        <div class="sheet-form__stack">
+          <AppFormField label="Название">
+            <AppInput v-model="newTagName" placeholder="Тег" required />
+          </AppFormField>
 
-      <AppFormField label="Ветка">
-        <AppSelect
-          v-model="newTagBranchId"
-          :options="branchOptions"
-          placeholder="Для задачи"
-        />
-      </AppFormField>
+          <AppFormField label="Цвет">
+            <div class="tag-color-row">
+              <AppColorPicker v-model="newTagColor" />
+              <AppCustomColorPicker v-model="newTagColor" />
+            </div>
+          </AppFormField>
 
-      <AppFormField label="Цвет">
-        <div class="tag-color-row">
-          <AppColorPicker v-model="newTagColor" />
-          <AppCustomColorPicker v-model="newTagColor" />
+          <AppFormField v-if="showTagBranch" label="Ветка">
+            <AppSelect
+              v-model="newTagBranchId"
+              :options="branchOptions"
+              placeholder="Для задачи"
+            />
+          </AppFormField>
         </div>
-      </AppFormField>
+      </section>
     </div>
 
     <template #footer>
-      <div class="modal-actions">
+      <div class="sheet-form__actions">
         <AppButton variant="secondary" @click="closeAddTagModal">Отмена</AppButton>
-        <AppButton
-          type="submit"
-          variant="primary"
-        >
-          Создать
-        </AppButton>
+        <AppButton type="submit" variant="primary">Создать</AppButton>
       </div>
     </template>
   </AppModal>
@@ -231,6 +253,14 @@ const showTypeField = computed(
     (editing.value || props.allowArchive)
 )
 
+const showExtras = computed(
+  () => !editing.value && form.type !== 'HABIT'
+)
+
+const showTagBranch = computed(
+  () => form.type !== 'HABIT' && branchesStore.branches.length > 0
+)
+
 const allTags = computed<Tag[]>(() => tagsStore.tags)
 const availableTags = computed<Tag[]>(() =>
   allTags.value.filter((tag) => !form.tagIds.includes(tag.id))
@@ -239,7 +269,9 @@ const isTodayTask = computed(() => form.type === 'TASK_DAY')
 const scheduleLabel = computed(() => (isTodayTask.value ? 'Время' : 'Дата'))
 
 const modalTitle = computed(() => {
-  if (editing.value) return 'Редактирование задачи'
+  if (editing.value) {
+    return form.type === 'HABIT' ? 'Редактирование привычки' : 'Редактирование задачи'
+  }
   return form.type === 'HABIT' ? 'Новая привычка' : 'Новая задача'
 })
 
@@ -409,7 +441,7 @@ function getTaskTags(task: Task): TaskTag[] {
 </script>
 
 <style scoped lang="scss">
-.modal-form {
+.sheet-form {
   display: flex;
   flex-direction: column;
   gap: var(--space-5);
@@ -417,32 +449,94 @@ function getTaskTags(task: Task): TaskTag[] {
   width: 100%;
 }
 
-.form-row {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
+.sheet-form__section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.sheet-form__title {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.sheet-form__stack {
+  display: flex;
+  flex-direction: column;
   gap: var(--space-4);
+  min-width: 0;
+
+  &--tight {
+    gap: var(--space-3);
+  }
+}
+
+.sheet-form__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: start;
+  gap: var(--space-3);
+  min-width: 0;
 
   &.is-single {
     grid-template-columns: minmax(0, 1fr);
   }
 
+  @include tablet {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   @include mobile {
-    grid-template-columns: 1fr;
-    gap: var(--space-4);
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
-.form-toggle-row {
+.sheet-form__toggles {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.sheet-form__toggle {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-3);
   min-height: var(--control-height-md);
-  margin: 0;
+  min-width: 0;
   color: var(--color-text-primary);
   font-size: var(--body-size);
   line-height: var(--body-leading);
+
+  span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.sheet-form__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  width: 100%;
+  min-width: 0;
+
+  @include mobile {
+    flex-direction: column-reverse;
+
+    :deep(.app-button) {
+      width: 100%;
+      min-height: var(--space-11);
+    }
+  }
 }
 
 .tag-color-row {
@@ -457,31 +551,35 @@ function getTaskTags(task: Task): TaskTag[] {
 .available-tags {
   display: grid;
   gap: var(--space-2);
-  margin-top: var(--space-1);
+  min-width: 0;
 }
 
 .available-tags__label,
 .helper-text {
   @include meta-text;
+  margin: 0;
 }
 
 .tags-cloud {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
+  min-width: 0;
 
   .tag-wrapper {
     display: inline-flex;
     align-items: center;
+    max-width: 100%;
+    min-width: 0;
     border-radius: var(--radius-full);
     background: color-mix(in srgb, var(--tag-color, var(--color-accent)) 10%, transparent);
   }
 
   .tag-btn {
-    position: relative;
     display: inline-flex;
     align-items: center;
     gap: var(--space-2);
+    min-width: 0;
     min-height: var(--control-height-md);
     padding: var(--space-2) var(--space-3);
     border: none;
@@ -490,10 +588,10 @@ function getTaskTags(task: Task): TaskTag[] {
     background: transparent;
     font-size: var(--text-sm);
     font-weight: var(--weight-medium);
+    cursor: pointer;
     transition:
       background var(--transition-standard),
       color var(--transition-standard);
-    cursor: pointer;
 
     &:hover {
       background: color-mix(in srgb, var(--tag-color, var(--color-accent)) 8%, transparent);
@@ -504,10 +602,17 @@ function getTaskTags(task: Task): TaskTag[] {
     }
   }
 
+  .tag-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+  }
+
   .tag-dot {
     flex: 0 0 auto;
-    width: 12px;
-    height: 12px;
+    width: var(--space-3);
+    height: var(--space-3);
     border-radius: var(--radius-full);
     background: var(--tag-color, var(--color-accent));
   }
@@ -515,13 +620,14 @@ function getTaskTags(task: Task): TaskTag[] {
   .tag-delete {
     display: inline-grid;
     place-items: center;
-    width: 28px;
-    height: 28px;
+    flex: 0 0 auto;
+    width: var(--space-8);
+    height: var(--space-8);
     margin-inline-end: var(--space-1);
     padding: 0;
+    border: none;
     border-radius: var(--radius-full);
     background: transparent;
-    border: none;
     color: var(--color-text-muted);
     cursor: pointer;
     transition:
@@ -535,7 +641,6 @@ function getTaskTags(task: Task): TaskTag[] {
   }
 
   .add-tag-btn {
-    background: transparent;
     border: var(--ui-border);
     border-style: dashed;
     color: var(--color-text-muted);
@@ -547,20 +652,13 @@ function getTaskTags(task: Task): TaskTag[] {
   }
 }
 
-.modal-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--space-2);
-  width: 100%;
+@include mobile {
+  .sheet-form {
+    gap: var(--space-4);
+  }
 
-  @include mobile {
-    flex-direction: column-reverse;
-    gap: var(--space-2);
-
-    :deep(.app-button) {
-      width: 100%;
-      min-height: var(--space-11);
-    }
+  .sheet-form__stack {
+    gap: var(--space-3);
   }
 }
 </style>

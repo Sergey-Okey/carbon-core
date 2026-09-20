@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { getDatabase } from './database'
 import type { BoardDoc } from '~/types/branch.types'
 
-export type SharedBoardRole = 'owner' | 'member'
+export type SharedBoardRole = 'owner' | 'editor' | 'viewer' | 'copy' | 'member'
 
 export type SharedBoardRecord = {
   id: string
@@ -28,6 +28,16 @@ export type SharedBoardSummary = {
   role: SharedBoardRole
   ownerId: string
   ownerName: string
+}
+
+function normalizeMemberRole(raw: unknown): SharedBoardRole {
+  const role = String(raw || '')
+  if (role === 'owner') return 'owner'
+  if (role === 'viewer') return 'viewer'
+  if (role === 'copy') return 'copy'
+  if (role === 'editor') return 'editor'
+  // Legacy "member" == editor
+  return 'editor'
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -146,7 +156,7 @@ export async function listSharedBoardsForUser(userId: string): Promise<SharedBoa
   `
 
   return rows.map((row) => {
-    const role = row.role === 'owner' ? 'owner' : 'member'
+    const role = normalizeMemberRole(row.role)
     return {
       id: String(row.id),
       name: String(row.name),
@@ -183,7 +193,7 @@ export async function getSharedBoardForUser(
     LIMIT 1
   `
   if (!rows[0]) return null
-  const role = rows[0].role === 'owner' ? 'owner' : 'member'
+  const role = normalizeMemberRole(rows[0].role)
   const record = rowToRecord(rows[0], role)
   if (role !== 'owner') {
     return { ...record, inviteCode: '' }
@@ -275,6 +285,9 @@ export async function updateSharedBoardLww(
 
   const current = await getSharedBoardForUser(board.id, userId)
   if (!current) throw new Error('Forbidden')
+  if (current.role === 'viewer' || current.role === 'copy') {
+    throw new Error('Forbidden')
+  }
 
   const clientTime = Date.parse(board.updatedAt || '')
   const serverTime = Date.parse(current.updatedAt)

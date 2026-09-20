@@ -273,7 +273,7 @@ const items: Item[] = [
     title: 'Стабильность',
     points: [
       'UI QA ключевых сценариев',
-      'settings и profile без наложений',
+      'формы этапа, задачи, привычки и тега',
       'mobile islands и navbar',
     ],
     status: 'done',

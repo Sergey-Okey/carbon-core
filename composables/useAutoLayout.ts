@@ -227,10 +227,11 @@ function layoutSingleNetwork(
   if (!branchNode) return flow
 
   const sample = getNodeSize(branchNode)
-  const crossGap = Math.max(16, nodeSep)
+  const crossGap = Math.max(28, nodeSep + 16)
   // Rank gap owns horizontal air: never below ~0.3 of a card width, the edge gap,
   // or twice the cross-axis step, so edges stay readable and columns breathe.
-  const rankGap = Math.max(48, edgeGap, Math.round(sample.width * 0.3), crossGap * 2)
+  // +16 keeps ~10–20px more air between milestones than the previous floor.
+  const rankGap = Math.max(64, edgeGap + 16, Math.round(sample.width * 0.32), crossGap * 2)
 
   const graph = new dagre.graphlib.Graph()
   graph.setDefaultEdgeLabel(() => ({}))

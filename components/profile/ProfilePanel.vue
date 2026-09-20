@@ -167,12 +167,12 @@
           <h2>{{ yearTotal }} выполнений за год</h2>
           <span class="tile-head__aside">{{ heatmapAside }}</span>
         </header>
-        <div class="heatmap-shell">
+        <div ref="heatmapShellRef" class="heatmap-shell">
           <div
             class="heatmap"
             role="img"
             :aria-label="heatmapAriaLabel"
-            :style="{ '--heat-cols': heatCols }"
+            :style="heatmapStyle"
           >
             <div
               v-for="(cell, index) in heatmapCells"
@@ -373,8 +373,9 @@ import { mergeActivityCounts } from '~/utils/analyticsMath'
 import { upgradeAvatarUrl } from '~/utils/avatarUrl'
 import { isArchivedTask } from '~/utils/taskArchive'
 
-const MAX_AVATAR_DIMENSION = 720
+const MAX_AVATAR_DIMENSION = 250
 const AVATAR_QUALITY = 0.92
+const AVATAR_OUTPUT_SIZE = MAX_AVATAR_DIMENSION
 
 const accessStore = useAccessStore()
 const authStore = useAuthStore()
@@ -429,26 +430,82 @@ watch(
   { immediate: true, deep: true }
 )
 
-const isMobileHeatmap = ref(false)
-let mediaHeatmap: MediaQueryList | null = null
+const heatmapShellRef = ref<HTMLElement | null>(null)
+const HEAT_GAP_PX = 3
+const HEAT_MIN_PX = 4
+const fitHeatCols = ref(53)
+const heatSizePx = ref(10)
+let heatResizeObserver: ResizeObserver | null = null
 
-function syncMobileHeatmap() {
-  isMobileHeatmap.value = Boolean(mediaHeatmap?.matches)
+function updateHeatLayout() {
+  const el = heatmapShellRef.value
+  if (!el) return
+  const width = el.clientWidth
+  const height = el.clientHeight
+  if (width <= 0 || height <= 0) return
+
+  let cols = yearWeeks.value
+  while (
+    cols > 1 &&
+    (width - (cols - 1) * HEAT_GAP_PX) / cols < HEAT_MIN_PX
+  ) {
+    cols -= 1
+  }
+
+  // Largest equal square that fits with a uniform gap.
+  let size = Math.min(
+    (width - (cols - 1) * HEAT_GAP_PX) / cols,
+    (height - 6 * HEAT_GAP_PX) / 7
+  )
+  size = Math.max(HEAT_MIN_PX, size)
+
+  const maxCols = Math.max(
+    1,
+    Math.floor((width + HEAT_GAP_PX) / (size + HEAT_GAP_PX))
+  )
+  cols = Math.min(yearWeeks.value, maxCols)
+  size = Math.max(
+    HEAT_MIN_PX,
+    Math.min(
+      (width - (cols - 1) * HEAT_GAP_PX) / cols,
+      (height - 6 * HEAT_GAP_PX) / 7
+    )
+  )
+
+  fitHeatCols.value = cols
+  heatSizePx.value = Math.floor(size * 100) / 100
 }
+
+const heatmapStyle = computed(() => ({
+  '--heat-size': `${heatSizePx.value}px`,
+  '--heat-gap': `${HEAT_GAP_PX}px`,
+}))
 
 onMounted(() => {
   void syncProfile()
   loadFocusSessions()
-  mediaHeatmap = window.matchMedia('(max-width: 800px)')
-  syncMobileHeatmap()
-  mediaHeatmap.addEventListener('change', syncMobileHeatmap)
+
+  heatResizeObserver = new ResizeObserver(() => updateHeatLayout())
+  if (heatmapShellRef.value) {
+    heatResizeObserver.observe(heatmapShellRef.value)
+    updateHeatLayout()
+  } else {
+    requestAnimationFrame(() => {
+      if (heatmapShellRef.value) {
+        heatResizeObserver?.observe(heatmapShellRef.value)
+        updateHeatLayout()
+      }
+    })
+  }
+
   requestAnimationFrame(() => {
     entered.value = true
   })
 })
 
 onUnmounted(() => {
-  mediaHeatmap?.removeEventListener('change', syncMobileHeatmap)
+  heatResizeObserver?.disconnect()
+  heatResizeObserver = null
 })
 
 const displayName = computed(() => form.name.trim() || userStore.displayName || 'Без имени')
@@ -611,31 +668,31 @@ const yearCells = computed(() => {
 
 const yearWeeks = computed(() => Math.max(1, Math.ceil(yearCells.value.length / 7)))
 
-/** On mobile show fewer recent weeks so cubes stay large and readable. */
-const MOBILE_HEAT_WEEKS = 14
-
-const heatCols = computed(() => {
-  if (!isMobileHeatmap.value) return yearWeeks.value
-  return Math.min(MOBILE_HEAT_WEEKS, yearWeeks.value)
-})
+const heatCols = computed(() => Math.min(fitHeatCols.value, yearWeeks.value))
 
 const heatmapCells = computed(() => {
   const cells = yearCells.value
-  if (!isMobileHeatmap.value) return cells
   const weeks = heatCols.value
-  const startWeek = Math.max(0, Math.ceil(cells.length / 7) - weeks)
+  const totalWeeks = Math.ceil(cells.length / 7)
+  const startWeek = Math.max(0, totalWeeks - weeks)
   return cells.slice(startWeek * 7)
 })
 
 const heatmapAside = computed(() =>
-  isMobileHeatmap.value ? `${heatCols.value} нед` : String(currentYear.value)
+  heatCols.value < yearWeeks.value
+    ? `${heatCols.value} нед`
+    : String(currentYear.value)
 )
 
 const heatmapAriaLabel = computed(() =>
-  isMobileHeatmap.value
+  heatCols.value < yearWeeks.value
     ? `Активность за последние ${heatCols.value} недель`
     : `Активность за ${currentYear.value}`
 )
+
+watch(yearWeeks, () => {
+  requestAnimationFrame(() => updateHeatLayout())
+})
 
 const yearTotal = computed(() => {
   const prefix = `${currentYear.value}-`
@@ -790,17 +847,27 @@ function loadImage(src: string): Promise<HTMLImageElement> {
 async function compressAvatar(file: File): Promise<string> {
   const rawDataUrl = await readFileAsDataUrl(file)
   const image = await loadImage(rawDataUrl)
-  const scale = Math.min(1, MAX_AVATAR_DIMENSION / Math.max(image.width, image.height))
-  const width = Math.max(1, Math.round(image.width * scale))
-  const height = Math.max(1, Math.round(image.height * scale))
+  const side = Math.min(image.width, image.height)
+  const sx = Math.max(0, Math.round((image.width - side) / 2))
+  const sy = Math.max(0, Math.round((image.height - side) / 2))
   const canvas = document.createElement('canvas')
-  canvas.width = width
-  canvas.height = height
+  canvas.width = AVATAR_OUTPUT_SIZE
+  canvas.height = AVATAR_OUTPUT_SIZE
   const context = canvas.getContext('2d')
   if (!context) return rawDataUrl
   context.imageSmoothingEnabled = true
   context.imageSmoothingQuality = 'high'
-  context.drawImage(image, 0, 0, width, height)
+  context.drawImage(
+    image,
+    sx,
+    sy,
+    side,
+    side,
+    0,
+    0,
+    AVATAR_OUTPUT_SIZE,
+    AVATAR_OUTPUT_SIZE
+  )
   const preferPng = file.type === 'image/png' || file.type === 'image/webp'
   if (preferPng) return canvas.toDataURL('image/png')
   return canvas.toDataURL('image/jpeg', AVATAR_QUALITY)
@@ -942,24 +1009,28 @@ async function deleteAccount() {
 .profile {
   display: flex;
   flex-direction: column;
-  flex: 1;
   gap: var(--space-2);
   width: 100%;
   max-width: 100%;
   min-width: 0;
-  min-height: 0;
+  /* Let layout main scroll — nested overflow hid the bottom inset. */
+  overflow: visible;
 }
 
 .profile-bento {
   display: grid;
-  grid-template-columns: minmax(200px, 0.85fr) repeat(3, minmax(0, 1fr));
+  /* GitHub-style bento: photo column hugs 250, right spans rest */
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr);
   grid-template-areas:
-    'avatar readme   readme   readme'
-    'activity access account  account'
-    'badges heat     heat     heat';
-  gap: var(--space-2);
+    'avatar readme readme'
+    'badges heat   heat'
+    'activity access account';
+  gap: var(--space-3);
   width: 100%;
-  align-items: start;
+  flex: 0 0 auto;
+  min-height: 0;
+  align-items: stretch;
+  align-content: start;
 }
 
 .tile {
@@ -969,6 +1040,9 @@ async function deleteAccount() {
   gap: var(--space-2);
   min-width: 0;
   min-height: 0;
+  height: auto;
+  align-self: stretch;
+  overflow: hidden;
   padding: var(--space-4);
   border: var(--ui-border);
   border-radius: var(--radius-lg);
@@ -1008,41 +1082,67 @@ async function deleteAccount() {
   grid-area: avatar;
   align-items: center;
   justify-content: center;
+  justify-self: start;
+  align-self: stretch;
+  width: max-content;
+  max-width: 100%;
   gap: var(--space-2);
   padding: var(--space-4);
 }
 
 .tile--readme {
   grid-area: readme;
+  width: 100%;
+  min-height: 0;
 }
 
 .tile--badges {
   grid-area: badges;
+  justify-self: stretch;
+  width: 100%;
   gap: var(--space-2);
   padding: var(--space-4);
+
+  .badge-grid {
+    margin-top: auto;
+    margin-bottom: auto;
+  }
 }
 
 .tile--heatmap {
+  --heat-size: 10px;
+  --heat-gap: 3px;
+  --heat-legend-size: 10px;
   grid-area: heat;
   gap: var(--space-3);
+  width: 100%;
+  justify-content: flex-start;
 
   .tile-head h2 {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    min-width: 0;
+  }
+
+  .heatmap-legend {
+    margin-top: auto;
   }
 }
 
 .tile--activity {
   grid-area: activity;
+  width: 100%;
 }
 
 .tile--access {
   grid-area: access;
+  width: 100%;
 }
 
 .tile--account {
   grid-area: account;
+  width: 100%;
 }
 
 .tile-head {
@@ -1113,6 +1213,7 @@ async function deleteAccount() {
   flex-wrap: wrap;
   gap: var(--space-3) var(--space-4);
   flex: 0 0 auto;
+  margin-top: auto;
   padding-top: var(--space-3);
   border-top: var(--ui-border);
 
@@ -1126,6 +1227,7 @@ async function deleteAccount() {
 .tile-note {
   @include meta-text;
   flex: 0 0 auto;
+  margin-top: auto;
   padding-top: var(--space-3);
   border-top: var(--ui-border);
 }
@@ -1165,6 +1267,7 @@ async function deleteAccount() {
   width: 100%;
   height: 6px;
   flex: 0 0 auto;
+  margin-top: auto;
   overflow: hidden;
   border-radius: var(--radius-full);
   background: color-mix(in srgb, var(--color-text-primary) 10%, transparent);
@@ -1181,10 +1284,9 @@ async function deleteAccount() {
   position: relative;
   display: grid;
   place-items: center;
-  flex: 1 1 auto;
-  width: 100%;
-  max-width: min(280px, 100%);
-  max-height: 100%;
+  flex: 0 0 auto;
+  width: 250px;
+  max-width: 100%;
   aspect-ratio: 1;
   padding: 0;
   overflow: hidden;
@@ -1233,7 +1335,6 @@ async function deleteAccount() {
 .avatar-remove {
   flex-shrink: 0;
   width: 100%;
-  max-width: 280px;
 }
 
 .profile-id {
@@ -1412,13 +1513,13 @@ async function deleteAccount() {
 
 .badge-grid {
   display: grid;
-  flex: 1 1 auto;
+  flex: 0 0 auto;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  grid-auto-rows: minmax(44px, 1fr);
+  grid-auto-rows: minmax(var(--touch-target), auto);
   place-items: center;
   gap: var(--space-2);
   min-height: 0;
-  overflow: auto;
+  overflow: visible;
 }
 
 .badge,
@@ -1526,37 +1627,41 @@ async function deleteAccount() {
 }
 
 .heatmap-shell {
-  container-type: inline-size;
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
   width: 100%;
   min-width: 0;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .heatmap {
-  --heat-gap: clamp(1px, 0.45cqi, var(--space-1));
-  --heat-cols: 53;
-  --heat-size: calc(
-    (100cqi - (var(--heat-cols) - 1) * var(--heat-gap)) / var(--heat-cols)
-  );
   display: grid;
   grid-auto-flow: column;
   grid-template-rows: repeat(7, var(--heat-size));
   grid-auto-columns: var(--heat-size);
   gap: var(--heat-gap);
-  width: 100%;
+  width: max-content;
+  max-width: 100%;
+  height: max-content;
+  max-height: 100%;
   min-width: 0;
+  min-height: 0;
 }
 
 .heat-cell {
   width: var(--heat-size);
   height: var(--heat-size);
   box-sizing: border-box;
-  border-radius: clamp(1px, calc(var(--heat-size) * 0.18), 3px);
+  border-radius: max(2px, calc(var(--heat-size) * 0.2));
   background: color-mix(in srgb, var(--color-text-primary) 8%, transparent);
 }
 
 .heatmap-legend i {
-  width: 11px;
-  height: 11px;
+  width: var(--heat-legend-size);
+  height: var(--heat-legend-size);
   flex: 0 0 auto;
   border-radius: 2px;
   background: color-mix(in srgb, var(--color-text-primary) 8%, transparent);
@@ -1592,68 +1697,125 @@ async function deleteAccount() {
   font-size: var(--text-xs);
 }
 
-@media (max-width: 1100px) {
+@include tablet {
   .profile-bento {
-    grid-template-columns: minmax(180px, 0.9fr) 1fr 1fr;
+    grid-template-columns: auto minmax(0, 1fr);
     grid-template-areas:
-      'avatar readme readme'
-      'activity access account'
-      'badges heat   heat';
-  }
-}
-
-@media (max-width: 767px) {
-  .profile-bento {
-    grid-template-columns: 1fr;
-    grid-template-areas:
-      'readme'
-      'activity'
-      'access'
-      'account'
-      'heat'
-      'badges';
-    gap: var(--space-2);
+      'avatar readme'
+      'badges heat'
+      'activity access'
+      'account account';
+    gap: var(--space-3);
+    align-items: stretch;
+    align-content: start;
   }
 
   .tile--avatar {
-    display: none;
+    display: flex;
+    justify-self: start;
+    width: max-content;
+    align-self: stretch;
   }
 
   .tile {
+    height: auto;
+    align-self: stretch;
+  }
+
+  .tile--heatmap,
+  .tile--readme,
+  .tile--activity,
+  .tile--access,
+  .tile--account {
+    width: 100%;
+  }
+
+  .avatar-upload {
+    width: 250px;
+    max-width: 100%;
+  }
+
+  .badge-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-auto-rows: minmax(var(--touch-target), auto);
+    overflow: visible;
+    flex: 0 0 auto;
+  }
+
+  .readme-actions {
+    gap: var(--space-2);
+    flex-wrap: wrap;
+  }
+
+  .readme-actions__right {
+    margin-inline-start: 0;
+  }
+}
+
+@include mobile {
+  .profile-bento {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'avatar'
+      'readme'
+      'badges'
+      'heat'
+      'activity'
+      'access'
+      'account';
+    gap: var(--space-3);
+    align-items: start;
+    align-content: start;
+  }
+
+  .tile--avatar {
+    display: flex;
+    min-height: 0;
+    justify-self: center;
+    width: max-content;
+    max-width: 100%;
     padding: var(--space-3);
+  }
+
+  .tile {
+    height: auto;
+    align-self: stretch;
+    padding: var(--space-3);
+  }
+
+  .avatar-upload {
+    width: min(250px, calc(100vw - var(--space-12)));
+    max-width: 100%;
   }
 
   .tile--heatmap {
     padding: var(--space-3);
   }
 
-  .heatmap {
-    --heat-gap: clamp(var(--space-1), 0.9cqi, var(--space-1));
-  }
-
-  .heat-cell {
-    border-radius: clamp(2px, calc(var(--heat-size) * 0.22), 4px);
-  }
-
   .pair,
   .info-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .badge-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-auto-rows: minmax(var(--touch-target), auto);
   }
 
   .readme-actions {
     display: grid;
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .readme-actions__left,
   .readme-actions__right {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     margin-inline-start: 0;
   }
 
   .readme-actions__left:has(> :only-child) {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .readme-actions :deep(.app-button) {

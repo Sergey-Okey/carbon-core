@@ -224,7 +224,17 @@ function handleBackdrop() {
   transform: translateY(18px);
 }
 
-@media (max-width: 640px) {
+@include tablet {
+  .app-modal.size-lg {
+    width: min(100%, 560px);
+  }
+
+  .app-modal.is-form-sheet {
+    max-height: min(calc(100dvh - var(--space-8)), 720px);
+  }
+}
+
+@include mobile {
   .app-modal-overlay {
     padding: max(var(--space-2), env(safe-area-inset-top, 0px))
       max(var(--space-2), env(safe-area-inset-right, 0px))

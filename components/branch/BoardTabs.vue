@@ -59,13 +59,15 @@
               <PenSquare :size="14" />
               Изменить
             </button>
-            <button type="button" class="board-tabs-actions__item" role="menuitem" @click="shareActive">
+            <button
+              v-if="activeBoard?.role !== 'member' && activeBoard?.role !== 'viewer' && activeBoard?.role !== 'copy'"
+              type="button"
+              class="board-tabs-actions__item"
+              role="menuitem"
+              @click="shareActive"
+            >
               <Share2 :size="14" />
               {{ activeBoard?.shared ? 'Доступ' : 'Поделиться' }}
-            </button>
-            <button type="button" class="board-tabs-actions__item" role="menuitem" @click="openJoin">
-              <Link2 :size="14" />
-              По коду
             </button>
             <button
               v-if="boards.length > 1"
@@ -196,41 +198,13 @@
         :role="shareRole"
         @close="shareBoardId = null"
       />
-
-      <AppModal
-        v-if="joinOpen"
-        title="Присоединиться"
-        as-form
-        size="sm"
-        @close="joinOpen = false"
-        @submit="submitJoin"
-      >
-        <AppFormField label="Код приглашения" for-id="board-join-code">
-          <AppInput
-            id="board-join-code"
-            v-model="joinCode"
-            placeholder="Код приглашения"
-            maxlength="40"
-          />
-        </AppFormField>
-        <template #footer>
-          <div class="board-edit__footer">
-            <AppButton type="button" variant="secondary" @click="joinOpen = false">
-              Отмена
-            </AppButton>
-            <AppButton type="submit" variant="primary" :disabled="!joinCode.trim()">
-              Войти
-            </AppButton>
-          </div>
-        </template>
-      </AppModal>
     </div>
   </Panel>
 </template>
 
 <script setup lang="ts">
 import { Panel } from '@vue-flow/core'
-import { Link2, PenSquare, Plus, RadioTower, Share2, Trash2 } from 'lucide-vue-next'
+import { PenSquare, Plus, RadioTower, Share2, Trash2 } from 'lucide-vue-next'
 import { boardIconComponent, boardIconWeight } from '~/utils/boardIcons'
 
 const branchesStore = useBranchesStore()
@@ -253,10 +227,14 @@ const editColor = ref('#d6d6d6')
 const shareBoardId = ref<string | null>(null)
 const shareCode = ref('')
 const shareRole = ref<'owner' | 'member' | undefined>()
-const joinOpen = ref(false)
-const joinCode = ref('')
 
-const boards = computed(() => branchesStore.boards)
+const boards = computed(() =>
+  branchesStore.boards.filter((board) => {
+    // Never surface someone else's board without an explicit membership role.
+    if (!board.shared) return true
+    return board.role === 'owner' || board.role === 'member' || board.role === 'editor'
+  })
+)
 const activeBoardId = computed(() => branchesStore.activeBoardId)
 const canAdd = computed(() => branchesStore.canAddBoard())
 const activeBoard = computed(
@@ -411,21 +389,6 @@ async function onShare(boardId: string) {
 async function shareActive() {
   if (!activeBoardId.value) return
   await onShare(activeBoardId.value)
-}
-
-function openJoin() {
-  closeActions()
-  joinCode.value = ''
-  joinOpen.value = true
-}
-
-async function submitJoin() {
-  const code = joinCode.value.trim()
-  if (!code) return
-  const board = await sharedSync.joinBoard(code)
-  if (!board) return
-  joinOpen.value = false
-  joinCode.value = ''
 }
 
 function handlePointerDown(event: PointerEvent) {

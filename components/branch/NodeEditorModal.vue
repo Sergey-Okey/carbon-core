@@ -8,94 +8,116 @@
     @close="emit('close')"
     @submit="handleSubmit"
   >
-    <div class="board-form">
-      <AppFormField
-        label="Название"
-        for-id="milestone-name"
-        :error="nameTouched && !canSubmit ? 'Укажите название этапа' : undefined"
-      >
-        <AppInput
-          id="milestone-name"
-          v-model="form.name"
-          placeholder="Название этапа"
-          :invalid="nameTouched && !canSubmit"
-          @blur="nameTouched = true"
-        />
-      </AppFormField>
+    <div class="sheet-form">
+      <section class="sheet-form__section" aria-labelledby="milestone-main-title">
+        <h4 id="milestone-main-title" class="sheet-form__title">Основное</h4>
+        <div class="sheet-form__stack">
+          <AppFormField
+            label="Название"
+            for-id="milestone-name"
+            :error="nameTouched && !canSubmit ? 'Укажите название этапа' : undefined"
+          >
+            <AppInput
+              id="milestone-name"
+              v-model="form.name"
+              placeholder="Название этапа"
+              :invalid="nameTouched && !canSubmit"
+              @blur="nameTouched = true"
+            />
+          </AppFormField>
 
-      <AppFormField label="Описание" for-id="milestone-description">
-        <AppNoteEditor
-          id="milestone-description"
-          ref="noteEditorRef"
-          v-model="form.description"
-          placeholder="Краткое описание этапа"
-        />
-      </AppFormField>
+          <AppFormField label="Описание" for-id="milestone-description">
+            <AppNoteEditor
+              id="milestone-description"
+              ref="noteEditorRef"
+              v-model="form.description"
+              placeholder="Краткое описание этапа"
+            />
+          </AppFormField>
+        </div>
+      </section>
 
-      <div class="visual-row">
-        <AppFormField label="Иконка">
-          <AppIconPicker v-model="form.icon" />
-        </AppFormField>
+      <section class="sheet-form__section" aria-labelledby="milestone-look-title">
+        <h4 id="milestone-look-title" class="sheet-form__title">Вид</h4>
+        <div class="sheet-form__grid">
+          <AppFormField label="Иконка">
+            <AppIconPicker v-model="form.icon" />
+          </AppFormField>
 
-        <AppFormField label="Цвет маркера">
-          <AppCustomColorPicker v-model="form.markerColor" label="Выбрать цвет" />
-        </AppFormField>
-      </div>
+          <AppFormField label="Цвет маркера">
+            <AppCustomColorPicker v-model="form.markerColor" label="Выбрать цвет" />
+          </AppFormField>
+        </div>
+      </section>
 
-      <AppFormField
+      <section
         v-if="!props.isCreateMode && branchOptions.length > 1"
-        label="Ветка"
-        for-id="milestone-branch"
+        class="sheet-form__section"
+        aria-labelledby="milestone-branch-title"
       >
-        <AppSelect
-          id="milestone-branch"
-          v-model="form.branchId"
-          :options="branchOptions"
-          placeholder="Выберите ветку"
-        />
-      </AppFormField>
-
-      <div class="bind-stack">
-        <AppFormField label="Привязанные привычки">
-          <BoardTaskPicker
-            :model-value="habitIds"
-            :tasks="habitTasks"
-            :elsewhere-ids="elsewhereIds"
-            label="Выбрать привычки"
-            @update:model-value="setHabitIds"
-            @create="openQuickHabit"
+        <h4 id="milestone-branch-title" class="sheet-form__title">Ветка</h4>
+        <AppFormField label="Перенести на ветку" for-id="milestone-branch">
+          <AppSelect
+            id="milestone-branch"
+            v-model="form.branchId"
+            :options="branchOptions"
+            placeholder="Выберите ветку"
           />
         </AppFormField>
+      </section>
 
-        <AppFormField label="Привязанные задачи">
-          <BoardTaskPicker
-            :model-value="linkedTaskIds"
-            :tasks="nonHabitTasks"
-            :elsewhere-ids="elsewhereIds"
-            show-type
-            @update:model-value="setLinkedTaskIds"
-            @create="openQuickTask"
-          />
-        </AppFormField>
-      </div>
+      <section class="sheet-form__section" aria-labelledby="milestone-bind-title">
+        <h4 id="milestone-bind-title" class="sheet-form__title">Привязки</h4>
+        <div class="sheet-form__stack sheet-form__stack--bind">
+          <AppFormField label="Привычки">
+            <BoardTaskPicker
+              :model-value="habitIds"
+              :tasks="habitTasks"
+              :elsewhere-ids="elsewhereIds"
+              label="Выбрать привычки"
+              @update:model-value="setHabitIds"
+              @create="openQuickHabit"
+            />
+          </AppFormField>
+
+          <AppFormField label="Задачи">
+            <BoardTaskPicker
+              :model-value="linkedTaskIds"
+              :tasks="nonHabitTasks"
+              :elsewhere-ids="elsewhereIds"
+              show-type
+              @update:model-value="setLinkedTaskIds"
+              @create="openQuickTask"
+            />
+          </AppFormField>
+        </div>
+      </section>
     </div>
 
     <template #footer>
-      <AppButton
-        v-if="!props.isCreateMode"
-        type="button"
-        variant="danger"
-        @click="handleDelete"
-      >
-        Удалить
-      </AppButton>
-      <div class="footer-actions">
-        <AppButton type="button" variant="secondary" @click="emit('close')">
-          Отмена
+      <div class="sheet-form__footer">
+        <AppButton
+          v-if="!props.isCreateMode"
+          type="button"
+          variant="danger"
+          class="sheet-form__danger"
+          @click="handleDelete"
+        >
+          Удалить
         </AppButton>
-        <AppButton type="submit" variant="primary" :disabled="!canSubmit" data-tour="milestone-save">
-          {{ props.isCreateMode ? 'Создать' : 'Сохранить' }}
-        </AppButton>
+        <div class="sheet-form__actions">
+          <AppButton type="button" variant="secondary" @click="emit('close')">
+            Отмена
+          </AppButton>
+          <AppButton
+            type="submit"
+            variant="primary"
+            :disabled="!canSubmit"
+            data-tour="milestone-save"
+          >
+            {{ props.isCreateMode ? 'Создать' : 'Сохранить' }}
+          </AppButton>
+        </div>
       </div>
     </template>
   </AppModal>
@@ -267,13 +289,16 @@ function handleQuickTask(data: TaskFormData) {
   if (!form.taskIds.includes(task.id)) form.taskIds.push(task.id)
   branchesStore.linkTaskToActiveBoard(task.id)
   const board = branchesStore.getActiveBoard()
-  if (board?.shared) useSharedBoardSync().flushPush(board.id)
+  if (board?.shared) {
+    branchesStore.touchActiveBoard()
+    useSharedBoardSync().flushPush(board.id)
+  }
   showQuickTask.value = false
 }
 </script>
 
 <style scoped lang="scss">
-.board-form {
+.sheet-form {
   display: flex;
   flex-direction: column;
   gap: var(--space-5);
@@ -281,92 +306,113 @@ function handleQuickTask(data: TaskFormData) {
   width: 100%;
 }
 
-.visual-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) max-content;
-  align-items: start;
-  column-gap: var(--space-4);
-  min-width: 0;
-  width: 100%;
-
-  > :first-child {
-    min-width: 0;
-    padding-inline-end: var(--space-4);
-    border-inline-end: 1px solid var(--ui-border-color);
-  }
-
-  > :last-child {
-    min-width: 0;
-    width: max-content;
-    max-width: 100%;
-  }
-}
-
-.bind-stack {
+.sheet-form__section {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
   min-width: 0;
-  width: 100%;
+}
 
-  :deep(.app-form-field) {
-    gap: var(--space-2);
-    min-width: 0;
-  }
+.sheet-form__title {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
 
-  :deep(.task-picker),
-  :deep(.task-picker__trigger) {
-    width: 100%;
-    max-width: 100%;
-  }
+.sheet-form__stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
 
-  :deep(.task-picker__value) {
-    min-width: 0;
+  &--bind {
+    gap: var(--space-3);
+
+    :deep(.task-picker),
+    :deep(.task-picker__trigger) {
+      width: 100%;
+      max-width: 100%;
+    }
+
+    :deep(.task-picker__value) {
+      min-width: 0;
+    }
   }
 }
 
-.footer-actions {
+.sheet-form__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--space-4);
+  min-width: 0;
+
+  > * {
+    min-width: 0;
+  }
+
+  @include tablet {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  @include mobile {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.sheet-form__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  width: 100%;
+  min-width: 0;
+
+  @include mobile {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+.sheet-form__danger {
+  flex: 0 0 auto;
+
+  @include mobile {
+    order: 1;
+    width: 100%;
+  }
+}
+
+.sheet-form__actions {
   display: flex;
   justify-content: flex-end;
   gap: var(--space-2);
   margin-left: auto;
   min-width: 0;
-}
 
-@media (max-width: 640px) {
-  .board-form {
-    gap: var(--space-3);
-  }
-
-  .bind-stack {
-    gap: var(--space-2);
-  }
-
-  .visual-row {
-    grid-template-columns: minmax(0, 1fr);
-    row-gap: var(--space-4);
-
-    > :first-child {
-      padding-inline-end: 0;
-      padding-bottom: var(--space-4);
-      border-inline-end: 0;
-      border-bottom: 1px solid var(--ui-border-color);
-    }
-
-    > :last-child {
-      width: 100%;
-      max-width: 100%;
-    }
-  }
-
-  .footer-actions {
-    width: 100%;
-    flex-direction: column;
+  @include mobile {
+    order: 0;
     margin-left: 0;
+    flex-direction: column-reverse;
+    width: 100%;
 
     :deep(.app-button) {
       width: 100%;
+      min-height: var(--space-11);
     }
+  }
+}
+
+@include mobile {
+  .sheet-form {
+    gap: var(--space-4);
+  }
+
+  .sheet-form__stack {
+    gap: var(--space-3);
   }
 }
 </style>

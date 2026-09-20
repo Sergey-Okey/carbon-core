@@ -231,12 +231,10 @@ function handleTaskSave(taskData: Partial<Task> & { createBranch?: boolean }) {
   &:not(.is-board) {
     inline-size: min(100%, 1600px);
     margin-inline: auto;
-    flex: 1;
+    /* Grow with content so layout `.main` bottom pad sits after the page, not under a filled viewport. */
+    flex: 0 0 auto;
     min-height: 0;
-  }
-
-  @include desktop {
-    min-block-size: 100%;
+    width: 100%;
   }
 
   &.is-board {
@@ -262,10 +260,9 @@ function handleTaskSave(taskData: Partial<Task> & { createBranch?: boolean }) {
   min-width: 0;
 
   &:not(.nav-view--board) {
-    flex: 1;
+    display: block;
+    flex: 0 0 auto;
     min-height: 0;
-    display: flex;
-    flex-direction: column;
   }
 
   &--board {
@@ -278,9 +275,8 @@ function handleTaskSave(taskData: Partial<Task> & { createBranch?: boolean }) {
   min-block-size: 0;
 
   &:not(.is-board) {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
+    display: block;
+    flex: 0 0 auto;
     min-height: 0;
   }
 
@@ -309,5 +305,4 @@ function handleTaskSave(taskData: Partial<Task> & { createBranch?: boolean }) {
 .tasks-empty-overview {
   margin-block: var(--space-2);
 }
-
 </style>

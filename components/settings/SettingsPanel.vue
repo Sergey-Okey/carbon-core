@@ -795,12 +795,10 @@ async function resetAllData() {
 .settings {
   display: flex;
   flex-direction: column;
-  flex: 1;
   gap: var(--panel-gap);
   width: 100%;
   max-width: 100%;
   min-width: 0;
-  min-height: 0;
   overflow: visible;
 }
 
@@ -1165,12 +1163,7 @@ async function resetAllData() {
 
 @media (max-width: 1100px) {
   .settings {
-    overflow-x: hidden;
-    overflow-y: auto;
-    padding-block-end: var(
-      --app-main-pad-bottom,
-      calc(var(--space-12) + var(--space-10) + env(safe-area-inset-bottom, 0px))
-    );
+    overflow: visible;
   }
 
   .settings-bento {

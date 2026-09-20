@@ -32,7 +32,8 @@ const isBoardLayout = computed(
   );
   --app-main-pad-inline-start: max(var(--space-3), env(safe-area-inset-left, 0px));
   --app-main-pad-inline-end: max(var(--space-3), env(safe-area-inset-right, 0px));
-  --app-main-pad-bottom: calc(var(--space-12) + var(--space-10) + env(safe-area-inset-bottom, 0px));
+  /* Desktop/tablet: calm content inset. Mobile: clear fixed nav island. */
+  --app-main-pad-bottom: var(--space-4);
   position: relative;
   display: flex;
   flex-direction: column;
@@ -49,6 +50,12 @@ const isBoardLayout = computed(
   background-size: cover;
   color: var(--text);
   transition: background var(--transition-standard);
+
+  @include mobile {
+    --app-main-pad-bottom: calc(
+      var(--board-island-height) + var(--board-island-end) + var(--space-3)
+    );
+  }
 }
 
 .layout-content {
@@ -172,20 +179,21 @@ const isBoardLayout = computed(
   overflow-x: hidden;
   overflow-y: auto;
   padding-block-start: var(--panel-gap);
-  padding-block-end: clamp(var(--space-4), 2vw, var(--space-5));
+  padding-block-end: var(--app-main-pad-bottom);
   padding-inline: clamp(var(--space-3), 3vw, var(--space-6));
   scroll-behavior: smooth;
 
   html.compact-ui & {
     padding: var(--space-3);
+    padding-block-end: var(--app-main-pad-bottom);
   }
 
   @include desktop {
-    padding-block: var(--panel-gap) var(--space-3);
+    padding-block: var(--panel-gap) var(--app-main-pad-bottom);
     padding-inline: var(--space-4) var(--space-3);
 
     html.compact-ui & {
-      padding: var(--space-4) var(--space-2) var(--space-3) var(--space-3);
+      padding: var(--space-4) var(--space-2) var(--app-main-pad-bottom) var(--space-3);
     }
   }
 

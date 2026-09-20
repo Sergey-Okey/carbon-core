@@ -202,10 +202,15 @@ export const useBranchesStore = defineStore(
             archivedAt: task.archivedAt,
           }))
       }
-      // Position-only flushes must not bump updatedAt or they win LWW over remote task edits.
-      if (opts?.touch !== false) {
+      // Default: snapshot only. Bumping updatedAt on every watch tick makes the
+      // local LWW clock win over remote edits until the author drags a node.
+      if (opts?.touch === true) {
         board.updatedAt = new Date().toISOString()
       }
+    }
+
+    function touchActiveBoard() {
+      flushActiveBoard({ touch: true })
     }
 
     function bindBoard(board: BoardDoc) {
@@ -1054,6 +1059,7 @@ export const useBranchesStore = defineStore(
       })
       touchBranch(branchId)
       normalizeBoard()
+      touchActiveBoard()
     }
 
     function updateBranchPosition(
@@ -1329,6 +1335,7 @@ export const useBranchesStore = defineStore(
       Object.assign(milestone, updates)
       touchBranch(findBranchByMilestone(milestoneId)?.id)
       normalizeBoard()
+      touchActiveBoard()
     }
 
     function deleteMilestone(milestoneId: string) {
@@ -1342,6 +1349,7 @@ export const useBranchesStore = defineStore(
       )
       touchBranch(branch.id)
       normalizeBoard()
+      touchActiveBoard()
     }
 
     function moveMilestoneToBranch(
@@ -1546,7 +1554,7 @@ export const useBranchesStore = defineStore(
       watch(
         [branches, edges],
         () => {
-          flushActiveBoard()
+          flushActiveBoard({ touch: false })
         },
         { deep: true }
       )
@@ -1568,6 +1576,7 @@ export const useBranchesStore = defineStore(
       deleteBoard,
       resetBoards,
       flushActiveBoard,
+      touchActiveBoard,
       ensureBoardsHydrated,
       hydrateBoardsAfterSync,
       getActiveBoard,

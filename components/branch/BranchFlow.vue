@@ -234,6 +234,7 @@ const { fitView, getSelectedNodes, connectionStartHandle, screenToFlowCoordinate
   useVueFlow()
 const { applyNetworkLayout } = useAutoLayout()
 const sharedSync = useSharedBoardSync()
+const boardClipboard = useBoardClipboard()
 const { confirm } = useConfirm()
 const { success, info, warning, error: notifyError } = useNotification()
 const connectionSpacing = ref(40)
@@ -1064,6 +1065,25 @@ function handleKeyDown(event: KeyboardEvent) {
     redo()
     return
   }
+  if ((event.ctrlKey || event.metaKey) && key === 'c') {
+    event.preventDefault()
+    boardClipboard.copySelection(selectedNodeIds.value)
+    return
+  }
+  if ((event.ctrlKey || event.metaKey) && key === 'v') {
+    event.preventDefault()
+    const hostId =
+      selectedControlType.value === 'branch'
+        ? selectedNodeId.value
+        : selectedMilestoneBranch.value?.id
+    const ok = boardClipboard.pasteClipboard(hostId)
+    if (!ok) return
+    saveToHistory()
+    syncNodesAndEdges()
+    const active = branchesStore.getActiveBoard()
+    if (active?.shared) sharedSync.flushPush(active.id)
+    return
+  }
   if (event.key === 'Delete' || event.key === 'Backspace') {
     event.preventDefault()
     deleteSelected()
@@ -1289,7 +1309,10 @@ function onNodeDragStop({
   syncNodesAndEdges()
   saveToHistory()
   const active = branchesStore.getActiveBoard()
-  if (active?.shared) sharedSync.flushPush(active.id)
+  if (active?.shared) {
+    branchesStore.touchActiveBoard()
+    sharedSync.flushPush(active.id)
+  }
 }
 
 async function fitBoardView() {

@@ -300,7 +300,8 @@
             />
 
             <p v-if="friends.length" class="people-hint">
-              Приглашение сразу добавит друга на текущую доску. Код вводить не нужно.
+              Приглашение добавит друга на вашу открытую общую доску. Сначала нажмите
+              «Поделиться» на нужной доске.
             </p>
           </template>
         </div>
@@ -455,7 +456,7 @@ const menuBoard = computed(
   () => sharedSummaries.value.find((board) => board.id === menuBoardId.value) || null
 )
 const canInviteToBoard = computed(() =>
-  branchesStore.boards.some((board) => board.role !== 'member')
+  branchesStore.boards.some((board) => board.shared && board.role === 'owner')
 )
 
 const peopleAside = computed(() => {
@@ -652,28 +653,23 @@ function getOwnedInviteBoard() {
   const active =
     branchesStore.getActiveBoard?.() ||
     branchesStore.boards.find((board) => board.id === branchesStore.activeBoardId)
-  if (active && active.role !== 'member') return active
-  const ownedShared = branchesStore.boards.find((board) => board.shared && board.role === 'owner')
-  if (ownedShared) return ownedShared
-  return branchesStore.boards.find((board) => board.role !== 'member') || null
+  // Only an already-shared owned board — never silently share every private board.
+  if (active?.shared && active.role === 'owner') return active
+  return (
+    branchesStore.boards.find((board) => board.shared && board.role === 'owner') || null
+  )
 }
 
 async function invite(userId: string) {
   if (invitingUserId.value) return
   const board = getOwnedInviteBoard()
   if (!board) {
-    warning('Сначала создайте свою доску')
+    warning('Сначала откройте доступ к доске через «Поделиться», потом приглашайте')
     return
   }
   invitingUserId.value = userId
   try {
-    let boardId = board.id
-    if (!board.shared) {
-      const shared = await sharedSync.shareBoard(boardId, { silent: true })
-      if (!shared) return
-      boardId = shared.id
-    }
-    const ok = await friendsApi.inviteToBoard(boardId, userId)
+    const ok = await friendsApi.inviteToBoard(board.id, userId)
     if (ok) await refreshBoards()
   } finally {
     invitingUserId.value = ''
@@ -704,25 +700,24 @@ onBeforeUnmount(() => {
 .share {
   display: flex;
   flex-direction: column;
-  flex: 1;
   gap: var(--panel-gap);
   width: 100%;
   max-width: 100%;
   min-width: 0;
-  min-height: 0;
+  overflow: visible;
 }
 
 .share-grid {
   display: grid;
-  flex: 1;
+  flex: 0 0 auto;
   grid-template-columns: repeat(12, minmax(0, 1fr));
   grid-auto-flow: dense;
   grid-auto-rows: minmax(0, auto);
   gap: var(--panel-gap);
   width: 100%;
   min-height: 0;
-  align-items: stretch;
-  align-content: stretch;
+  align-items: start;
+  align-content: start;
 
   &--locked {
     grid-template-columns: minmax(0, 1fr);
@@ -745,7 +740,7 @@ onBeforeUnmount(() => {
 
 .share-shell,
 .share-grid :deep(.widget-shell.is-fluid) {
-  height: 100%;
+  height: auto;
   min-height: 0;
 }
 
