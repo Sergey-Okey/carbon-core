@@ -376,7 +376,7 @@
             @click="leaveOrClose(menuBoardId)"
           >
             <LogOut :size="14" />
-            {{ menuBoard?.role === 'member' ? 'Покинуть' : 'Закрыть доступ' }}
+            {{ menuBoard && isMemberLikeRole(menuBoard.role) ? 'Покинуть доску' : 'Закрыть доступ' }}
           </button>
         </div>
       </Transition>
@@ -455,6 +455,10 @@ const boardSections = computed(() => [
 const menuBoard = computed(
   () => sharedSummaries.value.find((board) => board.id === menuBoardId.value) || null
 )
+function isMemberLikeRole(role?: string | null) {
+  return role === 'member' || role === 'editor'
+}
+
 const canInviteToBoard = computed(() =>
   branchesStore.boards.some((board) => board.shared && board.role === 'owner')
 )
@@ -613,6 +617,10 @@ async function leaveOrClose(boardId: string) {
   closeBoardMenu()
   const stopped = await sharedSync.stopSharing(boardId)
   if (!stopped) return
+  if (isMemberLikeRole(board.role)) {
+    await refreshBoards()
+    return
+  }
   await refreshBoards()
 }
 

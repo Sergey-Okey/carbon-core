@@ -77,7 +77,7 @@
               @click="removeActive"
             >
               <Trash2 :size="14" />
-              {{ activeBoard?.shared && activeBoard?.role === 'member' ? 'Покинуть' : 'Удалить' }}
+              {{ activeBoard && isMemberLikeRole(activeBoard.role) ? 'Покинуть' : 'Удалить' }}
             </button>
           </div>
         </Transition>
@@ -228,11 +228,15 @@ const shareBoardId = ref<string | null>(null)
 const shareCode = ref('')
 const shareRole = ref<'owner' | 'member' | undefined>()
 
+function isMemberLikeRole(role?: string | null) {
+  return role === 'member' || role === 'editor'
+}
+
 const boards = computed(() =>
   branchesStore.boards.filter((board) => {
     // Never surface someone else's board without an explicit membership role.
     if (!board.shared) return true
-    return board.role === 'owner' || board.role === 'member' || board.role === 'editor'
+    return board.role === 'owner' || isMemberLikeRole(board.role)
   })
 )
 const activeBoardId = computed(() => branchesStore.activeBoardId)
@@ -351,7 +355,7 @@ async function removeBoard(boardId: string) {
   if (board.shared) {
     const stopped = await sharedSync.stopSharing(boardId)
     if (!stopped) return
-    if (board.role === 'member') {
+    if (isMemberLikeRole(board.role)) {
       closeActions()
       return
     }

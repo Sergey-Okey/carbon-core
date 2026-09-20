@@ -358,9 +358,7 @@ export function useSharedBoardSync() {
               ? 'viewer'
               : board.role === 'copy'
                 ? 'copy'
-                : board.role === 'editor'
-                  ? 'editor'
-                  : 'member',
+                : 'member',
         ownerId: board.ownerId || '',
         ownerName: board.ownerName || '',
       }))

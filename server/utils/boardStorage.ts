@@ -35,9 +35,8 @@ function normalizeMemberRole(raw: unknown): SharedBoardRole {
   if (role === 'owner') return 'owner'
   if (role === 'viewer') return 'viewer'
   if (role === 'copy') return 'copy'
-  if (role === 'editor') return 'editor'
-  // Legacy "member" == editor
-  return 'editor'
+  if (role === 'editor' || role === 'member') return 'member'
+  return 'member'
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

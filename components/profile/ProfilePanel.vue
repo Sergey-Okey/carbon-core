@@ -1035,6 +1035,7 @@ async function deleteAccount() {
 
 .tile {
   @include surface-panel;
+  box-shadow: var(--shadow-xs);
   display: flex;
   flex-direction: column;
   gap: var(--space-2);

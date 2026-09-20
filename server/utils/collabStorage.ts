@@ -70,7 +70,7 @@ export async function inviteFriendToBoard(
 
   await sql`
     INSERT INTO cof_shared_board_members (board_id, user_id, role)
-    VALUES (${boardId}, ${friendUserId}, 'editor')
+    VALUES (${boardId}, ${friendUserId}, 'member')
     ON CONFLICT (board_id, user_id) DO NOTHING
   `
 
@@ -140,7 +140,14 @@ export async function listBoardMembers(userId: string, boardId: string) {
     board: toClientBoardDoc(board),
     members: rows.map((row) => ({
       userId: String(row.user_id),
-      role: row.role === 'owner' ? 'owner' : row.role === 'viewer' ? 'viewer' : row.role === 'copy' ? 'copy' : 'editor',
+      role:
+        row.role === 'owner'
+          ? 'owner'
+          : row.role === 'viewer'
+            ? 'viewer'
+            : row.role === 'copy'
+              ? 'copy'
+              : 'member',
       name: String(row.name || 'Пользователь').slice(0, 80),
       avatar: String(row.avatar || ''),
       joinedAt:
