@@ -56,6 +56,10 @@
             <span class="bar__track">
               <span class="bar__fill" />
             </span>
+            <span v-if="hoverIndex === index" class="tooltip">
+              <strong>{{ bar.count }}</strong>
+              <span>{{ bar.label }}</span>
+            </span>
           </button>
         </div>
 
@@ -68,15 +72,6 @@
             {{ tick.label }}
           </span>
         </div>
-      </div>
-
-      <div
-        v-if="hoverBar"
-        class="tooltip"
-        :style="tooltipStyle"
-      >
-        <strong>{{ hoverBar.count }}</strong>
-        <span>{{ hoverBar.label }}</span>
       </div>
 
       <div class="bar-chart__x">
@@ -156,19 +151,6 @@ const xTicks = computed(() => {
     label: list[index].shortLabel,
     left: `${((index + 0.5) / list.length) * 100}%`,
   }))
-})
-
-const hoverBar = computed(() => {
-  if (hoverIndex.value < 0) return null
-  return bars.value[hoverIndex.value] ?? null
-})
-
-const tooltipStyle = computed(() => {
-  if (!hoverBar.value || !bars.value.length) return {}
-  const left = ((hoverIndex.value + 0.5) / bars.value.length) * 100
-  return {
-    left: `clamp(48px, ${left}%, calc(100% - 48px))`,
-  }
 })
 </script>
 
@@ -251,6 +233,7 @@ const tooltipStyle = computed(() => {
   flex: 1;
   min-height: 0;
   gap: var(--space-2);
+  overflow: visible;
 }
 
 .bar-chart__plot {
@@ -286,6 +269,7 @@ const tooltipStyle = computed(() => {
   min-height: 0;
   height: 100%;
   padding-inline: var(--space-1);
+  overflow: visible;
 }
 
 .bar {
@@ -300,6 +284,7 @@ const tooltipStyle = computed(() => {
   border: none;
   background: transparent;
   cursor: pointer;
+  overflow: visible;
 
   &:focus-visible {
     outline: 2px solid color-mix(in srgb, var(--accent) 45%, transparent);
@@ -377,17 +362,20 @@ const tooltipStyle = computed(() => {
 
 .tooltip {
   position: absolute;
-  top: 8px;
-  z-index: 3;
+  left: 50%;
+  bottom: calc(var(--h, 0%) + var(--space-2));
+  z-index: 4;
   display: inline-flex;
   align-items: baseline;
   gap: var(--space-2);
+  max-width: min(180px, 70vw);
   padding: var(--space-1) var(--space-2);
   border: 1px solid color-mix(in srgb, var(--color-text-primary) 10%, transparent);
   border-radius: var(--radius-sm);
   background: var(--color-surface-1);
   box-shadow: var(--shadow-sm);
   transform: translateX(-50%);
+  white-space: nowrap;
   pointer-events: none;
 
   strong {
@@ -398,9 +386,22 @@ const tooltipStyle = computed(() => {
   }
 
   span {
+    overflow: hidden;
     color: var(--color-text-muted);
     font-size: var(--text-2xs);
+    text-overflow: ellipsis;
   }
+}
+
+.bar:first-child .tooltip {
+  left: 0;
+  transform: none;
+}
+
+.bar:last-child .tooltip {
+  left: auto;
+  right: 0;
+  transform: none;
 }
 
 @keyframes bar-rise {
@@ -446,7 +447,6 @@ const tooltipStyle = computed(() => {
   }
 
   .tooltip {
-    top: 4px;
     padding: var(--space-1) var(--space-2);
   }
 }

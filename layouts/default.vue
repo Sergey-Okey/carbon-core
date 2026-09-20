@@ -109,10 +109,6 @@ const isBoardLayout = computed(
     z-index: 3000;
     margin: 0;
     transform: translateY(-50%);
-    background: color-mix(in srgb, var(--color-surface-1) 52%, transparent);
-    backdrop-filter: var(--glass-filter, blur(18px) saturate(1.2));
-    -webkit-backdrop-filter: var(--glass-filter, blur(18px) saturate(1.2));
-    box-shadow: none;
   }
 
   @include mobile {

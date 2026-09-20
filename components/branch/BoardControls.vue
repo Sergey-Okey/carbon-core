@@ -408,9 +408,7 @@ onBeforeUnmount(() => {
   @include glass;
   @include nest-shell(var(--border-radius-pill), 6px);
   overflow: visible;
-  background: var(--glass-surface);
-  backdrop-filter: var(--glass-filter);
-  -webkit-backdrop-filter: var(--glass-filter);
+  background: var(--board-toolbar-surface);
 }
 
 .board-controls {

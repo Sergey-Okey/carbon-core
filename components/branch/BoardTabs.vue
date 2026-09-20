@@ -441,9 +441,7 @@ onBeforeUnmount(() => {
   overflow-y: auto;
   overscroll-behavior: contain;
   @include hide-scrollbar;
-  background: var(--glass-surface);
-  backdrop-filter: var(--glass-filter);
-  -webkit-backdrop-filter: var(--glass-filter);
+  background: var(--board-toolbar-surface);
 }
 
 .board-tabs {

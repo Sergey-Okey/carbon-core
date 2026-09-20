@@ -18,8 +18,8 @@
   box-shadow: var(--glass-shadow, none);
   color: inherit;
   overflow: hidden;
-  backdrop-filter: var(--glass-filter, blur(18px) saturate(1.2));
-  -webkit-backdrop-filter: var(--glass-filter, blur(18px) saturate(1.2));
+  backdrop-filter: var(--glass-filter);
+  -webkit-backdrop-filter: var(--glass-filter);
   backface-visibility: hidden;
   -webkit-font-smoothing: antialiased;
 
@@ -96,9 +96,9 @@
   padding-inline: var(--island-pad-inline);
   overflow: visible;
   border: var(--ui-border);
-  background-color: var(--island-surface);
-  backdrop-filter: var(--glass-strong-filter);
-  -webkit-backdrop-filter: var(--glass-strong-filter);
+  background-color: var(--glass-surface);
+  backdrop-filter: var(--glass-filter);
+  -webkit-backdrop-filter: var(--glass-filter);
   box-shadow: var(--shadow-xs);
   color: var(--color-text-primary);
 

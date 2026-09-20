@@ -174,7 +174,7 @@ async function handleNavClick(section: NavSection) {
 
 <style scoped lang="scss">
 .nav-island {
-  @include surface-panel;
+  @include glass;
   position: relative;
   overflow: visible;
   display: inline-flex;
@@ -184,6 +184,7 @@ async function handleNavClick(section: NavSection) {
   z-index: var(--z-sticky);
   color: var(--color-text-primary);
   border-radius: var(--radius-full);
+  background-color: var(--glass-surface);
   transition:
     border-color var(--transition-standard),
     background var(--transition-standard);

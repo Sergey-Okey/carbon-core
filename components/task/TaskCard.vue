@@ -125,14 +125,19 @@
           <div
             v-if="task.type === 'HABIT'"
             class="habit-stat"
-            :aria-label="`Привычка: ${habitStat.completions} выполнений, стрик ${habitStat.streak}`"
+            :aria-label="`Привычка: ${habitStat.completions} выполнений, серия ${habitStat.streak}`"
           >
-            <Flame :size="14" />
-            <span>{{ habitStat.completions }} · {{ habitStat.streak }}д</span>
-            <em v-if="isHabitDoneToday">сегодня</em>
+            <span class="habit-stat__metric">{{ habitStat.completions }}</span>
+            <span
+              class="habit-stat__metric habit-stat__streak"
+              :title="`Серия ${habitStat.streak}`"
+            >
+              <Flame :size="14" aria-hidden="true" />
+              {{ habitStat.streak }}
+            </span>
           </div>
           <p v-else-if="archived" class="meta-placeholder">Нет тегов</p>
-          <p v-else-if="!taskTags.length && task.type !== 'HABIT'" class="meta-placeholder">
+          <p v-else-if="!taskTags.length" class="meta-placeholder">
             Нет тегов
           </p>
         </div>
@@ -735,7 +740,7 @@ h4 {
 .habit-stat {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-1);
+  gap: var(--space-2);
   min-width: 0;
   padding: var(--space-1) var(--space-2);
   border-radius: var(--radius-full);
@@ -744,22 +749,20 @@ h4 {
   font-size: var(--text-xs);
   font-weight: var(--weight-medium);
   font-variant-numeric: tabular-nums;
+}
 
-  span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
+.habit-stat__metric {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
 
-  em {
-    color: var(--accent);
-    font-style: normal;
-    font-weight: var(--weight-semibold);
-  }
+.habit-stat__streak {
+  color: var(--accent);
 
   svg {
     flex-shrink: 0;
-    color: var(--accent);
   }
 }
 

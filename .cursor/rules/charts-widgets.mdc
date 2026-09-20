@@ -6,36 +6,35 @@ alwaysApply: false
 
 # Charts & widgets
 
-## Одна библиотека
-- Только **Apache ECharts** через `vue-echarts` (+ tree-shake `echarts/core`).
+## Приоритет
+- Если виджет уже на CSS/SVG и совпадает с shell (бары, радар, heatmap) — **не переписывать** на либу ради либы.
+- ECharts (`vue-echarts`) — только для новых сложных типов (gauge, multi-series area), когда кастом дороже.
 - Не ставить Chart.js / UnoVis / вторую chart-либу рядом.
-- Общая тема и регистрация серий — в `composables/useEchartsTheme.ts` / тонкой обёртке. Виджеты не дублируют palette.
+- Тема ECharts (если нужна) — `composables/useEchartsTheme.ts`. Виджеты не дублируют palette.
 
 ## Под shell, не наоборот
 - Внешний вид задаёт `AnalyticsWidgetShell` + токены (`--color-*`, `--space-*`, `--radius-*`, `--text-*`).
-- Не менять padding/radius shell под дефолты ECharts.
-- Фон графика прозрачный. Оси, сетка, тултип — из CSS-переменных (через `useEchartsTheme`).
-- Кастомные SVG-виджеты (heatmap, hologram) можно оставить, если ECharts не даёт выигрыша. Не смешивать две реализации одного типа без причины.
+- Не менять padding/radius shell под дефолты либы.
+- Фон графика прозрачный. Оси/тултип — из токенов.
 
-## Типы
+## Типы (если берём ECharts)
 | Нужно | ECharts series |
 |---|---|
 | Линия / area | `line` (+ `areaStyle`) |
-| Бары | `bar` |
+| Бары | `bar` (широкие колонки, низкий `barCategoryGap`) |
 | Radar | `radar` |
 | Gauge / кольцо | `gauge` или `pie` (donut) |
-| Категории / теги | `pie` / `bar` |
 
 ## Анимация и числа
-- Микроанимации карточек: уже есть `@vueuse/motion` на shell. Не анимировать всё подряд — появление + hover.
-- Count-up: лёгкий util (`utils/countUp.ts` / composable), без отдельной либы.
-- ECharts animation: короткая (`animationDuration` ~300–500), без bounce/elastic.
+- Микроанимации: `@vueuse/motion` на shell. Не анимировать всё подряд.
+- Count-up: `utils/countUp.ts`, без отдельной либы.
 
 ## Иконки
-- Только Phosphor / Lucide, уже в проекте. Не трогать набор.
+- Только Phosphor / Lucide. Не трогать набор.
 
 ## Запрещено
-- Vuetify / MUI / любой UI-kit вокруг виджета.
+- Vuetify / MUI вокруг виджета.
 - Две chart-библиотеки в bundle.
-- Hard-coded hex в опциях графика, если есть токен.
-- Ломать empty-state и a11y (`role="img"`, aria-label) существующих виджетов.
+- Hard-coded hex в опциях, если есть токен.
+- Ломать empty-state и a11y существующих виджетов.
+- Сужать бары относительно текущего CSS-вида без явного запроса.

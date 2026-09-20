@@ -140,6 +140,7 @@ const authStore = useAuthStore()
 const userStore = useUserStore()
 const uiStore = useUIStore()
 const accessStore = useAccessStore()
+const branchesStore = useBranchesStore()
 const route = useRoute()
 const { info } = useNotification()
 const { confirm } = useConfirm()
@@ -188,6 +189,15 @@ const isMobileHeader = useMediaQuery('(max-width: 767px)')
 const currentSectionTitle = computed(() => {
   if (route.path === '/profile') return 'Профиль'
   if (isMobileHeader.value && uiStore.activeNav === 'board') return 'Агент'
+
+  if (
+    !isMobileHeader.value &&
+    (uiStore.activeNav === 'board' || uiStore.activeNav === 'tasks')
+  ) {
+    const boardName = branchesStore.getActiveBoard()?.name?.trim()
+    if (boardName) return boardName
+  }
+
   return sectionTitles[uiStore.activeNav]
 })
 
@@ -471,9 +481,9 @@ onBeforeUnmount(() => {
     border: none;
     border-bottom: var(--ui-border);
     border-radius: 0;
-    backdrop-filter: var(--glass-strong-filter);
-    -webkit-backdrop-filter: var(--glass-strong-filter);
-    background-color: color-mix(in srgb, var(--surface) 55%, transparent);
+    backdrop-filter: var(--glass-filter);
+    -webkit-backdrop-filter: var(--glass-filter);
+    background-color: var(--glass-surface);
   }
 
   &.is-board-ai {
@@ -711,9 +721,9 @@ onBeforeUnmount(() => {
     padding: var(--space-4);
     border: var(--ui-border);
     border-radius: var(--radius-lg);
-    background: transparent;
-    backdrop-filter: var(--glass-strong-filter);
-    -webkit-backdrop-filter: var(--glass-strong-filter);
+    background: var(--glass-surface);
+    backdrop-filter: var(--glass-filter);
+    -webkit-backdrop-filter: var(--glass-filter);
     box-shadow: none;
   }
 }

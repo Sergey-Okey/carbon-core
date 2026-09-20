@@ -39,11 +39,12 @@
   --glass-border: var(--ui-border-color);
   --glass-highlight: transparent;
 
+  /* Overlays / sheets only — chrome (header, nav, boards, toolbar) uses --glass-filter. */
   --glass-strong-filter: blur(30px) saturate(1.8);
   --glass-strong-border: rgba(255, 255, 255, 0.22);
   --glass-strong-shadow: none;
   --frosted-surface: color-mix(in srgb, var(--surface) 78%, transparent);
-  --island-surface: color-mix(in srgb, var(--surface) 42%, transparent);
+  --island-surface: var(--glass-surface);
   --header-icon: #ffffff;
   --board-card-surface: var(--color-surface-1);
   --board-details-surface: var(--color-surface-1);
@@ -71,6 +72,7 @@
   --gold: #b88700;
   --platinum: #9f9f9f;
 
+  --glass-filter: blur(20px) saturate(1.35);
   --glass-surface: color-mix(in srgb, var(--surface) 82%, transparent);
   --glass-surface-strong: color-mix(in srgb, var(--surface) 92%, transparent);
   --ui-border-color: rgba(0, 0, 0, 0.12);
@@ -82,7 +84,7 @@
   --glass-strong-border: rgba(0, 0, 0, 0.14);
   --glass-strong-shadow: none;
   --frosted-surface: color-mix(in srgb, var(--surface) 92%, transparent);
-  --island-surface: color-mix(in srgb, var(--surface) 90%, transparent);
+  --island-surface: var(--glass-surface);
   --header-icon: #2b2b2b;
   --board-card-surface: var(--color-surface-1);
   --board-details-surface: var(--color-surface-1);
