@@ -50,22 +50,6 @@
         </div>
       </section>
 
-      <section
-        v-if="!props.isCreateMode && branchOptions.length > 1"
-        class="sheet-form__section"
-        aria-labelledby="milestone-branch-title"
-      >
-        <h4 id="milestone-branch-title" class="sheet-form__title">Ветка</h4>
-        <AppFormField label="Перенести на ветку" for-id="milestone-branch">
-          <AppSelect
-            id="milestone-branch"
-            v-model="form.branchId"
-            :options="branchOptions"
-            placeholder="Выберите ветку"
-          />
-        </AppFormField>
-      </section>
-
       <section class="sheet-form__section" aria-labelledby="milestone-bind-title">
         <h4 id="milestone-bind-title" class="sheet-form__title">Привязки</h4>
         <div class="sheet-form__stack sheet-form__stack--bind">
@@ -201,23 +185,7 @@ const form = reactive({
   icon: 'target',
   markerColor: '#d6d6d6',
   taskIds: [] as string[],
-  branchId: '',
 })
-
-const parentBranchId = computed(
-  () =>
-    branchesStore.branches.find((branch) =>
-      branch.milestones.some((milestone) => milestone.id === props.milestone.id)
-    )?.id || ''
-)
-
-const branchOptions = computed(() =>
-  branchesStore.branches.map((branch) => ({
-    label: branch.displayName,
-    value: branch.id,
-    color: branch.markerColor || branch.backgroundColor,
-  }))
-)
 
 watch(
   () => props.milestone.id,
@@ -231,7 +199,6 @@ watch(
     form.markerColor =
       props.milestone.markerColor || props.milestone.backgroundColor || '#d6d6d6'
     form.taskIds = [...(props.milestone.taskIds || [])]
-    form.branchId = parentBranchId.value
   },
   { immediate: true }
 )
@@ -251,13 +218,6 @@ function openQuickTask() {
 function handleSubmit() {
   nameTouched.value = true
   if (!canSubmit.value) return
-  if (
-    !props.isCreateMode &&
-    form.branchId &&
-    form.branchId !== parentBranchId.value
-  ) {
-    branchesStore.moveMilestoneToBranch(props.milestone.id, form.branchId)
-  }
   emit('save', {
     name: form.name.trim(),
     description: form.description,

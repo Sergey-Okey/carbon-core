@@ -53,6 +53,7 @@ async function ensureUsersTable(sql: NonNullable<ReturnType<typeof getDatabase>>
       password_hash TEXT,
       name TEXT NOT NULL,
       avatar TEXT NOT NULL DEFAULT '',
+      avatar_customized BOOLEAN NOT NULL DEFAULT FALSE,
       bio TEXT NOT NULL DEFAULT '',
       provider TEXT NOT NULL,
       provider_id TEXT,
@@ -64,6 +65,12 @@ async function ensureUsersTable(sql: NonNullable<ReturnType<typeof getDatabase>>
     )
   `
   await sql`ALTER TABLE cof_users ADD COLUMN IF NOT EXISTS bio TEXT NOT NULL DEFAULT ''`
+  await sql`ALTER TABLE cof_users ADD COLUMN IF NOT EXISTS avatar_customized BOOLEAN NOT NULL DEFAULT FALSE`
+  await sql`
+    UPDATE cof_users
+    SET avatar_customized = TRUE
+    WHERE avatar_customized = FALSE AND avatar LIKE 'data:%'
+  `
   await sql`ALTER TABLE cof_users ADD COLUMN IF NOT EXISTS phone TEXT NOT NULL DEFAULT ''`
   await sql`ALTER TABLE cof_users ADD COLUMN IF NOT EXISTS terms_accepted_at TIMESTAMPTZ`
   await sql`ALTER TABLE cof_users ADD COLUMN IF NOT EXISTS terms_version TEXT`
@@ -363,7 +370,7 @@ export async function upsertOAuthAccount(profile: OAuthProfile, termsVersion = '
       SET
         email = ${email},
         name = ${profile.name},
-        avatar = ${profile.avatar},
+        avatar = CASE WHEN avatar_customized THEN avatar ELSE ${profile.avatar} END,
         email_verified_at = COALESCE(email_verified_at, NOW()),
         updated_at = NOW()
       WHERE id = ${String(byProvider[0].id)}
@@ -381,7 +388,7 @@ export async function upsertOAuthAccount(profile: OAuthProfile, termsVersion = '
       UPDATE cof_users
       SET
         name = COALESCE(NULLIF(${profile.name}, ''), name),
-        avatar = COALESCE(NULLIF(${profile.avatar}, ''), avatar),
+        avatar = CASE WHEN avatar_customized THEN avatar ELSE COALESCE(NULLIF(${profile.avatar}, ''), avatar) END,
         email_verified_at = COALESCE(email_verified_at, NOW()),
         updated_at = NOW()
       WHERE id = ${String(byEmail[0].id)}
@@ -446,7 +453,13 @@ export async function updateAccount(
   try {
     const rows = await sql`
       UPDATE cof_users
-      SET email = ${email}, name = ${name}, avatar = ${avatar}, bio = ${bio}, updated_at = NOW()
+      SET
+        email = ${email},
+        name = ${name},
+        avatar = ${avatar},
+        avatar_customized = CASE WHEN ${typeof updates.avatar === 'string'} THEN TRUE ELSE avatar_customized END,
+        bio = ${bio},
+        updated_at = NOW()
       WHERE id = ${id}
       RETURNING id, email, name, avatar, bio, provider, public_code, created_at
     `

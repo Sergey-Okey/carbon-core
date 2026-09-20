@@ -334,8 +334,8 @@ export function buildAiContext(raw: unknown): AiContext {
             id: asString(source.board.id, 80),
             name: asString(source.board.name, 80) || 'Доска',
             shared: asBoolean(source.board.shared),
-            ...(source.board.role === 'owner' || source.board.role === 'member'
-              ? { role: source.board.role as 'owner' | 'member' }
+            ...(source.board.role === 'owner' || source.board.role === 'editor'
+              ? { role: source.board.role as 'owner' | 'editor' }
               : {}),
             writable: source.board.writable !== false,
           },

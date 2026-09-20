@@ -3,7 +3,6 @@ import { areAcceptedFriends, isValidUserIdParam } from './friendStorage'
 import {
   getSharedBoardForUser,
   toClientBoardDoc,
-  type SharedBoardRecord,
 } from './boardStorage'
 
 export type BoardPresenceUser = {
@@ -71,7 +70,12 @@ export async function inviteFriendToBoard(
   await sql`
     INSERT INTO cof_shared_board_members (board_id, user_id, role)
     VALUES (${boardId}, ${friendUserId}, 'editor')
-    ON CONFLICT (board_id, user_id) DO NOTHING
+    ON CONFLICT (board_id, user_id) DO UPDATE
+    SET role = CASE
+          WHEN cof_shared_board_members.role = 'owner' THEN 'owner'
+          ELSE 'editor'
+        END,
+        invite_status = 'pending'
   `
 
   return getSharedBoardForUser(boardId, ownerId)
@@ -130,6 +134,7 @@ export async function listBoardMembers(userId: string, boardId: string) {
     FROM cof_shared_board_members m
     INNER JOIN cof_users u ON u.id = m.user_id
     WHERE m.board_id = ${boardId}
+      AND m.invite_status = 'accepted'
     ORDER BY
       CASE WHEN m.role = 'owner' THEN 0 ELSE 1 END,
       m.joined_at ASC
@@ -260,4 +265,3 @@ export async function ensureCollabSchema() {
   await ensurePresenceTable(sql)
 }
 
-export type { SharedBoardRecord }

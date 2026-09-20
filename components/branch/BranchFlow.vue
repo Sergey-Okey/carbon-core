@@ -127,6 +127,7 @@
         :can-redo="canRedo"
         :can-add-branch="canAddBranch"
         :can-add-milestone="canAddMilestone"
+        :layout-tooltip="layoutTooltip"
         :has-selection="selectedNodeIds.length > 0 || !!selectedEdgeId"
         :selection-type="selectedControlType"
         :search-query="boardSearchQuery"
@@ -136,6 +137,7 @@
         :move-branch-options="moveBranchOptions"
         :can-move-board="canMoveSelectedBranch"
         :move-board-options="moveBoardOptions"
+        :has-clipboard="boardClipboard.hasClipboard()"
         @fit-view="fitBoardView"
         @align-layout="alignLayoutSmart"
         @export-png="exportBoardPng"
@@ -147,6 +149,8 @@
         @add-milestone="addMilestoneToSelectedBranch"
         @move-milestone="moveSelectedMilestone"
         @move-branch-board="moveSelectedBranchToBoard"
+        @copy-selected="copySelected"
+        @paste-selected="pasteSelected"
         @delete-selected="deleteSelected"
         @undo="undo"
         @redo="redo"
@@ -415,6 +419,7 @@ const selectedEdge = shallowRef<Edge | null>(null)
 const edgeSnapshot = shallowRef<Edge[]>([])
 const isSyncingFlow = ref(false)
 const isAutoLayoutAnimating = ref(false)
+const layoutVariant = ref(-1)
 const isConnectingHandles = ref(false)
 const editingMilestone = ref<Milestone | null>(null)
 const creatingMilestone = ref(false)
@@ -448,6 +453,9 @@ const canMoveSelectedMilestone = computed(
     branchesStore.branches.filter((branch) => !branch.detached).length > 1
 )
 const canMoveSelectedBranch = computed(() => selectedControlType.value === 'branch')
+const layoutTooltip = computed(
+  () => `Автолейаут ${((layoutVariant.value + 1) % 5) + 1}/5`
+)
 const moveBranchOptions = computed(() =>
   branchesStore.branches
     .filter(
@@ -523,6 +531,22 @@ function moveSelectedBranchToBoard(boardId: string) {
   if (source?.shared) void sharedSync.pushSharedBoard(source.id)
   if (target.shared) void sharedSync.pushSharedBoard(target.id)
 }
+
+function copySelected() {
+  boardClipboard.copySelection(selectedNodeIds.value)
+}
+
+function pasteSelected() {
+  const hostId =
+    selectedControlType.value === 'branch'
+      ? selectedNodeId.value
+      : selectedMilestoneBranch.value?.id
+  if (boardClipboard.pasteClipboard(hostId)) {
+    saveToHistory()
+    nextTick(syncNodesAndEdges)
+  }
+}
+
 const selectedNodeIds = computed(() => {
   const fromNodes = nodes.value.filter((node) => node.selected).map((node) => node.id)
   if (fromNodes.length) return fromNodes
@@ -904,12 +928,21 @@ function alignLayout() {
 function alignLayoutSmart() {
   if (branchesStore.branches.length === 0) return
 
+  layoutVariant.value = (layoutVariant.value + 1) % 5
+  const variant = layoutVariant.value
   const density = {
-    // Dagre defaults tuned denser for board cards.
     compact: { nodeSep: 28, rankSep: 72, componentGap: 40 },
     normal: { nodeSep: 40, rankSep: 96, componentGap: 48 },
     wide: { nodeSep: 56, rankSep: 128, componentGap: 64 },
   }[settingsStore.boardLayoutDensity]
+  const variants = [
+    { direction: 'LR' as const, nodeSep: density.nodeSep, rankSep: density.rankSep, componentGap: density.componentGap, label: 'связи слева направо' },
+    { direction: 'TB' as const, nodeSep: density.nodeSep, rankSep: density.rankSep, componentGap: density.componentGap, label: 'связи сверху вниз' },
+    { direction: 'LR' as const, nodeSep: 24, rankSep: 64, componentGap: 32, label: 'компактный' },
+    { direction: 'LR' as const, nodeSep: 64, rankSep: 160, componentGap: 96, label: 'воздушный' },
+    { direction: 'TB' as const, nodeSep: 64, rankSep: 160, componentGap: 96, label: 'воздушный сверху вниз' },
+  ]
+  const selectedVariant = variants[variant]
 
   isAutoLayoutAnimating.value = true
   syncNodesAndEdges()
@@ -924,15 +957,15 @@ function alignLayoutSmart() {
       measured: node.measured || (node as Node & { dimensions?: { width: number; height: number } }).dimensions,
     })),
     layoutEdges,
-    'LR',
+    selectedVariant.direction,
     {
-      rankSep: density.rankSep,
-      nodeSep: density.nodeSep,
+      rankSep: selectedVariant.rankSep,
+      nodeSep: selectedVariant.nodeSep,
       marginX: Math.max(16, Math.min(40, uiStore.panelWidth * 0.18 + 8)),
       marginY: 16,
       snapGrid: 4,
-      edgeGap: density.rankSep,
-      componentGap: density.componentGap,
+      edgeGap: selectedVariant.rankSep,
+      componentGap: selectedVariant.componentGap,
     }
   )
 
@@ -967,7 +1000,7 @@ function alignLayoutSmart() {
       isAutoLayoutAnimating.value = false
     }, 460)
   })
-  success('Доска выровнена по связям')
+  success(`Автолейаут ${variant + 1}/5: ${selectedVariant.label}`)
 }
 
 function getBoardSearchMatches(query: string) {

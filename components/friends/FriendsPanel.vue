@@ -84,8 +84,17 @@
         <div v-if="sharedSummaries.length" class="board-sections">
           <template v-for="section in boardSections" :key="section.id">
             <section v-if="section.boards.length" class="board-section">
-              <h3 class="board-section__title">{{ section.label }}</h3>
-              <div class="board-grid">
+              <button
+                type="button"
+                class="board-section__toggle"
+                :aria-expanded="section.expanded"
+                @click="toggleBoardSection(section.id)"
+              >
+                <span class="board-section__title">{{ section.label }}</span>
+                <span class="board-section__count">{{ section.boards.length }}</span>
+                <ChevronDown :size="16" aria-hidden="true" />
+              </button>
+              <div v-show="section.expanded" class="board-grid">
               <button
                 v-for="board in section.boards"
                 :key="board.id"
@@ -367,16 +376,27 @@
             @click="openShare(menuBoardId)"
           >
             <Share2 :size="14" />
-            Код доступа
+            Управление доступом
           </button>
           <button
+            v-if="menuBoard?.role === 'owner'"
             type="button"
             class="board-tile-menu__item is-danger"
             role="menuitem"
             @click="leaveOrClose(menuBoardId)"
           >
             <LogOut :size="14" />
-            {{ menuBoard?.role === 'member' ? 'Покинуть' : 'Закрыть доступ' }}
+            Закрыть доступ
+          </button>
+          <button
+            v-else
+            type="button"
+            class="board-tile-menu__item is-danger"
+            role="menuitem"
+            @click="leaveOrClose(menuBoardId)"
+          >
+            <LogOut :size="14" />
+            Покинуть доску
           </button>
         </div>
       </Transition>
@@ -386,6 +406,7 @@
 
 <script setup lang="ts">
 import {
+  ChevronDown,
   Cloud,
   FolderOpen,
   Inbox,
@@ -423,7 +444,7 @@ const menuRef = ref<HTMLElement | null>(null)
 const menuStyle = ref<Record<string, string>>({})
 const shareBoardId = ref('')
 const shareCode = ref('')
-const shareBoardRole = ref<'owner' | 'member' | undefined>()
+const shareBoardRole = ref<'owner' | undefined>()
 
 const peopleOptions = [
   { label: 'Друзья', value: 'friends' },
@@ -441,6 +462,7 @@ const loading = friendsApi.loading
 const searching = friendsApi.searching
 const sharedSummaries = sharedSync.sharedSummaries
 const activeBoardId = computed(() => branchesStore.activeBoardId)
+const boardSectionsOpen = reactive({ mine: true, friends: true })
 
 const myBoards = computed(() =>
   sharedSummaries.value.filter((board) => board.role === 'owner')
@@ -449,8 +471,13 @@ const friendBoards = computed(() =>
   sharedSummaries.value.filter((board) => board.role !== 'owner')
 )
 const boardSections = computed(() => [
-  { id: 'mine', label: 'Мои доски', boards: myBoards.value },
-  { id: 'friends', label: 'Доски друзей', boards: friendBoards.value },
+  { id: 'mine', label: 'Мои доски', boards: myBoards.value, expanded: boardSectionsOpen.mine },
+  {
+    id: 'friends',
+    label: 'Открытые доски',
+    boards: friendBoards.value,
+    expanded: boardSectionsOpen.friends,
+  },
 ])
 const menuBoard = computed(
   () => sharedSummaries.value.find((board) => board.id === menuBoardId.value) || null
@@ -562,6 +589,11 @@ function closeBoardMenu() {
   menuAnchor.value = null
 }
 
+function toggleBoardSection(sectionId: string) {
+  if (sectionId === 'mine') boardSectionsOpen.mine = !boardSectionsOpen.mine
+  if (sectionId === 'friends') boardSectionsOpen.friends = !boardSectionsOpen.friends
+}
+
 function toggleBoardMenu(boardId: string, event: MouseEvent) {
   const target = event.currentTarget as HTMLElement | null
   if (menuBoardId.value === boardId) {
@@ -605,7 +637,11 @@ async function leaveOrClose(boardId: string) {
   const board = sharedSummaries.value.find((item) => item.id === boardId)
   if (!board) return
   if (board.role === 'owner') {
-    await openShare(boardId)
+    const ok = await confirm(`Закрыть доступ к доске "${board.name}"?`)
+    if (!ok) return
+    closeBoardMenu()
+    const stopped = await sharedSync.stopSharing(boardId)
+    if (stopped) await refreshBoards()
     return
   }
   const ok = await confirm(`Покинуть доску "${board.name}"?`)
@@ -837,6 +873,35 @@ onBeforeUnmount(() => {
   min-width: 0;
 }
 
+.board-section__toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: var(--space-9);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-text-secondary);
+  text-align: left;
+  cursor: pointer;
+
+  svg {
+    margin-inline-start: auto;
+    transition: transform var(--transition-standard);
+  }
+
+  &[aria-expanded='true'] svg {
+    transform: rotate(180deg);
+  }
+
+  &:hover,
+  &:focus-visible {
+    color: var(--color-text-primary);
+  }
+}
+
 .board-section__title {
   margin: 0;
   overflow: hidden;
@@ -848,6 +913,20 @@ onBeforeUnmount(() => {
   text-transform: uppercase;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.board-section__count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--space-6);
+  height: var(--space-6);
+  padding-inline: var(--space-1);
+  border-radius: var(--radius-full);
+  background: var(--color-surface-2);
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
 }
 
 .board-grid {

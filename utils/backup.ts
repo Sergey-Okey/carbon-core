@@ -106,9 +106,13 @@ export function buildWorkspaceSnapshot(): WorkspaceSnapshot {
   branchesStore.flushActiveBoard()
   persistWorkspaceStores()
 
+  const tasksState = useTasksStore().$state
+
   return {
     user: { ...useUserStore().$state } as Record<string, unknown>,
-    tasks: { ...useTasksStore().$state } as Record<string, unknown>,
+    tasks: {
+      ...tasksState,
+    } as Record<string, unknown>,
     branches: {
       ...branchesStore.$state,
       edges: [...branchesStore.edges],
@@ -118,6 +122,36 @@ export function buildWorkspaceSnapshot(): WorkspaceSnapshot {
     ui: { ...useUIStore().$state } as Record<string, unknown>,
     settings: { ...useSettingsStore().$state } as Record<string, unknown>,
   }
+}
+
+/** Personal cloud snapshot. Full backups keep shared-board tasks intact. */
+export function buildCloudWorkspaceSnapshot(): WorkspaceSnapshot {
+  const workspace = buildWorkspaceSnapshot()
+  const branches = useBranchesStore()
+  const sharedTaskIds = new Set<string>()
+  for (const board of branches.boards) {
+    if (!board.shared) continue
+    for (const branch of board.branches || []) {
+      for (const taskId of branch.directTaskIds || []) sharedTaskIds.add(taskId)
+      for (const taskId of branch.taskIds || []) sharedTaskIds.add(taskId)
+      for (const milestone of branch.milestones || []) {
+        for (const taskId of milestone.taskIds || []) sharedTaskIds.add(taskId)
+      }
+    }
+  }
+  const tasks = workspace.tasks
+  if (tasks) {
+    workspace.tasks = {
+      ...tasks,
+      tasks: Array.isArray(tasks.tasks)
+        ? tasks.tasks.filter((task) => !sharedTaskIds.has(String((task as { id?: string }).id || '')))
+        : [],
+      deletedTasks: Array.isArray(tasks.deletedTasks)
+        ? tasks.deletedTasks.filter((task) => !sharedTaskIds.has(String((task as { id?: string }).id || '')))
+        : [],
+    }
+  }
+  return workspace
 }
 
 /** Flush Pinia → storage, then snapshot every backup key + workspace. */

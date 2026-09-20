@@ -404,7 +404,7 @@ export const useTasksStore = defineStore(
     }
 
     /** Merge task snapshots from a shared board payload (collaborators need full bodies). */
-    function upsertSharedTasks(incoming: Task[]) {
+    function upsertSharedTasks(incoming: Task[], boardId?: string) {
       if (!Array.isArray(incoming) || !incoming.length) return
       for (const snap of incoming) {
         if (!snap || typeof snap.id !== 'string' || !snap.id) continue
@@ -427,6 +427,12 @@ export const useTasksStore = defineStore(
           createdAt: typeof snap.createdAt === 'number' ? snap.createdAt : Date.now(),
           updatedAt: snap.updatedAt,
           archivedAt: snap.archivedAt,
+          sharedBoardIds: [
+            ...new Set([
+              ...(snap.sharedBoardIds || []),
+              ...(boardId ? [boardId] : []),
+            ]),
+          ],
         }
         const idx = tasks.value.findIndex((task) => task.id === normalized.id)
         if (idx >= 0) {

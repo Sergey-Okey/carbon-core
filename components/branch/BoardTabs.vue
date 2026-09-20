@@ -60,7 +60,7 @@
               Изменить
             </button>
             <button
-              v-if="activeBoard?.role !== 'member' && activeBoard?.role !== 'viewer' && activeBoard?.role !== 'copy'"
+              v-if="activeBoard?.role === 'owner' || !activeBoard?.shared"
               type="button"
               class="board-tabs-actions__item"
               role="menuitem"
@@ -77,7 +77,7 @@
               @click="removeActive"
             >
               <Trash2 :size="14" />
-              {{ activeBoard?.shared && activeBoard?.role === 'member' ? 'Покинуть' : 'Удалить' }}
+              {{ activeBoard?.shared && activeBoard?.role !== 'owner' ? 'Покинуть' : 'Удалить' }}
             </button>
           </div>
         </Transition>
@@ -226,13 +226,13 @@ const editIcon = ref('folder-kanban')
 const editColor = ref('#d6d6d6')
 const shareBoardId = ref<string | null>(null)
 const shareCode = ref('')
-const shareRole = ref<'owner' | 'member' | undefined>()
+const shareRole = ref<'owner' | undefined>()
 
 const boards = computed(() =>
   branchesStore.boards.filter((board) => {
     // Never surface someone else's board without an explicit membership role.
     if (!board.shared) return true
-    return board.role === 'owner' || board.role === 'member' || board.role === 'editor'
+    return board.role === 'owner' || board.role === 'editor' || board.role === 'viewer' || board.role === 'copy'
   })
 )
 const activeBoardId = computed(() => branchesStore.activeBoardId)
@@ -343,7 +343,7 @@ async function removeBoard(boardId: string) {
   const board = boards.value.find((item) => item.id === boardId)
   if (!board) return
   const ok = await confirm(
-    board.shared && board.role === 'member'
+    board.shared && board.role !== 'owner'
       ? `Покинуть доску «${board.name}»?`
       : `Удалить доску «${board.name}»?`
   )
@@ -351,7 +351,7 @@ async function removeBoard(boardId: string) {
   if (board.shared) {
     const stopped = await sharedSync.stopSharing(boardId)
     if (!stopped) return
-    if (board.role === 'member') {
+    if (board.role !== 'owner') {
       closeActions()
       return
     }

@@ -29,10 +29,10 @@
             <Maximize :size="18" />
           </button>
           <button
-            data-tooltip="Выровнять доску"
+            :data-tooltip="layoutTooltip || 'Выровнять доску'"
             data-tooltip-position="top"
             @click="$emit('align-layout')"
-            aria-label="Выровнять доску"
+            :aria-label="layoutTooltip || 'Выровнять доску'"
           >
             <LayoutGrid :size="18" />
           </button>
@@ -162,6 +162,26 @@
           <div class="divider"></div>
 
           <button
+            data-tooltip="Копировать выбранное"
+            data-tooltip-position="top"
+            aria-label="Копировать выбранное"
+            :disabled="!hasSelection || selectionType === 'edge'"
+            @click="$emit('copy-selected')"
+          >
+            <Copy :size="18" />
+          </button>
+          <button
+            data-tooltip="Вставить из буфера"
+            data-tooltip-position="top"
+            aria-label="Вставить из буфера"
+            :disabled="!hasClipboard"
+            @click="$emit('paste-selected')"
+          >
+            <ClipboardPaste :size="18" />
+          </button>
+          <div class="divider"></div>
+
+          <button
             v-if="hasSelection"
             :data-tooltip="deleteTooltip"
             data-tooltip-position="top"
@@ -212,6 +232,8 @@ import {
   ImageDown,
   FolderInput,
   FolderOutput,
+  Copy,
+  ClipboardPaste,
 } from 'lucide-vue-next'
 import type { AppSearchResult } from '~/components/ui/forms/AppSearch.vue'
 import type { AppSelectOption } from '~/types/ui.types'
@@ -225,11 +247,13 @@ const props = defineProps<{
   moveBranchOptions?: AppSelectOption[]
   canMoveBoard?: boolean
   moveBoardOptions?: AppSelectOption[]
+  hasClipboard?: boolean
   hasSelection?: boolean
   selectionType?: 'branch' | 'milestone' | 'edge' | 'none'
   searchQuery?: string
   searchResults?: AppSearchResult[]
   searchActiveId?: string | null
+  layoutTooltip?: string
 }>()
 
 const emit = defineEmits([
@@ -240,6 +264,8 @@ const emit = defineEmits([
   'add-milestone',
   'move-milestone',
   'move-branch-board',
+  'copy-selected',
+  'paste-selected',
   'delete-selected',
   'undo',
   'redo',

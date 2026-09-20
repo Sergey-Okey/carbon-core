@@ -23,6 +23,7 @@ function createEmptyBoard(partial?: Partial<BoardDoc>): BoardDoc {
     edges: partial?.edges || [],
     tasks: partial?.tasks || [],
     updatedAt: partial?.updatedAt || new Date().toISOString(),
+    revision: partial?.revision,
     shared: partial?.shared || false,
     inviteCode: partial?.inviteCode,
     role: partial?.role,
@@ -290,7 +291,7 @@ export const useBranchesStore = defineStore(
       flushActiveBoard()
       bindBoard(next)
       if (next.tasks?.length) {
-        useTasksStore().upsertSharedTasks(next.tasks)
+        useTasksStore().upsertSharedTasks(next.tasks, next.id)
       }
       normalizeBoard()
     }
@@ -326,6 +327,7 @@ export const useBranchesStore = defineStore(
           | 'updatedAt'
           | 'branches'
           | 'edges'
+          | 'revision'
         >
       > & { role?: BoardDoc['role'] | null }
     ) {
@@ -341,10 +343,21 @@ export const useBranchesStore = defineStore(
       }
       if (typeof updates.shared === 'boolean') board.shared = updates.shared
       if (typeof updates.inviteCode === 'string') board.inviteCode = updates.inviteCode
-      if (updates.role === 'owner' || updates.role === 'member') board.role = updates.role
+      if (
+        updates.role === 'owner' ||
+        updates.role === 'member' ||
+        updates.role === 'editor' ||
+        updates.role === 'viewer' ||
+        updates.role === 'copy'
+      ) {
+        board.role = updates.role === 'member' ? 'editor' : updates.role
+      }
       if (updates.role === null) board.role = undefined
       if (typeof updates.updatedAt === 'string' && updates.updatedAt) {
         board.updatedAt = updates.updatedAt
+      }
+      if (typeof updates.revision === 'number' && Number.isInteger(updates.revision)) {
+        board.revision = updates.revision
       }
       if (Array.isArray(updates.branches)) board.branches = updates.branches
       if (Array.isArray(updates.edges)) board.edges = updates.edges
@@ -369,6 +382,7 @@ export const useBranchesStore = defineStore(
           inviteCode: doc.inviteCode,
           role: doc.role,
           updatedAt: doc.updatedAt,
+          revision: doc.revision,
           branches: doc.branches,
           edges: doc.edges,
         })
@@ -389,7 +403,7 @@ export const useBranchesStore = defineStore(
       if (!local) {
         upsertSharedBoard(doc)
         if (Array.isArray(doc.tasks)) {
-          useTasksStore().upsertSharedTasks(doc.tasks)
+          useTasksStore().upsertSharedTasks(doc.tasks, doc.id)
         }
         return
       }
@@ -410,6 +424,7 @@ export const useBranchesStore = defineStore(
           inviteCode: doc.inviteCode || local.inviteCode,
           role: doc.role || local.role,
           updatedAt: doc.updatedAt,
+          revision: doc.revision,
           branches: doc.branches,
           edges: doc.edges,
         })

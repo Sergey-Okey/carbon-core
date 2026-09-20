@@ -43,6 +43,8 @@ export interface BoardDoc {
   tasks?: Task[]
   /** ISO timestamp for personal cloud sync / shared LWW. */
   updatedAt?: string
+  /** Server-owned revision for shared-board writes. */
+  revision?: number
   /** Shared board is hosted on the server and can be joined by invite. */
   shared?: boolean
   inviteCode?: string

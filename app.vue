@@ -11,7 +11,7 @@
 <script setup lang="ts">
 import { v4 as uuidv4 } from "uuid";
 import { useDebounceFn } from "@vueuse/core";
-import { saveAutoBackup, consumeBackupImportFlag, buildWorkspaceSnapshot } from "~/utils/backup";
+import { saveAutoBackup, consumeBackupImportFlag, buildCloudWorkspaceSnapshot } from "~/utils/backup";
 import { getBackendFetchOptions, getBackendUrl } from "~/utils/backend";
 import { browserLog } from "~/utils/browserLog";
 import { seedDemoWorkspaceIfNeeded } from "~/utils/demoSeed";
@@ -393,7 +393,7 @@ async function pushToCloud(attempt = 0) {
   }
 
   branchesStore.flushActiveBoard();
-  const workspace = buildWorkspaceSnapshot();
+  const workspace = buildCloudWorkspaceSnapshot();
   const fingerprint = workspaceFingerprint(workspace);
   if (
     fingerprint &&
@@ -434,7 +434,8 @@ async function pushToCloud(attempt = 0) {
     browserLog.error("sync", "Cloud sync failed", {
       online: navigator.onLine,
     });
-    notifySyncFailure(navigator.onLine);
+    // Background sync failures are reflected by the sync indicator. Do not
+    // flood the notification inbox while the server or network is unavailable.
   } finally {
     syncInFlight = false;
     if (syncQueued) {

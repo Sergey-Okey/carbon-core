@@ -8,14 +8,15 @@ export type SharedBoardSummary = {
   markerColor: string
   inviteCode?: string
   updatedAt: string
-  role: 'owner' | 'member' | 'editor' | 'viewer' | 'copy'
+  revision: number
+  role: 'owner' | 'editor' | 'viewer' | 'copy'
   ownerId: string
   ownerName: string
 }
 
 export type SharedBoardMember = {
   userId: string
-  role: 'owner' | 'member' | 'editor' | 'viewer' | 'copy'
+  role: 'owner' | 'editor' | 'viewer' | 'copy'
   name: string
   avatar: string
   joinedAt: string
@@ -33,6 +34,7 @@ export type BoardPresenceUser = {
 
 type BoardResponse = { board: BoardDoc }
 type BoardsListResponse = { boards: SharedBoardSummary[] }
+type BoardInvitesResponse = { invites: SharedBoardSummary[] }
 type PresenceResponse = { presence: BoardPresenceUser[] }
 type MembersResponse = { members: SharedBoardMember[] }
 
@@ -43,13 +45,18 @@ const CURSOR_SEND_MS = 32
 const PUSH_DEBOUNCE_MS = 16
 const SSE_RECONNECT_MS = 200
 
+type BoardSyncState = {
+  dirty: boolean
+  generation: number
+  inFlight: boolean
+  queued: boolean
+}
+
 const sharedSummaries = ref<SharedBoardSummary[]>([])
 const presenceUsers = ref<BoardPresenceUser[]>([])
 
 let listPollTimer: ReturnType<typeof setInterval> | null = null
 let livePollTimer: ReturnType<typeof setInterval> | null = null
-let pushing = false
-let pendingPushId: string | null = null
 let pulling = false
 let pullActiveBusy = false
 let pushTimer: ReturnType<typeof setTimeout> | null = null
@@ -58,6 +65,7 @@ let latestCursor: { x: number; y: number } | null = null
 const unsubscribers: Array<() => void> = []
 let started = false
 const seenMemberBoardIds = new Set<string>()
+const boardSyncStates = new Map<string, BoardSyncState>()
 let liveSource: EventSource | null = null
 let liveBoardId = ''
 let sseActive = false
@@ -112,6 +120,7 @@ export function useSharedBoardSync() {
         createdAt: task.createdAt,
         updatedAt: task.updatedAt,
         archivedAt: task.archivedAt,
+        sharedBoardIds: task.sharedBoardIds,
       }))
   }
 
@@ -142,6 +151,7 @@ export function useSharedBoardSync() {
       edges: board.edges,
       tasks: collectBoardTaskSnapshots(board),
       updatedAt: board.updatedAt || new Date().toISOString(),
+      revision: board.revision,
     }
   }
 
@@ -157,14 +167,31 @@ export function useSharedBoardSync() {
     return branchesStore.boards.filter((board) => board.shared)
   }
 
+  function syncState(boardId: string) {
+    let state = boardSyncStates.get(boardId)
+    if (!state) {
+      state = { dirty: false, generation: 0, inFlight: false, queued: false }
+      boardSyncStates.set(boardId, state)
+    }
+    return state
+  }
+
+  function markBoardDirty(boardId: string) {
+    const state = syncState(boardId)
+    state.dirty = true
+    state.generation += 1
+  }
+
   function applyRemoteQuietly(board: BoardDoc, opts?: { force?: boolean }) {
+    const state = boardSyncStates.get(board.id)
+    if (state?.dirty) return false
     ignorePush = true
     try {
       // Tasks first so completed/state changes show even if graph LWW skips.
       // Habits are personal — never apply from a shared board payload.
       const sharedTasks = (board.tasks || []).filter((task) => task && task.type !== 'HABIT')
       if (sharedTasks.length) {
-        tasksStore.upsertSharedTasks(sharedTasks)
+        tasksStore.upsertSharedTasks(sharedTasks, board.id)
       }
       branchesStore.applyRemoteBoard(board, opts)
     } finally {
@@ -172,10 +199,12 @@ export function useSharedBoardSync() {
         ignorePush = false
       })
     }
+    return true
   }
 
   function schedulePush(boardId: string) {
     if (ignorePush) return
+    markBoardDirty(boardId)
     if (pushTimer) clearTimeout(pushTimer)
     pushTimer = setTimeout(() => {
       pushTimer = null
@@ -185,6 +214,7 @@ export function useSharedBoardSync() {
 
   function flushPush(boardId: string) {
     if (ignorePush) return
+    markBoardDirty(boardId)
     if (pushTimer) {
       clearTimeout(pushTimer)
       pushTimer = null
@@ -231,7 +261,7 @@ export function useSharedBoardSync() {
     seenMemberBoardIds.delete(boardId)
     presenceUsers.value = []
     if (!board) return
-    if (board.role === 'member') {
+    if (board.role === 'editor' || board.role === 'viewer' || board.role === 'copy') {
       dropSharedMemberBoard(boardId, board.name, true)
       return
     }
@@ -288,19 +318,18 @@ export function useSharedBoardSync() {
     latestCursor = null
   }
 
-  function notifyNewMemberBoards(list: SharedBoardSummary[]) {
-    const memberBoards = list.filter((board) => board.role === 'member')
-    const memberIds = new Set(memberBoards.map((board) => board.id))
+  function notifyPendingBoardInvites(list: SharedBoardSummary[]) {
+    const pendingIds = new Set(list.map((board) => board.id))
 
     for (const notice of [...notificationHistory.value]) {
       if (notice.actionKind !== 'open-board' || !notice.actionId) continue
-      if (!memberIds.has(notice.actionId)) {
+      if (!pendingIds.has(notice.actionId)) {
         removeHistoryItem(notice.id)
         seenMemberBoardIds.delete(notice.actionId)
       }
     }
 
-    for (const board of memberBoards) {
+    for (const board of list) {
       if (seenMemberBoardIds.has(board.id)) continue
       const alreadyInInbox = notificationHistory.value.some(
         (item) => item.actionKind === 'open-board' && item.actionId === board.id
@@ -316,16 +345,16 @@ export function useSharedBoardSync() {
         category: 'user',
         title: 'Приглашение на доску',
         message: `${owner} пригласил вас на доску "${name}"`,
-        detail: 'Доска уже открыта для вас. Код вводить не нужно - можно сразу перейти к работе.',
+        detail: 'Нажмите «Открыть», чтобы принять приглашение и добавить доску.',
         important: true,
         toast: true,
         actionKind: 'open-board',
         actionId: board.id,
-        actionLabel: 'Открыть',
+        actionLabel: 'Принять и открыть',
         action: {
-          label: 'Открыть',
+          label: 'Принять и открыть',
           handler: () => {
-            void openSharedBoard(board.id).then((ok) => {
+            void acceptBoardInvite(board.id).then((ok) => {
               if (ok) uiStore.setActiveNav('board')
             })
           },
@@ -344,6 +373,16 @@ export function useSharedBoardSync() {
       const list = await backendFetch<BoardsListResponse>(getBackendUrl('/api/boards'), {
         ...getBackendFetchOptions(),
       })
+      let invites: SharedBoardSummary[] = []
+      try {
+        const inviteData = await backendFetch<BoardInvitesResponse>(
+          getBackendUrl('/api/boards/invites'),
+          { ...getBackendFetchOptions() }
+        )
+        invites = inviteData.invites || []
+      } catch {
+        invites = []
+      }
       sharedSummaries.value = (list.boards || []).map((board) => ({
         id: board.id,
         name: board.name || 'Доска',
@@ -351,6 +390,7 @@ export function useSharedBoardSync() {
         markerColor: board.markerColor || '#d6d6d6',
         inviteCode: board.inviteCode,
         updatedAt: board.updatedAt || '',
+        revision: Number.isInteger(board.revision) ? board.revision : 0,
         role:
           board.role === 'owner'
             ? 'owner'
@@ -360,15 +400,56 @@ export function useSharedBoardSync() {
                 ? 'copy'
                 : board.role === 'editor'
                   ? 'editor'
-                  : 'member',
+                  : 'editor',
         ownerId: board.ownerId || '',
         ownerName: board.ownerName || '',
       }))
       reconcileLocalSharedBoards(sharedSummaries.value)
-      notifyNewMemberBoards(sharedSummaries.value)
+      notifyPendingBoardInvites(invites)
       return sharedSummaries.value
     } catch {
       return sharedSummaries.value
+    }
+  }
+
+  async function acceptBoardInvite(boardId: string) {
+    if (!canUseSharedBoards()) return false
+    try {
+      const data = await backendFetch<BoardResponse>(
+        getBackendUrl(`/api/boards/invites/${boardId}`),
+        { method: 'POST', ...getBackendFetchOptions() }
+      )
+      const existing = branchesStore.boards.find((board) => board.id === boardId)
+      if (existing) {
+        applyRemoteQuietly(data.board)
+      } else if (!branchesStore.upsertSharedBoard(data.board)) {
+        warning('Не больше 5 досок - удалите одну, чтобы открыть общую')
+        return false
+      }
+      branchesStore.setActiveBoard(boardId)
+      seenMemberBoardIds.delete(boardId)
+      await refreshSharedSummaries()
+      success(`Вы присоединились к доске "${data.board.name}"`)
+      return true
+    } catch {
+      notifyError('Не удалось принять приглашение')
+      return false
+    }
+  }
+
+  async function declineBoardInvite(boardId: string) {
+    if (!canUseSharedBoards()) return false
+    try {
+      await backendFetch(getBackendUrl(`/api/boards/invites/${boardId}`), {
+        method: 'DELETE',
+        ...getBackendFetchOptions(),
+      })
+      seenMemberBoardIds.delete(boardId)
+      await refreshSharedSummaries()
+      return true
+    } catch {
+      notifyError('Не удалось отклонить приглашение')
+      return false
     }
   }
 
@@ -394,7 +475,7 @@ export function useSharedBoardSync() {
       const status = (error as { statusCode?: number }).statusCode
       const local = branchesStore.boards.find((board) => board.id === boardId)
       if (status === 403 || status === 404) {
-        if (local?.role === 'member') {
+        if (local?.role === 'editor' || local?.role === 'viewer' || local?.role === 'copy') {
           dropSharedMemberBoard(boardId, local.name)
           return false
         }
@@ -473,8 +554,9 @@ export function useSharedBoardSync() {
 
   async function pushSharedBoard(boardId: string) {
     if (!canUseSharedBoards()) return
-    if (pushing) {
-      pendingPushId = boardId
+    const state = syncState(boardId)
+    if (state.inFlight) {
+      state.queued = true
       return
     }
     const board = branchesStore.boards.find((item) => item.id === boardId && item.shared)
@@ -482,18 +564,30 @@ export function useSharedBoardSync() {
     // Members may edit; viewers (future) must not push.
     if (board.role === 'viewer' || board.role === 'copy') return
 
-    pushing = true
+    state.inFlight = true
+    state.queued = false
+    const generation = state.generation
     try {
       if (board.id === branchesStore.activeBoardId) {
         branchesStore.flushActiveBoard({ touch: true })
       }
-      await backendFetch<BoardResponse>(getBackendUrl(`/api/boards/${board.id}`), {
+      const response = await backendFetch<BoardResponse>(getBackendUrl(`/api/boards/${board.id}`), {
         method: 'PUT',
         ...getBackendFetchOptions(),
         body: {
           board: boardWirePayload(board),
         },
       })
+      ignorePush = true
+      try {
+        branchesStore.updateBoard(boardId, {
+          updatedAt: response.board.updatedAt,
+          revision: response.board.revision,
+        })
+      } finally {
+        ignorePush = false
+      }
+      if (state.generation === generation) state.dirty = false
     } catch (error) {
       const err = error as {
         statusCode?: number
@@ -501,15 +595,24 @@ export function useSharedBoardSync() {
       }
       const remoteBoard = err.data?.data?.board || err.data?.board
       if (err.statusCode === 409 && remoteBoard) {
-        applyRemoteQuietly(remoteBoard)
-        // Re-push so local completions that won task-level merge are not lost.
-        schedulePush(boardId)
+        state.dirty = true
+        ignorePush = true
+        try {
+          branchesStore.updateBoard(boardId, {
+            updatedAt: remoteBoard.updatedAt,
+            revision: remoteBoard.revision,
+          })
+        } finally {
+          ignorePush = false
+        }
+        warning(`Доска "${board.name}" изменилась у другого участника. Обновите доску перед повторной записью.`)
       }
     } finally {
-      pushing = false
-      const queued = pendingPushId
-      pendingPushId = null
-      if (queued) void pushSharedBoard(queued)
+      state.inFlight = false
+      if (state.queued || (state.dirty && state.generation !== generation)) {
+        state.queued = false
+        void pushSharedBoard(boardId)
+      }
     }
   }
 
@@ -549,7 +652,7 @@ export function useSharedBoardSync() {
   }
 
   async function pullActiveSharedBoard() {
-    if (!canUseSharedBoards() || pullActiveBusy || pushing) return
+    if (!canUseSharedBoards() || pullActiveBusy) return
     const active = branchesStore.getActiveBoard()
     if (!active?.shared) {
       presenceUsers.value = []
@@ -597,7 +700,7 @@ export function useSharedBoardSync() {
     }
   }
 
-  async function listMembers(boardId: string) {
+  async function listMembers(boardId: string): Promise<SharedBoardMember[]> {
     if (!canUseSharedBoards()) return [] as SharedBoardMember[]
     try {
       const data = await backendFetch<MembersResponse>(
@@ -606,7 +709,14 @@ export function useSharedBoardSync() {
       )
       return (data.members || []).map((member) => ({
         userId: member.userId,
-        role: member.role === 'owner' ? 'owner' : 'member',
+        role:
+          member.role === 'owner'
+            ? 'owner'
+            : member.role === 'viewer'
+              ? 'viewer'
+              : member.role === 'copy'
+                ? 'copy'
+                : 'editor',
         name: member.name || 'Пользователь',
         avatar: member.avatar || '',
         joinedAt: member.joinedAt || '',
@@ -936,6 +1046,7 @@ export function useSharedBoardSync() {
     latestCursor = null
     presenceUsers.value = []
     seenMemberBoardIds.clear()
+    boardSyncStates.clear()
     unsubscribers.splice(0).forEach((unsubscribe) => unsubscribe())
   }
 
@@ -953,6 +1064,8 @@ export function useSharedBoardSync() {
     pullActiveSharedBoard,
     refreshSharedSummaries,
     openSharedBoard,
+    acceptBoardInvite,
+    declineBoardInvite,
     heartbeatPresence,
     leavePresence,
     reportCursor,

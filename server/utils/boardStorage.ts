@@ -15,6 +15,7 @@ export type SharedBoardRecord = {
   edges: unknown[]
   tasks?: unknown[]
   updatedAt: string
+  revision: number
   role?: SharedBoardRole
 }
 
@@ -25,9 +26,11 @@ export type SharedBoardSummary = {
   markerColor: string
   inviteCode?: string
   updatedAt: string
+  revision: number
   role: SharedBoardRole
   ownerId: string
   ownerName: string
+  inviteStatus?: 'pending' | 'accepted'
 }
 
 function normalizeMemberRole(raw: unknown): SharedBoardRole {
@@ -50,7 +53,15 @@ export function createInviteCode() {
 
 export function normalizeBoardPayload(value: unknown): Pick<
   BoardDoc,
-  'id' | 'name' | 'icon' | 'markerColor' | 'branches' | 'edges' | 'tasks' | 'updatedAt'
+  | 'id'
+  | 'name'
+  | 'icon'
+  | 'markerColor'
+  | 'branches'
+  | 'edges'
+  | 'tasks'
+  | 'updatedAt'
+  | 'revision'
 > {
   if (!isRecord(value)) throw new TypeError('Invalid board')
   const id = typeof value.id === 'string' ? value.id.trim() : ''
@@ -73,6 +84,10 @@ export function normalizeBoardPayload(value: unknown): Pick<
       typeof value.updatedAt === 'string' && value.updatedAt
         ? value.updatedAt
         : new Date().toISOString(),
+    revision:
+      typeof value.revision === 'number' && Number.isInteger(value.revision)
+        ? value.revision
+        : undefined,
   }
 }
 
@@ -88,17 +103,27 @@ async function ensureBoardTables(sql: NonNullable<ReturnType<typeof getDatabase>
         icon TEXT NOT NULL DEFAULT 'folder-kanban',
         marker_color TEXT NOT NULL DEFAULT '#d6d6d6',
         payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+        revision BIGINT NOT NULL DEFAULT 0,
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       )
+    `
+    await sql`
+      ALTER TABLE cof_shared_boards
+      ADD COLUMN IF NOT EXISTS revision BIGINT NOT NULL DEFAULT 0
     `
     await sql`
       CREATE TABLE IF NOT EXISTS cof_shared_board_members (
         board_id TEXT NOT NULL REFERENCES cof_shared_boards(id) ON DELETE CASCADE,
         user_id TEXT NOT NULL,
         role TEXT NOT NULL DEFAULT 'member',
+        invite_status TEXT NOT NULL DEFAULT 'accepted',
         joined_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         PRIMARY KEY (board_id, user_id)
       )
+    `
+    await sql`
+      ALTER TABLE cof_shared_board_members
+      ADD COLUMN IF NOT EXISTS invite_status TEXT NOT NULL DEFAULT 'accepted'
     `
     await sql`
       CREATE INDEX IF NOT EXISTS cof_shared_board_members_user_idx
@@ -128,6 +153,7 @@ function rowToRecord(
     edges: Array.isArray(payload.edges) ? payload.edges : [],
     tasks: Array.isArray(payload.tasks) ? payload.tasks : [],
     updatedAt,
+    revision: Number(row.revision || 0),
     role,
   }
 }
@@ -145,6 +171,7 @@ export async function listSharedBoardsForUser(userId: string): Promise<SharedBoa
       b.name,
       b.icon,
       b.marker_color,
+      b.revision,
       b.updated_at,
       m.role,
       COALESCE(u.name, '') AS owner_name
@@ -152,6 +179,7 @@ export async function listSharedBoardsForUser(userId: string): Promise<SharedBoa
     INNER JOIN cof_shared_boards b ON b.id = m.board_id
     LEFT JOIN cof_users u ON u.id = b.owner_id
     WHERE m.user_id = ${userId}
+      AND m.invite_status = 'accepted'
     ORDER BY b.updated_at DESC
   `
 
@@ -167,11 +195,91 @@ export async function listSharedBoardsForUser(userId: string): Promise<SharedBoa
         row.updated_at instanceof Date
           ? row.updated_at.toISOString()
           : String(row.updated_at || ''),
+      revision: Number(row.revision || 0),
       role,
       ownerId: String(row.owner_id),
       ownerName: String(row.owner_name || '').slice(0, 80),
+      inviteStatus: 'accepted',
     }
   })
+}
+
+export async function listPendingBoardInvitesForUser(
+  userId: string
+): Promise<SharedBoardSummary[]> {
+  const sql = getDatabase()
+  if (!sql) return []
+
+  await ensureBoardTables(sql)
+  const rows = await sql`
+    SELECT
+      b.id,
+      b.owner_id,
+      b.name,
+      b.icon,
+      b.marker_color,
+      b.revision,
+      b.updated_at,
+      m.role,
+      COALESCE(u.name, '') AS owner_name
+    FROM cof_shared_board_members m
+    INNER JOIN cof_shared_boards b ON b.id = m.board_id
+    LEFT JOIN cof_users u ON u.id = b.owner_id
+    WHERE m.user_id = ${userId}
+      AND m.invite_status = 'pending'
+    ORDER BY m.joined_at DESC
+  `
+
+  return rows.map((row) => ({
+    id: String(row.id),
+    name: String(row.name),
+    icon: String(row.icon || 'folder-kanban'),
+    markerColor: String(row.marker_color || '#d6d6d6'),
+    updatedAt:
+      row.updated_at instanceof Date
+        ? row.updated_at.toISOString()
+        : String(row.updated_at || ''),
+    revision: Number(row.revision || 0),
+    role: normalizeMemberRole(row.role),
+    ownerId: String(row.owner_id),
+    ownerName: String(row.owner_name || '').slice(0, 80),
+    inviteStatus: 'pending',
+  }))
+}
+
+export async function acceptBoardInvite(userId: string, boardId: string) {
+  const sql = getDatabase()
+  if (!sql) throw new Error('Database unavailable')
+  await ensureBoardTables(sql)
+
+  const updated = await sql`
+    UPDATE cof_shared_board_members
+    SET invite_status = 'accepted', joined_at = NOW()
+    WHERE board_id = ${boardId}
+      AND user_id = ${userId}
+      AND invite_status = 'pending'
+    RETURNING board_id
+  `
+  if (!updated[0]) throw new Error('Not found')
+
+  const board = await getSharedBoardForUser(boardId, userId)
+  if (!board) throw new Error('Not found')
+  return board
+}
+
+export async function declineBoardInvite(userId: string, boardId: string) {
+  const sql = getDatabase()
+  if (!sql) throw new Error('Database unavailable')
+  await ensureBoardTables(sql)
+
+  const removed = await sql`
+    DELETE FROM cof_shared_board_members
+    WHERE board_id = ${boardId}
+      AND user_id = ${userId}
+      AND invite_status = 'pending'
+    RETURNING board_id
+  `
+  if (!removed[0]) throw new Error('Not found')
 }
 
 export async function getSharedBoardForUser(
@@ -189,6 +297,7 @@ export async function getSharedBoardForUser(
     FROM cof_shared_boards b
     INNER JOIN cof_shared_board_members m
       ON m.board_id = b.id AND m.user_id = ${userId}
+      AND m.invite_status = 'accepted'
     WHERE b.id = ${boardId}
     LIMIT 1
   `
@@ -215,8 +324,6 @@ export async function createSharedBoard(
     edges: board.edges,
     tasks: board.tasks || [],
   })
-  const updatedAt = board.updatedAt || new Date().toISOString()
-
   const inserted = await sql`
     INSERT INTO cof_shared_boards (
       id, owner_id, invite_code, name, icon, marker_color, payload, updated_at
@@ -229,7 +336,7 @@ export async function createSharedBoard(
       ${board.icon},
       ${board.markerColor || '#d6d6d6'},
       ${payload}::jsonb,
-      ${updatedAt}::timestamptz
+      NOW()
     )
     ON CONFLICT (id) DO NOTHING
     RETURNING id
@@ -264,7 +371,8 @@ export async function createSharedBoard(
       icon = ${board.icon},
       marker_color = ${board.markerColor || '#d6d6d6'},
       payload = ${payload}::jsonb,
-      updated_at = ${updatedAt}::timestamptz
+      revision = revision + 1,
+      updated_at = NOW()
     WHERE id = ${board.id} AND owner_id = ${userId}
   `
 
@@ -289,13 +397,10 @@ export async function updateSharedBoardLww(
     throw new Error('Forbidden')
   }
 
-  const clientTime = Date.parse(board.updatedAt || '')
-  const serverTime = Date.parse(current.updatedAt)
-  if (
-    Number.isFinite(serverTime) &&
-    Number.isFinite(clientTime) &&
-    serverTime > clientTime
-  ) {
+  const expectedRevision = Number.isInteger(board.revision)
+    ? Number(board.revision)
+    : current.revision
+  if (expectedRevision !== current.revision) {
     return { ok: false, board: current }
   }
 
@@ -304,18 +409,24 @@ export async function updateSharedBoardLww(
     edges: board.edges,
     tasks: board.tasks || [],
   })
-  const updatedAt = board.updatedAt || new Date().toISOString()
-
-  await sql`
+  const updated = await sql`
     UPDATE cof_shared_boards
     SET
       name = ${board.name},
       icon = ${board.icon},
       marker_color = ${board.markerColor || '#d6d6d6'},
       payload = ${payload}::jsonb,
-      updated_at = ${updatedAt}::timestamptz
-    WHERE id = ${board.id}
+      revision = revision + 1,
+      updated_at = NOW()
+    WHERE id = ${board.id} AND revision = ${expectedRevision}
+    RETURNING id
   `
+
+  if (!updated[0]) {
+    const latest = await getSharedBoardForUser(board.id, userId)
+    if (!latest) throw new Error('Board missing after conflict')
+    return { ok: false, board: latest }
+  }
 
   const next = await getSharedBoardForUser(board.id, userId)
   if (!next) throw new Error('Board missing after update')
@@ -345,7 +456,12 @@ export async function joinSharedBoardByCode(
   await sql`
     INSERT INTO cof_shared_board_members (board_id, user_id, role)
     VALUES (${boardId}, ${userId}, 'member')
-    ON CONFLICT (board_id, user_id) DO NOTHING
+    ON CONFLICT (board_id, user_id) DO UPDATE
+    SET invite_status = 'accepted',
+        role = CASE
+          WHEN cof_shared_board_members.role = 'owner' THEN 'owner'
+          ELSE 'editor'
+        END
   `
 
   const joined = await getSharedBoardForUser(boardId, userId)
@@ -404,6 +520,7 @@ export function toClientBoardDoc(record: SharedBoardRecord): BoardDoc {
     edges: record.edges || [],
     tasks: (record.tasks as BoardDoc['tasks']) || [],
     updatedAt: record.updatedAt,
+    revision: record.revision,
     shared: true,
     inviteCode: record.role === 'owner' ? record.inviteCode : undefined,
     role: record.role || 'member',

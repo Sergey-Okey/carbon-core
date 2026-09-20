@@ -52,10 +52,12 @@ export async function ensureAllSchemas() {
         board_id TEXT NOT NULL REFERENCES cof_shared_boards(id) ON DELETE CASCADE,
         user_id TEXT NOT NULL,
         role TEXT NOT NULL DEFAULT 'member',
+        invite_status TEXT NOT NULL DEFAULT 'accepted',
         joined_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         PRIMARY KEY (board_id, user_id)
       )
     `
+    await sql`ALTER TABLE cof_shared_board_members ADD COLUMN IF NOT EXISTS invite_status TEXT NOT NULL DEFAULT 'accepted'`
 
     await sql`
       CREATE INDEX IF NOT EXISTS cof_shared_board_members_user_idx

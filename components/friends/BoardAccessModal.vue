@@ -98,7 +98,7 @@ import type { SharedBoardMember } from '~/composables/useSharedBoardSync'
 const props = defineProps<{
   boardId: string
   inviteCode?: string
-  role?: 'owner' | 'member'
+  role?: 'owner'
 }>()
 
 const emit = defineEmits<{

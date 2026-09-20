@@ -24,7 +24,7 @@ export function buildClientAiSnapshot(input: {
     id: string
     name: string
     shared: boolean
-    role?: 'owner' | 'member'
+    role?: 'owner' | 'editor'
     writable: boolean
   }
 }): AiContext {
