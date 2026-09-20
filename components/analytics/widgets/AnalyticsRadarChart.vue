@@ -5,71 +5,24 @@
       <span>{{ emptyHint }}</span>
     </div>
     <template v-else>
-      <svg class="radar__svg" viewBox="0 0 280 280" role="img" :aria-label="ariaLabel">
-        <polygon
-          v-for="(grid, index) in grids"
-          :key="`g-${index}`"
-          class="radar__grid"
-          :points="grid"
+      <ClientOnly>
+        <VChart
+          class="radar__chart"
+          :option="chartOption"
+          autoresize
+          role="img"
+          :aria-label="ariaLabel"
         />
-        <line
-          v-for="axis in axes"
-          :key="axis.key"
-          class="radar__axis"
-          x1="140"
-          y1="140"
-          :x2="axis.x"
-          :y2="axis.y"
-        />
-        <polygon class="radar__fill" :points="polygon" />
-        <polyline class="radar__stroke" :points="polygon" />
-        <g
-          v-for="point in points"
-          :key="point.key"
-          @pointerenter="active = point.key"
-          @pointerleave="active = null"
-        >
-          <circle
-            class="radar__dot"
-            :class="{ hot: active === point.key }"
-            :cx="point.x"
-            :cy="point.y"
-            r="4"
-          />
-        </g>
-        <text
-          v-for="label in labels"
-          :key="label.key"
-          class="radar__label"
-          :class="{ hot: active === label.key }"
-          :x="label.x"
-          :y="label.y"
-          text-anchor="middle"
-          dominant-baseline="middle"
-          @pointerenter="active = label.key"
-          @pointerleave="active = null"
-        >
-          {{ label.text }}
-        </text>
-        <g v-if="activePoint" class="radar__tooltip">
-          <rect
-            :x="activePoint.x - 18"
-            :y="activePoint.y - 26"
-            width="36"
-            height="18"
-            rx="5"
-          />
-          <text :x="activePoint.x" :y="activePoint.y - 13" text-anchor="middle">
-            {{ activePoint.value }}%
-          </text>
-        </g>
-      </svg>
+      </ClientOnly>
       <p class="radar__avg">Среднее: {{ average }}</p>
     </template>
   </div>
 </template>
 
 <script setup lang="ts">
+import VChart from 'vue-echarts'
+import { useEchartsTheme, type AppChartOption } from '~/composables/useEchartsTheme'
+
 export type RadarItem = {
   key: string
   label: string
@@ -92,16 +45,7 @@ const props = withDefaults(
   }
 )
 
-const active = ref<string | null>(null)
-const cx = 140
-const cy = 140
-const maxR = 102
-
-function polar(index: number, total: number, r: number) {
-  const angle = (360 / total) * index - 90
-  const rad = (angle * Math.PI) / 180
-  return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) }
-}
+const theme = useEchartsTheme()
 
 const average = computed(() => {
   if (!props.items.length) return 0
@@ -110,43 +54,65 @@ const average = computed(() => {
   )
 })
 
-const grids = computed(() =>
-  [0.25, 0.5, 0.75, 1].map((ratio) => {
-    const n = props.items.length || 5
-    return Array.from({ length: n }, (_, i) => {
-      const p = polar(i, n, maxR * ratio)
-      return `${p.x},${p.y}`
-    }).join(' ')
-  })
-)
+const chartOption = computed<AppChartOption>(() => {
+  const t = theme.value
+  const indicators = props.items.map((item) => ({
+    name: item.label,
+    max: 100,
+  }))
+  const values = props.items.map((item) => Math.min(100, Math.max(0, item.value)))
 
-const axes = computed(() => {
-  const n = props.items.length || 5
-  return props.items.map((item, index) => {
-    const p = polar(index, n, maxR)
-    return { key: item.key, x: p.x, y: p.y }
-  })
-})
-
-const points = computed(() => {
-  const n = props.items.length || 5
-  return props.items.map((item, index) => {
-    const r = (Math.min(100, Math.max(0, item.value)) / 100) * maxR
-    const p = polar(index, n, r)
-    return { key: item.key, x: p.x, y: p.y, value: item.value }
-  })
-})
-
-const polygon = computed(() => points.value.map((p) => `${p.x},${p.y}`).join(' '))
-
-const activePoint = computed(() => points.value.find((p) => p.key === active.value) ?? null)
-
-const labels = computed(() => {
-  const n = props.items.length || 5
-  return props.items.map((item, index) => {
-    const p = polar(index, n, maxR + 22)
-    return { key: item.key, text: item.label, x: p.x, y: p.y }
-  })
+  return {
+    animationDuration: t.animationDuration,
+    animationEasing: t.animationEasing,
+    tooltip: {
+      trigger: 'item',
+      backgroundColor: t.surface,
+      borderColor: t.border,
+      borderWidth: 1,
+      textStyle: { color: t.text, fontSize: 12 },
+      extraCssText: 'border-radius: 10px; box-shadow: none;',
+    },
+    radar: {
+      indicator: indicators,
+      center: ['50%', '52%'],
+      radius: '68%',
+      axisName: {
+        color: t.muted,
+        fontSize: 11,
+      },
+      splitLine: {
+        lineStyle: { color: t.border },
+      },
+      splitArea: {
+        show: true,
+        areaStyle: {
+          color: [t.bg, t.surface],
+        },
+      },
+      axisLine: {
+        lineStyle: { color: t.border },
+      },
+    },
+    series: [
+      {
+        type: 'radar',
+        data: [
+          {
+            value: values,
+            name: 'Баланс',
+            areaStyle: {
+              color: t.accent,
+              opacity: 0.28,
+            },
+            lineStyle: { color: t.accent, width: 2 },
+            itemStyle: { color: t.accent },
+            symbolSize: 6,
+          },
+        ],
+      },
+    ],
+  }
 })
 </script>
 
@@ -167,10 +133,12 @@ const labels = computed(() => {
   place-content: center;
   gap: var(--space-1);
   flex: 1;
+  min-height: 0;
   text-align: center;
 
   p {
     margin: 0;
+    color: var(--color-text-primary);
     font-size: var(--text-sm);
     font-weight: var(--weight-semibold);
   }
@@ -181,123 +149,15 @@ const labels = computed(() => {
   }
 }
 
-.radar__svg {
-  width: min(100%, 340px);
-  max-height: 100%;
-  height: 100%;
-  overflow: visible;
-  flex: 1 1 auto;
-}
-
-.radar__grid {
-  fill: none;
-  stroke: color-mix(in srgb, var(--color-text-primary) 10%, transparent);
-  stroke-width: 1;
-}
-
-.radar__axis {
-  stroke: color-mix(in srgb, var(--color-text-primary) 12%, transparent);
-  stroke-width: 1;
-}
-
-.radar__fill {
-  fill: color-mix(in srgb, var(--accent) 16%, transparent);
-  opacity: 0;
-  animation: radar-fill-in 0.7s ease 0.25s both;
-}
-
-.radar__stroke {
-  fill: none;
-  stroke: var(--accent);
-  stroke-width: 2;
-  stroke-linejoin: round;
-  stroke-dasharray: 800;
-  stroke-dashoffset: 800;
-  animation: radar-draw 0.9s cubic-bezier(0.4, 0, 0.2, 1) both;
-}
-
-@keyframes radar-draw {
-  to {
-    stroke-dashoffset: 0;
-  }
-}
-
-@keyframes radar-fill-in {
-  to {
-    opacity: 1;
-  }
-}
-
-.radar__dot {
-  fill: var(--accent);
-  stroke: var(--color-surface-1);
-  stroke-width: 2;
-  transition: r var(--transition-standard);
-
-  &.hot {
-    r: 5.5;
-  }
-}
-
-.radar__label {
-  fill: var(--color-text-muted);
-  font-size: var(--text-xs);
-  font-weight: 600;
-  cursor: pointer;
-  transition: fill var(--transition-standard);
-
-  &.hot {
-    fill: var(--accent);
-  }
-}
-
-.radar__tooltip {
-  pointer-events: none;
-
-  rect {
-    fill: var(--color-surface-1);
-    stroke: color-mix(in srgb, var(--color-text-primary) 12%, transparent);
-    stroke-width: 1;
-  }
-
-  text {
-    fill: var(--accent);
-    font-size: var(--text-2xs);
-    font-weight: 700;
-    text-anchor: middle;
-    font-variant-numeric: tabular-nums;
-  }
+.radar__chart {
+  width: 100%;
+  flex: 1;
+  min-height: 200px;
 }
 
 .radar__avg {
   margin: 0;
-  color: var(--color-text-primary);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
-  font-variant-numeric: tabular-nums;
-}
-
-@media (max-width: 767px) {
-  .radar__svg {
-    max-width: 260px;
-  }
-
-  .radar__label {
-    font-size: var(--text-xs);
-  }
-
-  .radar__avg {
-    font-size: var(--text-xs);
-  }
-}
-
-@media (max-width: 420px) {
-  .radar__svg {
-    max-width: 220px;
-  }
-
-  .radar__label {
-    font-size: var(--text-2xs);
-  }
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
 }
 </style>

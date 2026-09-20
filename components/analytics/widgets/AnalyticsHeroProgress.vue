@@ -6,7 +6,7 @@
     </div>
     <template v-else>
       <div class="hero__value">
-        <strong>{{ value }}</strong>
+        <strong>{{ displayValue }}</strong>
         <span>{{ unit }}</span>
       </div>
 
@@ -78,6 +78,18 @@ const props = withDefaults(
 const hoverTick = ref<number | null>(null)
 const hoverMetric = ref<string | null>(null)
 const clamped = computed(() => Math.min(100, Math.max(0, props.progress)))
+
+const numericValue = computed(() => {
+  const n = typeof props.value === 'number' ? props.value : Number(props.value)
+  return Number.isFinite(n) ? n : 0
+})
+const isNumericValue = computed(
+  () => typeof props.value === 'number' || /^-?\d+(\.\d+)?$/.test(String(props.value).trim())
+)
+const counted = useCountUp(numericValue)
+const displayValue = computed(() =>
+  isNumericValue.value ? counted.value : props.value
+)
 const activeTicks = computed(() => Math.round((clamped.value / 100) * props.ticks))
 
 const hoverDetail = computed(() => {

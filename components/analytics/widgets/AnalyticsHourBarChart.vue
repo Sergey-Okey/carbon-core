@@ -5,29 +5,24 @@
       <span>{{ emptyHint }}</span>
     </div>
     <template v-else>
-      <div class="hour-bars__chart" role="img" :aria-label="ariaLabel">
-        <div
-          v-for="(item, index) in items"
-          :key="item.key"
-          class="bar"
-          :class="{ hot: active === item.key }"
-          :style="{ '--i': index }"
-          @pointerenter="active = item.key"
-          @pointerleave="active = null"
-        >
-          <span class="bar__value">{{ item.value }}</span>
-          <span class="bar__track">
-            <span class="bar__fill" :style="{ height: `${item.percent}%` }" />
-          </span>
-          <span class="bar__label">{{ item.label }}</span>
-        </div>
-      </div>
+      <ClientOnly>
+        <VChart
+          class="hour-bars__chart"
+          :option="chartOption"
+          autoresize
+          role="img"
+          :aria-label="ariaLabel"
+        />
+      </ClientOnly>
       <p class="hour-bars__hint">Пик активности: <strong>{{ topLabel }}</strong></p>
     </template>
   </div>
 </template>
 
 <script setup lang="ts">
+import VChart from 'vue-echarts'
+import { useEchartsTheme, type AppChartOption } from '~/composables/useEchartsTheme'
+
 export type HourBarItem = {
   key: string
   label: string
@@ -51,11 +46,58 @@ const props = withDefaults(
   }
 )
 
-const active = ref<string | null>(null)
+const theme = useEchartsTheme()
 
 const topLabel = computed(() => {
   if (!props.items.length) return '—'
   return [...props.items].sort((a, b) => b.value - a.value)[0].label
+})
+
+const chartOption = computed<AppChartOption>(() => {
+  const t = theme.value
+  return {
+    animationDuration: t.animationDuration,
+    animationEasing: t.animationEasing,
+    grid: { left: 8, right: 8, top: 28, bottom: 28 },
+    tooltip: {
+      ...t.tooltip,
+      trigger: 'axis',
+    },
+    xAxis: {
+      type: 'category',
+      data: props.items.map((item) => item.label),
+      ...t.axis,
+      splitLine: { show: false },
+    },
+    yAxis: {
+      type: 'value',
+      minInterval: 1,
+      ...t.axis,
+      axisLine: { show: false },
+      splitLine: { show: false },
+      axisLabel: { show: false },
+    },
+    series: [
+      {
+        type: 'bar',
+        data: props.items.map((item) => item.value),
+        barMaxWidth: 22,
+        itemStyle: {
+          color: t.accent,
+          borderRadius: [6, 6, 2, 2],
+        },
+        label: {
+          show: true,
+          position: 'top',
+          color: t.muted,
+          fontSize: 10,
+        },
+        emphasis: {
+          itemStyle: { color: t.text },
+        },
+      },
+    ],
+  }
 })
 </script>
 
@@ -90,113 +132,19 @@ const topLabel = computed(() => {
 }
 
 .hour-bars__chart {
-  display: grid;
-  grid-auto-columns: minmax(0, 1fr);
-  grid-auto-flow: column;
-  align-items: end;
-  gap: var(--space-2);
   flex: 1;
-  min-height: 0;
-}
-
-.bar {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  justify-items: center;
-  gap: var(--space-1);
-  height: 100%;
-  min-width: 0;
-  cursor: default;
-}
-
-.bar__value {
-  color: var(--color-text-muted);
-  font-size: var(--text-2xs);
-  font-weight: var(--weight-semibold);
-  font-variant-numeric: tabular-nums;
-  opacity: 0;
-  transition: opacity var(--transition-standard);
-}
-
-.bar.hot .bar__value {
-  opacity: 1;
-  color: var(--color-text-primary);
-}
-
-.bar__track {
-  display: flex;
-  align-items: end;
   width: 100%;
-  height: 100%;
-  min-height: 0;
-  border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--color-text-primary) 6%, transparent);
-  overflow: hidden;
-}
-
-.bar__fill {
-  display: block;
-  width: 100%;
-  min-height: var(--space-1);
-  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
-  background: color-mix(in srgb, var(--accent) 55%, transparent);
-  transform-origin: bottom center;
-  transition:
-    height 0.55s cubic-bezier(0.16, 1, 0.3, 1),
-    background var(--transition-standard);
-  animation: hour-bar-rise 0.7s cubic-bezier(0.16, 1, 0.3, 1) both;
-  animation-delay: calc(var(--i, 0) * 45ms);
-}
-
-@keyframes hour-bar-rise {
-  from {
-    transform: scaleY(0);
-  }
-  to {
-    transform: scaleY(1);
-  }
-}
-
-.bar.hot .bar__fill {
-  background: var(--accent);
-}
-
-.bar__label {
-  color: var(--color-text-muted);
-  font-size: var(--text-2xs);
-  font-weight: var(--weight-medium);
-  white-space: nowrap;
+  min-height: 160px;
 }
 
 .hour-bars__hint {
   margin: 0;
-  color: var(--color-text-secondary);
+  color: var(--color-text-muted);
   font-size: var(--text-xs);
 
   strong {
     color: var(--color-text-primary);
     font-weight: var(--weight-semibold);
-  }
-}
-
-@media (max-width: 767px) {
-  .hour-bars__chart {
-    gap: var(--space-1);
-    overflow-x: auto;
-    overflow-y: hidden;
-    padding-bottom: var(--space-1);
-    grid-auto-columns: minmax(36px, 1fr);
-  }
-
-  .bar__value,
-  .bar__label {
-    font-size: var(--text-xs);
-  }
-}
-
-@media (max-width: 420px) {
-  .hour-bars__chart {
-    grid-auto-columns: minmax(var(--space-10), 1fr);
   }
 }
 </style>

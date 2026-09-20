@@ -1,0 +1,41 @@
+---
+description: Charts and analytics widgets — one library, token shell, light motion
+globs: components/analytics/**/*.{vue,ts}, components/focus/**/*.{vue,ts}, composables/useEcharts*.ts, utils/countUp.ts
+alwaysApply: false
+---
+
+# Charts & widgets
+
+## Одна библиотека
+- Только **Apache ECharts** через `vue-echarts` (+ tree-shake `echarts/core`).
+- Не ставить Chart.js / UnoVis / вторую chart-либу рядом.
+- Общая тема и регистрация серий — в `composables/useEchartsTheme.ts` / тонкой обёртке. Виджеты не дублируют palette.
+
+## Под shell, не наоборот
+- Внешний вид задаёт `AnalyticsWidgetShell` + токены (`--color-*`, `--space-*`, `--radius-*`, `--text-*`).
+- Не менять padding/radius shell под дефолты ECharts.
+- Фон графика прозрачный. Оси, сетка, тултип — из CSS-переменных (через `useEchartsTheme`).
+- Кастомные SVG-виджеты (heatmap, hologram) можно оставить, если ECharts не даёт выигрыша. Не смешивать две реализации одного типа без причины.
+
+## Типы
+| Нужно | ECharts series |
+|---|---|
+| Линия / area | `line` (+ `areaStyle`) |
+| Бары | `bar` |
+| Radar | `radar` |
+| Gauge / кольцо | `gauge` или `pie` (donut) |
+| Категории / теги | `pie` / `bar` |
+
+## Анимация и числа
+- Микроанимации карточек: уже есть `@vueuse/motion` на shell. Не анимировать всё подряд — появление + hover.
+- Count-up: лёгкий util (`utils/countUp.ts` / composable), без отдельной либы.
+- ECharts animation: короткая (`animationDuration` ~300–500), без bounce/elastic.
+
+## Иконки
+- Только Phosphor / Lucide, уже в проекте. Не трогать набор.
+
+## Запрещено
+- Vuetify / MUI / любой UI-kit вокруг виджета.
+- Две chart-библиотеки в bundle.
+- Hard-coded hex в опциях графика, если есть токен.
+- Ломать empty-state и a11y (`role="img"`, aria-label) существующих виджетов.
