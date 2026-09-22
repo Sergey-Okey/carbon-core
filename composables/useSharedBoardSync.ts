@@ -51,6 +51,9 @@ type BoardSyncState = {
   inFlight: boolean
   queued: boolean
   conflictRetries: number
+  failureRetries: number
+  retryTimer: ReturnType<typeof setTimeout> | null
+  nextRetryAt: number
 }
 
 const sharedSummaries = ref<SharedBoardSummary[]>([])
@@ -171,7 +174,16 @@ export function useSharedBoardSync() {
   function syncState(boardId: string) {
     let state = boardSyncStates.get(boardId)
     if (!state) {
-      state = { dirty: false, generation: 0, inFlight: false, queued: false, conflictRetries: 0 }
+      state = {
+        dirty: false,
+        generation: 0,
+        inFlight: false,
+        queued: false,
+        conflictRetries: 0,
+        failureRetries: 0,
+        retryTimer: null,
+        nextRetryAt: 0,
+      }
       boardSyncStates.set(boardId, state)
     }
     return state
@@ -182,6 +194,12 @@ export function useSharedBoardSync() {
     state.dirty = true
     state.generation += 1
     state.conflictRetries = 0
+    state.failureRetries = 0
+    state.nextRetryAt = 0
+    if (state.retryTimer) {
+      clearTimeout(state.retryTimer)
+      state.retryTimer = null
+    }
   }
 
   function applyRemoteQuietly(board: BoardDoc, opts?: { force?: boolean }) {
@@ -558,6 +576,7 @@ export function useSharedBoardSync() {
   async function pushSharedBoard(boardId: string) {
     if (!canUseSharedBoards()) return
     const state = syncState(boardId)
+    if (state.nextRetryAt > Date.now()) return
     if (state.inFlight) {
       state.queued = true
       return
@@ -596,6 +615,8 @@ export function useSharedBoardSync() {
         ignorePush = false
       }
       state.conflictRetries = 0
+      state.failureRetries = 0
+      state.nextRetryAt = 0
       if (state.generation === generation) state.dirty = false
     } catch (error) {
       const err = error as {
@@ -622,7 +643,30 @@ export function useSharedBoardSync() {
           warning(`Доска "${board.name}" часто меняется. Ваши изменения останутся локально до следующей попытки.`)
         }
       } else {
-        notifyError('Не удалось сохранить изменения общей доски')
+        state.dirty = true
+        state.failureRetries += 1
+        const status = Number(
+          err.statusCode ||
+            (err as { status?: number }).status ||
+            (err.data as { statusCode?: number } | undefined)?.statusCode ||
+            0
+        )
+        const retryDelay = Math.min(30_000, 1_000 * 2 ** Math.min(state.failureRetries - 1, 5))
+        state.nextRetryAt = Date.now() + retryDelay
+        if (status === 401 || status === 403 || status === 404) {
+          notifyError(
+            status === 401
+              ? 'Сессия закончилась. Войдите снова, чтобы сохранить доску.'
+              : 'У вас больше нет доступа к этой общей доске.'
+          )
+        }
+        if (!state.retryTimer) {
+          state.retryTimer = setTimeout(() => {
+            state.retryTimer = null
+            state.nextRetryAt = 0
+            void pushSharedBoard(boardId)
+          }, retryDelay)
+        }
       }
     } finally {
       state.inFlight = false
@@ -1100,6 +1144,9 @@ export function useSharedBoardSync() {
     latestCursor = null
     presenceUsers.value = []
     seenMemberBoardIds.clear()
+    for (const state of boardSyncStates.values()) {
+      if (state.retryTimer) clearTimeout(state.retryTimer)
+    }
     boardSyncStates.clear()
     unsubscribers.splice(0).forEach((unsubscribe) => unsubscribe())
   }
