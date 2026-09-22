@@ -1,4 +1,4 @@
-import type { AiActResponse, AiContext, AiOperation } from '../../types/ai.types.ts'
+import type { AiActResponse, AiBoardIcon, AiContext, AiOperation } from '../../types/ai.types.ts'
 import type { TaskType } from '../../types/task.types.ts'
 import { parseAiResponse, remainingSlots } from './operations.ts'
 
@@ -12,7 +12,7 @@ type LocalIntent =
   | { kind: 'delete'; query: string }
   | { kind: 'theme'; mode: 'dark' | 'light' }
   | { kind: 'planExisting' }
-  | { kind: 'decompose'; title: string }
+  | { kind: 'decompose'; title: string; separateBoard?: boolean }
 
 function normalize(text: string) {
   return text.toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').trim()
@@ -34,7 +34,9 @@ function stripCommands(text: string) {
       ''
     )
     .replace(/^(задачу|задача|привычку|привычка|ветку|ветка|цель|этап)\s+/i, '')
+    .replace(/^(отдельную|новую)\s+доску\s+(для|под)\s+/i, '')
     .replace(/\s+(на этапы и задачи|на этапы|и задачи|на доске|пожалуйста|текущие цели|текущие цель)$/i, '')
+    .replace(/\s+и\s+разложи(?:\s+цель)?$/i, '')
     .replace(/\s+(в архив|в запас|на потом)$/i, '')
     .replace(/\s+на (день|неделю|месяц|год)$/i, '')
     .replace(/[?.!]+$/g, '')
@@ -43,6 +45,7 @@ function stripCommands(text: string) {
 
 function pickIcon(title: string) {
   const text = normalize(title)
+  if (/переезд|жилье|квартир/.test(text)) return 'home'
   if (/спорт|зал|бег|тренир|тело|фитнес|йога|зарядк/.test(text)) return 'dumbbell'
   if (/книг|чит|учеб|курс|язык|мозг/.test(text)) return 'book-open'
   if (/канал|контент|блог|youtube|видео|бренд/.test(text)) return 'rocket'
@@ -178,9 +181,14 @@ export function detectIntent(request: string): LocalIntent {
 
   if (
     /разлож|спланир|запланир|на этапы|построй план|цель:/.test(text) ||
+    /(?:создай|сделай|нужна)\s+(?:отдельн|нов).*(?:доск|пространств)/.test(text) ||
     (/(создай|добавь)/.test(text) && /ветк|проект/.test(text))
   ) {
-    return { kind: 'decompose', title: stripCommands(request) || 'Новая цель' }
+    return {
+      kind: 'decompose',
+      title: stripCommands(request) || 'Новая цель',
+      separateBoard: /отдельн.*доск|нов.*доск|пространств/.test(text),
+    }
   }
 
   if (/^(добавь|создай|поставь)\s+/.test(text)) {
@@ -237,7 +245,11 @@ function inspect(context: AiContext): { message: string; operations: AiOperation
   return { message: parts.join('\n'), operations: [] }
 }
 
-function planGoal(title: string, context: AiContext): { message: string; operations: AiOperation[] } {
+function planGoal(
+  title: string,
+  context: AiContext,
+  separateBoard = false
+): { message: string; operations: AiOperation[] } {
   const existing = findBranch(context, title)
   if (existing) {
     return {
@@ -246,37 +258,50 @@ function planGoal(title: string, context: AiContext): { message: string; operati
     }
   }
 
-  const operations: AiOperation[] = [
-    {
+  const operations: AiOperation[] = []
+  if (separateBoard) {
+    operations.push({
+      op: 'createBoard',
+      ref: '$board1',
+      name: title.slice(0, 48),
+      icon: pickIcon(title) as AiBoardIcon,
+      markerColor: pickColor(title),
+    })
+  }
+  const isMove = /переезд|жилье|квартир/.test(normalize(title))
+  const milestonePlan = isMove
+    ? [
+        ['Планирование и бюджет', 'Определить сроки, бюджет и порядок действий', 'map', '#3b82f6'],
+        ['Оформление документов', 'Проверить договоры, справки и обязательные документы', 'folder-kanban', '#8b5cf6'],
+        ['Поиск жилья', 'Сравнить варианты, условия и выбрать подходящее жильё', 'home', '#22c55e'],
+        ['Перемещение', 'Организовать вещи, транспорт и день переезда', 'plane', '#f97316'],
+        ['Адаптация', 'Наладить быт и ритм после переезда', 'heart', '#14b8a6'],
+      ] as const
+    : [
+        ['Старт', 'Собрать базу и первый видимый результат', 'target', '#3b82f6'],
+        ['Основной ход', 'Регулярная работа и рост', 'rocket', '#8b5cf6'],
+        ['Закрепление', 'Стабильный ритм и проверка результата', 'trophy', '#22c55e'],
+      ] as const
+
+  operations.push({
       op: 'createBranch',
       ref: '$b1',
       displayName: title.slice(0, 80),
       description: `План цели «${title}»`,
       icon: pickIcon(title),
       markerColor: pickColor(title),
-    },
-    {
+  })
+  milestonePlan.forEach(([name, description, icon, markerColor], index) => {
+    operations.push({
       op: 'createMilestone',
-      ref: '$m1',
-      name: 'Старт',
-      description: 'Собрать базу и первый видимый результат',
-      branchId: '$b1',
-    },
-    {
-      op: 'createMilestone',
-      ref: '$m2',
-      name: 'Основной ход',
-      description: 'Регулярная работа и рост',
-      sourceId: '$m1',
-    },
-    {
-      op: 'createMilestone',
-      ref: '$m3',
-      name: 'Закрепление',
-      description: 'Стабильный ритм и проверка результата',
-      sourceId: '$m2',
-    },
-  ]
+      ref: `$m${index + 1}`,
+      name,
+      description,
+      icon: icon as AiBoardIcon,
+      markerColor,
+      ...(index === 0 ? { branchId: '$b1' } : { sourceId: `$m${index}` }),
+    })
+  })
 
   const daySlots = takeSlots(context, 'TASK_DAY', 1)
   const weekSlots = takeSlots(context, 'TASK_WEEK', 1)
@@ -316,6 +341,31 @@ function planGoal(title: string, context: AiContext): { message: string; operati
     })
   }
 
+  if (isMove) {
+    operations.push(
+      {
+        op: 'createTask',
+        ref: '$t4',
+        title: 'Организовать транспорт и упаковку вещей',
+        description: 'Забронировать транспорт, собрать коробки и подготовить вещи к перемещению.',
+        type: 'TASK_MONTH',
+        milestoneId: '$m4',
+        branchId: '$b1',
+        archived: true,
+      },
+      {
+        op: 'createTask',
+        ref: '$t5',
+        title: 'Составить план адаптации на новом месте',
+        description: 'Продумать бытовые задачи, маршруты и первый спокойный ритм после переезда.',
+        type: 'TASK_MONTH',
+        milestoneId: '$m5',
+        branchId: '$b1',
+        archived: true,
+      }
+    )
+  }
+
   operations.push({
     op: 'createTask',
     ref: '$h1',
@@ -333,7 +383,7 @@ function planGoal(title: string, context: AiContext): { message: string; operati
         ? 'задачи'
         : 'задач'
   return {
-    message: `Разложил «${title}» на ветку и этапы «Старт», «Основной ход» и «Закрепление» — плюс ${created} ${taskWord}.`,
+    message: `${separateBoard ? `Создал отдельную доску «${title}». ` : ''}Разложил «${title}» на ветку и этапы ${milestonePlan.map(([name]) => `«${name}»`).join(', ')} — плюс ${created} ${taskWord}.`,
     operations,
   }
 }
@@ -483,5 +533,5 @@ export function runLocalAgent(request: string, context: AiContext): AiActRespons
     })
   }
   if (intent.kind === 'planExisting') return parseAiResponse(planExisting(context))
-  return parseAiResponse(planGoal(intent.title, context))
+  return parseAiResponse(planGoal(intent.title, context, intent.separateBoard))
 }

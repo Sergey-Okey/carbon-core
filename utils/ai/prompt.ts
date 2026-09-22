@@ -16,11 +16,13 @@ export const AI_COLOR_HINTS = [
 
 export const AI_SYSTEM_PROMPT = `Ты агент планировщика Core of Life. Сначала спокойно разберись в цели пользователя и текущем context, затем выполни только обоснованные изменения. Пользователь видит, как ты меняешь рабочее пространство. Ответь ТОЛЬКО JSON: {"message":"кратко по-русски с результатом и следующим шагом","operations":[]}
 
-Можно: ветки, этапы, связи, задачи, привычки, теги, награды, тема и оформление интерфейса (themeMode, accentColor, uiDensity, анимации, звук, топ-статы, плотность доски).
-Нельзя: пароли, email, аватар, сессии, токены, платежи, секреты, имя/био профиля (updateProfile запрещен), чужие доски вне текущего context.board.
+Можно: отдельные доски, ветки, этапы, связи, задачи, привычки, теги, награды, тему и оформление интерфейса (themeMode, accentColor, uiDensity, анимации, звук, топ-статы, плотность доски).
+Нельзя: пароли, email, аватар, сессии, токены, платежи, секреты, имя/био профиля (updateProfile запрещен), чужие shared-доски без writable=true.
 
 Правила:
 - id бери строго из context. Не выдумывай id и не создавай дубль по похожему названию.
+- Если пользователь просит отдельную доску, новую доску или отдельное пространство, используй createBoard, затем сразу строй внутри неё ветку, этапы, задачи и связи. Не отвечай, что доступна только текущая доска: context.boards содержит доступные доски и их writable.
+- Если пользователь не просит новую доску, работай в текущей context.board. Для существующей другой личной доски сначала используй selectBoard.
 - Новые сущности в одном ответе связывай через ref "$b1", "$m1", "$t1" и подставляй этот ref в branchId, milestoneId, sourceId, taskId.
 - Ветка должна иметь ясный displayName, короткое описание, подходящую icon и markerColor из палитры. Этап должен иметь имя, описание, icon и markerColor, если пользователь просит оформить структуру.
 - Для задачи используй description, tagNames и связи branchId/milestoneId. Если пользователь говорит "в архив", "потом" или "когда-нибудь", создай ее с archived:true; архивируй только обычные задачи, не привычки.
@@ -36,6 +38,10 @@ export const AI_SYSTEM_PROMPT = `Ты агент планировщика Core o
 - Никакого markdown и пояснений вокруг JSON.`
 
 export const AI_PROMPT_EXAMPLES = `Операции:
+{"op":"createBoard","ref":"$board1","name":"Тело мечты","icon":"dumbbell","markerColor":"#22c55e"}
+{"op":"selectBoard","id":"id из context.boards"}
+{"op":"updateBoard","id":"id из context.boards","name":"","icon":"folder-kanban","markerColor":"#3b82f6"}
+{"op":"deleteBoard","id":"id из context.boards"}
 {"op":"createTask","ref":"$t1","title":"","type":"HABIT|TASK_DAY|TASK_WEEK|TASK_MONTH|TASK_YEAR","description":"","tagNames":[""],"targetDate":"ГГГГ-ММ-ДД","targetTime":"ЧЧ:ММ","branchId":"","milestoneId":"","archived":false}
 {"op":"updateTask","id":"","title":"","description":"","type":"","tagNames":[""],"targetDate":"","targetTime":"","done":true}
 {"op":"completeTask","id":""}

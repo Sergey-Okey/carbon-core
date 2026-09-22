@@ -165,6 +165,29 @@ test('local agent plans, briefs, and adds habits without a cloud model', () => {
   assert.match(duplicate.message, /уже есть/)
 })
 
+test('local agent creates a separate board before planning a move', () => {
+  const context = buildAiContext({
+    today: '2026-09-22',
+    board: { id: 'current', name: 'Текущая', shared: false, writable: true },
+    boards: [
+      {
+        id: 'current',
+        name: 'Текущая',
+        icon: 'folder-kanban',
+        shared: false,
+        writable: true,
+        branchCount: 0,
+      },
+    ],
+  })
+  const planned = runLocalAgent('Создай отдельную доску для переезда', context)
+  assert.equal(planned.operations[0]?.op, 'createBoard')
+  assert.equal(planned.operations[1]?.op, 'createBranch')
+  assert.equal(planned.operations.filter((item) => item.op === 'createMilestone').length, 5)
+  assert.match(planned.message, /отдельную доску/i)
+  assert.match(planned.message, /Оформление документов/)
+})
+
 test('AI parser extracts JSON from model text and compact context drops bulky fields', () => {
   const fenced = extractJsonObject('Sure.\n```json\n{"message":"Ок","operations":[]}\n```')
   assert.equal(fenced?.message, 'Ок')
