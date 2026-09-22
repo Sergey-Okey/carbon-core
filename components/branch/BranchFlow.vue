@@ -1000,6 +1000,7 @@ function alignLayoutSmart() {
 
   syncNodesAndEdges()
   saveToHistory()
+  flushActiveSharedBoard()
   nextTick(() => {
     requestAnimationFrame(() => {
       void fitView({

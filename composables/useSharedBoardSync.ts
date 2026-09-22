@@ -508,6 +508,7 @@ export function useSharedBoardSync() {
         inviteCode: data.board.inviteCode,
         role: 'owner',
         updatedAt: data.board.updatedAt,
+        revision: data.board.revision,
       })
       if (!opts?.silent) success('Доска на сервере. Скопируйте код приглашения')
       return data.board
@@ -606,6 +607,8 @@ export function useSharedBoardSync() {
           ignorePush = false
         }
         warning(`Доска "${board.name}" изменилась у другого участника. Обновите доску перед повторной записью.`)
+      } else {
+        notifyError('Не удалось сохранить изменения общей доски')
       }
     } finally {
       state.inFlight = false
