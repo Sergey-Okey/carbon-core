@@ -28,8 +28,15 @@
             </span>
             <div class="board-access__copy">
               <span>{{ member.name }}</span>
-              <em>{{ member.role === 'owner' ? 'Владелец' : 'Участник' }}</em>
+              <em>{{ roleLabel(member.role) }}</em>
             </div>
+            <AppSelect
+              v-if="isOwner && member.role !== 'owner'"
+              :model-value="member.role"
+              :options="roleOptions"
+              aria-label="Права участника"
+              @update:model-value="changeRole(member, String($event))"
+            />
             <AppButton
               v-if="isOwner && member.role !== 'owner'"
               type="button"
@@ -121,6 +128,19 @@ const inviteCandidates = computed(() =>
   friendsApi.friends.value.filter((item) => !memberIds.value.has(item.user.id))
 )
 
+const roleOptions = [
+  { label: 'Редактор', value: 'editor' },
+  { label: 'Наблюдатель', value: 'viewer' },
+  { label: 'Копия', value: 'copy' },
+]
+
+function roleLabel(role: SharedBoardMember['role']) {
+  if (role === 'owner') return 'Владелец'
+  if (role === 'viewer') return 'Наблюдатель'
+  if (role === 'copy') return 'Копия'
+  return 'Редактор'
+}
+
 function initials(name: string) {
   const parts = name.trim().split(/\s+/)
   return ((parts[0]?.[0] || '') + (parts[1]?.[0] || '')).toUpperCase() || '?'
@@ -151,6 +171,17 @@ async function revoke(member: SharedBoardMember) {
   if (!done) return
   await loadMembers()
   emit('updated')
+}
+
+async function changeRole(member: SharedBoardMember, role: string) {
+  if (member.role === 'owner') return
+  if (role !== 'editor' && role !== 'viewer' && role !== 'copy') return
+  if (role === member.role) return
+  const previous = member.role
+  member.role = role
+  const ok = await sharedSync.updateMemberRole(props.boardId, member.userId, role)
+  if (!ok) member.role = previous
+  else emit('updated')
 }
 
 async function invite(userId: string) {

@@ -92,7 +92,9 @@
               >
                 <span class="board-section__title">{{ section.label }}</span>
                 <span class="board-section__count">{{ section.boards.length }}</span>
-                <ChevronDown :size="16" aria-hidden="true" />
+                <span class="board-section__chevron">
+                  <ChevronDown :size="16" aria-hidden="true" />
+                </span>
               </button>
               <div v-show="section.expanded" class="board-grid">
               <button
@@ -874,31 +876,10 @@ onBeforeUnmount(() => {
 }
 
 .board-section__toggle {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  width: 100%;
-  min-height: var(--space-9);
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--color-text-secondary);
-  text-align: left;
-  cursor: pointer;
-
-  svg {
-    margin-inline-start: auto;
-    transition: transform var(--transition-standard);
-  }
+  @include collapse-toggle;
 
   &[aria-expanded='true'] svg {
     transform: rotate(180deg);
-  }
-
-  &:hover,
-  &:focus-visible {
-    color: var(--color-text-primary);
   }
 }
 
@@ -927,6 +908,15 @@ onBeforeUnmount(() => {
   color: var(--color-text-muted);
   font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
+}
+
+.board-section__chevron {
+  @include collapse-toggle-icon;
+  margin-inline-start: auto;
+
+  svg {
+    transition: transform var(--transition-standard);
+  }
 }
 
 .board-grid {

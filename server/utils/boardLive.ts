@@ -15,6 +15,7 @@ export type BoardLiveMessage =
   | BoardLiveCursor
   | { type: 'board'; actorId: string; board: BoardDoc }
   | { type: 'revoked'; userId: string; boardId: string; boardName: string }
+  | { type: 'role_changed'; userId: string; boardId: string; role: 'editor' | 'viewer' | 'copy' }
   | { type: 'closed'; boardId: string; boardName: string }
 
 type BoardLiveListener = (message: BoardLiveMessage) => void

@@ -117,6 +117,35 @@ export async function removeBoardMember(
   }
 }
 
+export async function updateBoardMemberRole(
+  ownerId: string,
+  boardId: string,
+  memberId: string,
+  role: 'editor' | 'viewer' | 'copy'
+) {
+  if (!isValidUserIdParam(boardId) || !isValidUserIdParam(memberId)) {
+    throw new TypeError('Invalid id')
+  }
+  if (memberId === ownerId) throw new Error('Self')
+
+  const sql = getDatabase()
+  if (!sql) throw new Error('Database unavailable')
+  const board = await getSharedBoardForUser(boardId, ownerId)
+  if (!board || board.role !== 'owner') throw new Error('Forbidden')
+
+  const updated = await sql`
+    UPDATE cof_shared_board_members
+    SET role = ${role}
+    WHERE board_id = ${boardId}
+      AND user_id = ${memberId}
+      AND invite_status = 'accepted'
+      AND role <> 'owner'
+    RETURNING user_id
+  `
+  if (!updated[0]) throw new Error('Not found')
+  return { board, memberId, role }
+}
+
 export async function listBoardMembers(userId: string, boardId: string) {
   const sql = getDatabase()
   if (!sql) throw new Error('Database unavailable')

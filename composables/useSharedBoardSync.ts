@@ -745,6 +745,26 @@ export function useSharedBoardSync() {
     }
   }
 
+  async function updateMemberRole(
+    boardId: string,
+    userId: string,
+    role: 'editor' | 'viewer' | 'copy'
+  ) {
+    if (!canUseSharedBoards()) return false
+    try {
+      await backendFetch(getBackendUrl(`/api/boards/${boardId}/members/${userId}`), {
+        method: 'PATCH',
+        ...getBackendFetchOptions(),
+        body: { role },
+      })
+      success('Права участника обновлены')
+      return true
+    } catch {
+      notifyError('Не удалось изменить права участника')
+      return false
+    }
+  }
+
   async function heartbeatPresence(boardId: string, cursor?: { x: number; y: number } | null) {
     if (!canUseSharedBoards()) return
     const active = branchesStore.getActiveBoard()
@@ -874,6 +894,22 @@ export function useSharedBoardSync() {
       const selfId = String(authStore.currentUser?.id || '')
       if (eventName === 'revoked' && targetUser && targetUser !== selfId) return
       dropSharedMemberBoard(boardId, String(data.boardName || ''), false)
+      return
+    }
+    if (eventName === 'role_changed') {
+      const targetUser = String(data.userId || '')
+      const selfId = String(authStore.currentUser?.id || '')
+      if (targetUser !== selfId) return
+      const role = data.role
+      if (role !== 'editor' && role !== 'viewer' && role !== 'copy') return
+      const local = branchesStore.boards.find((item) => item.id === boardId)
+      if (local) branchesStore.updateBoard(boardId, { role })
+      sharedSummaries.value = sharedSummaries.value.map((item) =>
+        item.id === boardId ? { ...item, role } : item
+      )
+      if (role !== 'editor') {
+        warning('Ваши права на доске изменились: редактирование отключено')
+      }
     }
   }
 
@@ -928,6 +964,7 @@ export function useSharedBoardSync() {
       source.addEventListener('board', onEvent)
       source.addEventListener('revoked', onEvent)
       source.addEventListener('closed', onEvent)
+      source.addEventListener('role_changed', onEvent)
       source.onerror = () => {
         sseActive = false
         if (liveSource === source) {
@@ -1060,6 +1097,7 @@ export function useSharedBoardSync() {
     stopSharing,
     listMembers,
     removeMember,
+    updateMemberRole,
     pushSharedBoard,
     flushPush,
     schedulePush,

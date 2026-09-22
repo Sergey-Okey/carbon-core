@@ -101,10 +101,10 @@
       :zoom-on-scroll="true"
       :connection-radius="72"
       :node-drag-threshold="4"
-      :nodes-connectable="true"
+      :nodes-connectable="canEditSharedBoard"
       :fit-view-on-init="false"
-      :nodes-draggable="true"
-      :edges-updatable="true"
+      :nodes-draggable="canEditSharedBoard"
+      :edges-updatable="canEditSharedBoard"
       :nodes-focusable="false"
       :is-valid-connection="isValidConnection"
       @connect-start="onConnectStart"
@@ -441,18 +441,27 @@ const emptyMilestone: Milestone = {
   position: { x: 0, y: 0 },
 }
 
-const canAddBranch = computed(() => selectedControlType.value !== 'milestone')
-const canAddMilestone = computed(() => true)
+const canEditSharedBoard = computed(() => {
+  const board = branchesStore.getActiveBoard()
+  return !board?.shared || board.role === 'owner' || board.role === 'editor'
+})
+const canAddBranch = computed(
+  () => canEditSharedBoard.value && selectedControlType.value !== 'milestone'
+)
+const canAddMilestone = computed(() => canEditSharedBoard.value)
 const selectedMilestoneBranch = computed(() => {
   if (selectedControlType.value !== 'milestone' || !selectedNodeId.value) return null
   return getBranchByNodeId(selectedNodeId.value) || null
 })
 const canMoveSelectedMilestone = computed(
   () =>
+    canEditSharedBoard.value &&
     selectedControlType.value === 'milestone' &&
     branchesStore.branches.filter((branch) => !branch.detached).length > 1
 )
-const canMoveSelectedBranch = computed(() => selectedControlType.value === 'branch')
+const canMoveSelectedBranch = computed(
+  () => canEditSharedBoard.value && selectedControlType.value === 'branch'
+)
 const layoutTooltip = computed(
   () => `Автолейаут ${((layoutVariant.value + 1) % 5) + 1}/5`
 )
@@ -941,7 +950,7 @@ function alignLayout() {
 }
 
 function alignLayoutSmart() {
-  if (branchesStore.branches.length === 0) return
+  if (!canEditSharedBoard.value || branchesStore.branches.length === 0) return
 
   layoutVariant.value = (layoutVariant.value + 1) % 5
   const variant = layoutVariant.value

@@ -3,7 +3,7 @@
     :title="props.isCreateMode ? 'Новый этап' : 'Редактировать этап'"
     as-form
     size="lg"
-    allow-overflow
+    fill-body
     :close-on-backdrop="false"
     @close="emit('close')"
     @submit="handleSubmit"
@@ -260,10 +260,15 @@ function handleQuickTask(data: TaskFormData) {
 <style scoped lang="scss">
 .sheet-form {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
   gap: var(--space-5);
   min-width: 0;
   width: 100%;
+  min-height: 0;
+  padding: var(--panel-padding);
+  overflow-y: auto;
+  scrollbar-gutter: stable;
 }
 
 .sheet-form__section {
