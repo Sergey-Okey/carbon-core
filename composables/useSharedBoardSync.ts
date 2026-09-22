@@ -1,5 +1,6 @@
 import type { BoardDoc } from '~/types/branch.types'
 import { getBackendFetchOptions, getBackendUrl } from '~/utils/backend'
+import { browserLog } from '~/utils/browserLog'
 
 export type SharedBoardSummary = {
   id: string
@@ -52,6 +53,7 @@ type BoardSyncState = {
   queued: boolean
   conflictRetries: number
   failureRetries: number
+  failureNotified: boolean
   retryTimer: ReturnType<typeof setTimeout> | null
   nextRetryAt: number
 }
@@ -181,6 +183,7 @@ export function useSharedBoardSync() {
         queued: false,
         conflictRetries: 0,
         failureRetries: 0,
+        failureNotified: false,
         retryTimer: null,
         nextRetryAt: 0,
       }
@@ -195,6 +198,7 @@ export function useSharedBoardSync() {
     state.generation += 1
     state.conflictRetries = 0
     state.failureRetries = 0
+    state.failureNotified = false
     state.nextRetryAt = 0
     if (state.retryTimer) {
       clearTimeout(state.retryTimer)
@@ -616,6 +620,7 @@ export function useSharedBoardSync() {
       }
       state.conflictRetries = 0
       state.failureRetries = 0
+      state.failureNotified = false
       state.nextRetryAt = 0
       if (state.generation === generation) state.dirty = false
     } catch (error) {
@@ -653,12 +658,24 @@ export function useSharedBoardSync() {
         )
         const retryDelay = Math.min(30_000, 1_000 * 2 ** Math.min(state.failureRetries - 1, 5))
         state.nextRetryAt = Date.now() + retryDelay
+        browserLog.error('shared-sync', 'Shared board save failed', {
+          boardId,
+          status,
+          retry: state.failureRetries,
+          retryDelay,
+        })
         if (status === 401 || status === 403 || status === 404) {
           notifyError(
             status === 401
               ? 'Сессия закончилась. Войдите снова, чтобы сохранить доску.'
               : 'У вас больше нет доступа к этой общей доске.'
           )
+          state.failureNotified = true
+        } else if (state.failureRetries >= 3 && !state.failureNotified) {
+          notifyError(
+            'Не удалось сохранить данные общей доски. Изменения сохранены локально и будут отправлены после восстановления связи.'
+          )
+          state.failureNotified = true
         }
         if (!state.retryTimer) {
           state.retryTimer = setTimeout(() => {

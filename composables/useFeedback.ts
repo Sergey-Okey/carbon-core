@@ -11,6 +11,11 @@ const tones: Record<FeedbackType, Array<[number, number]>> = {
 }
 
 let audioContext: AudioContext | null = null
+let feedbackUnlocked = false
+
+export function unlockFeedback() {
+  feedbackUnlocked = true
+}
 
 export function useFeedback() {
   const settingsStore = useSettingsStore()
@@ -30,11 +35,13 @@ export function useFeedback() {
 }
 
 async function playHaptic(type: FeedbackType) {
+  if (!feedbackUnlocked) return
   if (!('vibrate' in navigator)) return
   navigator.vibrate(type === 'selection' ? 12 : [18, 28, 24])
 }
 
 async function playTone(type: FeedbackType, volume: number) {
+  if (!feedbackUnlocked) return
   const AudioContextClass =
     window.AudioContext ||
     (window as typeof window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext

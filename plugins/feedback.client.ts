@@ -1,4 +1,4 @@
-import { useFeedback } from '~/composables/useFeedback'
+import { unlockFeedback, useFeedback } from '~/composables/useFeedback'
 
 const interactiveSelector = [
   'button:not(:disabled)',
@@ -13,6 +13,10 @@ export default defineNuxtPlugin(() => {
   let lastTarget: Element | null = null
   let lastTriggeredAt = 0
 
+  const unlock = (event: Event) => {
+    if (event.isTrusted) unlockFeedback()
+  }
+
   const handlePointerUp = (event: PointerEvent) => {
     const target = event.target instanceof Element ? event.target.closest(interactiveSelector) : null
     if (!target) return
@@ -25,5 +29,7 @@ export default defineNuxtPlugin(() => {
     void trigger('selection')
   }
 
+  document.addEventListener('pointerdown', unlock, { passive: true })
+  document.addEventListener('keydown', unlock, { passive: true })
   document.addEventListener('pointerup', handlePointerUp, { passive: true })
 })

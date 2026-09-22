@@ -43,6 +43,7 @@ export default defineEventHandler(async (event) => {
   } catch (error) {
     if (error && typeof error === 'object' && 'statusCode' in error) throw error
     const message = error instanceof Error ? error.message : ''
+    console.error('[shared-board] update failed', { boardId: id, userId: session.id, message })
     if (message === 'Forbidden') {
       throw createError({ statusCode: 403, statusMessage: 'Forbidden' })
     }
