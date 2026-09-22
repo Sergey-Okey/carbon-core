@@ -50,6 +50,7 @@ type BoardSyncState = {
   generation: number
   inFlight: boolean
   queued: boolean
+  conflictRetries: number
 }
 
 const sharedSummaries = ref<SharedBoardSummary[]>([])
@@ -170,7 +171,7 @@ export function useSharedBoardSync() {
   function syncState(boardId: string) {
     let state = boardSyncStates.get(boardId)
     if (!state) {
-      state = { dirty: false, generation: 0, inFlight: false, queued: false }
+      state = { dirty: false, generation: 0, inFlight: false, queued: false, conflictRetries: 0 }
       boardSyncStates.set(boardId, state)
     }
     return state
@@ -180,6 +181,7 @@ export function useSharedBoardSync() {
     const state = syncState(boardId)
     state.dirty = true
     state.generation += 1
+    state.conflictRetries = 0
   }
 
   function applyRemoteQuietly(board: BoardDoc, opts?: { force?: boolean }) {
@@ -570,7 +572,12 @@ export function useSharedBoardSync() {
     const generation = state.generation
     try {
       if (board.id === branchesStore.activeBoardId) {
-        branchesStore.flushActiveBoard({ touch: true })
+        ignorePush = true
+        try {
+          branchesStore.flushActiveBoard({ touch: true })
+        } finally {
+          ignorePush = false
+        }
       }
       const response = await backendFetch<BoardResponse>(getBackendUrl(`/api/boards/${board.id}`), {
         method: 'PUT',
@@ -588,6 +595,7 @@ export function useSharedBoardSync() {
       } finally {
         ignorePush = false
       }
+      state.conflictRetries = 0
       if (state.generation === generation) state.dirty = false
     } catch (error) {
       const err = error as {
@@ -606,7 +614,13 @@ export function useSharedBoardSync() {
         } finally {
           ignorePush = false
         }
-        warning(`Доска "${board.name}" изменилась у другого участника. Обновите доску перед повторной записью.`)
+        state.conflictRetries += 1
+        if (state.conflictRetries <= 3) {
+          warning(`Доска "${board.name}" изменилась у другого участника. Повторяю сохранение ваших изменений.`)
+          state.generation += 1
+        } else {
+          warning(`Доска "${board.name}" часто меняется. Ваши изменения останутся локально до следующей попытки.`)
+        }
       } else {
         notifyError('Не удалось сохранить изменения общей доски')
       }

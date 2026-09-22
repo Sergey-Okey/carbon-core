@@ -89,7 +89,6 @@ const isBoardLayout = computed(
 
   .main {
     padding: 0;
-    padding-block-start: var(--app-header-stack);
     overflow: hidden;
   }
 

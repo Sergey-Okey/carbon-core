@@ -55,6 +55,10 @@ export type AiSettingsKey = (typeof AI_SETTINGS_KEYS)[number]
 
 export const AI_OP_TYPES = [
   'createTask',
+  'createBoard',
+  'updateBoard',
+  'selectBoard',
+  'deleteBoard',
   'updateTask',
   'completeTask',
   'reopenTask',
@@ -86,6 +90,16 @@ export type AiRef = string
 
 export type AiOperation =
   | {
+      op: 'createBoard'
+      ref?: AiRef
+      name: string
+      icon?: AiBoardIcon
+      markerColor?: string
+    }
+  | { op: 'updateBoard'; id: string; name?: string; icon?: AiBoardIcon; markerColor?: string }
+  | { op: 'selectBoard'; id: string }
+  | { op: 'deleteBoard'; id: string }
+  | {
       op: 'createTask'
       ref?: AiRef
       title: string
@@ -97,6 +111,7 @@ export type AiOperation =
       branchId?: string
       milestoneId?: string
       purchaseRewardId?: string
+      archived?: boolean
     }
   | {
       op: 'updateTask'
@@ -135,6 +150,8 @@ export type AiOperation =
       ref?: AiRef
       name: string
       description?: string
+      icon?: string
+      markerColor?: string
       branchId?: string
       sourceId?: string
       taskIds?: string[]
@@ -234,6 +251,16 @@ export type AiContext = {
     role?: 'owner' | 'member'
     writable: boolean
   }
+  boards: {
+    id: string
+    name: string
+    icon: string
+    markerColor?: string
+    shared: boolean
+    role?: 'owner' | 'member' | 'editor' | 'viewer' | 'copy'
+    writable: boolean
+    branchCount: number
+  }[]
 }
 
 export type AiActRequest = {

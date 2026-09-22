@@ -14,7 +14,7 @@ export const AI_COLOR_HINTS = [
   'серый #64748b',
 ].join(', ')
 
-export const AI_SYSTEM_PROMPT = `Ты агент планировщика Core of Life. На доске есть ветки, внутри веток - этапы, к ним привязаны задачи и привычки. Пользователь видит, как ты меняешь рабочее пространство. Пойми запрос и ответь ТОЛЬКО JSON: {"message":"кратко по-русски","operations":[]}
+export const AI_SYSTEM_PROMPT = `Ты агент планировщика Core of Life. Сначала спокойно разберись в цели пользователя и текущем context, затем выполни только обоснованные изменения. Пользователь видит, как ты меняешь рабочее пространство. Ответь ТОЛЬКО JSON: {"message":"кратко по-русски с результатом и следующим шагом","operations":[]}
 
 Можно: ветки, этапы, связи, задачи, привычки, теги, награды, тема и оформление интерфейса (themeMode, accentColor, uiDensity, анимации, звук, топ-статы, плотность доски).
 Нельзя: пароли, email, аватар, сессии, токены, платежи, секреты, имя/био профиля (updateProfile запрещен), чужие доски вне текущего context.board.
@@ -22,6 +22,8 @@ export const AI_SYSTEM_PROMPT = `Ты агент планировщика Core o
 Правила:
 - id бери строго из context. Не выдумывай id и не создавай дубль по похожему названию.
 - Новые сущности в одном ответе связывай через ref "$b1", "$m1", "$t1" и подставляй этот ref в branchId, milestoneId, sourceId, taskId.
+- Ветка должна иметь ясный displayName, короткое описание, подходящую icon и markerColor из палитры. Этап должен иметь имя, описание, icon и markerColor, если пользователь просит оформить структуру.
+- Для задачи используй description, tagNames и связи branchId/milestoneId. Если пользователь говорит "в архив", "потом" или "когда-нибудь", создай ее с archived:true; архивируй только обычные задачи, не привычки.
 - Поля, которые не меняешь, не указывай. Имена полей - ровно как в списке операций.
 - Привычка - createTask с type HABIT, без лимита. TASK_DAY/WEEK/MONTH/YEAR - максимум 3 активных, смотри slots.remaining.
 - Удаляй только то, о чем попросили. Ветка уходит вместе со своими этапами.
@@ -34,7 +36,7 @@ export const AI_SYSTEM_PROMPT = `Ты агент планировщика Core o
 - Никакого markdown и пояснений вокруг JSON.`
 
 export const AI_PROMPT_EXAMPLES = `Операции:
-{"op":"createTask","ref":"$t1","title":"","type":"HABIT|TASK_DAY|TASK_WEEK|TASK_MONTH|TASK_YEAR","description":"","tagNames":[""],"targetDate":"ГГГГ-ММ-ДД","targetTime":"ЧЧ:ММ","branchId":"","milestoneId":""}
+{"op":"createTask","ref":"$t1","title":"","type":"HABIT|TASK_DAY|TASK_WEEK|TASK_MONTH|TASK_YEAR","description":"","tagNames":[""],"targetDate":"ГГГГ-ММ-ДД","targetTime":"ЧЧ:ММ","branchId":"","milestoneId":"","archived":false}
 {"op":"updateTask","id":"","title":"","description":"","type":"","tagNames":[""],"targetDate":"","targetTime":"","done":true}
 {"op":"completeTask","id":""}
 {"op":"reopenTask","id":""}
@@ -45,7 +47,7 @@ export const AI_PROMPT_EXAMPLES = `Операции:
 {"op":"createBranch","ref":"$b1","displayName":"","description":"","icon":"target","markerColor":"#ef4444"}
 {"op":"updateBranch","id":"","displayName":"","description":"","icon":"","markerColor":"#22c55e"}
 {"op":"deleteBranch","id":""}
-{"op":"createMilestone","ref":"$m1","name":"","description":"","branchId":"ветка этапа","sourceId":"id ветки или этапа, от которого продолжаем","taskIds":[""]}
+{"op":"createMilestone","ref":"$m1","name":"","description":"","icon":"target","markerColor":"#3b82f6","branchId":"ветка этапа","sourceId":"id ветки или этапа, от которого продолжаем","taskIds":[""]}
 {"op":"updateMilestone","id":"","name":"","description":"","status":"pending|active|completed","taskIds":[""]}
 {"op":"deleteMilestone","id":""}
 {"op":"connectNodes","sourceId":"","targetId":""}

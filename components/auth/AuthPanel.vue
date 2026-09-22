@@ -445,7 +445,6 @@
 <script setup lang="ts">
 import { useMediaQuery } from '@vueuse/core'
 import { ArrowLeft, Eye, EyeOff, Play } from 'lucide-vue-next'
-import { resetDemoData } from '~/utils/accessStorage'
 import { seedDemoWorkspaceIfNeeded } from '~/utils/demoSeed'
 import {
   getBackendFetchOptions,
@@ -755,7 +754,7 @@ function switchMobileAuthMode() {
 }
 
 function startDemo() {
-  resetDemoData()
+  accessStore.wipeLocalWorkspace({ markFresh: false })
   accessStore.startDemo()
   void seedDemoWorkspaceIfNeeded().finally(() => {
     router.push('/')

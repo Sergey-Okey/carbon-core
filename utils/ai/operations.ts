@@ -15,6 +15,8 @@ export const AI_MAX_MESSAGE_LENGTH = 2000
 const REF_PATTERN = /^\$[A-Za-z0-9_-]{1,32}$/
 
 const OP_ORDER: Record<AiOpType, number> = {
+  createBoard: 0,
+  selectBoard: 0,
   createTag: 0,
   createBranch: 1,
   createReward: 2,
@@ -39,6 +41,8 @@ const OP_ORDER: Record<AiOpType, number> = {
   deleteReward: 9,
   deleteMilestone: 10,
   deleteBranch: 11,
+  updateBoard: 5,
+  deleteBoard: 12,
 }
 
 /** Models name colours instead of writing hex, so the common names are mapped here. */
@@ -171,6 +175,33 @@ function parseOperation(raw: unknown): AiOperation | null {
   if (!op) return null
 
   switch (op) {
+    case 'createBoard': {
+      const name = asTrimmed(firstOf(raw.name, raw.title), 48)
+      if (!name) return null
+      return {
+        op,
+        ref: asRef(raw.ref),
+        name,
+        icon: asIcon(raw.icon),
+        markerColor: asColor(raw.markerColor, raw.color),
+      }
+    }
+    case 'updateBoard': {
+      const id = asId(firstOf(raw.id, raw.boardId))
+      if (!id) return null
+      return {
+        op,
+        id,
+        name: asOptionalString(firstOf(raw.name, raw.title), 48),
+        icon: asIcon(raw.icon),
+        markerColor: asColor(raw.markerColor, raw.color),
+      }
+    }
+    case 'selectBoard':
+    case 'deleteBoard': {
+      const id = asId(firstOf(raw.id, raw.boardId))
+      return id ? { op, id } : null
+    }
     case 'createTask': {
       const title = asTrimmed(firstOf(raw.title, raw.name), 160)
       const type = asTaskType(raw.type) || 'TASK_DAY'
@@ -187,6 +218,7 @@ function parseOperation(raw: unknown): AiOperation | null {
         branchId: asOptionalString(raw.branchId, 80),
         milestoneId: asOptionalString(raw.milestoneId, 80),
         purchaseRewardId: asOptionalString(raw.purchaseRewardId, 80),
+        archived: raw.archived === true || raw.archive === true,
       }
     }
     case 'updateTask': {
@@ -247,6 +279,8 @@ function parseOperation(raw: unknown): AiOperation | null {
         ref: asRef(raw.ref),
         name,
         description: asOptionalString(raw.description, 800),
+        icon: asIcon(raw.icon),
+        markerColor: asColor(raw.markerColor, raw.color, raw.backgroundColor),
         branchId: asOptionalString(raw.branchId, 80),
         sourceId: asOptionalString(firstOf(raw.sourceId, raw.source, raw.fromId), 80),
         taskIds: asStringArray(raw.taskIds, 20, 80),

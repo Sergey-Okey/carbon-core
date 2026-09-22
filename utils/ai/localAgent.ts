@@ -7,7 +7,7 @@ type LocalIntent =
   | { kind: 'briefing' }
   | { kind: 'inspect' }
   | { kind: 'habit'; title: string }
-  | { kind: 'task'; title: string; type: TaskType }
+  | { kind: 'task'; title: string; type: TaskType; archived?: boolean }
   | { kind: 'complete'; query: string }
   | { kind: 'delete'; query: string }
   | { kind: 'theme'; mode: 'dark' | 'light' }
@@ -35,6 +35,7 @@ function stripCommands(text: string) {
     )
     .replace(/^(задачу|задача|привычку|привычка|ветку|ветка|цель|этап)\s+/i, '')
     .replace(/\s+(на этапы и задачи|на этапы|и задачи|на доске|пожалуйста|текущие цели|текущие цель)$/i, '')
+    .replace(/\s+(в архив|в запас|на потом)$/i, '')
     .replace(/\s+на (день|неделю|месяц|год)$/i, '')
     .replace(/[?.!]+$/g, '')
     .trim()
@@ -51,6 +52,15 @@ function pickIcon(title: string) {
   if (/дом|семь|отношен/.test(text)) return 'home'
   if (/здоров|сон|питани/.test(text)) return 'heart'
   return 'target'
+}
+
+function pickColor(title: string) {
+  const text = normalize(title)
+  if (/спорт|тело|здоров|сон|питан/.test(text)) return '#22c55e'
+  if (/деньг|финанс|бюджет|инвест/.test(text)) return '#eab308'
+  if (/работ|проект|бизнес|стартап|клиент/.test(text)) return '#3b82f6'
+  if (/книг|чит|учеб|курс|язык|мозг/.test(text)) return '#8b5cf6'
+  return '#14b8a6'
 }
 
 function takeSlots(context: AiContext, type: TaskType, count: number) {
@@ -153,7 +163,12 @@ export function detectIntent(request: string): LocalIntent {
   ]
   for (const [pattern, type] of period) {
     if (pattern.test(text) && /(задач|добав|создай|поставь)/.test(text)) {
-      return { kind: 'task', type, title: stripCommands(request) || 'Новая задача' }
+      return {
+        kind: 'task',
+        type,
+        title: stripCommands(request) || 'Новая задача',
+        archived: /архив|потом|когда-нибудь/.test(text),
+      }
     }
   }
 
@@ -169,7 +184,12 @@ export function detectIntent(request: string): LocalIntent {
   }
 
   if (/^(добавь|создай|поставь)\s+/.test(text)) {
-    return { kind: 'task', type: 'TASK_DAY', title: stripCommands(request) || 'Новая задача' }
+    return {
+      kind: 'task',
+      type: 'TASK_DAY',
+      title: stripCommands(request) || 'Новая задача',
+      archived: /архив|потом|когда-нибудь/.test(text),
+    }
   }
 
   return { kind: 'briefing' }
@@ -233,6 +253,7 @@ function planGoal(title: string, context: AiContext): { message: string; operati
       displayName: title.slice(0, 80),
       description: `План цели «${title}»`,
       icon: pickIcon(title),
+      markerColor: pickColor(title),
     },
     {
       op: 'createMilestone',
@@ -409,7 +430,7 @@ export function runLocalAgent(request: string, context: AiContext): AiActRespons
   }
   if (intent.kind === 'task') {
     const remaining = remainingSlots(context, intent.type)
-    if (remaining === 0) {
+    if (remaining === 0 && !intent.archived) {
       return parseAiResponse({
         message: `Слот этого периода уже заполнен. Закройте одну задачу или поставьте привычку.`,
         operations: [],
@@ -430,6 +451,7 @@ export function runLocalAgent(request: string, context: AiContext): AiActRespons
           title: intent.title,
           type: intent.type,
           targetDate: intent.type === 'TASK_DAY' ? context.today : undefined,
+          archived: intent.archived,
         },
       ],
     })

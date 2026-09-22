@@ -167,6 +167,8 @@ export function applyAiOperations(operations: AiOperation[]): AiApplyResult[] {
   // Agent may change local boards and shared boards the user owns - not foreign ones.
   const boardWritable = !board?.shared || board.role === 'owner'
   const boardMutations = new Set([
+    'updateBoard',
+    'deleteBoard',
     'createBranch',
     'updateBranch',
     'deleteBranch',
@@ -240,6 +242,50 @@ function applyOne(
   const { tasks, branches, tags, rewards, settings, user, refs } = deps
 
   switch (operation.op) {
+    case 'createBoard': {
+      const board = branches.addBoard({
+        name: operation.name,
+        icon: operation.icon,
+        markerColor: operation.markerColor,
+      })
+      if (!board) return { op: operation.op, ok: false, detail: 'Достигнут лимит досок' }
+      remember(refs, operation.ref, board.id)
+      return {
+        op: operation.op,
+        ok: true,
+        detail: `Доска «${board.name}»`,
+        entity: entity('branch', board.id, board.name),
+      }
+    }
+    case 'selectBoard': {
+      const board = branches.boards.find((item) => item.id === resolveId(operation.id, refs))
+      if (!board) return { op: operation.op, ok: false, detail: 'Доска не найдена' }
+      branches.setActiveBoard(board.id)
+      return { op: operation.op, ok: true, detail: `Открыта доска «${board.name}»` }
+    }
+    case 'updateBoard': {
+      const id = resolveId(operation.id, refs)
+      const board = branches.boards.find((item) => item.id === id)
+      if (!board) return { op: operation.op, ok: false, detail: 'Доска не найдена' }
+      branches.updateBoard(id, {
+        name: operation.name,
+        icon: operation.icon,
+        markerColor: operation.markerColor,
+      })
+      return {
+        op: operation.op,
+        ok: true,
+        detail: `Доска «${operation.name || board.name}» обновлена`,
+        entity: entity('branch', id, operation.name || board.name),
+      }
+    }
+    case 'deleteBoard': {
+      const id = resolveId(operation.id, refs)
+      const board = branches.boards.find((item) => item.id === id)
+      if (!board) return { op: operation.op, ok: false, detail: 'Доска не найдена' }
+      const ok = branches.deleteBoard(id)
+      return { op: operation.op, ok, detail: ok ? `Доска «${board.name}» удалена` : 'Нельзя удалить последнюю доску' }
+    }
     case 'createTag': {
       const tag = tags.addTag({
         name: operation.name,
@@ -328,10 +374,19 @@ function applyOne(
           })
         : branches.addMilestone(branchId || branches.branches[0]?.id || null, operation.name)
       if (!milestone) return { op: operation.op, ok: false, detail: 'Не удалось создать этап' }
-      if (operation.description && !sourceId) {
-        branches.updateMilestone(milestone.id, { description: operation.description, taskIds })
-      } else if (taskIds.length && !sourceId) {
-        branches.updateMilestone(milestone.id, { taskIds })
+      if (!sourceId) {
+        const updates = definedOnly({
+          description: operation.description,
+          icon: operation.icon,
+          markerColor: operation.markerColor,
+          taskIds,
+        })
+        if (Object.keys(updates).length) branches.updateMilestone(milestone.id, updates)
+      } else if (operation.icon || operation.markerColor) {
+        branches.updateMilestone(milestone.id, {
+          icon: operation.icon,
+          markerColor: operation.markerColor,
+        })
       }
       remember(refs, operation.ref, milestone.id)
       return {
@@ -385,6 +440,7 @@ function applyOne(
           detail: `Лимит слотов для ${operation.type} исчерпан`,
         }
       }
+      if (operation.archived) tasks.archiveTask(created.id)
       remember(refs, operation.ref, created.id)
       const milestoneId = resolveId(operation.milestoneId, refs)
       const branchId = resolveId(operation.branchId, refs)

@@ -327,15 +327,6 @@
             type="button"
             variant="secondary"
             :disabled="accessStore.isDemo || backupBusy"
-            @click="createBackup"
-          >
-            <Download :size="16" />
-            Создать бэкап
-          </AppButton>
-          <AppButton
-            type="button"
-            variant="secondary"
-            :disabled="accessStore.isDemo || backupBusy"
             @click="exportData"
           >
             <FileJson :size="16" />
@@ -385,7 +376,6 @@
 import {
   BarChart3,
   Clock,
-  Download,
   FileJson,
   HardDrive,
   LayoutDashboard,
@@ -613,34 +603,6 @@ function resetAppearance() {
   settingsStore.setCustomBackgroundImage('')
   settingsStore.setBackgroundIntensity('normal')
   success('Оформление сброшено')
-}
-
-async function createBackup() {
-  if (backupBusy.value) return
-  backupBusy.value = true
-  try {
-    const payload = saveAutoBackup()
-    if (canUseServerBackup.value) {
-      await backendFetch(getBackendUrl('/api/backup'), {
-        method: 'POST',
-        ...getBackendFetchOptions(),
-        body: {
-          exportedAt: payload?.exportedAt || new Date().toISOString(),
-          workspace: payload?.workspace || buildWorkspaceSnapshot(),
-        },
-      })
-      settingsStore.recordBackup()
-      success('Бэкап сохранён на сервере')
-      return
-    }
-    settingsStore.recordBackup()
-    success('Локальная резервная копия создана')
-  } catch (err) {
-    console.error(err)
-    notifyError('Не получилось сохранить бэкап на сервере')
-  } finally {
-    backupBusy.value = false
-  }
 }
 
 function exportData() {

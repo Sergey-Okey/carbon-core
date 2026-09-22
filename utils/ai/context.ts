@@ -246,6 +246,32 @@ export function buildAiContext(raw: unknown): AiContext {
   ) as AiContext['slots']
 
   const progressSource = isRecord(source.progress) ? source.progress : {}
+  const boards = Array.isArray(source.boards)
+    ? source.boards
+        .map((item) => {
+          if (!isRecord(item)) return null
+          const id = asString(item.id, 80)
+          const name = asString(item.name, 48)
+          if (!id || !name) return null
+          const role =
+            item.role === 'owner' || item.role === 'editor' || item.role === 'viewer' || item.role === 'copy'
+              ? item.role
+              : item.role === 'member'
+                ? 'member'
+                : undefined
+          return {
+            id,
+            name,
+            icon: asString(item.icon, 40) || 'folder-kanban',
+            markerColor: asString(item.markerColor, 20) || undefined,
+            shared: asBoolean(item.shared),
+            role,
+            writable: asBoolean(item.writable),
+            branchCount: typeof item.branchCount === 'number' ? Math.max(0, Math.round(item.branchCount)) : 0,
+          }
+        })
+        .filter((item): item is NonNullable<typeof item> => Boolean(item))
+    : []
   const deletedTasks = Array.isArray(source.deletedTasks)
     ? source.deletedTasks
         .map((item) => {
@@ -259,6 +285,89 @@ export function buildAiContext(raw: unknown): AiContext {
         .filter((item): item is { id: string; title: string; type: TaskType } => Boolean(item))
         .slice(0, 20)
     : []
+  return {
+    today: asString(source.today, 10) || getLocalDateKey(),
+    slots,
+    tasks: tasks.slice(0, 120),
+    deletedTasks,
+    branches: Array.isArray(source.branches)
+      ? source.branches
+          .map(pickBranch)
+          .filter((item): item is AiContextBranch => Boolean(item))
+          .slice(0, 40)
+      : [],
+    edges: Array.isArray(source.edges)
+      ? source.edges
+          .map((item) => {
+            if (!isRecord(item)) return null
+            const id = asString(item.id, 80)
+            const sourceId = asString(item.source, 80)
+            const targetId = asString(item.target, 80)
+            if (!id || !sourceId || !targetId) return null
+            return { id, source: sourceId, target: targetId }
+          })
+          .filter((item): item is AiContext['edges'][number] => Boolean(item))
+          .slice(0, 80)
+      : [],
+    tags: Array.isArray(source.tags)
+      ? source.tags
+          .map((item) => {
+            if (!isRecord(item)) return null
+            const id = asString(item.id, 80)
+            const name = asString(item.name, 80)
+            if (!id || !name) return null
+            return {
+              id,
+              name,
+              ...(asString(item.branchId, 80)
+                ? { branchId: asString(item.branchId, 80) }
+                : {}),
+            }
+          })
+          .filter((item): item is AiContext['tags'][number] => Boolean(item))
+          .slice(0, 60)
+      : [],
+    rewards: Array.isArray(source.rewards)
+      ? source.rewards
+          .map((item) => {
+            if (!isRecord(item)) return null
+            const id = asString(item.id, 80)
+            const title = asString(item.title, 120)
+            if (!id || !title) return null
+            return {
+              id,
+              title,
+              purchased: asBoolean(item.purchased),
+              completed: asBoolean(item.completed),
+            }
+          })
+          .filter((item): item is AiContext['rewards'][number] => Boolean(item))
+          .slice(0, 40)
+      : [],
+    progress: {
+      name: asString(progressSource.name, 80),
+      bio: asString(progressSource.bio, 280),
+      level: Number(progressSource.level) || 1,
+      league: asString(progressSource.league, 40) || 'Бронза',
+      leaguePoints: Number(progressSource.leaguePoints) || 0,
+    },
+    settings: pickSettings(source.settings),
+    memory: pickMemory(source.memory),
+    boards,
+    ...(isRecord(source.board)
+      ? {
+          board: {
+            id: asString(source.board.id, 80),
+            name: asString(source.board.name, 80) || 'Доска',
+            shared: asBoolean(source.board.shared),
+            ...(source.board.role === 'owner' || source.board.role === 'editor'
+              ? { role: source.board.role as 'owner' | 'editor' }
+              : {}),
+            writable: source.board.writable !== false,
+          },
+        }
+      : {}),
+  }
 
   return {
     today: asString(source.today, 10) || getLocalDateKey(),

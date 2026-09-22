@@ -24,6 +24,7 @@
       >
         <header class="agent-head">
           <div class="agent-handle" aria-hidden="true" />
+          <span class="agent-mark" aria-hidden="true"><Sparkles :size="17" /></span>
           <div class="panel-head-text">
             <h3>Агент</h3>
             <p class="panel-head-note">{{ statusNote }}</p>
@@ -52,6 +53,14 @@
         </header>
 
         <div class="agent-panel">
+      <div class="agent-context" aria-label="Контекст агента">
+        <div class="agent-context__board">
+          <GitBranch :size="15" aria-hidden="true" />
+          <span>{{ activeBoardName }}</span>
+          <Check v-if="boardWritable" :size="14" aria-label="Доступно редактирование" />
+        </div>
+        <span class="agent-context__mode">{{ boardWritable ? 'можно менять' : 'только чтение' }}</span>
+      </div>
       <div v-if="chats.length > 1 || memory.length" class="agent-chats" role="tablist" aria-label="Чаты">
         <button
           v-for="chat in chats"
@@ -70,7 +79,14 @@
 
       <div ref="threadRef" class="agent-thread" role="log" aria-live="polite" aria-relevant="additions">
         <div v-if="showEmpty" class="agent-empty">
-          <p>Опишите цель - спрошу детали и соберу ветки, этапы и задачи на доске.</p>
+          <div class="agent-empty__icon"><Sparkles :size="22" /></div>
+          <h4>Рабочий план на доске</h4>
+          <p>Опишите цель. Я соберу ветку, этапы и связанные задачи с подходящими цветами и описаниями.</p>
+          <div class="agent-capabilities" aria-label="Возможности агента">
+            <span><GitBranch :size="14" /> Ветки</span>
+            <span><Layers3 :size="14" /> Этапы</span>
+            <span><Check :size="14" /> Связи</span>
+          </div>
           <div class="agent-suggestions">
             <button
               v-for="hint in suggestions"
@@ -139,7 +155,7 @@
             class="agent-input"
             rows="1"
             maxlength="2000"
-            placeholder="Сообщение агенту"
+            placeholder="Цель, задача или вопрос..."
             aria-label="Сообщение агенту"
             @keydown.enter.exact.prevent="submit"
             @input="resizeComposer"
@@ -161,7 +177,7 @@
 </template>
 
 <script setup lang="ts">
-import { ArrowUp, Plus, X } from 'lucide-vue-next'
+import { ArrowUp, Check, GitBranch, Layers3, Plus, Sparkles, X } from 'lucide-vue-next'
 import type { AiEntityRef, AiMemoryEntry } from '~/types/ai.types'
 import { useAiAgent } from '~/composables/useAiAgent'
 import { linksFromQuotedTitles, stripPublicFallbackNotice } from '~/utils/ai/chat'
@@ -230,6 +246,12 @@ const showEmpty = computed(
 const canSubmit = computed(
   () => request.value.trim().length > 1 && !pending.value && !typing.value
 )
+
+const activeBoardName = computed(() => branchesStore.getActiveBoard()?.name || 'Рабочее пространство')
+const boardWritable = computed(() => {
+  const board = branchesStore.getActiveBoard()
+  return !board?.shared || board.role === 'owner' || board.role === 'editor'
+})
 
 const thread = computed<ChatRow[]>(() => {
   const catalog = {
@@ -552,6 +574,19 @@ onUnmounted(() => {
 
 .agent-head {
   @include panel-head;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+
+.agent-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-icon-size);
+  height: var(--control-icon-size);
+  border: var(--ui-border);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--color-accent) 12%, var(--color-surface-1));
+  color: var(--color-accent);
 }
 
 .agent-head-actions {
@@ -614,6 +649,39 @@ onUnmounted(() => {
   min-width: 0;
 }
 
+.agent-context {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0 var(--space-4);
+  padding: var(--space-2) 0;
+  border-bottom: var(--ui-border);
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+
+.agent-context__board {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  color: var(--color-text-secondary);
+
+  span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.agent-context__mode {
+  flex: 0 0 auto;
+  color: var(--color-success);
+}
+
 .agent-handle {
   display: none;
   width: var(--space-9);
@@ -644,9 +712,46 @@ onUnmounted(() => {
   margin-bottom: auto;
   min-width: 0;
 
+  h4 {
+    margin: 0;
+    color: var(--color-text-primary);
+    font-size: var(--text-md);
+    line-height: var(--leading-tight);
+  }
+
   p {
     @include meta-text;
     overflow-wrap: break-word;
+  }
+}
+
+.agent-empty__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--space-11);
+  height: var(--space-11);
+  border: var(--ui-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-2);
+  color: var(--color-accent);
+}
+
+.agent-capabilities {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+
+  span {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    min-height: var(--control-height-sm);
+    padding: 0 var(--space-2);
+    border: var(--ui-border);
+    border-radius: var(--radius-full);
+    color: var(--color-text-secondary);
+    font-size: var(--text-xs);
   }
 }
 
@@ -900,6 +1005,10 @@ onUnmounted(() => {
   .agent-head {
     grid-template-columns: minmax(0, 1fr) auto;
     padding-block-start: var(--space-2);
+  }
+
+  .agent-mark {
+    grid-row: 2;
   }
 
   .agent-handle {

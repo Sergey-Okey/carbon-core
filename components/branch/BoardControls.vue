@@ -68,19 +68,18 @@
           </button>
           <div class="divider"></div>
           <div
-            v-if="canMoveMilestone"
             ref="moveMenuRoot"
             class="board-menu"
             :class="{ open: moveMenuOpen }"
           >
             <button
               type="button"
-              data-tooltip="Переместить в другую ветку"
+              :data-tooltip="moveMilestoneTooltip"
               data-tooltip-position="top"
               :aria-expanded="moveMenuOpen"
               aria-haspopup="listbox"
-              aria-label="Переместить в другую ветку"
-              :disabled="!moveBranchOptions.length"
+              :aria-label="moveMilestoneTooltip"
+              :disabled="!canMoveMilestone || !moveBranchOptions.length"
               @click="toggleMoveMenu"
             >
               <FolderInput :size="18" />
@@ -114,7 +113,6 @@
             </Teleport>
           </div>
           <div
-            v-if="canMoveBoard"
             ref="boardMenuRoot"
             class="board-menu"
             :class="{ open: boardMenuOpen }"
@@ -126,7 +124,7 @@
               :aria-expanded="boardMenuOpen"
               aria-haspopup="listbox"
               :aria-label="boardMoveTooltip"
-              :disabled="!moveBoardOptions.length"
+              :disabled="!canMoveBoard || !moveBoardOptions.length"
               @click="toggleBoardMenu"
             >
               <FolderOutput :size="18" />
@@ -182,9 +180,9 @@
           <div class="divider"></div>
 
           <button
-            v-if="hasSelection"
             :data-tooltip="deleteTooltip"
             data-tooltip-position="top"
+            :disabled="!hasSelection"
             @click="$emit('delete-selected')"
             :aria-label="deleteTooltip"
             class="delete-btn"
@@ -192,7 +190,7 @@
             <Unlink2 v-if="selectionType === 'edge'" :size="18" />
             <Trash2 v-else :size="18" />
           </button>
-          <div v-if="hasSelection" class="divider"></div>
+          <div class="divider"></div>
 
           <button
             data-tooltip="Отменить"
@@ -302,8 +300,16 @@ const branchTooltip = computed(() => {
 const deleteTooltip = computed(() =>
   props.selectionType === 'edge' ? 'Разорвать связь' : 'Удалить выбранное'
 )
+const moveMilestoneTooltip = computed(() => {
+  if (!props.canMoveMilestone) return 'Выберите этап'
+  return moveBranchOptions.value.length ? 'Переместить в другую ветку' : 'Нет других веток'
+})
 const boardMoveTooltip = computed(() =>
-  moveBoardOptions.value.length ? 'Перенести на другую доску' : 'Сначала создайте другую доску'
+  !props.canMoveBoard
+    ? 'Выберите ветку или этап'
+    : moveBoardOptions.value.length
+      ? 'Перенести на другую доску'
+      : 'Сначала создайте другую доску'
 )
 
 function onClear() {
@@ -386,16 +392,16 @@ function handleDocumentPointerDown(event: PointerEvent) {
 }
 
 watch(
-  () => props.canMoveMilestone,
-  (canMove) => {
-    if (!canMove) closeMoveMenu()
+  () => [props.canMoveMilestone, moveBranchOptions.value.length],
+  ([canMove, optionCount]) => {
+    if (!canMove || !optionCount) closeMoveMenu()
   }
 )
 
 watch(
-  () => props.canMoveBoard,
-  (canMove) => {
-    if (!canMove) closeBoardMenu()
+  () => [props.canMoveBoard, moveBoardOptions.value.length],
+  ([canMove, optionCount]) => {
+    if (!canMove || !optionCount) closeBoardMenu()
   }
 )
 

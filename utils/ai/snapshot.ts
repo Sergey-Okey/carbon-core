@@ -27,6 +27,16 @@ export function buildClientAiSnapshot(input: {
     role?: 'owner' | 'editor'
     writable: boolean
   }
+  boards: Array<{
+    id: string
+    name: string
+    icon: string
+    markerColor?: string
+    shared: boolean
+    role?: 'owner' | 'member' | 'editor' | 'viewer' | 'copy'
+    writable: boolean
+    branchCount: number
+  }>
 }): AiContext {
   const tags = input.tags.map((tag) => ({
     id: String(tag.id || ''),
@@ -54,5 +64,6 @@ export function buildClientAiSnapshot(input: {
     settings: input.settings,
     memory: input.memory,
     ...(input.board ? { board: input.board } : {}),
+    boards: input.boards,
   })
 }

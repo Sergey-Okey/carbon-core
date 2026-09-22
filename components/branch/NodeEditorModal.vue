@@ -21,6 +21,7 @@
               id="milestone-name"
               v-model="form.name"
               placeholder="Название этапа"
+              autocomplete="off"
               :invalid="nameTouched && !canSubmit"
               @blur="nameTouched = true"
             />

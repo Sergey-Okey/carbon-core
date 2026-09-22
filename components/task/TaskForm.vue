@@ -15,6 +15,7 @@
             <AppInput
               v-model="form.title"
               :placeholder="titlePlaceholder"
+              autocomplete="off"
               required
             />
           </AppFormField>

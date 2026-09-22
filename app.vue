@@ -93,7 +93,9 @@ let lastSyncErrorNotifyAt = 0;
 let syncBackoffUntil = 0;
 let syncInFlight = false;
 let syncQueued = false;
+let syncInterval: number | null = null;
 const SYNC_ERROR_NOTIFY_COOLDOWN_MS = 10 * 60 * 1000;
+const CLOUD_SYNC_INTERVAL_MS = 15_000;
 
 type SyncResponse = {
   user?: Partial<typeof userStore.$state>;
@@ -282,6 +284,9 @@ onMounted(async () => {
       store.$subscribe(() => syncToCloud(), { detached: true }),
     );
   });
+  syncInterval = window.setInterval(() => {
+    void pushToCloud();
+  }, CLOUD_SYNC_INTERVAL_MS);
 
   showWelcomeRegistrationIfNeeded();
   if (friendsApi.canUseFriends()) friendsApi.start();
@@ -452,6 +457,7 @@ onUnmounted(() => {
   window.removeEventListener("online", handleOnline);
   window.removeEventListener("offline", handleOffline);
   if (dailyResetTimer !== null) window.clearTimeout(dailyResetTimer);
+  if (syncInterval !== null) window.clearInterval(syncInterval);
   syncUnsubscribers.splice(0).forEach((unsubscribe) => unsubscribe());
   friendsApi.stop();
   sharedSync.stop();

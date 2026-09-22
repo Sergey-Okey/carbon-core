@@ -18,6 +18,7 @@
           id="branch-name"
           v-model="form.name"
           placeholder="Название ветки"
+          autocomplete="off"
           :invalid="nameTouched && !canSubmit"
           @blur="nameTouched = true"
         />

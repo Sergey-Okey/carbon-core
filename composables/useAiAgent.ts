@@ -91,6 +91,16 @@ export function useAiAgent() {
             writable: !board.shared || board.role === 'owner',
           }
         : undefined,
+      boards: branchesStore.boards.map((item) => ({
+        id: item.id,
+        name: item.name,
+        icon: item.icon,
+        markerColor: item.markerColor,
+        shared: Boolean(item.shared),
+        role: item.role,
+        writable: !item.shared || item.role === 'owner' || item.role === 'editor',
+        branchCount: item.branches?.length || 0,
+      })),
     })
   }
 
