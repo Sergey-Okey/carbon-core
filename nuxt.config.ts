@@ -12,7 +12,7 @@ export default defineNuxtConfig({
     '@vueuse/nuxt',
     '@vueuse/motion',
   ],
-  css: ['~/assets/styles/reset.scss', '~/assets/styles/global.scss'],
+  css: ['~/assets/styles/fonts.scss', '~/assets/styles/reset.scss', '~/assets/styles/global.scss'],
   runtimeConfig: {
     databaseUrl: process.env.DATABASE_URL || '',
     authSessionSecret: process.env.AUTH_SESSION_SECRET || '',
@@ -109,16 +109,6 @@ export default defineNuxtConfig({
         { rel: 'icon', type: 'image/x-icon', href: '/app.ico' },
         { rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' },
         { rel: 'manifest', href: '/site.webmanifest' },
-        { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
-        {
-          rel: 'preconnect',
-          href: 'https://fonts.gstatic.com',
-          crossorigin: '',
-        },
-        {
-          rel: 'stylesheet',
-          href: 'https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&display=swap',
-        },
       ],
       script: [
         {
