@@ -39,6 +39,20 @@ function generateId(): string {
   return Date.now().toString(36) + Math.random().toString(36).slice(2)
 }
 
+/** Кука погашена сервером: смена пароля, «выйти на всех устройствах», удалённый аккаунт. */
+function isUnauthorizedError(error: unknown) {
+  if (typeof error !== 'object' || error === null) return false
+  const candidate = error as {
+    status?: unknown
+    statusCode?: unknown
+    response?: { status?: unknown }
+  }
+  const status = Number(
+    candidate.statusCode ?? candidate.status ?? candidate.response?.status ?? 0
+  )
+  return status === 401
+}
+
 function hashPassword(password: string): string {
   let hash = 0
 
@@ -194,12 +208,17 @@ export const useAuthStore = defineStore(
         } else if (options.force) {
           clearCloudSession()
         }
-      } catch {
-        // Local profiles remain available when the OAuth backend is offline.
-        browserLog.warn(
-          'auth',
-          'Облачная сессия недоступна, используется локальный режим'
-        )
+      } catch (error) {
+        if (isUnauthorizedError(error)) {
+          clearCloudSession()
+          browserLog.info('auth', 'Сессия отозвана, нужен повторный вход')
+        } else {
+          // Local profiles remain available when the OAuth backend is offline.
+          browserLog.warn(
+            'auth',
+            'Облачная сессия недоступна, используется локальный режим'
+          )
+        }
       }
 
       initialized.value = true
@@ -224,6 +243,10 @@ export const useAuthStore = defineStore(
         authMode.value = 'cloud'
         return { success: true }
       } catch (error) {
+        if (isUnauthorizedError(error)) {
+          clearCloudSession()
+          return { success: false, error: 'Сессия истекла — войдите заново' }
+        }
         browserLog.warn('auth', 'Не удалось синхронизировать профиль', {
           message: error instanceof Error ? error.message : String(error),
         })
@@ -498,6 +521,29 @@ export const useAuthStore = defineStore(
       browserLog.info('auth', 'Пользователь вышел из аккаунта')
     }
 
+    /** Гасит сессии на всех устройствах: сервер поднимает версию сессий аккаунта. */
+    async function logoutEverywhere(): Promise<{ success: boolean; error?: string }> {
+      try {
+        await fetchBackend(getBackendUrl('/api/auth/logout-all'), {
+          method: 'POST',
+          ...getBackendFetchOptions(),
+        })
+      } catch (error) {
+        if (!isUnauthorizedError(error)) {
+          browserLog.warn('auth', 'Не удалось выйти на всех устройствах', {
+            message: error instanceof Error ? error.message : String(error),
+          })
+          return { success: false, error: 'Не удалось выйти на всех устройствах' }
+        }
+      }
+      currentUser.value = null
+      isAuthenticated.value = false
+      syncUserProfile(null)
+      persistSession()
+      browserLog.info('auth', 'Пользователь вышел на всех устройствах')
+      return { success: true }
+    }
+
     async function updateProfile(
       updates: Partial<Pick<User, 'name' | 'bio' | 'email' | 'avatar'>>
     ): Promise<{ success: boolean; error?: string }> {
@@ -618,6 +664,7 @@ export const useAuthStore = defineStore(
       login,
       verifyEmail,
       logout,
+      logoutEverywhere,
       updateProfile,
       deleteAccount,
       checkAuth,

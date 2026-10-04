@@ -1,5 +1,5 @@
 import type { H3Event } from 'h3'
-import { getRequestIP } from 'h3'
+import { getClientIp } from './clientIp'
 
 const VERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify'
 const VERIFY_TIMEOUT_MS = 8000
@@ -64,7 +64,7 @@ export async function assertHuman(event: H3Event, token: unknown) {
     })
   }
 
-  const remoteIp = getRequestIP(event, { xForwardedFor: true }) || ''
+  const remoteIp = getClientIp(event)
   let result: { ok: boolean; codes: string[] }
   try {
     result = await siteVerify(secret, candidate, remoteIp)

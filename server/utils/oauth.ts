@@ -17,8 +17,21 @@ export type OAuthProfile = {
   createdAt?: string
 }
 
+/**
+ * Профиль внутри куки плюс версия сессии: `sv` сверяется с полем `session_version`
+ * в базе, поэтому смена пароля и «выйти на всех устройствах» гасят старые куки.
+ * Куки, выпущенные до появления `sv`, считаются устаревшими и требуют входа заново.
+ */
+export type SessionProfile = OAuthProfile & { sv?: number }
+
 const stateCookie = 'cof_oauth_state'
 const sessionCookie = 'cof_auth_session'
+
+const sessionMaxAgeSeconds = (() => {
+  const days = Number(process.env.AUTH_SESSION_DAYS || 14)
+  const safeDays = Number.isFinite(days) ? Math.floor(days) : 14
+  return Math.max(1, Math.min(365, safeDays)) * 24 * 60 * 60
+})()
 
 function getProviderCredentials(provider: OAuthProvider) {
   const config = useRuntimeConfig()
@@ -179,17 +192,18 @@ function normalizeProfile(
   return { id: `${provider}:${id}`, email, name: name || email.split('@')[0], avatar: avatar || '', provider }
 }
 
-export function setOAuthSession(event: H3Event, profile: OAuthProfile) {
-  const sessionProfile = {
+export function setOAuthSession(event: H3Event, profile: OAuthProfile, sessionVersion = 0) {
+  const sessionProfile: SessionProfile = {
     ...profile,
     avatar: profile.avatar.length <= 1024 ? profile.avatar : '',
+    sv: Math.max(0, Math.floor(sessionVersion)),
   }
   const payload = Buffer.from(JSON.stringify(sessionProfile)).toString('base64url')
   const signature = sign(payload)
-  setCookie(event, sessionCookie, `${payload}.${signature}`, cookieOptions(event, 60 * 60 * 24 * 30))
+  setCookie(event, sessionCookie, `${payload}.${signature}`, cookieOptions(event, sessionMaxAgeSeconds))
 }
 
-export function readOAuthSession(event: H3Event): OAuthProfile | null {
+export function readOAuthSession(event: H3Event): SessionProfile | null {
   if (useRuntimeConfig().authSessionSecret.trim().length < 32) return null
   const raw = getCookie(event, sessionCookie)
   if (!raw) return null

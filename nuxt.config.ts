@@ -1,3 +1,29 @@
+/**
+ * Turnstile needs its own host for the widget script, frame and calls; Yandex
+ * Metrika is the only other third party in the app shell. Inline script and style
+ * stay allowed because the SPA bootstraps through inline tags — enforce only after
+ * checking the report-only traffic (`NUXT_SECURITY_CSP_ENFORCE=1`).
+ */
+const cspPolicy = [
+  "default-src 'self'",
+  "base-uri 'self'",
+  "object-src 'none'",
+  "frame-ancestors 'self'",
+  "form-action 'self'",
+  "manifest-src 'self'",
+  "img-src 'self' data: blob: https://mc.yandex.ru",
+  "font-src 'self' data:",
+  "style-src 'self' 'unsafe-inline'",
+  "script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com https://mc.yandex.ru",
+  "connect-src 'self' https://challenges.cloudflare.com https://mc.yandex.ru",
+  "frame-src https://challenges.cloudflare.com",
+  "worker-src 'self' blob:",
+].join('; ')
+
+const cspHeader = process.env.NUXT_SECURITY_CSP_ENFORCE === '1'
+  ? 'content-security-policy'
+  : 'content-security-policy-report-only'
+
 export default defineNuxtConfig({
   compatibilityDate: '2026-04-08',
   devtools: { enabled: process.env.NUXT_DEVTOOLS === 'true' },
@@ -49,6 +75,11 @@ export default defineNuxtConfig({
     },
   },
   routeRules: {
+    '/**': {
+      headers: {
+        [cspHeader]: cspPolicy,
+      },
+    },
     '/api/**': {
       headers: {
         'cache-control': 'no-store',

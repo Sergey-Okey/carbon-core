@@ -1,0 +1,45 @@
+# fail2ban для cof-board.com. Ставится как /etc/fail2ban/jail.local.
+# На сервере fail2ban'а сейчас нет вообще (/etc/fail2ban отсутствует) —
+# harden-server.sh поставит пакет из apt и включит сервис.
+#
+# Что изменилось относительно текущего прода: банов не было ни по nginx, ни по ssh.
+# Теперь два джейла: мягкий на веб (20 срабатываний за 10 минут → час бана,
+# время бана растёт с каждым повтором) и жёсткий на sshd (4 попытки → час).
+
+[DEFAULT]
+# banaction намеренно НЕ задан: берётся дефолт пакета, а он зависит от сборки
+# и ядра (на Ubuntu 24.04 обычно nftables-multiport). Проверить на сервере:
+#   fail2ban-client -d | grep -i banaction
+# Если fail2ban не стартует из-за отсутствующего действия — впиши здесь
+# iptables-multiport или nftables-multiport, что есть в /etc/fail2ban/action.d/.
+
+# Свой IP сюда не вписывай: если добавить его, ssh-джейл перестанет защищать
+# именно твой доступ. Если рискуешь забанить себя — правь ignoreip осознанно
+# и держи открытой вторую сессию к серверу.
+ignoreip = 127.0.0.1/8 ::1 195.209.213.16
+
+# Растущее время бана: 1-й бан час, дальше x2, максимум неделя.
+# Включено по требованию; если баны начнут мешать — закомментируй строку.
+bantime.increment = true
+bantime.factor = 2
+bantime.maxtime = 1w
+
+backend = auto
+logtarget = /var/log/fail2ban.log
+
+[cof-board]
+enabled = true
+filter = cof-board
+logpath = /var/log/nginx/access.log
+port = http,https
+maxretry = 20
+findtime = 10m
+bantime = 1h
+
+# SSH: порт 22 (проверить фактический порт в /etc/ssh/sshd_config — UFW пускает OpenSSH).
+[sshd]
+enabled = true
+port = ssh
+maxretry = 4
+findtime = 10m
+bantime = 1h

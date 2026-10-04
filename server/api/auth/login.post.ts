@@ -1,5 +1,5 @@
 import { readBody } from 'h3'
-import { isAuthDatabaseConfigured, loginAccount } from '../../utils/authStorage'
+import { getAccountSessionVersion, isAuthDatabaseConfigured, loginAccount } from '../../utils/authStorage'
 import { setOAuthSession } from '../../utils/oauth'
 import { enforceRateLimit } from '../../utils/rateLimit'
 import { getActiveSubscription } from '../../utils/subscriptionStorage'
@@ -27,6 +27,6 @@ export default defineEventHandler(async (event) => {
     if (typeof error === 'object' && error !== null && 'statusCode' in error) throw error
     throw createError({ statusCode: 503, statusMessage: 'Account database is unavailable' })
   }
-  setOAuthSession(event, user)
+  setOAuthSession(event, user, (await getAccountSessionVersion(user.id)) ?? 0)
   return { user, subscription }
 })

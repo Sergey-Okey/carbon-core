@@ -1,6 +1,6 @@
 import { getQuery, getRouterParam, sendRedirect } from 'h3'
 import { sendWelcomeRegistrationMail } from '../../../utils/authMail'
-import { upsertOAuthAccount } from '../../../utils/authStorage'
+import { getAccountSessionVersion, upsertOAuthAccount } from '../../../utils/authStorage'
 import {
   exchangeOAuthCode,
   isOAuthProvider,
@@ -25,7 +25,7 @@ export default defineEventHandler(async (event) => {
       await exchangeOAuthCode(event, provider, query.code),
       termsVersion
     )
-    setOAuthSession(event, user)
+    setOAuthSession(event, user, (await getAccountSessionVersion(user.id)) ?? 0)
     if (created) {
       void sendWelcomeRegistrationMail({ name: user.name, email: user.email })
     }

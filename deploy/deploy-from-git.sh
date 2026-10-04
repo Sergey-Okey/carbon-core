@@ -66,6 +66,7 @@ sudo -u "$APP_USER" git -C "$APP_DIR" reset --hard "origin/$BRANCH"
 # Keep the live entrypoint + repo scripts Unix-LF after every pull.
 normalize_script_crlf "$APP_DIR/deploy/deploy-from-git.sh"
 normalize_script_crlf "$APP_DIR/deploy/setup-server-git.sh"
+normalize_script_crlf "$APP_DIR/deploy/harden-server.sh"
 normalize_script_crlf "$APP_DIR/deploy/webhook-listener.mjs"
 install -m 755 "$APP_DIR/deploy/deploy-from-git.sh" /var/www/cof-board/deploy-from-git.sh
 normalize_script_crlf /var/www/cof-board/deploy-from-git.sh

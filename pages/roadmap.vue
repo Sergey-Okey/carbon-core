@@ -100,6 +100,8 @@
 </template>
 
 <script setup lang="ts">
+import { useRoadmap } from '~/composables/useRoadmap'
+
 definePageMeta({ layout: false })
 
 useSeoMeta({
@@ -111,6 +113,7 @@ useSeoMeta({
 
 const mapRef = ref<HTMLElement | null>(null)
 const ready = ref(false)
+const { currentId, items, progress, flag } = useRoadmap()
 
 let scrollTarget = 0
 let scrollRaf = 0
@@ -187,159 +190,6 @@ onBeforeUnmount(() => {
   document.body.classList.remove('is-roadmap')
 })
 
-type Status = 'done' | 'progress' | 'planned' | 'goal'
-
-type Item = {
-  id: string
-  phase: string
-  title: string
-  points: string[]
-  status: Status
-  goal?: boolean
-}
-
-const currentId = 'sync'
-
-const items: Item[] = [
-  {
-    id: 'boards',
-    phase: 'ядро',
-    title: 'Доски',
-    points: [
-      'ветки, этапы и связи на одной карте',
-      'несколько досок в workspace',
-      'автолейаут и перенос элементов между досками',
-    ],
-    status: 'done',
-  },
-  {
-    id: 'habits',
-    phase: 'ритм',
-    title: 'Привычки',
-    points: [
-      'горизонты: день, неделя, месяц и год',
-      'streak, архив и привязки к этапам',
-      'задачи и привычки в общем workspace',
-    ],
-    status: 'done',
-  },
-  {
-    id: 'focus',
-    phase: 'ритм',
-    title: 'Фокус',
-    points: [
-      'режимы фокуса с отдельной задачей сессии',
-      'цвета, иконки и управление режимами',
-      'плотный интерфейс для ежедневной работы',
-    ],
-    status: 'done',
-  },
-  {
-    id: 'analytics',
-    phase: 'обзор',
-    title: 'Аналитика',
-    points: [
-      'обзор дня, ритма, состава и динамики',
-      'аналитические виджеты и графики',
-      'понятная плотность данных без перегруза',
-    ],
-    status: 'done',
-  },
-  {
-    id: 'cloud',
-    phase: 'сеть',
-    title: 'Облако',
-    points: [
-      'облачный аккаунт и короткий ID',
-      'workspace sync между устройствами',
-      'локальный и серверный backup с восстановлением',
-    ],
-    status: 'done',
-  },
-  {
-    id: 'share',
-    phase: 'сеть',
-    title: 'Совместно',
-    points: [
-      'приглашения с подтверждением через уведомление',
-      'роли владельца, редактора и наблюдателя',
-      'live-синхронизация доски и курсоров',
-    ],
-    status: 'done',
-  },
-  {
-    id: 'testing',
-    phase: 'ядро',
-    title: 'Стабильность',
-    points: [
-      'контрактные тесты API и общих досок',
-      'проверка мобильных форм и навигации',
-      'стабильные модалки, backup и board workflow',
-    ],
-    status: 'done',
-  },
-  {
-    id: 'sync',
-    phase: 'сейчас',
-    title: 'Надёжная совместная работа',
-    points: [
-      'сохранять каждое действие владельца и редактора',
-      'не затирать локальные изменения при live-обновлении',
-      'делать конфликты и права доступа явными',
-    ],
-    status: 'progress',
-  },
-  {
-    id: 'ai',
-    phase: 'далее',
-    title: 'AI-агент',
-    points: [
-      'контекст текущей доски в ответах',
-      'безопасные правки по запросу',
-      'короткие и точные ответы',
-    ],
-    status: 'planned',
-  },
-  {
-    id: 'desktop',
-    phase: 'далее',
-    title: 'Desktop-слой',
-    points: [
-      'быстрый запуск и системные жесты',
-      'единое состояние между устройствами',
-      'спокойная работа с большими картами',
-    ],
-    status: 'planned',
-  },
-  {
-    id: 'cof-3',
-    phase: 'цель',
-    title: 'COF 3.0',
-    points: [
-      'надёжное ядро продукта',
-      'совместные доски без потери изменений',
-      'AI и desktop поверх устойчивой синхронизации',
-    ],
-    status: 'goal',
-    goal: true,
-  },
-]
-
-const progress = computed(() => {
-  const index = items.findIndex((item) => item.id === currentId)
-  if (index < 0) return 0
-  const steps = items.length - 1
-  if (steps <= 0) return 100
-  // Rail starts at left edge of first column and ends at left edge of last;
-  // left-aligned knots sit on that path.
-  return Math.round((index / steps) * 100)
-})
-
-function flag(item: Item) {
-  if (item.goal) return 'цель'
-  if (item.status === 'progress') return 'сейчас'
-  return ''
-}
 </script>
 
 <style scoped lang="scss">

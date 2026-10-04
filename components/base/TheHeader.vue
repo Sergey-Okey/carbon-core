@@ -45,6 +45,7 @@
         @toggle="toggleProfileMenu"
         @open-profile="openProfile"
         @logout="logout"
+        @logout-everywhere="logoutEverywhere"
       />
     </HeaderQuickActions>
     <Teleport to="body">
@@ -142,7 +143,7 @@ const uiStore = useUIStore()
 const accessStore = useAccessStore()
 const branchesStore = useBranchesStore()
 const route = useRoute()
-const { info } = useNotification()
+const { info, warning } = useNotification()
 const { confirm } = useConfirm()
 const isBoardAiHeader = computed(
   () => route.path === '/' && uiStore.activeNav === 'board'
@@ -281,6 +282,17 @@ function logout() {
   authStore.logout()
   info('Вы вышли из аккаунта')
   navigateTo('/auth')
+}
+
+async function logoutEverywhere() {
+  activeSheet.value = 'none'
+  const result = await authStore.logoutEverywhere()
+  if (result.success) {
+    info('Вы вышли на всех устройствах')
+    navigateTo('/auth')
+    return
+  }
+  warning(result.error || 'Не удалось выйти на всех устройствах')
 }
 
 function handleDocumentClick(event: MouseEvent) {

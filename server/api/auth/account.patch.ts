@@ -1,5 +1,5 @@
 import { readBody } from 'h3'
-import { updateAccount } from '../../utils/authStorage'
+import { getAccountSessionVersion, updateAccount } from '../../utils/authStorage'
 import { readOAuthSession, setOAuthSession } from '../../utils/oauth'
 import { getActiveSubscription, hasActiveSubscription } from '../../utils/subscriptionStorage'
 
@@ -18,6 +18,6 @@ export default defineEventHandler(async (event) => {
     bio: typeof body?.bio === 'string' ? body.bio : undefined,
   })
   const subscription = await getActiveSubscription(user.email)
-  setOAuthSession(event, user)
+  setOAuthSession(event, user, (await getAccountSessionVersion(user.id)) ?? 0)
   return { user, subscription }
 })

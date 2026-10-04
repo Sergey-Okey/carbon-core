@@ -76,6 +76,9 @@ async function ensureUsersTable(sql: NonNullable<ReturnType<typeof getDatabase>>
   await sql`ALTER TABLE cof_users ADD COLUMN IF NOT EXISTS terms_version TEXT`
   await sql`ALTER TABLE cof_users ADD COLUMN IF NOT EXISTS email_verified_at TIMESTAMPTZ`
   await sql`ALTER TABLE cof_users ADD COLUMN IF NOT EXISTS public_code TEXT`
+  // Счётчик живых сессий: смена пароля и «выйти на всех устройствах» увеличивают его,
+  // после чего все ранее выданные куки перестают проходить проверку.
+  await sql`ALTER TABLE cof_users ADD COLUMN IF NOT EXISTS session_version INTEGER NOT NULL DEFAULT 0`
   await sql`
     CREATE UNIQUE INDEX IF NOT EXISTS cof_users_provider_identity
     ON cof_users(provider, provider_id)
@@ -335,6 +338,7 @@ export async function resetAccountPassword(token: string, password: string) {
     UPDATE cof_users
     SET password_hash = ${hashPassword(password)},
         email_verified_at = COALESCE(email_verified_at, NOW()),
+        session_version = session_version + 1,
         updated_at = NOW()
     WHERE id = ${String(row.user_id)}
   `
@@ -343,6 +347,41 @@ export async function resetAccountPassword(token: string, password: string) {
     SET used_at = NOW()
     WHERE token_hash = ${tokenHash}
   `
+}
+
+/**
+ * Текущая версия сессий аккаунта. `null` означает, что пользователя больше нет —
+ * значит, все его куки недействительны.
+ */
+export async function getAccountSessionVersion(userId: string) {
+  const sql = getDatabase()
+  if (!sql) return null
+  const rows = await sql`
+    SELECT session_version
+    FROM cof_users
+    WHERE id = ${userId}
+    LIMIT 1
+  `
+  const row = rows[0] as Record<string, unknown> | undefined
+  if (!row) return null
+  return Number(row.session_version || 0)
+}
+
+/** Гасит все выданные ранее куки аккаунта: смена пароля, «выйти на всех устройствах». */
+export async function bumpAccountSessionVersion(userId: string) {
+  const sql = getDatabase()
+  if (!sql) {
+    throw createError({ statusCode: 503, statusMessage: 'Account database is not configured' })
+  }
+  const rows = await sql`
+    UPDATE cof_users
+    SET session_version = session_version + 1,
+        updated_at = NOW()
+    WHERE id = ${userId}
+    RETURNING session_version
+  `
+  const row = rows[0] as Record<string, unknown> | undefined
+  return Number(row?.session_version || 0)
 }
 
 export async function upsertOAuthAccount(profile: OAuthProfile, termsVersion = '') {

@@ -60,7 +60,8 @@ Without a key the API returns 503.
 - `components/branch`: Vue Flow board and branch/milestone editing
 - `components/analytics`: progress charts and analytics views
 - `stores`: domain state and persistence boundaries
-- `composables`: reusable actions and algorithms
+- `composables`: reusable actions, algorithms, and route-domain data such as
+  the public roadmap model
 - `pages`: route-level composition and route metadata
 - `server/api`: health, auth, subscription, payment, and cloud-sync endpoints
 - `assets/styles`: global tokens, mixins, reset, and shared styles

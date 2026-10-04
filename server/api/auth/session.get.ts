@@ -1,5 +1,5 @@
 import { clearOAuthSession, readOAuthSession, setOAuthSession } from '../../utils/oauth'
-import { getAccountById } from '../../utils/authStorage'
+import { getAccountById, getAccountSessionVersion } from '../../utils/authStorage'
 import { getActiveSubscription } from '../../utils/subscriptionStorage'
 
 export default defineEventHandler(async (event) => {
@@ -16,6 +16,9 @@ export default defineEventHandler(async (event) => {
   // Keep the session for authenticated accounts even without a paid plan.
   const subscription = { active: true, expiresAt: paid.expiresAt || '' }
 
-  setOAuthSession(event, user)
+  // Продлеваем куку только когда версия сессии известна: иначе не подменяем
+  // действующую сессию значением по умолчанию при сбое базы.
+  const version = await getAccountSessionVersion(user.id).catch(() => null)
+  if (version !== null) setOAuthSession(event, user, version)
   return { user, subscription }
 })

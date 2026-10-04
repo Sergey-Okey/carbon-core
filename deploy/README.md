@@ -159,3 +159,315 @@ OPENROUTER_PROXY_SECRET=<тот же секрет, что PROXY_SECRET>
 5. `sudo systemctl restart cof-board`
 
 Без ключа агент отвечает «OpenRouter is not configured». Если Worker недоступен, код пробует Pollinations как запасной путь.
+
+## Защита от нагрузки и атак
+
+Прод теперь прикрыт с двух сторон: nginx режет флуд до Node, systemd не даёт одному
+процессу выесть всю машину.
+
+Ставится одной командой с сервера:
+
+```bash
+sudo bash /var/www/cof-board/app/deploy/harden-server.sh
+```
+
+Скрипт делает бэкап текущих конфигов в `/root/cof-backup-<таймстамп>/`, раскладывает
+новые, ставит `fail2ban` (если его ещё нет) и drop-in для systemd. Перед каждым
+`reload nginx` он прогоняет `nginx -t`; если конфиг не собрался — откатывает всё из
+бэкапа и выходит с ошибкой, не оставляя сайт без nginx. В конце — health-check
+`/api/health` до 60 секунд. Если приложение не поднялось, drop-in откатывается сам,
+nginx остаётся новым.
+
+Что внутри:
+
+| Файл | Куда ставится | Зачем |
+|---|---|---|
+| `deploy/nginx/cof-board.com.conf` | `/etc/nginx/sites-available/cof-board.com` | лимиты, таймауты, перезапись XFF, редирект www → apex |
+| `deploy/nginx/conf.d/cof-limits.conf` | `/etc/nginx/conf.d/` | зоны `limit_req`/`limit_conn`, map для SSE/WS, формат лога с таймингами |
+| `deploy/nginx/conf.d/cof-cloudflare-realip.conf` | `/etc/nginx/conf.d/` | заготовка под Cloudflare, по умолчанию закомментирована |
+| `deploy/nginx/snippets/cof-security-headers.conf` | `/etc/nginx/snippets/` | HSTS, nosniff, CSP и прочие заголовки — один источник для apex и www |
+| `deploy/fail2ban/filter.d/cof-board.conf` | `/etc/fail2ban/filter.d/` | 429/403/401 и сканеры по `/.env`, `/wp-admin`, `/.git`, `/phpmyadmin` |
+| `deploy/fail2ban/jail.local` | `/etc/fail2ban/` | джейлы `cof-board` (20 за 10 минут) и `sshd` (4 попытки) |
+| `deploy/systemd/cof-board.service.d/10-hardening.conf` | `/etc/systemd/system/cof-board.service.d/` | лимиты памяти, CPU и песочница |
+| `deploy/cloudflare/README.md` | никуда, это инструкция | пошаговое включение Cloudflare без потери реальных IP |
+
+Главное, что поменялось в поведении: `proxy_set_header X-Forwarded-For $remote_addr`
+вместо `$proxy_add_x_forwarded_for`. Раньше клиент мог подставить свой левый IP в
+цепочку, а приложение (`server/utils/rateLimit.ts`, `server/utils/turnstile.ts`) берёт
+именно левое значение `X-Forwarded-For`. Теперь заголовок всегда перезаписывается тем,
+что nginx увидел сам. `client_max_body_size` спущен с 20m до 1m, исключения — 8m на
+`/api/backup` и `/api/sync`, там снапшоты и правда крупные.
+
+Лимиты: 20 r/s на `/`, 60 r/s на `/api/`, 1 r/s на `/api/auth/`, 1 r/m на `/git-deploy`,
+`limit_conn` 40 на IP. Ниже 30 соединений на IP опускать нельзя — SSE
+`/api/boards/*/live` держит по долгому соединению на каждую открытую доску.
+
+После установки проверь руками:
+
+```bash
+systemd-analyze security cof-board | tail -3
+curl -sI https://cof-board.com | grep -Ei 'content-security|strict-transport|x-frame'
+sudo fail2ban-regex /var/log/nginx/access.log /etc/fail2ban/filter.d/cof-board.conf
+sudo fail2ban-client status cof-board
+```
+
+И открой доску в двух вкладках: SSE должен жить дольше 90 секунд. Если стрим рвётся —
+смотри `proxy_read_timeout` в `location ^~ /api/boards/`, там стоит час.
+
+Откат:
+
+```bash
+sudo cp -a /root/cof-backup-<таймстамп>/etc/nginx/. /etc/nginx/
+sudo nginx -t && sudo systemctl reload nginx
+sudo rm -f /etc/systemd/system/cof-board.service.d/10-hardening.conf
+sudo systemctl daemon-reload && sudo systemctl restart cof-board
+```
+
+Cloudflare перед сайтом включается по шагам из `deploy/cloudflare/README.md`. Коротко:
+переключить DNS на проксирование, поставить Full (strict), раскомментировать
+`deploy/nginx/conf.d/cof-cloudflare-realip.conf` и добавить в `.env` строку
+`TRUSTED_PROXY=cloudflare` с последующим `sudo systemctl restart cof-board`. Без realip
+`$remote_addr` станет адресом Cloudflare, и лимиты nginx начнут считать всех посетителей
+одним IP. Приложение определяет клиента само (`server/utils/clientIp.ts`: `CF-Connecting-IP`
+в режиме `cloudflare`, иначе `X-Real-IP`, иначе последний хоп `X-Forwarded-For`, и только
+для локального пира), так что подделать адрес заголовком снаружи нельзя. Не пропускай в
+инструкции раздел «Как не сломать определение IP».
+
+## Журналирование и доступ к PostgreSQL
+
+`deploy/postgres/harden-postgres.sh` — идемпотентный скрипт для прода. Он убирает из
+`pg_hba.conf` три недостижимые строки `cof cof ... md5` (их перекрывают общие правила
+`scram-sha-256`, стоящие выше) и включает управляемое логирование в `postgresql.conf`:
+`log_connections`, `log_disconnections`, `log_line_prefix` с `%h`,
+`log_statement = 'ddl'`, `log_min_duration_statement = 1000`.
+
+`log_statement = 'all'` не ставится намеренно: доска шлёт мелкие запросы (курсор —
+примерно каждые 32 мс, поллинг — 250–750 мс), и на 2 ГБ RAM журнал съел бы диск за сутки.
+
+Применение (нужен root, каталог кластера скрипт находит сам, версия не захардкожена):
+
+```bash
+sudo bash deploy/postgres/harden-postgres.sh
+```
+
+Применяется только `reload` (SIGHUP) — `restart` разорвал бы живые соединения
+`cof-board`. Перед reload скрипт проверяет `pg_hba_file_rules` на строки с ошибками,
+после — `show log_connections` и `curl -fsS http://127.0.0.1:3000/api/health`
+(в ответе `database.reachable: true`). Если приложение перестало видеть базу, оба
+конфига откатываются из `/root/cof-pg-backup-<таймстамп>/`, делается reload и скрипт
+выходит с кодом 1.
+
+Проверить:
+
+```bash
+sudo -u postgres psql -c "show log_connections; show log_statement; show log_min_duration_statement;"
+sudo journalctl -u postgresql -n 50 --no-pager | grep -i 'connection authorized'
+sudo grep -i 'duration:' /var/log/postgresql/postgresql-16-main.log | tail
+```
+
+Откат (бэкап и готовые команды скрипт печатает в отчёте, они же лежат в
+`ROLLBACK.txt` внутри бэкапа):
+
+```bash
+sudo cp -a /root/cof-pg-backup-<таймстамп>/postgresql.conf /etc/postgresql/16/main/postgresql.conf
+sudo cp -a /root/cof-pg-backup-<таймстамп>/pg_hba.conf /etc/postgresql/16/main/pg_hba.conf
+sudo pg_ctlcluster 16 main reload
+```
+
+Подробности: `deploy/postgres/README.md`.
+
+## Резервные копии базы
+
+База `cof` живёт в единственном экземпляре на том же VPS, что и приложение: 10 аккаунтов,
+11 снапшотов, 11 МБ. Один `DROP TABLE`, один кривой апдейт, один мёртвый диск — и данные
+уезжают вместе с машиной. Дамп раз в сутки закрывает первые два случая. От смерти VPS
+спасает только копия на другом хосте, поэтому выгрузка наружу — не украшение, а вторая
+половина задачи.
+
+Пароль базы скриптам не нужен: всё идёт через `sudo -u postgres` по unix-сокету, секретов
+в файлах нет. Хеши паролей ролей попадают в `globals-*.sql`, поэтому он, как и сам дамп,
+лежит под 600 и владельцем root.
+
+### Установка
+
+```bash
+sudo bash /var/www/cof-board/app/deploy/install-db-backup.sh
+```
+
+Скрипт идемпотентный. Дампер уезжает в `/usr/local/bin/cof-db-backup` (750, root:root), а не
+в дерево приложения: `git reset --hard` при деплое не должен трогать резервное копирование.
+Дальше ставится `/etc/cron.d/cof-db-backup`, создаётся `/etc/default/cof-db-backup` (если
+файла ещё нет), сразу снимается первый дамп и печатается отчёт: путь, размер, права,
+результат `pg_restore --list`, содержимое каталога, свободное место, состояние cron.
+Предыдущие версии поставленных файлов сохраняются в `/root/cof-backup-<таймстамп>/`.
+
+| Что | Где | Зачем |
+|---|---|---|
+| дампер | `/usr/local/bin/cof-db-backup` | `pg_dump --format=custom --compress=9`, проверка, выгрузка, ротация |
+| расписание | `/etc/cron.d/cof-db-backup` | `20 3 * * * root /usr/local/bin/cof-db-backup` плюс `MAILTO=""` |
+| настройки | `/etc/default/cof-db-backup` | каталог, срок хранения, пороги, команда выгрузки |
+| копии | `/var/backups/cof/cof-<таймстамп>.dump` | сама база, 600, root |
+| роли | `/var/backups/cof/globals-<таймстамп>.sql` | роль `cof` и хеш её пароля |
+| лог | `/var/log/cof-db-backup.log` | таймстампы, размер дампа, результат проверки, выгрузка |
+
+Внутри дампера: `flock` (два запуска не наложатся), проверка свободного места до дампа
+(меньше `BACKUP_MIN_FREE_MB`, по умолчанию 500 МБ — не начинаем и ругаемся), проверка
+целостности сразу после дампа (`pg_restore --list`; не прошла — файл удаляется, код 1),
+ротация по возрасту (`BACKUP_KEEP_DAYS`, 14 дней) и потолок объёма каталога
+(`BACKUP_MAX_TOTAL_MB`, 2048 МБ). Битый или недописанный дамп на диске не остаётся: файл
+удаляет и `trap`, если `pg_dump` умер посередине.
+
+Коды выхода: `0` — всё хорошо, `1` — бэкап неполный (нет места, упал `pg_dump`, не прошла
+проверка, не снялись роли), `2` — дамп снят и проверен, но выгрузка наружу не прошла.
+Локальная копия при коде 2 остаётся на месте.
+
+### Как проверить, что работает
+
+```bash
+sudo /usr/local/bin/cof-db-backup          # прогнать руками
+sudo tail -30 /var/log/cof-db-backup.log   # таймстампы, размер дампа, результат проверки
+sudo ls -lh /var/backups/cof               # дамп и globals: 600, владелец root
+sudo cat /etc/cron.d/cof-db-backup         # строка 20 3 * * * root /usr/local/bin/cof-db-backup
+sudo systemctl is-active cron              # расписанию нужно, чтобы cron был жив
+```
+
+Второй запуск в тот же момент ничего не делает: дампер упирается в `flock` и пишет в лог,
+что бэкап уже идёт.
+
+Проверить дамп заранее, не трогая прод, — залить его в отдельную базу:
+
+```bash
+sudo -u postgres createdb -O cof cof_restore_check
+sudo -u postgres pg_restore --no-owner --no-privileges --role=cof -d cof_restore_check /var/backups/cof/cof-<таймстамп>.dump
+sudo -u postgres psql -d cof_restore_check -c 'select count(*) from cof_users'
+sudo -u postgres dropdb cof_restore_check
+```
+
+### Выгрузка наружу
+
+Пока строка пуста, копия лежит на том же диске, что и база. Настраивается одной строкой в
+`/etc/default/cof-db-backup`. Дампер передаёт команде два аргумента: `$1` — свежий дамп,
+`$2` — файл с ролями. Команда идёт через `bash -c`, ненулевой код возврата значит, что
+выгрузка не прошла: дампер выйдет с кодом 2 и оставит локальную копию на месте.
+
+```bash
+# rclone: S3, Backblaze B2, Яндекс.Диск, Google Drive (сначала rclone config)
+BACKUP_UPLOAD_CMD='rclone copy "$1" cof-backups:db/ && rclone copy "$2" cof-backups:db/'
+
+# scp на другую машину (ключ root без пароля, каталог на той стороне уже есть)
+BACKUP_UPLOAD_CMD='scp -q "$1" "$2" backup@203.0.113.10:/srv/cof-db/'
+```
+
+После правки — `sudo /usr/local/bin/cof-db-backup` и `sudo tail -30 /var/log/cof-db-backup.log`:
+в логе должно появиться «Выгрузка прошла». Проверь и с той стороны, что файл в хранилище
+действительно появился.
+
+### Как восстановить
+
+Сначала останавливаем приложение: оно пишет в ту самую базу, которую мы переливаем.
+
+```bash
+sudo systemctl stop cof-board
+```
+
+База на месте, надо вернуть данные (обычный случай — «дропнул таблицу», кривой апдейт):
+
+```bash
+sudo -u postgres pg_restore --clean --if-exists --no-owner --no-privileges --role=cof -d cof /var/backups/cof/cof-<таймстамп>.dump
+sudo systemctl start cof-board
+curl -s http://127.0.0.1:3000/api/health
+```
+
+`--clean --if-exists` сначала удаляет те объекты, что есть в дампе (чего нет — пропускает),
+и создаёт их заново. `--role=cof` нужен, потому что дамп снят с `--no-owner`: без него
+таблицы достанутся роли `postgres`, и приложение под ролью `cof` в них не заглянет.
+
+Чистый сервер — сначала роли из globals, потом база, потом данные:
+
+```bash
+sudo -u postgres psql -d postgres -f /var/backups/cof/globals-<таймстамп>.sql
+sudo -u postgres createdb -O cof cof
+sudo -u postgres pg_restore --no-owner --no-privileges --role=cof -d cof /var/backups/cof/cof-<таймстамп>.dump
+sudo systemctl start cof-board
+```
+
+В globals лежит `CREATE ROLE cof` вместе с хешем пароля, так что `.env` с `DATABASE_URL`
+менять не придётся. Ошибки вида «role already exists» при заливке globals на живом
+сервере — норма: роли уже есть, `psql` идёт дальше.
+
+Чего ждать не надо: что приложение восстановит данные само. На старте плагин
+`server/plugins/00-ensure-schema.ts` (`ensureSchema`) создаёт недостающие таблицы, но
+только схему. Строки возвращает дамп и только дамп.
+
+### Откат установки
+
+```bash
+sudo bash /var/www/cof-board/app/deploy/install-db-backup.sh --uninstall
+```
+
+Снимает `/etc/cron.d/cof-db-backup` и `/usr/local/bin/cof-db-backup`. Копии в
+`/var/backups/cof` не трогает: удали их руками, если решил, что бэкапы больше не нужны.
+`/etc/default/cof-db-backup` и лог тоже остаются — мешать они не будут.
+
+Менял `deploy/backup-db.sh` в репозитории — после `git pull` прогони установщик снова:
+он переставит копию в `/usr/local/bin`, а предыдущая уедет в `/root/cof-backup-<таймстамп>/`.
+
+
+### Выгрузка на Google Drive
+
+Настроено и проверено на сервере: локальные копии живут 14 дней, каждая новая пара
+файлов (дамп + роли) уезжает на Диск, в облаке копии старше 60 дней удаляются.
+
+Что стоит на сервере:
+
+- `rclone` из apt и remote `gdrive` в `/root/.config/rclone/rclone.conf` (права 600, только root).
+- Папка на Диске: `cof-db-backups`.
+- Команда выгрузки в `/etc/default/cof-db-backup`:
+
+```bash
+BACKUP_UPLOAD_CMD='rclone copy "$1" gdrive:cof-db-backups/ && rclone copy "$2" gdrive:cof-db-backups/ && (rclone delete --min-age 60d --rmdirs=false gdrive:cof-db-backups/ || true)'
+```
+
+Уборка обёрнута в `( ... || true)` намеренно: сбой чистки не должен помечать удачный
+бэкап провалом. За сам бэкап отвечают только две команды `rclone copy`.
+
+Проверка, что копии доезжают:
+
+```bash
+sudo rclone lsf --format "sp" gdrive:cof-db-backups/   # размер и имя каждого файла
+sudo tail -n 20 /var/log/cof-db-backup.log            # должно быть «Выгрузка прошла»
+sudo /usr/local/bin/cof-db-backup                     # прогон руками, код возврата 0
+```
+
+Две ловушки, на которых легко потерять время:
+
+- **CRLF в файле настроек.** Если править `/etc/default/cof-db-backup` с Windows, в конец
+  значения попадёт `\r`, rclone получит путь с невидимым символом, в логе появится
+  `directory not found`, а бэкап пометится проваленным — хотя дамп снят и лежит локально.
+  Скрипт теперь вычищает `\r` при чтении настроек, но проверять полезно:
+  `file /etc/default/cof-db-backup` не должен показывать `CRLF`.
+- **Где rclone ищет конфиг.** Он смотрит в `$HOME/.config/rclone`, а бэкап идёт от root,
+  значит конфиг обязан лежать в `/root/.config/rclone/rclone.conf`. Конфиг, сделанный под
+  другим пользователем, cron не увидит.
+
+Если доступ отозван или протух (`invalid_grant`), авторизацию проходят заново. rclone на
+сервере без браузера, поэтому нужен туннель: на своей машине открыть
+
+```bash
+ssh -N -L 53682:127.0.0.1:53682 ubuntuuser@195.209.213.16
+```
+
+затем на сервере `sudo rclone authorize "drive" --auth-no-open-browser`. Сервер напечатает
+ссылку вида `http://127.0.0.1:53682/auth?state=...` — её открывают в браузере **на той же
+машине, где поднят туннель**. После согласия rclone печатает токен, его вписывают в конфиг:
+
+```bash
+sudo rclone config create gdrive drive scope=drive token '<токен>'
+```
+
+Отозвать доступ к Диску можно в любой момент: https://myaccount.google.com/permissions
+
+Что понимать про доступ: rclone получает штатный доступ к Google Drive целиком, а не только
+к папке бэкапов, и токен лежит на сервере. Если это не устраивает — нужен свой OAuth-клиент
+в Google Cloud с областью `drive.file`, тогда rclone видит лишь созданные им файлы.
+Отдельный аккаунт или общий диск под бэкапы снижают цену ошибки.

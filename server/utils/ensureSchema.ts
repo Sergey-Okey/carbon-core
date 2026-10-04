@@ -127,6 +127,7 @@ export async function ensureAllSchemas() {
           WHERE table_schema = 'public' AND table_name = 'cof_users'
         ) THEN
           ALTER TABLE cof_users ADD COLUMN IF NOT EXISTS public_code TEXT;
+          ALTER TABLE cof_users ADD COLUMN IF NOT EXISTS session_version INTEGER NOT NULL DEFAULT 0;
           CREATE UNIQUE INDEX IF NOT EXISTS cof_users_public_code_uidx
             ON cof_users(public_code)
             WHERE public_code IS NOT NULL;

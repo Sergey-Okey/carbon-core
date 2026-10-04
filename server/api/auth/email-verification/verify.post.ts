@@ -1,6 +1,6 @@
 import { readBody } from 'h3'
 import { sendWelcomeRegistrationMail } from '../../../utils/authMail'
-import { isAuthDatabaseConfigured, verifyEmailCode } from '../../../utils/authStorage'
+import { getAccountSessionVersion, isAuthDatabaseConfigured, verifyEmailCode } from '../../../utils/authStorage'
 import { setOAuthSession } from '../../../utils/oauth'
 import { enforceRateLimit } from '../../../utils/rateLimit'
 import { getActiveSubscription } from '../../../utils/subscriptionStorage'
@@ -21,7 +21,7 @@ export default defineEventHandler(async (event) => {
   const user = await verifyEmailCode(email, code)
   const paid = await getActiveSubscription(user.email)
   const subscription = { active: true, expiresAt: paid.expiresAt || '' }
-  setOAuthSession(event, user)
+  setOAuthSession(event, user, (await getAccountSessionVersion(user.id)) ?? 0)
   void sendWelcomeRegistrationMail({ name: user.name, email: user.email })
   return { user, subscription, welcome: true }
 })
