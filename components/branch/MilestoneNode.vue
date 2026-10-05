@@ -150,13 +150,14 @@
 
 <script setup lang="ts">
 import { Handle, Position } from '@vue-flow/core'
-import { PenSquare, ChevronDown, Flame } from '~/utils/icons'
-import type { Milestone, BranchNodeData } from '~/types/branch.types'
+import { defineEmits, defineProps, } from 'vue'
+import type { BranchNodeData, Milestone } from '~/types/branch.types'
 import type { Task } from '~/types/task.types'
-import { isArchivedTask, isHorizonTask } from '~/utils/taskArchive'
-import { boardIconComponent, boardIconWeight } from '~/utils/boardIcons'
 import { getLocalDateKey } from '~/utils/analyticsMath'
+import { boardIconComponent, boardIconWeight } from '~/utils/boardIcons'
 import { computeHabitStat, summarizeHabits } from '~/utils/habitStats'
+import { ChevronDown, Flame, PenSquare } from '~/utils/icons'
+import { isArchivedTask, isHorizonTask } from '~/utils/taskArchive'
 
 const props = defineProps<{
   data: Extract<BranchNodeData, { type: 'milestone' }>

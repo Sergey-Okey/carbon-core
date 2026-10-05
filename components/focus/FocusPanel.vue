@@ -275,40 +275,40 @@
 </template>
 
 <script setup lang="ts">
-import {
-  BarChart3,
-  Coffee,
-  Flame,
-  MoreVertical,
-  Pause,
-  Play,
-  Plus,
-  RotateCcw,
-  Target,
-  Timer,
-  Trash2,
-} from '~/utils/icons'
-import { boardIconComponent } from '~/utils/boardIcons'
-import { accessAwareStorage } from '~/utils/accessStorage'
-import {
-  FOCUS_STATE_KEY,
-  completeFocusTimerIfDue,
-  emitFocusTimerUpdate,
-  getFocusPresetSeconds,
-  readFocusCustomModes,
-  readFocusDurations,
-  readFocusModeStats,
-  readFocusSessionsCount,
-  readFocusTaskId,
-  writeFocusCustomModes,
-  writeFocusDurations,
-  writeFocusTaskId,
-  writeFocusTimerState,
-  type FocusCustomMode,
-  type FocusPresetKey,
-} from '~/utils/focusTimer'
-import { isArchivedTask } from '~/utils/taskArchive'
 import type { FocusWidgetId } from '~/stores/ui.store'
+import { accessAwareStorage } from '~/utils/accessStorage'
+import { boardIconComponent } from '~/utils/boardIcons'
+import {
+    FOCUS_STATE_KEY,
+    completeFocusTimerIfDue,
+    emitFocusTimerUpdate,
+    getFocusPresetSeconds,
+    readFocusCustomModes,
+    readFocusDurations,
+    readFocusModeStats,
+    readFocusSessionsCount,
+    readFocusTaskId,
+    writeFocusCustomModes,
+    writeFocusDurations,
+    writeFocusTaskId,
+    writeFocusTimerState,
+    type FocusCustomMode,
+    type FocusPresetKey,
+} from '~/utils/focusTimer'
+import {
+    BarChart3,
+    Coffee,
+    Flame,
+    MoreVertical,
+    Pause,
+    Play,
+    Plus,
+    RotateCcw,
+    Target,
+    Timer,
+    Trash2,
+} from '~/utils/icons'
+import { isArchivedTask } from '~/utils/taskArchive'
 
 type ModeIconKey = string
 

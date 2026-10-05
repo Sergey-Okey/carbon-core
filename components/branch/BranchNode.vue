@@ -103,10 +103,11 @@
 
 <script setup lang="ts">
 import { Handle, Position } from '@vue-flow/core'
-import { PenSquare, ChevronDown } from '~/utils/icons'
+import { defineEmits, defineProps, } from 'vue'
 import type { BranchNodeData } from '~/types/branch.types'
-import { isArchivedTask } from '~/utils/taskArchive'
 import { boardIconComponent, boardIconWeight } from '~/utils/boardIcons'
+import { ChevronDown, PenSquare } from '~/utils/icons'
+import { isArchivedTask } from '~/utils/taskArchive'
 
 const props = defineProps<{
   data: Extract<BranchNodeData, { type: 'branch' }>

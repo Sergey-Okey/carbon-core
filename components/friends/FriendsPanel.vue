@@ -407,22 +407,22 @@
 </template>
 
 <script setup lang="ts">
-import {
-  ChevronDown,
-  Cloud,
-  FolderOpen,
-  Inbox,
-  LayoutGrid,
-  Link2,
-  LogOut,
-  RadioTower,
-  Search,
-  Share2,
-  Users,
-} from '~/utils/icons'
 import { useFriends } from '~/composables/useFriends'
 import { useSharedBoardSync } from '~/composables/useSharedBoardSync'
 import { boardIconComponent, boardIconWeight } from '~/utils/boardIcons'
+import {
+    ChevronDown,
+    Cloud,
+    FolderOpen,
+    Inbox,
+    LayoutGrid,
+    Link2,
+    LogOut,
+    RadioTower,
+    Search,
+    Share2,
+    Users,
+} from '~/utils/icons'
 
 const branchesStore = useBranchesStore()
 const uiStore = useUIStore()
