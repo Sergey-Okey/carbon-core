@@ -64,7 +64,10 @@ Without a key the API returns 503.
   the public roadmap model
 - `pages`: route-level composition and route metadata
 - `server/api`: health, auth, subscription, payment, and cloud-sync endpoints
+- `server/middleware`: rate limiting, body limits, origin guard, and session revocation
+- `server/utils`: security utilities (`clientIp`, `rateLimit`, `sessionGuard`) and domain logic
 - `assets/styles`: global tokens, mixins, reset, and shared styles
+- `deploy`: nginx, fail2ban, systemd hardening, database backups, and Cloudflare setup
 
 ## Engineering Rules
 
@@ -93,6 +96,24 @@ Runtime secrets belong in `.env` and must never be committed. Copy
 `.env.example` to `.env`. `DATABASE_URL` must be a PostgreSQL connection
 string with permission to create and update the `cof_users`,
 `cof_subscriptions`, and `cof_sync_state` tables.
+
+## Security
+
+- **Rate limiting**: Global per-IP limits via `server/middleware/01-rate-limit.ts` in addition to per-endpoint guards. Real client IP is resolved only in `server/utils/clientIp.ts` — never trust `X-Forwarded-For` directly.
+- **Body & Origin checks**: Request body size caps and cross-origin write protection (`server/middleware/02-body-limit.ts`, `03-origin-guard.ts`).
+- **Session revocation**: Changing the password or signing out everywhere bumps `session_version` in `cof_users`. The `server/middleware/04-session-guard.ts` invalidates older cookies; the version counter is created on startup via `server/utils/ensureSchema.ts`.
+- **CSP & edge headers**: CSP is configured in `nuxt.config.ts` (report-only by default, switch with `NUXT_SECURITY_CSP_ENFORCE=1`). HSTS, X-Frame-Options, and other edge headers are managed in `deploy/nginx/snippets/cof-security-headers.conf`.
+- **Nginx hardening**: `deploy/harden-server.sh` installs `limit_req`/`limit_conn`, tight `client_max_body_size`, and SSE-safe timeouts. Cloudflare real-IP is available via `deploy/nginx/conf.d/cof-cloudflare-realip.conf` when proxied.
+- **Database**: PostgreSQL is locked down and logged via `deploy/postgres/harden-postgres.sh` (see guide in `deploy/postgres/README.md`).
+- **Backups**: Daily compressed dumps to `/var/backups/cof`, optional upload to Yandex.Disk / Google Drive (`deploy/install-db-backup.sh` → `/usr/local/bin/cof-db-backup`, see section in `deploy/README.md`). Compressed dump + roles file.
+
+## Verification
+
+```bash
+npm run test:security      # static contract checks for all security layers
+npm run test:attack        # runtime smoke tests (needs a local server)
+npm run load:check         # basic load check
+```
 
 Demo mode is local and temporary. Paid accounts use the server session and
 PostgreSQL-backed storage for profile, subscription state, and sync.

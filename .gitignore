@@ -42,3 +42,13 @@ Thumbs.db
 
 # Temp tooling
 .codex-git-temp/
+
+# Local tooling & secrets
+.tmp-*.sh
+.tmp-*.py
+.tmp-*.txt
+.tmp-*.log
+*.pem
+*.key
+.rclone.conf
+rclone.conf
