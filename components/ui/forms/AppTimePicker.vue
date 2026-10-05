@@ -73,7 +73,7 @@
 </template>
 
 <script setup lang="ts">
-import { ChevronDown, Clock3 } from 'lucide-vue-next'
+import { ChevronDown, Clock3 } from '~/utils/icons'
 
 const props = withDefaults(
   defineProps<{

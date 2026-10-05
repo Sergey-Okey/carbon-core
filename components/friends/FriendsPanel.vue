@@ -118,7 +118,7 @@
                     <component
                       :is="boardIconComponent(board.icon)"
                       :size="22"
-                      :weight="boardIconWeight(board.id === activeBoardId)"
+                      :stroke-width="boardIconWeight(board.id === activeBoardId)"
                     />
                   </span>
                   <span class="board-tile__copy">
@@ -419,7 +419,7 @@ import {
   Search,
   Share2,
   Users,
-} from 'lucide-vue-next'
+} from '~/utils/icons'
 import { useFriends } from '~/composables/useFriends'
 import { useSharedBoardSync } from '~/composables/useSharedBoardSync'
 import { boardIconComponent, boardIconWeight } from '~/utils/boardIcons'

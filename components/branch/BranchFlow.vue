@@ -224,7 +224,7 @@ import {
   PlusCircle,
   Sparkles,
   Waypoints,
-} from 'lucide-vue-next'
+} from '~/utils/icons'
 
 import '@vue-flow/core/dist/style.css'
 import '@vue-flow/core/dist/theme-default.css'

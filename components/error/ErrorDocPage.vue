@@ -80,7 +80,7 @@
 </template>
 
 <script setup lang="ts">
-import { Home, RefreshCw } from 'lucide-vue-next'
+import { Home, RefreshCw } from '~/utils/icons'
 
 const props = withDefaults(
   defineProps<{

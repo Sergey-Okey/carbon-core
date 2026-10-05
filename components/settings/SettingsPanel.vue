@@ -389,7 +389,7 @@ import {
   Upload,
   Vibrate,
   Volume2,
-} from 'lucide-vue-next'
+} from '~/utils/icons'
 import { markDemoWorkspaceCleared } from '~/utils/accessStorage'
 import { persistWorkspaceStores } from '~/utils/emptyWorkspace'
 import { ACCENT_COLORS } from '~/stores/settings.store'

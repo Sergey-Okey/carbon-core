@@ -535,7 +535,7 @@ import {
   Instagram,
   Mail,
   Send,
-} from 'lucide-vue-next'
+} from '~/utils/icons'
 
 definePageMeta({
   layout: false,

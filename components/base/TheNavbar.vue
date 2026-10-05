@@ -45,7 +45,7 @@ import {
   Settings,
   Sparkles,
   Timer,
-} from 'lucide-vue-next'
+} from '~/utils/icons'
 import type { NavSection } from '~/stores/ui.store'
 
 const uiStore = useUIStore()

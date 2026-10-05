@@ -19,7 +19,7 @@
           <component
             :is="iconComponent"
             :size="18"
-            :weight="iconWeight"
+            :stroke-width="iconWeight"
           />
         </span>
         <div class="header-actions">
@@ -103,7 +103,7 @@
 
 <script setup lang="ts">
 import { Handle, Position } from '@vue-flow/core'
-import { PenSquare, ChevronDown } from 'lucide-vue-next'
+import { PenSquare, ChevronDown } from '~/utils/icons'
 import type { BranchNodeData } from '~/types/branch.types'
 import { isArchivedTask } from '~/utils/taskArchive'
 import { boardIconComponent, boardIconWeight } from '~/utils/boardIcons'

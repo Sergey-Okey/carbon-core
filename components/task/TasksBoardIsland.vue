@@ -56,7 +56,7 @@
             <component
               :is="boardIconComponent(board.icon)"
               :size="16"
-              :weight="boardIconWeight(board.id === activeBoardId)"
+              :stroke-width="boardIconWeight(board.id === activeBoardId)"
             />
             <RadioTower v-if="board.shared" class="tasks-board-island__live" :size="9" />
           </span>
@@ -67,8 +67,8 @@
 </template>
 
 <script setup lang="ts">
-import { ChevronDown, RadioTower } from 'lucide-vue-next'
 import { boardIconComponent, boardIconWeight } from '~/utils/boardIcons'
+import { ChevronDown, RadioTower } from '~/utils/icons'
 
 const DROP_W = 30
 const DROP_H = 16

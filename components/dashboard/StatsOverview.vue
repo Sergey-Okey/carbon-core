@@ -154,7 +154,7 @@
 </template>
 
 <script setup lang="ts">
-import { Award, ChevronDown, ChevronUp, Crown, Gem, Medal, Zap } from 'lucide-vue-next'
+import { Award, ChevronDown, ChevronUp, Crown, Gem, Medal, Zap } from '~/utils/icons'
 import type { Task } from '~/types/task.types'
 import { mergeActivityCounts } from '~/utils/analyticsMath'
 

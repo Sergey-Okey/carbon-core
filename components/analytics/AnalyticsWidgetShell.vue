@@ -56,7 +56,7 @@
 
 <script setup lang="ts">
 import type { Component } from 'vue'
-import { GripVertical } from 'lucide-vue-next'
+import { GripVertical } from '~/utils/icons'
 import { springHover } from '~/utils/motionPresets'
 
 export type WidgetEnterMotion =

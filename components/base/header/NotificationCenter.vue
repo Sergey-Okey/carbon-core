@@ -183,7 +183,7 @@
 </template>
 
 <script setup lang="ts">
-import { Bell, BellOff, Trash2 } from 'lucide-vue-next'
+import { Bell, BellOff, Trash2 } from '~/utils/icons'
 import {
   useNotification,
   type NotificationCategory,

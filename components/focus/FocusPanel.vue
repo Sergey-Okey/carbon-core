@@ -252,7 +252,7 @@
                 <component
                   :is="row.icon"
                   :size="16"
-                  :weight="row.custom ? 'bold' : undefined"
+                  :stroke-width="row.custom ? 2.5 : 2"
                 />
               </span>
               <strong>{{ row.label }}</strong>
@@ -287,7 +287,7 @@ import {
   Target,
   Timer,
   Trash2,
-} from 'lucide-vue-next'
+} from '~/utils/icons'
 import { boardIconComponent } from '~/utils/boardIcons'
 import { accessAwareStorage } from '~/utils/accessStorage'
 import {

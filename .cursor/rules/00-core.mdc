@@ -21,7 +21,7 @@ UI source of truth (nothing else):
 - Tokens: `assets/styles/tokens/` → `--space-1…16`, `--radius-sm|md|lg|full`, `--color-*`, `--panel-padding`, `--panel-gap`, `--touch-target`, `--control-height-*`, `--nest-radius`, `--radius-nested`
 - Mixins: `@include glass`, `@include frosted`, `@include surface-panel`, `@include nest-shell`, `@include nest-item`, `@include text-clamp`
 - Components: `GlassCard`, everything under `components/ui/` and `components/base/`
-- Icons only: Phosphor / Lucide already in project
+- Icons: Tabler only via `utils/icons.ts`
 
 Forbidden:
 - Any UI library or utility framework (no Tailwind, no Headless UI, no shadcn, no Element, no Vuetify…)

@@ -25,7 +25,7 @@
               <component
                 :is="boardIconComponent(board.icon)"
                 :size="16"
-                :weight="boardIconWeight(board.id === activeBoardId)"
+                :stroke-width="boardIconWeight(board.id === activeBoardId)"
               />
               <RadioTower v-if="board.shared" class="board-tabs__live" :size="9" />
             </span>
@@ -102,7 +102,7 @@
               <component
                 :is="boardIconComponent(createIcon)"
                 :size="28"
-                :weight="boardIconWeight(true)"
+                :stroke-width="boardIconWeight(true)"
               />
             </span>
             <div class="board-setup__preview-copy">
@@ -156,7 +156,7 @@
               <component
                 :is="boardIconComponent(editIcon)"
                 :size="28"
-                :weight="boardIconWeight(true)"
+                :stroke-width="boardIconWeight(true)"
               />
             </span>
             <div class="board-setup__preview-copy">
@@ -204,8 +204,8 @@
 
 <script setup lang="ts">
 import { Panel } from '@vue-flow/core'
-import { PenSquare, Plus, RadioTower, Share2, Trash2 } from 'lucide-vue-next'
 import { boardIconComponent, boardIconWeight } from '~/utils/boardIcons'
+import { PenSquare, Plus, RadioTower, Share2, Trash2 } from '~/utils/icons'
 
 const branchesStore = useBranchesStore()
 const { confirm } = useConfirm()

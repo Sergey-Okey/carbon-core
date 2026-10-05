@@ -21,7 +21,7 @@
 </template>
 
 <script setup lang="ts">
-import { Check } from 'lucide-vue-next'
+import { Check } from '~/utils/icons'
 import { isLightColor } from '~/utils/contrastColor'
 
 export type ColorPickerOption = {
