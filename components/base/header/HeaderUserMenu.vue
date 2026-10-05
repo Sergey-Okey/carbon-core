@@ -44,10 +44,6 @@
               <UserCircle :size="16" />
               Профиль
             </AppButton>
-            <AppButton type="button" variant="ghost" @click="emit('logout-everywhere')">
-              <MonitorX :size="16" />
-              Выйти на всех устройствах
-            </AppButton>
             <AppButton type="button" variant="danger" @click="emit('logout')">
               <LogOut :size="16" />
               Выйти
@@ -60,7 +56,7 @@
 </template>
 
 <script setup lang="ts">
-import { LogOut, MonitorX, UserCircle } from 'lucide-vue-next'
+import { LogOut, UserCircle } from 'lucide-vue-next'
 
 const props = defineProps<{
   open: boolean
@@ -71,7 +67,6 @@ const emit = defineEmits<{
   (e: 'toggle'): void
   (e: 'open-profile'): void
   (e: 'logout'): void
-  (e: 'logout-everywhere'): void
 }>()
 
 const panelRef = ref<HTMLElement | null>(null)

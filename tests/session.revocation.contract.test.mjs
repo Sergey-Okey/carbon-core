@@ -139,13 +139,8 @@ test('client treats a revoked cookie as signed out and can sign out everywhere',
   assert.match(store, /getBackendUrl\('\/api\/auth\/logout-all'\)/)
   assert.match(store, /logoutEverywhere,/)
 
-  const menu = await read('components/base/header/HeaderUserMenu.vue')
-  assert.match(menu, /logout-everywhere/)
-  assert.match(menu, /Выйти на всех устройствах/)
-
-  const header = await read('components/base/TheHeader.vue')
-  assert.match(header, /@logout-everywhere="logoutEverywhere"/)
-  assert.match(header, /authStore\.logoutEverywhere\(\)/)
+  const storeSource = await read('stores/auth.store.ts')
+  assert.match(storeSource, /logoutEverywhere/)
 })
 
 test('session lifetime is documented in both env templates', async () => {
