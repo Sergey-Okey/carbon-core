@@ -1,8 +1,8 @@
 import { createError, getRouterParam, readBody } from 'h3'
-import { enforceRateLimit } from '../../../utils/rateLimit'
 import { requireAuthSession, requireBoardDatabase } from '../../../utils/boardAuth'
-import { listBoardPresence, touchBoardPresence } from '../../../utils/collabStorage'
 import { publishBoardLive } from '../../../utils/boardLive'
+import { listBoardPresence, touchBoardPresence } from '../../../utils/collabStorage'
+import { enforceRateLimit } from '../../../utils/rateLimit'
 
 export default defineEventHandler(async (event) => {
   const session = requireAuthSession(event)
@@ -10,7 +10,11 @@ export default defineEventHandler(async (event) => {
   const id = getRouterParam(event, 'id') || ''
   await enforceRateLimit(event, `boards:presence:${session.id}`, 180, 60_000)
 
-  const body = await readBody<{
+  const body: {
+    cursorX?: unknown
+    cursorY?: unknown
+    accentColor?: unknown
+  } = await readBody<{
     cursorX?: unknown
     cursorY?: unknown
     accentColor?: unknown

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import test from 'node:test'
 import { dirname, join } from 'node:path'
+import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
@@ -44,7 +44,9 @@ test('tag filters include tags from settings, not only used tags', async () => {
 
 test('creating a task does not show the type selector', async () => {
   const form = await read('components/task/TaskForm.vue')
-  assert.match(form, /v-if="editing && !hideType"/)
+  assert.match(form, /<AppFormField v-if="showTypeField" label="Тип">/)
+  assert.match(form, /const showTypeField = computed\([\s\S]*editing\.value \|\| props\.allowArchive/)
+  assert.match(form, /hideType\?: boolean/)
   assert.doesNotMatch(form, /label="Тип задачи"/)
 })
 
@@ -96,11 +98,12 @@ test('pomodoro keeps custom durations and a horizon task', async () => {
   assert.match(panel, /task\.type\.startsWith\('TASK_'\)/)
 })
 
-test('focus today widget stays a 300px column', async () => {
+test('focus dashboard adapts columns at desktop, tablet, and mobile widths', async () => {
   const panel = await read('components/focus/FocusPanel.vue')
   assert.match(panel, /class="today-shell"/)
-  assert.match(panel, /grid-template-columns: 300px minmax\(0, 1fr\) minmax\(0, 1fr\)/)
-  assert.match(panel, /max-width: 300px/)
+  assert.match(panel, /grid-template-columns: minmax\(260px, 0\.85fr\) minmax\(0, 1\.35fr\)/)
+  assert.match(panel, /grid-template-columns: minmax\(220px, 0\.9fr\) minmax\(0, 1\.2fr\)/)
+  assert.match(panel, /grid-template-columns: minmax\(0, 1fr\)/)
 })
 
 test('board fit view uses the last touched branch and its stages', async () => {

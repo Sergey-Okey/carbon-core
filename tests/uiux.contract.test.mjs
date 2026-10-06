@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import test from 'node:test'
 import { dirname, join } from 'node:path'
+import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
@@ -155,7 +155,8 @@ test('header icons and AI hub stay readable in the light theme', async () => {
     /padding-block:\s*max\(0px, calc\(\(var\(--island-item\) - 1em \* var\(--leading-tight\)\) \/ 2\)\)/
   )
   assert.match(await read('assets/styles/tokens/_spacing.scss'), /--board-island-height:/)
-  assert.match(colors, /\.light-theme[\s\S]*--island-surface:\s*color-mix\(in srgb, var\(--surface\) 90%/)
+  assert.match(colors, /\.light-theme[\s\S]*--glass-surface:\s*color-mix\(in srgb, var\(--surface\) 90%/)
+  assert.match(colors, /\.light-theme[\s\S]*--island-surface:\s*var\(--glass-surface\)/)
   assert.match(colors, /\.light-theme[\s\S]*--glass-strong-border:\s*rgba\(0, 0, 0/)
   assert.match(glow, /html\.light-theme/)
 })

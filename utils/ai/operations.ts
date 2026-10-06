@@ -1,14 +1,14 @@
 import {
-  AI_BOARD_ICONS,
-  AI_OP_TYPES,
-  AI_SETTINGS_KEYS,
-  AI_TASK_TYPES,
-  type AiContext,
-  type AiOpType,
-  type AiOperation,
-} from '../../types/ai.types.ts'
-import { omitSecretFields } from './secrets.ts'
-import type { TaskType } from '../../types/task.types.ts'
+    AI_BOARD_ICONS,
+    AI_OP_TYPES,
+    AI_SETTINGS_KEYS,
+    AI_TASK_TYPES,
+    type AiContext,
+    type AiOpType,
+    type AiOperation,
+} from '../../types/ai.types'
+import type { TaskType } from '../../types/task.types'
+import { omitSecretFields } from './secrets'
 
 export const AI_MAX_OPERATIONS = 40
 export const AI_MAX_MESSAGE_LENGTH = 2000
@@ -164,9 +164,7 @@ function asColor(...values: unknown[]) {
 
 function asIcon(value: unknown) {
   const icon = asTrimmed(value, 40)
-  return AI_BOARD_ICONS.includes(icon as (typeof AI_BOARD_ICONS)[number])
-    ? icon
-    : undefined
+  return AI_BOARD_ICONS.find((candidate) => candidate === icon)
 }
 
 function parseOperation(raw: unknown): AiOperation | null {

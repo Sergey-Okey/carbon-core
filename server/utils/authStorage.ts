@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomInt, scryptSync, timingSafeEqual } from 'node:crypto'
-import type { OAuthProfile } from './oauth'
 import { getDatabase } from './database'
+import type { OAuthProfile } from './oauth'
 
 export type AccountProfile = OAuthProfile & {
   /** Digit-only public handle shown in profile / friends search. */
@@ -388,7 +388,12 @@ export async function upsertOAuthAccount(profile: OAuthProfile, termsVersion = '
   const sql = getDatabase()
   if (!sql) {
     return {
-      user: { ...profile, bio: '', createdAt: new Date().toISOString() } satisfies AccountProfile,
+      user: {
+        ...profile,
+        code: profile.code || createDigitCode(PUBLIC_CODE_LENGTH),
+        bio: '',
+        createdAt: new Date().toISOString(),
+      } satisfies AccountProfile,
       created: true,
     }
   }

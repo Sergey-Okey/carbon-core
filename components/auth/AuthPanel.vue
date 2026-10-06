@@ -1,60 +1,31 @@
 <template>
   <div class="auth-page">
-    <div
-      class="auth-card"
-      :class="{ 'is-mobile-form-open': isMobile && mobileFormOpen }"
-    >
-      <div
-        class="auth-card__brand-slot"
-        :class="{ 'is-mobile-landing': isMobile && !mobileFormOpen }"
-      >
+    <div class="auth-card" :class="{ 'is-mobile-form-open': isMobile && mobileFormOpen }">
+      <div class="auth-card__brand-slot" :class="{ 'is-mobile-landing': isMobile && !mobileFormOpen }">
         <AuthBrandStage class="auth-card__brand" :slogan="brandSlogan" />
 
         <div v-if="isMobile && !mobileFormOpen" class="auth-mobile-dock">
-          <AppButton
-            type="button"
-            variant="primary"
-            class="auth-mobile-dock__btn auth-mobile-dock__btn--primary"
-            @click="openMobileAuth"
-          >
+          <AppButton type="button" variant="primary" class="auth-mobile-dock__btn auth-mobile-dock__btn--primary"
+            @click="openMobileAuth">
             Регистрация
           </AppButton>
-          <AppButton
-            type="button"
-            variant="secondary"
-            class="auth-mobile-dock__btn auth-mobile-dock__btn--demo"
-            @click="startDemo"
-          >
+          <AppButton type="button" variant="secondary" class="auth-mobile-dock__btn auth-mobile-dock__btn--demo"
+            @click="startDemo">
             Демо
           </AppButton>
         </div>
       </div>
 
-      <div
-        v-if="!isMobile || mobileFormOpen"
-        class="auth-card__form-slot"
-        :class="{ 'is-mobile-overlay': isMobile && mobileFormOpen }"
-      >
+      <div v-if="!isMobile || mobileFormOpen" class="auth-card__form-slot"
+        :class="{ 'is-mobile-overlay': isMobile && mobileFormOpen }">
         <section ref="authFormPanel" class="auth-card__form">
           <div class="form-top">
-            <AppButton
-              type="button"
-              variant="ghost"
-              size="sm"
-              class="back-action"
-              @click="goBack"
-            >
+            <AppButton type="button" variant="ghost" size="sm" class="back-action" @click="goBack">
               <ArrowLeft :size="16" />
               Назад
             </AppButton>
 
-            <AppButton
-              v-if="!isMobile"
-              type="button"
-              variant="secondary"
-              size="sm"
-              @click="startDemo"
-            >
+            <AppButton v-if="!isMobile" type="button" variant="secondary" size="sm" @click="startDemo">
               <Play :size="14" />
               Демо
             </AppButton>
@@ -65,370 +36,206 @@
             <p>{{ formDescription }}</p>
           </div>
 
-        <template v-if="pendingVerification.active">
-          <form class="auth-form" @submit.prevent="confirmEmailVerification">
-            <div class="verification-card">
-              <span>Код отправлен на</span>
-              <strong>{{ pendingVerification.email }}</strong>
-              <p>Введите 6 цифр из письма. Код действует 15 минут.</p>
-            </div>
-            <AppFormField
-              label="Код подтверждения"
-              :error="fieldErrors.code || undefined"
-            >
-              <AppInput
-                v-model="pendingVerification.code"
-                type="text"
-                inputmode="numeric"
-                placeholder="000000"
-                autocomplete="one-time-code"
-                maxlength="6"
-                :invalid="Boolean(fieldErrors.code)"
-                @update:model-value="onCodeInput"
-              />
-            </AppFormField>
-            <p v-if="resetMessage" class="success-text">{{ resetMessage }}</p>
-            <p v-if="error" class="error-text">{{ error }}</p>
-            <AuthTurnstile ref="turnstile" v-model="turnstileToken" />
-            <AppButton
-              type="submit"
-              variant="primary"
-              class="submit-btn"
-              :loading="authStore.isLoading"
-              :disabled="authStore.isLoading"
-            >
-              {{ authStore.isLoading ? 'Проверяем…' : 'Подтвердить email' }}
-            </AppButton>
-            <AppButton
-              type="button"
-              variant="link"
-              class="inline-action"
-              @click="resendEmailVerification"
-            >
-              Отправить код ещё раз
-            </AppButton>
-          </form>
-        </template>
-
-        <template v-else-if="resetToken">
-          <form class="auth-form" @submit.prevent="confirmPasswordReset">
-            <AppFormField
-              label="Новый пароль"
-              hint="Минимум 8 символов"
-              :error="fieldErrors.resetPassword || undefined"
-            >
-              <div class="password-field">
-                <AppInput
-                  v-model="resetPassword"
-                  :type="showResetPassword ? 'text' : 'password'"
-                  placeholder="Введите новый пароль"
-                  autocomplete="new-password"
-                  maxlength="128"
-                  :invalid="Boolean(fieldErrors.resetPassword)"
-                  @update:model-value="onResetPasswordInput"
-                />
-                <button
-                  type="button"
-                  class="password-toggle"
-                  :aria-label="showResetPassword ? 'Скрыть пароль' : 'Показать пароль'"
-                  :aria-pressed="showResetPassword"
-                  @pointerdown.prevent
-                  @click="togglePasswordVisibility('reset', $event)"
-                >
-                  <EyeOff v-if="showResetPassword" :size="16" />
-                  <Eye v-else :size="16" />
-                </button>
+          <template v-if="pendingVerification.active">
+            <form class="auth-form" @submit.prevent="confirmEmailVerification">
+              <div class="verification-card">
+                <span>Код отправлен на</span>
+                <strong>{{ pendingVerification.email }}</strong>
+                <p>Введите 6 цифр из письма. Код действует 15 минут.</p>
               </div>
-            </AppFormField>
-            <p v-if="resetMessage" class="success-text">{{ resetMessage }}</p>
-            <p v-if="error" class="error-text">{{ error }}</p>
-            <AppButton
-              type="submit"
-              variant="primary"
-              class="submit-btn"
-              :loading="isConfirmingReset"
-              :disabled="isConfirmingReset"
-            >
-              {{
-                isConfirmingReset ? 'Сохраняем…' : 'Сохранить новый пароль'
-              }}
-            </AppButton>
-          </form>
-        </template>
+              <AppFormField label="Код подтверждения" :error="fieldErrors.code || undefined">
+                <AppInput v-model="pendingVerification.code" type="text" inputmode="numeric" placeholder="000000"
+                  autocomplete="one-time-code" maxlength="6" :invalid="Boolean(fieldErrors.code)"
+                  @update:model-value="onCodeInput" />
+              </AppFormField>
+              <p v-if="resetMessage" class="success-text">{{ resetMessage }}</p>
+              <p v-if="error" class="error-text">{{ error }}</p>
+              <AuthTurnstile ref="turnstile" v-model="turnstileToken" />
+              <AppButton type="submit" variant="primary" class="submit-btn" :loading="authStore.isLoading"
+                :disabled="authStore.isLoading">
+                {{ authStore.isLoading ? 'Проверяем…' : 'Подтвердить email' }}
+              </AppButton>
+              <AppButton type="button" variant="link" class="inline-action" @click="resendEmailVerification">
+                Отправить код ещё раз
+              </AppButton>
+            </form>
+          </template>
 
-        <template v-else-if="resetMode">
-          <form class="auth-form" @submit.prevent="requestPasswordReset">
-            <AppFormField
-              label="Email профиля"
-              :error="fieldErrors.resetEmail || undefined"
-            >
-              <AppInput
-                v-model="resetEmail"
-                type="text"
-                inputmode="email"
-                name="email"
-                placeholder="email@example.com"
-                autocomplete="username"
-                maxlength="254"
-                spellcheck="false"
-                autocapitalize="none"
-                :invalid="Boolean(fieldErrors.resetEmail)"
-                @update:model-value="onResetEmailInput"
-              />
-            </AppFormField>
-            <p v-if="resetMessage" class="success-text">{{ resetMessage }}</p>
-            <p v-if="error" class="error-text">{{ error }}</p>
-            <AuthTurnstile ref="turnstile" v-model="turnstileToken" />
-            <AppButton
-              type="submit"
-              variant="primary"
-              class="submit-btn"
-              :loading="isRequestingReset"
-              :disabled="isRequestingReset"
-            >
-              {{ isRequestingReset ? 'Отправляем…' : 'Отправить письмо' }}
-            </AppButton>
-            <AppButton
-              type="button"
-              variant="link"
-              class="inline-action"
-              @click="resetMode = false"
-            >
-              Вернуться ко входу
-            </AppButton>
-          </form>
-        </template>
+          <template v-else-if="resetToken">
+            <form class="auth-form" @submit.prevent="confirmPasswordReset">
+              <AppFormField label="Новый пароль" hint="Минимум 8 символов"
+                :error="fieldErrors.resetPassword || undefined">
+                <div class="password-field">
+                  <AppInput v-model="resetPassword" :type="showResetPassword ? 'text' : 'password'"
+                    placeholder="Введите новый пароль" autocomplete="new-password" maxlength="128"
+                    :invalid="Boolean(fieldErrors.resetPassword)" @update:model-value="onResetPasswordInput" />
+                  <button type="button" class="password-toggle"
+                    :aria-label="showResetPassword ? 'Скрыть пароль' : 'Показать пароль'"
+                    :aria-pressed="showResetPassword" @pointerdown.prevent
+                    @click="togglePasswordVisibility('reset', $event)">
+                    <EyeOff v-if="showResetPassword" :size="16" />
+                    <Eye v-else :size="16" />
+                  </button>
+                </div>
+              </AppFormField>
+              <p v-if="resetMessage" class="success-text">{{ resetMessage }}</p>
+              <p v-if="error" class="error-text">{{ error }}</p>
+              <AppButton type="submit" variant="primary" class="submit-btn" :loading="isConfirmingReset"
+                :disabled="isConfirmingReset">
+                {{
+                  isConfirmingReset ? 'Сохраняем…' : 'Сохранить новый пароль'
+                }}
+              </AppButton>
+            </form>
+          </template>
 
-        <template v-else>
-          <form class="auth-form" @submit.prevent="submit">
-            <AppFormField
-              v-if="isRegister"
-              label="Имя"
-              :error="fieldErrors.name || undefined"
-            >
-              <AppInput
-                v-model="form.name"
-                placeholder="Как к вам обращаться"
-                autocomplete="name"
-                maxlength="40"
-                :invalid="Boolean(fieldErrors.name)"
-                @update:model-value="onNameInput"
-              />
-            </AppFormField>
+          <template v-else-if="resetMode">
+            <form class="auth-form" @submit.prevent="requestPasswordReset">
+              <AppFormField label="Email профиля" :error="fieldErrors.resetEmail || undefined">
+                <AppInput v-model="resetEmail" type="text" inputmode="email" name="email"
+                  placeholder="email@example.com" autocomplete="username" maxlength="254" spellcheck="false"
+                  autocapitalize="none" :invalid="Boolean(fieldErrors.resetEmail)"
+                  @update:model-value="onResetEmailInput" />
+              </AppFormField>
+              <p v-if="resetMessage" class="success-text">{{ resetMessage }}</p>
+              <p v-if="error" class="error-text">{{ error }}</p>
+              <AuthTurnstile ref="turnstile" v-model="turnstileToken" />
+              <AppButton type="submit" variant="primary" class="submit-btn" :loading="isRequestingReset"
+                :disabled="isRequestingReset">
+                {{ isRequestingReset ? 'Отправляем…' : 'Отправить письмо' }}
+              </AppButton>
+              <AppButton type="button" variant="link" class="inline-action" @click="resetMode = false">
+                Вернуться ко входу
+              </AppButton>
+            </form>
+          </template>
 
-            <AppFormField label="Email" :error="fieldErrors.email || undefined">
-              <AppInput
-                :key="`email-${effectiveMode}`"
-                v-model="form.email"
-                type="text"
-                inputmode="email"
-                name="email"
-                placeholder="email@example.com"
-                autocomplete="username"
-                maxlength="254"
-                spellcheck="false"
-                autocapitalize="none"
-                :invalid="Boolean(fieldErrors.email)"
-                @update:model-value="onEmailInput"
-              />
-            </AppFormField>
+          <template v-else>
+            <form class="auth-form" @submit.prevent="submit">
+              <AppFormField v-if="isRegister" label="Имя" :error="fieldErrors.name || undefined">
+                <AppInput v-model="form.name" placeholder="Как к вам обращаться" autocomplete="name" maxlength="40"
+                  :invalid="Boolean(fieldErrors.name)" @update:model-value="onNameInput" />
+              </AppFormField>
 
-            <AppFormField
-              v-if="isRegister"
-              label="Телефон"
-              :error="fieldErrors.phone || undefined"
-            >
-              <AppInput
-                v-model="form.phone"
-                type="tel"
-                inputmode="tel"
-                placeholder="+7 (999) 123-45-67"
-                autocomplete="tel"
-                :maxlength="PHONE_MASK_MAX_LENGTH"
-                :invalid="Boolean(fieldErrors.phone)"
-                @update:model-value="onPhoneInput"
-              />
-            </AppFormField>
+              <AppFormField label="Email" :error="fieldErrors.email || undefined">
+                <AppInput :key="`email-${effectiveMode}`" v-model="form.email" type="text" inputmode="email"
+                  name="email" placeholder="email@example.com" autocomplete="username" maxlength="254"
+                  spellcheck="false" autocapitalize="none" :invalid="Boolean(fieldErrors.email)"
+                  @update:model-value="onEmailInput" />
+              </AppFormField>
 
-            <div class="password-row">
-                <AppFormField
-                  label="Пароль"
-                  :error="fieldErrors.password || undefined"
-                >
+              <AppFormField v-if="isRegister" label="Телефон" :error="fieldErrors.phone || undefined">
+                <AppInput v-model="form.phone" type="tel" inputmode="tel" placeholder="+7 (999) 123-45-67"
+                  autocomplete="tel" :maxlength="PHONE_MASK_MAX_LENGTH" :invalid="Boolean(fieldErrors.phone)"
+                  @update:model-value="onPhoneInput" />
+              </AppFormField>
+
+              <div class="password-row">
+                <AppFormField label="Пароль" :error="fieldErrors.password || undefined">
                   <div class="password-field">
-                    <AppInput
-                      v-model="form.password"
-                      :type="showPassword ? 'text' : 'password'"
-                      placeholder="Введите пароль"
-                      maxlength="128"
-                      :autocomplete="
-                        isRegister ? 'new-password' : 'current-password'
-                      "
-                      :invalid="Boolean(fieldErrors.password)"
-                      @update:model-value="onPasswordInput"
-                    />
-                    <button
-                      type="button"
-                      class="password-toggle"
-                      :aria-label="showPassword ? 'Скрыть пароль' : 'Показать пароль'"
-                      :aria-pressed="showPassword"
-                      @pointerdown.prevent
-                      @click="togglePasswordVisibility('password', $event)"
-                    >
+                    <AppInput v-model="form.password" :type="showPassword ? 'text' : 'password'"
+                      placeholder="Введите пароль" maxlength="128" :autocomplete="isRegister ? 'new-password' : 'current-password'
+                        " :invalid="Boolean(fieldErrors.password)" @update:model-value="onPasswordInput" />
+                    <button type="button" class="password-toggle"
+                      :aria-label="showPassword ? 'Скрыть пароль' : 'Показать пароль'" :aria-pressed="showPassword"
+                      @pointerdown.prevent @click="togglePasswordVisibility('password', $event)">
                       <EyeOff v-if="showPassword" :size="16" />
                       <Eye v-else :size="16" />
                     </button>
                   </div>
                 </AppFormField>
 
-                <AppFormField
-                  v-if="isRegister"
-                  label="Подтвердите пароль"
-                  :error="fieldErrors.passwordConfirm || undefined"
-                >
+                <AppFormField v-if="isRegister" label="Подтвердите пароль"
+                  :error="fieldErrors.passwordConfirm || undefined">
                   <div class="password-field">
-                    <AppInput
-                      v-model="form.passwordConfirm"
-                      :type="showPasswordConfirm ? 'text' : 'password'"
-                      placeholder="Повторите пароль"
-                      autocomplete="new-password"
-                      maxlength="128"
-                      :invalid="Boolean(fieldErrors.passwordConfirm)"
-                      @update:model-value="onPasswordConfirmInput"
-                    />
-                    <button
-                      type="button"
-                      class="password-toggle"
-                      :aria-label="
-                        showPasswordConfirm ? 'Скрыть пароль' : 'Показать пароль'
-                      "
-                      :aria-pressed="showPasswordConfirm"
-                      @pointerdown.prevent
-                      @click="togglePasswordVisibility('confirm', $event)"
-                    >
+                    <AppInput v-model="form.passwordConfirm" :type="showPasswordConfirm ? 'text' : 'password'"
+                      placeholder="Повторите пароль" autocomplete="new-password" maxlength="128"
+                      :invalid="Boolean(fieldErrors.passwordConfirm)" @update:model-value="onPasswordConfirmInput" />
+                    <button type="button" class="password-toggle" :aria-label="showPasswordConfirm ? 'Скрыть пароль' : 'Показать пароль'
+                      " :aria-pressed="showPasswordConfirm" @pointerdown.prevent
+                      @click="togglePasswordVisibility('confirm', $event)">
                       <EyeOff v-if="showPasswordConfirm" :size="16" />
                       <Eye v-else :size="16" />
                     </button>
                   </div>
                 </AppFormField>
-            </div>
+              </div>
 
-            <p v-if="isRegister" class="password-hint">
-              Не менее 8 символов, цифра и специальный символ.
+              <p v-if="isRegister" class="password-hint">
+                Не менее 8 символов, цифра и специальный символ.
+              </p>
+
+              <AppButton v-if="!isRegister" type="button" variant="link" class="inline-action forgot"
+                @click="openResetMode">
+                Забыли пароль?
+              </AppButton>
+
+              <div v-if="isRegister" class="consent-block">
+                <AppCheckbox v-model="form.acceptedTerms" class="oauth-consent" :invalid="Boolean(fieldErrors.terms)"
+                  @update:model-value="fieldErrors.terms = ''">
+                  Принимаю
+                  <NuxtLink to="/terms">условия использования</NuxtLink>
+                  и
+                  <NuxtLink to="/privacy">политику конфиденциальности</NuxtLink>
+                </AppCheckbox>
+                <p v-if="fieldErrors.terms" class="error-text" role="alert">
+                  {{ fieldErrors.terms }}
+                </p>
+              </div>
+
+              <p v-if="error" class="error-text">{{ error }}</p>
+
+              <AuthTurnstile ref="turnstile" v-model="turnstileToken" />
+
+              <AppButton type="submit" variant="primary" class="submit-btn" :loading="authStore.isLoading"
+                :disabled="authStore.isLoading">
+                {{
+                  authStore.isLoading
+                    ? 'Подождите…'
+                    : isRegister
+                      ? 'Создать аккаунт'
+                      : 'Войти'
+                }}
+              </AppButton>
+            </form>
+
+            <div class="auth-divider"><span>или</span></div>
+
+            <div class="oauth-actions" aria-label="Войти через сервис">
+              <AppButton type="button" variant="secondary" class="oauth-button" :disabled="isStartingOAuth"
+                @click="startOAuth('google')">
+                <svg class="oauth-icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <path fill="#4285f4"
+                    d="M21.6 12.23c0-.71-.06-1.4-.18-2.07H12v3.92h5.38a4.6 4.6 0 0 1-2 3.02v2.54h3.24c1.9-1.75 2.98-4.33 2.98-7.41Z" />
+                  <path fill="#34a853"
+                    d="M12 22c2.7 0 4.97-.9 6.62-2.36l-3.24-2.54c-.9.6-2.05.96-3.38.96-2.61 0-4.82-1.76-5.61-4.13H3.04v2.62A10 10 0 0 0 12 22Z" />
+                  <path fill="#fbbc05"
+                    d="M6.39 13.93A6.02 6.02 0 0 1 6.07 12c0-.67.11-1.32.32-1.93V7.45H3.04A10 10 0 0 0 2 12c0 1.61.39 3.14 1.04 4.55l3.35-2.62Z" />
+                  <path fill="#ea4335"
+                    d="M12 5.94c1.47 0 2.79.51 3.83 1.5l2.87-2.87A9.62 9.62 0 0 0 12 2a10 10 0 0 0-8.96 5.45l3.35 2.62C7.18 7.7 9.39 5.94 12 5.94Z" />
+                </svg>
+                Google
+              </AppButton>
+              <AppButton type="button" variant="secondary" class="oauth-button" :disabled="isStartingOAuth"
+                @click="startOAuth('yandex')">
+                <span class="oauth-icon yandex-icon" aria-hidden="true">Я</span>
+                Яндекс
+              </AppButton>
+            </div>
+            <p v-if="oauthMessage" class="error-text error-text--oauth" role="alert">
+              {{ oauthMessage }}
             </p>
 
-            <AppButton
-              v-if="!isRegister"
-              type="button"
-              variant="link"
-              class="inline-action forgot"
-              @click="openResetMode"
-            >
-              Забыли пароль?
-            </AppButton>
-
-            <div v-if="isRegister" class="consent-block">
-              <AppCheckbox
-                v-model="form.acceptedTerms"
-                class="oauth-consent"
-                :invalid="Boolean(fieldErrors.terms)"
-                @update:model-value="fieldErrors.terms = ''"
-              >
-                Принимаю
-                <NuxtLink to="/terms">условия использования</NuxtLink>
-                и
-                <NuxtLink to="/privacy">политику конфиденциальности</NuxtLink>
-              </AppCheckbox>
-              <p v-if="fieldErrors.terms" class="error-text" role="alert">
-                {{ fieldErrors.terms }}
-              </p>
-            </div>
-
-            <p v-if="error" class="error-text">{{ error }}</p>
-
-            <AuthTurnstile ref="turnstile" v-model="turnstileToken" />
-
-            <AppButton
-              type="submit"
-              variant="primary"
-              class="submit-btn"
-              :loading="authStore.isLoading"
-              :disabled="authStore.isLoading"
-            >
-              {{
-                authStore.isLoading
-                  ? 'Подождите…'
-                  : isRegister
-                    ? 'Создать аккаунт'
-                    : 'Войти'
-              }}
-            </AppButton>
-          </form>
-
-          <div class="auth-divider"><span>или</span></div>
-
-          <div class="oauth-actions" aria-label="Войти через сервис">
-            <AppButton
-              type="button"
-              variant="secondary"
-              class="oauth-button"
-              :disabled="isStartingOAuth"
-              @click="startOAuth('google')"
-            >
-              <svg
-                class="oauth-icon"
-                viewBox="0 0 24 24"
-                aria-hidden="true"
-              >
-                <path
-                  fill="#4285f4"
-                  d="M21.6 12.23c0-.71-.06-1.4-.18-2.07H12v3.92h5.38a4.6 4.6 0 0 1-2 3.02v2.54h3.24c1.9-1.75 2.98-4.33 2.98-7.41Z"
-                />
-                <path
-                  fill="#34a853"
-                  d="M12 22c2.7 0 4.97-.9 6.62-2.36l-3.24-2.54c-.9.6-2.05.96-3.38.96-2.61 0-4.82-1.76-5.61-4.13H3.04v2.62A10 10 0 0 0 12 22Z"
-                />
-                <path
-                  fill="#fbbc05"
-                  d="M6.39 13.93A6.02 6.02 0 0 1 6.07 12c0-.67.11-1.32.32-1.93V7.45H3.04A10 10 0 0 0 2 12c0 1.61.39 3.14 1.04 4.55l3.35-2.62Z"
-                />
-                <path
-                  fill="#ea4335"
-                  d="M12 5.94c1.47 0 2.79.51 3.83 1.5l2.87-2.87A9.62 9.62 0 0 0 12 2a10 10 0 0 0-8.96 5.45l3.35 2.62C7.18 7.7 9.39 5.94 12 5.94Z"
-                />
-              </svg>
-              Google
-            </AppButton>
-            <AppButton
-              type="button"
-              variant="secondary"
-              class="oauth-button"
-              :disabled="isStartingOAuth"
-              @click="startOAuth('yandex')"
-            >
-              <span class="oauth-icon yandex-icon" aria-hidden="true">Я</span>
-              Яндекс
-            </AppButton>
-          </div>
-          <p v-if="oauthMessage" class="error-text error-text--oauth" role="alert">
-            {{ oauthMessage }}
-          </p>
-
-          <p class="switch-mode">
-            {{ isRegister ? 'Уже есть аккаунт?' : 'Нет аккаунта?' }}
-            <button
-              v-if="isMobile"
-              type="button"
-              class="switch-mode__link"
-              @click="switchMobileAuthMode"
-            >
-              {{ isRegister ? 'Войти' : 'Зарегистрироваться' }}
-            </button>
-            <NuxtLink v-else :to="isRegister ? '/auth' : '/register'">
-              {{ isRegister ? 'Войти' : 'Зарегистрироваться' }}
-            </NuxtLink>
-          </p>
-        </template>
+            <p class="switch-mode">
+              {{ isRegister ? 'Уже есть аккаунт?' : 'Нет аккаунта?' }}
+              <button v-if="isMobile" type="button" class="switch-mode__link" @click="switchMobileAuthMode">
+                {{ isRegister ? 'Войти' : 'Зарегистрироваться' }}
+              </button>
+              <NuxtLink v-else :to="isRegister ? '/auth' : '/register'">
+                {{ isRegister ? 'Войти' : 'Зарегистрироваться' }}
+              </NuxtLink>
+            </p>
+          </template>
 
           <div class="legal-links">
             <NuxtLink to="/terms">Условия использования</NuxtLink>
@@ -445,12 +252,12 @@
 <script setup lang="ts">
 import { useMediaQuery } from '@vueuse/core'
 import { ArrowLeft, Eye, EyeOff, Play } from 'lucide-vue-next'
-import { seedDemoWorkspaceIfNeeded } from '~/utils/demoSeed'
 import {
   getBackendFetchOptions,
   getBackendUrl,
   getCaptchaErrorMessage,
 } from '~/utils/backend'
+import { seedDemoWorkspaceIfNeeded } from '~/utils/demoSeed'
 import { markWelcomeRegistrationPending } from '~/utils/registrationWelcome'
 
 const props = defineProps<{ mode: 'login' | 'register' }>()
@@ -490,6 +297,8 @@ function resolveMobileAuthMode(): 'login' | 'register' {
 
   return 'register'
 }
+
+const PHONE_MASK_MAX_LENGTH = 18
 
 const effectiveMode = computed(() => {
   if (isMobile.value && mobileFormOpen.value) return mobileAuthMode.value
@@ -954,7 +763,7 @@ async function submit() {
     requiresVerification?: boolean
     email?: string
   } = wasRegister
-    ? await authStore.register(
+      ? await authStore.register(
         form.email,
         form.password,
         form.name,
@@ -963,7 +772,7 @@ async function submit() {
         normalizePhone(form.phone),
         turnstileToken.value
       )
-    : await authStore.login(
+      : await authStore.login(
         form.email,
         form.password,
         'cloud',
@@ -1371,6 +1180,7 @@ async function submit() {
   from {
     opacity: 0;
   }
+
   to {
     opacity: 1;
   }
@@ -1528,6 +1338,7 @@ async function submit() {
 }
 
 @media (prefers-reduced-motion: reduce) {
+
   .auth-card,
   .auth-card__form {
     animation: none;

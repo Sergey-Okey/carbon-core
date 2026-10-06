@@ -1,6 +1,6 @@
-import type { AiActResponse, AiBoardIcon, AiContext, AiOperation } from '../../types/ai.types.ts'
-import type { TaskType } from '../../types/task.types.ts'
-import { parseAiResponse, remainingSlots } from './operations.ts'
+import type { AiActResponse, AiBoardIcon, AiContext, AiOperation } from '../../types/ai.types';
+import type { TaskType } from '../../types/task.types';
+import { parseAiResponse, remainingSlots } from './operations';
 
 type LocalIntent =
   | { kind: 'help' }

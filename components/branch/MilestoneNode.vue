@@ -1,32 +1,17 @@
 <template>
-  <GlassCard
-    :id="`node-${data.milestone.id}`"
-    class="milestone-node"
-    variant="surface"
-    :class="{
-      completed: data.milestone.status === 'completed',
-      expanded: isExpanded,
-      selected: selected,
-    }"
-    :style="nodeStyle"
-    @mouseenter="handleMouseEnter"
-    @mouseleave="handleMouseLeave"
-  >
+  <GlassCard :id="`node-${data.milestone.id}`" class="milestone-node" variant="surface" :class="{
+    completed: data.milestone.status === 'completed',
+    expanded: isExpanded,
+    selected: selected,
+  }" :style="nodeStyle" @mouseenter="handleMouseEnter" @mouseleave="handleMouseLeave">
     <div class="node-main">
       <div class="node-header">
         <span class="node-icon" aria-hidden="true">
-          <component
-            :is="iconComponent"
-            :size="18"
-            :weight="iconWeight"
-          />
+          <component :is="iconComponent" :size="18" :weight="iconWeight" />
         </span>
         <div class="header-actions">
           <div class="node-marker"></div>
-          <button
-            class="edit-btn nodrag"
-            @click.stop="emit('edit', data.milestone)"
-          >
+          <button class="edit-btn nodrag" @click.stop="emit('edit', data.milestone)">
             <PenSquare :size="14" />
           </button>
         </div>
@@ -56,12 +41,8 @@
         </template>
         <template v-else>
           <div v-if="indicatorTasks > 0" class="progress-dashes">
-            <span
-              v-for="i in indicatorTasks"
-              :key="i"
-              class="dash"
-              :class="{ filled: i <= completedIndicatorTasks }"
-            ></span>
+            <span v-for="i in indicatorTasks" :key="i" class="dash"
+              :class="{ filled: i <= completedIndicatorTasks }"></span>
           </div>
           <div class="task-counter">
             {{ completedIndicatorTasks }} / {{ indicatorTasks }} задач
@@ -71,19 +52,12 @@
     </div>
 
     <Transition name="expand">
-      <div
-        v-if="isExpanded"
-        class="node-details nowheel nodrag nopan"
-        @wheel.stop
-      >
+      <div v-if="isExpanded" class="node-details nowheel nodrag nopan" @wheel.stop>
         <section class="detail-section">
           <div class="detail-heading">
             <h5 class="detail-label">Описание</h5>
           </div>
-          <AppNoteContent
-            class="detail-text"
-            :source="data.milestone.description"
-          />
+          <AppNoteContent class="detail-text" :source="data.milestone.description" />
         </section>
 
         <section v-if="linkedHabits.length" class="detail-section">
@@ -94,12 +68,8 @@
             </span>
           </div>
           <ul class="task-list">
-            <li
-              v-for="(task, index) in linkedHabits"
-              :key="task.id"
-              class="task-row"
-              :class="{ done: isHabitDoneToday(task) }"
-            >
+            <li v-for="(task, index) in linkedHabits" :key="task.id" class="task-row"
+              :class="{ done: isHabitDoneToday(task) }">
               <span class="task-index" aria-hidden="true">{{ index + 1 }}</span>
               <span class="task-title">{{ task.title }}</span>
               <span class="task-meta">
@@ -118,12 +88,8 @@
             </span>
           </div>
           <ul v-if="horizonTasks.length" class="task-list">
-            <li
-              v-for="(task, index) in horizonTasks"
-              :key="task.id"
-              class="task-row"
-              :class="{ done: task.done, archived: isArchivedTask(task) }"
-            >
+            <li v-for="(task, index) in horizonTasks" :key="task.id" class="task-row"
+              :class="{ done: task.done, archived: isArchivedTask(task) }">
               <span class="task-index" aria-hidden="true">{{ index + 1 }}</span>
               <span class="task-title">{{ task.title }}</span>
             </li>
@@ -133,30 +99,20 @@
       </div>
     </Transition>
 
-    <Handle
-      v-for="port in nodePorts"
-      :id="`source-${port.side}-${data.milestone.id}`"
-      :key="port.side"
-      type="source"
-      :position="port.position"
-      :connectable="true"
-      :connectable-start="true"
-      :connectable-end="true"
-      class="handle nodrag nopan"
-      :class="`handle-${port.side}`"
-    />
+    <Handle v-for="port in nodePorts" :id="`source-${port.side}-${data.milestone.id}`" :key="port.side" type="source"
+      :position="port.position" :connectable="true" :connectable-start="true" :connectable-end="true"
+      class="handle nodrag nopan" :class="`handle-${port.side}`" />
   </GlassCard>
 </template>
 
 <script setup lang="ts">
 import { Handle, Position } from '@vue-flow/core'
-import { defineEmits, defineProps, } from 'vue'
+import { ChevronDown, Flame, PenSquare } from 'lucide-vue-next'
 import type { BranchNodeData, Milestone } from '~/types/branch.types'
 import type { Task } from '~/types/task.types'
 import { getLocalDateKey } from '~/utils/analyticsMath'
 import { boardIconComponent, boardIconWeight } from '~/utils/boardIcons'
 import { computeHabitStat, summarizeHabits } from '~/utils/habitStats'
-import { ChevronDown, Flame, PenSquare } from 'lucide-vue-next'
 import { isArchivedTask, isHorizonTask } from '~/utils/taskArchive'
 
 const props = defineProps<{
@@ -380,10 +336,12 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
       opacity var(--transition-standard),
       background var(--transition-standard),
       color var(--transition-standard);
+
     &:hover {
       background: var(--glass-surface);
       color: var(--text);
     }
+
     &:active {
       background: color-mix(in srgb, var(--accent) 12%, transparent);
     }
@@ -430,12 +388,14 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
     margin: 0;
     width: 100%;
   }
+
   .dash {
     flex: 1;
     height: 3px;
     background: var(--ui-border-color);
     border-radius: var(--border-radius-sm);
     transition: background var(--transition-standard);
+
     &.filled {
       background: var(--accent);
     }
@@ -498,13 +458,16 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
       background var(--transition-standard),
       color var(--transition-standard);
     z-index: 5;
+
     &:hover {
       background: var(--glass-surface);
       color: var(--text);
     }
+
     &:active {
       background: color-mix(in srgb, var(--accent) 12%, transparent);
     }
+
     .rotated {
       transform: rotate(180deg);
     }
@@ -537,7 +500,7 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
       gap: var(--space-2);
       min-width: 0;
 
-      & + .detail-section {
+      &+.detail-section {
         margin-top: var(--space-3);
         padding-top: var(--space-3);
         border-top: 1px solid var(--ui-border-color);
@@ -756,11 +719,13 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
     opacity var(--transition-standard),
     transform var(--transition-standard);
 }
+
 .expand-enter-from,
 .expand-leave-to {
   opacity: 0;
   transform: translateY(-6px);
 }
+
 @media (max-width: 767px) {
   .milestone-node .node-details {
     scrollbar-width: none;

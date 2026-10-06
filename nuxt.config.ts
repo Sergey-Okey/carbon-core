@@ -33,7 +33,7 @@ export default defineNuxtConfig({
   components: [
     { path: '~/components', pathPrefix: false },
   ],
-  modules: ['@pinia/nuxt', '@vueuse/nuxt', 'v-gsap-nuxt', 'nuxt-lenis'],
+  modules: ['@pinia/nuxt', '@vueuse/nuxt', '@vueuse/motion', 'v-gsap-nuxt', 'nuxt-lenis'],
   css: ['~/assets/styles/fonts.scss', '~/assets/styles/reset.scss', '~/assets/styles/global.scss'],
   runtimeConfig: {
     databaseUrl: process.env.DATABASE_URL || '',

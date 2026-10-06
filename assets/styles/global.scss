@@ -303,7 +303,7 @@ html[data-background-mode='image'] {
 html.light-theme[data-background-mode='glass'],
 html.light-theme[data-background-mode='image'] {
   --glass-filter: blur(90px) saturate(1.65);
-  --glass-surface: color-mix(in srgb, var(--surface) 82%, transparent);
+  --glass-surface: color-mix(in srgb, var(--surface) 90%, transparent);
   --glass-border: var(--ui-border-color);
   --glass-highlight: color-mix(in srgb, var(--accent) 10%, transparent);
 }

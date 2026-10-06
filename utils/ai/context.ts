@@ -1,13 +1,14 @@
-import type { TaskType } from '../../types/task.types.ts'
 import {
-  AI_SETTINGS_KEYS,
-  AI_TASK_TYPES,
-  type AiContext,
-  type AiContextBranch,
-  type AiContextMilestone,
-  type AiContextTask,
-} from '../../types/ai.types.ts'
-import { isSecretKey, omitSecretFields } from './secrets.ts'
+    AI_SETTINGS_KEYS,
+    AI_TASK_TYPES,
+    type AiBoardRole,
+    type AiContext,
+    type AiContextBranch,
+    type AiContextMilestone,
+    type AiContextTask,
+} from '../../types/ai.types'
+import type { TaskType } from '../../types/task.types'
+import { isSecretKey, omitSecretFields } from './secrets'
 
 const TASK_SLOT_LIMIT: Partial<Record<TaskType, number>> = {
   TASK_DAY: 3,
@@ -27,6 +28,12 @@ function asString(value: unknown, max = 2000) {
 
 function asBoolean(value: unknown) {
   return value === true
+}
+
+function asAiBoardRole(value: unknown): AiBoardRole | undefined {
+  return value === 'owner' || value === 'member' || value === 'editor' || value === 'viewer' || value === 'copy'
+    ? value
+    : undefined
 }
 
 function asStringArray(value: unknown, maxItems = 24, maxLen = 80) {
@@ -246,6 +253,7 @@ export function buildAiContext(raw: unknown): AiContext {
   ) as AiContext['slots']
 
   const progressSource = isRecord(source.progress) ? source.progress : {}
+  const boardSource = isRecord(source.board) ? source.board : null
   const boards = Array.isArray(source.boards)
     ? source.boards
         .map((item) => {
@@ -253,12 +261,7 @@ export function buildAiContext(raw: unknown): AiContext {
           const id = asString(item.id, 80)
           const name = asString(item.name, 48)
           if (!id || !name) return null
-          const role =
-            item.role === 'owner' || item.role === 'editor' || item.role === 'viewer' || item.role === 'copy'
-              ? item.role
-              : item.role === 'member'
-                ? 'member'
-                : undefined
+          const role = asAiBoardRole(item.role)
           return {
             id,
             name,
@@ -354,99 +357,14 @@ export function buildAiContext(raw: unknown): AiContext {
     settings: pickSettings(source.settings),
     memory: pickMemory(source.memory),
     boards,
-    ...(isRecord(source.board)
+    ...(boardSource
       ? {
           board: {
-            id: asString(source.board.id, 80),
-            name: asString(source.board.name, 80) || 'Доска',
-            shared: asBoolean(source.board.shared),
-            ...(source.board.role === 'owner' || source.board.role === 'editor'
-              ? { role: source.board.role as 'owner' | 'editor' }
-              : {}),
-            writable: source.board.writable !== false,
-          },
-        }
-      : {}),
-  }
-
-  return {
-    today: asString(source.today, 10) || getLocalDateKey(),
-    slots,
-    tasks: tasks.slice(0, 120),
-    deletedTasks,
-    branches: Array.isArray(source.branches)
-      ? source.branches
-          .map(pickBranch)
-          .filter((item): item is AiContextBranch => Boolean(item))
-          .slice(0, 40)
-      : [],
-    edges: Array.isArray(source.edges)
-      ? source.edges
-          .map((item) => {
-            if (!isRecord(item)) return null
-            const id = asString(item.id, 80)
-            const sourceId = asString(item.source, 80)
-            const targetId = asString(item.target, 80)
-            if (!id || !sourceId || !targetId) return null
-            return { id, source: sourceId, target: targetId }
-          })
-          .filter((item): item is AiContext['edges'][number] => Boolean(item))
-          .slice(0, 80)
-      : [],
-    tags: Array.isArray(source.tags)
-      ? source.tags
-          .map((item) => {
-            if (!isRecord(item)) return null
-            const id = asString(item.id, 80)
-            const name = asString(item.name, 80)
-            if (!id || !name) return null
-            return {
-              id,
-              name,
-              ...(asString(item.branchId, 80)
-                ? { branchId: asString(item.branchId, 80) }
-                : {}),
-            }
-          })
-          .filter((item): item is AiContext['tags'][number] => Boolean(item))
-          .slice(0, 60)
-      : [],
-    rewards: Array.isArray(source.rewards)
-      ? source.rewards
-          .map((item) => {
-            if (!isRecord(item)) return null
-            const id = asString(item.id, 80)
-            const title = asString(item.title, 120)
-            if (!id || !title) return null
-            return {
-              id,
-              title,
-              purchased: asBoolean(item.purchased),
-              completed: asBoolean(item.completed),
-            }
-          })
-          .filter((item): item is AiContext['rewards'][number] => Boolean(item))
-          .slice(0, 40)
-      : [],
-    progress: {
-      name: asString(progressSource.name, 80),
-      bio: asString(progressSource.bio, 280),
-      level: Number(progressSource.level) || 1,
-      league: asString(progressSource.league, 40) || 'Бронза',
-      leaguePoints: Number(progressSource.leaguePoints) || 0,
-    },
-    settings: pickSettings(source.settings),
-    memory: pickMemory(source.memory),
-    ...(isRecord(source.board)
-      ? {
-          board: {
-            id: asString(source.board.id, 80),
-            name: asString(source.board.name, 80) || 'Доска',
-            shared: asBoolean(source.board.shared),
-            ...(source.board.role === 'owner' || source.board.role === 'editor'
-              ? { role: source.board.role as 'owner' | 'editor' }
-              : {}),
-            writable: source.board.writable !== false,
+            id: asString(boardSource.id, 80),
+            name: asString(boardSource.name, 80) || 'Доска',
+            shared: asBoolean(boardSource.shared),
+            ...(asAiBoardRole(boardSource.role) ? { role: asAiBoardRole(boardSource.role) } : {}),
+            writable: boardSource.writable !== false,
           },
         }
       : {}),

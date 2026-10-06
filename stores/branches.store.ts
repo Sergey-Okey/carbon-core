@@ -1,12 +1,12 @@
-import { defineStore } from 'pinia'
-import { ref, shallowRef, watch } from 'vue'
 import type { Edge } from '@vue-flow/core'
+import { defineStore } from 'pinia'
 import { v4 as uuidv4 } from 'uuid'
-import type { Branch, BranchId, BoardDoc, Milestone } from '~/types/branch.types'
+import { ref, shallowRef, watch } from 'vue'
+import type { BoardDoc, Branch, BranchId, Milestone } from '~/types/branch.types'
 import { MAX_BOARDS } from '~/types/branch.types'
-import { useTasksStore } from './tasks.store'
 import { accessAwareStorage } from '~/utils/accessStorage'
 import { isHorizonTask } from '~/utils/taskArchive'
+import { useTasksStore } from './tasks.store'
 
 const edgeStyle = { stroke: 'var(--dim)', strokeWidth: 1.35 }
 const edgePathOptions = { curvature: 0 }
@@ -483,6 +483,10 @@ export const useBranchesStore = defineStore(
       const board = createEmptyBoard({ name: 'Доска', branches: [], edges: [] })
       boards.value = [board]
       bindBoard(board)
+    }
+
+    function replaceBoardsFromSync(nextBoards: BoardDoc[]) {
+      boards.value = nextBoards
     }
 
     function touchBranch(branchId?: string | null) {
@@ -1585,6 +1589,7 @@ export const useBranchesStore = defineStore(
       canAddBoard,
       setActiveBoard,
       addBoard,
+      replaceBoardsFromSync,
       updateBoard,
       upsertSharedBoard,
       applyRemoteBoard,

@@ -1,336 +1,545 @@
 <template>
-  <div class="onboarding" lang="ru">
-    <a href="#hero" class="skip-link">Перейти к содержимому</a>
-
-    <!-- ─── Chrome: минимальный, разнесён по углам ─────────────── -->
-    <div class="chrome chrome--top">
-      <span class="brand">COF</span>
-      <AppBadge size="sm" class="brand-badge">beta</AppBadge>
+  <div class="onboarding">
+    <div class="top-progress">
+      <div class="progress-fill" :style="{ width: progress + '%' }" />
     </div>
 
-    <button type="button" class="chrome chrome--skip" @click="finishOnboarding">
-      Пропустить
-      <ChevronRight :size="14" aria-hidden="true" />
-    </button>
+    <ThemeToggleButton class="onboarding-theme-toggle" />
 
-    <div class="chrome chrome--counter" aria-live="polite" aria-atomic="true">
-      <span class="counter-current">{{ String(sceneIndex + 1).padStart(2, '0') }}</span>
-      <span class="counter-sep" aria-hidden="true">—</span>
-      <span class="counter-total">{{ String(sceneNames.length).padStart(2, '0') }}</span>
-      <span class="counter-name">{{ sceneNames[sceneIndex] }}</span>
+    <div class="background-layer">
+      <div class="board-sphere">
+        <div class="sphere-core"></div>
+        <div class="marker-orbit marker-orbit--outer">
+          <span class="board-marker branch-marker marker-one"></span>
+          <span class="board-marker milestone-marker marker-two"></span>
+          <span class="board-marker milestone-marker marker-three"></span>
+        </div>
+        <div class="marker-orbit marker-orbit--middle">
+          <span class="board-marker milestone-marker marker-one"></span>
+          <span class="board-marker branch-marker marker-two"></span>
+          <span class="board-marker milestone-marker marker-three"></span>
+        </div>
+        <div class="marker-orbit marker-orbit--inner">
+          <span class="board-marker branch-marker marker-one"></span>
+          <span class="board-marker milestone-marker marker-two"></span>
+        </div>
+      </div>
+      <div class="gradient-overlay"></div>
     </div>
 
-    <!-- Вертикальный прогресс по правому краю -->
-    <div class="progress-rail" role="progressbar" aria-valuemin="0" aria-valuemax="100"
-      :aria-valuenow="Math.round(progressPercent)" aria-label="Прогресс онбординга">
-      <MotionDiv class="progress-thumb" :style="{ scaleY: smoothProgress }" />
-    </div>
-
-    <main class="scroll-container" ref="scrollContainer">
-      <!-- ─── 01 Hero — full-bleed type + ambient board ────────── -->
-      <section id="hero" class="scene scene--hero" aria-labelledby="hero-title">
-        <div class="hero-board" aria-hidden="true" ref="boardHeroRef">
-          <svg viewBox="0 0 1200 700" fill="none" preserveAspectRatio="xMidYMid slice">
-            <g class="board-edges">
-              <path d="M200 200 C 400 200, 500 350, 600 350" />
-              <path d="M200 500 C 400 500, 500 350, 600 350" />
-              <path d="M600 350 C 700 350, 800 200, 1000 200" />
-              <path d="M600 350 C 700 350, 800 500, 1000 500" />
-              <path d="M1000 200 C 1100 200, 1150 280, 1180 350" />
-              <path d="M1000 500 C 1100 500, 1150 420, 1180 350" />
-            </g>
-            <g class="board-nodes">
-              <circle cx="200" cy="200" r="6" />
-              <circle cx="200" cy="500" r="6" />
-              <circle cx="600" cy="350" r="16" class="node--active" />
-              <circle cx="1000" cy="200" r="6" />
-              <circle cx="1000" cy="500" r="6" />
-            </g>
-          </svg>
-        </div>
-
-        <div class="hero-content">
-          <p class="kicker">Введение</p>
-          <h1 id="hero-title" class="mega">
-            <span class="reveal">
-              <MotionSpan class="reveal-inner" :initial="{ y: '110%' }" :animate="{ y: '0%' }"
-                :transition="{ duration: 1.1, ease: [0.16, 1, 0.3, 1], delay: 0.15 }">Сфокусируйтесь</MotionSpan>
-            </span>
-            <span class="reveal">
-              <MotionSpan class="reveal-inner" :initial="{ y: '110%' }" :animate="{ y: '0%' }"
-                :transition="{ duration: 1.1, ease: [0.16, 1, 0.3, 1], delay: 0.28 }">на важном</MotionSpan>
-            </span>
-          </h1>
-
-          <MotionP class="hero-lede" :initial="{ opacity: 0, y: 20 }" :animate="{ opacity: 1, y: 0 }"
-            :transition="{ duration: 0.8, ease: [0.22, 1, 0.36, 1], delay: 0.7 }">
-            COF — минималистичная система для тех, кто хочет управлять
-            задачами, привычками и видеть прогресс без лишнего шума.
-          </MotionP>
-
-          <MotionDiv class="hero-cta" :initial="{ opacity: 0, y: 16 }" :animate="{ opacity: 1, y: 0 }"
-            :transition="{ duration: 0.7, ease: [0.22, 1, 0.36, 1], delay: 0.85 }">
-            <button type="button" class="cta" @click="scrollToNextStep">
-              Подробнее
-              <ChevronRight :size="16" aria-hidden="true" />
-            </button>
-            <span class="hero-hint">или листайте дальше, чтобы узнать принципы</span>
-          </MotionDiv>
-        </div>
-
-        <div class="scroll-hint" aria-hidden="true">
-          <span>Scroll</span>
-          <span class="scroll-hint-line" />
-        </div>
-      </section>
-
-      <!-- ─── 02 Философия — билборд из трёх ──────────────────── -->
-      <section id="philosophy" class="scene scene--philosophy" aria-labelledby="philosophy-title">
-        <div class="philosophy-head">
-          <p class="kicker">Философия</p>
-          <h2 id="philosophy-title" class="scene-title" v-gsap.entrance.fade-up="{ delay: 0.05 }">
-            Три — число осознанности
-          </h2>
-          <MotionP class="scene-lede" :initial="{ opacity: 0, y: 16 }" :whileInView="{ opacity: 1, y: 0 }"
-            :inViewOptions="{ once: true }" :transition="{ duration: 0.8, ease: [0.22, 1, 0.36, 1], delay: 0.15 }">
-            Длинные списки создают иллюзию занятости. Правило трёх на каждый
-            горизонт освобождает внимание и направляет энергию туда, где она
-            действительно нужна.
-          </MotionP>
-        </div>
-
-        <MotionGroup as="ul" class="billboard" :initial="{ opacity: 0 }" :whileInView="{ opacity: 1 }"
-          :inViewOptions="{ once: true }" :transition="{ staggerChildren: 0.09, delayChildren: 0.2 }">
-          <MotionLi v-for="(rule, i) in rules" :key="i" class="billboard-cell" :variants="{
-            hidden: { opacity: 0, y: 40 },
-            visible: { opacity: 1, y: 0, transition: { duration: 0.8, ease: [0.16, 1, 0.3, 1] } },
-          }">
-            <span class="billboard-number">{{ rule.number }}</span>
-            <span class="billboard-label">{{ rule.label }}</span>
-          </MotionLi>
-        </MotionGroup>
-      </section>
-
-      <!-- ─── 03 Прогресс — full-bleed граф ──────────────────── -->
-      <section id="progress" class="scene scene--progress" aria-labelledby="progress-title">
-        <div class="progress-graph" aria-hidden="true" ref="boardStageRef">
-          <svg viewBox="0 0 1600 500" fill="none" preserveAspectRatio="xMidYMid meet">
-            <g class="board-edges">
-              <path d="M100 250 C 300 250, 400 120, 600 120" />
-              <path d="M100 250 C 300 250, 400 380, 600 380" />
-              <path d="M600 120 C 800 120, 900 250, 1100 250" />
-              <path d="M600 380 C 800 380, 900 250, 1100 250" />
-              <path d="M1100 250 C 1300 250, 1400 120, 1500 120" />
-              <path d="M1100 250 C 1300 250, 1400 380, 1500 380" />
-            </g>
-            <g class="board-nodes">
-              <circle cx="100" cy="250" r="8" />
-              <circle cx="600" cy="120" r="8" />
-              <circle cx="600" cy="380" r="8" />
-              <circle cx="1100" cy="250" r="20" class="node--active" />
-              <circle cx="1500" cy="120" r="8" />
-              <circle cx="1500" cy="380" r="8" />
-            </g>
-          </svg>
-        </div>
-
-        <div class="progress-copy">
-          <p class="kicker">Прогресс</p>
-          <h2 id="progress-title" class="scene-title scene-title--xl" v-gsap.entrance.fade-up="{ delay: 0.05 }">
-            Видеть путь
-          </h2>
-          <MotionP class="scene-lede" :initial="{ opacity: 0, y: 16 }" :whileInView="{ opacity: 1, y: 0 }"
-            :inViewOptions="{ once: true }" :transition="{ duration: 0.8, ease: [0.22, 1, 0.36, 1], delay: 0.15 }">
-            Интерактивная доска позволяет строить маршрут развития: добавляйте
-            этапы, связывайте их, отмечайте пройденное. Вы всегда знаете, куда
-            движетесь и что уже позади.
-          </MotionP>
-
-          <MotionGroup as="ul" class="progress-features" :initial="{ opacity: 0 }" :whileInView="{ opacity: 1 }"
-            :inViewOptions="{ once: true }" :transition="{ staggerChildren: 0.1, delayChildren: 0.3 }">
-            <MotionLi class="progress-feature" :variants="fadeUpVariant">
-              <GitBranch :size="16" aria-hidden="true" /><span>Связывайте этапы</span>
-            </MotionLi>
-            <MotionLi class="progress-feature" :variants="fadeUpVariant">
-              <Target :size="16" aria-hidden="true" /><span>Отмечайте пройденное</span>
-            </MotionLi>
-            <MotionLi class="progress-feature" :variants="fadeUpVariant">
-              <Move :size="16" aria-hidden="true" /><span>Меняйте траекторию</span>
-            </MotionLi>
-          </MotionGroup>
-        </div>
-      </section>
-
-      <!-- ─── 04 Инструменты — changelog-style ───────────────── -->
-      <section id="tools" class="scene scene--tools" aria-labelledby="tools-title">
-        <div class="tools-head">
-          <p class="kicker">Инструменты</p>
-          <h2 id="tools-title" class="scene-title scene-title--xl" v-gsap.entrance.fade-up="{ delay: 0.05 }">
-            Всё, что нужно
-          </h2>
-        </div>
-
-        <MotionGroup as="ul" class="changelog" :initial="{ opacity: 0 }" :whileInView="{ opacity: 1 }"
-          :inViewOptions="{ once: true }" :transition="{ staggerChildren: 0.1, delayChildren: 0.2 }">
-          <MotionLi v-for="(tool, i) in tools" :key="i" class="changelog-row" :variants="fadeUpVariant">
-            <span class="changelog-index">{{ String(i + 1).padStart(2, '0') }}</span>
-            <span class="changelog-name">{{ tool.name }}</span>
-            <span class="changelog-desc">{{ tool.desc }}</span>
-            <span class="changelog-icon" aria-hidden="true">
-              <component :is="tool.icon" :size="20" />
-            </span>
-          </MotionLi>
-        </MotionGroup>
-
-        <section class="data-block" aria-labelledby="data-title">
-          <p class="kicker">Данные</p>
-          <h3 id="data-title" class="data-title" v-gsap.entrance.fade-up="{ delay: 0.05 }">
-            Только ваши
-          </h3>
-          <MotionP class="scene-lede scene-lede--narrow" :initial="{ opacity: 0, y: 16 }"
-            :whileInView="{ opacity: 1, y: 0 }" :inViewOptions="{ once: true }"
-            :transition="{ duration: 0.8, ease: [0.22, 1, 0.36, 1], delay: 0.1 }">
-            Облачный аккаунт синхронизирует данные между устройствами, а
-            экспорт, импорт и локальные резервные копии оставляют контроль у вас.
-          </MotionP>
-
-          <MotionGroup as="ul" class="data-chips" :initial="{ opacity: 0 }" :whileInView="{ opacity: 1 }"
-            :inViewOptions="{ once: true }" :transition="{ staggerChildren: 0.08, delayChildren: 0.2 }">
-            <MotionLi class="data-chip" :variants="fadeUpVariant">
-              <Shield :size="14" aria-hidden="true" /><span>Синхронизация</span>
-            </MotionLi>
-            <MotionLi class="data-chip" :variants="fadeUpVariant">
-              <Download :size="14" aria-hidden="true" /><span>Экспорт</span>
-            </MotionLi>
-            <MotionLi class="data-chip" :variants="fadeUpVariant">
-              <Upload :size="14" aria-hidden="true" /><span>Импорт</span>
-            </MotionLi>
-          </MotionGroup>
-        </section>
-      </section>
-
-      <!-- ─── 05 О проекте — типографика ─────────────────────── -->
-      <section id="about" class="scene scene--about" aria-labelledby="about-title">
-        <div class="about-grid">
-          <div class="about-meta">
-            <p class="kicker">О проекте</p>
+    <div class="scroll-container" ref="scrollContainer" @scroll="handleScroll">
+      <div class="first-slide">
+        <div class="fixed-header">
+          <div
+            v-motion
+            :initial="{ opacity: 0, y: -10 }"
+            :enter="{ opacity: 1, y: 0, transition: { duration: 240 } }"
+          >
+            <div class="logo">COF</div>
           </div>
-          <div class="about-body">
-            <h2 id="about-title" class="scene-title scene-title--xl" v-gsap.entrance.fade-up="{ delay: 0.05 }">
-              Независимая разработка
-            </h2>
-            <MotionP class="about-lede" :initial="{ opacity: 0, y: 20 }" :whileInView="{ opacity: 1, y: 0 }"
-              :inViewOptions="{ once: true }" :transition="{ duration: 0.8, ease: [0.22, 1, 0.36, 1], delay: 0.15 }">
+          <div
+            v-motion
+            :initial="{ opacity: 0, y: -10 }"
+            :enter="{ opacity: 1, y: 0, transition: { duration: 240, delay: 60 } }"
+          >
+            <AppBadge size="sm" class="beta-badge">beta</AppBadge>
+          </div>
+          <div
+            v-motion
+            :initial="{ opacity: 0, y: -10 }"
+            :enter="{ opacity: 1, y: 0, transition: { duration: 240, delay: 90 } }"
+          >
+            <button class="skip-btn" @click="finishOnboarding">
+              Пропустить
+              <ChevronRight :size="16" />
+            </button>
+          </div>
+        </div>
+
+        <section id="step-1" class="section hero-section">
+          <div class="section-content">
+            <div
+              v-motion
+              :initial="{ opacity: 0, y: 30 }"
+              :visible-once="{
+                opacity: 1,
+                y: 0,
+                transition: { duration: 360, delay: 60 },
+              }"
+            >
+              <h1 class="hero-title">
+                <span class="line">Сфокусируйтесь</span>
+                <span class="line">на важном</span>
+              </h1>
+            </div>
+            <div
+              v-motion
+              :initial="{ opacity: 0, y: 30 }"
+              :visible-once="{
+                opacity: 1,
+                y: 0,
+                transition: { duration: 360, delay: 120 },
+              }"
+            >
+              <p class="hero-subtitle">
+                COF — минималистичная система для тех, кто хочет управлять
+                задачами, привычками и видеть прогресс без лишнего шума.
+              </p>
+            </div>
+            <div
+              v-motion
+              :initial="{ opacity: 0, y: 30 }"
+              :visible-once="{
+                opacity: 1,
+                y: 0,
+                transition: { duration: 360, delay: 180 },
+              }"
+            >
+              <div class="hero-cta">
+                <button
+                  class="cta-button cta-button--details"
+                  type="button"
+                  aria-label="Подробнее"
+                  @click="scrollToNextStep"
+                >
+                  Подробнее
+                  <ChevronRight :size="20" class="btn-icon" />
+                </button>
+                <span class="hint-text"
+                  >или листайте дальше, чтобы узнать принципы</span
+                >
+              </div>
+            </div>
+          </div>
+          <div
+            class="hero-visual"
+            ref="heroVisualRef"
+            @pointermove="handlePointerMove"
+            @pointerleave="handlePointerLeave"
+          >
+            <div class="hashtag-cloud">
+              <span
+                v-for="(tag, i) in allTags"
+                :key="tag.id"
+                :ref="(el) => setTagRef(el, i)"
+                class="hashtag"
+              >
+                {{ tag.label }}
+              </span>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <section id="step-2" class="section rule-section">
+        <div class="section-content">
+          <div
+            v-motion
+            :initial="{ opacity: 0, y: 30 }"
+            :visible-once="{ opacity: 1, y: 0, transition: { duration: 360 } }"
+          >
+            <div class="section-label">Философия</div>
+          </div>
+          <div
+            v-motion
+            :initial="{ opacity: 0, y: 30 }"
+            :visible-once="{
+              opacity: 1,
+              y: 0,
+              transition: { duration: 360, delay: 60 },
+            }"
+          >
+            <h2 class="section-title">Три — число осознанности</h2>
+          </div>
+          <div
+            v-motion
+            :initial="{ opacity: 0, y: 30 }"
+            :visible-once="{
+              opacity: 1,
+              y: 0,
+              transition: { duration: 360, delay: 120 },
+            }"
+          >
+            <p class="section-text">
+              Длинные списки создают иллюзию занятости. Правило трёх на каждый
+              горизонт освобождает внимание и направляет энергию туда, где она
+              действительно нужна.
+            </p>
+          </div>
+          <div class="rule-grid">
+            <div
+              v-for="(rule, i) in rules"
+              :key="i"
+              v-motion
+              :initial="{ opacity: 0, y: 30 }"
+              :visible-once="{
+                opacity: 1,
+                y: 0,
+                transition: { duration: 300, delay: 180 + i * 60 },
+              }"
+              class="rule-item"
+            >
+              <div class="rule-number">{{ rule.number }}</div>
+              <div class="rule-label">{{ rule.label }}</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="step-3" class="section visual-section">
+        <div class="section-content">
+          <div
+            v-motion
+            :initial="{ opacity: 0, y: 30 }"
+            :visible-once="{ opacity: 1, y: 0, transition: { duration: 360 } }"
+          >
+            <div class="section-label">Прогресс</div>
+          </div>
+          <div
+            v-motion
+            :initial="{ opacity: 0, y: 30 }"
+            :visible-once="{
+              opacity: 1,
+              y: 0,
+              transition: { duration: 360, delay: 60 },
+            }"
+          >
+            <h2 class="section-title">Видеть путь</h2>
+          </div>
+          <div
+            v-motion
+            :initial="{ opacity: 0, y: 30 }"
+            :visible-once="{
+              opacity: 1,
+              y: 0,
+              transition: { duration: 360, delay: 120 },
+            }"
+          >
+            <p class="section-text">
+              Интерактивная доска позволяет строить маршрут развития: добавляйте
+              этапы, связывайте их, отмечайте пройденное. Вы всегда знаете, куда
+              движетесь и что уже позади.
+            </p>
+          </div>
+          <div class="visual-features">
+            <div class="feature-row">
+              <GitBranch :size="28" />
+              <span>Связывайте этапы</span>
+            </div>
+            <div class="feature-row">
+              <Target :size="28" />
+              <span>Отмечайте пройденное</span>
+            </div>
+            <div class="feature-row">
+              <Move :size="28" />
+              <span>Меняйте траекторию</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="step-4" class="section tools-section">
+        <div class="section-content">
+          <div
+            v-motion
+            :initial="{ opacity: 0, y: 30 }"
+            :visible-once="{ opacity: 1, y: 0, transition: { duration: 360 } }"
+          >
+            <div class="section-label">Инструменты</div>
+          </div>
+          <div
+            v-motion
+            :initial="{ opacity: 0, y: 30 }"
+            :visible-once="{
+              opacity: 1,
+              y: 0,
+              transition: { duration: 360, delay: 60 },
+            }"
+          >
+            <h2 class="section-title">Всё, что нужно</h2>
+          </div>
+          <div class="tools-grid">
+            <div
+              v-motion
+              :initial="{ opacity: 0, y: 30 }"
+              :visible-once="{
+                opacity: 1,
+                y: 0,
+                transition: { duration: 300, delay: 120 },
+              }"
+              class="tool-card"
+            >
+              <RotateCw :size="32" />
+              <h3>Привычки</h3>
+              <p>Повторяйте без ограничений — закрепляйте ритуалы</p>
+            </div>
+            <div
+              v-motion
+              :initial="{ opacity: 0, y: 30 }"
+              :visible-once="{
+                opacity: 1,
+                y: 0,
+                transition: { duration: 300, delay: 180 },
+              }"
+              class="tool-card"
+            >
+              <Calendar :size="32" />
+              <h3>Задачи</h3>
+              <p>Три на день, неделю, месяц, год — фокус на главном</p>
+            </div>
+            <div
+              v-motion
+              :initial="{ opacity: 0, y: 30 }"
+              :visible-once="{
+                opacity: 1,
+                y: 0,
+                transition: { duration: 300, delay: 240 },
+              }"
+              class="tool-card"
+            >
+              <Palette :size="32" />
+              <h3>Персонализация</h3>
+              <p>Тема, акценты, аватар — настройте под себя</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="step-5" class="section security-section">
+        <div class="section-content">
+          <div
+            v-motion
+            :initial="{ opacity: 0, y: 30 }"
+            :visible-once="{ opacity: 1, y: 0, transition: { duration: 360 } }"
+          >
+            <div class="section-label">Данные</div>
+          </div>
+          <div
+            v-motion
+            :initial="{ opacity: 0, y: 30 }"
+            :visible-once="{
+              opacity: 1,
+              y: 0,
+              transition: { duration: 360, delay: 60 },
+            }"
+          >
+            <h2 class="section-title">Только ваши</h2>
+          </div>
+          <div
+            v-motion
+            :initial="{ opacity: 0, y: 30 }"
+            :visible-once="{
+              opacity: 1,
+              y: 0,
+              transition: { duration: 360, delay: 120 },
+            }"
+          >
+            <p class="section-text">
+              Облачный аккаунт синхронизирует данные между устройствами, а
+              экспорт, импорт и локальные резервные копии оставляют контроль у вас.
+            </p>
+          </div>
+          <div class="security-badges">
+            <AppBadge class="security-chip"><Shield :size="16" /> Синхронизация</AppBadge>
+            <AppBadge class="security-chip"><Download :size="16" /> Экспорт</AppBadge>
+            <AppBadge class="security-chip"><Upload :size="16" /> Импорт</AppBadge>
+          </div>
+        </div>
+      </section>
+
+      <section id="step-6" class="section about-section">
+        <div class="section-content">
+          <div
+            v-motion
+            :initial="{ opacity: 0, y: 30 }"
+            :visible-once="{ opacity: 1, y: 0, transition: { duration: 360 } }"
+          >
+            <div class="section-label">О проекте</div>
+          </div>
+          <div
+            v-motion
+            :initial="{ opacity: 0, y: 30 }"
+            :visible-once="{
+              opacity: 1,
+              y: 0,
+              transition: { duration: 360, delay: 60 },
+            }"
+          >
+            <h2 class="section-title">Независимая разработка</h2>
+          </div>
+          <div
+            v-motion
+            :initial="{ opacity: 0, y: 30 }"
+            :visible-once="{
+              opacity: 1,
+              y: 0,
+              transition: { duration: 360, delay: 120 },
+            }"
+          >
+            <p class="section-text about-text">
               COF создаётся одним разработчиком как персональный инструмент для
               осознанного управления задачами. Проект находится в активной
               бета‑стадии — возможны мелкие недочёты, но каждая деталь
               дорабатывается.
-            </MotionP>
-            <MotionP class="about-lede" :initial="{ opacity: 0, y: 20 }" :whileInView="{ opacity: 1, y: 0 }"
-              :inViewOptions="{ once: true }" :transition="{ duration: 0.8, ease: [0.22, 1, 0.36, 1], delay: 0.25 }">
+            </p>
+          </div>
+          <div
+            v-motion
+            :initial="{ opacity: 0, y: 30 }"
+            :visible-once="{
+              opacity: 1,
+              y: 0,
+              transition: { duration: 360, delay: 180 },
+            }"
+          >
+            <p class="section-text about-text">
               Поддержите разработку — любая сумма помогает быстрее выпускать
               новые возможности.
-            </MotionP>
-
-            <MotionDiv class="about-donation" :initial="{ opacity: 0, y: 20 }" :whileInView="{ opacity: 1, y: 0 }"
-              :inViewOptions="{ once: true }" :transition="{ duration: 0.8, ease: [0.22, 1, 0.36, 1], delay: 0.35 }">
-              <button type="button" class="donation-toggle" :class="{ 'is-open': showDonation }"
-                :aria-expanded="showDonation" aria-controls="donation-panel" @click="showDonation = !showDonation">
-                <Heart :size="16" aria-hidden="true" />
-                <span>Поддержать проект</span>
-                <ChevronRight :size="14" class="donation-chevron" aria-hidden="true" />
-              </button>
-
-              <Transition name="donation">
-                <div v-if="showDonation" id="donation-panel" class="donation-panel">
-                  <div class="wallet">
-                    <span class="tag">TRC-20 (USDT)</span>
-                    <code class="wallet-code" @click="copyWallet">{{ walletAddress }}</code>
-                    <span class="meta">Нажмите на адрес, чтобы скопировать</span>
-                  </div>
-                  <div class="cloudtips">
-                    <div class="cloudtips-head">
-                      <span class="tag">CloudTips</span>
-                      <span class="meta">Быстрый перевод</span>
-                    </div>
-                    <p class="meta">Поддержать разработку банковской картой или через СБП.</p>
-                    <a class="cloudtips-link" href="https://pay.cloudtips.ru/p/f36fd8ac" target="_blank"
-                      rel="noopener noreferrer">
-                      Перейти к переводу
-                      <ArrowRight :size="14" aria-hidden="true" />
-                    </a>
-                  </div>
+            </p>
+          </div>
+          <div class="donation-wrapper">
+            <button
+              class="donation-btn"
+              :class="{ expanded: showDonation }"
+              @click="showDonation = !showDonation"
+            >
+              <Heart :size="20" />
+              <span>Поддержать проект</span>
+              <ChevronRight :size="16" class="chevron" />
+            </button>
+            <div v-if="showDonation" class="donation-content">
+              <div class="donation-options">
+                <div class="wallet-info">
+                  <span class="network-badge">TRC-20 (USDT)</span>
+                  <code class="wallet-code"
+                    >TXjoHFudFFQT6hXSqb55xz5W2KQUAAbnF8</code
+                  >
+                  <p class="donation-hint">Нажмите на адрес, чтобы скопировать</p>
                 </div>
-              </Transition>
-            </MotionDiv>
-
-            <MotionGroup as="ul" class="about-contacts" :initial="{ opacity: 0 }" :whileInView="{ opacity: 1 }"
-              :inViewOptions="{ once: true }" :transition="{ staggerChildren: 0.06, delayChildren: 0.45 }">
-              <MotionLi class="about-contact" :variants="fadeUpVariant">
-                <a href="https://t.me/borisov_1" target="_blank" rel="noopener noreferrer">
-                  <Send :size="14" aria-hidden="true" /><span>Telegram</span>
-                </a>
-              </MotionLi>
-              <MotionLi class="about-contact" :variants="fadeUpVariant">
-                <a href="https://www.instagram.com/borisov.volkov/" target="_blank" rel="noopener noreferrer">
-                  <Instagram :size="14" aria-hidden="true" /><span>Instagram</span>
-                </a>
-              </MotionLi>
-              <MotionLi class="about-contact" :variants="fadeUpVariant">
-                <a href="mailto:sergeyborisov_1@vk.ru">
-                  <Mail :size="14" aria-hidden="true" /><span>Email</span>
-                </a>
-              </MotionLi>
-            </MotionGroup>
+                <div class="cloudtips-card">
+                  <div class="cloudtips-head">
+                    <span class="network-badge">CloudTips</span>
+                    <span>Быстрый перевод</span>
+                  </div>
+                  <p>Поддержать разработку банковской картой или через СБП.</p>
+                  <a
+                    class="cloudtips-link"
+                    href="https://pay.cloudtips.ru/p/f36fd8ac"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Перейти к переводу
+                    <ArrowRight :size="16" />
+                  </a>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="contacts">
+            <a href="https://t.me/borisov_1" target="_blank" rel="noopener noreferrer">
+              <Send :size="16" />
+              <span>Telegram</span>
+            </a>
+            <a
+              href="https://www.instagram.com/borisov.volkov/"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <Instagram :size="16" />
+              <span>Instagram</span>
+            </a>
+            <a href="mailto:sergeyborisov_1@vk.ru">
+              <Mail :size="16" />
+              <span>Email</span>
+            </a>
           </div>
         </div>
       </section>
 
-      <!-- ─── 06 Финал — без хрома ───────────────────────────── -->
-      <section id="start" class="scene scene--start" aria-labelledby="start-title">
-        <div class="start-inner">
-          <MotionH2 id="start-title" class="mega mega--final" :initial="{ opacity: 0, y: 40 }"
-            :whileInView="{ opacity: 1, y: 0 }" :inViewOptions="{ once: true }"
-            :transition="{ duration: 1, ease: [0.16, 1, 0.3, 1] }">Начните сегодня</MotionH2>
-
-          <MotionP class="start-lede" :initial="{ opacity: 0, y: 20 }" :whileInView="{ opacity: 1, y: 0 }"
-            :inViewOptions="{ once: true }" :transition="{ duration: 0.8, ease: [0.22, 1, 0.36, 1], delay: 0.2 }">
-            Создайте три задачи и почувствуйте, как фокус меняет всё.
-          </MotionP>
-
-          <MotionDiv class="start-cta" :initial="{ opacity: 0, scale: 0.96 }" :whileInView="{ opacity: 1, scale: 1 }"
-            :inViewOptions="{ once: true }" :transition="{ duration: 0.8, ease: [0.22, 1, 0.36, 1], delay: 0.35 }">
-            <button type="button" class="cta cta--lg" @click="finishOnboarding">
-              {{ authStore.isAuthenticated ? 'Открыть COF' : 'Создать аккаунт' }}
-              <ArrowRight :size="18" aria-hidden="true" />
+      <section id="step-7" class="section start-section">
+        <div class="section-content">
+          <div
+            v-motion
+            :initial="{ opacity: 0, y: 30 }"
+            :visible-once="{ opacity: 1, y: 0, transition: { duration: 360 } }"
+          >
+            <h2 class="final-title">Начните сегодня</h2>
+          </div>
+          <div
+            v-motion
+            :initial="{ opacity: 0, y: 30 }"
+            :visible-once="{
+              opacity: 1,
+              y: 0,
+              transition: { duration: 360, delay: 60 },
+            }"
+          >
+            <p class="final-text">
+              Создайте три задачи и почувствуйте, как фокус меняет всё.
+            </p>
+          </div>
+          <div
+            v-motion
+            class="final-actions"
+            :initial="{ opacity: 0, scale: 0.9 }"
+            :visible-once="{
+              opacity: 1,
+              scale: 1,
+              transition: { duration: 300, delay: 120 },
+            }"
+          >
+            <button class="cta-button large" @click="finishOnboarding">
+              Открыть COF
+              <ArrowRight :size="24" class="btn-icon" />
             </button>
-            <span class="start-hint">
+          </div>
+          <div
+            v-motion
+            :initial="{ opacity: 0, y: 20 }"
+            :visible-once="{
+              opacity: 1,
+              y: 0,
+              transition: { duration: 300, delay: 180 },
+            }"
+          >
+            <p class="final-hint">
               В любой момент вернитесь к гайду через иконку вопроса в хедере.
-            </span>
-          </MotionDiv>
-
-          <nav class="start-footer" aria-label="Правовая информация">
-            <NuxtLink to="/privacy">Конфиденциальность</NuxtLink>
-            <NuxtLink to="/terms">Условия</NuxtLink>
-            <NuxtLink to="/support">Поддержка</NuxtLink>
-          </nav>
+            </p>
+          </div>
+        </div>
+        <div class="final-links">
+          <NuxtLink to="/privacy">Конфиденциальность</NuxtLink>
+          <NuxtLink to="/terms">Условия</NuxtLink>
+          <NuxtLink to="/support">Поддержка</NuxtLink>
         </div>
       </section>
-    </main>
-
-    <ThemeToggleButton class="theme-toggle" />
+    </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import {
-  ArrowRight, Calendar, ChevronRight, Download, GitBranch,
-  Heart, Instagram, Mail, Move, Palette, RotateCw, Send,
-  Shield, Target, Upload,
-} from 'lucide-vue-next'
-import { MotionDiv, MotionGroup, MotionH2, MotionLi, MotionP, MotionSpan, useScroll, useSpring } from 'motion-v'
+  ChevronRight,
+  ArrowRight,
+  RotateCw,
+  Calendar,
+  Palette,
+  GitBranch,
+  LayoutGrid,
+  Target,
+  Move,
+  Shield,
+  Download,
+  Upload,
+  Heart,
+  Instagram,
+  Mail,
+  Send,
+} from '~/utils/icons'
 
-definePageMeta({ layout: false })
+definePageMeta({
+  layout: false,
+})
 
 useSeoMeta({
   title: 'Управление задачами, привычками и целями',
@@ -345,19 +554,25 @@ useSeoMeta({
 })
 
 useHead({
-  script: [{
-    type: 'application/ld+json',
-    innerHTML: JSON.stringify({
-      '@context': 'https://schema.org',
-      '@type': 'SoftwareApplication',
-      name: 'Core of Life',
-      applicationCategory: 'ProductivityApplication',
-      operatingSystem: 'Web',
-      description:
-        'Приложение для управления задачами, привычками, целями, аналитикой и фокусом.',
-      offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
-    }),
-  }],
+  script: [
+    {
+      type: 'application/ld+json',
+      innerHTML: JSON.stringify({
+        '@context': 'https://schema.org',
+        '@type': 'SoftwareApplication',
+        name: 'Core of Life',
+        applicationCategory: 'ProductivityApplication',
+        operatingSystem: 'Web',
+        description:
+          'Приложение для управления задачами, привычками, целями, аналитикой и фокусом.',
+        offers: {
+          '@type': 'Offer',
+          price: '0',
+          priceCurrency: 'USD',
+        },
+      }),
+    },
+  ],
 })
 
 const onboardingStore = useOnboardingStore()
@@ -365,14 +580,23 @@ const authStore = useAuthStore()
 const router = useRouter()
 
 const scrollContainer = ref<HTMLElement | null>(null)
-const boardHeroRef = ref<HTMLElement | null>(null)
-const boardStageRef = ref<HTMLElement | null>(null)
-const sceneIndex = ref(0)
+const progress = ref(0)
 const showDonation = ref(false)
-const progressPercent = ref(0)
-const walletAddress = 'TXjoHFudFFQT6hXSqb55xz5W2KQUAAbnF8'
 
-const sceneNames = ['Введение', 'Философия', 'Прогресс', 'Инструменты', 'О проекте', 'Старт']
+const allTags = [
+  { id: 't1', label: '#фокус' },
+  { id: 't2', label: '#осознанность' },
+  { id: 't3', label: '#правилотрёх' },
+  { id: 't4', label: '#cof' },
+  { id: 't5', label: '#развитие' },
+  { id: 't6', label: '#привычки' },
+  { id: 't7', label: '#цели' },
+  { id: 't8', label: '#работа' },
+  { id: 't9', label: '#бизнес' },
+  { id: 't10', label: '#работа' },
+  { id: '11', label: '#фитнес' },
+  { id: '12', label: '#практика' },
+]
 
 const rules = [
   { number: 3, label: 'задачи на день' },
@@ -381,812 +605,852 @@ const rules = [
   { number: 3, label: 'на год' },
 ]
 
-const tools = [
-  { name: 'Привычки', desc: 'Повторяйте без ограничений — закрепляйте ритуалы', icon: RotateCw },
-  { name: 'Задачи', desc: 'Три на день, неделю, месяц, год — фокус на главном', icon: Calendar },
-  { name: 'Персонализация', desc: 'Тема, акценты, аватар — настройте под себя', icon: Palette },
-]
+const heroVisualRef = ref<HTMLElement | null>(null)
+const tagRefs = ref<(HTMLElement | null)[]>([])
+const pointer = ref({ x: 0, y: 0, active: false })
+let animationFrameId: number | null = null
 
-const fadeUpVariant = {
-  hidden: { opacity: 0, y: 24 },
-  visible: {
-    opacity: 1,
-    y: 0,
-    transition: { duration: 0.7, ease: [0.22, 1, 0.36, 1] },
-  },
+function setTagRef(
+  el: Element | ComponentPublicInstance | null,
+  index: number
+) {
+  tagRefs.value[index] = el as HTMLElement | null
 }
 
-/* ─── Прогресс: Motion scroll-linked ─────────────────────── */
-const { scrollYProgress } = useScroll({ container: scrollContainer })
-const smoothProgress = useSpring(scrollYProgress, {
-  stiffness: 100,
-  damping: 30,
-  restDelta: 0.001,
-})
-
-watch(scrollYProgress, (v) => {
-  progressPercent.value = v * 100
-})
-
-/* ─── GSAP для узлов доски ───────────────────────────────── */
-const { gsap } = useGSAP()
-
-function animateBoardNodes(el: HTMLElement | null) {
-  if (!el) return
-  const nodes = el.querySelectorAll('.board-nodes circle')
-  const edges = el.querySelectorAll('.board-edges path')
-
-  gsap.from(nodes, {
-    scale: 0,
-    opacity: 0,
-    transformOrigin: 'center',
-    duration: 0.9,
-    ease: 'back.out(1.8)',
-    stagger: 0.08,
-    scrollTrigger: { trigger: el, start: 'top 85%', once: true },
-  })
-
-  gsap.from(edges, {
-    opacity: 0,
-    duration: 1.1,
-    ease: 'power2.out',
-    stagger: 0.12,
-    scrollTrigger: { trigger: el, start: 'top 85%', once: true },
-  })
-
-  const active = el.querySelector('.node--active')
-  if (active) {
-    gsap.to(active, {
-      attr: { r: 22 },
-      duration: 1.9,
-      repeat: -1,
-      yoyo: true,
-      ease: 'sine.inOut',
-    })
-  }
+function handlePointerMove(event: PointerEvent) {
+  pointer.value = { x: event.clientX, y: event.clientY, active: true }
 }
 
-let scrollTriggerReady = false
-async function ensureScrollTrigger() {
-  if (scrollTriggerReady) return
-  const { ScrollTrigger } = await import('gsap/ScrollTrigger')
-  gsap.registerPlugin(ScrollTrigger)
-  scrollTriggerReady = true
+function handlePointerLeave() {
+  pointer.value.active = false
 }
 
-const { getLenis } = useLenis()
+function animateTags(time: number) {
+  const tags = tagRefs.value
+  const p = pointer.value
+  const container = heroVisualRef.value
+  const isMobile = window.innerWidth < 768
 
-onMounted(async () => {
-  await ensureScrollTrigger()
-  nextTick(() => {
-    animateBoardNodes(boardHeroRef.value)
-    animateBoardNodes(boardStageRef.value)
+  tags.forEach((tagEl, i) => {
+    if (!tagEl) return
+
+    const baseX = Math.sin(time * 0.0007 + i * 0.9) * (isMobile ? 4 : 8)
+    const baseY = Math.cos(time * 0.0009 + i * 0.8) * (isMobile ? 3 : 6)
+
+    let repelX = 0
+    let repelY = 0
+
+    if (p.active && container) {
+      const rect = tagEl.getBoundingClientRect()
+      const cx = rect.left + rect.width / 2
+      const cy = rect.top + rect.height / 2
+      const dx = cx - p.x
+      const dy = cy - p.y
+      const distance = Math.hypot(dx, dy)
+      const radius = isMobile ? 72 : 120
+
+      if (distance < radius && distance > 0.001) {
+        const force = ((radius - distance) / radius) * (isMobile ? 8 : 16)
+        repelX = (dx / distance) * force
+        repelY = (dy / distance) * force
+      }
+    }
+
+    tagEl.style.transform = `translate3d(${(baseX + repelX).toFixed(2)}px, ${(baseY + repelY).toFixed(2)}px, 0)`
   })
+
+  animationFrameId = window.requestAnimationFrame(animateTags)
+}
+
+function finishOnboarding() {
+  onboardingStore.markAsSeen()
+  router.push(authStore.isAuthenticated ? '/' : '/register')
+}
+
+function scrollToNextStep() {
+  const container = scrollContainer.value
+  const target = document.getElementById('step-2')
+  if (!container || !target) return
+
+  container.scrollTo({
+    top: target.offsetTop,
+    behavior: 'smooth',
+  })
+}
+
+function handleScroll() {
+  const container = scrollContainer.value
+  if (!container) return
+  const scrollTop = container.scrollTop
+  const scrollHeight = container.scrollHeight - container.clientHeight
+  progress.value = scrollHeight > 0 ? (scrollTop / scrollHeight) * 100 : 0
+}
+
+onMounted(() => {
+  handleScroll()
+  animationFrameId = window.requestAnimationFrame(animateTags)
 })
 
 onUnmounted(() => {
-  gsap.killTweensOf('*')
-  getLenis()?.destroy?.()
+  if (animationFrameId !== null) {
+    window.cancelAnimationFrame(animationFrameId)
+  }
 })
-
-function scrollToNextStep() {
-  const next = document.getElementById('philosophy')
-  if (!next) return
-  const lenis = getLenis()
-  if (lenis) lenis.scrollTo(next, { offset: 0, duration: 1.3 })
-  else next.scrollIntoView({ behavior: 'smooth', block: 'start' })
-}
-
-/* ─── Подсветка активной сцены ───────────────────────────── */
-let sceneObserver: IntersectionObserver | null = null
-
-onMounted(() => {
-  const sections = Array.from(document.querySelectorAll<HTMLElement>('.scene'))
-  if (!sections.length) return
-
-  sceneObserver = new IntersectionObserver(
-    (entries) => {
-      for (const entry of entries) {
-        if (entry.isIntersecting) {
-          const idx = sections.indexOf(entry.target as HTMLElement)
-          if (idx >= 0) sceneIndex.value = idx
-        }
-      }
-    },
-    { root: scrollContainer.value ?? null, threshold: 0.5 }
-  )
-  sections.forEach((s) => sceneObserver!.observe(s))
-})
-
-onUnmounted(() => sceneObserver?.disconnect())
-
-async function copyWallet() {
-  try { await navigator.clipboard.writeText(walletAddress) } catch { /* noop */ }
-}
-
-async function finishOnboarding() {
-  onboardingStore.markAsSeen()
-  await router.push(authStore.isAuthenticated ? '/' : '/register')
-}
 </script>
 
 <style scoped lang="scss">
-/* ─── Base ─────────────────────────────────────────────────── */
 .onboarding {
   position: fixed;
   inset: 0;
   background: var(--bg);
-  color: var(--text);
+  color: var(--accent);
   z-index: 9999;
   display: flex;
   flex-direction: column;
   font-family: 'Inter', sans-serif;
-  overflow: hidden;
   isolation: isolate;
 }
 
-.skip-link {
-  position: absolute;
-  left: -9999px;
-  top: 0;
-  z-index: 200;
-  padding: var(--space-2) var(--space-4);
-  background: var(--accent);
-  color: var(--bg);
-  font-family: 'Manrope', sans-serif;
-  font-size: var(--text-sm);
-  font-weight: 600;
-  text-decoration: none;
-  border-radius: var(--radius-full);
-}
-
-.skip-link:focus-visible {
-  left: var(--space-5);
-  top: var(--space-5);
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
-.onboarding :where(button, a, [tabindex]):focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 3px;
-  border-radius: var(--radius-full);
-}
-
-/* ─── Chrome: разнесённый по углам ───────────────────────── */
-.chrome {
+.onboarding-theme-toggle {
   position: fixed;
-  z-index: 100;
-  font-family: 'Manrope', sans-serif;
-  color: var(--dim);
-  pointer-events: auto;
+  right: max(var(--space-5), env(safe-area-inset-right, 0px));
+  bottom: max(var(--space-5), env(safe-area-inset-bottom, 0px));
+  z-index: 260;
 }
 
-.chrome--top {
-  top: max(var(--space-5), env(safe-area-inset-top, 0px));
-  left: max(var(--space-6), env(safe-area-inset-left, 0px));
+.top-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: var(--ui-border-color);
+  z-index: 200;
+  .progress-fill {
+    height: 100%;
+    background: var(--accent);
+    width: 0%;
+    transition: width 0.14s linear;
+  }
+}
+
+.background-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.board-sphere {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(58vw, 660px);
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  filter: drop-shadow(0 24px 54px color-mix(in srgb, var(--accent) 8%, transparent));
+}
+
+.sphere-core {
+  position: absolute;
+  inset: 35%;
+  border: 1px solid color-mix(in srgb, var(--accent) 24%, transparent);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--surface) 42%, transparent);
+  outline: 1px solid color-mix(in srgb, var(--accent) 7%, transparent);
+  outline-offset: 12px;
+  box-shadow:
+    inset 12px 14px 22px color-mix(in srgb, var(--accent) 8%, transparent),
+    inset -18px -22px 34px color-mix(in srgb, var(--bg) 42%, transparent),
+    0 0 48px color-mix(in srgb, var(--accent) 8%, transparent),
+    0 0 0 24px color-mix(in srgb, var(--surface) 4%, transparent);
+}
+
+.marker-orbit {
+  position: absolute;
+  border: 1px solid color-mix(in srgb, var(--accent) 13%, transparent);
+  border-radius: 50%;
+  will-change: transform;
+  transform-origin: center;
+  box-shadow:
+    inset 0 0 24px color-mix(in srgb, var(--accent) 3%, transparent),
+    0 0 18px color-mix(in srgb, var(--accent) 3%, transparent);
+}
+
+.marker-orbit--outer {
+  inset: 8% -8% 20%;
+  border-style: dashed;
+  animation: orbit-spin-outer 34s linear infinite;
+}
+
+.marker-orbit--middle {
+  inset: 17% 4% 12%;
+  border-color: color-mix(in srgb, var(--accent) 18%, transparent);
+  animation: orbit-spin-middle 26s linear infinite;
+}
+
+.marker-orbit--inner {
+  inset: 27% 17% 25%;
+  border-style: dotted;
+  border-color: color-mix(in srgb, var(--accent) 22%, transparent);
+  animation: orbit-spin-inner 20s linear infinite;
+}
+
+.board-marker {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  border: none;
+  background: var(--accent);
+  box-shadow:
+    0 0 0 4px color-mix(in srgb, var(--accent) 7%, transparent),
+    0 0 18px color-mix(in srgb, var(--accent) 52%, transparent);
+  transition:
+    top 0.85s ease-out,
+    left 0.85s ease-out,
+    background 0.85s ease-out;
+}
+
+.branch-marker {
+  border-radius: 2px;
+}
+
+.milestone-marker {
+  border-radius: 50%;
+}
+
+.marker-one {
+  top: -5px;
+  left: 50%;
+  animation:
+    marker-float 2.8s ease-in-out infinite alternate,
+    marker-shuffle-a 17s ease-in-out infinite;
+}
+
+.marker-two {
+  top: 50%;
+  left: calc(100% - 5px);
+  animation:
+    marker-float 3.1s -1.2s ease-in-out infinite alternate,
+    marker-shuffle-b 23s -7s ease-in-out infinite;
+}
+
+.marker-three {
+  top: 82%;
+  left: 14%;
+  animation:
+    marker-float 3.4s -2.4s ease-in-out infinite alternate,
+    marker-shuffle-c 19s -12s ease-in-out infinite;
+}
+
+.marker-orbit--middle .marker-one {
+  animation-duration: 4.6s, 21s;
+  animation-delay: -2s, -13s;
+}
+
+.marker-orbit--middle .marker-two {
+  animation-duration: 3.9s, 18s;
+  animation-delay: -1s, -4s;
+}
+
+.marker-orbit--middle .marker-three {
+  animation-duration: 5.4s, 25s;
+  animation-delay: -3s, -17s;
+}
+
+.marker-orbit--inner .marker-one {
+  animation-duration: 4.1s, 14s;
+  animation-delay: -2.6s, -8s;
+}
+
+.marker-orbit--inner .marker-two {
+  animation-duration: 5.2s, 20s;
+  animation-delay: -1.8s, -15s;
+}
+
+@keyframes orbit-spin-outer {
+  from {
+    transform: rotate(-14deg);
+  }
+  to {
+    transform: rotate(346deg);
+  }
+}
+
+@keyframes orbit-spin-middle {
+  from {
+    transform: rotate(34deg);
+  }
+  to {
+    transform: rotate(-326deg);
+  }
+}
+
+@keyframes orbit-spin-inner {
+  from {
+    transform: rotate(-52deg);
+  }
+  to {
+    transform: rotate(308deg);
+  }
+}
+
+@keyframes marker-float {
+  from {
+    translate: 0 -2px;
+    scale: 0.92;
+    opacity: 0.62;
+  }
+  to {
+    translate: 0 3px;
+    scale: 1.12;
+    opacity: 1;
+  }
+}
+
+@keyframes marker-shuffle-a {
+  0%,
+  100% {
+    top: -5px;
+    left: 50%;
+    background: var(--accent);
+  }
+  28% {
+    top: 22%;
+    left: 92%;
+    background: color-mix(in srgb, var(--accent) 70%, var(--success));
+  }
+  57% {
+    top: 88%;
+    left: 68%;
+    background: color-mix(in srgb, var(--success) 70%, var(--text));
+  }
+  81% {
+    top: 62%;
+    left: 4%;
+    background: color-mix(in srgb, var(--warning) 70%, var(--text));
+  }
+}
+
+@keyframes marker-shuffle-b {
+  0%,
+  100% {
+    top: 50%;
+    left: calc(100% - 5px);
+    background: var(--accent);
+  }
+  24% {
+    top: 86%;
+    left: 20%;
+    background: color-mix(in srgb, var(--error) 45%, var(--text));
+  }
+  52% {
+    top: 8%;
+    left: 18%;
+    background: color-mix(in srgb, var(--accent) 65%, var(--bg));
+  }
+  76% {
+    top: 68%;
+    left: 86%;
+    background: color-mix(in srgb, var(--accent) 55%, var(--text));
+  }
+}
+
+@keyframes marker-shuffle-c {
+  0%,
+  100% {
+    top: 82%;
+    left: 14%;
+    background: var(--accent);
+  }
+  31% {
+    top: 4%;
+    left: 62%;
+    background: color-mix(in srgb, var(--warning) 75%, var(--text));
+  }
+  63% {
+    top: 46%;
+    left: 94%;
+    background: color-mix(in srgb, var(--success) 75%, var(--text));
+  }
+  84% {
+    top: 72%;
+    left: 42%;
+    background: color-mix(in srgb, var(--accent) 72%, var(--bg));
+  }
+}
+
+.gradient-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 6;
+  background: color-mix(in srgb, var(--bg) 34%, transparent);
+}
+
+.fixed-header,
+.scroll-container {
+  position: relative;
+  z-index: 10;
+}
+
+.first-slide {
+  min-height: 100dvh;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+
+.fixed-header {
+  position: static;
+  z-index: 100;
   display: flex;
   align-items: center;
-  gap: var(--space-2);
-  pointer-events: none;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-block: calc(env(safe-area-inset-top, 0px) + var(--panel-padding)) var(--space-3);
+  padding-inline: max(var(--space-5), env(safe-area-inset-left, 0px))
+    max(var(--space-5), env(safe-area-inset-right, 0px));
+  background: color-mix(in srgb, var(--color-bg) 68%, transparent);
+  border: none;
+  backdrop-filter: blur(18px) saturate(130%);
+  -webkit-backdrop-filter: blur(18px) saturate(130%);
 }
-
-.brand {
+.logo {
   font-family: 'Space Grotesk', sans-serif;
-  font-size: var(--text-md);
+  font-size: 2rem;
   font-weight: 700;
   letter-spacing: -0.02em;
-  color: var(--accent);
+  color: var(--color-accent);
+  white-space: nowrap;
 }
-
-.brand-badge {
+.beta-badge {
   text-transform: uppercase;
   letter-spacing: 1px;
 }
-
-.chrome--skip {
-  top: max(var(--space-5), env(safe-area-inset-top, 0px));
-  right: max(var(--space-6), env(safe-area-inset-right, 0px));
-  display: inline-flex;
+.skip-btn {
+  display: flex;
   align-items: center;
   gap: var(--space-1);
-  background: none;
-  border: none;
-  padding: var(--space-2) 0;
-  font-size: var(--text-xs);
-  font-weight: 600;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--dim);
-  cursor: pointer;
-  transition: color 180ms ease;
-}
-
-.chrome--skip svg {
-  transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.chrome--skip:hover {
-  color: var(--accent);
-}
-
-.chrome--skip:hover svg {
-  transform: translateX(2px);
-}
-
-.chrome--counter {
-  bottom: max(var(--space-6), env(safe-area-inset-bottom, 0px));
-  left: max(var(--space-6), env(safe-area-inset-left, 0px));
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-2);
-  font-size: var(--text-xs);
-  font-weight: 600;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--dim);
-  pointer-events: none;
-}
-
-.counter-current {
-  color: var(--accent);
-  font-variant-numeric: tabular-nums;
+  padding: var(--space-2) var(--panel-padding);
+  background: color-mix(in srgb, var(--color-surface-1) 86%, transparent);
+  border: var(--ui-border);
+  border-radius: var(--radius-full);
+  color: var(--color-text-secondary);
+  font-family: 'Manrope', sans-serif;
   font-size: var(--text-sm);
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background 0.1s,
+    border-color 0.1s,
+    color 0.1s;
+  &:hover {
+    border-color: var(--color-accent);
+    color: var(--color-accent);
+  }
 }
 
-.counter-sep,
-.counter-total {
-  color: var(--dim);
-  font-variant-numeric: tabular-nums;
-}
-
-.counter-name {
-  margin-left: var(--space-3);
-  padding-left: var(--space-3);
-  border-left: 1px solid var(--ui-border-color);
-  color: var(--dim);
-  opacity: 0.85;
-}
-
-/* ─── Прогресс — вертикальный справа ─────────────────────── */
-.progress-rail {
-  position: fixed;
-  top: 25vh;
-  bottom: 25vh;
-  right: max(var(--space-6), env(safe-area-inset-right, 0px));
-  width: 1px;
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
-  z-index: 100;
-  pointer-events: none;
-}
-
-.progress-thumb {
-  position: absolute;
-  inset: 0;
-  background: var(--accent);
-  transform-origin: top center;
-  transform: scaleY(0);
-}
-
-/* ─── Скролл-контейнер ───────────────────────────────────── */
 .scroll-container {
   flex: 1;
   overflow-y: auto;
   overflow-x: hidden;
-  overscroll-behavior: contain;
+  scroll-behavior: smooth;
+  will-change: transform;
+  scroll-snap-type: y mandatory;
   -webkit-overflow-scrolling: touch;
-  position: relative;
-  z-index: 1;
 }
 
-.scene {
-  position: relative;
+.section {
   min-height: 100dvh;
-  padding: var(--space-12) var(--space-8);
-  box-sizing: border-box;
   display: flex;
-  flex-direction: column;
+  align-items: center;
   justify-content: center;
-}
-
-/* ─── Типографика ────────────────────────────────────────── */
-.kicker {
-  font-family: 'Manrope', sans-serif;
-  font-size: var(--text-xs);
-  font-weight: 600;
-  letter-spacing: 0.24em;
-  text-transform: uppercase;
-  color: var(--dim);
-  margin: 0 0 var(--space-6);
-}
-
-.mega {
-  font-family: 'Space Grotesk', sans-serif;
-  font-size: clamp(3rem, 13vw, 11rem);
-  font-weight: 600;
-  line-height: 0.94;
-  letter-spacing: -0.055em;
-  color: var(--text);
-  margin: 0 0 var(--space-8);
-  text-wrap: balance;
-}
-
-.mega .reveal {
-  display: block;
-  overflow: hidden;
-  padding-block: 0.05em;
-}
-
-.mega .reveal-inner {
-  display: inline-block;
-}
-
-.mega--final {
-  font-size: clamp(3rem, 12vw, 10rem);
-  text-align: center;
-  margin: 0 0 var(--space-6);
-}
-
-.scene-title {
-  font-family: 'Space Grotesk', sans-serif;
-  font-size: clamp(2.25rem, 5.5vw, 4.5rem);
-  font-weight: 600;
-  line-height: 1.05;
-  letter-spacing: -0.04em;
-  color: var(--text);
-  margin: 0 0 var(--space-6);
-  text-wrap: balance;
-}
-
-.scene-title--xl {
-  font-size: clamp(2.5rem, 6.5vw, 5.5rem);
-}
-
-.scene-lede {
-  font-family: 'Inter', sans-serif;
-  font-size: clamp(1rem, 1.35vw, 1.2rem);
-  line-height: 1.7;
-  color: var(--color-text-secondary, var(--dim));
-  max-width: 62ch;
-  margin: 0 0 var(--space-8);
-  text-wrap: pretty;
-}
-
-.scene-lede--narrow {
-  max-width: 50ch;
-}
-
-/* ─── 01 Hero ─────────────────────────────────────────────── */
-.scene--hero {
-  padding-top: var(--space-16);
-  justify-content: flex-end;
-  padding-bottom: clamp(var(--space-12), 12vh, var(--space-16));
-  overflow: hidden;
-}
-
-.hero-board {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  opacity: 0.55;
-  pointer-events: none;
-}
-
-.hero-board svg {
-  width: 100%;
-  height: 100%;
-  display: block;
-}
-
-.hero-content {
+  padding: calc(var(--space-12) + var(--space-1)) var(--space-10) var(--space-11);
   position: relative;
-  z-index: 1;
-  max-width: 1400px;
-  width: 100%;
+  transform: translate3d(0, 0, 0);
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+
+  @media (max-width: 768px) {
+  .onboarding-theme-toggle {
+    right: max(var(--space-3), env(safe-area-inset-right, 0px));
+    bottom: max(var(--space-3), env(safe-area-inset-bottom, 0px));
+  }
+    padding: var(--space-10) var(--space-5) var(--space-8);
+    min-height: 100dvh;
+  }
+}
+.section-content {
+  max-width: 1100px;
   margin: 0 auto;
+  width: 100%;
 }
-
-.hero-lede {
+.section-label {
+  font-family: 'Manrope', sans-serif;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 4px;
+  color: var(--color-text-secondary);
+  margin-bottom: var(--space-5);
+}
+.section-title {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: clamp(2.5rem, 6vw, 4rem);
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  margin-bottom: var(--space-6);
+  color: var(--color-accent);
+}
+.section-text {
   font-family: 'Inter', sans-serif;
-  font-size: clamp(1.05rem, 1.5vw, 1.35rem);
-  line-height: 1.55;
-  color: var(--color-text-secondary, var(--dim));
-  max-width: 52ch;
-  margin: 0 0 var(--space-8);
-  text-wrap: pretty;
+  font-size: clamp(1rem, 4vw, 1.2rem);
+  line-height: 1.7;
+  color: var(--color-text-secondary);
+  max-width: 700px;
+  margin-bottom: var(--space-10);
 }
 
+.hero-section {
+  min-height: calc(100dvh - var(--space-16));
+  scroll-snap-align: none;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-10);
+  align-items: center;
+  @media (max-width: 768px) {
+    min-height: calc(100dvh - var(--space-16));
+    grid-template-columns: 1fr;
+    justify-content: center;
+    align-items: center;
+  }
+}
+.hero-title {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: clamp(2.2rem, 7vw, 4.8rem);
+  font-weight: 700;
+  line-height: 1.1;
+  margin-bottom: var(--space-5);
+  .line {
+    display: block;
+  }
+}
+.hero-subtitle {
+  font-family: 'Inter', sans-serif;
+  font-size: clamp(1rem, 4vw, 1.25rem);
+  line-height: 1.6;
+  color: var(--color-text-secondary);
+  margin-bottom: var(--space-7);
+}
 .hero-cta {
   display: flex;
   align-items: center;
-  gap: var(--space-6);
+  gap: var(--space-3);
   flex-wrap: wrap;
 }
-
-.hero-hint {
-  font-family: 'Manrope', sans-serif;
-  font-size: var(--text-xs);
-  color: var(--dim);
-  letter-spacing: 0.02em;
-  max-width: 34ch;
-  text-wrap: pretty;
-}
-
-.scroll-hint {
-  position: absolute;
-  bottom: max(var(--space-6), env(safe-area-inset-bottom, 0px));
-  right: max(var(--space-6), env(safe-area-inset-right, 0px));
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  font-family: 'Manrope', sans-serif;
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.24em;
-  text-transform: uppercase;
-  color: var(--dim);
-  z-index: 2;
-  pointer-events: none;
-}
-
-.scroll-hint-line {
-  display: block;
-  width: 48px;
-  height: 1px;
-  background: var(--dim);
-  opacity: 0.5;
-}
-
-/* ─── 02 Философия — билборд ─────────────────────────────── */
-.scene--philosophy {
-  padding-inline: var(--space-6);
-  padding-top: var(--space-16);
-  padding-bottom: var(--space-16);
-}
-
-.philosophy-head {
-  max-width: 1400px;
-  width: 100%;
-  margin: 0 auto;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: var(--space-12);
-  align-items: end;
-  margin-bottom: clamp(var(--space-12), 10vh, var(--space-16));
-}
-
-.philosophy-head .scene-title {
-  margin: 0;
-}
-
-.philosophy-head .scene-lede {
-  margin: 0;
-  align-self: end;
-  padding-bottom: 0.5rem;
-}
-
-.billboard {
-  list-style: none;
-  padding: 0;
-  margin: 0 auto;
-  width: 100%;
-  max-width: 1400px;
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  border-top: 1px solid var(--ui-border-color);
-}
-
-.billboard-cell {
-  padding: var(--space-10) var(--space-5) var(--space-8);
-  border-right: 1px solid var(--ui-border-color);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-  align-items: flex-start;
-}
-
-.billboard-cell:last-child {
-  border-right: none;
-}
-
-.billboard-number {
-  font-family: 'Space Grotesk', sans-serif;
-  font-size: clamp(6rem, 15vw, 14rem);
-  font-weight: 500;
-  line-height: 0.82;
-  letter-spacing: -0.06em;
-  color: var(--accent);
-  font-variant-numeric: tabular-nums;
-  display: block;
-}
-
-.billboard-label {
-  font-family: 'Manrope', sans-serif;
-  font-size: var(--text-xs);
-  font-weight: 600;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: var(--dim);
-  text-wrap: balance;
-}
-
-/* ─── 03 Прогресс — full-bleed ───────────────────────────── */
-.scene--progress {
-  padding: 0;
-  justify-content: flex-end;
-  overflow: hidden;
-}
-
-.progress-graph {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0 var(--space-4);
-}
-
-.progress-graph svg {
-  width: 100%;
-  height: auto;
-  max-height: 60vh;
-  display: block;
-}
-
-.progress-copy {
-  position: relative;
-  z-index: 1;
-  max-width: 1400px;
-  width: 100%;
-  margin: 0 auto;
-  padding: 0 clamp(var(--space-8), 6vw, var(--space-16)) clamp(var(--space-12), 8vh, var(--space-16));
-}
-
-.progress-features {
-  list-style: none;
-  padding: 0;
-  margin: var(--space-8) 0 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-8);
-  border-top: 1px solid var(--ui-border-color);
-  padding-top: var(--space-6);
-}
-
-.progress-feature {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-3);
-  font-family: 'Manrope', sans-serif;
-  font-size: var(--text-sm);
-  font-weight: 500;
-  color: var(--accent);
-}
-
-/* ─── 04 Инструменты — changelog ────────────────────────── */
-.scene--tools {
-  padding: var(--space-16) clamp(var(--space-6), 5vw, var(--space-12));
-}
-
-.tools-head {
-  max-width: 1400px;
-  width: 100%;
-  margin: 0 auto var(--space-12);
-}
-
-.tools-head .scene-title {
-  margin: 0;
-}
-
-.changelog {
-  list-style: none;
-  padding: 0;
-  margin: 0 auto;
-  width: 100%;
-  max-width: 1400px;
-  border-top: 1px solid var(--ui-border-color);
-}
-
-.changelog-row {
-  display: grid;
-  grid-template-columns: 60px minmax(0, 260px) minmax(0, 1fr) 40px;
-  align-items: center;
-  gap: var(--space-6);
-  padding: var(--space-8) var(--space-2);
-  border-bottom: 1px solid var(--ui-border-color);
-  transition: padding 320ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.changelog-row:hover {
-  padding-left: var(--space-4);
-  padding-right: 0;
-}
-
-.changelog-index {
-  font-family: 'JetBrains Mono', monospace;
-  font-size: var(--text-sm);
-  color: var(--dim);
-  font-variant-numeric: tabular-nums;
-}
-
-.changelog-name {
-  font-family: 'Space Grotesk', sans-serif;
-  font-size: clamp(1.5rem, 2.5vw, 2.25rem);
-  font-weight: 600;
-  letter-spacing: -0.03em;
-  color: var(--text);
-}
-
-.changelog-desc {
-  font-family: 'Inter', sans-serif;
-  font-size: var(--text-sm);
-  line-height: 1.6;
-  color: var(--color-text-secondary, var(--dim));
-  text-wrap: pretty;
-}
-
-.changelog-icon {
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: var(--radius-full);
-  background: color-mix(in srgb, var(--accent) 8%, transparent);
-  color: var(--accent);
-  justify-self: end;
-}
-
-/* Data block внутри tools */
-.data-block {
-  max-width: 1400px;
-  margin: clamp(var(--space-12), 12vh, var(--space-16)) auto 0;
-  padding-top: var(--space-12);
-  border-top: 1px solid var(--ui-border-color);
-}
-
-.data-title {
-  font-family: 'Space Grotesk', sans-serif;
-  font-size: clamp(1.75rem, 3.5vw, 3rem);
-  font-weight: 600;
-  letter-spacing: -0.03em;
-  line-height: 1.05;
-  color: var(--text);
-  margin: 0 0 var(--space-5);
-}
-
-.data-chips {
-  list-style: none;
-  padding: 0;
-  margin: var(--space-8) 0 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3);
-}
-
-.data-chip {
+.cta-button {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  padding: var(--space-3) var(--space-5);
+  padding: var(--space-4) var(--space-9);
+  background: var(--color-accent);
+  color: var(--color-bg);
+  border: none;
+  border-radius: var(--radius-full);
+  font-family: 'Manrope', sans-serif;
+  font-size: var(--text-lg);
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background var(--transition-standard),
+    color var(--transition-standard);
+  &:hover {
+    background: color-mix(in srgb, var(--color-accent) 92%, var(--color-bg));
+  }
+  .btn-icon {
+    transition: color var(--transition-standard);
+  }
+}
+
+.cta-button--details {
+  font-size: var(--text-lg);
+  animation: details-cta-in 420ms cubic-bezier(0.16, 1, 0.3, 1) 420ms both;
+
+  .btn-icon {
+    animation: details-icon-drift 900ms ease-in-out infinite;
+  }
+
+  &:hover .btn-icon {
+    animation-duration: 820ms;
+  }
+}
+
+@keyframes details-cta-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes details-icon-drift {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+
+  45% {
+    transform: translateX(4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cta-button--details,
+  .cta-button--details .btn-icon {
+    animation: none;
+  }
+}
+
+.hint-text {
+  display: none;
+  @include meta-text;
+  font-family: 'Manrope', sans-serif;
+  max-width: 34ch;
+}
+
+.hero-visual {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+.hashtag-cloud {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  justify-content: center;
+  max-width: 400px;
+}
+.hashtag {
+  padding: var(--space-2) var(--space-5);
+  background: var(--color-surface-1);
   border: var(--ui-border);
   border-radius: var(--radius-full);
   font-family: 'Manrope', sans-serif;
-  font-size: var(--text-xs);
-  font-weight: 600;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--dim);
+  font-size: var(--text-md);
+  color: var(--color-accent);
+  transition:
+    border-color 0.16s ease,
+    color 0.16s ease,
+    background 0.16s ease;
+  will-change: transform;
+
+  &:hover {
+    border-color: color-mix(in srgb, var(--color-accent) 34%, var(--ui-border-color));
+    color: var(--color-accent);
+    background: color-mix(in srgb, var(--color-surface-1) 86%, transparent);
+  }
 }
 
-.data-chip svg {
-  color: var(--accent);
+.rule-grid {
+  display: flex;
+  gap: var(--space-10);
+  margin-top: calc(var(--space-12) + var(--space-1));
+  flex-wrap: wrap;
+  justify-content: center;
+
+  @media (max-width: 768px) {
+    gap: var(--space-5);
+    justify-content: space-around;
+  }
+}
+.rule-item {
+  text-align: center;
+
+  .rule-number {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 5rem;
+    font-weight: 700;
+    color: var(--color-accent);
+    line-height: 1;
+
+    @media (max-width: 768px) {
+      font-size: 2.8rem;
+    }
+  }
+  .rule-label {
+    font-family: 'Manrope', sans-serif;
+    font-size: var(--text-md);
+    font-weight: 600;
+    color: var(--color-text-secondary);
+    margin-top: var(--space-2);
+    text-transform: uppercase;
+
+    @media (max-width: 768px) {
+      font-size: var(--text-xs);
+      margin-top: var(--space-1);
+    }
+  }
+
+  @media (max-width: 768px) {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-1);
+    flex-direction: row;
+    justify-content: center;
+  }
 }
 
-/* ─── 05 О проекте ──────────────────────────────────────── */
-.scene--about {
-  padding: var(--space-16) clamp(var(--space-6), 5vw, var(--space-12));
+.visual-features {
+  display: flex;
+  gap: var(--space-10);
+  margin: var(--space-10) 0;
+  flex-wrap: wrap;
 }
-
-.about-grid {
-  max-width: 1400px;
-  width: 100%;
-  margin: 0 auto;
-  display: grid;
-  grid-template-columns: minmax(0, 220px) minmax(0, 1fr);
-  gap: var(--space-12);
-  align-items: start;
-}
-
-.about-meta {
-  position: sticky;
-  top: var(--space-12);
-}
-
-.about-body {
-  max-width: 720px;
-}
-
-.about-lede {
-  font-family: 'Inter', sans-serif;
-  font-size: clamp(1.05rem, 1.5vw, 1.3rem);
-  line-height: 1.65;
-  color: var(--color-text-secondary, var(--dim));
-  margin: 0 0 var(--space-6);
-  text-wrap: pretty;
-}
-
-.about-donation {
-  margin: var(--space-10) 0 0;
-}
-
-.donation-toggle {
-  display: inline-flex;
+.feature-row {
+  display: flex;
   align-items: center;
   gap: var(--space-3);
-  padding: var(--space-4) var(--space-6);
-  background: transparent;
+  color: var(--color-accent);
+  font-family: 'Manrope', sans-serif;
+  font-weight: 500;
+}
+.tools-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-6);
+  margin-top: var(--space-10);
+  @media (max-width: 768px) {
+    grid-template-columns: 1fr;
+  }
+}
+.tool-card {
+  padding: var(--space-9) var(--space-6);
+  background: var(--color-surface-1);
   border: var(--ui-border);
+  border-radius: var(--radius-xl);
+  text-align: center;
+  svg {
+    color: var(--accent);
+    margin-bottom: var(--space-5);
+  }
+  h3 {
+    @include heading-3;
+    margin-bottom: var(--space-3);
+    font-family: 'Space Grotesk', sans-serif;
+    color: var(--color-accent);
+  }
+  p {
+    color: var(--color-text-secondary);
+  }
+}
+
+.security-badges {
+  display: flex;
+  gap: var(--space-5);
+  margin-top: var(--space-10);
+  flex-wrap: wrap;
+}
+.security-chip {
+  gap: var(--space-2);
+  min-height: var(--control-height-sm);
+  padding-inline: var(--space-5);
   border-radius: var(--radius-full);
+  background: var(--color-surface-1);
+  color: var(--color-accent);
+  font-family: 'Manrope', sans-serif;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.about-section {
+  .about-text {
+    margin-bottom: var(--space-6);
+  }
+}
+
+.donation-wrapper {
+  margin: var(--space-8) 0 var(--space-6);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.donation-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-6);
+  background: var(--color-surface-1);
+  border: var(--ui-border);
+  border-radius: var(--border-radius-md);
   color: var(--accent);
   font-family: 'Manrope', sans-serif;
   font-size: var(--text-sm);
   font-weight: 600;
-  letter-spacing: 0.02em;
   cursor: pointer;
-  transition: border-color 200ms ease, background 200ms ease;
+  transition:
+    background var(--transition-standard),
+    border-color var(--transition-standard);
+
+  .chevron {
+    transition: transform 0.25s ease;
+    opacity: 0.7;
+  }
+
+  &.expanded .chevron {
+    transform: rotate(90deg);
+  }
+
+  &:hover {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 6%, var(--surface));
+  }
 }
 
-.donation-toggle .donation-chevron {
-  transition: transform 300ms cubic-bezier(0.22, 1, 0.36, 1);
-  opacity: 0.7;
-}
-
-.donation-toggle.is-open .donation-chevron {
-  transform: rotate(90deg);
-}
-
-.donation-toggle:hover {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 5%, transparent);
-}
-
-.donation-panel {
-  margin-top: var(--space-5);
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: var(--space-4);
-}
-
-.wallet,
-.cloudtips {
-  padding: var(--space-5);
-  border: var(--ui-border);
-  border-radius: var(--radius-lg);
-  background: color-mix(in srgb, var(--surface) 40%, transparent);
-}
-
-.wallet {
+.donation-content {
+  margin-top: var(--space-3);
+  width: 100%;
+  max-width: 900px;
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  align-items: flex-start;
 }
 
-.tag {
-  display: inline-block;
+.donation-options {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  gap: var(--space-2);
+  width: 100%;
+}
+
+.wallet-info {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-surface-1);
+  border: var(--ui-border);
+  border-radius: var(--border-radius-sm);
+}
+
+.network-badge {
   font-family: 'Manrope', sans-serif;
   font-size: var(--text-xs);
   font-weight: 600;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--dim);
-  padding: 2px var(--space-2);
-  border-radius: var(--radius-full);
+  padding: var(--space-1) var(--space-2);
   background: color-mix(in srgb, var(--accent) 8%, transparent);
+  border-radius: 999px;
+  white-space: nowrap;
 }
 
 .wallet-code {
@@ -1199,18 +1463,26 @@ async function finishOnboarding() {
   line-height: 1.5;
 }
 
-.meta {
-  font-family: 'Manrope', sans-serif;
+.donation-hint {
   font-size: var(--text-xs);
   color: var(--dim);
-  line-height: 1.6;
   margin: 0;
 }
 
-.cloudtips {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
+.cloudtips-card {
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
+  overflow: hidden;
+  background: var(--color-surface-1);
+  border: var(--ui-border);
+  border-radius: var(--border-radius-sm);
+
+  p {
+    margin: 0 0 var(--space-3);
+    color: var(--dim);
+    font-size: var(--text-xs);
+    line-height: 1.5;
+  }
 }
 
 .cloudtips-head {
@@ -1218,346 +1490,358 @@ async function finishOnboarding() {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
+  margin-bottom: var(--space-3);
+  color: var(--dim);
+  font-family: 'Manrope', sans-serif;
+  font-size: var(--text-xs);
 }
 
 .cloudtips-link {
-  align-self: flex-start;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: var(--space-2);
-  padding: var(--space-2) var(--space-4);
+  min-height: var(--space-9);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--border-radius-sm);
   background: var(--accent);
   color: var(--bg);
-  border-radius: var(--radius-full);
   font-family: 'Manrope', sans-serif;
   font-size: var(--text-xs);
   font-weight: 700;
-  letter-spacing: 0.04em;
   text-decoration: none;
-  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease;
+  transition:
+    transform 0.2s ease,
+    opacity 0.2s ease;
+
+  &:hover {
+    opacity: 0.9;
+    transform: translateY(-1px);
+  }
 }
 
-.cloudtips-link:hover {
-  transform: translateY(-1px);
-  opacity: 0.92;
-}
-
-.donation-enter-active,
-.donation-leave-active {
-  transition: opacity 320ms cubic-bezier(0.22, 1, 0.36, 1), transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.donation-enter-from,
-.donation-leave-to {
-  opacity: 0;
-  transform: translateY(-6px);
-}
-
-.about-contacts {
-  list-style: none;
-  padding: 0;
-  margin: var(--space-10) 0 0;
+.contacts {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-3);
-}
-
-.about-contact a {
-  display: inline-flex;
-  align-items: center;
   gap: var(--space-2);
-  padding: var(--space-3) var(--space-5);
-  border: var(--ui-border);
-  border-radius: var(--radius-full);
-  color: var(--dim);
-  font-family: 'Manrope', sans-serif;
-  font-size: var(--text-xs);
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-decoration: none;
-  transition: color 200ms ease, border-color 200ms ease;
+  margin-top: var(--space-5);
+
+  a {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: var(--space-9);
+    padding: var(--space-2) var(--space-3);
+    border: var(--ui-border);
+    border-radius: var(--border-radius-sm);
+    background: var(--color-surface-1);
+    color: var(--dim);
+    font-family: 'Manrope', sans-serif;
+    font-size: var(--text-xs);
+    font-weight: 600;
+    text-decoration: none;
+    transition:
+      color 0.2s,
+      border-color 0.2s,
+      background 0.2s;
+
+    &:hover {
+      color: var(--accent);
+      border-color: color-mix(in srgb, var(--accent) 42%, transparent);
+      background: color-mix(in srgb, var(--accent) 6%, var(--surface));
+    }
+  }
 }
 
-.about-contact a:hover {
-  color: var(--accent);
-  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
-}
-
-/* ─── 06 Финал ──────────────────────────────────────────── */
-.scene--start {
-  justify-content: center;
-  align-items: center;
+.start-section {
   text-align: center;
-  padding: var(--space-16) var(--space-6);
+  padding-bottom: calc(var(--space-12) * 2);
+
+  .section-content {
+    display: grid;
+    justify-items: center;
+    width: min(100%, 760px);
+  }
+  .final-title {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: clamp(3rem, 6vw, 4.5rem);
+    margin-bottom: var(--space-5);
+  }
+  .final-text {
+    font-size: var(--text-lg);
+    color: var(--color-text-secondary);
+    margin-bottom: var(--space-10);
+    max-width: 620px;
+  }
+  .final-actions {
+    display: flex;
+    justify-content: center;
+    gap: var(--space-2);
+    flex-wrap: wrap;
+  }
+  .cta-button.large {
+    padding: var(--space-5) calc(var(--space-12) + var(--space-1));
+    font-size: var(--text-lg);
+    margin: 0;
+  }
+  .final-hint {
+    max-width: 460px;
+    margin: var(--space-5) auto 0;
+    color: var(--dim);
+    font-size: var(--text-xs);
+    line-height: 1.5;
+    text-align: center;
+  }
+  .final-links {
+    position: absolute;
+    right: 20px;
+    bottom: 24px;
+    left: 20px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--space-3);
+    color: var(--dim);
+    font-size: var(--text-xs);
+  }
 }
 
-.start-inner {
-  max-width: 900px;
-  width: 100%;
-  margin: 0 auto;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-}
-
-.start-lede {
-  font-family: 'Inter', sans-serif;
-  font-size: clamp(1.05rem, 1.5vw, 1.3rem);
-  line-height: 1.55;
-  color: var(--color-text-secondary, var(--dim));
-  max-width: 42ch;
-  margin: 0 0 var(--space-10);
-  text-wrap: pretty;
-}
-
-.start-cta {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-5);
-}
-
-.start-hint {
-  font-family: 'Manrope', sans-serif;
-  font-size: var(--text-xs);
-  color: var(--dim);
-  max-width: 40ch;
-  text-wrap: pretty;
-}
-
-.start-footer {
-  margin-top: clamp(var(--space-12), 12vh, var(--space-16));
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--space-6);
-  font-family: 'Manrope', sans-serif;
-  font-size: var(--text-xs);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--dim);
-}
-
-.start-footer a {
-  color: inherit;
-  text-decoration: none;
-  transition: color 180ms ease;
-}
-
-.start-footer a:hover {
-  color: var(--accent);
-}
-
-/* ─── CTA ───────────────────────────────────────────────── */
-.cta {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-4) var(--space-8);
-  background: var(--accent);
-  color: var(--bg);
-  border: none;
-  border-radius: var(--radius-full);
-  font-family: 'Manrope', sans-serif;
-  font-size: var(--text-md);
-  font-weight: 600;
-  letter-spacing: -0.005em;
-  cursor: pointer;
-  transition: background 220ms ease, transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.cta:hover {
-  background: color-mix(in srgb, var(--accent) 90%, var(--bg));
-  transform: translateY(-1px);
-}
-
-.cta:active {
-  transform: translateY(0);
-}
-
-.cta svg {
-  transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.cta:hover svg {
-  transform: translateX(3px);
-}
-
-.cta--lg {
-  padding: var(--space-5) var(--space-10);
-  font-size: var(--text-lg);
-}
-
-/* ─── Board SVG (общий) ─────────────────────────────────── */
-.board-edges {
-  stroke: var(--accent);
-  stroke-width: 1.25;
-  opacity: 0.22;
-  stroke-dasharray: 3 6;
-  stroke-linecap: round;
-}
-
-.board-nodes circle {
-  fill: var(--accent);
-  opacity: 0.4;
-}
-
-.board-nodes .node--active {
-  opacity: 1;
-  filter: drop-shadow(0 0 16px color-mix(in srgb, var(--accent) 60%, transparent));
-}
-
-/* ─── Theme toggle ──────────────────────────────────────── */
-.theme-toggle {
-  position: fixed;
-  right: max(var(--space-6), env(safe-area-inset-right, 0px));
-  bottom: max(var(--space-6), env(safe-area-inset-bottom, 0px));
-  z-index: 150;
-}
-
-/* ─── Responsive ────────────────────────────────────────── */
 @media (max-width: 1024px) {
-  .philosophy-head {
-    grid-template-columns: 1fr;
-    gap: var(--space-6);
-    align-items: start;
+  .fixed-header {
+    padding-block: calc(env(safe-area-inset-top, 0px) + var(--space-3)) var(--space-2);
+    padding-inline: max(var(--space-5), env(safe-area-inset-left, 0px))
+      max(20px, env(safe-area-inset-right, 0px));
   }
 
-  .billboard {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .logo {
+    font-size: var(--text-2xl);
   }
 
-  .billboard-cell:nth-child(2) {
-    border-right: none;
+  .hero-section {
+    gap: var(--space-8);
   }
 
-  .billboard-cell:nth-child(-n+2) {
-    border-bottom: 1px solid var(--ui-border-color);
+  .section {
+    padding-inline: var(--space-8);
   }
 
-  .changelog-row {
-    grid-template-columns: 40px minmax(0, 1fr) auto;
-    gap: var(--space-4);
-    row-gap: var(--space-2);
+  .rule-grid {
+    gap: var(--space-7);
   }
 
-  .changelog-name {
-    grid-column: 2;
-  }
-
-  .changelog-desc {
-    grid-column: 2 / -1;
-  }
-
-  .changelog-icon {
-    grid-row: 1;
-    grid-column: 3;
-  }
-
-  .about-grid {
-    grid-template-columns: 1fr;
-    gap: var(--space-6);
-  }
-
-  .about-meta {
-    position: static;
-  }
 }
 
 @media (max-width: 768px) {
-  .chrome--counter {
-    bottom: max(var(--space-5), env(safe-area-inset-bottom, 0px));
-    left: max(var(--space-5), env(safe-area-inset-left, 0px));
-  }
-
-  .counter-name {
-    display: none;
-  }
-
-  .progress-rail {
-    top: 30vh;
-    bottom: 30vh;
-    right: max(var(--space-4), env(safe-area-inset-right, 0px));
-  }
-
-  .scene {
+  .section {
     padding-inline: var(--space-5);
   }
 
-  .hero-board {
-    opacity: 0.3;
+  .fixed-header {
+    padding-block: calc(env(safe-area-inset-top, 0px) + var(--space-3)) var(--space-2);
+    padding-inline: max(var(--space-3), env(safe-area-inset-left, 0px))
+      max(var(--space-3), env(safe-area-inset-right, 0px));
   }
 
-  .scroll-hint {
+  .logo {
+    font-size: var(--text-lg);
+  }
+
+  .beta-badge {
     display: none;
   }
 
-  .mega {
-    font-size: clamp(2.5rem, 15vw, 6rem);
-    letter-spacing: -0.04em;
+  .skip-btn {
+    min-height: var(--space-11);
+    padding: var(--space-2) var(--space-3);
+    font-size: var(--text-sm);
+    border-radius: var(--radius-md);
   }
 
-  .scene-title,
-  .scene-title--xl {
-    font-size: clamp(1.85rem, 9vw, 3rem);
+  .board-sphere {
+    width: 92vw;
   }
 
-  .billboard {
-    grid-template-columns: 1fr;
+  .board-marker {
+    width: 8px;
+    height: 8px;
   }
 
-  .billboard-cell {
-    padding: var(--space-6) 0;
-    border-right: none;
-    border-bottom: 1px solid var(--ui-border-color);
-  }
-
-  .billboard-cell:last-child {
-    border-bottom: none;
-  }
-
-  .billboard-number {
-    font-size: clamp(5rem, 30vw, 9rem);
-  }
-
-  .progress-copy {
-    padding-inline: var(--space-5);
-  }
-
-  .progress-features {
-    gap: var(--space-4);
-  }
-
-  .donation-panel {
-    grid-template-columns: 1fr;
-  }
-
-  .wallet-code {
+  .section-label {
+    margin-bottom: var(--space-3);
+    letter-spacing: 0.12em;
     font-size: var(--text-xs);
   }
 
-  .about-contacts {
+  .section-title {
+    font-size: clamp(1.7rem, 8vw, 2.35rem);
+    margin-bottom: var(--space-4);
+  }
+
+  .section-text {
+    font-size: var(--text-sm);
+    margin-bottom: var(--space-6);
+    line-height: 1.6;
+  }
+
+  .hero-section {
+    grid-template-columns: 1fr;
+    gap: var(--space-5);
+    justify-content: center;
+    align-items: center;
+  }
+
+  .hero-visual {
+    display: none;
+  }
+
+  .hero-title {
+    font-size: clamp(1.9rem, 10.5vw, 2.8rem);
+    line-height: 1.08;
+    margin-bottom: var(--space-3);
+  }
+
+  .hero-subtitle {
+    font-size: var(--text-sm);
+    margin-bottom: var(--space-5);
+  }
+
+  .hero-cta {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .cta-button {
+    width: 100%;
+    justify-content: center;
+    padding: var(--space-3) var(--space-5);
+    border-radius: 14px;
+    font-size: var(--text-md);
+  }
+
+  .hint-text {
+    max-width: none;
+    text-align: center;
+  }
+
+  .rule-grid {
+    gap: var(--space-5);
+    justify-content: space-around;
+  }
+
+  .rule-item {
+    flex-direction: row;
+    align-items: baseline;
+    gap: var(--space-1);
+
+    .rule-number {
+      font-size: 2.8rem;
+    }
+    .rule-label {
+      font-size: var(--text-xs);
+      margin-top: var(--space-1);
+    }
+  }
+
+  .visual-features {
+    gap: var(--space-3);
+    margin: var(--space-6) 0;
+  }
+
+  .feature-row {
+    width: 100%;
+  }
+
+  .tools-grid {
+    grid-template-columns: 1fr;
+    gap: var(--space-3);
+    margin-top: var(--space-6);
+  }
+
+  .tool-card {
+    padding: var(--space-5) var(--panel-padding);
+    border-radius: var(--radius-lg);
+  }
+
+  .security-badges {
     gap: var(--space-2);
+    margin-top: var(--space-6);
   }
 
-  .about-contact a {
-    padding: var(--space-2) var(--space-4);
+  .security-chip {
+    width: 100%;
+    justify-content: center;
   }
-}
 
-/* ─── Reduced motion ────────────────────────────────────── */
-@media (prefers-reduced-motion: reduce) {
+  .donation-btn {
+    width: 100%;
+    justify-content: center;
+  }
 
-  .progress-thumb,
-  .cta,
-  .cta svg,
-  .chrome--skip svg,
-  .cloudtips-link,
-  .donation-toggle .donation-chevron,
-  .changelog-row,
-  .donation-enter-active,
-  .donation-leave-active {
-    transition-duration: 0.01ms !important;
+  .donation-options {
+    grid-template-columns: 1fr;
+  }
+
+  .cloudtips-link {
+    width: 100%;
+  }
+
+  .contacts {
+    width: 100%;
+    gap: var(--space-1);
+
+    a {
+      flex: 1 1 auto;
+      justify-content: center;
+    }
+  }
+
+  .start-section {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding-bottom: calc(var(--space-11) * 2);
+    text-align: center;
+
+    .section-content {
+      width: 100%;
+    }
+
+    .final-title {
+      font-size: clamp(2rem, 10vw, 2.8rem);
+      line-height: 1.08;
+      text-align: center;
+    }
+    .final-text {
+      width: min(100%, 34rem);
+      font-size: var(--text-md);
+      margin-bottom: var(--space-6);
+      text-align: center;
+    }
+    .final-actions {
+      width: 100%;
+      flex-direction: column;
+      align-items: stretch;
+      gap: var(--space-1);
+    }
+    .cta-button.large {
+      width: 100%;
+      padding: var(--space-4) var(--space-5);
+      font-size: var(--text-md);
+      margin: 0;
+    }
+    .final-hint {
+      width: min(100%, 34rem);
+      margin-top: var(--space-4);
+      font-size: var(--text-xs);
+      line-height: var(--leading-normal);
+      text-align: center;
+    }
+
+    .final-links {
+      right: var(--space-3);
+      bottom: var(--space-5);
+      left: var(--space-3);
+    }
   }
 }
 </style>

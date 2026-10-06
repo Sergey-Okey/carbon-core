@@ -73,7 +73,7 @@
   --platinum: #9f9f9f;
 
   --glass-filter: blur(20px) saturate(1.35);
-  --glass-surface: color-mix(in srgb, var(--surface) 82%, transparent);
+  --glass-surface: color-mix(in srgb, var(--surface) 90%, transparent);
   --glass-surface-strong: color-mix(in srgb, var(--surface) 92%, transparent);
   --ui-border-color: rgba(0, 0, 0, 0.12);
   --ui-border: 1px solid var(--ui-border-color);

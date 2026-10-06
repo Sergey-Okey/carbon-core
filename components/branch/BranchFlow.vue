@@ -1,44 +1,26 @@
 <template>
-  <div
-    ref="boardWrapper"
-    class="branch-flow-wrapper"
-    :class="{
-      'is-auto-layouting': isAutoLayoutAnimating,
-      'is-connecting': isConnectingHandles,
-    }"
-    @pointermove="onBoardPointerMove"
-  >
-    <div
-      v-if="showFirstSteps"
-      class="board-first-steps"
-    >
+  <div ref="boardWrapper" class="branch-flow-wrapper" :class="{
+    'is-auto-layouting': isAutoLayoutAnimating,
+    'is-connecting': isConnectingHandles,
+  }" @pointermove="onBoardPointerMove">
+    <div v-if="showFirstSteps" class="board-first-steps">
       <div class="board-first-steps__shell">
         <header class="board-first-steps__head">
           <div class="board-first-steps__copy">
             <h3>Соберите первую карту</h3>
             <p>Три коротких шага — и доска начнёт работать как карта направлений.</p>
           </div>
-          <button
-            type="button"
-            class="board-first-steps__dismiss"
-            @click="dismissFirstSteps"
-          >
+          <button type="button" class="board-first-steps__dismiss" @click="dismissFirstSteps">
             Скрыть
           </button>
         </header>
 
         <div class="board-first-steps__grid" role="list">
-          <article
-            v-for="card in firstStepCards"
-            :key="card.id"
-            class="board-coach"
-            :class="{
-              done: card.done,
-              active: card.id === activeCoachId,
-              pulse: highlightControl === card.highlight,
-            }"
-            role="listitem"
-          >
+          <article v-for="card in firstStepCards" :key="card.id" class="board-coach" :class="{
+            done: card.done,
+            active: card.id === activeCoachId,
+            pulse: highlightControl === card.highlight,
+          }" role="listitem">
             <div class="board-coach__top">
               <span class="board-coach__icon" aria-hidden="true">
                 <component :is="card.icon" :size="18" />
@@ -49,20 +31,12 @@
             <h4>{{ card.title }}</h4>
             <p>{{ card.text }}</p>
             <div class="board-coach__actions">
-              <AppButton
-                type="button"
-                :variant="card.id === activeCoachId ? 'primary' : 'secondary'"
-                size="sm"
-                @click="runCoachAction(card.id)"
-              >
+              <AppButton type="button" :variant="card.id === activeCoachId ? 'primary' : 'secondary'" size="sm"
+                @click="runCoachAction(card.id)">
                 <component :is="card.actionIcon" :size="14" />
                 {{ card.actionLabel }}
               </AppButton>
-              <button
-                type="button"
-                class="board-coach__hint"
-                @click="showCoachHint(card.id)"
-              >
+              <button type="button" class="board-coach__hint" @click="showCoachHint(card.id)">
                 Как это работает
               </button>
             </div>
@@ -71,152 +45,77 @@
 
         <footer class="board-first-steps__foot">
           <div class="board-first-steps__progress" aria-hidden="true">
-            <span
-              v-for="card in firstStepCards"
-              :key="`dot-${card.id}`"
-              class="board-first-steps__dot"
-              :class="{ on: card.done }"
-            />
+            <span v-for="card in firstStepCards" :key="`dot-${card.id}`" class="board-first-steps__dot"
+              :class="{ on: card.done }" />
           </div>
           <span>{{ coachProgressLabel }}</span>
         </footer>
       </div>
     </div>
-    <VueFlow
-      data-no-drag-scroll
-      :key="flowRenderKey"
-      v-model:nodes="nodes"
-      v-model:edges="edges"
-      :node-types="nodeTypes"
-      :default-edge-options="defaultEdgeOptions"
-      :default-viewport="{ zoom: 1, x: 0, y: 0 }"
-      :snap-to-grid="false"
-      :snap-grid="[1, 1]"
-      :connection-mode="ConnectionMode.Loose"
-      connection-line-type="default"
-      :pan-on-drag="[0, 1, 2]"
-      :selection-on-drag="false"
-      :select-nodes-on-drag="false"
-      :multi-selection-key-code="['Control', 'Meta', 'Shift']"
-      :zoom-on-scroll="true"
-      :connection-radius="72"
-      :node-drag-threshold="4"
-      :nodes-connectable="canEditSharedBoard"
-      :fit-view-on-init="false"
-      :nodes-draggable="canEditSharedBoard"
-      :edges-updatable="canEditSharedBoard"
-      :nodes-focusable="false"
-      :is-valid-connection="isValidConnection"
-      @connect-start="onConnectStart"
-      @connect-end="onConnectEnd"
-      @node-drag="onNodeDrag"
-      @node-drag-stop="onNodeDragStop"
-      @edges-change="onEdgesChange"
-      @connect="onConnect"
-      @edge-update="onEdgeUpdate"
-      @node-click="onNodeClick"
-      @edge-click="onEdgeClick"
-      @pane-click="onPaneClick"
-    >
+    <VueFlow data-no-drag-scroll :key="flowRenderKey" v-model:nodes="nodes" v-model:edges="edges"
+      :node-types="nodeTypes" :default-edge-options="defaultEdgeOptions" :default-viewport="{ zoom: 1, x: 0, y: 0 }"
+      :snap-to-grid="false" :snap-grid="[1, 1]" :connection-mode="ConnectionMode.Loose"
+      :connection-line-type="ConnectionLineType.Bezier" :pan-on-drag="[0, 1, 2]" :selection-on-drag="false"
+      :select-nodes-on-drag="false" :multi-selection-key-code="['Control', 'Meta', 'Shift']" :zoom-on-scroll="true"
+      :connection-radius="72" :node-drag-threshold="4" :nodes-connectable="canEditSharedBoard" :fit-view-on-init="false"
+      :nodes-draggable="canEditSharedBoard" :edges-updatable="canEditSharedBoard" :nodes-focusable="false"
+      :is-valid-connection="isValidConnection" @connect-start="onConnectStart" @connect-end="onConnectEnd"
+      @node-drag="onNodeDrag" @node-drag-stop="onNodeDragStop" @edges-change="onEdgesChange" @connect="onConnect"
+      @edge-update="onEdgeUpdate" @node-click="onNodeClick" @edge-click="onEdgeClick" @pane-click="onPaneClick">
       <Background :variant="BackgroundVariant.Dots" :gap="20" :size="1.5" />
 
       <BoardTabs />
 
-      <BoardControls
-        :can-undo="canUndo"
-        :can-redo="canRedo"
-        :can-add-branch="canAddBranch"
-        :can-add-milestone="canAddMilestone"
-        :layout-tooltip="layoutTooltip"
-        :has-selection="selectedNodeIds.length > 0 || !!selectedEdgeId"
-        :selection-type="selectedControlType"
-        :search-query="boardSearchQuery"
-        :search-results="boardSearchResults"
-        :search-active-id="boardSearchActiveId"
-        :can-move-milestone="canMoveSelectedMilestone"
-        :move-branch-options="moveBranchOptions"
-        :can-move-board="canMoveSelectedBranch"
-        :move-board-options="moveBoardOptions"
-        :has-clipboard="boardClipboard.hasClipboard()"
-        @fit-view="fitBoardView"
-        @align-layout="alignLayoutSmart"
-        @export-png="exportBoardPng"
-        @update:search-query="onBoardSearch"
-        @update:search-active-id="onBoardSearchActiveId"
-        @select-search="onBoardSearchSelect"
-        @search-next="onBoardSearchNext"
-        @add-branch="openAddBranchModal"
-        @add-milestone="addMilestoneToSelectedBranch"
-        @move-milestone="moveSelectedMilestone"
-        @move-branch-board="moveSelectedBranchToBoard"
-        @copy-selected="copySelected"
-        @paste-selected="pasteSelected"
-        @delete-selected="deleteSelected"
-        @undo="undo"
-        @redo="redo"
-      />
+      <BoardControls :can-undo="canUndo" :can-redo="canRedo" :can-add-branch="canAddBranch"
+        :can-add-milestone="canAddMilestone" :layout-tooltip="layoutTooltip"
+        :has-selection="selectedNodeIds.length > 0 || !!selectedEdgeId" :selection-type="selectedControlType"
+        :search-query="boardSearchQuery" :search-results="boardSearchResults" :search-active-id="boardSearchActiveId"
+        :can-move-milestone="canMoveSelectedMilestone" :move-branch-options="moveBranchOptions"
+        :can-move-board="canMoveSelectedBranch" :move-board-options="moveBoardOptions"
+        :has-clipboard="boardClipboard.hasClipboard()" @fit-view="fitBoardView" @align-layout="alignLayoutSmart"
+        @export-png="exportBoardPng" @update:search-query="onBoardSearch"
+        @update:search-active-id="onBoardSearchActiveId" @select-search="onBoardSearchSelect"
+        @search-next="onBoardSearchNext" @add-branch="openAddBranchModal" @add-milestone="addMilestoneToSelectedBranch"
+        @move-milestone="moveSelectedMilestone" @move-branch-board="moveSelectedBranchToBoard"
+        @copy-selected="copySelected" @paste-selected="pasteSelected" @delete-selected="deleteSelected" @undo="undo"
+        @redo="redo" />
 
       <template #node-branch-node="nodeProps">
-        <BranchNode
-          :data="nodeProps.data"
-          :selected="isNodeSelected(nodeProps.id)"
+        <BranchNode :data="nodeProps.data" :selected="isNodeSelected(nodeProps.id)"
           @edit="openBranchEditor(nodeProps.data.branchId)"
-          @add-stage="addMilestoneToSelectedBranch(nodeProps.data.branchId)"
-        />
+          @add-stage="addMilestoneToSelectedBranch(nodeProps.data.branchId)" />
       </template>
       <template #node-milestone-node="nodeProps">
-        <MilestoneNode
-          :data="nodeProps.data"
-          :selected="isNodeSelected(nodeProps.id)"
-          @edit="
-            nodeProps.data.milestone &&
-            openMilestoneEditor(nodeProps.data.milestone)
-          "
-        />
+        <MilestoneNode :data="nodeProps.data" :selected="isNodeSelected(nodeProps.id)" @edit="
+          nodeProps.data.milestone &&
+          openMilestoneEditor(nodeProps.data.milestone)
+          " />
       </template>
     </VueFlow>
 
-    <NodeEditorModal
-      v-if="editingMilestone"
-      :milestone="editingMilestone"
-      @close="editingMilestone = null"
-      @save="handleSaveMilestone"
-      @delete="handleDeleteMilestone"
-    />
-    <NodeEditorModal
-      v-if="creatingMilestone"
-      :milestone="emptyMilestone"
-      :is-create-mode="true"
-      @close="creatingMilestone = false"
-      @save="handleCreateMilestone"
-    />
-    <BranchModal
-      v-if="branchModal.visible"
-      :branch="branchModal.branch"
-      @close="branchModal.visible = false"
-      @save="handleSaveBranch"
-      @delete="handleDeleteBranch"
-    />
+    <NodeEditorModal v-if="editingMilestone" :milestone="editingMilestone" @close="editingMilestone = null"
+      @save="handleSaveMilestone" @delete="handleDeleteMilestone" />
+    <NodeEditorModal v-if="creatingMilestone" :milestone="emptyMilestone" :is-create-mode="true"
+      @close="creatingMilestone = false" @save="handleCreateMilestone" />
+    <BranchModal v-if="branchModal.visible" :branch="branchModal.branch" @close="branchModal.visible = false"
+      @save="handleSaveBranch" @delete="handleDeleteBranch" />
 
     <BoardPresenceLayer />
   </div>
 </template>
 
 <script setup lang="ts">
+import { Background, BackgroundVariant } from '@vue-flow/background'
 import {
-  VueFlow,
+  ConnectionLineType,
   ConnectionMode,
   useVueFlow,
-  type Node,
-  type Edge,
+  VueFlow,
   type Connection,
+  type Edge,
+  type Node,
   type NodeMouseEvent,
 } from '@vue-flow/core'
-import { Background, BackgroundVariant } from '@vue-flow/background'
-import BranchNode from './BranchNode.vue'
-import MilestoneNode from './MilestoneNode.vue'
-import type { Milestone, Branch, BranchNodeData } from '~/types/branch.types'
-import { exportBoardImage } from '~/utils/exportBoardImage'
 import {
   GitBranch,
   Link2,
@@ -225,6 +124,10 @@ import {
   Sparkles,
   Waypoints,
 } from 'lucide-vue-next'
+import type { Branch, BranchNodeData, Milestone } from '~/types/branch.types'
+import { exportBoardImage } from '~/utils/exportBoardImage'
+import BranchNode from './BranchNode.vue'
+import MilestoneNode from './MilestoneNode.vue'
 
 import '@vue-flow/core/dist/style.css'
 import '@vue-flow/core/dist/theme-default.css'
@@ -978,7 +881,7 @@ function alignLayoutSmart() {
   const { nodes: layoutedNodes, edges: syncedEdges } = applyNetworkLayout(
     nodes.value.map((node) => ({
       ...node,
-      measured: node.measured || (node as Node & { dimensions?: { width: number; height: number } }).dimensions,
+      measured: (node as Node & { dimensions?: { width: number; height: number } }).dimensions,
     })),
     layoutEdges,
     selectedVariant.direction,
@@ -1386,7 +1289,7 @@ async function fitBoardView() {
 
   const branchId =
     (branchesStore.lastTouchedBranchId &&
-    branchesStore.branches.some((branch) => branch.id === branchesStore.lastTouchedBranchId)
+      branchesStore.branches.some((branch) => branch.id === branchesStore.lastTouchedBranchId)
       ? branchesStore.lastTouchedBranchId
       : branchesStore.branches.at(-1)?.id) || ''
   const branch = branchesStore.branches.find((item) => item.id === branchId)
@@ -1823,10 +1726,12 @@ watch(
 }
 
 @keyframes coach-pulse {
+
   0%,
   100% {
     box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-accent) 40%, transparent);
   }
+
   50% {
     box-shadow: 0 0 0 8px transparent;
   }

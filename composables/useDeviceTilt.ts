@@ -66,11 +66,7 @@ export function useDeviceTilt() {
     targetY = clamp((beta - 40) / 28)
   }
 
-  function onMotion(event: {
-    acceleration: { x: number | null; y: number | null; z: number | null } | null
-    accelerationIncludingGravity: { x: number | null; y: number | null; z: number | null } | null
-    rotationRate: { alpha: number | null; beta: number | null; gamma: number | null } | null
-  }) {
+  function onMotion(event: DeviceMotionEvent) {
     const linear = event.acceleration
     const gravity = event.accelerationIncludingGravity
     const accel = linear || gravity
@@ -89,7 +85,7 @@ export function useDeviceTilt() {
       targetMotion = Math.max(targetMotion, clamp(twist / 220, 0, 1))
     }
 
-    const source = linear || gravity
+    const source = accel
     const divisor = linear ? 4.2 : 7.2
     targetShakeX = clamp((source.x || 0) / divisor)
     targetShakeY = clamp(-(source.y || 0) / divisor)
@@ -119,7 +115,7 @@ export function useDeviceTilt() {
     }
 
     window.addEventListener('deviceorientation', onOrientation, { passive: true })
-    window.addEventListener('devicemotion', onMotion as EventListener, { passive: true })
+    window.addEventListener('devicemotion', onMotion, { passive: true })
     listening = true
   }
 
@@ -143,7 +139,7 @@ export function useDeviceTilt() {
     if (raf) window.cancelAnimationFrame(raf)
     if (!import.meta.client) return
     window.removeEventListener('deviceorientation', onOrientation)
-    window.removeEventListener('devicemotion', onMotion as EventListener)
+    window.removeEventListener('devicemotion', onMotion)
     window.removeEventListener('pointerdown', onFirstGesture)
   })
 

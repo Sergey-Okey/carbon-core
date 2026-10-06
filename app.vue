@@ -9,10 +9,10 @@
 </template>
 
 <script setup lang="ts">
-import { v4 as uuidv4 } from "uuid";
 import { useDebounceFn } from "@vueuse/core";
-import { saveAutoBackup, consumeBackupImportFlag, buildCloudWorkspaceSnapshot } from "~/utils/backup";
+import { v4 as uuidv4 } from "uuid";
 import { getBackendFetchOptions, getBackendUrl } from "~/utils/backend";
+import { buildCloudWorkspaceSnapshot, consumeBackupImportFlag, saveAutoBackup } from "~/utils/backup";
 import { browserLog } from "~/utils/browserLog";
 import { seedDemoWorkspaceIfNeeded } from "~/utils/demoSeed";
 import { emptyWorkspaceStores, persistWorkspaceStores } from "~/utils/emptyWorkspace";
@@ -220,8 +220,10 @@ onMounted(async () => {
             tasksStore.sanitizeLoadedTasks();
           }
           if (data.branches) {
+            branchesStore.replaceBoardsFromSync(
+              Array.isArray(data.branches.boards) ? data.branches.boards : []
+            )
             branchesStore.$patch({
-              boards: Array.isArray(data.branches.boards) ? data.branches.boards : [],
               activeBoardId:
                 typeof data.branches.activeBoardId === 'string'
                   ? data.branches.activeBoardId
@@ -235,7 +237,9 @@ onMounted(async () => {
                   : '',
             });
             if (Array.isArray(data.branches.edges)) {
-              branchesStore.replaceEdges(data.branches.edges);
+              branchesStore.replaceEdges(
+                data.branches.edges as Parameters<typeof branchesStore.replaceEdges>[0]
+              );
             }
             branchesStore.hydrateBoardsAfterSync();
           }
@@ -254,10 +258,14 @@ onMounted(async () => {
           settingsStore.applyRuntimeSettings();
         }
         stripDemoWorkspaceIfPresent();
-        await pushToCloud();
-        browserLog.info("sync", "Initial sync completed", {
-          mode: authStore.authMode,
-        });
+        const initialSyncPersisted = await pushToCloud();
+        if (initialSyncPersisted) {
+          browserLog.info("sync", "Initial sync completed", {
+            mode: authStore.authMode,
+          });
+        } else {
+          browserLog.warn("sync", "Initial sync loaded but cloud save failed");
+        }
       }
     } catch {
       stripDemoWorkspaceIfPresent();
@@ -341,6 +349,17 @@ function workspaceFingerprint(workspace: Record<string, unknown>) {
   }
 }
 
+function getSyncErrorStatus(error: unknown): number | null {
+  if (typeof error !== "object" || error === null) return null;
+  const candidate = error as {
+    status?: unknown;
+    statusCode?: unknown;
+    response?: { status?: unknown };
+  };
+  const status = candidate.statusCode ?? candidate.status ?? candidate.response?.status;
+  return typeof status === "number" && Number.isInteger(status) ? status : null;
+}
+
 function notifySyncFailure(online: boolean) {
   const now = Date.now();
   if (now - lastSyncErrorNotifyAt < SYNC_ERROR_NOTIFY_COOLDOWN_MS) return;
@@ -372,29 +391,29 @@ function notifySyncFailure(online: boolean) {
   });
 }
 
-async function pushToCloud(attempt = 0) {
+async function pushToCloud(attempt = 0): Promise<boolean> {
   if (accessStore.isDemo) {
     syncStatus.setState("local");
     browserLog.info("sync", "Skip sync: demo mode");
-    return;
+    return false;
   }
   if (!canSyncToCloud()) {
     syncStatus.setState("local");
     browserLog.info("sync", "Skip sync: local profile or signed out");
-    return;
+    return false;
   }
   if (!navigator.onLine) {
     syncStatus.setState("offline");
     browserLog.warn("sync", "Skip sync: offline");
-    return;
+    return false;
   }
   if (Date.now() < syncBackoffUntil) {
     browserLog.info("sync", "Skip sync: backoff");
-    return;
+    return false;
   }
   if (syncInFlight) {
     syncQueued = true;
-    return;
+    return false;
   }
 
   branchesStore.flushActiveBoard();
@@ -405,7 +424,7 @@ async function pushToCloud(attempt = 0) {
     fingerprint === lastSyncedFingerprint &&
     syncStatus.state.value === "synced"
   ) {
-    return;
+    return true;
   }
 
   syncInFlight = true;
@@ -427,7 +446,8 @@ async function pushToCloud(attempt = 0) {
     syncBackoffUntil = 0;
     syncStatus.setState("synced");
     browserLog.info("sync", "Cloud sync completed");
-  } catch {
+    return true;
+  } catch (error) {
     if (attempt < 1 && navigator.onLine) {
       browserLog.warn("sync", "Cloud sync retrying once");
       await new Promise((resolve) => setTimeout(resolve, 1200));
@@ -438,9 +458,11 @@ async function pushToCloud(attempt = 0) {
     syncStatus.setState(navigator.onLine ? "error" : "offline");
     browserLog.error("sync", "Cloud sync failed", {
       online: navigator.onLine,
+      status: getSyncErrorStatus(error),
     });
     // Background sync failures are reflected by the sync indicator. Do not
     // flood the notification inbox while the server or network is unavailable.
+    return false;
   } finally {
     syncInFlight = false;
     if (syncQueued) {

@@ -1,22 +1,11 @@
 <template>
-  <div
-    v-if="cursorIds.length"
-    class="presence-layer"
-    aria-hidden="true"
-    :style="layerStyle"
-  >
-    <div
-      v-for="id in cursorIds"
-      :key="id"
-      :ref="(el) => bindCursorEl(id, el)"
-      class="presence-cursor"
-      :style="{ '--presence-color': colorOf(id) }"
-    >
+  <div v-if="cursorIds.length" class="presence-layer" aria-hidden="true" :style="layerStyle">
+    <div v-for="id in cursorIds" :key="id" :ref="(el) => bindCursorEl(id, el)" class="presence-cursor"
+      :style="{ '--presence-color': colorOf(id) }">
       <span class="presence-cursor__pointer" aria-hidden="true">
         <svg viewBox="0 0 32 38" xmlns="http://www.w3.org/2000/svg">
           <path
-            d="M5.6 4.8C4.35 3.95 2.8 5 3.1 6.45L7.65 31.9C7.95 33.55 10.1 33.9 10.95 32.45L16.95 23.2C17.55 22.3 18.5 21.8 19.6 21.75L27.65 21.6C29.35 21.55 29.9 19.35 28.5 18.4L5.6 4.8Z"
-          />
+            d="M5.6 4.8C4.35 3.95 2.8 5 3.1 6.45L7.65 31.9C7.95 33.55 10.1 33.9 10.95 32.45L16.95 23.2C17.55 22.3 18.5 21.8 19.6 21.75L27.65 21.6C29.35 21.55 29.9 19.35 28.5 18.4L5.6 4.8Z" />
         </svg>
       </span>
       <span class="presence-cursor__label">{{ nameOf(id) }}</span>
@@ -75,7 +64,7 @@ function colorOf(id: string) {
   return colors.value[id] || FALLBACK_COLORS[0]
 }
 
-function bindCursorEl(id: string, el: Element | null) {
+function bindCursorEl(id: string, el: unknown) {
   if (el instanceof HTMLElement) els.set(id, el)
   else els.delete(id)
 }

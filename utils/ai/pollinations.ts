@@ -3,10 +3,10 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
-import type { AiActResponse, AiContext } from '../../types/ai.types.ts'
-import { compactAiContext } from './context.ts'
-import { parseAiTextResponse } from './operations.ts'
-import { AI_PROMPT_EXAMPLES, AI_SYSTEM_PROMPT } from './prompt.ts'
+import type { AiActResponse, AiContext } from '../../types/ai.types'
+import { compactAiContext } from './context'
+import { parseAiTextResponse } from './operations'
+import { AI_PROMPT_EXAMPLES, AI_SYSTEM_PROMPT } from './prompt'
 
 const execFileAsync = promisify(execFile)
 

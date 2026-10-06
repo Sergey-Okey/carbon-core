@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
-import test from 'node:test'
 import { readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
@@ -25,16 +25,21 @@ test('habits can be linked to milestones and show streak metrics', async () => {
 
 test('roadmap page keeps public shell tokens and COF 3.0 spine', async () => {
   const page = await read('pages/roadmap.vue')
+  const roadmap = await read('composables/useRoadmap.ts')
   const publicNav = await read('components/base/PublicInfoPage.vue')
 
   assert.match(page, /roadmap-page/)
-  assert.match(page, /roadmap-spine/)
-  assert.match(page, /spine__rail-fill/)
-  assert.match(page, /COF 3\.0/)
+  assert.match(page, /class="roadmap-map"/)
+  assert.match(page, /class="roadmap-rail-item"/)
+  assert.match(page, /class="roadmap-rail__fill"/)
+  assert.match(roadmap, /title: 'COF 3\.0'/)
+  assert.match(roadmap, /title: 'Облако'/)
+  assert.match(roadmap, /title: 'Стабильность'/)
   assert.match(page, /var\(--space-/)
-  assert.match(page, /var\(--color-accent\)/)
+  assert.match(page, /var\(--success\)/)
+  assert.match(page, /var\(--text\)/)
   assert.match(page, /layout:\s*false/)
-  assert.match(page, /Общий доступ/)
-  assert.match(page, /Тестирование/)
+  assert.match(roadmap, /title: 'Совместно'/)
+  assert.match(roadmap, /title: 'Стабильность'/)
   assert.match(publicNav, /to="\/roadmap"/)
 })

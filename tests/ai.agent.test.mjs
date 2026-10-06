@@ -1,34 +1,36 @@
+import { createJiti } from 'jiti'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import test from 'node:test'
 import { dirname, join } from 'node:path'
+import test from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { buildAiContext, compactAiContext } from '../utils/ai/context.ts'
-import {
-  extractJsonObject,
-  parseAiResponse,
-  parseAiTextResponse,
-  remainingSlots,
-} from '../utils/ai/operations.ts'
-import { containsSecretPayload, isSecretKey } from '../utils/ai/secrets.ts'
-import { runLocalAgent } from '../utils/ai/localAgent.ts'
-import {
-  POLLINATIONS_ANON_MODEL,
-  POLLINATIONS_ORIGIN,
-  buildPollinationsGetUrl,
-  buildPollinationsPrompt,
-  isPollinationsFailurePayload,
-  runPollinationsAgent,
-} from '../utils/ai/pollinations.ts'
-import {
-  linksFromApplyResults,
-  linksFromQuotedTitles,
-  stripPublicFallbackNotice,
-  userFacingAiError,
-} from '../utils/ai/chat.ts'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const read = (relativePath) => readFile(join(root, relativePath), 'utf8')
+const jiti = createJiti(import.meta.url, { alias: { '~': root } })
+
+const [
+  { buildAiContext, compactAiContext },
+  { extractJsonObject, parseAiResponse, parseAiTextResponse, remainingSlots },
+  { containsSecretPayload, isSecretKey },
+  { runLocalAgent },
+  {
+    POLLINATIONS_ANON_MODEL,
+    POLLINATIONS_ORIGIN,
+    buildPollinationsGetUrl,
+    buildPollinationsPrompt,
+    isPollinationsFailurePayload,
+    runPollinationsAgent,
+  },
+  { linksFromApplyResults, linksFromQuotedTitles, stripPublicFallbackNotice, userFacingAiError },
+] = await Promise.all([
+  jiti.import('../utils/ai/context.ts'),
+  jiti.import('../utils/ai/operations.ts'),
+  jiti.import('../utils/ai/secrets.ts'),
+  jiti.import('../utils/ai/localAgent.ts'),
+  jiti.import('../utils/ai/pollinations.ts'),
+  jiti.import('../utils/ai/chat.ts'),
+])
 
 test('secret detector blocks passwords, tokens, and email fields', () => {
   assert.equal(isSecretKey('password'), true)
@@ -110,7 +112,7 @@ test('AI response parser keeps valid ops, sorts creates first, and rejects secre
     operations: [{ op: 'updateProfile', name: 'X', password: 'nope' }],
   })
   assert.equal(stripped.message, 'ok')
-  assert.equal(stripped.operations[0].op, 'updateProfile')
+  assert.equal(stripped.operations.length, 0)
   assert.equal(JSON.stringify(stripped).includes('nope'), false)
 })
 
@@ -461,7 +463,8 @@ test('AI endpoint stays server-side, rate limited, and defaults to OpenRouter', 
   assert.match(llm, /AI_SYSTEM_PROMPT/)
   assert.match(llm, /minimax\/minimax-m2\.7:free/)
   assert.match(prompt, /Нельзя: пароли/)
-  assert.match(prompt, /Вопрос, приветствие или «что делать сегодня»/)
+  assert.match(prompt, /Вопрос, приветствие или/)
+  assert.match(prompt, /"что делать сегодня"/)
   assert.match(prompt, /markerColor/)
   assert.match(prompt, /disconnectNodes/)
   assert.match(prompt, /AI_BOARD_ICONS\.join/)

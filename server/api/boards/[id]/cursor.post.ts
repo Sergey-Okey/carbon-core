@@ -1,8 +1,8 @@
 import { createError, getRouterParam, readBody } from 'h3'
-import { enforceRateLimit } from '../../../utils/rateLimit'
 import { requireAuthSession, requireBoardDatabase } from '../../../utils/boardAuth'
-import { getSharedBoardForUser } from '../../../utils/boardStorage'
 import { publishBoardLive } from '../../../utils/boardLive'
+import { getSharedBoardForUser } from '../../../utils/boardStorage'
+import { enforceRateLimit } from '../../../utils/rateLimit'
 
 export default defineEventHandler(async (event) => {
   const session = requireAuthSession(event)
@@ -15,9 +15,8 @@ export default defineEventHandler(async (event) => {
   const board = await getSharedBoardForUser(id, session.id)
   if (!board) throw createError({ statusCode: 403, statusMessage: 'Forbidden' })
 
-  const body = await readBody<{ x?: unknown; y?: unknown; accentColor?: unknown }>(event).catch(
-    () => ({})
-  )
+  const body: { x?: unknown; y?: unknown; accentColor?: unknown } =
+    await readBody<{ x?: unknown; y?: unknown; accentColor?: unknown }>(event).catch(() => ({}))
   const x = typeof body?.x === 'number' && Number.isFinite(body.x) ? body.x : null
   const y = typeof body?.y === 'number' && Number.isFinite(body.y) ? body.y : null
   const accentColor =

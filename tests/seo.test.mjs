@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { access, readdir, readFile } from 'node:fs/promises'
-import test from 'node:test'
 import { dirname, join } from 'node:path'
+import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
@@ -9,6 +9,11 @@ const read = (relativePath) => readFile(join(root, relativePath), 'utf8')
 const SITE = 'https://coreoflife.ru'
 
 const INDEXABLE_PAGES = {
+  'pages/roadmap.vue': {
+    path: '/roadmap',
+    title: 'Roadmap - Core of Life',
+    description: 'Путь Core of Life: доски, привычки, фокус, аналитика, облако и совместная работа.',
+  },
   'pages/onboarding.vue': {
     path: '/onboarding',
     title: 'Управление задачами, привычками и целями',
@@ -172,7 +177,7 @@ test('onboarding ships Open Graph tags and SoftwareApplication JSON-LD', async (
 
 test('app shell keeps Yandex verification and Metrika identifiers', async () => {
   const app = await read('app.vue')
-  assert.match(app, /name:\s*'yandex-verification'/)
+  assert.match(app, /name:\s*['"]yandex-verification['"]\s*[:,]/)
   assert.match(app, /14510841d1302b8d/)
   assert.match(app, /111913443/)
   assert.match(app, /mc\.yandex\.ru\/metrika/)
@@ -193,6 +198,7 @@ test('every top-level page declares useSeoMeta and errordocs stay noindex', asyn
       'pages/privacy.vue',
       'pages/profile.vue',
       'pages/register.vue',
+      'pages/roadmap.vue',
       'pages/support.vue',
       'pages/terms.vue',
     ].sort()

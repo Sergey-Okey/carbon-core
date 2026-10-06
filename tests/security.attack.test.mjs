@@ -93,11 +93,17 @@ async function ready(t) {
 }
 
 async function send(pathname, init = {}, timeoutMs = REQUEST_TIMEOUT_MS) {
-  const response = await fetch(new URL(pathname, targetUrl), {
-    redirect: 'manual',
-    ...init,
-    signal: AbortSignal.timeout(timeoutMs),
-  })
+  let response
+  try {
+    response = await fetch(new URL(pathname, targetUrl), {
+      redirect: 'manual',
+      ...init,
+      headers: { connection: 'close', ...init.headers },
+      signal: AbortSignal.timeout(timeoutMs),
+    })
+  } catch (error) {
+    throw new Error(`Request ${pathname} failed: ${describeError(error)}`, { cause: error })
+  }
   const text = await response.text().catch(() => '')
   const entry = {
     pathname,

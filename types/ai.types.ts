@@ -226,6 +226,16 @@ export type AiContextBranch = {
   milestones: AiContextMilestone[]
 }
 
+export type AiBoardRole = 'owner' | 'member' | 'editor' | 'viewer' | 'copy'
+
+export type AiBoardContext = {
+  id: string
+  name: string
+  shared: boolean
+  role?: AiBoardRole
+  writable: boolean
+}
+
 export type AiContext = {
   today: string
   slots: Record<TaskType, { active: number; remaining: number | null }>
@@ -244,20 +254,14 @@ export type AiContext = {
   }
   settings: Partial<Record<AiSettingsKey, string | number | boolean>>
   memory: { at: string; request: string; message: string; applied: string[] }[]
-  board?: {
-    id: string
-    name: string
-    shared: boolean
-    role?: 'owner' | 'member'
-    writable: boolean
-  }
+  board?: AiBoardContext
   boards: {
     id: string
     name: string
     icon: string
     markerColor?: string
     shared: boolean
-    role?: 'owner' | 'member' | 'editor' | 'viewer' | 'copy'
+    role?: AiBoardRole
     writable: boolean
     branchCount: number
   }[]

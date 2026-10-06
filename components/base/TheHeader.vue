@@ -1,72 +1,34 @@
 <template>
-  <header
-    ref="headerRoot"
-    class="header"
-    :class="{ 'is-board-ai': isBoardAiHeader }"
-  >
+  <header ref="headerRoot" class="header" :class="{ 'is-board-ai': isBoardAiHeader }">
     <HeaderBrand />
 
     <div class="section-title" aria-live="polite">
       {{ currentSectionTitle }}
     </div>
 
-    <HeaderQuickActions
-      :is-demo="accessStore.isDemo"
-      @demo="exitDemoToRegister"
-    >
+    <HeaderQuickActions :is-demo="accessStore.isDemo" @demo="exitDemoToRegister">
       <template #leading>
-        <button
-          v-if="showFocusWidget"
-          class="focus-widget"
-          :class="{ running: focusWidget.isRunning }"
-          type="button"
+        <button v-if="showFocusWidget" class="focus-widget" :class="{ running: focusWidget.isRunning }" type="button"
           :aria-label="`Таймер фокуса: ${focusWidget.label}, ${focusWidgetTime}`"
-          :aria-expanded="isFocusWidgetPanelOpen"
-          aria-haspopup="dialog"
-          @click="toggleFocusWidgetPanel"
-        >
+          :aria-expanded="isFocusWidgetPanelOpen" aria-haspopup="dialog" @click="toggleFocusWidgetPanel">
           <Target class="focus-widget__icon" :size="18" aria-hidden="true" />
           <span class="focus-widget__time">{{ focusWidgetTime }}</span>
         </button>
       </template>
 
-      <HeaderAgentButton
-        :expanded="uiStore.showAiAgent"
-        @toggle="toggleAiAgent"
-      />
-      <NotificationCenter
-        :open="activeSheet === 'notifications'"
-        @update:open="setNotificationsOpen"
-      />
-      <HeaderUserMenu
-        ref="userMenu"
-        :open="isProfileModalOpen"
-        :avatar="headerAvatar"
-        @toggle="toggleProfileMenu"
-        @open-profile="openProfile"
-        @logout="logout"
-      />
+      <HeaderAgentButton :expanded="uiStore.showAiAgent" @toggle="toggleAiAgent" />
+      <NotificationCenter :open="activeSheet === 'notifications'" @update:open="setNotificationsOpen" />
+      <HeaderUserMenu ref="userMenu" :open="isProfileModalOpen" :avatar="headerAvatar" @toggle="toggleProfileMenu"
+        @open-profile="openProfile" @logout="logout" />
     </HeaderQuickActions>
     <Teleport to="body">
       <Transition name="sheet-backdrop">
-        <button
-          v-if="isFocusWidgetPanelOpen && showFocusWidget"
-          type="button"
-          class="sheet-backdrop"
-          aria-label="Закрыть таймер фокуса"
-          @click="closeFocusWidgetPanel"
-        />
+        <button v-if="isFocusWidgetPanelOpen && showFocusWidget" type="button" class="sheet-backdrop"
+          aria-label="Закрыть таймер фокуса" @click="closeFocusWidgetPanel" />
       </Transition>
       <Transition name="profile-panel">
-        <section
-          v-if="isFocusWidgetPanelOpen && showFocusWidget"
-          ref="focusWidgetPanel"
-          class="focus-widget-panel"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Мини-таймер фокуса"
-          @click.stop
-        >
+        <section v-if="isFocusWidgetPanelOpen && showFocusWidget" ref="focusWidgetPanel" class="focus-widget-panel"
+          role="dialog" aria-modal="true" aria-label="Мини-таймер фокуса" @click.stop>
           <div class="sheet-handle" aria-hidden="true" />
 
           <div class="focus-widget-panel__head">
@@ -76,20 +38,10 @@
 
           <div class="focus-widget-panel__timer">
             <strong>{{ focusWidgetTime }}</strong>
-            <div
-              class="focus-widget-panel__ribs"
-              role="progressbar"
-              :aria-valuenow="Math.round(focusProgress * 100)"
-              aria-valuemin="0"
-              aria-valuemax="100"
-              :aria-label="`Прогресс сессии ${Math.round(focusProgress * 100)}%`"
-            >
-              <span
-                v-for="index in FOCUS_RIB_COUNT"
-                :key="index"
-                class="focus-widget-panel__rib"
-                :class="{ filled: index <= focusRibsFilled }"
-              />
+            <div class="focus-widget-panel__ribs" role="progressbar" :aria-valuenow="Math.round(focusProgress * 100)"
+              aria-valuemin="0" aria-valuemax="100" :aria-label="`Прогресс сессии ${Math.round(focusProgress * 100)}%`">
+              <span v-for="index in FOCUS_RIB_COUNT" :key="index" class="focus-widget-panel__rib"
+                :class="{ filled: index <= focusRibsFilled }" />
             </div>
           </div>
 
@@ -121,18 +73,18 @@
 <script setup lang="ts">
 import { ExternalLink, Pause, Play, RotateCcw, Target } from 'lucide-vue-next'
 import type { NavSection } from '~/stores/ui.store'
+import { upgradeAvatarUrl } from '~/utils/avatarUrl'
 import {
   completeFocusTimerIfDue,
   emitFocusTimerAction,
   emitFocusTimerUpdate,
-  getFocusPresetSeconds,
   getFocusPresetLabel,
+  getFocusPresetSeconds,
   readFocusTimerState,
   writeFocusTimerState,
   type FocusPresetKey,
   type FocusTimerSnapshot,
 } from '~/utils/focusTimer'
-import { upgradeAvatarUrl } from '~/utils/avatarUrl'
 
 const FOCUS_RIB_COUNT = 25
 
@@ -206,12 +158,7 @@ const headerAvatar = computed(() =>
 )
 
 const focusPresetSeconds = computed(
-  () =>
-    ({
-      focus: 25 * 60,
-      short: 5 * 60,
-      long: 15 * 60,
-    })[focusWidget.value.preset] || 25 * 60
+  () => getFocusPresetSeconds(focusWidget.value.preset)
 )
 const showFocusWidget = computed(() => {
   if (uiStore.activeNav === 'shop') return false
@@ -708,10 +655,7 @@ onBeforeUnmount(() => {
   }
 
   .focus-widget-panel {
-    inset-block-start: calc(
-      env(safe-area-inset-top, 0px) + var(--space-2) + var(--space-11) + var(--space-2) +
-        var(--space-2)
-    );
+    inset-block-start: calc(env(safe-area-inset-top, 0px) + var(--space-2) + var(--space-11) + var(--space-2) + var(--space-2));
     inset-block-end: auto;
     inset-inline-start: max(var(--space-3), env(safe-area-inset-left, 0px));
     inset-inline-end: max(var(--space-3), env(safe-area-inset-right, 0px));

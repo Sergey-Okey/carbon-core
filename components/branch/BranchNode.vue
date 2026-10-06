@@ -1,33 +1,17 @@
 <template>
-  <GlassCard
-    :id="`node-${data.branchId}`"
-    class="branch-node"
-    variant="surface"
-    :class="{
-      completed: isBranchCompleted,
-      expanded: isExpanded,
-      selected: selected,
-    }"
-    :style="nodeStyle"
-    data-tour="board-branch-node"
-    @mouseenter="handleMouseEnter"
-    @mouseleave="handleMouseLeave"
-  >
+  <GlassCard :id="`node-${data.branchId}`" class="branch-node" variant="surface" :class="{
+    completed: isBranchCompleted,
+    expanded: isExpanded,
+    selected: selected,
+  }" :style="nodeStyle" data-tour="board-branch-node" @mouseenter="handleMouseEnter" @mouseleave="handleMouseLeave">
     <div class="node-main">
       <div class="node-header">
         <span class="node-icon" aria-hidden="true">
-          <component
-            :is="iconComponent"
-            :size="18"
-            :weight="iconWeight"
-          />
+          <component :is="iconComponent" :size="18" :weight="iconWeight" />
         </span>
         <div class="header-actions">
           <div class="node-marker"></div>
-          <button
-            class="edit-btn nodrag"
-            @click.stop="emit('edit', data.branchId)"
-          >
+          <button class="edit-btn nodrag" @click.stop="emit('edit', data.branchId)">
             <PenSquare :size="14" />
           </button>
         </div>
@@ -40,12 +24,8 @@
       </div>
       <div class="node-foot">
         <div class="progress-dashes" v-if="indicatorTasks > 0">
-          <span
-            v-for="i in indicatorTasks"
-            :key="i"
-            class="dash"
-            :class="{ filled: i <= completedIndicatorTasks }"
-          ></span>
+          <span v-for="i in indicatorTasks" :key="i" class="dash"
+            :class="{ filled: i <= completedIndicatorTasks }"></span>
         </div>
         <div class="task-counter">{{ totalTasks }} задач</div>
         <div v-if="isBranchCompleted" class="completed-label">Выполнена</div>
@@ -53,11 +33,7 @@
     </div>
 
     <Transition name="expand">
-      <div
-        v-if="isExpanded"
-        class="node-details nowheel nodrag nopan"
-        @wheel.stop
-      >
+      <div v-if="isExpanded" class="node-details nowheel nodrag nopan" @wheel.stop>
         <section class="detail-section">
           <h5 class="detail-label">Описание</h5>
           <AppNoteContent class="detail-text" :source="branchDescription" />
@@ -71,12 +47,8 @@
             </span>
           </div>
           <ul v-if="linkedTasks.length" class="task-list">
-            <li
-              v-for="(task, index) in linkedTasks"
-              :key="task.id"
-              class="task-row"
-              :class="{ done: task.done, archived: isArchivedTask(task) }"
-            >
+            <li v-for="(task, index) in linkedTasks" :key="task.id" class="task-row"
+              :class="{ done: task.done, archived: isArchivedTask(task) }">
               <span class="task-index" aria-hidden="true">{{ index + 1 }}</span>
               <span class="task-title">{{ task.title }}</span>
             </li>
@@ -86,27 +58,17 @@
       </div>
     </Transition>
 
-    <Handle
-      v-for="port in nodePorts"
-      :id="`source-${port.side}-${data.branchId}`"
-      :key="port.side"
-      type="source"
-      :position="port.position"
-      :connectable="true"
-      :connectable-start="true"
-      :connectable-end="true"
-      class="handle nodrag nopan"
-      :class="`handle-${port.side}`"
-    />
+    <Handle v-for="port in nodePorts" :id="`source-${port.side}-${data.branchId}`" :key="port.side" type="source"
+      :position="port.position" :connectable="true" :connectable-start="true" :connectable-end="true"
+      class="handle nodrag nopan" :class="`handle-${port.side}`" />
   </GlassCard>
 </template>
 
 <script setup lang="ts">
 import { Handle, Position } from '@vue-flow/core'
-import { defineEmits, defineProps, } from 'vue'
+import { ChevronDown, PenSquare } from 'lucide-vue-next'
 import type { BranchNodeData } from '~/types/branch.types'
 import { boardIconComponent, boardIconWeight } from '~/utils/boardIcons'
-import { ChevronDown, PenSquare } from 'lucide-vue-next'
 import { isArchivedTask } from '~/utils/taskArchive'
 
 const props = defineProps<{
@@ -349,10 +311,12 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
       opacity var(--transition-standard),
       background var(--transition-standard),
       color var(--transition-standard);
+
     &:hover {
       background: var(--glass-surface);
       color: var(--text);
     }
+
     &:active {
       background: color-mix(in srgb, var(--accent) 12%, transparent);
     }
@@ -395,21 +359,25 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
     margin: 0;
     width: 100%;
   }
+
   .dash {
     flex: 1;
     height: 3px;
     background: var(--ui-border-color);
     border-radius: var(--border-radius-sm);
     transition: background var(--transition-standard);
+
     &.filled {
       background: var(--accent);
     }
   }
+
   .task-counter {
     font-size: var(--text-xs);
     color: var(--dim);
     margin: 0;
   }
+
   .completed-label {
     text-align: center;
     font-size: var(--text-sm);
@@ -437,13 +405,16 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
       background var(--transition-standard),
       color var(--transition-standard);
     z-index: 5;
+
     &:hover {
       background: var(--glass-surface);
       color: var(--text);
     }
+
     &:active {
       background: color-mix(in srgb, var(--accent) 12%, transparent);
     }
+
     .rotated {
       transform: rotate(180deg);
     }
@@ -476,7 +447,7 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
       gap: var(--space-2);
       min-width: 0;
 
-      & + .detail-section {
+      &+.detail-section {
         margin-top: var(--space-3);
         padding-top: var(--space-3);
         border-top: 1px solid var(--ui-border-color);
@@ -682,11 +653,13 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
     opacity var(--transition-standard),
     transform var(--transition-standard);
 }
+
 .expand-enter-from,
 .expand-leave-to {
   opacity: 0;
   transform: translateY(-6px);
 }
+
 @media (max-width: 767px) {
   .branch-node .node-details {
     scrollbar-width: none;

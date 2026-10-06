@@ -1,5 +1,5 @@
-import type { AiContext, AiMemoryEntry } from '../../types/ai.types.ts'
-import { buildAiContext } from './context.ts'
+import type { AiBoardContext, AiContext, AiMemoryEntry } from '../../types/ai.types';
+import { buildAiContext } from './context';
 
 function tagNamesFor(task: { tagIds?: string[]; tags?: { name?: string }[] }, tags: { id: string; name: string }[]) {
   if (task.tags?.length) {
@@ -20,23 +20,8 @@ export function buildClientAiSnapshot(input: {
   progress: Record<string, unknown>
   settings: Record<string, unknown>
   memory: AiMemoryEntry[]
-  board?: {
-    id: string
-    name: string
-    shared: boolean
-    role?: 'owner' | 'editor'
-    writable: boolean
-  }
-  boards: Array<{
-    id: string
-    name: string
-    icon: string
-    markerColor?: string
-    shared: boolean
-    role?: 'owner' | 'member' | 'editor' | 'viewer' | 'copy'
-    writable: boolean
-    branchCount: number
-  }>
+  board?: AiBoardContext
+  boards: AiContext['boards']
 }): AiContext {
   const tags = input.tags.map((tag) => ({
     id: String(tag.id || ''),

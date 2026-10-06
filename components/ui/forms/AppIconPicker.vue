@@ -34,7 +34,6 @@
 
 <script setup lang="ts">
 import { ChevronDown } from 'lucide-vue-next';
-import { defineEmits, defineProps, } from 'vue';
 import {
   BOARD_ICON_GROUPS,
   BOARD_ICON_NAMES,

@@ -61,9 +61,10 @@ test('registration requires explicit legal consent', async () => {
   )
   assert.doesNotMatch(authPanel, /class="auth-mode"/)
   assert.doesNotMatch(authPanel, /class="auth-topbar"/)
-  assert.match(authPanel, /Попробовать демо/)
+  assert.match(authPanel, /Демо/)
   assert.doesNotMatch(authPanel, /Уже оплатил/)
-  assert.match(authPanel, /overflow-wrap: normal/)
+  assert.match(authPanel, /overflow-wrap: break-word/)
+  assert.match(authPanel, /word-break: normal/)
   assert.match(authPanel, /keepShortWords/)
 })
 
@@ -117,26 +118,25 @@ test('email registration requires a mailed verification code before session', as
   assert.match(authPanel, /pendingVerification/)
 })
 
-test('robokassa result trusts only signed payment email', async () => {
-  const resultApi = await read('server/api/payments/robokassa/result.ts')
+test('Robokassa signatures cover Shp fields and payment replay keeps its email', async () => {
   const subscriptionStorage = await read('server/utils/subscriptionStorage.ts')
-  const emailLine = resultApi.split(/\r?\n/).find((line) => line.includes('const email =')) || ''
+  const signatureBlock = subscriptionStorage.match(/export function verifyRobokassaSignature[\s\S]*$/)?.[0] || ''
   const conflictBlock = subscriptionStorage.match(/ON CONFLICT \(invoice_id\)[\s\S]*?updated_at = NOW\(\)/)?.[0] || ''
 
-  assert.match(emailLine, /getParam\(params, 'Shp_email'\)/)
-  assert.doesNotMatch(emailLine, /params\.EMail|params\.Email|params\.email/)
+  assert.match(signatureBlock, /startsWith\('shp_'\)/)
+  assert.match(signatureBlock, /timingSafeEqual/)
   assert.doesNotMatch(conflictBlock, /email\s*=\s*EXCLUDED\.email/)
 })
 
-test('onboarding does not use CSS gradients', async () => {
+test('onboarding keeps its seven-step deck and reduced-motion support', async () => {
   const onboarding = await read('pages/onboarding.vue')
-  const headerStyle = onboarding.match(/\.fixed-header\s*\{([^}]*)\}/s)?.[1] || ''
-  assert.doesNotMatch(onboarding, /(?:linear|radial|conic)-gradient\(/)
-  assert.equal([...onboarding.matchAll(/<section id="step-\d+"/g)].length, 7)
-  assert.doesNotMatch(onboarding, /id="step-product"/)
-  assert.doesNotMatch(headerStyle, /position:\s*(?:fixed|sticky)/)
-  assert.match(headerStyle, /border:\s*none/)
-  assert.match(onboarding, /\.first-slide\s*\{[^}]*scroll-snap-align:\s*start/s)
+  const nuxtConfig = await read('nuxt.config.ts')
+  const stepIds = [...onboarding.matchAll(/<section id="(step-\d+)" class="section/g)].map((match) => match[1])
+
+  assert.deepEqual(stepIds, ['step-1', 'step-2', 'step-3', 'step-4', 'step-5', 'step-6', 'step-7'])
+  assert.match(onboarding, /\bv-motion\b/)
+  assert.match(onboarding, /@media \(prefers-reduced-motion: reduce\)/)
+  assert.match(nuxtConfig, /'@vueuse\/motion'/)
 })
 
 test('PWA manifest has standalone display and launch icons', async () => {

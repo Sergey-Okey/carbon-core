@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import test from 'node:test'
 import { dirname, join } from 'node:path'
+import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
@@ -52,7 +52,7 @@ test('board edges use bezier curves instead of sharp smoothstep elbows', async (
   assert.match(store, /curvature: 0/)
   assert.doesNotMatch(store, /smoothstep/)
   assert.match(flow, /type: 'default'/)
-  assert.match(flow, /connection-line-type="default"/)
+  assert.match(flow, /:connection-line-type="ConnectionLineType\.Bezier"/)
   assert.match(flow, /curvature: 0/)
   assert.doesNotMatch(flow, /smoothstep/)
   assert.match(demo, /type: 'default'/)

@@ -3,43 +3,21 @@
     <div ref="rootRef" class="board-tabs-shell">
       <div class="board-tabs-surface">
         <div class="board-tabs" role="tablist" aria-label="Доски">
-          <button
-            v-for="board in boards"
-            :key="board.id"
-            type="button"
-            class="board-tabs__icon"
-            :class="{ active: board.id === activeBoardId, shared: board.shared }"
-            role="tab"
-            :aria-selected="board.id === activeBoardId"
-            :aria-label="board.name"
-            :data-tooltip="board.name"
-            data-tooltip-position="left"
-            :style="{ '--board-mark': board.markerColor || 'var(--color-accent)' }"
-            @click="onBoardClick(board.id)"
-          >
-            <span
-              class="board-tabs__icon-mark"
-              :style="{ color: board.markerColor || 'var(--color-accent)' }"
-              aria-hidden="true"
-            >
-              <component
-                :is="boardIconComponent(board.icon)"
-                :size="16"
-                :weight="boardIconWeight(board.id === activeBoardId)"
-              />
+          <button v-for="board in boards" :key="board.id" type="button" class="board-tabs__icon"
+            :class="{ active: board.id === activeBoardId, shared: board.shared }" role="tab"
+            :aria-selected="board.id === activeBoardId" :aria-label="board.name" :data-tooltip="board.name"
+            data-tooltip-position="left" :style="{ '--board-mark': board.markerColor || 'var(--color-accent)' }"
+            @click="onBoardClick(board.id)">
+            <span class="board-tabs__icon-mark" :style="{ color: board.markerColor || 'var(--color-accent)' }"
+              aria-hidden="true">
+              <component :is="boardIconComponent(board.icon)" :size="16"
+                :weight="boardIconWeight(board.id === activeBoardId)" />
               <RadioTower v-if="board.shared" class="board-tabs__live" :size="9" />
             </span>
           </button>
 
-          <button
-            v-if="canAdd"
-            type="button"
-            class="board-tabs__add"
-            data-tooltip="Новая доска"
-            data-tooltip-position="left"
-            aria-label="Новая доска"
-            @click="openCreate"
-          >
+          <button v-if="canAdd" type="button" class="board-tabs__add" data-tooltip="Новая доска"
+            data-tooltip-position="left" aria-label="Новая доска" @click="openCreate">
             <Plus :size="14" />
           </button>
         </div>
@@ -47,35 +25,19 @@
 
       <Teleport to="body">
         <Transition name="board-tabs-pop">
-          <div
-            v-if="actionsOpen"
-            ref="actionsRef"
-            class="board-tabs-actions"
-            :style="actionsStyle"
-            role="menu"
-            :aria-label="activeBoard?.name || 'Доска'"
-          >
+          <div v-if="actionsOpen" ref="actionsRef" class="board-tabs-actions" :style="actionsStyle" role="menu"
+            :aria-label="activeBoard?.name || 'Доска'">
             <button type="button" class="board-tabs-actions__item" role="menuitem" @click="startEditActive">
               <PenSquare :size="14" />
               Изменить
             </button>
-            <button
-              v-if="activeBoard?.role === 'owner' || !activeBoard?.shared"
-              type="button"
-              class="board-tabs-actions__item"
-              role="menuitem"
-              @click="shareActive"
-            >
+            <button v-if="activeBoard?.role === 'owner' || !activeBoard?.shared" type="button"
+              class="board-tabs-actions__item" role="menuitem" @click="shareActive">
               <Share2 :size="14" />
               {{ activeBoard?.shared ? 'Доступ' : 'Поделиться' }}
             </button>
-            <button
-              v-if="boards.length > 1"
-              type="button"
-              class="board-tabs-actions__item is-danger"
-              role="menuitem"
-              @click="removeActive"
-            >
+            <button v-if="boards.length > 1" type="button" class="board-tabs-actions__item is-danger" role="menuitem"
+              @click="removeActive">
               <Trash2 :size="14" />
               {{ activeBoard?.shared && activeBoard?.role !== 'owner' ? 'Покинуть' : 'Удалить' }}
             </button>
@@ -83,27 +45,12 @@
         </Transition>
       </Teleport>
 
-      <AppModal
-        v-if="createOpen"
-        title="Новая доска"
-        as-form
-        size="sm"
-        allow-overflow
-        :close-on-backdrop="false"
-        @close="closeCreate"
-        @submit="submitCreate"
-      >
+      <AppModal v-if="createOpen" title="Новая доска" as-form size="sm" allow-overflow :close-on-backdrop="false"
+        @close="closeCreate" @submit="submitCreate">
         <div class="board-setup">
-          <div
-            class="board-setup__preview"
-            :style="{ '--board-mark': createColor || 'var(--color-accent)' }"
-          >
+          <div class="board-setup__preview" :style="{ '--board-mark': createColor || 'var(--color-accent)' }">
             <span class="board-setup__mark" aria-hidden="true">
-              <component
-                :is="boardIconComponent(createIcon)"
-                :size="28"
-                :weight="boardIconWeight(true)"
-              />
+              <component :is="boardIconComponent(createIcon)" :size="28" :weight="boardIconWeight(true)" />
             </span>
             <div class="board-setup__preview-copy">
               <strong>{{ createName.trim() || 'Без названия' }}</strong>
@@ -111,12 +58,8 @@
             </div>
           </div>
           <AppFormField label="Название" for-id="board-create-name">
-            <AppInput
-              id="board-create-name"
-              v-model="createName"
-              placeholder="Например: Продукт, Учёба, Здоровье"
-              maxlength="48"
-            />
+            <AppInput id="board-create-name" v-model="createName" placeholder="Например: Продукт, Учёба, Здоровье"
+              maxlength="48" />
           </AppFormField>
           <AppFormField label="Иконка">
             <AppIconPicker v-model="createIcon" />
@@ -137,27 +80,12 @@
         </template>
       </AppModal>
 
-      <AppModal
-        v-if="editingBoard"
-        title="Доска"
-        as-form
-        size="sm"
-        allow-overflow
-        :close-on-backdrop="false"
-        @close="editingBoardId = null"
-        @submit="saveEdit"
-      >
+      <AppModal v-if="editingBoard" title="Доска" as-form size="sm" allow-overflow :close-on-backdrop="false"
+        @close="editingBoardId = null" @submit="saveEdit">
         <div class="board-setup">
-          <div
-            class="board-setup__preview"
-            :style="{ '--board-mark': editColor || 'var(--color-accent)' }"
-          >
+          <div class="board-setup__preview" :style="{ '--board-mark': editColor || 'var(--color-accent)' }">
             <span class="board-setup__mark" aria-hidden="true">
-              <component
-                :is="boardIconComponent(editIcon)"
-                :size="28"
-                :weight="boardIconWeight(true)"
-              />
+              <component :is="boardIconComponent(editIcon)" :size="28" :weight="boardIconWeight(true)" />
             </span>
             <div class="board-setup__preview-copy">
               <strong>{{ editName.trim() || 'Без названия' }}</strong>
@@ -165,12 +93,7 @@
             </div>
           </div>
           <AppFormField label="Название" for-id="board-tab-name">
-            <AppInput
-              id="board-tab-name"
-              v-model="editName"
-              placeholder="Название доски"
-              maxlength="48"
-            />
+            <AppInput id="board-tab-name" v-model="editName" placeholder="Название доски" maxlength="48" />
           </AppFormField>
           <AppFormField label="Иконка">
             <AppIconPicker v-model="editIcon" />
@@ -191,25 +114,20 @@
         </template>
       </AppModal>
 
-      <BoardAccessModal
-        v-if="shareBoardId"
-        :board-id="shareBoardId"
-        :invite-code="shareCode"
-        :role="shareRole"
-        @close="shareBoardId = null"
-      />
+      <BoardAccessModal v-if="shareBoardId" :board-id="shareBoardId" :invite-code="shareCode" :role="shareRole"
+        @close="shareBoardId = null" />
     </div>
   </Panel>
 </template>
 
 <script setup lang="ts">
 import { Panel } from '@vue-flow/core'
-import { boardIconComponent, boardIconWeight } from '~/utils/boardIcons'
 import { PenSquare, Plus, RadioTower, Share2, Trash2 } from 'lucide-vue-next'
+import { boardIconComponent, boardIconWeight } from '~/utils/boardIcons'
 
 const branchesStore = useBranchesStore()
 const { confirm } = useConfirm()
-const { error: notifyError } = useNotification()
+const { error: notifyError, success } = useNotification()
 const sharedSync = useSharedBoardSync()
 
 const rootRef = ref<HTMLElement | null>(null)
@@ -666,6 +584,7 @@ onBeforeUnmount(() => {
 }
 
 @include mobile {
+
   .board-tabs__icon,
   .board-tabs__add {
     width: var(--touch-target);

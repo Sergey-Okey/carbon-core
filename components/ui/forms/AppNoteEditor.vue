@@ -1,87 +1,39 @@
 <template>
-  <div
-    class="note-editor"
-    :class="{ 'is-empty': isEmpty, 'is-focused': isFocused }"
-    :style="{ minHeight: minHeight }"
-  >
+  <div class="note-editor" :class="{ 'is-empty': isEmpty, 'is-focused': isFocused }" :style="{ minHeight: minHeight }">
     <div class="note-editor__toolbar" role="toolbar" aria-label="Форматирование описания">
-      <button
-        type="button"
-        class="note-editor__btn"
-        :class="{ active: states.bold }"
-        aria-label="Жирный"
-        @mousedown.prevent="onToolbarPointer"
-        @click="run('bold')"
-      >
+      <button type="button" class="note-editor__btn" :class="{ active: states.bold }" aria-label="Жирный"
+        @mousedown.prevent="onToolbarPointer" @click="run('bold')">
         <Bold :size="15" />
       </button>
-      <button
-        type="button"
-        class="note-editor__btn"
-        :class="{ active: states.italic }"
-        aria-label="Курсив"
-        @mousedown.prevent="onToolbarPointer"
-        @click="run('italic')"
-      >
+      <button type="button" class="note-editor__btn" :class="{ active: states.italic }" aria-label="Курсив"
+        @mousedown.prevent="onToolbarPointer" @click="run('italic')">
         <Italic :size="15" />
       </button>
       <span class="note-editor__rule" />
-      <button
-        type="button"
-        class="note-editor__btn"
-        :class="{ active: states.ul }"
-        aria-label="Маркированный список"
-        @mousedown.prevent="onToolbarPointer"
-        @click="run('ul')"
-      >
+      <button type="button" class="note-editor__btn" :class="{ active: states.ul }" aria-label="Маркированный список"
+        @mousedown.prevent="onToolbarPointer" @click="run('ul')">
         <List :size="15" />
       </button>
-      <button
-        type="button"
-        class="note-editor__btn"
-        :class="{ active: states.ol }"
-        aria-label="Нумерованный список"
-        @mousedown.prevent="onToolbarPointer"
-        @click="run('ol')"
-      >
+      <button type="button" class="note-editor__btn" :class="{ active: states.ol }" aria-label="Нумерованный список"
+        @mousedown.prevent="onToolbarPointer" @click="run('ol')">
         <ListOrdered :size="15" />
       </button>
-      <button
-        type="button"
-        class="note-editor__btn"
-        :class="{ active: states.check }"
-        aria-label="Чек-лист"
-        @mousedown.prevent="onToolbarPointer"
-        @click="toggleChecklist"
-      >
+      <button type="button" class="note-editor__btn" :class="{ active: states.check }" aria-label="Чек-лист"
+        @mousedown.prevent="onToolbarPointer" @click="toggleChecklist">
         <ListTodo :size="15" />
       </button>
     </div>
 
-    <div
-      :id="id"
-      ref="surfaceRef"
-      class="note-editor__surface"
-      contenteditable="true"
-      role="textbox"
-      aria-multiline="true"
-      :aria-label="label"
-      :data-placeholder="placeholder"
-      @input="onInput"
-      @focus="isFocused = true"
-      @blur="onBlur"
-      @keydown="onKeydown"
-      @click="onClick"
-      @mouseup="syncStates"
-      @keyup="syncStates"
-      @paste="onPaste"
-    />
+    <div :id="id" ref="surfaceRef" class="note-editor__surface" contenteditable="true" role="textbox"
+      aria-multiline="true" :aria-label="label" :data-placeholder="placeholder" @input="onInput"
+      @focus="isFocused = true" @blur="onBlur" @keydown="onKeydown" @click="onClick" @mouseup="syncStates"
+      @keyup="syncStates" @paste="onPaste" />
   </div>
 </template>
 
 <script setup lang="ts">
-import { Bold, Italic, List, ListOrdered, ListTodo } from 'lucide-vue-next'
-import { htmlToNote, noteIsEmpty, noteToHtml } from '~/utils/noteMarkup'
+import { Bold, Italic, List, ListOrdered, ListTodo } from 'lucide-vue-next';
+import { htmlToNote, noteIsEmpty, noteToHtml } from '~/utils/noteMarkup';
 
 const props = withDefaults(
   defineProps<{
@@ -158,7 +110,7 @@ function activeRange(): Range | null {
   return range
 }
 
-function nodeElement(node: Node | null): HTMLElement | null {
+function nodeElement(node: Node | null | undefined): HTMLElement | null {
   if (!node) return null
   return node instanceof HTMLElement ? node : node.parentElement
 }
@@ -302,11 +254,11 @@ function unwrapList(list: HTMLElement) {
   ) as HTMLElement[]
   items.forEach((li) => {
     const p = document.createElement('p')
-    ;[...li.childNodes].forEach((node) => {
-      if (node instanceof HTMLElement && node.classList.contains('note-check')) return
-      if (node instanceof HTMLElement && (node.tagName === 'UL' || node.tagName === 'OL')) return
-      p.appendChild(node)
-    })
+      ;[...li.childNodes].forEach((node) => {
+        if (node instanceof HTMLElement && node.classList.contains('note-check')) return
+        if (node instanceof HTMLElement && (node.tagName === 'UL' || node.tagName === 'OL')) return
+        p.appendChild(node)
+      })
     if (!p.childNodes.length) p.appendChild(document.createElement('br'))
     parent.insertBefore(p, list)
   })
