@@ -1,81 +1,30 @@
 <template>
   <div ref="rootEl" class="icon-picker">
     <div class="icons-grid">
-      <button
-        v-for="icon in previewIcons"
-        :key="icon"
-        type="button"
-        class="icon-option"
-        :class="{ active: modelValue === icon }"
-        :aria-label="icon"
-        @click="emit('update:modelValue', icon)"
-      >
-        <component
-          :is="boardIconComponent(icon)"
-          :size="20"
-          :weight="boardIconWeight(modelValue === icon)"
-        />
+      <button v-for="icon in previewIcons" :key="icon" type="button" class="icon-option"
+        :class="{ active: modelValue === icon }" :aria-label="icon" @click="emit('update:modelValue', icon)">
+        <component :is="boardIconComponent(icon)" :size="20" :weight="boardIconWeight(modelValue === icon)" />
       </button>
     </div>
-    <button
-      type="button"
-      class="icons-toggle"
-      :aria-expanded="open"
-      aria-haspopup="dialog"
-      @click="togglePanel"
-    >
+    <button type="button" class="icons-toggle" :aria-expanded="open" aria-haspopup="dialog" @click="togglePanel">
       Ещё {{ hiddenCount }}
       <ChevronDown :size="15" :class="{ rotated: open }" />
     </button>
 
     <Teleport to="body">
-      <div
-        v-if="open"
-        ref="panelEl"
-        class="icon-picker__popover"
-        role="dialog"
-        aria-label="Все иконки"
-        :style="popoverStyle"
-      >
-        <div
-          ref="tabsEl"
-          class="icon-picker__tabs"
-          role="tablist"
-          aria-label="Категории иконок"
-        >
-          <button
-            v-for="group in BOARD_ICON_GROUPS"
-            :key="group.id"
-            type="button"
-            class="icon-picker__tab"
-            role="tab"
-            :aria-selected="activeGroupId === group.id"
-            :class="{ active: activeGroupId === group.id }"
-            @click="activeGroupId = group.id"
-          >
+      <div v-if="open" ref="panelEl" class="icon-picker__popover" role="dialog" aria-label="Все иконки"
+        :style="popoverStyle">
+        <div ref="tabsEl" class="icon-picker__tabs" role="tablist" aria-label="Категории иконок">
+          <button v-for="group in BOARD_ICON_GROUPS" :key="group.id" type="button" class="icon-picker__tab" role="tab"
+            :aria-selected="activeGroupId === group.id" :class="{ active: activeGroupId === group.id }"
+            @click="activeGroupId = group.id">
             {{ group.label }}
           </button>
         </div>
-        <div
-          class="icons-grid icons-grid--panel"
-          role="tabpanel"
-          :aria-label="activeGroup.label"
-          @wheel.stop
-        >
-          <button
-            v-for="icon in activeGroup.icons"
-            :key="icon"
-            type="button"
-            class="icon-option"
-            :class="{ active: modelValue === icon }"
-            :aria-label="icon"
-            @click="selectIcon(icon)"
-          >
-            <component
-              :is="boardIconComponent(icon)"
-              :size="20"
-              :weight="boardIconWeight(modelValue === icon)"
-            />
+        <div class="icons-grid icons-grid--panel" role="tabpanel" :aria-label="activeGroup.label" @wheel.stop>
+          <button v-for="icon in activeGroup.icons" :key="icon" type="button" class="icon-option"
+            :class="{ active: modelValue === icon }" :aria-label="icon" @click="selectIcon(icon)">
+            <component :is="boardIconComponent(icon)" :size="20" :weight="boardIconWeight(modelValue === icon)" />
           </button>
         </div>
       </div>
@@ -84,14 +33,14 @@
 </template>
 
 <script setup lang="ts">
+import { ChevronDown } from 'lucide-vue-next';
 import { defineEmits, defineProps, } from 'vue';
 import {
-    BOARD_ICON_GROUPS,
-    BOARD_ICON_NAMES,
-    boardIconComponent,
-    boardIconWeight,
+  BOARD_ICON_GROUPS,
+  BOARD_ICON_NAMES,
+  boardIconComponent,
+  boardIconWeight,
 } from '~/utils/boardIcons';
-import { ChevronDown } from 'lucide-vue-next';
 
 const props = defineProps<{
   modelValue: string
@@ -149,7 +98,7 @@ watch(open, (isOpen) => {
 })
 
 function groupIdForIcon(icon: string) {
-  return BOARD_ICON_GROUPS.find((group) => group.icons.includes(icon))?.id ?? BOARD_ICON_GROUPS[0].id
+  return BOARD_ICON_GROUPS.find((group) => group.icons.some((groupIcon) => groupIcon === icon))?.id ?? BOARD_ICON_GROUPS[0].id
 }
 
 function togglePanel() {

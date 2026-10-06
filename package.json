@@ -30,16 +30,18 @@
     "@vue-flow/background": "^1.3.2",
     "@vue-flow/core": "^1.48.2",
     "@vueuse/core": "^10.11.1",
-    "@vueuse/motion": "^3.0.3",
     "@vueuse/nuxt": "^14.2.1",
     "dagre": "^0.8.5",
     "html-to-image": "^1.11.13",
     "lucide-vue-next": "^0.344.0",
+    "motion-v": "^2.6.0",
     "nuxt": "^3.21.7",
+    "nuxt-lenis": "^2.1.2",
     "pg": "^8.21.0",
     "pinia": "^3.0.4",
     "pinia-plugin-persistedstate": "^4.7.1",
-    "uuid": "^11.1.1"
+    "uuid": "^11.1.1",
+    "v-gsap-nuxt": "^1.5.12"
   },
   "devDependencies": {
     "@types/node": "^20.11.30",

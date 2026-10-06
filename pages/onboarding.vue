@@ -1,360 +1,336 @@
 <template>
-  <div class="onboarding">
-    <div class="top-progress">
-      <div class="progress-fill" :style="{ width: progress + '%' }" />
+  <div class="onboarding" lang="ru">
+    <a href="#hero" class="skip-link">Перейти к содержимому</a>
+
+    <!-- ─── Chrome: минимальный, разнесён по углам ─────────────── -->
+    <div class="chrome chrome--top">
+      <span class="brand">COF</span>
+      <AppBadge size="sm" class="brand-badge">beta</AppBadge>
     </div>
 
-    <ThemeToggleButton class="onboarding-theme-toggle" />
+    <button type="button" class="chrome chrome--skip" @click="finishOnboarding">
+      Пропустить
+      <ChevronRight :size="14" aria-hidden="true" />
+    </button>
 
-    <div class="deck-glow" aria-hidden="true">
-      <span class="glow glow--one"></span>
-      <span class="glow glow--two"></span>
+    <div class="chrome chrome--counter" aria-live="polite" aria-atomic="true">
+      <span class="counter-current">{{ String(sceneIndex + 1).padStart(2, '0') }}</span>
+      <span class="counter-sep" aria-hidden="true">—</span>
+      <span class="counter-total">{{ String(sceneNames.length).padStart(2, '0') }}</span>
+      <span class="counter-name">{{ sceneNames[sceneIndex] }}</span>
     </div>
 
-    <header class="deck-header">
-      <div class="deck-brand">
-        <span class="logo">COF</span>
-        <AppBadge size="sm" class="beta-badge">beta</AppBadge>
-      </div>
-      <AppButton size="sm" variant="secondary" class="skip-btn" @click="finishOnboarding">
-        Пропустить
-        <ChevronRight :size="16" />
-      </AppButton>
-    </header>
+    <!-- Вертикальный прогресс по правому краю -->
+    <div class="progress-rail" role="progressbar" aria-valuemin="0" aria-valuemax="100"
+      :aria-valuenow="Math.round(progressPercent)" aria-label="Прогресс онбординга">
+      <MotionDiv class="progress-thumb" :style="{ scaleY: smoothProgress }" />
+    </div>
 
-    <nav class="deck-nav" aria-label="Главы онбординга">
-      <ul class="nav-track">
-        <li v-for="chapter in chapters" :key="chapter.id">
-          <button type="button" class="nav-chip" :class="{ 'is-active': activeChapter === chapter.id }"
-            :aria-current="activeChapter === chapter.id ? 'true' : undefined" @click="goToChapter(chapter.id)">
-            <span class="nav-num">{{ chapter.num }}</span>
-            <span class="nav-title">{{ chapter.title }}</span>
-          </button>
-        </li>
-      </ul>
-    </nav>
+    <main class="scroll-container" ref="scrollContainer">
+      <!-- ─── 01 Hero — full-bleed type + ambient board ────────── -->
+      <section id="hero" class="scene scene--hero" aria-labelledby="hero-title">
+        <div class="hero-board" aria-hidden="true" ref="boardHeroRef">
+          <svg viewBox="0 0 1200 700" fill="none" preserveAspectRatio="xMidYMid slice">
+            <g class="board-edges">
+              <path d="M200 200 C 400 200, 500 350, 600 350" />
+              <path d="M200 500 C 400 500, 500 350, 600 350" />
+              <path d="M600 350 C 700 350, 800 200, 1000 200" />
+              <path d="M600 350 C 700 350, 800 500, 1000 500" />
+              <path d="M1000 200 C 1100 200, 1150 280, 1180 350" />
+              <path d="M1000 500 C 1100 500, 1150 420, 1180 350" />
+            </g>
+            <g class="board-nodes">
+              <circle cx="200" cy="200" r="6" />
+              <circle cx="200" cy="500" r="6" />
+              <circle cx="600" cy="350" r="16" class="node--active" />
+              <circle cx="1000" cy="200" r="6" />
+              <circle cx="1000" cy="500" r="6" />
+            </g>
+          </svg>
+        </div>
 
-    <div class="scroll-container" ref="scrollContainer" @scroll="handleScroll">
-      <section id="step-1" class="section section--intro" data-chapter="intro">
-        <div class="section-content intro-grid">
-          <div v-motion class="intro-lead" :initial="{ opacity: 0, y: 24 }" :visible-once="{
-            opacity: 1,
-            y: 0,
-            transition: { duration: 360, delay: 60 },
-          }">
-            <AppBadge variant="eyebrow" class="eyebrow">Core of Life</AppBadge>
-            <h1 class="display-title">
-              <span class="line">Управляйте</span>
-              <span class="line">спокойно</span>
-            </h1>
-            <p class="lead-text">
-              COF — минималистичная система для тех, кто хочет вести задачи,
-              привычки и цели без лишнего шума.
-            </p>
-          </div>
+        <div class="hero-content">
+          <p class="kicker">Введение</p>
+          <h1 id="hero-title" class="mega">
+            <span class="reveal">
+              <MotionSpan class="reveal-inner" :initial="{ y: '110%' }" :animate="{ y: '0%' }"
+                :transition="{ duration: 1.1, ease: [0.16, 1, 0.3, 1], delay: 0.15 }">Сфокусируйтесь</MotionSpan>
+            </span>
+            <span class="reveal">
+              <MotionSpan class="reveal-inner" :initial="{ y: '110%' }" :animate="{ y: '0%' }"
+                :transition="{ duration: 1.1, ease: [0.16, 1, 0.3, 1], delay: 0.28 }">на важном</MotionSpan>
+            </span>
+          </h1>
 
-          <div v-motion class="intro-stats" :initial="{ opacity: 0, y: 24 }" :visible-once="{
-            opacity: 1,
-            y: 0,
-            transition: { duration: 360, delay: 140 },
-          }">
-            <div class="stat-panel">
-              <span class="stat-value">3</span>
-              <span class="stat-label">задачи на день</span>
-            </div>
-            <div class="stat-panel stat-panel--accent">
-              <span class="stat-value">100%</span>
-              <span class="stat-label">контроль над данными</span>
-            </div>
-          </div>
+          <MotionP class="hero-lede" :initial="{ opacity: 0, y: 20 }" :animate="{ opacity: 1, y: 0 }"
+            :transition="{ duration: 0.8, ease: [0.22, 1, 0.36, 1], delay: 0.7 }">
+            COF — минималистичная система для тех, кто хочет управлять
+            задачами, привычками и видеть прогресс без лишнего шума.
+          </MotionP>
 
-          <div v-motion class="intro-wide" :initial="{ opacity: 0, y: 24 }" :visible-once="{
-            opacity: 1,
-            y: 0,
-            transition: { duration: 360, delay: 220 },
-          }">
-            <div class="wide-head">
-              <span class="wide-tag">Правило трёх</span>
-              <span class="wide-meta">Фокус вместо списков</span>
-            </div>
-            <p class="wide-text">
-              Три задачи на день, три на неделю, три на месяц, три на год.
-              Короткий список держит внимание там, где оно нужно.
-            </p>
-          </div>
+          <MotionDiv class="hero-cta" :initial="{ opacity: 0, y: 16 }" :animate="{ opacity: 1, y: 0 }"
+            :transition="{ duration: 0.7, ease: [0.22, 1, 0.36, 1], delay: 0.85 }">
+            <button type="button" class="cta" @click="scrollToNextStep">
+              Подробнее
+              <ChevronRight :size="16" aria-hidden="true" />
+            </button>
+            <span class="hero-hint">или листайте дальше, чтобы узнать принципы</span>
+          </MotionDiv>
+        </div>
+
+        <div class="scroll-hint" aria-hidden="true">
+          <span>Scroll</span>
+          <span class="scroll-hint-line" />
         </div>
       </section>
 
-      <section id="step-2" class="section section--split" data-chapter="philosophy">
-        <div class="section-content split-grid">
-          <div v-motion class="split-lead" :initial="{ opacity: 0, y: 24 }" :visible-once="{
-            opacity: 1,
-            y: 0,
-            transition: { duration: 360 },
-          }">
-            <AppBadge variant="eyebrow" class="eyebrow">01 — Философия</AppBadge>
-            <h2 class="display-title">Три — число осознанности</h2>
-            <p class="lead-text">
-              Длинные списки создают иллюзию занятости. Правило трёх на каждый
-              горизонт освобождает внимание и направляет энергию туда, где она
-              действительно нужна.
-            </p>
-          </div>
+      <!-- ─── 02 Философия — билборд из трёх ──────────────────── -->
+      <section id="philosophy" class="scene scene--philosophy" aria-labelledby="philosophy-title">
+        <div class="philosophy-head">
+          <p class="kicker">Философия</p>
+          <h2 id="philosophy-title" class="scene-title" v-gsap.entrance.fade-up="{ delay: 0.05 }">
+            Три — число осознанности
+          </h2>
+          <MotionP class="scene-lede" :initial="{ opacity: 0, y: 16 }" :whileInView="{ opacity: 1, y: 0 }"
+            :inViewOptions="{ once: true }" :transition="{ duration: 0.8, ease: [0.22, 1, 0.36, 1], delay: 0.15 }">
+            Длинные списки создают иллюзию занятости. Правило трёх на каждый
+            горизонт освобождает внимание и направляет энергию туда, где она
+            действительно нужна.
+          </MotionP>
+        </div>
 
-          <div v-motion class="rule-grid" :initial="{ opacity: 0, y: 24 }" :visible-once="{
-            opacity: 1,
-            y: 0,
-            transition: { duration: 360, delay: 100 },
+        <MotionGroup as="ul" class="billboard" :initial="{ opacity: 0 }" :whileInView="{ opacity: 1 }"
+          :inViewOptions="{ once: true }" :transition="{ staggerChildren: 0.09, delayChildren: 0.2 }">
+          <MotionLi v-for="(rule, i) in rules" :key="i" class="billboard-cell" :variants="{
+            hidden: { opacity: 0, y: 40 },
+            visible: { opacity: 1, y: 0, transition: { duration: 0.8, ease: [0.16, 1, 0.3, 1] } },
           }">
-            <GlassCard v-for="rule in rules" :key="rule.label" variant="surface" no-padding class="rule-panel">
-              <div class="rule-inner">
-                <span class="rule-index">{{ rule.index }}</span>
-                <span class="rule-value">{{ rule.number }}</span>
-                <span class="rule-label">{{ rule.label }}</span>
-              </div>
-            </GlassCard>
-          </div>
+            <span class="billboard-number">{{ rule.number }}</span>
+            <span class="billboard-label">{{ rule.label }}</span>
+          </MotionLi>
+        </MotionGroup>
+      </section>
+
+      <!-- ─── 03 Прогресс — full-bleed граф ──────────────────── -->
+      <section id="progress" class="scene scene--progress" aria-labelledby="progress-title">
+        <div class="progress-graph" aria-hidden="true" ref="boardStageRef">
+          <svg viewBox="0 0 1600 500" fill="none" preserveAspectRatio="xMidYMid meet">
+            <g class="board-edges">
+              <path d="M100 250 C 300 250, 400 120, 600 120" />
+              <path d="M100 250 C 300 250, 400 380, 600 380" />
+              <path d="M600 120 C 800 120, 900 250, 1100 250" />
+              <path d="M600 380 C 800 380, 900 250, 1100 250" />
+              <path d="M1100 250 C 1300 250, 1400 120, 1500 120" />
+              <path d="M1100 250 C 1300 250, 1400 380, 1500 380" />
+            </g>
+            <g class="board-nodes">
+              <circle cx="100" cy="250" r="8" />
+              <circle cx="600" cy="120" r="8" />
+              <circle cx="600" cy="380" r="8" />
+              <circle cx="1100" cy="250" r="20" class="node--active" />
+              <circle cx="1500" cy="120" r="8" />
+              <circle cx="1500" cy="380" r="8" />
+            </g>
+          </svg>
+        </div>
+
+        <div class="progress-copy">
+          <p class="kicker">Прогресс</p>
+          <h2 id="progress-title" class="scene-title scene-title--xl" v-gsap.entrance.fade-up="{ delay: 0.05 }">
+            Видеть путь
+          </h2>
+          <MotionP class="scene-lede" :initial="{ opacity: 0, y: 16 }" :whileInView="{ opacity: 1, y: 0 }"
+            :inViewOptions="{ once: true }" :transition="{ duration: 0.8, ease: [0.22, 1, 0.36, 1], delay: 0.15 }">
+            Интерактивная доска позволяет строить маршрут развития: добавляйте
+            этапы, связывайте их, отмечайте пройденное. Вы всегда знаете, куда
+            движетесь и что уже позади.
+          </MotionP>
+
+          <MotionGroup as="ul" class="progress-features" :initial="{ opacity: 0 }" :whileInView="{ opacity: 1 }"
+            :inViewOptions="{ once: true }" :transition="{ staggerChildren: 0.1, delayChildren: 0.3 }">
+            <MotionLi class="progress-feature" :variants="fadeUpVariant">
+              <GitBranch :size="16" aria-hidden="true" /><span>Связывайте этапы</span>
+            </MotionLi>
+            <MotionLi class="progress-feature" :variants="fadeUpVariant">
+              <Target :size="16" aria-hidden="true" /><span>Отмечайте пройденное</span>
+            </MotionLi>
+            <MotionLi class="progress-feature" :variants="fadeUpVariant">
+              <Move :size="16" aria-hidden="true" /><span>Меняйте траекторию</span>
+            </MotionLi>
+          </MotionGroup>
         </div>
       </section>
 
-      <section id="step-3" class="section section--split" data-chapter="progress">
-        <div class="section-content split-grid split-grid--reverse">
-          <div v-motion class="split-lead" :initial="{ opacity: 0, y: 24 }" :visible-once="{
-            opacity: 1,
-            y: 0,
-            transition: { duration: 360 },
-          }">
-            <AppBadge variant="eyebrow" class="eyebrow">02 — Прогресс</AppBadge>
-            <h2 class="display-title">Видеть путь</h2>
-            <p class="lead-text">
-              Интерактивная доска показывает маршрут развития: добавляйте этапы,
-              связывайте их, отмечайте пройденное. Вы всегда знаете, куда
-              движетесь и что уже позади.
-            </p>
-          </div>
-
-          <div v-motion class="feature-grid" :initial="{ opacity: 0, y: 24 }" :visible-once="{
-            opacity: 1,
-            y: 0,
-            transition: { duration: 360, delay: 100 },
-          }">
-            <GlassCard v-for="feature in features" :key="feature.title" variant="surface" no-padding
-              class="feature-panel" :class="{ 'feature-panel--accent': feature.accent }">
-              <div class="feature-inner">
-                <span class="feature-icon">
-                  <component :is="feature.icon" :size="24" />
-                </span>
-                <span class="feature-title">{{ feature.title }}</span>
-                <span class="feature-text">{{ feature.text }}</span>
-              </div>
-            </GlassCard>
-          </div>
+      <!-- ─── 04 Инструменты — changelog-style ───────────────── -->
+      <section id="tools" class="scene scene--tools" aria-labelledby="tools-title">
+        <div class="tools-head">
+          <p class="kicker">Инструменты</p>
+          <h2 id="tools-title" class="scene-title scene-title--xl" v-gsap.entrance.fade-up="{ delay: 0.05 }">
+            Всё, что нужно
+          </h2>
         </div>
+
+        <MotionGroup as="ul" class="changelog" :initial="{ opacity: 0 }" :whileInView="{ opacity: 1 }"
+          :inViewOptions="{ once: true }" :transition="{ staggerChildren: 0.1, delayChildren: 0.2 }">
+          <MotionLi v-for="(tool, i) in tools" :key="i" class="changelog-row" :variants="fadeUpVariant">
+            <span class="changelog-index">{{ String(i + 1).padStart(2, '0') }}</span>
+            <span class="changelog-name">{{ tool.name }}</span>
+            <span class="changelog-desc">{{ tool.desc }}</span>
+            <span class="changelog-icon" aria-hidden="true">
+              <component :is="tool.icon" :size="20" />
+            </span>
+          </MotionLi>
+        </MotionGroup>
+
+        <section class="data-block" aria-labelledby="data-title">
+          <p class="kicker">Данные</p>
+          <h3 id="data-title" class="data-title" v-gsap.entrance.fade-up="{ delay: 0.05 }">
+            Только ваши
+          </h3>
+          <MotionP class="scene-lede scene-lede--narrow" :initial="{ opacity: 0, y: 16 }"
+            :whileInView="{ opacity: 1, y: 0 }" :inViewOptions="{ once: true }"
+            :transition="{ duration: 0.8, ease: [0.22, 1, 0.36, 1], delay: 0.1 }">
+            Облачный аккаунт синхронизирует данные между устройствами, а
+            экспорт, импорт и локальные резервные копии оставляют контроль у вас.
+          </MotionP>
+
+          <MotionGroup as="ul" class="data-chips" :initial="{ opacity: 0 }" :whileInView="{ opacity: 1 }"
+            :inViewOptions="{ once: true }" :transition="{ staggerChildren: 0.08, delayChildren: 0.2 }">
+            <MotionLi class="data-chip" :variants="fadeUpVariant">
+              <Shield :size="14" aria-hidden="true" /><span>Синхронизация</span>
+            </MotionLi>
+            <MotionLi class="data-chip" :variants="fadeUpVariant">
+              <Download :size="14" aria-hidden="true" /><span>Экспорт</span>
+            </MotionLi>
+            <MotionLi class="data-chip" :variants="fadeUpVariant">
+              <Upload :size="14" aria-hidden="true" /><span>Импорт</span>
+            </MotionLi>
+          </MotionGroup>
+        </section>
       </section>
 
-      <section id="step-4" class="section section--split" data-chapter="tools">
-        <div class="section-content split-grid">
-          <div v-motion class="split-lead" :initial="{ opacity: 0, y: 24 }" :visible-once="{
-            opacity: 1,
-            y: 0,
-            transition: { duration: 360 },
-          }">
-            <AppBadge variant="eyebrow" class="eyebrow">03 — Инструменты</AppBadge>
-            <h2 class="display-title">Всё, что нужно</h2>
-            <p class="lead-text">
-              Привычки, задачи и персонализация живут в одном пространстве.
-              Ничего лишнего, только то, чем пользуешься каждый день.
-            </p>
+      <!-- ─── 05 О проекте — типографика ─────────────────────── -->
+      <section id="about" class="scene scene--about" aria-labelledby="about-title">
+        <div class="about-grid">
+          <div class="about-meta">
+            <p class="kicker">О проекте</p>
           </div>
-
-          <div v-motion class="tool-grid" :initial="{ opacity: 0, y: 24 }" :visible-once="{
-            opacity: 1,
-            y: 0,
-            transition: { duration: 360, delay: 100 },
-          }">
-            <GlassCard v-for="tool in tools" :key="tool.title" variant="surface" no-padding class="tool-panel"
-              :class="{ 'tool-panel--accent': tool.accent }">
-              <div class="tool-inner">
-                <span class="tool-icon">
-                  <component :is="tool.icon" :size="28" />
-                </span>
-                <h3 class="tool-title">{{ tool.title }}</h3>
-                <p class="tool-text">{{ tool.text }}</p>
-              </div>
-            </GlassCard>
-          </div>
-        </div>
-      </section>
-
-      <section id="step-5" class="section section--split" data-chapter="data">
-        <div class="section-content split-grid split-grid--reverse">
-          <div v-motion class="split-lead" :initial="{ opacity: 0, y: 24 }" :visible-once="{
-            opacity: 1,
-            y: 0,
-            transition: { duration: 360 },
-          }">
-            <AppBadge variant="eyebrow" class="eyebrow">04 — Данные</AppBadge>
-            <h2 class="display-title">Только ваши</h2>
-            <p class="lead-text">
-              Облачный аккаунт синхронизирует данные между устройствами, а
-              экспорт, импорт и локальные резервные копии оставляют контроль у
-              вас.
-            </p>
-          </div>
-
-          <div v-motion class="data-grid" :initial="{ opacity: 0, y: 24 }" :visible-once="{
-            opacity: 1,
-            y: 0,
-            transition: { duration: 360, delay: 100 },
-          }">
-            <GlassCard v-for="item in dataItems" :key="item.title" variant="surface" no-padding class="data-panel"
-              :class="{ 'data-panel--accent': item.accent }">
-              <div class="data-inner">
-                <span class="data-icon">
-                  <component :is="item.icon" :size="20" />
-                </span>
-                <span class="data-title">{{ item.title }}</span>
-                <span class="data-text">{{ item.text }}</span>
-              </div>
-            </GlassCard>
-          </div>
-        </div>
-      </section>
-
-      <section id="step-6" class="section section--about" data-chapter="about">
-        <div class="section-content">
-          <div v-motion class="about-head" :initial="{ opacity: 0, y: 24 }" :visible-once="{
-            opacity: 1,
-            y: 0,
-            transition: { duration: 360 },
-          }">
-            <AppBadge variant="eyebrow" class="eyebrow">05 — О проекте</AppBadge>
-            <h2 class="display-title">Независимая разработка</h2>
-            <p class="lead-text about-text">
+          <div class="about-body">
+            <h2 id="about-title" class="scene-title scene-title--xl" v-gsap.entrance.fade-up="{ delay: 0.05 }">
+              Независимая разработка
+            </h2>
+            <MotionP class="about-lede" :initial="{ opacity: 0, y: 20 }" :whileInView="{ opacity: 1, y: 0 }"
+              :inViewOptions="{ once: true }" :transition="{ duration: 0.8, ease: [0.22, 1, 0.36, 1], delay: 0.15 }">
               COF создаётся одним разработчиком как персональный инструмент для
-              осознанного управления задачами. Проект в активной бета‑стадии:
-              возможны мелкие недочёты, но каждая деталь дорабатывается.
-            </p>
-            <p class="lead-text about-text">
+              осознанного управления задачами. Проект находится в активной
+              бета‑стадии — возможны мелкие недочёты, но каждая деталь
+              дорабатывается.
+            </MotionP>
+            <MotionP class="about-lede" :initial="{ opacity: 0, y: 20 }" :whileInView="{ opacity: 1, y: 0 }"
+              :inViewOptions="{ once: true }" :transition="{ duration: 0.8, ease: [0.22, 1, 0.36, 1], delay: 0.25 }">
               Поддержите разработку — любая сумма помогает быстрее выпускать
               новые возможности.
-            </p>
-          </div>
+            </MotionP>
 
-          <GlassCard v-motion variant="surface" no-padding class="about-panel" :initial="{ opacity: 0, y: 24 }"
-            :visible-once="{
-              opacity: 1,
-              y: 0,
-              transition: { duration: 360, delay: 120 },
-            }">
-            <div class="about-inner">
-              <div class="donation-wrapper">
-                <AppButton variant="secondary" size="md" class="donation-btn" :aria-expanded="showDonation"
-                  @click="showDonation = !showDonation">
-                  <Heart :size="18" />
-                  Поддержать проект
-                  <ChevronRight :size="16" class="chevron" />
-                </AppButton>
+            <MotionDiv class="about-donation" :initial="{ opacity: 0, y: 20 }" :whileInView="{ opacity: 1, y: 0 }"
+              :inViewOptions="{ once: true }" :transition="{ duration: 0.8, ease: [0.22, 1, 0.36, 1], delay: 0.35 }">
+              <button type="button" class="donation-toggle" :class="{ 'is-open': showDonation }"
+                :aria-expanded="showDonation" aria-controls="donation-panel" @click="showDonation = !showDonation">
+                <Heart :size="16" aria-hidden="true" />
+                <span>Поддержать проект</span>
+                <ChevronRight :size="14" class="donation-chevron" aria-hidden="true" />
+              </button>
 
-                <div v-if="showDonation" class="donation-content">
-                  <div class="donation-options">
-                    <div class="wallet-info">
-                      <span class="network-badge">TRC-20 (USDT)</span>
-                      <code class="wallet-code">TXjoHFudFFQT6hXSqb55xz5W2KQUAAbnF8</code>
-                      <p class="donation-hint">
-                        Нажмите на адрес, чтобы скопировать
-                      </p>
+              <Transition name="donation">
+                <div v-if="showDonation" id="donation-panel" class="donation-panel">
+                  <div class="wallet">
+                    <span class="tag">TRC-20 (USDT)</span>
+                    <code class="wallet-code" @click="copyWallet">{{ walletAddress }}</code>
+                    <span class="meta">Нажмите на адрес, чтобы скопировать</span>
+                  </div>
+                  <div class="cloudtips">
+                    <div class="cloudtips-head">
+                      <span class="tag">CloudTips</span>
+                      <span class="meta">Быстрый перевод</span>
                     </div>
-                    <div class="cloudtips-card">
-                      <div class="cloudtips-head">
-                        <span class="network-badge">CloudTips</span>
-                        <span>Быстрый перевод</span>
-                      </div>
-                      <p>
-                        Поддержать разработку банковской картой или через СБП.
-                      </p>
-                      <a class="cloudtips-link" href="https://pay.cloudtips.ru/p/f36fd8ac" target="_blank"
-                        rel="noopener noreferrer">
-                        Перейти к переводу
-                        <ArrowRight :size="16" />
-                      </a>
-                    </div>
+                    <p class="meta">Поддержать разработку банковской картой или через СБП.</p>
+                    <a class="cloudtips-link" href="https://pay.cloudtips.ru/p/f36fd8ac" target="_blank"
+                      rel="noopener noreferrer">
+                      Перейти к переводу
+                      <ArrowRight :size="14" aria-hidden="true" />
+                    </a>
                   </div>
                 </div>
-              </div>
+              </Transition>
+            </MotionDiv>
 
-              <div class="contacts">
+            <MotionGroup as="ul" class="about-contacts" :initial="{ opacity: 0 }" :whileInView="{ opacity: 1 }"
+              :inViewOptions="{ once: true }" :transition="{ staggerChildren: 0.06, delayChildren: 0.45 }">
+              <MotionLi class="about-contact" :variants="fadeUpVariant">
                 <a href="https://t.me/borisov_1" target="_blank" rel="noopener noreferrer">
-                  <Send :size="16" />
-                  <span>Telegram</span>
+                  <Send :size="14" aria-hidden="true" /><span>Telegram</span>
                 </a>
+              </MotionLi>
+              <MotionLi class="about-contact" :variants="fadeUpVariant">
                 <a href="https://www.instagram.com/borisov.volkov/" target="_blank" rel="noopener noreferrer">
-                  <Instagram :size="16" />
-                  <span>Instagram</span>
+                  <Instagram :size="14" aria-hidden="true" /><span>Instagram</span>
                 </a>
+              </MotionLi>
+              <MotionLi class="about-contact" :variants="fadeUpVariant">
                 <a href="mailto:sergeyborisov_1@vk.ru">
-                  <Mail :size="16" />
-                  <span>Email</span>
+                  <Mail :size="14" aria-hidden="true" /><span>Email</span>
                 </a>
-              </div>
-            </div>
-          </GlassCard>
+              </MotionLi>
+            </MotionGroup>
+          </div>
         </div>
       </section>
 
-      <section id="step-7" class="section section--start">
-        <div v-motion class="section-content start-content" :initial="{ opacity: 0, y: 24 }" :visible-once="{
-          opacity: 1,
-          y: 0,
-          transition: { duration: 360 },
-        }">
-          <h2 class="display-title display-title--center">Начните сегодня</h2>
-          <p class="start-text">
+      <!-- ─── 06 Финал — без хрома ───────────────────────────── -->
+      <section id="start" class="scene scene--start" aria-labelledby="start-title">
+        <div class="start-inner">
+          <MotionH2 id="start-title" class="mega mega--final" :initial="{ opacity: 0, y: 40 }"
+            :whileInView="{ opacity: 1, y: 0 }" :inViewOptions="{ once: true }"
+            :transition="{ duration: 1, ease: [0.16, 1, 0.3, 1] }">Начните сегодня</MotionH2>
+
+          <MotionP class="start-lede" :initial="{ opacity: 0, y: 20 }" :whileInView="{ opacity: 1, y: 0 }"
+            :inViewOptions="{ once: true }" :transition="{ duration: 0.8, ease: [0.22, 1, 0.36, 1], delay: 0.2 }">
             Создайте три задачи и почувствуйте, как фокус меняет всё.
-          </p>
+          </MotionP>
 
-          <AppButton variant="primary" size="md" class="start-button" @click="finishOnboarding">
-            Открыть COF
-            <ArrowRight :size="20" />
-          </AppButton>
+          <MotionDiv class="start-cta" :initial="{ opacity: 0, scale: 0.96 }" :whileInView="{ opacity: 1, scale: 1 }"
+            :inViewOptions="{ once: true }" :transition="{ duration: 0.8, ease: [0.22, 1, 0.36, 1], delay: 0.35 }">
+            <button type="button" class="cta cta--lg" @click="finishOnboarding">
+              {{ authStore.isAuthenticated ? 'Открыть COF' : 'Создать аккаунт' }}
+              <ArrowRight :size="18" aria-hidden="true" />
+            </button>
+            <span class="start-hint">
+              В любой момент вернитесь к гайду через иконку вопроса в хедере.
+            </span>
+          </MotionDiv>
 
-          <p class="start-hint">
-            Вернуться к гайду можно в любой момент — иконка вопроса в хедере.
-          </p>
-
-          <div class="final-links">
+          <nav class="start-footer" aria-label="Правовая информация">
             <NuxtLink to="/privacy">Конфиденциальность</NuxtLink>
             <NuxtLink to="/terms">Условия</NuxtLink>
             <NuxtLink to="/support">Поддержка</NuxtLink>
-          </div>
+          </nav>
         </div>
       </section>
-    </div>
+    </main>
+
+    <ThemeToggleButton class="theme-toggle" />
   </div>
 </template>
 
 <script setup lang="ts">
 import {
-  ArrowRight,
-  Calendar,
-  ChevronRight,
-  Download,
-  GitBranch,
-  Heart,
-  Instagram,
-  Mail,
-  Move,
-  Palette,
-  RotateCw,
-  Send,
-  Shield,
-  Target,
-  Upload,
+  ArrowRight, Calendar, ChevronRight, Download, GitBranch,
+  Heart, Instagram, Mail, Move, Palette, RotateCw, Send,
+  Shield, Target, Upload,
 } from 'lucide-vue-next'
+import { MotionDiv, MotionGroup, MotionH2, MotionLi, MotionP, MotionSpan, useScroll, useSpring } from 'motion-v'
 
-definePageMeta({
-  layout: false,
-})
+definePageMeta({ layout: false })
 
 useSeoMeta({
   title: 'Управление задачами, привычками и целями',
@@ -369,25 +345,19 @@ useSeoMeta({
 })
 
 useHead({
-  script: [
-    {
-      type: 'application/ld+json',
-      innerHTML: JSON.stringify({
-        '@context': 'https://schema.org',
-        '@type': 'SoftwareApplication',
-        name: 'Core of Life',
-        applicationCategory: 'ProductivityApplication',
-        operatingSystem: 'Web',
-        description:
-          'Приложение для управления задачами, привычками, целями, аналитикой и фокусом.',
-        offers: {
-          '@type': 'Offer',
-          price: '0',
-          priceCurrency: 'USD',
-        },
-      }),
-    },
-  ],
+  script: [{
+    type: 'application/ld+json',
+    innerHTML: JSON.stringify({
+      '@context': 'https://schema.org',
+      '@type': 'SoftwareApplication',
+      name: 'Core of Life',
+      applicationCategory: 'ProductivityApplication',
+      operatingSystem: 'Web',
+      description:
+        'Приложение для управления задачами, привычками, целями, аналитикой и фокусом.',
+      offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+    }),
+  }],
 })
 
 const onboardingStore = useOnboardingStore()
@@ -395,719 +365,852 @@ const authStore = useAuthStore()
 const router = useRouter()
 
 const scrollContainer = ref<HTMLElement | null>(null)
-const progress = ref(0)
-const activeChapter = ref('intro')
+const boardHeroRef = ref<HTMLElement | null>(null)
+const boardStageRef = ref<HTMLElement | null>(null)
+const sceneIndex = ref(0)
 const showDonation = ref(false)
+const progressPercent = ref(0)
+const walletAddress = 'TXjoHFudFFQT6hXSqb55xz5W2KQUAAbnF8'
 
-const chapters = [
-  { id: 'intro', num: '00', title: 'Начало' },
-  { id: 'philosophy', num: '01', title: 'Философия' },
-  { id: 'progress', num: '02', title: 'Прогресс' },
-  { id: 'tools', num: '03', title: 'Инструменты' },
-  { id: 'data', num: '04', title: 'Данные' },
-  { id: 'about', num: '05', title: 'О проекте' },
-]
+const sceneNames = ['Введение', 'Философия', 'Прогресс', 'Инструменты', 'О проекте', 'Старт']
 
 const rules = [
-  { index: '01', number: 3, label: 'задачи на день' },
-  { index: '02', number: 3, label: 'на неделю' },
-  { index: '03', number: 3, label: 'на месяц' },
-  { index: '04', number: 3, label: 'на год' },
-]
-
-const features = [
-  {
-    icon: GitBranch,
-    title: 'Связывайте этапы',
-    text: 'Ветки показывают, как одно решение тянет за собой следующее.',
-    accent: false,
-  },
-  {
-    icon: Target,
-    title: 'Отмечайте пройденное',
-    text: 'Пройденные вехи остаются на карте и держат темп.',
-    accent: false,
-  },
-  {
-    icon: Move,
-    title: 'Меняйте траекторию',
-    text: 'Планы сдвигаются — доска двигается вместе с ними.',
-    accent: true,
-  },
+  { number: 3, label: 'задачи на день' },
+  { number: 3, label: 'на неделю' },
+  { number: 3, label: 'на месяц' },
+  { number: 3, label: 'на год' },
 ]
 
 const tools = [
-  {
-    icon: RotateCw,
-    title: 'Привычки',
-    text: 'Повторяйте без ограничений — закрепляйте ритуалы.',
-    accent: true,
-  },
-  {
-    icon: Calendar,
-    title: 'Задачи',
-    text: 'Три на день, неделю, месяц и год — фокус на главном.',
-    accent: false,
-  },
-  {
-    icon: Palette,
-    title: 'Персонализация',
-    text: 'Тема, акценты, аватар — настройте под себя.',
-    accent: false,
-  },
+  { name: 'Привычки', desc: 'Повторяйте без ограничений — закрепляйте ритуалы', icon: RotateCw },
+  { name: 'Задачи', desc: 'Три на день, неделю, месяц, год — фокус на главном', icon: Calendar },
+  { name: 'Персонализация', desc: 'Тема, акценты, аватар — настройте под себя', icon: Palette },
 ]
 
-const dataItems = [
-  {
-    icon: Shield,
-    title: 'Синхронизация',
-    text: 'Облачный аккаунт держит данные в актуальном состоянии на всех устройствах.',
-    accent: false,
+const fadeUpVariant = {
+  hidden: { opacity: 0, y: 24 },
+  visible: {
+    opacity: 1,
+    y: 0,
+    transition: { duration: 0.7, ease: [0.22, 1, 0.36, 1] },
   },
-  {
-    icon: Download,
-    title: 'Экспорт',
-    text: 'Выгружайте свои данные в любой момент, без запросов в поддержку.',
-    accent: false,
-  },
-  {
-    icon: Upload,
-    title: 'Импорт',
-    text: 'Переносите записи из резервной копии и продолжайте с того же места.',
-    accent: true,
-  },
-]
-
-function finishOnboarding() {
-  onboardingStore.markAsSeen()
-  router.push(authStore.isAuthenticated ? '/' : '/register')
 }
 
-function goToChapter(id: string) {
-  const container = scrollContainer.value
-  const target = container?.querySelector<HTMLElement>(`[data-chapter="${id}"]`)
-  if (!container || !target) return
+/* ─── Прогресс: Motion scroll-linked ─────────────────────── */
+const { scrollYProgress } = useScroll({ container: scrollContainer })
+const smoothProgress = useSpring(scrollYProgress, {
+  stiffness: 100,
+  damping: 30,
+  restDelta: 0.001,
+})
 
-  container.scrollTo({
-    top: target.offsetTop,
-    behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+watch(scrollYProgress, (v) => {
+  progressPercent.value = v * 100
+})
+
+/* ─── GSAP для узлов доски ───────────────────────────────── */
+const { gsap } = useGSAP()
+
+function animateBoardNodes(el: HTMLElement | null) {
+  if (!el) return
+  const nodes = el.querySelectorAll('.board-nodes circle')
+  const edges = el.querySelectorAll('.board-edges path')
+
+  gsap.from(nodes, {
+    scale: 0,
+    opacity: 0,
+    transformOrigin: 'center',
+    duration: 0.9,
+    ease: 'back.out(1.8)',
+    stagger: 0.08,
+    scrollTrigger: { trigger: el, start: 'top 85%', once: true },
   })
-}
 
-function prefersReducedMotion() {
-  return (
-    typeof window !== 'undefined' &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  )
-}
-
-function handleScroll() {
-  const container = scrollContainer.value
-  if (!container) return
-
-  const scrollHeight = container.scrollHeight - container.clientHeight
-  progress.value =
-    scrollHeight > 0 ? (container.scrollTop / scrollHeight) * 100 : 0
-
-  const marker = container.scrollTop + container.clientHeight * 0.35
-  const sections =
-    container.querySelectorAll<HTMLElement>('[data-chapter]')
-
-  let current = 'intro'
-  sections.forEach((section) => {
-    if (section.offsetTop - container.offsetTop <= marker) {
-      current = section.dataset.chapter ?? current
-    }
+  gsap.from(edges, {
+    opacity: 0,
+    duration: 1.1,
+    ease: 'power2.out',
+    stagger: 0.12,
+    scrollTrigger: { trigger: el, start: 'top 85%', once: true },
   })
-  activeChapter.value = current
+
+  const active = el.querySelector('.node--active')
+  if (active) {
+    gsap.to(active, {
+      attr: { r: 22 },
+      duration: 1.9,
+      repeat: -1,
+      yoyo: true,
+      ease: 'sine.inOut',
+    })
+  }
 }
 
-onMounted(() => {
-  handleScroll()
+let scrollTriggerReady = false
+async function ensureScrollTrigger() {
+  if (scrollTriggerReady) return
+  const { ScrollTrigger } = await import('gsap/ScrollTrigger')
+  gsap.registerPlugin(ScrollTrigger)
+  scrollTriggerReady = true
+}
+
+const { getLenis } = useLenis()
+
+onMounted(async () => {
+  await ensureScrollTrigger()
+  nextTick(() => {
+    animateBoardNodes(boardHeroRef.value)
+    animateBoardNodes(boardStageRef.value)
+  })
 })
 
 onUnmounted(() => {
-  progress.value = 0
+  gsap.killTweensOf('*')
+  getLenis()?.destroy?.()
 })
+
+function scrollToNextStep() {
+  const next = document.getElementById('philosophy')
+  if (!next) return
+  const lenis = getLenis()
+  if (lenis) lenis.scrollTo(next, { offset: 0, duration: 1.3 })
+  else next.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
+
+/* ─── Подсветка активной сцены ───────────────────────────── */
+let sceneObserver: IntersectionObserver | null = null
+
+onMounted(() => {
+  const sections = Array.from(document.querySelectorAll<HTMLElement>('.scene'))
+  if (!sections.length) return
+
+  sceneObserver = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) {
+          const idx = sections.indexOf(entry.target as HTMLElement)
+          if (idx >= 0) sceneIndex.value = idx
+        }
+      }
+    },
+    { root: scrollContainer.value ?? null, threshold: 0.5 }
+  )
+  sections.forEach((s) => sceneObserver!.observe(s))
+})
+
+onUnmounted(() => sceneObserver?.disconnect())
+
+async function copyWallet() {
+  try { await navigator.clipboard.writeText(walletAddress) } catch { /* noop */ }
+}
+
+async function finishOnboarding() {
+  onboardingStore.markAsSeen()
+  await router.push(authStore.isAuthenticated ? '/' : '/register')
+}
 </script>
 
 <style scoped lang="scss">
+/* ─── Base ─────────────────────────────────────────────────── */
 .onboarding {
   position: fixed;
   inset: 0;
+  background: var(--bg);
+  color: var(--text);
+  z-index: 9999;
   display: flex;
   flex-direction: column;
-  background: var(--color-bg);
-  color: var(--color-text-primary);
-  font-family: var(--font-sans);
-  isolation: isolate;
-  z-index: 9999;
-}
-
-.onboarding-theme-toggle {
-  position: fixed;
-  right: max(var(--space-5), env(safe-area-inset-right, 0px));
-  bottom: max(var(--space-5), env(safe-area-inset-bottom, 0px));
-  z-index: 260;
-}
-
-.top-progress {
-  position: fixed;
-  top: 0;
-  right: 0;
-  left: 0;
-  z-index: 200;
-  height: 2px;
-  background: var(--ui-border-color);
-
-  .progress-fill {
-    width: 0%;
-    height: 100%;
-    background: var(--color-accent);
-    transition: width var(--duration-fast) linear;
-  }
-}
-
-.deck-glow {
-  position: absolute;
-  inset: 0;
+  font-family: 'Inter', sans-serif;
   overflow: hidden;
-  pointer-events: none;
-  z-index: 0;
+  isolation: isolate;
 }
 
-.glow {
+.skip-link {
   position: absolute;
+  left: -9999px;
+  top: 0;
+  z-index: 200;
+  padding: var(--space-2) var(--space-4);
+  background: var(--accent);
+  color: var(--bg);
+  font-family: 'Manrope', sans-serif;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-decoration: none;
   border-radius: var(--radius-full);
-  filter: blur(120px);
-
-  &--one {
-    top: -20%;
-    left: -10%;
-    width: min(60vw, 620px);
-    aspect-ratio: 1;
-    background: color-mix(in srgb, var(--color-accent) 6%, transparent);
-  }
-
-  &--two {
-    right: -15%;
-    bottom: -25%;
-    width: min(52vw, 520px);
-    aspect-ratio: 1;
-    background: color-mix(in srgb, var(--color-accent) 4%, transparent);
-  }
 }
 
-.deck-header {
-  position: relative;
-  z-index: 10;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  padding-block: calc(env(safe-area-inset-top, 0px) + var(--panel-padding)) var(--space-3);
-  padding-inline: max(var(--space-5), env(safe-area-inset-left, 0px)) max(var(--space-5), env(safe-area-inset-right, 0px));
+.skip-link:focus-visible {
+  left: var(--space-5);
+  top: var(--space-5);
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
-.deck-brand {
+.onboarding :where(button, a, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: var(--radius-full);
+}
+
+/* ─── Chrome: разнесённый по углам ───────────────────────── */
+.chrome {
+  position: fixed;
+  z-index: 100;
+  font-family: 'Manrope', sans-serif;
+  color: var(--dim);
+  pointer-events: auto;
+}
+
+.chrome--top {
+  top: max(var(--space-5), env(safe-area-inset-top, 0px));
+  left: max(var(--space-6), env(safe-area-inset-left, 0px));
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  min-width: 0;
+  pointer-events: none;
 }
 
-.logo {
-  @include heading-2;
-  @include text-ellipsis;
-  color: var(--color-accent);
+.brand {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: var(--text-md);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--accent);
 }
 
-.beta-badge {
-  @include text-ellipsis;
-  letter-spacing: 0.08em;
+.brand-badge {
   text-transform: uppercase;
+  letter-spacing: 1px;
 }
 
-.skip-btn {
-  flex: 0 0 auto;
-}
-
-.deck-nav {
-  position: relative;
-  z-index: 10;
-  padding-inline: max(var(--space-5), env(safe-area-inset-left, 0px)) max(var(--space-5), env(safe-area-inset-right, 0px));
-}
-
-.nav-track {
-  @include hide-scrollbar;
-  display: flex;
-  gap: var(--space-2);
-  margin: 0;
-  padding: 0 0 var(--space-3);
-  overflow-x: auto;
-  list-style: none;
-}
-
-.nav-chip {
+.chrome--skip {
+  top: max(var(--space-5), env(safe-area-inset-top, 0px));
+  right: max(var(--space-6), env(safe-area-inset-right, 0px));
   display: inline-flex;
   align-items: center;
-  gap: var(--space-2);
-  min-height: var(--control-height-sm);
-  padding-inline: var(--space-3);
-  border: var(--ui-border);
-  border-radius: var(--radius-full);
-  background: var(--color-surface-1);
-  color: var(--color-text-secondary);
-  font-family: var(--font-sans);
+  gap: var(--space-1);
+  background: none;
+  border: none;
+  padding: var(--space-2) 0;
   font-size: var(--text-xs);
-  font-weight: var(--weight-medium);
-  white-space: nowrap;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--dim);
   cursor: pointer;
-  transition:
-    background var(--transition-standard),
-    border-color var(--transition-standard),
-    color var(--transition-standard);
-
-  &:hover {
-    border-color: color-mix(in srgb, var(--color-accent) 34%, transparent);
-    color: var(--color-text-primary);
-  }
-
-  &.is-active {
-    border-color: transparent;
-    background: var(--color-accent);
-    color: var(--color-bg);
-  }
+  transition: color 180ms ease;
 }
 
-.nav-num {
-  font-variant-numeric: tabular-nums;
-  font-weight: var(--weight-semibold);
-  opacity: 0.7;
+.chrome--skip svg {
+  transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.nav-chip.is-active .nav-num {
-  opacity: 1;
+.chrome--skip:hover {
+  color: var(--accent);
 }
 
-.scroll-container {
-  position: relative;
-  z-index: 5;
-  flex: 1;
-  overflow-x: hidden;
-  overflow-y: auto;
-  scroll-behavior: smooth;
-  -webkit-overflow-scrolling: touch;
+.chrome--skip:hover svg {
+  transform: translateX(2px);
 }
 
-.section {
+.chrome--counter {
+  bottom: max(var(--space-6), env(safe-area-inset-bottom, 0px));
+  left: max(var(--space-6), env(safe-area-inset-left, 0px));
   display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 100%;
-  padding: var(--space-12) var(--space-10) var(--space-12);
+  align-items: baseline;
+  gap: var(--space-2);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--dim);
+  pointer-events: none;
 }
 
-.section-content {
+.counter-current {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-sm);
+}
+
+.counter-sep,
+.counter-total {
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.counter-name {
+  margin-left: var(--space-3);
+  padding-left: var(--space-3);
+  border-left: 1px solid var(--ui-border-color);
+  color: var(--dim);
+  opacity: 0.85;
+}
+
+/* ─── Прогресс — вертикальный справа ─────────────────────── */
+.progress-rail {
+  position: fixed;
+  top: 25vh;
+  bottom: 25vh;
+  right: max(var(--space-6), env(safe-area-inset-right, 0px));
+  width: 1px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  z-index: 100;
+  pointer-events: none;
+}
+
+.progress-thumb {
+  position: absolute;
+  inset: 0;
+  background: var(--accent);
+  transform-origin: top center;
+  transform: scaleY(0);
+}
+
+/* ─── Скролл-контейнер ───────────────────────────────────── */
+.scroll-container {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  position: relative;
+  z-index: 1;
+}
+
+.scene {
+  position: relative;
+  min-height: 100dvh;
+  padding: var(--space-12) var(--space-8);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+/* ─── Типографика ────────────────────────────────────────── */
+.kicker {
+  font-family: 'Manrope', sans-serif;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--dim);
+  margin: 0 0 var(--space-6);
+}
+
+.mega {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: clamp(3rem, 13vw, 11rem);
+  font-weight: 600;
+  line-height: 0.94;
+  letter-spacing: -0.055em;
+  color: var(--text);
+  margin: 0 0 var(--space-8);
+  text-wrap: balance;
+}
+
+.mega .reveal {
+  display: block;
+  overflow: hidden;
+  padding-block: 0.05em;
+}
+
+.mega .reveal-inner {
+  display: inline-block;
+}
+
+.mega--final {
+  font-size: clamp(3rem, 12vw, 10rem);
+  text-align: center;
+  margin: 0 0 var(--space-6);
+}
+
+.scene-title {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: clamp(2.25rem, 5.5vw, 4.5rem);
+  font-weight: 600;
+  line-height: 1.05;
+  letter-spacing: -0.04em;
+  color: var(--text);
+  margin: 0 0 var(--space-6);
+  text-wrap: balance;
+}
+
+.scene-title--xl {
+  font-size: clamp(2.5rem, 6.5vw, 5.5rem);
+}
+
+.scene-lede {
+  font-family: 'Inter', sans-serif;
+  font-size: clamp(1rem, 1.35vw, 1.2rem);
+  line-height: 1.7;
+  color: var(--color-text-secondary, var(--dim));
+  max-width: 62ch;
+  margin: 0 0 var(--space-8);
+  text-wrap: pretty;
+}
+
+.scene-lede--narrow {
+  max-width: 50ch;
+}
+
+/* ─── 01 Hero ─────────────────────────────────────────────── */
+.scene--hero {
+  padding-top: var(--space-16);
+  justify-content: flex-end;
+  padding-bottom: clamp(var(--space-12), 12vh, var(--space-16));
+  overflow: hidden;
+}
+
+.hero-board {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.hero-board svg {
   width: 100%;
-  max-width: 1100px;
+  height: 100%;
+  display: block;
+}
+
+.hero-content {
+  position: relative;
+  z-index: 1;
+  max-width: 1400px;
+  width: 100%;
   margin: 0 auto;
 }
 
-.display-title {
-  margin: 0 0 var(--space-5);
-  font-size: var(--heading-hero);
-  font-weight: var(--weight-bold);
-  line-height: var(--heading-display-leading);
-  letter-spacing: var(--heading-display-tracking);
-  color: var(--color-text-primary);
-  text-wrap: balance;
-
-  .line {
-    display: block;
-  }
-
-  &--center {
-    text-align: center;
-  }
-}
-
-.eyebrow {
-  margin-bottom: var(--space-4);
-}
-
-.lead-text {
-  @include body-text;
-  max-width: 62ch;
-  margin: 0;
-  color: var(--color-text-secondary);
+.hero-lede {
+  font-family: 'Inter', sans-serif;
+  font-size: clamp(1.05rem, 1.5vw, 1.35rem);
+  line-height: 1.55;
+  color: var(--color-text-secondary, var(--dim));
+  max-width: 52ch;
+  margin: 0 0 var(--space-8);
   text-wrap: pretty;
 }
 
-/* Intro */
-
-.intro-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+.hero-cta {
+  display: flex;
+  align-items: center;
   gap: var(--space-6);
+  flex-wrap: wrap;
+}
+
+.hero-hint {
+  font-family: 'Manrope', sans-serif;
+  font-size: var(--text-xs);
+  color: var(--dim);
+  letter-spacing: 0.02em;
+  max-width: 34ch;
+  text-wrap: pretty;
+}
+
+.scroll-hint {
+  position: absolute;
+  bottom: max(var(--space-6), env(safe-area-inset-bottom, 0px));
+  right: max(var(--space-6), env(safe-area-inset-right, 0px));
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  font-family: 'Manrope', sans-serif;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--dim);
+  z-index: 2;
+  pointer-events: none;
+}
+
+.scroll-hint-line {
+  display: block;
+  width: 48px;
+  height: 1px;
+  background: var(--dim);
+  opacity: 0.5;
+}
+
+/* ─── 02 Философия — билборд ─────────────────────────────── */
+.scene--philosophy {
+  padding-inline: var(--space-6);
+  padding-top: var(--space-16);
+  padding-bottom: var(--space-16);
+}
+
+.philosophy-head {
+  max-width: 1400px;
+  width: 100%;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-12);
+  align-items: end;
+  margin-bottom: clamp(var(--space-12), 10vh, var(--space-16));
+}
+
+.philosophy-head .scene-title {
+  margin: 0;
+}
+
+.philosophy-head .scene-lede {
+  margin: 0;
+  align-self: end;
+  padding-bottom: 0.5rem;
+}
+
+.billboard {
+  list-style: none;
+  padding: 0;
+  margin: 0 auto;
+  width: 100%;
+  max-width: 1400px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-top: 1px solid var(--ui-border-color);
+}
+
+.billboard-cell {
+  padding: var(--space-10) var(--space-5) var(--space-8);
+  border-right: 1px solid var(--ui-border-color);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  align-items: flex-start;
+}
+
+.billboard-cell:last-child {
+  border-right: none;
+}
+
+.billboard-number {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: clamp(6rem, 15vw, 14rem);
+  font-weight: 500;
+  line-height: 0.82;
+  letter-spacing: -0.06em;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+  display: block;
+}
+
+.billboard-label {
+  font-family: 'Manrope', sans-serif;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--dim);
+  text-wrap: balance;
+}
+
+/* ─── 03 Прогресс — full-bleed ───────────────────────────── */
+.scene--progress {
+  padding: 0;
+  justify-content: flex-end;
+  overflow: hidden;
+}
+
+.progress-graph {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 var(--space-4);
+}
+
+.progress-graph svg {
+  width: 100%;
+  height: auto;
+  max-height: 60vh;
+  display: block;
+}
+
+.progress-copy {
+  position: relative;
+  z-index: 1;
+  max-width: 1400px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 0 clamp(var(--space-8), 6vw, var(--space-16)) clamp(var(--space-12), 8vh, var(--space-16));
+}
+
+.progress-features {
+  list-style: none;
+  padding: 0;
+  margin: var(--space-8) 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  border-top: 1px solid var(--ui-border-color);
+  padding-top: var(--space-6);
+}
+
+.progress-feature {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  font-family: 'Manrope', sans-serif;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--accent);
+}
+
+/* ─── 04 Инструменты — changelog ────────────────────────── */
+.scene--tools {
+  padding: var(--space-16) clamp(var(--space-6), 5vw, var(--space-12));
+}
+
+.tools-head {
+  max-width: 1400px;
+  width: 100%;
+  margin: 0 auto var(--space-12);
+}
+
+.tools-head .scene-title {
+  margin: 0;
+}
+
+.changelog {
+  list-style: none;
+  padding: 0;
+  margin: 0 auto;
+  width: 100%;
+  max-width: 1400px;
+  border-top: 1px solid var(--ui-border-color);
+}
+
+.changelog-row {
+  display: grid;
+  grid-template-columns: 60px minmax(0, 260px) minmax(0, 1fr) 40px;
+  align-items: center;
+  gap: var(--space-6);
+  padding: var(--space-8) var(--space-2);
+  border-bottom: 1px solid var(--ui-border-color);
+  transition: padding 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.changelog-row:hover {
+  padding-left: var(--space-4);
+  padding-right: 0;
+}
+
+.changelog-index {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: var(--text-sm);
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.changelog-name {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: clamp(1.5rem, 2.5vw, 2.25rem);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  color: var(--text);
+}
+
+.changelog-desc {
+  font-family: 'Inter', sans-serif;
+  font-size: var(--text-sm);
+  line-height: 1.6;
+  color: var(--color-text-secondary, var(--dim));
+  text-wrap: pretty;
+}
+
+.changelog-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  color: var(--accent);
+  justify-self: end;
+}
+
+/* Data block внутри tools */
+.data-block {
+  max-width: 1400px;
+  margin: clamp(var(--space-12), 12vh, var(--space-16)) auto 0;
+  padding-top: var(--space-12);
+  border-top: 1px solid var(--ui-border-color);
+}
+
+.data-title {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: clamp(1.75rem, 3.5vw, 3rem);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+  color: var(--text);
+  margin: 0 0 var(--space-5);
+}
+
+.data-chips {
+  list-style: none;
+  padding: 0;
+  margin: var(--space-8) 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.data-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-5);
+  border: var(--ui-border);
+  border-radius: var(--radius-full);
+  font-family: 'Manrope', sans-serif;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+.data-chip svg {
+  color: var(--accent);
+}
+
+/* ─── 05 О проекте ──────────────────────────────────────── */
+.scene--about {
+  padding: var(--space-16) clamp(var(--space-6), 5vw, var(--space-12));
+}
+
+.about-grid {
+  max-width: 1400px;
+  width: 100%;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 220px) minmax(0, 1fr);
+  gap: var(--space-12);
   align-items: start;
 }
 
-.intro-lead {
-  min-width: 0;
+.about-meta {
+  position: sticky;
+  top: var(--space-12);
 }
 
-.intro-stats {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-3);
-  min-width: 0;
+.about-body {
+  max-width: 720px;
 }
 
-.stat-panel {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  justify-content: space-between;
-  min-height: calc(var(--space-16) * 2);
-  padding: var(--panel-padding);
-  border: var(--ui-border);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface-1);
-
-  &--accent {
-    border-color: transparent;
-    background: var(--color-accent);
-    color: var(--color-bg);
-
-    .stat-label {
-      color: inherit;
-    }
-  }
-}
-
-.stat-value {
-  @include heading-1;
-  font-size: var(--heading-hero);
-  font-variant-numeric: tabular-nums;
-  line-height: var(--leading-none);
-}
-
-.stat-label {
-  @include caption-text;
-  color: var(--color-text-secondary);
+.about-lede {
+  font-family: 'Inter', sans-serif;
+  font-size: clamp(1.05rem, 1.5vw, 1.3rem);
+  line-height: 1.65;
+  color: var(--color-text-secondary, var(--dim));
+  margin: 0 0 var(--space-6);
   text-wrap: pretty;
 }
 
-.intro-wide {
-  grid-column: 1 / -1;
-  min-width: 0;
+.about-donation {
+  margin: var(--space-10) 0 0;
 }
 
-.wide-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-3);
-  margin-bottom: var(--space-3);
-}
-
-.wide-tag {
-  @include heading-3;
-  color: var(--color-text-primary);
-}
-
-.wide-meta {
-  @include caption-text;
-  @include text-ellipsis;
-  color: var(--color-text-muted);
-}
-
-.wide-text {
-  @include body-text;
-  max-width: 72ch;
-  margin: 0;
-  color: var(--color-text-secondary);
-  text-wrap: pretty;
-}
-
-/* Split sections */
-
-.split-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
-  gap: var(--space-10);
-  align-items: center;
-
-  &--reverse {
-    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
-
-    .split-lead {
-      order: 2;
-    }
-  }
-}
-
-.split-lead {
-  min-width: 0;
-}
-
-/* Rule of three */
-
-.rule-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-3);
-  min-width: 0;
-}
-
-.rule-panel {
-  @include nest-shell(var(--radius-lg), var(--panel-gap));
-}
-
-.rule-inner {
-  @include nest-item;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  min-width: 0;
-  min-height: calc(var(--space-16) * 1.6);
-  padding: var(--panel-padding);
-  background: var(--color-surface-2);
-}
-
-.rule-index {
-  @include caption-text;
-  font-variant-numeric: tabular-nums;
-  color: var(--color-text-muted);
-}
-
-.rule-value {
-  @include heading-1;
-  font-size: var(--heading-hero);
-  font-variant-numeric: tabular-nums;
-  line-height: var(--leading-none);
-  color: var(--color-accent);
-}
-
-.rule-label {
-  @include caption-text;
-  margin-top: auto;
-  color: var(--color-text-secondary);
-  text-wrap: pretty;
-}
-
-/* Feature / tool / data panels */
-
-.feature-grid,
-.tool-grid,
-.data-grid {
-  display: grid;
-  gap: var(--space-3);
-  min-width: 0;
-}
-
-.feature-grid,
-.data-grid {
-  grid-template-columns: 1fr;
-}
-
-.tool-grid {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
-  align-items: stretch;
-}
-
-.feature-panel,
-.tool-panel,
-.data-panel {
-  @include nest-shell(var(--radius-lg), var(--panel-gap));
-
-  &--accent {
-    border-color: transparent;
-    background: var(--color-accent);
-  }
-}
-
-.feature-inner,
-.tool-inner,
-.data-inner {
-  @include nest-item;
-  display: grid;
-  gap: var(--space-2);
-  min-width: 0;
-  padding: var(--panel-padding);
-  background: var(--color-surface-2);
-}
-
-.feature-inner {
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-
-  .feature-text {
-    grid-column: 2;
-  }
-}
-
-.feature-icon,
-.tool-icon,
-.data-icon {
+.donation-toggle {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  color: var(--color-accent);
-}
-
-.feature-title,
-.data-title {
-  @include heading-3;
-  @include text-ellipsis;
-  color: var(--color-text-primary);
-}
-
-.feature-text,
-.tool-text,
-.data-text {
-  @include caption-text;
-  margin: 0;
-  color: var(--color-text-secondary);
-  text-wrap: pretty;
-}
-
-.tool-inner {
-  align-content: start;
-  min-height: 100%;
-}
-
-.tool-title {
-  @include heading-3;
-  margin: 0;
-  color: var(--color-text-primary);
-}
-
-.feature-panel--accent,
-.tool-panel--accent,
-.data-panel--accent {
-
-  .feature-inner,
-  .tool-inner,
-  .data-inner {
-    background: color-mix(in srgb, var(--color-bg) 12%, transparent);
-  }
-
-  .feature-icon,
-  .tool-icon,
-  .data-icon,
-  .feature-title,
-  .tool-title,
-  .data-title {
-    color: var(--color-bg);
-  }
-
-  .feature-text,
-  .tool-text,
-  .data-text {
-    color: color-mix(in srgb, var(--color-bg) 72%, transparent);
-  }
-}
-
-/* About */
-
-.about-head {
-  max-width: 72ch;
-  margin-bottom: var(--space-6);
-}
-
-.about-text+.about-text {
-  margin-top: var(--space-3);
-}
-
-.about-panel {
-  @include nest-shell(var(--radius-lg), var(--panel-gap));
-}
-
-.about-inner {
-  @include nest-item;
-  padding: var(--panel-padding);
-  background: var(--color-surface-2);
-}
-
-.donation-wrapper {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
   gap: var(--space-3);
+  padding: var(--space-4) var(--space-6);
+  background: transparent;
+  border: var(--ui-border);
+  border-radius: var(--radius-full);
+  color: var(--accent);
+  font-family: 'Manrope', sans-serif;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  transition: border-color 200ms ease, background 200ms ease;
 }
 
-.chevron {
-  transition: transform var(--duration-normal) var(--ease-standard);
+.donation-toggle .donation-chevron {
+  transition: transform 300ms cubic-bezier(0.22, 1, 0.36, 1);
+  opacity: 0.7;
 }
 
-.donation-btn[aria-expanded='true'] .chevron {
+.donation-toggle.is-open .donation-chevron {
   transform: rotate(90deg);
 }
 
-.donation-content {
-  width: 100%;
+.donation-toggle:hover {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 5%, transparent);
 }
 
-.donation-options {
+.donation-panel {
+  margin-top: var(--space-5);
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
-  gap: var(--space-3);
-  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-4);
 }
 
-.wallet-info,
-.cloudtips-card {
+.wallet,
+.cloudtips {
+  padding: var(--space-5);
+  border: var(--ui-border);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--surface) 40%, transparent);
+}
+
+.wallet {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-  min-width: 0;
-  padding: var(--space-2) var(--space-3);
-  border: var(--ui-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface-1);
-}
-
-.wallet-info {
+  gap: var(--space-3);
   align-items: flex-start;
 }
 
-.network-badge {
-  @include caption-text;
-  padding: var(--space-1) var(--space-2);
-  border-radius: var(--radius-full);
-  background: color-mix(in srgb, var(--color-accent) 8%, transparent);
-  color: var(--color-text-muted);
-  font-weight: var(--weight-semibold);
-  letter-spacing: 0.06em;
+.tag {
+  display: inline-block;
+  font-family: 'Manrope', sans-serif;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
-  white-space: nowrap;
+  color: var(--dim);
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
 }
 
 .wallet-code {
   font-family: 'JetBrains Mono', monospace;
   font-size: var(--text-sm);
-  line-height: var(--leading-normal);
-  color: var(--color-accent);
-  overflow-wrap: break-word;
+  color: var(--accent);
+  word-break: break-all;
   user-select: all;
   cursor: copy;
+  line-height: 1.5;
 }
 
-.donation-hint {
-  @include caption-text;
+.meta {
+  font-family: 'Manrope', sans-serif;
+  font-size: var(--text-xs);
+  color: var(--dim);
+  line-height: 1.6;
   margin: 0;
-  color: var(--color-text-muted);
 }
 
-.cloudtips-card {
-  p {
-    @include caption-text;
-    margin: 0;
-    color: var(--color-text-secondary);
-    text-wrap: pretty;
-  }
+.cloudtips {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
 }
 
 .cloudtips-head {
@@ -1115,251 +1218,346 @@ onUnmounted(() => {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  min-width: 0;
-  color: var(--color-text-muted);
-  font-size: var(--text-xs);
 }
 
 .cloudtips-link {
+  align-self: flex-start;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
   gap: var(--space-2);
-  min-height: var(--control-height-sm);
-  padding-inline: var(--space-3);
-  border-radius: var(--radius-sm);
-  background: var(--color-accent);
-  color: var(--color-bg);
+  padding: var(--space-2) var(--space-4);
+  background: var(--accent);
+  color: var(--bg);
+  border-radius: var(--radius-full);
+  font-family: 'Manrope', sans-serif;
   font-size: var(--text-xs);
-  font-weight: var(--weight-bold);
+  font-weight: 700;
+  letter-spacing: 0.04em;
   text-decoration: none;
-  transition:
-    opacity var(--transition-standard),
-    transform var(--duration-fast) var(--ease-standard);
-
-  &:hover {
-    opacity: 0.88;
-  }
-
-  &:active {
-    transform: scale(0.98);
-  }
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease;
 }
 
-.contacts {
+.cloudtips-link:hover {
+  transform: translateY(-1px);
+  opacity: 0.92;
+}
+
+.donation-enter-active,
+.donation-leave-active {
+  transition: opacity 320ms cubic-bezier(0.22, 1, 0.36, 1), transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.donation-enter-from,
+.donation-leave-to {
+  opacity: 0;
+  transform: translateY(-6px);
+}
+
+.about-contacts {
+  list-style: none;
+  padding: 0;
+  margin: var(--space-10) 0 0;
   display: flex;
   flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.about-contact a {
+  display: inline-flex;
+  align-items: center;
   gap: var(--space-2);
-  margin-top: var(--space-4);
-
-  a {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-2);
-    min-height: var(--control-height-sm);
-    padding-inline: var(--space-3);
-    border: var(--ui-border);
-    border-radius: var(--radius-sm);
-    background: var(--color-surface-1);
-    color: var(--color-text-secondary);
-    font-size: var(--text-xs);
-    font-weight: var(--weight-semibold);
-    text-decoration: none;
-    transition:
-      background var(--transition-standard),
-      border-color var(--transition-standard),
-      color var(--transition-standard);
-    @include text-ellipsis;
-
-    &:hover {
-      border-color: color-mix(in srgb, var(--color-accent) 42%, transparent);
-      background: color-mix(in srgb, var(--color-accent) 6%, transparent);
-      color: var(--color-accent);
-    }
-  }
+  padding: var(--space-3) var(--space-5);
+  border: var(--ui-border);
+  border-radius: var(--radius-full);
+  color: var(--dim);
+  font-family: 'Manrope', sans-serif;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-decoration: none;
+  transition: color 200ms ease, border-color 200ms ease;
 }
 
-/* Start */
-
-.section--start {
-  padding-bottom: calc(var(--space-16) + var(--space-10));
+.about-contact a:hover {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
 }
 
-.start-content {
-  display: grid;
-  justify-items: center;
-  width: min(100%, 760px);
+/* ─── 06 Финал ──────────────────────────────────────────── */
+.scene--start {
+  justify-content: center;
+  align-items: center;
   text-align: center;
+  padding: var(--space-16) var(--space-6);
 }
 
-.start-text {
-  @include body-text;
-  max-width: 52ch;
-  margin: 0 0 var(--space-8);
-  color: var(--color-text-secondary);
+.start-inner {
+  max-width: 900px;
+  width: 100%;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.start-lede {
+  font-family: 'Inter', sans-serif;
+  font-size: clamp(1.05rem, 1.5vw, 1.3rem);
+  line-height: 1.55;
+  color: var(--color-text-secondary, var(--dim));
+  max-width: 42ch;
+  margin: 0 0 var(--space-10);
   text-wrap: pretty;
 }
 
-.start-button {
-  min-height: var(--control-height-lg);
-  padding-inline: var(--space-8);
-  font-size: var(--text-lg);
+.start-cta {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-5);
 }
 
 .start-hint {
-  @include caption-text;
-  max-width: 48ch;
-  margin: var(--space-4) 0 0;
-  color: var(--color-text-muted);
+  font-family: 'Manrope', sans-serif;
+  font-size: var(--text-xs);
+  color: var(--dim);
+  max-width: 40ch;
   text-wrap: pretty;
 }
 
-.final-links {
+.start-footer {
+  margin-top: clamp(var(--space-12), 12vh, var(--space-16));
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: var(--space-3);
-  margin-top: var(--space-8);
-  color: var(--color-text-muted);
+  gap: var(--space-6);
+  font-family: 'Manrope', sans-serif;
   font-size: var(--text-xs);
-
-  a {
-    @include inline-link;
-    color: var(--color-text-muted);
-  }
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--dim);
 }
 
-/* Tablet */
+.start-footer a {
+  color: inherit;
+  text-decoration: none;
+  transition: color 180ms ease;
+}
 
-@include tablet {
+.start-footer a:hover {
+  color: var(--accent);
+}
 
-  .deck-header,
-  .deck-nav {
-    padding-inline: max(var(--space-6), env(safe-area-inset-left, 0px)) max(var(--space-6), env(safe-area-inset-right, 0px));
-  }
+/* ─── CTA ───────────────────────────────────────────────── */
+.cta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-8);
+  background: var(--accent);
+  color: var(--bg);
+  border: none;
+  border-radius: var(--radius-full);
+  font-family: 'Manrope', sans-serif;
+  font-size: var(--text-md);
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  cursor: pointer;
+  transition: background 220ms ease, transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
 
-  .section {
-    padding-inline: var(--space-6);
-  }
+.cta:hover {
+  background: color-mix(in srgb, var(--accent) 90%, var(--bg));
+  transform: translateY(-1px);
+}
 
-  .intro-grid {
+.cta:active {
+  transform: translateY(0);
+}
+
+.cta svg {
+  transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cta:hover svg {
+  transform: translateX(3px);
+}
+
+.cta--lg {
+  padding: var(--space-5) var(--space-10);
+  font-size: var(--text-lg);
+}
+
+/* ─── Board SVG (общий) ─────────────────────────────────── */
+.board-edges {
+  stroke: var(--accent);
+  stroke-width: 1.25;
+  opacity: 0.22;
+  stroke-dasharray: 3 6;
+  stroke-linecap: round;
+}
+
+.board-nodes circle {
+  fill: var(--accent);
+  opacity: 0.4;
+}
+
+.board-nodes .node--active {
+  opacity: 1;
+  filter: drop-shadow(0 0 16px color-mix(in srgb, var(--accent) 60%, transparent));
+}
+
+/* ─── Theme toggle ──────────────────────────────────────── */
+.theme-toggle {
+  position: fixed;
+  right: max(var(--space-6), env(safe-area-inset-right, 0px));
+  bottom: max(var(--space-6), env(safe-area-inset-bottom, 0px));
+  z-index: 150;
+}
+
+/* ─── Responsive ────────────────────────────────────────── */
+@media (max-width: 1024px) {
+  .philosophy-head {
     grid-template-columns: 1fr;
-    gap: var(--space-5);
+    gap: var(--space-6);
+    align-items: start;
   }
 
-  .intro-stats {
+  .billboard {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .split-grid,
-  .split-grid--reverse {
+  .billboard-cell:nth-child(2) {
+    border-right: none;
+  }
+
+  .billboard-cell:nth-child(-n+2) {
+    border-bottom: 1px solid var(--ui-border-color);
+  }
+
+  .changelog-row {
+    grid-template-columns: 40px minmax(0, 1fr) auto;
+    gap: var(--space-4);
+    row-gap: var(--space-2);
+  }
+
+  .changelog-name {
+    grid-column: 2;
+  }
+
+  .changelog-desc {
+    grid-column: 2 / -1;
+  }
+
+  .changelog-icon {
+    grid-row: 1;
+    grid-column: 3;
+  }
+
+  .about-grid {
     grid-template-columns: 1fr;
     gap: var(--space-6);
+  }
 
-    .split-lead {
-      order: 0;
-    }
+  .about-meta {
+    position: static;
   }
 }
 
-/* Mobile */
-
-@include mobile {
-  .onboarding-theme-toggle {
-    right: max(var(--space-3), env(safe-area-inset-right, 0px));
-    bottom: max(var(--space-3), env(safe-area-inset-bottom, 0px));
+@media (max-width: 768px) {
+  .chrome--counter {
+    bottom: max(var(--space-5), env(safe-area-inset-bottom, 0px));
+    left: max(var(--space-5), env(safe-area-inset-left, 0px));
   }
 
-  .deck-header {
-    padding-inline: max(var(--space-4), env(safe-area-inset-left, 0px)) max(var(--space-4), env(safe-area-inset-right, 0px));
-  }
-
-  .deck-nav {
-    padding-inline: max(var(--space-4), env(safe-area-inset-left, 0px)) max(var(--space-4), env(safe-area-inset-right, 0px));
-  }
-
-  .logo {
-    font-size: var(--text-lg);
-  }
-
-  .beta-badge {
+  .counter-name {
     display: none;
   }
 
-  .section {
-    padding: var(--space-8) var(--space-4) var(--space-10);
+  .progress-rail {
+    top: 30vh;
+    bottom: 30vh;
+    right: max(var(--space-4), env(safe-area-inset-right, 0px));
   }
 
-  .display-title {
-    margin-bottom: var(--space-4);
+  .scene {
+    padding-inline: var(--space-5);
   }
 
-  .lead-text {
-    font-size: var(--text-sm);
+  .hero-board {
+    opacity: 0.3;
   }
 
-  .intro-stats {
+  .scroll-hint {
+    display: none;
+  }
+
+  .mega {
+    font-size: clamp(2.5rem, 15vw, 6rem);
+    letter-spacing: -0.04em;
+  }
+
+  .scene-title,
+  .scene-title--xl {
+    font-size: clamp(1.85rem, 9vw, 3rem);
+  }
+
+  .billboard {
     grid-template-columns: 1fr;
   }
 
-  .stat-panel {
-    min-height: 0;
+  .billboard-cell {
+    padding: var(--space-6) 0;
+    border-right: none;
+    border-bottom: 1px solid var(--ui-border-color);
   }
 
-  .stat-value {
-    font-size: var(--heading-display);
+  .billboard-cell:last-child {
+    border-bottom: none;
   }
 
-  .rule-grid {
+  .billboard-number {
+    font-size: clamp(5rem, 30vw, 9rem);
+  }
+
+  .progress-copy {
+    padding-inline: var(--space-5);
+  }
+
+  .progress-features {
+    gap: var(--space-4);
+  }
+
+  .donation-panel {
     grid-template-columns: 1fr;
   }
 
-  .rule-inner {
-    min-height: 0;
+  .wallet-code {
+    font-size: var(--text-xs);
   }
 
-  .rule-value {
-    font-size: var(--heading-display);
+  .about-contacts {
+    gap: var(--space-2);
   }
 
-  .tool-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .wide-head {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: var(--space-1);
-  }
-
-  .contacts {
-    width: 100%;
-
-    a {
-      flex: 1 1 auto;
-      justify-content: center;
-    }
-  }
-
-  .start-button {
-    width: 100%;
-    min-height: var(--touch-target);
-    font-size: var(--text-md);
-  }
-
-  .section--start {
-    padding-bottom: calc(var(--space-12) + var(--space-6));
+  .about-contact a {
+    padding: var(--space-2) var(--space-4);
   }
 }
 
+/* ─── Reduced motion ────────────────────────────────────── */
 @media (prefers-reduced-motion: reduce) {
-  .scroll-container {
-    scroll-behavior: auto;
-  }
 
-  .top-progress .progress-fill,
-  .chevron {
-    transition: none;
+  .progress-thumb,
+  .cta,
+  .cta svg,
+  .chrome--skip svg,
+  .cloudtips-link,
+  .donation-toggle .donation-chevron,
+  .changelog-row,
+  .donation-enter-active,
+  .donation-leave-active {
+    transition-duration: 0.01ms !important;
   }
 }
 </style>
