@@ -266,7 +266,7 @@ const ICON_MAP: Record<string, keyof typeof TablerIcons> = {
   handshake: 'Handshake',
   headphones: 'Headphones',
   landmark: 'Bank',
-  map: 'Map',
+  map: 'MapIcon',
   'map-pin': 'MapPin',
   medal: 'Medal',
   megaphone: 'Volume2',

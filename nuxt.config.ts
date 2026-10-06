@@ -98,7 +98,6 @@ export default defineNuxtConfig({
         '@vue-flow/core',
         '@vue-flow/background',
         'dagre',
-        '~/utils/icons',
         'pinia-plugin-persistedstate',
         'uuid',
       ],
