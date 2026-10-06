@@ -444,7 +444,7 @@
 
 <script setup lang="ts">
 import { useMediaQuery } from '@vueuse/core'
-import { ArrowLeft, Eye, EyeOff, Play } from '~/utils/icons'
+import { ArrowLeft, Eye, EyeOff, Play } from 'lucide-vue-next'
 import { seedDemoWorkspaceIfNeeded } from '~/utils/demoSeed'
 import {
   getBackendFetchOptions,

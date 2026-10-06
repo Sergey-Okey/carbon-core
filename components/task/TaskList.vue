@@ -110,7 +110,7 @@
 </template>
 
 <script setup lang="ts">
-import { Plus, Info, ChevronDown } from '~/utils/icons'
+import { Plus, Info, ChevronDown } from 'lucide-vue-next'
 import type { Task, TaskFormData, TaskType } from '~/types/task.types'
 
 const HABITS_COLLAPSE_KEY = 'cof-habits-collapsed'

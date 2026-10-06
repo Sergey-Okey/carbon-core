@@ -367,7 +367,7 @@ import {
   Trophy,
   UserCircle2,
   Zap,
-} from '~/utils/icons'
+} from 'lucide-vue-next'
 import { accessAwareStorage } from '~/utils/accessStorage'
 import { mergeActivityCounts } from '~/utils/analyticsMath'
 import { upgradeAvatarUrl } from '~/utils/avatarUrl'

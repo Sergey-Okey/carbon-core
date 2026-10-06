@@ -64,8 +64,8 @@ PostgreSQL (аккаунты, подписки, синхронизация).
 `desktop`, `tablet`, `mobile`, `narrow`, `hide-scrollbar`, `neon-wait-edge`.
 
 **Компоненты** — `components/base/GlassCard.vue`, всё в `components/ui/` и
-`components/base/`. Иконки только Tabler (`@tabler/icons-vue`) через общий
-mapping `utils/icons.ts`; напрямую в компоненты их не импортировать.
+`components/base/`. Иконки только Phosphor (`@phosphor-icons/vue`) и Lucide
+(`lucide-vue-next`).
 
 ## Чего делать нельзя
 

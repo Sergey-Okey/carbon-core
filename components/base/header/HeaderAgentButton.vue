@@ -24,7 +24,7 @@
 </template>
 
 <script setup lang="ts">
-import { Sparkles } from '~/utils/icons'
+import { Sparkles } from 'lucide-vue-next'
 
 defineProps<{
   expanded?: boolean

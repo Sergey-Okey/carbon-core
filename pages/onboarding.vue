@@ -479,7 +479,7 @@ import {
   Shield,
   Target,
   Upload,
-} from '~/utils/icons'
+} from 'lucide-vue-next'
 
 definePageMeta({
   layout: false,

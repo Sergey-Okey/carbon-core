@@ -80,7 +80,7 @@
 </template>
 
 <script setup lang="ts">
-import { Bold, Italic, List, ListOrdered, ListTodo } from '~/utils/icons'
+import { Bold, Italic, List, ListOrdered, ListTodo } from 'lucide-vue-next'
 import { htmlToNote, noteIsEmpty, noteToHtml } from '~/utils/noteMarkup'
 
 const props = withDefaults(

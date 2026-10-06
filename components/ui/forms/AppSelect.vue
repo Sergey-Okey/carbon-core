@@ -69,7 +69,7 @@
 </template>
 
 <script setup lang="ts">
-import { ChevronDown } from '~/utils/icons'
+import { ChevronDown } from 'lucide-vue-next'
 import type { AppSelectOption } from '~/types/ui.types'
 
 const props = withDefaults(

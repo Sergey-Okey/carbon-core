@@ -106,7 +106,7 @@
 </template>
 
 <script setup lang="ts">
-import { ChevronDown, Plus } from '~/utils/icons'
+import { ChevronDown, Plus } from 'lucide-vue-next'
 import type { Task, TaskType } from '~/types/task.types'
 import { isArchivedTask } from '~/utils/taskArchive'
 

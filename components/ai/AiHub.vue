@@ -60,7 +60,7 @@ import {
   ListTodo,
   Repeat,
   Sparkles,
-} from '~/utils/icons'
+} from 'lucide-vue-next'
 
 const uiStore = useUIStore()
 const userStore = useUserStore()

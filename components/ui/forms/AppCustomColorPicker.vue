@@ -137,7 +137,7 @@
 </template>
 
 <script setup lang="ts">
-import { Bookmark, Pipette, X } from '~/utils/icons'
+import { Bookmark, Pipette, X } from 'lucide-vue-next'
 import { contrastInk } from '~/utils/contrastColor'
 import {
   readSavedColors,

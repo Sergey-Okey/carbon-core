@@ -292,7 +292,7 @@ import {
   Target,
   TrendingUp,
   Zap,
-} from '~/utils/icons'
+} from 'lucide-vue-next'
 import type { AnalyticsWidgetId } from '~/stores/ui.store'
 
 const uiStore = useUIStore()

@@ -44,7 +44,7 @@
 </template>
 
 <script setup lang="ts">
-import { Calendar, ChevronLeft, ChevronRight } from '~/utils/icons'
+import { Calendar, ChevronLeft, ChevronRight } from 'lucide-vue-next'
 
 const props = withDefaults(
   defineProps<{

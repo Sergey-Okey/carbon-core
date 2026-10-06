@@ -30,7 +30,7 @@ alwaysApply: false
 - Count-up: `utils/countUp.ts`, без отдельной либы.
 
 ## Иконки
-- Только Tabler через общий mapping `utils/icons.ts`. Не импортировать библиотеки иконок напрямую в компоненты.
+- Только Phosphor / Lucide. Не трогать набор.
 
 ## Запрещено
 - Vuetify / MUI вокруг виджета.

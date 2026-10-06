@@ -85,7 +85,7 @@
 </template>
 
 <script setup lang="ts">
-import { X } from '~/utils/icons'
+import { X } from 'lucide-vue-next'
 
 const tour = useGuidedTourStore()
 const cardRef = ref<HTMLElement | null>(null)

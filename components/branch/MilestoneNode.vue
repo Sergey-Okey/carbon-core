@@ -18,7 +18,7 @@
           <component
             :is="iconComponent"
             :size="18"
-            :stroke-width="iconWeight"
+            :weight="iconWeight"
           />
         </span>
         <div class="header-actions">
@@ -156,7 +156,7 @@ import type { Task } from '~/types/task.types'
 import { getLocalDateKey } from '~/utils/analyticsMath'
 import { boardIconComponent, boardIconWeight } from '~/utils/boardIcons'
 import { computeHabitStat, summarizeHabits } from '~/utils/habitStats'
-import { ChevronDown, Flame, PenSquare } from '~/utils/icons'
+import { ChevronDown, Flame, PenSquare } from 'lucide-vue-next'
 import { isArchivedTask, isHorizonTask } from '~/utils/taskArchive'
 
 const props = defineProps<{

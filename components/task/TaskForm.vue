@@ -188,7 +188,7 @@
 </template>
 
 <script setup lang="ts">
-import { X, Plus } from '~/utils/icons'
+import { X, Plus } from 'lucide-vue-next'
 import type { AppSelectOption } from '~/types/ui.types'
 import type { BranchId } from '~/types/branch.types'
 import type { Task, TaskFormData, TaskTag, TaskType } from '~/types/task.types'

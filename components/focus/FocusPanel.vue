@@ -252,7 +252,7 @@
                 <component
                   :is="row.icon"
                   :size="16"
-                  :stroke-width="row.custom ? 2.5 : 2"
+                  :weight="row.custom ? 'bold' : undefined"
                 />
               </span>
               <strong>{{ row.label }}</strong>
@@ -307,7 +307,7 @@ import {
     Target,
     Timer,
     Trash2,
-} from '~/utils/icons'
+} from 'lucide-vue-next'
 import { isArchivedTask } from '~/utils/taskArchive'
 
 type ModeIconKey = string

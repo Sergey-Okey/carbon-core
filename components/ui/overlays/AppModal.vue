@@ -53,7 +53,7 @@
 </template>
 
 <script setup lang="ts">
-import { X } from '~/utils/icons'
+import { X } from 'lucide-vue-next'
 
 const props = withDefaults(
   defineProps<{

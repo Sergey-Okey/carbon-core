@@ -65,7 +65,7 @@
 </template>
 
 <script setup lang="ts">
-import { Check, Pencil, Plus, Tags, Trash2, X } from '~/utils/icons'
+import { Check, Pencil, Plus, Tags, Trash2, X } from 'lucide-vue-next'
 import type { Tag } from '~/types/tag.types'
 
 const tagsStore = useTagsStore()

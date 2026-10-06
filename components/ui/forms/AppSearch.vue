@@ -82,7 +82,7 @@
 </template>
 
 <script setup lang="ts">
-import { Search, X } from '~/utils/icons'
+import { Search, X } from 'lucide-vue-next'
 
 export type AppSearchResult = {
   id: string

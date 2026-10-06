@@ -118,7 +118,7 @@
                     <component
                       :is="boardIconComponent(board.icon)"
                       :size="22"
-                      :stroke-width="boardIconWeight(board.id === activeBoardId)"
+                      :weight="boardIconWeight(board.id === activeBoardId)"
                     />
                   </span>
                   <span class="board-tile__copy">
@@ -422,7 +422,7 @@ import {
     Search,
     Share2,
     Users,
-} from '~/utils/icons'
+} from 'lucide-vue-next'
 
 const branchesStore = useBranchesStore()
 const uiStore = useUIStore()

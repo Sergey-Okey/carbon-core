@@ -11,7 +11,7 @@
 </template>
 
 <script setup lang="ts">
-import { Moon, Sun } from '~/utils/icons'
+import { Moon, Sun } from 'lucide-vue-next'
 
 const settingsStore = useSettingsStore()
 

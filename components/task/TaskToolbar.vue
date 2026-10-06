@@ -69,7 +69,7 @@
 </template>
 
 <script setup lang="ts">
-import { ChevronDown, ChevronUp, Search, Tags, X } from '~/utils/icons'
+import { ChevronDown, ChevronUp, Search, Tags, X } from 'lucide-vue-next'
 import type { AppSelectOption } from '~/types/ui.types'
 
 type TaskView = 'active' | 'all' | 'completed' | 'archive'

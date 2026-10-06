@@ -13,7 +13,7 @@
         <component
           :is="boardIconComponent(icon)"
           :size="20"
-          :stroke-width="boardIconWeight(modelValue === icon)"
+          :weight="boardIconWeight(modelValue === icon)"
         />
       </button>
     </div>
@@ -74,7 +74,7 @@
             <component
               :is="boardIconComponent(icon)"
               :size="20"
-              :stroke-width="boardIconWeight(modelValue === icon)"
+              :weight="boardIconWeight(modelValue === icon)"
             />
           </button>
         </div>
@@ -91,7 +91,7 @@ import {
     boardIconComponent,
     boardIconWeight,
 } from '~/utils/boardIcons';
-import { ChevronDown } from '~/utils/icons';
+import { ChevronDown } from 'lucide-vue-next';
 
 const props = defineProps<{
   modelValue: string

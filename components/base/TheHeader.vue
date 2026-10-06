@@ -119,7 +119,7 @@
 </template>
 
 <script setup lang="ts">
-import { ExternalLink, Pause, Play, RotateCcw, Target } from '~/utils/icons'
+import { ExternalLink, Pause, Play, RotateCcw, Target } from 'lucide-vue-next'
 import type { NavSection } from '~/stores/ui.store'
 import {
   completeFocusTimerIfDue,

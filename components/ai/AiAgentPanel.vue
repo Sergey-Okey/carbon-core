@@ -177,7 +177,7 @@
 </template>
 
 <script setup lang="ts">
-import { ArrowUp, Check, GitBranch, Layers3, Plus, Sparkles, X } from '~/utils/icons'
+import { ArrowUp, Check, GitBranch, Layers3, Plus, Sparkles, X } from 'lucide-vue-next'
 import type { AiEntityRef, AiMemoryEntry } from '~/types/ai.types'
 import { useAiAgent } from '~/composables/useAiAgent'
 import { linksFromQuotedTitles, stripPublicFallbackNotice } from '~/utils/ai/chat'

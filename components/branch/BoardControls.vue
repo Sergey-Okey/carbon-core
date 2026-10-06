@@ -232,7 +232,7 @@ import {
   FolderOutput,
   Copy,
   ClipboardPaste,
-} from '~/utils/icons'
+} from 'lucide-vue-next'
 import type { AppSearchResult } from '~/components/ui/forms/AppSearch.vue'
 import type { AppSelectOption } from '~/types/ui.types'
 
