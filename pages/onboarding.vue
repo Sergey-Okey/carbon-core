@@ -16,12 +16,7 @@
         <span class="logo">COF</span>
         <AppBadge size="sm" class="beta-badge">beta</AppBadge>
       </div>
-      <AppButton
-        size="sm"
-        variant="secondary"
-        class="skip-btn"
-        @click="finishOnboarding"
-      >
+      <AppButton size="sm" variant="secondary" class="skip-btn" @click="finishOnboarding">
         Пропустить
         <ChevronRight :size="16" />
       </AppButton>
@@ -30,13 +25,8 @@
     <nav class="deck-nav" aria-label="Главы онбординга">
       <ul class="nav-track">
         <li v-for="chapter in chapters" :key="chapter.id">
-          <button
-            type="button"
-            class="nav-chip"
-            :class="{ 'is-active': activeChapter === chapter.id }"
-            :aria-current="activeChapter === chapter.id ? 'true' : undefined"
-            @click="goToChapter(chapter.id)"
-          >
+          <button type="button" class="nav-chip" :class="{ 'is-active': activeChapter === chapter.id }"
+            :aria-current="activeChapter === chapter.id ? 'true' : undefined" @click="goToChapter(chapter.id)">
             <span class="nav-num">{{ chapter.num }}</span>
             <span class="nav-title">{{ chapter.title }}</span>
           </button>
@@ -47,16 +37,11 @@
     <div class="scroll-container" ref="scrollContainer" @scroll="handleScroll">
       <section id="step-1" class="section section--intro" data-chapter="intro">
         <div class="section-content intro-grid">
-          <div
-            v-motion
-            class="intro-lead"
-            :initial="{ opacity: 0, y: 24 }"
-            :visible-once="{
-              opacity: 1,
-              y: 0,
-              transition: { duration: 360, delay: 60 },
-            }"
-          >
+          <div v-motion class="intro-lead" :initial="{ opacity: 0, y: 24 }" :visible-once="{
+            opacity: 1,
+            y: 0,
+            transition: { duration: 360, delay: 60 },
+          }">
             <AppBadge variant="eyebrow" class="eyebrow">Core of Life</AppBadge>
             <h1 class="display-title">
               <span class="line">Управляйте</span>
@@ -68,16 +53,11 @@
             </p>
           </div>
 
-          <div
-            v-motion
-            class="intro-stats"
-            :initial="{ opacity: 0, y: 24 }"
-            :visible-once="{
-              opacity: 1,
-              y: 0,
-              transition: { duration: 360, delay: 140 },
-            }"
-          >
+          <div v-motion class="intro-stats" :initial="{ opacity: 0, y: 24 }" :visible-once="{
+            opacity: 1,
+            y: 0,
+            transition: { duration: 360, delay: 140 },
+          }">
             <div class="stat-panel">
               <span class="stat-value">3</span>
               <span class="stat-label">задачи на день</span>
@@ -88,16 +68,11 @@
             </div>
           </div>
 
-          <div
-            v-motion
-            class="intro-wide"
-            :initial="{ opacity: 0, y: 24 }"
-            :visible-once="{
-              opacity: 1,
-              y: 0,
-              transition: { duration: 360, delay: 220 },
-            }"
-          >
+          <div v-motion class="intro-wide" :initial="{ opacity: 0, y: 24 }" :visible-once="{
+            opacity: 1,
+            y: 0,
+            transition: { duration: 360, delay: 220 },
+          }">
             <div class="wide-head">
               <span class="wide-tag">Правило трёх</span>
               <span class="wide-meta">Фокус вместо списков</span>
@@ -112,16 +87,11 @@
 
       <section id="step-2" class="section section--split" data-chapter="philosophy">
         <div class="section-content split-grid">
-          <div
-            v-motion
-            class="split-lead"
-            :initial="{ opacity: 0, y: 24 }"
-            :visible-once="{
-              opacity: 1,
-              y: 0,
-              transition: { duration: 360 },
-            }"
-          >
+          <div v-motion class="split-lead" :initial="{ opacity: 0, y: 24 }" :visible-once="{
+            opacity: 1,
+            y: 0,
+            transition: { duration: 360 },
+          }">
             <AppBadge variant="eyebrow" class="eyebrow">01 — Философия</AppBadge>
             <h2 class="display-title">Три — число осознанности</h2>
             <p class="lead-text">
@@ -131,23 +101,12 @@
             </p>
           </div>
 
-          <div
-            v-motion
-            class="rule-grid"
-            :initial="{ opacity: 0, y: 24 }"
-            :visible-once="{
-              opacity: 1,
-              y: 0,
-              transition: { duration: 360, delay: 100 },
-            }"
-          >
-            <GlassCard
-              v-for="rule in rules"
-              :key="rule.label"
-              variant="surface"
-              no-padding
-              class="rule-panel"
-            >
+          <div v-motion class="rule-grid" :initial="{ opacity: 0, y: 24 }" :visible-once="{
+            opacity: 1,
+            y: 0,
+            transition: { duration: 360, delay: 100 },
+          }">
+            <GlassCard v-for="rule in rules" :key="rule.label" variant="surface" no-padding class="rule-panel">
               <div class="rule-inner">
                 <span class="rule-index">{{ rule.index }}</span>
                 <span class="rule-value">{{ rule.number }}</span>
@@ -160,16 +119,11 @@
 
       <section id="step-3" class="section section--split" data-chapter="progress">
         <div class="section-content split-grid split-grid--reverse">
-          <div
-            v-motion
-            class="split-lead"
-            :initial="{ opacity: 0, y: 24 }"
-            :visible-once="{
-              opacity: 1,
-              y: 0,
-              transition: { duration: 360 },
-            }"
-          >
+          <div v-motion class="split-lead" :initial="{ opacity: 0, y: 24 }" :visible-once="{
+            opacity: 1,
+            y: 0,
+            transition: { duration: 360 },
+          }">
             <AppBadge variant="eyebrow" class="eyebrow">02 — Прогресс</AppBadge>
             <h2 class="display-title">Видеть путь</h2>
             <p class="lead-text">
@@ -179,24 +133,13 @@
             </p>
           </div>
 
-          <div
-            v-motion
-            class="feature-grid"
-            :initial="{ opacity: 0, y: 24 }"
-            :visible-once="{
-              opacity: 1,
-              y: 0,
-              transition: { duration: 360, delay: 100 },
-            }"
-          >
-            <GlassCard
-              v-for="feature in features"
-              :key="feature.title"
-              variant="surface"
-              no-padding
-              class="feature-panel"
-              :class="{ 'feature-panel--accent': feature.accent }"
-            >
+          <div v-motion class="feature-grid" :initial="{ opacity: 0, y: 24 }" :visible-once="{
+            opacity: 1,
+            y: 0,
+            transition: { duration: 360, delay: 100 },
+          }">
+            <GlassCard v-for="feature in features" :key="feature.title" variant="surface" no-padding
+              class="feature-panel" :class="{ 'feature-panel--accent': feature.accent }">
               <div class="feature-inner">
                 <span class="feature-icon">
                   <component :is="feature.icon" :size="24" />
@@ -211,16 +154,11 @@
 
       <section id="step-4" class="section section--split" data-chapter="tools">
         <div class="section-content split-grid">
-          <div
-            v-motion
-            class="split-lead"
-            :initial="{ opacity: 0, y: 24 }"
-            :visible-once="{
-              opacity: 1,
-              y: 0,
-              transition: { duration: 360 },
-            }"
-          >
+          <div v-motion class="split-lead" :initial="{ opacity: 0, y: 24 }" :visible-once="{
+            opacity: 1,
+            y: 0,
+            transition: { duration: 360 },
+          }">
             <AppBadge variant="eyebrow" class="eyebrow">03 — Инструменты</AppBadge>
             <h2 class="display-title">Всё, что нужно</h2>
             <p class="lead-text">
@@ -229,24 +167,13 @@
             </p>
           </div>
 
-          <div
-            v-motion
-            class="tool-grid"
-            :initial="{ opacity: 0, y: 24 }"
-            :visible-once="{
-              opacity: 1,
-              y: 0,
-              transition: { duration: 360, delay: 100 },
-            }"
-          >
-            <GlassCard
-              v-for="tool in tools"
-              :key="tool.title"
-              variant="surface"
-              no-padding
-              class="tool-panel"
-              :class="{ 'tool-panel--accent': tool.accent }"
-            >
+          <div v-motion class="tool-grid" :initial="{ opacity: 0, y: 24 }" :visible-once="{
+            opacity: 1,
+            y: 0,
+            transition: { duration: 360, delay: 100 },
+          }">
+            <GlassCard v-for="tool in tools" :key="tool.title" variant="surface" no-padding class="tool-panel"
+              :class="{ 'tool-panel--accent': tool.accent }">
               <div class="tool-inner">
                 <span class="tool-icon">
                   <component :is="tool.icon" :size="28" />
@@ -261,16 +188,11 @@
 
       <section id="step-5" class="section section--split" data-chapter="data">
         <div class="section-content split-grid split-grid--reverse">
-          <div
-            v-motion
-            class="split-lead"
-            :initial="{ opacity: 0, y: 24 }"
-            :visible-once="{
-              opacity: 1,
-              y: 0,
-              transition: { duration: 360 },
-            }"
-          >
+          <div v-motion class="split-lead" :initial="{ opacity: 0, y: 24 }" :visible-once="{
+            opacity: 1,
+            y: 0,
+            transition: { duration: 360 },
+          }">
             <AppBadge variant="eyebrow" class="eyebrow">04 — Данные</AppBadge>
             <h2 class="display-title">Только ваши</h2>
             <p class="lead-text">
@@ -280,24 +202,13 @@
             </p>
           </div>
 
-          <div
-            v-motion
-            class="data-grid"
-            :initial="{ opacity: 0, y: 24 }"
-            :visible-once="{
-              opacity: 1,
-              y: 0,
-              transition: { duration: 360, delay: 100 },
-            }"
-          >
-            <GlassCard
-              v-for="item in dataItems"
-              :key="item.title"
-              variant="surface"
-              no-padding
-              class="data-panel"
-              :class="{ 'data-panel--accent': item.accent }"
-            >
+          <div v-motion class="data-grid" :initial="{ opacity: 0, y: 24 }" :visible-once="{
+            opacity: 1,
+            y: 0,
+            transition: { duration: 360, delay: 100 },
+          }">
+            <GlassCard v-for="item in dataItems" :key="item.title" variant="surface" no-padding class="data-panel"
+              :class="{ 'data-panel--accent': item.accent }">
               <div class="data-inner">
                 <span class="data-icon">
                   <component :is="item.icon" :size="20" />
@@ -312,16 +223,11 @@
 
       <section id="step-6" class="section section--about" data-chapter="about">
         <div class="section-content">
-          <div
-            v-motion
-            class="about-head"
-            :initial="{ opacity: 0, y: 24 }"
-            :visible-once="{
-              opacity: 1,
-              y: 0,
-              transition: { duration: 360 },
-            }"
-          >
+          <div v-motion class="about-head" :initial="{ opacity: 0, y: 24 }" :visible-once="{
+            opacity: 1,
+            y: 0,
+            transition: { duration: 360 },
+          }">
             <AppBadge variant="eyebrow" class="eyebrow">05 — О проекте</AppBadge>
             <h2 class="display-title">Независимая разработка</h2>
             <p class="lead-text about-text">
@@ -335,27 +241,16 @@
             </p>
           </div>
 
-          <GlassCard
-            v-motion
-            variant="surface"
-            no-padding
-            class="about-panel"
-            :initial="{ opacity: 0, y: 24 }"
+          <GlassCard v-motion variant="surface" no-padding class="about-panel" :initial="{ opacity: 0, y: 24 }"
             :visible-once="{
               opacity: 1,
               y: 0,
               transition: { duration: 360, delay: 120 },
-            }"
-          >
+            }">
             <div class="about-inner">
               <div class="donation-wrapper">
-                <AppButton
-                  variant="secondary"
-                  size="md"
-                  class="donation-btn"
-                  :aria-expanded="showDonation"
-                  @click="showDonation = !showDonation"
-                >
+                <AppButton variant="secondary" size="md" class="donation-btn" :aria-expanded="showDonation"
+                  @click="showDonation = !showDonation">
                   <Heart :size="18" />
                   Поддержать проект
                   <ChevronRight :size="16" class="chevron" />
@@ -365,9 +260,7 @@
                   <div class="donation-options">
                     <div class="wallet-info">
                       <span class="network-badge">TRC-20 (USDT)</span>
-                      <code class="wallet-code"
-                        >TXjoHFudFFQT6hXSqb55xz5W2KQUAAbnF8</code
-                      >
+                      <code class="wallet-code">TXjoHFudFFQT6hXSqb55xz5W2KQUAAbnF8</code>
                       <p class="donation-hint">
                         Нажмите на адрес, чтобы скопировать
                       </p>
@@ -380,12 +273,8 @@
                       <p>
                         Поддержать разработку банковской картой или через СБП.
                       </p>
-                      <a
-                        class="cloudtips-link"
-                        href="https://pay.cloudtips.ru/p/f36fd8ac"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
+                      <a class="cloudtips-link" href="https://pay.cloudtips.ru/p/f36fd8ac" target="_blank"
+                        rel="noopener noreferrer">
                         Перейти к переводу
                         <ArrowRight :size="16" />
                       </a>
@@ -395,19 +284,11 @@
               </div>
 
               <div class="contacts">
-                <a
-                  href="https://t.me/borisov_1"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
+                <a href="https://t.me/borisov_1" target="_blank" rel="noopener noreferrer">
                   <Send :size="16" />
                   <span>Telegram</span>
                 </a>
-                <a
-                  href="https://www.instagram.com/borisov.volkov/"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
+                <a href="https://www.instagram.com/borisov.volkov/" target="_blank" rel="noopener noreferrer">
                   <Instagram :size="16" />
                   <span>Instagram</span>
                 </a>
@@ -422,27 +303,17 @@
       </section>
 
       <section id="step-7" class="section section--start">
-        <div
-          v-motion
-          class="section-content start-content"
-          :initial="{ opacity: 0, y: 24 }"
-          :visible-once="{
-            opacity: 1,
-            y: 0,
-            transition: { duration: 360 },
-          }"
-        >
+        <div v-motion class="section-content start-content" :initial="{ opacity: 0, y: 24 }" :visible-once="{
+          opacity: 1,
+          y: 0,
+          transition: { duration: 360 },
+        }">
           <h2 class="display-title display-title--center">Начните сегодня</h2>
           <p class="start-text">
             Создайте три задачи и почувствуйте, как фокус меняет всё.
           </p>
 
-          <AppButton
-            variant="primary"
-            size="md"
-            class="start-button"
-            @click="finishOnboarding"
-          >
+          <AppButton variant="primary" size="md" class="start-button" @click="finishOnboarding">
             Открыть COF
             <ArrowRight :size="20" />
           </AppButton>
@@ -734,10 +605,8 @@ onUnmounted(() => {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  padding-block: calc(env(safe-area-inset-top, 0px) + var(--panel-padding))
-    var(--space-3);
-  padding-inline: max(var(--space-5), env(safe-area-inset-left, 0px))
-    max(var(--space-5), env(safe-area-inset-right, 0px));
+  padding-block: calc(env(safe-area-inset-top, 0px) + var(--panel-padding)) var(--space-3);
+  padding-inline: max(var(--space-5), env(safe-area-inset-left, 0px)) max(var(--space-5), env(safe-area-inset-right, 0px));
 }
 
 .deck-brand {
@@ -766,8 +635,7 @@ onUnmounted(() => {
 .deck-nav {
   position: relative;
   z-index: 10;
-  padding-inline: max(var(--space-5), env(safe-area-inset-left, 0px))
-    max(var(--space-5), env(safe-area-inset-right, 0px));
+  padding-inline: max(var(--space-5), env(safe-area-inset-left, 0px)) max(var(--space-5), env(safe-area-inset-right, 0px));
 }
 
 .nav-track {
@@ -1119,6 +987,7 @@ onUnmounted(() => {
 .feature-panel--accent,
 .tool-panel--accent,
 .data-panel--accent {
+
   .feature-inner,
   .tool-inner,
   .data-inner {
@@ -1148,7 +1017,7 @@ onUnmounted(() => {
   margin-bottom: var(--space-6);
 }
 
-.about-text + .about-text {
+.about-text+.about-text {
   margin-top: var(--space-3);
 }
 
@@ -1363,10 +1232,10 @@ onUnmounted(() => {
 /* Tablet */
 
 @include tablet {
+
   .deck-header,
   .deck-nav {
-    padding-inline: max(var(--space-6), env(safe-area-inset-left, 0px))
-      max(var(--space-6), env(safe-area-inset-right, 0px));
+    padding-inline: max(var(--space-6), env(safe-area-inset-left, 0px)) max(var(--space-6), env(safe-area-inset-right, 0px));
   }
 
   .section {
@@ -1402,13 +1271,11 @@ onUnmounted(() => {
   }
 
   .deck-header {
-    padding-inline: max(var(--space-4), env(safe-area-inset-left, 0px))
-      max(var(--space-4), env(safe-area-inset-right, 0px));
+    padding-inline: max(var(--space-4), env(safe-area-inset-left, 0px)) max(var(--space-4), env(safe-area-inset-right, 0px));
   }
 
   .deck-nav {
-    padding-inline: max(var(--space-4), env(safe-area-inset-left, 0px))
-      max(var(--space-4), env(safe-area-inset-right, 0px));
+    padding-inline: max(var(--space-4), env(safe-area-inset-left, 0px)) max(var(--space-4), env(safe-area-inset-right, 0px));
   }
 
   .logo {
