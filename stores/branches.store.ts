@@ -1087,18 +1087,35 @@ export const useBranchesStore = defineStore(
 
     function updateBranchPosition(
       branchId: string,
-      position: { x: number; y: number }
+      position: { x: number; y: number },
+      manual = false
     ) {
       const branch = branches.value.find((item) => item.id === branchId)
-      if (branch) branch.position = position
+      if (branch) {
+        branch.position = position
+        if (manual) branch.isManualPosition = true
+      }
     }
 
     function updateMilestonePosition(
       milestoneId: string,
-      position: { x: number; y: number }
+      position: { x: number; y: number },
+      manual = false
     ) {
       const milestone = findMilestone(milestoneId)
-      if (milestone) milestone.position = position
+      if (milestone) {
+        milestone.position = position
+        if (manual) milestone.isManualPosition = true
+      }
+    }
+
+    function resetManualPositions() {
+      branches.value.forEach((branch) => {
+        branch.isManualPosition = false
+        branch.milestones.forEach((milestone) => {
+          milestone.isManualPosition = false
+        })
+      })
     }
 
     function deleteBranch(branchId: string) {
@@ -1629,6 +1646,7 @@ export const useBranchesStore = defineStore(
       updateBranch,
       updateBranchPosition,
       updateMilestonePosition,
+      resetManualPositions,
       getBranchTaskIds,
       getActiveBoardTaskIds,
       linkTaskToActiveBoard,

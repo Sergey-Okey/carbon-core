@@ -14,6 +14,7 @@ export interface Milestone {
   sourceTaskIds?: string[]
   position: { x: number; y: number }
   achieved?: boolean
+  isManualPosition?: boolean
 }
 
 export interface Branch {
@@ -29,6 +30,7 @@ export interface Branch {
   order: number
   position?: { x: number; y: number }
   detached?: boolean
+  isManualPosition?: boolean
 }
 
 /** One canvas among up to MAX_BOARDS local boards. */

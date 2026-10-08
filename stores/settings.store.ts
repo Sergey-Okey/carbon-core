@@ -69,6 +69,9 @@ export const useSettingsStore = defineStore(
     const boardLayoutDensity = ref<'compact' | 'normal' | 'wide'>('compact')
     const boardColumns = ref<number>(4)
     const boardShowNodeTypes = ref<boolean>(true)
+    const boardLayoutDensityMobile = ref<'compact' | 'normal' | 'wide'>('compact')
+    const boardColumnsMobile = ref<number>(2)
+    const boardAutoMobileLayout = ref<boolean>(true)
 
     const ready = ref(false)
 
@@ -126,12 +129,19 @@ export const useSettingsStore = defineStore(
       applyTheme(resolved)
     }
 
-    function setThemeSchedule(lightFrom: string, darkFrom: string) {
+function setThemeSchedule(lightFrom: string, darkFrom: string) {
       lightThemeFrom.value = lightFrom
       darkThemeFrom.value = darkFrom
       if (themeMode.value === 'schedule') setThemeMode('schedule')
     }
-
+    function setLightThemeFrom(val: string) {
+      lightThemeFrom.value = val
+      if (themeMode.value === 'schedule') setThemeMode('schedule')
+    }
+    function setDarkThemeFrom(val: string) {
+      darkThemeFrom.value = val
+      if (themeMode.value === 'schedule') setThemeMode('schedule')
+    }
     function applyAccentColor(color: string) {
       if (import.meta.client) {
         const finalColor = resolveAccentColor(color, isLight())
@@ -241,6 +251,15 @@ export const useSettingsStore = defineStore(
     function setBoardShowNodeTypes(val: boolean) {
       boardShowNodeTypes.value = val
     }
+    function setBoardLayoutDensityMobile(val: 'compact' | 'normal' | 'wide') {
+      boardLayoutDensityMobile.value = val
+    }
+    function setBoardColumnsMobile(val: number) {
+      boardColumnsMobile.value = Math.min(4, Math.max(1, Math.round(val)))
+    }
+    function setBoardAutoMobileLayout(val: boolean) {
+      boardAutoMobileLayout.value = val
+    }
 
     function applyUiPreferences() {
       if (!import.meta.client) return
@@ -277,6 +296,24 @@ export const useSettingsStore = defineStore(
         if (['soft', 'normal', 'contrast'].includes(saved.backgroundIntensity)) {
           backgroundIntensity.value = saved.backgroundIntensity
         }
+        if (saved.boardLayoutDensity === 'compact' || saved.boardLayoutDensity === 'normal' || saved.boardLayoutDensity === 'wide') {
+          boardLayoutDensity.value = saved.boardLayoutDensity
+        }
+        if (typeof saved.boardColumns === 'number') {
+          boardColumns.value = Math.min(5, Math.max(3, Math.round(saved.boardColumns)))
+        }
+        if (typeof saved.boardShowNodeTypes === 'boolean') {
+          boardShowNodeTypes.value = saved.boardShowNodeTypes
+        }
+        if (saved.boardLayoutDensityMobile === 'compact' || saved.boardLayoutDensityMobile === 'normal' || saved.boardLayoutDensityMobile === 'wide') {
+          boardLayoutDensityMobile.value = saved.boardLayoutDensityMobile
+        }
+        if (typeof saved.boardColumnsMobile === 'number') {
+          boardColumnsMobile.value = Math.min(4, Math.max(1, Math.round(saved.boardColumnsMobile)))
+        }
+        if (typeof saved.boardAutoMobileLayout === 'boolean') {
+          boardAutoMobileLayout.value = saved.boardAutoMobileLayout
+        }
       } catch (error) {
         console.error('Failed to restore settings', error)
       }
@@ -304,7 +341,7 @@ export const useSettingsStore = defineStore(
 
     init()
 
-    return {
+return {
       theme,
       themeMode,
       lightThemeFrom,
@@ -331,10 +368,15 @@ export const useSettingsStore = defineStore(
       boardLayoutDensity,
       boardColumns,
       boardShowNodeTypes,
+      boardLayoutDensityMobile,
+      boardColumnsMobile,
+      boardAutoMobileLayout,
       ready,
       setTheme,
       setThemeMode,
       setThemeSchedule,
+      setLightThemeFrom,
+      setDarkThemeFrom,
       setAccentColor,
       setAnimationsEnabled,
       setAnimationSpeed,
@@ -357,6 +399,9 @@ export const useSettingsStore = defineStore(
       setBoardLayoutDensity,
       setBoardColumns,
       setBoardShowNodeTypes,
+      setBoardLayoutDensityMobile,
+      setBoardColumnsMobile,
+      setBoardAutoMobileLayout,
       applyRuntimeSettings,
     }
   },

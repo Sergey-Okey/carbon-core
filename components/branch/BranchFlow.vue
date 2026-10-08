@@ -866,11 +866,12 @@ async function deleteSelectedMilestone() {
 function alignLayout() {
   if (branchesStore.branches.length === 0) return
 
+  const layoutDensity = settingsStore.boardLayoutDensity as 'compact' | 'normal' | 'wide'
   const density = {
     compact: { branchGapY: 132 },
     normal: { branchGapY: 160 },
     wide: { branchGapY: 196 },
-  }[settingsStore.boardLayoutDensity]
+  }[layoutDensity]
   const cols = settingsStore.boardColumns
   const milestoneGapX = Math.max(28, connectionSpacing.value - 8)
   const branchGapX = Math.max(connectionSpacing.value * 2.6, 300)
@@ -908,11 +909,12 @@ function alignLayoutSmart() {
 
   layoutVariant.value = (layoutVariant.value + 1) % 5
   const variant = layoutVariant.value
+  const layoutDensity = settingsStore.boardLayoutDensity as 'compact' | 'normal' | 'wide'
   const density = {
     compact: { nodeSep: 28, rankSep: 72, componentGap: 40 },
     normal: { nodeSep: 40, rankSep: 96, componentGap: 48 },
     wide: { nodeSep: 56, rankSep: 128, componentGap: 64 },
-  }[settingsStore.boardLayoutDensity]
+  }[layoutDensity]
   const variants = [
     { direction: 'LR' as const, packMode: 'grid' as const, nodeSep: density.nodeSep, rankSep: density.rankSep, componentGap: density.componentGap, label: 'сетка слева направо' },
     { direction: 'TB' as const, packMode: 'column' as const, nodeSep: density.nodeSep, rankSep: density.rankSep, componentGap: density.componentGap, label: 'дерево сверху вниз' },
@@ -924,6 +926,18 @@ function alignLayoutSmart() {
 
   isAutoLayoutAnimating.value = true
   syncNodesAndEdges()
+
+  // Collect manually positioned nodes to preserve
+  const preserveNodes = new Set<string>()
+  nodes.value.forEach((node) => {
+    if (node.type === 'milestone-node' && node.data?.milestone?.isManualPosition) {
+      preserveNodes.add(node.id)
+    }
+    if (node.type === 'branch-node') {
+      const branch = branchesStore.branches.find((b) => b.id === node.id)
+      if (branch?.isManualPosition) preserveNodes.add(node.id)
+    }
+  })
 
   const nodeIds = new Set(nodes.value.map((node) => node.id))
   const layoutEdges = branchesStore.edges.filter(
@@ -945,6 +959,7 @@ function alignLayoutSmart() {
       edgeGap: selectedVariant.rankSep,
       componentGap: selectedVariant.componentGap,
       packMode: selectedVariant.packMode,
+      preserveNodes,
     }
   )
 
@@ -1453,10 +1468,10 @@ let isNodeDragging = false
 function applyDraggedPositions(moved: Node[]) {
   for (const item of moved) {
     if (item.type === 'branch-node') {
-      branchesStore.updateBranchPosition(item.id, item.position)
+      branchesStore.updateBranchPosition(item.id, item.position, true)
     }
     if (item.type === 'milestone-node') {
-      branchesStore.updateMilestonePosition(item.id, item.position)
+      branchesStore.updateMilestonePosition(item.id, item.position, true)
     }
   }
 }

@@ -14,6 +14,7 @@ type LayoutOptions = {
   marginY?: number
   snapGrid?: number
   packMode?: 'grid' | 'column' | 'row' | 'staggered' | 'tree'
+  preserveNodes?: Set<string>
 }
 
 export type NetworkLayoutResult = {
@@ -367,6 +368,7 @@ export function useAutoLayout() {
     const componentGap = options.componentGap || 48
     const marginX = options.marginX || 16
     const marginY = options.marginY || 16
+    const preserveNodes = options.preserveNodes || new Set()
     const flow = flowFromDirection(direction)
 
     const layoutedNodes = nodes.map((node) => ({
@@ -377,6 +379,13 @@ export function useAutoLayout() {
     const validEdges = edges.filter(
       (edge) => edge.source !== edge.target && byId.has(edge.source) && byId.has(edge.target)
     )
+
+    // Store original positions of preserved nodes
+    const preservedPositions = new Map<string, { x: number; y: number }>()
+    preserveNodes.forEach((id) => {
+      const node = byId.get(id)
+      if (node) preservedPositions.set(id, { ...node.position })
+    })
 
     const networks = collectBranchNetworks(layoutedNodes, validEdges)
 
@@ -393,6 +402,12 @@ export function useAutoLayout() {
       snapGrid,
       options.packMode
     )
+
+    // Restore preserved node positions
+    preservedPositions.forEach((pos, id) => {
+      const node = byId.get(id)
+      if (node) node.position = pos
+    })
 
     const { sourceSide, targetSide } = forcedFlowPorts(flow)
     const syncedEdges = validEdges.map((edge) => ({

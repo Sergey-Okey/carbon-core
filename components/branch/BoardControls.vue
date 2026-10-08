@@ -3,139 +3,80 @@
     <div class="board-controls-shell">
       <div class="board-controls-surface">
         <div class="board-controls">
-          <AppSearch
-            class="board-search"
-            :model-value="searchQuery"
-            :results="searchResults"
-            :active-id="searchActiveId"
-            variant="compact"
-            size="sm"
-            placeholder="Поиск"
-            aria-label="Поиск на доске"
+          <AppSearch class="board-search" :model-value="searchQuery" :results="searchResults"
+            :active-id="searchActiveId" variant="compact" size="sm" placeholder="Поиск" aria-label="Поиск на доске"
             @update:model-value="emit('update:searchQuery', $event)"
-            @update:active-id="emit('update:searchActiveId', $event)"
-            @select="emit('select-search', $event)"
-            @enter="emit('search-next')"
-            @clear="onClear"
-          />
+            @update:active-id="emit('update:searchActiveId', $event)" @select="emit('select-search', $event)"
+            @enter="emit('search-next')" @clear="onClear" />
           <div class="divider"></div>
 
-          <button
-            data-tooltip="Сбросить вид"
-            data-tooltip-position="top"
-            @click="$emit('fit-view')"
-            aria-label="Сбросить вид"
-          >
+          <button data-tooltip="Сбросить вид" data-tooltip-position="top" @click="$emit('fit-view')"
+            aria-label="Сбросить вид">
             <Maximize :size="18" />
           </button>
-          <button
-            :data-tooltip="layoutTooltip || 'Выровнять доску'"
-            data-tooltip-position="top"
-            @click="$emit('align-layout')"
-            :aria-label="layoutTooltip || 'Выровнять доску'"
-          >
+          <button :data-tooltip="layoutTooltip || 'Выровнять доску'" data-tooltip-position="top"
+            @click="$emit('align-layout')" :aria-label="layoutTooltip || 'Выровнять доску'">
             <LayoutGrid :size="18" />
           </button>
           <div class="divider"></div>
 
-          <button
-            :data-tooltip="branchTooltip"
-            data-tooltip-position="top"
-            @click="$emit('add-branch')"
-            :aria-label="branchTooltip"
-            data-tour="board-add-branch"
-            :disabled="!canAddBranch"
-          >
+          <button :data-tooltip="branchTooltip" data-tooltip-position="top" @click="$emit('add-branch')"
+            :aria-label="branchTooltip" data-tour="board-add-branch" :disabled="!canAddBranch">
             <Plus :size="18" />
           </button>
-          <button
-            :data-tooltip="milestoneTooltip"
-            data-tooltip-position="top"
-            @click="$emit('place-milestone')"
-            :aria-label="milestoneTooltip"
-            data-tour="board-add-milestone"
-            :disabled="!canAddMilestone"
-          >
+          <button :data-tooltip="milestoneTooltip" data-tooltip-position="top" @click="$emit('place-milestone')"
+            :aria-label="milestoneTooltip" data-tour="board-add-milestone" :disabled="!canAddMilestone">
             <PlusCircle :size="18" />
           </button>
 
           <!-- Collapsible secondary actions -->
-          <div class="board-controls__overflow" :class="{ open: overflowOpen }">
-            <div class="divider"></div>
+          <div class="board-controls__overflow-anchor">
+            <Transition name="board-controls-overflow">
+              <div v-if="overflowOpen" class="board-controls__overflow">
+                <div class="divider"></div>
 
-            <button
-              v-if="hasSelection"
-              :data-tooltip="deleteTooltip"
-              data-tooltip-position="top"
-              :disabled="!hasSelection"
-              @click="$emit('delete-selected')"
-              :aria-label="deleteTooltip"
-              class="delete-btn"
-            >
-              <Unlink2 v-if="selectionType === 'edge'" :size="18" />
-              <Trash2 v-else :size="18" />
-            </button>
+                <button v-if="hasSelection" :data-tooltip="deleteTooltip" data-tooltip-position="top"
+                  :disabled="!hasSelection" @click="$emit('delete-selected')" :aria-label="deleteTooltip"
+                  class="delete-btn">
+                  <Unlink2 v-if="selectionType === 'edge'" :size="18" />
+                  <Trash2 v-else :size="18" />
+                </button>
 
-            <button
-              :data-tooltip="'Копировать (Ctrl+C)'"
-              data-tooltip-position="top"
-              @click="$emit('copy')"
-              :disabled="!hasSelection"
-              aria-label="Копировать"
-            >
-              <Copy :size="18" />
-            </button>
+                <button :data-tooltip="'Копировать (Ctrl+C)'" data-tooltip-position="top" @click="$emit('copy')"
+                  :disabled="!hasSelection" aria-label="Копировать">
+                  <Copy :size="18" />
+                </button>
 
-            <button
-              :data-tooltip="'Вставить (Ctrl+V)'"
-              data-tooltip-position="top"
-              @click="$emit('paste')"
-              :disabled="!hasClipboard"
-              aria-label="Вставить"
-            >
-              <ClipboardPaste :size="18" />
-            </button>
+                <button :data-tooltip="'Вставить (Ctrl+V)'" data-tooltip-position="top" @click="$emit('paste')"
+                  :disabled="!hasClipboard" aria-label="Вставить">
+                  <ClipboardPaste :size="18" />
+                </button>
 
-            <button
-              :data-tooltip="'Отменить (Ctrl+Z)'"
-              data-tooltip-position="top"
-              @click="$emit('undo')"
-              :disabled="!canUndo"
-              aria-label="Отменить"
-            >
-              <RotateCcw :size="18" />
-            </button>
+                <button :data-tooltip="'Отменить (Ctrl+Z)'" data-tooltip-position="top" @click="$emit('undo')"
+                  :disabled="!canUndo" aria-label="Отменить">
+                  <RotateCcw :size="18" />
+                </button>
 
-            <button
-              :data-tooltip="'Повторить (Ctrl+Y)'"
-              data-tooltip-position="top"
-              @click="$emit('redo')"
-              :disabled="!canRedo"
-              aria-label="Повторить"
-            >
-              <RotateCw :size="18" />
-            </button>
+                <button :data-tooltip="'Повторить (Ctrl+Y)'" data-tooltip-position="top" @click="$emit('redo')"
+                  :disabled="!canRedo" aria-label="Повторить">
+                  <RotateCw :size="18" />
+                </button>
 
-            <button
-              :data-tooltip="'Экспорт в PNG'"
-              data-tooltip-position="top"
-              @click="$emit('export-png')"
-              aria-label="Экспорт в PNG"
-            >
-              <ImageDown :size="18" />
+                <button :data-tooltip="'Экспорт в PNG'" data-tooltip-position="top" @click="$emit('export-png')"
+                  aria-label="Экспорт в PNG">
+                  <ImageDown :size="18" />
+                </button>
+              </div>
+            </Transition>
+
+            <!-- Overflow toggle button -->
+            <button class="overflow-toggle" @click="overflowOpen = !overflowOpen"
+              :aria-label="overflowOpen ? 'Скрыть доп. действия' : 'Показать доп. действия'"
+              :data-tooltip="overflowOpen ? 'Скрыть доп. действия' : 'Показать доп. действия'"
+              data-tooltip-position="top">
+              <ChevronDown :size="16" :class="{ rotated: overflowOpen }" />
             </button>
           </div>
-
-          <!-- Overflow toggle button -->
-          <button
-            class="overflow-toggle"
-            @click="overflowOpen = !overflowOpen"
-            :aria-label="overflowOpen ? 'Скрыть доп. действия' : 'Показать доп. действия'"
-            :data-tooltip="overflowOpen ? 'Скрыть доп. действия' : 'Показать доп. действия'"
-            data-tooltip-position="top"
-          >
-            <ChevronDown :size="16" :class="{ rotated: overflowOpen }" />
-          </button>
         </div>
       </div>
     </div>
@@ -143,23 +84,23 @@
 </template>
 
 <script setup lang="ts">
-import { Panel } from '@vue-flow/core'
+import { Panel } from '@vue-flow/core';
 import {
+  ChevronDown,
+  ClipboardPaste,
+  Copy,
+  ImageDown,
+  LayoutGrid,
   Maximize,
   Plus,
   PlusCircle,
-  Trash2,
-  Unlink2,
-  LayoutGrid,
-  Copy,
-  ClipboardPaste,
   RotateCcw,
   RotateCw,
-  ImageDown,
-  ChevronDown,
-} from 'lucide-vue-next'
-import type { AppSearchResult } from '~/components/ui/forms/AppSearch.vue'
-import { ref } from 'vue'
+  Trash2,
+  Unlink2,
+} from 'lucide-vue-next';
+import { defineEmits, defineProps, ref } from 'vue';
+import type { AppSearchResult } from '~/components/ui/forms/AppSearch.vue';
 
 const props = defineProps<{
   canAddBranch?: boolean
@@ -308,11 +249,10 @@ function onClear() {
   }
 
   &__overflow {
-    display: none;
+    display: flex;
     position: absolute;
-    bottom: 100%;
+    bottom: calc(100% + var(--space-2));
     right: 0;
-    margin-bottom: var(--space-2);
     padding: var(--space-1);
     @include glass;
     @include nest-shell(var(--radius-md), var(--space-1));
@@ -322,10 +262,6 @@ function onClear() {
     min-width: 200px;
     z-index: 20;
     box-shadow: var(--shadow-lg);
-
-    &.open {
-      display: flex;
-    }
 
     .divider {
       width: 100%;
@@ -340,6 +276,25 @@ function onClear() {
       gap: var(--space-2);
     }
   }
+
+  &__overflow-anchor {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+  }
+}
+
+.board-controls-overflow-enter-active,
+.board-controls-overflow-leave-active {
+  transition:
+    opacity var(--transition-standard),
+    transform var(--transition-standard);
+}
+
+.board-controls-overflow-enter-from,
+.board-controls-overflow-leave-to {
+  opacity: 0;
+  transform: translateY(var(--space-1)) scale(0.98);
 }
 
 .overflow-toggle {
@@ -364,6 +319,10 @@ function onClear() {
     background: color-mix(in srgb, var(--accent) 8%, transparent);
   }
 
+  svg {
+    transition: transform var(--transition-standard);
+  }
+
   .rotated {
     transform: rotate(180deg);
   }
@@ -373,6 +332,54 @@ function onClear() {
   .overflow-toggle {
     width: var(--touch-target);
     height: var(--touch-target);
+  }
+
+  .board-controls__overflow {
+    bottom: 0;
+    right: 100%;
+    flex-direction: row;
+    min-width: max-content;
+    margin-right: var(--space-2);
+    transform-origin: right center;
+
+    .divider {
+      width: 1px;
+      height: auto;
+      margin: 0 var(--space-1);
+    }
+
+    button {
+      flex: 0 0 var(--touch-target);
+      width: var(--touch-target);
+      height: var(--touch-target);
+      justify-content: center;
+      padding: 0;
+    }
+  }
+
+  .board-controls-overflow-enter-active,
+  .board-controls-overflow-leave-active {
+    transition:
+      opacity var(--transition-standard),
+      clip-path var(--transition-standard);
+  }
+
+  .board-controls-overflow-enter-from,
+  .board-controls-overflow-leave-to {
+    clip-path: inset(0 0 0 100%);
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+  .board-controls-overflow-enter-active,
+  .board-controls-overflow-leave-active {
+    transition-duration: 1ms;
+  }
+
+  .overflow-toggle svg {
+    transition-duration: 1ms;
   }
 }
 
