@@ -39,29 +39,27 @@
               <component :is="activeLayoutIcon" :size="18" />
             </button>
 
-            <Transition name="board-controls-overflow">
-              <div v-if="layoutDropdownOpen" class="layout-dropdown">
-                <div class="layout-dropdown__list" role="menu">
-                  <button
-                    v-for="(variant, index) in layoutVariants"
-                    :key="index"
-                    class="layout-dropdown__item"
-                    :class="{ selected: activeLayoutVariant === index }"
-                    @click="selectLayout(index)"
-                    role="menuitemradio"
-                    :aria-checked="activeLayoutVariant === index"
-                  >
-                    <span class="layout-dropdown__icon">
-                      <component :is="variant.icon" :size="18" />
-                    </span>
-                    <span class="layout-dropdown__label">{{ variant.label }}</span>
-                    <Check
-                      v-if="activeLayoutVariant === index"
-                      :size="16"
-                      class="layout-dropdown__check"
-                    />
-                  </button>
-                </div>
+<Transition name="layout-dropdown">
+              <div v-if="layoutDropdownOpen" class="layout-dropdown" role="menu">
+                <button
+                  v-for="(variant, index) in layoutVariants"
+                  :key="index"
+                  class="layout-dropdown__item"
+                  :class="{ selected: activeLayoutVariant === index }"
+                  @click="selectLayout(index)"
+                  role="menuitemradio"
+                  :aria-checked="activeLayoutVariant === index"
+                >
+                  <span class="layout-dropdown__icon">
+                    <component :is="variant.icon" :size="18" />
+                  </span>
+                  <span class="layout-dropdown__label">{{ variant.label }}</span>
+                  <Check
+                    v-if="activeLayoutVariant === index"
+                    :size="16"
+                    class="layout-dropdown__check"
+                  />
+                </button>
               </div>
             </Transition>
           </div>
@@ -90,6 +88,76 @@
           </button>
 
           <div class="overflow-anchor">
+            <div class="overflow-wrapper">
+              <Transition name="board-controls-overflow">
+                <div v-if="overflowOpen" class="board-controls__overflow">
+                  <div class="overflow-divider"></div>
+
+                  <button
+                    v-if="hasSelection"
+                    :data-tooltip="deleteTooltip"
+                    data-tooltip-position="top"
+                    :disabled="!hasSelection"
+                    @click="$emit('delete-selected')"
+                    :aria-label="deleteTooltip"
+                    class="delete-btn"
+                  >
+                    <Unlink2 v-if="selectionType === 'edge'" :size="18" />
+                    <Trash2 v-else :size="18" />
+                  </button>
+
+                  <button
+                    data-tooltip="Копировать (Ctrl+C)"
+                    data-tooltip-position="top"
+                    @click="$emit('copy')"
+                    :disabled="!hasSelection"
+                    aria-label="Копировать"
+                  >
+                    <Copy :size="18" />
+                  </button>
+
+                  <button
+                    data-tooltip="Вставить (Ctrl+V)"
+                    data-tooltip-position="top"
+                    @click="$emit('paste')"
+                    :disabled="!hasClipboard"
+                    aria-label="Вставить"
+                  >
+                    <ClipboardPaste :size="18" />
+                  </button>
+
+                  <button
+                    data-tooltip="Отменить (Ctrl+Z)"
+                    data-tooltip-position="top"
+                    @click="$emit('undo')"
+                    :disabled="!canUndo"
+                    aria-label="Отменить"
+                  >
+                    <RotateCcw :size="18" />
+                  </button>
+
+                  <button
+                    data-tooltip="Повторить (Ctrl+Y)"
+                    data-tooltip-position="top"
+                    @click="$emit('redo')"
+                    :disabled="!canRedo"
+                    aria-label="Повторить"
+                  >
+                    <RotateCw :size="18" />
+                  </button>
+
+                  <button
+                    data-tooltip="Экспорт в PNG"
+                    data-tooltip-position="top"
+                    @click="$emit('export-png')"
+                    aria-label="Экспорт в PNG"
+                  >
+                    <ImageDown :size="18" />
+                  </button>
+                </div>
+              </Transition>
+            </div>
+
             <button
               class="overflow-toggle"
               :aria-expanded="overflowOpen"
@@ -100,72 +168,6 @@
             >
               <ChevronDown :size="16" :class="{ rotated: overflowOpen }" />
             </button>
-
-            <Transition name="board-controls-overflow">
-              <div v-if="overflowOpen" class="board-controls__overflow">
-                <button
-                  v-if="hasSelection"
-                  :data-tooltip="deleteTooltip"
-                  data-tooltip-position="top"
-                  :disabled="!hasSelection"
-                  @click="$emit('delete-selected')"
-                  :aria-label="deleteTooltip"
-                  class="delete-btn"
-                >
-                  <Unlink2 v-if="selectionType === 'edge'" :size="18" />
-                  <Trash2 v-else :size="18" />
-                </button>
-
-                <button
-                  data-tooltip="Копировать (Ctrl+C)"
-                  data-tooltip-position="top"
-                  @click="$emit('copy')"
-                  :disabled="!hasSelection"
-                  aria-label="Копировать"
-                >
-                  <Copy :size="18" />
-                </button>
-
-                <button
-                  data-tooltip="Вставить (Ctrl+V)"
-                  data-tooltip-position="top"
-                  @click="$emit('paste')"
-                  :disabled="!hasClipboard"
-                  aria-label="Вставить"
-                >
-                  <ClipboardPaste :size="18" />
-                </button>
-
-                <button
-                  data-tooltip="Отменить (Ctrl+Z)"
-                  data-tooltip-position="top"
-                  @click="$emit('undo')"
-                  :disabled="!canUndo"
-                  aria-label="Отменить"
-                >
-                  <RotateCcw :size="18" />
-                </button>
-
-                <button
-                  data-tooltip="Повторить (Ctrl+Y)"
-                  data-tooltip-position="top"
-                  @click="$emit('redo')"
-                  :disabled="!canRedo"
-                  aria-label="Повторить"
-                >
-                  <RotateCw :size="18" />
-                </button>
-
-                <button
-                  data-tooltip="Экспорт в PNG"
-                  data-tooltip-position="top"
-                  @click="$emit('export-png')"
-                  aria-label="Экспорт в PNG"
-                >
-                  <ImageDown :size="18" />
-                </button>
-              </div>
-            </Transition>
           </div>
         </div>
       </div>
@@ -381,9 +383,9 @@ function selectLayout(index: number) {
 
 .layout-dropdown {
   position: absolute;
-  bottom: 100%;
+  top: 100%;
   right: 0;
-  margin-bottom: var(--space-2);
+  margin-top: var(--space-2);
   @include glass;
   @include nest-shell(var(--radius-md), var(--space-1));
   background: var(--board-toolbar-surface);
@@ -456,34 +458,36 @@ function selectLayout(index: number) {
   align-items: center;
 }
 
+.overflow-wrapper {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
 .board-controls__overflow {
   position: absolute;
-  bottom: 100%;
-  right: 0;
-  margin-bottom: var(--space-2);
+  top: 100%;
+  right: calc(var(--control-icon-size) + var(--space-1));
+  margin-top: var(--space-1);
   padding: var(--space-1);
   @include glass;
   @include nest-shell(var(--radius-md), var(--space-1));
   background: var(--board-toolbar-surface);
-  display: flex;
-  flex-direction: column;
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
   gap: var(--space-1);
-  min-width: 200px;
+  min-width: 220px;
   z-index: 20;
   box-shadow: var(--shadow-lg);
+  clip-path: inset(0 100% 0 0);
+}
 
-  .divider {
-    width: 100%;
-    height: 1px;
-    margin: var(--space-1) 0;
-  }
-
-  button {
-    justify-content: flex-start;
-    width: 100%;
-    padding: var(--space-2) var(--space-3);
-    gap: var(--space-2);
-  }
+.overflow-divider {
+  width: 1px;
+  height: 20px;
+  margin-right: var(--space-1);
+  background: var(--ui-border-color);
 }
 
 .overflow-toggle {
@@ -517,17 +521,30 @@ function selectLayout(index: number) {
   }
 }
 
-.board-controls-overflow-enter-active,
-.board-controls-overflow-leave-active {
+.layout-dropdown-enter-active,
+.layout-dropdown-leave-active {
   transition:
     opacity var(--transition-standard),
     transform var(--transition-standard);
 }
 
+.layout-dropdown-enter-from,
+.layout-dropdown-leave-to {
+  opacity: 0;
+  transform: translateY(-var(--space-1)) scale(0.98);
+}
+
+.board-controls-overflow-enter-active,
+.board-controls-overflow-leave-active {
+  transition:
+    opacity var(--transition-standard),
+    clip-path var(--transition-standard);
+}
+
 .board-controls-overflow-enter-from,
 .board-controls-overflow-leave-to {
   opacity: 0;
-  transform: translateY(var(--space-1)) scale(0.98);
+  clip-path: inset(0 100% 0 0);
 }
 
 @include mobile {
@@ -537,17 +554,14 @@ function selectLayout(index: number) {
   }
 
   .board-controls__overflow {
-    bottom: 0;
-    right: 100%;
+    top: 100%;
+    right: calc(var(--touch-target) + var(--space-1));
     flex-direction: row;
     min-width: max-content;
-    margin-right: var(--space-2);
-    transform-origin: right center;
+    margin-top: var(--space-1);
 
-    .divider {
-      width: 1px;
-      height: auto;
-      margin: 0 var(--space-1);
+    .overflow-divider {
+      display: none;
     }
 
     button {
@@ -559,17 +573,9 @@ function selectLayout(index: number) {
     }
   }
 
-  .board-controls-overflow-enter-active,
-  .board-controls-overflow-leave-active {
-    transition:
-      opacity var(--transition-standard),
-      clip-path var(--transition-standard);
-  }
-
   .board-controls-overflow-enter-from,
   .board-controls-overflow-leave-to {
-    clip-path: inset(0 0 0 100%);
-    transform: none;
+    clip-path: inset(0 100% 0 0);
   }
 }
 
