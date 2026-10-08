@@ -31,6 +31,13 @@
 
           <!-- Collapsible secondary actions -->
           <div class="board-controls__overflow-anchor">
+            <button class="overflow-toggle" :aria-expanded="overflowOpen"
+              :aria-label="overflowOpen ? 'Скрыть доп. действия' : 'Показать доп. действия'"
+              :data-tooltip="overflowOpen ? 'Скрыть доп. действия' : 'Показать доп. действия'"
+              data-tooltip-position="top" @click="overflowOpen = !overflowOpen">
+              <ArrowRight :size="16" :class="{ rotated: overflowOpen }" />
+            </button>
+
             <Transition name="board-controls-overflow">
               <div v-if="overflowOpen" class="board-controls__overflow">
                 <div class="divider"></div>
@@ -68,14 +75,6 @@
                 </button>
               </div>
             </Transition>
-
-            <!-- Overflow toggle button -->
-            <button class="overflow-toggle" @click="overflowOpen = !overflowOpen"
-              :aria-label="overflowOpen ? 'Скрыть доп. действия' : 'Показать доп. действия'"
-              :data-tooltip="overflowOpen ? 'Скрыть доп. действия' : 'Показать доп. действия'"
-              data-tooltip-position="top">
-              <ChevronDown :size="16" :class="{ rotated: overflowOpen }" />
-            </button>
           </div>
         </div>
       </div>
@@ -121,8 +120,8 @@
 <script setup lang="ts">
 import { Panel } from '@vue-flow/core';
 import {
+  ArrowRight,
   Check,
-  ChevronDown,
   ClipboardPaste,
   Copy,
   GitBranch,
@@ -140,7 +139,7 @@ import {
   Unlink2,
   X,
 } from 'lucide-vue-next';
-import { computed, ref } from 'vue';
+import { computed, defineEmits, defineProps, ref } from 'vue';
 import type { AppSearchResult } from '~/components/ui/forms/AppSearch.vue';
 
 const props = defineProps<{
@@ -256,11 +255,13 @@ function applyLayoutPreview() {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
+  max-width: calc(100vw - var(--space-8));
   pointer-events: auto;
   overflow: visible;
 
   .board-search {
-    flex: 0 0 auto;
+    flex: 1 1 auto;
+    min-width: 0;
     z-index: 2;
   }
 
@@ -322,10 +323,7 @@ function applyLayoutPreview() {
 
   &__overflow {
     display: flex;
-    position: absolute;
-    right: 100%;
-    bottom: 0;
-    margin-right: var(--space-2);
+    flex: 0 1 auto;
     padding: var(--space-1);
     @include glass;
     @include nest-shell(var(--radius-md), var(--space-1));
@@ -336,9 +334,8 @@ function applyLayoutPreview() {
     max-width: calc(100vw - var(--space-8));
     overflow-x: auto;
     overflow-y: hidden;
-    z-index: 20;
     box-shadow: var(--shadow-lg);
-    transform-origin: right center;
+    transform-origin: left center;
 
     .divider {
       flex: 0 0 1px;
@@ -373,8 +370,8 @@ function applyLayoutPreview() {
 .board-controls-overflow-enter-from,
 .board-controls-overflow-leave-to {
   opacity: 0;
-  transform: translateX(var(--space-1));
-  clip-path: inset(0 0 0 100%);
+  transform: translateX(calc(-1 * var(--space-1)));
+  clip-path: inset(0 100% 0 0);
 }
 
 .overflow-toggle {
