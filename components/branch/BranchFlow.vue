@@ -69,17 +69,22 @@
 
       <BoardControls :can-add-branch="canAddBranch"
         :can-add-milestone="canAddMilestone" :layout-tooltip="layoutTooltip"
-        :active-layout-variant="layoutVariant"
         :has-selection="selectedNodeIds.length > 0 || !!selectedEdgeId" :selection-type="selectedControlType"
         :search-query="boardSearchQuery" :search-results="boardSearchResults" :search-active-id="boardSearchActiveId"
+        :can-move-milestone="canMoveSelectedMilestone"
+        :move-branch-options="moveBranchOptions"
+        :can-move-board="canMoveSelectedBranch"
+        :move-board-options="moveBoardOptions"
         :has-clipboard="boardClipboard.hasClipboard()" :can-undo="canUndo" :can-redo="canRedo"
         @fit-view="fitBoardView" @align-layout="alignLayoutSmart"
         @update:search-query="onBoardSearch"
         @update:search-active-id="onBoardSearchActiveId" @select-search="onBoardSearchSelect"
         @search-next="onBoardSearchNext" @add-branch="openAddBranchModal" @add-milestone="addMilestoneToSelectedBranch"
-        @place-milestone="() => addMilestoneToSelectedBranch(undefined, { place: true })"
-        @delete-selected="deleteSelected" @copy="copySelected" @paste="pasteSelected"
-        @undo="undo" @redo="redo" @export-png="exportBoardPng" />
+        @move-milestone="moveSelectedMilestone"
+        @move-branch-board="moveSelectedBranchToBoard"
+        @copy-selected="copySelected"
+        @paste-selected="pasteSelected"
+        @delete-selected="deleteSelected" @undo="undo" @redo="redo" @export-png="exportBoardPng" />
 
       <template #node-branch-node="nodeProps">
         <BranchNode :data="nodeProps.data" :selected="isNodeSelected(nodeProps.id)"

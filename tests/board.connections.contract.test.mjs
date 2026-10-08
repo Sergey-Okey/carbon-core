@@ -64,48 +64,31 @@ test('board edges use bezier curves instead of sharp smoothstep elbows', async (
   assert.doesNotMatch(layout, /smoothstep/)
 })
 
-test('moving a milestone to another branch uses a dropdown, not a handle drop', async () => {
+test('board toolbar layout matches Oct 6 flat controls', async () => {
   const controls = await read('components/branch/BoardControls.vue')
   const contextMenu = await read('components/branch/BoardContextMenu.vue')
   const editor = await read('components/branch/NodeEditorModal.vue')
   const flow = await read('components/branch/BranchFlow.vue')
 
-  // Move actions moved to context menu
   assert.match(contextMenu, /Переместить в ветку/)
   assert.match(contextMenu, /handleMove/)
   assert.match(contextMenu, /Перенести на доску/)
   assert.match(contextMenu, /handleMoveBoard/)
   assert.match(contextMenu, /Копировать/)
   assert.match(contextMenu, /Вставить/)
-  // Toolbar no longer has these in main area (moved to overflow section)
-  assert.doesNotMatch(controls, /Переместить в ветку/)
-  assert.doesNotMatch(controls, /Перенести на доску/)
-  assert.doesNotMatch(controls, /copy-selected/)
-  assert.doesNotMatch(controls, /paste-selected/)
-  // Main toolbar buttons (before overflow) should not have undo/redo/export-png
-  // They are now in the collapsible overflow section
-  const mainToolbarEnd = controls.indexOf('board-controls__overflow')
-  const mainToolbar = mainToolbarEnd > 0 ? controls.slice(0, mainToolbarEnd) : controls
-  assert.doesNotMatch(mainToolbar, /undo/)
-  assert.doesNotMatch(mainToolbar, /redo/)
-  assert.doesNotMatch(mainToolbar, /export-png/)
-  assert.doesNotMatch(mainToolbar, /ImageDown/)
-  // Overflow section should have them
-  const overflowSection = controls.slice(mainToolbarEnd > 0 ? mainToolbarEnd : 0)
-  assert.match(overflowSection, /undo/)
-  assert.match(overflowSection, /redo/)
-  assert.match(overflowSection, /export-png/)
-  assert.match(overflowSection, /ImageDown/)
-assert.match(overflowSection, /overflow-toggle/)
-assert.match(overflowSection, /ChevronDown/)
-  // Context menu has delete
+  assert.match(controls, /move-milestone/)
+  assert.match(controls, /move-branch-board/)
+  assert.match(controls, /copy-selected/)
+  assert.match(controls, /paste-selected/)
+  assert.match(controls, /undo/)
+  assert.match(controls, /redo/)
+  assert.match(controls, /export-png/)
+  assert.match(controls, /ImageDown/)
+  assert.doesNotMatch(controls, /board-controls__overflow/)
+  assert.doesNotMatch(controls, /overflow-toggle/)
   assert.match(contextMenu, /Удалить/)
-  assert.match(contextMenu, /delete/)
-  // Toolbar has only delete when selection
   assert.match(controls, /hasSelection/)
   assert.match(controls, /delete-selected/)
-  assert.doesNotMatch(controls, /!canMoveMilestone \|\| !moveBranchOptions\.length/)
-  assert.doesNotMatch(controls, /!canMoveBoard \|\| !moveBoardOptions\.length/)
   assert.match(flow, /boardClipboard\.copySelection/)
   assert.match(flow, /boardClipboard\.pasteClipboard/)
   assert.match(flow, /@move="moveNodeToBranch"/)
