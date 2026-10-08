@@ -96,8 +96,8 @@ test('moving a milestone to another branch uses a dropdown, not a handle drop', 
   assert.match(overflowSection, /redo/)
   assert.match(overflowSection, /export-png/)
   assert.match(overflowSection, /ImageDown/)
-  assert.match(overflowSection, /overflow-toggle/)
-  assert.match(overflowSection, /ArrowRight/)
+assert.match(overflowSection, /overflow-toggle/)
+assert.match(overflowSection, /ChevronDown/)
   // Context menu has delete
   assert.match(contextMenu, /Удалить/)
   assert.match(contextMenu, /delete/)

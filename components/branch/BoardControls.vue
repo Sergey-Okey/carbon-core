@@ -3,74 +3,165 @@
     <div class="board-controls-shell">
       <div class="board-controls-surface">
         <div class="board-controls">
-          <AppSearch class="board-search" :model-value="searchQuery" :results="searchResults"
-            :active-id="searchActiveId" variant="compact" size="sm" placeholder="Поиск" aria-label="Поиск на доске"
+          <AppSearch class="board-search"
+            :model-value="searchQuery"
+            :results="searchResults"
+            :active-id="searchActiveId"
+            variant="compact" size="sm"
+            placeholder="Поиск"
+            aria-label="Поиск на доске"
             @update:model-value="emit('update:searchQuery', $event)"
-            @update:active-id="emit('update:searchActiveId', $event)" @select="emit('select-search', $event)"
-            @enter="emit('search-next')" @clear="onClear" />
+            @update:active-id="emit('update:searchActiveId', $event)"
+            @select="emit('select-search', $event)"
+            @enter="emit('search-next')"
+            @clear="onClear"
+          />
           <div class="divider"></div>
 
-          <button data-tooltip="Сбросить вид" data-tooltip-position="top" @click="$emit('fit-view')"
-            aria-label="Сбросить вид">
+          <button
+            data-tooltip="Сбросить вид"
+            data-tooltip-position="top"
+            @click="$emit('fit-view')"
+            aria-label="Сбросить вид"
+          >
             <Maximize :size="18" />
           </button>
-          <button :data-tooltip="layoutTooltip || 'Выровнять доску'" data-tooltip-position="top"
-            @click="openLayoutPreview" :aria-label="layoutTooltip || 'Выровнять доску'">
-            <LayoutGrid :size="18" />
-          </button>
+
+          <div class="layout-dropdown-anchor">
+            <button
+              :data-tooltip="layoutTooltip || 'Выровнять доску'"
+              data-tooltip-position="top"
+              @click="toggleLayoutDropdown"
+              :aria-label="layoutTooltip || 'Выровнять доску'"
+              :aria-expanded="layoutDropdownOpen"
+              :class="{ active: layoutDropdownOpen }"
+            >
+              <component :is="activeLayoutIcon" :size="18" />
+            </button>
+
+            <Transition name="board-controls-overflow">
+              <div v-if="layoutDropdownOpen" class="layout-dropdown">
+                <div class="layout-dropdown__list" role="menu">
+                  <button
+                    v-for="(variant, index) in layoutVariants"
+                    :key="index"
+                    class="layout-dropdown__item"
+                    :class="{ selected: activeLayoutVariant === index }"
+                    @click="selectLayout(index)"
+                    role="menuitemradio"
+                    :aria-checked="activeLayoutVariant === index"
+                  >
+                    <span class="layout-dropdown__icon">
+                      <component :is="variant.icon" :size="18" />
+                    </span>
+                    <span class="layout-dropdown__label">{{ variant.label }}</span>
+                    <Check
+                      v-if="activeLayoutVariant === index"
+                      :size="16"
+                      class="layout-dropdown__check"
+                    />
+                  </button>
+                </div>
+              </div>
+            </Transition>
+          </div>
+
           <div class="divider"></div>
 
-          <button :data-tooltip="branchTooltip" data-tooltip-position="top" @click="$emit('add-branch')"
-            :aria-label="branchTooltip" data-tour="board-add-branch" :disabled="!canAddBranch">
+          <button
+            :data-tooltip="branchTooltip"
+            data-tooltip-position="top"
+            @click="$emit('add-branch')"
+            :aria-label="branchTooltip"
+            data-tour="board-add-branch"
+            :disabled="!canAddBranch"
+          >
             <Plus :size="18" />
           </button>
-          <button :data-tooltip="milestoneTooltip" data-tooltip-position="top" @click="$emit('place-milestone')"
-            :aria-label="milestoneTooltip" data-tour="board-add-milestone" :disabled="!canAddMilestone">
+          <button
+            :data-tooltip="milestoneTooltip"
+            data-tooltip-position="top"
+            @click="$emit('place-milestone')"
+            :aria-label="milestoneTooltip"
+            data-tour="board-add-milestone"
+            :disabled="!canAddMilestone"
+          >
             <PlusCircle :size="18" />
           </button>
 
-          <!-- Collapsible secondary actions -->
-          <div class="board-controls__overflow-anchor">
-            <button class="overflow-toggle" :aria-expanded="overflowOpen"
+          <div class="overflow-anchor">
+            <button
+              class="overflow-toggle"
+              :aria-expanded="overflowOpen"
               :aria-label="overflowOpen ? 'Скрыть доп. действия' : 'Показать доп. действия'"
               :data-tooltip="overflowOpen ? 'Скрыть доп. действия' : 'Показать доп. действия'"
-              data-tooltip-position="top" @click="overflowOpen = !overflowOpen">
-              <ArrowRight :size="16" :class="{ rotated: overflowOpen }" />
+              data-tooltip-position="top"
+              @click="overflowOpen = !overflowOpen"
+            >
+              <ChevronDown :size="16" :class="{ rotated: overflowOpen }" />
             </button>
 
             <Transition name="board-controls-overflow">
               <div v-if="overflowOpen" class="board-controls__overflow">
-                <div class="divider"></div>
-
-                <button v-if="hasSelection" :data-tooltip="deleteTooltip" data-tooltip-position="top"
-                  :disabled="!hasSelection" @click="$emit('delete-selected')" :aria-label="deleteTooltip"
-                  class="delete-btn">
+                <button
+                  v-if="hasSelection"
+                  :data-tooltip="deleteTooltip"
+                  data-tooltip-position="top"
+                  :disabled="!hasSelection"
+                  @click="$emit('delete-selected')"
+                  :aria-label="deleteTooltip"
+                  class="delete-btn"
+                >
                   <Unlink2 v-if="selectionType === 'edge'" :size="18" />
                   <Trash2 v-else :size="18" />
                 </button>
 
-                <button :data-tooltip="'Копировать (Ctrl+C)'" data-tooltip-position="top" @click="$emit('copy')"
-                  :disabled="!hasSelection" aria-label="Копировать">
+                <button
+                  data-tooltip="Копировать (Ctrl+C)"
+                  data-tooltip-position="top"
+                  @click="$emit('copy')"
+                  :disabled="!hasSelection"
+                  aria-label="Копировать"
+                >
                   <Copy :size="18" />
                 </button>
 
-                <button :data-tooltip="'Вставить (Ctrl+V)'" data-tooltip-position="top" @click="$emit('paste')"
-                  :disabled="!hasClipboard" aria-label="Вставить">
+                <button
+                  data-tooltip="Вставить (Ctrl+V)"
+                  data-tooltip-position="top"
+                  @click="$emit('paste')"
+                  :disabled="!hasClipboard"
+                  aria-label="Вставить"
+                >
                   <ClipboardPaste :size="18" />
                 </button>
 
-                <button :data-tooltip="'Отменить (Ctrl+Z)'" data-tooltip-position="top" @click="$emit('undo')"
-                  :disabled="!canUndo" aria-label="Отменить">
+                <button
+                  data-tooltip="Отменить (Ctrl+Z)"
+                  data-tooltip-position="top"
+                  @click="$emit('undo')"
+                  :disabled="!canUndo"
+                  aria-label="Отменить"
+                >
                   <RotateCcw :size="18" />
                 </button>
 
-                <button :data-tooltip="'Повторить (Ctrl+Y)'" data-tooltip-position="top" @click="$emit('redo')"
-                  :disabled="!canRedo" aria-label="Повторить">
+                <button
+                  data-tooltip="Повторить (Ctrl+Y)"
+                  data-tooltip-position="top"
+                  @click="$emit('redo')"
+                  :disabled="!canRedo"
+                  aria-label="Повторить"
+                >
                   <RotateCw :size="18" />
                 </button>
 
-                <button :data-tooltip="'Экспорт в PNG'" data-tooltip-position="top" @click="$emit('export-png')"
-                  aria-label="Экспорт в PNG">
+                <button
+                  data-tooltip="Экспорт в PNG"
+                  data-tooltip-position="top"
+                  @click="$emit('export-png')"
+                  aria-label="Экспорт в PNG"
+                >
                   <ImageDown :size="18" />
                 </button>
               </div>
@@ -80,55 +171,20 @@
       </div>
     </div>
   </Panel>
-
-  <!-- Layout Preview Modal -->
-  <Teleport to="body">
-    <Transition name="layout-preview">
-      <div v-if="layoutPreviewOpen" class="layout-preview-overlay" @click.self="closeLayoutPreview">
-        <div class="layout-preview-panel" @click.stop>
-          <header class="layout-preview__header">
-            <h3>Выбор варианта выравнивания</h3>
-            <button class="layout-preview__close" @click="closeLayoutPreview" aria-label="Закрыть">
-              <X :size="20" />
-            </button>
-          </header>
-          <div class="layout-preview__options">
-            <button v-for="(variant, index) in layoutVariants" :key="index" class="layout-preview__option"
-              :class="{ selected: layoutPreviewSelected === index }" @click="selectLayoutVariant(index)">
-              <div class="layout-preview__icon">
-                <component :is="variant.icon" :size="24" />
-              </div>
-              <div class="layout-preview__info">
-                <span class="layout-preview__label">{{ variant.label }}</span>
-                <span class="layout-preview__desc">{{ variant.description }}</span>
-              </div>
-              <Check v-if="layoutPreviewSelected === index" :size="18" class="layout-preview__check" />
-            </button>
-          </div>
-          <footer class="layout-preview__footer">
-            <button class="btn btn--ghost" @click="closeLayoutPreview">Отмена</button>
-            <button class="btn btn--primary" @click="applyLayoutPreview" :disabled="layoutPreviewSelected === null">
-              Применить
-            </button>
-          </footer>
-        </div>
-      </div>
-    </Transition>
-  </Teleport>
 </template>
 
 <script setup lang="ts">
-import { Panel } from '@vue-flow/core';
+import { Panel } from '@vue-flow/core'
 import {
-  ArrowRight,
   Check,
+  ChevronDown,
   ClipboardPaste,
   Copy,
   GitBranch,
   GitMerge,
   ImageDown,
-  Layers,
   LayoutGrid,
+  Layers,
   Maximize,
   Minus,
   Plus,
@@ -137,10 +193,9 @@ import {
   RotateCw,
   Trash2,
   Unlink2,
-  X,
-} from 'lucide-vue-next';
-import { computed, defineEmits, defineProps, ref } from 'vue';
-import type { AppSearchResult } from '~/components/ui/forms/AppSearch.vue';
+} from 'lucide-vue-next'
+import { ref, computed, watch } from 'vue'
+import type { AppSearchResult } from '~/components/ui/forms/AppSearch.vue'
 
 const props = defineProps<{
   canAddBranch?: boolean
@@ -151,10 +206,11 @@ const props = defineProps<{
   searchResults?: AppSearchResult[]
   searchActiveId?: string | null
   layoutTooltip?: string
+  activeLayoutVariant?: number
   hasClipboard?: boolean
   canUndo?: boolean
   canRedo?: boolean
-}>();
+}>()
 
 const emit = defineEmits([
   'fit-view',
@@ -172,60 +228,54 @@ const emit = defineEmits([
   'update:searchActiveId',
   'select-search',
   'search-next',
-]);
+])
 
-const searchQuery = computed(() => props.searchQuery ?? '');
-const searchResults = computed(() => props.searchResults ?? []);
-const searchActiveId = computed(() => props.searchActiveId ?? null);
+const searchQuery = computed(() => props.searchQuery ?? '')
+const searchResults = computed(() => props.searchResults ?? [])
+const searchActiveId = computed(() => props.searchActiveId ?? null)
 
-const overflowOpen = ref(false);
-const layoutPreviewOpen = ref(false);
-const layoutPreviewSelected = ref<number | null>(null);
+const overflowOpen = ref(false)
+const layoutDropdownOpen = ref(false)
 
 const layoutVariants = [
-  { icon: LayoutGrid, label: 'Сетка слева направо', description: 'Классическая LR-раскладка в строки', direction: 'LR', packMode: 'grid' },
-  { icon: GitBranch, label: 'Дерево сверху вниз', description: 'Вертикальная TB-раскладка по колонкам', direction: 'TB', packMode: 'column' },
-  { icon: Minus, label: 'Компактная строка', description: 'Горизонтальная LR-строка с малыми отступами', direction: 'LR', packMode: 'row' },
-  { icon: Layers, label: 'Воздушные ступеньки', description: 'LR-раскладка с увеличенными промежутками', direction: 'LR', packMode: 'staggered' },
-  { icon: GitMerge, label: 'Иерархическая сетка', description: 'TB-раскладка в виде дерева', direction: 'TB', packMode: 'tree' },
-];
+  { icon: LayoutGrid, label: 'Сетка слева направо' },
+  { icon: GitBranch, label: 'Дерево сверху вниз' },
+  { icon: Minus, label: 'Компактная строка' },
+  { icon: Layers, label: 'Воздушные ступеньки' },
+  { icon: GitMerge, label: 'Иерархическая сетка' },
+]
+
+const activeLayoutVariant = computed(() => {
+  const val = props.activeLayoutVariant ?? 0
+  return val >= 0 && val < layoutVariants.length ? val : 0
+})
+
+const activeLayoutIcon = computed(() => layoutVariants[activeLayoutVariant.value].icon)
 
 const milestoneTooltip = computed(() => {
-  if (props.canAddMilestone) return 'Добавить этап';
-  return 'Нельзя добавить этап';
-});
+  if (props.canAddMilestone) return 'Добавить этап'
+  return 'Нельзя добавить этап'
+})
 const branchTooltip = computed(() => {
-  if (props.canAddBranch) return 'Добавить ветку';
-  return 'Снимите выделение с этапа';
-});
+  if (props.canAddBranch) return 'Добавить ветку'
+  return 'Снимите выделение с этапа'
+})
 const deleteTooltip = computed(() =>
   props.selectionType === 'edge' ? 'Разорвать связь' : 'Удалить выбранное'
-);
+)
 
 function onClear() {
-  emit('update:searchQuery', '');
-  emit('update:searchActiveId', null);
+  emit('update:searchQuery', '')
+  emit('update:searchActiveId', null)
 }
 
-function openLayoutPreview() {
-  layoutPreviewSelected.value = null;
-  layoutPreviewOpen.value = true;
+function toggleLayoutDropdown() {
+  layoutDropdownOpen.value = !layoutDropdownOpen.value
 }
 
-function closeLayoutPreview() {
-  layoutPreviewOpen.value = false;
-  layoutPreviewSelected.value = null;
-}
-
-function selectLayoutVariant(index: number) {
-  layoutPreviewSelected.value = index;
-}
-
-function applyLayoutPreview() {
-  if (layoutPreviewSelected.value !== null) {
-    emit('align-layout', layoutPreviewSelected.value);
-  }
-  closeLayoutPreview();
+function selectLayout(index: number) {
+  emit('align-layout', index)
+  layoutDropdownOpen.value = false
 }
 </script>
 
@@ -236,7 +286,6 @@ function applyLayoutPreview() {
   z-index: 10;
 }
 
-
 .board-controls-shell {
   position: relative;
   pointer-events: auto;
@@ -245,7 +294,7 @@ function applyLayoutPreview() {
 
 .board-controls-surface {
   @include glass;
-  @include nest-shell(var(--border-radius-pill), 6px);
+  @include nest-shell(var(--radius-full), var(--space-1));
   overflow: visible;
   background: var(--board-toolbar-surface);
 }
@@ -255,13 +304,11 @@ function applyLayoutPreview() {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  max-width: calc(100vw - var(--space-8));
   pointer-events: auto;
   overflow: visible;
 
   .board-search {
-    flex: 1 1 auto;
-    min-width: 0;
+    flex: 0 0 auto;
     z-index: 2;
   }
 
@@ -295,6 +342,10 @@ function applyLayoutPreview() {
       opacity: 0.4;
       cursor: not-allowed;
     }
+
+    &.active {
+      color: var(--accent);
+    }
   }
 
   @include mobile {
@@ -320,58 +371,119 @@ function applyLayoutPreview() {
     margin: 0 var(--space-1);
     background: var(--ui-border-color);
   }
+}
 
-  &__overflow {
+.layout-dropdown-anchor {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.layout-dropdown {
+  position: absolute;
+  bottom: 100%;
+  right: 0;
+  margin-bottom: var(--space-2);
+  @include glass;
+  @include nest-shell(var(--radius-md), var(--space-1));
+  background: var(--board-toolbar-surface);
+  min-width: 200px;
+  z-index: 20;
+  box-shadow: var(--shadow-lg);
+
+  &__list {
     display: flex;
-    flex: 0 1 auto;
+    flex-direction: column;
     padding: var(--space-1);
-    @include glass;
-    @include nest-shell(var(--radius-md), var(--space-1));
-    background: var(--board-toolbar-surface);
-    flex-direction: row;
     gap: var(--space-1);
-    width: max-content;
-    max-width: calc(100vw - var(--space-8));
-    overflow-x: auto;
-    overflow-y: hidden;
-    box-shadow: var(--shadow-lg);
-    transform-origin: left center;
-
-    .divider {
-      flex: 0 0 1px;
-      width: 1px;
-      height: 20px;
-    }
-
-    button {
-      flex: 0 0 var(--control-icon-size);
-      width: var(--control-icon-size);
-      height: var(--control-icon-size);
-      justify-content: center;
-      padding: 0;
-    }
   }
 
-  &__overflow-anchor {
-    position: relative;
+  &__item {
+    @include nest-item;
     display: inline-flex;
     align-items: center;
+    gap: var(--space-2);
+    width: 100%;
+    padding: var(--space-2) var(--space-3);
+    border: none;
+    background: transparent;
+    color: var(--color-text-primary);
+    cursor: pointer;
+    font-size: var(--text-sm);
+    text-align: left;
+    transition:
+      background var(--transition-fast),
+      color var(--transition-fast);
+
+    &:hover {
+      background: color-mix(in srgb, var(--accent) 8%, transparent);
+    }
+
+    &.selected {
+      color: var(--accent);
+    }
+  }
+
+  &__icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    flex-shrink: 0;
+    border-radius: var(--radius-sm);
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
+    color: var(--accent);
+  }
+
+  &__label {
+    flex: 1;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  &__check {
+    flex-shrink: 0;
+    color: var(--accent);
   }
 }
 
-.board-controls-overflow-enter-active,
-.board-controls-overflow-leave-active {
-  transition:
-    opacity var(--transition-standard),
-    transform var(--transition-standard),
-    clip-path var(--transition-standard);
+.overflow-anchor {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
 }
 
-.board-controls-overflow-enter-from,
-.board-controls-overflow-leave-to {
-  opacity: 0;
-  transform: translateX(calc(-1 * var(--space-1)));
-  clip-path: inset(0 100% 0 0);
+.board-controls__overflow {
+  position: absolute;
+  bottom: 100%;
+  right: 0;
+  margin-bottom: var(--space-2);
+  padding: var(--space-1);
+  @include glass;
+  @include nest-shell(var(--radius-md), var(--space-1));
+  background: var(--board-toolbar-surface);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 200px;
+  z-index: 20;
+  box-shadow: var(--shadow-lg);
+
+  .divider {
+    width: 100%;
+    height: 1px;
+    margin: var(--space-1) 0;
+  }
+
+  button {
+    justify-content: flex-start;
+    width: 100%;
+    padding: var(--space-2) var(--space-3);
+    gap: var(--space-2);
+  }
 }
 
 .overflow-toggle {
@@ -405,6 +517,19 @@ function applyLayoutPreview() {
   }
 }
 
+.board-controls-overflow-enter-active,
+.board-controls-overflow-leave-active {
+  transition:
+    opacity var(--transition-standard),
+    transform var(--transition-standard);
+}
+
+.board-controls-overflow-enter-from,
+.board-controls-overflow-leave-to {
+  opacity: 0;
+  transform: translateY(var(--space-1)) scale(0.98);
+}
+
 @include mobile {
   .overflow-toggle {
     width: var(--touch-target);
@@ -412,6 +537,19 @@ function applyLayoutPreview() {
   }
 
   .board-controls__overflow {
+    bottom: 0;
+    right: 100%;
+    flex-direction: row;
+    min-width: max-content;
+    margin-right: var(--space-2);
+    transform-origin: right center;
+
+    .divider {
+      width: 1px;
+      height: auto;
+      margin: 0 var(--space-1);
+    }
+
     button {
       flex: 0 0 var(--touch-target);
       width: var(--touch-target);
@@ -420,10 +558,22 @@ function applyLayoutPreview() {
       padding: 0;
     }
   }
+
+  .board-controls-overflow-enter-active,
+  .board-controls-overflow-leave-active {
+    transition:
+      opacity var(--transition-standard),
+      clip-path var(--transition-standard);
+  }
+
+  .board-controls-overflow-enter-from,
+  .board-controls-overflow-leave-to {
+    clip-path: inset(0 0 0 100%);
+    transform: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-
   .board-controls-overflow-enter-active,
   .board-controls-overflow-leave-active {
     transition-duration: 1ms;
@@ -517,204 +667,5 @@ function applyLayoutPreview() {
 .select-pop-leave-to {
   opacity: 0;
   transform: translateY(6px) scale(0.98);
-}
-
-.layout-preview-overlay {
-  position: fixed;
-  inset: 0;
-  background: color-mix(in srgb, var(--bg) 60%, transparent);
-  backdrop-filter: blur(4px);
-  z-index: 1000;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: var(--space-4);
-}
-
-.layout-preview-panel {
-  @include glass;
-  @include nest-shell(var(--radius-lg), var(--space-4));
-  background: var(--color-surface-1);
-  width: 100%;
-  max-width: 360px;
-  max-height: 80vh;
-  overflow: hidden;
-  box-shadow: var(--shadow-xl);
-  display: flex;
-  flex-direction: column;
-}
-
-.layout-preview__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: var(--space-3) var(--space-4);
-  border-bottom: 1px solid var(--ui-border-color);
-
-  h3 {
-    margin: 0;
-    font-size: var(--text-lg);
-    font-weight: var(--weight-semibold);
-    color: var(--color-text-primary);
-  }
-}
-
-.layout-preview__close {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  border: none;
-  background: transparent;
-  color: var(--color-text-muted);
-  cursor: pointer;
-  border-radius: var(--radius-full);
-  transition: background var(--transition-fast), color var(--transition-fast);
-
-  &:hover {
-    background: color-mix(in srgb, var(--accent) 10%, transparent);
-    color: var(--color-text-primary);
-  }
-}
-
-.layout-preview__options {
-  padding: var(--space-2);
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-}
-
-.layout-preview__option {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  width: 100%;
-  padding: var(--space-3);
-  border: 1px solid var(--ui-border-color);
-  background: transparent;
-  border-radius: var(--radius-md);
-  cursor: pointer;
-  transition: border-color var(--transition-fast), background var(--transition-fast);
-  text-align: left;
-
-  &:hover {
-    border-color: var(--accent);
-    background: color-mix(in srgb, var(--accent) 5%, transparent);
-  }
-
-  &.selected {
-    border-color: var(--accent);
-    background: color-mix(in srgb, var(--accent) 8%, transparent);
-  }
-}
-
-.layout-preview__icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  flex-shrink: 0;
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
-  color: var(--accent);
-}
-
-.layout-preview__info {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.layout-preview__label {
-  font-size: var(--text-sm);
-  font-weight: var(--weight-medium);
-  color: var(--color-text-primary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.layout-preview__desc {
-  font-size: var(--text-xs);
-  color: var(--color-text-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.layout-preview__check {
-  flex-shrink: 0;
-  color: var(--accent);
-}
-
-.layout-preview__footer {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--space-2);
-  padding: var(--space-3) var(--space-4);
-  border-top: 1px solid var(--ui-border-color);
-}
-
-.btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: var(--space-2) var(--space-4);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-medium);
-  border-radius: var(--radius-md);
-  border: 1px solid transparent;
-  cursor: pointer;
-  transition: background var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
-
-  &:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-}
-
-.btn--ghost {
-  background: transparent;
-  color: var(--color-text-primary);
-  border-color: var(--ui-border-color);
-
-  &:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--accent) 8%, transparent);
-  }
-}
-
-.btn--primary {
-  background: var(--accent);
-  color: var(--color-text-inverse);
-
-  &:hover:not(:disabled) {
-    filter: brightness(1.1);
-  }
-}
-
-.layout-preview-enter-active,
-.layout-preview-leave-active {
-  transition:
-    opacity var(--transition-standard),
-    transform var(--transition-standard);
-}
-
-.layout-preview-enter-from,
-.layout-preview-leave-to {
-  opacity: 0;
-  transform: scale(0.96) translateY(var(--space-2));
-}
-
-@media (prefers-reduced-motion: reduce) {
-
-  .layout-preview-enter-active,
-  .layout-preview-leave-active {
-    transition-duration: 1ms;
-  }
 }
 </style>

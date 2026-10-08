@@ -69,6 +69,7 @@
 
       <BoardControls :can-add-branch="canAddBranch"
         :can-add-milestone="canAddMilestone" :layout-tooltip="layoutTooltip"
+        :active-layout-variant="layoutVariant"
         :has-selection="selectedNodeIds.length > 0 || !!selectedEdgeId" :selection-type="selectedControlType"
         :search-query="boardSearchQuery" :search-results="boardSearchResults" :search-active-id="boardSearchActiveId"
         :has-clipboard="boardClipboard.hasClipboard()" :can-undo="canUndo" :can-redo="canRedo"
