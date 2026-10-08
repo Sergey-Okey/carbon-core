@@ -255,3 +255,32 @@ test('pack modes change whole-branch placement', () => {
     row.map((node) => node.position)
   )
 })
+
+test('preserveNodes keeps manually positioned nodes in place', () => {
+  const nodes = [
+    branchNode('root', 0),
+    milestoneNode('a', 'root', 0),
+    milestoneNode('b', 'root', 200),
+    milestoneNode('c', 'root', 400),
+  ]
+  const edges = [edge('root', 'a'), edge('root', 'b'), edge('root', 'c')]
+
+  // Mark 'b' as manually positioned
+  const preserved = new Set(['b'])
+
+  const { nodes: layouted } = applyNetworkLayout(nodes, edges, 'LR', {
+    nodeSep: 28,
+    edgeGap: 72,
+    marginX: 16,
+    marginY: 16,
+    snapGrid: 4,
+    preserveNodes: preserved,
+  })
+
+  const byId = Object.fromEntries(layouted.map((node) => [node.id, node]))
+  const originalB = nodes.find((n) => n.id === 'b')
+
+  assert.equal(byId.b.position.x, originalB.position.x)
+  assert.equal(byId.b.position.y, originalB.position.y)
+  assert.notEqual(byId.a.position.y, originalB.position.y)
+})

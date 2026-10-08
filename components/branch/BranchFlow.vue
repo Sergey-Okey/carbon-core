@@ -153,6 +153,7 @@ import {
 } from 'lucide-vue-next'
 import type { Branch, BranchNodeData, Milestone } from '~/types/branch.types'
 import { exportBoardImage } from '~/utils/exportBoardImage'
+import { useMobileLayout } from '~/composables/useMobileLayout'
 import BranchNode from './BranchNode.vue'
 import MilestoneNode from './MilestoneNode.vue'
 import BoardContextMenu from './BoardContextMenu.vue'
@@ -168,7 +169,7 @@ const uiStore = useUIStore()
 const { fitView, getSelectedNodes, connectionStartHandle, screenToFlowCoordinate, viewport } =
   useVueFlow()
 const { applyNetworkLayout } = useAutoLayout()
-const { isMobile, boardLayoutDensity, boardColumns, boardDirection, boardPackMode } = useMobileLayout()
+const { isMobile, boardLayoutDensity, boardColumns } = useMobileLayout()
 const sharedSync = useSharedBoardSync()
 const boardClipboard = useBoardClipboard()
 const { confirm } = useConfirm()
@@ -197,7 +198,6 @@ const nodeTypes = {
 type FlowNode = Node<BranchNodeData> & { selected?: boolean }
 const nodes = shallowRef<FlowNode[]>([])
 const edges = shallowRef<Edge[]>([])
-const isMobile = ref(false)
 const FIRST_STEPS_KEY = 'cof-board-first-steps-hidden'
 const COACH_PROGRESS_KEY = 'cof-board-coach-progress'
 const hideFirstSteps = ref(
@@ -1577,14 +1577,8 @@ async function exportBoardPng() {
   }
 }
 
-const checkMobile = () => {
-  isMobile.value = window.innerWidth < 768
-}
-
 onMounted(() => {
-  checkMobile()
   branchesStore.refreshAllBranches()
-  window.addEventListener('resize', checkMobile)
   window.addEventListener('keydown', handleKeyDown)
   nextTick(() => {
     syncNodesAndEdges()
@@ -1593,7 +1587,6 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
-  window.removeEventListener('resize', checkMobile)
   window.removeEventListener('keydown', handleKeyDown)
   if (highlightTimer) {
     clearTimeout(highlightTimer)

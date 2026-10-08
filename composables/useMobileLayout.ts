@@ -1,13 +1,20 @@
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useSettingsStore } from '~/stores/settings.store'
+
+const windowWidth = ref(import.meta.client ? window.innerWidth : 0)
+
+function updateWindowWidth() {
+  windowWidth.value = window.innerWidth
+}
+
+if (import.meta.client) {
+  window.addEventListener('resize', updateWindowWidth)
+}
 
 export function useMobileLayout() {
   const settingsStore = useSettingsStore()
 
-  const isMobile = computed(() => {
-    if (!import.meta.client) return false
-    return window.innerWidth < 768
-  })
+  const isMobile = computed(() => windowWidth.value < 768)
 
   const boardLayoutDensity = computed(() => {
     return isMobile.value && settingsStore.boardAutoMobileLayout
@@ -35,5 +42,6 @@ export function useMobileLayout() {
     boardColumns,
     boardDirection,
     boardPackMode,
+    updateWindowWidth,
   }
 }
