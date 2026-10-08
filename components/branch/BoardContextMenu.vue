@@ -96,27 +96,59 @@
         <template v-else-if="type === 'edge'">
           <p class="context-menu__title">Связь</p>
 
-          <button
-            type="button"
-            class="context-menu__item"
-            role="menuitem"
-            @click="handleEdgeType"
-          >
-            <GitBranch :size="14" />
-            Тип связи
-          </button>
+          <div v-if="showEdgeTypeMenu" class="context-menu__edge-type-menu">
+            <button
+              v-for="type in edgeTypes"
+              :key="type.value"
+              type="button"
+              class="context-menu__item"
+              role="menuitem"
+              @click="selectEdgeType(type.value)"
+              :aria-pressed="currentEdgeType === type.value"
+            >
+              <component :is="type.icon" :size="14" />
+              {{ type.label }}
+              <Check
+                v-if="currentEdgeType === type.value"
+                :size="14"
+                class="context-menu__check"
+              />
+            </button>
+            <button
+              type="button"
+              class="context-menu__item"
+              role="menuitem"
+              @click="showEdgeTypeMenu = false"
+            >
+              <ChevronLeft :size="14" />
+              Назад
+            </button>
+          </div>
 
-          <hr class="context-menu__divider" />
+          <template v-else>
+            <button
+              type="button"
+              class="context-menu__item"
+              role="menuitem"
+              @click="showEdgeTypeMenu = true"
+            >
+              <GitBranch :size="14" />
+              Тип связи
+              <ChevronRight :size="12" class="context-menu__chevron" />
+            </button>
 
-          <button
-            type="button"
-            class="context-menu__item context-menu__item--danger"
-            role="menuitem"
-            @click="handleDelete"
-          >
-            <Unlink2 :size="14" />
-            Разорвать связь
-          </button>
+            <hr class="context-menu__divider" />
+
+            <button
+              type="button"
+              class="context-menu__item context-menu__item--danger"
+              role="menuitem"
+              @click="handleDelete"
+            >
+              <Unlink2 :size="14" />
+              Разорвать связь
+            </button>
+          </template>
         </template>
 
         <template v-else-if="type === 'selection' && (selectedCount ?? 0) > 1">
@@ -210,10 +242,14 @@ import {
   Unlink2,
   GitBranch,
   ImageDown,
+  ChevronRight,
+  ChevronLeft,
+  Check,
 } from 'lucide-vue-next'
 import type { AppSelectOption } from '~/types/ui.types'
 import type { BranchNodeData, Milestone } from '~/types/branch.types'
 import type { Edge } from '@vue-flow/core'
+import { ref, computed } from 'vue'
 
 const props = defineProps<{
   open: boolean
@@ -240,6 +276,7 @@ const emit = defineEmits<{
   (e: 'paste'): void
   (e: 'delete'): void
   (e: 'edge-type', edge: Edge): void
+  (e: 'edge-type-change', edge: Edge, edgeType: 'sequence' | 'parallel' | 'depends'): void
   (e: 'add-branch'): void
   (e: 'export-png'): void
 }>()
@@ -247,11 +284,35 @@ const emit = defineEmits<{
 const menuEl = ref<HTMLElement | null>(null)
 const menuStyle = ref<Record<string, string>>({})
 
+const showEdgeTypeMenu = ref(false)
+const currentEdgeType = ref<'sequence' | 'parallel' | 'depends'>('sequence')
+
+const edgeTypes = [
+  { value: 'sequence' as const, label: 'Последовательно', icon: GitBranch },
+  { value: 'parallel' as const, label: 'Параллельно', icon: ChevronRight },
+  { value: 'depends' as const, label: 'Зависит', icon: Check },
+]
+
 const nodeLabel = computed(() => {
   if (!props.nodeData) return ''
   if (props.nodeData.type === 'branch') return `Ветка: ${props.nodeData.branchId}`
   return `Этап: ${props.nodeData.milestone?.name || props.nodeData.milestone?.id}`
 })
+
+watch(
+  () => props.open,
+  (val) => {
+    if (val) nextTick(updatePosition)
+    showEdgeTypeMenu.value = false
+  }
+)
+
+watch(
+  () => props.position,
+  () => {
+    if (props.open) nextTick(updatePosition)
+  }
+)
 
 function updatePosition() {
   if (!menuEl.value || !props.position) return
@@ -263,20 +324,6 @@ function updatePosition() {
   menuEl.value.style.left = `${left}px`
   menuEl.value.style.top = `${top}px`
 }
-
-watch(
-  () => props.open,
-  (val) => {
-    if (val) nextTick(updatePosition)
-  }
-)
-
-watch(
-  () => props.position,
-  () => {
-    if (props.open) nextTick(updatePosition)
-  }
-)
 
 function handleEdit() {
   if (!props.nodeData) return
@@ -291,7 +338,6 @@ function handleAddMilestone() {
 }
 
 function handleMove() {
-  // This will open a submenu or emit for parent to handle
   emit('close')
 }
 
@@ -315,8 +361,13 @@ function handleDelete() {
 }
 
 function handleEdgeType() {
+  showEdgeTypeMenu.value = true
+}
+
+function selectEdgeType(edgeType: 'sequence' | 'parallel' | 'depends') {
   if (!props.edgeData) return
-  emit('edge-type', props.edgeData)
+  currentEdgeType.value = edgeType
+  emit('edge-type-change', props.edgeData, edgeType)
   emit('close')
 }
 
@@ -395,6 +446,22 @@ function handleExportPng() {
   margin: var(--space-1) 0;
   border: none;
   border-top: 1px solid var(--ui-border-color);
+}
+
+.context-menu__edge-type-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.context-menu__chevron {
+  margin-left: auto;
+  opacity: 0.5;
+}
+
+.context-menu__check {
+  margin-left: auto;
+  color: var(--color-accent);
 }
 
 .context-menu-pop-enter-active {

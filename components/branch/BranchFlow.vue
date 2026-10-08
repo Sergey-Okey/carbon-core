@@ -121,6 +121,7 @@
       @paste="pasteSelected"
       @delete="deleteSelected"
       @edge-type="openEdgeTypeSelector"
+      @edge-type-change="changeEdgeType"
       @add-branch="openAddBranchModal"
       @export-png="exportBoardPng"
     />
@@ -1436,8 +1437,14 @@ function moveNodeToBoard(boardId: string) {
 }
 
 function openEdgeTypeSelector(edge: Edge) {
-  // TODO: Show edge type selector popover
-  info('Типы связей: последовательно / параллельно / зависит — в следующей итерации')
+  // Handled by BoardContextMenu now
+  closeContextMenu()
+}
+
+function changeEdgeType(edge: Edge, edgeType: 'sequence' | 'parallel' | 'depends') {
+  branchesStore.updateEdgeType(edge.id, edgeType)
+  saveToHistory()
+  flushActiveSharedBoard()
   closeContextMenu()
 }
 

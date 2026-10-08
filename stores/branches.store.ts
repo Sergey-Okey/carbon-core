@@ -13,6 +13,8 @@ const edgePathOptions = { curvature: 0 }
 const defaultMarkerColor = '#d6d6d6'
 const defaultBoardIcon = 'folder-kanban'
 
+export type EdgeType = 'sequence' | 'parallel' | 'depends'
+
 function createEmptyBoard(partial?: Partial<BoardDoc>): BoardDoc {
   return {
     id: partial?.id || uuidv4(),
@@ -133,7 +135,8 @@ function createEdge(
   source: string,
   target: string,
   sourceHandle?: string | null,
-  targetHandle?: string | null
+  targetHandle?: string | null,
+  edgeType: EdgeType = 'sequence'
 ): Edge {
   return {
     id: `edge-${source}-${target}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
@@ -145,6 +148,7 @@ function createEdge(
     pathOptions: edgePathOptions,
     animated: false,
     style: edgeStyle,
+    data: { edgeType },
   }
 }
 
@@ -1526,7 +1530,8 @@ export const useBranchesStore = defineStore(
       sourceId: string,
       targetId: string,
       sourceHandle?: string | null,
-      targetHandle?: string | null
+      targetHandle?: string | null,
+      edgeType?: EdgeType
     ): BoardActionResult {
       const check = canConnectNodes(sourceId, targetId)
       if (!check.ok) return check
@@ -1553,7 +1558,7 @@ export const useBranchesStore = defineStore(
         }
       }
 
-      addEdge(createEdge(sourceId, targetId, sourceHandle, targetHandle))
+      addEdge(createEdge(sourceId, targetId, sourceHandle, targetHandle, edgeType))
       return { ok: true }
     }
 
@@ -1577,6 +1582,14 @@ export const useBranchesStore = defineStore(
         },
         { deep: true }
       )
+}
+
+    function updateEdgeType(edgeId: string, edgeType: EdgeType) {
+      const edge = edges.value.find((e) => e.id === edgeId)
+      if (!edge) return
+      edge.data = { ...edge.data, edgeType }
+      edges.value = [...edges.value]
+      normalizeBoard()
     }
 
     return {
@@ -1635,6 +1648,7 @@ export const useBranchesStore = defineStore(
       refreshAllBranches,
       replaceEdges,
       refreshEdgePortsFromPositions,
+      updateEdgeType,
     }
   },
   {
