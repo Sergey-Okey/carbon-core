@@ -1,0 +1,22 @@
+{
+  "$schema": "https://app.kilo.ai/config.json",
+  "default_agent": "core",
+  "instructions": [
+    "AGENTS.md"
+  ],
+  "permission": {
+    "bash": "allow",
+    "edit": {
+      "src/**": "allow",
+      "*.lock": "deny",
+      "*": "ask"
+    },
+    "read": "allow",
+    "glob": "allow",
+    "grep": "allow",
+    "task": "allow"
+  },
+  "skills": {
+    "paths": [".kilo/skills"]
+  }
+}

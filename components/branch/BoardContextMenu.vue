@@ -1,0 +1,417 @@
+<template>
+  <Teleport to="body">
+    <Transition name="context-menu-pop">
+      <div
+        v-if="open"
+        ref="menuEl"
+        class="context-menu"
+        :style="menuStyle"
+        role="menu"
+        :aria-label="ariaLabel"
+      >
+        <template v-if="type === 'node' && nodeData">
+          <p class="context-menu__title">{{ nodeLabel }}</p>
+
+          <button
+            type="button"
+            class="context-menu__item"
+            role="menuitem"
+            @click="handleEdit"
+          >
+            <PenSquare :size="14" />
+            Редактировать
+          </button>
+
+          <button
+            type="button"
+            class="context-menu__item"
+            role="menuitem"
+            @click="handleAddMilestone"
+            v-if="nodeData.type === 'branch'"
+          >
+            <PlusCircle :size="14" />
+            Добавить этап
+          </button>
+
+          <hr class="context-menu__divider" />
+
+          <button
+            type="button"
+            class="context-menu__item"
+            role="menuitem"
+            :disabled="!canMoveNode || !(moveBranchOptions?.length)"
+            @click="handleMove"
+          >
+            <FolderInput :size="14" />
+            Переместить в ветку
+          </button>
+
+          <button
+            type="button"
+            class="context-menu__item"
+            role="menuitem"
+            :disabled="!canMoveBoard || !(moveBoardOptions?.length)"
+            @click="handleMoveBoard"
+          >
+            <FolderOutput :size="14" />
+            Перенести на доску
+          </button>
+
+          <hr class="context-menu__divider" />
+
+          <button
+            type="button"
+            class="context-menu__item"
+            role="menuitem"
+            @click="handleCopy"
+          >
+            <Copy :size="14" />
+            Копировать
+          </button>
+
+          <button
+            type="button"
+            class="context-menu__item"
+            role="menuitem"
+            :disabled="!hasClipboard"
+            @click="handlePaste"
+          >
+            <ClipboardPaste :size="14" />
+            Вставить
+          </button>
+
+          <hr class="context-menu__divider" />
+
+          <button
+            type="button"
+            class="context-menu__item context-menu__item--danger"
+            role="menuitem"
+            @click="handleDelete"
+          >
+            <Trash2 :size="14" />
+            {{ nodeData.type === 'branch' ? 'Удалить ветку' : 'Удалить этап' }}
+          </button>
+        </template>
+
+        <template v-else-if="type === 'edge'">
+          <p class="context-menu__title">Связь</p>
+
+          <button
+            type="button"
+            class="context-menu__item"
+            role="menuitem"
+            @click="handleEdgeType"
+          >
+            <GitBranch :size="14" />
+            Тип связи
+          </button>
+
+          <hr class="context-menu__divider" />
+
+          <button
+            type="button"
+            class="context-menu__item context-menu__item--danger"
+            role="menuitem"
+            @click="handleDelete"
+          >
+            <Unlink2 :size="14" />
+            Разорвать связь
+          </button>
+        </template>
+
+        <template v-else-if="type === 'selection' && (selectedCount ?? 0) > 1">
+          <p class="context-menu__title">{{ selectedCount }} элементов</p>
+
+          <button
+            type="button"
+            class="context-menu__item"
+            role="menuitem"
+            @click="handleCopy"
+          >
+            <Copy :size="14" />
+            Копировать
+          </button>
+
+          <button
+            type="button"
+            class="context-menu__item"
+            role="menuitem"
+            :disabled="!hasClipboard"
+            @click="handlePaste"
+          >
+            <ClipboardPaste :size="14" />
+            Вставить
+          </button>
+
+          <hr class="context-menu__divider" />
+
+          <button
+            type="button"
+            class="context-menu__item context-menu__item--danger"
+            role="menuitem"
+            @click="handleDelete"
+          >
+            <Trash2 :size="14" />
+            Удалить выбранное
+          </button>
+        </template>
+
+        <template v-else>
+          <p class="context-menu__title">Доска</p>
+
+          <button
+            type="button"
+            class="context-menu__item"
+            role="menuitem"
+            @click="handleAddBranch"
+          >
+            <Plus :size="14" />
+            Добавить ветку
+          </button>
+
+          <button
+            type="button"
+            class="context-menu__item"
+            role="menuitem"
+            @click="handlePaste"
+            :disabled="!hasClipboard"
+          >
+            <ClipboardPaste :size="14" />
+            Вставить
+          </button>
+
+          <hr class="context-menu__divider" />
+
+          <button
+            type="button"
+            class="context-menu__item"
+            role="menuitem"
+            @click="handleExportPng"
+          >
+            <ImageDown :size="14" />
+            Экспорт в PNG
+          </button>
+        </template>
+      </div>
+    </Transition>
+  </Teleport>
+</template>
+
+<script setup lang="ts">
+import {
+  PenSquare,
+  Plus,
+  PlusCircle,
+  FolderInput,
+  FolderOutput,
+  Copy,
+  ClipboardPaste,
+  Trash2,
+  Unlink2,
+  GitBranch,
+  ImageDown,
+} from 'lucide-vue-next'
+import type { AppSelectOption } from '~/types/ui.types'
+import type { BranchNodeData, Milestone } from '~/types/branch.types'
+import type { Edge } from '@vue-flow/core'
+
+const props = defineProps<{
+  open: boolean
+  type: 'node' | 'edge' | 'selection' | 'canvas'
+  nodeData?: BranchNodeData | null
+  edgeData?: Edge | null
+  selectedCount?: number
+  canMoveNode?: boolean
+  canMoveBoard?: boolean
+  moveBranchOptions?: AppSelectOption[]
+  moveBoardOptions?: AppSelectOption[]
+  hasClipboard?: boolean
+  position?: { x: number; y: number }
+  ariaLabel?: string
+}>()
+
+const emit = defineEmits<{
+  (e: 'close'): void
+  (e: 'edit', nodeData: BranchNodeData): void
+  (e: 'add-milestone', branchId: string): void
+  (e: 'move', branchId: string): void
+  (e: 'move-board', boardId: string): void
+  (e: 'copy'): void
+  (e: 'paste'): void
+  (e: 'delete'): void
+  (e: 'edge-type', edge: Edge): void
+  (e: 'add-branch'): void
+  (e: 'export-png'): void
+}>()
+
+const menuEl = ref<HTMLElement | null>(null)
+const menuStyle = ref<Record<string, string>>({})
+
+const nodeLabel = computed(() => {
+  if (!props.nodeData) return ''
+  if (props.nodeData.type === 'branch') return `Ветка: ${props.nodeData.branchId}`
+  return `Этап: ${props.nodeData.milestone?.name || props.nodeData.milestone?.id}`
+})
+
+function updatePosition() {
+  if (!menuEl.value || !props.position) return
+  const { x, y } = props.position
+  const width = 220
+  const gap = 8
+  const left = Math.min(window.innerWidth - width - 12, Math.max(12, x - width / 2))
+  const top = Math.min(window.innerHeight - menuEl.value.offsetHeight - 12, Math.max(12, y))
+  menuEl.value.style.left = `${left}px`
+  menuEl.value.style.top = `${top}px`
+}
+
+watch(
+  () => props.open,
+  (val) => {
+    if (val) nextTick(updatePosition)
+  }
+)
+
+watch(
+  () => props.position,
+  () => {
+    if (props.open) nextTick(updatePosition)
+  }
+)
+
+function handleEdit() {
+  if (!props.nodeData) return
+  emit('edit', props.nodeData)
+  emit('close')
+}
+
+function handleAddMilestone() {
+  if (!props.nodeData || props.nodeData.type !== 'branch') return
+  emit('add-milestone', props.nodeData.branchId)
+  emit('close')
+}
+
+function handleMove() {
+  // This will open a submenu or emit for parent to handle
+  emit('close')
+}
+
+function handleMoveBoard() {
+  emit('close')
+}
+
+function handleCopy() {
+  emit('copy')
+  emit('close')
+}
+
+function handlePaste() {
+  emit('paste')
+  emit('close')
+}
+
+function handleDelete() {
+  emit('delete')
+  emit('close')
+}
+
+function handleEdgeType() {
+  if (!props.edgeData) return
+  emit('edge-type', props.edgeData)
+  emit('close')
+}
+
+function handleAddBranch() {
+  emit('add-branch')
+  emit('close')
+}
+
+function handleExportPng() {
+  emit('export-png')
+  emit('close')
+}
+</script>
+
+<style scoped lang="scss">
+.context-menu {
+  @include surface-panel;
+  @include nest-shell(var(--radius-md), var(--space-1));
+  position: fixed;
+  display: grid;
+  gap: 2px;
+  min-width: 220px;
+  padding: var(--space-1);
+  max-height: min(320px, calc(100vh - 24px));
+  z-index: var(--z-dropdown);
+  transform-origin: top left;
+}
+
+.context-menu__title {
+  margin: 0;
+  padding: var(--space-2) var(--space-3) var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.context-menu__item {
+  @include nest-item;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: var(--space-9);
+  padding: var(--space-2) var(--space-3);
+  border: none;
+  background: transparent;
+  color: var(--color-text-primary);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+
+  &:hover,
+  &:focus-visible {
+    background: color-mix(in srgb, var(--color-accent) 10%, transparent);
+  }
+
+  &--danger {
+    color: var(--color-danger, #e25555);
+
+    &:hover,
+    &:focus-visible {
+      background: color-mix(in srgb, var(--color-danger) 10%, transparent);
+    }
+  }
+
+  &:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+}
+
+.context-menu__divider {
+  margin: var(--space-1) 0;
+  border: none;
+  border-top: 1px solid var(--ui-border-color);
+}
+
+.context-menu-pop-enter-active {
+  transition:
+    opacity var(--transition-standard),
+    transform var(--transition-standard);
+}
+
+.context-menu-pop-leave-active {
+  transition:
+    opacity 150ms var(--ease-standard),
+    transform 150ms var(--ease-standard);
+}
+
+.context-menu-pop-enter-from,
+.context-menu-pop-leave-to {
+  opacity: 0;
+  transform: scale(0.98);
+}
+</style>

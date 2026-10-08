@@ -36,6 +36,10 @@
               <Share2 :size="14" />
               {{ activeBoard?.shared ? 'Доступ' : 'Поделиться' }}
             </button>
+            <button type="button" class="board-tabs-actions__item" role="menuitem" @click="exportBoardPng">
+              <ImageDown :size="14" />
+              Экспорт в PNG
+            </button>
             <button v-if="boards.length > 1" type="button" class="board-tabs-actions__item is-danger" role="menuitem"
               @click="removeActive">
               <Trash2 :size="14" />
@@ -122,7 +126,7 @@
 
 <script setup lang="ts">
 import { Panel } from '@vue-flow/core'
-import { PenSquare, Plus, RadioTower, Share2, Trash2 } from 'lucide-vue-next'
+import { PenSquare, Plus, RadioTower, Share2, Trash2, ImageDown } from 'lucide-vue-next'
 import { boardIconComponent, boardIconWeight } from '~/utils/boardIcons'
 
 const branchesStore = useBranchesStore()
@@ -182,8 +186,17 @@ function openActions() {
   nextTick(updateActionsPosition)
 }
 
+const emit = defineEmits<{
+  (e: 'export-png'): void
+}>()
+
 function closeActions() {
   actionsOpen.value = false
+}
+
+function exportBoardPng() {
+  closeActions()
+  emit('export-png')
 }
 
 function onBoardClick(boardId: string) {

@@ -36,14 +36,6 @@
           >
             <LayoutGrid :size="18" />
           </button>
-          <button
-            data-tooltip="Экспорт в PNG"
-            data-tooltip-position="top"
-            @click="$emit('export-png')"
-            aria-label="Экспортировать доску в PNG"
-          >
-            <ImageDown :size="18" />
-          </button>
           <div class="divider"></div>
 
           <button
@@ -59,7 +51,7 @@
           <button
             :data-tooltip="milestoneTooltip"
             data-tooltip-position="top"
-            @click="$emit('add-milestone')"
+            @click="$emit('place-milestone')"
             :aria-label="milestoneTooltip"
             data-tour="board-add-milestone"
             :disabled="!canAddMilestone"
@@ -67,119 +59,9 @@
             <PlusCircle :size="18" />
           </button>
           <div class="divider"></div>
-          <div
-            ref="moveMenuRoot"
-            class="board-menu"
-            :class="{ open: moveMenuOpen }"
-          >
-            <button
-              type="button"
-              :data-tooltip="moveMilestoneTooltip"
-              data-tooltip-position="top"
-              :aria-expanded="moveMenuOpen"
-              aria-haspopup="listbox"
-              :aria-label="moveMilestoneTooltip"
-              :disabled="!canMoveMilestone || !moveBranchOptions.length"
-              @click="toggleMoveMenu"
-            >
-              <FolderInput :size="18" />
-            </button>
-            <Teleport to="body">
-              <Transition name="select-pop">
-                <div
-                  v-if="moveMenuOpen"
-                  ref="moveMenuEl"
-                  class="board-menu__list"
-                  :class="moveMenuPlacement"
-                  :style="moveMenuStyle"
-                  role="listbox"
-                  aria-label="Выберите ветку"
-                >
-                  <p class="board-menu__title">Переместить в ветку</p>
-                  <button
-                    v-for="option in moveBranchOptions"
-                    :key="option.value"
-                    type="button"
-                    class="board-menu__option"
-                    role="option"
-                    :style="{ '--option-color': option.color || 'var(--color-accent)' }"
-                    @click="selectMoveBranch(option.value)"
-                  >
-                    <span v-if="option.color" class="board-menu__dot" />
-                    <span>{{ option.label }}</span>
-                  </button>
-                </div>
-              </Transition>
-            </Teleport>
-          </div>
-          <div
-            ref="boardMenuRoot"
-            class="board-menu"
-            :class="{ open: boardMenuOpen }"
-          >
-            <button
-              type="button"
-              :data-tooltip="boardMoveTooltip"
-              data-tooltip-position="top"
-              :aria-expanded="boardMenuOpen"
-              aria-haspopup="listbox"
-              :aria-label="boardMoveTooltip"
-              :disabled="!canMoveBoard || !moveBoardOptions.length"
-              @click="toggleBoardMenu"
-            >
-              <FolderOutput :size="18" />
-            </button>
-            <Teleport to="body">
-              <Transition name="select-pop">
-                <div
-                  v-if="boardMenuOpen"
-                  ref="boardMenuEl"
-                  class="board-menu__list"
-                  :class="boardMenuPlacement"
-                  :style="boardMenuStyle"
-                  role="listbox"
-                  aria-label="Выберите доску"
-                >
-                  <p class="board-menu__title">Перенести на доску</p>
-                  <button
-                    v-for="option in moveBoardOptions"
-                    :key="option.value"
-                    type="button"
-                    class="board-menu__option"
-                    role="option"
-                    :style="{ '--option-color': option.color || 'var(--color-accent)' }"
-                    @click="selectMoveBoard(option.value)"
-                  >
-                    <span v-if="option.color" class="board-menu__dot" />
-                    <span>{{ option.label }}</span>
-                  </button>
-                </div>
-              </Transition>
-            </Teleport>
-          </div>
-          <div class="divider"></div>
 
           <button
-            data-tooltip="Копировать выбранное"
-            data-tooltip-position="top"
-            aria-label="Копировать выбранное"
-            :disabled="!hasSelection || selectionType === 'edge'"
-            @click="$emit('copy-selected')"
-          >
-            <Copy :size="18" />
-          </button>
-          <button
-            data-tooltip="Вставить из буфера"
-            data-tooltip-position="top"
-            aria-label="Вставить из буфера"
-            :disabled="!hasClipboard"
-            @click="$emit('paste-selected')"
-          >
-            <ClipboardPaste :size="18" />
-          </button>
-          <div class="divider"></div>
-
-          <button
+            v-if="hasSelection"
             :data-tooltip="deleteTooltip"
             data-tooltip-position="top"
             :disabled="!hasSelection"
@@ -189,26 +71,6 @@
           >
             <Unlink2 v-if="selectionType === 'edge'" :size="18" />
             <Trash2 v-else :size="18" />
-          </button>
-          <div class="divider"></div>
-
-          <button
-            data-tooltip="Отменить"
-            data-tooltip-position="top"
-            @click="$emit('undo')"
-            aria-label="Отменить"
-            :disabled="!canUndo"
-          >
-            <Undo :size="18" />
-          </button>
-          <button
-            data-tooltip="Повторить"
-            data-tooltip-position="top"
-            @click="$emit('redo')"
-            aria-label="Повторить"
-            :disabled="!canRedo"
-          >
-            <Redo :size="18" />
           </button>
         </div>
       </div>
@@ -224,28 +86,13 @@ import {
   PlusCircle,
   Trash2,
   Unlink2,
-  Undo,
-  Redo,
   LayoutGrid,
-  ImageDown,
-  FolderInput,
-  FolderOutput,
-  Copy,
-  ClipboardPaste,
 } from 'lucide-vue-next'
 import type { AppSearchResult } from '~/components/ui/forms/AppSearch.vue'
-import type { AppSelectOption } from '~/types/ui.types'
 
 const props = defineProps<{
-  canUndo?: boolean
-  canRedo?: boolean
   canAddBranch?: boolean
   canAddMilestone?: boolean
-  canMoveMilestone?: boolean
-  moveBranchOptions?: AppSelectOption[]
-  canMoveBoard?: boolean
-  moveBoardOptions?: AppSelectOption[]
-  hasClipboard?: boolean
   hasSelection?: boolean
   selectionType?: 'branch' | 'milestone' | 'edge' | 'none'
   searchQuery?: string
@@ -257,16 +104,10 @@ const props = defineProps<{
 const emit = defineEmits([
   'fit-view',
   'align-layout',
-  'export-png',
   'add-branch',
   'add-milestone',
-  'move-milestone',
-  'move-branch-board',
-  'copy-selected',
-  'paste-selected',
+  'place-milestone',
   'delete-selected',
-  'undo',
-  'redo',
   'update:searchQuery',
   'update:searchActiveId',
   'select-search',
@@ -276,18 +117,6 @@ const emit = defineEmits([
 const searchQuery = computed(() => props.searchQuery ?? '')
 const searchResults = computed(() => props.searchResults ?? [])
 const searchActiveId = computed(() => props.searchActiveId ?? null)
-const moveBranchOptions = computed(() => props.moveBranchOptions ?? [])
-const moveBoardOptions = computed(() => props.moveBoardOptions ?? [])
-const moveMenuRoot = ref<HTMLElement | null>(null)
-const moveMenuEl = ref<HTMLElement | null>(null)
-const moveMenuOpen = ref(false)
-const moveMenuPlacement = ref<'top' | 'bottom'>('top')
-const moveMenuStyle = ref<Record<string, string>>({})
-const boardMenuRoot = ref<HTMLElement | null>(null)
-const boardMenuEl = ref<HTMLElement | null>(null)
-const boardMenuOpen = ref(false)
-const boardMenuPlacement = ref<'top' | 'bottom'>('top')
-const boardMenuStyle = ref<Record<string, string>>({})
 
 const milestoneTooltip = computed(() => {
   if (props.canAddMilestone) return 'Добавить этап'
@@ -300,126 +129,11 @@ const branchTooltip = computed(() => {
 const deleteTooltip = computed(() =>
   props.selectionType === 'edge' ? 'Разорвать связь' : 'Удалить выбранное'
 )
-const moveMilestoneTooltip = computed(() => {
-  if (!props.canMoveMilestone) return 'Выберите этап'
-  return moveBranchOptions.value.length ? 'Переместить в другую ветку' : 'Нет других веток'
-})
-const boardMoveTooltip = computed(() =>
-  !props.canMoveBoard
-    ? 'Выберите ветку или этап'
-    : moveBoardOptions.value.length
-      ? 'Перенести на другую доску'
-      : 'Сначала создайте другую доску'
-)
 
 function onClear() {
   emit('update:searchQuery', '')
   emit('update:searchActiveId', null)
 }
-
-function closeMoveMenu() {
-  moveMenuOpen.value = false
-}
-
-function closeBoardMenu() {
-  boardMenuOpen.value = false
-}
-
-function closeMenus() {
-  closeMoveMenu()
-  closeBoardMenu()
-}
-
-function placeMenu(
-  root: HTMLElement | null,
-  open: boolean,
-  placement: { value: 'top' | 'bottom' },
-  style: { value: Record<string, string> }
-) {
-  if (!root || !open) return
-  const trigger = root.querySelector('button')
-  const rect = (trigger || root).getBoundingClientRect()
-  const gap = 8
-  const width = Math.max(220, rect.width)
-  const left = Math.min(window.innerWidth - width - 12, Math.max(12, rect.left + rect.width - width))
-  const openUp = rect.top > window.innerHeight - rect.bottom
-  placement.value = openUp ? 'top' : 'bottom'
-  style.value = {
-    left: `${left}px`,
-    top: openUp ? `${rect.top - gap}px` : `${rect.bottom + gap}px`,
-    width: `${width}px`,
-    zIndex: 'var(--z-dropdown)',
-  }
-}
-
-function updateMoveMenuPosition() {
-  placeMenu(moveMenuRoot.value, moveMenuOpen.value, moveMenuPlacement, moveMenuStyle)
-}
-
-function updateBoardMenuPosition() {
-  placeMenu(boardMenuRoot.value, boardMenuOpen.value, boardMenuPlacement, boardMenuStyle)
-}
-
-function toggleMoveMenu() {
-  if (!moveBranchOptions.value.length) return
-  closeBoardMenu()
-  moveMenuOpen.value = !moveMenuOpen.value
-  if (moveMenuOpen.value) nextTick(updateMoveMenuPosition)
-}
-
-function toggleBoardMenu() {
-  if (!moveBoardOptions.value.length) return
-  closeMoveMenu()
-  boardMenuOpen.value = !boardMenuOpen.value
-  if (boardMenuOpen.value) nextTick(updateBoardMenuPosition)
-}
-
-function selectMoveBranch(branchId: string) {
-  emit('move-milestone', branchId)
-  closeMoveMenu()
-}
-
-function selectMoveBoard(boardId: string) {
-  emit('move-branch-board', boardId)
-  closeBoardMenu()
-}
-
-function handleDocumentPointerDown(event: PointerEvent) {
-  const target = event.target as Node
-  if (moveMenuRoot.value?.contains(target) || moveMenuEl.value?.contains(target)) return
-  if (boardMenuRoot.value?.contains(target) || boardMenuEl.value?.contains(target)) return
-  closeMenus()
-}
-
-watch(
-  () => [props.canMoveMilestone, moveBranchOptions.value.length],
-  ([canMove, optionCount]) => {
-    if (!canMove || !optionCount) closeMoveMenu()
-  }
-)
-
-watch(
-  () => [props.canMoveBoard, moveBoardOptions.value.length],
-  ([canMove, optionCount]) => {
-    if (!canMove || !optionCount) closeBoardMenu()
-  }
-)
-
-onMounted(() => {
-  document.addEventListener('pointerdown', handleDocumentPointerDown)
-  window.addEventListener('resize', updateMoveMenuPosition)
-  window.addEventListener('scroll', updateMoveMenuPosition, true)
-  window.addEventListener('resize', updateBoardMenuPosition)
-  window.addEventListener('scroll', updateBoardMenuPosition, true)
-})
-
-onBeforeUnmount(() => {
-  document.removeEventListener('pointerdown', handleDocumentPointerDown)
-  window.removeEventListener('resize', updateMoveMenuPosition)
-  window.removeEventListener('scroll', updateMoveMenuPosition, true)
-  window.removeEventListener('resize', updateBoardMenuPosition)
-  window.removeEventListener('scroll', updateBoardMenuPosition, true)
-})
 </script>
 
 <style scoped lang="scss">

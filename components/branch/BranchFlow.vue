@@ -61,24 +61,22 @@
       :nodes-draggable="canEditSharedBoard" :edges-updatable="canEditSharedBoard" :nodes-focusable="false"
       :is-valid-connection="isValidConnection" @connect-start="onConnectStart" @connect-end="onConnectEnd"
       @node-drag="onNodeDrag" @node-drag-stop="onNodeDragStop" @edges-change="onEdgesChange" @connect="onConnect"
-      @edge-update="onEdgeUpdate" @node-click="onNodeClick" @edge-click="onEdgeClick" @pane-click="onPaneClick">
+      @edge-update="onEdgeUpdate" @node-click="onNodeClick" @edge-click="onEdgeClick" @pane-click="onPaneClick"
+      @contextmenu.prevent>
       <Background :variant="BackgroundVariant.Dots" :gap="20" :size="1.5" />
 
-      <BoardTabs />
+      <BoardTabs @export-png="exportBoardPng" />
 
-      <BoardControls :can-undo="canUndo" :can-redo="canRedo" :can-add-branch="canAddBranch"
+      <BoardControls :can-add-branch="canAddBranch"
         :can-add-milestone="canAddMilestone" :layout-tooltip="layoutTooltip"
         :has-selection="selectedNodeIds.length > 0 || !!selectedEdgeId" :selection-type="selectedControlType"
         :search-query="boardSearchQuery" :search-results="boardSearchResults" :search-active-id="boardSearchActiveId"
-        :can-move-milestone="canMoveSelectedMilestone" :move-branch-options="moveBranchOptions"
-        :can-move-board="canMoveSelectedBranch" :move-board-options="moveBoardOptions"
-        :has-clipboard="boardClipboard.hasClipboard()" @fit-view="fitBoardView" @align-layout="alignLayoutSmart"
-        @export-png="exportBoardPng" @update:search-query="onBoardSearch"
+        @fit-view="fitBoardView" @align-layout="alignLayoutSmart"
+        @update:search-query="onBoardSearch"
         @update:search-active-id="onBoardSearchActiveId" @select-search="onBoardSearchSelect"
         @search-next="onBoardSearchNext" @add-branch="openAddBranchModal" @add-milestone="addMilestoneToSelectedBranch"
-        @move-milestone="moveSelectedMilestone" @move-branch-board="moveSelectedBranchToBoard"
-        @copy-selected="copySelected" @paste-selected="pasteSelected" @delete-selected="deleteSelected" @undo="undo"
-        @redo="redo" />
+        @place-milestone="() => addMilestoneToSelectedBranch(undefined, { place: true })"
+        @delete-selected="deleteSelected" />
 
       <template #node-branch-node="nodeProps">
         <BranchNode :data="nodeProps.data" :selected="isNodeSelected(nodeProps.id)"
@@ -100,6 +98,31 @@
     <BranchModal v-if="branchModal.visible" :branch="branchModal.branch" @close="branchModal.visible = false"
       @save="handleSaveBranch" @delete="handleDeleteBranch" />
 
+    <BoardContextMenu
+      :open="contextMenu.open"
+      :type="contextMenu.type"
+      :node-data="contextMenu.nodeData"
+      :edge-data="contextMenu.edgeData"
+      :selected-count="contextMenu.selectedCount"
+      :can-move-node="canMoveNode"
+      :can-move-board="canMoveBoard"
+      :move-branch-options="moveBranchOptions"
+      :move-board-options="moveBoardOptions"
+      :has-clipboard="boardClipboard.hasClipboard()"
+      :position="contextMenu.position"
+      @close="closeContextMenu"
+      @edit="openNodeEditor"
+      @add-milestone="addMilestoneToSelectedBranch"
+      @move="moveNodeToBranch"
+      @move-board="moveNodeToBoard"
+      @copy="copySelected"
+      @paste="pasteSelected"
+      @delete="deleteSelected"
+      @edge-type="openEdgeTypeSelector"
+      @add-branch="openAddBranchModal"
+      @export-png="exportBoardPng"
+    />
+
     <BoardPresenceLayer />
   </div>
 </template>
@@ -115,6 +138,7 @@ import {
   type Edge,
   type Node,
   type NodeMouseEvent,
+  type EdgeMouseEvent,
 } from '@vue-flow/core'
 import {
   GitBranch,
@@ -128,6 +152,7 @@ import type { Branch, BranchNodeData, Milestone } from '~/types/branch.types'
 import { exportBoardImage } from '~/utils/exportBoardImage'
 import BranchNode from './BranchNode.vue'
 import MilestoneNode from './MilestoneNode.vue'
+import BoardContextMenu from './BoardContextMenu.vue'
 
 import '@vue-flow/core/dist/style.css'
 import '@vue-flow/core/dist/theme-default.css'
@@ -326,12 +351,29 @@ const layoutVariant = ref(-1)
 const isConnectingHandles = ref(false)
 const editingMilestone = ref<Milestone | null>(null)
 const creatingMilestone = ref(false)
+const placingMilestone = ref(false)
 const branchModal = ref<{ visible: boolean; branch: Branch | null }>({
   visible: false,
   branch: null,
 })
 const boardWrapper = ref<HTMLElement | null>(null)
 const flowRenderKey = ref(0)
+
+const contextMenu = ref<{
+  open: boolean
+  type: 'node' | 'edge' | 'selection' | 'canvas'
+  nodeData: BranchNodeData | null
+  edgeData: Edge | null
+  position: { x: number; y: number }
+  selectedCount: number
+}>({
+  open: false,
+  type: 'canvas',
+  nodeData: null,
+  edgeData: null,
+  position: { x: 0, y: 0 },
+  selectedCount: 0,
+})
 
 const emptyMilestone: Milestone = {
   id: '',
@@ -364,6 +406,12 @@ const canMoveSelectedMilestone = computed(
 )
 const canMoveSelectedBranch = computed(
   () => canEditSharedBoard.value && selectedControlType.value === 'branch'
+)
+const canMoveNode = computed(
+  () => canEditSharedBoard.value && (selectedControlType.value === 'branch' || selectedControlType.value === 'milestone')
+)
+const canMoveBoard = computed(
+  () => canEditSharedBoard.value && (selectedControlType.value === 'branch' || selectedControlType.value === 'milestone') && branchesStore.boards.length > 1
 )
 const layoutTooltip = computed(
   () => `Автолейаут ${((layoutVariant.value + 1) % 5) + 1}/5`
@@ -1048,6 +1096,21 @@ function handleKeyDown(event: KeyboardEvent) {
     if (active?.shared) sharedSync.flushPush(active.id)
     return
   }
+  if (event.key === 'Enter' && selectedNodeId.value) {
+    event.preventDefault()
+    const node = nodes.value.find((n) => n.id === selectedNodeId.value)
+    if (node) openNodeEditor(node.data as BranchNodeData)
+    return
+  }
+  if (event.key === 'Escape') {
+    event.preventDefault()
+    selectedNodeId.value = null
+    selectedEdgeId.value = null
+    selectedEdge.value = null
+    setNodesSelected([])
+    closeContextMenu()
+    return
+  }
   if (event.key === 'Delete' || event.key === 'Backspace') {
     event.preventDefault()
     deleteSelected()
@@ -1069,7 +1132,9 @@ function openMilestoneCreator() {
   guidedTour.handleAction('milestone-modal-open')
 }
 
-function addMilestoneToSelectedBranch(sourceNodeId?: string) {
+function addMilestoneToSelectedBranch(sourceNodeId?: string, options?: { place?: boolean }) {
+  const isPlacing = options?.place === true
+
   if (sourceNodeId) {
     selectedNodeId.value = sourceNodeId
     selectedEdgeId.value = null
@@ -1080,6 +1145,12 @@ function addMilestoneToSelectedBranch(sourceNodeId?: string) {
     branchesStore.lastTouchedBranchId
   ) {
     selectedNodeId.value = branchesStore.lastTouchedBranchId
+  }
+
+  if (isPlacing) {
+    placingMilestone.value = true
+    info('Кликните на доске, чтобы разместить этап')
+    return
   }
 
   openMilestoneCreator()
@@ -1188,10 +1259,18 @@ async function handleDeleteBranch() {
 }
 
 function onNodeClick({ node, event }: NodeMouseEvent) {
+  const mouseEvent = event as MouseEvent
+  if (mouseEvent.button === 2) {
+    mouseEvent.preventDefault()
+    const point = screenToFlowCoordinate({ x: mouseEvent.clientX, y: mouseEvent.clientY })
+    openContextMenu('node', point, node.data as BranchNodeData)
+    return
+  }
+
   selectedEdgeId.value = null
   selectedEdge.value = null
 
-  const multi = !!(event.ctrlKey || event.metaKey || event.shiftKey)
+  const multi = !!(mouseEvent.ctrlKey || mouseEvent.metaKey || mouseEvent.shiftKey)
 
   if (multi) {
     const current = new Set(selectedNodeIds.value)
@@ -1218,14 +1297,45 @@ function onNodeClick({ node, event }: NodeMouseEvent) {
   guidedTour.handleAction('branch-selected')
 }
 
-function onEdgeClick({ edge }: { edge: Edge }) {
+function onEdgeClick({ edge, event }: EdgeMouseEvent) {
+  const mouseEvent = event as MouseEvent
+  if (mouseEvent.button === 2) {
+    mouseEvent.preventDefault()
+    const point = screenToFlowCoordinate({ x: mouseEvent.clientX, y: mouseEvent.clientY })
+    openContextMenu('edge', point, null, edge)
+    return
+  }
+
   selectedEdgeId.value = edge.id
   selectedEdge.value = { ...edge }
   selectedNodeId.value = null
   setNodesSelected([])
 }
 
-function onPaneClick() {
+function onPaneClick(event: MouseEvent | TouchEvent) {
+  const mouseEvent = event as MouseEvent
+  if (mouseEvent.button === 2) {
+    mouseEvent.preventDefault()
+    const point = screenToFlowCoordinate({ x: mouseEvent.clientX, y: mouseEvent.clientY })
+    const type = selectedNodeIds.value.length > 1 ? 'selection' : 'canvas'
+    openContextMenu(type, point)
+    return
+  }
+
+  if (placingMilestone.value) {
+    placingMilestone.value = false
+    const point = screenToFlowCoordinate({ x: mouseEvent.clientX, y: mouseEvent.clientY })
+    emptyMilestone.position = point
+    const sourceBranch = branchesStore.branches.find(
+      (branch) =>
+        branch.id === selectedNodeId.value ||
+        branch.milestones.some((milestone) => milestone.id === selectedNodeId.value)
+    )
+    emptyMilestone.markerColor = sourceBranch?.markerColor || sourceBranch?.backgroundColor || '#d6d6d6'
+    creatingMilestone.value = true
+    return
+  }
+
   selectedNodeId.value = null
   selectedEdgeId.value = null
   selectedEdge.value = null
@@ -1238,6 +1348,84 @@ function onBoardPointerMove(event: PointerEvent) {
   if (!active?.shared) return
   const point = screenToFlowCoordinate({ x: event.clientX, y: event.clientY })
   sharedSync.reportCursor(point)
+}
+
+function openContextMenu(
+  type: 'node' | 'edge' | 'selection' | 'canvas',
+  position: { x: number; y: number },
+  nodeData: BranchNodeData | null = null,
+  edgeData: Edge | null = null
+) {
+  const selectedCount = selectedNodeIds.value.length
+  contextMenu.value = {
+    open: true,
+    type,
+    nodeData,
+    edgeData,
+    position,
+    selectedCount,
+  }
+}
+
+function closeContextMenu() {
+  contextMenu.value.open = false
+}
+
+function openNodeEditor(nodeData: BranchNodeData) {
+  if (nodeData.type === 'branch') {
+    openBranchEditor(nodeData.branchId)
+  } else if (nodeData.type === 'milestone' && nodeData.milestone) {
+    openMilestoneEditor(nodeData.milestone)
+  }
+  closeContextMenu()
+}
+
+function moveNodeToBranch(branchId: string) {
+  if (!contextMenu.value.nodeData) return
+  const nodeId = contextMenu.value.nodeData.type === 'branch'
+    ? contextMenu.value.nodeData.branchId
+    : contextMenu.value.nodeData.milestone?.id
+  if (!nodeId) return
+  const branch = branchesStore.branches.find((b) => b.id === branchId)
+  if (!branch) return
+  if (contextMenu.value.nodeData.type === 'branch') {
+    branchesStore.moveBranchToBoard ? branchesStore.moveBranchToBoard(nodeId, branchId) : null
+  } else {
+    branchesStore.moveMilestoneToBranch(nodeId, branchId)
+  }
+  saveToHistory()
+  flushActiveSharedBoard()
+  success(`Перемещено в "${branch.displayName}"`)
+  closeContextMenu()
+}
+
+function moveNodeToBoard(boardId: string) {
+  if (!contextMenu.value.nodeData) return
+  const nodeId = contextMenu.value.nodeData.type === 'branch'
+    ? contextMenu.value.nodeData.branchId
+    : selectedMilestoneBranch.value?.id
+  if (!nodeId) return
+  const target = branchesStore.boards.find((b) => b.id === boardId)
+  if (!target) return
+  const source = branchesStore.getActiveBoard()
+  const ok = branchesStore.moveBranchToBoard(nodeId, boardId)
+  if (!ok) {
+    warning('Не удалось перенести')
+    return
+  }
+  selectedNodeId.value = null
+  setNodesSelected([])
+  saveToHistory()
+  success(`Перенесено на доску "${target.name}"`)
+  if (source?.shared) void sharedSync.pushSharedBoard(source.id)
+  if (target.shared) void sharedSync.pushSharedBoard(target.id)
+  closeContextMenu()
+}
+
+function openEdgeTypeSelector(edge: Edge) {
+  // TODO: Show edge type selector popover
+  info('Типы связей: последовательно / параллельно / зависит — в следующей итерации')
+  closeContextMenu()
 }
 
 let isNodeDragging = false
