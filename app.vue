@@ -280,13 +280,23 @@ onMounted(async () => {
   tasksStore.reconcileCompletionStats();
   scheduleNextReset();
   window.addEventListener("beforeunload", autoBackupOnUnload);
+  let lastObservedAccentColor = settingsStore.accentColor;
+  syncUnsubscribers.push(
+    settingsStore.$subscribe(
+      (_mutation, state) => {
+        if (state.accentColor === lastObservedAccentColor) return;
+        lastObservedAccentColor = state.accentColor;
+        void pushToCloud();
+      },
+      { detached: true, flush: "sync" },
+    ),
+  );
   [
     userStore,
     tasksStore,
     branchesStore,
     rewardsStore,
     tagsStore,
-    settingsStore,
   ].forEach((store) => {
     syncUnsubscribers.push(
       store.$subscribe(() => syncToCloud(), { detached: true }),

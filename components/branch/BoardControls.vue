@@ -3,169 +3,100 @@
     <div class="board-controls-shell">
       <div class="board-controls-surface">
         <div class="board-controls">
-          <AppSearch class="board-search"
-            :model-value="searchQuery"
-            :results="searchResults"
-            :active-id="searchActiveId"
-            variant="compact" size="sm"
-            placeholder="Поиск"
-            aria-label="Поиск на доске"
+          <AppSearch class="board-search" :model-value="searchQuery" :results="searchResults"
+            :active-id="searchActiveId" variant="compact" size="sm" placeholder="Поиск" aria-label="Поиск на доске"
             @update:model-value="emit('update:searchQuery', $event)"
-            @update:active-id="emit('update:searchActiveId', $event)"
-            @select="emit('select-search', $event)"
-            @enter="emit('search-next')"
-            @clear="onClear"
-          />
-          <div class="divider"></div>
+            @update:active-id="emit('update:searchActiveId', $event)" @select="emit('select-search', $event)"
+            @enter="emit('search-next')" @clear="onClear" />
+          <div class="divider" />
 
-          <button
-            data-tooltip="Сбросить вид"
-            data-tooltip-position="top"
-            @click="$emit('fit-view')"
-            aria-label="Сбросить вид"
-          >
+          <button type="button" data-tooltip="Сбросить вид" data-tooltip-position="top" aria-label="Сбросить вид"
+            @click="emit('fit-view')">
             <Maximize :size="18" />
           </button>
 
-          <div class="layout-dropdown-anchor">
-            <button
-              :data-tooltip="layoutTooltip || 'Выровнять доску'"
-              data-tooltip-position="top"
-              @click="toggleLayoutDropdown"
-              :aria-label="layoutTooltip || 'Выровнять доску'"
-              :aria-expanded="layoutDropdownOpen"
-              :class="{ active: layoutDropdownOpen }"
-            >
+          <div ref="layoutAnchorRef" class="layout-dropdown-anchor">
+            <button type="button" :data-tooltip="layoutTooltip || 'Выровнять доску'" data-tooltip-position="top"
+              :aria-label="layoutTooltip || 'Выровнять доску'" aria-haspopup="menu" :aria-expanded="layoutDropdownOpen"
+              :aria-controls="layoutMenuId" :class="{ active: layoutDropdownOpen }" @click="toggleLayoutDropdown">
               <component :is="activeLayoutIcon" :size="18" />
             </button>
 
-<Transition name="layout-dropdown">
-              <div v-if="layoutDropdownOpen" class="layout-dropdown" role="menu">
-                <button
-                  v-for="(variant, index) in layoutVariants"
-                  :key="index"
-                  class="layout-dropdown__item"
-                  :class="{ selected: activeLayoutVariant === index }"
-                  @click="selectLayout(index)"
-                  role="menuitemradio"
-                  :aria-checked="activeLayoutVariant === index"
-                >
+            <Transition name="layout-dropdown">
+              <div v-if="layoutDropdownOpen" :id="layoutMenuId" ref="layoutMenuRef" class="layout-dropdown" role="menu"
+                aria-label="Варианты выравнивания" @keydown.esc.stop.prevent="closeLayoutDropdown(true)">
+                <button v-for="(variant, index) in layoutVariants" :key="index" type="button"
+                  class="layout-dropdown__item" :class="{ selected: activeLayoutVariant === index }"
+                  role="menuitemradio" :aria-checked="activeLayoutVariant === index" @click="selectLayout(index)">
                   <span class="layout-dropdown__icon">
                     <component :is="variant.icon" :size="18" />
                   </span>
                   <span class="layout-dropdown__label">{{ variant.label }}</span>
-                  <Check
-                    v-if="activeLayoutVariant === index"
-                    :size="16"
-                    class="layout-dropdown__check"
-                  />
+                  <Check v-if="activeLayoutVariant === index" :size="16" class="layout-dropdown__check" />
                 </button>
               </div>
             </Transition>
           </div>
 
-          <div class="divider"></div>
+          <div class="divider" />
 
-          <button
-            :data-tooltip="branchTooltip"
-            data-tooltip-position="top"
-            @click="$emit('add-branch')"
-            :aria-label="branchTooltip"
-            data-tour="board-add-branch"
-            :disabled="!canAddBranch"
-          >
+          <button type="button" :data-tooltip="branchTooltip" data-tooltip-position="top" :aria-label="branchTooltip"
+            data-tour="board-add-branch" :disabled="!canAddBranch" @click="emit('add-branch')">
             <Plus :size="18" />
           </button>
-          <button
-            :data-tooltip="milestoneTooltip"
-            data-tooltip-position="top"
-            @click="$emit('place-milestone')"
-            :aria-label="milestoneTooltip"
-            data-tour="board-add-milestone"
-            :disabled="!canAddMilestone"
-          >
+          <button type="button" :data-tooltip="milestoneTooltip" data-tooltip-position="top"
+            :aria-label="milestoneTooltip" data-tour="board-add-milestone" :disabled="!canAddMilestone"
+            @click="emit('place-milestone')">
             <PlusCircle :size="18" />
           </button>
 
-          <div class="overflow-anchor">
+          <div ref="overflowAnchorRef" class="overflow-anchor">
             <div class="overflow-wrapper">
               <Transition name="board-controls-overflow">
-                <div v-if="overflowOpen" class="board-controls__overflow">
-                  <div class="overflow-divider"></div>
+                <div v-if="overflowOpen" ref="overflowMenuRef" class="board-controls__overflow" role="menu"
+                  aria-label="Дополнительные действия" @keydown.esc.stop.prevent="closeOverflow(true)">
+                  <div class="overflow-divider" />
 
-                  <button
-                    v-if="hasSelection"
-                    :data-tooltip="deleteTooltip"
-                    data-tooltip-position="top"
-                    :disabled="!hasSelection"
-                    @click="$emit('delete-selected')"
-                    :aria-label="deleteTooltip"
-                    class="delete-btn"
-                  >
+                  <button v-if="hasSelection" type="button" :data-tooltip="deleteTooltip" data-tooltip-position="top"
+                    :disabled="!hasSelection" :aria-label="deleteTooltip" class="delete-btn"
+                    @click="emit('delete-selected')">
                     <Unlink2 v-if="selectionType === 'edge'" :size="18" />
                     <Trash2 v-else :size="18" />
                   </button>
 
-                  <button
-                    data-tooltip="Копировать (Ctrl+C)"
-                    data-tooltip-position="top"
-                    @click="$emit('copy')"
-                    :disabled="!hasSelection"
-                    aria-label="Копировать"
-                  >
+                  <button type="button" data-tooltip="Копировать (Ctrl+C)" data-tooltip-position="top"
+                    :disabled="!hasSelection" aria-label="Копировать" @click="emit('copy')">
                     <Copy :size="18" />
                   </button>
 
-                  <button
-                    data-tooltip="Вставить (Ctrl+V)"
-                    data-tooltip-position="top"
-                    @click="$emit('paste')"
-                    :disabled="!hasClipboard"
-                    aria-label="Вставить"
-                  >
+                  <button type="button" data-tooltip="Вставить (Ctrl+V)" data-tooltip-position="top"
+                    :disabled="!hasClipboard" aria-label="Вставить" @click="emit('paste')">
                     <ClipboardPaste :size="18" />
                   </button>
 
-                  <button
-                    data-tooltip="Отменить (Ctrl+Z)"
-                    data-tooltip-position="top"
-                    @click="$emit('undo')"
-                    :disabled="!canUndo"
-                    aria-label="Отменить"
-                  >
+                  <button type="button" data-tooltip="Отменить (Ctrl+Z)" data-tooltip-position="top"
+                    :disabled="!canUndo" aria-label="Отменить" @click="emit('undo')">
                     <RotateCcw :size="18" />
                   </button>
 
-                  <button
-                    data-tooltip="Повторить (Ctrl+Y)"
-                    data-tooltip-position="top"
-                    @click="$emit('redo')"
-                    :disabled="!canRedo"
-                    aria-label="Повторить"
-                  >
+                  <button type="button" data-tooltip="Повторить (Ctrl+Y)" data-tooltip-position="top"
+                    :disabled="!canRedo" aria-label="Повторить" @click="emit('redo')">
                     <RotateCw :size="18" />
                   </button>
 
-                  <button
-                    data-tooltip="Экспорт в PNG"
-                    data-tooltip-position="top"
-                    @click="$emit('export-png')"
-                    aria-label="Экспорт в PNG"
-                  >
+                  <button type="button" data-tooltip="Экспорт в PNG" data-tooltip-position="top"
+                    aria-label="Экспорт в PNG" @click="emit('export-png')">
                     <ImageDown :size="18" />
                   </button>
                 </div>
               </Transition>
             </div>
 
-            <button
-              class="overflow-toggle"
-              :aria-expanded="overflowOpen"
+            <button ref="overflowToggleRef" type="button" class="overflow-toggle" aria-haspopup="menu"
+              :aria-expanded="overflowOpen" :aria-controls="overflowMenuId"
               :aria-label="overflowOpen ? 'Скрыть доп. действия' : 'Показать доп. действия'"
               :data-tooltip="overflowOpen ? 'Скрыть доп. действия' : 'Показать доп. действия'"
-              data-tooltip-position="top"
-              @click="overflowOpen = !overflowOpen"
-            >
+              data-tooltip-position="top" @click="toggleOverflow">
               <ChevronDown :size="16" :class="{ rotated: overflowOpen }" />
             </button>
           </div>
@@ -176,7 +107,7 @@
 </template>
 
 <script setup lang="ts">
-import { Panel } from '@vue-flow/core'
+import { Panel } from '@vue-flow/core';
 import {
   Check,
   ChevronDown,
@@ -185,8 +116,8 @@ import {
   GitBranch,
   GitMerge,
   ImageDown,
-  LayoutGrid,
   Layers,
+  LayoutGrid,
   Maximize,
   Minus,
   Plus,
@@ -195,49 +126,76 @@ import {
   RotateCw,
   Trash2,
   Unlink2,
-} from 'lucide-vue-next'
-import { ref, computed, watch } from 'vue'
-import type { AppSearchResult } from '~/components/ui/forms/AppSearch.vue'
+} from 'lucide-vue-next';
+import { computed, defineEmits, defineProps, nextTick, onBeforeUnmount, ref, watch, withDefaults } from 'vue';
+import type { AppSearchResult } from '~/components/ui/forms/AppSearch.vue';
 
-const props = defineProps<{
-  canAddBranch?: boolean
-  canAddMilestone?: boolean
-  hasSelection?: boolean
-  selectionType?: 'branch' | 'milestone' | 'edge' | 'none'
-  searchQuery?: string
-  searchResults?: AppSearchResult[]
-  searchActiveId?: string | null
-  layoutTooltip?: string
-  activeLayoutVariant?: number
-  hasClipboard?: boolean
-  canUndo?: boolean
-  canRedo?: boolean
+const props = withDefaults(
+  defineProps<{
+    canAddBranch?: boolean
+    canAddMilestone?: boolean
+    hasSelection?: boolean
+    selectionType?: 'branch' | 'milestone' | 'edge' | 'none'
+    searchQuery?: string
+    searchResults?: AppSearchResult[]
+    searchActiveId?: string | null
+    layoutTooltip?: string
+    activeLayoutVariant?: number
+    hasClipboard?: boolean
+    canUndo?: boolean
+    canRedo?: boolean
+  }>(),
+  {
+    canAddBranch: false,
+    canAddMilestone: false,
+    hasSelection: false,
+    selectionType: 'none',
+    searchQuery: '',
+    searchResults: () => [],
+    searchActiveId: null,
+    layoutTooltip: '',
+    activeLayoutVariant: 0,
+    hasClipboard: false,
+    canUndo: false,
+    canRedo: false,
+  }
+)
+
+const emit = defineEmits<{
+  (e: 'fit-view'): void
+  (e: 'align-layout', index: number): void
+  (e: 'add-branch'): void
+  (e: 'add-milestone'): void
+  (e: 'place-milestone'): void
+  (e: 'delete-selected'): void
+  (e: 'copy'): void
+  (e: 'paste'): void
+  (e: 'undo'): void
+  (e: 'redo'): void
+  (e: 'export-png'): void
+  (e: 'update:searchQuery', value: string): void
+  (e: 'update:searchActiveId', value: string | null): void
+  (e: 'select-search', value: AppSearchResult): void
+  (e: 'search-next'): void
 }>()
 
-const emit = defineEmits([
-  'fit-view',
-  'align-layout',
-  'add-branch',
-  'add-milestone',
-  'place-milestone',
-  'delete-selected',
-  'copy',
-  'paste',
-  'undo',
-  'redo',
-  'export-png',
-  'update:searchQuery',
-  'update:searchActiveId',
-  'select-search',
-  'search-next',
-])
+const searchQuery = computed(() => props.searchQuery)
+const searchResults = computed(() => props.searchResults)
+const searchActiveId = computed(() => props.searchActiveId)
 
-const searchQuery = computed(() => props.searchQuery ?? '')
-const searchResults = computed(() => props.searchResults ?? [])
-const searchActiveId = computed(() => props.searchActiveId ?? null)
+const overflowMenuId = `board-overflow-menu-${Math.random().toString(36).slice(2, 8)}`
+const layoutMenuId = `board-layout-menu-${Math.random().toString(36).slice(2, 8)}`
 
 const overflowOpen = ref(false)
 const layoutDropdownOpen = ref(false)
+
+const overflowAnchorRef = ref<HTMLElement | null>(null)
+const overflowMenuRef = ref<HTMLElement | null>(null)
+const overflowToggleRef = ref<HTMLButtonElement | null>(null)
+
+const layoutAnchorRef = ref<HTMLElement | null>(null)
+const layoutMenuRef = ref<HTMLElement | null>(null)
+const layoutTriggerRef = ref<HTMLButtonElement | null>(null)
 
 const layoutVariants = [
   { icon: LayoutGrid, label: 'Сетка слева направо' },
@@ -245,7 +203,7 @@ const layoutVariants = [
   { icon: Minus, label: 'Компактная строка' },
   { icon: Layers, label: 'Воздушные ступеньки' },
   { icon: GitMerge, label: 'Иерархическая сетка' },
-]
+] as const
 
 const activeLayoutVariant = computed(() => {
   const val = props.activeLayoutVariant ?? 0
@@ -254,14 +212,12 @@ const activeLayoutVariant = computed(() => {
 
 const activeLayoutIcon = computed(() => layoutVariants[activeLayoutVariant.value].icon)
 
-const milestoneTooltip = computed(() => {
-  if (props.canAddMilestone) return 'Добавить этап'
-  return 'Нельзя добавить этап'
-})
-const branchTooltip = computed(() => {
-  if (props.canAddBranch) return 'Добавить ветку'
-  return 'Снимите выделение с этапа'
-})
+const milestoneTooltip = computed(() =>
+  props.canAddMilestone ? 'Добавить этап' : 'Нельзя добавить этап'
+)
+const branchTooltip = computed(() =>
+  props.canAddBranch ? 'Добавить ветку' : 'Действие недоступно'
+)
 const deleteTooltip = computed(() =>
   props.selectionType === 'edge' ? 'Разорвать связь' : 'Удалить выбранное'
 )
@@ -275,10 +231,88 @@ function toggleLayoutDropdown() {
   layoutDropdownOpen.value = !layoutDropdownOpen.value
 }
 
+function closeLayoutDropdown(returnFocus = false) {
+  layoutDropdownOpen.value = false
+  if (returnFocus) {
+    nextTick(() => layoutTriggerRef.value?.focus())
+  }
+}
+
 function selectLayout(index: number) {
   emit('align-layout', index)
-  layoutDropdownOpen.value = false
+  closeLayoutDropdown(true)
 }
+
+function toggleOverflow() {
+  overflowOpen.value = !overflowOpen.value
+}
+
+function closeOverflow(returnFocus = false) {
+  overflowOpen.value = false
+  if (returnFocus) {
+    nextTick(() => overflowToggleRef.value?.focus())
+  }
+}
+
+// Взаимное закрытие: открытие одного закрывает другое
+watch(layoutDropdownOpen, (open) => {
+  if (open) overflowOpen.value = false
+})
+watch(overflowOpen, (open) => {
+  if (open) layoutDropdownOpen.value = false
+})
+
+// Клик вне / Escape
+function onDocumentPointerDown(event: PointerEvent) {
+  const target = event.target as Node | null
+  if (!target) return
+
+  if (layoutDropdownOpen.value) {
+    const inAnchor = layoutAnchorRef.value?.contains(target)
+    const inMenu = layoutMenuRef.value?.contains(target)
+    if (!inAnchor && !inMenu) closeLayoutDropdown(false)
+  }
+
+  if (overflowOpen.value) {
+    const inAnchor = overflowAnchorRef.value?.contains(target)
+    const inMenu = overflowMenuRef.value?.contains(target)
+    if (!inAnchor && !inMenu) closeOverflow(false)
+  }
+}
+
+function onDocumentKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape') {
+    if (layoutDropdownOpen.value) {
+      event.stopPropagation()
+      closeLayoutDropdown(true)
+      return
+    }
+    if (overflowOpen.value) {
+      event.stopPropagation()
+      closeOverflow(true)
+    }
+  }
+}
+
+watch(
+  [layoutDropdownOpen, overflowOpen],
+  ([layoutOpen, overflowMenuOpen]) => {
+    const anyOpen = layoutOpen || overflowMenuOpen
+    if (anyOpen) {
+      document.addEventListener('pointerdown', onDocumentPointerDown, true)
+      document.addEventListener('keydown', onDocumentKeydown, true)
+    } else {
+      document.removeEventListener('pointerdown', onDocumentPointerDown, true)
+      document.removeEventListener('keydown', onDocumentKeydown, true)
+    }
+  },
+  { immediate: false }
+)
+
+onBeforeUnmount(() => {
+  document.removeEventListener('pointerdown', onDocumentPointerDown, true)
+  document.removeEventListener('keydown', onDocumentKeydown, true)
+})
 </script>
 
 <style scoped lang="scss">
@@ -381,24 +415,24 @@ function selectLayout(index: number) {
   align-items: center;
 }
 
+/* Панель раскрывается ВВЕРХ от кнопки */
 .layout-dropdown {
   position: absolute;
-  top: 100%;
+  bottom: 100%;
   right: 0;
-  margin-top: var(--space-2);
+  margin-bottom: var(--space-2);
   @include glass;
   @include nest-shell(var(--radius-md), var(--space-1));
   background: var(--board-toolbar-surface);
   min-width: 200px;
+  max-width: min(280px, calc(100vw - 24px));
   z-index: 20;
   box-shadow: var(--shadow-lg);
-
-  &__list {
-    display: flex;
-    flex-direction: column;
-    padding: var(--space-1);
-    gap: var(--space-1);
-  }
+  transform-origin: bottom right;
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-1);
+  gap: 2px;
 
   &__item {
     @include nest-item;
@@ -417,7 +451,8 @@ function selectLayout(index: number) {
       background var(--transition-fast),
       color var(--transition-fast);
 
-    &:hover {
+    &:hover,
+    &:focus-visible {
       background: color-mix(in srgb, var(--accent) 8%, transparent);
     }
 
@@ -464,6 +499,7 @@ function selectLayout(index: number) {
   align-items: center;
 }
 
+/* Доп. меню раскрывается вниз, растёт влево */
 .board-controls__overflow {
   position: absolute;
   top: 100%;
@@ -478,9 +514,10 @@ function selectLayout(index: number) {
   align-items: center;
   gap: var(--space-1);
   min-width: 220px;
+  max-width: calc(100vw - 24px);
   z-index: 20;
   box-shadow: var(--shadow-lg);
-  clip-path: inset(0 100% 0 0);
+  transform-origin: top right;
 }
 
 .overflow-divider {
@@ -521,6 +558,7 @@ function selectLayout(index: number) {
   }
 }
 
+/* Layout dropdown (панель сверху, растёт вверх) */
 .layout-dropdown-enter-active,
 .layout-dropdown-leave-active {
   transition:
@@ -531,9 +569,11 @@ function selectLayout(index: number) {
 .layout-dropdown-enter-from,
 .layout-dropdown-leave-to {
   opacity: 0;
-  transform: translateY(-var(--space-1)) scale(0.98);
+  /* +Y — приезжает снизу вверх */
+  transform: translateY(6px) scale(0.98);
 }
 
+/* Overflow dropdown (панель снизу, растёт влево) */
 .board-controls-overflow-enter-active,
 .board-controls-overflow-leave-active {
   transition:
@@ -544,7 +584,8 @@ function selectLayout(index: number) {
 .board-controls-overflow-enter-from,
 .board-controls-overflow-leave-to {
   opacity: 0;
-  clip-path: inset(0 100% 0 0);
+  /* origin справа: обрезаем слева */
+  clip-path: inset(0 0 0 100%);
 }
 
 @include mobile {
@@ -558,7 +599,9 @@ function selectLayout(index: number) {
     right: calc(var(--touch-target) + var(--space-1));
     flex-direction: row;
     min-width: max-content;
+    max-width: calc(100vw - 24px);
     margin-top: var(--space-1);
+    overflow-x: auto;
 
     .overflow-divider {
       display: none;
@@ -573,105 +616,22 @@ function selectLayout(index: number) {
     }
   }
 
-  .board-controls-overflow-enter-from,
-  .board-controls-overflow-leave-to {
-    clip-path: inset(0 100% 0 0);
+  .layout-dropdown {
+    min-width: 180px;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
+
   .board-controls-overflow-enter-active,
-  .board-controls-overflow-leave-active {
+  .board-controls-overflow-leave-active,
+  .layout-dropdown-enter-active,
+  .layout-dropdown-leave-active {
     transition-duration: 1ms;
   }
 
   .overflow-toggle svg {
     transition-duration: 1ms;
   }
-}
-
-.board-menu {
-  position: relative;
-}
-
-.board-menu__list {
-  @include surface-panel;
-  @include nest-shell(var(--radius-md), var(--space-1));
-  position: fixed;
-  display: grid;
-  gap: 2px;
-  min-width: 220px;
-  padding: var(--space-1);
-  overflow: auto;
-  max-height: min(280px, calc(100vh - 24px));
-  transform-origin: bottom center;
-
-  &.top {
-    transform: translateY(-100%);
-  }
-
-  &.bottom {
-    transform-origin: top center;
-  }
-}
-
-.board-menu__title {
-  margin: 0;
-  padding: var(--space-2) var(--space-3) var(--space-1);
-  color: var(--color-text-muted);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-medium);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.board-menu__option {
-  @include nest-item;
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
-  min-height: var(--space-9);
-  padding: var(--space-2) var(--space-3);
-  border: 0;
-  background: transparent;
-  color: var(--color-text-primary);
-  cursor: pointer;
-  font: inherit;
-  font-size: var(--text-sm);
-  text-align: start;
-
-  span {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  &:hover,
-  &:focus-visible {
-    background: color-mix(in srgb, var(--color-accent) 10%, transparent);
-  }
-}
-
-.board-menu__dot {
-  flex-shrink: 0;
-  width: 8px;
-  height: 8px;
-  border-radius: var(--radius-full);
-  background: var(--option-color);
-}
-
-.select-pop-enter-active,
-.select-pop-leave-active {
-  transition:
-    opacity var(--transition-standard),
-    transform var(--transition-standard);
-}
-
-.select-pop-enter-from,
-.select-pop-leave-to {
-  opacity: 0;
-  transform: translateY(6px) scale(0.98);
 }
 </style>
