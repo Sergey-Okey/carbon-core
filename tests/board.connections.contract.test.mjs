@@ -77,15 +77,27 @@ test('moving a milestone to another branch uses a dropdown, not a handle drop', 
   assert.match(contextMenu, /handleMoveBoard/)
   assert.match(contextMenu, /Копировать/)
   assert.match(contextMenu, /Вставить/)
-  // Toolbar no longer has these
+  // Toolbar no longer has these in main area (moved to overflow section)
   assert.doesNotMatch(controls, /Переместить в ветку/)
   assert.doesNotMatch(controls, /Перенести на доску/)
   assert.doesNotMatch(controls, /copy-selected/)
   assert.doesNotMatch(controls, /paste-selected/)
-  assert.doesNotMatch(controls, /undo/)
-  assert.doesNotMatch(controls, /redo/)
-  assert.doesNotMatch(controls, /export-png/)
-  assert.doesNotMatch(controls, /ImageDown/)
+  // Main toolbar buttons (before overflow) should not have undo/redo/export-png
+  // They are now in the collapsible overflow section
+  const mainToolbarEnd = controls.indexOf('board-controls__overflow')
+  const mainToolbar = mainToolbarEnd > 0 ? controls.slice(0, mainToolbarEnd) : controls
+  assert.doesNotMatch(mainToolbar, /undo/)
+  assert.doesNotMatch(mainToolbar, /redo/)
+  assert.doesNotMatch(mainToolbar, /export-png/)
+  assert.doesNotMatch(mainToolbar, /ImageDown/)
+  // Overflow section should have them
+  const overflowSection = controls.slice(mainToolbarEnd > 0 ? mainToolbarEnd : 0)
+  assert.match(overflowSection, /undo/)
+  assert.match(overflowSection, /redo/)
+  assert.match(overflowSection, /export-png/)
+  assert.match(overflowSection, /ImageDown/)
+  assert.match(overflowSection, /overflow-toggle/)
+  assert.match(overflowSection, /ChevronDown/)
   // Context menu has delete
   assert.match(contextMenu, /Удалить/)
   assert.match(contextMenu, /delete/)

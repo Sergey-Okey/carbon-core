@@ -62,7 +62,7 @@
       :is-valid-connection="isValidConnection" @connect-start="onConnectStart" @connect-end="onConnectEnd"
       @node-drag="onNodeDrag" @node-drag-stop="onNodeDragStop" @edges-change="onEdgesChange" @connect="onConnect"
       @edge-update="onEdgeUpdate" @node-click="onNodeClick" @edge-click="onEdgeClick" @pane-click="onPaneClick"
-      @contextmenu.prevent>
+      @pane-dblclick="onPaneDblClick" @contextmenu.prevent>
       <Background :variant="BackgroundVariant.Dots" :gap="20" :size="1.5" />
 
       <BoardTabs @export-png="exportBoardPng" />
@@ -71,12 +71,14 @@
         :can-add-milestone="canAddMilestone" :layout-tooltip="layoutTooltip"
         :has-selection="selectedNodeIds.length > 0 || !!selectedEdgeId" :selection-type="selectedControlType"
         :search-query="boardSearchQuery" :search-results="boardSearchResults" :search-active-id="boardSearchActiveId"
+        :has-clipboard="boardClipboard.hasClipboard()" :can-undo="canUndo" :can-redo="canRedo"
         @fit-view="fitBoardView" @align-layout="alignLayoutSmart"
         @update:search-query="onBoardSearch"
         @update:search-active-id="onBoardSearchActiveId" @select-search="onBoardSearchSelect"
         @search-next="onBoardSearchNext" @add-branch="openAddBranchModal" @add-milestone="addMilestoneToSelectedBranch"
         @place-milestone="() => addMilestoneToSelectedBranch(undefined, { place: true })"
-        @delete-selected="deleteSelected" />
+        @delete-selected="deleteSelected" @copy="copySelected" @paste="pasteSelected"
+        @undo="undo" @redo="redo" @export-png="exportBoardPng" />
 
       <template #node-branch-node="nodeProps">
         <BranchNode :data="nodeProps.data" :selected="isNodeSelected(nodeProps.id)"
@@ -1340,6 +1342,17 @@ function onPaneClick(event: MouseEvent | TouchEvent) {
   selectedEdgeId.value = null
   selectedEdge.value = null
   setNodesSelected([])
+}
+
+function onPaneDblClick(event: MouseEvent | TouchEvent) {
+  const mouseEvent = event as MouseEvent
+  // Only create branch on empty canvas (not on nodes/edges)
+  if (mouseEvent.button !== 0) return
+  // Check if click was on a node or edge - if so, don't create branch
+  const target = mouseEvent.target as HTMLElement
+  if (target.closest('.vue-flow__node') || target.closest('.vue-flow__edge')) return
+
+  openAddBranchModal()
 }
 
 function onBoardPointerMove(event: PointerEvent) {

@@ -58,19 +58,83 @@
           >
             <PlusCircle :size="18" />
           </button>
-          <div class="divider"></div>
 
+          <!-- Collapsible secondary actions -->
+          <div class="board-controls__overflow" :class="{ open: overflowOpen }">
+            <div class="divider"></div>
+
+            <button
+              v-if="hasSelection"
+              :data-tooltip="deleteTooltip"
+              data-tooltip-position="top"
+              :disabled="!hasSelection"
+              @click="$emit('delete-selected')"
+              :aria-label="deleteTooltip"
+              class="delete-btn"
+            >
+              <Unlink2 v-if="selectionType === 'edge'" :size="18" />
+              <Trash2 v-else :size="18" />
+            </button>
+
+            <button
+              :data-tooltip="'Копировать (Ctrl+C)'"
+              data-tooltip-position="top"
+              @click="$emit('copy')"
+              :disabled="!hasSelection"
+              aria-label="Копировать"
+            >
+              <Copy :size="18" />
+            </button>
+
+            <button
+              :data-tooltip="'Вставить (Ctrl+V)'"
+              data-tooltip-position="top"
+              @click="$emit('paste')"
+              :disabled="!hasClipboard"
+              aria-label="Вставить"
+            >
+              <ClipboardPaste :size="18" />
+            </button>
+
+            <button
+              :data-tooltip="'Отменить (Ctrl+Z)'"
+              data-tooltip-position="top"
+              @click="$emit('undo')"
+              :disabled="!canUndo"
+              aria-label="Отменить"
+            >
+              <RotateCcw :size="18" />
+            </button>
+
+            <button
+              :data-tooltip="'Повторить (Ctrl+Y)'"
+              data-tooltip-position="top"
+              @click="$emit('redo')"
+              :disabled="!canRedo"
+              aria-label="Повторить"
+            >
+              <RotateCw :size="18" />
+            </button>
+
+            <button
+              :data-tooltip="'Экспорт в PNG'"
+              data-tooltip-position="top"
+              @click="$emit('export-png')"
+              aria-label="Экспорт в PNG"
+            >
+              <ImageDown :size="18" />
+            </button>
+          </div>
+
+          <!-- Overflow toggle button -->
           <button
-            v-if="hasSelection"
-            :data-tooltip="deleteTooltip"
+            class="overflow-toggle"
+            @click="overflowOpen = !overflowOpen"
+            :aria-label="overflowOpen ? 'Скрыть доп. действия' : 'Показать доп. действия'"
+            :data-tooltip="overflowOpen ? 'Скрыть доп. действия' : 'Показать доп. действия'"
             data-tooltip-position="top"
-            :disabled="!hasSelection"
-            @click="$emit('delete-selected')"
-            :aria-label="deleteTooltip"
-            class="delete-btn"
           >
-            <Unlink2 v-if="selectionType === 'edge'" :size="18" />
-            <Trash2 v-else :size="18" />
+            <ChevronDown :size="16" :class="{ rotated: overflowOpen }" />
           </button>
         </div>
       </div>
@@ -87,8 +151,15 @@ import {
   Trash2,
   Unlink2,
   LayoutGrid,
+  Copy,
+  ClipboardPaste,
+  RotateCcw,
+  RotateCw,
+  ImageDown,
+  ChevronDown,
 } from 'lucide-vue-next'
 import type { AppSearchResult } from '~/components/ui/forms/AppSearch.vue'
+import { ref } from 'vue'
 
 const props = defineProps<{
   canAddBranch?: boolean
@@ -99,6 +170,9 @@ const props = defineProps<{
   searchResults?: AppSearchResult[]
   searchActiveId?: string | null
   layoutTooltip?: string
+  hasClipboard?: boolean
+  canUndo?: boolean
+  canRedo?: boolean
 }>()
 
 const emit = defineEmits([
@@ -108,6 +182,11 @@ const emit = defineEmits([
   'add-milestone',
   'place-milestone',
   'delete-selected',
+  'copy',
+  'paste',
+  'undo',
+  'redo',
+  'export-png',
   'update:searchQuery',
   'update:searchActiveId',
   'select-search',
@@ -117,6 +196,8 @@ const emit = defineEmits([
 const searchQuery = computed(() => props.searchQuery ?? '')
 const searchResults = computed(() => props.searchResults ?? [])
 const searchActiveId = computed(() => props.searchActiveId ?? null)
+
+const overflowOpen = ref(false)
 
 const milestoneTooltip = computed(() => {
   if (props.canAddMilestone) return 'Добавить этап'
@@ -224,6 +305,74 @@ function onClear() {
     height: 20px;
     margin: 0 var(--space-1);
     background: var(--ui-border-color);
+  }
+
+  &__overflow {
+    display: none;
+    position: absolute;
+    bottom: 100%;
+    right: 0;
+    margin-bottom: var(--space-2);
+    padding: var(--space-1);
+    @include glass;
+    @include nest-shell(var(--radius-md), var(--space-1));
+    background: var(--board-toolbar-surface);
+    flex-direction: column;
+    gap: var(--space-1);
+    min-width: 200px;
+    z-index: 20;
+    box-shadow: var(--shadow-lg);
+
+    &.open {
+      display: flex;
+    }
+
+    .divider {
+      width: 100%;
+      height: 1px;
+      margin: var(--space-1) 0;
+    }
+
+    button {
+      justify-content: flex-start;
+      width: 100%;
+      padding: var(--space-2) var(--space-3);
+      gap: var(--space-2);
+    }
+  }
+}
+
+.overflow-toggle {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-icon-size);
+  height: var(--control-icon-size);
+  padding: 0;
+  @include nest-item;
+  color: var(--text);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  transition:
+    background var(--transition-standard),
+    color var(--transition-standard),
+    opacity var(--transition-standard);
+
+  &:hover {
+    background: color-mix(in srgb, var(--accent) 8%, transparent);
+  }
+
+  .rotated {
+    transform: rotate(180deg);
+  }
+}
+
+@include mobile {
+  .overflow-toggle {
+    width: var(--touch-target);
+    height: var(--touch-target);
   }
 }
 
