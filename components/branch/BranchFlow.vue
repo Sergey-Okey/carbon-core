@@ -168,6 +168,7 @@ const uiStore = useUIStore()
 const { fitView, getSelectedNodes, connectionStartHandle, screenToFlowCoordinate, viewport } =
   useVueFlow()
 const { applyNetworkLayout } = useAutoLayout()
+const { isMobile, boardLayoutDensity, boardColumns, boardDirection, boardPackMode } = useMobileLayout()
 const sharedSync = useSharedBoardSync()
 const boardClipboard = useBoardClipboard()
 const { confirm } = useConfirm()
@@ -866,13 +867,13 @@ async function deleteSelectedMilestone() {
 function alignLayout() {
   if (branchesStore.branches.length === 0) return
 
-  const layoutDensity = settingsStore.boardLayoutDensity as 'compact' | 'normal' | 'wide'
+  const layoutDensity = boardLayoutDensity.value as 'compact' | 'normal' | 'wide'
   const density = {
     compact: { branchGapY: 132 },
     normal: { branchGapY: 160 },
     wide: { branchGapY: 196 },
   }[layoutDensity]
-  const cols = settingsStore.boardColumns
+  const cols = boardColumns.value
   const milestoneGapX = Math.max(28, connectionSpacing.value - 8)
   const branchGapX = Math.max(connectionSpacing.value * 2.6, 300)
   const branchGapY = density.branchGapY
@@ -904,24 +905,38 @@ function alignLayout() {
   success('Доска выровнена')
 }
 
-function alignLayoutSmart() {
+function alignLayoutSmart(selectedVariantIndex?: number) {
   if (!canEditSharedBoard.value || branchesStore.branches.length === 0) return
 
-  layoutVariant.value = (layoutVariant.value + 1) % 5
-  const variant = layoutVariant.value
-  const layoutDensity = settingsStore.boardLayoutDensity as 'compact' | 'normal' | 'wide'
+  const layoutDensity = boardLayoutDensity.value as 'compact' | 'normal' | 'wide'
   const density = {
     compact: { nodeSep: 28, rankSep: 72, componentGap: 40 },
     normal: { nodeSep: 40, rankSep: 96, componentGap: 48 },
     wide: { nodeSep: 56, rankSep: 128, componentGap: 64 },
   }[layoutDensity]
-  const variants = [
+
+  // Default variants (desktop)
+  const desktopVariants = [
     { direction: 'LR' as const, packMode: 'grid' as const, nodeSep: density.nodeSep, rankSep: density.rankSep, componentGap: density.componentGap, label: 'сетка слева направо' },
     { direction: 'TB' as const, packMode: 'column' as const, nodeSep: density.nodeSep, rankSep: density.rankSep, componentGap: density.componentGap, label: 'дерево сверху вниз' },
     { direction: 'LR' as const, packMode: 'row' as const, nodeSep: 24, rankSep: 64, componentGap: 32, label: 'компактная строка' },
     { direction: 'LR' as const, packMode: 'staggered' as const, nodeSep: 64, rankSep: 160, componentGap: 96, label: 'воздушные ступеньки' },
     { direction: 'TB' as const, packMode: 'tree' as const, nodeSep: 64, rankSep: 160, componentGap: 96, label: 'иерархическая сетка' },
   ]
+
+  // Mobile variants - prioritize TB/column
+  const mobileVariants = [
+    { direction: 'TB' as const, packMode: 'column' as const, nodeSep: density.nodeSep, rankSep: density.rankSep, componentGap: density.componentGap, label: 'дерево сверху вниз' },
+    { direction: 'LR' as const, packMode: 'grid' as const, nodeSep: density.nodeSep, rankSep: density.rankSep, componentGap: density.componentGap, label: 'сетка слева направо' },
+    { direction: 'LR' as const, packMode: 'row' as const, nodeSep: 24, rankSep: 64, componentGap: 32, label: 'компактная строка' },
+    { direction: 'TB' as const, packMode: 'tree' as const, nodeSep: 64, rankSep: 160, componentGap: 96, label: 'иерархическая сетка' },
+    { direction: 'LR' as const, packMode: 'staggered' as const, nodeSep: 64, rankSep: 160, componentGap: 96, label: 'воздушные ступеньки' },
+  ]
+
+  const variants = isMobile.value ? mobileVariants : desktopVariants
+
+  const variant = selectedVariantIndex !== undefined ? selectedVariantIndex : (layoutVariant.value + 1) % 5
+  layoutVariant.value = variant
   const selectedVariant = variants[variant]
 
   isAutoLayoutAnimating.value = true
