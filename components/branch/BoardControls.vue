@@ -127,7 +127,7 @@ import {
   Trash2,
   Unlink2,
 } from 'lucide-vue-next';
-import { computed, defineEmits, defineProps, nextTick, onBeforeUnmount, ref, watch, withDefaults } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import type { AppSearchResult } from '~/components/ui/forms/AppSearch.vue';
 
 const props = withDefaults(
@@ -175,7 +175,7 @@ const emit = defineEmits<{
   (e: 'export-png'): void
   (e: 'update:searchQuery', value: string): void
   (e: 'update:searchActiveId', value: string | null): void
-  (e: 'select-search', value: AppSearchResult): void
+  (e: 'select-search', value: string): void
   (e: 'search-next'): void
 }>()
 
