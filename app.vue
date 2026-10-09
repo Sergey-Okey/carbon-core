@@ -95,7 +95,7 @@ let syncInFlight = false;
 let syncQueued = false;
 let syncInterval: number | null = null;
 const SYNC_ERROR_NOTIFY_COOLDOWN_MS = 10 * 60 * 1000;
-const CLOUD_SYNC_INTERVAL_MS = 15_000;
+const CLOUD_SYNC_INTERVAL_MS = 1_000;
 
 type SyncResponse = {
   user?: Partial<typeof userStore.$state>;
