@@ -188,7 +188,7 @@ function onEnter(cell: HeatCell) {
   margin: 0;
   padding: 0;
   border: none;
-  border-radius: 4px;
+  border-radius: var(--radius-full);
   background: color-mix(in srgb, var(--color-text-primary) 7%, transparent);
   color: var(--color-text-inverse);
   cursor: default;

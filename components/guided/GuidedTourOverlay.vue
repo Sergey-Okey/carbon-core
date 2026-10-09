@@ -357,7 +357,7 @@ onBeforeUnmount(() => {
   border-radius: var(--border-radius-lg);
   color: var(--text);
   pointer-events: auto;
-  animation: tour-card-in 260ms var(--ease-standard, ease) both;
+  animation: tour-card-in var(--duration-fast) var(--ease-standard) both;
 
   &.is-centered,
   &.is-missing {

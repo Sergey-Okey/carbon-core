@@ -817,7 +817,7 @@ onBeforeUnmount(() => {
     box-sizing: content-box;
     width: 16px;
     height: 16px;
-    margin-top: 1px;
+    margin-top: 0;
     color: var(--color-text-primary);
   }
 
@@ -1046,7 +1046,7 @@ onBeforeUnmount(() => {
   z-index: 1;
   align-self: flex-start;
   margin-top: auto;
-  padding: 2px var(--space-2);
+  padding: 0 var(--space-2);
   border-radius: var(--radius-full);
   background: color-mix(in srgb, var(--board-mark, var(--color-accent)) 12%, transparent);
   color: var(--color-text-secondary);
@@ -1115,7 +1115,7 @@ onBeforeUnmount(() => {
 
 .person-copy {
   display: grid;
-  gap: 2px;
+   gap: var(--space-1);
   min-width: 0;
 
   span {
@@ -1197,7 +1197,7 @@ onBeforeUnmount(() => {
   @include nest-shell(var(--radius-md), var(--space-1));
   position: fixed;
   display: grid;
-  gap: 2px;
+   gap: var(--space-1);
   padding: var(--space-1);
   box-shadow: var(--shadow-md);
 }

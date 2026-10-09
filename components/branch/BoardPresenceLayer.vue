@@ -246,7 +246,7 @@ onBeforeUnmount(() => {
 
 .presence-cursor__label {
   max-width: 120px;
-  margin-left: 10px;
+  margin-left: var(--space-2);
   padding: var(--space-1) var(--space-2);
   overflow: hidden;
   border-radius: var(--radius-full);

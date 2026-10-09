@@ -166,7 +166,7 @@ const hoverDetail = computed(() => {
 .tick {
   flex: 1 1 0;
   min-width: 2px;
-  border-radius: 2px;
+  border-radius: var(--radius-full);
   background: color-mix(in srgb, var(--color-text-primary) 10%, transparent);
   cursor: pointer;
   transition:
@@ -208,13 +208,13 @@ const hoverDetail = computed(() => {
   color: var(--color-text-muted);
   font-size: var(--text-xs);
   cursor: default;
-  transition: color 160ms ease;
+  transition: color var(--duration-fast) var(--ease-standard);
 
   strong {
     color: var(--color-text-primary);
     font-weight: var(--weight-semibold);
     font-variant-numeric: tabular-nums;
-    transition: color 160ms ease;
+    transition: color var(--duration-fast) var(--ease-standard);
   }
 
   &.hot {

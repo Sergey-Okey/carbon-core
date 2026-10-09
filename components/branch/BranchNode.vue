@@ -1,5 +1,5 @@
 <template>
-  <GlassCard :id="`node-${data.branchId}`" class="branch-node" variant="surface" :class="{
+  <GlassCard :id="`node-${data.branchId}`" class="branch-node" variant="surface" no-padding :class="{
     completed: isBranchCompleted,
     expanded: isExpanded,
     selected: selected,
@@ -196,7 +196,6 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
 .branch-node {
 
   --node-pad: var(--space-3);
-  --panel-padding: var(--node-pad);
   display: flex;
   flex-direction: column;
   width: 240px;
@@ -218,6 +217,7 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
     min-width: 0;
     min-height: 0;
     height: 100%;
+    padding: var(--node-pad);
   }
 
   &.selected {
@@ -551,7 +551,7 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
       color: var(--text);
       font-size: var(--text-xs);
       line-height: var(--leading-normal);
-      overflow-wrap: anywhere;
+      overflow-wrap: break-word;
 
       &::first-letter {
         text-transform: uppercase;
@@ -567,14 +567,14 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
     min-width: 8px !important;
     min-height: 8px !important;
     border: none !important;
-    border-radius: 999px !important;
+    border-radius: var(--radius-full) !important;
     background: var(--node-handle-color) !important;
     box-shadow: none !important;
     outline: none;
     cursor: crosshair;
     pointer-events: auto !important;
     opacity: 0.45;
-    transition: opacity 120ms ease;
+     transition: opacity var(--transition-standard);
 
     &::before {
       content: '';
@@ -583,7 +583,7 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
       left: 50%;
       width: 28px;
       height: 28px;
-      border-radius: 999px;
+      border-radius: var(--radius-full);
       transform: translate(-50%, -50%);
       pointer-events: auto;
     }

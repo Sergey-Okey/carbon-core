@@ -78,7 +78,7 @@ const html = computed(() => (noteIsEmpty(props.source) ? '' : noteToHtml(props.s
     flex: 0 0 auto;
     width: var(--space-4);
     height: var(--space-4);
-    margin-top: 3px;
+     margin-top: var(--space-1);
     border: var(--ui-border);
     border-radius: var(--radius-sm);
     background: var(--color-surface-1);

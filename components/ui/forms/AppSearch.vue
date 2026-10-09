@@ -509,11 +509,11 @@ defineExpose({
   min-width: 0;
   font-size: var(--text-sm);
   line-height: var(--leading-normal);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 
   mark {
     padding: 0;
-    border-radius: 2px;
+     border-radius: var(--radius-sm);
     background: color-mix(in srgb, var(--color-accent) 28%, transparent);
     color: inherit;
     font-weight: 700;

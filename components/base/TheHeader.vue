@@ -583,7 +583,7 @@ onBeforeUnmount(() => {
   min-width: 0;
   border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--color-text-muted) 28%, transparent);
-  transition: background 180ms linear;
+  transition: background var(--duration-fast) var(--ease-standard);
 
   &.filled {
     background: var(--color-text-primary);

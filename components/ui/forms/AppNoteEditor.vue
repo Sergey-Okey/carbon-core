@@ -565,7 +565,7 @@ defineExpose({ flush })
     flex: 0 0 auto;
     width: var(--space-4);
     height: var(--space-4);
-    margin-top: 3px;
+    margin-top: 0;
     border: var(--ui-border);
     border-radius: var(--radius-sm);
     background: var(--color-surface-1);

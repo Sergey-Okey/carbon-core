@@ -582,7 +582,7 @@ onMounted(() => {
   cursor: default;
 
   @include mobile {
-    gap: 1px;
+    gap: var(--space-1);
   }
 
   @media (hover: hover) and (pointer: fine) {
@@ -740,7 +740,7 @@ onMounted(() => {
 
   @include mobile {
     min-height: var(--space-12);
-    gap: 1px;
+    gap: var(--space-1);
   }
 }
 

@@ -1942,13 +1942,13 @@ watch(
 
 .board-first-steps__progress {
   display: inline-flex;
-  gap: 6px;
+  gap: var(--space-1);
 }
 
 .board-first-steps__dot {
   width: 8px;
   height: 8px;
-  border-radius: 999px;
+   border-radius: var(--radius-full);
   background: color-mix(in srgb, var(--color-text-muted) 35%, transparent);
 
   &.on {

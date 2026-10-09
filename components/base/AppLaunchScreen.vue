@@ -66,7 +66,7 @@ onUnmounted(() => {
   z-index: 10000;
   display: grid;
   place-items: center;
-  background: #000;
+  background: var(--color-bg);
 }
 
 .launch-leave-active {

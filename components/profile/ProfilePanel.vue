@@ -1111,7 +1111,7 @@ async function deleteAccount() {
 
 .tile--heatmap {
   --heat-size: 10px;
-  --heat-gap: 3px;
+  --heat-gap: var(--space-1);
   --heat-legend-size: 10px;
   grid-area: heat;
   gap: var(--space-3);
@@ -1441,7 +1441,7 @@ async function deleteAccount() {
     font-size: var(--text-lg);
     font-weight: var(--weight-semibold);
     line-height: var(--leading-tight);
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
   }
 
   p {
@@ -1450,7 +1450,7 @@ async function deleteAccount() {
     font-size: var(--text-md);
     line-height: var(--leading-normal);
     white-space: pre-wrap;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
   }
 
   &--bio {
@@ -1663,7 +1663,7 @@ async function deleteAccount() {
   width: var(--heat-legend-size);
   height: var(--heat-legend-size);
   flex: 0 0 auto;
-  border-radius: 2px;
+  border-radius: var(--radius-full);
   background: color-mix(in srgb, var(--color-text-primary) 8%, transparent);
 }
 

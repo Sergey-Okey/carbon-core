@@ -991,7 +991,7 @@ async function submit() {
   place-items: center;
   border-radius: var(--radius-sm);
   background: #fc3f1d;
-  color: #fff;
+  color: var(--color-text-inverse);
   font-size: var(--text-xs);
   font-weight: var(--weight-bold);
 }

@@ -275,7 +275,7 @@ onUnmounted(() => {
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding-right: 2px;
+  padding-right: 0;
   @include hide-scrollbar;
 }
 

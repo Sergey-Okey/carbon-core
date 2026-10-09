@@ -36,7 +36,7 @@ withDefaults(
 }
 
 .shape-cube {
-  border-radius: 2px;
+  border-radius: var(--radius-sm);
   background: currentColor;
   animation: app-cube 0.9s ease-in-out infinite;
 }

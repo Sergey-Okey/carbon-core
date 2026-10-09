@@ -494,7 +494,7 @@ onUnmounted(() => {
   inset-inline-start: -1px;
   inline-size: 15px;
   block-size: 18px;
-  border-radius: 30px;
+  border-radius: var(--radius-full);
   transform-origin: 8px 7px;
   transition:
     opacity 0.12s ease,

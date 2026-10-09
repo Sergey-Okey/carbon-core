@@ -72,10 +72,10 @@ const emit = defineEmits<{
   margin: 0;
   padding: 0;
   border: none;
-  border-radius: 12px;
+   border-radius: var(--radius-md);
   background: var(--swatch);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-text-primary) 10%, transparent);
-  color: #fff;
+  color: var(--color-text-inverse);
   cursor: pointer;
 
   &:focus-visible {
@@ -90,7 +90,7 @@ const emit = defineEmits<{
   }
 
   &.light {
-    color: #1a1a1a;
+    color: var(--color-text-primary);
   }
 }
 
@@ -111,7 +111,7 @@ const emit = defineEmits<{
   .swatch {
     width: var(--space-10);
     height: var(--space-10);
-    border-radius: 14px;
+     border-radius: var(--radius-md);
   }
 }
 </style>

@@ -61,7 +61,7 @@ const emit = defineEmits<{
 }
 
 .header-agent-trigger :deep(svg) {
-  color: #3b82f6;
+  color: var(--color-accent);
   stroke: url(#header-agent-gradient);
 }
 </style>

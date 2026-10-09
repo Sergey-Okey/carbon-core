@@ -522,7 +522,7 @@ onBeforeUnmount(() => {
   @include nest-shell(var(--radius-md), var(--space-1));
   position: fixed;
   display: grid;
-  gap: 2px;
+   gap: var(--space-1);
   min-width: 220px;
   padding: var(--space-1);
   overflow: auto;

@@ -486,7 +486,7 @@ onBeforeUnmount(() => {
 
 .task-picker__group {
   display: grid;
-  gap: 2px;
+  gap: var(--space-1);
   min-width: 0;
 }
 
@@ -592,7 +592,7 @@ onBeforeUnmount(() => {
 
 .task-picker__copy {
   display: grid;
-  gap: 2px;
+  gap: var(--space-1);
   min-width: 0;
 }
 

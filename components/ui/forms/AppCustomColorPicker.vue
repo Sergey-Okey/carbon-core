@@ -498,7 +498,7 @@ function apply() {
   .quick-dot {
     width: 36px;
     height: 36px;
-    border-radius: 12px;
+    border-radius: var(--radius-md);
   }
 
   .quick-strip {
@@ -568,7 +568,7 @@ function apply() {
 
 .color-trigger__copy {
   display: grid;
-  gap: 1px;
+  gap: var(--space-1);
   min-width: 0;
   text-align: left;
 
@@ -594,9 +594,9 @@ function apply() {
   place-items: center;
   width: var(--space-8);
   height: var(--space-8);
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   background: var(--custom-color);
-  color: var(--custom-ink, #fff);
+  color: var(--custom-ink, var(--color-text-inverse));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-text-primary) 12%, transparent);
 }
 
@@ -615,8 +615,7 @@ function apply() {
   margin: 0;
   padding: 0;
   border: none;
-  border-radius: 10px;
-  background: var(--custom-color);
+  border-radius: var(--radius-md);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-text-primary) 12%, transparent);
   cursor: pointer;
 
@@ -873,7 +872,7 @@ function apply() {
   .inline .quick-dot {
     width: var(--space-10);
     height: var(--space-10);
-    border-radius: 14px;
+    border-radius: var(--radius-md);
   }
 
   .color-save {

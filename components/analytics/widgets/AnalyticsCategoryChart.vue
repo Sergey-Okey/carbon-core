@@ -242,7 +242,7 @@ const totalCount = computed(() =>
 
 .segment {
   cursor: pointer;
-  transition: opacity 180ms ease;
+  transition: opacity var(--duration-fast) var(--ease-standard);
   animation: petal-in 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
   transform-box: fill-box;
   transform-origin: center;
@@ -265,7 +265,7 @@ const totalCount = computed(() =>
 
 .segment__track {
   fill: color-mix(in srgb, var(--color-text-primary) 8%, transparent);
-  transition: fill 180ms ease;
+  transition: fill var(--duration-fast) var(--ease-standard);
 }
 
 .segment__fill {

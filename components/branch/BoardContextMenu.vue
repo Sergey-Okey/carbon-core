@@ -388,7 +388,7 @@ function handleExportPng() {
   @include nest-shell(var(--radius-md), var(--space-1));
   position: fixed;
   display: grid;
-  gap: 2px;
+   gap: var(--space-1);
   min-width: 220px;
   padding: var(--space-1);
   max-height: min(320px, calc(100vh - 24px));
@@ -451,7 +451,7 @@ function handleExportPng() {
 .context-menu__edge-type-menu {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+   gap: var(--space-1);
 }
 
 .context-menu__chevron {

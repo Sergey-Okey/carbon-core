@@ -132,7 +132,7 @@ const activeItem = computed(() => items.value.find((item) => item.id === active.
   gap: var(--space-1);
   min-width: 0;
   cursor: pointer;
-  transition: opacity 180ms ease;
+  transition: opacity var(--duration-fast) var(--ease-standard);
 
   &.dim {
     opacity: 0.38;
@@ -152,7 +152,7 @@ const activeItem = computed(() => items.value.find((item) => item.id === active.
   height: 8px;
   border-radius: 50%;
   flex: 0 0 auto;
-  transition: transform 180ms ease;
+  transition: transform var(--duration-fast) var(--ease-standard);
 }
 
 .tag-row.hot .swatch {

@@ -262,7 +262,7 @@ onUnmounted(() => {
   :deep(svg) {
     display: block;
     flex: 0 0 auto;
-    margin-top: 1px;
+    margin-top: 0;
     transition: transform var(--duration-emphasized) var(--ease-emphasized);
   }
 
@@ -302,8 +302,8 @@ onUnmounted(() => {
   gap: var(--space-1);
   width: max-content;
   max-width: min(92vw, 420px);
-  min-height: calc(var(--space-10) + 12px);
-  padding: 6px;
+  min-height: calc(var(--space-10) + var(--space-3));
+  padding: var(--space-1);
   overflow-x: auto;
   overflow-y: hidden;
   border: var(--ui-border);

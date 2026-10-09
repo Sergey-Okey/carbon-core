@@ -380,7 +380,7 @@ onBeforeUnmount(() => {
   flex-direction: column;
   align-items: center;
   gap: var(--space-1);
-  padding: 2px;
+  padding: var(--space-1);
 }
 
 .board-tabs__icon,
@@ -448,7 +448,7 @@ onBeforeUnmount(() => {
   @include nest-shell(var(--radius-md), var(--space-1));
   position: fixed;
   display: grid;
-  gap: 2px;
+  gap: var(--space-1);
   padding: var(--space-1);
 }
 
@@ -516,7 +516,7 @@ onBeforeUnmount(() => {
 
 .board-setup__preview-copy {
   display: grid;
-  gap: 2px;
+  gap: var(--space-1);
   min-width: 0;
 
   strong {
