@@ -295,6 +295,8 @@ function packNetworks(
   let cursorX = marginX
   let cursorY = marginY
   let rowHeight = 0
+  let rowIndex = 0
+  let isFirstRow = true
   const rowLimit =
     packMode === 'row'
       ? Number.POSITIVE_INFINITY
@@ -311,11 +313,14 @@ function packNetworks(
     const height = bounds.maxY - bounds.minY
 
     const forceColumn = packMode === 'column'
-    if (forceColumn || (cursorX > marginX && cursorX + width > rowLimit)) {
-      const rowIndex = forceColumn ? index : Math.floor(index / 2)
+    if (forceColumn || (!isFirstRow && cursorX > marginX && cursorX + width > rowLimit)) {
       cursorX = marginX
-      cursorY += rowHeight + componentGap
+      if (!isFirstRow) {
+        cursorY += rowHeight + componentGap
+      }
       rowHeight = 0
+      rowIndex++
+      isFirstRow = false
       if (packMode === 'staggered' || packMode === 'tree') {
         cursorX += rowIndex % 2 === 1 ? 160 : 0
       }

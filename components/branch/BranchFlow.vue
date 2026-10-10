@@ -424,7 +424,7 @@ const canMoveBoard = computed(
   () => canEditSharedBoard.value && (selectedControlType.value === 'branch' || selectedControlType.value === 'milestone') && branchesStore.boards.length > 1
 )
 const layoutTooltip = computed(
-  () => `Автолейаут ${((layoutVariant.value + 1) % 5) + 1}/5`
+  () => `Автолейаут ${Math.max(0, layoutVariant.value) + 1}/5`
 )
 const moveBranchOptions = computed(() =>
   branchesStore.branches
@@ -974,7 +974,7 @@ function alignLayoutSmart(selectedVariantIndex?: number) {
     {
       rankSep: selectedVariant.rankSep,
       nodeSep: selectedVariant.nodeSep,
-      marginX: Math.max(16, Math.min(40, uiStore.panelWidth * 0.18 + 8)),
+      marginX: 16,
       marginY: 16,
       snapGrid: 4,
       edgeGap: selectedVariant.rankSep,
@@ -1002,17 +1002,14 @@ function alignLayoutSmart(selectedVariantIndex?: number) {
   flushActiveSharedBoard()
   nextTick(() => {
     requestAnimationFrame(() => {
-      void fitView({
-        padding: {
-          top: '48px',
-          right: '88px',
-          bottom: '132px',
-          left: '112px',
-        },
-        minZoom: 0.08,
-        maxZoom: 0.9,
-        duration: 320,
-      })
+       void fitView({
+         padding: isMobile.value
+           ? { top: '32px', right: '12px', bottom: '80px', left: '12px' }
+           : { top: '48px', right: '88px', bottom: '132px', left: '112px' },
+         minZoom: 0.08,
+         maxZoom: 0.9,
+         duration: 320,
+       })
     })
     window.setTimeout(() => {
       isAutoLayoutAnimating.value = false
