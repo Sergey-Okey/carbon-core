@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
+    getAdaptiveBoardZoomLimits,
     getAutoLayoutFitOptions,
     getWheelZoomTarget,
     useAutoLayout,
@@ -392,6 +393,46 @@ test('fit view keeps a small margin beyond header and floating panels', () => {
   assert.equal(fitOptions.duration, 420)
 })
 
+test('zoom limits adapt to main width, height, and full board bounds', () => {
+  const nodes = [branchNode('root'), milestoneNode('far', 'root')]
+  nodes[1].position = { x: 1800, y: 900 }
+  const desktop = getAdaptiveBoardZoomLimits(nodes, 1440, 900, {
+    top: 64,
+    right: 72,
+    bottom: 88,
+    left: 76,
+  })
+  const tablet = getAdaptiveBoardZoomLimits(nodes, 900, 768, {
+    top: 56,
+    right: 48,
+    bottom: 88,
+    left: 48,
+  })
+  const mobile = getAdaptiveBoardZoomLimits(nodes, 390, 700, {
+    top: 40,
+    right: 36,
+    bottom: 96,
+    left: 40,
+  })
+  const mobileFit = getAutoLayoutFitOptions(
+    nodes.map((node) => node.id),
+    390,
+    700,
+    { top: 40, right: 36, bottom: 96, left: 40 },
+    mobile
+  )
+
+  assert.ok(desktop.minZoom < desktop.maxZoom)
+  assert.ok(tablet.minZoom < tablet.maxZoom)
+  assert.ok(mobile.minZoom < mobile.maxZoom)
+  assert.ok(tablet.minZoom < desktop.minZoom)
+  assert.ok(tablet.minZoom > mobile.minZoom)
+  assert.ok(mobile.minZoom < desktop.minZoom)
+  assert.ok(mobile.maxZoom < desktop.maxZoom)
+  assert.equal(mobileFit.minZoom, mobile.minZoom)
+  assert.equal(mobileFit.maxZoom, mobile.maxZoom)
+})
+
 test('wheel zoom keeps the graph point under the pointer anchored', () => {
   const viewport = { x: -180, y: 64, zoom: 0.8 }
   const pointer = { x: 360, y: 240 }
@@ -404,6 +445,17 @@ test('wheel zoom keeps the graph point under the pointer anchored', () => {
   assert.ok(target.zoom > viewport.zoom)
   assert.ok(Math.abs(pointer.x - (target.x + previousGraphPoint.x * target.zoom)) < 0.001)
   assert.ok(Math.abs(pointer.y - (target.y + previousGraphPoint.y * target.zoom)) < 0.001)
+
+  const boundedZoomIn = getWheelZoomTarget(viewport, pointer, -80, {
+    minZoom: 0.1,
+    maxZoom: 0.85,
+  })
+  const boundedZoomOut = getWheelZoomTarget(viewport, pointer, 10_000, {
+    minZoom: 0.1,
+    maxZoom: 0.85,
+  })
+  assert.equal(boundedZoomIn.zoom, 0.85)
+  assert.equal(boundedZoomOut.zoom, 0.1)
 
   const zoomedOut = getWheelZoomTarget({ x: 0, y: 0, zoom: 0.02 }, pointer, 40)
   assert.ok(zoomedOut.zoom < 0.02, 'wheel zoom-out must remain smooth below 0.06')

@@ -25,20 +25,60 @@ export type NetworkLayoutResult = {
 }
 
 export type BoardInsets = { top: number; right: number; bottom: number; left: number }
+export type BoardZoomLimits = { minZoom: number; maxZoom: number }
 
-export function getScreenStableGrid(zoom: number) {
-  const safeZoom = Math.max(0.005, zoom)
-  return {
-    gap: 24 / safeZoom,
-    size: 1.5 / safeZoom,
+const defaultBoardZoomLimits: BoardZoomLimits = { minZoom: 0.005, maxZoom: 1.8 }
+
+export function getAdaptiveBoardZoomLimits(
+  nodes: Node[],
+  width: number,
+  height: number,
+  insets: Partial<BoardInsets> = {}
+): BoardZoomLimits {
+  const margin = Math.max(12, Math.min(24, Math.round(Math.min(width, height) * 0.02)))
+  const availableWidth = Math.max(1, width - (insets.left || 0) - (insets.right || 0) - margin * 2)
+  const availableHeight = Math.max(1, height - (insets.top || 0) - (insets.bottom || 0) - margin * 2)
+
+  if (nodes.length === 0 || width <= 0 || height <= 0) {
+    return defaultBoardZoomLimits
   }
+
+  let minX = Infinity
+  let minY = Infinity
+  let maxX = -Infinity
+  let maxY = -Infinity
+  let maxNodeWidth = 0
+  let maxNodeHeight = 0
+
+  nodes.forEach((node) => {
+    const size = getNodeSize(node)
+    minX = Math.min(minX, node.position.x)
+    minY = Math.min(minY, node.position.y)
+    maxX = Math.max(maxX, node.position.x + size.width)
+    maxY = Math.max(maxY, node.position.y + size.height)
+    maxNodeWidth = Math.max(maxNodeWidth, size.width)
+    maxNodeHeight = Math.max(maxNodeHeight, size.height)
+  })
+
+  const fitZoom = Math.min(
+    availableWidth / Math.max(1, maxX - minX),
+    availableHeight / Math.max(1, maxY - minY)
+  )
+  const maxZoom = Math.max(
+    0.005,
+    Math.min(1.8, availableWidth / maxNodeWidth, availableHeight / maxNodeHeight)
+  )
+  const minZoom = Math.min(maxZoom, Math.max(0.005, Math.min(1.1, fitZoom * 0.9)))
+
+  return { minZoom, maxZoom }
 }
 
 export function getAutoLayoutFitOptions(
   nodeIds: string[],
   width: number,
   height: number,
-  insets: Partial<BoardInsets> = {}
+  insets: Partial<BoardInsets> = {},
+  zoomLimits: BoardZoomLimits = { minZoom: 0.005, maxZoom: 1.1 }
 ): FitViewParams {
   const shortestSide = Math.max(0, Math.min(width, height))
   const margin = Math.max(12, Math.min(24, Math.round(shortestSide * 0.02)))
@@ -55,8 +95,8 @@ export function getAutoLayoutFitOptions(
       bottom: bottomPadding,
       left: leftPadding,
     },
-    minZoom: 0.005,
-    maxZoom: 1.1,
+    minZoom: zoomLimits.minZoom,
+    maxZoom: zoomLimits.maxZoom,
     duration: 420,
   }
 }
@@ -64,9 +104,13 @@ export function getAutoLayoutFitOptions(
 export function getWheelZoomTarget(
   viewport: ViewportTransform,
   pointer: XYPosition,
-  deltaY: number
+  deltaY: number,
+  zoomLimits: BoardZoomLimits = defaultBoardZoomLimits
 ): ViewportTransform {
-  const zoom = Math.max(0.005, Math.min(1.8, viewport.zoom * Math.exp(-deltaY * 0.001)))
+  const zoom = Math.max(
+    zoomLimits.minZoom,
+    Math.min(zoomLimits.maxZoom, viewport.zoom * Math.exp(-deltaY * 0.001))
+  )
   const flowX = (pointer.x - viewport.x) / viewport.zoom
   const flowY = (pointer.y - viewport.y) / viewport.zoom
 

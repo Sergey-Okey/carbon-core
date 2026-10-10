@@ -1,14 +1,8 @@
 <template>
-  <div
-    ref="boardWrapper"
-    class="branch-flow-wrapper"
-    :class="{
-      'is-auto-layouting': isAutoLayoutAnimating,
-      'is-connecting': isConnectingHandles,
-    }"
-    @pointermove="onBoardPointerMove"
-    @wheel.capture="onBoardWheel"
-  >
+  <div ref="boardWrapper" class="branch-flow-wrapper" :class="{
+    'is-auto-layouting': isAutoLayoutAnimating,
+    'is-connecting': isConnectingHandles,
+  }" @pointermove="onBoardPointerMove" @wheel.capture="onBoardWheel">
     <div v-if="showFirstSteps" class="board-first-steps">
       <div class="board-first-steps__shell">
         <header class="board-first-steps__head">
@@ -21,17 +15,11 @@
           </button>
         </header>
         <div class="board-first-steps__grid" role="list">
-          <article
-            v-for="card in firstStepCards"
-            :key="card.id"
-            class="board-coach"
-            :class="{
-              done: card.done,
-              active: card.id === activeCoachId,
-              pulse: highlightControl === card.highlight,
-            }"
-            role="listitem"
-          >
+          <article v-for="card in firstStepCards" :key="card.id" class="board-coach" :class="{
+            done: card.done,
+            active: card.id === activeCoachId,
+            pulse: highlightControl === card.highlight,
+          }" role="listitem">
             <div class="board-coach__top">
               <span class="board-coach__icon" aria-hidden="true">
                 <component :is="card.icon" :size="18" />
@@ -42,12 +30,8 @@
             <h4>{{ card.title }}</h4>
             <p>{{ card.text }}</p>
             <div class="board-coach__actions">
-              <AppButton
-                type="button"
-                :variant="card.id === activeCoachId ? 'primary' : 'secondary'"
-                size="sm"
-                @click="runCoachAction(card.id)"
-              >
+              <AppButton type="button" :variant="card.id === activeCoachId ? 'primary' : 'secondary'" size="sm"
+                @click="runCoachAction(card.id)">
                 <component :is="card.actionIcon" :size="14" />
                 {{ card.actionLabel }}
               </AppButton>
@@ -59,162 +43,68 @@
         </div>
         <footer class="board-first-steps__foot">
           <div class="board-first-steps__progress" aria-hidden="true">
-            <span
-              v-for="card in firstStepCards"
-              :key="`dot-${card.id}`"
-              class="board-first-steps__dot"
-              :class="{ on: card.done }"
-            />
+            <span v-for="card in firstStepCards" :key="`dot-${card.id}`" class="board-first-steps__dot"
+              :class="{ on: card.done }" />
           </div>
           <span>{{ coachProgressLabel }}</span>
         </footer>
       </div>
     </div>
-    <VueFlow
-      data-no-drag-scroll
-      :key="flowRenderKey"
-      v-model:nodes="nodes"
-      v-model:edges="edges"
-      :node-types="nodeTypes"
-      :default-edge-options="defaultEdgeOptions"
-      :default-viewport="{ zoom: 1, x: 0, y: 0 }"
-      :snap-to-grid="false"
-      :snap-grid="[1, 1]"
-      :connection-mode="ConnectionMode.Loose"
-      :connection-line-type="ConnectionLineType.Bezier"
-      :pan-on-drag="[0, 1, 2]"
-      :selection-on-drag="false"
-      :select-nodes-on-drag="false"
-      :multi-selection-key-code="['Control', 'Meta', 'Shift']"
-      :zoom-on-scroll="false"
-      :connection-radius="72"
-      :node-drag-threshold="4"
-      :nodes-connectable="canEditSharedBoard"
-      :fit-view-on-init="false"
-      :nodes-draggable="canEditSharedBoard"
-      :edges-updatable="canEditSharedBoard"
-      :nodes-focusable="false"
-      :is-valid-connection="isValidConnection"
-      @connect-start="onConnectStart"
-      @connect-end="onConnectEnd"
-      @node-drag="onNodeDrag"
-      @node-drag-stop="onNodeDragStop"
-      @edges-change="onEdgesChange"
-      @connect="onConnect"
-      @edge-update="onEdgeUpdate"
-      @node-click="onNodeClick"
-      @edge-click="onEdgeClick"
-      @pane-click="onPaneClick"
-      @pane-dblclick="onPaneDblClick"
-      @contextmenu.prevent
-    >
-      <Background
-        :variant="BackgroundVariant.Dots"
-        :gap="backgroundGrid.gap"
-        :size="backgroundGrid.size"
-      />
+    <VueFlow data-no-drag-scroll :key="flowRenderKey" v-model:nodes="nodes" v-model:edges="edges"
+      :node-types="nodeTypes" :default-edge-options="defaultEdgeOptions" :default-viewport="{ zoom: 1, x: 0, y: 0 }"
+      :min-zoom="boardZoomLimits.minZoom" :max-zoom="boardZoomLimits.maxZoom" :snap-to-grid="false" :snap-grid="[1, 1]"
+      :connection-mode="ConnectionMode.Loose" :connection-line-type="ConnectionLineType.Bezier" :pan-on-drag="[0, 1, 2]"
+      :selection-on-drag="false" :select-nodes-on-drag="false" :multi-selection-key-code="['Control', 'Meta', 'Shift']"
+      :zoom-on-scroll="false" :connection-radius="72" :node-drag-threshold="4" :nodes-connectable="canEditSharedBoard"
+      :fit-view-on-init="false" :nodes-draggable="canEditSharedBoard" :edges-updatable="canEditSharedBoard"
+      :nodes-focusable="false" :is-valid-connection="isValidConnection" @connect-start="onConnectStart"
+      @connect-end="onConnectEnd" @node-drag="onNodeDrag" @node-drag-stop="onNodeDragStop" @edges-change="onEdgesChange"
+      @connect="onConnect" @edge-update="onEdgeUpdate" @node-click="onNodeClick" @edge-click="onEdgeClick"
+      @pane-click="onPaneClick" @pane-dblclick="onPaneDblClick" @contextmenu.prevent>
+      <Background />
       <BoardTabs @export-png="exportBoardPng" />
-      <BoardControls
-        :can-add-branch="canAddBranch"
-        :can-add-milestone="canAddMilestone"
-        :layout-tooltip="layoutTooltip"
-        :has-selection="selectedNodeIds.length > 0 || !!selectedEdgeId"
-        :selection-type="selectedControlType"
-        :search-query="boardSearchQuery"
-        :search-results="boardSearchResults"
-        :search-active-id="boardSearchActiveId"
-        :can-move-milestone="canMoveSelectedMilestone"
-        :move-branch-options="moveBranchOptions"
-        :can-move-board="canMoveSelectedBranch"
-        :move-board-options="moveBoardOptions"
-        :has-clipboard="boardClipboard.hasClipboard()"
-        :can-undo="canUndo"
-        :can-redo="canRedo"
-        @fit-view="fitBoardView"
-        @align-layout="alignLayoutSmart"
-        @update:search-query="onBoardSearch"
-        @update:search-active-id="onBoardSearchActiveId"
-        @select-search="onBoardSearchSelect"
-        @search-next="onBoardSearchNext"
-        @add-branch="openAddBranchModal"
-        @add-milestone="addMilestoneToSelectedBranch"
-        @move-milestone="moveSelectedMilestone"
-        @move-branch-board="moveSelectedBranchToBoard"
-        @copy-selected="copySelected"
-        @paste-selected="pasteSelected"
-        @delete-selected="deleteSelected"
-        @undo="undo"
-        @redo="redo"
-        @export-png="exportBoardPng"
-      />
+      <BoardControls :can-add-branch="canAddBranch" :can-add-milestone="canAddMilestone" :layout-tooltip="layoutTooltip"
+        :has-selection="selectedNodeIds.length > 0 || !!selectedEdgeId" :selection-type="selectedControlType"
+        :search-query="boardSearchQuery" :search-results="boardSearchResults" :search-active-id="boardSearchActiveId"
+        :can-move-milestone="canMoveSelectedMilestone" :move-branch-options="moveBranchOptions"
+        :can-move-board="canMoveSelectedBranch" :move-board-options="moveBoardOptions"
+        :has-clipboard="boardClipboard.hasClipboard()" :can-undo="canUndo" :can-redo="canRedo" @fit-view="fitBoardView"
+        @align-layout="alignLayoutSmart" @update:search-query="onBoardSearch"
+        @update:search-active-id="onBoardSearchActiveId" @select-search="onBoardSearchSelect"
+        @search-next="onBoardSearchNext" @add-branch="openAddBranchModal" @add-milestone="addMilestoneToSelectedBranch"
+        @move-milestone="moveSelectedMilestone" @move-branch-board="moveSelectedBranchToBoard"
+        @copy-selected="copySelected" @paste-selected="pasteSelected" @delete-selected="deleteSelected" @undo="undo"
+        @redo="redo" @export-png="exportBoardPng" />
       <template #node-branch-node="nodeProps">
-        <BranchNode
-          :data="nodeProps.data"
-          :selected="isNodeSelected(nodeProps.id)"
+        <BranchNode :data="nodeProps.data" :selected="isNodeSelected(nodeProps.id)"
           @edit="openBranchEditor(nodeProps.data.branchId)"
-          @add-stage="addMilestoneToSelectedBranch(nodeProps.data.branchId)"
-        />
+          @add-stage="addMilestoneToSelectedBranch(nodeProps.data.branchId)" />
       </template>
       <template #node-milestone-node="nodeProps">
-        <MilestoneNode
-          :data="nodeProps.data"
-          :selected="isNodeSelected(nodeProps.id)"
-          @edit="nodeProps.data.milestone && openMilestoneEditor(nodeProps.data.milestone)"
-        />
+        <MilestoneNode :data="nodeProps.data" :selected="isNodeSelected(nodeProps.id)"
+          @edit="nodeProps.data.milestone && openMilestoneEditor(nodeProps.data.milestone)" />
       </template>
     </VueFlow>
-    <NodeEditorModal
-      v-if="editingMilestone"
-      :milestone="editingMilestone"
-      @close="editingMilestone = null"
-      @save="handleSaveMilestone"
-      @delete="handleDeleteMilestone"
-    />
-    <NodeEditorModal
-      v-if="creatingMilestone"
-      :milestone="emptyMilestone"
-      :is-create-mode="true"
-      @close="creatingMilestone = false"
-      @save="handleCreateMilestone"
-    />
-    <BranchModal
-      v-if="branchModal.visible"
-      :branch="branchModal.branch"
-      @close="branchModal.visible = false"
-      @save="handleSaveBranch"
-      @delete="handleDeleteBranch"
-    />
-    <BoardContextMenu
-      :open="contextMenu.open"
-      :type="contextMenu.type"
-      :node-data="contextMenu.nodeData"
-      :edge-data="contextMenu.edgeData"
-      :selected-count="contextMenu.selectedCount"
-      :can-move-node="canMoveNode"
-      :can-move-board="canMoveBoard"
-      :move-branch-options="moveBranchOptions"
-      :move-board-options="moveBoardOptions"
-      :has-clipboard="boardClipboard.hasClipboard()"
-      :position="contextMenu.position"
-      @close="closeContextMenu"
-      @edit="openNodeEditor"
-      @add-milestone="addMilestoneToSelectedBranch"
-      @move="moveNodeToBranch"
-      @move-board="moveNodeToBoard"
-      @copy="copySelected"
-      @paste="pasteSelected"
-      @delete="deleteSelected"
-      @edge-type="openEdgeTypeSelector"
-      @edge-type-change="changeEdgeType"
-      @add-branch="openAddBranchModal"
-      @export-png="exportBoardPng"
-    />
+    <NodeEditorModal v-if="editingMilestone" :milestone="editingMilestone" @close="editingMilestone = null"
+      @save="handleSaveMilestone" @delete="handleDeleteMilestone" />
+    <NodeEditorModal v-if="creatingMilestone" :milestone="emptyMilestone" :is-create-mode="true"
+      @close="creatingMilestone = false" @save="handleCreateMilestone" />
+    <BranchModal v-if="branchModal.visible" :branch="branchModal.branch" @close="branchModal.visible = false"
+      @save="handleSaveBranch" @delete="handleDeleteBranch" />
+    <BoardContextMenu :open="contextMenu.open" :type="contextMenu.type" :node-data="contextMenu.nodeData"
+      :edge-data="contextMenu.edgeData" :selected-count="contextMenu.selectedCount" :can-move-node="canMoveNode"
+      :can-move-board="canMoveBoard" :move-branch-options="moveBranchOptions" :move-board-options="moveBoardOptions"
+      :has-clipboard="boardClipboard.hasClipboard()" :position="contextMenu.position" @close="closeContextMenu"
+      @edit="openNodeEditor" @add-milestone="addMilestoneToSelectedBranch" @move="moveNodeToBranch"
+      @move-board="moveNodeToBoard" @copy="copySelected" @paste="pasteSelected" @delete="deleteSelected"
+      @edge-type="openEdgeTypeSelector" @edge-type-change="changeEdgeType" @add-branch="openAddBranchModal"
+      @export-png="exportBoardPng" />
     <BoardPresenceLayer />
   </div>
 </template>
 
 <script setup lang="ts">
-import { Background, BackgroundVariant } from '@vue-flow/background'
+import { Background } from '@vue-flow/background'
 import {
   ConnectionLineType,
   ConnectionMode,
@@ -227,10 +117,12 @@ import {
   type NodeMouseEvent,
   type ViewportTransform,
 } from '@vue-flow/core'
+import '@vue-flow/core/dist/style.css'
+import '@vue-flow/core/dist/theme-default.css'
 import { GitBranch, Link2, Plus, PlusCircle, Sparkles, Waypoints } from 'lucide-vue-next'
 import {
+  getAdaptiveBoardZoomLimits,
   getAutoLayoutFitOptions,
-  getScreenStableGrid,
   getWheelZoomTarget,
 } from '~/composables/useAutoLayout'
 import { useMobileLayout } from '~/composables/useMobileLayout'
@@ -239,8 +131,6 @@ import { exportBoardImage } from '~/utils/exportBoardImage'
 import BoardContextMenu from './BoardContextMenu.vue'
 import BranchNode from './BranchNode.vue'
 import MilestoneNode from './MilestoneNode.vue'
-import '@vue-flow/core/dist/style.css'
-import '@vue-flow/core/dist/theme-default.css'
 const branchesStore = useBranchesStore()
 const settingsStore = useSettingsStore()
 const guidedTour = useGuidedTourStore()
@@ -253,9 +143,7 @@ const {
   setViewport,
   connectionStartHandle,
   screenToFlowCoordinate,
-  viewport,
 } = useVueFlow()
-const backgroundGrid = computed(() => getScreenStableGrid(viewport.value.zoom))
 const { applyNetworkLayout } = useAutoLayout()
 const { isMobile, boardLayoutDensity, boardColumns } = useMobileLayout()
 const sharedSync = useSharedBoardSync()
@@ -438,9 +326,49 @@ const branchModal = ref<{ visible: boolean; branch: Branch | null }>({
   branch: null,
 })
 const boardWrapper = ref<HTMLElement | null>(null)
+const boardViewportSize = ref({ width: 0, height: 0 })
 const flowRenderKey = ref(0)
 let wheelZoomFrame = 0
 let wheelZoomTarget: ViewportTransform | null = null
+let boardResizeObserver: ResizeObserver | null = null
+const boardZoomLimits = computed(() => {
+  const wrapper = boardWrapper.value
+  return getAdaptiveBoardZoomLimits(
+    nodes.value,
+    boardViewportSize.value.width || wrapper?.clientWidth || 0,
+    boardViewportSize.value.height || wrapper?.clientHeight || 0,
+    wrapper ? getBoardFitInsets(wrapper) : {}
+  )
+})
+
+watch(
+  boardZoomLimits,
+  (limits) => {
+    const wrapper = boardWrapper.value
+    if (!wrapper) return
+    const current = getViewport()
+    const zoom = Math.min(limits.maxZoom, Math.max(limits.minZoom, current.zoom))
+    if (Math.abs(zoom - current.zoom) < 0.001) return
+
+    const center = {
+      x: boardViewportSize.value.width / 2,
+      y: boardViewportSize.value.height / 2,
+    }
+    const flowCenter = {
+      x: (center.x - current.x) / current.zoom,
+      y: (center.y - current.y) / current.zoom,
+    }
+    void setViewport(
+      {
+        x: center.x - flowCenter.x * zoom,
+        y: center.y - flowCenter.y * zoom,
+        zoom,
+      },
+      { duration: 180 }
+    )
+  },
+  { flush: 'post' }
+)
 const contextMenu = ref<{
   open: boolean
   type: 'node' | 'edge' | 'selection' | 'canvas'
@@ -1632,6 +1560,18 @@ function getBoardFitInsets(wrapper: HTMLElement) {
   return insets
 }
 
+function updateBoardViewportSize() {
+  const wrapper = boardWrapper.value
+  if (!wrapper) return
+  const nextSize = { width: wrapper.clientWidth, height: wrapper.clientHeight }
+  if (
+    nextSize.width !== boardViewportSize.value.width ||
+    nextSize.height !== boardViewportSize.value.height
+  ) {
+    boardViewportSize.value = nextSize
+  }
+}
+
 function fitBoardToViewport(nodeIds: string[]) {
   const wrapper = boardWrapper.value
   if (!wrapper) return Promise.resolve(false)
@@ -1640,7 +1580,8 @@ function fitBoardToViewport(nodeIds: string[]) {
       nodeIds,
       wrapper.clientWidth,
       wrapper.clientHeight,
-      getBoardFitInsets(wrapper)
+      getBoardFitInsets(wrapper),
+      boardZoomLimits.value
     )
   )
 }
@@ -1665,7 +1606,8 @@ function onBoardWheel(event: WheelEvent) {
   wheelZoomTarget = getWheelZoomTarget(
     current,
     { x: event.clientX - rect.left, y: event.clientY - rect.top },
-    event.deltaY * deltaScale
+    event.deltaY * deltaScale,
+    boardZoomLimits.value
   )
   if (wheelZoomFrame) return
   const animateZoom = () => {
@@ -1726,6 +1668,11 @@ async function exportBoardPng() {
 }
 
 onMounted(() => {
+  updateBoardViewportSize()
+  if (boardWrapper.value && typeof ResizeObserver !== 'undefined') {
+    boardResizeObserver = new ResizeObserver(updateBoardViewportSize)
+    boardResizeObserver.observe(boardWrapper.value)
+  }
   branchesStore.refreshAllBranches()
   window.addEventListener('keydown', handleKeyDown)
   nextTick(() => {
@@ -1736,6 +1683,8 @@ onMounted(() => {
 
 onUnmounted(() => {
   window.removeEventListener('keydown', handleKeyDown)
+  boardResizeObserver?.disconnect()
+  boardResizeObserver = null
   if (wheelZoomFrame) cancelAnimationFrame(wheelZoomFrame)
   wheelZoomTarget = null
   if (highlightTimer) {
@@ -1791,6 +1740,7 @@ watch(
   position: relative;
   overflow: hidden;
   min-height: 100%;
+
   @include mobile {
     display: flex;
     flex: 1;
@@ -1838,6 +1788,7 @@ watch(
 
 :deep(.vue-flow__background) {
   background-color: transparent;
+
   .vue-flow__background-pattern {
     stroke: var(--ui-border-color);
   }
@@ -1919,15 +1870,18 @@ watch(
   display: grid;
   gap: var(--space-1);
   min-width: 0;
+
   h3,
   p {
     margin: 0;
   }
+
   h3 {
     font-size: var(--text-lg);
     font-weight: var(--weight-semibold);
     text-wrap: balance;
   }
+
   p {
     color: var(--color-text-secondary);
     font-size: var(--text-sm);
@@ -1950,6 +1904,7 @@ watch(
   transition:
     color var(--transition-standard),
     background var(--transition-standard);
+
   &:hover,
   &:focus-visible {
     color: var(--color-text-primary);
@@ -1978,21 +1933,26 @@ watch(
     box-shadow var(--transition-standard),
     background var(--transition-standard),
     transform var(--duration-fast) var(--ease-standard);
+
   &.active {
     border-color: color-mix(in srgb, var(--color-accent) 40%, var(--ui-border-color));
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-accent) 18%, transparent);
   }
+
   &.done {
     background: color-mix(in srgb, var(--color-success, #3ecf8e) 8%, var(--color-surface-1));
   }
+
   &.pulse {
     border-color: color-mix(in srgb, var(--color-accent) 55%, var(--ui-border-color));
     box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-accent) 22%, transparent);
   }
+
   h4,
   p {
     margin: 0;
   }
+
   h4 {
     overflow: hidden;
     text-overflow: ellipsis;
@@ -2000,6 +1960,7 @@ watch(
     font-size: var(--text-sm);
     font-weight: var(--weight-semibold);
   }
+
   p {
     color: var(--color-text-secondary);
     font-size: var(--text-xs);
@@ -2055,6 +2016,7 @@ watch(
   text-align: left;
   cursor: pointer;
   transition: color var(--transition-standard);
+
   &:hover,
   &:focus-visible {
     color: var(--color-accent);
@@ -2081,10 +2043,12 @@ watch(
   height: 8px;
   border-radius: var(--radius-full);
   background: color-mix(in srgb, var(--color-text-muted) 35%, transparent);
+
   &.on {
     background: var(--color-accent);
   }
 }
+
 :global([data-tour='board-add-branch'].is-coach-pulse),
 :global([data-tour='board-add-milestone'].is-coach-pulse) {
   animation: coach-pulse 0.9s ease-in-out 2;
@@ -2092,10 +2056,12 @@ watch(
 }
 
 @keyframes coach-pulse {
+
   0%,
   100% {
     box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-accent) 40%, transparent);
   }
+
   50% {
     box-shadow: 0 0 0 8px transparent;
   }
@@ -2106,9 +2072,11 @@ watch(
     padding: var(--space-3);
     align-items: end;
   }
+
   .board-first-steps__shell {
     padding: var(--space-4);
   }
+
   .board-first-steps__grid {
     grid-template-columns: 1fr;
   }
