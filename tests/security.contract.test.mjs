@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import test from 'node:test'
 import { dirname, join } from 'node:path'
+import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
@@ -177,7 +177,7 @@ test('password hashing and robokassa verification use timing-safe compares', asy
 
 test('templates avoid v-html of arbitrary markup', async () => {
   const { readdir } = await import('node:fs/promises')
-  const ignored = new Set(['.git', '.nuxt', '.output', 'node_modules'])
+  const ignored = new Set(['.git', '.kilo', '.nuxt', '.output', 'node_modules'])
   const allowedVHtml = new Set([
     join(root, 'components', 'ui', 'forms', 'AppNoteContent.vue'),
   ])

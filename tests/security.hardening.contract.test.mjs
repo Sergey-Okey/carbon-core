@@ -12,8 +12,8 @@
  */
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import test from 'node:test'
 import { dirname, join } from 'node:path'
+import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
@@ -236,7 +236,7 @@ test('origin guard rejects foreign origins and lets header-less callbacks pass',
   assert.match(guard, /statusCode:\s*403/)
 })
 
-test('content security policy covers turnstile and metrika without wildcards', async () => {
+test('content security policy covers turnstile and web metrics without wildcards', async () => {
   const config = await read('nuxt.config.ts')
   const policy = config.match(/const cspPolicy = \[[\s\S]*?\]\.join\('; '\)/)?.[0] || ''
 
@@ -245,7 +245,7 @@ test('content security policy covers turnstile and metrika without wildcards', a
   assert.match(policy, /"object-src 'none'"/)
   assert.match(policy, /"frame-ancestors 'self'"/)
   assert.match(policy, /challenges\.cloudflare\.com/)
-  assert.match(policy, /mc\.yandex\.ru/)
+  assert.match(policy, /app\.web-metrics\.ru/)
   assert.match(policy, /frame-src https:\/\/challenges\.cloudflare\.com/)
   assert.doesNotMatch(policy, /https:\/\/\*/)
 })
