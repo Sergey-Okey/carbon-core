@@ -947,19 +947,8 @@ function alignLayoutSmart(selectedVariantIndex?: number) {
   const selectedVariant = variants[variant]
 
   isAutoLayoutAnimating.value = true
+  branchesStore.resetManualPositions()
   syncNodesAndEdges()
-
-  // Collect manually positioned nodes to preserve
-  const preserveNodes = new Set<string>()
-  nodes.value.forEach((node) => {
-    if (node.type === 'milestone-node' && node.data?.milestone?.isManualPosition) {
-      preserveNodes.add(node.id)
-    }
-    if (node.type === 'branch-node') {
-      const branch = branchesStore.branches.find((b) => b.id === node.id)
-      if (branch?.isManualPosition) preserveNodes.add(node.id)
-    }
-  })
 
   const nodeIds = new Set(nodes.value.map((node) => node.id))
   const layoutEdges = branchesStore.edges.filter(
@@ -981,7 +970,6 @@ function alignLayoutSmart(selectedVariantIndex?: number) {
       edgeGap: selectedVariant.rankSep,
       componentGap: selectedVariant.componentGap,
       packMode: selectedVariant.packMode,
-      preserveNodes,
     }
   )
 
