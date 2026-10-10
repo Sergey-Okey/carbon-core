@@ -1,8 +1,14 @@
 <template>
-  <div ref="boardWrapper" class="branch-flow-wrapper" :class="{
-    'is-auto-layouting': isAutoLayoutAnimating,
-    'is-connecting': isConnectingHandles,
-  }" @pointermove="onBoardPointerMove" @wheel.capture="onBoardWheel">
+  <div
+    ref="boardWrapper"
+    class="branch-flow-wrapper"
+    :class="{
+      'is-auto-layouting': isAutoLayoutAnimating,
+      'is-connecting': isConnectingHandles,
+    }"
+    @pointermove="onBoardPointerMove"
+    @wheel.capture="onBoardWheel"
+  >
     <div v-if="showFirstSteps" class="board-first-steps">
       <div class="board-first-steps__shell">
         <header class="board-first-steps__head">
@@ -14,13 +20,18 @@
             Скрыть
           </button>
         </header>
-
         <div class="board-first-steps__grid" role="list">
-          <article v-for="card in firstStepCards" :key="card.id" class="board-coach" :class="{
-            done: card.done,
-            active: card.id === activeCoachId,
-            pulse: highlightControl === card.highlight,
-          }" role="listitem">
+          <article
+            v-for="card in firstStepCards"
+            :key="card.id"
+            class="board-coach"
+            :class="{
+              done: card.done,
+              active: card.id === activeCoachId,
+              pulse: highlightControl === card.highlight,
+            }"
+            role="listitem"
+          >
             <div class="board-coach__top">
               <span class="board-coach__icon" aria-hidden="true">
                 <component :is="card.icon" :size="18" />
@@ -31,8 +42,12 @@
             <h4>{{ card.title }}</h4>
             <p>{{ card.text }}</p>
             <div class="board-coach__actions">
-              <AppButton type="button" :variant="card.id === activeCoachId ? 'primary' : 'secondary'" size="sm"
-                @click="runCoachAction(card.id)">
+              <AppButton
+                type="button"
+                :variant="card.id === activeCoachId ? 'primary' : 'secondary'"
+                size="sm"
+                @click="runCoachAction(card.id)"
+              >
                 <component :is="card.actionIcon" :size="14" />
                 {{ card.actionLabel }}
               </AppButton>
@@ -42,70 +57,133 @@
             </div>
           </article>
         </div>
-
         <footer class="board-first-steps__foot">
           <div class="board-first-steps__progress" aria-hidden="true">
-            <span v-for="card in firstStepCards" :key="`dot-${card.id}`" class="board-first-steps__dot"
-              :class="{ on: card.done }" />
+            <span
+              v-for="card in firstStepCards"
+              :key="`dot-${card.id}`"
+              class="board-first-steps__dot"
+              :class="{ on: card.done }"
+            />
           </div>
           <span>{{ coachProgressLabel }}</span>
         </footer>
       </div>
     </div>
-    <VueFlow data-no-drag-scroll :key="flowRenderKey" v-model:nodes="nodes" v-model:edges="edges"
-      :node-types="nodeTypes" :default-edge-options="defaultEdgeOptions" :default-viewport="{ zoom: 1, x: 0, y: 0 }"
-      :snap-to-grid="false" :snap-grid="[1, 1]" :connection-mode="ConnectionMode.Loose"
-      :connection-line-type="ConnectionLineType.Bezier" :pan-on-drag="[0, 1, 2]" :selection-on-drag="false"
-      :select-nodes-on-drag="false" :multi-selection-key-code="['Control', 'Meta', 'Shift']" :zoom-on-scroll="false"
-      :connection-radius="72" :node-drag-threshold="4" :nodes-connectable="canEditSharedBoard" :fit-view-on-init="false"
-      :nodes-draggable="canEditSharedBoard" :edges-updatable="canEditSharedBoard" :nodes-focusable="false"
-      :is-valid-connection="isValidConnection" @connect-start="onConnectStart" @connect-end="onConnectEnd"
-      @node-drag="onNodeDrag" @node-drag-stop="onNodeDragStop" @edges-change="onEdgesChange" @connect="onConnect"
-      @edge-update="onEdgeUpdate" @node-click="onNodeClick" @edge-click="onEdgeClick" @pane-click="onPaneClick"
-      @pane-dblclick="onPaneDblClick" @contextmenu.prevent>
-      <Background :variant="BackgroundVariant.Dots" :gap="20" :size="1.5" />
-
+    <VueFlow
+      data-no-drag-scroll
+      :key="flowRenderKey"
+      v-model:nodes="nodes"
+      v-model:edges="edges"
+      :node-types="nodeTypes"
+      :default-edge-options="defaultEdgeOptions"
+      :default-viewport="{ zoom: 1, x: 0, y: 0 }"
+      :snap-to-grid="false"
+      :snap-grid="[1, 1]"
+      :connection-mode="ConnectionMode.Loose"
+      :connection-line-type="ConnectionLineType.Bezier"
+      :pan-on-drag="[0, 1, 2]"
+      :selection-on-drag="false"
+      :select-nodes-on-drag="false"
+      :multi-selection-key-code="['Control', 'Meta', 'Shift']"
+      :zoom-on-scroll="false"
+      :connection-radius="72"
+      :node-drag-threshold="4"
+      :nodes-connectable="canEditSharedBoard"
+      :fit-view-on-init="false"
+      :nodes-draggable="canEditSharedBoard"
+      :edges-updatable="canEditSharedBoard"
+      :nodes-focusable="false"
+      :is-valid-connection="isValidConnection"
+      @connect-start="onConnectStart"
+      @connect-end="onConnectEnd"
+      @node-drag="onNodeDrag"
+      @node-drag-stop="onNodeDragStop"
+      @edges-change="onEdgesChange"
+      @connect="onConnect"
+      @edge-update="onEdgeUpdate"
+      @node-click="onNodeClick"
+      @edge-click="onEdgeClick"
+      @pane-click="onPaneClick"
+      @pane-dblclick="onPaneDblClick"
+      @contextmenu.prevent
+    >
+      <Background
+        :variant="BackgroundVariant.Dots"
+        :gap="backgroundGrid.gap"
+        :size="backgroundGrid.size"
+      />
       <BoardTabs @export-png="exportBoardPng" />
-
-      <BoardControls :can-add-branch="canAddBranch"
-        :can-add-milestone="canAddMilestone" :layout-tooltip="layoutTooltip"
-        :has-selection="selectedNodeIds.length > 0 || !!selectedEdgeId" :selection-type="selectedControlType"
-        :search-query="boardSearchQuery" :search-results="boardSearchResults" :search-active-id="boardSearchActiveId"
+      <BoardControls
+        :can-add-branch="canAddBranch"
+        :can-add-milestone="canAddMilestone"
+        :layout-tooltip="layoutTooltip"
+        :has-selection="selectedNodeIds.length > 0 || !!selectedEdgeId"
+        :selection-type="selectedControlType"
+        :search-query="boardSearchQuery"
+        :search-results="boardSearchResults"
+        :search-active-id="boardSearchActiveId"
         :can-move-milestone="canMoveSelectedMilestone"
         :move-branch-options="moveBranchOptions"
         :can-move-board="canMoveSelectedBranch"
         :move-board-options="moveBoardOptions"
-        :has-clipboard="boardClipboard.hasClipboard()" :can-undo="canUndo" :can-redo="canRedo"
-        @fit-view="fitBoardView" @align-layout="alignLayoutSmart"
+        :has-clipboard="boardClipboard.hasClipboard()"
+        :can-undo="canUndo"
+        :can-redo="canRedo"
+        @fit-view="fitBoardView"
+        @align-layout="alignLayoutSmart"
         @update:search-query="onBoardSearch"
-        @update:search-active-id="onBoardSearchActiveId" @select-search="onBoardSearchSelect"
-        @search-next="onBoardSearchNext" @add-branch="openAddBranchModal" @add-milestone="addMilestoneToSelectedBranch"
+        @update:search-active-id="onBoardSearchActiveId"
+        @select-search="onBoardSearchSelect"
+        @search-next="onBoardSearchNext"
+        @add-branch="openAddBranchModal"
+        @add-milestone="addMilestoneToSelectedBranch"
         @move-milestone="moveSelectedMilestone"
         @move-branch-board="moveSelectedBranchToBoard"
         @copy-selected="copySelected"
         @paste-selected="pasteSelected"
-        @delete-selected="deleteSelected" @undo="undo" @redo="redo" @export-png="exportBoardPng" />
-
+        @delete-selected="deleteSelected"
+        @undo="undo"
+        @redo="redo"
+        @export-png="exportBoardPng"
+      />
       <template #node-branch-node="nodeProps">
-        <BranchNode :data="nodeProps.data" :selected="isNodeSelected(nodeProps.id)"
+        <BranchNode
+          :data="nodeProps.data"
+          :selected="isNodeSelected(nodeProps.id)"
           @edit="openBranchEditor(nodeProps.data.branchId)"
-          @add-stage="addMilestoneToSelectedBranch(nodeProps.data.branchId)" />
+          @add-stage="addMilestoneToSelectedBranch(nodeProps.data.branchId)"
+        />
       </template>
       <template #node-milestone-node="nodeProps">
-        <MilestoneNode :data="nodeProps.data" :selected="isNodeSelected(nodeProps.id)" @edit="
-          nodeProps.data.milestone &&
-          openMilestoneEditor(nodeProps.data.milestone)
-          " />
+        <MilestoneNode
+          :data="nodeProps.data"
+          :selected="isNodeSelected(nodeProps.id)"
+          @edit="nodeProps.data.milestone && openMilestoneEditor(nodeProps.data.milestone)"
+        />
       </template>
     </VueFlow>
-
-    <NodeEditorModal v-if="editingMilestone" :milestone="editingMilestone" @close="editingMilestone = null"
-      @save="handleSaveMilestone" @delete="handleDeleteMilestone" />
-    <NodeEditorModal v-if="creatingMilestone" :milestone="emptyMilestone" :is-create-mode="true"
-      @close="creatingMilestone = false" @save="handleCreateMilestone" />
-    <BranchModal v-if="branchModal.visible" :branch="branchModal.branch" @close="branchModal.visible = false"
-      @save="handleSaveBranch" @delete="handleDeleteBranch" />
-
+    <NodeEditorModal
+      v-if="editingMilestone"
+      :milestone="editingMilestone"
+      @close="editingMilestone = null"
+      @save="handleSaveMilestone"
+      @delete="handleDeleteMilestone"
+    />
+    <NodeEditorModal
+      v-if="creatingMilestone"
+      :milestone="emptyMilestone"
+      :is-create-mode="true"
+      @close="creatingMilestone = false"
+      @save="handleCreateMilestone"
+    />
+    <BranchModal
+      v-if="branchModal.visible"
+      :branch="branchModal.branch"
+      @close="branchModal.visible = false"
+      @save="handleSaveBranch"
+      @delete="handleDeleteBranch"
+    />
     <BoardContextMenu
       :open="contextMenu.open"
       :type="contextMenu.type"
@@ -131,7 +209,6 @@
       @add-branch="openAddBranchModal"
       @export-png="exportBoardPng"
     />
-
     <BoardPresenceLayer />
   </div>
 </template>
@@ -139,43 +216,46 @@
 <script setup lang="ts">
 import { Background, BackgroundVariant } from '@vue-flow/background'
 import {
-    ConnectionLineType,
-    ConnectionMode,
-    useVueFlow,
-    VueFlow,
-    type Connection,
-    type Edge,
-    type EdgeMouseEvent,
-    type Node,
-    type NodeMouseEvent,
-    type ViewportTransform,
+  ConnectionLineType,
+  ConnectionMode,
+  useVueFlow,
+  VueFlow,
+  type Connection,
+  type Edge,
+  type EdgeMouseEvent,
+  type Node,
+  type NodeMouseEvent,
+  type ViewportTransform,
 } from '@vue-flow/core'
+import { GitBranch, Link2, Plus, PlusCircle, Sparkles, Waypoints } from 'lucide-vue-next'
 import {
-    GitBranch,
-    Link2,
-    Plus,
-    PlusCircle,
-    Sparkles,
-    Waypoints,
-} from 'lucide-vue-next'
-import { getAutoLayoutFitOptions, getWheelZoomTarget } from '~/composables/useAutoLayout'
+  getAutoLayoutFitOptions,
+  getScreenStableGrid,
+  getWheelZoomTarget,
+} from '~/composables/useAutoLayout'
 import { useMobileLayout } from '~/composables/useMobileLayout'
 import type { Branch, BranchNodeData, Milestone } from '~/types/branch.types'
 import { exportBoardImage } from '~/utils/exportBoardImage'
 import BoardContextMenu from './BoardContextMenu.vue'
 import BranchNode from './BranchNode.vue'
 import MilestoneNode from './MilestoneNode.vue'
-
 import '@vue-flow/core/dist/style.css'
 import '@vue-flow/core/dist/theme-default.css'
-
 const branchesStore = useBranchesStore()
 const settingsStore = useSettingsStore()
 const guidedTour = useGuidedTourStore()
 const tasksStore = useTasksStore()
 const uiStore = useUIStore()
-const { fitView, getViewport, getSelectedNodes, setViewport, connectionStartHandle, screenToFlowCoordinate } =
-  useVueFlow()
+const {
+  fitView,
+  getViewport,
+  getSelectedNodes,
+  setViewport,
+  connectionStartHandle,
+  screenToFlowCoordinate,
+  viewport,
+} = useVueFlow()
+const backgroundGrid = computed(() => getScreenStableGrid(viewport.value.zoom))
 const { applyNetworkLayout } = useAutoLayout()
 const { isMobile, boardLayoutDensity, boardColumns } = useMobileLayout()
 const sharedSync = useSharedBoardSync()
@@ -192,25 +272,22 @@ const defaultEdgeOptions = computed(() => ({
   animated: false,
   style: { stroke: 'var(--dim)', strokeWidth: 1.35 },
 }))
-
 const history = ref<{ branches: Branch[]; edges: Edge[] }[]>([])
 const historyIndex = ref(-1)
 const isRestoring = ref(false)
 const canUndo = computed(() => historyIndex.value > 0)
 const canRedo = computed(() => historyIndex.value < history.value.length - 1)
-
 const nodeTypes = {
   'branch-node': BranchNode as any,
   'milestone-node': MilestoneNode as any,
 } as any
+
 type FlowNode = Node<BranchNodeData> & { selected?: boolean }
 const nodes = shallowRef<FlowNode[]>([])
 const edges = shallowRef<Edge[]>([])
 const FIRST_STEPS_KEY = 'cof-board-first-steps-hidden'
 const COACH_PROGRESS_KEY = 'cof-board-coach-progress'
-const hideFirstSteps = ref(
-  import.meta.client && localStorage.getItem(FIRST_STEPS_KEY) === '1'
-)
+const hideFirstSteps = ref(import.meta.client && localStorage.getItem(FIRST_STEPS_KEY) === '1')
 const highlightControl = ref<string | null>(null)
 let highlightTimer: ReturnType<typeof setTimeout> | null = null
 
@@ -219,13 +296,11 @@ type CoachProgress = {
   milestone: boolean
   link: boolean
 }
-
 const coachProgress = ref<CoachProgress>({
   branch: false,
   milestone: false,
   link: false,
 })
-
 if (import.meta.client) {
   try {
     const raw = localStorage.getItem(COACH_PROGRESS_KEY)
@@ -241,11 +316,7 @@ if (import.meta.client) {
     /* ignore */
   }
 }
-
-const showFirstSteps = computed(
-  () => !hideFirstSteps.value && branchesStore.branches.length === 0
-)
-
+const showFirstSteps = computed(() => !hideFirstSteps.value && branchesStore.branches.length === 0)
 const firstStepCards = computed(() => [
   {
     id: 'branch' as const,
@@ -281,12 +352,10 @@ const firstStepCards = computed(() => [
     done: coachProgress.value.link,
   },
 ])
-
 const activeCoachId = computed(() => {
   const next = firstStepCards.value.find((card) => !card.done)
   return next?.id || 'branch'
 })
-
 const coachProgressLabel = computed(() => {
   const done = firstStepCards.value.filter((card) => card.done).length
   return `${done} из ${firstStepCards.value.length} освоено`
@@ -372,7 +441,6 @@ const boardWrapper = ref<HTMLElement | null>(null)
 const flowRenderKey = ref(0)
 let wheelZoomFrame = 0
 let wheelZoomTarget: ViewportTransform | null = null
-
 const contextMenu = ref<{
   open: boolean
   type: 'node' | 'edge' | 'selection' | 'canvas'
@@ -388,7 +456,6 @@ const contextMenu = ref<{
   position: { x: 0, y: 0 },
   selectedCount: 0,
 })
-
 const emptyMilestone: Milestone = {
   id: '',
   name: '',
@@ -399,7 +466,6 @@ const emptyMilestone: Milestone = {
   markerColor: '#d6d6d6',
   position: { x: 0, y: 0 },
 }
-
 const canEditSharedBoard = computed(() => {
   const board = branchesStore.getActiveBoard()
   return !board?.shared || board.role === 'owner' || board.role === 'editor'
@@ -422,20 +488,20 @@ const canMoveSelectedBranch = computed(
   () => canEditSharedBoard.value && selectedControlType.value === 'branch'
 )
 const canMoveNode = computed(
-  () => canEditSharedBoard.value && (selectedControlType.value === 'branch' || selectedControlType.value === 'milestone')
+  () =>
+    canEditSharedBoard.value &&
+    (selectedControlType.value === 'branch' || selectedControlType.value === 'milestone')
 )
 const canMoveBoard = computed(
-  () => canEditSharedBoard.value && (selectedControlType.value === 'branch' || selectedControlType.value === 'milestone') && branchesStore.boards.length > 1
+  () =>
+    canEditSharedBoard.value &&
+    (selectedControlType.value === 'branch' || selectedControlType.value === 'milestone') &&
+    branchesStore.boards.length > 1
 )
-const layoutTooltip = computed(
-  () => `Автолейаут ${Math.max(0, layoutVariant.value) + 1}/5`
-)
+const layoutTooltip = computed(() => `Автолейаут ${Math.max(0, layoutVariant.value) + 1}/5`)
 const moveBranchOptions = computed(() =>
   branchesStore.branches
-    .filter(
-      (branch) =>
-        !branch.detached && branch.id !== selectedMilestoneBranch.value?.id
-    )
+    .filter((branch) => !branch.detached && branch.id !== selectedMilestoneBranch.value?.id)
     .map((branch) => ({
       label: branch.displayName,
       value: branch.id,
@@ -521,7 +587,6 @@ function pasteSelected() {
     nextTick(syncNodesAndEdges)
   }
 }
-
 const selectedNodeIds = computed(() => {
   const fromNodes = nodes.value.filter((node) => node.selected).map((node) => node.id)
   if (fromNodes.length) return fromNodes
@@ -544,7 +609,6 @@ function isNodeSelected(nodeId: string) {
 const selectedControlType = computed<'branch' | 'milestone' | 'edge' | 'none'>(() => {
   if (selectedEdgeId.value) return 'edge'
   if (!selectedNodeId.value) return 'none'
-
   const node = nodes.value.find((item) => item.id === selectedNodeId.value)
   if (node?.type === 'branch-node') return 'branch'
   if (node?.type === 'milestone-node') return 'milestone'
@@ -554,8 +618,7 @@ const selectedControlType = computed<'branch' | 'milestone' | 'edge' | 'none'>((
 function getBranchByNodeId(nodeId: string): Branch | undefined {
   return branchesStore.branches.find(
     (branch) =>
-      branch.id === nodeId ||
-      branch.milestones.some((milestone) => milestone.id === nodeId)
+      branch.id === nodeId || branch.milestones.some((milestone) => milestone.id === nodeId)
   )
 }
 
@@ -621,7 +684,9 @@ function redo() {
 function syncNodesAndEdges() {
   isSyncingFlow.value = true
   const baseEdgeOptions = defaultEdgeOptions.value
-  const previouslySelected = new Set(nodes.value.filter((node) => node.selected).map((node) => node.id))
+  const previouslySelected = new Set(
+    nodes.value.filter((node) => node.selected).map((node) => node.id)
+  )
   const newNodes: FlowNode[] = []
   branchesStore.branches.forEach((branch) => {
     if (!branch.detached) {
@@ -655,7 +720,6 @@ function syncNodesAndEdges() {
       })
     })
   })
-
   const existingIds = new Set(newNodes.map((node) => node.id))
   nodes.value = newNodes
   const storedEdges = branchesStore.edges as Edge[]
@@ -685,7 +749,6 @@ function syncNodesAndEdges() {
 
 function normalizeConnection(connection: Connection): Connection {
   if (!connection.source || !connection.target) return connection
-
   const source = connection.source
   const target = connection.target
   const sideFromHandle = (handle?: string | null) => {
@@ -696,7 +759,6 @@ function normalizeConnection(connection: Connection): Connection {
     if (handle.includes('-left-')) return 'left'
     return null
   }
-
   return {
     ...connection,
     source,
@@ -708,7 +770,6 @@ function normalizeConnection(connection: Connection): Connection {
 
 function onConnect(connection: Connection) {
   if (!connection.source || !connection.target) return
-
   const normalizedConnection = normalizeConnection(connection)
   const result = branchesStore.connectNodes(
     normalizedConnection.source,
@@ -732,7 +793,6 @@ function onEdgeUpdate({ edge, connection }: { edge: Edge; connection: Connection
     flushActiveSharedBoard()
     return
   }
-
   branchesStore.removeEdge(edge.id)
   const normalizedConnection = normalizeConnection(connection)
   const result = branchesStore.connectNodes(
@@ -751,19 +811,17 @@ function onEdgeUpdate({ edge, connection }: { edge: Edge; connection: Connection
 
 function onEdgesChange(changes: any[]) {
   if (isSyncingFlow.value) return
-
   const removedEdges = changes
     .filter((change) => change.type === 'remove' && change.id)
     .map((change) => change.id as string)
-    .map((edgeId) =>
-      branchesStore.edges.find((edge) => edge.id === edgeId) ||
-      edges.value.find((edge) => edge.id === edgeId) ||
-      edgeSnapshot.value.find((edge) => edge.id === edgeId)
+    .map(
+      (edgeId) =>
+        branchesStore.edges.find((edge) => edge.id === edgeId) ||
+        edges.value.find((edge) => edge.id === edgeId) ||
+        edgeSnapshot.value.find((edge) => edge.id === edgeId)
     )
     .filter((edge): edge is Edge => !!edge)
-
   if (removedEdges.length === 0) return
-
   removedEdges.forEach((edge) => branchesStore.disconnectEdge(edge))
   selectedEdgeId.value = null
   selectedEdge.value = null
@@ -783,16 +841,13 @@ async function deleteSelected() {
     deleteSelectedEdge()
     return
   }
-
   if (selectedNodeIds.value.length > 1) {
     const ok = await confirm(`Удалить выбранные элементы (${selectedNodeIds.value.length})?`)
     if (!ok) return
-
     const ids = new Set(selectedNodeIds.value)
     const deletedBranchIds = new Set(
       branchesStore.branches.filter((branch) => ids.has(branch.id)).map((branch) => branch.id)
     )
-
     // Delete milestones first. A selected branch in multi-select removes its
     // stages too — otherwise deleteBranch only detaches and leaves orphans.
     const milestoneIdsToDelete = new Set<string>()
@@ -805,14 +860,12 @@ async function deleteSelected() {
     }
     milestoneIdsToDelete.forEach((milestoneId) => branchesStore.deleteMilestone(milestoneId))
     deletedBranchIds.forEach((branchId) => branchesStore.deleteBranch(branchId))
-
     selectedNodeId.value = null
     setNodesSelected([])
     saveToHistory()
     flushActiveSharedBoard()
     return
   }
-
   if (!selectedNodeId.value) return
   const node = nodes.value.find((item) => item.id === selectedNodeId.value)
   if (node?.type === 'branch-node') deleteSelectedBranch()
@@ -822,19 +875,16 @@ async function deleteSelected() {
 async function deleteSelectedEdge() {
   const edgeId = selectedEdgeId.value
   if (!edgeId) return
-
   if (settingsStore.boardConfirmEdgeDelete) {
     const ok = await confirm('Разорвать связь?')
     if (!ok) return
   }
-
   const edge =
     selectedEdge.value ||
     branchesStore.edges.find((item) => item.id === edgeId) ||
     edges.value.find((item) => item.id === edgeId) ||
     edgeSnapshot.value.find((item) => item.id === edgeId)
   if (!edge) return
-
   branchesStore.disconnectEdge(edge)
   selectedEdgeId.value = null
   selectedEdge.value = null
@@ -845,16 +895,13 @@ async function deleteSelectedEdge() {
 async function deleteSelectedBranch() {
   const node = nodes.value.find((item) => item.id === selectedNodeId.value)
   if (!node || node.type !== 'branch-node' || !node.data) return
-
   const branchData = node.data as Extract<BranchNodeData, { type: 'branch' }>
   const branch = branchesStore.branches.find((item) => item.id === branchData.branchId)
   if (!branch) return
-
   if (settingsStore.boardConfirmBranchDelete) {
     const ok = await confirm(`Удалить ветку «${branch.displayName}»?`)
     if (!ok) return
   }
-
   branchesStore.deleteBranch(branch.id)
   selectedNodeId.value = null
   saveToHistory()
@@ -864,11 +911,9 @@ async function deleteSelectedBranch() {
 async function deleteSelectedMilestone() {
   const node = nodes.value.find((item) => item.id === selectedNodeId.value)
   if (!node || node.type !== 'milestone-node' || !node.data?.milestone) return
-
   const milestone = node.data.milestone
   const ok = await confirm(`Удалить этап «${milestone.name}»?`)
   if (!ok) return
-
   branchesStore.deleteMilestone(milestone.id)
   selectedNodeId.value = null
   saveToHistory()
@@ -876,7 +921,6 @@ async function deleteSelectedMilestone() {
 
 function alignLayout() {
   if (branchesStore.branches.length === 0) return
-
   const layoutDensity = boardLayoutDensity.value as 'compact' | 'normal' | 'wide'
   const density = {
     compact: { branchGapY: 132 },
@@ -890,7 +934,6 @@ function alignLayout() {
   const milestoneStartX = Math.max(connectionSpacing.value + 28, 120)
   const startX = 80
   const startY = 80
-
   branchesStore.branches.forEach((branch, index) => {
     const col = index % cols
     const row = Math.floor(index / cols)
@@ -899,7 +942,6 @@ function alignLayout() {
       y: startY + row * branchGapY,
     }
     branchesStore.updateBranchPosition(branch.id, branchPosition)
-
     branch.milestones.forEach((milestone, milestoneIndex) => {
       branchesStore.updateMilestone(milestone.id, {
         position: {
@@ -909,7 +951,6 @@ function alignLayout() {
       })
     })
   })
-
   syncNodesAndEdges()
   saveToHistory()
   success('Доска выровнена')
@@ -917,42 +958,106 @@ function alignLayout() {
 
 function alignLayoutSmart(selectedVariantIndex?: number) {
   if (!canEditSharedBoard.value || branchesStore.branches.length === 0) return
-
   const layoutDensity = boardLayoutDensity.value as 'compact' | 'normal' | 'wide'
   const density = {
     compact: { nodeSep: 28, rankSep: 72, componentGap: 40 },
     normal: { nodeSep: 40, rankSep: 96, componentGap: 48 },
     wide: { nodeSep: 56, rankSep: 128, componentGap: 64 },
   }[layoutDensity]
-
   // Default variants (desktop)
   const desktopVariants = [
-    { direction: 'LR' as const, packMode: 'grid' as const, nodeSep: density.nodeSep, rankSep: density.rankSep, componentGap: density.componentGap, label: 'сбалансированная сетка' },
-    { direction: 'TB' as const, packMode: 'column' as const, nodeSep: density.nodeSep, rankSep: density.rankSep, componentGap: density.componentGap, label: 'дерево сверху вниз' },
-    { direction: 'LR' as const, packMode: 'row' as const, nodeSep: 24, rankSep: 64, componentGap: 32, label: 'компактный поток' },
-    { direction: 'LR' as const, packMode: 'staggered' as const, nodeSep: 64, rankSep: 160, componentGap: 96, label: 'ступенчатый поток' },
-    { direction: 'TB' as const, packMode: 'tree' as const, nodeSep: 64, rankSep: 160, componentGap: 96, label: 'иерархическое дерево' },
+    {
+      direction: 'LR' as const,
+      packMode: 'grid' as const,
+      nodeSep: density.nodeSep,
+      rankSep: density.rankSep,
+      componentGap: density.componentGap,
+      label: 'сбалансированная сетка',
+    },
+    {
+      direction: 'TB' as const,
+      packMode: 'column' as const,
+      nodeSep: density.nodeSep,
+      rankSep: density.rankSep,
+      componentGap: density.componentGap,
+      label: 'дерево сверху вниз',
+    },
+    {
+      direction: 'LR' as const,
+      packMode: 'row' as const,
+      nodeSep: 24,
+      rankSep: 64,
+      componentGap: 32,
+      label: 'компактный поток',
+    },
+    {
+      direction: 'LR' as const,
+      packMode: 'staggered' as const,
+      nodeSep: 64,
+      rankSep: 160,
+      componentGap: 96,
+      label: 'ступенчатый поток',
+    },
+    {
+      direction: 'TB' as const,
+      packMode: 'tree' as const,
+      nodeSep: 64,
+      rankSep: 160,
+      componentGap: 96,
+      label: 'иерархическое дерево',
+    },
   ]
-
   // Mobile variants - prioritize TB/column
   const mobileVariants = [
-    { direction: 'TB' as const, packMode: 'column' as const, nodeSep: density.nodeSep, rankSep: density.rankSep, componentGap: density.componentGap, label: 'дерево сверху вниз' },
-    { direction: 'LR' as const, packMode: 'grid' as const, nodeSep: density.nodeSep, rankSep: density.rankSep, componentGap: density.componentGap, label: 'сбалансированная сетка' },
-    { direction: 'LR' as const, packMode: 'row' as const, nodeSep: 24, rankSep: 64, componentGap: 32, label: 'компактный поток' },
-    { direction: 'TB' as const, packMode: 'tree' as const, nodeSep: 64, rankSep: 160, componentGap: 96, label: 'иерархическое дерево' },
-    { direction: 'LR' as const, packMode: 'staggered' as const, nodeSep: 64, rankSep: 160, componentGap: 96, label: 'ступенчатый поток' },
+    {
+      direction: 'TB' as const,
+      packMode: 'column' as const,
+      nodeSep: density.nodeSep,
+      rankSep: density.rankSep,
+      componentGap: density.componentGap,
+      label: 'дерево сверху вниз',
+    },
+    {
+      direction: 'LR' as const,
+      packMode: 'grid' as const,
+      nodeSep: density.nodeSep,
+      rankSep: density.rankSep,
+      componentGap: density.componentGap,
+      label: 'сбалансированная сетка',
+    },
+    {
+      direction: 'LR' as const,
+      packMode: 'row' as const,
+      nodeSep: 24,
+      rankSep: 64,
+      componentGap: 32,
+      label: 'компактный поток',
+    },
+    {
+      direction: 'TB' as const,
+      packMode: 'tree' as const,
+      nodeSep: 64,
+      rankSep: 160,
+      componentGap: 96,
+      label: 'иерархическое дерево',
+    },
+    {
+      direction: 'LR' as const,
+      packMode: 'staggered' as const,
+      nodeSep: 64,
+      rankSep: 160,
+      componentGap: 96,
+      label: 'ступенчатый поток',
+    },
   ]
-
   const variants = isMobile.value ? mobileVariants : desktopVariants
-
-  const variant = selectedVariantIndex !== undefined ? selectedVariantIndex : (layoutVariant.value + 1) % 5
+  const variant =
+    selectedVariantIndex !== undefined ? selectedVariantIndex : (layoutVariant.value + 1) % 5
   layoutVariant.value = variant
   const selectedVariant = variants[variant]
-
   isAutoLayoutAnimating.value = true
   branchesStore.resetManualPositions()
   syncNodesAndEdges()
-
   const nodeIds = new Set(nodes.value.map((node) => node.id))
   const layoutEdges = branchesStore.edges.filter(
     (edge) => nodeIds.has(edge.source) && nodeIds.has(edge.target)
@@ -973,22 +1078,19 @@ function alignLayoutSmart(selectedVariantIndex?: number) {
       edgeGap: selectedVariant.rankSep,
       componentGap: selectedVariant.componentGap,
       packMode: selectedVariant.packMode,
+      availableWidth: boardWrapper.value?.clientWidth,
     }
   )
-
   layoutedNodes.forEach((node) => {
     if (node.type === 'branch-node') {
       branchesStore.updateBranchPosition(node.id, node.position)
       return
     }
-
     if (node.type === 'milestone-node') {
       branchesStore.updateMilestone(node.id, { position: node.position })
     }
   })
-
   branchesStore.replaceEdges(syncedEdges)
-
   syncNodesAndEdges()
   saveToHistory()
   flushActiveSharedBoard()
@@ -1006,7 +1108,6 @@ function alignLayoutSmart(selectedVariantIndex?: number) {
 function getBoardSearchMatches(query: string) {
   const normalized = query.trim().toLowerCase()
   if (!normalized) return [] as { id: string; label: string; kind: string }[]
-
   const matches: { id: string; label: string; kind: string }[] = []
   branchesStore.branches.forEach((branch) => {
     const branchName = branch.displayName || ''
@@ -1021,7 +1122,6 @@ function getBoardSearchMatches(query: string) {
   })
   return matches
 }
-
 const boardSearchResults = computed(() => getBoardSearchMatches(boardSearchQuery.value))
 
 function focusBoardSearchMatch(nodeId: string) {
@@ -1030,10 +1130,8 @@ function focusBoardSearchMatch(nodeId: string) {
   setNodesSelected([nodeId])
   selectedEdgeId.value = null
   selectedEdge.value = null
-
   const matchIndex = boardSearchResults.value.findIndex((item) => item.id === nodeId)
   if (matchIndex >= 0) searchMatchIndex.value = matchIndex
-
   nextTick(() => {
     void fitView({
       nodes: [nodeId],
@@ -1082,11 +1180,10 @@ function onBoardSearchNext() {
 
 function handleKeyDown(event: KeyboardEvent) {
   const target = event.target as HTMLElement | null
-  const isTyping =
-    target?.closest('input, textarea, select, [contenteditable="true"], .app-modal-overlay')
-
+  const isTyping = target?.closest(
+    'input, textarea, select, [contenteditable="true"], .app-modal-overlay'
+  )
   if (isTyping) return
-
   const key = event.key.toLowerCase()
   if ((event.ctrlKey || event.metaKey) && key === 'z') {
     event.preventDefault()
@@ -1148,14 +1245,14 @@ function openMilestoneCreator() {
       branch.id === selectedNodeId.value ||
       branch.milestones.some((milestone) => milestone.id === selectedNodeId.value)
   )
-  emptyMilestone.markerColor = sourceBranch?.markerColor || sourceBranch?.backgroundColor || '#d6d6d6'
+  emptyMilestone.markerColor =
+    sourceBranch?.markerColor || sourceBranch?.backgroundColor || '#d6d6d6'
   creatingMilestone.value = true
   guidedTour.handleAction('milestone-modal-open')
 }
 
 function addMilestoneToSelectedBranch(sourceNodeId?: string, options?: { place?: boolean }) {
   const isPlacing = options?.place === true
-
   if (sourceNodeId) {
     selectedNodeId.value = sourceNodeId
     selectedEdgeId.value = null
@@ -1167,13 +1264,11 @@ function addMilestoneToSelectedBranch(sourceNodeId?: string, options?: { place?:
   ) {
     selectedNodeId.value = branchesStore.lastTouchedBranchId
   }
-
   if (isPlacing) {
     placingMilestone.value = true
     info('Кликните на доске, чтобы разместить этап')
     return
   }
-
   openMilestoneCreator()
 }
 
@@ -1182,13 +1277,10 @@ function handleCreateMilestone(data: Partial<Milestone>) {
     selectedControlType.value === 'branch' || selectedControlType.value === 'milestone'
       ? selectedNodeId.value
       : branchesStore.lastTouchedBranchId || null
-
   const newMilestone = selection
     ? branchesStore.createMilestoneFromSource(selection, data)
     : branchesStore.createStandaloneMilestone(data)
-
   if (!newMilestone) return
-
   creatingMilestone.value = false
   selectedNodeId.value = newMilestone.id
   setNodesSelected([newMilestone.id])
@@ -1209,12 +1301,10 @@ function handleSaveMilestone(updates: Partial<Milestone>) {
 async function handleDeleteMilestone() {
   const milestone = editingMilestone.value
   if (!milestone) return
-
   if (settingsStore.confirmDangerActions) {
     const ok = await confirm(`Удалить этап «${milestone.name}»?`)
     if (!ok) return
   }
-
   branchesStore.deleteMilestone(milestone.id)
   editingMilestone.value = null
   saveToHistory()
@@ -1228,12 +1318,10 @@ function openBranchEditor(branchId: string) {
 
 function openAddBranchModal() {
   if (!canAddBranch.value) return
-
   selectedNodeId.value = null
   selectedEdgeId.value = null
   selectedEdge.value = null
   setNodesSelected([])
-
   branchModal.value = { visible: true, branch: null }
   guidedTour.handleAction('branch-modal-open')
 }
@@ -1266,12 +1354,10 @@ function handleSaveBranch(data: any) {
 async function handleDeleteBranch() {
   const branch = branchModal.value.branch
   if (!branch) return
-
   if (settingsStore.boardConfirmBranchDelete) {
     const ok = await confirm(`Удалить ветку «${branch.displayName}»?`)
     if (!ok) return
   }
-
   branchesStore.deleteBranch(branch.id)
   branchModal.value.visible = false
   selectedNodeId.value = null
@@ -1283,28 +1369,25 @@ function onNodeClick({ node, event }: NodeMouseEvent) {
   const mouseEvent = event as MouseEvent
   if (mouseEvent.button === 2) {
     mouseEvent.preventDefault()
-    const point = screenToFlowCoordinate({ x: mouseEvent.clientX, y: mouseEvent.clientY })
+    const point = screenToFlowCoordinate({
+      x: mouseEvent.clientX,
+      y: mouseEvent.clientY,
+    })
     openContextMenu('node', point, node.data as BranchNodeData)
     return
   }
-
   selectedEdgeId.value = null
   selectedEdge.value = null
-
   const multi = !!(mouseEvent.ctrlKey || mouseEvent.metaKey || mouseEvent.shiftKey)
-
   if (multi) {
     const current = new Set(selectedNodeIds.value)
-
     if (node.type === 'branch-node') {
-
       current.add(node.id)
       const branch = getBranchByNodeId(node.id)
       branch?.milestones.forEach((milestone) => current.add(milestone.id))
       setNodesSelected(current)
       selectedNodeId.value = node.id
     } else {
-
       if (current.has(node.id)) current.delete(node.id)
       else current.add(node.id)
       setNodesSelected(current)
@@ -1314,7 +1397,6 @@ function onNodeClick({ node, event }: NodeMouseEvent) {
     setNodesSelected([node.id])
     selectedNodeId.value = node.id
   }
-
   guidedTour.handleAction('branch-selected')
 }
 
@@ -1322,11 +1404,13 @@ function onEdgeClick({ edge, event }: EdgeMouseEvent) {
   const mouseEvent = event as MouseEvent
   if (mouseEvent.button === 2) {
     mouseEvent.preventDefault()
-    const point = screenToFlowCoordinate({ x: mouseEvent.clientX, y: mouseEvent.clientY })
+    const point = screenToFlowCoordinate({
+      x: mouseEvent.clientX,
+      y: mouseEvent.clientY,
+    })
     openContextMenu('edge', point, null, edge)
     return
   }
-
   selectedEdgeId.value = edge.id
   selectedEdge.value = { ...edge }
   selectedNodeId.value = null
@@ -1337,26 +1421,31 @@ function onPaneClick(event: MouseEvent | TouchEvent) {
   const mouseEvent = event as MouseEvent
   if (mouseEvent.button === 2) {
     mouseEvent.preventDefault()
-    const point = screenToFlowCoordinate({ x: mouseEvent.clientX, y: mouseEvent.clientY })
+    const point = screenToFlowCoordinate({
+      x: mouseEvent.clientX,
+      y: mouseEvent.clientY,
+    })
     const type = selectedNodeIds.value.length > 1 ? 'selection' : 'canvas'
     openContextMenu(type, point)
     return
   }
-
   if (placingMilestone.value) {
     placingMilestone.value = false
-    const point = screenToFlowCoordinate({ x: mouseEvent.clientX, y: mouseEvent.clientY })
+    const point = screenToFlowCoordinate({
+      x: mouseEvent.clientX,
+      y: mouseEvent.clientY,
+    })
     emptyMilestone.position = point
     const sourceBranch = branchesStore.branches.find(
       (branch) =>
         branch.id === selectedNodeId.value ||
         branch.milestones.some((milestone) => milestone.id === selectedNodeId.value)
     )
-    emptyMilestone.markerColor = sourceBranch?.markerColor || sourceBranch?.backgroundColor || '#d6d6d6'
+    emptyMilestone.markerColor =
+      sourceBranch?.markerColor || sourceBranch?.backgroundColor || '#d6d6d6'
     creatingMilestone.value = true
     return
   }
-
   selectedNodeId.value = null
   selectedEdgeId.value = null
   selectedEdge.value = null
@@ -1370,7 +1459,6 @@ function onPaneDblClick(event: MouseEvent | TouchEvent) {
   // Check if click was on a node or edge - if so, don't create branch
   const target = mouseEvent.target as HTMLElement
   if (target.closest('.vue-flow__node') || target.closest('.vue-flow__edge')) return
-
   openAddBranchModal()
 }
 
@@ -1414,9 +1502,10 @@ function openNodeEditor(nodeData: BranchNodeData) {
 
 function moveNodeToBranch(branchId: string) {
   if (!contextMenu.value.nodeData) return
-  const nodeId = contextMenu.value.nodeData.type === 'branch'
-    ? contextMenu.value.nodeData.branchId
-    : contextMenu.value.nodeData.milestone?.id
+  const nodeId =
+    contextMenu.value.nodeData.type === 'branch'
+      ? contextMenu.value.nodeData.branchId
+      : contextMenu.value.nodeData.milestone?.id
   if (!nodeId) return
   const branch = branchesStore.branches.find((b) => b.id === branchId)
   if (!branch) return
@@ -1433,9 +1522,10 @@ function moveNodeToBranch(branchId: string) {
 
 function moveNodeToBoard(boardId: string) {
   if (!contextMenu.value.nodeData) return
-  const nodeId = contextMenu.value.nodeData.type === 'branch'
-    ? contextMenu.value.nodeData.branchId
-    : selectedMilestoneBranch.value?.id
+  const nodeId =
+    contextMenu.value.nodeData.type === 'branch'
+      ? contextMenu.value.nodeData.branchId
+      : selectedMilestoneBranch.value?.id
   if (!nodeId) return
   const target = branchesStore.boards.find((b) => b.id === boardId)
   if (!target) return
@@ -1479,25 +1569,13 @@ function applyDraggedPositions(moved: Node[]) {
   }
 }
 
-function onNodeDrag({
-  node,
-  nodes: draggedNodes,
-}: {
-  node: Node
-  nodes?: Node[]
-}) {
+function onNodeDrag({ node, nodes: draggedNodes }: { node: Node; nodes?: Node[] }) {
   isNodeDragging = true
   const moved = draggedNodes?.length ? draggedNodes : [node]
   applyDraggedPositions(moved)
 }
 
-function onNodeDragStop({
-  node,
-  nodes: draggedNodes,
-}: {
-  node: Node
-  nodes?: Node[]
-}) {
+function onNodeDragStop({ node, nodes: draggedNodes }: { node: Node; nodes?: Node[] }) {
   const moved = draggedNodes?.length ? draggedNodes : [node]
   applyDraggedPositions(moved)
   isNodeDragging = false
@@ -1520,7 +1598,6 @@ function getBoardFitInsets(wrapper: HTMLElement) {
     wrapper.querySelector<HTMLElement>('.board-controls-shell'),
     wrapper.querySelector<HTMLElement>('.board-tabs-shell'),
   ]
-
   overlays.forEach((overlay) => {
     if (!overlay) return
     const rect = overlay.getBoundingClientRect()
@@ -1531,8 +1608,8 @@ function getBoardFitInsets(wrapper: HTMLElement) {
       style.display === 'none' ||
       style.visibility === 'hidden' ||
       Number(style.opacity) === 0
-    ) return
-
+    )
+      return
     if (rect.top <= bounds.top + edgeThreshold && rect.bottom > bounds.top) {
       insets.top = Math.max(insets.top, rect.bottom - bounds.top)
     }
@@ -1546,44 +1623,50 @@ function getBoardFitInsets(wrapper: HTMLElement) {
       insets.right = Math.max(insets.right, bounds.right - rect.left)
     }
   })
-
-  insets.left = Math.min(insets.left, Math.max(0, bounds.width / 2 - 32))
-  insets.right = Math.min(insets.right, Math.max(0, bounds.width / 2 - 32))
-  insets.top = Math.min(insets.top, Math.max(0, bounds.height / 2 - 32))
-  insets.bottom = Math.min(insets.bottom, Math.max(0, bounds.height / 2 - 32))
+  const maxHorizontalInset = Math.max(0, bounds.width * 0.42)
+  const maxVerticalInset = Math.max(0, bounds.height * 0.42)
+  insets.left = Math.min(insets.left, maxHorizontalInset)
+  insets.right = Math.min(insets.right, maxHorizontalInset)
+  insets.top = Math.min(insets.top, maxVerticalInset)
+  insets.bottom = Math.min(insets.bottom, maxVerticalInset)
   return insets
 }
 
 function fitBoardToViewport(nodeIds: string[]) {
   const wrapper = boardWrapper.value
   if (!wrapper) return Promise.resolve(false)
-  return fitView(getAutoLayoutFitOptions(
-    nodeIds,
-    wrapper.clientWidth,
-    wrapper.clientHeight,
-    getBoardFitInsets(wrapper)
-  ))
+  return fitView(
+    getAutoLayoutFitOptions(
+      nodeIds,
+      wrapper.clientWidth,
+      wrapper.clientHeight,
+      getBoardFitInsets(wrapper)
+    )
+  )
 }
 
 function onBoardWheel(event: WheelEvent) {
   const wrapper = boardWrapper.value
   if (!wrapper) return
-  if (event.target instanceof Element && event.target.closest('.vue-flow__panel, .board-first-steps')) return
-
+  if (
+    event.target instanceof Element &&
+    event.target.closest('.vue-flow__panel, .board-first-steps')
+  )
+    return
   event.preventDefault()
   const rect = wrapper.getBoundingClientRect()
-  const deltaScale = event.deltaMode === WheelEvent.DOM_DELTA_LINE
-    ? 16
-    : event.deltaMode === WheelEvent.DOM_DELTA_PAGE
-      ? wrapper.clientHeight
-      : 1
+  const deltaScale =
+    event.deltaMode === WheelEvent.DOM_DELTA_LINE
+      ? 16
+      : event.deltaMode === WheelEvent.DOM_DELTA_PAGE
+        ? wrapper.clientHeight
+        : 1
   const current = wheelZoomTarget || getViewport()
   wheelZoomTarget = getWheelZoomTarget(
     current,
     { x: event.clientX - rect.left, y: event.clientY - rect.top },
     event.deltaY * deltaScale
   )
-
   if (wheelZoomFrame) return
   const animateZoom = () => {
     const target = wheelZoomTarget
@@ -1591,7 +1674,6 @@ function onBoardWheel(event: WheelEvent) {
       wheelZoomFrame = 0
       return
     }
-
     const viewport = getViewport()
     const next = {
       x: viewport.x + (target.x - viewport.x) * 0.24,
@@ -1608,7 +1690,6 @@ function onBoardWheel(event: WheelEvent) {
       wheelZoomFrame = 0
       return
     }
-
     void setViewport(next, { duration: 0 })
     wheelZoomFrame = requestAnimationFrame(animateZoom)
   }
@@ -1628,7 +1709,6 @@ async function exportBoardPng() {
     notifyError('Доска пуста')
     return
   }
-
   try {
     await exportBoardImage({
       branches: branchesStore.branches,
@@ -1638,9 +1718,7 @@ async function exportBoardPng() {
       selectedNodeIds: selectedNodeIds.value.length ? [...selectedNodeIds.value] : null,
     })
     success(
-      selectedNodeIds.value.length
-        ? 'Выделение экспортировано в PNG'
-        : 'Доска экспортирована в PNG'
+      selectedNodeIds.value.length ? 'Выделение экспортировано в PNG' : 'Доска экспортирована в PNG'
     )
   } catch {
     notifyError('Не удалось экспортировать доску')
@@ -1713,7 +1791,6 @@ watch(
   position: relative;
   overflow: hidden;
   min-height: 100%;
-
   @include mobile {
     display: flex;
     flex: 1;
@@ -1761,7 +1838,6 @@ watch(
 
 :deep(.vue-flow__background) {
   background-color: transparent;
-
   .vue-flow__background-pattern {
     stroke: var(--ui-border-color);
   }
@@ -1843,18 +1919,15 @@ watch(
   display: grid;
   gap: var(--space-1);
   min-width: 0;
-
   h3,
   p {
     margin: 0;
   }
-
   h3 {
     font-size: var(--text-lg);
     font-weight: var(--weight-semibold);
     text-wrap: balance;
   }
-
   p {
     color: var(--color-text-secondary);
     font-size: var(--text-sm);
@@ -1877,7 +1950,6 @@ watch(
   transition:
     color var(--transition-standard),
     background var(--transition-standard);
-
   &:hover,
   &:focus-visible {
     color: var(--color-text-primary);
@@ -1906,26 +1978,21 @@ watch(
     box-shadow var(--transition-standard),
     background var(--transition-standard),
     transform var(--duration-fast) var(--ease-standard);
-
   &.active {
     border-color: color-mix(in srgb, var(--color-accent) 40%, var(--ui-border-color));
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-accent) 18%, transparent);
   }
-
   &.done {
     background: color-mix(in srgb, var(--color-success, #3ecf8e) 8%, var(--color-surface-1));
   }
-
   &.pulse {
     border-color: color-mix(in srgb, var(--color-accent) 55%, var(--ui-border-color));
     box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-accent) 22%, transparent);
   }
-
   h4,
   p {
     margin: 0;
   }
-
   h4 {
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1933,7 +2000,6 @@ watch(
     font-size: var(--text-sm);
     font-weight: var(--weight-semibold);
   }
-
   p {
     color: var(--color-text-secondary);
     font-size: var(--text-xs);
@@ -1989,7 +2055,6 @@ watch(
   text-align: left;
   cursor: pointer;
   transition: color var(--transition-standard);
-
   &:hover,
   &:focus-visible {
     color: var(--color-accent);
@@ -2014,14 +2079,12 @@ watch(
 .board-first-steps__dot {
   width: 8px;
   height: 8px;
-   border-radius: var(--radius-full);
+  border-radius: var(--radius-full);
   background: color-mix(in srgb, var(--color-text-muted) 35%, transparent);
-
   &.on {
     background: var(--color-accent);
   }
 }
-
 :global([data-tour='board-add-branch'].is-coach-pulse),
 :global([data-tour='board-add-milestone'].is-coach-pulse) {
   animation: coach-pulse 0.9s ease-in-out 2;
@@ -2029,12 +2092,10 @@ watch(
 }
 
 @keyframes coach-pulse {
-
   0%,
   100% {
     box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-accent) 40%, transparent);
   }
-
   50% {
     box-shadow: 0 0 0 8px transparent;
   }
@@ -2045,11 +2106,9 @@ watch(
     padding: var(--space-3);
     align-items: end;
   }
-
   .board-first-steps__shell {
     padding: var(--space-4);
   }
-
   .board-first-steps__grid {
     grid-template-columns: 1fr;
   }

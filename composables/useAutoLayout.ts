@@ -16,6 +16,7 @@ type LayoutOptions = {
   snapGrid?: number
   packMode?: 'grid' | 'column' | 'row' | 'staggered' | 'tree'
   preserveNodes?: Set<string>
+  availableWidth?: number
 }
 
 export type NetworkLayoutResult = {
@@ -25,6 +26,14 @@ export type NetworkLayoutResult = {
 
 export type BoardInsets = { top: number; right: number; bottom: number; left: number }
 
+export function getScreenStableGrid(zoom: number) {
+  const safeZoom = Math.max(0.005, zoom)
+  return {
+    gap: 24 / safeZoom,
+    size: 1.5 / safeZoom,
+  }
+}
+
 export function getAutoLayoutFitOptions(
   nodeIds: string[],
   width: number,
@@ -33,16 +42,18 @@ export function getAutoLayoutFitOptions(
 ): FitViewParams {
   const shortestSide = Math.max(0, Math.min(width, height))
   const margin = Math.max(12, Math.min(24, Math.round(shortestSide * 0.02)))
-  const horizontalPadding = Math.max(insets.left || 0, insets.right || 0) + margin
-  const verticalPadding = Math.max(insets.top || 0, insets.bottom || 0) + margin
+  const leftPadding = Math.max(0, insets.left || 0) + margin
+  const rightPadding = Math.max(0, insets.right || 0) + margin
+  const topPadding = Math.max(0, insets.top || 0) + margin
+  const bottomPadding = Math.max(0, insets.bottom || 0) + margin
 
   return {
     nodes: nodeIds,
     padding: {
-      top: verticalPadding,
-      right: horizontalPadding,
-      bottom: verticalPadding,
-      left: horizontalPadding,
+      top: topPadding,
+      right: rightPadding,
+      bottom: bottomPadding,
+      left: leftPadding,
     },
     minZoom: 0.005,
     maxZoom: 1.1,
@@ -134,6 +145,87 @@ type Network = {
   branchId: string
   nodeIds: string[]
   edges: Edge[]
+}
+
+function getLinearNetworkOrder(network: Network): string[] | null {
+  if (network.nodeIds.length < 24 || network.edges.length !== network.nodeIds.length - 1) {
+    return null
+  }
+
+  const outgoing = new Map<string, string>()
+  const incoming = new Set<string>()
+  for (const edge of network.edges) {
+    if (outgoing.has(edge.source) || incoming.has(edge.target)) return null
+    outgoing.set(edge.source, edge.target)
+    incoming.add(edge.target)
+  }
+
+  const roots = network.nodeIds.filter((id) => !incoming.has(id))
+  if (roots.length !== 1) return null
+
+  const order: string[] = []
+  const visited = new Set<string>()
+  let current: string | undefined = roots[0]
+  while (current && !visited.has(current)) {
+    order.push(current)
+    visited.add(current)
+    current = outgoing.get(current)
+  }
+
+  return order.length === network.nodeIds.length ? order : null
+}
+
+function layoutLinearNetwork(
+  nodeIds: string[],
+  byId: Map<string, Node>,
+  rankGap: number,
+  crossGap: number,
+  snapGrid: number
+) {
+  const columnCount = Math.max(3, Math.ceil(Math.sqrt(nodeIds.length * 0.65)))
+  const rowCount = Math.ceil(nodeIds.length / columnCount)
+  const columnWidths = Array.from({ length: columnCount }, () => 0)
+  const rowHeights = Array.from({ length: rowCount }, () => 0)
+  const positions = nodeIds.map((id, index) => {
+    const row = Math.floor(index / columnCount)
+    const offset = index % columnCount
+    const column = row % 2 === 0 ? offset : columnCount - offset - 1
+    const node = byId.get(id)
+    const size = node ? getNodeSize(node) : { width: 0, height: 0 }
+    columnWidths[column] = Math.max(columnWidths[column], size.width)
+    rowHeights[row] = Math.max(rowHeights[row], size.height)
+    return { id, row, column }
+  })
+  const columnX: number[] = []
+  const rowY: number[] = []
+
+  columnWidths.forEach((width, index) => {
+    columnX[index] = index === 0 ? 0 : columnX[index - 1] + columnWidths[index - 1] + rankGap
+  })
+  rowHeights.forEach((height, index) => {
+    rowY[index] = index === 0 ? 0 : rowY[index - 1] + rowHeights[index - 1] + crossGap
+  })
+
+  positions.forEach(({ id, row, column }) => {
+    const node = byId.get(id)
+    if (!node) return
+    node.position = {
+      x: snap(columnX[column], snapGrid),
+      y: snap(rowY[row], snapGrid),
+    }
+  })
+}
+
+function getEdgeHandleSides(source: Node, target: Node): { sourceSide: HandleSide; targetSide: HandleSide } {
+  const sourceSize = getNodeSize(source)
+  const targetSize = getNodeSize(target)
+  const deltaX = target.position.x + targetSize.width / 2 - source.position.x - sourceSize.width / 2
+  const deltaY = target.position.y + targetSize.height / 2 - source.position.y - sourceSize.height / 2
+  const sourceSide: HandleSide = Math.abs(deltaX) >= Math.abs(deltaY)
+    ? deltaX >= 0 ? 'right' : 'left'
+    : deltaY >= 0 ? 'bottom' : 'top'
+
+  return { sourceSide, targetSide: oppositeSide(sourceSide) }
 }
 
 function collectBranchNetworks(nodes: Node[], edges: Edge[]): Network[] {
@@ -334,21 +426,30 @@ function layoutSingleNetwork(
   const sample = getNodeSize(branchNode)
   const isCompact = mode === 'row'
   const isAiry = mode === 'staggered'
+  const nodeCount = network.nodeIds.length
+  const densityScale = nodeCount >= 80 ? 0.68 : nodeCount >= 40 ? 0.82 : 1
   const crossGap = Math.max(
     isCompact ? 20 : 24,
-    Math.round(nodeSep * (isCompact ? 0.72 : isAiry ? 1.4 : 1))
+    Math.round(nodeSep * densityScale * (isCompact ? 0.72 : isAiry ? 1.4 : 1))
   )
   const rankGap = Math.max(
-    isCompact ? 48 : 64,
-    Math.round(edgeGap * (isCompact ? 0.75 : isAiry ? 1.15 : 1)),
+    isCompact ? 40 : 48,
+    Math.round(edgeGap * densityScale * (isCompact ? 0.75 : isAiry ? 1.15 : 1)),
     Math.round(sample.width * (isAiry ? 0.32 : 0.28)),
-    crossGap + 24
+    crossGap + 20
   )
   const ranker = mode === 'tree'
     ? 'tight-tree'
     : mode === 'row' || mode === 'staggered'
       ? 'longest-path'
       : 'network-simplex'
+
+  const linearOrder = getLinearNetworkOrder(network)
+  if (linearOrder) {
+    const stageGap = Math.max(16, Math.min(40, crossGap, rankGap))
+    layoutLinearNetwork(linearOrder, byId, stageGap, stageGap, snapGrid)
+    return flow
+  }
 
   const graph = new dagre.graphlib.Graph()
   graph.setDefaultEdgeLabel(() => ({}))
@@ -424,7 +525,8 @@ function packNetworks(
   marginY: number,
   componentGap: number,
   snapGrid: number,
-  packMode: NonNullable<LayoutOptions['packMode']> = 'grid'
+  packMode: NonNullable<LayoutOptions['packMode']> = 'grid',
+  availableWidth?: number
 ) {
   const ordered = [...networks]
     .map((network) => ({ network, bounds: getComponentBounds(network.nodeIds, byId) }))
@@ -438,13 +540,19 @@ function packNetworks(
   }))
   const totalArea = sizes.reduce((area, size) => area + size.width * size.height, 0)
   const widest = Math.max(...sizes.map((size) => size.width))
-  const targetWidth = packMode === 'grid'
-    ? Math.max(widest, Math.sqrt(totalArea) * 1.45)
+  const heuristicWidth = packMode === 'grid'
+    ? Math.sqrt(totalArea) * 1.45
     : packMode === 'staggered'
-      ? Math.max(widest, Math.sqrt(totalArea) * 1.6)
+      ? Math.sqrt(totalArea) * 1.6
       : packMode === 'tree'
-        ? Math.max(widest, Math.sqrt(totalArea) * 1.1)
+        ? Math.sqrt(totalArea) * 1.1
         : Number.POSITIVE_INFINITY
+  // Keep independent branches within the usable viewport width where possible.
+  // A single branch may still exceed the viewport; fitView will scale it down.
+  const viewportWidth = Number.isFinite(availableWidth) && (availableWidth || 0) > 0
+    ? Math.max(widest, (availableWidth as number) - marginX * 2)
+    : Number.POSITIVE_INFINITY
+  const targetWidth = Math.max(widest, Math.min(heuristicWidth, viewportWidth))
 
   let cursorX = marginX
   let cursorY = marginY
@@ -481,10 +589,6 @@ function packNetworks(
     rowHeight = Math.max(rowHeight, height)
     rowHasItems = true
   })
-}
-
-function forcedFlowPorts(flow: HandleSide): { sourceSide: HandleSide; targetSide: HandleSide } {
-  return { sourceSide: flow, targetSide: oppositeSide(flow) }
 }
 
 export function useAutoLayout() {
@@ -540,7 +644,8 @@ export function useAutoLayout() {
       marginY,
       componentGap,
       snapGrid,
-      options.packMode
+      options.packMode,
+      options.availableWidth
     )
 
     // Restore preserved node positions
@@ -552,13 +657,15 @@ export function useAutoLayout() {
       resolvePreservedNodeOverlaps(layoutedNodes, byId, preserveNodes, snapGrid)
     }
 
-    const { sourceSide, targetSide } = forcedFlowPorts(flow)
-    const syncedEdges = validEdges.map((edge) => ({
-      ...edge,
-      sourceHandle: sourcePortId(edge.source, sourceSide),
-      targetHandle: targetPortId(edge.target, targetSide),
-      type: 'default',
-    }))
+    const syncedEdges = validEdges.map((edge) => {
+      const sides = getEdgeHandleSides(byId.get(edge.source)!, byId.get(edge.target)!)
+      return {
+        ...edge,
+        sourceHandle: sourcePortId(edge.source, sides.sourceSide),
+        targetHandle: targetPortId(edge.target, sides.targetSide),
+        type: 'default',
+      }
+    })
 
     return { nodes: layoutedNodes, edges: syncedEdges }
   }
@@ -577,13 +684,15 @@ export function useAutoLayout() {
     byId: Map<string, Node>,
     flow: HandleSide = 'right'
   ): Edge[] {
-    const { sourceSide, targetSide } = forcedFlowPorts(flow)
     return edges.map((edge) => {
-      if (!byId.has(edge.source) || !byId.has(edge.target)) return edge
+      const source = byId.get(edge.source)
+      const target = byId.get(edge.target)
+      if (!source || !target) return edge
+      const sides = getEdgeHandleSides(source, target)
       return {
         ...edge,
-        sourceHandle: sourcePortId(edge.source, sourceSide),
-        targetHandle: targetPortId(edge.target, targetSide),
+        sourceHandle: sourcePortId(edge.source, sides.sourceSide),
+        targetHandle: targetPortId(edge.target, sides.targetSide),
       }
     })
   }

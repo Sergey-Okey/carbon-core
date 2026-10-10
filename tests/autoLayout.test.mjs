@@ -367,7 +367,7 @@ test('fit view includes 120 stages and adapts to desktop, tablet, and mobile', (
 
     assert.equal(fitOptions.nodes.length, 121)
     assert.ok(horizontalPadding > 0 && verticalPadding > 0)
-    assert.ok(fitZoom < 0.08, `graph should fit below the old minimum: ${fitZoom}`)
+    assert.ok(fitZoom > 0.08, `wrapped graph should remain readable: ${fitZoom}`)
     assert.ok(fitZoom > fitOptions.minZoom, `fit minimum should allow the graph: ${fitZoom}`)
     return fitOptions
   })
@@ -384,8 +384,8 @@ test('fit view keeps a small margin beyond header and floating panels', () => {
   })
 
   assert.deepEqual(fitOptions.padding, {
-    top: 106,
-    right: 94,
+    top: 82,
+    right: 90,
     bottom: 106,
     left: 94,
   })
