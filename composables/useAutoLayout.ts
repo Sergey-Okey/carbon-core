@@ -1,7 +1,8 @@
-import type { Node, Edge } from '@vue-flow/core'
+import type { Edge, FitViewParams, Node } from '@vue-flow/core'
 import dagre from 'dagre'
 
 type LayoutDirection = 'TB' | 'LR'
+type LayoutMode = NonNullable<LayoutOptions['packMode']>
 
 export type HandleSide = 'top' | 'right' | 'bottom' | 'left'
 
@@ -20,6 +21,19 @@ type LayoutOptions = {
 export type NetworkLayoutResult = {
   nodes: Node[]
   edges: Edge[]
+}
+
+export function getAutoLayoutFitOptions(nodeIds: string[], width: number, height: number): FitViewParams {
+  const shortestSide = Math.max(0, Math.min(width, height))
+  const padding = Math.max(12, Math.min(48, Math.round(shortestSide * 0.04)))
+
+  return {
+    nodes: nodeIds,
+    padding,
+    minZoom: 0.005,
+    maxZoom: 0.9,
+    duration: 320,
+  }
 }
 
 function snap(value: number, grid: number) {
@@ -203,6 +217,64 @@ function resolveNodeOverlaps(
   })
 }
 
+function resolvePreservedNodeOverlaps(
+  nodes: Node[],
+  byId: Map<string, Node>,
+  fixedIds: Set<string>,
+  snapGrid: number
+) {
+  const gap = 8
+  const boxes = nodes.map((node) => {
+    const size = getNodeSize(node)
+    return {
+      id: node.id,
+      x: node.position.x,
+      y: node.position.y,
+      w: size.width,
+      h: size.height,
+    }
+  })
+
+  for (let pass = 0; pass < boxes.length * boxes.length; pass++) {
+    let moved = false
+    for (let i = 0; i < boxes.length; i++) {
+      for (let j = i + 1; j < boxes.length; j++) {
+        const a = boxes[i]
+        const b = boxes[j]
+        if (!boxesOverlap(a, b, gap, gap)) continue
+        const aFixed = fixedIds.has(a.id)
+        const bFixed = fixedIds.has(b.id)
+        if (aFixed && bFixed) continue
+
+        const overlapX = overlapAmount(a.x, a.w, b.x, b.w, gap)
+        const overlapY = overlapAmount(a.y, a.h, b.y, b.h, gap)
+        const moveA = bFixed
+        const moveHorizontally = overlapX <= overlapY
+
+        if (moveA) {
+          if (moveHorizontally) a.x = b.x - a.w - gap
+          else a.y = b.y - a.h - gap
+        } else if (moveHorizontally) {
+          b.x = a.x + a.w + gap
+        } else {
+          b.y = a.y + a.h + gap
+        }
+        moved = true
+      }
+    }
+    if (!moved) break
+  }
+
+  boxes.forEach((box) => {
+    const node = byId.get(box.id)
+    if (!node || fixedIds.has(box.id)) return
+    node.position = {
+      x: snap(box.x, snapGrid),
+      y: snap(box.y, snapGrid),
+    }
+  })
+}
+
 function flowFromDirection(direction: LayoutDirection): HandleSide {
   return direction === 'TB' ? 'bottom' : 'right'
 }
@@ -215,7 +287,8 @@ function layoutSingleNetwork(
   network: Network,
   byId: Map<string, Node>,
   options: Required<Pick<LayoutOptions, 'edgeGap' | 'nodeSep' | 'snapGrid'>>,
-  direction: LayoutDirection
+  direction: LayoutDirection,
+  mode: LayoutMode
 ): HandleSide {
   const { edgeGap, nodeSep, snapGrid } = options
   const flow = flowFromDirection(direction)
@@ -229,20 +302,33 @@ function layoutSingleNetwork(
   if (!branchNode) return flow
 
   const sample = getNodeSize(branchNode)
-  const crossGap = Math.max(28, nodeSep + 16)
-  // Rank gap owns horizontal air: never below ~0.3 of a card width, the edge gap,
-  // or twice the cross-axis step, so edges stay readable and columns breathe.
-  // +16 keeps ~10–20px more air between milestones than the previous floor.
-  const rankGap = Math.max(64, edgeGap + 16, Math.round(sample.width * 0.32), crossGap * 2)
+  const isCompact = mode === 'row'
+  const isAiry = mode === 'staggered'
+  const crossGap = Math.max(
+    isCompact ? 20 : 24,
+    Math.round(nodeSep * (isCompact ? 0.72 : isAiry ? 1.4 : 1))
+  )
+  const rankGap = Math.max(
+    isCompact ? 48 : 64,
+    Math.round(edgeGap * (isCompact ? 0.75 : isAiry ? 1.15 : 1)),
+    Math.round(sample.width * (isAiry ? 0.32 : 0.28)),
+    crossGap + 24
+  )
+  const ranker = mode === 'tree'
+    ? 'tight-tree'
+    : mode === 'row' || mode === 'staggered'
+      ? 'longest-path'
+      : 'network-simplex'
 
   const graph = new dagre.graphlib.Graph()
   graph.setDefaultEdgeLabel(() => ({}))
   graph.setGraph({
     rankdir: direction,
-    align: 'UL',
-    nodesep: Math.max(16, nodeSep),
+    align: mode === 'staggered' ? 'UR' : 'UL',
+    ranker,
+    nodesep: crossGap,
     ranksep: rankGap,
-    edgesep: Math.max(8, Math.round(nodeSep * 0.5)),
+    edgesep: Math.max(8, Math.round(crossGap * 0.5)),
     marginx: 0,
     marginy: 0,
   })
@@ -272,6 +358,25 @@ function layoutSingleNetwork(
     }
   })
 
+  if (mode === 'staggered') {
+    const rankCoordinates = [...new Set(network.nodeIds.map((id) => {
+      const node = byId.get(id)
+      if (!node) return 0
+      return Math.round(rankAxis === 'x' ? node.position.x : node.position.y)
+    }))].sort((a, b) => a - b)
+    const rankIndex = new Map(rankCoordinates.map((coordinate, index) => [coordinate, index]))
+    const offset = snap(crossGap / 2, snapGrid)
+
+    network.nodeIds.forEach((id) => {
+      const node = byId.get(id)
+      if (!node) return
+      const rank = rankAxis === 'x' ? node.position.x : node.position.y
+      if ((rankIndex.get(Math.round(rank)) || 0) % 2 !== 1) return
+      if (rankAxis === 'x') node.position.y += offset
+      else node.position.x += offset
+    })
+  }
+
   resolveNodeOverlaps(network.nodeIds, byId, rankGap, crossGap, snapGrid, rankAxis)
 
   const bounds = getComponentBounds(network.nodeIds, byId)
@@ -291,40 +396,49 @@ function packNetworks(
   snapGrid: number,
   packMode: NonNullable<LayoutOptions['packMode']> = 'grid'
 ) {
-  const ordered = [...networks].sort((a, b) => a.branchId.localeCompare(b.branchId))
+  const ordered = [...networks]
+    .map((network) => ({ network, bounds: getComponentBounds(network.nodeIds, byId) }))
+    .filter(({ bounds }) => Number.isFinite(bounds.minX))
+    .sort((a, b) => a.network.branchId.localeCompare(b.network.branchId))
+  if (ordered.length === 0) return
+
+  const sizes = ordered.map(({ bounds }) => ({
+    width: bounds.maxX - bounds.minX,
+    height: bounds.maxY - bounds.minY,
+  }))
+  const totalArea = sizes.reduce((area, size) => area + size.width * size.height, 0)
+  const widest = Math.max(...sizes.map((size) => size.width))
+  const targetWidth = packMode === 'grid'
+    ? Math.max(widest, Math.sqrt(totalArea) * 1.45)
+    : packMode === 'staggered'
+      ? Math.max(widest, Math.sqrt(totalArea) * 1.6)
+      : packMode === 'tree'
+        ? Math.max(widest, Math.sqrt(totalArea) * 1.1)
+        : Number.POSITIVE_INFINITY
+
   let cursorX = marginX
   let cursorY = marginY
   let rowHeight = 0
   let rowIndex = 0
-  let isFirstRow = true
-  const rowLimit =
-    packMode === 'row'
-      ? Number.POSITIVE_INFINITY
-      : packMode === 'staggered'
-        ? 860
-        : packMode === 'tree'
-          ? 680
-          : 1180
+  let rowHasItems = false
 
-  ordered.forEach((network, index) => {
-    const bounds = getComponentBounds(network.nodeIds, byId)
-    if (!Number.isFinite(bounds.minX)) return
+  ordered.forEach(({ network, bounds }) => {
     const width = bounds.maxX - bounds.minX
     const height = bounds.maxY - bounds.minY
 
-    const forceColumn = packMode === 'column'
-    if (forceColumn || (!isFirstRow && cursorX > marginX && cursorX + width > rowLimit)) {
-      cursorX = marginX
-      if (!isFirstRow) {
-        cursorY += rowHeight + componentGap
-      }
-      rowHeight = 0
+    const startsNewRow = packMode === 'column' ||
+      (rowHasItems && cursorX - marginX + width > targetWidth)
+    if (startsNewRow) {
+      cursorY += rowHeight + componentGap
       rowIndex++
-      isFirstRow = false
-      if (packMode === 'staggered' || packMode === 'tree') {
-        cursorX += rowIndex % 2 === 1 ? 160 : 0
-      }
+      rowHeight = 0
+      rowHasItems = false
     }
+
+    const stagger = packMode === 'staggered' && rowIndex % 2 === 1
+      ? snap(componentGap / 2, snapGrid)
+      : 0
+    if (!rowHasItems) cursorX = marginX + stagger
 
     moveComponent(
       network.nodeIds,
@@ -333,24 +447,9 @@ function packNetworks(
       snap(cursorY - bounds.minY, snapGrid)
     )
 
-    const branchNode = byId.get(network.branchId)
-    if (branchNode && packMode === 'column') {
-      moveComponent(
-        network.nodeIds,
-        byId,
-        snap(marginX - branchNode.position.x, snapGrid),
-        0
-      )
-    } else if (branchNode && packMode === 'row') {
-      moveComponent(
-        network.nodeIds,
-        byId,
-        0,
-        snap(marginY - branchNode.position.y, snapGrid)
-      )
-    }
     cursorX += width + componentGap
     rowHeight = Math.max(rowHeight, height)
+    rowHasItems = true
   })
 }
 
@@ -395,7 +494,13 @@ export function useAutoLayout() {
     const networks = collectBranchNetworks(layoutedNodes, validEdges)
 
     networks.forEach((network) => {
-      layoutSingleNetwork(network, byId, { edgeGap, nodeSep, snapGrid }, direction)
+      layoutSingleNetwork(
+        network,
+        byId,
+        { edgeGap, nodeSep, snapGrid },
+        direction,
+        options.packMode || 'grid'
+      )
     })
 
     packNetworks(
@@ -413,6 +518,9 @@ export function useAutoLayout() {
       const node = byId.get(id)
       if (node) node.position = pos
     })
+    if (preservedPositions.size > 0) {
+      resolvePreservedNodeOverlaps(layoutedNodes, byId, preserveNodes, snapGrid)
+    }
 
     const { sourceSide, targetSide } = forcedFlowPorts(flow)
     const syncedEdges = validEdges.map((edge) => ({

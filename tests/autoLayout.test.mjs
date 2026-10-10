@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { useAutoLayout } from '../composables/useAutoLayout.ts'
+import { getAutoLayoutFitOptions, useAutoLayout } from '../composables/useAutoLayout.ts'
 
 const { applyNetworkLayout } = useAutoLayout()
 
@@ -256,6 +256,114 @@ test('pack modes change whole-branch placement', () => {
   )
 })
 
+test('all five layout modes produce distinct, collision-free graph layouts', () => {
+  const nodes = [
+    branchNode('root'),
+    milestoneNode('a', 'root'),
+    milestoneNode('b', 'root'),
+    milestoneNode('c', 'root'),
+    milestoneNode('d', 'root'),
+    milestoneNode('e', 'root'),
+  ]
+  const edges = [
+    edge('root', 'a'),
+    edge('root', 'b'),
+    edge('a', 'c'),
+    edge('b', 'c'),
+    edge('b', 'd'),
+    edge('c', 'e'),
+    edge('d', 'e'),
+  ]
+  const modes = [
+    { packMode: 'grid', direction: 'LR' },
+    { packMode: 'column', direction: 'TB' },
+    { packMode: 'row', direction: 'LR' },
+    { packMode: 'staggered', direction: 'LR' },
+    { packMode: 'tree', direction: 'TB' },
+  ]
+  const layouts = modes.map(({ packMode, direction }) =>
+    applyNetworkLayout(nodes, edges, direction, {
+      nodeSep: 28,
+      edgeGap: 72,
+      componentGap: 48,
+      snapGrid: 4,
+      packMode,
+    }).nodes
+  )
+  const signatures = layouts.map((layout) =>
+    layout.map((node) => `${node.id}:${node.position.x},${node.position.y}`).join('|')
+  )
+
+  assert.equal(new Set(signatures).size, modes.length)
+  layouts.forEach((layout) => assert.equal(hasOverlap(layout, 4), null))
+})
+
+test('grid packing wraps large independent branches without overlap', () => {
+  const nodes = []
+  const edges = []
+  for (const branchId of ['a', 'b', 'c', 'd', 'e', 'f']) {
+    nodes.push(branchNode(branchId))
+    for (let index = 1; index <= 3; index++) {
+      const id = `${branchId}-${index}`
+      nodes.push(milestoneNode(id, branchId))
+      edges.push(edge(index === 1 ? branchId : `${branchId}-${index - 1}`, id))
+    }
+  }
+
+  const layouted = applyNetworkLayout(nodes, edges, 'LR', {
+    nodeSep: 28,
+    edgeGap: 72,
+    componentGap: 48,
+    packMode: 'grid',
+  }).nodes
+  const bounds = boundsOf(layouted)
+
+  assert.equal(hasOverlap(layouted, 4), null)
+  assert.ok(bounds.maxX - bounds.minX < 2200)
+  assert.ok(bounds.maxY - bounds.minY > 300, 'grid should wrap branches into multiple rows')
+})
+
+test('fit view includes 120 stages and adapts to desktop, tablet, and mobile', () => {
+  const stages = Array.from({ length: 120 }, (_, index) =>
+    milestoneNode(`stage-${index + 1}`, 'root')
+  )
+  const nodes = [branchNode('root'), ...stages]
+  const edges = stages.map((stage, index) =>
+    edge(index === 0 ? 'root' : stages[index - 1].id, stage.id)
+  )
+  const layouted = applyNetworkLayout(nodes, edges, 'LR', {
+    nodeSep: 24,
+    edgeGap: 48,
+    componentGap: 32,
+    packMode: 'row',
+  }).nodes
+  const bounds = boundsOf(layouted)
+  const viewports = [
+    { width: 1440, height: 900 },
+    { width: 900, height: 768 },
+    { width: 390, height: 700 },
+  ]
+  const fitOptionsByViewport = viewports.map((viewport) => {
+    const fitOptions = getAutoLayoutFitOptions(
+      layouted.map((node) => node.id),
+      viewport.width,
+      viewport.height
+    )
+    const fitZoom = Math.min(
+      (viewport.width - fitOptions.padding * 2) / (bounds.maxX - bounds.minX),
+      (viewport.height - fitOptions.padding * 2) / (bounds.maxY - bounds.minY)
+    )
+
+    assert.equal(fitOptions.nodes.length, 121)
+    assert.ok(fitOptions.padding > 0)
+    assert.ok(fitZoom < 0.08, `graph should fit below the old minimum: ${fitZoom}`)
+    assert.ok(fitZoom > fitOptions.minZoom, `fit minimum should allow the graph: ${fitZoom}`)
+    return fitOptions
+  })
+
+  assert.ok(fitOptionsByViewport[0].padding > fitOptionsByViewport[2].padding)
+})
+
 test('preserveNodes keeps manually positioned nodes in place', () => {
   const nodes = [
     branchNode('root', 0),
@@ -283,4 +391,24 @@ test('preserveNodes keeps manually positioned nodes in place', () => {
   assert.equal(byId.b.position.x, originalB.position.x)
   assert.equal(byId.b.position.y, originalB.position.y)
   assert.notEqual(byId.a.position.y, originalB.position.y)
+})
+
+test('automatic nodes move around preserved positions without moving them', () => {
+  const nodes = [
+    branchNode('root'),
+    milestoneNode('manual', 'root'),
+    milestoneNode('a', 'root'),
+    milestoneNode('b', 'root'),
+  ]
+  const edges = [edge('root', 'manual'), edge('root', 'a'), edge('root', 'b')]
+  const manualPosition = { x: 0, y: 0 }
+  nodes.find((node) => node.id === 'manual').position = manualPosition
+
+  const layouted = applyNetworkLayout(nodes, edges, 'LR', {
+    preserveNodes: new Set(['manual']),
+  }).nodes
+  const manual = layouted.find((node) => node.id === 'manual')
+
+  assert.deepEqual(manual.position, manualPosition)
+  assert.equal(hasOverlap(layouted, 0), null)
 })

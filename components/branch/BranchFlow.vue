@@ -139,30 +139,31 @@
 <script setup lang="ts">
 import { Background, BackgroundVariant } from '@vue-flow/background'
 import {
-  ConnectionLineType,
-  ConnectionMode,
-  useVueFlow,
-  VueFlow,
-  type Connection,
-  type Edge,
-  type Node,
-  type NodeMouseEvent,
-  type EdgeMouseEvent,
+    ConnectionLineType,
+    ConnectionMode,
+    useVueFlow,
+    VueFlow,
+    type Connection,
+    type Edge,
+    type EdgeMouseEvent,
+    type Node,
+    type NodeMouseEvent,
 } from '@vue-flow/core'
 import {
-  GitBranch,
-  Link2,
-  Plus,
-  PlusCircle,
-  Sparkles,
-  Waypoints,
+    GitBranch,
+    Link2,
+    Plus,
+    PlusCircle,
+    Sparkles,
+    Waypoints,
 } from 'lucide-vue-next'
+import { getAutoLayoutFitOptions } from '~/composables/useAutoLayout'
+import { useMobileLayout } from '~/composables/useMobileLayout'
 import type { Branch, BranchNodeData, Milestone } from '~/types/branch.types'
 import { exportBoardImage } from '~/utils/exportBoardImage'
-import { useMobileLayout } from '~/composables/useMobileLayout'
+import BoardContextMenu from './BoardContextMenu.vue'
 import BranchNode from './BranchNode.vue'
 import MilestoneNode from './MilestoneNode.vue'
-import BoardContextMenu from './BoardContextMenu.vue'
 
 import '@vue-flow/core/dist/style.css'
 import '@vue-flow/core/dist/theme-default.css'
@@ -923,20 +924,20 @@ function alignLayoutSmart(selectedVariantIndex?: number) {
 
   // Default variants (desktop)
   const desktopVariants = [
-    { direction: 'LR' as const, packMode: 'grid' as const, nodeSep: density.nodeSep, rankSep: density.rankSep, componentGap: density.componentGap, label: 'сетка слева направо' },
+    { direction: 'LR' as const, packMode: 'grid' as const, nodeSep: density.nodeSep, rankSep: density.rankSep, componentGap: density.componentGap, label: 'сбалансированная сетка' },
     { direction: 'TB' as const, packMode: 'column' as const, nodeSep: density.nodeSep, rankSep: density.rankSep, componentGap: density.componentGap, label: 'дерево сверху вниз' },
-    { direction: 'LR' as const, packMode: 'row' as const, nodeSep: 24, rankSep: 64, componentGap: 32, label: 'компактная строка' },
-    { direction: 'LR' as const, packMode: 'staggered' as const, nodeSep: 64, rankSep: 160, componentGap: 96, label: 'воздушные ступеньки' },
-    { direction: 'TB' as const, packMode: 'tree' as const, nodeSep: 64, rankSep: 160, componentGap: 96, label: 'иерархическая сетка' },
+    { direction: 'LR' as const, packMode: 'row' as const, nodeSep: 24, rankSep: 64, componentGap: 32, label: 'компактный поток' },
+    { direction: 'LR' as const, packMode: 'staggered' as const, nodeSep: 64, rankSep: 160, componentGap: 96, label: 'ступенчатый поток' },
+    { direction: 'TB' as const, packMode: 'tree' as const, nodeSep: 64, rankSep: 160, componentGap: 96, label: 'иерархическое дерево' },
   ]
 
   // Mobile variants - prioritize TB/column
   const mobileVariants = [
     { direction: 'TB' as const, packMode: 'column' as const, nodeSep: density.nodeSep, rankSep: density.rankSep, componentGap: density.componentGap, label: 'дерево сверху вниз' },
-    { direction: 'LR' as const, packMode: 'grid' as const, nodeSep: density.nodeSep, rankSep: density.rankSep, componentGap: density.componentGap, label: 'сетка слева направо' },
-    { direction: 'LR' as const, packMode: 'row' as const, nodeSep: 24, rankSep: 64, componentGap: 32, label: 'компактная строка' },
-    { direction: 'TB' as const, packMode: 'tree' as const, nodeSep: 64, rankSep: 160, componentGap: 96, label: 'иерархическая сетка' },
-    { direction: 'LR' as const, packMode: 'staggered' as const, nodeSep: 64, rankSep: 160, componentGap: 96, label: 'воздушные ступеньки' },
+    { direction: 'LR' as const, packMode: 'grid' as const, nodeSep: density.nodeSep, rankSep: density.rankSep, componentGap: density.componentGap, label: 'сбалансированная сетка' },
+    { direction: 'LR' as const, packMode: 'row' as const, nodeSep: 24, rankSep: 64, componentGap: 32, label: 'компактный поток' },
+    { direction: 'TB' as const, packMode: 'tree' as const, nodeSep: 64, rankSep: 160, componentGap: 96, label: 'иерархическое дерево' },
+    { direction: 'LR' as const, packMode: 'staggered' as const, nodeSep: 64, rankSep: 160, componentGap: 96, label: 'ступенчатый поток' },
   ]
 
   const variants = isMobile.value ? mobileVariants : desktopVariants
@@ -1002,14 +1003,13 @@ function alignLayoutSmart(selectedVariantIndex?: number) {
   flushActiveSharedBoard()
   nextTick(() => {
     requestAnimationFrame(() => {
-       void fitView({
-         padding: isMobile.value
-           ? { top: '32px', right: '12px', bottom: '80px', left: '12px' }
-           : { top: '48px', right: '88px', bottom: '132px', left: '112px' },
-         minZoom: 0.08,
-         maxZoom: 0.9,
-         duration: 320,
-       })
+      const wrapper = boardWrapper.value
+      const fitOptions = getAutoLayoutFitOptions(
+        layoutedNodes.map((node) => node.id),
+        wrapper?.clientWidth || 0,
+        wrapper?.clientHeight || 0
+      )
+      void fitView(fitOptions)
     })
     window.setTimeout(() => {
       isAutoLayoutAnimating.value = false
@@ -1526,30 +1526,12 @@ function onNodeDragStop({
 }
 
 async function fitBoardView() {
-  if (isMobile.value) return
-
-  const branchId =
-    (branchesStore.lastTouchedBranchId &&
-      branchesStore.branches.some((branch) => branch.id === branchesStore.lastTouchedBranchId)
-      ? branchesStore.lastTouchedBranchId
-      : branchesStore.branches.at(-1)?.id) || ''
-  const branch = branchesStore.branches.find((item) => item.id === branchId)
-  const nodeIds = branch
-    ? [branch.id, ...branch.milestones.map((milestone) => milestone.id)]
-    : undefined
-
-  await fitView({
-    nodes: nodeIds,
-    padding: {
-      top: '24px',
-      right: '72px',
-      bottom: '92px',
-      left: '92px',
-    },
-    minZoom: 0.1,
-    maxZoom: 1.1,
-    duration: 240,
-  })
+  const wrapper = boardWrapper.value
+  await fitView(getAutoLayoutFitOptions(
+    nodes.value.map((node) => node.id),
+    wrapper?.clientWidth || 0,
+    wrapper?.clientHeight || 0
+  ))
 }
 
 async function exportBoardPng() {
