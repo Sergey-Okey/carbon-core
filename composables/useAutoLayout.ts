@@ -1,4 +1,4 @@
-import type { Edge, FitViewParams, Node } from '@vue-flow/core'
+import type { Edge, FitViewParams, Node, ViewportTransform, XYPosition } from '@vue-flow/core'
 import dagre from 'dagre'
 
 type LayoutDirection = 'TB' | 'LR'
@@ -23,16 +23,46 @@ export type NetworkLayoutResult = {
   edges: Edge[]
 }
 
-export function getAutoLayoutFitOptions(nodeIds: string[], width: number, height: number): FitViewParams {
+export type BoardInsets = { top: number; right: number; bottom: number; left: number }
+
+export function getAutoLayoutFitOptions(
+  nodeIds: string[],
+  width: number,
+  height: number,
+  insets: Partial<BoardInsets> = {}
+): FitViewParams {
   const shortestSide = Math.max(0, Math.min(width, height))
-  const padding = Math.max(12, Math.min(48, Math.round(shortestSide * 0.04)))
+  const margin = Math.max(12, Math.min(24, Math.round(shortestSide * 0.02)))
+  const horizontalPadding = Math.max(insets.left || 0, insets.right || 0) + margin
+  const verticalPadding = Math.max(insets.top || 0, insets.bottom || 0) + margin
 
   return {
     nodes: nodeIds,
-    padding,
+    padding: {
+      top: verticalPadding,
+      right: horizontalPadding,
+      bottom: verticalPadding,
+      left: horizontalPadding,
+    },
     minZoom: 0.005,
-    maxZoom: 0.9,
-    duration: 320,
+    maxZoom: 1.1,
+    duration: 420,
+  }
+}
+
+export function getWheelZoomTarget(
+  viewport: ViewportTransform,
+  pointer: XYPosition,
+  deltaY: number
+): ViewportTransform {
+  const zoom = Math.max(0.005, Math.min(1.8, viewport.zoom * Math.exp(-deltaY * 0.001)))
+  const flowX = (pointer.x - viewport.x) / viewport.zoom
+  const flowY = (pointer.y - viewport.y) / viewport.zoom
+
+  return {
+    x: pointer.x - flowX * zoom,
+    y: pointer.y - flowY * zoom,
+    zoom,
   }
 }
 

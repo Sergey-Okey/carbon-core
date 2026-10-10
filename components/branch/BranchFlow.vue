@@ -2,7 +2,7 @@
   <div ref="boardWrapper" class="branch-flow-wrapper" :class="{
     'is-auto-layouting': isAutoLayoutAnimating,
     'is-connecting': isConnectingHandles,
-  }" @pointermove="onBoardPointerMove">
+  }" @pointermove="onBoardPointerMove" @wheel.capture="onBoardWheel">
     <div v-if="showFirstSteps" class="board-first-steps">
       <div class="board-first-steps__shell">
         <header class="board-first-steps__head">
@@ -56,7 +56,7 @@
       :node-types="nodeTypes" :default-edge-options="defaultEdgeOptions" :default-viewport="{ zoom: 1, x: 0, y: 0 }"
       :snap-to-grid="false" :snap-grid="[1, 1]" :connection-mode="ConnectionMode.Loose"
       :connection-line-type="ConnectionLineType.Bezier" :pan-on-drag="[0, 1, 2]" :selection-on-drag="false"
-      :select-nodes-on-drag="false" :multi-selection-key-code="['Control', 'Meta', 'Shift']" :zoom-on-scroll="true"
+      :select-nodes-on-drag="false" :multi-selection-key-code="['Control', 'Meta', 'Shift']" :zoom-on-scroll="false"
       :connection-radius="72" :node-drag-threshold="4" :nodes-connectable="canEditSharedBoard" :fit-view-on-init="false"
       :nodes-draggable="canEditSharedBoard" :edges-updatable="canEditSharedBoard" :nodes-focusable="false"
       :is-valid-connection="isValidConnection" @connect-start="onConnectStart" @connect-end="onConnectEnd"
@@ -148,6 +148,7 @@ import {
     type EdgeMouseEvent,
     type Node,
     type NodeMouseEvent,
+    type ViewportTransform,
 } from '@vue-flow/core'
 import {
     GitBranch,
@@ -157,7 +158,7 @@ import {
     Sparkles,
     Waypoints,
 } from 'lucide-vue-next'
-import { getAutoLayoutFitOptions } from '~/composables/useAutoLayout'
+import { getAutoLayoutFitOptions, getWheelZoomTarget } from '~/composables/useAutoLayout'
 import { useMobileLayout } from '~/composables/useMobileLayout'
 import type { Branch, BranchNodeData, Milestone } from '~/types/branch.types'
 import { exportBoardImage } from '~/utils/exportBoardImage'
@@ -173,7 +174,7 @@ const settingsStore = useSettingsStore()
 const guidedTour = useGuidedTourStore()
 const tasksStore = useTasksStore()
 const uiStore = useUIStore()
-const { fitView, getSelectedNodes, connectionStartHandle, screenToFlowCoordinate, viewport } =
+const { fitView, getViewport, getSelectedNodes, setViewport, connectionStartHandle, screenToFlowCoordinate } =
   useVueFlow()
 const { applyNetworkLayout } = useAutoLayout()
 const { isMobile, boardLayoutDensity, boardColumns } = useMobileLayout()
@@ -369,6 +370,8 @@ const branchModal = ref<{ visible: boolean; branch: Branch | null }>({
 })
 const boardWrapper = ref<HTMLElement | null>(null)
 const flowRenderKey = ref(0)
+let wheelZoomFrame = 0
+let wheelZoomTarget: ViewportTransform | null = null
 
 const contextMenu = ref<{
   open: boolean
@@ -991,13 +994,7 @@ function alignLayoutSmart(selectedVariantIndex?: number) {
   flushActiveSharedBoard()
   nextTick(() => {
     requestAnimationFrame(() => {
-      const wrapper = boardWrapper.value
-      const fitOptions = getAutoLayoutFitOptions(
-        layoutedNodes.map((node) => node.id),
-        wrapper?.clientWidth || 0,
-        wrapper?.clientHeight || 0
-      )
-      void fitView(fitOptions)
+      void fitBoardToViewport(layoutedNodes.map((node) => node.id))
     })
     window.setTimeout(() => {
       isAutoLayoutAnimating.value = false
@@ -1513,13 +1510,113 @@ function onNodeDragStop({
   }
 }
 
-async function fitBoardView() {
+function getBoardFitInsets(wrapper: HTMLElement) {
+  const bounds = wrapper.getBoundingClientRect()
+  const insets = { top: 0, right: 0, bottom: 0, left: 0 }
+  const edgeThreshold = 48
+  const overlays = [
+    document.querySelector<HTMLElement>('.header'),
+    ...document.querySelectorAll<HTMLElement>('.nav-island'),
+    wrapper.querySelector<HTMLElement>('.board-controls-shell'),
+    wrapper.querySelector<HTMLElement>('.board-tabs-shell'),
+  ]
+
+  overlays.forEach((overlay) => {
+    if (!overlay) return
+    const rect = overlay.getBoundingClientRect()
+    const style = getComputedStyle(overlay)
+    if (
+      rect.width === 0 ||
+      rect.height === 0 ||
+      style.display === 'none' ||
+      style.visibility === 'hidden' ||
+      Number(style.opacity) === 0
+    ) return
+
+    if (rect.top <= bounds.top + edgeThreshold && rect.bottom > bounds.top) {
+      insets.top = Math.max(insets.top, rect.bottom - bounds.top)
+    }
+    if (rect.bottom >= bounds.bottom - edgeThreshold && rect.top < bounds.bottom) {
+      insets.bottom = Math.max(insets.bottom, bounds.bottom - rect.top)
+    }
+    if (rect.left <= bounds.left + edgeThreshold && rect.right > bounds.left) {
+      insets.left = Math.max(insets.left, rect.right - bounds.left)
+    }
+    if (rect.right >= bounds.right - edgeThreshold && rect.left < bounds.right) {
+      insets.right = Math.max(insets.right, bounds.right - rect.left)
+    }
+  })
+
+  insets.left = Math.min(insets.left, Math.max(0, bounds.width / 2 - 32))
+  insets.right = Math.min(insets.right, Math.max(0, bounds.width / 2 - 32))
+  insets.top = Math.min(insets.top, Math.max(0, bounds.height / 2 - 32))
+  insets.bottom = Math.min(insets.bottom, Math.max(0, bounds.height / 2 - 32))
+  return insets
+}
+
+function fitBoardToViewport(nodeIds: string[]) {
   const wrapper = boardWrapper.value
-  await fitView(getAutoLayoutFitOptions(
-    nodes.value.map((node) => node.id),
-    wrapper?.clientWidth || 0,
-    wrapper?.clientHeight || 0
+  if (!wrapper) return Promise.resolve(false)
+  return fitView(getAutoLayoutFitOptions(
+    nodeIds,
+    wrapper.clientWidth,
+    wrapper.clientHeight,
+    getBoardFitInsets(wrapper)
   ))
+}
+
+function onBoardWheel(event: WheelEvent) {
+  const wrapper = boardWrapper.value
+  if (!wrapper) return
+  if (event.target instanceof Element && event.target.closest('.vue-flow__panel, .board-first-steps')) return
+
+  event.preventDefault()
+  const rect = wrapper.getBoundingClientRect()
+  const deltaScale = event.deltaMode === WheelEvent.DOM_DELTA_LINE
+    ? 16
+    : event.deltaMode === WheelEvent.DOM_DELTA_PAGE
+      ? wrapper.clientHeight
+      : 1
+  const current = wheelZoomTarget || getViewport()
+  wheelZoomTarget = getWheelZoomTarget(
+    current,
+    { x: event.clientX - rect.left, y: event.clientY - rect.top },
+    event.deltaY * deltaScale
+  )
+
+  if (wheelZoomFrame) return
+  const animateZoom = () => {
+    const target = wheelZoomTarget
+    if (!target) {
+      wheelZoomFrame = 0
+      return
+    }
+
+    const viewport = getViewport()
+    const next = {
+      x: viewport.x + (target.x - viewport.x) * 0.24,
+      y: viewport.y + (target.y - viewport.y) * 0.24,
+      zoom: viewport.zoom + (target.zoom - viewport.zoom) * 0.24,
+    }
+    if (
+      Math.abs(target.x - next.x) < 0.2 &&
+      Math.abs(target.y - next.y) < 0.2 &&
+      Math.abs(target.zoom - next.zoom) < 0.001
+    ) {
+      void setViewport(target, { duration: 0 })
+      wheelZoomTarget = null
+      wheelZoomFrame = 0
+      return
+    }
+
+    void setViewport(next, { duration: 0 })
+    wheelZoomFrame = requestAnimationFrame(animateZoom)
+  }
+  wheelZoomFrame = requestAnimationFrame(animateZoom)
+}
+
+async function fitBoardView() {
+  await fitBoardToViewport(nodes.value.map((node) => node.id))
 }
 
 async function exportBoardPng() {
@@ -1561,6 +1658,8 @@ onMounted(() => {
 
 onUnmounted(() => {
   window.removeEventListener('keydown', handleKeyDown)
+  if (wheelZoomFrame) cancelAnimationFrame(wheelZoomFrame)
+  wheelZoomTarget = null
   if (highlightTimer) {
     clearTimeout(highlightTimer)
     highlightTimer = null

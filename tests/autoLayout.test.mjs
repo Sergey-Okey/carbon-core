@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { getAutoLayoutFitOptions, useAutoLayout } from '../composables/useAutoLayout.ts'
+import {
+    getAutoLayoutFitOptions,
+    getWheelZoomTarget,
+    useAutoLayout,
+} from '../composables/useAutoLayout.ts'
 
 const { applyNetworkLayout } = useAutoLayout()
 
@@ -349,19 +353,60 @@ test('fit view includes 120 stages and adapts to desktop, tablet, and mobile', (
       viewport.width,
       viewport.height
     )
+    const padding = fitOptions.padding
+    const horizontalPadding = typeof padding === 'number'
+      ? padding * 2
+      : (padding.left || 0) + (padding.right || 0)
+    const verticalPadding = typeof padding === 'number'
+      ? padding * 2
+      : (padding.top || 0) + (padding.bottom || 0)
     const fitZoom = Math.min(
-      (viewport.width - fitOptions.padding * 2) / (bounds.maxX - bounds.minX),
-      (viewport.height - fitOptions.padding * 2) / (bounds.maxY - bounds.minY)
+      (viewport.width - horizontalPadding) / (bounds.maxX - bounds.minX),
+      (viewport.height - verticalPadding) / (bounds.maxY - bounds.minY)
     )
 
     assert.equal(fitOptions.nodes.length, 121)
-    assert.ok(fitOptions.padding > 0)
+    assert.ok(horizontalPadding > 0 && verticalPadding > 0)
     assert.ok(fitZoom < 0.08, `graph should fit below the old minimum: ${fitZoom}`)
     assert.ok(fitZoom > fitOptions.minZoom, `fit minimum should allow the graph: ${fitZoom}`)
     return fitOptions
   })
 
-  assert.ok(fitOptionsByViewport[0].padding > fitOptionsByViewport[2].padding)
+  assert.ok(fitOptionsByViewport[0].padding.top > fitOptionsByViewport[2].padding.top)
+})
+
+test('fit view keeps a small margin beyond header and floating panels', () => {
+  const fitOptions = getAutoLayoutFitOptions(['root'], 1440, 900, {
+    top: 64,
+    right: 72,
+    bottom: 88,
+    left: 76,
+  })
+
+  assert.deepEqual(fitOptions.padding, {
+    top: 106,
+    right: 94,
+    bottom: 106,
+    left: 94,
+  })
+  assert.equal(fitOptions.duration, 420)
+})
+
+test('wheel zoom keeps the graph point under the pointer anchored', () => {
+  const viewport = { x: -180, y: 64, zoom: 0.8 }
+  const pointer = { x: 360, y: 240 }
+  const target = getWheelZoomTarget(viewport, pointer, -80)
+  const previousGraphPoint = {
+    x: (pointer.x - viewport.x) / viewport.zoom,
+    y: (pointer.y - viewport.y) / viewport.zoom,
+  }
+
+  assert.ok(target.zoom > viewport.zoom)
+  assert.ok(Math.abs(pointer.x - (target.x + previousGraphPoint.x * target.zoom)) < 0.001)
+  assert.ok(Math.abs(pointer.y - (target.y + previousGraphPoint.y * target.zoom)) < 0.001)
+
+  const zoomedOut = getWheelZoomTarget({ x: 0, y: 0, zoom: 0.02 }, pointer, 40)
+  assert.ok(zoomedOut.zoom < 0.02, 'wheel zoom-out must remain smooth below 0.06')
 })
 
 test('preserveNodes keeps manually positioned nodes in place', () => {
