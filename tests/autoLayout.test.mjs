@@ -33,8 +33,10 @@ function edge(source, target) {
 
 function boxes(nodes, gap = 0) {
   return nodes.map((node) => {
-    const width = node.type === 'branch-node' ? 240 : 220
-    const height = node.type === 'branch-node' ? 96 : 92
+    const fallbackWidth = node.type === 'branch-node' ? 240 : 220
+    const fallbackHeight = node.type === 'branch-node' ? 96 : 92
+    const width = Math.max(fallbackWidth, Number(node.measured?.width) || 0)
+    const height = Math.max(fallbackHeight, Number(node.measured?.height) || 0)
     return {
       id: node.id,
       x: node.position.x,
@@ -196,6 +198,26 @@ test('simple tree still stacks children under the parent', () => {
   const xs = new Set(layouted.filter((node) => node.type === 'milestone-node').map((node) => node.position.x))
   assert.equal(xs.size, 1)
   assert.equal(hasOverlap(layouted, 6), null)
+})
+
+test('layout reserves the measured height of habit and expanded milestone cards', () => {
+  const nodes = [
+    branchNode('root'),
+    milestoneNode('habits', 'root'),
+    milestoneNode('plain', 'root'),
+  ]
+  nodes[1].measured = { width: 240, height: 176 }
+  nodes[2].measured = { width: 220, height: 92 }
+  const edges = [edge('root', 'habits'), edge('root', 'plain')]
+  const layouted = applyNetworkLayout(nodes, edges, 'LR', {
+    nodeSep: 28,
+    edgeGap: 72,
+    snapGrid: 4,
+  }).nodes
+  const byId = Object.fromEntries(layouted.map((node) => [node.id, node]))
+
+  assert.equal(hasOverlap(layouted, 4), null)
+  assert.ok(byId.plain.position.y >= byId.habits.position.y + 176 + 24)
 })
 
 test('siblings share a calm vertical step, not the rank gap', () => {

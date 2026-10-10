@@ -983,6 +983,12 @@ function alignLayoutSmart(selectedVariantIndex?: number) {
     selectedVariantIndex !== undefined ? selectedVariantIndex : (layoutVariant.value + 1) % 5
   layoutVariant.value = variant
   const selectedVariant = variants[variant]
+  const renderedNodeSizes = new Map<string, { width: number; height: number }>()
+  boardWrapper.value?.querySelectorAll<HTMLElement>('.vue-flow__node[data-id]').forEach((element) => {
+    const id = element.dataset.id
+    if (!id) return
+    renderedNodeSizes.set(id, { width: element.offsetWidth, height: element.offsetHeight })
+  })
   isAutoLayoutAnimating.value = true
   branchesStore.resetManualPositions()
   syncNodesAndEdges()
@@ -991,10 +997,16 @@ function alignLayoutSmart(selectedVariantIndex?: number) {
     (edge) => nodeIds.has(edge.source) && nodeIds.has(edge.target)
   )
   const { nodes: layoutedNodes, edges: syncedEdges } = applyNetworkLayout(
-    nodes.value.map((node) => ({
-      ...node,
-      measured: (node as Node & { dimensions?: { width: number; height: number } }).dimensions,
-    })),
+    nodes.value.map((node) => {
+      const nodeDimensions = node as Node & {
+        measured?: { width?: number; height?: number }
+        dimensions?: { width?: number; height?: number }
+      }
+      return {
+        ...node,
+        measured: renderedNodeSizes.get(node.id) || nodeDimensions.measured || nodeDimensions.dimensions,
+      }
+    }),
     layoutEdges,
     selectedVariant.direction,
     {
