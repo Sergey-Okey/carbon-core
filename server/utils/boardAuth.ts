@@ -1,6 +1,7 @@
 import { createError } from 'h3'
 import { isAuthDatabaseConfigured } from '../utils/authStorage'
 import { isDatabaseConfigured } from '../utils/database'
+import { LOCAL_MODE_MESSAGE, isLocalRuntime } from '../utils/runtimeMode'
 import { readOAuthSession, type OAuthProfile } from '../utils/oauth'
 
 export function requireAuthSession(event: Parameters<typeof readOAuthSession>[0]): OAuthProfile {
@@ -15,6 +16,9 @@ export function requireAuthSession(event: Parameters<typeof readOAuthSession>[0]
 }
 
 export function requireBoardDatabase() {
+  if (isLocalRuntime()) {
+    throw createError({ statusCode: 503, statusMessage: LOCAL_MODE_MESSAGE })
+  }
   if (!isDatabaseConfigured()) {
     throw createError({
       statusCode: 503,

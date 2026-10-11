@@ -234,3 +234,30 @@ npm run check         # обязательная проверка перед к�
 
 Секреты — только в `.env`, который не коммитится. Прод — Node-процесс на VPS,
 подробности в `deploy/README.md`.
+
+## Режимы: разработка и прод
+
+Один переключатель — `runtimeMode` в `nuxt.config.ts`. Два значения, разное
+поведение облака, одинаковое поведение защиты.
+
+| | `local` (разработка) | `production` (сайт) |
+| --- | --- | --- |
+| Как включается | `nuxt dev`; принудительно `DATABASE_DISABLED=1` | `NODE_ENV=production`, так ставит systemd и деплой |
+| Postgres, sync, аккаунты, общие доски | выключены, данные на устройстве | как всегда, `DATABASE_URL` из `.env` |
+| Облачные ручки (`/api/sync`, `/api/boards`, `/api/auth`, `/api/backup`) | `401` без сессии или `503` — сразу, без ожидания таймаута БД | работают штатно |
+| Rate-limit, origin-guard, лимиты тела, CSP, session-guard | те же | те же |
+
+Правила:
+
+- Локальная разработка — простой сервер. Не поднимай Postgres ради вёрстки:
+  `npm run dev:local` стартует без базы и без облака.
+- Нужна база локально (auth, shared boards) — `COF_LOCAL_DB=1 npm run dev:local`
+  или `COF_LOCAL_DB=1` в `.env`. Тогда режим снова работает с `DATABASE_URL`.
+- Прод не зависит от этих флагов: деплой и systemd выставляют
+  `NODE_ENV=production`, поэтому `local` туда не протекает.
+- Серверный код спрашивает режим через `server/utils/runtimeMode.ts`
+  (`getRuntimeMode`, `isLocalRuntime`, `requireCloudRuntime`), а не читает env
+  напрямую. Новые облачные ручки начинаются с `requireCloudRuntime()`.
+- Диагностика: `GET /api/health` → `runtime` (`local` или `production`) плюс
+  `mode` (`database` или `local`) и `sharedBoards`.
+

@@ -3,6 +3,7 @@ import { getDatabaseHealth } from '../utils/syncStorage'
 import { getOAuthProviders } from '../utils/oauth'
 import { ensureAllSchemas } from '../utils/ensureSchema'
 import { isDatabaseConfigured } from '../utils/database'
+import { getRuntimeMode } from '../utils/runtimeMode'
 
 const CACHE_MS = 10_000
 let cached: { at: number; payload: Record<string, unknown> } | null = null
@@ -28,6 +29,7 @@ export default defineEventHandler(async (event) => {
     }
     payload = {
       status: !database.configured || database.reachable ? 'ok' : 'degraded',
+      runtime: getRuntimeMode(),
       mode: database.configured ? 'database' : 'local',
       database,
       schema,
@@ -38,6 +40,7 @@ export default defineEventHandler(async (event) => {
   } catch {
     payload = {
       status: 'degraded',
+      runtime: getRuntimeMode(),
       mode: 'database',
       database: { configured: true, reachable: false },
       schema: { ok: false, reason: 'error' },
