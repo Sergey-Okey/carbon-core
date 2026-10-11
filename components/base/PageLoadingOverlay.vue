@@ -70,7 +70,9 @@ onMounted(() => {
     try {
       await nextTick()
       await loaderRef.value?.finish()
-    } catch {}
+    } catch {
+      // Анимация не критична: оверлей всё равно уйдёт по таймеру ниже.
+    }
 
     hideTimer = window.setTimeout(() => {
       visible.value = false

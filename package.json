@@ -11,6 +11,10 @@
     "build": "node node_modules/nuxt/bin/nuxt.mjs build",
     "generate": "node node_modules/nuxt/bin/nuxt.mjs generate",
     "typecheck": "vue-tsc --noEmit",
+    "lint": "npm run lint:styles && npm run lint:js",
+    "lint:styles": "stylelint \"**/*.{vue,scss,css}\"",
+    "lint:js": "eslint .",
+    "lint:fix": "stylelint \"**/*.{vue,scss,css}\" --fix && eslint . --fix",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
     "test:security": "node tests/security.contract.test.mjs && node tests/security.hardening.contract.test.mjs && node tests/security.clientIp.test.mjs && node tests/session.revocation.contract.test.mjs && node tests/security.dbops.contract.test.mjs",
     "test:attack": "node tests/security.attack.test.mjs",
@@ -46,10 +50,17 @@
     "v-gsap-nuxt": "^1.5.12"
   },
   "devDependencies": {
+    "@nuxt/eslint": "^1.17.0",
     "@types/node": "^20.11.30",
     "@types/pg": "^8.20.0",
+    "eslint": "^10.12.0",
+    "eslint-plugin-vuejs-accessibility": "^2.6.2",
     "jiti": "^2.7.0",
+    "postcss-html": "^2.0.0",
     "sass": "^1.99.0",
+    "stylelint": "^17.16.0",
+    "stylelint-config-standard-scss": "^17.0.0",
+    "stylelint-declaration-strict-value": "^1.12.1",
     "typescript": "^5.4.2",
     "vue-tsc": "^3.2.6"
   },

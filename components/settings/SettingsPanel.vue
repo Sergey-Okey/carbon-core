@@ -395,7 +395,6 @@ import { persistWorkspaceStores } from '~/utils/emptyWorkspace'
 import { ACCENT_COLORS } from '~/utils/accentColors'
 import {
   buildBackupPayload,
-  buildWorkspaceSnapshot,
   hydrateStoresFromWorkspace,
   markBackupImportPending,
   readAutoBackup,
@@ -403,6 +402,7 @@ import {
   saveAutoBackup,
   workspaceFromBackupPayload,
   type BackupPayload,
+  type buildWorkspaceSnapshot,
 } from '~/utils/backup'
 import { getBackendFetchOptions, getBackendUrl } from '~/utils/backend'
 

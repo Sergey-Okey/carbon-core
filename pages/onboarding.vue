@@ -3910,8 +3910,8 @@ onUnmounted(() => {
     height: var(--control-height-lg);
     border-radius: var(--radius-full);
     background: conic-gradient(var(--ring-color) var(--ring-value), color-mix(in srgb, var(--color-text-primary) 12%, transparent) var(--ring-value));
-    mask: radial-gradient(circle, transparent 54%, #000 56%);
-    -webkit-mask: radial-gradient(circle, transparent 54%, #000 56%);
+    mask: radial-gradient(circle, transparent 54%, var(--color-bg) 56%);
+    -webkit-mask: radial-gradient(circle, transparent 54%, var(--color-bg) 56%);
   }
 
   em {

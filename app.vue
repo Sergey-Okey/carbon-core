@@ -114,7 +114,7 @@ type SyncResponse = {
 };
 
 const deviceUserId = useState<string>("user-id", () => {
-  if (process.client) {
+  if (import.meta.client) {
     let id = localStorage.getItem("user-id") ?? "";
     if (!id) {
       id = uuidv4();
