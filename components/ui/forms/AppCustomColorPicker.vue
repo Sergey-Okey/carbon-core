@@ -616,6 +616,7 @@ function apply() {
   padding: 0;
   border: none;
   border-radius: var(--radius-md);
+  background: var(--custom-color);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-text-primary) 12%, transparent);
   cursor: pointer;
 
