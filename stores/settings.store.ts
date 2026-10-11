@@ -1,44 +1,13 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
+import {
+    ACCENT_COLORS,
+    normalizeAccentColor,
+    resolveAccentColor,
+} from '~/utils/accentColors'
 import { accessAwareStorage } from '~/utils/accessStorage'
 
-export const ACCENT_COLORS = [
-  { name: 'Графит', value: '#2b2b2b' },
-  { name: 'Синий', value: '#2563EB' },
-  { name: 'Зелёный', value: '#16A34A' },
-  { name: 'Оранжевый', value: '#EA580C' },
-  { name: 'Фиолетовый', value: '#7C3AED' },
-  { name: 'Красный', value: '#DC2626' },
-  { name: 'Бирюзовый', value: '#0D9488' },
-]
-
-const LEGACY_ACCENT_MAP: Record<string, string> = {
-  '#7aa2ff': '#2563EB',
-  '#74d6a0': '#16A34A',
-  '#e5b45a': '#EA580C',
-  '#b49cff': '#7C3AED',
-  '#ff8a7a': '#DC2626',
-  '#6fd8d2': '#0D9488',
-}
-
-function resolveAccentColor(color: string, light = false): string {
-  if (isGraphiteAccent(color)) {
-    return light ? '#2b2b2b' : '#ffffff'
-  }
-
-  return color
-}
-
-function isGraphiteAccent(color: string): boolean {
-  const normalized = color.toLowerCase()
-  return normalized === '#2b2b2b' || normalized === '#d6d6d6' || normalized === '#ffffff'
-}
-
-function normalizeAccentColor(color: string): string {
-  const normalized = color.toLowerCase()
-  if (isGraphiteAccent(normalized)) return ACCENT_COLORS[0].value
-  return LEGACY_ACCENT_MAP[normalized] ?? color
-}
+export { ACCENT_COLORS }
 
 export const useSettingsStore = defineStore(
   'settings',
