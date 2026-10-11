@@ -123,16 +123,15 @@
 
           <GlassCard class="board-stage reveal" data-reveal variant="frosted" no-padding style="--reveal-i: 1">
             <div class="board-top">
-              <div class="board-tabs" role="tablist" aria-label="Доски">
+              <div class="board-tabs" role="group" aria-label="Доски">
                 <button
                   v-for="board in boards"
                   :key="board.id"
                   type="button"
                   class="board-tab"
                   :class="{ active: board.id === activeBoardId }"
-                  role="tab"
-                  :aria-selected="board.id === activeBoardId"
                   :aria-label="board.name"
+                  :aria-pressed="board.id === activeBoardId"
                   :style="{ '--board-mark': board.color }"
                   @click="activeBoardId = board.id"
                 >
@@ -189,7 +188,8 @@
                 </div>
                 <div class="board-node__foot">
                   <template v-if="node.kind === 'branch'">
-                    <div class="progress-dashes" :aria-label="`Закрыто ${node.done} из ${node.tasks}`">
+                    <div class="progress-dashes" role="progressbar" :aria-label="`Задачи ветки ${node.name}`"
+                      :aria-valuenow="node.done" aria-valuemin="0" :aria-valuemax="node.tasks">
                       <span v-for="dash in node.tasks" :key="dash" class="dash"
                         :class="{ filled: dash <= node.done }" />
                     </div>
@@ -314,11 +314,11 @@
 
                 <!-- Ветка -->
                 <div v-else-if="activeStepKey === 'branch'" class="preview-fields">
-                  <AppFormField label="Название">
-                    <AppInput v-model="flowBranch.name" placeholder="Например: Здоровье" />
+                  <AppFormField label="Название" for-id="flow-branch-name">
+                    <AppInput id="flow-branch-name" v-model="flowBranch.name" placeholder="Например: Здоровье" />
                   </AppFormField>
-                  <AppFormField label="Описание">
-                    <AppInput v-model="flowBranch.description" multiline :rows="2"
+                  <AppFormField label="Описание" for-id="flow-branch-description">
+                    <AppInput id="flow-branch-description" v-model="flowBranch.description" multiline :rows="2"
                       placeholder="Коротко о направлении" />
                   </AppFormField>
                   <AppFormField label="Цвет маркера">
@@ -328,8 +328,8 @@
 
                 <!-- Этап -->
                 <div v-else-if="activeStepKey === 'milestone'" class="preview-fields">
-                  <AppFormField label="Название">
-                    <AppInput v-model="flowMilestone.name" placeholder="Название этапа" />
+                  <AppFormField label="Название" for-id="flow-milestone-name">
+                    <AppInput id="flow-milestone-name" v-model="flowMilestone.name" placeholder="Название этапа" />
                   </AppFormField>
                   <AppFormField label="Иконка">
                     <AppIconPicker v-model="flowMilestone.icon" />
@@ -374,7 +374,7 @@
                       <span>Прогресс ветки</span>
                       <strong>{{ runPercent }}%</strong>
                     </div>
-                    <div class="run-total__track" role="progressbar" :aria-valuenow="runPercent"
+                    <div class="run-total__track" role="progressbar" aria-label="Прогресс ветки" :aria-valuenow="runPercent"
                       aria-valuemin="0" aria-valuemax="100">
                       <span class="run-total__fill" :style="{ width: `${runPercent}%` }" />
                     </div>
@@ -428,11 +428,12 @@
               <section class="sheet-form__section" aria-labelledby="demo-main">
                 <h3 id="demo-main" class="sheet-form__title">Основное</h3>
                 <div class="sheet-form__stack">
-                  <AppFormField label="Название">
-                    <AppInput v-model="taskDraft.title" placeholder="Что сделать?" autocomplete="off" />
+                  <AppFormField label="Название" for-id="demo-task-title">
+                    <AppInput id="demo-task-title" v-model="taskDraft.title" placeholder="Что сделать?"
+                      autocomplete="off" />
                   </AppFormField>
-                  <AppFormField label="Описание">
-                    <AppInput v-model="taskDraft.description" multiline :rows="2"
+                  <AppFormField label="Описание" for-id="demo-task-description">
+                    <AppInput id="demo-task-description" v-model="taskDraft.description" multiline :rows="2"
                       placeholder="Детали, ссылки, критерий готовности" />
                   </AppFormField>
                 </div>
@@ -441,11 +442,11 @@
               <section class="sheet-form__section" aria-labelledby="demo-when">
                 <h3 id="demo-when" class="sheet-form__title">Когда</h3>
                 <div class="sheet-form__grid">
-                  <AppFormField label="Тип">
-                    <AppSelect v-model="taskDraft.type" :options="taskTypeOptions" />
+                  <AppFormField label="Тип" for-id="demo-task-type">
+                    <AppSelect id="demo-task-type" v-model="taskDraft.type" :options="taskTypeOptions" />
                   </AppFormField>
-                  <AppFormField label="Время">
-                    <AppInput v-model="taskDraft.time" type="time" />
+                  <AppFormField label="Время" for-id="demo-task-time">
+                    <AppInput id="demo-task-time" v-model="taskDraft.time" type="time" />
                   </AppFormField>
                 </div>
               </section>
@@ -799,7 +800,7 @@
                   </div>
                 </div>
                 <div v-if="agentTyping" class="agent-row assistant">
-                  <div class="agent-bubble is-waiting" aria-label="Агент печатает">
+                  <div class="agent-bubble is-waiting" role="status" aria-label="Агент печатает">
                     <span class="agent-typing" aria-hidden="true"><i /><i /><i /></span>
                   </div>
                 </div>
@@ -903,8 +904,8 @@
                   <span>Сессия</span>
                   <span>{{ sessionPercent }}%</span>
                 </div>
-                <div class="session-progress__track" role="progressbar" :aria-valuenow="sessionPercent"
-                  aria-valuemin="0" aria-valuemax="100">
+                <div class="session-progress__track" role="progressbar" aria-label="Прогресс сессии"
+                  :aria-valuenow="sessionPercent" aria-valuemin="0" aria-valuemax="100">
                   <span class="session-progress__fill" :style="{ width: `${sessionPercent}%` }" />
                 </div>
               </div>
@@ -2833,11 +2834,13 @@ onUnmounted(() => {
 
 .board-cursor {
   position: absolute;
+  left: 18%;
+  top: 62%;
   display: flex;
   align-items: flex-start;
   gap: var(--space-1);
   color: var(--cursor-color);
-  animation: cursor-drift 16s var(--ease-standard) infinite;
+  animation: cursor-drift 18s var(--ease-standard) infinite;
   animation-delay: var(--cursor-delay);
 
   svg {
@@ -2856,6 +2859,11 @@ onUnmounted(() => {
   font-size: var(--text-2xs);
   font-weight: var(--weight-semibold);
   white-space: nowrap;
+}
+
+.board-cursor:nth-of-type(2) {
+  left: 62%;
+  top: 30%;
 }
 
 .board-toolbar {
@@ -2906,23 +2914,28 @@ onUnmounted(() => {
 
 @keyframes cursor-drift {
   0% {
-    transform: translate(28%, 72%);
+    left: 18%;
+    top: 62%;
   }
 
   25% {
-    transform: translate(62%, 32%);
+    left: 56%;
+    top: 34%;
   }
 
   50% {
-    transform: translate(38%, 16%);
+    left: 34%;
+    top: 14%;
   }
 
   75% {
-    transform: translate(70%, 66%);
+    left: 66%;
+    top: 68%;
   }
 
   100% {
-    transform: translate(28%, 72%);
+    left: 18%;
+    top: 62%;
   }
 }
 
@@ -3685,6 +3698,7 @@ onUnmounted(() => {
   @include nest-shell(var(--radius-md), var(--space-3));
   display: grid;
   gap: var(--space-3);
+  min-width: 0;
   border: var(--ui-border);
   background: var(--board-details-surface);
 }
@@ -3708,6 +3722,7 @@ onUnmounted(() => {
 .together-board__rows {
   display: grid;
   gap: var(--space-2);
+  min-width: 0;
 }
 
 .shared-row {
@@ -3715,6 +3730,8 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: var(--space-3);
+  min-width: 0;
+  overflow: hidden;
   min-height: var(--control-height-md);
   padding-inline: var(--space-3);
   border: var(--ui-border);
@@ -3854,9 +3871,10 @@ onUnmounted(() => {
 }
 
 .bar {
-  display: grid;
-  align-content: end;
-  justify-items: center;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
   gap: var(--space-2);
   flex: 1 1 0;
   height: 100%;
@@ -3866,6 +3884,7 @@ onUnmounted(() => {
     display: block;
     width: 100%;
     height: var(--bar-h);
+    min-height: var(--space-1);
     border-radius: var(--radius-sm);
     background: linear-gradient(180deg, color-mix(in srgb, var(--color-accent) 85%, transparent), color-mix(in srgb, var(--color-accent) 25%, transparent));
     transform-origin: bottom center;
@@ -3990,9 +4009,10 @@ onUnmounted(() => {
 }
 
 .hour {
-  display: grid;
-  align-content: end;
-  justify-items: center;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
   gap: var(--space-2);
   flex: 1 1 0;
   height: 100%;
@@ -4002,6 +4022,7 @@ onUnmounted(() => {
     display: block;
     width: 100%;
     height: var(--hour-h);
+    min-height: var(--space-1);
     border-radius: var(--radius-sm);
     background: linear-gradient(180deg, var(--color-success), color-mix(in srgb, var(--color-success) 30%, transparent));
   }
@@ -5100,6 +5121,45 @@ onUnmounted(() => {
     padding: var(--space-12) var(--panel-padding) var(--space-10);
   }
 
+  // Планшетные правила действуют с 768px, поэтому на телефоне сетки
+  // возвращаем в одну колонку здесь же.
+  .hero-grid,
+  .flow-layout,
+  .task-demo,
+  .orbit-layout,
+  .agent-layout,
+  .focus-layout,
+  .together-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hero-grid {
+    gap: var(--space-8);
+  }
+
+  .hero-orbit {
+    width: calc(var(--space-16) * 2.2);
+    height: calc(var(--space-16) * 2.2);
+  }
+
+  .ring-1 {
+    --ring-radius: calc(var(--space-16) * 0.55);
+    width: calc(var(--space-16) * 1.1);
+    height: calc(var(--space-16) * 1.1);
+  }
+
+  .ring-2 {
+    --ring-radius: calc(var(--space-16) * 0.75);
+    width: calc(var(--space-16) * 1.5);
+    height: calc(var(--space-16) * 1.5);
+  }
+
+  .ring-3 {
+    --ring-radius: calc(var(--space-16) * 0.95);
+    width: calc(var(--space-16) * 1.9);
+    height: calc(var(--space-16) * 1.9);
+  }
+
   .hero-rule {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -5127,6 +5187,20 @@ onUnmounted(() => {
 
   .board-cursor {
     display: none;
+  }
+
+  // Кольца финальной сцены шире телефона — уменьшаем, иначе появляется
+  // горизонтальный скролл.
+  .scene--final {
+    &::before {
+      width: calc(var(--space-16) * 4);
+      height: calc(var(--space-16) * 4);
+    }
+
+    &::after {
+      width: calc(var(--space-16) * 5.5);
+      height: calc(var(--space-16) * 5.5);
+    }
   }
 
   .board-toolbar {

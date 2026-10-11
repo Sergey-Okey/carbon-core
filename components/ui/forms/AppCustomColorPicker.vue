@@ -2,7 +2,13 @@
   <div class="custom-color-picker" :class="{ compact, inline }">
     <div class="color-picker-stack">
       <div class="color-trigger-row">
-        <button type="button" class="color-trigger" :class="{ active: isCustomActive }" @click="open">
+        <button
+          type="button"
+          class="color-trigger"
+          :class="{ active: isCustomActive }"
+          :aria-label="inline ? label : undefined"
+          @click="open"
+        >
           <span
             class="color-preview"
             :style="{

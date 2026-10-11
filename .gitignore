@@ -44,6 +44,12 @@ Thumbs.db
 # Temp tooling
 .codex-git-temp/
 
+# Playwright, local build temp, скриншоты для сверки дизайна
+.build-temp/
+playwright-report/
+test-results/
+docs/design/shots/
+
 # Local tooling & secrets
 .tmp-*.sh
 .tmp-*.py

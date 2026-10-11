@@ -112,6 +112,13 @@ export default defineNuxtConfig({
     },
   },
   vite: {
+    // Редакторы и агентные инструменты пишут файлы через временный каталог рядом
+    // с целевым: watcher ловит на нём EBUSY и роняет дев-сервер в перезапуск.
+    server: {
+      watch: {
+        ignored: ['**/*.tmpdir/**', '**/.build-temp/**', '**/test-results/**'],
+      },
+    },
     optimizeDeps: {
       include: [
         '@vue-flow/core',
