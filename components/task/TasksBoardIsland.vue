@@ -1,5 +1,5 @@
 <template>
-  <Teleport v-if="launchReady" to="body">
+  <Teleport to="body">
     <button
       type="button"
       class="tasks-board-drop"
@@ -76,7 +76,6 @@ const GAP = 10
 
 const branchesStore = useBranchesStore()
 const sharedSync = useSharedBoardSync()
-const { launchReady } = useLaunchGate()
 
 const isOpen = ref(false)
 const animating = ref(false)

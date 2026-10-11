@@ -106,9 +106,11 @@ test('focus dashboard adapts columns at desktop, tablet, and mobile widths', asy
   assert.match(panel, /grid-template-columns: minmax\(0, 1fr\)/)
 })
 
-test('board fit view includes every branch and stage', async () => {
+test('board fit view uses the last touched branch and its stages', async () => {
   const flow = await read('components/branch/BranchFlow.vue')
-  assert.match(flow, /fitBoardToViewport\(nodes\.value\.map\(\(node\) => node\.id\)\)/)
+  const store = await read('stores/branches.store.ts')
+  assert.match(store, /lastTouchedBranchId/)
+  assert.match(flow, /branch\.milestones\.map\(\(milestone\) => milestone\.id\)/)
   assert.match(flow, /showFirstSteps/)
   assert.match(flow, /add-stage/)
 })

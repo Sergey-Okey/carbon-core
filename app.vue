@@ -26,14 +26,45 @@ import {
 const fatalError = useError()
 
 useHead({
+  meta: [
+    {
+      name: "yandex-verification",
+      content: "14510841d1302b8d",
+    },
+  ],
+
   script: [
     {
-      key: "web-metrics",
+      key: "yandex-metrika",
       type: "text/javascript",
-      defer: true,
-      async: true,
-      src: "https://app.web-metrics.ru/em.js",
-      "data-website-id": "caee6d84-7739-4b0a-823e-bb3798d38aa3",
+      innerHTML: `
+        (function(m,e,t,r,i,k,a){
+          m[i]=m[i]||function(){(m[i].a=m[i].a||[]).push(arguments)};
+          m[i].l=1*new Date();
+          for (var j = 0; j < document.scripts.length; j++) {
+            if (document.scripts[j].src === r) { return; }
+          }
+          k=e.createElement(t),a=e.getElementsByTagName(t)[0],k.async=1,k.src=r,a.parentNode.insertBefore(k,a)
+        })(window, document,'script','https://mc.yandex.ru/metrika/tag.js?id=111913443', 'ym');
+
+        ym(111913443, 'init', {
+          ssr: true,
+          webvisor: true,
+          clickmap: true,
+          ecommerce: "dataLayer",
+          referrer: document.referrer,
+          url: location.href,
+          accurateTrackBounce: true,
+          trackLinks: true
+        });
+      `,
+    },
+  ],
+
+  noscript: [
+    {
+      key: "yandex-metrika-noscript",
+      innerHTML: `<div><img src="https://mc.yandex.ru/watch/111913443" style="position:absolute; left:-9999px;" alt="" /></div>`,
     },
   ],
 });

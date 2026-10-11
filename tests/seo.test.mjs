@@ -175,12 +175,13 @@ test('onboarding ships Open Graph tags and SoftwareApplication JSON-LD', async (
   assert.match(onboarding, /@context': 'https:\/\/schema\.org'/)
 })
 
-test('app shell loads the configured web metrics identifier', async () => {
+test('app shell keeps Yandex verification and Metrika identifiers', async () => {
   const app = await read('app.vue')
-  assert.match(app, /key:\s*['"]web-metrics['"]/)
-  assert.match(app, /https:\/\/app\.web-metrics\.ru\/em\.js/)
-  assert.match(app, /data-website-id/)
-  assert.match(app, /caee6d84-7739-4b0a-823e-bb3798d38aa3/)
+  assert.match(app, /name:\s*['"]yandex-verification['"]\s*[:,]/)
+  assert.match(app, /14510841d1302b8d/)
+  assert.match(app, /111913443/)
+  assert.match(app, /mc\.yandex\.ru\/metrika/)
+  assert.match(app, /mc\.yandex\.ru\/watch\/111913443/)
 })
 
 test('every top-level page declares useSeoMeta and errordocs stay noindex', async () => {
