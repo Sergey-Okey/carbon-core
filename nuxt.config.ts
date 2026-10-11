@@ -24,6 +24,18 @@ const cspHeader = process.env.NUXT_SECURITY_CSP_ENFORCE === '1'
   ? 'content-security-policy'
   : 'content-security-policy-report-only'
 
+/**
+ * Local dev runs without Postgres: under `nuxt dev` the database counts as
+ * unconfigured unless COF_LOCAL_DB=1 is set, so a missing local server never
+ * stalls requests with five-second connection timeouts. Production ignores this
+ * (NODE_ENV is not `development`) and keeps DATABASE_URL; DATABASE_DISABLED=1
+ * stays available as an explicit escape hatch anywhere.
+ */
+const useLocalDatabase = process.env.COF_LOCAL_DB === '1'
+const databaseDisabled =
+  process.env.DATABASE_DISABLED === '1' ||
+  (process.env.NODE_ENV === 'development' && !useLocalDatabase)
+
 export default defineNuxtConfig({
   compatibilityDate: '2026-04-08',
   devtools: { enabled: process.env.NUXT_DEVTOOLS === 'true' },
@@ -36,7 +48,7 @@ export default defineNuxtConfig({
   modules: ['@pinia/nuxt', '@vueuse/nuxt', '@vueuse/motion', 'v-gsap-nuxt', 'nuxt-lenis'],
   css: ['~/assets/styles/fonts.scss', '~/assets/styles/reset.scss', '~/assets/styles/global.scss'],
   runtimeConfig: {
-    databaseUrl: process.env.DATABASE_URL || '',
+    databaseUrl: databaseDisabled ? '' : process.env.DATABASE_URL || '',
     authSessionSecret: process.env.AUTH_SESSION_SECRET || '',
     googleClientId: process.env.GOOGLE_CLIENT_ID || '',
     googleClientSecret: process.env.GOOGLE_CLIENT_SECRET || '',

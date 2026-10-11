@@ -32,6 +32,12 @@ const child = spawn(
 child.on('exit', (code) => {
   if (code !== 0) process.exit(code ?? 1)
 
+  if (process.env.COF_LOCAL_DB !== '1' && process.env.DATABASE_DISABLED !== '1') {
+    console.info(
+      '[cof] local dev runs without Postgres — sync and shared boards stay on device. Set COF_LOCAL_DB=1 to use DATABASE_URL.'
+    )
+  }
+
   const dev = spawn(
     process.execPath,
     [
