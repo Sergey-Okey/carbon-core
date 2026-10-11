@@ -7,8 +7,6 @@ import {
 } from '~/utils/accentColors'
 import { accessAwareStorage } from '~/utils/accessStorage'
 
-export { ACCENT_COLORS }
-
 export const useSettingsStore = defineStore(
   'settings',
   () => {

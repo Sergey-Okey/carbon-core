@@ -2,11 +2,12 @@ import { useAiStore } from '~/stores/ai.store'
 import { useBranchesStore } from '~/stores/branches.store'
 import { useNotificationsStore } from '~/stores/notifications.store'
 import { useRewardsStore } from '~/stores/rewards.store'
-import { ACCENT_COLORS, useSettingsStore } from '~/stores/settings.store'
+import { useSettingsStore } from '~/stores/settings.store'
 import { useTagsStore } from '~/stores/tags.store'
 import { useTasksStore } from '~/stores/tasks.store'
 import { DEFAULT_ANALYTICS_WIDGET_ORDER, useUIStore } from '~/stores/ui.store'
 import { useUserStore } from '~/stores/user.store'
+import { ACCENT_COLORS } from '~/utils/accentColors'
 
 type PersistableStore = {
   $persist?: () => void

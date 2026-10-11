@@ -392,7 +392,7 @@ import {
 } from 'lucide-vue-next'
 import { markDemoWorkspaceCleared } from '~/utils/accessStorage'
 import { persistWorkspaceStores } from '~/utils/emptyWorkspace'
-import { ACCENT_COLORS } from '~/stores/settings.store'
+import { ACCENT_COLORS } from '~/utils/accentColors'
 import {
   buildBackupPayload,
   buildWorkspaceSnapshot,
