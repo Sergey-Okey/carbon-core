@@ -16,6 +16,8 @@
     "lint:js": "eslint .",
     "lint:fix": "stylelint \"**/*.{vue,scss,css}\" --fix && eslint . --fix",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
+    "test:unit": "vitest run",
+    "test:unit:watch": "vitest",
     "test:security": "node tests/security.contract.test.mjs && node tests/security.hardening.contract.test.mjs && node tests/security.clientIp.test.mjs && node tests/session.revocation.contract.test.mjs && node tests/security.dbops.contract.test.mjs",
     "test:attack": "node tests/security.attack.test.mjs",
     "load:check": "node scripts/load-check.mjs",
@@ -51,10 +53,13 @@
   },
   "devDependencies": {
     "@nuxt/eslint": "^1.17.0",
+    "@nuxt/test-utils": "^3.23.0",
     "@types/node": "^20.11.30",
     "@types/pg": "^8.20.0",
+    "@vue/test-utils": "^2.5.1",
     "eslint": "^10.12.0",
     "eslint-plugin-vuejs-accessibility": "^2.6.2",
+    "happy-dom": "^20.14.6",
     "jiti": "^2.7.0",
     "postcss-html": "^2.0.0",
     "sass": "^1.99.0",
@@ -62,6 +67,7 @@
     "stylelint-config-standard-scss": "^17.0.0",
     "stylelint-declaration-strict-value": "^1.12.1",
     "typescript": "^5.4.2",
+    "vitest": "^3.2.7",
     "vue-tsc": "^3.2.6"
   },
   "overrides": {
