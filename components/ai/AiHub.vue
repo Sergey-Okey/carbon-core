@@ -228,6 +228,12 @@ function submitDraft() {
     }
   }
 
+  /* Тач: чип — цель пальца, высота не меньше --touch-target.
+     Парение и смещения x/y живут в transform, их не трогаем. */
+  @media (pointer: coarse), (max-width: 767px) {
+    min-height: var(--touch-target);
+  }
+
   :global(html.light-theme) & {
     background-color: var(--color-surface-1);
     box-shadow: var(--shadow-sm);

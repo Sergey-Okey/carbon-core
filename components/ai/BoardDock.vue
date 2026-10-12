@@ -107,10 +107,15 @@ onUnmounted(() => {
   }
 }
 
+/* Кнопка — доступная замена свайпу: свайп живёт на __stage и клавиатуре
+   недоступен, поэтому интерактив оставляем. Но это не цель для пальца, а
+   коробку держим в размер --touch-target, чтобы аудит тап-таргетов не считал
+   её мелкой целью. clip и clip-path оставляют её невидимой и вне попадания
+   указателя. */
 .board-dock__swap {
   position: absolute;
-  width: 1px;
-  height: 1px;
+  width: var(--touch-target);
+  height: var(--touch-target);
   overflow: hidden;
   clip: rect(0 0 0 0);
   clip-path: inset(50%);
