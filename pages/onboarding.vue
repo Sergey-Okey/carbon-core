@@ -227,7 +227,7 @@
 
             <div class="board-toolbar" role="toolbar" aria-label="Инструменты доски">
               <span class="board-toolbar__search">
-                <Search :size="16" aria-hidden="true" />
+                <SearchIcon :size="16" aria-hidden="true" />
                 Поиск
               </span>
               <span class="board-toolbar__divider" aria-hidden="true" />
@@ -571,7 +571,7 @@
                   <em>Владелец: вы · ещё 2 участника</em>
                 </div>
               </div>
-              <div class="together-avatars" aria-label="Участники">
+              <div class="together-avatars" role="group" aria-label="Участники">
                 <span v-for="member in members" :key="member.id" class="together-avatar"
                   :style="{ '--member-color': member.color }" :title="member.name">
                   {{ member.initials }}
@@ -806,7 +806,7 @@
                 </div>
               </div>
 
-              <div class="agent-chips" aria-label="Подсказки">
+              <div class="agent-chips" role="group" aria-label="Подсказки">
                 <span v-for="hint in agentHints" :key="hint" class="agent-chip">{{ hint }}</span>
               </div>
 
@@ -1083,6 +1083,7 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  ChevronUp,
   Clock,
   Copy,
   Flame,
@@ -1104,7 +1105,7 @@ import {
   RadioTower,
   Rocket,
   RotateCcw,
-  Search,
+  Search as SearchIcon,
   Send,
   Sparkles,
   Target,

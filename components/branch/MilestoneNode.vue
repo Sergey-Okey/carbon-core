@@ -11,14 +11,14 @@
         </span>
         <div class="header-actions">
           <div class="node-marker"></div>
-          <button class="edit-btn nodrag" @click.stop="emit('edit', data.milestone)">
+          <button type="button" class="edit-btn nodrag" aria-label="Изменить этап" @click.stop="emit('edit', data.milestone)">
             <PenSquare :size="14" />
           </button>
         </div>
       </div>
       <div class="node-title-row">
         <h4>{{ data.milestone.name }}</h4>
-        <button class="expand-btn nodrag" @click.stop="togglePinned">
+        <button type="button" class="expand-btn nodrag" aria-label="Подробности этапа" @click.stop="togglePinned">
           <ChevronDown :size="16" :class="{ rotated: isExpanded }" />
         </button>
       </div>

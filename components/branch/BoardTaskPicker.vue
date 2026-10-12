@@ -90,6 +90,7 @@
                   v-if="showType"
                   class="task-picker__mark"
                   :class="task.type"
+                  role="img"
                   :aria-label="TYPE_GROUP_LABELS[task.type]"
                 >{{ typeLetter(task.type) }}</span>
               </button>

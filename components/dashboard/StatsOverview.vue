@@ -31,6 +31,7 @@
         <div class="stat-item__body">
           <div
             class="dot-track"
+            role="img"
             :aria-label="`Прогресс уровня ${currentLevelProgress} из ${tasksNeededForNextLevel}`"
           >
             <div
@@ -50,7 +51,7 @@
           <span class="stat-item__progress">{{ leagueProgressPercent }}%</span>
         </div>
         <div class="stat-item__body">
-          <div class="dot-track" :aria-label="`Прогресс лиги ${leagueProgressPercent}%`">
+          <div class="dot-track" role="img" :aria-label="`Прогресс лиги ${leagueProgressPercent}%`">
             <div
               v-for="i in 20"
               :key="'lg-' + i"
@@ -134,7 +135,7 @@
       :aria-expanded="false"
       @click="toggleCollapsed"
     >
-      <div class="stats-collapsed-row">
+      <span class="stats-collapsed-row">
         <span>
           <Zap :size="15" />
           Ур. {{ userStore.level }}
@@ -145,7 +146,7 @@
         </span>
         <span>{{ completed.day }}/3 сегодня</span>
         <span>{{ leagueProgressPercent }}% лига</span>
-      </div>
+      </span>
       <span class="stats-collapsed-chevron">
         <ChevronDown :size="16" />
       </span>

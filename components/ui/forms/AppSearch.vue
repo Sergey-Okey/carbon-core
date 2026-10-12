@@ -3,12 +3,13 @@
     class="app-search-root"
     :class="[`variant-${variant}`, `size-${size}`, { open: isPanelOpen }]"
   >
-    <label
+    <div
       class="app-search"
       :class="[{ focused: isFocused, filled: hasValue }]"
+      @mousedown="focusFieldFromShell"
     >
       <span class="icon leading" aria-hidden="true">
-        <Search :size="iconSize" :stroke-width="2.2" />
+        <SearchIcon :size="iconSize" :stroke-width="2.2" />
       </span>
 
       <input
@@ -46,7 +47,7 @@
       >
         <X :size="iconSize - 2" :stroke-width="2.4" />
       </button>
-    </label>
+    </div>
 
     <div
       v-if="isPanelOpen"
@@ -82,7 +83,7 @@
 </template>
 
 <script setup lang="ts">
-import { Search, X } from 'lucide-vue-next'
+import { Search as SearchIcon, X } from 'lucide-vue-next'
 
 export type AppSearchResult = {
   id: string
@@ -219,6 +220,18 @@ function clear() {
   emit('update:modelValue', '')
   emit('update:activeId', null)
   emit('clear')
+  inputRef.value?.focus()
+}
+
+/**
+ * Оболочка — div, а не label: у поля уже есть aria-label, а label с текстом
+ * дал бы два имени. Клик по иконке или паддингу возвращаем вручную.
+ */
+function focusFieldFromShell(event: MouseEvent) {
+  if (props.disabled) return
+  const target = event.target as HTMLElement | null
+  if (target?.closest('button, input')) return
+  event.preventDefault()
   inputRef.value?.focus()
 }
 

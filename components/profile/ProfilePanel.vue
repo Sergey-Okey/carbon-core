@@ -65,7 +65,9 @@
             </div>
           </template>
 
-          <form v-else class="readme-form" @submit.prevent="saveProfile">
+          <form v-else id="profile-form" class="readme-form" @submit.prevent="saveProfile">
+            <!-- Enter в поле сохраняет: кнопка отправки нужна форме, рисовать её незачем. -->
+            <button type="submit" hidden></button>
             <div class="pair">
               <label class="field">
                 <span>Имя</span>

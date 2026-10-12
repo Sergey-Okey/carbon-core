@@ -201,7 +201,7 @@
 
             <div class="auth-divider"><span>или</span></div>
 
-            <div class="oauth-actions" aria-label="Войти через сервис">
+            <div class="oauth-actions" role="group" aria-label="Войти через сервис">
               <AppButton type="button" variant="secondary" class="oauth-button" :disabled="isStartingOAuth"
                 @click="startOAuth('google')">
                 <svg class="oauth-icon" viewBox="0 0 24 24" aria-hidden="true">

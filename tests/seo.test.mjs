@@ -193,6 +193,7 @@ test('every top-level page declares useSeoMeta and errordocs stay noindex', asyn
     pageFiles.sort(),
     [
       'pages/auth.vue',
+      'pages/gallery.vue',
       'pages/index.vue',
       'pages/onboarding.vue',
       'pages/privacy.vue',
@@ -208,6 +209,10 @@ test('every top-level page declares useSeoMeta and errordocs stay noindex', asyn
     const source = await read(file)
     assert.match(source, /useSeoMeta\(\{/, `${file} must declare SEO meta`)
   }
+
+  // Витрина компонентов — служебная страница: индексировать её нельзя.
+  const gallery = await read('pages/gallery.vue')
+  assert.match(gallery, /noindex/)
 
   const errorDocs = (await readdir(join(root, 'pages/errordocs')))
     .filter((name) => name.endsWith('.vue'))

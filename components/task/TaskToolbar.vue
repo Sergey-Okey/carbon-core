@@ -55,7 +55,7 @@
         </AppSelect>
       </div>
 
-      <div class="view-switch" aria-label="Сортировка задач">
+      <div class="view-switch">
         <span class="control-label">Сортировка</span>
         <AppSegmentedControl
           v-model="viewModel"

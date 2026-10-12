@@ -213,3 +213,54 @@ test('settings accent colors split into system and custom without a wrapping she
   assert.doesNotMatch(settings, /accent-controls[\s\S]{0,280}@include nest-shell/)
   assert.match(settings, /border-inline-start/)
 })
+
+test('dev gallery walks the agreed component set on tokens only', async () => {
+  const gallery = await read('pages/gallery.vue')
+
+  // Служебная страница: без layout, закрыта роботам и в навигацию не ведёт.
+  assert.match(gallery, /definePageMeta\(\{\s*layout: false\s*\}\)/)
+  assert.match(gallery, /robots: 'noindex, nofollow'/)
+
+  // Согласованный набор: components/base + ui/primitives + ui/forms.
+  const showcased = [
+    'GlassCard',
+    'HeaderBrand',
+    'HeaderAgentButton',
+    'HeaderQuickActions',
+    'HeaderUserMenu',
+    'AppButton',
+    'AppBadge',
+    'AppCheckbox',
+    'AppInput',
+    'AppSpinner',
+    'AppSwitch',
+    'ThemeToggleButton',
+    'AppFormField',
+    'AppSelect',
+    'AppSearch',
+    'AppDatePicker',
+    'AppTimePicker',
+    'AppColorPicker',
+    'AppCustomColorPicker',
+    'AppIconPicker',
+    'AppNoteContent',
+  ]
+
+  for (const name of showcased) {
+    assert.match(gallery, new RegExp(`<${name}[\\s/>]`), `витрина не показывает ${name}`)
+  }
+
+  // Три состояния формы и пустое состояние списка — то, ради чего витрина живёт.
+  assert.match(gallery, /обычное/)
+  assert.match(gallery, /загрузка/)
+  assert.match(gallery, /ошибка/)
+  assert.match(gallery, /\sloading\b/)
+  assert.match(gallery, /\sinvalid\b/)
+  assert.match(gallery, /error="[^"]+"/)
+  assert.match(gallery, /Пустое состояние списка/)
+
+  // Токены вместо хардкода: ни hex-цветов, ни пользовательских сторов.
+  assert.doesNotMatch(gallery, /#[0-9a-fA-F]{3,8}\b/)
+  assert.doesNotMatch(gallery, /use(?!Settings)[A-Za-z]+Store\(\)/)
+  assert.match(gallery, /useSettingsStore\(\)/)
+})

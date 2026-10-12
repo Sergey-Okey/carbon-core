@@ -17,7 +17,7 @@
       >
         <div class="timer-body">
           <div class="timer-stage" :class="{ running: isRunning }">
-            <svg viewBox="0 0 220 220" class="timer-ring" aria-label="Таймер фокуса">
+            <svg viewBox="0 0 220 220" class="timer-ring" role="img" aria-label="Таймер фокуса">
               <g class="ring-ticks">
                 <line
                   v-for="tick in ringTicks"
@@ -76,7 +76,7 @@
             <span>{{ sessionLabel }}</span>
           </div>
 
-          <div class="today-progress" aria-label="Прогресс текущей сессии">
+          <div class="today-progress">
             <div class="today-progress__meta">
               <span>Сессия</span>
               <span>{{ progressPercent }}%</span>

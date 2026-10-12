@@ -21,6 +21,7 @@
           <div class="divider"></div>
 
           <button
+            type="button"
             data-tooltip="Сбросить вид"
             data-tooltip-position="top"
             @click="$emit('fit-view')"
@@ -29,6 +30,7 @@
             <Maximize :size="18" />
           </button>
           <button
+            type="button"
             :data-tooltip="layoutTooltip || 'Выровнять доску'"
             data-tooltip-position="top"
             @click="$emit('align-layout')"
@@ -37,6 +39,7 @@
             <LayoutGrid :size="18" />
           </button>
           <button
+            type="button"
             data-tooltip="Экспорт в PNG"
             data-tooltip-position="top"
             @click="$emit('export-png')"
@@ -47,6 +50,7 @@
           <div class="divider"></div>
 
           <button
+            type="button"
             :data-tooltip="branchTooltip"
             data-tooltip-position="top"
             @click="$emit('add-branch')"
@@ -57,6 +61,7 @@
             <Plus :size="18" />
           </button>
           <button
+            type="button"
             :data-tooltip="milestoneTooltip"
             data-tooltip-position="top"
             @click="$emit('add-milestone')"
@@ -160,6 +165,7 @@
           <div class="divider"></div>
 
           <button
+            type="button"
             data-tooltip="Копировать выбранное"
             data-tooltip-position="top"
             aria-label="Копировать выбранное"
@@ -169,6 +175,7 @@
             <Copy :size="18" />
           </button>
           <button
+            type="button"
             data-tooltip="Вставить из буфера"
             data-tooltip-position="top"
             aria-label="Вставить из буфера"
@@ -180,6 +187,7 @@
           <div class="divider"></div>
 
           <button
+            type="button"
             :data-tooltip="deleteTooltip"
             data-tooltip-position="top"
             :disabled="!hasSelection"
@@ -193,6 +201,7 @@
           <div class="divider"></div>
 
           <button
+            type="button"
             data-tooltip="Отменить"
             data-tooltip-position="top"
             @click="$emit('undo')"
@@ -202,6 +211,7 @@
             <Undo :size="18" />
           </button>
           <button
+            type="button"
             data-tooltip="Повторить"
             data-tooltip-position="top"
             @click="$emit('redo')"

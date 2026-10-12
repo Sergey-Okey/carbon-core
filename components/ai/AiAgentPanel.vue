@@ -11,6 +11,7 @@
     </Transition>
 
     <Transition name="agent-widget" appear>
+      <!-- [html-validate-disable-next wcag/h32 -- submit-кнопку рисует AppButton, внутрь компонента линтер не заглядывает] -->
       <form
         v-if="isSurfaceActive"
         ref="shellRef"
@@ -53,7 +54,7 @@
         </header>
 
         <div class="agent-panel">
-      <div class="agent-context" aria-label="Контекст агента">
+      <div class="agent-context" role="group" aria-label="Контекст агента">
         <div class="agent-context__board">
           <GitBranch :size="15" aria-hidden="true" />
           <span>{{ activeBoardName }}</span>
@@ -82,7 +83,7 @@
           <div class="agent-empty__icon"><Sparkles :size="22" /></div>
           <h4>Рабочий план на доске</h4>
           <p>Опишите цель. Я соберу ветку, этапы и связанные задачи с подходящими цветами и описаниями.</p>
-          <div class="agent-capabilities" aria-label="Возможности агента">
+          <div class="agent-capabilities" role="group" aria-label="Возможности агента">
             <span><GitBranch :size="14" /> Ветки</span>
             <span><Layers3 :size="14" /> Этапы</span>
             <span><Check :size="14" /> Связи</span>
@@ -132,7 +133,7 @@
         </div>
 
         <div v-if="typing" class="agent-row assistant">
-          <div class="agent-bubble is-waiting" aria-label="Агент печатает">
+          <div class="agent-bubble is-waiting" role="status" aria-label="Агент печатает">
             <span class="agent-typing" aria-hidden="true">
               <i></i>
               <i></i>

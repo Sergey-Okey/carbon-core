@@ -75,4 +75,29 @@ test.describe('онбординг', () => {
 
     expect(overflow).toBeLessThanOrEqual(1)
   })
+
+  test('страница рендерится без ошибок Vue', async ({ page }) => {
+    // Ловит то, что не видят typecheck и линтеры: неразрешённый компонент
+    // обрывает рендер сцены, и полстраницы просто исчезает.
+    const problems: string[] = []
+    const ignorable = /yandex|Content Security Policy|net::ERR|Failed to load resource/i
+
+    page.on('console', (msg) => {
+      const text = msg.text()
+      if (ignorable.test(text)) return
+      if (msg.type() === 'error' || text.includes('Failed to resolve component')) {
+        problems.push(text.slice(0, 200))
+      }
+    })
+    page.on('pageerror', (error) => problems.push(String(error).slice(0, 200)))
+
+    await page.goto('/onboarding')
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    for (const selector of ['#scene-board', '#scene-analytics', '#scene-final']) {
+      await page.locator(selector).scrollIntoViewIfNeeded()
+      await page.waitForTimeout(200)
+    }
+
+    expect(problems).toEqual([])
+  })
 })

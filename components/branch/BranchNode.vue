@@ -11,14 +11,14 @@
         </span>
         <div class="header-actions">
           <div class="node-marker"></div>
-          <button class="edit-btn nodrag" @click.stop="emit('edit', data.branchId)">
+          <button type="button" class="edit-btn nodrag" aria-label="Изменить ветку" @click.stop="emit('edit', data.branchId)">
             <PenSquare :size="14" />
           </button>
         </div>
       </div>
       <div class="node-title-row">
         <h4>{{ branchName }}</h4>
-        <button class="expand-btn nodrag" @click.stop="togglePinned">
+        <button type="button" class="expand-btn nodrag" aria-label="Подробности ветки" @click.stop="togglePinned">
           <ChevronDown :size="16" :class="{ rotated: isExpanded }" />
         </button>
       </div>

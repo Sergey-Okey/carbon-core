@@ -8,9 +8,9 @@
       aria-haspopup="dialog"
       @click.stop="emit('toggle')"
     >
-      <div v-if="avatar" class="avatar-small">
+      <span v-if="avatar" class="avatar-small">
         <img :src="avatar" alt="" />
-      </div>
+      </span>
       <UserCircle v-else :size="20" />
     </button>
 

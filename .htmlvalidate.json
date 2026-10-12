@@ -1,5 +1,7 @@
 {
   "extends": ["html-validate:recommended"],
+  "plugins": ["html-validate-vue"],
+  "transform": { "^.+\\.vue$": "html-validate-vue" },
   "rules": {
     "element-case": "off",
     "element-name": "off",

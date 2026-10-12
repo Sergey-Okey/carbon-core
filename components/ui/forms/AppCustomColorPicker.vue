@@ -34,7 +34,7 @@
           <Bookmark :size="15" :stroke-width="2.2" />
         </button>
       </div>
-      <div v-if="!compact && savedColors.length" class="quick-strip" aria-label="Быстрые цвета">
+      <div v-if="!compact && savedColors.length" class="quick-strip" role="group" aria-label="Быстрые цвета">
         <button
           v-for="color in savedColors"
           :key="color"
@@ -57,6 +57,7 @@
                 ref="wheelRef"
                 class="palette-wheel"
                 data-cursor="precision"
+                role="img"
                 aria-label="Выбрать цвет из палитры"
                 @pointerdown="pickFromPalette"
                 @pointermove="pickFromPalette"
@@ -102,7 +103,7 @@
               Сохранить
             </AppButton>
           </div>
-          <div v-if="savedColors.length" class="swatch-shell saved-swatches" aria-label="Сохранённые цвета">
+          <div v-if="savedColors.length" class="swatch-shell saved-swatches" role="group" aria-label="Сохранённые цвета">
             <div
               v-for="color in savedColors"
               :key="`saved-${color}`"

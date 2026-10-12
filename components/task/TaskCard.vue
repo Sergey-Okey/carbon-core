@@ -22,6 +22,7 @@
           <span
             v-if="task.type !== 'HABIT'"
             class="task-type"
+            role="note"
             :class="[task.type, { 'is-archive': archived }]"
             :aria-label="archived ? `Архив · ${typeTitle}` : typeTitle"
           >{{ typeLabel }}</span>
@@ -84,6 +85,7 @@
               v-if="hasTagOverflow"
               type="button"
               class="scroll-btn scroll-left"
+              aria-label="Прокрутить теги назад"
               :disabled="!canScrollBack"
               @click="scrollTags(-1)"
             >
@@ -104,7 +106,6 @@
                 v-for="tag in taskTags"
                 :key="tag.id"
                 class="tag"
-                :aria-label="tag.name"
                 :style="{ '--tag-color': tag.color || 'var(--color-accent)' }"
               >
                 <span class="tag-dot" />
@@ -116,6 +117,7 @@
               v-if="hasTagOverflow"
               type="button"
               class="scroll-btn scroll-right"
+              aria-label="Прокрутить теги вперёд"
               :disabled="!canScrollForward"
               @click="scrollTags(1)"
             >
@@ -125,6 +127,7 @@
           <div
             v-if="task.type === 'HABIT'"
             class="habit-stat"
+            role="group"
             :aria-label="`Привычка: ${habitStat.completions} выполнений, серия ${habitStat.streak}`"
           >
             <span class="habit-stat__metric">{{ habitStat.completions }}</span>
@@ -145,6 +148,7 @@
         <div class="actions">
           <button
             v-if="restoreMode === 'deleted' || restoreMode === 'completed'"
+            type="button"
             class="restore-btn"
             :aria-label="restoreButtonTitle"
             @click.stop="emit('restore', task.id)"
@@ -171,6 +175,7 @@
               >{{ horizon.letter }}</button>
             </div>
             <button
+              type="button"
               class="restore-btn"
               aria-label="Вернуть в горизонт"
               :data-tooltip="'Вернуть в ' + typeTitle.toLowerCase()"
@@ -178,15 +183,16 @@
             >
               <RotateCcw :size="16" />
             </button>
-            <button class="edit-btn" aria-label="Редактировать" @click.stop="emit('edit', task)">
+            <button type="button" class="edit-btn" aria-label="Редактировать" @click.stop="emit('edit', task)">
               <Edit :size="16" />
             </button>
-            <button class="delete-btn" aria-label="Удалить" @click.stop="handleDelete">
+            <button type="button" class="delete-btn" aria-label="Удалить" @click.stop="handleDelete">
               <Trash2 :size="16" />
             </button>
           </template>
           <template v-else>
             <button
+              type="button"
               class="complete-btn"
               :class="{ done: isCompleted }"
               @click="handleToggle"
@@ -199,16 +205,17 @@
             </button>
             <button
               v-if="canArchive"
+              type="button"
               class="archive-btn"
               aria-label="Перенести в архив"
               @click.stop="emit('archive', task.id)"
             >
               <Archive :size="16" />
             </button>
-            <button class="edit-btn" aria-label="Редактировать" @click.stop="emit('edit', task)">
+            <button type="button" class="edit-btn" aria-label="Редактировать" @click.stop="emit('edit', task)">
               <Edit :size="16" />
             </button>
-            <button class="delete-btn" aria-label="Удалить" @click.stop="handleDelete">
+            <button type="button" class="delete-btn" aria-label="Удалить" @click.stop="handleDelete">
               <Trash2 :size="16" />
             </button>
           </template>

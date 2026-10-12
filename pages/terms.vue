@@ -6,6 +6,7 @@
   >
     <div class="terms-tabs">
       <button
+        type="button"
         class="tab-btn"
         :class="{ active: activeTab === 'terms' }"
         @click="activeTab = 'terms'"
@@ -13,6 +14,7 @@
         Условия использования
       </button>
       <button
+        type="button"
         class="tab-btn"
         :class="{ active: activeTab === 'offer' }"
         @click="activeTab = 'offer'"
@@ -20,6 +22,7 @@
         Оферта
       </button>
       <button
+        type="button"
         class="tab-btn"
         :class="{ active: activeTab === 'refund' }"
         @click="activeTab = 'refund'"
