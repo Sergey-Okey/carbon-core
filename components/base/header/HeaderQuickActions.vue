@@ -112,4 +112,34 @@ const emit = defineEmits<{
     color: var(--header-icon, var(--color-text-primary));
   }
 }
+
+/* Тач-устройства: цель 44px, сама кнопка «Демо» остаётся 32px. */
+@media (pointer: coarse), (max-width: 767px) {
+  .demo-access {
+    position: relative;
+
+    &::after {
+      position: absolute;
+      /* 100% — размер самой кнопки: если она уже 44px, запас нулевой. */
+      inset: calc((var(--touch-target) - 100%) / -2);
+      content: '';
+    }
+  }
+}
+
+/* Тач-планшет: иконки шапки там 36px — цель добираем псевдоэлементом,
+   чтобы не сдвинулись ни габарит шапки, ни бейдж уведомлений. */
+@media (pointer: coarse) and (min-width: 768px) {
+  .header-quick-actions :deep(.notification-trigger),
+  .header-quick-actions :deep(.header-agent-trigger),
+  .header-quick-actions :deep(.profile-btn) {
+    position: relative;
+
+    &::after {
+      position: absolute;
+      inset: calc((var(--touch-target) - 100%) / -2);
+      content: '';
+    }
+  }
+}
 </style>

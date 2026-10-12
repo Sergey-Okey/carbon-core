@@ -11,14 +11,14 @@
           <h4>{{ task.title }}</h4>
         </div>
         <div class="task-status">
-          <button
+          <span
             v-if="isHabitDoneToday"
-            type="button"
             class="habit-done-icon"
+            role="note"
             aria-label="Сегодня выполнена"
           >
             <Check :size="14" />
-          </button>
+          </span>
           <span
             v-if="task.type !== 'HABIT'"
             class="task-type"
@@ -1152,6 +1152,47 @@ h4 {
       margin-inline-end: calc((var(--space-10) - var(--space-4)) / -2);
       padding-top: 0;
     }
+  }
+}
+
+/* Тач-устройства: цель кнопок карточки 44px, значки и габарит строки прежние. */
+@media (pointer: coarse), (max-width: 767px) {
+  .actions button {
+    width: var(--touch-target);
+    height: var(--touch-target);
+    margin: calc((var(--touch-target) - var(--space-10)) / -2);
+  }
+
+  .archive-move__dot {
+    position: relative;
+
+    &::after {
+      position: absolute;
+      /* 100% — размер самого кружка: запас добирается ровно до 44px. */
+      inset: calc((var(--touch-target) - 100%) / -2);
+      content: '';
+    }
+  }
+
+  .scroll-btn {
+    &::after {
+      position: absolute;
+      inset: calc((var(--touch-target) - 100%) / -2);
+      content: '';
+    }
+  }
+
+  /* Текстовая ссылка «Развернуть»: паддинг растит цель, margin держит габарит. */
+  .task-desc__toggle {
+    padding-block: var(--space-4);
+    margin-block: calc(var(--space-4) / -1);
+  }
+}
+
+/* Тач-планшет: кнопки действий там 36px — цель 44px при прежнем габарите строки. */
+@media (pointer: coarse) and (min-width: 768px) {
+  .actions button {
+    margin: calc((var(--touch-target) - var(--control-icon-size)) / -2);
   }
 }
 

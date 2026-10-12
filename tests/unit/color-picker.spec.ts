@@ -64,4 +64,25 @@ describe('AppCustomColorPicker', () => {
 
     localStorage.removeItem('cof-saved-colors')
   })
+
+  it('на чистом профиле подсказывает, что сохранённых цветов пока нет', () => {
+    localStorage.removeItem('cof-saved-colors')
+
+    const wrapper = mount(AppCustomColorPicker, {
+      props: { modelValue: '#16a34a', inline: true },
+    })
+
+    expect(wrapper.find('.quick-strip').exists()).toBe(false)
+    expect(wrapper.get('.quick-empty').text()).toContain('Сохранённых цветов пока нет')
+  })
+
+  it('в компактном виде подсказку не показывает', () => {
+    localStorage.removeItem('cof-saved-colors')
+
+    const wrapper = mount(AppCustomColorPicker, {
+      props: { modelValue: '#16a34a', inline: true, compact: true },
+    })
+
+    expect(wrapper.find('.quick-empty').exists()).toBe(false)
+  })
 })

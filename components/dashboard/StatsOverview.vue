@@ -961,4 +961,48 @@ onMounted(() => {
     animation: none;
   }
 }
+
+/* Тап-таргеты на тач-устройствах: вид кнопок и полосы не меняется. */
+@media (pointer: coarse), (max-width: 767px) {
+  .stats-hit-area {
+    height: var(--touch-target);
+  }
+
+  .stats-collapse-button {
+    width: var(--touch-target);
+    height: var(--touch-target);
+    margin: calc((var(--touch-target) - var(--control-icon-size)) / -2);
+  }
+
+  .stats-collapsed-toggle {
+    position: relative;
+
+    &::after {
+      position: absolute;
+      inset-block: calc((var(--touch-target) - var(--space-9)) / -2);
+      inset-inline: 0;
+      content: '';
+    }
+  }
+}
+
+/* Дни недели: семь колонок по 44px в узкую ширину не влезают, поэтому на
+   мобильном забираем зазор между ними — ячейка растёт с 43 до 46px (390). */
+@include mobile {
+  .activity-days {
+    gap: 0;
+  }
+}
+
+@include narrow {
+  /* В rect день недели остаётся ~42px: 7 × 44 = 308px не влезает в ~295px
+     внутренней ширины. Цель добирается псевдоэлементом до ~46px, палец
+     попадает — это не регресс, а предел текущих отступов страницы. */
+  .activity-day::after {
+    position: absolute;
+    inset: 0 calc(var(--space-1) / -2);
+    content: '';
+  }
+}
+
 </style>

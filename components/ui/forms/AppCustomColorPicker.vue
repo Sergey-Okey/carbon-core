@@ -13,7 +13,7 @@
             class="color-preview"
             :style="{
               '--custom-color': modelValue,
-              '--custom-ink': contrastInk(modelValue),
+              '--custom-ink': previewInk,
             }"
           >
             <Pipette :size="14" :stroke-width="2.4" />
@@ -46,6 +46,9 @@
           @click="emit('update:modelValue', color)"
         />
       </div>
+      <p v-else-if="!compact" class="quick-empty">
+        Сохранённых цветов пока нет — сохраните текущий.
+      </p>
     </div>
 
     <AppModal v-if="isOpen" title="Свой цвет" size="sm" @close="close">
@@ -169,6 +172,35 @@ const props = withDefaults(
     inline: false,
   }
 )
+
+/**
+ * Инк превью зависит от CSS-переменных темы и акцента, а не от пропсов:
+ * пересчитываем его по тику наблюдателя за <html>.
+ */
+const previewInk = ref(contrastInk(props.modelValue))
+const themeTick = ref(0)
+let themeObserver: MutationObserver | null = null
+
+watch([() => props.modelValue, themeTick], () => {
+  previewInk.value = contrastInk(props.modelValue)
+}, { immediate: true })
+
+onMounted(() => {
+  if (typeof MutationObserver === 'undefined') return
+
+  themeObserver = new MutationObserver(() => {
+    themeTick.value += 1
+  })
+  themeObserver.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ['class', 'style'],
+  })
+})
+
+onBeforeUnmount(() => {
+  themeObserver?.disconnect()
+  themeObserver = null
+})
 
 const emit = defineEmits<{
   (e: 'update:modelValue', value: string): void
@@ -614,6 +646,13 @@ function apply() {
   gap: var(--space-1);
   min-width: 0;
   min-height: 0;
+}
+
+.quick-empty {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--caption-size);
+  line-height: var(--caption-leading);
 }
 
 .quick-dot {

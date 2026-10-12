@@ -168,7 +168,12 @@ test('app.vue: ответ blocked-empty-overwrite возвращает обла�
   const restore = block(app, 'function restoreCloudStateAfterBlock(')
   const push = block(app, 'async function pushToCloud(')
 
-  assert.match(app, /import \{ emptyWorkspaceStores, persistWorkspaceStores \}/)
+  // Форматирование импорта не должно ронять контракт: важно, что обе функции
+  // импортированы в app.vue, а не то, в одну строку это записано.
+  assert.match(
+    app,
+    /import\s*\{[\s\S]{0,120}?\bemptyWorkspaceStores\b[\s\S]{0,120}?\bpersistWorkspaceStores\b[\s\S]{0,120}?\}\s*from\s*["']~\/utils\/emptyWorkspace["']/
+  )
   assert.match(apply, /tasksStore\.sanitizeLoadedTasks\(\)/)
   assert.match(apply, /branchesStore\.hydrateBoardsAfterSync\(\)/)
 
@@ -178,7 +183,9 @@ test('app.vue: ответ blocked-empty-overwrite возвращает обла�
 
   assert.match(push, /result\.persisted === false/)
   assert.match(push, /result\.reason === "blocked-empty-overwrite"/)
-  assert.match(push, /restoreCloudStateAfterBlock\(result\.state\)/)
+  // Сигнатура вызова не должна ронять контракт: важно, что восстановление
+  // зовётся и что ему передают состояние из ответа сервера.
+  assert.match(push, /restoreCloudStateAfterBlock\(\s*result\.state\b/)
   assert.match(push, /syncStatus\.setState\("synced"\)/)
 
   const blockedIndex = push.indexOf('blocked-empty-overwrite')
@@ -224,4 +231,17 @@ test('app.vue: push после опустошения воркспейса ид�
   }
 
   assert.ok(guarded >= 1, 'проверка не нашла push после опустошения — тест потерял смысл')
+})
+
+test('app.vue: авто-бэкап висит на pagehide и не пишется из bfcache', async () => {
+  const app = await read('app.vue')
+
+  assert.match(app, /addEventListener\("pagehide", autoBackupOnPageHide\)/)
+  assert.match(app, /removeEventListener\("pagehide", autoBackupOnPageHide\)/)
+  assert.doesNotMatch(app, /beforeunload/, 'beforeunload мешает bfcache — остаётся pagehide')
+
+  const handler = block(app, 'function autoBackupOnPageHide(')
+  assert.match(handler, /if \(event\.persisted\) return/)
+  assert.match(handler, /accessStore\.isDemo \|\| !settingsStore\.autoBackup/)
+  assert.match(handler, /saveAutoBackup\(\)/)
 })

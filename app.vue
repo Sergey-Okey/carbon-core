@@ -15,7 +15,10 @@ import { getBackendFetchOptions, getBackendUrl } from "~/utils/backend";
 import { buildCloudWorkspaceSnapshot, consumeBackupImportFlag, saveAutoBackup } from "~/utils/backup";
 import { browserLog } from "~/utils/browserLog";
 import { seedDemoWorkspaceIfNeeded } from "~/utils/demoSeed";
-import { emptyWorkspaceStores, persistWorkspaceStores } from "~/utils/emptyWorkspace";
+import {
+  emptyWorkspaceStores,
+  persistWorkspaceStores,
+} from "~/utils/emptyWorkspace";
 import {
   consumeWelcomeRegistrationPending,
   WELCOME_INBOX_MESSAGE,
@@ -94,6 +97,10 @@ let syncBackoffUntil = 0;
 let syncInFlight = false;
 let syncQueued = false;
 let syncInterval: number | null = null;
+let cloudRestoreAttempted = false;
+/** Счётчики последнего применённого облачного состояния: ориентир для схлопывания. */
+let cloudBaselineCounts: { tasks: number; branches: number } | null = null;
+let cloudCollapseWarned = false;
 const SYNC_ERROR_NOTIFY_COOLDOWN_MS = 10 * 60 * 1000;
 const CLOUD_SYNC_INTERVAL_MS = 1_000;
 
@@ -203,7 +210,10 @@ function applyCloudWorkspace(data: SyncResponse) {
       tagsStore.normalizeTags(tasksStore.tasks);
     }
   } else {
-    emptyWorkspaceStores();
+    // Чужое демо-дерево не должно затирать рабочее пространство, но инбокс
+    // уведомлений трогать нельзя: это данные человека, а не демо.
+    emptyWorkspaceStores({ keepInbox: true });
+    persistWorkspaceStores();
     browserLog.info("sync", "Ignored demo payload on a real account");
   }
   if (data.ui) uiStore.$patch(data.ui);
@@ -231,16 +241,142 @@ function notifyCloudStateRestored() {
 
 /** Сервер не принял пустое состояние поверх непустого — берём актуальное из ответа. */
 function restoreCloudStateAfterBlock(state: SyncResponse): boolean {
+  const tasksBefore = tasksStore.tasks.length;
+  const sentFingerprintLength = workspaceFingerprint(
+    buildCloudWorkspaceSnapshot(),
+  ).length;
   applyCloudWorkspace(state);
   persistWorkspaceStores();
-  const restored = buildCloudWorkspaceSnapshot();
-  const restoredFingerprint = workspaceFingerprint(restored);
+  const restoredFingerprint = workspaceFingerprint(buildCloudWorkspaceSnapshot());
   if (restoredFingerprint) lastSyncedFingerprint = restoredFingerprint;
+  rememberCloudBaseline();
   browserLog.warn("sync", "Empty workspace blocked by cloud, restored cloud state", {
     tasks: tasksStore.tasks.length,
+    tasksBefore,
+    tags: tagsStore.tags.length,
+    branches: branchesStore.branches.length,
+    sentFingerprintLength,
+    restoredFingerprintLength: restoredFingerprint.length,
+    stateIsEmpty: !state.tasks && !state.branches && !state.tags,
   });
   notifyCloudStateRestored();
   return true;
+}
+
+/** Запоминаем счётчики облачного состояния: с ними сравниваем перед отправкой. */
+function rememberCloudBaseline() {
+  cloudBaselineCounts = {
+    tasks: tasksStore.tasks.length,
+    branches: branchesStore.branches.length,
+  };
+  cloudCollapseWarned = false;
+}
+
+function countWorkspace(): { tasks: number; branches: number } {
+  return {
+    tasks: tasksStore.tasks.length,
+    branches: branchesStore.branches.length,
+  };
+}
+
+/**
+ * Локальное состояние резко меньше последнего облачного — вероятно, чужая или
+ * повреждённая копия. Запись не блокируем, но предупреждаем один раз.
+ */
+function isWorkspaceCollapsed(
+  current: { tasks: number; branches: number },
+): boolean {
+  if (!cloudBaselineCounts || cloudCollapseWarned) return false;
+  const lostTasks =
+    cloudBaselineCounts.tasks >= 2 && current.tasks * 2 < cloudBaselineCounts.tasks;
+  const lostBranches =
+    cloudBaselineCounts.branches >= 2 &&
+    current.branches * 2 < cloudBaselineCounts.branches;
+  return lostTasks || lostBranches;
+}
+
+async function handleCollapseRestore() {
+  try {
+    const result = await backendFetch<{
+      workspace: SyncResponse;
+      exportedAt?: string;
+    }>(getBackendUrl("/api/backup/restore"), {
+      method: "POST",
+      ...getBackendFetchOptions(),
+      body: {},
+    });
+    if (!result?.workspace) throw new Error("Backup restore returned no workspace");
+    applyCloudWorkspace(result.workspace);
+    persistWorkspaceStores();
+    rememberCloudBaseline();
+    const restoredFingerprint = workspaceFingerprint(buildCloudWorkspaceSnapshot());
+    if (restoredFingerprint) lastSyncedFingerprint = restoredFingerprint;
+    browserLog.info("sync", "Collapsed workspace restored from server backup", {
+      tasks: tasksStore.tasks.length,
+    });
+    // Перезагружаемся только после удачного возврата: при ошибке человек должен
+    // увидеть текст, а не пустой экран.
+    window.location.reload();
+  } catch (error) {
+    browserLog.error("sync", "Collapsed workspace restore failed", {
+      error: String(error),
+    });
+    try {
+      const { toast } = useNotification();
+      toast({
+        type: "error",
+        message: "Не удалось вернуть копию — попробуйте ещё раз из настроек.",
+        duration: 7000,
+      });
+    } catch (notifyError) {
+      browserLog.warn("sync", "Collapse restore toast failed", {
+        error: String(notifyError),
+      });
+    }
+  }
+}
+
+function notifyWorkspaceCollapse(
+  current: { tasks: number; branches: number },
+) {
+  cloudCollapseWarned = true;
+  const before = cloudBaselineCounts ?? current;
+  const taskDelta = before.tasks - current.tasks;
+  const branchDelta = before.branches - current.branches;
+  const message =
+    taskDelta >= branchDelta
+      ? `Задач стало ${current.tasks} вместо ${before.tasks}.`
+      : `Веток стало ${current.branches} вместо ${before.branches}.`;
+  const detail =
+    "Облачная копия схлопнулась вместе с локальной. Если это не задумано, верните данные из последней копии.";
+  browserLog.warn("sync", "Workspace collapsed before push", {
+    tasks: current.tasks,
+    branches: current.branches,
+    baselineTasks: before.tasks,
+    baselineBranches: before.branches,
+  });
+  try {
+    const { push, toast } = useNotification();
+    push({
+      type: "warning",
+      category: "system",
+      important: true,
+      toast: false,
+      title: "Данных стало заметно меньше",
+      message,
+      detail,
+    });
+    toast({
+      type: "warning",
+      message: `Данных стало заметно меньше. ${message}`,
+      duration: 9000,
+      action: { label: "Вернуть из бэкапа", handler: () => void handleCollapseRestore() },
+    });
+  } catch (error) {
+    browserLog.warn("sync", "Collapse notification failed", {
+      error: String(error),
+    });
+  }
 }
 
 onMounted(async () => {
@@ -298,6 +434,7 @@ onMounted(async () => {
           ...getBackendFetchOptions(),
         });
         applyCloudWorkspace(data);
+        rememberCloudBaseline();
         const initialSyncPersisted = await pushToCloud();
         if (initialSyncPersisted) {
           browserLog.info("sync", "Initial sync completed", {
@@ -319,7 +456,7 @@ onMounted(async () => {
   tagsStore.normalizeTags(tasksStore.tasks);
   tasksStore.reconcileCompletionStats();
   scheduleNextReset();
-  window.addEventListener("beforeunload", autoBackupOnUnload);
+  window.addEventListener("pagehide", autoBackupOnPageHide);
   let lastObservedAccentColor = settingsStore.accentColor;
   syncUnsubscribers.push(
     settingsStore.$subscribe(
@@ -485,6 +622,8 @@ async function pushToCloud(
   try {
     syncStatus.setState("syncing");
     browserLog.info("sync", "Sending cloud sync payload", { intent });
+    const collapsedTo = countWorkspace();
+    const collapsed = intent !== "reset" && isWorkspaceCollapsed(collapsedTo);
     const result = await backendFetch<SyncPushResult>(syncEndpoint, {
       method: "POST",
       ...getBackendFetchOptions(),
@@ -495,25 +634,39 @@ async function pushToCloud(
       },
     });
     if (result && result.persisted === false) {
-      if (result.reason === "blocked-empty-overwrite" && result.state) {
-        const workspaceAfterRestore = buildCloudWorkspaceSnapshot();
-        if (
-          workspaceFingerprint(workspaceAfterRestore) !==
-          workspaceFingerprint(workspace)
-        ) {
-          if (restoreCloudStateAfterBlock(result.state)) {
-            syncBackoffUntil = 0;
-            syncStatus.setState("synced");
-            return true;
-          }
+      if (
+        result.reason === "blocked-empty-overwrite" &&
+        result.state &&
+        !cloudRestoreAttempted
+      ) {
+        // Сервер отказался писать только потому, что у него есть данные, а у нас нет.
+        // Любое решение «а вдруг восстановление ничего не поменяет» здесь вредно:
+        // пустой workspace всё равно содержит user, settings и ui, поэтому снимок
+        // до и после совпадает и проверка молча съедала восстановление.
+        cloudRestoreAttempted = true;
+        if (restoreCloudStateAfterBlock(result.state)) {
+          syncBackoffUntil = 0;
+          syncStatus.setState("synced");
+          return true;
         }
+      }
+      if (result.reason === "blocked-empty-overwrite") {
+        // Повторная блокировка после восстановления: состояние из ответа разобрать
+        // не удалось. Второй раз не повторяем — уходим в backoff, без цикла.
+        browserLog.error("sync", "Cloud state restore did not stop empty overwrite", {
+          restoreAttempted: cloudRestoreAttempted,
+        });
       }
       throw new Error("Sync not persisted");
     }
+    cloudRestoreAttempted = false;
     lastSyncedFingerprint = fingerprint;
     syncBackoffUntil = 0;
     syncStatus.setState("synced");
     browserLog.info("sync", "Cloud sync completed");
+    // Предупреждаем только после того, как запись реально прошла: иначе
+    // при обрыве сети человек получил бы ложную тревогу.
+    if (collapsed) notifyWorkspaceCollapse(collapsedTo);
     return true;
   } catch (error) {
     if (attempt < 1 && navigator.onLine) {
@@ -543,7 +696,7 @@ async function pushToCloud(
 const syncToCloud = useDebounceFn(() => void pushToCloud(), 2000);
 
 onUnmounted(() => {
-  window.removeEventListener("beforeunload", autoBackupOnUnload);
+  window.removeEventListener("pagehide", autoBackupOnPageHide);
   window.removeEventListener("online", handleOnline);
   window.removeEventListener("offline", handleOffline);
   if (dailyResetTimer !== null) window.clearTimeout(dailyResetTimer);
@@ -587,7 +740,12 @@ function scheduleNextReset() {
   }, next4AM.getTime() - now.getTime());
 }
 
-function autoBackupOnUnload() {
+/**
+ * Авто-бэкап при уходе со страницы. Событие pagehide приходит и при уходе в
+ * bfcache: копию тогда не переписываем, страница не выгружалась.
+ */
+function autoBackupOnPageHide(event: PageTransitionEvent) {
+  if (event.persisted) return;
   if (accessStore.isDemo || !settingsStore.autoBackup) return;
   saveAutoBackup();
   settingsStore.recordBackup();

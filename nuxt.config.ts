@@ -163,6 +163,14 @@ export default defineNuxtConfig({
         { name: 'theme-color', content: '#121212' },
       ],
       link: [
+        /**
+         * Метрика — единственный сторонний origin, и грузится она на каждой
+         * странице. Подсказку ставим в статичный HTML: тег tag.js появляется
+         * только после гидрации, так что соединение успевает прогреться.
+         * Без `crossorigin`: tag.js и хит-запросы идут без CORS.
+         */
+        { rel: 'preconnect', href: 'https://mc.yandex.ru' },
+        { rel: 'dns-prefetch', href: 'https://mc.yandex.ru' },
         { rel: 'icon', type: 'image/x-icon', href: '/app.ico' },
         { rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' },
         { rel: 'manifest', href: '/site.webmanifest' },

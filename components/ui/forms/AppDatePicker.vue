@@ -1,12 +1,25 @@
 <template>
   <div class="date-picker" ref="rootEl">
-    <button type="button" class="date-trigger" @click="toggleOpen">
+    <button
+      :id="id"
+      type="button"
+      class="date-trigger"
+      :aria-label="triggerLabel"
+      @click="toggleOpen"
+    >
       <span>{{ displayValue }}</span>
       <Calendar :size="16" />
     </button>
 
     <Teleport to="body">
-      <div v-if="isOpen" ref="popoverEl" class="date-popover" :style="popoverStyle">
+      <div
+        v-if="isOpen"
+        ref="popoverEl"
+        class="date-popover"
+        role="dialog"
+        :aria-label="label || 'Выбор даты'"
+        :style="popoverStyle"
+      >
         <div class="date-head">
           <button type="button" @click="shiftMonth(-1)" aria-label="Предыдущий месяц">
             <ChevronLeft :size="16" />
@@ -50,10 +63,16 @@ const props = withDefaults(
   defineProps<{
     modelValue?: string
     placeholder?: string
+    /** id кнопки-триггера: по нему поле связывается с внешним <label for>. */
+    id?: string
+    /** Название поля для скринридера: «Дата: 12 окт. 2026 г.». */
+    label?: string
   }>(),
   {
     modelValue: '',
     placeholder: 'Выберите дату',
+    id: undefined,
+    label: undefined,
   }
 )
 
@@ -85,6 +104,10 @@ const displayValue = computed(() => {
 const monthLabel = computed(() =>
   viewDate.value.toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' })
 )
+const triggerLabel = computed(() => {
+  const name = props.label?.trim()
+  return name ? `${name}: ${displayValue.value}` : undefined
+})
 const calendarDays = computed(() => {
   const year = viewDate.value.getFullYear()
   const month = viewDate.value.getMonth()

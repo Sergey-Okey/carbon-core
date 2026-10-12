@@ -27,8 +27,14 @@ function persistableStores(): PersistableStore[] {
   ]
 }
 
-/** Empty in-memory workspace so persist cannot rewrite demo data after a wipe. */
-export function emptyWorkspaceStores(options: { includePrefs?: boolean } = {}) {
+/**
+ * Empty in-memory workspace so persist cannot rewrite demo data after a wipe.
+ * keepInbox: очистить только рабочее пространство, не трогая уведомления —
+ * так делает ветка демо-пейлоада в app.vue, где терять инбокс нельзя.
+ */
+export function emptyWorkspaceStores(
+  options: { includePrefs?: boolean; keepInbox?: boolean } = {},
+) {
   if (!import.meta.client) return
 
   useTasksStore().$patch({
@@ -58,7 +64,7 @@ export function emptyWorkspaceStores(options: { includePrefs?: boolean } = {}) {
 
   useAiStore().$patch({ chats: [], activeChatId: '' })
   useAiStore().ensureActiveChat()
-  useNotificationsStore().clearInbox()
+  if (!options.keepInbox) useNotificationsStore().clearInbox()
 
   if (options.includePrefs) {
     useUIStore().$patch({

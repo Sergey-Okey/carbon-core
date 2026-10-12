@@ -5,11 +5,8 @@
       :key="option.value"
       type="button"
       class="swatch"
-      :class="{
-        active: option.value === modelValue,
-        light: isLightColor(option.color || option.value),
-      }"
-      :style="{ '--swatch': option.color || option.value }"
+      :class="{ active: option.value === modelValue }"
+      :style="swatchStyle(option)"
       role="radio"
       :aria-label="option.label"
       :aria-checked="option.value === modelValue"
@@ -22,7 +19,7 @@
 
 <script setup lang="ts">
 import { Check } from 'lucide-vue-next'
-import { isLightColor } from '~/utils/contrastColor'
+import { contrastInk } from '~/utils/contrastColor'
 
 export type ColorPickerOption = {
   label: string
@@ -30,7 +27,7 @@ export type ColorPickerOption = {
   color?: string
 }
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     modelValue: string
     options?: ColorPickerOption[]
@@ -51,6 +48,54 @@ withDefaults(
 const emit = defineEmits<{
   (e: 'update:modelValue', value: string): void
 }>()
+
+function optionColor(option: ColorPickerOption): string {
+  return option.color || option.value
+}
+
+/**
+ * Инк галочки зависит от CSS-переменных темы и акцента, а не от пропсов,
+ * поэтому палитра пересчитывается по тику наблюдателя за <html>.
+ */
+const inkPalette = ref<Record<string, string>>({})
+const themeTick = ref(0)
+let themeObserver: MutationObserver | null = null
+
+function refreshInkPalette() {
+  inkPalette.value = Object.fromEntries(
+    props.options.map((option) => {
+      const color = optionColor(option)
+      return [color, contrastInk(color)]
+    })
+  )
+}
+
+function swatchStyle(option: ColorPickerOption): Record<string, string> {
+  const color = optionColor(option)
+  return {
+    '--swatch': color,
+    '--swatch-ink': inkPalette.value[color] ?? contrastInk(color),
+  }
+}
+
+watch([() => props.options, themeTick], refreshInkPalette, { immediate: true, deep: true })
+
+onMounted(() => {
+  if (typeof MutationObserver === 'undefined') return
+
+  themeObserver = new MutationObserver(() => {
+    themeTick.value += 1
+  })
+  themeObserver.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ['class', 'style'],
+  })
+})
+
+onBeforeUnmount(() => {
+  themeObserver?.disconnect()
+  themeObserver = null
+})
 </script>
 
 <style scoped lang="scss">
@@ -75,7 +120,7 @@ const emit = defineEmits<{
    border-radius: var(--radius-md);
   background: var(--swatch);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-text-primary) 10%, transparent);
-  color: var(--color-text-inverse);
+  color: var(--swatch-ink, var(--color-text-inverse));
   cursor: pointer;
 
   &:focus-visible {
@@ -88,17 +133,9 @@ const emit = defineEmits<{
       0 0 0 2px var(--color-surface-1),
       0 0 0 4px var(--swatch);
   }
-
-  &.light {
-    color: var(--color-text-primary);
-  }
 }
 
 .swatch-check {
-  filter: none;
-}
-
-.swatch.light .swatch-check {
   filter: none;
 }
 

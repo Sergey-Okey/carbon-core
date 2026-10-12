@@ -131,6 +131,8 @@ defineExpose({ panelRef })
   @include mobile {
     width: var(--space-11);
     height: var(--space-11);
+    min-width: var(--touch-target);
+    min-height: var(--touch-target);
   }
 }
 

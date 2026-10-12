@@ -17,7 +17,15 @@ export type BlockedSyncWrite = {
 export type SyncWriteResult =
   | { persisted: false; mode: 'local' }
   | BlockedSyncWrite
+  | { persisted: false; reason: 'write-conflict' }
   | { persisted: true; mode: 'database' }
+
+/**
+ * Compare-and-swap attempts. An attempt is lost only when another push for the
+ * same user committed between our read and our write — rare, and each retry is
+ * three single-row index operations.
+ */
+const SYNC_WRITE_ATTEMPTS = 4
 
 async function ensureSyncTable(sql: NonNullable<ReturnType<typeof getDatabase>>) {
   await sql`
@@ -66,36 +74,46 @@ export async function writeSyncState(payload: SyncPayload): Promise<SyncWriteRes
   const explicitReset = intent === 'reset'
   const safeJson = JSON.stringify(state).replaceAll('\\u0000', '')
   try {
-    const previous = await readStoredState(sql, userId)
-    const incomingEmpty = isEmptySyncState(state)
-    const previousFilled = !isEmptySyncState(previous)
+    for (let attempt = 0; attempt < SYNC_WRITE_ATTEMPTS; attempt += 1) {
+      const previous = await readStoredState(sql, userId)
+      const incomingEmpty = isEmptySyncState(state)
+      const previousFilled = !isEmptySyncState(previous)
 
-    // A fresh browser starts from empty localStorage: its push must not wipe the
-    // cloud. Only an explicit 'reset' may replace filled data with an empty state.
-    if (incomingEmpty && !explicitReset && previousFilled) {
-      return {
-        persisted: false as const,
-        reason: 'blocked-empty-overwrite' as const,
-        state: previous,
+      // A fresh browser starts from empty localStorage: its push must not wipe the
+      // cloud. Only an explicit 'reset' may replace filled data with an empty state.
+      if (incomingEmpty && !explicitReset && previousFilled) {
+        return {
+          persisted: false as const,
+          reason: 'blocked-empty-overwrite' as const,
+          state: previous,
+        }
       }
+
+      // Keep the last filled snapshot before it gets replaced by anything.
+      if (previousFilled) {
+        await saveUserBackup(userId, {
+          version: 1,
+          exportedAt: new Date().toISOString(),
+          workspace: previous,
+        })
+      }
+
+      // Compare-and-swap: the decision above was made about `previous`, so the write
+      // lands only while the row still holds exactly that state. Two tabs pushing at
+      // once cannot slip between the check and the write — the loser retries.
+      const written = await sql`
+        INSERT INTO cof_sync_state (user_id, payload, updated_at)
+        VALUES (${userId}, ${safeJson}::jsonb, NOW())
+        ON CONFLICT (user_id)
+        DO UPDATE SET payload = EXCLUDED.payload, updated_at = NOW()
+        WHERE cof_sync_state.payload = ${JSON.stringify(previous)}::jsonb
+        RETURNING user_id
+      `
+      if (written.length > 0) return { persisted: true as const, mode: 'database' as const }
     }
 
-    // Keep the last filled snapshot before it gets replaced by anything.
-    if (previousFilled) {
-      await saveUserBackup(userId, {
-        version: 1,
-        exportedAt: new Date().toISOString(),
-        workspace: previous,
-      })
-    }
-
-    await sql`
-      INSERT INTO cof_sync_state (user_id, payload, updated_at)
-      VALUES (${userId}, ${safeJson}::jsonb, NOW())
-      ON CONFLICT (user_id)
-      DO UPDATE SET payload = EXCLUDED.payload, updated_at = NOW()
-    `
-    return { persisted: true as const, mode: 'database' as const }
+    // Constant contention: never write on a stale check, let the client retry instead.
+    return { persisted: false as const, reason: 'write-conflict' as const }
   } catch (error) {
     resetDatabasePool()
     throw error

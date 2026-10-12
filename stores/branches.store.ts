@@ -1567,11 +1567,10 @@ export const useBranchesStore = defineStore(
         if (sourceKind === 'milestone' && targetKind === 'branch') {
           moveMilestoneToBranch(sourceId, targetId, undefined, skipEdge)
         } else if (sourceKind === 'milestone' && targetKind === 'milestone') {
+          // Перетаскиваемый этап переезжает в ветку того, на кого его навели.
           moveMilestoneToBranch(sourceId, targetBranchId, undefined, skipEdge)
         } else if (targetKind === 'milestone' && sourceKind === 'branch') {
           moveMilestoneToBranch(targetId, sourceId, undefined, skipEdge)
-        } else if (targetKind === 'milestone' && sourceKind === 'milestone') {
-          moveMilestoneToBranch(targetId, sourceBranchId, undefined, skipEdge)
         }
       }
 

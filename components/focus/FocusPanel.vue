@@ -1773,4 +1773,13 @@ onBeforeUnmount(() => {
     gap: var(--space-2);
   }
 }
+
+/* Тач-устройства: цель чипа пресета 48px, сам чип и текст не сдвигаются. */
+@media (pointer: coarse), (max-width: 767px) {
+  .preset-chip__select {
+    padding-block: var(--space-2);
+    margin-block: calc(var(--space-2) / -1);
+  }
+}
+
 </style>

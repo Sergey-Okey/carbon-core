@@ -120,8 +120,10 @@ const spotStyle = computed(() => {
   }
 })
 
-const cardStyle = computed(() => {
-  if (!targetRect.value || tour.isFinishStep || isTargetMissing.value) return {}
+// Единый расчёт вариантов размещения карточки: и подпись стороны,
+// и CSS берут его отсюда, поэтому дублировать геометрию нельзя.
+const cardOptions = computed(() => {
+  if (!targetRect.value || tour.isFinishStep || isTargetMissing.value) return { best: null }
 
   const edge = isMobile.value ? 10 : 12
   const gap = isMobile.value ? 12 : 14
@@ -173,12 +175,42 @@ const cardStyle = computed(() => {
   const fitting = options
     .filter((option) => option.available >= option.needed)
     .sort((a, b) => b.available - a.available)
-  const best =
-    fitting[0] ||
-    [...options].sort(
-      (a, b) => b.available / Math.max(1, b.needed) - a.available / Math.max(1, a.needed)
-    )[0]
-  cardPlacement.value = best.placement
+
+  return {
+    best:
+      fitting[0] ||
+      [...options].sort(
+        (a, b) => b.available / Math.max(1, b.needed) - a.available / Math.max(1, a.needed)
+      )[0],
+    width,
+    height,
+    edge,
+    safeTop,
+    safeBottom,
+    viewportWidth,
+    viewportHeight,
+  }
+})
+
+// Подпись стороны — производная от геометрии: считаем в computed,
+// состояние переносим отдельно watch'ем, без побочных эффектов внутри.
+const computedPlacement = computed<'top' | 'right' | 'bottom' | 'left'>(
+  () => cardOptions.value.best?.placement ?? 'right'
+)
+
+watch(
+  computedPlacement,
+  (placement) => {
+    cardPlacement.value = placement
+  },
+  { immediate: true }
+)
+
+const cardStyle = computed(() => {
+  const options = cardOptions.value
+  if (!options.best) return {}
+  const { best, width, height, edge, safeTop, safeBottom, viewportWidth, viewportHeight } =
+    options
 
   return {
     width: `${width}px`,

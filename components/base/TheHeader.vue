@@ -671,4 +671,24 @@ onBeforeUnmount(() => {
     box-shadow: none;
   }
 }
+
+/* Тач-устройства: цель 44px, вид и габарит кнопок не меняются. */
+@media (pointer: coarse), (max-width: 767px) {
+  .focus-widget {
+    position: relative;
+
+    &::after {
+      position: absolute;
+      /* 100% — высота самой пилюли: запас добирается ровно до 44px. */
+      inset-block: calc((var(--touch-target) - 100%) / -2);
+      inset-inline: 0;
+      content: '';
+    }
+  }
+
+  .focus-widget-panel__link {
+    min-height: var(--touch-target);
+    margin-block: calc((var(--touch-target) - var(--space-9)) / -2);
+  }
+}
 </style>
