@@ -217,9 +217,8 @@ test('app keeps launch animation', async () => {
   const launch = await read('components/base/AppLaunchScreen.vue')
 
   assert.match(app, /<AppLaunchScreen \/>/)
-  assert.match(launch, /<AppSpinner/)
-  assert.match(launch, /shape="circle"/)
-  assert.doesNotMatch(launch, /DotSphereLoader/)
+  assert.match(launch, /DotSphereLoader/)
+  assert.match(launch, /mode="boot"/)
 })
 
 test('new users start with registration instead of login', async () => {

@@ -28,7 +28,7 @@
   `AppFormField`, `variant="eyebrow"` у `AppBadge`, `kicker` у `AppModal`.
 - **Табличные числа.** Всё, что считает и обновляется: `font-variant-numeric: tabular-nums`
   (виджеты аналитики, `TaskCard`, `FocusPanel`, `AppTimePicker`).
-- **Один индикатор загрузки.** Везде `AppSpinner`, на кнопках — кружок по кругу (`shape="circle"`).
+- **Индикаторы загрузки.** В кнопках и виджетах — `AppSpinner` (кружок по кругу, `shape="circle"`); загрузка страниц — старт приложения и переход между маршрутами — сфера `DotSphereLoader`.
 
 ## 2. Токены
 
@@ -229,8 +229,8 @@ transition:
 | --- | --- | --- |
 | `GlassCard` | любая карточка-поверхность | `variant: glass \| frosted \| surface` (по умолчанию `glass`), `noPadding` — когда паддинг задаёт содержимое |
 | `PublicInfoPage` | страницы-документы (`terms`, `privacy`, `roadmap`, `support`) | пропсы `eyebrow`, `title`, `lead` + слот |
-| `AppLaunchScreen` | стартовый экран приложения | `AppSpinner` (кружок по кругу), `role="status"`, `aria-live="polite"` |
-| `PageLoadingOverlay` | переход между маршрутами | `AppSpinner` (кружок по кругу), `role="status"` |
+| `AppLaunchScreen` | стартовый экран приложения | сфера `DotSphereLoader` (`mode="boot"`), `role="status"`, `aria-live="polite"` |
+| `PageLoadingOverlay` | переход между маршрутами | сфера `DotSphereLoader`, `role="status"` |
 | `ToastContainer` | очередь уведомлений | данные из `useNotification()`, `role="status"` |
 | `CustomCursor` | свой курсор приложения | состояния через `data-cursor`: `default`, `pointer`, `text`, `grab`, `grabbing`, `precision`, `disabled` |
 | `TheNavbar` | навигация: слева остров, на доске — док снизу | классы `is-dock-nav`, `is-dock-composer` |
@@ -438,7 +438,7 @@ transition:
 - Вторая chart-библиотека рядом с уже выбранной; смешивать Phosphor и Lucide
   на одном экране.
 - Два равных акцента на экране: главное действие одно.
-- Второй индикатор загрузки: он один — `AppSpinner`, на кнопках `shape="circle"`.
+- Второй индикатор загрузки: их два по назначению — `AppSpinner` (кружок по кругу) в кнопках и виджетах, `DotSphereLoader` (сфера) на загрузке страниц.
 - Паддинг `GlassCard` плюс собственный паддинг внутри; если карточка задаёт
   `--node-pad`, ставь `no-padding`.
 

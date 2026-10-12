@@ -7,15 +7,23 @@
       aria-live="polite"
       aria-label="Загрузка страницы"
     >
-      <span class="page-loading__indicator">
-        <AppSpinner shape="circle" size="md" aria-hidden="true" />
-      </span>
+      <DotSphereLoader
+        ref="loaderRef"
+        mode="adaptive"
+        :size="128"
+        :rings="20"
+        :segments="30"
+        color="#ffffff"
+      />
     </div>
   </Transition>
 </template>
 
 <script setup lang="ts">
+type LoaderExpose = { finish: () => Promise<void> }
+
 const visible = ref(false)
+const loaderRef = ref<LoaderExpose | null>(null)
 let hideTimer = 0
 let showTimer = 0
 let closing = false
@@ -59,8 +67,12 @@ onMounted(() => {
     if (!visible.value || closing) return
     closing = true
 
-    // Индикатор без своей анимации готовности: даём кадр на отрисовку и прячем оверлей.
-    await nextTick()
+    try {
+      await nextTick()
+      await loaderRef.value?.finish()
+    } catch {
+      // Анимация не критична: оверлей всё равно уйдёт по таймеру ниже.
+    }
 
     hideTimer = window.setTimeout(() => {
       visible.value = false
@@ -93,19 +105,6 @@ onUnmounted(() => {
   place-items: center;
   background: color-mix(in srgb, #000 78%, transparent);
   pointer-events: all;
-}
-
-.page-loading .page-loading__indicator {
-  display: inline-flex;
-
-  /* Размер кружка задан внутри AppSpinner (.shape-circle.size-md): на весь экран
-     перехода нужен крупнее, поэтому переопределяем селектором специфичнее. */
-  :deep(.app-spinner) {
-    inline-size: var(--space-14);
-    block-size: var(--space-14);
-    min-inline-size: var(--space-14);
-    min-block-size: var(--space-14);
-  }
 }
 
 .page-load-enter-active,
