@@ -8,8 +8,20 @@
     :data-disabled="isDisabled ? '' : undefined"
     :data-loading="loading ? '' : undefined"
   >
-    <AppSpinner v-if="loading" size="md" :shape="spinner" aria-hidden="true" />
-    <span class="label" :class="{ 'is-loading-icon': loading && iconOnly }">
+    <AppSpinner
+      v-if="loading"
+      class="app-button__spinner"
+      size="md"
+      :shape="spinner"
+      aria-hidden="true"
+    />
+    <span
+      class="label"
+      :class="{
+        'is-loading-icon': loading && iconOnly,
+        'is-loading-text': loading && !iconOnly,
+      }"
+    >
       <slot />
     </span>
   </button>
@@ -33,7 +45,7 @@ const props = withDefaults(
     iconOnly: false,
     disabled: false,
     loading: false,
-    spinner: 'circle',
+    spinner: 'cube',
   }
 )
 
@@ -42,6 +54,7 @@ const isDisabled = computed(() => props.disabled || props.loading)
 
 <style scoped lang="scss">
 .app-button {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -89,6 +102,10 @@ const isDisabled = computed(() => props.disabled || props.loading)
   gap: var(--space-2);
   min-width: 0;
 
+  &.is-loading-text {
+    opacity: 0;
+  }
+
   &.is-loading-icon {
     position: absolute;
     inline-size: 1px;
@@ -97,6 +114,13 @@ const isDisabled = computed(() => props.disabled || props.loading)
     clip: rect(0 0 0 0);
     white-space: nowrap;
   }
+}
+
+/* Индикатор не участвует в раскладке: кнопка не меняет ширину и высоту при загрузке. */
+.app-button__spinner {
+  position: absolute;
+  inset: 0;
+  margin: auto;
 }
 
 .size-md {

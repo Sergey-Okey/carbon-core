@@ -7,28 +7,19 @@
       aria-live="polite"
       aria-label="Загрузка"
     >
-      <DotSphereLoader
-        mode="boot"
-        :size="188"
-        :rings="24"
-        :segments="36"
-        :cycle="BOOT_CYCLE_SEC"
-        color="#ffffff"
-        @ordered="onOrdered"
-      />
+      <span class="launch-screen__indicator">
+        <AppSpinner shape="cube" size="md" aria-hidden="true" />
+      </span>
     </div>
   </Transition>
 </template>
 
 <script setup lang="ts">
-import {
-  BOOT_CYCLE_SEC,
-  BOOT_ORDERED_END,
-} from '~/utils/dotSphereLoader'
+/** Прежняя длительность загрузочного экрана: не дольше 2.8 с, иначе чёрный экран задержится. */
+const LAUNCH_MS = 2800
 
 const visible = ref(true)
-const fallbackMs = Math.round(BOOT_CYCLE_SEC * BOOT_ORDERED_END * 1000) + 200
-let fallbackTimer = 0
+let launchTimer = 0
 
 function finishLaunch() {
   visible.value = false
@@ -38,24 +29,16 @@ function finishLaunch() {
   window.dispatchEvent(new CustomEvent('cof:launch-complete'))
 }
 
-function onOrdered() {
-  if (fallbackTimer) {
-    window.clearTimeout(fallbackTimer)
-    fallbackTimer = 0
-  }
-  finishLaunch()
-}
-
 onMounted(() => {
-  // Hard cap so a broken loader can never leave the black boot screen forever.
-  fallbackTimer = window.setTimeout(() => {
-    fallbackTimer = 0
+  // Hard cap so a broken boot can never leave the black boot screen forever.
+  launchTimer = window.setTimeout(() => {
+    launchTimer = 0
     finishLaunch()
-  }, Math.min(fallbackMs, 2800))
+  }, LAUNCH_MS)
 })
 
 onUnmounted(() => {
-  if (fallbackTimer) window.clearTimeout(fallbackTimer)
+  if (launchTimer) window.clearTimeout(launchTimer)
 })
 </script>
 
@@ -67,6 +50,19 @@ onUnmounted(() => {
   display: grid;
   place-items: center;
   background: var(--color-bg);
+}
+
+.launch-screen .launch-screen__indicator {
+  display: inline-flex;
+
+  /* Размер кубика задан внутри AppSpinner (.shape-cube.size-md), поэтому
+     увеличиваем его селектором специфичнее — экран один, мельчить незачем. */
+  :deep(.app-spinner) {
+    inline-size: var(--space-16);
+    block-size: var(--space-16);
+    min-inline-size: var(--space-16);
+    min-block-size: var(--space-16);
+  }
 }
 
 .launch-leave-active {

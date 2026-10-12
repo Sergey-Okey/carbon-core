@@ -212,12 +212,13 @@
 
         <GlassCard class="gallery__card">
           <h3 class="gallery__card-title">AppSpinner</h3>
-          <p class="gallery__note">Две формы и два размера.</p>
+          <p class="gallery__note">
+            Единственный индикатор загрузки в приложении, вид — кубик. Стоит в
+            кнопках, на загрузочном экране и на переходе между экранами.
+          </p>
           <div class="gallery__stage">
             <div class="gallery__row">
-              <AppSpinner shape="circle" size="sm" label="Загрузка списка" />
-              <AppSpinner shape="circle" size="md" label="Загрузка списка" />
-              <AppSpinner shape="cube" size="sm" label="Загрузка отчёта" />
+              <AppSpinner shape="cube" size="sm" label="Загрузка списка" />
               <AppSpinner shape="cube" size="md" label="Загрузка отчёта" />
             </div>
           </div>
