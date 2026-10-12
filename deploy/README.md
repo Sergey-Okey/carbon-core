@@ -182,7 +182,7 @@ nginx остаётся новым.
 
 | Файл | Куда ставится | Зачем |
 |---|---|---|
-| `deploy/nginx/cof-board.com.conf` | `/etc/nginx/sites-available/cof-board.com` | лимиты, таймауты, перезапись XFF, редирект www → apex |
+| `deploy/nginx/cof-board.com.conf` | `/etc/nginx/sites-available/cof-board.com` | сжатие, лимиты, таймауты, перезапись XFF, редирект www → apex |
 | `deploy/nginx/conf.d/cof-limits.conf` | `/etc/nginx/conf.d/` | зоны `limit_req`/`limit_conn`, map для SSE/WS, формат лога с таймингами |
 | `deploy/nginx/conf.d/cof-cloudflare-realip.conf` | `/etc/nginx/conf.d/` | заготовка под Cloudflare, по умолчанию закомментирована |
 | `deploy/nginx/snippets/cof-security-headers.conf` | `/etc/nginx/snippets/` | HSTS, nosniff, CSP и прочие заголовки — один источник для apex и www |
@@ -207,9 +207,22 @@ nginx остаётся новым.
 ```bash
 systemd-analyze security cof-board | tail -3
 curl -sI https://cof-board.com | grep -Ei 'content-security|strict-transport|x-frame'
+curl -sI -H 'Accept-Encoding: gzip' https://cof-board.com/_nuxt/ | grep -Ei 'content-encoding|vary'
 sudo fail2ban-regex /var/log/nginx/access.log /etc/fail2ban/filter.d/cof-board.conf
 sudo fail2ban-client status cof-board
 ```
+
+Последняя проверка — сжатие ассетов. Если `content-encoding` пуст, смотри
+`gzip off;` в `location ^~ /_nuxt/`: он там однажды уже стоял, и страница
+отдавала 962 КиБ несжатого кода. Симптом — Performance 26/100 на мобильном
+профиле Lighthouse при живом `gzip on;` в server-блоке.
+
+Известное расхождение на 2026-10-12: на проде `location ^~ /_nuxt/` отдаёт
+ассеты прямо с диска (`alias /var/www/cof-board/app/.output/public/_nuxt/`),
+а в файле из репозитория тот же путь идёт через `proxy_pass` на Node. Правка
+сделана на сервере вручную и в репозиторий не переносилась — при следующей
+установке конфига из репозитория поведение изменится. Решить отдельно: либо
+перенести отдачу с диска в файл, либо убрать её с сервера.
 
 И открой доску в двух вкладках: SSE должен жить дольше 90 секунд. Если стрим рвётся —
 смотри `proxy_read_timeout` в `location ^~ /api/boards/`, там стоит час.
