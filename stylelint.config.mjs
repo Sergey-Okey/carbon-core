@@ -9,7 +9,7 @@ const hardcodedStep = /(^|\s)(([2-9])|([1-9]\d+))px/
 
 export default {
   extends: ['stylelint-config-standard-scss'],
-  plugins: ['stylelint-declaration-strict-value'],
+  plugins: ['stylelint-declaration-strict-value', 'stylelint-csstree-validator'],
   defaultSeverity: 'warning',
   ignoreFiles: [
     'node_modules/**',
@@ -23,6 +23,12 @@ export default {
   rules: {
     // Цвета — только токены и color-mix, новых hex нет.
     'color-no-hex': true,
+    // Значения свойств проверяются по спецификации: опечатка в единице или
+    // функции ловится до браузера. Миксины SCSS валидатор не знает.
+    'csstree/validator': {
+      ignoreAtrules: ['include', 'mixin', 'if', 'else', 'each', 'return', 'use', 'extend'],
+      ignoreProperties: ['mask', '-webkit-mask', 'backdrop-filter', '-webkit-backdrop-filter'],
+    },
     'declaration-property-value-disallowed-list': {
       transition: [/all/],
       'will-change': ['all'],
@@ -107,6 +113,18 @@ export default {
       // Vue SFC: стили лежат внутри шаблона, нужен html-парсер.
       files: ['**/*.vue'],
       customSyntax: 'postcss-html',
+      rules: {
+        // Значения в SCSS проверяет сам sass при сборке, а csstree спотыкается
+        // на интерполяциях и переменных.
+        'csstree/validator': null,
+      },
+    },
+    {
+      // SCSS-файлы: то же самое, валидатор значений тут только шумит.
+      files: ['**/*.scss'],
+      rules: {
+        'csstree/validator': null,
+      },
     },
     {
       // Токены — единственное место, где hex-цвета живут по правилам.

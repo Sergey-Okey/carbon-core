@@ -1,0 +1,30 @@
+{
+  "extends": ["html-validate:recommended"],
+  "rules": {
+    "element-case": "off",
+    "element-name": "off",
+    "no-self-closing": "off",
+    "no-inline-style": "off",
+    "require-sri": "off",
+    "long-title": "off",
+    "prefer-native-element": "off",
+    "void-style": "off",
+    "no-trailing-whitespace": "off",
+    "no-raw-characters": "off",
+    "attr-quotes": "off",
+    "close-order": "error",
+    "no-dup-attr": "error",
+    "no-dup-id": "error",
+    "element-permitted-content": "warn",
+    "element-required-attributes": "warn",
+    "multiple-labeled-controls": "warn",
+    "text-content": "warn",
+    "input-missing-label": "warn",
+    "aria-label-misuse": "warn",
+    "no-implicit-button-type": "warn",
+    "wcag/h30": "warn",
+    "wcag/h32": "warn",
+    "wcag/h37": "warn",
+    "no-redundant-role": "warn"
+  }
+}
