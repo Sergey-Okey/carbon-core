@@ -32,6 +32,10 @@ export default defineEventHandler(async (event) => {
   try {
     const result = await writeSyncState(payload)
     if (!result.persisted) {
+      if ('reason' in result && result.reason === 'blocked-empty-overwrite') {
+        // Empty local state must not replace cloud data: hand back what the cloud holds.
+        return result
+      }
       throw createError({ statusCode: 503, statusMessage: 'Could not persist sync state' })
     }
     return result

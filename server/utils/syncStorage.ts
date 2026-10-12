@@ -1,7 +1,23 @@
 import { getDatabase, resetDatabasePool } from './database'
-import { parseSyncPayload, type SyncPayload } from './syncPayload'
+import {
+  isEmptySyncState,
+  parseSyncIntent,
+  type SyncPayload,
+} from './syncPayload'
+import { saveUserBackup } from './backupStorage'
 
-export type StoredSyncState = Omit<SyncPayload, 'userId'>
+export type StoredSyncState = Omit<SyncPayload, 'userId' | 'intent'>
+
+export type BlockedSyncWrite = {
+  persisted: false
+  reason: 'blocked-empty-overwrite'
+  state: StoredSyncState
+}
+
+export type SyncWriteResult =
+  | { persisted: false; mode: 'local' }
+  | BlockedSyncWrite
+  | { persisted: true; mode: 'database' }
 
 async function ensureSyncTable(sql: NonNullable<ReturnType<typeof getDatabase>>) {
   await sql`
@@ -13,34 +29,66 @@ async function ensureSyncTable(sql: NonNullable<ReturnType<typeof getDatabase>>)
   `
 }
 
+/** Reads the stored payload and lets DB errors through — the write path must not guess. */
+async function readStoredState(
+  sql: NonNullable<ReturnType<typeof getDatabase>>,
+  userId: string
+): Promise<StoredSyncState> {
+  await ensureSyncTable(sql)
+  const rows = await sql`
+    SELECT payload
+    FROM cof_sync_state
+    WHERE user_id = ${userId}
+    LIMIT 1
+  `
+
+  return (rows[0]?.payload as StoredSyncState | undefined) ?? {}
+}
+
 export async function readSyncState(userId: string): Promise<StoredSyncState> {
   try {
     const sql = getDatabase()
     if (!sql) return {}
 
-    await ensureSyncTable(sql)
-    const rows = await sql`
-      SELECT payload
-      FROM cof_sync_state
-      WHERE user_id = ${userId}
-      LIMIT 1
-    `
-
-    return (rows[0]?.payload as StoredSyncState | undefined) ?? {}
+    return await readStoredState(sql, userId)
   } catch {
     resetDatabasePool()
     return {}
   }
 }
 
-export async function writeSyncState(payload: SyncPayload) {
+export async function writeSyncState(payload: SyncPayload): Promise<SyncWriteResult> {
   const sql = getDatabase()
   if (!sql) return { persisted: false as const, mode: 'local' as const }
 
-  const { userId, ...state } = payload
+  const { userId, intent: requestedIntent, ...state } = payload
+  const intent = parseSyncIntent(requestedIntent)
+  const explicitReset = intent === 'reset'
   const safeJson = JSON.stringify(state).replaceAll('\\u0000', '')
   try {
-    await ensureSyncTable(sql)
+    const previous = await readStoredState(sql, userId)
+    const incomingEmpty = isEmptySyncState(state)
+    const previousFilled = !isEmptySyncState(previous)
+
+    // A fresh browser starts from empty localStorage: its push must not wipe the
+    // cloud. Only an explicit 'reset' may replace filled data with an empty state.
+    if (incomingEmpty && !explicitReset && previousFilled) {
+      return {
+        persisted: false as const,
+        reason: 'blocked-empty-overwrite' as const,
+        state: previous,
+      }
+    }
+
+    // Keep the last filled snapshot before it gets replaced by anything.
+    if (previousFilled) {
+      await saveUserBackup(userId, {
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        workspace: previous,
+      })
+    }
+
     await sql`
       INSERT INTO cof_sync_state (user_id, payload, updated_at)
       VALUES (${userId}, ${safeJson}::jsonb, NOW())

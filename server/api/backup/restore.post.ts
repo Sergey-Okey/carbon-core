@@ -57,6 +57,8 @@ export default defineEventHandler(async (event) => {
   const persisted = await writeSyncState({
     userId: session.id,
     ...workspace,
+    // Restoring a backup is a deliberate replace, so an empty snapshot may win.
+    intent: 'reset',
   })
 
   if (!persisted.persisted) {

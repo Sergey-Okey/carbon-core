@@ -113,6 +113,12 @@ type SyncResponse = {
   settings?: Partial<typeof settingsStore.$state>;
 };
 
+type SyncPushResult = {
+  persisted?: boolean;
+  reason?: string;
+  state?: SyncResponse;
+};
+
 const deviceUserId = useState<string>("user-id", () => {
   if (import.meta.client) {
     let id = localStorage.getItem("user-id") ?? "";
@@ -158,6 +164,85 @@ function stripDemoWorkspaceIfPresent() {
   return true;
 }
 
+/** Применяем облачное состояние в сторы: начальный pull и восстановление после блокировки. */
+function applyCloudWorkspace(data: SyncResponse) {
+  const skipDemoCloud = !accessStore.isDemo && syncLooksLikeDemo(data);
+  if (!skipDemoCloud) {
+    if (data.user) userStore.$patch(data.user);
+    if (data.tasks) {
+      tasksStore.$patch(data.tasks);
+      tasksStore.sanitizeLoadedTasks();
+    }
+    if (data.branches) {
+      branchesStore.replaceBoardsFromSync(
+        Array.isArray(data.branches.boards) ? data.branches.boards : []
+      )
+      branchesStore.$patch({
+        activeBoardId:
+          typeof data.branches.activeBoardId === 'string'
+            ? data.branches.activeBoardId
+            : '',
+        branches: Array.isArray(data.branches.branches)
+          ? data.branches.branches
+          : [],
+        lastTouchedBranchId:
+          typeof data.branches.lastTouchedBranchId === 'string'
+            ? data.branches.lastTouchedBranchId
+            : '',
+      });
+      if (Array.isArray(data.branches.edges)) {
+        branchesStore.replaceEdges(
+          data.branches.edges as Parameters<typeof branchesStore.replaceEdges>[0]
+        );
+      }
+      branchesStore.hydrateBoardsAfterSync();
+    }
+    if (data.rewards) rewardsStore.$patch(data.rewards);
+    if (data.tags) {
+      tagsStore.$patch(data.tags);
+      tagsStore.normalizeTags(tasksStore.tasks);
+    }
+  } else {
+    emptyWorkspaceStores();
+    browserLog.info("sync", "Ignored demo payload on a real account");
+  }
+  if (data.ui) uiStore.$patch(data.ui);
+  if (data.settings) {
+    settingsStore.$patch(data.settings);
+    settingsStore.applyRuntimeSettings();
+  }
+  stripDemoWorkspaceIfPresent();
+}
+
+function notifyCloudStateRestored() {
+  try {
+    const { toast } = useNotification();
+    toast({
+      type: "info",
+      message: "Локальных данных не было — подтянули состояние из облака.",
+      duration: 7000,
+    });
+  } catch (error) {
+    browserLog.warn("sync", "Cloud restore toast failed", {
+      error: String(error),
+    });
+  }
+}
+
+/** Сервер не принял пустое состояние поверх непустого — берём актуальное из ответа. */
+function restoreCloudStateAfterBlock(state: SyncResponse): boolean {
+  applyCloudWorkspace(state);
+  persistWorkspaceStores();
+  const restored = buildCloudWorkspaceSnapshot();
+  const restoredFingerprint = workspaceFingerprint(restored);
+  if (restoredFingerprint) lastSyncedFingerprint = restoredFingerprint;
+  browserLog.warn("sync", "Empty workspace blocked by cloud, restored cloud state", {
+    tasks: tasksStore.tasks.length,
+  });
+  notifyCloudStateRestored();
+  return true;
+}
+
 onMounted(async () => {
   await settingsStore.ready;
   await authStore.init();
@@ -190,7 +275,7 @@ onMounted(async () => {
   } else if (consumeBackupImportFlag()) {
     // JSON / auto-backup restore must win over an empty or stale cloud snapshot.
     stripDemoWorkspaceIfPresent();
-    await pushToCloud();
+    await pushToCloud({ intent: "reset" });
     browserLog.info("sync", "Backup import pushed to cloud");
   } else {
     try {
@@ -198,7 +283,7 @@ onMounted(async () => {
         import.meta.client &&
         sessionStorage.getItem("cof-workspace-fresh") === "1";
       if (workspaceReset) {
-        await pushToCloud();
+        await pushToCloud({ intent: "reset" });
         browserLog.info("sync", "Workspace reset pushed empty state");
       } else {
         if (freshWorkspace) {
@@ -212,52 +297,7 @@ onMounted(async () => {
           query: { userId: syncUserId.value },
           ...getBackendFetchOptions(),
         });
-        const skipDemoCloud = !accessStore.isDemo && syncLooksLikeDemo(data);
-        if (!skipDemoCloud) {
-          if (data.user) userStore.$patch(data.user);
-          if (data.tasks) {
-            tasksStore.$patch(data.tasks);
-            tasksStore.sanitizeLoadedTasks();
-          }
-          if (data.branches) {
-            branchesStore.replaceBoardsFromSync(
-              Array.isArray(data.branches.boards) ? data.branches.boards : []
-            )
-            branchesStore.$patch({
-              activeBoardId:
-                typeof data.branches.activeBoardId === 'string'
-                  ? data.branches.activeBoardId
-                  : '',
-              branches: Array.isArray(data.branches.branches)
-                ? data.branches.branches
-                : [],
-              lastTouchedBranchId:
-                typeof data.branches.lastTouchedBranchId === 'string'
-                  ? data.branches.lastTouchedBranchId
-                  : '',
-            });
-            if (Array.isArray(data.branches.edges)) {
-              branchesStore.replaceEdges(
-                data.branches.edges as Parameters<typeof branchesStore.replaceEdges>[0]
-              );
-            }
-            branchesStore.hydrateBoardsAfterSync();
-          }
-          if (data.rewards) rewardsStore.$patch(data.rewards);
-          if (data.tags) {
-            tagsStore.$patch(data.tags);
-            tagsStore.normalizeTags(tasksStore.tasks);
-          }
-        } else {
-          emptyWorkspaceStores();
-          browserLog.info("sync", "Ignored demo payload on a real account");
-        }
-        if (data.ui) uiStore.$patch(data.ui);
-        if (data.settings) {
-          settingsStore.$patch(data.settings);
-          settingsStore.applyRuntimeSettings();
-        }
-        stripDemoWorkspaceIfPresent();
+        applyCloudWorkspace(data);
         const initialSyncPersisted = await pushToCloud();
         if (initialSyncPersisted) {
           browserLog.info("sync", "Initial sync completed", {
@@ -401,7 +441,11 @@ function notifySyncFailure(online: boolean) {
   });
 }
 
-async function pushToCloud(attempt = 0): Promise<boolean> {
+async function pushToCloud(
+  options: { intent?: "sync" | "reset"; attempt?: number } = {},
+): Promise<boolean> {
+  const intent = options.intent ?? "sync";
+  const attempt = options.attempt ?? 0;
   if (accessStore.isDemo) {
     syncStatus.setState("local");
     browserLog.info("sync", "Skip sync: demo mode");
@@ -440,16 +484,30 @@ async function pushToCloud(attempt = 0): Promise<boolean> {
   syncInFlight = true;
   try {
     syncStatus.setState("syncing");
-    browserLog.info("sync", "Sending cloud sync payload");
-    const result = await backendFetch<{ persisted?: boolean }>(syncEndpoint, {
+    browserLog.info("sync", "Sending cloud sync payload", { intent });
+    const result = await backendFetch<SyncPushResult>(syncEndpoint, {
       method: "POST",
       ...getBackendFetchOptions(),
       body: {
         userId: syncUserId.value,
         ...workspace,
+        intent,
       },
     });
     if (result && result.persisted === false) {
+      if (result.reason === "blocked-empty-overwrite" && result.state) {
+        const workspaceAfterRestore = buildCloudWorkspaceSnapshot();
+        if (
+          workspaceFingerprint(workspaceAfterRestore) !==
+          workspaceFingerprint(workspace)
+        ) {
+          if (restoreCloudStateAfterBlock(result.state)) {
+            syncBackoffUntil = 0;
+            syncStatus.setState("synced");
+            return true;
+          }
+        }
+      }
       throw new Error("Sync not persisted");
     }
     lastSyncedFingerprint = fingerprint;
@@ -462,7 +520,7 @@ async function pushToCloud(attempt = 0): Promise<boolean> {
       browserLog.warn("sync", "Cloud sync retrying once");
       await new Promise((resolve) => setTimeout(resolve, 1200));
       syncInFlight = false;
-      return pushToCloud(attempt + 1);
+      return pushToCloud({ intent, attempt: attempt + 1 });
     }
     syncBackoffUntil = Date.now() + (navigator.onLine ? 30_000 : 5_000);
     syncStatus.setState(navigator.onLine ? "error" : "offline");
