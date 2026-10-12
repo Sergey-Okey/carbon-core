@@ -100,7 +100,12 @@ sudo -u "$APP_USER" bash -lc "
   export NODE_OPTIONS=\"\${NODE_OPTIONS:---max-old-space-size=${NODE_HEAP_MB}}\"
   export NUXT_PUBLIC_WEB_APP_URL=\"\${NUXT_PUBLIC_WEB_APP_URL:-https://cof-board.com}\"
   echo \"NODE_OPTIONS=\$NODE_OPTIONS\"
-  npm ci
+  # Лок и сервер могут стоять на разных мажорных версиях npm: тогда ci ругается
+  # на платформенные optional-пакеты. Ставим строго по локу, иначе достраиваем.
+  if ! npm ci --no-audit --no-fund; then
+    echo 'npm ci failed (lock written by another npm version) — falling back to npm install'
+    npm install --no-audit --no-fund
+  fi
   npm run build
   cd .output/server
   npm install --omit=dev --no-audit --no-fund
