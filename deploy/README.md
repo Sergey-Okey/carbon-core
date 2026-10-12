@@ -217,12 +217,26 @@ sudo fail2ban-client status cof-board
 отдавала 962 КиБ несжатого кода. Симптом — Performance 26/100 на мобильном
 профиле Lighthouse при живом `gzip on;` в server-блоке.
 
-Известное расхождение на 2026-10-12: на проде `location ^~ /_nuxt/` отдаёт
-ассеты прямо с диска (`alias /var/www/cof-board/app/.output/public/_nuxt/`),
-а в файле из репозитория тот же путь идёт через `proxy_pass` на Node. Правка
-сделана на сервере вручную и в репозиторий не переносилась — при следующей
-установке конфига из репозитория поведение изменится. Решить отдельно: либо
-перенести отдачу с диска в файл, либо убрать её с сервера.
+Известное расхождение закрыто 2026-10-12: раньше на проде `location ^~ /_nuxt/`
+отдавал ассеты прямо с диска (`alias`), а в файле из репозитория тот же путь шёл
+через `proxy_pass` на Node. Теперь вариант с диска зафиксирован в репозитории
+вместе с сжатием, лимитами и security-сниппетом, и конфиг из репозитория
+установлен на сервер целиком: `cof-board.com.conf`, `conf.d/cof-limits.conf`,
+`conf.d/cof-cloudflare-realip.conf`, `snippets/cof-security-headers.conf`.
+
+Порядок установки — с бэкапом и проверкой синтаксиса, без reload при ошибке:
+
+```bash
+sudo cp -a /etc/nginx/sites-available/cof-board.com /root/nginx-backup-$(date +%F)/
+sudo install -m 644 cof-board.com.conf /etc/nginx/sites-available/cof-board.com
+sudo install -m 644 conf.d/*.conf /etc/nginx/conf.d/
+sudo install -m 644 snippets/*.conf /etc/nginx/snippets/
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+После установки в консоли браузера не должно быть CSP-нарушений. Проверено:
+`frame-src` обязан включать `https://mc.yandex.ru` — счётчик Метрики поднимает
+свой iframe, и без него политика режет его молча.
 
 И открой доску в двух вкладках: SSE должен жить дольше 90 секунд. Если стрим рвётся —
 смотри `proxy_read_timeout` в `location ^~ /api/boards/`, там стоит час.
