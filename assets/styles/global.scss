@@ -280,6 +280,22 @@ html.is-roadmap #__nuxt {
   block-size: auto;
 }
 
+/* Витрина компонентов — тоже страница-документ: скролл живёт на документе. */
+html.is-gallery,
+html.is-gallery body {
+  overflow-x: clip;
+  overflow-y: auto;
+  overscroll-behavior-y: auto;
+  block-size: auto;
+  min-block-size: 100%;
+}
+
+html.is-gallery #__nuxt {
+  overflow: visible;
+  min-height: 100%;
+  block-size: auto;
+}
+
 html.compact-ui {
   --border-radius-lg: var(--space-3);
 }

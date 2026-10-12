@@ -158,17 +158,17 @@
           <h3 class="gallery__card-title">AppSwitch</h3>
           <p class="gallery__note">Включён, выключен и недоступен.</p>
           <div class="gallery__stage">
-            <div class="gallery__row">
+            <div class="gallery__field-row">
+              <span class="gallery__state">Включён</span>
               <AppSwitch v-model="switchOn" aria-label="Показывать привычки" />
-              <span class="gallery__state">включён</span>
             </div>
-            <div class="gallery__row">
+            <div class="gallery__field-row">
+              <span class="gallery__state">Выключен</span>
               <AppSwitch v-model="switchOff" aria-label="Показывать архив" />
-              <span class="gallery__state">выключен</span>
             </div>
-            <div class="gallery__row">
+            <div class="gallery__field-row">
+              <span class="gallery__state">Недоступен</span>
               <AppSwitch v-model="switchDisabled" disabled aria-label="Синхронизация недоступна" />
-              <span class="gallery__state">недоступен</span>
             </div>
           </div>
         </GlassCard>
@@ -184,27 +184,29 @@
           </div>
         </GlassCard>
 
-        <GlassCard class="gallery__card">
+        <GlassCard class="gallery__card gallery__card--wide">
           <h3 class="gallery__card-title">AppInput</h3>
           <p class="gallery__note">
             Обычное, малое, недоступное, ошибочное и многострочное поле.
           </p>
           <div class="gallery__stage">
-            <AppFormField label="Обычное" for-id="gallery-input-plain">
-              <AppInput id="gallery-input-plain" v-model="inputPlain" placeholder="Например, разобрать бэклог" />
-            </AppFormField>
-            <AppFormField label="Малое" for-id="gallery-input-small">
-              <AppInput id="gallery-input-small" v-model="inputSmall" size="sm" />
-            </AppFormField>
-            <AppFormField label="Недоступное" for-id="gallery-input-disabled">
-              <AppInput id="gallery-input-disabled" v-model="inputDisabled" disabled />
-            </AppFormField>
-            <AppFormField label="Ошибочное" for-id="gallery-input-invalid" error="Слишком длинное название">
-              <AppInput id="gallery-input-invalid" v-model="inputInvalid" invalid />
-            </AppFormField>
-            <AppFormField label="Многострочное" for-id="gallery-input-multiline">
-              <AppInput id="gallery-input-multiline" v-model="inputMultiline" multiline :rows="3" />
-            </AppFormField>
+            <div class="gallery__items">
+              <AppFormField label="Обычное" for-id="gallery-input-plain">
+                <AppInput id="gallery-input-plain" v-model="inputPlain" placeholder="Например, разобрать бэклог" />
+              </AppFormField>
+              <AppFormField label="Малое" for-id="gallery-input-small">
+                <AppInput id="gallery-input-small" v-model="inputSmall" size="sm" />
+              </AppFormField>
+              <AppFormField label="Недоступное" for-id="gallery-input-disabled">
+                <AppInput id="gallery-input-disabled" v-model="inputDisabled" disabled />
+              </AppFormField>
+              <AppFormField label="Ошибочное" for-id="gallery-input-invalid" error="Слишком длинное название">
+                <AppInput id="gallery-input-invalid" v-model="inputInvalid" invalid />
+              </AppFormField>
+              <AppFormField label="Многострочное" for-id="gallery-input-multiline">
+                <AppInput id="gallery-input-multiline" v-model="inputMultiline" multiline :rows="3" />
+              </AppFormField>
+            </div>
           </div>
         </GlassCard>
 
@@ -221,12 +223,16 @@
           </div>
         </GlassCard>
 
-        <GlassCard class="gallery__card">
+        <GlassCard class="gallery__card gallery__card--wide">
           <h3 class="gallery__card-title">ThemeToggleButton</h3>
           <p class="gallery__note">
-            Живой переключатель темы стоит в шапке витрины: подпись рядом
-            показывает текущее значение, вся страница переключается вместе с ним.
+            Переключатель темы: тот же, что в шапке витрины. Подпись рядом
+            показывает текущее значение, страница переключается вместе с ним.
           </p>
+          <div class="gallery__stage gallery__row">
+            <ThemeToggleButton />
+            <span class="gallery__state">{{ themeLabel }}</span>
+          </div>
         </GlassCard>
       </div>
     </section>
@@ -293,33 +299,35 @@
           </div>
         </GlassCard>
 
-        <GlassCard class="gallery__card">
+        <GlassCard class="gallery__card gallery__card--wide">
           <h3 class="gallery__card-title">AppSelect</h3>
           <p class="gallery__note">
             Обычный, недоступный и с ошибкой. Меню открывается по клику.
           </p>
           <div class="gallery__stage">
-            <AppFormField label="Раздел" for-id="gallery-select-plain">
-              <AppSelect id="gallery-select-plain" v-model="selectValue" :options="selectOptions" />
-            </AppFormField>
-            <AppFormField label="Раздел" for-id="gallery-select-empty">
-              <AppSelect
-                id="gallery-select-empty"
-                v-model="selectEmpty"
-                :options="selectOptions"
-                placeholder="Ничего не выбрано"
-              />
-            </AppFormField>
-            <AppFormField label="Раздел" for-id="gallery-select-disabled">
-              <AppSelect id="gallery-select-disabled" v-model="selectValue" :options="selectOptions" disabled />
-            </AppFormField>
-            <AppFormField
-              label="Раздел"
-              for-id="gallery-select-error"
-              error="Выберите раздел из списка"
-            >
-              <AppSelect id="gallery-select-error" v-model="selectEmpty" :options="selectOptions" />
-            </AppFormField>
+            <div class="gallery__items">
+              <AppFormField label="Раздел" for-id="gallery-select-plain">
+                <AppSelect id="gallery-select-plain" v-model="selectValue" :options="selectOptions" />
+              </AppFormField>
+              <AppFormField label="Раздел" for-id="gallery-select-empty">
+                <AppSelect
+                  id="gallery-select-empty"
+                  v-model="selectEmpty"
+                  :options="selectOptions"
+                  placeholder="Ничего не выбрано"
+                />
+              </AppFormField>
+              <AppFormField label="Раздел" for-id="gallery-select-disabled">
+                <AppSelect id="gallery-select-disabled" v-model="selectValue" :options="selectOptions" disabled />
+              </AppFormField>
+              <AppFormField
+                label="Раздел"
+                for-id="gallery-select-error"
+                error="Выберите раздел из списка"
+              >
+                <AppSelect id="gallery-select-error" v-model="selectEmpty" :options="selectOptions" />
+              </AppFormField>
+            </div>
           </div>
         </GlassCard>
 
@@ -351,21 +359,23 @@
           </div>
         </GlassCard>
 
-        <GlassCard class="gallery__card">
+        <GlassCard class="gallery__card gallery__card--wide">
           <h3 class="gallery__card-title">AppDatePicker и AppTimePicker</h3>
           <p class="gallery__note">
             Пустое и заполненное значение, календарь и список времени
             открываются по клику.
           </p>
           <div class="gallery__stage">
-            <AppFormField label="Дата">
-              <AppDatePicker v-model="dateEmpty" placeholder="Дата не выбрана" />
-            </AppFormField>
-            <AppFormField label="Дата">
-              <AppDatePicker v-model="dateValue" />
-            </AppFormField>
-            <AppTimePicker id="gallery-time-empty" v-model="timeEmpty" label="Время не выбрано" />
-            <AppTimePicker id="gallery-time-fill" v-model="timeValue" label="Время напоминания" />
+            <div class="gallery__items">
+              <AppFormField label="Дата">
+                <AppDatePicker v-model="dateEmpty" placeholder="Дата не выбрана" />
+              </AppFormField>
+              <AppFormField label="Дата">
+                <AppDatePicker v-model="dateValue" />
+              </AppFormField>
+              <AppTimePicker id="gallery-time-empty" v-model="timeEmpty" label="Время не выбрано" />
+              <AppTimePicker id="gallery-time-fill" v-model="timeValue" label="Время напоминания" />
+            </div>
           </div>
         </GlassCard>
 
@@ -515,6 +525,18 @@ useSeoMeta({
 // служебная витрина не читает пользовательские сторы.
 const settingsStore = useSettingsStore()
 
+// Витрина — страница-документ: приложение держит скролл в своём layout,
+// поэтому документу разрешаем скроллить явно (правила в global.scss).
+onMounted(() => {
+  document.documentElement.classList.add('is-gallery')
+  document.body.classList.add('is-gallery')
+})
+
+onBeforeUnmount(() => {
+  document.documentElement.classList.remove('is-gallery')
+  document.body.classList.remove('is-gallery')
+})
+
 const themeLabel = computed(() =>
   settingsStore.theme === 'dark' ? 'Тёмная тема' : 'Светлая тема'
 )
@@ -662,7 +684,7 @@ const iconEmpty = ref('')
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1);
-  margin-block-end: var(--space-8);
+  margin-block-end: var(--space-6);
   @include surface-panel;
   @include nest-shell(var(--radius-full), var(--space-1));
 }
@@ -698,7 +720,7 @@ const iconEmpty = ref('')
 }
 
 .gallery__section {
-  margin-block-start: var(--space-12);
+  margin-block-start: var(--space-10);
 }
 
 .gallery__section-head {
@@ -729,6 +751,7 @@ const iconEmpty = ref('')
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
   gap: var(--panel-gap);
   align-items: start;
+  align-content: start;
 }
 
 .gallery__card {
@@ -779,6 +802,24 @@ const iconEmpty = ref('')
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+/* Варианты одного контрола рядом: карточка ниже, строки ровнее. */
+.gallery__items {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: var(--space-3);
+  align-items: start;
+  min-width: 0;
+}
+
+/* Строка настройки: подпись слева, переключатель справа — как в настройках. */
+.gallery__field-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: var(--space-3);
   min-width: 0;
 }
