@@ -1,9 +1,12 @@
 // @ts-check
-import withNuxt from './.nuxt/eslint.config.mjs'
+import { createConfigForNuxt } from '@nuxt/eslint-config/flat'
 import vueA11y from 'eslint-plugin-vuejs-accessibility'
 
 /**
- * Линт проекта: правила Vue, TypeScript и доступности поверх конфига Nuxt.
+ * Линт проекта: правила Vue, TypeScript и доступности.
+ *
+ * Конфиг берём напрямую из @nuxt/eslint-config, без модуля Nuxt: прод ставит
+ * зависимости без dev, и модуль в nuxt.config ронял бы сборку на сервере.
  *
  * Стартуем в мягком режиме: база большая, поэтому долг виден предупреждением,
  * а ошибкой держим только запреты из правил проекта — `v-html` с текстом
@@ -13,7 +16,9 @@ const a11yWarnings = Object.fromEntries(
   Object.keys(vueA11y.configs.recommended.rules).map((rule) => [rule, 'warn'])
 )
 
-export default withNuxt(
+export default createConfigForNuxt({
+  features: { stylistic: false, tooling: false },
+}).append(
   {
     ignores: [
       '.kilo/**',
