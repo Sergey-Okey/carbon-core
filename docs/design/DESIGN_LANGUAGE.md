@@ -28,7 +28,7 @@
   `AppFormField`, `variant="eyebrow"` у `AppBadge`, `kicker` у `AppModal`.
 - **Табличные числа.** Всё, что считает и обновляется: `font-variant-numeric: tabular-nums`
   (виджеты аналитики, `TaskCard`, `FocusPanel`, `AppTimePicker`).
-- **Один индикатор загрузки.** Везде `AppSpinner`, на кнопках — кубик (`shape="cube"`).
+- **Один индикатор загрузки.** Везде `AppSpinner`, на кнопках — кружок по кругу (`shape="circle"`).
 
 ## 2. Токены
 
@@ -229,8 +229,8 @@ transition:
 | --- | --- | --- |
 | `GlassCard` | любая карточка-поверхность | `variant: glass \| frosted \| surface` (по умолчанию `glass`), `noPadding` — когда паддинг задаёт содержимое |
 | `PublicInfoPage` | страницы-документы (`terms`, `privacy`, `roadmap`, `support`) | пропсы `eyebrow`, `title`, `lead` + слот |
-| `AppLaunchScreen` | стартовый экран приложения | `AppSpinner` кубик, `role="status"`, `aria-live="polite"` |
-| `PageLoadingOverlay` | переход между маршрутами | `AppSpinner` кубик, `role="status"` |
+| `AppLaunchScreen` | стартовый экран приложения | `AppSpinner` (кружок по кругу), `role="status"`, `aria-live="polite"` |
+| `PageLoadingOverlay` | переход между маршрутами | `AppSpinner` (кружок по кругу), `role="status"` |
 | `ToastContainer` | очередь уведомлений | данные из `useNotification()`, `role="status"` |
 | `CustomCursor` | свой курсор приложения | состояния через `data-cursor`: `default`, `pointer`, `text`, `grab`, `grabbing`, `precision`, `disabled` |
 | `TheNavbar` | навигация: слева остров, на доске — док снизу | классы `is-dock-nav`, `is-dock-composer` |
@@ -245,12 +245,12 @@ transition:
 
 | Компонент | Когда | Пропсы и состояния |
 | --- | --- | --- |
-| `AppButton` | любое действие | `variant: primary \| secondary \| danger \| ghost \| link`, `size: sm \| md`, `type`, `iconOnly`, `disabled`, `loading`, `spinner` (по умолчанию `cube`) |
+| `AppButton` | любое действие | `variant: primary \| secondary \| danger \| ghost \| link`, `size: sm \| md`, `type`, `iconOnly`, `disabled`, `loading`, `spinner` (по умолчанию `circle`) |
 | `AppBadge` | статус, категория, надзаголовок | `variant: neutral \| accent \| success \| warning \| error \| eyebrow`, `size: sm \| md` |
 | `AppInput` | текстовое поле | `modelValue`, `type`, `size`, `multiline`, `rows`, `invalid`, `disabled`, `maxlength`, `autocomplete`, `inputmode` |
 | `AppCheckbox` | выбор одного пункта | `modelValue`, `label`, `disabled`, `invalid`, `size` |
 | `AppSwitch` | мгновенное вкл/выкл | `modelValue`, `ariaLabel`, `disabled`, `size` |
-| `AppSpinner` | загрузка | `size: sm \| md`, `shape: circle \| cube` (в продукте — `cube`), `label` |
+| `AppSpinner` | загрузка | `size: sm \| md`, `shape: circle \| cube` (в продукте — `circle`), `label` |
 | `ThemeToggleButton` | переключение темы | читает `settingsStore`, имя кнопки меняется по теме |
 
 ### Формы — `components/ui/forms/`
@@ -344,8 +344,8 @@ transition:
 (внутри — `TaskList` с `TaskCard`), ниже `TasksBoardIsland`, а создание и правка
 открываются модалкой `TaskForm` (`@add`/`@edit` из секций или кнопка «плюс»).
 Главное действие — создать задачу. Состояния: пусто — `EmptyState` («Задач пока
-нет»), у секций свои подписи («Завершённых задач пока нет.»), загрузка — кубик
-в кнопке.
+нет»), у секций свои подписи («Завершённых задач пока нет.»), загрузка — кружок
+по кругу в кнопке.
 
 ### Фокус
 
@@ -363,7 +363,7 @@ transition:
 «Системные» (`AppColorPicker`) и «Свои» (`AppCustomColorPicker`), дальше секции
 настроек и `TagManager`. Главное действие — переключить тему или акцент, они
 применяются сразу. Состояния: своих цветов нет — подсказка в пикере, сохранение —
-кнопка с кубиком. Режимы фона (`appBackgroundMode: default | glass | image` и
+кнопка с кружком по кругу. Режимы фона (`appBackgroundMode: default | glass | image` и
 `backgroundIntensity: soft | normal | contrast`) — это поля стора, они применяются
 как `html[data-background-mode]`; отдельного контрола в интерфейсе пока нет.
 
@@ -389,7 +389,7 @@ transition:
     «Нет задач», теги — «Нет тегов», привычки — «Нет привычек»;
   - пустой день в фокусе — подсказка «Выберите режим, задайте минуты и нажмите
     «Старт». Счётчик дня сохранится сам.».
-- **Загрузка** — `AppSpinner` (в кнопках кубик, размер кнопки не меняется).
+- **Загрузка** — `AppSpinner` (в кнопках кружок по кругу, размер кнопки не меняется).
   `Skeleton` есть как компонент, но пока не подключён ни на одном экране.
 - **Ошибка** — причина и действие, не «что-то пошло не так»: текст с `role="alert"`
   рядом с полем (`.form-error` в `ProfilePanel`, `.error-text` в `AuthPanel`),
@@ -438,7 +438,7 @@ transition:
 - Вторая chart-библиотека рядом с уже выбранной; смешивать Phosphor и Lucide
   на одном экране.
 - Два равных акцента на экране: главное действие одно.
-- Второй индикатор загрузки: он один — `AppSpinner`, на кнопках `shape="cube"`.
+- Второй индикатор загрузки: он один — `AppSpinner`, на кнопках `shape="circle"`.
 - Паддинг `GlassCard` плюс собственный паддинг внутри; если карточка задаёт
   `--node-pad`, ставь `no-padding`.
 

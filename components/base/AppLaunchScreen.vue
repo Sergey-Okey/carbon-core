@@ -8,7 +8,7 @@
       aria-label="Загрузка"
     >
       <span class="launch-screen__indicator">
-        <AppSpinner shape="cube" size="md" aria-hidden="true" />
+        <AppSpinner shape="circle" size="md" aria-hidden="true" />
       </span>
     </div>
   </Transition>
@@ -55,7 +55,7 @@ onUnmounted(() => {
 .launch-screen .launch-screen__indicator {
   display: inline-flex;
 
-  /* Размер кубика задан внутри AppSpinner (.shape-cube.size-md), поэтому
+  /* Размер кружка задан внутри AppSpinner (.shape-circle.size-md), поэтому
      увеличиваем его селектором специфичнее — экран один, мельчить незачем. */
   :deep(.app-spinner) {
     inline-size: var(--space-16);

@@ -218,7 +218,7 @@ test('app keeps launch animation', async () => {
 
   assert.match(app, /<AppLaunchScreen \/>/)
   assert.match(launch, /<AppSpinner/)
-  assert.match(launch, /shape="cube"/)
+  assert.match(launch, /shape="circle"/)
   assert.doesNotMatch(launch, /DotSphereLoader/)
 })
 

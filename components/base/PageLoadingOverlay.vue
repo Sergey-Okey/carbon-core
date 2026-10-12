@@ -8,7 +8,7 @@
       aria-label="Загрузка страницы"
     >
       <span class="page-loading__indicator">
-        <AppSpinner shape="cube" size="md" aria-hidden="true" />
+        <AppSpinner shape="circle" size="md" aria-hidden="true" />
       </span>
     </div>
   </Transition>
@@ -98,7 +98,7 @@ onUnmounted(() => {
 .page-loading .page-loading__indicator {
   display: inline-flex;
 
-  /* Размер кубика задан внутри AppSpinner (.shape-cube.size-md): на весь экран
+  /* Размер кружка задан внутри AppSpinner (.shape-circle.size-md): на весь экран
      перехода нужен крупнее, поэтому переопределяем селектором специфичнее. */
   :deep(.app-spinner) {
     inline-size: var(--space-14);

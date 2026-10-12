@@ -16,7 +16,7 @@ withDefaults(
   }>(),
   {
     size: 'md',
-    shape: 'cube',
+    shape: 'circle',
     label: 'Загрузка',
   }
 )

@@ -45,7 +45,7 @@ const props = withDefaults(
     iconOnly: false,
     disabled: false,
     loading: false,
-    spinner: 'cube',
+    spinner: 'circle',
   }
 )
 
