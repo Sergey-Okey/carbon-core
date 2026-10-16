@@ -87,11 +87,11 @@ export default defineNuxtPlugin(() => {
       try {
         state.el.releasePointerCapture(event.pointerId)
       } catch {
-        // ignore
+        
       }
     }
     if (state.moved) {
-      // Suppress the click that follows a drag.
+      
       const suppress = (clickEvent: MouseEvent) => {
         clickEvent.preventDefault()
         clickEvent.stopPropagation()
@@ -137,7 +137,7 @@ export default defineNuxtPlugin(() => {
       try {
         active.el.setPointerCapture(event.pointerId)
       } catch {
-        // ignore
+        
       }
     }
 

@@ -1,8 +1,6 @@
 import { onUnmounted, ref, watch, type Ref } from 'vue'
 
-/**
- * Lightweight count-up for KPI numbers. No extra lib.
- */
+
 export function useCountUp(
   source: Ref<number>,
   options: { durationMs?: number; decimals?: number } = {}

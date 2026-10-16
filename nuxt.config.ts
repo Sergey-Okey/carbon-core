@@ -1,9 +1,4 @@
-/**
- * Turnstile needs its own host for the widget script, frame and calls; Yandex
- * Metrika is the only other third party in the app shell. Inline script and style
- * stay allowed because the SPA bootstraps through inline tags — enforce only after
- * checking the report-only traffic (`NUXT_SECURITY_CSP_ENFORCE=1`).
- */
+
 const cspPolicy = [
   "default-src 'self'",
   "base-uri 'self'",
@@ -24,21 +19,7 @@ const cspHeader = process.env.NUXT_SECURITY_CSP_ENFORCE === '1'
   ? 'content-security-policy'
   : 'content-security-policy-report-only'
 
-/**
- * Two runtime modes, one switch.
- *
- * - `production` — всё как всегда: Postgres, sync, аккаунты, общие доски, платежи.
- * - `local` — простой дев-сервер: базы нет, поэтому ничего не ждёт остановленный
- *   Postgres, облачные ручки отвечают 503, приложение живёт на данных устройства.
- *
- * `nuxt dev` даёт `local`, если явно не выставлен COF_LOCAL_DB=1.
- * DATABASE_DISABLED=1 принудительно включает `local` где угодно.
- * Прод (`NODE_ENV=production`) этим не задевается: сборка на VPS выставляет
- * NODE_ENV=production и подхватывает DATABASE_URL из .env.
- *
- * Всё остальное — rate-limit, origin-guard, лимиты тела, CSP, session-guard —
- * работает одинаково в обоих режимах. Режим меняет только облако и базу.
- */
+
 const useLocalDatabase = process.env.COF_LOCAL_DB === '1'
 const runtimeMode: 'local' | 'production' =
   process.env.DATABASE_DISABLED === '1' ||
@@ -50,11 +31,16 @@ export default defineNuxtConfig({
   compatibilityDate: '2026-04-08',
   devtools: { enabled: process.env.NUXT_DEVTOOLS === 'true' },
   telemetry: false,
-  devServer: { host: '0.0.0.0', port: 3000 },
+  devServer: { host: 'localhost', port: 3000 },
   experimental: { appManifest: false, viteEnvironmentApi: true },
   components: [
     { path: '~/components', pathPrefix: false },
   ],
+  vue: {
+    compilerOptions: {
+      isCustomElement: (tag) => tag === 'device-mockup',
+    },
+  },
   modules: ['@pinia/nuxt', '@vueuse/nuxt', '@vueuse/motion', 'v-gsap-nuxt', 'nuxt-lenis'],
   css: ['~/assets/styles/fonts.scss', '~/assets/styles/reset.scss', '~/assets/styles/global.scss'],
   runtimeConfig: {
@@ -112,8 +98,8 @@ export default defineNuxtConfig({
     },
   },
   vite: {
-    // Редакторы и агентные инструменты пишут файлы через временный каталог рядом
-    // с целевым: watcher ловит на нём EBUSY и роняет дев-сервер в перезапуск.
+    
+    
     server: {
       watch: {
         ignored: ['**/*.tmpdir/**', '**/.build-temp/**', '**/test-results/**'],
@@ -163,12 +149,7 @@ export default defineNuxtConfig({
         { name: 'theme-color', content: '#121212' },
       ],
       link: [
-        /**
-         * Метрика — единственный сторонний origin, и грузится она на каждой
-         * странице. Подсказку ставим в статичный HTML: тег tag.js появляется
-         * только после гидрации, так что соединение успевает прогреться.
-         * Без `crossorigin`: tag.js и хит-запросы идут без CORS.
-         */
+        
         { rel: 'preconnect', href: 'https://mc.yandex.ru' },
         { rel: 'dns-prefetch', href: 'https://mc.yandex.ru' },
         { rel: 'icon', type: 'image/x-icon', href: '/app.ico' },

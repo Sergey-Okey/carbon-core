@@ -131,11 +131,7 @@ function overlapAmount(aStart: number, aSize: number, bStart: number, bSize: num
   return Math.min(aStart + aSize + gap, bStart + bSize + gap) - Math.max(aStart, bStart)
 }
 
-/**
- * Separate gaps per axis keep a calm cross-axis rhythm (nodeSep) while the rank
- * axis owns the larger edge gap (rankGap). A single shared gap inflates the
- * within-column spacing to the rank distance and breaks the timeline rhythm.
- */
+
 function resolveNodeOverlaps(
   nodeIds: string[],
   byId: Map<string, Node>,
@@ -207,10 +203,7 @@ function flowFromDirection(direction: LayoutDirection): HandleSide {
   return direction === 'TB' ? 'bottom' : 'right'
 }
 
-/**
- * Dagre layered layout (library default for Vue Flow graphs).
- * Per-branch graphs keep boards tidy; edges stay bezier via handle sync.
- */
+
 function layoutSingleNetwork(
   network: Network,
   byId: Map<string, Node>,
@@ -230,9 +223,9 @@ function layoutSingleNetwork(
 
   const sample = getNodeSize(branchNode)
   const crossGap = Math.max(28, nodeSep + 16)
-  // Rank gap owns horizontal air: never below ~0.3 of a card width, the edge gap,
-  // or twice the cross-axis step, so edges stay readable and columns breathe.
-  // +16 keeps ~10–20px more air between milestones than the previous floor.
+  
+  
+  
   const rankGap = Math.max(64, edgeGap + 16, Math.round(sample.width * 0.32), crossGap * 2)
 
   const graph = new dagre.graphlib.Graph()
@@ -380,7 +373,7 @@ export function useAutoLayout() {
       (edge) => edge.source !== edge.target && byId.has(edge.source) && byId.has(edge.target)
     )
 
-    // Store original positions of preserved nodes
+    
     const preservedPositions = new Map<string, { x: number; y: number }>()
     preserveNodes.forEach((id) => {
       const node = byId.get(id)
@@ -403,7 +396,7 @@ export function useAutoLayout() {
       options.packMode
     )
 
-    // Restore preserved node positions
+    
     preservedPositions.forEach((pos, id) => {
       const node = byId.get(id)
       if (node) node.position = pos

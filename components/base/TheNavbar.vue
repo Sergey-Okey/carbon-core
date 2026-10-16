@@ -65,7 +65,7 @@ function onNavWheel(event: WheelEvent) {
   const el = navEl.value
   if (!el || isMobile.value) return
   if (el.scrollHeight <= el.clientHeight + 1) return
-  // Keep wheel inside the icon rail when it can scroll.
+  
   el.scrollTop += event.deltaY
   event.preventDefault()
 }

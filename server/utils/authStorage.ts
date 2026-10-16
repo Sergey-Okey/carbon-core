@@ -3,7 +3,7 @@ import { getDatabase } from './database'
 import type { OAuthProfile } from './oauth'
 
 export type AccountProfile = OAuthProfile & {
-  /** Digit-only public handle shown in profile / friends search. */
+  
   code: string
   bio: string
   createdAt: string
@@ -76,8 +76,8 @@ async function ensureUsersTable(sql: NonNullable<ReturnType<typeof getDatabase>>
   await sql`ALTER TABLE cof_users ADD COLUMN IF NOT EXISTS terms_version TEXT`
   await sql`ALTER TABLE cof_users ADD COLUMN IF NOT EXISTS email_verified_at TIMESTAMPTZ`
   await sql`ALTER TABLE cof_users ADD COLUMN IF NOT EXISTS public_code TEXT`
-  // Счётчик живых сессий: смена пароля и «выйти на всех устройствах» увеличивают его,
-  // после чего все ранее выданные куки перестают проходить проверку.
+  
+  
   await sql`ALTER TABLE cof_users ADD COLUMN IF NOT EXISTS session_version INTEGER NOT NULL DEFAULT 0`
   await sql`
     CREATE UNIQUE INDEX IF NOT EXISTS cof_users_provider_identity
@@ -349,10 +349,7 @@ export async function resetAccountPassword(token: string, password: string) {
   `
 }
 
-/**
- * Текущая версия сессий аккаунта. `null` означает, что пользователя больше нет —
- * значит, все его куки недействительны.
- */
+
 export async function getAccountSessionVersion(userId: string) {
   const sql = getDatabase()
   if (!sql) return null
@@ -367,7 +364,7 @@ export async function getAccountSessionVersion(userId: string) {
   return Number(row.session_version || 0)
 }
 
-/** Гасит все выданные ранее куки аккаунта: смена пароля, «выйти на всех устройствах». */
+
 export async function bumpAccountSessionVersion(userId: string) {
   const sql = getDatabase()
   if (!sql) {
@@ -423,7 +420,7 @@ export async function upsertOAuthAccount(profile: OAuthProfile, termsVersion = '
     return { user: mapAccount(await ensureUserPublicCode(sql, rows[0] as Record<string, unknown>)), created: false }
   }
 
-  // Same email already registered (e.g. local password account) — sign into it instead of failing UNIQUE(email).
+  
   const byEmail = await sql`
     SELECT id FROM cof_users WHERE email = ${email} LIMIT 1
   `
@@ -566,7 +563,7 @@ async function ensureUserPublicCode(
   row: Record<string, unknown>
 ) {
   const existing = String(row.public_code || '').trim()
-  // Keep short digit codes; refresh legacy long ones (e.g. 16-digit).
+  
   if (/^\d{6,10}$/.test(existing)) return row
   const id = String(row.id)
   const code = /^\d{6,10}$/.test(id)
@@ -617,7 +614,7 @@ async function rewriteUserReferences(
   }
 }
 
-/** Rewrite legacy `local:hex` primary keys to digit-only ids once. */
+
 async function resolveLegacyLocalUserId(
   sql: NonNullable<ReturnType<typeof getDatabase>>,
   id: string
@@ -637,7 +634,7 @@ async function resolveLegacyLocalUserId(
   const email = String(row.email)
   const parkedEmail = `${email}.__mig__.${Date.now()}`
 
-  // Park email so the new row can keep the real address (UNIQUE).
+  
   await sql`UPDATE cof_users SET email = ${parkedEmail}, updated_at = NOW() WHERE id = ${id}`
   await sql`
     INSERT INTO cof_users (

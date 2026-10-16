@@ -50,7 +50,7 @@
   color: var(--color-text-primary);
 }
 
-/* Paints the home-indicator / keyboard gap under a bottom island (browser chrome is white). */
+
 @mixin keyboard-gap-fill {
   &::after {
     position: absolute;
@@ -82,7 +82,7 @@
   border-radius: var(--radius-nested);
 }
 
-/// Bottom board island (nav + composer): one shell, concentric inner controls.
+
 @mixin island-shell {
   @include nest-shell(var(--radius-full), var(--island-pad-block));
   box-sizing: border-box;
@@ -148,7 +148,7 @@
   }
 }
 
-/// Outer shell for collapsible sections (stats, filters, habits).
+
 @mixin collapse-panel($pad: var(--space-2)) {
   @include surface-panel;
   @include nest-shell(var(--radius-lg), $pad);
@@ -165,7 +165,7 @@
   padding: var(--nest-pad);
 }
 
-/// Inner nested toggle row inside a collapse-panel.
+
 @mixin collapse-toggle {
   display: flex;
   align-items: center;
@@ -263,7 +263,7 @@
   line-height: var(--body-leading);
 }
 
-/// Header row for in-page cards and tiles (settings, profile).
+
 @mixin card-head {
   display: flex;
   align-items: baseline;
@@ -280,8 +280,8 @@
   }
 }
 
-/// Shared header row for overlay plates: agent chat, notifications, modals, sheets.
-/// Title block on the left (`h2`/`h3` plus optional `.panel-head-note`), actions on the right.
+
+
 @mixin panel-head {
   box-sizing: border-box;
   display: grid;

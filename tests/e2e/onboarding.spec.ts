@@ -1,49 +1,80 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 
-/**
- * Смоук публичного лендинга: он один индексируется и первым встречает людей,
- * поэтому проверяем три ширины, интерактив сцен и отсутствие грубых
- * нарушений доступности.
- */
+
 test.describe('онбординг', () => {
-  test('первый экран несёт главный заголовок и оба действия', async ({ page }) => {
+  test('лендинг открывается отдельно от оболочки приложения', async ({ page }) => {
     await page.goto('/onboarding')
 
-    await expect(page.getByRole('heading', { level: 1 })).toContainText('Соберите жизнь как доску')
-    await expect(page.getByRole('button', { name: 'Создать аккаунт' }).first()).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Посмотреть демо' }).first()).toBeVisible()
+    await expect(page).toHaveURL(/\/onboarding$/)
+    await expect(page.locator('.cof-page')).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Хватит копить задачи')
+    await expect(page.locator('.nav')).toBeVisible()
+    await expect(page.locator('.layout')).toHaveCount(0)
+    await expect(page.locator('.nav-island')).toHaveCount(0)
+    await expect(page.locator('.theme-toggle-button')).toHaveCount(0)
+    await expect(page.locator('#reviews, #pricing')).toHaveCount(0)
+    await expect(page.locator('footer a')).toHaveCount(0)
   })
 
-  test('сцены доски, аналитики и агента доезжают до экрана', async ({ page }) => {
+  test('колесо мыши прокручивает страницу на desktop', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'Колесо мыши проверяется в desktop-проекте')
     await page.goto('/onboarding')
 
-    for (const selector of ['#scene-board', '#scene-analytics', '#scene-agent', '#scene-focus']) {
+    await expect(page.locator('html')).toHaveClass(/is-onboarding/)
+    await expect(page.locator('html')).toHaveClass(/launch-ready/)
+    await expect(page.locator('.launch-screen')).toHaveCount(0)
+    await expect(page.locator('.page-loading')).toHaveCount(0)
+
+    const scrollBefore = await page.evaluate(() => window.scrollY)
+    await page.mouse.move(700, 500)
+    await page.mouse.wheel(0, 700)
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(scrollBefore)
+  })
+
+  test('закрытие drawer снимает блокировку прокрутки', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'mobile', 'Проверка мобильного drawer')
+    await page.goto('/onboarding')
+
+    await page.getByRole('button', { name: 'Меню' }).click()
+    await expect(page.locator('body')).toHaveClass(/is-locked/)
+    await page.keyboard.press('Escape')
+    await expect(page.locator('body')).not.toHaveClass(/is-locked/)
+  })
+
+  test('основные секции лендинга доступны при прокрутке', async ({ page }) => {
+    await page.goto('/onboarding')
+
+    for (const selector of ['#problem', '#how', '#agent', '#apps', '#stats', '#features', '#faq', '#cta']) {
       await page.locator(selector).scrollIntoViewIfNeeded()
-      await expect(page.locator(`${selector} .scene-title, ${selector} h2`).first()).toBeVisible()
+      await expect(page.locator(`${selector} h2`).first()).toBeVisible()
     }
   })
 
-  test('таймер фокуса тикает по нажатию Старт', async ({ page }) => {
+  test('кнопка «Посмотреть демо» открывает деморежим', async ({ page }) => {
     await page.goto('/onboarding')
-    await page.locator('#scene-focus').scrollIntoViewIfNeeded()
+    await expect(page.locator('html')).toHaveClass(/launch-ready/)
+    await expect(page.locator('.launch-screen')).toHaveCount(0)
 
-    const time = page.locator('.timer-center strong')
-    const initial = await time.textContent()
+    await page.getByRole('button', { name: 'Посмотреть демо' }).first().click()
 
-    await page.getByRole('button', { name: 'Старт' }).click()
-    await expect
-      .poll(async () => time.textContent(), { timeout: 5_000 })
-      .not.toBe(initial)
+    await expect(page).toHaveURL(/\/$/)
+    await expect(page.locator('.layout')).toBeVisible()
+    await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('carbon-access') || '{}').mode))
+      .toBe('demo')
   })
 
-  test('свой цвет выбирается в колор-пикере', async ({ page }) => {
+  test('переключатель платформ поддерживает клавиатуру', async ({ page }) => {
     await page.goto('/onboarding')
-    await page.locator('#scene-tasks').scrollIntoViewIfNeeded()
 
-    const swatches = page.locator('#scene-tasks .swatch')
-    await swatches.nth(1).click()
-    await expect(swatches.nth(1)).toHaveClass(/active/)
+    const webOption = page.getByRole('radio', { name: 'Web-приложение' })
+    const mobileOption = page.getByRole('radio', { name: 'Мобильное приложение' })
+    await webOption.focus()
+    await page.keyboard.press('ArrowRight')
+
+    await expect(mobileOption).toHaveAttribute('aria-checked', 'true')
+    await expect(mobileOption).toBeFocused()
+    await expect(page.locator('#panel-mobile')).toBeVisible()
   })
 
   test('нет грубых нарушений доступности на первом экране', async ({ page }) => {
@@ -58,46 +89,36 @@ test.describe('онбординг', () => {
     )
 
     expect(
-      blocking.map((violation) => `${violation.id}: ${violation.nodes.length}`),
+      blocking.flatMap((violation) =>
+        violation.nodes.map((node) => `${violation.id}: ${node.target.join(', ')} ${node.failureSummary || ''}`)
+      ),
       'грубые нарушения a11y'
     ).toEqual([])
   })
 
   test('страница не разъезжается по горизонтали', async ({ page }) => {
     await page.goto('/onboarding')
-    await page.locator('#scene-final').scrollIntoViewIfNeeded()
 
     const overflow = await page.evaluate(() => {
-      const container = document.querySelector('.scroll-container')
-      if (!container) return 0
-      return container.scrollWidth - container.clientWidth
+      return document.documentElement.scrollWidth - document.documentElement.clientWidth
     })
 
     expect(overflow).toBeLessThanOrEqual(1)
   })
 
-  test('страница рендерится без ошибок Vue', async ({ page }) => {
-    // Ловит то, что не видят typecheck и линтеры: неразрешённый компонент
-    // обрывает рендер сцены, и полстраницы просто исчезает.
-    const problems: string[] = []
-    const ignorable = /yandex|Content Security Policy|net::ERR|Failed to load resource/i
-
-    page.on('console', (msg) => {
-      const text = msg.text()
-      if (ignorable.test(text)) return
-      if (msg.type() === 'error' || text.includes('Failed to resolve component')) {
-        problems.push(text.slice(0, 200))
-      }
+  test('главная страница сохраняет оболочку приложения', async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem('carbon-access', JSON.stringify({
+        mode: 'demo',
+        activatedAt: new Date().toISOString(),
+        expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+      }))
     })
-    page.on('pageerror', (error) => problems.push(String(error).slice(0, 200)))
 
-    await page.goto('/onboarding')
-    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
-    for (const selector of ['#scene-board', '#scene-analytics', '#scene-final']) {
-      await page.locator(selector).scrollIntoViewIfNeeded()
-      await page.waitForTimeout(200)
-    }
+    await page.goto('/')
 
-    expect(problems).toEqual([])
+    await expect(page.locator('.layout')).toBeVisible()
+    await expect(page.locator('.dashboard')).toBeVisible()
+    await expect(page.locator('.nav-island')).toBeVisible()
   })
 })

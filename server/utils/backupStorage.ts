@@ -64,11 +64,7 @@ function countList(value: unknown): number {
   return Array.isArray(value) ? value.length : 0
 }
 
-/**
- * Полнота копии: сколько задач и веток она несёт. Верхнеуровневый `branches` —
- * зеркало активной доски, поэтому при непустых boards считаем только их, иначе
- * одна и та же доска посчиталась бы дважды.
- */
+
 export function workspaceSize(workspace: WorkspaceSnapshot): { tasks: number; branches: number } {
   const tasksSlice = workspace.tasks
   const tasks = isRecord(tasksSlice) ? countList(tasksSlice.tasks) : 0
@@ -88,7 +84,7 @@ export function workspaceSize(workspace: WorkspaceSnapshot): { tasks: number; br
   return { tasks, branches }
 }
 
-/** Сумма задач и веток — грубая мера объёма для отчётов и диагностики. */
+
 export function workspaceWeight(workspace: WorkspaceSnapshot): number {
   const { tasks, branches } = workspaceSize(workspace)
   return tasks + branches
@@ -101,15 +97,7 @@ function isNewerThan(incoming: ServerBackupRecord, existing: ServerBackupRecord)
   return incomingAt >= existingAt
 }
 
-/**
- * Копия не должна мельчать: серия удалений иначе оставляет в бэкапе состояние
- * «на один шаг назад» и ручной откат перестаёт спасать.
- *
- * Сравниваем лексикографически: сначала задачи, при равенстве ветки, при
- * равенстве — время. Задачи важнее осознанно: их больше, они мельче, и
- * восстановления именно их ждёт пользователь. Сумма тут не годится: 17 задач
- * с 3 ветками и 11 задач с 9 ветками весят одинаково, а первое полнее.
- */
+
 function keepsStoredCopy(existing: ServerBackupRecord, incoming: ServerBackupRecord): boolean {
   const stored = workspaceSize(existing.workspace)
   const next = workspaceSize(incoming.workspace)
@@ -118,7 +106,7 @@ function keepsStoredCopy(existing: ServerBackupRecord, incoming: ServerBackupRec
   return !isNewerThan(incoming, existing)
 }
 
-/** Пара попыток на случай, если копию переписали между нашим чтением и записью. */
+
 const BACKUP_SAVE_ATTEMPTS = 4
 
 async function readStoredBackup(
@@ -154,8 +142,8 @@ export async function saveUserBackup(userId: string, backup: ServerBackupRecord)
   for (let attempt = 0; attempt < BACKUP_SAVE_ATTEMPTS; attempt += 1) {
     const existing = await readStoredBackup(sql, userId)
     if (existing && keepsStoredCopy(existing, backup)) {
-      // Лежащая копия полнее — оставляем её, чтобы бэкап не деградировал. Для
-      // вызывающего копия на месте, поэтому persisted остаётся true.
+      
+      
       return {
         persisted: true as const,
         mode: 'database' as const,
@@ -164,8 +152,8 @@ export async function saveUserBackup(userId: string, backup: ServerBackupRecord)
       }
     }
 
-    // Compare-and-swap по содержимому: пишем только если строка всё ещё та,
-    // которую мы сравнили. Иначе более полную копию затёрла бы гонка.
+    
+    
     const written = await sql`
       INSERT INTO cof_user_backups (user_id, payload, exported_at, updated_at)
       VALUES (
@@ -187,8 +175,8 @@ export async function saveUserBackup(userId: string, backup: ServerBackupRecord)
     }
   }
 
-  // Копию переписывают быстрее, чем мы успеваем сравнить: не пишем по устаревшему
-  // сравнению, пусть вызывающий повторит позже.
+  
+  
   return { persisted: false as const, reason: 'write-conflict' as const }
 }
 

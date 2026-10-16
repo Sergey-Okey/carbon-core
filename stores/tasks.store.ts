@@ -50,7 +50,7 @@ export const useTasksStore = defineStore(
     }
 
     function getActiveTasksByType(type: TaskType): Task[] {
-      // Limit is per active board — other boards must not block creation.
+      
       const boardIds = new Set(useBranchesStore().getActiveBoardTaskIds())
       return tasks.value.filter(
         (task) =>
@@ -403,13 +403,13 @@ export const useTasksStore = defineStore(
       )
     }
 
-    /** Merge task snapshots from a shared board payload (collaborators need full bodies). */
+    
     function upsertSharedTasks(incoming: Task[], boardId?: string) {
       if (!Array.isArray(incoming) || !incoming.length) return
       for (const snap of incoming) {
         if (!snap || typeof snap.id !== 'string' || !snap.id) continue
         if (!isTaskType(String(snap.type || ''))) continue
-        // Habits are personal — shared boards must never upsert them.
+        
         if (snap.type === 'HABIT') continue
         const normalized: Task = {
           id: snap.id,
@@ -439,7 +439,7 @@ export const useTasksStore = defineStore(
           const local = tasks.value[idx]
           const localStamp = taskMergeStamp(local)
           const remoteStamp = taskMergeStamp(normalized)
-          // Do not let an older shared snapshot undo a newer local completion.
+          
           if (remoteStamp < localStamp) continue
           if (remoteStamp === localStamp && local.done && !normalized.done) continue
           tasks.value[idx] = { ...local, ...normalized, tagIds: normalized.tagIds }
@@ -540,7 +540,7 @@ export const useTasksStore = defineStore(
             try {
               useBranchesStore().ensureLegacyTasksClaimed()
             } catch {
-              // Branches store may not be ready yet during first hydrate.
+              
             }
           },
         }

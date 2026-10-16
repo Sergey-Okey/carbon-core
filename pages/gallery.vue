@@ -1,13 +1,31 @@
 <template>
   <div class="gallery">
-    <header class="gallery__head">
+    <header class="gallery__head" data-reveal>
       <div class="gallery__intro">
-        <AppBadge variant="eyebrow" size="sm">служебная страница</AppBadge>
-        <h1 class="gallery__title">Витрина компонентов</h1>
+        <AppBadge variant="eyebrow" size="sm">служебная · дизайн-система</AppBadge>
+        <h1 class="gallery__title">Дизайн-система Core of Life</h1>
         <p class="gallery__lead">
-          Все состояния примитивов, форм и каркаса на одном экране. Роботам
-          страница закрыта, в навигацию не ведёт: сюда заходят разработчик и агент.
+          Токены, поверхности и компоненты, из которых собрано приложение.
+          Сверяйтесь с эталоном здесь, а не по памяти.
         </p>
+        <div class="gallery__stats">
+          <div class="gallery__stat">
+            <span class="gallery__stat-value">21</span>
+            <span class="gallery__stat-label">компонент</span>
+          </div>
+          <div class="gallery__stat">
+            <span class="gallery__stat-value">3</span>
+            <span class="gallery__stat-label">брейкпоинта</span>
+          </div>
+          <div class="gallery__stat">
+            <span class="gallery__stat-value">3</span>
+            <span class="gallery__stat-label">состояния</span>
+          </div>
+          <div class="gallery__stat">
+            <span class="gallery__stat-value">4–64</span>
+            <span class="gallery__stat-label">px · шкала</span>
+          </div>
+        </div>
       </div>
       <div class="gallery__theme">
         <ThemeToggleButton />
@@ -16,15 +34,80 @@
     </header>
 
     <nav class="gallery__nav" aria-label="Разделы витрины">
+      <a class="gallery__nav-link" href="#tokens">tokens</a>
       <a class="gallery__nav-link" href="#base">base</a>
       <a class="gallery__nav-link" href="#primitives">primitives</a>
       <a class="gallery__nav-link" href="#forms">forms</a>
-      <a class="gallery__nav-link" href="#layers">глобальные слои</a>
+      <a class="gallery__nav-link" href="#layers">layers</a>
     </nav>
 
+    <section id="tokens" class="gallery__section" aria-labelledby="gallery-heading-tokens">
+      <div class="gallery__section-head" data-reveal>
+        <span class="gallery__kicker">01 · tokens</span>
+        <h2 id="gallery-heading-tokens" class="gallery__section-title">Токены</h2>
+        <p class="gallery__hint">
+          Фундамент: цвета, радиусы, отступы и типографика. Каждое значение живёт
+          в assets/styles/tokens — здесь только свотчи через var(), без hex.
+        </p>
+      </div>
+
+      <div class="gallery__grid">
+        <GlassCard class="gallery__card gallery__card--wide">
+          <h3 class="gallery__card-title">Цвета</h3>
+          <p class="gallery__note">Фон, поверхности, текст, статусы и ранги.</p>
+          <div class="gallery__swatches">
+            <div v-for="c in colorSwatches" :key="c.token" class="gallery__swatch">
+              <span class="gallery__swatch-chip" :style="{ background: c.value }" aria-hidden="true"></span>
+              <span class="gallery__swatch-label">{{ c.label }}</span>
+              <code class="gallery__swatch-var">{{ c.token }}</code>
+            </div>
+          </div>
+        </GlassCard>
+
+        <GlassCard class="gallery__card">
+          <h3 class="gallery__card-title">Радиусы</h3>
+          <p class="gallery__note">Три уровня и полный круг. Вложенные — концентрические.</p>
+          <div class="gallery__radii">
+            <div v-for="r in radiusSwatches" :key="r.token" class="gallery__radius-item">
+              <span class="gallery__radius-chip" :style="{ borderRadius: r.value }" aria-hidden="true"></span>
+              <span class="gallery__state">{{ r.label }}</span>
+            </div>
+          </div>
+          <div class="gallery__nest-demo">
+            <span class="gallery__nest-demo-inner">вложенный</span>
+          </div>
+        </GlassCard>
+
+        <GlassCard class="gallery__card">
+          <h3 class="gallery__card-title">Отступы</h3>
+          <p class="gallery__note">Сетка 4px: от space-1 до space-16.</p>
+          <ul class="gallery__space">
+            <li v-for="s in spaceScale" :key="s.token" class="gallery__space-item">
+              <span class="gallery__space-bar" :style="{ width: s.value }" aria-hidden="true"></span>
+              <span class="gallery__state">{{ s.label }}</span>
+            </li>
+          </ul>
+        </GlassCard>
+
+        <GlassCard class="gallery__card gallery__card--wide">
+          <h3 class="gallery__card-title">Типографика</h3>
+          <p class="gallery__note">Display, заголовки, текст и подписи на токенах.</p>
+          <div class="gallery__type">
+            <span class="gallery__type-sample" style="font-size: var(--heading-display)">Display</span>
+            <span class="gallery__type-sample" style="font-size: var(--heading-1-size)">Заголовок 1</span>
+            <span class="gallery__type-sample" style="font-size: var(--heading-2-size)">Заголовок 2</span>
+            <span class="gallery__type-sample" style="font-size: var(--heading-3-size)">Заголовок 3</span>
+            <span class="gallery__type-sample" style="font-size: var(--body-size)">Основной текст</span>
+            <span class="gallery__type-sample" style="font-size: var(--caption-size)">Подпись</span>
+          </div>
+        </GlassCard>
+      </div>
+    </section>
+
     <section id="base" class="gallery__section" aria-labelledby="gallery-heading-base">
-      <div class="gallery__section-head">
-        <h2 id="gallery-heading-base" class="gallery__section-title">components/base</h2>
+      <div class="gallery__section-head" data-reveal>
+        <span class="gallery__kicker">02 · base</span>
+        <h2 id="gallery-heading-base" class="gallery__section-title">Каркас и поверхности</h2>
         <p class="gallery__hint">
           Что смотреть: варианты стеклянной поверхности, логотип, кнопка агента,
           быстрые действия и вход в меню профиля.
@@ -95,8 +178,9 @@
     </section>
 
     <section id="primitives" class="gallery__section" aria-labelledby="gallery-heading-primitives">
-      <div class="gallery__section-head">
-        <h2 id="gallery-heading-primitives" class="gallery__section-title">components/ui/primitives</h2>
+      <div class="gallery__section-head" data-reveal>
+        <span class="gallery__kicker">03 · primitives</span>
+        <h2 id="gallery-heading-primitives" class="gallery__section-title">Примитивы</h2>
         <p class="gallery__hint">
           Что смотреть: кнопки во всех вариантах и размерах, живые переключатели
           и поля в обычном, недоступном и ошибочном состоянии.
@@ -240,8 +324,9 @@
     </section>
 
     <section id="forms" class="gallery__section" aria-labelledby="gallery-heading-forms">
-      <div class="gallery__section-head">
-        <h2 id="gallery-heading-forms" class="gallery__section-title">components/ui/forms</h2>
+      <div class="gallery__section-head" data-reveal>
+        <span class="gallery__kicker">04 · forms</span>
+        <h2 id="gallery-heading-forms" class="gallery__section-title">Формы</h2>
         <p class="gallery__hint">
           Что смотреть: три состояния формы целиком — обычное, загрузка и ошибка,
           плюс пустое состояние у списков.
@@ -460,7 +545,8 @@
     </section>
 
     <section id="layers" class="gallery__section" aria-labelledby="gallery-heading-layers">
-      <div class="gallery__section-head">
+      <div class="gallery__section-head" data-reveal>
+        <span class="gallery__kicker">05 · layers</span>
         <h2 id="gallery-heading-layers" class="gallery__section-title">Глобальные слои и оболочки</h2>
         <p class="gallery__hint">
           Что смотреть: эти поверхности уже подняты приложением. Витрина их не
@@ -517,26 +603,51 @@ import type { AppSelectOption } from '~/types/ui.types'
 definePageMeta({ layout: false })
 
 useSeoMeta({
-  title: 'Витрина компонентов — служебная страница',
+  title: 'Дизайн-система — служебная страница',
   description:
-    'Внутренняя витрина Core of Life: состояния примитивов, форм и каркасных поверхностей. В поиске не индексируется.',
+    'Внутренняя витрина Core of Life: токены, поверхности и компоненты в одном месте. В поиске не индексируется.',
   robots: 'noindex, nofollow',
 })
 
-// Единственный стор на странице: тема. Данные — только статические моки,
-// служебная витрина не читает пользовательские сторы.
+
+
 const settingsStore = useSettingsStore()
 
-// Витрина — страница-документ: приложение держит скролл в своём layout,
-// поэтому документу разрешаем скроллить явно (правила в global.scss).
+
+
+let revealObserver: IntersectionObserver | null = null
+
 onMounted(() => {
   document.documentElement.classList.add('is-gallery')
   document.body.classList.add('is-gallery')
+
+  const items = Array.from(document.querySelectorAll<HTMLElement>('.gallery [data-reveal]'))
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+  if (reduced || !('IntersectionObserver' in window)) {
+    items.forEach((el) => el.classList.add('is-in'))
+    return
+  }
+
+  revealObserver = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) {
+          entry.target.classList.add('is-in')
+          revealObserver?.unobserve(entry.target)
+        }
+      }
+    },
+    { threshold: 0.12 }
+  )
+
+  items.forEach((el) => revealObserver?.observe(el))
 })
 
 onBeforeUnmount(() => {
   document.documentElement.classList.remove('is-gallery')
   document.body.classList.remove('is-gallery')
+  revealObserver?.disconnect()
 })
 
 const themeLabel = computed(() =>
@@ -577,6 +688,42 @@ const noteSource = [
   '1. Собрать скриншоты',
   '2. Показать команде',
 ].join('\n')
+
+const colorSwatches = [
+  { label: 'Фон', token: '--color-bg', value: 'var(--color-bg)' },
+  { label: 'Поверхность 1', token: '--color-surface-1', value: 'var(--color-surface-1)' },
+  { label: 'Поверхность 2', token: '--color-surface-2', value: 'var(--color-surface-2)' },
+  { label: 'Поверхность 3', token: '--color-surface-3', value: 'var(--color-surface-3)' },
+  { label: 'Текст основной', token: '--color-text-primary', value: 'var(--color-text-primary)' },
+  { label: 'Текст вторичный', token: '--color-text-secondary', value: 'var(--color-text-secondary)' },
+  { label: 'Текст приглушённый', token: '--color-text-muted', value: 'var(--color-text-muted)' },
+  { label: 'Акцент', token: '--color-accent', value: 'var(--color-accent)' },
+  { label: 'Успех', token: '--color-success', value: 'var(--color-success)' },
+  { label: 'Предупреждение', token: '--color-warning', value: 'var(--color-warning)' },
+  { label: 'Ошибка', token: '--color-error', value: 'var(--color-error)' },
+  { label: 'Бронза', token: '--bronze', value: 'var(--bronze)' },
+  { label: 'Серебро', token: '--silver', value: 'var(--silver)' },
+  { label: 'Золото', token: '--gold', value: 'var(--gold)' },
+  { label: 'Платина', token: '--platinum', value: 'var(--platinum)' },
+]
+
+const radiusSwatches = [
+  { label: 'sm · 8px', token: '--radius-sm', value: 'var(--radius-sm)' },
+  { label: 'md · 16px', token: '--radius-md', value: 'var(--radius-md)' },
+  { label: 'lg · 24px', token: '--radius-lg', value: 'var(--radius-lg)' },
+  { label: 'full · 999px', token: '--radius-full', value: 'var(--radius-full)' },
+]
+
+const spaceScale = [
+  { label: 'space-1 · 4px', token: '--space-1', value: 'var(--space-1)' },
+  { label: 'space-2 · 8px', token: '--space-2', value: 'var(--space-2)' },
+  { label: 'space-3 · 12px', token: '--space-3', value: 'var(--space-3)' },
+  { label: 'space-4 · 16px', token: '--space-4', value: 'var(--space-4)' },
+  { label: 'space-6 · 24px', token: '--space-6', value: 'var(--space-6)' },
+  { label: 'space-8 · 32px', token: '--space-8', value: 'var(--space-8)' },
+  { label: 'space-12 · 48px', token: '--space-12', value: 'var(--space-12)' },
+  { label: 'space-16 · 64px', token: '--space-16', value: 'var(--space-16)' },
+]
 
 const agentExpanded = ref(false)
 const profileOpen = ref(false)
@@ -808,7 +955,7 @@ const iconEmpty = ref('')
   min-width: 0;
 }
 
-/* Варианты одного контрола рядом: карточка ниже, строки ровнее. */
+
 .gallery__items {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
@@ -817,7 +964,7 @@ const iconEmpty = ref('')
   min-width: 0;
 }
 
-/* Строка настройки: подпись слева, переключатель справа — как в настройках. */
+
 .gallery__field-row {
   display: flex;
   align-items: center;
@@ -951,5 +1098,187 @@ const iconEmpty = ref('')
   border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--color-accent) 12%, transparent);
   font-size: var(--text-xs);
+}
+
+
+
+.gallery__kicker {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+}
+
+
+
+.gallery [data-reveal] {
+  opacity: 0;
+  transform: translate3d(0, var(--space-4), 0);
+  transition:
+    opacity var(--duration-emphasized) var(--ease-emphasized),
+    transform var(--duration-emphasized) var(--ease-emphasized);
+}
+
+.gallery [data-reveal].is-in {
+  opacity: 1;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gallery [data-reveal] {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+}
+
+/* — Hero-статистика — */
+
+.gallery__stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6);
+  margin: 0;
+  margin-block-start: var(--space-3);
+}
+
+.gallery__stat {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.gallery__stat-value {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: var(--heading-2-size);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--heading-2-tracking);
+  line-height: var(--leading-none);
+  font-variant-numeric: tabular-nums;
+}
+
+.gallery__stat-label {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+/* — Секция токенов — */
+
+.gallery__swatches {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: var(--space-2);
+  align-items: start;
+}
+
+.gallery__swatch {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.gallery__swatch-chip {
+  width: var(--space-6);
+  height: var(--space-6);
+  flex-shrink: 0;
+  border: var(--ui-border);
+  border-radius: var(--radius-sm);
+}
+
+.gallery__swatch-label {
+  min-width: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+  line-height: var(--leading-tight);
+  @include text-ellipsis;
+}
+
+.gallery__swatch-var {
+  margin-inline-start: auto;
+  color: var(--color-text-muted);
+  font-size: var(--text-2xs);
+  white-space: nowrap;
+}
+
+.gallery__radii {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-2);
+  align-items: start;
+}
+
+.gallery__radius-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.gallery__radius-chip {
+  width: var(--space-11);
+  height: var(--space-11);
+  border: var(--ui-border);
+  background: color-mix(in srgb, var(--color-accent) 8%, transparent);
+}
+
+.gallery__nest-demo {
+  margin-block-start: var(--space-3);
+  @include nest-shell(var(--radius-lg), var(--space-3));
+  border: var(--ui-border);
+}
+
+.gallery__nest-demo-inner {
+  display: grid;
+  place-items: center;
+  min-height: var(--space-8);
+  @include nest-item;
+  border: var(--ui-border);
+  background: color-mix(in srgb, var(--color-accent) 8%, transparent);
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+}
+
+.gallery__space {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gallery__space-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.gallery__space-bar {
+  height: var(--space-2);
+  flex-shrink: 0;
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--color-accent) 35%, transparent);
+}
+
+.gallery__type {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.gallery__type-sample {
+  color: var(--color-text-primary);
+  line-height: var(--leading-tight);
 }
 </style>

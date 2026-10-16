@@ -39,7 +39,7 @@ function normalizeMemberRole(raw: unknown): SharedBoardRole {
   if (role === 'viewer') return 'viewer'
   if (role === 'copy') return 'copy'
   if (role === 'editor') return 'editor'
-  // Legacy "member" == editor
+  
   return 'editor'
 }
 
@@ -353,7 +353,7 @@ export async function createSharedBoard(
     return { ...created, inviteCode }
   }
 
-  // Board already exists — only the real owner may refresh it via create.
+  
   const existing = await sql`
     SELECT owner_id, invite_code
     FROM cof_shared_boards

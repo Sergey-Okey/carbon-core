@@ -8,7 +8,7 @@ export type AuthProvider = OAuthProvider | 'local'
 
 export type OAuthProfile = {
   id: string
-  /** Digit-only public handle when known. */
+  
   code?: string
   email: string
   name: string
@@ -17,11 +17,7 @@ export type OAuthProfile = {
   createdAt?: string
 }
 
-/**
- * Профиль внутри куки плюс версия сессии: `sv` сверяется с полем `session_version`
- * в базе, поэтому смена пароля и «выйти на всех устройствах» гасят старые куки.
- * Куки, выпущенные до появления `sv`, считаются устаревшими и требуют входа заново.
- */
+
 export type SessionProfile = OAuthProfile & { sv?: number }
 
 const stateCookie = 'cof_oauth_state'

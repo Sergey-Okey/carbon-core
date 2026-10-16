@@ -8,7 +8,7 @@ export function normalizePhone(value: string): string {
   return value.trim()
 }
 
-/** Mask: +7 (XXX) XXX-XX-XX */
+
 export function formatPhoneInput(value: string): string {
   let digits = value.replace(/\D/g, '')
   if (!digits) return ''
@@ -44,7 +44,6 @@ export function formatCodeInput(value: string): string {
   return value.replace(/\D/g, '').slice(0, 6)
 }
 
-/** Keep password as typed; only strip control chars and cap length. */
 export function formatPasswordInput(value: string): string {
   return value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').slice(0, 128)
 }

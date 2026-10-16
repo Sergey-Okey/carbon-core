@@ -6,7 +6,7 @@ export type TrustedProxy = 'auto' | 'none' | 'nginx' | 'cloudflare'
 const IPV4 = /^(?:\d{1,3}\.){3}\d{1,3}$/
 const IPV6 = /^[0-9a-f:]+$/i
 
-/** Drops brackets, ports and the IPv4-mapped prefix, then checks the shape. */
+
 function normalizeIp(value: unknown) {
   const raw = (typeof value === 'string' ? value : '').trim()
   if (!raw) return ''
@@ -23,7 +23,7 @@ function normalizeIp(value: unknown) {
   return ''
 }
 
-/** Loopback and private ranges: only these peers may be our own reverse proxy. */
+
 export function isPrivateAddress(ip: string) {
   if (!ip) return false
   if (ip === '::1' || ip.startsWith('fe80:') || ip.startsWith('fc') || ip.startsWith('fd')) return true
@@ -46,14 +46,7 @@ export function resolveTrustedProxy(): TrustedProxy {
   return 'auto'
 }
 
-/**
- * Client address for rate limits and logs.
- *
- * Proxy headers are honoured only when the request really came from a loopback or
- * private peer — a direct caller could otherwise send a fresh X-Forwarded-For with
- * every request and reset its own counters. The chain is read from the right, so a
- * client-supplied prefix cannot win.
- */
+
 export function getClientIp(event: H3Event) {
   const peer = normalizeIp(getRequestIP(event, { xForwardedFor: false }))
   const mode = resolveTrustedProxy()
@@ -67,7 +60,7 @@ export function getClientIp(event: H3Event) {
     if (cloudflareIp) return cloudflareIp
   }
 
-  // nginx sets X-Real-IP to $remote_addr, so it survives an appended X-Forwarded-For.
+  
   const realIp = normalizeIp(getHeader(event, 'x-real-ip'))
   if (realIp) return realIp
 

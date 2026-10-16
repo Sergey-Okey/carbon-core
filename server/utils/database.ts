@@ -14,9 +14,9 @@ function getDatabaseUrl() {
   if (!databaseUrl) return ''
   if (databaseUrl.includes('user:password@host/database')) return ''
   if (databaseUrl.includes('replace-me')) return ''
-  // Local Prisma Postgres proxy is not compatible with node-pg.
+
   if (databaseUrl.startsWith('prisma+')) return ''
-  if (!/^postgres(ql)?:\/\//i.test(databaseUrl)) return ''
+  if (!/^postgres(ql)?:\/\//.test(databaseUrl)) return ''
   return databaseUrl
 }
 
@@ -51,7 +51,7 @@ export function getDatabase(): SqlClient | null {
       ...(wantSsl ? { ssl: { rejectUnauthorized } } : {}),
     })
     pool.on('connect', (client) => {
-      // Cap runaway queries so a bad request cannot pin the pool.
+
       void client.query('SET statement_timeout = 15000').catch(() => undefined)
       void client.query('SET idle_in_transaction_session_timeout = 20000').catch(() => undefined)
     })
@@ -74,7 +74,7 @@ export function getDatabase(): SqlClient | null {
         typeof error === 'object' && error && 'code' in error
           ? String((error as { code?: unknown }).code || '')
           : ''
-      // Drop dead pool so the next call reconnects.
+
       if (
         code === 'ECONNREFUSED' ||
         code === 'ETIMEDOUT' ||

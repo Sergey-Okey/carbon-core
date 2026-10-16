@@ -1,11 +1,7 @@
 import { getDatabase, isDatabaseConfigured } from './database'
 import { ensureSchemaOnce } from './schemaOnce'
 
-/**
- * Idempotent DDL for shared boards and core cloud sync/backup tables.
- * Auth + subscriptions keep their own richer schemas in dedicated modules.
- * Cached after first success so hot paths (sync POST) stay cheap.
- */
+
 export async function ensureAllSchemas() {
   if (!isDatabaseConfigured()) {
     return { ok: false as const, reason: 'not-configured' as const }
@@ -118,7 +114,25 @@ export async function ensureAllSchemas() {
       ON cof_board_presence (board_id, last_seen DESC)
     `
 
-    // Public digit codes for profile / friends search (auth module also ensures this).
+    
+    
+    
+    await sql`
+      CREATE TABLE IF NOT EXISTS cof_reviews (
+        id TEXT PRIMARY KEY,
+        author_name TEXT NOT NULL DEFAULT '',
+        rating INTEGER NOT NULL CHECK (rating >= 1 AND rating <= 5),
+        body TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'pending',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `
+    await sql`
+      CREATE INDEX IF NOT EXISTS cof_reviews_status_idx
+      ON cof_reviews (status, created_at DESC)
+    `
+
+    
     await sql`
       DO $$
       BEGIN

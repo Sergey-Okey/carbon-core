@@ -25,6 +25,8 @@ test('segmented control and color picker keep radiogroup semantics', async () =>
 
   assert.match(segmented, /role="radiogroup"/)
   assert.match(segmented, /aria-checked/)
+  assert.match(segmented, /:tabindex="modelValue === option\.value \? 0 : -1"/)
+  assert.match(segmented, /ArrowRight.*ArrowLeft|ArrowLeft.*ArrowRight/)
   assert.match(colorPicker, /role="radiogroup"/)
   assert.match(colorPicker, /:aria-label="label"/)
   assert.match(tooltip, /visible === text/)
@@ -217,11 +219,11 @@ test('settings accent colors split into system and custom without a wrapping she
 test('dev gallery walks the agreed component set on tokens only', async () => {
   const gallery = await read('pages/gallery.vue')
 
-  // Служебная страница: без layout, закрыта роботам и в навигацию не ведёт.
+
   assert.match(gallery, /definePageMeta\(\{\s*layout: false\s*\}\)/)
   assert.match(gallery, /robots: 'noindex, nofollow'/)
 
-  // Согласованный набор: components/base + ui/primitives + ui/forms.
+
   const showcased = [
     'GlassCard',
     'HeaderBrand',
@@ -250,7 +252,7 @@ test('dev gallery walks the agreed component set on tokens only', async () => {
     assert.match(gallery, new RegExp(`<${name}[\\s/>]`), `витрина не показывает ${name}`)
   }
 
-  // Три состояния формы и пустое состояние списка — то, ради чего витрина живёт.
+
   assert.match(gallery, /обычное/)
   assert.match(gallery, /загрузка/)
   assert.match(gallery, /ошибка/)
@@ -259,7 +261,6 @@ test('dev gallery walks the agreed component set on tokens only', async () => {
   assert.match(gallery, /error="[^"]+"/)
   assert.match(gallery, /Пустое состояние списка/)
 
-  // Токены вместо хардкода: ни hex-цветов, ни пользовательских сторов.
   assert.doesNotMatch(gallery, /#[0-9a-fA-F]{3,8}\b/)
   assert.doesNotMatch(gallery, /use(?!Settings)[A-Za-z]+Store\(\)/)
   assert.match(gallery, /useSettingsStore\(\)/)
@@ -269,16 +270,13 @@ test('gallery scrolls as a document page and packs cards from the top', async ()
   const gallery = await read('pages/gallery.vue')
   const globalStyles = await read('assets/styles/global.scss')
 
-  // Скролл витрины живёт на документе: класс ставится и снимается вместе со страницей.
   assert.match(gallery, /document\.documentElement\.classList\.add\('is-gallery'\)/)
   assert.match(gallery, /document\.body\.classList\.add\('is-gallery'\)/)
   assert.match(gallery, /classList\.remove\('is-gallery'\)/)
   assert.match(gallery, /onBeforeUnmount\(/)
 
-  // Правила стоят рядом с блоком is-roadmap и снимают scroll-контейнер с #__nuxt.
   assert.match(globalStyles, /html\.is-gallery,\s*\nhtml\.is-gallery body \{[\s\S]{0,220}overflow-y: auto/)
   assert.match(globalStyles, /html\.is-gallery #__nuxt \{[\s\S]{0,140}overflow: visible/)
 
-  // Карточки выровнены по верху, а не растянуты на высоту самой высокой.
   assert.match(gallery, /\.gallery__grid \{[\s\S]{0,240}align-items: start/)
 })

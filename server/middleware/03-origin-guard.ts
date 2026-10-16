@@ -36,12 +36,7 @@ function requestOrigin(event: H3Event) {
   return referer ? normalizeOrigin(referer) : ''
 }
 
-/**
- * Session cookies are SameSite=Lax, so cross-site writes already lose them. This
- * checks the browser-declared origin as well: a mismatched Origin/Referer on a
- * mutating API call is rejected. Requests without either header stay allowed,
- * because payment and webhook callbacks are server-to-server.
- */
+
 export default defineEventHandler((event) => {
   if (!MUTATING.has(event.method)) return
 

@@ -500,7 +500,7 @@ function handleSave(taskData: TaskFormData) {
     transition: transform var(--transition-standard);
   }
 
-  // Collapsible header box — panel paint only when collapsed
+  
   &.task-list--collapsible {
     padding-top: 0;
 

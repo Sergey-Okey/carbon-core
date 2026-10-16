@@ -33,7 +33,7 @@ function mapPublicUser(row: Record<string, unknown>): PublicUser {
   }
 }
 
-/** Escape % _ \ for ILIKE ... ESCAPE '\' */
+
 export function escapeLikePattern(value: string) {
   return value.replace(/\\/g, '\\\\').replace(/%/g, '\\%').replace(/_/g, '\\_')
 }
@@ -44,7 +44,7 @@ export function normalizeSearchQuery(raw: unknown) {
 }
 
 export function isValidUserIdParam(value: unknown): value is string {
-  // Short digit codes (6–12), legacy provider:subject, and alnum device ids.
+  
   return typeof value === 'string' && /^(\d{6,12}|[a-zA-Z0-9_.:-]{8,128})$/.test(value)
 }
 
@@ -76,7 +76,7 @@ async function ensureFriendTables(sql: NonNullable<ReturnType<typeof getDatabase
     CREATE INDEX IF NOT EXISTS cof_friendships_addressee_idx
     ON cof_friendships (addressee_id, status)
   `
-  // Best-effort: public digit codes live on cof_users (created by auth schema).
+  
   await sql`ALTER TABLE cof_users ADD COLUMN IF NOT EXISTS public_code TEXT`.catch(() => [])
 }
 
@@ -238,7 +238,7 @@ export async function requestFriendship(viewerId: string, targetUserId: string) 
     if (status === 'blocked') throw new Error('Blocked')
     if (status === 'accepted') throw new Error('Already friends')
     if (status === 'pending') {
-      // If the other person already requested us, accept instead of duplicating.
+      
       if (String(row.addressee_id) === viewerId) {
         return acceptFriendship(viewerId, String(row.id))
       }
@@ -309,7 +309,7 @@ export async function areAcceptedFriends(userA: string, userB: string) {
   return rows.length > 0
 }
 
-/** Constant-time compare for opaque tokens if needed later. */
+
 export function safeEqualText(a: string, b: string) {
   const left = Buffer.from(a)
   const right = Buffer.from(b)

@@ -30,7 +30,7 @@ export default defineEventHandler(async (event) => {
         workspace: body.workspace,
       })
     } else {
-      // Accept a raw workspace snapshot as the body.
+      
       backup = {
         version: 1,
         exportedAt: new Date().toISOString(),

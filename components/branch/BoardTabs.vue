@@ -152,7 +152,7 @@ const shareRole = ref<'owner' | undefined>()
 
 const boards = computed(() =>
   branchesStore.boards.filter((board) => {
-    // Never surface someone else's board without an explicit membership role.
+    
     if (!board.shared) return true
     return board.role === 'owner' || board.role === 'editor' || board.role === 'viewer' || board.role === 'copy'
   })
@@ -340,14 +340,14 @@ onBeforeUnmount(() => {
   document.removeEventListener('pointerdown', handlePointerDown)
   window.removeEventListener('resize', updateActionsPosition)
   window.removeEventListener('scroll', updateActionsPosition, true)
-  // Do not stop shared sync here — lifecycle is owned by app.vue so live
-  // updates keep working on Tasks / other pages while the owner stays online.
+  
+  
 })
 </script>
 
 <style scoped lang="scss">
 :global(.vue-flow__panel.top.right:has(.board-tabs-shell)) {
-  /* Vertically center on the right edge, same inset as navbar rail. */
+  
   top: 50% !important;
   right: var(--space-3) !important;
   bottom: auto !important;

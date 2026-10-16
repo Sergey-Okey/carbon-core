@@ -268,7 +268,7 @@ test('operation parser accepts model wording for colours, ids, and settings', ()
   assert.equal(byOp('createTask')[0].type, 'HABIT')
   assert.equal(byOp('updateSettings')[0].values.themeMode, 'light')
 
-  // A colour the board cannot use must not reach the store as a bogus value.
+  
   const junk = parseAiResponse({
     message: 'Готово',
     operations: [{ op: 'updateBranch', id: 'b1', markerColor: 'ярко-переливающийся' }],
@@ -443,7 +443,7 @@ test('AI endpoint stays server-side, rate limited, and defaults to OpenRouter', 
   assert.match(apply, /createTask/)
   assert.match(apply, /updateProfile/)
   assert.doesNotMatch(apply, /password/)
-  // Stores assign updates as-is, so undefined must never reach them.
+  
   assert.match(apply, /definedOnly/)
   assert.match(apply, /nothingToChange/)
   const rewardsStore = await read('stores/rewards.store.ts')

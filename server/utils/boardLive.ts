@@ -40,7 +40,7 @@ export function publishBoardLive(boardId: string, message: BoardLiveMessage) {
     try {
       listener(message)
     } catch {
-      // A closed SSE client must not break the rest of the room.
+      
     }
   }
 }

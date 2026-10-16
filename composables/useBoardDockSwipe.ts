@@ -15,7 +15,7 @@ export function useBoardDockSwipe() {
     try {
       ;(event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId)
     } catch {
-      /* Safari can throw if capture is unsupported */
+      
     }
   }
 

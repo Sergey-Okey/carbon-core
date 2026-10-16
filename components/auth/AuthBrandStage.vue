@@ -64,11 +64,11 @@ type Shard = {
   len: number
   width: number
   alpha: number
-  /** scatter start (fraction of span / radians) */
+  
   scatterR: number
   scatterA: number
   scatterTilt: number
-  /** 0..1 assemble progress for this shard */
+  
   delay: number
   duration: number
 }

@@ -200,7 +200,7 @@ export function resetDemoData() {
   clearPersistedDemo()
 }
 
-/** Keep demo mode but do not re-seed after an explicit reset. */
+
 export function markDemoWorkspaceCleared() {
   if (!import.meta.client) return
   accessAwareStorage.setItem(DEMO_CLEARED_KEY, '1')
@@ -208,7 +208,7 @@ export function markDemoWorkspaceCleared() {
   accessAwareStorage.setItem(DEMO_REWARDS_INIT_KEY, 'true')
 }
 
-/** Drop demo workspace instead of copying it into a real account. */
+
 export function discardDemoWorkspace() {
   if (!import.meta.client) return
 
@@ -218,7 +218,7 @@ export function discardDemoWorkspace() {
   }
   localStorage.removeItem(DEMO_REWARDS_INIT_KEY)
   localStorage.removeItem(DEMO_CLEARED_KEY)
-  // Seed markers may linger in localStorage after a demo→auth mode flip race.
+  
   localStorage.removeItem(DEMO_SEED_KEY)
   localStorage.removeItem('carbon-demo-workspace-seeded-v8')
   localStorage.removeItem('carbon-demo-workspace-seeded-v10')

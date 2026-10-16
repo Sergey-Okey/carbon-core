@@ -1,4 +1,4 @@
-/** Raise OAuth CDN avatar URLs so profile tiles stay sharp on retina. */
+
 export function upgradeAvatarUrl(url: string): string {
   if (!url || url.startsWith('data:')) return url
 

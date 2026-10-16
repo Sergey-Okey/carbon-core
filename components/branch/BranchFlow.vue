@@ -236,7 +236,7 @@ if (import.meta.client) {
       }
     }
   } catch {
-    /* ignore */
+    
   }
 }
 
@@ -468,8 +468,8 @@ function isValidConnection(connection: Connection) {
   if (!connection.source || !connection.target) return false
   const normalized = normalizeConnection(connection)
   if (!normalized.source || !normalized.target) return false
-  // Vue Flow also runs this when ingesting v-model edges. Rejecting
-  // already-stored pairs would drop every demo/user connection from the canvas.
+  
+  
   return branchesStore.canConnectNodes(normalized.source, normalized.target, {
     allowExisting: true,
   }).ok
@@ -789,8 +789,8 @@ async function deleteSelected() {
       branchesStore.branches.filter((branch) => ids.has(branch.id)).map((branch) => branch.id)
     )
 
-    // Delete milestones first. A selected branch in multi-select removes its
-    // stages too — otherwise deleteBranch only detaches and leaves orphans.
+    
+    
     const milestoneIdsToDelete = new Set<string>()
     for (const branch of branchesStore.branches) {
       for (const milestone of branch.milestones) {
@@ -921,7 +921,7 @@ function alignLayoutSmart(selectedVariantIndex?: number) {
     wide: { nodeSep: 56, rankSep: 128, componentGap: 64 },
   }[layoutDensity]
 
-  // Default variants (desktop)
+  
   const desktopVariants = [
     { direction: 'LR' as const, packMode: 'grid' as const, nodeSep: density.nodeSep, rankSep: density.rankSep, componentGap: density.componentGap, label: 'сетка слева направо' },
     { direction: 'TB' as const, packMode: 'column' as const, nodeSep: density.nodeSep, rankSep: density.rankSep, componentGap: density.componentGap, label: 'дерево сверху вниз' },
@@ -930,7 +930,7 @@ function alignLayoutSmart(selectedVariantIndex?: number) {
     { direction: 'TB' as const, packMode: 'tree' as const, nodeSep: 64, rankSep: 160, componentGap: 96, label: 'иерархическая сетка' },
   ]
 
-  // Mobile variants - prioritize TB/column
+  
   const mobileVariants = [
     { direction: 'TB' as const, packMode: 'column' as const, nodeSep: density.nodeSep, rankSep: density.rankSep, componentGap: density.componentGap, label: 'дерево сверху вниз' },
     { direction: 'LR' as const, packMode: 'grid' as const, nodeSep: density.nodeSep, rankSep: density.rankSep, componentGap: density.componentGap, label: 'сетка слева направо' },
@@ -948,7 +948,7 @@ function alignLayoutSmart(selectedVariantIndex?: number) {
   isAutoLayoutAnimating.value = true
   syncNodesAndEdges()
 
-  // Collect manually positioned nodes to preserve
+  
   const preserveNodes = new Set<string>()
   nodes.value.forEach((node) => {
     if (node.type === 'milestone-node' && node.data?.milestone?.isManualPosition) {
@@ -1383,9 +1383,9 @@ function onPaneClick(event: MouseEvent | TouchEvent) {
 
 function onPaneDblClick(event: MouseEvent | TouchEvent) {
   const mouseEvent = event as MouseEvent
-  // Only create branch on empty canvas (not on nodes/edges)
+  
   if (mouseEvent.button !== 0) return
-  // Check if click was on a node or edge - if so, don't create branch
+  
   const target = mouseEvent.target as HTMLElement
   if (target.closest('.vue-flow__node') || target.closest('.vue-flow__edge')) return
 
@@ -1473,7 +1473,7 @@ function moveNodeToBoard(boardId: string) {
 }
 
 function openEdgeTypeSelector(edge: Edge) {
-  // Handled by BoardContextMenu now
+  
   closeContextMenu()
 }
 

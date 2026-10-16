@@ -1,12 +1,4 @@
-/**
- * Central icon mapping: Lucide/Phosphor names → Tabler Icons (outline).
- * This file re-exports Tabler components under the legacy icon names used
- * across the codebase, so that individual components can keep their existing
- * import names while the underlying library is Tabler.
- *
- * If you need a new icon, add it here first — do not import Tabler directly
- * in components.
- */
+
 
 import {
     IconActivity as Activity,

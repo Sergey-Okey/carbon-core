@@ -11,7 +11,7 @@ import {
 const DARK_INK = '#1a1a1a'
 const LIGHT_INK = '#f7f7f7'
 
-/** Подменяет разрешение CSS-переменной: так тест не зависит от загруженных токенов. */
+
 function mockResolvedColor(color: string) {
   vi.spyOn(globalThis, 'getComputedStyle').mockReturnValue({ color } as CSSStyleDeclaration)
 }
@@ -58,12 +58,12 @@ describe('выбор иконки', () => {
   })
 
   it('порог — точка равного контраста: средние тона уже требуют тёмной иконки', () => {
-    // Токены темы: акцент тёмной темы светлый, акцент светлой — тёмный.
+    
     expect(isLightColor('#d6d6d6')).toBe(true)
     expect(contrastInk('#d6d6d6')).toBe(DARK_INK)
     expect(isLightColor('#2b2b2b')).toBe(false)
     expect(contrastInk('#2b2b2b')).toBe(LIGHT_INK)
-    // #4caf7f (успех) — середина: тёмная иконка даёт 6.8:1 против 2.4:1 у светлой.
+    
     expect(isLightColor('#4caf7f')).toBe(true)
   })
 
@@ -78,7 +78,7 @@ describe('токены темы', () => {
     mockResolvedColor('rgb(245, 158, 11)')
 
     expect(resolveCssColor('var(--color-warning)')).toBe('rgb(245, 158, 11)')
-    // До правки токен давал яркость 0 и светлую иконку — на оранжевом она терялась.
+    
     expect(contrastInk('var(--color-warning)')).toBe(DARK_INK)
   })
 

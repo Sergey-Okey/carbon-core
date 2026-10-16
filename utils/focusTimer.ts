@@ -20,7 +20,7 @@ export type FocusCustomMode = {
   label: string
   minutes: number
   color: string
-  /** Board icon name from `BOARD_ICON_NAMES`. */
+  
   icon: string
 }
 
@@ -260,7 +260,7 @@ export function incrementFocusSessionsCount(date = new Date()) {
   return next
 }
 
-/** Idempotent: records a finished session once when endsAt is in the past. */
+
 export function completeFocusTimerIfDue(): {
   state: FocusTimerState | null
   completed: boolean

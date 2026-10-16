@@ -15,7 +15,7 @@ for (const file of socketCandidates) {
     try {
       rmSync(file, { force: true })
     } catch {
-      // ignore cleanup failures
+      
     }
   }
 }

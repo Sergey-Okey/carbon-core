@@ -20,11 +20,7 @@ export type SyncWriteResult =
   | { persisted: false; reason: 'write-conflict' }
   | { persisted: true; mode: 'database' }
 
-/**
- * Compare-and-swap attempts. An attempt is lost only when another push for the
- * same user committed between our read and our write — rare, and each retry is
- * three single-row index operations.
- */
+
 const SYNC_WRITE_ATTEMPTS = 4
 
 async function ensureSyncTable(sql: NonNullable<ReturnType<typeof getDatabase>>) {
@@ -37,7 +33,7 @@ async function ensureSyncTable(sql: NonNullable<ReturnType<typeof getDatabase>>)
   `
 }
 
-/** Reads the stored payload and lets DB errors through — the write path must not guess. */
+
 async function readStoredState(
   sql: NonNullable<ReturnType<typeof getDatabase>>,
   userId: string
@@ -79,8 +75,8 @@ export async function writeSyncState(payload: SyncPayload): Promise<SyncWriteRes
       const incomingEmpty = isEmptySyncState(state)
       const previousFilled = !isEmptySyncState(previous)
 
-      // A fresh browser starts from empty localStorage: its push must not wipe the
-      // cloud. Only an explicit 'reset' may replace filled data with an empty state.
+      
+      
       if (incomingEmpty && !explicitReset && previousFilled) {
         return {
           persisted: false as const,
@@ -89,7 +85,7 @@ export async function writeSyncState(payload: SyncPayload): Promise<SyncWriteRes
         }
       }
 
-      // Keep the last filled snapshot before it gets replaced by anything.
+      
       if (previousFilled) {
         await saveUserBackup(userId, {
           version: 1,
@@ -98,9 +94,9 @@ export async function writeSyncState(payload: SyncPayload): Promise<SyncWriteRes
         })
       }
 
-      // Compare-and-swap: the decision above was made about `previous`, so the write
-      // lands only while the row still holds exactly that state. Two tabs pushing at
-      // once cannot slip between the check and the write — the loser retries.
+      
+      
+      
       const written = await sql`
         INSERT INTO cof_sync_state (user_id, payload, updated_at)
         VALUES (${userId}, ${safeJson}::jsonb, NOW())
@@ -112,7 +108,7 @@ export async function writeSyncState(payload: SyncPayload): Promise<SyncWriteRes
       if (written.length > 0) return { persisted: true as const, mode: 'database' as const }
     }
 
-    // Constant contention: never write on a stale check, let the client retry instead.
+    
     return { persisted: false as const, reason: 'write-conflict' as const }
   } catch (error) {
     resetDatabasePool()

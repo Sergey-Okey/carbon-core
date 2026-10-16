@@ -45,8 +45,7 @@
   );
 }
 
-/* Mobile: one shared island width for nav (6 icons) and board dock composer.
-   Match content gutters (space-3) so island and page panels share the same edge. */
+
 @media (max-width: 767px) {
   :root {
     --island-count: 6;

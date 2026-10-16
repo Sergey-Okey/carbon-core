@@ -98,7 +98,7 @@ let syncInFlight = false;
 let syncQueued = false;
 let syncInterval: number | null = null;
 let cloudRestoreAttempted = false;
-/** Счётчики последнего применённого облачного состояния: ориентир для схлопывания. */
+
 let cloudBaselineCounts: { tasks: number; branches: number } | null = null;
 let cloudCollapseWarned = false;
 const SYNC_ERROR_NOTIFY_COOLDOWN_MS = 10 * 60 * 1000;
@@ -171,7 +171,7 @@ function stripDemoWorkspaceIfPresent() {
   return true;
 }
 
-/** Применяем облачное состояние в сторы: начальный pull и восстановление после блокировки. */
+
 function applyCloudWorkspace(data: SyncResponse) {
   const skipDemoCloud = !accessStore.isDemo && syncLooksLikeDemo(data);
   if (!skipDemoCloud) {
@@ -210,8 +210,8 @@ function applyCloudWorkspace(data: SyncResponse) {
       tagsStore.normalizeTags(tasksStore.tasks);
     }
   } else {
-    // Чужое демо-дерево не должно затирать рабочее пространство, но инбокс
-    // уведомлений трогать нельзя: это данные человека, а не демо.
+    
+    
     emptyWorkspaceStores({ keepInbox: true });
     persistWorkspaceStores();
     browserLog.info("sync", "Ignored demo payload on a real account");
@@ -239,7 +239,7 @@ function notifyCloudStateRestored() {
   }
 }
 
-/** Сервер не принял пустое состояние поверх непустого — берём актуальное из ответа. */
+
 function restoreCloudStateAfterBlock(state: SyncResponse): boolean {
   const tasksBefore = tasksStore.tasks.length;
   const sentFingerprintLength = workspaceFingerprint(
@@ -263,7 +263,7 @@ function restoreCloudStateAfterBlock(state: SyncResponse): boolean {
   return true;
 }
 
-/** Запоминаем счётчики облачного состояния: с ними сравниваем перед отправкой. */
+
 function rememberCloudBaseline() {
   cloudBaselineCounts = {
     tasks: tasksStore.tasks.length,
@@ -279,10 +279,7 @@ function countWorkspace(): { tasks: number; branches: number } {
   };
 }
 
-/**
- * Локальное состояние резко меньше последнего облачного — вероятно, чужая или
- * повреждённая копия. Запись не блокируем, но предупреждаем один раз.
- */
+
 function isWorkspaceCollapsed(
   current: { tasks: number; branches: number },
 ): boolean {
@@ -314,8 +311,8 @@ async function handleCollapseRestore() {
     browserLog.info("sync", "Collapsed workspace restored from server backup", {
       tasks: tasksStore.tasks.length,
     });
-    // Перезагружаемся только после удачного возврата: при ошибке человек должен
-    // увидеть текст, а не пустой экран.
+    
+    
     window.location.reload();
   } catch (error) {
     browserLog.error("sync", "Collapsed workspace restore failed", {
@@ -409,7 +406,7 @@ onMounted(async () => {
     syncStatus.setState("local");
     browserLog.info("sync", "Cloud sync idle: local or signed-out session");
   } else if (consumeBackupImportFlag()) {
-    // JSON / auto-backup restore must win over an empty or stale cloud snapshot.
+    
     stripDemoWorkspaceIfPresent();
     await pushToCloud({ intent: "reset" });
     browserLog.info("sync", "Backup import pushed to cloud");
@@ -639,10 +636,10 @@ async function pushToCloud(
         result.state &&
         !cloudRestoreAttempted
       ) {
-        // Сервер отказался писать только потому, что у него есть данные, а у нас нет.
-        // Любое решение «а вдруг восстановление ничего не поменяет» здесь вредно:
-        // пустой workspace всё равно содержит user, settings и ui, поэтому снимок
-        // до и после совпадает и проверка молча съедала восстановление.
+        
+        
+        
+        
         cloudRestoreAttempted = true;
         if (restoreCloudStateAfterBlock(result.state)) {
           syncBackoffUntil = 0;
@@ -651,8 +648,8 @@ async function pushToCloud(
         }
       }
       if (result.reason === "blocked-empty-overwrite") {
-        // Повторная блокировка после восстановления: состояние из ответа разобрать
-        // не удалось. Второй раз не повторяем — уходим в backoff, без цикла.
+        
+        
         browserLog.error("sync", "Cloud state restore did not stop empty overwrite", {
           restoreAttempted: cloudRestoreAttempted,
         });
@@ -664,8 +661,8 @@ async function pushToCloud(
     syncBackoffUntil = 0;
     syncStatus.setState("synced");
     browserLog.info("sync", "Cloud sync completed");
-    // Предупреждаем только после того, как запись реально прошла: иначе
-    // при обрыве сети человек получил бы ложную тревогу.
+    
+    
     if (collapsed) notifyWorkspaceCollapse(collapsedTo);
     return true;
   } catch (error) {
@@ -681,8 +678,8 @@ async function pushToCloud(
       online: navigator.onLine,
       status: getSyncErrorStatus(error),
     });
-    // Background sync failures are reflected by the sync indicator. Do not
-    // flood the notification inbox while the server or network is unavailable.
+    
+    
     return false;
   } finally {
     syncInFlight = false;
@@ -740,10 +737,7 @@ function scheduleNextReset() {
   }, next4AM.getTime() - now.getTime());
 }
 
-/**
- * Авто-бэкап при уходе со страницы. Событие pagehide приходит и при уходе в
- * bfcache: копию тогда не переписываем, страница не выгружалась.
- */
+
 function autoBackupOnPageHide(event: PageTransitionEvent) {
   if (event.persisted) return;
   if (accessStore.isDemo || !settingsStore.autoBackup) return;

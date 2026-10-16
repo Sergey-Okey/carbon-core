@@ -116,7 +116,7 @@ const isDisabled = computed(() => props.disabled || props.loading)
   }
 }
 
-/* Индикатор не участвует в раскладке: кнопка не меняет ширину и высоту при загрузке. */
+
 .app-button__spinner {
   position: absolute;
   inset: 0;

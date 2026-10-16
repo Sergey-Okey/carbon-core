@@ -50,14 +50,14 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, statusMessage: 'Backup not found' })
   }
 
-  // Keep the restored snapshot as the latest backup too.
+  
   await saveUserBackup(session.id, backup)
 
   const workspace: WorkspaceSnapshot = backup.workspace
   const persisted = await writeSyncState({
     userId: session.id,
     ...workspace,
-    // Restoring a backup is a deliberate replace, so an empty snapshot may win.
+    
     intent: 'reset',
   })
 

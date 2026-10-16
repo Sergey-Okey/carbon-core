@@ -385,7 +385,7 @@ function togglePasswordVisibility(
     try {
       input.setSelectionRange(start, end)
     } catch {
-      /* type=password may reject selection in some browsers */
+      
     }
   })
 }
@@ -403,7 +403,7 @@ const captchaEnabled = Boolean(useRuntimeConfig().public.turnstileSiteKey)
 const turnstileToken = ref('')
 const turnstile = ref<{ reset: () => void } | null>(null)
 
-// Turnstile tokens are single-use, so every submitted attempt needs a fresh one.
+
 function refreshCaptcha() {
   if (!captchaEnabled) return
   turnstileToken.value = ''

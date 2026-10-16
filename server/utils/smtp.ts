@@ -51,7 +51,7 @@ export async function sendMail(payload: MailPayload) {
   const config = getMailConfig()
   if (!config.from) return false
 
-  // Prefer HTTPS API: many VPS hosts can reach api.smtp.bz:443 while smtp.bz:587 is refused.
+  
   if (hasApiCredentials()) {
     return await sendMailViaApi(payload, config)
   }

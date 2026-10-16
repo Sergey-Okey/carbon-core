@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const read = (relativePath) => readFile(join(root, relativePath), 'utf8')
-const SITE = 'https://coreoflife.ru'
+const SITE = 'https://cof-board.com'
 
 const INDEXABLE_PAGES = {
   'pages/roadmap.vue': {
@@ -16,9 +16,9 @@ const INDEXABLE_PAGES = {
   },
   'pages/onboarding.vue': {
     path: '/onboarding',
-    title: 'Управление задачами, привычками и целями',
+    title: 'COF — цели, задачи и привычки в одной системе',
     description:
-      'Core of Life объединяет задачи, привычки, цели, аналитику и фокус в одном приложении.',
+      'Связывайте большие цели с задачами и привычками, находите время для фокуса и замечайте свой прогресс в COF.',
   },
   'pages/privacy.vue': {
     path: '/privacy',
@@ -164,7 +164,7 @@ test('app, auth, and profile pages stay noindex with title and description', asy
 
 test('onboarding ships Open Graph tags and SoftwareApplication JSON-LD', async () => {
   const onboarding = await read('pages/onboarding.vue')
-  assert.match(onboarding, /ogTitle:\s*'Core of Life'/)
+  assert.match(onboarding, /ogTitle:\s*'COF — личное планирование без хаоса'/)
   assert.match(onboarding, /ogDescription:/)
   assert.match(onboarding, /ogType:\s*'website'/)
   assert.match(onboarding, /twitterCard:\s*'summary'/)
@@ -210,7 +210,7 @@ test('every top-level page declares useSeoMeta and errordocs stay noindex', asyn
     assert.match(source, /useSeoMeta\(\{/, `${file} must declare SEO meta`)
   }
 
-  // Витрина компонентов — служебная страница: индексировать её нельзя.
+
   const gallery = await read('pages/gallery.vue')
   assert.match(gallery, /noindex/)
 

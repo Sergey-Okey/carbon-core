@@ -33,8 +33,8 @@ function boardsHaveBranches(state: Record<string, unknown>): boolean {
   const slice = state.branches
   if (!isRecord(slice)) return false
 
-  // Top-level branches mirror the open board, and older payloads carried them
-  // without boards at all — either list means the workspace holds a board.
+  
+  
   if (listLength(slice.branches) > 0) return true
 
   const boards = slice.boards
@@ -42,10 +42,7 @@ function boardsHaveBranches(state: Record<string, unknown>): boolean {
   return boards.some((board) => isRecord(board) && listLength(board.branches) > 0)
 }
 
-/**
- * A workspace is empty when it holds no tasks, no branches on any board and no tags.
- * Pure: no DB, no globals — the write path uses it to refuse wiping cloud data.
- */
+
 export function isEmptySyncState(state: unknown): boolean {
   if (!isRecord(state)) return true
   if (sliceList(state, 'tasks', 'tasks') > 0) return false
@@ -53,7 +50,7 @@ export function isEmptySyncState(state: unknown): boolean {
   return !boardsHaveBranches(state)
 }
 
-/** Anything but an explicit 'reset' counts as a plain sync. */
+
 export function parseSyncIntent(value: unknown): SyncIntent {
   return value === 'reset' ? 'reset' : 'sync'
 }

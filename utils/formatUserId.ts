@@ -1,4 +1,4 @@
-/** Public-facing account code: short digit handle. */
+
 
 export function isNumericUserCode(value: string) {
   return /^\d{6,12}$/.test(value.trim())
@@ -11,7 +11,7 @@ export function formatUserCode(value: string) {
   return digits.replace(/(\d{4})(?=\d)/g, '$1 ').trim()
 }
 
-/** Prefer server `code`; fall back to digit-only id; never show `local:` / `google:` blobs. */
+
 export function displayUserCode(user: { id?: string; code?: string } | null | undefined) {
   const code = String(user?.code || '').trim()
   if (isNumericUserCode(code)) return formatUserCode(code)

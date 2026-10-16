@@ -1,18 +1,4 @@
-/**
- * Load probe: floods one path with keep-alive sockets and reports whether the
- * server-side rate limits actually engage.
- *
- *   node scripts/load-check.mjs
- *   LOAD_CONCURRENCY=50 LOAD_DURATION_S=20 node scripts/load-check.mjs
- *   LOAD_PATH=/api/auth/login LOAD_METHOD=POST node scripts/load-check.mjs
- *   LOAD_TARGET=https://staging.example LOAD_ALLOW_TARGET=1 node scripts/load-check.mjs
- *
- * No dependencies: node:http / node:https only. The default target is loopback,
- * because this script is a flood by design — another host needs LOAD_ALLOW_TARGET=1.
- *
- * Exit code: 0 when the measurement ran, 1 when the target is unreachable or the
- * configuration is unusable.
- */
+
 import http from 'node:http'
 import https from 'node:https'
 
@@ -70,7 +56,7 @@ function elapsedMs(startedAt) {
   return Number(process.hrtime.bigint() - startedAt) / 1e6
 }
 
-/** One request; resolves with a status or an error/timed-out marker. Never rejects. */
+
 function requestOnce() {
   return new Promise((resolve) => {
     const startedAt = process.hrtime.bigint()
@@ -156,7 +142,7 @@ function percentile(sorted, value) {
 const measure = (statuses) =>
   statuses.reduce((sum, status) => sum + (statusCounts.get(status) || 0), 0)
 
-// One probe before the flood: an unreachable target exits 1 instead of reporting zeros.
+
 const preflight = await requestOnce()
 if (!preflight.status) {
   console.error(`Цель ${target}${requestPath} не ответила: ${preflight.error || 'неизвестная ошибка'}. Замер не выполнен.`)
@@ -189,7 +175,7 @@ const histogram = [...statusCounts.entries()]
   .map(([status, count]) => `${status}: ${count}`)
   .join(', ')
 
-// A limit counts as engaged when any guard answers (429 rate limit, 403 origin, 413 body).
+
 let verdict
 if (timeouts > 0 || count5xx / Math.max(1, attempts) > 0.02) {
   verdict = 'сервер деградировал (5xx/таймауты)'

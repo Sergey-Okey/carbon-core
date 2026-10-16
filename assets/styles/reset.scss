@@ -21,8 +21,8 @@ body {
   color: var(--text);
   font-size: var(--body-size);
   line-height: var(--body-leading);
-  // Только break-word: anywhere наследуется на заголовки, рвёт слова посреди
-  // слова и участвует в расчёте min-content, то есть двигает layout сеток.
+  
+  
   overflow-wrap: break-word;
   transition:
     background 0.3s,
@@ -54,9 +54,9 @@ button {
   color: inherit;
 }
 
-// Единственное место с anywhere: длинные токены без пробелов внутри <code> —
-// код приглашения, ID пользователя, идентификаторы. Здесь рвать посреди
-// токена правильно, а на prose и заголовках — нет.
+
+
+
 code {
   overflow-wrap: anywhere;
 }

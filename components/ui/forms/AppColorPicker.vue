@@ -53,10 +53,7 @@ function optionColor(option: ColorPickerOption): string {
   return option.color || option.value
 }
 
-/**
- * Инк галочки зависит от CSS-переменных темы и акцента, а не от пропсов,
- * поэтому палитра пересчитывается по тику наблюдателя за <html>.
- */
+
 const inkPalette = ref<Record<string, string>>({})
 const themeTick = ref(0)
 let themeObserver: MutationObserver | null = null

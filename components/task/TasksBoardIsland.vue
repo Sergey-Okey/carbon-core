@@ -239,7 +239,7 @@ onUnmounted(() => {
   color: var(--color-text-secondary);
   cursor: pointer;
   transform: translateX(-50%);
-  /* Shared outline with header: sides + bottom only */
+  
   box-shadow:
     inset 1px 0 0 var(--ui-border-color),
     inset -1px 0 0 var(--ui-border-color),

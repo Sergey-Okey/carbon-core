@@ -1,37 +1,19 @@
 <template>
-  <PublicInfoPage
-    eyebrow="Документы · редакция от 15 июня 2026 года"
-    title="Условия использования"
-    lead="Правила использования Core of Life, публичная оферта и порядок возврата."
-  >
+  <PublicInfoPage eyebrow="Документы · редакция от 15 июня 2026 года" title="Условия использования"
+    lead="Правила использования Core of Life, публичная оферта и порядок возврата.">
     <div class="terms-tabs">
-      <button
-        type="button"
-        class="tab-btn"
-        :class="{ active: activeTab === 'terms' }"
-        @click="activeTab = 'terms'"
-      >
+      <button type="button" class="tab-btn" :class="{ active: activeTab === 'terms' }" @click="activeTab = 'terms'">
         Условия использования
       </button>
-      <button
-        type="button"
-        class="tab-btn"
-        :class="{ active: activeTab === 'offer' }"
-        @click="activeTab = 'offer'"
-      >
+      <button type="button" class="tab-btn" :class="{ active: activeTab === 'offer' }" @click="activeTab = 'offer'">
         Оферта
       </button>
-      <button
-        type="button"
-        class="tab-btn"
-        :class="{ active: activeTab === 'refund' }"
-        @click="activeTab = 'refund'"
-      >
+      <button type="button" class="tab-btn" :class="{ active: activeTab === 'refund' }" @click="activeTab = 'refund'">
         Возврат
       </button>
     </div>
 
-    
+
     <div v-if="activeTab === 'terms'">
       <p class="document-note">
         Используя Core of Life или создавая аккаунт, пользователь подтверждает
@@ -94,23 +76,19 @@
       </p>
       <h2>Связаться</h2>
       <div class="document-actions">
-        <a
-          class="primary"
-          href="mailto:sergeyborisov_1@vk.ru?subject=Условия%20Core%20of%20Life"
-          >Задать вопрос</a
-        >
+        <a class="primary" href="mailto:sergeyborisov_1@vk.ru?subject=Условия%20Core%20of%20Life">Задать вопрос</a>
         <NuxtLink to="/privacy">Политика конфиденциальности</NuxtLink>
       </div>
     </div>
 
-    
+
     <div v-if="activeTab === 'offer'">
       <p class="document-note">
         <strong>Редакция от 15 июня 2026 года</strong>
       </p>
       <p>
         Настоящие условия регулируют использование цифрового веб-сервиса Core of
-        Life, размещенного на сайте https://coreoflife.ru.
+        Life, размещенного на сайте https:
       </p>
       <p>
         Используя Core of Life, создавая аккаунт или оплачивая доступ к сервису,
@@ -172,7 +150,7 @@
       <h2>4. Порядок оформления заказа</h2>
       <p>
         Для оформления заказа пользователь выбирает тариф на сайте
-        https://coreoflife.ru, указывает необходимые данные для предоставления
+        https:
         доступа и переходит к оплате.
       </p>
       <p>
@@ -263,7 +241,7 @@
       <p>
         Порядок обработки персональных данных описан в Политике обработки
         персональных данных, размещенной на сайте:
-        https://coreoflife.ru/privacy.
+        https:
       </p>
 
       <h2>10. Отказ от покупки до получения услуги</h2>
@@ -347,7 +325,10 @@
       </p>
       <p>Срок ответа по обычным вопросам — до 5 рабочих дней.</p>
       <p>Срок обработки обращений по возврату — до 3 рабочих дней.</p>
-      <p>Страница поддержки: https://coreoflife.ru/support.</p>
+      <p>
+        Страница поддержки:
+        <a href="https://cof-board.com/support" target="_blank" rel="noreferrer">https://cof-board.com/support</a>
+      </p>
 
       <h2>14. Интеллектуальная собственность</h2>
       <p>
@@ -389,7 +370,7 @@
       <h2>17. Изменение условий</h2>
       <p>Исполнитель вправе изменять настоящие условия.</p>
       <p>
-        Новая редакция условий публикуется на сайте https://coreoflife.ru/terms.
+        Новая редакция условий публикуется на сайте https:
       </p>
       <p>
         Продолжение использования сервиса после публикации новой редакции
@@ -399,8 +380,8 @@
 
       <h2>18. Контакты</h2>
       <p>
-        Сайт: https://coreoflife.ru<br />
-        Поддержка: https://coreoflife.ru/support<br />
+        Сайт: https:
+        Поддержка: https:
         Email: <a href="mailto:sergeyborisov_1@vk.ru">sergeyborisov_1@vk.ru</a>
       </p>
       <p>
@@ -411,16 +392,13 @@
       </p>
 
       <div class="document-actions">
-        <a
-          class="primary"
-          href="mailto:sergeyborisov_1@vk.ru?subject=Оферта%20Core%20of%20Life"
-          >Задать вопрос по оферте</a
-        >
+        <a class="primary" href="mailto:sergeyborisov_1@vk.ru?subject=Оферта%20Core%20of%20Life">Задать вопрос по
+          оферте</a>
         <NuxtLink to="/privacy">Политика конфиденциальности</NuxtLink>
       </div>
     </div>
 
-    
+
     <div v-if="activeTab === 'refund'">
       <p class="document-note">
         <strong>Условия возврата денежных средств</strong>
@@ -505,16 +483,12 @@
 
       <h2>Контакты для вопросов по возврату</h2>
       <p>
-        Email: <a href="mailto:sergeyborisov_1@vk.ru">sergeyborisov_1@vk.ru</a
-        ><br />
-        Страница поддержки: https://coreoflife.ru/support
+        Email: <a href="mailto:sergeyborisov_1@vk.ru">sergeyborisov_1@vk.ru</a><br />
+        Страница поддержки: https:
       </p>
       <div class="document-actions">
-        <a
-          class="primary"
-          href="mailto:sergeyborisov_1@vk.ru?subject=Возврат%20Core%20of%20Life"
-          >Связаться по возврату</a
-        >
+        <a class="primary" href="mailto:sergeyborisov_1@vk.ru?subject=Возврат%20Core%20of%20Life">Связаться по
+          возврату</a>
         <NuxtLink to="/terms">Вернуться к условиям</NuxtLink>
       </div>
     </div>
@@ -605,6 +579,7 @@ const activeTab = ref<'terms' | 'offer' | 'refund'>('terms')
 ul {
   padding-left: var(--space-5);
   margin: var(--space-2) 0 var(--space-4);
+
   li {
     margin-bottom: var(--space-1);
     color: var(--accent);
@@ -612,8 +587,8 @@ ul {
   }
 }
 
-// Длинные адреса в тексте документов рвём, обычные абзацы — нет:
-// anywhere на prose ломает переносы и участвует в расчёте min-content.
+
+
 a {
   overflow-wrap: anywhere;
 }
@@ -647,6 +622,7 @@ a {
 
     &:not(.primary) {
       color: var(--dim);
+
       &:hover {
         color: var(--accent);
         background: color-mix(in srgb, var(--surface) 60%, transparent);

@@ -140,7 +140,7 @@
         </div>
       </article>
 
-      <!-- Behavior: feedback + interface -->
+      
       <article class="card card--prefs" style="--enter-i: 2">
         <header class="card-head">
           <h2>Поведение</h2>
@@ -229,7 +229,7 @@
         </div>
       </article>
 
-      <!-- Tags -->
+      
       <article class="card card--tags" style="--enter-i: 3">
         <header class="card-head">
           <h2>Теги</h2>
@@ -261,7 +261,7 @@
         </p>
       </article>
 
-      <!-- Data -->
+      
       <article class="card card--data" style="--enter-i: 4">
         <header class="card-head">
           <h2>Данные</h2>

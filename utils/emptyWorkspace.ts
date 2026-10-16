@@ -27,11 +27,7 @@ function persistableStores(): PersistableStore[] {
   ]
 }
 
-/**
- * Empty in-memory workspace so persist cannot rewrite demo data after a wipe.
- * keepInbox: очистить только рабочее пространство, не трогая уведомления —
- * так делает ветка демо-пейлоада в app.vue, где терять инбокс нельзя.
- */
+
 export function emptyWorkspaceStores(
   options: { includePrefs?: boolean; keepInbox?: boolean } = {},
 ) {

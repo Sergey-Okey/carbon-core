@@ -1,6 +1,6 @@
 import { AI_BOARD_ICONS } from '../../types/ai.types'
 
-/** Hex values the board already uses, so the model never invents a colour name. */
+
 export const AI_COLOR_HINTS = [
   'красный #ef4444',
   'оранжевый #f97316',

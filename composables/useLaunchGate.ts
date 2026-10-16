@@ -26,7 +26,7 @@ function ensureListener() {
   window.addEventListener('cof:launch-complete', markReady, { once: true })
 }
 
-/** Gates chrome that must stay hidden under AppLaunchScreen (teleported islands, etc.). */
+
 export function useLaunchGate() {
   ensureListener()
 

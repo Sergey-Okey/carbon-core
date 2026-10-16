@@ -8,11 +8,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const read = (relativePath) => readFile(join(root, relativePath), 'utf8')
 const flat = async (relativePath) => (await read(relativePath)).replace(/\s+/g, ' ')
 
-/**
- * Отзыв сессий: смена пароля и «выйти на всех устройствах» должны гасить все ранее
- * выданные куки. Проверяем связку база → кука → middleware → клиент, чтобы
- * механизм не потерялся при следующих правках.
- */
+
 
 test('account schema stores a session version counter', async () => {
   const storage = await flat('server/utils/authStorage.ts')
@@ -25,7 +21,7 @@ test('account schema stores a session version counter', async () => {
   assert.match(storage, /export async function bumpAccountSessionVersion/)
   assert.match(storage, /SET session_version = session_version \+ 1[\s\S]*?RETURNING session_version/)
 
-  // Колонка должна появляться ещё на старте процесса, до первой проверки куки.
+  
   const startup = await flat('server/utils/ensureSchema.ts')
   assert.match(
     startup,
@@ -65,7 +61,7 @@ test('session cookie carries the version and a configurable lifetime', async () 
   assert.match(flattened, /Math\.max\(1, Math\.min\(365, safeDays\)\)/)
   assert.match(flattened, /cookieOptions\(event, sessionMaxAgeSeconds\)/)
 
-  // Прежние свойства куки не должны потеряться.
+  
   assert.match(oauth, /const sessionCookie = 'cof_auth_session'/)
   assert.match(oauth, /httpOnly: true/)
   assert.match(oauth, /sameSite: 'lax' as const/)
@@ -97,7 +93,7 @@ test('middleware rejects stale cookies but never blocks login or an outage', asy
   assert.match(middleware, /if \(!session\) return/)
   assert.match(middleware, /clearOAuthSession\(event\)/)
   assert.match(middleware, /statusCode: 401/)
-  // Авария базы не должна выкидывать людей из аккаунта.
+  
   assert.match(middleware, /catch \(error\) \{[\s\S]*?console\.warn\('\[session\] version check skipped'[\s\S]*?return/)
 })
 

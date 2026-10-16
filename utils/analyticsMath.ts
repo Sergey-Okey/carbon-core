@@ -171,7 +171,7 @@ export function collectTaskCompletionEvents(
   return events
 }
 
-/** Take the richest daily count from history, the event log, and task timestamps. */
+
 export function mergeActivityCounts(input: {
   history?: AnalyticsHistoryEntry[]
   log?: AnalyticsLogLike[]

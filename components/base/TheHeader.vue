@@ -401,7 +401,7 @@ onBeforeUnmount(() => {
   min-height: var(--space-11);
   box-sizing: border-box;
   border-radius: var(--radius-lg);
-  /* Real glass: do not use surface-panel here — opaque fill kills blur. */
+  
   @include glass;
   overflow: visible;
   background-color: var(--glass-surface);
@@ -672,14 +672,14 @@ onBeforeUnmount(() => {
   }
 }
 
-/* Тач-устройства: цель 44px, вид и габарит кнопок не меняются. */
+
 @media (pointer: coarse), (max-width: 767px) {
   .focus-widget {
     position: relative;
 
     &::after {
       position: absolute;
-      /* 100% — высота самой пилюли: запас добирается ровно до 44px. */
+      
       inset-block: calc((var(--touch-target) - 100%) / -2);
       inset-inline: 0;
       content: '';

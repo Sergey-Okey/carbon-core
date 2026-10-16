@@ -48,10 +48,7 @@ async function siteVerify(secret: string, token: string, remoteIp: string) {
   }
 }
 
-/**
- * Blocks the request when the Turnstile token is missing or rejected.
- * Skipped entirely while keys are unset so self-hosted setups keep working.
- */
+
 export async function assertHuman(event: H3Event, token: unknown) {
   const secret = getSecretKey()
   if (!secret || !getSiteKey()) return

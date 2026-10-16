@@ -1,6 +1,4 @@
-/**
- * iOS-like spring presets for @vueuse/motion (already in nuxt.config).
- */
+
 export const iosSpring = {
   type: 'spring' as const,
   stiffness: 380,

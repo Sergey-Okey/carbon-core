@@ -4,11 +4,11 @@ export function getBackendUrl(path: string) {
 }
 
 export function getBackendFetchOptions() {
-  // Always send cookies so cloud session reaches /api/sync and /api/auth/*.
+  
   return { credentials: 'include' as const }
 }
 
-/** Returns the server text when a request was rejected by the human check. */
+
 export function getCaptchaErrorMessage(error: unknown) {
   if (typeof error !== 'object' || error === null) return ''
   const candidate = error as {

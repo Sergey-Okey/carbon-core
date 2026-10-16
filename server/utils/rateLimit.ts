@@ -15,7 +15,7 @@ function sweep(now: number) {
   }
 }
 
-/** A flood with rotating source addresses must not grow this table without bound. */
+
 function trim(now: number) {
   if (buckets.size <= maxBuckets) return
   sweep(now)

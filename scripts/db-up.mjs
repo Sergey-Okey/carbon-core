@@ -1,8 +1,5 @@
 #!/usr/bin/env node
-/**
- * Bring up local Postgres (Docker) and print the DATABASE_URL to use in .env.
- * Shared-board tables are created automatically by the Nitro plugin on app start.
- */
+
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'

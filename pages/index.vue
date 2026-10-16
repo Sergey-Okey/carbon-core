@@ -181,7 +181,7 @@ watch(
   { immediate: true }
 )
 
-// Switching boards on Tasks should warm the board graph in the background.
+
 watch(
   () => branchesStore.activeBoardId,
   () => {
@@ -231,7 +231,7 @@ function handleTaskSave(taskData: Partial<Task> & { createBranch?: boolean }) {
   &:not(.is-board) {
     inline-size: min(100%, 1600px);
     margin-inline: auto;
-    /* Grow with content so layout `.main` bottom pad sits after the page, not under a filled viewport. */
+    
     flex: 0 0 auto;
     min-height: 0;
     width: 100%;

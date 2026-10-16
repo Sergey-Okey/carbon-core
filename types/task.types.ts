@@ -34,7 +34,7 @@ export interface Task {
   createdAt: number
   updatedAt?: number
   archivedAt?: number
-  /** Boards that own this task in shared-board synchronization. */
+  
   sharedBoardIds?: string[]
 }
 

@@ -2,12 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { getClientIp, isPrivateAddress, resolveTrustedProxy } from '../server/utils/clientIp.ts'
 
-/**
- * The limiter key is the client IP, so a spoofable IP means no limits at all.
- * These tests pin how the address is resolved: proxy headers are trusted only
- * when the connection really came from a local proxy, and the chain is read from
- * the right, so a client-supplied prefix can never win.
- */
+
 
 function fakeEvent({ peer = '203.0.113.10', headers = {} } = {}) {
   const lower = Object.fromEntries(

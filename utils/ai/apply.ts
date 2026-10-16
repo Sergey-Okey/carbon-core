@@ -13,10 +13,7 @@ function resolveId(id: string | undefined, refs: Map<string, string>) {
   return refs.get(id) || id
 }
 
-/**
- * Stores update entities through Object.assign, so an undefined value would erase
- * the current one. The agent sends only the fields it wants to change.
- */
+
 function definedOnly<T extends Record<string, unknown>>(updates: T) {
   const result: Record<string, unknown> = {}
   for (const [key, value] of Object.entries(updates)) {
@@ -164,7 +161,7 @@ export function applyAiOperations(operations: AiOperation[]): AiApplyResult[] {
   const refs = new Map<string, string>()
   const results: AiApplyResult[] = []
   const board = branches.getActiveBoard()
-  // Agent may change local boards and shared boards the user owns - not foreign ones.
+  
   const boardWritable = !board?.shared || board.role === 'owner'
   const boardMutations = new Set([
     'updateBoard',

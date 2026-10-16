@@ -21,13 +21,13 @@ export function useTaskFilters() {
     branchesStore.graphRevision
     branchesStore.activeBoardId
     branchesStore.branches
-    // Tasks may hydrate after boards — keep the filter reactive.
+    
     tasksStore.tasks.length
     return new Set(branchesStore.getActiveBoardTaskIds())
   })
 
   const isTasksEmpty = computed(() => {
-    // Habits are personal — do not treat the board as empty when habits exist.
+    
     if (tasksStore.tasks.some((task) => task.type === 'HABIT')) return false
     const ids = activeBoardTaskIds.value
     if (!ids.size) return true
@@ -109,7 +109,7 @@ export function useTaskFilters() {
   }
 
   const visibleHabits = computed(() =>
-    // Habits are personal workspace items — never scoped to the active board.
+    
     tasksStore.getHabits().filter((task) => matchesHabitFilters(task))
   )
   const visibleDayTasks = computed(() => getVisibleTasksByType('TASK_DAY'))

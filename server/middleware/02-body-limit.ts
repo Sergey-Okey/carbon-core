@@ -3,11 +3,7 @@ import { bodyLimitFor } from '../utils/requestLimits'
 
 const MUTATING = new Set(['POST', 'PUT', 'PATCH'])
 
-/**
- * Rejects oversized API bodies before they are read into memory. The declared
- * content-length is the cheap check; a chunked request without it is stopped by
- * nginx `client_max_body_size`, which is the authoritative limit on the edge.
- */
+
 export default defineEventHandler((event) => {
   if (!MUTATING.has(event.method)) return
 

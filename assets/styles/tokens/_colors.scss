@@ -39,7 +39,7 @@
   --glass-border: var(--ui-border-color);
   --glass-highlight: transparent;
 
-  /* Overlays / sheets only — chrome (header, nav, boards, toolbar) uses --glass-filter. */
+  
   --glass-strong-filter: blur(30px) saturate(1.8);
   --glass-strong-border: rgba(255, 255, 255, 0.22);
   --glass-strong-shadow: none;

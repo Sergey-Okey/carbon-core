@@ -678,7 +678,7 @@ function toggleTimer() {
 function finishSession(fromAway = false) {
   stopTimer()
   remainingSeconds.value = 0
-  // Force overdue so the shared completer records the session once.
+  
   writeFocusTimerState({
     preset: activePresetKey.value,
     remainingSeconds: 0,
@@ -1774,7 +1774,7 @@ onBeforeUnmount(() => {
   }
 }
 
-/* Тач-устройства: цель чипа пресета 48px, сам чип и текст не сдвигаются. */
+
 @media (pointer: coarse), (max-width: 767px) {
   .preset-chip__select {
     padding-block: var(--space-2);

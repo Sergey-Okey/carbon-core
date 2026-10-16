@@ -1,17 +1,17 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
-import { useUserStore } from '~/stores/user.store'
 import { useAccessStore } from '~/stores/access.store'
+import { useUserStore } from '~/stores/user.store'
 import {
-  getBackendFetchOptions,
-  getBackendUrl,
-  getCaptchaErrorMessage,
+    getBackendFetchOptions,
+    getBackendUrl,
+    getCaptchaErrorMessage,
 } from '~/utils/backend'
 import { browserLog } from '~/utils/browserLog'
 
-export interface User {
+export interface AuthUser {
   id: string
-  /** Digit-only public handle for profile / friends. */
+  
   code?: string
   email: string
   password: string
@@ -25,7 +25,7 @@ export interface User {
 }
 export type AuthMode = 'cloud' | 'local'
 export type SubscriptionSnapshot = { active: boolean; expiresAt: string }
-type ServerUser = Omit<User, 'password'> & { bio?: string }
+type ServerUser = Omit<AuthUser, 'password'> & { bio?: string }
 type SessionResponse = {
   user?: ServerUser | null
   subscription?: SubscriptionSnapshot
@@ -39,7 +39,7 @@ function generateId(): string {
   return Date.now().toString(36) + Math.random().toString(36).slice(2)
 }
 
-/** Кука погашена сервером: смена пароля, «выйти на всех устройствах», удалённый аккаунт. */
+
 function isUnauthorizedError(error: unknown) {
   if (typeof error !== 'object' || error === null) return false
   const candidate = error as {
@@ -91,7 +91,7 @@ function getHttpStatus(error: unknown) {
 export const useAuthStore = defineStore(
   'auth',
   () => {
-    const currentUser = ref<User | null>(null)
+    const currentUser = ref<AuthUser | null>(null)
     const isAuthenticated = ref(false)
     const isLoading = ref(false)
     const initialized = ref(false)
@@ -116,13 +116,13 @@ export const useAuthStore = defineStore(
 
     const hasRegisteredUsers = computed(() => usersCount.value > 0)
 
-    function getUsers(): User[] {
+    function getUsers(): AuthUser[] {
       if (!import.meta.client) return []
       const users = localStorage.getItem('carbon-users')
       return users ? JSON.parse(users) : []
     }
 
-    function saveUsers(users: User[]): void {
+    function saveUsers(users: AuthUser[]): void {
       if (!import.meta.client) return
       localStorage.setItem('carbon-users', JSON.stringify(users))
       usersCount.value = users.length
@@ -140,7 +140,7 @@ export const useAuthStore = defineStore(
       )
     }
 
-    function syncUserProfile(user: User | null) {
+    function syncUserProfile(user: AuthUser | null) {
       const userStore = useUserStore()
 
       if (!user) {
@@ -213,7 +213,7 @@ export const useAuthStore = defineStore(
           clearCloudSession()
           browserLog.info('auth', 'Сессия отозвана, нужен повторный вход')
         } else {
-          // Local profiles remain available when the OAuth backend is offline.
+          
           browserLog.warn(
             'auth',
             'Облачная сессия недоступна, используется локальный режим'
@@ -352,7 +352,7 @@ export const useAuthStore = defineStore(
           }
         }
 
-        const newUser: User = {
+        const newUser: AuthUser = {
           id: generateId(),
           email: email.trim(),
           password: hashPassword(password),
@@ -521,7 +521,7 @@ export const useAuthStore = defineStore(
       browserLog.info('auth', 'Пользователь вышел из аккаунта')
     }
 
-    /** Гасит сессии на всех устройствах: сервер поднимает версию сессий аккаунта. */
+    
     async function logoutEverywhere(): Promise<{ success: boolean; error?: string }> {
       try {
         await fetchBackend(getBackendUrl('/api/auth/logout-all'), {
@@ -545,7 +545,7 @@ export const useAuthStore = defineStore(
     }
 
     async function updateProfile(
-      updates: Partial<Pick<User, 'name' | 'bio' | 'email' | 'avatar'>>
+      updates: Partial<Pick<AuthUser, 'name' | 'bio' | 'email' | 'avatar'>>
     ): Promise<{ success: boolean; error?: string }> {
       if (!currentUser.value) {
         return { success: false, error: 'Пользователь не авторизован' }
@@ -566,7 +566,7 @@ export const useAuthStore = defineStore(
       }
 
       const previousUser = { ...currentUser.value }
-      const nextUser: User = {
+      const nextUser: AuthUser = {
         ...currentUser.value,
         ...updates,
         email: nextEmail || currentUser.value.email,

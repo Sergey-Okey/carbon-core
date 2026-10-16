@@ -691,7 +691,7 @@ function getOwnedInviteBoard() {
   const active =
     branchesStore.getActiveBoard?.() ||
     branchesStore.boards.find((board) => board.id === branchesStore.activeBoardId)
-  // Only an already-shared owned board — never silently share every private board.
+  
   if (active?.shared && active.role === 'owner') return active
   return (
     branchesStore.boards.find((board) => board.shared && board.role === 'owner') || null

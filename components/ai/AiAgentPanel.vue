@@ -11,7 +11,7 @@
     </Transition>
 
     <Transition name="agent-widget" appear>
-      <!-- [html-validate-disable-next wcag/h32 -- submit-кнопку рисует AppButton, внутрь компонента линтер не заглядывает] -->
+      
       <form
         v-if="isSurfaceActive"
         ref="shellRef"
@@ -206,7 +206,7 @@ const request = ref('')
 const composerRef = ref<HTMLTextAreaElement | null>(null)
 const threadRef = ref<HTMLElement | null>(null)
 const shellRef = ref<HTMLElement | null>(null)
-/** KeepAlive caches the instance; hide Teleport UI while deactivated. */
+
 const isSurfaceActive = ref(true)
 const streamId = ref('')
 const streamed = ref('')
@@ -484,7 +484,7 @@ watch(
     const id = `a-${at}`
     const text = stripPublicFallbackNotice(memory.value[0]?.message || '')
     if (typing.value) {
-      // Hold the answer back so the dots are not overtaken by the reply.
+      
       heldRowId.value = id
       queuedStream = { id, text }
       return
@@ -540,7 +540,7 @@ onDeactivated(() => {
   document.removeEventListener('click', handleDocumentClick)
   document.removeEventListener('keydown', handleKeydown)
   syncBodyLock(false)
-  // Keep thinking/pending request alive while the panel is cached.
+  
 })
 
 onUnmounted(() => {

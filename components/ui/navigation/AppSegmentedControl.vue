@@ -1,24 +1,11 @@
 <template>
-  <div
-    class="app-segmented"
-    :class="[`size-${size}`]"
-    role="radiogroup"
-    :aria-label="label"
-  >
-    <button
-      v-for="option in options"
-      :key="option.value"
-      type="button"
-      class="segment-option"
-      :class="{
-        active: modelValue === option.value,
-        'has-short': Boolean(option.shortLabel),
-      }"
-      role="radio"
-      :aria-checked="modelValue === option.value"
-      :title="option.label"
-      @click="emit('update:modelValue', option.value)"
-    >
+  <div class="app-segmented" :class="[`size-${size}`]" role="radiogroup" :aria-label="label">
+    <button v-for="option in options" :key="option.value" type="button" class="segment-option" :class="{
+      active: modelValue === option.value,
+      'has-short': Boolean(option.shortLabel),
+    }" role="radio" :aria-checked="modelValue === option.value" :title="option.label"
+      :tabindex="modelValue === option.value ? 0 : -1" @click="emit('update:modelValue', option.value)"
+      @keydown="handleKeydown">
       <span class="segment-option__full">{{ option.label }}</span>
       <span v-if="option.shortLabel" class="segment-option__short">{{ option.shortLabel }}</span>
     </button>
@@ -32,7 +19,7 @@ export type SegmentOption = {
   value: string
 }
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     modelValue: string
     options: SegmentOption[]
@@ -48,6 +35,23 @@ withDefaults(
 const emit = defineEmits<{
   (e: 'update:modelValue', value: string): void
 }>()
+
+function handleKeydown(event: KeyboardEvent) {
+  if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return
+  event.preventDefault()
+
+  const currentIndex = props.options.findIndex((option) => option.value === props.modelValue)
+  if (currentIndex < 0 || props.options.length < 2) return
+
+  const direction = event.key === 'ArrowRight' ? 1 : -1
+  const nextIndex = (currentIndex + direction + props.options.length) % props.options.length
+  const radios = event.currentTarget instanceof HTMLElement
+    ? event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="radio"]')
+    : undefined
+
+  radios?.[nextIndex]?.focus()
+  emit('update:modelValue', props.options[nextIndex].value)
+}
 </script>
 
 <style scoped lang="scss">
@@ -123,7 +127,9 @@ const emit = defineEmits<{
   }
 }
 
-@media (pointer: coarse), (max-width: 767px) {
+@media (pointer: coarse),
+(max-width: 767px) {
+
   .app-segmented,
   .segment-option {
     min-height: var(--space-11);

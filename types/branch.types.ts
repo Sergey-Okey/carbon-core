@@ -33,7 +33,7 @@ export interface Branch {
   isManualPosition?: boolean
 }
 
-/** One canvas among up to MAX_BOARDS local boards. */
+
 export interface BoardDoc {
   id: string
   name: string
@@ -41,13 +41,13 @@ export interface BoardDoc {
   markerColor?: string
   branches: Branch[]
   edges: unknown[]
-  /** Linked task snapshots for shared-board sync (wire format). */
+  
   tasks?: Task[]
-  /** ISO timestamp for personal cloud sync / shared LWW. */
+  
   updatedAt?: string
-  /** Server-owned revision for shared-board writes. */
+  
   revision?: number
-  /** Shared board is hosted on the server and can be joined by invite. */
+  
   shared?: boolean
   inviteCode?: string
   role?: 'owner' | 'member' | 'editor' | 'viewer' | 'copy'

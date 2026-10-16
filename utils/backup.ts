@@ -6,14 +6,14 @@ import {
 import { persistWorkspaceStores } from '~/utils/emptyWorkspace'
 
 export const AUTO_BACKUP_KEY = 'carbon-autobackup-latest'
-/** After restore, skip cloud pull once — server already holds the restored snapshot. */
+
 export const BACKUP_IMPORT_FLAG = 'cof-backup-import'
 
 export interface BackupPayload {
   version: 1
   exportedAt: string
   data: Record<string, unknown>
-  /** Sync-shaped workspace used by the server backup/restore APIs. */
+  
   workspace?: WorkspaceSnapshot
 }
 
@@ -27,14 +27,14 @@ export type WorkspaceSnapshot = {
   settings?: Record<string, unknown>
 }
 
-/** Account / session keys always live in raw localStorage. */
+
 export const ACCOUNT_BACKUP_KEYS = [
   'carbon-users',
   'carbon-auth',
   'carbon-onboarding',
 ] as const
 
-/** Workspace keys go through accessAwareStorage (demo vs real account). */
+
 export const WORKSPACE_BACKUP_KEYS = [...ACCESS_DATA_KEYS] as const
 
 export const STORAGE_KEYS = [
@@ -98,7 +98,7 @@ function isBackupPayload(value: unknown): value is BackupPayload {
   )
 }
 
-/** Live Pinia → sync-shaped workspace for server backup/restore. */
+
 export function buildWorkspaceSnapshot(): WorkspaceSnapshot {
   if (!import.meta.client) return {}
 
@@ -124,7 +124,7 @@ export function buildWorkspaceSnapshot(): WorkspaceSnapshot {
   }
 }
 
-/** Personal cloud snapshot. Full backups keep shared-board tasks intact. */
+
 export function buildCloudWorkspaceSnapshot(): WorkspaceSnapshot {
   const workspace = buildWorkspaceSnapshot()
   const branches = useBranchesStore()
@@ -154,7 +154,7 @@ export function buildCloudWorkspaceSnapshot(): WorkspaceSnapshot {
   return workspace
 }
 
-/** Flush Pinia → storage, then snapshot every backup key + workspace. */
+
 export function buildBackupPayload(): BackupPayload {
   if (!import.meta.client) {
     return {
@@ -191,7 +191,7 @@ export function readAutoBackup(): BackupPayload | null {
   return isBackupPayload(parsed) ? parsed : null
 }
 
-/** Apply sync-shaped workspace into live Pinia stores. */
+
 export function hydrateStoresFromWorkspace(workspace: WorkspaceSnapshot | null | undefined) {
   if (!import.meta.client || !workspace) return
 
@@ -251,7 +251,7 @@ export function hydrateStoresFromWorkspace(workspace: WorkspaceSnapshot | null |
   persistWorkspaceStores()
 }
 
-/** Apply restored workspace from legacy carbon-* keys into live Pinia stores. */
+
 export function hydrateStoresFromBackupData(data: Record<string, unknown>) {
   if (!import.meta.client) return
 
@@ -382,7 +382,7 @@ export function consumeBackupImportFlag() {
   return true
 }
 
-/** Convert a legacy carbon-* backup into a sync-shaped workspace when possible. */
+
 export function workspaceFromBackupPayload(payload: BackupPayload): WorkspaceSnapshot | null {
   if (payload.workspace && Object.keys(payload.workspace).length) {
     return payload.workspace

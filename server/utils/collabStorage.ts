@@ -224,7 +224,7 @@ export async function touchBoardPresence(
       last_seen = NOW()
   `
 
-  // Drop stale presence rows for this board (offline = gone quickly).
+  
   await sql`
     DELETE FROM cof_board_presence
     WHERE board_id = ${boardId}

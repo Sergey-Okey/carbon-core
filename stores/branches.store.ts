@@ -41,7 +41,7 @@ function collectBoardLinkedTaskIds(board: BoardDoc): string[] {
       for (const id of milestone.taskIds || []) ids.add(id)
     }
   }
-  // Habits are personal — never count as board-claimed / board-scoped tasks.
+  
   const habitIds = new Set(
     useTasksStore()
       .tasks.filter((task) => task.type === 'HABIT')
@@ -57,7 +57,7 @@ function unionIds(local: string[] | undefined, remote: string[] | undefined): st
   return [...out]
 }
 
-/** Keep local graph task links when LWW skips a full branch replace. */
+
 function mergeRemoteTaskLinksIntoBoard(local: BoardDoc, remote: BoardDoc) {
   if (!Array.isArray(remote.branches) || !remote.branches.length) return false
   let changed = false
@@ -107,7 +107,7 @@ function sourcePort(nodeId: string, side: PortSide = 'right') {
 }
 
 function targetPort(nodeId: string, side: PortSide = 'left') {
-  // Loose mode: one source handle per side is both start and drop target.
+  
   return `source-${side}-${nodeId}`
 }
 
@@ -182,8 +182,8 @@ export const useBranchesStore = defineStore(
       if (!board) return
       board.branches = branches.value
       board.edges = edges.value as unknown[]
-      // Keep shared task snapshots aligned with the live task store so
-      // collaborators and board-scoped filters do not drift from graph links.
+      
+      
       if (board.shared) {
         const tasksStore = useTasksStore()
         const linked = new Set(collectBoardLinkedTaskIds(board))
@@ -207,8 +207,8 @@ export const useBranchesStore = defineStore(
             archivedAt: task.archivedAt,
           }))
       }
-      // Default: snapshot only. Bumping updatedAt on every watch tick makes the
-      // local LWW clock win over remote edits until the author drags a node.
+      
+      
       if (opts?.touch === true) {
         board.updatedAt = new Date().toISOString()
       }
@@ -247,7 +247,7 @@ export const useBranchesStore = defineStore(
       bindBoard(migrated)
     }
 
-    /** After cloud/backup patch: keep top-level branches/edges as source of truth. */
+    
     function hydrateBoardsAfterSync() {
       if (!boards.value.length) {
         ensureBoardsHydrated()
@@ -302,7 +302,7 @@ export const useBranchesStore = defineStore(
 
     function addBoard(partial?: Partial<Pick<BoardDoc, 'name' | 'icon' | 'markerColor'>>) {
       if (!canAddBoard()) return null
-      // Keep existing tasks on the current board before opening an empty one.
+      
       claimUnlinkedTasksToActiveBoard()
       flushActiveBoard()
       const nextIndex = boards.value.length + 1
@@ -441,8 +441,8 @@ export const useBranchesStore = defineStore(
         }
       }
 
-      // Task snapshots must apply even when the local graph clock is ahead
-      // (owner sitting on the board bumps updatedAt via layout edits).
+      
+      
       if (Array.isArray(doc.tasks)) {
         const prev = local.tasks || []
         const sameLength = prev.length === doc.tasks.length
@@ -721,7 +721,7 @@ export const useBranchesStore = defineStore(
                 : null
 
           if (!nextId || visitedNodes.has(nextId)) continue
-          // Do not walk through other branch nodes — only this branch and its stage chain.
+          
           if (otherBranchIds.has(nextId)) continue
 
           visitedNodes.add(nextId)
@@ -742,7 +742,7 @@ export const useBranchesStore = defineStore(
     }
 
     function collectBranchTaskIds(branch: Branch): string[] {
-      // Only stages owned by this branch — do not walk edges into other branches.
+      
       const milestoneTaskIds = new Set(
         (branch.milestones || []).flatMap((milestone) => milestone.taskIds || [])
       )
@@ -891,7 +891,7 @@ export const useBranchesStore = defineStore(
       return branch ? collectBranchTaskIds(branch) : []
     }
 
-    /** All task ids linked on the active board (milestones + branch lists). Habits never included. */
+    
     function getActiveBoardTaskIds(): string[] {
       graphRevision.value
       const board = getActiveBoard()
@@ -899,8 +899,8 @@ export const useBranchesStore = defineStore(
       const linked = collectBoardLinkedTaskIds(board)
       const tasksStore = useTasksStore()
 
-      // Shared boards: always union embedded snapshots so newly pushed tasks
-      // stay visible even if a newer local graph clock skipped remote links.
+      
+      
       if (board.shared) {
         const snapIds = (board.tasks || [])
           .map((task) => (task && typeof task.id === 'string' ? task.id : ''))
@@ -915,7 +915,7 @@ export const useBranchesStore = defineStore(
 
       if (linked.length > 0) return linked
 
-      // Local board without links: show tasks not claimed by other boards.
+      
       const claimedElsewhere = new Set<string>()
       for (const other of boards.value) {
         if (other.id === board.id) continue
@@ -926,7 +926,7 @@ export const useBranchesStore = defineStore(
         .map((task) => task.id)
     }
 
-    /** Attach orphan tasks to the open board so other boards stay empty. */
+    
     function claimUnlinkedTasksToActiveBoard() {
       const board = getActiveBoard()
       if (!board || board.shared) return
@@ -942,7 +942,7 @@ export const useBranchesStore = defineStore(
       graphRevision.value += 1
     }
 
-    /** One-shot migration when several boards exist but nothing is linked yet. */
+    
     function ensureLegacyTasksClaimed() {
       if (boards.value.length <= 1) return
       const anyLinked = boards.value.some(
@@ -960,11 +960,11 @@ export const useBranchesStore = defineStore(
       claimUnlinkedTasksToActiveBoard()
     }
 
-    /** Keep newly created tasks visible on the tasks page for the open board. */
+    
     function linkTaskToActiveBoard(taskId: string) {
       if (!taskId) return
       const task = useTasksStore().tasks.find((item) => item.id === taskId)
-      // Habits stay personal and never join a board workspace / shared session.
+      
       if (task?.type === 'HABIT') return
       const board = getActiveBoard()
       if (!board) return
@@ -1529,8 +1529,8 @@ export const useBranchesStore = defineStore(
       }
 
       if (sourceBranchId !== targetBranchId) {
-        // Allow attaching a milestone created on another / fallback branch —
-        // connectNodes re-parents it onto the counterpart's branch.
+        
+        
         if (sourceKind === 'milestone' || targetKind === 'milestone') {
           return { ok: true }
         }
@@ -1567,7 +1567,7 @@ export const useBranchesStore = defineStore(
         if (sourceKind === 'milestone' && targetKind === 'branch') {
           moveMilestoneToBranch(sourceId, targetId, undefined, skipEdge)
         } else if (sourceKind === 'milestone' && targetKind === 'milestone') {
-          // Перетаскиваемый этап переезжает в ветку того, на кого его навели.
+          
           moveMilestoneToBranch(sourceId, targetBranchId, undefined, skipEdge)
         } else if (targetKind === 'milestone' && sourceKind === 'branch') {
           moveMilestoneToBranch(targetId, sourceId, undefined, skipEdge)
@@ -1699,7 +1699,7 @@ export const useBranchesStore = defineStore(
               }
               store.flushActiveBoard()
             } catch {
-              // Ignore corrupt persistence payloads.
+              
             }
           },
         }

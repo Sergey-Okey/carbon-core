@@ -30,7 +30,7 @@ function shouldDeploy(payload) {
   return ref === `refs/heads/${BRANCH}`
 }
 
-/** Windows checkouts can leave CRLF; bash then dies on `set -o pipefail\\r`. */
+
 function runDeploy() {
   if (deployRunning) {
     return Promise.resolve({ skipped: true })
@@ -52,7 +52,7 @@ function runDeploy() {
       try {
         unlinkSync(tmp)
       } catch {
-        // ignore
+        
       }
     }
 
@@ -103,8 +103,8 @@ createServer(async (req, res) => {
     return
   }
 
-  // GitHub expects a quick acknowledgement. The build can take longer than
-  // GitHub's webhook response timeout, so continue it after responding.
+  
+  
   runDeploy().catch((error) => {
     console.error('deploy failed', error)
   })

@@ -302,7 +302,7 @@ function measureDescOverflow() {
     return
   }
   if (descExpanded.value) {
-    // Keep toggle visible while expanded; overflow already known.
+    
     return
   }
   descOverflow.value = el.scrollHeight > el.clientHeight + 1
@@ -1155,7 +1155,7 @@ h4 {
   }
 }
 
-/* Тач-устройства: цель кнопок карточки 44px, значки и габарит строки прежние. */
+
 @media (pointer: coarse), (max-width: 767px) {
   .actions button {
     width: var(--touch-target);
@@ -1168,7 +1168,7 @@ h4 {
 
     &::after {
       position: absolute;
-      /* 100% — размер самого кружка: запас добирается ровно до 44px. */
+      
       inset: calc((var(--touch-target) - 100%) / -2);
       content: '';
     }
@@ -1182,14 +1182,14 @@ h4 {
     }
   }
 
-  /* Текстовая ссылка «Развернуть»: паддинг растит цель, margin держит габарит. */
+  
   .task-desc__toggle {
     padding-block: var(--space-4);
     margin-block: calc(var(--space-4) / -1);
   }
 }
 
-/* Тач-планшет: кнопки действий там 36px — цель 44px при прежнем габарите строки. */
+
 @media (pointer: coarse) and (min-width: 768px) {
   .actions button {
     margin: calc((var(--touch-target) - var(--control-icon-size)) / -2);

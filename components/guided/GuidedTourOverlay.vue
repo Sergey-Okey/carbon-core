@@ -120,8 +120,8 @@ const spotStyle = computed(() => {
   }
 })
 
-// Единый расчёт вариантов размещения карточки: и подпись стороны,
-// и CSS берут его отсюда, поэтому дублировать геометрию нельзя.
+
+
 const cardOptions = computed(() => {
   if (!targetRect.value || tour.isFinishStep || isTargetMissing.value) return { best: null }
 
@@ -192,8 +192,8 @@ const cardOptions = computed(() => {
   }
 })
 
-// Подпись стороны — производная от геометрии: считаем в computed,
-// состояние переносим отдельно watch'ем, без побочных эффектов внутри.
+
+
 const computedPlacement = computed<'top' | 'right' | 'bottom' | 'left'>(
   () => cardOptions.value.best?.placement ?? 'right'
 )

@@ -70,9 +70,9 @@ const hoverKey = ref('')
 const CX = 60
 const CY = 60
 const R = 48
-/** User-unit stroke — совпадает с атрибутом path, не с CSS px. */
+
 const STROKE = 12
-/** Явный зазор между round-cap, чтобы доли не наезжали. */
+
 const GAP_DEG = 24
 
 const shown = computed(() => props.items.slice(0, 6))
@@ -265,7 +265,7 @@ const detail = computed(() => {
   list-style: none;
   flex: 0 1 auto;
   min-height: 0;
-  /* ~4 строки видны; с 5-й — прокрутка колесом */
+  
   max-height: calc(var(--space-7) * 4);
   overflow-x: hidden;
   overflow-y: auto;

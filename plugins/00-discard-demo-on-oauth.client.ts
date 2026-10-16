@@ -1,10 +1,7 @@
 import { discardDemoWorkspace } from '~/utils/accessStorage'
 import { markWelcomeRegistrationPending } from '~/utils/registrationWelcome'
 
-/**
- * OAuth / post-demo auth returns with a full page load. Clear any leftover
- * workspace keys before Pinia hydrates so demo tasks never enter the session.
- */
+
 export default defineNuxtPlugin(() => {
   if (!import.meta.client) return
 
@@ -17,8 +14,8 @@ export default defineNuxtPlugin(() => {
     markWelcomeRegistrationPending()
   }
 
-  // Workspace reset must keep carbon-user / session. Only oauth, leaving demo,
-  // and a fresh account should drop leftover demo keys.
+  
+  
   if (oauthOk || exitPending || workspaceFresh) {
     discardDemoWorkspace()
   }

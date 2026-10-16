@@ -211,8 +211,8 @@ export function useSharedBoardSync() {
     if (state?.dirty) return false
     ignorePush = true
     try {
-      // Tasks first so completed/state changes show even if graph LWW skips.
-      // Habits are personal — never apply from a shared board payload.
+      
+      
       const sharedTasks = (board.tasks || []).filter((task) => task && task.type !== 'HABIT')
       if (sharedTasks.length) {
         tasksStore.upsertSharedTasks(sharedTasks, board.id)
@@ -293,7 +293,7 @@ export function useSharedBoardSync() {
   }
 
   function reconcileLocalSharedBoards(list: SharedBoardSummary[]) {
-    // Empty list often means auth/network glitch — do not delete local shared boards.
+    
     if (!list.length) return
     const remoteIds = new Set(list.map((board) => board.id))
     for (const board of [...branchesStore.boards]) {
@@ -389,7 +389,7 @@ export function useSharedBoardSync() {
 
   async function refreshSharedSummaries() {
     if (!canUseSharedBoards()) {
-      // Keep local shared boards; only clear remote summary UI.
+      
       sharedSummaries.value = []
       return []
     }
@@ -587,7 +587,7 @@ export function useSharedBoardSync() {
     }
     const board = branchesStore.boards.find((item) => item.id === boardId && item.shared)
     if (!board) return
-    // Members may edit; viewers (future) must not push.
+    
     if (board.role === 'viewer' || board.role === 'copy') return
 
     state.inFlight = true
@@ -708,8 +708,8 @@ export function useSharedBoardSync() {
           Number.isFinite(localTime) &&
           Number.isFinite(remoteTime) &&
           localTime >= remoteTime
-        // Active shared board: always refresh so task completions are not stuck
-        // behind a newer local layout clock.
+        
+        
         const isActiveShared =
           Boolean(local?.shared) && local?.id === branchesStore.activeBoardId
         if (graphLooksFresh && !isActiveShared) {
@@ -723,7 +723,7 @@ export function useSharedBoardSync() {
         applyRemoteQuietly(data.board, isActiveShared ? { force: false } : undefined)
       }
     } catch {
-      // Keep local boards when shared sync is unavailable.
+      
     } finally {
       pulling = false
     }
@@ -744,8 +744,8 @@ export function useSharedBoardSync() {
         getBackendUrl(`/api/boards/${active.id}`),
         { ...getBackendFetchOptions() }
       )
-      // Always take remote graph for the active shared board — local LWW clock
-      // must not hide collaborator edits until someone drags a node.
+      
+      
       applyRemoteQuietly(data.board, { force: true })
       await heartbeatPresence(active.id)
     } catch (error) {
@@ -886,7 +886,7 @@ export function useSharedBoardSync() {
           cursorY: typeof user.cursorY === 'number' ? user.cursorY : null,
         }))
     } catch {
-      // Presence is best-effort and must not block editing.
+      
     }
   }
 
@@ -898,7 +898,7 @@ export function useSharedBoardSync() {
         ...getBackendFetchOptions(),
       })
     } catch {
-      // best-effort
+      
     }
   }
 
@@ -1073,7 +1073,7 @@ export function useSharedBoardSync() {
         return
       }
       if (!liveSource) connectLive(active.id)
-      // Even with SSE, pull often so task/graph edits land in milliseconds.
+      
       void pullActiveSharedBoard()
     }, interval)
   }

@@ -63,9 +63,9 @@ const props = withDefaults(
   defineProps<{
     modelValue?: string
     placeholder?: string
-    /** id кнопки-триггера: по нему поле связывается с внешним <label for>. */
+    
     id?: string
-    /** Название поля для скринридера: «Дата: 12 окт. 2026 г.». */
+    
     label?: string
   }>(),
   {

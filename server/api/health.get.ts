@@ -8,10 +8,7 @@ import { getRuntimeMode } from '../utils/runtimeMode'
 const CACHE_MS = 10_000
 let cached: { at: number; payload: Record<string, unknown> } | null = null
 
-/**
- * Public probe: it is rate limited and memoised, so a flood cannot turn it into a
- * database round-trip amplifier.
- */
+
 export default defineEventHandler(async (event) => {
   enforceRateLimit(event, 'health', 60, 60_000)
 

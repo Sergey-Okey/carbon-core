@@ -13,11 +13,11 @@ export default defineEventHandler(async (event) => {
   }
 
   const paid = await getActiveSubscription(user.email)
-  // Keep the session for authenticated accounts even without a paid plan.
+  
   const subscription = { active: true, expiresAt: paid.expiresAt || '' }
 
-  // Продлеваем куку только когда версия сессии известна: иначе не подменяем
-  // действующую сессию значением по умолчанию при сбое базы.
+  
+  
   const version = await getAccountSessionVersion(user.id).catch(() => null)
   if (version !== null) setOAuthSession(event, user, version)
   return { user, subscription }

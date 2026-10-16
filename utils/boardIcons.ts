@@ -522,7 +522,7 @@ export function boardIconWeight(emphasized = false): BoardIconWeight {
   return emphasized ? 'bold' : 'regular'
 }
 
-/** Иконка привычки по названию (пока у Task нет поля icon). */
+
 export function habitIconFromTitle(title: string): BoardIconName {
   const text = title.toLowerCase().replace(/ё/g, 'е')
   if (/зарядк|спорт|зал|бег|тренир|фитнес|йога|dumbbell/.test(text)) return 'dumbbell'

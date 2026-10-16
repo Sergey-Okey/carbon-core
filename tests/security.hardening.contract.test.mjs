@@ -1,15 +1,4 @@
-/**
- * Static contract for the DoS/abuse hardening layer.
- *
- * The rate limiter is only as good as the key it counts: a spoofable client IP or
- * an unbounded counter table turns the limit into a memory leak. These tests pin
- * the whole chain — client IP resolution, limiter internals, request limits, the
- * three server middleware guards — plus the edge artefacts (nginx, fail2ban,
- * systemd) and the env docs, so a future refactor cannot quietly reopen the hole.
- *
- * Source-only: no server, no network. Runtime behaviour is covered separately by
- * tests/security.clientIp.test.mjs and tests/security.attack.test.mjs.
- */
+
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
@@ -19,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const read = (relativePath) => readFile(join(root, relativePath), 'utf8')
 
-/** Nginx configs describe the old behaviour in comments; only live directives count. */
+
 const uncommented = (text) =>
   text
     .split('\n')
@@ -33,7 +22,7 @@ test('client ip util never trusts the client-supplied X-Forwarded-For', async ()
   assert.match(clientIp, /getRequestIP\(event,\s*\{\s*xForwardedFor:\s*false\s*\}\)/)
   assert.match(clientIp, /isPrivateAddress/)
 
-  // Headers are read only after the peer proved to be our own proxy.
+  
   assert.match(clientIp, /const mayTrustHeaders =[\s\S]*?isPrivateAddress\(peer\)/)
   assert.match(clientIp, /if \(!mayTrustHeaders\) return peer \|\| 'unknown'/)
 })
@@ -42,7 +31,7 @@ test('client ip reads the forwarded chain from the last hop', async () => {
   const clientIp = await read('server/utils/clientIp.ts')
 
   assert.match(clientIp, /split\(','\)/)
-  // The loop starts at the last hop and walks backwards to the first one.
+  
   assert.match(clientIp, /for\s*\([\s\S]{0,120}chain\.length\s*-\s*1/)
   assert.match(clientIp, /index\s*>=\s*0/)
   assert.match(clientIp, /index\s*-=\s*1/)
@@ -332,7 +321,7 @@ test('nginx site config caps request bodies at 8m only for the snapshot endpoint
     assert.match(chunk, /^\s*\^~\s+\/api\/(backup|sync)\s*\{/)
   }
 
-  // Everything else stays on nginx's built-in 1m default; the file header records it.
+  
   assert.match(document, /client_max_body_size 1m/)
 })
 
@@ -349,7 +338,7 @@ test('nginx site config applies rate limits, connection caps and modern TLS', as
   )
   assert.ok(connectionCaps.length >= 5, 'connection caps must cover the proxied locations')
   for (const cap of connectionCaps) {
-    // SSE holds one long connection per open board, so the per-IP cap cannot be tiny.
+    
     assert.ok(cap >= 30, `limit_conn ${cap} leaves no room for SSE connections`)
   }
   assert.match(site, /ssl_protocols TLSv1\.2 TLSv1\.3;/)
@@ -359,7 +348,7 @@ test('nginx site config applies rate limits, connection caps and modern TLS', as
 test('nginx site config repeats the security headers in both 443 servers', async () => {
   const site = uncommented(await read('deploy/nginx/cof-board.com.conf'))
   const servers = site.split(/\bserver\s*\{/).slice(1)
-  // `listen 443 ssl` and `listen 443 ssl http2` are both valid spellings.
+  
   const tlsServers = servers.filter((block) => /listen\s+443\s+ssl\b/.test(block))
 
   assert.equal(tlsServers.length, 2)

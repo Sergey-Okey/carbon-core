@@ -1,10 +1,4 @@
-/**
- * Stylelint держит UI-правила проекта машинно: токены вместо хардкода,
- * запрет `transition: all`, `border-radius: 999px` и px в отступах.
- *
- * Режим — предупреждения: база большая, поэтому сначала видим долг,
- * блокирующие ошибки включим отдельным шагом, когда шум разберём.
- */
+
 const hardcodedStep = /(^|\s)(([2-9])|([1-9]\d+))px/
 
 export default {
@@ -21,10 +15,10 @@ export default {
     'public/**',
   ],
   rules: {
-    // Цвета — только токены и color-mix, новых hex нет.
+    
     'color-no-hex': true,
-    // Значения свойств проверяются по спецификации: опечатка в единице или
-    // функции ловится до браузера. Миксины SCSS валидатор не знает.
+    
+    
     'csstree/validator': {
       ignoreAtrules: ['include', 'mixin', 'if', 'else', 'each', 'return', 'use', 'extend'],
       ignoreProperties: ['mask', '-webkit-mask', 'backdrop-filter', '-webkit-backdrop-filter'],
@@ -61,16 +55,16 @@ export default {
         disableFix: true,
       },
     ],
-    // Осознанные решения проекта: имена классов в kebab-case, но без запрета
-    // на вложенность — миксины и nest-shell дают глубокие селекторы.
+    
+    
     'max-nesting-depth': null,
     'selector-max-compound-selectors': null,
     'no-descending-specificity': null,
     'scss/at-rule-no-unknown': [true, { ignoreAtRules: ['include', 'mixin', 'if', 'else', 'each', 'return'] }],
 
-    // Косметика базового конфига проекту не подходит: у нас BEM-классы,
-    // плотные блоки без пустых строк и вендорные префиксы для backdrop-filter.
-    // Правила проекта — про токены и значения, их и держим.
+    
+    
+    
     'selector-class-pattern': null,
     'selector-id-pattern': null,
     'declaration-empty-line-before': null,
@@ -110,24 +104,24 @@ export default {
   },
   overrides: [
     {
-      // Vue SFC: стили лежат внутри шаблона, нужен html-парсер.
+      
       files: ['**/*.vue'],
       customSyntax: 'postcss-html',
       rules: {
-        // Значения в SCSS проверяет сам sass при сборке, а csstree спотыкается
-        // на интерполяциях и переменных.
+        
+        
         'csstree/validator': null,
       },
     },
     {
-      // SCSS-файлы: то же самое, валидатор значений тут только шумит.
+      
       files: ['**/*.scss'],
       rules: {
         'csstree/validator': null,
       },
     },
     {
-      // Токены — единственное место, где hex-цвета живут по правилам.
+      
       files: ['assets/styles/tokens/**/*.scss'],
       rules: {
         'color-no-hex': null,

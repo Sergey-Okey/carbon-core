@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import test from 'node:test'
 import { dirname, join } from 'node:path'
+import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 import { isEmptySyncState, parseSyncIntent } from '../server/utils/syncPayload.ts'
@@ -9,7 +9,7 @@ import { isEmptySyncState, parseSyncIntent } from '../server/utils/syncPayload.t
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const read = (relativePath) => readFile(join(root, relativePath), 'utf8')
 
-/** Кусок исходника от сигнатуры до закрывающей скобки в нулевой колонке. */
+
 function block(source, signature) {
   const start = source.indexOf(signature)
   assert.notEqual(start, -1, `в исходнике нет сигнатуры: ${signature}`)
@@ -90,8 +90,8 @@ test('server: пустое входящее состояние не переза
   assert.notEqual(insertIndex, -1, 'в writeSyncState нет записи состояния')
   assert.ok(guardIndex < insertIndex, 'ветка отказа обязана стоять до записи в БД')
 
-  // Чтение сохранённого состояния не глотает ошибку БД: иначе сбой чтения выглядит
-  // как «в облаке пусто» и пустая перезапись проходит.
+
+
   assert.doesNotMatch(outgoing, /catch/, 'readStoredState обязан пропускать ошибку БД наверх')
   assert.match(incoming, /catch \{[\s\S]{0,80}return \{\}/, 'ленивым остаётся только readSyncState')
   assert.equal(hits(write, /\bcatch\b/g), 1, 'в пути записи ровно один catch — тот, что перебрасывает ошибку')
@@ -168,8 +168,8 @@ test('app.vue: ответ blocked-empty-overwrite возвращает обла�
   const restore = block(app, 'function restoreCloudStateAfterBlock(')
   const push = block(app, 'async function pushToCloud(')
 
-  // Форматирование импорта не должно ронять контракт: важно, что обе функции
-  // импортированы в app.vue, а не то, в одну строку это записано.
+
+
   assert.match(
     app,
     /import\s*\{[\s\S]{0,120}?\bemptyWorkspaceStores\b[\s\S]{0,120}?\bpersistWorkspaceStores\b[\s\S]{0,120}?\}\s*from\s*["']~\/utils\/emptyWorkspace["']/
@@ -183,8 +183,6 @@ test('app.vue: ответ blocked-empty-overwrite возвращает обла�
 
   assert.match(push, /result\.persisted === false/)
   assert.match(push, /result\.reason === "blocked-empty-overwrite"/)
-  // Сигнатура вызова не должна ронять контракт: важно, что восстановление
-  // зовётся и что ему передают состояние из ответа сервера.
   assert.match(push, /restoreCloudStateAfterBlock\(\s*result\.state\b/)
   assert.match(push, /syncStatus\.setState\("synced"\)/)
 

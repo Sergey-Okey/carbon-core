@@ -219,7 +219,7 @@ test('siblings share a calm vertical step, not the rank gap', () => {
     .slice(1)
     .map((node, index) => node.position.y - (kids[index].position.y + milestoneHeight))
 
-  // Each within-column gap follows nodeSep, never inflating to the rank gap.
+  
   gaps.forEach((gap) => {
     assert.ok(gap >= 0, `siblings overlap vertically: ${gap}`)
     assert.ok(gap < rankSep, `vertical step inflated to rank gap: ${gap}`)
@@ -265,7 +265,7 @@ test('preserveNodes keeps manually positioned nodes in place', () => {
   ]
   const edges = [edge('root', 'a'), edge('root', 'b'), edge('root', 'c')]
 
-  // Mark 'b' as manually positioned
+  
   const preserved = new Set(['b'])
 
   const { nodes: layouted } = applyNetworkLayout(nodes, edges, 'LR', {

@@ -1,16 +1,4 @@
-/**
- * Cloudflare Worker: VPS → OpenRouter.
- * SpaceWeb IPs are blocked by OpenRouter's Cloudflare WAF;
- * workers.dev egress is not.
- *
- *   cd deploy
- *   npx wrangler deploy -c wrangler.openrouter-proxy.toml
- *   npx wrangler secret put PROXY_SECRET -c wrangler.openrouter-proxy.toml
- *
- * Then on the VPS:
- *   OPENROUTER_PROXY_URL=https://<name>.<subdomain>.workers.dev/api/v1
- *   OPENROUTER_PROXY_SECRET=<same secret>
- */
+
 const OPENROUTER_ORIGIN = 'https://openrouter.ai'
 const ALLOWED_PATHS = new Set(['/api/v1/chat/completions', '/api/v1/models'])
 

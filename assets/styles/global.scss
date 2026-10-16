@@ -124,7 +124,7 @@ textarea {
   }
 }
 
-/* Плавные переходы при изменении класса */
+
 * {
   &.completed {
     transition:
@@ -133,7 +133,22 @@ textarea {
   }
 }
 
-/* Smooth scroll behavior */
+html.is-onboarding,
+html.is-onboarding body {
+  overflow-x: clip;
+  overflow-y: auto;
+  overscroll-behavior-y: auto;
+  block-size: auto;
+  min-block-size: 100%;
+}
+
+html.is-onboarding #__nuxt {
+  overflow: visible;
+  min-height: 100%;
+  block-size: auto;
+}
+
+
 html {
   scroll-behavior: smooth;
   min-block-size: 100%;
@@ -142,7 +157,7 @@ html {
   background-color: var(--color-bg, #121212);
 }
 
-/* Предотвращение мерцания при загрузке */
+
 body {
   position: relative;
   width: 100%;
@@ -237,7 +252,7 @@ body::before {
   bottom: auto;
   z-index: 0;
   width: 100%;
-  /* lvh stays the large viewport when the keyboard opens; inset:0 would shrink with it. */
+
   height: calc(100lvh + 40vh);
   min-height: calc(100lvh + 40vh);
   background: var(--bg, var(--color-bg, #121212));
@@ -280,7 +295,7 @@ html.is-roadmap #__nuxt {
   block-size: auto;
 }
 
-/* Витрина компонентов — тоже страница-документ: скролл живёт на документе. */
+
 html.is-gallery,
 html.is-gallery body {
   overflow-x: clip;

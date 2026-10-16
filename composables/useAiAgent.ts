@@ -1,15 +1,15 @@
-import { getBackendFetchOptions, getBackendUrl } from '~/utils/backend'
-import { applyAiOperations } from '~/utils/ai/apply'
-import { buildClientAiSnapshot } from '~/utils/ai/snapshot'
-import {
-  linksFromApplyResults,
-  linksFromQuotedTitles,
-  mergeAiLinks,
-  stripPublicFallbackNotice,
-  userFacingAiError,
-} from '~/utils/ai/chat'
-import type { AiActResponse, AiApplyResult, AiEntityRef } from '~/types/ai.types'
 import { useAiStore } from '~/stores/ai.store'
+import type { AiActResponse, AiApplyResult, AiEntityRef } from '~/types/ai.types'
+import { applyAiOperations } from '~/utils/ai/apply'
+import {
+    linksFromApplyResults,
+    linksFromQuotedTitles,
+    mergeAiLinks,
+    stripPublicFallbackNotice,
+    userFacingAiError,
+} from '~/utils/ai/chat'
+import { buildClientAiSnapshot } from '~/utils/ai/snapshot'
+import { getBackendFetchOptions } from '~/utils/backend'
 
 const BOARD_OPS = new Set([
   'createBranch',
@@ -130,14 +130,15 @@ export function useAiAgent() {
     liveError.value = ''
     try {
       const snapshot = collectSnapshot()
-      const payload = await $fetch<AiActResponse>(getBackendUrl('/api/ai/act'), {
+      const backendUrl = '/api/ai/act' as string
+      const payload = (await ($fetch as any)(backendUrl, {
         method: 'POST',
         ...getBackendFetchOptions(),
         body: {
           request: text,
           context: snapshot,
         },
-      })
+      })) as AiActResponse
       aiStore.setStatus('applying')
       let results: AiApplyResult[] = []
       try {

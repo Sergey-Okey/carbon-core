@@ -223,10 +223,7 @@ function clear() {
   inputRef.value?.focus()
 }
 
-/**
- * Оболочка — div, а не label: у поля уже есть aria-label, а label с текстом
- * дал бы два имени. Клик по иконке или паддингу возвращаем вручную.
- */
+
 function focusFieldFromShell(event: MouseEvent) {
   if (props.disabled) return
   const target = event.target as HTMLElement | null

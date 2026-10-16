@@ -14,11 +14,7 @@ const IGNORED_SHELL_PREFIXES = [
   '/sitemap.xml',
 ]
 
-/**
- * Global per-IP net for every request, above the per-endpoint limits. Only HTML
- * documents eat the shell budget: assets, HMR traffic and static files are not a
- * user-triggered flood and would otherwise drain the allowance on first paint.
- */
+
 export default defineEventHandler((event) => {
   if (rateLimitsDisabled()) return
 

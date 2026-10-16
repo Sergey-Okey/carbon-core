@@ -182,11 +182,11 @@ nginx остаётся новым.
 
 | Файл | Куда ставится | Зачем |
 |---|---|---|
-| `deploy/nginx/cof-board.com.conf` | `/etc/nginx/sites-available/cof-board.com` | сжатие, лимиты, таймауты, перезапись XFF, редирект www → apex |
+| `deploy/nginx/cof-board.com.conf` | `/etc/nginx/sites-available/cof-board.com` | сжатие, лимиты, таймауты, перезапись XFF, редирект www → apex, `server_tokens off`, блокировка скрытых/чувствительных путей (404) |
 | `deploy/nginx/conf.d/cof-limits.conf` | `/etc/nginx/conf.d/` | зоны `limit_req`/`limit_conn`, map для SSE/WS, формат лога с таймингами |
 | `deploy/nginx/conf.d/cof-cloudflare-realip.conf` | `/etc/nginx/conf.d/` | заготовка под Cloudflare, по умолчанию закомментирована |
 | `deploy/nginx/snippets/cof-security-headers.conf` | `/etc/nginx/snippets/` | HSTS, nosniff, CSP и прочие заголовки — один источник для apex и www |
-| `deploy/fail2ban/filter.d/cof-board.conf` | `/etc/fail2ban/filter.d/` | 429/403/401 и сканеры по `/.env`, `/wp-admin`, `/.git`, `/phpmyadmin` |
+| `deploy/fail2ban/filter.d/cof-board.conf` | `/etc/fail2ban/filter.d/` | 429/403/401 и сканеры по скрытым путям, админ-панелям, дампам и бэкапам |
 | `deploy/fail2ban/jail.local` | `/etc/fail2ban/` | джейлы `cof-board` (20 за 10 минут) и `sshd` (4 попытки) |
 | `deploy/systemd/cof-board.service.d/10-hardening.conf` | `/etc/systemd/system/cof-board.service.d/` | лимиты памяти, CPU и песочница |
 | `deploy/cloudflare/README.md` | никуда, это инструкция | пошаговое включение Cloudflare без потери реальных IP |
@@ -207,6 +207,8 @@ nginx остаётся новым.
 ```bash
 systemd-analyze security cof-board | tail -3
 curl -sI https://cof-board.com | grep -Ei 'content-security|strict-transport|x-frame'
+curl -s -o /dev/null -w '%{http_code}\n' https://cof-board.com/.env          # должно быть 404
+curl -s -o /dev/null -w '%{http_code}\n' https://cof-board.com/.git/HEAD    # должно быть 404
 curl -sI -H 'Accept-Encoding: gzip' https://cof-board.com/_nuxt/ | grep -Ei 'content-encoding|vary'
 sudo fail2ban-regex /var/log/nginx/access.log /etc/fail2ban/filter.d/cof-board.conf
 sudo fail2ban-client status cof-board

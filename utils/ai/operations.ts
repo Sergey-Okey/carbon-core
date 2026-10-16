@@ -45,7 +45,7 @@ const OP_ORDER: Record<AiOpType, number> = {
   deleteBoard: 12,
 }
 
-/** Models name colours instead of writing hex, so the common names are mapped here. */
+
 const COLOR_NAMES: Record<string, string> = {
   красный: '#ef4444',
   алый: '#ef4444',
@@ -130,7 +130,7 @@ function asId(value: unknown) {
   return text
 }
 
-/** Picks the first field the model filled in, so synonyms do not lose the value. */
+
 function firstOf(...values: unknown[]) {
   for (const value of values) {
     if (typeof value === 'string' && value.trim()) return value
@@ -399,7 +399,7 @@ function parseOperation(raw: unknown): AiOperation | null {
       return { op, values }
     }
     case 'updateProfile':
-      // Account profile is out of agent scope.
+      
       return null
     default:
       return null
@@ -424,7 +424,7 @@ export function extractJsonObject(text: string): unknown | null {
       const parsed = JSON.parse(attempt)
       if (isRecord(parsed) || Array.isArray(parsed)) return parsed
     } catch {
-      // try the next candidate
+      
     }
   }
   return null

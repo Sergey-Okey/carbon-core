@@ -173,10 +173,7 @@ const props = withDefaults(
   }
 )
 
-/**
- * Инк превью зависит от CSS-переменных темы и акцента, а не от пропсов:
- * пересчитываем его по тику наблюдателя за <html>.
- */
+
 const previewInk = ref(contrastInk(props.modelValue))
 const themeTick = ref(0)
 let themeObserver: MutationObserver | null = null

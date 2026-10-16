@@ -66,7 +66,7 @@
           </template>
 
           <form v-else id="profile-form" class="readme-form" @submit.prevent="saveProfile">
-            <!-- Enter в поле сохраняет: кнопка отправки нужна форме, рисовать её незачем. -->
+            
             <button type="submit" hidden></button>
             <div class="pair">
               <label class="field">
@@ -143,7 +143,7 @@
         </div>
       </article>
 
-      <!-- Mid left: achievements -->
+      
       <article class="tile tile--badges" style="--enter-i: 2">
         <header class="tile-head">
           <h2>Достижения</h2>
@@ -197,7 +197,7 @@
         </div>
       </article>
 
-      <!-- Bottom: activity · access · profile -->
+      
       <article class="tile tile--activity" style="--enter-i: 4">
         <header class="tile-head">
           <h2>Активность</h2>
@@ -454,7 +454,7 @@ function updateHeatLayout() {
     cols -= 1
   }
 
-  // Largest equal square that fits with a uniform gap.
+  
   let size = Math.min(
     (width - (cols - 1) * HEAT_GAP_PX) / cols,
     (height - 6 * HEAT_GAP_PX) / 7
@@ -1015,13 +1015,13 @@ async function deleteAccount() {
   width: 100%;
   max-width: 100%;
   min-width: 0;
-  /* Let layout main scroll — nested overflow hid the bottom inset. */
+  
   overflow: visible;
 }
 
 .profile-bento {
   display: grid;
-  /* GitHub-style bento: photo column hugs 250, right spans rest */
+  
   grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr);
   grid-template-areas:
     'avatar readme readme'

@@ -32,7 +32,7 @@ const isBoardLayout = computed(
   );
   --app-main-pad-inline-start: max(var(--space-3), env(safe-area-inset-left, 0px));
   --app-main-pad-inline-end: max(var(--space-3), env(safe-area-inset-right, 0px));
-  /* Desktop/tablet: calm content inset. Mobile: clear fixed nav island. */
+  
   --app-main-pad-bottom: var(--space-4);
   position: relative;
   display: flex;
@@ -194,7 +194,7 @@ const isBoardLayout = computed(
 
   @include mobile {
     display: block;
-    /* Pad inside the scroller so content can pass under the glass header with blur. */
+    
     padding-block-start: var(--app-main-pad-top);
     padding-inline-start: var(--app-main-pad-inline-start);
     padding-inline-end: var(--app-main-pad-inline-end);

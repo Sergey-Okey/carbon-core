@@ -41,11 +41,7 @@ export const useAccessStore = defineStore('access', () => {
     browserLog.info('access', 'Демо-режим включен')
   }
 
-  /**
-   * Clear in-memory + persisted workspace BEFORE flipping access mode.
-   * Otherwise pinia-persist rewrites demo tasks into localStorage as soon as
-   * accessAwareStorage starts pointing at the real account storage.
-   */
+  
   function wipeLocalWorkspace(
     options: {
       markFresh?: boolean

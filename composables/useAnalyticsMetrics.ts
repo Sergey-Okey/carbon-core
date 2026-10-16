@@ -112,7 +112,7 @@ export function useAnalyticsMetrics(rangeDays?: Ref<AnalyticsRangeDays>) {
   )
 
   const activityByDate = computed(() =>
-    // Union history, completionLog, and task timestamps so signed-in accounts work without demo seed
+    
     mergeActivityCounts({
       history: tasksStore.completedTasksHistory,
       log: tasksStore.completionLog,

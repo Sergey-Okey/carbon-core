@@ -1,17 +1,4 @@
-/**
- * Runtime attack checks. They need a live server and they spend real rate limit:
- * wrong-password logins, a 1.2 MiB body, a foreign Origin.
- *
- *   node tests/security.attack.test.mjs
- *   COF_SECURITY_TARGET=http://127.0.0.1:4000 node tests/security.attack.test.mjs
- *
- * The default target is loopback on purpose — a shared or production host only
- * runs with an explicit COF_SECURITY_ALLOW_TARGET=1. A dead target skips the whole
- * suite instead of failing it, so `npm test` stays green without a dev server.
- *
- * Every rate-limit check is written to survive a rerun inside the same window:
- * it asserts that a 429 shows up, never that the first request is a 200.
- */
+
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
@@ -24,15 +11,10 @@ const LOGIN_ATTEMPTS = 14
 const CONTROL_ATTEMPTS = 20
 const LARGE_BODY_BYTES = 1_200_000
 
-/** Every response the suite has seen, for the leak sweep at the end. */
+
 const ANSWERS = []
 
-/**
- * A fake client from the documentation range (RFC 5737), fresh for each run. The
- * dev server trusts proxy headers from a loopback peer, so this address decides the
- * rate-limit bucket — and a fresh one keeps reruns meaningful instead of trivially
- * saturated.
- */
+
 const RUN_CLIENT_IP = `203.0.113.${1 + Math.floor(Math.random() * 254)}`
 
 function isLoopbackHost(hostname) {
@@ -43,7 +25,7 @@ function isLoopbackHost(hostname) {
 const remoteTargetBlocked =
   !isLoopbackHost(targetUrl.hostname) && process.env.COF_SECURITY_ALLOW_TARGET !== '1'
 
-/** Rotating fake hops for the spoofed X-Forwarded-For chain. */
+
 function fakeHop() {
   return `198.51.100.${1 + Math.floor(Math.random() * 254)}`
 }
@@ -67,7 +49,7 @@ if (remoteTargetBlocked) {
 
 let reachability = null
 
-/** Connection failures skip the suite: no server, nothing to attack. */
+
 async function ready(t) {
   if (remoteTargetBlocked) {
     t.skip(`target ${target} is not loopback — see the target guard test`)
@@ -152,11 +134,7 @@ test('security headers are present on the document and on the API', async (t) =>
     'cache-control: no-store is missing on /api/**'
   )
 
-  /**
-   * nginx adds the rest (deploy/nginx/snippets/cof-security-headers.conf). The Nuxt
-   * dev server has no edge in front of it, so those headers are enforced only when
-   * the response shows one, or when the run asks for the full set explicitly.
-   */
+
   const edgeServed =
     ['x-frame-options', 'referrer-policy', 'permissions-policy'].some((name) => header(document, name)) ||
     /nginx/i.test(header(document, 'server'))
@@ -183,7 +161,7 @@ test('spoofed x-forwarded-for cannot reset the login limit when x-real-ip is tru
   let limitedAt = 0
 
   for (let index = 1; index <= LOGIN_ATTEMPTS; index += 1) {
-    // Constant trusted address, brand-new client hop every request.
+
     const attempt = await loginAttempt(
       index,
       clientHeaders({ 'content-type': 'application/json', 'x-forwarded-for': fakeHop() })
@@ -297,7 +275,7 @@ test('protected endpoints do not serve data without a session (local demo mode i
   try {
     mode = JSON.parse(health.text)?.mode || 'unknown'
   } catch {
-    // health did not answer with JSON; the assertion below reports it
+
   }
   const databaseMode = mode === 'database'
   t.diagnostic(`health mode: ${mode}`)
@@ -311,7 +289,7 @@ test('protected endpoints do not serve data without a session (local demo mode i
       )
       continue
     }
-    // Local demo mode has no auth database: access control is demonstrable, not enforced.
+
     assert.ok(
       [200, 400, 401, 403].includes(response.status),
       `${pathname} answered ${response.status} in local demo mode — expected a demo response (200/400/401/403)`
@@ -324,7 +302,7 @@ test('no response leaks server paths, stack traces or dependency names', async (
   if (!(await ready(t))) return
   assert.ok(ANSWERS.length > 0, 'no responses collected — run the checks above first')
 
-  const pathPatterns = [/\/var\/www/i, /[A-Za-z]:\\/, /\/home\/[a-z]+\//i]
+  const pathPatterns = [/\/var\/www/i, /[A-Za-z]:\\/, /\/home\/[a-z]+\//]
   const stackPatterns = [/\bat Object\./, /\bat async /, /node_modules/]
   let strippedDevStacks = 0
 
@@ -332,8 +310,8 @@ test('no response leaks server paths, stack traces or dependency names', async (
     const isDocument = entry.contentType.includes('html')
     let body = entry.text.slice(0, 200_000)
 
-    // Nitro's dev error envelope carries a stack; production drops the field. Strip it
-    // so the sweep measures the real payload instead of the dev-only envelope.
+
+
     if (entry.contentType.includes('json') && body.startsWith('{')) {
       try {
         const parsed = JSON.parse(body)
@@ -343,11 +321,11 @@ test('no response leaks server paths, stack traces or dependency names', async (
           body = JSON.stringify(parsed)
         }
       } catch {
-        // not a plain JSON envelope; scan it as it came
+
       }
     }
 
-    // The dev HTML document legitimately references dev module paths.
+
     const patterns = isDocument ? pathPatterns : [...pathPatterns, ...stackPatterns]
     for (const pattern of patterns) {
       assert.ok(!pattern.test(body), `${entry.pathname} (${entry.status}) leaked ${pattern} in the body`)
@@ -382,9 +360,4 @@ test('health response is cached between two back-to-back calls', async (t) => {
   assert.equal(firstStamp, secondStamp, '/api/health is not memoised: timestamps differ between two quick calls')
 })
 
-/**
- * Run: node tests/security.attack.test.mjs (target from COF_SECURITY_TARGET,
- * default http://127.0.0.1:3005). A non-loopback target needs
- * COF_SECURITY_ALLOW_TARGET=1 — the suite deliberately aims at localhost only,
- * because it burns rate limit and sends malformed writes.
- */
+

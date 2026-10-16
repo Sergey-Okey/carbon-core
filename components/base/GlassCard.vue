@@ -1,19 +1,18 @@
 <template>
-  <div
-    class="glass-card"
-    :class="[`variant-${variant}`, { 'no-padding': noPadding }]"
-  >
+  <component :is="as" class="glass-card" :class="[`variant-${variant}`, { 'no-padding': noPadding }]">
     <slot />
-  </div>
+  </component>
 </template>
 
 <script setup lang="ts">
 withDefaults(
   defineProps<{
+    as?: 'div' | 'article'
     noPadding?: boolean
     variant?: 'glass' | 'frosted' | 'surface'
   }>(),
   {
+    as: 'div',
     noPadding: false,
     variant: 'glass',
   }
