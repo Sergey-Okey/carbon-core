@@ -29,6 +29,7 @@ const runtimeMode: 'local' | 'production' =
 
 export default defineNuxtConfig({
   compatibilityDate: '2026-04-08',
+  srcDir: '.',
   devtools: { enabled: process.env.NUXT_DEVTOOLS === 'true' },
   telemetry: false,
   devServer: { host: 'localhost', port: 3000 },

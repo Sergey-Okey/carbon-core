@@ -128,15 +128,18 @@ test('Robokassa signatures cover Shp fields and payment replay keeps its email',
   assert.doesNotMatch(conflictBlock, /email\s*=\s*EXCLUDED\.email/)
 })
 
-test('onboarding remains a standalone landing page with reduced-motion support', async () => {
+test('onboarding stays a standalone landing with GSAP motion and reduced-motion support', async () => {
   const onboarding = await read('pages/onboarding.vue')
   const nuxtConfig = await read('nuxt.config.ts')
-  assert.match(onboarding, /definePageMeta\(\{ layout: false \}\)/)
-  assert.match(onboarding, /Скажите, чего хотите/)
-  assert.match(onboarding, /id="problem"/)
-  assert.match(onboarding, /id="apps"/)
+  assert.match(onboarding, /definePageMeta\(\{\s*layout:\s*false,?\s*\}\)/)
+  assert.match(onboarding, /onboardingStore\.markAsSeen\(\)/)
+  assert.match(onboarding, /navigateTo\('\/auth'\)/)
+  assert.match(onboarding, /accessStore\.startDemo\(\)/)
   assert.doesNotMatch(onboarding, /id="scene-[a-z-]+"/)
   assert.match(onboarding, /prefers-reduced-motion: reduce/)
+  assert.match(onboarding, /useGSAP\(\)/)
+  assert.match(onboarding, /destroyLenis\(LENIS_ID\)/)
+  assert.match(onboarding, /board-preview-1440\.jpg/)
   assert.match(nuxtConfig, /'@vueuse\/motion'/)
 })
 
@@ -210,11 +213,12 @@ test('app keeps launch animation', async () => {
   assert.match(launch, /mode="boot"/)
 })
 
-test('new users start with registration instead of login', async () => {
+test('unseen users are routed to onboarding, seen users to login', async () => {
   const onboarding = await read('pages/onboarding.vue')
   const middleware = await read('middleware/entry.global.ts')
 
-  assert.match(onboarding, /router\.push\(authStore\.isAuthenticated \? '\/' : '\/register'\)/)
+  assert.match(onboarding, /onboardingStore\.markAsSeen\(\)/)
+  assert.match(onboarding, /await navigateTo\('\/auth'\)/)
   assert.match(middleware, /if \(hasUsers\) return navigateTo\('\/auth'\)/)
   assert.match(middleware, /hasSeenOnboarding \? '\/register' : '\/onboarding'/)
 })

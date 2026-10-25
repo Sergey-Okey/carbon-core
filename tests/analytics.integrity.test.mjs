@@ -21,7 +21,10 @@ test('analytics metrics union history, log, and task timestamps', async () => {
   assert.match(metrics, /AnalyticsRangeDays = 7 \| 14 \| 30/)
   assert.match(metrics, /mergeActivityCounts/)
   assert.match(metrics, /mergeCompletionEvents/)
-  assert.match(metrics, /Union history, completionLog, and task timestamps/)
+  assert.match(
+    metrics,
+    /mergeActivityCounts\(\{[\s\S]*?history: tasksStore\.completedTasksHistory,[\s\S]*?log: tasksStore\.completionLog,/
+  )
   assert.match(metrics, /branchesProgressScore/)
   assert.match(metrics, /productiveHourSeries/)
   assert.match(metrics, /from '~\/utils\/analyticsMath'/)

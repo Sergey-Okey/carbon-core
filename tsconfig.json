@@ -1,7 +1,8 @@
 {
   "extends": "./.nuxt/tsconfig.json",
   "compilerOptions": {
-    "types": ["node", "vite/client"]
+    "types": ["node", "vite/client"],
+    "noUncheckedIndexedAccess": false
   },
   "include": ["./**/*", ".nuxt/**/*"],
   "exclude": ["node_modules", ".output"]

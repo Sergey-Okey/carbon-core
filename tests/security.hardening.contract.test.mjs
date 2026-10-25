@@ -413,7 +413,7 @@ test('fail2ban filter catches status floods and scanner paths', async () => {
   assert.match(filter, /failregex\s*=[\s\S]*?<HOST>/)
   assert.match(filter, /ignoreregex/)
 
-  for (const path of ['\\.env', 'wp-admin', '\\.git', 'phpmyadmin']) {
+  for (const path of ['\\.env', 'wp-\\(\\?:admin', '\\.git', 'phpmyadmin']) {
     assert.match(filter, new RegExp(path), `scanner path ${path} must be caught`)
   }
 })

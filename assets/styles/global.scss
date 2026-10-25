@@ -136,7 +136,7 @@ textarea {
 html.is-onboarding,
 html.is-onboarding body {
   overflow-x: clip;
-  overflow-y: auto;
+  overflow-y: visible;
   overscroll-behavior-y: auto;
   block-size: auto;
   min-block-size: 100%;

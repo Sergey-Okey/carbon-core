@@ -16,9 +16,9 @@ const INDEXABLE_PAGES = {
   },
   'pages/onboarding.vue': {
     path: '/onboarding',
-    title: 'COF — цели, задачи и привычки в одной системе',
+    title: 'COF Board — цели и задачи с ИИ-агентом',
     description:
-      'Связывайте большие цели с задачами и привычками, находите время для фокуса и замечайте свой прогресс в COF.',
+      'Опишите желание словами — COF Board соберёт цель, этапы и задачи по 10–15 минут. Доска, привычки, фокус и аналитика. Демо без регистрации.',
   },
   'pages/privacy.vue': {
     path: '/privacy',
@@ -164,7 +164,7 @@ test('app, auth, and profile pages stay noindex with title and description', asy
 
 test('onboarding ships Open Graph tags and SoftwareApplication JSON-LD', async () => {
   const onboarding = await read('pages/onboarding.vue')
-  assert.match(onboarding, /ogTitle:\s*'COF — личное планирование без хаоса'/)
+  assert.match(onboarding, /ogTitle:\s*'COF Board — от желания до плана за один разговор'/)
   assert.match(onboarding, /ogDescription:/)
   assert.match(onboarding, /ogType:\s*'website'/)
   assert.match(onboarding, /twitterCard:\s*'summary'/)

@@ -9,7 +9,6 @@ export default {
     'node_modules/**',
     '.nuxt/**',
     '.output/**',
-    '.kilo/**',
     'dist/**',
     'deploy/**',
     'public/**',

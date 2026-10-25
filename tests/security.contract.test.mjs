@@ -177,7 +177,7 @@ test('password hashing and robokassa verification use timing-safe compares', asy
 
 test('templates avoid v-html of arbitrary markup', async () => {
   const { readdir } = await import('node:fs/promises')
-  const ignored = new Set(['.git', '.nuxt', '.output', 'node_modules', '.kilo', 'test-results', '.build-temp'])
+  const ignored = new Set(['.git', '.nuxt', '.output', 'node_modules', 'test-results', '.build-temp'])
   const allowedVHtml = new Set([
     join(root, 'components', 'ui', 'forms', 'AppNoteContent.vue'),
   ])

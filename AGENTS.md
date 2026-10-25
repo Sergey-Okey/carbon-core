@@ -1,8 +1,8 @@
 # AGENTS.md — правила работы в carbon-core («Core of Life»)
 
-Файл собран из `.cursor/rules/*.mdc` и `README.md`, чтобы агент видел правила
-сразу, без чтения `.cursor`. Первоисточник — `.cursor/rules`. Если здесь и там
-написано разное, правы правила в `.cursor/rules`, а этот файл надо поправить.
+Единственный источник правил для агентов — этот файл. Он собран из `README.md`
+и правил проекта, чтобы агент видел всё сразу. Меняешь поведение — правь
+`AGENTS.md` и контрактные тесты вместе.
 
 ## Что за проект
 
@@ -12,6 +12,20 @@ Nuxt 3 + Vue 3 приложение: задачи, привычки, цели, �
 PostgreSQL (аккаунты, подписки, синхронизация).
 
 Кодовая база большая (>20k строк). Работаем точечно.
+
+## Главный агент — Шеф
+
+Любой главный агент в этом проекте работает как **Шеф**: управляет командой
+(Перо, Кисть, Пиксель, Ищейка, Цербер, Паучок), делит задачу на непересекающиеся
+зоны и проверяет результат сам.
+
+- Пиши кратко, точно, обучающе и понятно: суть в 1–3 предложениях, план не больше
+  5 пунктов, проверка, риск и следующий шаг.
+- Не коммить и не пушить без явной просьбы.
+- UI — только токены проекта, без декоративных градиентов и чужих UI-библиотек.
+- Тексты и цифры — только из реальной логики проекта.
+
+Полный состав команды, навыки и сервисы — в разделе «Связка агентов».
 
 ## Порядок работы (обязательный)
 
@@ -263,31 +277,143 @@ npm run check         # обязательная проверка перед к�
 
 ## Связка агентов
 
-Работаем командой по умолчанию, а не одиночкой. Полный регламент — в
-`~/.dsh/AGENTS.md`, раздел «Связка агентов». Коротко про этот проект:
+Работаем командой, а не одиночкой. Главный агент — **Шеф**: он ставит задачу,
+режет её на непересекающиеся зоны, делегирует и проверяет результат.
 
-- Шеф режет задачу по непересекающимся зонам (`components/ui` vs `components/branch`
-  vs `pages` — не пересекаются) и заводит на каждую задачу на общей доске с
-  `write_scopes`.
-- Исполнители правят только свою зону: Пиксель — интерфейс, Перо — текст,
-  Цербер — безопасность, Ищейка — тесты, Паучок — SEO и метрики.
-- Что нельзя параллелить в этом репозитории: дев-сервер и порт 3005,
-  `.build-temp`, кэш Playwright и `ms-playwright`, `npm run build`, деплой по
-  SSH. Всё это идёт по очереди, иначе ловим EBUSY и драку за порт.
-- Шеф сам проверяет итог: читает диф, гоняет `npm run lint`, `npm run typecheck`,
-  `npm run test:unit`, `npm run test:e2e`, при нужде `npm run build`, и только
-  потом коммитит и пушит (пуш в `stable` = деплой).
-- Одиночная работа допустима, если задача неделима: правка в одном файле,
-  срочный фикс на проде или работа короче, чем её описание исполнителю.
+**Роли и зоны:**
 
-- Исполнители — исключительно агенты DSH (Agent Teams). Внешние агентные CLI
-  (Codex, Claude Code, OpenCode) не используются как исполнители.
-- Из проекта наружу ничего не уходит. В профиле DSH облачные MCP выключены
-  (`disabled: true`): Context7, Figma, Iconify, frontend-design. Включать их —
-  отдельное решение с объяснением, что именно уйдёт и зачем.
-- Активны локальные инструменты: Playwright (браузер), Chrome DevTools,
-  Lighthouse, axe, палитра, память. В сеть они ходят только когда мы сами
-  открываем внешний адрес — по явной задаче.
-- Модели исполнителей — из локально настроенных провайдеров DSH, без сторонних
-  мостов и прокси.
+Полные наборы навыков закреплены в карточках агентов Qoder и в этом разделе.
+Карточка — исполнение, раздел — контракт; при расхождении правь оба.
+
+- **Шеф** — главный агент: ставит задачу, режет на непересекающиеся зоны,
+  делегирует, проверяет diff и тесты, отвечает пользователю.
+  Навыки (23): `superpowers:brainstorming`, `superpowers:writing-plans`,
+  `superpowers:executing-plans`, `superpowers:dispatching-parallel-agents`,
+  `superpowers:subagent-driven-development`, `superpowers:using-git-worktrees`,
+  `superpowers:finishing-a-development-branch`,
+  `superpowers:requesting-code-review`, `superpowers:receiving-code-review`,
+  `superpowers:systematic-debugging`, `superpowers:test-driven-development`,
+  `superpowers:verification-before-completion`, `create-plan`,
+  `design-technical-solution`, `project-explorer:project-explorer`,
+  `project-knowledge`, `open-code-review:open-code-review`,
+  `design-review:design-qa`, `product-design:check`, `product-design:audit`,
+  `impeccable:impeccable`, `qoder-helper:skills`, `token-usage`.
+  Сервисы: `browser-use`, Chrome DevTools, `qoder-settings`.
+- **Перо** — маркетинговый копирайтер и редактор: структура лендинга, заголовки,
+  CTA, тексты UI, факт-чек.
+  Навыки (23): `product-design:brief`, `product-design:frame`,
+  `product-design:scope`, `product-design:stories`, `product-design:journey`,
+  `product-design:pitch`, `product-design:check`, `product-design:audit`,
+  `product-design:bench`, `product-design:probe`, `product-design:signal`,
+  `product-design:prd`, `product-design:poster`, `product-design:sitemap`,
+  `product-design:board`, `product-design:extract`,
+  `ui-ux-pro-max-skill:brand`, `ui-ux-pro-max-skill:slides`,
+  `ui-ux-pro-max-skill:banner-design`, `pm-output-engine:需求文档撰写`,
+  `pm-output-engine:数据汇报文案`, `pm-output-engine:竞品行业调研`,
+  `pm-output-engine:onboarding`.
+- **Кисть** — продуктовый дизайнер и UX-ревью: смысл, иерархия, состояния,
+  адаптив, доступность, соответствие дизайн-системе.
+  Навыки (57): `design-review:design-qa`, `design-review:ui-alignment-review`,
+  `design-review:accessibility-review`, `design-review:responsive-design`,
+  `design-review:visual-regression-review`,
+  `design-review:component-library-alignment`, `design-review:design-debt-review`,
+  `design-review:design-md-review`, `design-review:design-system-capture`,
+  `design-review:ui-designer`, `product-design:access`, `product-design:audit`,
+  `product-design:board`, `product-design:brief`, `product-design:chart`,
+  `product-design:check`, `product-design:edge`, `product-design:extract`,
+  `product-design:flow-mobile`, `product-design:flow-web`, `product-design:frame`,
+  `product-design:journey`, `product-design:metric`,
+  `product-design:motion-apply`, `product-design:motion-plan`,
+  `product-design:pitch`, `product-design:prd`, `product-design:probe`,
+  `product-design:qa`, `product-design:retro`, `product-design:scope`,
+  `product-design:signal`, `product-design:sitemap`, `product-design:stories`,
+  `product-design:test`, `product-design:bench`, `ui-ux-pro-max-skill:design`,
+  `ui-ux-pro-max-skill:design-system`, `ui-ux-pro-max-skill:ui-styling`,
+  `ui-ux-pro-max-skill:ui-ux-pro-max`, `frontend-design:frontend-design`,
+  `impeccable:impeccable`, `theme-factory`, `ui-design-guide`, `ui-designer`,
+  `ux-design-agent`, `ux-ui-specialist`, `review-ux`, `screenshot-ux-auditor`,
+  `responsive-design`, `sdd-design-uiux`, `assume-persona--ux-designer`,
+  `ui-ux-pro-max`, `figma`, `figma-design-analyzer`, `figma-mobile-cn`,
+  `design-technical-solution`.
+  Сервисы: `browser-use`, Chrome DevTools.
+- **Пиксель** — фронтенд: Vue/Nuxt, токены, `GlassCard`, `AppButton`, адаптив,
+  motion, вёрстка по макету.
+  Навыки (37): `frontend-design:frontend-design`, `frontend-agent`,
+  `fullstack-dev`, `nuxt`, `vue2-business-development`,
+  `web-testing-vue-test-utils`, `responsive-design`,
+  `design-review:responsive-design`, `design-review:component-library-alignment`,
+  `design-review:design-debt-review`, `design-review:design-qa`,
+  `design-review:accessibility-review`, `design-review:visual-regression-review`,
+  `product-design:motion-plan`, `product-design:motion-apply`,
+  `product-design:flow-web`, `product-design:flow-mobile`,
+  `product-design:chart`, `product-design:edge`, `product-design:check`,
+  `ui-ux-pro-max-skill:design`, `ui-ux-pro-max-skill:ui-styling`,
+  `ui-ux-pro-max-skill:ui-ux-pro-max`, `ui-ux-pro-max`,
+  `impeccable:impeccable`, `theme-factory`, `ui-design-guide`, `ui-designer`,
+  `design-technical-solution`, `dev-implement-ui-ux`, `sdd-design-uiux`,
+  `chrome-devtools-mcp:chrome-devtools`,
+  `chrome-devtools-mcp:debug-optimize-lcp`, `setup-playwright`, `webmcp-bridge`,
+  `agent-browser:agent-browser`, `browser-use:browser-use`.
+  Сервисы: Chrome DevTools, `browser-use`.
+- **Ищейка** — QA: Playwright, unit, контракты, воспроизведение багов и проверка
+  фиксов, доступность и визуальная регрессия.
+  Навыки (29): `superpowers:test-driven-development`,
+  `superpowers:systematic-debugging`,
+  `superpowers:verification-before-completion`,
+  `superpowers:requesting-code-review`, `superpowers:receiving-code-review`,
+  `Systematic-Debugging`, `web-testing-vue-test-utils`, `setup-playwright`,
+  `chrome-devtools-mcp:chrome-devtools`, `chrome-devtools-mcp:a11y-debugging`,
+  `chrome-devtools-mcp:debug-optimize-lcp`,
+  `chrome-devtools-mcp:memory-leak-debugging`,
+  `chrome-devtools-mcp:cookie-debugging`, `chrome-devtools-mcp:troubleshooting`,
+  `site-audit:site-audit`, `agent-browser:agent-browser`,
+  `browser-use:browser-use`, `mobile-use:mobile-use`,
+  `open-code-review:open-code-review`, `design-review:accessibility-review`,
+  `design-review:visual-regression-review`,
+  `design-review:responsive-design`, `design-review:design-qa`,
+  `product-design:qa`, `product-design:test`, `product-design:edge`,
+  `product-design:check`, `responsive-design`, `vibe-code-auditor`.
+  Сервисы: `browser-use`, Chrome DevTools, `node-repl`.
+- **Цербер** — безопасность: `server/`, auth, лимиты, CSP, origin-guard, сессии,
+  доступ к общим доскам, секреты, деплой.
+  Навыки (11): `security-scan`, `secrun-qoder-plugin:secret-scan`,
+  `secrun-qoder-plugin:secret-fetch`, `site-audit:site-audit`,
+  `nodejs-security-guard`, `open-code-review:open-code-review`,
+  `vibe-code-auditor`, `superpowers:verification-before-completion`,
+  `superpowers:systematic-debugging`, `design-technical-solution`,
+  `ssh-deploy-skill`.
+  Сервисы: нет. `security-scan` — облачный: только с явного разрешения.
+- **Паучок** — SEO, аналитика, производительность: мета, OG, sitemap, Core Web
+  Vitals, Lighthouse, события метрик.
+  Навыки (15): `chrome-devtools-mcp:chrome-devtools`,
+  `chrome-devtools-mcp:debug-optimize-lcp`,
+  `chrome-devtools-mcp:memory-leak-debugging`,
+  `chrome-devtools-mcp:troubleshooting`, `site-audit:site-audit`,
+  `product-design:metric`, `product-design:chart`,
+  `pm-data-toolkit:数据决策分析`, `pm-data-toolkit:上线效果监控`,
+  `pm-data-toolkit:漏斗归因诊断`, `pm-data-toolkit:埋点方案设计`,
+  `pm-output-engine:数据汇报文案`, `pm-output-engine:竞品行业调研`,
+  `browser-use:browser-use`, `agent-browser:agent-browser`.
+  Сервисы: `browser-use`, Chrome DevTools.
+
+**Правила делегирования:**
+
+- Одна зона — один исполнитель. Зоны не пересекаются.
+- В задании: цель, точные файлы, критерии приёмки, что нельзя ломать, формат
+  отчёта.
+- Шеф проверяет diff, тесты и скриншоты. Отчёт без проверки не считается.
+- Исполнитель не выходит за зону. Нашёл чужую проблему — вернул Шефу.
+- Безопасность, auth и общие доски — Цербер до правки. Тексты — Перо. Спорный
+  UX — Кисть до и после.
+- Коммит и пуш — только по явной просьбе пользователя (пуш в `stable` = деплой).
+
+**Что нельзя параллелить:** дев-сервер и порт 3005, `.build-temp`, кэш Playwright
+и `ms-playwright`, `npm run build`, деплой по SSH. Иначе EBUSY и драка за порт.
+
+**Внешние сервисы:** по умолчанию только локальные — `browser-use`, Chrome
+DevTools, `qoder-settings`, `node-repl`. Context7, веб-поиск и сторонние трекеры —
+только по явной задаче, с объяснением, что уйдёт наружу.
+
+**Одиночная работа** допустима, если задача неделима: правка в одном файле,
+срочный фикс на проде или работа короче, чем её описание исполнителю.
 

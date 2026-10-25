@@ -12,7 +12,6 @@ export default createConfigForNuxt({
 }).append(
   {
     ignores: [
-      '.kilo/**',
       '.nuxt/**',
       '.output/**',
       '.build-temp/**',

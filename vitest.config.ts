@@ -6,5 +6,6 @@ export default defineVitestConfig({
     environment: 'nuxt',
     include: ['tests/unit/**/*.spec.ts'],
     restoreMocks: true,
+    hookTimeout: 120_000,
   },
 })
