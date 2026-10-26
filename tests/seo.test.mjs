@@ -175,13 +175,12 @@ test('onboarding ships Open Graph tags and SoftwareApplication JSON-LD', async (
   assert.match(onboarding, /@context': 'https:\/\/schema\.org'/)
 })
 
-test('app shell keeps Yandex verification and Metrika identifiers', async () => {
+test('yandex metrika is fully removed from the app shell and config', async () => {
   const app = await read('app.vue')
-  assert.match(app, /name:\s*['"]yandex-verification['"]\s*[:,]/)
-  assert.match(app, /14510841d1302b8d/)
-  assert.match(app, /111913443/)
-  assert.match(app, /mc\.yandex\.ru\/metrika/)
-  assert.match(app, /mc\.yandex\.ru\/watch\/111913443/)
+  const config = await read('nuxt.config.ts')
+  for (const source of [app, config]) {
+    assert.doesNotMatch(source, /metrika|mc\.yandex\.ru|111913443|yandex-verification|14510841d1302b8d/i)
+  }
 })
 
 test('every top-level page declares useSeoMeta and errordocs stay noindex', async () => {

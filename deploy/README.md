@@ -236,9 +236,9 @@ sudo install -m 644 snippets/*.conf /etc/nginx/snippets/
 sudo nginx -t && sudo systemctl reload nginx
 ```
 
-После установки в консоли браузера не должно быть CSP-нарушений. Проверено:
-`frame-src` обязан включать `https://mc.yandex.ru` — счётчик Метрики поднимает
-свой iframe, и без него политика режет его молча.
+После установки в консоли браузера не должно быть CSP-нарушений. Внешние хосты
+в политике — только Turnstile (`challenges.cloudflare.com`); новые сторонние
+источники добавляй в CSP осознанно, вместе с этим README.
 
 И открой доску в двух вкладках: SSE должен жить дольше 90 секунд. Если стрим рвётся —
 смотри `proxy_read_timeout` в `location ^~ /api/boards/`, там стоит час.

@@ -92,8 +92,7 @@ Security → WAF → Managed Rules: включи **Cloudflare Managed Ruleset** 
 у SPA с JSON-POST'ами бывают ложные срабатывания, потом переключай на Block.
 
 Security → Bots: **Bot Fight Mode** — On. Он бесплатный и не требует отдельного тарифа.
-Если в Bot Fight Mode поедут собственные исходящие запросы сервера (webhook из GitHub,
-API Яндекс.Метрики) — добавь Cloudflare IP в исключения по пути.
+Если в Bot Fight Mode поедут собственные исходящие запросы сервера (webhook из GitHub) — добавь Cloudflare IP в исключения по пути.
 
 Security → Settings: **Security Level** Medium, **Challenge Passage** 30 минут,
 **Browser Integrity Check** On.

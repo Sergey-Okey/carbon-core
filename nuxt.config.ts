@@ -6,12 +6,12 @@ const cspPolicy = [
   "frame-ancestors 'self'",
   "form-action 'self'",
   "manifest-src 'self'",
-  "img-src 'self' data: blob: https://mc.yandex.ru",
+  "img-src 'self' data: blob:",
   "font-src 'self' data:",
   "style-src 'self' 'unsafe-inline'",
-  "script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com https://mc.yandex.ru",
-  "connect-src 'self' https://challenges.cloudflare.com https://mc.yandex.ru",
-  "frame-src https://challenges.cloudflare.com https://mc.yandex.ru",
+  "script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com",
+  "connect-src 'self' https://challenges.cloudflare.com",
+  "frame-src https://challenges.cloudflare.com",
   "worker-src 'self' blob:",
 ].join('; ')
 
@@ -145,9 +145,6 @@ export default defineNuxtConfig({
         { name: 'theme-color', content: '#121212' },
       ],
       link: [
-        
-        { rel: 'preconnect', href: 'https://mc.yandex.ru' },
-        { rel: 'dns-prefetch', href: 'https://mc.yandex.ru' },
         { rel: 'icon', type: 'image/x-icon', href: '/app.ico' },
         { rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' },
         { rel: 'manifest', href: '/site.webmanifest' },
