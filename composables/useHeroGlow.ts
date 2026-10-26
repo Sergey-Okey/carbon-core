@@ -2,9 +2,24 @@ import type { Mesh, Program, Renderer, Vec2 } from 'ogl'
 
 type Rgb = { r: number; g: number; b: number }
 
+type Uniform = { value: unknown }
+
 export interface HeroGlowHandle {
   setProgress: (value: number) => void
   dispose: () => void
+}
+
+interface ShaderGlow {
+  canvas: HTMLCanvasElement
+  fragment: string
+  uniforms: Record<string, Uniform>
+  reduceMotion: boolean
+  alpha: boolean
+  // Цвета шейдера читаются из токенов страницы, поэтому их надо переснимать
+  // и при смене темы, и на первом кадре.
+  sync: (uniforms: Record<string, Uniform>) => void
+  // Второй контекст на странице держат в резерве, пока секции нет во вьюпорте.
+  pauseWhenHidden?: boolean
 }
 
 const VERTEX = `
@@ -78,6 +93,73 @@ void main() {
 }
 `
 
+// Подсветка пятой секции — та же волна, что стелется по нижнему краю hero,
+// только окрашенная тремя акцентами и дышащая вдвое медленнее. Форма общая,
+// раздельно лишь цвет: поэтому у света нет ни края, ни силуэта круга.
+const DAY_FRAGMENT = `
+precision highp float;
+
+uniform vec2 uResolution;
+uniform float uTime;
+uniform vec3 uA;
+uniform vec3 uB;
+uniform vec3 uC;
+uniform float uAmount;
+uniform float uLight;
+
+float hash21(vec2 p) {
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
+
+// Линза по горизонтали полосы в долях ширины, а не в пикселях: цвета держат
+// свои места и на 390, и на 1440.
+float lens(float x, float c, float s) {
+  float d = (x - c) / s;
+  return exp(-d * d);
+}
+
+void main() {
+  vec2 uv = gl_FragCoord.xy / uResolution.xy;
+  float aspect = uResolution.x / uResolution.y;
+  vec2 p = vec2((uv.x - 0.5) * aspect, uv.y);
+
+  float t = uTime;
+
+  // Волна та же, что в hero: свет стелется по нижнему краю, смещается вбок
+  // и идёт рябью. Дыхание медленнее hero в полтора раза — это ещё движение,
+  // но уже не пульс, за которым хочется следить.
+  float breath = 0.88 + 0.12 * sin(t * 0.42);
+  float sway = sin(t * 0.27) * 0.14;
+  float band = exp(-p.y * p.y * 3.4);
+  float dx = p.x - sway;
+  float spread = exp(-dx * dx * 0.28);
+  float ripple = 0.86 + 0.14 * sin(p.x * 3.6 - t * 0.8);
+  // Полоса кончается не у самой кромки секции, поэтому свет уходит в ноль сам.
+  float toe = smoothstep(0.0, 0.10, uv.y);
+  float glow = band * mix(0.12, 1.0, spread) * ripple * breath * toe;
+
+  // Три лампы под одной волной: синяя у левого края, голубая по центру,
+  // фиолетовая у правого. Ходят с несовпадающими частотами, чтобы цикл
+  // не складывался в метроном.
+  float wa = lens(uv.x, 0.10 + 0.06 * sin(t * 0.23), 0.30);
+  float wb = lens(uv.x, 0.50 + 0.08 * sin(t * 0.19 + 1.7), 0.28);
+  float wc = lens(uv.x, 0.90 + 0.06 * sin(t * 0.29 + 3.1), 0.30);
+  vec3 tint = (uA * wa + uB * wb + uC * wc) / (wa + wb + wc);
+
+  float grain = hash21(gl_FragCoord.xy + floor(t * 6.0)) - 0.5;
+  float cover = clamp(1.0 - exp(-glow * uAmount) + grain * 0.012, 0.0, 1.0);
+
+  // Ядро выбеливается, как в hero: на тёмном фоне цвету нужен горячий центр.
+  // На светлом отбеливать нечего — там и так всё белое, и цвет читается
+  // самим цветом.
+  vec3 col = mix(tint, vec3(1.0), uLight > 0.5 ? 0.0 : pow(cover, 2.0) * 0.45);
+
+  gl_FragColor = vec4(col * cover, cover);
+}
+`
+
 function parseColor(value: string): Rgb | null {
   const input = value.trim()
 
@@ -117,9 +199,13 @@ function mix(a: Rgb, b: Rgb, amount: number): Rgb {
   }
 }
 
+function isLightTheme(): boolean {
+  return document.documentElement.classList.contains('light-theme')
+}
+
 function palette(): { bg: Rgb; glow: Rgb; light: number } {
   const styles = getComputedStyle(document.documentElement)
-  const light = document.documentElement.classList.contains('light-theme')
+  const light = isLightTheme()
 
   const bg =
     parseColor(styles.getPropertyValue('--color-bg')) ?? { r: 0.07, g: 0.07, b: 0.07 }
@@ -135,11 +221,29 @@ function palette(): { bg: Rgb; glow: Rgb; light: number } {
   }
 }
 
-export async function mountHeroGlow(
-  canvas: HTMLCanvasElement,
-  options: { reduceMotion: boolean }
-): Promise<HeroGlowHandle | null> {
-  if (!import.meta.client) return null
+// Три акцента той же шкалы: «Синий» и его светлые пары из utils/accentColors.ts.
+// Холст прозрачный, свет накладывается как полупрозрачная краска, поэтому на
+// светлом фоне пятно читается самим цветом, а не яркостью: его ведут к белому
+// совсем чуть-чуть и берут плотнее, иначе на светлой странице свет гаснет.
+function dayPalette(): { a: Rgb; b: Rgb; c: Rgb; amount: number; light: number } {
+  const light = isLightTheme()
+  const white: Rgb = { r: 1, g: 1, b: 1 }
+  const blue: Rgb = { r: 0x25 / 255, g: 0x63 / 255, b: 0xeb / 255 }
+  const sky: Rgb = { r: 0x7a / 255, g: 0xa2 / 255, b: 0xff / 255 }
+  const violet: Rgb = { r: 0xb4 / 255, g: 0x9c / 255, b: 0xff / 255 }
+  const soften = (c: Rgb): Rgb => (light ? mix(c, white, 0.12) : c)
+
+  return {
+    a: soften(blue),
+    b: soften(sky),
+    c: soften(violet),
+    amount: light ? 0.8 : 1.2,
+    light: light ? 1 : 0,
+  }
+}
+
+async function mountShader(options: ShaderGlow): Promise<HeroGlowHandle | null> {
+  const { canvas, fragment, uniforms, reduceMotion, alpha, sync, pauseWhenHidden } = options
 
   let renderer!: Renderer
   let program!: Program
@@ -152,7 +256,7 @@ export async function mountHeroGlow(
     renderer = new Renderer({
       canvas,
       dpr: Math.min(window.devicePixelRatio || 1, 1.5),
-      alpha: false,
+      alpha,
       antialias: false,
       depth: false,
       powerPreference: 'low-power',
@@ -160,29 +264,22 @@ export async function mountHeroGlow(
 
     const gl = renderer.gl
     resolution = new Vec2(1, 1)
+    // Размер живёт в одном Vec2: его же пишет `renderer.setSize`, его же читает
+    // шейдер, поэтому подменять объект в униформе не нужно.
+    uniforms.uResolution.value = resolution
 
     program = new Program(gl, {
       vertex: VERTEX,
-      fragment: FRAGMENT,
+      fragment,
       depthTest: false,
       depthWrite: false,
-      uniforms: {
-        uResolution: { value: resolution },
-        uTime: { value: 0 },
-        uProgress: { value: 0 },
-        uBg: { value: [0, 0, 0] },
-        uGlow: { value: [0, 0, 0] },
-        uLight: { value: 0 },
-      },
+      uniforms,
     })
 
     scene = new Mesh(gl, { geometry: new Triangle(gl), program })
 
     const applyPalette = (): void => {
-      const colors = palette()
-      program.uniforms.uBg.value = [colors.bg.r, colors.bg.g, colors.bg.b]
-      program.uniforms.uGlow.value = [colors.glow.r, colors.glow.g, colors.glow.b]
-      program.uniforms.uLight.value = colors.light
+      sync(program.uniforms as Record<string, Uniform>)
     }
 
     applyPalette()
@@ -212,26 +309,57 @@ export async function mountHeroGlow(
     let frame = 0
     let last = performance.now()
     const start = last
+    let onScreen = true
 
     const loop = (now: number): void => {
       const delta = Math.min(0.05, (now - last) / 1000)
       last = now
       progress += (target - progress) * (1 - Math.exp(-delta * 7))
-      program.uniforms.uProgress.value = progress
+      if (program.uniforms.uProgress) program.uniforms.uProgress.value = progress
       program.uniforms.uTime.value = (now - start) / 1000
       draw()
       frame = requestAnimationFrame(loop)
     }
 
-    if (!options.reduceMotion) {
+    const startLoop = (): void => {
+      if (frame) return
+      last = performance.now()
       frame = requestAnimationFrame(loop)
+    }
+
+    const stopLoop = (): void => {
+      if (!frame) return
+      cancelAnimationFrame(frame)
+      frame = 0
+    }
+
+    if (!reduceMotion) {
+      startLoop()
     } else {
       draw()
     }
 
+    // Пока секции нет на экране, кадры не нужны: второй контекст WebGL держит
+    // страницу на гвозде без всякой пользы для пользователя.
+    let screen: IntersectionObserver | null = null
+    if (pauseWhenHidden && !reduceMotion) {
+      screen = new IntersectionObserver(
+        ([entry]) => {
+          onScreen = entry.isIntersecting
+          if (onScreen) {
+            startLoop()
+          } else {
+            stopLoop()
+          }
+        },
+        { rootMargin: '200px' }
+      )
+      screen.observe(canvas)
+    }
+
     const themeObserver = new MutationObserver(() => {
       applyPalette()
-      if (options.reduceMotion) draw()
+      if (reduceMotion || !onScreen) draw()
     })
     themeObserver.observe(document.documentElement, {
       attributes: true,
@@ -243,14 +371,15 @@ export async function mountHeroGlow(
     return {
       setProgress(value: number) {
         target = Math.min(1, Math.max(0, value))
-        if (options.reduceMotion) {
+        if (reduceMotion) {
           progress = target
-          program.uniforms.uProgress.value = target
+          if (program.uniforms.uProgress) program.uniforms.uProgress.value = target
           draw()
         }
       },
       dispose() {
-        cancelAnimationFrame(frame)
+        stopLoop()
+        screen?.disconnect()
         themeObserver.disconnect()
         observer.disconnect()
         canvas.classList.remove('is-ready')
@@ -262,4 +391,66 @@ export async function mountHeroGlow(
   } catch {
     return null
   }
+}
+
+export async function mountHeroGlow(
+  canvas: HTMLCanvasElement,
+  options: { reduceMotion: boolean }
+): Promise<HeroGlowHandle | null> {
+  if (!import.meta.client) return null
+
+  return mountShader({
+    canvas,
+    fragment: FRAGMENT,
+    reduceMotion: options.reduceMotion,
+    alpha: false,
+    uniforms: {
+      uResolution: { value: null },
+      uTime: { value: 0 },
+      uProgress: { value: 0 },
+      uBg: { value: [0, 0, 0] },
+      uGlow: { value: [0, 0, 0] },
+      uLight: { value: 0 },
+    },
+    sync(uniforms) {
+      const colors = palette()
+      uniforms.uBg.value = [colors.bg.r, colors.bg.g, colors.bg.b]
+      uniforms.uGlow.value = [colors.glow.r, colors.glow.g, colors.glow.b]
+      uniforms.uLight.value = colors.light
+    },
+  })
+}
+
+export async function mountDayGlow(
+  canvas: HTMLCanvasElement,
+  options: { reduceMotion: boolean }
+): Promise<HeroGlowHandle | null> {
+  if (!import.meta.client) return null
+
+  return mountShader({
+    canvas,
+    fragment: DAY_FRAGMENT,
+    reduceMotion: options.reduceMotion,
+    // Прозрачный холст: секция не перекрашивает фон страницы, а кладёт на него
+    // свет, поэтому ни шва, ни тёмной рамки по краям полосы не будет.
+    alpha: true,
+    pauseWhenHidden: true,
+    uniforms: {
+      uResolution: { value: null },
+      uTime: { value: 0 },
+      uA: { value: [0, 0, 0] },
+      uB: { value: [0, 0, 0] },
+      uC: { value: [0, 0, 0] },
+      uAmount: { value: 1 },
+      uLight: { value: 0 },
+    },
+    sync(uniforms) {
+      const colors = dayPalette()
+      uniforms.uA.value = [colors.a.r, colors.a.g, colors.a.b]
+      uniforms.uB.value = [colors.b.r, colors.b.g, colors.b.b]
+      uniforms.uC.value = [colors.c.r, colors.c.g, colors.c.b]
+      uniforms.uAmount.value = colors.amount
+      uniforms.uLight.value = colors.light
+    },
+  })
 }

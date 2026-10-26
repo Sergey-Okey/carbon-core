@@ -83,6 +83,7 @@ let matchMediaController: ReturnType<
   ReturnType<typeof useGSAP>['matchMedia']
 > | null = null
 let glowHandle: HeroGlowHandle | null = null
+let dayGlowHandle: HeroGlowHandle | null = null
 
 const LENIS_ID = 'onboarding-lenis'
 
@@ -505,6 +506,52 @@ const showcaseRingTicks = Array.from({ length: 56 }, (_, index) => ({
   active: index < Math.round(showcaseFocusProgress * 56),
 }))
 
+// Подписи к столу — аннотации от руки: росчерк-указатель на карточку и слово в
+// боковом поле. `top` — высота росчерка от верха стола, она выведена из покоя
+// карточек: «Сессия» starts at 0, «Привычки» на 52 %, «Теги» на 31 %.
+// `tilt` у каждой свой: четыре подписи, положенные под одним углом, выглядят
+// как штамповка, а не как четыре отдельных замечания.
+// `at` — момент в скраб-таймлайне, сразу после того как ложится карточка-
+// адресат: «виджеты» указывают на «Сессию» (0.29), «персонализация» на
+// «Привычки» (0.55), «аналитика» на «Теги» (0.92).
+// `lead` — путь пера в viewBox 92×40: росчерк идёт слева направо и кончается
+// стрелкой; для правого поля зеркалим его по X. Первый вариант с петлёй —
+// «можно и с петлёй», второй — просто дуга.
+// Агент к столу не относится: его показывает нижняя навигация телефона в
+// пятой секции, поэтому на широком экране у него своя выноска, а в чипах он
+// стоит в общем ряду.
+const showcaseCalls = [
+  {
+    key: 'widgets',
+    text: 'виджеты',
+    side: 'left',
+    top: '14%',
+    tilt: '-4deg',
+    at: 0.3,
+    lead: 'M2 34C16 30 30 20 34 12c2-6-6-8-7-1-1 9 15 15 33 10 10-3 18-7 26-11M78 3l10 6-9 6',
+  },
+  {
+    key: 'analytics',
+    text: 'аналитика',
+    side: 'right',
+    top: '50%',
+    tilt: '3deg',
+    at: 0.93,
+    lead: 'M2 12c18 8 38 16 56 14 12-2 20-8 28-14M77 6l10 5-9 7',
+  },
+  {
+    key: 'personal',
+    text: 'персонализация',
+    side: 'left',
+    top: '74%',
+    tilt: '-2deg',
+    at: 0.56,
+    lead: 'M2 30c14 4 26-2 32-12 3-5-4-8-6-2-3 9 10 18 28 16 10-1 18-5 26-10M73 15l10 6-9 8',
+  },
+  { key: 'agent', text: 'умный AI-агент', side: 'phone', top: '0%', tilt: '4deg', at: 0, lead: '' },
+]
+const showcaseTableCalls = showcaseCalls.filter((call) => call.side !== 'phone')
+
 async function goToAuth(): Promise<void> {
   onboardingStore.markAsSeen()
   await nextTick()
@@ -537,6 +584,15 @@ onMounted(() => {
   if (glowCanvas) {
     void mountHeroGlow(glowCanvas, { reduceMotion: prefersReduced }).then((handle) => {
       glowHandle = handle
+    })
+  }
+
+  // Подсветка пятой секции — тот же OGL-шейдер, что и в hero, и та же волна
+  // по нижнему краю: свет считает шейдер, поэтому у него нет края.
+  const dayCanvas = root.querySelector<HTMLCanvasElement>('.handoff__canvas')
+  if (dayCanvas) {
+    void mountDayGlow(dayCanvas, { reduceMotion: prefersReduced }).then((handle) => {
+      dayGlowHandle = handle
     })
   }
 
@@ -762,18 +818,22 @@ onMounted(() => {
         .from('[data-rule-note]', { opacity: 0, y: 16, duration: 0.1 }, 0.9)
     }
 
-    // Секция «стол с виджетами»: карточки прилетают по одной и ложатся внахлёст,
-    // как брошенные на стол. Позиции покоя и наклоны живут в CSS, твиды только
-    // долетают до них — поэтому без JS и при reduced-motion виден финальный кадр.
-    if (showcase) {
-      gsap.from('[data-showcase-eyebrow]', {
+    // Пятая секция не пинится: текст и оба экрана просто поднимаются, каждый
+    // когда попадает в вьюпорт. Приём один для любой ширины, поэтому он живёт до
+    // развилки по ширине.
+    gsap.utils.toArray<HTMLElement>('[data-handoff-reveal]', root).forEach((block, _index, all) => {
+      // Последнему элементу не хватает хода: ниже него только подвал, и на высоких
+      // экранах «top 88%» для него недостижим — строка так и осталась бы невидимой.
+      // Его поднимаем по самому входу в вьюпорт.
+      const isLast = block === all[all.length - 1]
+      gsap.from(block, {
         opacity: 0,
-        y: 16,
-        duration: 0.4,
-        ease: 'power2.out',
-        scrollTrigger: { trigger: showcase, start: 'top 74%' },
+        y: 28,
+        duration: 0.55,
+        ease: 'power3.out',
+        scrollTrigger: { trigger: block, start: isLast ? 'top bottom' : 'top 88%' },
       })
-    }
+    })
   })
 
   // Развилка по ширине живёт отдельными условиями, а не вложенными вызовами:
@@ -784,24 +844,23 @@ onMounted(() => {
   // внахлёст, как брошенные на стол.
   matchMediaController.add('(min-width: 1101px)', () => {
     if (!showcase) return
-    gsap
-      .timeline({
-        // Длительность ровно 1 — как в «правиле трёх».
-        scrollTrigger: {
-          trigger: showcase,
-          start: 'top top',
-          end: '+=180%',
-          pin: true,
-          scrub: 0.7,
-          anticipatePin: 1,
-          invalidateOnRefresh: true,
-        },
-      })
-      .from(
-        '[data-showcase-card="activity"]',
-        { opacity: 0, x: -120, y: -260, rotation: -10, scale: 0.86, duration: 0.13, ease: 'power3.out' },
-        0.03,
-      )
+    const tl = gsap.timeline({
+      // Длительность ровно 1 — как в «правиле трёх».
+      scrollTrigger: {
+        trigger: showcase,
+        start: 'top top',
+        end: '+=180%',
+        pin: true,
+        scrub: 0.7,
+        anticipatePin: 1,
+        invalidateOnRefresh: true,
+      },
+    })
+    tl.from(
+      '[data-showcase-card="activity"]',
+      { opacity: 0, x: -120, y: -260, rotation: -10, scale: 0.86, duration: 0.13, ease: 'power3.out' },
+      0.03,
+    )
       .from(
         '[data-showcase-card="session"]',
         { opacity: 0, x: -360, y: -120, rotation: 14, scale: 0.86, duration: 0.13, ease: 'power3.out' },
@@ -832,17 +891,28 @@ onMounted(() => {
         { opacity: 0, x: 300, y: 340, rotation: -8, scale: 0.86, duration: 0.13, ease: 'power3.out' },
         0.79,
       )
-      .from(
-        '[data-showcase-title]',
-        { opacity: 0, y: 40, scale: 0.94, duration: 0.1, ease: 'back.out(1.6)' },
-        0.9,
+
+    // Подпись выходит не в конце одной пачкой, а сразу за своей карточкой:
+    // та лёгкая — слово выезжает, и следом за него дорисовывается росчерк.
+    showcaseTableCalls.forEach((call) => {
+      const node = `[data-showcase-call="${call.key}"]`
+      tl.from(node, { opacity: 0, y: 18, duration: 0.05, ease: 'power2.out' }, call.at)
+      tl.from(
+        `${node} path`,
+        { strokeDashoffset: 1, duration: 0.07, ease: 'power1.inOut' },
+        call.at + 0.01,
       )
+    })
+
+    // Между 1101 и 1439 px боковых полей ещё нет, и те же слова живут рядом
+    // чипов под столом: раскрываем их тем же чередованием, по подписи на карточку.
+    tl.from('.schip', { opacity: 0, y: 14, duration: 0.05, stagger: 0.16, ease: 'power2.out' }, 0.3)
   })
 
   // Компактор и ниже: абсолютные точки покоя в экран не влезают, сетка
   // распрямляется, и каждая карточка долетает до своей строки сама, без пина.
   matchMediaController.add('(max-width: 1100px)', () => {
-    gsap.utils.toArray<HTMLElement>('[data-showcase-card], [data-showcase-title]', root).forEach((card, index) => {
+    gsap.utils.toArray<HTMLElement>('[data-showcase-card]', root).forEach((card, index) => {
       gsap.from(card, {
         opacity: 0,
         y: 48,
@@ -855,13 +925,26 @@ onMounted(() => {
         scrollTrigger: { trigger: card, start: 'top 90%' },
       })
     })
+
+    // Подписи выходят по одной, а не строкой: карточки на узком экране идут
+    // друг за другом, и аннотация к каждой должна подоспеть следом.
+    gsap.utils.toArray<HTMLElement>('[data-showcase-legend]', root).forEach((legend) => {
+      gsap.from(Array.from(legend.children), {
+        opacity: 0,
+        y: 16,
+        duration: 0.45,
+        stagger: 0.12,
+        ease: 'power3.out',
+        scrollTrigger: { trigger: legend, start: 'top 92%' },
+      })
+    })
   })
 
   const refresh = (): void => {
     layoutFlowWire()
     ScrollTrigger.refresh()
   }
-  // ScrollTrigger сам пересчитывает позиции на resize, но `d` дуги живёт в DOM —
+  // ScrollTrigger сам пересчитывает позиции на resize, но `d` дуг живёт в DOM —
   // его обновляем мы, иначе линия после поворота экрана уйдёт от хендлов.
   window.addEventListener('resize', layoutFlowWire)
   window.requestAnimationFrame(refresh)
@@ -885,6 +968,8 @@ onBeforeUnmount(() => {
   window.removeEventListener('resize', layoutFlowWire)
   glowHandle?.dispose()
   glowHandle = null
+  dayGlowHandle?.dispose()
+  dayGlowHandle = null
   matchMediaController?.revert()
   $lenis.destroyLenis(LENIS_ID)
 })
@@ -984,12 +1069,6 @@ onBeforeUnmount(() => {
             <div class="stage">
               <div class="hero-shot">
                 <picture>
-                  <source
-                    media="(max-width: 767px)"
-                    srcset="/images/onboarding/v2/hero-board-mobile.jpg"
-                    width="360"
-                    height="380"
-                  />
                   <img
                     src="/images/onboarding/board-preview-1440.jpg"
                     alt="Доска COF Board: цель, ветки, этапы и задачи"
@@ -1139,7 +1218,6 @@ onBeforeUnmount(() => {
 
         <section id="rule" class="rule">
           <div class="shell rule__inner">
-            <p class="rule__eyebrow">Правило трёх</p>
             <h2 class="rule__title" data-rule-title>Три слота и архив</h2>
 
             <div class="rule__board">
@@ -1289,8 +1367,6 @@ onBeforeUnmount(() => {
 
         <section id="showcase" class="showcase">
           <div class="shell showcase__inner">
-            <p class="showcase__eyebrow" data-showcase-eyebrow>Фокус-сессии и аналитика</p>
-
             <div class="showcase__table">
               <article class="showcase-card showcase-card--session" data-showcase-card="session">
                 <header class="scard__head">
@@ -1538,9 +1614,116 @@ onBeforeUnmount(() => {
                   {{ showcaseTags[0]?.share }}% · {{ showcaseTags.length }} тега
                 </p>
               </article>
+
+              <ul class="showcase__calls" data-showcase-legend aria-label="Что на столе">
+                <li
+                  v-for="call in showcaseTableCalls"
+                  :key="call.key"
+                  class="scall"
+                  :class="`scall--${call.side}`"
+                  :data-showcase-call="call.key"
+                  :style="{ '--call-top': call.top, '--call-tilt': call.tilt }"
+                >
+                  <svg class="scall__arrow" viewBox="0 0 92 40" aria-hidden="true">
+                    <path :d="call.lead" pathLength="1" />
+                  </svg>
+                  <span class="scall__text">{{ call.text }}</span>
+                </li>
+              </ul>
             </div>
 
-            <h2 class="showcase__title" data-showcase-title>Всё это ждёт тебя в COF</h2>
+            <ul class="schips" data-showcase-legend aria-label="Что в приложении">
+              <li
+                v-for="call in showcaseCalls"
+                :key="call.key"
+                class="schip"
+                :style="{ '--chip-tilt': call.tilt }"
+              >
+                {{ call.text }}
+              </li>
+            </ul>
+          </div>
+        </section>
+
+        <section id="handoff" class="handoff" data-handoff>
+          <span class="handoff__glow" aria-hidden="true">
+            <!-- Подсветка пятой секции — та же волна, что стелется по нижнему
+                 краю hero (composables/useHeroGlow.ts), только окрашенная тремя
+                 акцентами и дышащая медленнее. Холст прозрачный: секция не
+                 перекрашивает фон, а кладёт на него свет. -->
+            <canvas class="handoff__canvas"></canvas>
+          </span>
+
+          <div class="shell handoff__inner">
+            <p class="handoff__lead" data-handoff-reveal>
+              Планируй по-крупному на desktop, выполняй, следи за прогрессом и общайся с
+              агентом — с телефона.
+            </p>
+
+            <div class="handoff__frames">
+              <figure class="handoff__frame handoff__frame--desk" data-handoff-reveal>
+                <div class="device device--macbook">
+                  <div class="device__hole">
+                    <img
+                      class="device__shot"
+                      src="/images/onboarding/v2/board-map.jpg"
+                      alt="Доска целей в браузере: цель, этапы и связанные задачи на одном холсте"
+                      width="1200"
+                      height="760"
+                      loading="lazy"
+                      decoding="async"
+                    />
+                  </div>
+                  <img
+                    class="device__frame"
+                    src="/images/onboarding/devices/macbook.png"
+                    alt=""
+                    aria-hidden="true"
+                    width="1653"
+                    height="949"
+                    loading="lazy"
+                    decoding="async"
+                  />
+                </div>
+              </figure>
+
+              <figure class="handoff__frame handoff__frame--phone" data-handoff-reveal>
+                <div class="device device--iphone">
+                  <div class="device__hole">
+                    <img
+                      class="device__shot"
+                      src="/images/onboarding/tasks-preview-390.jpg"
+                      alt="Задачи в мобильной версии: прогресс дня, список задач и навигация к фокусу, агенту и аналитике"
+                      width="390"
+                      height="844"
+                      loading="lazy"
+                      decoding="async"
+                    />
+                  </div>
+                  <img
+                    class="device__frame"
+                    src="/images/onboarding/devices/iphone.png"
+                    alt=""
+                    aria-hidden="true"
+                    width="735"
+                    height="1523"
+                    loading="lazy"
+                    decoding="async"
+                  />
+                </div>
+
+                <span class="agent" data-handoff-reveal>
+                  <span class="agent__dot" aria-hidden="true"></span>
+                  <span class="agent__elbow" aria-hidden="true"></span>
+                  <span class="agent__text">умный AI-агент</span>
+                </span>
+              </figure>
+            </div>
+
+            <p class="handoff__note" data-handoff-reveal>
+              Нативные приложения под iOS и Android пока в разработке — следите за
+              обновлениями.
+            </p>
           </div>
         </section>
 
@@ -1608,8 +1791,8 @@ onBeforeUnmount(() => {
   // --glass-filter содержит blur + saturate: без насыщения размытие плоского
   // тёмного фона не видно глазу, saturate делает стекло читаемым.
   background: color-mix(in srgb, var(--color-bg) 22%, transparent);
-  backdrop-filter: var(--glass-filter);
   -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
   transition:
     background var(--transition-standard),
     border-color var(--transition-standard);
@@ -1833,14 +2016,17 @@ onBeforeUnmount(() => {
   position: relative;
 }
 
-// Снимок доски — обычная карточка: рамка + скругление, без «окна браузера».
-// Картинка идёт в своём соотношении сторон (width/height в разметке),
-// без object-fit: cover — так текст на кадре не плывёт при уменьшении.
+// Снимок доски — экран прибора: вокруг тёмного кадра светлое паспарту, поэтому
+// на белой странице кадр читается экраном в рамке, а не чёрной дырой. Картинка
+// идёт в своём соотношении сторон (width/height в разметке), без object-fit:
+// cover — так текст на кадре не плывёт при уменьшении. Вложенный радиус
+// считается формулой оболочки, а не руками.
 .hero-shot {
+  @include nest-shell(var(--radius-lg), var(--space-2));
+
   overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--color-text-primary) 13%, transparent);
-  border-radius: var(--radius-lg);
-  background: var(--color-bg);
+  background: var(--color-surface-1);
   box-shadow: var(--shadow-md);
 
   picture {
@@ -1848,6 +2034,8 @@ onBeforeUnmount(() => {
   }
 
   img {
+    @include nest-item;
+
     display: block;
     inline-size: 100%;
     block-size: auto;
@@ -2245,16 +2433,6 @@ onBeforeUnmount(() => {
   display: grid;
   justify-items: center;
   gap: var(--space-5);
-}
-
-.rule__eyebrow {
-  margin: 0;
-  color: var(--dim);
-  font-size: var(--text-2xs);
-  font-weight: var(--weight-bold);
-  letter-spacing: 0.08em;
-  line-height: var(--leading-tight);
-  text-transform: uppercase;
 }
 
 .rule__title {
@@ -2688,16 +2866,6 @@ onBeforeUnmount(() => {
   display: grid;
   justify-items: center;
   gap: var(--space-5);
-}
-
-.showcase__eyebrow {
-  margin: 0;
-  color: var(--dim);
-  font-size: var(--text-2xs);
-  font-weight: var(--weight-bold);
-  letter-spacing: 0.08em;
-  line-height: var(--leading-tight);
-  text-transform: uppercase;
 }
 
 .showcase__table {
@@ -3420,21 +3588,106 @@ onBeforeUnmount(() => {
   }
 }
 
-// Финал — заголовок, а не плашка поверх кучи: стеклянные подложки в витрине
-// нет, карточки остаются карточками, а строка стоит под ними своей же
-// типографикой, что и заголовок «правила трёх».
-.showcase__title {
+// Подписи к столу — аннотации от руки: росчерк-указатель на карточку и слово в
+// боковом поле, написанное Caveat. Боковое поле появляется только тогда, когда
+// стол не прижат к краю экрана, поэтому весь блок включается с 1440px; ниже те
+// же слова лежат рядом чипов под столом.
+.showcase__calls {
+  position: absolute;
+  inset: 0;
+  z-index: 9;
+  display: none;
   margin: 0;
-  max-inline-size: 24ch;
-  color: var(--color-text-primary);
-  font-family: 'Space Grotesk', var(--font-sans);
-  font-size: var(--heading-display);
-  font-weight: var(--weight-bold);
-  letter-spacing: normal;
-  line-height: var(--heading-display-leading);
-  text-align: center;
-  text-transform: uppercase;
-  text-wrap: balance;
+  padding: 0;
+  list-style: none;
+  pointer-events: none;
+}
+
+.scall {
+  // Наклон задаём независимым `rotate`, а не `transform`: GSAP пишет на подпись
+  // `transform` при появлении и стёр бы угол, стоя он в этом же свойстве.
+  position: absolute;
+  inset-block-start: var(--call-top);
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  rotate: var(--call-tilt);
+  color: var(--color-text-secondary);
+  font-family: 'Caveat Variable', cursive;
+  font-size: var(--text-2xl);
+  font-weight: 600;
+  line-height: var(--leading-none);
+  white-space: nowrap;
+}
+
+// Порядок один и тот же — росчерк, слово. На левом краю разворачиваем его,
+// чтобы стрелка всегда смотрела на стол, а слово уходило в поле.
+.scall--left {
+  inset-inline-end: calc(100% + var(--space-1));
+  flex-direction: row-reverse;
+}
+
+.scall--right {
+  inset-inline-start: calc(100% + var(--space-1));
+
+  // Росчерк нарисован слева направо и заканчивается стрелкой вправо; для правого
+  // поля стол находится слева, поэтому зеркалим его по X.
+  .scall__arrow {
+    transform: scaleX(-1);
+  }
+}
+
+.scall__arrow {
+  flex: 0 0 auto;
+  inline-size: clamp(44px, 3vw, 60px);
+  aspect-ratio: 92 / 40;
+  overflow: visible;
+
+  path {
+    fill: none;
+    // Чернила подписи и росчерка — один токен, как у одной руки.
+    stroke: var(--color-text-secondary);
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    // `pathLength="1"` в разметке нормализует длину, поэтому один и тот же
+    // приём рисует и дугу, и перья стрелки: остаток штриха — это `stroke-dashoffset`.
+    stroke-dasharray: 1;
+    vector-effect: non-scaling-stroke;
+  }
+}
+
+.schips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.schip {
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--ui-border-color);
+  border-radius: var(--radius-full);
+  rotate: var(--chip-tilt);
+  color: var(--color-text-secondary);
+  font-family: 'Caveat Variable', cursive;
+  font-size: var(--text-2xl);
+  font-weight: 600;
+  line-height: var(--leading-none);
+  white-space: nowrap;
+}
+
+@media (min-width: 1440px) {
+  .showcase__calls {
+    display: block;
+  }
+
+  .schips {
+    display: none;
+  }
 }
 
 // Компактор и ниже «стол» расходится в обычную сетку: абсолютные точки покоя
@@ -3583,10 +3836,6 @@ onBeforeUnmount(() => {
     padding-block: calc(var(--space-16) + var(--space-4)) var(--space-8);
   }
 
-  .rule__eyebrow {
-    display: none;
-  }
-
   .rule__inner,
   .rule__board,
   .rule__grid {
@@ -3645,8 +3894,9 @@ onBeforeUnmount(() => {
     padding-block-start: clamp(var(--space-12), 18vw, var(--space-16));
   }
 
-  // 360px — натуральная ширина мобильного кадра: больше — и картинка начнёт
-  // растягиваться, текст на ней поплывёт.
+  // Кадр на мобилке тот же, что на десктопе: резаного портретного кроя больше
+  // нет, доска целиком. Потолок — ширина контентной колонки, дальше картинка
+  // только растягивалась бы без всякой пользы для читаемости.
   .hero__stage {
     max-inline-size: 360px;
     margin-block-start: clamp(var(--space-10), 9vh, var(--space-14));
@@ -3804,6 +4054,10 @@ onBeforeUnmount(() => {
     transition: none;
   }
 
+  .handoff__canvas {
+    transition: none;
+  }
+
   // Прокрутки-скраба нет, поэтому голова хендла не нужна: линия и так
   // нарисована целиком.
   .flow__head {
@@ -3812,6 +4066,283 @@ onBeforeUnmount(() => {
 
   .skip-link {
     transition: none;
+  }
+}
+
+// ── Секция «два устройства»: ноутбук с доской и телефон с днём ───────────────
+// Рамки собраны вручную: крышка MacBook с чёрным безелем и камерой, основание-
+// клин с выемкой под палец; у iPhone — титановая рамка, равномерный безель и
+// динамический островок в статус-строке. Внутри настоящие скриншоты проекта,
+// поэтому экран не диктует aspect-ratio: высоту задаёт изображение, и кадр
+// не обрезается и не даёт пустых полей. Свет снизу — те же акценты, что шьют
+// волну hero, и тот же способ: OGL-шейдер (composables/useHeroGlow.ts), а не
+// размытые элементы, поэтому у пятна нет края.
+.handoff {
+  // Телефон нарочно уже ноутбука: план — большая работа, день умещается в ладони.
+  --day-phone-w: 240px;
+
+  position: relative;
+  display: grid;
+  align-content: center;
+  min-block-size: 100svh;
+  padding-block: clamp(var(--space-10), 8vw, var(--space-16));
+  // Пятно света остаётся внутри секции: уходит под её контент и не задевает соседей.
+  isolation: isolate;
+  overflow: hidden;
+}
+
+// Подсветка пятой секции — та же волна, что лежит по нижнему краю hero, только
+// окрашенная тремя акцентами. Полоса задаёт геометрию: прижата к нижнему краю
+// секции и имеет фиксированную высоту, чтобы подъём света не зависел от того,
+// насколько вытянулась секция на этом брейкпоинте.
+.handoff__glow {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 0;
+  block-size: min(720px, 100%);
+  z-index: -1;
+  pointer-events: none;
+}
+
+// Те же правила, что у `.hero__canvas`: до первого кадра холст пустой, поэтому
+// входит он в страницу плавно, а не мигает тёмным прямоугольником.
+.handoff__canvas {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  opacity: 0;
+  transition: opacity var(--duration-slow) var(--ease-standard);
+
+  &.is-ready {
+    opacity: 1;
+  }
+}
+
+.handoff__inner {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-6);
+}
+
+// Лид — единственная строчка-заголовок пятой секции, поэтому он в той же шкале,
+// что `.rule__title`, а не в шкале абзацев.
+.handoff__lead {
+  margin: 0;
+  max-inline-size: 46ch;
+  color: var(--color-text-primary);
+  font-size: var(--heading-display);
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--heading-display-tracking);
+  line-height: var(--leading-tight);
+  text-align: center;
+  text-wrap: pretty;
+}
+
+.handoff__frames {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, var(--day-phone-w));
+  align-items: end;
+  gap: clamp(var(--space-8), 6vw, var(--space-16));
+  inline-size: 100%;
+  max-inline-size: 1120px;
+  margin-block-start: var(--space-6);
+}
+
+.handoff__frame {
+  min-inline-size: 0;
+  margin: 0;
+  display: grid;
+  justify-items: center;
+  // В одну колонку рамка не должна липнуть к левому краю: max-inline-size
+  // ограничивает её ширину, а justify-self ставит по центру колонки.
+  justify-self: center;
+  gap: var(--space-5);
+}
+
+.handoff__frame--desk {
+  max-inline-size: 780px;
+}
+
+.handoff__frame--phone {
+  position: relative;
+  max-inline-size: var(--day-phone-w);
+}
+
+// Выноска к нижней навигации телефона — тот же приём, что у подписей стола: пин
+// на иконке и уголок в боковое поле. Координаты сняты со скриншота 390×844 с
+// учётом окна iPhone (`--hole-*` ниже): иконка агента в доке первая, это 16 %
+// ширины корпуса и 92 % его высоты. Уголок идёт вниз и вправо, чтобы линия не
+// перечеркивала экран.
+.agent {
+  --agent-x: 16%;
+  --agent-run: calc(90% + var(--space-6));
+  --agent-y: 93%;
+  --agent-drop: calc(8% + var(--space-4));
+
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: none;
+  pointer-events: none;
+}
+
+.agent__dot {
+  position: absolute;
+  inset-block-start: var(--agent-y);
+  inset-inline-start: var(--agent-x);
+  transform: translate(-50%, -50%);
+  inline-size: 7px;
+  block-size: 7px;
+  border-radius: var(--radius-full);
+  background: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent);
+}
+
+.agent__elbow {
+  position: absolute;
+  inset-block-start: var(--agent-y);
+  inset-inline-start: var(--agent-x);
+  inline-size: var(--agent-run);
+  block-size: var(--agent-drop);
+  border-inline-start: 1px solid var(--ui-border-color);
+  border-block-end: 1px solid var(--ui-border-color);
+}
+
+.agent__text {
+  position: absolute;
+  inset-block-start: calc(var(--agent-y) + var(--agent-drop));
+  inset-inline-start: calc(var(--agent-x) + var(--agent-run));
+  transform: translateY(-50%);
+  padding-inline-start: var(--space-2);
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+  line-height: var(--leading-none);
+  white-space: nowrap;
+}
+
+@media (min-width: 1440px) {
+  .agent {
+    display: block;
+  }
+}
+
+.handoff__note {
+  margin: var(--space-6) auto 0;
+  color: var(--dim);
+  font-size: var(--text-xs);
+  line-height: var(--leading-tight);
+  text-align: center;
+  text-wrap: balance;
+}
+
+// ── Мокапы устройств ────────────────────────────────────────────────────────────
+// Рамки — настоящие продуктовые рендеры MacBook Pro и iPhone с прозрачным окном
+// экрана (MIT, github.com/bunlongheng/frames). Скриншот лежит под рамкой и вписан
+// точно в это окно: безель, камера, шарнир, торцы, кнопки и Dynamic Island —
+// непрозрачные пиксели самой картинки, поэтому они сами ложатся поверх витрины.
+// Проценты сняты обходом альфа-канала рамки, а не на глаз.
+.device {
+  position: relative;
+  inline-size: 100%;
+  min-inline-size: 0;
+  filter: drop-shadow(0 var(--space-3) var(--space-8) color-mix(in srgb, black 55%, transparent));
+}
+
+// На белом фоне та же тень ложится грязным пятном прямо под прибором: светлой
+// теме нужен мягче и шире, иначе мокап повисает на чёрном размытии.
+.light-theme .device {
+  filter: drop-shadow(0 var(--space-3) var(--space-10) color-mix(in srgb, black 20%, transparent));
+}
+
+.device__frame {
+  position: relative;
+  z-index: 1;
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+}
+
+.device__hole {
+  position: absolute;
+  z-index: 0;
+  overflow: hidden;
+  inset-block-start: var(--hole-t);
+  inset-inline-start: var(--hole-l);
+  inline-size: var(--hole-w);
+  block-size: var(--hole-h);
+  // Скругление стекла. В этом рендере прозрачное окно доходит до самой границы
+  // корпуса, поэтому без срезания углов квадратный угол скриншота выступает за
+  // скруглённый корпус. Проценты — не отмеренные на глаз отступы, а радиус дуги
+  // стекла (95 px) относительно сторон самого окна (679×1476 px в кадре 735×1523).
+  border-radius: var(--hole-r-h, 0%) / var(--hole-r-v, 0%);
+  // Подложка — цвет рабочего холста приложения (18,18,18 в обоих скриншотах), а не
+  // чёрный: полоса, которую не закрыл скриншот, читается как край самого экрана,
+  // а не как дырка в рамку.
+  background: color-mix(in srgb, white 7%, black);
+}
+
+// Размеры задаёт не `inset`, а width/height: для замещаемых элементов auto +
+// обе стороны дают перекос, и браузер берёт внутреннюю высоту картинки.
+//
+// По умолчанию скриншот вписывается, а не заполняет окно. У телефона полоса стекла
+// под Dynamic Island уже, чем сам кадр 390×844: `cover` срезал по 20 px с верху и с
+// низу, то есть шапку приложения и нижнюю навигацию. `contain` ничего не режет —
+// остаток по бокам закрывает подложка, и она того же цвета, что фон приложения.
+.device__shot {
+  position: absolute;
+  inset-block-start: var(--shot-t, 0%);
+  inset-inline-start: 0;
+  inline-size: 100%;
+  block-size: calc(100% - var(--shot-t, 0%));
+  object-fit: contain;
+}
+
+// Окно 2560×1600 px в кадре 3306×1897 — честные 16/10, выреза крышки в этой
+// рамке нет. Скриншот снят в том же 16/10, поэтому стекло можно залить целиком:
+// `cover` снимает по 2 px с верху и с низу, это только фон холста.
+.device--macbook {
+  --hole-l: 11.2825%;
+  --hole-t: 6.4839%;
+  --hole-w: 77.435%;
+  --hole-h: 84.3437%;
+
+  .device__shot {
+    object-fit: cover;
+  }
+}
+
+// Окно 1320×2868 px в кадре 1428×2959 — 19.5/9. Dynamic Island занимает верхние
+// 6,66 % кадра, поэтому шапка приложения начинается под ним, а не под островом.
+.device--iphone {
+  --hole-l: 3.7815%;
+  --hole-t: 1.5546%;
+  --hole-w: 92.437%;
+  --hole-h: 96.9246%;
+
+  --hole-r-h: 14%;
+  --hole-r-v: 6.44%;
+
+  --shot-t: 5.27%;
+}
+
+// Компактор: рамки в столбик — план сверху, он и есть начало истории.
+@media (max-width: 1100px) {
+  .handoff {
+    --day-phone-w: 300px;
+
+    align-content: start;
+    min-block-size: auto;
+    padding-block: clamp(var(--space-12), 12vw, var(--space-16));
+  }
+
+  .handoff__frames {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    gap: var(--space-10);
+  }
+
+  .handoff__frame--desk {
+    max-inline-size: 620px;
   }
 }
 </style>
