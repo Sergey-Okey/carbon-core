@@ -15,6 +15,8 @@ type LayoutOptions = {
   snapGrid?: number
   packMode?: 'grid' | 'column' | 'row' | 'staggered' | 'tree'
   preserveNodes?: Set<string>
+  /** Ширина области доски в px — пределы строк pack-режимов считаются от неё. */
+  boardWidth?: number
 }
 
 export type NetworkLayoutResult = {
@@ -275,6 +277,23 @@ function layoutSingleNetwork(
   return flow
 }
 
+// Базовая ширина доски, из которой сняты прежние зашитые пределы строк (860 / 680 / 1180).
+// Без boardWidth ratios дают ровно те же числа — дефолтное поведение не меняется.
+const BASELINE_BOARD_WIDTH = 1180
+const STAGGERED_ROW_RATIO = 860 / BASELINE_BOARD_WIDTH
+const TREE_ROW_RATIO = 680 / BASELINE_BOARD_WIDTH
+
+function rowLimitFor(
+  packMode: NonNullable<LayoutOptions['packMode']>,
+  boardWidth?: number
+): number {
+  if (packMode === 'row') return Number.POSITIVE_INFINITY
+  const width = boardWidth && boardWidth > 0 ? boardWidth : BASELINE_BOARD_WIDTH
+  if (packMode === 'staggered') return Math.round(width * STAGGERED_ROW_RATIO)
+  if (packMode === 'tree') return Math.round(width * TREE_ROW_RATIO)
+  return width
+}
+
 function packNetworks(
   networks: Network[],
   byId: Map<string, Node>,
@@ -282,20 +301,14 @@ function packNetworks(
   marginY: number,
   componentGap: number,
   snapGrid: number,
-  packMode: NonNullable<LayoutOptions['packMode']> = 'grid'
+  packMode: NonNullable<LayoutOptions['packMode']> = 'grid',
+  boardWidth?: number
 ) {
   const ordered = [...networks].sort((a, b) => a.branchId.localeCompare(b.branchId))
   let cursorX = marginX
   let cursorY = marginY
   let rowHeight = 0
-  const rowLimit =
-    packMode === 'row'
-      ? Number.POSITIVE_INFINITY
-      : packMode === 'staggered'
-        ? 860
-        : packMode === 'tree'
-          ? 680
-          : 1180
+  const rowLimit = rowLimitFor(packMode, boardWidth)
 
   ordered.forEach((network, index) => {
     const bounds = getComponentBounds(network.nodeIds, byId)
@@ -346,6 +359,39 @@ function forcedFlowPorts(flow: HandleSide): { sourceSide: HandleSide; targetSide
   return { sourceSide: flow, targetSide: oppositeSide(flow) }
 }
 
+/**
+ * Стороны портов ребра — по фактическому взаимному положению прямоугольников.
+ * Единый "поток на всех" ломается на ломаном раскладе: после resolveNodeOverlaps,
+ * pack-а и preserveNodes узлы могут стоять левее/выше источника, и ребро уезжает не туда.
+ */
+function resolveEdgePorts(
+  source: Node,
+  target: Node,
+  flow: HandleSide
+): { sourceSide: HandleSide; targetSide: HandleSide } {
+  const sourceSize = getNodeSize(source)
+  const targetSize = getNodeSize(target)
+  const dx = target.position.x + targetSize.width / 2 - (source.position.x + sourceSize.width / 2)
+  const dy = target.position.y + targetSize.height / 2 - (source.position.y + sourceSize.height / 2)
+
+  if (dx === 0 && dy === 0) return forcedFlowPorts(flow)
+
+  const absX = Math.abs(dx)
+  const absY = Math.abs(dy)
+  // Диагональ впритык — держимся направления потока, как раньше.
+  if (absX === absY) return forcedFlowPorts(flow)
+
+  const sourceSide: HandleSide = absX > absY
+    ? dx > 0
+      ? 'right'
+      : 'left'
+    : dy > 0
+      ? 'bottom'
+      : 'top'
+
+  return { sourceSide, targetSide: oppositeSide(sourceSide) }
+}
+
 export function useAutoLayout() {
   function applyNetworkLayout(
     nodes: Node[],
@@ -393,7 +439,8 @@ export function useAutoLayout() {
       marginY,
       componentGap,
       snapGrid,
-      options.packMode
+      options.packMode,
+      options.boardWidth
     )
 
     
@@ -402,13 +449,19 @@ export function useAutoLayout() {
       if (node) node.position = pos
     })
 
-    const { sourceSide, targetSide } = forcedFlowPorts(flow)
-    const syncedEdges = validEdges.map((edge) => ({
-      ...edge,
-      sourceHandle: sourcePortId(edge.source, sourceSide),
-      targetHandle: targetPortId(edge.target, targetSide),
-      type: 'default',
-    }))
+    // Порты считаются уже по финальным позициям — после pack-а и возврата preserveNodes.
+    const syncedEdges = validEdges.map((edge) => {
+      const sourceNode = byId.get(edge.source)
+      const targetNode = byId.get(edge.target)
+      if (!sourceNode || !targetNode) return { ...edge, type: 'default' }
+      const { sourceSide, targetSide } = resolveEdgePorts(sourceNode, targetNode, flow)
+      return {
+        ...edge,
+        sourceHandle: sourcePortId(edge.source, sourceSide),
+        targetHandle: targetPortId(edge.target, targetSide),
+        type: 'default',
+      }
+    })
 
     return { nodes: layoutedNodes, edges: syncedEdges }
   }
@@ -427,9 +480,11 @@ export function useAutoLayout() {
     byId: Map<string, Node>,
     flow: HandleSide = 'right'
   ): Edge[] {
-    const { sourceSide, targetSide } = forcedFlowPorts(flow)
     return edges.map((edge) => {
-      if (!byId.has(edge.source) || !byId.has(edge.target)) return edge
+      const sourceNode = byId.get(edge.source)
+      const targetNode = byId.get(edge.target)
+      if (!sourceNode || !targetNode) return edge
+      const { sourceSide, targetSide } = resolveEdgePorts(sourceNode, targetNode, flow)
       return {
         ...edge,
         sourceHandle: sourcePortId(edge.source, sourceSide),

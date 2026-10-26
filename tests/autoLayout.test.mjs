@@ -26,10 +26,19 @@ function edge(source, target) {
   return { id: `${source}->${target}`, source, target }
 }
 
+// Реальные размеры узла (dimensions/measured) важны для проверки наложений:
+// без них тесты считают по fallback 240×96 / 220×92 — как и раньше.
+function sizeOf(node) {
+  const dimensions = node.dimensions
+  const width = Number(dimensions?.width) || 0
+  const height = Number(dimensions?.height) || 0
+  if (width > 0 && height > 0) return { width, height }
+  return node.type === 'branch-node' ? { width: 240, height: 96 } : { width: 220, height: 92 }
+}
+
 function boxes(nodes, gap = 0) {
   return nodes.map((node) => {
-    const width = node.type === 'branch-node' ? 240 : 220
-    const height = node.type === 'branch-node' ? 96 : 92
+    const { width, height } = sizeOf(node)
     return {
       id: node.id,
       x: node.position.x,
@@ -63,8 +72,7 @@ function hasOverlap(nodes, gap = 24) {
 function boundsOf(nodes) {
   return nodes.reduce(
     (bounds, node) => {
-      const width = node.type === 'branch-node' ? 240 : 220
-      const height = node.type === 'branch-node' ? 96 : 92
+      const { width, height } = sizeOf(node)
       return {
         minX: Math.min(bounds.minX, node.position.x),
         minY: Math.min(bounds.minY, node.position.y),
@@ -283,4 +291,194 @@ test('preserveNodes keeps manually positioned nodes in place', () => {
   assert.equal(byId.b.position.x, originalB.position.x)
   assert.equal(byId.b.position.y, originalB.position.y)
   assert.notEqual(byId.a.position.y, originalB.position.y)
+})
+
+test('real node sizes bigger than fallback do not overlap', () => {
+  const big = (node) => ({ ...node, dimensions: { width: 400, height: 200 } })
+  const nodes = [
+    branchNode('COF', 200),
+    milestoneNode('vision', 'COF', 0),
+    milestoneNode('product', 'COF', 200),
+    milestoneNode('body', 'COF', 400),
+    milestoneNode('release', 'COF', 200),
+  ].map(big)
+  const edges = [
+    edge('COF', 'vision'),
+    edge('vision', 'product'),
+    edge('vision', 'body'),
+    edge('product', 'release'),
+    edge('body', 'release'),
+  ]
+
+  const { nodes: layouted } = applyNetworkLayout(nodes, edges, 'LR', {
+    nodeSep: 28,
+    edgeGap: 72,
+    marginX: 16,
+    marginY: 16,
+    snapGrid: 4,
+  })
+
+  // Наложений нет именно по реальным 400×200, а не по fallback 240×96.
+  assert.equal(hasOverlap(layouted, 8), null)
+
+  const byId = Object.fromEntries(layouted.map((node) => [node.id, node]))
+  assert.ok(
+    byId.vision.position.x >= byId.COF.position.x + 400,
+    'rank step игнорирует реальную ширину карточки'
+  )
+})
+
+test('edge ports follow real rectangles, not one uniform flow side', () => {
+  // root закреплён правее потомков — ровно тот случай, который ломал единый port на всех.
+  const nodes = [
+    { ...branchNode('root', 0), position: { x: 600, y: 0 } },
+    milestoneNode('a', 'root', 0),
+    milestoneNode('b', 'root', 200),
+  ]
+  const edges = [edge('root', 'a'), edge('a', 'b')]
+
+  const { nodes: layouted, edges: synced } = applyNetworkLayout(nodes, edges, 'LR', {
+    nodeSep: 28,
+    edgeGap: 72,
+    marginX: 16,
+    marginY: 16,
+    snapGrid: 4,
+    preserveNodes: new Set(['root']),
+  })
+
+  const byId = Object.fromEntries(layouted.map((node) => [node.id, node]))
+  assert.ok(
+    byId.root.position.x > byId.a.position.x,
+    'root должен остаться правее потомка — иначе кейс не проверяет ломаное направление'
+  )
+
+  const back = synced.find((e) => e.source === 'root' && e.target === 'a')
+  assert.equal(back.sourceHandle, 'source-left-root')
+  assert.equal(back.targetHandle, 'source-right-a')
+
+  // Ребро, где target действительно правее, остаётся на right/left — без регресса.
+  const forward = synced.find((e) => e.source === 'a' && e.target === 'b')
+  assert.equal(forward.sourceHandle, 'source-right-a')
+  assert.equal(forward.targetHandle, 'source-left-b')
+})
+
+// --- Дыра покрытия «rowLimit от boardWidth» ---------------------------------
+// До правки предел строки в packMode 'staggered' был зашит константой 860, и доска
+// на 360 px вела себя ровно как доска на 1920 px: по одной ветке в строке, всё правое
+// поле пустовало. Здесь branch-сеть из шести веток по два milestone — на ней реальные
+// размеры колонок расходятся сразу заметнее всего.
+function staggeredRows(boardWidth) {
+  const nodes = []
+  const edges = []
+  for (const branchId of ['a', 'b', 'c', 'd', 'e', 'f']) {
+    nodes.push(branchNode(branchId))
+    nodes.push(milestoneNode(`${branchId}-1`, branchId))
+    nodes.push(milestoneNode(`${branchId}-2`, branchId))
+    edges.push(edge(branchId, `${branchId}-1`))
+    edges.push(edge(branchId, `${branchId}-2`))
+  }
+
+  const { nodes: layouted } = applyNetworkLayout(nodes, edges, 'LR', {
+    nodeSep: 28,
+    edgeGap: 72,
+    marginX: 16,
+    marginY: 16,
+    snapGrid: 4,
+    componentGap: 48,
+    packMode: 'staggered',
+    ...(boardWidth === undefined ? {} : { boardWidth }),
+  })
+
+  const branches = layouted
+    .filter((node) => node.type === 'branch-node')
+    .sort(
+      (first, second) =>
+        first.position.y - second.position.y || first.position.x - second.position.x
+    )
+
+  const rows = new Map()
+  branches.forEach((node) => {
+    const row = rows.get(node.position.y) || []
+    row.push(node.position.x)
+    rows.set(node.position.y, row)
+  })
+
+  const orderedRows = [...rows.entries()].sort((first, second) => first[0] - second[0])
+
+  return {
+    branches,
+    // Стартовая (левая) колонка каждой строки — то, что quality мерил эмпирически.
+    rowStarts: orderedRows.map(([, rowXs]) => Math.min(...rowXs)),
+    perRow: orderedRows.map(([, rowXs]) => rowXs.length),
+    columnXs: [...new Set(branches.map((node) => node.position.x))].sort(
+      (first, second) => first - second
+    ),
+  }
+}
+
+test('staggered start columns differ between a 360 board and a 1920 board', () => {
+  const narrow = staggeredRows(360)
+  const wide = staggeredRows(1920)
+
+  // Узкая доска: wrap на каждой ветке, смещение строк 16/176 — других колонок не хватает.
+  assert.deepEqual(narrow.columnXs, [16, 176])
+  assert.deepEqual(narrow.perRow, [1, 1, 1, 1, 1, 1])
+  assert.deepEqual(narrow.rowStarts, [16, 16, 176, 176, 16, 16])
+
+  // Широкая доска: вторая ветка влезает в строку на x=612/772 — колонки смещаются.
+  assert.deepEqual(wide.columnXs, [16, 176, 612, 772])
+  assert.deepEqual(wide.perRow, [2, 2, 2])
+  assert.deepEqual(wide.rowStarts, [16, 176, 16])
+
+  // Главный контракт дефекта: стартовые позиции колонок РАЗЛИЧАЮТСЯ, а не совпадают.
+  assert.notDeepEqual(narrow.rowStarts, wide.rowStarts)
+  assert.notDeepEqual(narrow.columnXs, wide.columnXs)
+  assert.ok(
+    wide.rowStarts.length < narrow.rowStarts.length,
+    `wide board wrapped later than narrow: ${narrow.rowStarts.length} vs ${wide.rowStarts.length}`
+  )
+})
+
+test('staggered row limit follows board width instead of a hardcoded constant', () => {
+  const ladder = [360, 768, 1180, 1500, 1600, 1920].map((boardWidth) => {
+    const { perRow, rowStarts } = staggeredRows(boardWidth)
+    return { boardWidth, firstRow: perRow[0], rowCount: rowStarts.length }
+  })
+
+  // Одна ветка в строке держится до ~1500 px, при 1600 уже две — предел растёт от ширины.
+  assert.deepEqual(
+    ladder.filter((row) => row.boardWidth <= 1500).map((row) => row.firstRow),
+    [1, 1, 1, 1]
+  )
+  assert.deepEqual(
+    ladder.filter((row) => row.boardWidth >= 1600).map((row) => row.firstRow),
+    [2, 2]
+  )
+
+  const counts = ladder.map((row) => row.rowCount)
+  counts.forEach((value, index) => {
+    if (index === 0) return
+    assert.ok(
+      value <= counts[index - 1],
+      `rows multiplied while the board was widened: ${counts.join(',')}`
+    )
+  })
+  assert.ok(
+    counts[0] > counts[counts.length - 1],
+    `narrow board did not wrap earlier than wide: ${counts.join(',')}`
+  )
+})
+
+test('staggered layout without boardWidth keeps the pre-fix baseline row limit', () => {
+  // Без boardWidth компосабл обязан вернуть ровно прежнее поведение (зашитый 860):
+  // базовая ширина 1180 даёт тот же предел строки, что и параметр по умолчанию.
+  const legacy = staggeredRows(undefined)
+  const baseline = staggeredRows(1180)
+
+  assert.deepEqual(
+    legacy.branches.map((node) => node.position),
+    baseline.branches.map((node) => node.position)
+  )
+  assert.deepEqual(legacy.perRow, [1, 1, 1, 1, 1, 1])
+  assert.deepEqual(legacy.columnXs, [16, 176])
 })

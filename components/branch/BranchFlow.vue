@@ -946,28 +946,38 @@ function alignLayoutSmart(selectedVariantIndex?: number) {
   const selectedVariant = variants[variant]
 
   isAutoLayoutAnimating.value = true
-  syncNodesAndEdges()
 
-  
-  const preserveNodes = new Set<string>()
+  // Vue Flow измеряет узлы сам, но syncNodesAndEdges пересоздаёт nodes.value без dimensions.
+  // Снимаем реальные размеры ДО синка — иначе раскладка считается по fallback 240×96 и карточки наезжают.
+  const measuredSizes = new Map<string, { width: number; height: number }>()
   nodes.value.forEach((node) => {
-    if (node.type === 'milestone-node' && node.data?.milestone?.isManualPosition) {
-      preserveNodes.add(node.id)
-    }
-    if (node.type === 'branch-node') {
-      const branch = branchesStore.branches.find((b) => b.id === node.id)
-      if (branch?.isManualPosition) preserveNodes.add(node.id)
-    }
+    const dimensions = (
+      node as Node & { dimensions?: { width?: number; height?: number } }
+    ).dimensions
+    const width = Number(dimensions?.width) || 0
+    const height = Number(dimensions?.height) || 0
+    if (width > 0 && height > 0) measuredSizes.set(node.id, { width, height })
   })
 
+  syncNodesAndEdges()
+
+  // Drag-флаги isManualPosition больше не кормят preserveNodes: отдельного «пинна» в UI нет,
+  // поэтому первое же перетаскивание не должно навечно вычёркивать карточку из автолейаута.
   const nodeIds = new Set(nodes.value.map((node) => node.id))
   const layoutEdges = branchesStore.edges.filter(
     (edge) => nodeIds.has(edge.source) && nodeIds.has(edge.target)
   )
+
+  // Пределы строк pack-режимов считаются от реальной ширины области доски, а не зашиты.
+  const boardWidth =
+    Math.round(boardWrapper.value?.getBoundingClientRect().width || 0) || undefined
+
   const { nodes: layoutedNodes, edges: syncedEdges } = applyNetworkLayout(
     nodes.value.map((node) => ({
       ...node,
-      measured: (node as Node & { dimensions?: { width: number; height: number } }).dimensions,
+      measured:
+        measuredSizes.get(node.id) ??
+        (node as Node & { dimensions?: { width: number; height: number } }).dimensions,
     })),
     layoutEdges,
     selectedVariant.direction,
@@ -980,7 +990,7 @@ function alignLayoutSmart(selectedVariantIndex?: number) {
       edgeGap: selectedVariant.rankSep,
       componentGap: selectedVariant.componentGap,
       packMode: selectedVariant.packMode,
-      preserveNodes,
+      boardWidth,
     }
   )
 
