@@ -220,8 +220,8 @@ function handlePrimaryAction() {
   border: none;
   border-radius: 0;
   background: color-mix(in srgb, var(--color-bg) 72%, transparent);
-  backdrop-filter: var(--glass-filter);
   -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
   box-shadow: none;
   color: var(--color-text-primary);
 

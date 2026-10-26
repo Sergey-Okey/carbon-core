@@ -292,8 +292,8 @@ onUnmounted(() => {
   border: var(--ui-border);
   background: var(--glass-surface);
   box-shadow: var(--shadow-md);
-  backdrop-filter: var(--glass-strong-filter);
   -webkit-backdrop-filter: var(--glass-strong-filter);
+  backdrop-filter: var(--glass-strong-filter);
 }
 
 .date-head,

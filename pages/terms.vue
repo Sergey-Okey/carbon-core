@@ -551,8 +551,8 @@ const activeTab = ref<'terms' | 'offer' | 'refund'>('terms')
     padding: 0 0 var(--space-3);
     border-bottom: var(--ui-border);
     background: color-mix(in srgb, var(--bg) 88%, transparent);
-    backdrop-filter: var(--glass-filter);
     -webkit-backdrop-filter: var(--glass-filter);
+    backdrop-filter: var(--glass-filter);
 
     .tab-btn {
       width: 100%;

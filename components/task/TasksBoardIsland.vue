@@ -234,8 +234,8 @@ onUnmounted(() => {
   border: none;
   border-radius: 0 0 999px 999px;
   background: var(--glass-surface);
-  backdrop-filter: var(--glass-filter);
   -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
   color: var(--color-text-secondary);
   cursor: pointer;
   transform: translateX(-50%);
@@ -309,8 +309,8 @@ onUnmounted(() => {
   border: var(--ui-border);
   border-radius: var(--radius-lg);
   background: var(--glass-surface);
-  backdrop-filter: var(--glass-filter);
   -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
   opacity: 0;
   transform: translateY(calc(-1 * var(--space-2))) scale(0.72);
   transform-origin: 50% 0%;

@@ -451,8 +451,8 @@ defineExpose({ flush })
   border: var(--ui-border);
   background: var(--color-surface-1);
   box-shadow: var(--shadow-xs);
-  backdrop-filter: none;
   -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 
   &.is-focused {
     border-color: color-mix(in srgb, var(--color-accent) 45%, var(--ui-border-color));

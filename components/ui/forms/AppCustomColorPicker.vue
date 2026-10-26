@@ -554,8 +554,8 @@ function apply() {
   font: inherit;
   box-sizing: border-box;
   box-shadow: none;
-  backdrop-filter: none;
   -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 .color-trigger {
@@ -693,8 +693,8 @@ function apply() {
   height: calc(160px + var(--space-2) * 2);
   border: var(--ui-border);
   background: var(--glass-surface);
-  backdrop-filter: var(--glass-filter);
   -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
 }
 
 .palette-wheel-wrap {
@@ -754,8 +754,8 @@ function apply() {
     font-size: var(--text-xs);
     font-weight: var(--weight-semibold);
     font-variant-numeric: tabular-nums;
-    backdrop-filter: var(--glass-filter);
     -webkit-backdrop-filter: var(--glass-filter);
+    backdrop-filter: var(--glass-filter);
   }
 }
 

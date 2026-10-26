@@ -428,8 +428,8 @@ onBeforeUnmount(() => {
     border: none;
     border-bottom: var(--ui-border);
     border-radius: 0;
-    backdrop-filter: var(--glass-filter);
     -webkit-backdrop-filter: var(--glass-filter);
+    backdrop-filter: var(--glass-filter);
     background-color: var(--glass-surface);
   }
 
@@ -440,8 +440,8 @@ onBeforeUnmount(() => {
       background-color: transparent;
       background-image: none;
       box-shadow: none;
-      backdrop-filter: none;
       -webkit-backdrop-filter: none;
+      backdrop-filter: none;
     }
   }
 }
@@ -666,8 +666,8 @@ onBeforeUnmount(() => {
     border: var(--ui-border);
     border-radius: var(--radius-lg);
     background: var(--glass-surface);
-    backdrop-filter: var(--glass-filter);
     -webkit-backdrop-filter: var(--glass-filter);
+    backdrop-filter: var(--glass-filter);
     box-shadow: none;
   }
 }

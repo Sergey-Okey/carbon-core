@@ -18,8 +18,10 @@
   box-shadow: var(--glass-shadow, none);
   color: inherit;
   overflow: hidden;
-  backdrop-filter: var(--glass-filter);
+  // Порядок важен: lightningcss склеивает одинаковые значения и оставляет
+  // последнее объявление, поэтому стандартное свойство должно идти после префикса.
   -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
   backface-visibility: hidden;
   -webkit-font-smoothing: antialiased;
 
@@ -39,8 +41,8 @@
   border: var(--ui-border);
   box-shadow: var(--shadow-sm);
   color: inherit;
-  backdrop-filter: none;
   -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 @mixin surface-panel {
@@ -97,8 +99,8 @@
   overflow: visible;
   border: var(--ui-border);
   background-color: var(--glass-surface);
-  backdrop-filter: var(--glass-filter);
   -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
   box-shadow: var(--shadow-xs);
   color: var(--color-text-primary);
 

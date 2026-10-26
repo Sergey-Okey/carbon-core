@@ -187,8 +187,8 @@ function submitDraft() {
   border: var(--ui-border);
   border-radius: var(--radius-full);
   background-color: color-mix(in srgb, var(--color-surface-1) 94%, var(--color-bg));
-  backdrop-filter: blur(24px) saturate(1.55);
   -webkit-backdrop-filter: blur(24px) saturate(1.55);
+  backdrop-filter: blur(24px) saturate(1.55);
   box-shadow: var(--shadow-xs);
   color: var(--color-text-primary);
   font: inherit;

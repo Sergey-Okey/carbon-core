@@ -107,8 +107,8 @@ function handleBackdrop() {
     max(var(--space-4), env(safe-area-inset-left, 0px));
   overflow: hidden;
   background: color-mix(in srgb, var(--color-bg) 54%, transparent);
-  backdrop-filter: var(--glass-strong-filter);
   -webkit-backdrop-filter: var(--glass-strong-filter);
+  backdrop-filter: var(--glass-strong-filter);
 }
 
 .app-modal {

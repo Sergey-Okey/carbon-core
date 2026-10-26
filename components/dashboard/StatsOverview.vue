@@ -854,8 +854,8 @@ onMounted(() => {
   background-color: var(--glass-surface, rgba(17, 24, 39, 0.92));
   background-clip: padding-box;
   box-shadow: var(--glass-shadow, none);
-  backdrop-filter: var(--glass-filter, blur(18px) saturate(1.2));
   -webkit-backdrop-filter: var(--glass-filter, blur(18px) saturate(1.2));
+  backdrop-filter: var(--glass-filter, blur(18px) saturate(1.2));
   color: var(--color-text-primary);
   font-size: var(--text-xs);
   font-weight: var(--weight-semibold);

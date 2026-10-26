@@ -248,8 +248,8 @@ defineExpose({ panelRef })
     border: var(--ui-border);
     border-radius: var(--radius-lg);
     background: transparent;
-    backdrop-filter: var(--glass-strong-filter);
     -webkit-backdrop-filter: var(--glass-strong-filter);
+    backdrop-filter: var(--glass-strong-filter);
     box-shadow: none !important;
     filter: none;
   }
