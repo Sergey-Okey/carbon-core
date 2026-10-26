@@ -226,6 +226,18 @@ function buildDemoEdges(): Edge[] {
   }))
 }
 
+// Дерево живёт в документе доски: `branches` и `edges` в сторе — только проекция
+// активного борда, а на гидратации борд проигрывается обратно в проекцию. Патч
+// одной проекции доживает до перезагрузки страницы и потом исчезает, поэтому
+// каждое изменение графа нужно записать в борд.
+function commitDemoGraph(branchesStore = useBranchesStore()) {
+  if (branchesStore.boards.length) {
+    branchesStore.flushActiveBoard()
+    return
+  }
+  branchesStore.ensureBoardsHydrated()
+}
+
 function ensureDemoBoardEdges() {
   const branchesStore = useBranchesStore()
   const hasDemoBranches = DEMO_BRANCH_IDS.every((id) =>
@@ -252,12 +264,22 @@ function ensureDemoBoardEdges() {
   if (matches) return
 
   branchesStore.replaceEdges(expected)
+  commitDemoGraph(branchesStore)
 }
 
 
 function ensureDemoProgressArcs() {
   const branchesStore = useBranchesStore()
-  if (!branchesStore.branches.length) return
+  // Вход с лендинга идёт через `window.location.assign('/')`, и часть мутаций
+  // персиста до перезагрузки не доживает: на `/` борд приходит без дерева. Пустая
+  // доска в демо — всегда потерянный сид, восстанавливаем её. Пользователь, который
+  // чистил демо осознанно, сюда не попадает: `DEMO_CLEARED_KEY` проверяется выше.
+  if (!branchesStore.branches.length) {
+    branchesStore.$patch({ branches: buildDemoBranches() })
+    branchesStore.replaceEdges(buildDemoEdges())
+    commitDemoGraph(branchesStore)
+    return
+  }
   const seeded = buildDemoBranches()
   const seedById = new Map(seeded.map((branch) => [branch.id, branch]))
 
@@ -269,6 +291,7 @@ function ensureDemoProgressArcs() {
       branches: [...branchesStore.branches, ...missingBranches],
     })
     branchesStore.replaceEdges(buildDemoEdges())
+    commitDemoGraph(branchesStore)
     return
   }
 
@@ -308,6 +331,7 @@ function ensureDemoProgressArcs() {
 
   if (changed) {
     branchesStore.$patch({ branches: next })
+    commitDemoGraph(branchesStore)
   }
 }
 
@@ -723,6 +747,7 @@ function applyDemoSeed() {
     branches: buildDemoBranches(),
   })
   branchesStore.replaceEdges(buildDemoEdges())
+  commitDemoGraph(branchesStore)
 
   userStore.$patch({
     leaguePoints: 4820,
