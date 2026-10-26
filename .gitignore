@@ -1,6 +1,7 @@
 # Build output
 .nuxt
 .output
+.output.prev
 dist
 
 # Dependencies

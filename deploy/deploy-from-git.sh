@@ -90,7 +90,28 @@ if systemctl is-active --quiet warp-svc 2>/dev/null; then
   WARPED=1
 fi
 
-sudo -u "$APP_USER" bash -lc "
+# Сборка перезаписывает .output целиком, а сервис всё это время крутит старый.
+# Если шаг после `npm run build` падает, на диске остаётся новая сборка, а в
+# памяти — старый рендерер: HTML отдаёт хэши чанков, которых на диске уже нет,
+# и весь сайт ложится на 404 (так вышло 26.10 после `npm install --omit=dev`).
+# Поэтому держим копию предыдущей .output на жёстких ссылках и откатываемся на
+# неё при любой ошибке — процесс и файлы всегда соответствуют друг другу.
+PREV_OUTPUT="$APP_DIR/.output.prev"
+rm -rf "$PREV_OUTPUT"
+if [[ -d "$APP_DIR/.output" ]]; then
+  cp -al "$APP_DIR/.output" "$PREV_OUTPUT"
+fi
+
+rollback_output() {
+  if [[ -d "$PREV_OUTPUT" ]]; then
+    echo "Rolling .output back to the previous build $(date -Is)"
+    rm -rf "$APP_DIR/.output"
+    mv "$PREV_OUTPUT" "$APP_DIR/.output"
+  fi
+}
+
+BUILD_OK=0
+if sudo -u "$APP_USER" bash -lc "
   set -euo pipefail
   cd '$APP_DIR'
   set -a
@@ -109,17 +130,28 @@ sudo -u "$APP_USER" bash -lc "
   npm run build
   cd .output/server
   npm install --omit=dev --no-audit --no-fund
-"
+"; then
+  BUILD_OK=1
+fi
 
 restore_warp
 trap - EXIT
+
+if [[ "$BUILD_OK" -ne 1 ]]; then
+  echo "Deploy steps failed $(date -Is), service left on the previous build"
+  rollback_output
+  exit 1
+fi
 
 systemctl restart cof-board
 sleep 3
 
 if curl -sf http://127.0.0.1:3000/api/health >/dev/null; then
+  rm -rf "$PREV_OUTPUT"
   echo "Deploy OK $(date -Is) HEAD=$(sudo -u "$APP_USER" git -C "$APP_DIR" rev-parse --short HEAD)"
 else
-  echo "Deploy finished but health check failed $(date -Is)"
+  echo "Health check failed after restart $(date -Is), rolling the service back"
+  rollback_output
+  systemctl restart cof-board
   exit 1
 fi
