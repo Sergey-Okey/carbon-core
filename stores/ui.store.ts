@@ -72,6 +72,10 @@ export const useUIStore = defineStore(
     const showAiAgent = ref(false)
     const aiDraft = ref('')
     const boardDock = ref<'composer' | 'nav'>('composer')
+    // Панель инструментов доски по умолчанию свёрнута в кнопку у правого края:
+    // на узких экранах развёрнутая панель съедала полдоски. Сохраняется вместе с
+    // остальными настройками ui — в persist-omite его нет.
+    const boardControlsCollapsed = ref(true)
 
     function setActiveNav(section: NavSection) {
       activeNav.value = section
@@ -84,6 +88,14 @@ export const useUIStore = defineStore(
 
     function toggleBoardDock() {
       boardDock.value = boardDock.value === 'composer' ? 'nav' : 'composer'
+    }
+
+    function setBoardControlsCollapsed(collapsed: boolean) {
+      boardControlsCollapsed.value = collapsed
+    }
+
+    function toggleBoardControls() {
+      boardControlsCollapsed.value = !boardControlsCollapsed.value
     }
 
     function openAiAgent(draft = '') {
@@ -172,11 +184,14 @@ export const useUIStore = defineStore(
       showAiAgent,
       aiDraft,
       boardDock,
+      boardControlsCollapsed,
       showLabels,
       panelWidth,
       setActiveNav,
       setBoardDock,
       toggleBoardDock,
+      setBoardControlsCollapsed,
+      toggleBoardControls,
       openAiAgent,
       closeAiAgent,
       consumeAiDraft,

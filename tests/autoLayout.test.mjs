@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import {
+  PORT_SLOT_OFFSETS,
+  collectPortSlotCounts,
+  parsePortHandle,
+} from '../utils/boardPorts.ts'
 import { useAutoLayout } from '../composables/useAutoLayout.ts'
 
 const { applyNetworkLayout } = useAutoLayout()
@@ -358,8 +363,13 @@ test('edge ports follow real rectangles, not one uniform flow side', () => {
 
   // Ребро, где target действительно правее, остаётся на right/left — без регресса.
   const forward = synced.find((e) => e.source === 'a' && e.target === 'b')
-  assert.equal(forward.sourceHandle, 'source-right-a')
-  assert.equal(forward.targetHandle, 'source-left-b')
+  assert.equal(parsePortHandle(forward.sourceHandle).side, 'right')
+  assert.equal(parsePortHandle(forward.targetHandle).side, 'left')
+  // На правой стороне a висят оба ребра; их концы лежат на разных высотах, поэтому
+  // точки крепления обязаны разойтись по слотам, а не столкнуть две линии в одну.
+  assert.equal(parsePortHandle(back.targetHandle).slot, 0)
+  assert.notEqual(parsePortHandle(forward.sourceHandle).slot, 0)
+  assert.notEqual(forward.sourceHandle, back.targetHandle)
 })
 
 // --- Дыра покрытия «rowLimit от boardWidth» ---------------------------------
@@ -481,4 +491,138 @@ test('staggered layout without boardWidth keeps the pre-fix baseline row limit',
   )
   assert.deepEqual(legacy.perRow, [1, 1, 1, 1, 1, 1])
   assert.deepEqual(legacy.columnXs, [16, 176])
+})
+
+// --- Пакет 1: пять вариантов автолейаута ------------------------------------
+// dagre знает только TB/LR, поэтому RL и BT — то же LR/TB с зеркалом по оси
+// рангов. Отсюда два контракта: зеркало обязано переставить ранги, а порты
+// (resolveEdgePorts по фактическим прямоугольникам) — посмотреть в новую сторону.
+const layoutOpts = {
+  nodeSep: 28,
+  edgeGap: 72,
+  marginX: 16,
+  marginY: 16,
+  snapGrid: 4,
+}
+
+// root → a → b и root → c: на таком дереве видно и ранги, и веер хендлов.
+function treeFixture() {
+  return {
+    nodes: [
+      branchNode('root', 0),
+      milestoneNode('a', 'root', 0),
+      milestoneNode('b', 'root', 0),
+      milestoneNode('c', 'root', 0),
+    ],
+    edges: [edge('root', 'a'), edge('a', 'b'), edge('root', 'c')],
+  }
+}
+
+function placeById(nodes) {
+  return Object.fromEntries(nodes.map((node) => [node.id, node.position]))
+}
+
+test('V1 справа налево: корень правее потомков, порты смотрят влево', () => {
+  const fixture = treeFixture()
+  const { nodes: laid, edges: synced } = applyNetworkLayout(
+    fixture.nodes,
+    fixture.edges,
+    'RL',
+    layoutOpts
+  )
+  const place = placeById(laid)
+
+  assert.ok(place.root.x > place.a.x, `root левее потомка: ${place.root.x} vs ${place.a.x}`)
+  assert.ok(place.a.x > place.b.x, `a левее своего потомка: ${place.a.x} vs ${place.b.x}`)
+  assert.ok(place.root.x > place.c.x, 'root левее второго ребёнка')
+  assert.equal(hasOverlap(laid, 8), null)
+
+  // Зеркало не сломало per-edge логику: источник смотрит туда, где цель.
+  const first = synced.find((item) => item.source === 'root' && item.target === 'a')
+  assert.equal(parsePortHandle(first.sourceHandle).side, 'left')
+  assert.equal(parsePortHandle(first.targetHandle).side, 'right')
+})
+
+test('V3 снизу вверх: родитель ниже детей, порты смотрят вверх', () => {
+  const fixture = treeFixture()
+  const { nodes: laid, edges: synced } = applyNetworkLayout(
+    fixture.nodes,
+    fixture.edges,
+    'BT',
+    layoutOpts
+  )
+  const place = placeById(laid)
+
+  assert.ok(place.root.y > place.a.y, `root не ниже потомка: ${place.root.y} vs ${place.a.y}`)
+  assert.ok(place.a.y > place.b.y, 'a не ниже своего потомка')
+  assert.equal(hasOverlap(laid, 8), null)
+
+  const first = synced.find((item) => item.source === 'root' && item.target === 'a')
+  assert.equal(parsePortHandle(first.sourceHandle).side, 'top')
+  assert.equal(parsePortHandle(first.targetHandle).side, 'bottom')
+})
+
+test('V2 дерево сверху вниз: ранги монотонны по y, сиблинги на одной горизонтали', () => {
+  const fixture = treeFixture()
+  const { nodes: laid } = applyNetworkLayout(fixture.nodes, fixture.edges, 'TB', layoutOpts)
+  const place = placeById(laid)
+
+  assert.ok(place.root.y < place.a.y, 'rank 0 не выше rank 1')
+  assert.ok(place.a.y < place.b.y, 'rank 1 не выше rank 2')
+  assert.ok(place.root.y < place.c.y, 'дочерний ранг не выше родителя')
+  // a и c — один ранг: это дерево, а не «плоские ряды» и не лестница.
+  assert.equal(place.a.y, place.c.y)
+
+  // Три разных горизонтали = три ранга; одна горизонталь и есть дефект скриншота.
+  const rows = new Set(laid.map((node) => node.position.y))
+  assert.equal(rows.size, 3, `ранги слились в ${rows.size} горизонтал(ей)`)
+})
+
+test('веер хендлов: кратные рёбра одной стороны не входят в одну точку', () => {
+  const nodes = [
+    branchNode('hub', 0),
+    milestoneNode('t1', 'hub', 0),
+    milestoneNode('t2', 'hub', 0),
+    milestoneNode('t3', 'hub', 0),
+  ]
+  const edges = [edge('hub', 't1'), edge('hub', 't2'), edge('hub', 't3')]
+
+  const { nodes: laid, edges: synced } = applyNetworkLayout(nodes, edges, 'LR', layoutOpts)
+  const byId = Object.fromEntries(laid.map((node) => [node.id, node]))
+
+  const handles = synced.map((item) => item.sourceHandle)
+  assert.equal(new Set(handles).size, 3, `хендлы легли в одну точку: ${handles.join(', ')}`)
+
+  // Порядок точек вдоль стороны = порядок противоположных концов; дерево не ломается.
+  const ordered = synced
+    .map((item) => ({
+      y: byId[item.target].position.y,
+      slot: parsePortHandle(item.sourceHandle).slot,
+    }))
+    .sort((first, second) => first.y - second.y)
+  const offsets = ordered.map((item) => PORT_SLOT_OFFSETS[item.slot])
+  for (let index = 1; index < offsets.length; index++) {
+    assert.ok(
+      offsets[index] > offsets[index - 1],
+      `порядок слотов не совпадает с порядком целей: ${offsets.join(',')}`
+    )
+  }
+
+  // Компонент узла обязан отрисовать ровно столько хендлов, сколько занято.
+  const counts = collectPortSlotCounts(synced)
+  assert.equal(counts.get('hub').right, 3)
+  assert.equal(counts.get('t1').left, 1)
+})
+
+test('старые id хендлов без слота резолвятся в центр стороны', () => {
+  // Persisted/shared доски хранят `source-right-{id}` — без `-s…`. Слот 0 = центр,
+  // битый/чужой id обязан молча вернуться в null, а не упасть в консоли.
+  assert.deepEqual(parsePortHandle('source-right-8f3a12-1'), { side: 'right', slot: 0 })
+  assert.deepEqual(parsePortHandle('source-right-s2-8f3a12-1'), { side: 'right', slot: 2 })
+  assert.deepEqual(parsePortHandle('source-left-s0-root'), { side: 'left', slot: 0 })
+  assert.equal(parsePortHandle('target'), null)
+  assert.equal(parsePortHandle(''), null)
+  assert.equal(parsePortHandle(null), null)
+  // Значение за пределами лестницы не уводит хендл за край карточки.
+  assert.equal(parsePortHandle('source-top-s99-root').slot, PORT_SLOT_OFFSETS.length - 1)
 })

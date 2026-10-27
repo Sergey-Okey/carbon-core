@@ -76,7 +76,10 @@ test('board toolbar layout matches Oct 6 flat controls', async () => {
   assert.match(contextMenu, /handleMoveBoard/)
   assert.match(contextMenu, /Копировать/)
   assert.match(contextMenu, /Вставить/)
-  assert.match(controls, /move-milestone/)
+  // «Переместить в ветку» из панели убрано — остаётся только в контекстном меню.
+  assert.doesNotMatch(controls, /move-milestone/)
+  assert.doesNotMatch(controls, /canMoveMilestone/)
+  assert.doesNotMatch(controls, /FolderInput/)
   assert.match(controls, /move-branch-board/)
   assert.match(controls, /copy-selected/)
   assert.match(controls, /paste-selected/)
@@ -102,6 +105,10 @@ test('board toolbar layout matches Oct 6 flat controls', async () => {
   assert.match(flow, /layoutVariant/)
   assert.match(flow, /Автолейаут \$\{variant \+ 1\}\/5/)
   assert.match(flow, /direction: 'TB'/)
+  // Три брейкпоинта адаптива панели: правый край + сворачивание в кнопку.
+  assert.match(controls, /position="bottom-right"/)
+  assert.match(controls, /boardControlsCollapsed/)
+  assert.doesNotMatch(controls, /transition:\s*all/)
   assert.doesNotMatch(editor, /v-model="form.branchId"/)
   assert.doesNotMatch(editor, /moveMilestoneToBranch/)
   const store = await read('stores/branches.store.ts')

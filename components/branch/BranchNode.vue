@@ -58,8 +58,8 @@
       </div>
     </Transition>
 
-    <Handle v-for="port in nodePorts" :id="`source-${port.side}-${data.branchId}`" :key="port.side" type="source"
-      :position="port.position" :connectable="true" :connectable-start="true" :connectable-end="true"
+    <Handle v-for="port in nodeHandles" :id="port.id" :key="port.id" type="source"
+      :position="port.position" :style="port.style" :connectable="true" :connectable-start="true" :connectable-end="true"
       class="handle nodrag nopan" :class="`handle-${port.side}`" />
   </GlassCard>
 </template>
@@ -69,6 +69,7 @@ import { Handle, Position } from '@vue-flow/core'
 import { ChevronDown, PenSquare } from 'lucide-vue-next'
 import type { BranchNodeData } from '~/types/branch.types'
 import { boardIconComponent, boardIconWeight } from '~/utils/boardIcons'
+import { portHandleId, portSlotIndices, portSlotStyle, type HandleSide } from '~/utils/boardPorts'
 import { isArchivedTask } from '~/utils/taskArchive'
 
 const props = defineProps<{
@@ -113,12 +114,26 @@ const nodeStyle = computed(() => ({
   '--node-handle-color': branchColor.value,
 }))
 
-const nodePorts = [
+const nodePorts: { side: HandleSide; position: Position }[] = [
   { side: 'top', position: Position.Top },
   { side: 'left', position: Position.Left },
   { side: 'right', position: Position.Right },
   { side: 'bottom', position: Position.Bottom },
 ]
+
+// Разводка портов: на стороне ровно столько хендлов, сколько на неё опирается
+// рёбер (счётчик приходит в data.portSlots из автолейаута). Слот 0 — центр
+// стороны, поэтому id из сохранённых и shared-досок резолвятся без миграции.
+const nodeHandles = computed(() =>
+  nodePorts.flatMap((port) =>
+    portSlotIndices(props.data.portSlots?.[port.side]).map((slot) => ({
+      id: portHandleId(props.data.branchId, port.side, slot),
+      side: port.side,
+      position: port.position,
+      style: portSlotStyle(slot),
+    }))
+  )
+)
 
 const iconComponent = computed(() => {
   const branch = branchesStore.branches.find(
@@ -602,7 +617,7 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
   .handle-top:active,
   .handle-top.connecting {
     top: -6px !important;
-    left: 50% !important;
+    left: var(--handle-slot-pos, 50%) !important;
     right: auto !important;
     bottom: auto !important;
     transform: translateX(-50%) !important;
@@ -613,7 +628,7 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
   .handle-bottom:active,
   .handle-bottom.connecting {
     bottom: -6px !important;
-    left: 50% !important;
+    left: var(--handle-slot-pos, 50%) !important;
     top: auto !important;
     right: auto !important;
     transform: translateX(-50%) !important;
@@ -623,7 +638,7 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
   .handle-left:hover,
   .handle-left:active,
   .handle-left.connecting {
-    top: 50% !important;
+    top: var(--handle-slot-pos, 50%) !important;
     left: -6px !important;
     right: auto !important;
     bottom: auto !important;
@@ -634,7 +649,7 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
   .handle-right:hover,
   .handle-right:active,
   .handle-right.connecting {
-    top: 50% !important;
+    top: var(--handle-slot-pos, 50%) !important;
     right: -6px !important;
     left: auto !important;
     bottom: auto !important;

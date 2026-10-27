@@ -1,6 +1,6 @@
 <template>
-  <Panel position="bottom-center">
-    <div class="board-controls-shell">
+  <Panel position="bottom-right">
+    <div class="board-controls-shell" :class="{ 'is-collapsed': collapsed }">
       <div class="board-controls-surface">
         <div class="board-controls">
           <AppSearch
@@ -72,51 +72,6 @@
             <PlusCircle :size="18" />
           </button>
           <div class="divider"></div>
-          <div
-            ref="moveMenuRoot"
-            class="board-menu"
-            :class="{ open: moveMenuOpen }"
-          >
-            <button
-              type="button"
-              :data-tooltip="moveMilestoneTooltip"
-              data-tooltip-position="top"
-              :aria-expanded="moveMenuOpen"
-              aria-haspopup="listbox"
-              :aria-label="moveMilestoneTooltip"
-              :disabled="!canMoveMilestone || !moveBranchOptions.length"
-              @click="toggleMoveMenu"
-            >
-              <FolderInput :size="18" />
-            </button>
-            <Teleport to="body">
-              <Transition name="select-pop">
-                <div
-                  v-if="moveMenuOpen"
-                  ref="moveMenuEl"
-                  class="board-menu__list"
-                  :class="moveMenuPlacement"
-                  :style="moveMenuStyle"
-                  role="listbox"
-                  aria-label="Выберите ветку"
-                >
-                  <p class="board-menu__title">Переместить в ветку</p>
-                  <button
-                    v-for="option in moveBranchOptions"
-                    :key="option.value"
-                    type="button"
-                    class="board-menu__option"
-                    role="option"
-                    :style="{ '--option-color': option.color || 'var(--color-accent)' }"
-                    @click="selectMoveBranch(option.value)"
-                  >
-                    <span v-if="option.color" class="board-menu__dot" />
-                    <span>{{ option.label }}</span>
-                  </button>
-                </div>
-              </Transition>
-            </Teleport>
-          </div>
           <div
             ref="boardMenuRoot"
             class="board-menu"
@@ -222,6 +177,19 @@
           </button>
         </div>
       </div>
+
+      <button
+        type="button"
+        class="board-controls-toggle"
+        :data-tooltip="collapsed ? 'Показать инструменты доски' : 'Свернуть инструменты доски'"
+        data-tooltip-position="left"
+        :aria-expanded="!collapsed"
+        :aria-label="collapsed ? 'Показать инструменты доски' : 'Свернуть инструменты доски'"
+        @click="toggleCollapsed"
+      >
+        <PanelRightOpen v-if="collapsed" :size="18" />
+        <PanelRightClose v-else :size="18" />
+      </button>
     </div>
   </Panel>
 </template>
@@ -238,8 +206,9 @@ import {
   Redo,
   LayoutGrid,
   ImageDown,
-  FolderInput,
   FolderOutput,
+  PanelRightClose,
+  PanelRightOpen,
   Copy,
   ClipboardPaste,
 } from 'lucide-vue-next'
@@ -251,8 +220,6 @@ const props = defineProps<{
   canRedo?: boolean
   canAddBranch?: boolean
   canAddMilestone?: boolean
-  canMoveMilestone?: boolean
-  moveBranchOptions?: AppSelectOption[]
   canMoveBoard?: boolean
   moveBoardOptions?: AppSelectOption[]
   hasClipboard?: boolean
@@ -270,7 +237,6 @@ const emit = defineEmits([
   'export-png',
   'add-branch',
   'add-milestone',
-  'move-milestone',
   'move-branch-board',
   'copy-selected',
   'paste-selected',
@@ -286,18 +252,21 @@ const emit = defineEmits([
 const searchQuery = computed(() => props.searchQuery ?? '')
 const searchResults = computed(() => props.searchResults ?? [])
 const searchActiveId = computed(() => props.searchActiveId ?? null)
-const moveBranchOptions = computed(() => props.moveBranchOptions ?? [])
 const moveBoardOptions = computed(() => props.moveBoardOptions ?? [])
-const moveMenuRoot = ref<HTMLElement | null>(null)
-const moveMenuEl = ref<HTMLElement | null>(null)
-const moveMenuOpen = ref(false)
-const moveMenuPlacement = ref<'top' | 'bottom'>('top')
-const moveMenuStyle = ref<Record<string, string>>({})
 const boardMenuRoot = ref<HTMLElement | null>(null)
 const boardMenuEl = ref<HTMLElement | null>(null)
 const boardMenuOpen = ref(false)
 const boardMenuPlacement = ref<'top' | 'bottom'>('top')
 const boardMenuStyle = ref<Record<string, string>>({})
+
+// Панель инструментов живёт у правого края доски; состояние свёрнуто/развёрнуто
+// хранится в ui.store (persist) — дефолт свёрнуто, чтобы доска дышала.
+const uiStore = useUIStore()
+const collapsed = computed(() => uiStore.boardControlsCollapsed)
+
+function toggleCollapsed() {
+  uiStore.toggleBoardControls()
+}
 
 const milestoneTooltip = computed(() => {
   if (props.canAddMilestone) return 'Добавить этап'
@@ -310,10 +279,6 @@ const branchTooltip = computed(() => {
 const deleteTooltip = computed(() =>
   props.selectionType === 'edge' ? 'Разорвать связь' : 'Удалить выбранное'
 )
-const moveMilestoneTooltip = computed(() => {
-  if (!props.canMoveMilestone) return 'Выберите этап'
-  return moveBranchOptions.value.length ? 'Переместить в другую ветку' : 'Нет других веток'
-})
 const boardMoveTooltip = computed(() =>
   !props.canMoveBoard
     ? 'Выберите ветку или этап'
@@ -327,17 +292,8 @@ function onClear() {
   emit('update:searchActiveId', null)
 }
 
-function closeMoveMenu() {
-  moveMenuOpen.value = false
-}
-
 function closeBoardMenu() {
   boardMenuOpen.value = false
-}
-
-function closeMenus() {
-  closeMoveMenu()
-  closeBoardMenu()
 }
 
 function placeMenu(
@@ -362,31 +318,14 @@ function placeMenu(
   }
 }
 
-function updateMoveMenuPosition() {
-  placeMenu(moveMenuRoot.value, moveMenuOpen.value, moveMenuPlacement, moveMenuStyle)
-}
-
 function updateBoardMenuPosition() {
   placeMenu(boardMenuRoot.value, boardMenuOpen.value, boardMenuPlacement, boardMenuStyle)
 }
 
-function toggleMoveMenu() {
-  if (!moveBranchOptions.value.length) return
-  closeBoardMenu()
-  moveMenuOpen.value = !moveMenuOpen.value
-  if (moveMenuOpen.value) nextTick(updateMoveMenuPosition)
-}
-
 function toggleBoardMenu() {
   if (!moveBoardOptions.value.length) return
-  closeMoveMenu()
   boardMenuOpen.value = !boardMenuOpen.value
   if (boardMenuOpen.value) nextTick(updateBoardMenuPosition)
-}
-
-function selectMoveBranch(branchId: string) {
-  emit('move-milestone', branchId)
-  closeMoveMenu()
 }
 
 function selectMoveBoard(boardId: string) {
@@ -396,17 +335,27 @@ function selectMoveBoard(boardId: string) {
 
 function handleDocumentPointerDown(event: PointerEvent) {
   const target = event.target as Node
-  if (moveMenuRoot.value?.contains(target) || moveMenuEl.value?.contains(target)) return
   if (boardMenuRoot.value?.contains(target) || boardMenuEl.value?.contains(target)) return
-  closeMenus()
+  closeBoardMenu()
 }
 
-watch(
-  () => [props.canMoveMilestone, moveBranchOptions.value.length],
-  ([canMove, optionCount]) => {
-    if (!canMove || !optionCount) closeMoveMenu()
+/** Escape сначала закрывает открытое меню, только затем сворачивает панель. */
+function handleEscape(event: KeyboardEvent) {
+  if (event.key !== 'Escape') return
+  if (boardMenuOpen.value) {
+    closeBoardMenu()
+    return
   }
-)
+  // target keydown-а бывает document (фокус вне элементов) — у document нет closest
+  const target = event.target instanceof Element ? event.target : null
+  const active = document.activeElement instanceof Element ? document.activeElement : null
+  const isTyping =
+    target?.closest('input, textarea, select, [contenteditable="true"], .app-modal-overlay') ||
+    active?.closest('input, textarea, select, [contenteditable="true"], .app-modal-overlay')
+
+  if (isTyping) return
+  if (!uiStore.boardControlsCollapsed) toggleCollapsed()
+}
 
 watch(
   () => [props.canMoveBoard, moveBoardOptions.value.length],
@@ -417,33 +366,36 @@ watch(
 
 onMounted(() => {
   document.addEventListener('pointerdown', handleDocumentPointerDown)
-  window.addEventListener('resize', updateMoveMenuPosition)
-  window.addEventListener('scroll', updateMoveMenuPosition, true)
+  document.addEventListener('keydown', handleEscape)
   window.addEventListener('resize', updateBoardMenuPosition)
   window.addEventListener('scroll', updateBoardMenuPosition, true)
 })
 
 onBeforeUnmount(() => {
   document.removeEventListener('pointerdown', handleDocumentPointerDown)
-  window.removeEventListener('resize', updateMoveMenuPosition)
-  window.removeEventListener('scroll', updateMoveMenuPosition, true)
+  document.removeEventListener('keydown', handleEscape)
   window.removeEventListener('resize', updateBoardMenuPosition)
   window.removeEventListener('scroll', updateBoardMenuPosition, true)
 })
 </script>
 
 <style scoped lang="scss">
-:global(.vue-flow__panel.bottom.center:has(.board-controls-shell)) {
+// Vue Flow сам роняет Panel в правый нижний угол — правый край кнопки постоянен
+// и в свёрнутом, и в раскрытом состоянии: панель растёт влево от неё.
+:global(.vue-flow__panel.bottom.right:has(.board-controls-shell)) {
   overflow: visible;
   pointer-events: none;
   z-index: 10;
 }
 
-
 .board-controls-shell {
   position: relative;
-  pointer-events: auto;
-  transform: translateY(-16px);
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1);
+  pointer-events: none;
+  transform: translateY(calc(-1 * var(--space-4)));
 }
 
 .board-controls-surface {
@@ -451,6 +403,74 @@ onBeforeUnmount(() => {
   @include nest-shell(var(--border-radius-pill), 6px);
   overflow: visible;
   background: var(--board-toolbar-surface);
+  pointer-events: auto;
+  transform-origin: right center;
+  transition:
+    opacity var(--transition-standard),
+    transform var(--transition-standard);
+}
+
+// visibility:hidden, а не v-if: панель не должна оставаться невидимой полосой,
+// которая перехватывает клики по доске и держит фокус в tab-порядке.
+.is-collapsed {
+  .board-controls-surface {
+    visibility: hidden;
+    opacity: 0;
+    transform: translateX(var(--space-4)) scale(0.94);
+    transition:
+      opacity var(--duration-fast) var(--ease-standard),
+      transform var(--transition-standard),
+      visibility 0s linear var(--duration-fast);
+  }
+}
+
+.board-controls-toggle {
+  @include nest-item;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: var(--control-icon-size);
+  height: var(--control-icon-size);
+  padding: 0;
+  border: 1px solid var(--ui-border-color);
+  border-radius: var(--radius-full);
+  background: var(--board-toolbar-surface);
+  color: var(--text);
+  cursor: pointer;
+  pointer-events: auto;
+  transform-origin: right center;
+  transition:
+    background var(--transition-standard),
+    color var(--transition-standard),
+    border-color var(--transition-standard),
+    opacity var(--transition-standard);
+
+  &:hover {
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+    border-color: color-mix(in srgb, var(--accent) 40%, var(--ui-border-color));
+  }
+
+  &:focus-visible {
+    outline: 1px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+}
+
+// На мобильном снизу — полноширинный AI-остров BoardDock, поэтому панель
+// инструментов поднимается над ним; кнопка раскрытия остаётся у правого края.
+@include mobile {
+  .board-controls-shell {
+    gap: var(--space-2);
+    transform: translateY(
+      calc(-1 * (var(--board-island-height) + var(--board-island-end) + var(--space-2)))
+    );
+  }
+
+  .board-controls-toggle {
+    width: var(--touch-target);
+    height: var(--touch-target);
+  }
 }
 
 .board-controls {
@@ -499,6 +519,10 @@ onBeforeUnmount(() => {
   }
 
   @include mobile {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    row-gap: var(--space-1);
+
     button {
       width: var(--touch-target);
       height: var(--touch-target);

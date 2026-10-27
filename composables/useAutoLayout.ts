@@ -1,9 +1,19 @@
 import type { Node, Edge } from '@vue-flow/core'
 import dagre from 'dagre'
+import {
+  MAX_PORT_SLOTS,
+  PORT_SLOT_OFFSETS,
+  portHandleId,
+  type HandleSide,
+} from '../utils/boardPorts.ts'
 
-type LayoutDirection = 'TB' | 'LR'
+/** dagre умеет только TB/LR — RL и BT это те же LR/TB с зеркалом по оси рангов. */
+export type LayoutDirection = 'TB' | 'LR' | 'RL' | 'BT'
+type DagreDirection = 'TB' | 'LR'
 
-export type HandleSide = 'top' | 'right' | 'bottom' | 'left'
+// Контракт id портов живёт в utils/boardPorts.ts (его же читают стор и ветви
+// узлов). Здесь он только импортирован — реэкспорта нет, иначе Nuxt ругается на
+// дублирующиеся auto-import имена composables/ и utils/.
 
 type LayoutOptions = {
   nodeSep?: number
@@ -47,12 +57,38 @@ function oppositeSide(side: HandleSide): HandleSide {
   return 'right'
 }
 
-function sourcePortId(nodeId: string, side: HandleSide) {
-  return `source-${side}-${nodeId}`
+function sourcePortId(nodeId: string, side: HandleSide, slot = 0) {
+  return portHandleId(nodeId, side, slot)
 }
 
-function targetPortId(nodeId: string, side: HandleSide) {
-  return `source-${side}-${nodeId}`
+function targetPortId(nodeId: string, side: HandleSide, slot = 0) {
+  return portHandleId(nodeId, side, slot)
+}
+
+/** Ось, вдоль которой dagre раскладывает ранги, для выбранного направления потока. */
+function dagreDirectionOf(direction: LayoutDirection): DagreDirection {
+  return direction === 'TB' || direction === 'BT' ? 'TB' : 'LR'
+}
+
+/** RL зеркалит x, BT зеркалит y; TB/LR остаются как есть. */
+function mirrorAxisOf(direction: LayoutDirection): 'x' | 'y' | null {
+  if (direction === 'RL') return 'x'
+  if (direction === 'BT') return 'y'
+  return null
+}
+
+/** Сторона, в которую «смотрит» поток — фолбэк для коллизий и диагоналей впритык. */
+function flowFromDirection(direction: LayoutDirection): HandleSide {
+  switch (direction) {
+    case 'TB':
+      return 'bottom'
+    case 'BT':
+      return 'top'
+    case 'RL':
+      return 'left'
+    default:
+      return 'right'
+  }
 }
 
 function nodeBranchId(node: Node): string | null {
@@ -86,6 +122,39 @@ function moveComponent(component: string[], byId: Map<string, Node>, deltaX: num
     node.position.x += deltaX
     node.position.y += deltaY
   })
+}
+
+/**
+ * Зеркало сети вокруг её же bounds: ранги разворачиваются, поперечный порядок
+ * внутри ранга остаётся тем же. Пересечения после отражения не появляются —
+ * это жёсткое перемещение уже непересекающейся раскладки.
+ */
+function mirrorComponent(
+  nodeIds: string[],
+  byId: Map<string, Node>,
+  axis: 'x' | 'y',
+  snapGrid: number
+) {
+  const bounds = getComponentBounds(nodeIds, byId)
+  if (!Number.isFinite(bounds.minX)) return
+  const min = axis === 'x' ? bounds.minX : bounds.minY
+  const span = axis === 'x' ? bounds.maxX - bounds.minX : bounds.maxY - bounds.minY
+
+  nodeIds.forEach((id) => {
+    const node = byId.get(id)
+    if (!node) return
+    const size = getNodeSize(node)
+    const position = axis === 'x' ? node.position.x : node.position.y
+    const extent = axis === 'x' ? size.width : size.height
+    const mirrored = snap(min + (span - (position - min) - extent), snapGrid)
+    if (axis === 'x') node.position.x = mirrored
+    else node.position.y = mirrored
+  })
+
+  const normalized = getComponentBounds(nodeIds, byId)
+  if (Number.isFinite(normalized.minX)) {
+    moveComponent(nodeIds, byId, min - normalized.minX, min - normalized.minY)
+  }
 }
 
 type Network = {
@@ -201,16 +270,12 @@ function resolveNodeOverlaps(
   })
 }
 
-function flowFromDirection(direction: LayoutDirection): HandleSide {
-  return direction === 'TB' ? 'bottom' : 'right'
-}
-
-
 function layoutSingleNetwork(
   network: Network,
   byId: Map<string, Node>,
   options: Required<Pick<LayoutOptions, 'edgeGap' | 'nodeSep' | 'snapGrid'>>,
-  direction: LayoutDirection
+  direction: DagreDirection,
+  mirrorAxis: 'x' | 'y' | null = null
 ): HandleSide {
   const { edgeGap, nodeSep, snapGrid } = options
   const flow = flowFromDirection(direction)
@@ -273,6 +338,8 @@ function layoutSingleNetwork(
   if (Number.isFinite(bounds.minX)) {
     moveComponent(network.nodeIds, byId, -bounds.minX, -bounds.minY)
   }
+
+  if (mirrorAxis) mirrorComponent(network.nodeIds, byId, mirrorAxis, snapGrid)
 
   return flow
 }
@@ -392,6 +459,130 @@ function resolveEdgePorts(
   return { sourceSide, targetSide: oppositeSide(sourceSide) }
 }
 
+type PortPlanEntry = {
+  index: number
+  role: 'source' | 'target'
+  sortKey: number
+}
+
+type PortPlanItem = {
+  index: number
+  source: string
+  target: string
+  sourceSide: HandleSide
+  targetSide: HandleSide
+}
+
+/** Координата, вдоль которой надо расставлять точки: перпендикуляр к стороне. */
+function portSortKey(node: Node, side: HandleSide): number {
+  const size = getNodeSize(node)
+  return side === 'left' || side === 'right'
+    ? node.position.y + size.height / 2
+    : node.position.x + size.width / 2
+}
+
+/**
+ * Разводка точек входа/выхода по стороне узла.
+ *
+ * На одной стороне узла может сходиться несколько рёбер; если все они идут в
+ * центр стороны, линии накладываются друг на друга у самой карточки. Здесь рёбра
+ * одной стороны сортируются по положению противоположного конца и получают
+ * смещения вдоль стороны в том же порядке — ранги и дерево не трогаются,
+ * уходит только наложение у общей точки.
+ */
+function assignPortSlots(
+  plan: PortPlanItem[],
+  byId: Map<string, Node>
+): Map<number, { source: number; target: number }> {
+  const groups = new Map<string, PortPlanEntry[]>()
+
+  const push = (nodeId: string, side: HandleSide, entry: PortPlanEntry) => {
+    const key = `${nodeId}|${side}`
+    const list = groups.get(key) || []
+    list.push(entry)
+    groups.set(key, list)
+  }
+
+  plan.forEach((item) => {
+    const sourceNode = byId.get(item.source)
+    const targetNode = byId.get(item.target)
+    if (!sourceNode || !targetNode) return
+    push(item.source, item.sourceSide, {
+      index: item.index,
+      role: 'source',
+      sortKey: portSortKey(targetNode, item.sourceSide),
+    })
+    push(item.target, item.targetSide, {
+      index: item.index,
+      role: 'target',
+      sortKey: portSortKey(sourceNode, item.targetSide),
+    })
+  })
+
+  const slots = new Map<number, { source: number; target: number }>()
+
+  groups.forEach((entries) => {
+    entries.sort(
+      (a, b) =>
+        a.sortKey - b.sortKey ||
+        a.index - b.index ||
+        (a.role === b.role ? 0 : a.role === 'source' ? -1 : 1)
+    )
+    const used = Math.min(entries.length, MAX_PORT_SLOTS)
+    // Смещения фиксированы за индексом, поэтому берём первые N индексов и
+    // расставляем их по возрастанию координаты — порядок точек = порядок рёбер.
+    const ordered = Array.from({ length: used }, (_, slot) => slot).sort(
+      (a, b) => PORT_SLOT_OFFSETS[a] - PORT_SLOT_OFFSETS[b]
+    )
+
+    entries.forEach((entry, position) => {
+      const current = slots.get(entry.index) || { source: 0, target: 0 }
+      current[entry.role] = position < used ? ordered[position] : 0
+      slots.set(entry.index, current)
+    })
+  })
+
+  return slots
+}
+
+/**
+ * Полный пересчёт портов: сторона по фактическим прямоугольникам + слот вдоль
+ * стороны, чтобы кратные рёбра одного узла не входили в одну точку.
+ */
+function syncEdgePorts(edges: Edge[], byId: Map<string, Node>, flow: HandleSide): Edge[] {
+  const plan: PortPlanItem[] = []
+  const planByIndex = new Map<number, PortPlanItem>()
+
+  edges.forEach((edge, index) => {
+    const sourceNode = byId.get(edge.source)
+    const targetNode = byId.get(edge.target)
+    if (!sourceNode || !targetNode) return
+    const { sourceSide, targetSide } = resolveEdgePorts(sourceNode, targetNode, flow)
+    const item: PortPlanItem = {
+      index,
+      source: edge.source,
+      target: edge.target,
+      sourceSide,
+      targetSide,
+    }
+    plan.push(item)
+    planByIndex.set(index, item)
+  })
+
+  const slots = assignPortSlots(plan, byId)
+
+  return edges.map((edge, index) => {
+    const item = planByIndex.get(index)
+    if (!item) return edge
+    const edgeSlots = slots.get(index) || { source: 0, target: 0 }
+    return {
+      ...edge,
+      sourceHandle: sourcePortId(item.source, item.sourceSide, edgeSlots.source),
+      targetHandle: targetPortId(item.target, item.targetSide, edgeSlots.target),
+    }
+  })
+}
+
 export function useAutoLayout() {
   function applyNetworkLayout(
     nodes: Node[],
@@ -409,6 +600,8 @@ export function useAutoLayout() {
     const marginY = options.marginY || 16
     const preserveNodes = options.preserveNodes || new Set()
     const flow = flowFromDirection(direction)
+    const dagreDir = dagreDirectionOf(direction)
+    const mirrorAxis = mirrorAxisOf(direction)
 
     const layoutedNodes = nodes.map((node) => ({
       ...node,
@@ -429,7 +622,7 @@ export function useAutoLayout() {
     const networks = collectBranchNetworks(layoutedNodes, validEdges)
 
     networks.forEach((network) => {
-      layoutSingleNetwork(network, byId, { edgeGap, nodeSep, snapGrid }, direction)
+      layoutSingleNetwork(network, byId, { edgeGap, nodeSep, snapGrid }, dagreDir, mirrorAxis)
     })
 
     packNetworks(
@@ -450,18 +643,10 @@ export function useAutoLayout() {
     })
 
     // Порты считаются уже по финальным позициям — после pack-а и возврата preserveNodes.
-    const syncedEdges = validEdges.map((edge) => {
-      const sourceNode = byId.get(edge.source)
-      const targetNode = byId.get(edge.target)
-      if (!sourceNode || !targetNode) return { ...edge, type: 'default' }
-      const { sourceSide, targetSide } = resolveEdgePorts(sourceNode, targetNode, flow)
-      return {
-        ...edge,
-        sourceHandle: sourcePortId(edge.source, sourceSide),
-        targetHandle: targetPortId(edge.target, targetSide),
-        type: 'default',
-      }
-    })
+    const syncedEdges = syncEdgePorts(validEdges, byId, flow).map((edge) => ({
+      ...edge,
+      type: 'default',
+    }))
 
     return { nodes: layoutedNodes, edges: syncedEdges }
   }
@@ -480,17 +665,7 @@ export function useAutoLayout() {
     byId: Map<string, Node>,
     flow: HandleSide = 'right'
   ): Edge[] {
-    return edges.map((edge) => {
-      const sourceNode = byId.get(edge.source)
-      const targetNode = byId.get(edge.target)
-      if (!sourceNode || !targetNode) return edge
-      const { sourceSide, targetSide } = resolveEdgePorts(sourceNode, targetNode, flow)
-      return {
-        ...edge,
-        sourceHandle: sourcePortId(edge.source, sourceSide),
-        targetHandle: targetPortId(edge.target, targetSide),
-      }
-    })
+    return syncEdgePorts(edges, byId, flow)
   }
 
   return { applyLayout, applyNetworkLayout, syncEdgeHandles }

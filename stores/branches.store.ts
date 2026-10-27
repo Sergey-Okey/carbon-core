@@ -5,6 +5,7 @@ import { ref, shallowRef, watch } from 'vue'
 import type { BoardDoc, Branch, BranchId, Milestone } from '~/types/branch.types'
 import { MAX_BOARDS } from '~/types/branch.types'
 import { accessAwareStorage } from '~/utils/accessStorage'
+import { parsePortHandle, portHandleId } from '~/utils/boardPorts'
 import { isHorizonTask } from '~/utils/taskArchive'
 import { useTasksStore } from './tasks.store'
 
@@ -102,13 +103,15 @@ function mergeRemoteTaskLinksIntoBoard(local: BoardDoc, remote: BoardDoc) {
 
 type PortSide = 'top' | 'right' | 'bottom' | 'left'
 
-function sourcePort(nodeId: string, side: PortSide = 'right') {
-  return `source-${side}-${nodeId}`
+// Формат id порта — один на весь проект (utils/boardPorts): слот 0 это центр
+// стороны и прежний вид id, смещённые слоты добавляют сегмент `-s{slot}-`.
+function sourcePort(nodeId: string, side: PortSide = 'right', slot = 0) {
+  return portHandleId(nodeId, side, slot)
 }
 
-function targetPort(nodeId: string, side: PortSide = 'left') {
+function targetPort(nodeId: string, side: PortSide = 'left', slot = 0) {
   
-  return `source-${side}-${nodeId}`
+  return portHandleId(nodeId, side, slot)
 }
 
 function oppositePortSide(side: PortSide): PortSide {
@@ -548,12 +551,12 @@ export const useBranchesStore = defineStore(
     }
 
     function portSideFromHandle(handle?: string | null): PortSide | null {
-      if (!handle) return null
-      if (handle.includes('-top-')) return 'top'
-      if (handle.includes('-right-')) return 'right'
-      if (handle.includes('-bottom-')) return 'bottom'
-      if (handle.includes('-left-')) return 'left'
-      return null
+      return parsePortHandle(handle)?.side ?? null
+    }
+
+    /** Слот вдоль стороны. Неизвестный/битый id → 0, то есть центр стороны. */
+    function portSlotFromHandle(handle?: string | null): number {
+      return parsePortHandle(handle)?.slot ?? 0
     }
 
     function normalizeEdgePorts(edge: Edge, forceFromPositions = false): Edge {
@@ -569,11 +572,13 @@ export const useBranchesStore = defineStore(
         }
       }
 
+      // Сторона и слот сохраняются как были: разводка портов из автолейаута живёт
+      // в id, и её нельзя терять при пересохранении доски.
       if (isSourceHandle(next.targetHandle) || isTargetHandle(next.targetHandle)) {
         const side = portSideFromHandle(next.targetHandle) || 'left'
         next = {
           ...next,
-          targetHandle: targetPort(next.target, side),
+          targetHandle: targetPort(next.target, side, portSlotFromHandle(next.targetHandle)),
         }
       }
 
@@ -581,7 +586,7 @@ export const useBranchesStore = defineStore(
         const side = portSideFromHandle(next.sourceHandle) || 'right'
         next = {
           ...next,
-          sourceHandle: sourcePort(next.source, side),
+          sourceHandle: sourcePort(next.source, side, portSlotFromHandle(next.sourceHandle)),
         }
       }
 

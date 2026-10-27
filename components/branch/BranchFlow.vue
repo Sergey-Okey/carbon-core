@@ -71,8 +71,6 @@
         :can-add-milestone="canAddMilestone" :layout-tooltip="layoutTooltip"
         :has-selection="selectedNodeIds.length > 0 || !!selectedEdgeId" :selection-type="selectedControlType"
         :search-query="boardSearchQuery" :search-results="boardSearchResults" :search-active-id="boardSearchActiveId"
-        :can-move-milestone="canMoveSelectedMilestone"
-        :move-branch-options="moveBranchOptions"
         :can-move-board="canMoveSelectedBranch"
         :move-board-options="moveBoardOptions"
         :has-clipboard="boardClipboard.hasClipboard()" :can-undo="canUndo" :can-redo="canRedo"
@@ -80,7 +78,6 @@
         @update:search-query="onBoardSearch"
         @update:search-active-id="onBoardSearchActiveId" @select-search="onBoardSearchSelect"
         @search-next="onBoardSearchNext" @add-branch="openAddBranchModal" @add-milestone="addMilestoneToSelectedBranch"
-        @move-milestone="moveSelectedMilestone"
         @move-branch-board="moveSelectedBranchToBoard"
         @copy-selected="copySelected"
         @paste-selected="pasteSelected"
@@ -158,6 +155,13 @@ import {
   Waypoints,
 } from 'lucide-vue-next'
 import type { Branch, BranchNodeData, Milestone } from '~/types/branch.types'
+import {
+  MAX_PORT_SLOTS,
+  collectPortSlotCounts,
+  parsePortHandle,
+  portHandleId,
+  type HandleSide,
+} from '~/utils/boardPorts'
 import { exportBoardImage } from '~/utils/exportBoardImage'
 import { useMobileLayout } from '~/composables/useMobileLayout'
 import BranchNode from './BranchNode.vue'
@@ -308,13 +312,21 @@ function pulseControl(selector: string | null) {
   }
   highlightControl.value = selector
   if (!selector || !import.meta.client) return
-  const el = document.querySelector(`[data-tour="${selector}"]`) as HTMLElement | null
-  el?.classList.add('is-coach-pulse')
-  highlightTimer = setTimeout(() => {
-    el?.classList.remove('is-coach-pulse')
-    highlightControl.value = null
-    highlightTimer = null
-  }, 2200)
+  // Кнопки тура сидят внутри свёрнутой панели: без раскрытия пульс ставить не на что.
+  if (uiStore.boardControlsCollapsed) uiStore.setBoardControlsCollapsed(false)
+  nextTick(() => {
+    const el = document.querySelector(`[data-tour="${selector}"]`) as HTMLElement | null
+    if (!el) {
+      highlightControl.value = null
+      return
+    }
+    el.classList.add('is-coach-pulse')
+    highlightTimer = setTimeout(() => {
+      el.classList.remove('is-coach-pulse')
+      highlightControl.value = null
+      highlightTimer = null
+    }, 2200)
+  })
 }
 
 function runCoachAction(id: 'branch' | 'milestone' | 'link') {
@@ -408,12 +420,6 @@ const selectedMilestoneBranch = computed(() => {
   if (selectedControlType.value !== 'milestone' || !selectedNodeId.value) return null
   return getBranchByNodeId(selectedNodeId.value) || null
 })
-const canMoveSelectedMilestone = computed(
-  () =>
-    canEditSharedBoard.value &&
-    selectedControlType.value === 'milestone' &&
-    branchesStore.branches.filter((branch) => !branch.detached).length > 1
-)
 const canMoveSelectedBranch = computed(
   () => canEditSharedBoard.value && selectedControlType.value === 'branch'
 )
@@ -473,16 +479,6 @@ function isValidConnection(connection: Connection) {
   return branchesStore.canConnectNodes(normalized.source, normalized.target, {
     allowExisting: true,
   }).ok
-}
-
-function moveSelectedMilestone(branchId: string) {
-  if (!selectedNodeId.value || selectedControlType.value !== 'milestone') return
-  const branch = branchesStore.branches.find((item) => item.id === branchId)
-  if (!branch) return
-  branchesStore.moveMilestoneToBranch(selectedNodeId.value, branchId)
-  saveToHistory()
-  flushActiveSharedBoard()
-  success(`Этап перенесен в "${branch.displayName}"`)
 }
 
 function moveSelectedBranchToBoard(boardId: string) {
@@ -618,6 +614,10 @@ function syncNodesAndEdges() {
   isSyncingFlow.value = true
   const baseEdgeOptions = defaultEdgeOptions.value
   const previouslySelected = new Set(nodes.value.filter((node) => node.selected).map((node) => node.id))
+  // Разводка портов: сторона узла получает ровно столько хендлов, сколько на неё
+  // опирается рёбер. Компоненты ветвей печатают эти счётчики, поэтому любой id,
+  // который присвоил автолейаут, существует в DOM и ребро не «слепнет».
+  const portCounts = collectPortSlotCounts(branchesStore.edges as Edge[])
   const newNodes: FlowNode[] = []
   branchesStore.branches.forEach((branch) => {
     if (!branch.detached) {
@@ -632,6 +632,7 @@ function syncNodesAndEdges() {
           milestone: null,
           branchIcon: branch.icon,
           branchColor: branch.markerColor || branch.backgroundColor,
+          portSlots: portCounts.get(branch.id),
         },
       })
     }
@@ -647,6 +648,7 @@ function syncNodesAndEdges() {
           milestone,
           branchIcon: branch.icon,
           branchColor: branch.markerColor || branch.backgroundColor,
+          portSlots: portCounts.get(milestone.id),
         },
       })
     })
@@ -679,26 +681,51 @@ function syncNodesAndEdges() {
   })
 }
 
+/**
+ * Свободный слот на стороне узла — чтобы ручное соединение не ложилось в ту же
+ * точку, где уже сидит другое ребро. Предпочтение отдаётся хенду, за который
+ * реально потянулись (он и есть «выбранное место»), иначе — первый свободный.
+ */
+function freePortSlot(nodeId: string, side: HandleSide, preferred: number): number {
+  const used = new Set<number>()
+  branchesStore.edges.forEach((edge) => {
+    if (edge.source === nodeId) {
+      const parsed = parsePortHandle(edge.sourceHandle)
+      if (parsed && parsed.side === side) used.add(parsed.slot)
+    }
+    if (edge.target === nodeId) {
+      const parsed = parsePortHandle(edge.targetHandle)
+      if (parsed && parsed.side === side) used.add(parsed.slot)
+    }
+  })
+
+  if (!used.has(preferred)) return preferred
+  for (let slot = 0; slot < MAX_PORT_SLOTS; slot++) {
+    if (!used.has(slot)) return slot
+  }
+  return preferred
+}
+
 function normalizeConnection(connection: Connection): Connection {
   if (!connection.source || !connection.target) return connection
 
   const source = connection.source
   const target = connection.target
-  const sideFromHandle = (handle?: string | null) => {
-    if (!handle) return null as 'top' | 'right' | 'bottom' | 'left' | null
-    if (handle.includes('-top-')) return 'top'
-    if (handle.includes('-right-')) return 'right'
-    if (handle.includes('-bottom-')) return 'bottom'
-    if (handle.includes('-left-')) return 'left'
-    return null
-  }
+  // Сторона и слот берутся из одного парсера с автолейаутом: `-top-`/`-right-` …
+  // работают как раньше, поэтому сохранённые доски без слотов резолвятся в центр.
+  const sourcePort = parsePortHandle(connection.sourceHandle)
+  const targetPort = parsePortHandle(connection.targetHandle)
+  const sourceSide = sourcePort?.side || 'right'
+  const targetSide = targetPort?.side || 'left'
+  const sourceSlot = freePortSlot(source, sourceSide, sourcePort?.slot ?? 0)
+  const targetSlot = freePortSlot(target, targetSide, targetPort?.slot ?? 0)
 
   return {
     ...connection,
     source,
     target,
-    sourceHandle: `source-${sideFromHandle(connection.sourceHandle) || 'right'}-${source}`,
-    targetHandle: `source-${sideFromHandle(connection.targetHandle) || 'left'}-${target}`,
+    sourceHandle: portHandleId(source, sourceSide, sourceSlot),
+    targetHandle: portHandleId(target, targetSide, targetSlot),
   }
 }
 
@@ -921,22 +948,25 @@ function alignLayoutSmart(selectedVariantIndex?: number) {
     wide: { nodeSep: 56, rankSep: 128, componentGap: 64 },
   }[layoutDensity]
 
-  
+  // Пять вариантов по ТЗ. dagre умеет только TB/LR, поэтому «справа налево» и
+  // «снизу вверх» — те же LR/TB с зеркалом по оси рангов внутри applyNetworkLayout.
+  // Стороны портов считаются по финальным координатам, поэтому после зеркала они
+  // сами смотрят туда, куда идёт поток (V1 — влево, V3 — вверх).
   const desktopVariants = [
-    { direction: 'LR' as const, packMode: 'grid' as const, nodeSep: density.nodeSep, rankSep: density.rankSep, componentGap: density.componentGap, label: 'сетка слева направо' },
-    { direction: 'TB' as const, packMode: 'column' as const, nodeSep: density.nodeSep, rankSep: density.rankSep, componentGap: density.componentGap, label: 'дерево сверху вниз' },
-    { direction: 'LR' as const, packMode: 'row' as const, nodeSep: 24, rankSep: 64, componentGap: 32, label: 'компактная строка' },
+    { direction: 'RL' as const, packMode: 'grid' as const, nodeSep: density.nodeSep, rankSep: density.rankSep, componentGap: density.componentGap, label: 'справа налево' },
+    { direction: 'TB' as const, packMode: 'grid' as const, nodeSep: density.nodeSep, rankSep: density.rankSep, componentGap: density.componentGap, label: 'дерево сверху вниз' },
+    { direction: 'BT' as const, packMode: 'grid' as const, nodeSep: density.nodeSep, rankSep: density.rankSep, componentGap: density.componentGap, label: 'снизу вверх' },
     { direction: 'LR' as const, packMode: 'staggered' as const, nodeSep: 64, rankSep: 160, componentGap: 96, label: 'воздушные ступеньки' },
-    { direction: 'TB' as const, packMode: 'tree' as const, nodeSep: 64, rankSep: 160, componentGap: 96, label: 'иерархическая сетка' },
+    { direction: 'TB' as const, packMode: 'column' as const, nodeSep: density.nodeSep, rankSep: density.rankSep, componentGap: density.componentGap, label: 'колонка' },
   ]
 
-  
+  // Тот же набор, но дерево первым: справа налево на узком экране читается плохо.
   const mobileVariants = [
-    { direction: 'TB' as const, packMode: 'column' as const, nodeSep: density.nodeSep, rankSep: density.rankSep, componentGap: density.componentGap, label: 'дерево сверху вниз' },
-    { direction: 'LR' as const, packMode: 'grid' as const, nodeSep: density.nodeSep, rankSep: density.rankSep, componentGap: density.componentGap, label: 'сетка слева направо' },
-    { direction: 'LR' as const, packMode: 'row' as const, nodeSep: 24, rankSep: 64, componentGap: 32, label: 'компактная строка' },
-    { direction: 'TB' as const, packMode: 'tree' as const, nodeSep: 64, rankSep: 160, componentGap: 96, label: 'иерархическая сетка' },
+    { direction: 'TB' as const, packMode: 'grid' as const, nodeSep: density.nodeSep, rankSep: density.rankSep, componentGap: density.componentGap, label: 'дерево сверху вниз' },
+    { direction: 'RL' as const, packMode: 'grid' as const, nodeSep: density.nodeSep, rankSep: density.rankSep, componentGap: density.componentGap, label: 'справа налево' },
+    { direction: 'BT' as const, packMode: 'grid' as const, nodeSep: density.nodeSep, rankSep: density.rankSep, componentGap: density.componentGap, label: 'снизу вверх' },
     { direction: 'LR' as const, packMode: 'staggered' as const, nodeSep: 64, rankSep: 160, componentGap: 96, label: 'воздушные ступеньки' },
+    { direction: 'TB' as const, packMode: 'column' as const, nodeSep: density.nodeSep, rankSep: density.rankSep, componentGap: density.componentGap, label: 'колонка' },
   ]
 
   const variants = isMobile.value ? mobileVariants : desktopVariants
