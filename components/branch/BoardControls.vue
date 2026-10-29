@@ -1,6 +1,6 @@
 <template>
-  <Panel position="bottom-right">
-    <div class="board-controls-shell" :class="{ 'is-collapsed': collapsed }">
+  <Panel position="bottom-center" class="board-controls-panel">
+    <div class="board-controls-shell">
       <div class="board-controls-surface">
         <div class="board-controls">
           <AppSearch
@@ -19,36 +19,6 @@
             @clear="onClear"
           />
           <div class="divider"></div>
-
-          <button
-            type="button"
-            data-tooltip="Сбросить вид"
-            data-tooltip-position="top"
-            @click="$emit('fit-view')"
-            aria-label="Сбросить вид"
-          >
-            <Maximize :size="18" />
-          </button>
-          <button
-            type="button"
-            :data-tooltip="layoutTooltip || 'Выровнять доску'"
-            data-tooltip-position="top"
-            @click="$emit('align-layout')"
-            :aria-label="layoutTooltip || 'Выровнять доску'"
-          >
-            <LayoutGrid :size="18" />
-          </button>
-          <button
-            type="button"
-            data-tooltip="Экспорт в PNG"
-            data-tooltip-position="top"
-            @click="$emit('export-png')"
-            aria-label="Экспортировать доску в PNG"
-          >
-            <ImageDown :size="18" />
-          </button>
-          <div class="divider"></div>
-
           <button
             type="button"
             :data-tooltip="branchTooltip"
@@ -71,125 +41,152 @@
           >
             <PlusCircle :size="18" />
           </button>
-          <div class="divider"></div>
-          <div
-            ref="boardMenuRoot"
-            class="board-menu"
-            :class="{ open: boardMenuOpen }"
-          >
-            <button
-              type="button"
-              :data-tooltip="boardMoveTooltip"
-              data-tooltip-position="top"
-              :aria-expanded="boardMenuOpen"
-              aria-haspopup="listbox"
-              :aria-label="boardMoveTooltip"
-              :disabled="!canMoveBoard || !moveBoardOptions.length"
-              @click="toggleBoardMenu"
-            >
-              <FolderOutput :size="18" />
-            </button>
-            <Teleport to="body">
-              <Transition name="select-pop">
-                <div
-                  v-if="boardMenuOpen"
-                  ref="boardMenuEl"
-                  class="board-menu__list"
-                  :class="boardMenuPlacement"
-                  :style="boardMenuStyle"
-                  role="listbox"
-                  aria-label="Выберите доску"
-                >
-                  <p class="board-menu__title">Перенести на доску</p>
+          <div class="board-controls-extra" :class="{ 'is-open': extraOpen }">
+            <div class="board-controls-extra__inner">
+              <div class="divider"></div>
+              <button
+                type="button"
+                data-tooltip="Сбросить вид"
+                data-tooltip-position="top"
+                aria-label="Сбросить вид"
+                @click="$emit('fit-view')"
+              >
+                <Maximize :size="18" />
+              </button>
+              <button
+                type="button"
+                :data-tooltip="layoutTooltip || 'Выровнять доску'"
+                data-tooltip-position="top"
+                :aria-label="layoutTooltip || 'Выровнять доску'"
+                @click="$emit('align-layout')"
+              >
+                <LayoutGrid :size="18" />
+              </button>
+              <button
+                type="button"
+                data-tooltip="Экспорт в PNG"
+                data-tooltip-position="top"
+                aria-label="Экспортировать доску в PNG"
+                @click="$emit('export-png')"
+              >
+                <ImageDown :size="18" />
+              </button>
+              <button
+                type="button"
+                data-tooltip="Копировать выбранное"
+                data-tooltip-position="top"
+                aria-label="Копировать выбранное"
+                :disabled="!hasSelection || selectionType === 'edge'"
+                @click="$emit('copy-selected')"
+              >
+                <Copy :size="18" />
+              </button>
+              <button
+                type="button"
+                data-tooltip="Вставить из буфера"
+                data-tooltip-position="top"
+                aria-label="Вставить из буфера"
+                :disabled="!hasClipboard"
+                @click="$emit('paste-selected')"
+              >
+                <ClipboardPaste :size="18" />
+              </button>
+              <button
+                type="button"
+                class="delete-btn"
+                :data-tooltip="deleteTooltip"
+                data-tooltip-position="top"
+                :aria-label="deleteTooltip"
+                :disabled="!hasSelection"
+                @click="$emit('delete-selected')"
+              >
+                <Unlink2 v-if="selectionType === 'edge'" :size="18" />
+                <Trash2 v-else :size="18" />
+              </button>
+              <button
+                type="button"
+                data-tooltip="Отменить"
+                data-tooltip-position="top"
+                aria-label="Отменить действие"
+                :disabled="!canUndo"
+                @click="$emit('undo')"
+              >
+                <Undo :size="18" />
+              </button>
+              <button
+                type="button"
+                data-tooltip="Повторить"
+                data-tooltip-position="top"
+                aria-label="Повторить действие"
+                :disabled="!canRedo"
+                @click="$emit('redo')"
+              >
+                <Redo :size="18" />
+              </button>
+              <template v-if="canMoveBoard && moveBoardOptions.length">
+                <div class="divider"></div>
+                <div ref="boardMenuRoot" class="board-menu" :class="{ open: boardMenuOpen }">
                   <button
-                    v-for="option in moveBoardOptions"
-                    :key="option.value"
                     type="button"
-                    class="board-menu__option"
-                    role="option"
-                    :style="{ '--option-color': option.color || 'var(--color-accent)' }"
-                    @click="selectMoveBoard(option.value)"
+                    class="board-menu__trigger"
+                    data-tooltip="Перенести на доску"
+                    data-tooltip-position="top"
+                    :aria-expanded="boardMenuOpen"
+                    aria-haspopup="menu"
+                    aria-label="Перенести выбранное на другую доску"
+                    @click="toggleBoardMenu"
                   >
-                    <span v-if="option.color" class="board-menu__dot" />
-                    <span>{{ option.label }}</span>
+                    <FolderOutput :size="18" />
                   </button>
+                  <Teleport to="body">
+                    <Transition name="select-pop">
+                      <div
+                        v-if="boardMenuOpen"
+                        ref="boardMenuEl"
+                        class="board-menu__list"
+                        :class="boardMenuPlacement"
+                        :style="boardMenuStyle"
+                        role="menu"
+                        aria-label="Перенести на доску"
+                      >
+                        <p class="board-menu__title">Перенести на доску</p>
+                        <button
+                          v-for="option in moveBoardOptions"
+                          :key="option.value"
+                          type="button"
+                          class="board-menu__option"
+                          role="menuitem"
+                          :style="{ '--option-color': option.color || 'var(--color-accent)' }"
+                          @click="selectMoveBoard(option.value)"
+                        >
+                          <span v-if="option.color" class="board-menu__dot" />
+                          <span>{{ option.label }}</span>
+                        </button>
+                      </div>
+                    </Transition>
+                  </Teleport>
                 </div>
-              </Transition>
-            </Teleport>
+              </template>
+            </div>
           </div>
-          <div class="divider"></div>
-
           <button
             type="button"
-            data-tooltip="Копировать выбранное"
+            class="board-controls-more"
+            :class="{ 'is-open': extraOpen }"
+            :data-tooltip="extraOpen ? 'Скрыть дополнительные инструменты' : 'Показать дополнительные инструменты'"
             data-tooltip-position="top"
-            aria-label="Копировать выбранное"
-            :disabled="!hasSelection || selectionType === 'edge'"
-            @click="$emit('copy-selected')"
+            :aria-expanded="extraOpen"
+            :aria-label="extraOpen ? 'Скрыть дополнительные инструменты' : 'Показать дополнительные инструменты'"
+            @click="toggleExtra"
           >
-            <Copy :size="18" />
-          </button>
-          <button
-            type="button"
-            data-tooltip="Вставить из буфера"
-            data-tooltip-position="top"
-            aria-label="Вставить из буфера"
-            :disabled="!hasClipboard"
-            @click="$emit('paste-selected')"
-          >
-            <ClipboardPaste :size="18" />
-          </button>
-          <div class="divider"></div>
-
-          <button
-            type="button"
-            :data-tooltip="deleteTooltip"
-            data-tooltip-position="top"
-            :disabled="!hasSelection"
-            @click="$emit('delete-selected')"
-            :aria-label="deleteTooltip"
-            class="delete-btn"
-          >
-            <Unlink2 v-if="selectionType === 'edge'" :size="18" />
-            <Trash2 v-else :size="18" />
-          </button>
-          <div class="divider"></div>
-
-          <button
-            type="button"
-            data-tooltip="Отменить"
-            data-tooltip-position="top"
-            @click="$emit('undo')"
-            aria-label="Отменить"
-            :disabled="!canUndo"
-          >
-            <Undo :size="18" />
-          </button>
-          <button
-            type="button"
-            data-tooltip="Повторить"
-            data-tooltip-position="top"
-            @click="$emit('redo')"
-            aria-label="Повторить"
-            :disabled="!canRedo"
-          >
-            <Redo :size="18" />
+            <ChevronsRight :size="18" />
           </button>
         </div>
       </div>
 
-      <button
-        type="button"
-        class="board-controls-toggle"
-        :data-tooltip="collapsed ? 'Показать инструменты доски' : 'Свернуть инструменты доски'"
-        data-tooltip-position="left"
-        :aria-expanded="!collapsed"
-        :aria-label="collapsed ? 'Показать инструменты доски' : 'Свернуть инструменты доски'"
-        @click="toggleCollapsed"
-      >
-        <PanelRightOpen v-if="collapsed" :size="18" />
-        <PanelRightClose v-else :size="18" />
-      </button>
+      <div class="board-controls-surface board-controls-agent">
+        <HeaderAgentButton :expanded="agentExpanded" @toggle="toggleAgent" />
+      </div>
     </div>
   </Panel>
 </template>
@@ -207,10 +204,9 @@ import {
   LayoutGrid,
   ImageDown,
   FolderOutput,
-  PanelRightClose,
-  PanelRightOpen,
   Copy,
   ClipboardPaste,
+  ChevronsRight,
 } from 'lucide-vue-next'
 import type { AppSearchResult } from '~/components/ui/forms/AppSearch.vue'
 import type { AppSelectOption } from '~/types/ui.types'
@@ -259,13 +255,23 @@ const boardMenuOpen = ref(false)
 const boardMenuPlacement = ref<'top' | 'bottom'>('top')
 const boardMenuStyle = ref<Record<string, string>>({})
 
-// Панель инструментов живёт у правого края доски; состояние свёрнуто/развёрнуто
-// хранится в ui.store (persist) — дефолт свёрнуто, чтобы доска дышала.
-const uiStore = useUIStore()
-const collapsed = computed(() => uiStore.boardControlsCollapsed)
+// Тулбар стоит внизу по центру экрана и не сворачивается целиком: по дефолту
+// видны базовые инструменты, а остальные скрыты за единственной кнопкой «⋯»
+// справа. Раскрытие симметричное — панель растёт в обе стороны от центра.
+const extraOpen = ref(false)
 
-function toggleCollapsed() {
-  uiStore.toggleBoardControls()
+function toggleExtra() {
+  extraOpen.value = !extraOpen.value
+}
+
+// Кнопка агента прикреплена справа от тулбара и живёт той же логикой, что
+// и в шапке: один переключатель uiStore.showAiAgent.
+const uiStore = useUIStore()
+const agentExpanded = computed(() => uiStore.showAiAgent)
+
+function toggleAgent() {
+  if (uiStore.showAiAgent) uiStore.closeAiAgent()
+  else uiStore.openAiAgent()
 }
 
 const milestoneTooltip = computed(() => {
@@ -279,14 +285,6 @@ const branchTooltip = computed(() => {
 const deleteTooltip = computed(() =>
   props.selectionType === 'edge' ? 'Разорвать связь' : 'Удалить выбранное'
 )
-const boardMoveTooltip = computed(() =>
-  !props.canMoveBoard
-    ? 'Выберите ветку или этап'
-    : moveBoardOptions.value.length
-      ? 'Перенести на другую доску'
-      : 'Сначала создайте другую доску'
-)
-
 function onClear() {
   emit('update:searchQuery', '')
   emit('update:searchActiveId', null)
@@ -323,7 +321,6 @@ function updateBoardMenuPosition() {
 }
 
 function toggleBoardMenu() {
-  if (!moveBoardOptions.value.length) return
   boardMenuOpen.value = !boardMenuOpen.value
   if (boardMenuOpen.value) nextTick(updateBoardMenuPosition)
 }
@@ -339,7 +336,7 @@ function handleDocumentPointerDown(event: PointerEvent) {
   closeBoardMenu()
 }
 
-/** Escape сначала закрывает открытое меню, только затем сворачивает панель. */
+/** Escape сначала закрывает открытое меню, затем прячет доп. инструменты. */
 function handleEscape(event: KeyboardEvent) {
   if (event.key !== 'Escape') return
   if (boardMenuOpen.value) {
@@ -354,12 +351,14 @@ function handleEscape(event: KeyboardEvent) {
     active?.closest('input, textarea, select, [contenteditable="true"], .app-modal-overlay')
 
   if (isTyping) return
-  if (!uiStore.boardControlsCollapsed) toggleCollapsed()
+  if (extraOpen.value) toggleExtra()
 }
 
 watch(
   () => [props.canMoveBoard, moveBoardOptions.value.length],
   ([canMove, optionCount]) => {
+    // «Перенести на доску» пропадает из меню без другой доски — остальным
+    // пунктам ворота не нужны, меню закрываем только если оно показывало их.
     if (!canMove || !optionCount) closeBoardMenu()
   }
 )
@@ -380,9 +379,20 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped lang="scss">
-// Vue Flow сам роняет Panel в правый нижний угол — правый край кнопки постоянен
-// и в свёрнутом, и в раскрытом состоянии: панель растёт влево от неё.
-:global(.vue-flow__panel.bottom.right:has(.board-controls-shell)) {
+// Тулбар стоит внизу по центру экрана. Привязку держим сами, а не через дефолт
+// Vue Flow: библиотечный `.vue-flow__panel.bottom.center` зависит от сборки
+// (в части версий это left:0 + transform без центрирования), поэтому задаём
+// left:50% + translateX(-50%) явно. Библиотечный margin снимаем, отступы — из
+// токенов. Ширина растёт симметрично: центр зафиксирован, края расходятся.
+:global(.vue-flow__panel.bottom.center.board-controls-panel) {
+  left: 50%;
+  right: auto;
+  bottom: var(--space-4);
+  margin: 0;
+  transform: translateX(-50%);
+  // Справа от панели висит пилюля агента — оставляем под неё место,
+  // чтобы раскрытый тулбар не уползал за край окна.
+  max-width: calc(100vw - 2 * (var(--space-4) + var(--control-icon-size)));
   overflow: visible;
   pointer-events: none;
   z-index: 10;
@@ -392,84 +402,90 @@ onBeforeUnmount(() => {
   position: relative;
   display: inline-flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: center;
   gap: var(--space-1);
   pointer-events: none;
-  transform: translateY(calc(-1 * var(--space-4)));
 }
 
 .board-controls-surface {
   @include glass;
   @include nest-shell(var(--border-radius-pill), 6px);
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
   overflow: visible;
   background: var(--board-toolbar-surface);
   pointer-events: auto;
-  transform-origin: right center;
-  transition:
-    opacity var(--transition-standard),
-    transform var(--transition-standard);
 }
 
-// visibility:hidden, а не v-if: панель не должна оставаться невидимой полосой,
-// которая перехватывает клики по доске и держит фокус в tab-порядке.
-.is-collapsed {
-  .board-controls-surface {
-    visibility: hidden;
-    opacity: 0;
-    transform: translateX(var(--space-4)) scale(0.94);
-    transition:
-      opacity var(--duration-fast) var(--ease-standard),
-      transform var(--transition-standard),
-      visibility 0s linear var(--duration-fast);
+// Кнопка «⋯» раскрывает доп. инструменты схемой grid-склейки (0fr → 1fr):
+// панель расширяется симметрично, ничего не наезжает на кнопки.
+.board-controls-extra {
+  display: grid;
+  grid-template-columns: 0fr;
+  min-width: 0;
+  transition: grid-template-columns var(--transition-standard);
+
+  &.is-open {
+    grid-template-columns: 1fr;
   }
 }
 
-.board-controls-toggle {
-  @include nest-item;
+.board-controls-extra__inner {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
-  width: var(--control-icon-size);
-  height: var(--control-icon-size);
-  padding: 0;
-  border: 1px solid var(--ui-border-color);
-  border-radius: var(--radius-full);
-  background: var(--board-toolbar-surface);
-  color: var(--text);
-  cursor: pointer;
-  pointer-events: auto;
-  transform-origin: right center;
+  gap: var(--space-1);
+  min-width: 0;
+  overflow: clip;
+  visibility: hidden;
+  opacity: 0;
   transition:
-    background var(--transition-standard),
-    color var(--transition-standard),
-    border-color var(--transition-standard),
-    opacity var(--transition-standard);
+    opacity var(--duration-fast) var(--ease-standard),
+    visibility 0s linear var(--duration-fast);
+}
 
-  &:hover {
-    background: color-mix(in srgb, var(--accent) 12%, transparent);
-    border-color: color-mix(in srgb, var(--accent) 40%, var(--ui-border-color));
+.board-controls-extra.is-open .board-controls-extra__inner {
+  visibility: visible;
+  opacity: 1;
+  transition:
+    opacity var(--transition-standard);
+}
+
+.board-controls-more {
+  flex: 0 0 auto;
+
+  svg {
+    transition: transform var(--transition-standard);
   }
 
-  &:focus-visible {
-    outline: 1px solid var(--color-accent);
-    outline-offset: 2px;
+  &.is-open {
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+    color: var(--accent);
+
+    svg {
+      transform: rotate(180deg);
+    }
   }
 }
 
-// На мобильном снизу — полноширинный AI-остров BoardDock, поэтому панель
-// инструментов поднимается над ним; кнопка раскрытия остаётся у правого края.
-@include mobile {
-  .board-controls-shell {
-    gap: var(--space-2);
-    transform: translateY(
-      calc(-1 * (var(--board-island-height) + var(--board-island-end) + var(--space-2)))
-    );
-  }
+// Пилюля агента — отдельная стеклянная кнопка снаружи тулбара, справа от него.
+// Абсолютное позиционирование нужно именно затем, чтобы центр тулбара остался
+// центром экрана: пилюля не входит в ширину панели и не сдвигает её.
+// Высота тянется по панели, иконка AgentButton уже --control-icon-size —
+// пилюля и тулбар получаются одного роста.
+.board-controls-agent {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(100% + var(--space-2));
+}
 
-  .board-controls-toggle {
-    width: var(--touch-target);
-    height: var(--touch-target);
+// На мобильном доска — BranchMobileView с AI-островом BoardDock снизу:
+// canvas-тулбар там не нужен, панель скрывается защитно на случай
+// пограничных ширин.
+@include mobile {
+  :global(.vue-flow__panel.bottom.center.board-controls-panel) {
+    display: none;
   }
 }
 
@@ -478,8 +494,13 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
+  min-width: 0;
   pointer-events: auto;
-  overflow: visible;
+  // clip только по горизонтали: область инструментов сжимается в 0, но
+  // тултипы над кнопками не обрезаются
+  overflow-x: clip;
+  overflow-y: visible;
+  transition: opacity var(--transition-standard);
 
   .board-search {
     flex: 0 0 auto;

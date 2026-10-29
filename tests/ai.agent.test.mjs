@@ -433,6 +433,8 @@ test('AI endpoint stays server-side, rate limited, and defaults to OpenRouter', 
   const agentButton = await read('components/base/header/HeaderAgentButton.vue')
   const headerActions = await read('components/base/header/HeaderQuickActions.vue')
   assert.match(header, /HeaderAgentButton/)
+  // На доске шапка не дублирует кнопку агента — она у панели инструментов.
+  assert.match(header, /HeaderAgentButton v-if="!isBoardAiHeader"/)
   assert.match(agentButton, /Открыть агента/)
   assert.match(agentButton, /Sparkles/)
   assert.match(agentButton, /header-agent-gradient/)
@@ -487,4 +489,158 @@ test('AI endpoint stays server-side, rate limited, and defaults to OpenRouter', 
   assert.match(pollinations, /curlAsResponse/)
   assert.doesNotMatch(pollinations, /jsonMode/)
   assert.doesNotMatch(pollinations, /authorization|OPENAI_API_KEY/i)
+})
+
+test('agent panel anchors over the board pill, resizes, and keeps the mobile sheet', async () => {
+  const panel = await read('components/ai/AiAgentPanel.vue')
+  const controls = await read('components/branch/BoardControls.vue')
+  const tabs = await read('components/branch/BoardTabs.vue')
+  const tabsStack = tabs.match(/\.board-tabs \{[^}]*\}/)?.[0] || ''
+  const uiStore = await read('stores/ui.store.ts')
+  // Якорь и ручка живут только на desktop-брейкпоинте: правила ищем внутри блока
+  // @include desktop, а не по всему файлу, иначе мобильная шторка «проиграла» бы
+  // по специфичности и это осталось бы незамеченным.
+  const desktopBlock = panel.match(/^@include desktop \{[\s\S]*?\n\}/m)?.[0] || ''
+
+  // Якорь: пилюля в тулбаре доски + CSS-переменные, которые публикует скрипт.
+  assert.match(controls, /board-controls-surface board-controls-agent/)
+  assert.match(panel, /board-controls-agent/)
+  assert.match(panel, /--agent-anchor-end/)
+  assert.match(panel, /--agent-anchor-bottom/)
+  assert.match(panel, /getBoundingClientRect/)
+  assert.match(panel, /is-anchored/)
+  assert.match(panel, /inset-block-start: auto/)
+  // Панель приезжает снизу, от пилюли, а не сверху экрана.
+  assert.match(panel, /transform: translateY\(var\(--space-4\)\)/)
+  assert.doesNotMatch(panel, /translateY\(calc\(-1 \* var\(--space-4\)\)\)/)
+
+  // Ресайз: фокусируемый сепаратор-полоска на верхней кромке, без отправки формы.
+  assert.match(panel, /class="agent-resize"/)
+  assert.match(panel, /role="separator"/)
+  assert.match(panel, /aria-label="Изменить размер агента"/)
+  assert.match(panel, /aria-valuemin/)
+  assert.match(panel, /type="button"/)
+  assert.match(panel, /setPointerCapture/)
+  assert.match(panel, /releasePointerCapture/)
+  assert.match(panel, /--agent-min-w/)
+  assert.match(panel, /getComputedStyle/)
+  // Ручка — полоска по центру кромки (жест как у шторки), а не квадрат в углу:
+  // угол панели остаётся просто дугой.
+  assert.match(desktopBlock, /\.agent-resize \{[\s\S]*?inset-block-start: 0/)
+  assert.match(desktopBlock, /\.agent-resize \{[\s\S]*?inset-inline-start: 50%/)
+  assert.match(desktopBlock, /\.agent-resize \{[\s\S]*?cursor: ns-resize/)
+  // Хит-зона не тоньше минимума WCAG 2.5.8, а на пальце — до --touch-target.
+  assert.match(desktopBlock, /\.agent-resize \{[\s\S]*?height: var\(--space-7\)/)
+  assert.match(desktopBlock, /@media \(pointer: coarse\) \{[\s\S]*?height: var\(--space-11\)/)
+  assert.match(desktopBlock, /\.agent-resize__bar \{[\s\S]*?border-radius: var\(--radius-full\)/)
+  assert.match(desktopBlock, /\.agent-resize__bar \{[\s\S]*?width: var\(--space-9\)/)
+  // Полоска — единственный аффорданс ресайза: в покое она на secondary,
+  // muted@55% давал 1.8:1 в тёмной теме.
+  assert.match(
+    desktopBlock,
+    /background: color-mix\(in srgb, var\(--color-text-secondary\) 70%, transparent\)/,
+  )
+  assert.doesNotMatch(panel, /ArrowUpLeft/)
+  // Кастомный курсор глушит нативный (cursor: none !important), поэтому состояние
+  // перетаскивания ручка объявляет через data-cursor.
+  assert.match(panel, /data-cursor="precision"/)
+  // Шаг клавиатуры — токен, а не голое число.
+  assert.match(panel, /tokenPx\('--space-2'/)
+  assert.match(panel, /event\.key === 'Home'/)
+  assert.match(panel, /\.agent-shell\.is-resizing \{[\s\S]*?transition: none/)
+  // Стрелки двигают каждую ось отдельно, а не diagonal.
+  const vectors = panel.match(/const RESIZE_KEY_VECTORS[\s\S]*?\n\}/)?.[0] || ''
+  assert.ok(vectors, 'нет карты векторов ресайза')
+  for (const key of ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']) {
+    assert.match(vectors, new RegExp(`${key}:`))
+  }
+  assert.match(vectors, /ArrowLeft: \{ w: 1, h: 0 \}/)
+  assert.match(vectors, /ArrowUp: \{ w: 0, h: 1 \}/)
+  // Сброс размера анимируется, поэтому aria перезамеряется по transitionend,
+  // а не в том же кадре (иначе aria-valuenow остаётся старым числом).
+  assert.match(panel, /addEventListener\('transitionend'/)
+  assert.match(panel, /function onResizeEnd[\s\S]*?scheduleExtentRecheck\(\)/)
+  // Drag не долбит localStorage: размер живёт в локальном ref и коммитится
+  // только на pointerup.
+  assert.match(panel, /function onResizeMove[\s\S]*?dragSize\.value = /)
+  assert.match(panel, /function onResizeEnd[\s\S]*?setAgentPanelSize\(dragSize\.value\)/)
+  assert.match(panel, /resizeCaptured = false/)
+  // Указатель, отпущенный вне грипа, не должен оставлять панель в isResizing.
+  assert.match(panel, /window\.addEventListener\('pointerup', onResizeEnd\)/)
+  // Якорь только на desktop-брейкпоинте — см. объявление desktopBlock в начале теста.
+  assert.match(desktopBlock, /\.agent-shell\.is-anchored \{[\s\S]*?inset-block-start: auto/)
+
+  // Размер персистится в ui.store и санитизируется после гидрации.
+  assert.match(uiStore, /agentPanelSize/)
+  assert.match(uiStore, /setAgentPanelSize/)
+  assert.match(uiStore, /normalizeAgentPanelSize/)
+  assert.doesNotMatch(uiStore, /omit:[^\]]*agentPanelSize/)
+  // Коридор живёт в компоненте: статический максимум в сторе молча съедал
+  // растянутую панель на экранах 1080p+.
+  assert.doesNotMatch(uiStore, /maxH|minH|maxW|minW/)
+  assert.match(panel, /maxH: Math\.max\(minH, window\.innerHeight - bottom/)
+
+  // Быстрые действия над композером: ряд виден всегда, дубль в пустом состоянии убран.
+  const actionsTag = panel.match(/<div[^>]*class="agent-actions"[^>]*>/)?.[0] || ''
+  assert.ok(actionsTag, 'нет строки быстрых действий')
+  assert.doesNotMatch(actionsTag, /v-if/)
+  assert.match(panel, /@include hide-scrollbar/)
+  assert.match(panel, /overscroll-behavior-x: contain/)
+  assert.doesNotMatch(panel, /agent-suggestions/)
+
+  // Композер: placeholder в одну строку, рост высоты плавный и без мигания
+  // скроллбара. Замер идёт через height:auto (у textarea это одна строка),
+  // поэтому переход на время замера глушится — иначе кадр с auto схлопнул бы
+  // поле под курсором.
+  assert.match(panel, /placeholder="Цель или вопрос…"/)
+  assert.doesNotMatch(panel, /placeholder="Цель, задача или вопрос/)
+  assert.match(panel, /rows="1"/)
+  assert.match(panel, /transition: height var\(--duration-fast\) var\(--ease-standard\)/)
+  assert.match(panel, /el\.style\.transition = 'none'/)
+  assert.match(panel, /el\.style\.overflowY = full > cap \? 'auto' : 'hidden'/)
+  assert.match(
+    panel,
+    /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?\.agent-input \{\s*transition: none/,
+  )
+  // Текстовый тест не чувствует порядок строк, поэтому гонку двух `input` в
+  // одном макротаске ловит проверкой индексов: отмена кадра раньше раннего выхода.
+  const composerSrc = panel.match(/function resizeComposer\(\) \{[\s\S]*?\n\}/)?.[0] || ''
+  assert.ok(composerSrc, 'нет тела resizeComposer')
+  const cancelAt = composerSrc.indexOf('cancelAnimationFrame(composerFrame)')
+  const guardAt = composerSrc.indexOf('< 1) return')
+  assert.ok(
+    cancelAt > -1 && guardAt > -1 && cancelAt < guardAt,
+    'кадр роста должен отменяться до раннего выхода',
+  )
+
+  // Чип статуса доски в языке тулбара + единая карточка.
+  assert.match(panel, /class="agent-status"/)
+  assert.match(panel, /--board-mark/)
+  assert.match(panel, /markerColor/)
+  assert.match(panel, /только чтение/)
+  assert.match(panel, /@include nest-shell\(var\(--radius-full\), var\(--space-1\)\)/)
+  assert.match(panel, /background: var\(--board-toolbar-surface\)/)
+  // Вложенный радиус публикует только nest-shell. `.agent-mark` стоит в шапке без
+  // оболочки — там `--radius-nested` резолвился бы через наследуемые дефолты :root.
+  const markBlock = panel.match(/\.agent-mark \{[^}]*\}/)?.[0] || ''
+  assert.ok(markBlock, 'нет блока .agent-mark')
+  assert.doesNotMatch(markBlock, /border-radius: var\(--radius-nested\)/)
+  assert.match(markBlock, /border-radius: var\(--radius-md\)/)
+  assert.match(panel, /@include nest-item/)
+  assert.doesNotMatch(panel, /transition: all/)
+  assert.doesNotMatch(panel, /will-change: all/)
+
+  // Мобильная шторка не пострадала: правила лежат внутри @include mobile.
+  const mobileBlock = panel.match(/^@include mobile \{[\s\S]*?\n\}/m)?.[0] || ''
+  assert.ok(mobileBlock, 'нет блока @include mobile')
+  assert.match(mobileBlock, /\.sheet-backdrop/)
+  assert.match(mobileBlock, /inset-block-end: 0/)
+  assert.match(panel, /\.agent-handle/)
+
+  // Панель досок = тот же рост, что тулбар и пилюля агента: 36 + 6*2 + 1*2.
+  assert.doesNotMatch(tabsStack, /padding:/)
+  assert.match(
+    tabs,
+    /\.board-tabs__icon,\r?\n\.board-tabs__add \{[\s\S]*?width: var\(--control-icon-size\)/
+  )
 })

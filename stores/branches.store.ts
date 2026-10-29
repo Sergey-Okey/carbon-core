@@ -10,7 +10,9 @@ import { isHorizonTask } from '~/utils/taskArchive'
 import { useTasksStore } from './tasks.store'
 
 const edgeStyle = { stroke: 'var(--dim)', strokeWidth: 1.35 }
-const edgePathOptions = { curvature: 0 }
+// smoothstep: связи идут под прямыми углами, borderRadius 20 — скругление
+// заметно, но углы остаются читаемыми
+const edgePathOptions = { borderRadius: 20, offset: 40 }
 const defaultMarkerColor = '#d6d6d6'
 const defaultBoardIcon = 'folder-kanban'
 
@@ -147,7 +149,7 @@ function createEdge(
     target,
     sourceHandle: sourceHandle || sourcePort(source),
     targetHandle: targetHandle || targetPort(target),
-    type: 'default',
+    type: 'smoothstep',
     pathOptions: edgePathOptions,
     animated: false,
     style: edgeStyle,
@@ -225,7 +227,10 @@ export const useBranchesStore = defineStore(
       syncingBoard = true
       activeBoardId.value = board.id
       branches.value = board.branches
-      edges.value = (board.edges as Edge[]) || []
+      // Персист может содержать рёбра прежнего стиля (дуги вместо углов)
+      // — приводим их к текущему контракту при привязке, иначе старая доска
+      // рендерит смесь двух геометриий.
+      edges.value = ((board.edges as Edge[]) || []).map((edge) => normalizeEdgePorts(edge))
       lastTouchedBranchId.value = ''
       graphRevision.value += 1
       syncingBoard = false
@@ -607,7 +612,7 @@ export const useBranchesStore = defineStore(
           ...next,
           sourceHandle: sourcePort(next.source, side),
           targetHandle: targetPort(next.target, oppositePortSide(side)),
-          type: 'default',
+          type: 'smoothstep',
           pathOptions: edgePathOptions,
           style: edgeStyle,
         } as Edge
@@ -617,7 +622,7 @@ export const useBranchesStore = defineStore(
         ...next,
         sourceHandle: next.sourceHandle || sourcePort(next.source),
         targetHandle: next.targetHandle || targetPort(next.target),
-        type: 'default',
+        type: 'smoothstep',
         pathOptions: edgePathOptions,
         style: edgeStyle,
       } as Edge

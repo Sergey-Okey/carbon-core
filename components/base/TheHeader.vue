@@ -16,7 +16,8 @@
         </button>
       </template>
 
-      <HeaderAgentButton :expanded="uiStore.showAiAgent" @toggle="toggleAiAgent" />
+      <!-- На доске кнопка агента живёт у панели инструментов, в шапке она не нужна. -->
+      <HeaderAgentButton v-if="!isBoardAiHeader" :expanded="uiStore.showAiAgent" @toggle="toggleAiAgent" />
       <NotificationCenter :open="activeSheet === 'notifications'" @update:open="setNotificationsOpen" />
       <HeaderUserMenu ref="userMenu" :open="isProfileModalOpen" :avatar="headerAvatar" @toggle="toggleProfileMenu"
         @open-profile="openProfile" @logout="logout" />

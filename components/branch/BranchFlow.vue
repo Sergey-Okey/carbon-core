@@ -189,8 +189,8 @@ const boardSearchQuery = ref('')
 const boardSearchActiveId = ref<string | null>(null)
 const searchMatchIndex = ref(0)
 const defaultEdgeOptions = computed(() => ({
-  type: 'default',
-  pathOptions: { curvature: 0 },
+  type: 'smoothstep',
+  pathOptions: { borderRadius: 20, offset: 40 },
   animated: false,
   style: { stroke: 'var(--dim)', strokeWidth: 1.35 },
 }))
@@ -312,8 +312,6 @@ function pulseControl(selector: string | null) {
   }
   highlightControl.value = selector
   if (!selector || !import.meta.client) return
-  // Кнопки тура сидят внутри свёрнутой панели: без раскрытия пульс ставить не на что.
-  if (uiStore.boardControlsCollapsed) uiStore.setBoardControlsCollapsed(false)
   nextTick(() => {
     const el = document.querySelector(`[data-tour="${selector}"]`) as HTMLElement | null
     if (!el) {

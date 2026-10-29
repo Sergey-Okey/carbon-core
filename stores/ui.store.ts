@@ -35,6 +35,19 @@ export type FocusWidgetId = (typeof FOCUS_WIDGET_IDS)[number]
 
 export const DEFAULT_FOCUS_WIDGET_ORDER: FocusWidgetId[] = [...FOCUS_WIDGET_IDS]
 
+export type AgentPanelSize = { w: number; h: number }
+
+// Коридор размера принадлежит компоненту: он считается из токенов и высоты окна,
+// а на 1080p+ верхняя граница больше любого статического числа. Стор при гидрации
+// отбрасывает только мусор — иначе молча терял бы растянутую панель.
+function normalizeAgentPanelSize(size: unknown): AgentPanelSize | null {
+  if (!size || typeof size !== 'object') return null
+  const { w, h } = size as Partial<AgentPanelSize>
+  if (typeof w !== 'number' || typeof h !== 'number') return null
+  if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) return null
+  return { w: Math.round(w), h: Math.round(h) }
+}
+
 function normalizeAnalyticsWidgetOrder(order: unknown): AnalyticsWidgetId[] {
   const allowed = new Set<string>(ANALYTICS_WIDGET_IDS)
   const incoming = Array.isArray(order)
@@ -72,10 +85,7 @@ export const useUIStore = defineStore(
     const showAiAgent = ref(false)
     const aiDraft = ref('')
     const boardDock = ref<'composer' | 'nav'>('composer')
-    // Панель инструментов доски по умолчанию свёрнута в кнопку у правого края:
-    // на узких экранах развёрнутая панель съедала полдоски. Сохраняется вместе с
-    // остальными настройками ui — в persist-omite его нет.
-    const boardControlsCollapsed = ref(true)
+    const agentPanelSize = ref<AgentPanelSize | null>(null)
 
     function setActiveNav(section: NavSection) {
       activeNav.value = section
@@ -88,14 +98,6 @@ export const useUIStore = defineStore(
 
     function toggleBoardDock() {
       boardDock.value = boardDock.value === 'composer' ? 'nav' : 'composer'
-    }
-
-    function setBoardControlsCollapsed(collapsed: boolean) {
-      boardControlsCollapsed.value = collapsed
-    }
-
-    function toggleBoardControls() {
-      boardControlsCollapsed.value = !boardControlsCollapsed.value
     }
 
     function openAiAgent(draft = '') {
@@ -111,6 +113,10 @@ export const useUIStore = defineStore(
       const draft = aiDraft.value
       aiDraft.value = ''
       return draft
+    }
+
+    function setAgentPanelSize(size: AgentPanelSize | null) {
+      agentPanelSize.value = normalizeAgentPanelSize(size)
     }
 
     function navigateToTarget(target: NavTarget) {
@@ -184,17 +190,16 @@ export const useUIStore = defineStore(
       showAiAgent,
       aiDraft,
       boardDock,
-      boardControlsCollapsed,
+      agentPanelSize,
       showLabels,
       panelWidth,
       setActiveNav,
       setBoardDock,
       toggleBoardDock,
-      setBoardControlsCollapsed,
-      toggleBoardControls,
       openAiAgent,
       closeAiAgent,
       consumeAiDraft,
+      setAgentPanelSize,
       navigateToTarget,
       clearPendingNavTarget,
       toggleSidebar,
@@ -219,6 +224,7 @@ export const useUIStore = defineStore(
             if (![7, 14, 30].includes(store.analyticsRangeDays)) {
               store.analyticsRangeDays = 14
             }
+            store.agentPanelSize = normalizeAgentPanelSize(store.agentPanelSize)
           },
         }
       : undefined,

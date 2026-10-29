@@ -41,27 +41,30 @@ test('disconnected edges are removed from store data', async () => {
   assert.match(flow, /removedEdges\.forEach\(\(edge\) => branchesStore\.disconnectEdge\(edge\)\)/)
 })
 
-test('board edges use bezier curves instead of sharp smoothstep elbows', async () => {
+test('board edges use smoothstep elbows with rounded corners', async () => {
   const store = await read('stores/branches.store.ts')
   const flow = await read('components/branch/BranchFlow.vue')
   const demo = await read('utils/demoSeed.ts')
   const exportImage = await read('utils/exportBoardImage.ts')
   const layout = await read('composables/useAutoLayout.ts')
 
-  assert.match(store, /type: 'default'/)
-  assert.match(store, /curvature: 0/)
-  assert.doesNotMatch(store, /smoothstep/)
-  assert.match(flow, /type: 'default'/)
+  assert.match(store, /type: 'smoothstep'/)
+  assert.match(store, /borderRadius: 20, offset: 40/)
+  assert.doesNotMatch(store, /curvature/)
+  // Старый стиль не должен возвращаться в данные при привязке доски.
+  assert.match(store, /\.map\(\(edge\) => normalizeEdgePorts\(edge\)\)/)
+  assert.match(flow, /type: 'smoothstep'/)
   assert.match(flow, /:connection-line-type="ConnectionLineType\.Bezier"/)
-  assert.match(flow, /curvature: 0/)
-  assert.doesNotMatch(flow, /smoothstep/)
-  assert.match(demo, /type: 'default'/)
-  assert.doesNotMatch(demo, /smoothstep/)
-  assert.match(exportImage, /getBezierPath/)
-  assert.doesNotMatch(exportImage, /getSmoothStepPath/)
+  assert.match(flow, /borderRadius: 20, offset: 40/)
+  assert.doesNotMatch(flow, /curvature/)
+  assert.match(demo, /type: 'smoothstep'/)
+  assert.match(demo, /borderRadius: 20/)
+  assert.match(exportImage, /getSmoothStepPath/)
+  assert.match(exportImage, /borderRadius: 20/)
+  assert.doesNotMatch(exportImage, /getBezierPath/)
   assert.doesNotMatch(exportImage, /html-to-image/)
-  assert.match(layout, /type: 'default'/)
-  assert.doesNotMatch(layout, /smoothstep/)
+  assert.match(layout, /type: 'smoothstep'/)
+  assert.doesNotMatch(layout, /'default'/)
 })
 
 test('board toolbar layout matches Oct 6 flat controls', async () => {
@@ -105,9 +108,19 @@ test('board toolbar layout matches Oct 6 flat controls', async () => {
   assert.match(flow, /layoutVariant/)
   assert.match(flow, /Автолейаут \$\{variant \+ 1\}\/5/)
   assert.match(flow, /direction: 'TB'/)
-  // Три брейкпоинта адаптива панели: правый край + сворачивание в кнопку.
-  assert.match(controls, /position="bottom-right"/)
-  assert.match(controls, /boardControlsCollapsed/)
+  // Адаптив панели: внизу по центру экрана, лишние инструменты скрыты за
+  // единственной кнопкой «⋯» (панель целиком не сворачивается), на мобильном скрыта.
+  assert.match(controls, /position="bottom-center"/)
+  assert.match(controls, /const extraOpen = ref\(false\)/)
+  assert.match(controls, /board-controls-more/)
+  assert.doesNotMatch(controls, /board-controls-toggle/)
+  assert.doesNotMatch(controls, /boardControlsCollapsed/)
+  // Кнопка «⋯» заменена на стрелки, агент вынесен в отдельную пилюлю справа.
+  assert.match(controls, /ChevronsRight/)
+  assert.doesNotMatch(controls, /Ellipsis/)
+  assert.match(controls, /board-controls-agent/)
+  assert.match(controls, /HeaderAgentButton/)
+  assert.match(controls, /@include mobile \{[\s\S]*?board-controls-panel\) \{\s*display: none/)
   assert.doesNotMatch(controls, /transition:\s*all/)
   assert.doesNotMatch(editor, /v-model="form.branchId"/)
   assert.doesNotMatch(editor, /moveMilestoneToBranch/)

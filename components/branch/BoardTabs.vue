@@ -375,12 +375,14 @@ onBeforeUnmount(() => {
   background: var(--board-toolbar-surface);
 }
 
+// Вложенный отступ пилюли уже даёт nest-shell (6px), поэтому внутренний padding
+// тут только раздувал панель: без него ширина = 36 + 6*2 + рамка 1*2 = 50px,
+// ровно как у тулбара доски и пилюли агента.
 .board-tabs {
   display: inline-flex;
   flex-direction: column;
   align-items: center;
   gap: var(--space-1);
-  padding: var(--space-1);
 }
 
 .board-tabs__icon,
@@ -390,8 +392,8 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: var(--space-10);
-  height: var(--space-10);
+  width: var(--control-icon-size);
+  height: var(--control-icon-size);
   margin: 0;
   padding: 0;
   border: none;

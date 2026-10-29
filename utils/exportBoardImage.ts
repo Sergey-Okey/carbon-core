@@ -1,4 +1,4 @@
-import { getBezierPath, Position } from '@vue-flow/core'
+import { getSmoothStepPath, Position } from '@vue-flow/core'
 import type { Edge } from '@vue-flow/core'
 import type { Branch } from '~/types/branch.types'
 import type { Task } from '~/types/task.types'
@@ -512,14 +512,15 @@ function drawSmoothEdge(
     { x: target.x, y: target.y, w: target.w, h: target.baseH },
     targetSide
   )
-  const [path] = getBezierPath({
+  const [path] = getSmoothStepPath({
     sourceX: from.x,
     sourceY: from.y,
     sourcePosition: sideToPosition(sourceSide),
     targetX: to.x,
     targetY: to.y,
     targetPosition: sideToPosition(targetSide),
-    curvature: 0,
+    borderRadius: 20,
+    offset: 40,
   })
 
   ctx.save()

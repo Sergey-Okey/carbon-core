@@ -645,7 +645,7 @@ export function useAutoLayout() {
     // Порты считаются уже по финальным позициям — после pack-а и возврата preserveNodes.
     const syncedEdges = syncEdgePorts(validEdges, byId, flow).map((edge) => ({
       ...edge,
-      type: 'default',
+      type: 'smoothstep',
     }))
 
     return { nodes: layoutedNodes, edges: syncedEdges }

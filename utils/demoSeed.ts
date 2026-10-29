@@ -219,8 +219,8 @@ function buildDemoEdges(): Edge[] {
     target,
     sourceHandle: `source-right-${source}`,
     targetHandle: `source-left-${target}`,
-    type: 'default',
-    pathOptions: { curvature: 0 },
+    type: 'smoothstep',
+    pathOptions: { borderRadius: 20, offset: 40 },
     animated: false,
     style: edgeStyle,
   }))

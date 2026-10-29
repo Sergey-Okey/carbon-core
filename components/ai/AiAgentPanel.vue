@@ -16,6 +16,8 @@
         v-if="isSurfaceActive"
         ref="shellRef"
         class="agent-shell"
+        :class="{ 'is-anchored': isAnchored, 'is-resizing': isResizing }"
+        :style="shellStyle"
         role="dialog"
         aria-modal="true"
         aria-label="Агент"
@@ -23,6 +25,31 @@
         @click.stop
         @keydown.esc.prevent="emit('close')"
       >
+        <!-- Ресайз — полоска по центру верхней кромки: тянем вверх/вниз = высота,
+        влево/вправо = ширина, угол панели остаётся просто дугой. type="button"
+        обязателен — shell это <form>. Двумерному сепаратору не соответствует ни одна
+        валидная aria-orientation, поэтому обе оси объявлены в aria-valuetext. -->
+        <button
+          v-if="isAnchored"
+          type="button"
+          class="agent-resize"
+          role="separator"
+          data-cursor="precision"
+          :aria-orientation="undefined"
+          aria-label="Изменить размер агента"
+          :aria-valuenow="Math.round(panelExtent.w)"
+          :aria-valuemin="Math.round(resizeBounds.minW)"
+          :aria-valuemax="Math.round(resizeBounds.maxW)"
+          :aria-valuetext="`Ширина ${Math.round(panelExtent.w)}, высота ${Math.round(panelExtent.h)} пикселей`"
+          @pointerdown="onResizeStart"
+          @pointermove="onResizeMove"
+          @pointerup="onResizeEnd"
+          @pointercancel="onResizeEnd"
+          @keydown="onResizeKeydown"
+          @dblclick="resetSize"
+        >
+          <span class="agent-resize__bar" aria-hidden="true" />
+        </button>
         <header class="agent-head">
           <div class="agent-handle" aria-hidden="true" />
           <span class="agent-mark" aria-hidden="true"><Sparkles :size="17" /></span>
@@ -54,13 +81,16 @@
         </header>
 
         <div class="agent-panel">
-      <div class="agent-context" role="group" aria-label="Контекст агента">
-        <div class="agent-context__board">
-          <GitBranch :size="15" aria-hidden="true" />
+      <div class="agent-status" role="group" aria-label="Контекст агента">
+        <span class="agent-status__mark" :style="{ '--board-mark': boardMark }" aria-hidden="true" />
+        <span class="agent-status__board">
+          <GitBranch :size="13" aria-hidden="true" />
           <span>{{ activeBoardName }}</span>
-          <Check v-if="boardWritable" :size="14" aria-label="Доступно редактирование" />
-        </div>
-        <span class="agent-context__mode">{{ boardWritable ? 'можно менять' : 'только чтение' }}</span>
+        </span>
+        <span class="agent-status__mode" :class="{ 'is-readonly': !boardWritable }">
+          <Check v-if="boardWritable" :size="12" aria-hidden="true" />
+          {{ boardWritable ? 'можно менять' : 'только чтение' }}
+        </span>
       </div>
       <div v-if="chats.length > 1 || memory.length" class="agent-chats" role="tablist" aria-label="Чаты">
         <button
@@ -87,18 +117,6 @@
             <span><GitBranch :size="14" /> Ветки</span>
             <span><Layers3 :size="14" /> Этапы</span>
             <span><Check :size="14" /> Связи</span>
-          </div>
-          <div class="agent-suggestions">
-            <button
-              v-for="hint in suggestions"
-              :key="hint"
-              type="button"
-              class="agent-chip"
-              :disabled="pending || typing"
-              @click="submitHint(hint)"
-            >
-              {{ hint }}
-            </button>
           </div>
         </div>
 
@@ -149,6 +167,21 @@
         </div>
         </div>
 
+        <!-- Быстрые действия над композером и в пустом состоянии, и в переписке:
+        ряд в одном месте всегда, а не «появляется, когда уже не нужен». -->
+        <div class="agent-actions" role="group" aria-label="Быстрые действия">
+          <button
+            v-for="hint in suggestions"
+            :key="hint"
+            type="button"
+            class="agent-chip"
+            :disabled="pending || typing"
+            @click="submitHint(hint)"
+          >
+            {{ hint }}
+          </button>
+        </div>
+
         <div class="agent-composer" :class="{ 'is-waiting': typing }">
           <textarea
             ref="composerRef"
@@ -156,7 +189,7 @@
             class="agent-input"
             rows="1"
             maxlength="2000"
-            placeholder="Цель, задача или вопрос..."
+            placeholder="Цель или вопрос…"
             aria-label="Сообщение агенту"
             @keydown.enter.exact.prevent="submit"
             @input="resizeComposer"
@@ -249,6 +282,8 @@ const canSubmit = computed(
 )
 
 const activeBoardName = computed(() => branchesStore.getActiveBoard()?.name || 'Рабочее пространство')
+// Цвет маркера активной доски — тот же токен --board-mark, что у вкладок BoardTabs.
+const boardMark = computed(() => branchesStore.getActiveBoard()?.markerColor || 'var(--color-accent)')
 const boardWritable = computed(() => {
   const board = branchesStore.getActiveBoard()
   return !board?.shared || board.role === 'owner' || board.role === 'editor'
@@ -345,15 +380,49 @@ function scrollThread() {
   root.scrollTop = root.scrollHeight
 }
 
+// Предельная высота композера — из CSS (max-height), а не из числа в скрипте.
+function composerCap(el: HTMLTextAreaElement) {
+  const maxHeight = Number.parseFloat(getComputedStyle(el).maxHeight)
+  return Number.isFinite(maxHeight) ? maxHeight : Number.POSITIVE_INFINITY
+}
+
+// Кадр отложенного роста: новый ввод отменяет предыдущий, иначе два RAF-записа
+// одной высоты дерутся между собой.
+let composerFrame = 0
+
 function resizeComposer() {
   const el = composerRef.value
   if (!el) return
+  // Отмена раньше любого раннего выхода: два `input` в одном макротаске (IME,
+  // быстрое удаление, paste) — второй считает «размер не изменился» и выйдет,
+  // а уже запланированный кадр с устаревшей высотой применится всё равно.
+  if (composerFrame) {
+    window.cancelAnimationFrame(composerFrame)
+    composerFrame = 0
+  }
+  const from = el.offsetHeight
+  // У textarea `height: auto` = одна строка (по rows), поэтому замер всегда
+  // проходит через auto. Переход «px → auto» неинтерполируемый: если его не
+  // заглушить, кадр с auto схлопнул бы поле прямо под курсором. На время замера
+  // transition выключается, высота возвращается фактической, и только следующим
+  // кадром ставится целевая — тогда анимируется от пикселя к пикселю.
+  el.style.transition = 'none'
   el.style.height = 'auto'
-  const maxHeight = Number.parseFloat(getComputedStyle(el).maxHeight)
-  const cap = Number.isFinite(maxHeight) ? maxHeight : Number.parseFloat(
-    getComputedStyle(document.documentElement).getPropertyValue('--space-16')
-  ) * 2
-  el.style.height = `${Math.min(el.scrollHeight, cap)}px`
+  const full = el.scrollHeight
+  const cap = composerCap(el)
+  const target = Math.min(full, cap)
+  // Пока поле растёт, содержимое временно выше него — вертикальный скроллбар
+  // мигал бы на каждом кадре. Скролл нужен только на упоре в потолок.
+  el.style.overflowY = full > cap ? 'auto' : 'hidden'
+  el.style.height = `${from}px`
+  el.style.transition = ''
+  // Принудительный пересчёт: без него «до» для следующего кадра остался бы auto.
+  void el.offsetHeight
+  if (!Number.isFinite(target) || Math.abs(target - from) < 1) return
+  composerFrame = window.requestAnimationFrame(() => {
+    composerFrame = 0
+    el.style.height = `${target}px`
+  })
 }
 
 function isMobileViewport() {
@@ -515,8 +584,298 @@ function syncBodyLock(locked: boolean) {
   document.body.style.overflow = locked && isMobileViewport() ? 'hidden' : ''
 }
 
+// ── Якорь панели над пилюлей агента ─────────────────────────────────────────
+// Кнопка вызова живёт в нижнем тулбаре доски (BoardControls → .board-controls-agent),
+// поэтому панель привязываем к фактическому прямоугольнику пилюли. Если пилюли в DOM
+// нет (страницы не-доски, мобильная шторка) — откат к прежному креплению «вверху справа».
+const AGENT_PILL_SELECTOR = '.board-controls-agent'
+const AGENT_TOOLBAR_SELECTOR = '.board-controls-shell'
+// Грип в верхнем левом углу: стрелки растят панель, каждая ось отдельно —
+// вверх/вниз задаёт высоту, влево/вправо ширину.
+const RESIZE_KEY_VECTORS: Record<string, { w: number; h: number }> = {
+  ArrowUp: { w: 0, h: 1 },
+  ArrowLeft: { w: 1, h: 0 },
+  ArrowDown: { w: 0, h: -1 },
+  ArrowRight: { w: -1, h: 0 },
+}
+
+const anchor = ref<{ end: number; bottom: number } | null>(null)
+const isResizing = ref(false)
+const dragSize = ref<{ w: number; h: number } | null>(null)
+const viewportStamp = ref(0)
+let anchorFrame = 0
+let resizeOrigin: { x: number; y: number; w: number; h: number } | null = null
+let resizeHandle: HTMLElement | null = null
+let resizeCaptured = true
+let layoutObserver: MutationObserver | null = null
+// Отдельный наблюдатель «пока тулбар не смонтировался»: доска приходит лениво
+// (LazyBranchFlow), и один rAF после навигации её ещё не видит.
+let bootObserver: MutationObserver | null = null
+let boxObserver: ResizeObserver | null = null
+let observedToolbar: Element | null = null
+let cancelExtentRecheck: (() => void) | null = null
+
+const isAnchored = computed(() => anchor.value !== null)
+
+function tokenPx(name: string, fallback: number, source?: HTMLElement | null) {
+  if (!import.meta.client) return fallback
+  const element = source ?? document.documentElement
+  const value = Number.parseFloat(getComputedStyle(element).getPropertyValue(name))
+  return Number.isFinite(value) ? value : fallback
+}
+
+function clampSize(value: number, min: number, max: number) {
+  if (!Number.isFinite(value)) return min
+  return Math.min(max, Math.max(min, value))
+}
+
+const resizeBounds = computed(() => {
+  void viewportStamp.value
+  const edge = tokenPx('--space-4', 16)
+  const minW = tokenPx('--agent-min-w', 300, shellRef.value)
+  const minH = tokenPx('--agent-min-h', 320, shellRef.value)
+  const capW = tokenPx('--agent-max-w', 560, shellRef.value)
+  if (!import.meta.client) return { minW, minH, maxW: capW, maxH: minH }
+  const bottom = anchor.value?.bottom ?? tokenPx('--overlay-offset-top', 72) + edge
+  return {
+    minW,
+    minH,
+    maxW: Math.max(minW, Math.min(capW, window.innerWidth - 2 * edge)),
+    maxH: Math.max(minH, window.innerHeight - bottom - tokenPx('--space-8', 32)),
+  }
+})
+
+const storedSize = computed(() => {
+  // Пока тянем грип, размер живёт в локальном ref: писать в персистентный store
+  // на каждый pointermove — значит долбить localStorage 60 раз в секунду.
+  const stored = (isResizing.value ? dragSize.value : null) || uiStore.agentPanelSize
+  if (!stored) return null
+  const bounds = resizeBounds.value
+  return {
+    w: Math.round(clampSize(stored.w, bounds.minW, bounds.maxW)),
+    h: Math.round(clampSize(stored.h, bounds.minH, bounds.maxH)),
+  }
+})
+
+const panelExtent = computed(() => {
+  // getBoundingClientRect не реактивен, а размер по умолчанию живёт в CSS. Без
+  // связи со stamp сброс (Home/двойной клик) оставлял aria-valuenow со старыми
+  // числами, хотя панель уже вернулась к 380x480.
+  void viewportStamp.value
+  if (storedSize.value) return storedSize.value
+  const shell = shellRef.value
+  if (!import.meta.client || !shell) return { w: resizeBounds.value.minW, h: resizeBounds.value.minH }
+  const rect = shell.getBoundingClientRect()
+  return { w: Math.round(rect.width), h: Math.round(rect.height) }
+})
+
+const shellStyle = computed(() => {
+  const style: Record<string, string> = {}
+  if (anchor.value) {
+    style['--agent-anchor-end'] = `${anchor.value.end}px`
+    style['--agent-anchor-bottom'] = `${anchor.value.bottom}px`
+  }
+  if (storedSize.value) {
+    style['--agent-w'] = `${storedSize.value.w}px`
+    style['--agent-h'] = `${storedSize.value.h}px`
+  }
+  return style
+})
+
+function trackToolbar(toolbar: Element | null) {
+  if (toolbar && observedToolbar === toolbar) return
+  observedToolbar = toolbar
+  layoutObserver?.disconnect()
+  boxObserver?.disconnect()
+  if (!toolbar) {
+    bootObserver?.observe(document.body, { childList: true, subtree: true })
+    return
+  }
+  // Тулбар на месте — шум по всему body больше не нужен, следим только за ним:
+  // он разворачивается классом (.board-controls-extra.is-open) и меняет ширину,
+  // пилюля сдвигается, панель едет за ней.
+  bootObserver?.disconnect()
+  layoutObserver?.observe(toolbar, {
+    attributes: true,
+    attributeFilter: ['class', 'style'],
+    childList: true,
+    subtree: true,
+  })
+  boxObserver?.observe(toolbar)
+}
+
+function syncAgentAnchor() {
+  if (!import.meta.client) return
+  const pill = isMobileViewport() ? null : document.querySelector<HTMLElement>(AGENT_PILL_SELECTOR)
+  const rect = pill?.getBoundingClientRect()
+  if (!pill || !rect || !rect.width || !rect.height) {
+    // Пилюли нет (мобильная шторка, страница не-доски): ничего не пересчитываем
+    // и не трогаем viewportStamp — иначе каждая мутация DOM гоняет бы весь
+    // кластер computed-размеров ради ничего.
+    if (anchor.value) {
+      anchor.value = null
+      viewportStamp.value += 1
+    }
+    trackToolbar(null)
+    return
+  }
+  const edge = tokenPx('--space-4', 16)
+  const next = {
+    end: Math.max(edge, Math.round(window.innerWidth - rect.right)),
+    bottom: Math.round(window.innerHeight - rect.top + tokenPx('--space-2', 8)),
+  }
+  const current = anchor.value
+  if (!current || current.end !== next.end || current.bottom !== next.bottom) {
+    anchor.value = next
+    viewportStamp.value += 1
+  }
+  trackToolbar(pill.closest(AGENT_TOOLBAR_SELECTOR) ?? pill.parentElement)
+}
+
+function scheduleAnchorSync() {
+  if (!import.meta.client || anchorFrame) return
+  anchorFrame = window.requestAnimationFrame(() => {
+    anchorFrame = 0
+    syncAgentAnchor()
+  })
+}
+
+function startAnchorTracking() {
+  if (!import.meta.client) return
+  layoutObserver ??= new MutationObserver(scheduleAnchorSync)
+  bootObserver ??= new MutationObserver(scheduleAnchorSync)
+  boxObserver ??= 'ResizeObserver' in window ? new ResizeObserver(scheduleAnchorSync) : null
+  window.addEventListener('resize', scheduleAnchorSync)
+  syncAgentAnchor()
+}
+
+function stopAnchorTracking() {
+  if (!import.meta.client) return
+  if (anchorFrame) {
+    window.cancelAnimationFrame(anchorFrame)
+    anchorFrame = 0
+  }
+  layoutObserver?.disconnect()
+  bootObserver?.disconnect()
+  boxObserver?.disconnect()
+  observedToolbar = null
+  resizeHandle = null
+  window.removeEventListener('pointerup', onResizeEnd)
+  window.removeEventListener('pointercancel', onResizeEnd)
+  window.removeEventListener('resize', scheduleAnchorSync)
+  resizeOrigin = null
+  dragSize.value = null
+  isResizing.value = false
+  cancelExtentRecheck?.()
+}
+
+function onResizeStart(event: PointerEvent) {
+  if (event.pointerType === 'mouse' && event.button !== 0) return
+  const target = event.currentTarget as HTMLElement | null
+  resizeHandle = target
+  resizeOrigin = {
+    x: event.clientX,
+    y: event.clientY,
+    w: panelExtent.value.w,
+    h: panelExtent.value.h,
+  }
+  resizeCaptured = true
+  isResizing.value = true
+  if (target?.setPointerCapture) {
+    try {
+      target.setPointerCapture(event.pointerId)
+    } catch {
+      // Захват не выдан (указатель уже отпущен) — тянем за счёт слушателей кнопки.
+      resizeCaptured = false
+    }
+  }
+  // Страховка на случай, когда указатель отпустили вне грипа и захвата нет:
+  // без этого isResizing залипал бы до следующего pointerdown.
+  window.addEventListener('pointerup', onResizeEnd)
+  window.addEventListener('pointercancel', onResizeEnd)
+}
+
+function onResizeMove(event: PointerEvent) {
+  if (!resizeOrigin) return
+  const bounds = resizeBounds.value
+  dragSize.value = {
+    w: Math.round(clampSize(resizeOrigin.w + (resizeOrigin.x - event.clientX), bounds.minW, bounds.maxW)),
+    h: Math.round(clampSize(resizeOrigin.h + (resizeOrigin.y - event.clientY), bounds.minH, bounds.maxH)),
+  }
+  event.preventDefault()
+}
+
+function onResizeEnd(event: PointerEvent) {
+  if (!resizeOrigin) return
+  window.removeEventListener('pointerup', onResizeEnd)
+  window.removeEventListener('pointercancel', onResizeEnd)
+  if (resizeCaptured && resizeHandle?.hasPointerCapture?.(event.pointerId)) {
+    resizeHandle.releasePointerCapture(event.pointerId)
+  }
+  resizeHandle = null
+  resizeOrigin = null
+  if (dragSize.value) uiStore.setAgentPanelSize(dragSize.value)
+  dragSize.value = null
+  isResizing.value = false
+  // Запись в стор могла не состояться (санитайзер) или клампнуться живым
+  // коридором — aria должна показывать фактический размер, а не тот, что тянули.
+  scheduleExtentRecheck()
+}
+
+function onResizeKeydown(event: KeyboardEvent) {
+  if (event.key === 'Home') {
+    resetSize()
+    event.preventDefault()
+    return
+  }
+  const vector = RESIZE_KEY_VECTORS[event.key]
+  if (!vector) return
+  const step = tokenPx('--space-2', 8)
+  const bounds = resizeBounds.value
+  const current = panelExtent.value
+  uiStore.setAgentPanelSize({
+    w: Math.round(clampSize(current.w + vector.w * step, bounds.minW, bounds.maxW)),
+    h: Math.round(clampSize(current.h + vector.h * step, bounds.minH, bounds.maxH)),
+  })
+  event.preventDefault()
+}
+
+function resetSize() {
+  uiStore.setAgentPanelSize(null)
+  scheduleExtentRecheck()
+}
+
+// После сброса размер ещё анимируется (transition на inline/block-size), поэтому
+// замер в том же кадре даёт старую ширину. Перезамеряем по transitionend, а если
+// перехода нет (prefers-reduced-motion) — по таймеру, равному --duration-normal
+// (число из `300ms` совпадает с миллисекундами, поэтому parseFloat подходит).
+function scheduleExtentRecheck() {
+  if (!import.meta.client) return
+  cancelExtentRecheck?.()
+  const shell = shellRef.value
+  const recheck = () => {
+    cancelExtentRecheck?.()
+    viewportStamp.value += 1
+  }
+  const onTransitionEnd = (event: Event) => {
+    const name = (event as TransitionEvent).propertyName
+    if (name === 'inline-size' || name === 'block-size') recheck()
+  }
+  const timer = window.setTimeout(recheck, tokenPx('--duration-normal', 300) + 80)
+  shell?.addEventListener('transitionend', onTransitionEnd)
+  cancelExtentRecheck = () => {
+    window.clearTimeout(timer)
+    shell?.removeEventListener('transitionend', onTransitionEnd)
+    cancelExtentRecheck = null
+  }
+}
+
+watch(() => uiStore.activeNav, scheduleAnchorSync)
+watch(() => branchesStore.activeBoardId, scheduleAnchorSync)
+
 onMounted(() => {
   isSurfaceActive.value = true
+  startAnchorTracking()
   nextTick(() => {
     resizeComposer()
     scrollThread()
@@ -529,6 +888,7 @@ onActivated(() => {
   document.addEventListener('click', handleDocumentClick)
   document.addEventListener('keydown', handleKeydown)
   syncBodyLock(true)
+  startAnchorTracking()
   nextTick(() => {
     resizeComposer()
     scrollThread()
@@ -540,6 +900,7 @@ onDeactivated(() => {
   document.removeEventListener('click', handleDocumentClick)
   document.removeEventListener('keydown', handleKeydown)
   syncBodyLock(false)
+  stopAnchorTracking()
   
 })
 
@@ -548,6 +909,7 @@ onUnmounted(() => {
   document.removeEventListener('click', handleDocumentClick)
   document.removeEventListener('keydown', handleKeydown)
   syncBodyLock(false)
+  stopAnchorTracking()
   stopStream()
   stopTypingTimer()
 })
@@ -556,21 +918,103 @@ onUnmounted(() => {
 <style scoped lang="scss">
 .agent-shell {
   @include glass;
+  // Лимиты ресайза живут как CSS-переменные компонента: скрипт снимает их через
+  // getComputedStyle, а не дублирует числа хардкодом.
+  --agent-min-w: 300px;
+  --agent-min-h: 320px;
+  --agent-max-w: 560px;
   position: fixed;
   inset-block-start: calc(var(--overlay-offset-top) + env(safe-area-inset-top, 0px));
+  inset-block-end: auto;
   inset-inline-end: max(var(--space-3), env(safe-area-inset-right, 0px));
   z-index: var(--z-dropdown);
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
-  inline-size: min(380px, calc(100dvw - var(--space-6) - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)));
-  block-size: min(480px, calc(100dvh - var(--overlay-offset-block) - env(safe-area-inset-bottom, 0px)));
+  inline-size: var(--agent-w, min(380px, calc(100dvw - var(--space-6) - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px))));
+  block-size: var(--agent-h, min(480px, calc(100dvh - var(--overlay-offset-block) - env(safe-area-inset-bottom, 0px))));
   overflow: hidden;
   margin: 0;
   border: var(--ui-border);
   border-radius: var(--radius-lg);
-  background: transparent;
+  background: var(--board-toolbar-surface);
   color: var(--color-text-primary);
   box-shadow: none;
+  // Тот же язык, что у тулбара доски: glass + --board-toolbar-surface.
+  transition:
+    inline-size var(--transition-standard),
+    block-size var(--transition-standard);
+}
+
+// Пилюля-агент живёт в нижнем тулбаре доски, поэтому на десктопе/планшете панель
+// привязана к её прямоугольнику (vars публикует скрипт) и растёт вверх-влево.
+// env(safe-area-*) и --space-4 не дают краю уехать за экран.
+@include desktop {
+  .agent-shell.is-anchored {
+    inset-block-start: auto;
+    inset-block-end: calc(var(--agent-anchor-bottom, var(--overlay-offset-top)) + env(safe-area-inset-bottom, 0px));
+    inset-inline-end: max(var(--agent-anchor-end, var(--space-4)), var(--space-4), env(safe-area-inset-right, 0px));
+    inline-size: min(
+      var(--agent-w, min(380px, 100dvw - 2 * var(--space-4))),
+      calc(100dvw - var(--space-4) - var(--agent-anchor-end, var(--space-4)))
+    );
+    block-size: min(
+      var(--agent-h, min(480px, 100dvh - var(--overlay-offset-block))),
+      calc(100dvh - var(--agent-anchor-bottom, var(--overlay-offset-top)) - var(--space-4))
+    );
+  }
+
+  // Полоска-ручка по центру верхней кромки — тот же жест, что у мобильной
+  // шторки. Видимая полоска = --space-9 × --space-1, зона попадания выше по
+  // WCAG 2.5.8 (28 px на точном указателе, --touch-target на пальце).
+  .agent-resize {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: 50%;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--space-12);
+    height: var(--space-7);
+    padding: 0;
+    border: none;
+    background: transparent;
+    transform: translateX(-50%);
+    cursor: ns-resize;
+    touch-action: none;
+    transition: outline-color var(--transition-standard);
+
+    @media (pointer: coarse) {
+      height: var(--space-11);
+    }
+
+    &:focus-visible {
+      outline: 2px solid color-mix(in srgb, var(--color-accent) 40%, transparent);
+      outline-offset: -2px;
+      border-radius: var(--radius-full);
+    }
+  }
+
+  .agent-resize__bar {
+    width: var(--space-9);
+    height: var(--space-1);
+    border-radius: var(--radius-full);
+    // --color-text-muted @55% на стекле даёт 1.8:1 в тёмной и 2.4:1 в светлой
+    // теме, а полоска — единственный аффорданс ресайза: держим >=3:1 (1.4.11).
+    background: color-mix(in srgb, var(--color-text-secondary) 70%, transparent);
+    transition: background-color var(--transition-standard);
+  }
+
+  .agent-resize:hover .agent-resize__bar,
+  .agent-resize:focus-visible .agent-resize__bar {
+    background: var(--color-accent);
+  }
+}
+
+// Пока тянем ручку — размеры мгновенные, иначе панель «догоняет» курсор.
+.agent-shell.is-resizing {
+  transition: none;
+  user-select: none;
 }
 
 .agent-head {
@@ -585,6 +1029,8 @@ onUnmounted(() => {
   width: var(--control-icon-size);
   height: var(--control-icon-size);
   border: var(--ui-border);
+  // Оболочка шапки — не nest-shell, вложенного радиуса здесь публиковать
+  // некому: `--radius-nested` резолвился бы через наследуемые дефолты от :root.
   border-radius: var(--radius-md);
   background: color-mix(in srgb, var(--color-accent) 12%, var(--color-surface-1));
   color: var(--color-accent);
@@ -650,37 +1096,61 @@ onUnmounted(() => {
   min-width: 0;
 }
 
-.agent-context {
+// Контекст доски — чип в языке тулбара: оболочка на nest-shell, внутренний бейдж
+// на nest-item, поэтому радиусы считаются друг от друга, а не из хардкода.
+.agent-status {
+  @include nest-shell(var(--radius-full), var(--space-1));
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: var(--space-2);
   min-width: 0;
-  margin: 0 var(--space-4);
-  padding: var(--space-2) 0;
-  border-bottom: var(--ui-border);
+  margin: var(--space-3) var(--space-4) 0;
+  border: var(--ui-border);
+  background: color-mix(in srgb, var(--color-surface-1) 72%, transparent);
   color: var(--color-text-muted);
   font-size: var(--text-xs);
 }
 
-.agent-context__board {
+.agent-status__mark {
+  flex: 0 0 auto;
+  width: var(--space-2);
+  height: var(--space-2);
+  margin-inline-start: var(--space-1);
+  border-radius: var(--radius-full);
+  background: var(--board-mark, var(--color-accent));
+}
+
+.agent-status__board {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-1);
   min-width: 0;
   color: var(--color-text-secondary);
 
   span {
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    @include text-ellipsis;
   }
 }
 
-.agent-context__mode {
+.agent-status__mode {
+  @include nest-item;
   flex: 0 0 auto;
+  // Бейдж режима прижат к правому краю чипа: иначе полоса статуса выглядит
+  // недотянутой, когда имя доски короткое.
+  margin-inline-start: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--space-6);
+  padding: 0 var(--space-2);
+  background: var(--color-surface-2);
   color: var(--color-success);
+
+  &.is-readonly {
+    // --color-text-muted на стекле панели даёт 2.66:1 — ниже порога AA для 12px.
+    color: var(--color-text-secondary);
+  }
 }
 
 .agent-handle {
@@ -756,11 +1226,17 @@ onUnmounted(() => {
   }
 }
 
-.agent-suggestions {
+// Быстрые действия — горизонтальная полоса над композером, скроллится без
+// видимого скроллбара и не тянет за собой доску.
+.agent-actions {
+  @include hide-scrollbar;
   display: flex;
-  flex-wrap: wrap;
+  flex: 0 0 auto;
   gap: var(--space-2);
   min-width: 0;
+  margin: var(--space-2) var(--space-4) 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
 }
 
 .agent-chip,
@@ -781,7 +1257,13 @@ onUnmounted(() => {
 
 .agent-chip {
   @include text-ellipsis;
+  flex: 0 0 auto;
+  min-height: var(--control-height-sm);
   border-radius: var(--radius-full);
+  transition:
+    background-color var(--transition-standard),
+    color var(--transition-standard),
+    opacity var(--transition-standard);
 
   &:hover:not(:disabled) {
     color: var(--color-text-primary);
@@ -935,6 +1417,8 @@ onUnmounted(() => {
   overflow-x: hidden;
   overflow-y: auto;
   resize: none;
+  // Высота ставится из JS на каждый input — без перехода текст «прыгает».
+  transition: height var(--duration-fast) var(--ease-standard);
 
   @include mobile {
     font-size: 16px;
@@ -947,11 +1431,21 @@ onUnmounted(() => {
     opacity: 0.7;
   }
 
+  .agent-shell,
+  .agent-resize,
+  .agent-resize__bar,
+  .agent-chip,
   .agent-widget-enter-active,
   .agent-widget-leave-active,
   .sheet-backdrop-enter-active,
   .sheet-backdrop-leave-active {
     animation: none;
+    transition: none;
+  }
+
+  // Композер растёт из JS на каждый input: без перехода высота меняется рывком,
+  // с ним — текст «уплывает» под курсор. При уменьшенном движении — мгновенно.
+  .agent-input {
     transition: none;
   }
 }
@@ -965,10 +1459,11 @@ onUnmounted(() => {
     transform var(--transition-emphasized);
 }
 
+// Панель приезжает снизу — от пилюли в тулбаре, а не сверху экрана.
 .agent-widget-enter-from,
 .agent-widget-leave-to {
   opacity: 0;
-  transform: translateY(calc(-1 * var(--space-4)));
+  transform: translateY(var(--space-4));
 }
 
 .sheet-backdrop-enter-from,
