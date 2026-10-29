@@ -2,6 +2,7 @@ import type { Edge } from '@vue-flow/core'
 import type { Branch, Milestone } from '~/types/branch.types'
 import type { Task, TaskType } from '~/types/task.types'
 import { useAccessStore } from '~/stores/access.store'
+import { ACCENT_COLORS } from '~/utils/accentColors'
 import { useBranchesStore } from '~/stores/branches.store'
 import { useTagsStore } from '~/stores/tags.store'
 import { useTasksStore } from '~/stores/tasks.store'
@@ -13,6 +14,20 @@ import {
 } from '~/utils/accessStorage'
 
 const edgeStyle = { stroke: 'var(--dim)', strokeWidth: 1.35 }
+
+// Данные для демонстрации совместной доски на лендинге: это не реальные
+// аккаунты, а пара участников демо-сцены, чьи курсоры двигаются по кадру
+// доски. Цвета — существующие акценты из utils/accentColors.ts, своих hex
+// здесь нет.
+function demoAccent(name: (typeof ACCENT_COLORS)[number]['name']): string {
+  return ACCENT_COLORS.find((color) => color.name === name)?.value ?? ACCENT_COLORS[1].value
+}
+
+export const DEMO_COLLABORATORS = [
+  { name: 'Алекс', accentColor: demoAccent('Синий') },
+  { name: 'Ким', accentColor: demoAccent('Бирюзовый') },
+] as const
+
 const DEMO_BRANCH_IDS = ['COF'] as const
 const COL = 340
 const ROW = 156

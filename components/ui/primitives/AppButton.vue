@@ -1,9 +1,11 @@
 <template>
-  <button
-    :type="type"
+  <component
+    :is="href ? 'a' : 'button'"
+    :type="href ? undefined : type"
+    :href="href"
     class="app-button"
     :class="[`variant-${variant}`, `size-${size}`, { icon: iconOnly }]"
-    :disabled="isDisabled"
+    :disabled="href ? undefined : isDisabled"
     :aria-busy="loading || undefined"
     :data-disabled="isDisabled ? '' : undefined"
     :data-loading="loading ? '' : undefined"
@@ -24,13 +26,19 @@
     >
       <slot />
     </span>
-  </button>
+  </component>
 </template>
 
 <script setup lang="ts">
 const props = withDefaults(
   defineProps<{
     type?: 'button' | 'submit' | 'reset'
+    /**
+     * Ссылка: когда задан — примитив рендерит `<a>` вместо `<button>`. Нужен для
+     * внешних переходов (target/rel тогда приходят через fallthrough-атрибуты),
+     * чтобы кнопка-ссылка оставалась тем же примитивом, а не рукописным «пиллом».
+     */
+    href?: string
     variant?: 'primary' | 'secondary' | 'danger' | 'ghost' | 'link'
     size?: 'sm' | 'md'
     iconOnly?: boolean
@@ -40,6 +48,7 @@ const props = withDefaults(
   }>(),
   {
     type: 'button',
+    href: undefined,
     variant: 'secondary',
     size: 'md',
     iconOnly: false,
@@ -66,6 +75,7 @@ const isDisabled = computed(() => props.disabled || props.loading)
   font: inherit;
   font-weight: var(--weight-medium);
   line-height: var(--leading-none);
+  text-decoration: none;
   white-space: nowrap;
   cursor: pointer;
   transition:

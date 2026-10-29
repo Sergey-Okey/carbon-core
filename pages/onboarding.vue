@@ -20,11 +20,11 @@ import {
   X,
   Zap,
 } from 'lucide-vue-next'
-import { PhFlag, PhRocketLaunch, PhTarget, PhTrendUp } from '@phosphor-icons/vue'
+import { PhCheck, PhCopy, PhFlag, PhHeart, PhRocketLaunch, PhTarget, PhTrendUp } from '@phosphor-icons/vue'
 import { DrawSVGPlugin } from 'gsap/DrawSVGPlugin'
 import { MotionPathPlugin } from 'gsap/MotionPathPlugin'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
-import { seedDemoWorkspaceIfNeeded } from '~/utils/demoSeed'
+import { DEMO_COLLABORATORS, seedDemoWorkspaceIfNeeded } from '~/utils/demoSeed'
 
 definePageMeta({
   layout: false,
@@ -84,6 +84,15 @@ let matchMediaController: ReturnType<
 > | null = null
 let glowHandle: HeroGlowHandle | null = null
 let dayGlowHandle: HeroGlowHandle | null = null
+
+// Хвостовые триггеры (пятая, шестая и седьмая секции) не регистрируются в момент
+// сборки сцены: они собраны в функцию и вызываются ПОСЛЕ регистраций пина
+// `#showcase`. Пока эта функция не вызвана, pin-spacing заглушки (`end: '+=180%'`)
+// ещё нет в документе, поэтому start/end хвоста считались бы по укороченному
+// документу и стреляли бы на ~1620 px раньше реального входа секций во вьюпорт.
+// Живёт на уровне модуля (как `matchMediaController`): объявление внутри
+// `onMounted` сузило бы тип до `null` и вызов не прошёл бы проверку типов.
+let registerTailReveals: (() => void) | null = null
 
 const LENIS_ID = 'onboarding-lenis'
 
@@ -573,6 +582,133 @@ async function startDemo(): Promise<void> {
   })
 }
 
+// ── Секции 6–7 («общая доска» и «поддержать») ─────────────────────────────────
+// Тексты обоих секций утверждены редакцией и стоят дословно; в скрипте только
+// данные repeat-блоков и логика копирования адреса — своих формулировок здесь
+// нет.
+const collabPoints = [
+  {
+    title: 'Пригласить',
+    text: 'Скиньте код приглашения — друг войдёт на доску сам, или пригласите его из списка друзей.',
+  },
+  {
+    title: 'Разные права',
+    text: 'Владелец решает, кто правит доску, а кто только смотрит; роль меняется в любой момент.',
+  },
+  {
+    title: 'Живой холст',
+    text: 'У каждого участника свой курсор с именем — видно, кто на доске и куда он смотрит.',
+  },
+]
+
+const collabRoles = ['Владелец', 'Редактор', 'Наблюдатель', 'Копия']
+
+// Курсоры на кадре доски: имена и цвета — демо-данные из utils/demoSeed.ts,
+// тот же профиль «Алекс», что сидится в демо-воркспейс, и второй участник.
+const collabOwner = DEMO_COLLABORATORS[0]
+const collabDrifter = DEMO_COLLABORATORS[1]
+
+const donateUrl = 'https://pay.cloudtips.ru/p/f36fd8ac'
+const usdtTrc20Address = 'TXjoHFudFFQT6hXSqb55xz5W2KQUAAbnF8'
+const USDT_COPIED_TEXT = 'Адрес скопирован'
+const USDT_COPY_FAILED_TEXT = 'Не удалось скопировать адрес'
+// Подтверждение живёт полторы секунды и возвращается к idle — та же длительность,
+// что у коротких статусов в модалке доступа и в профиле.
+const COPY_FEEDBACK_MS = 1500
+
+const { trigger: triggerFeedback } = useFeedback()
+
+// Кнопку рендерим только если буфер обмена действительно доступен: в unsafe-
+// контексте `navigator.clipboard` нет, и кнопка, которая гарантированно не
+// работает, была бы ловушкой. Адрес при этом остаётся видимой строкой.
+const canCopyAddress = ref(false)
+const addressCopied = ref(false)
+const copyFeedback = ref('')
+let copyFeedbackTimer: number | undefined
+
+const copyTone = computed(() => {
+  if (!copyFeedback.value) return ''
+  return addressCopied.value ? 'is-success' : 'is-error'
+})
+
+function resetCopyFeedback(): void {
+  addressCopied.value = false
+  copyFeedback.value = ''
+}
+
+async function copyUsdtAddress(): Promise<void> {
+  const clipboard = navigator.clipboard
+  if (!clipboard?.writeText) return
+
+  try {
+    await clipboard.writeText(usdtTrc20Address)
+    addressCopied.value = true
+    copyFeedback.value = USDT_COPIED_TEXT
+    void triggerFeedback('success')
+  } catch {
+    // При отказе метка кнопки остаётся idle — показывать «скопировано», когда
+    // адрес не ушёл в буфер, нельзя.
+    addressCopied.value = false
+    copyFeedback.value = USDT_COPY_FAILED_TEXT
+    void triggerFeedback('error')
+  }
+
+  window.clearTimeout(copyFeedbackTimer)
+  copyFeedbackTimer = window.setTimeout(resetCopyFeedback, COPY_FEEDBACK_MS)
+}
+
+onMounted(() => {
+  canCopyAddress.value = Boolean(navigator.clipboard?.writeText)
+})
+
+onBeforeUnmount(() => {
+  window.clearTimeout(copyFeedbackTimer)
+})
+
+// Переключатель способов поддержки: семантика та же, что у
+// AppSegmentedControl (radiogroup + radio + roving tabindex + стрелки), но
+// блок локальный — опций две и живут они только в этой секции.
+const donateMethods = [
+  { value: 'cloudtips', label: 'CloudTips' },
+  { value: 'usdt', label: 'USDT TRC-20' },
+] as const
+
+type DonateMethod = (typeof donateMethods)[number]['value']
+
+const donateMethod = ref<DonateMethod>('cloudtips')
+
+function selectDonateMethod(value: DonateMethod, event?: MouseEvent): void {
+  donateMethod.value = value
+  // Переключение обязано вести за собой DOM-фокус: кольцо фокуса, aria-checked и
+  // капля должны стоять на одном сегменте. Safari вообще не фокусит кнопку
+  // кликом, а синтетический click() оставляет фокус на прежнем сегменте —
+  // поэтому просим фокус сами. Для мыши Chrome не покажет :focus-visible после
+  // этого вызова: кольцо остаётся только за клавиатурным путём.
+  const target = event?.currentTarget
+  if (target instanceof HTMLElement) {
+    target.focus({ preventScroll: true })
+  }
+}
+
+function onDonateRadioKeydown(event: KeyboardEvent): void {
+  if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return
+  event.preventDefault()
+
+  const index = donateMethods.findIndex((method) => method.value === donateMethod.value)
+  if (index < 0) return
+
+  const direction = event.key === 'ArrowRight' ? 1 : -1
+  const nextIndex = (index + direction + donateMethods.length) % donateMethods.length
+  donateMethod.value = donateMethods[nextIndex].value
+
+  const group =
+    event.currentTarget instanceof HTMLElement
+      ? event.currentTarget.closest('[role="radiogroup"]')
+      : null
+  const radios = group?.querySelectorAll<HTMLButtonElement>('[role="radio"]')
+  radios?.[nextIndex]?.focus()
+}
+
 onMounted(() => {
   document.documentElement.classList.add('is-onboarding')
   window.addEventListener('keydown', onKeydown)
@@ -818,22 +954,146 @@ onMounted(() => {
         .from('[data-rule-note]', { opacity: 0, y: 16, duration: 0.1 }, 0.9)
     }
 
-    // Пятая секция не пинится: текст и оба экрана просто поднимаются, каждый
-    // когда попадает в вьюпорт. Приём один для любой ширины, поэтому он живёт до
-    // развилки по ширине.
-    gsap.utils.toArray<HTMLElement>('[data-handoff-reveal]', root).forEach((block, _index, all) => {
-      // Последнему элементу не хватает хода: ниже него только подвал, и на высоких
-      // экранах «top 88%» для него недостижим — строка так и осталась бы невидимой.
-      // Его поднимаем по самому входу в вьюпорт.
-      const isLast = block === all[all.length - 1]
-      gsap.from(block, {
-        opacity: 0,
-        y: 28,
-        duration: 0.55,
-        ease: 'power3.out',
-        scrollTrigger: { trigger: block, start: isLast ? 'top bottom' : 'top 88%' },
+    // Тело хвоста — отложенным вызовом (см. объявление `registerTailReveals`):
+    // регистрация должна произойти уже с pin-spacing `#showcase` в документе.
+    registerTailReveals = () => {
+      // Пятая секция не пинится: текст и оба экрана просто поднимаются, каждый
+      // когда попадает в вьюпорт. Приём один для любой ширины, поэтому он живёт до
+      // развилки по ширине.
+      gsap.utils.toArray<HTMLElement>('[data-handoff-reveal]', root).forEach((block, _index, all) => {
+        // Последнему элементу не хватает хода: ниже него только подвал, и на высоких
+        // экранах «top 88%» для него недостижим — строка так и осталась бы невидимой.
+        // Его поднимаем по самому входу в вьюпорт.
+        const isLast = block === all[all.length - 1]
+        // Инвалидация на refresh этому триггеру не нужна: стартовая линия и значения
+        // (opacity/y) статичные, а сам приём one-shot — пересчитывать нечего.
+        gsap.from(block, {
+          opacity: 0,
+          y: 28,
+          duration: 0.55,
+          ease: 'power3.out',
+          scrollTrigger: { trigger: block, start: isLast ? 'top bottom' : 'top 88%' },
+        })
       })
-    })
+
+      // Шестая и седьмая секции идут ПОСЛЕ «хендоффа», поэтому их проявления живут
+      // по правилу хвоста (см. isLast выше): у последней секции стартовая линия —
+      // вход в вьюпорт, иначе на высоком экране строки не дошли бы до «top 88%» и
+      // остались бы невидимыми.
+      const collab = root.querySelector<HTMLElement>('.collab')
+      const collabBoard = root.querySelector<HTMLElement>('[data-collab-board]')
+      const donate = root.querySelector<HTMLElement>('.donate')
+
+      // Событие 1 прохода шестой секции: заголовок с лидом, три пункта, чипы ролей
+      // и подпись под доской поднимаются одним чередованием.
+      if (collab) {
+        // Без инвалидации на refresh: one-shot с фиксированными opacity/y, значение
+        // не зависит от раскладки, а пересчитанный start и так верный после переноса.
+        gsap.from('[data-collab-reveal]', {
+          opacity: 0,
+          y: 28,
+          duration: 0.55,
+          ease: 'power3.out',
+          stagger: 0.08,
+          scrollTrigger: { trigger: collab, start: 'top 88%' },
+        })
+      }
+
+      // Событие 2: живая сцена переноса узла поверх двух настоящих кадров.
+      // Кадр A — базовый (в нём этап «Восстановление» стоит внизу справа), кадр B
+      // лежит сверху с opacity 0 и показывает тот же viewport с узлом в новой
+      // точке. Курсор-владелец приезжает к прямоугольнику A, «берёт» узел: в
+      // момент захвата B проявляется кросс-фейдом, курсор уходит вместе с узлом
+      // вправо-вверх, отпускает и держит паузу на финальном состоянии. Второй
+      // курсор спокойно дрейфует над веткой «Продуктовый план» и изредка
+      // наводится на перенос. Цикл непрерывен: он стартует и заканчивается в
+      // одном и том же состоянии (курсор на месте A, B погашен) — без рывка.
+      // Покоится всё в CSS: B выключен, курсоры стоят покойные позиции кадра A,
+      // поэтому без JS и при reduced-motion секция выглядит законченной.
+      if (collabBoard) {
+        const shot = collabBoard.querySelector<HTMLElement>('.collab__shots')
+        const shotB = collabBoard.querySelector<HTMLElement>('[data-collab-shot="b"]')
+        const owner = collabBoard.querySelector<HTMLElement>('[data-collab-cursor="owner"]')
+        const drifter = collabBoard.querySelector<HTMLElement>('[data-collab-cursor="drifter"]')
+        if (shot && shotB && owner && drifter) {
+          // Одна развилка по ширине: координаты заданы долями кадра, сцена
+          // масштабируется вместе с ним. На телефоне (одна колонка, кадр мал)
+          // движения нет — курсоры стоят на покойных местах.
+          matchMediaController?.add('(min-width: 768px)', () => {
+            // Смещение узла между кадрами: (+151, −467) в координатах кадра
+            // 1440×900. Дистанции считаются от фактической ширины снимка, а не
+            // пикселями: рама масштабируется, курсор обязан оставаться на узле.
+            const frameW = () => Math.max(1, shot.clientWidth)
+            const frameH = () => Math.max(1, shot.clientHeight)
+            const carryX = () => (151 / 1440) * frameW()
+            const carryY = () => (-467 / 900) * frameH()
+
+            // Без скраба, но с паузой вне вьюпорта: translate-слой дорогой,
+            // гонять его за пределами экрана незачем.
+            const scene = gsap.timeline({
+              scrollTrigger: {
+                trigger: collabBoard,
+                start: 'top 82%',
+                end: 'bottom top',
+                toggleActions: 'play pause resume pause',
+                invalidateOnRefresh: true,
+              },
+            })
+
+            // Приезд: от нижней-левой части кадра к узлу. Стартовая точка —
+            // `startAt`, чтобы до первого прохода курсор стоял в покойной
+            // позиции, а не в смешении приезда.
+            scene.to(owner, {
+              startAt: { x: () => -0.18 * frameW(), y: () => 0.16 * frameH() },
+              x: 0,
+              y: 0,
+              duration: 1.05,
+              ease: 'power3.out',
+            })
+
+            const cycle = gsap
+              .timeline({ repeat: -1, defaults: { ease: 'power2.inOut' } })
+              // Пауза «наведения» перед захватом.
+              .to({}, { duration: 0.55 })
+              // Перенос: B проявляется в момент захвата, курсор несёт узел.
+              .to(shotB, { opacity: 1, duration: 0.5, ease: 'power1.inOut' }, 'carry')
+              .to(owner, { x: carryX, y: carryY, duration: 1.5 }, 'carry+=0.1')
+              // Отпускание и пауза на финальном состоянии.
+              .to({}, { duration: 1.9 })
+              // Возврат сцены к покою: этап «отпускают» обратно кадром A, затем
+              // курсор встаёт на место — концы цикла совпадают, рывка нет.
+              .to(shotB, { opacity: 0, duration: 0.45, ease: 'power1.inOut' }, 'reset')
+              .to(owner, { x: 0, y: 0, duration: 1.2 }, 'reset+=0.2')
+
+            // Дрейф второго участника: короткое скольжение над своей веткой и
+            // редкая длинная наводка в сторону переносимого узла.
+            const drift = gsap
+              .timeline({ repeat: -1, defaults: { ease: 'sine.inOut' } })
+              .to(drifter, { x: () => 0.05 * frameW(), y: () => -0.035 * frameH(), duration: 2.2 })
+              .to(drifter, { x: () => 0.16 * frameW(), y: () => -0.1 * frameH(), duration: 2.6 })
+              .to(drifter, { x: 0, y: 0, duration: 2.8 })
+              .to({}, { duration: 1.6 })
+
+            scene.add(cycle, 1.05)
+            scene.add(drift, 0.6)
+          })
+        }
+      }
+
+      // Событие 1 прохода седьмой секции — тот же приём, что выше, но по входу в
+      // вьюпорт: это хвост страницы.
+      if (donate) {
+        // Без инвалидации на refresh: one-shot с фиксированными opacity/y — пересчитывать нечего.
+        gsap.from('[data-donate-reveal]', {
+          opacity: 0,
+          y: 28,
+          duration: 0.55,
+          ease: 'power3.out',
+          stagger: 0.06,
+          scrollTrigger: { trigger: donate, start: 'top bottom' },
+        })
+      }
+    }
   })
 
   // Развилка по ширине живёт отдельными условиями, а не вложенными вызовами:
@@ -940,6 +1200,13 @@ onMounted(() => {
     })
   })
 
+  // Хвост (пятая/шестая/седьмая секции) навешивается ПОСЛЕ обеих регистраций пина
+  // `#showcase`: к этому моменту pin-spacing заглушки уже в документе, и start/end
+  // хвостовых триггеров считаются по реальной высоте страницы. Форс `ScrollTrigger
+  // .refresh()` эту ошибку не лечит — QA-прогон показал тот же свип до и после
+  // refresh, поэтому чинится именно порядком регистрации.
+  registerTailReveals?.()
+
   const refresh = (): void => {
     layoutFlowWire()
     ScrollTrigger.refresh()
@@ -971,6 +1238,7 @@ onBeforeUnmount(() => {
   dayGlowHandle?.dispose()
   dayGlowHandle = null
   matchMediaController?.revert()
+  registerTailReveals = null
   $lenis.destroyLenis(LENIS_ID)
 })
 </script>
@@ -1723,6 +1991,212 @@ onBeforeUnmount(() => {
             <p class="handoff__note" data-handoff-reveal>
               Нативные приложения под iOS и Android пока в разработке — следите за
               обновлениями.
+            </p>
+          </div>
+        </section>
+
+        <!-- Шестая секция — совместная доска. Кадр ниже — настоящий снимок рабочей
+             доски (тот же шелл `.hero-shot`, что у hero): два последовательных
+             кадра одного viewport, перенос этапа «Восстановление» показан
+             кросс-фейдом двух реальных съёмок. Декорация остаётся `aria-hidden`
+             слоем только для курсоров присутствия: внутри по-прежнему нет ни
+             кнопок, ни ссылок, ни hover/focus-состояний. Покоится кадр A с обоими
+             курсорами на местах: без JS и при reduced-motion картина «вдвоём»
+             читается целиком, движение только добавляет перенос узла. -->
+        <section id="collab" class="collab">
+          <div class="shell collab__inner">
+            <div class="collab__intro" data-collab-reveal>
+              <h2 class="collab__title">Общая доска — с друзьями</h2>
+              <p class="collab__lead">
+                Откройте доступ к доске — и ведите цели вместе, каждый со своего
+                устройства.
+              </p>
+            </div>
+
+            <ul class="collab__points">
+              <li
+                v-for="point in collabPoints"
+                :key="point.title"
+                class="collab__point"
+                data-collab-reveal
+              >
+                <h3 class="collab__point-title">{{ point.title }}</h3>
+                <p class="collab__point-text">{{ point.text }}</p>
+              </li>
+            </ul>
+
+            <ul class="collab__roles" data-collab-reveal>
+              <li v-for="role in collabRoles" :key="role" class="collab__role">
+                {{ role }}
+              </li>
+            </ul>
+
+            <div class="hero-shot collab__frame" data-collab-board aria-hidden="true">
+              <span class="collab__shots">
+                <img
+                  class="collab__shot"
+                  src="/images/onboarding/collab-board-a.jpg"
+                  alt="Доска COF Board: два участника перемещают этап «Восстановление»"
+                  width="1440"
+                  height="900"
+                  loading="lazy"
+                  decoding="async"
+                />
+                <img
+                  class="collab__shot collab__shot--carried"
+                  data-collab-shot="b"
+                  src="/images/onboarding/collab-board-b.jpg"
+                  alt=""
+                  aria-hidden="true"
+                  width="1440"
+                  height="900"
+                  loading="lazy"
+                  decoding="async"
+                />
+              </span>
+
+              <span class="collab__presence">
+                <span
+                  class="collab__cursor collab__cursor--owner"
+                  data-collab-cursor="owner"
+                  :style="{ '--presence-color': collabOwner.accentColor }"
+                >
+                  <span class="collab__cursor-pointer" aria-hidden="true">
+                    <svg viewBox="0 0 32 38" xmlns="http://www.w3.org/2000/svg">
+                      <path
+                        d="M5.6 4.8C4.35 3.95 2.8 5 3.1 6.45L7.65 31.9C7.95 33.55 10.1 33.9 10.95 32.45L16.95 23.2C17.55 22.3 18.5 21.8 19.6 21.75L27.65 21.6C29.35 21.55 29.9 19.35 28.5 18.4L5.6 4.8Z"
+                      />
+                    </svg>
+                  </span>
+                  <span class="collab__cursor-label">{{ collabOwner.name }}</span>
+                </span>
+
+                <span
+                  class="collab__cursor collab__cursor--drifter"
+                  data-collab-cursor="drifter"
+                  :style="{ '--presence-color': collabDrifter.accentColor }"
+                >
+                  <span class="collab__cursor-pointer" aria-hidden="true">
+                    <svg viewBox="0 0 32 38" xmlns="http://www.w3.org/2000/svg">
+                      <path
+                        d="M5.6 4.8C4.35 3.95 2.8 5 3.1 6.45L7.65 31.9C7.95 33.55 10.1 33.9 10.95 32.45L16.95 23.2C17.55 22.3 18.5 21.8 19.6 21.75L27.65 21.6C29.35 21.55 29.9 19.35 28.5 18.4L5.6 4.8Z"
+                      />
+                    </svg>
+                  </span>
+                  <span class="collab__cursor-label">{{ collabDrifter.name }}</span>
+                </span>
+              </span>
+            </div>
+
+            <p class="collab__note" data-collab-reveal>
+              Кадр из приложения: этап «Восстановление» перетащили вверх по холсту,
+              связь перерисовалась. Курсоры — демо-участники, на живой доске они
+              выглядят так же.
+            </p>
+          </div>
+        </section>
+
+        <!-- Седьмая секция — полоса поддержки. Один переключатель способа вместо
+             двух колонок с дублирующимися подсказками: опции — radiogroup с
+             roving tabindex (семантика AppSegmentedControl), под ним — только
+             содержимое выбранной половины, без роутинга. Кнопка копирования
+             рендерится только если браузер отдаёт clipboard.writeText; без неё
+             адрес остаётся обычной строкой, которую можно выделить целиком. -->
+        <section id="donate" class="donate">
+          <div class="shell donate__inner">
+            <div class="donate__intro" data-donate-reveal>
+              <h2 class="donate__title">Проект делает один человек</h2>
+              <p class="donate__lead">
+                COF Board придумывает, пишет и поддерживает один разработчик — он же
+                отвечает на письма в поддержке. Если доска помогает, проект можно
+                поддержать.
+              </p>
+            </div>
+
+            <div class="donate__panel" data-donate-reveal>
+              <div class="donate__switch" role="radiogroup" aria-label="Способ поддержки">
+                <span
+                  class="donate__drop"
+                  :class="{ 'is-second': donateMethod === 'usdt' }"
+                  aria-hidden="true"
+                ></span>
+                <button
+                  v-for="method in donateMethods"
+                  :key="method.value"
+                  type="button"
+                  class="donate__radio"
+                  :class="{ 'is-active': donateMethod === method.value }"
+                  role="radio"
+                  :aria-checked="donateMethod === method.value"
+                  :tabindex="donateMethod === method.value ? 0 : -1"
+                  @click="selectDonateMethod(method.value, $event)"
+                  @keydown="onDonateRadioKeydown"
+                >
+                  {{ method.label }}
+                </button>
+              </div>
+
+              <div class="donate__pane">
+                <template v-if="donateMethod === 'cloudtips'">
+                  <AppButton
+                    class="donate__cta"
+                    variant="primary"
+                    size="md"
+                    :href="donateUrl"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label="Поддержать проект на CloudTips — откроется в новой вкладке"
+                  >
+                    <PhHeart :size="16" weight="fill" aria-hidden="true" />
+                    <span>Поддержать</span>
+                  </AppButton>
+                  <p class="donate__hint">
+                    Откроется страница CloudTips — там выбираете сумму и платите
+                    картой или через СБП.
+                  </p>
+                </template>
+
+                <template v-else>
+                  <div class="donate__addr">
+                    <span class="donate__addr-label">Адрес USDT (TRC-20)</span>
+                    <span class="donate__addr-value" :class="{ 'is-selectable': !canCopyAddress }">{{
+                      usdtTrc20Address
+                    }}</span>
+                    <span class="donate__copy-slot">
+                      <AppButton
+                        v-if="canCopyAddress"
+                        class="donate__copy"
+                        variant="secondary"
+                        size="md"
+                        aria-label="Копировать адрес"
+                        @click="copyUsdtAddress"
+                      >
+                        <span class="donate__copy-labels">
+                          <span class="donate__copy-label" :class="{ 'is-off': addressCopied }">
+                            <PhCopy :size="16" aria-hidden="true" />
+                            <span>Копировать адрес</span>
+                          </span>
+                          <span class="donate__copy-label" :class="{ 'is-off': !addressCopied }">
+                            <PhCheck :size="16" aria-hidden="true" />
+                            <span>Адрес скопирован</span>
+                          </span>
+                        </span>
+                      </AppButton>
+                    </span>
+                  </div>
+                  <p class="donate__hint">
+                    Переводите в сети TRC-20: в другой сети USDT не вернуть.
+                  </p>
+                  <p class="donate__status" :class="copyTone" role="status" aria-live="polite">
+                    {{ copyFeedback }}
+                  </p>
+                </template>
+              </div>
+            </div>
+
+            <p class="donate__disclaimer" data-donate-reveal>
+              Донат ничего не открывает: функции и доступ к доскам от него не
+              меняются.
             </p>
           </div>
         </section>
@@ -4343,6 +4817,632 @@ onBeforeUnmount(() => {
 
   .handoff__frame--desk {
     max-inline-size: 620px;
+  }
+}
+
+// ── Шестая секция — «общая доска» ───────────────────────────────────────────────
+// Секция идёт после «хендоффа» и своей высоты на экран не просит: блок живёт по
+// контенту, поэтому полёт карточки привязан к прокрутке страницы, а не к пину.
+.collab {
+  position: relative;
+  display: grid;
+  align-content: center;
+  padding-block: clamp(var(--space-10), 8vw, var(--space-16));
+}
+
+.collab__inner {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-4);
+}
+
+.collab__intro {
+  display: grid;
+  gap: var(--space-3);
+  justify-items: center;
+}
+
+// Заголовок — та же дисплейная шкала, что у «потока» и «правила трёх»: секция
+// стоит в одном ряду с ними.
+.collab__title {
+  margin: 0;
+  max-inline-size: 24ch;
+  color: var(--color-text-primary);
+  font-family: 'Space Grotesk', var(--font-sans);
+  font-size: var(--heading-display);
+  font-weight: var(--weight-bold);
+  letter-spacing: normal;
+  line-height: var(--heading-display-leading);
+  text-align: center;
+  text-transform: uppercase;
+  text-wrap: balance;
+}
+
+.collab__lead {
+  margin: 0;
+  max-inline-size: 52ch;
+  color: var(--color-text-secondary);
+  font-size: var(--text-md);
+  line-height: var(--leading-normal);
+  text-align: center;
+  text-wrap: pretty;
+}
+
+.collab__points {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-4);
+  inline-size: 100%;
+  max-inline-size: 1040px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.collab__point {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+// Пункт — одна строка заголовка: на сжатой колонке он режется, а не переносится.
+.collab__point-title {
+  @include heading-3;
+  @include text-ellipsis;
+  color: var(--color-text-primary);
+}
+
+.collab__point-text {
+  margin: 0;
+  min-width: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--body-size);
+  line-height: var(--body-leading);
+  text-wrap: pretty;
+}
+
+// Чипы ролей — одна строка из четырёх подписей.
+.collab__roles {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.collab__role {
+  @include text-ellipsis;
+  max-inline-size: 100%;
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--ui-border-color);
+  border-radius: var(--radius-full);
+  background: var(--glass-surface);
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-tight);
+}
+
+// Кадр доски — настоящий снимок рабочей доски в той же раме, что и hero:
+// `.hero-shot` (nest-shell 24/8, рамка 1px, поверхность, тень) даёт шелл,
+// свои классы нужны только для второго кадра и слоя присутствия. Доска
+// остаётся декорацией под aria-hidden: кнопок, ссылок и hover/focus-состояний
+// внутри нет, pointer-events сняты. `container-type: inline-size` делает кадр
+// контейнером запросов: слой присутствия измеряется в cqi, то есть долях
+// ширины кадра, — как курсоры живой доски живут внутри transform-панели Vue
+// Flow (`translate(x,y) scale(zoom)`) и масштабируются вместе с холстом.
+.collab__frame {
+  position: relative;
+  container-type: inline-size;
+  inline-size: 100%;
+  max-inline-size: 1040px;
+  pointer-events: none;
+}
+
+// Кадры лежат друг на друге: A задаёт размер блока своими width/height, B —
+// абсолютная накладка. Конечное состояние покоя — кадр A (B выключен), поэтому
+// без JS и при reduced-motion секция выглядит законченной: движение только
+// добавляет перенос узла.
+.collab__shots {
+  position: relative;
+  display: block;
+}
+
+.collab__shots .collab__shot--carried {
+  position: absolute;
+  inset: 0;
+  block-size: 100%;
+  opacity: 0;
+}
+
+// Слой присутствия повторяет поля рамы: inset равен паддингу шелла
+// (--nest-pad из nest-shell), поэтому координаты курсоров — проценты от кадра
+// 1440×900, а не пиксели: кадр масштабируется, курсоры остаются на узлах.
+// Геометрия самих курсоров задана в cqi — долях ширины кадра — но с нижним
+// порогом: max(доля кадра, живой размер presence-слоя). Кадр ограничен 1040 px,
+// поэтому 1cqi здесь ≈ 10,4 «бордовых» пикселя, а на телефоне ≈ 3,4: без порога
+// глиф и подпись сжимались в невидимые точки. Пороги — те же токены, что уже
+// стоят в BoardPresenceLayer: глиф 15×18 → --space-4/--space-5, зазор 4 →
+// --space-1, тень 8/18 → --space-2/--space-5, кегль 12 → --text-xs, паддинги
+// 4/8 → --space-1/--space-2. Живая доска на телефоне показывает курсор 15 px
+// на весь экран — демо держит тот же минимум; на широком кадре величина всё
+// ещё растёт с масштабом доски, когда cqi превышает порог.
+// Своего transform у слоя намеренно нет: translate курсоров принадлежит GSAP.
+.collab__presence {
+  position: absolute;
+  inset: var(--nest-pad);
+  overflow: visible;
+  pointer-events: none;
+}
+
+// Курсоры — дословная копия BoardPresenceLayer: тот же глиф 15×18 бордовых
+// пикселей (max(1.04×1.25cqi кадра, --space-4×--space-5)) с обводкой цветом
+// фона страницы, та же пилюля-подпись на 88% цвета участника, та же тень.
+// Имена и цвета приходят из DEMO_COLLABORATORS (utils/demoSeed.ts).
+.collab__cursor {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: max(0.28cqi, var(--space-1));
+  will-change: transform;
+  filter: drop-shadow(0 max(0.56cqi, var(--space-2)) max(1.25cqi, var(--space-5))
+      rgba(0, 0, 0, 0.2));
+}
+
+// Покой владельца узла — центр прямоугольника «Восстановления» в кадре A:
+// ((1041+82)/1440, (724+39)/900). GSAP двигает только translate от этой точки.
+.collab__cursor--owner {
+  inset-inline-start: 77.9%;
+  inset-block-start: 84.8%;
+}
+
+// Второй участник покоится над веткой «Продуктовый план» ≈ (720, 620).
+.collab__cursor--drifter {
+  inset-inline-start: 50%;
+  inset-block-start: 68.9%;
+}
+
+.collab__cursor-pointer {
+  display: block;
+  inline-size: max(1.04cqi, var(--space-4));
+  block-size: max(1.25cqi, var(--space-5));
+
+  svg {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    overflow: visible;
+  }
+
+  path {
+    fill: var(--presence-color, var(--color-accent));
+    stroke: var(--color-bg);
+    stroke-linejoin: round;
+    stroke-linecap: round;
+    stroke-width: 2.4;
+  }
+}
+
+// Подпись — цвет участника 88% сдомнённый чёрным, текст — фон страницы:
+// ровно так же, как на живой доске (BoardPresenceLayer), только в масштабе
+// кадра с тем же порогом: кегль 12 бордовых px — max(0.83cqi, --text-xs),
+// паддинги 4/8 — max(0.28/0.56cqi, --space-1/--space-2), отступ 8 — --space-2,
+// потолок ширины 120 px живого слоя закрыт порогом --space-16 (64 px): имена
+// демо («Алекс», «Ким») влезают целиком, ellipsis остаётся на длинных именах.
+.collab__cursor-label {
+  max-inline-size: max(8.33cqi, var(--space-16));
+  margin-inline-start: max(0.56cqi, var(--space-2));
+  padding: max(0.28cqi, var(--space-1)) max(0.56cqi, var(--space-2));
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--presence-color, var(--color-accent)) 88%, #000);
+  color: var(--color-bg);
+  font-size: max(0.83cqi, var(--text-xs));
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-tight);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.collab__note {
+  margin: 0;
+  max-inline-size: 52ch;
+  color: var(--dim);
+  font-size: var(--text-xs);
+  line-height: var(--leading-tight);
+  text-align: center;
+  text-wrap: pretty;
+}
+
+// Телефон: одна колонка пунктов; движение отключено, курсоры стоят на местах.
+@include mobile {
+  .collab__points {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-3);
+  }
+
+  // Курсоры держат живой размер presence-слоя (порог max() выше, чем
+  // cqi узкого кадра), поэтому под покойной точкой владельца — узел нижнего
+  // ряда «Восстановление» на 84,8% — пилюле не остаётся места до нижней кромки
+  // рамки. Подпись разворачивается вверх: кончик стрелки стоит ровно на узле,
+  // низ пилюли — у точки покоя (без зазора: с зазором --space-1 верхний край
+  // пилюли залезал на границу узла «Сон» над рядом), а центр — на кончике, так
+  // что перекрыт ровно один узел. Подпись второго участника («Продуктовый
+  // план», 50%/68,9%) ложится вниз в межстрочный зазор и с владельцем не
+  // сталкивается. Движения на этой ширине нет — курсоры стоят на местах.
+  .collab__cursor--owner .collab__cursor-label {
+    position: absolute;
+    inset-block-end: 100%;
+    inset-inline-start: 0;
+    margin-inline-start: 0;
+    transform: translateX(-50%);
+  }
+}
+
+// ── Седьмая секция — полоса поддержки ──────────────────────────────────────────
+// Компактный блок, не display-секция: `min-block-size: 100svh` ей не задаётся,
+// заголовок — в шкале `heading-3`, но кеглем `--text-lg`, как у соседних
+// немногословных блоков.
+.donate {
+  display: grid;
+  align-content: center;
+  padding-block: clamp(var(--space-10), 8vw, var(--space-16));
+}
+
+.donate__inner {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-4);
+}
+
+.donate__intro {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: center;
+  max-inline-size: 62ch;
+  text-align: center;
+}
+
+.donate__title {
+  @include text-ellipsis;
+  margin: 0;
+  max-inline-size: 100%;
+  color: var(--color-text-primary);
+  font-size: var(--text-lg);
+  font-weight: var(--heading-3-weight);
+  line-height: var(--heading-3-leading);
+  letter-spacing: var(--heading-3-tracking);
+}
+
+.donate__lead {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--body-size);
+  line-height: var(--body-leading);
+  text-wrap: pretty;
+}
+
+// Панель — одна колонка: трек-переключатель сверху, под ним только содержимое
+// выбранного способа. Неоновые hex (#2563EB, #7aa2ff) — буквальные значения
+// подсветки героя из composables/useHeroGlow.ts и utils/accentColors.ts,
+// введённые как прецедент, а не новые цвета: `--color-accent` в этой теме серая
+// и не светится, поэтому glow собирается через color-mix именно от них.
+.donate__panel {
+  @include glass;
+  @include nest-shell(var(--radius-lg), var(--space-4));
+  display: grid;
+  justify-items: center;
+  gap: var(--space-4);
+  inline-size: 100%;
+  max-inline-size: 560px;
+}
+
+// Трек: `glass` + nest-shell по радиусу-пилюле. overflow: hidden из миксина
+// держит каплю внутри дорожки на любом ease. Между колонками нет gap —
+// translateX(100%) у капли смещает ровно на одну колонку.
+.donate__switch {
+  @include glass;
+  @include nest-shell(var(--radius-full), var(--space-1));
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  inline-size: min(100%, 420px);
+}
+
+// Абсолютный процент резолвится по padding-box трека, поэтому ширина капли —
+// половина минус пад, а стартовый сдвиг — тот же пад: капля встаёт ровно на
+// первую колонку.
+.donate__drop {
+  @include nest-item;
+  box-sizing: border-box;
+  position: absolute;
+  z-index: 0;
+  inset-block: var(--nest-pad);
+  inset-inline-start: var(--nest-pad);
+  inline-size: calc(50% - var(--nest-pad));
+  background: color-mix(in srgb, var(--color-surface-3) 82%, transparent);
+  border: 1px solid color-mix(in srgb, #7aa2ff 42%, transparent);
+  // Внешний неон + внутренний спекулярный блик: тени px-геометрия, не паддинги.
+  box-shadow:
+    0 4px 16px color-mix(in srgb, #2563EB 30%, transparent),
+    inset 0 1px 0 color-mix(in srgb, #7aa2ff 55%, transparent);
+  pointer-events: none;
+  will-change: transform;
+  transition: transform var(--duration-emphasized) var(--ease-emphasized);
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: linear-gradient(
+      to bottom,
+      color-mix(in srgb, #7aa2ff 26%, transparent),
+      transparent 55%
+    );
+    pointer-events: none;
+  }
+
+  &.is-second {
+    transform: translateX(100%);
+  }
+}
+
+// Светлая тема: поверх белого свечение не читается glow-ом, поэтому та же
+// палитра разворачивается инверсно — неон становится цветной кромкой и
+// цветной же тенью, а блик остаётся белёсым внутренним срезом стекла. Те же
+// color-mix от #2563EB/#7aa2ff, только другие проценты.
+.light-theme {
+  .donate__switch {
+    // Трек на белой странице: glass с rgba(0,0,0,.12) почти невидим —
+    // добавляем мягкую тень из общей шкалы, как делает island-shell.
+    box-shadow: var(--shadow-xs);
+  }
+
+  .donate__drop {
+    background: color-mix(in srgb, #7aa2ff 18%, var(--color-surface-1));
+    border: 1px solid color-mix(in srgb, #2563EB 55%, transparent);
+    box-shadow:
+      0 4px 14px color-mix(in srgb, #2563EB 26%, transparent),
+      inset 0 1px 0 color-mix(in srgb, var(--color-surface-1) 85%, transparent);
+
+    &::after {
+      background: linear-gradient(
+        to bottom,
+        color-mix(in srgb, #2563EB 16%, transparent),
+        transparent 55%
+      );
+    }
+  }
+
+  // То же кольцо, что в тёмной теме, но гуще: 55% синего на белом слишком
+  // бледен для индикатора фокуса.
+  .donate__radio:focus-visible {
+    outline: 2px solid color-mix(in srgb, #2563EB 78%, transparent);
+  }
+}
+
+.donate__radio {
+  @include nest-item;
+  @include text-ellipsis;
+  position: relative;
+  z-index: 1;
+  display: block;
+  min-width: 0;
+  min-block-size: var(--touch-target);
+  padding-inline: var(--space-2);
+  border: 0;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-family: inherit;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+  cursor: pointer;
+  appearance: none;
+  transition: color var(--duration-fast) var(--ease-standard);
+
+  &.is-active {
+    color: var(--color-text-primary);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    &:hover:not(.is-active) {
+      color: var(--color-text-primary);
+    }
+  }
+
+  // Фокус-индикатор — неоновая кромка того же геройского прецедента: на сером
+  // --color-accent фокус в тёмной теме был бы невидим.
+  &:focus-visible {
+    outline: 2px solid color-mix(in srgb, #2563EB 55%, transparent);
+    outline-offset: 1px;
+  }
+}
+
+// Под треком живёт только одна половина; смена опции не трогает соседние блоки.
+.donate__pane {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-3);
+  inline-size: 100%;
+  min-width: 0;
+}
+
+.donate__hint {
+  margin: 0;
+  min-width: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--body-size);
+  line-height: var(--body-leading);
+  text-wrap: pretty;
+}
+
+.donate__addr {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  justify-items: center;
+  min-width: 0;
+  inline-size: 100%;
+}
+
+.donate__addr-label {
+  @include text-ellipsis;
+  margin: 0;
+  max-inline-size: 100%;
+  color: var(--color-text-secondary);
+  font-size: var(--caption-size);
+  line-height: var(--caption-leading);
+  font-weight: var(--weight-medium);
+}
+
+// Адрес — обычный текст, поэтому переносится целиком, а не режется.
+.donate__addr-value {
+  margin: 0;
+  max-inline-size: 100%;
+  color: var(--color-text-primary);
+  font-size: var(--text-sm);
+  line-height: var(--leading-tight);
+  overflow-wrap: anywhere;
+}
+
+// Без доступа к clipboard кнопка не рендерится вовсе, и адрес остаётся строкой,
+// которую можно выделить целиком.
+.donate__addr-value.is-selectable {
+  user-select: all;
+  cursor: text;
+}
+
+// Ячейка под контрол зарезервирована заранее: флаг доступности буфера
+// появляется на mount, и без резерва строка адресата подпрыгнула бы.
+.donate__copy-slot {
+  display: grid;
+  justify-items: center;
+  align-items: center;
+  min-block-size: var(--control-height-md);
+}
+
+// Обе подписи лежат в одну ячейку: ширина кнопки равна более длинной строке и
+// при смене «Копировать адрес» → «Адрес скопирован» не прыгает. Скрытая —
+// через `visibility`, а не `display`, иначе ячейка перестала бы её мерить.
+.donate__copy-labels {
+  display: grid;
+}
+
+.donate__copy-label {
+  grid-area: 1 / 1;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+
+  &.is-off {
+    visibility: hidden;
+  }
+}
+
+// Строка подтверждения объявлена заранее: у неё есть резерв высоты, поэтому
+// появление текста не сдвигает дисклеймер.
+.donate__status {
+  @include text-ellipsis;
+  margin: 0;
+  inline-size: 100%;
+  justify-self: stretch;
+  max-inline-size: 100%;
+  min-block-size: var(--space-5);
+  color: var(--color-text-secondary);
+  font-size: var(--caption-size);
+  line-height: var(--caption-leading);
+  text-align: center;
+
+  &.is-success {
+    color: var(--color-success);
+  }
+
+  &.is-error {
+    color: var(--color-error);
+  }
+}
+
+.donate__disclaimer {
+  margin: 0;
+  max-inline-size: 62ch;
+  color: var(--dim);
+  font-size: var(--text-xs);
+  line-height: var(--leading-tight);
+  text-align: center;
+  text-wrap: pretty;
+}
+
+// 768+: адрес и кнопка — одна строка: подпись над адресом слева, сама строка
+// «адрес — кнопка» (адрес растягивает первую колонку, кнопка прижата к правому
+// краю). Капля, хинт и статус идут под ними без резерва лишней высоты.
+@include desktop {
+  .donate__addr {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    justify-items: start;
+    text-align: start;
+  }
+
+  .donate__addr-label {
+    grid-column: 1;
+    grid-row: 1;
+    justify-self: start;
+  }
+
+  // На широкой ширине адрес — одна строка с усечением: он целиком остаётся в
+  // буфере после копирования, а обрезанный хвост не должен расталкивать
+  // кнопку на правый край.
+  .donate__addr-value {
+    @include text-ellipsis;
+
+    grid-column: 1;
+    grid-row: 2;
+    min-width: 0;
+    max-inline-size: 100%;
+    justify-self: start;
+    text-align: start;
+  }
+
+  .donate__copy-slot {
+    grid-column: 2;
+    grid-row: 2;
+    justify-self: end;
+  }
+}
+
+// Телефон: контролы на всю ширину (44 px AppButton поднимает сам), адрес
+// переносится.
+@include mobile {
+  .donate__inner {
+    justify-items: stretch;
+  }
+
+  .donate__intro,
+  .donate__disclaimer {
+    inline-size: 100%;
+  }
+
+  .donate__cta,
+  .donate__copy,
+  .donate__copy-slot {
+    inline-size: 100%;
+    justify-self: stretch;
+  }
+}
+
+// Reduced motion: капля перестаёт перетекать — переключение становится мгновенным.
+// Неоновая кромка и блик остаются: это статические стили, не движение.
+@media (prefers-reduced-motion: reduce) {
+  .donate__drop,
+  .donate__radio {
+    transition: none;
   }
 }
 </style>
