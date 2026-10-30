@@ -109,6 +109,7 @@ useSeoMeta({
   description:
     'Путь Core of Life: доски, привычки, фокус, аналитика, облако и совместная работа.',
   robots: 'index, follow',
+  ogUrl: 'https://cof-board.com/roadmap',
 })
 
 const mapRef = ref<HTMLElement | null>(null)

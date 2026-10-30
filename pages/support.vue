@@ -30,5 +30,6 @@ useSeoMeta({
   title: 'Поддержка',
   description: 'Помощь с Core of Life, аккаунтом и запросами по данным.',
   robots: 'index, follow',
+  ogUrl: 'https://cof-board.com/support',
 })
 </script>

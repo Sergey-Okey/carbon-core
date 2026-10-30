@@ -77,6 +77,7 @@ export default defineNuxtConfig({
   },
   routeRules: {
     '/**': {
+      ssr: false,
       headers: {
         [cspHeader]: cspPolicy,
       },
@@ -92,6 +93,14 @@ export default defineNuxtConfig({
         'cache-control': 'public, max-age=86400',
       },
     },
+    // Публичные страницы рендерятся на сервере и забираются в статик при
+    // сборке: краулер видит текст и мета, а не пустой SPA-шелл. Приложение
+    // (`/`) остаётся клиентским — там localStorage, доска и синхронизация.
+    '/onboarding': { ssr: true, prerender: true },
+    '/roadmap': { ssr: true, prerender: true },
+    '/support': { ssr: true, prerender: true },
+    '/privacy': { ssr: true, prerender: true },
+    '/terms': { ssr: true, prerender: true },
   },
   vite: {
     
@@ -121,13 +130,19 @@ export default defineNuxtConfig({
     },
   },
   typescript: { strict: true, typeCheck: false },
-  ssr: false,
+  // Глобальный флаг включает SSR-рендерер в сборке; режим конкретной страницы
+  // задаёт `routeRules` ниже. Без этого `ssr: false` пререндер отдаёт пустой
+  // `<div id="__nuxt">`, и краулер не видит ни текста, ни меты страницы.
+  ssr: true,
   spaLoadingTemplate: true,
   app: {
     head: {
       htmlAttrs: { lang: 'ru' },
-      title: 'Core of Life',
-      titleTemplate: '%s · COF',
+      // Фолбэк для маршрутов без собственного title (`/`, errordocs).
+      // Функция-шаблон здесь невозможна: `app.head` сериализуется в конфиг,
+      // а `titleTemplate`-функцию Nuxt принимает только из `useHead` —
+      // она в app.vue, иначе бренд дублировался бы в заголовках страниц.
+      title: 'COF Board — цели, задачи, привычки и фокус',
       meta: [
         { charset: 'utf-8' },
         {
@@ -137,11 +152,21 @@ export default defineNuxtConfig({
         {
           name: 'description',
           content:
-            'Core of Life помогает управлять задачами, привычками, целями и фокусом.',
+            'COF Board помогает управлять задачами, привычками, целями и фокусом.',
         },
         { property: 'og:type', content: 'website' },
-        { property: 'og:site_name', content: 'Core of Life' },
-        { name: 'twitter:card', content: 'summary' },
+        { property: 'og:site_name', content: 'COF Board' },
+        { property: 'og:locale', content: 'ru_RU' },
+        { property: 'og:url', content: 'https://cof-board.com/' },
+        { property: 'og:image', content: 'https://cof-board.com/images/og/cof-board-1200x630.jpg' },
+        { property: 'og:image:width', content: '1200' },
+        { property: 'og:image:height', content: '630' },
+        {
+          property: 'og:image:alt',
+          content: 'Доска целей COF Board: ветки, этапы и задачи на одном экране',
+        },
+        { name: 'twitter:card', content: 'summary_large_image' },
+        { name: 'twitter:image', content: 'https://cof-board.com/images/og/cof-board-1200x630.jpg' },
         { name: 'theme-color', content: '#121212' },
       ],
       link: [

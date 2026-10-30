@@ -502,6 +502,7 @@ useSeoMeta({
   description:
     'Публичная оферта Core of Life, правила оплаты подписки, условия возврата, безопасность аккаунта и обработка данных пользователя.',
   robots: 'index, follow',
+  ogUrl: 'https://cof-board.com/terms',
 })
 
 const activeTab = ref<'terms' | 'offer' | 'refund'>('terms')

@@ -1,4 +1,13 @@
 User-agent: *
 Allow: /
 
+# Служебные маршруты: приложение, аккаунт и внутренние экраны ошибок
+# в поиске не нужны. Публичные страницы остаются открытыми.
+Disallow: /api/
+Disallow: /profile
+Disallow: /auth
+Disallow: /register
+Disallow: /gallery
+Disallow: /errordocs/
+
 Sitemap: https://cof-board.com/sitemap.xml

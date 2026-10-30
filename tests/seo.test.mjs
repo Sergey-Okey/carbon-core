@@ -18,7 +18,7 @@ const INDEXABLE_PAGES = {
     path: '/onboarding',
     title: 'COF Board — цели и задачи с ИИ-агентом',
     description:
-      'Опишите желание словами — COF Board соберёт цель, этапы и задачи по 10–15 минут. Доска, привычки, фокус и аналитика. Демо без регистрации.',
+      'Опишите желание словами — COF Board соберёт цель, этапы и задачи. Доска, привычки, фокус и аналитика. Демо без регистрации.',
   },
   'pages/privacy.vue': {
     path: '/privacy',
@@ -74,8 +74,29 @@ test('robots.txt allows crawling and points to the production sitemap', async ()
   assert.match(robots, /User-agent:\s*\*/)
   assert.match(robots, /Allow:\s*\//)
   assert.match(robots, new RegExp(`Sitemap:\\s*${escapeRegExp(`${SITE}/sitemap.xml`)}`))
-  assert.doesNotMatch(robots, /Disallow:\s*\//)
+  // Запрет «на весь сайт» ломает индексацию вместе с лендингом.
+  assert.equal(/^Disallow:\s*\/\s*$/m.test(robots), false)
   assert.doesNotMatch(robots, /localhost|127\.0\.0\.1/)
+  assert.doesNotMatch(robots, /^Host:/im)
+})
+
+test('robots.txt closes service routes but keeps every indexable page open', async () => {
+  const robots = await read('public/robots.txt')
+  for (const closed of ['/api/', '/profile', '/auth', '/register', '/gallery', '/errordocs/']) {
+    assert.match(
+      robots,
+      new RegExp(`^Disallow:\\s*${escapeRegExp(closed)}\\s*$`, 'm'),
+      `${closed} must be disallowed`
+    )
+  }
+
+  for (const page of Object.values(INDEXABLE_PAGES)) {
+    assert.equal(
+      robots.includes(`Disallow: ${page.path}`),
+      false,
+      `${page.path} must stay crawlable`
+    )
+  }
 })
 
 test('sitemap lists only HTTPS indexable marketing and trust URLs', async () => {
@@ -91,6 +112,15 @@ test('sitemap lists only HTTPS indexable marketing and trust URLs', async () => 
 
   assert.deepEqual(locs, expected)
 
+  // lastmod берут из `git log -1 --format=%ad -- pages/<страница>`: дата должна
+  // существовать и быть в формате ISO, иначе валидатор sitemap её отбросит.
+  const lastmods = [...sitemap.matchAll(/<lastmod>([^<]+)<\/lastmod>/g)].map((m) => m[1])
+  assert.equal(lastmods.length, locs.length)
+  for (const stamp of lastmods) {
+    assert.match(stamp, /^\d{4}-\d{2}-\d{2}$/)
+    assert.equal(Number.isNaN(Date.parse(stamp)), false, `${stamp} is not a date`)
+  }
+
   for (const banned of [`${SITE}/`, `${SITE}/auth`, `${SITE}/register`, `${SITE}/profile`]) {
     assert.equal(locs.includes(banned), false, `${banned} must stay out of sitemap`)
   }
@@ -105,7 +135,7 @@ test('favicon, apple-ready icons, and PWA manifest assets exist and are wired', 
   assert.match(favicon, /^<svg[\s>]/i)
 
   const manifest = JSON.parse(await read('public/site.webmanifest'))
-  assert.equal(manifest.name, 'Core of Life')
+  assert.equal(manifest.name, 'COF Board')
   assert.equal(manifest.short_name, 'COF')
   assert.equal(manifest.start_url, '/')
   assert.equal(manifest.display, 'standalone')
@@ -123,15 +153,101 @@ test('favicon, apple-ready icons, and PWA manifest assets exist and are wired', 
 test('nuxt app.head sets Russian lang, titles, description, social cards, and theme', async () => {
   const config = await read('nuxt.config.ts')
   assert.match(config, /htmlAttrs:\s*\{\s*lang:\s*'ru'\s*\}/)
-  assert.match(config, /title:\s*'Core of Life'/)
-  assert.match(config, /titleTemplate:\s*'%s · COF'/)
+  assert.match(config, /title:\s*'COF Board — цели, задачи, привычки и фокус'/)
   assert.match(config, /charset:\s*'utf-8'/)
   assert.match(config, /viewport-fit=cover/)
-  assert.match(config, /Core of Life помогает управлять задачами/)
+  assert.match(config, /COF Board помогает управлять задачами/)
   assert.match(config, /property: 'og:type',\s*content: 'website'/)
-  assert.match(config, /property: 'og:site_name',\s*content: 'Core of Life'/)
-  assert.match(config, /name: 'twitter:card',\s*content: 'summary'/)
+  assert.match(config, /property: 'og:site_name',\s*content: 'COF Board'/)
+  assert.match(config, /property: 'og:locale',\s*content: 'ru_RU'/)
+  assert.match(config, /property: 'og:url',\s*content: 'https:\/\/cof-board\.com\/'/)
+  assert.match(
+    config,
+    /property: 'og:image',\s*content: 'https:\/\/cof-board\.com\/images\/og\/cof-board-1200x630\.jpg'/
+  )
+  assert.match(config, /property: 'og:image:width',\s*content: '1200'/)
+  assert.match(config, /property: 'og:image:height',\s*content: '630'/)
+  assert.match(config, /property: 'og:image:alt'/)
+  assert.match(config, /name: 'twitter:card',\s*content: 'summary_large_image'/)
+  assert.match(
+    config,
+    /name: 'twitter:image',\s*content: 'https:\/\/cof-board\.com\/images\/og\/cof-board-1200x630\.jpg'/
+  )
   assert.match(config, /name: 'theme-color',\s*content: '#121212'/)
+})
+
+test('app.vue never doubles the brand in a page title', async () => {
+  const app = await read('app.vue')
+  const config = await read('nuxt.config.ts')
+  // Шаблон дописывает бренд только там, где его ещё нет.
+  assert.match(app, /useHead\(\{\s*titleTemplate:\s*\(title\)\s*=>/)
+  assert.match(app, /\/cof board\|core of life\/i\.test\(title\)/)
+  assert.doesNotMatch(config, /^\s*titleTemplate:/m)
+})
+
+test('public pages render exactly one brand in the title', async () => {
+  // То, что увидит краулер: title страницы плюс шаблон из app.vue, который
+  // дописывает бренд только когда в заголовке его ещё нет.
+  const withBrand = (title) =>
+    /cof board|core of life/i.test(title) ? title : `${title} · COF Board`
+
+  for (const [file, meta] of Object.entries(INDEXABLE_PAGES)) {
+    const source = await read(file)
+    const [, title] = source.match(/title:\s*'([^']+)'/) ?? []
+    assert.ok(title, `${file} must declare a title`)
+
+    const rendered = withBrand(title)
+    const brandHits = (rendered.match(/cof board|core of life/gi) ?? []).length
+    assert.equal(brandHits, 1, `${file} renders "${rendered}" with ${brandHits} brands`)
+    assert.equal(/\bCOF\b.*\bCOF\b/i.test(rendered), false, `${file} doubles the brand`)
+    assert.equal(meta.title, title, `${file} title drifted from the contract`)
+  }
+})
+
+test('the five public routes are SSR-rendered and prerendered, the app stays SPA', async () => {
+  const config = await read('nuxt.config.ts')
+  // Глобальный ssr:true включает SSR-рендерер в сборке; режим маршрута даёт
+  // routeRules. Без этого пререндер возвращает пустой <div id="__nuxt">.
+  assert.match(config, /^\s*ssr:\s*true,\s*$/m)
+  assert.match(config, /'\/\*\*':\s*\{\s*ssr:\s*false,/)
+
+  for (const route of ['/onboarding', '/roadmap', '/support', '/privacy', '/terms']) {
+    assert.match(
+      config,
+      new RegExp(`'${escapeRegExp(route)}':\\s*\\{\\s*ssr:\\s*true,\\s*prerender:\\s*true\\s*\\}`),
+      `${route} must be ssr + prerender`
+    )
+  }
+
+  // Приложение под SSR сломается: оно живёт на localStorage и persisted-Pinia.
+  for (const route of ['/profile', '/gallery', '/auth', '/register']) {
+    assert.equal(config.includes(`'${route}': { ssr: true`), false, `${route} must stay SPA`)
+  }
+})
+
+test('og:image exists on disk and is a 1200x630 JPEG', async () => {
+  const file = join(root, 'public/images/og/cof-board-1200x630.jpg')
+  const bytes = await readFile(file)
+  assert.ok(bytes.length < 300 * 1024, `og:image weighs ${bytes.length} bytes`)
+  assert.equal(bytes[0], 0xff)
+  assert.equal(bytes[1], 0xd8)
+
+  let offset = 2
+  while (offset < bytes.length) {
+    if (bytes[offset] !== 0xff) break
+    const marker = bytes[offset + 1]
+    const size = (bytes[offset + 2] << 8) | bytes[offset + 3]
+    // SOF0/SOF2 несут высоту и ширину кадра.
+    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+      const height = (bytes[offset + 5] << 8) | bytes[offset + 6]
+      const width = (bytes[offset + 7] << 8) | bytes[offset + 8]
+      assert.equal(width, 1200)
+      assert.equal(height, 630)
+      return
+    }
+    offset += 2 + size
+  }
+  assert.fail('og:image has no JPEG start-of-frame marker')
 })
 
 test('indexable public pages declare title, description, and index,follow', async () => {
@@ -145,6 +261,12 @@ test('indexable public pages declare title, description, and index,follow', asyn
     )
     assert.match(source, new RegExp(escapeRegExp(meta.description)), `${file} description`)
     assert.match(source, /robots:\s*'index, follow'/, `${file} robots`)
+    // Каждая индексируемая страница ссылается на себя как на канонический OG-URL.
+    assert.match(
+      source,
+      new RegExp(`ogUrl:\\s*'${escapeRegExp(`${SITE}${meta.path}`)}'`),
+      `${file} ogUrl`
+    )
   }
 })
 
@@ -167,7 +289,8 @@ test('onboarding ships Open Graph tags and SoftwareApplication JSON-LD', async (
   assert.match(onboarding, /ogTitle:\s*'COF Board — от желания до плана за один разговор'/)
   assert.match(onboarding, /ogDescription:/)
   assert.match(onboarding, /ogType:\s*'website'/)
-  assert.match(onboarding, /twitterCard:\s*'summary'/)
+  assert.match(onboarding, /twitterCard:\s*'summary_large_image'/)
+  assert.match(onboarding, /ogUrl:\s*'https:\/\/cof-board\.com\/onboarding'/)
   assert.match(onboarding, /type:\s*'application\/ld\+json'/)
   assert.match(onboarding, /SoftwareApplication/)
   assert.match(onboarding, /ProductivityApplication/)

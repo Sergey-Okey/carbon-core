@@ -28,6 +28,18 @@ import {
 
 const fatalError = useError()
 
+// Страницы лендинга уже носят бренд в своём title, поэтому шаблон дописывает
+// «COF Board» только там, где его нет: иначе получалось
+// «COF Board — цели и задачи · COF Board». Функцию нельзя положить в
+// `app.head` nuxt.config — тот сериализуется.
+useHead({
+  titleTemplate: (title) => {
+    const fallback = 'COF Board — цели, задачи, привычки и фокус'
+    if (!title) return fallback
+    return /cof board|core of life/i.test(title) ? title : `${title} · COF Board`
+  },
+})
+
 const tasksStore = useTasksStore();
 const settingsStore = useSettingsStore();
 const userStore = useUserStore();

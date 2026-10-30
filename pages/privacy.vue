@@ -38,5 +38,6 @@ useSeoMeta({
   title: 'Политика конфиденциальности',
   description: 'Обработка, хранение, экспорт и удаление данных в Core of Life.',
   robots: 'index, follow',
+  ogUrl: 'https://cof-board.com/privacy',
 })
 </script>

@@ -3,7 +3,7 @@
 // не рантайм: решение зафиксировано в разметке/скрипте/стилях, и тест должен
 // упасть, если кто-то вернёт в секции цену, подписку, «ранний доступ», живые
 // контролы внутри декоративной доски, CSS-нарисованную мини-доску вместо
-// реальных кадров или сломает семантику radiogroup в переключателе доната.
+// реальных кадров, усечёт крипто-адрес или подменит реквизиты доната.
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
@@ -51,17 +51,18 @@ const template = onboarding.slice(templateStart, onboarding.lastIndexOf('</templ
 assert.ok(templateStart > 0 && template.length > 0, 'нет блока <template>')
 const script = between(onboarding, '<script setup lang="ts">', '</script>', 'script')
 const newStyles = between(onboarding, '\n.collab {', '</style>', 'стили новых секций')
-// Стили #collab — отдельный регион: запрет hover/focus/pointer действует только
-// на декорацию доски, в #donate переключатель обязан их иметь.
-const collabStyles = between(
-  onboarding,
-  '\n.collab {',
-  '// ── Седьмая секция — полоса поддержки',
-  'стили #collab'
-)
+// Регионы берём по разделителям «// ── », а не по точному тексту комментария:
+// редакция формулировок в комментариях не должна ронять контракт. Запрет
+// hover/focus/pointer действует только на декорацию доски — в #donate живут
+// интерактивные контролы, им focus-состояния обязательны.
+const collabStylesStart = onboarding.indexOf('\n.collab {')
+assert.notEqual(collabStylesStart, -1, 'маркер начала не найден: стили #collab (\n.collab {)')
+const donateStylesStart = onboarding.indexOf('\n// ── ', collabStylesStart)
+assert.notEqual(donateStylesStart, -1, 'между стилями #collab и #donate нет разделителя секции')
+const collabStyles = onboarding.slice(collabStylesStart, donateStylesStart)
 const donateStyles = between(
   onboarding,
-  '// ── Седьмая секция — полоса поддержки',
+  '\n.donate {',
   '</style>',
   'стили #donate'
 )
@@ -100,6 +101,10 @@ function divSubtree(source, needle, label) {
   }
   assert.fail(`${label}: не удалось найти закрывающий </div>`)
 }
+
+// Тексты для сверки: исходник перенесён на строки вёрстки, поэтому регэксп по
+// копии пишется по «свёрнутому» варианту, где любой whitespace — один пробел.
+const oneLine = (source) => source.replace(/\s+/g, ' ')
 
 /**
  * Все блоки `scrollTrigger: { ... }` в исходнике — со съёмом вложенных фигурных
@@ -186,7 +191,7 @@ test('секции используют маркеры раскрытия, ож�
   assert.match(donateMarkup, /data-donate-reveal/)
   // Ни один reveal-маркер не должен остаться без анимации и наоборот.
   const revealCount = (collabMarkup.match(/data-collab-reveal/g) ?? []).length
-  assert.ok(revealCount >= 4, `в #collab должно быть несколько reveal-узлов, найдено ${revealCount}`)
+  assert.ok(revealCount >= 3, `в #collab должно быть несколько reveal-узлов, найдено ${revealCount}`)
   assert.equal(
     (script.match(/\[data-collab-reveal\]/g) ?? []).length > 0,
     true,
@@ -290,10 +295,10 @@ test('кадр доски объявлен декорацией и не соде
   assert.doesNotMatch(boardSubtree, /href=|@click|tabindex|role="button"/,
     'внутри декоративной доски не должно интерактивных атрибутов')
   // Второго описания при одном кадре быть не должно: дубль .collab__board-desc
-  // удалён из разметки и стилей — единственная подпись под кадром это
-  // .collab__note, она же остаётся видимым текстом для скринридера.
+  // удалён из разметки и стилей. Подписи под кадром тоже больше нет — экран
+  // секции читают по заголовку и пунктам, кадр остаётся декорацией.
   assert.doesNotMatch(collabMarkup, /collab__board-desc/,
-    'дубль описания доски запрещён: подпись под кадром одна')
+    'дубль описания доски запрещён')
   assert.doesNotMatch(collabStyles, /\.collab__board-desc/,
     'стили удалённого дубля описания не должны возвращаться')
 })
@@ -353,7 +358,7 @@ test('курсоры лендинга — дословная копия presence
   // .presence-cursor__pointer. С оговоркой на размер: на лендинге глиф живёт в
   // долях ширины кадра (cqi), как в transform-панели Vue Flow, где курсор
   // режется тем же scale, что и холст: 15/1440→1.04cqi, 18/1440→1.25cqi. Но
-  // кадр ограничен 1040 px, и на узких экранах cqi не доживает даже до
+  // кадр ограничен 1280 px, и на узких экранах cqi не доживает даже до
   // половины живого размера — поэтому у каждой величины нижний порог max():
   // token-эквивалент живого слоя (15×18 → --space-4/--space-5). Пороги обязаны
   // оставаться токенами — px-директ запрещён и здесь.
@@ -407,7 +412,7 @@ test('курсоры лендинга — дословная копия presence
 })
 
 test('покои курсоров и кадров заданы в CSS, координаты — долями кадра', () => {
-  // Конечное состояние покоя = кадр A: B выключенopacity 0 статически, без JS
+  // Конечное состояние покоя = кадр A: B выключен (opacity 0) статически, без JS
   // секция выглядит законченной.
   const carried = rule(collabStyles, '.collab__shots .collab__shot--carried', 'накладка B')
   assert.match(carried, /opacity:\s*0/, 'кадр B в покое выключен — иначе доска «переехала» без анимации')
@@ -438,27 +443,94 @@ test('покои курсоров и кадров заданы в CSS, коор�
   assert.match(owner, /inset-block-start:\s*84\.8%/ , 'покой владельца привязан к узлу в бордовых долях')
 })
 
-test('подпись под доской — утверждённый текст, без TODO и без дубля', () => {
-  const note = openingTag(collabMarkup, '<p class="collab__note"', 'подпись под кадром')
-  assert.match(note, /data-collab-reveal/, 'подпись остаётся узлом reveal-анимации')
-  assert.match(collabMarkup, /Кадр из приложения: этап «Восстановление» перетащили вверх по холсту,[\s\S]*?связь перерисовалась\. Курсоры — демо-участники, на живой доске они[\s\S]*?выглядят так же\./,
-    'подпись обязана стоять дословно по согласованной формулировке')
+test('подписей под кадром нет: экран секции читают по заголовку и пунктам', () => {
+  assert.doesNotMatch(collabMarkup, /collab__note/,
+    'подпись под кадром убрана по решению редакции и не должна возвращаться')
+  assert.doesNotMatch(collabStyles, /\.collab__note/,
+    'стили убранной подписи не должны возвращаться')
+  assert.doesNotMatch(collabMarkup, /Кадр из приложения/,
+    'съёмочная подпись под кадром запрещена')
+  assert.doesNotMatch(collabMarkup, /Курсоры — демо-участники/,
+    'отчёт о съёмке вместо человеческой подписи не должен возвращаться')
   assert.doesNotMatch(collabMarkup, /TODO\(copy\)/, 'маркер ожидания копирайта снят редакцией')
-  // Старая формулировка и удалённый дубль не должны возвращаться в видимом тексте.
+  // Старые формулировки не должны вернуться ни в каком виде.
   const collabVisible = collabMarkup.replace(/<!--[\s\S]*?-->/g, '')
   assert.doesNotMatch(collabVisible, /Курсоры двигаются в демо/,
     'старая формулировка не должна рендериться')
   assert.doesNotMatch(collabVisible, /Пример: два участника работают на одной доске/,
     'дубль описания над кадром не должен вернуться')
-  // Единственная подпись: .collab__note идёт после самой доски в DOM.
-  assert.ok(collabMarkup.indexOf('data-collab-board') < collabMarkup.indexOf('class="collab__note"'),
-    'подпись стоит под кадром')
+})
+
+// ── 4c. Утверждённая копия хвоста лендинга ─────────────────────────────────────
+test('тексты секций — утверждённая редакция, обращённая к посетителю', () => {
+  const collabCopy = oneLine(collabMarkup)
+  assert.match(collabCopy, /<h2 class="collab__title"> Пригласите друзей на доску, планируйте, выполняйте, ведите общие цели вместе\. <\/h2>/,
+    'заголовок стоит дословно по формулировке пользователя')
+  // Подзаголовка при таком заголовке нет: он повторял бы то же самое.
+  assert.doesNotMatch(collabMarkup, /collab__lead/,
+    'лид-подпись под заголовком убрана и не должна возвращаться')
+  assert.doesNotMatch(collabStyles, /\.collab__lead/,
+    'стили убранного лида не должны возвращаться')
+  // Кадр «чуть меньше» экрана: потолок 1280px ниже нативных 1440px снимка.
+  assert.match(rule(collabStyles, '.collab__frame', '.collab__frame'), /inline-size:[^;]*1280px/,
+    'кадр ограничен 1280px: снимок всегда ужат, а не растянут')
+  assert.doesNotMatch(collabCopy, /Добавьте человека к доске — цели, этапы и курсоры видны обоим/,
+    'убранный лид не должен вернуться в разметку')
+  assert.doesNotMatch(collabCopy, /Откройте доступ к доске — и ведите цели вместе/,
+    'старая лид-формулировка не должна возвращаться')
+
+  const pointsData = between(script, 'const collabPoints = [', '\nconst collabRoles', 'пункты #collab')
+  assert.match(pointsData, /Передайте код приглашения или позовите друга из списка — он войдёт сам\./)
+  assert.match(pointsData, /Владелец решает, кто двигает этапы, а кто только смотрит/)
+  assert.match(pointsData, /У каждого — свой курсор с именем: видно, кто на доске и куда смотрит\./)
+
+  const donateCopy = oneLine(donateMarkup)
+  assert.match(donateCopy, /<h2 class="donate__title">Независимая разработка<\/h2>/,
+    'заголовок стоит дословно по августовской редакции')
+  assert.match(donateCopy, /COF Board создаёт один человек как инструмент для осознанного управления задачами\. Проект в активной бета-стадии: возможны мелкие недочёты, но каждую деталь доводим до конца\./,
+    'первый лид обязан остаться .donate__lead и стоять дословно')
+  assert.match(donateCopy, /Поддержите разработку — любая сумма помогает быстрее выпускать новые возможности\./,
+    'второй абзац просит поддержку и говорит, что сумма не фиксирована')
+  assert.doesNotMatch(donateCopy, /придумывает, пишет и поддерживает один разработчик/,
+    'прежняя автобиографичная формулировка не должна возвращаться')
+  assert.doesNotMatch(donateCopy, /Проект делает один человек/,
+    'прежний заголовок секции не должен возвращаться')
+  assert.doesNotMatch(donateCopy, /Код, дизайн, тексты и письма в поддержку/,
+    'прежний лид не должен возвращаться')
+  assert.doesNotMatch(donateCopy, /Если доска помогает, поблагодарите делом/,
+    'прежняя просьба не должна возвращаться')
+
+  // Подписи способов переехали внутрь кнопок: 1-я строка — название,
+  // 2-я — короткое пояснение в caption-шкале.
+  assert.equal((donateMarkup.match(/class="donate__cta-lines"/g) ?? []).length, 2,
+    'у обеих кнопок способов двухстрочный слот')
+  assert.match(donateCopy, /<span>Поддержать на CloudTips<\/span>/,
+    'первая строка CloudTips называет действие и сервис')
+  assert.match(donateCopy, /Банковская карта или СБП\. Откроется в новой вкладке\./,
+    'вторая строка CloudTips называет способы оплаты')
+  assert.doesNotMatch(donateCopy, /Сумма любая/,
+    'прежняя формулировка подсказки не должна возвращаться')
+  assert.match(donateCopy, /<span>USDT \(TRC-20\)<\/span>/,
+    'первая строка второй кнопки называет способ и сеть')
+  assert.match(donateCopy, /Только сеть TRC-20: в другой сети перевод не вернуть\./,
+    'предупреждение о сети обязано оставаться видимым дословно')
+  assert.ok(
+    donateCopy.indexOf('Только сеть TRC-20') < donateCopy.indexOf('id="donate-usdt-address"') &&
+    donateCopy.indexOf('id="donate-usdt-address"') < donateCopy.indexOf('class="donate__status"'),
+    'сначала предупреждение о сети, потом адрес, потом статус копирования'
+  )
+  assert.match(donateCopy, /Адрес USDT \(TRC-20\)/, 'метка блока адреса называет сеть')
+  assert.match(donateCopy, /Нажмите «Копировать адрес» — кошелёк окажется в буфере обмена\./,
+    'под блоком адреса обязана быть подсказка про копирование, с буквой ё')
 })
 
 // ── 5. Движение ────────────────────────────────────────────────────────────────
-test('в CSS новых секций нет зацикленных анимаций и универсальных переходов', () => {
-  assert.doesNotMatch(newStyles, /@keyframes/, 'новые @keyframes')
-  assert.doesNotMatch(newStyles, /animation:\s*[a-z]/i, 'CSS-анимация в новых секциях')
+test('движется только SVG-лента доната: в #collab нет ни петель, ни переходов', () => {
+  // Амбиент-петля в новых стилях ровно одна — donate-wave-drift (её reduced-
+  // motion и hex-дисциплина проверены ниже). #collab остаётся чисто GSAP-секцией.
+  assert.equal((newStyles.match(/@keyframes/g) ?? []).length, 1, 'одна петля на две секции — donate-wave-drift')
+  assert.match(newStyles, /@keyframes donate-wave-drift/, 'петля называется donate-wave-drift')
+  assert.doesNotMatch(collabStyles, /@keyframes|animation:/, 'движение #collab целиком в GSAP')
   assert.doesNotMatch(newStyles, /transition:\s*all/, 'transition: all')
   assert.doesNotMatch(newStyles, /will-change:\s*all/, 'will-change: all')
 })
@@ -598,169 +670,179 @@ test('регрессия BLOCKER: вызов registerTailReveals стоит ни
     'start/end хвоста снова посчитаются по укороченному документу (смещение ~−1620 px)')
 })
 
-// ── 5c. Переключатель доната: radiogroup с локальной реализацией ───────────────
-test('переключатель способа — radiogroup с двумя radio и roving tabindex', () => {
+// ── 5c. Два способа поддержки: столбец кнопок вместо переключателя ─────────────
+test('у доната больше нет radiogroup-переключателя: оба способа живут в столбце', () => {
+  assert.doesNotMatch(donateMarkup, /role="radio(group)?"/, '_radiogroup выбранную_половину_показывать')
   assert.doesNotMatch(donateMarkup, /donate__channel/, 'двухколоночные «каналы» из старой версии запрещены')
-  assert.doesNotMatch(newStyles, /\.donate__channels\b/, 'старые стили каналов удалены')
+  for (const dead of ['donate__panel', 'donate__switch', 'donate__drop', 'donate__radio', 'donate__pane']) {
+    assert.doesNotMatch(newStyles, new RegExp(`\\.${dead}\\b`), `мёртвый стиль .${dead} удалён`)
+    assert.doesNotMatch(script, new RegExp(dead), `переменная/разметка ${dead} удалена`)
+  }
+  assert.doesNotMatch(script, /donateMethod|DonateMethod|selectDonateMethod|onDonateRadioKeydown/,
+    'логика переключателя способа удалена вместе с ним')
 
-  const group = openingTag(donateMarkup, 'role="radiogroup"', 'группа переключателя')
-  assert.match(group, /aria-label="Способ поддержки"/)
-  assert.match(donateMarkup, /v-for="method in donateMethods"/, 'опции рендерятся циклом')
-  assert.match(donateMarkup, /role="radio"/)
-  const optionsData = between(script, 'const donateMethods = [', '] as const', 'опции переключателя')
-  assert.equal((optionsData.match(/value:/g) ?? []).length, 2, 'опции ровно две')
-  assert.match(optionsData, /'cloudtips'/)
-  assert.match(optionsData, /'usdt'/)
-  assert.match(donateMarkup, /:aria-checked="donateMethod === method\.value"/)
-  assert.match(donateMarkup, /:tabindex="donateMethod === method\.value \? 0 : -1"/,
-    'roving tabindex: в табе только активная опция')
-  assert.match(donateMarkup, /@click="selectDonateMethod\(method\.value, \$event\)"/)
-  assert.match(donateMarkup, /@keydown="onDonateRadioKeydown"/)
-
-  // Локальный блок, а не новый компонент: семантика AppSegmentedControl
-  // воспроизведена внутри секции.
-  assert.equal((donateMarkup.match(/AppSegmentedControl/g) ?? []).length, 0,
-    'переключатель не должен уезжать в отдельный компонент')
-
-  // Переключение меняет только видимую половину, без роутинга.
-  assert.match(donateMarkup, /v-if="donateMethod === 'cloudtips'"/)
-  assert.match(donateMarkup, /<template v-else>/)
-  assert.doesNotMatch(donateMarkup, /NuxtLink|router\.push|useRouter/, 'переключатель не роутит')
+  // Оба способа видимы сразу: ни один из них не спрятан за выбором.
+  assert.equal((donateMarkup.match(/<AppButton/g) ?? []).length, 3,
+    'CloudTips + USDT + копир адреса — ровно три контрола')
+  assert.match(donateMarkup, /class="donate__actions"/)
+  assert.equal((donateMarkup.match(/class="donate__method"/g) ?? []).length, 2,
+    'у каждого способа своя ячейка: кнопка и подсказка')
 })
 
-test('стрелки switchают опцию и двигают фокус; состояние стартует с CloudTips', () => {
-  assert.match(script, /const donateMethod = ref<DonateMethod>\('cloudtips'\)/)
-  const handler = between(script, 'function onDonateRadioKeydown', '\n}', 'обработчик стрелок')
-  assert.match(handler, /event\.key !== 'ArrowRight' && event\.key !== 'ArrowLeft' return|!== 'ArrowLeft'\) return/)
-  assert.match(handler, /event\.preventDefault\(\)/, 'стрелки внутри radiogroup не скроллят страницу')
-  assert.match(handler, /ArrowRight/)
-  assert.match(handler, /closest\('\[role="radiogroup"\]'\)/)
-  assert.match(handler, /querySelectorAll[\s\S]*?\[role="radio"\]/)
-  assert.match(handler, /\.focus\(\)/, 'после switchа фокус обязан переехать на новую опцию')
+test('кнопка USDT — раскрывашка адреса с aria-expanded и aria-controls', () => {
+  const toggle = openingTag(donateMarkup, 'class="donate__toggle"', 'кнопка USDT')
+  assert.match(toggle, /:aria-expanded="usdtOpen"/, 'состояние раскрытия объявлено')
+  assert.match(toggle, /aria-controls="donate-usdt-address"/, 'кнопка связана с блоком адреса')
+  assert.match(toggle, /@click="usdtOpen = !usdtOpen"/)
+  assert.doesNotMatch(toggle, /href=/, 'раскрывашка — кнопка, а не ссылка')
+
+  const addrBlock = openingTag(donateMarkup, 'id="donate-usdt-address"', 'блок адреса')
+  assert.match(addrBlock, /v-show="usdtOpen"/,
+    'адрес скрыт через v-show: узл остаётся в DOM и не пересоздаётся при каждом клике')
+
+  // Свёрнуто по умолчанию — и на desktop тоже: решение Шефа, проверка от
+  // регрессии «секция стартует с раскрытым адресом».
+  assert.match(script, /const usdtOpen = ref\(false\)/)
+
+  // Оба способа — примитив AppButton, а не самописная «пилюля»: локальный
+  // override меняет только геометрию и раскладку слота (крупная кнопка в две
+  // строки), цвета, границы, фокус и наведение по-прежнему ведёт компонент.
+  const ctaOverride = /\.donate__cta,\s*\.donate__toggle\s*\{([\s\S]*?)\n\}/.exec(donateStyles)
+  assert.ok(ctaOverride, 'у кнопок доната есть локальный override раскладки')
+  assert.match(ctaOverride[1], /inline-size:\s*100%/, 'обе кнопки — на всю ширину колонки')
+  assert.match(ctaOverride[1], /min-block-size:\s*var\(--control-height-lg\)/,
+    'крупная высота задана токеном контрола, а не px')
+  assert.match(ctaOverride[1], /padding-block:\s*var\(--space-\d+\)/, 'вертикальный паддинг — токен шкалы')
+  assert.doesNotMatch(ctaOverride[1], /background|border|opacity|border-radius|:hover|:focus/,
+    'состояния и краску кнопок рисует AppButton, не секция')
+
+  const linesRule = rule(donateStyles, '.donate__cta-lines', '.donate__cta-lines')
+  assert.match(linesRule, /display:\s*grid/, 'двухстрочный слот складывает строки вертикально')
+  assert.match(linesRule, /white-space:\s*normal/, 'навязанный примитивом nowrap снят у слота')
+  const noteRule = rule(donateStyles, '.donate__cta-note', '.donate__cta-note')
+  assert.match(noteRule, /font-size:\s*var\(--text-xs\)/, 'пояснение — caption-шкала')
+  assert.match(noteRule, /line-height:\s*var\(--leading-tight\)/)
+  assert.match(noteRule, /color:\s*var\(--color-text-(secondary|muted)\)/)
+
+  assert.match(donateMarkup, /variant="primary"/, 'основной способ — первичный вариант примитива')
+  assert.match(donateMarkup, /variant="secondary"/, 'запасной способ — вторичный вариант')
 })
 
-test('фокус идёт за выбором: клик тоже переводит DOM-фокус на сегмент капли', () => {
-  // Кольцо :focus-visible обязано стоять там же, где aria-checked и капля.
-  // Safari не фокусит кнопку кликом, а синтетический click() (playwright,
-  // скрипт приёмки) оставляет фокус на прежнем сегменте — поэтому обработчик
-  // сам просит фокус на currentTarget.
-  const selector = between(script, 'function selectDonateMethod', '\n}', 'обработчик выбора способа')
-  assert.match(selector, /donateMethod\.value = value/)
-  assert.match(selector, /event\?\.currentTarget/, 'клик-хендлер принимает событие')
-  assert.match(selector, /target\.focus\(\{ preventScroll: true \}\)/,
-    'выбранный сегмент получает DOM-фокус без прыжка прокрутки')
+test('SVG-лента доната — инертный слой за контентом, анимируется только transform', () => {
+  const glow = rule(donateStyles, '.donate__glow', '.donate__glow')
+  assert.match(glow, /position:\s*absolute/, 'слой привязан к секции')
+  assert.match(glow, /inline-size:\s*200%/, 'лента шире секции: translate-петле есть куда уезжать без оголения края')
+  assert.match(glow, /overflow:\s*hidden/, 'размытые края не лезут за пределы секции')
+  assert.match(glow, /pointer-events:\s*none/, 'декорация не перехватывает клики')
+  assert.match(glow, /z-index:\s*0/)
+  assert.match(glow, /filter:\s*blur/, 'края ленты размыты — мягкая подсветка, а не плашка')
+  assert.doesNotMatch(glow, /animation:/, 'без медиа-условия слой статичен — именно он при reduce')
+  const inner = rule(donateStyles, '.donate__inner', '.donate__inner')
+  assert.match(inner, /z-index:\s*1/, 'контент лежит над лентой')
 
-  const ctaHandler = /@click="selectDonateMethod\(method\.value, \$event\)"/
-  assert.match(donateMarkup, ctaHandler, 'шаблон обязан передавать событие в обработчик')
-})
+  // Декорация — инлайн <svg>: объявлена aria-hidden, волны нарисованы <path>
+  // с градиентами из <defs>. SMIL запрещён: его нельзя вырубить по
+  // prefers-reduced-motion, движение ведёт одна CSS-петля.
+  const glowTag = openingTag(donateMarkup, 'class="donate__glow"', 'SVG-слой секции доната')
+  assert.match(glowTag, /^<svg/, 'слой — <svg>, а не <span> с CSS-градиентами')
+  assert.match(glowTag, /aria-hidden="true"/, 'декорация объявлена aria-hidden')
+  assert.match(donateMarkup, /<defs>/, 'градиенты живут в defs')
+  assert.equal((donateMarkup.match(/<linearGradient/g) ?? []).length, 2, 'две ленты — два градиента')
+  assert.equal((donateMarkup.match(/<path\b/g) ?? []).length, 2, 'две волнистые полосы слева направо')
+  assert.doesNotMatch(donateMarkup, /<animate\b/, 'SMIL-анимация запрещена')
 
-test('капля остаётся внутри трека и не перехватывает ввод', () => {
-  const switchRule = rule(donateStyles, '.donate__switch', '.donate__switch')
-  assert.match(switchRule, /@include\s+glass/, 'трек — жидкое стекло из миксина')
-  assert.match(switchRule, /@include\s+nest-shell\(var\(--radius-full\),\s*var\(--space-1\)\)/)
-  assert.match(switchRule, /grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\)/,
-    'две колонки без gap: translateX(100%) смещает каплю ровно на половину')
-  assert.match(switchRule, /minmax\(0, 1fr\)/)
-
-  const drop = rule(donateStyles, '.donate__drop', '.donate__drop')
-  assert.match(drop, /@include\s+nest-item/, 'вложенный радиус капли — из шелла трека')
-  assert.match(drop, /box-sizing:\s*border-box/)
-  assert.match(drop, /inset-inline-start:\s*var\(--nest-pad\)/)
-  assert.match(drop, /inline-size:\s*calc\(50% - var\(--nest-pad\)\)/,
-    'абсолютный процент резолвится по padding-box — ширина колонки минус пад')
-  assert.match(drop, /translateX\(100%\)/, 'вторая опция — сдвигом, а не второй позицией')
-  assert.match(drop, /pointer-events:\s*none/, 'капля не перехватывает клики')
-  assert.match(drop, /will-change:\s*transform/)
-  assert.doesNotMatch(drop, /will-change:\s*all|transition:\s*all/, 'универсальные слои запрещены')
-  assert.match(drop, /transition:\s*transform var\(--duration-emphasized\) var\(--ease-emphasized\)/,
-    'пружинный ease — из токенов движения')
-})
-
-test('опции переключателя — touch-target, focus-visible и hover под медиа-гардом', () => {
-  const radio = rule(donateStyles, '.donate__radio', '.donate__radio')
-  assert.match(radio, /min-block-size:\s*var\(--touch-target\)/)
-  assert.match(radio, /@include\s+text-ellipsis/, 'подпись — одна строка')
-  assert.match(radio, /min-width:\s*0/, 'сжимаемая grid-колонка обязана давать себя уменьшать')
-  assert.match(radio, /@media \(hover: hover\) and \(pointer: fine\)/, 'hover — только для hover-устройств')
-  assert.match(radio, /:focus-visible\s*\{[\s\S]*?outline:\s*2px solid/,
-    'focus-visible обязателен: переключатель — живой контрол')
-
-  const pane = rule(donateStyles, '.donate__pane', '.donate__pane')
-  assert.match(pane, /min-width:\s*0/)
-})
-
-test('reduced-motion выключает перетекание капли, неон остаётся', () => {
-  const reduced = between(
-    donateStyles,
-    '@media (prefers-reduced-motion: reduce)',
-    '\n}',
-    'reduced-motion блок доната'
-  ) + '}'
-  assert.match(reduced, /\.donate__drop,\s*\.donate__radio\s*\{\s*transition:\s*none/,
-    'при reduce переключение мгновенное')
-  // Сам неон — статические стили, они не в этом блоке и не должны в него попадать.
-  const drop = rule(donateStyles, '.donate__drop', '.donate__drop')
-  assert.match(drop, /box-shadow:[\s\S]*#2563EB/, 'неоновая кромка капли остаётся при reduce')
-})
-
-test('светлая тема: неон капли — цветная кромка и тень, а не glow поверх', () => {
-  // На белом стекле полупрозрачная серо-голубая капля не читалась. Та же
-  // палитра color-mix от #2563EB/#7aa2ff, но логика инвертирована: кромка и
-  // тень цветные, блик — светлый срез.
-  const light = rule(donateStyles, '.light-theme', 'блок .light-theme доната')
-  const dropLight = /donate__drop\s*\{([\s\S]*?)&::after/.exec(light)
-  assert.ok(dropLight, 'у капли есть светлая ветка')
-  assert.match(dropLight[1], /background:\s*color-mix\(in srgb, #7aa2ff 18%, var\(--color-surface-1\)\)/,
-    'светлая капля тонирована тем же #7aa2ff, а не серой surface-3')
-  assert.match(dropLight[1], /border:\s*1px solid color-mix\(in srgb, #2563EB 55%, transparent\)/,
-    'кромка — цветная граница вместо glow')
-  assert.match(dropLight[1], /box-shadow:[\s\S]*?0 4px 14px color-mix\(in srgb, #2563EB 26%, transparent\)/,
-    'тень — цветная, из той же пары hex')
-  assert.match(light, /outline:\s*2px solid color-mix\(in srgb, #2563EB 78%, transparent\)/,
-    'кольцо фокуса на белом гуще, чем в тёмной теме')
-  // Новые hex запрещены даже в светлой ветке.
-  const extraHex = [...light.matchAll(/#[0-9a-fA-F]{3,8}\b/g)].map((m) => m[0])
-  for (const hex of extraHex) {
-    assert.ok(['#2563EB', '#7aa2ff'].includes(hex), `вне прецедента: ${hex}`)
+  // Единственная петля в новых стилях — эта эмбиентная: она возвращается в старт
+  // (0% и 100% равны), поэтому на склейке цикла нет рывка, и трогает только
+  // transform — не фильтр и не цвета.
+  const keyframes = between(donateStyles, '@keyframes donate-wave-drift', '\n}', 'петля ленты')
+  const offsets = [...keyframes.matchAll(/transform:\s*(translate3d\([^)]*\))/g)]
+  assert.ok(offsets.length >= 2, 'петля описана ключевыми значениями')
+  assert.equal(offsets[0][1], offsets[offsets.length - 1][1],
+    'начало и конец петли совпадают — иначе скачок на склейке')
+  for (const o of offsets) {
+    assert.match(o[1], /^translate3d/, 'петля двигает слой только через translate3d')
+    assert.doesNotMatch(o[1], /filter|opacity|scale/, 'движение — translate, не свечение')
   }
 })
 
-test('хинты способов — согласованные формулировки дословно', () => {
-  assert.match(donateMarkup, /Откроется страница CloudTips — там выбираете сумму и платите[\s\S]*?картой или через СБП\./,
-    'хинт CloudTips обязан стоять по утверждённому тексту')
-  assert.doesNotMatch(donateMarkup, /уйдёте на страницу CloudTips/,
-    'старая формулировка хинта CloudTips не должна возвращаться')
-  assert.match(donateMarkup, /Переводите в сети TRC-20: в другой сети USDT не вернуть\./,
-    'предупреждение о сети стоит под адресом USDT')
-  // Под адресом, до статуса копирования.
-  assert.ok(
-    donateMarkup.indexOf('class="donate__addr"') < donateMarkup.indexOf('Переводите в сети TRC-20') &&
-    donateMarkup.indexOf('Переводите в сети TRC-20') < donateMarkup.indexOf('class="donate__status"'),
-    'хинт сети идёт сразу под адресом'
-  )
+test('лента анимируется только при no-preference, в reduce остаётся статичной', () => {
+  const noPref = between(
+    donateStyles,
+    '@media (prefers-reduced-motion: no-preference)',
+    '\n}',
+    'no-preference блок ленты'
+  ) + '}'
+  assert.match(noPref, /\.donate__glow\s*\{[\s\S]*?animation:\s*donate-wave-drift \d+s linear infinite/)
+  assert.match(noPref, /will-change:\s*transform/)
+  // Привязка одна: петля крутит transform самого <svg>, а не внутренние слои.
+  const periods = [...newStyles.matchAll(/animation:\s*donate-wave-drift (\d+)s/g)].map((m) => +m[1])
+  assert.equal(periods.length, 1, 'единственная animation-привязка в новых стилях')
+  assert.ok(periods[0] >= 6, `эмбиентный период медленный, найдено ${periods[0]}s`)
+  assert.doesNotMatch(newStyles, /will-change:\s*all|transition:\s*all/, 'универсальные слои запрещены')
 })
 
-test('десктоп: адрес и кнопка в одну строку, у адреса ellipsis; на телефоне — колонка', () => {
+test('лента — на прецедентной паре hex, широкая и размытая', () => {
+  // Hex переехали в SVG-стопы: та же прецедентная пара подсветки героя
+  // (#2563EB / #7aa2ff, useHeroGlow.ts), новых цветов не заводим.
+  const glowHexes = [...donateMarkup.matchAll(/#[0-9a-fA-F]{3,8}\b/g)].map((m) => m[0])
+  for (const hex of glowHexes) {
+    assert.ok(['#2563EB', '#7aa2ff'].includes(hex), `вне прецедента: ${hex}`)
+  }
+  assert.ok(glowHexes.includes('#2563EB') && glowHexes.includes('#7aa2ff'),
+    'лента собрана из прецедентной пары, а не из прозрачного воздуха')
+  const base = rule(donateStyles, '.donate__glow', '.donate__glow')
+  assert.match(base, /inline-size:\s*200%/, 'слой шире секции: движению есть куда уезжать')
+  assert.match(base, /filter:\s*blur/)
+})
+
+test('светлая тема ленты ниже по альфе, чем тёмная', () => {
+  // На белом свечение не читается glow-ом: тот же SVG-слой, но приглушённый
+  // opacity, поэтому эффективная альфа стопов (stop-opacity × opacity) ниже
+  // тёмной базы. Блок ищем регуляркой, а не `rule()`: селектор `.light-theme`
+  // встречается и в стилях #collab, и ниже по файлу.
+  const lightGlow = /\.light-theme\s*\{([\s\S]*?)\n\}/.exec(donateStyles)
+  assert.ok(lightGlow, 'в стилях #donate есть светлая ветка ленты')
+  assert.match(lightGlow[1], /\.donate__glow\s*\{[^}]*opacity:/)
+  const dim = +/opacity:\s*([\d.]+)/.exec(lightGlow[1])[1]
+  assert.ok(dim > 0 && dim < 0.7, `в светлой теме слой приглушён ниже 0.7, найдено ${dim}`)
+  const stopAlphas = [...donateMarkup.matchAll(/stop-opacity="([\d.]+)"/g)].map((m) => +m[1])
+  assert.ok(stopAlphas.length >= 8, 'у каждой ленты затухающие края градиента')
+  assert.ok(Math.max(...stopAlphas) <= 0.16,
+    `тёмная база стоп не ярче прежней переливки 14–16%, найдено ${Math.max(...stopAlphas)}`)
+  assert.ok(dim * Math.max(...stopAlphas) <= 0.12,
+    'эффективная альфа в светлой теме не превышает прежние 12% color-mix')
+})
+
+test('контролы доната остаются живыми: touch-target и focus уходят в примитив', () => {
+  const mobile = rule(donateStyles, '@include mobile', 'мобильный компактор #donate')
+  assert.match(mobile, /\.donate__cta,[\s\S]*?\.donate__copy-slot\s*\{[^}]*min-block-size:\s*var\(--touch-target\)/,
+    'на телефоне кнопки подняты до 44px')
+  assert.match(mobile, /\.donate__inner\s*\{[^}]*align-items:\s*stretch/,
+    'кнопки растянуты поперёк колонки, а не прижаты к центру')
+  assert.doesNotMatch(mobile, /:hover|:focus/, 'hover/focus-состояния рисует AppButton, не секция')
+})
+
+test('десктоп: две колонки, адрес и кнопка в строку без усечения; на телефоне — колонка', () => {
   const desktopBlock = rule(donateStyles, '@include desktop', 'десктопный компактор #donate')
+  assert.match(desktopBlock, /\.donate__inner\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\) minmax\(0, 380px\)/,
+    'слева заголовок и подпись, справа столбец способов')
+  assert.match(desktopBlock, /\.donate__disclaimer\s*\{[^}]*grid-column:\s*1 \/ -1/,
+    'дисклеймер — под колонками во всю ширину')
   assert.match(desktopBlock, /\.donate__addr\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\) auto/,
     'две колонки: адрес растягивается, кнопка прижата справа')
-  const valueMatch = /\.donate__addr-value\s*\{[\s\S]*?\n  \}/.exec(desktopBlock)
+  const valueMatch = /\.donate__addr-value\s*\{([\s\S]*?)\n  \}/.exec(desktopBlock)
   assert.ok(valueMatch, 'на десктопе у адреса есть своё правило')
-  const valueBlock = valueMatch[0]
-  assert.match(valueBlock, /@include\s+text-ellipsis/, 'адрес — одна строка с усечением')
-  assert.match(valueBlock, /min-width:\s*0/, 'сжимаемая grid-колонка обязана давать себя уменьшать')
+  assert.doesNotMatch(valueMatch[1], /text-overflow|@include\s+text-ellipsis|white-space:\s*nowrap/,
+    'реквизиты нельзя усекать: получатель должен сверить адрес целиком')
+  assert.match(valueMatch[1], /min-width:\s*0/, 'сжимаемая grid-колонка обязана давать себя уменьшать')
   assert.match(desktopBlock, /\.donate__copy-slot\s*\{[^}]*grid-row:\s*2/,
     'кнопка стоит на строке адреса, а не растянута по двум')
   assert.match(desktopBlock, /\.donate__copy-slot\s*\{[^}]*justify-self:\s*end/,
-    'кнопка — у правого края панели')
+    'кнопка — у правого края колонки')
 
   // База (телефон) остаётся колонкой: одна колонка грида.
   const addrBase = rule(donateStyles, '.donate__addr', 'адрес USDT (база)')
   assert.match(addrBase, /grid-template-columns:\s*minmax\(0, 1fr\)/)
-
-  // Панель подгоняется под контент: без прежних 640 px мёртвой ширины.
-  const panelRule = rule(donateStyles, '.donate__panel', '.donate__panel')
-  assert.match(panelRule, /max-inline-size:\s*560px/)
 })
 
 // ── 6. Копир адреса ────────────────────────────────────────────────────────────
@@ -875,6 +957,10 @@ test('px в новых секциях разрешён только на гра�
     'background-size', 'background-position', 'border', 'border-top', 'border-bottom',
     'stroke-width', 'outline', 'outline-offset', 'box-shadow', 'filter', 'min-block-size',
     'aspect-ratio',
+    // Размер сетки — тоже геометрия, а не отступ: колонка под трек контрола
+    // (380px) не имеет token-эквивалента, а паддинг/радиус по-прежнему обязаны
+    // быть токенами.
+    'grid-template-columns',
   ])
   const offenders = []
   for (const line of newStyles.split('\n')) {
@@ -892,30 +978,40 @@ test('px в новых секциях разрешён только на гра�
     'чипы роли рисуются 1px-границей токена')
 })
 
-test('концентрические радиусы идут через nest-shell/nest-item', () => {
+test('концентрические радиусы идут через шеллы, а не через локальные значения', () => {
   // Кадр доски наследует шелл от .hero-shot (проверено выше), свои радиусы у
-  // него быть не должно.
+  // него быть не должно — даже когда поверхность перебита акрилом.
   const frameRule = rule(collabStyles, '.collab__frame', '.collab__frame')
   assert.doesNotMatch(frameRule, /border-radius/, 'у кадра нет своего border-radius — радиус наследуется')
 
-  const panelRule = rule(donateStyles, '.donate__panel', '.donate__panel')
-  assert.match(panelRule, /@include\s+nest-shell\(var\(--radius-lg\),\s*var\(--space-4\)\)/)
-  const dropRule = rule(donateStyles, '.donate__drop', '.donate__drop')
-  assert.match(dropRule, /@include\s+nest-item/)
-  const radioRule = rule(donateStyles, '.donate__radio', '.donate__radio')
-  assert.match(radioRule, /@include\s+nest-item/)
-  assert.doesNotMatch(radioRule, /border-radius/, 'у radio нет своего border-radius — только вложенный')
+  // В #donate вложенных шеллов больше нет: панель-«стекло» ушла вместе с
+  // переключателем, поэтому и локальных border-radius в секции быть не должно.
+  assert.doesNotMatch(donateStyles, /border-radius/, 'в #donate радиусы рисует AppButton')
 })
 
 test('сжимаемые дети grid не лезут из колонок', () => {
   // min-width: 0 обязателен всюду, где текст живёт в minmax(0, 1fr)-колонке или
-  // в пилюле фиксированной ширины.
-  const addrRule = rule(donateStyles, '.donate__addr', '.donate__addr')
-  assert.match(addrRule, /min-width:\s*0/)
-  const hintRule = rule(donateStyles, '.donate__hint', '.donate__hint')
-  assert.match(hintRule, /min-width:\s*0/)
+  // в пилюле фиксированной ширины. .donate__hint удалён вместе с выносными
+  // подписями (пояснения переехали внутрь кнопок) — вместо него двухстрочный
+  // слот и подсказка под адресом.
+  for (const selector of [
+    '.donate__addr', '.donate__actions', '.donate__method', '.donate__usdt',
+    '.donate__cta-lines', '.donate__usdt-tip',
+  ]) {
+    assert.match(rule(donateStyles, selector, selector), /min-width:\s*0/)
+  }
+  assert.doesNotMatch(donateStyles, /\.donate__hint\b/,
+    'правило выносной подсказки удалено вместе с элементом')
+  // Заголовок доната — дисплейная шкала: он переносится с balance, а не режется
+  // многоточием (в один ряд его ставит воля пользователя, а не ellipsis).
   const titleRule = rule(donateStyles, '.donate__title', '.donate__title')
-  assert.match(titleRule, /@include\s+text-ellipsis/)
+  assert.doesNotMatch(titleRule, /text-overflow|white-space:\s*nowrap/, 'заголовок не усекается')
+  assert.match(titleRule, /text-wrap:\s*balance/)
+  assert.match(titleRule, /font-size:\s*var\(--heading-display\)/, 'крупный — по дисплейной шкале')
+  // Левая колонка читается с левого края: прежнее центрирование снято.
+  const introRule = rule(donateStyles, '.donate__intro', '.donate__intro')
+  assert.match(introRule, /justify-items:\s*start/)
+  assert.match(introRule, /text-align:\s*start/)
 })
 
 // ── 8. Регрессия примитива AppButton ───────────────────────────────────────────
