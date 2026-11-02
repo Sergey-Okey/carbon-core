@@ -20,11 +20,17 @@ import {
   X,
   Zap,
 } from 'lucide-vue-next'
-import { PhCheck, PhCopy, PhFlag, PhHeart, PhRocketLaunch, PhTarget, PhTrendUp } from '@phosphor-icons/vue'
+import {
+  PhFlag,
+  PhRocketLaunch,
+  PhTarget,
+  PhTrendUp,
+} from '@phosphor-icons/vue'
 import { DrawSVGPlugin } from 'gsap/DrawSVGPlugin'
 import { MotionPathPlugin } from 'gsap/MotionPathPlugin'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
-import { DEMO_COLLABORATORS, seedDemoWorkspaceIfNeeded } from '~/utils/demoSeed'
+import { seedDemoWorkspaceIfNeeded } from '~/utils/demoSeed'
+import CollabMotionBoard from '~/components/base/CollabMotionBoard.vue'
 
 definePageMeta({
   layout: false,
@@ -33,10 +39,10 @@ definePageMeta({
 useSeoMeta({
   title: 'COF Board — цели и задачи с ИИ-агентом',
   description:
-    'Опишите желание словами — COF Board соберёт цель, этапы и задачи. Доска, привычки, фокус и аналитика. Демо без регистрации.',
-  ogTitle: 'COF Board — от желания до плана за один разговор',
+    'Опишите цель одной фразой — COF Board разложит её на этапы и задачи. Доска, привычки, фокус и аналитика. Демо без регистрации.',
+  ogTitle: 'COF Board — от цели до плана за один разговор',
   ogDescription:
-    'ИИ-агент собирает цель, ветки и задачи на доске. Привычки, фокус-сессии и аналитика. Демо без регистрации.',
+    'ИИ-агент собирает цель, этапы и задачи на доске. Привычки, фокус-сессии и аналитика. Демо без регистрации.',
   ogType: 'website',
   ogUrl: 'https://cof-board.com/onboarding',
   // large_image, а не summary: у лендинга есть og:image 1200×630, и превью
@@ -56,7 +62,7 @@ useHead({
         applicationCategory: 'ProductivityApplication',
         operatingSystem: 'Web',
         description:
-          'Планировщик с ИИ-агентом: собирает цель, ветки, этапы и задачи на одной доске. Привычки, фокус-сессии и аналитика.',
+          'Планировщик с ИИ-агентом: собирает цель, этапы и задачи на одной доске. Привычки, фокус-сессии и аналитика.',
       }),
     },
   ],
@@ -86,9 +92,11 @@ let matchMediaController: ReturnType<
   ReturnType<typeof useGSAP>['matchMedia']
 > | null = null
 let glowHandle: HeroGlowHandle | null = null
-let dayGlowHandle: HeroGlowHandle | null = null
+// Живых холстов общего свечения может быть несколько — каждый монтируется
+// общим циклом и тем же списком освобождается при размонтировании.
+const dayGlowHandles: HeroGlowHandle[] = []
 
-// Хвостовые триггеры (пятая, шестая и седьмая секции) не регистрируются в момент
+// Хвостовые триггеры (пятая секция) не регистрируются в момент
 // сборки сцены: они собраны в функцию и вызываются ПОСЛЕ регистраций пина
 // `#showcase`. Пока эта функция не вызвана, pin-spacing заглушки (`end: '+=180%'`)
 // ещё нет в документе, поэтому start/end хвоста считались бы по укороченному
@@ -112,19 +120,33 @@ function scrollToSection(id: string): void {
   const target = document.getElementById(id)
   if (!target) return
 
+  const nav = document.querySelector<HTMLElement>('.nav')
+  const offset = -((nav?.getBoundingClientRect().height ?? 0) + 16)
+  // Секция в пине сдвинута фиксом: её rect — середина пина, вход даёт st.start.
+  // Один расчёт на все режимы прокрутки: пин живёт и при reduced motion.
+  const pin = ScrollTrigger.getAll().find(
+    (st) => st.pin && st.trigger && (st.trigger === target || st.trigger.contains(target)),
+  )
+  const top = pin
+    ? pin.start + offset
+    : target.getBoundingClientRect().top + window.scrollY + offset
+
+  // Панель меню размонтируется кликом — без переноса фокус уходит в body.
+  // Фокус до прокрутки: иначе браузер сдвинет страницу сам и сломает `top`.
+  if (!target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1')
+  target.focus({ preventScroll: true })
+
   if (prefersReduced) {
-    target.scrollIntoView({ block: 'start' })
+    window.scrollTo({ top, behavior: 'auto' })
     return
   }
 
-  const nav = document.querySelector<HTMLElement>('.nav')
-  const offset = -((nav?.getBoundingClientRect().height ?? 0) + 16)
   const lenis = $lenis.getLenis(LENIS_ID)
   if (lenis) {
-    lenis.scrollTo(target, { offset, duration: 0.8 })
+    lenis.scrollTo(top, { duration: 0.8 })
     return
   }
-  target.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  window.scrollTo({ top, behavior: 'smooth' })
 }
 
 function onLenisScroll(state: { scroll: number }): void {
@@ -132,8 +154,61 @@ function onLenisScroll(state: { scroll: number }): void {
   scrolled.value = state.scroll > 12
 }
 
+// ScrollTrigger на полном refresh сначала ставит скролл в 0, а в конце
+// возвращает позицию из своего кэша. Когда сцены пересобирает `matchMedia`,
+// кэш не обновляется, и страница прыгает в начало. Держим «якорь» чтения:
+// первую позицию до пересборки, возвращаем её после каждого refresh и
+// отпускаем, когда пересборка затихла или пользователь сам начал скроллить.
+let scrollAnchor: number | null = null
+let scrollAnchorTimer: number | null = null
+
+function holdScrollAnchor(): void {
+  if (scrollAnchor === null) scrollAnchor = window.scrollY
+  if (scrollAnchorTimer !== null) window.clearTimeout(scrollAnchorTimer)
+  scrollAnchorTimer = window.setTimeout(() => {
+    scrollAnchor = null
+    scrollAnchorTimer = null
+  }, 600)
+}
+
+function releaseScrollAnchor(): void {
+  if (scrollAnchorTimer !== null) window.clearTimeout(scrollAnchorTimer)
+  scrollAnchorTimer = null
+  scrollAnchor = null
+}
+
+function restoreScrollAfterRefresh(): void {
+  if (scrollAnchor === null) return
+
+  const y = scrollAnchor
+  if (Math.abs(window.scrollY - y) > 2) {
+    const lenis = $lenis.getLenis(LENIS_ID)
+    if (lenis) {
+      // ScrollTrigger обнулил скролл, пока Lenis ещё держит пределы прошлой
+      // раскладки. Без resize() scrollTo клампится к нулю и молча выходит.
+      lenis.resize()
+      lenis.scrollTo(y, { immediate: true })
+    } else {
+      window.scrollTo(0, y)
+    }
+  }
+
+  // Следующий refresh этой же пересборки снова сбросит скролл — продлеваем
+  // удержание, пока ветки matchMedia не достроятся.
+  if (scrollAnchorTimer !== null) window.clearTimeout(scrollAnchorTimer)
+  scrollAnchorTimer = window.setTimeout(() => {
+    scrollAnchor = null
+    scrollAnchorTimer = null
+  }, 600)
+}
+
 function onKeydown(event: KeyboardEvent): void {
-  if (event.key === 'Escape' && menuOpen.value) closeMenu()
+  if (event.key === 'Escape' && menuOpen.value) {
+    closeMenu()
+    // Панель уходит из DOM, и фокус иначе падает в body — возвращаем его
+    // кнопке, которая меню открыла.
+    document.querySelector<HTMLElement>('.nav__burger')?.focus()
+  }
 }
 
 // Узлы сцены — настоящие этапы демо-доски (utils/demoSeed.ts, ряд 5) со своими
@@ -172,7 +247,7 @@ const flowGoal = {
   done: flowStages.reduce((sum, stage) => sum + stage.done, 0),
   total: flowStages.reduce((sum, stage) => sum + stage.total, 0),
   description:
-    'Доска держит весь путь: цель, этапы и задачи на сегодня.',
+    'На доске виден весь путь: цель, этапы и задачи.',
 }
 
 // Как на доске: раскрытие по наведению плюс кнопка-шеврон, чтобы закрепить
@@ -335,8 +410,13 @@ const ruleArchivedCard = {
 // счётчик, погасшая кнопка «Добавить» и архив переключаются дискретно — так же,
 // как стор сравнивает число активных задач с лимитом. Границы совпадают с
 // позициями твидов в таймлайне ниже.
-const ruleDayCount = ref(3)
-const ruleArchivedCount = ref(0)
+// Дефолт — конечное состояние сцены: две задачи остались в дне, третья уже
+// на полке. Это же 2/1 показывают статика, reduced-motion и fallback; пин
+// обнуляет счётчики при регистрации и приходит к нему же к концу сцены.
+const ruleDayCount = ref(2)
+// Архив заполнен в том же конечном состоянии: подпись «1 в архиве» и видимая
+// карточка на полке включаются вместе. Пин-ветка обнуляет его при регистрации.
+const ruleArchivedCount = ref(1)
 
 // Подсказка лимита — часть сцены: без прокрутки-скраба она висела бы поверх
 // первой карточки навсегда, а в реальном списке её показывают по наведению.
@@ -347,8 +427,18 @@ function syncRuleScene(progress: number): void {
     progress < 0.14 ? 0 : progress < 0.21 ? 1 : progress < 0.28 ? 2 : progress < 0.56 ? 3 : 2
   if (ruleDayCount.value !== count) ruleDayCount.value = count
 
-  const archived = progress >= 0.7 ? 1 : 0
+  // 0.58 — старт карточки архива в таймлайне: счётчик и `v-if` пустой подписи
+  // переключаются ровно в тот кадр, когда карточка начинает проявляться.
+  const archived = progress >= 0.58 ? 1 : 0
   if (ruleArchivedCount.value !== archived) ruleArchivedCount.value = archived
+}
+
+// Третья карточка живого дня уезжает на полку. Прячет её счётчик архива —
+// тот же источник, что рисует подписи, поэтому статика, reduced-motion и
+// fallback показывают конечное состояние 2/1 без дубля. В пине GSAP держит
+// opacity инлайном, и переход остаётся плавным.
+function isSlotCardInArchive(horizon: { live: boolean }, index: number): boolean {
+  return horizon.live && index === 2 && ruleArchivedCount.value > 0
 }
 
 // ── Витрина виджетов ──────────────────────────────────────────────────────────
@@ -390,7 +480,9 @@ const showcaseBars = showcaseDays.map((count) =>
 // вторая половина периода против первой (`computeActivityTrend`, utils/analyticsMath.ts:16).
 const showcaseAverage = (
   showcaseDays.reduce((sum, count) => sum + count, 0) / showcaseDays.length
-).toFixed(1)
+)
+  .toFixed(1)
+  .replace('.', ',')
 const showcaseTrend = (() => {
   const mid = Math.floor(showcaseDays.length / 2)
   const avg = (list: number[]) => list.reduce((sum, value) => sum + value, 0) / list.length
@@ -524,7 +616,7 @@ const showcaseRingTicks = Array.from({ length: 56 }, (_, index) => ({
 // `tilt` у каждой свой: четыре подписи, положенные под одним углом, выглядят
 // как штамповка, а не как четыре отдельных замечания.
 // `at` — момент в скраб-таймлайне, сразу после того как ложится карточка-
-// адресат: «виджеты» указывают на «Сессию» (0.29), «персонализация» на
+// адресат: «виджеты» указывают на «Сессию» (0.29), «ваш ритм» на
 // «Привычки» (0.55), «аналитика» на «Теги» (0.92).
 // `lead` — путь пера в viewBox 92×40: росчерк идёт слева направо и кончается
 // стрелкой; для правого поля зеркалим его по X. Первый вариант с петлёй —
@@ -553,7 +645,7 @@ const showcaseCalls = [
   },
   {
     key: 'personal',
-    text: 'персонализация',
+    text: 'ваш ритм',
     side: 'left',
     top: '74%',
     tilt: '-2deg',
@@ -585,94 +677,6 @@ async function startDemo(): Promise<void> {
   })
 }
 
-// ── Секции 6–7 («общая доска» и «поддержать») ─────────────────────────────────
-// Тексты обоих секций утверждены редакцией и стоят дословно; в скрипте только
-// данные repeat-блоков и логика копирования адреса — своих формулировок здесь
-// нет.
-const collabPoints = [
-  {
-    title: 'Пригласить',
-    text: 'Передайте код приглашения или позовите друга из списка — он войдёт сам.',
-  },
-  {
-    title: 'Разные права',
-    text: 'Владелец решает, кто двигает этапы, а кто только смотрит; роль меняется в любой момент.',
-  },
-  {
-    title: 'Живой холст',
-    text: 'У каждого — свой курсор с именем: видно, кто на доске и куда смотрит.',
-  },
-]
-
-const collabRoles = ['Владелец', 'Редактор', 'Наблюдатель', 'Копия']
-
-// Курсоры на кадре доски: имена и цвета — демо-данные из utils/demoSeed.ts,
-// тот же профиль «Алекс», что сидится в демо-воркспейс, и второй участник.
-const collabOwner = DEMO_COLLABORATORS[0]
-const collabDrifter = DEMO_COLLABORATORS[1]
-
-const donateUrl = 'https://pay.cloudtips.ru/p/f36fd8ac'
-const usdtTrc20Address = 'TXjoHFudFFQT6hXSqb55xz5W2KQUAAbnF8'
-const USDT_COPIED_TEXT = 'Адрес скопирован'
-const USDT_COPY_FAILED_TEXT = 'Не удалось скопировать адрес'
-// Подтверждение живёт полторы секунды и возвращается к idle — та же длительность,
-// что у коротких статусов в модалке доступа и в профиле.
-const COPY_FEEDBACK_MS = 1500
-
-const { trigger: triggerFeedback } = useFeedback()
-
-// Кнопку рендерим только если буфер обмена действительно доступен: в unsafe-
-// контексте `navigator.clipboard` нет, и кнопка, которая гарантированно не
-// работает, была бы ловушкой. Адрес при этом остаётся видимой строкой.
-const canCopyAddress = ref(false)
-const addressCopied = ref(false)
-const copyFeedback = ref('')
-let copyFeedbackTimer: number | undefined
-
-const copyTone = computed(() => {
-  if (!copyFeedback.value) return ''
-  return addressCopied.value ? 'is-success' : 'is-error'
-})
-
-function resetCopyFeedback(): void {
-  addressCopied.value = false
-  copyFeedback.value = ''
-}
-
-async function copyUsdtAddress(): Promise<void> {
-  const clipboard = navigator.clipboard
-  if (!clipboard?.writeText) return
-
-  try {
-    await clipboard.writeText(usdtTrc20Address)
-    addressCopied.value = true
-    copyFeedback.value = USDT_COPIED_TEXT
-    void triggerFeedback('success')
-  } catch {
-    // При отказе метка кнопки остаётся idle — показывать «скопировано», когда
-    // адрес не ушёл в буфер, нельзя.
-    addressCopied.value = false
-    copyFeedback.value = USDT_COPY_FAILED_TEXT
-    void triggerFeedback('error')
-  }
-
-  window.clearTimeout(copyFeedbackTimer)
-  copyFeedbackTimer = window.setTimeout(resetCopyFeedback, COPY_FEEDBACK_MS)
-}
-
-onMounted(() => {
-  canCopyAddress.value = Boolean(navigator.clipboard?.writeText)
-})
-
-onBeforeUnmount(() => {
-  window.clearTimeout(copyFeedbackTimer)
-})
-
-// USDT-адрес свёрнут по умолчанию на всех ширинах, включая desktop — решение
-// Шефа: блок раскрывается кнопкой «USDT (TRC-20)», а не живёт постоянной
-// колонкой. Кнопка держит aria-expanded и aria-controls на этот блок.
-const usdtOpen = ref(false)
-
 onMounted(() => {
   document.documentElement.classList.add('is-onboarding')
   window.addEventListener('keydown', onKeydown)
@@ -688,13 +692,17 @@ onMounted(() => {
   }
 
   // Подсветка пятой секции — тот же OGL-шейдер, что и в hero, и та же волна
-  // по нижнему краю: свет считает шейдер, поэтому у него нет края.
-  const dayCanvas = root.querySelector<HTMLCanvasElement>('.handoff__canvas')
-  if (dayCanvas) {
-    void mountDayGlow(dayCanvas, { reduceMotion: prefersReduced }).then((handle) => {
-      dayGlowHandle = handle
+  // по нижнему краю: свет считает шейдер, поэтому у него нет края. Монтируется
+  // общим путём: живой холст получает каждая `.section-glow--canvas` (сейчас
+  // это только #handoff — средние секции гасят волну CSS-приближением по
+  // вердикту Кисти: два WebGL-контекста на страницу вместо пяти).
+  root
+    .querySelectorAll<HTMLCanvasElement>('.section-glow--canvas canvas')
+    .forEach((canvas) => {
+      void mountDayGlow(canvas, { reduceMotion: prefersReduced }).then((handle) => {
+        if (handle) dayGlowHandles.push(handle)
+      })
     })
-  }
 
   layoutFlowWire()
   if (prefersReduced) {
@@ -706,7 +714,220 @@ onMounted(() => {
   gsap.registerPlugin(ScrollTrigger, DrawSVGPlugin, MotionPathPlugin)
   matchMediaController = gsap.matchMedia()
 
+  // Смена matchMedia-ветки пересобирает пины; позицию скролла держим сами,
+  // иначе после refresh страница оказывается в начале документа. Resize ловим
+  // в capture, чтобы снять позицию раньше обработчика ScrollTrigger.
+  ScrollTrigger.addEventListener('refreshInit', holdScrollAnchor)
+  ScrollTrigger.addEventListener('refresh', restoreScrollAfterRefresh)
+  window.addEventListener('resize', holdScrollAnchor, { capture: true, passive: true })
+  window.addEventListener('wheel', releaseScrollAnchor, { passive: true })
+  window.addEventListener('touchstart', releaseScrollAnchor, { passive: true })
+  window.addEventListener('pointerdown', releaseScrollAnchor, { passive: true })
+
   const showcase = root.querySelector<HTMLElement>('.showcase')
+  const flow = root.querySelector<HTMLElement>('.flow')
+  const flowWires = flow ? [...flow.querySelectorAll<SVGPathElement>('[data-flow-wire]')] : []
+  const flowHeads = flow ? [...flow.querySelectorAll<SVGCircleElement>('[data-flow-head]')] : []
+  const rule = root.querySelector<HTMLElement>('.rule')
+
+  // Один вход в вьюпорт для статичных сцен: те же значения, что у хвостовых
+  // reveal ниже (opacity/y 28/duration 0.55). Пересчитывать нечего — приём
+  // one-shot, поэтому без инвалидации на refresh.
+  function revealOnce(target: Element | null): void {
+    if (!target) return
+    gsap.from(target, {
+      opacity: 0,
+      y: 28,
+      duration: 0.55,
+      ease: 'power3.out',
+      scrollTrigger: { trigger: target, start: 'top 88%' },
+    })
+  }
+
+  // Пин «потока»: секция держится на экране, пока связи прорисовываются. Ветка
+  // включается только там, где высота сцены влезает во вьюпорт (см. пороги
+  // регистрации ниже); на коротком экране низ секции уезжал бы за кадр.
+  function registerFlowPinned(): void {
+    if (!flow || !flowWires.length) return
+
+    // Заголовок показываем до пина: отдельным триггером он успевает
+    // проявиться, пока секция ещё едет вверх, и к моменту фиксации уже стоит
+    // на месте. В скраб-таймлайне его быть не должно — иначе он появляется
+    // только тогда, когда секцию уже прижало к верху.
+    gsap.from('[data-flow-title]', {
+      opacity: 0,
+      y: 24,
+      duration: 0.5,
+      ease: 'power2.out',
+      scrollTrigger: { trigger: flow, start: 'top 72%' },
+    })
+
+    // Карточку цели не анимируем вовсе: при переходе по якорю и на первом
+    // кадре пина она должна стоять в конечном состоянии. Любой fade — хоть
+    // отдельным триггером, хоть в скрабе — оставляет кадр, где узел уже
+    // должен быть, но его ещё нет.
+    const tl = gsap
+      .timeline({
+        defaults: { ease: 'none' },
+        // Пин обязателен: секция последняя, и без неё скролл упирался в
+        // дно документа раньше, чем дорисовывалась последняя связь.
+        scrollTrigger: {
+          trigger: flow,
+          start: 'top top',
+          end: '+=90%',
+          pin: true,
+          scrub: 0.7,
+          anticipatePin: 1,
+          invalidateOnRefresh: true,
+        },
+      })
+      .from('[data-flow-card="goal"] [data-flow-anchor="out"]', { opacity: 0, scale: 0, duration: 0.04, ease: 'back.out(2)' }, 0.14)
+
+    const step = 0.19
+    const start = 0.2
+    const draw = 0.15
+
+    flowWires.forEach((wire, index) => {
+      const at = start + index * step
+      tl.fromTo(wire, { drawSVG: '0%' }, { drawSVG: '100%', duration: draw, ease: 'power1.inOut' }, at)
+
+      const head = flowHeads[index]
+      if (head) {
+        const path = { path: wire, align: wire, alignOrigin: [0.5, 0.5] as [number, number] }
+        tl
+          .fromTo(
+            head,
+            { opacity: 1, motionPath: { ...path, start: 0, end: 0 } },
+            { opacity: 1, motionPath: { ...path, start: 0, end: 1 }, duration: draw, ease: 'power1.inOut' },
+            at,
+          )
+          .to(head, { opacity: 0, scale: 0.3, duration: 0.03 }, at + draw)
+      }
+
+      const stage = `[data-flow-card="stage"][data-flow-stage="${index}"]`
+      tl
+        .from(`${stage} [data-flow-anchor="in"]`, { opacity: 0, scale: 0, duration: 0.04, ease: 'back.out(2)' }, at + draw - 0.02)
+        .from(stage, { opacity: 0, x: 80, duration: 0.16, ease: 'power3.out' }, at + draw - 0.01)
+    })
+
+    const last = start + (flowWires.length - 1) * step
+    tl.from('[data-flow-note]', { opacity: 0, y: 16, duration: 0.12 }, last + draw + 0.14)
+  }
+
+  // Короткий вьюпорт: пина нет, дуги уже нарисованы `layoutFlowWire()` —
+  // секция просто поднимается один раз при входе.
+  function registerFlowFallback(): void {
+    if (!flow) return
+    revealOnce(flow.querySelector<HTMLElement>('.flow__inner'))
+  }
+
+  // Пин «правила трёх»: скраб ведёт счётчики и архив. Состояние «пусто»
+  // выставляется только здесь — в fallback сцена статична.
+  function registerRulePinned(): void {
+    if (!rule) return
+
+    // До первого твида сцена должна быть в состоянии «пусто», иначе на долю
+    // секунды было бы видно полное число задач при невидимых карточках.
+    ruleDayCount.value = 0
+    ruleArchivedCount.value = 0
+    ruleScrubbing.value = true
+
+    gsap.from('[data-rule-title]', {
+      opacity: 0,
+      y: 24,
+      duration: 0.5,
+      ease: 'power2.out',
+      scrollTrigger: { trigger: rule, start: 'top 72%' },
+    })
+
+    gsap
+      .timeline({
+        defaults: { ease: 'none' },
+        // Длительность таймлайна — ровно 1: тогда секунды в позициях твидов
+        // совпадают с прогрессом прокрутки, и границы `syncRuleScene` можно
+        // читать прямо отсюда.
+        scrollTrigger: {
+          trigger: rule,
+          start: 'top top',
+          end: '+=120%',
+          pin: true,
+          scrub: 0.7,
+          anticipatePin: 1,
+          invalidateOnRefresh: true,
+          onUpdate: (self) => syncRuleScene(self.progress),
+          onRefresh: (self) => syncRuleScene(self.progress),
+        },
+      })
+      // Бит 1 — задачи падают в слоты по одной. Счётчик и погасшая кнопка
+      // появляются сами: за них отвечает состояние колонки.
+      .from(
+        '[data-rule-slot] .rule-card',
+        { opacity: 0, y: -18, scale: 0.96, duration: 0.1, ease: 'power3.out', stagger: 0.07 },
+        0.04,
+      )
+      // Бит 3 — архив: вокруг кнопки подсвечивается кольцо, карточка уходит
+      // вниз, на полку поднимается та же задача с меткой горизонта.
+      .fromTo('[data-rule-halo]', { opacity: 0, scale: 0.4 }, { opacity: 0.9, scale: 1, duration: 0.05, ease: 'back.out(2)' }, 0.44)
+      .to('[data-rule-halo]', { opacity: 0, scale: 1.8, duration: 0.09, ease: 'power2.out' }, 0.49)
+      .to('[data-rule-slot="3"] .rule-card', { opacity: 0, y: 24, scale: 0.9, duration: 0.12, ease: 'power2.in' }, 0.5)
+      // Пустую подпись не гасим твидом: её снимает `v-if` ровно в тот момент,
+      // когда счётчик архива становится 1 (порог 0.58 в `syncRuleScene`).
+      .fromTo(
+        '[data-rule-shelf-card]',
+        { opacity: 0, y: -30, scale: 0.94 },
+        { opacity: 1, y: 0, scale: 1, duration: 0.14, ease: 'power3.out' },
+        0.58,
+      )
+      .from('[data-rule-dot]', { opacity: 0, y: 8, duration: 0.05, stagger: 0.03, ease: 'power2.out' }, 0.68)
+      // Бит 4 — освободившийся слот: рамка с «плюсом» стоит под карточкой всю
+      // сцену, поэтому здесь только импульс масштаба.
+      .to('[data-rule-slot="3"] .rule-slot__ghost', { scale: 1.22, duration: 0.05, ease: 'power2.out' }, 0.72)
+      .to('[data-rule-slot="3"] .rule-slot__ghost', { scale: 1, duration: 0.07, ease: 'power2.inOut' }, 0.77)
+      .from('[data-rule-note]', { opacity: 0, y: 16, duration: 0.1 }, 0.9)
+  }
+
+  // Без скраба сцена показывает конечное состояние: в дне две задачи, третья
+  // на полке. Счётчики возвращаем к дефолту, чтобы ветка после поворота экрана
+  // не унаследовала значения от пина. Карточка слота 3 гасится тем же счётчиком
+  // архива, а не отдельным твидом, — поэтому здесь нет дубля.
+  function registerRuleFallback(): void {
+    if (!rule) return
+    ruleDayCount.value = 2
+    ruleArchivedCount.value = 1
+    ruleScrubbing.value = false
+    revealOnce(rule.querySelector<HTMLElement>('.rule__inner'))
+  }
+
+  // Компактный стол: абсолютные точки покоя в экран не влезают, сетка
+  // распрямляется, и каждая карточка долетает до своей строки сама.
+  function registerShowcaseCompact(): void {
+    gsap.utils.toArray<HTMLElement>('[data-showcase-card]', root).forEach((card, index) => {
+      gsap.from(card, {
+        opacity: 0,
+        y: 48,
+        // Наклон при подлёте чередуется: карточки кладут поочерёдно то с левой,
+        // то с правой руки.
+        rotation: index % 2 === 0 ? -6 : 6,
+        scale: 0.92,
+        duration: 0.6,
+        ease: 'power3.out',
+        scrollTrigger: { trigger: card, start: 'top 90%' },
+      })
+    })
+
+    // Подписи выходят по одной, а не строкой: карточки на узком экране идут
+    // друг за другом, и аннотация к каждой должна подоспеть следом.
+    gsap.utils.toArray<HTMLElement>('[data-showcase-legend]', root).forEach((legend) => {
+      gsap.from(Array.from(legend.children), {
+        opacity: 0,
+        y: 16,
+        duration: 0.45,
+        stagger: 0.12,
+        ease: 'power3.out',
+        scrollTrigger: { trigger: legend, start: 'top 92%' },
+      })
+    })
+  }
 
   matchMediaController.add('(prefers-reduced-motion: no-preference)', () => {
     const intro = gsap.timeline({ defaults: { ease: 'power3.out' } })
@@ -786,141 +1007,23 @@ onMounted(() => {
         .to(backdrop, { opacity: 0.55, duration: 0.7 }, 0.3)
     }
 
-    // Секция «поток»: цель выезжает слева, затем хендл прорисует связь к
-    // этапу, этап выезжает справа — и так трижды. Порядок читается как
-    // настоящая операция перетаскивания связи на доске.
-    const flow = root.querySelector<HTMLElement>('.flow')
-    const wires = flow ? [...flow.querySelectorAll<SVGPathElement>('[data-flow-wire]')] : []
-    const heads = flow ? [...flow.querySelectorAll<SVGCircleElement>('[data-flow-head]')] : []
-    if (flow && wires.length) {
-      // Заголовок показываем до пина: отдельным триггером он успевает
-      // проявиться, пока секция ещё едет вверх, и к моменту фиксации уже стоит
-      // на месте. В скраб-таймлайне его быть не должно — иначе он появляется
-      // только тогда, когда секцию уже прижало к верху.
-      gsap.from('[data-flow-title]', {
-        opacity: 0,
-        y: 24,
-        duration: 0.5,
-        ease: 'power2.out',
-        scrollTrigger: { trigger: flow, start: 'top 72%' },
-      })
-
-      const tl = gsap
-        .timeline({
-          defaults: { ease: 'none' },
-          // Пин обязателен: секция последняя, и без неё скролл упирался в
-          // дно документа раньше, чем дорисовывалась последняя связь.
-          scrollTrigger: {
-            trigger: flow,
-            start: 'top top',
-            end: '+=90%',
-            pin: true,
-            scrub: 0.7,
-            anticipatePin: 1,
-            invalidateOnRefresh: true,
-          },
-        })
-        .from('[data-flow-card="goal"]', { opacity: 0, x: -80, duration: 0.18, ease: 'power3.out' }, 0.02)
-        .from('[data-flow-card="goal"] [data-flow-anchor="out"]', { opacity: 0, scale: 0, duration: 0.04, ease: 'back.out(2)' }, 0.14)
-
-      const step = 0.19
-      const start = 0.2
-      const draw = 0.15
-
-      wires.forEach((wire, index) => {
-        const at = start + index * step
-        tl.fromTo(wire, { drawSVG: '0%' }, { drawSVG: '100%', duration: draw, ease: 'power1.inOut' }, at)
-
-        const head = heads[index]
-        if (head) {
-          const path = { path: wire, align: wire, alignOrigin: [0.5, 0.5] as [number, number] }
-          tl
-            .fromTo(
-              head,
-              { opacity: 1, motionPath: { ...path, start: 0, end: 0 } },
-              { opacity: 1, motionPath: { ...path, start: 0, end: 1 }, duration: draw, ease: 'power1.inOut' },
-              at,
-            )
-            .to(head, { opacity: 0, scale: 0.3, duration: 0.03 }, at + draw)
-        }
-
-        const stage = `[data-flow-card="stage"][data-flow-stage="${index}"]`
-        tl
-          .from(`${stage} [data-flow-anchor="in"]`, { opacity: 0, scale: 0, duration: 0.04, ease: 'back.out(2)' }, at + draw - 0.02)
-          .from(stage, { opacity: 0, x: 80, duration: 0.16, ease: 'power3.out' }, at + draw - 0.01)
-      })
-
-      const last = start + (wires.length - 1) * step
-      tl.from('[data-flow-note]', { opacity: 0, y: 16, duration: 0.12 }, last + draw + 0.14)
-    }
-
-    // Секция «правило трёх»: три карточки занимают слоты, лимит гасит кнопку
-    // «Добавить», одна задача уходит в архив и слот освобождается. Четыре бита
-    // идут по одному скрабу, доска закреплена на экране.
-    const rule = root.querySelector<HTMLElement>('.rule')
-    if (rule) {
-      // До первого твида сцена должна быть в состоянии «пусто», иначе на долю
-      // секунды было бы видно полное число задач при невидимых карточках.
-      ruleDayCount.value = 0
-      ruleArchivedCount.value = 0
-      ruleScrubbing.value = true
-
-      gsap.from('[data-rule-title]', {
-        opacity: 0,
-        y: 24,
-        duration: 0.5,
-        ease: 'power2.out',
-        scrollTrigger: { trigger: rule, start: 'top 72%' },
-      })
-
-      gsap
-        .timeline({
-          defaults: { ease: 'none' },
-          // Длительность таймлайна — ровно 1: тогда секунды в позициях твидов
-          // совпадают с прогрессом прокрутки, и границы `syncRuleScene` можно
-          // читать прямо отсюда.
-          scrollTrigger: {
-            trigger: rule,
-            start: 'top top',
-            end: '+=120%',
-            pin: true,
-            scrub: 0.7,
-            anticipatePin: 1,
-            invalidateOnRefresh: true,
-            onUpdate: (self) => syncRuleScene(self.progress),
-            onRefresh: (self) => syncRuleScene(self.progress),
-          },
-        })
-        // Бит 1 — задачи падают в слоты по одной. Счётчик и погасшая кнопка
-        // появляются сами: за них отвечает состояние колонки.
-        .from(
-          '[data-rule-slot] .rule-card',
-          { opacity: 0, y: -18, scale: 0.96, duration: 0.1, ease: 'power3.out', stagger: 0.07 },
-          0.04,
-        )
-        // Бит 3 — архив: вокруг кнопки подсвечивается кольцо, карточка уходит
-        // вниз, на полку поднимается та же задача с меткой горизонта.
-        .fromTo('[data-rule-halo]', { opacity: 0, scale: 0.4 }, { opacity: 0.9, scale: 1, duration: 0.05, ease: 'back.out(2)' }, 0.44)
-        .to('[data-rule-halo]', { opacity: 0, scale: 1.8, duration: 0.09, ease: 'power2.out' }, 0.49)
-        .to('[data-rule-slot="3"] .rule-card', { opacity: 0, y: 24, scale: 0.9, duration: 0.12, ease: 'power2.in' }, 0.5)
-        .to('[data-rule-shelf-empty]', { opacity: 0, duration: 0.06 }, 0.52)
-        .fromTo(
-          '[data-rule-shelf-card]',
-          { opacity: 0, y: -30, scale: 0.94 },
-          { opacity: 1, y: 0, scale: 1, duration: 0.14, ease: 'power3.out' },
-          0.58,
-        )
-        .from('[data-rule-dot]', { opacity: 0, y: 8, duration: 0.05, stagger: 0.03, ease: 'power2.out' }, 0.68)
-        // Бит 4 — освободившийся слот: рамка с «плюсом» стоит под карточкой всю
-        // сцену, поэтому здесь только импульс масштаба.
-        .to('[data-rule-slot="3"] .rule-slot__ghost', { scale: 1.22, duration: 0.05, ease: 'power2.out' }, 0.72)
-        .to('[data-rule-slot="3"] .rule-slot__ghost', { scale: 1, duration: 0.07, ease: 'power2.inOut' }, 0.77)
-        .from('[data-rule-note]', { opacity: 0, y: 16, duration: 0.1 }, 0.9)
-    }
+    // Сцены «поток» и «правило трёх» регистрируются отдельными ветками
+    // `matchMedia` ниже: пин включается только там, где высота сцены влезает
+    // во вьюпорт, а на коротком экране работает статичный fallback.
 
     // Тело хвоста — отложенным вызовом (см. объявление `registerTailReveals`):
     // регистрация должна произойти уже с pin-spacing `#showcase` в документе.
     registerTailReveals = () => {
+      // Заголовок «Делайте вместе» — тот же one-shot, что у хвоста: без пина и
+      // без инвалидации (стартовые значения статичные).
+      gsap.from(root.querySelector('[data-collab-reveal]'), {
+        opacity: 0,
+        y: 28,
+        duration: 0.55,
+        ease: 'power3.out',
+        scrollTrigger: { trigger: '[data-collab-reveal]', start: 'top 88%' },
+      })
+
       // Пятая секция не пинится: текст и оба экрана просто поднимаются, каждый
       // когда попадает в вьюпорт. Приём один для любой ширины, поэтому он живёт до
       // развилки по ширине.
@@ -940,134 +1043,72 @@ onMounted(() => {
         })
       })
 
-      // Шестая и седьмая секции идут ПОСЛЕ «хендоффа», поэтому их проявления живут
-      // по правилу хвоста (см. isLast выше): у последней секции стартовая линия —
-      // вход в вьюпорт, иначе на высоком экране строки не дошли бы до «top 88%» и
-      // остались бы невидимыми.
-      const collab = root.querySelector<HTMLElement>('.collab')
-      const collabBoard = root.querySelector<HTMLElement>('[data-collab-board]')
-      const donate = root.querySelector<HTMLElement>('.donate')
-
-      // Событие 1 прохода шестой секции: заголовок с лидом, три пункта, чипы ролей
-      // и подпись под доской поднимаются одним чередованием.
-      if (collab) {
-        // Без инвалидации на refresh: one-shot с фиксированными opacity/y, значение
-        // не зависит от раскладки, а пересчитанный start и так верный после переноса.
-        gsap.from('[data-collab-reveal]', {
-          opacity: 0,
-          y: 28,
-          duration: 0.55,
-          ease: 'power3.out',
-          stagger: 0.08,
-          scrollTrigger: { trigger: collab, start: 'top 88%' },
-        })
-      }
-
-      // Событие 2: живая сцена переноса узла поверх двух настоящих кадров.
-      // Кадр A — базовый (в нём этап «Восстановление» стоит внизу справа), кадр B
-      // лежит сверху с opacity 0 и показывает тот же viewport с узлом в новой
-      // точке. Курсор-владелец приезжает к прямоугольнику A, «берёт» узел: в
-      // момент захвата B проявляется кросс-фейдом, курсор уходит вместе с узлом
-      // вправо-вверх, отпускает и держит паузу на финальном состоянии. Второй
-      // курсор спокойно дрейфует над веткой «Продуктовый план» и изредка
-      // наводится на перенос. Цикл непрерывен: он стартует и заканчивается в
-      // одном и том же состоянии (курсор на месте A, B погашен) — без рывка.
-      // Покоится всё в CSS: B выключен, курсоры стоят покойные позиции кадра A,
-      // поэтому без JS и при reduced-motion секция выглядит законченной.
-      if (collabBoard) {
-        const shot = collabBoard.querySelector<HTMLElement>('.collab__shots')
-        const shotB = collabBoard.querySelector<HTMLElement>('[data-collab-shot="b"]')
-        const owner = collabBoard.querySelector<HTMLElement>('[data-collab-cursor="owner"]')
-        const drifter = collabBoard.querySelector<HTMLElement>('[data-collab-cursor="drifter"]')
-        if (shot && shotB && owner && drifter) {
-          // Одна развилка по ширине: координаты заданы долями кадра, сцена
-          // масштабируется вместе с ним. На телефоне (одна колонка, кадр мал)
-          // движения нет — курсоры стоят на покойных местах.
-          matchMediaController?.add('(min-width: 768px)', () => {
-            // Смещение узла между кадрами: (+151, −467) в координатах кадра
-            // 1440×900. Дистанции считаются от фактической ширины снимка, а не
-            // пикселями: рама масштабируется, курсор обязан оставаться на узле.
-            const frameW = () => Math.max(1, shot.clientWidth)
-            const frameH = () => Math.max(1, shot.clientHeight)
-            const carryX = () => (151 / 1440) * frameW()
-            const carryY = () => (-467 / 900) * frameH()
-
-            // Без скраба, но с паузой вне вьюпорта: translate-слой дорогой,
-            // гонять его за пределами экрана незачем.
-            const scene = gsap.timeline({
-              scrollTrigger: {
-                trigger: collabBoard,
-                start: 'top 82%',
-                end: 'bottom top',
-                toggleActions: 'play pause resume pause',
-                invalidateOnRefresh: true,
-              },
-            })
-
-            // Приезд: от нижней-левой части кадра к узлу. Стартовая точка —
-            // `startAt`, чтобы до первого прохода курсор стоял в покойной
-            // позиции, а не в смешении приезда.
-            scene.to(owner, {
-              startAt: { x: () => -0.18 * frameW(), y: () => 0.16 * frameH() },
-              x: 0,
-              y: 0,
-              duration: 1.05,
-              ease: 'power3.out',
-            })
-
-            const cycle = gsap
-              .timeline({ repeat: -1, defaults: { ease: 'power2.inOut' } })
-              // Пауза «наведения» перед захватом.
-              .to({}, { duration: 0.55 })
-              // Перенос: B проявляется в момент захвата, курсор несёт узел.
-              .to(shotB, { opacity: 1, duration: 0.5, ease: 'power1.inOut' }, 'carry')
-              .to(owner, { x: carryX, y: carryY, duration: 1.5 }, 'carry+=0.1')
-              // Отпускание и пауза на финальном состоянии.
-              .to({}, { duration: 1.9 })
-              // Возврат сцены к покою: этап «отпускают» обратно кадром A, затем
-              // курсор встаёт на место — концы цикла совпадают, рывка нет.
-              .to(shotB, { opacity: 0, duration: 0.45, ease: 'power1.inOut' }, 'reset')
-              .to(owner, { x: 0, y: 0, duration: 1.2 }, 'reset+=0.2')
-
-            // Дрейф второго участника: короткое скольжение над своей веткой и
-            // редкая длинная наводка в сторону переносимого узла.
-            const drift = gsap
-              .timeline({ repeat: -1, defaults: { ease: 'sine.inOut' } })
-              .to(drifter, { x: () => 0.05 * frameW(), y: () => -0.035 * frameH(), duration: 2.2 })
-              .to(drifter, { x: () => 0.16 * frameW(), y: () => -0.1 * frameH(), duration: 2.6 })
-              .to(drifter, { x: 0, y: 0, duration: 2.8 })
-              .to({}, { duration: 1.6 })
-
-            scene.add(cycle, 1.05)
-            scene.add(drift, 0.6)
-          })
-        }
-      }
-
-      // Событие 1 прохода седьмой секции — тот же приём, что выше, но по входу в
-      // вьюпорт: это хвост страницы.
-      if (donate) {
-        // Без инвалидации на refresh: one-shot с фиксированными opacity/y — пересчитывать нечего.
-        gsap.from('[data-donate-reveal]', {
-          opacity: 0,
-          y: 28,
-          duration: 0.55,
-          ease: 'power3.out',
-          stagger: 0.06,
-          scrollTrigger: { trigger: donate, start: 'top bottom' },
-        })
-      }
     }
   })
 
-  // Развилка по ширине живёт отдельными условиями, а не вложенными вызовами:
+  // Развилка живёт отдельными условиями, а не вложенными вызовами:
   // `MatchMedia.add()` отдаёт внутрь колбэка контекст, а не сам `MatchMedia`,
   // и вложенный `add()` с медиа-запросом повесил бы функцию, но не выполнил её.
   //
-  // На широком экране стол пинится: карточки прилетают по одной и ложатся
-  // внахлёст, как брошенные на стол.
-  matchMediaController.add('(min-width: 1101px)', () => {
+  // Пин «потока» и «правила трёх» включается только там, где сцена влезает
+  // во вьюпорт. Пороги сняты по замерам: «правило» на 390×844 ужато до 840,
+  // на планшете его естественная высота 1010, на десктопе контент заканчивается
+  // на 773 при нижнем паддинге 64; 813 — последняя высота, где клип остаётся
+  // только в нижнем паддинге. Всё, что ниже, получает статичный one-shot.
+  matchMediaController.add(
+    '(prefers-reduced-motion: no-preference) and (max-width: 767px) and (min-height: 840px)',
+    registerFlowPinned,
+  )
+  matchMediaController.add(
+    '(prefers-reduced-motion: no-preference) and (min-width: 768px) and (max-width: 1100px) and (min-height: 1020px)',
+    registerFlowPinned,
+  )
+  matchMediaController.add(
+    '(prefers-reduced-motion: no-preference) and (min-width: 1101px) and (min-height: 813px)',
+    registerFlowPinned,
+  )
+  matchMediaController.add(
+    '(prefers-reduced-motion: no-preference) and (max-width: 767px) and (max-height: 839px)',
+    registerFlowFallback,
+  )
+  matchMediaController.add(
+    '(prefers-reduced-motion: no-preference) and (min-width: 768px) and (max-width: 1100px) and (max-height: 1019px)',
+    registerFlowFallback,
+  )
+  matchMediaController.add(
+    '(prefers-reduced-motion: no-preference) and (min-width: 1101px) and (max-height: 812px)',
+    registerFlowFallback,
+  )
+  matchMediaController.add(
+    '(prefers-reduced-motion: no-preference) and (max-width: 767px) and (min-height: 840px)',
+    registerRulePinned,
+  )
+  matchMediaController.add(
+    '(prefers-reduced-motion: no-preference) and (min-width: 768px) and (max-width: 1100px) and (min-height: 1020px)',
+    registerRulePinned,
+  )
+  matchMediaController.add(
+    '(prefers-reduced-motion: no-preference) and (min-width: 1101px) and (min-height: 813px)',
+    registerRulePinned,
+  )
+  matchMediaController.add(
+    '(prefers-reduced-motion: no-preference) and (max-width: 767px) and (max-height: 839px)',
+    registerRuleFallback,
+  )
+  matchMediaController.add(
+    '(prefers-reduced-motion: no-preference) and (min-width: 768px) and (max-width: 1100px) and (max-height: 1019px)',
+    registerRuleFallback,
+  )
+  matchMediaController.add(
+    '(prefers-reduced-motion: no-preference) and (min-width: 1101px) and (max-height: 812px)',
+    registerRuleFallback,
+  )
+
+  // На широком и достаточно высоком экране стол пинится: карточки прилетают
+  // по одной и ложатся внахлёст, как брошенные на стол.
+  matchMediaController.add('(min-width: 1101px) and (min-height: 813px)', () => {
     if (!showcase) return
+
     const tl = gsap.timeline({
       // Длительность ровно 1 — как в «правиле трёх».
       scrollTrigger: {
@@ -1133,36 +1174,11 @@ onMounted(() => {
     tl.from('.schip', { opacity: 0, y: 14, duration: 0.05, stagger: 0.16, ease: 'power2.out' }, 0.3)
   })
 
-  // Компактор и ниже: абсолютные точки покоя в экран не влезают, сетка
-  // распрямляется, и каждая карточка долетает до своей строки сама, без пина.
-  matchMediaController.add('(max-width: 1100px)', () => {
-    gsap.utils.toArray<HTMLElement>('[data-showcase-card]', root).forEach((card, index) => {
-      gsap.from(card, {
-        opacity: 0,
-        y: 48,
-        // Наклон при подлёте чередуется: карточки кладут поочерёдно то с левой,
-        // то с правой руки.
-        rotation: index % 2 === 0 ? -6 : 6,
-        scale: 0.92,
-        duration: 0.6,
-        ease: 'power3.out',
-        scrollTrigger: { trigger: card, start: 'top 90%' },
-      })
-    })
-
-    // Подписи выходят по одной, а не строкой: карточки на узком экране идут
-    // друг за другом, и аннотация к каждой должна подоспеть следом.
-    gsap.utils.toArray<HTMLElement>('[data-showcase-legend]', root).forEach((legend) => {
-      gsap.from(Array.from(legend.children), {
-        opacity: 0,
-        y: 16,
-        duration: 0.45,
-        stagger: 0.12,
-        ease: 'power3.out',
-        scrollTrigger: { trigger: legend, start: 'top 92%' },
-      })
-    })
-  })
+  // Компактор и ниже, а также широкий, но короткий экран: абсолютные точки
+  // покоя в кадр не влезают, сетка распрямляется, и каждая карточка долетает
+  // до своей строки сама, без пина.
+  matchMediaController.add('(max-width: 1100px)', registerShowcaseCompact)
+  matchMediaController.add('(min-width: 1101px) and (max-height: 812px)', registerShowcaseCompact)
 
   // Хвост (пятая/шестая/седьмая секции) навешивается ПОСЛЕ обеих регистраций пина
   // `#showcase`: к этому моменту pin-spacing заглушки уже в документе, и start/end
@@ -1199,8 +1215,15 @@ onBeforeUnmount(() => {
   window.removeEventListener('resize', layoutFlowWire)
   glowHandle?.dispose()
   glowHandle = null
-  dayGlowHandle?.dispose()
-  dayGlowHandle = null
+  dayGlowHandles.forEach((handle) => handle.dispose())
+  dayGlowHandles.length = 0
+  ScrollTrigger.removeEventListener('refreshInit', holdScrollAnchor)
+  ScrollTrigger.removeEventListener('refresh', restoreScrollAfterRefresh)
+  window.removeEventListener('resize', holdScrollAnchor, { capture: true })
+  window.removeEventListener('wheel', releaseScrollAnchor)
+  window.removeEventListener('touchstart', releaseScrollAnchor)
+  window.removeEventListener('pointerdown', releaseScrollAnchor)
+  releaseScrollAnchor()
   matchMediaController?.revert()
   registerTailReveals = null
   $lenis.destroyLenis(LENIS_ID)
@@ -1209,7 +1232,10 @@ onBeforeUnmount(() => {
 
 <template>
   <Lenis id="onboarding-lenis" :options="lenisOptions" :on-scroll="onLenisScroll">
-    <div ref="rootRef" class="landing">
+    <!-- data-no-drag-scroll: лендинг ходит только колесом, трекпадом и полосой.
+         Глобальный drag-scroll из plugins/drag-scroll.client.ts здесь мешает:
+         зажатая ЛКМ тянула страницу вразрез с пинами ScrollTrigger. -->
+    <div ref="rootRef" class="landing" data-no-drag-scroll>
       <a class="skip-link" href="#main">Перейти к содержимому</a>
 
       <header class="nav" :class="{ 'is-scrolled': scrolled }">
@@ -1256,15 +1282,15 @@ onBeforeUnmount(() => {
       </header>
 
       <main id="main" class="landing__main" tabindex="-1">
-        <section id="top" class="hero">
+        <section id="top" class="hero" aria-labelledby="hero-title">
           <div class="hero__backdrop" aria-hidden="true">
             <canvas class="hero__canvas"></canvas>
           </div>
 
           <div class="shell hero__inner">
-            <h1 class="hero__title">
+            <h1 id="hero-title" class="hero__title">
               <span class="hero__line">
-                <span class="hero__line-inner">От желания</span>
+                <span class="hero__line-inner">От цели</span>
               </span>
               <span class="hero__line">
                 <span class="hero__line-inner">до плана на доске</span>
@@ -1272,8 +1298,8 @@ onBeforeUnmount(() => {
             </h1>
 
             <p class="hero__lead" data-hero>
-              Опишите желание одной фразой — агент разложит его на цель, этапы и
-              задачи. Планируйте в браузере, отмечайте с телефона.
+              Опишите цель одной фразой — агент разложит её на этапы и задачи.
+              Планируйте в браузере на компьютере, отмечайте с телефона.
             </p>
 
             <div class="hero__actions" data-hero>
@@ -1315,10 +1341,10 @@ onBeforeUnmount(() => {
           </div>
         </section>
 
-        <section id="flow" class="flow">
+        <section id="flow" class="flow" aria-labelledby="flow-title">
           <div class="shell flow__inner">
-            <h2 class="flow__title" data-flow-title>
-              От цели — к задачам
+            <h2 id="flow-title" class="flow__title section-title" data-flow-title>
+              Этапы и задачи внутри цели
             </h2>
 
 
@@ -1448,9 +1474,9 @@ onBeforeUnmount(() => {
           </div>
         </section>
 
-        <section id="rule" class="rule">
+        <section id="rule" class="rule" aria-labelledby="rule-title">
           <div class="shell rule__inner">
-            <h2 class="rule__title" data-rule-title>Три слота и архив</h2>
+            <h2 id="rule-title" class="rule__title section-title" data-rule-title>Три слота и архив</h2>
 
             <div class="rule__board">
               <div class="rule__grid">
@@ -1504,7 +1530,11 @@ onBeforeUnmount(() => {
                         <Plus :size="14" />
                       </span>
 
-                      <article class="rule-card">
+                      <article
+                        class="rule-card"
+                        :class="{ 'is-archived-out': isSlotCardInArchive(horizon, index) }"
+                        :aria-hidden="isSlotCardInArchive(horizon, index) ? 'true' : undefined"
+                      >
                         <div class="rule-card__head">
                           <h4 class="rule-card__title">{{ task.title }}</h4>
                           <span class="rule-card__badge" aria-hidden="true">{{ horizon.badge }}</span>
@@ -1548,7 +1578,9 @@ onBeforeUnmount(() => {
                 </div>
 
                 <div class="rule-shelf__body">
-                  <p class="rule-shelf__empty" data-rule-shelf-empty>В архиве пока нет задач.</p>
+                  <p v-if="ruleArchivedCount === 0" class="rule-shelf__empty" data-rule-shelf-empty>
+                    В архиве пока нет задач.
+                  </p>
 
                   <article class="rule-card rule-card--archived" data-rule-shelf-card>
                     <div class="rule-card__head">
@@ -1590,15 +1622,18 @@ onBeforeUnmount(() => {
             </div>
 
             <p class="rule__note" data-rule-note>
-              Расставляйте приоритеты: на горизонте держите главное, всё
-              неважное — в архив. Вернуть задачу можно одним нажатием, когда
-              слот освободится.
+              Главное — на виду, остальное — в архив. Вернуть задачу можно
+              одним нажатием, когда освободится место.
             </p>
           </div>
         </section>
 
-        <section id="showcase" class="showcase">
+        <section id="showcase" class="showcase" aria-labelledby="showcase-title">
           <div class="shell showcase__inner">
+            <div class="showcase__intro">
+              <h2 id="showcase-title" class="showcase__title section-title">Аналитика прогресса</h2>
+            </div>
+
             <div class="showcase__table">
               <article class="showcase-card showcase-card--session" data-showcase-card="session">
                 <header class="scard__head">
@@ -1606,7 +1641,7 @@ onBeforeUnmount(() => {
                     <span class="scard__icon" aria-hidden="true"><Target :size="16" /></span>
                     <div class="scard__copy">
                       <h3>Сессия</h3>
-                      <p>Идёт · 25 мин</p>
+                      <p>25&nbsp;мин</p>
                     </div>
                   </div>
                 </header>
@@ -1716,7 +1751,7 @@ onBeforeUnmount(() => {
                 </div>
 
                 <div class="sc-heat__foot">
-                  <span class="sc-heat__hint"><strong>{{ showcaseActiveDays }}</strong> активных дней из 30</span>
+                  <span class="sc-heat__hint"><strong>{{ showcaseActiveDays }}</strong>&nbsp;активных&nbsp;дней из&nbsp;30</span>
                   <span class="sc-heat__scale" aria-hidden="true">
                     <span
                       v-for="level in 5"
@@ -1733,7 +1768,7 @@ onBeforeUnmount(() => {
                     <span class="scard__icon" aria-hidden="true"><Flame :size="16" /></span>
                     <div class="scard__copy">
                       <h3>Привычки</h3>
-                      <p>{{ showcaseHabitToday }} из {{ showcaseHabitTotal }} сегодня</p>
+                      <p>{{ showcaseHabitToday }}&nbsp;из&nbsp;{{ showcaseHabitTotal }} сегодня</p>
                     </div>
                   </div>
                 </header>
@@ -1752,7 +1787,7 @@ onBeforeUnmount(() => {
                 </div>
 
                 <p class="sc-hero__detail">
-                  Сегодня {{ showcaseHabitToday }} закрыто · {{ showcaseHabitProgress }}%
+                  {{ showcaseHabitTotal - showcaseHabitToday }} ещё ждут
                 </p>
 
                 <div class="sc-hero__metrics">
@@ -1864,7 +1899,7 @@ onBeforeUnmount(() => {
               </ul>
             </div>
 
-            <ul class="schips" data-showcase-legend aria-label="Что в приложении">
+            <ul class="schips" data-showcase-legend aria-label="Что на панели">
               <li
                 v-for="call in showcaseCalls"
                 :key="call.key"
@@ -1877,8 +1912,15 @@ onBeforeUnmount(() => {
           </div>
         </section>
 
-        <section id="handoff" class="handoff" data-handoff>
-          <span class="handoff__glow" aria-hidden="true">
+        <section id="collab" class="collab" aria-labelledby="collab-title">
+          <div class="shell collab__inner">
+            <h2 id="collab-title" class="collab__title section-title" data-collab-reveal>Делайте вместе</h2>
+            <CollabMotionBoard class="collab__board" />
+          </div>
+        </section>
+
+        <section id="handoff" class="handoff" aria-labelledby="handoff-title" data-handoff>
+          <span class="section-glow section-glow--canvas" aria-hidden="true">
             <!-- Подсветка пятой секции — та же волна, что стелется по нижнему
                  краю hero (composables/useHeroGlow.ts), только окрашенная тремя
                  акцентами и дышащая медленнее. Холст прозрачный: секция не
@@ -1887,10 +1929,9 @@ onBeforeUnmount(() => {
           </span>
 
           <div class="shell handoff__inner">
-            <p class="handoff__lead" data-handoff-reveal>
-              Планируйте по-крупному на большом экране, выполняйте, следите за прогрессом и
-              общайтесь с агентом — с телефона.
-            </p>
+            <div class="handoff__head" data-handoff-reveal>
+              <h2 id="handoff-title" class="handoff__title section-title">Планируйте по-крупному</h2>
+            </div>
 
             <div class="handoff__frames">
               <figure class="handoff__frame handoff__frame--desk" data-handoff-reveal>
@@ -1953,256 +1994,7 @@ onBeforeUnmount(() => {
             </div>
 
             <p class="handoff__note" data-handoff-reveal>
-              Нативные приложения под iOS и Android пока в разработке — следите за
-              обновлениями.
-            </p>
-          </div>
-        </section>
-
-        <!-- Шестая секция — совместная доска. Кадр ниже — настоящий снимок рабочей
-             доски: каркас `.hero-shot` (вложенный радиус и паддинг) тот же, что у
-             hero, но поверхность рамы перебита матовым акрилом — светлое
-             паспарту из `.hero-shot` здесь перебивается стилями
-             `.collab__frame`. Два
-             последовательных кадра одного viewport, перенос этапа «Восстановление»
-             показан кросс-фейдом двух реальных съёмок. Декорация остаётся
-             `aria-hidden` слоем только для курсоров присутствия: внутри по-прежнему
-             нет ни кнопок, ни ссылок, ни hover/focus-состояний. Покоится кадр A с
-             обоими курсорами на местах: без JS и при reduced-motion картина
-             «вдвоём» читается целиком, движение только добавляет перенос узла. -->
-        <section id="collab" class="collab">
-          <div class="shell collab__inner">
-            <div class="collab__intro" data-collab-reveal>
-              <h2 class="collab__title">
-                Пригласите друзей на доску, планируйте, выполняйте, ведите общие
-                цели вместе.
-              </h2>
-            </div>
-
-            <ul class="collab__points">
-              <li
-                v-for="point in collabPoints"
-                :key="point.title"
-                class="collab__point"
-                data-collab-reveal
-              >
-                <h3 class="collab__point-title">{{ point.title }}</h3>
-                <p class="collab__point-text">{{ point.text }}</p>
-              </li>
-            </ul>
-
-            <ul class="collab__roles" data-collab-reveal>
-              <li v-for="role in collabRoles" :key="role" class="collab__role">
-                {{ role }}
-              </li>
-            </ul>
-
-            <div class="hero-shot collab__frame" data-collab-board aria-hidden="true">
-              <span class="collab__shots">
-                <img
-                  class="collab__shot"
-                  src="/images/onboarding/collab-board-a.jpg"
-                  alt="Доска COF Board: два участника перемещают этап «Восстановление»"
-                  width="1440"
-                  height="900"
-                  loading="lazy"
-                  decoding="async"
-                />
-                <img
-                  class="collab__shot collab__shot--carried"
-                  data-collab-shot="b"
-                  src="/images/onboarding/collab-board-b.jpg"
-                  alt=""
-                  aria-hidden="true"
-                  width="1440"
-                  height="900"
-                  loading="lazy"
-                  decoding="async"
-                />
-              </span>
-
-              <span class="collab__presence">
-                <span
-                  class="collab__cursor collab__cursor--owner"
-                  data-collab-cursor="owner"
-                  :style="{ '--presence-color': collabOwner.accentColor }"
-                >
-                  <span class="collab__cursor-pointer" aria-hidden="true">
-                    <svg viewBox="0 0 32 38" xmlns="http://www.w3.org/2000/svg">
-                      <path
-                        d="M5.6 4.8C4.35 3.95 2.8 5 3.1 6.45L7.65 31.9C7.95 33.55 10.1 33.9 10.95 32.45L16.95 23.2C17.55 22.3 18.5 21.8 19.6 21.75L27.65 21.6C29.35 21.55 29.9 19.35 28.5 18.4L5.6 4.8Z"
-                      />
-                    </svg>
-                  </span>
-                  <span class="collab__cursor-label">{{ collabOwner.name }}</span>
-                </span>
-
-                <span
-                  class="collab__cursor collab__cursor--drifter"
-                  data-collab-cursor="drifter"
-                  :style="{ '--presence-color': collabDrifter.accentColor }"
-                >
-                  <span class="collab__cursor-pointer" aria-hidden="true">
-                    <svg viewBox="0 0 32 38" xmlns="http://www.w3.org/2000/svg">
-                      <path
-                        d="M5.6 4.8C4.35 3.95 2.8 5 3.1 6.45L7.65 31.9C7.95 33.55 10.1 33.9 10.95 32.45L16.95 23.2C17.55 22.3 18.5 21.8 19.6 21.75L27.65 21.6C29.35 21.55 29.9 19.35 28.5 18.4L5.6 4.8Z"
-                      />
-                    </svg>
-                  </span>
-                  <span class="collab__cursor-label">{{ collabDrifter.name }}</span>
-                </span>
-              </span>
-            </div>
-          </div>
-        </section>
-
-        <!-- Седьмая секция — блок поддержки. Два способа живут в одной колонке
-             сразу: внешняя ссылка на CloudTips и кнопка-переключатель USDT,
-             которая раскрывает адрес под собой (aria-expanded + aria-controls).
-             Каждая кнопка — крупная, на всю ширину колонки и в две строки:
-             название способа и короткое пояснение (caption-шкала). Адрес
-             свёрнут по умолчанию на всех ширинах. Кнопка копирования
-             рендерится только если браузер отдаёт clipboard.writeText; без неё
-             адрес остаётся обычной строкой, которую можно выделить целиком.
-             Фон секции — декоративный SVG-слой `.donate__glow`: волнистая лента
-             слева направо, анимируется только transform самого <svg>. -->
-        <section id="donate" class="donate">
-          <svg
-            class="donate__glow"
-            aria-hidden="true"
-            focusable="false"
-            viewBox="0 0 1440 320"
-            preserveAspectRatio="none"
-          >
-            <defs>
-              <linearGradient id="donate-wave-blue" x1="0" y1="0" x2="1" y2="0">
-                <stop offset="0" stop-color="#2563EB" stop-opacity="0" />
-                <stop offset="0.3" stop-color="#2563EB" stop-opacity="0.14" />
-                <stop offset="0.55" stop-color="#2563EB" stop-opacity="0" />
-                <stop offset="0.82" stop-color="#2563EB" stop-opacity="0.14" />
-                <stop offset="1" stop-color="#2563EB" stop-opacity="0" />
-              </linearGradient>
-              <linearGradient id="donate-wave-periwinkle" x1="0" y1="0" x2="1" y2="0">
-                <stop offset="0" stop-color="#7aa2ff" stop-opacity="0" />
-                <stop offset="0.3" stop-color="#7aa2ff" stop-opacity="0.1" />
-                <stop offset="0.55" stop-color="#7aa2ff" stop-opacity="0" />
-                <stop offset="0.85" stop-color="#7aa2ff" stop-opacity="0.1" />
-                <stop offset="1" stop-color="#7aa2ff" stop-opacity="0" />
-              </linearGradient>
-            </defs>
-            <path
-              d="M0 120 C 240 44 480 196 720 120 S 1200 44 1440 120"
-              fill="none"
-              stroke="url(#donate-wave-blue)"
-              stroke-width="150"
-              stroke-linecap="round"
-            />
-            <path
-              d="M0 204 C 260 280 520 132 780 204 S 1240 280 1440 204"
-              fill="none"
-              stroke="url(#donate-wave-periwinkle)"
-              stroke-width="120"
-              stroke-linecap="round"
-            />
-          </svg>
-
-          <div class="shell donate__inner">
-            <div class="donate__intro" data-donate-reveal>
-              <h2 class="donate__title">Независимая разработка</h2>
-              <p class="donate__lead">
-                COF Board создаёт один человек как инструмент для осознанного
-                управления задачами. Проект в активной бета-стадии: возможны
-                мелкие недочёты, но каждую деталь доводим до конца.
-              </p>
-              <p class="donate__lead">
-                Поддержите разработку — любая сумма помогает быстрее выпускать
-                новые возможности.
-              </p>
-            </div>
-
-            <div class="donate__actions" data-donate-reveal>
-              <div class="donate__method">
-                <AppButton
-                  class="donate__cta"
-                  variant="primary"
-                  size="md"
-                  :href="donateUrl"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label="Поддержать проект на CloudTips — откроется в новой вкладке"
-                >
-                  <span class="donate__cta-lines">
-                    <span class="donate__cta-title">
-                      <PhHeart :size="16" weight="fill" aria-hidden="true" />
-                      <span>Поддержать на CloudTips</span>
-                    </span>
-                    <span class="donate__cta-note">
-                      Банковская карта или СБП. Откроется в новой вкладке.
-                    </span>
-                  </span>
-                </AppButton>
-              </div>
-
-              <div class="donate__method">
-                <AppButton
-                  class="donate__toggle"
-                  variant="secondary"
-                  size="md"
-                  :aria-expanded="usdtOpen"
-                  aria-controls="donate-usdt-address"
-                  @click="usdtOpen = !usdtOpen"
-                >
-                  <span class="donate__cta-lines">
-                    <span class="donate__cta-title">
-                      <span>USDT (TRC-20)</span>
-                    </span>
-                    <span class="donate__cta-note">
-                      Только сеть TRC-20: в другой сети перевод не вернуть.
-                    </span>
-                  </span>
-                </AppButton>
-
-                <div v-show="usdtOpen" id="donate-usdt-address" class="donate__usdt">
-                  <div class="donate__addr">
-                    <span class="donate__addr-label">Адрес USDT (TRC-20)</span>
-                    <span class="donate__addr-value" :class="{ 'is-selectable': !canCopyAddress }">{{
-                      usdtTrc20Address
-                    }}</span>
-                    <span class="donate__copy-slot">
-                      <AppButton
-                        v-if="canCopyAddress"
-                        class="donate__copy"
-                        variant="secondary"
-                        size="md"
-                        aria-label="Копировать адрес"
-                        @click="copyUsdtAddress"
-                      >
-                        <span class="donate__copy-labels">
-                          <span class="donate__copy-label" :class="{ 'is-off': addressCopied }">
-                            <PhCopy :size="16" aria-hidden="true" />
-                            <span>Копировать адрес</span>
-                          </span>
-                          <span class="donate__copy-label" :class="{ 'is-off': !addressCopied }">
-                            <PhCheck :size="16" aria-hidden="true" />
-                            <span>Адрес скопирован</span>
-                          </span>
-                        </span>
-                      </AppButton>
-                    </span>
-                  </div>
-                  <p class="donate__status" :class="copyTone" role="status" aria-live="polite">
-                    {{ copyFeedback }}
-                  </p>
-                  <p class="donate__usdt-tip">
-                    Нажмите «Копировать адрес» — кошелёк окажется в буфере обмена.
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <p class="donate__disclaimer" data-donate-reveal>
-              Донат ничего не открывает: функции и доступ к доскам от него не
-              меняются.
+              Нативные приложения под iOS и Android пока в разработке.
             </p>
           </div>
         </section>
@@ -2217,9 +2009,11 @@ onBeforeUnmount(() => {
             <NuxtLink to="/privacy">Конфиденциальность</NuxtLink>
           </nav>
 
-          <p class="footer__copy">© {{ year }} COF Board</p>
+          <p class="footer__copy">© {{ year }} COF&nbsp;Board — проект Core&nbsp;of&nbsp;Life</p>
         </div>
       </footer>
+
+      <AnalyticsConsent placement="landing" />
     </div>
   </Lenis>
 </template>
@@ -2228,11 +2022,31 @@ onBeforeUnmount(() => {
 .landing {
   --content-max: 1200px;
 
+  // Единый вертикальный ритм контентных секций: один общий паддинг секций и
+  // один внутренний шаг сетки. Мобильные переопределения — только там, где
+  // они действительно нужны (запас под фиксированную шапку, более высокий
+  // hero), и тоже через эти переменные, а не локальными значениями.
+  --section-pad-block: clamp(var(--space-10), 8vw, var(--space-16));
+  --section-gap: var(--space-5);
+
   position: relative;
   min-block-size: 100vh;
+  // Шапка вынесена из потока (position: fixed): возвращаем ей место сверху,
+  // иначе hero и пины стартуют под стеклом. Высота равна строке шапки.
+  padding-block-start: var(--space-14);
   background: var(--color-bg);
   color: var(--color-text-primary);
   font-family: var(--font-sans);
+
+  @media (min-width: 768px) {
+    padding-block-start: var(--space-16);
+  }
+
+  // Картинка под курсором запускает нативное перетаскивание изображения, а браузер
+  // сопровождает его автопрокруткой окна. На лендинге кадры не таскают.
+  img {
+    -webkit-user-drag: none;
+  }
 }
 
 .shell {
@@ -2241,6 +2055,41 @@ onBeforeUnmount(() => {
     var(--content-max)
   );
   margin-inline: auto;
+}
+
+// Единый рецепт секционных h2: ось посередине экрана, полная ширина шелла без
+// искусственных потолков и балансировки. Висит на каждом из заголовков рядом с
+// BEM-классом секции, поэтому локальные правила секций типографику больше не
+// дублируют. justify-self: stretch перетягивает центровку родителя, а
+// text-align: center ставит строку на ось — тот же приём, что у hero
+// (.hero__inner), поэтому хиро и секции читаются одним заголовочным ритмом.
+.section-title {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-family: 'Space Grotesk', var(--font-sans);
+  font-size: var(--heading-display);
+  font-weight: var(--weight-bold);
+  letter-spacing: normal;
+  line-height: var(--heading-display-leading);
+  text-align: center;
+  text-transform: uppercase;
+  justify-self: stretch;
+}
+
+// ── Свечение секций ───────────────────────────────────────────────────────────
+// Геометрия одна и та же, что у hero: полоса света прижата к нижнему краю
+// секции и гаснет в следующий блок, шва нет. Носитель у неё пока один —
+// #handoff: живой WebGL-холст с той же волной, что в hero. Остальным секциям
+// свечение не назначалось, и без явного запроса владельца здесь не появляется.
+.section-glow {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 0;
+  block-size: min(720px, 100%);
+  // Под контентом и под точечными сетками сцен (::before рейла/доски/стола):
+  // секция изолирует stacking-контекст, поэтому −1 не уходит за фон страницы.
+  z-index: -1;
+  pointer-events: none;
 }
 
 .skip-link {
@@ -2263,23 +2112,49 @@ onBeforeUnmount(() => {
 }
 
 .nav {
-  position: sticky;
+  // fixed, а не sticky: на sticky backdrop-filter не захватывает содержимое
+  // страницы и шапка остаётся пустым фоном. Место в потоке компенсирует
+  // padding-block-start у .landing.
+  position: fixed;
   inset-block-start: 0;
+  inset-inline: 0;
   z-index: var(--z-sticky);
   border-block-end: 1px solid transparent;
   // Стеклянная шапка: фон просвечивает, на скролле плотнеет.
   // --glass-filter содержит blur + saturate: без насыщения размытие плоского
   // тёмного фона не видно глазу, saturate делает стекло читаемым.
+  // --nav-glass-filter — локальная ручка темы: светлая тема оставляет фильтр
+  // как есть, тёмная добавляет brightness (блок ниже).
+  --nav-glass-filter: var(--glass-filter);
   background: color-mix(in srgb, var(--color-bg) 22%, transparent);
-  -webkit-backdrop-filter: var(--glass-filter);
-  backdrop-filter: var(--glass-filter);
+  -webkit-backdrop-filter: var(--nav-glass-filter);
+  backdrop-filter: var(--nav-glass-filter);
   transition:
-    background var(--transition-standard),
-    border-color var(--transition-standard);
+    background var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard),
+    box-shadow var(--duration-fast) var(--ease-standard);
 
   &.is-scrolled {
     border-block-end-color: var(--ui-border-color);
-    background: color-mix(in srgb, var(--color-bg) 62%, transparent);
+    // 85% — плотность светлой темы: шапка держит читаемость бренда и кнопок
+    // на любом кадре под ней. Смена плотности идёт за --duration-fast: на
+    // скролле стекло должно «схлопываться» сразу, а не тянуться.
+    background: color-mix(in srgb, var(--color-bg) 85%, transparent);
+    box-shadow: var(--shadow-sm);
+  }
+}
+
+// Тёмная тема — это :root без .light-theme (assets/styles/tokens/_colors.scss:54).
+// Затемняем сам backdrop, а не заливку: brightness(0.72) гасит светлые ячейки
+// витрины. Плотность та же — 85%: заливка и так почти непрозрачна, а
+// brightness остаётся страховкой от светлого кадра под шапкой.
+// Scope-атрибут Vue вешает на последний составной селектор (.nav), поэтому
+// html:not(.light-theme) остаётся глобальным префиксом без :global().
+html:not(.light-theme) .nav {
+  --nav-glass-filter: var(--glass-filter) brightness(0.72);
+
+  &.is-scrolled {
+    background: color-mix(in srgb, var(--color-bg) 85%, transparent);
   }
 }
 
@@ -2297,11 +2172,17 @@ onBeforeUnmount(() => {
   // Плашка 26px по высоте — ниже минимума нажатия; вытягиваем блок ссылки до
   // 44px, строка шапки (64px) от этого не меняется.
   min-block-size: var(--touch-target);
+  border-radius: var(--radius-full);
   color: var(--color-text-primary);
   font-size: var(--text-sm);
   font-weight: var(--weight-semibold);
   letter-spacing: -0.02em;
   text-decoration: none;
+
+  &:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
 
   img {
     display: block;
@@ -2320,24 +2201,22 @@ onBeforeUnmount(() => {
   color: var(--color-text-secondary);
 }
 
-// Кнопки шапки — одной ширины и высоты, скругление уже общее (--radius-full).
-.nav__login,
-.nav__demo {
-  inline-size: calc(var(--space-16) * 2 + var(--space-2));
+// Кнопки шапки — одной высоты; ширина по тексту: лейбл «Попробовать демо»
+// в фиксированную inline-size не влезал.
+// min-block-size = touch-target: примитив даёт 40px (--control-height-md), а
+// цель нажатия в шапке обязана быть 44px и на десктопе.
+.nav__actions .nav__login,
+.nav__actions .nav__demo {
+  inline-size: auto;
+  min-block-size: var(--touch-target);
+  padding-inline: var(--space-4);
 }
 
 .nav__theme.nav__theme {
-  width: var(--control-height-md);
-  height: var(--control-height-md);
+  width: var(--touch-target);
+  height: var(--touch-target);
   border-radius: var(--radius-full);
   box-shadow: none;
-}
-
-@media (pointer: coarse), (max-width: 767px) {
-  .nav__theme.nav__theme {
-    width: var(--space-11);
-    height: var(--space-11);
-  }
 }
 
 .nav__burger {
@@ -2352,16 +2231,24 @@ onBeforeUnmount(() => {
   background: transparent;
   color: var(--color-text-primary);
   cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
 }
 
 .nav__panel {
+  @include nest-shell(var(--radius-lg), var(--space-4));
+  // Панель прижата к шапке: щель между ними показывала контент страницы.
   position: absolute;
   inset-inline: 0;
-  inset-block-start: calc(100% + var(--space-2));
+  inset-block-start: 100%;
   margin-inline: auto;
-  padding: var(--space-4);
   border: var(--ui-border);
-  border-radius: var(--radius-lg);
+  border-block-start: none;
+  border-start-start-radius: 0;
+  border-start-end-radius: 0;
   background: var(--color-surface-1);
   box-shadow: var(--shadow-lg);
 }
@@ -2474,6 +2361,14 @@ onBeforeUnmount(() => {
   text-wrap: balance;
 }
 
+// Тёмная тема: синяя волна hero просвечивает прямо под лидом, и secondary
+// #888 на ней даёт 2.4:1. Поднимаем лид до primary: на самом светлом кадре
+// волны под его строками это 4.8:1, светлую тему не трогаем — там secondary
+// и так читается.
+html:not(.light-theme) .hero__lead {
+  color: var(--color-text-primary);
+}
+
 .hero__actions {
   display: flex;
   flex-wrap: wrap;
@@ -2485,6 +2380,20 @@ onBeforeUnmount(() => {
 .hero__cta {
   block-size: var(--space-11);
   padding-inline: var(--space-6);
+}
+
+// Второй CTA — тихая пара первому: та же secondary-роль, но на собственной
+// поверхности. На волне hero прозрачная кнопка давала тексту 1.8:1; плотная
+// surface-1 возвращает 4.7:1 в тёмной теме и 8.9:1 в светлой. Высоту не
+// меняем: меняется только заливка.
+.hero__actions .hero__cta--quiet {
+  background: var(--color-surface-1);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .hero__actions .hero__cta--quiet:hover:not(:disabled):not([data-disabled]) {
+    background: var(--color-surface-2);
+  }
 }
 
 .hero__stage {
@@ -2546,35 +2455,25 @@ onBeforeUnmount(() => {
   // Пин держит секцию на весь экран, поэтому высота — в пол-вьюпорта: иначе
   // под узлами виднелся бы подвал, пока линия ещё ползёт.
   display: grid;
+  // Явный трек: процентная ширина .shell внутри auto-трека считается от max-content и ужимается.
+  grid-template-columns: minmax(0, 1fr);
   align-content: center;
   min-block-size: 100svh;
-  padding-block: clamp(var(--space-10), 8vw, var(--space-16));
+  padding-block: var(--section-pad-block);
 }
 
 .flow__inner {
   display: grid;
   justify-items: center;
-  gap: var(--space-2);
+  // Шаг перед заголовком и до рейла — общий ритм секций (--section-gap):
+  // локальная ступенька сверху удалена по решению владельца.
+  gap: var(--section-gap);
 }
 
-// Заголовок стоит над веером связей и центрован по ней: ось секции совпадает
-// с осью расходящейся дуги. Трактат — как в шапке: дисплейная гарнитура,
-// капс, плотное начертание и обычный межбуквенный интервал.
-// Размер растёт от display-шкалы к hero, но не перекрывает её.
-.flow__title {
-  margin: 0;
-  margin-block-start: var(--space-10);
-  max-inline-size: 24ch;
-  color: var(--color-text-primary);
-  font-family: 'Space Grotesk', var(--font-sans);
-  font-size: clamp(var(--heading-display), 3.8vw, var(--heading-hero));
-  font-weight: var(--weight-bold);
-  letter-spacing: normal;
-  line-height: var(--heading-display-leading);
-  text-align: center;
-  text-transform: uppercase;
-  text-wrap: balance;
-}
+// Заголовок стоит над веером связей по общему рецепту секционных h2
+// (.section-title): строка на оси экрана, полная ширина. Дуги рельса
+// центрирует justify-items: center самой сетки — ось дуги от заголовка не
+// зависит и совпадает с его осью.
 
 .flow__rail {
   position: relative;
@@ -2726,7 +2625,9 @@ onBeforeUnmount(() => {
 .fnode__title-row {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  // 12px — минимум, при котором расширенная зона шеврона (44×44) касается
+  // заголовка, но не перекрывает его: псевдоэлемент выходит на 12px влево.
+  gap: var(--space-3);
   min-width: 0;
 }
 
@@ -2885,6 +2786,9 @@ onBeforeUnmount(() => {
   border-radius: var(--radius-full);
   background: var(--node-handle-color);
   opacity: 0.45;
+  // Порт декоративный (aria-hidden): не перехватывает клики у кромки карточки
+  // и не срезает правый край расширенной зоны шеврона.
+  pointer-events: none;
 }
 
 .fnode__handle--out {
@@ -2916,7 +2820,7 @@ onBeforeUnmount(() => {
   display: grid;
   align-content: center;
   min-block-size: 100svh;
-  padding-block: clamp(var(--space-10), 8vw, var(--space-16));
+  padding-block: var(--section-pad-block);
 }
 
 .rule__inner {
@@ -2925,22 +2829,12 @@ onBeforeUnmount(() => {
   --rule-board-width: 1040px;
   display: grid;
   justify-items: center;
-  gap: var(--space-5);
+  gap: var(--section-gap);
 }
 
-.rule__title {
-  margin: 0;
-  max-inline-size: 24ch;
-  color: var(--color-text-primary);
-  font-family: 'Space Grotesk', var(--font-sans);
-  font-size: var(--heading-display);
-  font-weight: var(--weight-bold);
-  letter-spacing: normal;
-  line-height: var(--heading-display-leading);
-  text-align: center;
-  text-transform: uppercase;
-  text-wrap: balance;
-}
+// Заголовок — по общему рецепту .section-title: на оси экрана, полная ширина;
+// доску и подпись под ней по-прежнему центрирует justify-items: center сетки
+// секции, так что ось заголовка и ось доски общие.
 
 .rule__board {
   position: relative;
@@ -3026,7 +2920,9 @@ onBeforeUnmount(() => {
 
 .rule-col__hint {
   @include text-ellipsis;
-  grid-column: 1;
+  // Подсказка идёт под кнопкой на всю ширину головы: колонка 1 уже на ширину
+  // «+», и «3 из 3 активных» обрезалось многоточием.
+  grid-column: 1 / -1;
   min-width: 0;
   margin: 0;
   color: var(--dim);
@@ -3293,10 +3189,21 @@ onBeforeUnmount(() => {
 }
 
 // Архивная карточка — та же строка TaskCard, что в колонках: название, метка,
-// теги, кнопки. Без скраба (нет JS, `prefers-reduced-motion`) она скрыта:
-// архив пуст — это честное состояние «до».
+// теги, кнопки. По умолчанию она видима: без JS, при reduced-motion и в
+// fallback-ветке сцена показывает конечное состояние «задача уже в архиве».
+// В пин-ветке её ведёт fromTo таймлайна 0.5–0.62, а подпись переключается
+// на 0.58 — в этот момент стартует карточка полки.
 .rule-card--archived {
+  opacity: 1;
+}
+
+// Та же задача в слоте дня гаснет, когда счётчик архива становится 1: состояние
+// задаёт подпись, а не отдельный твид. В пин-ветке инлайн-opacity GSAP важнее
+// класса, поэтому кадр остаётся плавным; в статике и fallback карточка скрыта
+// сразу, и дубля «Созвон по API» в двух местах нет.
+.rule-card.is-archived-out {
   opacity: 0;
+  pointer-events: none;
 }
 
 .rule-dots {
@@ -3352,19 +3259,30 @@ onBeforeUnmount(() => {
   display: grid;
   align-content: center;
   min-block-size: 100svh;
-  padding-block: clamp(var(--space-10), 8vw, var(--space-16));
+  padding-block: var(--section-pad-block);
 }
 
 .showcase__inner {
+  // Дети растянуты по шеллу: интро занимает всю ширину, заголовок в нём
+  // ставит строку на ось (.section-title), а лид остаётся от левого края.
+  // Стол карточек сам возвращает себе центр через margin-inline: auto.
   display: grid;
-  justify-items: center;
-  gap: var(--space-5);
+  gap: var(--section-gap);
+}
+
+// Шапка секции — общий рецепт .section-title: строка на оси экрана, полная
+// ширина. Описания под заголовками сняты по решению владельца — остаётся
+// поясняющая роль у самого стола карточек.
+.showcase__intro {
+  display: grid;
+  gap: var(--space-3);
 }
 
 .showcase__table {
   position: relative;
   inline-size: 100%;
   max-inline-size: 1040px;
+  margin-inline: auto;
   min-block-size: clamp(460px, 62svh, 560px);
 }
 
@@ -3441,7 +3359,9 @@ onBeforeUnmount(() => {
   p {
     @include text-ellipsis;
     margin: var(--space-1) 0 0;
-    color: var(--color-text-muted);
+    // Подпись в шапке карточки — смысловая, а не служебная: secondary
+    // держит её читаемой, но ниже заголовка карточки.
+    color: var(--color-text-secondary);
     font-size: var(--text-xs);
     line-height: var(--leading-tight);
   }
@@ -4190,7 +4110,10 @@ onBeforeUnmount(() => {
   .showcase {
     align-content: start;
     min-block-size: auto;
-    padding-block: clamp(var(--space-12), 12vw, var(--space-16));
+    // «Стол» раскладывается в колонки и секция вытягивается в рост контента —
+    // вертикаль щедрая, но по-прежнему из общего ритма: переменная получает
+    // верхнюю привязку, а не секция локальный паддинг.
+    --section-pad-block: clamp(var(--space-12), 12vw, var(--space-16));
   }
 
   .showcase__table {
@@ -4285,6 +4208,9 @@ onBeforeUnmount(() => {
   gap: var(--space-2) var(--space-5);
 
   a {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: var(--touch-target);
     color: var(--color-text-secondary);
     font-size: var(--text-sm);
     font-weight: var(--weight-medium);
@@ -4294,12 +4220,17 @@ onBeforeUnmount(() => {
     &:hover {
       color: var(--color-text-primary);
     }
+
+    &:focus-visible {
+      outline: 2px solid var(--color-accent);
+      outline-offset: 2px;
+    }
   }
 }
 
 .footer__copy {
   margin: 0 0 0 auto;
-  color: var(--color-text-muted);
+  color: var(--color-text-secondary);
   font-size: var(--text-sm);
 }
 
@@ -4323,13 +4254,17 @@ onBeforeUnmount(() => {
 // должен влезать вместе с липкой шапкой.
 @media (max-width: 1100px) {
   // Запас сверху — под липкую шапку: во время пина она остаётся на месте, и
-  // без него заголовок уезжает под неё.
+  // без него заголовок уезжает под неё. Прибавка снимается от общего ритма,
+  // локального паддинга секции нет.
   .rule {
     place-content: start center;
-    padding-block: calc(var(--space-16) + var(--space-4)) var(--space-8);
+    padding-block: calc(var(--section-pad-block) + var(--space-4)) var(--space-8);
   }
 
-  .rule__inner,
+  .rule__inner {
+    gap: calc(var(--section-gap) - var(--space-1));
+  }
+
   .rule__board,
   .rule__grid {
     gap: var(--space-4);
@@ -4383,6 +4318,17 @@ onBeforeUnmount(() => {
     display: inline-flex;
   }
 
+  // Пальцем в кнопку: на телефоне главные CTA и кнопки меню берут высоту
+  // крупного контрола (56px), как донатные. 44px — минимум touch-target,
+  // для главного действия его мало.
+  .hero__cta {
+    block-size: var(--control-height-lg);
+  }
+
+  .nav__panel-actions > .app-button {
+    min-block-size: var(--control-height-lg);
+  }
+
   .hero {
     padding-block-start: clamp(var(--space-12), 18vw, var(--space-16));
   }
@@ -4396,7 +4342,16 @@ onBeforeUnmount(() => {
   }
 
   .footer__inner {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-3);
+    padding-block: var(--space-4);
     min-block-size: var(--space-14);
+  }
+
+  // Копирайт встаёт под ссылки по левой кромке шелла, а не прижимается вправо.
+  .footer__copy {
+    margin-inline-start: 0;
   }
 
   // Мобильный: цель и этапы встают в колонку, а связи идут последовательно —
@@ -4410,7 +4365,7 @@ onBeforeUnmount(() => {
   // иначе блок не влезает в вьюпорт.
   .flow {
     place-content: start center;
-    padding-block: var(--space-12) var(--space-8);
+    padding-block: calc(var(--section-pad-block) + var(--space-2)) var(--space-8);
   }
 
   .flow__rail {
@@ -4420,6 +4375,9 @@ onBeforeUnmount(() => {
   }
 
   .flow__stages {
+    // Колонка тянется на всю ширину рейла: иначе auto-ширина считается от
+    // карточек, `min(280px, 100%)` получает 148px и этапы сжимаются.
+    inline-size: 100%;
     align-items: center;
     gap: var(--space-12);
   }
@@ -4462,6 +4420,15 @@ onBeforeUnmount(() => {
     inset-block-start: calc(-1 * (var(--node-border) + var(--space-2) / 2));
   }
 
+  // Вертикальный ритм сцены на 390×844 укладывается в 840 px: верхнее поле
+  // освобождает место под липкую шапку, нижнее — под жест возврата, а
+  // `min-block-size` на 4 px ниже вьюпорта не даёт подписи лечь на его край.
+  // Ниже 840 px вьюпорта ветка всё равно уходит в fallback.
+  .rule {
+    min-block-size: calc(100svh - var(--space-1));
+    padding-block: calc(var(--section-pad-block) + var(--space-6)) var(--space-6);
+  }
+
   // Правило трёх на мобильном: карточка живой колонки сжимается до
   // «название + кнопки», теги уходят — слоты и счётчик читаются и без них.
   .rule__board {
@@ -4469,7 +4436,7 @@ onBeforeUnmount(() => {
   }
 
   .rule__inner {
-    gap: var(--space-3);
+    gap: calc(var(--section-gap) - var(--space-3));
   }
 
   .rule__note {
@@ -4562,6 +4529,24 @@ onBeforeUnmount(() => {
   }
 }
 
+// ── Секция «общая доска»: четыре карточки, три связи, три гостя ───────────────
+// Свечения-подложки (`.section-glow`) здесь нет намеренно: третий живой WebGL-
+// контекст на страницу запрещён (см. комментарий у начала секций и :697).
+.collab {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  gap: var(--section-gap);
+  padding-block: var(--section-pad-block);
+  align-content: center;
+}
+
+.collab__inner {
+  display: grid;
+  gap: var(--space-8);
+  align-content: center;
+}
+
 // ── Секция «два устройства»: ноутбук с доской и телефон с днём ───────────────
 // Рамки собраны вручную: крышка MacBook с чёрным безелем и камерой, основание-
 // клин с выемкой под палец; у iPhone — титановая рамка, равномерный безель и
@@ -4578,24 +4563,16 @@ onBeforeUnmount(() => {
   display: grid;
   align-content: center;
   min-block-size: 100svh;
-  padding-block: clamp(var(--space-10), 8vw, var(--space-16));
+  padding-block: var(--section-pad-block);
   // Пятно света остаётся внутри секции: уходит под её контент и не задевает соседей.
   isolation: isolate;
   overflow: hidden;
 }
 
-// Подсветка пятой секции — та же волна, что лежит по нижнему краю hero, только
-// окрашенная тремя акцентами. Полоса задаёт геометрию: прижата к нижнему краю
-// секции и имеет фиксированную высоту, чтобы подъём света не зависел от того,
-// насколько вытянулась секция на этом брейкпоинте.
-.handoff__glow {
-  position: absolute;
-  inset-inline: 0;
-  inset-block-end: 0;
-  block-size: min(720px, 100%);
-  z-index: -1;
-  pointer-events: none;
-}
+// Подсветка пятой секции живёт в общем классе `.section-glow` (см. начало
+// стилей): та же волна, что лежит по нижнему краю hero, только окрашенная
+// тремя акцентами — здесь в общей обёртке стоит живой canvas, а средние
+// секции получают его CSS-приближение.
 
 // Те же правила, что у `.hero__canvas`: до первого кадра холст пустой, поэтому
 // входит он в страницу плавно, а не мигает тёмным прямоугольником.
@@ -4612,23 +4589,20 @@ onBeforeUnmount(() => {
 }
 
 .handoff__inner {
+  // Без центрирующей воли: шапка секции и так на всю ширину шелла, а рамки и
+  // выноску в центре держат их собственные margin-inline: auto.
   display: grid;
-  justify-items: center;
-  gap: var(--space-6);
+  gap: var(--section-gap);
 }
 
-// Лид — единственная строчка-заголовок пятой секции, поэтому он в той же шкале,
-// что `.rule__title`, а не в шкале абзацев.
-.handoff__lead {
-  margin: 0;
-  max-inline-size: 46ch;
-  color: var(--color-text-primary);
-  font-size: var(--heading-display);
-  font-weight: var(--weight-bold);
-  letter-spacing: var(--heading-display-tracking);
-  line-height: var(--leading-tight);
-  text-align: center;
-  text-wrap: pretty;
+// Шапка пятой секции — одна колонка на всю ширину шелла: в ней только
+// заголовок по общему рецепту .section-title. Описания под заголовками сняты
+// по решению владельца, поэтому локальное правило заголовка секции не нужен.
+.handoff__head {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+  inline-size: 100%;
 }
 
 .handoff__frames {
@@ -4638,6 +4612,7 @@ onBeforeUnmount(() => {
   gap: clamp(var(--space-8), 6vw, var(--space-16));
   inline-size: 100%;
   max-inline-size: 1120px;
+  margin-inline: auto;
   margin-block-start: var(--space-6);
 }
 
@@ -4646,8 +4621,11 @@ onBeforeUnmount(() => {
   margin: 0;
   display: grid;
   justify-items: center;
-  // В одну колонку рамка не должна липнуть к левому краю: max-inline-size
-  // ограничивает её ширину, а justify-self ставит по центру колонки.
+  // Ширину задаёт колонка, а не содержимое: с auto шириной рамка сжималась до
+  // max-content, а `.device` с `inline-size: 100%` получал циклический процент
+  // и до загрузки lazy-картинок оставался 0×0. max-inline-size ограничивает
+  // рамку сверху, justify-self ставит ужатую рамку по центру колонки.
+  inline-size: 100%;
   justify-self: center;
   gap: var(--space-5);
 }
@@ -4839,618 +4817,4 @@ onBeforeUnmount(() => {
   }
 }
 
-// ── Шестая секция — «общая доска» ───────────────────────────────────────────────
-// Секция идёт после «хендоффа» и своей высоты на экран не просит: блок живёт по
-// контенту, поэтому полёт карточки привязан к прокрутке страницы, а не к пину.
-.collab {
-  position: relative;
-  display: grid;
-  align-content: center;
-  padding-block: clamp(var(--space-10), 8vw, var(--space-16));
-}
-
-// Колонка фиксирована шириной контейнера: иначе auto-колонка разрастается до
-// max-content широкого кадра и уезжает вправо, а `justify-items: center`
-// центрирует кадр симметричным выходом за обе кромки шелла.
-.collab__inner {
-  display: grid;
-  grid-template-columns: minmax(0, 100%);
-  justify-items: center;
-  gap: var(--space-4);
-}
-
-.collab__intro {
-  display: grid;
-  gap: var(--space-3);
-  justify-items: center;
-}
-
-// Заголовок — целое предложение, поэтому дисплейная шкала не годится: 76 знаков
-// в uppercase на clamp(24…40px) легли бы тремя рядами капса. Кегль растёт с
-// 20 до 24 px, строчные буквы, ширину держит 34ch, перенос балансирует text-wrap.
-.collab__title {
-  margin: 0;
-  max-inline-size: 34ch;
-  color: var(--color-text-primary);
-  font-family: 'Space Grotesk', var(--font-sans);
-  font-size: clamp(var(--text-xl), 2.2vw, var(--text-2xl));
-  font-weight: var(--weight-bold);
-  letter-spacing: var(--heading-1-tracking);
-  line-height: var(--heading-1-leading);
-  text-align: center;
-  text-wrap: balance;
-}
-
-.collab__points {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-4);
-  inline-size: 100%;
-  max-inline-size: 1040px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.collab__point {
-  display: grid;
-  gap: var(--space-2);
-  min-width: 0;
-}
-
-// Пункт — одна строка заголовка: на сжатой колонке он режется, а не переносится.
-.collab__point-title {
-  @include heading-3;
-  @include text-ellipsis;
-  color: var(--color-text-primary);
-}
-
-.collab__point-text {
-  margin: 0;
-  min-width: 0;
-  color: var(--color-text-secondary);
-  font-size: var(--body-size);
-  line-height: var(--body-leading);
-  text-wrap: pretty;
-}
-
-// Чипы ролей — одна строка из четырёх подписей.
-.collab__roles {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--space-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.collab__role {
-  @include text-ellipsis;
-  max-inline-size: 100%;
-  padding: var(--space-1) var(--space-3);
-  border: 1px solid var(--ui-border-color);
-  border-radius: var(--radius-full);
-  background: var(--glass-surface);
-  color: var(--color-text-secondary);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-medium);
-  line-height: var(--leading-tight);
-}
-
-// Кадр доски — настоящий снимок рабочей доски: `.hero-shot` даёт только геометрию
-// шелла (nest-shell 24/8 и вложенный радиус), а поверхность, кромку и тень
-// это правило перебивает, так как стоит в файле после `.hero-shot` на равной
-// специфичности: вместо светлого паспарту — матовое акриловое стекло. Кадр широк
-// почти на весь экран, но потолок 1280px ниже нативных 1440px снимка: кадр
-// всегда ужат, а не растянут, — так доска читается на полном экране и не
-// разваливается на 390px. `margin-inline: auto` здесь не ставят: у grid-ребёнка
-// шире колонки авто-поля разрешаются в 0 и прижимают кадр к start, — центр
-// держит `justify-items: center` у `.collab__inner`. Доска остаётся декорацией
-// под aria-hidden: кнопок, ссылок и hover/focus-состояний внутри нет,
-// pointer-events сняты. `container-type:
-// inline-size` делает кадр контейнером запросов: слой присутствия измеряется в
-// cqi, то есть долях ширины кадра, — как курсоры живой доски живут внутри
-// transform-панели Vue Flow (`translate(x,y) scale(zoom)`) и масштабируются
-// вместе с холстом.
-.collab__frame {
-  position: relative;
-  container-type: inline-size;
-  inline-size: min(calc(100vw - 2 * clamp(var(--space-3), 2vw, var(--space-6))), 1280px);
-  pointer-events: none;
-  background: color-mix(in srgb, var(--color-surface-1) 46%, transparent);
-  -webkit-backdrop-filter: var(--glass-filter);
-  backdrop-filter: var(--glass-filter);
-  border: var(--ui-border);
-  box-shadow: var(--shadow-sm);
-}
-
-// Светлая тема: на белой странице 46% поверхности почти невидимы, стекло
-// становится матовее — 28%.
-.light-theme {
-  .collab__frame {
-    background: color-mix(in srgb, var(--color-surface-1) 28%, transparent);
-  }
-}
-
-// Кадры лежат друг на друге: A задаёт размер блока своими width/height, B —
-// абсолютная накладка. Конечное состояние покоя — кадр A (B выключен), поэтому
-// без JS и при reduced-motion секция выглядит законченной: движение только
-// добавляет перенос узла.
-.collab__shots {
-  position: relative;
-  display: block;
-}
-
-.collab__shots .collab__shot--carried {
-  position: absolute;
-  inset: 0;
-  block-size: 100%;
-  opacity: 0;
-}
-
-// Слой присутствия повторяет поля рамы: inset равен паддингу шелла
-// (--nest-pad из nest-shell), поэтому координаты курсоров — проценты от кадра
-// 1440×900, а не пиксели: кадр масштабируется, курсоры остаются на узлах.
-// Геометрия самих курсоров задана в cqi — долях ширины кадра — но с нижним
-// порогом: max(доля кадра, живой размер presence-слоя). Кадр ограничен 1280 px
-// (ниже нативных 1440 px съёмки), поэтому 1cqi здесь ≈ 12,8 «бордовых» пикселя,
-// а на телефоне (390 px минус 2 × --space-3 полей) ≈ 3,7: без порога
-// глиф и подпись сжимались в невидимые точки. Пороги — те же токены, что уже
-// стоят в BoardPresenceLayer: глиф 15×18 → --space-4/--space-5, зазор 4 →
-// --space-1, тень 8/18 → --space-2/--space-5, кегль 12 → --text-xs, паддинги
-// 4/8 → --space-1/--space-2. Живая доска на телефоне показывает курсор 15 px
-// на весь экран — демо держит тот же минимум; на широком кадре величина всё
-// ещё растёт с масштабом доски, когда cqi превышает порог.
-// Своего transform у слоя намеренно нет: translate курсоров принадлежит GSAP.
-.collab__presence {
-  position: absolute;
-  inset: var(--nest-pad);
-  overflow: visible;
-  pointer-events: none;
-}
-
-// Курсоры — дословная копия BoardPresenceLayer: тот же глиф 15×18 бордовых
-// пикселей (max(1.04×1.25cqi кадра, --space-4×--space-5)) с обводкой цветом
-// фона страницы, та же пилюля-подпись на 88% цвета участника, та же тень.
-// Имена и цвета приходят из DEMO_COLLABORATORS (utils/demoSeed.ts).
-.collab__cursor {
-  position: absolute;
-  top: 0;
-  left: 0;
-  z-index: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: max(0.28cqi, var(--space-1));
-  will-change: transform;
-  filter: drop-shadow(0 max(0.56cqi, var(--space-2)) max(1.25cqi, var(--space-5))
-      rgba(0, 0, 0, 0.2));
-}
-
-// Покой владельца узла — центр прямоугольника «Восстановления» в кадре A:
-// ((1041+82)/1440, (724+39)/900). GSAP двигает только translate от этой точки.
-.collab__cursor--owner {
-  inset-inline-start: 77.9%;
-  inset-block-start: 84.8%;
-}
-
-// Второй участник покоится над веткой «Продуктовый план» ≈ (720, 620).
-.collab__cursor--drifter {
-  inset-inline-start: 50%;
-  inset-block-start: 68.9%;
-}
-
-.collab__cursor-pointer {
-  display: block;
-  inline-size: max(1.04cqi, var(--space-4));
-  block-size: max(1.25cqi, var(--space-5));
-
-  svg {
-    display: block;
-    inline-size: 100%;
-    block-size: 100%;
-    overflow: visible;
-  }
-
-  path {
-    fill: var(--presence-color, var(--color-accent));
-    stroke: var(--color-bg);
-    stroke-linejoin: round;
-    stroke-linecap: round;
-    stroke-width: 2.4;
-  }
-}
-
-// Подпись — цвет участника 88% сдомнённый чёрным, текст — фон страницы:
-// ровно так же, как на живой доске (BoardPresenceLayer), только в масштабе
-// кадра с тем же порогом: кегль 12 бордовых px — max(0.83cqi, --text-xs),
-// паддинги 4/8 — max(0.28/0.56cqi, --space-1/--space-2), отступ 8 — --space-2,
-// потолок ширины 120 px живого слоя закрыт порогом --space-16 (64 px): имена
-// демо («Алекс», «Ким») влезают целиком, ellipsis остаётся на длинных именах.
-.collab__cursor-label {
-  max-inline-size: max(8.33cqi, var(--space-16));
-  margin-inline-start: max(0.56cqi, var(--space-2));
-  padding: max(0.28cqi, var(--space-1)) max(0.56cqi, var(--space-2));
-  overflow: hidden;
-  border-radius: var(--radius-full);
-  background: color-mix(in srgb, var(--presence-color, var(--color-accent)) 88%, #000);
-  color: var(--color-bg);
-  font-size: max(0.83cqi, var(--text-xs));
-  font-weight: var(--weight-medium);
-  line-height: var(--leading-tight);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-// Телефон: одна колонка пунктов; движение отключено, курсоры стоят на местах.
-@include mobile {
-  .collab__points {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-3);
-  }
-
-  // Курсоры держат живой размер presence-слоя (порог max() выше, чем
-  // cqi узкого кадра), поэтому под покойной точкой владельца — узел нижнего
-  // ряда «Восстановление» на 84,8% — пилюле не остаётся места до нижней кромки
-  // рамки. Подпись разворачивается вверх: кончик стрелки стоит ровно на узле,
-  // низ пилюли — у точки покоя (без зазора: с зазором --space-1 верхний край
-  // пилюли залезал на границу узла «Сон» над рядом), а центр — на кончике, так
-  // что перекрыт ровно один узел. Подпись второго участника («Продуктовый
-  // план», 50%/68,9%) ложится вниз в межстрочный зазор и с владельцем не
-  // сталкивается. Движения на этой ширине нет — курсоры стоят на местах.
-  .collab__cursor--owner .collab__cursor-label {
-    position: absolute;
-    inset-block-end: 100%;
-    inset-inline-start: 0;
-    margin-inline-start: 0;
-    transform: translateX(-50%);
-  }
-}
-
-// ── Седьмая секция — блок поддержки ─────────────────────────────────────────────
-// Две колонки при ≥768px: слева заголовок и подпись, справа столбец из двух
-// способов. Заголовок — на той же дисплейной шкале, что соседние #handoff и
-// #collab, чтобы хвост лендинга читался одним рядом.
-.donate {
-  position: relative;
-  display: grid;
-  align-content: center;
-  padding-block: clamp(var(--space-10), 8vw, var(--space-16));
-}
-
-// Фон — декоративная SVG-лента по прямому заказу: инлайн <svg> с двумя
-// волнистыми полосами слева направо, анимируется только transform самого
-// слоя. Hex (#2563EB, #7aa2ff) в stop-цветах — прецедентная пара геройской
-// подсветки (composables/useHeroGlow.ts и utils/accentColors.ts), а не новые
-// цвета: `--color-accent` в этой теме серая и не светится. stop-opacity
-// (0.14 / 0.1) повторяет прежнюю альфу переливки. Период 8s вне шкалы
-// --duration-* (150–550ms) осознанно: шкала меряет фидбек взаимодействий,
-// а эмбиент-петли в проекте уже живут вне неё (neon-wait-spin в mixins.scss).
-// Анимация трогает только transform; база без медиа-условия — статичная
-// лента, именно она остаётся при prefers-reduced-motion.
-.donate__glow {
-  position: absolute;
-  inset-block: 0;
-  inset-inline-start: 0;
-  inline-size: 200%;
-  block-size: 100%;
-  z-index: 0;
-  overflow: hidden;
-  pointer-events: none;
-  filter: blur(64px);
-}
-
-// Светлая тема: на белом свечение ниже — тот же слой, но opacity 0.55,
-// поэтому эффективная альфа стопов (0.14 × 0.55 ≈ 8%) не перевешивает тёмную.
-.light-theme {
-  .donate__glow {
-    opacity: 0.55;
-  }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .donate__glow {
-    animation: donate-wave-drift 8s linear infinite;
-    will-change: transform;
-  }
-}
-
-// Петля возвращается в старт: слой уходит на −25% собственной ширины и
-// возвращается — на склейке цикла нет рывка. Лента в два раза шире секции,
-// поэтому смещение на половину секции не оголяет край: правая часть слоя
-// всё равно накрывает секцию, а размытые края градиента это скрывают.
-@keyframes donate-wave-drift {
-  0% {
-    transform: translate3d(0, 0, 0);
-  }
-
-  50% {
-    transform: translate3d(-25%, 0, 0);
-  }
-
-  100% {
-    transform: translate3d(0, 0, 0);
-  }
-}
-
-// Контент лежит над ambient-слоем: у `.donate__glow` z-index 0, у inner — 1.
-.donate__inner {
-  position: relative;
-  z-index: 1;
-  display: grid;
-  gap: var(--space-6);
-}
-
-.donate__intro {
-  display: grid;
-  gap: var(--space-2);
-  justify-items: start;
-  max-inline-size: 62ch;
-  text-align: start;
-}
-
-.donate__title {
-  margin: 0;
-  color: var(--color-text-primary);
-  font-size: var(--heading-display);
-  font-weight: var(--weight-bold);
-  letter-spacing: var(--heading-display-tracking);
-  line-height: var(--heading-display-leading);
-  text-wrap: balance;
-}
-
-.donate__lead {
-  margin: 0;
-  color: var(--color-text-secondary);
-  font-size: var(--body-size);
-  line-height: var(--body-leading);
-  text-wrap: pretty;
-}
-
-// Правый столбец: два способа друг под другом, у каждого — своя крупная
-// кнопка в две строки и (для USDT) сворачиваемый блок адреса. Кнопки
-// растянуты на всю ширину колонки: пояснение читается под названием способа,
-// а не болталось снаружи.
-.donate__actions {
-  display: grid;
-  gap: var(--space-5);
-  min-width: 0;
-  justify-items: stretch;
-}
-
-.donate__method {
-  display: grid;
-  gap: var(--space-2);
-  min-width: 0;
-  justify-items: stretch;
-}
-
-.donate__usdt {
-  display: grid;
-  gap: var(--space-2);
-  min-width: 0;
-  inline-size: 100%;
-  justify-items: start;
-}
-
-// Крупные кнопки способов: локальный override — только геометрия и раскладка
-// слота (две строки), цвета, границы и состояния по-прежнему рисует AppButton.
-// size="lg" у примитива нет, поэтому высота поднята до --control-height-lg.
-.donate__cta,
-.donate__toggle {
-  inline-size: 100%;
-  min-block-size: var(--control-height-lg);
-  padding-block: var(--space-3);
-  justify-self: stretch;
-}
-
-// Двухстрочный слот: название способа и короткое пояснение. white-space:
-// normal переопределяет наследуемый от примитива nowrap, выравнивание — по
-// левому краю, как весь текст секции.
-.donate__cta-lines {
-  display: grid;
-  gap: var(--space-1);
-  justify-items: start;
-  text-align: start;
-  min-width: 0;
-  white-space: normal;
-}
-
-.donate__cta-title {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-// Пояснение внутри кнопки — caption-шкала: второстепенный текст, не
-// конкурирующий с названием способа.
-.donate__cta-note {
-  color: var(--color-text-muted);
-  font-size: var(--text-xs);
-  line-height: var(--leading-tight);
-}
-
-.donate__addr {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-2);
-  justify-items: start;
-  min-width: 0;
-  inline-size: 100%;
-}
-
-.donate__addr-label {
-  @include text-ellipsis;
-  margin: 0;
-  max-inline-size: 100%;
-  color: var(--color-text-secondary);
-  font-size: var(--caption-size);
-  line-height: var(--caption-leading);
-  font-weight: var(--weight-medium);
-}
-
-// Адрес — обычный текст, поэтому переносится целиком, а не режется.
-.donate__addr-value {
-  margin: 0;
-  max-inline-size: 100%;
-  color: var(--color-text-primary);
-  font-size: var(--text-sm);
-  line-height: var(--leading-tight);
-  overflow-wrap: anywhere;
-}
-
-// Без доступа к clipboard кнопка не рендерится вовсе, и адрес остаётся строкой,
-// которую можно выделить целиком.
-.donate__addr-value.is-selectable {
-  user-select: all;
-  cursor: text;
-}
-
-// Ячейка под контрол зарезервирована заранее: флаг доступности буфера
-// появляется на mount, и без резерва строка адресата подпрыгнула бы.
-.donate__copy-slot {
-  display: grid;
-  justify-items: center;
-  align-items: center;
-  min-block-size: var(--control-height-md);
-}
-
-// Обе подписи лежат в одну ячейку: ширина кнопки равна более длинной строке и
-// при смене «Копировать адрес» → «Адрес скопирован» не прыгает. Скрытая —
-// через `visibility`, а не `display`, иначе ячейка перестала бы её мерить.
-.donate__copy-labels {
-  display: grid;
-}
-
-.donate__copy-label {
-  grid-area: 1 / 1;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-
-  &.is-off {
-    visibility: hidden;
-  }
-}
-
-// Строка подтверждения объявлена заранее: у неё есть резерв высоты, поэтому
-// появление текста не сдвигает дисклеймер.
-.donate__status {
-  @include text-ellipsis;
-  margin: 0;
-  inline-size: 100%;
-  justify-self: stretch;
-  max-inline-size: 100%;
-  min-block-size: var(--space-5);
-  color: var(--color-text-secondary);
-  font-size: var(--caption-size);
-  line-height: var(--caption-leading);
-  text-align: start;
-
-  &.is-success {
-    color: var(--color-success);
-  }
-
-  &.is-error {
-    color: var(--color-error);
-  }
-}
-
-// Подсказка под строкой адреса: говорит, что делает кнопка копирования,
-// пока статус молчит. Caption-шкала, переносится целиком.
-.donate__usdt-tip {
-  margin: 0;
-  min-width: 0;
-  max-inline-size: 100%;
-  color: var(--color-text-muted);
-  font-size: var(--text-xs);
-  line-height: var(--leading-tight);
-  text-align: start;
-  text-wrap: pretty;
-}
-
-.donate__disclaimer {
-  margin: 0;
-  max-inline-size: 62ch;
-  color: var(--dim);
-  font-size: var(--text-xs);
-  line-height: var(--leading-tight);
-  text-align: start;
-  text-wrap: pretty;
-}
-
-// 768+: две колонки — слева заголовок и подпись, справа столбец способов
-// шириной до 380px; дисклеймер — под колонками во всю ширину. Внутри правой
-// колонки адрес и кнопка — одна строка: подпись над адресом слева, сама строка
-// «адрес — кнопка» (адрес растягивает первую колонку, кнопка прижата к правому
-// краю).
-@include desktop {
-  .donate__inner {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 380px);
-    align-items: start;
-  }
-
-  .donate__disclaimer {
-    grid-column: 1 / -1;
-  }
-
-  .donate__addr {
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    justify-items: start;
-    text-align: start;
-  }
-
-  .donate__addr-label {
-    grid-column: 1;
-    grid-row: 1;
-    justify-self: start;
-  }
-
-  // Адрес переносится, а не усекается: 34 символа реквизитов получатель должен
-  // сверить целиком — усечённый хвост нельзя ни проверить, ни восстановить.
-  // Многострочность не ломает сетку: адрес остаётся в первой колонке, кнопка —
-  // во второй, `min-width: 0` даёт колонке сжиматься.
-  .donate__addr-value {
-    grid-column: 1;
-    grid-row: 2;
-    min-width: 0;
-    max-inline-size: 100%;
-    justify-self: start;
-    text-align: start;
-  }
-
-  .donate__copy-slot {
-    grid-column: 2;
-    grid-row: 2;
-    justify-self: end;
-  }
-}
-
-// Телефон: одна колонка — заголовок, подпись, затем кнопки столбцом; контролы
-// на всю ширину с touch-target, адрес переносится.
-@include mobile {
-  .donate__inner {
-    justify-items: stretch;
-    align-items: stretch;
-  }
-
-  .donate__intro,
-  .donate__actions,
-  .donate__method,
-  .donate__disclaimer {
-    inline-size: 100%;
-    justify-items: stretch;
-  }
-
-  .donate__cta,
-  .donate__toggle,
-  .donate__copy,
-  .donate__copy-slot {
-    min-block-size: var(--touch-target);
-    inline-size: 100%;
-    justify-self: stretch;
-  }
-}
 </style>
