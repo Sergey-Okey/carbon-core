@@ -11,14 +11,14 @@ const SITE = 'https://cof-board.com'
 const INDEXABLE_PAGES = {
   'pages/roadmap.vue': {
     path: '/roadmap',
-    title: 'Roadmap - Core of Life',
-    description: 'Путь Core of Life: доски, привычки, фокус, аналитика, облако и совместная работа.',
+    title: 'COF Board — roadmap',
+    description: 'Путь COF Board: доски, привычки, фокус, аналитика, облако и совместная работа.',
   },
   'pages/onboarding.vue': {
     path: '/onboarding',
     title: 'COF Board — цели и задачи с ИИ-агентом',
     description:
-      'Опишите желание словами — COF Board соберёт цель, этапы и задачи. Доска, привычки, фокус и аналитика. Демо без регистрации.',
+      'Опишите цель одной фразой — COF Board разложит её на этапы и задачи. Доска, привычки, фокус и аналитика. Демо без регистрации.',
   },
   'pages/privacy.vue': {
     path: '/privacy',
@@ -179,8 +179,10 @@ test('nuxt app.head sets Russian lang, titles, description, social cards, and th
 test('app.vue never doubles the brand in a page title', async () => {
   const app = await read('app.vue')
   const config = await read('nuxt.config.ts')
-  // Шаблон дописывает бренд только там, где его ещё нет.
-  assert.match(app, /useHead\(\{\s*titleTemplate:\s*\(title\)\s*=>/)
+  // Шаблон дописывает бренд только там, где его ещё нет. В одном useHead
+  // рядом живёт и meta-подтверждение Яндекс.Метрики — шаблон не обязан быть
+  // первым ключом.
+  assert.match(app, /useHead\(\{[\s\S]{0,400}?titleTemplate:\s*\(title\)\s*=>/)
   assert.match(app, /\/cof board\|core of life\/i\.test\(title\)/)
   assert.doesNotMatch(config, /^\s*titleTemplate:/m)
 })
@@ -286,8 +288,9 @@ test('app, auth, and profile pages stay noindex with title and description', asy
 
 test('onboarding ships Open Graph tags and SoftwareApplication JSON-LD', async () => {
   const onboarding = await read('pages/onboarding.vue')
-  assert.match(onboarding, /ogTitle:\s*'COF Board — от желания до плана за один разговор'/)
-  assert.match(onboarding, /ogDescription:/)
+  assert.match(onboarding, /ogTitle:\s*'COF Board — от цели до плана за один разговор'/)
+  assert.match(onboarding, /ogDescription:\s*'[^']*ИИ-агент собирает цель, этапы и задачи на доске/)
+  assert.doesNotMatch(onboarding, /желани/, 'SEO-копия не возвращается к «желанию»')
   assert.match(onboarding, /ogType:\s*'website'/)
   assert.match(onboarding, /twitterCard:\s*'summary_large_image'/)
   assert.match(onboarding, /ogUrl:\s*'https:\/\/cof-board\.com\/onboarding'/)
@@ -298,11 +301,23 @@ test('onboarding ships Open Graph tags and SoftwareApplication JSON-LD', async (
   assert.match(onboarding, /@context': 'https:\/\/schema\.org'/)
 })
 
-test('yandex metrika is fully removed from the app shell and config', async () => {
+test('yandex metrika is present (verification meta, counter id, CSP host) and posthog is gone', async () => {
   const app = await read('app.vue')
   const config = await read('nuxt.config.ts')
-  for (const source of [app, config]) {
-    assert.doesNotMatch(source, /metrika|mc\.yandex\.ru|111913443|yandex-verification|14510841d1302b8d/i)
+  const loader = await read('utils/yandexMetrika.ts')
+
+  // Meta ownership подтверждение — в app.vue; сам счётчик — только в
+  // клиентском загрузчике, в HTML/SSR тег не попадает.
+  assert.match(app, /name: 'yandex-verification'/)
+  assert.match(app, /14510841d1302b8d/)
+  assert.doesNotMatch(app, /mc\.yandex\.ru|tag\.js/)
+
+  assert.match(config, /https:\/\/mc\.yandex\.ru/)
+  assert.match(loader, /YANDEX_METRIKA_ID = '111913443'/)
+  assert.match(loader, /https:\/\/mc\.yandex\.ru\/metrika\/tag\.js\?id=/)
+
+  for (const source of [app, config, loader]) {
+    assert.doesNotMatch(source, /posthog/i)
   }
 })
 

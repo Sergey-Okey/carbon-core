@@ -9,6 +9,7 @@
       </main>
     </div>
     <ToastContainer />
+    <AnalyticsConsent />
   </div>
 </template>
 

@@ -225,7 +225,7 @@ test('origin guard rejects foreign origins and lets header-less callbacks pass',
   assert.match(guard, /statusCode:\s*403/)
 })
 
-test('content security policy covers turnstile without wildcards and without metrika', async () => {
+test('content security policy covers turnstile and metrika without wildcards', async () => {
   const config = await read('nuxt.config.ts')
   const policy = config.match(/const cspPolicy = \[[\s\S]*?\]\.join\('; '\)/)?.[0] || ''
 
@@ -234,10 +234,40 @@ test('content security policy covers turnstile without wildcards and without met
   assert.match(policy, /"object-src 'none'"/)
   assert.match(policy, /"frame-ancestors 'self'"/)
   assert.match(policy, /challenges\.cloudflare\.com/)
-  // Яндекс.Метрика вырезана из проекта — её хост не должен возвращаться в CSP.
-  assert.doesNotMatch(policy, /mc\.yandex\.ru/)
+  // Яндекс.Метрика вернулась в проект (визиты, только после согласия):
+  // её хост обязан быть в script/connect/img/frame-src явным списком.
+  for (const directive of ['script-src', 'connect-src', 'img-src', 'frame-src']) {
+    assert.match(
+      policy,
+      new RegExp(`"${directive}[^\\n]*https:\\/\\/mc\\.yandex\\.ru`),
+      `${directive} must allow mc.yandex.ru`
+    )
+  }
+  assert.doesNotMatch(policy, /posthog/i)
   assert.match(policy, /frame-src https:\/\/challenges\.cloudflare\.com/)
   assert.doesNotMatch(policy, /https:\/\/\*/)
+  // Аватары OAuth-входа через Яндекс — картинки с avatars.yandex.net
+  // (server/utils/oauth.ts): хост обязан быть в img-src, и только там:
+  // это <img>, connect-src трогать не нужно.
+  assert.match(
+    policy,
+    /"img-src[^\n]*https:\/\/avatars\.yandex\.net/,
+    'nuxt img-src must allow Yandex-OAuth avatars'
+  )
+  assert.doesNotMatch(
+    policy,
+    /"connect-src[^"\n]*avatars\.yandex\.net/,
+    'avatars are <img>-only: connect-src must not allow avatars.yandex.net'
+  )
+  // script-src зеркалит prod (deploy/nginx/snippets/cof-security-headers.conf):
+  // 'wasm-unsafe-eval' blob: добавлены под Метрику (3a34fc5b) и обязаны
+  // присутствовать в обеих политиках, иначе локальный прогон с
+  // NUXT_SECURITY_CSP_ENFORCE=1 проверяет не то, что живёт на проде.
+  assert.match(
+    policy,
+    /"script-src[^\n]*'wasm-unsafe-eval'[^\n]*blob:/,
+    "nuxt script-src must mirror nginx: 'wasm-unsafe-eval' blob:"
+  )
 })
 
 test('csp is report-only by default and blocking only on NUXT_SECURITY_CSP_ENFORCE', async () => {
@@ -362,6 +392,33 @@ test('nginx site config repeats the security headers in both 443 servers', async
   assert.match(snippet, /add_header X-Content-Type-Options "nosniff"/)
   assert.match(snippet, /add_header X-Frame-Options/)
   assert.match(snippet, /add_header Content-Security-Policy/)
+  // Метрика вернулась: edge-CSP обязана пускать mc.yandex.ru там, где
+  // счётчик реально работает (script/connect/img/frame), и не хранить
+  // следы PostHog.
+  assert.match(snippet, /add_header Content-Security-Policy "default-src 'self'; script-src[^"]*https:\/\/mc\.yandex\.ru/)
+  assert.match(snippet, /connect-src[^";]*https:\/\/mc\.yandex\.ru/)
+  assert.match(snippet, /img-src[^";]*https:\/\/mc\.yandex\.ru/)
+  assert.match(snippet, /frame-src[^";]*https:\/\/mc\.yandex\.ru/)
+  // Аватары OAuth-входа через Яндекс (<img> с avatars.yandex.net) и
+  // зеркало app-политики в script-src: 'wasm-unsafe-eval' blob:.
+  assert.match(
+    snippet,
+    /img-src[^";]*https:\/\/avatars\.yandex\.net/,
+    'nginx img-src must allow Yandex-OAuth avatars'
+  )
+  assert.match(
+    snippet,
+    /script-src[^";]*'wasm-unsafe-eval'[^";]*blob:/,
+    "nginx script-src must keep 'wasm-unsafe-eval' blob: (mirrored into nuxt CSP)"
+  )
+  assert.doesNotMatch(
+    snippet,
+    /connect-src[^";]*avatars\.yandex\.net/,
+    'avatars are <img>-only: nginx connect-src must not allow avatars.yandex.net'
+  )
+  assert.doesNotMatch(snippet, /https:\/\/\*/, 'no wildcards in the edge CSP')
+  assert.doesNotMatch(snippet, /posthog/i,
+    'в edge-CSP не должно оставаться разрешений аналитики, которую вырезали')
 })
 
 test('nginx site config keeps the SSE board stream open for an hour', async () => {

@@ -1,4 +1,10 @@
 
+// Яндекс.Метрика (визиты, id 111913443) грузится на клиенте только после
+// «Разрешить» в баннере согласия — plugins/metrika.client.ts. Разрешения в
+// CSP ниже нужны для tag.js, beacon-запросов, watchdog-картинок и внутреннего
+// iframe счётчика. Wildcard-ов нет: контрактный тест CSP их запрещает.
+// Preconnect/dns-prefetch на mc.yandex.ru не ставим — любое соединение с
+// счётчиком до согласия недопустимо.
 const cspPolicy = [
   "default-src 'self'",
   "base-uri 'self'",
@@ -6,12 +12,17 @@ const cspPolicy = [
   "frame-ancestors 'self'",
   "form-action 'self'",
   "manifest-src 'self'",
-  "img-src 'self' data: blob:",
+  // Аватары OAuth-входа через Яндекс: <img> с avatars.yandex.net/get-yapic/...
+  // их формирует server/utils/oauth.ts; сетевых запросов к хосту нет.
+  "img-src 'self' data: blob: https://mc.yandex.ru https://avatars.yandex.net",
   "font-src 'self' data:",
   "style-src 'self' 'unsafe-inline'",
-  "script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com",
-  "connect-src 'self' https://challenges.cloudflare.com",
-  "frame-src https://challenges.cloudflare.com",
+  // Держим зеркалом prod-политики из deploy/nginx/snippets/cof-security-headers.conf:
+  // 'wasm-unsafe-eval' blob: исторически добавлены под Метрику в prod (3a34fc5b),
+  // расхождение ломает локальную проверку с NUXT_SECURITY_CSP_ENFORCE=1.
+  "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob: https://challenges.cloudflare.com https://mc.yandex.ru",
+  "connect-src 'self' https://challenges.cloudflare.com https://mc.yandex.ru",
+  "frame-src https://challenges.cloudflare.com https://mc.yandex.ru",
   "worker-src 'self' blob:",
 ].join('; ')
 

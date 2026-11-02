@@ -226,6 +226,21 @@
               @update:model-value="toggleDangerConfirm"
             />
           </div>
+
+          <div v-if="analyticsEnabled" class="row">
+            <span class="row-icon" aria-hidden="true">
+              <Activity :size="20" />
+            </span>
+            <div class="row-copy">
+              <span>Веб-аналитика</span>
+              <em>Ставить cookie для аналитики: просмотры страниц</em>
+            </div>
+            <AppSwitch
+              :model-value="analyticsConsentGranted"
+              aria-label="Веб-аналитика"
+              @update:model-value="toggleAnalyticsConsent"
+            />
+          </div>
         </div>
       </article>
 
@@ -374,6 +389,7 @@
 
 <script setup lang="ts">
 import {
+  Activity,
   BarChart3,
   Clock,
   FileJson,
@@ -417,6 +433,17 @@ const { success, warning, error: notifyError } = useNotification()
 const router = useRouter()
 const entered = ref(false)
 const backupBusy = ref(false)
+
+// Источник истины для строки «Веб-аналитика» — наше согласие
+// (cof-analytics-consent), а не поле settings.store: отдельного флага в
+// настройках не заводим.
+const {
+  analyticsEnabled,
+  consentStatus,
+  acceptConsent,
+  declineConsent,
+} = useAnalytics()
+const analyticsConsentGranted = computed(() => consentStatus.value === 'granted')
 
 const tagsCount = computed(() => tagsStore.tags.length)
 
@@ -589,6 +616,11 @@ function toggleSettingsStats(checked: boolean) {
 
 function toggleDangerConfirm(checked: boolean) {
   settingsStore.setConfirmDangerActions(checked)
+}
+
+function toggleAnalyticsConsent(checked: boolean) {
+  if (checked) acceptConsent()
+  else declineConsent()
 }
 
 function toggleAutoBackup(checked: boolean) {

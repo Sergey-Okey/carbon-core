@@ -33,6 +33,14 @@ const fatalError = useError()
 // «COF Board — цели и задачи · COF Board». Функцию нельзя положить в
 // `app.head` nuxt.config — тот сериализуется.
 useHead({
+  // Подтверждение владения счётчиком Метрики (id 111913443). Тег сам
+  // загружается только после согласия — plugins/metrika.client.ts.
+  meta: [
+    {
+      name: 'yandex-verification',
+      content: '14510841d1302b8d',
+    },
+  ],
   titleTemplate: (title) => {
     const fallback = 'COF Board — цели, задачи, привычки и фокус'
     if (!title) return fallback
