@@ -514,3 +514,24 @@ test('onBeforeUnmount disconnects the observer and removes the resize listener',
   const mounted = callbackBody(banner, 'onMounted')
   assert.match(mounted, /window\.addEventListener\('resize', measureReserve\)/)
 })
+
+// ── 10. Потолок ширины панели ───────────────────────────────────────────────
+
+// Просьба владельца: «панель согласия кукис сделать шире». Замер на 632×570:
+// при 560 и 608 px высота мобильной полосы одинаковая (111 px вместо 132 px),
+// поэтому потолок 560 px — ниже высота баннера больше не опускается, а на
+// ширинах, где он не связывает (390 px), раскладка не меняется.
+test('consent panel caps at 560px for both placements', async () => {
+  const banner = await read('components/base/AnalyticsConsent.vue')
+
+  assert.match(banner, /--consent-max-width:\s*560px/)
+  assert.doesNotMatch(banner, /--consent-max-width:\s*480px/)
+  // Единственный ограничитель ширины — этот токен; размещения различают только
+  // отступ --consent-bottom, ширину не переопределяют.
+  assert.match(banner, /max-inline-size: var\(--consent-max-width\)/)
+  const landingBlock = banner.slice(
+    banner.indexOf('&--landing'),
+    banner.indexOf('.consent__panel')
+  )
+  assert.doesNotMatch(landingBlock, /consent-max-width/, 'landing не должен переопределять ширину')
+})
