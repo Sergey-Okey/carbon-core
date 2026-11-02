@@ -44,7 +44,11 @@ export default defineNuxtConfig({
   devtools: { enabled: process.env.NUXT_DEVTOOLS === 'true' },
   telemetry: false,
   devServer: { host: 'localhost', port: 3000 },
-  experimental: { appManifest: false, viteEnvironmentApi: true },
+  // Payload инлайнится в HTML: клиент не запрашивает /<route>/_payload.json,
+  // который иначе попадал под '/**': { ssr: false } и возвращал SPA-шелл HTML
+  // вместо JSON (NUXT_E7002 на проде). Проверено в nuxt 4.6.2: loadPayload
+  // возвращает null при payloadExtraction=false.
+  experimental: { appManifest: false, viteEnvironmentApi: true, payloadExtraction: false },
   components: [
     { path: '~/components', pathPrefix: false },
   ],
