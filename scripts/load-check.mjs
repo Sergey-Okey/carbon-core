@@ -177,12 +177,22 @@ const histogram = [...statusCounts.entries()]
 
 
 let verdict
-if (timeouts > 0 || count5xx / Math.max(1, attempts) > 0.02) {
-  verdict = 'сервер деградировал (5xx/таймауты)'
+// Гейт: недоступность и деградация (таймауты, 5xx, обрывы) обязаны валить
+// проверку. Раньше exit-код смотрел только на доступность и пропускал
+// «сервер деградировал» как успех.
+let gatePassed = true
+if (attempts === 0 || connectionErrors === attempts) {
+  verdict = 'сервер недоступен'
+  gatePassed = false
+} else if (
+  timeouts > 0 ||
+  count5xx / attempts > 0.02 ||
+  connectionErrors / attempts > 0.02
+) {
+  verdict = 'сервер деградировал (5xx/таймауты/обрывы)'
+  gatePassed = false
 } else if (firstLimitedAtMs !== null) {
   verdict = `лимит сработал (первый отказ ${firstLimitedStatus} через ${(firstLimitedAtMs / 1000).toFixed(1)} с)`
-} else if (attempts === 0 || connectionErrors === attempts) {
-  verdict = 'сервер недоступен'
 } else {
   verdict = 'сервер держит нагрузку без лимита'
 }
@@ -216,4 +226,4 @@ console.log('')
 console.log(`Вывод: ${verdict}.`)
 
 const reachable = attempts > 0 && connectionErrors < attempts
-finish(reachable ? 0 : 1)
+finish(reachable && gatePassed ? 0 : 1)
