@@ -86,7 +86,7 @@ const isDisabled = computed(() => props.disabled || props.loading)
     transform var(--duration-fast) var(--ease-standard);
 
   &:focus-visible {
-    outline: 2px solid color-mix(in srgb, var(--color-accent) 40%, transparent);
+    outline: 2px solid var(--color-accent);
     outline-offset: 2px;
   }
 

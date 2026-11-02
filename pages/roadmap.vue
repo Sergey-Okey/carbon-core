@@ -105,9 +105,9 @@ import { useRoadmap } from '~/composables/useRoadmap'
 definePageMeta({ layout: false })
 
 useSeoMeta({
-  title: 'Roadmap - Core of Life',
+  title: 'COF Board — roadmap',
   description:
-    'Путь Core of Life: доски, привычки, фокус, аналитика, облако и совместная работа.',
+    'Путь COF Board: доски, привычки, фокус, аналитика, облако и совместная работа.',
   robots: 'index, follow',
   ogUrl: 'https://cof-board.com/roadmap',
 })

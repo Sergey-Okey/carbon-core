@@ -53,5 +53,10 @@ function toggleTheme() {
   &:active {
     transform: translateY(0);
   }
+
+  &:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
 }
 </style>
