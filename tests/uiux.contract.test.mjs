@@ -280,3 +280,228 @@ test('gallery scrolls as a document page and packs cards from the top', async ()
 
   assert.match(gallery, /\.gallery__grid \{[\s\S]{0,240}align-items: start/)
 })
+
+// Замер Хound: на 1440×560 пин со старым полом 0.6 рендерил `--text-2xs` (10 px)
+// в 6.0 px — ниже порога читаемости. Пол поднят до 0.8 (10 px × 0.8 = ровно 8 px),
+// а сцене, которой не хватает даже компакта, пин не включается — контроллер
+// переключает её на статичный fade. Регрессия заперта здесь, а не глазами.
+test('пinned-сцены онбординга не рендерят текст ниже 8 px', async () => {
+  const onboarding = await read('pages/onboarding.vue')
+
+  assert.match(onboarding, /const FIT_FLOOR = 0\.8/, 'пол коэффициента сжатия — 0.8')
+  assert.match(
+    onboarding,
+    /Math\.min\(1, Math\.max\(FIT_FLOOR, needed\)\)/,
+    'fit отсекается полом, а не уезжает ниже',
+  )
+  assert.doesNotMatch(onboarding, /Math\.max\(0\.6,/, 'старый пол 0.6 возвращён в код')
+  // Нужный коэффициент ниже пола — сцена уходит в статику, а не доедает шрифт.
+  assert.match(onboarding, /const wantPin = needed >= FIT_FLOOR/)
+  assert.match(onboarding, /cleanup = config\.staticFallback\(\)/)
+  // Компактные ступени прячутся классом-присутствием: обвязка уходит из раскладки,
+  // тексты остаются в DOM.
+  assert.match(onboarding, /\.flow__inner\.is-fit-compact \.fnode__detail-label \{\s*display: none/)
+  assert.match(onboarding, /\.rule__inner\.is-fit-compact \{\s*\.rule-col__hint,\s*\.rule-tag \{\s*display: none/)
+  assert.match(onboarding, /\.rule__inner\.is-fit-compact-2 \.rule-card__badge \{\s*display: none/)
+  // Стол: при нужном < 0.9 каждая вторая подпись оси, при < 0.8 ось X гасится
+  // целиком, сетка остаётся — размеры шрифтов не трогаются.
+  assert.match(
+    onboarding,
+    /\.showcase__inner\.is-fit-axis-sparse \.sc-chart__x span:nth-child\(even\)[\s\S]*visibility: hidden/,
+  )
+  assert.match(onboarding, /\.showcase__inner\.is-fit-axis-bare \.sc-chart__x \{\s*display: none/)
+  // Порог регистрации пина един для flow/rule/showcase: 520 px доступной высоты.
+  const queries = [...onboarding.matchAll(/matchMediaController\.add\(\s*'([^']*height[^']*)'/g)].map((m) => m[1])
+  assert.ok(queries.length >= 12, 'пороги заданы для всех трёх сцен во всех band-ах')
+  for (const query of queries) {
+    if (query.includes('min-height')) {
+      assert.match(query, /min-height: 520px/, `порог пина должен быть 520: ${query}`)
+    }
+    if (query.includes('max-height')) {
+      assert.match(query, /max-height: 519px/, `порог fallback должен быть 519: ${query}`)
+    }
+  }
+  // Зона касания шеврона (44px по e2e) и зазор до заголовка не должны ужиматься
+  // зумом сцены: ширина псевдозоны и gap делятся на --scene-fit (с микроскопом
+  // --space-1·(1 − fit) в зоне), поэтому в экранных пикселях остаются 44 и 12 px
+  // при любом fit, а при fit = 1 формулы сворачиваются в исходные 44px/12px.
+  assert.match(
+    onboarding,
+    /\.fnode__chev \{[\s\S]*?inset: calc\(\(var\(--space-5\) - \(var\(--touch-target\) \+ var\(--space-1\) \* \(1 - var\(--scene-fit, 1\)\)\) \/ var\(--scene-fit, 1\)\) \/ 2\)/,
+    'зона касания шеврона не компенсируется зумом',
+  )
+  assert.match(
+    onboarding,
+    /\.fnode__title-row \{[\s\S]*?gap: calc\(var\(--space-3\) \/ var\(--scene-fit, 1\)\)/,
+    'зазор title-row не компенсируется зумом',
+  )
+})
+
+// Замер Hound: на 632×570 баннер согласия перекрывал [data-flow-note] целиком и
+// шевроны 9/9 точек. Пин оставляется резерв под живую высоту панели — не константа,
+// а getBoundingClientRect по узлу баннера; закрытие баннера гонит resize
+// (notifyLayout в AnalyticsConsent), и контроллер пересобирает сцену без резерва.
+test('пин оставляет резерв под баннер: пересечение с [data-flow-note] и шевронами строго 0', async () => {
+  const onboarding = await read('pages/onboarding.vue')
+
+  // Резерв снимается с живого узла панели, а не константой.
+  assert.match(onboarding, /function consentReserve\(\): number \{[\s\S]*?\.consent__panel[\s\S]*?getBoundingClientRect\(\)/)
+  // Резерв — динамическая переменная по образцу --board-dock-end, добавлена к
+  // нижнему паддингу каждой из трёх пинуемых секций.
+  assert.match(onboarding, /section\.style\.setProperty\('--scene-bottom-reserve'/)
+  for (const selector of ['.flow', '.rule', '.showcase']) {
+    const escaped = selector.replace('.', '\\.')
+    assert.match(
+      onboarding,
+      new RegExp(
+        `${escaped} \\{[\\s\\S]*?padding-block-end: calc\\(var\\(--section-pad-block\\) \\+ var\\(--scene-bottom-reserve, 0px\\)\\)`,
+      ),
+      `${selector} не оставляет резерв под баннер`,
+    )
+  }
+  // Пересчёт: на каждом onRefresh пина и на каждом resize окна (закрытие баннера).
+  assert.match(onboarding, /const onResize = \(\): void => apply\(true\)/)
+  assert.match(onboarding, /onRefresh: \(\) => \{\s*layoutFlowWire\(\)\s*onSceneRefresh\(\)/)
+  assert.match(onboarding, /onRefresh: \(self\) => \{\s*syncRuleScene\(self\.progress\)\s*onSceneRefresh\(\)/)
+  assert.match(onboarding, /onRefresh: \(\) => onSceneRefresh\(\)/)
+  // Дуги DrawSVG продолжают мерить offsetLeft/offsetTop-ом, а не rect: резерв не
+  // должен уводить хендлы от дуг.
+  assert.match(onboarding, /x \+= node\.offsetLeft \+ \(parent\?\.clientLeft \?\? 0\)/)
+})
+
+// Жалоба владельца: «верни анимации моушен на onboarding» — в окне 632×570 все
+// три сцены падали в статик-фейд (0/3 пинов), и одиночный revealOnce оставлял
+// сцену без единого промежуточного кадра. Фиксация: в fallback-ветках живёт
+// time-based хореография без pin/scrub на одном входе (`once: true`), фазы —
+// те же, что в pinned-таймлайне. Reduced-motion хореографии не получает: весь
+// GSAP-блок монтируется только в no-preference, а fallback-ветки matchMedia
+// заперты запросом ниже.
+test('fallback-сцены онбординга играют time-based хореографию, а не статик-фейд', async () => {
+  const onboarding = await read('pages/onboarding.vue')
+
+  // Одиночный fade целиком секцииMore изжил: он был единственным содержимым
+  // revealOnce, и в коде его больше нет.
+  assert.doesNotMatch(onboarding, /revealOnce/, 'статик-фейд revealOnce вернулся')
+
+  const slice = (startMark, endMark) =>
+    onboarding.slice(onboarding.indexOf(startMark), onboarding.indexOf(endMark))
+  const ordered = (source, marks, label) => {
+    let cursor = -1
+    for (const mark of marks) {
+      const at = source.indexOf(mark, cursor + 1)
+      assert.ok(at > cursor, `${label}: фаза «${mark}» не по порядку`)
+      cursor = at
+    }
+  }
+
+  // «Поток»: заголовок → дуги (drawSVG) → heads по motionPath → этапы → подпись.
+  const flowFallback = slice('function registerFlowFallback', 'function registerRulePinned')
+  assert.match(
+    flowFallback,
+    /scrollTrigger: \{ trigger: flow, start: 'top 88%', once: true \}/,
+    'хореография «потока» не на одном входе с once: true',
+  )
+  assert.doesNotMatch(flowFallback, /pin: true|scrub:/, 'fallback «потока» пинит или скрабит')
+  assert.match(
+    flowFallback,
+    /fromTo\(wire, \{ drawSVG: '0%' \}, \{ drawSVG: '100%'/,
+    'дуги «потока» не прорисовываются',
+  )
+  assert.match(
+    flowFallback,
+    /motionPath: \{ \.\.\.path, start: 0, end: 1 \}/,
+    'головы «потока» не идут по маршруту',
+  )
+  // После снятия зума дуги перемеряются — motionPath идёт по актуальному `d`.
+  assert.match(flowFallback, /layoutFlowWire\(\)/, 'fallback «потока» не перемеряет дуги')
+  ordered(
+    flowFallback,
+    ['[data-flow-title]', "drawSVG: '0%'", 'motionPath', 'data-flow-stage', '[data-flow-note]'],
+    'фазы «потока»',
+  )
+
+  // «Правило трёх»: те же биты, что в пине, счётчики ведёт syncRuleScene по
+  // нормированному progress таймлайна; revert доводит счётчики до финала.
+  const ruleFallback = slice('function registerRuleFallback', 'function registerShowcaseCompact')
+  assert.match(
+    ruleFallback,
+    /scrollTrigger: \{ trigger: rule, start: 'top 88%', once: true \}/,
+    'хореография «правила» не на одном входе с once: true',
+  )
+  assert.doesNotMatch(ruleFallback, /pin: true|scrub:/, 'fallback «правила» пинит или скрабит')
+  assert.match(ruleFallback, /timeScale: 1 \/ 3/, 'таймлайн «правила» не растянут до ~3 с')
+  assert.match(ruleFallback, /onUpdate\(\) \{\s*syncRuleScene\(this\.progress\(\)\)/)
+  ordered(
+    ruleFallback,
+    [
+      '[data-rule-title]',
+      '[data-rule-slot] .rule-card',
+      '[data-rule-halo]',
+      '[data-rule-shelf-card]',
+      '[data-rule-dot]',
+      '[data-rule-note]',
+    ],
+    'фазы «правила»',
+  )
+  assert.match(
+    ruleFallback,
+    /return \(\) => \{[\s\S]*?ruleDayCount\.value = 2[\s\S]*?ruleArchivedCount\.value = 1[\s\S]*?ruleScrubbing\.value = false/,
+    'revert fallback-«правила» не возвращает счётчики в финальное состояние',
+  )
+
+  // Тот же финалайзер должен доходить и через контроллер (632×570 — именно
+  // контроллер), причём явно: в gsap 3.15 Context.add пушит возврат колбэка в _r
+  // и вызывает его на revert, но это внутренность гсапа, а не контракт — правка
+  // не имеет права на неё опираться. Заперто по структуре, а не по имени:
+  // идентификатор захвата — backreference; идемпотентность двойного вызова
+  // следует из тела финалайзера (три присваивания, заперты выше).
+  const rulePinned = slice('function registerRulePinned', 'function mountRulePin')
+  assert.doesNotMatch(
+    rulePinned,
+    /gsap\.context\(\(\) => registerRuleFallback\(\)\)/,
+    'staticFallback снова полагается на неявный _r gsap.context вместо явного вызова финалайзера',
+  )
+  assert.match(
+    rulePinned,
+    /(\w+)(?:\s*:[^=]*)? = registerRuleFallback\(\)[\s\S]*?return \(\) => \{[\s\S]*?\1[?.]*\(\)[\s\S]*?ctx\.revert\(\)/,
+    'контроллер не вызывает финалайзер счётчиков «правила» при снятии static-ветки',
+  )
+
+  // «Стол»: карточки по одной — своя one-shot-проявка на каждую (и налёт с
+  // чередованием наклона, как в брошенном на стол пине).
+  const showcaseCompact = slice(
+    'function registerShowcaseCompact',
+    "matchMediaController.add('(prefers-reduced-motion: no-preference)'"
+  )
+  assert.match(showcaseCompact, /\[data-showcase-card\]/, 'карточки стола не проявляются')
+  assert.match(showcaseCompact, /rotation: index % 2 === 0 \? -6 : 6/, 'наклон карточек стола потерян')
+  assert.doesNotMatch(showcaseCompact, /pin: true|scrub:/, 'compact-стол пинит')
+
+  // Reduced-motion: весь GSAP-блок ранневозвращается, а fallback-регистации
+  // живут только под no-preference-запросами (по 3 на каждую сцену).
+  assert.match(
+    onboarding,
+    /if \(prefersReduced\) \{\s*window\.requestAnimationFrame\(layoutFlowWire\)\s*return\s*\}/,
+    'reduced-motion больше не ранневозвращается до GSAP',
+  )
+  const fallbackAdds = [
+    ...onboarding.matchAll(
+      /matchMediaController\.add\(\s*'([^']+)',\s*(registerFlowFallback|registerRuleFallback),/g
+    ),
+  ]
+  assert.equal(fallbackAdds.length, 6, 'по три fallback-регистации на сцену')
+  for (const [, query] of fallbackAdds) {
+    assert.match(query, /prefers-reduced-motion: no-preference/, `fallback без no-preference: ${query}`)
+  }
+  // Pinned-ветки (через контроллер) тоже только под no-preference.
+  const pinnedAdds = [
+    ...onboarding.matchAll(
+      /matchMediaController\.add\(\s*'([^']+)',\s*(registerFlowPinned|registerRulePinned),/g
+    ),
+  ]
+  assert.equal(pinnedAdds.length, 6)
+  for (const [, query] of pinnedAdds) {
+    assert.match(query, /prefers-reduced-motion: no-preference/)
+  }
+})
+

@@ -431,7 +431,7 @@ test('свечение носит только #handoff, остальным се
 // пользователю пустой стол в начале пина; регрессия заперта здесь.
 test('пин #showcase анимирует все семь карточек, а не только хвост', () => {
   const pinned = between(onboarding,
-    "matchMediaController.add('(min-width: 1101px) and (min-height: 813px)'",
+    "matchMediaController.add('(min-width: 1101px) and (min-height: 520px)'",
     'matchMediaController.add(\'(max-width: 1100px)\'' , 'пин #showcase')
   const cards = [...pinned.matchAll(/\[data-showcase-card="(\w+)"\]/g)].map((m) => m[1])
   assert.deepEqual(cards, ['activity', 'session', 'heat', 'habits', 'modes', 'hours', 'tags'],

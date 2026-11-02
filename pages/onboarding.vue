@@ -730,25 +730,220 @@ onMounted(() => {
   const flowHeads = flow ? [...flow.querySelectorAll<SVGCircleElement>('[data-flow-head]')] : []
   const rule = root.querySelector<HTMLElement>('.rule')
 
-  // Один вход в вьюпорт для статичных сцен: те же значения, что у хвостовых
-  // reveal ниже (opacity/y 28/duration 0.55). Пересчитывать нечего — приём
-  // one-shot, поэтому без инвалидации на refresh.
-  function revealOnce(target: Element | null): void {
-    if (!target) return
-    gsap.from(target, {
-      opacity: 0,
-      y: 28,
-      duration: 0.55,
-      ease: 'power3.out',
-      scrollTrigger: { trigger: target, start: 'top 88%' },
+  // Вписать сцену в низкий вьюпорт, не выключая её: коэффициент `--scene-fit`
+  // сжимает содержимое секции через `zoom` (в отличие от `transform: scale`
+  // он уменьшает и layout-бокс, поэтому пин не выходит за край экрана и низ
+  // секции не клипается). Считается от фактической высоты inner за вычетом
+  // паддингов секции и пересчитывается на каждом `onRefresh`: баннер согласия,
+  // поворот экрана и resize гоняют `ScrollTrigger.refresh()`, и сцена переодевает
+  // коэффициент вместе с ним.
+  //
+  // Пол — 0.8, ниже нельзя: `--text-2xs` это 10 px, минимальный шрифт системы,
+  // и с множителем 0.8 он рендерится ровно в 8 px — нижний предел читаемости.
+  // Если сцене не хватает даже 0.8, пин не ужимается дальше: контроллер
+  // createPinnableScene переключает сцену на статичный fallback.
+  const FIT_FLOOR = 0.8
+
+  // Резерв под фиксированный баннер согласия: сколько пикселей от нижнего
+  // края вьюпорта занимает панель вместе со своим отступом `--consent-bottom`
+  // (на лендинге это `--board-dock-end`). Снимается с живого узла панели по
+  // getBoundingClientRect, а не константой: на 632 полоса одна, на 390 —
+  // другая, после закрытия баннера резерв равен нулю.
+  function consentReserve(): number {
+    const panel = document.querySelector<HTMLElement>('.consent__panel')
+    if (!panel) return 0
+    const rect = panel.getBoundingClientRect()
+    if (rect.height <= 0 || rect.top >= window.innerHeight) return 0
+    const bottomInset = Number.parseFloat(getComputedStyle(panel).bottom) || 0
+    // Входная анимация сдвигает rect translateY-ом: резерв считаем от финальной
+    // позиции — фактический layout-box плюс использованный CSS-отступ.
+    return Math.max(0, Math.ceil(Math.max(rect.height, panel.offsetHeight) + bottomInset))
+  }
+
+  // Возвращает «нужный» коэффициент до отсечения полом: если он ниже
+  // FIT_FLOOR, сцена в текущем виде нечитаема — решение за контроллером.
+  function fitScene(inner: HTMLElement | null, section: HTMLElement | null): number {
+    if (!inner || !section) return 1
+    // Резерв добавляется к нижнему паддингу секции: inner центрируется внутри
+    // padding-бокса, поэтому край пинаемой сцены остаётся строго выше верхней
+    // кромки баннера — пересечение нулевое без предположений о высоте панели.
+    section.style.setProperty('--scene-bottom-reserve', `${consentReserve()}px`)
+    // Снимаем сжатие, чтобы измерить естественную высоту, затем ставим
+    // коэффициент обратно — CSS читает `zoom: var(--scene-fit, 1)`.
+    inner.style.removeProperty('--scene-fit')
+    const natural = inner.offsetHeight
+    if (!natural) return 1
+    const cs = getComputedStyle(section)
+    const padStart = Number.parseFloat(cs.paddingBlockStart) || 0
+    const padEnd = Number.parseFloat(cs.paddingBlockEnd) || 0
+    const needed = (window.innerHeight - padStart - padEnd) / natural
+    const fit = Math.min(1, Math.max(FIT_FLOOR, needed))
+    inner.style.setProperty('--scene-fit', String(fit))
+    // Zoom округляет boxes: если край inner всё равно вылез за контент-бокс
+    // секции, ужимаем ещё раз по фактическому rect. При align-content: center
+    // центр блока уезжает на половину смещения, поэтому дефицит удваиваем.
+    const rect = inner.getBoundingClientRect()
+    const over = rect.bottom - (window.innerHeight - padEnd)
+    if (over > 1 && rect.height > 0) {
+      inner.style.setProperty(
+        '--scene-fit',
+        String(Math.max(FIT_FLOOR, (fit * Math.max(0, rect.height - 2 * over)) / rect.height)),
+      )
+    }
+    return needed
+  }
+
+  // Компактная ступень «потока» и «правила трёх»: когда нужный коэффициент
+  // ниже пола, класс-присутствие убирает из раскладки служебную обвязку —
+  // тексты остаются в DOM нетронутыми, меняется только видимость узлов.
+  // Высота пересчитывается после каждой ступени; вторая ступень — бейджи
+  // горизонтов «правила», только если после первой всё ещё тесно.
+  function evalCompactTier(
+    inner: HTMLElement | null,
+    section: HTMLElement | null,
+    badgePass: boolean,
+  ): number {
+    if (!inner || !section) return 1
+    inner.classList.remove('is-fit-compact', 'is-fit-compact-2')
+    let needed = fitScene(inner, section)
+    if (needed < FIT_FLOOR) {
+      inner.classList.add('is-fit-compact')
+      needed = fitScene(inner, section)
+    }
+    if (badgePass && needed < FIT_FLOOR) {
+      inner.classList.add('is-fit-compact-2')
+      needed = fitScene(inner, section)
+    }
+    return needed
+  }
+
+  // Ступени стола — подписи осей: при нужном коэффициенте < 0.9 остаётся
+  // каждая вторая подпись (visibility — ряд не перестраивается), при < 0.8
+  // ряд оси X и метки оси Y гаснут целиком, сетка графика остаётся. Размеры
+  // шрифтов не трогаем — дело в присутствии подписей, не в масштабе.
+  function evalShowcaseTier(inner: HTMLElement | null, section: HTMLElement | null): number {
+    if (!inner || !section) return 1
+    inner.classList.remove('is-fit-axis-sparse', 'is-fit-axis-bare')
+    let needed = fitScene(inner, section)
+    if (needed < 0.9) {
+      inner.classList.add('is-fit-axis-sparse')
+      needed = fitScene(inner, section)
+      if (needed < FIT_FLOOR) {
+        inner.classList.add('is-fit-axis-bare')
+        needed = fitScene(inner, section)
+      }
+    }
+    return needed
+  }
+
+  // Ветка без пина обязана снять коэффициент, классы компакта и резерв: иначе
+  // после поворота экрана статичная сцена осталась бы сжатой для прошлого
+  // вьюпорта, а добавленный паддинг продолжал бы есть высоту документа.
+  function releaseScene(inner: HTMLElement | null, section?: HTMLElement | null): void {
+    if (inner) {
+      inner.style.removeProperty('--scene-fit')
+      inner.classList.remove(
+        'is-fit-compact',
+        'is-fit-compact-2',
+        'is-fit-axis-sparse',
+        'is-fit-axis-bare',
+      )
+    }
+    section?.style.removeProperty('--scene-bottom-reserve')
+  }
+
+  // Контроллер пинаемой сцены с фолбэком по читаемости. Режим — «пин»
+  // (ScrollTrigger-пин со сжатием `--scene-fit`) или «статика» (тот же
+  // one-shot fade, что жил под высотным порогом) — пересчитывается по
+  // фактическим высотам на каждом refresh и на каждом resize окна: закрытие
+  // баннера согласия гонит resize (notifyLayout в AnalyticsConsent), поэтому
+  // сцена, которой в компакте не хватало до пола 0.8, пинится обратно; и
+  // наоборот — доедать шрифт ниже 8 px сцена не обязана и уходит в статику.
+  function createPinnableScene(config: {
+    section: HTMLElement
+    getInner: () => HTMLElement | null
+    evalTier: (inner: HTMLElement | null, section: HTMLElement | null) => number
+    mountPin: (onSceneRefresh: () => void) => () => void
+    staticFallback: () => () => void
+  }): () => void {
+    let cleanup: (() => void) | null = null
+    let mode: 'none' | 'pin' | 'static' = 'none'
+    let queued = false
+
+    const schedule = (): void => {
+      if (queued) return
+      queued = true
+      window.setTimeout(() => apply(true), 0)
+    }
+
+    // apply(false) вызывается из `onRefresh` внутри цикла refresh: коэффициенты
+    // и классы менять безопасно, а создавать/убивать пины — нет, переключение
+    // режима переносится на следующий тик через schedule().
+    function apply(structural: boolean): void {
+      queued = false
+      const inner = config.getInner()
+      const needed = config.evalTier(inner, config.section)
+      const wantPin = needed >= FIT_FLOOR
+      if (mode !== 'none' && wantPin === (mode === 'pin')) {
+        if (!wantPin) releaseScene(inner, config.section)
+        return
+      }
+      if (!structural) {
+        schedule()
+        return
+      }
+      cleanup?.()
+      cleanup = null
+      if (wantPin) {
+        mode = 'pin'
+        cleanup = config.mountPin(() => apply(false))
+      } else {
+        mode = 'static'
+        releaseScene(inner, config.section)
+        cleanup = config.staticFallback()
+      }
+    }
+
+    const onResize = (): void => apply(true)
+
+    apply(true)
+    window.addEventListener('resize', onResize)
+    return () => {
+      window.removeEventListener('resize', onResize)
+      cleanup?.()
+      cleanup = null
+      mode = 'none'
+      releaseScene(config.getInner(), config.section)
+    }
+  }
+
+  // Пин «потока»: секция держится на экране, пока связи прорисовываются. В
+  // низком вьюпорте сцена вписывается коэффициентом `--scene-fit` (fitScene) с
+  // компактной ступенью, а если и компакт не дотягивает до пола 0.8 — контроллер
+  // переключает её на статичный fade; ниже высотного порога fallback живёт
+  // отдельной веткой matchMedia (см. пороги регистрации ниже).
+  function registerFlowPinned(): (() => void) | undefined {
+    if (!flow || !flowWires.length) return
+    return createPinnableScene({
+      section: flow,
+      getInner: () => flow.querySelector<HTMLElement>('.flow__inner'),
+      evalTier: (inner, section) => evalCompactTier(inner, section, false),
+      mountPin: (onSceneRefresh) => {
+        const ctx = gsap.context(() => mountFlowPin(onSceneRefresh))
+        return () => ctx.revert()
+      },
+      staticFallback: () => {
+        const ctx = gsap.context(() => registerFlowFallback())
+        return () => ctx.revert()
+      },
     })
   }
 
-  // Пин «потока»: секция держится на экране, пока связи прорисовываются. Ветка
-  // включается только там, где высота сцены влезает во вьюпорт (см. пороги
-  // регистрации ниже); на коротком экране низ секции уезжал бы за кадр.
-  function registerFlowPinned(): void {
-    if (!flow || !flowWires.length) return
+  // Тело пина «потока»: контроллер создаёт его при входе в режим пина и убивает
+  // revert-ом контекста при выходе — поэтому таймлайн живёт в отдельной функции.
+  function mountFlowPin(onSceneRefresh: () => void): void {
+    if (!flow) return
+    layoutFlowWire()
 
     // Заголовок показываем до пина: отдельным триггером он успевает
     // проявиться, пока секция ещё едет вверх, и к моменту фиксации уже стоит
@@ -779,6 +974,13 @@ onMounted(() => {
           scrub: 0.7,
           anticipatePin: 1,
           invalidateOnRefresh: true,
+          // Пересбор сцены после resize/refresh: дуги живут от фактической
+          // высоты, а режим пин/статика пересчитывает контроллер — он же
+          // реагирует на закрытие баннера согласия (resize от notifyLayout).
+          onRefresh: () => {
+            layoutFlowWire()
+            onSceneRefresh()
+          },
         },
       })
       .from('[data-flow-card="goal"] [data-flow-anchor="out"]', { opacity: 0, scale: 0, duration: 0.04, ease: 'back.out(2)' }, 0.14)
@@ -814,16 +1016,110 @@ onMounted(() => {
     tl.from('[data-flow-note]', { opacity: 0, y: 16, duration: 0.12 }, last + draw + 0.14)
   }
 
-  // Короткий вьюпорт: пина нет, дуги уже нарисованы `layoutFlowWire()` —
-  // секция просто поднимается один раз при входе.
+  // Вьюпорт ниже порога читаемости: пина нет, но сцена не замирает — те же
+  // фазы, что в пине (заголовок → дуги → головы по маршруту → этапы → подпись),
+  // проигрываются временем, а не скроллом. Один ScrollTrigger-вход: при подходе
+  // секции (`once: true`) таймлайн стартует и идёт ~3,3 с — меньше, чем обычный
+  // проход секции колесом, поэтому промежуточные кадры видны до выхода из
+  // вьюпорта. Без `pin` и без `scrub`: скролл не блокируется, start/end
+  // триггера не растягивают документ.
+  //
+  // Начальные состояния (`opacity: 0`, `drawSVG: '0%'`) живут только в этой
+  // no-preference-ветке и снимаются revert-ом контекста: prerender HTML и
+  // no-JS-фолбэк никогда не показывают пустые узлы.
   function registerFlowFallback(): void {
     if (!flow) return
-    revealOnce(flow.querySelector<HTMLElement>('.flow__inner'))
+    const inner = flow.querySelector<HTMLElement>('.flow__inner')
+    releaseScene(inner, flow)
+    // Снятие зума и резерва сдвигает геометрию рельса — дуги перемеряем до
+    // расстановки твидов, иначе motionPath heads пойдёт по устаревшему `d`.
+    layoutFlowWire()
+
+    const tl = gsap.timeline({
+      defaults: { ease: 'none' },
+      scrollTrigger: { trigger: flow, start: 'top 88%', once: true },
+    })
+
+    tl.from('[data-flow-title]', { opacity: 0, y: 24, duration: 0.5, ease: 'power2.out' }, 0)
+    tl.from('[data-flow-card="goal"] [data-flow-anchor="out"]', {
+      opacity: 0,
+      scale: 0,
+      duration: 0.3,
+      ease: 'back.out(2)',
+    }, 0.35)
+
+    // Секунды вместо progress-единиц пина, порядок фаз тот же: шаг между дугами
+    // чуть больше самой прорисовки, чтобы этап успел «сесть» до старта
+    // следующей связи.
+    const start = 0.7
+    const step = 0.72
+    const draw = 0.55
+
+    flowWires.forEach((wire, index) => {
+      const at = start + index * step
+      tl.fromTo(wire, { drawSVG: '0%' }, { drawSVG: '100%', duration: draw, ease: 'power1.inOut' }, at)
+
+      const head = flowHeads[index]
+      if (head) {
+        const path = { path: wire, align: wire, alignOrigin: [0.5, 0.5] as [number, number] }
+        tl
+          .fromTo(
+            head,
+            { opacity: 1, motionPath: { ...path, start: 0, end: 0 } },
+            { opacity: 1, motionPath: { ...path, start: 0, end: 1 }, duration: draw, ease: 'power1.inOut' },
+            at,
+          )
+          .to(head, { opacity: 0, scale: 0.3, duration: 0.12 }, at + draw)
+      }
+
+      const stage = `[data-flow-card="stage"][data-flow-stage="${index}"]`
+      tl
+        .from(`${stage} [data-flow-anchor="in"]`, { opacity: 0, scale: 0, duration: 0.3, ease: 'back.out(2)' }, at + draw - 0.06)
+        .from(stage, { opacity: 0, x: 80, duration: 0.45, ease: 'power3.out' }, at + draw - 0.01)
+    })
+
+    const last = start + (flowWires.length - 1) * step
+    tl.from('[data-flow-note]', { opacity: 0, y: 16, duration: 0.35 }, last + draw + 0.14)
   }
 
   // Пин «правила трёх»: скраб ведёт счётчики и архив. Состояние «пусто»
-  // выставляется только здесь — в fallback сцена статична.
-  function registerRulePinned(): void {
+  // выставляется только в теле пина — в fallback сцена статична. Режим выбирает
+  // контроллер по фактической высоте, как в «потоке»; компактные ступени здесь
+  // двухслойные: сначала подсказки и теги, затем бейджи горизонтов.
+  function registerRulePinned(): (() => void) | undefined {
+    if (!rule) return
+    return createPinnableScene({
+      section: rule,
+      getInner: () => rule.querySelector<HTMLElement>('.rule__inner'),
+      evalTier: (inner, section) => evalCompactTier(inner, section, true),
+      mountPin: (onSceneRefresh) => {
+        const ctx = gsap.context(() => mountRulePin(onSceneRefresh))
+        return () => ctx.revert()
+      },
+      staticFallback: () => {
+        // Финалайзер счётчиков обязан отрабатывать на пути контроллера явно, а не
+        // «по кладу gsap.context»: Context.add пушит возвращаемое значение колбэка
+        // в _r и зовёт его только на revert (gsap-core 3.15: _r.push(result),
+        // _r.forEach в kill(revert)) — поведение внутреннее и на него нельзя
+        // опираться как на контракт. Ловим результат регистрации и зовём сами
+        // перед revert; повторный вызов безвреден (finalizer — присваивания).
+        let finalize: (() => void) | undefined
+        const ctx = gsap.context(() => {
+          finalize = registerRuleFallback()
+        })
+        let done = false
+        return () => {
+          if (!done) {
+            done = true
+            finalize?.()
+          }
+          ctx.revert()
+        }
+      },
+    })
+  }
+
+  function mountRulePin(onSceneRefresh: () => void): void {
     if (!rule) return
 
     // До первого твида сцена должна быть в состоянии «пусто», иначе на долю
@@ -855,7 +1151,10 @@ onMounted(() => {
           anticipatePin: 1,
           invalidateOnRefresh: true,
           onUpdate: (self) => syncRuleScene(self.progress),
-          onRefresh: (self) => syncRuleScene(self.progress),
+          onRefresh: (self) => {
+            syncRuleScene(self.progress)
+            onSceneRefresh()
+          },
         },
       })
       // Бит 1 — задачи падают в слоты по одной. Счётчик и погасшая кнопка
@@ -886,21 +1185,69 @@ onMounted(() => {
       .from('[data-rule-note]', { opacity: 0, y: 16, duration: 0.1 }, 0.9)
   }
 
-  // Без скраба сцена показывает конечное состояние: в дне две задачи, третья
-  // на полке. Счётчики возвращаем к дефолту, чтобы ветка после поворота экрана
-  // не унаследовала значения от пина. Карточка слота 3 гасится тем же счётчиком
-  // архива, а не отдельным твидом, — поэтому здесь нет дубля.
-  function registerRuleFallback(): void {
+  // Без пина сцена не замирает: тот же порядок битов, что в скраб-таймлайне
+  // (заголовок → задачи падают в слоты → кольцо архива → карточка уезжает →
+  // полка → точки → импульс слота 3 → подпись), только ведёт время, а не
+  // прокрутка. Длительность таймлайна остаётся ровно 1 и позиции твидов —
+  // те же, что в пине, поэтому нормированный `progress` совпадает с порогами
+  // `syncRuleScene`, а `timeScale` растягивает прогон до ~3 с реального
+  // времени. Начальные состояния («пусто») ставит эта no-preference-ветка и
+  // снимает revert контекста; счётчики доводим до финальных 2/1 в cleanup,
+  // чтобы после отката ветки статика не осталась с пустой сценой.
+  function registerRuleFallback(): (() => void) | undefined {
     if (!rule) return
-    ruleDayCount.value = 2
-    ruleArchivedCount.value = 1
-    ruleScrubbing.value = false
-    revealOnce(rule.querySelector<HTMLElement>('.rule__inner'))
+    releaseScene(rule.querySelector<HTMLElement>('.rule__inner'), rule)
+    ruleDayCount.value = 0
+    ruleArchivedCount.value = 0
+    ruleScrubbing.value = true
+
+    const tl = gsap.timeline({
+      defaults: { ease: 'none' },
+      onUpdate() {
+        syncRuleScene(this.progress())
+      },
+      onComplete() {
+        ruleScrubbing.value = false
+      },
+      timeScale: 1 / 3,
+      scrollTrigger: { trigger: rule, start: 'top 88%', once: true },
+    })
+
+    tl.from('[data-rule-title]', { opacity: 0, y: 24, duration: 0.16, ease: 'power2.out' }, 0)
+      // Бит 1 — задачи падают в слоты по одной (позиции совпадают с пином:
+      // счётчик в `syncRuleScene` переключается ровно на их границах).
+      .from(
+        '[data-rule-slot] .rule-card',
+        { opacity: 0, y: -18, scale: 0.96, duration: 0.1, ease: 'power3.out', stagger: 0.07 },
+        0.04,
+      )
+      // Бит 3 — архив: кольцо, съезд карточки, подъём на полку.
+      .fromTo('[data-rule-halo]', { opacity: 0, scale: 0.4 }, { opacity: 0.9, scale: 1, duration: 0.05, ease: 'back.out(2)' }, 0.44)
+      .to('[data-rule-halo]', { opacity: 0, scale: 1.8, duration: 0.09, ease: 'power2.out' }, 0.49)
+      .to('[data-rule-slot="3"] .rule-card', { opacity: 0, y: 24, scale: 0.9, duration: 0.12, ease: 'power2.in' }, 0.5)
+      .fromTo(
+        '[data-rule-shelf-card]',
+        { opacity: 0, y: -30, scale: 0.94 },
+        { opacity: 1, y: 0, scale: 1, duration: 0.14, ease: 'power3.out' },
+        0.58,
+      )
+      .from('[data-rule-dot]', { opacity: 0, y: 8, duration: 0.05, stagger: 0.03, ease: 'power2.out' }, 0.68)
+      // Бит 4 — импульс освободившегося слота и финальная подпись.
+      .to('[data-rule-slot="3"] .rule-slot__ghost', { scale: 1.22, duration: 0.05, ease: 'power2.out' }, 0.72)
+      .to('[data-rule-slot="3"] .rule-slot__ghost', { scale: 1, duration: 0.07, ease: 'power2.inOut' }, 0.77)
+      .from('[data-rule-note]', { opacity: 0, y: 16, duration: 0.1 }, 0.9)
+
+    return () => {
+      ruleDayCount.value = 2
+      ruleArchivedCount.value = 1
+      ruleScrubbing.value = false
+    }
   }
 
   // Компактный стол: абсолютные точки покоя в экран не влезают, сетка
   // распрямляется, и каждая карточка долетает до своей строки сама.
   function registerShowcaseCompact(): void {
+    releaseScene(root?.querySelector<HTMLElement>('.showcase__inner') ?? null, showcase)
     gsap.utils.toArray<HTMLElement>('[data-showcase-card]', root).forEach((card, index) => {
       gsap.from(card, {
         opacity: 0,
@@ -1008,8 +1355,9 @@ onMounted(() => {
     }
 
     // Сцены «поток» и «правило трёх» регистрируются отдельными ветками
-    // `matchMedia` ниже: пин включается только там, где высота сцены влезает
-    // во вьюпорт, а на коротком экране работает статичный fallback.
+    // `matchMedia` ниже: пин включается везде, где сцена вписывается во
+    // вьюпорт коэффициентом `--scene-fit`, а на совсем коротких экранах
+    // работает статичный fallback.
 
     // Тело хвоста — отложенным вызовом (см. объявление `registerTailReveals`):
     // регистрация должна произойти уже с pin-spacing `#showcase` в документе.
@@ -1050,65 +1398,88 @@ onMounted(() => {
   // `MatchMedia.add()` отдаёт внутрь колбэка контекст, а не сам `MatchMedia`,
   // и вложенный `add()` с медиа-запросом повесил бы функцию, но не выполнил её.
   //
-  // Пин «потока» и «правила трёх» включается только там, где сцена влезает
-  // во вьюпорт. Пороги сняты по замерам: «правило» на 390×844 ужато до 840,
-  // на планшете его естественная высота 1010, на десктопе контент заканчивается
-  // на 773 при нижнем паддинге 64; 813 — последняя высота, где клип остаётся
-  // только в нижнем паддинге. Всё, что ниже, получает статичный one-shot.
+  // Пин «потока», «правила трёх» и «стола» включается везде, где сцена
+  // вписывается во вьюпорт коэффициентом `--scene-fit` (fitScene) с читаемым
+  // результатом. Порог один для всех трёх сцен и всех ширинок: 520 px доступной
+  // высоты. Снимался по замерам естественной высоты содержимого (самая высокая
+  // сцена мобильного band — 749 px, планшета — 901, стола на десктопе — 669 плюс
+  // паддинги): ниже 520 даже пол 0.8 (8 px для `--text-2xs`) не покрывает
+  // сцену, и там живёт статичный one-shot. Внутри порога режим пин/статика
+  // доопределяет контроллер по фактическим высотам и компактам сцены.
   matchMediaController.add(
-    '(prefers-reduced-motion: no-preference) and (max-width: 767px) and (min-height: 840px)',
+    '(prefers-reduced-motion: no-preference) and (max-width: 767px) and (min-height: 520px)',
     registerFlowPinned,
   )
   matchMediaController.add(
-    '(prefers-reduced-motion: no-preference) and (min-width: 768px) and (max-width: 1100px) and (min-height: 1020px)',
+    '(prefers-reduced-motion: no-preference) and (min-width: 768px) and (max-width: 1100px) and (min-height: 520px)',
     registerFlowPinned,
   )
   matchMediaController.add(
-    '(prefers-reduced-motion: no-preference) and (min-width: 1101px) and (min-height: 813px)',
+    '(prefers-reduced-motion: no-preference) and (min-width: 1101px) and (min-height: 520px)',
     registerFlowPinned,
   )
   matchMediaController.add(
-    '(prefers-reduced-motion: no-preference) and (max-width: 767px) and (max-height: 839px)',
+    '(prefers-reduced-motion: no-preference) and (max-width: 767px) and (max-height: 519px)',
     registerFlowFallback,
   )
   matchMediaController.add(
-    '(prefers-reduced-motion: no-preference) and (min-width: 768px) and (max-width: 1100px) and (max-height: 1019px)',
+    '(prefers-reduced-motion: no-preference) and (min-width: 768px) and (max-width: 1100px) and (max-height: 519px)',
     registerFlowFallback,
   )
   matchMediaController.add(
-    '(prefers-reduced-motion: no-preference) and (min-width: 1101px) and (max-height: 812px)',
+    '(prefers-reduced-motion: no-preference) and (min-width: 1101px) and (max-height: 519px)',
     registerFlowFallback,
   )
   matchMediaController.add(
-    '(prefers-reduced-motion: no-preference) and (max-width: 767px) and (min-height: 840px)',
+    '(prefers-reduced-motion: no-preference) and (max-width: 767px) and (min-height: 520px)',
     registerRulePinned,
   )
   matchMediaController.add(
-    '(prefers-reduced-motion: no-preference) and (min-width: 768px) and (max-width: 1100px) and (min-height: 1020px)',
+    '(prefers-reduced-motion: no-preference) and (min-width: 768px) and (max-width: 1100px) and (min-height: 520px)',
     registerRulePinned,
   )
   matchMediaController.add(
-    '(prefers-reduced-motion: no-preference) and (min-width: 1101px) and (min-height: 813px)',
+    '(prefers-reduced-motion: no-preference) and (min-width: 1101px) and (min-height: 520px)',
     registerRulePinned,
   )
   matchMediaController.add(
-    '(prefers-reduced-motion: no-preference) and (max-width: 767px) and (max-height: 839px)',
+    '(prefers-reduced-motion: no-preference) and (max-width: 767px) and (max-height: 519px)',
     registerRuleFallback,
   )
   matchMediaController.add(
-    '(prefers-reduced-motion: no-preference) and (min-width: 768px) and (max-width: 1100px) and (max-height: 1019px)',
+    '(prefers-reduced-motion: no-preference) and (min-width: 768px) and (max-width: 1100px) and (max-height: 519px)',
     registerRuleFallback,
   )
   matchMediaController.add(
-    '(prefers-reduced-motion: no-preference) and (min-width: 1101px) and (max-height: 812px)',
+    '(prefers-reduced-motion: no-preference) and (min-width: 1101px) and (max-height: 519px)',
     registerRuleFallback,
   )
 
-  // На широком и достаточно высоком экране стол пинится: карточки прилетают
-  // по одной и ложатся внахлёст, как брошенные на стол.
-  matchMediaController.add('(min-width: 1101px) and (min-height: 813px)', () => {
+  // На широком экране стол пинится: карточки прилетают по одной и ложатся
+  // внахлёст, как брошенные на стол. Низкий вьюпорт не выключает пин — сцена
+  // вписывается тем же `--scene-fit`, что «поток» и «правило трёх», а её
+  // деградация — подписи осей (evalShowcaseTier). Если и с голыми осями стол
+  // не дотягивает до пола 0.8, контроллер переключает его на компактный fade.
+  matchMediaController.add('(min-width: 1101px) and (min-height: 520px)', () => {
     if (!showcase) return
+    return createPinnableScene({
+      section: showcase,
+      getInner: () => showcase.querySelector<HTMLElement>('.showcase__inner'),
+      evalTier: evalShowcaseTier,
+      mountPin: (onSceneRefresh) => {
+        const ctx = gsap.context(() => mountShowcasePin(onSceneRefresh))
+        return () => ctx.revert()
+      },
+      staticFallback: () => {
+        const ctx = gsap.context(() => registerShowcaseCompact())
+        return () => ctx.revert()
+      },
+    })
+  })
 
+  // Тело пина стола — создаётся и убивается контроллером, как в остальных сценах.
+  function mountShowcasePin(onSceneRefresh: () => void): void {
+    if (!showcase) return
     const tl = gsap.timeline({
       // Длительность ровно 1 — как в «правиле трёх».
       scrollTrigger: {
@@ -1119,6 +1490,7 @@ onMounted(() => {
         scrub: 0.7,
         anticipatePin: 1,
         invalidateOnRefresh: true,
+        onRefresh: () => onSceneRefresh(),
       },
     })
     tl.from(
@@ -1172,13 +1544,13 @@ onMounted(() => {
     // Между 1101 и 1439 px боковых полей ещё нет, и те же слова живут рядом
     // чипов под столом: раскрываем их тем же чередованием, по подписи на карточку.
     tl.from('.schip', { opacity: 0, y: 14, duration: 0.05, stagger: 0.16, ease: 'power2.out' }, 0.3)
-  })
+  }
 
   // Компактор и ниже, а также широкий, но короткий экран: абсолютные точки
   // покоя в кадр не влезают, сетка распрямляется, и каждая карточка долетает
   // до своей строки сама, без пина.
   matchMediaController.add('(max-width: 1100px)', registerShowcaseCompact)
-  matchMediaController.add('(min-width: 1101px) and (max-height: 812px)', registerShowcaseCompact)
+  matchMediaController.add('(min-width: 1101px) and (max-height: 519px)', registerShowcaseCompact)
 
   // Хвост (пятая/шестая/седьмая секции) навешивается ПОСЛЕ обеих регистраций пина
   // `#showcase`: к этому моменту pin-spacing заглушки уже в документе, и start/end
@@ -2459,7 +2831,11 @@ html:not(.light-theme) .hero__lead {
   grid-template-columns: minmax(0, 1fr);
   align-content: center;
   min-block-size: 100svh;
-  padding-block: var(--section-pad-block);
+  padding-block-start: var(--section-pad-block);
+  // Резерв под баннер согласия: пиксели пишет fitScene живым замером панели.
+  // Inner центрируется между паддингами, поэтому нижний край пинаемой сцены
+  // остаётся строго выше верхней кромки баннера — пересечение нулевое.
+  padding-block-end: calc(var(--section-pad-block) + var(--scene-bottom-reserve, 0px));
 }
 
 .flow__inner {
@@ -2468,6 +2844,16 @@ html:not(.light-theme) .hero__lead {
   // Шаг перед заголовком и до рейла — общий ритм секций (--section-gap):
   // локальная ступенька сверху удалена по решению владельца.
   gap: var(--section-gap);
+  // Сжатие под низкий вьюпорт: коэффициент ставит fitScene, по умолчанию 1.
+  zoom: var(--scene-fit, 1);
+}
+
+// Компактная ступень под низкий вьюпорт: класс `is-fit-compact` навешивает
+// evalCompactTier, он убирает из раскладки подпись блока описания узла. Тексты
+// не трогаются — они остаются в DOM как стояли, после смены видимости
+// пересчитываются только высота и коэффициент.
+.flow__inner.is-fit-compact .fnode__detail-label {
+  display: none;
 }
 
 // Заголовок стоит над веером связей по общему рецепту секционных h2
@@ -2627,7 +3013,9 @@ html:not(.light-theme) .hero__lead {
   align-items: center;
   // 12px — минимум, при котором расширенная зона шеврона (44×44) касается
   // заголовка, но не перекрывает его: псевдоэлемент выходит на 12px влево.
-  gap: var(--space-3);
+  // При сжатии сцены зумом зазор делится на тот же множитель, чтобы в
+  // экранных пикселях осталось 12px (порог 11.5 из e2e-теста шевронов).
+  gap: calc(var(--space-3) / var(--scene-fit, 1));
   min-width: 0;
 }
 
@@ -2674,9 +3062,13 @@ html:not(.light-theme) .hero__lead {
   // Визуальный чип остаётся 20px, а зона нажатия дорастает до --touch-target:
   // псевдоэлемент выходит за границы кнопки на (20 − 44) / 2 = −12px с каждой
   // стороны и не трогает раскладку title-row.
+  // Когда сцена сжата zoom'ом (--scene-fit < 1), ширина зоны делится на тот же
+  // множитель плюс запас --space-1·(1 − fit): в экранных пикселях она остаётся
+  // >= 44 px (WCAG-зона касания из e2e), а при fit = 1 формула сворачивается
+  // ровно в базовые 44px без изменения невозможной раскладки.
   &::before {
     position: absolute;
-    inset: calc((var(--space-5) - var(--touch-target)) / 2);
+    inset: calc((var(--space-5) - (var(--touch-target) + var(--space-1) * (1 - var(--scene-fit, 1))) / var(--scene-fit, 1)) / 2);
     content: "";
   }
 
@@ -2820,7 +3212,9 @@ html:not(.light-theme) .hero__lead {
   display: grid;
   align-content: center;
   min-block-size: 100svh;
-  padding-block: var(--section-pad-block);
+  padding-block-start: var(--section-pad-block);
+  // Резерв под баннер — тот же приём, что в «потоке» (см. .flow).
+  padding-block-end: calc(var(--section-pad-block) + var(--scene-bottom-reserve, 0px));
 }
 
 .rule__inner {
@@ -2830,6 +3224,23 @@ html:not(.light-theme) .hero__lead {
   display: grid;
   justify-items: center;
   gap: var(--section-gap);
+  // Как в «потоке»: сжатие под низкий вьюпорт из `--scene-fit` (fitScene).
+  zoom: var(--scene-fit, 1);
+}
+
+// Компактные ступени доски: первая снимает подсказки колонок и теги задач —
+// то, чем жертвуют ради читаемости карточек в первую очередь; вторая — только
+// если после первой всё ещё не хватает до пола 0.8 — бейджи горизонтов.
+// Тексты остаются в DOM нетронутыми, меняется лишь видимость узлов.
+.rule__inner.is-fit-compact {
+  .rule-col__hint,
+  .rule-tag {
+    display: none;
+  }
+}
+
+.rule__inner.is-fit-compact-2 .rule-card__badge {
+  display: none;
 }
 
 // Заголовок — по общему рецепту .section-title: на оси экрана, полная ширина;
@@ -3259,7 +3670,9 @@ html:not(.light-theme) .hero__lead {
   display: grid;
   align-content: center;
   min-block-size: 100svh;
-  padding-block: var(--section-pad-block);
+  padding-block-start: var(--section-pad-block);
+  // Резерв под баннер — тот же приём, что в «потоке» (см. .flow).
+  padding-block-end: calc(var(--section-pad-block) + var(--scene-bottom-reserve, 0px));
 }
 
 .showcase__inner {
@@ -3268,6 +3681,26 @@ html:not(.light-theme) .hero__lead {
   // Стол карточек сам возвращает себе центр через margin-inline: auto.
   display: grid;
   gap: var(--section-gap);
+  // Тот же приём, что у «потока» и «правила»: низкий вьюпорт вписывается
+  // коэффициентом `--scene-fit`, а не выключением пина.
+  zoom: var(--scene-fit, 1);
+}
+
+// Деградация подписей осей стола: sparse-ступень (нужный коэффициент < 0.9) оставляет
+// каждую вторую подпись через visibility — ряд не перестраивается; bare-ступень
+// (< 0.8) гасит метки оси Y и снимает весь ряд оси X, поэтому пересчёт высоты
+// видит освобождённое место, а сетка графика остаётся. Размеры шрифтов не трогаем.
+.showcase__inner.is-fit-axis-sparse .sc-chart__x span:nth-child(even),
+.showcase__inner.is-fit-axis-sparse .sc-chart__y span:nth-child(even) {
+  visibility: hidden;
+}
+
+.showcase__inner.is-fit-axis-bare .sc-chart__y span {
+  visibility: hidden;
+}
+
+.showcase__inner.is-fit-axis-bare .sc-chart__x {
+  display: none;
 }
 
 // Шапка секции — общий рецепт .section-title: строка на оси экрана, полная

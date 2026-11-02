@@ -400,7 +400,7 @@ test.describe('мобильная раскладка', () => {
     test.skip((viewport?.width ?? 0) > 767, 'мобильный сценарий')
     await gotoOnboarding(page)
     await expect(page.locator('.launch-screen')).toHaveCount(0, { timeout: 30_000 })
-    // На 390×844 высота вьюпорта проходит порог пина #flow (min-height: 840),
+    // На 390×844 высота вьюпорта проходит порог пина #flow (min-height: 520),
     // и до инициализации ScrollTrigger spacer ещё не создан.
     await waitForDocumentLayout(page)
 
