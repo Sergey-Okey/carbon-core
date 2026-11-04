@@ -1,5 +1,4 @@
 import type { Task } from './task.types'
-import type { PortSlotCounts } from '../utils/boardPorts.ts'
 
 export type BranchId = 'FIN' | 'BODY' | 'MIND' | 'LDR' | (string & {})
 
@@ -63,8 +62,6 @@ export type BranchNodeData =
       milestone: null
       branchIcon?: string
       branchColor?: string
-      /** Сколько хендлов рендерить на каждой стороне карточки (разводка портов). */
-      portSlots?: PortSlotCounts
     }
   | {
       type: 'milestone'
@@ -72,6 +69,4 @@ export type BranchNodeData =
       milestone: Milestone
       branchIcon?: string
       branchColor?: string
-      /** Сколько хендлов рендерить на каждой стороне карточки (разводка портов). */
-      portSlots?: PortSlotCounts
     }

@@ -155,13 +155,7 @@ import {
   Waypoints,
 } from 'lucide-vue-next'
 import type { Branch, BranchNodeData, Milestone } from '~/types/branch.types'
-import {
-  MAX_PORT_SLOTS,
-  collectPortSlotCounts,
-  parsePortHandle,
-  portHandleId,
-  type HandleSide,
-} from '~/utils/boardPorts'
+import { parsePortHandle, portHandleId } from '~/utils/boardPorts'
 import { exportBoardImage } from '~/utils/exportBoardImage'
 import { useMobileLayout } from '~/composables/useMobileLayout'
 import BranchNode from './BranchNode.vue'
@@ -612,10 +606,6 @@ function syncNodesAndEdges() {
   isSyncingFlow.value = true
   const baseEdgeOptions = defaultEdgeOptions.value
   const previouslySelected = new Set(nodes.value.filter((node) => node.selected).map((node) => node.id))
-  // Разводка портов: сторона узла получает ровно столько хендлов, сколько на неё
-  // опирается рёбер. Компоненты ветвей печатают эти счётчики, поэтому любой id,
-  // который присвоил автолейаут, существует в DOM и ребро не «слепнет».
-  const portCounts = collectPortSlotCounts(branchesStore.edges as Edge[])
   const newNodes: FlowNode[] = []
   branchesStore.branches.forEach((branch) => {
     if (!branch.detached) {
@@ -630,7 +620,6 @@ function syncNodesAndEdges() {
           milestone: null,
           branchIcon: branch.icon,
           branchColor: branch.markerColor || branch.backgroundColor,
-          portSlots: portCounts.get(branch.id),
         },
       })
     }
@@ -646,7 +635,6 @@ function syncNodesAndEdges() {
           milestone,
           branchIcon: branch.icon,
           branchColor: branch.markerColor || branch.backgroundColor,
-          portSlots: portCounts.get(milestone.id),
         },
       })
     })
@@ -680,50 +668,26 @@ function syncNodesAndEdges() {
 }
 
 /**
- * Свободный слот на стороне узла — чтобы ручное соединение не ложилось в ту же
- * точку, где уже сидит другое ребро. Предпочтение отдаётся хенду, за который
- * реально потянулись (он и есть «выбранное место»), иначе — первый свободный.
+ * Ручное соединение: сторона берётся из хендла, за который потянулись, точка
+ * подключения одна на сторону (центр) — слотов больше нет.
  */
-function freePortSlot(nodeId: string, side: HandleSide, preferred: number): number {
-  const used = new Set<number>()
-  branchesStore.edges.forEach((edge) => {
-    if (edge.source === nodeId) {
-      const parsed = parsePortHandle(edge.sourceHandle)
-      if (parsed && parsed.side === side) used.add(parsed.slot)
-    }
-    if (edge.target === nodeId) {
-      const parsed = parsePortHandle(edge.targetHandle)
-      if (parsed && parsed.side === side) used.add(parsed.slot)
-    }
-  })
-
-  if (!used.has(preferred)) return preferred
-  for (let slot = 0; slot < MAX_PORT_SLOTS; slot++) {
-    if (!used.has(slot)) return slot
-  }
-  return preferred
-}
-
 function normalizeConnection(connection: Connection): Connection {
   if (!connection.source || !connection.target) return connection
 
   const source = connection.source
   const target = connection.target
-  // Сторона и слот берутся из одного парсера с автолейаутом: `-top-`/`-right-` …
-  // работают как раньше, поэтому сохранённые доски без слотов резолвятся в центр.
-  const sourcePort = parsePortHandle(connection.sourceHandle)
-  const targetPort = parsePortHandle(connection.targetHandle)
-  const sourceSide = sourcePort?.side || 'right'
-  const targetSide = targetPort?.side || 'left'
-  const sourceSlot = freePortSlot(source, sourceSide, sourcePort?.slot ?? 0)
-  const targetSlot = freePortSlot(target, targetSide, targetPort?.slot ?? 0)
+  // Сторона берётся из одного парсера с автолейаутом: `-top-`/`-right-` …
+  // работают как раньше, а legacy-сегмент `-s{slot}-` игнорируется —
+  // сохранённые доски резолвятся в центр стороны.
+  const sourceSide = parsePortHandle(connection.sourceHandle)?.side || 'right'
+  const targetSide = parsePortHandle(connection.targetHandle)?.side || 'left'
 
   return {
     ...connection,
     source,
     target,
-    sourceHandle: portHandleId(source, sourceSide, sourceSlot),
-    targetHandle: portHandleId(target, targetSide, targetSlot),
+    sourceHandle: portHandleId(source, sourceSide),
+    targetHandle: portHandleId(target, targetSide),
   }
 }
 

@@ -183,8 +183,10 @@ async function handleNavClick(section: NavSection) {
   justify-content: center;
   z-index: var(--z-sticky);
   color: var(--color-text-primary);
-  border-radius: var(--radius-full);
-  background-color: var(--glass-surface);
+  border-radius: var(--border-radius-pill);
+  // Язык тулбара доски: поверхность --board-toolbar-surface вместо сырой
+  // стеклянной подложки — та же подложка, что у BoardControls.
+  background-color: var(--board-toolbar-surface);
   transition:
     border-color var(--transition-standard),
     background var(--transition-standard);
@@ -195,8 +197,9 @@ async function handleNavClick(section: NavSection) {
     max-block-size: calc(100dvh - var(--app-header-stack, var(--space-16)) - var(--space-6));
     margin-block: 0;
     margin-inline: auto;
-    padding-block: var(--space-3);
-    border: var(--ui-border);
+    // Скорлупа + вложенный радиус кнопок по формуле inner = outer − pad;
+    // border уже публикует @include glass, дублировать --ui-border не нужно.
+    @include nest-shell(var(--border-radius-pill), var(--space-2));
     overflow-x: hidden;
     overflow-y: auto;
     overscroll-behavior: contain;
@@ -254,7 +257,8 @@ async function handleNavClick(section: NavSection) {
   height: var(--touch-target);
   padding: 0;
   border: none;
-  border-radius: var(--radius-full);
+  // Вложенный радиус от скорлупы острова (nest-shell), а не собственное число.
+  @include nest-item;
   background: transparent;
   color: var(--color-text-secondary);
   cursor: pointer;
@@ -284,6 +288,18 @@ async function handleNavClick(section: NavSection) {
 
   &:active {
     background: color-mix(in srgb, var(--color-accent) 8%, transparent);
+  }
+
+  // Десктоп: активный пункт — тонировка, а не заливка. Заливка зарезервирована
+  // под одну настоящую primary-кнопку (отправка композера). Полутон + цвет +
+  // полужирный — второе отличие без опоры только на цвет.
+  @include desktop {
+    &.active,
+    &.active:hover {
+      background: color-mix(in srgb, var(--color-accent) 12%, transparent);
+      color: var(--color-accent);
+      font-weight: var(--weight-semibold);
+    }
   }
 
   @include mobile {

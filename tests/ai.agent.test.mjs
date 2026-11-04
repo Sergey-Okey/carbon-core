@@ -285,8 +285,14 @@ test('chat copy strips fallback notice and turns titles into workspace links', (
     stripPublicFallbackNotice('OpenRouter is not configured. Добавил привычку.'),
     'Добавил привычку.'
   )
-  assert.equal(userFacingAiError(429), 'Слишком много запросов подряд. Подождите минуту и попробуйте снова.')
-  assert.equal(userFacingAiError(502), 'Не получилось ответить. Попробуйте ещё раз.')
+  // Тикет: 15 минут — честное окно из act.post.ts
+  // (enforceRateLimit 'ai-act', 20, 15 * 60 * 1000), а не «подряд»;
+  // порог 400 — trim().length > 1 в панели, а не «пара слов».
+  assert.equal(userFacingAiError(429), 'Слишком много запросов. Подожди 15 минут.')
+  assert.equal(userFacingAiError(400), 'Напиши чуть подробнее.')
+  assert.doesNotMatch(userFacingAiError(429), /подряд/)
+  assert.doesNotMatch(userFacingAiError(400), /пару слов/)
+  assert.equal(userFacingAiError(502), 'Не вышло ответить.')
   assert.doesNotMatch(userFacingAiError(503), /OpenRouter|ключ|Pollinations|API/)
   const links = linksFromQuotedTitles('Сегодня: «Написать пост» и этап «Старт»', {
     tasks: [{ id: 't1', title: 'Написать пост' }],
@@ -371,7 +377,14 @@ test('AI endpoint stays server-side, rate limited, and defaults to OpenRouter', 
   assert.match(panel, /agent-shell/)
   assert.match(panel, /agent-thread/)
   assert.match(panel, /agent-composer/)
-  assert.match(panel, /Агент печатает/)
+  // Пилюля ожидания больше не называет состояние «печатает»: локальный агент
+  // отвечает мгновенно, а role="status" объявляет видимый текст сам.
+  assert.doesNotMatch(panel, /Агент печатает|печатает/i)
+  // Антидрейф утверждённых строк: ни одного из старых текстов быть не должно.
+  assert.doesNotMatch(panel, /Собирает ответ|Отвечает, но доску не трогает|Вопрос про доску…|Одно уточнение:/)
+  assert.match(panel, /'Думает'/)
+  assert.match(panel, /'Доска на чтение'/)
+  assert.match(panel, /Уточню: \{\{ row\.question \}\}/)
   assert.doesNotMatch(panel, /AppModal/)
   assert.doesNotMatch(panel, /kicker/)
   assert.doesNotMatch(panel, /Pollinations|OpenRouter|облачная модель|Запрос/)
@@ -584,15 +597,35 @@ test('agent panel anchors over the board pill, resizes, and keeps the mobile she
   const actionsTag = panel.match(/<div[^>]*class="agent-actions"[^>]*>/)?.[0] || ''
   assert.ok(actionsTag, 'нет строки быстрых действий')
   assert.doesNotMatch(actionsTag, /v-if/)
-  assert.match(panel, /@include hide-scrollbar/)
-  assert.match(panel, /overscroll-behavior-x: contain/)
+  // Вердикт Кисти: ряд чипов переносится, а не уходит в обрезанный горизонтальный
+  // скролл (замер 2026-11: при 380px третий чип терялся за краем, h-scroll 93px).
+  // Замок: .agent-actions не может вернуться к overflow-x: auto без flex-wrap.
+  const actionsBlock = panel.match(/\.agent-actions \{[\s\S]*?\n\}/)?.[0] || ''
+  assert.ok(actionsBlock, 'нет стилей ряда быстрых действий')
+  assert.match(actionsBlock, /flex-wrap: wrap/)
+  assert.doesNotMatch(actionsBlock, /overflow-x:\s*auto/)
+  const mobileChipBlock = panel.match(/^@include mobile \{[\s\S]*?\r?\n\}/m)?.[0] || ''
+  // Стартовый чип: политика токенов проекта (см. комментарий над .agent-resize в
+  // AiAgentPanel.vue и WCAG 2.5.8) — 44 px (--touch-target) обязателен пальцу, а на
+  // точном указателе контроль имеет право быть меньше: здесь 36 px
+  // (--control-height-sm). НЕ «чинить» десктоп обратно на --touch-target.
+  const chipDesktop = panel.match(/^\.agent-chip \{[\s\S]*?\r?\n\}/m)?.[0] || ''
+  assert.ok(chipDesktop, 'нет базового (десктопного) блока .agent-chip')
+  assert.match(chipDesktop, /min-height: var\(--control-height-sm\)/)
+  assert.doesNotMatch(chipDesktop, /min-height: var\(--touch-target\)/)
+  const chipMobile = mobileChipBlock.match(/\.agent-chip \{[^}]*\}/)?.[0] || ''
+  assert.ok(chipMobile, 'нет мобильного блока .agent-chip')
+  assert.match(chipMobile, /min-height: var\(--touch-target\)/)
   assert.doesNotMatch(panel, /agent-suggestions/)
 
   // Композер: placeholder в одну строку, рост высоты плавный и без мигания
   // скроллбара. Замер идёт через height:auto (у textarea это одна строка),
   // поэтому переход на время замера глушится — иначе кадр с auto схлопнул бы
   // поле под курсором.
-  assert.match(panel, /placeholder="Цель или вопрос…"/)
+  // Плейсхолдер теперь динамический: обычный режим и режим только чтения.
+  assert.match(panel, /:placeholder="composerPlaceholder"/)
+  assert.match(panel, /'Цель или вопрос…'/)
+  assert.match(panel, /'Только спросить…'/)
   assert.doesNotMatch(panel, /placeholder="Цель, задача или вопрос/)
   assert.match(panel, /rows="1"/)
   assert.match(panel, /transition: height var\(--duration-fast\) var\(--ease-standard\)/)

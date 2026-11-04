@@ -16,15 +16,16 @@
         v-if="isSurfaceActive"
         ref="shellRef"
         class="agent-shell"
-        :class="{ 'is-anchored': isAnchored, 'is-resizing': isResizing }"
+        :class="{ 'is-anchored': isAnchored, 'is-resizing': isResizing, 'is-busy': typing || pending }"
         :style="shellStyle"
         role="dialog"
         aria-modal="true"
         aria-label="Агент"
         @submit.prevent="submit"
         @click.stop
-        @keydown.esc.prevent="emit('close')"
+        @keydown="handleShellKeydown"
       >
+        <span class="agent-sheen" aria-hidden="true" />
         <!-- Ресайз — полоска по центру верхней кромки: тянем вверх/вниз = высота,
         влево/вправо = ширина, угол панели остаётся просто дугой. type="button"
         обязателен — shell это <form>. Двумерному сепаратору не соответствует ни одна
@@ -55,14 +56,14 @@
           <span class="agent-mark" aria-hidden="true"><Sparkles :size="17" /></span>
           <div class="panel-head-text">
             <h3>Агент</h3>
-            <p class="panel-head-note">{{ statusNote }}</p>
+            <p class="panel-head-note"><span class="panel-head-dot" aria-hidden="true" />{{ statusNote }}</p>
           </div>
           <div class="agent-head-actions">
             <AppButton
               type="button"
               variant="ghost"
               icon-only
-              aria-label="Новый чат"
+              aria-label="Начать новый чат"
               :disabled="pending || typing"
               @click="onNewChat"
             >
@@ -81,7 +82,7 @@
         </header>
 
         <div class="agent-panel">
-      <div class="agent-status" role="group" aria-label="Контекст агента">
+      <div class="agent-status" role="group" aria-label="Текущая доска">
         <span class="agent-status__mark" :style="{ '--board-mark': boardMark }" aria-hidden="true" />
         <span class="agent-status__board">
           <GitBranch :size="13" aria-hidden="true" />
@@ -92,14 +93,15 @@
           {{ boardWritable ? 'можно менять' : 'только чтение' }}
         </span>
       </div>
-      <div v-if="chats.length > 1 || memory.length" class="agent-chats" role="tablist" aria-label="Чаты">
+      <!-- Переключатель чатов: без aria-controls и стрелочной навигации полный
+      tablist был бы ловушкой, поэтому честная группа с aria-current. -->
+      <div v-if="chats.length > 1 || memory.length" class="agent-chats" role="group" aria-label="Список чатов">
         <button
           v-for="chat in chats"
           :key="chat.id"
           type="button"
           class="agent-chat-tab"
-          role="tab"
-          :aria-selected="chat.id === activeChatId"
+          :aria-current="chat.id === activeChatId ? 'true' : undefined"
           :class="{ active: chat.id === activeChatId }"
           :disabled="pending || typing"
           @click="onSelectChat(chat.id)"
@@ -109,14 +111,11 @@
       </div>
 
       <div ref="threadRef" class="agent-thread" role="log" aria-live="polite" aria-relevant="additions">
+        <!-- Компактная шапка треда вместо большого героя: заголовок и одна строка. -->
         <div v-if="showEmpty" class="agent-empty">
-          <div class="agent-empty__icon"><Sparkles :size="22" /></div>
-          <h4>Рабочий план на доске</h4>
-          <p>Опишите цель. Я соберу ветку, этапы и связанные задачи с подходящими цветами и описаниями.</p>
-          <div class="agent-capabilities" role="group" aria-label="Возможности агента">
-            <span><GitBranch :size="14" /> Ветки</span>
-            <span><Layers3 :size="14" /> Этапы</span>
-            <span><Check :size="14" /> Связи</span>
+          <div class="agent-empty__head">
+            <h4>Опиши цель — соберу доску</h4>
+            <p>Ветки, этапы, задачи, привычки — на доске, ссылки на них — в переписке</p>
           </div>
         </div>
 
@@ -126,21 +125,64 @@
           class="agent-row"
           :class="row.role"
         >
-          <div class="agent-bubble" :class="{ failed: row.failed }">
-            <p class="agent-text">{{ visibleText(row) }}</p>
-            <div v-if="row.links?.length && !isStreaming(row.id)" class="agent-links">
-              <button
-                v-for="link in row.links"
-                :key="`${link.kind}-${link.id}`"
-                type="button"
-                class="agent-link"
-                :aria-label="linkAria(link)"
-                @click="openLink(link)"
-              >
-                <span class="agent-link-kind" aria-hidden="true">{{ kindLabel(link) }}</span>
-                <span class="agent-link-name">{{ link.label }}</span>
-              </button>
-            </div>
+          <div class="agent-bubble" :class="{ failed: row.failed }" :aria-busy="isStreaming(row.id) ? true : undefined">
+            <p v-if="visibleText(row)" class="agent-text">{{ visibleText(row) }}</p>
+
+            <!-- Уточняющий вопрос: текст вопроса + 1–3 настоящие кнопки-варианта.
+            Выбор отправляется сразу, без подтверждения. -->
+            <template v-if="!isStreaming(row.id)">
+              <template v-if="row.question">
+                <p :id="`agent-question-${row.id}`" class="agent-question">Уточню: {{ row.question }}</p>
+                <div class="agent-options" role="group" :aria-labelledby="`agent-question-${row.id}`">
+                  <button
+                    v-for="option in row.options"
+                    :key="option"
+                    type="button"
+                    class="agent-option"
+                    :disabled="pending || typing"
+                    @click="askOption(option)"
+                  >
+                    {{ option }}
+                  </button>
+                </div>
+              </template>
+
+              <!-- Строка-результат после применения правок: сводная линия
+              «Готово: N объектов …», цифры — dot-matrix, сверх неё ничего. -->
+              <div v-else-if="row.result" class="agent-result">
+                <p v-if="!row.result.edited" class="agent-result__none">Доску не менял — только ответ</p>
+                <template v-else>
+                  <p class="agent-result__line">
+                    <span class="agent-result__lead">Готово:</span>
+                    <span v-for="(part, index) in row.result.parts" :key="part.key" class="agent-result__part">
+                      <AppDotNumber
+                        class="agent-result__digits"
+                        :value="String(part.count)"
+                        :label="`${part.count} ${part.word}`"
+                      />
+                      <span class="agent-result__unit">{{ part.word }}</span>
+                      <span v-if="index < row.result.parts.length - 1" class="agent-result__sep" aria-hidden="true">,</span>
+                    </span>
+                    <span v-if="!row.result.parts.length" class="agent-result__unit">изменения применены</span>
+                  </p>
+                  <p class="agent-result__meta">{{ row.result.withLinks ? '— на доске, ссылки ниже' : '— на доске' }}</p>
+                </template>
+              </div>
+
+              <div v-if="row.links?.length" class="agent-links">
+                <button
+                  v-for="link in row.links"
+                  :key="`${link.kind}-${link.id}`"
+                  type="button"
+                  class="agent-link"
+                  :aria-label="linkAria(link)"
+                  @click="openLink(link)"
+                >
+                  <span class="agent-link-kind" aria-hidden="true">{{ kindLabel(link) }}</span>
+                  <span class="agent-link-name">{{ link.label }}</span>
+                </button>
+              </div>
+            </template>
           </div>
         </div>
 
@@ -151,11 +193,14 @@
         </div>
 
         <div v-if="typing" class="agent-row assistant">
-          <div class="agent-bubble is-waiting" role="status" aria-label="Агент печатает">
-            <span class="agent-typing" aria-hidden="true">
-              <i></i>
-              <i></i>
-              <i></i>
+          <div class="agent-bubble is-waiting" role="status" aria-busy="true">
+            <span class="agent-waiting">
+              <span class="agent-typing" aria-hidden="true">
+                <i></i>
+                <i></i>
+                <i></i>
+              </span>
+              <span class="agent-waiting__note">{{ waitingNote }}</span>
             </span>
           </div>
         </div>
@@ -163,6 +208,27 @@
         <div v-if="liveError && !typing" class="agent-row assistant">
           <div class="agent-bubble failed">
             <p class="agent-text">{{ liveError }}</p>
+            <div v-if="lastFailed" class="agent-error-actions">
+              <AppButton type="button" variant="secondary" size="sm" @click="retry">Ещё раз</AppButton>
+            </div>
+          </div>
+        </div>
+
+        <!-- Инициативы: карточки-строки в треде, без модалки и без тоста.
+        Обычный контент внутри role="log" — новой live-зоны не появляется. -->
+        <div v-if="showInitiatives" class="agent-initiatives" role="group" aria-label="Инициативы агента">
+          <div v-for="item in initiatives" :key="item.id" class="agent-initiative">
+            <p class="agent-initiative__line">{{ item.line }}</p>
+            <p class="agent-initiative__meta">{{ item.meta }}</p>
+            <AppButton
+              type="button"
+              variant="secondary"
+              size="sm"
+              :disabled="pending || typing"
+              @click="submitHint(item.ask)"
+            >
+              {{ item.action }}
+            </AppButton>
           </div>
         </div>
         </div>
@@ -182,14 +248,14 @@
           </button>
         </div>
 
-        <div class="agent-composer" :class="{ 'is-waiting': typing }">
+        <div class="agent-composer" :class="{ 'is-waiting': typing || pending }">
           <textarea
             ref="composerRef"
             v-model="request"
             class="agent-input"
             rows="1"
             maxlength="2000"
-            placeholder="Цель или вопрос…"
+            :placeholder="composerPlaceholder"
             aria-label="Сообщение агенту"
             @keydown.enter.exact.prevent="submit"
             @input="resizeComposer"
@@ -211,10 +277,12 @@
 </template>
 
 <script setup lang="ts">
-import { ArrowUp, Check, GitBranch, Layers3, Plus, Sparkles, X } from 'lucide-vue-next'
+import { ArrowUp, Check, GitBranch, Plus, Sparkles, X } from 'lucide-vue-next'
 import type { AiEntityRef, AiMemoryEntry } from '~/types/ai.types'
+import type { Task } from '~/types/task.types'
 import { useAiAgent } from '~/composables/useAiAgent'
 import { linksFromQuotedTitles, stripPublicFallbackNotice } from '~/utils/ai/chat'
+import { getLocalDateKey } from '~/utils/analyticsMath'
 
 const emit = defineEmits<{
   (e: 'close'): void
@@ -246,6 +314,8 @@ const streamed = ref('')
 const shouldStream = ref(false)
 const typing = ref(false)
 const heldRowId = ref('')
+// Текст неудавшейся отправки — кнопка «Ещё раз» повторяет именно его.
+const lastFailed = ref('')
 let streamTimer: number | null = null
 let typingTimer: number | null = null
 let typingUntil = 0
@@ -253,17 +323,30 @@ let queuedStream: { id: string; text: string } | null = null
 
 const TYPING_MIN_MS = 700
 
-const suggestions = [
-  'Что сделать сегодня?',
-  'Разложи цель на ветки и этапы',
-  'Добавь привычку читать 20 минут',
-]
+// Быстрые действия: три утверждённых чипа. В режиме чтения чип про привычку
+// убран — он обещает правку, которую панель не применит.
+const suggestions = computed(() =>
+  boardWritable.value
+    ? ['Что сделать сегодня?', 'Привычка читать 20 минут', 'Что на доске?']
+    : ['Что сделать сегодня?', 'Что на доске?']
+)
+
+// Имена состояний — одни и те же в строке статуса и в пилюле ожидания.
+const STATUS_THINKING = 'Думает'
+const STATUS_APPLYING = 'Правит доску'
 
 const statusNote = computed(() => {
-  if (status.value === 'thinking' || typing.value) return 'Думает и уточняет детали'
-  if (status.value === 'applying') return 'Меняет доску на глазах'
-  return 'Доска, задачи и привычки'
+  if (status.value === 'applying') return STATUS_APPLYING
+  if (status.value === 'thinking' || typing.value) return STATUS_THINKING
+  if (!boardWritable.value) return 'Доска на чтение'
+  return 'Готов'
 })
+
+const waitingNote = computed(() => (status.value === 'applying' ? STATUS_APPLYING : STATUS_THINKING))
+
+const composerPlaceholder = computed(() =>
+  boardWritable.value ? 'Цель или вопрос…' : 'Только спросить…'
+)
 
 type ChatRow = {
   id: string
@@ -271,6 +354,9 @@ type ChatRow = {
   text: string
   links?: AiEntityRef[]
   failed?: boolean
+  result?: { edited: boolean; parts: Array<{ key: string; count: number; word: string }>; withLinks: boolean } | null
+  question?: string
+  options?: string[]
 }
 
 const showEmpty = computed(
@@ -289,6 +375,58 @@ const boardWritable = computed(() => {
   return !board?.shared || board.role === 'owner' || board.role === 'editor'
 })
 
+function pluralRu(n: number, one: string, few: string, many: string) {
+  const mod10 = n % 10
+  const mod100 = n % 100
+  if (mod10 === 1 && mod100 !== 11) return one
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 10 || mod100 >= 20)) return few
+  return many
+}
+
+const KIND_ORDER = ['branch', 'milestone', 'task', 'tag', 'reward'] as const
+const KIND_WORDS: Record<string, [string, string, string]> = {
+  branch: ['ветка', 'ветки', 'веток'],
+  milestone: ['этап', 'этапа', 'этапов'],
+  task: ['задача', 'задачи', 'задач'],
+  tag: ['тег', 'тега', 'тегов'],
+  reward: ['награда', 'награды', 'наград'],
+}
+
+// Сводная строка результата считается по реальным ссылкам строки; если ссылок
+// нет, но правки применялись — честный fallback без выдуманных чисел.
+function resultOf(entry: AiMemoryEntry, links: AiEntityRef[]) {
+  if (!entry.applied?.length) {
+    return { edited: false, parts: [] as Array<{ key: string; count: number; word: string }>, withLinks: links.length > 0 }
+  }
+  const counts = new Map<string, number>()
+  for (const link of links) counts.set(link.kind, (counts.get(link.kind) || 0) + 1)
+  const parts: Array<{ key: string; count: number; word: string }> = []
+  for (const kind of KIND_ORDER) {
+    const count = counts.get(kind)
+    const forms = KIND_WORDS[kind]
+    if (!count || !forms) continue
+    parts.push({ key: kind, count, word: pluralRu(count, forms[0], forms[1], forms[2]) })
+  }
+  return { edited: true, parts, withLinks: links.length > 0 }
+}
+
+// Уточняющий вопрос распознаётся в UI по тексту ответа: предложение с «?» плюс
+// 1–3 варианта в кавычках. Структурного поля для вопроса в мозге агента нет —
+// файлы мозга по тикету не трогаем.
+function clarifying(text: string) {
+  // Кавычки «» внутри вопроса допустимы: «…ветку «Тело»?» — частый формат.
+  const match = text.match(/[^.!?]{6,160}\?/u)
+  if (!match) return null
+  const options: string[] = []
+  for (const quoted of text.matchAll(/«([^»]{1,60})»/g)) {
+    const option = (quoted[1] || '').trim()
+    if (option && !options.includes(option)) options.push(option)
+  }
+  if (!options.length) return null
+  const rest = text.replace(match[0], '').replace(/\s+/g, ' ').trim()
+  return { question: match[0].trim(), options: options.slice(0, 3), text: rest }
+}
+
 const thread = computed<ChatRow[]>(() => {
   const catalog = {
     tasks: tasksStore.tasks.map((task) => ({ id: task.id, title: task.title })),
@@ -303,13 +441,26 @@ const thread = computed<ChatRow[]>(() => {
   }
   const rows: ChatRow[] = []
   for (const entry of [...memory.value].slice().reverse() as AiMemoryEntry[]) {
-    const text = stripPublicFallbackNotice(entry.message)
+    const raw = stripPublicFallbackNotice(entry.message)
     rows.push({ id: `u-${entry.at}`, role: 'user', text: entry.request })
+    const clar = clarifying(raw)
+    if (clar) {
+      rows.push({
+        id: `a-${entry.at}`,
+        role: 'assistant',
+        text: clar.text,
+        question: clar.question,
+        options: clar.options,
+      })
+      continue
+    }
+    const links = entry.links?.length ? entry.links : linksFromQuotedTitles(raw, catalog)
     rows.push({
       id: `a-${entry.at}`,
       role: 'assistant',
-      text,
-      links: entry.links?.length ? entry.links : linksFromQuotedTitles(text, catalog),
+      text: raw,
+      links,
+      result: resultOf(entry, links),
     })
   }
   return rows
@@ -317,6 +468,146 @@ const thread = computed<ChatRow[]>(() => {
 
 const visibleThread = computed(() =>
   thread.value.filter((row) => row.id !== heldRowId.value)
+)
+
+// ── Инициативы ───────────────────────────────────────────────────────────────
+// Все числа берутся из реального стора, выдуманных нет ни в одной строке.
+const DAY_MS = 86_400_000
+
+function daysSince(ts?: number) {
+  if (!ts) return 0
+  return Math.max(0, Math.floor((Date.now() - ts) / DAY_MS))
+}
+
+type Initiative = { id: string; line: string; meta: string; action: string; ask: string }
+
+const initiatives = computed<Initiative[]>(() => {
+  const list: Initiative[] = []
+  const now = new Date()
+  const todayKey = getLocalDateKey(now)
+  const tomorrowKey = getLocalDateKey(new Date(now.getTime() + DAY_MS))
+  const tasks = tasksStore.tasks
+  const taskById = new Map<string, Task>(tasks.map((task) => [task.id, task]))
+
+  // 1. Завтра дедлайн этапа: незакрытые задачи этапа с датой на завтра.
+  const due = (() => {
+    for (const branch of branchesStore.branches) {
+      for (const milestone of branch.milestones || []) {
+        if (milestone.status === 'completed' || milestone.achieved) continue
+        const count = (milestone.taskIds || []).filter((id) => {
+          const task = taskById.get(id)
+          return task ? !task.done && task.targetDate === tomorrowKey : false
+        }).length
+        if (count) return { milestone, count }
+      }
+    }
+    return null
+  })()
+  if (due) {
+    list.push({
+      id: `due-${due.milestone.id}`,
+      line: `Завтра дедлайн этапа ${due.milestone.name}. Осталось ${pluralRu(due.count, 'задача', 'задачи', 'задач')}.`,
+      meta: 'задачи этапа с датой на завтра',
+      action: 'Разобрать, что успеть',
+      ask: `Разбери этап «${due.milestone.name}»: что успеть к завтрашнему дню?`,
+    })
+  }
+
+  // 2. Привычка срывается: дни без отметки от последней отметки (или создания).
+  const lapsed = (() => {
+    for (const task of tasks) {
+      if (task.type !== 'HABIT') continue
+      const days = daysSince(task.lastCompletedAt ?? task.createdAt)
+      if (days >= 2) return { title: task.title, days }
+    }
+    return null
+  })()
+  if (lapsed) {
+    list.push({
+      id: `lapsed-${lapsed.title}`,
+      line: `${lapsed.title} срывается ${lapsed.days} ${pluralRu(lapsed.days, 'день', 'дня', 'дней')} подряд.`,
+      meta: 'считаем от последней отметки привычки',
+      action: 'Сделать проще',
+      ask: `Сделай проще привычку «${lapsed.title}»`,
+    })
+  }
+
+  // 3. Свободные слоты: слот = час с 9 до 22 без задачи на сегодня; модель
+  // открыто написана в мета-строке карточки.
+  const busyHours = new Set<number>()
+  for (const task of tasks) {
+    if (task.done || task.targetDate !== todayKey || !task.targetTime) continue
+    const hour = Number.parseInt(task.targetTime.slice(0, 2), 10)
+    if (Number.isFinite(hour)) busyHours.add(hour)
+  }
+  let free = 0
+  for (let hour = Math.max(now.getHours(), 9); hour <= 22; hour += 1) {
+    if (!busyHours.has(hour)) free += 1
+  }
+  const unscheduled = tasks.filter((task) => !task.done && !task.targetDate && task.type !== 'HABIT').length
+  if (free >= 3 && unscheduled > 0) {
+    list.push({
+      id: 'free-slots',
+      line: `Сегодня ${free} ${pluralRu(free, 'свободный слот', 'свободных слота', 'свободных слотов')}.`,
+      meta: 'слот — час с 9 до 22 без задачи',
+      action: 'Подобрать задачи',
+      ask: 'Подбери задачи на сегодняшние свободные слоты',
+    })
+  }
+
+  // 4. Этап стоит без движения: последний след задач этапа старше недели.
+  const stalled = (() => {
+    for (const branch of branchesStore.branches) {
+      for (const milestone of branch.milestones || []) {
+        if (milestone.status === 'completed' || milestone.achieved) continue
+        const items = (milestone.taskIds || [])
+          .map((id) => taskById.get(id))
+          .filter((task): task is Task => task !== undefined)
+        if (!items.length) continue
+        const lastTouch = items.reduce(
+          (acc, task) => Math.max(acc, task.updatedAt ?? task.completedAt ?? task.createdAt ?? 0),
+          0
+        )
+        const days = daysSince(lastTouch)
+        if (lastTouch && days >= 7) return { milestone, days }
+      }
+    }
+    return null
+  })()
+  if (stalled) {
+    list.push({
+      id: `stalled-${stalled.milestone.id}`,
+      line: `Этап ${stalled.milestone.name} стоит без движения ${stalled.days} ${pluralRu(stalled.days, 'день', 'дня', 'дней')}.`,
+      meta: 'считаем по последнему изменению задач этапа',
+      action: 'Разбить на шаги',
+      ask: `Разбей этап «${stalled.milestone.name}» на шаги`,
+    })
+  }
+
+  // 5. Пустой день: ни одной незакрытой задачи с датой на сегодня.
+  const todayCount = tasks.filter((task) => !task.done && task.targetDate === todayKey).length
+  if (!todayCount) {
+    list.push({
+      id: 'empty-day',
+      line: 'На сегодня задач нет ни одной.',
+      meta: 'нет незакрытых задач с датой на сегодня',
+      action: 'Собрать план на день',
+      ask: 'Собери план на сегодня',
+    })
+  }
+
+  return list.slice(0, 3)
+})
+
+// Инициативы не перекрывают живой диалог: прячутся, пока есть отправка,
+// ответ в полёте или ошибка.
+const showInitiatives = computed(
+  () =>
+    initiatives.value.length > 0 &&
+    !pending.value &&
+    !typing.value &&
+    !liveRequest.value &&
+    !liveError.value
 )
 
 function isHabitLink(link: AiEntityRef) {
@@ -377,7 +668,10 @@ function startStream(id: string, text: string) {
 function scrollThread() {
   const root = threadRef.value
   if (!root) return
-  root.scrollTop = root.scrollHeight
+  // Пока в треде нет сообщений, а есть только вводная карточка и инициативы,
+  // прокрутка к низу съедала бы заголовок: держим ленту сверху.
+  const hasMessages = visibleThread.value.length > 0 || Boolean(liveRequest.value) || typing.value || Boolean(liveError.value)
+  root.scrollTop = hasMessages ? root.scrollHeight : 0
 }
 
 // Предельная высота композера — из CSS (max-height), а не из числа в скрипте.
@@ -468,11 +762,13 @@ async function submit() {
   if (!canSubmit.value) return
   const text = request.value
   request.value = ''
+  lastFailed.value = ''
   nextTick(resizeComposer)
   shouldStream.value = true
   const ok = await ask(text)
   if (!ok && !request.value.trim()) {
     request.value = text
+    lastFailed.value = text
     nextTick(resizeComposer)
   }
 }
@@ -482,11 +778,22 @@ function submitHint(hint: string) {
   void submit()
 }
 
+// Выбор варианта уточняющего вопроса отправляется сразу, без подтверждения.
+function askOption(option: string) {
+  submitHint(option)
+}
+
+function retry() {
+  if (!lastFailed.value || pending.value || typing.value) return
+  void submitHint(lastFailed.value)
+}
+
 function onNewChat() {
   if (pending.value || typing.value) return
   createChat()
   request.value = ''
   liveError.value = ''
+  lastFailed.value = ''
   nextTick(() => {
     resizeComposer()
     composerRef.value?.focus()
@@ -551,7 +858,10 @@ watch(
     if (!at || !shouldStream.value) return
     shouldStream.value = false
     const id = `a-${at}`
-    const text = stripPublicFallbackNotice(memory.value[0]?.message || '')
+    // Текст берём из собранной строки треда: вопрос и правки уже разложены по
+    // блокам, а стримим ровно то, что покажет row.text — иначе isStreaming
+    // никогда не сравнится с концом строки и aria-busy залипнет.
+    const text = thread.value.find((row) => row.id === id)?.text || ''
     if (typing.value) {
       
       heldRowId.value = id
@@ -582,6 +892,57 @@ function handleKeydown(event: KeyboardEvent) {
 function syncBodyLock(locked: boolean) {
   if (!import.meta.client) return
   document.body.style.overflow = locked && isMobileViewport() ? 'hidden' : ''
+}
+
+// ── Фокус: ловушка внутри диалога и возврат триггеру ────────────────────────
+// При открытии фокус уходит в композер, Tab ходит по панели, Escape/закрытие
+// возвращают фокус кнопке-пилюле (или кнопке шапки), а не body.
+let openerElement: HTMLElement | null = null
+
+function rememberOpener() {
+  if (!import.meta.client) return
+  const active = document.activeElement
+  openerElement = active instanceof HTMLElement && active !== document.body ? active : null
+}
+
+function restoreOpenerFocus() {
+  if (!import.meta.client) return
+  const target =
+    openerElement && openerElement.isConnected
+      ? openerElement
+      : document.querySelector<HTMLElement>(AGENT_PILL_SELECTOR) ??
+        document.querySelector<HTMLElement>('.header-agent-button')
+  target?.focus()
+  openerElement = null
+}
+
+const FOCUSABLE_SELECTOR =
+  'button:not([disabled]), textarea:not([disabled]), input:not([disabled]), [href], [tabindex]:not([tabindex="-1"])'
+
+function trapFocus(event: KeyboardEvent) {
+  const root = shellRef.value
+  if (!root) return
+  const focusables = root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
+  if (!focusables.length) return
+  const first = focusables[0]
+  const last = focusables[focusables.length - 1]
+  const active = document.activeElement as HTMLElement | null
+  if (event.shiftKey && (active === first || active === null)) {
+    last.focus()
+    event.preventDefault()
+  } else if (!event.shiftKey && active === last) {
+    first.focus()
+    event.preventDefault()
+  }
+}
+
+function handleShellKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape') {
+    event.preventDefault()
+    emit('close')
+    return
+  }
+  if (event.key === 'Tab') trapFocus(event)
 }
 
 // ── Якорь панели над пилюлей агента ─────────────────────────────────────────
@@ -875,6 +1236,7 @@ watch(() => branchesStore.activeBoardId, scheduleAnchorSync)
 
 onMounted(() => {
   isSurfaceActive.value = true
+  rememberOpener()
   startAnchorTracking()
   nextTick(() => {
     resizeComposer()
@@ -885,6 +1247,7 @@ onMounted(() => {
 
 onActivated(() => {
   isSurfaceActive.value = true
+  rememberOpener()
   document.addEventListener('click', handleDocumentClick)
   document.addEventListener('keydown', handleKeydown)
   syncBodyLock(true)
@@ -892,6 +1255,7 @@ onActivated(() => {
   nextTick(() => {
     resizeComposer()
     scrollThread()
+    composerRef.value?.focus()
   })
 })
 
@@ -901,7 +1265,7 @@ onDeactivated(() => {
   document.removeEventListener('keydown', handleKeydown)
   syncBodyLock(false)
   stopAnchorTracking()
-  
+  restoreOpenerFocus()
 })
 
 onUnmounted(() => {
@@ -912,17 +1276,30 @@ onUnmounted(() => {
   stopAnchorTracking()
   stopStream()
   stopTypingTimer()
+  restoreOpenerFocus()
 })
 </script>
 
 <style scoped lang="scss">
+// Панель агента: стекло с глубиной, акцентные карточки и крупная иерархия.
+// Только токены проекта: цвета, отступы, радиусы, тени. Свечение собирается
+// из --accent-rgb, который выставляет стор настроек, поэтому панель меняет
+// оттенок вместе с акцентом пользователя, без новых hex.
+
 .agent-shell {
-  @include glass;
-  // Лимиты ресайза живут как CSS-переменные компонента: скрипт снимает их через
-  // getComputedStyle, а не дублирует числа хардкодом.
-  --agent-min-w: 300px;
-  --agent-min-h: 320px;
+  // Лимиты ресайза читает скрипт через getComputedStyle — числа живут здесь.
+  --agent-min-w: 320px;
+  --agent-min-h: 360px;
   --agent-max-w: 560px;
+  --agent-glow: rgba(var(--accent-rgb, 255, 255, 255), 0.2);
+  --agent-glow-soft: rgba(var(--accent-rgb, 255, 255, 255), 0.07);
+  --agent-line: color-mix(in srgb, var(--color-text-primary) 8%, transparent);
+
+  // Усиленный блюр: панель висит над доской, фон должен уходить в глубину.
+  --glass-filter: blur(28px) saturate(1.4);
+
+  @include glass;
+
   position: fixed;
   inset-block-start: calc(var(--overlay-offset-top) + env(safe-area-inset-top, 0px));
   inset-block-end: auto;
@@ -930,47 +1307,66 @@ onUnmounted(() => {
   z-index: var(--z-dropdown);
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
-  inline-size: var(--agent-w, min(380px, calc(100dvw - var(--space-6) - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px))));
-  block-size: var(--agent-h, min(480px, calc(100dvh - var(--overlay-offset-block) - env(safe-area-inset-bottom, 0px))));
-  overflow: hidden;
+  inline-size: var(--agent-w, min(420px, calc(100dvw - var(--space-6) - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px))));
+  block-size: var(--agent-h, min(600px, calc(100dvh - var(--overlay-offset-block) - env(safe-area-inset-bottom, 0px))));
   margin: 0;
   border: var(--ui-border);
   border-radius: var(--radius-lg);
-  background: var(--board-toolbar-surface);
+  background: color-mix(in srgb, var(--color-surface-1) 62%, transparent);
   color: var(--color-text-primary);
-  box-shadow: none;
-  // Тот же язык, что у тулбара доски: glass + --board-toolbar-surface.
+  box-shadow: var(--shadow-lg);
   transition:
     inline-size var(--transition-standard),
     block-size var(--transition-standard);
 }
 
-// Пилюля-агент живёт в нижнем тулбаре доски, поэтому на десктопе/планшете панель
-// привязана к её прямоугольнику (vars публикует скрипт) и растёт вверх-влево.
-// env(safe-area-*) и --space-4 не дают краю уехать за экран.
+// Свечение сверху: верхний левый угол теплее, нижний остаётся тёмным.
+.agent-sheen {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  background:
+    radial-gradient(120% 80% at 12% 0%, var(--agent-glow), transparent 62%),
+    radial-gradient(90% 60% at 100% 100%, var(--agent-glow-soft), transparent 70%);
+  opacity: 1;
+  pointer-events: none;
+}
+
+// Тонкая световая кромка поверх стекла: без неё панель сливается с доской.
+.agent-shell::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  border: 1px solid var(--agent-line);
+  pointer-events: none;
+}
+
+// Пилюля-агент живёт в нижнем тулбаре доски: на десктопе и планшете панель
+// привязана к её прямоугольнику (переменные публикует скрипт) и растёт вверх.
 @include desktop {
   .agent-shell.is-anchored {
     inset-block-start: auto;
     inset-block-end: calc(var(--agent-anchor-bottom, var(--overlay-offset-top)) + env(safe-area-inset-bottom, 0px));
     inset-inline-end: max(var(--agent-anchor-end, var(--space-4)), var(--space-4), env(safe-area-inset-right, 0px));
     inline-size: min(
-      var(--agent-w, min(380px, 100dvw - 2 * var(--space-4))),
+      var(--agent-w, min(400px, 100dvw - 2 * var(--space-4))),
       calc(100dvw - var(--space-4) - var(--agent-anchor-end, var(--space-4)))
     );
     block-size: min(
-      var(--agent-h, min(480px, 100dvh - var(--overlay-offset-block))),
+      var(--agent-h, min(600px, 100dvh - var(--overlay-offset-block))),
       calc(100dvh - var(--agent-anchor-bottom, var(--overlay-offset-top)) - var(--space-4))
     );
   }
 
-  // Полоска-ручка по центру верхней кромки — тот же жест, что у мобильной
-  // шторки. Видимая полоска = --space-9 × --space-1, зона попадания выше по
-  // WCAG 2.5.8 (28 px на точном указателе, --touch-target на пальце).
+  // Ручка ресайза: видимая полоска узкая, зона попадания — по WCAG 2.5.8.
   .agent-resize {
     position: absolute;
     inset-block-start: 0;
     inset-inline-start: 50%;
-    z-index: 1;
+    z-index: 2;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -999,8 +1395,6 @@ onUnmounted(() => {
     width: var(--space-9);
     height: var(--space-1);
     border-radius: var(--radius-full);
-    // --color-text-muted @55% на стекле даёт 1.8:1 в тёмной и 2.4:1 в светлой
-    // теме, а полоска — единственный аффорданс ресайза: держим >=3:1 (1.4.11).
     background: color-mix(in srgb, var(--color-text-secondary) 70%, transparent);
     transition: background-color var(--transition-standard);
   }
@@ -1011,29 +1405,90 @@ onUnmounted(() => {
   }
 }
 
-// Пока тянем ручку — размеры мгновенные, иначе панель «догоняет» курсор.
 .agent-shell.is-resizing {
   transition: none;
   user-select: none;
 }
 
+// Шапка: иконка в акцентной плашке, крупный заголовок, статус строкой ниже.
 .agent-head {
-  @include panel-head;
+  position: relative;
+  z-index: 1;
+  display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4) var(--space-2);
+}
+
+.agent-handle {
+  position: absolute;
+  inset-block-start: var(--space-1);
+  inset-inline-start: 50%;
+  width: var(--space-8);
+  height: 1px;
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--color-text-secondary) 45%, transparent);
+  transform: translateX(-50%);
 }
 
 .agent-mark {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: var(--control-icon-size);
-  height: var(--control-icon-size);
+  width: var(--touch-target);
+  height: var(--touch-target);
   border: var(--ui-border);
-  // Оболочка шапки — не nest-shell, вложенного радиуса здесь публиковать
-  // некому: `--radius-nested` резолвился бы через наследуемые дефолты от :root.
   border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--color-accent) 12%, var(--color-surface-1));
+  background:
+    linear-gradient(150deg, var(--agent-glow), transparent 70%),
+    var(--color-surface-2);
   color: var(--color-accent);
+  box-shadow: inset 0 1px 0 var(--agent-line);
+}
+
+.panel-head-text {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+
+  h3 {
+    @include text-ellipsis;
+
+    margin: 0;
+    color: var(--color-text-primary);
+    font-size: var(--text-md);
+    font-weight: var(--weight-semibold);
+    letter-spacing: -0.01em;
+    line-height: var(--leading-tight);
+  }
+}
+
+.panel-head-note {
+  @include text-ellipsis;
+
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+  line-height: var(--leading-tight);
+}
+
+// Точка статуса: живая, пока агент работает, иначе спокойная.
+.panel-head-dot {
+  width: var(--space-1);
+  height: var(--space-1);
+  flex: 0 0 auto;
+  border-radius: var(--radius-full);
+  background: var(--color-accent);
+  box-shadow: 0 0 0 3px var(--agent-glow-soft);
+  transition: background-color var(--transition-standard);
+}
+
+.agent-shell.is-busy .panel-head-dot {
+  animation: agent-pulse 1.4s var(--ease-standard) infinite;
 }
 
 .agent-head-actions {
@@ -1043,30 +1498,48 @@ onUnmounted(() => {
   flex: 0 0 auto;
 }
 
+// Список чатов: горизонтальная лента пилюль.
 .agent-chats {
+  position: relative;
+  z-index: 1;
   display: flex;
   gap: var(--space-1);
   min-width: 0;
   padding: 0 var(--space-4) var(--space-2);
   overflow-x: auto;
   overscroll-behavior-x: contain;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
 }
 
 .agent-chat-tab {
   flex: 0 0 auto;
-  max-width: 9.5rem;
+  max-width: 11rem;
   min-width: 0;
   padding: var(--space-1) var(--space-3);
   border: var(--ui-border);
   border-radius: var(--radius-full);
-  background: var(--color-surface-1);
+  background: color-mix(in srgb, var(--color-surface-2) 55%, transparent);
   color: var(--color-text-secondary);
   font-size: var(--text-xs);
   line-height: var(--leading-tight);
   cursor: pointer;
+  transition:
+    background-color var(--transition-standard),
+    border-color var(--transition-standard),
+    color var(--transition-standard);
+
+  &:hover:not(:disabled) {
+    border-color: color-mix(in srgb, var(--color-accent) 30%, transparent);
+    color: var(--color-text-primary);
+  }
 
   &.active {
-    background: color-mix(in srgb, var(--accent) 14%, var(--color-surface-1));
+    border-color: color-mix(in srgb, var(--color-accent) 45%, transparent);
+    background: color-mix(in srgb, var(--color-accent) 14%, var(--color-surface-2));
     color: var(--color-text-primary);
   }
 
@@ -1077,18 +1550,19 @@ onUnmounted(() => {
 }
 
 .agent-chat-tab__title {
+  @include text-ellipsis;
+
   display: block;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .sheet-backdrop {
   display: none;
 }
 
+// Основной блок: статус доски сверху, лента, подсказки, композер снизу.
 .agent-panel {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -1096,448 +1570,592 @@ onUnmounted(() => {
   min-width: 0;
 }
 
-// Контекст доски — чип в языке тулбара: оболочка на nest-shell, внутренний бейдж
-// на nest-item, поэтому радиусы считаются друг от друга, а не из хардкода.
 .agent-status {
-  @include nest-shell(var(--radius-full), var(--space-1));
   display: flex;
   align-items: center;
   gap: var(--space-2);
   min-width: 0;
-  margin: var(--space-3) var(--space-4) 0;
+  margin: 0 var(--space-4) var(--space-2);
+  @include nest-shell(var(--radius-full), var(--space-1));
+
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3);
   border: var(--ui-border);
-  background: color-mix(in srgb, var(--color-surface-1) 72%, transparent);
-  color: var(--color-text-muted);
-  font-size: var(--text-xs);
+  border-radius: var(--radius-full);
+  background: var(--board-toolbar-surface);
+  font-size: var(--text-2xs);
+  line-height: var(--leading-tight);
 }
 
 .agent-status__mark {
-  flex: 0 0 auto;
   width: var(--space-2);
   height: var(--space-2);
-  margin-inline-start: var(--space-1);
+  flex: 0 0 auto;
   border-radius: var(--radius-full);
   background: var(--board-mark, var(--color-accent));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--board-mark, var(--color-accent)) 22%, transparent);
 }
 
 .agent-status__board {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: var(--space-1);
   min-width: 0;
   color: var(--color-text-secondary);
 
   span {
-    min-width: 0;
     @include text-ellipsis;
   }
 }
 
 .agent-status__mode {
-  @include nest-item;
-  flex: 0 0 auto;
-  // Бейдж режима прижат к правому краю чипа: иначе полоса статуса выглядит
-  // недотянутой, когда имя доски короткое.
-  margin-inline-start: auto;
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  min-height: var(--space-6);
-  padding: 0 var(--space-2);
-  background: var(--color-surface-2);
-  color: var(--color-success);
+  flex: 0 0 auto;
+  margin-inline-start: auto;
+  padding: 1px var(--space-2);
+  border: 1px solid color-mix(in srgb, var(--color-accent) 34%, transparent);
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--color-accent) 12%, transparent);
+  color: var(--color-text-primary);
 
   &.is-readonly {
-    // --color-text-muted на стекле панели даёт 2.66:1 — ниже порога AA для 12px.
+    border-color: var(--ui-border-color);
+    background: transparent;
     color: var(--color-text-secondary);
   }
 }
 
-.agent-handle {
-  display: none;
-  width: var(--space-9);
-  height: var(--space-1);
-  margin: 0 auto var(--space-2);
-  border-radius: var(--radius-full);
-  background: color-mix(in srgb, var(--color-text-muted) 55%, transparent);
-}
-
+// Лента: прокрутка с растворяющимися краями, чтобы карточки уходили в глубину.
 .agent-thread {
   display: flex;
   flex: 1;
   flex-direction: column;
   gap: var(--space-3);
+
+  // Карточки не сжимаются, когда лента переполнена: иначе flex урезает
+  // вводную карточку до полоски вместо прокрутки.
+  > * {
+    flex: 0 0 auto;
+  }
   min-height: 0;
-  padding: var(--space-3) var(--space-4);
-  overflow-x: hidden;
+  padding: var(--space-1) var(--space-4) var(--space-3);
   overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
+  scrollbar-width: thin;
+  mask-image: linear-gradient(to bottom, transparent, black var(--space-2), black calc(100% - var(--space-6)), transparent);
 }
 
 .agent-empty {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-  margin-top: auto;
-  margin-bottom: auto;
-  min-width: 0;
+  position: relative;
+  padding: var(--space-5);
+  overflow: hidden;
+  border: var(--ui-border);
+  border-radius: var(--radius-lg);
+  background:
+    radial-gradient(120% 100% at 0% 0%, var(--agent-glow), transparent 70%),
+    color-mix(in srgb, var(--color-surface-2) 45%, transparent);
+}
+
+.agent-empty__head {
+  display: grid;
+  gap: var(--space-1);
 
   h4 {
     margin: 0;
     color: var(--color-text-primary);
-    font-size: var(--text-md);
+    font-size: var(--text-lg);
+    font-weight: var(--weight-semibold);
+    letter-spacing: -0.02em;
     line-height: var(--leading-tight);
   }
 
   p {
-    @include meta-text;
-    overflow-wrap: break-word;
-  }
-}
-
-.agent-empty__icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--space-11);
-  height: var(--space-11);
-  border: var(--ui-border);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface-2);
-  color: var(--color-accent);
-}
-
-.agent-capabilities {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-
-  span {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-1);
-    min-height: var(--control-height-sm);
-    padding: 0 var(--space-2);
-    border: var(--ui-border);
-    border-radius: var(--radius-full);
+    margin: 0;
     color: var(--color-text-secondary);
     font-size: var(--text-xs);
-  }
-}
-
-// Быстрые действия — горизонтальная полоса над композером, скроллится без
-// видимого скроллбара и не тянет за собой доску.
-.agent-actions {
-  @include hide-scrollbar;
-  display: flex;
-  flex: 0 0 auto;
-  gap: var(--space-2);
-  min-width: 0;
-  margin: var(--space-2) var(--space-4) 0;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-}
-
-.agent-chip,
-.agent-link {
-  min-width: 0;
-  max-width: 100%;
-  padding: var(--space-2) var(--space-3);
-  overflow: hidden;
-  border: var(--ui-border);
-  background: var(--color-surface-1);
-  color: var(--color-text-secondary);
-  font-size: var(--text-xs);
-  line-height: var(--leading-tight);
-  text-align: left;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.agent-chip {
-  @include text-ellipsis;
-  flex: 0 0 auto;
-  min-height: var(--control-height-sm);
-  border-radius: var(--radius-full);
-  transition:
-    background-color var(--transition-standard),
-    color var(--transition-standard),
-    opacity var(--transition-standard);
-
-  &:hover:not(:disabled) {
-    color: var(--color-text-primary);
-    background: color-mix(in srgb, var(--accent) 8%, transparent);
-  }
-
-  &:disabled {
-    cursor: not-allowed;
-    opacity: 0.6;
+    line-height: var(--leading-relaxed);
   }
 }
 
 .agent-row {
   display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
   min-width: 0;
 
   &.user {
-    justify-content: flex-end;
-  }
-
-  &.assistant {
-    justify-content: flex-start;
+    align-items: flex-end;
   }
 }
 
 .agent-bubble {
-  @include nest-shell(var(--radius-lg), var(--space-3));
-  width: fit-content;
-  max-width: min(100%, 420px);
+  position: relative;
+  max-width: 100%;
   min-width: 0;
-  background: var(--color-surface-2);
-  color: var(--color-text-primary);
+  padding: var(--space-3) var(--space-3);
+  border: var(--ui-border);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--color-surface-2) 48%, transparent);
+  box-shadow: inset 0 1px 0 var(--agent-line);
 
   &.failed {
+    border-color: color-mix(in srgb, var(--color-error) 40%, transparent);
     background: color-mix(in srgb, var(--color-error) 10%, var(--color-surface-2));
   }
 }
 
 .agent-row.user .agent-bubble {
-  background: color-mix(in srgb, var(--accent) 16%, var(--color-surface-2));
+  border-color: color-mix(in srgb, var(--color-accent) 26%, transparent);
+  border-end-end-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--color-accent) 12%, var(--color-surface-2));
 }
 
 .agent-text {
   margin: 0;
-  min-width: 0;
+  color: var(--color-text-primary);
   font-size: var(--text-sm);
-  font-weight: var(--weight-medium);
-  line-height: var(--leading-normal);
-  text-align: start;
-  overflow-wrap: break-word;
-  word-break: normal;
-  white-space: pre-wrap;
+  line-height: var(--leading-relaxed);
+  overflow-wrap: anywhere;
+
+  & + .agent-text {
+    margin-top: var(--space-2);
+  }
+}
+
+// Уточняющий вопрос и варианты ответа.
+.agent-question {
+  margin: var(--space-2) 0 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+  line-height: var(--leading-relaxed);
+}
+
+.agent-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-top: var(--space-2);
+}
+
+.agent-option {
+  @include nest-item;
+
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid color-mix(in srgb, var(--color-accent) 34%, transparent);
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--color-accent) 10%, transparent);
+  color: var(--color-text-primary);
+  font-size: var(--text-xs);
+  line-height: var(--leading-tight);
+  cursor: pointer;
+  transition:
+    background-color var(--transition-standard),
+    border-color var(--transition-standard);
+
+  &:hover:not(:disabled) {
+    border-color: var(--color-accent);
+    background: color-mix(in srgb, var(--color-accent) 18%, transparent);
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+}
+
+// Итог правок: точка-матрица крупно, подпись мелко.
+.agent-result {
+  display: grid;
+  gap: 1px;
+  margin-top: var(--space-2);
+}
+
+.agent-result__line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: var(--text-sm);
+  line-height: var(--leading-tight);
+}
+
+.agent-result__lead {
+  color: var(--color-text-secondary);
+}
+
+.agent-result__part {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.agent-result__digits {
+  --dot-lit: var(--color-accent);
+  --dot-dim: color-mix(in srgb, var(--color-text-primary) 18%, transparent);
+}
+
+.agent-result__unit {
+  font-size: var(--text-xs);
+  color: var(--color-text-secondary);
+}
+
+.agent-result__sep {
+  color: var(--color-text-muted);
+}
+
+.agent-result__meta,
+.agent-result__none {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-2xs);
+  line-height: var(--leading-tight);
+}
+
+// Ссылки на объекты доски: компактные чипы.
+.agent-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-top: var(--space-2);
+}
+
+.agent-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  max-width: 100%;
+  padding: var(--space-1) var(--space-2);
+  border: var(--ui-border);
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--color-surface-3) 55%, transparent);
+  color: var(--color-text-primary);
+  font-size: var(--text-2xs);
+  line-height: var(--leading-tight);
+  cursor: pointer;
+  transition:
+    border-color var(--transition-standard),
+    background-color var(--transition-standard);
+
+  &:hover {
+    border-color: color-mix(in srgb, var(--color-accent) 40%, transparent);
+    background: color-mix(in srgb, var(--color-accent) 10%, transparent);
+  }
+}
+
+.agent-link-kind {
+  flex: 0 0 auto;
+  color: var(--color-text-muted);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.agent-link-name {
+  @include text-ellipsis;
+}
+
+// Ожидание: три точки в акценте.
+.agent-bubble.is-waiting {
+  background: color-mix(in srgb, var(--color-surface-2) 36%, transparent);
+}
+
+.agent-waiting {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
 }
 
 .agent-typing {
-  display: flex;
-  align-items: center;
+  display: inline-flex;
   gap: var(--space-1);
-  min-height: var(--space-5);
+
+  i {
+    width: var(--space-1);
+    height: var(--space-1);
+    border-radius: var(--radius-full);
+    background: var(--color-accent);
+    animation: agent-typing 1.1s var(--ease-standard) infinite;
+
+    &:nth-child(2) {
+      animation-delay: 0.15s;
+    }
+
+    &:nth-child(3) {
+      animation-delay: 0.3s;
+    }
+  }
 }
 
-.agent-typing i {
-  display: block;
-  width: var(--space-2);
-  height: var(--space-2);
-  border-radius: var(--radius-full);
-  background: var(--color-text-primary);
-  animation: agent-typing 1.1s ease-in-out infinite;
+.agent-error-actions {
+  display: flex;
+  margin-top: var(--space-2);
+}
 
-  &:nth-child(2) {
-    animation-delay: 0.16s;
+// Инициативы: карточки с акцентной кромкой слева.
+.agent-initiatives {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  margin-top: var(--space-1);
+}
+
+.agent-initiative {
+  position: relative;
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: var(--space-3);
+  overflow: hidden;
+  border: var(--ui-border);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--color-surface-3) 42%, transparent);
+  transition:
+    border-color var(--transition-standard),
+    background-color var(--transition-standard);
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    width: 2px;
+    background: color-mix(in srgb, var(--color-accent) 70%, transparent);
   }
 
-  &:nth-child(3) {
-    animation-delay: 0.32s;
+  &:hover {
+    border-color: color-mix(in srgb, var(--color-accent) 30%, transparent);
+  }
+
+  &__line {
+    margin: 0;
+    color: var(--color-text-primary);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+    line-height: var(--leading-tight);
+  }
+
+  &__meta {
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: var(--text-xs);
+    line-height: var(--leading-relaxed);
+  }
+
+  // Действие не растягивается на всю карточку: это ссылка, а не баннер.
+  > button {
+    justify-self: start;
+    inline-size: auto;
+    margin-top: var(--space-1);
+  }
+}
+
+// Подсказки: одна лента, без переноса на две строки.
+.agent-actions {
+  display: flex;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: 0 var(--space-4) var(--space-2);
+  flex-wrap: wrap;
+}
+
+.agent-chip {
+  flex: 0 0 auto;
+  max-width: 15rem;
+  padding: var(--space-1) var(--space-3);
+  overflow: hidden;
+  border: var(--ui-border);
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--color-surface-2) 40%, transparent);
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+  line-height: var(--leading-tight);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-height: var(--control-height-sm);
+  cursor: pointer;
+  transition:
+    border-color var(--transition-standard),
+    background-color var(--transition-standard),
+    color var(--transition-standard);
+
+  &:hover:not(:disabled) {
+    border-color: color-mix(in srgb, var(--color-accent) 34%, transparent);
+    background: color-mix(in srgb, var(--color-accent) 8%, transparent);
+    color: var(--color-text-primary);
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+}
+
+// Композер: поле и круглая кнопка отправки.
+.agent-composer {
+  // Композер — остров: форма и стекло приходят из миксинов, поверх них только
+  // геометрия под ширину панели и неоновая кромка ожидания.
+  @include island-shell;
+  @include neon-wait-edge;
+
+  --neon-edge: var(--color-accent);
+
+  align-items: flex-end;
+  width: auto;
+  height: auto;
+  min-height: 0;
+  flex: 0 0 auto;
+  gap: var(--space-2);
+  margin: 0 var(--space-4) var(--space-3);
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--color-surface-2) 62%, transparent);
+  box-shadow: inset 0 1px 0 var(--agent-line);
+  transition:
+    border-color var(--transition-standard),
+    box-shadow var(--transition-standard);
+
+  &:focus-within {
+    border-color: color-mix(in srgb, var(--color-accent) 45%, transparent);
+    box-shadow:
+      inset 0 1px 0 var(--agent-line),
+      0 0 0 3px var(--agent-glow-soft);
+  }
+
+  &.is-waiting {
+    opacity: 0.9;
+  }
+}
+
+.agent-input {
+  flex: 1;
+  min-width: 0;
+  max-height: 8rem;
+  padding: var(--space-2) 0;
+  border: none;
+  background: transparent;
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+  resize: none;
+  transition: height var(--duration-fast) var(--ease-standard);
+
+  &::placeholder {
+    color: var(--color-text-muted);
+  }
+
+  &:focus {
+    outline: none;
+  }
+}
+
+// Мобильный режим: панель превращается в шторку снизу, фон притемняется.
+@include mobile {
+  .sheet-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: calc(var(--z-dropdown) - 1);
+    display: block;
+    border: none;
+    background: color-mix(in srgb, var(--color-bg) 55%, transparent);
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+    cursor: pointer;
+  }
+
+  .agent-shell {
+    inset-block-end: 0;
+    inset-inline: 0;
+    inline-size: 100%;
+    block-size: min(var(--agent-h, 88dvh), 88dvh);
+    border-end-start-radius: 0;
+    border-end-end-radius: 0;
+    border-block-end: none;
+  }
+
+  .agent-head {
+    padding-block-start: var(--space-4);
+  }
+
+  .agent-composer {
+    margin-block-end: max(var(--space-3), env(safe-area-inset-bottom, 0px));
+  }
+
+  // На пальце чип обязан быть не ниже 44 px: это контрол, а не подпись.
+  .agent-chip {
+    min-height: var(--touch-target);
   }
 }
 
 @keyframes agent-typing {
   0%,
-  80%,
   100% {
-    opacity: 0.28;
+    opacity: 0.35;
     transform: translateY(0);
   }
 
-  40% {
+  50% {
     opacity: 1;
-    transform: translateY(calc(-1 * var(--space-1)));
+    transform: translateY(-1px);
   }
 }
 
-.agent-links {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: var(--space-2);
-  min-width: 0;
-  margin-top: var(--space-3);
-}
-
-.agent-link {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  width: 100%;
-  @include nest-item;
-  color: var(--color-text-primary);
-
-  &:hover {
-    background: color-mix(in srgb, var(--accent) 10%, transparent);
+@keyframes agent-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 3px var(--agent-glow-soft);
   }
-}
 
-.agent-link-kind {
-  color: var(--color-text-muted);
-  flex: 0 0 auto;
-}
-
-.agent-link-name {
-  flex: 1;
-  min-width: 0;
-  @include text-ellipsis;
-}
-
-.agent-bubble.is-waiting {
-  width: fit-content;
-}
-
-.agent-composer {
-  @include island-shell;
-  @include neon-wait-edge;
-  align-items: flex-end;
-  gap: var(--island-gap);
-  height: auto;
-  margin: var(--space-3) var(--space-4);
-  width: auto;
-
-  :deep(.app-button) {
-    @include island-control;
-    flex-shrink: 0;
-  }
-}
-
-.agent-input {
-  @include island-field;
-  flex: 1;
-  height: var(--island-item);
-  min-height: var(--island-item);
-  max-height: calc(2 * var(--space-16));
-  overflow-x: hidden;
-  overflow-y: auto;
-  resize: none;
-  // Высота ставится из JS на каждый input — без перехода текст «прыгает».
-  transition: height var(--duration-fast) var(--ease-standard);
-
-  @include mobile {
-    font-size: 16px;
+  50% {
+    box-shadow: 0 0 0 5px var(--agent-glow);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .agent-typing i {
-    animation: none;
-    opacity: 0.7;
-  }
-
   .agent-shell,
-  .agent-resize,
-  .agent-resize__bar,
   .agent-chip,
-  .agent-widget-enter-active,
-  .agent-widget-leave-active,
-  .sheet-backdrop-enter-active,
-  .sheet-backdrop-leave-active {
-    animation: none;
+  .agent-option,
+  .agent-link,
+  .agent-chat-tab,
+  .agent-composer {
     transition: none;
   }
 
-  // Композер растёт из JS на каждый input: без перехода высота меняется рывком,
-  // с ним — текст «уплывает» под курсор. При уменьшенном движении — мгновенно.
+  .panel-head-dot,
+  .agent-typing i {
+    animation: none;
+  }
+
   .agent-input {
     transition: none;
   }
 }
 
 .agent-widget-enter-active,
-.agent-widget-leave-active,
-.sheet-backdrop-enter-active,
-.sheet-backdrop-leave-active {
+.agent-widget-leave-active {
   transition:
-    opacity var(--transition-emphasized),
-    transform var(--transition-emphasized);
+    opacity var(--transition-standard),
+    transform var(--transition-standard);
 }
 
-// Панель приезжает снизу — от пилюли в тулбаре, а не сверху экрана.
 .agent-widget-enter-from,
 .agent-widget-leave-to {
   opacity: 0;
   transform: translateY(var(--space-4));
 }
 
+.sheet-backdrop-enter-active,
+.sheet-backdrop-leave-active {
+  transition: opacity var(--transition-standard);
+}
+
 .sheet-backdrop-enter-from,
 .sheet-backdrop-leave-to {
   opacity: 0;
-}
-
-@include mobile {
-  .sheet-backdrop {
-    display: block;
-    position: fixed;
-    inset: 0;
-    z-index: calc(var(--z-modal) - 1);
-    margin: 0;
-    padding: 0;
-    border: none;
-    background: color-mix(in srgb, var(--color-bg) 48%, transparent);
-    cursor: pointer;
-    -webkit-tap-highlight-color: transparent;
-  }
-
-  .agent-shell {
-    inset-block-start: auto;
-    inset-block-end: 0;
-    inset-inline: 0;
-    z-index: var(--z-modal);
-    inline-size: 100%;
-    max-inline-size: none;
-    block-size: min(92dvh, 760px);
-    border-bottom: none;
-    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-    background-color: var(--color-bg, #121212);
-  }
-
-  .agent-head {
-    grid-template-columns: minmax(0, 1fr) auto;
-    padding-block-start: var(--space-2);
-  }
-
-  .agent-mark {
-    grid-row: 2;
-  }
-
-  .agent-handle {
-    display: block;
-    grid-column: 1 / -1;
-  }
-
-  .agent-widget-enter-from,
-  .agent-widget-leave-to {
-    transform: translateY(100%);
-  }
-
-  .agent-thread {
-    padding: var(--space-3) var(--space-4);
-    gap: var(--space-3);
-  }
-
-  .agent-bubble {
-    max-width: 92%;
-  }
-
-  .agent-chip,
-  .agent-link {
-    min-height: var(--space-9);
-    padding: var(--space-2) var(--space-3);
-  }
-
-  .agent-input {
-    min-height: var(--island-item);
-  }
-
-  .agent-composer {
-    margin: var(--space-3) var(--space-4) calc(var(--space-3) + env(safe-area-inset-bottom, 0px));
-  }
 }
 </style>

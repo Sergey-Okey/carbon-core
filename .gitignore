@@ -60,3 +60,6 @@ docs/design/shots/
 *.key
 .rclone.conf
 rclone.conf
+
+# Собранные карточки агентов (артефакт генератора)
+agents/dist/

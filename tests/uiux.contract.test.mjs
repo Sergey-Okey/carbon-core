@@ -505,3 +505,103 @@ test('fallback-сцены онбординга играют time-based хоре�
   }
 })
 
+
+// ── Пин-факты тикета «пиксель»: примитив, навбар, состояния панели ──────────
+
+test('dot-matrix number primitive is token-only, no fonts and no canvas', async () => {
+  const dot = await read('components/ui/primitives/AppDotNumber.vue')
+
+  // Значение — честная строка в aria-label корня-картинки, сетка скрыта.
+  assert.match(dot, /role="img"/)
+  assert.match(dot, /:aria-label="spoken"/)
+  assert.match(dot, /aria-hidden="true"/)
+  // Масштаб — viewBox + em, никаких пиксельных размеров.
+  assert.match(dot, /:viewBox=/)
+  assert.match(dot, /block-size: 1em/)
+  // Контракт тикета: ни новых hex, ни шрифтов, ни canvas — провераем по коду,
+  // комментарии (в них слово «canvas» объясняет запрет) вычищены.
+  const dotCode = dot.replace(/\/\/.*$/gm, '').replace(/<!--[\s\S]*?-->/g, '')
+  assert.doesNotMatch(dotCode, /#[0-9a-fA-F]{3,8}/)
+  assert.doesNotMatch(dotCode, /canvas|fillText|getContext|font-family|@font-face/)
+  // Цвета — только существующие токены; lit переопределяется локальной
+  // переменной компонента с fallback на --color-text-primary.
+  assert.match(dot, /var\(--color-border\)/)
+  assert.match(dot, /var\(--dot-lit, var\(--color-text-primary\)\)/)
+})
+
+test('desktop navbar active item is tint with a second channel, not fill', async () => {
+  const nav = await read('components/base/TheNavbar.vue')
+
+  // Язык тулбара доски вместо сырого стекла: поверхность, радиус-пилюля,
+  // вложенные углы по формуле nest-shell/nest-item.
+  assert.match(nav, /background-color: var\(--board-toolbar-surface\)/)
+  assert.match(nav, /border-radius: var\(--border-radius-pill\)/)
+  assert.match(nav, /@include nest-shell\(var\(--border-radius-pill\), var\(--space-2\)\)/)
+  assert.match(nav, /\.nav-item \{[\s\S]*?@include nest-item/)
+
+  // Десктопный блок с активным пунктом: полутон accent 12% + цвет + полужирный
+  // (второй канал, не только цвет), и никакой сплошной заливки.
+  const desktopBlocks = [...nav.matchAll(/@include desktop \{([\s\S]*?)\n {2}\}/g)].map((m) => m[1])
+  const activeTint = desktopBlocks.find((block) => block.includes('&.active'))
+  assert.ok(activeTint, 'нет @include desktop с активным пунктом навбара')
+  assert.match(activeTint, /background: color-mix\(in srgb, var\(--color-accent\) 12%, transparent\)/)
+  assert.match(activeTint, /color: var\(--color-accent\)/)
+  assert.match(activeTint, /font-weight: var\(--weight-semibold\)/)
+  assert.doesNotMatch(activeTint, /background: var\(--color-accent\);/)
+
+  // Мобильная ветка не тронута: остров-control остаётся внутри @include mobile.
+  assert.match(nav, /@include mobile \{[\s\S]*?@include island-control/)
+})
+
+test('agent panel carries the ticket conversation states', async () => {
+  const panel = await read('components/ai/AiAgentPanel.vue')
+
+  // Инициатива — карточка-строка в треде: не модалка, не тост, новой
+  // live-зоны не заводит (обычный div внутри уже живого role="log").
+  assert.match(panel, /<div v-if="showInitiatives" class="agent-initiatives" role="group" aria-label="Инициативы агента">/)
+  assert.match(panel, /class="agent-initiative"/)
+
+  // Уточняющий вопрос: текст + группа настоящих <button> с aria-labelledby.
+  assert.match(panel, /class="agent-options" role="group" :aria-labelledby="`agent-question-\$\{row\.id\}`"/)
+  assert.match(panel, /Уточню: \{\{ row\.question \}\}/)
+
+  // Ошибка: кнопка повтора текстом тикета; цифры свода — из примитива шага 1.
+  assert.match(panel, />Ещё раз<\/AppButton>/)
+  assert.match(panel, /<AppDotNumber/)
+
+  // Стриминг: busy на пузыре строки; live-сеанс переписки сохранён.
+  assert.match(panel, /:aria-busy="isStreaming\(row\.id\) \? true : undefined"/)
+  assert.match(panel, /class="agent-thread" role="log" aria-live="polite" aria-relevant="additions"/)
+
+  // Переключатель чатов понижен до группы с aria-current — фальшивого tablist нет.
+  assert.match(panel, /class="agent-chats" role="group" aria-label="Список чатов"/)
+  assert.doesNotMatch(panel, /role="tablist"/)
+  assert.doesNotMatch(panel, /role="tab"/)
+
+  // Композер — фиксированный остров с неоновым ожиданием; подсказки над ним.
+  assert.match(panel, /class="agent-composer" :class="\{ 'is-waiting': typing \|\| pending \}"/)
+  assert.match(panel, /@include island-shell/)
+  assert.match(panel, /@include neon-wait-edge/)
+  assert.match(panel, /<div class="agent-actions" role="group" aria-label="Быстрые действия">/)
+
+  // Быстрые действия — ровно три утверждённых чипа; изобретённые убраны,
+  // а в режиме чтения чип про привычку не показывается (он обещает правку).
+  assert.match(panel, /\['Что сделать сегодня\?', 'Привычка читать 20 минут', 'Что на доске\?'\]/)
+  assert.match(panel, /: \['Что сделать сегодня\?', 'Что на доске\?'\]/)
+  assert.doesNotMatch(
+    panel,
+    /Собери план на неделю|Найди застрявшие этапы|Запусти фокус-сессию|Придумай награду за цель|'Добавь привычку читать 20 минут'/
+  )
+
+  // Ряд карточек возможностей убран полностью: ни разметки, ни константы.
+  assert.doesNotMatch(panel, /agent-caps|capabilities|Что умеет агент/)
+
+  // Пилюля ожидания: role="status" объявляет видимый текст, без aria-label-дубля,
+  // и текст тот же, что в строке статуса («Думает» / «Правит доску»).
+  assert.match(panel, /<div class="agent-bubble is-waiting" role="status" aria-busy="true">/)
+  assert.match(panel, /const waitingNote = computed\(\(\) => \(status\.value === 'applying' \? STATUS_APPLYING : STATUS_THINKING\)\)/)
+
+  // Aria-имена группы контекста — язык доски, а не «контекст агента».
+  assert.match(panel, /class="agent-status" role="group" aria-label="Текущая доска"/)
+  assert.match(panel, /aria-label="Начать новый чат"/)
+})

@@ -5,7 +5,7 @@ import { ref, shallowRef, watch } from 'vue'
 import type { BoardDoc, Branch, BranchId, Milestone } from '~/types/branch.types'
 import { MAX_BOARDS } from '~/types/branch.types'
 import { accessAwareStorage } from '~/utils/accessStorage'
-import { parsePortHandle, portHandleId } from '~/utils/boardPorts'
+import { centralizePortHandle, parsePortHandle, portHandleId } from '~/utils/boardPorts'
 import { isHorizonTask } from '~/utils/taskArchive'
 import { useTasksStore } from './tasks.store'
 
@@ -105,15 +105,14 @@ function mergeRemoteTaskLinksIntoBoard(local: BoardDoc, remote: BoardDoc) {
 
 type PortSide = 'top' | 'right' | 'bottom' | 'left'
 
-// Формат id порта — один на весь проект (utils/boardPorts): слот 0 это центр
-// стороны и прежний вид id, смещённые слоты добавляют сегмент `-s{slot}-`.
-function sourcePort(nodeId: string, side: PortSide = 'right', slot = 0) {
-  return portHandleId(nodeId, side, slot)
+// Формат id порта — один на весь проект (utils/boardPorts): одна сторона =
+// одна центральная точка подключения, id имеет вид source-{side}-{nodeId}.
+function sourcePort(nodeId: string, side: PortSide = 'right') {
+  return portHandleId(nodeId, side)
 }
 
-function targetPort(nodeId: string, side: PortSide = 'left', slot = 0) {
-  
-  return portHandleId(nodeId, side, slot)
+function targetPort(nodeId: string, side: PortSide = 'left') {
+  return portHandleId(nodeId, side)
 }
 
 function oppositePortSide(side: PortSide): PortSide {
@@ -377,7 +376,8 @@ export const useBranchesStore = defineStore(
       if (board.id === activeBoardId.value && (updates.branches || updates.edges)) {
         syncingBoard = true
         if (updates.branches) branches.value = board.branches
-        if (updates.edges) edges.value = (board.edges as Edge[]) || []
+        if (updates.edges)
+          edges.value = ((board.edges as Edge[]) || []).map((edge) => normalizeEdgePorts(edge))
         graphRevision.value += 1
         syncingBoard = false
       }
@@ -559,11 +559,6 @@ export const useBranchesStore = defineStore(
       return parsePortHandle(handle)?.side ?? null
     }
 
-    /** Слот вдоль стороны. Неизвестный/битый id → 0, то есть центр стороны. */
-    function portSlotFromHandle(handle?: string | null): number {
-      return parsePortHandle(handle)?.slot ?? 0
-    }
-
     function normalizeEdgePorts(edge: Edge, forceFromPositions = false): Edge {
       let next = { ...edge }
 
@@ -577,13 +572,15 @@ export const useBranchesStore = defineStore(
         }
       }
 
-      // Сторона и слот сохраняются как были: разводка портов из автолейаута живёт
-      // в id, и её нельзя терять при пересохранении доски.
+      // Слотов на доске больше нет («одна сторона = одна точка»). Старые
+      // сохранения и сервер хранят id веерного формата source-top-s3-…, поэтому
+      // при нормализации сторона берётся из такого id, а точка строится
+      // центральная заново — иначе ребро висит на несуществующем хендле.
       if (isSourceHandle(next.targetHandle) || isTargetHandle(next.targetHandle)) {
         const side = portSideFromHandle(next.targetHandle) || 'left'
         next = {
           ...next,
-          targetHandle: targetPort(next.target, side, portSlotFromHandle(next.targetHandle)),
+          targetHandle: targetPort(next.target, side),
         }
       }
 
@@ -591,7 +588,12 @@ export const useBranchesStore = defineStore(
         const side = portSideFromHandle(next.sourceHandle) || 'right'
         next = {
           ...next,
-          sourceHandle: sourcePort(next.source, side, portSlotFromHandle(next.sourceHandle)),
+          sourceHandle: sourcePort(next.source, side),
+        }
+      } else {
+        next = {
+          ...next,
+          sourceHandle: centralizePortHandle(next.sourceHandle),
         }
       }
 

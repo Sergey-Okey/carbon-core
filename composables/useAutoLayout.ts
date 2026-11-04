@@ -1,11 +1,6 @@
 import type { Node, Edge } from '@vue-flow/core'
 import dagre from 'dagre'
-import {
-  MAX_PORT_SLOTS,
-  PORT_SLOT_OFFSETS,
-  portHandleId,
-  type HandleSide,
-} from '../utils/boardPorts.ts'
+import { portHandleId, type HandleSide } from '../utils/boardPorts.ts'
 
 /** dagre умеет только TB/LR — RL и BT это те же LR/TB с зеркалом по оси рангов. */
 export type LayoutDirection = 'TB' | 'LR' | 'RL' | 'BT'
@@ -55,14 +50,6 @@ function oppositeSide(side: HandleSide): HandleSide {
   if (side === 'right') return 'left'
   if (side === 'bottom') return 'top'
   return 'right'
-}
-
-function sourcePortId(nodeId: string, side: HandleSide, slot = 0) {
-  return portHandleId(nodeId, side, slot)
-}
-
-function targetPortId(nodeId: string, side: HandleSide, slot = 0) {
-  return portHandleId(nodeId, side, slot)
 }
 
 /** Ось, вдоль которой dagre раскладывает ранги, для выбранного направления потока. */
@@ -427,9 +414,10 @@ function forcedFlowPorts(flow: HandleSide): { sourceSide: HandleSide; targetSide
 }
 
 /**
- * Стороны портов ребра — по фактическому взаимному положению прямоугольников.
+ * Сторона портов ребра — по фактическому взаимному положению прямоугольников.
  * Единый "поток на всех" ломается на ломаном раскладе: после resolveNodeOverlaps,
  * pack-а и preserveNodes узлы могут стоять левее/выше источника, и ребро уезжает не туда.
+ * Точка подключения на стороне всегда одна и центральная — слотов больше нет.
  */
 function resolveEdgePorts(
   source: Node,
@@ -459,126 +447,20 @@ function resolveEdgePorts(
   return { sourceSide, targetSide: oppositeSide(sourceSide) }
 }
 
-type PortPlanEntry = {
-  index: number
-  role: 'source' | 'target'
-  sortKey: number
-}
-
-type PortPlanItem = {
-  index: number
-  source: string
-  target: string
-  sourceSide: HandleSide
-  targetSide: HandleSide
-}
-
-/** Координата, вдоль которой надо расставлять точки: перпендикуляр к стороне. */
-function portSortKey(node: Node, side: HandleSide): number {
-  const size = getNodeSize(node)
-  return side === 'left' || side === 'right'
-    ? node.position.y + size.height / 2
-    : node.position.x + size.width / 2
-}
-
 /**
- * Разводка точек входа/выхода по стороне узла.
- *
- * На одной стороне узла может сходиться несколько рёбер; если все они идут в
- * центр стороны, линии накладываются друг на друга у самой карточки. Здесь рёбра
- * одной стороны сортируются по положению противоположного конца и получают
- * смещения вдоль стороны в том же порядке — ранги и дерево не трогаются,
- * уходит только наложение у общей точки.
- */
-function assignPortSlots(
-  plan: PortPlanItem[],
-  byId: Map<string, Node>
-): Map<number, { source: number; target: number }> {
-  const groups = new Map<string, PortPlanEntry[]>()
-
-  const push = (nodeId: string, side: HandleSide, entry: PortPlanEntry) => {
-    const key = `${nodeId}|${side}`
-    const list = groups.get(key) || []
-    list.push(entry)
-    groups.set(key, list)
-  }
-
-  plan.forEach((item) => {
-    const sourceNode = byId.get(item.source)
-    const targetNode = byId.get(item.target)
-    if (!sourceNode || !targetNode) return
-    push(item.source, item.sourceSide, {
-      index: item.index,
-      role: 'source',
-      sortKey: portSortKey(targetNode, item.sourceSide),
-    })
-    push(item.target, item.targetSide, {
-      index: item.index,
-      role: 'target',
-      sortKey: portSortKey(sourceNode, item.targetSide),
-    })
-  })
-
-  const slots = new Map<number, { source: number; target: number }>()
-
-  groups.forEach((entries) => {
-    entries.sort(
-      (a, b) =>
-        a.sortKey - b.sortKey ||
-        a.index - b.index ||
-        (a.role === b.role ? 0 : a.role === 'source' ? -1 : 1)
-    )
-    const used = Math.min(entries.length, MAX_PORT_SLOTS)
-    // Смещения фиксированы за индексом, поэтому берём первые N индексов и
-    // расставляем их по возрастанию координаты — порядок точек = порядок рёбер.
-    const ordered = Array.from({ length: used }, (_, slot) => slot).sort(
-      (a, b) => PORT_SLOT_OFFSETS[a] - PORT_SLOT_OFFSETS[b]
-    )
-
-    entries.forEach((entry, position) => {
-      const current = slots.get(entry.index) || { source: 0, target: 0 }
-      current[entry.role] = position < used ? ordered[position] : 0
-      slots.set(entry.index, current)
-    })
-  })
-
-  return slots
-}
-
-/**
- * Полный пересчёт портов: сторона по фактическим прямоугольникам + слот вдоль
- * стороны, чтобы кратные рёбра одного узла не входили в одну точку.
+ * Полный пересчёт портов: сторона по фактическим прямоугольникам, точка —
+ * центральная на этой стороне («одна сторона = одна точка подключения»).
  */
 function syncEdgePorts(edges: Edge[], byId: Map<string, Node>, flow: HandleSide): Edge[] {
-  const plan: PortPlanItem[] = []
-  const planByIndex = new Map<number, PortPlanItem>()
-
-  edges.forEach((edge, index) => {
+  return edges.map((edge) => {
     const sourceNode = byId.get(edge.source)
     const targetNode = byId.get(edge.target)
-    if (!sourceNode || !targetNode) return
+    if (!sourceNode || !targetNode) return edge
     const { sourceSide, targetSide } = resolveEdgePorts(sourceNode, targetNode, flow)
-    const item: PortPlanItem = {
-      index,
-      source: edge.source,
-      target: edge.target,
-      sourceSide,
-      targetSide,
-    }
-    plan.push(item)
-    planByIndex.set(index, item)
-  })
-
-  const slots = assignPortSlots(plan, byId)
-
-  return edges.map((edge, index) => {
-    const item = planByIndex.get(index)
-    if (!item) return edge
-    const edgeSlots = slots.get(index) || { source: 0, target: 0 }
     return {
       ...edge,
-      sourceHandle: sourcePortId(item.source, item.sourceSide, edgeSlots.source),
-      targetHandle: targetPortId(item.target, item.targetSide, edgeSlots.target),
+      sourceHandle: portHandleId(edge.source, sourceSide),
+      targetHandle: portHandleId(edge.target, targetSide),
     }
   })
 }

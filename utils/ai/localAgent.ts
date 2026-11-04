@@ -206,7 +206,7 @@ export function detectIntent(request: string): LocalIntent {
 function help(): { message: string; operations: AiOperation[] } {
   return {
     message:
-      'Могу подсказать, что делать сегодня, добавить привычку или задачу, отметить выполненное и разложить цель на ветку с этапами. Напишите, например: «Добавь привычку читать 20 минут».',
+      'Могу подсказать, что делать сегодня, добавить привычку или задачу, отметить выполненное и разложить цель на ветку с этапами. Напиши, например: «Добавь привычку читать 20 минут».',
     operations: [],
   }
 }
@@ -215,7 +215,7 @@ function briefing(context: AiContext): { message: string; operations: AiOperatio
   const open = context.tasks.filter((task) => !task.done)
   if (!open.length) {
     return {
-      message: 'Открытых задач нет. Назовите цель — разложу её на ветку и этапы, либо добавьте привычку.',
+      message: 'Открытых задач нет. Назови цель — разложу её на ветку и этапы, либо добавь привычку.',
       operations: [],
     }
   }
@@ -233,7 +233,7 @@ function inspect(context: AiContext): { message: string; operations: AiOperation
   const branches = context.branches
   if (!open.length && !branches.length) {
     return {
-      message: 'Пока пусто: нет открытых задач и веток. Назовите цель или привычку — соберу каркас.',
+      message: 'Пока пусто: нет открытых задач и веток. Назови цель или привычку — соберу каркас.',
       operations: [],
     }
   }
@@ -253,7 +253,7 @@ function planGoal(
   const existing = findBranch(context, title)
   if (existing) {
     return {
-      message: `Ветка «${existing.displayName}» уже есть. Напишите, какой этап или задачу добавить в неё.`,
+      message: `Ветка «${existing.displayName}» уже есть. Напиши, какой этап или задачу добавить в неё.`,
       operations: [],
     }
   }
@@ -396,7 +396,7 @@ function planExisting(context: AiContext): { message: string; operations: AiOper
     const open = context.tasks.filter((task) => !task.done)
     if (open.length) return briefing(context)
     return {
-      message: 'На доске уже есть этапы. Назовите новую цель — добавлю отдельную ветку.',
+      message: 'На доске уже есть этапы. Назови новую цель — добавлю отдельную ветку.',
       operations: [],
     }
   }
@@ -482,7 +482,7 @@ export function runLocalAgent(request: string, context: AiContext): AiActRespons
     const remaining = remainingSlots(context, intent.type)
     if (remaining === 0 && !intent.archived) {
       return parseAiResponse({
-        message: `Слот этого периода уже заполнен. Закройте одну задачу или поставьте привычку.`,
+        message: `Слот этого периода уже заполнен. Закрой одну задачу или поставь привычку.`,
         operations: [],
       })
     }
@@ -510,7 +510,7 @@ export function runLocalAgent(request: string, context: AiContext): AiActRespons
     const task = findTask(context, intent.query)
     if (!task) {
       return parseAiResponse({
-        message: 'Не нашёл такую задачу. Напишите название из списка.',
+        message: 'Не нашёл такую задачу. Напиши название из списка.',
         operations: [],
       })
     }
@@ -523,7 +523,7 @@ export function runLocalAgent(request: string, context: AiContext): AiActRespons
     const task = findTask(context, intent.query, true)
     if (!task) {
       return parseAiResponse({
-        message: 'Не нашёл, что удалить. Напишите название задачи.',
+        message: 'Не нашёл, что удалить. Напиши название задачи.',
         operations: [],
       })
     }

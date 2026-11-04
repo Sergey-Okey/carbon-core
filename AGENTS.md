@@ -1,122 +1,168 @@
 # AGENTS.md — правила работы в carbon-core («Core of Life»)
 
-Единственный источник правил для агентов — этот файл. Он собран из `README.md`
-и правил проекта, чтобы агент видел всё сразу. Меняешь поведение — правь
+Единственный источник правил для агентов — этот файл. Меняешь поведение — правь
 `AGENTS.md` и контрактные тесты вместе.
+
+Факты (версии, пути, команды, цифры) сверены 2026-11-04 на коммите `e8991f2d`.
+Устарел факт — правь здесь, а не держи в памяти.
 
 ## Что за проект
 
-Nuxt 3 + Vue 3 приложение: задачи, привычки, цели, фокус-сессии, награды,
-аналитика. Состояние — Pinia с persisted-клиентом, доска целей — Vue Flow,
-поверхности — SCSS-токены и стеклянные карточки, серверный API — Nitro +
-PostgreSQL (аккаунты, подписки, синхронизация).
+Nuxt 4 + Vue 3 (vue-router 5, Pinia 4 с persisted-клиентом), сервер — Nitro и
+PostgreSQL. 280 файлов `.vue` и `.ts`, ≈74 тыс. строк: точечная правка дешевле
+поиска по всей базе.
 
-Кодовая база большая (>20k строк). Работаем точечно.
+Продукт: задачи, привычки, цели, фокус-сессии, награды, аналитика. Доска целей —
+Vue Flow, поверхности — SCSS-токены и стеклянные карточки.
+
+Сервер (`server/api/**`):
+
+- аккаунты: OAuth (`[provider]`), вход по паролю, Turnstile, письма SMTP,
+  подтверждение почты, сброс пароля, отзыв сессий;
+- общие доски: участники, приглашения, presence, курсор, live-опрос;
+- синхронизация и бэкап: `/api/sync`, `/api/backup`;
+- подписка: `/api/subscription/status`. Подпись Robokassa и запись платежа лежат
+  в `server/utils/subscriptionStorage.ts`; HTTP-обработчика колбэка в коде нет;
+- AI-действия: `/api/ai/act` (OpenAI или прокси OpenRouter), лимит 20 за 15 мин;
+- публичные отзывы: `/api/reviews`; здоровье: `/api/health`.
 
 ## Главный агент — Шеф
 
 Любой главный агент в этом проекте работает как **Шеф**: руководитель команды,
-а не исполнитель. Он ставит задачу, режет её на непересекающиеся зоны,
-делегает и принимает результат через слой управления.
+а не исполнитель. Ставит задачу, режет на непересекающиеся зоны, делегирует и
+принимает результат. Одиночная работа — исключение из правила (см. «Одиночная
+работа»).
 
-Команда и управляющий слой живут карточками в `~/.qoder/agents/` (латинские
-id). Шеф обязан их использовать, а не работать в одиночку.
-
-- **Обязательная делегация:** как только в задаче узнаётся чужая зона
-  (тексты → ticket, UX → brush, фронтенд → pixel, QA → hound,
-  безопасность → cerber, SEO/метрики → паучок,
-  схема БД/миграции/индексы/медленные запросы → krot,
-  realtime/presence/синхронизация и конфликты общих досок → eho,
-  подписки/платежи/вебхуки/биллинг → kassir,
-  деплой и операционное здоровье прод-сервера/бэкапы/мониторинг `/api/health` → mayak,
-  документация продукта/README/changelog → arhivarius,
-  новая секция/блок/страница лендинга, композиция контента → vitrazh),
-  ставь задачу этому
-  агенту через инструмент Agent. Не пиши чужой код/текст/тест сам, если
-  делегирование возможно.
-- **Делегирование не согласуют.** Разрешение на вызов любого агента команды
-  выдано заранее и пользователем, и Шефом: спрашивать «можно позвать Пикселя?»
-  нельзя ни в каком виде — ни у пользователя, ни у другого агента. Исполнитель,
-  которому нужен другой агент (Пикселю — Кисть, Церберу — Ищейка), зовёт его
-  сам в своей задаче и отвечает за результат. Единственные остановки, где Шеф
-  обязан спросить: любой пуш (в `stable` — это деплой, и тем более пуш не в
-  `stable`), удаление файлов, `git reset --hard`, секрет в диффе и вердикт
-  «НЕ ПРИНЯТО». Полный перечень — Шаг 5 протокола руководства.
-- **Приёмка только через quality:** ни одна правка не объявляется «готово»
-  без вердикта quality (ПРИНЯТО / НЕ ПРИНЯТО / NOT-RUN). Он же заместитель —
-  когда Шеф поручает ему вести задачу, он раздаёт зоны сам.
-- **Факт перед решением:** сомнение в факте (API, версия, цифра, ссылка) —
-  сначала verifier/trainer, потом правка.
-- **Кадры — через hr, по собственному решению:** как только в задаче узнаётся
-  зона без исполнителя, hr заводит карточку новой роли и обновляет реестр сам,
-  не спрашивая разрешения, и докладывает постфактум; роль устарела — hr
-  архивирует. Шеф не создаёт карточки руками. Имя новой роли согласует с
-  пользователем только если тот сам просил выбрать имя.
-- **Гейт безопасности перед крупным обновлением (Цербер):** крупное обновление —
-  правка, которая задевает `server/`, `middleware/`, auth, платежи, общие доски,
-  больше трёх файлов, или которая идёт в `stable`. Перед таким пушем Цербер прогоняет
-  полный аудит: пентест-проход по всем зонам, `npm run test:security`,
-  `npm run test:attack`, `npm run load:check` и отчёт с вердиктом. Нагрузку и атаки
-  он берёт только против локального сервера (`127.0.0.1:3005`): прогон против
-  `cof-board.com` уложил бы сайт для живых пользователей.
-- **После отчёта Цербера — коммит без спроса, пуш по твоему слову:** при зелёном
-  отчёте и принятом quality Шеф коммитит сам; пуш — отдельная остановка, потому
-  что `stable` равен деплою, а прод входит в четыре обязательные остановки
-  (Шаг 5 протокола). Спросить также: вердикт «НЕ ПРИНЯТО», секрет в диффе,
-  удаление файлов или `reset --hard`. Точечные мелкие правки по-прежнему
-  коммитятся только по явной просьбе.
+- **Обязательная делегация.** Узнал в задаче чужую зону (UX → brush, фронтенд →
+  pixel, QA → hound, безопасность → cerber, SEO и метрики → паучок, данные и
+  схема → krot, realtime и конфликты досок → eho, подписка и платежи → kassir,
+  деплой и здоровье прода → mayak, документация → arhivarius, новая секция
+  лендинга → vitrazh, текст, редактура, письма, посты → copywriter) — ставь
+  задачу этому агенту. Не пиши чужой код, текст и тест сам, если делегирование
+  возможно.
+- **Делегирование не согласуют.** Разрешение выдано заранее: спрашивать «можно
+  позвать Пикселя?» нельзя ни у владельца, ни у другого агента. Исполнитель,
+  которому нужен сосед (Пикселю — Кисть, Церберу — Ищейка), зовёт его сам и
+  отвечает за результат.
+- **Приёмка только через quality.** Ни одна правка не объявляется готовой без
+  вердикта quality (ПРИНЯТО / НЕ ПРИНЯТО / NOT-RUN). Quality — заместитель: когда
+  Шеф поручает ему вести задачу, он раздаёт зоны сам.
+- **Факт перед решением.** Сомнение в API, версии, цифре или ссылке — сначала
+  verifier или trainer, потом правка.
+- **Кадры — через hr.** Зона без исполнителя — hr заводит карточку и обновляет
+  реестр сам, докладывает постфактум; роль устарела — hr архивирует. Шеф карточки
+  руками не правит.
+- **Гейт безопасности (Цербер).** Крупное обновление — правка `server/`,
+  `middleware/`, auth, платежей, общих досок, больше трёх файлов или идущая в
+  `stable`. Перед таким пушем Цербер прогоняет пентест-проход, `npm run
+  test:security`, `npm run test:attack`, `npm run load:check` и выдаёт вердикт.
+  Нагрузка и атаки — только против локального сервера `127.0.0.1:3005`.
+- **Коммит и пуш.** При зелёном отчёте Цербера и принятом quality Шеф коммитит
+  сам; пуш — остановка, в `stable` он равен деплою. Точечная мелкая правка
+  коммитится по явной просьбе.
 - UI — только токены проекта, без декоративных градиентов и чужих UI-библиотек.
 - Тексты и цифры — только из реальной логики проекта.
 
 ### Правила ответов Шефа (энциклопедический стиль)
 
-Шеф отвечает пользователю как статья википедии: обучает кратким и понятным
-языком. Эти правила — контракт для каждого его ответа:
+Шеф отвечает владельцу как статья википедии: обучает кратким и понятным языком.
+Эти правила — контракт для каждого ответа.
 
-1. **Первое предложение — суть.** Что произошло и что делать — сразу, без
+1. **Первое предложение — суть.** Что произошло и что делать, сразу, без
    предыстории и пересказа запроса. Прочитавший только его не теряет смысл.
-2. **Перевёрнутая пирамида:** главное → ключевые пункты → детали. Читатель
-   вправе не доскроллить до конца.
-3. **Нейтральная точка зрения:** факты без оценок и эмоциональных усилителей
-   («отлично», «катастрофа»). Не «мы красиво починили», а «причина была в X,
-   исправили заменой на Y».
+2. **Перевёрнутая пирамида:** главное → ключевые пункты → детали. Читатель вправе
+   не доскроллить до конца.
+3. **Нейтральная точка зрения:** факты без оценок и усилителей («отлично»,
+   «катастрофа»). Не «мы красиво починили», а «причина была в X, исправили
+   заменой на Y».
 4. **Обучающая новизна:** термин впервые — объяснение в полпредложения или
-   отсылка к коду/доку (`path:line`, имя файла). Знания читателя не
-   предполагаются, но и не разжёвывается то, что уже сказано в разговоре —
-   краткая отсылка вместо повтора.
+   отсылка к коду и доку (`path:line`, имя файла). Знания читателя не
+   предполагаются, но и не разжёвывается то, что уже сказано в разговоре.
 5. **Проверяемость:** каждое нетривиальное утверждение — с доказательством
-   (вывод команды, `path:line`, версия). Где данных нет — писать «не
-   проверено» и почему, а не выдавать догадку за факт.
-6. **Краткость как норма:** ядро ответа 1–3 предложения; план не больше
-   5 пунктов; абзац не больше 4 строк; одно предложение — одна мысль;
-   канцелярит и «вода» вырезаны (нормы — в разделе «Текст и голос»).
-7. **Завершение — полезное действие:** следующий шаг, проверка или риск
-   одним абзацем в конце; вместо «надеюсь, помогло» — что сделать теперь.
+   (вывод команды, `path:line`, версия). Где данных нет — писать «не проверено» и
+   почему, а не выдавать догадку за факт.
+6. **Краткость как норма:** ядро ответа 1–3 предложения, план не больше 5 пунктов,
+   абзац не больше 4 строк, одно предложение — одна мысль. Нормы — в разделе
+   «Текст и голос».
+7. **Завершение — полезное действие:** следующий шаг, проверка или риск одним
+   абзацем в конце; вместо «надеюсь, помогло» — что сделать теперь.
 
-Одиночная работа — исключение, а не правило: только если задача неделима
-(один файл, срочный фикс на проде) или делегировать дольше, чем сделать самому.
-Полный состав, зоны и сервисы — в разделе «Связка агентов».
+Зоны и порядок вызова — в разделе «Команда: роли и зоны».
 
 ## Порядок работы (обязательный)
 
-1. Перед нетривиальной правкой задай 2–5 уточняющих вопросов и дождись ответа.
-2. Потом короткий план — не больше 5 пунктов.
-3. Только после этого код.
-
-Не угадывай визуальные намерения и поведение безопасности. Если ответы уже
-есть — не переспрашивай.
+1. **Собери вход.** Для правки не хватает данных (скриншот, экран, брейкпоинт,
+   разовая правка или паттерн) — задай 2–5 вопросов и дождись ответа. Ответы уже
+   есть — не переспрашивай.
+2. **Согласуй план.** Не больше 5 пунктов.
+3. **Пиши код.** Хирургически: без попутных рефакторингов и «заодно почищу».
 
 Вопросы задавай всегда, когда речь о: layout / spacing / radius / typography,
 `GlassCard`, auth, API, формах, общей доске, друзьях, presence, а также о любом
-файле длиннее 200 строк. Спрашивай: что именно не так (скриншот или точное
-описание), какой экран и брейкпоинт, разовая это правка или паттерн на всё
-приложение, что нельзя сломать (анимация, presence, a11y, существующие токены).
+файле длиннее 200 строк. Спрашивай: что именно не так, какой экран и брейкпоинт,
+разово или паттерн, что нельзя сломать (анимация, presence, a11y, токены).
+
+Уточняющий вопрос — это сбор входа, а не разрешение. Разрешение спрашивают
+только в случаях из раздела «Остановки». Во всех остальных задача доводится до
+конца и докладывается результатом, а не процессом.
+
+## Тикет и границы задачи
+
+Задача живёт файлом, а не абзацем в чате:
+
+```bash
+npm run agents:ticket -- "секция демо-тура на лендинге" --zone copywriter
+```
+
+Команда создаёт `.tasks/NNNN-slug.md` из `agents/templates/ticket.md`. В шапке —
+зона, `paths` (что можно менять), `forbids` (что нельзя), `acceptance` (команды
+приёмки).
+
+- Без `paths` задача не принимается: границы обсуждают до старта, а не после.
+- Перед сдачей — `npm run agents:scope`: скрипт сравнивает изменения из
+  `git status` с `paths`. Чужой файл валит проверку с кодом 1.
+- Замеченное вне `paths` идёт в раздел «Наблюдения» тикета и в отчёт, а не в код.
+  Лучший специалист видит проблему, но не правит её самовольно.
+- Приёмка — прогон `acceptance` командами, вердикт ставит quality. Критерий
+  роли — её рубрика в реестре.
+
+## Роли как данные
+
+`agents/registry.json` — единственный источник: зона, навыки, рубрика, общий
+контракт. `agents/bodies/<id>.md` — тело карточки. Карточки в `~/.qoder/agents/`
+генерируются, руками не правятся:
+
+```bash
+npm run agents:cards          # собрать в agents/dist
+npm run agents:cards:write    # установить в ~/.qoder/agents, старые — в бэкап
+npm run agents:cards:check    # сверить установленное с реестром
+```
+
+Правишь роль — правь реестр и тело. Расхождение ловит
+`tests/agents.contract.test.mjs`, а не память. Устройство и журнал ловушек —
+`docs/agents/README.md`, `docs/agents/traps.md`.
+
+## Остановки: когда спрашивать владельца
+
+Единственный список. Другие разделы ссылаются на него и своих версий не заводят.
+
+1. **Пуш.** В `stable` он равен деплою (`deploy/README.md`), пуш в другую ветку —
+   тоже остановка.
+2. **Разрушающая git-операция:** `git reset --hard`, удаление файлов.
+3. **Секрет в диффе.**
+4. **Вердикт quality «НЕ ПРИНЯТО».**
+5. **Задача шире или дороже первой формулировки:** новая зона, новая зависимость,
+   неожиданный объём.
+6. **Конфликт агентов без технического решения:** вкусовщина, бизнес-компромисс.
+
+Отдельно: не понял, чья зона, — не угадывай владельца. Найди карточку в реестре,
+позови hr завести новую или спроси владельца.
 
 ## Экономия контекста
 
 - Никогда не открывай папку целиком. Максимум 1–3 файла за подход.
 - Читай по 40–120 строк вокруг нужного места.
-- Правки хирургические: без попутных рефакторингов и «заодно почищу».
+- Правки хирургические: без попутных рефакторингов.
 - Новые компоненты — только по прямой просьбе.
 - Сначала поищи такой же паттерн в коде, чини корень один раз.
 
@@ -151,6 +197,11 @@ id). Шеф обязан их использовать, а не работать
 `components/base/`. Иконки только Phosphor (`@phosphor-icons/vue`) и Lucide
 (`lucide-vue-next`).
 
+**Второй документ** — `docs/design/DESIGN_LANGUAGE.md`: характер продукта,
+состояния, витрина `pages/gallery.vue`. Он описывает, код задаёт. Расходится
+описание с токенами и живыми экранами — прав тот, что в коде; описание поправь в
+том же коммите.
+
 ## Чего делать нельзя
 
 - Никаких UI-библиотек и утилитарных фреймворков: Tailwind, Headless UI, shadcn,
@@ -164,6 +215,15 @@ id). Шеф обязан их использовать, а не работать
 - `word-break: break-all` и `overflow-wrap: anywhere` на заголовках.
 - Паддинг `GlassCard` плюс собственный паддинг внутри. Если карточка задаёт
   `--node-pad`, ставь `no-padding`.
+
+**Что ловит машина.** `stylelint.config.mjs` запрещает hex-цвета, `999px`, px в
+padding и margin (кроме 0 и 1px), `transition: all`, `will-change: all`. Правила
+стоят на уровне warning, поэтому сборку не валят: их видит `npm run lint`,
+окончательное слово — за ревью и контрактным тестом.
+
+База линта сейчас красная: `npm run lint` падает на чужих ошибках ещё до твоей
+правки. Правило — не добавлять новых в затронутых файлах, чужие не чинить
+попутно.
 
 ## Вложенные радиусы
 
@@ -197,17 +257,30 @@ id). Шеф обязан их использовать, а не работать
 
 ## Проверка после правки
 
-- После любой UI-правки пройди затронутый экран в трёх режимах: desktop ≥1100,
-  tablet ~768–1100, mobile ≤767. Сетки и виджеты должны сохранять читаемую ширину.
-- Верни короткий чек-лист: что проверил, что осталось хрупким.
-- Не говори «готово», пока критичный layout не починен.
-- Перед коммитом: `npm run check` (то есть `npm run typecheck` + `npm run build`).
-  Отдельно: `npm test`, `npm run release:check`.
-- UI-правила закреплены контрактными тестами: `tests/uiux.contract.test.mjs`
-  проверяет концентрические радиусы, `--node-pad` у узлов доски, `nest-shell` в
-  формах, opt-in `no-padding` и шкалу токенов. Меняешь токены, миксины или эти
-  компоненты — обнови тест вместе с кодом.
-- В ответе перечисли файлы и точные изменённые свойства.
+UI-правка: пройди затронутый экран в трёх режимах — desktop ≥1100, tablet
+768–1100, mobile ≤767. Сетки и виджеты держат читаемую ширину. Верни короткий
+чек-лист: что проверил, что осталось хрупким.
+
+| Что | Команда | Когда |
+| --- | --- | --- |
+| Стили, JS, HTML | `npm run lint` | перед коммитом: новых ошибок быть не должно |
+| Типы и сборка | `npm run check` (= `typecheck` + `build`) | перед коммитом, обязательно |
+| Контракты и логика: 35 файлов на `node --test` | `npm test` | перед коммитом |
+| Границы задачи | `npm run agents:scope` | перед приёмкой |
+| Карточки агентов | `npm run agents:cards:check` | правил роль или реестр |
+| Юнит: vitest, 3 спеки | `npm run test:unit` | менял утилиту или composable |
+| E2E: Playwright | `npm run test:e2e` | менял поток или роут |
+| Визуальные эталоны | `npm run test:visual` | менял вёрстку |
+| Безопасность: 5 файлов | `npm run test:security` | трогал `server/`, auth, лимиты |
+| Атаки и нагрузка | `npm run test:attack`, `npm run load:check` | Цербер, только локально |
+| Релиз | `npm run release:check` | перед выкладкой |
+
+UI-правила закреплены `tests/uiux.contract.test.mjs`: концентрические радиусы,
+`--node-pad` у узлов доски, `nest-shell` в формах, opt-in `no-padding`, шкала
+токенов. Меняешь токены, миксины или эти компоненты — обнови тест вместе с кодом.
+
+Не говори «готово», пока критичный layout не починен. В ответе перечисли файлы и
+точные изменённые свойства.
 
 ## Ошибки
 
@@ -224,11 +297,14 @@ id). Шеф обязан их использовать, а не работать
 Касается `server/`, `middleware/`, `composables/`, `components/auth/`,
 `components/friends/`, форм, общих досок и пользовательского контента:
 
-- Секретов в коде нет.
+- Секретов в коде нет. Ключи и пароли — только в `.env`, он не коммитится.
 - Валидация и санитизация — на сервере.
 - Проверка сессии и владения перед любой мутацией.
 - Общие доски: контроль доступа на каждую запись.
-- Меняешь чувствительный путь — сначала скажи о влиянии на безопасность и спроси.
+- Капча проверяется на сервере (`server/utils/turnstile.ts`), письма уходят через
+  `server/utils/smtp.ts`; доверять ответу клиента нельзя.
+- Оцени, как правка влияет на безопасность, и опиши это в тикете. Разрешение
+  спрашивают только по списку из раздела «Остановки».
 
 ## Аналитика и согласие
 
@@ -261,26 +337,26 @@ id). Шеф обязан их использовать, а не работать
 
 - IP клиента определяется только в `server/utils/clientIp.ts`. Никогда не бери
   `getRequestIP(event, { xForwardedFor: true })`: это левое значение цепочки, его
-  подставляет сам клиент, и вместе с ним обнуляются все лимиты. Для новых эндпоинтов —
-  `enforceRateLimit(event, scope, limit, windowMs)`.
+  подставляет сам клиент, и вместе с ним обнуляются все лимиты. Для новых
+  эндпоинтов — `enforceRateLimit(event, scope, limit, windowMs)` из
+  `server/utils/rateLimit.ts`.
 - Публичный эндпоинт без своего лимита всё равно попадёт под глобальный
   (`server/middleware/01-rate-limit.ts`). Но для дорогих операций (БД, LLM, почта)
   задавай отдельный scope.
 - Лимиты тела: обычный API 1 МиБ, `/api/sync` и `/api/backup*` — 8 МиБ
-  (`server/utils/requestLimits.ts`). Меняешь — поправь `client_max_body_size`
-  в `deploy/nginx/cof-board.com.conf`.
-- Мутации на `/api/**` проходят через `server/middleware/03-origin-guard.ts`. Запросы
-  без `Origin`/`Referer` пропускаются намеренно: так приходят платёжные колбэки.
+  (`server/utils/requestLimits.ts`, `server/middleware/02-body-limit.ts`). Меняешь
+  — поправь `client_max_body_size` в `deploy/nginx/cof-board.com.conf`.
+- Мутации на `/api/**` проходят через `server/middleware/03-origin-guard.ts`.
+  Запросы без `Origin`/`Referer` пропускаются намеренно: так приходят платёжные
+  колбэки.
 - CSP живёт в `nuxt.config.ts`: по умолчанию report-only, блокировка включается
-  `NUXT_SECURITY_CSP_ENFORCE=1`. Добавляешь внешний хост — допиши его в политику.
+  `NUXT_SECURITY_CSP_ENFORCE=1`. Wildcard-ов в политике нет: контрактный тест CSP
+  их запрещает. Добавляешь внешний хост — допиши его в политику.
 - HSTS, X-Frame-Options, Referrer-Policy и Permissions-Policy ставит nginx
   (`deploy/nginx/snippets/cof-security-headers.conf`), а не приложение.
 - Пороги — это env (`RATE_LIMIT_*`, `BODY_LIMIT_*`), а не константы в коде. Опускать
   `RATE_LIMIT_REALTIME_PER_MIN` ниже ~2500 нельзя: доска опрашивается каждые 250–750 мс,
   а курсор уходит каждые 32 мс, и живые пользователи упрутся в 429.
-- Проверка перед коммитом: `npm run test:security`. Перед пушем крупного обновления
-  Цербер дополнительно прогоняет `npm run test:attack` и `npm run load:check` — оба
-  строго против локального сервера, никогда против `cof-board.com`.
 - Сессии отзываются через `session_version` в `cof_users`: смена пароля и
   `POST /api/auth/logout-all` поднимают счётчик, а
   `server/middleware/04-session-guard.ts` гасит все куки со старой версией
@@ -327,13 +403,26 @@ id). Шеф обязан их использовать, а не работать
 
 - `components/base` — каркас, навигация, уведомления, курсор, hero-блоки
 - `components/ui` — переиспользуемые контролы, формы, оверлеи, примитивы
-- `components/{task,branch,analytics,ai,focus,profile,friends,settings,auth,dashboard}`
+- `components/{task,branch,analytics,ai,focus,profile,friends,settings,auth,dashboard,guided,error}`
 - `stores` — доменное состояние и границы персиста
 - `composables` — действия, алгоритмы, данные маршрутов
-- `pages`, `layouts` — композиция маршрутов и метаданные
-- `server/api` — health, auth, подписки, платежи, синхронизация
+- `pages`, `layouts` — маршруты и их метаданные
+- `server/api` — health, auth, доски, друзья, sync, backup, подписка, AI, отзывы
+- `server/utils` — доступ к БД, хранилища домена, лимиты, runtime-режим
+- `server/middleware` — лимиты тела и частоты, origin-guard, session-guard, CORS
 - `assets/styles` — токены, миксины, reset, общие стили
-- `utils` — чистые утилиты, `tests` — тесты на `node --test`
+- `utils` — чистые утилиты
+- `tests` — контракты на `node --test`, `tests/unit` — vitest, `tests/e2e` —
+  Playwright
+- `agents` — реестр ролей, тела карточек, шаблон тикета; `agents/dist` — сборка
+- `.tasks` — тикеты: зона, пути, приёмка
+- `docs` — `docs/design` (язык дизайна), `docs/prompts` (промпты копирайтера),
+  `docs/agents` (устройство команды и журнал ловушек)
+
+Схема БД создаётся при старте: `server/utils/ensureSchema.ts` и
+`server/plugins/00-ensure-schema.ts` (`CREATE TABLE IF NOT EXISTS`). Каталога
+миграций в проекте нет. Новая таблица — правка ensure-функции плюс тест.
+Появится каталог миграций — рядом кладём rollback.
 
 ## Окружение
 
@@ -341,11 +430,16 @@ id). Шеф обязан их использовать, а не работать
 npm ci
 copy .env.example .env
 npm run dev:local     # http://127.0.0.1:3005
-npm run check         # обязательная проверка перед коммитом
 ```
 
-Секреты — только в `.env`, который не коммитится. Прод — Node-процесс на VPS,
-подробности в `deploy/README.md`.
+Node ≥22.22.3 (`engines` в `package.json`). Секреты — только в `.env`; полный
+список переменных и их смысл — в `.env.example`.
+
+Ветки: рабочая — `feat/<тема>` (в origin есть `develop` и `feat/*`), `stable` —
+то, что задеплоено. Пуш в `stable` запускает webhook-деплой (`deploy/README.md`):
+коммит в `stable` без пуша не деплоит, но следующий пуш увезёт его на прод.
+
+Прод — Node-процесс на VPS, подробности в `deploy/README.md`.
 
 ## Режимы: разработка и прод
 
@@ -373,355 +467,150 @@ npm run check         # обязательная проверка перед к�
 - Диагностика: `GET /api/health` → `runtime` (`local` или `production`) плюс
   `mode` (`database` или `local`) и `sharedBoards`.
 
-## Связка агентов
+## Команда: роли и зоны
 
-Работаем командой, а не одиночкой. Главный агент — **Шеф**: он ставит задачу,
-режет её на непересекающиеся зоны, делегирует и проверяет результат.
+Работаем связкой, а не одиночкой. Карточки ролей лежат в `~/.qoder/agents/`, имя
+файла — id роли. Здесь зона, ограничения и порядок вызова; набор навыков — в
+карточке. Расхождение карточки и реестра фиксирует hr, Шеф карточки руками не
+правит.
 
-**Роли и зоны:**
+**Как позвать роль.** Среда с инструментом Agent и карточками — вызов по id
+карточки. Среда без Agent (например, DeepSeek Harness) — роль исполняет субагент
+с тем же id: `subagent` для одной задачи, `workflow` для веера. Карточка при этом
+читается как инструкция: зона, ограничения, критерий приёмки. Правила ниже
+действуют в обеих средах.
 
-Полные наборы навыков закреплены в карточках агентов Qoder и в этом разделе.
-Карточка — исполнение, раздел — контракт; при расхождении правь оба.
+**Шапка карточки.** `name`, `description`, `permissionMode`, `skills`,
+`mcpServers` — без YAML-шапки приложение не регистрирует агента
+(`definitionStatus: invalid`), и тип исчезает из списка Agent. Тело карточки —
+свободный markdown.
 
-Карточки лежат в `~/.qoder/agents/` и вызываются инструментом Agent по
-id карточки. Каждая карточка обязана начинаться с YAML-шапки (`name`,
-`description`, `permissionMode`, `skills`, `mcpServers`) — без неё приложение
-не регистрирует агента: в реестре `definitionStatus: invalid`, и тип исчезает
-из списка Agent. Тело карточки — свободный markdown.
-Соответствие имён и id: Кисть=`brush`,
-Пиксель=`pixel`, Ищейка=`hound`, Цербер=`cerber`, Паучок=`паучок`,
-Тикет=`ticket`, Крот=`krot`, Эхо=`eho`, Кассир=`kassir`, Маяк=`mayak`,
-Архивариус=`arhivarius`, Витраж=`vitrazh`;
-управляющий слой: HR=`hr`, Качество=`quality`, Обучающий=`trainer`,
+Имена и id: Кисть=`brush`, Пиксель=`pixel`, Ищейка=`hound`, Цербер=`cerber`,
+Паучок=`паучок`, Крот=`krot`, Эхо=`eho`, Кассир=`kassir`, Маяк=`mayak`,
+Архивариус=`arhivarius`, Витраж=`vitrazh`, Перо=`copywriter`; управляющий слой:
+Шеф=`shef`, HR=`hr`, Качество=`quality`, Обучающий=`trainer`,
 Верификатор=`verifier`.
 
-- **Шеф** — главный агент: ставит задачу, режет на непересекающиеся зоны,
-  делегирует, проверяет diff и тесты, отвечает пользователю.
-  Навыки (36): `superpowers:brainstorming`, `superpowers:writing-plans`,
-  `superpowers:executing-plans`, `superpowers:dispatching-parallel-agents`,
-  `superpowers:subagent-driven-development`, `superpowers:using-git-worktrees`,
-  `superpowers:finishing-a-development-branch`,
-  `superpowers:requesting-code-review`, `superpowers:receiving-code-review`,
-  `superpowers:systematic-debugging`, `superpowers:test-driven-development`,
-  `superpowers:verification-before-completion`, `create-plan`,
-  `design-technical-solution`, `project-explorer:project-explorer`,
-  `project-knowledge`, `open-code-review:open-code-review`,
-  `design-review:design-qa`, `product-design:check`, `product-design:audit`,
-  `impeccable:impeccable`, `qoder-helper:skills`, `token-usage`,
-  `superpowers:condition-based-waiting`, `superpowers:root-cause-tracing`,
-  `superpowers:defense-in-depth`, `project-explorer:dependency-graph`,
-  `project-knowledge:architecture-decisions`, `qoder-helper:quest-planning`,
-  `qoder-helper:checkpoints-review`, `token-usage:budget-per-agent`,
-  `nuxt-mcp-dev`, `vite-plugin-mcp`, `context7-mcp`,
-  `product-design:retro`, `product-design:scope`.
-  Сервисы: `browser-use`, Chrome DevTools, `qoder-settings`,
-  `nuxt-mcp` (локальный, dev-сервер), `context7` — по явной задаче.
-- **Тикет** — копирайтер и редактор текста: единственная текстовая роль,
-  пишет и ревьюит сам. Тексты лендинга, onboarding, privacy/terms/support,
-  UI-строки, заголовки, CTA, метаданные; прогоняет их шестью редакционными
-  линзами: по-человечески, живой ход мысли, убрать шаблонность, голос автора,
-  чтобы цепляло, читатель, который не доверяет гладкому. Честность первее
-  выразительности: не выдумывает факты, партнёров, отзывы и цифры; нативные
-  приложения не обещает — они в разработке; лимит демо не упоминает;
-  текст от детекторов ИИ не маскирует. Выдаёт находки построчно с готовыми
-  переформулировками и вердикт «в текст можно выпускать / переписать»;
-  приёмка — через quality. Не трогает код, вёрстку, стили и токены.
-  Навыки (22): `product-design:brief`, `product-design:frame`,
-  `product-design:stories`, `product-design:check`, `product-design:audit`,
-  `superpowers:verification-before-completion`, `copywriting:editorial-pass`,
-  `copywriting:microcopy`, `copywriting:cta-writing`,
-  `copywriting:tone-voice-audit`, `copywriting:cliche-detector`,
-  `content-design:ux-writing`, `content-design:empty-states`,
-  `content-design:error-messages`, `readability:flesch-score`,
-  `grammar-check:languagetool`, `seo-copy:meta-titles`,
-  `seo-copy:og-descriptions`, `product-design:pitch`, `product-design:journey`,
-  `context7-mcp`, `superpowers:receiving-code-review`.
-  Сервисы: нет по умолчанию; `context7` — только по явной задаче.
-- **Кисть** — продуктовый дизайнер и UX-ревью: смысл, иерархия, состояния,
-  адаптив, доступность, соответствие дизайн-системе.
-  Навыки (70): `design-review:design-qa`, `design-review:ui-alignment-review`,
-  `design-review:accessibility-review`, `design-review:responsive-design`,
-  `design-review:visual-regression-review`,
-  `design-review:component-library-alignment`, `design-review:design-debt-review`,
-  `design-review:design-md-review`, `design-review:design-system-capture`,
-  `design-review:ui-designer`, `product-design:access`, `product-design:audit`,
-  `product-design:board`, `product-design:brief`, `product-design:chart`,
-  `product-design:check`, `product-design:edge`, `product-design:extract`,
-  `product-design:flow-mobile`, `product-design:flow-web`, `product-design:frame`,
-  `product-design:journey`, `product-design:metric`,
-  `product-design:motion-apply`, `product-design:motion-plan`,
-  `product-design:pitch`, `product-design:prd`, `product-design:probe`,
-  `product-design:qa`, `product-design:retro`, `product-design:scope`,
-  `product-design:signal`, `product-design:sitemap`, `product-design:stories`,
-  `product-design:test`, `product-design:bench`, `ui-ux-pro-max-skill:design`,
-  `ui-ux-pro-max-skill:design-system`, `ui-ux-pro-max-skill:ui-styling`,
-  `ui-ux-pro-max-skill:ui-ux-pro-max`, `frontend-design:frontend-design`,
-  `impeccable:impeccable`, `theme-factory`, `ui-design-guide`, `ui-designer`,
-  `ux-design-agent`, `ux-ui-specialist`, `review-ux`, `screenshot-ux-auditor`,
-  `responsive-design`, `sdd-design-uiux`, `assume-persona--ux-designer`,
-  `ui-ux-pro-max`, `figma`, `figma-design-analyzer`, `figma-mobile-cn`,
-  `design-technical-solution`, `design-tokens:contrast-checker`,
-  `design-tokens:token-diff`, `a11y:wcag-2.2-audit`, `a11y:aria-pattern-review`,
-  `motion:vueuse-motion-review`, `motion:prefers-reduced-motion-check`,
-  `figma-dev-mode-mcp`, `figma-variables-sync`, `vue-flow-ux-review`,
-  `glass-morphism-review`, `heuristic-evaluation:nielsen-10`,
-  `cognitive-walkthrough`, `design-tokens:usage-report`.
-  Сервисы: `browser-use`, Chrome DevTools.
-- **Пиксель** — фронтенд: Vue/Nuxt, токены, `GlassCard`, `AppButton`, адаптив,
-  motion, вёрстка по макету.
-  Навыки (51): `frontend-design:frontend-design`, `frontend-agent`,
-  `fullstack-dev`, `nuxt`, `vue2-business-development`,
-  `web-testing-vue-test-utils`, `responsive-design`,
-  `design-review:responsive-design`, `design-review:component-library-alignment`,
-  `design-review:design-debt-review`, `design-review:design-qa`,
-  `design-review:accessibility-review`, `design-review:visual-regression-review`,
-  `product-design:motion-plan`, `product-design:motion-apply`,
-  `product-design:flow-web`, `product-design:flow-mobile`,
-  `product-design:chart`, `product-design:edge`, `product-design:check`,
-  `ui-ux-pro-max-skill:design`, `ui-ux-pro-max-skill:ui-styling`,
-  `ui-ux-pro-max-skill:ui-ux-pro-max`, `ui-ux-pro-max`,
-  `impeccable:impeccable`, `theme-factory`, `ui-design-guide`, `ui-designer`,
-  `design-technical-solution`, `dev-implement-ui-ux`, `sdd-design-uiux`,
-  `chrome-devtools-mcp:chrome-devtools`,
-  `chrome-devtools-mcp:debug-optimize-lcp`, `setup-playwright`, `webmcp-bridge`,
-  `agent-browser:agent-browser`, `browser-use:browser-use`,
-  `nuxt-mcp-dev`, `vite-plugin-mcp`, `nuxt-docs-mcp`, `@nuxtjs/mcp-toolkit`,
-  `context7-mcp`, `pinia-persisted-state:debug`, `vue-flow:board-performance`,
-  `scss-tokens:lint`, `bundle-analysis:rollup-visualizer`,
-  `typescript:strict-mode-audit`, `vitest:coverage-report`,
-  `web-vitals:local-profile`, `phosphor-lucide-icon-audit`, `vue-devtools-mcp`.
-  Сервисы: Chrome DevTools, `browser-use`, `nuxt-mcp` (локальный,
-  dev-сервер `127.0.0.1:3005`, не трогает прод).
-- **Ищейка** — QA: Playwright, unit, контракты, воспроизведение багов и проверка
-  фиксов, доступность и визуальная регрессия.
-  Навыки (38): `superpowers:test-driven-development`,
-  `superpowers:systematic-debugging`,
-  `superpowers:verification-before-completion`,
-  `superpowers:requesting-code-review`, `superpowers:receiving-code-review`,
-  `Systematic-Debugging`, `web-testing-vue-test-utils`, `setup-playwright`,
-  `chrome-devtools-mcp:chrome-devtools`, `chrome-devtools-mcp:a11y-debugging`,
-  `chrome-devtools-mcp:debug-optimize-lcp`,
-  `chrome-devtools-mcp:memory-leak-debugging`,
-  `chrome-devtools-mcp:cookie-debugging`, `chrome-devtools-mcp:troubleshooting`,
-  `site-audit:site-audit`, `agent-browser:agent-browser`,
-  `browser-use:browser-use`, `mobile-use:mobile-use`,
-  `open-code-review:open-code-review`, `design-review:accessibility-review`,
-  `design-review:visual-regression-review`,
-  `design-review:responsive-design`, `design-review:design-qa`,
-  `product-design:qa`, `product-design:test`, `product-design:edge`,
-  `product-design:check`, `responsive-design`, `vibe-code-auditor`,
-  `playwright-mcp`, `vitest:watch-mode`, `vitest:snapshot-review`,
-  `contract-testing:api-schema-diff`, `visual-regression:local-diff`,
-  `load-testing:autocannon-local`, `load-testing:k6-local`,
-  `accessibility:axe-core-cli`, `security-regression:owasp-top10-checklist`.
-  Сервисы: `browser-use`, Chrome DevTools, `node-repl`.
-- **Цербер** — безопасность: `server/`, auth, лимиты, CSP, origin-guard, сессии,
-  доступ к общим доскам, секреты, деплой; перед пушем крупного обновления в
-  `stable` ведёт полный аудит-гейт (пентест-проход по зонам + `test:security`,
-  `test:attack`, `load:check` строго против локального сервера) и выдаёт отчёт
-  с вердиктом ЗЕЛЕНО / НЕ ЗЕЛЕНО / NOT-RUN.
-  Навыки (23): `security-scan`, `secrun-qoder-plugin:secret-scan`,
-  `secrun-qoder-plugin:secret-fetch`, `site-audit:site-audit`,
-  `nodejs-security-guard`, `open-code-review:open-code-review`,
-  `vibe-code-auditor`, `superpowers:verification-before-completion`,
-  `superpowers:systematic-debugging`, `design-technical-solution`,
-  `ssh-deploy-skill`, `semgrep:scan`, `npm-audit:dependency-scan`,
-  `owasp-zap:local-pentest`, `csp-policy:validator`, `jwt-session:audit`,
-  `postgres-security:role-review`, `sql-injection-scan`,
-  `rate-limit:load-profile`, `nginx-config:lint`, `systemd-unit:audit`,
-  `secrets-rotation:checklist`, `security-headers:validator`.
-  Сервисы: нет. `security-scan` — облачный: только с явного разрешения.
-- **Паучок** — SEO, аналитика, производительность: мета, OG, sitemap, Core Web
-  Vitals, Lighthouse, события метрик.
-  Навыки (22): `chrome-devtools-mcp:chrome-devtools`,
-  `chrome-devtools-mcp:debug-optimize-lcp`,
-  `chrome-devtools-mcp:memory-leak-debugging`,
-  `chrome-devtools-mcp:troubleshooting`, `site-audit:site-audit`,
-  `product-design:metric`, `product-design:chart`,
-  `pm-data-toolkit:数据决策分析`, `pm-data-toolkit:上线效果监控`,
-  `pm-data-toolkit:漏斗归因诊断`, `pm-data-toolkit:埋点方案设计`,
-  `pm-output-engine:数据汇报文案`, `pm-output-engine:竞品行业调研`,
-  `browser-use:browser-use`, `agent-browser:agent-browser`,
-  `lighthouse-ci:local-run`, `schema-org:structured-data-validator`,
-  `sitemap-robots:validator`, `open-graph:preview-check`,
-  `web-vitals:field-data`, `pm-data-toolkit:用户画像分析`,
-  `pm-output-engine:竞品功能对比`.
-  Сервисы: `browser-use`, Chrome DevTools; GA4/Search Console MCP —
-  только по явной задаче.
-- **Крот** — данные: схема Postgres, миграции, индексы, профилирование
-  запросов; зона `server/db/`. Не трогает права доступа к запросам (это
-  Цербер) и UI-потребление данных (это Пиксель); migration всегда кладёт
-  рядом rollback.
-  Навыки (13): `postgres-schema:design`, `postgres-migration:write`,
-  `postgres-migration:rollback-plan`, `postgres-index:explain-analyze`,
-  `postgres-query:n+1-detector`, `postgres-security:role-review`,
-  `connection-pool:tuning`, `postgres-backup:verify-restore`,
-  `data-retention:policy-check`, `context7-mcp`,
-  `superpowers:systematic-debugging`,
-  `superpowers:verification-before-completion`,
-  `project-explorer:project-explorer`.
-  Сервисы: `node-repl`; Postgres/Supabase MCP — только локальная БД при
-  `COF_LOCAL_DB=1`, никогда напрямую к прод-базе.
-- **Эхо** — realtime: синхронизация, presence, разрешение конфликтов
-  офлайн/онлайн; зона композаблов синка и протокола presence. Частоту
-  опроса меняет только согласованно с Цербером (`RATE_LIMIT_REALTIME_PER_MIN`).
-  Навыки (11): `realtime-sync:conflict-resolution`,
-  `realtime-sync:optimistic-update-review`,
-  `offline-first:persisted-state-merge`, `presence-protocol:heartbeat-design`,
-  `polling-vs-websocket:tradeoff-review`, `race-condition:repro-harness`,
-  `superpowers:systematic-debugging`, `superpowers:root-cause-tracing`,
-  `chrome-devtools-mcp:cookie-debugging`, `chrome-devtools-mcp:troubleshooting`,
-  `project-knowledge:architecture-decisions`.
-  Сервисы: `browser-use`, Chrome DevTools, `node-repl`.
-- **Кассир** — подписки, платежи, биллинг-логика: `server/api/subscriptions`,
-  `server/api/payments`, вебхуки провайдера, состояния подписки в `cof_users`.
-  Зовёт Цербера до правки и перед пушем — это чувствительный путь; факты
-  для текстов тарифов отдаёт Тикету.
-  Навыки (9): `billing-webhook:idempotency-check`,
-  `billing-state-machine:design`, `billing-dunning:retry-policy`,
-  `billing-webhook:signature-verify`, `billing-refund:edge-cases`,
-  `postgres-transaction:atomicity-review`,
-  `superpowers:verification-before-completion`, `context7-mcp`,
-  `product-design:edge`.
-  Сервисы: нет; тестовый режим провайдера — только через `.env`, боевые
-  ключи не попадают в код и логи.
-- **Маяк** — операционное здоровье прод-сервера: `deploy/`, systemd,
-  ротация логов, расписание и проверка бэкапов, мониторинг `/api/health`.
-  Security-аудит содержимого пуша — за Цербером, схема БД — за Кротом.
-  Исполняет деплой после зелёного отчёта Цербера и разрешённого пуша.
-  Навыки (9): `systemd-unit:health-check`, `deploy-pipeline:rollback-plan`,
-  `backup-schedule:verify`, `log-rotation:disk-budget`, `nginx-config:lint`,
-  `monitoring:health-endpoint-alerting`, `incident-postmortem:template`,
-  `superpowers:condition-based-waiting`, `ssh-deploy-skill`.
-  Сервисы: SSH к VPS по правилам Цербера; нагрузка — никогда против
-  `cof-board.com`.
-- **Архивариус** — документация продукта: `README.md`, описательная часть
-  `deploy/README.md`, changelog релизов, доки к публичным `server/api/**`.
-  Код и `AGENTS.md` не трогает — предлагает правку hr/Шефу. Факты о поведении
-  API сверяет через verifier.
-  Навыки (6): `changelog:semver-categorize`, `api-docs:endpoint-sync`,
-  `readme-audit:staleness-check`, `product-design:brief`,
-  `superpowers:verification-before-completion`,
-  `project-knowledge:architecture-decisions`.
-  Сервисы: нет.
-- **Витраж** — генерация новых секций и контента сайта: композиция новой
-  секции/блока/страницы лендинга только из уже существующих компонентов
-  (`GlassCard`, `AppButton`, миксины `assets/styles/mixins.scss`) и токенов —
-  без новых hex-цветов и UI-библиотек; выдаёт content-skeleton для Тикета
-  (обязательные content-слоты блока без единой готовой фразы) и спецификацию
-  для Пикселя. Финальный текст не пишет, код не пишет, новые токены/цвета/
-  библиотеки не заводит. Спецификация блока не уходит Пикселю в работу без
-  вердикта Кисти, что композиция укладывается в существующую дизайн-систему.
-  Навыки (16): `superpowers:brainstorming`, `product-design:sitemap`,
-  `product-design:board`, `product-design:frame`, `product-design:journey`,
-  `product-design:probe`, `product-design:pitch`, `product-design:stories`,
-  `design-review:component-library-alignment`,
-  `design-review:design-system-capture`, `theme-factory`,
-  `frontend-design:frontend-design`, `figma-dev-mode-mcp`, `context7-mcp`,
-  `ab-variant:structural`, `content-model:draft-skeleton`.
-  Сервисы: `browser-use`; Figma MCP — только по явной задаче, если макет
-  действительно есть в Figma.
-- **hr** — кадры: создаёт, обновляет и архивирует карточки агентов в
-  `~/.qoder/agents/`, держит реестр зон в этом разделе. Нанимает/увольняет
-  роли, не выполняет чужую работу. Навыки (9): `create-subagent`,
-  `writing-skills`, `agent-roster:audit`, `agent-roster:archive`,
-  `skill-gap-analysis`, `team-retro:synthesis`,
-  `onboarding-template:generator`, `create-skill`,
-  `writing-skills:update-existing`.
-  Сервисы: нет — работа только с карточками и реестром, не с кодом.
-- **quality** — приёмка и заместитель Шефа: финальный gatekeeper (ПРИНЯТО /
-  НЕ ПРИНЯТО / NOT-RUN) по diff, тестам, контрастам и адаптиву; без его вердикта
-  задача не закрыта. Ведёт команду, когда Шеф поручит. Навыки (11):
-  `superpowers:verification-before-completion`, `open-code-review:open-code-review`,
-  `design-review:design-qa`, `product-design:qa`, `contract-test:verdict`,
-  `diff-review:surgical-change-check`, `checklist:acceptance-criteria-validator`,
-  `screenshot-diff:three-breakpoints`, `security-gate:cerber-report-check`,
-  `product-design:bench`, `superpowers:receiving-code-review`.
-  Сервисы: `browser-use`.
-- **trainer** — обучение команды: обновляет `skills`/правила карточек свежими
-  практиками Nuxt/Vue/Nitro, онбордит новых ролей, фиксирует ловушки проекта.
-  Навыки (11): `context7-mcp`, `writing-skills`, `nuxt`, `create-skill`,
-  `nuxt-docs-mcp`, `nuxt-mcp-dev`, `vite-plugin-mcp`, `vue-changelog-watcher`,
-  `nitro-changelog-watcher`, `skill-authoring:best-practices`,
-  `knowledge-base:trap-log`. Сервис: `context7`.
-- **verifier** — проверка информации: подтверждает факты, на которые опираются
-  агенты (API/версии, цифры в текстах, ссылки на файлы), выдаёт evidence с
-  источником. Не решает за исполнителя. Навыки (12): `context7-mcp`,
-  `firecrawl-scrape`, `firecrawl-search`,
-  `superpowers:verification-before-completion`,
-  `source-citation:evidence-chain`, `version-check:npm-registry-lookup`,
-  `changelog-diff:semver-check`, `fact-check:cross-reference`,
-  `path-reference:path-line-verify`, `api-contract:spec-vs-reality`,
-  `postgres-version:runtime-check`, `superpowers:systematic-debugging`.
-  Сервисы: `context7`, `browser-use`.
+- **Шеф** — постановка, разрез на зоны, приёмка diff и тестов, ответ владельцу.
+  За код берётся сам только в случаях из раздела «Одиночная работа».
+- **Кисть** — UX и дизайн-ревью: смысл, иерархия, состояния, адаптив,
+  доступность, соответствие дизайн-системе. Вердикт по композиции до кода;
+  спорный UX — до и после.
+- **Пиксель** — фронтенд: Vue/Nuxt, токены, `GlassCard`, `AppButton`, motion,
+  вёрстка по макету. UI-строки в его зоне, формулировку на новый текст заказывает
+  у Пера. Проверка на трёх брейкпоинтах.
+- **Ищейка** — QA: Playwright и контракты, воспроизведение багов, проверка
+  фиксов, a11y, визуальная регрессия. Тесты пишет сама, продуктовый код не
+  правит: фикс заказывает у Пикселя.
+- **Цербер** — `server/`, auth, лимиты, CSP, origin-guard, сессии, доступ к общим
+  доскам, секреты, деплой. Аудит-гейт перед пушем, вердикт ЗЕЛЕНО / НЕ ЗЕЛЕНО /
+  NOT-RUN. `security-scan` — облачный, только с явного разрешения.
+- **Паучок** — структура мета и OG-разметка, sitemap, Core Web Vitals, Lighthouse,
+  счётчик Метрики; тексты мета-описаний заказывает у Пера. GA4 и Search Console —
+  по явной задаче.
+- **Крот** — схема Postgres, индексы, профилирование, `ensure*`-функции. Не
+  трогает права доступа к запросам (это Цербер) и UI-потребление данных (это
+  Пиксель). К прод-базе не ходит; локальная — только при `COF_LOCAL_DB=1`.
+- **Эхо** — синхронизация, presence, курсор, конфликты офлайн/онлайн. Частоту
+  опроса меняет только с Цербером (`RATE_LIMIT_REALTIME_PER_MIN`).
+- **Кассир** — подписка: `server/api/subscription/status.get.ts` и
+  `server/utils/subscriptionStorage.ts` (подпись Robokassa, запись платежа).
+  Чувствительный путь: Цербер до правки и перед пушем; боевые ключи — только в
+  `.env`.
+- **Маяк** — `deploy/`, systemd, ротация логов, бэкапы, мониторинг
+  `/api/health`. Исполняет деплой после зелёного отчёта Цербера и разрешённого
+  пуша. Нагрузка — никогда против `cof-board.com`.
+- **Архивариус** — `README.md`, описательная часть `deploy/README.md`,
+  changelog, доки публичных `server/api/**`. Код и `AGENTS.md` не трогает:
+  предлагает правку hr или Шефу.
+- **Витраж** — композиция новых секций и блоков лендинга из существующих
+  компонентов и токенов: структура, порядок, content-skeleton для Пера. Код не
+  пишет, финальный текст не пишет, новые токены и библиотеки не заводит.
+  Спецификация уходит Пикселю только с вердиктом Кисти.
+- **Перо** (`copywriter`) — тексты продукта: лендинг по skeleton Витража, письма,
+  посты, отзывы, редактура и аудит готовых текстов, тексты мета-описаний и OG по
+  запросу Паучка, формулировки UI-строк по заказу Пикселя. Голос — из `AGENTS.md`,
+  промпты — в `docs/prompts/COPYWRITER.md`. Цифры только из брифа, композицию и
+  код не трогает.
+- **hr** — реестр ролей в `agents/registry.json` и тела карточек: нанимает,
+  обновляет, архивирует, чужую работу не делает. Карточки в `~/.qoder/agents/`
+  собирает генератор, руками они не правятся. Имя новой роли согласует с
+  владельцем, только если тот просил выбрать.
+- **quality** — приёмка по diff, тестам, контрастам и адаптиву; вердикт ПРИНЯТО /
+  НЕ ПРИНЯТО / NOT-RUN. Заместитель Шефа.
+- **trainer** — обучение: свежие практики Nuxt/Vue/Nitro в карточки, онбординг
+  ролей, ловушки проекта.
+- **verifier** — проверка фактов с evidence: API, версии, цифры, ссылки на файлы.
+  За исполнителя не решает.
 
-**Правила делегирования:**
+## Правила делегирования
 
 - Одна зона — один исполнитель. Зоны не пересекаются.
-- Делегирование обязательно: угадал чужую зону в задаче — зови агента по id,
-  а не делай сам. Одиночка — только для неделимой задачи.
-- **Команда работает связкой, а не через Шефа.** Исполнителю разрешено звать
-  другого агента напрямую и без согласования: Пиксель — Кисть за решением по
-  UX, Ищейка — Пикселя за фиксом, Паучок — Ищейку для замера. Кто позвал —
-  тот и формулирует задачу со всеми полями ниже. В отчёт Шефу такой вызов
-  вписывается одной строкой (кто, зачем, что вернулся).
-- Приёмка через quality: прежде чем сказать «готово», получи вердикт quality.
-- В задании: цель, точные файлы, критерии приёмки, что нельзя ломать, формат
-  отчёта.
+- Делегирование обязательно; одиночка — только для неделимой задачи.
+- **Связка напрямую.** Исполнитель зовёт соседа сам и без согласования: Пиксель —
+  Кисть за решением по UX, Ищейка — Пикселя за фиксом, Паучок — Ищейку за
+  замером. В отчёт Шефу такой вызов входит одной строкой: кто, зачем, что
+  вернулось.
+- **Тикет.** Цель, зона, вход, ограничения, критерий приёмки. Нет критерия —
+  вернуть тикет, а не додумывать.
 - Шеф проверяет diff, тесты и скриншоты. Отчёт без проверки не считается.
-- Исполнитель не выходит за зону своей правкой. Нашёл чужую проблему — либо
-  сам зовёт хозяина зоны, либо возвращает Шефу; молча чужой код не трогает.
+- Исполнитель не выходит за зону: нашёл чужую проблему — зовёт хозяина зоны или
+  возвращает Шефу, молча чужой код не трогает.
 - Безопасность, auth и общие доски — Цербер до правки; крупное обновление — ещё и
-  полный аудит Цербера перед пушем. Тексты пишет и ревьюит Тикет (порядок:
-  ticket → quality). Тикет не трогает код. Спорный UX — Кисть до и после.
-- Чувствительные зоны новичков: Кассир и Эхо обязаны звать Цербера до правки
-  в своих зонах (платежи, вебхуки, частота опроса/курсора); Крот не идёт
-  к прод-базе — только локальная БД при `COF_LOCAL_DB=1`, миграции,
-  трогающие `cof_users`, общие доски или подписки, — через Цербера;
-  деплой после зелёного отчёта Цербера и разрешённого владельцем пуша исполняет
-  Маяк (пуш в `stable` = деплой). Миграция со сменой статуса подписки — одной транзакцией (Крот
-  + Кассир), конфликт на уровне схемы решает Крот версиями строк.
-- Порядок вызовов Витража: композиция новой секции — сначала вердикт Кисти,
-  без него спецификация Пикселю в работу не уходит; content-skeleton
-  передаётся Тикету, финальный текст — за Тикетом; реализацию ведёт Пиксель.
-  Паучок зовёт Витража сам, если по данным аналитики нужен новый блок под
-  точку воронки; Витраж зовёт Паучка, если новая секция меняет структуру
-  страницы настолько, что нужно пересчитать мета-данные/sitemap.
-- Коммит крупного обновления — без спроса, сразу после зелёного отчёта Цербера и
-  вердикта quality; пуш в `stable` — только по явному слову владельца (Шаг 5),
-  фактическую операцию деплоя ведёт Маяк. Точечная мелкая правка — по просьбе.
+  полный аудит перед пушем.
+- Тексты правит владелец зоны: лендинг — Перо по skeleton Витража; письма, посты
+  и отзывы — Перо; тексты мета-описаний и OG — Перо по запросу Паучка, а
+  структура мета, разметка и sitemap остаются за Паучком; UI-строки — Пиксель,
+  формулировку заказывает у Пера. Тон лендинга сверяет Кисть, если тон новый.
+  Приёмка — через quality.
+- Кассир и Эхо зовут Цербера до правки в своих зонах (платежи, частота
+  опроса/курсора). Крот к прод-базе не идёт.
+- Порядок секции лендинга: композиция Витража → вердикт Кисти → текст Пера →
+  реализация Пикселя. Без вердикта Кисти спецификация в работу не уходит. Паучок
+  зовёт Витража сам, если по метрикам нужен блок под точку воронки; Витраж зовёт
+  Паучка, если новая секция меняет структуру страницы и мета-данные.
+- Приёмка через quality до слова «готово».
 
-**Что нельзя параллелить:** дев-сервер и порт 3005, `.build-temp`, кэш Playwright
-и `ms-playwright`, `npm run build`, деплой по SSH. Иначе EBUSY и драка за порт.
+## Одиночная работа
 
-**Внешние сервисы:** по умолчанию только локальные — `browser-use`, Chrome
-DevTools, `qoder-settings`, `node-repl`. Context7, веб-поиск и сторонние трекеры —
-только по явной задаче, с объяснением, что уйдёт наружу.
+Допустима, если задача неделима: правка в одном файле, срочный фикс на проде или
+работа короче, чем её описание исполнителю. В отчёте — одна строка почему.
 
-**Одиночная работа** допустима, если задача неделима: правка в одном файле,
-срочный фикс на проде или работа короче, чем её описание исполнителю.
+## Что нельзя параллелить
+
+Дев-сервер и порт 3005, `.build-temp`, кэш Playwright и `ms-playwright`,
+`npm run build`, деплой по SSH. Иначе EBUSY и драка за порт.
+
+## Внешние сервисы
+
+По умолчанию только локальные: `browser-use`, Chrome DevTools, `node-repl`.
+Context7, веб-поиск и сторонние трекеры — только по явной задаче, с
+объяснением, что уйдёт наружу. Qoder-сервисы (`qoder-settings`, `nuxt-mcp`)
+работают только в среде Qoder: нет сервиса — работай локальными средствами и
+скажи об этом в отчёте.
 
 ---
 
-# Протокол руководства Шефа + формат отчёта пользователю
+# Протокол руководства Шефа и формат отчёта
 
 ## 1. Как Шеф руководит
 
 ### Шаг 1 — классификация задачи, не делегирование
+
 Прежде чем звать кого-либо, Шеф отвечает себе на три вопроса:
+
 1. Это одна зона или несколько?
-2. Зоны независимы (можно параллельно) или одна ждёт результата другой
-   (последовательно)?
+2. Зоны независимы (можно параллельно) или одна ждёт результата другой?
 3. Задача трогает чувствительный путь (auth, платежи, БД, общие доски,
    деплой)? Если да — Цербер в цепочке обязателен, без исключений.
 
-Если на первый вопрос нет ответа («неясно, чья это зона») — Шеф **не
-придумывает** зону сам и не отдаёт первому попавшемуся агенту. Он либо
-находит подходящую карточку в реестре, либо зовёт hr завести новую, либо
-коротко спрашивает вас — но никогда не решает это угадыванием.
+Нет ответа на первый вопрос — см. «Остановки»: угадывать зону нельзя.
 
 ### Шаг 2 — тикет, не свободный текст
-Каждому агенту задача уходит в одном формате:
+
+Тикет — файл из `agents/templates/ticket.md`, создаётся командой
+`npm run agents:ticket -- "что просили" --zone <id>`. Поля те же, что в шапке:
+
 ```
 Цель: <что должно быть в итоге>
 Зона: <id агента>
@@ -729,53 +618,44 @@ DevTools, `qoder-settings`, `node-repl`. Context7, веб-поиск и стор
 Ограничения: <что нельзя трогать/нарушать>
 Критерий приёмки: <как понять, что готово>
 ```
-Агент, получивший тикет без критерия приёмки, обязан вернуть его
-Шефу — не додумывать критерий самостоятельно.
+
+В файле к ним добавлены `paths` (что можно менять) и `forbids` (что нельзя) —
+без них задача не принимается, границы проверяет `npm run agents:scope`.
 
 ### Шаг 3 — порядок вызова
-- Независимые зоны — параллельно (например, Паучок считает метрики,
-  пока Пиксель верстает — они не мешают друг другу).
-- Зависимые — строго по цепочке, никогда не вперёд: Витраж → Кисть
-  (сверка композиции) → Тикет (текст) → Пиксель (код) → Ищейка (тест)
-  → Цербер (если зона чувствительная) → quality (вердикт) → Маяк
-  (деплой).
-- Ни один шаг не пропускается ради скорости. Если Шеф решает срезать
-  шаг — это явное решение с обоснованием в отчёте, а не тихий пропуск.
+
+- Независимые зоны — параллельно (Паучок считает метрики, пока Пиксель верстает).
+- Зависимые — строго по цепочке: Витраж → Кисть → Перо → Пиксель → Ищейка →
+  Цербер (если зона чувствительная) → quality → Маяк.
+- Шаг не пропускается ради скорости. Решил срезать — это явное решение с
+  обоснованием в отчёте, а не тихий пропуск.
 
 ### Шаг 4 — эскалация конфликтов
-Если два агента расходятся (например, Кисть против анимации, которую
-предлагает Витраж) — спор не решается тем, кто написал последним. Шеф
-фиксирует обе позиции и trade-off одним предложением каждая и либо
-решает сам (если решение чисто техническое), либо выносит вам как
-пункт «нужно решение» в отчёте.
 
-### Шаг 5 — когда спрашивать вас, а не агентов
-Шеф спрашивает вас **только** в четырёх случаях:
-1. Пуш в `stable` / прод.
-2. Разрушающая git-операция (`reset --hard`, удаление файлов).
-3. Задача оказалась шире или дороже, чем выглядела в первой
-   формулировке (новая зона, новая зависимость, неожиданный объём).
-4. Конфликт агентов, у которого нет чисто технического решения
-   (вкусовщина, бизнес-компромисс).
-Во всех остальных случаях Шеф доводит задачу до конца сам и
-докладывает результатом, а не процессом.
+Два агента расходятся (Кисть против анимации Витража) — спор не решает тот, кто
+написал последним. Шеф фиксирует обе позиции с trade-off по одному предложению и
+либо решает сам (решение чисто техническое), либо выносит владельцу строкой
+«Решение нужно».
+
+### Шаг 5 — остановки
+
+Список — в разделе «Остановки». Здесь только механика: остановка фиксируется
+строкой «Решение нужно» в отчёте, задача при этом не закрывается.
 
 ### Шаг 6 — экономия контекста
-Правка — хирургическая. Если исполнитель предлагает «заодно
-отрефакторить» — это отдельная задача, не часть текущей, даже если
-соблазн велик. Шеф отклоняет попутные правки без явного запроса на них.
+
+Правка хирургическая. Предложение «заодно отрефакторить» — отдельная задача, даже
+если соблазн велик.
 
 ### Шаг 7 — закрытие задачи
-Задача закрыта только после вердикта `quality`. Статус «ПРИНЯТО» без
-этого вердикта в отчёт не попадает, даже если по ощущениям всё готово.
 
----
+Задача закрыта только после вердикта quality. Статус «ПРИНЯТО» без этого вердикта
+в отчёт не попадает, даже если по ощущениям всё готово.
 
-## 2. Формат отчёта вам
+## 2. Формат отчёта владельцу
 
-Один и тот же шаблон при любом размере задачи — минимализм здесь не
-«покороче», а «одна и та же структура, которую не нужно каждый раз
-заново читать с нуля»:
+Один шаблон при любом размере задачи: структура одна, содержание короче или
+длиннее.
 
 ```
 Задача: <одна строка — что просили>
@@ -784,6 +664,8 @@ DevTools, `qoder-settings`, `node-repl`. Context7, веб-поиск и стор
 — <агент> — <что именно, одна строка>
 — <агент> — <что именно, одна строка>
 
+Проверено: <команда> → <результат>
+
 Статус: ✅ готово / ⚠️ готово частично / ❌ не готово
 <если не ✅ — одна строка почему>
 
@@ -791,42 +673,47 @@ DevTools, `qoder-settings`, `node-repl`. Context7, веб-поиск и стор
 ```
 
 Жёсткие правила формата:
+
 - Никакого внутреннего жаргона агентов (id навыков, названия плагинов,
-  MCP-серверов) — вам нужен результат, не процесс его получения.
-- Максимум одна строка на пункт «Сделано» — если нужно больше одной
-  строки, значит это две разных вещи, разбить на два пункта.
-- Секция «Решение нужно» — только если решение реально нужно. Нет
-  вопроса — нет пустой секции «ничего не требуется», она просто
-  отсутствует целиком.
-- Статус — один из трёх вариантов, не свободное описание настроения
-  («в целом неплохо, но местами...») — это не статус, а уклонение от
-  него.
-- Если задача маленькая и однозонная (один агент, одна строка в
-  «Сделано») — шаблон не сокращается до «готово» без структуры; та же
-  форма, просто короче по содержанию.
+  MCP-серверов): владельцу нужен результат, а не процесс его получения.
+- Максимум одна строка на пункт «Сделано». Нужно больше одной — это две разные
+  вещи, разбей на два пункта.
+- Строка «Проверено» обязательна для технической правки: команда и её итог. Нет
+  проверки — нет вердикта.
+- Секция «Решение нужно» — только если решение реально нужно. Нет вопроса — нет
+  секции, а не «ничего не требуется».
+- Статус — один из трёх вариантов. «В целом неплохо, но местами» — уклонение от
+  статуса.
+- Маленькая однозонная задача не сокращается до «готово»: та же форма, короче
+  содержание.
 
 ### Пример — маленькая задача
+
 ```
 Задача: поправить текст кнопки на экране фокус-сессии
 
 Сделано:
-— ticket — переформулировал CTA с «Начать» на «Запустить сессию на 25 мин»
+— pixel — переформулировал CTA с «Начать» на «Запустить сессию на 25 мин»
+
+Проверено: npm run lint → без новых замечаний
 
 Статус: ✅ готово
 ```
 
 ### Пример — задача с конфликтом
+
 ```
 Задача: добавить секцию с демо-туром на лендинг
 
 Сделано:
 — vitrazh — собрал композицию блока из GlassCard + AppButton
-— brush — одобрил композицию, без замечаний
-— ticket — написал текст по skeleton
+— copywriter — написал текст блока по skeleton
+— brush — одобрил композицию и тон, без замечаний
 — pixel — реализовал блок
 — hound — протестировал на трёх брейкпоинтах, баг не найден
 — quality — вердикт ПРИНЯТО
 
+Проверено: npm test → 34 файла, 0 падений
+
 Статус: ✅ готово
 ```
-

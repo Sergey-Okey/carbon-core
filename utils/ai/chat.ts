@@ -8,9 +8,13 @@ export function stripPublicFallbackNotice(message: string) {
 }
 
 export function userFacingAiError(status = 0) {
-  if (status === 429) return 'Слишком много запросов подряд. Подождите минуту и попробуйте снова.'
-  if (status === 400) return 'Напишите чуть подробнее — хотя бы пару слов.'
-  return 'Не получилось ответить. Попробуйте ещё раз.'
+  // Окно лимита — факт из server/api/ai/act.post.ts: enforceRateLimit(event,
+  // 'ai-act', 20, 15 * 60 * 1000) → 20 за 15 минут, поэтому цифра честная.
+  // Слово «подряд» убрано: лимит — окно в 15 минут, а не серия подряд.
+  if (status === 429) return 'Слишком много запросов. Подожди 15 минут.'
+  // Порог реальный: canSubmit требует trim().length > 1, а не «пару слов».
+  if (status === 400) return 'Напиши чуть подробнее.'
+  return 'Не вышло ответить.'
 }
 
 export function linksFromApplyResults(results: AiApplyResult[]): AiEntityRef[] {

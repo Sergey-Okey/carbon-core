@@ -272,6 +272,32 @@ test('banner offers decline/accept buttons and a /privacy link', async () => {
   assert.match(banner, /to="\/privacy"/)
 })
 
+// Диктовка владельца дословная; переносы строк в шаблоне допускаются,
+// поэтому фразы матчатся через \s+. Оба текста (полный и мобильный)
+// обязаны нести все три предложения — проверено счётчиками ниже.
+test('banner repeats the dictated cookie wording in both forms', async () => {
+  const banner = await read('components/base/AnalyticsConsent.vue')
+
+  assert.match(
+    banner,
+    /Этот сайт использует cookie-файлы\s+для обеспечения работы базовых функций\s+и анализа трафика\./,
+  )
+  assert.match(
+    banner,
+    /Аналитические данные собираются только с вашего согласия\./,
+  )
+
+  const openers = banner.match(/Этот сайт использует cookie-файлы/g) ?? []
+  assert.equal(openers.length, 2, 'диктовка должна стоять в полной и мобильной форме')
+
+  const consents = banner.match(/Аналитические данные собираются только с вашего согласия/g) ?? []
+  assert.equal(consents.length, 2, 'второе предложение не должно теряться на мобильном')
+
+  // Якорь: полное имя страницы на десктопе, сознательное сокращение на мобильном.
+  assert.match(banner, /<NuxtLink class="consent__link" to="\/privacy">Политике конфиденциальности<\/NuxtLink>/)
+  assert.match(banner, /<NuxtLink class="consent__link" to="\/privacy">Политике<\/NuxtLink>/)
+})
+
 test('banner exposes a named region and a live region', async () => {
   const banner = await read('components/base/AnalyticsConsent.vue')
 
@@ -534,4 +560,50 @@ test('consent panel caps at 560px for both placements', async () => {
     banner.indexOf('.consent__panel')
   )
   assert.doesNotMatch(landingBlock, /consent-max-width/, 'landing не должен переопределять ширину')
+})
+
+// ── 11. Нижняя граница стеклянной подложки ──────────────────────────────────
+
+// Замер composited-фоном (scripts/tmp-consent-qa-v3.mjs, 4 вьюпорта × 2 темы
+// × 2 размещения): уровень навбара 62%/55% + brightness(0.72) давал
+// 2,2–3,3:1 для основного текста — нечитаемо над доской-шейдером. Подложка
+// 80% светлая / 85% тёмная + brightness(0.5) держит ≥4,5:1 во всех
+// комбинациях. Понижать процент заливки нельзя — это регресс контраста.
+test('glass fill keeps the measured 4.5:1 contrast floor in both themes', async () => {
+  const banner = await read('components/base/AnalyticsConsent.vue')
+
+  const fills = [...banner.matchAll(/background:\s*color-mix\(in srgb,\s*var\(--color-bg\)\s+(\d+)%,\s*transparent\)/g)]
+  assert.equal(fills.length, 2, 'заливка: базовая (светлая) и тёмная темы')
+  const [light, dark] = fills.map((m) => Number.parseInt(m[1], 10))
+  assert.ok(light >= 80, `светлая заливка ${light}% не ниже измеренного пола 80%`)
+  assert.ok(dark >= 85, `тёмная заливка ${dark}% не ниже измеренного пола 85%`)
+  assert.ok(dark > light, 'тёмная тема гасит backdrop brightness — заливка не меньше светлой')
+
+  // brightness(0.5) обязана остаться: без неё тёмный текст над светлыми
+  // ячейками шейдера проваливается под 4,5:1.
+  assert.match(
+    banner,
+    /--consent-glass-filter:\s*var\(--glass-filter\)\s+brightness\(0\.[0-5]\)/,
+    'тёмная тема: filter с brightness не светлее 0.5'
+  )
+  // Фallback без backdrop-filter обязан оставаться непрозрачным токеном.
+  assert.match(banner, /@supports not \([\s\S]{0,120}?\{\s*background:\s*var\(--glass-surface-strong\)/)
+})
+
+// Диктовка втрое длиннее прежней: при мобильном space-4-отступе полоса
+// вырастает до 195 px и перекрывает зону касания шевронов в пине #flow
+// (e2e onboarding.spec.ts: 9/9 elementFromPoint). Вертикаль поджата
+// токенами space-2/space-1 — регресс к space-4/panel-gap ломает e2e-гейт.
+test('mobile strip compresses vertical rhythm with tokens, not px', async () => {
+  const banner = await read('components/base/AnalyticsConsent.vue')
+
+  const panel = banner.slice(
+    indexOfOrFail(banner, '.consent__panel {', 'panel style block'),
+    indexOfOrFail(banner, '.consent__copy {', 'copy block')
+  )
+  const mobile = panel.slice(indexOfOrFail(panel, '@include mobile {', 'mobile block'))
+  assert.match(mobile, /padding:\s*var\(--space-2\)/, 'мобильный отступ плашки — токен space-2')
+  assert.match(mobile, /gap:\s*var\(--space-1\)/, 'мобильный зазор copy↔actions — токен space-1')
+  assert.doesNotMatch(mobile, /padding:\s*\d+px/, 'никакого px-хардкода отступов на мобильном')
+  assert.doesNotMatch(mobile, /gap:\s*\d+px/, 'никакого px-хардкода зазоров на мобильном')
 })

@@ -59,7 +59,7 @@
     </Transition>
 
     <Handle v-for="port in nodeHandles" :id="port.id" :key="port.id" type="source"
-      :position="port.position" :style="port.style" :connectable="true" :connectable-start="true" :connectable-end="true"
+      :position="port.position" :connectable="true" :connectable-start="true" :connectable-end="true"
       class="handle nodrag nopan" :class="`handle-${port.side}`" />
   </GlassCard>
 </template>
@@ -69,7 +69,7 @@ import { Handle, Position } from '@vue-flow/core'
 import { ChevronDown, PenSquare } from 'lucide-vue-next'
 import type { BranchNodeData } from '~/types/branch.types'
 import { boardIconComponent, boardIconWeight } from '~/utils/boardIcons'
-import { portHandleId, portSlotIndices, portSlotStyle, type HandleSide } from '~/utils/boardPorts'
+import { portHandleId, type HandleSide } from '~/utils/boardPorts'
 import { isArchivedTask } from '~/utils/taskArchive'
 
 const props = defineProps<{
@@ -121,18 +121,15 @@ const nodePorts: { side: HandleSide; position: Position }[] = [
   { side: 'bottom', position: Position.Bottom },
 ]
 
-// Разводка портов: на стороне ровно столько хендлов, сколько на неё опирается
-// рёбер (счётчик приходит в data.portSlots из автолейаута). Слот 0 — центр
-// стороны, поэтому id из сохранённых и shared-досок резолвятся без миграции.
+// Одна сторона = одна точка подключения: на каждой стороне ровно один
+// центральный хендл. Разводка портов слотами убрана; legacy-id со слотом
+// (`source-top-s3-…`) приводится к центру при загрузке доски в сторе.
 const nodeHandles = computed(() =>
-  nodePorts.flatMap((port) =>
-    portSlotIndices(props.data.portSlots?.[port.side]).map((slot) => ({
-      id: portHandleId(props.data.branchId, port.side, slot),
-      side: port.side,
-      position: port.position,
-      style: portSlotStyle(slot),
-    }))
-  )
+  nodePorts.map((port) => ({
+    id: portHandleId(props.data.branchId, port.side),
+    side: port.side,
+    position: port.position,
+  }))
 )
 
 const iconComponent = computed(() => {

@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  PORT_SLOT_OFFSETS,
-  collectPortSlotCounts,
+  centralizePortHandle,
   parsePortHandle,
+  portHandleId,
 } from '../utils/boardPorts.ts'
 import { useAutoLayout } from '../composables/useAutoLayout.ts'
 
@@ -365,11 +365,11 @@ test('edge ports follow real rectangles, not one uniform flow side', () => {
   const forward = synced.find((e) => e.source === 'a' && e.target === 'b')
   assert.equal(parsePortHandle(forward.sourceHandle).side, 'right')
   assert.equal(parsePortHandle(forward.targetHandle).side, 'left')
-  // На правой стороне a висят оба ребра; их концы лежат на разных высотах, поэтому
-  // точки крепления обязаны разойтись по слотам, а не столкнуть две линии в одну.
-  assert.equal(parsePortHandle(back.targetHandle).slot, 0)
-  assert.notEqual(parsePortHandle(forward.sourceHandle).slot, 0)
-  assert.notEqual(forward.sourceHandle, back.targetHandle)
+  // На правой стороне a висят оба ребра. «Одна сторона = одна точка»: они
+  // входят в один центральный хендл, веера больше нет.
+  assert.equal(parsePortHandle(back.targetHandle).side, 'right')
+  assert.equal(forward.sourceHandle, back.targetHandle)
+  assert.doesNotMatch(forward.sourceHandle, /-s\d+-/)
 })
 
 // --- Дыра покрытия «rowLimit от boardWidth» ---------------------------------
@@ -578,7 +578,7 @@ test('V2 дерево сверху вниз: ранги монотонны по 
   assert.equal(rows.size, 3, `ранги слились в ${rows.size} горизонтал(ей)`)
 })
 
-test('веер хендлов: кратные рёбра одной стороны не входят в одну точку', () => {
+test('одна сторона = одна точка: кратные рёбра входят в центральный хендл', () => {
   const nodes = [
     branchNode('hub', 0),
     milestoneNode('t1', 'hub', 0),
@@ -587,42 +587,88 @@ test('веер хендлов: кратные рёбра одной сторон
   ]
   const edges = [edge('hub', 't1'), edge('hub', 't2'), edge('hub', 't3')]
 
-  const { nodes: laid, edges: synced } = applyNetworkLayout(nodes, edges, 'LR', layoutOpts)
-  const byId = Object.fromEntries(laid.map((node) => [node.id, node]))
+  const { edges: synced } = applyNetworkLayout(nodes, edges, 'LR', layoutOpts)
 
-  const handles = synced.map((item) => item.sourceHandle)
-  assert.equal(new Set(handles).size, 3, `хендлы легли в одну точку: ${handles.join(', ')}`)
+  // Все три выхода hub — в одну центральную точку его стороны; слот-сегмента нет.
+  const handles = new Set(synced.map((item) => item.sourceHandle))
+  assert.equal(handles.size, 1, `веер вернулся: ${[...handles].join(', ')}`)
+  const [hubHandle] = handles
+  assert.equal(portHandleId('hub', parsePortHandle(hubHandle).side), hubHandle)
 
-  // Порядок точек вдоль стороны = порядок противоположных концов; дерево не ломается.
-  const ordered = synced
-    .map((item) => ({
-      y: byId[item.target].position.y,
-      slot: parsePortHandle(item.sourceHandle).slot,
-    }))
-    .sort((first, second) => first.y - second.y)
-  const offsets = ordered.map((item) => PORT_SLOT_OFFSETS[item.slot])
-  for (let index = 1; index < offsets.length; index++) {
-    assert.ok(
-      offsets[index] > offsets[index - 1],
-      `порядок слотов не совпадает с порядком целей: ${offsets.join(',')}`
+  for (const item of synced) {
+    assert.doesNotMatch(item.sourceHandle, /-s\d+-/)
+    assert.doesNotMatch(item.targetHandle, /-s\d+-/)
+    // Формат центрального id: source-{side}-{nodeId} на обоих концах.
+    assert.equal(
+      item.sourceHandle,
+      portHandleId(item.source, parsePortHandle(item.sourceHandle).side)
+    )
+    assert.equal(
+      item.targetHandle,
+      portHandleId(item.target, parsePortHandle(item.targetHandle).side)
     )
   }
-
-  // Компонент узла обязан отрисовать ровно столько хендлов, сколько занято.
-  const counts = collectPortSlotCounts(synced)
-  assert.equal(counts.get('hub').right, 3)
-  assert.equal(counts.get('t1').left, 1)
 })
 
-test('старые id хендлов без слота резолвятся в центр стороны', () => {
-  // Persisted/shared доски хранят `source-right-{id}` — без `-s…`. Слот 0 = центр,
-  // битый/чужой id обязан молча вернуться в null, а не упасть в консоли.
-  assert.deepEqual(parsePortHandle('source-right-8f3a12-1'), { side: 'right', slot: 0 })
-  assert.deepEqual(parsePortHandle('source-right-s2-8f3a12-1'), { side: 'right', slot: 2 })
-  assert.deepEqual(parsePortHandle('source-left-s0-root'), { side: 'left', slot: 0 })
+test('legacy id хенддлов резолвятся по стороне и централизуются', () => {
+  // Persisted/shared доски хранят и веерный формат `source-top-s3-{id}`, и
+  // центральный `source-right-{id}`. Парсер отдаёт только сторону, слота нет.
+  assert.deepEqual(parsePortHandle('source-right-8f3a12-1'), { side: 'right' })
+  assert.deepEqual(parsePortHandle('source-right-s2-8f3a12-1'), { side: 'right' })
+  assert.deepEqual(parsePortHandle('source-left-s0-root'), { side: 'left' })
   assert.equal(parsePortHandle('target'), null)
   assert.equal(parsePortHandle(''), null)
   assert.equal(parsePortHandle(null), null)
-  // Значение за пределами лестницы не уводит хендл за край карточки.
-  assert.equal(parsePortHandle('source-top-s99-root').slot, PORT_SLOT_OFFSETS.length - 1)
+
+  // centralizePortHandle — то, на чём держится нормализация стора: legacy id
+  // становится центральным id того же узла, цифровые сегменты id не съедаются.
+  assert.equal(centralizePortHandle('source-top-s3-8f3a12-1'), 'source-top-8f3a12-1')
+  assert.equal(centralizePortHandle('source-left-s0-root'), 'source-left-root')
+  assert.equal(centralizePortHandle('source-top-s99-root'), 'source-top-root')
+  // Уже центральные и чужие id не трогаются.
+  assert.equal(centralizePortHandle('source-bottom-root'), 'source-bottom-root')
+  assert.equal(centralizePortHandle('target-left-root'), 'target-left-root')
+  assert.equal(centralizePortHandle(null), null)
+  assert.equal(centralizePortHandle(undefined), undefined)
+})
+
+test('регрессия: доска с сохранённым веером после нормализации без слот-id', () => {
+  // Старые сохранения/сервер приходят с хендлами вида source-{side}-s{n}-{id}.
+  // Сторона из них резолвится, а точка строится центральная — ни на одном конце
+  // не должно остаться сегмента `-s<число>-` (тот же путь из utils, по которому
+  // идёт normalizeEdgePorts в stores/branches.store.ts при загрузке доски).
+  const nodes = [
+    branchNode('root', 0),
+    milestoneNode('m1', 'root', 0),
+    milestoneNode('m2', 'root', 100),
+  ]
+  const legacyEdges = [
+    {
+      id: 'e1',
+      source: 'root',
+      target: 'm1',
+      sourceHandle: 'source-right-s1-root',
+      targetHandle: 'source-left-s2-m1',
+    },
+    {
+      id: 'e2',
+      source: 'root',
+      target: 'm2',
+      sourceHandle: 'source-right-s3-root',
+      targetHandle: 'source-left-s0-m2',
+    },
+  ]
+
+  const { edges: synced } = applyNetworkLayout(nodes, legacyEdges, 'LR', layoutOpts)
+  for (const item of synced) {
+    assert.doesNotMatch(item.sourceHandle, /-s\d+-/)
+    assert.doesNotMatch(item.targetHandle, /-s\d+-/)
+  }
+
+  // Централизация по стороне без перерасчёта позиций: legacy id схлопывается
+  // в центральный id того же узла.
+  for (const item of legacyEdges) {
+    assert.equal(centralizePortHandle(item.sourceHandle), portHandleId(item.source, 'right'))
+    assert.equal(centralizePortHandle(item.targetHandle), portHandleId(item.target, 'left'))
+  }
 })
