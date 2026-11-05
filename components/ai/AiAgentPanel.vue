@@ -11,12 +11,21 @@
     </Transition>
 
     <Transition name="agent-widget" appear>
-      
+      <!--
+        Порядок DOM = порядок фокуса: композер → чипы → тред → вкладки чатов →
+        кнопки шапки → закрытие. Визуальный порядок (шапка сверху, композер
+        снизу) задаёт flex order в стилях блоков.
+      -->
       <form
         v-if="isSurfaceActive"
         ref="shellRef"
         class="agent-shell"
-        :class="{ 'is-anchored': isAnchored, 'is-resizing': isResizing, 'is-busy': typing || pending }"
+        :class="{
+          'is-anchored': isAnchored,
+          'is-resizing': isResizing,
+          'is-swiping': isSwiping,
+          'is-busy': typing || pending,
+        }"
         :style="shellStyle"
         role="dialog"
         aria-modal="true"
@@ -25,7 +34,6 @@
         @click.stop
         @keydown="handleShellKeydown"
       >
-        <span class="agent-sheen" aria-hidden="true" />
         <!-- Ресайз — полоска по центру верхней кромки: тянем вверх/вниз = высота,
         влево/вправо = ширина, угол панели остаётся просто дугой. type="button"
         обязателен — shell это <form>. Двумерному сепаратору не соответствует ни одна
@@ -41,7 +49,7 @@
           :aria-valuenow="Math.round(panelExtent.w)"
           :aria-valuemin="Math.round(resizeBounds.minW)"
           :aria-valuemax="Math.round(resizeBounds.maxW)"
-          :aria-valuetext="`Ширина ${Math.round(panelExtent.w)}, высота ${Math.round(panelExtent.h)} пикселей`"
+          :aria-valuetext="`Ширина ${Math.round(panelExtent.w)}, высота ${Math.round(panelExtent.h)}`"
           @pointerdown="onResizeStart"
           @pointermove="onResizeMove"
           @pointerup="onResizeEnd"
@@ -51,19 +59,88 @@
         >
           <span class="agent-resize__bar" aria-hidden="true" />
         </button>
-        <header class="agent-head">
+
+        <AgentComposer
+          ref="composerRef"
+          v-model="request"
+          :placeholder="composerPlaceholder"
+          :busy="pending || typing"
+          @submit="submit"
+        />
+
+        <!-- Быстрые действия над композером: ряд в одном месте всегда.
+        В режиме чтения чипов два — правку панель не обещает. -->
+        <div class="agent-actions" role="group" aria-label="Быстрые действия">
+          <button
+            v-for="hint in suggestions"
+            :key="hint"
+            type="button"
+            class="agent-chip"
+            :disabled="pending || typing"
+            @click="submitHint(hint)"
+          >
+            {{ hint }}
+          </button>
+        </div>
+
+        <AgentThread
+          :rows="threadRows"
+          :show-empty="showEmpty"
+          :live-request="liveRequest"
+          :typing="typing"
+          :waiting-note="waitingNote"
+          :live-error="liveError"
+          :can-retry="Boolean(lastFailed)"
+          :busy="pending || typing"
+          @option="askOption"
+          @open-link="openLink"
+          @retry="retry"
+        />
+
+        <!-- Переключатель чатов: без aria-controls и стрелочной навигации полный
+        tablist был бы ловушкой, поэтому честная группа с aria-current.
+        Ряд нужен, только когда выбирать из двух и более. -->
+        <AgentChats
+          v-if="chats.length > 1"
+          :chats="chats"
+          :active-id="activeChatId"
+          :disabled="pending || typing"
+          @select="onSelectChat"
+        />
+
+        <header
+          class="agent-head"
+          @pointerdown="onSheetDragStart"
+          @pointermove="onSheetDragMove"
+          @pointerup="onSheetDragEnd"
+          @pointercancel="onSheetDragEnd"
+          @click="onSheetHeadClick"
+        >
           <div class="agent-handle" aria-hidden="true" />
-          <span class="agent-mark" aria-hidden="true"><Sparkles :size="17" /></span>
           <div class="panel-head-text">
             <h3>Агент</h3>
-            <p class="panel-head-note"><span class="panel-head-dot" aria-hidden="true" />{{ statusNote }}</p>
+            <!-- Единственное место статуса: строка состояния + строка контекста
+            доски (маркер, имя, плашка «только чтение»). -->
+            <p class="panel-head-note">
+              <span v-if="typing || pending" class="panel-head-dot" aria-hidden="true" />{{ statusNote }}
+            </p>
+            <div
+              class="panel-head-board"
+              role="group"
+              aria-label="Текущая доска"
+              :style="{ '--board-mark': boardMark }"
+            >
+              <span class="panel-head-board__dot" aria-hidden="true" />
+              <span class="panel-head-board__name">{{ activeBoardName }}</span>
+              <span v-if="!boardWritable" class="panel-head-board__mode">только чтение</span>
+            </div>
           </div>
           <div class="agent-head-actions">
             <AppButton
               type="button"
               variant="ghost"
               icon-only
-              aria-label="Начать новый чат"
+              aria-label="Новый чат"
               :disabled="pending || typing"
               @click="onNewChat"
             >
@@ -80,209 +157,16 @@
             </AppButton>
           </div>
         </header>
-
-        <div class="agent-panel">
-      <div class="agent-status" role="group" aria-label="Текущая доска">
-        <span class="agent-status__mark" :style="{ '--board-mark': boardMark }" aria-hidden="true" />
-        <span class="agent-status__board">
-          <GitBranch :size="13" aria-hidden="true" />
-          <span>{{ activeBoardName }}</span>
-        </span>
-        <span class="agent-status__mode" :class="{ 'is-readonly': !boardWritable }">
-          <Check v-if="boardWritable" :size="12" aria-hidden="true" />
-          {{ boardWritable ? 'можно менять' : 'только чтение' }}
-        </span>
-      </div>
-      <!-- Переключатель чатов: без aria-controls и стрелочной навигации полный
-      tablist был бы ловушкой, поэтому честная группа с aria-current. -->
-      <div v-if="chats.length > 1 || memory.length" class="agent-chats" role="group" aria-label="Список чатов">
-        <button
-          v-for="chat in chats"
-          :key="chat.id"
-          type="button"
-          class="agent-chat-tab"
-          :aria-current="chat.id === activeChatId ? 'true' : undefined"
-          :class="{ active: chat.id === activeChatId }"
-          :disabled="pending || typing"
-          @click="onSelectChat(chat.id)"
-        >
-          <span class="agent-chat-tab__title">{{ chat.title }}</span>
-        </button>
-      </div>
-
-      <div ref="threadRef" class="agent-thread" role="log" aria-live="polite" aria-relevant="additions">
-        <!-- Компактная шапка треда вместо большого героя: заголовок и одна строка. -->
-        <div v-if="showEmpty" class="agent-empty">
-          <div class="agent-empty__head">
-            <h4>Опиши цель — соберу доску</h4>
-            <p>Ветки, этапы, задачи, привычки — на доске, ссылки на них — в переписке</p>
-          </div>
-        </div>
-
-        <div
-          v-for="row in visibleThread"
-          :key="row.id"
-          class="agent-row"
-          :class="row.role"
-        >
-          <div class="agent-bubble" :class="{ failed: row.failed }" :aria-busy="isStreaming(row.id) ? true : undefined">
-            <p v-if="visibleText(row)" class="agent-text">{{ visibleText(row) }}</p>
-
-            <!-- Уточняющий вопрос: текст вопроса + 1–3 настоящие кнопки-варианта.
-            Выбор отправляется сразу, без подтверждения. -->
-            <template v-if="!isStreaming(row.id)">
-              <template v-if="row.question">
-                <p :id="`agent-question-${row.id}`" class="agent-question">Уточню: {{ row.question }}</p>
-                <div class="agent-options" role="group" :aria-labelledby="`agent-question-${row.id}`">
-                  <button
-                    v-for="option in row.options"
-                    :key="option"
-                    type="button"
-                    class="agent-option"
-                    :disabled="pending || typing"
-                    @click="askOption(option)"
-                  >
-                    {{ option }}
-                  </button>
-                </div>
-              </template>
-
-              <!-- Строка-результат после применения правок: сводная линия
-              «Готово: N объектов …», цифры — dot-matrix, сверх неё ничего. -->
-              <div v-else-if="row.result" class="agent-result">
-                <p v-if="!row.result.edited" class="agent-result__none">Доску не менял — только ответ</p>
-                <template v-else>
-                  <p class="agent-result__line">
-                    <span class="agent-result__lead">Готово:</span>
-                    <span v-for="(part, index) in row.result.parts" :key="part.key" class="agent-result__part">
-                      <AppDotNumber
-                        class="agent-result__digits"
-                        :value="String(part.count)"
-                        :label="`${part.count} ${part.word}`"
-                      />
-                      <span class="agent-result__unit">{{ part.word }}</span>
-                      <span v-if="index < row.result.parts.length - 1" class="agent-result__sep" aria-hidden="true">,</span>
-                    </span>
-                    <span v-if="!row.result.parts.length" class="agent-result__unit">изменения применены</span>
-                  </p>
-                  <p class="agent-result__meta">{{ row.result.withLinks ? '— на доске, ссылки ниже' : '— на доске' }}</p>
-                </template>
-              </div>
-
-              <div v-if="row.links?.length" class="agent-links">
-                <button
-                  v-for="link in row.links"
-                  :key="`${link.kind}-${link.id}`"
-                  type="button"
-                  class="agent-link"
-                  :aria-label="linkAria(link)"
-                  @click="openLink(link)"
-                >
-                  <span class="agent-link-kind" aria-hidden="true">{{ kindLabel(link) }}</span>
-                  <span class="agent-link-name">{{ link.label }}</span>
-                </button>
-              </div>
-            </template>
-          </div>
-        </div>
-
-        <div v-if="liveRequest" class="agent-row user">
-          <div class="agent-bubble">
-            <p class="agent-text">{{ liveRequest }}</p>
-          </div>
-        </div>
-
-        <div v-if="typing" class="agent-row assistant">
-          <div class="agent-bubble is-waiting" role="status" aria-busy="true">
-            <span class="agent-waiting">
-              <span class="agent-typing" aria-hidden="true">
-                <i></i>
-                <i></i>
-                <i></i>
-              </span>
-              <span class="agent-waiting__note">{{ waitingNote }}</span>
-            </span>
-          </div>
-        </div>
-
-        <div v-if="liveError && !typing" class="agent-row assistant">
-          <div class="agent-bubble failed">
-            <p class="agent-text">{{ liveError }}</p>
-            <div v-if="lastFailed" class="agent-error-actions">
-              <AppButton type="button" variant="secondary" size="sm" @click="retry">Ещё раз</AppButton>
-            </div>
-          </div>
-        </div>
-
-        <!-- Инициативы: карточки-строки в треде, без модалки и без тоста.
-        Обычный контент внутри role="log" — новой live-зоны не появляется. -->
-        <div v-if="showInitiatives" class="agent-initiatives" role="group" aria-label="Инициативы агента">
-          <div v-for="item in initiatives" :key="item.id" class="agent-initiative">
-            <p class="agent-initiative__line">{{ item.line }}</p>
-            <p class="agent-initiative__meta">{{ item.meta }}</p>
-            <AppButton
-              type="button"
-              variant="secondary"
-              size="sm"
-              :disabled="pending || typing"
-              @click="submitHint(item.ask)"
-            >
-              {{ item.action }}
-            </AppButton>
-          </div>
-        </div>
-        </div>
-
-        <!-- Быстрые действия над композером и в пустом состоянии, и в переписке:
-        ряд в одном месте всегда, а не «появляется, когда уже не нужен». -->
-        <div class="agent-actions" role="group" aria-label="Быстрые действия">
-          <button
-            v-for="hint in suggestions"
-            :key="hint"
-            type="button"
-            class="agent-chip"
-            :disabled="pending || typing"
-            @click="submitHint(hint)"
-          >
-            {{ hint }}
-          </button>
-        </div>
-
-        <div class="agent-composer" :class="{ 'is-waiting': typing || pending }">
-          <textarea
-            ref="composerRef"
-            v-model="request"
-            class="agent-input"
-            rows="1"
-            maxlength="2000"
-            :placeholder="composerPlaceholder"
-            aria-label="Сообщение агенту"
-            @keydown.enter.exact.prevent="submit"
-            @input="resizeComposer"
-          />
-          <AppButton
-            type="submit"
-            variant="primary"
-            icon-only
-            :disabled="!canSubmit"
-            aria-label="Отправить"
-          >
-            <ArrowUp :size="18" />
-          </AppButton>
-        </div>
-        </div>
       </form>
     </Transition>
   </Teleport>
 </template>
 
 <script setup lang="ts">
-import { ArrowUp, Check, GitBranch, Plus, Sparkles, X } from 'lucide-vue-next'
+import { Plus, X } from 'lucide-vue-next'
 import type { AiEntityRef, AiMemoryEntry } from '~/types/ai.types'
-import type { Task } from '~/types/task.types'
 import { useAiAgent } from '~/composables/useAiAgent'
 import { linksFromQuotedTitles, stripPublicFallbackNotice } from '~/utils/ai/chat'
-import { getLocalDateKey } from '~/utils/analyticsMath'
 
 const emit = defineEmits<{
   (e: 'close'): void
@@ -304,8 +188,7 @@ const {
   selectChat,
 } = useAiAgent()
 const request = ref('')
-const composerRef = ref<HTMLTextAreaElement | null>(null)
-const threadRef = ref<HTMLElement | null>(null)
+const composerRef = ref<{ focus: () => void; resize: () => void } | null>(null)
 const shellRef = ref<HTMLElement | null>(null)
 
 const isSurfaceActive = ref(true)
@@ -323,12 +206,12 @@ let queuedStream: { id: string; text: string } | null = null
 
 const TYPING_MIN_MS = 700
 
-// Быстрые действия: три утверждённых чипа. В режиме чтения чип про привычку
-// убран — он обещает правку, которую панель не применит.
+// Быстрые действия: три утверждённых чипа. В режиме чтения — два вопроса:
+// чип про привычку обещает правку, которую панель не применит.
 const suggestions = computed(() =>
   boardWritable.value
     ? ['Что сделать сегодня?', 'Привычка читать 20 минут', 'Что на доске?']
-    : ['Что сделать сегодня?', 'Что на доске?']
+    : ['План на сегодня?', 'Что на доске?']
 )
 
 // Имена состояний — одни и те же в строке статуса и в пилюле ожидания.
@@ -338,33 +221,37 @@ const STATUS_APPLYING = 'Правит доску'
 const statusNote = computed(() => {
   if (status.value === 'applying') return STATUS_APPLYING
   if (status.value === 'thinking' || typing.value) return STATUS_THINKING
-  if (!boardWritable.value) return 'Доска на чтение'
+  if (liveError.value) return 'Не вышло'
+  if (!boardWritable.value) return 'Только читает'
   return 'Готов'
 })
 
 const waitingNote = computed(() => (status.value === 'applying' ? STATUS_APPLYING : STATUS_THINKING))
 
 const composerPlaceholder = computed(() =>
-  boardWritable.value ? 'Цель или вопрос…' : 'Только спросить…'
+  boardWritable.value ? 'Цель или вопрос…' : 'Спроси о доске…'
 )
+
+type ResultPart = { key: string; count: number; word: string }
+type RowResult = {
+  edited: boolean
+  total: number
+  totalWord: string
+  parts: ResultPart[]
+}
 
 type ChatRow = {
   id: string
   role: 'user' | 'assistant'
   text: string
   links?: AiEntityRef[]
-  failed?: boolean
-  result?: { edited: boolean; parts: Array<{ key: string; count: number; word: string }>; withLinks: boolean } | null
+  result?: RowResult | null
   question?: string
   options?: string[]
 }
 
 const showEmpty = computed(
   () => !memory.value.length && !liveRequest.value && !pending.value && !liveError.value
-)
-
-const canSubmit = computed(
-  () => request.value.trim().length > 1 && !pending.value && !typing.value
 )
 
 const activeBoardName = computed(() => branchesStore.getActiveBoard()?.name || 'Рабочее пространство')
@@ -383,31 +270,43 @@ function pluralRu(n: number, one: string, few: string, many: string) {
   return many
 }
 
-const KIND_ORDER = ['branch', 'milestone', 'task', 'tag', 'reward'] as const
+// Привычка — отдельный счётчик в карточке результата: для пользователя
+// это не «задача».
+const KIND_ORDER = ['branch', 'milestone', 'task', 'habit', 'tag', 'reward'] as const
 const KIND_WORDS: Record<string, [string, string, string]> = {
   branch: ['ветка', 'ветки', 'веток'],
   milestone: ['этап', 'этапа', 'этапов'],
   task: ['задача', 'задачи', 'задач'],
+  habit: ['привычка', 'привычки', 'привычек'],
   tag: ['тег', 'тега', 'тегов'],
   reward: ['награда', 'награды', 'наград'],
 }
 
-// Сводная строка результата считается по реальным ссылкам строки; если ссылок
-// нет, но правки применялись — честный fallback без выдуманных чисел.
-function resultOf(entry: AiMemoryEntry, links: AiEntityRef[]) {
+// Сводка результата считается по реальным ссылкам строки; если ссылок нет,
+// но правки применялись — честный fallback без выдуманных чисел.
+function resultOf(entry: AiMemoryEntry, links: AiEntityRef[]): RowResult {
   if (!entry.applied?.length) {
-    return { edited: false, parts: [] as Array<{ key: string; count: number; word: string }>, withLinks: links.length > 0 }
+    return { edited: false, total: 0, totalWord: '', parts: [] }
   }
   const counts = new Map<string, number>()
-  for (const link of links) counts.set(link.kind, (counts.get(link.kind) || 0) + 1)
-  const parts: Array<{ key: string; count: number; word: string }> = []
+  for (const link of links) {
+    const key = link.kind === 'task' && isHabitLink(link) ? 'habit' : link.kind
+    counts.set(key, (counts.get(key) || 0) + 1)
+  }
+  const parts: ResultPart[] = []
   for (const kind of KIND_ORDER) {
     const count = counts.get(kind)
     const forms = KIND_WORDS[kind]
     if (!count || !forms) continue
     parts.push({ key: kind, count, word: pluralRu(count, forms[0], forms[1], forms[2]) })
   }
-  return { edited: true, parts, withLinks: links.length > 0 }
+  const total = parts.reduce((sum, part) => sum + part.count, 0)
+  return {
+    edited: true,
+    total,
+    totalWord: pluralRu(total, 'объект', 'объекта', 'объектов'),
+    parts,
+  }
 }
 
 // Уточняющий вопрос распознаётся в UI по тексту ответа: предложение с «?» плюс
@@ -470,144 +369,23 @@ const visibleThread = computed(() =>
   thread.value.filter((row) => row.id !== heldRowId.value)
 )
 
-// ── Инициативы ───────────────────────────────────────────────────────────────
-// Все числа берутся из реального стора, выдуманных нет ни в одной строке.
-const DAY_MS = 86_400_000
-
-function daysSince(ts?: number) {
-  if (!ts) return 0
-  return Math.max(0, Math.floor((Date.now() - ts) / DAY_MS))
-}
-
-type Initiative = { id: string; line: string; meta: string; action: string; ask: string }
-
-const initiatives = computed<Initiative[]>(() => {
-  const list: Initiative[] = []
-  const now = new Date()
-  const todayKey = getLocalDateKey(now)
-  const tomorrowKey = getLocalDateKey(new Date(now.getTime() + DAY_MS))
-  const tasks = tasksStore.tasks
-  const taskById = new Map<string, Task>(tasks.map((task) => [task.id, task]))
-
-  // 1. Завтра дедлайн этапа: незакрытые задачи этапа с датой на завтра.
-  const due = (() => {
-    for (const branch of branchesStore.branches) {
-      for (const milestone of branch.milestones || []) {
-        if (milestone.status === 'completed' || milestone.achieved) continue
-        const count = (milestone.taskIds || []).filter((id) => {
-          const task = taskById.get(id)
-          return task ? !task.done && task.targetDate === tomorrowKey : false
-        }).length
-        if (count) return { milestone, count }
-      }
-    }
-    return null
-  })()
-  if (due) {
-    list.push({
-      id: `due-${due.milestone.id}`,
-      line: `Завтра дедлайн этапа ${due.milestone.name}. Осталось ${pluralRu(due.count, 'задача', 'задачи', 'задач')}.`,
-      meta: 'задачи этапа с датой на завтра',
-      action: 'Разобрать, что успеть',
-      ask: `Разбери этап «${due.milestone.name}»: что успеть к завтрашнему дню?`,
-    })
-  }
-
-  // 2. Привычка срывается: дни без отметки от последней отметки (или создания).
-  const lapsed = (() => {
-    for (const task of tasks) {
-      if (task.type !== 'HABIT') continue
-      const days = daysSince(task.lastCompletedAt ?? task.createdAt)
-      if (days >= 2) return { title: task.title, days }
-    }
-    return null
-  })()
-  if (lapsed) {
-    list.push({
-      id: `lapsed-${lapsed.title}`,
-      line: `${lapsed.title} срывается ${lapsed.days} ${pluralRu(lapsed.days, 'день', 'дня', 'дней')} подряд.`,
-      meta: 'считаем от последней отметки привычки',
-      action: 'Сделать проще',
-      ask: `Сделай проще привычку «${lapsed.title}»`,
-    })
-  }
-
-  // 3. Свободные слоты: слот = час с 9 до 22 без задачи на сегодня; модель
-  // открыто написана в мета-строке карточки.
-  const busyHours = new Set<number>()
-  for (const task of tasks) {
-    if (task.done || task.targetDate !== todayKey || !task.targetTime) continue
-    const hour = Number.parseInt(task.targetTime.slice(0, 2), 10)
-    if (Number.isFinite(hour)) busyHours.add(hour)
-  }
-  let free = 0
-  for (let hour = Math.max(now.getHours(), 9); hour <= 22; hour += 1) {
-    if (!busyHours.has(hour)) free += 1
-  }
-  const unscheduled = tasks.filter((task) => !task.done && !task.targetDate && task.type !== 'HABIT').length
-  if (free >= 3 && unscheduled > 0) {
-    list.push({
-      id: 'free-slots',
-      line: `Сегодня ${free} ${pluralRu(free, 'свободный слот', 'свободных слота', 'свободных слотов')}.`,
-      meta: 'слот — час с 9 до 22 без задачи',
-      action: 'Подобрать задачи',
-      ask: 'Подбери задачи на сегодняшние свободные слоты',
-    })
-  }
-
-  // 4. Этап стоит без движения: последний след задач этапа старше недели.
-  const stalled = (() => {
-    for (const branch of branchesStore.branches) {
-      for (const milestone of branch.milestones || []) {
-        if (milestone.status === 'completed' || milestone.achieved) continue
-        const items = (milestone.taskIds || [])
-          .map((id) => taskById.get(id))
-          .filter((task): task is Task => task !== undefined)
-        if (!items.length) continue
-        const lastTouch = items.reduce(
-          (acc, task) => Math.max(acc, task.updatedAt ?? task.completedAt ?? task.createdAt ?? 0),
-          0
-        )
-        const days = daysSince(lastTouch)
-        if (lastTouch && days >= 7) return { milestone, days }
-      }
-    }
-    return null
-  })()
-  if (stalled) {
-    list.push({
-      id: `stalled-${stalled.milestone.id}`,
-      line: `Этап ${stalled.milestone.name} стоит без движения ${stalled.days} ${pluralRu(stalled.days, 'день', 'дня', 'дней')}.`,
-      meta: 'считаем по последнему изменению задач этапа',
-      action: 'Разбить на шаги',
-      ask: `Разбей этап «${stalled.milestone.name}» на шаги`,
-    })
-  }
-
-  // 5. Пустой день: ни одной незакрытой задачи с датой на сегодня.
-  const todayCount = tasks.filter((task) => !task.done && task.targetDate === todayKey).length
-  if (!todayCount) {
-    list.push({
-      id: 'empty-day',
-      line: 'На сегодня задач нет ни одной.',
-      meta: 'нет незакрытых задач с датой на сегодня',
-      action: 'Собрать план на день',
-      ask: 'Собери план на сегодня',
-    })
-  }
-
-  return list.slice(0, 3)
-})
-
-// Инициативы не перекрывают живой диалог: прячутся, пока есть отправка,
-// ответ в полёте или ошибка.
-const showInitiatives = computed(
-  () =>
-    initiatives.value.length > 0 &&
-    !pending.value &&
-    !typing.value &&
-    !liveRequest.value &&
-    !liveError.value
+// Строки ленты: текст стримящейся строки подменяется текущим кадром, метки
+// ссылок считаются здесь — тред остаётся презентационным.
+const threadRows = computed(() =>
+  visibleThread.value.map((row) => ({
+    id: row.id,
+    role: row.role,
+    text: visibleText(row),
+    streaming: isStreaming(row.id),
+    question: row.question,
+    options: row.options,
+    result: row.result,
+    links: row.links?.map((link) => ({
+      ...link,
+      kindLabel: kindLabel(link),
+      ariaLabel: `${kindLabel(link)} ${link.label}`,
+    })),
+  }))
 )
 
 function isHabitLink(link: AiEntityRef) {
@@ -621,10 +399,6 @@ function kindLabel(link: AiEntityRef) {
   if (link.kind === 'tag') return 'Тег'
   if (link.kind === 'reward') return 'Награда'
   return isHabitLink(link) ? 'Привычка' : 'Задача'
-}
-
-function linkAria(link: AiEntityRef) {
-  return `${kindLabel(link)} ${link.label}`
 }
 
 function isStreaming(id: string) {
@@ -660,63 +434,8 @@ function startStream(id: string, text: string) {
   streamTimer = window.setInterval(() => {
     index += step
     streamed.value = text.slice(0, index)
-    scrollThread()
     if (index >= text.length) stopStream()
   }, 16)
-}
-
-function scrollThread() {
-  const root = threadRef.value
-  if (!root) return
-  // Пока в треде нет сообщений, а есть только вводная карточка и инициативы,
-  // прокрутка к низу съедала бы заголовок: держим ленту сверху.
-  const hasMessages = visibleThread.value.length > 0 || Boolean(liveRequest.value) || typing.value || Boolean(liveError.value)
-  root.scrollTop = hasMessages ? root.scrollHeight : 0
-}
-
-// Предельная высота композера — из CSS (max-height), а не из числа в скрипте.
-function composerCap(el: HTMLTextAreaElement) {
-  const maxHeight = Number.parseFloat(getComputedStyle(el).maxHeight)
-  return Number.isFinite(maxHeight) ? maxHeight : Number.POSITIVE_INFINITY
-}
-
-// Кадр отложенного роста: новый ввод отменяет предыдущий, иначе два RAF-записа
-// одной высоты дерутся между собой.
-let composerFrame = 0
-
-function resizeComposer() {
-  const el = composerRef.value
-  if (!el) return
-  // Отмена раньше любого раннего выхода: два `input` в одном макротаске (IME,
-  // быстрое удаление, paste) — второй считает «размер не изменился» и выйдет,
-  // а уже запланированный кадр с устаревшей высотой применится всё равно.
-  if (composerFrame) {
-    window.cancelAnimationFrame(composerFrame)
-    composerFrame = 0
-  }
-  const from = el.offsetHeight
-  // У textarea `height: auto` = одна строка (по rows), поэтому замер всегда
-  // проходит через auto. Переход «px → auto» неинтерполируемый: если его не
-  // заглушить, кадр с auto схлопнул бы поле прямо под курсором. На время замера
-  // transition выключается, высота возвращается фактической, и только следующим
-  // кадром ставится целевая — тогда анимируется от пикселя к пикселю.
-  el.style.transition = 'none'
-  el.style.height = 'auto'
-  const full = el.scrollHeight
-  const cap = composerCap(el)
-  const target = Math.min(full, cap)
-  // Пока поле растёт, содержимое временно выше него — вертикальный скроллбар
-  // мигал бы на каждом кадре. Скролл нужен только на упоре в потолок.
-  el.style.overflowY = full > cap ? 'auto' : 'hidden'
-  el.style.height = `${from}px`
-  el.style.transition = ''
-  // Принудительный пересчёт: без него «до» для следующего кадра остался бы auto.
-  void el.offsetHeight
-  if (!Number.isFinite(target) || Math.abs(target - from) < 1) return
-  composerFrame = window.requestAnimationFrame(() => {
-    composerFrame = 0
-    el.style.height = `${target}px`
-  })
 }
 
 function isMobileViewport() {
@@ -759,17 +478,15 @@ function openLink(link: AiEntityRef) {
 }
 
 async function submit() {
-  if (!canSubmit.value) return
+  if (request.value.trim().length < 2 || pending.value || typing.value) return
   const text = request.value
   request.value = ''
   lastFailed.value = ''
-  nextTick(resizeComposer)
   shouldStream.value = true
   const ok = await ask(text)
   if (!ok && !request.value.trim()) {
     request.value = text
     lastFailed.value = text
-    nextTick(resizeComposer)
   }
 }
 
@@ -794,17 +511,13 @@ function onNewChat() {
   request.value = ''
   liveError.value = ''
   lastFailed.value = ''
-  nextTick(() => {
-    resizeComposer()
-    composerRef.value?.focus()
-  })
+  nextTick(() => composerRef.value?.focus())
 }
 
 function onSelectChat(chatId: string) {
   if (pending.value || typing.value) return
   if (chatId === activeChatId.value) return
   selectChat(chatId)
-  nextTick(scrollThread)
 }
 
 watch(
@@ -812,10 +525,7 @@ watch(
   (draft) => {
     if (!draft || pending.value) return
     request.value = uiStore.consumeAiDraft()
-    nextTick(() => {
-      resizeComposer()
-      void submit()
-    })
+    nextTick(() => void submit())
   },
   { immediate: true }
 )
@@ -863,7 +573,6 @@ watch(
     // никогда не сравнится с концом строки и aria-busy залипнет.
     const text = thread.value.find((row) => row.id === id)?.text || ''
     if (typing.value) {
-      
       heldRowId.value = id
       queuedStream = { id, text }
       return
@@ -871,10 +580,6 @@ watch(
     startStream(id, text)
   }
 )
-
-watch([thread, typing, liveRequest, liveError, streamed], () => {
-  nextTick(scrollThread)
-})
 
 function handleDocumentClick(event: MouseEvent) {
   if (!import.meta.client || isMobileViewport()) return
@@ -895,8 +600,9 @@ function syncBodyLock(locked: boolean) {
 }
 
 // ── Фокус: ловушка внутри диалога и возврат триггеру ────────────────────────
-// При открытии фокус уходит в композер, Tab ходит по панели, Escape/закрытие
-// возвращают фокус кнопке-пилюле (или кнопке шапки), а не body.
+// При открытии фокус уходит в композер, Tab ходит по порядку DOM (он совпадает
+// с порядком фокуса: композер → чипы → тред → вкладки → шапка), Escape и
+// закрытие возвращают фокус кнопке-пилюле (или кнопке шапки), а не body.
 let openerElement: HTMLElement | null = null
 
 function rememberOpener() {
@@ -907,11 +613,14 @@ function rememberOpener() {
 
 function restoreOpenerFocus() {
   if (!import.meta.client) return
+  // .board-controls-agent и .header-agent-button — дивы-обёртки без tabindex:
+  // focus() на них молча уходит в body и клавиатура теряет место возврата.
+  // Ищем настоящую кнопку внутри обёртки (AppButton рендерит <button>).
   const target =
     openerElement && openerElement.isConnected
       ? openerElement
-      : document.querySelector<HTMLElement>(AGENT_PILL_SELECTOR) ??
-        document.querySelector<HTMLElement>('.header-agent-button')
+      : document.querySelector<HTMLElement>(`${AGENT_PILL_SELECTOR} button`) ??
+        document.querySelector<HTMLElement>('.header-agent-button button')
   target?.focus()
   openerElement = null
 }
@@ -962,6 +671,7 @@ const RESIZE_KEY_VECTORS: Record<string, { w: number; h: number }> = {
 
 const anchor = ref<{ end: number; bottom: number } | null>(null)
 const isResizing = ref(false)
+const isSwiping = ref(false)
 const dragSize = ref<{ w: number; h: number } | null>(null)
 const viewportStamp = ref(0)
 let anchorFrame = 0
@@ -1123,6 +833,7 @@ function stopAnchorTracking() {
   resizeHandle = null
   window.removeEventListener('pointerup', onResizeEnd)
   window.removeEventListener('pointercancel', onResizeEnd)
+  clearSheetDrag()
   window.removeEventListener('resize', scheduleAnchorSync)
   resizeOrigin = null
   dragSize.value = null
@@ -1231,6 +942,92 @@ function scheduleExtentRecheck() {
   }
 }
 
+// ── Свайп вниз: закрытие мобильной шторки за шапку ──────────────────────────
+// На десктопе панель закрывается кнопкой, Escape и кликом мимо; у шторки те
+// же пути плюс жест — тянем вниз за шапку. Порог смещения берём из токена
+// отступа (не магическое число), тяга вверх шторку не двигает, а случайный
+// тап по шапке смещения не даёт вовсе. Смещение рисуем императивно: на каждый
+// pointermove перезаписывать реактивный style — это 60 патчей в секунду
+// через computed, а реактивность здесь нужна только классу (гасим transition).
+const SHEET_CLOSE_DISTANCE_TOKEN = '--space-12'
+const SHEET_CLOSE_MIN_DISTANCE = 48
+
+let sheetDrag: { pointerId: number; startY: number; offset: number } | null = null
+let sheetGrabbed: HTMLElement | null = null
+let sheetCaptured = true
+let sheetSwipeClosed = false
+
+function clearSheetDrag(event?: PointerEvent) {
+  window.removeEventListener('pointerup', onSheetDragEnd)
+  window.removeEventListener('pointercancel', onSheetDragEnd)
+  if (
+    event !== undefined &&
+    sheetCaptured &&
+    sheetGrabbed?.hasPointerCapture?.(event.pointerId)
+  ) {
+    sheetGrabbed.releasePointerCapture(event.pointerId)
+  }
+  sheetGrabbed = null
+  sheetDrag = null
+  isSwiping.value = false
+  // Инлайн-смещение снимаем до emit: иначе leave-переход стартовал бы от
+  // пальца, а не от родного положения шторки.
+  if (shellRef.value) shellRef.value.style.transform = ''
+}
+
+function onSheetDragStart(event: PointerEvent) {
+  if (!import.meta.client || !isMobileViewport()) return
+  if (event.pointerType === 'mouse' && event.button !== 0) return
+  const target = event.currentTarget as HTMLElement | null
+  // Палец сел на кнопку шапки — это кнопка, жест из-под неё не начинаем.
+  if ((event.target as HTMLElement | null)?.closest('button')) return
+  if (!target || !shellRef.value) return
+  sheetSwipeClosed = false
+  sheetDrag = { pointerId: event.pointerId, startY: event.clientY, offset: 0 }
+  sheetGrabbed = target
+  sheetCaptured = true
+  isSwiping.value = true
+  if (target.setPointerCapture) {
+    try {
+      target.setPointerCapture(event.pointerId)
+    } catch {
+      // Захват не выдан (указатель уже отпущен) — дотягиваем за счёт window.
+      sheetCaptured = false
+    }
+  }
+  // Страховка: палец отпустили вне шапки и захвата нет.
+  window.addEventListener('pointerup', onSheetDragEnd)
+  window.addEventListener('pointercancel', onSheetDragEnd)
+}
+
+function onSheetDragMove(event: PointerEvent) {
+  if (!sheetDrag || sheetDrag.pointerId !== event.pointerId) return
+  sheetDrag.offset = Math.max(0, event.clientY - sheetDrag.startY)
+  if (sheetDrag.offset > 0) event.preventDefault()
+  // Под reduced-motion смещение не показываем: жест всё равно закроет по
+  // порогу, но без «прыгающей» шторки.
+  if (prefersReducedMotion() || !shellRef.value) return
+  shellRef.value.style.transform = `translateY(${Math.round(sheetDrag.offset)}px)`
+}
+
+function onSheetDragEnd(event: PointerEvent) {
+  if (!sheetDrag || sheetDrag.pointerId !== event.pointerId) return
+  const offset = sheetDrag.offset
+  clearSheetDrag(event)
+  if (offset < tokenPx(SHEET_CLOSE_DISTANCE_TOKEN, SHEET_CLOSE_MIN_DISTANCE, shellRef.value)) return
+  sheetSwipeClosed = true
+  emit('close')
+}
+
+// Клик, синтезированный сразу после закрывающего свайпа, не должен второй раз
+// дёрнуть close — у свайпа единственный обработчик закрытия.
+function onSheetHeadClick(event: MouseEvent) {
+  if (!sheetSwipeClosed) return
+  sheetSwipeClosed = false
+  event.preventDefault()
+  event.stopPropagation()
+}
+
 watch(() => uiStore.activeNav, scheduleAnchorSync)
 watch(() => branchesStore.activeBoardId, scheduleAnchorSync)
 
@@ -1238,11 +1035,7 @@ onMounted(() => {
   isSurfaceActive.value = true
   rememberOpener()
   startAnchorTracking()
-  nextTick(() => {
-    resizeComposer()
-    scrollThread()
-    composerRef.value?.focus()
-  })
+  nextTick(() => composerRef.value?.focus())
 })
 
 onActivated(() => {
@@ -1252,11 +1045,7 @@ onActivated(() => {
   document.addEventListener('keydown', handleKeydown)
   syncBodyLock(true)
   startAnchorTracking()
-  nextTick(() => {
-    resizeComposer()
-    scrollThread()
-    composerRef.value?.focus()
-  })
+  nextTick(() => composerRef.value?.focus())
 })
 
 onDeactivated(() => {
@@ -1281,19 +1070,16 @@ onUnmounted(() => {
 </script>
 
 <style scoped lang="scss">
-// Панель агента: стекло с глубиной, акцентные карточки и крупная иерархия.
-// Только токены проекта: цвета, отступы, радиусы, тени. Свечение собирается
-// из --accent-rgb, который выставляет стор настроек, поэтому панель меняет
-// оттенок вместе с акцентом пользователя, без новых hex.
+// Панель агента v2: композиция Кисти — форма-остров с единственной строкой
+// статуса в шапке, лента-лог и карточка результата. Только существующие
+// токены: цвета, отступы, радиусы, тени; выразительность — типографика,
+// слои стекла, тени и dot-matrix, а не новые цвета.
 
 .agent-shell {
   // Лимиты ресайза читает скрипт через getComputedStyle — числа живут здесь.
   --agent-min-w: 320px;
   --agent-min-h: 360px;
   --agent-max-w: 560px;
-  --agent-glow: rgba(var(--accent-rgb, 255, 255, 255), 0.2);
-  --agent-glow-soft: rgba(var(--accent-rgb, 255, 255, 255), 0.07);
-  --agent-line: color-mix(in srgb, var(--color-text-primary) 8%, transparent);
 
   // Усиленный блюр: панель висит над доской, фон должен уходить в глубину.
   --glass-filter: blur(28px) saturate(1.4);
@@ -1305,8 +1091,8 @@ onUnmounted(() => {
   inset-block-end: auto;
   inset-inline-end: max(var(--space-3), env(safe-area-inset-right, 0px));
   z-index: var(--z-dropdown);
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
+  display: flex;
+  flex-direction: column;
   inline-size: var(--agent-w, min(420px, calc(100dvw - var(--space-6) - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px))));
   block-size: var(--agent-h, min(600px, calc(100dvh - var(--overlay-offset-block) - env(safe-area-inset-bottom, 0px))));
   margin: 0;
@@ -1320,19 +1106,6 @@ onUnmounted(() => {
     block-size var(--transition-standard);
 }
 
-// Свечение сверху: верхний левый угол теплее, нижний остаётся тёмным.
-.agent-sheen {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  border-radius: inherit;
-  background:
-    radial-gradient(120% 80% at 12% 0%, var(--agent-glow), transparent 62%),
-    radial-gradient(90% 60% at 100% 100%, var(--agent-glow-soft), transparent 70%);
-  opacity: 1;
-  pointer-events: none;
-}
-
 // Тонкая световая кромка поверх стекла: без неё панель сливается с доской.
 .agent-shell::after {
   content: '';
@@ -1340,7 +1113,7 @@ onUnmounted(() => {
   inset: 0;
   z-index: 0;
   border-radius: inherit;
-  border: 1px solid var(--agent-line);
+  border: 1px solid color-mix(in srgb, var(--color-text-primary) 13%, transparent);
   pointer-events: none;
 }
 
@@ -1410,15 +1183,31 @@ onUnmounted(() => {
   user-select: none;
 }
 
-// Шапка: иконка в акцентной плашке, крупный заголовок, статус строкой ниже.
+// На время свайпа гасим transition и выделение текста: шторка едет за пальцем,
+// а не догоняет его по кривой, и за шапку тянем не выделяя слова.
+.agent-shell.is-swiping {
+  transition: none;
+  user-select: none;
+}
+
+// Шапка: заголовок + единственная строка статуса + строка контекста доски.
+// Визуально первая (order: 1), в DOM последняя — так держится порядок фокуса.
 .agent-head {
+  @include panel-head;
+
   position: relative;
   z-index: 1;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-3) var(--space-4) var(--space-2);
+  order: 1;
+}
+
+// Вторичный текст поверх стекла. Микс `panel-head` красит строку статуса в
+// --color-text-muted: замер пикселями 3.00:1 на десктопе и 2.53–2.60:1 в
+// шторке (фон там просветляет до rgb(37–41), где даже --color-text-secondary
+// даёт 4.32:1). Токены править нельзя, поэтому инк поднимаем миксом двух
+// существующих токенов: 70 % secondary + 30 % primary → 5.9:1 на худшем
+// просвете в тёмной теме и 9.3:1 в светлой (6.19–6.52 не падают).
+.agent-head .panel-head-note {
+  color: color-mix(in srgb, var(--color-text-secondary) 70%, var(--color-text-primary));
 }
 
 .agent-handle {
@@ -1432,63 +1221,67 @@ onUnmounted(() => {
   transform: translateX(-50%);
 }
 
-.agent-mark {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--touch-target);
-  height: var(--touch-target);
-  border: var(--ui-border);
-  border-radius: var(--radius-md);
-  background:
-    linear-gradient(150deg, var(--agent-glow), transparent 70%),
-    var(--color-surface-2);
-  color: var(--color-accent);
-  box-shadow: inset 0 1px 0 var(--agent-line);
-}
-
 .panel-head-text {
-  display: grid;
-  gap: 1px;
-  min-width: 0;
-
   h3 {
     @include text-ellipsis;
-
-    margin: 0;
-    color: var(--color-text-primary);
-    font-size: var(--text-md);
-    font-weight: var(--weight-semibold);
-    letter-spacing: -0.01em;
-    line-height: var(--leading-tight);
   }
 }
 
-.panel-head-note {
-  @include text-ellipsis;
-
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  margin: 0;
-  color: var(--color-text-secondary);
-  font-size: var(--text-xs);
-  line-height: var(--leading-tight);
-}
-
-// Точка статуса: живая, пока агент работает, иначе спокойная.
+// Точка статуса: только живая — в простое её нет, слово «Готов» само
+// говорит за состояние.
 .panel-head-dot {
   width: var(--space-1);
   height: var(--space-1);
   flex: 0 0 auto;
   border-radius: var(--radius-full);
   background: var(--color-accent);
-  box-shadow: 0 0 0 3px var(--agent-glow-soft);
-  transition: background-color var(--transition-standard);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 12%, transparent);
 }
 
 .agent-shell.is-busy .panel-head-dot {
   animation: agent-pulse 1.4s var(--ease-standard) infinite;
+}
+
+// Контекст доски: маркер (тот же --board-mark, что у вкладок BoardTabs),
+// имя и плашка режима.
+.panel-head-board {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  margin-block-start: 1px;
+}
+
+.panel-head-board__dot {
+  width: var(--space-2);
+  height: var(--space-2);
+  flex: 0 0 auto;
+  border-radius: var(--radius-full);
+  background: var(--board-mark, var(--color-accent));
+}
+
+.panel-head-board__name {
+  @include text-ellipsis;
+
+  // Голый secondary на просветлённой шторке — 4.16:1 (замер #58), тот же
+  // инк-микс, что у строки статуса выше.
+  color: color-mix(in srgb, var(--color-text-secondary) 70%, var(--color-text-primary));
+  font-size: var(--text-2xs);
+  line-height: var(--leading-tight);
+}
+
+// Плашка режима чтения — граница и приглушённый текст, без нового цвета.
+.panel-head-board__mode {
+  flex: 0 0 auto;
+  padding: 1px var(--space-2);
+  border: var(--ui-border);
+  border-radius: var(--radius-full);
+
+  // В демо-состоянии не замерялась (доска запись разрешает), но лежит на том
+  // же стекле, что и имя доски: тот же инк, чтобы не возвращаться к 2.6:1.
+  color: color-mix(in srgb, var(--color-text-secondary) 70%, var(--color-text-primary));
+  font-size: var(--text-2xs);
+  line-height: var(--leading-tight);
 }
 
 .agent-head-actions {
@@ -1498,485 +1291,39 @@ onUnmounted(() => {
   flex: 0 0 auto;
 }
 
-// Список чатов: горизонтальная лента пилюль.
-.agent-chats {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  gap: var(--space-1);
-  min-width: 0;
-  padding: 0 var(--space-4) var(--space-2);
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scrollbar-width: none;
-
-  &::-webkit-scrollbar {
-    display: none;
-  }
-}
-
-.agent-chat-tab {
-  flex: 0 0 auto;
-  max-width: 11rem;
-  min-width: 0;
-  padding: var(--space-1) var(--space-3);
-  border: var(--ui-border);
-  border-radius: var(--radius-full);
-  background: color-mix(in srgb, var(--color-surface-2) 55%, transparent);
-  color: var(--color-text-secondary);
-  font-size: var(--text-xs);
-  line-height: var(--leading-tight);
-  cursor: pointer;
-  transition:
-    background-color var(--transition-standard),
-    border-color var(--transition-standard),
-    color var(--transition-standard);
-
-  &:hover:not(:disabled) {
-    border-color: color-mix(in srgb, var(--color-accent) 30%, transparent);
-    color: var(--color-text-primary);
-  }
-
-  &.active {
-    border-color: color-mix(in srgb, var(--color-accent) 45%, transparent);
-    background: color-mix(in srgb, var(--color-accent) 14%, var(--color-surface-2));
-    color: var(--color-text-primary);
-  }
-
-  &:disabled {
-    cursor: not-allowed;
-    opacity: 0.6;
-  }
-}
-
-.agent-chat-tab__title {
-  @include text-ellipsis;
-
-  display: block;
-}
-
 .sheet-backdrop {
   display: none;
 }
 
-// Основной блок: статус доски сверху, лента, подсказки, композер снизу.
-.agent-panel {
+// Быстрые действия: ряд переносится, а не уходит в горизонтальный скролл —
+// все чипы видны целиком при любой ширине панели.
+.agent-actions {
   position: relative;
   z-index: 1;
+  order: 4;
   display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-height: 0;
-  min-width: 0;
-}
-
-.agent-status {
-  display: flex;
-  align-items: center;
+  flex-wrap: wrap;
   gap: var(--space-2);
-  min-width: 0;
-  margin: 0 var(--space-4) var(--space-2);
-  @include nest-shell(var(--radius-full), var(--space-1));
-
-  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3);
-  border: var(--ui-border);
-  border-radius: var(--radius-full);
-  background: var(--board-toolbar-surface);
-  font-size: var(--text-2xs);
-  line-height: var(--leading-tight);
-}
-
-.agent-status__mark {
-  width: var(--space-2);
-  height: var(--space-2);
   flex: 0 0 auto;
-  border-radius: var(--radius-full);
-  background: var(--board-mark, var(--color-accent));
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--board-mark, var(--color-accent)) 22%, transparent);
-}
-
-.agent-status__board {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
   min-width: 0;
-  color: var(--color-text-secondary);
-
-  span {
-    @include text-ellipsis;
-  }
-}
-
-.agent-status__mode {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  flex: 0 0 auto;
-  margin-inline-start: auto;
-  padding: 1px var(--space-2);
-  border: 1px solid color-mix(in srgb, var(--color-accent) 34%, transparent);
-  border-radius: var(--radius-full);
-  background: color-mix(in srgb, var(--color-accent) 12%, transparent);
-  color: var(--color-text-primary);
-
-  &.is-readonly {
-    border-color: var(--ui-border-color);
-    background: transparent;
-    color: var(--color-text-secondary);
-  }
-}
-
-// Лента: прокрутка с растворяющимися краями, чтобы карточки уходили в глубину.
-.agent-thread {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: var(--space-3);
-
-  // Карточки не сжимаются, когда лента переполнена: иначе flex урезает
-  // вводную карточку до полоски вместо прокрутки.
-  > * {
-    flex: 0 0 auto;
-  }
-  min-height: 0;
-  padding: var(--space-1) var(--space-4) var(--space-3);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-  mask-image: linear-gradient(to bottom, transparent, black var(--space-2), black calc(100% - var(--space-6)), transparent);
-}
-
-.agent-empty {
-  position: relative;
-  padding: var(--space-5);
-  overflow: hidden;
-  border: var(--ui-border);
-  border-radius: var(--radius-lg);
-  background:
-    radial-gradient(120% 100% at 0% 0%, var(--agent-glow), transparent 70%),
-    color-mix(in srgb, var(--color-surface-2) 45%, transparent);
-}
-
-.agent-empty__head {
-  display: grid;
-  gap: var(--space-1);
-
-  h4 {
-    margin: 0;
-    color: var(--color-text-primary);
-    font-size: var(--text-lg);
-    font-weight: var(--weight-semibold);
-    letter-spacing: -0.02em;
-    line-height: var(--leading-tight);
-  }
-
-  p {
-    margin: 0;
-    color: var(--color-text-secondary);
-    font-size: var(--text-xs);
-    line-height: var(--leading-relaxed);
-  }
-}
-
-.agent-row {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  min-width: 0;
-
-  &.user {
-    align-items: flex-end;
-  }
-}
-
-.agent-bubble {
-  position: relative;
-  max-width: 100%;
-  min-width: 0;
-  padding: var(--space-3) var(--space-3);
-  border: var(--ui-border);
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--color-surface-2) 48%, transparent);
-  box-shadow: inset 0 1px 0 var(--agent-line);
-
-  &.failed {
-    border-color: color-mix(in srgb, var(--color-error) 40%, transparent);
-    background: color-mix(in srgb, var(--color-error) 10%, var(--color-surface-2));
-  }
-}
-
-.agent-row.user .agent-bubble {
-  border-color: color-mix(in srgb, var(--color-accent) 26%, transparent);
-  border-end-end-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--color-accent) 12%, var(--color-surface-2));
-}
-
-.agent-text {
-  margin: 0;
-  color: var(--color-text-primary);
-  font-size: var(--text-sm);
-  line-height: var(--leading-relaxed);
-  overflow-wrap: anywhere;
-
-  & + .agent-text {
-    margin-top: var(--space-2);
-  }
-}
-
-// Уточняющий вопрос и варианты ответа.
-.agent-question {
-  margin: var(--space-2) 0 0;
-  color: var(--color-text-secondary);
-  font-size: var(--text-sm);
-  line-height: var(--leading-relaxed);
-}
-
-.agent-options {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-  margin-top: var(--space-2);
-}
-
-.agent-option {
-  @include nest-item;
-
-  padding: var(--space-1) var(--space-3);
-  border: 1px solid color-mix(in srgb, var(--color-accent) 34%, transparent);
-  border-radius: var(--radius-full);
-  background: color-mix(in srgb, var(--color-accent) 10%, transparent);
-  color: var(--color-text-primary);
-  font-size: var(--text-xs);
-  line-height: var(--leading-tight);
-  cursor: pointer;
-  transition:
-    background-color var(--transition-standard),
-    border-color var(--transition-standard);
-
-  &:hover:not(:disabled) {
-    border-color: var(--color-accent);
-    background: color-mix(in srgb, var(--color-accent) 18%, transparent);
-  }
-
-  &:disabled {
-    cursor: not-allowed;
-    opacity: 0.55;
-  }
-}
-
-// Итог правок: точка-матрица крупно, подпись мелко.
-.agent-result {
-  display: grid;
-  gap: 1px;
-  margin-top: var(--space-2);
-}
-
-.agent-result__line {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-  margin: 0;
-  color: var(--color-text-primary);
-  font-size: var(--text-sm);
-  line-height: var(--leading-tight);
-}
-
-.agent-result__lead {
-  color: var(--color-text-secondary);
-}
-
-.agent-result__part {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-}
-
-.agent-result__digits {
-  --dot-lit: var(--color-accent);
-  --dot-dim: color-mix(in srgb, var(--color-text-primary) 18%, transparent);
-}
-
-.agent-result__unit {
-  font-size: var(--text-xs);
-  color: var(--color-text-secondary);
-}
-
-.agent-result__sep {
-  color: var(--color-text-muted);
-}
-
-.agent-result__meta,
-.agent-result__none {
-  margin: 0;
-  color: var(--color-text-muted);
-  font-size: var(--text-2xs);
-  line-height: var(--leading-tight);
-}
-
-// Ссылки на объекты доски: компактные чипы.
-.agent-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-  margin-top: var(--space-2);
-}
-
-.agent-link {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  max-width: 100%;
-  padding: var(--space-1) var(--space-2);
-  border: var(--ui-border);
-  border-radius: var(--radius-full);
-  background: color-mix(in srgb, var(--color-surface-3) 55%, transparent);
-  color: var(--color-text-primary);
-  font-size: var(--text-2xs);
-  line-height: var(--leading-tight);
-  cursor: pointer;
-  transition:
-    border-color var(--transition-standard),
-    background-color var(--transition-standard);
-
-  &:hover {
-    border-color: color-mix(in srgb, var(--color-accent) 40%, transparent);
-    background: color-mix(in srgb, var(--color-accent) 10%, transparent);
-  }
-}
-
-.agent-link-kind {
-  flex: 0 0 auto;
-  color: var(--color-text-muted);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.agent-link-name {
-  @include text-ellipsis;
-}
-
-// Ожидание: три точки в акценте.
-.agent-bubble.is-waiting {
-  background: color-mix(in srgb, var(--color-surface-2) 36%, transparent);
-}
-
-.agent-waiting {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  color: var(--color-text-secondary);
-  font-size: var(--text-xs);
-}
-
-.agent-typing {
-  display: inline-flex;
-  gap: var(--space-1);
-
-  i {
-    width: var(--space-1);
-    height: var(--space-1);
-    border-radius: var(--radius-full);
-    background: var(--color-accent);
-    animation: agent-typing 1.1s var(--ease-standard) infinite;
-
-    &:nth-child(2) {
-      animation-delay: 0.15s;
-    }
-
-    &:nth-child(3) {
-      animation-delay: 0.3s;
-    }
-  }
-}
-
-.agent-error-actions {
-  display: flex;
-  margin-top: var(--space-2);
-}
-
-// Инициативы: карточки с акцентной кромкой слева.
-.agent-initiatives {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  min-width: 0;
-  margin-top: var(--space-1);
-}
-
-.agent-initiative {
-  position: relative;
-  display: grid;
-  gap: var(--space-1);
-  min-width: 0;
-  padding: var(--space-3);
-  overflow: hidden;
-  border: var(--ui-border);
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--color-surface-3) 42%, transparent);
-  transition:
-    border-color var(--transition-standard),
-    background-color var(--transition-standard);
-
-  &::before {
-    content: '';
-    position: absolute;
-    inset-block: 0;
-    inset-inline-start: 0;
-    width: 2px;
-    background: color-mix(in srgb, var(--color-accent) 70%, transparent);
-  }
-
-  &:hover {
-    border-color: color-mix(in srgb, var(--color-accent) 30%, transparent);
-  }
-
-  &__line {
-    margin: 0;
-    color: var(--color-text-primary);
-    font-size: var(--text-sm);
-    font-weight: var(--weight-medium);
-    line-height: var(--leading-tight);
-  }
-
-  &__meta {
-    margin: 0;
-    color: var(--color-text-muted);
-    font-size: var(--text-xs);
-    line-height: var(--leading-relaxed);
-  }
-
-  // Действие не растягивается на всю карточку: это ссылка, а не баннер.
-  > button {
-    justify-self: start;
-    inline-size: auto;
-    margin-top: var(--space-1);
-  }
-}
-
-// Подсказки: одна лента, без переноса на две строки.
-.agent-actions {
-  display: flex;
-  gap: var(--space-1);
-  min-width: 0;
-  padding: 0 var(--space-4) var(--space-2);
-  flex-wrap: wrap;
+  padding: 0 var(--panel-padding) var(--space-2);
 }
 
 .agent-chip {
   flex: 0 0 auto;
   max-width: 15rem;
+  min-height: var(--control-height-sm);
   padding: var(--space-1) var(--space-3);
   overflow: hidden;
   border: var(--ui-border);
   border-radius: var(--radius-full);
   background: color-mix(in srgb, var(--color-surface-2) 40%, transparent);
   color: var(--color-text-secondary);
+  font: inherit;
   font-size: var(--text-xs);
   line-height: var(--leading-tight);
   text-overflow: ellipsis;
   white-space: nowrap;
-  min-height: var(--control-height-sm);
   cursor: pointer;
   transition:
     border-color var(--transition-standard),
@@ -1992,65 +1339,6 @@ onUnmounted(() => {
   &:disabled {
     cursor: not-allowed;
     opacity: 0.55;
-  }
-}
-
-// Композер: поле и круглая кнопка отправки.
-.agent-composer {
-  // Композер — остров: форма и стекло приходят из миксинов, поверх них только
-  // геометрия под ширину панели и неоновая кромка ожидания.
-  @include island-shell;
-  @include neon-wait-edge;
-
-  --neon-edge: var(--color-accent);
-
-  align-items: flex-end;
-  width: auto;
-  height: auto;
-  min-height: 0;
-  flex: 0 0 auto;
-  gap: var(--space-2);
-  margin: 0 var(--space-4) var(--space-3);
-  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--color-surface-2) 62%, transparent);
-  box-shadow: inset 0 1px 0 var(--agent-line);
-  transition:
-    border-color var(--transition-standard),
-    box-shadow var(--transition-standard);
-
-  &:focus-within {
-    border-color: color-mix(in srgb, var(--color-accent) 45%, transparent);
-    box-shadow:
-      inset 0 1px 0 var(--agent-line),
-      0 0 0 3px var(--agent-glow-soft);
-  }
-
-  &.is-waiting {
-    opacity: 0.9;
-  }
-}
-
-.agent-input {
-  flex: 1;
-  min-width: 0;
-  max-height: 8rem;
-  padding: var(--space-2) 0;
-  border: none;
-  background: transparent;
-  color: var(--color-text-primary);
-  font: inherit;
-  font-size: var(--text-sm);
-  line-height: var(--leading-normal);
-  resize: none;
-  transition: height var(--duration-fast) var(--ease-standard);
-
-  &::placeholder {
-    color: var(--color-text-muted);
-  }
-
-  &:focus {
-    outline: none;
   }
 }
 
@@ -2080,8 +1368,13 @@ onUnmounted(() => {
 
   .agent-head {
     padding-block-start: var(--space-4);
+
+    // Жест «вниз за шапку» забираем себе: без этого браузер считает вертикаль
+    // системным паном и прервёт pointer-последовательность до порога.
+    touch-action: none;
   }
 
+  // Композер шторки не должен липнуть к safe-area нижнего края телефона.
   .agent-composer {
     margin-block-end: max(var(--space-3), env(safe-area-inset-bottom, 0px));
   }
@@ -2090,49 +1383,35 @@ onUnmounted(() => {
   .agent-chip {
     min-height: var(--touch-target);
   }
-}
 
-@keyframes agent-typing {
-  0%,
-  100% {
-    opacity: 0.35;
-    transform: translateY(0);
-  }
-
-  50% {
-    opacity: 1;
-    transform: translateY(-1px);
+  // Кнопки шапки — тоже цели пальца.
+  .agent-head-actions {
+    :deep(.app-button) {
+      min-height: var(--touch-target);
+      min-width: var(--touch-target);
+    }
   }
 }
 
 @keyframes agent-pulse {
   0%,
   100% {
-    box-shadow: 0 0 0 3px var(--agent-glow-soft);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 12%, transparent);
   }
 
   50% {
-    box-shadow: 0 0 0 5px var(--agent-glow);
+    box-shadow: 0 0 0 5px color-mix(in srgb, var(--color-accent) 22%, transparent);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .agent-shell,
-  .agent-chip,
-  .agent-option,
-  .agent-link,
-  .agent-chat-tab,
-  .agent-composer {
+  .agent-chip {
     transition: none;
   }
 
-  .panel-head-dot,
-  .agent-typing i {
+  .panel-head-dot {
     animation: none;
-  }
-
-  .agent-input {
-    transition: none;
   }
 }
 
@@ -2157,5 +1436,15 @@ onUnmounted(() => {
 .sheet-backdrop-enter-from,
 .sheet-backdrop-leave-to {
   opacity: 0;
+}
+
+// Шторка и появление панели не анимируются при reduced-motion.
+@media (prefers-reduced-motion: reduce) {
+  .agent-widget-enter-active,
+  .agent-widget-leave-active,
+  .sheet-backdrop-enter-active,
+  .sheet-backdrop-leave-active {
+    transition: none;
+  }
 }
 </style>

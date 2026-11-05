@@ -47,6 +47,7 @@ Thumbs.db
 
 # Playwright, local build temp, скриншоты для сверки дизайна
 .build-temp/
+.tmp-compare/
 playwright-report/
 test-results/
 docs/design/shots/

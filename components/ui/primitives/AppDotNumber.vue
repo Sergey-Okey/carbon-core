@@ -107,7 +107,13 @@ const grid = computed(() => {
 }
 
 .app-dot-number__dot {
-  fill: color-mix(in srgb, var(--color-border) 60%, transparent);
+  // Погасшая точка сетки: --color-border на 60 % в прозрачность давал 1.0:1
+  // к фону карточки (замер во всех четырёх случаях) — цифру нельзя было
+  // отличить от пустой сетки. Плотность поднимаем непрозрачным миксом двух
+  // существующих токенов текста: 3.63:1 в тёмной теме и 7.46:1 в светлой
+  // (порог 3:1 для нетекстового элемента), при этом lit/unlit различимы
+  // (2.75:1 / 1.76:1) и новый hex не появляется.
+  fill: color-mix(in srgb, var(--color-text-secondary) 70%, var(--color-text-muted));
 
   &.is-lit {
     fill: var(--dot-lit, var(--color-text-primary));

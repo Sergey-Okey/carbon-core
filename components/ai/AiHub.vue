@@ -1,7 +1,7 @@
 <template>
   <section class="ai-hub" aria-label="Агент">
     <div class="ai-hub__hero">
-      <p class="ai-hub__kicker">Ассистент</p>
+      <p class="ai-hub__kicker">Агент</p>
       <h1 class="ai-hub__title">
         <span>{{ helloLine }}</span>
         <span>Чем помочь сегодня?</span>
@@ -35,7 +35,7 @@
           class="ai-hub__input"
           type="text"
           maxlength="2000"
-          placeholder="Спросите что угодно..."
+          placeholder="Цель или вопрос…"
           aria-label="Сообщение агенту"
           autocomplete="off"
         />

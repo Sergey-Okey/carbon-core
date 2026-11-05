@@ -525,7 +525,14 @@ test('dot-matrix number primitive is token-only, no fonts and no canvas', async 
   assert.doesNotMatch(dotCode, /canvas|fillText|getContext|font-family|@font-face/)
   // Цвета — только существующие токены; lit переопределяется локальной
   // переменной компонента с fallback на --color-text-primary.
-  assert.match(dot, /var\(--color-border\)/)
+  // Погасшая точка — непрозрачный микс двух токенов текста: вариант
+  // `--color-border 60% + transparent` замерен 1.0:1 к фону карточки, цифра
+  // не отличалась от пустой сетки (блокер #56 → фикс #58).
+  assert.match(
+    dot,
+    /fill: color-mix\(in srgb, var\(--color-text-secondary\) 70%, var\(--color-text-muted\)\)/
+  )
+  assert.doesNotMatch(dot, /var\(--color-border\) 60%, transparent/)
   assert.match(dot, /var\(--dot-lit, var\(--color-text-primary\)\)/)
 })
 
@@ -555,39 +562,51 @@ test('desktop navbar active item is tint with a second channel, not fill', async
 
 test('agent panel carries the ticket conversation states', async () => {
   const panel = await read('components/ai/AiAgentPanel.vue')
+  const thread = await read('components/ai/AgentThread.vue')
+  const chats = await read('components/ai/AgentChats.vue')
+  const composer = await read('components/ai/AgentComposer.vue')
+  const card = await read('components/ai/AgentResultCard.vue')
 
-  // Инициатива — карточка-строка в треде: не модалка, не тост, новой
-  // live-зоны не заводит (обычный div внутри уже живого role="log").
-  assert.match(panel, /<div v-if="showInitiatives" class="agent-initiatives" role="group" aria-label="Инициативы агента">/)
-  assert.match(panel, /class="agent-initiative"/)
+  // Композиция тикета #0005: панель собирает тред, композер и чаты из
+  // подкомпонентов; инициативы и лоск старых версий убраны полностью.
+  assert.match(panel, /<AgentThread/)
+  assert.match(panel, /<AgentComposer/)
+  assert.match(panel, /<AgentChats/)
+  assert.doesNotMatch(panel, /agent-initiatives|agent-sheen|agent-typing/)
 
   // Уточняющий вопрос: текст + группа настоящих <button> с aria-labelledby.
-  assert.match(panel, /class="agent-options" role="group" :aria-labelledby="`agent-question-\$\{row\.id\}`"/)
-  assert.match(panel, /Уточню: \{\{ row\.question \}\}/)
+  assert.match(thread, /class="agent-options" role="group" :aria-labelledby="`agent-question-\$\{row\.id\}`"/)
+  assert.match(thread, /Уточню: \{\{ row\.question \}\}/)
 
   // Ошибка: кнопка повтора текстом тикета; цифры свода — из примитива шага 1.
-  assert.match(panel, />Ещё раз<\/AppButton>/)
-  assert.match(panel, /<AppDotNumber/)
+  assert.match(thread, />Ещё раз<\/AppButton>/)
+  assert.match(card, /<AppDotNumber/)
 
   // Стриминг: busy на пузыре строки; live-сеанс переписки сохранён.
-  assert.match(panel, /:aria-busy="isStreaming\(row\.id\) \? true : undefined"/)
-  assert.match(panel, /class="agent-thread" role="log" aria-live="polite" aria-relevant="additions"/)
+  assert.match(thread, /:aria-busy="row\.streaming \? true : undefined"/)
+  assert.match(thread, /class="agent-thread" role="log" aria-live="polite" aria-relevant="additions"/)
 
   // Переключатель чатов понижен до группы с aria-current — фальшивого tablist нет.
-  assert.match(panel, /class="agent-chats" role="group" aria-label="Список чатов"/)
-  assert.doesNotMatch(panel, /role="tablist"/)
-  assert.doesNotMatch(panel, /role="tab"/)
+  assert.match(chats, /class="agent-chats" role="group" aria-label="Список чатов"/)
+  assert.match(chats, /:aria-current="chat\.id === activeId \? 'true' : undefined"/)
+  for (const source of [panel, thread, chats, composer, card]) {
+    assert.doesNotMatch(source, /role="tablist"/)
+    assert.doesNotMatch(source, /role="tab"/)
+  }
 
-  // Композер — фиксированный остров с неоновым ожиданием; подсказки над ним.
-  assert.match(panel, /class="agent-composer" :class="\{ 'is-waiting': typing \|\| pending \}"/)
-  assert.match(panel, /@include island-shell/)
-  assert.match(panel, /@include neon-wait-edge/)
+  // Композер: form-control проекта, лимит 2000 знаков, кнопка «Отправить».
+  // Неоновое ожидание убрано — статус объявляют шапка и пилюля, не поле.
+  assert.match(composer, /@include form-control/)
+  assert.match(composer, /maxlength="2000"/)
+  assert.match(composer, /aria-label="Отправить"/)
+  assert.match(composer, /<ArrowUp/)
+  assert.doesNotMatch(composer, /neon-wait-edge|island-shell|is-waiting/)
   assert.match(panel, /<div class="agent-actions" role="group" aria-label="Быстрые действия">/)
 
   // Быстрые действия — ровно три утверждённых чипа; изобретённые убраны,
-  // а в режиме чтения чип про привычку не показывается (он обещает правку).
+  // а в режиме чтения чипов два: правку панель не обещает.
   assert.match(panel, /\['Что сделать сегодня\?', 'Привычка читать 20 минут', 'Что на доске\?'\]/)
-  assert.match(panel, /: \['Что сделать сегодня\?', 'Что на доске\?'\]/)
+  assert.match(panel, /: \['План на сегодня\?', 'Что на доске\?'\]/)
   assert.doesNotMatch(
     panel,
     /Собери план на неделю|Найди застрявшие этапы|Запусти фокус-сессию|Придумай награду за цель|'Добавь привычку читать 20 минут'/
@@ -598,10 +617,13 @@ test('agent panel carries the ticket conversation states', async () => {
 
   // Пилюля ожидания: role="status" объявляет видимый текст, без aria-label-дубля,
   // и текст тот же, что в строке статуса («Думает» / «Правит доску»).
-  assert.match(panel, /<div class="agent-bubble is-waiting" role="status" aria-busy="true">/)
+  assert.match(thread, /<div class="agent-bubble is-waiting" role="status" aria-busy="true">/)
   assert.match(panel, /const waitingNote = computed\(\(\) => \(status\.value === 'applying' \? STATUS_APPLYING : STATUS_THINKING\)\)/)
 
-  // Aria-имена группы контекста — язык доски, а не «контекст агента».
-  assert.match(panel, /class="agent-status" role="group" aria-label="Текущая доска"/)
-  assert.match(panel, /aria-label="Начать новый чат"/)
+  // Aria-имена группы контекста — язык доски, а не «контекст агента»; новый
+  // чат называется коротко, старый отдельный блок статуса больше не возвращается.
+  assert.match(panel, /aria-label="Текущая доска"/)
+  assert.doesNotMatch(panel, /class="agent-status"/)
+  assert.match(panel, /aria-label="Новый чат"/)
+  assert.doesNotMatch(panel, /aria-label="Начать новый чат"/)
 })
