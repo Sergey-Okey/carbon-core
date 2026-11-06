@@ -118,36 +118,68 @@ defineExpose({
 </script>
 
 <style scoped lang="scss">
+// Композер референса: стеклянная пилюля у нижней кромки, белая круглая
+// кнопка отправки. Рост поля — до двух строк, дальше внутренний скролл.
 .agent-composer {
-  // Вид по снимку 06.10 (2b496afc): композер — остров с неоновой кромкой
-  // ожидания; класс is-waiting на ряду привязан к пропсу busy.
-  @include island-shell;
-  @include neon-wait-edge;
-
+  display: flex;
   align-items: flex-end;
-  gap: var(--island-gap);
-  height: auto;
-  margin: var(--space-3) var(--space-4);
-  width: auto;
+  gap: var(--space-2);
+  margin: var(--space-2) var(--space-4) var(--space-3);
+  padding: var(--space-2);
+  border: 1px solid var(--agent-line);
+  border-radius: var(--radius-full);
+  background: var(--agent-glass);
+  -webkit-backdrop-filter: blur(18px) saturate(1.2);
+  backdrop-filter: blur(18px) saturate(1.2);
+  transition:
+    border-color var(--transition-standard),
+    background var(--transition-standard);
+
+  &.is-waiting {
+    border-color: color-mix(in srgb, var(--color-accent) 45%, var(--agent-line));
+  }
 
   :deep(.app-button) {
-    @include island-control;
+    flex: 0 0 auto;
+    inline-size: var(--touch-target);
+    block-size: var(--touch-target);
+    min-inline-size: var(--touch-target);
+    padding: 0;
+    border: none;
+    border-radius: var(--radius-full);
+    background: var(--agent-ink);
+    color: var(--agent-canvas);
 
-    flex-shrink: 0;
+    &:disabled {
+      opacity: 0.4;
+    }
   }
 }
 
 .agent-input {
-  @include island-field;
-
   flex: 1;
-  height: var(--island-item);
-  min-height: var(--island-item);
-  max-height: calc(2 * var(--space-16));
+  min-inline-size: 0;
+  max-block-size: calc(2 * var(--space-16));
+  padding: var(--space-2) var(--space-3);
+  border: none;
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--agent-ink);
+  font: inherit;
+  font-size: var(--text-md);
+  line-height: var(--leading-normal);
+  resize: none;
   overflow-x: hidden;
   overflow-y: auto;
-  resize: none;
   transition: height var(--duration-fast) var(--ease-standard);
+
+  &::placeholder {
+    color: var(--agent-ink-faint);
+  }
+
+  &:focus {
+    outline: none;
+  }
 
   @include mobile {
     // 16px — чтобы мобильный Safari не зумил страницу при фокусе на поле.
@@ -157,18 +189,12 @@ defineExpose({
 
 @include mobile {
   .agent-composer {
-    margin-block-end: calc(var(--space-3) + env(safe-area-inset-bottom, 0px));
-  }
-
-  // Кнопка отправки — цель пальца: не меньше 44 px.
-  :deep(.agent-composer .app-button) {
-    min-height: var(--touch-target);
-    min-width: var(--touch-target);
+    margin-block-end: var(--space-3);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  // Неоновая кромка гасит анимацию сама (миксин); здесь — рост поля.
+  .agent-composer,
   .agent-input {
     transition: none;
   }

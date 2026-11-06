@@ -123,6 +123,10 @@ const isBoardLayout = computed(
       background: transparent;
     }
 
+    // Мобильная доска — чёрный холст агента: страница под секцией не должна
+    // просвечивать серой полосой по краям (тикет #0007).
+    background-color: var(--agent-canvas);
+
     .main {
       display: flex;
       flex-direction: column;

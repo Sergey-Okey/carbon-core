@@ -454,3 +454,87 @@ export async function mountDayGlow(
     },
   })
 }
+
+// Герой агента: вертикальный градиент референса (розовый → слива → тёмный
+// индиго) с медленным дрейфом и мягким ореолом. Цвета читаются из палитры
+// `_agent.scss`, поэтому тема не пересоздаёт контекст.
+const AGENT_FRAGMENT = `
+precision highp float;
+
+uniform vec2 uResolution;
+uniform float uTime;
+uniform vec3 uTop;
+uniform vec3 uMid;
+uniform vec3 uLow;
+uniform vec3 uGlow;
+
+void main() {
+  vec2 uv = gl_FragCoord.xy / uResolution.xy;
+  float drift = sin(uTime * 0.18) * 0.03;
+  // gl_FragCoord.y = 0 — низ вьюпорта, поэтому «верх» градиента — это 1 - uv.y.
+  vec2 p = vec2(uv.x + drift * (uv.y - 0.5), 1.0 - uv.y);
+
+  vec3 color = mix(uTop, uMid, smoothstep(0.25, 0.75, p.y));
+  color = mix(color, uLow, smoothstep(0.62, 1.0, p.y));
+
+  float dx = p.x - 0.3;
+  float dy = p.y - 0.22;
+  float halo = exp(-dx * dx * 2.9 - dy * dy * 5.8);
+  color += uGlow * halo * 0.22;
+
+  float grain = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+  color += grain * 0.012;
+
+  gl_FragColor = vec4(color, 1.0);
+}
+`
+
+function agentPalette(): { top: Rgb; mid: Rgb; low: Rgb; glow: Rgb } {
+  const styles = getComputedStyle(document.documentElement)
+  const top = parseColor(styles.getPropertyValue('--agent-hero-top')) ?? {
+    r: 0.77,
+    g: 0.32,
+    b: 0.59,
+  }
+  const mid = parseColor(styles.getPropertyValue('--agent-hero-mid')) ?? {
+    r: 0.34,
+    g: 0.12,
+    b: 0.38,
+  }
+  const low = parseColor(styles.getPropertyValue('--agent-hero-low')) ?? {
+    r: 0.15,
+    g: 0.03,
+    b: 0.12,
+  }
+  return { top, mid, low, glow: mix(top, { r: 1, g: 1, b: 1 }, 0.6) }
+}
+
+export async function mountAgentGlow(
+  canvas: HTMLCanvasElement,
+  options: { reduceMotion: boolean }
+): Promise<HeroGlowHandle | null> {
+  if (!import.meta.client) return null
+
+  return mountShader({
+    canvas,
+    fragment: AGENT_FRAGMENT,
+    reduceMotion: options.reduceMotion,
+    alpha: false,
+    pauseWhenHidden: true,
+    uniforms: {
+      uResolution: { value: null },
+      uTime: { value: 0 },
+      uTop: { value: [0, 0, 0] },
+      uMid: { value: [0, 0, 0] },
+      uLow: { value: [0, 0, 0] },
+      uGlow: { value: [0, 0, 0] },
+    },
+    sync(uniforms) {
+      const colors = agentPalette()
+      uniforms.uTop.value = [colors.top.r, colors.top.g, colors.top.b]
+      uniforms.uMid.value = [colors.mid.r, colors.mid.g, colors.mid.b]
+      uniforms.uLow.value = [colors.low.r, colors.low.g, colors.low.b]
+      uniforms.uGlow.value = [colors.glow.r, colors.glow.g, colors.glow.b]
+    },
+  })
+}

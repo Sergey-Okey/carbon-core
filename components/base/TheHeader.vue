@@ -455,10 +455,9 @@ onBeforeUnmount(() => {
     @include mobile {
       border: none;
       border-bottom: none;
-      // Экран агента — самостоятельный тёмный (в светлой теме светлый) холст:
-      // прозрачная шапка пускала бы под себя свечение доски и верхняя полоса
-      // отличалась бы от секции на несколько тонов.
-      background-color: var(--color-bg);
+      // Экран агента — самостоятельный холст референса: шапка того же цвета,
+      // что секция, иначе верхняя полоса отличалась бы на несколько тонов.
+      background-color: var(--agent-canvas);
       background-image: none;
       box-shadow: none;
       -webkit-backdrop-filter: none;

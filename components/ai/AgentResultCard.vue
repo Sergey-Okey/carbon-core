@@ -42,48 +42,45 @@ defineProps<{
 }>()</script>
 
 <style scoped lang="scss">
+// Карточка результата по референсу: нейтральная — на тёмной поверхности,
+// последняя (accent) — индиго-градиент со светлой кромкой. Второго холста нет.
 .agent-result-card {
-  // Карточка результата — плоскость на существующих токенах (вид снимка
-  // 06.10): лежит внутри пузыря-«nest-shell», вложенный радиус получает
-  // через nest-item, отдельная оболочка-плоскость не нужна.
-  @include nest-item;
-
-  position: relative;
   display: grid;
   gap: var(--space-1);
   padding: var(--space-3);
   overflow: hidden;
-  border: var(--ui-border);
-  background: var(--color-surface-1);
+  border: 1px solid var(--agent-line);
+  border-radius: calc(var(--radius-lg) - var(--space-2));
+  background: var(--agent-surface-2);
 }
 
-// Акцентная карточка — только последняя в ленте. Плотнее остальных, кромка
-// собрана слоистыми inset-тенями по гайду: верхний свет, нижняя тень, тонкий
-// контур. Второго холста здесь нет — волна живёт только в hero.
 .agent-result-card.is-accent {
-  background: color-mix(in srgb, var(--color-accent) 12%, var(--color-surface-3));
+  color: var(--agent-on-hero);
+  border-color: color-mix(in srgb, var(--agent-on-hero) 14%, transparent);
+  background: linear-gradient(
+    180deg,
+    var(--agent-indigo-top),
+    var(--agent-indigo-mid) 55%,
+    var(--agent-indigo-low)
+  );
   box-shadow:
-    inset 0 0 0 1px color-mix(in srgb, var(--color-accent) 32%, transparent),
-    inset 0 1px 0 color-mix(in srgb, var(--color-text-primary) 32%, transparent),
-    inset 0 -1px 0 color-mix(in srgb, var(--color-bg) 70%, transparent),
-    inset 0 0 var(--space-6) color-mix(in srgb, var(--color-accent) 18%, transparent);
-
-  // На плотной акцентной поверхности вторичный инк 70/30 давал 3.62:1
-  // в тёмной теме. Ведём строки ближе к primary: 70 % primary + 30 % secondary.
-  .agent-result-card__lead,
-  .agent-result-card__unit,
-  .agent-result-card__caption,
-  .agent-result-card__part-word {
-    color: color-mix(in srgb, var(--color-text-primary) 70%, var(--color-text-secondary));
-  }
+    inset 0 1px 0 color-mix(in srgb, var(--agent-on-hero) 16%, transparent),
+    inset 0 -1px 0 color-mix(in srgb, var(--agent-canvas) 60%, transparent);
 }
 
 .agent-result-card__lead {
   margin: 0;
-  color: color-mix(in srgb, var(--color-text-secondary) 70%, var(--color-text-primary));
+  color: var(--agent-ink-dim);
   font-size: var(--caption-size);
   font-weight: var(--weight-medium);
   line-height: var(--caption-leading);
+}
+
+.agent-result-card.is-accent .agent-result-card__lead,
+.agent-result-card.is-accent .agent-result-card__unit,
+.agent-result-card.is-accent .agent-result-card__caption,
+.agent-result-card.is-accent .agent-result-card__part-word {
+  color: var(--agent-on-hero-dim);
 }
 
 .agent-result-card__hero {
@@ -99,9 +96,7 @@ defineProps<{
 }
 
 .agent-result-card__unit {
-  // Единица измерения рядом с dot-matrix цифрой: цифра ярче (лит-точки по
-  // умолчанию), подпись — вторичная ступень.
-  color: color-mix(in srgb, var(--color-text-secondary) 70%, var(--color-text-primary));
+  color: var(--agent-ink-dim);
   font-size: var(--caption-size);
   font-weight: var(--weight-medium);
   line-height: var(--caption-leading);
@@ -109,7 +104,7 @@ defineProps<{
 
 .agent-result-card__caption {
   margin: 0;
-  color: color-mix(in srgb, var(--color-text-secondary) 70%, var(--color-text-primary));
+  color: var(--agent-ink-faint);
   font-size: var(--text-xs);
   line-height: var(--leading-tight);
 }
@@ -133,33 +128,24 @@ defineProps<{
   line-height: var(--leading-none);
 }
 
-// Слово-подпись у счётчика части — вторичная ступень.
 .agent-result-card__part-word {
-  color: color-mix(in srgb, var(--color-text-secondary) 70%, var(--color-text-primary));
+  color: var(--agent-ink-dim);
   font-size: var(--text-sm);
   line-height: var(--leading-tight);
 }
 
-// Разделитель счётчиков — граница токена, не новый цвет.
 .agent-result-card__sep {
   flex: 0 0 auto;
   inline-size: 1px;
   block-size: var(--space-3);
   border-radius: var(--radius-full);
-  background: var(--ui-border-color);
+  background: var(--agent-line);
   transform: translateY(calc(var(--space-1) / 2));
 }
-</style>
 
-<style lang="scss">
-// Светлая тема: кромка акцентной карточки читается только тёмным инк-миксом.
-// Не-scoped блок — тот же обход scoped-сборки, что у холста волны.
-html.light-theme .agent-result-card.is-accent {
-  background: color-mix(in srgb, var(--color-accent) 12%, var(--color-surface-1));
-  box-shadow:
-    inset 0 0 0 1px color-mix(in srgb, var(--color-text-primary) 22%, transparent),
-    inset 0 1px 0 color-mix(in srgb, var(--color-text-primary) 28%, transparent),
-    inset 0 -1px 0 color-mix(in srgb, var(--color-text-primary) 12%, transparent),
-    inset 0 0 var(--space-6) color-mix(in srgb, var(--color-text-primary) 8%, transparent);
+@media (prefers-reduced-motion: reduce) {
+  .agent-result-card {
+    transition: none;
+  }
 }
 </style>

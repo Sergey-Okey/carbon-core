@@ -146,10 +146,10 @@ test('header icons and AI surfaces stay readable in the light theme', async () =
 
   assert.match(header, /color:\s*var\(--color-text-primary\)|--header-icon/)
   assert.match(actions, /--header-icon|color-text-primary/)
-  assert.match(surface, /\.agent-head-title[\s\S]*color:\s*var\(--color-text-primary\)/)
-  assert.match(surface, /\.panel-head-note[\s\S]*color-mix\(in srgb, var\(--color-text-secondary\)/)
-  assert.match(hub, /background:\s*var\(--color-bg\)/)
-  assert.match(await read('components/ai/AgentComposer.vue'), /@include island-field/)
+  assert.match(surface, /\.agent-title[\s\S]*color:\s*var\(--agent-ink\)/)
+  assert.match(surface, /\.agent-status[\s\S]*color:\s*var\(--agent-ink-dim\)/)
+  assert.match(hub, /background:\s*var\(--agent-canvas\)/)
+  assert.match(await read('components/ai/AgentComposer.vue'), /--agent-glass/)
   assert.match(await read('components/ai/BoardDock.vue'), /@include island-shell/)
   assert.match(await read('assets/styles/mixins.scss'), /@mixin island-shell/)
   assert.match(await read('assets/styles/mixins.scss'), /@mixin island-field/)
@@ -597,11 +597,10 @@ test('agent panel carries the ticket conversation states', async () => {
     assert.doesNotMatch(source, /role="tab"/)
   }
 
-  // Композер: вид 06.10 возвращён — островные миксины (island-shell на ряду,
-  // island-field на поле) с неоновым ожиданием; form-control в композере
-  // запрещён. Лимит 2000 знаков и кнопка «Отправить» сохранены.
-  assert.match(composer, /@include island-shell/)
-  assert.match(composer, /@include island-field/)
+  // Композер референса: стеклянная пилюля с круглой белой отправкой;
+  // form-control в композере запрещён. Лимит 2000 знаков сохранён.
+  assert.match(composer, /--agent-glass/)
+  assert.match(composer, /border-radius: var\(--radius-full\)/)
   assert.match(composer, /maxlength="2000"/)
   assert.match(composer, /aria-label="Отправить"/)
   assert.match(composer, /<ArrowUp/)
@@ -630,10 +629,10 @@ test('agent panel carries the ticket conversation states', async () => {
   assert.match(thread, /<div class="agent-bubble is-waiting" role="status" aria-busy="true">/)
   assert.match(surface, /const waitingNote = computed\(\(\) =>\s*status\.value === 'applying' \? STATUS_APPLYING : STATUS_THINKING\s*\)/)
 
-  // Aria-имена группы контекста — язык доски, а не «контекст агента»; новый
-  // чат называется коротко, старый отдельный блок статуса больше не возвращается.
-  assert.match(surface, /aria-label="Текущая доска"/)
-  assert.doesNotMatch(surface, /class="agent-status"/)
+  // Заголовок и статус — своя разметка шапки референса; строка доски ушла,
+  // новый чат по-прежнему называется коротко.
+  assert.match(surface, /class="agent-status"/)
+  assert.doesNotMatch(surface, /aria-label="Текущая доска"/)
   assert.match(surface, /aria-label="Новый чат"/)
   assert.doesNotMatch(surface, /aria-label="Начать новый чат"/)
 })

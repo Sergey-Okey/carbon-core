@@ -1,67 +1,63 @@
 <template>
-  <div
-    class="agent-surface"
-    :class="[`is-${variant}`, { 'is-busy': typing || pending, 'is-compact': showCompactHero }]"
-  >
+  <div class="agent-surface" :class="[`is-${variant}`, { 'is-busy': typing || pending }]">
     <header class="agent-head">
-      <div class="agent-head-main">
-        <h1 v-if="isSection" class="agent-head-title">Агент</h1>
-        <h3 v-else class="agent-head-title">Агент</h3>
-        <div class="agent-head-actions">
-          <AppButton
-            type="button"
-            variant="ghost"
-            icon-only
-            aria-label="Новый чат"
-            :disabled="pending || typing"
-            @click="onNewChat"
-          >
-            <Plus :size="18" />
-          </AppButton>
-          <AppButton
-            v-if="!isSection"
-            type="button"
-            variant="ghost"
-            icon-only
-            aria-label="Закрыть агента"
-            @click="emit('close')"
-          >
-            <X :size="20" />
-          </AppButton>
-        </div>
-      </div>
-
-      <div class="agent-head-meta">
-        <p class="panel-head-note" aria-live="polite">
-          <span v-if="typing || pending" class="panel-head-dot" aria-hidden="true" />
-          <span class="panel-head-note__text">{{ statusNote }}</span>
+      <div class="agent-head__title">
+        <h1 v-if="isSection" class="agent-title">Агент</h1>
+        <h3 v-else class="agent-title">Агент</h3>
+        <p class="agent-status" aria-live="polite">
+          <span v-if="typing || pending" class="agent-status__dot" aria-hidden="true" />
+          {{ statusNote }}
         </p>
-        <div
-          v-if="!isSection"
-          class="agent-head-board"
-          role="group"
-          aria-label="Текущая доска"
-          :style="{ '--board-mark': boardMark }"
+      </div>
+      <div class="agent-head__actions">
+        <button
+          type="button"
+          class="agent-round"
+          aria-label="Новый чат"
+          :disabled="pending || typing"
+          @click="onNewChat"
         >
-          <span class="agent-head-board__dot" aria-hidden="true" />
-          <span class="agent-head-board__name">{{ activeBoardName }}</span>
-          <span v-if="!boardWritable" class="agent-head-board__mode">только чтение</span>
-        </div>
+          <Plus :size="18" />
+        </button>
+        <button
+          v-if="!isSection"
+          type="button"
+          class="agent-round"
+          aria-label="Закрыть агента"
+          @click="emit('close')"
+        >
+          <X :size="18" />
+        </button>
       </div>
     </header>
 
-    <!-- Hero: на телефоне — приветствие и волна, после первого сообщения
-    сжимается до полосы с тем же холстом. На панели — постоянная полоса. -->
-    <div class="agent-hero" :class="{ 'is-compact': showCompactHero }">
-      <div v-if="!showCompactHero" class="agent-hero__copy">
-        <p class="agent-hero__hello">{{ helloLine }}</p>
-        <p v-if="isSection" class="agent-hero__title">Чем помочь сегодня?</p>
-      </div>
+    <!-- Hero-карточка референса: одна доминирующая градиентная плоскость.
+    Без результата — приветствие, с результатом — крупное dot-matrix число. -->
+    <section class="agent-hero" aria-label="Результат агента">
       <AgentGlow class="agent-hero__glow" />
-    </div>
+      <div class="agent-hero__top">
+        <span class="agent-hero__label">{{ lastResult ? 'Последний результат' : 'Новый разговор' }}</span>
+        <span class="agent-hero__badge" aria-hidden="true"><Sparkles :size="13" /></span>
+      </div>
+      <div v-if="lastResult" class="agent-hero__center">
+        <AppDotNumber
+          class="agent-hero__digits"
+          :value="String(lastResult.total)"
+          :label="`${lastResult.total} ${lastResult.totalWord}`"
+        />
+        <span class="agent-hero__unit">{{ lastResult.totalWord }}</span>
+      </div>
+      <div v-else class="agent-hero__center agent-hero__center--empty">
+        <p class="agent-hero__hello">{{ helloLine }}</p>
+        <p class="agent-hero__title">Чем помочь сегодня?</p>
+      </div>
+      <p class="agent-hero__caption">
+        {{ lastResult ? 'изменено на доске' : 'Задай вопрос или опиши цель' }}
+      </p>
+    </section>
 
-    <!-- Быстрые действия: на панели — постоянный ряд, в секции — только пустое
-    состояние. В секции чип заполняет композер и не отправляет сообщение. -->
+    <!-- Быстрые действия: в секции — только пустое состояние, чип заполняет
+    композер и не отправляет. В панели — постоянный ряд над композером. -->
     <div v-if="showChips" class="agent-actions" role="group" aria-label="Быстрые действия">
       <button
         v-for="chip in chips"
@@ -77,7 +73,7 @@
 
     <AgentThread
       :rows="threadRows"
-      :show-empty="showEmpty"
+      :show-empty="false"
       :live-request="liveRequest"
       :typing="typing"
       :waiting-note="waitingNote"
@@ -89,9 +85,7 @@
       @retry="retry"
     />
 
-    <!-- Переключатель чатов: без aria-controls и стрелочной навигации полный
-    tablist был бы ловушкой, поэтому честная группа с aria-current.
-    Ряд нужен, только когда выбирать из двух и более. -->
+    <!-- Переключатель чатов: честная группа с aria-current, не tablist. -->
     <AgentChats
       v-if="chats.length > 1"
       :chats="chats"
@@ -111,7 +105,7 @@
 </template>
 
 <script setup lang="ts">
-import { Plus, X } from 'lucide-vue-next'
+import { Plus, Sparkles, X } from 'lucide-vue-next'
 import type { AiEntityRef, AiMemoryEntry } from '~/types/ai.types'
 import { useAiAgent } from '~/composables/useAiAgent'
 import { linksFromQuotedTitles, stripPublicFallbackNotice } from '~/utils/ai/chat'
@@ -181,13 +175,6 @@ const composerPlaceholder = computed(() =>
   boardWritable.value ? 'Цель или вопрос…' : 'Спроси о доске…'
 )
 
-const activeBoardName = computed(
-  () => branchesStore.getActiveBoard()?.name || 'Рабочее пространство'
-)
-// Цвет маркера активной доски — тот же токен --board-mark, что у вкладок BoardTabs.
-const boardMark = computed(
-  () => branchesStore.getActiveBoard()?.markerColor || 'var(--color-accent)'
-)
 const boardWritable = computed(() => {
   const board = branchesStore.getActiveBoard()
   return !board?.shared || board.role === 'owner' || board.role === 'editor'
@@ -226,8 +213,8 @@ const chips = computed<Chip[]>(() => {
   return PANEL_CHIPS.value.map((label) => ({ label, draft: label }))
 })
 
-// Первое сообщение (или ошибка) сворачивает hero секции в полосу. Панель
-// держит полосу постоянной: там hero — часть шапки, а не пустое состояние.
+// Первое сообщение или ошибка скрывают чипы секции: hero-карточка остаётся
+// одной и той же, меняется только её содержимое.
 const hasConversation = computed(
   () =>
     memory.value.length > 0 ||
@@ -236,12 +223,7 @@ const hasConversation = computed(
     typing.value ||
     Boolean(liveError.value)
 )
-const showCompactHero = computed(() => isSection.value && hasConversation.value)
 const showChips = computed(() => (isSection.value ? !hasConversation.value : true))
-
-const showEmpty = computed(
-  () => !memory.value.length && !liveRequest.value && !pending.value && !liveError.value
-)
 
 function pluralRu(n: number, one: string, few: string, many: string) {
   const mod10 = n % 10
@@ -386,6 +368,16 @@ const threadRows = computed(() =>
     })),
   }))
 )
+
+// Последний результат с правками — герой-число карточки: та же сумма, что в
+// карточке результата, но крупно и без разбивки.
+const lastResult = computed(() => {
+  for (let index = threadRows.value.length - 1; index >= 0; index -= 1) {
+    const result = threadRows.value[index]?.result
+    if (result?.edited && result.total > 0) return result
+  }
+  return null
+})
 
 function isHabitLink(link: AiEntityRef) {
   if (link.kind !== 'task') return false
@@ -612,262 +604,244 @@ defineExpose({
 </script>
 
 <style scoped lang="scss">
-// Общая поверхность агента: шапка, hero-полоса, лента, чаты, чипы и композер.
-// Мобильная секция и десктопная панель используют один и тот же DOM и одну
-// логику; различие — только композиция и размеры.
+// ── Поверхность агента ─────────────────────────────────────────────────────
+// Чёрный холст и палитра референса: assets/styles/tokens/_agent.scss задаёт
+// токены, здесь они раздаются дочерним компонентам (лента, чипы, композер)
+// через переопределение стандартных токенов на поддереве.
 .agent-surface {
+  --color-bg: var(--agent-canvas);
+  --color-surface-1: var(--agent-surface-1);
+  --color-surface-2: var(--agent-surface-2);
+  --color-text-primary: var(--agent-ink);
+  --color-text-secondary: var(--agent-ink-dim);
+  --color-text-muted: var(--agent-ink-faint);
+  --ui-border-color: var(--agent-line);
+
   position: relative;
   display: flex;
-  flex: 1;
   flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-  overflow: hidden;
-  color: var(--color-text-primary);
+  gap: var(--space-3);
+  min-inline-size: 0;
+  min-block-size: 0;
+  block-size: 100%;
+  padding-block-end: var(--space-2);
+  color: var(--agent-ink);
+  background: var(--agent-canvas);
 }
 
-// Порядок блоков задан явно для всех: в секции чипы стоят над лентой, в
-// панели — над композером. DOM общий, поэтому без order половина блоков
-// осталась бы с нулевым порядком и стек перевернулся.
-.agent-head {
-  order: 1;
-}
-.agent-hero {
-  order: 2;
-}
-.agent-actions {
-  order: 3;
-}
-.agent-thread {
-  order: 4;
-}
-.agent-chats {
-  order: 5;
-}
-.agent-composer {
-  order: 6;
-}
-
-.is-panel {
-  .agent-thread {
-    order: 3;
-  }
-
-  .agent-chats {
-    order: 4;
-  }
-
-  .agent-actions {
-    order: 5;
-  }
-
-  .agent-composer {
-    order: 6;
-  }
-}
-
+// ── Шапка: заголовок по центру, круглые действия справа ────────────────────
 .agent-head {
   position: relative;
-  z-index: 1;
+  z-index: 2;
   display: grid;
-  gap: var(--space-1);
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
   flex: 0 0 auto;
-  min-width: 0;
-  padding: var(--space-3) var(--panel-padding) var(--space-2);
-  border-block-end: var(--ui-border);
+  padding: var(--space-3) var(--space-4) 0;
 }
 
-.agent-head-main {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  min-width: 0;
+.agent-head__title {
+  grid-column: 2;
+  display: grid;
+  justify-items: center;
+  gap: var(--space-1);
+  min-inline-size: 0;
+  text-align: center;
 }
 
-.agent-head-title {
-  @include text-ellipsis;
-
+.agent-title {
   margin: 0;
-  min-width: 0;
-  color: var(--color-text-primary);
-  font-size: var(--heading-3-size);
-  font-weight: var(--heading-3-weight);
-  line-height: var(--heading-3-leading);
-  letter-spacing: var(--heading-3-tracking);
-}
-
-.is-section .agent-head-title {
-  font-size: var(--text-sm);
+  color: var(--agent-ink);
+  font-size: var(--text-xl);
   font-weight: var(--weight-semibold);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  line-height: var(--leading-tight);
+  letter-spacing: -0.02em;
 }
 
-.agent-head-meta {
-  display: flex;
-  flex-wrap: wrap;
+.agent-status {
+  display: inline-flex;
   align-items: center;
-  gap: var(--space-1) var(--space-3);
-  min-width: 0;
-}
-
-.panel-head-note {
-  display: flex;
-  align-items: flex-start;
   gap: var(--space-1);
   margin: 0;
-  min-width: 0;
-  color: color-mix(in srgb, var(--color-text-secondary) 70%, var(--color-text-primary));
+  color: var(--agent-ink-dim);
   font-size: var(--text-xs);
   line-height: var(--leading-tight);
 }
 
-.panel-head-note__text {
-  @include text-clamp(2);
-}
-
-// Точка статуса: только живая — в простое её нет, слово «Готов» само
-// говорит за состояние.
-.panel-head-dot {
-  width: var(--space-1);
-  height: var(--space-1);
-  flex: 0 0 auto;
+.agent-status__dot {
+  inline-size: var(--space-2);
+  block-size: var(--space-2);
   border-radius: var(--radius-full);
   background: var(--color-accent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 12%, transparent);
-}
-
-.agent-surface.is-busy .panel-head-dot {
   animation: agent-pulse 1.4s var(--ease-standard) infinite;
 }
 
-// Контекст доски: маркер (тот же --board-mark, что у вкладок BoardTabs),
-// имя и плашка режима.
-.agent-head-board {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  min-width: 0;
-}
-
-.agent-head-board__dot {
-  width: var(--space-2);
-  height: var(--space-2);
-  flex: 0 0 auto;
-  border-radius: var(--radius-full);
-  background: var(--board-mark, var(--color-accent));
-}
-
-.agent-head-board__name {
-  @include text-ellipsis;
-
-  color: color-mix(in srgb, var(--color-text-secondary) 70%, var(--color-text-primary));
-  font-size: var(--text-2xs);
-  line-height: var(--leading-tight);
-}
-
-// Плашка режима чтения — граница и приглушённый текст, без нового цвета.
-.agent-head-board__mode {
-  flex: 0 0 auto;
-  padding: 1px var(--space-2);
-  border: var(--ui-border);
-  border-radius: var(--radius-full);
-  color: color-mix(in srgb, var(--color-text-secondary) 70%, var(--color-text-primary));
-  font-size: var(--text-2xs);
-  line-height: var(--leading-tight);
-}
-
-.agent-head-actions {
+.agent-head__actions {
+  grid-column: 3;
   display: inline-flex;
-  align-items: center;
+  justify-self: end;
   gap: var(--space-1);
-  flex: 0 0 auto;
 }
 
-// Hero-зона секции: в пустом состоянии растянута, после первого сообщения
-// сжимается в полосу без анимации высоты (переключение в один кадр).
+.agent-round {
+  display: inline-grid;
+  place-items: center;
+  inline-size: var(--control-height-md);
+  block-size: var(--control-height-md);
+  padding: 0;
+  border: 1px solid var(--agent-line);
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--agent-ink) 6%, transparent);
+  color: var(--agent-ink);
+  cursor: pointer;
+  transition:
+    background var(--transition-standard),
+    border-color var(--transition-standard);
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  &:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--color-accent) 50%, transparent);
+    outline-offset: 2px;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    &:hover:not(:disabled) {
+      background: color-mix(in srgb, var(--agent-ink) 12%, transparent);
+    }
+  }
+}
+
+// ── Hero-карточка: одна доминирующая градиентная плоскость ─────────────────
 .agent-hero {
   position: relative;
-  z-index: 0;
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-2);
-  min-width: 0;
-  min-height: 0;
+  z-index: 1;
   overflow: hidden;
-  padding-inline: var(--panel-padding);
-  // Подложка на случай, если WebGL недоступен: остаётся стеклянная
-  // поверхность на токенах, а не пустая полоса.
-  background: color-mix(in srgb, var(--color-surface-1) 22%, transparent);
-  text-align: center;
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: var(--space-2);
+  margin-inline: var(--space-4);
+  padding: var(--space-4);
+  border: 1px solid color-mix(in srgb, var(--agent-on-hero) 10%, transparent);
+  border-radius: calc(var(--radius-lg) + var(--space-2));
+  // Без WebGL карточка остаётся на последнем стопе градиента.
+  background: var(--agent-hero-low);
+  color: var(--agent-on-hero);
+}
+
+.is-section .agent-hero {
+  block-size: clamp(220px, 36vh, 340px);
 }
 
 .is-panel .agent-hero {
-  flex: 0 0 auto;
-  align-items: flex-start;
-  justify-content: flex-end;
-  block-size: calc(var(--space-16) + var(--space-8));
-  padding-block-end: var(--space-3);
-  text-align: start;
+  block-size: 180px;
 }
 
-.is-section .agent-hero.is-compact {
-  flex: 0 0 auto;
-  block-size: calc(var(--space-16) + var(--space-6));
+.is-panel .agent-hero__title {
+  font-size: var(--text-xl);
 }
 
-.agent-hero__copy {
+.is-panel .agent-head {
+  // Ручка ресайза живёт на верхней кромке — заголовку нужен отступ под неё.
+  padding-block-start: var(--space-6);
+}
+
+.agent-hero__top,
+.agent-hero__center,
+.agent-hero__caption {
   position: relative;
   z-index: 1;
-  display: grid;
+}
+
+.agent-hero__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: var(--space-2);
-  min-width: 0;
-  pointer-events: none;
+}
+
+.agent-hero__label {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  color: var(--agent-on-hero-dim);
+}
+
+.agent-hero__badge {
+  display: inline-grid;
+  place-items: center;
+  inline-size: var(--control-height-sm);
+  block-size: var(--control-height-sm);
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--agent-on-hero) 14%, transparent);
+  color: var(--agent-on-hero);
+}
+
+.agent-hero__center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-block-size: 0;
+  text-align: center;
+}
+
+.agent-hero__digits {
+  // Крупное dot-matrix референса: не мельче 64 px, на телефоне растёт с шириной.
+  font-size: clamp(var(--space-16), 22vw, calc(var(--space-16) + var(--space-10)));
+}
+
+.agent-hero__digits :deep(.app-dot-number__dot) {
+  fill: color-mix(in srgb, var(--agent-on-hero) 20%, transparent);
+}
+
+.agent-hero__digits :deep(.app-dot-number__dot.is-lit) {
+  fill: var(--agent-on-hero);
+}
+
+.agent-hero__unit {
+  color: var(--agent-on-hero-dim);
+  font-size: var(--text-sm);
 }
 
 .agent-hero__hello {
   margin: 0;
-  color: color-mix(in srgb, var(--color-text-secondary) 70%, var(--color-text-primary));
-  font-size: var(--text-sm);
-  line-height: var(--leading-normal);
+  color: var(--agent-on-hero-dim);
+  font-size: var(--text-md);
+  line-height: var(--leading-tight);
 }
 
 .agent-hero__title {
-  @include text-clamp(2);
-
   margin: 0;
-  color: var(--color-text-primary);
-  font-size: clamp(var(--text-lg), 7vw, var(--text-xl));
+  max-inline-size: 18ch;
+  color: var(--agent-on-hero);
+  font-size: var(--text-2xl);
   font-weight: var(--weight-bold);
   line-height: var(--leading-tight);
-  letter-spacing: -0.03em;
-  overflow-wrap: break-word;
+  letter-spacing: -0.02em;
 }
 
-.agent-hero__glow {
-  position: absolute;
-  inset-inline: 0;
-  inset-block-end: 0;
-  z-index: 0;
+.agent-hero__caption {
+  margin: 0;
+  color: var(--agent-on-hero-dim);
+  font-size: var(--text-xs);
 }
 
-// Чипы: на панели ряд постоянный, в секции — только пустое состояние.
-// Один ряд с горизонтальным скроллом; на узких экранах видно ровно три.
+// ── Чипы ───────────────────────────────────────────────────────────────────
 .agent-actions {
   display: flex;
   flex: 0 0 auto;
   flex-wrap: nowrap;
   gap: var(--space-2);
-  min-width: 0;
-  padding: var(--space-2) var(--panel-padding);
+  min-inline-size: 0;
+  padding-inline: var(--space-4);
   overflow-x: auto;
   overscroll-behavior-x: contain;
-  // Правый фейд — намёк на горизонтальный скролл, а не «нож» на чипе. Маска
-  // не меняет hit-testing: клики по видимой части чипов работают.
+  // Правый фейд — намёк на скролл. Маска не меняет hit-testing.
   mask-image: linear-gradient(
     to right,
     rgb(0 0 0) 0,
@@ -887,13 +861,13 @@ defineExpose({
 .agent-chip {
   flex: 0 0 auto;
   max-inline-size: 15rem;
-  min-height: var(--control-height-sm);
+  min-block-size: var(--control-height-sm);
   padding: var(--space-1) var(--space-3);
   overflow: hidden;
-  border: var(--ui-border);
+  border: 1px solid var(--agent-line);
   border-radius: var(--radius-full);
-  background: color-mix(in srgb, var(--color-surface-2) 40%, transparent);
-  color: var(--color-text-secondary);
+  background: var(--agent-surface-2);
+  color: var(--agent-ink-dim);
   font: inherit;
   font-size: var(--text-xs);
   line-height: var(--leading-tight);
@@ -901,94 +875,72 @@ defineExpose({
   white-space: nowrap;
   cursor: pointer;
   transition:
-    border-color var(--transition-standard),
-    background-color var(--transition-standard),
+    background var(--transition-standard),
     color var(--transition-standard);
 
-  &:hover:not(:disabled) {
-    border-color: color-mix(in srgb, var(--color-accent) 34%, transparent);
-    background: color-mix(in srgb, var(--color-accent) 8%, transparent);
-    color: var(--color-text-primary);
-  }
-
   &:disabled {
+    opacity: 0.5;
     cursor: not-allowed;
-    opacity: 0.55;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    &:hover:not(:disabled) {
+      color: var(--agent-ink);
+      background: color-mix(in srgb, var(--agent-ink) 12%, var(--agent-surface-2));
+    }
   }
 }
 
-// На 320–430 px в кадре должны оставаться три чипа: остальные — за краем,
-// ряд скроллится, а не рвётся на вторую строку.
-@media (max-width: 360px) {
-  .is-section .agent-chip {
-    max-inline-size: calc((100% - 2 * var(--space-2)) / 3);
+@include mobile {
+  .agent-chip {
+    // На пальце чип — контрол: не ниже 44 px.
+    min-block-size: var(--touch-target);
   }
 }
 
-// Лента — единственный скроллер поверхности.
+// ── Лента, чаты, композер: только раскладка, вид — в своих компонентах ─────
 .agent-thread {
   flex: 1;
+  min-block-size: 0;
+  // Верхняя кромка ленты уходит в прозрачность: карточки не режутся «ножом»
+  // о hero-плоскость при автоскролле к последнему сообщению.
+  mask-image: linear-gradient(to bottom, transparent 0, rgb(0 0 0) var(--space-4));
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, rgb(0 0 0) var(--space-4));
 }
 
 .is-section .agent-thread {
-  // Хром секции (шапка, hero, чипы, композер) не съедает ленту: на обычном
-  // экране ей остаётся минимум 180 px. На коротком visualViewport (клавиатура)
-  // минимум уступает место, иначе композер вылезал бы на навигацию.
-  min-block-size: min(calc(var(--touch-target) * 4 + var(--space-1)), 35%);
+  // Лента — единственный сжимаемый блок: при коротком visualViewport (клавиатура)
+  // она уступает первой, композер и hero остаются на месте.
+  min-block-size: 0;
 }
 
 .agent-chats {
   flex: 0 0 auto;
 }
 
-.is-panel .agent-composer {
-  margin: var(--space-3) var(--space-4);
-}
-
-.is-section .agent-composer {
+.agent-composer {
   flex: 0 0 auto;
-  margin-inline: var(--panel-padding);
-  // Один зазор до навигации: нижний padding секции уже содержит её высоту
-  // и --board-dock-end. Второй margin снизу давал двойной зазор.
-  margin-block-end: 0;
-}
-
-@include mobile {
-  .agent-chip {
-    min-height: var(--touch-target);
-  }
-
-  .agent-head-actions {
-    :deep(.app-button) {
-      min-height: var(--touch-target);
-      min-width: var(--touch-target);
-    }
-  }
-
-  .is-section .agent-thread {
-    // На телефоне лента не уходит под палец: композер отдельным островом.
-    padding-block-end: var(--space-2);
-  }
 }
 
 @keyframes agent-pulse {
   0%,
   100% {
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 12%, transparent);
+    opacity: 0.45;
   }
 
   50% {
-    box-shadow: 0 0 0 5px color-mix(in srgb, var(--color-accent) 22%, transparent);
+    opacity: 1;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .agent-chip {
-    transition: none;
+  .agent-status__dot {
+    animation: none;
   }
 
-  .panel-head-dot {
-    animation: none;
+  .agent-round,
+  .agent-chip {
+    transition: none;
   }
 }
 </style>

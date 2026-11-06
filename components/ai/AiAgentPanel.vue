@@ -504,10 +504,10 @@ onUnmounted(() => {
   );
   padding: 0;
   margin: 0;
-  border: var(--ui-border);
-  border-radius: var(--radius-lg);
-  background: color-mix(in srgb, var(--color-bg) 78%, transparent);
-  color: var(--color-text-primary);
+  border: 1px solid var(--agent-line);
+  border-radius: calc(var(--radius-lg) + var(--space-2));
+  background: color-mix(in srgb, var(--agent-canvas) 94%, transparent);
+  color: var(--agent-ink);
   box-shadow: var(--shadow-lg);
   transition:
     inline-size var(--transition-standard),
@@ -525,7 +525,7 @@ onUnmounted(() => {
   inset: 0;
   z-index: 2;
   border-radius: inherit;
-  border: 1px solid color-mix(in srgb, var(--color-text-primary) 13%, transparent);
+  border: 1px solid color-mix(in srgb, var(--agent-ink) 10%, transparent);
   pointer-events: none;
 }
 
@@ -645,8 +645,9 @@ onUnmounted(() => {
 </style>
 
 <style lang="scss">
-// Светлая тема: панель плотнее, чтобы доска не просвечивала сквозь текст.
+// Светлая тема: панель почти непрозрачна, чтобы доска не просвечивала сквозь
+// текст; холст светлеет вместе с --agent-canvas.
 html.light-theme .agent-shell {
-  background: color-mix(in srgb, var(--color-bg) 92%, transparent);
+  background: color-mix(in srgb, var(--agent-canvas) 97%, transparent);
 }
 </style>
