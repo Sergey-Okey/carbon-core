@@ -1,6 +1,6 @@
 <template>
   <div class="layout" :class="{ 'is-board': isBoardLayout }">
-    <LazyBoardAiGlow v-if="isBoardLayout && launchReady" />
+    <LazyBoardAiGlow v-if="isBoardLayout && launchReady && !isMobile" />
     <TheHeader />
     <div class="layout-content">
       <TheNavbar />
@@ -17,6 +17,9 @@
 const route = useRoute()
 const uiStore = useUIStore()
 const { launchReady } = useLaunchGate()
+// На телефоне экран агента — сплошной --color-bg без световой вуали доски:
+// BoardAiGlow остаётся только на десктопе (там он всё равно display: none).
+const { isMobile } = useMobileLayout()
 const isBoardLayout = computed(
   () => route.path === '/' && uiStore.activeNav === 'board'
 )

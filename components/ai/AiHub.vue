@@ -1,104 +1,65 @@
 <template>
-  <section class="ai-hub" aria-label="Агент">
-    <div class="ai-hub__hero">
-      <p class="ai-hub__kicker">Агент</p>
-      <h1 class="ai-hub__title">
-        <span>{{ helloLine }}</span>
-        <span>Чем помочь сегодня?</span>
-      </h1>
-    </div>
-
-    <div class="ai-hub__actions">
-      <button
-        v-for="card in prompts"
-        :key="card.hint"
-        type="button"
-        class="ai-hub__chip"
-        :style="{
-          '--chip-x': card.x,
-          '--chip-y': card.y,
-          '--chip-rot': card.rot,
-          '--chip-dur': card.dur,
-          '--chip-delay': card.delay,
-        }"
-        @click="openChat(card.hint)"
-      >
-        <component :is="card.icon" aria-hidden="true" />
-        <span>{{ card.title }}</span>
-      </button>
-    </div>
-
-    <BoardDock v-if="!uiStore.showAiAgent && uiStore.activeNav === 'board'">
-      <form class="ai-hub__composer" @submit.prevent="submitDraft">
-        <input
-          v-model="draft"
-          class="ai-hub__input"
-          type="text"
-          maxlength="2000"
-          placeholder="Цель или вопрос…"
-          aria-label="Сообщение агенту"
-          autocomplete="off"
-        />
-        <button
-          type="submit"
-          class="ai-hub__send"
-          :disabled="!canSend"
-          aria-label="Отправить"
-        >
-          <ArrowUp />
-        </button>
-      </form>
-    </BoardDock>
+  <section
+    ref="sectionRef"
+    class="ai-hub"
+    :style="sectionStyle"
+    aria-label="Агент"
+  >
+    <AgentSurface variant="section" />
   </section>
 </template>
 
 <script setup lang="ts">
-import {
-  ArrowUp,
-  CalendarDays,
-  GitBranch,
-  ListTodo,
-  Repeat,
-  Sparkles,
-} from 'lucide-vue-next'
+// Мобильная секция общения с агентом. AiHub больше не «хаб»: это обёртка,
+// внутри — та же поверхность, что у десктопной панели, но в потоке доски.
+const sectionRef = ref<HTMLElement | null>(null)
+const sectionHeight = ref(0)
+let syncFrame = 0
 
-const uiStore = useUIStore()
-const userStore = useUserStore()
-const draft = ref('')
+// Высота — от visualViewport, а не от dvh: на iOS клавиатура уменьшает visual
+// viewport, и секция обязана сесть над ней, а не уехать под клавиатуру.
+function syncSectionHeight() {
+  const el = sectionRef.value
+  if (!el || !import.meta.client) return
+  const viewport = window.visualViewport
+  const height = viewport?.height ?? window.innerHeight
+  const offsetTop = viewport?.offsetTop ?? 0
+  const top = el.getBoundingClientRect().top
+  const available = Math.max(0, Math.round(height - Math.max(0, top - offsetTop)))
+  if (available && available !== sectionHeight.value) sectionHeight.value = available
+}
 
-const prompts = [
-  { title: 'Что делать сегодня', hint: 'Что делать сегодня?', icon: ListTodo, x: '-26px', y: '16px', rot: '-9deg', dur: '5.4s', delay: '0s' },
-  { title: 'Разложить цели', hint: 'Разложи текущие цели на этапы', icon: GitBranch, x: '22px', y: '-20px', rot: '7deg', dur: '6.2s', delay: '0.25s' },
-  { title: 'Новая привычка', hint: 'Добавь привычку читать 20 минут', icon: Repeat, x: '32px', y: '18px', rot: '-6deg', dur: '4.8s', delay: '0.12s' },
-  { title: 'План на неделю', hint: 'Собери план на неделю по текущим задачам', icon: CalendarDays, x: '-18px', y: '-14px', rot: '8deg', dur: '6.8s', delay: '0.4s' },
-  { title: 'Сводка по доске', hint: 'Кратко расскажи, что сейчас на доске', icon: Sparkles, x: '10px', y: '24px', rot: '-7deg', dur: '5.6s', delay: '0.2s' },
-]
+function scheduleSectionSync() {
+  if (!import.meta.client || syncFrame) return
+  syncFrame = window.requestAnimationFrame(() => {
+    syncFrame = 0
+    syncSectionHeight()
+  })
+}
 
-const helloLine = computed(() => {
-  const hour = new Date().getHours()
-  const hello =
-    hour < 6 ? 'Доброй ночи' : hour < 12 ? 'Доброе утро' : hour < 18 ? 'Добрый день' : 'Добрый вечер'
-  const raw = userStore.profile.name.trim()
-  const first = raw.split(/\s+/)[0] || ''
-  if (!first || first.toLowerCase() === 'cof') return `${hello}.`
-  return `${hello}, ${first}.`
+const sectionStyle = computed(() =>
+  sectionHeight.value ? { '--agent-section-height': `${sectionHeight.value}px` } : {}
+)
+
+const viewport = ref<VisualViewport | null>(null)
+
+onMounted(() => {
+  viewport.value = window.visualViewport
+  viewport.value?.addEventListener('resize', scheduleSectionSync)
+  viewport.value?.addEventListener('scroll', scheduleSectionSync)
+  window.addEventListener('resize', scheduleSectionSync)
+  nextTick(scheduleSectionSync)
 })
 
-const canSend = computed(() => draft.value.trim().length > 1)
-
-function openChat(hint = '') {
-  uiStore.openAiAgent(hint)
-}
-
-function submitDraft() {
-  const text = draft.value.trim()
-  if (text.length < 2) {
-    openChat()
-    return
+onBeforeUnmount(() => {
+  if (syncFrame) {
+    window.cancelAnimationFrame(syncFrame)
+    syncFrame = 0
   }
-  uiStore.openAiAgent(text)
-  draft.value = ''
-}
+  viewport.value?.removeEventListener('resize', scheduleSectionSync)
+  viewport.value?.removeEventListener('scroll', scheduleSectionSync)
+  window.removeEventListener('resize', scheduleSectionSync)
+})
 </script>
 
 <style scoped lang="scss">
@@ -108,253 +69,20 @@ function submitDraft() {
   display: flex;
   flex: 1;
   flex-direction: column;
-  align-items: stretch;
-  gap: var(--space-6);
-  width: 100%;
-  height: 100%;
-  min-height: 0;
-  min-width: 0;
-  padding: var(--space-2) 0 calc(var(--control-height-md) + var(--space-8));
-  animation: hub-enter var(--duration-emphasized) var(--ease-emphasized) both;
-}
-
-.ai-hub__hero {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-3);
-  min-width: 0;
-  min-height: 0;
-  text-align: center;
-}
-
-.ai-hub__kicker,
-.ai-hub__title,
-.ai-hub__chip span {
-  min-width: 0;
-}
-
-.ai-hub__kicker {
-  margin: 0;
-  color: var(--color-text-primary);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-semibold);
-  letter-spacing: 0.04em;
-  line-height: var(--leading-tight);
-  text-transform: uppercase;
-  animation: hub-copy-in var(--duration-emphasized) var(--ease-emphasized) both;
-}
-
-.ai-hub__title {
-  display: grid;
-  gap: var(--space-1);
-  margin: 0;
-  max-width: 18ch;
-  color: var(--color-text-primary);
-  font-size: clamp(var(--text-xl), 7vw, var(--text-2xl));
-  font-weight: var(--weight-bold);
-  line-height: var(--leading-tight);
-  letter-spacing: -0.03em;
-  animation: hub-copy-in var(--duration-emphasized) var(--ease-emphasized) calc(var(--duration-fast) + 80ms) both;
-
-  span {
-    @include text-clamp(2);
-    overflow-wrap: break-word;
-  }
-}
-
-.ai-hub__actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  align-items: center;
-  gap: var(--space-4) var(--space-3);
-  min-width: 0;
-  padding: var(--space-4) var(--space-2) var(--space-6);
-}
-
-.ai-hub__chip {
-  @include glass;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  max-width: 100%;
-  min-width: 0;
-  min-height: var(--control-height-sm);
-  padding: var(--space-2) var(--space-3);
-  border: var(--ui-border);
-  border-radius: var(--radius-full);
-  background-color: color-mix(in srgb, var(--color-surface-1) 94%, var(--color-bg));
-  -webkit-backdrop-filter: blur(24px) saturate(1.55);
-  backdrop-filter: blur(24px) saturate(1.55);
-  box-shadow: var(--shadow-xs);
-  color: var(--color-text-primary);
-  font: inherit;
-  font-size: var(--text-xs);
-  font-weight: var(--weight-medium);
-  line-height: var(--leading-tight);
-  cursor: pointer;
-  animation:
-    hub-chip-in var(--duration-emphasized) var(--ease-emphasized) both,
-    hub-chip-drift var(--chip-dur, 8s) ease-in-out var(--chip-delay, 0s) infinite;
-  transition:
-    background var(--transition-standard),
-    border-color var(--transition-standard);
-
-  svg {
-    flex: 0 0 auto;
-    width: var(--space-4);
-    height: var(--space-4);
-    color: var(--color-text-primary);
-  }
-
-  span {
-    @include text-ellipsis;
-  }
-
-  &:focus-visible {
-    outline: 2px solid color-mix(in srgb, var(--color-accent) 40%, transparent);
-    outline-offset: 2px;
-    animation-play-state: paused;
-  }
-
-  @media (hover: hover) and (pointer: fine) {
-    &:hover {
-      background: var(--color-surface-1);
-      border-color: color-mix(in srgb, var(--color-accent) 40%, var(--ui-border-color));
-      animation-play-state: paused;
-    }
-  }
-
-  
-  @media (pointer: coarse), (max-width: 767px) {
-    min-height: var(--touch-target);
-  }
-
-  :global(html.light-theme) & {
-    background-color: var(--color-surface-1);
-    box-shadow: var(--shadow-sm);
-  }
-}
-
-.ai-hub__composer {
-  display: flex;
-  align-items: center;
-  gap: var(--island-gap);
+  inline-size: 100%;
+  block-size: var(--agent-section-height, 100%);
+  min-inline-size: 0;
+  min-block-size: 0;
+  overflow: hidden;
+  // Секция — самостоятельный экран, а не просвечивающая доска: свечение
+  // BoardAiGlow под ней превращало бы hero в серую вуаль. Поверхность — токен
+  // --color-bg, поэтому в светлой теме экран остаётся светлым.
+  background: var(--color-bg);
+  // Навигация стоит поверх нижней кромки: секция доводит свой низ до неё,
+  // а композер оставляет над островом ровно высоту навигации плюс зазор.
+  padding-block-end: calc(
+    var(--board-island-height) + var(--board-dock-end) + var(--space-2)
+  );
   box-sizing: border-box;
-  width: 100%;
-  height: 100%;
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: none;
-  background: transparent;
-}
-
-.ai-hub__send {
-  @include island-control;
-  display: inline-grid;
-  place-items: center;
-  border: none;
-  background: var(--color-accent);
-  color: var(--color-bg);
-  cursor: pointer;
-
-  svg {
-    display: block;
-    width: var(--space-5);
-    height: var(--space-5);
-  }
-
-  &:disabled {
-    opacity: 0.35;
-    cursor: not-allowed;
-  }
-
-  &:focus-visible {
-    outline: 2px solid color-mix(in srgb, var(--color-accent) 40%, transparent);
-    outline-offset: 2px;
-  }
-}
-
-.ai-hub__input {
-  @include island-field;
-  flex: 1;
-  height: var(--island-item);
-
-  @include mobile {
-    font-size: 16px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .ai-hub,
-  .ai-hub__chip,
-  .ai-hub__kicker,
-  .ai-hub__title {
-    animation: none;
-    transform: none;
-  }
-}
-
-@keyframes hub-enter {
-  from {
-    opacity: 0;
-    transform: translateY(var(--space-6));
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes hub-copy-in {
-  from {
-    opacity: 0;
-    transform: translateY(var(--space-5));
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes hub-chip-in {
-  from {
-    opacity: 0;
-    transform: translate(0, var(--space-6)) rotate(0deg);
-  }
-
-  to {
-    opacity: 1;
-    transform: translate(var(--chip-x, 0px), var(--chip-y, 0px)) rotate(var(--chip-rot, 0deg));
-  }
-}
-
-@keyframes hub-chip-drift {
-  0%,
-  100% {
-    transform: translate(var(--chip-x, 0px), var(--chip-y, 0px)) rotate(var(--chip-rot, 0deg));
-  }
-
-  35% {
-    transform: translate(
-        calc(var(--chip-x, 0px) * -0.85),
-        calc(var(--chip-y, 0px) * -1.1)
-      )
-      rotate(calc(var(--chip-rot, 0deg) * -1.15));
-  }
-
-  68% {
-    transform: translate(
-        calc(var(--chip-x, 0px) * 1.2),
-        calc(var(--chip-y, 0px) * 0.35)
-      )
-      rotate(calc(var(--chip-rot, 0deg) * 0.4));
-  }
 }
 </style>

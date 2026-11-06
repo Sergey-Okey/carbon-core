@@ -19,7 +19,7 @@
 import type { AiChat } from '~/types/ai.types'
 
 // Лента чатов: группа с aria-current, не фальшивый tablist. Ряд живёт вторым
-// блоком визуально (порядок задаёт панель через flex order), поэтому order: 2.
+// блоком панели и в DOM, и в порядке фокуса (вид снимка 06.10).
 defineProps<{
   chats: AiChat[]
   activeId: string
@@ -33,13 +33,10 @@ const emit = defineEmits<{
 
 <style scoped lang="scss">
 .agent-chats {
-  position: relative;
-  z-index: 1;
-  order: 2;
   display: flex;
   gap: var(--space-1);
   min-width: 0;
-  padding: 0 var(--panel-padding) var(--space-2);
+  padding: 0 var(--space-4) var(--space-2);
   overflow-x: auto;
   overscroll-behavior-x: contain;
 
@@ -47,19 +44,16 @@ const emit = defineEmits<{
 }
 
 .agent-chat-tab {
+  // Вкладки чатов — пилюли на surface-1: активная подсвечена акцентом,
+  // как в снимке 06.10. Вторичные ступени — обычные ступени текста.
   flex: 0 0 auto;
-  max-width: 11rem;
+  max-width: 9.5rem;
   min-width: 0;
   min-height: var(--control-height-sm);
   padding: var(--space-1) var(--space-3);
   border: var(--ui-border);
   border-radius: var(--radius-full);
-  background: color-mix(in srgb, var(--color-surface-2) 55%, transparent);
-
-  // Неактивная вкладка — вторичный текст на просветлённой подложке: в тёмной
-  // теме --color-text-secondary даёт 4.65:1 на десктопе и 4.32:1 в шторке.
-  // Микс двух существующих токенов (70 % secondary + 30 % primary) поднимает
-  // инк до 5.9:1 в худшем просвете; в светлой теме контраст тоже растёт.
+  background: var(--color-surface-1);
   color: color-mix(in srgb, var(--color-text-secondary) 70%, var(--color-text-primary));
   font: inherit;
   font-size: var(--text-xs);
@@ -71,13 +65,12 @@ const emit = defineEmits<{
     color var(--transition-standard);
 
   &:hover:not(:disabled) {
-    border-color: color-mix(in srgb, var(--color-accent) 30%, transparent);
+    border-color: color-mix(in srgb, var(--accent) 30%, transparent);
     color: var(--color-text-primary);
   }
 
   &.active {
-    border-color: color-mix(in srgb, var(--color-accent) 45%, transparent);
-    background: color-mix(in srgb, var(--color-accent) 14%, var(--color-surface-2));
+    background: color-mix(in srgb, var(--accent) 14%, var(--color-surface-1));
     color: var(--color-text-primary);
   }
 
@@ -89,6 +82,7 @@ const emit = defineEmits<{
 
 .agent-chat-tab__title {
   display: block;
+  min-width: 0;
 
   @include text-ellipsis;
 }

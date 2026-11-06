@@ -1,32 +1,30 @@
 <template>
-  <div class="agent-result-card">
-    <div class="agent-result-card__surface">
-      <p class="agent-result-card__lead">Готово:</p>
-      <p class="agent-result-card__hero">
+  <div class="agent-result-card" :class="{ 'is-accent': accent }">
+    <p class="agent-result-card__lead">Готово:</p>
+    <p class="agent-result-card__hero">
+      <AppDotNumber
+        class="agent-result-card__digits"
+        :value="String(total)"
+        :label="`${total} ${totalWord}`"
+      />
+      <span class="agent-result-card__unit">{{ totalWord }}</span>
+    </p>
+    <p class="agent-result-card__caption">изменено на доске</p>
+    <p v-if="parts.length" class="agent-result-card__parts">
+      <span v-for="(part, index) in parts" :key="part.key" class="agent-result-card__part">
         <AppDotNumber
-          class="agent-result-card__digits"
-          :value="String(total)"
-          :label="`${total} ${totalWord}`"
+          class="agent-result-card__part-digits"
+          :value="String(part.count)"
+          :label="`${part.count} ${part.word}`"
         />
-        <span class="agent-result-card__unit">{{ totalWord }}</span>
-      </p>
-      <p class="agent-result-card__caption">изменено на доске</p>
-      <p v-if="parts.length" class="agent-result-card__parts">
-        <span v-for="(part, index) in parts" :key="part.key" class="agent-result-card__part">
-          <AppDotNumber
-            class="agent-result-card__part-digits"
-            :value="String(part.count)"
-            :label="`${part.count} ${part.word}`"
-          />
-          <span class="agent-result-card__part-word">{{ part.word }}</span>
-          <span
-            v-if="index < parts.length - 1"
-            class="agent-result-card__sep"
-            aria-hidden="true"
-          />
-        </span>
-      </p>
-    </div>
+        <span class="agent-result-card__part-word">{{ part.word }}</span>
+        <span
+          v-if="index < parts.length - 1"
+          class="agent-result-card__sep"
+          aria-hidden="true"
+        />
+      </span>
+    </p>
   </div>
 </template>
 
@@ -34,40 +32,54 @@
 // Карточка результата: главный визуальный узел треда. Герой — сумма всех
 // объектов dot-matrix'ом, ниже — разбивка по типам. Числа приходят из панели
 // посчитанными по реальным ссылкам; здесь только отображение.
+// accent — только у последней карточки: акцентная поверхность плотнее, кромка
+// собрана слоистыми inset-тенями. Второй WebGL-холст сюда не ставится.
 defineProps<{
   total: number
   totalWord: string
   parts: Array<{ key: string; count: number; word: string }>
-}>()
-</script>
+  accent?: boolean
+}>()</script>
 
 <style scoped lang="scss">
 .agent-result-card {
-  // Лестница радиусов: оболочка radius-lg → вложенный радиус публикует
-  // nest-shell, поверхность карточки идёт через nest-item.
-  @include nest-shell(var(--radius-lg), var(--space-3));
+  // Карточка результата — плоскость на существующих токенах (вид снимка
+  // 06.10): лежит внутри пузыря-«nest-shell», вложенный радиус получает
+  // через nest-item, отдельная оболочка-плоскость не нужна.
+  @include nest-item;
 
-  box-shadow: var(--shadow-sm);
+  position: relative;
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  overflow: hidden;
+  border: var(--ui-border);
+  background: var(--color-surface-1);
 }
 
-.agent-result-card__surface {
-  @include nest-item;
-  @include glass;
+// Акцентная карточка — только последняя в ленте. Плотнее остальных, кромка
+// собрана слоистыми inset-тенями по гайду: верхний свет, нижняя тень, тонкий
+// контур. Второго холста здесь нет — волна живёт только в hero.
+.agent-result-card.is-accent {
+  background: color-mix(in srgb, var(--color-accent) 12%, var(--color-surface-3));
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--color-accent) 32%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--color-text-primary) 32%, transparent),
+    inset 0 -1px 0 color-mix(in srgb, var(--color-bg) 70%, transparent),
+    inset 0 0 var(--space-6) color-mix(in srgb, var(--color-accent) 18%, transparent);
 
-  --glass-filter: blur(12px) saturate(1.25);
-
-  display: grid;
-  gap: 1px;
-  padding: var(--space-3);
-  background: color-mix(in srgb, var(--color-surface-2) 52%, transparent);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--color-text-primary) 13%, transparent);
+  // На плотной акцентной поверхности вторичный инк 70/30 давал 3.62:1
+  // в тёмной теме. Ведём строки ближе к primary: 70 % primary + 30 % secondary.
+  .agent-result-card__lead,
+  .agent-result-card__unit,
+  .agent-result-card__caption,
+  .agent-result-card__part-word {
+    color: color-mix(in srgb, var(--color-text-primary) 70%, var(--color-text-secondary));
+  }
 }
 
 .agent-result-card__lead {
   margin: 0;
-
-  // Лид-строка карточки: голый secondary на двух слоях стекла — 4.32:1 в
-  // шторке (замер #58). Инк тот же, что у подписи и слова-единицы.
   color: color-mix(in srgb, var(--color-text-secondary) 70%, var(--color-text-primary));
   font-size: var(--caption-size);
   font-weight: var(--weight-medium);
@@ -82,15 +94,13 @@ defineProps<{
 }
 
 .agent-result-card__digits {
-  --dot-lit: var(--color-text-primary);
-
   font-size: var(--text-2xl);
   line-height: var(--leading-none);
 }
 
 .agent-result-card__unit {
-  // Единица измерения рядом с dot-matrix цифрой: secondary на шторке давал
-  // 4.43:1 (замер #58); цифра остаётся ярче (lit = primary, 8.0–12.9:1).
+  // Единица измерения рядом с dot-matrix цифрой: цифра ярче (лит-точки по
+  // умолчанию), подпись — вторичная ступень.
   color: color-mix(in srgb, var(--color-text-secondary) 70%, var(--color-text-primary));
   font-size: var(--caption-size);
   font-weight: var(--weight-medium);
@@ -99,11 +109,6 @@ defineProps<{
 
 .agent-result-card__caption {
   margin: 0;
-
-  // Подпись поверх двух слоёв стекла: --color-text-muted в тёмной теме —
-  // 2.90:1 на десктопе и 2.57–2.70:1 в шторке. Инк поднимаем миксом двух
-  // существующих токенов (70 % secondary + 30 % primary): 5.9:1 в худшем
-  // замеренном просвете, в светлой теме контраст только растёт.
   color: color-mix(in srgb, var(--color-text-secondary) 70%, var(--color-text-primary));
   font-size: var(--text-xs);
   line-height: var(--leading-tight);
@@ -124,34 +129,37 @@ defineProps<{
 }
 
 .agent-result-card__part-digits {
-  --dot-lit: var(--color-text-primary);
-
   font-size: var(--text-lg);
   line-height: var(--leading-none);
 }
 
-// Слово-подпись у счётчика части: тот же мутный инк, что и у caption
-// (2.87:1 / 2.77:1 в шторке), и тот же подъём миксом токенов.
+// Слово-подпись у счётчика части — вторичная ступень.
 .agent-result-card__part-word {
   color: color-mix(in srgb, var(--color-text-secondary) 70%, var(--color-text-primary));
   font-size: var(--text-sm);
   line-height: var(--leading-tight);
 }
 
-// Разделитель счётчиков — граница, не цвет: только существующий токен.
+// Разделитель счётчиков — граница токена, не новый цвет.
 .agent-result-card__sep {
   flex: 0 0 auto;
   inline-size: 1px;
   block-size: var(--space-3);
   border-radius: var(--radius-full);
-  background: var(--color-border);
+  background: var(--ui-border-color);
   transform: translateY(calc(var(--space-1) / 2));
 }
+</style>
 
-@include mobile {
-  // На шторке герой крупнее: экран-компонент читается с расстояния руки.
-  .agent-result-card__digits {
-    font-size: var(--heading-display);
-  }
+<style lang="scss">
+// Светлая тема: кромка акцентной карточки читается только тёмным инк-миксом.
+// Не-scoped блок — тот же обход scoped-сборки, что у холста волны.
+html.light-theme .agent-result-card.is-accent {
+  background: color-mix(in srgb, var(--color-accent) 12%, var(--color-surface-1));
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--color-text-primary) 22%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--color-text-primary) 28%, transparent),
+    inset 0 -1px 0 color-mix(in srgb, var(--color-text-primary) 12%, transparent),
+    inset 0 0 var(--space-6) color-mix(in srgb, var(--color-text-primary) 8%, transparent);
 }
 </style>

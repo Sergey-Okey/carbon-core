@@ -1,80 +1,82 @@
 <template>
   <div ref="threadEl" class="agent-thread" role="log" aria-live="polite" aria-relevant="additions">
-    <!-- Компактная вводная: заголовок и одна строка-пояснение. -->
+    <!-- Вводная снимка 06.10: иконка, заголовок, пояснение и ряд возможностей.
+    Чипы быстрых действий живут в ряду панели над композером. -->
     <div v-if="showEmpty" class="agent-empty">
-      <div class="agent-empty__surface">
-        <h4>Опиши цель — соберу план</h4>
-        <p>Ветки, этапы, задачи и привычки появятся на доске, ссылки — в чате</p>
+      <div class="agent-empty__icon"><Sparkles :size="22" /></div>
+      <h4>Опиши цель — соберу план</h4>
+      <p>Ветки, этапы, задачи и привычки появятся на доске, ссылки — в чате</p>
+      <div class="agent-capabilities" aria-label="Возможности агента">
+        <span><GitBranch :size="14" /> Ветки</span>
+        <span><Layers3 :size="14" /> Этапы</span>
+        <span><Check :size="14" /> Связи</span>
       </div>
     </div>
 
     <div v-for="row in rows" :key="row.id" class="agent-row" :class="row.role">
       <div class="agent-bubble" :aria-busy="row.streaming ? true : undefined">
-        <div class="agent-bubble__surface">
-          <p v-if="row.text" class="agent-text">{{ row.text }}</p>
+        <p v-if="row.text" class="agent-text">{{ row.text }}</p>
 
-          <!-- Уточняющий вопрос: текст вопроса + 1–3 настоящие кнопки-варианта.
-          Выбор отправляется сразу, без подтверждения. -->
-          <template v-if="!row.streaming">
-            <template v-if="row.question">
-              <p :id="`agent-question-${row.id}`" class="agent-question">Уточню: {{ row.question }}</p>
-              <div class="agent-options" role="group" :aria-labelledby="`agent-question-${row.id}`">
-                <button
-                  v-for="option in row.options"
-                  :key="option"
-                  type="button"
-                  class="agent-option"
-                  :disabled="busy"
-                  @click="emit('option', option)"
-                >
-                  {{ option }}
-                </button>
-              </div>
-            </template>
-
-            <!-- Итог правок: карточка результата с dot-matrix героем. -->
-            <template v-else-if="row.result">
-              <template v-if="row.result.edited">
-                <AgentResultCard
-                  v-if="row.result.total > 0"
-                  :total="row.result.total"
-                  :total-word="row.result.totalWord"
-                  :parts="row.result.parts"
-                />
-                <p v-else class="agent-note">
-                  <span class="agent-note__lead">Готово:</span> изменения применены
-                </p>
-              </template>
-              <p v-else class="agent-note">Только ответ — доску не трогал</p>
-            </template>
-
-            <!-- Ссылки — кнопками под карточкой; ни одна ссылка не теряется. -->
-            <div v-if="row.links?.length" class="agent-links">
-              <p class="agent-links__hint">Нажми — открою на доске</p>
-              <div class="agent-links__row">
-                <button
-                  v-for="link in row.links"
-                  :key="`${link.kind}-${link.id}`"
-                  type="button"
-                  class="agent-link"
-                  :aria-label="link.ariaLabel"
-                  @click="emit('open-link', link)"
-                >
-                  <span class="agent-link-kind" aria-hidden="true">{{ link.kindLabel }}</span>
-                  <span class="agent-link-name">{{ link.label }}</span>
-                </button>
-              </div>
+        <!-- Уточняющий вопрос: текст вопроса + 1–3 настоящие кнопки-варианта.
+        Выбор отправляется сразу, без подтверждения. -->
+        <template v-if="!row.streaming">
+          <template v-if="row.question">
+            <p :id="`agent-question-${row.id}`" class="agent-question">Уточню: {{ row.question }}</p>
+            <div class="agent-options" role="group" :aria-labelledby="`agent-question-${row.id}`">
+              <button
+                v-for="option in row.options"
+                :key="option"
+                type="button"
+                class="agent-option"
+                :disabled="busy"
+                @click="emit('option', option)"
+              >
+                {{ option }}
+              </button>
             </div>
           </template>
-        </div>
+
+          <!-- Итог правок: карточка результата с dot-matrix цифрой. -->
+          <template v-else-if="row.result">
+            <template v-if="row.result.edited">
+              <AgentResultCard
+                v-if="row.result.total > 0"
+                :total="row.result.total"
+                :total-word="row.result.totalWord"
+                :parts="row.result.parts"
+                :accent="row.id === lastResultId"
+              />
+              <p v-else class="agent-note">
+                <span class="agent-note__lead">Готово:</span> изменения применены
+              </p>
+            </template>
+            <p v-else class="agent-note">Только ответ — доску не трогал</p>
+          </template>
+
+          <!-- Ссылки — кнопками под карточкой; ни одна ссылка не теряется. -->
+          <div v-if="row.links?.length" class="agent-links">
+            <p class="agent-links__hint">Нажми — открою на доске</p>
+            <div class="agent-links__row">
+              <button
+                v-for="link in row.links"
+                :key="`${link.kind}-${link.id}`"
+                type="button"
+                class="agent-link"
+                :aria-label="link.ariaLabel"
+                @click="emit('open-link', link)"
+              >
+                <span class="agent-link-kind" aria-hidden="true">{{ link.kindLabel }}</span>
+                <span class="agent-link-name">{{ link.label }}</span>
+              </button>
+            </div>
+          </div>
+        </template>
       </div>
     </div>
 
     <div v-if="liveRequest" class="agent-row user">
       <div class="agent-bubble">
-        <div class="agent-bubble__surface">
-          <p class="agent-text">{{ liveRequest }}</p>
-        </div>
+        <p class="agent-text">{{ liveRequest }}</p>
       </div>
     </div>
 
@@ -82,27 +84,23 @@
     строка в шапке. Больше нигде состояние не дублируется. -->
     <div v-if="typing" class="agent-row assistant">
       <div class="agent-bubble is-waiting" role="status" aria-busy="true">
-        <div class="agent-bubble__surface">
-          <span class="agent-waiting">
-            <span class="agent-typing" aria-hidden="true">
-              <i></i>
-              <i></i>
-              <i></i>
-            </span>
-            <span class="agent-waiting__note">{{ waitingNote }}</span>
+        <span class="agent-waiting">
+          <span class="agent-typing" aria-hidden="true">
+            <i></i>
+            <i></i>
+            <i></i>
           </span>
-        </div>
+          <span class="agent-waiting__note">{{ waitingNote }}</span>
+        </span>
       </div>
     </div>
 
-    <!-- Ошибка: кромка слева, не заливка; повтор — рядом. -->
+    <!-- Ошибка: пузырь с оттенком цвета ошибки, повтор — рядом. -->
     <div v-if="liveError && !typing" class="agent-row assistant">
       <div class="agent-bubble failed">
-        <div class="agent-bubble__surface">
-          <p class="agent-text">{{ liveError }}</p>
-          <div v-if="canRetry" class="agent-error-actions">
-            <AppButton type="button" variant="secondary" size="sm" :disabled="busy" @click="emit('retry')">Ещё раз</AppButton>
-          </div>
+        <p class="agent-text">{{ liveError }}</p>
+        <div v-if="canRetry" class="agent-error-actions">
+          <AppButton type="button" variant="secondary" size="sm" :disabled="busy" @click="emit('retry')">Ещё раз</AppButton>
         </div>
       </div>
     </div>
@@ -110,6 +108,7 @@
 </template>
 
 <script setup lang="ts">
+import { Check, GitBranch, Layers3, Sparkles } from 'lucide-vue-next'
 import type { AiEntityRef } from '~/types/ai.types'
 
 // Лента переписки: role="log" с polite-озвучкой только добавлений. Прокрутка
@@ -149,6 +148,16 @@ const emit = defineEmits<{
 
 const threadEl = ref<HTMLElement | null>(null)
 
+// Акцент получает только последняя карточка результата: в ленте она главная,
+// предыдущие остаются тихими поверхностями.
+const lastResultId = computed(() => {
+  for (let index = props.rows.length - 1; index >= 0; index -= 1) {
+    const result = props.rows[index]?.result
+    if (result?.edited && result.total > 0) return props.rows[index].id
+  }
+  return ''
+})
+
 function scrollToEnd() {
   const root = threadEl.value
   if (!root) return
@@ -175,115 +184,129 @@ onMounted(() => {
 </script>
 
 <style scoped lang="scss">
+// Лента — вид снимка 06.10 (2b496afc): плоскости на существующих токенах,
+// пузырь сам является поверхностью (nest-shell публикует вложенный радиус
+// чипам и ссылкам внутри пузыря), отдельных плоскостей-оболочек нет.
+
 .agent-thread {
-  // Третий блок визуально (порядок задаёт панель через flex order).
-  position: relative;
-  z-index: 1;
-  order: 3;
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: var(--panel-gap);
+  gap: var(--space-3);
+  min-height: 0;
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
+  overflow-x: hidden;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
 
   // Карточки не сжимаются, когда лента переполнена: иначе flex урезает
   // вводную карточку до полоски вместо прокрутки.
   > * {
     flex: 0 0 auto;
   }
-  min-height: 0;
-  padding: var(--space-1) var(--panel-padding) var(--space-3);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-  mask-image: linear-gradient(to bottom, transparent, black var(--space-2), black calc(100% - var(--space-6)), transparent);
 }
 
 .agent-empty {
-  @include nest-shell(var(--radius-lg), var(--space-4));
-}
-
-.agent-empty__surface {
-  @include nest-item;
-
-  border: 1px solid color-mix(in srgb, var(--color-accent) 26%, var(--ui-border-color));
-  background:
-    linear-gradient(150deg, color-mix(in srgb, var(--color-accent) 24%, transparent) 0%,
-      color-mix(in srgb, var(--color-accent) 8%, transparent) 52%, transparent 100%),
-    color-mix(in srgb, var(--color-surface-2) 60%, transparent);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--color-accent) 24%, transparent);
-  display: grid;
-  gap: var(--space-1);
-  padding: var(--space-2) var(--space-3);
-  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin-top: auto;
+  margin-bottom: auto;
+  min-width: 0;
 
   h4 {
     margin: 0;
     color: var(--color-text-primary);
-    font-size: var(--text-lg);
-    font-weight: var(--weight-semibold);
-    letter-spacing: -0.02em;
+    font-size: var(--text-md);
     line-height: var(--leading-tight);
   }
 
   p {
-    margin: 0;
-    color: var(--color-text-secondary);
+    @include meta-text;
+
+    // secondary из миксина глушим: на стекле панели он 4.16–4.43:1 (замер #58),
+    // вторичная ступень здесь — инк-микс.
+    color: color-mix(in srgb, var(--color-text-secondary) 70%, var(--color-text-primary));
+    overflow-wrap: break-word;
+  }
+}
+
+.agent-empty__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--space-11);
+  height: var(--space-11);
+  border: var(--ui-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-2);
+  color: var(--color-accent);
+}
+
+.agent-capabilities {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+
+  span {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    min-height: var(--control-height-sm);
+    padding: 0 var(--space-2);
+    border: var(--ui-border);
+    border-radius: var(--radius-full);
+    color: color-mix(in srgb, var(--color-text-secondary) 70%, var(--color-text-primary));
     font-size: var(--text-xs);
-    line-height: var(--leading-relaxed);
   }
 }
 
 .agent-row {
   display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
   min-width: 0;
 
   &.user {
-    align-items: flex-end;
+    justify-content: flex-end;
+  }
+
+  &.assistant {
+    justify-content: flex-start;
   }
 }
 
 .agent-bubble {
-  // Лестница радиусов: пузырь — nest-shell(radius-md, space-2), вложенные
+  // Лестница радиусов: пузырь — nest-shell(radius-lg, space-3), вложенные
   // чипы и карточки получают вложенный радиус через nest-item.
-  @include nest-shell(var(--radius-md), var(--space-2));
+  @include nest-shell(var(--radius-lg), var(--space-3));
 
-  position: relative;
-  max-width: 100%;
+  width: fit-content;
+  max-width: min(100%, 420px);
   min-width: 0;
-}
-
-.agent-bubble__surface {
-  @include nest-item;
-
-  min-width: 0;
-  padding: var(--space-2) var(--space-3);
-  border: var(--ui-border);
-  background: color-mix(in srgb, var(--color-surface-1) 55%, transparent);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--color-text-primary) 13%, transparent);
-}
-
-.agent-row.user .agent-bubble__surface {
   background: var(--color-surface-2);
-  border-color: color-mix(in srgb, var(--color-border) 70%, transparent);
+  color: var(--color-text-primary);
+
+  &.failed {
+    background: color-mix(in srgb, var(--color-error) 10%, var(--color-surface-2));
+  }
 }
 
-// Ошибка — кромка слева цветом ошибки, не заливка пузыря.
-.agent-bubble.failed .agent-bubble__surface {
-  border-inline-start: 1px solid var(--color-error);
-}
-
-.agent-bubble.is-waiting .agent-bubble__surface {
-  background: color-mix(in srgb, var(--color-surface-2) 36%, transparent);
+.agent-row.user .agent-bubble {
+  background: color-mix(in srgb, var(--accent) 16%, var(--color-surface-2));
 }
 
 .agent-text {
   margin: 0;
-  color: var(--color-text-primary);
-
-  @include body-text;
-  overflow-wrap: anywhere;
+  min-width: 0;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-normal);
+  text-align: start;
+  overflow-wrap: break-word;
+  word-break: normal;
+  white-space: pre-wrap;
 
   & + .agent-text {
     margin-top: var(--space-2);
@@ -293,7 +316,7 @@ onMounted(() => {
 // Уточняющий вопрос и варианты ответа.
 .agent-question {
   margin: var(--space-2) 0 0;
-  color: var(--color-text-secondary);
+  color: color-mix(in srgb, var(--color-text-secondary) 70%, var(--color-text-primary));
   font-size: var(--text-sm);
   line-height: var(--leading-relaxed);
 }
@@ -301,62 +324,60 @@ onMounted(() => {
 .agent-options {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-1);
+  gap: var(--space-2);
   margin-top: var(--space-2);
 }
 
+// Вариант ответа — пилюля на surface-1, как чипы быстрых действий: вложенным
+// радиусом не привязана к пузырю (пилюля radius-full его не требует).
 .agent-option {
-  @include nest-item;
-
   min-height: var(--control-height-sm);
   padding: var(--space-1) var(--space-3);
   border: var(--ui-border);
-  background: color-mix(in srgb, var(--color-accent) 10%, transparent);
-  color: var(--color-text-primary);
+  border-radius: var(--radius-full);
+  background: var(--color-surface-1);
+  color: color-mix(in srgb, var(--color-text-secondary) 70%, var(--color-text-primary));
   font: inherit;
   font-size: var(--text-xs);
   line-height: var(--leading-tight);
   cursor: pointer;
   transition:
     background-color var(--transition-standard),
-    border-color var(--transition-standard);
+    border-color var(--transition-standard),
+    color var(--transition-standard);
 
   &:hover:not(:disabled) {
-    border-color: color-mix(in srgb, var(--color-accent) 55%, transparent);
-    background: color-mix(in srgb, var(--color-accent) 18%, transparent);
+    border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+    background: color-mix(in srgb, var(--accent) 8%, transparent);
+    color: var(--color-text-primary);
   }
 
   &:disabled {
     cursor: not-allowed;
-    opacity: 0.55;
+    opacity: 0.6;
   }
 }
 
 // Строка без карточки: доска не тронута, объектов ноль.
-// Мутный инк на стекле пузыря — 2.90–3.00:1 (замер #58), поэтому строка
-// переезжает на --color-text-secondary: 4.75–4.91:1 иерархии не ломает,
-// у лид-фразы тот же цвет и средний вес.
 .agent-note {
   margin: var(--space-2) 0 0;
-  color: var(--color-text-secondary);
+  color: color-mix(in srgb, var(--color-text-secondary) 70%, var(--color-text-primary));
   font-size: var(--text-xs);
   line-height: var(--leading-tight);
 }
 
 .agent-note__lead {
-  color: var(--color-text-secondary);
+  color: color-mix(in srgb, var(--color-text-secondary) 70%, var(--color-text-primary));
   font-weight: var(--weight-medium);
 }
 
 // Ссылки на объекты доски: кнопками под карточкой, с подписью-подсказкой.
-// Подсказка была мутной на стекле пузыря — 2.90:1 (замер #58); инк тот же,
-// что у строки статуса и подписей карточки: 70 % secondary + 30 % primary.
 .agent-links {
-  margin-top: var(--space-2);
+  margin-top: var(--space-3);
 }
 
 .agent-links__hint {
-  margin: 0 0 var(--space-1);
+  margin: 0 0 var(--space-2);
   color: color-mix(in srgb, var(--color-text-secondary) 70%, var(--color-text-primary));
   font-size: var(--text-xs);
   line-height: var(--leading-tight);
@@ -364,80 +385,83 @@ onMounted(() => {
 
 .agent-links__row {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-2);
+  min-width: 0;
 }
 
 .agent-link {
   @include nest-item;
 
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: var(--space-1);
-  min-height: var(--control-height-sm);
+  gap: var(--space-2);
+  width: 100%;
+  min-width: 0;
   max-width: 100%;
-  padding: var(--space-1) var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  overflow: hidden;
   border: var(--ui-border);
-  background: color-mix(in srgb, var(--color-surface-3) 55%, transparent);
+  background: var(--color-surface-1);
   color: var(--color-text-primary);
-  font: inherit;
-  font-size: var(--text-2xs);
+  font-size: var(--text-xs);
   line-height: var(--leading-tight);
+  text-align: left;
+  white-space: nowrap;
   cursor: pointer;
-  transition:
-    border-color var(--transition-standard),
-    background-color var(--transition-standard);
+  transition: background-color var(--transition-standard);
 
   &:hover {
-    border-color: color-mix(in srgb, var(--color-accent) 40%, transparent);
-    background: color-mix(in srgb, var(--color-accent) 10%, transparent);
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
   }
 }
 
 .agent-link-kind {
-  @include caption-text;
-
   flex: 0 0 auto;
-
-  // Род объекта на пилюле: мутный инк на подложке surface-3 — 2.70–2.74:1
-  // (замер #58). Поднимаем тем же миксом токенов, что и остальной вторичный
-  // текст панели; имя объекта остаётся primary (10.5–10.8:1).
   color: color-mix(in srgb, var(--color-text-secondary) 70%, var(--color-text-primary));
-  font-size: var(--text-2xs);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 
 .agent-link-name {
   @include text-ellipsis;
+
+  flex: 1;
+  min-width: 0;
 }
 
-// Ожидание: три точки в акценте.
+// Ожидание: три точки в ink пузыря.
 .agent-waiting {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  color: var(--color-text-secondary);
+  color: color-mix(in srgb, var(--color-text-secondary) 70%, var(--color-text-primary));
   font-size: var(--text-xs);
 }
 
+.agent-bubble.is-waiting {
+  width: fit-content;
+}
+
 .agent-typing {
-  display: inline-flex;
+  display: flex;
+  align-items: center;
   gap: var(--space-1);
+  min-height: var(--space-5);
 
   i {
-    width: var(--space-1);
-    height: var(--space-1);
+    display: block;
+    width: var(--space-2);
+    height: var(--space-2);
     border-radius: var(--radius-full);
-    background: var(--color-accent);
-    animation: agent-typing 1.1s var(--ease-standard) infinite;
+    background: var(--color-text-primary);
+    animation: agent-typing 1.1s ease-in-out infinite;
 
     &:nth-child(2) {
-      animation-delay: 0.15s;
+      animation-delay: 0.16s;
     }
 
     &:nth-child(3) {
-      animation-delay: 0.3s;
+      animation-delay: 0.32s;
     }
   }
 }
@@ -447,7 +471,25 @@ onMounted(() => {
   margin-top: var(--space-2);
 }
 
+@keyframes agent-typing {
+  0%,
+  80%,
+  100% {
+    opacity: 0.28;
+    transform: translateY(0);
+  }
+
+  40% {
+    opacity: 1;
+    transform: translateY(calc(-1 * var(--space-1)));
+  }
+}
+
 @include mobile {
+  .agent-bubble {
+    max-width: 92%;
+  }
+
   // На пальце варианты ответа и ссылки — полноценные цели касания.
   .agent-option,
   .agent-link {
@@ -455,22 +497,10 @@ onMounted(() => {
   }
 }
 
-@keyframes agent-typing {
-  0%,
-  100% {
-    opacity: 0.35;
-    transform: translateY(0);
-  }
-
-  50% {
-    opacity: 1;
-    transform: translateY(-1px);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .agent-typing i {
     animation: none;
+    opacity: 0.7;
   }
 
   .agent-option,

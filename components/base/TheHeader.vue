@@ -66,7 +66,7 @@
       </Transition>
     </Teleport>
     <KeepAlive>
-      <LazyAiAgentPanel v-if="uiStore.showAiAgent" @close="uiStore.closeAiAgent()" />
+      <LazyAiAgentPanel v-if="uiStore.showAiAgent && !isMobile" @close="uiStore.closeAiAgent()" />
     </KeepAlive>
   </header>
 </template>
@@ -138,6 +138,16 @@ const sectionTitles: Record<NavSection, string> = {
 }
 
 const isMobileHeader = useMediaQuery('(max-width: 767px)')
+// Гейт панели агента — по ширине, а не по showAiAgent: на телефоне панель не
+// монтируется вообще, там живёт секция AiHub внутри доски.
+const { isMobile } = useMobileLayout()
+
+// Сжали окно до телефона с открытой панелью — панель не должна остаться
+// «открытой» в сторе без компонента: секция работает от собственного
+// состояния, а не от showAiAgent.
+watch(isMobile, (mobile) => {
+  if (mobile && uiStore.showAiAgent) uiStore.closeAiAgent()
+})
 
 const currentSectionTitle = computed(() => {
   if (route.path === '/profile') return 'Профиль'
@@ -193,6 +203,13 @@ async function openFocus() {
 }
 
 function toggleAiAgent() {
+  // Телефон: никакого оверлея. Кнопка/вкладка ведёт в секцию агента на доске.
+  if (isMobile.value) {
+    activeSheet.value = 'none'
+    uiStore.setActiveNav('board')
+    uiStore.setBoardDock('nav')
+    return
+  }
   if (uiStore.showAiAgent) {
     uiStore.closeAiAgent()
     return
@@ -438,7 +455,10 @@ onBeforeUnmount(() => {
     @include mobile {
       border: none;
       border-bottom: none;
-      background-color: transparent;
+      // Экран агента — самостоятельный тёмный (в светлой теме светлый) холст:
+      // прозрачная шапка пускала бы под себя свечение доски и верхняя полоса
+      // отличалась бы от секции на несколько тонов.
+      background-color: var(--color-bg);
       background-image: none;
       box-shadow: none;
       -webkit-backdrop-filter: none;

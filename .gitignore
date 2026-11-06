@@ -57,6 +57,10 @@ docs/design/shots/
 .tmp-*.py
 .tmp-*.txt
 .tmp-*.log
+# Скретч-скрипты и артефакты прогонов агентов: в поставку не входят
+.tmp-*.mjs
+scripts/tmp-*.mjs
+scripts/tmp-pixel-0006-*.mjs
 *.pem
 *.key
 .rclone.conf

@@ -136,18 +136,20 @@ test('keyboard inset under islands is painted with the page background', async (
   assert.doesNotMatch(nav, /keyboard-gap-fill/)
 })
 
-test('header icons and AI hub stay readable in the light theme', async () => {
+test('header icons and AI surfaces stay readable in the light theme', async () => {
   const colors = await read('assets/styles/tokens/_colors.scss')
   const header = await read('components/base/TheHeader.vue')
   const actions = await read('components/base/header/HeaderQuickActions.vue')
+  const surface = await read('components/ai/AgentSurface.vue')
   const hub = await read('components/ai/AiHub.vue')
   const glow = await read('components/ai/BoardAiGlow.vue')
 
   assert.match(header, /color:\s*var\(--color-text-primary\)|--header-icon/)
   assert.match(actions, /--header-icon|color-text-primary/)
-  assert.match(hub, /\.ai-hub__kicker[\s\S]*color:\s*var\(--color-text-primary\)/)
-  assert.match(hub, /ai-hub__composer/)
-  assert.match(hub, /@include island-field/)
+  assert.match(surface, /\.agent-head-title[\s\S]*color:\s*var\(--color-text-primary\)/)
+  assert.match(surface, /\.panel-head-note[\s\S]*color-mix\(in srgb, var\(--color-text-secondary\)/)
+  assert.match(hub, /background:\s*var\(--color-bg\)/)
+  assert.match(await read('components/ai/AgentComposer.vue'), /@include island-field/)
   assert.match(await read('components/ai/BoardDock.vue'), /@include island-shell/)
   assert.match(await read('assets/styles/mixins.scss'), /@mixin island-shell/)
   assert.match(await read('assets/styles/mixins.scss'), /@mixin island-field/)
@@ -562,17 +564,18 @@ test('desktop navbar active item is tint with a second channel, not fill', async
 
 test('agent panel carries the ticket conversation states', async () => {
   const panel = await read('components/ai/AiAgentPanel.vue')
+  const surface = await read('components/ai/AgentSurface.vue')
   const thread = await read('components/ai/AgentThread.vue')
   const chats = await read('components/ai/AgentChats.vue')
   const composer = await read('components/ai/AgentComposer.vue')
   const card = await read('components/ai/AgentResultCard.vue')
 
-  // Композиция тикета #0005: панель собирает тред, композер и чаты из
-  // подкомпонентов; инициативы и лоск старых версий убраны полностью.
-  assert.match(panel, /<AgentThread/)
-  assert.match(panel, /<AgentComposer/)
-  assert.match(panel, /<AgentChats/)
-  assert.doesNotMatch(panel, /agent-initiatives|agent-sheen|agent-typing/)
+  // Композиция #0006: поверхность собирает тред, композер и чаты из
+  // подкомпонентов; панель — только десктопная оболочка.
+  assert.match(surface, /<AgentThread/)
+  assert.match(surface, /<AgentComposer/)
+  assert.match(surface, /<AgentChats/)
+  assert.doesNotMatch(surface, /agent-initiatives|agent-sheen|agent-typing/)
 
   // Уточняющий вопрос: текст + группа настоящих <button> с aria-labelledby.
   assert.match(thread, /class="agent-options" role="group" :aria-labelledby="`agent-question-\$\{row\.id\}`"/)
@@ -589,41 +592,48 @@ test('agent panel carries the ticket conversation states', async () => {
   // Переключатель чатов понижен до группы с aria-current — фальшивого tablist нет.
   assert.match(chats, /class="agent-chats" role="group" aria-label="Список чатов"/)
   assert.match(chats, /:aria-current="chat\.id === activeId \? 'true' : undefined"/)
-  for (const source of [panel, thread, chats, composer, card]) {
+  for (const source of [panel, surface, thread, chats, composer, card]) {
     assert.doesNotMatch(source, /role="tablist"/)
     assert.doesNotMatch(source, /role="tab"/)
   }
 
-  // Композер: form-control проекта, лимит 2000 знаков, кнопка «Отправить».
-  // Неоновое ожидание убрано — статус объявляют шапка и пилюля, не поле.
-  assert.match(composer, /@include form-control/)
+  // Композер: вид 06.10 возвращён — островные миксины (island-shell на ряду,
+  // island-field на поле) с неоновым ожиданием; form-control в композере
+  // запрещён. Лимит 2000 знаков и кнопка «Отправить» сохранены.
+  assert.match(composer, /@include island-shell/)
+  assert.match(composer, /@include island-field/)
   assert.match(composer, /maxlength="2000"/)
   assert.match(composer, /aria-label="Отправить"/)
   assert.match(composer, /<ArrowUp/)
-  assert.doesNotMatch(composer, /neon-wait-edge|island-shell|is-waiting/)
-  assert.match(panel, /<div class="agent-actions" role="group" aria-label="Быстрые действия">/)
+  assert.doesNotMatch(composer, /@include form-control/)
+  assert.match(surface, /<div v-if="showChips" class="agent-actions" role="group" aria-label="Быстрые действия">/)
 
-  // Быстрые действия — ровно три утверждённых чипа; изобретённые убраны,
-  // а в режиме чтения чипов два: правку панель не обещает.
-  assert.match(panel, /\['Что сделать сегодня\?', 'Привычка читать 20 минут', 'Что на доске\?'\]/)
-  assert.match(panel, /: \['План на сегодня\?', 'Что на доске\?'\]/)
+  // Быстрые действия панели — ровно три утверждённых чипа; изобретённые
+  // убраны, а в режиме чтения чипов два: правку панель не обещает. Секция
+  // показывает пять входов только в пустом состоянии.
+  assert.match(surface, /\['Что сделать сегодня\?', 'Привычка читать 20 минут', 'Что на доске\?'\]/)
+  assert.match(surface, /: \['План на сегодня\?', 'Что на доске\?'\]/)
+  assert.match(surface, /const SECTION_CHIPS: Chip\[\] = \[/)
+  for (const label of ['Что делать сегодня', 'Разложить цели', 'Новая привычка', 'План на неделю', 'Сводка по доске']) {
+    assert.match(surface, new RegExp(`label: '${label}'`))
+  }
   assert.doesNotMatch(
-    panel,
-    /Собери план на неделю|Найди застрявшие этапы|Запусти фокус-сессию|Придумай награду за цель|'Добавь привычку читать 20 минут'/
+    surface,
+    /Найди застрявшие этапы|Запусти фокус-сессию|Придумай награду за цель/
   )
 
-  // Ряд карточек возможностей убран полностью: ни разметки, ни константы.
-  assert.doesNotMatch(panel, /agent-caps|capabilities|Что умеет агент/)
+  // Ряд карточек возможностей убран из шапки: он живёт только в ленте.
+  assert.doesNotMatch(surface, /agent-caps|capabilities|Что умеет агент/)
 
   // Пилюля ожидания: role="status" объявляет видимый текст, без aria-label-дубля,
   // и текст тот же, что в строке статуса («Думает» / «Правит доску»).
   assert.match(thread, /<div class="agent-bubble is-waiting" role="status" aria-busy="true">/)
-  assert.match(panel, /const waitingNote = computed\(\(\) => \(status\.value === 'applying' \? STATUS_APPLYING : STATUS_THINKING\)\)/)
+  assert.match(surface, /const waitingNote = computed\(\(\) =>\s*status\.value === 'applying' \? STATUS_APPLYING : STATUS_THINKING\s*\)/)
 
   // Aria-имена группы контекста — язык доски, а не «контекст агента»; новый
   // чат называется коротко, старый отдельный блок статуса больше не возвращается.
-  assert.match(panel, /aria-label="Текущая доска"/)
-  assert.doesNotMatch(panel, /class="agent-status"/)
-  assert.match(panel, /aria-label="Новый чат"/)
-  assert.doesNotMatch(panel, /aria-label="Начать новый чат"/)
+  assert.match(surface, /aria-label="Текущая доска"/)
+  assert.doesNotMatch(surface, /class="agent-status"/)
+  assert.match(surface, /aria-label="Новый чат"/)
+  assert.doesNotMatch(surface, /aria-label="Начать новый чат"/)
 })

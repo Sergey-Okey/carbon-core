@@ -346,6 +346,7 @@ test('AI endpoint stays server-side, rate limited, and defaults to OpenRouter', 
   const config = await read('nuxt.config.ts')
   const publicBlock = config.match(/public:\s*\{[\s\S]*?\n\s*\},/)?.[0] || ''
   const panel = await read('components/ai/AiAgentPanel.vue')
+  const surface = await read('components/ai/AgentSurface.vue')
   const agentThread = await read('components/ai/AgentThread.vue')
   const agentComposer = await read('components/ai/AgentComposer.vue')
   const agentChats = await read('components/ai/AgentChats.vue')
@@ -385,11 +386,11 @@ test('AI endpoint stays server-side, rate limited, and defaults to OpenRouter', 
   // отвечает мгновенно, а role="status" объявляет видимый текст сам.
   // Антидрейф утверждённых строк: ни одного из старых текстов быть не должно.
   assert.doesNotMatch(panel, /Собирает ответ|Отвечает, но доску не трогает|Вопрос про доску…|Одно уточнение:/)
-  assert.match(panel, /'Думает'/)
-  assert.match(panel, /'Только читает'/)
-  assert.doesNotMatch(panel, /'Доска на чтение'/)
+  assert.match(surface, /'Думает'/)
+  assert.match(surface, /'Только читает'/)
+  assert.doesNotMatch(surface, /'Доска на чтение'/)
   assert.match(agentThread, /Уточню: \{\{ row\.question \}\}/)
-  for (const source of [panel, agentThread, agentComposer, agentChats, agentCard]) {
+  for (const source of [panel, surface, agentThread, agentComposer, agentChats, agentCard]) {
     assert.doesNotMatch(source, /Агент печатает|печатает/i)
     assert.doesNotMatch(source, /AppModal/)
     assert.doesNotMatch(source, /kicker/)
@@ -404,11 +405,13 @@ test('AI endpoint stays server-side, rate limited, and defaults to OpenRouter', 
   const header = await read('components/base/TheHeader.vue')
   const mobileBoard = await read('components/branch/BranchMobileView.vue')
   assert.match(hub, /ai-hub/)
-  assert.match(hub, /Чем помочь сегодня/)
-  // Мобильный хабы и панель называют агента одинаково и говорят на «ты».
-  assert.match(hub, />Агент</)
+  // Хаб перестал быть отдельным экраном: он рендерит общую поверхность в
+  // режиме секции. Приветствие, h1 «Агент» и плейсхолдер живут в AgentSurface.
+  assert.match(hub, /<AgentSurface variant="section"/)
+  assert.match(surface, /Чем помочь сегодня/)
+  assert.match(surface, /<h1 v-if="isSection" class="agent-head-title">Агент<\/h1>/)
   assert.doesNotMatch(hub, /Ассистент|Спросите|что угодно/)
-  assert.match(hub, /Цель или вопрос…/)
+  assert.match(surface, /Цель или вопрос…/)
   const layout = await read('layouts/default.vue')
   const glow = await read('components/ai/BoardAiGlow.vue')
   const dock = await read('components/ai/BoardDock.vue')
@@ -421,23 +424,23 @@ test('AI endpoint stays server-side, rate limited, and defaults to OpenRouter', 
   assert.match(glow, /color-mix\(in srgb, #fff/)
   assert.match(glow, /html\.light-theme/)
   assert.doesNotMatch(glow, /--bronze|--gold|--glow-core/)
-  assert.match(hub, /hub-enter/)
+  assert.doesNotMatch(hub, /hub-enter|hub-chip-drift|--chip-x/)
   assert.match(mobileBoard, /AiHub/)
   assert.doesNotMatch(mobileBoard, /board-ai-in/)
-  assert.match(hub, /BoardDock/)
-  assert.match(hub, /--chip-x/)
-  assert.match(hub, /hub-chip-drift/)
+  // BoardDock из секции убран: два композера на экране — дубль.
+  assert.doesNotMatch(hub, /BoardDock/)
   assert.match(dock, /board-dock__swap/)
   assert.match(dock, /island-swipe-hint/)
   assert.match(dock, /toggleBoardDock/)
   assert.match(dock, /is-waiting/)
   assert.match(dock, /launchReady/)
   assert.match(dock, /translateY\(calc\(100%/)
-  // Ожидание живёт в треде; неоновая кромка композера убрана вместе со старым
-  // композером-островом (микс в mixins остаётся — им пользуется док).
+  // Ожидание живёт и в треде, и (как в 06.10) неоновой кромкой композера:
+  // класс is-waiting на ряду привязан к пропсу busy.
   assert.match(agentThread, /is-waiting/)
   assert.doesNotMatch(panel, /neon-wait-edge/)
-  assert.doesNotMatch(agentComposer, /neon-wait-edge|is-waiting/)
+  assert.match(agentComposer, /@include neon-wait-edge/)
+  assert.match(agentComposer, /:class="\{ 'is-waiting': busy \}"/)
   assert.match(agentThread, /agent-typing/)
   assert.match(await read('assets/styles/mixins.scss'), /--neon-width: 1px/)
   assert.match(await read('assets/styles/mixins.scss'), /--neon-edge, #fff/)
@@ -461,11 +464,16 @@ test('AI endpoint stays server-side, rate limited, and defaults to OpenRouter', 
   assert.match(header, /HeaderAgentButton/)
   // На доске шапка не дублирует кнопку агента — она у панели инструментов.
   assert.match(header, /HeaderAgentButton v-if="!isBoardAiHeader"/)
+  // Гейт панели — по ширине, не по showAiAgent: на телефоне панель не
+  // монтируется вообще, там секция AiHub.
+  assert.match(header, /useMobileLayout/)
+  assert.match(header, /LazyAiAgentPanel v-if="uiStore\.showAiAgent && !isMobile"/)
   assert.match(agentButton, /Открыть агента/)
   assert.match(agentButton, /Sparkles/)
   assert.match(agentButton, /header-agent-gradient/)
   assert.match(headerActions, /header-agent-trigger/)
   assert.match(mobileBoard, /AiHub/)
+  assert.match(mobileBoard, /setBoardDock\('nav'\)/)
   assert.doesNotMatch(mobileBoard, /Доска пока на компьютере/)
   assert.match(apply, /createBranch/)
   assert.match(apply, /createTask/)
@@ -517,8 +525,9 @@ test('AI endpoint stays server-side, rate limited, and defaults to OpenRouter', 
   assert.doesNotMatch(pollinations, /authorization|OPENAI_API_KEY/i)
 })
 
-test('agent panel anchors over the board pill, resizes, and keeps the mobile sheet', async () => {
+test('agent panel anchors over the board pill and the surface keeps the composer in flow', async () => {
   const panel = await read('components/ai/AiAgentPanel.vue')
+  const surface = await read('components/ai/AgentSurface.vue')
   const agentThread = await read('components/ai/AgentThread.vue')
   const agentComposer = await read('components/ai/AgentComposer.vue')
   const agentChats = await read('components/ai/AgentChats.vue')
@@ -528,15 +537,15 @@ test('agent panel anchors over the board pill, resizes, and keeps the mobile she
   const tabsStack = tabs.match(/\.board-tabs \{[^}]*\}/)?.[0] || ''
   const uiStore = await read('stores/ui.store.ts')
   // Якорь и ручка живут только на desktop-брейкпоинте: правила ищем внутри блока
-  // @include desktop, а не по всему файлу, иначе мобильная шторка «проиграла» бы
-  // по специфичности и это осталось бы незамеченным.
+  // @include desktop, а не по всему файлу.
   const desktopBlock = panel.match(/^@include desktop \{[\s\S]*?\n\}/m)?.[0] || ''
 
-  // Композиция тикета #0005: тред, композер и чаты — дочерние компоненты в
-  // components/ai/, панель держит якорь, ресайз и стрим-механику.
-  assert.match(panel, /<AgentThread/)
-  assert.match(panel, /<AgentComposer/)
-  assert.match(panel, /<AgentChats/)
+  // Общая поверхность: тред, композер и чаты — дочерние компоненты в
+  // components/ai/; панель держит якорь, ресайз и механику диалога.
+  assert.match(panel, /<AgentSurface ref="surfaceRef" variant="panel"/)
+  assert.match(surface, /<AgentThread/)
+  assert.match(surface, /<AgentComposer/)
+  assert.match(surface, /<AgentChats/)
   assert.match(agentThread, /<AgentResultCard/)
 
   // Якорь: пилюля в тулбаре доски + CSS-переменные, которые публикует скрипт.
@@ -617,41 +626,42 @@ test('agent panel anchors over the board pill, resizes, and keeps the mobile she
   assert.doesNotMatch(uiStore, /maxH|minH|maxW|minW/)
   assert.match(panel, /maxH: Math\.max\(minH, window\.innerHeight - bottom/)
 
-  // Быстрые действия над композером: ряд виден всегда, дубль в пустом состоянии убран.
-  const actionsTag = panel.match(/<div[^>]*class="agent-actions"[^>]*>/)?.[0] || ''
+  // Быстрые действия: на панели ряд виден всегда, в секции — только в пустом
+  // состоянии. Вердикт Кисти: один ряд с горизонтальным скроллом и скрытым
+  // скроллбаром; перенос на вторую строку запрещён.
+  const actionsTag = surface.match(/<div[^>]*class="agent-actions"[^>]*>/)?.[0] || ''
   assert.ok(actionsTag, 'нет строки быстрых действий')
-  assert.doesNotMatch(actionsTag, /v-if/)
-  // Вердикт Кисти: ряд чипов переносится, а не уходит в обрезанный горизонтальный
-  // скролл (замер 2026-11: при 380px третий чип терялся за краем, h-scroll 93px).
-  // Замок: .agent-actions не может вернуться к overflow-x: auto без flex-wrap.
-  const actionsBlock = panel.match(/\.agent-actions \{[\s\S]*?\n\}/)?.[0] || ''
+  assert.match(actionsTag, /v-if="showChips"/)
+  const actionsBlock = surface.match(/\.agent-actions \{[\s\S]*?@include hide-scrollbar;[\s\S]*?\n\}/)?.[0] || ''
   assert.ok(actionsBlock, 'нет стилей ряда быстрых действий')
-  assert.match(actionsBlock, /flex-wrap: wrap/)
-  assert.doesNotMatch(actionsBlock, /overflow-x:\s*auto/)
-  const mobileChipBlock = panel.match(/^@include mobile \{[\s\S]*?\r?\n\}/m)?.[0] || ''
-  // Стартовый чип: политика токенов проекта (см. комментарий над .agent-resize в
-  // AiAgentPanel.vue и WCAG 2.5.8) — 44 px (--touch-target) обязателен пальцу, а на
-  // точном указателе контроль имеет право быть меньше: здесь 36 px
-  // (--control-height-sm). НЕ «чинить» десктоп обратно на --touch-target.
-  const chipDesktop = panel.match(/^\.agent-chip \{[\s\S]*?\r?\n\}/m)?.[0] || ''
+  assert.match(actionsBlock, /flex-wrap: nowrap/)
+  assert.match(actionsBlock, /overflow-x: auto/)
+  assert.match(actionsBlock, /@include hide-scrollbar/)
+  // Стартовый чип: политика токенов проекта — 36 px на точном указателе
+  // (--control-height-sm), 44 px (--touch-target) на пальце.
+  const chipDesktop = surface.match(/^\.agent-chip \{[\s\S]*?\r?\n\}/m)?.[0] || ''
   assert.ok(chipDesktop, 'нет базового (десктопного) блока .agent-chip')
   assert.match(chipDesktop, /min-height: var\(--control-height-sm\)/)
   assert.doesNotMatch(chipDesktop, /min-height: var\(--touch-target\)/)
+  const mobileChipBlock = surface.match(/^@include mobile \{[\s\S]*?\r?\n\}/m)?.[0] || ''
   const chipMobile = mobileChipBlock.match(/\.agent-chip \{[^}]*\}/)?.[0] || ''
   assert.ok(chipMobile, 'нет мобильного блока .agent-chip')
   assert.match(chipMobile, /min-height: var\(--touch-target\)/)
-  assert.doesNotMatch(panel, /agent-suggestions/)
+  assert.doesNotMatch(surface, /agent-suggestions/)
 
   // Композер: placeholder в одну строку, рост высоты плавный и без мигания
   // скроллбара. Замер идёт через height:auto (у textarea это одна строка),
   // поэтому переход на время замера глушится — иначе кадр с auto схлопнул бы
   // поле под курсором.
   // Плейсхолдер теперь динамический: обычный режим и режим только чтения.
-  assert.match(panel, /:placeholder="composerPlaceholder"/)
-  assert.match(panel, /'Цель или вопрос…'/)
-  assert.match(panel, /'Спроси о доске…'/)
-  assert.doesNotMatch(panel, /'Только спросить…'/)
+  assert.match(surface, /:placeholder="composerPlaceholder"/)
+  assert.match(surface, /'Цель или вопрос…'/)
+  assert.match(surface, /'Спроси о доске…'/)
+  assert.doesNotMatch(surface, /'Только спросить…'/)
   assert.doesNotMatch(agentComposer, /placeholder="Цель, задача или вопрос/)
+  // Проводка кнопки: вне формы submit-кнопка молчала, клик не отправлял.
+  assert.match(agentComposer, /type="button"[\s\S]*?@click="emit\('submit'\)"/)
+  assert.doesNotMatch(agentComposer, /type="submit"/)
   assert.match(agentComposer, /rows="1"/)
   assert.match(agentComposer, /maxlength="2000"/)
   assert.match(agentComposer, /transition: height var\(--duration-fast\) var\(--ease-standard\)/)
@@ -672,30 +682,29 @@ test('agent panel anchors over the board pill, resizes, and keeps the mobile she
     'кадр роста должен отменяться до раннего выхода',
   )
 
-  // Контекст доски переехал в единственную строку статуса шапки: маркер,
-  // имя и плашка режима. Отдельный чип .agent-status и метка .agent-mark убраны.
-  assert.match(panel, /class="panel-head-board"/)
-  assert.match(panel, /--board-mark/)
-  assert.match(panel, /markerColor/)
-  assert.match(panel, /только чтение/)
-  assert.doesNotMatch(panel, /class="agent-status"/)
-  assert.doesNotMatch(panel, /--board-toolbar-surface/)
-  assert.doesNotMatch(panel, /agent-mark/)
-  // Лестница радиусов: пузырь строки — оболочка, внутренние поверхности —
-  // вложенный радиус через nest-item.
-  assert.match(agentThread, /@include nest-shell\(var\(--radius-md\), var\(--space-2\)\)/)
+  // Шапка в две строки: заголовок с действиями, затем строка статуса и строка
+  // доски с --board-mark. Отдельного .agent-context под шапкой больше нет.
+  assert.match(surface, /class="agent-head"/)
+  assert.match(surface, /class="agent-head-meta"/)
+  assert.match(surface, /class="agent-head-board"/)
+  assert.match(surface, /role="group"\s*\n?\s*aria-label="Текущая доска"/)
+  assert.match(surface, /--board-mark/)
+  assert.match(surface, /только чтение/)
+  assert.doesNotMatch(surface, /class="agent-context"|class="agent-mark"|class="agent-status"/)
+  assert.doesNotMatch(surface, /--board-toolbar-surface|heroTaskCount|agent-hero-card/)
+  // Лестница радиусов: пузырь строки — оболочка (radius-lg, space-3),
+  // вложенные чипы и ссылки — вложенный радиус через nest-item.
+  assert.match(agentThread, /@include nest-shell\(var\(--radius-lg\), var\(--space-3\)\)/)
   assert.match(agentThread, /@include nest-item/)
-  for (const source of [panel, agentThread, agentComposer, agentChats, agentCard]) {
+  for (const source of [panel, surface, agentThread, agentComposer, agentChats, agentCard]) {
     assert.doesNotMatch(source, /transition: all/)
     assert.doesNotMatch(source, /will-change: all/)
   }
 
-  // Мобильная шторка не пострадала: правила лежат внутри @include mobile.
-  const mobileBlock = panel.match(/^@include mobile \{[\s\S]*?\n\}/m)?.[0] || ''
-  assert.ok(mobileBlock, 'нет блока @include mobile')
-  assert.match(mobileBlock, /\.sheet-backdrop/)
-  assert.match(mobileBlock, /inset-block-end: 0/)
-  assert.match(panel, /\.agent-handle/)
+  // Мобильной шторки в панели больше нет: панель монтируется только на
+  // десктопе, а на телефоне живёт секция. Ни свайпа, ни ручки, ни бэкдропа.
+  assert.doesNotMatch(panel, /isSwiping|onSheetDrag|agent-handle|sheetSwipeClosed/)
+  assert.doesNotMatch(panel, /@include mobile \{[\s\S]*?inset-block-end: 0/)
 
   // Панель досок = тот же рост, что тулбар и пилюля агента: 36 + 6*2 + 1*2.
   assert.doesNotMatch(tabsStack, /padding:/)
@@ -709,53 +718,262 @@ test('agent panel anchors over the board pill, resizes, and keeps the mobile she
 // Логику фиксируем по форме правки: без этих строк измеренные числа
 // (2.53–3.00:1, 1.0:1, «шторка не закрывается») возвращаются молча.
 
-test('agent panel ink on glass stays above AA without touching tokens', async () => {
+test('agent surface stays on project tokens with the new glass look', async () => {
   const panel = await read('components/ai/AiAgentPanel.vue')
+  const surface = await read('components/ai/AgentSurface.vue')
   const agentChats = await read('components/ai/AgentChats.vue')
   const agentCard = await read('components/ai/AgentResultCard.vue')
   const agentThread = await read('components/ai/AgentThread.vue')
+  const agentComposer = await read('components/ai/AgentComposer.vue')
+  const agentHub = await read('components/ai/AiHub.vue')
+  const agentGlow = await read('components/ai/AgentGlow.vue')
   const tokens = await read('assets/styles/tokens/_colors.scss')
-  // Инк-микс: 70 % secondary + 30 % primary (замер #58: 5.60–6.54:1 в тёмной
-  // теме на desktop и шторке, 9.49–10.00:1 в светлой).
-  const ink = /color: color-mix\(in srgb, var\(--color-text-secondary\) 70%, var\(--color-text-primary\)\)/
-  const inkCount = (source) => (source.match(new RegExp(ink.source, 'g')) || []).length
 
-  // Строка статуса в шапке перебивает `@include panel-head` правилом той же
-  // специфичности, но позже в файле (микс править нельзя — он вне тикета).
-  assert.match(panel, /@include panel-head/)
-  assert.match(panel, new RegExp(/\.agent-head \.panel-head-note \{[\s\S]*?/.source + ink.source))
-  // Контекст доски в шапке (имя и плашка режима) + подписи карточки,
-  // неактивная вкладка чата, подсказка ссылок и род объекта — тот же инк.
-  assert.match(panel, new RegExp(/\.panel-head-board__name \{[\s\S]*?/.source + ink.source))
-  assert.match(panel, new RegExp(/\.panel-head-board__mode \{[\s\S]*?/.source + ink.source))
-  assert.match(agentCard, new RegExp(/\.agent-result-card__caption \{[\s\S]*?/.source + ink.source))
-  assert.match(agentCard, new RegExp(/\.agent-result-card__part-word \{[\s\S]*?/.source + ink.source))
-  assert.match(agentCard, new RegExp(/\.agent-result-card__lead \{[\s\S]*?/.source + ink.source))
-  assert.match(agentCard, new RegExp(/\.agent-result-card__unit \{[\s\S]*?/.source + ink.source))
-  assert.match(agentChats, new RegExp(/\.agent-chat-tab \{[\s\S]*?/.source + ink.source))
+  // Раунд 3: палитра референса отменена решением владельца. Девять цветов
+  // _agent.scss и приватный solid-ink возвращаться не должны — ни в
+  // объявлениях, ни в consumption.
+  const palette =
+    /--agent-hero-|--agent-surface-dark|--agent-indigo-|--agent-pill-bg|--agent-accent-gold|--surface-ink\b/
+  for (const source of [panel, surface, agentThread, agentComposer, agentChats, agentCard, agentHub, agentGlow]) {
+    assert.doesNotMatch(source, palette)
+    // __surface-оболочки не возвращаются: пузырь и карточка — сами поверхность.
+    assert.doesNotMatch(source, /__surface/)
+  }
+
+  // Глубокая стеклянная оболочка: @include glass + radius-lg monochrome,
+  // заливка — микс --color-bg, без собственной картинки и без чужих теней.
+  assert.match(panel, /\.agent-shell \{[\s\S]*?@include glass;/)
+  assert.match(panel, /\.agent-shell \{[\s\S]*?border-radius: var\(--radius-lg\)/)
+  assert.match(panel, /\.agent-shell \{[\s\S]*?background: color-mix\(in srgb, var\(--color-bg\) 78%, transparent\)/)
+  assert.doesNotMatch(panel, /background-image|linear-gradient/)
+
+  // Вторичная ступень на стекле — инк-микс блокера #58 (70 % secondary +
+  // 30 % primary). Голые muted/secondary как color текста не возвращаются.
+  const ink = /color: color-mix\(in srgb, var\(--color-text-secondary\) 70%, var\(--color-text-primary\)\)/
+  assert.match(surface, new RegExp(/\.panel-head-note \{[\s\S]*?/.source + ink.source))
+  assert.match(surface, /\.panel-head-note__text \{[\s\S]*?@include text-clamp\(2\)/)
+  assert.match(surface, new RegExp(/\.agent-head-board__name \{[\s\S]*?/.source + ink.source))
   assert.match(agentThread, new RegExp(/\.agent-links__hint \{[\s\S]*?/.source + ink.source))
   assert.match(agentThread, new RegExp(/\.agent-link-kind \{[\s\S]*?/.source + ink.source))
+  assert.match(agentThread, new RegExp(/\.agent-note \{[\s\S]*?/.source + ink.source))
+  for (const source of [panel, agentThread, agentChats, agentCard]) {
+    assert.doesNotMatch(source, /color: var\(--color-text-(muted|secondary)\)/)
+  }
 
-  // Обратные локи: `--color-text-muted` как цвет текста вторичного уровня на
-  // стекле (2.53–3.00:1) в панели больше не встречается; в шапке и карточке
-  // нет и голого secondary (4.16–4.43:1 на шторке).
-  assert.doesNotMatch(panel, /color: var\(--color-text-muted\)/)
-  assert.doesNotMatch(agentCard, /color: var\(--color-text-(muted|secondary)\)/)
-  assert.doesNotMatch(agentChats, /color: var\(--color-text-(muted|secondary)\)/)
-  assert.doesNotMatch(agentThread, /color: var\(--color-text-muted\)/)
-  // Строка «доска не тронута»ехала на secondary (4.75–4.91:1) — иерархия с
-  // лид-фразой держится весом, а не двумя ступенями серого.
-  assert.match(agentThread, new RegExp(/\.agent-note \{[\s\S]*?/.source + /color: var\(--color-text-secondary\)/.source))
+  // Тред на тема-адаптивных плоскостях: пузырь ассистента surface-2,
+  // пузырь пользователя — accent 16 %, ошибка — оттенок error в той же базе.
+  assert.match(agentThread, /\.agent-bubble \{[\s\S]*?background: var\(--color-surface-2\)/)
+  assert.match(
+    agentThread,
+    /\.agent-row\.user \.agent-bubble \{\r?\n\s+background: color-mix\(in srgb, var\(--accent\) 16%, var\(--color-surface-2\)\)/,
+  )
+  assert.match(
+    agentThread,
+    /&\.failed \{\r?\n\s+background: color-mix\(in srgb, var\(--color-error\) 10%, var\(--color-surface-2\)\)/,
+  )
 
-  // Токены трогать нельзя: значения muted/secondary остаются как в `_colors.scss`.
+  // Чипы и вкладки — пилюли radius-full на surface-1 / surface-2; активная
+  // вкладка — accent 14 % поверх surface-1.
+  assert.match(surface, /^\.agent-chip \{[\s\S]*?border-radius: var\(--radius-full\)/m)
+  assert.match(agentChats, /\.agent-chat-tab \{[\s\S]*?background: var\(--color-surface-1\)/)
+  assert.match(
+    agentChats,
+    /&\.active \{\r?\n\s+background: color-mix\(in srgb, var\(--accent\) 14%, var\(--color-surface-1\)\)/,
+  )
+
+  // Карточка результата — плоский nest-item на surface-1: своей nest-shell
+  // она радиус не плодит. Акцентная (только последняя) — плотнее и со
+  // слоистыми inset-тенями; второго холста у неё нет.
+  assert.match(agentCard, /@include nest-item;/)
+  assert.doesNotMatch(agentCard, /@include nest-shell/)
+  assert.match(agentCard, /\.agent-result-card\.is-accent \{[\s\S]*?box-shadow:/)
+  assert.match(agentCard, /color-mix\(in srgb, var\(--color-accent\) 12%, var\(--color-surface-3\)\)/)
+  assert.match(agentCard, /inset 0 0 0 1px color-mix\(in srgb, var\(--color-accent\) 32%, transparent\)/)
+  assert.match(agentCard, /html\.light-theme/)
+  assert.match(agentCard, /color-mix\(in srgb, var\(--color-accent\) 12%, var\(--color-surface-1\)\)/)
+  // На акцентной поверхности вторичный инк 70/30 не держал AA (3.62:1):
+  // строки идут к primary — 70 % primary + 30 % secondary.
+  assert.match(
+    agentCard,
+    /\.agent-result-card__part-word \{[\s\S]*?color-mix\(in srgb, var\(--color-text-primary\) 70%, var\(--color-text-secondary\)\)/
+  )
+  // Минимум панели обязан вмещать шапку, hero, чаты, ленту и композер.
+  assert.match(panel, /--agent-min-h: 540px/)
+  assert.doesNotMatch(agentCard, /<canvas|AgentGlow/)
+  assert.match(agentThread, /:accent="row\.id === lastResultId"/)
+
+  // Один холст на поверхность: AgentGlow монтирует mountDayGlow, а не
+  // mountHeroGlow (тот красит фон секции).
+  assert.match(agentGlow, /mountDayGlow/)
+  assert.doesNotMatch(agentGlow, /mountHeroGlow\(/)
+  assert.match(agentGlow, /prefers-reduced-motion/)
+  assert.match(agentGlow, /pointer-events: none/)
+  assert.match(agentGlow, /mask-image: linear-gradient\(to top/)
+  assert.equal((surface.match(/<AgentGlow/g) || []).length, 1)
+
+  // Токены трогать нельзя: значения muted/secondary остаются как в _colors.scss.
   assert.match(tokens, /--color-text-muted: #666666/)
   assert.match(tokens, /--color-text-secondary: #888888/)
-  // Правка точечная: 3 правила в панели, 4 в карточке, по одному в чатах и
-  // два в треде — не «перекрасить всё».
-  assert.equal(inkCount(panel), 3)
-  assert.equal(inkCount(agentCard), 4)
-  assert.equal(inkCount(agentChats), 1)
-  assert.equal(inkCount(agentThread), 2)
+})
+
+test('agent palette is rolled back: no _agent.scss, no hex outside tokens', async () => {
+  const tokensIndex = await read('assets/styles/tokens/index.scss')
+
+  // Раунд 3: палитра референса отменена решением владельца. Partial с девятью
+  // hex не возвращается, index.scss его не подключает; вне assets/styles/
+  // tokens/** hex-литералы запрещены AGENTS.md без исключений.
+  await assert.rejects(readFile(join(root, 'assets/styles/tokens/_agent.scss')))
+  assert.doesNotMatch(tokensIndex, /@use 'agent'/)
+
+  // Вне токенов hex в CSS-объявлениях компонентов не появляется: проверяем
+  // style-блоки после зачистки комментариев (`//` и /* */).
+  const styleOf = (source) =>
+    (source.match(/<style[\s\S]*?<\/style>/g) || [])
+      .join('\n')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/\/\/[^\n]*/g, '')
+  for (const file of [
+    'components/ai/AiAgentPanel.vue',
+    'components/ai/AgentThread.vue',
+    'components/ai/AgentComposer.vue',
+    'components/ai/AgentChats.vue',
+    'components/ai/AgentResultCard.vue',
+    'components/ai/AiHub.vue',
+  ]) {
+    assert.doesNotMatch(styleOf(await read(file)), /#[0-9a-fA-F]{3,8}/)
+  }
+
+  // Карточка-герой панели, stat-плитка AiHub и золотой декор убраны вместе
+  // с палитрой полностью — ни разметки, ни keyframes, ни fill-потребления.
+  const panel = await read('components/ai/AiAgentPanel.vue')
+  const hub = await read('components/ai/AiHub.vue')
+  assert.doesNotMatch(panel, /--agent-accent-gold/)
+  assert.doesNotMatch(hub, /--agent-accent-gold/)
+  assert.doesNotMatch(panel, /agent-hero|__decor|hero-decor-breathe/)
+  assert.doesNotMatch(hub, /ai-hub__stat|hub-stat-breathe/)
+})
+
+test('agent surface orders every block explicitly and keeps the section composer in flow', async () => {
+  const panel = await read('components/ai/AiAgentPanel.vue')
+  const surface = await read('components/ai/AgentSurface.vue')
+  const hub = await read('components/ai/AiHub.vue')
+  const header = await read('components/base/TheHeader.vue')
+  const layout = await read('layouts/default.vue')
+  const navbar = await read('components/base/TheNavbar.vue')
+  const mobileBoard = await read('components/branch/BranchMobileView.vue')
+  const thread = await read('components/ai/AgentThread.vue')
+  const composer = await read('components/ai/AgentComposer.vue')
+  const card = await read('components/ai/AgentResultCard.vue')
+  const glow = await read('components/ai/AgentGlow.vue')
+
+  // Порядок блоков задан явно для всех: в секции чипы над лентой, в панели —
+  // над композером. Без order часть блоков осталась бы с нулём и стек
+  // перевернулся (баг раунда 3).
+  for (const [block, order] of [
+    ['agent-head', '1'],
+    ['agent-hero', '2'],
+    ['agent-actions', '3'],
+    ['agent-thread', '4'],
+    ['agent-chats', '5'],
+    ['agent-composer', '6'],
+  ]) {
+    assert.match(surface, new RegExp(`\\.${block} \\{\\s*order: ${order};`))
+  }
+  assert.match(surface, /\.is-panel \{[\s\S]*?\.agent-thread \{\s*order: 3;/)
+  assert.match(surface, /\.is-panel \{[\s\S]*?\.agent-chats \{\s*order: 4;/)
+  assert.match(surface, /\.is-panel \{[\s\S]*?\.agent-actions \{\s*order: 5;/)
+  assert.match(surface, /\.is-panel \{[\s\S]*?\.agent-composer \{\s*order: 6;/)
+
+  // DOM: head → hero → actions → thread → chats → composer.
+  let last = -1
+  for (const marker of [
+    'class="agent-head"',
+    'class="agent-hero"',
+    'class="agent-actions"',
+    '<AgentThread',
+    '<AgentChats',
+    '<AgentComposer',
+  ]) {
+    const at = surface.indexOf(marker)
+    assert.ok(at >= 0, `в поверхности нет ${marker}`)
+    assert.ok(at > last, `${marker} идёт не после предыдущего блока`)
+    last = at
+  }
+
+  // Заголовки: h1 в секции, h3 в панели; computed-цифры героя не возвращаются.
+  assert.match(surface, /<h1 v-if="isSection" class="agent-head-title">Агент<\/h1>/)
+  assert.match(surface, /<h3 v-else class="agent-head-title">Агент<\/h3>/)
+  assert.doesNotMatch(panel, /heroTaskCount|heroTasksWord/)
+  assert.doesNotMatch(hub, /chatCount|chatsWord/)
+
+  // Пустое состояние секции: hero растянут, под текстом — «Чем помочь сегодня?»,
+  // чипы только пока разговора нет. После первого сообщения hero сжимается до
+  // полосы 88 px, чипы исчезают, лента занимает остаток.
+  assert.match(surface, /<p v-if="isSection" class="agent-hero__title">Чем помочь сегодня\?<\/p>/)
+  assert.match(surface, /const showCompactHero = computed\(\(\) => isSection\.value && hasConversation\.value\)/)
+  assert.match(surface, /const showChips = computed\(\(\) => \(isSection\.value \? !hasConversation\.value : true\)\)/)
+  assert.match(
+    surface,
+    /\.is-section \.agent-hero\.is-compact \{\s*flex: 0 0 auto;\s*block-size: calc\(var\(--space-16\) \+ var\(--space-6\)\);/
+  )
+  assert.doesNotMatch(surface, /\.agent-hero[^{]*\{[^}]*transition:/)
+  // Первый чат/новый чат возвращает пустое состояние: hero считает пустоту по
+  // памяти, а createChat её очищает.
+  assert.match(surface, /function onNewChat\(\) \{[\s\S]*?createChat\(\)/)
+
+  // Холст один, у нижней кромки, 64 px; маска сверху в прозрачность.
+  assert.equal((surface.match(/<AgentGlow/g) || []).length, 1)
+  assert.match(surface, /class="agent-hero__glow"/)
+  assert.match(glow, /mountDayGlow/)
+  assert.match(glow, /block-size: var\(--space-16\)/)
+  assert.match(glow, /mask-image: linear-gradient\(to top/)
+
+  // Секция: никакого оверлея. Панель на телефоне не монтируется вовсе.
+  for (const source of [hub, surface]) {
+    assert.doesNotMatch(source, /<Teleport|role="dialog"|aria-modal|sheet-backdrop/)
+    assert.doesNotMatch(source, /position: fixed/)
+  }
+  assert.match(hub, /<AgentSurface variant="section"/)
+  assert.match(hub, /visualViewport/)
+  assert.match(hub, /--agent-section-height/)
+  assert.match(
+    hub,
+    /padding-block-end: calc\(\s*var\(--board-island-height\) \+ var\(--board-dock-end\) \+ var\(--space-2\)\s*\)/
+  )
+  // Композер — последний flex-элемент и не fixed; скроллится только лента.
+  assert.match(surface, /\.agent-surface \{[\s\S]*?overflow: hidden;/)
+  assert.match(surface, /\.agent-thread \{[\s\S]*?flex: 1;/)
+  assert.match(surface, /\.is-panel \.agent-composer \{[\s\S]*?margin: var\(--space-3\) var\(--space-4\)/)
+  // Один зазор до навигации: нижний padding секции уже несёт высоту острова
+  // и --board-dock-end, поэтому у композера нет второго нижнего margin.
+  assert.match(surface, /\.is-section \.agent-composer \{[\s\S]*?margin-block-end: 0;/)
+  assert.doesNotMatch(composer, /position: fixed/)
+  assert.match(thread, /\.agent-thread \{[\s\S]*?overflow-y: auto/)
+  // Правый фейд чипов — маска, а не обрезанный «нож».
+  assert.match(surface, /mask-image: linear-gradient\(\s*to right/)
+  assert.match(surface, /calc\(100% - var\(--space-6\)\)/)
+  assert.match(header, /LazyAiAgentPanel v-if="uiStore\.showAiAgent && !isMobile"/)
+  assert.match(header, /function toggleAiAgent\(\) \{[\s\S]*?if \(isMobile\.value\)/)
+  // На мобиле свечение доски не рендерится: экран агента — сплошной --color-bg.
+  assert.match(layout, /LazyBoardAiGlow v-if="isBoardLayout && launchReady && !isMobile"/)
+  assert.match(layout, /useMobileLayout/)
+  // Свап composer ↔ nav на экране агента выключен на уровне навигации:
+  // ни класса composer-дока, ни свайпа, ни setBoardDock('composer').
+  assert.match(mobileBoard, /uiStore\.setBoardDock\('nav'\)/)
+  assert.match(mobileBoard, /if \(mode !== 'nav'\) uiStore\.setBoardDock\('nav'\)/)
+  assert.doesNotMatch(navbar, /useBoardDockSwipe|setBoardDock\('composer'\)|is-dock-composer/)
+  assert.match(navbar, /const isDockNav = computed\(\(\) => isMobile\.value && isBoard\.value\)/)
+
+  // Точечная цифра осталась в карточках результата.
+  assert.equal((card.match(/<AppDotNumber/g) || []).length, 2)
+  // Тред хранит empty-состояние и возможности и остаётся списком с шагом space-3.
+  assert.match(thread, /class="agent-empty__icon"/)
+  assert.match(thread, /class="agent-capabilities" aria-label="Возможности агента"/)
+  assert.match(thread, /\.agent-thread \{[\s\S]*?gap: var\(--space-3\)/)
+  // Чипы секции — пять входов из пустого состояния; панель держит свои три/два.
+  assert.match(surface, /const SECTION_CHIPS: Chip\[\] = \[/)
+  assert.equal((surface.match(/label: '[^']+'/g) || []).length, 5)
+  assert.doesNotMatch(surface, /Найди застрявшие этапы|Запусти фокус-сессию|Придумай награду за цель/)
 })
 
 test('unlit dot-matrix dots are opaque token mix, not 60% transparent border', async () => {
@@ -772,39 +990,59 @@ test('unlit dot-matrix dots are opaque token mix, not 60% transparent border', a
   assert.match(dot, /var\(--dot-lit, var\(--color-text-primary\)\)/)
 })
 
-test('mobile sheet closes on swipe-down over a token threshold', async () => {
+test('mobile agent is a section, not a sheet: no overlay, one canvas, composer in flow', async () => {
   const panel = await read('components/ai/AiAgentPanel.vue')
-  const head = /<header[\s\S]*?class="agent-head"[\s\S]*?>/.exec(panel)?.[0] || ''
-  const mobileBlock = panel.match(/^@include mobile \{[\s\S]*?\n\}/m)?.[0] || ''
+  const hub = await read('components/ai/AiHub.vue')
+  const surface = await read('components/ai/AgentSurface.vue')
+  const header = await read('components/base/TheHeader.vue')
+  const glow = await read('components/ai/AgentGlow.vue')
 
-  // Шапка шторки обязана слушать pointer-жест: в #56 на ней не было ни одного
-  // слушателя, свайп вниз ничего не делал.
-  assert.ok(head, 'нет тега <header class="agent-head">')
-  for (const handler of [
-    '@pointerdown="onSheetDragStart"',
-    '@pointermove="onSheetDragMove"',
-    '@pointerup="onSheetDragEnd"',
-    '@pointercancel="onSheetDragEnd"',
-    '@click="onSheetHeadClick"',
-  ]) {
-    assert.ok(head.includes(handler), `у шапки нет обработчика ${handler}`)
+  // На телефоне нет ни Teleport, ни бэкдропа, ни диалога: секция — обычный
+  // поток доски. Оверлей остался только у десктопной панели.
+  for (const source of [hub, surface]) {
+    assert.doesNotMatch(source, /<Teleport/)
+    assert.doesNotMatch(source, /sheet-backdrop/)
+    assert.doesNotMatch(source, /role="dialog"/)
+    assert.doesNotMatch(source, /aria-modal/)
   }
+  assert.match(panel, /<Teleport to="body">/)
+  assert.match(panel, /role="dialog"/)
+  assert.match(panel, /aria-modal="true"/)
 
-  // Порог — токен отступа, а не магическое число; жест только на мобильном
-  // вьюпорте; смещение не рисуем под prefers-reduced-motion.
-  assert.match(panel, /const SHEET_CLOSE_DISTANCE_TOKEN = '--space-12'/)
-  assert.match(panel, /tokenPx\(SHEET_CLOSE_DISTANCE_TOKEN, SHEET_CLOSE_MIN_DISTANCE/)
-  assert.match(panel, /function onSheetDragStart\(event: PointerEvent\) \{\r?\n\s+if \(!import\.meta\.client \|\| !isMobileViewport\(\)\) return/)
-  assert.match(panel, /closest\('button'\)/)
-  assert.match(panel, /if \(prefersReducedMotion\(\) \|\| !shellRef\.value\) return/)
-  assert.match(mobileBlock, /\.agent-head \{[\s\S]*?touch-action: none/)
+  // Композер в потоке: не fixed и не внутри скроллера.
+  assert.doesNotMatch(surface, /\.agent-composer[^{]*\{[^}]*position: fixed/)
+  assert.doesNotMatch(hub, /\.agent-composer/)
+  assert.match(surface, /<AgentComposer[\s\S]*?\/>/)
 
-  // Закрытие — ровно один emit, клик после свайпа глушится; Esc и бекдроп
-  // остались как были.
-  assert.match(panel, /sheetSwipeClosed = true\r?\n\s+emit\('close'\)/)
-  assert.match(panel, /function onSheetHeadClick\(event: MouseEvent\) \{[\s\S]*?if \(!sheetSwipeClosed\) return/)
-  assert.match(panel, /if \(event\.key === 'Escape'\) \{\r?\n\s+event\.preventDefault\(\)\r?\n\s+emit\('close'\)/)
-  assert.match(panel, /@click="emit\('close'\)"/)
+  // Один WebGL-холст на поверхность: ровно один <canvas> в AgentGlow.
+  assert.equal((glow.match(/<canvas/g) || []).length, 1)
+  assert.equal((surface.match(/<AgentGlow/g) || []).length, 1)
+  assert.match(glow, /mountDayGlow/)
+  assert.match(glow, /pauseWhenHidden|mountDayGlow/)
+  // dpr ≤ 1.5 и статичный кадр при reduced-motion живут в шейдере.
+  const heroGlow = await read('composables/useHeroGlow.ts')
+  assert.match(heroGlow, /Math\.min\(window\.devicePixelRatio \|\| 1, 1\.5\)/)
+  assert.match(heroGlow, /reduceMotion/)
+  assert.match(heroGlow, /pauseWhenHidden: true/)
+
+  // Панель не монтируется на телефоне: гейт по ширине в шапке.
+  assert.match(header, /useMobileLayout/)
+  assert.match(header, /LazyAiAgentPanel v-if="uiStore\.showAiAgent && !isMobile"/)
+  assert.doesNotMatch(panel, /onSheet|isSwiping|SHEET_CLOSE_DISTANCE/)
+
+  // Body overflow не лочим: на телефоне секция не перекрывает документ.
+  assert.doesNotMatch(panel, /body\.style\.overflow/)
+  assert.doesNotMatch(surface, /body\.style\.overflow/)
+
+  // Фокус в композер — только по явному входу: секция получает черновик через
+  // uiStore.aiDraft и фокусирует, панель ещё и отправляет.
+  assert.match(surface, /uiStore\.aiDraft = chip\.draft/)
+  assert.match(surface, /if \(!isSection\.value\) void submit\(\)/)
+  assert.match(surface, /composerRef\.value\?\.focus\(\)/)
+
+  // Пустое состояние возвращается новым чатом (лента и hero считают память).
+  assert.match(surface, /memory\.value\.length > 0/)
+  assert.match(surface, /const showEmpty = computed\(/)
 })
 
 test('restoreOpenerFocus targets the real button, not the tabindex-less wrapper', async () => {

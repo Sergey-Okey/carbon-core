@@ -5,14 +5,9 @@
     class="nav-island"
     :class="{
       'is-mobile': isMobile,
-      'is-dock-composer': isDockComposer,
       'is-dock-nav': isDockNav,
-      'is-swipe-hint': showSwipeHint && isDockNav,
     }"
     aria-label="Основная навигация"
-    @pointerdown="onDockPointerDown"
-    @pointerup="onDockPointerUp"
-    @pointercancel="onDockPointerUp"
   >
     <div class="nav-track">
       <button
@@ -53,12 +48,9 @@ const guidedTour = useGuidedTourStore()
 const route = useRoute()
 const router = useRouter()
 const { launchReady } = useLaunchGate()
-const { onPointerDown, onPointerUp, consumeSwipe } = useBoardDockSwipe()
 
 const isMobile = ref(import.meta.client ? window.innerWidth < 768 : true)
-const showSwipeHint = ref(true)
 const navEl = ref<HTMLElement | null>(null)
-let hintTimer = 0
 let navWheelBound = false
 
 function onNavWheel(event: WheelEvent) {
@@ -86,20 +78,9 @@ function unbindNavWheel() {
 const isBoard = computed(
   () => route.path === '/' && uiStore.activeNav === 'board'
 )
-const isDockComposer = computed(
-  () =>
-    isMobile.value &&
-    isBoard.value &&
-    !uiStore.showAiAgent &&
-    uiStore.boardDock === 'composer'
-)
-const isDockNav = computed(
-  () =>
-    isMobile.value &&
-    isBoard.value &&
-    !uiStore.showAiAgent &&
-    uiStore.boardDock === 'nav'
-)
+// На экране агента композера в доке больше нет, поэтому док всегда nav:
+// никакого composer-состояния и скрытия навигации.
+const isDockNav = computed(() => isMobile.value && isBoard.value)
 
 const navItems = computed(() => {
   const boardIcon = isMobile.value ? Sparkles : LayoutGrid
@@ -123,16 +104,6 @@ onMounted(() => {
   checkMobile()
   window.addEventListener('resize', checkMobile)
   nextTick(() => bindNavWheel())
-  if (
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
-    document.documentElement.classList.contains('no-animations')
-  ) {
-    showSwipeHint.value = false
-    return
-  }
-  hintTimer = window.setTimeout(() => {
-    showSwipeHint.value = false
-  }, 4200)
 })
 
 watch(navEl, () => {
@@ -143,25 +114,12 @@ watch(navEl, () => {
 onUnmounted(() => {
   window.removeEventListener('resize', checkMobile)
   unbindNavWheel()
-  if (hintTimer) window.clearTimeout(hintTimer)
 })
 
-function onDockPointerDown(event: PointerEvent) {
-  if (!isDockNav.value) return
-  onPointerDown(event)
-}
-
-function onDockPointerUp(event: PointerEvent) {
-  if (!isDockNav.value) return
-  onPointerUp(event)
-}
-
 async function handleNavClick(section: NavSection) {
-  if (consumeSwipe()) return
-  if (isDockNav.value && section === 'board') {
-    uiStore.setBoardDock('composer')
-    return
-  }
+  // Тап по текущей вкладке на экране агента ничего не делает: свап
+  // composer ↔ nav выключен, навигация остаётся видимой.
+  if (section === uiStore.activeNav && route.path === '/') return
 
   uiStore.setActiveNav(section)
   guidedTour.handleAction(`nav:${section}`)
@@ -217,7 +175,6 @@ async function handleNavClick(section: NavSection) {
     transform: translateX(-50%);
     animation: nav-fade-up var(--transition-emphasized) both;
 
-    &.is-dock-composer,
     &.is-dock-nav {
       animation: none;
       touch-action: pan-y;

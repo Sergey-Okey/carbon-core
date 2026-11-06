@@ -1,5 +1,5 @@
 <template>
-  <div class="agent-composer">
+  <div class="agent-composer" :class="{ 'is-waiting': busy }">
     <textarea
       ref="inputEl"
       v-model="text"
@@ -11,7 +11,14 @@
       @keydown.enter.exact.prevent="emit('submit')"
       @input="resizeComposer"
     />
-    <AppButton type="submit" variant="primary" icon-only :disabled="!canSubmit" aria-label="Отправить">
+    <AppButton
+      type="button"
+      variant="primary"
+      icon-only
+      :disabled="!canSubmit"
+      aria-label="Отправить"
+      @click="emit('submit')"
+    >
       <ArrowUp :size="18" />
     </AppButton>
   </div>
@@ -20,9 +27,10 @@
 <script setup lang="ts">
 import { ArrowUp } from 'lucide-vue-next'
 
-// Композер — первый в DOM и в порядке фокуса (order задаёт панель): открытие
-// панели всегда начинается с поля ввода. Enter отправляет, Shift+Enter —
-// перенос строки; кнопка уходит через submit формы-панели.
+// Композер — последний блок панели и в DOM, и в порядке фокуса (вид снимка
+// 06.10). Enter отправляет, Shift+Enter — перенос строки; кнопка — обычный
+// type="button" с явным emit: корень композера не форма, submit-кнопка вне
+// формы не порождала бы ничего.
 const props = defineProps<{
   placeholder: string
   busy: boolean
@@ -111,51 +119,47 @@ defineExpose({
 
 <style scoped lang="scss">
 .agent-composer {
-  // Композер — пятый блок визуально, но первый в DOM: порядок задаёт order.
-  @include nest-shell(var(--radius-md), var(--space-2));
+  // Вид по снимку 06.10 (2b496afc): композер — остров с неоновой кромкой
+  // ожидания; класс is-waiting на ряду привязан к пропсу busy.
+  @include island-shell;
+  @include neon-wait-edge;
 
-  position: relative;
-  z-index: 1;
-  order: 5;
-  display: flex;
   align-items: flex-end;
-  flex: 0 0 auto;
-  gap: var(--space-2);
-  margin: 0 var(--panel-padding) var(--panel-gap);
-  border: var(--ui-border);
-  background: color-mix(in srgb, var(--color-surface-2) 62%, transparent);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--color-text-primary) 13%, transparent);
-  transition: border-color var(--transition-standard);
+  gap: var(--island-gap);
+  height: auto;
+  margin: var(--space-3) var(--space-4);
+  width: auto;
 
-  &:focus-within {
-    border-color: color-mix(in srgb, var(--color-accent) 45%, transparent);
+  :deep(.app-button) {
+    @include island-control;
+
+    flex-shrink: 0;
   }
 }
 
 .agent-input {
-  @include form-control;
+  @include island-field;
 
   flex: 1;
-  min-width: 0;
-  max-height: 8rem;
-  padding-inline: var(--space-2);
-  border: none;
-  background: transparent;
-  color: var(--color-text-primary);
-  font: inherit;
+  height: var(--island-item);
+  min-height: var(--island-item);
+  max-height: calc(2 * var(--space-16));
+  overflow-x: hidden;
+  overflow-y: auto;
   resize: none;
   transition: height var(--duration-fast) var(--ease-standard);
 
-  &::placeholder {
-    color: var(--color-text-muted);
-  }
-
-  &:focus {
-    outline: none;
+  @include mobile {
+    // 16px — чтобы мобильный Safari не зумил страницу при фокусе на поле.
+    font-size: 16px;
   }
 }
 
 @include mobile {
+  .agent-composer {
+    margin-block-end: calc(var(--space-3) + env(safe-area-inset-bottom, 0px));
+  }
+
   // Кнопка отправки — цель пальца: не меньше 44 px.
   :deep(.agent-composer .app-button) {
     min-height: var(--touch-target);
@@ -164,10 +168,7 @@ defineExpose({
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .agent-composer {
-    transition: none;
-  }
-
+  // Неоновая кромка гасит анимацию сама (миксин); здесь — рост поля.
   .agent-input {
     transition: none;
   }
