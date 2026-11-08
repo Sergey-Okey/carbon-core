@@ -79,6 +79,7 @@
           v-for="task in tasks"
           :key="task.id"
           :task="task"
+          compact
           :disable-toggle="disableToggle"
           :restore-mode="restoreMode"
           @toggle="handleToggle"

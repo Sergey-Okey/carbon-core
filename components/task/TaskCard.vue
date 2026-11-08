@@ -3,7 +3,7 @@
     class="task-card"
     variant="surface"
     no-padding
-    :class="[task.type, { completed: isVisuallyCompleted, 'habit-checked': isHabitDoneToday, overdue: isOverdue }]"
+    :class="[task.type, { completed: isVisuallyCompleted, 'habit-checked': isHabitDoneToday, overdue: isOverdue, 'task-card--compact': compact }]"
   >
     <div class="task-card__body">
       <div class="task-header">
@@ -233,7 +233,7 @@ import { noteIsEmpty } from '~/utils/noteMarkup'
 import { computeHabitStat } from '~/utils/habitStats'
 import { getLocalDateKey } from '~/utils/analyticsMath'
 
-const props = defineProps<{ task: Task; disableToggle?: boolean; restoreMode?: 'completed' | 'deleted' | 'archived' }>()
+const props = defineProps<{ task: Task; disableToggle?: boolean; compact?: boolean; restoreMode?: 'completed' | 'deleted' | 'archived' }>()
 const emit = defineEmits<{
   (e: 'toggle', id: string): void
   (e: 'delete', id: string): void
@@ -501,6 +501,47 @@ async function handleDelete() {
   &.overdue {
     border-color: color-mix(in srgb, var(--color-error) 28%, var(--ui-border-color));
     background: color-mix(in srgb, var(--color-error) 5%, var(--color-surface-1));
+  }
+}
+
+// Компактная карточка — стиль rule-card из секции «Три слота и архив»:
+// тонкая рамка, вложенный радиус, название одной строкой, мелкие чипы.
+.task-card--compact {
+  --card-pad: var(--space-3);
+  --card-gap: var(--space-2);
+  border-radius: var(--radius-nested);
+  min-height: var(--space-14);
+
+  .task-card__body {
+    gap: var(--space-2);
+  }
+
+  .title-row h4 {
+    @include text-ellipsis;
+    font-size: var(--text-xs);
+    font-weight: var(--weight-semibold);
+    line-height: var(--leading-tight);
+  }
+
+  .task-desc,
+  .task-desc__content,
+  .task-desc__empty {
+    font-size: var(--text-2xs);
+  }
+
+  // Как в rule-card: карточка держит только название, чипы и действия.
+  .task-desc {
+    display: none;
+  }
+
+  .task-desc:not(.is-expanded) .task-desc__shell {
+    -webkit-line-clamp: 1;
+  }
+
+  .task-type {
+    inline-size: var(--space-5);
+    block-size: var(--space-5);
+    font-size: var(--text-2xs);
   }
 }
 
