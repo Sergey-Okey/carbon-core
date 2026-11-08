@@ -515,7 +515,8 @@ async function handleDelete() {
 .task-card--compact {
   --card-pad: var(--space-3);
   --card-gap: var(--space-2);
-  border-radius: var(--radius-nested);
+  // Тот же радиус, что у панели быстрого виджета в шапке.
+  border-radius: var(--radius-lg);
   min-height: var(--space-14);
 
   .task-card__body {

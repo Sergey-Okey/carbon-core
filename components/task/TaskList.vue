@@ -513,6 +513,7 @@ function handleSave(taskData: TaskFormData) {
   // Каждая задача — в пунктирном слоте, как rule-slot в онбординге:
   // окантовка слотов прерывистая, карточка лежит внутри.
   .task-slot {
+    position: relative;
     display: grid;
     align-content: stretch;
     min-block-size: auto;
@@ -521,6 +522,8 @@ function handleSave(taskData: TaskFormData) {
       inline-size: 100%;
     }
   }
+
+
 
   // Окантовка слотов красится акцентом: чем ближе горизонт, тем насыщеннее.
   &.slot-tone--day .cof-slot {
@@ -571,18 +574,19 @@ function handleSave(taskData: TaskFormData) {
   .task-list-enter-active,
   .task-list-leave-active {
     transition:
-      opacity var(--transition-standard),
-      transform var(--transition-standard);
+      opacity 180ms var(--ease-standard),
+      transform 220ms var(--ease-emphasized);
   }
 
+  // Карточка приезжает в новый слот: лёгкий масштаб и подъём.
   .task-list-enter-from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(10px) scale(0.96);
   }
 
   .task-list-leave-to {
     opacity: 0;
-    transform: translateY(-8px);
+    transform: translateY(-6px) scale(0.98);
   }
 
   .task-list-move {
@@ -643,13 +647,10 @@ function handleSave(taskData: TaskFormData) {
     }
   }
 
-  // Куда бросят карточку: мягкая подложка и пунктирный контур акцента.
-  &.is-drop-active {
-    border-radius: var(--radius-lg);
-    outline: 2px dashed var(--color-accent);
-    outline-offset: 2px;
-    background: color-mix(in srgb, var(--color-accent) 7%, transparent);
-    transition: background var(--transition-standard);
+
+  // У привычек закругление меньше, чем у карточек-слотов задач.
+  &.task-list--habits :deep(.task-card) {
+    border-radius: var(--radius-nested);
   }
 
   &.task-list--habits .tasks {

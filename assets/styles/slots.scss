@@ -47,7 +47,7 @@
   box-sizing: border-box;
   min-block-size: var(--space-16);
   padding: var(--space-1);
-  border: 1px dashed var(--ui-border-color);
+  border: 1.5px dashed var(--ui-border-color);
   // Внешний угол = угол карточки плюс паддинг слота: углы совпадают.
   border-radius: calc(var(--radius-nested) + var(--space-1));
   background: transparent;

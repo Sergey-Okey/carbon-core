@@ -6,6 +6,7 @@
       'is-compact': isCompact,
       'is-thinking': status === 'typing',
       'has-choices': hasChoices,
+      'is-header-anchored': isHeaderAnchored,
     }"
     @touchstart.passive="onTouchStart"
     @touchend.passive="onTouchEnd"
@@ -117,6 +118,10 @@ const narrowed = ref(false)
 
 // Пока агент ждёт выбор, в панели живут варианты, а иконки уступают им место.
 const hasChoices = computed(() => pendingOptions.value.length > 0)
+
+// На страницах, кроме доски, панель открывают из шапки: встаёт под кнопкой справа.
+const route = useRoute()
+const isHeaderAnchored = computed(() => route.path !== '/')
 
 function choose(option: string) {
   draft.value = ''
@@ -306,6 +311,25 @@ watch(activeChatId, () => {
 
   &.is-menu-hidden {
     inset-block-end: var(--space-2);
+  }
+
+  // Кроме доски панель открывают из шапки: охватывает почти весь экран,
+  // с отступами по краям, и не жмётся в угол.
+  &.is-header-anchored {
+    inset-block-start: calc(var(--overlay-offset-top) + env(safe-area-inset-top, 0px));
+    inset-block-end: max(var(--space-4), env(safe-area-inset-bottom, 0px));
+    inset-inline-start: max(var(--space-4), env(safe-area-inset-left, 0px));
+    inset-inline-end: max(var(--space-4), env(safe-area-inset-right, 0px));
+    inline-size: calc(100dvw - var(--space-4) * 2 - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+    max-inline-size: none;
+    block-size: calc(100dvh - var(--overlay-offset-top) - var(--space-4) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+    max-block-size: none;
+    margin-inline: 0;
+
+    &.is-compact {
+      block-size: auto;
+      max-block-size: none;
+    }
   }
 
   &.is-compact {
