@@ -47,14 +47,24 @@ function measure() {
   height.value = slot.clientHeight
 }
 
+// Контент карточки меняется (теги, описание, перенос строк) — следим за
+// размером слота и подстраиваем контур на каждое изменение.
+let observer: ResizeObserver | null = null
+
 onMounted(() => {
   measure()
-  // Первый кадр может быть до раскладки — повторяем после отрисовки.
   requestAnimationFrame(measure)
+
+  const slot = root.value?.parentElement
+  if (!slot) return
+  observer = new ResizeObserver(measure)
+  observer.observe(slot)
   window.addEventListener('resize', measure)
 })
 
 onBeforeUnmount(() => {
+  observer?.disconnect()
+  observer = null
   window.removeEventListener('resize', measure)
 })
 </script>

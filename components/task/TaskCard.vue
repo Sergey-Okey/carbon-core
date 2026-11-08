@@ -48,14 +48,30 @@
           <p v-else class="task-desc__empty">Нет описания</p>
         </div>
         <button
-          v-if="hasDescription && (descOverflow || descExpanded)"
+          v-if="descNeedsHint"
           type="button"
-          class="task-desc__toggle"
-          @click.stop="descExpanded = !descExpanded"
+          class="task-desc__hint"
+          aria-label="Показать полное описание"
+          @mouseenter="showDescHint"
+          @mouseleave="hideDescHint"
+          @focus="showDescHint"
+          @blur="hideDescHint"
         >
-          {{ descExpanded ? 'Свернуть' : 'Развернуть' }}
+          <HelpCircle :size="13" aria-hidden="true" />
         </button>
       </div>
+
+      <Teleport to="body">
+        <div
+          v-if="descHintOpen"
+          class="task-desc__hint-panel"
+          :style="descHintStyle"
+          role="tooltip"
+          @mouseleave="hideDescHint"
+        >
+          <AppNoteContent :source="task.description" />
+        </div>
+      </Teleport>
 
       <div
         class="task-bottom"
@@ -222,7 +238,7 @@
 
 <script setup lang="ts">
 import type { Task, TaskType } from '~/types/task.types'
-import { CheckCircle, Check, Circle, Trash2, Edit, Calendar, ChevronLeft, ChevronRight, RotateCcw, Archive, Flame } from 'lucide-vue-next'
+import { CheckCircle, Check, Circle, Trash2, Edit, Calendar, ChevronLeft, ChevronRight, RotateCcw, Archive, Flame, HelpCircle } from 'lucide-vue-next'
 import { canArchiveTask, HORIZON_OPTIONS, isArchivedTask } from '~/utils/taskArchive'
 import { noteIsEmpty } from '~/utils/noteMarkup'
 import { computeHabitStat } from '~/utils/habitStats'
@@ -293,6 +309,36 @@ const hasDescription = computed(() => !noteIsEmpty(props.task.description || '')
 const descExpanded = ref(false)
 const descOverflow = ref(false)
 const descShellRef = ref<HTMLElement | null>(null)
+
+// Полное описание показываем во всплывающей панели: структура сохраняется,
+// а карточка не растягивается вниз и не сдвигает контур.
+const descHintOpen = ref(false)
+const descHintStyle = ref<Record<string, string>>({})
+
+// Иконка нужна и при обрезке, и когда текст заведомо длиннее строки.
+const descNeedsHint = computed(() => {
+  if (!hasDescription.value) return false
+  const text = props.task.description || ''
+  return descOverflow.value || text.length > 28 || text.includes('\n')
+})
+
+function showDescHint(event: Event) {
+  const el = event.currentTarget as HTMLElement | null
+  if (!el) return
+  const rect = el.getBoundingClientRect()
+  const width = Math.min(300, window.innerWidth - 16)
+  const left = Math.min(Math.max(8, rect.right - width), window.innerWidth - width - 8)
+  descHintStyle.value = {
+    top: `${Math.round(rect.bottom + 8)}px`,
+    left: `${Math.round(left)}px`,
+    width: `${width}px`,
+  }
+  descHintOpen.value = true
+}
+
+function hideDescHint() {
+  descHintOpen.value = false
+}
 
 function measureDescOverflow() {
   const el = descShellRef.value
@@ -661,6 +707,43 @@ h4 {
 
 .task-desc--placeholder .task-desc__empty {
   opacity: 0.72;
+}
+
+.task-desc__hint {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: var(--space-5);
+  block-size: var(--space-5);
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--color-surface-3) 80%, transparent);
+  color: var(--color-text-muted);
+  cursor: help;
+
+  &:hover,
+  &:focus-visible {
+    color: var(--color-text-primary);
+  }
+}
+
+.task-desc__hint-panel {
+  position: fixed;
+  z-index: var(--z-dropdown);
+  max-block-size: 40dvh;
+  overflow: auto;
+  padding: var(--space-3);
+  border: var(--ui-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-2);
+  box-shadow: var(--shadow-lg);
+  color: var(--color-text-primary);
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
 }
 
 .task-desc__toggle {
