@@ -175,14 +175,6 @@ watch(isCollapsed, (value) => {
   }
 }
 
-.tasks-toolbar.collapsed {
-  @include collapse-panel-compact;
-
-  .toolbar-body {
-    display: none;
-  }
-}
-
 .toolbar-body {
   display: grid;
   grid-template-columns: minmax(160px, 1fr) minmax(140px, 0.75fr) minmax(0, 1.35fr);
@@ -201,25 +193,8 @@ watch(isCollapsed, (value) => {
   min-width: 0;
 }
 
-// Кнопка сворачивания — та же, что на мобиле: «Поиск и фильтры» с итогом.
 .toolbar-toggle {
-  @include collapse-toggle;
-}
-
-.toolbar-toggle__copy {
-  @include collapse-toggle-copy;
-}
-
-.tasks-toolbar.collapsed .toolbar-toggle__copy {
-  gap: 0;
-}
-
-.toolbar-toggle__summary {
-  @include collapse-toggle-summary;
-}
-
-.toolbar-toggle__icon {
-  @include collapse-toggle-icon;
+  display: none;
 }
 
 label,
