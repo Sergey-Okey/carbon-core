@@ -1,7 +1,7 @@
 <template>
   <section class="analytics" aria-label="Аналитика" data-tour="analytics-page">
     <!-- Добавление скрытых виджетов и возврат спрятанных. -->
-    <div class="analytics__toolbar">
+    <div ref="toolbarRef" class="analytics__toolbar">
       <button
         type="button"
         class="analytics__add"
@@ -22,8 +22,13 @@
           role="menuitem"
           @click="restoreWidget(widget.id)"
         >
-          <Plus :size="14" aria-hidden="true" />
-          {{ widget.title }}
+          <span class="analytics__menu-icon" aria-hidden="true">
+            <component :is="widget.icon" :size="16" />
+          </span>
+          <span class="analytics__menu-copy">
+            <span class="analytics__menu-title">{{ widget.title }}</span>
+            <span class="analytics__menu-desc">{{ widget.description }}</span>
+          </span>
         </button>
       </div>
     </div>
@@ -367,24 +372,48 @@ const uiStore = useUIStore()
 
 const settings = useSettingsStore()
 
-// Р’РёРґР¶РµС‚С‹ Р°РЅР°Р»РёС‚РёРєРё: СЃРєСЂС‹С‚С‹Рµ РІРѕР·РІСЂР°С‰Р°СЋС‚СЃСЏ РєРЅРѕРїРєРѕР№ В«+В», СЃРѕСЃС‚РѕСЏРЅРёРµ РІ РЅР°СЃС‚СЂРѕР№РєР°С….
+// Виджеты аналитики: скрытые возвращаются кнопкой «+», состояние в настройках.
 const WIDGETS = [
-  { id: 'activity', title: 'Выполнения' },
-  { id: 'hours', title: 'Часы пик' },
-  { id: 'focus', title: 'Направления' },
-  { id: 'categories', title: 'Категории' },
-  { id: 'radar', title: 'Р Р°РґР°СЂ' },
-  { id: 'habits', title: 'Привычки' },
-  { id: 'habitToday', title: 'Привычки сегодня' },
-  { id: 'habitWeek', title: 'Привычки за неделю' },
-  { id: 'habitMix', title: 'Смесь привычек' },
-  { id: 'habitTrend', title: 'Тренд привычек' },
-  { id: 'habitTop', title: 'Топ привычек' },
-  { id: 'heatmap', title: 'Тепловая карта' },
-  { id: 'tags', title: 'Теги' },
+  { id: 'activity', title: 'Выполнения', description: 'Сколько задач закрыто по дням', icon: Activity },
+  { id: 'hours', title: 'Часы пик', description: 'В какое время продуктивнее', icon: Clock },
+  { id: 'focus', title: 'Направления', description: 'Сводка по веткам и этапам', icon: Target },
+  { id: 'categories', title: 'Категории', description: 'Доли типов задач', icon: LayoutGrid },
+  { id: 'radar', title: 'Радар', description: 'Баланс направлений', icon: Radar },
+  { id: 'habits', title: 'Привычки', description: 'Общий обзор привычек', icon: Flame },
+  { id: 'habitToday', title: 'Привычки сегодня', description: 'Что выполнено за день', icon: CheckCircle2 },
+  { id: 'habitWeek', title: 'Привычки за неделю', description: 'Ритм за семь дней', icon: CalendarDays },
+  { id: 'habitMix', title: 'Смесь привычек', description: 'Доля каждой привычки', icon: PieChart },
+  { id: 'habitTrend', title: 'Тренд привычек', description: 'Динамика по дням', icon: TrendingUp },
+  { id: 'habitTop', title: 'Топ привычек', description: 'Самые сильные серии', icon: Crown },
+  { id: 'heatmap', title: 'Тепловая карта', description: 'Активность за 30 дней', icon: CalendarRange },
+  { id: 'tags', title: 'Теги', description: 'Разбивка по тегам', icon: Tags },
 ] as const
 
 const menuOpen = ref(false)
+const toolbarRef = ref<HTMLElement | null>(null)
+
+function onDocumentPointer(event: PointerEvent) {
+  if (!menuOpen.value) return
+  const target = event.target as Node
+  // Кнопка и само меню живут своей жизнью, всё остальное — повод закрыть.
+  if (toolbarRef.value?.querySelector('.analytics__add')?.contains(target)) return
+  if (toolbarRef.value?.querySelector('.analytics__menu')?.contains(target)) return
+  menuOpen.value = false
+}
+
+function onDocumentKey(event: KeyboardEvent) {
+  if (event.key === 'Escape') menuOpen.value = false
+}
+
+onMounted(() => {
+  document.addEventListener('pointerdown', onDocumentPointer)
+  document.addEventListener('keydown', onDocumentKey)
+})
+
+onBeforeUnmount(() => {
+  document.removeEventListener('pointerdown', onDocumentPointer)
+  document.removeEventListener('keydown', onDocumentKey)
+})
 const hiddenWidgets = computed(() =>
   WIDGETS.filter((widget) => settings.hiddenWidgets.includes(widget.id)),
 )
@@ -662,37 +691,82 @@ function onTileDragEnd() {
   inset-inline-end: 0;
   z-index: 20;
   display: grid;
-  gap: var(--space-1);
-  min-inline-size: 220px;
-  padding: var(--space-2);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+  inline-size: min(720px, calc(100vw - var(--space-8)));
+  padding: var(--space-3);
   border: var(--ui-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface-1);
+  border-radius: var(--radius-lg);
+  // Панель прозрачная, как остальные стеклянные поверхности проекта.
+  background: var(--glass-surface);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
   box-shadow: var(--shadow-lg);
+
+  @include tablet {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  @include mobile {
+    grid-template-columns: 1fr;
+    inline-size: calc(100vw - var(--space-6));
+  }
 }
 
 .analytics__menu-item {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  border: none;
-  border-radius: var(--radius-sm);
-  background: transparent;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-1) var(--space-2);
+  align-items: start;
+  padding: var(--space-2);
+  border: var(--ui-border);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--color-surface-2) 60%, transparent);
   color: var(--color-text-primary);
   font: inherit;
-  font-size: var(--text-sm);
   text-align: start;
   cursor: pointer;
+  transition:
+    border-color var(--transition-standard),
+    background var(--transition-standard);
 
   &:hover {
-    background: color-mix(in srgb, var(--color-accent) 12%, transparent);
+    border-color: color-mix(in srgb, var(--color-accent) 45%, transparent);
+    background: color-mix(in srgb, var(--color-accent) 10%, transparent);
   }
 
   &:focus-visible {
     outline: 2px solid var(--color-accent);
     outline-offset: 2px;
   }
+}
+
+.analytics__menu-icon {
+  display: inline-flex;
+  color: var(--color-accent);
+}
+
+.analytics__menu-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.analytics__menu-title {
+  color: var(--color-text-primary);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+}
+
+.analytics__menu-desc {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--leading-tight);
+}
+
+.analytics__menu-desc {
+  grid-column: 1 / -1;
 }
 
 .analytics__menu-empty {
