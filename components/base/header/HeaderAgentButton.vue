@@ -13,9 +13,7 @@
       class="header-agent-trigger"
       variant="ghost"
       icon-only
-      aria-label="Открыть агента"
-      aria-haspopup="dialog"
-      :aria-expanded="expanded"
+      aria-label="AI"
       @click.stop="emit('toggle')"
     >
       <Sparkles :size="20" aria-hidden="true" />

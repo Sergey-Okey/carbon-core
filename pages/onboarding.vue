@@ -37,12 +37,12 @@ definePageMeta({
 })
 
 useSeoMeta({
-  title: 'COF Board — цели и задачи с ИИ-агентом',
+  title: 'COF Board — цели и задачи на доске',
   description:
     'Опишите цель одной фразой — COF Board разложит её на этапы и задачи. Доска, привычки, фокус и аналитика. Демо без регистрации.',
-  ogTitle: 'COF Board — от цели до плана за один разговор',
+  ogTitle: 'COF Board — от цели до плана',
   ogDescription:
-    'ИИ-агент собирает цель, этапы и задачи на доске. Привычки, фокус-сессии и аналитика. Демо без регистрации.',
+    'Собирайте цель, этапы и задачи на доске. Привычки, фокус-сессии и аналитика. Демо без регистрации.',
   ogType: 'website',
   ogUrl: 'https://cof-board.com/onboarding',
   // large_image, а не summary: у лендинга есть og:image 1200×630, и превью
@@ -62,7 +62,7 @@ useHead({
         applicationCategory: 'ProductivityApplication',
         operatingSystem: 'Web',
         description:
-          'Планировщик с ИИ-агентом: собирает цель, этапы и задачи на одной доске. Привычки, фокус-сессии и аналитика.',
+          'Планировщик: собирает цель, этапы и задачи на одной доске. Привычки, фокус-сессии и аналитика.',
       }),
     },
   ],
@@ -652,7 +652,6 @@ const showcaseCalls = [
     at: 0.56,
     lead: 'M2 30c14 4 26-2 32-12 3-5-4-8-6-2-3 9 10 18 28 16 10-1 18-5 26-10M73 15l10 6-9 8',
   },
-  { key: 'agent', text: 'ИИ-агент', side: 'phone', top: '0%', tilt: '4deg', at: 0, lead: '' },
 ]
 const showcaseTableCalls = showcaseCalls.filter((call) => call.side !== 'phone')
 
@@ -2356,12 +2355,6 @@ onBeforeUnmount(() => {
                     decoding="async"
                   />
                 </div>
-
-                <span class="agent" data-handoff-reveal>
-                  <span class="agent__dot" aria-hidden="true"></span>
-                  <span class="agent__elbow" aria-hidden="true"></span>
-                  <span class="agent__text">ИИ-агент</span>
-                </span>
               </figure>
             </div>
 
@@ -5070,64 +5063,6 @@ html:not(.light-theme) .hero__lead {
 .handoff__frame--phone {
   position: relative;
   max-inline-size: var(--day-phone-w);
-}
-
-// Выноска к нижней навигации телефона — тот же приём, что у подписей стола: пин
-// на иконке и уголок в боковое поле. Координаты сняты со скриншота 390×844 с
-// учётом окна iPhone (`--hole-*` ниже): иконка агента в доке первая, это 16 %
-// ширины корпуса и 92 % его высоты. Уголок идёт вниз и вправо, чтобы линия не
-// перечеркивала экран.
-.agent {
-  --agent-x: 16%;
-  --agent-run: calc(90% + var(--space-6));
-  --agent-y: 93%;
-  --agent-drop: calc(8% + var(--space-4));
-
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  display: none;
-  pointer-events: none;
-}
-
-.agent__dot {
-  position: absolute;
-  inset-block-start: var(--agent-y);
-  inset-inline-start: var(--agent-x);
-  transform: translate(-50%, -50%);
-  inline-size: 7px;
-  block-size: 7px;
-  border-radius: var(--radius-full);
-  background: var(--accent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent);
-}
-
-.agent__elbow {
-  position: absolute;
-  inset-block-start: var(--agent-y);
-  inset-inline-start: var(--agent-x);
-  inline-size: var(--agent-run);
-  block-size: var(--agent-drop);
-  border-inline-start: 1px solid var(--ui-border-color);
-  border-block-end: 1px solid var(--ui-border-color);
-}
-
-.agent__text {
-  position: absolute;
-  inset-block-start: calc(var(--agent-y) + var(--agent-drop));
-  inset-inline-start: calc(var(--agent-x) + var(--agent-run));
-  transform: translateY(-50%);
-  padding-inline-start: var(--space-2);
-  color: var(--color-text-secondary);
-  font-size: var(--text-xs);
-  line-height: var(--leading-none);
-  white-space: nowrap;
-}
-
-@media (min-width: 1440px) {
-  .agent {
-    display: block;
-  }
 }
 
 .handoff__note {

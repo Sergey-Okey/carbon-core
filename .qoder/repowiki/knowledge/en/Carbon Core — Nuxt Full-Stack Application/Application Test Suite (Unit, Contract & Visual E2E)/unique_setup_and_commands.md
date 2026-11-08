@@ -1,0 +1,1 @@
+E2E tests require a live dev server reachable at `COF_E2E_BASE_URL` (default `http://127.0.0.1:3005`); the suite polls `/onboarding` until HTTP 200 before navigating. Visual baselines live under `tests/e2e/visual.spec.ts-snapshots/` keyed by device name (`desktop-win32.png`, `mobile-win32.png`, `tablet-win32.png`).

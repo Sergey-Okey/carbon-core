@@ -127,46 +127,27 @@ test('spacing and typography tokens keep a 4px scale and heading roles', async (
 test('keyboard inset under islands is painted with the page background', async () => {
   const reset = await read('assets/styles/reset.scss')
   const global = await read('assets/styles/global.scss')
-  const dock = await read('components/ai/BoardDock.vue')
   const nav = await read('components/base/TheNavbar.vue')
 
   assert.match(reset, /html\s*\{[\s\S]*background-color:\s*var\(--color-bg/)
   assert.match(global, /height:\s*calc\(100lvh \+ 40vh\)/)
-  assert.doesNotMatch(dock, /keyboard-gap-fill/)
   assert.doesNotMatch(nav, /keyboard-gap-fill/)
 })
 
-test('header icons and AI surfaces stay readable in the light theme', async () => {
+test('header icons stay readable in the light theme', async () => {
   const colors = await read('assets/styles/tokens/_colors.scss')
   const header = await read('components/base/TheHeader.vue')
   const actions = await read('components/base/header/HeaderQuickActions.vue')
-  const surface = await read('components/ai/AgentSurface.vue')
-  const hub = await read('components/ai/AiHub.vue')
-  const glow = await read('components/ai/BoardAiGlow.vue')
 
   assert.match(header, /color:\s*var\(--color-text-primary\)|--header-icon/)
   assert.match(actions, /--header-icon|color-text-primary/)
-  assert.match(surface, /\.agent-title[\s\S]*color:\s*var\(--agent-ink\)/)
-  assert.match(surface, /\.agent-status[\s\S]*color:\s*var\(--agent-ink-dim\)/)
-  assert.match(hub, /background:\s*var\(--agent-canvas\)/)
-  assert.match(await read('components/ai/AgentComposer.vue'), /--agent-glass/)
-  assert.match(await read('components/ai/BoardDock.vue'), /@include island-shell/)
-  assert.match(await read('assets/styles/mixins.scss'), /@mixin island-shell/)
-  assert.match(await read('assets/styles/mixins.scss'), /@mixin island-field/)
-  assert.match(await read('assets/styles/mixins.scss'), /caret-color:\s*#fff/)
-  assert.match(
-    await read('assets/styles/mixins.scss'),
-    /padding-block:\s*max\(0px, calc\(\(var\(--island-item\) - 1em \* var\(--leading-tight\)\) \/ 2\)\)/
-  )
   assert.match(await read('assets/styles/tokens/_spacing.scss'), /--board-island-height:/)
   assert.match(colors, /\.light-theme[\s\S]*--glass-surface:\s*color-mix\(in srgb, var\(--surface\) 90%/)
   assert.match(colors, /\.light-theme[\s\S]*--island-surface:\s*var\(--glass-surface\)/)
   assert.match(colors, /\.light-theme[\s\S]*--glass-strong-border:\s*rgba\(0, 0, 0/)
-  assert.match(glow, /html\.light-theme/)
 })
 
-test('composer island and navbar wait for launch gate', async () => {
-  const dock = await read('components/ai/BoardDock.vue')
+test('navbar waits for launch gate', async () => {
   const nav = await read('components/base/TheNavbar.vue')
   const launch = await read('components/base/AppLaunchScreen.vue')
   const gate = await read('composables/useLaunchGate.ts')
@@ -174,7 +155,6 @@ test('composer island and navbar wait for launch gate', async () => {
 
   assert.match(gate, /cof:launch-complete/)
   assert.match(launch, /dataset\.launchComplete/)
-  assert.match(dock, /v-if="launchReady"/)
   assert.match(nav, /v-if="launchReady"/)
   assert.match(index, /LazyBranchFlow|LazyAnalyticsPanel|LazySettingsPanel/)
 })
@@ -510,34 +490,6 @@ test('fallback-сцены онбординга играют time-based хоре�
 
 // ── Пин-факты тикета «пиксель»: примитив, навбар, состояния панели ──────────
 
-test('dot-matrix number primitive is token-only, no fonts and no canvas', async () => {
-  const dot = await read('components/ui/primitives/AppDotNumber.vue')
-
-  // Значение — честная строка в aria-label корня-картинки, сетка скрыта.
-  assert.match(dot, /role="img"/)
-  assert.match(dot, /:aria-label="spoken"/)
-  assert.match(dot, /aria-hidden="true"/)
-  // Масштаб — viewBox + em, никаких пиксельных размеров.
-  assert.match(dot, /:viewBox=/)
-  assert.match(dot, /block-size: 1em/)
-  // Контракт тикета: ни новых hex, ни шрифтов, ни canvas — провераем по коду,
-  // комментарии (в них слово «canvas» объясняет запрет) вычищены.
-  const dotCode = dot.replace(/\/\/.*$/gm, '').replace(/<!--[\s\S]*?-->/g, '')
-  assert.doesNotMatch(dotCode, /#[0-9a-fA-F]{3,8}/)
-  assert.doesNotMatch(dotCode, /canvas|fillText|getContext|font-family|@font-face/)
-  // Цвета — только существующие токены; lit переопределяется локальной
-  // переменной компонента с fallback на --color-text-primary.
-  // Погасшая точка — непрозрачный микс двух токенов текста: вариант
-  // `--color-border 60% + transparent` замерен 1.0:1 к фону карточки, цифра
-  // не отличалась от пустой сетки (блокер #56 → фикс #58).
-  assert.match(
-    dot,
-    /fill: color-mix\(in srgb, var\(--color-text-secondary\) 70%, var\(--color-text-muted\)\)/
-  )
-  assert.doesNotMatch(dot, /var\(--color-border\) 60%, transparent/)
-  assert.match(dot, /var\(--dot-lit, var\(--color-text-primary\)\)/)
-})
-
 test('desktop navbar active item is tint with a second channel, not fill', async () => {
   const nav = await read('components/base/TheNavbar.vue')
 
@@ -558,81 +510,17 @@ test('desktop navbar active item is tint with a second channel, not fill', async
   assert.match(activeTint, /font-weight: var\(--weight-semibold\)/)
   assert.doesNotMatch(activeTint, /background: var\(--color-accent\);/)
 
-  // Мобильная ветка не тронута: остров-control остаётся внутри @include mobile.
-  assert.match(nav, /@include mobile \{[\s\S]*?@include island-control/)
+  // Тикет #0009: мобильная ветка перестроена в нижние табы — островной
+  // island-control снят, табы распределены по ширине бара.
+  assert.doesNotMatch(nav, /@include island-control/)
+  assert.match(nav, /@include mobile \{[\s\S]*?justify-content: space-evenly/)
+
+  // Тикет #0002: мобильный бар в вид хедера — стеклянная подложка из миксина
+  // glass, светлая кромка по верхнему краю, скруглённые верхние углы; размытие
+  // не гасят руками (backdrop-filter: none запрещён).
+  assert.match(nav, /@include glass/)
+  assert.match(nav, /border-block-start: var\(--ui-border\)/)
+  assert.match(nav, /border-radius: var\(--radius-lg\) var\(--radius-lg\) 0 0/)
+  assert.doesNotMatch(nav, /backdrop-filter:\s*none/)
 })
 
-test('agent panel carries the ticket conversation states', async () => {
-  const panel = await read('components/ai/AiAgentPanel.vue')
-  const surface = await read('components/ai/AgentSurface.vue')
-  const thread = await read('components/ai/AgentThread.vue')
-  const chats = await read('components/ai/AgentChats.vue')
-  const composer = await read('components/ai/AgentComposer.vue')
-  const card = await read('components/ai/AgentResultCard.vue')
-
-  // Композиция #0006: поверхность собирает тред, композер и чаты из
-  // подкомпонентов; панель — только десктопная оболочка.
-  assert.match(surface, /<AgentThread/)
-  assert.match(surface, /<AgentComposer/)
-  assert.match(surface, /<AgentChats/)
-  assert.doesNotMatch(surface, /agent-initiatives|agent-sheen|agent-typing/)
-
-  // Уточняющий вопрос: текст + группа настоящих <button> с aria-labelledby.
-  assert.match(thread, /class="agent-options" role="group" :aria-labelledby="`agent-question-\$\{row\.id\}`"/)
-  assert.match(thread, /Уточню: \{\{ row\.question \}\}/)
-
-  // Ошибка: кнопка повтора текстом тикета; цифры свода — из примитива шага 1.
-  assert.match(thread, />Ещё раз<\/AppButton>/)
-  assert.match(card, /<AppDotNumber/)
-
-  // Стриминг: busy на пузыре строки; live-сеанс переписки сохранён.
-  assert.match(thread, /:aria-busy="row\.streaming \? true : undefined"/)
-  assert.match(thread, /class="agent-thread" role="log" aria-live="polite" aria-relevant="additions"/)
-
-  // Переключатель чатов понижен до группы с aria-current — фальшивого tablist нет.
-  assert.match(chats, /class="agent-chats" role="group" aria-label="Список чатов"/)
-  assert.match(chats, /:aria-current="chat\.id === activeId \? 'true' : undefined"/)
-  for (const source of [panel, surface, thread, chats, composer, card]) {
-    assert.doesNotMatch(source, /role="tablist"/)
-    assert.doesNotMatch(source, /role="tab"/)
-  }
-
-  // Композер референса: стеклянная пилюля с круглой белой отправкой;
-  // form-control в композере запрещён. Лимит 2000 знаков сохранён.
-  assert.match(composer, /--agent-glass/)
-  assert.match(composer, /border-radius: var\(--radius-full\)/)
-  assert.match(composer, /maxlength="2000"/)
-  assert.match(composer, /aria-label="Отправить"/)
-  assert.match(composer, /<ArrowUp/)
-  assert.doesNotMatch(composer, /@include form-control/)
-  assert.match(surface, /<div v-if="showChips" class="agent-actions" role="group" aria-label="Быстрые действия">/)
-
-  // Быстрые действия панели — ровно три утверждённых чипа; изобретённые
-  // убраны, а в режиме чтения чипов два: правку панель не обещает. Секция
-  // показывает пять входов только в пустом состоянии.
-  assert.match(surface, /\['Что сделать сегодня\?', 'Привычка читать 20 минут', 'Что на доске\?'\]/)
-  assert.match(surface, /: \['План на сегодня\?', 'Что на доске\?'\]/)
-  assert.match(surface, /const SECTION_CHIPS: Chip\[\] = \[/)
-  for (const label of ['Что делать сегодня', 'Разложить цели', 'Новая привычка', 'План на неделю', 'Сводка по доске']) {
-    assert.match(surface, new RegExp(`label: '${label}'`))
-  }
-  assert.doesNotMatch(
-    surface,
-    /Найди застрявшие этапы|Запусти фокус-сессию|Придумай награду за цель/
-  )
-
-  // Ряд карточек возможностей убран из шапки: он живёт только в ленте.
-  assert.doesNotMatch(surface, /agent-caps|capabilities|Что умеет агент/)
-
-  // Пилюля ожидания: role="status" объявляет видимый текст, без aria-label-дубля,
-  // и текст тот же, что в строке статуса («Думает» / «Правит доску»).
-  assert.match(thread, /<div class="agent-bubble is-waiting" role="status" aria-busy="true">/)
-  assert.match(surface, /const waitingNote = computed\(\(\) =>\s*status\.value === 'applying' \? STATUS_APPLYING : STATUS_THINKING\s*\)/)
-
-  // Заголовок и статус — своя разметка шапки референса; строка доски ушла,
-  // новый чат по-прежнему называется коротко.
-  assert.match(surface, /class="agent-status"/)
-  assert.doesNotMatch(surface, /aria-label="Текущая доска"/)
-  assert.match(surface, /aria-label="Новый чат"/)
-  assert.doesNotMatch(surface, /aria-label="Начать новый чат"/)
-})

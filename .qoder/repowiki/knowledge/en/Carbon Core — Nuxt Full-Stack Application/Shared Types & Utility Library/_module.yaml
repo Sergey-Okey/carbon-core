@@ -1,0 +1,9 @@
+schema_version: 1
+module_path: types_and_utils
+title: Shared Types & Utility Library
+scope:
+    - types/
+    - utils/
+source_files: []
+depends_on: []
+related_to: []

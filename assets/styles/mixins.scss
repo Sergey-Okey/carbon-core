@@ -53,22 +53,6 @@
 }
 
 
-@mixin keyboard-gap-fill {
-  &::after {
-    position: absolute;
-    top: 100%;
-    left: 50%;
-    z-index: -1;
-    width: 100vw;
-    height: calc(var(--board-dock-end) + 50dvh);
-    background: var(--color-bg, #121212);
-    content: '';
-    pointer-events: none;
-    transform: translateX(-50%);
-  }
-}
-
-
 @mixin nest-shell(
   $radius: var(--radius-md),
   $pad: var(--space-1)
@@ -117,39 +101,6 @@
   height: var(--island-item);
   padding: 0;
 }
-
-@mixin island-field {
-  box-sizing: border-box;
-  min-width: 0;
-  padding-block: max(0px, calc((var(--island-item) - 1em * var(--leading-tight)) / 2));
-  padding-inline: var(--space-2);
-  border: 0;
-  background: transparent;
-  color: #fff;
-  caret-color: #fff;
-  font: inherit;
-  font-size: var(--text-md);
-  font-weight: var(--weight-medium);
-  line-height: var(--leading-tight);
-  appearance: none;
-  color-scheme: dark;
-
-  :global(html.light-theme) & {
-    color: var(--color-text-primary);
-    caret-color: var(--color-text-primary);
-    color-scheme: light;
-  }
-
-  &::placeholder {
-    color: var(--color-text-muted);
-    font-weight: var(--weight-normal);
-  }
-
-  &:focus {
-    outline: none;
-  }
-}
-
 
 @mixin collapse-panel($pad: var(--space-2)) {
   @include surface-panel;
@@ -397,72 +348,3 @@
   }
 }
 
-@mixin neon-wait-edge {
-  --neon-width: 1px;
-  position: relative;
-
-  &::before,
-  &::after {
-    content: '';
-    position: absolute;
-    border-radius: inherit;
-    pointer-events: none;
-    box-sizing: border-box;
-    opacity: 0;
-    transition: opacity var(--duration-fast) var(--ease-standard);
-    background: conic-gradient(
-      from var(--neon-angle, 0deg),
-      transparent 0%,
-      transparent 58%,
-      color-mix(in srgb, var(--neon-edge, #fff) 22%, transparent) 70%,
-      var(--neon-edge, #fff) 86%,
-      var(--neon-edge, #fff) 100%
-    );
-    -webkit-mask:
-      linear-gradient(#000 0 0) content-box,
-      linear-gradient(#000 0 0);
-    mask:
-      linear-gradient(#000 0 0) content-box,
-      linear-gradient(#000 0 0);
-    -webkit-mask-composite: xor;
-    mask-composite: exclude;
-  }
-
-  &::before {
-    inset: calc(-1 * var(--neon-width));
-    z-index: 2;
-    padding: var(--neon-width);
-  }
-
-  &::after {
-    inset: calc(-3 * var(--neon-width));
-    z-index: 0;
-    padding: var(--neon-width);
-    filter: blur(3px);
-  }
-
-  :global(html.light-theme) & {
-    --neon-edge: #1a1a1a;
-  }
-
-  &.is-waiting {
-    border-color: transparent;
-  }
-
-  &.is-waiting::before {
-    opacity: 0.95;
-    animation: neon-wait-spin 1.8s linear infinite;
-  }
-
-  &.is-waiting::after {
-    opacity: 0.42;
-    animation: neon-wait-spin 1.8s linear infinite;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    &.is-waiting::before,
-    &.is-waiting::after {
-      animation: none;
-    }
-  }
-}

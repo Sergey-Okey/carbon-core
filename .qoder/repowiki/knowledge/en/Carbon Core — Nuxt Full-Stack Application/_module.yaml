@@ -1,0 +1,26 @@
+schema_version: 1
+module_path: ""
+title: Carbon Core — Nuxt Full-Stack Application
+scope:
+    - README.md
+    - AGENTS.md
+    - .gitignore
+    - .gitattributes
+    - .htmlvalidate.json
+    - .nuxtrc
+    - app.vue
+    - error.vue
+    - docker-compose.yml
+    - eslint.config.mjs
+    - nuxt.config.ts
+    - package.json
+    - playwright.config.ts
+    - stylelint.config.mjs
+    - tsconfig.json
+    - vitest.config.ts
+    - .env.example
+    - .nvmrc
+    - package-lock.json
+source_files: []
+depends_on: []
+related_to: []

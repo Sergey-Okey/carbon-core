@@ -1,0 +1,5 @@
+- Installers are idempotent: they create directories with `install -d`, copy files with `install -m 644`, skip package installs if already present, and guard state changes behind existence checks rather than assuming a clean host.
+- Every destructive operation (nginx reload, fail2ban restart, systemd drop-in install, pg config reload) is preceded by backing up the current file tree under `/root/cof-backup-<timestamp>/` so rollback is always possible.
+- Scripts normalize Windows CRLF line endings on checkout via `sed -i 's/\r$//'` before execution or config installation, protecting `pipefail` and shell parsing.
+- Long-running background tasks use `flock` on a lockfile (`/tmp/cof-board-deploy.lock`) to serialize concurrent invocations instead of relying on PID-based guards.
+- Post-deploy validation is done by polling `curl -fsS http://127.0.0.1:3000/api/health` in a loop (up to 60 s) after every service restart, and failures trigger automatic rollback of the just-installed artifacts.

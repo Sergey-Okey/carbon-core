@@ -1,0 +1,6 @@
+Three independent reference collections under `docs/` with no build step of their own:
+- `agents/` — operational playbook for the agent system. `README.md` is the index describing the source-of-truth contract (`agents/registry.json`), role bodies (`agents/bodies/<id>.md`), generated cards (`agents/dist/`), ticket templates, and DeepSeek Harness preset generation; `traps.md` is a living log of recurring symptoms → causes → resolutions that the trainer promotes into role cards.
+- `design/DESIGN_LANGUAGE.md` — canonical UI spec covering tokens, mixins, components, screen patterns (board, Timi, analytics, tasks, focus, settings, profile) and visual regression workflow via `npm run shot` / `npm run test:visual`; it cross-references live code in `assets/styles/`, `components/`, and `pages/gallery.vue`.
+- `prompts/COPYWRITER.md` — five self-contained prompt templates (author, editor, auditor, compressor, headlines) plus acceptance checklist and integration notes for `/api/ai/act`.
+
+Dependency direction is one-way: these docs describe existing code and scripts but are not imported by application code. The agents section additionally references sibling tooling (`scripts/agents/dsh-presets.mjs`, `tests/agents.contract.test.mjs`) and user-level install targets (`~/.qoder/agents/`, `~/.dsh/profiles/desktop/cordis.patch.yml`).

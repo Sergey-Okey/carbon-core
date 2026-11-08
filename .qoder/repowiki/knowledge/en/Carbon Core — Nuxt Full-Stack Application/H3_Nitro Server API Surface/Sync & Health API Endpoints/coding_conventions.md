@@ -1,0 +1,4 @@
+- Auth-gated routes check `isAuthDatabaseConfigured()` and reject unauthenticated requests with a 401 error when an auth database is present.
+- Every route calls `enforceRateLimit` with a scoped key derived from the session id or userId before performing work.
+- Errors are surfaced through H3's `createError({ statusCode, statusMessage })` rather than throwing raw exceptions.
+- Route handlers stay thin and delegate all business logic to functions in `../utils/*`, keeping I/O and persistence out of the handler body.

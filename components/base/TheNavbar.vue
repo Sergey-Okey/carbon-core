@@ -3,10 +3,7 @@
     v-if="launchReady"
     ref="navEl"
     class="nav-island"
-    :class="{
-      'is-mobile': isMobile,
-      'is-dock-nav': isDockNav,
-    }"
+    :class="{ 'is-mobile': isMobile, 'is-hidden': isMobile && uiStore.mobileMenuHidden }"
     aria-label="Основная навигация"
   >
     <div class="nav-track">
@@ -38,7 +35,6 @@ import {
   LayoutGrid,
   RadioTower,
   Settings,
-  Sparkles,
   Timer,
 } from 'lucide-vue-next'
 import type { NavSection } from '~/stores/ui.store'
@@ -75,25 +71,14 @@ function unbindNavWheel() {
   navEl.value.removeEventListener('wheel', onNavWheel)
   navWheelBound = false
 }
-const isBoard = computed(
-  () => route.path === '/' && uiStore.activeNav === 'board'
-)
-// На экране агента композера в доке больше нет, поэтому док всегда nav:
-// никакого composer-состояния и скрытия навигации.
-const isDockNav = computed(() => isMobile.value && isBoard.value)
-
-const navItems = computed(() => {
-  const boardIcon = isMobile.value ? Sparkles : LayoutGrid
-  const boardLabel = isMobile.value ? 'Агент' : 'Доска'
-  return [
-    { id: 'board' as const, label: boardLabel, icon: boardIcon },
-    { id: 'tasks' as const, label: 'Задачи', icon: CheckSquare },
-    { id: 'shop' as const, label: 'Фокус', icon: Timer },
-    { id: 'friends' as const, label: 'Общий доступ', icon: RadioTower },
-    { id: 'analytics' as const, label: 'Аналитика', icon: BarChart2 },
-    { id: 'settings' as const, label: 'Настройки', icon: Settings },
-  ]
-})
+const navItems = computed(() => [
+  { id: 'board' as const, label: 'Доска', icon: LayoutGrid },
+  { id: 'tasks' as const, label: 'Задачи', icon: CheckSquare },
+  { id: 'shop' as const, label: 'Фокус', icon: Timer },
+  { id: 'friends' as const, label: 'Общий доступ', icon: RadioTower },
+  { id: 'analytics' as const, label: 'Аналитика', icon: BarChart2 },
+  { id: 'settings' as const, label: 'Настройки', icon: Settings },
+])
 
 function checkMobile() {
   isMobile.value = window.innerWidth < 768
@@ -117,10 +102,6 @@ onUnmounted(() => {
 })
 
 async function handleNavClick(section: NavSection) {
-  // Тап по текущей вкладке на экране агента ничего не делает: свап
-  // composer ↔ nav выключен, навигация остаётся видимой.
-  if (section === uiStore.activeNav && route.path === '/') return
-
   uiStore.setActiveNav(section)
   guidedTour.handleAction(`nav:${section}`)
 
@@ -165,23 +146,60 @@ async function handleNavClick(section: NavSection) {
   }
 
   @include mobile {
-    @include island-shell;
+    // Тикет 0002 (решение владельца): бар в вид хедера — та же стеклянная
+    // подложка, что у мобильной ветки TheHeader (--glass-surface + --glass-filter
+    // из @include glass), светлая кромка по верхнему краю и скруглённые верхние
+    // углы. Низ вплотную к кромке экрана: safe-area входит в высоту бара и в
+    // нижний паддинг, высота строки касаний — токен --board-tabbar-height.
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    position: fixed;
+    inset-inline: 0;
+    inset-block-end: 0;
+    inline-size: 100%;
+    block-size: calc(var(--board-tabbar-height) + env(safe-area-inset-bottom, 0px));
+    min-block-size: var(--board-tabbar-height);
     max-block-size: none;
     overflow: visible;
-    position: fixed;
-    inset-inline-start: 50%;
-    inset-inline-end: auto;
-    inset-block-end: var(--board-island-end);
-    transform: translateX(-50%);
-    animation: nav-fade-up var(--transition-emphasized) both;
+    padding-block: var(--island-pad-block)
+      calc(var(--island-pad-block) + env(safe-area-inset-bottom, 0px));
+    padding-inline: var(--island-pad-inline);
+    border: none;
+    border-block-start: var(--ui-border);
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    // Базовое правило перекрашивает стекло в --board-toolbar-surface — на
+    // телефоне возвращаем подложку хедера. Размытие даёт миксин glass
+    // (--glass-filter): руками backdrop-filter не пишем и не гасим.
+    background-color: var(--glass-surface);
+    box-shadow: none;
+    color: var(--color-text-primary);
+    transform: none;
+    // Заполнение animation убрано (тикет 0006): после вступительного кадра
+    // transform и opacity переходят под управление транзишенов — иначе
+    // fill both вечно переопределял бы спуск скрытого меню.
+    animation: nav-fade-up var(--transition-emphasized);
+    // Скрытие меню (тикет 0006, решение владельца): плавный спуск вниз
+    // transform + opacity на токенах движения; visibility переключается
+    // без задержки на показ и с задержкой на скрытие — уехавший бар
+    // не ловит фокус и тапы.
+    transition:
+      transform var(--duration-normal) var(--ease-emphasized),
+      opacity var(--duration-normal) var(--ease-standard),
+      visibility 0s,
+      border-color var(--transition-standard),
+      background var(--transition-standard);
 
-    &.is-dock-nav {
-      animation: none;
-      touch-action: pan-y;
-    }
-
-    &.is-swipe-hint .nav-track {
-      animation: island-swipe-hint-down 2.2s var(--ease-emphasized) 0.35s both;
+    &.is-hidden {
+      transform: translateY(100%);
+      opacity: 0;
+      visibility: hidden;
+      transition:
+        transform var(--duration-normal) var(--ease-emphasized),
+        opacity var(--duration-normal) var(--ease-standard),
+        visibility 0s linear var(--duration-normal),
+        border-color var(--transition-standard),
+        background var(--transition-standard);
     }
   }
 }
@@ -196,8 +214,9 @@ async function handleNavClick(section: NavSection) {
 
   @include mobile {
     flex-direction: row;
-    justify-content: center;
-    gap: var(--island-gap);
+    // Табы распределены по ширине бара ровно, без плотной группы пилюли.
+    justify-content: space-evenly;
+    gap: 0;
     width: 100%;
     min-width: 0;
     overflow: visible;
@@ -260,7 +279,27 @@ async function handleNavClick(section: NavSection) {
   }
 
   @include mobile {
-    @include island-control;
+    // Таб бара: голая иконка на поверхности, без заливки. Активный —
+    // акцентный цвет плюс точка под иконкой: второй признак, не только цвет.
+    flex: 0 0 var(--touch-target);
+
+    &.active,
+    &.active:hover {
+      background: transparent;
+      color: var(--color-accent);
+    }
+
+    &.active::after {
+      content: '';
+      position: absolute;
+      inset-block-end: var(--space-1);
+      inset-inline-start: 50%;
+      inline-size: var(--space-1);
+      block-size: var(--space-1);
+      border-radius: var(--radius-full);
+      background: var(--color-accent);
+      transform: translateX(-50%);
+    }
   }
 }
 
@@ -278,35 +317,11 @@ async function handleNavClick(section: NavSection) {
 @keyframes nav-fade-up {
   from {
     opacity: 0;
-    transform: translateX(-50%) translateY(var(--space-5));
+    transform: translateY(var(--space-5));
   }
 
   to {
     opacity: 1;
-    transform: translateX(-50%) translateY(0);
-  }
-}
-
-@keyframes island-swipe-hint-down {
-  0%,
-  18%,
-  100% {
-    transform: translateY(0);
-  }
-
-  34% {
-    transform: translateY(var(--space-3));
-  }
-
-  50% {
-    transform: translateY(0);
-  }
-
-  66% {
-    transform: translateY(var(--space-2));
-  }
-
-  82% {
     transform: translateY(0);
   }
 }
@@ -315,10 +330,6 @@ async function handleNavClick(section: NavSection) {
   .nav-island {
     animation: none;
     transition: none;
-  }
-
-  .nav-island.is-swipe-hint .nav-track {
-    animation: none;
   }
 }
 

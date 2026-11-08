@@ -1,6 +1,5 @@
 <template>
   <div class="layout" :class="{ 'is-board': isBoardLayout }">
-    <LazyBoardAiGlow v-if="isBoardLayout && launchReady && !isMobile" />
     <TheHeader />
     <div class="layout-content">
       <TheNavbar />
@@ -16,10 +15,6 @@
 <script setup lang="ts">
 const route = useRoute()
 const uiStore = useUIStore()
-const { launchReady } = useLaunchGate()
-// На телефоне экран агента — сплошной --color-bg без световой вуали доски:
-// BoardAiGlow остаётся только на десктопе (там он всё равно display: none).
-const { isMobile } = useMobileLayout()
 const isBoardLayout = computed(
   () => route.path === '/' && uiStore.activeNav === 'board'
 )
@@ -103,15 +98,21 @@ const isBoardLayout = computed(
     z-index: 3000;
   }
 
-  :deep(.nav-island) {
-    position: fixed;
-    inset-block-start: calc(
-      var(--app-header-stack) + (100dvh - var(--app-header-stack)) / 2
-    );
-    inset-inline-start: var(--space-3);
-    z-index: 3000;
-    margin: 0;
-    transform: translateY(-50%);
+  // Тикет #0001 (ход 2): центрирование пилюли у левой кромки — только
+  // десктоп. На мобильном доске геометрию бара целиком держит компонент
+  // (fixed у нижней кромки, inline-size: 100%); это правило без @include
+  // desktop перебивало мобильную ветку компонента специфичностью.
+  @include desktop {
+    :deep(.nav-island) {
+      position: fixed;
+      inset-block-start: calc(
+        var(--app-header-stack) + (100dvh - var(--app-header-stack)) / 2
+      );
+      inset-inline-start: var(--space-3);
+      z-index: 3000;
+      margin: 0;
+      transform: translateY(-50%);
+    }
   }
 
   @include mobile {
@@ -122,10 +123,6 @@ const isBoardLayout = computed(
       overflow: hidden;
       background: transparent;
     }
-
-    // Мобильная доска — чёрный холст агента: страница под секцией не должна
-    // просвечивать серой полосой по краям (тикет #0007).
-    background-color: var(--agent-canvas);
 
     .main {
       display: flex;
@@ -138,34 +135,9 @@ const isBoardLayout = computed(
       overflow-y: auto;
     }
 
-    :deep(.nav-island) {
-      inset-block-start: auto;
-      inset-inline-start: 50%;
-      inset-inline-end: auto;
-      inset-block-end: var(--board-island-end);
-      transform: translateX(-50%);
-      transition:
-        opacity var(--duration-fast) var(--ease-emphasized),
-        transform var(--duration-emphasized) var(--ease-emphasized);
-    }
-
-    :deep(.nav-island.is-dock-composer),
-    :deep(.nav-island.is-dock-nav) {
-      transform-origin: 50% 100%;
-    }
-
-    :deep(.nav-island.is-dock-composer) {
-      opacity: 0;
-      pointer-events: none;
-      transform: translateX(-50%) translateY(calc(100% + var(--space-5))) scale(0.96);
-    }
-
-    :deep(.nav-island.is-dock-nav) {
-      z-index: calc(var(--z-sticky) + 50);
-      opacity: 1;
-      pointer-events: auto;
-      transform: translateX(-50%) translateY(0) scale(1);
-    }
+    // Тикет #0009: нижние табы — полноширинный бар у нижней кромки, его
+    // геометрию целиком держит компонент (components/base/TheNavbar.vue);
+    // layout больше не центрирует пилюлю и не прячет её за свап дока.
   }
 }
 

@@ -1,0 +1,6 @@
+Two complementary artifacts describe each agent:
+- `bodies/<id>.md` — human-authored role card (purpose, zone of responsibility, call protocol, skills, acceptance rubric, traps).
+- `registry.json` — machine-readable index keyed by id with fields `file`, `title`, `description`, `permissionMode`, `zone`, `calls`, `checks`, `skills[]`, `rubric[]`; every body has a matching entry.
+- `dsh/standard-composition.yml` is an `@deepseek-ai/dsh-agent-preset` declaration inserted after the web patch; it configures persona, agent-instructions, time-context, bash/pwsh/fs tools, plan-mode, compaction, subagent/workflow delegation, and present tool — this is the runtime wiring that loads the cards as agents.
+- `templates/` holds static assets (screenshots, ticket template) referenced by role cards or workflows.
+The dependency direction is one-way: dsh preset → registry → bodies. The `hr` agent is the only meta-role that edits both registry entries and body cards, acting as the authoring surface for adding/removing roles.

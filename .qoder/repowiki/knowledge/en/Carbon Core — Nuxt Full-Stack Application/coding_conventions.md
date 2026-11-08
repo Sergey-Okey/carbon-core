@@ -1,0 +1,5 @@
+- Runtime secrets and toggles flow through Nuxt `runtimeConfig` (private and `public` namespaces) read from environment variables rather than direct `process.env` access in business logic.
+- CSP policy is defined once in `nuxt.config.ts` and mirrored in the production nginx snippet; any drift is caught by the security contract tests.
+- Shared TypeScript types live in `types_and_utils` and are imported by both client stores and server route handlers to keep request/response contracts single-sourced.
+- Application-wide state is held in Pinia stores under `shared_state` and accessed via Vue composables, not component-local state.
+- Scripts in `build_scripts/` are invoked from `package.json` entries and use Node ESM (`.mjs`) with `node --experimental-strip-types` for type-stripped execution.

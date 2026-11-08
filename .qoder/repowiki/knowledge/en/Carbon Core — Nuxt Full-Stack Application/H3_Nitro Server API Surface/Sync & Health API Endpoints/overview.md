@@ -1,0 +1,1 @@
+H3 event handlers exposing the sync state read/write endpoints and a health check endpoint for the shared-board synchronization subsystem.

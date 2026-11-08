@@ -1,0 +1,1 @@
+Node ESM (`import.meta.dirname`, `fileURLToPath`) plus Bash with `set -euo pipefail`; Docker Compose for Postgres, Playwright's Chromium for screenshot capture, and system-level tools (`systemctl`, `rsync`, `git`, `curl`, `journalctl`) on the production host.

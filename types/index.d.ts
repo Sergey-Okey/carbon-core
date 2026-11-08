@@ -1,6 +1,5 @@
 import type { Lenis, LenisOptions } from 'lenis'
 
-export * from './ai.types'
 export * from './branch.types'
 export * from './reward.types'
 export * from './user.types'

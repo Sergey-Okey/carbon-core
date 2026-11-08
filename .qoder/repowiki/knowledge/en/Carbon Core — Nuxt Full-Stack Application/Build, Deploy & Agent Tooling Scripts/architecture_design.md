@@ -1,0 +1,6 @@
+Two sub-trees with distinct responsibilities:
+- `scripts/*.mjs` — Node ESM entry points invoked via `node scripts/...`. They are standalone CLIs: `db-up.mjs` starts Docker Compose postgres and writes `.env`, `dev-safe.mjs` spawns Nuxt after cleaning stale Vite sockets, `shots.mjs` drives Chromium for design screenshots, and the `tmp-*.mjs` files are disposable one-off automation scripts (hound/pixel/shef/hub probes).
+- `scripts/agents/` — reusable tooling around `agents/registry.json`: `rebuild-cards.mjs` renders per-role markdown cards into `agents/dist` or `~/.qoder/agents`, `dsh-presets.mjs` generates DeepSeek Harness preset YAML patches, `scope-check.mjs` and `ticket.mjs` support the agent workflow.
+- `scripts/*.sh` — Bash deployment/ops utilities (`deploy-server.sh` is the idempotent systemd-backed deployer with rollback, `server-status.sh`, `server-logs.sh`, `db-console.sh`).
+- `.tasks/` — human-readable task briefs (Russian-language markdown) that drive the agents; not executed by build tooling.
+Dependency direction is outward-only: scripts read repo sources (`agents/registry.json`, `agents/bodies/*`) and write generated artifacts (`agents/dist`, `agents/dsh/presets.patch.yml`, `docs/design/shots`, `~/.qoder/agents`); they never import application code.

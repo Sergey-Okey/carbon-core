@@ -27,7 +27,9 @@
         :aria-hidden="uiStore.activeNav !== 'board'"
       >
         <template v-if="boardShellReady">
-          <BranchMobileView v-if="isMobileBoard" />
+          <!-- Тикет 0002: на телефоне (<768) секция «Доска» — мобильный хаб
+               Тими; на десктопе — прежний BranchFlow без изменений. -->
+          <LazyTimiHub v-if="isMobileViewport" />
           <LazyBranchFlow v-else />
         </template>
       </div>
@@ -116,9 +118,24 @@ const showTaskForm = ref(false)
 const activeTaskType = ref<TaskType>('TASK_DAY')
 const editingTask = ref<Task | undefined>(undefined)
 const creatingIntoArchive = ref(false)
-const isMobileBoard = ref(import.meta.client ? window.innerWidth < 768 : true)
 const boardShellReady = ref(false)
 const branchesStore = useBranchesStore()
+
+// Переключатель вьюпорта как в TheNavbar: <768 — мобильная ветка секции «Доска».
+const isMobileViewport = ref(false)
+
+function checkViewport() {
+  isMobileViewport.value = window.innerWidth < 768
+}
+
+onMounted(() => {
+  checkViewport()
+  window.addEventListener('resize', checkViewport)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('resize', checkViewport)
+})
 const {
   taskSearch,
   selectedTagId,
@@ -138,19 +155,6 @@ const {
   visibleArchivedTasks,
   visibleDeletedTasks,
 } = useTaskFilters()
-
-function syncMobileBoard() {
-  isMobileBoard.value = window.innerWidth < 768
-}
-
-onMounted(() => {
-  syncMobileBoard()
-  window.addEventListener('resize', syncMobileBoard)
-})
-
-onUnmounted(() => {
-  window.removeEventListener('resize', syncMobileBoard)
-})
 
 function openTaskCreator(type: TaskType, archived = false) {
   creatingIntoArchive.value = Boolean(archived)
@@ -251,6 +255,17 @@ function handleTaskSave(taskData: Partial<Task> & { createBranch?: boolean }) {
       height: 100%;
       min-block-size: 0;
       overflow: hidden;
+      // Раунд 15 (тикет 0019): «в край» делает этот контейнер, а не хаб
+      // Тими и не лента: у dashboard стоит overflow: hidden, и он срезал
+      // пузыри на 12px от экрана. Здесь — единственный выход из паддингов
+      // main; всё внутреннее лежит уже в полной ширине окна. width: auto —
+      // иначе width: 100% с отрицательным margin сдвигает box влево,
+      // а не растягивает: справа оставалась щель 24px (скролл-бар вкл.
+      // в vw, stretchflex-ребёнок без ширины заполняет родителя + маргины).
+      width: auto;
+      margin-inline: calc(-1 * var(--app-main-pad-inline-start)) calc(
+          -1 * var(--app-main-pad-inline-end)
+        );
     }
   }
 }

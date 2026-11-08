@@ -1,0 +1,1 @@
+Markdown-only documentation; agent card generation and DSH preset synthesis are driven by npm scripts referenced from `package.json` (`agents:cards`, `agents:dsh:presets:*`, `agents:ticket`, `agents:scope`); visual regression uses `npm run shot` and `npm run test:visual` against Playwright snapshots.

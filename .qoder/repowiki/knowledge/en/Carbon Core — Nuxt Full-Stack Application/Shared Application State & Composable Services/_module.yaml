@@ -1,0 +1,9 @@
+schema_version: 1
+module_path: shared_state
+title: Shared Application State & Composable Services
+scope:
+    - stores/
+    - composables/
+source_files: []
+depends_on: []
+related_to: []

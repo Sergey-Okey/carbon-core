@@ -1,4 +1,3 @@
-import { useAiStore } from '~/stores/ai.store'
 import { useBranchesStore } from '~/stores/branches.store'
 import { useNotificationsStore } from '~/stores/notifications.store'
 import { useRewardsStore } from '~/stores/rewards.store'
@@ -20,7 +19,6 @@ function persistableStores(): PersistableStore[] {
     useRewardsStore(),
     useTagsStore(),
     useUserStore(),
-    useAiStore(),
     useNotificationsStore(),
     useUIStore(),
     useSettingsStore(),
@@ -58,8 +56,6 @@ export function emptyWorkspaceStores(
   branchesStore.resetBoards()
   branchesStore.replaceEdges([])
 
-  useAiStore().$patch({ chats: [], activeChatId: '' })
-  useAiStore().ensureActiveChat()
   if (!options.keepInbox) useNotificationsStore().clearInbox()
 
   if (options.includePrefs) {

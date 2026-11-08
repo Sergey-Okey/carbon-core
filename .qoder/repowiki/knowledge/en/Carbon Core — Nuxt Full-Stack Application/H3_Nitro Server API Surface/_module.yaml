@@ -1,0 +1,8 @@
+schema_version: 1
+module_path: server_api
+title: H3/Nitro Server API Surface
+scope:
+    - server/
+source_files: []
+depends_on: []
+related_to: []

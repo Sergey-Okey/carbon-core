@@ -1,0 +1,1 @@
+Bash installers targeting Debian/Ubuntu; Node.js (ESM) webhook listener using built-in `crypto`/`http`/`child_process`; nginx + fail2ban + systemd drop-ins for process sandboxing; PostgreSQL 16 managed by `pg_ctlcluster`; Cloudflare Wrangler for the OpenRouter proxy Worker; rclone for off-host backup uploads.

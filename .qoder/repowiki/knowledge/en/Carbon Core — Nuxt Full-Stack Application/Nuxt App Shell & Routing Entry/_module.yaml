@@ -1,0 +1,12 @@
+schema_version: 1
+module_path: frontend_app_shell
+title: Nuxt App Shell & Routing Entry
+scope:
+    - pages/
+    - layouts/
+    - middleware/
+    - plugins/
+    - app/
+source_files: []
+depends_on: []
+related_to: []

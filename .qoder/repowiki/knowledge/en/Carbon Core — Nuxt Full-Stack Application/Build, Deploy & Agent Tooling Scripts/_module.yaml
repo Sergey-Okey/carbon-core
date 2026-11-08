@@ -1,0 +1,9 @@
+schema_version: 1
+module_path: build_scripts
+title: Build, Deploy & Agent Tooling Scripts
+scope:
+    - scripts/
+    - .tasks/
+source_files: []
+depends_on: []
+related_to: []

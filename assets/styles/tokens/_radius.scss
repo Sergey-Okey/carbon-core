@@ -3,12 +3,16 @@
   --border-radius-md: 16px;
   --border-radius-lg: 24px;
   --border-radius-pill: 999px;
+  // Крупный радиус карточки разговора агента по референсу владельца
+  // (тикет 0005): единственный новый токен, запрошен явно.
+  --border-radius-agent: 44px;
 
   --radius-sm: var(--border-radius-sm);
   --radius-md: var(--border-radius-md);
   --radius-lg: var(--border-radius-lg);
   --radius-xl: var(--border-radius-lg);
   --radius-full: var(--border-radius-pill);
+  --radius-agent: var(--border-radius-agent);
 
   
   --nest-radius: var(--radius-md);

@@ -23,7 +23,6 @@ Vue Flow, поверхности — SCSS-токены и стеклянные �
 - синхронизация и бэкап: `/api/sync`, `/api/backup`;
 - подписка: `/api/subscription/status`. Подпись Robokassa и запись платежа лежат
   в `server/utils/subscriptionStorage.ts`; HTTP-обработчика колбэка в коде нет;
-- AI-действия: `/api/ai/act` (OpenAI или прокси OpenRouter), лимит 20 за 15 мин;
 - публичные отзывы: `/api/reviews`; здоровье: `/api/health`.
 
 ## Главный агент — Шеф

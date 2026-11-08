@@ -1,7 +1,7 @@
 <template>
   <Panel position="bottom-center" class="board-controls-panel">
     <div class="board-controls-shell">
-      <div class="board-controls-surface">
+      <div ref="dockSurfaceEl" class="board-controls-surface">
         <div class="board-controls">
           <AppSearch
             class="board-search"
@@ -184,7 +184,7 @@
         </div>
       </div>
 
-      <div class="board-controls-surface board-controls-agent">
+      <div ref="agentPillEl" class="board-controls-surface board-controls-agent">
         <HeaderAgentButton :expanded="agentExpanded" @toggle="toggleAgent" />
       </div>
     </div>
@@ -264,15 +264,52 @@ function toggleExtra() {
   extraOpen.value = !extraOpen.value
 }
 
-// Кнопка агента прикреплена справа от тулбара и живёт той же логикой, что
+// Кнопка AI прикреплена справа от тулбара и живёт той же логикой, что
 // и в шапке: один переключатель uiStore.showAiAgent.
 const uiStore = useUIStore()
 const agentExpanded = computed(() => uiStore.showAiAgent)
 
 function toggleAgent() {
   if (uiStore.showAiAgent) uiStore.closeAiAgent()
-  else uiStore.openAiAgent()
+  else {
+    // Тикет 0020: карточка Тими по ширине равна свёрнутому тулбару с
+    // пилюлей — перед открытием прячем дополнительные инструменты.
+    extraOpen.value = false
+    uiStore.openAiAgent()
+  }
 }
+
+// ── Геометрия дока для десктопной панели Тими (тикет 0020) ────────────
+// Панель — как модалка: левый край — ровно край свёрнутой поверхности
+// тулбара, правый — ровно край пилюли кнопки AI, низ — над тулбаром.
+// Публикуется на documentElement: --timi-dock-left, --timi-dock-width
+// (от левого края тулбара до правого края пилюли), --timi-dock-top
+// (верхняя кромка дока от низа окна).
+const dockSurfaceEl = ref<HTMLElement | null>(null)
+const agentPillEl = ref<HTMLElement | null>(null)
+let dockWidthObserver: ResizeObserver | null = null
+
+function publishDockWidth() {
+  const surf = dockSurfaceEl.value
+  const pill = agentPillEl.value
+  if (!surf || !pill) return
+  const surfRect = surf.getBoundingClientRect()
+  const pillRect = pill.getBoundingClientRect()
+  if (!surfRect.width || !pillRect.width) return
+  const root = document.documentElement
+  root.style.setProperty('--timi-dock-left', `${Math.round(surfRect.left)}px`)
+  root.style.setProperty('--timi-dock-width', `${Math.round(pillRect.right - surfRect.left)}px`)
+  root.style.setProperty('--timi-dock-top', `${Math.round(window.innerHeight - surfRect.top)}px`)
+}
+
+// Публичное значение живёт на <html>, где его может перетереть тема или
+// акцент — перед каждым открытием карточки освежаем замер.
+watch(
+  () => uiStore.showAiAgent,
+  (open) => {
+    if (open) nextTick(publishDockWidth)
+  },
+)
 
 const milestoneTooltip = computed(() => {
   if (props.canAddMilestone) return 'Добавить этап'
@@ -368,6 +405,16 @@ onMounted(() => {
   document.addEventListener('keydown', handleEscape)
   window.addEventListener('resize', updateBoardMenuPosition)
   window.addEventListener('scroll', updateBoardMenuPosition, true)
+  // Тикет 0020: следим за пилюлей — панель обязана держать её угол.
+  publishDockWidth()
+  // ResizeObserver ловит только смену размеров, а док при resize окна
+  // ещё и центрируется — позиция меняется без размера, нужен listener.
+  window.addEventListener('resize', publishDockWidth)
+  if ('ResizeObserver' in window) {
+    dockWidthObserver = new ResizeObserver(publishDockWidth)
+    if (dockSurfaceEl.value) dockWidthObserver.observe(dockSurfaceEl.value)
+    if (agentPillEl.value) dockWidthObserver.observe(agentPillEl.value)
+  }
 })
 
 onBeforeUnmount(() => {
@@ -375,6 +422,9 @@ onBeforeUnmount(() => {
   document.removeEventListener('keydown', handleEscape)
   window.removeEventListener('resize', updateBoardMenuPosition)
   window.removeEventListener('scroll', updateBoardMenuPosition, true)
+  window.removeEventListener('resize', publishDockWidth)
+  dockWidthObserver?.disconnect()
+  dockWidthObserver = null
 })
 </script>
 
@@ -451,20 +501,33 @@ onBeforeUnmount(() => {
     opacity var(--transition-standard);
 }
 
-.board-controls-more {
+// Кнопка доп. инструментов — акцентная всегда: и свёрнутая, и раскрытая
+// (раунд 26, тикет 0020), но не сплошной заливкой, а прежней полупрозрачной
+// подложкой 12% акцента с акцентной иконкой — как было у раскрытой кнопки до
+// раунда 26 (раунд 28). Состояние читается поворотом стрелок.
+// Правило вложено в .board-controls: общий `.board-controls button`
+// специфичнее одиночного класса и перебивал бы фон прозрачным.
+.board-controls .board-controls-more {
   flex: 0 0 auto;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
 
   svg {
     transition: transform var(--transition-standard);
   }
 
-  &.is-open {
-    background: color-mix(in srgb, var(--accent) 12%, transparent);
-    color: var(--accent);
+  // Общий hover/active тулбара слабее базового тона (8% и 12%), поэтому для
+  // этой кнопки они поднимаются на ступеньку — иначе наведение гасит подсветку.
+  &:hover {
+    background: color-mix(in srgb, var(--accent) 16%, transparent);
+  }
 
-    svg {
-      transform: rotate(180deg);
-    }
+  &:active {
+    background: color-mix(in srgb, var(--accent) 20%, transparent);
+  }
+
+  &.is-open svg {
+    transform: rotate(180deg);
   }
 }
 
@@ -478,15 +541,6 @@ onBeforeUnmount(() => {
   top: 0;
   bottom: 0;
   left: calc(100% + var(--space-2));
-}
-
-// На мобильном доска — BranchMobileView с AI-островом BoardDock снизу:
-// canvas-тулбар там не нужен, панель скрывается защитно на случай
-// пограничных ширин.
-@include mobile {
-  :global(.vue-flow__panel.bottom.center.board-controls-panel) {
-    display: none;
-  }
 }
 
 .board-controls {

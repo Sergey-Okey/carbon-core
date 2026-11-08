@@ -212,7 +212,7 @@ test('oversized JSON body is rejected with 413', async (t) => {
   let response
   try {
     response = await send(
-      '/api/ai/act',
+      '/api/reviews',
       {
         method: 'POST',
         headers: clientHeaders({ 'content-type': 'application/json' }),
@@ -233,14 +233,14 @@ test('oversized JSON body is rejected with 413', async (t) => {
   assert.equal(
     response.status,
     413,
-    `${LARGE_BODY_BYTES} byte body on /api/ai/act answered ${response.status}, expected 413 (limit is 1 MiB)`
+    `${LARGE_BODY_BYTES} byte body on /api/reviews answered ${response.status}, expected 413 (limit is 1 MiB)`
   )
 })
 
 test('cross-origin write is rejected with 403 and the foreign origin is never echoed', async (t) => {
   if (!(await ready(t))) return
 
-  const response = await send('/api/ai/act', {
+  const response = await send('/api/reviews', {
     method: 'POST',
     headers: clientHeaders({
       'content-type': 'application/json',
@@ -263,7 +263,7 @@ test('cross-origin write is rejected with 403 and the foreign origin is never ec
   assert.equal(
     response.status,
     403,
-    `cross-origin write on /api/ai/act answered ${response.status}, expected 403 from the origin guard`
+    `cross-origin write on /api/reviews answered ${response.status}, expected 403 from the origin guard`
   )
 })
 

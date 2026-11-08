@@ -1,0 +1,1 @@
+Test suite covering Vue component unit tests, Node.js contract/integrity checks against source files, and Playwright visual + accessibility end-to-end tests for the onboarding landing.

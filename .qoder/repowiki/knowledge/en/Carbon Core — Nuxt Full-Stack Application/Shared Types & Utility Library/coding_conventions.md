@@ -1,0 +1,6 @@
+- Domain constants are declared as `as const` arrays and their element union types are derived via `(typeof X)[number]` (e.g. `AI_OP_TYPES` → `AiOpType`, `AI_BOARD_ICONS` → `AiBoardIcon`).
+- LLM-facing payloads use discriminated unions keyed on an `op` string literal so each operation variant carries exactly the fields it needs.
+- Entity references are normalized through a `kind:id` composite key and deduplicated with a `Set<string>` before being collected into result arrays.
+- Browser-only storage access is gated with `if (!import.meta.client) return ...` at function entry points rather than wrapping every call site.
+- User-facing strings and prompt text are kept as top-level exported constants (e.g. `AI_SYSTEM_PROMPT`, `AI_PROMPT_EXAMPLES`, `FALLBACK_NOTICE`) instead of inline literals.
+- Access/storage modes (`guest` | `demo` | `subscribed`) are represented by a single `AccessState` object persisted under fixed `carbon-*` keys, with a runtime copy held in module-scoped variables.

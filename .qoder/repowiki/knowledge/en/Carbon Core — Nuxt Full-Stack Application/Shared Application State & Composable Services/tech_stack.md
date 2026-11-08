@@ -1,0 +1,1 @@
+Vue 3 + Pinia stores with the `pinia-plugin-persistedstate` `persist` option; `$fetch` for HTTP calls; `EventSource` for server-sent events in shared-board live sync; `uuid` v4 for client-side IDs; `accessAwareStorage` as a Pinia storage adapter gated by subscription/demo mode.

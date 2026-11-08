@@ -1,0 +1,1 @@
+Node and Bash utility scripts that bootstrap local Postgres, run the Nuxt dev server, capture UI screenshots with Playwright, generate agent cards/presets from a registry, and deploy/monitor the production server.

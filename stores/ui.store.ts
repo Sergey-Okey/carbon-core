@@ -35,19 +35,6 @@ export type FocusWidgetId = (typeof FOCUS_WIDGET_IDS)[number]
 
 export const DEFAULT_FOCUS_WIDGET_ORDER: FocusWidgetId[] = [...FOCUS_WIDGET_IDS]
 
-export type AgentPanelSize = { w: number; h: number }
-
-// Коридор размера принадлежит компоненту: он считается из токенов и высоты окна,
-// а на 1080p+ верхняя граница больше любого статического числа. Стор при гидрации
-// отбрасывает только мусор — иначе молча терял бы растянутую панель.
-function normalizeAgentPanelSize(size: unknown): AgentPanelSize | null {
-  if (!size || typeof size !== 'object') return null
-  const { w, h } = size as Partial<AgentPanelSize>
-  if (typeof w !== 'number' || typeof h !== 'number') return null
-  if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) return null
-  return { w: Math.round(w), h: Math.round(h) }
-}
-
 function normalizeAnalyticsWidgetOrder(order: unknown): AnalyticsWidgetId[] {
   const allowed = new Set<string>(ANALYTICS_WIDGET_IDS)
   const incoming = Array.isArray(order)
@@ -83,25 +70,20 @@ export const useUIStore = defineStore(
     const analyticsRangeDays = ref<7 | 14 | 30>(14)
     const pendingNavTarget = ref<NavTarget | null>(null)
     const showAiAgent = ref(false)
-    const aiDraft = ref('')
-    const boardDock = ref<'composer' | 'nav'>('composer')
-    const agentPanelSize = ref<AgentPanelSize | null>(null)
+    // Тикет 0006 (решение владельца): на телефоне главное меню плавно
+    // уезжает вниз, пока идёт диалог; свайп по карточке Тими возвращает
+    // его. Состояние переходное — не персистируется.
+    const mobileMenuHidden = ref(false)
 
     function setActiveNav(section: NavSection) {
       activeNav.value = section
-      if (section !== 'board') boardDock.value = 'composer'
     }
 
-    function setBoardDock(mode: 'composer' | 'nav') {
-      boardDock.value = mode
+    function setMobileMenuHidden(value: boolean) {
+      mobileMenuHidden.value = value
     }
 
-    function toggleBoardDock() {
-      boardDock.value = boardDock.value === 'composer' ? 'nav' : 'composer'
-    }
-
-    function openAiAgent(draft = '') {
-      aiDraft.value = draft.trim()
+    function openAiAgent() {
       showAiAgent.value = true
     }
 
@@ -109,21 +91,10 @@ export const useUIStore = defineStore(
       showAiAgent.value = false
     }
 
-    function consumeAiDraft() {
-      const draft = aiDraft.value
-      aiDraft.value = ''
-      return draft
-    }
-
-    function setAgentPanelSize(size: AgentPanelSize | null) {
-      agentPanelSize.value = normalizeAgentPanelSize(size)
-    }
-
     function navigateToTarget(target: NavTarget) {
       pendingNavTarget.value = target
       if (target.kind === 'task') {
         activeNav.value = 'tasks'
-        boardDock.value = 'composer'
       } else {
         activeNav.value = 'board'
       }
@@ -188,18 +159,13 @@ export const useUIStore = defineStore(
       analyticsRangeDays,
       pendingNavTarget,
       showAiAgent,
-      aiDraft,
-      boardDock,
-      agentPanelSize,
+      mobileMenuHidden,
       showLabels,
       panelWidth,
       setActiveNav,
-      setBoardDock,
-      toggleBoardDock,
+      setMobileMenuHidden,
       openAiAgent,
       closeAiAgent,
-      consumeAiDraft,
-      setAgentPanelSize,
       navigateToTarget,
       clearPendingNavTarget,
       toggleSidebar,
@@ -216,7 +182,7 @@ export const useUIStore = defineStore(
       ? {
           key: 'carbon-ui',
           storage: accessAwareStorage,
-          omit: ['showAiAgent', 'aiDraft', 'boardDock'],
+          omit: ['showAiAgent', 'mobileMenuHidden'],
           afterHydrate: (ctx) => {
             const store = ctx.store as ReturnType<typeof useUIStore>
             store.analyticsWidgetOrder = normalizeAnalyticsWidgetOrder(store.analyticsWidgetOrder)
@@ -224,7 +190,6 @@ export const useUIStore = defineStore(
             if (![7, 14, 30].includes(store.analyticsRangeDays)) {
               store.analyticsRangeDays = 14
             }
-            store.agentPanelSize = normalizeAgentPanelSize(store.agentPanelSize)
           },
         }
       : undefined,

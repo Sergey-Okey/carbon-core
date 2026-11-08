@@ -1,0 +1,6 @@
+- Each agent is described by a pair: a Markdown body under `bodies/<id>.md` plus a matching top-level key in `registry.json` whose `file` points back to that body.
+- Role cards follow a fixed section order — Зачем эта роль, Зона, Протокол вызова, Как работает, Навыки, Приёмка перед сдачей, Ловушки, Сервисы, Файл-спутник — so the hr/trainer agents can parse them uniformly.
+- The registry uses a uniform schema per agent: `file`, `title`, `description`, `permissionMode`, `zone`, `calls`, `checks`, `skills[]`, `rubric[]`, keeping all roles structurally identical.
+- Agents declare cross-calls in `calls` using other agent ids (e.g. Цербер, Пиксель, Кисть, verifier), establishing a directed collaboration graph rather than ad-hoc references.
+- Acceptance criteria are expressed as short bullet rubrics in both the body card and the registry `rubric[]`, kept in sync between the two sources.
+- The dsh preset composes behavior via `insert` blocks with explicit `id`/`name`/`config` triples, grouping related plugins under `cordis:group` with `isolate.planMode` / `isolate.compaction` / `isolate.workflowEngine`.

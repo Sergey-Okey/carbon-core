@@ -5,7 +5,6 @@ const scenes = [
   { name: 'hero', selector: '#scene-hero' },
   { name: 'board', selector: '#scene-board' },
   { name: 'tasks', selector: '#scene-tasks' },
-  { name: 'agent', selector: '#scene-agent' },
   { name: 'showcase', selector: '#scene-showcase' },
   { name: 'final', selector: '#scene-final' },
 ]

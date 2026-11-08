@@ -1,0 +1,10 @@
+schema_version: 1
+module_path: server_api/api_sync_health_ai
+title: Sync & Health API Endpoints
+scope:
+    - server/api/sync.get.ts
+    - server/api/sync.post.ts
+    - server/api/health.get.ts
+source_files: []
+depends_on: []
+related_to: []
