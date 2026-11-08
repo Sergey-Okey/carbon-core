@@ -509,7 +509,7 @@ async function handleDelete() {
 .task-card--compact {
   --card-pad: var(--space-3);
   --card-gap: var(--space-2);
-  border-radius: var(--radius-nested);
+  border-radius: var(--radius-agent);
   min-height: var(--space-14);
 
   .task-card__body {

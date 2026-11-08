@@ -49,7 +49,8 @@
   padding: var(--space-1);
   border: var(--ui-border);
   border-style: dashed;
-  border-radius: var(--radius-lg);
+  // Как у градиентной панели агента: карточки и слоты живут на одном радиусе.
+  border-radius: var(--radius-agent);
   background: transparent;
 }
 
