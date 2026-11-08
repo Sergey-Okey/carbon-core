@@ -40,8 +40,11 @@
         }"
       >
         <div ref="descShellRef" class="task-desc__shell">
+          <p v-if="compact && hasDescription" class="task-desc__plain">
+            {{ descriptionText }}
+          </p>
           <AppNoteContent
-            v-if="hasDescription"
+            v-else-if="hasDescription"
             class="task-desc__content"
             :source="task.description"
           />
@@ -306,6 +309,11 @@ function scrollTags(direction: number) {
 }
 
 const hasDescription = computed(() => !noteIsEmpty(props.task.description || ''))
+
+/** Одна строка без разметки: в компактной карточке описание обрезается. */
+const descriptionText = computed(() =>
+  (props.task.description || '').replace(/\s+/g, ' ').trim(),
+)
 const descExpanded = ref(false)
 const descOverflow = ref(false)
 const descShellRef = ref<HTMLElement | null>(null)
@@ -327,9 +335,10 @@ function showDescHint(event: Event) {
   if (!el) return
   const rect = el.getBoundingClientRect()
   const width = Math.min(300, window.innerWidth - 16)
-  const left = Math.min(Math.max(8, rect.right - width), window.innerWidth - width - 8)
+  // Панель растёт вправо-вниз от иконки: её верхний левый угол — у иконки.
+  const left = Math.min(Math.max(8, rect.left), window.innerWidth - width - 8)
   descHintStyle.value = {
-    top: `${Math.round(rect.bottom + 8)}px`,
+    top: `${Math.round(rect.top)}px`,
     left: `${Math.round(left)}px`,
     width: `${width}px`,
   }
@@ -709,10 +718,32 @@ h4 {
   opacity: 0.72;
 }
 
+.task-card--compact .task-desc__plain {
+  margin: 0;
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--leading-tight);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.task-desc {
+  flex-direction: row;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+
+  .task-desc__shell {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+  }
+}
+
 .task-desc__hint {
-  position: absolute;
-  inset-block-start: 0;
-  inset-inline-end: 0;
+  position: static;
+  inset: auto;
+  flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -729,6 +760,12 @@ h4 {
   &:focus-visible {
     color: var(--color-text-primary);
   }
+}
+
+.task-card--compact .task-desc__hint {
+  position: static;
+  inset: auto;
+  margin-block-start: 1px;
 }
 
 .task-desc__hint-panel {

@@ -1,5 +1,5 @@
 <template>
-  <header ref="headerRoot" class="header" :class="{ 'is-board-ai': isBoardAiHeader }">
+  <header ref="headerRoot" class="header">
     <HeaderBrand />
 
     <div class="section-title" aria-live="polite">
@@ -16,8 +16,6 @@
         </button>
       </template>
 
-      <!-- На доске кнопка агента живёт у панели инструментов, в шапке она не нужна. -->
-      <HeaderAgentButton v-if="!isBoardAiHeader" :expanded="uiStore.showAiAgent" @toggle="toggleAiAgent" />
       <NotificationCenter :open="activeSheet === 'notifications'" @update:open="setNotificationsOpen" />
       <HeaderUserMenu ref="userMenu" :open="isProfileModalOpen" :avatar="headerAvatar" @toggle="toggleProfileMenu"
         @open-profile="openProfile" @logout="logout" />
@@ -65,9 +63,13 @@
         </section>
       </Transition>
     </Teleport>
-    <KeepAlive>
-      <LazyAiAgentPanel v-if="uiStore.showAiAgent && !isMobile" @close="uiStore.closeAiAgent()" />
-    </KeepAlive>
+    <!-- Тикет 0020: на десктопе карточка Тими открывается по кнопке AI
+         (шапка или пилюля тулбара) поверх доски. На телефоне хаб живёт
+         в секции «Доска» как раньше. Без KeepAlive: хаб сам уносится в body
+         через Teleport, а кэш-размонтирование KeepAlive оставляет телепорт-
+         узел висеть после закрытия. Сообщения живут в модульных ref'ах
+         useTimi, так что перемонтирование их не теряет. -->
+    <LazyTimiHub v-if="uiStore.showAiAgent && !isMobile" />
   </header>
 </template>
 
@@ -97,8 +99,21 @@ const branchesStore = useBranchesStore()
 const route = useRoute()
 const { info } = useNotification()
 const { confirm } = useConfirm()
-const isBoardAiHeader = computed(
+// На доске кнопка AI живёт в панели инструментов (BoardControls),
+// поэтому в шапке на этом экране она не дублируется.
+const isBoardHeader = computed(
   () => route.path === '/' && uiStore.activeNav === 'board'
+)
+
+// Тикет 0020: десктопный хаб монтируется в шапке, а шапка общая для всех
+// страниц — при уходе панель закрывается, иначе окно висит над экранами
+// без дока на фолбэк-геометрии. Разделы доски (tasks/analytics/…) живут
+// на том же route '/', поэтому следим и за activeNav тоже.
+watch(
+  [() => route.path, () => uiStore.activeNav],
+  () => {
+    if (uiStore.showAiAgent) uiStore.closeAiAgent()
+  },
 )
 
 async function exitDemoToRegister() {
@@ -138,20 +153,16 @@ const sectionTitles: Record<NavSection, string> = {
 }
 
 const isMobileHeader = useMediaQuery('(max-width: 767px)')
-// Гейт панели агента — по ширине, а не по showAiAgent: на телефоне панель не
-// монтируется вообще, там живёт секция AiHub внутри доски.
 const { isMobile } = useMobileLayout()
 
-// Сжали окно до телефона с открытой панелью — панель не должна остаться
-// «открытой» в сторе без компонента: секция работает от собственного
-// состояния, а не от showAiAgent.
+// Сжали окно до телефона — состояние панели не должно оставаться «открытым»
+// в сторе без компонента.
 watch(isMobile, (mobile) => {
   if (mobile && uiStore.showAiAgent) uiStore.closeAiAgent()
 })
 
 const currentSectionTitle = computed(() => {
   if (route.path === '/profile') return 'Профиль'
-  if (isMobileHeader.value && uiStore.activeNav === 'board') return 'Агент'
 
   if (
     !isMobileHeader.value &&
@@ -200,22 +211,6 @@ async function openFocus() {
     await navigateTo('/')
   }
   uiStore.setActiveNav('shop')
-}
-
-function toggleAiAgent() {
-  // Телефон: никакого оверлея. Кнопка/вкладка ведёт в секцию агента на доске.
-  if (isMobile.value) {
-    activeSheet.value = 'none'
-    uiStore.setActiveNav('board')
-    uiStore.setBoardDock('nav')
-    return
-  }
-  if (uiStore.showAiAgent) {
-    uiStore.closeAiAgent()
-    return
-  }
-  activeSheet.value = 'none'
-  uiStore.openAiAgent()
 }
 
 function setNotificationsOpen(open: boolean) {
@@ -449,20 +444,6 @@ onBeforeUnmount(() => {
     -webkit-backdrop-filter: var(--glass-filter);
     backdrop-filter: var(--glass-filter);
     background-color: var(--glass-surface);
-  }
-
-  &.is-board-ai {
-    @include mobile {
-      border: none;
-      border-bottom: none;
-      // Экран агента — самостоятельный холст референса: шапка того же цвета,
-      // что секция, иначе верхняя полоса отличалась бы на несколько тонов.
-      background-color: var(--agent-canvas);
-      background-image: none;
-      box-shadow: none;
-      -webkit-backdrop-filter: none;
-      backdrop-filter: none;
-    }
   }
 }
 
