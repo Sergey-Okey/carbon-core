@@ -31,7 +31,7 @@ export const DEMO_COLLABORATORS = [
 
 const DEMO_BRANCH_IDS = ['COF'] as const
 // Версия демо-данных: меняется вместе с сидом, чтобы старые демо обновлялись.
-const DEMO_SEED_VERSION = '2'
+const DEMO_SEED_VERSION = '3'
 const COL = 340
 const ROW = 156
 
@@ -114,7 +114,8 @@ function milestone(
   status: Milestone['status'],
   position: { x: number; y: number },
   icon = 'target',
-  description = ''
+  description = '',
+  color = ''
 ): Milestone {
   return {
     id,
@@ -125,6 +126,7 @@ function milestone(
     taskIds: [],
     position,
     achieved: status === 'completed',
+    ...(color ? { markerColor: color } : {}),
   }
 }
 
@@ -139,10 +141,10 @@ function buildDemoBranches(): Branch[] {
       taskIds: [],
       milestones: [
         milestone('cof-vision', 'Видение', 'completed', at(0, 6), 'target', 'Зачем это всё и какой ритм нужен'),
-        milestone('cof-product', 'Продукт', 'completed', at(1, 1), 'map', 'Core of Life как главная ставка'),
-        milestone('cof-body', 'Тело', 'completed', at(1, 5), 'heart', 'Энергия для длинной дистанции'),
-        milestone('cof-mind', 'Разум', 'completed', at(1, 8), 'brain', 'Фокус, обучение, ясность'),
-        milestone('cof-money', 'Деньги', 'completed', at(1, 11), 'wallet-cards', 'Запас и свобода решений'),
+        milestone('cof-product', 'Продукт', 'completed', at(1, 1), 'map', 'Core of Life как главная ставка', '#3fa9f5'),
+        milestone('cof-body', 'Тело', 'completed', at(1, 5), 'heart', 'Энергия для длинной дистанции', '#57c785'),
+        milestone('cof-mind', 'Разум', 'completed', at(1, 8), 'brain', 'Фокус, обучение, ясность', '#a78bfa'),
+        milestone('cof-money', 'Деньги', 'completed', at(1, 11), 'wallet-cards', 'Запас и свобода решений', '#e0b64f'),
 
         milestone('cof-research', 'Исследование', 'completed', at(2, 0), 'compass', 'Интервью и референсы'),
         milestone('cof-brand', 'Бренд', 'completed', at(2, 1), 'lightbulb', 'Тон, лого, палитра'),
@@ -269,9 +271,9 @@ function buildExtraBoards(): Array<{
     }))
 
   const bodyMilestones = [
-    { ...milestone('body-sleep', 'Сон 7.5 часа', 'active', at(1, 0), 'home', 'Режим и восстановление'), taskIds: ['demo-body-1'] },
-    { ...milestone('body-strength', 'Силовые', 'active', at(1, 2), 'dumbbell', 'Два блока в неделю'), taskIds: ['demo-body-2'] },
-    { ...milestone('body-food', 'Питание', 'pending', at(1, 4), 'award', 'Белок и ритм еды'), taskIds: ['demo-body-3'] },
+    { ...milestone('body-sleep', 'Сон 7.5 часа', 'completed', at(1, 0), 'home', 'Режим и восстановление', '#57c785'), taskIds: ['demo-body-1'] },
+    { ...milestone('body-strength', 'Силовые', 'active', at(1, 2), 'dumbbell', 'Два блока в неделю', '#3fa9f5'), taskIds: ['demo-body-2'] },
+    { ...milestone('body-food', 'Питание', 'pending', at(1, 4), 'award', 'Белок и ритм еды', '#e0b64f'), taskIds: ['demo-body-3'] },
   ]
   const bodyBranch: Branch = {
     id: 'BODY',
@@ -286,9 +288,9 @@ function buildExtraBoards(): Array<{
   }
 
   const finMilestones = [
-    { ...milestone('fin-cushion', 'Подушка', 'active', at(1, 0), 'home', 'Резерв на месяц'), taskIds: ['demo-fin-1'] },
-    { ...milestone('fin-budget', 'Бюджет', 'completed', at(1, 2), 'folder-kanban', 'Лимиты по категориям'), taskIds: ['demo-fin-2'] },
-    { ...milestone('fin-invest', 'Инвестиции', 'pending', at(1, 4), 'trending-up', 'Первый портфель'), taskIds: ['demo-fin-3'] },
+    { ...milestone('fin-cushion', 'Подушка', 'completed', at(1, 0), 'home', 'Резерв на месяц', '#e0b64f'), taskIds: ['demo-fin-1'] },
+    { ...milestone('fin-budget', 'Бюджет', 'completed', at(1, 2), 'folder-kanban', 'Лимиты по категориям', '#57c785'), taskIds: ['demo-fin-2'] },
+    { ...milestone('fin-invest', 'Инвестиции', 'pending', at(1, 4), 'trending-up', 'Первый портфель', '#a78bfa'), taskIds: ['demo-fin-3'] },
   ]
   const finBranch: Branch = {
     id: 'FIN',
@@ -439,6 +441,8 @@ type SeedTask = {
   completedAt?: number
   lastCompletedAt?: number
   createdAt: number
+  /** Задача уже в архиве: показывает, что архив — не свалка, а часть ритма. */
+  archived?: boolean
 }
 
 function buildDemoTasks(tagIds: {
@@ -657,6 +661,31 @@ function buildDemoTasks(tagIds: {
       tagIds: [tagIds.money],
       createdAt: atHour(d(40), 12),
     },
+    // Задачи в архиве: показывают, что архив уже наполнен и с ним можно работать.
+    {
+      id: 'demo-arch-1',
+      title: 'Разобрать старый бэклог',
+      type: 'TASK_WEEK',
+      tagIds: [tagIds.work],
+      createdAt: atHour(d(30), 10),
+      archived: true,
+    },
+    {
+      id: 'demo-arch-2',
+      title: 'Дочитать «Глубокая работа»',
+      type: 'TASK_MONTH',
+      tagIds: [tagIds.learn],
+      createdAt: atHour(d(50), 21),
+      archived: true,
+    },
+    {
+      id: 'demo-arch-3',
+      title: 'Курс по TypeScript: модуль 1',
+      type: 'TASK_MONTH',
+      tagIds: [tagIds.learn, tagIds.focus],
+      createdAt: atHour(d(70), 19),
+      archived: true,
+    },
   ]
 
 
@@ -827,6 +856,7 @@ function toTask(
     completedAt: seed.completedAt,
     lastCompletedAt: seed.lastCompletedAt,
     createdAt: seed.createdAt,
+    archivedAt: seed.archived ? Date.now() - 3 * 24 * 60 * 60 * 1000 : undefined,
   }
 }
 
