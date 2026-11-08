@@ -64,6 +64,8 @@ onBeforeUnmount(() => {
   position: absolute;
   inset-block-start: 0;
   inset-inline-start: 0;
+  // Контур лежит поверх карточки: иначе она закрывает пунктир.
+  z-index: 2;
   overflow: visible;
   color: inherit;
   pointer-events: none;

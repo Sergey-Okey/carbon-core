@@ -525,7 +525,9 @@ function handleSave(taskData: TaskFormData) {
   }
 
 
+  // Контур и карточка должны совпадать: паддинг слота убираем, контур — по краю.
   .task-slot.cof-slot {
+    padding: 0;
     border: none;
   }
 
@@ -533,19 +535,19 @@ function handleSave(taskData: TaskFormData) {
 
   // Окантовка слотов красится акцентом: чем ближе горизонт, тем насыщеннее.
   &.slot-tone--day .task-slot {
-    color: var(--color-accent);
+    color: color-mix(in srgb, var(--color-text-secondary) 82%, transparent);
   }
 
   &.slot-tone--week .task-slot {
-    color: color-mix(in srgb, var(--color-accent) 72%, transparent);
+    color: color-mix(in srgb, var(--color-text-secondary) 62%, transparent);
   }
 
   &.slot-tone--month .task-slot {
-    color: color-mix(in srgb, var(--color-accent) 52%, transparent);
+    color: color-mix(in srgb, var(--color-text-secondary) 44%, transparent);
   }
 
   &.slot-tone--year .task-slot {
-    color: color-mix(in srgb, var(--color-accent) 34%, transparent);
+    color: color-mix(in srgb, var(--color-text-secondary) 28%, transparent);
   }
 
   // Геометрия слота — из глобального slots.scss (.cof-slot); здесь только

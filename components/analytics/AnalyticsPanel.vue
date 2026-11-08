@@ -13,6 +13,19 @@
         <span>Добавить виджет</span>
       </button>
       <div v-if="menuOpen" class="analytics__menu" role="menu">
+        <div class="analytics__filters" role="group" aria-label="Категории виджетов">
+          <button
+            v-for="filter in FILTERS"
+            :key="filter.id"
+            type="button"
+            class="analytics__filter"
+            :class="{ 'is-active': activeFilter === filter.id }"
+            :aria-pressed="activeFilter === filter.id"
+            @click="activeFilter = filter.id"
+          >
+            {{ filter.label }}
+          </button>
+        </div>
         <p v-if="!hiddenWidgets.length" class="analytics__menu-empty">Все виджеты на месте</p>
         <button
           v-for="widget in hiddenWidgets"
@@ -374,22 +387,33 @@ const settings = useSettingsStore()
 
 // Виджеты аналитики: скрытые возвращаются кнопкой «+», состояние в настройках.
 const WIDGETS = [
-  { id: 'activity', title: 'Выполнения', description: 'Сколько задач закрыто по дням', icon: Activity },
-  { id: 'hours', title: 'Часы пик', description: 'В какое время продуктивнее', icon: Clock },
-  { id: 'focus', title: 'Направления', description: 'Сводка по веткам и этапам', icon: Target },
-  { id: 'categories', title: 'Категории', description: 'Доли типов задач', icon: LayoutGrid },
-  { id: 'radar', title: 'Радар', description: 'Баланс направлений', icon: Radar },
-  { id: 'habits', title: 'Привычки', description: 'Общий обзор привычек', icon: Flame },
-  { id: 'habitToday', title: 'Привычки сегодня', description: 'Что выполнено за день', icon: CheckCircle2 },
-  { id: 'habitWeek', title: 'Привычки за неделю', description: 'Ритм за семь дней', icon: CalendarDays },
-  { id: 'habitMix', title: 'Смесь привычек', description: 'Доля каждой привычки', icon: PieChart },
-  { id: 'habitTrend', title: 'Тренд привычек', description: 'Динамика по дням', icon: TrendingUp },
-  { id: 'habitTop', title: 'Топ привычек', description: 'Самые сильные серии', icon: Crown },
-  { id: 'heatmap', title: 'Тепловая карта', description: 'Активность за 30 дней', icon: CalendarRange },
-  { id: 'tags', title: 'Теги', description: 'Разбивка по тегам', icon: Tags },
+  { id: 'activity', title: 'Выполнения', description: 'Сколько задач закрыто по дням', icon: Activity , category: 'tasks' },
+  { id: 'hours', title: 'Часы пик', description: 'В какое время продуктивнее', icon: Clock , category: 'time' },
+  { id: 'focus', title: 'Направления', description: 'Сводка по веткам и этапам', icon: Target , category: 'boards' },
+  { id: 'categories', title: 'Категории', description: 'Доли типов задач', icon: LayoutGrid , category: 'tasks' },
+  { id: 'radar', title: 'Радар', description: 'Баланс направлений', icon: Radar , category: 'boards' },
+  { id: 'habits', title: 'Привычки', description: 'Общий обзор привычек', icon: Flame , category: 'habits' },
+  { id: 'habitToday', title: 'Привычки сегодня', description: 'Что выполнено за день', icon: CheckCircle2 , category: 'habits' },
+  { id: 'habitWeek', title: 'Привычки за неделю', description: 'Ритм за семь дней', icon: CalendarDays , category: 'habits' },
+  { id: 'habitMix', title: 'Смесь привычек', description: 'Доля каждой привычки', icon: PieChart , category: 'habits' },
+  { id: 'habitTrend', title: 'Тренд привычек', description: 'Динамика по дням', icon: TrendingUp , category: 'habits' },
+  { id: 'habitTop', title: 'Топ привычек', description: 'Самые сильные серии', icon: Crown , category: 'habits' },
+  { id: 'heatmap', title: 'Тепловая карта', description: 'Активность за 30 дней', icon: CalendarRange , category: 'time' },
+  { id: 'tags', title: 'Теги', description: 'Разбивка по тегам', icon: Tags , category: 'tags' },
 ] as const
 
 const menuOpen = ref(false)
+
+const FILTERS = [
+  { id: 'all', label: 'Все' },
+  { id: 'tasks', label: 'Задачи' },
+  { id: 'habits', label: 'Привычки' },
+  { id: 'boards', label: 'Доски' },
+  { id: 'time', label: 'Время' },
+  { id: 'tags', label: 'Теги' },
+] as const
+
+const activeFilter = ref<'all' | 'tasks' | 'habits' | 'boards' | 'time' | 'tags'>('all')
 const toolbarRef = ref<HTMLElement | null>(null)
 
 function onDocumentPointer(event: PointerEvent) {
@@ -415,7 +439,11 @@ onBeforeUnmount(() => {
   document.removeEventListener('keydown', onDocumentKey)
 })
 const hiddenWidgets = computed(() =>
-  WIDGETS.filter((widget) => settings.hiddenWidgets.includes(widget.id)),
+  WIDGETS.filter(
+    (widget) =>
+      settings.hiddenWidgets.includes(widget.id) &&
+      (activeFilter.value === 'all' || widget.category === activeFilter.value),
+  ),
 )
 
 function isWidgetVisible(id: string) {
@@ -708,6 +736,46 @@ function onTileDragEnd() {
   @include mobile {
     grid-template-columns: 1fr;
     inline-size: calc(100vw - var(--space-6));
+  }
+}
+
+.analytics__filters {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  gap: var(--space-1);
+  padding-block-end: var(--space-2);
+  border-block-end: var(--ui-border);
+}
+
+.analytics__filter {
+  min-block-size: var(--control-height-sm);
+  padding-inline: var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--color-surface-2) 60%, transparent);
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--text-xs);
+  cursor: pointer;
+  transition:
+    background var(--transition-standard),
+    color var(--transition-standard),
+    border-color var(--transition-standard);
+
+  &:hover {
+    color: var(--color-text-primary);
+  }
+
+  &.is-active {
+    border-color: color-mix(in srgb, var(--color-accent) 55%, transparent);
+    background: color-mix(in srgb, var(--color-accent) 16%, transparent);
+    color: var(--color-text-primary);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
   }
 }
 

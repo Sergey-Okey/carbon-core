@@ -513,7 +513,7 @@ async function handleDelete() {
 // Компактная карточка — стиль rule-card из секции «Три слота и архив»:
 // тонкая рамка, вложенный радиус, название одной строкой, мелкие чипы.
 .task-card--compact {
-  --card-pad: var(--space-3);
+  --card-pad: var(--space-4);
   --card-gap: var(--space-2);
   // Тот же радиус, что у панели быстрого виджета в шапке.
   border-radius: var(--radius-lg);
