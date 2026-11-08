@@ -106,20 +106,18 @@ system PostgreSQL (`127.0.0.1:5432`) и Docker Engine. Опциональный 
 2. В `/var/www/cof-board/.env`:
 
 ```
-AI_ENGINE=openai
-NUXT_AI_ENGINE=openai
-OPENAI_MODEL=@cf/qwen/qwen3-30b-a3b-fp8
-NUXT_OPENAI_MODEL=@cf/qwen/qwen3-30b-a3b-fp8
-OPENAI_API_KEY=<Cloudflare User API Token>
-NUXT_OPENAI_API_KEY=<тот же токен>
-OPENAI_BASE_URL=https://api.cloudflare.com/client/v4/accounts/<account_id>/ai/v1
-NUXT_OPENAI_BASE_URL=https://api.cloudflare.com/client/v4/accounts/<account_id>/ai/v1
-OPENROUTER_PROXY_URL=
+AI_MODEL=@cf/qwen/qwen3-30b-a3b-fp8
+AI_MODEL_PLAN=@cf/openai/gpt-oss-120b
+AI_API_KEY=<Cloudflare User API Token>
+AI_BASE_URL=https://api.cloudflare.com/client/v4/accounts/<account_id>/ai/v1
+AI_TIMEOUT_MS=30000
+AI_RATE_LIMIT_GUEST=5
+AI_RATE_LIMIT_USER=20
 ```
 
 3. `sudo systemctl restart cof-board`
 
-`OPENAI_BASE_URL` важнее `OPENROUTER_PROXY_URL`. Не оставляйте прокси-URL, если база — Workers AI.
+`AI_BASE_URL` задаёт endpoint, `AI_MODEL` — модель ответов, `AI_MODEL_PLAN` — модель для длинных планов (у `gpt-oss-120b` больше контекст). `OPENAI_*` остаются запасным алиасом: server/utils/aiConfig.ts читает `AI_*`, затем `OPENAI_*`.
 
 ## OpenRouter (запасной hop)
 

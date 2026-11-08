@@ -1,12 +1,14 @@
 import { getDatabase } from './database'
+import { exportAiSnapshot, type AiSnapshot } from './aiMemory'
 import { isValidUserId, type SyncPayload } from './syncPayload'
 
 export type WorkspaceSnapshot = Omit<SyncPayload, 'userId'>
 
 export type ServerBackupRecord = {
-  version: 1
+  version: 1 | 2
   exportedAt: string
   workspace: WorkspaceSnapshot
+  ai?: AiSnapshot
 }
 
 const workspaceKeys = [
@@ -36,16 +38,43 @@ export function parseWorkspaceSnapshot(value: unknown): WorkspaceSnapshot {
   return workspace
 }
 
+function parseAiSnapshot(value: unknown): AiSnapshot | undefined {
+  if (!isRecord(value)) return undefined
+  const chats = Array.isArray(value.chats)
+    ? value.chats
+        .filter(isRecord)
+        .map((chat) => ({
+          title: typeof chat.title === 'string' ? chat.title : '',
+          messages: Array.isArray(chat.messages)
+            ? chat.messages
+                .filter(isRecord)
+                .map((message) => ({
+                  role: typeof message.role === 'string' ? message.role : 'user',
+                  text: typeof message.text === 'string' ? message.text : '',
+                }))
+                .filter((message) => message.text)
+            : [],
+        }))
+    : []
+  const memory = Array.isArray(value.memory)
+    ? value.memory.filter((fact): fact is string => typeof fact === 'string' && fact.length > 0)
+    : []
+  if (!chats.length && !memory.length) return undefined
+  return { chats, memory }
+}
+
 export function parseServerBackup(value: unknown): ServerBackupRecord {
   if (!isRecord(value)) throw new TypeError('Invalid backup')
-  if (value.version !== 1) throw new TypeError('Unsupported backup version')
+  if (value.version !== 1 && value.version !== 2) throw new TypeError('Unsupported backup version')
   if (typeof value.exportedAt !== 'string' || !value.exportedAt) {
     throw new TypeError('Invalid backup timestamp')
   }
+  const ai = parseAiSnapshot(value.ai)
   return {
-    version: 1,
+    version: ai ? 2 : 1,
     exportedAt: value.exportedAt,
     workspace: parseWorkspaceSnapshot(value.workspace),
+    ...(ai ? { ai } : {}),
   }
 }
 
@@ -186,5 +215,11 @@ export async function readUserBackup(userId: string): Promise<ServerBackupRecord
   const sql = getDatabase()
   if (!sql) return null
 
-  return readStoredBackup(sql, userId)
+  const stored = await readStoredBackup(sql, userId)
+  if (!stored) return null
+
+  // История Тими живёт в отдельных таблицах: подмешиваем её к снапшоту.
+  const ai = await exportAiSnapshot(userId)
+  if (!ai.chats.length && !ai.memory.length) return stored
+  return { ...stored, version: 2, ai }
 }

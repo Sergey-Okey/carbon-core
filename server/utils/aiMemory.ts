@@ -164,6 +164,33 @@ export async function appendExchange(
   `
 }
 
+export type AiSnapshot = {
+  chats: Array<{ title: string; messages: Array<{ role: string; text: string }> }>
+  memory: string[]
+}
+
+/** История Тими для бэкапа: чаты с сообщениями и запомненные факты. */
+export async function exportAiSnapshot(userId: string): Promise<AiSnapshot> {
+  const sql = db()
+  if (!sql) return { chats: [], memory: [] }
+
+  await ensureAiSchema()
+
+  const chats = await listChats(userId, 30)
+  const memory = await loadMemoryFacts(userId, 50)
+
+  const out: AiSnapshot['chats'] = []
+  for (const chat of chats) {
+    const messages = await loadMessages(userId, chat.id, 200)
+    out.push({
+      title: chat.title,
+      messages: messages.map((message) => ({ role: message.role, text: message.text })),
+    })
+  }
+
+  return { chats: out, memory }
+}
+
 export async function listChats(userId: string, limit = 30): Promise<ChatSummary[]> {
   const sql = db()
   if (!sql) return []

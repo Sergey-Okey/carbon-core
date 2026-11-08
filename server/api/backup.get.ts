@@ -22,5 +22,6 @@ export default defineEventHandler(async (event) => {
     version: backup.version,
     exportedAt: backup.exportedAt,
     workspace: backup.workspace,
+    ...(backup.ai ? { ai: backup.ai } : {}),
   }
 })

@@ -22,12 +22,13 @@ export default defineEventHandler(async (event) => {
     const body = await readBody(event)
     if (body?.workspace) {
       backup = parseServerBackup({
-        version: 1,
+        version: body.ai ? 2 : 1,
         exportedAt:
           typeof body.exportedAt === 'string' && body.exportedAt
             ? body.exportedAt
             : new Date().toISOString(),
         workspace: body.workspace,
+        ...(body.ai ? { ai: body.ai } : {}),
       })
     } else {
       
