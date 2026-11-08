@@ -5,54 +5,77 @@
       'is-menu-hidden': uiStore.mobileMenuHidden,
       'is-compact': isCompact,
       'is-thinking': status === 'typing',
+      'has-choices': hasChoices,
     }"
     @touchstart.passive="onTouchStart"
     @touchend.passive="onTouchEnd"
   >
-    <!-- Верхний ряд: новый чат слева, тема диалога в центре, очистить справа -->
-    <div class="timi-panel__top">
-      <button
-        type="button"
-        class="timi-panel__round"
-        aria-label="Новый чат"
-        @click.stop="handleRestart"
-        :disabled="isRestartDisabled"
-        :aria-disabled="isRestartDisabled"
-      >
-        <Plus :size="20" class="timi-panel__icon" aria-hidden="true" />
-      </button>
-
+    <!-- Варианты ответа живут в панели, пока человек не выберет или не напишет:
+    иконки на это время уступают место, затем возвращаются. -->
+    <Transition name="timi-choice" mode="out-in">
       <div
-        class="timi-panel__status"
-        :class="{ 'is-error': status === 'error' }"
-        aria-live="polite"
+        v-if="hasChoices"
+        key="choices"
+        class="timi-panel__choices"
+        role="group"
+        aria-label="Варианты ответа"
       >
-        <span
-          v-if="!hasTopic"
-          class="timi-panel__trail"
-          :class="{ 'is-typing': status === 'typing' }"
-          aria-hidden="true"
+        <button
+          v-for="option in pendingOptions"
+          :key="option"
+          type="button"
+          class="timi-panel__choice"
+          @click.stop="choose(option)"
         >
-          <i /><i /><i />
-          <span class="timi-panel__runner" />
-        </span>
-        <span class="timi-panel__word" role="status">
-          <AlertCircle v-if="status === 'error'" :size="16" class="timi-panel__icon timi-panel__icon--error" aria-hidden="true" />
-          <span class="timi-panel__word-text">{{ topic }}</span>
-        </span>
+          {{ option }}
+        </button>
       </div>
 
-      <button
-        type="button"
-        class="timi-panel__round"
-        aria-label="Очистить чат"
-        @click.stop="handleClear"
-        :disabled="isClearDisabled"
-        :aria-disabled="isClearDisabled"
-      >
-        <Eraser :size="18" class="timi-panel__icon" aria-hidden="true" />
-      </button>
-    </div>
+      <!-- Верхний ряд: новый чат слева, тема диалога в центре, очистить справа -->
+      <div v-else key="top" class="timi-panel__top">
+        <button
+          type="button"
+          class="timi-panel__round"
+          aria-label="Новый чат"
+          @click.stop="handleRestart"
+          :disabled="isRestartDisabled"
+          :aria-disabled="isRestartDisabled"
+        >
+          <Plus :size="20" class="timi-panel__icon" aria-hidden="true" />
+        </button>
+
+        <div
+          class="timi-panel__status"
+          :class="{ 'is-error': status === 'error' }"
+          aria-live="polite"
+        >
+          <span
+            v-if="!hasTopic"
+            class="timi-panel__trail"
+            :class="{ 'is-typing': status === 'typing' }"
+            aria-hidden="true"
+          >
+            <i /><i /><i />
+            <span class="timi-panel__runner" />
+          </span>
+          <span class="timi-panel__word" role="status">
+            <AlertCircle v-if="status === 'error'" :size="16" class="timi-panel__icon timi-panel__icon--error" aria-hidden="true" />
+            <span class="timi-panel__word-text">{{ topic }}</span>
+          </span>
+        </div>
+
+        <button
+          type="button"
+          class="timi-panel__round"
+          aria-label="Очистить чат"
+          @click.stop="handleClear"
+          :disabled="isClearDisabled"
+          :aria-disabled="isClearDisabled"
+        >
+          <Eraser :size="18" class="timi-panel__icon" aria-hidden="true" />
+        </button>
+      </div>
+    </Transition>
 
     <!-- Тело — поле ввода; отправка прижата к его нижней кромке -->
     <!-- eslint-disable-next-line vuejs-accessibility/click-events-have-key-events, vuejs-accessibility/no-static-element-interactions -->
@@ -85,12 +108,20 @@
 import { AlertCircle, ArrowUp, Eraser, Plus } from 'lucide-vue-next'
 import { TIMI_ERROR_TEXT } from '~/composables/useTimi'
 
-const { send, clear, newChat, messages, status, activeChatId } = useTimi()
+const { send, clear, newChat, messages, status, activeChatId, pendingOptions, askOption } = useTimi()
 const uiStore = useUIStore()
 
 const draft = ref('')
 const fieldEl = ref<HTMLTextAreaElement | null>(null)
 const narrowed = ref(false)
+
+// Пока агент ждёт выбор, в панели живут варианты, а иконки уступают им место.
+const hasChoices = computed(() => pendingOptions.value.length > 0)
+
+function choose(option: string) {
+  draft.value = ''
+  askOption(option)
+}
 
 // Флаг «свайп случился» не реактивен: читается только обработчиком клика,
 // который идёт следом за touchend.
@@ -282,6 +313,14 @@ watch(activeChatId, () => {
     max-block-size: min(20dvh, 200px);
   }
 
+  // Вопрос с вариантами: панель раскрывается под кнопки, иконки уступают им
+  // место. После выбора класс снимается и панель возвращается к 20dvh.
+  &.has-choices {
+    block-size: auto;
+    min-block-size: 0;
+    max-block-size: min(46dvh, 360px);
+  }
+
   &.is-thinking {
     --card-breath-duration: 7s;
     --card-drift-duration: 11s;
@@ -374,6 +413,83 @@ watch(activeChatId, () => {
   gap: var(--space-2);
   user-select: none;
   flex-shrink: 0;
+}
+
+// Варианты ответа: колонка кнопок внутри панели. Радиус кнопки — вложенный от
+// радиуса панели (44) минус её паддинг (12): 32px, углы концентрические.
+.timi-panel__choices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  flex: 0 1 auto;
+  min-block-size: 0;
+  max-block-size: min(32dvh, 240px);
+  padding-block-end: var(--space-1);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+
+  @include hide-scrollbar;
+}
+
+.timi-panel__choice {
+  display: block;
+  inline-size: 100%;
+  min-block-size: var(--touch-target);
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid color-mix(in srgb, var(--adaptive-icon-color) 42%, transparent);
+  border-radius: calc(var(--radius-agent) - var(--space-3));
+  background: color-mix(in srgb, var(--color-surface-1) 78%, var(--base-accent));
+  color: var(--timi-ink, var(--color-text-primary));
+  font: inherit;
+  font-size: var(--text-md);
+  line-height: var(--leading-tight);
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard),
+    transform var(--duration-fast) var(--ease-standard);
+
+  &:active {
+    transform: scale(0.985);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--adaptive-icon-color);
+    outline-offset: 2px;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      border-color: var(--adaptive-icon-color);
+      background: color-mix(in srgb, var(--color-surface-2) 72%, var(--base-accent));
+    }
+  }
+}
+
+.timi-choice-enter-active,
+.timi-choice-leave-active {
+  transition:
+    opacity var(--duration-fast) var(--ease-standard),
+    transform var(--duration-fast) var(--ease-standard);
+}
+
+.timi-choice-enter-from,
+.timi-choice-leave-to {
+  opacity: 0;
+  transform: translateY(var(--space-2));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .timi-choice-enter-active,
+  .timi-choice-leave-active,
+  .timi-panel__choice {
+    transition: none;
+  }
 }
 
 // Обычные иконки

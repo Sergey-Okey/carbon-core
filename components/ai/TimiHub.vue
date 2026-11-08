@@ -79,7 +79,6 @@
         v-for="message in messages"
         :key="message.id"
         :message="message"
-        @select="askOption"
       />
 
       <div v-if="status === 'typing'" class="timi-hub__typing" aria-hidden="true">
@@ -99,7 +98,7 @@ import { X } from 'lucide-vue-next'
 import { TIMI_DAY_PHRASES, timiDisciplineRedMix, timiPhraseOfDay } from '~/composables/useTimi'
 import type { TimiChat } from '~/composables/useTimi'
 
-const { chats, activeChatId, messages, status, switchChat, deleteChat, askOption, loadHistory } = useTimi()
+const { chats, activeChatId, messages, status, switchChat, deleteChat, loadHistory } = useTimi()
 // Teleport включается только на десктопе: на телефоне хаб обязан остаться
 // в потоке секции «Доска» (тикет 0020).
 const { isMobile } = useMobileLayout()

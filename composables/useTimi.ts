@@ -78,6 +78,10 @@ let chatSeq = 2
 const activeChatId = ref('chat-1')
 const status = ref<TimiStatus>('idle')
 
+// Вопрос, на который человек ещё не ответил: варианты живут в панели, а не в
+// ленте. Сбрасываются выбором, отправкой текста, новым/переключённым чатом.
+const pendingChoices = ref<{ chatId: string; messageId: string; options: string[] } | null>(null)
+
 const activeChat = computed(
   () => chats.value.find((chat) => chat.id === activeChatId.value) ?? chats.value[0],
 )
@@ -294,6 +298,9 @@ export function useTimi() {
     }
     if (status.value === 'typing') return
 
+    // Человек пишет сам — вопрос с вариантами больше не активен.
+    pendingChoices.value = null
+
     const chatId = activeChatId.value
     const sourceChat = chats.value.find((chat) => chat.id === chatId)
     const history = messages.value.slice(-20).map((message) => ({
@@ -332,10 +339,11 @@ export function useTimi() {
       }
       if (response.persisted && response.chatId) target.serverId = response.chatId
       const applied = applyActions(response.reply?.actions)
+      const messageId = `timi-${nextId++}`
       target.messages = [
         ...target.messages,
         {
-          id: `timi-${nextId++}`,
+          id: messageId,
           role: 'agent',
           text: response.reply.message,
           question: response.reply.question,
@@ -343,6 +351,15 @@ export function useTimi() {
           actions: applied,
         },
       ]
+
+      // Вопрос с вариантами — в панель, пока человек не выберет или не напишет.
+      if (response.reply.options.length && chatId === activeChatId.value) {
+        pendingChoices.value = {
+          chatId,
+          messageId,
+          options: response.reply.options,
+        }
+      }
 
       if (Array.isArray(response.memory)) {
         memory.value = response.memory.slice(0, MEMORY_LIMIT)
@@ -356,11 +373,13 @@ export function useTimi() {
   }
 
   function askOption(option: string) {
+    pendingChoices.value = null
     void send(option)
   }
 
   function clear() {
     setActiveMessages([])
+    pendingChoices.value = null
     status.value = 'idle'
   }
 
@@ -376,6 +395,7 @@ export function useTimi() {
     if (!chats.value.some((chat) => chat.id === id)) return
     activeChatId.value = id
     status.value = 'idle'
+    pendingChoices.value = null
     const chat = chats.value.find((item) => item.id === id)
     if (chat?.serverId && !chat.messages.length) void loadMessagesFor(id)
   }
@@ -390,6 +410,7 @@ export function useTimi() {
     }
     const rest = chats.value.filter((chat) => chat.id !== id)
     chats.value = rest
+    pendingChoices.value = null
     if (activeChatId.value !== id) return
     const next = rest[Math.min(index, rest.length - 1)]
     if (next) {
@@ -451,6 +472,11 @@ export function useTimi() {
     messages,
     status: computed(() => status.value),
     memory: computed(() => memory.value),
+    pendingOptions: computed(() =>
+      pendingChoices.value && pendingChoices.value.chatId === activeChatId.value
+        ? pendingChoices.value.options
+        : [],
+    ),
     send,
     askOption,
     clear,

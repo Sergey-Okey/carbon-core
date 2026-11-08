@@ -725,7 +725,7 @@ test('fix round 0013: chats in memory, switch and delete from the hub strip', as
   assert.match(hub, /function chatTitle\(chat: TimiChat\): string/)
 
   // «Плюс» на карточке заводит новый чат, а не перезаписывает разговор.
-  assert.match(panel, /const \{ send, clear, newChat, messages, status, activeChatId \} = useTimi\(\)/)
+  assert.match(panel, /const \{ send, clear, newChat, messages, status, activeChatId[^}]*\} = useTimi\(\)/)
   // Переключение чата из ленты — честный старт композера: черновик и
   // сужение сбрасываются, пустой чат снова 40dvh.
   assert.match(panel, /watch\(activeChatId, \(\) => \{\s*draft\.value = ''\s*narrowed\.value = false\s*\}\)/)
