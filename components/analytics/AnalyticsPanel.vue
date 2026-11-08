@@ -1,5 +1,33 @@
 <template>
   <section class="analytics" aria-label="Аналитика" data-tour="analytics-page">
+    <!-- Добавление скрытых виджетов и возврат спрятанных. -->
+    <div class="analytics__toolbar">
+      <button
+        type="button"
+        class="analytics__add"
+        :aria-expanded="menuOpen"
+        aria-haspopup="menu"
+        @click="menuOpen = !menuOpen"
+      >
+        <Plus :size="16" aria-hidden="true" />
+        <span>Добавить виджет</span>
+      </button>
+      <div v-if="menuOpen" class="analytics__menu" role="menu">
+        <p v-if="!hiddenWidgets.length" class="analytics__menu-empty">Все виджеты на месте</p>
+        <button
+          v-for="widget in hiddenWidgets"
+          :key="widget.id"
+          type="button"
+          class="analytics__menu-item"
+          role="menuitem"
+          @click="restoreWidget(widget.id)"
+        >
+          <Plus :size="14" aria-hidden="true" />
+          {{ widget.title }}
+        </button>
+      </div>
+    </div>
+
     <div
       class="analytics-grid page-enter-stack"
       :class="{ 'is-reordering': Boolean(dragWidgetId) }"
@@ -10,6 +38,9 @@
         :icon="Activity"
         :span="8"
         enter="fade-up"
+        v-if="isWidgetVisible('activity')"
+        hideable
+        @hide="settings.hideWidget('activity')"
         :style="tileStyle('activity')"
         :dragging="isDragging('activity')"
         :drop-target="isDrop('activity')"
@@ -32,6 +63,9 @@
         :icon="Clock"
         :span="4"
         enter="slide-left"
+        v-if="isWidgetVisible('hours')"
+        hideable
+        @hide="settings.hideWidget('hours')"
         :style="tileStyle('hours')"
         :dragging="isDragging('hours')"
         :drop-target="isDrop('hours')"
@@ -47,6 +81,9 @@
         :icon="Target"
         :span="4"
         enter="scale-pop"
+        v-if="isWidgetVisible('focus')"
+        hideable
+        @hide="settings.hideWidget('focus')"
         :style="tileStyle('focus')"
         :dragging="isDragging('focus')"
         :drop-target="isDrop('focus')"
@@ -69,6 +106,9 @@
         :aside="`${analyticsTasks.length}`"
         :span="4"
         enter="spin-soft"
+        v-if="isWidgetVisible('categories')"
+        hideable
+        @hide="settings.hideWidget('categories')"
         :style="tileStyle('categories')"
         :dragging="isDragging('categories')"
         :drop-target="isDrop('categories')"
@@ -89,6 +129,9 @@
         :icon="Radar"
         :span="4"
         enter="expand-blur"
+        v-if="isWidgetVisible('radar')"
+        hideable
+        @hide="settings.hideWidget('radar')"
         :style="tileStyle('radar')"
         :dragging="isDragging('radar')"
         :drop-target="isDrop('radar')"
@@ -107,6 +150,9 @@
           'is-dragging': isDragging('habits'),
           'is-drop-target': isDrop('habits'),
         }"
+        v-if="isWidgetVisible('habits')"
+        hideable
+        @hide="settings.hideWidget('habits')"
         :style="tileStyle('habits')"
         @dragover.prevent="onTileDragOver('habits')"
         @dragenter.prevent="onTileDragEnter('habits')"
@@ -127,7 +173,7 @@
         >
           <AnalyticsHeroProgress
             :value="activeHabitsToday"
-            unit="закрыто"
+            unit="Р·Р°РєСЂС‹С‚Рѕ"
             :progress="habitsProgress"
             :metrics="habitMetrics"
             :empty="!habitsCount"
@@ -159,6 +205,9 @@
         :icon="CheckCircle2"
         :span="4"
         enter="fade-up"
+        v-if="isWidgetVisible('habitToday')"
+        hideable
+        @hide="settings.hideWidget('habitToday')"
         :style="tileStyle('habitToday')"
         :dragging="isDragging('habitToday')"
         :drop-target="isDrop('habitToday')"
@@ -174,6 +223,9 @@
         :icon="CalendarRange"
         :span="4"
         enter="slide-left"
+        v-if="isWidgetVisible('habitWeek')"
+        hideable
+        @hide="settings.hideWidget('habitWeek')"
         :style="tileStyle('habitWeek')"
         :dragging="isDragging('habitWeek')"
         :drop-target="isDrop('habitWeek')"
@@ -194,6 +246,9 @@
         :icon="PieChart"
         :span="4"
         enter="scale-pop"
+        v-if="isWidgetVisible('habitMix')"
+        hideable
+        @hide="settings.hideWidget('habitMix')"
         :style="tileStyle('habitMix')"
         :dragging="isDragging('habitMix')"
         :drop-target="isDrop('habitMix')"
@@ -209,6 +264,9 @@
         :icon="TrendingUp"
         :span="8"
         enter="wipe-up"
+        v-if="isWidgetVisible('habitTrend')"
+        hideable
+        @hide="settings.hideWidget('habitTrend')"
         :style="tileStyle('habitTrend')"
         :dragging="isDragging('habitTrend')"
         :drop-target="isDrop('habitTrend')"
@@ -227,6 +285,9 @@
         :icon="ListOrdered"
         :span="4"
         enter="slide-right"
+        v-if="isWidgetVisible('habitTop')"
+        hideable
+        @hide="settings.hideWidget('habitTop')"
         :style="tileStyle('habitTop')"
         :dragging="isDragging('habitTop')"
         :drop-target="isDrop('habitTop')"
@@ -242,6 +303,9 @@
         :icon="CalendarDays"
         :span="4"
         enter="wipe-up"
+        v-if="isWidgetVisible('heatmap')"
+        hideable
+        @hide="settings.hideWidget('heatmap')"
         :style="tileStyle('heatmap')"
         :dragging="isDragging('heatmap')"
         :drop-target="isDrop('heatmap')"
@@ -257,6 +321,9 @@
         :icon="Tags"
         :span="4"
         enter="slide-right"
+        v-if="isWidgetVisible('tags')"
+        hideable
+        @hide="settings.hideWidget('tags')"
         :style="tileStyle('tags')"
         :dragging="isDragging('tags')"
         :drop-target="isDrop('tags')"
@@ -286,6 +353,7 @@ import {
   LayoutGrid,
   ListOrdered,
   PieChart,
+  Plus,
   Radar,
   Sparkles,
   Tags,
@@ -296,6 +364,39 @@ import {
 import type { AnalyticsWidgetId } from '~/stores/ui.store'
 
 const uiStore = useUIStore()
+
+const settings = useSettingsStore()
+
+// Р’РёРґР¶РµС‚С‹ Р°РЅР°Р»РёС‚РёРєРё: СЃРєСЂС‹С‚С‹Рµ РІРѕР·РІСЂР°С‰Р°СЋС‚СЃСЏ РєРЅРѕРїРєРѕР№ В«+В», СЃРѕСЃС‚РѕСЏРЅРёРµ РІ РЅР°СЃС‚СЂРѕР№РєР°С….
+const WIDGETS = [
+  { id: 'activity', title: 'Выполнения' },
+  { id: 'hours', title: 'Часы пик' },
+  { id: 'focus', title: 'Направления' },
+  { id: 'categories', title: 'Категории' },
+  { id: 'radar', title: 'Р Р°РґР°СЂ' },
+  { id: 'habits', title: 'Привычки' },
+  { id: 'habitToday', title: 'Привычки сегодня' },
+  { id: 'habitWeek', title: 'Привычки за неделю' },
+  { id: 'habitMix', title: 'Смесь привычек' },
+  { id: 'habitTrend', title: 'Тренд привычек' },
+  { id: 'habitTop', title: 'Топ привычек' },
+  { id: 'heatmap', title: 'Тепловая карта' },
+  { id: 'tags', title: 'Теги' },
+] as const
+
+const menuOpen = ref(false)
+const hiddenWidgets = computed(() =>
+  WIDGETS.filter((widget) => settings.hiddenWidgets.includes(widget.id)),
+)
+
+function isWidgetVisible(id: string) {
+  return !settings.hiddenWidgets.includes(id)
+}
+
+function restoreWidget(id: string) {
+  settings.showWidget(id)
+  menuOpen.value = false
+}
 const rangeDays = computed({
   get: () => uiStore.analyticsRangeDays,
   set: (value: 7 | 14 | 30) => uiStore.setAnalyticsRangeDays(value),
@@ -389,7 +490,7 @@ const habitsProgress = computed(() =>
 )
 
 const habitsSubtitle = computed(
-  () => `${activeHabitsToday.value} из ${habitsCount.value} сегодня`
+  () => `${activeHabitsToday.value} РёР· ${habitsCount.value} СЃРµРіРѕРґРЅСЏ`
 )
 
 const habitMetrics = computed(() => [
@@ -518,6 +619,87 @@ function onTileDragEnd() {
   min-width: 0;
   user-select: none;
   -webkit-user-select: none;
+}
+
+// Кнопка «+» и меню скрытых виджетов.
+.analytics__toolbar {
+  position: relative;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.analytics__add {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-height-sm);
+  padding-inline: var(--space-3);
+  border: var(--ui-border);
+  border-radius: var(--radius-full);
+  background: var(--glass-surface);
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+  transition:
+    color var(--transition-standard),
+    border-color var(--transition-standard);
+
+  &:hover {
+    color: var(--color-text-primary);
+    border-color: color-mix(in srgb, var(--color-accent) 40%, transparent);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+}
+
+.analytics__menu {
+  position: absolute;
+  inset-block-start: calc(100% + var(--space-2));
+  inset-inline-end: 0;
+  z-index: 20;
+  display: grid;
+  gap: var(--space-1);
+  min-inline-size: 220px;
+  padding: var(--space-2);
+  border: var(--ui-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-1);
+  box-shadow: var(--shadow-lg);
+}
+
+.analytics__menu-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: start;
+  cursor: pointer;
+
+  &:hover {
+    background: color-mix(in srgb, var(--color-accent) 12%, transparent);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+}
+
+.analytics__menu-empty {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
 }
 
 .analytics-grid {

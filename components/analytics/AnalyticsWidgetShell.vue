@@ -31,6 +31,15 @@
           <slot name="aside">{{ aside }}</slot>
         </div>
         <button
+          v-if="hideable"
+          type="button"
+          class="widget-shell__hide"
+          :aria-label="hideLabel"
+          @click="$emit('hide')"
+        >
+          <EyeOff :size="14" aria-hidden="true" />
+        </button>
+        <button
           v-if="draggable"
           type="button"
           class="widget-shell__drag"
@@ -56,7 +65,7 @@
 
 <script setup lang="ts">
 import type { Component } from 'vue'
-import { GripVertical } from 'lucide-vue-next'
+import { EyeOff, GripVertical } from 'lucide-vue-next'
 import { springHover } from '~/utils/motionPresets'
 
 export type WidgetEnterMotion =
@@ -76,6 +85,8 @@ withDefaults(
     aside?: string
     icon?: Component
     draggable?: boolean
+    hideable?: boolean
+    hideLabel?: string
     dragLabel?: string
     dragging?: boolean
     dropTarget?: boolean
@@ -88,6 +99,8 @@ withDefaults(
     aside: undefined,
     icon: undefined,
     draggable: true,
+    hideable: false,
+    hideLabel: 'Скрыть виджет',
     dragLabel: 'Перетащить виджет',
     dragging: false,
     dropTarget: false,
@@ -106,6 +119,7 @@ defineEmits<{
   dragenter: []
   dragleave: [event: DragEvent]
   drop: []
+  hide: []
 }>()
 </script>
 
@@ -313,6 +327,36 @@ defineEmits<{
   align-items: center;
   gap: var(--space-2);
   flex: 0 0 auto;
+}
+
+// Спрятать виджет: вернуть его можно кнопкой «+» на странице аналитики.
+.widget-shell__hide {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: var(--control-icon-size);
+  height: var(--control-icon-size);
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  transition:
+    background var(--transition-standard),
+    color var(--transition-standard);
+
+  &:hover {
+    color: var(--color-text-primary);
+    background: color-mix(in srgb, var(--color-text-primary) 8%, transparent);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
 }
 
 .widget-shell__drag {

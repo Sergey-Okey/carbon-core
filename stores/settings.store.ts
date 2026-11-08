@@ -28,6 +28,8 @@ export const useSettingsStore = defineStore(
     const toastDuration = ref<number>(4)
     const showSettingsStats = ref<boolean>(false)
     const showTopStats = ref<boolean>(true)
+    // Скрытые виджеты аналитики: их можно вернуть кнопкой «+».
+    const hiddenWidgets = ref<string[]>([])
     const confirmDangerActions = ref<boolean>(true)
     const autoBackup = ref<boolean>(true)
     const lastBackupDate = ref<string | null>(null)
@@ -308,6 +310,19 @@ function setThemeSchedule(lightFrom: string, darkFrom: string) {
 
     init()
 
+    function hideWidget(id: string) {
+      if (!hiddenWidgets.value.includes(id)) hiddenWidgets.value = [...hiddenWidgets.value, id]
+    }
+
+    function showWidget(id: string) {
+      hiddenWidgets.value = hiddenWidgets.value.filter((item) => item !== id)
+    }
+
+    function toggleWidget(id: string) {
+      if (hiddenWidgets.value.includes(id)) showWidget(id)
+      else hideWidget(id)
+    }
+
 return {
       theme,
       themeMode,
@@ -354,6 +369,10 @@ return {
       setToastDuration,
       setShowSettingsStats,
       setShowTopStats,
+      hiddenWidgets,
+      hideWidget,
+      showWidget,
+      toggleWidget,
       setConfirmDangerActions,
       setAutoBackup,
       recordBackup,
