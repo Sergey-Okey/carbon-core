@@ -83,6 +83,20 @@
           :key="task.id"
           :class="showSlots ? 'task-slot cof-slot' : 'task-slot task-slot--plain'"
         >
+          <svg v-if="showSlots" class="task-slot__outline" aria-hidden="true">
+            <rect
+              x="0"
+              y="0"
+              width="100%"
+              height="100%"
+              rx="23"
+              ry="23"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-dasharray="7 10"
+            />
+          </svg>
           <TaskCard
             :task="task"
             compact
@@ -523,23 +537,38 @@ function handleSave(taskData: TaskFormData) {
     }
   }
 
+  // Контур слота — SVG: штрихи идут по скруглению без разрывов.
+  .task-slot__outline {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    overflow: visible;
+    color: var(--color-accent);
+    pointer-events: none;
+  }
+
+  .task-slot.cof-slot {
+    border: none;
+  }
+
 
 
   // Окантовка слотов красится акцентом: чем ближе горизонт, тем насыщеннее.
-  &.slot-tone--day .cof-slot {
-    border-color: var(--color-accent);
+  &.slot-tone--day .task-slot {
+    color: var(--color-accent);
   }
 
-  &.slot-tone--week .cof-slot {
-    border-color: color-mix(in srgb, var(--color-accent) 72%, transparent);
+  &.slot-tone--week .task-slot {
+    color: color-mix(in srgb, var(--color-accent) 72%, transparent);
   }
 
-  &.slot-tone--month .cof-slot {
-    border-color: color-mix(in srgb, var(--color-accent) 52%, transparent);
+  &.slot-tone--month .task-slot {
+    color: color-mix(in srgb, var(--color-accent) 52%, transparent);
   }
 
-  &.slot-tone--year .cof-slot {
-    border-color: color-mix(in srgb, var(--color-accent) 34%, transparent);
+  &.slot-tone--year .task-slot {
+    color: color-mix(in srgb, var(--color-accent) 34%, transparent);
   }
 
   // Геометрия слота — из глобального slots.scss (.cof-slot); здесь только
