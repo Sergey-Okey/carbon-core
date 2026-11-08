@@ -30,6 +30,8 @@ export const DEMO_COLLABORATORS = [
 ] as const
 
 const DEMO_BRANCH_IDS = ['COF'] as const
+// Версия демо-данных: меняется вместе с сидом, чтобы старые демо обновлялись.
+const DEMO_SEED_VERSION = '2'
 const COL = 340
 const ROW = 156
 
@@ -934,16 +936,42 @@ export async function seedDemoWorkspaceIfNeeded() {
 
   if (accessAwareStorage.getItem(DEMO_CLEARED_KEY) === '1') return false
 
-  if (accessAwareStorage.getItem(DEMO_SEED_KEY) === '1') {
+  const storedVersion = accessAwareStorage.getItem(DEMO_SEED_KEY)
+  if (storedVersion === DEMO_SEED_VERSION) {
     ensureDemoBoardEdges()
     ensureDemoProgressArcs()
     ensureDemoCompletionLog()
+    ensureDemoAccent()
     return false
   }
 
+  // Старая версия демо или сида ещё не было: пересобираем данные, чтобы
+  // новые доски и задачи появились без ручной очистки браузера.
+  if (storedVersion) resetDemoWorkspace()
+
   applyDemoSeed()
-  accessAwareStorage.setItem(DEMO_SEED_KEY, '1')
+  accessAwareStorage.setItem(DEMO_SEED_KEY, DEMO_SEED_VERSION)
   return true
+}
+
+/** Демо-акцент возвращается после перезагрузки, если человек не выбрал свой. */
+function ensureDemoAccent() {
+  const settings = useSettingsStore()
+  if (settings.accentColor === ACCENT_COLORS[0].value) {
+    settings.setAccentColor(demoAccent('Бирюзовый'))
+  }
+}
+
+/** Сносит только демо-состояние: доски, задачи и связи будут собраны заново. */
+function resetDemoWorkspace() {  const branchesStore = useBranchesStore()
+  const tasksStore = useTasksStore()
+  branchesStore.$patch({ boards: [], branches: [], edges: [] })
+  tasksStore.$patch({
+    tasks: [],
+    deletedTasks: [],
+    completedTasksHistory: [],
+    completionLog: [],
+  })
 }
 
 function ensureDemoCompletionLog() {
