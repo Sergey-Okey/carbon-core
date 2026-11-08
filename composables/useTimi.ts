@@ -25,6 +25,8 @@ export interface TimiMessage {
   options?: string[]
   /** Уже применённые действия — короткой строкой под ответом. */
   actions?: string[]
+  /** Поисковый запрос, если агент смотрел данные в интернете. */
+  searched?: string
 }
 
 /** Один разговор с Тими: идентификатор и сообщения. */
@@ -371,6 +373,7 @@ export function useTimi() {
         chatId: string
         reply: { message: string; question: string | null; options: string[]; actions: TimiAction[] }
         persisted: boolean
+        searched?: string | null
         memory: string[]
       }>('/api/ai/act', {
         method: 'POST',
@@ -404,6 +407,7 @@ export function useTimi() {
           question: response.reply.question,
           options: response.reply.options,
           actions: applied,
+          searched: response.searched || undefined,
         },
       ]
 

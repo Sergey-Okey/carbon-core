@@ -30,6 +30,8 @@ export interface TimiReply {
   options: string[]
   actions: TimiAction[]
   memory: string[]
+  /** Запрос в интернет, если модели нужны свежие данные. */
+  search: string | null
 }
 
 const LIMITS = {
@@ -40,6 +42,7 @@ const LIMITS = {
   actions: 20,
   memoryFacts: 5,
   fact: 240,
+  search: 160,
 } as const
 
 const TASK_TYPES = new Set(['TASK_DAY', 'TASK_WEEK', 'TASK_MONTH', 'TASK_YEAR', 'HABIT'])
@@ -205,6 +208,7 @@ export function normalizeReply(raw: string): TimiReply | null {
     }
   }
   const memory = strArray(source.memory, LIMITS.memoryFacts, LIMITS.fact)
+  const search = str(source.search, LIMITS.search) || null
 
-  return { message, question, options, actions, memory }
+  return { message, question, options, actions, memory, search }
 }

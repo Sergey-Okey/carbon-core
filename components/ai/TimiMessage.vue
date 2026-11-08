@@ -15,6 +15,11 @@
     <p v-if="message.actions?.length" class="timi-message__actions">
       {{ message.actions.join(' · ') }}
     </p>
+
+    <!-- Источник: агент проверил данные в интернете -->
+    <p v-if="message.searched" class="timi-message__search">
+      Смотрел в интернете: {{ message.searched }}
+    </p>
   </div>
 </template>
 
@@ -87,6 +92,14 @@ defineProps<{
     margin: 0;
     padding-inline: var(--space-1);
     color: color-mix(in srgb, var(--color-success) 85%, var(--color-text-primary));
+  }
+
+  // Источник из интернета — приглушённо, чтобы не спорить с ответом
+  &__search {
+    @include meta-text;
+    margin: 0;
+    padding-inline: var(--space-1);
+    color: var(--color-text-muted);
   }
 }
 

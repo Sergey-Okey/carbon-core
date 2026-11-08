@@ -6,6 +6,7 @@ import { isDatabaseConfigured } from '../../utils/database'
 import { readAiConfig } from '../../utils/aiConfig'
 import { normalizeReply, looksLikeSecret } from '../../utils/aiProtocol'
 import { AiProviderError, requestChatCompletion, type ChatMessage } from '../../utils/aiProvider'
+import { buildSearchBlock, searchWeb } from '../../utils/aiSearch'
 import {
   appendExchange,
   chatOwnedBy,
@@ -162,12 +163,34 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  const reply = normalizeReply(raw)
+  let reply = normalizeReply(raw)
   if (!reply) {
     throw createError({
       statusCode: 502,
       statusMessage: 'Ответ не сложился. Повтори попытку.',
     })
+  }
+
+  // Агент попросил свежие данные — ищем один раз и отдаём результаты модели.
+  // Второй поиск за запрос не выполняется: это защита от циклов и расходов.
+  let searched: string | null = null
+  if (reply.search) {
+    const query = reply.search
+    try {
+      const results = await searchWeb(query)
+      if (results.length) {
+        const secondRaw = await requestChatCompletion(config, [
+          ...messages,
+          { role: 'assistant', content: raw },
+          { role: 'system', content: buildSearchBlock(query, results) },
+        ])
+        const second = normalizeReply(secondRaw)
+        if (second) reply = { ...second, search: null }
+        searched = query
+      }
+    } catch {
+      // Поиск — вспомогательный: без него отвечаем тем, что уже есть.
+    }
   }
 
   const chatId = serverChatId ?? chatIdOf(body?.chatId)
@@ -185,6 +208,7 @@ export default defineEventHandler(async (event) => {
     chatId,
     reply,
     persisted: persistent && Boolean(serverChatId),
+    searched,
     memory: [...new Set([...memory, ...reply.memory])].slice(0, MAX_LOCAL_MEMORY),
   }
 })
