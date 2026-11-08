@@ -1,51 +1,181 @@
-import { createError, readBody } from 'h3'
+import { randomUUID } from 'node:crypto'
+import { createError, defineEventHandler, readBody } from 'h3'
+import { readOAuthSession } from '../../utils/oauth'
 import { enforceRateLimit } from '../../utils/rateLimit'
-import { buildAiContext } from '../../../utils/ai/context'
+import { isDatabaseConfigured } from '../../utils/database'
+import { readAiConfig } from '../../utils/aiConfig'
+import { normalizeReply, looksLikeSecret } from '../../utils/aiProtocol'
+import { AiProviderError, requestChatCompletion, type ChatMessage } from '../../utils/aiProvider'
 import {
-  resolveAiApiKey,
-  resolveAiBaseUrl,
-  resolveOpenRouterProxySecret,
-  runAiAgent,
-} from '../../utils/aiLlm'
+  appendExchange,
+  chatOwnedBy,
+  ensureAiSchema,
+  loadMemoryFacts,
+  saveMemoryFacts,
+} from '../../utils/aiMemory'
+import {
+  TIMI_SYSTEM_PROMPT,
+  buildMemoryBlock,
+  buildWorkspaceBlock,
+  type WorkspaceSnapshot,
+} from '../../utils/aiPrompt'
 
-function asRequestText(value: unknown) {
-  if (typeof value !== 'string') return ''
-  return value.trim().slice(0, 2000)
+/**
+ * POST /api/ai/act — единственная дверь к мозгу агента.
+ *
+ * Клиент присылает текст, снимок рабочего пространства, недавнюю переписку и
+ * локальную память. Сервер собирает промпт, зовёт модель, нормализует ответ по
+ * протоколу и (для аккаунта с базой) сохраняет обмен и новые факты памяти.
+ * Действия не выполняются здесь: их применяет клиент к своему workspace.
+ */
+
+interface ActBody {
+  chatId?: unknown
+  text?: unknown
+  snapshot?: unknown
+  history?: unknown
+  localMemory?: unknown
+}
+
+const MAX_TEXT = 2000
+const MAX_SNAPSHOT_CHARS = 60_000
+const MAX_HISTORY = 20
+const MAX_HISTORY_TEXT = 4000
+const MAX_LOCAL_MEMORY = 20
+
+function text(value: unknown, max: number): string {
+  return typeof value === 'string' ? value.trim().slice(0, max) : ''
+}
+
+function parseHistory(value: unknown): ChatMessage[] {
+  if (!Array.isArray(value)) return []
+  const out: ChatMessage[] = []
+  for (const item of value.slice(-MAX_HISTORY)) {
+    if (!item || typeof item !== 'object') continue
+    const row = item as { role?: unknown; text?: unknown }
+    const role = row.role === 'assistant' ? 'assistant' : row.role === 'user' ? 'user' : null
+    const content = text(row.text, MAX_HISTORY_TEXT)
+    if (!role || !content) continue
+    out.push({ role, content })
+  }
+  return out
+}
+
+function parseLocalMemory(value: unknown): string[] {
+  if (!Array.isArray(value)) return []
+  const out: string[] = []
+  for (const item of value) {
+    const fact = text(item, 240)
+    if (!fact || looksLikeSecret(fact) || out.includes(fact)) continue
+    out.push(fact)
+    if (out.length >= MAX_LOCAL_MEMORY) break
+  }
+  return out
+}
+
+function parseSnapshot(value: unknown): { snapshot: WorkspaceSnapshot | null; size: number } {
+  if (!value || typeof value !== 'object') return { snapshot: null, size: 0 }
+  const raw = JSON.stringify(value)
+  if (raw.length > MAX_SNAPSHOT_CHARS) {
+    throw createError({ statusCode: 413, statusMessage: 'Рабочее пространство слишком большое.' })
+  }
+  return { snapshot: value as WorkspaceSnapshot, size: raw.length }
+}
+
+function chatIdOf(value: unknown): string {
+  const id = text(value, 64)
+  return /^[a-zA-Z0-9_-]{1,64}$/.test(id) ? id : randomUUID()
 }
 
 export default defineEventHandler(async (event) => {
-  enforceRateLimit(event, 'ai-act', 20, 15 * 60 * 1000)
+  // Дорогая операция (LLM). Гость без аккаунта получает жёсткую квоту, чтобы
+  // демо не жгло платную модель: 5 запросов за 15 минут на IP.
+  const session = readOAuthSession(event)
+  enforceRateLimit(event, 'ai-act', session ? 20 : 5, 15 * 60 * 1000)
 
-  const config = useRuntimeConfig()
-  const body = ((await readBody(event).catch(() => null)) ?? {}) as Record<
-    string,
-    unknown
-  >
-  const request = asRequestText(body.request)
-  if (request.length < 2) {
+  const config = readAiConfig()
+  if (!config) {
     throw createError({
-      statusCode: 400,
-      statusMessage: 'Напишите чуть подробнее — хотя бы пару слов.',
+      statusCode: 503,
+      statusMessage: 'Агент не настроен: нет ключа модели.',
     })
   }
 
-  const context = buildAiContext(body.context)
+  const body = (await readBody(event)) as ActBody | null
+  const userText = text(body?.text, MAX_TEXT)
+  if (!userText) {
+    throw createError({ statusCode: 400, statusMessage: 'Пустой запрос.' })
+  }
 
-  return runAiAgent({
-    request,
-    context,
-    engine: String(process.env.NUXT_AI_ENGINE || process.env.AI_ENGINE || config.aiEngine || 'openai'),
-    apiKey: resolveAiApiKey(
-      process.env.NUXT_OPENAI_API_KEY || process.env.OPENAI_API_KEY || config.openaiApiKey
-    ),
-    model: String(
-      process.env.NUXT_OPENAI_MODEL ||
-        process.env.OPENAI_MODEL ||
-        config.openaiModel ||
-        'minimax/minimax-m2.7:free'
-    ),
-    baseUrl: resolveAiBaseUrl(config.openaiBaseUrl),
-    siteUrl: String(config.public.webAppUrl || process.env.NUXT_PUBLIC_WEB_APP_URL || 'https://cof-board.com'),
-    proxySecret: resolveOpenRouterProxySecret(config.openrouterProxySecret),
-  })
+  const { snapshot } = parseSnapshot(body?.snapshot)
+  const history = parseHistory(body?.history)
+  const localMemory = parseLocalMemory(body?.localMemory)
+
+  const persistent = Boolean(session) && isDatabaseConfigured()
+  let savedMemory: string[] = []
+  let serverChatId: string | null = null
+
+  if (persistent) {
+    try {
+      await ensureAiSchema()
+      savedMemory = await loadMemoryFacts(session!.id)
+      // Клиентский chatId принимаем только если он принадлежит этому
+      // пользователю; иначе выдаём серверный UUID — чужие чаты не трогаем.
+      const candidate = chatIdOf(body?.chatId)
+      serverChatId = (await chatOwnedBy(session!.id, candidate)) ? candidate : randomUUID()
+    } catch {
+      // База настроена, но недоступна: отвечаем без истории и памяти.
+    }
+  }
+  const memory = [...new Set([...savedMemory, ...localMemory])].slice(0, MAX_LOCAL_MEMORY)
+
+  const messages: ChatMessage[] = [
+    { role: 'system', content: TIMI_SYSTEM_PROMPT },
+    { role: 'system', content: buildWorkspaceBlock(snapshot) },
+    { role: 'system', content: buildMemoryBlock(memory) },
+    ...history,
+    { role: 'user', content: userText },
+  ]
+
+  let raw: string
+  try {
+    raw = await requestChatCompletion(config, messages)
+  } catch (error) {
+    // AiProviderError — обычный Error: h3 не превратит его в HTTP-статус сам.
+    const statusCode =
+      error instanceof AiProviderError ? error.statusCode : 502
+    throw createError({
+      statusCode,
+      statusMessage:
+        error instanceof Error && error.message
+          ? error.message
+          : 'Модель не ответила.',
+    })
+  }
+
+  const reply = normalizeReply(raw)
+  if (!reply) {
+    throw createError({
+      statusCode: 502,
+      statusMessage: 'Ответ не сложился. Повтори попытку.',
+    })
+  }
+
+  const chatId = serverChatId ?? chatIdOf(body?.chatId)
+
+  if (persistent && serverChatId) {
+    try {
+      await appendExchange(session!.id, serverChatId, userText, reply.message)
+      if (reply.memory.length) await saveMemoryFacts(session!.id, reply.memory)
+    } catch {
+      // База может быть недоступна: ответ человеку важнее записи истории.
+    }
+  }
+
+  return {
+    chatId,
+    reply,
+    persisted: persistent && Boolean(serverChatId),
+    memory: [...new Set([...memory, ...reply.memory])].slice(0, MAX_LOCAL_MEMORY),
+  }
 })

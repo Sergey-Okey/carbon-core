@@ -1,0 +1,82 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { readFileSync } from 'node:fs'
+import { createJiti } from 'jiti'
+
+const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
+
+test('AI chats are isolated per account', () => {
+  const act = read('server/api/ai/act.post.ts')
+  const memory = read('server/utils/aiMemory.ts')
+
+  // Серверный UUID вместо клиентского chat-1 и проверка владения.
+  assert.match(act, /chatOwnedBy\(session!\.id, candidate\)/)
+  assert.match(act, /randomUUID\(\)/)
+
+  // Апсерт не перезаписывает чужую строку: WHERE по user_id.
+  assert.match(memory, /ON CONFLICT \(id\) DO UPDATE[\s\S]*?WHERE cof_ai_chats\.user_id = EXCLUDED\.user_id/)
+  assert.doesNotMatch(memory, /ON CONFLICT \(id\) DO UPDATE SET updated_at = NOW\(\)\s*\n\s*`/)
+
+  // Защита в глубину: вставка сообщений сверяет владельца строки.
+  assert.match(memory, /SELECT user_id FROM cof_ai_chats WHERE id = \$\{chatId\} LIMIT 1/)
+
+  // Чтение и удаление — только своё.
+  assert.match(memory, /WHERE user_id = \$\{userId\} AND chat_id = \$\{chatId\}/)
+  assert.match(memory, /WHERE id = \$\{chatId\} AND user_id = \$\{userId\}/)
+})
+
+test('every AI endpoint is rate limited', () => {
+  const act = read('server/api/ai/act.post.ts')
+  assert.match(act, /enforceRateLimit\(event, 'ai-act', session \? 20 : 5, 15 \* 60 \* 1000\)/)
+
+  for (const file of [
+    'server/api/ai/chats.get.ts',
+    'server/api/ai/chats/[id].get.ts',
+    'server/api/ai/chats/[id].delete.ts',
+  ]) {
+    assert.match(read(file), /enforceRateLimit\(event, 'ai-chats', 60, 60_000\)/, file)
+  }
+})
+
+test('account deletion removes AI history and memory', () => {
+  const auth = read('server/utils/authStorage.ts')
+  const memory = read('server/utils/aiMemory.ts')
+  assert.match(auth, /ensureAiSchema\(\)/)
+  assert.match(auth, /deleteAllAiData\(id\)/)
+  assert.match(memory, /DELETE FROM cof_ai_messages WHERE user_id = \$\{userId\}/)
+  assert.match(memory, /DELETE FROM cof_ai_chats WHERE user_id = \$\{userId\}/)
+  assert.match(memory, /DELETE FROM cof_ai_memory WHERE user_id = \$\{userId\}/)
+})
+
+test('AI schema DDL runs once per process', () => {
+  const memory = read('server/utils/aiMemory.ts')
+  assert.match(memory, /ensureSchemaOnce\('ai-agent'/)
+  assert.doesNotMatch(memory, /await sql`\s*CREATE TABLE[\s\S]{0,40}cof_ai_chats[\s\S]*?`\s*\n\s*\n\s*await sql`\s*CREATE TABLE IF NOT EXISTS cof_ai_messages/)
+})
+
+test('provider errors map to HTTP status and follow no redirects', () => {
+  const act = read('server/api/ai/act.post.ts')
+  const provider = read('server/utils/aiProvider.ts')
+  assert.match(act, /error instanceof AiProviderError/)
+  assert.match(act, /statusCode,/)
+  assert.match(provider, /redirect: 'error'/)
+})
+
+test('every protocol action has a client handler', async () => {
+  const jiti = createJiti(import.meta.url)
+  const { TIMI_ACTION_KINDS } = await jiti.import('../server/utils/aiProtocol.ts')
+  const client = read('composables/useTimi.ts')
+  for (const kind of TIMI_ACTION_KINDS) {
+    assert.match(client, new RegExp(`case '${kind}'`), `нет обработчика действия ${kind}`)
+  }
+})
+
+test('secret detector covers Russian words, PINs and card numbers', async () => {
+  const jiti = createJiti(import.meta.url)
+  const { looksLikeSecret } = await jiti.import('../server/utils/aiProtocol.ts')
+  assert.equal(looksLikeSecret('мой секрет 1234'), true)
+  assert.equal(looksLikeSecret('токен доступа'), true)
+  assert.equal(looksLikeSecret('ваш ключ от дома'), true)
+  assert.equal(looksLikeSecret('4111111111111111'), true)
+  assert.equal(looksLikeSecret('люблю утренние задачи'), false)
+})

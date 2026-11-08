@@ -1,5 +1,6 @@
 import { getDatabase, isDatabaseConfigured } from './database'
 import { ensureSchemaOnce } from './schemaOnce'
+import { ensureAiSchema } from './aiMemory'
 
 
 export async function ensureAllSchemas() {
@@ -149,6 +150,9 @@ export async function ensureAllSchemas() {
       END $$;
     `
   })
+
+  // Память и история агента: отдельные таблицы, создаются идемпотентно.
+  await ensureAiSchema()
 
   return { ok: true as const, reason: 'ready' as const }
 }

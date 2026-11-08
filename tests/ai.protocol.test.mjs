@@ -1,0 +1,51 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { createJiti } from 'jiti'
+
+const jiti = createJiti(import.meta.url)
+const { normalizeReply, extractJson, looksLikeSecret } = await jiti.import(
+  '../server/utils/aiProtocol.ts',
+)
+
+test('agent protocol keeps only known actions and drops secrets', () => {
+  const raw = JSON.stringify({
+    message: 'Предлагаю добавить задачу.',
+    question: 'На какой день?',
+    options: ['сегодня', 'завтра', 'на неделе'],
+    actions: [
+      { kind: 'createTask', payload: { title: 'Купить молоко', type: 'TASK_DAY' } },
+      { kind: 'deleteBoard', payload: { id: 'board-1' } },
+      { kind: 'createTask', payload: { title: 'API_KEY=sk-1234567890abcd' } },
+      { kind: 'createReward', payload: { title: 'Вечер без экрана' } },
+    ],
+    memory: ['Любит утренние задачи', 'пароль 1234'],
+  })
+
+  const reply = normalizeReply(raw)
+  assert.ok(reply, 'валидный ответ должен нормализоваться')
+  assert.equal(reply.actions.length, 2, 'неизвестное действие и секрет отброшены')
+  assert.equal(reply.actions[0].kind, 'createTask')
+  assert.equal(reply.actions[0].payload.title, 'Купить молоко')
+  assert.equal(reply.actions[1].kind, 'createReward')
+  assert.equal(reply.actions[1].payload.title, 'Вечер без экрана')
+  assert.deepEqual(reply.memory, ['Любит утренние задачи'])
+  assert.deepEqual(reply.options, ['сегодня', 'завтра', 'на неделе'])
+})
+
+test('agent protocol parses fenced json and rejects garbage', () => {
+  const fenced = normalizeReply(
+    '```json\n{"message":"Готово","question":null,"options":[],"actions":[],"memory":[]}\n```',
+  )
+  assert.ok(fenced)
+  assert.equal(fenced.message, 'Готово')
+  assert.equal(fenced.question, null)
+  assert.equal(normalizeReply('не json вовсе'), null)
+  assert.equal(normalizeReply('{"message":""}'), null, 'пустой ответ не проходит')
+  assert.equal(extractJson('prefix {"a":1} suffix').a, 1)
+})
+
+test('agent protocol watches for secret-like strings', () => {
+  assert.equal(looksLikeSecret('мой пароль 1234'), true)
+  assert.equal(looksLikeSecret('sk-abcdef0123456789'), true)
+  assert.equal(looksLikeSecret('люблю утренние задачи'), false)
+})

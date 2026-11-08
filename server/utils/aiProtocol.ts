@@ -1,0 +1,185 @@
+/**
+ * Протокол ответа агента Тими и его серверная нормализация.
+ *
+ * Модель возвращает JSON, но доверять ему нельзя: неизвестные действия
+ * отбрасываются, длины режутся, секреты в память и действия не попадают.
+ * Клиент применяет только прошедшие проверку действия.
+ */
+
+export const TIMI_ACTION_KINDS = [
+  'createTask',
+  'completeTask',
+  'createHabit',
+  'createBranch',
+  'createMilestone',
+  'createReward',
+] as const
+
+export type TimiActionKind = (typeof TIMI_ACTION_KINDS)[number]
+
+export interface TimiAction {
+  kind: TimiActionKind
+  payload: Record<string, unknown>
+}
+
+export interface TimiReply {
+  message: string
+  question: string | null
+  options: string[]
+  actions: TimiAction[]
+  memory: string[]
+}
+
+const LIMITS = {
+  message: 4000,
+  question: 240,
+  option: 80,
+  options: 5,
+  actions: 20,
+  memoryFacts: 5,
+  fact: 240,
+} as const
+
+const TASK_TYPES = new Set(['TASK_DAY', 'TASK_WEEK', 'TASK_MONTH', 'TASK_YEAR', 'HABIT'])
+
+/** Секреты не уходят ни в память, ни в действия — даже если модель их придумала. */
+const SECRET_PATTERN =
+  /(api[_-]?key|secret|password|passwd|token|парол|секрет|токен|ключ|пин|\bpin\b|\b\d{16}\b|sk-[a-z0-9]{10,}|-----begin)/i
+
+export function looksLikeSecret(value: string): boolean {
+  return SECRET_PATTERN.test(value)
+}
+
+function str(value: unknown, max: number): string {
+  if (typeof value !== 'string') return ''
+  return value.trim().slice(0, max)
+}
+
+function strArray(value: unknown, maxItems: number, maxLength: number): string[] {
+  if (!Array.isArray(value)) return []
+  const out: string[] = []
+  for (const item of value) {
+    const text = str(item, maxLength)
+    if (!text) continue
+    if (looksLikeSecret(text)) continue
+    if (out.includes(text)) continue
+    out.push(text)
+    if (out.length >= maxItems) break
+  }
+  return out
+}
+
+function num(value: unknown): number | null {
+  const parsed = typeof value === 'number' ? value : Number(value)
+  return Number.isFinite(parsed) ? parsed : null
+}
+
+/** Действие превращается в строгий объект: лишние поля модели не проходят. */
+function normalizeAction(raw: unknown): TimiAction | null {
+  if (!raw || typeof raw !== 'object') return null
+  const source = raw as { kind?: unknown; payload?: unknown }
+  const kind = str(source.kind, 40) as TimiActionKind
+  if (!TIMI_ACTION_KINDS.includes(kind)) return null
+  if (looksLikeSecret(JSON.stringify(source).slice(0, 2000))) return null
+
+  const payload = (source.payload && typeof source.payload === 'object' ? source.payload : {}) as Record<string, unknown>
+  const title = str(payload.title, 160)
+  const clean: Record<string, unknown> = {}
+
+  switch (kind) {
+    case 'createTask': {
+      if (!title) return null
+      clean.title = title
+      const type = str(payload.type, 20).toUpperCase()
+      clean.type = TASK_TYPES.has(type) ? type : 'TASK_DAY'
+      const due = str(payload.dueDate, 40)
+      if (due) clean.dueDate = due
+      break
+    }
+    case 'createHabit': {
+      if (!title) return null
+      clean.title = title
+      const frequency = str(payload.frequency, 40)
+      if (frequency) clean.frequency = frequency
+      break
+    }
+    case 'completeTask': {
+      const id = str(payload.id, 80)
+      const byTitle = str(payload.title, 160)
+      if (!id && !byTitle) return null
+      if (id) clean.id = id
+      if (byTitle) clean.title = byTitle
+      break
+    }
+    case 'createBranch': {
+      if (!title) return null
+      clean.title = title
+      break
+    }
+    case 'createMilestone': {
+      if (!title) return null
+      clean.title = title
+      const branch = str(payload.branch, 160)
+      if (branch) clean.branch = branch
+      break
+    }
+    case 'createReward': {
+      if (!title) return null
+      clean.title = title
+      break
+    }
+  }
+
+  return { kind, payload: clean }
+}
+
+/** Достаёт JSON из ответа модели: чистый объект или ```json-блок. */
+export function extractJson(raw: string): unknown {
+  const trimmed = raw.trim()
+  try {
+    return JSON.parse(trimmed)
+  } catch {
+    // Модель может обернуть объект в markdown-блок — снимаем обёртку.
+    const block = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i)
+    if (block?.[1]) {
+      try {
+        return JSON.parse(block[1].trim())
+      } catch {
+        return null
+      }
+    }
+    const start = trimmed.indexOf('{')
+    const end = trimmed.lastIndexOf('}')
+    if (start >= 0 && end > start) {
+      try {
+        return JSON.parse(trimmed.slice(start, end + 1))
+      } catch {
+        return null
+      }
+    }
+    return null
+  }
+}
+
+export function normalizeReply(raw: string): TimiReply | null {
+  const parsed = extractJson(raw)
+  if (!parsed || typeof parsed !== 'object') return null
+
+  const source = parsed as Record<string, unknown>
+  const message = str(source.message, LIMITS.message)
+  if (!message) return null
+
+  const question = str(source.question, LIMITS.question) || null
+  const options = question ? strArray(source.options, LIMITS.options, LIMITS.option) : []
+  const actions: TimiAction[] = []
+  if (Array.isArray(source.actions)) {
+    for (const item of source.actions) {
+      const action = normalizeAction(item)
+      if (action) actions.push(action)
+      if (actions.length >= LIMITS.actions) break
+    }
+  }
+  const memory = strArray(source.memory, LIMITS.memoryFacts, LIMITS.fact)
+
+  return { message, question, options, actions, memory }
+}
