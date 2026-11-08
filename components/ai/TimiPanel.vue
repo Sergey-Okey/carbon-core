@@ -322,9 +322,18 @@ watch(activeChatId, () => {
 
   // Панель не липнет к таббару: оставляем зазор и срезаем высоту на его величину.
   // Мобилка: с видимым меню — 3px от него (их даёт сам хаб), со свёрнутым —
-  // вплотную к низу.
+  // вплотную к низу. Высота — по контенту: без пустого поля между кнопками
+  // и вводом.
   @include mobile {
     margin-block-end: 0;
+    block-size: auto;
+    min-block-size: 0;
+    max-block-size: none;
+
+    .timi-panel__body {
+      flex: 0 0 auto;
+      margin-block-start: var(--space-2);
+    }
   }
 
   &.is-menu-hidden {
