@@ -102,6 +102,7 @@
 
 <script setup lang="ts">
 import type { Task, TaskType } from '~/types/task.types'
+import { isArchivedTask } from '~/utils/taskArchive'
 
 defineProps<{
   showActiveSections: boolean
@@ -135,10 +136,26 @@ function onDrop(event: DragEvent) {
   if (!type || !type.startsWith('TASK_')) return
   const task = tasksStore.tasks.find((item) => item.id === id)
   if (!task || task.done || task.type === type) return
+
   if (!tasksStore.canAddTask(type)) {
-    warning('В этом горизонте уже три активные задачи')
+    // Целевой горизонт полон: не копим четвёртую, а меняем задачи местами.
+    const counterpart = tasksStore.tasks.find(
+      (item) =>
+        item.type === type &&
+        !item.done &&
+        !isArchivedTask(item) &&
+        item.id !== task.id,
+    )
+    if (!counterpart) {
+      warning('В этом горизонте уже три активные задачи')
+      return
+    }
+    tasksStore.updateTask(counterpart.id, { type: task.type })
+    tasksStore.updateTask(id, { type })
+    success('Задачи поменялись местами')
     return
   }
+
   tasksStore.updateTask(id, { type })
   success('Задача перенесена')
 }

@@ -523,11 +523,6 @@ async function handleDelete() {
     font-size: var(--text-2xs);
   }
 
-  // Как в rule-card: карточка держит только название, чипы и действия.
-  .task-desc {
-    display: none;
-  }
-
   .task-desc:not(.is-expanded) .task-desc__shell {
     -webkit-line-clamp: 1;
   }
