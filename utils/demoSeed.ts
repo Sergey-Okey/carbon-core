@@ -240,7 +240,7 @@ function buildDemoEdges(): Edge[] {
     sourceHandle: `source-right-${source}`,
     targetHandle: `source-left-${target}`,
     type: 'smoothstep',
-    pathOptions: { borderRadius: 20, offset: 40 },
+    pathOptions: { borderRadius: 56, offset: 40 },
     animated: false,
     style: edgeStyle,
   }))
@@ -265,7 +265,7 @@ function buildExtraBoards(): Array<{
       sourceHandle: `source-right-${branchId}`,
       targetHandle: `source-left-${id}`,
       type: 'smoothstep',
-      pathOptions: { borderRadius: 20, offset: 40 },
+      pathOptions: { borderRadius: 56, offset: 40 },
       animated: false,
       style: edgeStyle,
     }))

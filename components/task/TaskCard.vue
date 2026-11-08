@@ -3,6 +3,8 @@
     class="task-card"
     variant="surface"
     no-padding
+    draggable="true"
+    @dragstart="onDragStart"
     :class="[task.type, { completed: isVisuallyCompleted, 'habit-checked': isHabitDoneToday, overdue: isOverdue, 'task-card--compact': compact }]"
   >
     <div class="task-card__body">
@@ -62,19 +64,11 @@
           v-if="
             archived ||
             task.type === 'HABIT' ||
-            linkedBranches.length ||
             taskTags.length ||
             !!(task.targetTime || task.targetDate)
           "
           class="task-info"
         >
-          <span
-            v-for="branch in linkedBranches"
-            :key="branch.id"
-            class="branch-link"
-          >
-            {{ branch.displayName }}
-          </span>
           <div v-if="task.type !== 'HABIT' && (task.targetTime || task.targetDate)" class="due-date">
             <Calendar :size="14" />
             {{ scheduleValue }}
@@ -249,17 +243,17 @@ const tasksStore = useTasksStore()
 const { success, info } = useNotification()
 const { confirm } = useConfirm()
 
+// Перенос карточки между типами: тип вычисляет список, куда её бросили.
+function onDragStart(event: DragEvent) {
+  if (!event.dataTransfer) return
+  event.dataTransfer.setData('text/task-id', props.task.id)
+  event.dataTransfer.effectAllowed = 'move'
+}
+
 const taskTags = computed(() => {
   if (props.task.tags?.length) return props.task.tags
   return tagsStore.getTagsByIds(props.task.tagIds)
 })
-const linkedBranches = computed(() =>
-  branchesStore.branches.filter(
-    (branch) =>
-      branch.directTaskIds?.includes(props.task.id) ||
-      branch.milestones.some((milestone) => milestone.taskIds.includes(props.task.id))
-  )
-)
 
 const tagsElement = ref<HTMLElement | null>(null)
 const hasTagOverflow = ref(false)
@@ -509,7 +503,7 @@ async function handleDelete() {
 .task-card--compact {
   --card-pad: var(--space-3);
   --card-gap: var(--space-2);
-  border-radius: var(--radius-agent);
+  border-radius: var(--radius-nested);
   min-height: var(--space-14);
 
   .task-card__body {

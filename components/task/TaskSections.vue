@@ -11,11 +11,12 @@
       @edit="emit('edit', $event)"
     />
 
-    <div class="task-section-grid">
+    <div class="task-section-grid" @dragover.prevent @drop.prevent="onDrop">
       <TaskList
         task-type="TASK_DAY"
         title="Сегодня"
         default-type="TASK_DAY"
+        slot-tone="day"
         external-form
         :tasks-override="dayTasks"
         @add="emit('add', $event)"
@@ -25,6 +26,7 @@
         task-type="TASK_WEEK"
         title="Неделя"
         default-type="TASK_WEEK"
+        slot-tone="week"
         external-form
         :tasks-override="weekTasks"
         @add="emit('add', $event)"
@@ -34,6 +36,7 @@
         task-type="TASK_MONTH"
         title="Месяц"
         default-type="TASK_MONTH"
+        slot-tone="month"
         external-form
         :tasks-override="monthTasks"
         @add="emit('add', $event)"
@@ -43,6 +46,7 @@
         task-type="TASK_YEAR"
         title="Год"
         default-type="TASK_YEAR"
+        slot-tone="year"
         external-form
         :tasks-override="yearTasks"
         @add="emit('add', $event)"
@@ -118,6 +122,26 @@ const emit = defineEmits<{
   (e: 'add', type: TaskType, archived?: boolean): void
   (e: 'edit', task: Task): void
 }>()
+
+const tasksStore = useTasksStore()
+const { success, warning } = useNotification()
+
+/** Карточку бросили в другой горизонт: меняем тип задачи, а не копируем её. */
+function onDrop(event: DragEvent) {
+  const id = event.dataTransfer?.getData('text/task-id')
+  if (!id) return
+  const list = (event.target as HTMLElement | null)?.closest<HTMLElement>('.task-list')
+  const type = list?.dataset.taskType as TaskType | undefined
+  if (!type || !type.startsWith('TASK_')) return
+  const task = tasksStore.tasks.find((item) => item.id === id)
+  if (!task || task.done || task.type === type) return
+  if (!tasksStore.canAddTask(type)) {
+    warning('В этом горизонте уже три активные задачи')
+    return
+  }
+  tasksStore.updateTask(id, { type })
+  success('Задача перенесена')
+}
 </script>
 
 <style scoped lang="scss">

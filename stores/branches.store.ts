@@ -12,7 +12,7 @@ import { useTasksStore } from './tasks.store'
 const edgeStyle = { stroke: 'var(--dim)', strokeWidth: 1.35 }
 // smoothstep: связи идут под прямыми углами, borderRadius 20 — скругление
 // заметно, но углы остаются читаемыми
-const edgePathOptions = { borderRadius: 20, offset: 40 }
+const edgePathOptions = { borderRadius: 56, offset: 40 }
 const defaultMarkerColor = '#d6d6d6'
 const defaultBoardIcon = 'folder-kanban'
 

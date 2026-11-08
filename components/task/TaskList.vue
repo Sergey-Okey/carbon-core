@@ -1,10 +1,12 @@
 <template>
   <div
     class="task-list"
+    :data-task-type="taskType"
     :class="{
       'task-list--collapsible': isCollapsible,
       'task-list--habits': isHabits,
       'task-list--archive': isArchive,
+      ['slot-tone--' + (slotTone || 'none')]: true,
       'is-collapsed': isCollapsible && isCollapsed,
     }"
   >
@@ -78,7 +80,7 @@
         <div
           v-for="task in tasks"
           :key="task.id"
-          class="task-slot cof-slot"
+          :class="showSlots ? 'task-slot cof-slot' : 'task-slot task-slot--plain'"
         >
           <TaskCard
             :task="task"
@@ -146,6 +148,7 @@ const props = defineProps<{
   externalForm?: boolean
   disableToggle?: boolean
   restoreMode?: 'completed' | 'deleted' | 'archived'
+  slotTone?: 'day' | 'week' | 'month' | 'year'
 }>()
 
 const emit = defineEmits<{
@@ -515,6 +518,23 @@ function handleSave(taskData: TaskFormData) {
     > .task-card {
       inline-size: 100%;
     }
+  }
+
+  // Окантовка слотов красится акцентом: чем ближе горизонт, тем насыщеннее.
+  &.slot-tone--day .cof-slot {
+    border-color: var(--color-accent);
+  }
+
+  &.slot-tone--week .cof-slot {
+    border-color: color-mix(in srgb, var(--color-accent) 72%, transparent);
+  }
+
+  &.slot-tone--month .cof-slot {
+    border-color: color-mix(in srgb, var(--color-accent) 52%, transparent);
+  }
+
+  &.slot-tone--year .cof-slot {
+    border-color: color-mix(in srgb, var(--color-accent) 34%, transparent);
   }
 
   // Геометрия слота — из глобального slots.scss (.cof-slot); здесь только
