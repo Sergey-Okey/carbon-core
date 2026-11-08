@@ -23,6 +23,10 @@ export function readAiConfig(): AiConfig | null {
   if (!apiKey || !model) return null
 
   const baseUrl = (clean(process.env.AI_BASE_URL) || clean(process.env.OPENAI_BASE_URL) || DEFAULT_BASE_URL).replace(/\/+$/, '')
+  // Плейсхолдер из .env.example (`<account_id>`) — конфиг не заполнен: иначе
+  // каждый запрос уходил бы на несуществующий URL и падал 502 вместо 503.
+  if (/[<>]/.test(baseUrl)) return null
+
   const timeout = Number(clean(process.env.AI_TIMEOUT_MS) || DEFAULT_TIMEOUT_MS)
   return {
     model,
