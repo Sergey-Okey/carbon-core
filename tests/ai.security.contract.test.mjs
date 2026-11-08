@@ -27,7 +27,9 @@ test('AI chats are isolated per account', () => {
 
 test('every AI endpoint is rate limited', () => {
   const act = read('server/api/ai/act.post.ts')
-  assert.match(act, /enforceRateLimit\(event, 'ai-act', session \? 20 : 5, 15 \* 60 \* 1000\)/)
+  assert.match(act, /envInt\('AI_RATE_LIMIT_GUEST', 5\)/)
+  assert.match(act, /envInt\('AI_RATE_LIMIT_USER', 20\)/)
+  assert.match(act, /enforceRateLimit\(event, 'ai-act', session \? userLimit : guestLimit, 15 \* 60 \* 1000\)/)
 
   for (const file of [
     'server/api/ai/chats.get.ts',
@@ -60,6 +62,19 @@ test('provider errors map to HTTP status and follow no redirects', () => {
   assert.match(act, /error instanceof AiProviderError/)
   assert.match(act, /statusCode,/)
   assert.match(provider, /redirect: 'error'/)
+})
+
+test('agent errors speak in ten rotating human lines', () => {
+  const composable = read('composables/useTimi.ts')
+  const block = composable.match(/export const TIMI_ERROR_LINES = \[([\s\S]*?)\] as const/)
+  assert.ok(block, 'нет массива фраз об ошибке')
+  const lines = block[1].match(/'[^']+'/g) || []
+  assert.equal(lines.length, 10)
+  for (const line of lines) {
+    assert.ok(line.length > 12, line)
+  }
+  assert.match(composable, /export const TIMI_ERROR_TOPIC = '[^']+'/)
+  assert.match(composable, /if \(index === lastErrorPick\) index = \(index \+ 1\) % TIMI_ERROR_LINES\.length/)
 })
 
 test('every protocol action has a client handler', async () => {

@@ -13,6 +13,8 @@ export const TIMI_ACTION_KINDS = [
   'createBranch',
   'createMilestone',
   'createReward',
+  'updateTask',
+  'deleteTask',
 ] as const
 
 export type TimiActionKind = (typeof TIMI_ACTION_KINDS)[number]
@@ -126,6 +128,29 @@ function normalizeAction(raw: unknown): TimiAction | null {
     case 'createReward': {
       if (!title) return null
       clean.title = title
+      break
+    }
+    case 'updateTask': {
+      const id = str(payload.id, 80)
+      const byTitle = str(payload.title, 160)
+      const newTitle = str(payload.newTitle, 160)
+      const type = str(payload.type, 20).toUpperCase()
+      const due = str(payload.dueDate, 40)
+      if (!id && !byTitle) return null
+      if (!newTitle && !TASK_TYPES.has(type) && !due) return null
+      if (id) clean.id = id
+      if (byTitle) clean.title = byTitle
+      if (newTitle) clean.newTitle = newTitle
+      if (TASK_TYPES.has(type)) clean.type = type
+      if (due) clean.dueDate = due
+      break
+    }
+    case 'deleteTask': {
+      const id = str(payload.id, 80)
+      const byTitle = str(payload.title, 160)
+      if (!id && !byTitle) return null
+      if (id) clean.id = id
+      if (byTitle) clean.title = byTitle
       break
     }
   }

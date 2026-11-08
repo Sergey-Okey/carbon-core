@@ -87,11 +87,20 @@ function chatIdOf(value: unknown): string {
   return /^[a-zA-Z0-9_-]{1,64}$/.test(id) ? id : randomUUID()
 }
 
+/** Порог из env: не число или не положительное — берём безопасный дефолт. */
+function envInt(name: string, fallback: number): number {
+  const value = Number(process.env[name])
+  return Number.isFinite(value) && value > 0 ? Math.floor(value) : fallback
+}
+
 export default defineEventHandler(async (event) => {
   // Дорогая операция (LLM). Гость без аккаунта получает жёсткую квоту, чтобы
-  // демо не жгло платную модель: 5 запросов за 15 минут на IP.
+  // демо не жгло платную модель: 5 запросов за 15 минут на IP. Пороги — env,
+  // как у остальных лимитов проекта.
   const session = readOAuthSession(event)
-  enforceRateLimit(event, 'ai-act', session ? 20 : 5, 15 * 60 * 1000)
+  const guestLimit = envInt('AI_RATE_LIMIT_GUEST', 5)
+  const userLimit = envInt('AI_RATE_LIMIT_USER', 20)
+  enforceRateLimit(event, 'ai-act', session ? userLimit : guestLimit, 15 * 60 * 1000)
 
   const config = readAiConfig()
   if (!config) {

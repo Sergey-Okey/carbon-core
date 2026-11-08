@@ -106,7 +106,7 @@
 
 <script setup lang="ts">
 import { AlertCircle, ArrowUp, Eraser, Plus } from 'lucide-vue-next'
-import { TIMI_ERROR_TEXT } from '~/composables/useTimi'
+import { TIMI_ERROR_TOPIC } from '~/composables/useTimi'
 
 const { send, clear, newChat, messages, status, activeChatId, pendingOptions, askOption } = useTimi()
 const uiStore = useUIStore()
@@ -213,7 +213,7 @@ const firstUserMessage = computed(() =>
 const hasTopic = computed(() => Boolean(firstUserMessage.value))
 
 const topic = computed(() => {
-  if (status.value === 'error') return TIMI_ERROR_TEXT
+  if (status.value === 'error') return TIMI_ERROR_TOPIC
   return firstUserMessage.value?.text ?? ''
 })
 

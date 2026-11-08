@@ -203,7 +203,7 @@ test('fix round 0011: device taps, honest disabled, empty title, tap-focus', asy
   assert.match(panel, /firstUserMessage\.value\?\.text \?\? ''/)
   assert.doesNotMatch(code, /Рядом — готов помочь/)
   assert.doesNotMatch(code, /Тими печатает…/)
-  assert.match(panel, /if \(status\.value === 'error'\) return TIMI_ERROR_TEXT/)
+  assert.match(panel, /if \(status\.value === 'error'\) return TIMI_ERROR_TOPIC/)
 
   // Тап по телу фокусирует поле; click после свайпа глушится флагом,
   // чтобы жест меню не открывал клавиатуру следом.

@@ -244,6 +244,36 @@ function applyActions(actions: TimiAction[] | undefined): string[] {
         else applied.push(`Не добавил привычку «${title}»: лимит`)
         break
       }
+      case 'updateTask': {
+        const id = str(payload.id)
+        const title = str(payload.title).toLowerCase()
+        const task = id
+          ? tasks.tasks.find((item) => item.id === id)
+          : tasks.tasks.find((item) => item.title.toLowerCase() === title)
+        if (!task) break
+        const newTitle = str(payload.newTitle)
+        const type = str(payload.type).toUpperCase()
+        const dueDate = str(payload.dueDate)
+        const updates: Record<string, unknown> = {}
+        if (newTitle) updates.title = newTitle
+        if (type) updates.type = type
+        if (dueDate) updates.targetDate = dueDate
+        if (!Object.keys(updates).length) break
+        tasks.updateTask(task.id, updates as never)
+        applied.push(`Обновил «${newTitle || task.title}»`)
+        break
+      }
+      case 'deleteTask': {
+        const id = str(payload.id)
+        const title = str(payload.title).toLowerCase()
+        const task = id
+          ? tasks.tasks.find((item) => item.id === id)
+          : tasks.tasks.find((item) => item.title.toLowerCase() === title)
+        if (!task) break
+        tasks.deleteTask(task.id)
+        applied.push(`Удалил «${task.title}»`)
+        break
+      }
       case 'createBranch': {
         const title = str(payload.title)
         if (!title) break
@@ -279,12 +309,37 @@ function applyActions(actions: TimiAction[] | undefined): string[] {
 }
 
 // ── Отправка ────────────────────────────────────────────────────────────────
+// Ошибки модели — человеческим голосом: десять фраз, без повтора подряд.
+export const TIMI_ERROR_LINES = [
+  'Простите, Тими приболел. Полечит горло и вернётся.',
+  'Тими спит. Мы попробуем его разбудить.',
+  'Тими убежал за кофе. Обещал вернуться.',
+  'Тими задумался и потерял мысль. Повторите, пожалуйста.',
+  'Тими уронил идею. Сейчас поднимет.',
+  'Тими чихнул и растерял слова. Ещё раз?',
+  'Тими медитирует. Ответ придёт после вдоха.',
+  'Тими застрял в пробке на пути к ответу.',
+  'Тими перегрелся от умных мыслей. Минуту.',
+  'Тими ушёл искать вдохновение. Скоро вернётся.',
+] as const
+
+export const TIMI_ERROR_TOPIC = 'Тими приболел'
+
+let lastErrorPick = -1
+
+export function timiErrorLine(): string {
+  let index = Math.floor(Math.random() * TIMI_ERROR_LINES.length)
+  if (index === lastErrorPick) index = (index + 1) % TIMI_ERROR_LINES.length
+  lastErrorPick = index
+  return TIMI_ERROR_LINES[index]
+}
+
 function errorText(error: unknown): string {
   const statusCode =
     (error as { statusCode?: number })?.statusCode ?? (error as { status?: number })?.status ?? 0
   if (statusCode === 503) return TIMI_UNAVAILABLE_TEXT
   if (statusCode === 429) return 'Слишком часто. Подожди минуту и повтори.'
-  return TIMI_ERROR_TEXT
+  return timiErrorLine()
 }
 
 export function useTimi() {
