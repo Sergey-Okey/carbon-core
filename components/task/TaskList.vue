@@ -314,10 +314,16 @@ function handleAddClick() {
   }
 
   if (!tasksStore.canAddTask(type)) {
+    // Лимит трёх не блокирует создание: новая задача уходит в архив.
     warning(
-      `Достигнут лимит: 3 активные задачи на ${props.title.toLowerCase()}. Завершите что-то, чтобы добавить новое.`,
+      `Лимит: 3 активные задачи на ${props.title.toLowerCase()}. Новая уйдёт в архив.`,
       { duration: 5000 }
     )
+    if (props.externalForm) {
+      emit('add', type, true)
+      return
+    }
+    showForm.value = true
     return
   }
 

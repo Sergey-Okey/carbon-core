@@ -7,7 +7,7 @@
       default-type="HABIT"
       external-form
       :tasks-override="habits"
-      @add="emit('add', $event)"
+      @add="onAdd"
       @edit="emit('edit', $event)"
     />
 
@@ -26,7 +26,7 @@
         external-form
         :drop-active="dropType === 'TASK_DAY'"
         :tasks-override="dayTasks"
-        @add="emit('add', $event)"
+        @add="onAdd"
         @edit="emit('edit', $event)"
       />
       <TaskList
@@ -37,7 +37,7 @@
         external-form
         :drop-active="dropType === 'TASK_WEEK'"
         :tasks-override="weekTasks"
-        @add="emit('add', $event)"
+        @add="onAdd"
         @edit="emit('edit', $event)"
       />
       <TaskList
@@ -48,7 +48,7 @@
         external-form
         :drop-active="dropType === 'TASK_MONTH'"
         :tasks-override="monthTasks"
-        @add="emit('add', $event)"
+        @add="onAdd"
         @edit="emit('edit', $event)"
       />
       <TaskList
@@ -59,7 +59,7 @@
         external-form
         :drop-active="dropType === 'TASK_YEAR'"
         :tasks-override="yearTasks"
-        @add="emit('add', $event)"
+        @add="onAdd"
         @edit="emit('edit', $event)"
       />
     </div>
@@ -140,6 +140,10 @@ const gridEl = ref<HTMLElement | null>(null)
 const { success, warning } = useNotification()
 
 /** Карточку бросили в другой горизонт: меняем тип задачи, а не копируем её. */
+function onAdd(type: TaskType, archived?: boolean) {
+  emit('add', type, archived)
+}
+
 function onDragOver(event: DragEvent) {
   const list = (event.target as HTMLElement | null)?.closest<HTMLElement>('.task-list')
   dropType.value = list?.dataset.taskType || ''
