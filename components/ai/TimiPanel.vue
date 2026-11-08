@@ -1,4 +1,7 @@
 <template>
+  <!-- Из шапки панель телепортируется в body: иначе backdrop-filter хаба
+  делает fixed относительным хабу и панель уезжает в его координаты. -->
+  <Teleport to="body" :disabled="!isHeaderAnchored">
   <div
     class="timi-panel"
     :class="{
@@ -103,6 +106,7 @@
       </button>
     </div>
   </div>
+  </Teleport>
 </template>
 
 <script setup lang="ts">
@@ -317,12 +321,12 @@ watch(activeChatId, () => {
   // с отступами по краям, и не жмётся в угол.
   &.is-header-anchored {
     inset-block-start: calc(var(--overlay-offset-top) + env(safe-area-inset-top, 0px));
-    inset-block-end: max(var(--space-4), env(safe-area-inset-bottom, 0px));
-    inset-inline-start: max(var(--space-4), env(safe-area-inset-left, 0px));
-    inset-inline-end: max(var(--space-4), env(safe-area-inset-right, 0px));
-    inline-size: calc(100dvw - var(--space-4) * 2 - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+    inset-block-end: auto;
+    inset-inline-start: auto;
+    inset-inline-end: max(var(--space-3), env(safe-area-inset-right, 0px));
+    inline-size: min(440px, calc(100dvw - var(--space-6)));
     max-inline-size: none;
-    block-size: calc(100dvh - var(--overlay-offset-top) - var(--space-4) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+    block-size: min(70dvh, 640px);
     max-block-size: none;
     margin-inline: 0;
 
@@ -755,6 +759,22 @@ watch(activeChatId, () => {
     // Верхние углы — как радиус стакана модалки; нижние обрезаны её
     // overflow: hidden, панель стоит в край.
     border-radius: calc(var(--radius-lg) + var(--space-2)) calc(var(--radius-lg) + var(--space-2)) 0 0;
+    border-block-start: 1px solid color-mix(in srgb, var(--base-accent) 25%, transparent);
+  }
+
+  // Из шапки панель снова отдельный слой: стоит в углу у кнопки, а не в хабе.
+  .timi-panel.is-header-anchored,
+  .timi-panel.is-header-anchored.is-compact {
+    position: fixed;
+    inset-block-start: calc(var(--overlay-offset-top) + env(safe-area-inset-top, 0px));
+    inset-block-end: auto;
+    inset-inline-start: auto;
+    inset-inline-end: max(var(--space-3), env(safe-area-inset-right, 0px));
+    inline-size: min(440px, calc(100dvw - var(--space-6)));
+    block-size: min(70dvh, 640px);
+    max-block-size: none;
+    margin-inline: 0;
+    border-radius: var(--radius-agent);
     border-block-start: 1px solid color-mix(in srgb, var(--base-accent) 25%, transparent);
   }
 }

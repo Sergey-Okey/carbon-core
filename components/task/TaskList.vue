@@ -527,7 +527,7 @@ function handleSave(taskData: TaskFormData) {
 
   // Контур и карточка должны совпадать: паддинг слота убираем, контур — по краю.
   .task-slot.cof-slot {
-    padding: 0;
+    padding: var(--space-1);
     border: none;
   }
 
