@@ -95,7 +95,6 @@ const viewOptions = [
   { label: 'Активные', shortLabel: 'Актив.', value: 'active' },
   { label: 'Все', value: 'all' },
   { label: 'Завершённые', shortLabel: 'Готово', value: 'completed' },
-  { label: 'Архив', value: 'archive' },
 ]
 
 const activeTagLabel = computed(() => {

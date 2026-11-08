@@ -42,9 +42,9 @@ export function useTaskFilters() {
     () => taskView.value === 'all' || taskView.value === 'completed'
   )
   const showArchiveSection = computed(
-    () => taskView.value === 'all' || taskView.value === 'archive'
+    () => taskView.value !== 'completed'
   )
-  const showDeletedSection = computed(() => taskView.value === 'archive')
+  const showDeletedSection = computed(() => taskView.value === 'all')
   const hasActiveFilters = computed(
     () =>
       taskSearch.value.trim() !== '' ||

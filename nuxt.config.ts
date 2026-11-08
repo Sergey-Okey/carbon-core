@@ -53,7 +53,7 @@ export default defineNuxtConfig({
     { path: '~/components', pathPrefix: false },
   ],
   modules: ['@pinia/nuxt', '@vueuse/nuxt', '@vueuse/motion', 'v-gsap-nuxt', 'nuxt-lenis'],
-  css: ['~/assets/styles/fonts.scss', '~/assets/styles/reset.scss', '~/assets/styles/global.scss'],
+  css: ['~/assets/styles/fonts.scss', '~/assets/styles/reset.scss', '~/assets/styles/global.scss', '~/assets/styles/slots.scss'],
   runtimeConfig: {
     runtimeMode,
     databaseUrl: runtimeMode === 'local' ? '' : process.env.DATABASE_URL || '',
@@ -72,18 +72,6 @@ export default defineNuxtConfig({
     smtpFrom: process.env.SMTP_FROM || '',
     smtpApiKey: process.env.SMTP_API_KEY || '',
     smtpApiUrl: process.env.SMTP_API_URL || 'https://api.smtp.bz/v1/smtp/send',
-    aiEngine: process.env.AI_ENGINE || 'openai',
-    openaiApiKey:
-      process.env.NUXT_OPENAI_API_KEY ||
-      process.env.OPENAI_API_KEY ||
-      process.env.OPENROUTER_API_KEY ||
-      '',
-    openaiModel: process.env.OPENAI_MODEL || 'minimax/minimax-m2.7:free',
-    openaiBaseUrl:
-      process.env.OPENAI_BASE_URL ||
-      process.env.OPENROUTER_PROXY_URL ||
-      'https://openrouter.ai/api/v1',
-    openrouterProxySecret: process.env.OPENROUTER_PROXY_SECRET || '',
     turnstileSecretKey: process.env.TURNSTILE_SECRET_KEY || '',
     public: {
       webAppUrl: process.env.NUXT_PUBLIC_WEB_APP_URL || '',

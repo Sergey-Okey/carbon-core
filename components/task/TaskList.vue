@@ -99,7 +99,7 @@
           v-if="showGhostSlot"
           key="ghost-slot"
           type="button"
-          class="tasks-ghost"
+          class="tasks-ghost cof-slot"
           :aria-label="addButtonTitle"
           :data-tour="tourTarget"
           @click="handleAddClick"
@@ -500,18 +500,11 @@ function handleSave(taskData: TaskFormData) {
     gap: var(--space-3);
   }
 
-  // Пустой слот третьей задачи — та же логика, что в секции правила трёх на
-  // онбординге: пунктирная рамка с плюсом вместо отдельной кнопки.
+  // Геометрия слота — из глобального slots.scss (.cof-slot); здесь только
+  // поведение кнопки поверх него.
   .tasks-ghost {
-    @include nest-shell(var(--radius-lg), var(--space-1));
-    display: grid;
     place-items: center;
-    box-sizing: border-box;
-    min-block-size: var(--space-16);
     padding: 0;
-    border: var(--ui-border);
-    border-style: dashed;
-    background: transparent;
     color: var(--ui-border-color);
     line-height: 0;
     cursor: pointer;

@@ -1,0 +1,75 @@
+// Слоты «правила трёх»: три активных места и пунктирный слот под следующее.
+// Стиль перенесён из секции «Три слота и архив» онбординга и доступен всему
+// проекту — странице задач, архиву и любым будущим спискам.
+
+.cof-slot-col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.cof-slot-col__head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-1) var(--space-2);
+  align-items: center;
+  min-width: 0;
+}
+
+.cof-slot-col__title {
+  @include text-ellipsis;
+  margin: 0;
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+}
+
+.cof-slot-col__hint {
+  @include meta-text;
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+.cof-slot-col__slots {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+// Слот — пунктирная рамка: карточка лежит поверх, пустой слот показывает плюс.
+.cof-slot {
+  @include nest-shell(var(--radius-lg), var(--space-1));
+  position: relative;
+  display: grid;
+  min-block-size: var(--space-16);
+  border: var(--ui-border);
+  border-style: dashed;
+  background: transparent;
+}
+
+.cof-slot__ghost {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--ui-border-color);
+  line-height: 0;
+}
+
+.cof-slot-card {
+  --card-pad: var(--space-3);
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  box-sizing: border-box;
+  min-block-size: var(--space-14);
+  padding: var(--card-pad);
+  border: var(--ui-border);
+  border-radius: var(--radius-nested);
+  background: var(--color-surface-1);
+  color: var(--color-text-primary);
+}
