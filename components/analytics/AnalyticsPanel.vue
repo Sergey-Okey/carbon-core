@@ -695,13 +695,11 @@ function onTileDragEnd() {
   gap: var(--space-2);
   inline-size: min(720px, calc(100vw - var(--space-8)));
   padding: var(--space-3);
-  border: var(--ui-border);
+  @include glass;
   border-radius: var(--radius-lg);
-  // Панель прозрачная, как остальные стеклянные поверхности проекта.
-  background: var(--glass-surface);
-  -webkit-backdrop-filter: var(--glass-filter);
-  backdrop-filter: var(--glass-filter);
   box-shadow: var(--shadow-lg);
+  // Прозрачнее базового стекла: сквозь панель видно виджеты, блюр читается.
+  background-color: color-mix(in srgb, var(--color-surface-2) 36%, transparent);
 
   @include tablet {
     grid-template-columns: repeat(2, minmax(0, 1fr));

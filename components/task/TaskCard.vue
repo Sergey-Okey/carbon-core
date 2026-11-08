@@ -5,7 +5,8 @@
     no-padding
     draggable="true"
     @dragstart="onDragStart"
-    :class="[task.type, { completed: isVisuallyCompleted, 'habit-checked': isHabitDoneToday, overdue: isOverdue, 'task-card--compact': compact }]"
+    @dragend="isDragging = false"
+    :class="[task.type, { completed: isVisuallyCompleted, 'habit-checked': isHabitDoneToday, overdue: isOverdue, 'task-card--compact': compact, 'is-dragging': isDragging }]"
   >
     <div class="task-card__body">
       <div class="task-header">
@@ -243,11 +244,15 @@ const tasksStore = useTasksStore()
 const { success, info } = useNotification()
 const { confirm } = useConfirm()
 
+// Перетаскивание: карточка приподнимается и гаснет, чтобы было видно, что её ведут.
+const isDragging = ref(false)
+
 // Перенос карточки между типами: тип вычисляет список, куда её бросили.
 function onDragStart(event: DragEvent) {
   if (!event.dataTransfer) return
   event.dataTransfer.setData('text/task-id', props.task.id)
   event.dataTransfer.effectAllowed = 'move'
+  isDragging.value = true
 }
 
 const taskTags = computed(() => {
@@ -495,6 +500,13 @@ async function handleDelete() {
   &.overdue {
     border-color: color-mix(in srgb, var(--color-error) 28%, var(--ui-border-color));
     background: color-mix(in srgb, var(--color-error) 5%, var(--color-surface-1));
+  }
+
+  // Пока карточку ведут — она гаснет и чуть проседает: видно, что тащат её.
+  &.is-dragging {
+    opacity: 0.45;
+    transform: scale(0.98);
+    cursor: grabbing;
   }
 }
 

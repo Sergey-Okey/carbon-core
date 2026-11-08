@@ -11,13 +11,20 @@
       @edit="emit('edit', $event)"
     />
 
-    <div class="task-section-grid" @dragover.prevent @drop.prevent="onDrop">
+    <div
+      ref="gridEl"
+      class="task-section-grid"
+      @dragover.prevent="onDragOver"
+      @dragleave="onDragLeave"
+      @drop.prevent="onDrop"
+    >
       <TaskList
         task-type="TASK_DAY"
         title="Сегодня"
         default-type="TASK_DAY"
         slot-tone="day"
         external-form
+        :drop-active="dropType === 'TASK_DAY'"
         :tasks-override="dayTasks"
         @add="emit('add', $event)"
         @edit="emit('edit', $event)"
@@ -28,6 +35,7 @@
         default-type="TASK_WEEK"
         slot-tone="week"
         external-form
+        :drop-active="dropType === 'TASK_WEEK'"
         :tasks-override="weekTasks"
         @add="emit('add', $event)"
         @edit="emit('edit', $event)"
@@ -38,6 +46,7 @@
         default-type="TASK_MONTH"
         slot-tone="month"
         external-form
+        :drop-active="dropType === 'TASK_MONTH'"
         :tasks-override="monthTasks"
         @add="emit('add', $event)"
         @edit="emit('edit', $event)"
@@ -48,6 +57,7 @@
         default-type="TASK_YEAR"
         slot-tone="year"
         external-form
+        :drop-active="dropType === 'TASK_YEAR'"
         :tasks-override="yearTasks"
         @add="emit('add', $event)"
         @edit="emit('edit', $event)"
@@ -125,10 +135,22 @@ const emit = defineEmits<{
 }>()
 
 const tasksStore = useTasksStore()
+const dropType = ref('')
+const gridEl = ref<HTMLElement | null>(null)
 const { success, warning } = useNotification()
 
 /** Карточку бросили в другой горизонт: меняем тип задачи, а не копируем её. */
+function onDragOver(event: DragEvent) {
+  const list = (event.target as HTMLElement | null)?.closest<HTMLElement>('.task-list')
+  dropType.value = list?.dataset.taskType || ''
+}
+
+function onDragLeave(event: DragEvent) {
+  if (!gridEl.value?.contains(event.relatedTarget as Node)) dropType.value = ''
+}
+
 function onDrop(event: DragEvent) {
+  dropType.value = ''
   const id = event.dataTransfer?.getData('text/task-id')
   if (!id) return
   const list = (event.target as HTMLElement | null)?.closest<HTMLElement>('.task-list')

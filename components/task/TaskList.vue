@@ -7,6 +7,7 @@
       'task-list--habits': isHabits,
       'task-list--archive': isArchive,
       ['slot-tone--' + (slotTone || 'none')]: true,
+      'is-drop-active': dropActive,
       'is-collapsed': isCollapsible && isCollapsed,
     }"
   >
@@ -149,6 +150,7 @@ const props = defineProps<{
   disableToggle?: boolean
   restoreMode?: 'completed' | 'deleted' | 'archived'
   slotTone?: 'day' | 'week' | 'month' | 'year'
+  dropActive?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -639,6 +641,15 @@ function handleSave(taskData: TaskFormData) {
       height: 36px;
       min-height: var(--space-9);
     }
+  }
+
+  // Куда бросят карточку: мягкая подложка и пунктирный контур акцента.
+  &.is-drop-active {
+    border-radius: var(--radius-lg);
+    outline: 2px dashed var(--color-accent);
+    outline-offset: 2px;
+    background: color-mix(in srgb, var(--color-accent) 7%, transparent);
+    transition: background var(--transition-standard);
   }
 
   &.task-list--habits .tasks {
