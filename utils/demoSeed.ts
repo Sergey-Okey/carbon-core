@@ -7,6 +7,7 @@ import { useBranchesStore } from '~/stores/branches.store'
 import { useTagsStore } from '~/stores/tags.store'
 import { useTasksStore } from '~/stores/tasks.store'
 import { useUserStore } from '~/stores/user.store'
+import { useSettingsStore } from '~/stores/settings.store'
 import {
   DEMO_CLEARED_KEY,
   DEMO_SEED_KEY,
@@ -239,6 +240,82 @@ function buildDemoEdges(): Edge[] {
     animated: false,
     style: edgeStyle,
   }))
+}
+
+/**
+ * Вторая и третья доски демо: своя тема, свой цвет, свои задачи. Так видно,
+ * что доски не копия одной и той же — у каждой свои этапы и свой список дел.
+ */
+function buildExtraBoards(): Array<{
+  name: string
+  icon: string
+  markerColor: string
+  branches: Branch[]
+  edges: Edge[]
+}> {
+  const edgesFor = (branchId: string, ids: string[]): Edge[] =>
+    ids.map((id, index) => ({
+      id: `demo-extra-edge-${branchId}-${index}`,
+      source: branchId,
+      target: id,
+      sourceHandle: `source-right-${branchId}`,
+      targetHandle: `source-left-${id}`,
+      type: 'smoothstep',
+      pathOptions: { borderRadius: 20, offset: 40 },
+      animated: false,
+      style: edgeStyle,
+    }))
+
+  const bodyMilestones = [
+    { ...milestone('body-sleep', 'Сон 7.5 часа', 'active', at(1, 0), 'home', 'Режим и восстановление'), taskIds: ['demo-body-1'] },
+    { ...milestone('body-strength', 'Силовые', 'active', at(1, 2), 'dumbbell', 'Два блока в неделю'), taskIds: ['demo-body-2'] },
+    { ...milestone('body-food', 'Питание', 'pending', at(1, 4), 'award', 'Белок и ритм еды'), taskIds: ['demo-body-3'] },
+  ]
+  const bodyBranch: Branch = {
+    id: 'BODY',
+    displayName: 'Здоровье',
+    icon: 'heart',
+    description: 'Энергия: сон, сила и питание',
+    markerColor: '#57c785',
+    taskIds: [],
+    milestones: bodyMilestones,
+    order: 0,
+    position: { x: 40, y: 48 },
+  }
+
+  const finMilestones = [
+    { ...milestone('fin-cushion', 'Подушка', 'active', at(1, 0), 'home', 'Резерв на месяц'), taskIds: ['demo-fin-1'] },
+    { ...milestone('fin-budget', 'Бюджет', 'completed', at(1, 2), 'folder-kanban', 'Лимиты по категориям'), taskIds: ['demo-fin-2'] },
+    { ...milestone('fin-invest', 'Инвестиции', 'pending', at(1, 4), 'trending-up', 'Первый портфель'), taskIds: ['demo-fin-3'] },
+  ]
+  const finBranch: Branch = {
+    id: 'FIN',
+    displayName: 'Финансы',
+    icon: 'wallet-cards',
+    description: 'Запас, бюджет и первый портфель',
+    markerColor: '#e0b64f',
+    taskIds: [],
+    milestones: finMilestones,
+    order: 0,
+    position: { x: 40, y: 48 },
+  }
+
+  return [
+    {
+      name: 'Здоровье',
+      icon: 'heart',
+      markerColor: '#57c785',
+      branches: [bodyBranch],
+      edges: edgesFor('BODY', bodyMilestones.map((item) => item.id)),
+    },
+    {
+      name: 'Финансы',
+      icon: 'wallet-cards',
+      markerColor: '#e0b64f',
+      branches: [finBranch],
+      edges: edgesFor('FIN', finMilestones.map((item) => item.id)),
+    },
+  ]
 }
 
 // Дерево живёт в документе доски: `branches` и `edges` в сторе — только проекция
@@ -535,6 +612,49 @@ function buildDemoTasks(tagIds: {
       tagIds: [tagIds.health],
       createdAt: atHour(d(70), 9),
     },
+    // Задачи досок «Здоровье» и «Финансы»: у каждой доски свой список дел.
+    {
+      id: 'demo-body-1',
+      title: 'Ложиться до 23:00',
+      type: 'TASK_WEEK',
+      tagIds: [tagIds.health],
+      createdAt: atHour(d(2), 8),
+    },
+    {
+      id: 'demo-body-2',
+      title: 'Две силовые тренировки',
+      type: 'TASK_WEEK',
+      tagIds: [tagIds.health],
+      createdAt: atHour(d(2), 9),
+    },
+    {
+      id: 'demo-body-3',
+      title: 'Собрать план питания на неделю',
+      type: 'TASK_MONTH',
+      tagIds: [tagIds.health],
+      createdAt: atHour(d(6), 10),
+    },
+    {
+      id: 'demo-fin-1',
+      title: 'Отложить резерв на месяц',
+      type: 'TASK_MONTH',
+      tagIds: [tagIds.money],
+      createdAt: atHour(d(4), 11),
+    },
+    {
+      id: 'demo-fin-2',
+      title: 'Свести бюджет за неделю',
+      type: 'TASK_WEEK',
+      tagIds: [tagIds.money],
+      createdAt: atHour(d(1), 18),
+    },
+    {
+      id: 'demo-fin-3',
+      title: 'Открыть брокерский счёт',
+      type: 'TASK_YEAR',
+      tagIds: [tagIds.money],
+      createdAt: atHour(d(40), 12),
+    },
   ]
 
 
@@ -763,6 +883,32 @@ function applyDemoSeed() {
   })
   branchesStore.replaceEdges(buildDemoEdges())
   commitDemoGraph(branchesStore)
+
+  // Демо — не одна доска: у «Здоровья» и «Финансов» свой цвет, иконка и задачи.
+  for (const item of buildExtraBoards()) {
+    const board = branchesStore.addBoard({
+      name: item.name,
+      icon: item.icon,
+      markerColor: item.markerColor,
+    })
+    if (!board) continue
+    branchesStore.$patch({ branches: item.branches })
+    branchesStore.replaceEdges(item.edges)
+    commitDemoGraph(branchesStore)
+  }
+  if (branchesStore.boards.length > 1) {
+    // Первая доска — основная: даём ей имя, иконку и цвет, а не «Доска».
+    const first = branchesStore.boards[0]
+    branchesStore.updateBoard(first.id, {
+      name: 'Core of Life',
+      icon: 'target',
+      markerColor: '#d6d6d6',
+    })
+    branchesStore.setActiveBoard(first.id)
+  }
+
+  // Акцентный цвет демо: тот же токен, что меняет человек в настройках.
+  useSettingsStore().setAccentColor(demoAccent('Бирюзовый'))
 
   userStore.$patch({
     leaguePoints: 4820,
