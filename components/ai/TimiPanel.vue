@@ -286,7 +286,7 @@ watch(activeChatId, () => {
   --adaptive-icon-color: color-mix(in srgb, var(--base-accent) 90%, var(--accent-ink));
   --input-text-ink: lch(from var(--base-accent) calc((50 - l) * infinity) 0 0);
 
-  --card-rim: color-mix(in srgb, var(--base-accent) 100%, #000);
+  --card-rim: var(--base-accent);
   --card-rim-soft: color-mix(in srgb, var(--base-accent) 70%, transparent);
 
   --card-halo-blur: 28px;
@@ -321,10 +321,10 @@ watch(activeChatId, () => {
   transition: inset-block-end var(--duration-normal) var(--ease-emphasized), block-size var(--duration-normal) var(--ease-emphasized);
 
   // Панель не липнет к таббару: оставляем зазор и срезаем высоту на его величину.
+  // Мобилка: с видимым меню — 3px от него (их даёт сам хаб), со свёрнутым —
+  // вплотную к низу.
   @include mobile {
-    margin-block-end: var(--space-3);
-    block-size: calc(40dvh - var(--space-3));
-    min-block-size: calc(190px - var(--space-3));
+    margin-block-end: 0;
   }
 
   &.is-menu-hidden {

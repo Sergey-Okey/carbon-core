@@ -157,7 +157,7 @@ export default defineEventHandler(async (event) => {
 
   let raw: string
   try {
-    raw = await requestChatCompletion(activeConfig, messages)
+    raw = await requestChatCompletion(activeConfig, messages, planRequest ? 4000 : 1600)
   } catch (error) {
     // AiProviderError — обычный Error: h3 не превратит его в HTTP-статус сам.
     const statusCode =

@@ -22,6 +22,7 @@ export interface ChatMessage {
 export async function requestChatCompletion(
   config: AiConfig,
   messages: ChatMessage[],
+  maxTokens = 1600,
 ): Promise<string> {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), config.timeoutMs)
@@ -38,7 +39,7 @@ export async function requestChatCompletion(
         messages,
         temperature: 0.4,
         // План с десятками этапов не влезает в 1200 токенов.
-        max_tokens: 4000,
+        max_tokens: maxTokens,
         // Модели без поддержки response_format просто проигнорируют поле,
         // а парсер ниже всё равно достаёт JSON из текста.
         response_format: { type: 'json_object' },
