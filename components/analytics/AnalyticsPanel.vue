@@ -954,4 +954,18 @@ function onTileDragEnd() {
     gap: var(--panel-gap);
   }
 }
+
+// ── Мобилка: категории и добавление не нужны — лента виджетов идёт сразу.
+@include mobile {
+  .analytics__filters,
+  .analytics__add,
+  .analytics__menu {
+    display: none;
+  }
+
+  .analytics__toolbar {
+    display: none;
+  }
+}
+
 </style>
