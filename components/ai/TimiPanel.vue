@@ -1,7 +1,7 @@
 <template>
   <!-- Из шапки панель телепортируется в body: иначе backdrop-filter хаба
   делает fixed относительным хабу и панель уезжает в его координаты. -->
-  <Teleport to="body" :disabled="!isHeaderAnchored">
+  <Teleport to="body" :disabled="!isHeaderAnchored && !isMobile">
   <div
     class="timi-panel"
     :class="{
@@ -133,6 +133,7 @@ const hasChoices = computed(() => pendingOptions.value.length > 0)
 // На страницах, кроме доски, панель открывают из шапки: встаёт под кнопкой справа.
 const route = useRoute()
 const isHeaderAnchored = computed(() => route.path !== '/')
+const { isMobile } = useMobileLayout()
 
 function choose(option: string) {
   draft.value = ''
@@ -325,10 +326,26 @@ watch(activeChatId, () => {
   // вплотную к низу. Высота — по контенту: без пустого поля между кнопками
   // и вводом.
   @include mobile {
+    position: fixed;
+    inset-inline: 0;
+    // Отступ считаем от меню и учитываем safe-area iPhone: сама панель
+    // подстраивается, меню не трогаем.
+    inset-block-end: calc(
+      var(--board-tabbar-height) + var(--space-1) - 1px +
+        env(safe-area-inset-bottom, 0px)
+    );
+    z-index: var(--z-dropdown);
+    inline-size: min(100%, 720px);
+    margin-inline: auto;
     margin-block-end: 0;
     block-size: auto;
     min-block-size: 0;
     max-block-size: none;
+
+    // Меню спрятано — панель прижата к низу, но safe-area оставляем.
+    &.is-menu-hidden {
+      inset-block-end: env(safe-area-inset-bottom, 0px);
+    }
 
     .timi-panel__body {
       flex: 0 0 auto;
