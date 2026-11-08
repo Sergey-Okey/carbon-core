@@ -131,10 +131,16 @@ const emit = defineEmits<{
   }
 }
 
+// Расстановка как в секции «Три слота и архив» на онбординге: четыре равные
+// колонки по горизонтам, на планшете — две, на телефоне — одна.
 .task-section-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
-  gap: var(--panel-gap);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-5);
+
+  @include tablet {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 
   @include mobile {
     grid-template-columns: 1fr;
