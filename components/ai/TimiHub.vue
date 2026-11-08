@@ -81,7 +81,14 @@
         :message="message"
       />
 
-      <div v-if="status === 'typing'" class="timi-hub__typing" aria-hidden="true">
+      <div
+        v-if="status === 'typing'"
+        class="timi-hub__typing"
+        :aria-hidden="buildingPlan ? undefined : 'true'"
+      >
+        <span v-if="buildingPlan" class="timi-hub__typing-note" role="status">
+          Строю план: ищу подходы и собираю шаги
+        </span>
         <span class="timi-hub__dot" />
         <span class="timi-hub__dot" />
         <span class="timi-hub__dot" />
@@ -98,7 +105,7 @@ import { X } from 'lucide-vue-next'
 import { TIMI_DAY_PHRASES, timiDisciplineRedMix, timiPhraseOfDay } from '~/composables/useTimi'
 import type { TimiChat } from '~/composables/useTimi'
 
-const { chats, activeChatId, messages, status, switchChat, deleteChat, loadHistory } = useTimi()
+const { chats, activeChatId, messages, status, switchChat, deleteChat, loadHistory, buildingPlan } = useTimi()
 // Teleport включается только на десктопе: на телефоне хаб обязан остаться
 // в потоке секции «Доска» (тикет 0020).
 const { isMobile } = useMobileLayout()
@@ -617,12 +624,20 @@ watch(
 
 .timi-hub__typing {
   display: inline-flex;
+  align-items: center;
   align-self: flex-start;
   gap: var(--space-1);
   padding-block: var(--space-2);
   padding-inline: var(--space-3);
   border-radius: var(--radius-md);
   background: var(--glass-surface);
+}
+
+// Долгий план: подпись вместо молчаливых точек.
+.timi-hub__typing-note {
+  @include meta-text;
+  margin-inline-end: var(--space-1);
+  color: var(--timi-ink-dim, var(--color-text-muted));
 }
 
 .timi-hub__dot {

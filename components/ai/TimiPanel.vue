@@ -108,7 +108,7 @@
 import { AlertCircle, ArrowUp, Eraser, Plus } from 'lucide-vue-next'
 import { TIMI_ERROR_TOPIC } from '~/composables/useTimi'
 
-const { send, clear, newChat, messages, status, activeChatId, pendingOptions, askOption } = useTimi()
+const { send, clear, newChat, messages, status, activeChatId, pendingOptions, askOption, buildingPlan } = useTimi()
 const uiStore = useUIStore()
 
 const draft = ref('')
@@ -214,6 +214,7 @@ const hasTopic = computed(() => Boolean(firstUserMessage.value))
 
 const topic = computed(() => {
   if (status.value === 'error') return TIMI_ERROR_TOPIC
+  if (buildingPlan.value) return 'Строю план…'
   return firstUserMessage.value?.text ?? ''
 })
 

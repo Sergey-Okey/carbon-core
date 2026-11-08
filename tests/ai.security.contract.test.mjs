@@ -77,6 +77,19 @@ test('agent errors speak in ten rotating human lines', () => {
   assert.match(composable, /if \(index === lastErrorPick\) index = \(index \+ 1\) % TIMI_ERROR_LINES\.length/)
 })
 
+test('long plans show a building indicator instead of silence', () => {
+  const hub = read('components/ai/TimiHub.vue')
+  const panel = read('components/ai/TimiPanel.vue')
+  const composable = read('composables/useTimi.ts')
+
+  assert.match(hub, /Строю план: ищу подходы и собираю шаги/)
+  assert.match(hub, /v-if="buildingPlan"/)
+  assert.match(panel, /Строю план…/)
+  assert.match(composable, /const buildingPlan = ref\(false\)/)
+  assert.match(composable, /PLAN_REQUEST_RE/)
+  assert.match(composable, /buildingPlan: computed/)
+})
+
 test('every protocol action has a client handler', async () => {
   const jiti = createJiti(import.meta.url)
   const { TIMI_ACTION_KINDS } = await jiti.import('../server/utils/aiProtocol.ts')

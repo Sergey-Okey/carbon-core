@@ -84,6 +84,12 @@ const status = ref<TimiStatus>('idle')
 // ленте. Сбрасываются выбором, отправкой текста, новым/переключённым чатом.
 const pendingChoices = ref<{ chatId: string; messageId: string; options: string[] } | null>(null)
 
+// Долгий план: пока модель ищет и строит, человек должен видеть, что работа
+// идёт, а не пустой экран. Флаг снимается вместе с ответом.
+const buildingPlan = ref(false)
+
+const PLAN_REQUEST_RE = /(план|планир|стратег|дорожн|roadmap|как достич|как добить|цел[ьи])/i
+
 const activeChat = computed(
   () => chats.value.find((chat) => chat.id === activeChatId.value) ?? chats.value[0],
 )
@@ -146,6 +152,7 @@ function bindOwner(owner: string) {
   chats.value = [{ id: 'chat-1', messages: [] }]
   chatSeq = 2
   activeChatId.value = 'chat-1'
+  buildingPlan.value = false
   status.value = 'idle'
 }
 
@@ -372,6 +379,8 @@ export function useTimi() {
 
     pushMessage('user', trimmed)
     status.value = 'typing'
+    // План строится до минуты: показываем это в ленте и панели.
+    buildingPlan.value = PLAN_REQUEST_RE.test(trimmed)
 
     try {
       const response = await $fetch<{
@@ -397,6 +406,7 @@ export function useTimi() {
       // в тот чат, из которого отправляли.
       const target = chats.value.find((chat) => chat.id === chatId)
       if (!target) {
+        buildingPlan.value = false
         status.value = 'idle'
         return
       }
@@ -429,6 +439,7 @@ export function useTimi() {
         memory.value = response.memory.slice(0, MEMORY_LIMIT)
         persistMemory()
       }
+      buildingPlan.value = false
       status.value = 'idle'
     } catch (error) {
       pushMessage('agent', errorText(error))
@@ -444,6 +455,7 @@ export function useTimi() {
   function clear() {
     setActiveMessages([])
     pendingChoices.value = null
+    buildingPlan.value = false
     status.value = 'idle'
   }
 
@@ -451,6 +463,7 @@ export function useTimi() {
     const chat: TimiChat = { id: `chat-${chatSeq++}`, messages: [] }
     chats.value = [...chats.value, chat]
     activeChatId.value = chat.id
+    buildingPlan.value = false
     status.value = 'idle'
   }
 
@@ -458,6 +471,7 @@ export function useTimi() {
     if (id === activeChatId.value) return
     if (!chats.value.some((chat) => chat.id === id)) return
     activeChatId.value = id
+    buildingPlan.value = false
     status.value = 'idle'
     pendingChoices.value = null
     const chat = chats.value.find((item) => item.id === id)
@@ -484,6 +498,7 @@ export function useTimi() {
       chats.value = [fresh]
       activeChatId.value = fresh.id
     }
+    buildingPlan.value = false
     status.value = 'idle'
   }
 
@@ -536,6 +551,7 @@ export function useTimi() {
     messages,
     status: computed(() => status.value),
     memory: computed(() => memory.value),
+    buildingPlan: computed(() => buildingPlan.value),
     pendingOptions: computed(() =>
       pendingChoices.value && pendingChoices.value.chatId === activeChatId.value
         ? pendingChoices.value.options
