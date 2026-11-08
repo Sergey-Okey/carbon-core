@@ -11,10 +11,6 @@
     <!-- Уточняющий вопрос: варианты живут в панели ввода, а не в ленте -->
     <p v-if="message.question" class="timi-message__question">{{ message.question }}</p>
 
-    <!-- Что агент уже сделал в рабочем пространстве -->
-    <p v-if="message.actions?.length" class="timi-message__actions">
-      {{ message.actions.join(' · ') }}
-    </p>
 
     <!-- Источник: агент проверил данные в интернете -->
     <p v-if="message.searched" class="timi-message__search">

@@ -92,6 +92,22 @@ test('plans may contain 60 actions and archive far steps', () => {
   assert.equal(reply.actions.at(-1).payload.archived, true)
 })
 
+test('technical labels are stripped from the message', () => {
+  const reply = normalizeReply(
+    JSON.stringify({
+      message: 'Сегодня задачи: «Дописать виджет» (TASK_DAY) и «Ложиться до 23:00» (TASK_WEEK).',
+      question: null,
+      options: [],
+      actions: [],
+      memory: [],
+    }),
+  )
+  assert.ok(reply)
+  assert.doesNotMatch(reply.message, /TASK_/)
+  assert.match(reply.message, /Дописать виджет/)
+  assert.match(reply.message, /Ложиться до 23:00/)
+})
+
 test('agent protocol parses fenced json and rejects garbage', () => {
   const fenced = normalizeReply(
     '```json\n{"message":"Готово","question":null,"options":[],"actions":[],"memory":[]}\n```',

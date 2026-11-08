@@ -81,6 +81,13 @@
       </div>
     </Transition>
 
+    <!-- Что агент уже сделал — в панели, а не в ленте. -->
+    <div v-if="appliedActions.length" class="timi-panel__applied" aria-live="polite">
+      <span v-for="item in appliedActions" :key="item" class="timi-panel__applied-item">
+        ✓ {{ item }}
+      </span>
+    </div>
+
     <!-- Тело — поле ввода; отправка прижата к его нижней кромке -->
     <!-- eslint-disable-next-line vuejs-accessibility/click-events-have-key-events, vuejs-accessibility/no-static-element-interactions -->
     <div class="timi-panel__body" @click="focusField">
@@ -113,7 +120,7 @@
 import { AlertCircle, ArrowUp, Eraser, Plus } from 'lucide-vue-next'
 import { TIMI_ERROR_TOPIC } from '~/composables/useTimi'
 
-const { send, clear, newChat, messages, status, activeChatId, pendingOptions, askOption, buildingPlan } = useTimi()
+const { send, clear, newChat, messages, status, activeChatId, pendingOptions, askOption, buildingPlan, appliedActions } = useTimi()
 const uiStore = useUIStore()
 
 const draft = ref('')
@@ -643,6 +650,18 @@ watch(activeChatId, () => {
   line-height: 1.2;
   @include text-ellipsis;
   color: var(--input-text-ink);
+}
+
+.timi-panel__applied {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  padding-inline: var(--space-1);
+}
+
+.timi-panel__applied-item {
+  @include meta-text;
+  color: color-mix(in srgb, var(--color-success) 85%, var(--color-text-primary));
 }
 
 .timi-panel__body {

@@ -161,6 +161,13 @@ watch(isCollapsed, (value) => {
 .tasks-toolbar {
   @include collapse-panel(var(--space-4));
 
+  // Без фоновой области: фильтры живут прямо на полотне.
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+
   @include mobile {
     --nest-pad: var(--space-3);
     padding: var(--nest-pad);

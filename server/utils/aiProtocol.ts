@@ -56,6 +56,20 @@ export function looksLikeSecret(value: string): boolean {
   return SECRET_PATTERN.test(value)
 }
 
+/**
+ * Модель иногда сыплет техническими пометками: «(TASK_DAY)», «HABIT», куски
+ * JSON. Человеку это не нужно — оставляем только текст.
+ */
+export function humanizeText(value: string): string {
+  return value
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/\s*\((?:TASK_[A-Z]+|HABIT|[A-Z]{2,}_[A-Z]+)\)/g, '')
+    .replace(/\b(?:TASK_DAY|TASK_WEEK|TASK_MONTH|TASK_YEAR|HABIT)\b/g, '')
+    .replace(/\s{2,}/g, ' ')
+    .replace(/\s+([,.!?;:])/g, '$1')
+    .trim()
+}
+
 function str(value: unknown, max: number): string {
   if (typeof value !== 'string') return ''
   return value.trim().slice(0, max)
@@ -197,7 +211,7 @@ export function normalizeReply(raw: string): TimiReply | null {
   if (!parsed || typeof parsed !== 'object') return null
 
   const source = parsed as Record<string, unknown>
-  const message = str(source.message, LIMITS.message)
+  const message = humanizeText(str(source.message, LIMITS.message))
   if (!message) return null
 
   const question = str(source.question, LIMITS.question) || null

@@ -87,6 +87,8 @@ const pendingChoices = ref<{ chatId: string; messageId: string; options: string[
 // Долгий план: пока модель ищет и строит, человек должен видеть, что работа
 // идёт, а не пустой экран. Флаг снимается вместе с ответом.
 const buildingPlan = ref(false)
+// Применённые действия показываем в панели, а не текстом в ленте.
+const appliedActions = ref<string[]>([])
 
 const PLAN_REQUEST_RE = /(план|планир|стратег|дорожн|roadmap|как достич|как добить|цел[ьи])/i
 
@@ -412,6 +414,7 @@ export function useTimi() {
       }
       if (response.persisted && response.chatId) target.serverId = response.chatId
       const applied = applyActions(response.reply?.actions)
+      appliedActions.value = applied
       const messageId = `timi-${nextId++}`
       target.messages = [
         ...target.messages,
@@ -552,6 +555,7 @@ export function useTimi() {
     status: computed(() => status.value),
     memory: computed(() => memory.value),
     buildingPlan: computed(() => buildingPlan.value),
+    appliedActions: computed(() => appliedActions.value),
     pendingOptions: computed(() =>
       pendingChoices.value && pendingChoices.value.chatId === activeChatId.value
         ? pendingChoices.value.options
