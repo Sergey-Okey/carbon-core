@@ -31,7 +31,7 @@ export const DEMO_COLLABORATORS = [
 
 const DEMO_BRANCH_IDS = ['COF'] as const
 // Версия демо-данных: меняется вместе с сидом, чтобы старые демо обновлялись.
-const DEMO_SEED_VERSION = '3'
+const DEMO_SEED_VERSION = '4'
 const COL = 340
 const ROW = 156
 
@@ -860,6 +860,24 @@ function toTask(
   }
 }
 
+/**
+ * Правило трёх действует и на демо-сид: активных задач каждого типа не больше
+ * трёх, остальные уходят в архив. Иначе демо-данные обходили бы лимит, который
+ * стор держит для обычного создания задач.
+ */
+function enforceRuleOfThree(tasks: Task[]): Task[] {
+  const activeByType = new Map<string, number>()
+  return tasks.map((task) => {
+    if (task.type === 'HABIT' || task.archivedAt) return task
+    const used = activeByType.get(task.type) ?? 0
+    if (used >= 3) {
+      return { ...task, archivedAt: Date.now() - 24 * 60 * 60 * 1000 }
+    }
+    activeByType.set(task.type, used + 1)
+    return task
+  })
+}
+
 async function waitStoreHydration() {
   const stores = [useTasksStore(), useBranchesStore(), useTagsStore(), useUserStore()]
   await Promise.all(
@@ -895,7 +913,9 @@ function applyDemoSeed() {
     [focus, health, work, learn, money].map((tag) => [tag.id, tag])
   )
 
-  const seededTasks = buildDemoTasks(tagIds).map((item) => toTask(item, tagsById))
+  const seededTasks = enforceRuleOfThree(
+    buildDemoTasks(tagIds).map((item) => toTask(item, tagsById))
+  )
   const history = buildActivityHistory()
   const completedCount = history.reduce((sum, day) => sum + day.count, 0)
   const completionLog = buildCompletionLogFromHistory(
