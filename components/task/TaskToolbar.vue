@@ -201,8 +201,25 @@ watch(isCollapsed, (value) => {
   min-width: 0;
 }
 
+// Кнопка сворачивания — та же, что на мобиле: «Поиск и фильтры» с итогом.
 .toolbar-toggle {
-  display: flex;
+  @include collapse-toggle;
+}
+
+.toolbar-toggle__copy {
+  @include collapse-toggle-copy;
+}
+
+.tasks-toolbar.collapsed .toolbar-toggle__copy {
+  gap: 0;
+}
+
+.toolbar-toggle__summary {
+  @include collapse-toggle-summary;
+}
+
+.toolbar-toggle__icon {
+  @include collapse-toggle-icon;
 }
 
 label,
