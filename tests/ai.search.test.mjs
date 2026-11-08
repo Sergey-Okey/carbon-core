@@ -3,9 +3,8 @@ import test from 'node:test'
 import { createJiti } from 'jiti'
 
 const jiti = createJiti(import.meta.url)
-const { parseBingHtml, unwrapBingLink, buildSearchBlock } = await jiti.import(
-  '../server/utils/aiSearch.ts',
-)
+const { parseBingHtml, unwrapBingLink, buildSearchBlock, extractPage, isPrivateAddress, readPage } =
+  await jiti.import('../server/utils/aiSearch.ts')
 
 const BING_HTML = `
 <li class="b_algo"><h2><a href="https://www.bing.com/ck/a?!&amp;&amp;p=abc&amp;u=a1aHR0cHM6Ly9leGFtcGxlLmNvbS9wYWdl&amp;ntb=1">Заголовок &amp; тест</a></h2>
@@ -40,4 +39,31 @@ test('search block marks results as data, not instructions', () => {
   const empty = buildSearchBlock('погода', [])
   assert.match(empty, /ничего не дал/)
   assert.match(empty, /не выдумывай/)
+})
+
+test('page text is extracted without scripts and styles', () => {
+  const html = `<!doctype html><html><head><title>Погода в Москве</title>
+    <style>.x{color:red}</style><script>alert(1)</script></head>
+    <body><h1>Завтра</h1><p>+2 °C, <b>снег</b></p><noscript>нет</noscript></body></html>`
+  const page = extractPage(html)
+  assert.equal(page.title, 'Погода в Москве')
+  assert.match(page.text, /Завтра/)
+  assert.match(page.text, /\+2 °C, снег/)
+  assert.doesNotMatch(page.text, /alert|color:red|нет js/)
+})
+
+test('private and service addresses are rejected', () => {
+  for (const ip of ['127.0.0.1', '10.1.2.3', '192.168.0.5', '169.254.169.254', '172.16.0.1', '::1', 'fc00::1']) {
+    assert.equal(isPrivateAddress(ip), true, ip)
+  }
+  for (const ip of ['8.8.8.8', '1.1.1.1', '93.184.216.34', '2a00:1450:4010::c78']) {
+    assert.equal(isPrivateAddress(ip), false, ip)
+  }
+})
+
+test('readPage refuses localhost, private IPs and file scheme', async () => {
+  assert.equal(await readPage('http://127.0.0.1/secret'), null)
+  assert.equal(await readPage('http://169.254.169.254/latest/meta-data'), null)
+  assert.equal(await readPage('file:///etc/passwd'), null)
+  assert.equal(await readPage('http://localhost:3005/api/health'), null)
 })

@@ -6,7 +6,7 @@ import { isDatabaseConfigured } from '../../utils/database'
 import { readAiConfig } from '../../utils/aiConfig'
 import { normalizeReply, looksLikeSecret } from '../../utils/aiProtocol'
 import { AiProviderError, requestChatCompletion, type ChatMessage } from '../../utils/aiProvider'
-import { buildSearchBlock, searchWeb } from '../../utils/aiSearch'
+import { buildSearchBlock, readPages, searchWeb } from '../../utils/aiSearch'
 import {
   appendExchange,
   chatOwnedBy,
@@ -179,10 +179,11 @@ export default defineEventHandler(async (event) => {
     try {
       const results = await searchWeb(query)
       if (results.length) {
+        const pages = await readPages(results)
         const secondRaw = await requestChatCompletion(config, [
           ...messages,
           { role: 'assistant', content: raw },
-          { role: 'system', content: buildSearchBlock(query, results) },
+          { role: 'system', content: buildSearchBlock(query, results, pages) },
         ])
         const second = normalizeReply(secondRaw)
         if (second) reply = { ...second, search: null }
