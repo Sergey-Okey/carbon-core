@@ -32,6 +32,50 @@ test('agent protocol keeps only known actions and drops secrets', () => {
   assert.deepEqual(reply.options, ['сегодня', 'завтра', 'на неделе'])
 })
 
+test('deleteTask without id is dropped, with id survives', () => {
+  const byTitle = normalizeReply(
+    JSON.stringify({
+      message: 'Удаляю доску',
+      question: null,
+      options: [],
+      actions: [{ kind: 'deleteTask', payload: { title: 'Продукт' } }],
+      memory: [],
+    }),
+  )
+  assert.ok(byTitle)
+  assert.equal(byTitle.actions.length, 0, 'удаление по названию не проходит')
+
+  const byId = normalizeReply(
+    JSON.stringify({
+      message: 'Удаляю задачу',
+      question: null,
+      options: [],
+      actions: [{ kind: 'deleteTask', payload: { id: 't1', title: 'игнорируется' } }],
+      memory: [],
+    }),
+  )
+  assert.ok(byId)
+  assert.deepEqual(byId.actions, [{ kind: 'deleteTask', payload: { id: 't1' } }])
+
+  // «Удали все» не должно снести пачку: за ответ проходит одно удаление.
+  const many = normalizeReply(
+    JSON.stringify({
+      message: 'Удаляю всё',
+      question: null,
+      options: [],
+      actions: [
+        { kind: 'deleteTask', payload: { id: 't1' } },
+        { kind: 'deleteTask', payload: { id: 't2' } },
+        { kind: 'deleteTask', payload: { id: 't3' } },
+      ],
+      memory: [],
+    }),
+  )
+  assert.ok(many)
+  assert.equal(many.actions.length, 1)
+  assert.equal(many.actions[0].payload.id, 't1')
+})
+
 test('agent protocol parses fenced json and rejects garbage', () => {
   const fenced = normalizeReply(
     '```json\n{"message":"Готово","question":null,"options":[],"actions":[],"memory":[]}\n```',

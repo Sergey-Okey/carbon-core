@@ -149,11 +149,11 @@ function normalizeAction(raw: unknown): TimiAction | null {
       break
     }
     case 'deleteTask': {
+      // Удаление — только по id из рабочего пространства. Название угадывать
+      // нельзя: «удали доску Продукт» иначе снесло бы задачу с тем же именем.
       const id = str(payload.id, 80)
-      const byTitle = str(payload.title, 160)
-      if (!id && !byTitle) return null
-      if (id) clean.id = id
-      if (byTitle) clean.title = byTitle
+      if (!id) return null
+      clean.id = id
       break
     }
   }
@@ -200,10 +200,17 @@ export function normalizeReply(raw: string): TimiReply | null {
   const question = str(source.question, LIMITS.question) || null
   const options = question ? strArray(source.options, LIMITS.options, LIMITS.option) : []
   const actions: TimiAction[] = []
+  let deletes = 0
   if (Array.isArray(source.actions)) {
     for (const item of source.actions) {
       const action = normalizeAction(item)
-      if (action) actions.push(action)
+      if (!action) continue
+      // Одно удаление за ответ: «удали все» не должно сносить пачку задач.
+      if (action.kind === 'deleteTask') {
+        if (deletes >= 1) continue
+        deletes += 1
+      }
+      actions.push(action)
       if (actions.length >= LIMITS.actions) break
     }
   }

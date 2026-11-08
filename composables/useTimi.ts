@@ -266,11 +266,10 @@ function applyActions(actions: TimiAction[] | undefined): string[] {
         break
       }
       case 'deleteTask': {
+        // Только по id: название могло совпасть с доской или другой задачей.
         const id = str(payload.id)
-        const title = str(payload.title).toLowerCase()
-        const task = id
-          ? tasks.tasks.find((item) => item.id === id)
-          : tasks.tasks.find((item) => item.title.toLowerCase() === title)
+        if (!id) break
+        const task = tasks.tasks.find((item) => item.id === id)
         if (!task) break
         tasks.deleteTask(task.id)
         applied.push(`Удалил «${task.title}»`)
