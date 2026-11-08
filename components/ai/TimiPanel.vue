@@ -687,14 +687,15 @@ watch(activeChatId, () => {
   min-inline-size: 0;
   min-block-size: var(--touch-target);
   max-block-size: calc(var(--touch-target) * 3.5);
-  padding-block: 0;
+  // Многострочный текст идёт ровными строками: отступы, а не line-height 44px.
+  padding-block: var(--space-2);
   padding-inline: var(--space-2) 0;
   border: none;
   background: transparent;
   color: var(--input-text-ink);
   font: inherit;
   font-size: var(--text-md);
-  line-height: var(--touch-target);
+  line-height: var(--leading-normal);
   resize: none;
   overflow-y: auto;
   overflow-wrap: break-word;

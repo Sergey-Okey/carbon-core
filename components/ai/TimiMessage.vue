@@ -9,7 +9,7 @@
     <p v-if="message.text" class="timi-message__bubble">{{ message.text }}</p>
 
     <!-- Уточняющий вопрос: варианты живут в панели ввода, а не в ленте -->
-    <p v-if="message.question" class="timi-message__question">{{ message.question }}</p>
+    <p v-if="showQuestion" class="timi-message__question">{{ message.question }}</p>
 
 
     <!-- Источник: агент проверил данные в интернете -->
@@ -22,9 +22,17 @@
 <script setup lang="ts">
 import type { TimiMessage as TimiMessageModel } from '~/composables/useTimi'
 
-defineProps<{
+const props = defineProps<{
   message: TimiMessageModel
 }>()
+
+/** Вопрос не повторяем, если модель уже задала его в тексте ответа. */
+const showQuestion = computed(() => {
+  const question = (props.message.question || '').trim()
+  if (!question) return false
+  const text = (props.message.text || '').toLowerCase().replace(/\s+/g, ' ')
+  return !text.includes(question.toLowerCase().replace(/\s+/g, ' '))
+})
 </script>
 
 <style scoped lang="scss">
