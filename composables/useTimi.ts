@@ -215,15 +215,21 @@ function applyActions(actions: TimiAction[] | undefined): string[] {
         const title = str(payload.title)
         if (!title) break
         const type = (str(payload.type) || 'TASK_DAY') as TaskType
+        // Правило трёх: если активные слоты заняты — задача уходит в архив,
+        // а не теряется. Явный archived от модели тоже уважаем.
+        const archived = payload.archived === true || !tasks.canAddTask(type)
         const created = tasks.addTask({
           title,
           type,
           tagIds: [],
           targetDate: str(payload.dueDate) || undefined,
+          archivedAt: archived ? Date.now() : undefined,
         })
-        // Лимит активных задач на период — не молчим, а говорим честно.
-        if (created) applied.push(`Добавил задачу «${created.title}»`)
-        else applied.push(`Не добавил «${title}»: лимит задач на период`)
+        if (created) {
+          applied.push(
+            archived ? `Добавил в архив «${created.title}»` : `Добавил задачу «${created.title}»`,
+          )
+        } else applied.push(`Не добавил «${title}»: лимит задач на период`)
         break
       }
       case 'completeTask': {

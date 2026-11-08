@@ -3,7 +3,7 @@ import test from 'node:test'
 import { createJiti } from 'jiti'
 
 const jiti = createJiti(import.meta.url)
-const { parseBingHtml, unwrapBingLink, buildSearchBlock, extractPage, isPrivateAddress, readPage } =
+const { parseBingHtml, unwrapBingLink, buildSearchBlock, extractPage, isPrivateAddress, readPage, parseDdgHtml, unwrapDdgLink } =
   await jiti.import('../server/utils/aiSearch.ts')
 
 const BING_HTML = `
@@ -13,6 +13,21 @@ const BING_HTML = `
 <p class="b_lineclamp2">Второй сниппет</p></li>
 <li class="b_algo"><h2><a href="javascript:alert(1)">Плохая ссылка</a></h2></li>
 `
+
+test('duckduckgo results are parsed and redirect links unwrapped', () => {
+  const html = `
+    <a rel="nofollow" class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.com%2Fpage&amp;rut=x">Заголовок <b>жирный</b></a>
+    <a class="result__snippet" href="#">Сниппет &amp; текст</a>
+    <a class="result__a" href="https://direct.example.org/post">Прямая ссылка</a>
+  `
+  const results = parseDdgHtml(html)
+  assert.equal(results.length, 2)
+  assert.equal(results[0].url, 'https://example.com/page')
+  assert.equal(results[0].title, 'Заголовок жирный')
+  assert.match(results[0].snippet, /Сниппет & текст/)
+  assert.equal(results[1].url, 'https://direct.example.org/post')
+  assert.equal(unwrapDdgLink('https://example.com/keep'), 'https://example.com/keep')
+})
 
 test('bing results are parsed, unwrapped and sanitized', () => {
   const results = parseBingHtml(BING_HTML)

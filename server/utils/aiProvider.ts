@@ -37,7 +37,8 @@ export async function requestChatCompletion(
         model: config.model,
         messages,
         temperature: 0.4,
-        max_tokens: 1200,
+        // План с десятками этапов не влезает в 1200 токенов.
+        max_tokens: 4000,
         // Модели без поддержки response_format просто проигнорируют поле,
         // а парсер ниже всё равно достаёт JSON из текста.
         response_format: { type: 'json_object' },

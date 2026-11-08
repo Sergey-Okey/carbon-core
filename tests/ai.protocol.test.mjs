@@ -76,6 +76,22 @@ test('deleteTask without id is dropped, with id survives', () => {
   assert.equal(many.actions[0].payload.id, 't1')
 })
 
+test('plans may contain 60 actions and archive far steps', () => {
+  const actions = Array.from({ length: 60 }, (_, index) => ({
+    kind: 'createTask',
+    payload: { title: `Шаг ${index + 1}`, type: 'TASK_MONTH', archived: index >= 3 },
+  }))
+  const reply = normalizeReply(
+    JSON.stringify({ message: 'План', question: null, options: [], actions, memory: [] }),
+  )
+  assert.ok(reply)
+  assert.equal(reply.actions.length, 60, 'план не обрезается на 20 действиях')
+  assert.equal(reply.actions[0].payload.archived, undefined)
+  assert.equal(reply.actions[2].payload.archived, undefined)
+  assert.equal(reply.actions[3].payload.archived, true)
+  assert.equal(reply.actions.at(-1).payload.archived, true)
+})
+
 test('agent protocol parses fenced json and rejects garbage', () => {
   const fenced = normalizeReply(
     '```json\n{"message":"Готово","question":null,"options":[],"actions":[],"memory":[]}\n```',

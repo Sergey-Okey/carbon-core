@@ -121,6 +121,14 @@ export default defineEventHandler(async (event) => {
   const history = parseHistory(body?.history)
   const localMemory = parseLocalMemory(body?.localMemory)
 
+  // Планы на годы требуют более сильной модели: если она задана отдельно,
+  // переключаемся только на запросы про план/цель.
+  const planRequest = /(план|планир|стратег|дорожн|roadmap|как достич|как добить|цел[ьи])/i.test(
+    userText,
+  )
+  const planModel = (process.env.AI_MODEL_PLAN || '').trim()
+  const activeConfig = planRequest && planModel ? { ...config, model: planModel } : config
+
   const persistent = Boolean(session) && isDatabaseConfigured()
   let savedMemory: string[] = []
   let serverChatId: string | null = null
@@ -149,7 +157,7 @@ export default defineEventHandler(async (event) => {
 
   let raw: string
   try {
-    raw = await requestChatCompletion(config, messages)
+    raw = await requestChatCompletion(activeConfig, messages)
   } catch (error) {
     // AiProviderError — обычный Error: h3 не превратит его в HTTP-статус сам.
     const statusCode =
@@ -180,17 +188,61 @@ export default defineEventHandler(async (event) => {
       const results = await searchWeb(query)
       if (results.length) {
         const pages = await readPages(results)
-        const secondRaw = await requestChatCompletion(config, [
+        const secondRaw = await requestChatCompletion(activeConfig, [
           ...messages,
           { role: 'assistant', content: raw },
           { role: 'system', content: buildSearchBlock(query, results, pages) },
         ])
         const second = normalizeReply(secondRaw)
-        if (second) reply = { ...second, search: null }
+        if (second) {
+          // Второй проход иногда отвечает текстом без действий — тогда
+          // сохраняем план из первого ответа, а не теряем его.
+          reply = {
+            ...second,
+            actions: second.actions.length ? second.actions : reply.actions,
+            question: second.question || reply.question,
+            options: second.options.length ? second.options : reply.options,
+            search: null,
+          }
+        }
         searched = query
       }
     } catch {
       // Поиск — вспомогательный: без него отвечаем тем, что уже есть.
+    }
+  }
+
+  // План из одного ответа редко дотягивает до полусотни шагов: если модель уже
+  // дала десяток, просим продолжение и склеиваем без повторов.
+  if (planRequest && reply.actions.length >= 12 && reply.actions.length < 60) {
+    try {
+      const existing = reply.actions
+        .map((action) => String(action.payload.title || ''))
+        .filter(Boolean)
+        .slice(0, 60)
+        .join('; ')
+      const extraRaw = await requestChatCompletion(activeConfig, [
+        ...messages,
+        { role: 'assistant', content: raw },
+        {
+          role: 'system',
+          content: `Продолжи этот план. Уже добавлено: ${existing}. Добавь ещё 30 новых шагов (этапы и задачи), не повторяя эти названия. Верни тот же JSON: message — "Продолжаю план.", question — null, actions — только новые шаги.`,
+        },
+      ])
+      const extra = normalizeReply(extraRaw)
+      if (extra?.actions.length) {
+        const seen = new Set(
+          reply.actions.map(
+            (action) => `${action.kind}:${String(action.payload.title || '').toLowerCase()}`,
+          ),
+        )
+        const fresh = extra.actions.filter(
+          (action) => !seen.has(`${action.kind}:${String(action.payload.title || '').toLowerCase()}`),
+        )
+        reply = { ...reply, actions: [...reply.actions, ...fresh].slice(0, 60) }
+      }
+    } catch {
+      // Добор не критичен: отдаём тот план, что есть.
     }
   }
 

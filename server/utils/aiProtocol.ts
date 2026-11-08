@@ -39,7 +39,8 @@ const LIMITS = {
   question: 240,
   option: 80,
   options: 5,
-  actions: 20,
+  // План на годы может состоять из десятков этапов и задач.
+  actions: 60,
   memoryFacts: 5,
   fact: 240,
   search: 160,
@@ -99,6 +100,8 @@ function normalizeAction(raw: unknown): TimiAction | null {
       clean.type = TASK_TYPES.has(type) ? type : 'TASK_DAY'
       const due = str(payload.dueDate, 40)
       if (due) clean.dueDate = due
+      // Дальние шаги плана кладём в архив: правило трёх касается активных задач.
+      if (payload.archived === true) clean.archived = true
       break
     }
     case 'createHabit': {

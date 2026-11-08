@@ -3,8 +3,8 @@ import { lookup } from 'node:dns/promises'
 import { isIP } from 'node:net'
 
 /**
- * Поиск в интернете для агента. Провайдер по умолчанию — выдача Bing (без
- * ключа), запасной — Wikipedia API. По ссылкам читаем только текст страницы
+ * Поиск в интернете для агента. Основной провайдер — DuckDuckGo (POST),
+ * запасные — Bing и Wikipedia API. По ссылкам читаем только текст страницы
  * (без выполнения скриптов) и только с публичных адресов: приватные сети и
  * служебные адреса закрыты, это защита от SSRF.
  */
@@ -113,6 +113,65 @@ async function fetchBing(query: string): Promise<WebResult[]> {
   }
 }
 
+/** DDG отдаёт выдачу только POST-запросом; ссылки бывают завёрнуты в /l/?uddg=. */
+export function unwrapDdgLink(raw: string): string {
+  try {
+    const href = decodeEntities(raw)
+    const url = href.startsWith('//') ? new URL(`https:${href}`) : new URL(href, 'https://duckduckgo.com')
+    if (!/(^|\.)duckduckgo\.com$/.test(url.hostname)) return href
+    const target = url.searchParams.get('uddg')
+    return target ? decodeURIComponent(target) : href
+  } catch {
+    return raw
+  }
+}
+
+export function parseDdgHtml(html: string, limit = MAX_RESULTS): WebResult[] {
+  const anchors = [...html.matchAll(/<a[^>]*class="result__a"[^>]*>([\s\S]*?)<\/a>/g)]
+  const snippets = [...html.matchAll(/<a[^>]*class="result__snippet"[^>]*>([\s\S]*?)<\/a>/g)]
+  const results: WebResult[] = []
+
+  for (const [index, anchor] of anchors.entries()) {
+    const href = anchor[0].match(/href="([^"]+)"/)
+    if (!href) continue
+    const url = unwrapDdgLink(href[1])
+    if (!/^https?:\/\//i.test(url)) continue
+    const title = strip(anchor[1], 120)
+    if (!title) continue
+    results.push({
+      title,
+      url: url.slice(0, 300),
+      snippet: snippets[index] ? strip(snippets[index][1]) : '',
+    })
+    if (results.length >= limit) break
+  }
+  return results
+}
+
+async function fetchDuckDuckGo(query: string): Promise<WebResult[]> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), SEARCH_TIMEOUT_MS)
+  try {
+    const response = await fetch('https://html.duckduckgo.com/html/', {
+      method: 'POST',
+      headers: {
+        'user-agent': UA,
+        'accept-language': 'ru-RU,ru;q=0.9,en;q=0.5',
+        accept: 'text/html',
+        'content-type': 'application/x-www-form-urlencoded',
+      },
+      body: new URLSearchParams({ q: query, kl: 'ru-ru' }).toString(),
+      signal: controller.signal,
+      redirect: 'error',
+    })
+    if (!response.ok) return []
+    const html = await response.text()
+    return parseDdgHtml(html.slice(0, 400_000))
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 async function fetchWikipedia(query: string): Promise<WebResult[]> {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), SEARCH_TIMEOUT_MS)
@@ -148,7 +207,8 @@ export async function searchWeb(query: string, limit = MAX_RESULTS): Promise<Web
   const cached = cache.get(q)
   if (cached && Date.now() - cached.at < CACHE_TTL_MS) return cached.results.slice(0, limit)
 
-  let results = await fetchBing(q).catch(() => [] as WebResult[])
+  let results = await fetchDuckDuckGo(q).catch(() => [] as WebResult[])
+  if (!results.length) results = await fetchBing(q).catch(() => [] as WebResult[])
   if (!results.length) results = await fetchWikipedia(q).catch(() => [] as WebResult[])
 
   cache.set(q, { at: Date.now(), results })
