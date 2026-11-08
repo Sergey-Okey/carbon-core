@@ -2,6 +2,20 @@
   <section class="analytics" aria-label="Аналитика" data-tour="analytics-page">
     <!-- Добавление скрытых виджетов и возврат спрятанных. -->
     <div ref="toolbarRef" class="analytics__toolbar">
+      <div class="analytics__filters" role="group" aria-label="Категории виджетов">
+        <button
+          v-for="filter in FILTERS"
+          :key="filter.id"
+          type="button"
+          class="analytics__filter"
+          :class="{ 'is-active': activeFilter === filter.id }"
+          :aria-pressed="activeFilter === filter.id"
+          @click="activeFilter = filter.id"
+        >
+          {{ filter.label }}
+        </button>
+      </div>
+
       <button
         type="button"
         class="analytics__add"
@@ -13,19 +27,6 @@
         <span>Добавить виджет</span>
       </button>
       <div v-if="menuOpen" class="analytics__menu" role="menu">
-        <div class="analytics__filters" role="group" aria-label="Категории виджетов">
-          <button
-            v-for="filter in FILTERS"
-            :key="filter.id"
-            type="button"
-            class="analytics__filter"
-            :class="{ 'is-active': activeFilter === filter.id }"
-            :aria-pressed="activeFilter === filter.id"
-            @click="activeFilter = filter.id"
-          >
-            {{ filter.label }}
-          </button>
-        </div>
         <p v-if="!hiddenWidgets.length" class="analytics__menu-empty">Все виджеты на месте</p>
         <button
           v-for="widget in hiddenWidgets"
@@ -46,6 +47,9 @@
       </div>
     </div>
 
+    <p v-if="!hasVisibleWidgets" class="analytics__empty">
+      В этой категории пока нет виджетов
+    </p>
     <div
       class="analytics-grid page-enter-stack"
       :class="{ 'is-reordering': Boolean(dragWidgetId) }"
@@ -191,7 +195,7 @@
         >
           <AnalyticsHeroProgress
             :value="activeHabitsToday"
-            unit="Р·Р°РєСЂС‹С‚Рѕ"
+            unit="закрыто"
             :progress="habitsProgress"
             :metrics="habitMetrics"
             :empty="!habitsCount"
@@ -404,6 +408,10 @@ const WIDGETS = [
 
 const menuOpen = ref(false)
 
+const hasVisibleWidgets = computed(() =>
+  WIDGETS.some((widget) => isWidgetVisible(widget.id)),
+)
+
 const FILTERS = [
   { id: 'all', label: 'Все' },
   { id: 'tasks', label: 'Задачи' },
@@ -439,15 +447,13 @@ onBeforeUnmount(() => {
   document.removeEventListener('keydown', onDocumentKey)
 })
 const hiddenWidgets = computed(() =>
-  WIDGETS.filter(
-    (widget) =>
-      settings.hiddenWidgets.includes(widget.id) &&
-      (activeFilter.value === 'all' || widget.category === activeFilter.value),
-  ),
+  WIDGETS.filter((widget) => settings.hiddenWidgets.includes(widget.id)),
 )
 
 function isWidgetVisible(id: string) {
-  return !settings.hiddenWidgets.includes(id)
+  if (settings.hiddenWidgets.includes(id)) return false
+  if (activeFilter.value === 'all') return true
+  return WIDGETS.find((widget) => widget.id === id)?.category === activeFilter.value
 }
 
 function restoreWidget(id: string) {
@@ -547,7 +553,7 @@ const habitsProgress = computed(() =>
 )
 
 const habitsSubtitle = computed(
-  () => `${activeHabitsToday.value} РёР· ${habitsCount.value} СЃРµРіРѕРґРЅСЏ`
+  () => `${activeHabitsToday.value} из ${habitsCount.value} сегодня`
 )
 
 const habitMetrics = computed(() => [
@@ -679,10 +685,23 @@ function onTileDragEnd() {
 }
 
 // Кнопка «+» и меню скрытых виджетов.
+.analytics__empty {
+  margin: 0;
+  padding: var(--space-6) var(--space-4);
+  border: var(--ui-border);
+  border-radius: var(--radius-lg);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  text-align: center;
+}
+
 .analytics__toolbar {
   position: relative;
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
 }
 
 .analytics__add {
@@ -740,12 +759,11 @@ function onTileDragEnd() {
 }
 
 .analytics__filters {
-  grid-column: 1 / -1;
+  flex: 1 1 460px;
+  min-inline-size: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
   gap: var(--space-1);
-  padding-block-end: var(--space-2);
-  border-block-end: var(--ui-border);
 }
 
 .analytics__filter {
