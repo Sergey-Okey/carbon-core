@@ -769,7 +769,7 @@ function onTileDragEnd() {
 .analytics__filter {
   min-block-size: var(--control-height-sm);
   padding-inline: var(--space-2);
-  border: 1px solid transparent;
+  border: 1px solid color-mix(in srgb, var(--color-text-secondary) 24%, transparent);
   border-radius: var(--radius-full);
   background: color-mix(in srgb, var(--color-surface-2) 60%, transparent);
   color: var(--color-text-secondary);
