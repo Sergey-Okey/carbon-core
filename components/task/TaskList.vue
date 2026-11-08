@@ -83,20 +83,7 @@
           :key="task.id"
           :class="showSlots ? 'task-slot cof-slot' : 'task-slot task-slot--plain'"
         >
-          <svg v-if="showSlots" class="task-slot__outline" aria-hidden="true">
-            <rect
-              x="0"
-              y="0"
-              width="100%"
-              height="100%"
-              rx="23"
-              ry="23"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.5"
-              stroke-dasharray="7 10"
-            />
-          </svg>
+          <TaskSlotOutline v-if="showSlots" />
           <TaskCard
             :task="task"
             compact
@@ -537,16 +524,6 @@ function handleSave(taskData: TaskFormData) {
     }
   }
 
-  // Контур слота — SVG: штрихи идут по скруглению без разрывов.
-  .task-slot__outline {
-    position: absolute;
-    inset: 0;
-    inline-size: 100%;
-    block-size: 100%;
-    overflow: visible;
-    color: var(--color-accent);
-    pointer-events: none;
-  }
 
   .task-slot.cof-slot {
     border: none;
