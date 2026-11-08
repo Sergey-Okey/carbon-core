@@ -75,20 +75,24 @@
 
     <div v-show="!isCollapsible || !isCollapsed" class="tasks-slot">
       <TransitionGroup name="task-list" class="tasks" tag="div">
-        <TaskCard
+        <div
           v-for="task in tasks"
           :key="task.id"
-          :task="task"
-          compact
-          :disable-toggle="disableToggle"
-          :restore-mode="restoreMode"
-          @toggle="handleToggle"
-          @delete="handleDelete"
-          @edit="handleEdit"
-          @restore="handleRestore"
-          @archive="handleArchive"
-          @move="handleMove"
-        />
+          class="task-slot cof-slot"
+        >
+          <TaskCard
+            :task="task"
+            compact
+            :disable-toggle="disableToggle"
+            :restore-mode="restoreMode"
+            @toggle="handleToggle"
+            @delete="handleDelete"
+            @edit="handleEdit"
+            @restore="handleRestore"
+            @archive="handleArchive"
+            @move="handleMove"
+          />
+        </div>
         <EmptyState
           v-if="tasks.length === 0"
           key="empty-state"
@@ -501,6 +505,18 @@ function handleSave(taskData: TaskFormData) {
     gap: var(--space-3);
   }
 
+  // Каждая задача — в пунктирном слоте, как rule-slot в онбординге:
+  // окантовка слотов прерывистая, карточка лежит внутри.
+  .task-slot {
+    display: grid;
+    align-content: stretch;
+    min-block-size: auto;
+
+    > .task-card {
+      inline-size: 100%;
+    }
+  }
+
   // Геометрия слота — из глобального slots.scss (.cof-slot); здесь только
   // поведение кнопки поверх него.
   .tasks-ghost {
@@ -613,9 +629,17 @@ function handleSave(taskData: TaskFormData) {
 
   &.task-list--archive .tasks {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: var(--space-3);
     align-items: stretch;
+
+    @include tablet {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    @include mobile {
+      grid-template-columns: 1fr;
+    }
   }
 
   @media (max-width: 1180px) {

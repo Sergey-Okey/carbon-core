@@ -39,13 +39,17 @@
 }
 
 // Слот — пунктирная рамка: карточка лежит поверх, пустой слот показывает плюс.
+// Радиус и паддинг заданы явно, чтобы не переопределять --radius-nested у
+// вложенной карточки: у всех карточек радиус должен быть одинаковым.
 .cof-slot {
-  @include nest-shell(var(--radius-lg), var(--space-1));
   position: relative;
   display: grid;
+  box-sizing: border-box;
   min-block-size: var(--space-16);
+  padding: var(--space-1);
   border: var(--ui-border);
   border-style: dashed;
+  border-radius: var(--radius-lg);
   background: transparent;
 }
 
