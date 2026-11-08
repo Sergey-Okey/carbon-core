@@ -320,6 +320,13 @@ watch(activeChatId, () => {
   backdrop-filter: var(--glass-filter);
   transition: inset-block-end var(--duration-normal) var(--ease-emphasized), block-size var(--duration-normal) var(--ease-emphasized);
 
+  // Панель не липнет к таббару: оставляем зазор и срезаем высоту на его величину.
+  @include mobile {
+    margin-block-end: var(--space-3);
+    block-size: calc(40dvh - var(--space-3));
+    min-block-size: calc(190px - var(--space-3));
+  }
+
   &.is-menu-hidden {
     inset-block-end: var(--space-2);
   }
