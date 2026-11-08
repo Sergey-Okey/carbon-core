@@ -1334,7 +1334,7 @@ export const useBranchesStore = defineStore(
       }
 
       branch.milestones.push(milestone)
-      edges.value = [...edges.value, createEdge(sourceId, milestone.id)]
+      addEdge(createEdge(sourceId, milestone.id))
       touchBranch(branch.id)
       normalizeBoard()
       return milestone
@@ -1460,7 +1460,7 @@ export const useBranchesStore = defineStore(
 
       if (options.attachEdge !== false) {
         const source = attachAfterMilestoneId || targetBranch.id
-        edges.value = [...edges.value, createEdge(source, milestoneId)]
+        addEdge(createEdge(source, milestoneId))
       }
 
       normalizeBoard()
@@ -1498,7 +1498,7 @@ export const useBranchesStore = defineStore(
         },
       }
       branches.value.push(newBranch)
-      edges.value = [...edges.value, createEdge(newBranchId, milestone.id)]
+      addEdge(createEdge(newBranchId, milestone.id))
 
       normalizeBoard()
     }

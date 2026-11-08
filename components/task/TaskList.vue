@@ -94,6 +94,18 @@
           size="sm"
           :description="emptyText || emptyMessage"
         />
+        <!-- Третье место: пунктирный слот, как в онбординге, вместо кнопки «+». -->
+        <button
+          v-if="showGhostSlot"
+          key="ghost-slot"
+          type="button"
+          class="tasks-ghost"
+          :aria-label="addButtonTitle"
+          :data-tour="tourTarget"
+          @click="handleAddClick"
+        >
+          <Plus :size="16" aria-hidden="true" />
+        </button>
       </TransitionGroup>
     </div>
 
@@ -246,6 +258,19 @@ const ruleTooltipStyle = computed(() => ({
   left: `${ruleTooltipPosition.value.x}px`,
   top: `${ruleTooltipPosition.value.y}px`,
 }))
+
+// Правило трёх как в онбординге: счётчик и пустой слот под третью задачу.
+const showSlots = computed(
+  () => !isHabits.value && !isArchive.value && props.taskType.startsWith('TASK_'),
+)
+
+const showGhostSlot = computed(
+  () =>
+    showSlots.value &&
+    !props.hideAdd &&
+    tasks.value.length > 0 &&
+    tasks.value.length < 3,
+)
 
 function showRuleTooltip(event: MouseEvent | FocusEvent) {
   const target = event.currentTarget as HTMLElement | null
@@ -473,6 +498,38 @@ function handleSave(taskData: TaskFormData) {
     display: flex;
     flex-direction: column;
     gap: var(--space-3);
+  }
+
+  // Пустой слот третьей задачи — та же логика, что в секции правила трёх на
+  // онбординге: пунктирная рамка с плюсом вместо отдельной кнопки.
+  .tasks-ghost {
+    @include nest-shell(var(--radius-lg), var(--space-1));
+    display: grid;
+    place-items: center;
+    box-sizing: border-box;
+    min-block-size: var(--space-16);
+    padding: 0;
+    border: var(--ui-border);
+    border-style: dashed;
+    background: transparent;
+    color: var(--ui-border-color);
+    line-height: 0;
+    cursor: pointer;
+    transition:
+      border-color var(--transition-standard),
+      color var(--transition-standard);
+
+    &:focus-visible {
+      outline: 2px solid var(--color-accent);
+      outline-offset: 2px;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      &:hover {
+        border-color: color-mix(in srgb, var(--color-accent) 40%, transparent);
+        color: var(--color-text-muted);
+      }
+    }
   }
 
   .empty-state {

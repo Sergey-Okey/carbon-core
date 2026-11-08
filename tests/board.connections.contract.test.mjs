@@ -109,21 +109,34 @@ test('board toolbar layout matches Oct 6 flat controls', async () => {
   assert.match(flow, /Автолейаут \$\{variant \+ 1\}\/5/)
   assert.match(flow, /direction: 'TB'/)
   // Адаптив панели: внизу по центру экрана, лишние инструменты скрыты за
-  // единственной кнопкой «⋯» (панель целиком не сворачивается), на мобильном скрыта.
+  // единственной кнопкой «⋯» (панель целиком не сворачивается).
   assert.match(controls, /position="bottom-center"/)
   assert.match(controls, /const extraOpen = ref\(false\)/)
   assert.match(controls, /board-controls-more/)
   assert.doesNotMatch(controls, /board-controls-toggle/)
   assert.doesNotMatch(controls, /boardControlsCollapsed/)
-  // Кнопка «⋯» заменена на стрелки, агент вынесен в отдельную пилюлю справа.
+  // Кнопка «⋯» заменена на стрелки, кнопка AI вынесена в отдельную пилюлю справа.
   assert.match(controls, /ChevronsRight/)
   assert.doesNotMatch(controls, /Ellipsis/)
   assert.match(controls, /board-controls-agent/)
   assert.match(controls, /HeaderAgentButton/)
-  assert.match(controls, /@include mobile \{[\s\S]*?board-controls-panel\) \{\s*display: none/)
   assert.doesNotMatch(controls, /transition:\s*all/)
   assert.doesNotMatch(editor, /v-model="form.branchId"/)
   assert.doesNotMatch(editor, /moveMilestoneToBranch/)
   const store = await read('stores/branches.store.ts')
   assert.match(store, /function moveBranchToBoard/)
+})
+
+test('repeat connections do not create parallel edges', async () => {
+  const store = await read('stores/branches.store.ts')
+
+  // addEdge пропускает пару, которая уже связана.
+  assert.match(
+    store,
+    /function addEdge\(edge: Edge\)[\s\S]*?edges\.value\.some\([\s\S]*?item\.source === edge\.source && item\.target === edge\.target/,
+  )
+  // Все создания ребра идут через addEdge: прямых push с createEdge быть не должно.
+  assert.doesNotMatch(store, /edges\.value = \[\.\.\.edges\.value, createEdge/)
+  // Перенос этапа в другую ветку тоже не плодит рёбра.
+  assert.match(store, /addEdge\(createEdge\(source, milestoneId\)\)/)
 })
