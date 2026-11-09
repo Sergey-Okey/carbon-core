@@ -17,9 +17,9 @@ const roadmapItems: RoadmapItem[] = [
     phase: 'ядро',
     title: 'Доски',
     points: [
-      'ветки, этапы и связи на одной карте',
-      'несколько досок в workspace',
-      'автолейаут и перенос элементов между досками',
+      'задачи и цели на одной карте',
+      'отдельные доски для разных дел',
+      'доска сама расставляет карточки',
     ],
     status: 'done',
   },
@@ -28,9 +28,9 @@ const roadmapItems: RoadmapItem[] = [
     phase: 'ритм',
     title: 'Привычки',
     points: [
-      'горизонты: день, неделя, месяц и год',
-      'streak, архив и привязки к этапам',
-      'задачи и привычки в общем workspace',
+      'отмечайте привычки на день, неделю и месяц',
+      'серии дней подряд и история отметок',
+      'привычки и задачи на одном экране',
     ],
     status: 'done',
   },
@@ -39,9 +39,9 @@ const roadmapItems: RoadmapItem[] = [
     phase: 'ритм',
     title: 'Фокус',
     points: [
-      'режимы фокуса с отдельной задачей сессии',
-      'цвета, иконки и управление режимами',
-      'плотный интерфейс для ежедневной работы',
+      'таймер на одну задачу',
+      'свои цвета и значки у режимов',
+      'ничего лишнего на экране',
     ],
     status: 'done',
   },
@@ -50,9 +50,9 @@ const roadmapItems: RoadmapItem[] = [
     phase: 'обзор',
     title: 'Аналитика',
     points: [
-      'обзор дня, ритма, состава и динамики',
-      'аналитические виджеты и графики',
-      'понятная плотность данных без перегруза',
+      'итоги дня, недели и месяца',
+      'понятные графики и цифры',
+      'видно, как идут дела',
     ],
     status: 'done',
   },
@@ -61,20 +61,20 @@ const roadmapItems: RoadmapItem[] = [
     phase: 'сеть',
     title: 'Облако',
     points: [
-      'облачный аккаунт и короткий ID',
-      'workspace sync между устройствами',
-      'локальный и серверный backup с восстановлением',
+      'вход с любого устройства',
+      'данные сами переносятся между устройствами',
+      'резервная копия и восстановление',
     ],
     status: 'done',
   },
   {
     id: 'share',
     phase: 'сеть',
-    title: 'Совместно',
+    title: 'Совместные доски',
     points: [
-      'приглашения с подтверждением через уведомление',
-      'роли владельца, редактора и наблюдателя',
-      'live-синхронизация доски и курсоров',
+      'приглашайте людей на доску',
+      'у каждого участника свои права',
+      'изменения видны всем сразу',
     ],
     status: 'done',
   },
@@ -83,9 +83,20 @@ const roadmapItems: RoadmapItem[] = [
     phase: 'ядро',
     title: 'Стабильность',
     points: [
-      'контрактные тесты API и общих досок',
-      'проверка мобильных форм и навигации',
-      'стабильные модалки, backup и board workflow',
+      'проверяем каждую новую версию',
+      'следим за работой на телефоне и компьютере',
+      'исправляем ошибки до выпуска',
+    ],
+    status: 'done',
+  },
+  {
+    id: 'ai',
+    phase: 'ритм',
+    title: 'Помощник Тими',
+    points: [
+      'создаёт задачи, привычки и планы по просьбе',
+      'помнит, что вы ему рассказали',
+      'ищет ответы в интернете',
     ],
     status: 'done',
   },
@@ -94,31 +105,20 @@ const roadmapItems: RoadmapItem[] = [
     phase: 'сейчас',
     title: 'Надёжная совместная работа',
     points: [
-      'сохранять каждое действие владельца и редактора',
-      'не затирать локальные изменения при live-обновлении',
-      'делать конфликты и права доступа явными',
+      'каждое изменение сохраняется',
+      'работа вдвоём не затирает чужие правки',
+      'права участников понятны и видны',
     ],
     status: 'progress',
   },
   {
-    id: 'ai',
-    phase: 'сделано',
-    title: 'AI-агент Тими',
-    points: [
-      'модель в облаке и строгий протокол действий',
-      'задачи, привычки, доски и планы по запросу',
-      'память о фактах, поиск в интернете и чтение страниц',
-    ],
-    status: 'done',
-  },
-  {
     id: 'desktop',
     phase: 'далее',
-    title: 'Desktop-слой',
+    title: 'Приложение для компьютера',
     points: [
-      'быстрый запуск и системные жесты',
-      'единое состояние между устройствами',
-      'спокойная работа с большими картами',
+      'запуск в один клик',
+      'данные одинаковы на всех устройствах',
+      'удобно работать с большими досками',
     ],
     status: 'planned',
   },
@@ -127,9 +127,9 @@ const roadmapItems: RoadmapItem[] = [
     phase: 'цель',
     title: 'COF 3.0',
     points: [
-      'надёжное ядро продукта',
-      'совместные доски без потери изменений',
-      'AI и desktop поверх устойчивой синхронизации',
+      'надёжная основа для всех возможностей',
+      'совместная работа без потери изменений',
+      'помощник и версия для компьютера в одном продукте',
     ],
     status: 'goal',
     goal: true,
@@ -140,26 +140,33 @@ export function useRoadmap() {
   const currentId = 'sync'
   const items = roadmapItems
 
-  const progress = computed(() => {
-    const index = items.findIndex((item) => item.id === currentId)
-    if (index < 0) return 0
+  const current = computed(() => items.find((item) => item.id === currentId) ?? null)
+  const doneCount = computed(() => items.filter((item) => item.status === 'done').length)
+  const total = computed(() => items.length)
+  const progress = computed(() =>
+    total.value === 0 ? 0 : Math.round((doneCount.value / total.value) * 100),
+  )
 
-    const steps = items.length - 1
-    if (steps <= 0) return 100
-
-    return Math.round((index / steps) * 100)
-  })
-
-  function flag(item: RoadmapItem) {
-    if (item.goal) return 'цель'
-    if (item.status === 'progress') return 'сейчас'
-    return ''
+  function statusLabel(item: RoadmapItem) {
+    switch (item.status) {
+      case 'done':
+        return 'Сделано'
+      case 'progress':
+        return 'Сейчас'
+      case 'planned':
+        return 'Далее'
+      case 'goal':
+        return 'Цель'
+    }
   }
 
   return {
     currentId,
     items,
+    current,
+    doneCount,
+    total,
     progress,
-    flag,
+    statusLabel,
   }
 }

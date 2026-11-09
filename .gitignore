@@ -72,3 +72,5 @@ agents/dist/
 # Референс-изображения сессии (примеры порталов, виджетов, меню): держим
 # локально в agents/templates, на сервер они не идут. ticket.md остаётся в git.
 agents/templates/*.png
+
+.tmp-live/
