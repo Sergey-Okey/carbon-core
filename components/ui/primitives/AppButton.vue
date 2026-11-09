@@ -33,11 +33,6 @@
 const props = withDefaults(
   defineProps<{
     type?: 'button' | 'submit' | 'reset'
-    /**
-     * Ссылка: когда задан — примитив рендерит `<a>` вместо `<button>`. Нужен для
-     * внешних переходов (target/rel тогда приходят через fallthrough-атрибуты),
-     * чтобы кнопка-ссылка оставалась тем же примитивом, а не рукописным «пиллом».
-     */
     href?: string
     variant?: 'primary' | 'secondary' | 'danger' | 'ghost' | 'link'
     size?: 'sm' | 'md'

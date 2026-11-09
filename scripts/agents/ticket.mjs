@@ -1,9 +1,4 @@
 #!/usr/bin/env node
-// Тикет как файл: зона, разрешённые пути, запреты, критерий приёмки.
-//
-//   node scripts/agents/ticket.mjs "секция демо-тура на лендинге" --zone copywriter
-//
-// Печатает путь созданного файла .tasks/NNNN-slug.md
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'

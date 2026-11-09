@@ -1,10 +1,4 @@
 #!/usr/bin/env node
-// Пресеты агентов для DeepSeek Harness: роли из agents/registry.json
-// разворачиваются в профиль DSH как @deepseek-ai/dsh-agent-preset.
-//
-//   node scripts/agents/dsh-presets.mjs           # собрать в agents/dsh/presets.patch.yml
-//   node scripts/agents/dsh-presets.mjs --write   # вписать в профиль DSH (с бэкапом)
-//   node scripts/agents/dsh-presets.mjs --check   # проверить, что профиль содержит все роли
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'

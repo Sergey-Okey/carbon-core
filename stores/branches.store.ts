@@ -10,8 +10,6 @@ import { isHorizonTask } from '~/utils/taskArchive'
 import { useTasksStore } from './tasks.store'
 
 const edgeStyle = { stroke: 'var(--dim)', strokeWidth: 1.35 }
-// smoothstep: связи идут под прямыми углами, borderRadius 20 — скругление
-// заметно, но углы остаются читаемыми
 const edgePathOptions = { borderRadius: 56, offset: 40 }
 const defaultMarkerColor = '#d6d6d6'
 const defaultBoardIcon = 'folder-kanban'
@@ -105,8 +103,6 @@ function mergeRemoteTaskLinksIntoBoard(local: BoardDoc, remote: BoardDoc) {
 
 type PortSide = 'top' | 'right' | 'bottom' | 'left'
 
-// Формат id порта — один на весь проект (utils/boardPorts): одна сторона =
-// одна центральная точка подключения, id имеет вид source-{side}-{nodeId}.
 function sourcePort(nodeId: string, side: PortSide = 'right') {
   return portHandleId(nodeId, side)
 }
@@ -226,9 +222,6 @@ export const useBranchesStore = defineStore(
       syncingBoard = true
       activeBoardId.value = board.id
       branches.value = board.branches
-      // Персист может содержать рёбра прежнего стиля (дуги вместо углов)
-      // — приводим их к текущему контракту при привязке, иначе старая доска
-      // рендерит смесь двух геометриий.
       edges.value = ((board.edges as Edge[]) || []).map((edge) => normalizeEdgePorts(edge))
       lastTouchedBranchId.value = ''
       graphRevision.value += 1
@@ -572,10 +565,6 @@ export const useBranchesStore = defineStore(
         }
       }
 
-      // Слотов на доске больше нет («одна сторона = одна точка»). Старые
-      // сохранения и сервер хранят id веерного формата source-top-s3-…, поэтому
-      // при нормализации сторона берётся из такого id, а точка строится
-      // центральная заново — иначе ребро висит на несуществующем хендле.
       if (isSourceHandle(next.targetHandle) || isTargetHandle(next.targetHandle)) {
         const side = portSideFromHandle(next.targetHandle) || 'left'
         next = {

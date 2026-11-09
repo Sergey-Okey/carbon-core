@@ -28,13 +28,7 @@ import {
 
 const fatalError = useError()
 
-// Страницы лендинга уже носят бренд в своём title, поэтому шаблон дописывает
-// «COF Board» только там, где его нет: иначе получалось
-// «COF Board — цели и задачи · COF Board». Функцию нельзя положить в
-// `app.head` nuxt.config — тот сериализуется.
 useHead({
-  // Подтверждение владения счётчиком Метрики (id 111913443). Тег сам
-  // загружается только после согласия — plugins/metrika.client.ts.
   meta: [
     {
       name: 'yandex-verification',
@@ -356,8 +350,6 @@ onMounted(async () => {
   await settingsStore.ready;
   await authStore.init();
 
-  // PWA на телефоне: открываем доску с агентом и показываем меню. Иначе
-  // сохранённая вкладка «Задачи» и скрытое меню дают пустой экран без Тими.
   const standalone =
     window.matchMedia('(display-mode: standalone)').matches ||
     (navigator as unknown as { standalone?: boolean }).standalone === true;

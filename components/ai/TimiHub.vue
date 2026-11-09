@@ -1,8 +1,4 @@
 <template>
-  <!-- На десктопе хаб монтируется из шапки, а .header поднимает
-       backdrop-filter — он становится контейнерным блоком для fixed-потомка.
-       Как старый AiAgentPanel, уносим стакан в body; на телефоне Teleport
-       отключён и хаб остаётся в секции «Доска». -->
   <Teleport to="body" :disabled="isMobile">
     <section
       class="timi-hub"
@@ -20,9 +16,6 @@
       />
     </div>
 
-    <!-- Тикет 0020: на десктопе хаб — окно над тулбаром, поэтому у него
-         собственная шапка: название агента слева, закрытие справа. На
-         телефоне хаб занимает секцию целиком — там шапка не нужна. -->
     <header v-if="!isMobile" class="timi-hub__bar">
       <h2 class="timi-hub__bar-name">Агент Тими</h2>
       <button
@@ -61,8 +54,6 @@
       </div>
     </nav>
 
-    <!-- Призыв пустого чата идёт после вкладок: он занимает центр
-         свободной зоны, а не съезжает вниз под растущим flex. -->
     <header v-if="!messages.length" class="timi-hub__head">
       <h2 class="timi-hub__name">{{ phraseOfDay }}</h2>
     </header>
@@ -110,8 +101,6 @@ import { TIMI_DAY_PHRASES, timiDisciplineRedMix, timiPhraseOfDay } from '~/compo
 import type { TimiChat } from '~/composables/useTimi'
 
 const { chats, activeChatId, messages, status, switchChat, deleteChat, loadHistory, buildingPlan, editUserMessage, retryLast } = useTimi()
-// Teleport включается только на десктопе: на телефоне хаб обязан остаться
-// в потоке секции «Доска» (тикет 0020).
 function onEditMessage(id: string, text: string) {
   void editUserMessage(id, text)
 }
@@ -135,9 +124,6 @@ function chatTitle(chat: TimiChat): string {
   return chat.messages.find((message) => message.role === 'user')?.text ?? 'Новый чат'
 }
 
-// Раунд 27 (тикет 0020): призыв пустого чата — случайная строка на каждое
-// открытие окна. Стартовое значение остаётся детерминированным (фраза дня),
-// чтобы SSR и первый кадр не разошлись: случайность добавляется на mount.
 const phraseOfDay = ref(timiPhraseOfDay())
 let midnightTimer: ReturnType<typeof setTimeout> | null = null
 
@@ -169,50 +155,30 @@ function onFeedScroll() {
   stickToBottom.value = el.scrollHeight - el.scrollTop - el.clientHeight < 24
 }
 
-// ── Волны, свободно гуляющие по всей площади ────────────────────────────────
-// Модель: N независимых источников. Каждый источник — широкая волна-сгусток
-// (~10 точек сетки в диаметре). Каждый движется по кривой Лиссажу со своими
-// частотами и фазами → хаотично «гуляет» по всему холсту, не повторяя путь.
-// Где волны накладываются — точки ярче (интерференция). Пульсация внутри
-// источника тоже плавная, чтобы волна «дышала». Никаких старт/стоп —
-// движение чисто математическое от времени, поэтому непрерывное.
-//
-// prefers-reduced-motion — один статичный кадр. Вкладка скрыта — цикл
-// остановлен. Тема/акцент меняются — MutationObserver.
 
 const GRID_STEP = 20
 const NODE_MAX = 4000
 const REDUCED_FRAME = 2.4
 
-// Радиус «сгустка» одной волны — 100px = 200px диаметр = 10 точек сетки.
-// На десктопе холст — маленькая карточка: пять волн по 100px заполняют её
-// светлым туманом целиком, поэтому радиус масштабируется от меньшей стороны
-// холста (на телефоне min(skyW, skyH) велик — остаётся 100).
 const WAVE_RADIUS = 100
 
 function waveRadius() {
   return Math.min(WAVE_RADIUS, Math.max(48, Math.min(skyW, skyH) * 0.3))
 }
 
-// Сколько волн гуляет одновременно. 4–6 дают «живую» картину без каши.
 const WAVE_COUNT = 5
 
 interface WaveSource {
-  // Базовые позиции (0..1 по холсту) — вокруг них качается источник.
   baseX: number
   baseY: number
-  // Амплитуда качания по X и Y (в долях холста).
   ampX: number
   ampY: number
-  // Частоты Лиссажу — чем сильнее различаются, тем хаотичнее путь.
   freqX: number
   freqY: number
   phaseX: number
   phaseY: number
-  // Пульсация радиуса (волна «дышит»).
   pulseFreq: number
   pulsePhase: number
-  // Базовая яркость источника.
   gain: number
 }
 
@@ -220,13 +186,10 @@ let sources: WaveSource[] = []
 
 function seedSources() {
   sources = Array.from({ length: WAVE_COUNT }, (_, i) => ({
-    // Раскидываем базы по всему холсту, но с небольшим смещением,
-    // чтобы источники не стартовали все в центре.
     baseX: 0.15 + Math.random() * 0.7,
     baseY: 0.15 + Math.random() * 0.7,
     ampX: 0.25 + Math.random() * 0.25,
     ampY: 0.25 + Math.random() * 0.25,
-    // Частоты разные, не кратные — путь не замыкается быстро.
     freqX: 0.1 + Math.random() * 0.2 + i * 0.017,
     freqY: 0.1 + Math.random() * 0.2 + i * 0.023,
     phaseX: Math.random() * Math.PI * 2,
@@ -307,13 +270,9 @@ function sizeSky() {
   }
 }
 
-// Позиция источника на текущий момент — Лиссажу вокруг базы.
-// Лиссажу (а не синус по одной оси) даёт «гуляние» по всему холсту:
-// источник описывает петли, а не ходит по линии.
 function resolveSource(s: WaveSource, time: number): { x: number; y: number; r: number; g: number } {
   const x = (s.baseX + s.ampX * Math.sin(time * s.freqX + s.phaseX)) * skyW
   const y = (s.baseY + s.ampY * Math.cos(time * s.freqY + s.phaseY)) * skyH
-  // Пульсация радиуса — волна «дышит» (0.85..1.15 от базового).
   const pulse = 1 + 0.15 * Math.sin(time * s.pulseFreq + s.pulsePhase)
   return { x, y, r: waveRadius() * pulse, g: s.gain }
 }
@@ -326,38 +285,27 @@ function drawSky(time: number) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
   ctx.clearRect(0, 0, skyW, skyH)
 
-  // Текущие позиции источников на кадр.
   const resolved = sources.map((s) => resolveSource(s, time))
 
   ctx.fillStyle = `rgb(${accentRgb})`
 
   for (const node of nodes) {
-    // Сумма гауссиан от всех источников — «интерференция волн».
-    // Где источники перекрываются — ярче; где нет — темнее.
     let intensity = 0
     for (const src of resolved) {
       const dx = node.x - src.x
       const dy = node.y - src.y
       const d2 = dx * dx + dy * dy
       const r2 = src.r * src.r
-      // Гауссов профиль: в центре 1, на краю радиуса ~0.37, дальше → 0.
-      // Умножаем на 1.6, чтобы на краю радиуса было почти 0 (визуально
-      // «10 точек» — это заметная зона, но с чёткими краями).
       const g = Math.exp(-d2 / (r2 * 0.9))
       intensity += src.g * g
     }
-    // Нормализация: не делим на count — перекрытия должны давать ярче.
-    // Но ограничиваем сверху, чтобы центр каши не превратился в «белый шар».
     intensity = Math.min(1, intensity)
 
     if (intensity < 0.05) continue
 
-    // Затухание: квадрат даёт более «резкие» границы сгустка (силуэт),
-    // а не размытое пятно.
     const alpha = intensity * intensity
     if (alpha < 0.04) continue
 
-    // Радиус точки: 1px база, до 1.8px в центре сгустка.
     const radius = 0.8 + 1.0 * intensity
     ctx.globalAlpha = alpha
     ctx.beginPath()
@@ -480,9 +428,6 @@ watch(
   min-block-size: 0;
   overflow: hidden;
   background-color: var(--timi-canvas);
-  // «В край» (раунд 15, тикет 0019) делает внешний контейнер в pages/index.vue:
-  // у .dashboard.is-board стоит overflow: hidden, и bleed внутри хаба
-  // обрезался им. Здесь хаб занимает уже полную ширину окна.
 }
 
 .timi-hub__canvas {
@@ -506,9 +451,6 @@ watch(
   display: block;
 }
 
-// Призыв пустого чата — по центру свободной зоны, а не прижат к верху:
-// он растёт вместо ленты (в .is-empty лента сжимается до содержимого,
-// нижний отступ под плавающий композер остаётся и центрирует по факту).
 .timi-hub__head {
   position: relative;
   z-index: 1;
@@ -536,16 +478,12 @@ watch(
   z-index: 1;
   flex: 0 0 auto;
   display: flex;
-  // Перенос вместо обрезки: плашки не режутся о край окна, а ряд
-  // ограничен сверху двумя строками и прокручивается дальше.
   flex-wrap: wrap;
   gap: var(--space-2);
   max-block-size: calc(var(--space-16) + var(--space-2));
   overflow-y: auto;
   overscroll-behavior: contain;
   padding-inline: var(--space-3);
-  // Раунд 27: сверху такой же отступ, как снизу — раньше плашки
-  // впритыкались к волосяной линии шапки окна (зазор 0 px).
   padding-block: var(--space-2);
 }
 
@@ -557,9 +495,6 @@ watch(
   min-inline-size: 0;
   border-radius: var(--radius-full);
   background: color-mix(in srgb, var(--timi-ink) 8%, transparent);
-  // Плашка чата — матовое стекло: размываем то, что под ней (фон-градиент).
-  // Порядок важен: lightningcss склеивает дубли и оставляет последнее,
-  // поэтому стандартное свойство идёт после префикса.
   -webkit-backdrop-filter: var(--glass-filter);
   backdrop-filter: var(--glass-filter);
 
@@ -624,9 +559,6 @@ watch(
   overflow-y: auto;
   overscroll-behavior: contain;
   padding-block: var(--space-2) calc(40dvh + var(--space-4));
-  // Пузыри стоят с обычным отступом, как шапка и вкладки чатов. Фон-градиент
-  // идёт «в край» независимо: он на .timi-hub__canvas (position: fixed;
-  // inset: 0), а не в ленте, поэтому паддинг ленты на него не влияет.
   padding-inline: var(--space-3);
 }
 
@@ -641,7 +573,6 @@ watch(
   background: var(--glass-surface);
 }
 
-// Долгий план: подпись вместо молчаливых точек.
 .timi-hub__typing-note {
   @include meta-text;
   margin-inline-end: var(--space-1);
@@ -685,25 +616,16 @@ watch(
   }
 }
 
-// ── Десктоп (тикет 0020) ─────────────────────────────────────────────────────
-// Панель — как модалка над тулбаром доски: левый край — ровно край
-// свёрнутой панели инструментов, правый — ровно край пилюли вызова агента
-// (--timi-dock-left / --timi-dock-width / --timi-dock-top публикует
-// BoardControls). Внутри — мобильный вид: холст-небо, лента пузырей,
-// композер TimiPanel. Фолбэки — для страниц без дока.
 @include desktop {
   .timi-hub {
     position: fixed;
     inset-block-start: auto;
-    // Низ модалки — над тулбаром, с зазором в один --space-2.
     inset-block-end: calc(var(--timi-dock-top, var(--space-4)) + var(--space-2));
     inset-inline-start: var(--timi-dock-left, var(--space-4));
     inset-inline-end: auto;
     margin-inline: 0;
     inline-size: var(--timi-dock-width, min(720px, calc(100dvw - 2 * var(--space-4))));
     max-inline-size: calc(100dvw - 2 * var(--space-4));
-    // Модалка выше автовысоты карточки: 560 px или столько, сколько
-    // осталось между шапкой и тулбаром.
     block-size: min(
       560px,
       calc(
@@ -715,18 +637,11 @@ watch(
     z-index: var(--z-dropdown);
     border: var(--ui-border);
     border-radius: calc(var(--radius-lg) + var(--space-2));
-    // Стекло — приём мобильной панели: полупрозрачная поверхность 72% +
-    // blur+saturate, чтобы цвета доски позади просвечивали и размывались,
-    // как на телефоне под небом-градиентом.
     background-color: var(--glass-surface);
-    // Порядок важен: lightningcss склеивает дубли и оставляет последнее,
-    // поэтому стандартное свойство идёт после префикса.
     -webkit-backdrop-filter: var(--glass-filter);
     backdrop-filter: var(--glass-filter);
   }
 
-  // Шапка окна: название агента и закрытие. Планка тянется на всю ширину
-  // стакана, нижняя кромка — волосяная линия, как у остальных панелей.
   .timi-hub__bar {
     position: relative;
     z-index: 1;
@@ -738,11 +653,7 @@ watch(
     padding-block: var(--space-2);
     padding-inline: var(--space-3);
     border-block-end: 1px solid color-mix(in srgb, var(--timi-ink) 10%, transparent);
-    // Стекло шапки: полупрозрачная поверхность + blur, чтобы планка
-    // отделялась от ленты, а доска за окном не читалась сквозь неё.
     background-color: color-mix(in srgb, var(--timi-surface) 55%, transparent);
-    // Порядок важен: lightningcss склеивает дубли и оставляет последнее,
-    // поэтому стандартное свойство идёт после префикса.
     -webkit-backdrop-filter: var(--glass-filter);
     backdrop-filter: var(--glass-filter);
   }
@@ -784,20 +695,13 @@ watch(
     }
   }
 
-  // Холст-небо — внутри модалки, а не на всё окно (в мобильных
-  // правилах он position: fixed).
   .timi-hub__canvas {
     position: absolute;
     inset: 0;
     background-color: transparent;
   }
 
-  // Раунд 27: у полосы вкладок больше нет своей подложки — ни на десктопе,
-  // ни на мобиле. Матирование остаётся только у самих плашек и у шапки окна,
-  // поэтому список не выглядит вторым «стеклянным» слоем над лентой.
 
-  // Композер встроен в модалку снизу — отступ под плавающую
-  // панель (40dvh) больше не нужен.
   .timi-hub__feed {
     padding-block-end: var(--space-2);
   }

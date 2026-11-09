@@ -53,12 +53,9 @@ test-results/
 docs/design/shots/
 
 # Local tooling & secrets
-.tmp-*.sh
-.tmp-*.py
-.tmp-*.txt
-.tmp-*.log
-# Скретч-скрипты и артефакты прогонов агентов: в поставку не входят
-.tmp-*.mjs
+# Любой скретч агента: точка-префикс tmp, временные прогоны, отчёты живых проверок.
+.tmp-*
+.roadmap-*
 scripts/tmp-*.mjs
 scripts/tmp-pixel-0006-*.mjs
 *.pem

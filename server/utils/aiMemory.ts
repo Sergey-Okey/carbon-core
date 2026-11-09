@@ -2,14 +2,6 @@ import { randomUUID } from 'node:crypto'
 import { getDatabase, isDatabaseConfigured } from './database'
 import { ensureSchemaOnce } from './schemaOnce'
 
-/**
- * Память и история агента. Хранится только при настроенной базе; в demo-режиме
- * всё живёт на устройстве (владелец выбрал гибрид: сервер + локальный кэш).
- *
- * Изоляция: `chat_id` — серверный UUID, а не клиентский `chat-1`; вставка и
- * удаление всегда сверяются с `user_id`, поэтому чужой чат нельзя ни дописать,
- * ни удалить каскадом. Удалённый чат уносит свои сообщения.
- */
 
 export interface ChatSummary {
   id: string
@@ -33,7 +25,6 @@ function db() {
   return getDatabase()
 }
 
-/** Схема создаётся один раз за процесс: DDL на каждый запрос — лишние локи. */
 export async function ensureAiSchema(): Promise<void> {
   const sql = db()
   if (!sql) return
@@ -66,7 +57,6 @@ export async function ensureAiSchema(): Promise<void> {
       CREATE INDEX IF NOT EXISTS cof_ai_messages_chat_idx
         ON cof_ai_messages (chat_id, created_at)
     `
-    // Кастомная вёрстка ответа Тими: старые базы догоняются этой же строкой.
     await sql`
       ALTER TABLE cof_ai_messages ADD COLUMN IF NOT EXISTS widget JSONB
     `
@@ -82,15 +72,12 @@ export async function ensureAiSchema(): Promise<void> {
       CREATE INDEX IF NOT EXISTS cof_ai_memory_user_idx
         ON cof_ai_memory (user_id, created_at DESC)
     `
-    // Уникальный индекс — ускоритель, а не условие корректности: на непустой
-    // таблице со старыми дублями CREATE упадёт, и это не должно ронять схему.
     try {
       await sql`
         CREATE UNIQUE INDEX IF NOT EXISTS cof_ai_memory_fact_uidx
           ON cof_ai_memory (user_id, fact)
       `
     } catch {
-      // Дубли остались с прежней версии: дедуп — отдельная операция владельца.
     }
   })
 }
@@ -111,8 +98,6 @@ export async function saveMemoryFacts(userId: string, facts: string[]): Promise<
   const sql = db()
   if (!sql || !facts.length) return
   for (const fact of facts) {
-    // Дедуп без опоры на уникальный индекс: он может не создаться на старых
-    // данных, а факт всё равно не должен задвоиться.
     await sql`
       INSERT INTO cof_ai_memory (id, user_id, fact)
       SELECT ${randomUUID()}, ${userId}, ${fact}
@@ -145,14 +130,11 @@ export async function appendExchange(
   const sql = db()
   if (!sql) return
 
-  // Защита в глубину: даже если chatId пришёл мимо act, чужую строку не
-  // трогаем — ни обновлением, ни вложенными сообщениями.
   const owner = (await sql`
     SELECT user_id FROM cof_ai_chats WHERE id = ${chatId} LIMIT 1
   `) as Array<{ user_id: string }>
   if (owner.length && owner[0].user_id !== userId) return
 
-  // Апсерт обновляет строку только своего пользователя (WHERE в DO UPDATE).
   await sql`
     INSERT INTO cof_ai_chats (id, user_id, title)
     VALUES (${chatId}, ${userId}, ${userText.slice(0, 80)})
@@ -178,7 +160,6 @@ export type AiSnapshot = {
   memory: string[]
 }
 
-/** История Тими для бэкапа: чаты с сообщениями и запомненные факты. */
 export async function exportAiSnapshot(userId: string): Promise<AiSnapshot> {
   const sql = db()
   if (!sql) return { chats: [], memory: [] }
@@ -220,7 +201,6 @@ export async function listChats(userId: string, limit = 30): Promise<ChatSummary
 export async function loadMessages(userId: string, chatId: string, limit = 60): Promise<MessageRow[]> {
   const sql = db()
   if (!sql) return []
-  // Свежие сообщения, затем разворачиваем в хронологический порядок.
   const rows = (await sql`
     SELECT role, text, widget, created_at
     FROM cof_ai_messages
@@ -250,7 +230,6 @@ export async function deleteChat(userId: string, chatId: string): Promise<boolea
   return rows.length > 0
 }
 
-/** Удаление аккаунта: AI-данные уходят вместе с ним (152-ФЗ, GDPR). */
 export async function deleteAllAiData(userId: string): Promise<void> {
   const sql = db()
   if (!sql) return

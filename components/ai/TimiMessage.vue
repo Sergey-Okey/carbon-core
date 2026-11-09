@@ -4,13 +4,11 @@
     :class="`timi-message--${message.role}`"
     :aria-label="message.role === 'agent' ? 'Ответ Тими' : 'Ваше сообщение'"
   >
-    <!-- Подпись только у ответов Тими -->
     <span v-if="message.role === 'agent'" class="timi-message__sign">
       <TimiAvatar :size="16" />
       Тими
     </span>
 
-    <!-- Режим правки: своё сообщение можно исправить и отправить заново -->
     <form v-if="editing" class="timi-message__edit" @submit.prevent="submitEdit">
       <textarea
         v-model="draft"
@@ -31,10 +29,8 @@
 
     <p v-else-if="message.text" class="timi-message__bubble">{{ message.text }}</p>
 
-    <!-- Кастомная вёрстка от агента: карточки, метрики или список -->
     <TimiWidget v-if="message.widget" :widget="message.widget" class="timi-message__widget" />
 
-    <!-- Источник: агент проверил данные в интернете -->
     <p v-if="message.searched" class="timi-message__search">
       Смотрел в интернете: {{ message.searched }}
     </p>
@@ -103,7 +99,6 @@ function submitEdit() {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-  // Пузыри не растянуты на всю ленту: потолок 85% (замок раунда 14)
   max-inline-size: 85%;
 
   &--agent {
@@ -123,12 +118,10 @@ function submitEdit() {
     padding-inline: var(--space-3);
     border-radius: var(--radius-md);
     color: var(--timi-ink, var(--color-text-primary));
-    // Длинные URL / токены без пробелов
     overflow-wrap: anywhere;
     word-break: normal;
   }
 
-  // Сообщения пользователя — чуть плотнее и с лёгким акцентом
   &--user &__bubble {
     background: color-mix(
       in srgb,
@@ -148,7 +141,6 @@ function submitEdit() {
     opacity: 0.55;
   }
 
-  // Уточняющий вопрос агента и кнопки выбора
   &__question {
     @include body-text;
     margin: 0;
@@ -156,7 +148,6 @@ function submitEdit() {
     color: var(--timi-ink, var(--color-text-primary));
   }
 
-  // Уже выполненные действия — тонкой строкой под ответом
   &__actions {
     @include meta-text;
     margin: 0;
@@ -164,7 +155,6 @@ function submitEdit() {
     color: color-mix(in srgb, var(--color-success) 85%, var(--color-text-primary));
   }
 
-  // Источник из интернета — приглушённо, чтобы не спорить с ответом
   &__search {
     @include meta-text;
     margin: 0;
@@ -177,7 +167,6 @@ function submitEdit() {
     max-inline-size: 100%;
   }
 
-  // Кнопки «изменить» и «повторить» — тихие, появляются у пузыря
   &__tools {
     display: inline-flex;
     gap: var(--space-1);
@@ -216,7 +205,6 @@ function submitEdit() {
     }
   }
 
-  // Правка сообщения: поле и две кнопки
   &__edit {
     display: grid;
     gap: var(--space-2);
@@ -271,8 +259,6 @@ function submitEdit() {
   }
 }
 
-// Десктоп (тикет 0020): в карточке Тими текст диалога крупнее — 18px
-// (--text-lg) вместо базового body-text.
 @include desktop {
   .timi-message__bubble {
     font-size: var(--text-lg);

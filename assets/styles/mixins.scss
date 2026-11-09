@@ -18,8 +18,6 @@
   box-shadow: var(--glass-shadow, none);
   color: inherit;
   overflow: hidden;
-  // Порядок важен: lightningcss склеивает одинаковые значения и оставляет
-  // последнее объявление, поэтому стандартное свойство должно идти после префикса.
   -webkit-backdrop-filter: var(--glass-filter);
   backdrop-filter: var(--glass-filter);
   backface-visibility: hidden;

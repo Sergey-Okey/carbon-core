@@ -1,0 +1,7 @@
+#!/bin/sh
+node scripts/clean-repo.mjs --check
+if [ $? -ne 0 ]; then
+  echo "Гигиена не прошла: уберите мусор и комментарии командой"
+  echo "  node scripts/clean-repo.mjs --fix --junk"
+  exit 1
+fi

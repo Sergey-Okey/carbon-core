@@ -4,7 +4,4 @@
 @import '@fontsource/manrope/latin-ext.css';
 @import '@fontsource/space-grotesk/latin.css';
 @import '@fontsource/space-grotesk/latin-ext.css';
-// Рукописные подписи лендинга набраны по-русски, поэтому Caveat берём целиком:
-// `index.css` объявляет четыре сабсета с `unicode-range`, и браузер сам тянет
-// только кириллицу или только латиницу. Переменный шрифт даёт и 400, и 700.
 @import '@fontsource-variable/caveat/index.css';

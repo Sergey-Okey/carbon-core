@@ -16,7 +16,6 @@ import {
   Zap,
 } from 'lucide-vue-next'
 
-/** Белый список тот же, что на сервере: чужие имена не рендерим. */
 const ICONS: Record<string, unknown> = {
   sparkles: Sparkles,
   target: Target,

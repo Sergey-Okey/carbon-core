@@ -255,36 +255,23 @@ const boardMenuOpen = ref(false)
 const boardMenuPlacement = ref<'top' | 'bottom'>('top')
 const boardMenuStyle = ref<Record<string, string>>({})
 
-// Тулбар стоит внизу по центру экрана и не сворачивается целиком: по дефолту
-// видны базовые инструменты, а остальные скрыты за единственной кнопкой «⋯»
-// справа. Раскрытие симметричное — панель растёт в обе стороны от центра.
 const extraOpen = ref(false)
 
 function toggleExtra() {
   extraOpen.value = !extraOpen.value
 }
 
-// Кнопка AI прикреплена справа от тулбара и живёт той же логикой, что
-// и в шапке: один переключатель uiStore.showAiAgent.
 const uiStore = useUIStore()
 const agentExpanded = computed(() => uiStore.showAiAgent)
 
 function toggleAgent() {
   if (uiStore.showAiAgent) uiStore.closeAiAgent()
   else {
-    // Тикет 0020: карточка Тими по ширине равна свёрнутому тулбару с
-    // пилюлей — перед открытием прячем дополнительные инструменты.
     extraOpen.value = false
     uiStore.openAiAgent()
   }
 }
 
-// ── Геометрия дока для десктопной панели Тими (тикет 0020) ────────────
-// Панель — как модалка: левый край — ровно край свёрнутой поверхности
-// тулбара, правый — ровно край пилюли кнопки AI, низ — над тулбаром.
-// Публикуется на documentElement: --timi-dock-left, --timi-dock-width
-// (от левого края тулбара до правого края пилюли), --timi-dock-top
-// (верхняя кромка дока от низа окна).
 const dockSurfaceEl = ref<HTMLElement | null>(null)
 const agentPillEl = ref<HTMLElement | null>(null)
 let dockWidthObserver: ResizeObserver | null = null
@@ -302,8 +289,6 @@ function publishDockWidth() {
   root.style.setProperty('--timi-dock-top', `${Math.round(window.innerHeight - surfRect.top)}px`)
 }
 
-// Публичное значение живёт на <html>, где его может перетереть тема или
-// акцент — перед каждым открытием карточки освежаем замер.
 watch(
   () => uiStore.showAiAgent,
   (open) => {
@@ -373,14 +358,12 @@ function handleDocumentPointerDown(event: PointerEvent) {
   closeBoardMenu()
 }
 
-/** Escape сначала закрывает открытое меню, затем прячет доп. инструменты. */
 function handleEscape(event: KeyboardEvent) {
   if (event.key !== 'Escape') return
   if (boardMenuOpen.value) {
     closeBoardMenu()
     return
   }
-  // target keydown-а бывает document (фокус вне элементов) — у document нет closest
   const target = event.target instanceof Element ? event.target : null
   const active = document.activeElement instanceof Element ? document.activeElement : null
   const isTyping =
@@ -394,8 +377,6 @@ function handleEscape(event: KeyboardEvent) {
 watch(
   () => [props.canMoveBoard, moveBoardOptions.value.length],
   ([canMove, optionCount]) => {
-    // «Перенести на доску» пропадает из меню без другой доски — остальным
-    // пунктам ворота не нужны, меню закрываем только если оно показывало их.
     if (!canMove || !optionCount) closeBoardMenu()
   }
 )
@@ -405,10 +386,7 @@ onMounted(() => {
   document.addEventListener('keydown', handleEscape)
   window.addEventListener('resize', updateBoardMenuPosition)
   window.addEventListener('scroll', updateBoardMenuPosition, true)
-  // Тикет 0020: следим за пилюлей — панель обязана держать её угол.
   publishDockWidth()
-  // ResizeObserver ловит только смену размеров, а док при resize окна
-  // ещё и центрируется — позиция меняется без размера, нужен listener.
   window.addEventListener('resize', publishDockWidth)
   if ('ResizeObserver' in window) {
     dockWidthObserver = new ResizeObserver(publishDockWidth)
@@ -429,19 +407,12 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped lang="scss">
-// Тулбар стоит внизу по центру экрана. Привязку держим сами, а не через дефолт
-// Vue Flow: библиотечный `.vue-flow__panel.bottom.center` зависит от сборки
-// (в части версий это left:0 + transform без центрирования), поэтому задаём
-// left:50% + translateX(-50%) явно. Библиотечный margin снимаем, отступы — из
-// токенов. Ширина растёт симметрично: центр зафиксирован, края расходятся.
 :global(.vue-flow__panel.bottom.center.board-controls-panel) {
   left: 50%;
   right: auto;
   bottom: var(--space-4);
   margin: 0;
   transform: translateX(-50%);
-  // Справа от панели висит пилюля агента — оставляем под неё место,
-  // чтобы раскрытый тулбар не уползал за край окна.
   max-width: calc(100vw - 2 * (var(--space-4) + var(--control-icon-size)));
   overflow: visible;
   pointer-events: none;
@@ -468,8 +439,6 @@ onBeforeUnmount(() => {
   pointer-events: auto;
 }
 
-// Кнопка «⋯» раскрывает доп. инструменты схемой grid-склейки (0fr → 1fr):
-// панель расширяется симметрично, ничего не наезжает на кнопки.
 .board-controls-extra {
   display: grid;
   grid-template-columns: 0fr;
@@ -501,12 +470,6 @@ onBeforeUnmount(() => {
     opacity var(--transition-standard);
 }
 
-// Кнопка доп. инструментов — акцентная всегда: и свёрнутая, и раскрытая
-// (раунд 26, тикет 0020), но не сплошной заливкой, а прежней полупрозрачной
-// подложкой 12% акцента с акцентной иконкой — как было у раскрытой кнопки до
-// раунда 26 (раунд 28). Состояние читается поворотом стрелок.
-// Правило вложено в .board-controls: общий `.board-controls button`
-// специфичнее одиночного класса и перебивал бы фон прозрачным.
 .board-controls .board-controls-more {
   flex: 0 0 auto;
   background: color-mix(in srgb, var(--accent) 12%, transparent);
@@ -516,8 +479,6 @@ onBeforeUnmount(() => {
     transition: transform var(--transition-standard);
   }
 
-  // Общий hover/active тулбара слабее базового тона (8% и 12%), поэтому для
-  // этой кнопки они поднимаются на ступеньку — иначе наведение гасит подсветку.
   &:hover {
     background: color-mix(in srgb, var(--accent) 16%, transparent);
   }
@@ -531,11 +492,6 @@ onBeforeUnmount(() => {
   }
 }
 
-// Пилюля агента — отдельная стеклянная кнопка снаружи тулбара, справа от него.
-// Абсолютное позиционирование нужно именно затем, чтобы центр тулбара остался
-// центром экрана: пилюля не входит в ширину панели и не сдвигает её.
-// Высота тянется по панели, иконка AgentButton уже --control-icon-size —
-// пилюля и тулбар получаются одного роста.
 .board-controls-agent {
   position: absolute;
   top: 0;
@@ -550,8 +506,6 @@ onBeforeUnmount(() => {
   gap: var(--space-1);
   min-width: 0;
   pointer-events: auto;
-  // clip только по горизонтали: область инструментов сжимается в 0, но
-  // тултипы над кнопками не обрезаются
   overflow-x: clip;
   overflow-y: visible;
   transition: opacity var(--transition-standard);

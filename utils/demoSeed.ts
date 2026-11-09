@@ -16,10 +16,6 @@ import {
 
 const edgeStyle = { stroke: 'var(--dim)', strokeWidth: 1.35 }
 
-// Данные для демонстрации совместной доски на лендинге: это не реальные
-// аккаунты, а пара участников демо-сцены, чьи курсоры двигаются по кадру
-// доски. Цвета — существующие акценты из utils/accentColors.ts, своих hex
-// здесь нет.
 function demoAccent(name: (typeof ACCENT_COLORS)[number]['name']): string {
   return ACCENT_COLORS.find((color) => color.name === name)?.value ?? ACCENT_COLORS[1].value
 }
@@ -30,7 +26,6 @@ export const DEMO_COLLABORATORS = [
 ] as const
 
 const DEMO_BRANCH_IDS = ['COF'] as const
-// Версия демо-данных: меняется вместе с сидом, чтобы старые демо обновлялись.
 const DEMO_SEED_VERSION = '4'
 const COL = 340
 const ROW = 156
@@ -246,10 +241,6 @@ function buildDemoEdges(): Edge[] {
   }))
 }
 
-/**
- * Вторая и третья доски демо: своя тема, свой цвет, свои задачи. Так видно,
- * что доски не копия одной и той же — у каждой свои этапы и свой список дел.
- */
 function buildExtraBoards(): Array<{
   name: string
   icon: string
@@ -322,10 +313,6 @@ function buildExtraBoards(): Array<{
   ]
 }
 
-// Дерево живёт в документе доски: `branches` и `edges` в сторе — только проекция
-// активного борда, а на гидратации борд проигрывается обратно в проекцию. Патч
-// одной проекции доживает до перезагрузки страницы и потом исчезает, поэтому
-// каждое изменение графа нужно записать в борд.
 function commitDemoGraph(branchesStore = useBranchesStore()) {
   if (branchesStore.boards.length) {
     branchesStore.flushActiveBoard()
@@ -366,10 +353,6 @@ function ensureDemoBoardEdges() {
 
 function ensureDemoProgressArcs() {
   const branchesStore = useBranchesStore()
-  // Вход с лендинга идёт через `window.location.assign('/')`, и часть мутаций
-  // персиста до перезагрузки не доживает: на `/` борд приходит без дерева. Пустая
-  // доска в демо — всегда потерянный сид, восстанавливаем её. Пользователь, который
-  // чистил демо осознанно, сюда не попадает: `DEMO_CLEARED_KEY` проверяется выше.
   if (!branchesStore.branches.length) {
     branchesStore.$patch({ branches: buildDemoBranches() })
     branchesStore.replaceEdges(buildDemoEdges())
@@ -441,7 +424,6 @@ type SeedTask = {
   completedAt?: number
   lastCompletedAt?: number
   createdAt: number
-  /** Задача уже в архиве: показывает, что архив — не свалка, а часть ритма. */
   archived?: boolean
 }
 
@@ -618,7 +600,6 @@ function buildDemoTasks(tagIds: {
       tagIds: [tagIds.health],
       createdAt: atHour(d(70), 9),
     },
-    // Задачи досок «Здоровье» и «Финансы»: у каждой доски свой список дел.
     {
       id: 'demo-body-1',
       title: 'Ложиться до 23:00',
@@ -661,7 +642,6 @@ function buildDemoTasks(tagIds: {
       tagIds: [tagIds.money],
       createdAt: atHour(d(40), 12),
     },
-    // Задачи в архиве: показывают, что архив уже наполнен и с ним можно работать.
     {
       id: 'demo-arch-1',
       title: 'Разобрать старый бэклог',
@@ -860,11 +840,6 @@ function toTask(
   }
 }
 
-/**
- * Правило трёх действует и на демо-сид: активных задач каждого типа не больше
- * трёх, остальные уходят в архив. Иначе демо-данные обходили бы лимит, который
- * стор держит для обычного создания задач.
- */
 function enforceRuleOfThree(tasks: Task[]): Task[] {
   const activeByType = new Map<string, number>()
   return tasks.map((task) => {
@@ -936,7 +911,6 @@ function applyDemoSeed() {
   branchesStore.replaceEdges(buildDemoEdges())
   commitDemoGraph(branchesStore)
 
-  // Демо — не одна доска: у «Здоровья» и «Финансов» свой цвет, иконка и задачи.
   for (const item of buildExtraBoards()) {
     const board = branchesStore.addBoard({
       name: item.name,
@@ -949,7 +923,6 @@ function applyDemoSeed() {
     commitDemoGraph(branchesStore)
   }
   if (branchesStore.boards.length > 1) {
-    // Первая доска — основная: даём ей имя, иконку и цвет, а не «Доска».
     const first = branchesStore.boards[0]
     branchesStore.updateBoard(first.id, {
       name: 'Core of Life',
@@ -959,7 +932,6 @@ function applyDemoSeed() {
     branchesStore.setActiveBoard(first.id)
   }
 
-  // Акцентный цвет демо: тот же токен, что меняет человек в настройках.
   useSettingsStore().setAccentColor(demoAccent('Бирюзовый'))
 
   userStore.$patch({
@@ -995,8 +967,6 @@ export async function seedDemoWorkspaceIfNeeded() {
     return false
   }
 
-  // Старая версия демо или сида ещё не было: пересобираем данные, чтобы
-  // новые доски и задачи появились без ручной очистки браузера.
   if (storedVersion) resetDemoWorkspace()
 
   applyDemoSeed()
@@ -1004,7 +974,6 @@ export async function seedDemoWorkspaceIfNeeded() {
   return true
 }
 
-/** Демо-акцент возвращается после перезагрузки, если человек не выбрал свой. */
 function ensureDemoAccent() {
   const settings = useSettingsStore()
   if (settings.accentColor === ACCENT_COLORS[0].value) {
@@ -1012,7 +981,6 @@ function ensureDemoAccent() {
   }
 }
 
-/** Сносит только демо-состояние: доски, задачи и связи будут собраны заново. */
 function resetDemoWorkspace() {  const branchesStore = useBranchesStore()
   const tasksStore = useTasksStore()
   branchesStore.$patch({ boards: [], branches: [], edges: [] })

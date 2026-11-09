@@ -151,7 +151,6 @@ export async function ensureAllSchemas() {
     `
   })
 
-  // Память и история агента: отдельные таблицы, создаются идемпотентно.
   await ensureAiSchema()
 
   return { ok: true as const, reason: 'ready' as const }

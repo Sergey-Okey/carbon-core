@@ -523,7 +523,6 @@ export async function deleteAccount(id: string) {
     )
   `
   await sql`DELETE FROM cof_sync_state WHERE user_id = ${id}`
-  // AI-данные: чаты, сообщения и память уходят вместе с аккаунтом (152-ФЗ).
   await ensureAiSchema()
   await deleteAllAiData(id)
   await sql`DELETE FROM cof_users WHERE id = ${id}`

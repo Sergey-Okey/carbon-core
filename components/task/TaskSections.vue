@@ -139,7 +139,6 @@ const dropType = ref('')
 const gridEl = ref<HTMLElement | null>(null)
 const { success, warning } = useNotification()
 
-/** Карточку бросили в другой горизонт: меняем тип задачи, а не копируем её. */
 function onAdd(type: TaskType, archived?: boolean) {
   emit('add', type, archived)
 }
@@ -164,7 +163,6 @@ function onDrop(event: DragEvent) {
   if (!task || task.done || task.type === type) return
 
   if (!tasksStore.canAddTask(type)) {
-    // Целевой горизонт полон: не копим четвёртую, а меняем задачи местами.
     const counterpart = tasksStore.tasks.find(
       (item) =>
         item.type === type &&
@@ -198,8 +196,6 @@ function onDrop(event: DragEvent) {
   }
 }
 
-// Расстановка как в секции «Три слота и архив» на онбординге: четыре равные
-// колонки по горизонтам, на планшете — две, на телефоне — одна.
 .task-section-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));

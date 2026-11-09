@@ -2,13 +2,9 @@ import type { Node, Edge } from '@vue-flow/core'
 import dagre from 'dagre'
 import { portHandleId, type HandleSide } from '../utils/boardPorts.ts'
 
-/** dagre умеет только TB/LR — RL и BT это те же LR/TB с зеркалом по оси рангов. */
 export type LayoutDirection = 'TB' | 'LR' | 'RL' | 'BT'
 type DagreDirection = 'TB' | 'LR'
 
-// Контракт id портов живёт в utils/boardPorts.ts (его же читают стор и ветви
-// узлов). Здесь он только импортирован — реэкспорта нет, иначе Nuxt ругается на
-// дублирующиеся auto-import имена composables/ и utils/.
 
 type LayoutOptions = {
   nodeSep?: number
@@ -20,7 +16,6 @@ type LayoutOptions = {
   snapGrid?: number
   packMode?: 'grid' | 'column' | 'row' | 'staggered' | 'tree'
   preserveNodes?: Set<string>
-  /** Ширина области доски в px — пределы строк pack-режимов считаются от неё. */
   boardWidth?: number
 }
 
@@ -52,19 +47,16 @@ function oppositeSide(side: HandleSide): HandleSide {
   return 'right'
 }
 
-/** Ось, вдоль которой dagre раскладывает ранги, для выбранного направления потока. */
 function dagreDirectionOf(direction: LayoutDirection): DagreDirection {
   return direction === 'TB' || direction === 'BT' ? 'TB' : 'LR'
 }
 
-/** RL зеркалит x, BT зеркалит y; TB/LR остаются как есть. */
 function mirrorAxisOf(direction: LayoutDirection): 'x' | 'y' | null {
   if (direction === 'RL') return 'x'
   if (direction === 'BT') return 'y'
   return null
 }
 
-/** Сторона, в которую «смотрит» поток — фолбэк для коллизий и диагоналей впритык. */
 function flowFromDirection(direction: LayoutDirection): HandleSide {
   switch (direction) {
     case 'TB':
@@ -111,11 +103,6 @@ function moveComponent(component: string[], byId: Map<string, Node>, deltaX: num
   })
 }
 
-/**
- * Зеркало сети вокруг её же bounds: ранги разворачиваются, поперечный порядок
- * внутри ранга остаётся тем же. Пересечения после отражения не появляются —
- * это жёсткое перемещение уже непересекающейся раскладки.
- */
 function mirrorComponent(
   nodeIds: string[],
   byId: Map<string, Node>,
@@ -331,8 +318,6 @@ function layoutSingleNetwork(
   return flow
 }
 
-// Базовая ширина доски, из которой сняты прежние зашитые пределы строк (860 / 680 / 1180).
-// Без boardWidth ratios дают ровно те же числа — дефолтное поведение не меняется.
 const BASELINE_BOARD_WIDTH = 1180
 const STAGGERED_ROW_RATIO = 860 / BASELINE_BOARD_WIDTH
 const TREE_ROW_RATIO = 680 / BASELINE_BOARD_WIDTH
@@ -413,12 +398,6 @@ function forcedFlowPorts(flow: HandleSide): { sourceSide: HandleSide; targetSide
   return { sourceSide: flow, targetSide: oppositeSide(flow) }
 }
 
-/**
- * Сторона портов ребра — по фактическому взаимному положению прямоугольников.
- * Единый "поток на всех" ломается на ломаном раскладе: после resolveNodeOverlaps,
- * pack-а и preserveNodes узлы могут стоять левее/выше источника, и ребро уезжает не туда.
- * Точка подключения на стороне всегда одна и центральная — слотов больше нет.
- */
 function resolveEdgePorts(
   source: Node,
   target: Node,
@@ -433,7 +412,6 @@ function resolveEdgePorts(
 
   const absX = Math.abs(dx)
   const absY = Math.abs(dy)
-  // Диагональ впритык — держимся направления потока, как раньше.
   if (absX === absY) return forcedFlowPorts(flow)
 
   const sourceSide: HandleSide = absX > absY
@@ -447,10 +425,6 @@ function resolveEdgePorts(
   return { sourceSide, targetSide: oppositeSide(sourceSide) }
 }
 
-/**
- * Полный пересчёт портов: сторона по фактическим прямоугольникам, точка —
- * центральная на этой стороне («одна сторона = одна точка подключения»).
- */
 function syncEdgePorts(edges: Edge[], byId: Map<string, Node>, flow: HandleSide): Edge[] {
   return edges.map((edge) => {
     const sourceNode = byId.get(edge.source)
@@ -524,7 +498,6 @@ export function useAutoLayout() {
       if (node) node.position = pos
     })
 
-    // Порты считаются уже по финальным позициям — после pack-а и возврата preserveNodes.
     const syncedEdges = syncEdgePorts(validEdges, byId, flow).map((edge) => ({
       ...edge,
       type: 'smoothstep',

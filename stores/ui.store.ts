@@ -70,9 +70,6 @@ export const useUIStore = defineStore(
     const analyticsRangeDays = ref<7 | 14 | 30>(14)
     const pendingNavTarget = ref<NavTarget | null>(null)
     const showAiAgent = ref(false)
-    // Тикет 0006 (решение владельца): на телефоне главное меню плавно
-    // уезжает вниз, пока идёт диалог; свайп по карточке Тими возвращает
-    // его. Состояние переходное — не персистируется.
     const mobileMenuHidden = ref(false)
 
     function setActiveNav(section: NavSection) {

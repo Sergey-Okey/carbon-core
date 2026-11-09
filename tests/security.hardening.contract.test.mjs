@@ -234,8 +234,6 @@ test('content security policy covers turnstile and metrika without wildcards', a
   assert.match(policy, /"object-src 'none'"/)
   assert.match(policy, /"frame-ancestors 'self'"/)
   assert.match(policy, /challenges\.cloudflare\.com/)
-  // Яндекс.Метрика вернулась в проект (визиты, только после согласия):
-  // её хост обязан быть в script/connect/img/frame-src явным списком.
   for (const directive of ['script-src', 'connect-src', 'img-src', 'frame-src']) {
     assert.match(
       policy,
@@ -246,9 +244,6 @@ test('content security policy covers turnstile and metrika without wildcards', a
   assert.doesNotMatch(policy, /posthog/i)
   assert.match(policy, /frame-src https:\/\/challenges\.cloudflare\.com/)
   assert.doesNotMatch(policy, /https:\/\/\*/)
-  // Аватары OAuth-входа через Яндекс — картинки с avatars.yandex.net
-  // (server/utils/oauth.ts): хост обязан быть в img-src, и только там:
-  // это <img>, connect-src трогать не нужно.
   assert.match(
     policy,
     /"img-src[^\n]*https:\/\/avatars\.yandex\.net/,
@@ -259,10 +254,6 @@ test('content security policy covers turnstile and metrika without wildcards', a
     /"connect-src[^"\n]*avatars\.yandex\.net/,
     'avatars are <img>-only: connect-src must not allow avatars.yandex.net'
   )
-  // script-src зеркалит prod (deploy/nginx/snippets/cof-security-headers.conf):
-  // 'wasm-unsafe-eval' blob: добавлены под Метрику (3a34fc5b) и обязаны
-  // присутствовать в обеих политиках, иначе локальный прогон с
-  // NUXT_SECURITY_CSP_ENFORCE=1 проверяет не то, что живёт на проде.
   assert.match(
     policy,
     /"script-src[^\n]*'wasm-unsafe-eval'[^\n]*blob:/,
@@ -392,15 +383,10 @@ test('nginx site config repeats the security headers in both 443 servers', async
   assert.match(snippet, /add_header X-Content-Type-Options "nosniff"/)
   assert.match(snippet, /add_header X-Frame-Options/)
   assert.match(snippet, /add_header Content-Security-Policy/)
-  // Метрика вернулась: edge-CSP обязана пускать mc.yandex.ru там, где
-  // счётчик реально работает (script/connect/img/frame), и не хранить
-  // следы PostHog.
   assert.match(snippet, /add_header Content-Security-Policy "default-src 'self'; script-src[^"]*https:\/\/mc\.yandex\.ru/)
   assert.match(snippet, /connect-src[^";]*https:\/\/mc\.yandex\.ru/)
   assert.match(snippet, /img-src[^";]*https:\/\/mc\.yandex\.ru/)
   assert.match(snippet, /frame-src[^";]*https:\/\/mc\.yandex\.ru/)
-  // Аватары OAuth-входа через Яндекс (<img> с avatars.yandex.net) и
-  // зеркало app-политики в script-src: 'wasm-unsafe-eval' blob:.
   assert.match(
     snippet,
     /img-src[^";]*https:\/\/avatars\.yandex\.net/,

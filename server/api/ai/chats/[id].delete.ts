@@ -4,7 +4,6 @@ import { isDatabaseConfigured } from '../../../utils/database'
 import { deleteChat, ensureAiSchema } from '../../../utils/aiMemory'
 import { enforceRateLimit } from '../../../utils/rateLimit'
 
-/** Удаление чата: каскадом уходят его сообщения. Чужой чат не удаляется. */
 export default defineEventHandler(async (event) => {
   enforceRateLimit(event, 'ai-chats', 60, 60_000)
   const session = readOAuthSession(event)

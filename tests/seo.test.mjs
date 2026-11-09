@@ -74,7 +74,6 @@ test('robots.txt allows crawling and points to the production sitemap', async ()
   assert.match(robots, /User-agent:\s*\*/)
   assert.match(robots, /Allow:\s*\//)
   assert.match(robots, new RegExp(`Sitemap:\\s*${escapeRegExp(`${SITE}/sitemap.xml`)}`))
-  // Запрет «на весь сайт» ломает индексацию вместе с лендингом.
   assert.equal(/^Disallow:\s*\/\s*$/m.test(robots), false)
   assert.doesNotMatch(robots, /localhost|127\.0\.0\.1/)
   assert.doesNotMatch(robots, /^Host:/im)
@@ -112,8 +111,6 @@ test('sitemap lists only HTTPS indexable marketing and trust URLs', async () => 
 
   assert.deepEqual(locs, expected)
 
-  // lastmod берут из `git log -1 --format=%ad -- pages/<страница>`: дата должна
-  // существовать и быть в формате ISO, иначе валидатор sitemap её отбросит.
   const lastmods = [...sitemap.matchAll(/<lastmod>([^<]+)<\/lastmod>/g)].map((m) => m[1])
   assert.equal(lastmods.length, locs.length)
   for (const stamp of lastmods) {
@@ -179,17 +176,12 @@ test('nuxt app.head sets Russian lang, titles, description, social cards, and th
 test('app.vue never doubles the brand in a page title', async () => {
   const app = await read('app.vue')
   const config = await read('nuxt.config.ts')
-  // Шаблон дописывает бренд только там, где его ещё нет. В одном useHead
-  // рядом живёт и meta-подтверждение Яндекс.Метрики — шаблон не обязан быть
-  // первым ключом.
   assert.match(app, /useHead\(\{[\s\S]{0,400}?titleTemplate:\s*\(title\)\s*=>/)
   assert.match(app, /\/cof board\|core of life\/i\.test\(title\)/)
   assert.doesNotMatch(config, /^\s*titleTemplate:/m)
 })
 
 test('public pages render exactly one brand in the title', async () => {
-  // То, что увидит краулер: title страницы плюс шаблон из app.vue, который
-  // дописывает бренд только когда в заголовке его ещё нет.
   const withBrand = (title) =>
     /cof board|core of life/i.test(title) ? title : `${title} · COF Board`
 
@@ -208,8 +200,6 @@ test('public pages render exactly one brand in the title', async () => {
 
 test('the five public routes are SSR-rendered and prerendered, the app stays SPA', async () => {
   const config = await read('nuxt.config.ts')
-  // Глобальный ssr:true включает SSR-рендерер в сборке; режим маршрута даёт
-  // routeRules. Без этого пререндер возвращает пустой <div id="__nuxt">.
   assert.match(config, /^\s*ssr:\s*true,\s*$/m)
   assert.match(config, /'\/\*\*':\s*\{\s*ssr:\s*false,/)
 
@@ -221,7 +211,6 @@ test('the five public routes are SSR-rendered and prerendered, the app stays SPA
     )
   }
 
-  // Приложение под SSR сломается: оно живёт на localStorage и persisted-Pinia.
   for (const route of ['/profile', '/gallery', '/auth', '/register']) {
     assert.equal(config.includes(`'${route}': { ssr: true`), false, `${route} must stay SPA`)
   }
@@ -239,7 +228,6 @@ test('og:image exists on disk and is a 1200x630 JPEG', async () => {
     if (bytes[offset] !== 0xff) break
     const marker = bytes[offset + 1]
     const size = (bytes[offset + 2] << 8) | bytes[offset + 3]
-    // SOF0/SOF2 несут высоту и ширину кадра.
     if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
       const height = (bytes[offset + 5] << 8) | bytes[offset + 6]
       const width = (bytes[offset + 7] << 8) | bytes[offset + 8]
@@ -263,7 +251,6 @@ test('indexable public pages declare title, description, and index,follow', asyn
     )
     assert.match(source, new RegExp(escapeRegExp(meta.description)), `${file} description`)
     assert.match(source, /robots:\s*'index, follow'/, `${file} robots`)
-    // Каждая индексируемая страница ссылается на себя как на канонический OG-URL.
     assert.match(
       source,
       new RegExp(`ogUrl:\\s*'${escapeRegExp(`${SITE}${meta.path}`)}'`),
@@ -306,8 +293,6 @@ test('yandex metrika is present (verification meta, counter id, CSP host) and po
   const config = await read('nuxt.config.ts')
   const loader = await read('utils/yandexMetrika.ts')
 
-  // Meta ownership подтверждение — в app.vue; сам счётчик — только в
-  // клиентском загрузчике, в HTML/SSR тег не попадает.
   assert.match(app, /name: 'yandex-verification'/)
   assert.match(app, /14510841d1302b8d/)
   assert.doesNotMatch(app, /mc\.yandex\.ru|tag\.js/)

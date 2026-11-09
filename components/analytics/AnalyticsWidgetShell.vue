@@ -329,7 +329,6 @@ defineEmits<{
   flex: 0 0 auto;
 }
 
-// Спрятать виджет: вернуть его можно кнопкой «+» на странице аналитики.
 .widget-shell__hide {
   display: inline-flex;
   align-items: center;

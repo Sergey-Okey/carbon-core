@@ -2,12 +2,6 @@ import { Buffer } from 'node:buffer'
 import { lookup } from 'node:dns/promises'
 import { isIP } from 'node:net'
 
-/**
- * Поиск в интернете для агента. Основной провайдер — DuckDuckGo (POST),
- * запасные — Bing и Wikipedia API. По ссылкам читаем только текст страницы
- * (без выполнения скриптов) и только с публичных адресов: приватные сети и
- * служебные адреса закрыты, это защита от SSRF.
- */
 
 export interface WebResult {
   title: string
@@ -53,7 +47,6 @@ function strip(html: string, max = 220): string {
   return text.length > max ? `${text.slice(0, max - 1)}…` : text
 }
 
-/** Bing заворачивает ссылки в /ck/a?u=a1<base64url> — достаём настоящий адрес. */
 export function unwrapBingLink(raw: string): string {
   try {
     const href = decodeEntities(raw)
@@ -113,7 +106,6 @@ async function fetchBing(query: string): Promise<WebResult[]> {
   }
 }
 
-/** DDG отдаёт выдачу только POST-запросом; ссылки бывают завёрнуты в /l/?uddg=. */
 export function unwrapDdgLink(raw: string): string {
   try {
     const href = decodeEntities(raw)
@@ -219,7 +211,6 @@ export async function searchWeb(query: string, limit = MAX_RESULTS): Promise<Web
   return results.slice(0, limit)
 }
 
-/** Блок результатов для второго прохода модели. */
 export function buildSearchBlock(
   query: string,
   results: WebResult[],
@@ -242,10 +233,8 @@ export function buildSearchBlock(
   ].join('\n')
 }
 
-// ── Чтение страниц (с защитой от SSRF) ─────────────────────────────────────
 const pageCache = new Map<string, { at: number; page: WebPage | null }>()
 
-/** Приватные, служебные и локальные адреса — под запрет. */
 export function isPrivateAddress(address: string): boolean {
   const ip = address.toLowerCase().replace(/^\[|\]$/g, '')
   if (ip === '::1' || ip === '::' || ip === '0:0:0:0:0:0:0:1') return true
@@ -279,7 +268,6 @@ async function assertPublicUrl(raw: string): Promise<URL> {
   return url
 }
 
-/** HTML → заголовок и читаемый текст: без скриптов, стилей и разметки. */
 export function extractPage(html: string, max = MAX_PAGE_CHARS): { title: string; text: string } {
   const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)
   const title = titleMatch ? strip(titleMatch[1], 160) : ''
@@ -345,7 +333,6 @@ export async function readPage(rawUrl: string): Promise<WebPage | null> {
   return page
 }
 
-/** Читает до двух первых страниц выдачи параллельно. */
 export async function readPages(results: WebResult[]): Promise<WebPage[]> {
   const targets = results.slice(0, MAX_PAGES).map((row) => row.url)
   const pages = await Promise.all(targets.map((url) => readPage(url).catch(() => null)))

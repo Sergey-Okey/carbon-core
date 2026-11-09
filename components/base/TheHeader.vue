@@ -63,12 +63,6 @@
         </section>
       </Transition>
     </Teleport>
-    <!-- Тикет 0020: на десктопе карточка Тими открывается по кнопке AI
-         (шапка или пилюля тулбара) поверх доски. На телефоне хаб живёт
-         в секции «Доска» как раньше. Без KeepAlive: хаб сам уносится в body
-         через Teleport, а кэш-размонтирование KeepAlive оставляет телепорт-
-         узел висеть после закрытия. Сообщения живут в модульных ref'ах
-         useTimi, так что перемонтирование их не теряет. -->
     <LazyTimiHub v-if="uiStore.showAiAgent && !isMobile" />
   </header>
 </template>
@@ -99,16 +93,10 @@ const branchesStore = useBranchesStore()
 const route = useRoute()
 const { info } = useNotification()
 const { confirm } = useConfirm()
-// На доске кнопка AI живёт в панели инструментов (BoardControls),
-// поэтому в шапке на этом экране она не дублируется.
 const isBoardHeader = computed(
   () => route.path === '/' && uiStore.activeNav === 'board'
 )
 
-// Тикет 0020: десктопный хаб монтируется в шапке, а шапка общая для всех
-// страниц — при уходе панель закрывается, иначе окно висит над экранами
-// без дока на фолбэк-геометрии. Разделы доски (tasks/analytics/…) живут
-// на том же route '/', поэтому следим и за activeNav тоже.
 watch(
   [() => route.path, () => uiStore.activeNav],
   () => {
@@ -155,8 +143,6 @@ const sectionTitles: Record<NavSection, string> = {
 const isMobileHeader = useMediaQuery('(max-width: 767px)')
 const { isMobile } = useMobileLayout()
 
-// Сжали окно до телефона — состояние панели не должно оставаться «открытым»
-// в сторе без компонента.
 watch(isMobile, (mobile) => {
   if (mobile && uiStore.showAiAgent) uiStore.closeAiAgent()
 })

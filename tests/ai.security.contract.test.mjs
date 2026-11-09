@@ -9,18 +9,14 @@ test('AI chats are isolated per account', () => {
   const act = read('server/api/ai/act.post.ts')
   const memory = read('server/utils/aiMemory.ts')
 
-  // Серверный UUID вместо клиентского chat-1 и проверка владения.
   assert.match(act, /chatOwnedBy\(session!\.id, candidate\)/)
   assert.match(act, /randomUUID\(\)/)
 
-  // Апсерт не перезаписывает чужую строку: WHERE по user_id.
   assert.match(memory, /ON CONFLICT \(id\) DO UPDATE[\s\S]*?WHERE cof_ai_chats\.user_id = EXCLUDED\.user_id/)
   assert.doesNotMatch(memory, /ON CONFLICT \(id\) DO UPDATE SET updated_at = NOW\(\)\s*\n\s*`/)
 
-  // Защита в глубину: вставка сообщений сверяет владельца строки.
   assert.match(memory, /SELECT user_id FROM cof_ai_chats WHERE id = \$\{chatId\} LIMIT 1/)
 
-  // Чтение и удаление — только своё.
   assert.match(memory, /WHERE user_id = \$\{userId\} AND chat_id = \$\{chatId\}/)
   assert.match(memory, /WHERE id = \$\{chatId\} AND user_id = \$\{userId\}/)
 })

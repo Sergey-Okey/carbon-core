@@ -1134,7 +1134,6 @@ const iconEmpty = ref('')
   }
 }
 
-/* — Hero-статистика — */
 
 .gallery__stats {
   display: flex;
@@ -1170,7 +1169,6 @@ const iconEmpty = ref('')
   text-transform: uppercase;
 }
 
-/* — Секция токенов — */
 
 .gallery__swatches {
   display: grid;

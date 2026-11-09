@@ -21,14 +21,6 @@ import {
   type WorkspaceSnapshot,
 } from '../../utils/aiPrompt'
 
-/**
- * POST /api/ai/act — единственная дверь к мозгу агента.
- *
- * Клиент присылает текст, снимок рабочего пространства, недавнюю переписку и
- * локальную память. Сервер собирает промпт, зовёт модель, нормализует ответ по
- * протоколу и (для аккаунта с базой) сохраняет обмен и новые факты памяти.
- * Действия не выполняются здесь: их применяет клиент к своему workspace.
- */
 
 interface ActBody {
   chatId?: unknown
@@ -88,16 +80,12 @@ function chatIdOf(value: unknown): string {
   return /^[a-zA-Z0-9_-]{1,64}$/.test(id) ? id : randomUUID()
 }
 
-/** Порог из env: не число или не положительное — берём безопасный дефолт. */
 function envInt(name: string, fallback: number): number {
   const value = Number(process.env[name])
   return Number.isFinite(value) && value > 0 ? Math.floor(value) : fallback
 }
 
 export default defineEventHandler(async (event) => {
-  // Дорогая операция (LLM). Гость без аккаунта получает жёсткую квоту, чтобы
-  // демо не жгло платную модель: 5 запросов за 15 минут на IP. Пороги — env,
-  // как у остальных лимитов проекта.
   const session = readOAuthSession(event)
   const guestLimit = envInt('AI_RATE_LIMIT_GUEST', 5)
   const userLimit = envInt('AI_RATE_LIMIT_USER', 20)
@@ -121,8 +109,6 @@ export default defineEventHandler(async (event) => {
   const history = parseHistory(body?.history)
   const localMemory = parseLocalMemory(body?.localMemory)
 
-  // Планы на годы требуют более сильной модели: если она задана отдельно,
-  // переключаемся только на запросы про план/цель.
   const planRequest = /(план|планир|стратег|дорожн|roadmap|как достич|как добить|цел[ьи])/i.test(
     userText,
   )
@@ -137,12 +123,9 @@ export default defineEventHandler(async (event) => {
     try {
       await ensureAiSchema()
       savedMemory = await loadMemoryFacts(session!.id)
-      // Клиентский chatId принимаем только если он принадлежит этому
-      // пользователю; иначе выдаём серверный UUID — чужие чаты не трогаем.
       const candidate = chatIdOf(body?.chatId)
       serverChatId = (await chatOwnedBy(session!.id, candidate)) ? candidate : randomUUID()
     } catch {
-      // База настроена, но недоступна: отвечаем без истории и памяти.
     }
   }
   const memory = [...new Set([...savedMemory, ...localMemory])].slice(0, MAX_LOCAL_MEMORY)
@@ -159,7 +142,6 @@ export default defineEventHandler(async (event) => {
   try {
     raw = await requestChatCompletion(activeConfig, messages, planRequest ? 4000 : 1600)
   } catch (error) {
-    // AiProviderError — обычный Error: h3 не превратит его в HTTP-статус сам.
     const statusCode =
       error instanceof AiProviderError ? error.statusCode : 502
     throw createError({
@@ -179,8 +161,6 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  // Агент попросил свежие данные — ищем один раз и отдаём результаты модели.
-  // Второй поиск за запрос не выполняется: это защита от циклов и расходов.
   let searched: string | null = null
   if (reply.search) {
     const query = reply.search
@@ -195,8 +175,6 @@ export default defineEventHandler(async (event) => {
         ])
         const second = normalizeReply(secondRaw)
         if (second) {
-          // Второй проход иногда отвечает текстом без действий — тогда
-          // сохраняем план из первого ответа, а не теряем его.
           reply = {
             ...second,
             actions: second.actions.length ? second.actions : reply.actions,
@@ -208,12 +186,9 @@ export default defineEventHandler(async (event) => {
         searched = query
       }
     } catch {
-      // Поиск — вспомогательный: без него отвечаем тем, что уже есть.
     }
   }
 
-  // План из одного ответа редко дотягивает до полусотни шагов: если модель уже
-  // дала десяток, просим продолжение и склеиваем без повторов.
   if (planRequest && reply.actions.length >= 12 && reply.actions.length < 60) {
     try {
       const existing = reply.actions
@@ -242,7 +217,6 @@ export default defineEventHandler(async (event) => {
         reply = { ...reply, actions: [...reply.actions, ...fresh].slice(0, 60) }
       }
     } catch {
-      // Добор не критичен: отдаём тот план, что есть.
     }
   }
 
@@ -253,7 +227,6 @@ export default defineEventHandler(async (event) => {
       await appendExchange(session!.id, serverChatId, userText, reply.message, reply.widget ?? undefined)
       if (reply.memory.length) await saveMemoryFacts(session!.id, reply.memory)
     } catch {
-      // База может быть недоступна: ответ человеку важнее записи истории.
     }
   }
 

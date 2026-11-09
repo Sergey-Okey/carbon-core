@@ -145,9 +145,6 @@ const nodePorts: { side: HandleSide; position: Position }[] = [
   { side: 'bottom', position: Position.Bottom },
 ]
 
-// Одна сторона = одна точка подключения: на каждой стороне ровно один
-// центральный хендл. Разводка портов слотами убрана; legacy-id со слотом
-// (`source-top-s3-…`) приводится к центру при загрузке доски в сторе.
 const nodeHandles = computed(() =>
   nodePorts.map((port) => ({
     id: portHandleId(milestone.value.id, port.side),

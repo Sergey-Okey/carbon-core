@@ -1,6 +1,5 @@
 <template>
   <section class="analytics" aria-label="Аналитика" data-tour="analytics-page">
-    <!-- Добавление скрытых виджетов и возврат спрятанных. -->
     <div ref="toolbarRef" class="analytics__toolbar">
       <div class="analytics__filters" role="group" aria-label="Категории виджетов">
         <button
@@ -389,7 +388,6 @@ const uiStore = useUIStore()
 
 const settings = useSettingsStore()
 
-// Виджеты аналитики: скрытые возвращаются кнопкой «+», состояние в настройках.
 const WIDGETS = [
   { id: 'activity', title: 'Выполнения', description: 'Сколько задач закрыто по дням', icon: Activity , category: 'tasks' },
   { id: 'hours', title: 'Часы пик', description: 'В какое время продуктивнее', icon: Clock , category: 'time' },
@@ -427,7 +425,6 @@ const toolbarRef = ref<HTMLElement | null>(null)
 function onDocumentPointer(event: PointerEvent) {
   if (!menuOpen.value) return
   const target = event.target as Node
-  // Кнопка и само меню живут своей жизнью, всё остальное — повод закрыть.
   if (toolbarRef.value?.querySelector('.analytics__add')?.contains(target)) return
   if (toolbarRef.value?.querySelector('.analytics__menu')?.contains(target)) return
   menuOpen.value = false
@@ -684,7 +681,6 @@ function onTileDragEnd() {
   -webkit-user-select: none;
 }
 
-// Кнопка «+» и меню скрытых виджетов.
 .analytics__empty {
   margin: 0;
   padding: var(--space-6) var(--space-4);
@@ -745,7 +741,6 @@ function onTileDragEnd() {
   @include glass;
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-lg);
-  // Прозрачнее базового стекла: сквозь панель видно виджеты, блюр читается.
   background-color: color-mix(in srgb, var(--color-surface-2) 36%, transparent);
 
   @include tablet {
@@ -955,7 +950,6 @@ function onTileDragEnd() {
   }
 }
 
-// ── Мобилка: категории и добавление не нужны — лента виджетов идёт сразу.
 @include mobile {
   .analytics__filters,
   .analytics__add,

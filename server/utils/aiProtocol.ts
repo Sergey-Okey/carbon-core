@@ -227,10 +227,6 @@ function normalizeIcon(value: unknown): string | undefined {
   return icon && WIDGET_ICONS.has(icon) ? icon : undefined
 }
 
-/**
- * Варианты ответа: строка или объект с label и icon. Старый формат строк
- * остаётся рабочим, чтобы не ломать сохранённые ответы.
- */
 function parseOptions(value: unknown): TimiOption[] {
   if (!Array.isArray(value)) return []
   const options: TimiOption[] = []

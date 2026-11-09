@@ -15,14 +15,8 @@ interface ShaderGlow {
   uniforms: Record<string, Uniform>
   reduceMotion: boolean
   alpha: boolean
-  // Цвета шейдера читаются из токенов страницы, поэтому их надо переснимать
-  // и при смене темы, и на первом кадре.
   sync: (uniforms: Record<string, Uniform>) => void
-  // Второй контекст на странице держат в резерве, пока секции нет во вьюпорте.
   pauseWhenHidden?: boolean
-  // По умолчанию false: цикл крутится всегда (онбординг не меняет поведение).
-  // Для панели агента движение нужно только пока агент работает: когда целевая
-  // энергия 0 и `progress` долился, кадр рисуется последний раз и rAF встаёт.
   idleStopsLoop?: boolean
 }
 
@@ -97,9 +91,6 @@ void main() {
 }
 `
 
-// Подсветка пятой секции — та же волна, что стелется по нижнему краю hero,
-// только окрашенная тремя акцентами и дышащая вдвое медленнее. Форма общая,
-// раздельно лишь цвет: поэтому у света нет ни края, ни силуэта круга.
 const DAY_FRAGMENT = `
 precision highp float;
 
@@ -214,8 +205,6 @@ function palette(): { bg: Rgb; glow: Rgb; light: number } {
   const bg =
     parseColor(styles.getPropertyValue('--color-bg')) ?? { r: 0.07, g: 0.07, b: 0.07 }
   const white: Rgb = { r: 1, g: 1, b: 1 }
-  // Акцентный «Синий» #2563EB из utils/accentColors.ts: сочный в обеих темах,
-  // ядро тёмного свечения выбеливается до белого прямо в шейдере.
   const blue: Rgb = { r: 0x25 / 255, g: 0x63 / 255, b: 0xeb / 255 }
 
   return {
@@ -225,10 +214,6 @@ function palette(): { bg: Rgb; glow: Rgb; light: number } {
   }
 }
 
-// Три акцента той же шкалы: «Синий» и его светлые пары из utils/accentColors.ts.
-// Холст прозрачный, свет накладывается как полупрозрачная краска, поэтому на
-// светлом фоне пятно читается самим цветом, а не яркостью: его ведут к белому
-// совсем чуть-чуть и берут плотнее, иначе на светлой странице свет гаснет.
 function dayPalette(): { a: Rgb; b: Rgb; c: Rgb; amount: number; light: number } {
   const light = isLightTheme()
   const white: Rgb = { r: 1, g: 1, b: 1 }
@@ -277,8 +262,6 @@ async function mountShader(options: ShaderGlow): Promise<HeroGlowHandle | null> 
 
     const gl = renderer.gl
     resolution = new Vec2(1, 1)
-    // Размер живёт в одном Vec2: его же пишет `renderer.setSize`, его же читает
-    // шейдер, поэтому подменять объект в униформе не нужно.
     uniforms.uResolution.value = resolution
 
     program = new Program(gl, {
@@ -324,9 +307,6 @@ async function mountShader(options: ShaderGlow): Promise<HeroGlowHandle | null> 
     const start = last
     let onScreen = true
 
-    // Униформы движения пишутся из одного места: uProgress — общий контракт
-    // mountShader (был и остался), uEnergy — семантическое имя амплитуды для
-    // панели агента. Та униформа, которой нет в фрагменте, просто пропускается.
     const writeEnergy = (value: number): void => {
       if (program.uniforms.uProgress) program.uniforms.uProgress.value = value
       if (program.uniforms.uEnergy) program.uniforms.uEnergy.value = value
@@ -337,8 +317,6 @@ async function mountShader(options: ShaderGlow): Promise<HeroGlowHandle | null> 
       last = now
       progress += (target - progress) * (1 - Math.exp(-delta * 7))
       if (idleStopsLoop && target === 0 && Math.abs(progress) < 0.001) {
-        // Покой: долялось до нуля — фиксируем 0, рисуем статичный кадр и
-        // отпускаем rAF. Следующий кадр не заказываем, цикл встаёт.
         progress = 0
         writeEnergy(0)
         program.uniforms.uTime.value = (now - start) / 1000
@@ -370,16 +348,12 @@ async function mountShader(options: ShaderGlow): Promise<HeroGlowHandle | null> 
       draw()
     }
 
-    // Пока секции нет на экране, кадры не нужны: второй контекст WebGL держит
-    // страницу на гвозде без всякой пользы для пользователя.
     let screen: IntersectionObserver | null = null
     if (pauseWhenHidden && !reduceMotion) {
       screen = new IntersectionObserver(
         ([entry]) => {
           onScreen = entry.isIntersecting
           if (onScreen) {
-            // Возврат во вьюпорт будит цикл только если есть энергия: в покое
-            // при idleStopsLoop нужен один статичный кадр, а не бесконечный rAF.
             if (idleStopsLoop && target === 0) draw()
             else startLoop()
           } else {
@@ -393,8 +367,6 @@ async function mountShader(options: ShaderGlow): Promise<HeroGlowHandle | null> 
 
     const themeObserver = new MutationObserver(() => {
       applyPalette()
-      // Кадра со стороны цикла нет, если он стоит: reduce-motion, холст вне
-      // вьюпорта или покой при idleStopsLoop. Иначе тема не применится.
       const idle = reduceMotion || !onScreen || (idleStopsLoop && target === 0)
       if (idle) draw()
     })
@@ -414,8 +386,6 @@ async function mountShader(options: ShaderGlow): Promise<HeroGlowHandle | null> 
           draw()
           return
         }
-        // Энергия появилась — будим цикл, если холст на экране. В покое
-        // (target === 0) цикл сам доложится до нуля и встанет внутри loop().
         if (idleStopsLoop && target > 0 && onScreen) startLoop()
       },
       dispose() {
@@ -472,8 +442,6 @@ export async function mountDayGlow(
     canvas,
     fragment: DAY_FRAGMENT,
     reduceMotion: options.reduceMotion,
-    // Прозрачный холст: секция не перекрашивает фон страницы, а кладёт на него
-    // свет, поэтому ни шва, ни тёмной рамки по краям полосы не будет.
     alpha: true,
     pauseWhenHidden: true,
     uniforms: {

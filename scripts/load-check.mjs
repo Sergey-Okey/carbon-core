@@ -177,9 +177,6 @@ const histogram = [...statusCounts.entries()]
 
 
 let verdict
-// Гейт: недоступность и деградация (таймауты, 5xx, обрывы) обязаны валить
-// проверку. Раньше exit-код смотрел только на доступность и пропускал
-// «сервер деградировал» как успех.
 let gatePassed = true
 if (attempts === 0 || connectionErrors === attempts) {
   verdict = 'сервер недоступен'

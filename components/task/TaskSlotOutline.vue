@@ -22,11 +22,6 @@
 </template>
 
 <script setup lang="ts">
-/**
- * Пунктирный контур слота. Размеры берём у родителя через ResizeObserver:
- * тогда SVG рисует линию в реальных пикселях и штрихи идут ровно по
- * скруглению, без растяжения и съездов.
- */
 const props = withDefaults(
   defineProps<{
     radius?: number
@@ -39,7 +34,6 @@ const root = ref<SVGSVGElement | null>(null)
 const width = ref(0)
 const height = ref(0)
 
-/** Размер слота в пикселях: по нему rect рисуется без растяжения. */
 function measure() {
   const slot = root.value?.parentElement
   if (!slot) return
@@ -47,8 +41,6 @@ function measure() {
   height.value = slot.clientHeight
 }
 
-// Контент карточки меняется (теги, описание, перенос строк) — следим за
-// размером слота и подстраиваем контур на каждое изменение.
 let observer: ResizeObserver | null = null
 
 onMounted(() => {
@@ -74,7 +66,6 @@ onBeforeUnmount(() => {
   position: absolute;
   inset-block-start: 0;
   inset-inline-start: 0;
-  // Контур лежит поверх карточки: иначе она закрывает пунктир.
   z-index: 2;
   overflow: visible;
   color: inherit;

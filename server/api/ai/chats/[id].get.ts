@@ -4,7 +4,6 @@ import { isDatabaseConfigured } from '../../../utils/database'
 import { ensureAiSchema, loadMessages } from '../../../utils/aiMemory'
 import { enforceRateLimit } from '../../../utils/rateLimit'
 
-/** Сообщения одного чата: только владелец сессии и только своя история. */
 export default defineEventHandler(async (event) => {
   enforceRateLimit(event, 'ai-chats', 60, 60_000)
   const session = readOAuthSession(event)

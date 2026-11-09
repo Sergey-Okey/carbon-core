@@ -36,11 +36,6 @@ test('settings reset wipes demo storage instead of sessionStorage', async () => 
   assert.match(settings, /cof-workspace-reset/)
   assert.doesNotMatch(settings, /sessionStorage\.clear\(\)/)
   assert.match(demoSeed, /DEMO_CLEARED_KEY/)
-  // Пустую доску демо сид теперь восстанавливает, а не пропускает: потерянный при
-  // перезагрузке граф иначе так и остаётся пустым. Значит контракт «осознанный
-  // сброс не возвращает дерево» держится не на раннем return по пустым веткам, а
-  // на порядке проверок — и `isDemo`, и отметка «очистил» обязаны выйти до
-  // `ensureDemoProgressArcs()`.
   assert.match(
     demoSeed,
     /if \(!accessStore\.isDemo\) return false[\s\S]*?getItem\(DEMO_CLEARED_KEY\) === '1'\) return false[\s\S]*?ensureDemoProgressArcs\(\)/,

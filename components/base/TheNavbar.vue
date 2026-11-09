@@ -111,7 +111,6 @@ async function restoreHiddenMenu(event: MouseEvent) {
 
 async function handleNavClick(section: NavSection) {
   uiStore.setActiveNav(section)
-  // Скрытое свайпом меню не должно оставаться скрытым на другой вкладке.
   uiStore.setMobileMenuHidden(false)
   guidedTour.handleAction(`nav:${section}`)
 
@@ -133,8 +132,6 @@ async function handleNavClick(section: NavSection) {
   z-index: var(--z-sticky);
   color: var(--color-text-primary);
   border-radius: var(--border-radius-pill);
-  // Язык тулбара доски: поверхность --board-toolbar-surface вместо сырой
-  // стеклянной подложки — та же подложка, что у BoardControls.
   background-color: var(--board-toolbar-surface);
   transition:
     border-color var(--transition-standard),
@@ -146,8 +143,6 @@ async function handleNavClick(section: NavSection) {
     max-block-size: calc(100dvh - var(--app-header-stack, var(--space-16)) - var(--space-6));
     margin-block: 0;
     margin-inline: auto;
-    // Скорлупа + вложенный радиус кнопок по формуле inner = outer − pad;
-    // border уже публикует @include glass, дублировать --ui-border не нужно.
     @include nest-shell(var(--border-radius-pill), var(--space-2));
     overflow-x: hidden;
     overflow-y: auto;
@@ -156,11 +151,6 @@ async function handleNavClick(section: NavSection) {
   }
 
   @include mobile {
-    // Тикет 0002 (решение владельца): бар в вид хедера — та же стеклянная
-    // подложка, что у мобильной ветки TheHeader (--glass-surface + --glass-filter
-    // из @include glass), светлая кромка по верхнему краю и скруглённые верхние
-    // углы. Низ вплотную к кромке экрана: safe-area входит в высоту бара и в
-    // нижний паддинг, высота строки касаний — токен --board-tabbar-height.
     box-sizing: border-box;
     display: flex;
     align-items: center;
@@ -178,21 +168,11 @@ async function handleNavClick(section: NavSection) {
     border: none;
     border-block-start: var(--ui-border);
     border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-    // Базовое правило перекрашивает стекло в --board-toolbar-surface — на
-    // телефоне возвращаем подложку хедера. Размытие даёт миксин glass
-    // (--glass-filter): руками backdrop-filter не пишем и не гасим.
     background-color: var(--glass-surface);
     box-shadow: none;
     color: var(--color-text-primary);
     transform: none;
-    // Заполнение animation убрано (тикет 0006): после вступительного кадра
-    // transform и opacity переходят под управление транзишенов — иначе
-    // fill both вечно переопределял бы спуск скрытого меню.
     animation: nav-fade-up var(--transition-emphasized);
-    // Скрытие меню (тикет 0006, решение владельца): плавный спуск вниз
-    // transform + opacity на токенах движения; visibility переключается
-    // без задержки на показ и с задержкой на скрытие — уехавший бар
-    // не ловит фокус и тапы.
     transition:
       transform var(--duration-normal) var(--ease-emphasized),
       opacity var(--duration-normal) var(--ease-standard),
@@ -201,7 +181,6 @@ async function handleNavClick(section: NavSection) {
       background var(--transition-standard);
 
     &.is-hidden {
-      // Оставляем видимую полоску-язычок: иначе меню не вернуть без свайпа.
       transform: translateY(calc(100% - var(--space-5)));
       opacity: 1;
       visibility: visible;
@@ -226,7 +205,6 @@ async function handleNavClick(section: NavSection) {
 
   @include mobile {
     flex-direction: row;
-    // Табы распределены по ширине бара ровно, без плотной группы пилюли.
     justify-content: space-evenly;
     gap: 0;
     width: 100%;
@@ -245,7 +223,6 @@ async function handleNavClick(section: NavSection) {
   height: var(--touch-target);
   padding: 0;
   border: none;
-  // Вложенный радиус от скорлупы острова (nest-shell), а не собственное число.
   @include nest-item;
   background: transparent;
   color: var(--color-text-secondary);
@@ -278,9 +255,6 @@ async function handleNavClick(section: NavSection) {
     background: color-mix(in srgb, var(--color-accent) 8%, transparent);
   }
 
-  // Десктоп: активный пункт — тонировка, а не заливка. Заливка зарезервирована
-  // под одну настоящую primary-кнопку (отправка композера). Полутон + цвет +
-  // полужирный — второе отличие без опоры только на цвет.
   @include desktop {
     &.active,
     &.active:hover {
@@ -291,8 +265,6 @@ async function handleNavClick(section: NavSection) {
   }
 
   @include mobile {
-    // Таб бара: голая иконка на поверхности, без заливки. Активный —
-    // акцентный цвет плюс точка под иконкой: второй признак, не только цвет.
     flex: 0 0 var(--touch-target);
 
     &.active,

@@ -1,10 +1,4 @@
 
-// Яндекс.Метрика (визиты, id 111913443) грузится на клиенте только после
-// «Разрешить» в баннере согласия — plugins/metrika.client.ts. Разрешения в
-// CSP ниже нужны для tag.js, beacon-запросов, watchdog-картинок и внутреннего
-// iframe счётчика. Wildcard-ов нет: контрактный тест CSP их запрещает.
-// Preconnect/dns-prefetch на mc.yandex.ru не ставим — любое соединение с
-// счётчиком до согласия недопустимо.
 const cspPolicy = [
   "default-src 'self'",
   "base-uri 'self'",
@@ -12,14 +6,9 @@ const cspPolicy = [
   "frame-ancestors 'self'",
   "form-action 'self'",
   "manifest-src 'self'",
-  // Аватары OAuth-входа через Яндекс: <img> с avatars.yandex.net/get-yapic/...
-  // их формирует server/utils/oauth.ts; сетевых запросов к хосту нет.
   "img-src 'self' data: blob: https://mc.yandex.ru https://avatars.yandex.net",
   "font-src 'self' data:",
   "style-src 'self' 'unsafe-inline'",
-  // Держим зеркалом prod-политики из deploy/nginx/snippets/cof-security-headers.conf:
-  // 'wasm-unsafe-eval' blob: исторически добавлены под Метрику в prod (3a34fc5b),
-  // расхождение ломает локальную проверку с NUXT_SECURITY_CSP_ENFORCE=1.
   "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob: https://challenges.cloudflare.com https://mc.yandex.ru",
   "connect-src 'self' https://challenges.cloudflare.com https://mc.yandex.ru",
   "frame-src https://challenges.cloudflare.com https://mc.yandex.ru",
@@ -44,10 +33,6 @@ export default defineNuxtConfig({
   devtools: { enabled: process.env.NUXT_DEVTOOLS === 'true' },
   telemetry: false,
   devServer: { host: 'localhost', port: 3000 },
-  // Payload инлайнится в HTML: клиент не запрашивает /<route>/_payload.json,
-  // который иначе попадал под '/**': { ssr: false } и возвращал SPA-шелл HTML
-  // вместо JSON (NUXT_E7002 на проде). Проверено в nuxt 4.6.2: loadPayload
-  // возвращает null при payloadExtraction=false.
   experimental: { appManifest: false, viteEnvironmentApi: true, payloadExtraction: false },
   components: [
     { path: '~/components', pathPrefix: false },
@@ -96,9 +81,6 @@ export default defineNuxtConfig({
         'cache-control': 'public, max-age=86400',
       },
     },
-    // Публичные страницы рендерятся на сервере и забираются в статик при
-    // сборке: краулер видит текст и мета, а не пустой SPA-шелл. Приложение
-    // (`/`) остаётся клиентским — там localStorage, доска и синхронизация.
     '/onboarding': { ssr: true, prerender: true },
     '/roadmap': { ssr: true, prerender: true },
     '/support': { ssr: true, prerender: true },
@@ -133,18 +115,11 @@ export default defineNuxtConfig({
     },
   },
   typescript: { strict: true, typeCheck: false },
-  // Глобальный флаг включает SSR-рендерер в сборке; режим конкретной страницы
-  // задаёт `routeRules` ниже. Без этого `ssr: false` пререндер отдаёт пустой
-  // `<div id="__nuxt">`, и краулер не видит ни текста, ни меты страницы.
   ssr: true,
   spaLoadingTemplate: true,
   app: {
     head: {
       htmlAttrs: { lang: 'ru' },
-      // Фолбэк для маршрутов без собственного title (`/`, errordocs).
-      // Функция-шаблон здесь невозможна: `app.head` сериализуется в конфиг,
-      // а `titleTemplate`-функцию Nuxt принимает только из `useHead` —
-      // она в app.vue, иначе бренд дублировался бы в заголовках страниц.
       title: 'COF Board — цели, задачи, привычки и фокус',
       meta: [
         { charset: 'utf-8' },

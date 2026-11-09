@@ -263,10 +263,8 @@ const tasksStore = useTasksStore()
 const { success, info } = useNotification()
 const { confirm } = useConfirm()
 
-// Перетаскивание: карточка приподнимается и гаснет, чтобы было видно, что её ведут.
 const isDragging = ref(false)
 
-// Перенос карточки между типами: тип вычисляет список, куда её бросили.
 function onDragStart(event: DragEvent) {
   if (!event.dataTransfer) return
   event.dataTransfer.setData('text/task-id', props.task.id)
@@ -310,7 +308,6 @@ function scrollTags(direction: number) {
 
 const hasDescription = computed(() => !noteIsEmpty(props.task.description || ''))
 
-/** Одна строка без разметки: в компактной карточке описание обрезается. */
 const descriptionText = computed(() =>
   (props.task.description || '').replace(/\s+/g, ' ').trim(),
 )
@@ -318,12 +315,9 @@ const descExpanded = ref(false)
 const descOverflow = ref(false)
 const descShellRef = ref<HTMLElement | null>(null)
 
-// Полное описание показываем во всплывающей панели: структура сохраняется,
-// а карточка не растягивается вниз и не сдвигает контур.
 const descHintOpen = ref(false)
 const descHintStyle = ref<Record<string, string>>({})
 
-// Иконка нужна и при обрезке, и когда текст заведомо длиннее строки.
 const descNeedsHint = computed(() => {
   if (!hasDescription.value) return false
   const text = props.task.description || ''
@@ -335,7 +329,6 @@ function showDescHint(event: Event) {
   if (!el) return
   const rect = el.getBoundingClientRect()
   const width = Math.min(300, window.innerWidth - 16)
-  // Панель растёт вправо-вниз от иконки: её верхний левый угол — у иконки.
   const left = Math.min(Math.max(8, rect.left), window.innerWidth - width - 8)
   descHintStyle.value = {
     top: `${Math.round(rect.top)}px`,
@@ -557,7 +550,6 @@ async function handleDelete() {
     background: color-mix(in srgb, var(--color-error) 5%, var(--color-surface-1));
   }
 
-  // Пока карточку ведут — она гаснет и чуть проседает: видно, что тащат её.
   &.is-dragging {
     opacity: 0.45;
     transform: scale(0.98);
@@ -565,12 +557,9 @@ async function handleDelete() {
   }
 }
 
-// Компактная карточка — стиль rule-card из секции «Три слота и архив»:
-// тонкая рамка, вложенный радиус, название одной строкой, мелкие чипы.
 .task-card--compact {
   --card-pad: var(--space-4);
   --card-gap: var(--space-2);
-  // Тот же радиус, что у панели быстрого виджета в шапке.
   border-radius: var(--radius-lg);
   min-height: var(--space-14);
 

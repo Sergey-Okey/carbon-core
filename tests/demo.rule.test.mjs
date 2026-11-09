@@ -13,7 +13,6 @@ test('demo seed obeys the rule of three', () => {
 
 test('agent-created tasks cannot exceed three active ones either', () => {
   const composable = read('composables/useTimi.ts')
-  // Четвёртая активная задача уходит в архив, а не создаётся поверх лимита.
   assert.match(composable, /const archived = payload\.archived === true \|\| !tasks\.canAddTask\(type\)/)
   assert.match(composable, /archivedAt: archived \? Date\.now\(\) : undefined/)
 })

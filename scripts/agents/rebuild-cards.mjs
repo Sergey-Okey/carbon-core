@@ -1,9 +1,4 @@
 #!/usr/bin/env node
-// Генератор карточек агентов из единого источника: agents/registry.json + agents/bodies/<id>.md
-//
-//   node scripts/agents/rebuild-cards.mjs                # собрать в agents/dist
-//   node scripts/agents/rebuild-cards.mjs --write        # установить в ~/.qoder/agents (с бэкапом)
-//   node scripts/agents/rebuild-cards.mjs --check <dir>  # сверить установленное с источником
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'

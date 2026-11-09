@@ -24,7 +24,6 @@ export function readAnalyticsConsent(): AnalyticsConsentStatus {
     const value = localStorage.getItem(ANALYTICS_CONSENT_KEY)
     if (value === 'granted' || value === 'denied') return value
   } catch {
-    // Приватный режим Safari может запрещать localStorage: ниже cookie.
   }
   return readConsentCookie()
 }
@@ -33,12 +32,10 @@ function writeAnalyticsConsent(status: 'granted' | 'denied') {
   try {
     localStorage.setItem(ANALYTICS_CONSENT_KEY, status)
   } catch {
-    // Ответ всё равно закрепляем cookie, иначе баннер вернётся.
   }
   try {
     document.cookie = `${ANALYTICS_CONSENT_KEY}=${status}; path=/; max-age=${CONSENT_COOKIE_AGE}; SameSite=Lax`
   } catch {
-    // Cookie может быть запрещён: остаётся localStorage.
   }
 }
 
@@ -68,7 +65,6 @@ function rootDomainCookieSuffix(): string {
 const consentStatus = ref<AnalyticsConsentStatus>('pending')
 if (import.meta.client) {
   consentStatus.value = readAnalyticsConsent()
-  // Выбор в другой вкладке не должен оставлять баннер в этой.
   window.addEventListener('storage', (event) => {
     if (event.key === ANALYTICS_CONSENT_KEY) {
       consentStatus.value = readAnalyticsConsent()

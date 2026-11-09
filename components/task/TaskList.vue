@@ -103,7 +103,6 @@
           size="sm"
           :description="emptyText || emptyMessage"
         />
-        <!-- Третье место: пунктирный слот, как в онбординге, вместо кнопки «+». -->
         <button
           v-if="showGhostSlot"
           key="ghost-slot"
@@ -270,7 +269,6 @@ const ruleTooltipStyle = computed(() => ({
   top: `${ruleTooltipPosition.value.y}px`,
 }))
 
-// Правило трёх как в онбординге: счётчик и пустой слот под третью задачу.
 const showSlots = computed(
   () => !isHabits.value && !isArchive.value && props.taskType.startsWith('TASK_'),
 )
@@ -314,7 +312,6 @@ function handleAddClick() {
   }
 
   if (!tasksStore.canAddTask(type)) {
-    // Лимит трёх не блокирует создание: новая задача уходит в архив.
     warning(
       `Лимит: 3 активные задачи на ${props.title.toLowerCase()}. Новая уйдёт в архив.`,
       { duration: 5000 }
@@ -517,8 +514,6 @@ function handleSave(taskData: TaskFormData) {
     gap: var(--space-3);
   }
 
-  // Каждая задача — в пунктирном слоте, как rule-slot в онбординге:
-  // окантовка слотов прерывистая, карточка лежит внутри.
   .task-slot {
     position: relative;
     display: grid;
@@ -531,7 +526,6 @@ function handleSave(taskData: TaskFormData) {
   }
 
 
-  // Контур и карточка должны совпадать: паддинг слота убираем, контур — по краю.
   .task-slot.cof-slot {
     padding: var(--space-1);
     border: none;
@@ -539,7 +533,6 @@ function handleSave(taskData: TaskFormData) {
 
 
 
-  // Окантовка слотов красится акцентом: чем ближе горизонт, тем насыщеннее.
   &.slot-tone--day .task-slot {
     color: color-mix(in srgb, var(--color-text-secondary) 82%, transparent);
   }
@@ -556,8 +549,6 @@ function handleSave(taskData: TaskFormData) {
     color: color-mix(in srgb, var(--color-text-secondary) 28%, transparent);
   }
 
-  // Геометрия слота — из глобального slots.scss (.cof-slot); здесь только
-  // поведение кнопки поверх него.
   .tasks-ghost {
     place-items: center;
     padding: 0;
@@ -592,7 +583,6 @@ function handleSave(taskData: TaskFormData) {
       transform 220ms var(--ease-emphasized);
   }
 
-  // Карточка приезжает в новый слот: лёгкий масштаб и подъём.
   .task-list-enter-from {
     opacity: 0;
     transform: translateY(10px) scale(0.96);
@@ -662,7 +652,6 @@ function handleSave(taskData: TaskFormData) {
   }
 
 
-  // У привычек закругление меньше, чем у карточек-слотов задач.
   &.task-list--habits :deep(.task-card) {
     border-radius: var(--radius-nested);
   }

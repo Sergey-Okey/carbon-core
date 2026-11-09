@@ -434,9 +434,6 @@ const router = useRouter()
 const entered = ref(false)
 const backupBusy = ref(false)
 
-// Источник истины для строки «Веб-аналитика» — наше согласие
-// (cof-analytics-consent), а не поле settings.store: отдельного флага в
-// настройках не заводим.
 const {
   analyticsEnabled,
   consentStatus,

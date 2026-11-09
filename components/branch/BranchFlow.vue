@@ -667,18 +667,11 @@ function syncNodesAndEdges() {
   })
 }
 
-/**
- * Ручное соединение: сторона берётся из хендла, за который потянулись, точка
- * подключения одна на сторону (центр) — слотов больше нет.
- */
 function normalizeConnection(connection: Connection): Connection {
   if (!connection.source || !connection.target) return connection
 
   const source = connection.source
   const target = connection.target
-  // Сторона берётся из одного парсера с автолейаутом: `-top-`/`-right-` …
-  // работают как раньше, а legacy-сегмент `-s{slot}-` игнорируется —
-  // сохранённые доски резолвятся в центр стороны.
   const sourceSide = parsePortHandle(connection.sourceHandle)?.side || 'right'
   const targetSide = parsePortHandle(connection.targetHandle)?.side || 'left'
 
@@ -910,10 +903,6 @@ function alignLayoutSmart(selectedVariantIndex?: number) {
     wide: { nodeSep: 56, rankSep: 128, componentGap: 64 },
   }[layoutDensity]
 
-  // Пять вариантов по ТЗ. dagre умеет только TB/LR, поэтому «справа налево» и
-  // «снизу вверх» — те же LR/TB с зеркалом по оси рангов внутри applyNetworkLayout.
-  // Стороны портов считаются по финальным координатам, поэтому после зеркала они
-  // сами смотрят туда, куда идёт поток (V1 — влево, V3 — вверх).
   const desktopVariants = [
     { direction: 'RL' as const, packMode: 'grid' as const, nodeSep: density.nodeSep, rankSep: density.rankSep, componentGap: density.componentGap, label: 'справа налево' },
     { direction: 'TB' as const, packMode: 'grid' as const, nodeSep: density.nodeSep, rankSep: density.rankSep, componentGap: density.componentGap, label: 'дерево сверху вниз' },
@@ -922,7 +911,6 @@ function alignLayoutSmart(selectedVariantIndex?: number) {
     { direction: 'TB' as const, packMode: 'column' as const, nodeSep: density.nodeSep, rankSep: density.rankSep, componentGap: density.componentGap, label: 'колонка' },
   ]
 
-  // Тот же набор, но дерево первым: справа налево на узком экране читается плохо.
   const mobileVariants = [
     { direction: 'TB' as const, packMode: 'grid' as const, nodeSep: density.nodeSep, rankSep: density.rankSep, componentGap: density.componentGap, label: 'дерево сверху вниз' },
     { direction: 'RL' as const, packMode: 'grid' as const, nodeSep: density.nodeSep, rankSep: density.rankSep, componentGap: density.componentGap, label: 'справа налево' },
@@ -939,8 +927,6 @@ function alignLayoutSmart(selectedVariantIndex?: number) {
 
   isAutoLayoutAnimating.value = true
 
-  // Vue Flow измеряет узлы сам, но syncNodesAndEdges пересоздаёт nodes.value без dimensions.
-  // Снимаем реальные размеры ДО синка — иначе раскладка считается по fallback 240×96 и карточки наезжают.
   const measuredSizes = new Map<string, { width: number; height: number }>()
   nodes.value.forEach((node) => {
     const dimensions = (
@@ -953,14 +939,11 @@ function alignLayoutSmart(selectedVariantIndex?: number) {
 
   syncNodesAndEdges()
 
-  // Drag-флаги isManualPosition больше не кормят preserveNodes: отдельного «пинна» в UI нет,
-  // поэтому первое же перетаскивание не должно навечно вычёркивать карточку из автолейаута.
   const nodeIds = new Set(nodes.value.map((node) => node.id))
   const layoutEdges = branchesStore.edges.filter(
     (edge) => nodeIds.has(edge.source) && nodeIds.has(edge.target)
   )
 
-  // Пределы строк pack-режимов считаются от реальной ширины области доски, а не зашиты.
   const boardWidth =
     Math.round(boardWrapper.value?.getBoundingClientRect().width || 0) || undefined
 

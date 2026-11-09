@@ -251,7 +251,6 @@ onBeforeUnmount(() => {
   overflow: hidden;
   border-radius: var(--radius-full);
   background: color-mix(in srgb, var(--presence-color, var(--color-accent)) 88%, #000);
-  // Белый, а не --color-bg: фон пилюли — акцент участника, а --color-bg в тёмной теме тёмный и давал 2,96–3,99:1.
   color: rgb(255, 255, 255);
   font-size: var(--text-xs);
   font-weight: var(--weight-medium);

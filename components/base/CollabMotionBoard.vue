@@ -1,7 +1,5 @@
 <template>
   <div ref="boardRef" class="collab-board" role="img" aria-label="Общая доска: три гостя двигают карточки целей и ставят отметку о сделанном">
-    <!-- Соединительные линии между узлами — тот же пунктир, что у ребра на доске
-         (`.flow__track`, pages/onboarding.vue:2513). Лежат под карточками. -->
     <svg class="collab-board__svg" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
       <path class="collab-board__wire" data-wire="a-b" d="" />
       <path class="collab-board__wire" data-wire="b-c" d="" />
@@ -28,10 +26,6 @@
       </span>
     </GlassCard>
 
-    <!-- Курсоры-участники: приёмы скопированы с живого слоя присутствия доски
-         (components/branch/BoardPresenceLayer.vue:3-12 и :213-261), цвета — из
-         FALLBACK_COLORS там же (строка 21), чтобы «гости» на лендинге выглядели
-         теми же, кто бывает на реальной доске. -->
     <div
       v-for="person in participants"
       :key="person.name"
@@ -56,8 +50,6 @@
 import { PhCheck } from '@phosphor-icons/vue'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 
-// Цвета взяты из FALLBACK_COLORS слоя присутствия (components/branch/
-// BoardPresenceLayer.vue:21) — индексы 1, 2 и 3 той же палитры.
 const participants = [
   { key: 'anya', name: 'Аня', color: '#22c55e' },
   { key: 'maks', name: 'Макс', color: '#3b82f6' },
@@ -73,8 +65,6 @@ const nodes = [
 
 const boardRef = ref<HTMLElement | null>(null)
 
-// Дуга повторяет геометрию ребра Vue Flow (тот же приём, что `flowArc` в
-// pages/onboarding.vue:264): опорные точки на середине пути на линии порта.
 function arcWire(
   from: { x: number; y: number; w: number; h: number },
   to: { x: number; y: number; w: number; h: number },
@@ -105,21 +95,6 @@ onMounted(() => {
   scheduleRegister()
 })
 
-// Хореография регистрируется ПОСЛЕ готовности приложения: ScrollTrigger сцены
-// должен считаться уже с pin-spacing `#showcase` в документе — триггер,
-// созданный раньше, ловил смещение ~−1770 px (тот же класс BLOCKER, что
-// описан в pages/onboarding.vue:99-105 для хвостовых reveal).
-//
-// Штатный `onNuxtReady` для этого не годился: он ставит колбэк на
-// `requestIdleCallback` после `app:suspense:resolve`, а на планшетных
-// вьюпортах (768×1000, 900×1000 — fallback-ветки без пинов) поток
-// не «простаивает» ни одного кадра: резолв suspense приходит, idle —
-// никогда, и сцена оставалась без триггера (замерзание 14/14 сессий QA).
-// Здесь детерминированная схема: резолв root-Suspense (при клиентской
-// навигации — сразу), затем два кадра rAF — за них первый refresh
-// ScrollTrigger уже вставляет pin-spacer'ы, а регистрация всё ещё идёт
-// ПОСЛЕ onMounted страницы, т.е. по финальной геометрии. Подстраховка —
-// событие `load` (после шрифтов и картинок); `register` идемпотентен.
 function scheduleRegister(): void {
   if (registerScheduled) return
   registerScheduled = true
@@ -157,11 +132,6 @@ function initScene(board: HTMLElement | null): { cleanup: () => void; register: 
   const badge = board.querySelector<HTMLElement>('[data-collab-badge]')
   const ring = board.querySelector<HTMLElement>('[data-collab-ring]')
 
-  // Пересчёт линий по видимой геометрии узлов: transform-сдвиги карточек
-  // попадают в getBoundingClientRect, поэтому wire едет за узлом (механика
-  // `layoutFlowWire()` из pages/onboarding.vue:281, здесь — через rect, потому
-  // что узлы двигаются твидами, а не стартовыми `from`). Скрытый на мобильном
-  // узел даёт нулевой rect и сам выпадает из расчёта.
   const rectOf = (el: HTMLElement) => {
     const base = board.getBoundingClientRect()
     const r = el.getBoundingClientRect()
@@ -192,8 +162,6 @@ function initScene(board: HTMLElement | null): { cleanup: () => void; register: 
   layoutWires()
   window.addEventListener('resize', layoutWires)
 
-  // Пререндер и reduce: сцена остаётся в покойной позе, бейдж виден статично.
-  // Таймлайн не регистрируется вовсе (тот же флаг, что в pages/onboarding.vue:75).
   const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   const nodeB = nodeEls.get('b')
   const nodeD = nodeEls.get('d')
@@ -202,8 +170,6 @@ function initScene(board: HTMLElement | null): { cleanup: () => void; register: 
   const dima = cursorEls.get('dima')
   const ready = !!nodeB && !!badge && !!ring && !!anya && !!maks && !!dima
 
-  // Стартовые «невидимки» только на клиенте: в SSR-HTML все элементы
-  // покоятся видимыми, скрытие делает gsap.set (ветка no-preference).
   if (!prefersReduced && ready) {
     const gsap = useGSAP()
     gsap.set(badge, { opacity: 0, scale: 0.6 })
@@ -219,8 +185,6 @@ function initScene(board: HTMLElement | null): { cleanup: () => void; register: 
   }
   if (prefersReduced || !ready) return { cleanup, register: () => {} }
 
-  // Идемпотентность: `register` могут позвать и резолв suspense, и
-  // подстраховочный `load` — таймлайн и триггер должны быть ровно одни.
   const register = () => {
     if (registered) return
     registered = true
@@ -230,13 +194,6 @@ function initScene(board: HTMLElement | null): { cleanup: () => void; register: 
     const matchMedia = gsap.matchMedia()
     let sceneSt: InstanceType<typeof ScrollTrigger> | null = null
 
-    // Позиции покоя заданы CSS-процентами; твиды считают только дельты
-    // transform-смещений в пикселях от фактических layout-координат, поэтому
-    // значения переживаются на resize (`invalidateOnRefresh: true`, приём
-    // pages/onboarding.vue:784).
-    // После смены вьюпорта общий refresh страницы (со своими якорями скролла)
-    // оставляет этому триггеру устаревшие start/end — сцена замирала в паузе
-    // посреди вьюпорта. Таймаут после штатного refresh пересчитывает только её.
     const onResizeRefresh = () => {
       window.setTimeout(() => {
         sceneSt?.refresh()
@@ -246,14 +203,11 @@ function initScene(board: HTMLElement | null): { cleanup: () => void; register: 
     matchMedia.add(
       '(prefers-reduced-motion: no-preference)',
       () => {
-        // (элементы проверены в `ready` выше)
 
       const dragBx = () =>
         Math.min(84, board.clientWidth - (nodeB.offsetLeft + nodeB.offsetWidth) - 16)
       const dragBy = () =>
         Math.min(56, board.clientHeight - (nodeB.offsetTop + nodeB.offsetHeight) - 12)
-      // «Подтолкнуть на 40–60 px»: вектор (−36, +18) — 40.2 px, к центру сцены,
-      // чтобы узел у правого края не выехал за границы (проверка e2e по scrollWidth).
       const nudge = { dx: -36, dy: 18 }
       const dimaNode = () => (nodeD && nodeD.offsetParent !== null ? nodeD : nodeEls.get('c'))
 
@@ -282,12 +236,10 @@ function initScene(board: HTMLElement | null): { cleanup: () => void; register: 
         tl.to(el, { y: '+=3', duration: 0.6, ease: 'sine.inOut', yoyo: true, repeat: 1 }, index * 0.15)
       })
 
-      // 1.5–2.8: Аня летит к узлу B с замедлением.
       const anyX = () => nodeB.offsetLeft + nodeB.offsetWidth * 0.45 - anya.offsetLeft
       const anyY = () => nodeB.offsetTop + nodeB.offsetHeight * 0.4 - anya.offsetTop
       tl.to(anya, { x: anyX, y: anyY, duration: 1.3 }, 1.5)
 
-      // 2.8–5.2: Аня тянет узел B вправо-вниз; линии пересчитывает onUpdate.
       tl.to(glow, { v: 1, duration: 0.4, onUpdate: setGlow }, 2.8)
       tl.to(nodeB, { x: dragBx, y: dragBy, duration: 2.4, ease: 'back.out(1.7)' }, 2.8)
       tl.to(
@@ -295,9 +247,7 @@ function initScene(board: HTMLElement | null): { cleanup: () => void; register: 
         { x: () => anyX() + dragBx(), y: () => anyY() + dragBy(), duration: 2.4, ease: 'back.out(1.7)' },
         2.8,
       )
-      // 5.2–5.9: пауза после броска.
 
-      // 5.9–7.2: Макс прилетает справа (старт в пределах сцены) и «кликает» узел C.
       const nodeC = nodeEls.get('c')
       if (!nodeC) return
       tl.to(maks, { opacity: 1, duration: 0.6 }, 5.9)
@@ -313,13 +263,10 @@ function initScene(board: HTMLElement | null): { cleanup: () => void; register: 
       tl.to(maks, { scale: 0.85, duration: 0.15 }, 6.95)
       tl.to(maks, { scale: 1, duration: 0.15 }, 7.1)
 
-      // 7.2–8.4: бейдж на узле C + вспышка кольца. Отдельно opacity (без
-      // overshoot, иначе back.out выводит alpha за 1) и scale (`back.out`).
       tl.fromTo(badge, { opacity: 0 }, { opacity: 1, duration: 0.4 }, 7.2)
       tl.fromTo(badge, { scale: 0.6 }, { scale: 1, duration: 0.5, ease: 'back.out(2)' }, 7.2)
       tl.fromTo(ring, { opacity: 1, scale: 0.6 }, { opacity: 0, scale: 1.4, duration: 1.2 }, 7.2)
 
-      // 8.4–9.2: Дима заходит снизу.
       tl.to(dima, { opacity: 1, duration: 0.6 }, 8.4)
       tl.to(
         dima,
@@ -331,12 +278,7 @@ function initScene(board: HTMLElement | null): { cleanup: () => void; register: 
         8.4,
       )
 
-      // 9.2–11.0: Дима подталкивает крайний узел (на мобильном — узел C:
-      // скрытый D выпадает из хореографии так же, как из расчёта линий).
       const nudgeEl = dimaNode()
-      // dy клампится по нижней границе board по реальной геометрии узла
-      // (тот же идиом, что dragBy выше: запас 12 px снизу). На десктопе
-      // узел D стоит на 56% — clamp молчит, твид даёт прежние +18 px.
       const nudgeDy = () =>
         !nudgeEl
           ? nudge.dy
@@ -353,7 +295,6 @@ function initScene(board: HTMLElement | null): { cleanup: () => void; register: 
         tl.to(nudgeEl, { x: nudge.dx, y: nudgeDy, duration: 1.8 }, 9.2)
       }
 
-      // 11.0–12.2: сбор — три курсора к центру вразнобой на 0.15 и синхронные кивки.
       const center = { x: () => board.clientWidth / 2, y: () => board.clientHeight / 2 }
       ;[anya, maks, dima].forEach((cursor, index) => {
         tl.to(
@@ -364,7 +305,6 @@ function initScene(board: HTMLElement | null): { cleanup: () => void; register: 
         tl.to(cursor, { y: '+=4', duration: 0.2, ease: 'sine.inOut', yoyo: true, repeat: 1 }, 11.75)
       })
 
-      // 12.2–14.0: возврат — кадр 0 равен конечному кадру, цикл бесшовный.
       tl.to(nodeB, { x: 0, y: 0, duration: 1.4 }, 12.3)
       if (nudgeEl && nudgeEl !== nodeB) tl.to(nudgeEl, { x: 0, y: 0, duration: 1.2 }, 12.3)
       tl.to(glow, { v: 0, duration: 0.9, onUpdate: setGlow }, 12.4)
@@ -397,8 +337,6 @@ function initScene(board: HTMLElement | null): { cleanup: () => void; register: 
   inline-size: 100%;
   min-block-size: clamp(360px, 52svh, 520px);
 
-  // Точечная сетка стола — тот же рецепт, что у `.showcase__table::before`
-  // (pages/onboarding.vue:3276).
   &::before {
     content: '';
     position: absolute;
@@ -426,7 +364,6 @@ function initScene(board: HTMLElement | null): { cleanup: () => void; register: 
   pointer-events: none;
 }
 
-// Стиль линии — копия `.flow__track` (pages/onboarding.vue:2513).
 .collab-board__wire {
   fill: none;
   stroke: var(--color-border);
@@ -444,8 +381,6 @@ function initScene(board: HTMLElement | null): { cleanup: () => void; register: 
   inline-size: clamp(140px, 18vw, 220px);
   will-change: transform;
 
-  // Подсветка узла под курсором: оверлей, чью opacity ведёт GSAP через
-  // `--collab-glow` (анимируются только transform/opacity, без transition).
   &::after {
     content: '';
     position: absolute;
@@ -497,14 +432,12 @@ function initScene(board: HTMLElement | null): { cleanup: () => void; register: 
       top: 72%;
     }
 
-    // На мобильном три узла: четвёртый скрыт и выпадает из линий и хореографии.
     &--d {
       display: none;
     }
   }
 }
 
-// Узел-«аватар» и полосы-заглушки вместо читаемого текста.
 .collab-board__avatar {
   inline-size: var(--space-3);
   block-size: var(--space-3);
@@ -562,9 +495,6 @@ function initScene(board: HTMLElement | null): { cleanup: () => void; register: 
   will-change: transform;
 }
 
-// Курсоры — осознанная копия приёма `.presence-cursor`
-// (components/branch/BoardPresenceLayer.vue:213-261): та же геометрия
-// указателя, тень под ним и пилюля имени на 88% цвета участника.
 .collab-board__cursor {
   position: absolute;
   z-index: 2;
@@ -619,8 +549,6 @@ function initScene(board: HTMLElement | null): { cleanup: () => void; register: 
   overflow: hidden;
   border-radius: var(--radius-full);
   background: color-mix(in srgb, var(--presence-color, var(--color-accent)) 88%, #000);
-  // Белый, а не --color-bg: фон пилюли — акцент участника, а --color-bg в тёмной теме тёмный
-  // (то же решение, что у слоя присутствия).
   color: rgb(255, 255, 255);
   font-size: var(--text-xs);
   font-weight: var(--weight-medium);

@@ -27,8 +27,6 @@
         :aria-hidden="uiStore.activeNav !== 'board'"
       >
         <template v-if="boardShellReady">
-          <!-- Тикет 0002: на телефоне (<768) секция «Доска» — мобильный хаб
-               Тими; на десктопе — прежний BranchFlow без изменений. -->
           <LazyTimiHub v-if="isMobileViewport" />
           <LazyBranchFlow v-else />
         </template>
@@ -121,7 +119,6 @@ const creatingIntoArchive = ref(false)
 const boardShellReady = ref(false)
 const branchesStore = useBranchesStore()
 
-// Переключатель вьюпорта как в TheNavbar: <768 — мобильная ветка секции «Доска».
 const isMobileViewport = ref(false)
 
 function checkViewport() {
@@ -255,13 +252,6 @@ function handleTaskSave(taskData: Partial<Task> & { createBranch?: boolean }) {
       height: 100%;
       min-block-size: 0;
       overflow: hidden;
-      // Раунд 15 (тикет 0019): «в край» делает этот контейнер, а не хаб
-      // Тими и не лента: у dashboard стоит overflow: hidden, и он срезал
-      // пузыри на 12px от экрана. Здесь — единственный выход из паддингов
-      // main; всё внутреннее лежит уже в полной ширине окна. width: auto —
-      // иначе width: 100% с отрицательным margin сдвигает box влево,
-      // а не растягивает: справа оставалась щель 24px (скролл-бар вкл.
-      // в vw, stretchflex-ребёнок без ширины заполняет родителя + маргины).
       width: auto;
       margin-inline: calc(-1 * var(--app-main-pad-inline-start)) calc(
           -1 * var(--app-main-pad-inline-end)

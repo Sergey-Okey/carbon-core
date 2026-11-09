@@ -218,7 +218,6 @@ export async function readUserBackup(userId: string): Promise<ServerBackupRecord
   const stored = await readStoredBackup(sql, userId)
   if (!stored) return null
 
-  // История Тими живёт в отдельных таблицах: подмешиваем её к снапшоту.
   const ai = await exportAiSnapshot(userId)
   if (!ai.chats.length && !ai.memory.length) return stored
   return { ...stored, version: 2, ai }

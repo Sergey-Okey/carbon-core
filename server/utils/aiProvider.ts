@@ -1,9 +1,5 @@
 import type { AiConfig } from './aiConfig'
 
-/**
- * Один вызов OpenAI-совместимого chat/completions. Без SDK: один fetch,
- * жёсткий таймаут, аккуратные коды ошибок. Ключ и провайдер наружу не уходят.
- */
 export class AiProviderError extends Error {
   statusCode: number
 
@@ -27,7 +23,6 @@ export async function requestChatCompletion(
   try {
     return await requestOnce(config, messages, maxTokens)
   } catch (error) {
-    // Основной провайдер не ответил — пробуем резервный, если он задан.
     if (!config.fallback) throw error
     try {
       return await requestOnce(config.fallback, messages, maxTokens)
@@ -56,14 +51,10 @@ async function requestOnce(
         model: config.model,
         messages,
         temperature: 0.4,
-        // План с десятками этапов не влезает в 1200 токенов.
         max_tokens: maxTokens,
-        // Модели без поддержки response_format просто проигнорируют поле,
-        // а парсер ниже всё равно достаёт JSON из текста.
         response_format: { type: 'json_object' },
       }),
       signal: controller.signal,
-      // Редирект на другой хост — не наш сценарий: не следуем за ним.
       redirect: 'error',
     })
 
@@ -79,7 +70,6 @@ async function requestOnce(
     }
 
     const bodyText = await response.text()
-    // Ответ модели короткий по протоколу; огромное тело — не наш случай.
     if (bodyText.length > 200_000) {
       throw new AiProviderError('Модель вернула слишком большой ответ.', 502)
     }

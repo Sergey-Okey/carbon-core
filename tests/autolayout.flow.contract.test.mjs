@@ -7,13 +7,7 @@ import { fileURLToPath } from 'node:url'
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const read = (relativePath) => readFile(join(root, relativePath), 'utf8')
 
-// Контракт живёт в BranchFlow.vue, а unit-сьют useAutoLayout его не грузит:
-// порядок «снять размеры -> засинкать узлы» и отказ от drag-флагов проверяются
-// по исходнику, как и остальные *.contract.test.mjs проекта.
 
-// Тело функции выдираем по балансу скобок. Проверки обязаны смотреть ТОЛЬКО на
-// alignLayoutSmart: syncNodesAndEdges() вызывается в файле ещё десятком мест, и
-// глобальный regex по файлу дал бы зелёный тест независимо от порядка внутри.
 function extractFunctionBody(source, name) {
   const start = source.indexOf(`function ${name}(`)
   assert.notEqual(start, -1, `function ${name} не найдена в исходнике`)
@@ -29,8 +23,6 @@ function extractFunctionBody(source, name) {
   throw new Error(`не нашла закрывающую скобку у ${name}`)
 }
 
-// Комментарий про isManualPosition — это объяснение отказа, а не код.
-// Без зачистки комментарии ассертили бы против самого себя.
 function stripComments(body) {
   return body.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/[^\n]*/g, ' ')
 }
@@ -60,7 +52,6 @@ test('auto layout snapshots real node sizes before syncNodesAndEdges', async () 
     'measuredSizes добирается после syncNodesAndEdges — снимается уже обнулённый dimensions'
   )
 
-  // Снятый снапшот должен дойти до компосабла именно как `measured`.
   assert.match(
     body,
     /applyNetworkLayout\([\s\S]*?measuredSizes\.get\(/,

@@ -20,12 +20,6 @@ async function overflowX(page: Page) {
   )
 }
 
-// Готовность раскладки лендинга — условие, а не время. Стартовый экран держит
-// вьюпорт до гидратации; в том же onMounted ScrollTrigger создаёт pin-спейсеры.
-// На загруженной машине между `load` и пином проходят секунды, поэтому замер,
-// сделанный сразу после `goto`, попадает в документ без спейсеров: следующий
-// refresh вырастает на высоту пина, scroll anchoring уводит scrollY, и секция
-// уезжает из вьюпорта.
 async function waitForDocumentLayout(
   page: Page,
   options: { pinned?: boolean } = {}
@@ -35,8 +29,6 @@ async function waitForDocumentLayout(
   await expect(page.locator('.launch-screen')).toHaveCount(0, { timeout: 30_000 })
 
   if (pinned) {
-    // Пин #flow на тестовых ширинах включается в той же ветке matchMedia, что и
-    // пин #rule. Класс pin-spacer — наблюдаемый признак, что спейсер уже в DOM.
     await expect
       .poll(
         () =>
@@ -49,8 +41,6 @@ async function waitForDocumentLayout(
       .toBe(true)
   }
 
-  // Последний refresh приходит от шрифтов и картинок. Два одинаковых замера
-  // scrollHeight через два rAF и паузу означают, что высота документа встала.
   await expect
     .poll(
       () =>
@@ -68,8 +58,6 @@ async function waitForDocumentLayout(
     .toBeLessThanOrEqual(1)
 }
 
-// Скролл внутри пина догоняет scrub-таймлайн не мгновенно. Ждём, пока позиции
-// шевронов совпадут в двух замерах подряд: это конец анимации, а не «прошло N мс».
 async function waitForChevronLayout(page: Page): Promise<void> {
   await expect
     .poll(
@@ -95,10 +83,6 @@ async function waitForChevronLayout(page: Page): Promise<void> {
 
 const BASE_URL = process.env.COF_E2E_BASE_URL || 'http://127.0.0.1:3005'
 
-// Холодный старт dev-сервера: первый GET компилирует маршрут и иногда рвёт
-// документ net::ERR_ABORTED. Один пинг на процесс ждёт 200, а goto повторяется
-// только на сетевой ошибке документа. HTTP-ошибки и падения продукта не
-// ретраятся — иначе гейт маскировал бы реальные поломки.
 let serverReady: Promise<void> | null = null
 
 async function waitForServer() {
@@ -146,15 +130,8 @@ async function gotoOnboarding(page: Page, options?: Parameters<Page['goto']>[1])
 }
 
 async function openLogin(page: Page) {
-  // Мобильные правила (@media max-width:767px) применяются к шапке не раньше
-  // гидратации: до неё .nav__login ещё виден, после — display:none, и клик по
-  // уже выбранному узлу висит до таймаута. Стартовый экран снимается только
-  // после гидратации — ждём это условие, а не фиксированную паузу.
   await expect(page.locator('.launch-screen')).toHaveCount(0, { timeout: 30_000 })
 
-  // «Войти» в шапке виден выше мобильного порога, бургер — только на ≤767.
-  // Ориентируемся на фактическую видимость, а не на ширину: helper не
-  // разойдётся с CSS, если порог сдвинут.
   const directLogin = page.locator('.nav__login')
   if (await directLogin.isVisible()) return directLogin
 
@@ -181,7 +158,6 @@ test.describe('лендинг онбординга', () => {
       page.locator('.hero__actions').getByRole('button', { name: 'Попробовать демо' })
     ).toBeVisible()
 
-    // Sticky-навигации нужен visible overflow у #__nuxt.
     const overflow = await page
       .locator('#__nuxt')
       .evaluate((element) => getComputedStyle(element).overflowX)
@@ -243,9 +219,6 @@ test.describe('лендинг онбординга', () => {
   test('нет грубых нарушений доступности', async ({ page }) => {
     await gotoOnboarding(page)
 
-    // Узлы, которые падали по контрасту в прошлом прогоне: копирайт футера.
-    // Проверяем видимость до axe, иначе «нет нарушений» могло бы означать
-    // «нарушения нечего было проверять».
     const contrastTargets = [page.locator('.footer__copy')]
     for (const target of contrastTargets) await expect(target).toBeVisible()
 
@@ -267,8 +240,6 @@ test.describe('лендинг онбординга', () => {
       'грубые нарушения a11y'
     ).toEqual([])
 
-    // Явный контрастный гейт: новое падение color-contrast обязано быть видно
-    // отдельно от общей сводки.
     const contrast = results.violations
       .filter((violation) => violation.id === 'color-contrast')
       .flatMap((violation) =>
@@ -295,14 +266,8 @@ test.describe('мобильная раскладка', () => {
     test.skip((viewport?.width ?? 0) > 767, 'мобильный сценарий')
     await gotoOnboarding(page)
     await expect(page.locator('.landing')).toBeVisible()
-    // Pin-спейсеры появляются после инициализации ScrollTrigger: без ожидания
-    // высота документа меньше финальной и низ страницы (футер, хвост пина)
-    // выпадает из обхода.
     await waitForDocumentLayout(page)
 
-    // Декоративные выносы (rail ::before, въезд карточек) шире вьюпорта,
-    // поэтому их режет clip на html/body. Проверяем и сам clip: без него
-    // замер scrollWidth был бы зелёным только на коротком участке.
     const overflowCss = await page.evaluate(() => ({
       html: getComputedStyle(document.documentElement).overflowX,
       body: getComputedStyle(document.body).overflowX,
@@ -317,7 +282,6 @@ test.describe('мобильная раскладка', () => {
       await page.evaluate((top) => window.scrollTo(0, top), y)
       await page.waitForTimeout(120)
       const state = await page.evaluate(() => {
-        // Принудительный жест вправо: clip обязан оставить scrollX нулевым.
         window.scrollTo(400, window.scrollY)
         return {
           overflow:
@@ -337,8 +301,6 @@ test.describe('мобильная раскладка', () => {
   }) => {
     test.skip((viewport?.width ?? 0) > 767, 'мобильный сценарий')
     await gotoOnboarding(page)
-    // Стартовый экран перехватывает указатель; пины появляются после
-    // инициализации ScrollTrigger и сдвигают документ.
     await waitForDocumentLayout(page)
 
     const burger = page.locator('.nav__burger')
@@ -348,7 +310,6 @@ test.describe('мобильная раскладка', () => {
 
     const panel = page.locator('#landing-menu')
     await expect(panel).toBeVisible()
-    // Панель продолжает шапку без щели.
     const flush = await page.evaluate(() => {
       const nav = document.querySelector('.nav')!.getBoundingClientRect()
       const menu = document.getElementById('landing-menu')!.getBoundingClientRect()
@@ -356,8 +317,6 @@ test.describe('мобильная раскладка', () => {
     })
     expect(Math.abs(flush.panelTop - flush.navBottom)).toBeLessThanOrEqual(1)
 
-    // Состав панели — вход и демо. Ссылок на разделы в шапке нет: навигация по
-    // лендингу живёт в самой странице, шапка остаётся парой действий.
     const buttons = panel.locator('.app-button')
     await expect(buttons).toHaveCount(2)
     await expect(buttons).toHaveText(['Войти', 'Попробовать демо'])
@@ -368,7 +327,6 @@ test.describe('мобильная раскладка', () => {
       expect(box!.height, `высота кнопки ${index}`).toBeGreaterThanOrEqual(44)
     }
 
-    // Открытая панель — часть страницы: axe обязан пройти и в этом состоянии.
     const axe = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa'])
       .analyze()
@@ -384,8 +342,6 @@ test.describe('мобильная раскладка', () => {
       'грубые нарушения a11y с открытым меню'
     ).toEqual([])
 
-    // Esc закрывает панель и оставляет фокус на кнопке, которая её открыла:
-    // панель размонтируется, и без переноса фокус падал бы в body.
     await page.keyboard.press('Escape')
     await expect(panel).toHaveCount(0)
     await expect(burger).toHaveAttribute('aria-expanded', 'false')
@@ -400,8 +356,6 @@ test.describe('мобильная раскладка', () => {
     test.skip((viewport?.width ?? 0) > 767, 'мобильный сценарий')
     await gotoOnboarding(page)
     await expect(page.locator('.launch-screen')).toHaveCount(0, { timeout: 30_000 })
-    // На 390×844 высота вьюпорта проходит порог пина #flow (min-height: 520),
-    // и до инициализации ScrollTrigger spacer ещё не создан.
     await waitForDocumentLayout(page)
 
     const pin = await page.evaluate(() => {
@@ -419,22 +373,15 @@ test.describe('мобильная раскладка', () => {
     })
     expect(pin, '#flow с pin-spacer не найден').not.toBeNull()
     expect(pin!.spacerClass).toContain('pin-spacer')
-    // Дистанция пина — 90% вьюпорта: spacer выше секции ровно на неё.
     const pinDistance = pin!.spacerHeight - pin!.sectionHeight
     expect(pinDistance).toBeGreaterThan(500)
 
-    // Середина пина: секция уже position: fixed, её rect.top = 0. Именно здесь
-    // старая формула `lenis.scrollTo(target)` оставалась в пине, потому что
-    // абсолютная цель считалась от текущего скролла и нулевого rect.
     await page.evaluate((y) => window.scrollTo(0, y), pin!.start + pinDistance / 2)
     await page.waitForTimeout(1000)
     const inPin = await page.evaluate(() => window.scrollY)
     expect(inPin).toBeGreaterThan(pin!.start + 100)
     expect(inPin).toBeLessThan(pin!.start + pinDistance - 100)
 
-    // Единственный якорь в шапке — бренд наверх. Сценарий тот же, что был у
-    // ссылок панели: цель обязана считаться от входа в пин (st.start), а не от
-    // смещённого фиксом rect секции, иначе страница остаётся в середине пина.
     await page.locator('.nav__brand').click()
 
     await expect
@@ -450,7 +397,6 @@ test.describe('мобильная раскладка', () => {
         pinStart: spacer.getBoundingClientRect().top + window.scrollY,
       }
     })
-    // Выход из пина: вход в #flow снова ниже вьюпорта, герой стоит вверху.
     expect(after.scrollY).toBeLessThan(after.pinStart)
     expect(after.heroTop).toBeGreaterThanOrEqual(0)
   })
@@ -461,9 +407,6 @@ test.describe('мобильная раскладка', () => {
   }) => {
     test.skip((viewport?.width ?? 0) > 767, 'мобильный сценарий')
 
-    // Держим запросы картинок до замера: именно в этом состоянии рамки были
-    // 0×0 (auto-ширина figure + циклический процент у .device). Отпускаем их
-    // после замера и требуем, чтобы высота документа не изменилась.
     let releaseImages!: () => void
     const imagesGate = new Promise<void>((resolve) => {
       releaseImages = () => resolve()
@@ -520,7 +463,6 @@ test.describe('мобильная раскладка', () => {
     expect(cold.desk!.height).toBeGreaterThan(100)
     expect(cold.phone!.width).toBeGreaterThanOrEqual(280)
     expect(cold.phone!.height).toBeGreaterThan(300)
-    // .device получает ширину рамки, а не схлопывается в ноль.
     expect(cold.macbook!.width).toBeCloseTo(cold.desk!.width, 1)
     expect(cold.iphone!.width).toBeCloseTo(cold.phone!.width, 1)
 
@@ -533,7 +475,6 @@ test.describe('мобильная раскладка', () => {
       null,
       { timeout: 30_000 }
     )
-    // ScrollTrigger.refresh() после Promise.all(images) пересчитывает пины.
     await page.waitForTimeout(1200)
     const warm = await measure()
     expect(warm.images.every((image) => image.naturalWidth > 0)).toBe(true)
@@ -542,8 +483,6 @@ test.describe('мобильная раскладка', () => {
       `docH: холод ${cold.docH} → тепло ${warm.docH}`
     ).toBeLessThanOrEqual(2)
 
-    // Сама секция — часть a11y-гейта: меню проверяется отдельным тестом,
-    // #handoff — здесь, уже с загруженными изображениями.
     const axe = await new AxeBuilder({ page })
       .include('#handoff')
       .withTags(['wcag2a', 'wcag2aa'])
@@ -567,15 +506,10 @@ test.describe('мобильная раскладка', () => {
   }) => {
     test.skip((viewport?.width ?? 0) > 767, 'мобильный сценарий')
     await gotoOnboarding(page)
-    // ScrollTrigger добавляет pin-спейсеры после инициализации и сдвигает
-    // документ примерно на высоту пина. Замер до этого уводил бы скролл мимо
-    // секции: спейсер появлялся позже, scroll anchoring поднимал scrollY, и
-    // шевроны оказывались выше вьюпорта.
     await waitForDocumentLayout(page)
     const flowTop = await page
       .locator('.flow')
       .evaluate((element) => element.getBoundingClientRect().top + window.scrollY)
-    // Пин «потока» идёт до +90% вьюпорта; у конца все карточки уже въехали.
     const pinEnd = flowTop + Math.round((viewport?.height ?? 844) * 0.86)
     await page.evaluate((top) => window.scrollTo(0, top), pinEnd)
     await expect
@@ -619,7 +553,6 @@ test.describe('мобильная раскладка', () => {
       expect(metric.titleGap, `зазор до заголовка ${index}`).toBeGreaterThanOrEqual(11.5)
     }
 
-    // Угол расширенной зоны (вне видимых 20×20) обязан открывать описание.
     const first = page.locator('.fnode__chev').first()
     const box = await first.boundingBox()
     expect(box).not.toBeNull()
@@ -663,11 +596,6 @@ test.describe('мобильная раскладка', () => {
 })
 
 test.describe('сцена #collab на планшете', () => {
-  // Регресс на гонку регистрации: onNuxtReady ставил колбэк на
-  // requestIdleCallback, который на планшетной fallback-ветке не доживал до
-  // исполнения — ScrollTrigger не создавался и доска стояла мёртвой на
-  // 768–900px. Замер transform в динамике ловит именно это: без регистрации
-  // сигнатуры не меняются вообще.
   test('доска коллаборации играет в окне скролл-триггера', async ({ page, viewport }) => {
     const width = viewport?.width ?? 0
     const height = viewport?.height ?? 0
@@ -685,8 +613,6 @@ test.describe('сцена #collab на планшете', () => {
         docHeight: document.documentElement.scrollHeight,
       }
     })
-    // Экран «двигается» между start 'top 85%' и end 'bottom 15%'; цель —
-    // середина окна, плюс запас на прогрев твида после входа.
     const target = Math.min(
       geom.docHeight - geom.vh,
       Math.max(
@@ -695,9 +621,6 @@ test.describe('сцена #collab на планшете', () => {
       )
     )
 
-    // Посадка: pin-спейсеры и появление баннера сдвигают документ, скролл-
-    // якорь может вернуть scrollY назад. Переставляемся, пока позиция не
-    // сойдётся в двух замерах подряд.
     let placed = false
     for (let attempt = 0; attempt < 5 && !placed; attempt += 1) {
       await page.evaluate((top) => window.scrollTo(0, top), target)

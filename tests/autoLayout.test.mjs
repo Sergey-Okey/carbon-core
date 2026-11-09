@@ -31,8 +31,6 @@ function edge(source, target) {
   return { id: `${source}->${target}`, source, target }
 }
 
-// Реальные размеры узла (dimensions/measured) важны для проверки наложений:
-// без них тесты считают по fallback 240×96 / 220×92 — как и раньше.
 function sizeOf(node) {
   const dimensions = node.dimensions
   const width = Number(dimensions?.width) || 0
@@ -323,7 +321,6 @@ test('real node sizes bigger than fallback do not overlap', () => {
     snapGrid: 4,
   })
 
-  // Наложений нет именно по реальным 400×200, а не по fallback 240×96.
   assert.equal(hasOverlap(layouted, 8), null)
 
   const byId = Object.fromEntries(layouted.map((node) => [node.id, node]))
@@ -334,7 +331,6 @@ test('real node sizes bigger than fallback do not overlap', () => {
 })
 
 test('edge ports follow real rectangles, not one uniform flow side', () => {
-  // root закреплён правее потомков — ровно тот случай, который ломал единый port на всех.
   const nodes = [
     { ...branchNode('root', 0), position: { x: 600, y: 0 } },
     milestoneNode('a', 'root', 0),
@@ -361,22 +357,14 @@ test('edge ports follow real rectangles, not one uniform flow side', () => {
   assert.equal(back.sourceHandle, 'source-left-root')
   assert.equal(back.targetHandle, 'source-right-a')
 
-  // Ребро, где target действительно правее, остаётся на right/left — без регресса.
   const forward = synced.find((e) => e.source === 'a' && e.target === 'b')
   assert.equal(parsePortHandle(forward.sourceHandle).side, 'right')
   assert.equal(parsePortHandle(forward.targetHandle).side, 'left')
-  // На правой стороне a висят оба ребра. «Одна сторона = одна точка»: они
-  // входят в один центральный хендл, веера больше нет.
   assert.equal(parsePortHandle(back.targetHandle).side, 'right')
   assert.equal(forward.sourceHandle, back.targetHandle)
   assert.doesNotMatch(forward.sourceHandle, /-s\d+-/)
 })
 
-// --- Дыра покрытия «rowLimit от boardWidth» ---------------------------------
-// До правки предел строки в packMode 'staggered' был зашит константой 860, и доска
-// на 360 px вела себя ровно как доска на 1920 px: по одной ветке в строке, всё правое
-// поле пустовало. Здесь branch-сеть из шести веток по два milestone — на ней реальные
-// размеры колонок расходятся сразу заметнее всего.
 function staggeredRows(boardWidth) {
   const nodes = []
   const edges = []
@@ -417,7 +405,6 @@ function staggeredRows(boardWidth) {
 
   return {
     branches,
-    // Стартовая (левая) колонка каждой строки — то, что quality мерил эмпирически.
     rowStarts: orderedRows.map(([, rowXs]) => Math.min(...rowXs)),
     perRow: orderedRows.map(([, rowXs]) => rowXs.length),
     columnXs: [...new Set(branches.map((node) => node.position.x))].sort(
@@ -430,17 +417,14 @@ test('staggered start columns differ between a 360 board and a 1920 board', () =
   const narrow = staggeredRows(360)
   const wide = staggeredRows(1920)
 
-  // Узкая доска: wrap на каждой ветке, смещение строк 16/176 — других колонок не хватает.
   assert.deepEqual(narrow.columnXs, [16, 176])
   assert.deepEqual(narrow.perRow, [1, 1, 1, 1, 1, 1])
   assert.deepEqual(narrow.rowStarts, [16, 16, 176, 176, 16, 16])
 
-  // Широкая доска: вторая ветка влезает в строку на x=612/772 — колонки смещаются.
   assert.deepEqual(wide.columnXs, [16, 176, 612, 772])
   assert.deepEqual(wide.perRow, [2, 2, 2])
   assert.deepEqual(wide.rowStarts, [16, 176, 16])
 
-  // Главный контракт дефекта: стартовые позиции колонок РАЗЛИЧАЮТСЯ, а не совпадают.
   assert.notDeepEqual(narrow.rowStarts, wide.rowStarts)
   assert.notDeepEqual(narrow.columnXs, wide.columnXs)
   assert.ok(
@@ -455,7 +439,6 @@ test('staggered row limit follows board width instead of a hardcoded constant', 
     return { boardWidth, firstRow: perRow[0], rowCount: rowStarts.length }
   })
 
-  // Одна ветка в строке держится до ~1500 px, при 1600 уже две — предел растёт от ширины.
   assert.deepEqual(
     ladder.filter((row) => row.boardWidth <= 1500).map((row) => row.firstRow),
     [1, 1, 1, 1]
@@ -480,8 +463,6 @@ test('staggered row limit follows board width instead of a hardcoded constant', 
 })
 
 test('staggered layout without boardWidth keeps the pre-fix baseline row limit', () => {
-  // Без boardWidth компосабл обязан вернуть ровно прежнее поведение (зашитый 860):
-  // базовая ширина 1180 даёт тот же предел строки, что и параметр по умолчанию.
   const legacy = staggeredRows(undefined)
   const baseline = staggeredRows(1180)
 
@@ -493,10 +474,6 @@ test('staggered layout without boardWidth keeps the pre-fix baseline row limit',
   assert.deepEqual(legacy.columnXs, [16, 176])
 })
 
-// --- Пакет 1: пять вариантов автолейаута ------------------------------------
-// dagre знает только TB/LR, поэтому RL и BT — то же LR/TB с зеркалом по оси
-// рангов. Отсюда два контракта: зеркало обязано переставить ранги, а порты
-// (resolveEdgePorts по фактическим прямоугольникам) — посмотреть в новую сторону.
 const layoutOpts = {
   nodeSep: 28,
   edgeGap: 72,
@@ -505,7 +482,6 @@ const layoutOpts = {
   snapGrid: 4,
 }
 
-// root → a → b и root → c: на таком дереве видно и ранги, и веер хендлов.
 function treeFixture() {
   return {
     nodes: [
@@ -537,7 +513,6 @@ test('V1 справа налево: корень правее потомков, 
   assert.ok(place.root.x > place.c.x, 'root левее второго ребёнка')
   assert.equal(hasOverlap(laid, 8), null)
 
-  // Зеркало не сломало per-edge логику: источник смотрит туда, где цель.
   const first = synced.find((item) => item.source === 'root' && item.target === 'a')
   assert.equal(parsePortHandle(first.sourceHandle).side, 'left')
   assert.equal(parsePortHandle(first.targetHandle).side, 'right')
@@ -570,10 +545,8 @@ test('V2 дерево сверху вниз: ранги монотонны по 
   assert.ok(place.root.y < place.a.y, 'rank 0 не выше rank 1')
   assert.ok(place.a.y < place.b.y, 'rank 1 не выше rank 2')
   assert.ok(place.root.y < place.c.y, 'дочерний ранг не выше родителя')
-  // a и c — один ранг: это дерево, а не «плоские ряды» и не лестница.
   assert.equal(place.a.y, place.c.y)
 
-  // Три разных горизонтали = три ранга; одна горизонталь и есть дефект скриншота.
   const rows = new Set(laid.map((node) => node.position.y))
   assert.equal(rows.size, 3, `ранги слились в ${rows.size} горизонтал(ей)`)
 })
@@ -589,7 +562,6 @@ test('одна сторона = одна точка: кратные рёбра �
 
   const { edges: synced } = applyNetworkLayout(nodes, edges, 'LR', layoutOpts)
 
-  // Все три выхода hub — в одну центральную точку его стороны; слот-сегмента нет.
   const handles = new Set(synced.map((item) => item.sourceHandle))
   assert.equal(handles.size, 1, `веер вернулся: ${[...handles].join(', ')}`)
   const [hubHandle] = handles
@@ -598,7 +570,6 @@ test('одна сторона = одна точка: кратные рёбра �
   for (const item of synced) {
     assert.doesNotMatch(item.sourceHandle, /-s\d+-/)
     assert.doesNotMatch(item.targetHandle, /-s\d+-/)
-    // Формат центрального id: source-{side}-{nodeId} на обоих концах.
     assert.equal(
       item.sourceHandle,
       portHandleId(item.source, parsePortHandle(item.sourceHandle).side)
@@ -611,8 +582,6 @@ test('одна сторона = одна точка: кратные рёбра �
 })
 
 test('legacy id хенддлов резолвятся по стороне и централизуются', () => {
-  // Persisted/shared доски хранят и веерный формат `source-top-s3-{id}`, и
-  // центральный `source-right-{id}`. Парсер отдаёт только сторону, слота нет.
   assert.deepEqual(parsePortHandle('source-right-8f3a12-1'), { side: 'right' })
   assert.deepEqual(parsePortHandle('source-right-s2-8f3a12-1'), { side: 'right' })
   assert.deepEqual(parsePortHandle('source-left-s0-root'), { side: 'left' })
@@ -620,12 +589,9 @@ test('legacy id хенддлов резолвятся по стороне и ц�
   assert.equal(parsePortHandle(''), null)
   assert.equal(parsePortHandle(null), null)
 
-  // centralizePortHandle — то, на чём держится нормализация стора: legacy id
-  // становится центральным id того же узла, цифровые сегменты id не съедаются.
   assert.equal(centralizePortHandle('source-top-s3-8f3a12-1'), 'source-top-8f3a12-1')
   assert.equal(centralizePortHandle('source-left-s0-root'), 'source-left-root')
   assert.equal(centralizePortHandle('source-top-s99-root'), 'source-top-root')
-  // Уже центральные и чужие id не трогаются.
   assert.equal(centralizePortHandle('source-bottom-root'), 'source-bottom-root')
   assert.equal(centralizePortHandle('target-left-root'), 'target-left-root')
   assert.equal(centralizePortHandle(null), null)
@@ -633,10 +599,6 @@ test('legacy id хенддлов резолвятся по стороне и ц�
 })
 
 test('регрессия: доска с сохранённым веером после нормализации без слот-id', () => {
-  // Старые сохранения/сервер приходят с хендлами вида source-{side}-s{n}-{id}.
-  // Сторона из них резолвится, а точка строится центральная — ни на одном конце
-  // не должно остаться сегмента `-s<число>-` (тот же путь из utils, по которому
-  // идёт normalizeEdgePorts в stores/branches.store.ts при загрузке доски).
   const nodes = [
     branchNode('root', 0),
     milestoneNode('m1', 'root', 0),
@@ -665,8 +627,6 @@ test('регрессия: доска с сохранённым веером по
     assert.doesNotMatch(item.targetHandle, /-s\d+-/)
   }
 
-  // Централизация по стороне без перерасчёта позиций: legacy id схлопывается
-  // в центральный id того же узла.
   for (const item of legacyEdges) {
     assert.equal(centralizePortHandle(item.sourceHandle), portHandleId(item.source, 'right'))
     assert.equal(centralizePortHandle(item.targetHandle), portHandleId(item.target, 'left'))

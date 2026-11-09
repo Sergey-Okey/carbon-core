@@ -51,7 +51,6 @@ test('board edges use smoothstep elbows with rounded corners', async () => {
   assert.match(store, /type: 'smoothstep'/)
   assert.match(store, /borderRadius: 20, offset: 40/)
   assert.doesNotMatch(store, /curvature/)
-  // Старый стиль не должен возвращаться в данные при привязке доски.
   assert.match(store, /\.map\(\(edge\) => normalizeEdgePorts\(edge\)\)/)
   assert.match(flow, /type: 'smoothstep'/)
   assert.match(flow, /:connection-line-type="ConnectionLineType\.Bezier"/)
@@ -79,7 +78,6 @@ test('board toolbar layout matches Oct 6 flat controls', async () => {
   assert.match(contextMenu, /handleMoveBoard/)
   assert.match(contextMenu, /Копировать/)
   assert.match(contextMenu, /Вставить/)
-  // «Переместить в ветку» из панели убрано — остаётся только в контекстном меню.
   assert.doesNotMatch(controls, /move-milestone/)
   assert.doesNotMatch(controls, /canMoveMilestone/)
   assert.doesNotMatch(controls, /FolderInput/)
@@ -108,14 +106,11 @@ test('board toolbar layout matches Oct 6 flat controls', async () => {
   assert.match(flow, /layoutVariant/)
   assert.match(flow, /Автолейаут \$\{variant \+ 1\}\/5/)
   assert.match(flow, /direction: 'TB'/)
-  // Адаптив панели: внизу по центру экрана, лишние инструменты скрыты за
-  // единственной кнопкой «⋯» (панель целиком не сворачивается).
   assert.match(controls, /position="bottom-center"/)
   assert.match(controls, /const extraOpen = ref\(false\)/)
   assert.match(controls, /board-controls-more/)
   assert.doesNotMatch(controls, /board-controls-toggle/)
   assert.doesNotMatch(controls, /boardControlsCollapsed/)
-  // Кнопка «⋯» заменена на стрелки, кнопка AI вынесена в отдельную пилюлю справа.
   assert.match(controls, /ChevronsRight/)
   assert.doesNotMatch(controls, /Ellipsis/)
   assert.match(controls, /board-controls-agent/)
@@ -130,13 +125,10 @@ test('board toolbar layout matches Oct 6 flat controls', async () => {
 test('repeat connections do not create parallel edges', async () => {
   const store = await read('stores/branches.store.ts')
 
-  // addEdge пропускает пару, которая уже связана.
   assert.match(
     store,
     /function addEdge\(edge: Edge\)[\s\S]*?edges\.value\.some\([\s\S]*?item\.source === edge\.source && item\.target === edge\.target/,
   )
-  // Все создания ребра идут через addEdge: прямых push с createEdge быть не должно.
   assert.doesNotMatch(store, /edges\.value = \[\.\.\.edges\.value, createEdge/)
-  // Перенос этапа в другую ветку тоже не плодит рёбра.
   assert.match(store, /addEdge\(createEdge\(source, milestoneId\)\)/)
 })

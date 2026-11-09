@@ -40,10 +40,6 @@ const emit = defineEmits<{
 }>()
 
 const canvasRef = ref<HTMLCanvasElement | null>(null)
-// dpr стартует с серверного значения: канвас рендерится в SSR, и первый
-// клиентский кадр обязан отдать тот же width/height, что и HTML с сервера,
-// иначе Vue поднимает hydration mismatch. Настоящая плотность появляется
-// только после маунта.
 const dpr = ref(1)
 const pixelSize = computed(() => Math.round(props.size * dpr.value))
 
@@ -293,8 +289,6 @@ function stop() {
 
 onMounted(() => {
   reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  // Плотность читаем только после маунта: до него канвас обязан оставаться на
-  // серверном dpr = 1, иначе первый клиентский рендер разойдётся с SSR.
   dpr.value = Math.min(window.devicePixelRatio || 1, 2)
   start()
 })

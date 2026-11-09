@@ -1,17 +1,4 @@
 #!/usr/bin/env node
-/**
- * Живая проверка интерфейса в браузере: реальные клики мышью, ввод с
- * клавиатуры, наведение и перетаскивание — не скриншоты.
- *
- * Использование:
- *   node tools/live-browser.mjs --scenario tools/live-scenarios/example.json
- *   node tools/live-browser.mjs --base http://127.0.0.1:3005 --viewport 390x844 --steps '[...]'
- *
- * Сценарий — JSON-объект { viewport?, demo?, steps: Step[] }.
- * Step: goto | wait | click | hover | dblclick | type | press | drag | mouse |
- *       assert | eval | screenshot.
- * Результат: JSON-отчёт в stdout + видео и trace в .tmp-live/.
- */
 import { chromium } from '@playwright/test'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -104,7 +91,6 @@ async function runStep(step, index) {
     case 'click': {
       const locator = page.locator(step.selector).first()
       await locator.waitFor({ state: 'visible', timeout: step.timeout || 15000 })
-      // Живой клик мышью: наводим, нажимаем, отпускаем.
       const box = await locator.boundingBox()
       if (!box) throw new Error(`нет boundingBox у ${step.selector}`)
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 8 })

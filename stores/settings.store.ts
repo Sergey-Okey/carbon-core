@@ -28,7 +28,6 @@ export const useSettingsStore = defineStore(
     const toastDuration = ref<number>(4)
     const showSettingsStats = ref<boolean>(false)
     const showTopStats = ref<boolean>(true)
-    // Скрытые виджеты аналитики: их можно вернуть кнопкой «+».
     const hiddenWidgets = ref<string[]>([])
     const confirmDangerActions = ref<boolean>(true)
     const autoBackup = ref<boolean>(true)

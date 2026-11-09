@@ -1,11 +1,4 @@
 #!/usr/bin/env node
-// Проверка границ задачи: изменённые файлы должны попадать в paths тикета.
-//
-//   node scripts/agents/scope-check.mjs                 # последний тикет из .tasks
-//   node scripts/agents/scope-check.mjs --ticket .tasks/0007-foo.md
-//   node scripts/agents/scope-check.mjs --list          # только показать изменения
-//
-// Код возврата 1 — есть выход за границы или запрещённый путь.
 import fs from 'node:fs'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'

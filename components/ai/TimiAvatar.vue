@@ -7,7 +7,6 @@
     fill="none"
     aria-hidden="true"
   >
-    <!-- Милая мордочка Тими: антенна, голова, глаза и улыбка. -->
     <path
       d="M12 5.2V3.4"
       stroke="currentColor"
