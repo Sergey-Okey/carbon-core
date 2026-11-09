@@ -296,8 +296,15 @@ watch(activeChatId, () => {
     inline-size: min(100%, 720px);
     margin-inline: auto;
     margin-block-end: 0;
-    block-size: auto;
-    min-block-size: 0;
+    // Пустой чат — прежняя высокая панель, диалог — компактная.
+    block-size: 40dvh;
+    min-block-size: 190px;
+    max-block-size: none;
+
+    &.is-compact {
+      block-size: 20dvh;
+      min-block-size: 140px;
+    }
 
     // Меню спрятано — панель прижата к низу, но safe-area оставляем.
     &.is-menu-hidden {
@@ -305,8 +312,8 @@ watch(activeChatId, () => {
     }
 
     .timi-panel__body {
-      flex: 0 0 auto;
-      margin-block-start: var(--space-2);
+      flex: 1 1 auto;
+      margin-block-start: 0;
     }
   }
 
