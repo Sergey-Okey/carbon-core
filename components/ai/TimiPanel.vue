@@ -353,9 +353,15 @@ watch(activeChatId, () => {
     margin-inline: auto;
     margin-block-end: 0;
     // Пустой чат — прежняя высокая панель, диалог — компактная.
+    // С вариантами ответа панель растёт до 60% экрана, а не обрезает их.
     block-size: 40dvh;
     min-block-size: 190px;
-    max-block-size: none;
+    max-block-size: 60dvh;
+
+    &.has-choices {
+      block-size: min(60dvh, 560px);
+      max-block-size: 60dvh;
+    }
 
     &.is-compact {
       block-size: 20dvh;
@@ -512,8 +518,10 @@ watch(activeChatId, () => {
   gap: var(--space-2);
   flex: 0 1 auto;
   min-block-size: 0;
-  max-block-size: min(32dvh, 240px);
-  padding-block-end: var(--space-1);
+  max-block-size: min(52dvh, 420px);
+  // Верхний и нижний отступы: первый и последний вариант не липнут к краю.
+  padding-block: var(--space-1);
+  scroll-padding-block: var(--space-1);
   overflow-y: auto;
   overscroll-behavior: contain;
 
@@ -523,18 +531,21 @@ watch(activeChatId, () => {
 .timi-panel__choice {
   display: block;
   inline-size: 100%;
-  min-block-size: var(--touch-target);
-  padding: var(--space-2) var(--space-4);
+  min-block-size: calc(var(--touch-target) + var(--space-2));
+  padding: var(--space-3) var(--space-4);
   border: 1px solid color-mix(in srgb, var(--adaptive-icon-color) 42%, transparent);
   border-radius: calc(var(--radius-agent) - var(--space-3));
   background: color-mix(in srgb, var(--color-surface-1) 78%, var(--base-accent));
   color: var(--timi-ink, var(--color-text-primary));
   font: inherit;
   font-size: var(--text-md);
-  line-height: var(--leading-tight);
+  line-height: var(--leading-normal);
   text-align: start;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  // Две строки вместо обрезки в одну: длинные ответы читаются целиком.
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  white-space: normal;
   overflow: hidden;
   cursor: pointer;
   touch-action: manipulation;

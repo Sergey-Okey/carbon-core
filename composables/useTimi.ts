@@ -16,6 +16,19 @@ import type { TaskType } from '~/types/task.types'
  * их только проверяет.
  */
 
+export interface TimiWidgetItem {
+  icon?: string
+  label: string
+  value?: string
+  hint?: string
+}
+
+export interface TimiWidget {
+  kind: 'cards' | 'stats' | 'list'
+  title?: string
+  items: TimiWidgetItem[]
+}
+
 export interface TimiMessage {
   id: string
   role: 'agent' | 'user'
@@ -27,6 +40,8 @@ export interface TimiMessage {
   actions?: string[]
   /** Поисковый запрос, если агент смотрел данные в интернете. */
   searched?: string
+  /** Кастомная вёрстка ответа: карточки, метрики или список. */
+  widget?: TimiWidget | null
 }
 
 /** Один разговор с Тими: идентификатор и сообщения. */
@@ -387,7 +402,13 @@ export function useTimi() {
     try {
       const response = await $fetch<{
         chatId: string
-        reply: { message: string; question: string | null; options: string[]; actions: TimiAction[] }
+        reply: {
+        message: string
+        question: string | null
+        options: string[]
+        actions: TimiAction[]
+        widget?: TimiWidget | null
+      }
         persisted: boolean
         searched?: string | null
         memory: string[]
@@ -426,6 +447,7 @@ export function useTimi() {
           options: response.reply.options,
           actions: applied,
           searched: response.searched || undefined,
+          widget: response.reply.widget ?? null,
         },
       ]
 
@@ -573,13 +595,18 @@ export function useTimi() {
     const chat = chats.value.find((item) => item.id === chatId)
     if (!chat?.serverId) return
     try {
-      const response = await $fetch<{ messages: Array<{ role: 'user' | 'assistant'; text: string }> }>(
-        `/api/ai/chats/${chat.serverId}`,
-      )
+      const response = await $fetch<{
+        messages: Array<{
+          role: 'user' | 'assistant'
+          text: string
+          widget?: TimiWidget | null
+        }>
+      }>(`/api/ai/chats/${chat.serverId}`)
       chat.messages = response.messages.map((row) => ({
         id: `timi-${nextId++}`,
         role: row.role === 'assistant' ? 'agent' : 'user',
         text: row.text,
+        widget: row.widget ?? null,
       }))
     } catch {
       // Молча: пустая лента не ломает чат.

@@ -92,6 +92,52 @@ test('plans may contain 60 actions and archive far steps', () => {
   assert.equal(reply.actions.at(-1).payload.archived, true)
 })
 
+test('widget is whitelisted, trimmed and sanitised', () => {
+  const reply = normalizeReply(
+    JSON.stringify({
+      message: 'Вот подборка на утро.',
+      options: [],
+      actions: [],
+      widget: {
+        kind: 'cards',
+        title: 'С чего начать',
+        items: [
+          { icon: 'flame', label: 'Разминка 10 минут', value: '1' },
+          { icon: 'evil', label: 'Вода', hint: 'стакан сразу после подъёма' },
+          { label: 'План дня' },
+          { icon: 'sparkles', label: 'Лишний пункт' },
+          { icon: 'sparkles', label: 'Лишний пункт 2' },
+          { icon: 'sparkles', label: 'Лишний пункт 3' },
+          { icon: 'sparkles', label: 'Лишний пункт 4' },
+          { icon: 'sparkles', label: 'Лишний пункт 5' },
+          { icon: 'sparkles', label: 'Лишний пункт 6' },
+          { icon: 'sparkles', label: 'Лишний пункт 7' },
+        ],
+      },
+    }),
+  )
+  assert.ok(reply)
+  assert.equal(reply.widget.kind, 'cards')
+  assert.equal(reply.widget.title, 'С чего начать')
+  assert.equal(reply.widget.items.length, 8, 'больше восьми пунктов не берём')
+  assert.equal(reply.widget.items[0].icon, 'flame')
+  assert.equal(reply.widget.items[1].icon, undefined, 'неизвестную иконку выбрасываем')
+  assert.equal(reply.widget.items[1].hint, 'стакан сразу после подъёма')
+})
+
+test('unknown widget kind is rejected', () => {
+  const reply = normalizeReply(
+    JSON.stringify({
+      message: 'Обычный ответ.',
+      options: [],
+      actions: [],
+      widget: { kind: 'html', items: [{ label: '<script>alert(1)</script>' }] },
+    }),
+  )
+  assert.ok(reply)
+  assert.equal(reply.widget, null)
+})
+
 test('technical labels are stripped from the message', () => {
   const reply = normalizeReply(
     JSON.stringify({

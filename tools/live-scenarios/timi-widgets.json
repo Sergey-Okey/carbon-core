@@ -1,0 +1,26 @@
+{
+  "mobile": true,
+  "viewport": "390x844",
+  "demo": true,
+  "steps": [
+    { "action": "goto", "url": "/" },
+    { "action": "waitFor", "selector": "html.launch-ready", "state": "attached", "timeout": 45000 },
+    { "action": "wait", "ms": 1200 },
+    { "action": "click", "selector": ".timi-panel__input" },
+    { "action": "type", "selector": ".timi-panel__input", "text": "Сравни: что важнее — спорт или работа? Дай 3 совета блоками" },
+    { "action": "press", "key": "Enter" },
+    { "action": "waitFor", "selector": ".timi-widget", "timeout": 60000 },
+    {
+      "action": "eval",
+      "script": "JSON.stringify({kind:document.querySelector('.timi-widget')?.className, cards:document.querySelectorAll('.timi-widget__card, .timi-widget__row, .timi-widget__stat').length, panelHeight:Math.round(document.querySelector('.timi-panel').getBoundingClientRect().height), icons:document.querySelectorAll('.timi-widget__icon svg').length})"
+    },
+    { "action": "click", "selector": ".timi-panel__input" },
+    { "action": "type", "selector": ".timi-panel__input", "text": "Задай вопрос с четырьмя вариантами ответа" },
+    { "action": "press", "key": "Enter" },
+    { "action": "waitFor", "selector": ".timi-panel__choice", "timeout": 60000 },
+    {
+      "action": "eval",
+      "script": "JSON.stringify({choices:document.querySelectorAll('.timi-panel__choice').length, panelHeight:Math.round(document.querySelector('.timi-panel').getBoundingClientRect().height), choiceHeight:Math.round(document.querySelector('.timi-panel__choice').getBoundingClientRect().height), scrollTop:document.querySelector('.timi-panel__choices').scrollTop, scrollHeight:document.querySelector('.timi-panel__choices').scrollHeight, clientHeight:document.querySelector('.timi-panel__choices').clientHeight})"
+    }
+  ]
+}

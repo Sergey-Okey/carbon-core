@@ -31,8 +31,8 @@
 
     <p v-else-if="message.text" class="timi-message__bubble">{{ message.text }}</p>
 
-    <!-- Уточняющий вопрос: варианты живут в панели ввода, а не в ленте -->
-    <p v-if="showQuestion" class="timi-message__question">{{ message.question }}</p>
+    <!-- Кастомная вёрстка от агента: карточки, метрики или список -->
+    <TimiWidget v-if="message.widget" :widget="message.widget" class="timi-message__widget" />
 
     <!-- Источник: агент проверил данные в интернете -->
     <p v-if="message.searched" class="timi-message__search">
@@ -80,14 +80,6 @@ const emit = defineEmits<{
 
 const editing = ref(false)
 const draft = ref('')
-
-/** Вопрос не повторяем, если модель уже задала его в тексте ответа. */
-const showQuestion = computed(() => {
-  const question = (props.message.question || '').trim()
-  if (!question) return false
-  const text = (props.message.text || '').toLowerCase().replace(/\s+/g, ' ')
-  return !text.includes(question.toLowerCase().replace(/\s+/g, ' '))
-})
 
 function startEdit() {
   draft.value = props.message.text
@@ -178,6 +170,11 @@ function submitEdit() {
     margin: 0;
     padding-inline: var(--space-1);
     color: var(--color-text-muted);
+  }
+
+  &__widget {
+    inline-size: 100%;
+    max-inline-size: 100%;
   }
 
   // Кнопки «изменить» и «повторить» — тихие, появляются у пузыря

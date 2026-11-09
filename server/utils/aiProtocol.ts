@@ -24,6 +24,20 @@ export interface TimiAction {
   payload: Record<string, unknown>
 }
 
+export interface TimiWidgetItem {
+  icon?: string
+  label: string
+  value?: string
+  hint?: string
+}
+
+/** Кастомный блок ответа: агент сам решает, как показать данные. */
+export interface TimiWidget {
+  kind: 'cards' | 'stats' | 'list'
+  title?: string
+  items: TimiWidgetItem[]
+}
+
 export interface TimiReply {
   message: string
   question: string | null
@@ -32,6 +46,8 @@ export interface TimiReply {
   memory: string[]
   /** Запрос в интернет, если модели нужны свежие данные. */
   search: string | null
+  /** Кастомная вёрстка под панель: карточки, метрики или список. */
+  widget: TimiWidget | null
 }
 
 const LIMITS = {
@@ -44,6 +60,12 @@ const LIMITS = {
   memoryFacts: 5,
   fact: 240,
   search: 160,
+  widgetTitle: 120,
+  widgetItems: 8,
+  widgetLabel: 120,
+  widgetValue: 40,
+  widgetHint: 160,
+  widgetIcon: 24,
 } as const
 
 const TASK_TYPES = new Set(['TASK_DAY', 'TASK_WEEK', 'TASK_MONTH', 'TASK_YEAR', 'HABIT'])
@@ -206,6 +228,50 @@ export function extractJson(raw: string): unknown {
   }
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+const WIDGET_KINDS = new Set(['cards', 'stats', 'list'])
+const WIDGET_ICONS = new Set([
+  'sparkles', 'target', 'flame', 'clock', 'check', 'chart', 'wallet',
+  'heart', 'star', 'list', 'calendar', 'zap', 'trophy', 'rocket', 'leaf',
+])
+
+/**
+ * Виджет собирает только клиент и только из белого списка: строки, иконки и
+ * количество пунктов ограничены, HTML не принимается.
+ */
+function parseWidget(value: unknown): TimiWidget | null {
+  if (!isRecord(value)) return null
+  const kind = typeof value.kind === 'string' ? value.kind.trim() : ''
+  if (!WIDGET_KINDS.has(kind)) return null
+
+  const title = str(value.title, LIMITS.widgetTitle) || undefined
+  const items: TimiWidgetItem[] = []
+  if (Array.isArray(value.items)) {
+    for (const item of value.items) {
+      if (!isRecord(item)) continue
+      const label = str(item.label, LIMITS.widgetLabel)
+      if (!label || looksLikeSecret(label)) continue
+      const icon = str(item.icon, LIMITS.widgetIcon).toLowerCase()
+      items.push({
+        ...(icon && WIDGET_ICONS.has(icon) ? { icon } : {}),
+        label,
+        ...(str(item.value, LIMITS.widgetValue) ? { value: str(item.value, LIMITS.widgetValue) } : {}),
+        ...(str(item.hint, LIMITS.widgetHint) ? { hint: str(item.hint, LIMITS.widgetHint) } : {}),
+      })
+      if (items.length >= LIMITS.widgetItems) break
+    }
+  }
+  if (!items.length) return null
+  return {
+    kind: kind as TimiWidget['kind'],
+    ...(title ? { title } : {}),
+    items,
+  }
+}
+
 export function normalizeReply(raw: string): TimiReply | null {
   const parsed = extractJson(raw)
   if (!parsed || typeof parsed !== 'object') return null
@@ -233,6 +299,7 @@ export function normalizeReply(raw: string): TimiReply | null {
   }
   const memory = strArray(source.memory, LIMITS.memoryFacts, LIMITS.fact)
   const search = str(source.search, LIMITS.search) || null
+  const widget = parseWidget(source.widget)
 
-  return { message, question, options, actions, memory, search }
+  return { message, question, options, actions, memory, search, widget }
 }

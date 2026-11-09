@@ -250,7 +250,7 @@ export default defineEventHandler(async (event) => {
 
   if (persistent && serverChatId) {
     try {
-      await appendExchange(session!.id, serverChatId, userText, reply.message)
+      await appendExchange(session!.id, serverChatId, userText, reply.message, reply.widget ?? undefined)
       if (reply.memory.length) await saveMemoryFacts(session!.id, reply.memory)
     } catch {
       // База может быть недоступна: ответ человеку важнее записи истории.

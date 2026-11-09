@@ -19,6 +19,7 @@ export interface ChatSummary {
 }
 
 export interface MessageRow {
+  widget?: unknown
   role: 'user' | 'assistant'
   text: string
   createdAt: string
@@ -64,6 +65,10 @@ export async function ensureAiSchema(): Promise<void> {
     await sql`
       CREATE INDEX IF NOT EXISTS cof_ai_messages_chat_idx
         ON cof_ai_messages (chat_id, created_at)
+    `
+    // Кастомная вёрстка ответа Тими: старые базы догоняются этой же строкой.
+    await sql`
+      ALTER TABLE cof_ai_messages ADD COLUMN IF NOT EXISTS widget JSONB
     `
     await sql`
       CREATE TABLE IF NOT EXISTS cof_ai_memory (
@@ -135,6 +140,7 @@ export async function appendExchange(
   chatId: string,
   userText: string,
   assistantText: string,
+  widget?: unknown,
 ): Promise<void> {
   const sql = db()
   if (!sql) return
@@ -159,8 +165,11 @@ export async function appendExchange(
     VALUES (${randomUUID()}, ${chatId}, ${userId}, 'user', ${userText})
   `
   await sql`
-    INSERT INTO cof_ai_messages (id, chat_id, user_id, role, text)
-    VALUES (${randomUUID()}, ${chatId}, ${userId}, 'assistant', ${assistantText})
+    INSERT INTO cof_ai_messages (id, chat_id, user_id, role, text, widget)
+    VALUES (
+      ${randomUUID()}, ${chatId}, ${userId}, 'assistant', ${assistantText},
+      ${widget ? JSON.stringify(widget) : null}::jsonb
+    )
   `
 }
 
@@ -213,18 +222,19 @@ export async function loadMessages(userId: string, chatId: string, limit = 60): 
   if (!sql) return []
   // Свежие сообщения, затем разворачиваем в хронологический порядок.
   const rows = (await sql`
-    SELECT role, text, created_at
+    SELECT role, text, widget, created_at
     FROM cof_ai_messages
     WHERE user_id = ${userId} AND chat_id = ${chatId}
     ORDER BY created_at DESC
     LIMIT ${limit}
-  `) as Array<{ role: string; text: string; created_at: string }>
+  `) as Array<{ role: string; text: string; widget: unknown; created_at: string }>
   return rows
     .filter((row) => row.role === 'user' || row.role === 'assistant')
     .reverse()
     .map((row) => ({
       role: row.role as 'user' | 'assistant',
       text: row.text,
+      ...(row.widget && typeof row.widget === 'object' ? { widget: row.widget } : {}),
       createdAt: new Date(row.created_at).toISOString(),
     }))
 }
