@@ -8,6 +8,8 @@ export interface AiConfig {
   apiKey: string
   baseUrl: string
   timeoutMs: number
+  /** Резервный провайдер: пробуем, если основной не ответил. */
+  fallback?: AiConfig
 }
 
 const DEFAULT_BASE_URL = 'https://api.openai.com/v1'
@@ -28,6 +30,28 @@ export function readAiConfig(): AiConfig | null {
   if (/[<>]/.test(baseUrl)) return null
 
   const timeout = Number(clean(process.env.AI_TIMEOUT_MS) || DEFAULT_TIMEOUT_MS)
+  return {
+    model,
+    apiKey,
+    baseUrl,
+    timeoutMs: Number.isFinite(timeout) && timeout > 0 ? timeout : DEFAULT_TIMEOUT_MS,
+    fallback: readFallbackConfig(),
+  }
+}
+
+/**
+ * Резервный провайдер (например, Cloudflare при сбое Gemini).
+ * Читается из AI_FALLBACK_*, чтобы переключение не ломало основной конфиг.
+ */
+function readFallbackConfig(): AiConfig | undefined {
+  const apiKey = clean(process.env.AI_FALLBACK_API_KEY)
+  const model = clean(process.env.AI_FALLBACK_MODEL)
+  if (!apiKey || !model) return undefined
+
+  const baseUrl = (clean(process.env.AI_FALLBACK_BASE_URL) || DEFAULT_BASE_URL).replace(/\/+$/, '')
+  if (/[<>]/.test(baseUrl)) return undefined
+
+  const timeout = Number(clean(process.env.AI_FALLBACK_TIMEOUT_MS) || DEFAULT_TIMEOUT_MS)
   return {
     model,
     apiKey,

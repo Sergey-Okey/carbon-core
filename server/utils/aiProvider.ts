@@ -24,6 +24,24 @@ export async function requestChatCompletion(
   messages: ChatMessage[],
   maxTokens = 1600,
 ): Promise<string> {
+  try {
+    return await requestOnce(config, messages, maxTokens)
+  } catch (error) {
+    // Основной провайдер не ответил — пробуем резервный, если он задан.
+    if (!config.fallback) throw error
+    try {
+      return await requestOnce(config.fallback, messages, maxTokens)
+    } catch {
+      throw error
+    }
+  }
+}
+
+async function requestOnce(
+  config: AiConfig,
+  messages: ChatMessage[],
+  maxTokens: number,
+): Promise<string> {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), config.timeoutMs)
 
