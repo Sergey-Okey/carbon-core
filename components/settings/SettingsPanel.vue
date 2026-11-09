@@ -180,6 +180,22 @@
             />
           </div>
 
+          <div class="row">
+            <span class="row-icon" aria-hidden="true">
+              <BellRing :size="20" />
+            </span>
+            <div class="row-copy">
+              <span>Уведомления</span>
+              <em>События в приложении и push на это устройство</em>
+            </div>
+            <AppSwitch
+              :model-value="notificationsOn"
+              aria-label="Уведомления"
+              :disabled="pushBusy"
+              @update:model-value="toggleNotifications"
+            />
+          </div>
+
           <p class="group-label">Интерфейс</p>
 
           <div class="row">
@@ -391,6 +407,7 @@
 import {
   Activity,
   BarChart3,
+  BellRing,
   Clock,
   FileJson,
   HardDrive,
@@ -421,6 +438,13 @@ import {
   type buildWorkspaceSnapshot,
 } from '~/utils/backup'
 import { getBackendFetchOptions, getBackendUrl } from '~/utils/backend'
+import type { PushChannelResult } from '~/plugins/push.client'
+
+type PushChannel = {
+  supported: boolean
+  enable: () => Promise<PushChannelResult>
+  disable: () => Promise<PushChannelResult>
+}
 
 const settingsStore = useSettingsStore()
 const accessStore = useAccessStore()
@@ -433,6 +457,24 @@ const { success, warning, error: notifyError } = useNotification()
 const router = useRouter()
 const entered = ref(false)
 const backupBusy = ref(false)
+
+const pushChannel =
+  (useNuxtApp() as unknown as { $pushChannel?: PushChannel }).$pushChannel ?? null
+const pushActive = ref(false)
+const pushBusy = ref(false)
+
+const cloudMode = computed(
+  () =>
+    authStore.isAuthenticated &&
+    authStore.authMode !== 'local' &&
+    !accessStore.isDemo
+)
+
+const notificationsOn = computed(() =>
+  pushChannel?.supported && cloudMode.value
+    ? settingsStore.notificationsEnabled && pushActive.value
+    : settingsStore.notificationsEnabled
+)
 
 const {
   analyticsEnabled,
@@ -504,7 +546,62 @@ onMounted(() => {
   requestAnimationFrame(() => {
     entered.value = true
   })
+  void detectPushState()
 })
+
+async function detectPushState() {
+  if (!pushChannel?.supported || !cloudMode.value) return
+  try {
+    const registration = await navigator.serviceWorker.getRegistration()
+    const subscription = registration
+      ? await registration.pushManager.getSubscription()
+      : null
+    pushActive.value = Boolean(subscription)
+  } catch {
+    pushActive.value = false
+  }
+}
+
+function pushFailureText(reason?: PushChannelResult['reason']) {
+  if (reason === 'denied') return 'Браузер блокирует push — разрешите уведомления в настройках сайта'
+  if (reason === 'unsupported') return 'Браузер не поддерживает push-уведомления'
+  return 'Push сейчас недоступен — попробуйте позже'
+}
+
+async function toggleNotifications(checked: boolean) {
+  if (pushBusy.value) return
+  pushBusy.value = true
+  const previousActive = pushActive.value
+  const previousEnabled = settingsStore.notificationsEnabled
+  try {
+    settingsStore.setNotificationsEnabled(checked)
+    if (!pushChannel?.supported || !cloudMode.value) return
+
+    if (checked) {
+      const result = await pushChannel.enable()
+      if (result.ok) {
+        pushActive.value = true
+        success('Push-уведомления включены')
+        return
+      }
+      settingsStore.setNotificationsEnabled(false)
+      pushActive.value = false
+      warning(pushFailureText(result.reason))
+      return
+    }
+
+    const result = await pushChannel.disable()
+    if (!result.ok) {
+      settingsStore.setNotificationsEnabled(previousEnabled)
+      pushActive.value = previousActive
+      warning('Не удалось отключить push на этом устройстве — попробуйте ещё раз')
+      return
+    }
+    pushActive.value = false
+  } finally {
+    pushBusy.value = false
+  }
+}
 
 async function exitDemoToRegister() {
   const ok = await confirm(

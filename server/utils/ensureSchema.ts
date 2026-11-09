@@ -135,6 +135,68 @@ export async function ensureAllSchemas() {
 
     
     await sql`
+      CREATE TABLE IF NOT EXISTS cof_notifications (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        title TEXT NOT NULL DEFAULT '',
+        body TEXT NOT NULL DEFAULT '',
+        action_kind TEXT,
+        action_id TEXT,
+        dedupe_key TEXT,
+        priority TEXT NOT NULL DEFAULT 'normal',
+        read_at TIMESTAMPTZ,
+        push_sent_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `
+    await sql`
+      CREATE INDEX IF NOT EXISTS cof_notifications_user_created_idx
+      ON cof_notifications (user_id, created_at DESC)
+    `
+    await sql`
+      CREATE UNIQUE INDEX IF NOT EXISTS cof_notifications_dedupe_uidx
+      ON cof_notifications (user_id, dedupe_key)
+      WHERE dedupe_key IS NOT NULL
+    `
+
+    await sql`
+      CREATE TABLE IF NOT EXISTS cof_push_subscriptions (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        endpoint TEXT NOT NULL UNIQUE,
+        p256dh TEXT NOT NULL,
+        auth TEXT NOT NULL,
+        user_agent TEXT,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        last_error_at TIMESTAMPTZ
+      )
+    `
+    await sql`
+      CREATE INDEX IF NOT EXISTS cof_push_subscriptions_user_idx
+      ON cof_push_subscriptions (user_id)
+    `
+
+    await sql`
+      CREATE TABLE IF NOT EXISTS cof_notification_rules (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        at_time TEXT NOT NULL,
+        weekday_mask INTEGER NOT NULL DEFAULT 127,
+        timezone TEXT,
+        last_fired_at TIMESTAMPTZ,
+        dedupe_key TEXT,
+        enabled BOOLEAN NOT NULL DEFAULT TRUE,
+        CONSTRAINT cof_notification_rules_at_time_chk CHECK (at_time ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$')
+      )
+    `
+    await sql`
+      CREATE UNIQUE INDEX IF NOT EXISTS cof_notification_rules_user_kind_time_uidx
+      ON cof_notification_rules (user_id, kind, at_time)
+    `
+
+    await sql`
       DO $$
       BEGIN
         IF EXISTS (

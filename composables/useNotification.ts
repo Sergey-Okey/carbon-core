@@ -30,7 +30,7 @@ export type Notification = {
 export function useNotification() {
   const store = useNotificationsStore()
   const { trigger } = useFeedback()
-  const { toasts, inbox, unreadCount, inboxCount } = storeToRefs(store)
+  const { toasts, history, unreadCount, inboxCount, feedLoading, feedLoaded } = storeToRefs(store)
 
   function buzz(type: NotificationType, silent?: boolean) {
     if (silent) return
@@ -100,9 +100,14 @@ export function useNotification() {
 
   return {
     notifications: toasts,
-    notificationHistory: inbox,
+    notificationHistory: history,
     unreadCount,
     inboxCount,
+    historyLoading: feedLoading,
+    historyLoaded: feedLoaded,
+    refreshHistory: store.refreshInbox,
+    isCloudMode: store.isCloudMode,
+    applyUnreadSignal: store.applyUnreadSignal,
     addNotification,
     removeNotification: store.removeToast,
     removeHistoryItem: store.removeInboxItem,

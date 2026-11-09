@@ -50,9 +50,8 @@ function runAction(notif: ToastNotification) {
 
   @include mobile {
     inset-block-start: calc(env(safe-area-inset-top, 0px) + 66px);
-    inset-inline-start: max(var(--space-3), env(safe-area-inset-left, 0px));
-    inset-inline-end: max(var(--space-3), env(safe-area-inset-right, 0px));
-    align-items: center;
+    inset-inline: 0;
+    align-items: stretch;
     inline-size: auto;
   }
 }
@@ -79,8 +78,9 @@ function runAction(notif: ToastNotification) {
   touch-action: pan-y;
 
   @include mobile {
-    align-self: center;
-    margin-inline: auto;
+    align-self: stretch;
+    width: auto;
+    border-radius: 0 0 var(--radius-agent) var(--radius-agent);
   }
 
   .indicator {
@@ -148,7 +148,6 @@ function runAction(notif: ToastNotification) {
   transform: translateX(18px);
   @include mobile {
     transform: translateY(-18px);
-    align-self: center;
   }
 }
 .toast-leave-to {

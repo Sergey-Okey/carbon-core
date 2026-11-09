@@ -4,6 +4,8 @@ import { requireAuthSession, requireBoardDatabase } from '../../../utils/boardAu
 import { inviteFriendToBoard } from '../../../utils/collabStorage'
 import { toClientBoardDoc } from '../../../utils/boardStorage'
 import { isValidUserIdParam } from '../../../utils/friendStorage'
+import { buildDedupeKey } from '../../../utils/notificationPolicy'
+import { notifyWithPush } from '../../../utils/notificationsStorage'
 
 export default defineEventHandler(async (event) => {
   const session = requireAuthSession(event)
@@ -20,6 +22,17 @@ export default defineEventHandler(async (event) => {
   try {
     const board = await inviteFriendToBoard(session.id, id, friendUserId)
     if (!board) throw new Error('Forbidden')
+    await notifyWithPush({
+      userId: friendUserId,
+      kind: 'board_invite',
+      title: 'Приглашение на доску',
+      body: `${session.name || 'Кто-то'} приглашает тебя на доску «${board.name}».`,
+      actionKind: 'open-board',
+      actionId: board.id,
+      dedupeKey: buildDedupeKey(`board_invite:${board.id}:${friendUserId}`),
+      priority: 'normal',
+      timeZone: null,
+    }).catch(() => undefined)
     return { board: toClientBoardDoc(board) }
   } catch (error) {
     const message = error instanceof Error ? error.message : ''

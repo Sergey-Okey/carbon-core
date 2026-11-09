@@ -52,7 +52,12 @@
             </AppButton>
           </header>
 
-          <div v-if="totalCount" class="history-list" role="list">
+          <div v-if="historyLoading && !totalCount" class="panel-loading">
+            <AppSpinner shape="circle" label="Загрузка уведомлений" />
+            <span aria-hidden="true">Загрузка уведомлений</span>
+          </div>
+
+          <div v-else-if="totalCount" class="history-list" role="list">
             <article
               v-for="item in notificationHistory"
               :key="item.id"
@@ -191,14 +196,26 @@ import {
 } from '~/composables/useNotification'
 import { formatNotificationCountRu } from '~/utils/pluralRu'
 import type { InboxNotification } from '~/types/notification.types'
+import type { PushNotificationSignal } from '~/plugins/push.client'
+
+type PushSignalChannel = {
+  onSignal: (callback: (signal: PushNotificationSignal) => void) => () => void
+}
+
+const pushSignalChannel =
+  (useNuxtApp() as unknown as { $pushChannel?: PushSignalChannel }).$pushChannel ?? null
 
 const {
   notificationHistory,
   unreadCount,
+  historyLoading,
   removeHistoryItem,
   clearNotificationHistory: clearInbox,
+  refreshHistory,
   markAllRead,
   markRead,
+  isCloudMode,
+  applyUnreadSignal,
 } = useNotification()
 const friendsApi = useFriends()
 const sharedSync = useSharedBoardSync()
@@ -309,10 +326,12 @@ function syncBodyLock(locked: boolean) {
   document.body.style.overflow = locked && isMobileViewport() ? 'hidden' : ''
 }
 
-function togglePanel() {
+async function togglePanel() {
   const next = !isOpen.value
   isOpen.value = next
-  if (next) markAllRead()
+  if (!next) return
+  await refreshHistory()
+  markAllRead()
 }
 
 function closePanel() {
@@ -343,6 +362,7 @@ async function acceptFromNotice(item: InboxNotification) {
     const ok = await friendsApi.accept(friendshipId)
     if (!ok) return
     removeHistoryItem(item.id)
+    await refreshHistory()
     if (selected.value?.id === item.id) selected.value = null
   } finally {
     busyId.value = ''
@@ -357,6 +377,7 @@ async function declineFromNotice(item: InboxNotification) {
     const ok = await friendsApi.remove(friendshipId)
     if (!ok) return
     removeHistoryItem(item.id)
+    await refreshHistory()
     if (selected.value?.id === item.id) selected.value = null
   } finally {
     busyId.value = ''
@@ -372,6 +393,7 @@ async function openBoardFromNotice(item: InboxNotification) {
     if (!ok) return
     uiStore.setActiveNav('board')
     removeHistoryItem(item.id)
+    await refreshHistory()
     if (selected.value?.id === item.id) selected.value = null
     closePanel()
   } finally {
@@ -395,15 +417,31 @@ watch(isOpen, (open) => {
   syncBodyLock(open)
 })
 
+let stopPushSignal: (() => void) | null = null
+
+function handlePushSignal(signal: PushNotificationSignal) {
+  applyUnreadSignal(signal.unread)
+  if (isOpen.value) void refreshHistory()
+}
+
+function startPushSignal() {
+  if (stopPushSignal || !pushSignalChannel || !isCloudMode()) return
+  stopPushSignal = pushSignalChannel.onSignal(handlePushSignal)
+}
+
 onMounted(() => {
   document.addEventListener('click', handleDocumentClick)
   document.addEventListener('keydown', handleKeydown)
+  startPushSignal()
+  if (isCloudMode()) void refreshHistory()
 })
 
 onBeforeUnmount(() => {
   syncBodyLock(false)
   document.removeEventListener('click', handleDocumentClick)
   document.removeEventListener('keydown', handleKeydown)
+  stopPushSignal?.()
+  stopPushSignal = null
 })
 </script>
 
@@ -468,6 +506,17 @@ onBeforeUnmount(() => {
 
 .panel-clear {
   flex: 0 0 auto;
+}
+
+.panel-loading {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--space-2);
+  padding: var(--space-6);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  text-align: center;
 }
 
 .history-list {
@@ -652,23 +701,17 @@ onBeforeUnmount(() => {
   }
 
   .notification-panel {
-    inset-block-start: calc(
-      env(safe-area-inset-top, 0px) + var(--space-2) + var(--space-11) + var(--space-2) +
-        var(--space-2)
-    );
+    inset-block-start: 0;
     inset-block-end: auto;
-    inset-inline-start: max(var(--space-3), env(safe-area-inset-left, 0px));
-    inset-inline-end: max(var(--space-3), env(safe-area-inset-right, 0px));
+    inset-inline: 0;
     z-index: var(--z-modal);
     inline-size: auto;
     max-inline-size: none;
-    max-block-size: min(
-      78dvh,
-      calc(100dvh - env(safe-area-inset-top, 0px) - var(--space-11) - var(--space-8) - 72px)
-    );
+    max-block-size: min(78dvh, calc(100dvh - env(safe-area-inset-top, 0px)));
+    padding-block-start: env(safe-area-inset-top, 0px);
     padding-block-end: var(--space-2);
     border: var(--ui-border);
-    border-radius: var(--radius-lg);
+    border-radius: 0 0 var(--radius-agent) var(--radius-agent);
     background: transparent;
     -webkit-backdrop-filter: var(--glass-strong-filter);
     backdrop-filter: var(--glass-strong-filter);

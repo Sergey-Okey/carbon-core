@@ -1,8 +1,12 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { accessAwareStorage } from '~/utils/accessStorage'
+import { browserLog } from '~/utils/browserLog'
+import { getBackendFetchOptions } from '~/utils/backend'
+import { useAuthStore } from '~/stores/auth.store'
 import { useSettingsStore } from '~/stores/settings.store'
 import type {
+  InboxActionKind,
   InboxNotification,
   NotificationCategory,
   NotificationType,
@@ -16,6 +20,45 @@ const INBOX_LIMIT = 50
 const TOAST_LIMIT = 4
 const DEDUPE_MS = 5000
 
+const FEED_ACTION_KINDS: InboxActionKind[] = ['accept-friend', 'open-board']
+
+type ServerNotificationEntry = {
+  id: string
+  kind: string
+  title: string
+  body: string
+  actionKind: string | null
+  actionId: string | null
+  priority: string
+  readAt: string | null
+  createdAt: string
+}
+
+function feedType(priority: string): NotificationType {
+  if (priority === 'critical') return 'error'
+  if (priority === 'high') return 'warning'
+  return 'info'
+}
+
+function fromServerEntry(entry: ServerNotificationEntry): InboxNotification {
+  const actionKind = FEED_ACTION_KINDS.includes(entry.actionKind as InboxActionKind)
+    ? (entry.actionKind as InboxActionKind)
+    : undefined
+  return {
+    id: entry.id,
+    type: feedType(entry.priority),
+    category: actionKind ? 'user' : 'system',
+    message: entry.body || entry.title,
+    createdAt: entry.createdAt,
+    read: entry.readAt !== null,
+    important: true,
+    title: entry.title || undefined,
+    detail: entry.body || undefined,
+    actionKind,
+    actionId: entry.actionId || undefined,
+  }
+}
+
 function createId() {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
 }
@@ -25,12 +68,34 @@ export const useNotificationsStore = defineStore(
   () => {
     const toasts = ref<ToastNotification[]>([])
     const inbox = ref<InboxNotification[]>([])
+    const feed = ref<InboxNotification[]>([])
+    const feedLoading = ref(false)
+    const feedLoaded = ref(false)
+    const serverUnread = ref(0)
     const toastTimers = new Map<string, number>()
     let lastDedupeKey = ''
     let lastDedupeAt = 0
 
-    const unreadCount = computed(() => inbox.value.filter((item) => !item.read).length)
-    const inboxCount = computed(() => inbox.value.length)
+    function isCloudMode() {
+      const auth = useAuthStore()
+      return (
+        import.meta.client &&
+        auth.isAuthenticated &&
+        auth.authMode !== 'local'
+      )
+    }
+
+    function unreadCountIn(list: InboxNotification[]) {
+      return list.filter((item) => !item.read).length
+    }
+
+    const history = computed<InboxNotification[]>(() =>
+      isCloudMode() ? feed.value : inbox.value
+    )
+    const unreadCount = computed(() =>
+      isCloudMode() ? serverUnread.value : unreadCountIn(inbox.value)
+    )
+    const inboxCount = computed(() => history.value.length)
 
     function isEnabled() {
       return useSettingsStore().notificationsEnabled
@@ -191,29 +256,130 @@ export const useNotificationsStore = defineStore(
       return notify('error', message, options)
     }
 
+    async function refreshInbox() {
+      if (!isCloudMode()) return
+      if (feedLoading.value) return
+      feedLoading.value = true
+      try {
+        const response = await $fetch<{ items?: ServerNotificationEntry[]; unread?: number }>(
+          '/api/notifications',
+          { method: 'GET', ...getBackendFetchOptions() }
+        )
+        feed.value = (Array.isArray(response.items) ? response.items : [])
+          .slice(0, INBOX_LIMIT)
+          .map(fromServerEntry)
+        const unread = Math.trunc(Number(response.unread))
+        serverUnread.value = Number.isFinite(unread) && unread > 0 ? unread : 0
+        feedLoaded.value = true
+      } catch (error) {
+        browserLog.warn('notifications', 'Серверная лента недоступна', {
+          message: error instanceof Error ? error.message : String(error),
+        })
+      } finally {
+        feedLoading.value = false
+      }
+    }
+
+    function applyUnreadSignal(value: number) {
+      const unread = Math.trunc(Number(value))
+      if (!Number.isFinite(unread) || unread < 0) return
+      serverUnread.value = unread
+    }
+
+    async function postRead(body: { ids?: string[]; all?: boolean }) {
+      if (!isCloudMode()) return
+      try {
+        await $fetch('/api/notifications/read', {
+          method: 'POST',
+          body,
+          ...getBackendFetchOptions(),
+        })
+      } catch (error) {
+        browserLog.warn('notifications', 'Не удалось отметить прочитанное', {
+          message: error instanceof Error ? error.message : String(error),
+        })
+      }
+    }
+
+    async function deleteFeedItem(id: string) {
+      if (!isCloudMode()) return
+      try {
+        await $fetch('/api/notifications', {
+          method: 'DELETE',
+          query: { id },
+          ...getBackendFetchOptions(),
+        })
+      } catch (error) {
+        browserLog.warn('notifications', 'Не удалось удалить уведомление', {
+          message: error instanceof Error ? error.message : String(error),
+        })
+      }
+    }
+
+    async function deleteFeedAll() {
+      if (!isCloudMode()) return
+      try {
+        await $fetch('/api/notifications', {
+          method: 'DELETE',
+          ...getBackendFetchOptions(),
+        })
+      } catch (error) {
+        browserLog.warn('notifications', 'Не удалось очистить серверную ленту', {
+          message: error instanceof Error ? error.message : String(error),
+        })
+      }
+    }
+
     function markRead(id: string) {
       const item = inbox.value.find((entry) => entry.id === id)
       if (item) item.read = true
+      const remote = feed.value.find((entry) => entry.id === id)
+      if (remote && !remote.read) {
+        remote.read = true
+        serverUnread.value = Math.max(0, serverUnread.value - 1)
+        void postRead({ ids: [id] })
+      }
     }
 
     function markAllRead() {
       inbox.value.forEach((item) => {
         item.read = true
       })
+      const hadUnread = feed.value.some((item) => !item.read) || serverUnread.value > 0
+      feed.value.forEach((item) => {
+        item.read = true
+      })
+      serverUnread.value = 0
+      if (hadUnread) void postRead({ all: true })
     }
 
     function removeInboxItem(id: string) {
       const index = inbox.value.findIndex((item) => item.id === id)
       if (index !== -1) inbox.value.splice(index, 1)
+      const feedIndex = feed.value.findIndex((item) => item.id === id)
+      if (feedIndex !== -1) {
+        const [removed] = feed.value.splice(feedIndex, 1)
+        if (removed && !removed.read) {
+          serverUnread.value = Math.max(0, serverUnread.value - 1)
+        }
+        void deleteFeedItem(id)
+      }
     }
 
     function clearInbox() {
       inbox.value = []
+      feed.value = []
+      serverUnread.value = 0
+      void deleteFeedAll()
     }
 
     return {
       toasts,
       inbox,
+      feed,
+      feedLoading,
+      feedLoaded,
+      history,
       unreadCount,
       inboxCount,
       toast,
@@ -224,10 +390,13 @@ export const useNotificationsStore = defineStore(
       warning,
       error,
       removeToast,
+      refreshInbox,
       markRead,
       markAllRead,
       removeInboxItem,
       clearInbox,
+      isCloudMode,
+      applyUnreadSignal,
     }
   },
   {

@@ -1,0 +1,149 @@
+import { createHash } from 'node:crypto'
+import { WebPushError, sendNotification, setVapidDetails } from 'web-push'
+import {
+  dropPushSubscriptionByEndpoint,
+  listPushSubscriptions,
+  markPushSent,
+  markSubscriptionError,
+} from './notificationsStorage'
+
+export interface PushSendSummary {
+  sent: number
+  dropped: number
+  failed: number
+}
+
+export interface PushSendOptions {
+  notificationId?: string
+  urgency?: 'very-low' | 'low' | 'normal' | 'high'
+}
+
+const PAYLOAD_MAX_BYTES = 4096
+const UNREAD_MAX = 999_999
+const VALID_URGENCY = new Set(['very-low', 'low', 'normal', 'high'])
+
+function envInt(name: string, fallback: number): number {
+  const parsed = Number(process.env[name])
+  return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : fallback
+}
+
+let cachedSignature = ''
+let cachedReady = false
+
+export function pushChannelEnabled(): boolean {
+  const publicKey = String(process.env.NUXT_PUSH_VAPID_PUBLIC_KEY || '').trim()
+  const privateKey = String(process.env.NUXT_PUSH_VAPID_PRIVATE_KEY || '').trim()
+  const subject = String(process.env.NUXT_PUSH_VAPID_SUBJECT || '').trim()
+  if (!publicKey || !privateKey || !subject) {
+    cachedSignature = ''
+    cachedReady = false
+    return false
+  }
+  const signature = createHash('sha256')
+    .update(`${subject}|${publicKey}|${privateKey}`)
+    .digest('hex')
+  if (signature === cachedSignature) return cachedReady
+  try {
+    setVapidDetails(subject, publicKey, privateKey)
+    cachedReady = true
+  } catch {
+    cachedReady = false
+  }
+  cachedSignature = signature
+  return cachedReady
+}
+
+export function pushVapidPublicKey(): string {
+  return pushChannelEnabled() ? String(process.env.NUXT_PUSH_VAPID_PUBLIC_KEY || '').trim() : ''
+}
+
+function buildSignalPayload(unread: number): string {
+  const safe = Math.max(0, Math.min(Math.trunc(Number(unread) || 0), UNREAD_MAX))
+  const payload = JSON.stringify({ type: 'notifications', unread: safe })
+  if (Buffer.byteLength(payload) > PAYLOAD_MAX_BYTES) {
+    return JSON.stringify({ type: 'notifications', unread: 0 })
+  }
+  return payload
+}
+
+const maxParallel = envInt('PUSH_SEND_CONCURRENCY', 4)
+const sendTimeoutMs = envInt('PUSH_SEND_TIMEOUT_MS', 8_000)
+const ttlSeconds = envInt('PUSH_SEND_TTL_SECONDS', 3_600)
+
+let active = 0
+const waiters: Array<() => void> = []
+
+async function acquire(): Promise<void> {
+  if (active < maxParallel) {
+    active += 1
+    return
+  }
+  await new Promise<void>((resolve) => waiters.push(resolve))
+}
+
+function release(): void {
+  const next = waiters.shift()
+  if (next) {
+    next()
+    return
+  }
+  active -= 1
+}
+
+export async function sendPushSignal(
+  userId: string,
+  unread: number,
+  options: PushSendOptions = {},
+): Promise<PushSendSummary> {
+  const summary: PushSendSummary = { sent: 0, dropped: 0, failed: 0 }
+  const owner = String(userId ?? '').trim()
+  if (!owner || !pushChannelEnabled()) return summary
+
+  const subscriptions = await listPushSubscriptions(owner)
+  if (!subscriptions.length) return summary
+
+  const payload = buildSignalPayload(unread)
+  const urgency = VALID_URGENCY.has(options.urgency ?? '')
+    ? (options.urgency as NonNullable<PushSendOptions['urgency']>)
+    : 'normal'
+  let markedSent = false
+
+  await Promise.all(subscriptions.map(async (subscription) => {
+    await acquire()
+    try {
+      await sendNotification(
+        {
+          endpoint: subscription.endpoint,
+          keys: { p256dh: subscription.p256dh, auth: subscription.auth },
+        },
+        payload,
+        { TTL: ttlSeconds, urgency, timeout: sendTimeoutMs },
+      )
+      summary.sent += 1
+      if (!markedSent && options.notificationId) {
+        markedSent = true
+        await markPushSent(options.notificationId)
+      }
+    } catch (error) {
+      const statusCode = error instanceof WebPushError ? error.statusCode : 0
+      if (statusCode === 404 || statusCode === 410) {
+        await dropPushSubscriptionByEndpoint(subscription.endpoint)
+        summary.dropped += 1
+      } else {
+        await markSubscriptionError(subscription.endpoint)
+        summary.failed += 1
+      }
+    } finally {
+      release()
+    }
+  }))
+
+  return summary
+}
+
+export function resetPushSenderStateForTests(): void {
+  cachedSignature = ''
+  cachedReady = false
+  active = 0
+  waiters.length = 0
+}
