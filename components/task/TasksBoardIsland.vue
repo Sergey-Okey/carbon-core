@@ -1,5 +1,5 @@
 <template>
-  <Teleport to="body">
+  <Teleport v-if="launchReady" to="body">
     <button
       type="button"
       class="tasks-board-drop"
@@ -7,9 +7,6 @@
       :style="dropStyle"
       :aria-expanded="isOpen"
       :aria-label="handleLabel"
-      @pointerenter="open"
-      @pointerleave="onDropLeave"
-      @focusin="open"
       @click="toggle"
     >
       <ChevronDown :size="14" stroke-width="2.5" aria-hidden="true" />
@@ -20,7 +17,6 @@
       class="tasks-board-bridge"
       :style="bridgeStyle"
       aria-hidden="true"
-      @pointerenter="open"
     />
 
     <aside
@@ -28,9 +24,6 @@
       class="tasks-board-island"
       :class="{ 'is-open': isOpen }"
       :style="islandStyle"
-      @pointerenter="open"
-      @pointerleave="close"
-      @focusin="open"
       @focusout="onIslandFocusOut"
     >
       <div class="tasks-board-island__rail" role="tablist" aria-label="Доски задач">
@@ -74,6 +67,7 @@ const DROP_W = 30
 const DROP_H = 16
 const GAP = 10
 
+const { launchReady } = useLaunchGate()
 const branchesStore = useBranchesStore()
 const sharedSync = useSharedBoardSync()
 
