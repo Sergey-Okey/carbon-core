@@ -12,6 +12,8 @@
       'is-header-anchored': isHeaderAnchored,
       'is-offscreen': !boardVisible,
     }"
+    @touchstart.passive="onTouchStart"
+    @touchend.passive="onTouchEnd"
   >
     <!-- Варианты ответа живут в панели, пока человек не выберет или не напишет:
     иконки на это время уступают место, затем возвращаются. -->
@@ -126,6 +128,55 @@ const draft = ref('')
 const fieldEl = ref<HTMLTextAreaElement | null>(null)
 const narrowed = ref(false)
 
+// Свайп по панели прячет и возвращает нижнее меню. Жест не должен
+// превращаться в клик по навигации — для этого глушим событие и держим флаг.
+let swipeMoved = false
+let touchStartX = 0
+let touchStartY = 0
+let touchInScrollableField = false
+
+function swipeThreshold(): number {
+  const raw = getComputedStyle(document.documentElement).getPropertyValue('--space-12')
+  const px = Number.parseFloat(raw)
+  return Number.isFinite(px) && px > 0 ? px : 48
+}
+
+function onTouchStart(event: TouchEvent) {
+  const touch = event.changedTouches[0]
+  touchStartX = touch.clientX
+  touchStartY = touch.clientY
+  swipeMoved = false
+
+  const field = (event.target as HTMLElement | null)?.closest<HTMLTextAreaElement>(
+    '.timi-panel__input',
+  )
+  touchInScrollableField = Boolean(field && field.scrollHeight > field.clientHeight)
+}
+
+function onTouchEnd(event: TouchEvent) {
+  if (touchInScrollableField) return
+
+  const touch = event.changedTouches[0]
+  const dx = touch.clientX - touchStartX
+  const dy = touch.clientY - touchStartY
+
+  // Горизонтальный жест не перехватываем — он принадлежит ленте.
+  if (Math.abs(dx) >= Math.abs(dy)) return
+
+  const threshold = swipeThreshold()
+  if (Math.abs(dy) < threshold) return
+
+  // Жест случился: клик после него не должен улетать в меню.
+  swipeMoved = true
+  event.preventDefault()
+
+  if (dy < 0) {
+    uiStore.setMobileMenuHidden(false)
+  } else {
+    uiStore.setMobileMenuHidden(true)
+  }
+}
+
 // Пока агент ждёт выбор, в панели живут варианты, а иконки уступают им место.
 const hasChoices = computed(() => pendingOptions.value.length > 0)
 
@@ -153,6 +204,10 @@ const isSendDisabled = computed(() => !draft.value.trim() && status.value !== 'e
 
 // ── Фокус ─────────────────────────────────────────────────────────────────
 function focusField() {
+  if (swipeMoved) {
+    swipeMoved = false
+    return
+  }
   fieldEl.value?.focus()
 }
 
@@ -282,6 +337,7 @@ watch(activeChatId, () => {
   &.is-offscreen {
     display: none;
   }
+
 
   @include mobile {
     position: fixed;
