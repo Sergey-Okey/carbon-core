@@ -10,6 +10,7 @@
       'is-thinking': status === 'typing',
       'has-choices': hasChoices,
       'is-header-anchored': isHeaderAnchored,
+      'is-offscreen': !boardVisible,
     }"
     @touchstart.passive="onTouchStart"
     @touchend.passive="onTouchEnd"
@@ -134,6 +135,8 @@ const hasChoices = computed(() => pendingOptions.value.length > 0)
 const route = useRoute()
 const isHeaderAnchored = computed(() => route.path !== '/')
 const { isMobile } = useMobileLayout()
+// Хаб живёт в секции «Доска»; панель вне её не должна висеть поверх других экранов.
+const boardVisible = computed(() => isHeaderAnchored.value || uiStore.activeNav === 'board')
 
 function choose(option: string) {
   draft.value = ''
@@ -325,6 +328,10 @@ watch(activeChatId, () => {
   // Мобилка: с видимым меню — 3px от него (их даёт сам хаб), со свёрнутым —
   // вплотную к низу. Высота — по контенту: без пустого поля между кнопками
   // и вводом.
+  &.is-offscreen {
+    display: none;
+  }
+
   @include mobile {
     position: fixed;
     inset-inline: 0;
@@ -340,7 +347,6 @@ watch(activeChatId, () => {
     margin-block-end: 0;
     block-size: auto;
     min-block-size: 0;
-    max-block-size: none;
 
     // Меню спрятано — панель прижата к низу, но safe-area оставляем.
     &.is-menu-hidden {
