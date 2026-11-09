@@ -34,10 +34,11 @@ export default {
       return new Response('not found', { status: 404 })
     }
 
+    // OpenAI-совместимый endpoint Gemini ждёт обычный Bearer, а не x-goog-api-key.
     const headers = new Headers({
       accept: 'application/json',
       'user-agent': 'CoreOfLife/1.0',
-      'x-goog-api-key': apiKey,
+      authorization: `Bearer ${apiKey}`,
     })
     const contentType = request.headers.get('content-type')
     if (contentType) headers.set('content-type', contentType)
