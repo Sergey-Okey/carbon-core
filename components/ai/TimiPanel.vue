@@ -135,8 +135,12 @@ const hasChoices = computed(() => pendingOptions.value.length > 0)
 const route = useRoute()
 const isHeaderAnchored = computed(() => route.path !== '/')
 const { isMobile } = useMobileLayout()
-// Хаб живёт в секции «Доска»; панель вне её не должна висеть поверх других экранов.
-const boardVisible = computed(() => isHeaderAnchored.value || uiStore.activeNav === 'board')
+// Хаб живёт в секции «Доска»; панель вне её не должна висеть поверх других
+// экранов, а до конца загрузочной анимации её вообще не показываем.
+const { launchReady } = useLaunchGate()
+const boardVisible = computed(
+  () => launchReady.value && (isHeaderAnchored.value || uiStore.activeNav === 'board'),
+)
 
 function choose(option: string) {
   draft.value = ''
