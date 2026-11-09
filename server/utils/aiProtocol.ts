@@ -1,10 +1,3 @@
-/**
- * Протокол ответа агента Тими и его серверная нормализация.
- *
- * Модель возвращает JSON, но доверять ему нельзя: неизвестные действия
- * отбрасываются, длины режутся, секреты в память и действия не попадают.
- * Клиент применяет только прошедшие проверку действия.
- */
 
 export const TIMI_ACTION_KINDS = [
   'createTask',
@@ -24,6 +17,11 @@ export interface TimiAction {
   payload: Record<string, unknown>
 }
 
+export interface TimiOption {
+  label: string
+  icon?: string
+}
+
 export interface TimiWidgetItem {
   icon?: string
   label: string
@@ -31,7 +29,6 @@ export interface TimiWidgetItem {
   hint?: string
 }
 
-/** Кастомный блок ответа: агент сам решает, как показать данные. */
 export interface TimiWidget {
   kind: 'cards' | 'stats' | 'list'
   title?: string
@@ -41,12 +38,10 @@ export interface TimiWidget {
 export interface TimiReply {
   message: string
   question: string | null
-  options: string[]
+  options: TimiOption[]
   actions: TimiAction[]
   memory: string[]
-  /** Запрос в интернет, если модели нужны свежие данные. */
   search: string | null
-  /** Кастомная вёрстка под панель: карточки, метрики или список. */
   widget: TimiWidget | null
 }
 
@@ -55,7 +50,6 @@ const LIMITS = {
   question: 240,
   option: 80,
   options: 5,
-  // План на годы может состоять из десятков этапов и задач.
   actions: 60,
   memoryFacts: 5,
   fact: 240,
@@ -66,11 +60,11 @@ const LIMITS = {
   widgetValue: 40,
   widgetHint: 160,
   widgetIcon: 24,
+  optionIcon: 24,
 } as const
 
 const TASK_TYPES = new Set(['TASK_DAY', 'TASK_WEEK', 'TASK_MONTH', 'TASK_YEAR', 'HABIT'])
 
-/** Секреты не уходят ни в память, ни в действия — даже если модель их придумала. */
 const SECRET_PATTERN =
   /(api[_-]?key|secret|password|passwd|token|парол|секрет|токен|ключ|пин|\bpin\b|\b\d{16}\b|sk-[a-z0-9]{10,}|-----begin)/i
 
@@ -78,10 +72,6 @@ export function looksLikeSecret(value: string): boolean {
   return SECRET_PATTERN.test(value)
 }
 
-/**
- * Модель иногда сыплет техническими пометками: «(TASK_DAY)», «HABIT», куски
- * JSON. Человеку это не нужно — оставляем только текст.
- */
 export function humanizeText(value: string): string {
   return value
     .replace(/```[\s\S]*?```/g, ' ')
@@ -116,7 +106,6 @@ function num(value: unknown): number | null {
   return Number.isFinite(parsed) ? parsed : null
 }
 
-/** Действие превращается в строгий объект: лишние поля модели не проходят. */
 function normalizeAction(raw: unknown): TimiAction | null {
   if (!raw || typeof raw !== 'object') return null
   const source = raw as { kind?: unknown; payload?: unknown }
@@ -136,7 +125,6 @@ function normalizeAction(raw: unknown): TimiAction | null {
       clean.type = TASK_TYPES.has(type) ? type : 'TASK_DAY'
       const due = str(payload.dueDate, 40)
       if (due) clean.dueDate = due
-      // Дальние шаги плана кладём в архив: правило трёх касается активных задач.
       if (payload.archived === true) clean.archived = true
       break
     }
@@ -188,8 +176,6 @@ function normalizeAction(raw: unknown): TimiAction | null {
       break
     }
     case 'deleteTask': {
-      // Удаление — только по id из рабочего пространства. Название угадывать
-      // нельзя: «удали доску Продукт» иначе снесло бы задачу с тем же именем.
       const id = str(payload.id, 80)
       if (!id) return null
       clean.id = id
@@ -200,13 +186,11 @@ function normalizeAction(raw: unknown): TimiAction | null {
   return { kind, payload: clean }
 }
 
-/** Достаёт JSON из ответа модели: чистый объект или ```json-блок. */
 export function extractJson(raw: string): unknown {
   const trimmed = raw.trim()
   try {
     return JSON.parse(trimmed)
   } catch {
-    // Модель может обернуть объект в markdown-блок — снимаем обёртку.
     const block = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i)
     if (block?.[1]) {
       try {
@@ -238,10 +222,32 @@ const WIDGET_ICONS = new Set([
   'heart', 'star', 'list', 'calendar', 'zap', 'trophy', 'rocket', 'leaf',
 ])
 
+function normalizeIcon(value: unknown): string | undefined {
+  const icon = str(value, LIMITS.widgetIcon).toLowerCase()
+  return icon && WIDGET_ICONS.has(icon) ? icon : undefined
+}
+
 /**
- * Виджет собирает только клиент и только из белого списка: строки, иконки и
- * количество пунктов ограничены, HTML не принимается.
+ * Варианты ответа: строка или объект с label и icon. Старый формат строк
+ * остаётся рабочим, чтобы не ломать сохранённые ответы.
  */
+function parseOptions(value: unknown): TimiOption[] {
+  if (!Array.isArray(value)) return []
+  const options: TimiOption[] = []
+  for (const item of value) {
+    const label = typeof item === 'string'
+      ? str(item, LIMITS.option)
+      : isRecord(item)
+        ? str(item.label, LIMITS.option)
+        : ''
+    if (!label) continue
+    const icon = isRecord(item) ? normalizeIcon(item.icon) : undefined
+    options.push({ label, ...(icon ? { icon } : {}) })
+    if (options.length >= LIMITS.options) break
+  }
+  return options
+}
+
 function parseWidget(value: unknown): TimiWidget | null {
   if (!isRecord(value)) return null
   const kind = typeof value.kind === 'string' ? value.kind.trim() : ''
@@ -254,9 +260,9 @@ function parseWidget(value: unknown): TimiWidget | null {
       if (!isRecord(item)) continue
       const label = str(item.label, LIMITS.widgetLabel)
       if (!label || looksLikeSecret(label)) continue
-      const icon = str(item.icon, LIMITS.widgetIcon).toLowerCase()
+      const icon = normalizeIcon(item.icon)
       items.push({
-        ...(icon && WIDGET_ICONS.has(icon) ? { icon } : {}),
+        ...(icon ? { icon } : {}),
         label,
         ...(str(item.value, LIMITS.widgetValue) ? { value: str(item.value, LIMITS.widgetValue) } : {}),
         ...(str(item.hint, LIMITS.widgetHint) ? { hint: str(item.hint, LIMITS.widgetHint) } : {}),
@@ -281,14 +287,13 @@ export function normalizeReply(raw: string): TimiReply | null {
   if (!message) return null
 
   const question = str(source.question, LIMITS.question) || null
-  const options = question ? strArray(source.options, LIMITS.options, LIMITS.option) : []
+  const options = question ? parseOptions(source.options) : []
   const actions: TimiAction[] = []
   let deletes = 0
   if (Array.isArray(source.actions)) {
     for (const item of source.actions) {
       const action = normalizeAction(item)
       if (!action) continue
-      // Одно удаление за ответ: «удали все» не должно сносить пачку задач.
       if (action.kind === 'deleteTask') {
         if (deletes >= 1) continue
         deletes += 1

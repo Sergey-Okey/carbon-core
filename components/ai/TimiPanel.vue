@@ -1,6 +1,4 @@
 <template>
-  <!-- Из шапки панель телепортируется в body: иначе backdrop-filter хаба
-  делает fixed относительным хабу и панель уезжает в его координаты. -->
   <Teleport to="body" :disabled="!isHeaderAnchored && !isMobile">
   <div
     class="timi-panel"
@@ -15,8 +13,6 @@
     @touchstart.passive="onTouchStart"
     @touchend.passive="onTouchEnd"
   >
-    <!-- Варианты ответа живут в панели, пока человек не выберет или не напишет:
-    иконки на это время уступают место, затем возвращаются. -->
     <Transition name="timi-choice" mode="out-in">
       <div
         v-if="hasChoices"
@@ -27,16 +23,18 @@
       >
         <button
           v-for="option in pendingOptions"
-          :key="option"
+          :key="option.label"
           type="button"
           class="timi-panel__choice"
-          @click.stop="choose(option)"
+          @click.stop="choose(option.label)"
         >
-          {{ option }}
+          <span class="timi-panel__choice-icon" aria-hidden="true">
+            <component :is="timiIcon(option.icon)" :size="16" />
+          </span>
+          <span class="timi-panel__choice-label">{{ option.label }}</span>
         </button>
       </div>
 
-      <!-- Верхний ряд: новый чат слева, тема диалога в центре, очистить справа -->
       <div v-else key="top" class="timi-panel__top">
         <button
           type="button"
@@ -82,14 +80,12 @@
       </div>
     </Transition>
 
-    <!-- Что агент уже сделал — в панели, а не в ленте. -->
     <div v-if="appliedActions.length" class="timi-panel__applied" aria-live="polite">
       <span v-for="item in appliedActions" :key="item" class="timi-panel__applied-item">
         ✓ {{ item }}
       </span>
     </div>
 
-    <!-- Тело — поле ввода; отправка прижата к его нижней кромке -->
     <!-- eslint-disable-next-line vuejs-accessibility/click-events-have-key-events, vuejs-accessibility/no-static-element-interactions -->
     <div class="timi-panel__body" @click="focusField">
       <textarea
@@ -128,8 +124,6 @@ const draft = ref('')
 const fieldEl = ref<HTMLTextAreaElement | null>(null)
 const narrowed = ref(false)
 
-// Свайп по панели прячет и возвращает нижнее меню. Жест не должен
-// превращаться в клик по навигации — для этого глушим событие и держим флаг.
 let swipeMoved = false
 let touchStartX = 0
 let touchStartY = 0
@@ -160,13 +154,11 @@ function onTouchEnd(event: TouchEvent) {
   const dx = touch.clientX - touchStartX
   const dy = touch.clientY - touchStartY
 
-  // Горизонтальный жест не перехватываем — он принадлежит ленте.
   if (Math.abs(dx) >= Math.abs(dy)) return
 
   const threshold = swipeThreshold()
   if (Math.abs(dy) < threshold) return
 
-  // Жест случился: клик после него не должен улетать в меню.
   swipeMoved = true
   event.preventDefault()
 
@@ -177,15 +169,11 @@ function onTouchEnd(event: TouchEvent) {
   }
 }
 
-// Пока агент ждёт выбор, в панели живут варианты, а иконки уступают им место.
 const hasChoices = computed(() => pendingOptions.value.length > 0)
 
-// На страницах, кроме доски, панель открывают из шапки: встаёт под кнопкой справа.
 const route = useRoute()
 const isHeaderAnchored = computed(() => route.path !== '/')
 const { isMobile } = useMobileLayout()
-// Хаб живёт в секции «Доска»; панель вне её не должна висеть поверх других
-// экранов, а до конца загрузочной анимации её вообще не показываем.
 const { launchReady } = useLaunchGate()
 const boardVisible = computed(
   () => launchReady.value && (isHeaderAnchored.value || uiStore.activeNav === 'board'),
@@ -196,13 +184,11 @@ function choose(option: string) {
   askOption(option)
 }
 
-// ── Единый источник правды ────────────────────────────────────────────────
 const isCompact = computed(() => narrowed.value || messages.value.length > 0)
 const isRestartDisabled = computed(() => messages.value.length === 0 && draft.value === '')
 const isClearDisabled = computed(() => messages.value.length === 0)
 const isSendDisabled = computed(() => !draft.value.trim() && status.value !== 'error')
 
-// ── Фокус ─────────────────────────────────────────────────────────────────
 function focusField() {
   if (swipeMoved) {
     swipeMoved = false
@@ -215,7 +201,6 @@ function refocus() {
   nextTick(() => fieldEl.value?.focus())
 }
 
-// ── Авторост textarea (до ~3.5 строк) ─────────────────────────────────────
 const MAX_INPUT_LINES = 3.5
 
 function resizeField() {
@@ -232,7 +217,6 @@ function onInput() {
   resizeField()
 }
 
-// ── Тема / статус: до первого сообщения заголовок пуст ────────────────────
 const firstUserMessage = computed(() =>
   messages.value.find((message) => message.role === 'user'),
 )
@@ -244,7 +228,6 @@ const topic = computed(() => {
   return firstUserMessage.value?.text ?? ''
 })
 
-// ── Отправка ──────────────────────────────────────────────────────────────
 function submit(event?: Event) {
   if (event instanceof KeyboardEvent && event.isComposing) return
   const text = draft.value.trim()
@@ -268,7 +251,6 @@ function handleClear() {
 function handleRestart() {
   draft.value = ''
   narrowed.value = false
-  // Раунд 9 (тикет 0013): «плюс» заводит новый чат, старый остаётся в ленте.
   newChat()
   refocus()
   nextTick(resizeField)
@@ -280,17 +262,12 @@ watch(activeChatId, () => {
 })
 
 watch(activeChatId, () => {
-  // Переключение между чатами не поднимает клавиатуру: поле не фокусируем.
-  // Поле всё равно одно и то же, а resizeField убирает остаток высоты после
-  // сброса черновика. Клавиатуру вызывают только осознанные «плюс» и
-  // «очистить» (handleRestart / handleClear зовут refocus сами).
   nextTick(resizeField)
 })
 </script>
 
 <style scoped lang="scss">
 .timi-panel {
-  // ── Динамический акцент и адаптированный контраст ─────────────────────
   --base-accent: var(--timi-accent, var(--color-accent));
   --accent-ink: lch(from var(--base-accent) calc((60 - l) * infinity) 0 0);
   --adaptive-icon-color: color-mix(in srgb, var(--base-accent) 90%, var(--accent-ink));
@@ -330,10 +307,6 @@ watch(activeChatId, () => {
   backdrop-filter: var(--glass-filter);
   transition: inset-block-end var(--duration-normal) var(--ease-emphasized), block-size var(--duration-normal) var(--ease-emphasized);
 
-  // Панель не липнет к таббару: оставляем зазор и срезаем высоту на его величину.
-  // Мобилка: с видимым меню — 3px от него (их даёт сам хаб), со свёрнутым —
-  // вплотную к низу. Высота — по контенту: без пустого поля между кнопками
-  // и вводом.
   &.is-offscreen {
     display: none;
   }
@@ -342,8 +315,6 @@ watch(activeChatId, () => {
   @include mobile {
     position: fixed;
     inset-inline: 0;
-    // Отступ считаем от меню и учитываем safe-area iPhone: сама панель
-    // подстраивается, меню не трогаем.
     inset-block-end: calc(
       var(--board-tabbar-height) + var(--space-1) - 1px +
         env(safe-area-inset-bottom, 0px)
@@ -352,8 +323,6 @@ watch(activeChatId, () => {
     inline-size: min(100%, 720px);
     margin-inline: auto;
     margin-block-end: 0;
-    // Пустой чат — прежняя высокая панель, диалог — компактная.
-    // С вариантами ответа панель растёт до 60% экрана, а не обрезает их.
     block-size: 40dvh;
     min-block-size: 190px;
     max-block-size: 60dvh;
@@ -368,7 +337,6 @@ watch(activeChatId, () => {
       min-block-size: 140px;
     }
 
-    // Меню спрятано — панель прижата к низу, но safe-area оставляем.
     &.is-menu-hidden {
       inset-block-end: env(safe-area-inset-bottom, 0px);
     }
@@ -379,12 +347,6 @@ watch(activeChatId, () => {
     }
   }
 
-  &.is-menu-hidden {
-    inset-block-end: var(--space-2);
-  }
-
-  // Кроме доски панель открывают из шапки: охватывает почти весь экран,
-  // с отступами по краям, и не жмётся в угол.
   &.is-header-anchored {
     inset-block-start: calc(var(--overlay-offset-top) + env(safe-area-inset-top, 0px));
     inset-block-end: auto;
@@ -408,8 +370,6 @@ watch(activeChatId, () => {
     max-block-size: min(20dvh, 200px);
   }
 
-  // Вопрос с вариантами: панель раскрывается под кнопки, иконки уступают им
-  // место. После выбора класс снимается и панель возвращается к 20dvh.
   &.has-choices {
     block-size: auto;
     min-block-size: 0;
@@ -421,7 +381,6 @@ watch(activeChatId, () => {
     --card-drift-duration: 11s;
   }
 
-  // Контурный градиент панели
   &::before {
     position: absolute;
     inset: var(--card-halo-overscan);
@@ -510,8 +469,6 @@ watch(activeChatId, () => {
   flex-shrink: 0;
 }
 
-// Варианты ответа: колонка кнопок внутри панели. Радиус кнопки — вложенный от
-// радиуса панели (44) минус её паддинг (12): 32px, углы концентрические.
 .timi-panel__choices {
   display: flex;
   flex-direction: column;
@@ -519,7 +476,6 @@ watch(activeChatId, () => {
   flex: 0 1 auto;
   min-block-size: 0;
   max-block-size: min(52dvh, 420px);
-  // Верхний и нижний отступы: первый и последний вариант не липнут к краю.
   padding-block: var(--space-1);
   scroll-padding-block: var(--space-1);
   overflow-y: auto;
@@ -529,11 +485,13 @@ watch(activeChatId, () => {
 }
 
 .timi-panel__choice {
-  display: block;
+  @include glass;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   inline-size: 100%;
   min-block-size: calc(var(--touch-target) + var(--space-2));
   padding: var(--space-3) var(--space-4);
-  border: 1px solid color-mix(in srgb, var(--adaptive-icon-color) 42%, transparent);
   border-radius: calc(var(--radius-agent) - var(--space-3));
   background: color-mix(in srgb, var(--color-surface-1) 78%, var(--base-accent));
   color: var(--timi-ink, var(--color-text-primary));
@@ -541,10 +499,6 @@ watch(activeChatId, () => {
   font-size: var(--text-md);
   line-height: var(--leading-normal);
   text-align: start;
-  // Две строки вместо обрезки в одну: длинные ответы читаются целиком.
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
   white-space: normal;
   overflow: hidden;
   cursor: pointer;
@@ -571,6 +525,27 @@ watch(activeChatId, () => {
   }
 }
 
+.timi-panel__choice-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  inline-size: var(--space-6);
+  block-size: var(--space-6);
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--timi-accent, var(--color-accent)) 18%, transparent);
+  color: var(--timi-accent, var(--color-accent));
+}
+
+.timi-panel__choice-label {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  min-inline-size: 0;
+}
+
+
 .timi-choice-enter-active,
 .timi-choice-leave-active {
   transition:
@@ -592,7 +567,6 @@ watch(activeChatId, () => {
   }
 }
 
-// Обычные иконки
 .timi-panel__icon {
   color: var(--adaptive-icon-color);
   flex-shrink: 0;
@@ -602,7 +576,6 @@ watch(activeChatId, () => {
   }
 }
 
-// Кнопки управления (плюс / очистить)
 .timi-panel__round {
   display: inline-flex;
   flex: 0 0 auto;
@@ -652,7 +625,6 @@ watch(activeChatId, () => {
   }
 }
 
-// ── Адаптированные точки индикатора загрузки («многоточие») ───────────
 .timi-panel__trail {
   position: relative;
   display: flex;
@@ -667,7 +639,6 @@ watch(activeChatId, () => {
     inline-size: calc(var(--space-1) / 1.5);
     block-size: calc(var(--space-1) / 1.5);
     border-radius: var(--radius-full);
-    // Точки теперь используют адаптированный сочный цвет акцента
     background: var(--adaptive-icon-color);
     box-shadow: 0 0 8px color-mix(in srgb, var(--base-accent) 50%, transparent);
   }
@@ -707,7 +678,6 @@ watch(activeChatId, () => {
   inline-size: 100%;
 }
 
-// ── Название чата: крупное, но не жирное (medium) ─────────────────────
 .timi-panel__word-text {
   font-size: var(--text-lg);
   font-weight: var(--weight-medium);
@@ -737,14 +707,12 @@ watch(activeChatId, () => {
   margin-block-start: auto;
 }
 
-// Текст ввода и подсказка
 .timi-panel__input {
   box-sizing: border-box;
   flex: 1;
   min-inline-size: 0;
   min-block-size: var(--touch-target);
   max-block-size: calc(var(--touch-target) * 3.5);
-  // Многострочный текст идёт ровными строками: отступы, а не line-height 44px.
   padding-block: var(--space-2);
   padding-inline: var(--space-2) 0;
   border: none;
@@ -764,7 +732,6 @@ watch(activeChatId, () => {
   }
 }
 
-// Кнопка отправки
 .timi-panel__send {
   display: inline-flex;
   flex: 0 0 auto;
@@ -823,12 +790,6 @@ watch(activeChatId, () => {
   }
 }
 
-// ── Десктоп (тикет 0020) ──────────────────────────────────────────────────
-// Панель перестаёт быть отдельным плавающим слоем: она встроена нижней
-// частью в карточку хаба. 40dvh/20dvh высоты убираются, живое акцентное
-// halo остаётся только на панели (position: relative держит псевдоэлементы
-// при панели, а не при стакане). Стекло мобильной панели — фон 72% +
-// blur/saturate — сохраняется: доска под композером размывается.
 @include desktop {
   .timi-panel,
   .timi-panel.is-compact,
@@ -840,13 +801,10 @@ watch(activeChatId, () => {
     block-size: auto;
     min-block-size: 0;
     max-block-size: none;
-    // Верхние углы — как радиус стакана модалки; нижние обрезаны её
-    // overflow: hidden, панель стоит в край.
     border-radius: calc(var(--radius-lg) + var(--space-2)) calc(var(--radius-lg) + var(--space-2)) 0 0;
     border-block-start: 1px solid color-mix(in srgb, var(--base-accent) 25%, transparent);
   }
 
-  // Из шапки панель снова отдельный слой: стоит в углу у кнопки, а не в хабе.
   .timi-panel.is-header-anchored,
   .timi-panel.is-header-anchored.is-compact {
     position: fixed;

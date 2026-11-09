@@ -38,49 +38,16 @@
 </template>
 
 <script setup lang="ts">
-import {
-  Calendar,
-  Check,
-  Clock,
-  Flame,
-  Heart,
-  Leaf,
-  List,
-  Rocket,
-  Sparkles,
-  Star,
-  Target,
-  TrendingUp,
-  Trophy,
-  Wallet,
-  Zap,
-} from 'lucide-vue-next'
-import type { TimiWidget, TimiWidgetItem } from '~/composables/useTimi'
+import type { TimiWidget } from '~/composables/useTimi'
+import { timiIcon } from '~/utils/timiIcons'
 
 defineProps<{ widget: TimiWidget }>()
 
-// Белый список тот же, что на сервере: произвольные имена не рендерим.
-const ICONS: Record<string, unknown> = {
-  sparkles: Sparkles,
-  target: Target,
-  flame: Flame,
-  clock: Clock,
-  check: Check,
-  chart: TrendingUp,
-  wallet: Wallet,
-  heart: Heart,
-  star: Star,
-  list: List,
-  calendar: Calendar,
-  zap: Zap,
-  trophy: Trophy,
-  rocket: Rocket,
-  leaf: Leaf,
+function iconOf(item: { icon?: string }) {
+  return timiIcon(item.icon)
 }
 
-function iconOf(item: TimiWidgetItem) {
-  return (item.icon && ICONS[item.icon]) || Sparkles
-}
+
 </script>
 
 <style scoped lang="scss">

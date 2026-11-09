@@ -6,15 +6,11 @@ import { useAuthStore } from '~/stores/auth.store'
 import { getLocalDateKey } from '~/utils/analyticsMath'
 import type { TaskType } from '~/types/task.types'
 
-/**
- * Тими — агент рабочего пространства (тикет 0008).
- *
- * Состояние на устройстве: чаты и сообщения в памяти модуля, устойчивые факты —
- * в localStorage. Мозг живёт на сервере: `POST /api/ai/act` собирает снимок
- * рабочего пространства, зовёт модель и возвращает нормализованный ответ
- * (текст, вопрос с вариантами, действия). Действия применяет клиент — сервер
- * их только проверяет.
- */
+
+export interface TimiOption {
+  label: string
+  icon?: string
+}
 
 export interface TimiWidgetItem {
   icon?: string
@@ -33,21 +29,15 @@ export interface TimiMessage {
   id: string
   role: 'agent' | 'user'
   text: string
-  /** Уточняющий вопрос: показывается под текстом, варианты — кнопками. */
   question?: string | null
-  options?: string[]
-  /** Уже применённые действия — короткой строкой под ответом. */
+  options?: TimiOption[]
   actions?: string[]
-  /** Поисковый запрос, если агент смотрел данные в интернете. */
   searched?: string
-  /** Кастомная вёрстка ответа: карточки, метрики или список. */
   widget?: TimiWidget | null
 }
 
-/** Один разговор с Тими: идентификатор и сообщения. */
 export interface TimiChat {
   id: string
-  /** Серверный идентификатор: появляется после первого ответа аккаунта. */
   serverId?: string
   messages: TimiMessage[]
 }
@@ -57,14 +47,12 @@ export type TimiStatus = 'idle' | 'typing' | 'error'
 export const TIMI_ERROR_TEXT = 'Ответ не сложился. Повторите попытку или напишите позже.'
 export const TIMI_UNAVAILABLE_TEXT = 'Агент пока не подключён: на сервере нет ключа модели.'
 
-/** Строки Перы: подпись под dot-matrix цифрой задач дня. */
 export const TIMI_TASK_CAPTION = {
   one: 'задача',
   few: 'задачи',
   many: 'задач',
 } as const
 
-/** Призывы написать агенту; день года по модулю, смена в полночь. */
 export const TIMI_DAY_PHRASES = [
   'Спросите Тими, с чего начать сегодня',
   'Расскажите Тими о задаче — он разложит её по шагам',
@@ -78,7 +66,6 @@ export const TIMI_DAY_PHRASES = [
   'Тими соберёт разрозненные дела в список — напишите ему',
 ] as const
 
-/** Номер дня года (1..366). */
 export function dayOfYear(date: Date): number {
   const startOfYear = new Date(date.getFullYear(), 0, 1)
   const midnight = new Date(date.getFullYear(), date.getMonth(), date.getDate())
@@ -89,20 +76,14 @@ export function timiPhraseOfDay(now: Date = new Date()): string {
   return TIMI_DAY_PHRASES[dayOfYear(now) % TIMI_DAY_PHRASES.length]
 }
 
-// ── Состояние ───────────────────────────────────────────────────────────────
 const chats = ref<TimiChat[]>([{ id: 'chat-1', messages: [] }])
 let chatSeq = 2
 const activeChatId = ref('chat-1')
 const status = ref<TimiStatus>('idle')
 
-// Вопрос, на который человек ещё не ответил: варианты живут в панели, а не в
-// ленте. Сбрасываются выбором, отправкой текста, новым/переключённым чатом.
-const pendingChoices = ref<{ chatId: string; messageId: string; options: string[] } | null>(null)
+const pendingChoices = ref<{ chatId: string; messageId: string; options: TimiOption[] } | null>(null)
 
-// Долгий план: пока модель ищет и строит, человек должен видеть, что работа
-// идёт, а не пустой экран. Флаг снимается вместе с ответом.
 const buildingPlan = ref(false)
-// Применённые действия показываем в панели, а не текстом в ленте.
 const appliedActions = ref<string[]>([])
 
 const PLAN_REQUEST_RE = /(план|планир|стратег|дорожн|roadmap|как достич|как добить|цел[ьи])/i
@@ -126,9 +107,6 @@ function pushMessage(role: TimiMessage['role'], text: string, extra: Partial<Tim
   return id
 }
 
-// ── Память на устройстве ────────────────────────────────────────────────────
-// Ключ включает владельца: на общем браузере факты одного аккаунта не уходят
-// в модель под другим. Гость — отдельное пространство `guest`.
 const MEMORY_PREFIX = 'cof-timi-memory'
 const MEMORY_LIMIT = 20
 
@@ -157,11 +135,9 @@ function persistMemory() {
   try {
     localStorage.setItem(memoryKey(memoryOwner), JSON.stringify(memory.value.slice(0, MEMORY_LIMIT)))
   } catch {
-    // Переполненное хранилище не должно ломать диалог.
   }
 }
 
-/** Смена аккаунта в одном браузере: своя память, свой пустой чат. */
 function bindOwner(owner: string) {
   if (owner === memoryOwner) return
   memoryOwner = owner
@@ -181,7 +157,6 @@ function currentOwner(): string {
   }
 }
 
-// ── Снимок рабочего пространства для модели ─────────────────────────────────
 function buildSnapshot() {
   const tasks = useTasksStore()
   const branches = useBranchesStore()
@@ -212,7 +187,6 @@ function buildSnapshot() {
   }
 }
 
-// ── Действия агента ─────────────────────────────────────────────────────────
 interface TimiAction {
   kind: string
   payload: Record<string, unknown>
@@ -222,10 +196,6 @@ function str(value: unknown): string {
   return typeof value === 'string' ? value.trim() : ''
 }
 
-/**
- * Применяет проверенные сервером действия к сторам. Возвращает короткие
- * подписи для сообщения. Неизвестное действие просто пропускается.
- */
 function applyActions(actions: TimiAction[] | undefined): string[] {
   if (!actions?.length) return []
   const tasks = useTasksStore()
@@ -239,8 +209,6 @@ function applyActions(actions: TimiAction[] | undefined): string[] {
         const title = str(payload.title)
         if (!title) break
         const type = (str(payload.type) || 'TASK_DAY') as TaskType
-        // Правило трёх: если активные слоты заняты — задача уходит в архив,
-        // а не теряется. Явный archived от модели тоже уважаем.
         const archived = payload.archived === true || !tasks.canAddTask(type)
         const created = tasks.addTask({
           title,
@@ -296,7 +264,6 @@ function applyActions(actions: TimiAction[] | undefined): string[] {
         break
       }
       case 'deleteTask': {
-        // Только по id: название могло совпасть с доской или другой задачей.
         const id = str(payload.id)
         if (!id) break
         const task = tasks.tasks.find((item) => item.id === id)
@@ -339,8 +306,6 @@ function applyActions(actions: TimiAction[] | undefined): string[] {
   return applied
 }
 
-// ── Отправка ────────────────────────────────────────────────────────────────
-// Ошибки модели — человеческим голосом: десять фраз, без повтора подряд.
 export const TIMI_ERROR_LINES = [
   'Простите, Тими приболел. Полечит горло и вернётся.',
   'Тими спит. Мы попробуем его разбудить.',
@@ -384,7 +349,6 @@ export function useTimi() {
     }
     if (status.value === 'typing') return
 
-    // Человек пишет сам — вопрос с вариантами больше не активен.
     pendingChoices.value = null
 
     const chatId = activeChatId.value
@@ -396,7 +360,6 @@ export function useTimi() {
 
     if (options.appendUser !== false) pushMessage('user', trimmed)
     status.value = 'typing'
-    // План строится до минуты: показываем это в ленте и панели.
     buildingPlan.value = PLAN_REQUEST_RE.test(trimmed)
 
     try {
@@ -405,7 +368,7 @@ export function useTimi() {
         reply: {
         message: string
         question: string | null
-        options: string[]
+        options: TimiOption[]
         actions: TimiAction[]
         widget?: TimiWidget | null
       }
@@ -415,8 +378,6 @@ export function useTimi() {
       }>('/api/ai/act', {
         method: 'POST',
         body: {
-          // Сервер принимает только свой chatId; локальный id — лишь первый
-          // заход, дальше живёт serverId из ответа.
           chatId: sourceChat?.serverId ?? chatId,
           text: trimmed,
           snapshot: buildSnapshot(),
@@ -425,8 +386,6 @@ export function useTimi() {
         },
       })
 
-      // Пользователь мог переключить чат, пока модель думала: ответ кладём
-      // в тот чат, из которого отправляли.
       const target = chats.value.find((chat) => chat.id === chatId)
       if (!target) {
         buildingPlan.value = false
@@ -451,7 +410,6 @@ export function useTimi() {
         },
       ]
 
-      // Вопрос с вариантами — в панель, пока человек не выберет или не напишет.
       if (response.reply.options.length && chatId === activeChatId.value) {
         pendingChoices.value = {
           chatId,
@@ -477,10 +435,6 @@ export function useTimi() {
     void send(option)
   }
 
-  /**
-   * Правка своего сообщения: всё после него удаляется, запрос уходит заново
-   * с исправленным текстом.
-   */
   async function editUserMessage(messageId: string, text: string) {
     const trimmed = text.trim()
     if (!trimmed || status.value === 'typing') return
@@ -497,7 +451,6 @@ export function useTimi() {
     await send(trimmed, { appendUser: false })
   }
 
-  /** Повторить последний запрос: ответ агента убираем и спрашиваем снова. */
   async function retryLast() {
     if (status.value === 'typing') return
     const list = messages.value
@@ -545,7 +498,6 @@ export function useTimi() {
     const index = chats.value.findIndex((chat) => chat.id === id)
     if (index === -1) return
     const removed = chats.value[index]
-    // Серверная история удаляется каскадом; локальная — сразу.
     if (removed.serverId) {
       void $fetch(`/api/ai/chats/${removed.serverId}`, { method: 'DELETE' }).catch(() => {})
     }
@@ -565,10 +517,6 @@ export function useTimi() {
     status.value = 'idle'
   }
 
-  /**
-   * Подтягивает историю аккаунта: список чатов и сообщения активного.
-   * Без сессии/базы сервер отвечает `persisted: false` — остаёмся локальными.
-   */
   async function loadHistory() {
     if (!import.meta.client) return
     try {
@@ -587,7 +535,6 @@ export function useTimi() {
       activeChatId.value = serverChats[0].id
       await loadMessagesFor(serverChats[0].id)
     } catch {
-      // История не критична: диалог продолжается локально.
     }
   }
 
@@ -609,7 +556,6 @@ export function useTimi() {
         widget: row.widget ?? null,
       }))
     } catch {
-      // Молча: пустая лента не ломает чат.
     }
   }
 
@@ -638,7 +584,6 @@ export function useTimi() {
   }
 }
 
-// ── Дисциплина как мера красного ────────────────────────────────────────────
 const DISCIPLINE_WINDOW_DAYS = 7
 const DISCIPLINE_RED_MAX = 45
 

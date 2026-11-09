@@ -29,7 +29,33 @@ test('agent protocol keeps only known actions and drops secrets', () => {
   assert.equal(reply.actions[1].kind, 'createReward')
   assert.equal(reply.actions[1].payload.title, 'Вечер без экрана')
   assert.deepEqual(reply.memory, ['Любит утренние задачи'])
-  assert.deepEqual(reply.options, ['сегодня', 'завтра', 'на неделе'])
+  assert.deepEqual(
+    reply.options.map((option) => option.label),
+    ['сегодня', 'завтра', 'на неделе'],
+    'строки остаются рабочим форматом',
+  )
+})
+
+test('options accept objects with icons and drop unknown icons', () => {
+  const reply = normalizeReply(
+    JSON.stringify({
+      message: 'Выбери, с чего начать.',
+      question: 'С чего начнём?',
+      options: [
+        { label: 'Разминка', icon: 'flame' },
+        { label: 'План на день', icon: 'list' },
+        { label: 'Чужое', icon: 'evil' },
+        'Старый формат',
+      ],
+      actions: [],
+    }),
+  )
+  assert.ok(reply)
+  assert.equal(reply.options.length, 4)
+  assert.equal(reply.options[0].icon, 'flame')
+  assert.equal(reply.options[1].icon, 'list')
+  assert.equal(reply.options[2].icon, undefined, 'чужую иконку выбрасываем')
+  assert.equal(reply.options[3].label, 'Старый формат')
 })
 
 test('deleteTask without id is dropped, with id survives', () => {
@@ -57,7 +83,6 @@ test('deleteTask without id is dropped, with id survives', () => {
   assert.ok(byId)
   assert.deepEqual(byId.actions, [{ kind: 'deleteTask', payload: { id: 't1' } }])
 
-  // «Удали все» не должно снести пачку: за ответ проходит одно удаление.
   const many = normalizeReply(
     JSON.stringify({
       message: 'Удаляю всё',
