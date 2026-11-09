@@ -1,5 +1,5 @@
 <template>
-  <Panel position="top-right">
+  <Panel v-if="launchReady" position="top-right">
     <div ref="rootRef" class="board-tabs-shell">
       <div class="board-tabs-surface">
         <div class="board-tabs" role="tablist" aria-label="Доски">
@@ -129,6 +129,7 @@ import { Panel } from '@vue-flow/core'
 import { PenSquare, Plus, RadioTower, Share2, Trash2, ImageDown } from 'lucide-vue-next'
 import { boardIconComponent, boardIconWeight } from '~/utils/boardIcons'
 
+const { launchReady } = useLaunchGate()
 const branchesStore = useBranchesStore()
 const { confirm } = useConfirm()
 const { error: notifyError, success } = useNotification()
