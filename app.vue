@@ -355,6 +355,16 @@ function notifyWorkspaceCollapse(
 onMounted(async () => {
   await settingsStore.ready;
   await authStore.init();
+
+  // PWA на телефоне: открываем доску с агентом и показываем меню. Иначе
+  // сохранённая вкладка «Задачи» и скрытое меню дают пустой экран без Тими.
+  const standalone =
+    window.matchMedia('(display-mode: standalone)').matches ||
+    (navigator as unknown as { standalone?: boolean }).standalone === true;
+  if (standalone && window.innerWidth < 768) {
+    uiStore.setActiveNav('board');
+    uiStore.setMobileMenuHidden(false);
+  }
   browserLog.info("app", "Application started", {
     route: window.location.pathname,
     accessMode: accessStore.mode,

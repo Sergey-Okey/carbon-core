@@ -103,6 +103,8 @@ onUnmounted(() => {
 
 async function handleNavClick(section: NavSection) {
   uiStore.setActiveNav(section)
+  // Скрытое свайпом меню не должно оставаться скрытым на другой вкладке.
+  uiStore.setMobileMenuHidden(false)
   guidedTour.handleAction(`nav:${section}`)
 
   if (route.path !== '/') {
