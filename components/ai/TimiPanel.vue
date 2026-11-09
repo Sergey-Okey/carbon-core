@@ -341,8 +341,27 @@ watch(activeChatId, () => {
       inset-block-end: env(safe-area-inset-bottom, 0px);
     }
 
+    .timi-panel__choices {
+      flex: 0 0 auto;
+      max-block-size: none;
+      overflow: visible;
+    }
+
+    // С вариантами лента не нужна, а панель прокручивается целиком.
+    &.has-choices {
+      block-size: auto;
+      max-block-size: 60dvh;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+
+      .timi-panel__body {
+        display: none;
+      }
+    }
+
     .timi-panel__body {
       flex: 1 1 auto;
+      min-block-size: 0;
       margin-block-start: 0;
     }
   }
