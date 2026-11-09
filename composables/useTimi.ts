@@ -361,7 +361,7 @@ function errorText(error: unknown): string {
 export function useTimi() {
   bindOwner(currentOwner())
 
-  async function send(text: string) {
+  async function send(text: string, options: { appendUser?: boolean } = {}) {
     const trimmed = text.trim()
     if (!trimmed) {
       status.value = 'error'
@@ -379,7 +379,7 @@ export function useTimi() {
       text: message.text,
     }))
 
-    pushMessage('user', trimmed)
+    if (options.appendUser !== false) pushMessage('user', trimmed)
     status.value = 'typing'
     // План строится до минуты: показываем это в ленте и панели.
     buildingPlan.value = PLAN_REQUEST_RE.test(trimmed)
@@ -453,6 +453,44 @@ export function useTimi() {
   function askOption(option: string) {
     pendingChoices.value = null
     void send(option)
+  }
+
+  /**
+   * Правка своего сообщения: всё после него удаляется, запрос уходит заново
+   * с исправленным текстом.
+   */
+  async function editUserMessage(messageId: string, text: string) {
+    const trimmed = text.trim()
+    if (!trimmed || status.value === 'typing') return
+    const list = messages.value
+    const index = list.findIndex(
+      (message) => message.id === messageId && message.role === 'user',
+    )
+    if (index === -1) return
+
+    setActiveMessages([
+      ...list.slice(0, index),
+      { ...list[index], text: trimmed },
+    ])
+    await send(trimmed, { appendUser: false })
+  }
+
+  /** Повторить последний запрос: ответ агента убираем и спрашиваем снова. */
+  async function retryLast() {
+    if (status.value === 'typing') return
+    const list = messages.value
+    let index = -1
+    for (let i = list.length - 1; i >= 0; i -= 1) {
+      if (list[i].role === 'user') {
+        index = i
+        break
+      }
+    }
+    if (index === -1) return
+
+    const text = list[index].text
+    setActiveMessages(list.slice(0, index + 1))
+    await send(text, { appendUser: false })
   }
 
   function clear() {
@@ -562,6 +600,8 @@ export function useTimi() {
         : [],
     ),
     send,
+    editUserMessage,
+    retryLast,
     askOption,
     clear,
     newChat,

@@ -76,9 +76,13 @@
       @scroll.passive="onFeedScroll"
     >
       <TimiMessage
-        v-for="message in messages"
+        v-for="(message, index) in messages"
         :key="message.id"
         :message="message"
+        :can-retry="message.role === 'agent' && index === messages.length - 1 && status !== 'typing'"
+        :disabled="status === 'typing'"
+        @edit="onEditMessage"
+        @retry="retryLast"
       />
 
       <div
@@ -105,9 +109,13 @@ import { X } from 'lucide-vue-next'
 import { TIMI_DAY_PHRASES, timiDisciplineRedMix, timiPhraseOfDay } from '~/composables/useTimi'
 import type { TimiChat } from '~/composables/useTimi'
 
-const { chats, activeChatId, messages, status, switchChat, deleteChat, loadHistory, buildingPlan } = useTimi()
+const { chats, activeChatId, messages, status, switchChat, deleteChat, loadHistory, buildingPlan, editUserMessage, retryLast } = useTimi()
 // Teleport включается только на десктопе: на телефоне хаб обязан остаться
 // в потоке секции «Доска» (тикет 0020).
+function onEditMessage(id: string, text: string) {
+  void editUserMessage(id, text)
+}
+
 const { isMobile } = useMobileLayout()
 const uiStore = useUIStore()
 
