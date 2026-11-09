@@ -5,6 +5,7 @@
     class="nav-island"
     :class="{ 'is-mobile': isMobile, 'is-hidden': isMobile && uiStore.mobileMenuHidden }"
     aria-label="Основная навигация"
+    @click.capture="restoreHiddenMenu"
   >
     <div class="nav-track">
       <button
@@ -101,6 +102,13 @@ onUnmounted(() => {
   unbindNavWheel()
 })
 
+async function restoreHiddenMenu(event: MouseEvent) {
+  if (!isMobile.value || !uiStore.mobileMenuHidden) return
+  event.preventDefault()
+  event.stopPropagation()
+  uiStore.setMobileMenuHidden(false)
+}
+
 async function handleNavClick(section: NavSection) {
   uiStore.setActiveNav(section)
   // Скрытое свайпом меню не должно оставаться скрытым на другой вкладке.
@@ -193,9 +201,11 @@ async function handleNavClick(section: NavSection) {
       background var(--transition-standard);
 
     &.is-hidden {
-      transform: translateY(100%);
-      opacity: 0;
-      visibility: hidden;
+      // Оставляем видимую полоску-язычок: иначе меню не вернуть без свайпа.
+      transform: translateY(calc(100% - var(--space-5)));
+      opacity: 1;
+      visibility: visible;
+      cursor: pointer;
       transition:
         transform var(--duration-normal) var(--ease-emphasized),
         opacity var(--duration-normal) var(--ease-standard),
