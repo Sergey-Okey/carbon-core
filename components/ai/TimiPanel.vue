@@ -12,8 +12,6 @@
       'is-header-anchored': isHeaderAnchored,
       'is-offscreen': !boardVisible,
     }"
-    @touchstart.passive="onTouchStart"
-    @touchend.passive="onTouchEnd"
   >
     <!-- Варианты ответа живут в панели, пока человек не выберет или не напишет:
     иконки на это время уступают место, затем возвращаются. -->
@@ -147,10 +145,6 @@ function choose(option: string) {
   askOption(option)
 }
 
-// Флаг «свайп случился» не реактивен: читается только обработчиком клика,
-// который идёт следом за touchend.
-let swipeMoved = false
-
 // ── Единый источник правды ────────────────────────────────────────────────
 const isCompact = computed(() => narrowed.value || messages.value.length > 0)
 const isRestartDisabled = computed(() => messages.value.length === 0 && draft.value === '')
@@ -159,10 +153,6 @@ const isSendDisabled = computed(() => !draft.value.trim() && status.value !== 'e
 
 // ── Фокус ─────────────────────────────────────────────────────────────────
 function focusField() {
-  if (swipeMoved) {
-    swipeMoved = false
-    return
-  }
   fieldEl.value?.focus()
 }
 
@@ -185,49 +175,6 @@ function resizeField() {
 function onInput() {
   narrowed.value = true
   resizeField()
-}
-
-// ── Свайп по карточке: вверх — вернуть меню, вниз — спрятать ──────────────
-let touchStartX = 0
-let touchStartY = 0
-let touchInScrollableField = false
-
-function swipeThreshold(): number {
-  const raw = getComputedStyle(document.documentElement).getPropertyValue('--space-12')
-  const px = Number.parseFloat(raw)
-  return Number.isFinite(px) && px > 0 ? px : 48
-}
-
-function onTouchStart(event: TouchEvent) {
-  const touch = event.changedTouches[0]
-  touchStartX = touch.clientX
-  touchStartY = touch.clientY
-  swipeMoved = false
-
-  const field = (event.target as HTMLElement | null)?.closest<HTMLTextAreaElement>(
-    '.timi-panel__input',
-  )
-  touchInScrollableField = Boolean(field && field.scrollHeight > field.clientHeight)
-}
-
-function onTouchEnd(event: TouchEvent) {
-  if (touchInScrollableField) return
-
-  const touch = event.changedTouches[0]
-  const dx = touch.clientX - touchStartX
-  const dy = touch.clientY - touchStartY
-
-  // Горизонтальный жест не перехватываем — он принадлежит ленте.
-  if (Math.abs(dx) >= Math.abs(dy)) return
-
-  const threshold = swipeThreshold()
-  if (Math.abs(dy) >= threshold) swipeMoved = true
-
-  if (dy <= -threshold) {
-    uiStore.setMobileMenuHidden(false)
-  } else if (dy >= threshold) {
-    uiStore.setMobileMenuHidden(true)
-  }
 }
 
 // ── Тема / статус: до первого сообщения заголовок пуст ────────────────────
