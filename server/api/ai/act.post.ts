@@ -140,7 +140,7 @@ export default defineEventHandler(async (event) => {
 
   let raw: string
   try {
-    raw = await requestChatCompletion(activeConfig, messages, planRequest ? 4000 : 1600)
+    raw = await requestChatCompletion(activeConfig, messages, planRequest ? 4000 : 2400)
   } catch (error) {
     const statusCode =
       error instanceof AiProviderError ? error.statusCode : 502

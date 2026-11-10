@@ -86,6 +86,26 @@ test('an authorization error is not retried and stays a 503', async () => {
   assert.equal(calls, 1)
 })
 
+test('an empty reasoning answer grows the token budget instead of failing', async () => {
+  const budgets = []
+  globalThis.fetch = async (_url, init) => {
+    const body = JSON.parse(String(init.body))
+    budgets.push(body.max_tokens)
+    if (budgets.length === 1) {
+      return new Response(
+        JSON.stringify({
+          choices: [{ finish_reason: 'length', message: { content: '' } }],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      )
+    }
+    return okResponse()
+  }
+  const result = await requestChatCompletion(config(), [{ role: 'user', content: 'привет' }], 1600)
+  assert.match(result, /готово/)
+  assert.deepEqual(budgets, [1600, 3200])
+})
+
 test('three transient failures surface as a 502', async () => {
   let calls = 0
   globalThis.fetch = async () => {

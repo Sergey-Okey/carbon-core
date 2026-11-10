@@ -2,6 +2,7 @@ import type { AiConfig } from './aiConfig'
 
 export class AiProviderError extends Error {
   statusCode: number
+  retryWithMoreTokens = false
 
   constructor(message: string, statusCode: number) {
     super(message)
@@ -17,6 +18,7 @@ export interface ChatMessage {
 
 const MAX_ATTEMPTS = 3
 const RETRY_BASE_MS = 400
+const MAX_TOKENS_CAP = 8000
 
 function wait(ms: number): Promise<void> {
   return new Promise((resolve) => {
@@ -38,11 +40,22 @@ async function requestWithRetry(
   maxTokens: number,
 ): Promise<string> {
   let lastError: unknown
+  let budget = maxTokens
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
     try {
-      return await requestOnce(config, messages, maxTokens)
+      return await requestOnce(config, messages, budget)
     } catch (error) {
       lastError = error
+      if (
+        error instanceof AiProviderError &&
+        error.retryWithMoreTokens &&
+        attempt < MAX_ATTEMPTS &&
+        budget < MAX_TOKENS_CAP
+      ) {
+        budget = Math.min(MAX_TOKENS_CAP, budget * 2)
+        await wait(200)
+        continue
+      }
       if (!isRetryable(error) || attempt === MAX_ATTEMPTS) throw error
       await wait(RETRY_BASE_MS * attempt + Math.floor(Math.random() * 150))
     }
@@ -108,15 +121,20 @@ async function requestOnce(
     if (bodyText.length > 200_000) {
       throw new AiProviderError('Модель вернула слишком большой ответ.', 502)
     }
-    let payload: { choices?: Array<{ message?: { content?: unknown } }> }
+    let payload: {
+      choices?: Array<{ finish_reason?: unknown; message?: { content?: unknown } }>
+    }
     try {
       payload = JSON.parse(bodyText)
     } catch {
       throw new AiProviderError('Модель вернула не JSON.', 502)
     }
-    const content = payload.choices?.[0]?.message?.content
+    const choice = payload.choices?.[0]
+    const content = choice?.message?.content
     if (typeof content !== 'string' || !content.trim()) {
-      throw new AiProviderError('Модель вернула пустой ответ.', 502)
+      const empty = new AiProviderError('Модель вернула пустой ответ.', 502)
+      empty.retryWithMoreTokens = choice?.finish_reason === 'length'
+      throw empty
     }
     return content
   } catch (error) {
