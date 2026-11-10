@@ -23,11 +23,13 @@ test('agent protocol keeps only known actions and drops secrets', () => {
 
   const reply = normalizeReply(raw)
   assert.ok(reply, 'валидный ответ должен нормализоваться')
-  assert.equal(reply.actions.length, 2, 'неизвестное действие и секрет отброшены')
+  assert.equal(reply.actions.length, 3, 'секрет и неизвестное действие отброшены')
   assert.equal(reply.actions[0].kind, 'createTask')
   assert.equal(reply.actions[0].payload.title, 'Купить молоко')
-  assert.equal(reply.actions[1].kind, 'createReward')
-  assert.equal(reply.actions[1].payload.title, 'Вечер без экрана')
+  assert.equal(reply.actions[1].kind, 'deleteBoard')
+  assert.deepEqual(reply.actions[1].payload, { id: 'board-1' })
+  assert.equal(reply.actions[2].kind, 'createReward')
+  assert.equal(reply.actions[2].payload.title, 'Вечер без экрана')
   assert.deepEqual(reply.memory, ['Любит утренние задачи'])
   assert.deepEqual(
     reply.options.map((option) => option.label),
@@ -106,6 +108,47 @@ test('deleteTask without id is dropped, each delete with id survives', () => {
     ],
     'капа на количество одиночных удалений в ответе нет, порядок и чистка payload сохраняются',
   )
+})
+
+test('deleteBoard and deleteMilestone require an id and drop hints', () => {
+  const board = normalizeReply(
+    JSON.stringify({
+      message: 'Удаляю доску',
+      question: null,
+      options: [],
+      actions: [{ kind: 'deleteBoard', payload: { id: 'b1', title: 'Работа', scope: 'all' } }],
+      memory: [],
+    }),
+  )
+  assert.ok(board)
+  assert.deepEqual(board.actions, [{ kind: 'deleteBoard', payload: { id: 'b1' } }])
+
+  const milestone = normalizeReply(
+    JSON.stringify({
+      message: 'Удаляю этап',
+      question: null,
+      options: [],
+      actions: [{ kind: 'deleteMilestone', payload: { id: 'm1', name: 'Этап' } }],
+      memory: [],
+    }),
+  )
+  assert.ok(milestone)
+  assert.deepEqual(milestone.actions, [{ kind: 'deleteMilestone', payload: { id: 'm1' } }])
+
+  const headless = normalizeReply(
+    JSON.stringify({
+      message: 'Удаляю всё',
+      question: null,
+      options: [],
+      actions: [
+        { kind: 'deleteBoard', payload: { title: 'Работа' } },
+        { kind: 'deleteMilestone', payload: {} },
+      ],
+      memory: [],
+    }),
+  )
+  assert.ok(headless)
+  assert.deepEqual(headless.actions, [])
 })
 
 test('plans may contain 60 actions and archive far steps', () => {

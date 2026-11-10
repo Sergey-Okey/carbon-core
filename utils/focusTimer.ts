@@ -129,6 +129,17 @@ export function writeFocusModeStats(stats: Record<string, FocusModeStat>) {
   accessAwareStorage.setItem(FOCUS_MODE_STATS_KEY, JSON.stringify(stats))
 }
 
+export function resetFocusStats() {
+  if (!import.meta.client) return
+  accessAwareStorage.removeItem(FOCUS_MODE_STATS_KEY)
+  const sessionKeys: string[] = []
+  for (let index = 0; index < accessAwareStorage.length; index += 1) {
+    const key = accessAwareStorage.key(index)
+    if (key?.startsWith('cof-focus-sessions-')) sessionKeys.push(key)
+  }
+  sessionKeys.forEach((key) => accessAwareStorage.removeItem(key))
+}
+
 export function recordFocusModeSession(modeKey: string, minutes: number) {
   const stats = readFocusModeStats()
   const prev = stats[modeKey] || { sessions: 0, minutes: 0 }

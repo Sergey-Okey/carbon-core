@@ -12,9 +12,11 @@ const { TIMI_SYSTEM_PROMPT } = await jiti.import('../server/utils/aiPrompt.ts')
 const replyWith = (actions, message = 'Действую.') =>
   normalizeReply(JSON.stringify({ message, question: null, options: [], actions, memory: [] }))
 
-test('deleteTasks and resetAnalytics join the protocol kinds', () => {
+test('deleteTasks, resetAnalytics and delete actions join the protocol kinds', () => {
   assert.ok(TIMI_ACTION_KINDS.includes('deleteTasks'))
   assert.ok(TIMI_ACTION_KINDS.includes('resetAnalytics'))
+  assert.ok(TIMI_ACTION_KINDS.includes('deleteBoard'))
+  assert.ok(TIMI_ACTION_KINDS.includes('deleteMilestone'))
 })
 
 test('deleteTasks keeps only contract payload fields', () => {
@@ -130,7 +132,11 @@ test('prompt lists the bulk actions and drops the one-delete rule', () => {
   assert.match(TIMI_SYSTEM_PROMPT, /одним deleteTasks или\s*\n?resetAnalytics/)
   assert.match(TIMI_SYSTEM_PROMPT, /а не десяток одиночных deleteTask/)
   assert.match(TIMI_SYSTEM_PROMPT, /привычки под\s*\n?удаление по умолчанию не попадают/)
-  assert.match(TIMI_SYSTEM_PROMPT, /Ветки, этапы и доски не удаляй никогда/)
+  assert.match(TIMI_SYSTEM_PROMPT, /deleteBoard\s+\{ "id"/)
+  assert.match(TIMI_SYSTEM_PROMPT, /deleteMilestone\s+\{ "id"/)
+  assert.match(TIMI_SYSTEM_PROMPT, /Доски и этапы удаляй только по прямой просьбе/)
+  assert.match(TIMI_SYSTEM_PROMPT, /последнюю доску не удаляй/)
+  assert.match(TIMI_SYSTEM_PROMPT, /Общие и чужие доски/)
 
   assert.match(TIMI_SYSTEM_PROMPT, /ФОРМАТ ОТВЕТА/)
   assert.match(TIMI_SYSTEM_PROMPT, /Допустимые действия \(kind\/payload\):/)
@@ -167,6 +173,32 @@ test('report collapses to three rows with a plus-N tail', () => {
   assert.match(panelSource, /\{\{ hiddenActionCount \}\} ещё/)
 })
 
+test('action report is a structured left-aligned list with wrapped text', () => {
+  assert.match(
+    panelSource,
+    /\.timi-panel__applied \{\s*\n\s*display: flex;\s*\n\s*flex-direction: column;\s*\n\s*align-items: stretch;/,
+  )
+  assert.match(panelSource, /grid-template-columns: var\(--space-4\) minmax\(0, 1fr\)/)
+  assert.match(panelSource, /text-align: start;/)
+  assert.match(panelSource, /\.timi-panel__applied-text \{[\s\S]*?overflow-wrap: break-word;/)
+  assert.match(panelSource, /padding-inline-start: calc\(var\(--space-4\) \+ var\(--space-1\)\)/)
+})
+
+test('panel clears the previous action report as soon as a new message is sent', () => {
+  assert.match(
+    timiSource,
+    /async function send\(text: string[\s\S]{0,400}appliedActions\.value = \[\]\s*\n\s*lastBulkDeleted\.value = \[\]/,
+  )
+})
+
+test('keyboard keeps the compact card above the keyboard instead of squeezing it', () => {
+  assert.match(panelSource, /'is-keyboard-open': keyboardOpen/)
+  assert.match(panelSource, /@focus="onFieldFocus"[\s\S]*?@blur="onFieldBlur"/)
+  assert.match(panelSource, /&\.is-keyboard-open \{[\s\S]*?block-size: auto;/)
+  assert.match(panelSource, /inset-block-end: var\(--timi-keyboard-inset, 0px\)/)
+  assert.match(panelSource, /visualViewport\?\.addEventListener\('resize', onViewportChange\)/)
+})
+
 test('deleteTasks handler excludes habits by default and trusts nothing', () => {
   assert.match(timiSource, /case 'deleteTasks':/)
   assert.match(timiSource, /Array\.isArray\(payload\.exceptTypes\)/)
@@ -179,10 +211,12 @@ test('deleteTasks handler excludes habits by default and trusts nothing', () => 
   assert.match(timiSource, /Удалил всё, кроме привычек/)
 })
 
-test('resetAnalytics handler clears the completion log through the store method', () => {
+test('resetAnalytics handler clears history, levels and focus stats', () => {
   assert.match(timiSource, /case 'resetAnalytics':/)
-  assert.match(timiSource, /tasks\.replaceCompletionLog\(\[\]\)/)
-  assert.match(timiSource, /Готово: аналитика обнулена/)
+  assert.match(timiSource, /tasks\.resetCompletionStats\(\)/)
+  assert.match(timiSource, /if \(scope === 'all'\) resetFocusStats\(\)/)
+  assert.match(timiSource, /Обнулил аналитику, уровни/)
+  assert.match(timiSource, /Обнулил аналитику и уровни/)
 })
 
 test('undo restores exactly the stored id package and resets it', () => {
@@ -193,8 +227,23 @@ test('undo restores exactly the stored id package and resets it', () => {
   assert.match(panelSource, /v-if="canUndoBulk"[\s\S]*?Undo2[\s\S]*?Вернуть/)
 })
 
-test('bulk paths never touch branches, milestones or boards', () => {
-  assert.doesNotMatch(timiSource, /removeBranch|deleteBranch|removeMilestone|deleteMilestone|removeBoard|deleteBoard/)
+test('deleteBoard and deleteMilestone handlers are guarded by id and ownership', () => {
+  assert.match(timiSource, /case 'deleteBoard':/)
+  assert.match(timiSource, /branches\.boards\.find\(\(item\) => item\.id === id\)/)
+  assert.match(timiSource, /if \(board\.shared\)/)
+  assert.match(timiSource, /branches\.boards\.length <= 1/)
+  assert.match(timiSource, /branches\.deleteBoard\(id\)/)
+  assert.match(timiSource, /case 'deleteMilestone':/)
+  assert.match(timiSource, /branches\.deleteMilestone\(id\)/)
+  assert.match(timiSource, /role === 'viewer' \|\| activeBoard\?\.role === 'copy'/)
+  assert.match(timiSource, /открой её, чтобы удалить/)
+})
+
+test('workspace snapshot lists stages of the active board with ids', () => {
+  assert.match(timiSource, /activeBoard: activeBoard \? \{ id: activeBoard\.id, name: activeBoard\.name \} : null/)
+  assert.match(timiSource, /board\.id === activeBoard\?\.id/)
+  assert.match(timiSource, /milestone\.id/)
+  assert.match(timiSource, /milestone\.name/)
 })
 
 test('collapsed mobile panel sits flush with the safe area moved inside', () => {

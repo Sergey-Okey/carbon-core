@@ -9,7 +9,9 @@
       'has-choices': hasChoices,
       'is-header-anchored': isHeaderAnchored,
       'is-offscreen': !boardVisible,
+      'is-keyboard-open': keyboardOpen,
     }"
+    :style="{ '--timi-keyboard-inset': `${keyboardInset}px` }"
     @touchstart.passive="onTouchStart"
     @touchend.passive="onTouchEnd"
   >
@@ -119,6 +121,8 @@
         placeholder="Спросите Тими…"
         aria-label="Тими"
         @input="onInput"
+        @focus="onFieldFocus"
+        @blur="onFieldBlur"
         @keydown.enter.exact.prevent="submit"
       />
       <button
@@ -224,6 +228,52 @@ const { launchReady } = useLaunchGate()
 const boardVisible = computed(
   () => launchReady.value && (isHeaderAnchored.value || uiStore.activeNav === 'board'),
 )
+
+const keyboardOpen = ref(false)
+const keyboardInset = ref(0)
+let focusViewportHeight = 0
+
+function syncKeyboardState() {
+  const viewport = window.visualViewport
+  const inset = viewport
+    ? Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop)
+    : 0
+  keyboardInset.value = Math.round(inset)
+  const focused = document.activeElement === fieldEl.value
+  keyboardOpen.value =
+    isMobile.value &&
+    focused &&
+    (inset > 80 || window.innerHeight < focusViewportHeight - 80)
+}
+
+function onFieldFocus() {
+  focusViewportHeight = window.innerHeight
+  syncKeyboardState()
+}
+
+function onFieldBlur() {
+  keyboardOpen.value = false
+}
+
+function onViewportChange() {
+  syncKeyboardState()
+}
+
+onMounted(() => {
+  window.addEventListener('resize', onViewportChange)
+  window.visualViewport?.addEventListener('resize', onViewportChange)
+  window.visualViewport?.addEventListener('scroll', onViewportChange)
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('resize', onViewportChange)
+  window.visualViewport?.removeEventListener('resize', onViewportChange)
+  window.visualViewport?.removeEventListener('scroll', onViewportChange)
+})
+
+watch(hasChoices, (value) => {
+  if (value) keyboardOpen.value = false
+})
 
 function choose(option: string) {
   draft.value = ''
@@ -388,6 +438,17 @@ watch(activeChatId, () => {
       padding-block-end: calc(var(--space-3) + env(safe-area-inset-bottom, 0px));
       border-end-start-radius: 0;
       border-end-end-radius: 0;
+    }
+
+    &.is-keyboard-open.is-menu-hidden:not(.is-header-anchored) {
+      inset-block-end: var(--timi-keyboard-inset, 0px);
+    }
+
+    &.is-keyboard-open {
+      block-size: auto;
+      min-block-size: 0;
+      max-block-size: none;
+      transition: none;
     }
 
     &.is-compact:has(.timi-panel__applied) {
@@ -765,17 +826,19 @@ watch(activeChatId, () => {
 .timi-panel__applied {
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: stretch;
   gap: var(--space-1);
-  padding-inline: var(--space-1);
+  inline-size: 100%;
   flex-shrink: 0;
+  padding-inline: var(--space-2);
+  text-align: start;
 }
 
 .timi-panel__applied-item {
   @include meta-text;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  display: grid;
+  grid-template-columns: var(--space-4) minmax(0, 1fr);
+  align-items: start;
   gap: var(--space-1);
   color: color-mix(in srgb, var(--color-success) 85%, var(--color-text-primary));
   font-weight: var(--weight-semibold);
@@ -787,10 +850,22 @@ watch(activeChatId, () => {
 
 .timi-panel__applied-icon {
   flex-shrink: 0;
+  margin-block-start: 1px;
+}
+
+.timi-panel__applied-text {
+  min-inline-size: 0;
+  overflow-wrap: break-word;
 }
 
 .timi-panel__applied-more {
+  display: block;
+  padding-inline-start: calc(var(--space-4) + var(--space-1));
   opacity: 0.7;
+}
+
+.timi-panel__undo {
+  align-self: center;
 }
 
 .timi-panel__undo {

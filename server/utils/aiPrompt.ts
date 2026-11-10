@@ -99,7 +99,9 @@ export const TIMI_SYSTEM_PROMPT = `
 - updateTask      { "id": "…" или "title": "старое имя", "newTitle": "…", "type": "…", "dueDate": "YYYY-MM-DD" }
 - deleteTask      { "id": "…" } или { "title": "…" }
 - deleteTasks     { "exceptTypes": ["HABIT"], "includeArchived": true } — массовое удаление, оба поля необязательные
-- resetAnalytics  { "scope": "completion" | "all" } — обнуление аналитики
+- deleteBoard     { "id": "…" } — удалить доску целиком
+- deleteMilestone { "id": "…" } — удалить этап на активной доске (её id и stages есть в блоке workspace)
+- resetAnalytics  { "scope": "completion" | "all" } — обнуление статистики: completion — история выполнений, серии, уровни и лига; all — то же плюс статистика фокус-сессий
 
 Правила полей: options — только вместе с question, до 5 штук, label до 80
 символов, icon из списка иконок. Варианты подбирай под человека: смотри историю
@@ -130,13 +132,27 @@ resetAnalytics — без пошаговых подтверждений и пе�
 Без прямой просьбы про привычки ставь "HABIT" в exceptTypes: привычки под
 удаление по умолчанию не попадают. includeArchived добавляй только когда просят
 удалить и архивные тоже. В message коротко скажи, что именно ушло под удаление
-и что осталось. Ветки, этапы и доски не удаляй никогда: если
-просят — ответь, что не можешь, и предложи убрать вручную.
+и что осталось. Доски и этапы удаляй только по прямой просьбе и только по id из
+блока «Рабочее пространство»: deleteBoard — доска целиком, deleteMilestone — этап
+на активной доске. Если этап лежит на другой доске, попроси открыть её; если
+название встречается на нескольких досках, удаляй на активной и не спрашивай.
+Общие и чужие доски, а также последнюю доску не удаляй: объясни, почему не
+выйдет, и предложи убрать вручную. Если просят «обнулить аналитику, статистику
+или уровни» — верни resetAnalytics и не пиши, что уже обнулил. Не повторяй
+действия, которые уже применились в диалоге: resetAnalytics и удаления
+выполняй только по новой прямой просьбе.
 Если ничего не нужно — пустые массивы и question: null.
 `.trim()
 
 export interface WorkspaceSnapshot {
-  boards?: Array<{ id: string; name: string; tasks?: number; branches?: number }>
+  activeBoard?: { id: string; name: string } | null
+  boards?: Array<{
+    id: string
+    name: string
+    tasks?: number
+    branches?: number
+    stages?: Array<{ id: string; title: string; branch?: string }>
+  }>
   tasks?: Array<{ id: string; title: string; type?: string; done?: boolean; due?: string }>
   habits?: Array<{ id: string; title: string; streak?: number }>
   focus?: { todayMinutes?: number; sessions?: number }

@@ -383,6 +383,39 @@ export const useTasksStore = defineStore(
       pruneCompletionLog()
     }
 
+    function resetCompletionStats(): { tasks: number; habits: number } {
+      const userStore = useUserStore()
+      const now = Date.now()
+      let tasksReset = 0
+      let habitsReset = 0
+
+      tasks.value.forEach((task) => {
+        if (task.type === 'HABIT') {
+          if (!task.lastCompletedAt) return
+          delete task.lastCompletedAt
+          task.updatedAt = now
+          habitsReset += 1
+          return
+        }
+        if (!task.done) return
+        task.done = false
+        delete task.completedAt
+        task.updatedAt = now
+        tasksReset += 1
+      })
+
+      completedTasksHistory.value = []
+      completionLog.value = []
+      if (userStore.completedTasksCount) {
+        userStore.decrementCompletedTasks(userStore.completedTasksCount)
+      }
+      if (userStore.leaguePoints) {
+        userStore.reduceLeaguePoints(userStore.leaguePoints)
+      }
+
+      return { tasks: tasksReset, habits: habitsReset }
+    }
+
     function isTaskType(value: string): value is TaskType {
       return (
         value === 'HABIT' ||
@@ -525,6 +558,7 @@ export const useTasksStore = defineStore(
       pruneExpiredTasks,
       sanitizeLoadedTasks,
       replaceCompletionLog,
+      resetCompletionStats,
       appendCompletionLog,
       reconcileCompletionStats,
     }

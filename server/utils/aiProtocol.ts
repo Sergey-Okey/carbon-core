@@ -9,6 +9,8 @@ export const TIMI_ACTION_KINDS = [
   'updateTask',
   'deleteTask',
   'deleteTasks',
+  'deleteBoard',
+  'deleteMilestone',
   'resetAnalytics',
 ] as const
 
@@ -197,6 +199,18 @@ function normalizeAction(raw: unknown): TimiAction | null {
         if (types.length) clean.exceptTypes = types
       }
       if (payload.includeArchived === true) clean.includeArchived = true
+      break
+    }
+    case 'deleteBoard': {
+      const id = str(payload.id, 80)
+      if (!id) return null
+      clean.id = id
+      break
+    }
+    case 'deleteMilestone': {
+      const id = str(payload.id, 80)
+      if (!id) return null
+      clean.id = id
       break
     }
     case 'resetAnalytics': {

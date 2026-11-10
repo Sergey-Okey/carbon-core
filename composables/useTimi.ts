@@ -4,6 +4,7 @@ import { useBranchesStore } from '~/stores/branches.store'
 import { useRewardsStore } from '~/stores/rewards.store'
 import { useAuthStore } from '~/stores/auth.store'
 import { getLocalDateKey } from '~/utils/analyticsMath'
+import { resetFocusStats } from '~/utils/focusTimer'
 import { pluralRu } from '~/utils/pluralRu'
 import { isArchivedTask } from '~/utils/taskArchive'
 import type { TaskType } from '~/types/task.types'
@@ -174,12 +175,26 @@ function buildSnapshot() {
   const branches = useBranchesStore()
   const today = getLocalDateKey(new Date())
   const open = tasks.tasks.filter((task) => !task.done)
+  const activeBoard = branches.boards.find((board) => board.id === branches.activeBoardId)
 
   return {
+    activeBoard: activeBoard ? { id: activeBoard.id, name: activeBoard.name } : null,
     boards: (branches.boards || []).slice(0, 8).map((board) => ({
       id: board.id,
       name: board.name,
       branches: board.branches?.length ?? 0,
+      stages:
+        board.id === activeBoard?.id
+          ? (board.branches || [])
+              .flatMap((branch) =>
+                (branch.milestones || []).map((milestone) => ({
+                  id: milestone.id,
+                  title: milestone.name,
+                  branch: branch.displayName,
+                })),
+              )
+              .slice(0, 40)
+          : [],
     })),
     tasks: open.slice(0, 40).map((task) => ({
       id: task.id,
@@ -329,9 +344,82 @@ function applyActions(actions: TimiAction[] | undefined): TimiActionReport[] {
         )
         break
       }
+      case 'deleteBoard': {
+        const id = str(payload.id)
+        if (!id) break
+        const board = branches.boards.find((item) => item.id === id)
+        if (!board) break
+        if (board.shared) {
+          applied.push({
+            kind: 'warn',
+            text: `Общую доску «${board.name}» не удаляю — это только вручную`,
+          })
+          break
+        }
+        if (branches.boards.length <= 1) {
+          applied.push({ kind: 'warn', text: 'Не удаляю последнюю доску' })
+          break
+        }
+        if (!branches.deleteBoard(id)) {
+          applied.push({ kind: 'warn', text: `Не удалось удалить доску «${board.name}»` })
+          break
+        }
+        applied.push({ kind: 'remove', text: `Удалил доску «${board.name}»` })
+        break
+      }
+      case 'deleteMilestone': {
+        const id = str(payload.id)
+        if (!id) break
+        const activeBoard = branches.boards.find((item) => item.id === branches.activeBoardId)
+        if (activeBoard?.role === 'viewer' || activeBoard?.role === 'copy') {
+          applied.push({ kind: 'warn', text: 'Не удаляю этап: доска открыта только для просмотра' })
+          break
+        }
+        let milestoneName = ''
+        for (const branch of branches.branches) {
+          const milestone = branch.milestones.find((item) => item.id === id)
+          if (milestone) {
+            milestoneName = milestone.name
+            break
+          }
+        }
+        if (!milestoneName) {
+          for (const board of branches.boards) {
+            for (const branch of board.branches || []) {
+              const milestone = (branch.milestones || []).find((item) => item.id === id)
+              if (!milestone) continue
+              applied.push({
+                kind: 'warn',
+                text: `Этап «${milestone.name}» на доске «${board.name}» — открой её, чтобы удалить`,
+              })
+              break
+            }
+            if (applied.some((item) => item.text.includes('открой её'))) break
+          }
+          break
+        }
+        branches.deleteMilestone(id)
+        applied.push({ kind: 'remove', text: `Удалил этап «${milestoneName}»` })
+        break
+      }
       case 'resetAnalytics': {
-        tasks.replaceCompletionLog([])
-        applied.push({ kind: 'complete', text: 'Готово: аналитика обнулена' })
+        const scope = payload.scope === 'all' ? 'all' : 'completion'
+        const reset = tasks.resetCompletionStats()
+        if (scope === 'all') resetFocusStats()
+        const restarted = reset.tasks + reset.habits
+        const focusSuffix = scope === 'all' ? ' вместе с фокус-статистикой' : ''
+        const caption = pluralRu(
+          restarted,
+          TIMI_TASK_CAPTION.one,
+          TIMI_TASK_CAPTION.few,
+          TIMI_TASK_CAPTION.many,
+        )
+        applied.push({
+          kind: 'complete',
+          text: restarted
+            ? `Обнулил аналитику, уровни${focusSuffix}: в работу вернулось ${restarted} ${caption}`
+            : `Обнулил аналитику и уровни${focusSuffix}`,
+        })
         break
       }
       case 'createBranch': {
@@ -419,6 +507,10 @@ export function useTimi() {
       status.value = 'error'
       return
     }
+
+    appliedActions.value = []
+    lastBulkDeleted.value = []
+
     if (status.value === 'typing') {
       const id = pushMessage('user', trimmed, { queued: true })
       queued.value = [...queued.value, { id, text: trimmed }]
