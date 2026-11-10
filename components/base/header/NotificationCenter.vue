@@ -217,6 +217,7 @@ const {
   markRead,
   isCloudMode,
   applyUnreadSignal,
+  push: pushNotification,
 } = useNotification()
 const friendsApi = useFriends()
 const sharedSync = useSharedBoardSync()
@@ -422,7 +423,16 @@ let stopPushSignal: (() => void) | null = null
 
 function handlePushSignal(signal: PushNotificationSignal) {
   applyUnreadSignal(signal.unread)
-  if (isOpen.value) void refreshHistory()
+  void refreshHistory()
+  if (!signal.title && !signal.body) return
+  pushNotification({
+    type: 'info',
+    title: signal.title || 'Напоминание',
+    message: signal.body || signal.title || 'Новое уведомление',
+    toast: true,
+    important: true,
+    category: 'system',
+  })
 }
 
 function startPushSignal() {

@@ -15,6 +15,8 @@ export interface PushSendSummary {
 
 export interface PushSendOptions {
   notificationId?: string
+  title?: string
+  body?: string
   urgency?: 'very-low' | 'low' | 'normal' | 'high'
 }
 
@@ -57,11 +59,18 @@ export function pushVapidPublicKey(): string {
   return pushChannelEnabled() ? String(process.env.NUXT_PUSH_VAPID_PUBLIC_KEY || '').trim() : ''
 }
 
-function buildSignalPayload(unread: number): string {
+function buildSignalPayload(unread: number, options: PushSendOptions = {}): string {
   const safe = Math.max(0, Math.min(Math.trunc(Number(unread) || 0), UNREAD_MAX))
-  const payload = JSON.stringify({ type: 'notifications', unread: safe })
+  const title = String(options.title ?? '').trim().slice(0, 160)
+  const body = String(options.body ?? '').trim().slice(0, 400)
+  const payload = JSON.stringify({
+    type: 'notifications',
+    unread: safe,
+    ...(title ? { title } : {}),
+    ...(body ? { body } : {}),
+  })
   if (Buffer.byteLength(payload) > PAYLOAD_MAX_BYTES) {
-    return JSON.stringify({ type: 'notifications', unread: 0 })
+    return JSON.stringify({ type: 'notifications', unread: safe })
   }
   return payload
 }
@@ -102,7 +111,7 @@ export async function sendPushSignal(
   const subscriptions = await listPushSubscriptions(owner)
   if (!subscriptions.length) return summary
 
-  const payload = buildSignalPayload(unread)
+  const payload = buildSignalPayload(unread, options)
   const urgency = VALID_URGENCY.has(options.urgency ?? '')
     ? (options.urgency as NonNullable<PushSendOptions['urgency']>)
     : 'normal'

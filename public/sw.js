@@ -3,14 +3,19 @@ const NOTIFY_TAG = 'cof-notifications'
 const UNREAD_MAX = 999_999
 
 function readSignal(raw) {
-  const fallback = { type: 'notifications', unread: 1 }
+  const fallback = { type: 'notifications', unread: 1, title: '', body: '' }
   if (!raw) return fallback
   try {
     const parsed = JSON.parse(raw)
     if (parsed && typeof parsed === 'object' && parsed.type === 'notifications') {
       const unread = Math.trunc(Number(parsed.unread))
       if (Number.isFinite(unread) && unread > 0) {
-        return { type: 'notifications', unread: Math.min(unread, UNREAD_MAX) }
+        return {
+          type: 'notifications',
+          unread: Math.min(unread, UNREAD_MAX),
+          title: typeof parsed.title === 'string' ? parsed.title.trim().slice(0, 160) : '',
+          body: typeof parsed.body === 'string' ? parsed.body.trim().slice(0, 400) : '',
+        }
       }
     }
   } catch {}
@@ -20,8 +25,8 @@ function readSignal(raw) {
 self.addEventListener('push', (event) => {
   event.waitUntil((async () => {
     const signal = readSignal(event.data ? event.data.text() : '')
-    await self.registration.showNotification('COF Board', {
-      body: `Новых уведомлений: ${signal.unread}`,
+    await self.registration.showNotification(signal.title || 'COF Board', {
+      body: signal.body || `Новых уведомлений: ${signal.unread}`,
       tag: NOTIFY_TAG,
       icon: '/icon-192.png',
       badge: '/icon-192.png',
@@ -29,7 +34,12 @@ self.addEventListener('push', (event) => {
     })
     const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
     for (const client of windows) {
-      client.postMessage({ type: 'cof:notification', unread: signal.unread })
+      client.postMessage({
+        type: 'cof:notification',
+        unread: signal.unread,
+        title: signal.title,
+        body: signal.body,
+      })
     }
   })())
 })

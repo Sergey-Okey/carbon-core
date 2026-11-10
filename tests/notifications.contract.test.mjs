@@ -168,7 +168,21 @@ test('notifyWithPush is the single entry for events that may push', async () => 
   assert.match(helper, /emitNotification\(input\)/)
   assert.match(helper, /if \(!emitted\.created\) return \{ id: emitted\.id, created: false, action: 'silent' \}/)
   assert.match(helper, /sendBudgetedPush\(\{[\s\S]*?notificationId: emitted\.id,/)
+  assert.match(helper, /title: input\.title,/)
+  assert.match(helper, /body: input\.body,/)
   assert.match(helper, /action: outcome\.action/)
+})
+
+test('push payload carries the notification copy and the service worker shows it', async () => {
+  const sender = await read('server/utils/pushSender.ts')
+  assert.match(sender, /options\.title/)
+  assert.match(sender, /options\.body/)
+
+  const sw = await read('public/sw.js')
+  assert.match(sw, /showNotification\(signal\.title \|\| 'COF Board'/)
+  assert.match(sw, /body: signal\.body \|\| `Новых уведомлений: \$\{signal\.unread\}`/)
+  assert.match(sw, /title: signal\.title,/)
+  assert.match(sw, /body: signal\.body,/)
 })
 
 test('stale push endpoints are dropped by endpoint for 404 and 410', async () => {

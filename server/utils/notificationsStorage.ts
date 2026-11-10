@@ -188,6 +188,8 @@ export interface BudgetedPushInput {
   now?: Date
   timeZone?: string | null
   notificationId?: string | null
+  title?: string
+  body?: string
 }
 
 export async function sendBudgetedPush(
@@ -211,7 +213,11 @@ export async function sendBudgetedPush(
   await sendPushSignal(
     owner,
     unread,
-    input.notificationId ? { notificationId: input.notificationId } : {},
+    {
+      ...(input.notificationId ? { notificationId: input.notificationId } : {}),
+      ...(input.title ? { title: input.title } : {}),
+      ...(input.body ? { body: input.body } : {}),
+    },
   )
   recordPushSent(owner, input.priority, now)
   return { action: 'push', sent: true }
@@ -227,6 +233,8 @@ export async function notifyWithPush(
     priority: input.priority,
     timeZone: input.timeZone,
     notificationId: emitted.id,
+    title: input.title,
+    body: input.body,
   })
   return { id: emitted.id, created: true, action: outcome.action }
 }

@@ -222,13 +222,17 @@ test('the unread signal subscription is cloud-only and unsubscribes on unmount',
   assert.match(unmount[0], /stopPushSignal\?\.\(\)/, 'подписка не от unsubscribe при выгрузке')
 })
 
-test('the push signal changes only the unread number', async () => {
+test('the push signal refreshes the feed and shows the delivered copy', async () => {
   const panel = await read('components/base/header/NotificationCenter.vue')
   const handler = panelFunc(panel, 'handlePushSignal')
   assert.match(handler, /applyUnreadSignal\(signal\.unread\)/)
-  assert.match(handler, /if \(isOpen\.value\) void refreshHistory\(\)/)
+  assert.match(handler, /void refreshHistory\(\)/, 'лента обновляется и при закрытой панели')
+  assert.doesNotMatch(handler, /if \(isOpen\.value\)/, 'обновление не зависит от открытой панели')
+  assert.match(handler, /pushNotification\(\{/)
+  assert.match(handler, /title: signal\.title \|\| 'Напоминание'/)
+  assert.match(handler, /message: signal\.body \|\| signal\.title/)
+  assert.match(handler, /toast: true/)
   assert.doesNotMatch(handler, /markRead|markAllRead/, 'сигнал не отмечает прочитанное')
-  assert.doesNotMatch(handler, /feed\.value|inbox\.value/, 'сигнал не правит ленту руками')
 
   const store = await read('stores/notifications.store.ts')
   const apply = storeFunc(store, 'applyUnreadSignal')

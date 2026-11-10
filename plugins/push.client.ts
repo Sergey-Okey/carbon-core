@@ -6,6 +6,8 @@ export interface PushChannelResult {
 export interface PushNotificationSignal {
   type: 'cof:notification'
   unread: number
+  title?: string
+  body?: string
 }
 
 function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
@@ -93,11 +95,18 @@ export default defineNuxtPlugin(() => {
     }
 
     const listener = (event: MessageEvent) => {
-      const data = event.data as { type?: unknown, unread?: unknown } | null
+      const data = event.data as { type?: unknown, unread?: unknown, title?: unknown, body?: unknown } | null
       if (!data || data.type !== 'cof:notification') return
       const unread = Math.trunc(Number(data.unread))
       if (!Number.isFinite(unread) || unread < 0) return
-      const signal: PushNotificationSignal = { type: 'cof:notification', unread }
+      const readText = (value: unknown, max: number) =>
+        typeof value === 'string' ? value.trim().slice(0, max) : ''
+      const signal: PushNotificationSignal = {
+        type: 'cof:notification',
+        unread,
+        title: readText(data.title, 160),
+        body: readText(data.body, 400),
+      }
 
       const now = Date.now()
       if (now - lastDispatchAt >= SIGNAL_THROTTLE_MS) {
