@@ -331,6 +331,11 @@ test('collapsed mobile panel sits flush with the safe area moved inside', () => 
   )
   assert.match(panelSource, /&\.is-compact:has\(\.timi-panel__applied\) \{/)
   assert.match(panelSource, /&\.has-choices \.timi-panel__applied \{\s*\n\s*order: -1;/)
+  assert.match(
+    panelSource,
+    /@include mobile \{[\s\S]*?z-index: calc\(var\(--z-modal\) - 1\)/,
+    'панель ввода не перекрывает модальные окна',
+  )
 })
 
 const messageSource = await readFile(

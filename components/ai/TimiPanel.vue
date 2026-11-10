@@ -415,7 +415,7 @@ watch(activeChatId, () => {
       var(--board-tabbar-height) + var(--space-1) - 1px +
         env(safe-area-inset-bottom, 0px)
     );
-    z-index: var(--z-dropdown);
+    z-index: calc(var(--z-modal) - 1);
     inline-size: min(100%, 720px);
     margin-inline: auto;
     margin-block-end: 0;
