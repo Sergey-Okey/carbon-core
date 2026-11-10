@@ -211,15 +211,18 @@ test('report collapses to three rows with a plus-N tail', () => {
   assert.match(panelSource, /\{\{ hiddenActionCount \}\} ещё/)
 })
 
-test('action report is a structured left-aligned list with wrapped text', () => {
+test('action report is a centered glass plaque with library icons', () => {
   assert.match(
     panelSource,
-    /\.timi-panel__applied \{\s*\n\s*display: flex;\s*\n\s*flex-direction: column;\s*\n\s*align-items: stretch;/,
+    /\.timi-panel__applied \{\s*\n\s*display: flex;\s*\n\s*flex-direction: column;\s*\n\s*align-items: center;/,
   )
-  assert.match(panelSource, /grid-template-columns: var\(--space-4\) minmax\(0, 1fr\)/)
-  assert.match(panelSource, /text-align: start;/)
+  assert.match(panelSource, /text-align: center;/)
+  assert.match(panelSource, /\.timi-panel__applied-item \{[\s\S]*?@include glass;/)
+  assert.match(panelSource, /\.timi-panel__applied-item \{[\s\S]*?border-radius: var\(--radius-full\);/)
+  assert.match(panelSource, /\.timi-panel__applied-icon \{[\s\S]*?flex-shrink: 0;/)
   assert.match(panelSource, /\.timi-panel__applied-text \{[\s\S]*?overflow-wrap: break-word;/)
-  assert.match(panelSource, /padding-inline-start: calc\(var\(--space-4\) \+ var\(--space-1\)\)/)
+  assert.match(panelSource, /MoreHorizontal :size="14"/)
+  assert.match(panelSource, /add: Plus,/)
 })
 
 test('panel clears the previous action report as soon as a new message is sent', () => {

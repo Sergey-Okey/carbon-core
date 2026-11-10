@@ -98,6 +98,7 @@
         <span class="timi-panel__applied-text">{{ item.text }}</span>
       </span>
       <span v-if="hiddenActionCount" class="timi-panel__applied-item timi-panel__applied-more">
+        <MoreHorizontal :size="14" class="timi-panel__applied-icon" aria-hidden="true" />
         +{{ hiddenActionCount }} ещё
       </span>
       <button
@@ -151,7 +152,7 @@
 </template>
 
 <script setup lang="ts">
-import { AlertCircle, Archive, ArrowUp, Check, Eraser, Pencil, Plus, Square, Trash2, Undo2 } from 'lucide-vue-next'
+import { AlertCircle, Archive, ArrowUp, Check, Eraser, MoreHorizontal, Pencil, Plus, Square, Trash2, Undo2 } from 'lucide-vue-next'
 import { TIMI_ERROR_TOPIC } from '~/composables/useTimi'
 import type { TimiActionReport } from '~/composables/useTimi'
 
@@ -826,20 +827,25 @@ watch(activeChatId, () => {
 .timi-panel__applied {
   display: flex;
   flex-direction: column;
-  align-items: stretch;
+  align-items: center;
   gap: var(--space-1);
   inline-size: 100%;
   flex-shrink: 0;
-  padding-inline: var(--space-2);
-  text-align: start;
+  padding-inline: var(--space-3);
+  text-align: center;
 }
 
 .timi-panel__applied-item {
+  @include glass;
   @include meta-text;
-  display: grid;
-  grid-template-columns: var(--space-4) minmax(0, 1fr);
-  align-items: start;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   gap: var(--space-1);
+  max-inline-size: 100%;
+  padding-block: var(--space-1);
+  padding-inline: var(--space-3);
+  border-radius: var(--radius-full);
   color: color-mix(in srgb, var(--color-success) 85%, var(--color-text-primary));
   font-weight: var(--weight-semibold);
 
@@ -850,18 +856,16 @@ watch(activeChatId, () => {
 
 .timi-panel__applied-icon {
   flex-shrink: 0;
-  margin-block-start: 1px;
 }
 
 .timi-panel__applied-text {
   min-inline-size: 0;
   overflow-wrap: break-word;
+  text-align: start;
 }
 
 .timi-panel__applied-more {
-  display: block;
-  padding-inline-start: calc(var(--space-4) + var(--space-1));
-  opacity: 0.7;
+  color: color-mix(in srgb, var(--color-text-primary) 72%, transparent);
 }
 
 .timi-panel__undo {
