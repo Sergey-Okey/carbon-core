@@ -96,20 +96,20 @@
           aria-hidden="true"
         />
         <span class="timi-panel__applied-text">{{ item.text }}</span>
+        <button
+          v-if="canUndoBulk && index === visibleActions.length - 1"
+          type="button"
+          class="timi-panel__undo"
+          aria-label="Вернуть удаление"
+          @click.stop="restoreLastBulk"
+        >
+          <Undo2 :size="14" class="timi-panel__undo-icon" aria-hidden="true" />
+        </button>
       </span>
       <span v-if="hiddenActionCount" class="timi-panel__applied-item timi-panel__applied-more">
         <MoreHorizontal :size="14" class="timi-panel__applied-icon" aria-hidden="true" />
         +{{ hiddenActionCount }} ещё
       </span>
-      <button
-        v-if="canUndoBulk"
-        type="button"
-        class="timi-panel__undo"
-        @click.stop="restoreLastBulk"
-      >
-        <Undo2 :size="16" class="timi-panel__undo-icon" aria-hidden="true" />
-        <span>Вернуть</span>
-      </button>
     </div>
 
     <!-- eslint-disable-next-line vuejs-accessibility/click-events-have-key-events, vuejs-accessibility/no-static-element-interactions -->
@@ -869,23 +869,18 @@ watch(activeChatId, () => {
 }
 
 .timi-panel__undo {
-  align-self: center;
-}
-
-.timi-panel__undo {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: var(--space-1);
-  min-block-size: var(--touch-target);
-  padding-inline: var(--space-4);
+  flex-shrink: 0;
+  inline-size: var(--space-6);
+  block-size: var(--space-6);
+  margin-inline-start: var(--space-1);
+  padding: 0;
   border: 1px solid color-mix(in srgb, var(--adaptive-icon-color) 45%, transparent);
   border-radius: var(--radius-full);
-  background: transparent;
-  color: var(--timi-ink, var(--color-text-primary));
-  font: inherit;
-  font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
+  background: color-mix(in srgb, var(--glass-surface) 55%, transparent);
+  color: inherit;
   cursor: pointer;
   touch-action: manipulation;
   transition:
@@ -903,6 +898,10 @@ watch(activeChatId, () => {
       border-color: var(--adaptive-icon-color);
     }
   }
+}
+
+.timi-panel__undo-icon {
+  flex-shrink: 0;
 }
 
 .timi-panel__body {

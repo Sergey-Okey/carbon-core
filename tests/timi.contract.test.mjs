@@ -269,7 +269,16 @@ test('undo restores exactly the stored id package and resets it', () => {
   assert.match(timiSource, /tasks\.restoreTask\(id\)/)
   assert.match(timiSource, /branches\.replaceBoardsFromSync\(cloneJson\(boardPack\.boards\) as BoardDoc\[\]\)/)
   assert.match(timiSource, /branches\.updateBranch\(milestonePack\.branchId, \{/)
-  assert.match(panelSource, /v-if="canUndoBulk"[\s\S]*?Undo2[\s\S]*?Вернуть/)
+  assert.match(
+    panelSource,
+    /v-if="canUndoBulk && index === visibleActions\.length - 1"[\s\S]*?Undo2[\s\S]*?timi-panel__undo/,
+  )
+  assert.doesNotMatch(panelSource, /<span>Вернуть<\/span>/, 'кнопка не дублируется под плашками')
+  assert.match(
+    panelSource,
+    /\.timi-panel__undo \{[\s\S]*?inline-size: var\(--space-6\);[\s\S]*?border-radius: var\(--radius-full\);/,
+    'вернуть — круглая кнопка справа в плашке',
+  )
 })
 
 test('rename and move handlers stay on the active board and borrow ids', () => {
