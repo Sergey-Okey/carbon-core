@@ -49,7 +49,7 @@ test('board edges use smoothstep elbows with rounded corners', async () => {
   const layout = await read('composables/useAutoLayout.ts')
 
   assert.match(store, /type: 'smoothstep'/)
-  assert.match(store, /borderRadius: 20, offset: 40/)
+  assert.match(store, /borderRadius: 56, offset: 40/)
   assert.doesNotMatch(store, /curvature/)
   assert.match(store, /\.map\(\(edge\) => normalizeEdgePorts\(edge\)\)/)
   assert.match(flow, /type: 'smoothstep'/)
@@ -57,7 +57,7 @@ test('board edges use smoothstep elbows with rounded corners', async () => {
   assert.match(flow, /borderRadius: 20, offset: 40/)
   assert.doesNotMatch(flow, /curvature/)
   assert.match(demo, /type: 'smoothstep'/)
-  assert.match(demo, /borderRadius: 20/)
+  assert.match(demo, /borderRadius: 56/)
   assert.match(exportImage, /getSmoothStepPath/)
   assert.match(exportImage, /borderRadius: 20/)
   assert.doesNotMatch(exportImage, /getBezierPath/)

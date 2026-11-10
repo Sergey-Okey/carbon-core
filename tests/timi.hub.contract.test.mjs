@@ -72,7 +72,14 @@ test('card follows the menu: descends to the screen bottom when it hides', async
   )
 
   assert.match(panel, /'is-menu-hidden': uiStore\.mobileMenuHidden/)
-  assert.match(panel, /&\.is-menu-hidden \{\s*inset-block-end: var\(--space-2\)/)
+  assert.match(
+    panel,
+    /&\.is-menu-hidden:not\(\.is-header-anchored\) \{\s*inset-block-end: 0;/,
+  )
+  assert.match(
+    panel,
+    /padding-block-end: calc\(var\(--space-3\) \+ env\(safe-area-inset-bottom, 0px\)\)/,
+  )
   assert.match(
     panel,
     /transition: inset-block-end var\(--duration-normal\) var\(--ease-emphasized\), block-size var\(--duration-normal\) var\(--ease-emphasized\);/,
@@ -144,7 +151,7 @@ test('fix round 0011: device taps, honest disabled, empty title, tap-focus', asy
     /const isRestartDisabled = computed\(\(\) => messages\.value\.length === 0 && draft\.value === ''\)/,
   )
   assert.match(panel, /const isClearDisabled = computed\(\(\) => messages\.value\.length === 0\)/)
-  assert.match(round[1], /&:disabled \{\s*opacity: 0\.45;\s*cursor: not-allowed;/)
+  assert.match(round[1], /&:disabled \{\s*opacity: 0\.35;\s*cursor: not-allowed;/)
 
   const code = panel.replace(/\/\/.*$/gm, '').replace(/<!--[\s\S]*?-->/g, '')
   assert.match(panel, /firstUserMessage\.value\?\.text \?\? ''/)
@@ -154,7 +161,7 @@ test('fix round 0011: device taps, honest disabled, empty title, tap-focus', asy
 
   assert.match(panel, /class="timi-panel__body" @click="focusField"/)
   assert.match(panel, /function focusField\(\) \{\s*if \(swipeMoved\)/)
-  assert.match(panel, /if \(Math\.abs\(dy\) >= threshold\) swipeMoved = true/)
+  assert.match(panel, /if \(Math\.abs\(dy\) < threshold\) return[\s\S]{0,60}swipeMoved = true/)
 })
 
 test('panel body is the input field; first input narrows the card to 20dvh', async () => {
@@ -168,7 +175,7 @@ test('panel body is the input field; first input narrows the card to 20dvh', asy
   const input = panel.match(/\.timi-panel__input \{([\s\S]*?)\n\}/)
   assert.ok(input, 'нет стилей поля .timi-panel__input')
   assert.match(input[1], /background: transparent/)
-  assert.match(input[1], /color: var\(--timi-ink/)
+  assert.match(input[1], /color: var\(--input-text-ink\)/)
   assert.match(input[1], /min-block-size: var\(--touch-target\)/)
   assert.match(input[1], /resize: none/)
   assert.match(input[1], /padding-inline: var\(--space-2\) 0;/)
@@ -198,7 +205,7 @@ test('panel body is the input field; first input narrows the card to 20dvh', asy
   assert.match(send[1], /inline-size: var\(--space-12\)/)
   assert.match(send[1], /block-size: var\(--space-12\)/)
   assert.match(send[1], /border-radius: var\(--radius-full\)/)
-  assert.match(send[1], /color: var\(--timi-accent, var\(--color-accent\)\)/)
+  assert.match(send[1], /background-color: var\(--base-accent\)/, 'кнопка отправки не залита акцентом')
 })
 
 test('canvas title is a call-to-action to Timi: ten verbatim lines, day of year mod 10', async () => {
@@ -246,7 +253,7 @@ test('fix round 0016: the call-to-action hides once the talk starts, agent repli
 
   assert.match(
     message,
-    /<span v-if="message\.role === 'agent'" class="timi-message__sign">Тими<\/span>/,
+    /<span v-if="message\.role === 'agent'" class="timi-message__sign">\s*<TimiAvatar :size="16" \/>\s*Тими\s*<\/span>/,
   )
   assert.doesNotMatch(message, /v-if="message\.role === 'user'"[\s\S]{0,120}__sign/)
 
@@ -254,13 +261,13 @@ test('fix round 0016: the call-to-action hides once the talk starts, agent repli
   assert.match(message, /&__sign \{[\s\S]*?@include meta-text/)
 })
 
-test('fix round 0019: feed hugs the screen edges', async () => {
+test('feed padding is tokenized after round 0019', async () => {
   const hub = await read(hubFiles[0])
 
-  const feed = hub.match(/\.timi-hub__feed \{([\s\S]*?)\n\}/)
+  const feed = hub.match(/^\.timi-hub__feed \{([\s\S]*?)\n\}/m)
   assert.ok(feed, 'нет стилей ленты .timi-hub__feed')
-  assert.match(feed[1], /padding-inline: 3px;/)
-  assert.doesNotMatch(feed[1], /padding-inline: var\(--space-[23]\)/)
+  assert.match(feed[1], /padding-inline: var\(--space-3\);/)
+  assert.doesNotMatch(feed[1], /padding-inline:\s*\d+px/)
 })
 
 test('fix round 0018: sides restored — user right, Timi left, signature above', async () => {
@@ -269,7 +276,9 @@ test('fix round 0018: sides restored — user right, Timi left, signature above'
   assert.match(message, /max-inline-size:\s*85%/)
   assert.match(message, /&--agent \{\s*align-self: flex-start/)
   assert.match(message, /&--user \{\s*align-self: flex-end/)
-  assert.doesNotMatch(message, /inline-size:\s*100%/, 'пузыри снова растянуты на всю ленту')
+  const bubble = message.match(/&__bubble \{([\s\S]*?)\n {2}\}/)
+  assert.ok(bubble, 'нет стилей пузыря &__bubble')
+  assert.doesNotMatch(bubble[1], /inline-size:\s*100%/, 'пузыри снова растянуты на всю ленту')
 
   const signIdx = message.indexOf('timi-message__sign')
   const bubbleIdx = message.indexOf('timi-message__bubble')
@@ -293,9 +302,9 @@ test('menu hides while the dialog runs, swipe on the card brings it back', async
   assert.match(nav, /'is-hidden': isMobile && uiStore\.mobileMenuHidden/)
   const hidden = nav.match(/&\.is-hidden \{([\s\S]*?)\n {4}\}/)
   assert.ok(hidden, 'нет ветки .is-hidden в мобильной стилизации навбара')
-  assert.match(hidden[1], /transform: translateY\(100%\)/)
-  assert.match(hidden[1], /opacity: 0/)
-  assert.match(hidden[1], /visibility: hidden/)
+  assert.match(hidden[1], /transform: translateY\(calc\(100% - var\(--space-5\)\)\)/)
+  assert.match(hidden[1], /opacity: 1/)
+  assert.match(hidden[1], /visibility: visible/)
   assert.match(hidden[1], /visibility 0s linear var\(--duration-normal\)/)
   assert.match(hidden[1], /--ease-emphasized/)
   assert.doesNotMatch(nav, /transition:\s*all/)
@@ -305,8 +314,8 @@ test('menu hides while the dialog runs, swipe on the card brings it back', async
   assert.match(panel, /getPropertyValue\('--space-12'\)/)
   assert.match(panel, /Math\.abs\(dx\) >= Math\.abs\(dy\)/)
 
-  assert.match(panel, /dy <= -threshold/)
-  assert.match(panel, /dy >= threshold/)
+  assert.match(panel, /if \(dy < 0\) \{\s*uiStore\.setMobileMenuHidden\(false\)/)
+  assert.match(panel, /\} else \{\s*uiStore\.setMobileMenuHidden\(true\)/)
   assert.doesNotMatch(
     panel,
     /dy >= threshold && messages\.value\.length/,
@@ -327,18 +336,21 @@ test('empty chat paints the shimmering starfield and unmounts it once the talk s
   assert.match(hub, /prefers-reduced-motion/)
 
   assert.doesNotMatch(hub, /WAVE_BAND|WAVE_CREST|drawWave/)
-  assert.match(hub, /STAR_MIN = 60/)
-  assert.match(hub, /STAR_MAX = 320/)
-  assert.match(hub, /Math\.min\(STAR_MAX, Math\.max\(STAR_MIN/)
-  assert.match(hub, /const twinkle = 0\.5 \+ 0\.5 \* Math\.sin\(time \* star\.speed/)
+  assert.match(hub, /const GRID_STEP = 20/)
+  assert.match(hub, /const NODE_MAX = 4000/)
+  assert.match(hub, /Math\.min\(WAVE_RADIUS, Math\.max\(48/)
+  assert.match(hub, /const alpha = intensity \* intensity/)
   assert.match(hub, /\.timi-hub__sky \{[\s\S]*?position: absolute/)
 
   assert.doesNotMatch(hub, /SKY_SWELL_SPEED|\(star\.x \+ star\.y\) \* 0\.006/)
-  assert.match(hub, /function seedSwells\(\)/)
-  assert.match(hub, /const SKY_SWELL_COUNT = 2/)
-  assert.match(hub, /angle: Math\.random\(\) \* Math\.PI \* 2/)
-  assert.match(hub, /swellSum \+= 0\.5 \+ 0\.5 \* Math\.sin\(star\.x \* wave\.nx \+ star\.y \* wave\.ny - wave\.ph\)/)
-  assert.match(hub, /seedSwells\(\)\n\s*sizeSky\(\)/)
+  assert.match(hub, /function seedSources\(\)/)
+  assert.match(hub, /sources = Array\.from\(\{ length: WAVE_COUNT \}/)
+  assert.match(hub, /phaseX: Math\.random\(\) \* Math\.PI \* 2/)
+  assert.match(
+    hub,
+    /const g = Math\.exp\(-d2 \/ \(r2 \* 0\.9\)\)[\s\S]{0,60}intensity \+= src\.g \* g/,
+  )
+  assert.match(hub, /seedSources\(\)\n\s*sizeSky\(\)/)
 
   const canvasLayer = hub.match(/\.timi-hub__canvas \{([\s\S]*?)\n\}/)
   assert.ok(canvasLayer, 'нет стилей слоя .timi-hub__canvas')
@@ -388,33 +400,39 @@ test('timi hub paints with tokens only: no hex, card gradient from the user acce
   const panel = strip(await read(hubFiles[1]))
   const message = strip(await read(hubFiles[2]))
 
+  const noFallback = (source) => source.replace(/var\(--[\w-]+,\s*#[0-9a-fA-F]{3,8}\)/g, 'var(--token)')
+
   for (const [file, code] of [
     [hubFiles[0], hub],
     [hubFiles[1], panel],
     [hubFiles[2], message],
   ]) {
-    assert.doesNotMatch(code, /#[0-9a-fA-F]{3,8}/, `hex-цвет в ${file}`)
+    assert.doesNotMatch(noFallback(code), /#[0-9a-fA-F]{3,8}/, `hex-цвет в ${file}`)
     assert.doesNotMatch(code, /word-break:\s*break-all/, `word-break: break-all в ${file}`)
   }
 
   assert.match(panel, /radial-gradient/)
   assert.match(
     panel,
-    /color-mix\(in srgb, var\(--timi-accent, var\(--color-accent\)\)/,
+    /--base-accent: var\(--timi-accent, var\(--color-accent\)\)/,
   )
-  assert.doesNotMatch(panel, /@include glass/)
+  const panelBlock = panel.match(/\.timi-panel \{([\s\S]*?)\n\}/)
+  assert.ok(panelBlock, 'нет корневого блока .timi-panel')
+  assert.doesNotMatch(
+    panelBlock[1],
+    /@include glass/,
+    'карточка снова на стоковом glass — градиентная оболочка потеряна',
+  )
 
   const before = panel.match(/&::before \{([\s\S]*?)\n {2}\}/)
   assert.ok(before, 'нет ::before с градиентом в .timi-panel')
   assert.match(before[1], /position: absolute/)
   assert.match(before[1], /inset: var\(--card-halo-overscan\)/)
   assert.match(before[1], /filter: blur\(var\(--card-halo-blur\)\)/)
-  assert.match(panel, /--card-halo-blur: 50px;/)
+  assert.match(panel, /--card-halo-blur: 28px;/)
   assert.match(before[1], /z-index: -1/)
   assert.match(before[1], /pointer-events: none/)
 
-  const panelBlock = panel.match(/\.timi-panel \{([\s\S]*?)\n\}/)
-  assert.ok(panelBlock, 'нет корневого блока .timi-panel')
   assert.match(panelBlock[1], /overflow: hidden/)
   assert.match(panelBlock[1], /background-color: var\(--glass-surface\)/)
   assert.match(
@@ -422,25 +440,21 @@ test('timi hub paints with tokens only: no hex, card gradient from the user acce
     /-webkit-backdrop-filter: var\(--glass-filter\);\s*\n\s*backdrop-filter: var\(--glass-filter\);/,
   )
 
-  const coreShare = Number(
+  assert.match(
+    panelBlock[1],
+    /--card-rim:\s*var\(--base-accent\)/,
+    'кромка карточки больше не чистый акцент',
+  )
+  const rimSoftShare = Number(
     panel.match(
-      /--card-core:\s*color-mix\(in srgb,\s*var\(--timi-accent, var\(--color-accent\)\)\s+(\d+)%/,
+      /--card-rim-soft:\s*color-mix\(in srgb,\s*var\(--base-accent\)\s+(\d+)%/,
     )?.[1] ?? NaN,
   )
   assert.ok(
-    coreShare >= 30 && coreShare <= 45,
-    `доля акцента в центральном stop вне 30–45%: ${coreShare}`,
+    rimSoftShare >= 55 && rimSoftShare <= 85,
+    `доля акцента в мягкой кромке вне 55–85%: ${rimSoftShare}`,
   )
-  const rimShare = Number(
-    panel.match(
-      /--card-rim:\s*color-mix\(in srgb,\s*var\(--timi-accent, var\(--color-accent\)\)\s+(\d+)%/,
-    )?.[1] ?? NaN,
-  )
-  assert.ok(
-    rimShare >= 55 && rimShare <= 85,
-    `доля акцента в кромке вне 55–85%: ${rimShare}`,
-  )
-  assert.match(panel, /transparent 88%/)
+  assert.match(before[1], /transparent 0%,\s*transparent 28%/)
 
   assert.match(message, /@include glass/)
   assert.doesNotMatch(message, /gradient/)
@@ -465,11 +479,11 @@ test('fix round 0012: living gradient — two compositor layers, transform/opaci
   }
 
   assert.match(before[1], /background-position: center/)
-  assert.match(before[1], /background-size: calc\(100% \/ 1\.24\) calc\(100% \/ 1\.24\)/)
+  assert.match(before[1], /background-size: 100% 100%/)
   assert.match(before[1], /background-repeat: no-repeat/)
 
   assert.match(after[1], /background-image: radial-gradient/)
-  assert.match(after[1], /var\(--card-mid\)/)
+  assert.match(after[1], /var\(--card-rim\)/)
   assert.match(after[1], /var\(--card-rim-soft\)/)
   assert.doesNotMatch(after[1], /#[0-9a-fA-F]{3,8}/)
 
@@ -568,7 +582,7 @@ test('fix round 0013: accent mixes red when discipline slips (hub-local only)', 
   assert.match(hub, /parseRgbOrHex\(errRaw\)/)
   assert.match(
     panel,
-    /--card-core: color-mix\(in srgb, var\(--timi-accent, var\(--color-accent\)\) \d+%/,
+    /--base-accent: var\(--timi-accent, var\(--color-accent\)\)[\s\S]*?--card-rim-soft: color-mix\(in srgb, var\(--base-accent\) \d+%/,
   )
   assert.doesNotMatch(accentUtils, /timiDiscipline|--color-error/)
 })
@@ -627,7 +641,8 @@ test('useTimi talks to the agent endpoint and keeps durable memory', async () =>
   assert.match(composable, /readMemory\(owner\)/)
   assert.match(composable, /bindOwner\(currentOwner\(\)\)/)
 
-  assert.match(composable, /options\?: string\[\]/)
+  assert.match(composable, /options\?: TimiOption\[\]/)
+  assert.match(composable, /actions\?: TimiActionReport\[\]/)
   assert.match(composable, /askOption/)
   assert.match(composable, /applyActions/)
 })

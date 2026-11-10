@@ -29,7 +29,7 @@ test('tasks UI has a dedicated archive section and cannot complete there', async
   const store = await read('stores/tasks.store.ts')
   const filters = await read('composables/useTaskFilters.ts')
 
-  assert.match(toolbar, /value: 'archive'/)
+  assert.doesNotMatch(toolbar, /value: 'archive'/, 'в сортировке снова появился пункт архива — он вынесен отдельной секцией вниз')
   assert.match(filters, /showArchiveSection/)
   assert.match(filters, /getTasksByType\(type\)\s*\n\s*\.filter\(\(task\) => !isArchivedTask\(task\)\)/)
   assert.match(sections, /title="Архив"/)
