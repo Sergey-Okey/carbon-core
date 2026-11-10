@@ -36,6 +36,16 @@
     </p>
 
     <div v-if="!editing" class="timi-message__tools">
+      <span v-if="message.queued" class="timi-message__queued">В очереди</span>
+      <button
+        v-if="message.queued"
+        type="button"
+        class="timi-message__tool"
+        aria-label="Убрать из очереди"
+        @click="emit('cancel-queued', message.id)"
+      >
+        <X :size="13" aria-hidden="true" />
+      </button>
       <button
         v-if="message.role === 'user'"
         type="button"
@@ -60,7 +70,7 @@
 </template>
 
 <script setup lang="ts">
-import { Pencil, RotateCcw } from 'lucide-vue-next'
+import { Pencil, RotateCcw, X } from 'lucide-vue-next'
 import type { TimiMessage as TimiMessageModel } from '~/composables/useTimi'
 
 const props = defineProps<{
@@ -72,6 +82,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   (event: 'edit', id: string, text: string): void
   (event: 'retry'): void
+  (event: 'cancel-queued', id: string): void
 }>()
 
 const editing = ref(false)
@@ -113,6 +124,7 @@ function submitEdit() {
   &__bubble {
     @include body-text;
     @include glass;
+    background-color: color-mix(in srgb, var(--glass-surface) 78%, transparent);
     margin: 0;
     padding-block: var(--space-2);
     padding-inline: var(--space-3);
@@ -128,6 +140,12 @@ function submitEdit() {
       var(--timi-accent, var(--color-accent)) 14%,
       var(--glass-surface)
     );
+  }
+
+  &__queued {
+    @include meta-text;
+    color: var(--timi-ink, var(--color-text-secondary));
+    opacity: 0.7;
   }
 
   &__sign {

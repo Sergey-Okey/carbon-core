@@ -81,9 +81,32 @@
     </Transition>
 
     <div v-if="appliedActions.length" class="timi-panel__applied" aria-live="polite">
-      <span v-for="item in appliedActions" :key="item" class="timi-panel__applied-item">
-        ✓ {{ item }}
+      <span
+        v-for="(item, index) in visibleActions"
+        :key="`${item.kind}-${index}`"
+        class="timi-panel__applied-item"
+        :class="{ 'is-warn': item.kind === 'warn' }"
+      >
+        <component
+          :is="TIMI_ACTION_ICONS[item.kind]"
+          :size="16"
+          class="timi-panel__applied-icon"
+          aria-hidden="true"
+        />
+        <span class="timi-panel__applied-text">{{ item.text }}</span>
       </span>
+      <span v-if="hiddenActionCount" class="timi-panel__applied-item timi-panel__applied-more">
+        +{{ hiddenActionCount }} ещё
+      </span>
+      <button
+        v-if="canUndoBulk"
+        type="button"
+        class="timi-panel__undo"
+        @click.stop="restoreLastBulk"
+      >
+        <Undo2 :size="16" class="timi-panel__undo-icon" aria-hidden="true" />
+        <span>Вернуть</span>
+      </button>
     </div>
 
     <!-- eslint-disable-next-line vuejs-accessibility/click-events-have-key-events, vuejs-accessibility/no-static-element-interactions -->
@@ -99,6 +122,16 @@
         @keydown.enter.exact.prevent="submit"
       />
       <button
+        v-if="status === 'typing'"
+        type="button"
+        class="timi-panel__send timi-panel__send--cancel"
+        aria-label="Отменить ответ"
+        @click.stop="cancel"
+      >
+        <Square :size="16" class="timi-panel__send-icon" aria-hidden="true" />
+      </button>
+      <button
+        v-else
         type="button"
         class="timi-panel__send"
         aria-label="Отправить"
@@ -114,10 +147,23 @@
 </template>
 
 <script setup lang="ts">
-import { AlertCircle, ArrowUp, Eraser, Plus } from 'lucide-vue-next'
+import { AlertCircle, Archive, ArrowUp, Check, Eraser, Pencil, Plus, Square, Trash2, Undo2 } from 'lucide-vue-next'
 import { TIMI_ERROR_TOPIC } from '~/composables/useTimi'
+import type { TimiActionReport } from '~/composables/useTimi'
 
-const { send, clear, newChat, messages, status, activeChatId, pendingOptions, askOption, buildingPlan, appliedActions } = useTimi()
+const { send, clear, newChat, messages, status, activeChatId, pendingOptions, askOption, buildingPlan, appliedActions, cancel, canUndoBulk, restoreLastBulk } = useTimi()
+
+const TIMI_ACTION_ICONS: Record<TimiActionReport['kind'], typeof Plus> = {
+  add: Plus,
+  archive: Archive,
+  remove: Trash2,
+  complete: Check,
+  update: Pencil,
+  warn: AlertCircle,
+}
+
+const visibleActions = computed(() => appliedActions.value.slice(0, 3))
+const hiddenActionCount = computed(() => Math.max(0, appliedActions.value.length - 3))
 const uiStore = useUIStore()
 
 const draft = ref('')
@@ -337,8 +383,20 @@ watch(activeChatId, () => {
       min-block-size: 140px;
     }
 
-    &.is-menu-hidden {
-      inset-block-end: env(safe-area-inset-bottom, 0px);
+    &.is-menu-hidden:not(.is-header-anchored) {
+      inset-block-end: 0;
+      padding-block-end: calc(var(--space-3) + env(safe-area-inset-bottom, 0px));
+      border-end-start-radius: 0;
+      border-end-end-radius: 0;
+    }
+
+    &.is-compact:has(.timi-panel__applied) {
+      block-size: auto;
+      max-block-size: 60dvh;
+    }
+
+    &.has-choices .timi-panel__applied {
+      order: -1;
     }
 
     .timi-panel__choices {
@@ -347,7 +405,6 @@ watch(activeChatId, () => {
       overflow: visible;
     }
 
-    // С вариантами лента не нужна, а панель прокручивается целиком.
     &.has-choices {
       block-size: auto;
       max-block-size: 60dvh;
@@ -707,14 +764,66 @@ watch(activeChatId, () => {
 
 .timi-panel__applied {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
+  align-items: center;
   gap: var(--space-1);
   padding-inline: var(--space-1);
+  flex-shrink: 0;
 }
 
 .timi-panel__applied-item {
   @include meta-text;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
   color: color-mix(in srgb, var(--color-success) 85%, var(--color-text-primary));
+  font-weight: var(--weight-semibold);
+
+  &.is-warn {
+    color: var(--color-warning);
+  }
+}
+
+.timi-panel__applied-icon {
+  flex-shrink: 0;
+}
+
+.timi-panel__applied-more {
+  opacity: 0.7;
+}
+
+.timi-panel__undo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-block-size: var(--touch-target);
+  padding-inline: var(--space-4);
+  border: 1px solid color-mix(in srgb, var(--adaptive-icon-color) 45%, transparent);
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--timi-ink, var(--color-text-primary));
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard);
+
+  &:focus-visible {
+    outline: 2px solid var(--adaptive-icon-color);
+    outline-offset: 2px;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      background: color-mix(in srgb, var(--base-accent) 12%, transparent);
+      border-color: var(--adaptive-icon-color);
+    }
+  }
 }
 
 .timi-panel__body {
@@ -785,6 +894,11 @@ watch(activeChatId, () => {
       filter: brightness(1.1);
     }
   }
+}
+
+.timi-panel__send--cancel {
+  background: color-mix(in srgb, var(--color-text-primary) 16%, transparent);
+  color: var(--color-text-primary);
 }
 
 .timi-panel__send-icon {

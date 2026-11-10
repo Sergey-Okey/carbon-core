@@ -4,6 +4,8 @@ import { useBranchesStore } from '~/stores/branches.store'
 import { useRewardsStore } from '~/stores/rewards.store'
 import { useAuthStore } from '~/stores/auth.store'
 import { getLocalDateKey } from '~/utils/analyticsMath'
+import { pluralRu } from '~/utils/pluralRu'
+import { isArchivedTask } from '~/utils/taskArchive'
 import type { TaskType } from '~/types/task.types'
 
 
@@ -25,15 +27,21 @@ export interface TimiWidget {
   items: TimiWidgetItem[]
 }
 
+export interface TimiActionReport {
+  kind: 'add' | 'archive' | 'remove' | 'complete' | 'update' | 'warn'
+  text: string
+}
+
 export interface TimiMessage {
   id: string
   role: 'agent' | 'user'
   text: string
   question?: string | null
   options?: TimiOption[]
-  actions?: string[]
+  actions?: TimiActionReport[]
   searched?: string
   widget?: TimiWidget | null
+  queued?: boolean
 }
 
 export interface TimiChat {
@@ -81,10 +89,14 @@ let chatSeq = 2
 const activeChatId = ref('chat-1')
 const status = ref<TimiStatus>('idle')
 
+const queued = ref<Array<{ id: string; text: string }>>([])
+let abortController: AbortController | null = null
+
 const pendingChoices = ref<{ chatId: string; messageId: string; options: TimiOption[] } | null>(null)
 
 const buildingPlan = ref(false)
-const appliedActions = ref<string[]>([])
+const appliedActions = ref<TimiActionReport[]>([])
+const lastBulkDeleted = ref<string[]>([])
 
 const PLAN_REQUEST_RE = /(план|планир|стратег|дорожн|roadmap|как достич|как добить|цел[ьи])/i
 
@@ -196,11 +208,14 @@ function str(value: unknown): string {
   return typeof value === 'string' ? value.trim() : ''
 }
 
-function applyActions(actions: TimiAction[] | undefined): string[] {
+const BULK_DELETABLE_TYPES: TaskType[] = ['TASK_DAY', 'TASK_WEEK', 'TASK_MONTH', 'TASK_YEAR', 'HABIT']
+
+function applyActions(actions: TimiAction[] | undefined): TimiActionReport[] {
+  lastBulkDeleted.value = []
   if (!actions?.length) return []
   const tasks = useTasksStore()
   const branches = useBranchesStore()
-  const applied: string[] = []
+  const applied: TimiActionReport[] = []
 
   for (const action of actions) {
     const payload = action.payload || {}
@@ -219,9 +234,11 @@ function applyActions(actions: TimiAction[] | undefined): string[] {
         })
         if (created) {
           applied.push(
-            archived ? `Добавил в архив «${created.title}»` : `Добавил задачу «${created.title}»`,
+            archived
+              ? { kind: 'archive', text: `Добавил в архив «${created.title}»` }
+              : { kind: 'add', text: `Добавил задачу «${created.title}»` },
           )
-        } else applied.push(`Не добавил «${title}»: лимит задач на период`)
+        } else applied.push({ kind: 'warn', text: `Не добавил «${title}»: лимит задач на период` })
         break
       }
       case 'completeTask': {
@@ -232,7 +249,7 @@ function applyActions(actions: TimiAction[] | undefined): string[] {
           : tasks.tasks.find((item) => !item.done && item.title.toLowerCase() === title)
         if (task) {
           tasks.completeTask(task.id)
-          applied.push(`Отметил «${task.title}»`)
+          applied.push({ kind: 'complete', text: `Отметил «${task.title}»` })
         }
         break
       }
@@ -240,8 +257,8 @@ function applyActions(actions: TimiAction[] | undefined): string[] {
         const title = str(payload.title)
         if (!title) break
         const habit = tasks.addTask({ title, type: 'HABIT', tagIds: [] })
-        if (habit) applied.push(`Добавил привычку «${habit.title}»`)
-        else applied.push(`Не добавил привычку «${title}»: лимит`)
+        if (habit) applied.push({ kind: 'add', text: `Добавил привычку «${habit.title}»` })
+        else applied.push({ kind: 'warn', text: `Не добавил привычку «${title}»: лимит` })
         break
       }
       case 'updateTask': {
@@ -260,7 +277,7 @@ function applyActions(actions: TimiAction[] | undefined): string[] {
         if (dueDate) updates.targetDate = dueDate
         if (!Object.keys(updates).length) break
         tasks.updateTask(task.id, updates as never)
-        applied.push(`Обновил «${newTitle || task.title}»`)
+        applied.push({ kind: 'update', text: `Обновил «${newTitle || task.title}»` })
         break
       }
       case 'deleteTask': {
@@ -269,14 +286,59 @@ function applyActions(actions: TimiAction[] | undefined): string[] {
         const task = tasks.tasks.find((item) => item.id === id)
         if (!task) break
         tasks.deleteTask(task.id)
-        applied.push(`Удалил «${task.title}»`)
+        applied.push({ kind: 'remove', text: `Удалил «${task.title}»` })
+        break
+      }
+      case 'deleteTasks': {
+        const except = Array.isArray(payload.exceptTypes)
+          ? new Set(
+              payload.exceptTypes.filter(
+                (item): item is TaskType =>
+                  typeof item === 'string' &&
+                  (BULK_DELETABLE_TYPES as string[]).includes(item),
+              ),
+            )
+          : null
+        const excepted: Set<string> = except ?? new Set(['HABIT'])
+        const includeArchived = payload.includeArchived === true
+        const deletedIds: string[] = []
+        for (const task of [...tasks.tasks]) {
+          if (task.done || excepted.has(task.type)) continue
+          if (!includeArchived && isArchivedTask(task)) continue
+          tasks.deleteTask(task.id)
+          deletedIds.push(task.id)
+        }
+        if (!deletedIds.length) break
+        lastBulkDeleted.value = deletedIds
+        const caption = pluralRu(
+          deletedIds.length,
+          TIMI_TASK_CAPTION.one,
+          TIMI_TASK_CAPTION.few,
+          TIMI_TASK_CAPTION.many,
+        )
+        applied.push(
+          except && except.size === 1 && except.has('HABIT')
+            ? {
+                kind: 'remove',
+                text: `Удалил всё, кроме привычек (${deletedIds.length} ${caption})`,
+              }
+            : {
+                kind: 'remove',
+                text: `Удалил ${deletedIds.length} ${caption} — можно вернуть`,
+              },
+        )
+        break
+      }
+      case 'resetAnalytics': {
+        tasks.replaceCompletionLog([])
+        applied.push({ kind: 'complete', text: 'Готово: аналитика обнулена' })
         break
       }
       case 'createBranch': {
         const title = str(payload.title)
         if (!title) break
         branches.addBranch(title, '🎯')
-        applied.push(`Добавил ветку «${title}»`)
+        applied.push({ kind: 'add', text: `Добавил ветку «${title}»` })
         break
       }
       case 'createMilestone': {
@@ -287,7 +349,7 @@ function applyActions(actions: TimiAction[] | undefined): string[] {
           ? branches.branches.find((item) => item.displayName === branchName)
           : undefined
         branches.addMilestone(branch?.id ?? null, title)
-        applied.push(`Добавил этап «${title}»`)
+        applied.push({ kind: 'add', text: `Добавил этап «${title}»` })
         break
       }
       case 'createReward': {
@@ -295,7 +357,7 @@ function applyActions(actions: TimiAction[] | undefined): string[] {
         if (!title) break
         const rewards = useRewardsStore()
         rewards.addReward({ title })
-        applied.push(`Добавил награду «${title}»`)
+        applied.push({ kind: 'add', text: `Добавил награду «${title}»` })
         break
       }
       default:
@@ -304,6 +366,16 @@ function applyActions(actions: TimiAction[] | undefined): string[] {
   }
 
   return applied
+}
+
+const canUndoBulk = computed(() => lastBulkDeleted.value.length > 0)
+
+function restoreLastBulk() {
+  const tasks = useTasksStore()
+  const ids = [...lastBulkDeleted.value]
+  lastBulkDeleted.value = []
+  appliedActions.value = []
+  for (const id of ids) tasks.restoreTask(id)
 }
 
 export const TIMI_ERROR_LINES = [
@@ -347,7 +419,11 @@ export function useTimi() {
       status.value = 'error'
       return
     }
-    if (status.value === 'typing') return
+    if (status.value === 'typing') {
+      const id = pushMessage('user', trimmed, { queued: true })
+      queued.value = [...queued.value, { id, text: trimmed }]
+      return
+    }
 
     pendingChoices.value = null
 
@@ -362,7 +438,10 @@ export function useTimi() {
     status.value = 'typing'
     buildingPlan.value = PLAN_REQUEST_RE.test(trimmed)
 
+    const controller = new AbortController()
+
     try {
+      abortController = controller
       const response = await $fetch<{
         chatId: string
         reply: {
@@ -384,7 +463,10 @@ export function useTimi() {
           history,
           localMemory: memory.value,
         },
+        signal: controller.signal,
       })
+
+      if (controller.signal.aborted) return
 
       const target = chats.value.find((chat) => chat.id === chatId)
       if (!target) {
@@ -425,9 +507,41 @@ export function useTimi() {
       buildingPlan.value = false
       status.value = 'idle'
     } catch (error) {
-      pushMessage('agent', errorText(error))
-      status.value = 'error'
+      if (!controller.signal.aborted) {
+        pushMessage('agent', errorText(error))
+        status.value = 'error'
+      }
+    } finally {
+      abortController = null
+      buildingPlan.value = false
+      if (status.value === 'typing') status.value = 'idle'
+      if (status.value !== 'error') void flushQueued()
     }
+  }
+
+  async function flushQueued() {
+    if (status.value === 'typing') return
+    const next = queued.value[0]
+    if (!next) return
+
+    queued.value = queued.value.slice(1)
+    setActiveMessages(
+      messages.value.map((message) =>
+        message.id === next.id ? { ...message, queued: false } : message,
+      ),
+    )
+    await send(next.text, { appendUser: false })
+  }
+
+  function cancel() {
+    abortController?.abort()
+    buildingPlan.value = false
+    status.value = 'idle'
+  }
+
+  function cancelQueued(messageId: string) {
+    queued.value = queued.value.filter((item) => item.id !== messageId)
+    setActiveMessages(messages.value.filter((message) => message.id !== messageId))
   }
 
   function askOption(option: string) {
@@ -567,6 +681,8 @@ export function useTimi() {
     memory: computed(() => memory.value),
     buildingPlan: computed(() => buildingPlan.value),
     appliedActions: computed(() => appliedActions.value),
+    canUndoBulk,
+    restoreLastBulk,
     pendingOptions: computed(() =>
       pendingChoices.value && pendingChoices.value.chatId === activeChatId.value
         ? pendingChoices.value.options
@@ -575,6 +691,9 @@ export function useTimi() {
     send,
     editUserMessage,
     retryLast,
+    cancel,
+    cancelQueued,
+    queued,
     askOption,
     clear,
     newChat,

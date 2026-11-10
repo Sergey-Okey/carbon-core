@@ -8,6 +8,8 @@ export const TIMI_ACTION_KINDS = [
   'createReward',
   'updateTask',
   'deleteTask',
+  'deleteTasks',
+  'resetAnalytics',
 ] as const
 
 export type TimiActionKind = (typeof TIMI_ACTION_KINDS)[number]
@@ -64,6 +66,8 @@ const LIMITS = {
 } as const
 
 const TASK_TYPES = new Set(['TASK_DAY', 'TASK_WEEK', 'TASK_MONTH', 'TASK_YEAR', 'HABIT'])
+
+const BULK_KINDS = new Set<TimiActionKind>(['deleteTasks', 'resetAnalytics'])
 
 const SECRET_PATTERN =
   /(api[_-]?key|secret|password|passwd|token|парол|секрет|токен|ключ|пин|\bpin\b|\b\d{16}\b|sk-[a-z0-9]{10,}|-----begin)/i
@@ -181,6 +185,25 @@ function normalizeAction(raw: unknown): TimiAction | null {
       clean.id = id
       break
     }
+    case 'deleteTasks': {
+      if (Array.isArray(payload.exceptTypes)) {
+        const types: string[] = []
+        for (const item of payload.exceptTypes) {
+          const type = str(item, 20).toUpperCase()
+          if (!TASK_TYPES.has(type) || types.includes(type)) continue
+          types.push(type)
+          if (types.length >= 5) break
+        }
+        if (types.length) clean.exceptTypes = types
+      }
+      if (payload.includeArchived === true) clean.includeArchived = true
+      break
+    }
+    case 'resetAnalytics': {
+      const scope = str(payload.scope, 20)
+      clean.scope = scope === 'all' ? 'all' : 'completion'
+      break
+    }
   }
 
   return { kind, payload: clean }
@@ -285,14 +308,14 @@ export function normalizeReply(raw: string): TimiReply | null {
   const question = str(source.question, LIMITS.question) || null
   const options = question ? parseOptions(source.options) : []
   const actions: TimiAction[] = []
-  let deletes = 0
+  const seenBulk = new Set<TimiActionKind>()
   if (Array.isArray(source.actions)) {
     for (const item of source.actions) {
       const action = normalizeAction(item)
       if (!action) continue
-      if (action.kind === 'deleteTask') {
-        if (deletes >= 1) continue
-        deletes += 1
+      if (BULK_KINDS.has(action.kind)) {
+        if (seenBulk.has(action.kind)) continue
+        seenBulk.add(action.kind)
       }
       actions.push(action)
       if (actions.length >= LIMITS.actions) break

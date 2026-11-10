@@ -74,6 +74,7 @@
         :disabled="status === 'typing'"
         @edit="onEditMessage"
         @retry="retryLast"
+        @cancel-queued="onCancelQueued"
       />
 
       <div
@@ -100,9 +101,13 @@ import { X } from 'lucide-vue-next'
 import { TIMI_DAY_PHRASES, timiDisciplineRedMix, timiPhraseOfDay } from '~/composables/useTimi'
 import type { TimiChat } from '~/composables/useTimi'
 
-const { chats, activeChatId, messages, status, switchChat, deleteChat, loadHistory, buildingPlan, editUserMessage, retryLast } = useTimi()
+const { chats, activeChatId, messages, status, switchChat, deleteChat, loadHistory, buildingPlan, editUserMessage, retryLast, cancelQueued } = useTimi()
 function onEditMessage(id: string, text: string) {
   void editUserMessage(id, text)
+}
+
+function onCancelQueued(id: string) {
+  cancelQueued(id)
 }
 
 const { isMobile } = useMobileLayout()

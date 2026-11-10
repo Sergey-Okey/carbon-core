@@ -1,0 +1,237 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { readFile } from 'node:fs/promises'
+import { createJiti } from 'jiti'
+
+const jiti = createJiti(import.meta.url)
+const { normalizeReply, TIMI_ACTION_KINDS } = await jiti.import(
+  '../server/utils/aiProtocol.ts',
+)
+const { TIMI_SYSTEM_PROMPT } = await jiti.import('../server/utils/aiPrompt.ts')
+
+const replyWith = (actions, message = 'Действую.') =>
+  normalizeReply(JSON.stringify({ message, question: null, options: [], actions, memory: [] }))
+
+test('deleteTasks and resetAnalytics join the protocol kinds', () => {
+  assert.ok(TIMI_ACTION_KINDS.includes('deleteTasks'))
+  assert.ok(TIMI_ACTION_KINDS.includes('resetAnalytics'))
+})
+
+test('deleteTasks keeps only contract payload fields', () => {
+  const reply = replyWith([
+    { kind: 'deleteTasks', payload: { exceptTypes: ['HABIT', 'TASK_DAY'], includeArchived: true } },
+  ])
+  assert.ok(reply)
+  assert.deepEqual(reply.actions, [
+    { kind: 'deleteTasks', payload: { exceptTypes: ['HABIT', 'TASK_DAY'], includeArchived: true } },
+  ])
+})
+
+test('deleteTasks without payload is valid and carries an empty clean object', () => {
+  const missing = replyWith([{ kind: 'deleteTasks' }])
+  assert.ok(missing)
+  assert.deepEqual(missing.actions, [{ kind: 'deleteTasks', payload: {} }])
+
+  const empty = replyWith([{ kind: 'deleteTasks', payload: {} }])
+  assert.ok(empty)
+  assert.deepEqual(empty.actions, [{ kind: 'deleteTasks', payload: {} }])
+})
+
+test('exceptTypes is validated against TASK_TYPES: unknown dropped, deduped, capped at 5', () => {
+  const lower = replyWith([{ kind: 'deleteTasks', payload: { exceptTypes: ['habit'] } }])
+  assert.deepEqual(lower.actions[0].payload, { exceptTypes: ['HABIT'] })
+
+  const mixed = replyWith([
+    { kind: 'deleteTasks', payload: { exceptTypes: ['BOARD', 'HABIT', 'HABIT', '', 42, 'TASK_DAY'] } },
+  ])
+  assert.deepEqual(mixed.actions[0].payload, { exceptTypes: ['HABIT', 'TASK_DAY'] })
+
+  const allFive = ['TASK_DAY', 'TASK_WEEK', 'TASK_MONTH', 'TASK_YEAR', 'HABIT', 'TASK_DAY', 'TASK_WEEK']
+  const capped = replyWith([{ kind: 'deleteTasks', payload: { exceptTypes: allFive } }])
+  assert.deepEqual(capped.actions[0].payload.exceptTypes, [
+    'TASK_DAY',
+    'TASK_WEEK',
+    'TASK_MONTH',
+    'TASK_YEAR',
+    'HABIT',
+  ])
+
+  const notArray = replyWith([{ kind: 'deleteTasks', payload: { exceptTypes: 'HABIT' } }])
+  assert.deepEqual(notArray.actions[0].payload, {})
+})
+
+test('includeArchived survives only as strict true', () => {
+  for (const value of ['yes', 1, 'true', false, null]) {
+    const reply = replyWith([{ kind: 'deleteTasks', payload: { includeArchived: value } }])
+    assert.deepEqual(reply.actions[0].payload, {}, `значение ${JSON.stringify(value)} не должно проходить`)
+  }
+})
+
+test('resetAnalytics falls back to the least destructive scope', () => {
+  const all = replyWith([{ kind: 'resetAnalytics', payload: { scope: 'all' } }])
+  assert.deepEqual(all.actions[0].payload, { scope: 'all' })
+
+  const cases = [undefined, {}, { scope: 'everything' }, { scope: 'ALL' }, { scope: 42 }]
+  for (const payload of cases) {
+    const reply = replyWith([{ kind: 'resetAnalytics', ...(payload ? { payload } : {}) }])
+    assert.deepEqual(
+      reply.actions[0].payload,
+      { scope: 'completion' },
+      `payload ${JSON.stringify(payload)} должен схлопнуться в completion`,
+    )
+  }
+})
+
+test('payload keys do not leak across kinds', () => {
+  const reply = replyWith([
+    { kind: 'deleteTasks', payload: { exceptTypes: ['HABIT'], scope: 'all' } },
+  ])
+  assert.deepEqual(reply.actions[0].payload, { exceptTypes: ['HABIT'] })
+
+  const reset = replyWith([
+    { kind: 'resetAnalytics', payload: { scope: 'all', exceptTypes: ['HABIT'], id: 't1' } },
+  ])
+  assert.deepEqual(reset.actions[0].payload, { scope: 'all' })
+})
+
+test('single deleteTask actions are no longer cut to one per reply', () => {
+  const reply = replyWith([
+    { kind: 'deleteTask', payload: { id: 't1' } },
+    { kind: 'deleteTask', payload: { id: 't2' } },
+    { kind: 'deleteTask', payload: { id: 't3' } },
+  ])
+  assert.equal(reply.actions.length, 3)
+  assert.deepEqual(reply.actions.map((action) => action.payload.id), ['t1', 't2', 't3'])
+
+  const headless = replyWith([
+    { kind: 'deleteTask', payload: { id: 't1' } },
+    { kind: 'deleteTask', payload: { title: 'без id' } },
+  ])
+  assert.equal(headless.actions.length, 1, 'deleteTask без id по-прежнему отбрасывается')
+})
+
+test('each bulk kind is capped at one action per reply', () => {
+  const reply = replyWith([
+    { kind: 'deleteTasks', payload: { exceptTypes: ['HABIT'] } },
+    { kind: 'deleteTasks', payload: {} },
+    { kind: 'resetAnalytics', payload: { scope: 'all' } },
+    { kind: 'resetAnalytics', payload: {} },
+  ])
+  assert.deepEqual(reply.actions, [
+    { kind: 'deleteTasks', payload: { exceptTypes: ['HABIT'] } },
+    { kind: 'resetAnalytics', payload: { scope: 'all' } },
+  ])
+})
+
+test('prompt lists the bulk actions and drops the one-delete rule', () => {
+  assert.match(TIMI_SYSTEM_PROMPT, /deleteTasks\s+\{ "exceptTypes"/)
+  assert.match(TIMI_SYSTEM_PROMPT, /resetAnalytics\s+\{ "scope"/)
+  assert.doesNotMatch(TIMI_SYSTEM_PROMPT, /Не больше одного удаления за ответ/)
+  assert.match(TIMI_SYSTEM_PROMPT, /одним deleteTasks или\s*\n?resetAnalytics/)
+  assert.match(TIMI_SYSTEM_PROMPT, /а не десяток одиночных deleteTask/)
+  assert.match(TIMI_SYSTEM_PROMPT, /привычки под\s*\n?удаление по умолчанию не попадают/)
+  assert.match(TIMI_SYSTEM_PROMPT, /Ветки, этапы и доски не удаляй никогда/)
+
+  assert.match(TIMI_SYSTEM_PROMPT, /ФОРМАТ ОТВЕТА/)
+  assert.match(TIMI_SYSTEM_PROMPT, /Допустимые действия \(kind\/payload\):/)
+  assert.match(TIMI_SYSTEM_PROMPT, /Правило трёх/)
+})
+
+const panelSource = await readFile(new URL('../components/ai/TimiPanel.vue', import.meta.url), 'utf8')
+const timiSource = await readFile(new URL('../composables/useTimi.ts', import.meta.url), 'utf8')
+
+test('action report rows are structured records, not bare strings', () => {
+  assert.match(timiSource, /export interface TimiActionReport \{/)
+  assert.match(timiSource, /kind: 'add' \| 'archive' \| 'remove' \| 'complete' \| 'update' \| 'warn'/)
+  assert.match(timiSource, /const appliedActions = ref<TimiActionReport\[\]>\(\[\]\)/)
+  assert.match(timiSource, /function applyActions\(actions: TimiAction\[\] \| undefined\): TimiActionReport\[\]/)
+  assert.match(timiSource, /actions\?: TimiActionReport\[\]/)
+})
+
+test('panel renders lucide icons per kind instead of the literal check mark', () => {
+  assert.doesNotMatch(panelSource, /✓/)
+  assert.match(panelSource, /import \{[^}]*AlertCircle[^}]*Archive[^}]*Check[^}]*Pencil[^}]*Trash2[^}]*Undo2[^}]*\} from 'lucide-vue-next'/)
+  assert.match(panelSource, /add: Plus,/)
+  assert.match(panelSource, /archive: Archive,/)
+  assert.match(panelSource, /remove: Trash2,/)
+  assert.match(panelSource, /complete: Check,/)
+  assert.match(panelSource, /update: Pencil,/)
+  assert.match(panelSource, /warn: AlertCircle,/)
+  assert.match(panelSource, /aria-live="polite"/)
+  assert.match(panelSource, /aria-hidden="true"/)
+})
+
+test('report collapses to three rows with a plus-N tail', () => {
+  assert.match(panelSource, /appliedActions\.value\.slice\(0, 3\)/)
+  assert.match(panelSource, /appliedActions\.value\.length - 3/)
+  assert.match(panelSource, /\{\{ hiddenActionCount \}\} ещё/)
+})
+
+test('deleteTasks handler excludes habits by default and trusts nothing', () => {
+  assert.match(timiSource, /case 'deleteTasks':/)
+  assert.match(timiSource, /Array\.isArray\(payload\.exceptTypes\)/)
+  assert.match(timiSource, /except \?\? new Set\(\['HABIT'\]\)/)
+  assert.match(timiSource, /payload\.includeArchived === true/)
+  assert.match(timiSource, /if \(task\.done \|\| excepted\.has\(task\.type\)\) continue/)
+  assert.match(timiSource, /tasks\.deleteTask\(task\.id\)/)
+  assert.match(timiSource, /lastBulkDeleted\.value = deletedIds/)
+  assert.match(timiSource, /Удалил \$\{deletedIds\.length\} \$\{caption\} — можно вернуть/)
+  assert.match(timiSource, /Удалил всё, кроме привычек/)
+})
+
+test('resetAnalytics handler clears the completion log through the store method', () => {
+  assert.match(timiSource, /case 'resetAnalytics':/)
+  assert.match(timiSource, /tasks\.replaceCompletionLog\(\[\]\)/)
+  assert.match(timiSource, /Готово: аналитика обнулена/)
+})
+
+test('undo restores exactly the stored id package and resets it', () => {
+  assert.match(timiSource, /const lastBulkDeleted = ref<string\[\]>\(\[\]\)/)
+  assert.match(timiSource, /lastBulkDeleted\.value = \[\][\s\S]*?if \(!actions\?\.length\) return \[\]/)
+  assert.match(timiSource, /function restoreLastBulk\(\) \{/)
+  assert.match(timiSource, /tasks\.restoreTask\(id\)/)
+  assert.match(panelSource, /v-if="canUndoBulk"[\s\S]*?Undo2[\s\S]*?Вернуть/)
+})
+
+test('bulk paths never touch branches, milestones or boards', () => {
+  assert.doesNotMatch(timiSource, /removeBranch|deleteBranch|removeMilestone|deleteMilestone|removeBoard|deleteBoard/)
+})
+
+test('collapsed mobile panel sits flush with the safe area moved inside', () => {
+  assert.doesNotMatch(panelSource, /inset-block-end: env\(safe-area-inset-bottom/)
+  assert.match(
+    panelSource,
+    /&\.is-menu-hidden:not\(\.is-header-anchored\) \{\s*\n\s*inset-block-end: 0;\s*\n\s*padding-block-end: calc\(var\(--space-3\) \+ env\(safe-area-inset-bottom, 0px\)\);\s*\n\s*border-end-start-radius: 0;\s*\n\s*border-end-end-radius: 0;\s*\n\s*\}/,
+  )
+  assert.match(panelSource, /&\.is-compact:has\(\.timi-panel__applied\) \{/)
+  assert.match(panelSource, /&\.has-choices \.timi-panel__applied \{\s*\n\s*order: -1;/)
+})
+
+const messageSource = await readFile(
+  new URL('../components/ai/TimiMessage.vue', import.meta.url),
+  'utf8',
+)
+
+test('cancelling an answer stays silent and drops the late reply', () => {
+  assert.match(timiSource, /const controller = new AbortController\(\)/)
+  assert.match(timiSource, /signal: controller\.signal,/)
+  assert.match(timiSource, /if \(controller\.signal\.aborted\) return/)
+  assert.match(timiSource, /if \(!controller\.signal\.aborted\) \{/)
+  assert.match(
+    timiSource,
+    /function cancel\(\) \{\s*\n\s*abortController\?\.abort\(\)\s*\n\s*buildingPlan\.value = false/,
+  )
+  assert.doesNotMatch(timiSource, /function cancel\(\) \{[\s\S]{0,200}?\n\s*abortController = null/)
+})
+
+test('message bubbles blur through the glass token, not a hand-set filter', () => {
+  assert.match(messageSource, /@include glass;/)
+  assert.doesNotMatch(messageSource, /backdrop-filter: blur\(/)
+})
+
+test('failed answer pauses the queue instead of cascading errors', () => {
+  assert.match(
+    timiSource,
+    /if \(status\.value !== 'error'\) void flushQueued\(\)/,
+  )
+})

@@ -58,7 +58,7 @@ test('options accept objects with icons and drop unknown icons', () => {
   assert.equal(reply.options[3].label, 'Старый формат')
 })
 
-test('deleteTask without id is dropped, with id survives', () => {
+test('deleteTask without id is dropped, each delete with id survives', () => {
   const byTitle = normalizeReply(
     JSON.stringify({
       message: 'Удаляю доску',
@@ -97,8 +97,15 @@ test('deleteTask without id is dropped, with id survives', () => {
     }),
   )
   assert.ok(many)
-  assert.equal(many.actions.length, 1)
-  assert.equal(many.actions[0].payload.id, 't1')
+  assert.deepEqual(
+    many.actions,
+    [
+      { kind: 'deleteTask', payload: { id: 't1' } },
+      { kind: 'deleteTask', payload: { id: 't2' } },
+      { kind: 'deleteTask', payload: { id: 't3' } },
+    ],
+    'капа на количество одиночных удалений в ответе нет, порядок и чистка payload сохраняются',
+  )
 })
 
 test('plans may contain 60 actions and archive far steps', () => {
