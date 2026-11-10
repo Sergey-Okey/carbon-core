@@ -155,6 +155,21 @@ export default defineEventHandler(async (event) => {
 
   let reply = normalizeReply(raw)
   if (!reply) {
+    try {
+      const repairRaw = await requestChatCompletion(activeConfig, [
+        ...messages,
+        { role: 'assistant', content: raw.slice(0, 4000) },
+        {
+          role: 'system',
+          content:
+            'Ответ не разобрался как JSON. Верни тот же ответ строго одним JSON-объектом с полями message, question, options, actions, memory, widget. Без текста до и после.',
+        },
+      ])
+      reply = normalizeReply(repairRaw)
+    } catch {
+    }
+  }
+  if (!reply) {
     throw createError({
       statusCode: 502,
       statusMessage: 'Ответ не сложился. Повтори попытку.',

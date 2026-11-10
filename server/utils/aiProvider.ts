@@ -15,17 +15,52 @@ export interface ChatMessage {
   content: string
 }
 
+const MAX_ATTEMPTS = 3
+const RETRY_BASE_MS = 400
+
+function wait(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, ms)
+    timer.unref?.()
+  })
+}
+
+function isRetryable(error: unknown): boolean {
+  return (
+    error instanceof AiProviderError &&
+    (error.statusCode === 429 || error.statusCode === 502)
+  )
+}
+
+async function requestWithRetry(
+  config: AiConfig,
+  messages: ChatMessage[],
+  maxTokens: number,
+): Promise<string> {
+  let lastError: unknown
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
+    try {
+      return await requestOnce(config, messages, maxTokens)
+    } catch (error) {
+      lastError = error
+      if (!isRetryable(error) || attempt === MAX_ATTEMPTS) throw error
+      await wait(RETRY_BASE_MS * attempt + Math.floor(Math.random() * 150))
+    }
+  }
+  throw lastError instanceof Error ? lastError : new AiProviderError('Модель не ответила.', 502)
+}
+
 export async function requestChatCompletion(
   config: AiConfig,
   messages: ChatMessage[],
   maxTokens = 1600,
 ): Promise<string> {
   try {
-    return await requestOnce(config, messages, maxTokens)
+    return await requestWithRetry(config, messages, maxTokens)
   } catch (error) {
     if (!config.fallback) throw error
     try {
-      return await requestOnce(config.fallback, messages, maxTokens)
+      return await requestWithRetry(config.fallback, messages, maxTokens)
     } catch {
       throw error
     }
