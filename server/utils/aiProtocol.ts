@@ -30,11 +30,14 @@ export interface TimiOption {
   icon?: string
 }
 
+export type TimiWidgetActionKind = 'complete' | 'snooze' | 'remove'
+
 export interface TimiWidgetItem {
   icon?: string
   label: string
   value?: string
   hint?: string
+  actions?: TimiWidgetActionKind[]
 }
 
 export interface TimiWidget {
@@ -68,6 +71,7 @@ const LIMITS = {
   widgetValue: 40,
   widgetHint: 160,
   widgetIcon: 24,
+  widgetActions: 3,
   optionIcon: 24,
 } as const
 
@@ -290,6 +294,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 const WIDGET_KINDS = new Set(['cards', 'stats', 'list'])
+const WIDGET_ACTION_KINDS = new Set<TimiWidgetActionKind>(['complete', 'snooze', 'remove'])
 const WIDGET_ICONS = new Set([
   'sparkles', 'target', 'flame', 'clock', 'check', 'chart', 'wallet',
   'heart', 'star', 'list', 'calendar', 'zap', 'trophy', 'rocket', 'leaf',
@@ -330,11 +335,22 @@ function parseWidget(value: unknown): TimiWidget | null {
       const label = str(item.label, LIMITS.widgetLabel)
       if (!label || looksLikeSecret(label)) continue
       const icon = normalizeIcon(item.icon)
+      const actions: TimiWidgetActionKind[] = []
+      if (Array.isArray(item.actions)) {
+        for (const action of item.actions) {
+          const kind = typeof action === 'string' ? action.trim().toLowerCase() : ''
+          if (!WIDGET_ACTION_KINDS.has(kind as TimiWidgetActionKind)) continue
+          if (actions.includes(kind as TimiWidgetActionKind)) continue
+          actions.push(kind as TimiWidgetActionKind)
+          if (actions.length >= LIMITS.widgetActions) break
+        }
+      }
       items.push({
         ...(icon ? { icon } : {}),
         label,
         ...(str(item.value, LIMITS.widgetValue) ? { value: str(item.value, LIMITS.widgetValue) } : {}),
         ...(str(item.hint, LIMITS.widgetHint) ? { hint: str(item.hint, LIMITS.widgetHint) } : {}),
+        ...(actions.length ? { actions } : {}),
       })
       if (items.length >= LIMITS.widgetItems) break
     }

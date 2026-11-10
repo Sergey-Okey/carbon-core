@@ -407,6 +407,59 @@ export interface DueReminder {
   fireAt: string
 }
 
+export async function listPendingReminders(
+  userId: string,
+  limit = 20,
+): Promise<Array<{ id: string; text: string; at: string }>> {
+  const sql = db()
+  const owner = clampText(userId, 64)
+  if (!sql || !owner) return []
+  const rows = (await sql`
+    SELECT id, body, fire_at
+    FROM cof_reminders
+    WHERE user_id = ${owner} AND delivered_at IS NULL
+    ORDER BY fire_at
+    LIMIT ${Math.max(1, Math.min(50, Math.trunc(limit)))}
+  `) as Array<Record<string, unknown>>
+  return rows.map((row) => ({
+    id: String(row.id),
+    text: String(row.body),
+    at: iso(row.fire_at),
+  }))
+}
+
+export async function deleteUserReminder(userId: string, id: string): Promise<boolean> {
+  const sql = db()
+  const owner = clampText(userId, 64)
+  const target = clampText(id, 64)
+  if (!sql || !owner || !target) return false
+  const rows = (await sql`
+    DELETE FROM cof_reminders
+    WHERE id = ${target} AND user_id = ${owner} AND delivered_at IS NULL
+    RETURNING id
+  `) as Array<{ id: string }>
+  return rows.length > 0
+}
+
+export async function snoozeUserReminder(
+  userId: string,
+  id: string,
+  minutes = 10,
+): Promise<boolean> {
+  const sql = db()
+  const owner = clampText(userId, 64)
+  const target = clampText(id, 64)
+  const shift = Math.max(1, Math.min(24 * 60, Math.trunc(minutes)))
+  if (!sql || !owner || !target) return false
+  const rows = (await sql`
+    UPDATE cof_reminders
+    SET fire_at = NOW() + (${shift} * INTERVAL '1 minute')
+    WHERE id = ${target} AND user_id = ${owner} AND delivered_at IS NULL
+    RETURNING id
+  `) as Array<{ id: string }>
+  return rows.length > 0
+}
+
 export async function createReminder(
   userId: string,
   input: { text: string; at: Date },

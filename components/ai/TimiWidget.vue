@@ -21,6 +21,19 @@
           <span v-if="item.hint" class="timi-widget__hint">{{ item.hint }}</span>
         </span>
         <span v-if="item.value" class="timi-widget__value">{{ item.value }}</span>
+        <span v-if="item.actions?.length" class="timi-widget__actions">
+          <button
+            v-for="action in item.actions"
+            :key="action"
+            type="button"
+            class="timi-widget__action"
+            :aria-label="actionMeta[action].label"
+            :title="actionMeta[action].label"
+            @click="emit('action', { index, action })"
+          >
+            <component :is="actionMeta[action].icon" :size="14" aria-hidden="true" />
+          </button>
+        </span>
       </li>
     </ul>
 
@@ -38,16 +51,25 @@
 </template>
 
 <script setup lang="ts">
-import type { TimiWidget } from '~/composables/useTimi'
+import { Check, Clock, Trash2 } from 'lucide-vue-next'
+import type { TimiWidget, TimiWidgetActionKind } from '~/composables/useTimi'
 import { timiIcon } from '~/utils/timiIcons'
 
 defineProps<{ widget: TimiWidget }>()
 
+const emit = defineEmits<{
+  (event: 'action', payload: { index: number; action: TimiWidgetActionKind }): void
+}>()
+
+const actionMeta: Record<TimiWidgetActionKind, { icon: typeof Check; label: string }> = {
+  complete: { icon: Check, label: 'Выполнено' },
+  snooze: { icon: Clock, label: 'Отложить на 10 минут' },
+  remove: { icon: Trash2, label: 'Удалить' },
+}
+
 function iconOf(item: { icon?: string }) {
   return timiIcon(item.icon)
 }
-
-
 </script>
 
 <style scoped lang="scss">
@@ -123,9 +145,44 @@ function iconOf(item: { icon?: string }) {
   }
 
   &__row {
-    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
     align-items: center;
     gap: var(--space-2);
+  }
+
+  &__actions {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+  }
+
+  &__action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    inline-size: var(--space-6);
+    block-size: var(--space-6);
+    padding: 0;
+    border: 1px solid color-mix(in srgb, var(--timi-ink, var(--color-text-primary)) 18%, transparent);
+    border-radius: var(--radius-full);
+    background: color-mix(in srgb, var(--glass-surface) 70%, transparent);
+    color: color-mix(in srgb, var(--timi-ink, var(--color-text-primary)) 80%, transparent);
+    cursor: pointer;
+    transition:
+      background-color var(--duration-fast) var(--ease-standard),
+      border-color var(--duration-fast) var(--ease-standard);
+
+    &:focus-visible {
+      outline: 2px solid var(--timi-accent, var(--color-accent));
+      outline-offset: 2px;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      &:hover {
+        border-color: var(--timi-accent, var(--color-accent));
+        color: var(--timi-accent, var(--color-accent));
+      }
+    }
   }
 
   &__icon {

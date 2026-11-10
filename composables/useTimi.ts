@@ -18,11 +18,14 @@ export interface TimiOption {
   icon?: string
 }
 
+export type TimiWidgetActionKind = 'complete' | 'snooze' | 'remove'
+
 export interface TimiWidgetItem {
   icon?: string
   label: string
   value?: string
   hint?: string
+  actions?: TimiWidgetActionKind[]
 }
 
 export interface TimiWidget {
@@ -182,6 +185,12 @@ function currentOwner(): string {
   }
 }
 
+function formatLocalStamp(value: number): string {
+  const date = new Date(value)
+  const pad = (part: number) => String(part).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
+
 function buildSnapshot() {
   const tasks = useTasksStore()
   const branches = useBranchesStore()
@@ -206,6 +215,12 @@ function buildSnapshot() {
     })),
     nowLocal,
     timezone,
+    reminders: useNotificationsStore().reminders.slice(0, 10).map((reminder) => ({
+      id: reminder.id,
+      text: reminder.text,
+      at: formatLocalStamp(reminder.at),
+      ...(reminder.at <= now.getTime() ? { overdue: true } : {}),
+    })),
     boards: (branches.boards || []).slice(0, 8).map((board) => ({
       id: board.id,
       name: board.name,
@@ -696,6 +711,24 @@ export function useTimi() {
 
     pendingChoices.value = null
 
+    const snapshot = buildSnapshot()
+    if (useNotificationsStore().isCloudMode()) {
+      try {
+        const remote = await $fetch<{ reminders: Array<{ id: string; text: string; at: string }> }>(
+          '/api/reminders',
+          getBackendFetchOptions(),
+        )
+        snapshot.reminders = remote.reminders.map((reminder) => ({
+          id: reminder.id,
+          text: reminder.text,
+          at: formatLocalStamp(new Date(reminder.at).getTime()),
+          ...(new Date(reminder.at).getTime() <= Date.now() ? { overdue: true } : {}),
+        }))
+      } catch {
+        snapshot.reminders = []
+      }
+    }
+
     const chatId = activeChatId.value
     const sourceChat = chats.value.find((chat) => chat.id === chatId)
     const history = messages.value.slice(-20).map((message) => ({
@@ -728,7 +761,7 @@ export function useTimi() {
         body: {
           chatId: sourceChat?.serverId ?? chatId,
           text: trimmed,
-          snapshot: buildSnapshot(),
+          snapshot,
           history,
           localMemory: memory.value,
         },
@@ -816,6 +849,55 @@ export function useTimi() {
   function askOption(option: string) {
     pendingChoices.value = null
     void send(option)
+  }
+
+  async function applyWidgetAction(
+    messageId: string,
+    index: number,
+    action: TimiWidgetActionKind,
+  ) {
+    const message = messages.value.find((item) => item.id === messageId)
+    const item = message?.widget?.items[index]
+    if (!message?.widget || !item?.value) return
+    const reminderId = item.value
+    const notifications = useNotificationsStore()
+
+    if (notifications.isCloudMode()) {
+      try {
+        await $fetch('/api/reminders/action', {
+          method: 'POST',
+          body: { id: reminderId, action },
+          ...getBackendFetchOptions(),
+        })
+      } catch {
+        notifications.warning('Не получилось обновить напоминание')
+        return
+      }
+    } else {
+      const reminder = notifications.reminders.find((entry) => entry.id === reminderId)
+      if (!reminder) {
+        notifications.warning('Напоминание уже неактивно')
+        return
+      }
+      notifications.cancelReminder(reminder.id)
+      if (action === 'snooze') {
+        notifications.scheduleReminder({
+          text: reminder.text,
+          at: Date.now() + 10 * 60_000,
+        })
+      }
+    }
+
+    if (action === 'snooze') {
+      item.hint = 'Отложено на 10 минут'
+      notifications.info(`Отложил «${item.label}» на 10 минут`)
+      return
+    }
+    message.widget.items.splice(index, 1)
+    if (!message.widget.items.length) message.widget = null
+    notifications.success(
+      action === 'complete' ? `Отметил «${item.label}»` : `Удалил «${item.label}»`,
+    )
   }
 
   async function editUserMessage(messageId: string, text: string) {
@@ -959,6 +1041,7 @@ export function useTimi() {
     ),
     send,
     editUserMessage,
+    applyWidgetAction,
     retryLast,
     cancel,
     cancelQueued,

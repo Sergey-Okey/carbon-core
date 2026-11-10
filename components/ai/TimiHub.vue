@@ -75,6 +75,7 @@
         @edit="onEditMessage"
         @retry="retryLast"
         @cancel-queued="onCancelQueued"
+        @widget-action="onWidgetAction(message.id, $event)"
       />
 
       <div
@@ -101,7 +102,10 @@ import { X } from 'lucide-vue-next'
 import { TIMI_DAY_PHRASES, timiDisciplineRedMix, timiPhraseOfDay } from '~/composables/useTimi'
 import type { TimiChat } from '~/composables/useTimi'
 
-const { chats, activeChatId, messages, status, switchChat, deleteChat, loadHistory, buildingPlan, editUserMessage, retryLast, cancelQueued } = useTimi()
+const { chats, activeChatId, messages, status, switchChat, deleteChat, loadHistory, buildingPlan, editUserMessage, retryLast, cancelQueued, applyWidgetAction } = useTimi()
+function onWidgetAction(messageId: string, payload: { index: number; action: 'complete' | 'snooze' | 'remove' }) {
+  void applyWidgetAction(messageId, payload.index, payload.action)
+}
 function onEditMessage(id: string, text: string) {
   void editUserMessage(id, text)
 }

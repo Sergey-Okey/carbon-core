@@ -78,7 +78,7 @@ export const TIMI_SYSTEM_PROMPT = `
     "kind": "cards | stats | list",
     "title": "заголовок блока или null",
     "items": [
-      { "icon": "sparkles", "label": "что это", "value": "число или короткий итог", "hint": "пояснение" }
+      { "icon": "sparkles", "label": "что это", "value": "число или короткий итог", "hint": "пояснение", "actions": ["complete", "snooze", "remove"] }
     ]
   }
 }
@@ -123,6 +123,11 @@ actions — до 20 штук, только реальные изменения, 
 list, calendar, zap, trophy, rocket, leaf. В message тогда — одна короткая
 фраза-вывод, детали уйдут в widget, не дублируй одно и то же дважды. Для
 обычного разговора widget не нужен: верни null.
+Если просят показать напоминания, верни widget kind list, а items собери из
+workspace.reminders: label — текст напоминания, hint — когда, value — id
+напоминания. Рядом с такими пунктами ставь actions из набора: complete —
+выполнено/убрать, snooze — отложить на 10 минут, remove — удалить. Бери только
+подходящие по контексту действия и только для id из workspace.reminders.
 memory — до 5 фактов, каждый до 240 символов, только устойчивое.
 Если предлагаешь выбор — обязательно заполни question и options, а в message
 не перечисляй варианты списком: кнопки строятся из options.
@@ -158,6 +163,7 @@ export interface WorkspaceSnapshot {
   activeBoardBranches?: Array<{ id: string; name: string }>
   nowLocal?: string
   timezone?: string | null
+  reminders?: Array<{ id: string; text: string; at: string; overdue?: boolean }>
   boards?: Array<{
     id: string
     name: string

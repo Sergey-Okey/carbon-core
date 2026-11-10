@@ -361,3 +361,48 @@ test('failed answer pauses the queue instead of cascading errors', () => {
     /if \(status\.value !== 'error'\) void flushQueued\(\)/,
   )
 })
+
+test('reminder list widget keeps contextual round actions', () => {
+  const reply = normalizeReply(JSON.stringify({
+    message: 'Вот напоминания.',
+    question: null,
+    options: [],
+    actions: [],
+    memory: [],
+    widget: {
+      kind: 'list',
+      items: [{
+        icon: 'clock',
+        label: 'Уснуть',
+        value: 'rem-12345678',
+        hint: 'сегодня 22:00',
+        actions: ['snooze', 'complete', 'bogus', 'snooze'],
+      }],
+    },
+  }))
+  assert.ok(reply?.widget)
+  assert.deepEqual(reply.widget.items[0].actions, ['snooze', 'complete'])
+  assert.match(TIMI_SYSTEM_PROMPT, /workspace\.reminders/)
+  assert.match(TIMI_SYSTEM_PROMPT, /snooze — отложить на 10 минут/)
+})
+
+test('reminders in the snapshot and round actions are wired through the UI', async () => {
+  const widgetSource = await readFile(
+    new URL('../components/ai/TimiWidget.vue', import.meta.url),
+    'utf8',
+  )
+  const hubSource = await readFile(
+    new URL('../components/ai/TimiHub.vue', import.meta.url),
+    'utf8',
+  )
+  assert.match(timiSource, /reminders: useNotificationsStore\(\)\.reminders/)
+  assert.match(timiSource, /applyWidgetAction/)
+  assert.match(timiSource, /'\/api\/reminders\/action'/)
+  assert.match(timiSource, /snooze'/)
+  assert.match(widgetSource, /actionMeta/)
+  assert.match(widgetSource, /emit\('action'/)
+  assert.match(widgetSource, /timi-widget__action/)
+  assert.match(messageSource, /widget-action/)
+  assert.match(hubSource, /applyWidgetAction/)
+  assert.match(hubSource, /@widget-action="onWidgetAction/) 
+})

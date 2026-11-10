@@ -29,7 +29,12 @@
 
     <p v-else-if="message.text" class="timi-message__bubble">{{ message.text }}</p>
 
-    <TimiWidget v-if="message.widget" :widget="message.widget" class="timi-message__widget" />
+    <TimiWidget
+      v-if="message.widget"
+      :widget="message.widget"
+      class="timi-message__widget"
+      @action="emit('widget-action', $event)"
+    />
 
     <p v-if="message.searched" class="timi-message__search">
       Смотрел в интернете: {{ message.searched }}
@@ -71,7 +76,7 @@
 
 <script setup lang="ts">
 import { Pencil, RotateCcw, X } from 'lucide-vue-next'
-import type { TimiMessage as TimiMessageModel } from '~/composables/useTimi'
+import type { TimiMessage as TimiMessageModel, TimiWidgetActionKind } from '~/composables/useTimi'
 
 const props = defineProps<{
   message: TimiMessageModel
@@ -83,6 +88,7 @@ const emit = defineEmits<{
   (event: 'edit', id: string, text: string): void
   (event: 'retry'): void
   (event: 'cancel-queued', id: string): void
+  (event: 'widget-action', payload: { index: number; action: TimiWidgetActionKind }): void
 }>()
 
 const editing = ref(false)
