@@ -417,7 +417,7 @@ test('the consent panel pins itself after the glass mixin', async () => {
   )
 })
 
-test('the toast stack sits at the bottom and mobile keeps the top under the header', async () => {
+test('the toast stack sits at the bottom and mobile floats a rounded banner at the top edge', async () => {
   const toast = await read('components/base/ToastContainer.vue')
   assert.match(
     toast,
@@ -427,8 +427,11 @@ test('the toast stack sits at the bottom and mobile keeps the top under the head
   assert.doesNotMatch(toast, /inset-block-start: calc\(env\(safe-area-inset-top, 0px\) \+ 72px\)/)
   const mobileBlock = toast.match(/@include mobile \{[\s\S]*?\n {2}\}/)
   assert.ok(mobileBlock, 'мобильный блок тостов не найден')
-  assert.match(mobileBlock[0], /inset-block-start: calc\(env\(safe-area-inset-top, 0px\) \+ 66px\)/)
+  assert.match(mobileBlock[0], /inset-block-start: calc\(env\(safe-area-inset-top, 0px\) \+ var\(--space-1\)\)/)
   assert.match(mobileBlock[0], /inset-block-end: auto/)
+  assert.match(toast, /@include mobile \{[\s\S]*?border-radius: var\(--radius-lg\);/)
+  assert.match(toast, /\.toast-enter-from,[\s\S]*?translateY\(-24px\) scale\(0\.98\)/)
+  assert.match(toast, /\.toast-move \{/)
   assert.match(toast, /aria-live="polite"/)
   assert.match(toast, /z-index: var\(--z-toast\)/)
 })

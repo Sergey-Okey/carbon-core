@@ -51,9 +51,9 @@ function runAction(notif: ToastNotification) {
   inline-size: min(360px, calc(100dvw - var(--space-8)));
 
   @include mobile {
-    inset-block-start: calc(env(safe-area-inset-top, 0px) + 66px);
+    inset-block-start: calc(env(safe-area-inset-top, 0px) + var(--space-1));
     inset-block-end: auto;
-    inset-inline: 0;
+    inset-inline: var(--space-2);
     align-items: stretch;
     inline-size: auto;
   }
@@ -83,7 +83,8 @@ function runAction(notif: ToastNotification) {
   @include mobile {
     align-self: stretch;
     width: auto;
-    border-radius: 0 0 var(--radius-agent) var(--radius-agent);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-md);
   }
 
   .indicator {
@@ -146,18 +147,29 @@ function runAction(notif: ToastNotification) {
     opacity var(--transition-emphasized),
     transform var(--transition-emphasized);
 }
+.toast-move {
+  transition: transform var(--transition-standard);
+}
 .toast-enter-from {
   opacity: 0;
   transform: translateX(18px);
-  @include mobile {
-    transform: translateY(-18px);
-  }
 }
 .toast-leave-to {
   opacity: 0;
   transform: translateX(18px);
-  @include mobile {
-    transform: translateY(-18px);
+}
+
+@include mobile {
+  .toast-enter-active,
+  .toast-leave-active {
+    transition:
+      opacity var(--duration-normal) var(--ease-standard),
+      transform var(--duration-slow) var(--ease-emphasized);
+  }
+  .toast-enter-from,
+  .toast-leave-to {
+    opacity: 0;
+    transform: translateY(-24px) scale(0.98);
   }
 }
 </style>
