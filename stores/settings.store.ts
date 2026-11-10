@@ -233,7 +233,6 @@ function setThemeSchedule(lightFrom: string, darkFrom: string) {
       if (!import.meta.client) return
       const root = document.documentElement
       root.classList.toggle('compact-ui', uiDensity.value === 'compact')
-      root.classList.toggle('hide-top-stats', !showTopStats.value)
       root.dataset.backgroundMode = appBackgroundMode.value
       root.dataset.backgroundIntensity = backgroundIntensity.value
       if (appBackgroundMode.value === 'image' && customBackgroundImage.value) {
@@ -250,7 +249,8 @@ function setThemeSchedule(lightFrom: string, darkFrom: string) {
         if (!raw) return
         const saved = JSON.parse(raw)
         if (saved.theme === 'dark' || saved.theme === 'light') theme.value = saved.theme
-        if (['dark', 'light', 'system', 'schedule'].includes(saved.themeMode)) {
+        if (saved.themeMode === 'schedule') themeMode.value = 'dark'
+        else if (['dark', 'light', 'system'].includes(saved.themeMode)) {
           themeMode.value = saved.themeMode
         }
         if (typeof saved.lightThemeFrom === 'string') lightThemeFrom.value = saved.lightThemeFrom

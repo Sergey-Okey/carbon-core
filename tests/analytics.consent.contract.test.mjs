@@ -285,32 +285,12 @@ test('banner wording names neither PostHog nor product events', async () => {
 })
 
 
-test('settings render the analytics row only when analytics is enabled', async () => {
+test('settings no longer duplicate the analytics consent row', async () => {
   const panel = await read('components/settings/SettingsPanel.vue')
-  const start = indexOfOrFail(panel, 'v-if="analyticsEnabled"', 'settings row guard')
-  const row = panel.slice(start, start + 900)
 
-  assertOrdered(
-    row,
-    [
-      'Веб-аналитика',
-      ':model-value="analyticsConsentGranted"',
-      '@update:model-value="toggleAnalyticsConsent"',
-    ],
-    'settings analytics row'
-  )
-})
-
-test('settings switch is bound to granted and disabling it declines consent', async () => {
-  const panel = await read('components/settings/SettingsPanel.vue')
-  const body = functionBody(panel, 'toggleAnalyticsConsent')
-
-  assert.match(
-    panel,
-    /analyticsConsentGranted = computed\(\(\) => consentStatus\.value === 'granted'\)/
-  )
-  assertOrdered(body, ['acceptConsent()', 'declineConsent()'], 'toggleAnalyticsConsent')
-  assert.match(body, /if \(checked\)\s*acceptConsent\(\)\s*else\s*declineConsent\(\)/)
+  assert.doesNotMatch(panel, /Веб-аналитика/)
+  assert.doesNotMatch(panel, /toggleAnalyticsConsent/)
+  assert.doesNotMatch(panel, /analyticsConsentGranted/)
 })
 
 test('settings panel wording names neither PostHog nor its remnants', async () => {

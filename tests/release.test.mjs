@@ -167,13 +167,13 @@ test('strict typecheck inherits Nuxt module resolution', async () => {
   assert.equal(tsconfig.compilerOptions.moduleResolution, undefined)
 })
 
-test('theme schedule uses the custom time picker', async () => {
+test('theme settings keep light, dark and system without a time schedule', async () => {
   const settings = await read('components/settings/SettingsPanel.vue')
-  const timePicker = await read('components/ui/forms/AppTimePicker.vue')
 
-  assert.match(settings, /<AppTimePicker/)
+  assert.match(settings, /Следовать системе/)
+  assert.doesNotMatch(settings, /Тема по времени/)
+  assert.doesNotMatch(settings, /<AppTimePicker/)
   assert.doesNotMatch(settings, /type="time"/)
-  assert.match(timePicker, /class="time-popover"/)
 })
 
 test('ui primitives live in the design-system folder structure', async () => {

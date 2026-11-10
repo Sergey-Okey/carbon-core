@@ -7,11 +7,7 @@
     }"
   >
     <section
-      v-if="
-        uiStore.activeNav !== 'board' &&
-        settingsStore.showTopStats &&
-        (uiStore.activeNav !== 'settings' || settingsStore.showSettingsStats)
-      "
+      v-if="uiStore.activeNav !== 'board' && uiStore.activeNav !== 'settings'"
       class="dashboard-section stats"
     >
       <StatsOverview />
@@ -107,7 +103,6 @@ useSeoMeta({
 })
 
 const uiStore = useUIStore()
-const settingsStore = useSettingsStore()
 const tasksStore = useTasksStore()
 const guidedTour = useGuidedTourStore()
 const { success, warning } = useNotification()

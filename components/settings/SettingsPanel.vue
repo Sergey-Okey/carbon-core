@@ -54,51 +54,6 @@
             />
           </div>
 
-          <div class="row">
-            <span class="row-icon" aria-hidden="true">
-              <Clock :size="20" />
-            </span>
-            <div class="row-copy">
-              <span>Тема по времени</span>
-              <em>{{ scheduleDescription }}</em>
-            </div>
-            <AppSwitch
-              :model-value="settingsStore.themeMode === 'schedule'"
-              aria-label="Тема по времени"
-              @update:model-value="toggleScheduleTheme"
-            />
-          </div>
-
-          <div v-if="settingsStore.themeMode === 'schedule'" class="row row--stack">
-            <div class="row-main">
-              <span class="row-icon" aria-hidden="true">
-                <Clock :size="20" />
-              </span>
-              <div class="row-copy">
-                <span>Расписание</span>
-                <em>Когда включать светлую и тёмную тему</em>
-              </div>
-            </div>
-            <div class="time-range">
-              <label>
-                <span>Светлая</span>
-                <AppTimePicker
-                  :model-value="settingsStore.lightThemeFrom"
-                  label="Время включения светлой темы"
-                  @update:model-value="setLightThemeFrom"
-                />
-              </label>
-              <label>
-                <span>Тёмная</span>
-                <AppTimePicker
-                  :model-value="settingsStore.darkThemeFrom"
-                  label="Время включения тёмной темы"
-                  @update:model-value="setDarkThemeFrom"
-                />
-              </label>
-            </div>
-          </div>
-
           <div class="row row--stack">
             <div class="row-main">
               <span class="row-icon" aria-hidden="true">
@@ -200,36 +155,6 @@
 
           <div class="row">
             <span class="row-icon" aria-hidden="true">
-              <BarChart3 :size="20" />
-            </span>
-            <div class="row-copy">
-              <span>Верхняя статистика</span>
-              <em>Уровень, лига и счётчики задач</em>
-            </div>
-            <AppSwitch
-              :model-value="settingsStore.showTopStats"
-              aria-label="Верхняя статистика"
-              @update:model-value="toggleTopStats"
-            />
-          </div>
-
-          <div class="row">
-            <span class="row-icon" aria-hidden="true">
-              <LayoutDashboard :size="20" />
-            </span>
-            <div class="row-copy">
-              <span>Статистика в настройках</span>
-              <em>Показывать верхнюю статистику здесь</em>
-            </div>
-            <AppSwitch
-              :model-value="settingsStore.showSettingsStats"
-              aria-label="Статистика на странице настроек"
-              @update:model-value="toggleSettingsStats"
-            />
-          </div>
-
-          <div class="row">
-            <span class="row-icon" aria-hidden="true">
               <ShieldAlert :size="20" />
             </span>
             <div class="row-copy">
@@ -240,21 +165,6 @@
               :model-value="settingsStore.confirmDangerActions"
               aria-label="Подтверждать опасные действия"
               @update:model-value="toggleDangerConfirm"
-            />
-          </div>
-
-          <div v-if="analyticsEnabled" class="row">
-            <span class="row-icon" aria-hidden="true">
-              <Activity :size="20" />
-            </span>
-            <div class="row-copy">
-              <span>Веб-аналитика</span>
-              <em>Ставить cookie для аналитики: просмотры страниц</em>
-            </div>
-            <AppSwitch
-              :model-value="analyticsConsentGranted"
-              aria-label="Веб-аналитика"
-              @update:model-value="toggleAnalyticsConsent"
             />
           </div>
         </div>
@@ -405,13 +315,10 @@
 
 <script setup lang="ts">
 import {
-  Activity,
-  BarChart3,
   BellRing,
   Clock,
   FileJson,
   HardDrive,
-  LayoutDashboard,
   Monitor,
   Moon,
   Palette,
@@ -475,14 +382,6 @@ const notificationsOn = computed(() =>
     ? settingsStore.notificationsEnabled && pushActive.value
     : settingsStore.notificationsEnabled
 )
-
-const {
-  analyticsEnabled,
-  consentStatus,
-  acceptConsent,
-  declineConsent,
-} = useAnalytics()
-const analyticsConsentGranted = computed(() => consentStatus.value === 'granted')
 
 const tagsCount = computed(() => tagsStore.tags.length)
 
@@ -639,10 +538,6 @@ const themeLabel = computed(() =>
   settingsStore.theme === 'dark' ? 'Сейчас тёмная тема' : 'Сейчас светлая тема'
 )
 
-const scheduleDescription = computed(
-  () => `Светлая с ${settingsStore.lightThemeFrom}, тёмная с ${settingsStore.darkThemeFrom}`
-)
-
 const accentLabel = computed(() => {
   const found = ACCENT_COLORS.find((color) => color.value === settingsStore.accentColor)
   if (found === ACCENT_COLORS[0]) return adaptiveAccentName.value
@@ -674,32 +569,12 @@ function toggleSystemTheme(checked: boolean) {
   settingsStore.setTheme(settingsStore.theme)
 }
 
-function toggleScheduleTheme(checked: boolean) {
-  if (checked) {
-    settingsStore.setThemeMode('schedule')
-    return
-  }
-  settingsStore.setTheme(settingsStore.theme)
-}
-
-function setLightThemeFrom(value: string) {
-  settingsStore.setThemeSchedule(value, settingsStore.darkThemeFrom)
-}
-
-function setDarkThemeFrom(value: string) {
-  settingsStore.setThemeSchedule(settingsStore.lightThemeFrom, value)
-}
-
 function setAccentColor(color: string) {
   settingsStore.setAccentColor(color)
 }
 
 function setPresetAccent(color: string) {
   setAccentColor(color)
-}
-
-function toggleTopStats(checked: boolean) {
-  settingsStore.setShowTopStats(checked)
 }
 
 function toggleSounds(checked: boolean) {
@@ -710,17 +585,8 @@ function toggleHaptics(checked: boolean) {
   settingsStore.setHapticsEnabled(checked)
 }
 
-function toggleSettingsStats(checked: boolean) {
-  settingsStore.setShowSettingsStats(checked)
-}
-
 function toggleDangerConfirm(checked: boolean) {
   settingsStore.setConfirmDangerActions(checked)
-}
-
-function toggleAnalyticsConsent(checked: boolean) {
-  if (checked) acceptConsent()
-  else declineConsent()
 }
 
 function toggleAutoBackup(checked: boolean) {
