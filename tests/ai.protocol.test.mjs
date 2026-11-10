@@ -151,6 +151,26 @@ test('deleteBoard and deleteMilestone require an id and drop hints', () => {
   assert.deepEqual(headless.actions, [])
 })
 
+test('createReminder requires text and a local datetime', () => {
+  const reply = normalizeReply(
+    JSON.stringify({
+      message: 'Напомню.',
+      question: null,
+      options: [],
+      actions: [
+        { kind: 'createReminder', payload: { text: 'Созвон', at: '2026-11-12T10:00' } },
+        { kind: 'createReminder', payload: { title: 'Без времени' } },
+        { kind: 'createReminder', payload: { text: 'Плохое время', at: 'завтра' } },
+      ],
+      memory: [],
+    }),
+  )
+  assert.ok(reply)
+  assert.deepEqual(reply.actions, [
+    { kind: 'createReminder', payload: { text: 'Созвон', at: '2026-11-12T10:00' } },
+  ])
+})
+
 test('plans may contain 60 actions and archive far steps', () => {
   const actions = Array.from({ length: 60 }, (_, index) => ({
     kind: 'createTask',

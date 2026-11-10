@@ -22,6 +22,13 @@ const TOAST_LIMIT = 4
 const DEDUPE_MS = 5000
 const REMINDER_WEEKDAYS_MASK = 62
 const REMINDER_SUNDAY_MASK = 1
+const REMINDER_TICK_MS = 30_000
+
+type Reminder = {
+  id: string
+  text: string
+  at: number
+}
 
 const reminderRuleSchedule = [
   { kind: 'daily-plan', atTime: '09:00' },
@@ -87,6 +94,7 @@ export const useNotificationsStore = defineStore(
     const toasts = ref<ToastNotification[]>([])
     const inbox = ref<InboxNotification[]>([])
     const feed = ref<InboxNotification[]>([])
+    const reminders = ref<Reminder[]>([])
     const feedLoading = ref(false)
     const feedLoaded = ref(false)
     const serverUnread = ref(0)
@@ -95,6 +103,7 @@ export const useNotificationsStore = defineStore(
     const toastTimers = new Map<string, number>()
     let lastDedupeKey = ''
     let lastDedupeAt = 0
+    let reminderTimer: number | null = null
 
     function isCloudMode() {
       const auth = useAuthStore()
@@ -360,6 +369,57 @@ export const useNotificationsStore = defineStore(
       }
     }
 
+    function scheduleReminder(input: { text: string; at: number }) {
+      const text = input.text.trim().slice(0, 160)
+      if (!text || !Number.isFinite(input.at)) return null
+      const reminder: Reminder = {
+        id: createId(),
+        text,
+        at: Math.round(input.at),
+      }
+      reminders.value = [...reminders.value, reminder].sort((a, b) => a.at - b.at)
+      return reminder
+    }
+
+    function cancelReminder(id: string) {
+      reminders.value = reminders.value.filter((item) => item.id !== id)
+    }
+
+    function fireDueReminders() {
+      if (!import.meta.client) return 0
+      const now = Date.now()
+      const due = reminders.value.filter((item) => item.at <= now)
+      if (!due.length) return 0
+      reminders.value = reminders.value.filter((item) => item.at > now)
+      for (const reminder of due) {
+        const late = now - reminder.at > 60_000
+        push({
+          type: 'info',
+          category: 'system',
+          title: late ? 'Пропущенное напоминание' : 'Напоминание',
+          message: reminder.text,
+          important: true,
+          toast: true,
+        })
+      }
+      return due.length
+    }
+
+    function startReminderTicker() {
+      if (!import.meta.client || reminderTimer !== null) return
+      fireDueReminders()
+      reminderTimer = window.setInterval(() => {
+        fireDueReminders()
+      }, REMINDER_TICK_MS)
+    }
+
+    function stopReminderTicker() {
+      if (reminderTimer !== null) {
+        window.clearInterval(reminderTimer)
+        reminderTimer = null
+      }
+    }
+
     function applyUnreadSignal(value: number) {
       const unread = Math.trunc(Number(value))
       if (!Number.isFinite(unread) || unread < 0) return
@@ -457,6 +517,7 @@ export const useNotificationsStore = defineStore(
       toasts,
       inbox,
       feed,
+      reminders,
       feedLoading,
       feedLoaded,
       history,
@@ -473,6 +534,11 @@ export const useNotificationsStore = defineStore(
       refreshInbox,
       seedReminderRules,
       muteReminderRules,
+      scheduleReminder,
+      cancelReminder,
+      fireDueReminders,
+      startReminderTicker,
+      stopReminderTicker,
       rulesSeededFor,
       markRead,
       markAllRead,
@@ -487,10 +553,24 @@ export const useNotificationsStore = defineStore(
       ? {
           key: 'carbon-notifications',
           storage: accessAwareStorage,
-          pick: ['inbox', 'rulesSeededFor'],
+          pick: ['inbox', 'rulesSeededFor', 'reminders'],
           afterHydrate: (ctx) => {
             const state = ctx.store as ReturnType<typeof useNotificationsStore>
             if (typeof state.rulesSeededFor !== 'string') state.rulesSeededFor = ''
+            state.reminders = (Array.isArray(state.reminders) ? state.reminders : [])
+              .filter(
+                (item) =>
+                  item &&
+                  typeof item.text === 'string' &&
+                  item.text.trim() !== '' &&
+                  Number.isFinite(item.at),
+              )
+              .map((item) => ({
+                id: typeof item.id === 'string' && item.id ? item.id : createId(),
+                text: item.text.trim().slice(0, 160),
+                at: Math.round(item.at),
+              }))
+              .sort((a, b) => a.at - b.at)
             state.inbox = state.inbox
               .map((item) => ({
                 ...item,
@@ -503,6 +583,7 @@ export const useNotificationsStore = defineStore(
                 actionLabel: item.actionLabel || undefined,
               }))
               .filter((item) => item.important)
+            state.startReminderTicker()
           },
         }
       : undefined,

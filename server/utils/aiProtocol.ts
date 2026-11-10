@@ -6,6 +6,7 @@ export const TIMI_ACTION_KINDS = [
   'createBranch',
   'createMilestone',
   'createReward',
+  'createReminder',
   'updateTask',
   'updateBoard',
   'updateMilestone',
@@ -162,6 +163,14 @@ function normalizeAction(raw: unknown): TimiAction | null {
       clean.title = title
       const branch = str(payload.branch, 160)
       if (branch) clean.branch = branch
+      break
+    }
+    case 'createReminder': {
+      const text = str(payload.text, 160) || title
+      const at = str(payload.at, 40)
+      if (!text || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(at)) return null
+      clean.text = text
+      clean.at = at.slice(0, 16)
       break
     }
     case 'createReward': {

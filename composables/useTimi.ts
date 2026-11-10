@@ -2,6 +2,7 @@ import { computed, ref } from 'vue'
 import { useTasksStore } from '~/stores/tasks.store'
 import { useBranchesStore } from '~/stores/branches.store'
 import { useRewardsStore } from '~/stores/rewards.store'
+import { useNotificationsStore } from '~/stores/notifications.store'
 import { useAuthStore } from '~/stores/auth.store'
 import { getLocalDateKey } from '~/utils/analyticsMath'
 import { resetFocusStats } from '~/utils/focusTimer'
@@ -186,6 +187,15 @@ function buildSnapshot() {
   const today = getLocalDateKey(new Date())
   const open = tasks.tasks.filter((task) => !task.done)
   const activeBoard = branches.boards.find((board) => board.id === branches.activeBoardId)
+  const now = new Date()
+  const pad = (value: number) => String(value).padStart(2, '0')
+  const nowLocal = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`
+  let timezone: string | null = null
+  try {
+    timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || null
+  } catch {
+    timezone = null
+  }
 
   return {
     activeBoard: activeBoard ? { id: activeBoard.id, name: activeBoard.name } : null,
@@ -193,6 +203,8 @@ function buildSnapshot() {
       id: branch.id,
       name: branch.displayName,
     })),
+    nowLocal,
+    timezone,
     boards: (branches.boards || []).slice(0, 8).map((board) => ({
       id: board.id,
       name: board.name,
@@ -540,6 +552,36 @@ function applyActions(actions: TimiAction[] | undefined): TimiActionReport[] {
           : undefined
         branches.addMilestone(branch?.id ?? null, title)
         applied.push({ kind: 'add', text: `Добавил этап «${title}»` })
+        break
+      }
+      case 'createReminder': {
+        const text = str(payload.text)
+        const at = str(payload.at)
+        if (!text || !at) break
+        const due = new Date(at)
+        if (Number.isNaN(due.getTime())) {
+          applied.push({ kind: 'warn', text: 'Не понял время напоминания — назовите дату и час' })
+          break
+        }
+        if (due.getTime() <= Date.now()) {
+          applied.push({ kind: 'warn', text: 'Это время уже прошло — назовите будущее' })
+          break
+        }
+        const reminder = useNotificationsStore().scheduleReminder({
+          text,
+          at: due.getTime(),
+        })
+        if (!reminder) {
+          applied.push({ kind: 'warn', text: 'Не получилось поставить напоминание' })
+          break
+        }
+        const when = new Intl.DateTimeFormat('ru-RU', {
+          day: 'numeric',
+          month: 'long',
+          hour: '2-digit',
+          minute: '2-digit',
+        }).format(due)
+        applied.push({ kind: 'add', text: `Напомню ${when}: «${text}»` })
         break
       }
       case 'createReward': {

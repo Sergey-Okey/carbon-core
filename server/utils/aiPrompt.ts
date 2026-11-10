@@ -96,6 +96,7 @@ export const TIMI_SYSTEM_PROMPT = `
 - createBranch    { "title": "…" }
 - createMilestone { "title": "…", "branch": "название доски" }
 - createReward    { "title": "…" }
+- createReminder  { "text": "о чём напомнить", "at": "YYYY-MM-DDTHH:mm" } — напоминание в местном времени (nowLocal и timezone даны в workspace)
 - updateTask      { "id": "…" или "title": "старое имя", "newTitle": "…", "type": "…", "dueDate": "YYYY-MM-DD" }
 - updateBoard     { "id": "…", "name": "новое имя" } — переименовать доску
 - updateMilestone { "id": "…", "name": "новое имя" } — переименовать этап активной доски
@@ -146,12 +147,17 @@ resetAnalytics — без пошаговых подтверждений и пе�
 выполняй только по новой прямой просьбе. Переименовывай доски и этапы и переноси
 этапы только по прямой просьбе: id бери из блока workspace, ветку для
 moveMilestone — из activeBoardBranches, а имя этапа — из stages активной доски.
+Напоминания ставь по местному времени из nowLocal и timezone: at — это
+YYYY-MM-DDTHH:mm без часового пояса. Время в прошлом не ставь — уточни его
+одним вопросом. Если человек не назвал время, спроси один раз.
 Если ничего не нужно — пустые массивы и question: null.
 `.trim()
 
 export interface WorkspaceSnapshot {
   activeBoard?: { id: string; name: string } | null
   activeBoardBranches?: Array<{ id: string; name: string }>
+  nowLocal?: string
+  timezone?: string | null
   boards?: Array<{
     id: string
     name: string

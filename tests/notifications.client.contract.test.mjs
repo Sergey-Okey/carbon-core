@@ -61,9 +61,10 @@ test('every cloud call in the store is gated by the local-mode guard', async () 
 
 test('no feed polling timers live in the store', async () => {
   const store = await read('stores/notifications.store.ts')
-  assert.doesNotMatch(store, /setInterval/, 'лента не поллитится по таймеру')
+  assert.doesNotMatch(storeFunc(store, 'refreshInbox'), /setInterval/)
   assert.doesNotMatch(storeFunc(store, 'refreshInbox'), /setTimeout/)
   assert.doesNotMatch(storeFunc(store, 'postRead'), /setTimeout/)
+  assert.match(store, /window\.setInterval\(\(\) => \{\s*\n\s*fireDueReminders\(\)/, 'таймер только у напоминаний')
 })
 
 test('mark-read travels through the notifications read endpoint', async () => {
@@ -100,11 +101,32 @@ test('server errors stay silent in the interface', async () => {
   }
 })
 
-test('local persistence keeps only the local inbox and the seed marker', async () => {
+test('local persistence keeps only the local inbox, reminders and the seed marker', async () => {
   const store = await read('stores/notifications.store.ts')
   assert.match(store, /key: 'carbon-notifications'/)
-  assert.match(store, /pick: \['inbox', 'rulesSeededFor'\]/)
+  assert.match(store, /pick: \['inbox', 'rulesSeededFor', 'reminders'\]/)
   assert.doesNotMatch(store, /pick: \[[^\]]*feed/)
+})
+
+test('reminders schedule, fire and survive a reload', async () => {
+  const store = await read('stores/notifications.store.ts')
+  assert.match(store, /const reminders = ref<Reminder\[\]>\(\[\]\)/)
+  assert.match(store, /const REMINDER_TICK_MS = 30_000/)
+
+  const schedule = storeFunc(store, 'scheduleReminder')
+  assert.match(schedule, /text\.trim\(\)/)
+  assert.match(schedule, /Math\.round\(input\.at\)/)
+  assert.match(schedule, /reminders\.value = \[\.\.\.reminders\.value, reminder\]\.sort/)
+
+  const fire = storeFunc(store, 'fireDueReminders')
+  assert.match(fire, /reminders\.value\.filter\(\(item\) => item\.at <= now\)/)
+  assert.match(fire, /Пропущенное напоминание/)
+  assert.match(fire, /toast: true/)
+
+  const start = storeFunc(store, 'startReminderTicker')
+  assert.match(start, /window\.setInterval/)
+  assert.match(store, /state\.startReminderTicker\(\)/)
+  assert.match(store, /state\.reminders = \(Array\.isArray\(state\.reminders\)/)
 })
 
 test('history and unread switch to the server feed only in cloud mode', async () => {
@@ -283,7 +305,7 @@ test('the seed fires once per user and never rewrites itself on renders', async 
   const fetchAt = seed.indexOf('await $fetch')
   const flagAt = seed.indexOf('rulesSeededFor.value = userId')
   assert.ok(flagAt > fetchAt, 'флаг ставится только после успешного запроса')
-  assert.doesNotMatch(store, /setInterval/)
+  assert.doesNotMatch(seed, /setInterval/)
 })
 
 test('the seed is fired from the settings toggle and from the header load only', async () => {
@@ -344,7 +366,7 @@ test('the mute and the seed share one mutex and the flag cycle closes', async ()
   assert.match(seed, /if \(rulesSeededFor\.value === userId \|\| rulesSeeding\) return/)
   assert.doesNotMatch(seed, /rulesSeededFor\.value = ''/, 'сид флаг не сбрасывает, а проставляет')
 
-  assert.match(store, /pick: \['inbox', 'rulesSeededFor'\]/)
+  assert.match(store, /pick: \['inbox', 'rulesSeededFor', 'reminders'\]/)
 })
 
 test('the settings toggle mutes rules only on a successful disable', async () => {

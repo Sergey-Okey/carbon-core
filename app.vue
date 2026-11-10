@@ -349,6 +349,7 @@ function notifyWorkspaceCollapse(
 onMounted(async () => {
   await settingsStore.ready;
   await authStore.init();
+  useNotificationsStore().startReminderTicker();
 
   const standalone =
     window.matchMedia('(display-mode: standalone)').matches ||

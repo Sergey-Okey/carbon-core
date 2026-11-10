@@ -20,6 +20,7 @@ test('deleteTasks, resetAnalytics and delete actions join the protocol kinds', (
   assert.ok(TIMI_ACTION_KINDS.includes('updateBoard'))
   assert.ok(TIMI_ACTION_KINDS.includes('updateMilestone'))
   assert.ok(TIMI_ACTION_KINDS.includes('moveMilestone'))
+  assert.ok(TIMI_ACTION_KINDS.includes('createReminder'))
 })
 
 test('board and stage rename/move keep only their contract fields', () => {
@@ -168,6 +169,8 @@ test('prompt lists the bulk actions and drops the one-delete rule', () => {
   assert.match(TIMI_SYSTEM_PROMPT, /updateBoard\s+\{ "id"/)
   assert.match(TIMI_SYSTEM_PROMPT, /updateMilestone\s+\{ "id"/)
   assert.match(TIMI_SYSTEM_PROMPT, /moveMilestone\s+\{ "id"/)
+  assert.match(TIMI_SYSTEM_PROMPT, /createReminder\s+\{ "text"/)
+  assert.match(TIMI_SYSTEM_PROMPT, /nowLocal/)
   assert.match(TIMI_SYSTEM_PROMPT, /activeBoardBranches/)
   assert.match(TIMI_SYSTEM_PROMPT, /Доски и этапы удаляй только по прямой просьбе/)
   assert.match(TIMI_SYSTEM_PROMPT, /последнюю доску не удаляй/)
@@ -274,6 +277,16 @@ test('rename and move handlers stay on the active board and borrow ids', () => {
   assert.match(timiSource, /case 'moveMilestone':/)
   assert.match(timiSource, /branches\.moveMilestoneToBranch\(id, target\.id\)/)
   assert.match(timiSource, /Не нашёл ветку/)
+})
+
+test('reminder action rejects the past and schedules through notifications', () => {
+  assert.match(timiSource, /case 'createReminder':/)
+  assert.match(timiSource, /useNotificationsStore\(\)\.scheduleReminder/)
+  assert.match(timiSource, /due\.getTime\(\) <= Date\.now\(\)/)
+  assert.match(timiSource, /Это время уже прошло — назовите будущее/)
+  assert.match(timiSource, /Напомню \$\{when\}/)
+  assert.match(timiSource, /nowLocal,/)
+  assert.match(timiSource, /timezone,/)
 })
 
 test('deleteBoard and deleteMilestone handlers are guarded by id and ownership', () => {
