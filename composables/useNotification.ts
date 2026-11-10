@@ -106,6 +106,8 @@ export function useNotification() {
     historyLoading: feedLoading,
     historyLoaded: feedLoaded,
     refreshHistory: store.refreshInbox,
+    seedReminderRules: store.seedReminderRules,
+    muteReminderRules: store.muteReminderRules,
     isCloudMode: store.isCloudMode,
     applyUnreadSignal: store.applyUnreadSignal,
     addNotification,

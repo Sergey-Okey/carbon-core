@@ -453,7 +453,7 @@ const tagsStore = useTagsStore()
 const tasksStore = useTasksStore()
 const branchesStore = useBranchesStore()
 const { confirm } = useConfirm()
-const { success, warning, error: notifyError } = useNotification()
+const { success, warning, error: notifyError, seedReminderRules, muteReminderRules } = useNotification()
 const router = useRouter()
 const entered = ref(false)
 const backupBusy = ref(false)
@@ -575,13 +575,18 @@ async function toggleNotifications(checked: boolean) {
   const previousEnabled = settingsStore.notificationsEnabled
   try {
     settingsStore.setNotificationsEnabled(checked)
-    if (!pushChannel?.supported || !cloudMode.value) return
+    if (!pushChannel?.supported || !cloudMode.value) {
+      if (checked && cloudMode.value) void seedReminderRules()
+      if (!checked && cloudMode.value) void muteReminderRules()
+      return
+    }
 
     if (checked) {
       const result = await pushChannel.enable()
       if (result.ok) {
         pushActive.value = true
         success('Push-уведомления включены')
+        void seedReminderRules()
         return
       }
       settingsStore.setNotificationsEnabled(false)
@@ -598,6 +603,7 @@ async function toggleNotifications(checked: boolean) {
       return
     }
     pushActive.value = false
+    void muteReminderRules()
   } finally {
     pushBusy.value = false
   }

@@ -4,6 +4,7 @@ import { accessAwareStorage } from '~/utils/accessStorage'
 import { browserLog } from '~/utils/browserLog'
 import { getBackendFetchOptions } from '~/utils/backend'
 import { useAuthStore } from '~/stores/auth.store'
+import { useAccessStore } from '~/stores/access.store'
 import { useSettingsStore } from '~/stores/settings.store'
 import type {
   InboxActionKind,
@@ -19,6 +20,23 @@ import type {
 const INBOX_LIMIT = 50
 const TOAST_LIMIT = 4
 const DEDUPE_MS = 5000
+const REMINDER_WEEKDAYS_MASK = 62
+const REMINDER_SUNDAY_MASK = 1
+
+const reminderRuleSchedule = [
+  { kind: 'daily-plan', atTime: '09:00' },
+  { kind: 'habit-check', atTime: '20:00' },
+  { kind: 'focus-checkin', atTime: '14:00', weekdayMask: REMINDER_WEEKDAYS_MASK },
+  { kind: 'weekly-review', atTime: '18:00', weekdayMask: REMINDER_SUNDAY_MASK },
+]
+
+function resolvedTimezone(): string | null {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || null
+  } catch {
+    return null
+  }
+}
 
 const FEED_ACTION_KINDS: InboxActionKind[] = ['accept-friend', 'open-board']
 
@@ -72,6 +90,8 @@ export const useNotificationsStore = defineStore(
     const feedLoading = ref(false)
     const feedLoaded = ref(false)
     const serverUnread = ref(0)
+    const rulesSeededFor = ref('')
+    let rulesSeeding = false
     const toastTimers = new Map<string, number>()
     let lastDedupeKey = ''
     let lastDedupeAt = 0
@@ -280,6 +300,66 @@ export const useNotificationsStore = defineStore(
       }
     }
 
+    async function seedReminderRules() {
+      if (!isCloudMode()) return
+      if (!isEnabled()) return
+      if (useAccessStore().isDemo) return
+      const auth = useAuthStore()
+      const userId = auth.currentUser?.id
+      if (!userId) return
+      if (rulesSeededFor.value === userId || rulesSeeding) return
+      rulesSeeding = true
+      try {
+        await $fetch('/api/notifications/rules', {
+          method: 'PUT',
+          body: {
+            rules: reminderRuleSchedule.map((rule) => ({
+              ...rule,
+              timezone: resolvedTimezone(),
+            })),
+          },
+          ...getBackendFetchOptions(),
+        })
+        rulesSeededFor.value = userId
+      } catch (error) {
+        browserLog.warn('notifications', 'Не удалось сохранить правила напоминаний', {
+          message: error instanceof Error ? error.message : String(error),
+        })
+      } finally {
+        rulesSeeding = false
+      }
+    }
+
+    async function muteReminderRules() {
+      if (!isCloudMode()) return
+      if (useAccessStore().isDemo) return
+      const auth = useAuthStore()
+      const userId = auth.currentUser?.id
+      if (!userId) return
+      if (rulesSeeding) return
+      rulesSeeding = true
+      try {
+        await $fetch('/api/notifications/rules', {
+          method: 'PUT',
+          body: {
+            rules: reminderRuleSchedule.map((rule) => ({
+              ...rule,
+              enabled: false,
+              timezone: resolvedTimezone(),
+            })),
+          },
+          ...getBackendFetchOptions(),
+        })
+        rulesSeededFor.value = ''
+      } catch (error) {
+        browserLog.warn('notifications', 'Не удалось заглушить правила напоминаний', {
+          message: error instanceof Error ? error.message : String(error),
+        })
+      } finally {
+        rulesSeeding = false
+      }
+    }
+
     function applyUnreadSignal(value: number) {
       const unread = Math.trunc(Number(value))
       if (!Number.isFinite(unread) || unread < 0) return
@@ -391,6 +471,9 @@ export const useNotificationsStore = defineStore(
       error,
       removeToast,
       refreshInbox,
+      seedReminderRules,
+      muteReminderRules,
+      rulesSeededFor,
       markRead,
       markAllRead,
       removeInboxItem,
@@ -404,9 +487,10 @@ export const useNotificationsStore = defineStore(
       ? {
           key: 'carbon-notifications',
           storage: accessAwareStorage,
-          pick: ['inbox'],
+          pick: ['inbox', 'rulesSeededFor'],
           afterHydrate: (ctx) => {
             const state = ctx.store as ReturnType<typeof useNotificationsStore>
+            if (typeof state.rulesSeededFor !== 'string') state.rulesSeededFor = ''
             state.inbox = state.inbox
               .map((item) => ({
                 ...item,

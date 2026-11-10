@@ -43,13 +43,16 @@ function runAction(notif: ToastNotification) {
   flex-direction: column;
   gap: var(--space-2);
   pointer-events: none;
-  inset-block-start: calc(env(safe-area-inset-top, 0px) + 72px);
+  inset-block-end: calc(
+    max(var(--board-dock-end), var(--consent-clearance, 0px)) + var(--space-2)
+  );
   inset-inline-end: max(var(--space-4), env(safe-area-inset-right, 0px));
   align-items: flex-end;
   inline-size: min(360px, calc(100dvw - var(--space-8)));
 
   @include mobile {
     inset-block-start: calc(env(safe-area-inset-top, 0px) + 66px);
+    inset-block-end: auto;
     inset-inline: 0;
     align-items: stretch;
     inline-size: auto;

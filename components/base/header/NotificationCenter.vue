@@ -212,6 +212,7 @@ const {
   removeHistoryItem,
   clearNotificationHistory: clearInbox,
   refreshHistory,
+  seedReminderRules,
   markAllRead,
   markRead,
   isCloudMode,
@@ -434,6 +435,7 @@ onMounted(() => {
   document.addEventListener('keydown', handleKeydown)
   startPushSignal()
   if (isCloudMode()) void refreshHistory()
+  void seedReminderRules()
 })
 
 onBeforeUnmount(() => {

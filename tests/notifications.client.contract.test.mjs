@@ -21,6 +21,18 @@ const panelFunc = (src, name) => {
   return match[0]
 }
 
+const bannerFunc = (src, name) => {
+  const match = src.match(new RegExp(`function ${name}\\([\\s\\S]*?\\n\\}`))
+  assert.ok(match, `в баннере нет функции ${name}`)
+  return match[0]
+}
+
+const indexOfOrFailish = (haystack, needle) => {
+  const index = haystack.indexOf(needle)
+  assert.notEqual(index, -1, `нет «${needle}»`)
+  return index
+}
+
 test('cloud mode is resolved through the existing auth store mechanism', async () => {
   const store = await read('stores/notifications.store.ts')
   assert.match(store, /from '~\/stores\/auth\.store'/)
@@ -33,14 +45,14 @@ test('cloud mode is resolved through the existing auth store mechanism', async (
 test('every cloud call in the store is gated by the local-mode guard', async () => {
   const store = await read('stores/notifications.store.ts')
   const fetchSites = store.match(/\$fetch\(/g) || []
-  assert.ok(fetchSites.length >= 3, 'ожидается запрос к ленте, отметке и удалению')
+  assert.ok(fetchSites.length >= 5, 'ожидается запрос к ленте, отметке, удалению, сиду и глушению правил')
 
-  for (const name of ['refreshInbox', 'postRead', 'deleteFeedItem', 'deleteFeedAll']) {
+  for (const name of ['refreshInbox', 'postRead', 'deleteFeedItem', 'deleteFeedAll', 'seedReminderRules', 'muteReminderRules']) {
     const body = storeFunc(store, name)
     assert.match(body, /if \(!isCloudMode\(\)\) return/, `${name} без защиты локального режима`)
   }
 
-  const fetchBodies = ['refreshInbox', 'postRead', 'deleteFeedItem', 'deleteFeedAll']
+  const fetchBodies = ['refreshInbox', 'postRead', 'deleteFeedItem', 'deleteFeedAll', 'seedReminderRules', 'muteReminderRules']
     .map((name) => storeFunc(store, name))
     .join('\n')
   const fetchCount = (fetchBodies.match(/\$fetch\(/g) || []).length
@@ -81,17 +93,17 @@ test('removal and clearing hit the delete endpoint', async () => {
 
 test('server errors stay silent in the interface', async () => {
   const store = await read('stores/notifications.store.ts')
-  for (const name of ['refreshInbox', 'postRead', 'deleteFeedItem', 'deleteFeedAll']) {
+  for (const name of ['refreshInbox', 'postRead', 'deleteFeedItem', 'deleteFeedAll', 'seedReminderRules', 'muteReminderRules']) {
     const body = storeFunc(store, name)
     assert.match(body, /browserLog\.warn/, `${name} обязан логировать ошибку без throw`)
     assert.doesNotMatch(body, /throw /, `${name} не должен бросать ошибку в UI`)
   }
 })
 
-test('local persistence keeps only the local inbox', async () => {
+test('local persistence keeps only the local inbox and the seed marker', async () => {
   const store = await read('stores/notifications.store.ts')
   assert.match(store, /key: 'carbon-notifications'/)
-  assert.match(store, /pick: \['inbox'\]/)
+  assert.match(store, /pick: \['inbox', 'rulesSeededFor'\]/)
   assert.doesNotMatch(store, /pick: \[[^\]]*feed/)
 })
 
@@ -239,4 +251,204 @@ test('final push copy from the editor is set verbatim', async () => {
   const panel = await read('components/base/header/NotificationCenter.vue')
   assert.match(panel, /label="Загрузка уведомлений"/)
   assert.match(panel, /description="Пока нет уведомлений"/, 'пустое состояние не менялось')
+})
+
+test('the reminder seed mirrors the owner schedule into the rules endpoint', async () => {
+  const store = await read('stores/notifications.store.ts')
+  const schedule = store.match(/const reminderRuleSchedule = \[[\s\S]*?\n\]/)
+  assert.ok(schedule, 'нет расписания правил напоминаний')
+  assert.match(schedule[0], /'daily-plan', atTime: '09:00'/)
+  assert.match(schedule[0], /'habit-check', atTime: '20:00'/)
+  assert.match(schedule[0], /'focus-checkin', atTime: '14:00', weekdayMask: REMINDER_WEEKDAYS_MASK/)
+  assert.match(schedule[0], /'weekly-review', atTime: '18:00', weekdayMask: REMINDER_SUNDAY_MASK/)
+  assert.match(store, /const REMINDER_WEEKDAYS_MASK = 62/)
+  assert.match(store, /const REMINDER_SUNDAY_MASK = 1/)
+
+  const seed = storeFunc(store, 'seedReminderRules')
+  assert.match(seed, /\$fetch\('\/api\/notifications\/rules'/)
+  assert.match(seed, /method: 'PUT'/)
+  assert.match(seed, /getBackendFetchOptions\(\)/)
+  assert.match(seed, /if \(!isEnabled\(\)\) return/, 'при выключенных уведомлениях правил создавать нельзя')
+  assert.match(seed, /useAccessStore\(\)\.isDemo/, 'демо-режим не дёргает правила')
+  assert.match(seed, /reminderRuleSchedule\.map/)
+  assert.match(store, /Intl\.DateTimeFormat\(\)\.resolvedOptions\(\)\.timeZone/)
+})
+
+test('the seed fires once per user and never rewrites itself on renders', async () => {
+  const store = await read('stores/notifications.store.ts')
+  const seed = storeFunc(store, 'seedReminderRules')
+  assert.match(seed, /if \(rulesSeededFor\.value === userId \|\| rulesSeeding\) return/)
+  assert.match(seed, /rulesSeeding = true/)
+  assert.match(seed, /rulesSeeding = false/)
+  const fetchAt = seed.indexOf('await $fetch')
+  const flagAt = seed.indexOf('rulesSeededFor.value = userId')
+  assert.ok(flagAt > fetchAt, 'флаг ставится только после успешного запроса')
+  assert.doesNotMatch(store, /setInterval/)
+})
+
+test('the seed is fired from the settings toggle and from the header load only', async () => {
+  const settings = await read('components/settings/SettingsPanel.vue')
+  const toggle = panelFunc(settings, 'toggleNotifications')
+  assert.match(
+    toggle,
+    /if \(checked && cloudMode\.value\) void seedReminderRules\(\)/,
+    'включённому облачному тумблеру сидим правила',
+  )
+  assert.match(
+    toggle,
+    /success\('Push-уведомления включены'\)\s*\n\s*void seedReminderRules\(\)/,
+    'успешная подписка на push сидит правила',
+  )
+  const disableTail = toggle.slice(toggle.indexOf('pushChannel.disable()'))
+  assert.doesNotMatch(disableTail, /seedReminderRules/, 'на выключении правила не шлём')
+
+  const panel = await read('components/base/header/NotificationCenter.vue')
+  const mounted = panel.match(/onMounted\(\(\) => \{[\s\S]*?\n\}\)/)
+  assert.ok(mounted, 'нет onMounted в панели')
+  assert.match(mounted[0], /void seedReminderRules\(\)/, 'загрузка приложения дописывает правила')
+
+  const composable = await read('composables/useNotification.ts')
+  assert.match(composable, /seedReminderRules: store\.seedReminderRules/)
+})
+
+test('the mute mirrors the seed schedule with enabled off and clears the seed marker', async () => {
+  const store = await read('stores/notifications.store.ts')
+  const mute = storeFunc(store, 'muteReminderRules')
+  assert.match(mute, /\$fetch\('\/api\/notifications\/rules'/)
+  assert.match(mute, /method: 'PUT'/)
+  assert.match(mute, /getBackendFetchOptions\(\)/)
+  assert.match(mute, /useAccessStore\(\)\.isDemo/, 'демо-режим не дёргает правила')
+  assert.doesNotMatch(mute, /if \(!isEnabled\(\)\) return/, 'глушение не зависит от локального тумблера')
+  assert.match(mute, /reminderRuleSchedule\.map/)
+  assert.match(mute, /enabled: false/)
+  assert.match(mute, /browserLog\.warn/, 'ошибка глушения логируется без throw')
+  assert.doesNotMatch(mute, /throw /)
+
+  const seed = storeFunc(store, 'seedReminderRules')
+  assert.equal((seed.match(/enabled:/g) || []).length, 0, 'сид идёт по дефолту сервера — enabled: true')
+})
+
+test('the mute and the seed share one mutex and the flag cycle closes', async () => {
+  const store = await read('stores/notifications.store.ts')
+  const mute = storeFunc(store, 'muteReminderRules')
+  assert.match(mute, /if \(rulesSeeding\) return/)
+  assert.match(mute, /rulesSeeding = true/)
+  assert.match(mute, /rulesSeeding = false/)
+  assert.match(mute, /auth\.currentUser\?\.id/)
+
+  const fetchAt = mute.indexOf('await $fetch')
+  const resetAt = mute.indexOf("rulesSeededFor.value = ''")
+  assert.ok(fetchAt >= 0 && resetAt > fetchAt, 'флаг сида сбрасывается только после успешного запроса')
+
+  const seed = storeFunc(store, 'seedReminderRules')
+  assert.match(seed, /if \(rulesSeededFor\.value === userId \|\| rulesSeeding\) return/)
+  assert.doesNotMatch(seed, /rulesSeededFor\.value = ''/, 'сид флаг не сбрасывает, а проставляет')
+
+  assert.match(store, /pick: \['inbox', 'rulesSeededFor'\]/)
+})
+
+test('the settings toggle mutes rules only on a successful disable', async () => {
+  const settings = await read('components/settings/SettingsPanel.vue')
+  const toggle = panelFunc(settings, 'toggleNotifications')
+
+  const guardBranch = toggle.slice(
+    toggle.indexOf('if (!pushChannel?.supported || !cloudMode.value)'),
+    toggle.indexOf('if (checked) {'),
+  )
+  assert.match(
+    guardBranch,
+    /if \(!checked && cloudMode\.value\) void muteReminderRules\(\)/,
+    'без push-канала в облаке выключение тоже глушит правила',
+  )
+
+  const disableTail = toggle.slice(toggle.indexOf('pushChannel.disable()'))
+  assert.match(
+    disableTail,
+    /pushActive\.value = false\s*\n\s*void muteReminderRules\(\)/,
+    'глушим только после успешной отписки, иначе откатанный тумблер заглушит правила',
+  )
+
+  const enableBody = toggle.slice(0, toggle.indexOf('pushChannel.disable()'))
+  const seedTail = enableBody.slice(enableBody.indexOf('settingsStore.setNotificationsEnabled(false)'))
+  assert.doesNotMatch(seedTail, /muteReminderRules/, 'на откате включения правила не глушим')
+
+  const composable = await read('composables/useNotification.ts')
+  assert.match(composable, /muteReminderRules: store\.muteReminderRules/)
+})
+
+test('the consent panel pins itself after the glass mixin', async () => {
+  const banner = await read('components/base/AnalyticsConsent.vue')
+  const panel = banner.slice(
+    indexOfOrFailish(banner, '.consent__panel {'),
+    indexOfOrFailish(banner, '.consent__copy {'),
+  )
+  assert.ok(
+    panel.indexOf('@include glass;') < panel.indexOf('position: fixed'),
+    'position: fixed обязан идти после @include glass, иначе relative из миксина побеждает',
+  )
+  assert.match(panel, /inset-block-end: var\(--consent-bottom\)/)
+  assert.match(panel, /z-index: calc\(var\(--z-sticky\) \+ 50\)/)
+  const measure = bannerFunc(banner, 'measureReserve')
+  assert.ok(
+    measure.indexOf('publishClearance()') < measure.indexOf("if (props.placement !== 'landing'"),
+    'резерв приземления остаётся, а клиренс публикуется всегда',
+  )
+})
+
+test('the toast stack sits at the bottom and mobile keeps the top under the header', async () => {
+  const toast = await read('components/base/ToastContainer.vue')
+  assert.match(
+    toast,
+    /inset-block-end: calc\(\s*max\(var\(--board-dock-end\), var\(--consent-clearance, 0px\)\) \+ var\(--space-2\)/,
+    'снизу переживаем док и плашку согласия через существующие токены',
+  )
+  assert.doesNotMatch(toast, /inset-block-start: calc\(env\(safe-area-inset-top, 0px\) \+ 72px\)/)
+  const mobileBlock = toast.match(/@include mobile \{[\s\S]*?\n {2}\}/)
+  assert.ok(mobileBlock, 'мобильный блок тостов не найден')
+  assert.match(mobileBlock[0], /inset-block-start: calc\(env\(safe-area-inset-top, 0px\) \+ 66px\)/)
+  assert.match(mobileBlock[0], /inset-block-end: auto/)
+  assert.match(toast, /aria-live="polite"/)
+  assert.match(toast, /z-index: var\(--z-toast\)/)
+})
+
+test('clearance снимает только тот экземпляр, чьё значение стоит в документе', async () => {
+  const banner = await read('components/base/AnalyticsConsent.vue')
+  const clear = bannerFunc(banner, 'clearClearance')
+
+  assert.match(
+    banner,
+    /let publishedClearance: string \| null = null/,
+    'на SPA-переходе новый экземпляр монтируется раньше размонтирования старого, поэтому снимает значение только его владелец',
+  )
+  assert.ok(
+    clear.indexOf('getPropertyValue(clearanceVar) === publishedClearance') <
+      clear.indexOf('removeProperty(clearanceVar)'),
+    'сравнение опубликованного значения стоит до снятия',
+  )
+  assert.doesNotMatch(
+    banner,
+    /documentElement\.style\.removeProperty\(clearanceVar\)/,
+    'безусловного снятия в компоненте не осталось',
+  )
+
+  const publish = bannerFunc(banner, 'publishClearance')
+  assert.ok(publish.includes('publishedClearance = next'), 'публикация закрепляет владение значением')
+
+  const unmount = banner.slice(
+    indexOfOrFailish(banner, 'onBeforeUnmount(() => {'),
+    indexOfOrFailish(banner, 'function accept()'),
+  )
+  assert.match(unmount, /clearClearance\(\)/, 'на unmount клиренс по-прежнему чистится')
+  assert.doesNotMatch(unmount, /removeProperty\(/, 'но только через защищённый clearClearance')
+
+  assert.match(
+    banner,
+    /<Transition name="consent" @after-leave="dropReserve">/,
+    'убранная плашка остаётся владельцем своего значения, поэтому снятие проходит',
+  )
+  assert.ok(bannerFunc(banner, 'dropReserve').includes('clearClearance()'))
+  assert.ok(
+    publish.indexOf('clearClearance()') < publish.indexOf('const bottomGap'),
+    'невидимая плашка снимает клиренс до измерения',
+  )
 })

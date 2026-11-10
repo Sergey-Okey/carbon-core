@@ -73,8 +73,37 @@ const liveMessage = ref('')
 const panelRef = ref<HTMLElement | null>(null)
 const reserve = ref(0)
 let reserveObserver: ResizeObserver | null = null
+const clearanceVar = '--consent-clearance'
+let publishedClearance: string | null = null
+
+function clearClearance() {
+  if (!import.meta.client || publishedClearance === null) return
+  const style = document.documentElement.style
+  if (style.getPropertyValue(clearanceVar) === publishedClearance) {
+    style.removeProperty(clearanceVar)
+  }
+  publishedClearance = null
+}
+
+function publishClearance() {
+  const panel = panelRef.value
+  if (!visible.value || !panel) {
+    clearClearance()
+    return
+  }
+  const bottomGap = Number.parseFloat(getComputedStyle(panel).bottom) || 0
+  const next = `${Math.ceil(panel.offsetHeight + bottomGap)}px`
+  const style = document.documentElement.style
+  if (style.getPropertyValue(clearanceVar) === next) {
+    publishedClearance = next
+    return
+  }
+  style.setProperty(clearanceVar, next)
+  publishedClearance = next
+}
 
 function measureReserve() {
+  publishClearance()
   if (props.placement !== 'landing' || !visible.value) return
   const panel = panelRef.value
   if (!panel) return
@@ -91,6 +120,7 @@ async function notifyLayout() {
 }
 
 function dropReserve() {
+  clearClearance()
   if (reserve.value === 0) return
   reserve.value = 0
   notifyLayout()
@@ -118,6 +148,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  clearClearance()
   reserveObserver?.disconnect()
   reserveObserver = null
   window.removeEventListener('resize', measureReserve)
@@ -148,10 +179,6 @@ function decline() {
 }
 
 .consent__panel {
-  position: fixed;
-  inset-inline: var(--space-3);
-  inset-block-end: var(--consent-bottom);
-  z-index: calc(var(--z-sticky) + 50);
   display: flex;
   align-items: center;
   gap: var(--panel-gap);
@@ -160,6 +187,12 @@ function decline() {
   box-sizing: border-box;
 
   @include glass;
+
+  position: fixed;
+  inset-inline: var(--space-3);
+  inset-block-end: var(--consent-bottom);
+  z-index: calc(var(--z-sticky) + 50);
+
   background: color-mix(in srgb, var(--color-bg) 80%, transparent);
   box-shadow: var(--shadow-sm);
   color: var(--color-text-primary);
