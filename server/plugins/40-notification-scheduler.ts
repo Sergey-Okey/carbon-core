@@ -1,7 +1,9 @@
 import { isDatabaseConfigured } from '../utils/database'
 import { isLocalRuntime } from '../utils/runtimeMode'
 import {
+  listDueReminders,
   listDueRules,
+  markReminderDelivered,
   markRuleFired,
   notifyWithPush,
   sendBudgetedPush,
@@ -63,6 +65,23 @@ async function schedulerPass(now: Date) {
       console.warn('[cof] notification rule failed', rule.id, error)
     } finally {
       await markRuleFired(rule.id).catch(() => false)
+    }
+  }
+  const reminders = await listDueReminders(now)
+  for (const reminder of reminders) {
+    try {
+      await notifyWithPush({
+        userId: reminder.userId,
+        kind: 'personal-reminder',
+        title: 'Напоминание',
+        body: reminder.body,
+        dedupeKey: `reminder:${reminder.id}`,
+        priority: RULE_PRIORITY,
+      })
+    } catch (error) {
+      console.warn('[cof] personal reminder failed', reminder.id, error)
+    } finally {
+      await markReminderDelivered(reminder.id).catch(() => false)
     }
   }
   await drainDigests(now)

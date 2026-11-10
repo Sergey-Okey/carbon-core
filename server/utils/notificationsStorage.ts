@@ -392,6 +392,64 @@ export async function listPushSubscriptions(userId: string): Promise<PushSubscri
   }))
 }
 
+export interface DueReminder {
+  id: string
+  userId: string
+  body: string
+  fireAt: string
+}
+
+export async function createReminder(
+  userId: string,
+  input: { text: string; at: Date },
+): Promise<string | null> {
+  const sql = db()
+  const owner = clampText(userId, 64)
+  const body = clampText(input.text, BODY_MAX)
+  const at = input.at instanceof Date && !Number.isNaN(input.at.getTime())
+    ? input.at
+    : null
+  if (!sql || !owner || !body || !at) return null
+  const rows = (await sql`
+    INSERT INTO cof_reminders (id, user_id, body, fire_at)
+    VALUES (${randomUUID()}, ${owner}, ${body}, ${at})
+    RETURNING id
+  `) as Array<{ id: string }>
+  return rows.length ? String(rows[0].id) : null
+}
+
+export async function listDueReminders(at: Date = new Date()): Promise<DueReminder[]> {
+  const sql = db()
+  if (!sql) return []
+  const now = at instanceof Date && !Number.isNaN(at.getTime()) ? at : new Date()
+  const rows = (await sql`
+    SELECT id, user_id, body, fire_at
+    FROM cof_reminders
+    WHERE delivered_at IS NULL AND fire_at <= ${now}::timestamptz
+    ORDER BY fire_at
+    LIMIT 100
+  `) as Array<Record<string, unknown>>
+  return rows.map((row) => ({
+    id: String(row.id),
+    userId: String(row.user_id),
+    body: String(row.body),
+    fireAt: iso(row.fire_at),
+  }))
+}
+
+export async function markReminderDelivered(id: string): Promise<boolean> {
+  const sql = db()
+  const target = clampText(id, 64)
+  if (!sql || !target) return false
+  const rows = (await sql`
+    UPDATE cof_reminders
+    SET delivered_at = NOW()
+    WHERE id = ${target} AND delivered_at IS NULL
+    RETURNING id
+  `) as Array<{ id: string }>
+  return rows.length > 0
+}
+
 export async function upsertNotificationRules(
   userId: string,
   rules: NotificationRuleInput[],

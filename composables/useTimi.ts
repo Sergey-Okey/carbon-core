@@ -5,6 +5,7 @@ import { useRewardsStore } from '~/stores/rewards.store'
 import { useNotificationsStore } from '~/stores/notifications.store'
 import { useAuthStore } from '~/stores/auth.store'
 import { getLocalDateKey } from '~/utils/analyticsMath'
+import { getBackendFetchOptions } from '~/utils/backend'
 import { resetFocusStats } from '~/utils/focusTimer'
 import { pluralRu } from '~/utils/pluralRu'
 import { isArchivedTask } from '~/utils/taskArchive'
@@ -251,7 +252,7 @@ function str(value: unknown): string {
 
 const BULK_DELETABLE_TYPES: TaskType[] = ['TASK_DAY', 'TASK_WEEK', 'TASK_MONTH', 'TASK_YEAR', 'HABIT']
 
-function applyActions(actions: TimiAction[] | undefined): TimiActionReport[] {
+async function applyActions(actions: TimiAction[] | undefined): Promise<TimiActionReport[]> {
   lastBulkDeleted.value = []
   lastDeletedBoard.value = null
   lastDeletedMilestone.value = null
@@ -567,10 +568,21 @@ function applyActions(actions: TimiAction[] | undefined): TimiActionReport[] {
           applied.push({ kind: 'warn', text: 'Это время уже прошло — назовите будущее' })
           break
         }
-        const reminder = useNotificationsStore().scheduleReminder({
-          text,
-          at: due.getTime(),
-        })
+        const reminder = await (async () => {
+          const notifications = useNotificationsStore()
+          if (notifications.isCloudMode()) {
+            try {
+              await $fetch('/api/reminders', {
+                method: 'POST',
+                body: { text, at: due.toISOString() },
+                ...getBackendFetchOptions(),
+              })
+              return { remote: true }
+            } catch {}
+          }
+          const local = notifications.scheduleReminder({ text, at: due.getTime() })
+          return local ? { remote: false } : null
+        })()
         if (!reminder) {
           applied.push({ kind: 'warn', text: 'Не получилось поставить напоминание' })
           break
@@ -732,7 +744,7 @@ export function useTimi() {
         return
       }
       if (response.persisted && response.chatId) target.serverId = response.chatId
-      const applied = applyActions(response.reply?.actions)
+      const applied = await applyActions(response.reply?.actions)
       appliedActions.value = applied
       const messageId = `timi-${nextId++}`
       target.messages = [

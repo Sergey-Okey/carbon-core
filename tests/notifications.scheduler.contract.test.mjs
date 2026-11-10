@@ -47,6 +47,14 @@ test('scheduler stays inert in local runtime or without database', async () => {
     'сбой прохода не должен ронять процесс')
 })
 
+test('due personal reminders go through the helper and are marked delivered', async () => {
+  const src = await scheduler()
+  assert.match(src, /listDueReminders\(now\)/)
+  assert.match(src, /kind: 'personal-reminder'/)
+  assert.match(src, /dedupeKey: `reminder:\$\{reminder\.id\}`/)
+  assert.match(src, /finally\s*\{[\s\S]*?markReminderDelivered\(reminder\.id\)/)
+})
+
 test('due rules come from storage with weekday mask and timezone', async () => {
   const src = await scheduler()
   assert.match(src, /listDueRules\(now\)/)

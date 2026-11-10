@@ -188,7 +188,7 @@ test('action report rows are structured records, not bare strings', () => {
   assert.match(timiSource, /export interface TimiActionReport \{/)
   assert.match(timiSource, /kind: 'add' \| 'archive' \| 'remove' \| 'complete' \| 'update' \| 'warn'/)
   assert.match(timiSource, /const appliedActions = ref<TimiActionReport\[\]>\(\[\]\)/)
-  assert.match(timiSource, /function applyActions\(actions: TimiAction\[\] \| undefined\): TimiActionReport\[\]/)
+  assert.match(timiSource, /async function applyActions\(actions: TimiAction\[\] \| undefined\): Promise<TimiActionReport\[\]>/)
   assert.match(timiSource, /actions\?: TimiActionReport\[\]/)
 })
 
@@ -281,7 +281,9 @@ test('rename and move handlers stay on the active board and borrow ids', () => {
 
 test('reminder action rejects the past and schedules through notifications', () => {
   assert.match(timiSource, /case 'createReminder':/)
-  assert.match(timiSource, /useNotificationsStore\(\)\.scheduleReminder/)
+  assert.match(timiSource, /notifications\.scheduleReminder/)
+  assert.match(timiSource, /isCloudMode\(\)/)
+  assert.match(timiSource, /\$fetch\('\/api\/reminders'/)
   assert.match(timiSource, /due\.getTime\(\) <= Date\.now\(\)/)
   assert.match(timiSource, /Это время уже прошло — назовите будущее/)
   assert.match(timiSource, /Напомню \$\{when\}/)

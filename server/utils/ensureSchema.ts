@@ -197,6 +197,26 @@ export async function ensureAllSchemas() {
     `
 
     await sql`
+      CREATE TABLE IF NOT EXISTS cof_reminders (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        body TEXT NOT NULL,
+        fire_at TIMESTAMPTZ NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        delivered_at TIMESTAMPTZ
+      )
+    `
+    await sql`
+      CREATE INDEX IF NOT EXISTS cof_reminders_due_idx
+      ON cof_reminders (fire_at)
+      WHERE delivered_at IS NULL
+    `
+    await sql`
+      CREATE INDEX IF NOT EXISTS cof_reminders_user_idx
+      ON cof_reminders (user_id, created_at DESC)
+    `
+
+    await sql`
       DO $$
       BEGIN
         IF EXISTS (
