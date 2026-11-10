@@ -100,7 +100,6 @@
           v-if="canUndoBulk && index === visibleActions.length - 1"
           type="button"
           class="timi-panel__undo"
-          aria-label="Вернуть удаление"
           @click.stop="restoreLastBulk"
         >
           <Undo2 :size="14" class="timi-panel__undo-icon" aria-hidden="true" />
