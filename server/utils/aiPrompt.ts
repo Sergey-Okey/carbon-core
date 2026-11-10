@@ -97,6 +97,9 @@ export const TIMI_SYSTEM_PROMPT = `
 - createMilestone { "title": "…", "branch": "название доски" }
 - createReward    { "title": "…" }
 - updateTask      { "id": "…" или "title": "старое имя", "newTitle": "…", "type": "…", "dueDate": "YYYY-MM-DD" }
+- updateBoard     { "id": "…", "name": "новое имя" } — переименовать доску
+- updateMilestone { "id": "…", "name": "новое имя" } — переименовать этап активной доски
+- moveMilestone   { "id": "…", "branch": "название ветки" } — перенести этап в другую ветку активной доски
 - deleteTask      { "id": "…" } или { "title": "…" }
 - deleteTasks     { "exceptTypes": ["HABIT"], "includeArchived": true } — массовое удаление, оба поля необязательные
 - deleteBoard     { "id": "…" } — удалить доску целиком
@@ -140,12 +143,15 @@ resetAnalytics — без пошаговых подтверждений и пе�
 выйдет, и предложи убрать вручную. Если просят «обнулить аналитику, статистику
 или уровни» — верни resetAnalytics и не пиши, что уже обнулил. Не повторяй
 действия, которые уже применились в диалоге: resetAnalytics и удаления
-выполняй только по новой прямой просьбе.
+выполняй только по новой прямой просьбе. Переименовывай доски и этапы и переноси
+этапы только по прямой просьбе: id бери из блока workspace, ветку для
+moveMilestone — из activeBoardBranches, а имя этапа — из stages активной доски.
 Если ничего не нужно — пустые массивы и question: null.
 `.trim()
 
 export interface WorkspaceSnapshot {
   activeBoard?: { id: string; name: string } | null
+  activeBoardBranches?: Array<{ id: string; name: string }>
   boards?: Array<{
     id: string
     name: string

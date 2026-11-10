@@ -17,6 +17,37 @@ test('deleteTasks, resetAnalytics and delete actions join the protocol kinds', (
   assert.ok(TIMI_ACTION_KINDS.includes('resetAnalytics'))
   assert.ok(TIMI_ACTION_KINDS.includes('deleteBoard'))
   assert.ok(TIMI_ACTION_KINDS.includes('deleteMilestone'))
+  assert.ok(TIMI_ACTION_KINDS.includes('updateBoard'))
+  assert.ok(TIMI_ACTION_KINDS.includes('updateMilestone'))
+  assert.ok(TIMI_ACTION_KINDS.includes('moveMilestone'))
+})
+
+test('board and stage rename/move keep only their contract fields', () => {
+  const board = replyWith([
+    { kind: 'updateBoard', payload: { id: 'b1', name: 'Работа', title: 'игнор' } },
+  ])
+  assert.deepEqual(board.actions, [{ kind: 'updateBoard', payload: { id: 'b1', name: 'Работа' } }])
+
+  const milestone = replyWith([
+    { kind: 'updateMilestone', payload: { id: 'm1', name: 'Запуск', branch: 'игнор' } },
+  ])
+  assert.deepEqual(milestone.actions, [
+    { kind: 'updateMilestone', payload: { id: 'm1', name: 'Запуск' } },
+  ])
+
+  const move = replyWith([
+    { kind: 'moveMilestone', payload: { id: 'm1', branch: 'Работа', title: 'игнор' } },
+  ])
+  assert.deepEqual(move.actions, [
+    { kind: 'moveMilestone', payload: { id: 'm1', branch: 'Работа' } },
+  ])
+
+  const headless = replyWith([
+    { kind: 'updateBoard', payload: { name: 'Без id' } },
+    { kind: 'updateMilestone', payload: { id: 'm1' } },
+    { kind: 'moveMilestone', payload: { id: 'm1' } },
+  ])
+  assert.deepEqual(headless.actions, [])
 })
 
 test('deleteTasks keeps only contract payload fields', () => {
@@ -134,6 +165,10 @@ test('prompt lists the bulk actions and drops the one-delete rule', () => {
   assert.match(TIMI_SYSTEM_PROMPT, /привычки под\s*\n?удаление по умолчанию не попадают/)
   assert.match(TIMI_SYSTEM_PROMPT, /deleteBoard\s+\{ "id"/)
   assert.match(TIMI_SYSTEM_PROMPT, /deleteMilestone\s+\{ "id"/)
+  assert.match(TIMI_SYSTEM_PROMPT, /updateBoard\s+\{ "id"/)
+  assert.match(TIMI_SYSTEM_PROMPT, /updateMilestone\s+\{ "id"/)
+  assert.match(TIMI_SYSTEM_PROMPT, /moveMilestone\s+\{ "id"/)
+  assert.match(TIMI_SYSTEM_PROMPT, /activeBoardBranches/)
   assert.match(TIMI_SYSTEM_PROMPT, /Доски и этапы удаляй только по прямой просьбе/)
   assert.match(TIMI_SYSTEM_PROMPT, /последнюю доску не удаляй/)
   assert.match(TIMI_SYSTEM_PROMPT, /Общие и чужие доски/)
@@ -221,10 +256,24 @@ test('resetAnalytics handler clears history, levels and focus stats', () => {
 
 test('undo restores exactly the stored id package and resets it', () => {
   assert.match(timiSource, /const lastBulkDeleted = ref<string\[\]>\(\[\]\)/)
+  assert.match(timiSource, /const lastDeletedBoard = ref</)
+  assert.match(timiSource, /const lastDeletedMilestone = ref</)
   assert.match(timiSource, /lastBulkDeleted\.value = \[\][\s\S]*?if \(!actions\?\.length\) return \[\]/)
   assert.match(timiSource, /function restoreLastBulk\(\) \{/)
   assert.match(timiSource, /tasks\.restoreTask\(id\)/)
+  assert.match(timiSource, /branches\.replaceBoardsFromSync\(cloneJson\(boardPack\.boards\) as BoardDoc\[\]\)/)
+  assert.match(timiSource, /branches\.updateBranch\(milestonePack\.branchId, \{/)
   assert.match(panelSource, /v-if="canUndoBulk"[\s\S]*?Undo2[\s\S]*?Вернуть/)
+})
+
+test('rename and move handlers stay on the active board and borrow ids', () => {
+  assert.match(timiSource, /case 'updateBoard':/)
+  assert.match(timiSource, /branches\.updateBoard\(id, \{ name \}\)/)
+  assert.match(timiSource, /case 'updateMilestone':/)
+  assert.match(timiSource, /branches\.updateMilestone\(id, \{ name \}\)/)
+  assert.match(timiSource, /case 'moveMilestone':/)
+  assert.match(timiSource, /branches\.moveMilestoneToBranch\(id, target\.id\)/)
+  assert.match(timiSource, /Не нашёл ветку/)
 })
 
 test('deleteBoard and deleteMilestone handlers are guarded by id and ownership', () => {
@@ -241,6 +290,7 @@ test('deleteBoard and deleteMilestone handlers are guarded by id and ownership',
 
 test('workspace snapshot lists stages of the active board with ids', () => {
   assert.match(timiSource, /activeBoard: activeBoard \? \{ id: activeBoard\.id, name: activeBoard\.name \} : null/)
+  assert.match(timiSource, /activeBoardBranches: \(branches\.branches \|\| \[\]\)\.map/)
   assert.match(timiSource, /board\.id === activeBoard\?\.id/)
   assert.match(timiSource, /milestone\.id/)
   assert.match(timiSource, /milestone\.name/)

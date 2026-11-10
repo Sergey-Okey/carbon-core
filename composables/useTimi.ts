@@ -8,6 +8,7 @@ import { resetFocusStats } from '~/utils/focusTimer'
 import { pluralRu } from '~/utils/pluralRu'
 import { isArchivedTask } from '~/utils/taskArchive'
 import type { TaskType } from '~/types/task.types'
+import type { BoardDoc, Branch, Milestone } from '~/types/branch.types'
 
 
 export interface TimiOption {
@@ -98,6 +99,15 @@ const pendingChoices = ref<{ chatId: string; messageId: string; options: TimiOpt
 const buildingPlan = ref(false)
 const appliedActions = ref<TimiActionReport[]>([])
 const lastBulkDeleted = ref<string[]>([])
+const lastDeletedBoard = ref<{ boards: BoardDoc[]; activeBoardId: string } | null>(null)
+const lastDeletedMilestone = ref<{
+  branchId: string
+  milestones: Milestone[]
+} | null>(null)
+
+function cloneJson(value: unknown): unknown {
+  return JSON.parse(JSON.stringify(value))
+}
 
 const PLAN_REQUEST_RE = /(план|планир|стратег|дорожн|roadmap|как достич|как добить|цел[ьи])/i
 
@@ -179,6 +189,10 @@ function buildSnapshot() {
 
   return {
     activeBoard: activeBoard ? { id: activeBoard.id, name: activeBoard.name } : null,
+    activeBoardBranches: (branches.branches || []).map((branch) => ({
+      id: branch.id,
+      name: branch.displayName,
+    })),
     boards: (branches.boards || []).slice(0, 8).map((board) => ({
       id: board.id,
       name: board.name,
@@ -227,6 +241,8 @@ const BULK_DELETABLE_TYPES: TaskType[] = ['TASK_DAY', 'TASK_WEEK', 'TASK_MONTH',
 
 function applyActions(actions: TimiAction[] | undefined): TimiActionReport[] {
   lastBulkDeleted.value = []
+  lastDeletedBoard.value = null
+  lastDeletedMilestone.value = null
   if (!actions?.length) return []
   const tasks = useTasksStore()
   const branches = useBranchesStore()
@@ -295,6 +311,79 @@ function applyActions(actions: TimiAction[] | undefined): TimiActionReport[] {
         applied.push({ kind: 'update', text: `Обновил «${newTitle || task.title}»` })
         break
       }
+      case 'updateBoard': {
+        const id = str(payload.id)
+        const name = str(payload.name)
+        if (!id || !name) break
+        const board = branches.boards.find((item) => item.id === id)
+        if (!board) break
+        if (board.role === 'viewer' || board.role === 'copy') {
+          applied.push({ kind: 'warn', text: `Доска «${board.name}» открыта только для просмотра` })
+          break
+        }
+        if (board.name === name) break
+        const previous = board.name
+        branches.updateBoard(id, { name })
+        applied.push({ kind: 'update', text: `Переименовал доску «${previous}» в «${name}»` })
+        break
+      }
+      case 'updateMilestone': {
+        const id = str(payload.id)
+        const name = str(payload.name)
+        if (!id || !name) break
+        const activeBoard = branches.boards.find((item) => item.id === branches.activeBoardId)
+        if (activeBoard?.role === 'viewer' || activeBoard?.role === 'copy') {
+          applied.push({ kind: 'warn', text: 'Не переименовываю: доска открыта только для просмотра' })
+          break
+        }
+        let current: Milestone | null = null
+        for (const branch of branches.branches) {
+          const milestone = branch.milestones.find((item) => item.id === id)
+          if (milestone) {
+            current = milestone
+            break
+          }
+        }
+        if (!current) break
+        const previous = current.name
+        branches.updateMilestone(id, { name })
+        applied.push({ kind: 'update', text: `Переименовал этап «${previous}» в «${name}»` })
+        break
+      }
+      case 'moveMilestone': {
+        const id = str(payload.id)
+        const branchName = str(payload.branch)
+        if (!id || !branchName) break
+        const activeBoard = branches.boards.find((item) => item.id === branches.activeBoardId)
+        if (activeBoard?.role === 'viewer' || activeBoard?.role === 'copy') {
+          applied.push({ kind: 'warn', text: 'Не переношу: доска открыта только для просмотра' })
+          break
+        }
+        let milestone: Milestone | null = null
+        for (const branch of branches.branches) {
+          const found = branch.milestones.find((item) => item.id === id)
+          if (found) {
+            milestone = found
+            break
+          }
+        }
+        if (!milestone) break
+        const target = branches.branches.find((item) => item.displayName === branchName)
+        if (!target) {
+          applied.push({ kind: 'warn', text: `Не нашёл ветку «${branchName}» на активной доске` })
+          break
+        }
+        const currentBranch = branches.branches.find((item) =>
+          item.milestones.some((entry) => entry.id === id),
+        )
+        if (currentBranch?.id === target.id) {
+          applied.push({ kind: 'warn', text: `Этап уже в ветке «${branchName}»` })
+          break
+        }
+        branches.moveMilestoneToBranch(id, target.id)
+        applied.push({ kind: 'update', text: `Перенёс этап «${milestone.name}» в ветку «${target.displayName}»` })
+        break
+      }
       case 'deleteTask': {
         const id = str(payload.id)
         if (!id) break
@@ -360,11 +449,17 @@ function applyActions(actions: TimiAction[] | undefined): TimiActionReport[] {
           applied.push({ kind: 'warn', text: 'Не удаляю последнюю доску' })
           break
         }
+        const previousBoards = cloneJson(branches.boards) as BoardDoc[]
+        const previousActiveBoardId = branches.activeBoardId
         if (!branches.deleteBoard(id)) {
           applied.push({ kind: 'warn', text: `Не удалось удалить доску «${board.name}»` })
           break
         }
-        applied.push({ kind: 'remove', text: `Удалил доску «${board.name}»` })
+        lastDeletedBoard.value = {
+          boards: previousBoards,
+          activeBoardId: previousActiveBoardId,
+        }
+        applied.push({ kind: 'remove', text: `Удалил доску «${board.name}» — можно вернуть` })
         break
       }
       case 'deleteMilestone': {
@@ -376,14 +471,16 @@ function applyActions(actions: TimiAction[] | undefined): TimiActionReport[] {
           break
         }
         let milestoneName = ''
+        let branchForUndo: Branch | null = null
         for (const branch of branches.branches) {
           const milestone = branch.milestones.find((item) => item.id === id)
           if (milestone) {
             milestoneName = milestone.name
+            branchForUndo = branch
             break
           }
         }
-        if (!milestoneName) {
+        if (!milestoneName || !branchForUndo) {
           for (const board of branches.boards) {
             for (const branch of board.branches || []) {
               const milestone = (branch.milestones || []).find((item) => item.id === id)
@@ -398,8 +495,13 @@ function applyActions(actions: TimiAction[] | undefined): TimiActionReport[] {
           }
           break
         }
+        const previousMilestones = cloneJson(branchForUndo.milestones) as Milestone[]
         branches.deleteMilestone(id)
-        applied.push({ kind: 'remove', text: `Удалил этап «${milestoneName}»` })
+        lastDeletedMilestone.value = {
+          branchId: branchForUndo.id,
+          milestones: previousMilestones,
+        }
+        applied.push({ kind: 'remove', text: `Удалил этап «${milestoneName}» — можно вернуть` })
         break
       }
       case 'resetAnalytics': {
@@ -456,14 +558,33 @@ function applyActions(actions: TimiAction[] | undefined): TimiActionReport[] {
   return applied
 }
 
-const canUndoBulk = computed(() => lastBulkDeleted.value.length > 0)
+const canUndoBulk = computed(
+  () =>
+    lastBulkDeleted.value.length > 0 ||
+    lastDeletedBoard.value !== null ||
+    lastDeletedMilestone.value !== null,
+)
 
 function restoreLastBulk() {
   const tasks = useTasksStore()
+  const branches = useBranchesStore()
   const ids = [...lastBulkDeleted.value]
+  const boardPack = lastDeletedBoard.value
+  const milestonePack = lastDeletedMilestone.value
   lastBulkDeleted.value = []
+  lastDeletedBoard.value = null
+  lastDeletedMilestone.value = null
   appliedActions.value = []
   for (const id of ids) tasks.restoreTask(id)
+  if (boardPack) {
+    branches.replaceBoardsFromSync(cloneJson(boardPack.boards) as BoardDoc[])
+    if (boardPack.activeBoardId) branches.setActiveBoard(boardPack.activeBoardId)
+  }
+  if (milestonePack) {
+    branches.updateBranch(milestonePack.branchId, {
+      milestones: cloneJson(milestonePack.milestones) as Milestone[],
+    })
+  }
 }
 
 export const TIMI_ERROR_LINES = [
@@ -510,6 +631,8 @@ export function useTimi() {
 
     appliedActions.value = []
     lastBulkDeleted.value = []
+    lastDeletedBoard.value = null
+    lastDeletedMilestone.value = null
 
     if (status.value === 'typing') {
       const id = pushMessage('user', trimmed, { queued: true })
