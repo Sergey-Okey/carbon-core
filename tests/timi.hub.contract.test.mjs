@@ -631,7 +631,16 @@ test('useTimi talks to the agent endpoint and keeps durable memory', async () =>
   const composable = source.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '')
 
   assert.match(composable, /\$fetch<\{[\s\S]*?\}>\('\/api\/ai\/act'/)
-  assert.match(composable, /snapshot: buildSnapshot\(\)/)
+  assert.match(
+    composable,
+    /const snapshot = buildSnapshot\(\)/,
+    'снимок для запроса обязан строиться вызовом buildSnapshot()',
+  )
+  assert.match(
+    composable,
+    /\n\s+snapshot,/,
+    'построенный снимок обязан уходить полем snapshot в теле запроса на /api/ai/act',
+  )
   assert.match(composable, /localMemory: memory\.value/)
   assert.doesNotMatch(composable, /TIMI_DEMO_REPLIES|replyIndex/)
 
