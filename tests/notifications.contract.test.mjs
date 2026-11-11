@@ -1,14 +1,22 @@
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
+import { readFile, readdir } from 'node:fs/promises'
 import test from 'node:test'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { PUSH_TAG_KINDS, pushPresentationFor } from '../server/utils/notificationPolicy.ts'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const read = (relativePath) => readFile(join(root, relativePath), 'utf8')
+const readBytes = (relativePath) => readFile(join(root, relativePath))
 
 const funcBody = (src, name) => {
   const match = src.match(new RegExp(`export async function ${name}\\([\\s\\S]*?\\n\\}`))
+  assert.ok(match, `в исходнике нет функции ${name}`)
+  return match[0]
+}
+
+const plainFuncBody = (src, name) => {
+  const match = src.match(new RegExp(`function ${name}\\([\\s\\S]*?\\n\\}`))
   assert.ok(match, `в исходнике нет функции ${name}`)
   return match[0]
 }
@@ -183,6 +191,201 @@ test('push payload carries the notification copy and the service worker shows it
   assert.match(sw, /body: signal\.body \|\| `Новых уведомлений: \$\{signal\.unread\}`/)
   assert.match(sw, /title: signal\.title,/)
   assert.match(sw, /body: signal\.body,/)
+})
+
+test('every reminder channel resolves its own human title, body and tag', () => {
+  const ownTitles = {
+    'daily-plan': 'План дня',
+    'habit-check': 'Время привычки',
+    'focus-checkin': 'Время фокуса',
+    'weekly-review': 'Обзор недели',
+    'personal-reminder': 'Напоминание',
+    'board_invite': 'Приглашение на доску',
+    'board_member_joined': 'Новый участник доски',
+    'friend_request': 'Запрос дружбы',
+    'friend_accepted': 'Заявка принята',
+  }
+  for (const [kind, title] of Object.entries(ownTitles)) {
+    const presentation = pushPresentationFor(kind)
+    assert.equal(presentation.title, title, `заголовок канала ${kind} не его`)
+    assert.equal(presentation.tag, `cof-${kind.replace(/_/g, '-')}`,
+      `tag канала ${kind} должен быть типовым и без подчёркиваний`)
+    assert.ok(presentation.body.length > 0, `у канала ${kind} пустое тело`)
+    assert.ok(presentation.body.length <= 400, `тело канала ${kind} длиннее лимита пейлоада`)
+    assert.match(presentation.tag, /^cof-[a-z0-9-]{1,40}$/, `tag канала ${kind} вне формы service worker`)
+  }
+  assert.deepEqual(PUSH_TAG_KINDS.slice().sort(), Object.keys(ownTitles).sort(),
+    'таблица push-каналов разошлась с набором каналов напоминаний')
+
+  const tags = PUSH_TAG_KINDS.map((kind) => pushPresentationFor(kind).tag)
+  assert.equal(new Set(tags).size, tags.length,
+    'tag каналов различаются, иначе разные напоминания слипаются в одну стопку')
+})
+
+test('push copy repeats the scheduler ruleCopy verbatim', async () => {
+  const src = await read('server/plugins/40-notification-scheduler.ts')
+  const entries = [...src.matchAll(/'([a-z-]+)': \{ title: '([^']+)', body: '([^']+)' \}/g)]
+  assert.equal(entries.length, 4, 'в планировщике четыре канала ruleCopy')
+
+  const seen = new Set()
+  for (const [, kind, title, body] of entries) {
+    seen.add(kind)
+    const presentation = pushPresentationFor(kind)
+    assert.equal(presentation.title, title, `заголовок ${kind} разошёлся с ruleCopy`)
+    assert.equal(presentation.body, body, `тело ${kind} разошлось с ruleCopy`)
+  }
+  for (const kind of ['daily-plan', 'habit-check', 'focus-checkin', 'weekly-review']) {
+    assert.ok(seen.has(kind), `планировщик больше не знает канал ${kind}`)
+  }
+})
+
+test('personal reminder keeps only static copy in the push payload', async () => {
+  const src = await read('server/plugins/40-notification-scheduler.ts')
+  const fallback = src.match(/const fallbackCopy = \{ title: '([^']+)', body: '([^']+)' \}/)
+  assert.ok(fallback, 'у планировщика есть статический fallbackCopy для напоминаний')
+
+  const privateText = 'Позвонить врачу насчёт результатов анализа'
+  const presentation = pushPresentationFor('personal-reminder', 'Напоминание', privateText)
+  assert.equal(presentation.title, fallback[1], 'заголовок напоминания берётся из статического блока')
+  assert.equal(presentation.body, fallback[2], 'тело напоминания берётся из статического блока')
+  assert.ok(!presentation.body.includes(privateText),
+    'текст личного напоминания не должен уходить в зашифрованный пейлоад на экран блокировки')
+})
+
+test('unknown or client invented rule kind cannot forge a push tag', () => {
+  const forged = 'https://evil.example/x?cof-'
+  for (const kind of ['', forged, 'DAILY-PLAN', '  habit-check  ', 'a'.repeat(200)]) {
+    const presentation = pushPresentationFor(kind)
+    assert.match(presentation.tag, /^cof-[a-z0-9-]{1,40}$/,
+      'kind приходит из rules.put по KIND_SHAPE, поэтому tag обязан собираться только по таблице каналов')
+  }
+  assert.equal(pushPresentationFor(forged).tag, 'cof-notifications', 'чужой kind идёт под общий tag')
+  assert.equal(pushPresentationFor('DAILY-PLAN').tag, 'cof-daily-plan',
+    'регистр kind нормализуется, чтобы дубли не плодили отдельные стопки')
+  assert.equal(pushPresentationFor('  habit-check  ').tag, 'cof-habit-check')
+  assert.equal(pushPresentationFor('a'.repeat(200)).tag, 'cof-notifications',
+    'длинный kind не должен порождать обрезанный tag-двойник')
+})
+
+test('every server channel that may push is known to the copy and tag table', async () => {
+  const walk = async (dir) => {
+    const found = []
+    for (const entry of await readdir(join(root, dir), { withFileTypes: true })) {
+      const relative = `${dir}/${entry.name}`
+      if (entry.isDirectory()) {
+        found.push(...await walk(relative))
+        continue
+      }
+      if (!entry.name.endsWith('.ts')) continue
+      const src = await read(relative)
+      if (!/notifyWithPush\(|sendBudgetedPush\(|emitNotification\(/.test(src)) continue
+      for (const match of src.matchAll(/kind: '([a-z_][a-z0-9_-]*)'/g)) {
+        found.push({ file: relative, kind: match[1] })
+      }
+    }
+    return found
+  }
+
+  const callers = await walk('server')
+  assert.ok(callers.length >= 6, 'в серверном коде должны найтись каналы уведомлений')
+  for (const { file, kind } of callers) {
+    assert.ok(PUSH_TAG_KINDS.includes(kind),
+      `канал ${kind} из ${file} отправляет пуш, но не имеет ни заголовка, ни типового tag`)
+    assert.match(pushPresentationFor(kind).tag, /^cof-[a-z0-9-]{1,40}$/,
+      `tag канала ${kind} обязан проходить форму, которую принимает service worker`)
+  }
+})
+
+test('social channel copy from the caller still reaches the payload', () => {
+  const presentation = pushPresentationFor('board_invite', 'Приглашение на доску',
+    'Анна приглашает тебя на доску «Сады».')
+  assert.equal(presentation.body, 'Анна приглашает тебя на доску «Сады».',
+    'имена друзей и название доски приходят адресату, а не посторонним')
+  assert.equal(pushPresentationFor('board_invite').body, 'Тебя приглашают на общую доску.',
+    'канал обязан иметь статическое тело на случай вызова без копирайдта')
+})
+
+test('payload keeps the length limits, the byte budget and the grouping tag', async () => {
+  const sender = await read('server/utils/pushSender.ts')
+  assert.match(sender, /const PAYLOAD_MAX_BYTES = 4096/)
+  assert.match(sender, /const TITLE_MAX = 160/)
+  assert.match(sender, /const BODY_MAX = 400/)
+
+  const build = plainFuncBody(sender, 'buildSignalPayload')
+  assert.match(build, /pushPresentationFor\(options\.kind, options\.title, options\.body\)/)
+  assert.match(build, /title\.slice\(0, TITLE_MAX\)/)
+  assert.match(build, /body\.slice\(0, BODY_MAX\)/)
+  assert.match(build, /Buffer\.byteLength\(payload\) > PAYLOAD_MAX_BYTES/)
+
+  const shaped = build.match(/const payload = JSON\.stringify\(\{([\s\S]*?)\n {2}\}\)/)
+  assert.ok(shaped, 'пейлоад собирается литералом JSON.stringify')
+  const fields = shaped[1]
+  assert.match(fields, /type: 'notifications',/)
+  assert.match(fields, /unread: safe,/)
+  assert.match(fields, /tag: presentation\.tag,/, 'группировка приходит готовым tag из политики')
+  assert.match(fields, /\n\s*ts,/, 'пейлоад несёт время события для относительного времени')
+  assert.match(fields, /\.\.\.\(title \? \{ title \} : \{\}\),/)
+  assert.match(fields, /\.\.\.\(body \? \{ body \} : \{\}\),/)
+  const declared = [...fields.matchAll(/^\s*([A-Za-z_][A-Za-z0-9_]*)(?::|,)/gm)].map((match) => match[1])
+  assert.deepEqual(declared.sort(), ['tag', 'ts', 'type', 'unread'],
+    'полная форма пейлоада: тип, счётчик, tag и время плюс опциональные title и body')
+
+  const trimmed = build.match(/return JSON\.stringify\(\{ ([^}\n]*) \}\)/)
+  assert.ok(trimmed, 'при переполнении пейлоад ужмается, а не отбрасывается')
+  for (const key of ['type', 'unread', 'tag', 'ts']) {
+    assert.ok(trimmed[1].includes(key), 'сжатый пейлоад обязан сохранить группировку и время события')
+  }
+})
+
+test('payload never carries subscription secrets, keys or database ids', async () => {
+  const sender = await read('server/utils/pushSender.ts')
+  const build = plainFuncBody(sender, 'buildSignalPayload')
+  for (const forbidden of ['process.env', 'p256dh', 'endpoint', 'notificationId', 'NUXT_PUSH_VAPID']) {
+    assert.ok(!build.includes(forbidden), `пейлоад не должен знать про ${forbidden}`)
+  }
+
+  assert.match(sender, /const ttlSeconds = envInt\('PUSH_SEND_TTL_SECONDS', 3_600\)/)
+  assert.match(sender, /const maxParallel = envInt\('PUSH_SEND_CONCURRENCY', 4\)/)
+})
+
+test('service worker groups by channel tag, stamps the event and never re-notifies', async () => {
+  const sw = await read('public/sw.js')
+  const shown = sw.match(/showNotification\([\s\S]*?\n {4}\}\)/)
+  assert.ok(shown, 'service worker показывает уведомление одним вызовом')
+  const options = shown[0]
+
+  assert.match(options, /tag: signal\.tag,/, 'группировка идёт по tag канала, а не по одному общему тегу')
+  assert.match(options, /renotify: false,/, 'повторный баннер того же канала не должен шуметь')
+  assert.match(options, /timestamp: signal\.ts,/, 'относительное время берётся из времени события')
+  assert.match(options, /icon: '\/icon-192\.png'/)
+  assert.match(options, /badge: '\/icon-192\.png'/)
+  assert.match(options, /vibrate: VIBRATE_PATTERN,/, 'вибрация задаётся одним паттерном')
+  assert.match(options, /data: \{ url: FEED_URL \},/, 'в data только маршрут навигации по клику')
+  assert.doesNotMatch(options, /renotify: true/)
+  assert.doesNotMatch(options, /silent:/, 'режим silent противоречит политике уведомления')
+  assert.doesNotMatch(options, /requireInteraction:/)
+  assert.doesNotMatch(options, /\bactions\b/, 'кнопки в уведомлении завёл бы клиентскую зону 0043')
+
+  assert.ok(sw.includes('const TAG_SHAPE = /^cof-[a-z0-9-]{1,40}$/'),
+    'service worker проверяет форму tag перед показом уведомления')
+  const readSignal = plainFuncBody(sw, 'readSignal')
+  assert.match(readSignal, /TAG_SHAPE\.test\(parsed\.tag\)/, 'чужой tag заменяется общим, а не проходит в браузер')
+  assert.match(readSignal, /TS_SKEW_MAX_MS/, 'время события ограничено разумным перекосом')
+  assert.match(readSignal, /Math\.min\(unread, UNREAD_MAX\)/)
+})
+
+test('service worker stays local: no remote code, real icon files', async () => {
+  const sw = await read('public/sw.js')
+  for (const forbidden of ['importScripts', 'eval(', 'new Function(', 'fetch(', 'http://', 'https://']) {
+    assert.ok(!sw.includes(forbidden), `sw.js не должен тянуть ${forbidden}`)
+  }
+  assert.match(sw, /data: \{ url: FEED_URL \}/)
+  assert.match(sw, /const FEED_URL = '\/'/)
+
+  for (const asset of ['public/icon-192.png', 'public/icon-512.png', 'public/sw.js']) {
+    const bytes = await readBytes(asset)
+    assert.ok(bytes.length > 0, `${asset} должен лежать в public/`)
+  }
 })
 
 test('stale push endpoints are dropped by endpoint for 404 and 410', async () => {

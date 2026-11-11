@@ -6,6 +6,7 @@ import {
   markPushSent,
   markSubscriptionError,
 } from './notificationsStorage'
+import { pushPresentationFor } from './notificationPolicy'
 
 export interface PushSendSummary {
   sent: number
@@ -15,13 +16,17 @@ export interface PushSendSummary {
 
 export interface PushSendOptions {
   notificationId?: string
+  kind?: string
   title?: string
   body?: string
   urgency?: 'very-low' | 'low' | 'normal' | 'high'
+  sentAt?: number
 }
 
 const PAYLOAD_MAX_BYTES = 4096
 const UNREAD_MAX = 999_999
+const TITLE_MAX = 160
+const BODY_MAX = 400
 const VALID_URGENCY = new Set(['very-low', 'low', 'normal', 'high'])
 
 function envInt(name: string, fallback: number): number {
@@ -59,18 +64,27 @@ export function pushVapidPublicKey(): string {
   return pushChannelEnabled() ? String(process.env.NUXT_PUSH_VAPID_PUBLIC_KEY || '').trim() : ''
 }
 
+function eventTime(value: unknown): number {
+  const ms = Math.trunc(Number(value))
+  return Number.isFinite(ms) && ms > 0 ? ms : Date.now()
+}
+
 function buildSignalPayload(unread: number, options: PushSendOptions = {}): string {
   const safe = Math.max(0, Math.min(Math.trunc(Number(unread) || 0), UNREAD_MAX))
-  const title = String(options.title ?? '').trim().slice(0, 160)
-  const body = String(options.body ?? '').trim().slice(0, 400)
+  const presentation = pushPresentationFor(options.kind, options.title, options.body)
+  const title = presentation.title.slice(0, TITLE_MAX)
+  const body = presentation.body.slice(0, BODY_MAX)
+  const ts = eventTime(options.sentAt)
   const payload = JSON.stringify({
     type: 'notifications',
     unread: safe,
+    tag: presentation.tag,
+    ts,
     ...(title ? { title } : {}),
     ...(body ? { body } : {}),
   })
   if (Buffer.byteLength(payload) > PAYLOAD_MAX_BYTES) {
-    return JSON.stringify({ type: 'notifications', unread: safe })
+    return JSON.stringify({ type: 'notifications', unread: safe, tag: presentation.tag, ts })
   }
   return payload
 }

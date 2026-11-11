@@ -25,7 +25,7 @@ const ruleCopy: Record<string, { title: string; body: string }> = {
   'weekly-review': { title: 'Обзор недели', body: 'Посмотри, что закрылось за неделю и что отвалилось.' },
 }
 
-const fallbackCopy = { title: 'Напоминание', body: 'Подшло время из твоего расписания.' }
+const fallbackCopy = { title: 'Напоминание', body: 'Подошло время из твоего расписания.' }
 
 const digestWatch = new Map<string, string | null>()
 

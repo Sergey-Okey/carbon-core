@@ -7,6 +7,12 @@ export interface PolicyVerdict {
   reason: 'allowed' | 'budget' | 'quiet' | 'invalid'
 }
 
+export interface PushPresentation {
+  tag: string
+  title: string
+  body: string
+}
+
 const HOUR_MS = 3_600_000
 const DAY_MS = 86_400_000
 const DEDUPE_KEY_MAX = 160
@@ -225,6 +231,56 @@ export function buildDedupeKey(
   const bucket = Math.floor(now.getTime() / effective)
   return `${clean}:${bucket}`.slice(0, DEDUPE_KEY_MAX)
 }
+
+const PUSH_TAG_PREFIX = 'cof-'
+const PUSH_GENERIC_TAG = 'cof-notifications'
+const PUSH_KIND_MAX = 64
+const PUSH_TAG_MAX = 48
+
+const pushCopy: Record<string, { title: string; body: string; staticOnly?: boolean }> = {
+  'daily-plan': { title: 'План дня', body: 'Разбери входящие задачи и расставь приоритеты.' },
+  'habit-check': { title: 'Время привычки', body: 'Отметь привычку — прогресс подтянется на всех устройствах.' },
+  'focus-checkin': { title: 'Время фокуса', body: 'Короткая фокус-сессия, чтобы не сбиться с ритма.' },
+  'weekly-review': { title: 'Обзор недели', body: 'Посмотри, что закрылось за неделю и что отвалилось.' },
+  'personal-reminder': { title: 'Напоминание', body: 'Подошло время из твоего расписания.', staticOnly: true },
+  'board_invite': { title: 'Приглашение на доску', body: 'Тебя приглашают на общую доску.' },
+  'board_member_joined': { title: 'Новый участник доски', body: 'На общую доску пришёл новый участник.' },
+  'friend_request': { title: 'Запрос дружбы', body: 'Тебя хотят добавить в друзья.' },
+  'friend_accepted': { title: 'Заявка принята', body: 'Твою заявку на дружбу приняли.' },
+}
+
+function pushText(value: unknown, fallback: string): string {
+  const text = String(value ?? '').trim()
+  return text || fallback
+}
+
+function pushTagFor(cleanKind: string): string {
+  return `${PUSH_TAG_PREFIX}${cleanKind.replace(/_/g, '-')}`.slice(0, PUSH_TAG_MAX)
+}
+
+export function pushPresentationFor(
+  kind: unknown,
+  callerTitle?: unknown,
+  callerBody?: unknown,
+): PushPresentation {
+  const clean = String(kind ?? '').trim().toLowerCase().slice(0, PUSH_KIND_MAX)
+  const copy = clean ? pushCopy[clean] : undefined
+  if (!copy) {
+    return {
+      tag: PUSH_GENERIC_TAG,
+      title: pushText(callerTitle, ''),
+      body: pushText(callerBody, ''),
+    }
+  }
+  if (copy.staticOnly) return { tag: pushTagFor(clean), title: copy.title, body: copy.body }
+  return {
+    tag: pushTagFor(clean),
+    title: pushText(callerTitle, copy.title),
+    body: pushText(callerBody, copy.body),
+  }
+}
+
+export const PUSH_TAG_KINDS = Object.keys(pushCopy)
 
 export function resetNotificationPolicyState(): void {
   budgets.clear()
