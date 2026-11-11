@@ -66,17 +66,23 @@
       aria-relevant="additions"
       @scroll.passive="onFeedScroll"
     >
-      <TimiMessage
-        v-for="(message, index) in messages"
-        :key="message.id"
-        :message="message"
-        :can-retry="message.role === 'agent' && index === messages.length - 1 && status !== 'typing'"
-        :disabled="status === 'typing'"
-        @edit="onEditMessage"
-        @retry="retryLast"
-        @cancel-queued="onCancelQueued"
-        @widget-action="onWidgetAction(message.id, $event)"
-      />
+      <TransitionGroup
+        tag="div"
+        class="timi-hub__list"
+        :name="feedTransition"
+      >
+        <TimiMessage
+          v-for="(message, index) in messages"
+          :key="message.id"
+          :message="message"
+          :can-retry="message.role === 'agent' && index === messages.length - 1 && status !== 'typing'"
+          :disabled="status === 'typing'"
+          @edit="onEditMessage"
+          @retry="retryLast"
+          @cancel-queued="onCancelQueued"
+          @widget-action="onWidgetAction(message.id, $event)"
+        />
+      </TransitionGroup>
 
       <div
         v-if="status === 'typing'"
@@ -163,6 +169,16 @@ function onFeedScroll() {
   if (!el) return
   stickToBottom.value = el.scrollHeight - el.scrollTop - el.clientHeight < 24
 }
+
+const feedMuted = ref(false)
+const feedTransition = computed(() => (feedMuted.value ? 'timi-feed-instant' : 'timi-feed'))
+
+watch(activeChatId, () => {
+  feedMuted.value = true
+  nextTick(() => {
+    feedMuted.value = false
+  })
+})
 
 
 const GRID_STEP = 20
@@ -571,6 +587,36 @@ watch(
   padding-inline: var(--space-3);
 }
 
+.timi-hub__list {
+  display: contents;
+}
+
+.timi-feed-enter-active {
+  transition:
+    opacity var(--duration-normal) var(--ease-standard),
+    transform var(--duration-normal) var(--ease-standard);
+}
+
+.timi-feed-leave-active {
+  transition:
+    opacity var(--duration-fast) var(--ease-standard);
+}
+
+.timi-feed-enter-from {
+  opacity: 0;
+  transform: translateY(var(--space-4));
+}
+
+.timi-feed-leave-to {
+  opacity: 0;
+}
+
+.timi-feed-instant-enter-active,
+.timi-feed-instant-leave-active,
+.timi-feed-instant-move {
+  transition: none;
+}
+
 .timi-hub__typing {
   display: inline-flex;
   align-items: center;
@@ -622,6 +668,11 @@ watch(
   .timi-hub__dot {
     animation: none;
     opacity: 0.7;
+  }
+
+  .timi-feed-enter-active,
+  .timi-feed-leave-active {
+    transition: none;
   }
 }
 

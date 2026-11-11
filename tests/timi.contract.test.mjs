@@ -212,6 +212,9 @@ test('report collapses to three rows with a plus-N tail', () => {
 })
 
 test('action report is a centered glass plaque with library icons', () => {
+  const itemBlock = panelSource.match(/\.timi-panel__applied-item \{([\s\S]*?)\n\}/)?.[1] ?? ''
+  const iconBlock = panelSource.match(/\.timi-panel__applied-icon \{([^}]*)\}/)?.[1] ?? ''
+  const undoBlock = panelSource.match(/\.timi-panel__undo \{([\s\S]*?)\n\}/)?.[1] ?? ''
   assert.match(
     panelSource,
     /\.timi-panel__applied \{\s*\n\s*display: flex;\s*\n\s*flex-direction: column;\s*\n\s*align-items: center;/,
@@ -219,8 +222,72 @@ test('action report is a centered glass plaque with library icons', () => {
   assert.match(panelSource, /text-align: center;/)
   assert.match(panelSource, /\.timi-panel__applied-item \{[\s\S]*?@include glass;/)
   assert.match(panelSource, /\.timi-panel__applied-item \{[\s\S]*?border-radius: var\(--radius-full\);/)
-  assert.match(panelSource, /\.timi-panel__applied-icon \{[\s\S]*?flex-shrink: 0;/)
+  assert.match(
+    itemBlock,
+    /display: grid;/,
+    'владелец просил структуру строки: слот иконки, текст, слот возврата — три колонки, а не центрированная flex-строка',
+  )
+  assert.match(
+    itemBlock,
+    /grid-template-columns: var\(--space-7\) minmax\(0, 1fr\) var\(--space-7\);/,
+    'крайние колонки фиксированы токеном --space-7, поэтому левый край текста одинаков во всех чипах и не прыгает, когда возврата нет',
+  )
+  assert.match(
+    itemBlock,
+    /align-items: center;/,
+    'текст и иконка выравниваются по вертикали планки, а не по её верхней кромке',
+  )
+  assert.match(
+    itemBlock,
+    /inline-size: 100%;/,
+    'чипы отчёта равной ширины внутри панели — без рваных коротких строк',
+  )
+  assert.match(
+    itemBlock,
+    /color: var\(--input-text-ink\);/,
+    'чернила поля ввода дают читаемый на градиенте тон, как у заголовка темы',
+  )
+  assert.doesNotMatch(
+    itemBlock,
+    /--color-success/,
+    'зелёный текст отчёта убран прямым указанием владельца',
+  )
+  assert.match(
+    itemBlock,
+    /&\.is-warn \{\s*\n\s*color: var\(--color-warning\);/,
+    'is-warn остаётся состоянием, а не декоративным цветом',
+  )
+  assert.match(
+    iconBlock,
+    /display: grid;\s*\n\s*place-items: center;/,
+    'иконка центрируется внутри слота по обеим осям, слот задан сеткой',
+  )
+  assert.match(
+    iconBlock,
+    /inline-size: var\(--space-7\);\s*\n\s*block-size: var\(--space-7\);/,
+    'фиксированные ширина и высота слота иконки — указание владельца, размеры только из токенов отступа',
+  )
   assert.match(panelSource, /\.timi-panel__applied-text \{[\s\S]*?overflow-wrap: break-word;/)
+  assert.match(
+    panelSource,
+    /\.timi-panel__applied-text \{[^}]*?text-align: start;/,
+    'многострочный текст отчёта прижат к левому краю своей колонки',
+  )
+  assert.match(
+    panelSource,
+    /\.timi-panel__undo \{[^}]*?align-items: center;[^}]*?justify-self: end;/,
+    'кнопка возврата стоит в правом слоте и центрирована по вертикали строки',
+  )
+  assert.match(
+    undoBlock,
+    /position: relative;/,
+    'зона нажатия 44px без изменения видимого размера кнопки: псевдоэлемент отсчитывается от самой кнопки',
+  )
+  assert.match(
+    undoBlock,
+    /&::before \{[\s\S]*?content: '';[\s\S]*?position: absolute;[\s\S]*?inset: calc\(\(var\(--space-6\) - var\(--touch-target\)\) \/ 2\);/,
+    'зона нажатия 44px без изменения видимого размера кнопки: невидимый отступ −10px с каждой стороны вокруг 24px кнопки',
+  )
   assert.match(panelSource, /MoreHorizontal :size="14"/)
   assert.match(panelSource, /add: Plus,/)
 })
@@ -414,4 +481,126 @@ test('reminders in the snapshot and round actions are wired through the UI', asy
   assert.match(messageSource, /widget-action/)
   assert.match(hubSource, /applyWidgetAction/)
   assert.match(hubSource, /@widget-action="onWidgetAction/) 
+})
+
+const hubMotionSource = await readFile(
+  new URL('../components/ai/TimiHub.vue', import.meta.url),
+  'utf8',
+)
+
+test('panel rises into view on first mount instead of appearing instantly', () => {
+  assert.match(
+    panelSource,
+    /\.timi-panel \{[\s\S]*?animation: timi-panel-in var\(--duration-slow\) var\(--ease-emphasized\);/,
+    'панель не возникает мгновенно: один подъём снизу с затуханием при каждом монтировании, только токены движения',
+  )
+  assert.match(
+    panelSource,
+    /@keyframes timi-panel-in \{\s*\n\s*from \{\s*\n\s*opacity: 0;\s*\n\s*transform: translateY\(var\(--space-6\)\);/,
+    'задано только стартовое состояние: конечное берётся из собственного стиля панели — анимация не конкурирует с transition-свойствами корпуса',
+  )
+  assert.match(
+    panelSource,
+    /&\.is-offscreen \{\s*\n\s*display: none;/,
+    'offscreen остаётся display:none: появление анимируется как анимация, а не как переход, и скрытое состояние не светится посреди экрана',
+  )
+  assert.match(
+    panelSource,
+    /transition: inset-block-end var\(--duration-normal\) var\(--ease-emphasized\), block-size var\(--duration-normal\) var\(--ease-emphasized\);/,
+    'свойства и времена geometry-перехода корпуса не тронуты появлением — запрет тикета 0042 на месте',
+  )
+})
+
+test('report plaque and choices follow the shell with one duration pairing', () => {
+  assert.match(
+    panelSource,
+    /<Transition name="timi-applied">\s*\n\s*<div v-if="appliedActions\.length" class="timi-panel__applied" aria-live="polite">/,
+    'плашка отчёта входит через Transition на уровне контейнера: aria-live и сетка строк не затронуты',
+  )
+  assert.match(
+    panelSource,
+    /\.timi-applied-enter-active \{\s*\n\s*transition:\s*\n\s*opacity var\(--duration-normal\) var\(--ease-emphasized\) var\(--duration-fast\),\s*\n\s*transform var\(--duration-normal\) var\(--ease-emphasized\) var\(--duration-fast\);/,
+    'связка длительностей: контент идёт var(--duration-normal) с задержкой var(--duration-fast) — плашка стартует чуть позже корпуса, переход читается одним движением',
+  )
+  assert.match(
+    panelSource,
+    /\.timi-applied-enter-from \{\s*\n\s*opacity: 0;\s*\n\s*transform: translateY\(var\(--space-2\)\);/,
+    'rise+fade плашки только по opacity/transform — высота плашки не дёргает ленту при появлении',
+  )
+  assert.match(
+    panelSource,
+    /\.timi-applied-leave-active \{\s*\n\s*transition:\s*\n\s*opacity var\(--duration-fast\) var\(--ease-standard\);/,
+    'уход плашки — короткое затухание без задержки: сворачивание не выглядит зависанием',
+  )
+  assert.match(
+    panelSource,
+    /\.timi-choice-enter-active \{\s*\n\s*transition:\s*\n\s*opacity var\(--duration-normal\) var\(--ease-standard\) var\(--duration-fast\),\s*\n\s*transform var\(--duration-normal\) var\(--ease-standard\) var\(--duration-fast\);/,
+    'варианты отвечают той же паре normal-длительность + fast-задержка: весь контент панели позже корпуса, geometry has-choices не тронута',
+  )
+  assert.match(
+    panelSource,
+    /\.timi-choice-leave-active \{\s*\n\s*transition:\s*\n\s*opacity var\(--duration-fast\) var\(--ease-standard\),/,
+    'уход вариантов остался быстрым — mode out-in не растягивает смену состояния панели',
+  )
+  assert.doesNotMatch(panelSource, /transition: all/, 'нет transition: all — анимируются только конкретные свойства')
+})
+
+test('feed bubbles rise and fade at the container level without touching TimiMessage', () => {
+  assert.match(
+    hubMotionSource,
+    /<TransitionGroup\s*\n\s*tag="div"\s*\n\s*class="timi-hub__list"\s*\n\s*:name="feedTransition"/,
+    'rise+fade сообщений живёт на контейнере ленты: TimiMessage.vue не тронут, ключ сообщения был раньше',
+  )
+  assert.match(
+    hubMotionSource,
+    /\.timi-hub__list \{\s*\n\s*display: contents;/,
+    'обёртка TransitionGroup не меняет флекс-раскладку: пузыри остаются прямыми флекс-элементами ленты с её gap',
+  )
+  assert.match(
+    hubMotionSource,
+    /\.timi-feed-enter-from \{\s*\n\s*opacity: 0;\s*\n\s*transform: translateY\(var\(--space-4\)\);/,
+    'вход пузыря только по opacity/transform: layout не сдвигается, прилипание к низу скролла не даёт скачка',
+  )
+  assert.match(
+    hubMotionSource,
+    /\.timi-feed-enter-active \{\s*\n\s*transition:\s*\n\s*opacity var\(--duration-normal\) var\(--ease-standard\),\s*\n\s*transform var\(--duration-normal\) var\(--ease-standard\);/,
+    'лента входит в темпе корпуса панели (--duration-normal) — пузырь и панель живут одним языком движения',
+  )
+  assert.doesNotMatch(hubMotionSource, /transition: all|will-change: all/, 'в ленте нет all-переходов и all-подсказок композитору')
+})
+
+test('chat swap replaces history without an enter-storm on every bubble', () => {
+  assert.match(
+    hubMotionSource,
+    /const feedTransition = computed\(\(\) => \(feedMuted\.value \? 'timi-feed-instant' : 'timi-feed'\)\)/,
+    'имя перехода — единственная ручка, которой движение ленты включается и выключается',
+  )
+  assert.match(
+    hubMotionSource,
+    /watch\(activeChatId, \(\) => \{\s*\n\s*feedMuted\.value = true\s*\n\s*nextTick\(\(\) => \{\s*\n\s*feedMuted\.value = false\s*\n\s*\}\)/,
+    'watch срабатывает до перерисовки: весь список подменяется под instant-именем, анимация возвращается в следующем тике — переключение чатов не дёргает ленту',
+  )
+  assert.match(
+    hubMotionSource,
+    /\.timi-feed-instant-enter-active,\s*\n\.timi-feed-instant-leave-active,\s*\n\.timi-feed-instant-move \{\s*\n\s*transition: none;/,
+    'instant-класс не задаёт переходных свойств — при подмене списка браузер не анимирует ничего',
+  )
+})
+
+test('all new motion is silenced under prefers-reduced-motion', () => {
+  assert.match(
+    panelSource,
+    /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?\.timi-panel \{\s*\n\s*animation: none;/,
+    'подъём панели при появлении глушится в том же блоке, что дыхание ореола',
+  )
+  assert.match(
+    panelSource,
+    /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?\.timi-choice-enter-active,\s*\n\s*\.timi-choice-leave-active,\s*\n\s*\.timi-applied-enter-active,\s*\n\s*\.timi-applied-leave-active,\s*\n\s*\.timi-panel__choice \{\s*\n\s*transition: none;/,
+    'задержки и переходы вариантов и плашки отчёта обнулены внутри reduced-блока',
+  )
+  assert.match(
+    hubMotionSource,
+    /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?\.timi-feed-enter-active,\s*\n\s*\.timi-feed-leave-active \{\s*\n\s*transition: none;/,
+    'вход и уход пузырей ленты выключены рядом с пульсацией точек индикатора',
+  )
 })

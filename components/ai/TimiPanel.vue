@@ -82,34 +82,35 @@
       </div>
     </Transition>
 
-    <div v-if="appliedActions.length" class="timi-panel__applied" aria-live="polite">
-      <span
-        v-for="(item, index) in visibleActions"
-        :key="`${item.kind}-${index}`"
-        class="timi-panel__applied-item"
-        :class="{ 'is-warn': item.kind === 'warn' }"
-      >
-        <component
-          :is="TIMI_ACTION_ICONS[item.kind]"
-          :size="16"
-          class="timi-panel__applied-icon"
-          aria-hidden="true"
-        />
-        <span class="timi-panel__applied-text">{{ item.text }}</span>
-        <button
-          v-if="canUndoBulk && index === visibleActions.length - 1"
-          type="button"
-          class="timi-panel__undo"
-          @click.stop="restoreLastBulk"
+    <Transition name="timi-applied">
+      <div v-if="appliedActions.length" class="timi-panel__applied" aria-live="polite">
+        <span
+          v-for="(item, index) in visibleActions"
+          :key="`${item.kind}-${index}`"
+          class="timi-panel__applied-item"
+          :class="{ 'is-warn': item.kind === 'warn' }"
         >
-          <Undo2 :size="14" class="timi-panel__undo-icon" aria-hidden="true" />
-        </button>
-      </span>
-      <span v-if="hiddenActionCount" class="timi-panel__applied-item timi-panel__applied-more">
-        <MoreHorizontal :size="14" class="timi-panel__applied-icon" aria-hidden="true" />
-        +{{ hiddenActionCount }} ещё
-      </span>
-    </div>
+          <span class="timi-panel__applied-icon" aria-hidden="true">
+            <component :is="TIMI_ACTION_ICONS[item.kind]" :size="16" />
+          </span>
+          <span class="timi-panel__applied-text">{{ item.text }}</span>
+          <button
+            v-if="canUndoBulk && index === visibleActions.length - 1"
+            type="button"
+            class="timi-panel__undo"
+            @click.stop="restoreLastBulk"
+          >
+            <Undo2 :size="14" class="timi-panel__undo-icon" aria-hidden="true" />
+          </button>
+        </span>
+        <span v-if="hiddenActionCount" class="timi-panel__applied-item timi-panel__applied-more">
+          <span class="timi-panel__applied-icon" aria-hidden="true">
+            <MoreHorizontal :size="14" />
+          </span>
+          <span class="timi-panel__applied-text">+{{ hiddenActionCount }} ещё</span>
+        </span>
+      </div>
+    </Transition>
 
     <!-- eslint-disable-next-line vuejs-accessibility/click-events-have-key-events, vuejs-accessibility/no-static-element-interactions -->
     <div class="timi-panel__body" @click="focusField">
@@ -402,6 +403,7 @@ watch(activeChatId, () => {
   -webkit-backdrop-filter: var(--glass-filter);
   backdrop-filter: var(--glass-filter);
   transition: inset-block-end var(--duration-normal) var(--ease-emphasized), block-size var(--duration-normal) var(--ease-emphasized);
+  animation: timi-panel-in var(--duration-slow) var(--ease-emphasized);
 
   &.is-offscreen {
     display: none;
@@ -573,6 +575,13 @@ watch(activeChatId, () => {
   }
 }
 
+@keyframes timi-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--space-6));
+  }
+}
+
 @keyframes timi-card-breath {
   0%,
   100% {
@@ -683,7 +692,12 @@ watch(activeChatId, () => {
 }
 
 
-.timi-choice-enter-active,
+.timi-choice-enter-active {
+  transition:
+    opacity var(--duration-normal) var(--ease-standard) var(--duration-fast),
+    transform var(--duration-normal) var(--ease-standard) var(--duration-fast);
+}
+
 .timi-choice-leave-active {
   transition:
     opacity var(--duration-fast) var(--ease-standard),
@@ -696,9 +710,31 @@ watch(activeChatId, () => {
   transform: translateY(var(--space-2));
 }
 
+.timi-applied-enter-active {
+  transition:
+    opacity var(--duration-normal) var(--ease-emphasized) var(--duration-fast),
+    transform var(--duration-normal) var(--ease-emphasized) var(--duration-fast);
+}
+
+.timi-applied-leave-active {
+  transition:
+    opacity var(--duration-fast) var(--ease-standard);
+}
+
+.timi-applied-enter-from {
+  opacity: 0;
+  transform: translateY(var(--space-2));
+}
+
+.timi-applied-leave-to {
+  opacity: 0;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .timi-choice-enter-active,
   .timi-choice-leave-active,
+  .timi-applied-enter-active,
+  .timi-applied-leave-active,
   .timi-panel__choice {
     transition: none;
   }
@@ -837,15 +873,15 @@ watch(activeChatId, () => {
 .timi-panel__applied-item {
   @include glass;
   @include meta-text;
-  display: inline-flex;
+  display: grid;
+  grid-template-columns: var(--space-7) minmax(0, 1fr) var(--space-7);
   align-items: center;
-  justify-content: center;
   gap: var(--space-1);
-  max-inline-size: 100%;
+  inline-size: 100%;
   padding-block: var(--space-1);
   padding-inline: var(--space-3);
   border-radius: var(--radius-full);
-  color: color-mix(in srgb, var(--color-success) 85%, var(--color-text-primary));
+  color: var(--input-text-ink);
   font-weight: var(--weight-semibold);
 
   &.is-warn {
@@ -854,7 +890,10 @@ watch(activeChatId, () => {
 }
 
 .timi-panel__applied-icon {
-  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  inline-size: var(--space-7);
+  block-size: var(--space-7);
 }
 
 .timi-panel__applied-text {
@@ -864,17 +903,17 @@ watch(activeChatId, () => {
 }
 
 .timi-panel__applied-more {
-  color: color-mix(in srgb, var(--color-text-primary) 72%, transparent);
+  color: color-mix(in srgb, var(--input-text-ink) 72%, transparent);
 }
 
 .timi-panel__undo {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  flex-shrink: 0;
+  justify-self: end;
   inline-size: var(--space-6);
   block-size: var(--space-6);
-  margin-inline-start: var(--space-1);
   padding: 0;
   border: 1px solid color-mix(in srgb, var(--adaptive-icon-color) 45%, transparent);
   border-radius: var(--radius-full);
@@ -885,6 +924,12 @@ watch(activeChatId, () => {
   transition:
     background-color var(--duration-fast) var(--ease-standard),
     border-color var(--duration-fast) var(--ease-standard);
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset: calc((var(--space-6) - var(--touch-target)) / 2);
+  }
 
   &:focus-visible {
     outline: 2px solid var(--adaptive-icon-color);
@@ -984,6 +1029,10 @@ watch(activeChatId, () => {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .timi-panel {
+    animation: none;
+  }
+
   .timi-panel::before,
   .timi-panel::after {
     animation: none;
