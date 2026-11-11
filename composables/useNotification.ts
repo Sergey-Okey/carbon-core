@@ -6,6 +6,7 @@ import type {
   NotificationCategory,
   NotificationType,
   NotifyOptions,
+  ToastState,
 } from '~/types/notification.types'
 
 export type {
@@ -21,6 +22,8 @@ export type Notification = {
   category: NotificationCategory
   source?: 'platform' | 'app'
   message: string
+  title?: string
+  state?: ToastState
   duration?: number
   action?: NotificationAction
   createdAt?: string
@@ -39,7 +42,6 @@ export function useNotification() {
     }
   }
 
-  
   function addNotification(
     notification: Omit<Notification, 'id' | 'createdAt' | 'category'> & {
       category?: NotificationCategory
@@ -67,6 +69,7 @@ export function useNotification() {
         type,
         message,
         category,
+        title: notification.title,
         duration: notification.duration,
         action: notification.action,
         silent: notification.silent,
@@ -80,6 +83,8 @@ export function useNotification() {
     const id = store.toast({
       type,
       message,
+      title: notification.title,
+      state: notification.state,
       duration: notification.duration,
       action: notification.action,
     })

@@ -131,11 +131,11 @@ test('reminders schedule, fire and survive a reload', async () => {
 
 test('history and unread switch to the server feed only in cloud mode', async () => {
   const store = await read('stores/notifications.store.ts')
-  const history = store.match(/const history = computed[\s\S]*?\n    \)/)
+  const history = store.match(/const history = computed[\s\S]*?\n {4}\)/)
   assert.ok(history, 'нет computed history')
   assert.match(history[0], /isCloudMode\(\) \? feed\.value : inbox\.value/)
 
-  const unread = store.match(/const unreadCount = computed\([\s\S]*?\n    \)/)
+  const unread = store.match(/const unreadCount = computed\([\s\S]*?\n {4}\)/)
   assert.ok(unread, 'нет computed unreadCount')
   assert.match(unread[0], /isCloudMode\(\) \? serverUnread\.value/)
 
@@ -165,7 +165,7 @@ test('the panel renders a loading state without touching the mobile geometry', a
   assert.match(panel, /v-if="historyLoading && !totalCount"/)
   assert.match(panel, /<AppSpinner shape="circle" label="Загрузка уведомлений" \/>/)
   assert.match(panel, /v-else-if="totalCount"/)
-  assert.match(panel, /<EmptyState\r?\n            v-else/)
+  assert.match(panel, /<EmptyState\r?\n {12}v-else/)
   assert.match(panel, /border-radius: 0 0 var\(--radius-agent\) var\(--radius-agent\);/)
 })
 
@@ -421,24 +421,162 @@ test('the consent panel pins itself after the glass mixin', async () => {
   )
 })
 
-test('the toast stack sits at the bottom and mobile floats a rounded banner at the top edge', async () => {
+test('the toast stack sits at the bottom on desktop and turns into a top pill on mobile', async () => {
   const toast = await read('components/base/ToastContainer.vue')
   assert.match(
     toast,
     /inset-block-end: calc\(\s*max\(var\(--board-dock-end\), var\(--consent-clearance, 0px\)\) \+ var\(--space-2\)/,
     'снизу переживаем док и плашку согласия через существующие токены',
   )
+  assert.match(toast, /inset-inline-end: max\(var\(--space-4\), env\(safe-area-inset-right, 0px\)\)/)
+  assert.match(toast, /align-items: flex-end/)
   assert.doesNotMatch(toast, /inset-block-start: calc\(env\(safe-area-inset-top, 0px\) \+ 72px\)/)
-  const mobileBlock = toast.match(/@include mobile \{[\s\S]*?\n {2}\}/)
-  assert.ok(mobileBlock, 'мобильный блок тостов не найден')
-  assert.match(mobileBlock[0], /inset-block-start: calc\(env\(safe-area-inset-top, 0px\) \+ var\(--space-1\)\)/)
-  assert.match(mobileBlock[0], /inset-block-end: auto/)
-  assert.match(toast, /@include mobile \{[\s\S]*?border-radius: var\(--radius-lg\);/)
-  assert.match(toast, /\.toast-enter-from,[\s\S]*?translateY\(-24px\) scale\(0\.98\)/)
-  assert.match(toast, /\.toast-move \{/)
+
+  const containerMobile = toast.match(/\.toast-container\.toast-container \{[\s\S]*?@include mobile \{([\s\S]*?)\n {2}\}/)
+  assert.ok(containerMobile, 'мобильный блок контейнера не найден')
+  assert.match(containerMobile[1], /inset-block-start: calc\(env\(safe-area-inset-top, 0px\) \+ var\(--space-1\)\)/)
+  assert.match(containerMobile[1], /inset-block-end: auto/)
+  assert.match(containerMobile[1], /align-items: center/, 'пилюля собирается по центру у верха экрана')
+
+  const plateMobile = toast.match(/\.toast \{[\s\S]*?@include mobile \{([\s\S]*?)\n {2}\}/)
+  assert.ok(plateMobile, 'мобильный блок плашки не найден')
+  assert.match(plateMobile[1], /align-self: center/)
+  assert.match(plateMobile[1], /border-radius: var\(--radius-full\)/, 'на мобилке плашка — пилюля')
+  assert.match(toast, /\.toast \{[\s\S]*?border-radius: var\(--radius-lg\)/, 'десктоп остаётся скруглённой панелью')
+})
+
+test('the pill structures content by meaning and never invents progress', async () => {
+  const toast = await read('components/base/ToastContainer.vue')
+  assert.match(
+    toast,
+    /v-if="notif\.title" class="title"/,
+    'строка заголовка появляется только когда заголовок реально передан',
+  )
+  assert.match(toast, /class="message">\{\{ notif\.message \}\}/, 'текст остаётся в каждой плашке')
+  assert.match(
+    toast,
+    /v-if="notif\.state && notif\.state\.steps\.length"/,
+    'ряд состояния рендерится только при реальных шагах',
+  )
+  assert.doesNotMatch(toast, /v-if="notif\.type"/, 'состояние не навешивается на тип плашки')
+  assert.match(
+    toast,
+    /doneCount\(notif\) \}\} из \{\{ notif\.state\.steps\.length/,
+    'счётчик считается из переданных шагов, а не выдумывается',
+  )
   assert.match(toast, /aria-live="polite"/)
+  assert.match(toast, /role="status"/)
+  assert.match(toast, /@click="removeNotification\(notif\.id\)"/)
+  assert.match(toast, /@click\.stop="runAction\(notif\)"/)
+  assert.match(toast, /\.toast-move \{/)
   assert.match(toast, /z-index: var\(--z-toast\)/)
 })
+
+test('the pill expands from the top edge on motion tokens and stills down on reduced motion', async () => {
+  const toast = await read('components/base/ToastContainer.vue')
+  assert.doesNotMatch(toast, /translateY\(-24px\)/, 'хардкод смещения ушёл на токены')
+  assert.match(
+    toast,
+    /transform: translateY\(calc\(-1 \* var\(--space-6\)\)\) scale\(0\.8\)/,
+    'появление: пилюля раскрывается сверху с уменьшением',
+  )
+  assert.match(toast, /\.toast-enter-from,\s*\.toast-leave-to \{/, 'выход симметричен появлению')
+  assert.match(
+    toast,
+    /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?\.toast-enter-from,[\s\S]*?\.toast-leave-to \{[\s\S]*?transform: none/,
+    'при reduced-motion смещение убрано',
+  )
+  const animBlock = toast.match(/@include mobile \{\s*\.toast-enter-active,[\s\S]*?\n\}/)
+  assert.ok(animBlock, 'мобильный блок анимации появления не найден')
+  assert.match(animBlock[0], /var\(--duration-normal\) var\(--ease-standard\)/)
+  assert.match(animBlock[0], /var\(--duration-slow\) var\(--ease-emphasized\)/)
+  assert.doesNotMatch(animBlock[0], /transition:[^;]*\d/, 'длительности только через токены движения')
+  assert.doesNotMatch(toast, /transition: all/, 'переход по всем свойствам запрещён')
+})
+
+test('toast title and state are carried by the store instead of a post-hoc patch', async () => {
+  const types = await read('types/notification.types.ts')
+  assert.match(
+    types,
+    /interface ToastNotification \{[\s\S]*?title\?: string[\s\S]*?state\?: ToastState/,
+    'поля необязательные — старые вызовы toast(...) не ломаются',
+  )
+  assert.match(
+    types,
+    /type ToastOptions = \{[\s\S]*?title\?: string[\s\S]*?state\?: ToastState/,
+    'opts прокидываются через тот же необязательный контракт',
+  )
+  assert.match(types, /type ToastStepStatus = 'done' \| 'current' \| 'upcoming'/)
+
+  const store = await read('stores/notifications.store.ts')
+  const enqueue = storeFunc(store, 'enqueueToast')
+  assert.match(
+    enqueue,
+    /const title = item\.title\?\.trim\(\)/,
+    'заголовок нормализуется на входе, пустой не превращается в строку',
+  )
+  assert.match(
+    enqueue,
+    /if \(title\) toastItem\.title = title/,
+    'тост получает заголовок в момент создания, а не постфактум',
+  )
+  assert.match(
+    enqueue,
+    /if \(item\.state\?\.steps\.length\) toastItem\.state = item\.state/,
+    'ряд состоянияруется только при реально переданных шагах',
+  )
+  const toastFn = storeFunc(store, 'toast')
+  assert.match(
+    toastFn,
+    /title: options\.title,\s*\n\s*state: options\.state,/,
+    'публичный toast прокидывает структуру в enqueueToast',
+  )
+
+  const composable = await read('composables/useNotification.ts')
+  assert.doesNotMatch(
+    composable,
+    /decorateToast/,
+    'доклейка полей после создания тоста больше не нужна',
+  )
+  assert.match(composable, /toast: store\.toast/, 'наружу уходит стор: он единственный владелец тоста')
+  assert.match(
+    composable,
+    /title: notification\.title,\s*\n\s*state: notification\.state,/,
+    'addNotification прокидывает структуру в стор штатным вызовом',
+  )
+})
+
+test('a pushed notice shows its title over the real body, reminders included', async () => {
+  const store = await read('stores/notifications.store.ts')
+  const pushFn = storeFunc(store, 'push')
+  assert.doesNotMatch(
+    pushFn,
+    /message: title \|\| message/,
+    'тост не должен терять тело уведомления ради заголовка',
+  )
+  assert.match(
+    pushFn,
+    /enqueueToast\(\{[\s\S]*?title,\s*\n\s*message,/,
+    'заголовок и тело едут в пилюлю раздельно',
+  )
+
+  const fire = storeFunc(store, 'fireDueReminders')
+  assert.match(fire, /message: reminder\.text/, 'текст напоминания — тело, а не заголовок')
+  assert.match(fire, /title: late \? 'Пропущенное напоминание' : 'Напоминание'/)
+  assert.match(fire, /toast: true/)
+
+  const panel = await read('components/base/header/NotificationCenter.vue')
+  const handler = panelFunc(panel, 'handlePushSignal')
+  assert.match(handler, /title: signal\.title \|\| 'Напоминание'/)
+  assert.match(handler, /message: signal\.body \|\| signal\.title/)
+  assert.match(handler, /toast: true/)
+  assert.doesNotMatch(
+    handler,
+    /delivered\./,
+    'ручная доводка доставленного тоста убрана: стор сам несёт заголовок и тело',
+  )
+})
+
 
 test('clearance снимает только тот экземпляр, чьё значение стоит в документе', async () => {
   const banner = await read('components/base/AnalyticsConsent.vue')

@@ -7,11 +7,19 @@ export interface NotificationAction {
   handler: () => void
 }
 
+export type ToastStepStatus = 'done' | 'current' | 'upcoming'
+
+export interface ToastState {
+  steps: ToastStepStatus[]
+  status?: string
+}
 
 export interface ToastNotification {
   id: string
   type: NotificationType
   message: string
+  title?: string
+  state?: ToastState
   duration: number
   createdAt: string
   action?: NotificationAction
@@ -36,6 +44,8 @@ export interface InboxNotification {
 export type ToastOptions = {
   type?: NotificationType
   message: string
+  title?: string
+  state?: ToastState
   duration?: number
   action?: NotificationAction
 }

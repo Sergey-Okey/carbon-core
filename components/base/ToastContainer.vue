@@ -10,7 +10,32 @@
         @click="removeNotification(notif.id)"
       >
         <span class="indicator" aria-hidden="true"></span>
-        <span class="message">{{ notif.message }}</span>
+        <div class="copy">
+          <span v-if="notif.title" class="title">{{ notif.title }}</span>
+          <span class="message">{{ notif.message }}</span>
+          <div
+            v-if="notif.state && notif.state.steps.length"
+            class="state"
+            aria-hidden="true"
+          >
+            <span class="steps">
+              <span
+                v-for="(step, index) in notif.state.steps"
+                :key="index"
+                class="step"
+                :class="step"
+              >
+                <Check v-if="step === 'done'" :size="10" />
+              </span>
+            </span>
+            <span class="foot">
+              <span v-if="notif.state.status" class="foot-status">{{ notif.state.status }}</span>
+              <span class="foot-count">
+                {{ doneCount(notif) }} из {{ notif.state.steps.length }}
+              </span>
+            </span>
+          </div>
+        </div>
         <button
           v-if="notif.action"
           class="toast-action"
@@ -25,6 +50,7 @@
 </template>
 
 <script setup lang="ts">
+import { Check } from 'lucide-vue-next'
 import type { ToastNotification } from '~/types/notification.types'
 
 const { notifications, removeNotification } = useNotification()
@@ -32,6 +58,10 @@ const { notifications, removeNotification } = useNotification()
 function runAction(notif: ToastNotification) {
   notif.action?.handler()
   removeNotification(notif.id)
+}
+
+function doneCount(notif: ToastNotification) {
+  return notif.state?.steps.filter((step) => step === 'done').length ?? 0
 }
 </script>
 
@@ -54,7 +84,7 @@ function runAction(notif: ToastNotification) {
     inset-block-start: calc(env(safe-area-inset-top, 0px) + var(--space-1));
     inset-block-end: auto;
     inset-inline: var(--space-2);
-    align-items: stretch;
+    align-items: center;
     inline-size: auto;
   }
 }
@@ -81,9 +111,11 @@ function runAction(notif: ToastNotification) {
   touch-action: pan-y;
 
   @include mobile {
-    align-self: stretch;
-    width: auto;
-    border-radius: var(--radius-lg);
+    align-self: center;
+    width: fit-content;
+    max-inline-size: 100%;
+    padding: var(--space-2) var(--space-4);
+    border-radius: var(--radius-full);
     box-shadow: var(--shadow-md);
   }
 
@@ -106,6 +138,24 @@ function runAction(notif: ToastNotification) {
     background: var(--color-accent);
   }
 
+  .copy {
+    display: grid;
+    gap: var(--space-1);
+    justify-items: start;
+    min-width: 0;
+    inline-size: 100%;
+  }
+
+  .title {
+    min-width: 0;
+    max-inline-size: 100%;
+    font-size: var(--text-xs);
+    line-height: var(--leading-tight);
+    font-weight: var(--weight-semibold);
+    color: var(--color-text-secondary);
+    @include text-ellipsis;
+  }
+
   .message {
     min-width: 0;
     font-size: var(--text-sm);
@@ -113,6 +163,73 @@ function runAction(notif: ToastNotification) {
     font-weight: var(--weight-medium);
     overflow-wrap: break-word;
     @include text-clamp(2);
+  }
+
+  .state {
+    display: grid;
+    gap: var(--space-2);
+    inline-size: 100%;
+    margin-block-start: var(--space-1);
+
+    .steps {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-2);
+    }
+
+    .step {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex: 0 0 auto;
+      inline-size: var(--space-4);
+      block-size: var(--space-4);
+      border: var(--ui-border);
+      border-radius: var(--radius-full);
+      color: var(--color-bg);
+
+      + .step::before {
+        content: "";
+        position: absolute;
+        inset-block-start: 50%;
+        inset-inline-end: calc(100% + var(--space-2));
+        inline-size: var(--space-2);
+        block-size: 1px;
+        background: var(--color-text-muted, var(--dim));
+      }
+
+      &.done {
+        background: var(--color-success);
+        border-color: transparent;
+      }
+
+      &.current {
+        border-color: var(--color-accent);
+      }
+    }
+
+    .foot {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-2);
+      font-size: var(--text-xs);
+      line-height: var(--leading-tight);
+      color: var(--color-text-secondary);
+    }
+
+    .foot-status {
+      min-width: 0;
+      font-weight: var(--weight-medium);
+      @include text-ellipsis;
+    }
+
+    .foot-count {
+      font-weight: var(--weight-semibold);
+      white-space: nowrap;
+    }
   }
 
   .toast-action {
@@ -169,7 +286,17 @@ function runAction(notif: ToastNotification) {
   .toast-enter-from,
   .toast-leave-to {
     opacity: 0;
-    transform: translateY(-24px) scale(0.98);
+    transform: translateY(calc(-1 * var(--space-6))) scale(0.8);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast-enter-from,
+  .toast-leave-to {
+    transform: none;
+  }
+  .toast-move {
+    transition: none;
   }
 }
 </style>

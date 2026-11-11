@@ -161,6 +161,7 @@ export const useNotificationsStore = defineStore(
     function enqueueToast(item: Omit<ToastNotification, 'id' | 'createdAt'> & { id?: string }) {
       const id = item.id ?? createId()
       const duration = item.duration
+      const title = item.title?.trim()
       const toastItem: ToastNotification = {
         id,
         type: item.type,
@@ -169,6 +170,8 @@ export const useNotificationsStore = defineStore(
         createdAt: new Date().toISOString(),
         action: item.action,
       }
+      if (title) toastItem.title = title
+      if (item.state?.steps.length) toastItem.state = item.state
       toasts.value.push(toastItem)
       if (toasts.value.length > TOAST_LIMIT) {
         const overflow = toasts.value.splice(0, toasts.value.length - TOAST_LIMIT)
@@ -193,6 +196,8 @@ export const useNotificationsStore = defineStore(
       return enqueueToast({
         type,
         message,
+        title: options.title,
+        state: options.state,
         duration: toastDurationMs(options.duration),
         action: options.action,
       })
@@ -233,7 +238,8 @@ export const useNotificationsStore = defineStore(
         enqueueToast({
           id: `${id}-toast`,
           type,
-          message: title || message,
+          title,
+          message,
           duration: toastDurationMs(options.duration),
           action: options.action,
         })
