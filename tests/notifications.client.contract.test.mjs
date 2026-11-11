@@ -494,6 +494,99 @@ test('the pill expands from the top edge on motion tokens and stills down on red
   assert.doesNotMatch(toast, /transition: all/, 'переход по всем свойствам запрещён')
 })
 
+test('the pill gives the message four lines and swaps radius by rendered lines', async () => {
+  const toast = await read('components/base/ToastContainer.vue')
+
+  const messageBlock = toast.match(/\.message \{([\s\S]*?)\n {2}\}/)
+  assert.ok(messageBlock, 'блок .message не найден')
+  assert.match(
+    messageBlock[1],
+    /@include text-clamp\(4\)/,
+    'текст обрезается после четырёх строк — раньше половина смысла напоминания пропадала',
+  )
+  assert.doesNotMatch(
+    messageBlock[1],
+    /@include text-clamp\(2\)/,
+    'двухстрочный кламп возвращать нельзя: 220-символьное напоминание терял ~2.5 строки',
+  )
+  assert.match(
+    messageBlock[1],
+    /line-height: var\(--leading-normal\)/,
+    'четыре строки читаются плотнее при нормальном межстрочном, а не tight',
+  )
+  assert.match(messageBlock[1], /overflow-wrap: break-word/, 'длинные слова по-прежнему переносятся')
+
+  const titleBlock = toast.match(/\.title \{([\s\S]*?)\n {2}\}/)
+  assert.ok(titleBlock, 'блок .title не найден')
+  assert.match(titleBlock[1], /@include text-ellipsis/, 'заголовок остаётся в одну строку и не съедает бюджет текста')
+
+  const footBlock = toast.match(/\.foot \{([\s\S]*?)\n {4}\}/)
+  assert.ok(footBlock, 'блок .state .foot не найден')
+  assert.match(
+    footBlock[1],
+    /@include text-ellipsis/,
+    'строка состояния обязана быть одной линией: иначе многошаговые тосты расползались вторым рядом и раздували блок',
+  )
+  assert.doesNotMatch(
+    footBlock[1],
+    /flex-wrap: wrap/,
+    'перенос по рядам убран — именно он превращал фут в вторую строку',
+  )
+
+  const plateMobile = toast.match(/\.toast \{[\s\S]*?@include mobile \{([\s\S]*?)\n {2}\}/)
+  assert.ok(plateMobile, 'мобильный блок плашки не найден')
+  assert.match(
+    plateMobile[1],
+    /border-radius: var\(--radius-full\)/,
+    'ровно одна отрендеренная строка текста — стадион: signal по высоте блока ломался, потому что min-height var(--space-11) на мобилке гарантировал «высокий» класс даже однострочной пилюле',
+  )
+  assert.match(
+    plateMobile[1],
+    /padding: var\(--space-2\) var\(--space-3\)/,
+    'паддинг стадиона остаётся прежним — узкие боковые отступы однострочной пилюли утверждены эталоном',
+  )
+  assert.match(
+    plateMobile[1],
+    /&\.is-card \{[\s\S]*?padding: var\(--panel-padding\)[\s\S]*?border-radius: var\(--radius-lg\)/,
+    'две и больше строк — карточка: полный паддинг панели и большой радиус, растянутый стадион запрещён',
+  )
+
+  assert.match(
+    toast,
+    /\.toast \{[\s\S]*?min-height: var\(--control-height-sm\)[\s\S]*?border-radius: var\(--radius-lg\);/,
+    'десктопная панель слева снизу сохраняет --radius-lg независимо от числа строк',
+  )
+  assert.match(
+    toast,
+    /'is-card': cardToastIds\.has\(notif\.id\)/,
+    'класс карточки живёт на корне плашки — у каждого тоста свой сигнал',
+  )
+  assert.match(toast, /new ResizeObserver\(/, 'замер происходит вне цикла рендера, колбэком наблюдателя')
+  assert.match(
+    toast,
+    /querySelector\('\.message'\)/,
+    'наблюдатель висит на .message, а не на корне блока: высота корня зависела от min-height, заголовка и фута, а не от текста',
+  )
+  assert.match(toast, /borderBoxSize/, 'считается border-box высота текста, трансформация появления её не искажает')
+  assert.match(
+    toast,
+    /getComputedStyle\(entry\.target\)\.lineHeight/,
+    'одна линия берётся из line-height того же элемента, поэтому 320px и 390px дают одинаковое состояние при одинаковом количестве строк',
+  )
+  assert.match(
+    toast,
+    /height > lineHeight \* 1\.5/,
+    'карточкой становится только две и больше строк — множитель линии, а не пиксельный порог',
+  )
+  assert.doesNotMatch(
+    toast,
+    /measureControlToken|controlTokenHeight|is-tall|tallToastIds/,
+    'пробник высоты токена и старый «высокий» класс убраны: сигнал по высоте блока не работал на мобилке',
+  )
+  assert.doesNotMatch(toast, /height > \d+px|\d+px < height/, 'числовых px-порогов в сравнении высоты быть не должно')
+  assert.match(toast, /@click="removeNotification\(notif\.id\)"/, 'тап по-прежнему закрывает пилюлю — раскрытия по тапу нет')
+})
+
 test('toast title and state are carried by the store instead of a post-hoc patch', async () => {
   const types = await read('types/notification.types.ts')
   assert.match(

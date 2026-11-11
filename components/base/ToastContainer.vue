@@ -4,8 +4,9 @@
       <div
         v-for="notif in notifications"
         :key="notif.id"
+        :ref="bindToastRef(notif.id)"
         class="toast"
-        :class="notif.type"
+        :class="[notif.type, { 'is-card': cardToastIds.has(notif.id) }]"
         role="status"
         @click="removeNotification(notif.id)"
       >
@@ -54,6 +55,62 @@ import { Check } from 'lucide-vue-next'
 import type { ToastNotification } from '~/types/notification.types'
 
 const { notifications, removeNotification } = useNotification()
+
+type ToastId = ToastNotification['id']
+
+const cardToastIds = reactive(new Set<ToastId>())
+const toastIdsByMessage = new WeakMap<Element, ToastId>()
+const messageNodesById = new Map<ToastId, Element>()
+const toastBinders = new Map<ToastId, (el: unknown) => void>()
+let toastResizeObserver: ResizeObserver | null = null
+
+function startToastObserver() {
+  if (toastResizeObserver || typeof ResizeObserver === 'undefined') return
+  toastResizeObserver = new ResizeObserver((entries) => {
+    for (const entry of entries) {
+      const id = toastIdsByMessage.get(entry.target)
+      if (!id) continue
+      const box = entry.borderBoxSize?.[0]
+      const height = box ? box.blockSize : entry.contentRect.height
+      const lineHeight = parseFloat(getComputedStyle(entry.target).lineHeight)
+      if (!Number.isFinite(lineHeight) || lineHeight <= 0) continue
+      if (height > lineHeight * 1.5) cardToastIds.add(id)
+      else cardToastIds.delete(id)
+    }
+  })
+}
+
+function bindToast(id: ToastId, el: unknown) {
+  const node = el as Element | null
+  if (!node) {
+    const previous = messageNodesById.get(id)
+    if (previous) toastResizeObserver?.unobserve(previous)
+    messageNodesById.delete(id)
+    cardToastIds.delete(id)
+    toastBinders.delete(id)
+    return
+  }
+  startToastObserver()
+  const message = node.querySelector('.message')
+  if (!message) return
+  toastIdsByMessage.set(message, id)
+  messageNodesById.set(id, message)
+  toastResizeObserver?.observe(message)
+}
+
+function bindToastRef(id: ToastId) {
+  let binder = toastBinders.get(id)
+  if (!binder) {
+    binder = (el: unknown) => bindToast(id, el)
+    toastBinders.set(id, binder)
+  }
+  return binder
+}
+
+onScopeDispose(() => {
+  toastResizeObserver?.disconnect()
+  toastResizeObserver = null
+})
 
 function runAction(notif: ToastNotification) {
   notif.action?.handler()
@@ -114,8 +171,14 @@ function doneCount(notif: ToastNotification) {
     align-self: center;
     width: fit-content;
     max-inline-size: 100%;
-    padding: var(--space-2) var(--space-4);
+    padding: var(--space-2) var(--space-3);
     border-radius: var(--radius-full);
+
+    &.is-card {
+      padding: var(--panel-padding);
+      border-radius: var(--radius-lg);
+    }
+
     box-shadow: var(--shadow-md);
   }
 
@@ -159,10 +222,10 @@ function doneCount(notif: ToastNotification) {
   .message {
     min-width: 0;
     font-size: var(--text-sm);
-    line-height: var(--leading-tight);
+    line-height: var(--leading-normal);
     font-weight: var(--weight-medium);
     overflow-wrap: break-word;
-    @include text-clamp(2);
+    @include text-clamp(4);
   }
 
   .state {
@@ -211,13 +274,13 @@ function doneCount(notif: ToastNotification) {
 
     .foot {
       display: flex;
-      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
       gap: var(--space-2);
       font-size: var(--text-xs);
       line-height: var(--leading-tight);
       color: var(--color-text-secondary);
+      @include text-ellipsis;
     }
 
     .foot-status {
