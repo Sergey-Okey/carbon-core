@@ -463,6 +463,18 @@ test('Timi can create a new board and does not grow branches without a request',
   assert.match(timiSource, /snapshot\.friends/)
 })
 
+test('choices on mobile keep a free-text input and Timi has a living personality', () => {
+  assert.doesNotMatch(
+    panelSource,
+    /\.timi-panel__body \{\s*\n\s*display: none;/,
+    'ввод не скрывается, когда есть готовые варианты',
+  )
+  assert.match(panelSource, /\.timi-panel__choices \{\s*\n\s*max-block-size: 34dvh;/)
+  assert.match(TIMI_SYSTEM_PROMPT, /ХАРАКТЕР/)
+  assert.match(TIMI_SYSTEM_PROMPT, /пошутить/)
+  assert.match(TIMI_SYSTEM_PROMPT, /Эмоции выражай словами и эмодзи умеренно/)
+})
+
 test('failed answer pauses the queue instead of cascading errors', () => {
   assert.match(
     timiSource,

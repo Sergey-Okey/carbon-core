@@ -474,13 +474,13 @@ watch(activeChatId, () => {
       overflow-y: auto;
       overscroll-behavior: contain;
 
-      .timi-panel__body {
-        display: none;
+      .timi-panel__choices {
+        max-block-size: 34dvh;
       }
     }
 
     .timi-panel__body {
-      flex: 1 1 auto;
+      flex: 0 0 auto;
       min-block-size: 0;
       margin-block-start: 0;
     }
