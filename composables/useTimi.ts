@@ -221,7 +221,7 @@ function buildSnapshot() {
       at: formatLocalStamp(reminder.at),
       ...(reminder.at <= now.getTime() ? { overdue: true } : {}),
     })),
-    friends: [],
+    friends: [] as string[],
     boards: (branches.boards || []).slice(0, 8).map((board) => ({
       id: board.id,
       name: board.name,

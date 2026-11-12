@@ -1,10 +1,7 @@
 import type { Node, Edge } from '@vue-flow/core'
-import dagre from 'dagre'
 import { portHandleId, type HandleSide } from '../utils/boardPorts.ts'
 
 export type LayoutDirection = 'TB' | 'LR' | 'RL' | 'BT'
-type DagreDirection = 'TB' | 'LR'
-
 
 type LayoutOptions = {
   nodeSep?: number
@@ -22,6 +19,25 @@ type LayoutOptions = {
 export type NetworkLayoutResult = {
   nodes: Node[]
   edges: Edge[]
+}
+
+type Network = {
+  branchId: string
+  nodeIds: string[]
+  edges: Edge[]
+}
+
+type TreeNode = {
+  id: string
+  depth: number
+  children: TreeNode[]
+  crossExtent: number
+}
+
+type AxisSizes = {
+  horizontal: boolean
+  rankSize: (node: Node) => number
+  crossSize: (node: Node) => number
 }
 
 function snap(value: number, grid: number) {
@@ -47,16 +63,6 @@ function oppositeSide(side: HandleSide): HandleSide {
   return 'right'
 }
 
-function dagreDirectionOf(direction: LayoutDirection): DagreDirection {
-  return direction === 'TB' || direction === 'BT' ? 'TB' : 'LR'
-}
-
-function mirrorAxisOf(direction: LayoutDirection): 'x' | 'y' | null {
-  if (direction === 'RL') return 'x'
-  if (direction === 'BT') return 'y'
-  return null
-}
-
 function flowFromDirection(direction: LayoutDirection): HandleSide {
   switch (direction) {
     case 'TB':
@@ -68,6 +74,12 @@ function flowFromDirection(direction: LayoutDirection): HandleSide {
     default:
       return 'right'
   }
+}
+
+function mirrorAxisOf(direction: LayoutDirection): 'x' | 'y' | null {
+  if (direction === 'RL') return 'x'
+  if (direction === 'BT') return 'y'
+  return null
 }
 
 function nodeBranchId(node: Node): string | null {
@@ -131,12 +143,6 @@ function mirrorComponent(
   }
 }
 
-type Network = {
-  branchId: string
-  nodeIds: string[]
-  edges: Edge[]
-}
-
 function collectBranchNetworks(nodes: Node[], edges: Edge[]): Network[] {
   const byBranch = new Map<string, string[]>()
 
@@ -161,86 +167,114 @@ function collectBranchNetworks(nodes: Node[], edges: Edge[]): Network[] {
   return networks.sort((a, b) => a.branchId.localeCompare(b.branchId))
 }
 
-type LayoutBox = { id: string; x: number; y: number; w: number; h: number }
-
-function boxesOverlap(a: LayoutBox, b: LayoutBox, gapX: number, gapY: number) {
-  return (
-    a.x < b.x + b.w + gapX &&
-    a.x + a.w + gapX > b.x &&
-    a.y < b.y + b.h + gapY &&
-    a.y + a.h + gapY > b.y
-  )
+function treeAxis(flow: HandleSide): AxisSizes {
+  const horizontal = flow === 'right' || flow === 'left'
+  return {
+    horizontal,
+    rankSize: (node) => (horizontal ? getNodeSize(node).width : getNodeSize(node).height),
+    crossSize: (node) => (horizontal ? getNodeSize(node).height : getNodeSize(node).width),
+  }
 }
 
-function overlapAmount(aStart: number, aSize: number, bStart: number, bSize: number, gap: number) {
-  return Math.min(aStart + aSize + gap, bStart + bSize + gap) - Math.max(aStart, bStart)
-}
+function buildForest(network: Network, byId: Map<string, Node>): TreeNode[] {
+  const outgoing = new Map<string, string[]>()
+  const incoming = new Map<string, number>()
+  network.nodeIds.forEach((id) => incoming.set(id, 0))
 
+  network.edges.forEach((edge) => {
+    const children = outgoing.get(edge.source) || []
+    children.push(edge.target)
+    outgoing.set(edge.source, children)
+    incoming.set(edge.target, (incoming.get(edge.target) || 0) + 1)
+  })
 
-function resolveNodeOverlaps(
-  nodeIds: string[],
-  byId: Map<string, Node>,
-  rankGap: number,
-  crossGap: number,
-  snapGrid: number,
-  rankAxis: 'x' | 'y' = 'x'
-) {
-  const gapX = rankAxis === 'x' ? rankGap : crossGap
-  const gapY = rankAxis === 'x' ? crossGap : rankGap
-  const boxes: LayoutBox[] = nodeIds
-    .map((id) => {
-      const node = byId.get(id)
-      if (!node) return null
-      const size = getNodeSize(node)
-      return {
-        id,
-        x: node.position.x,
-        y: node.position.y,
-        w: size.width,
-        h: size.height,
-      }
-    })
-    .filter((box): box is LayoutBox => !!box)
+  const visited = new Set<string>()
+  const roots: TreeNode[] = []
 
-  boxes.sort((a, b) =>
-    rankAxis === 'x'
-      ? a.x - b.x || a.y - b.y || a.id.localeCompare(b.id)
-      : a.y - b.y || a.x - b.x || a.id.localeCompare(b.id)
-  )
-
-  for (let pass = 0; pass < 24; pass++) {
-    let moved = false
-    for (let i = 0; i < boxes.length; i++) {
-      for (let j = i + 1; j < boxes.length; j++) {
-        const a = boxes[i]
-        const b = boxes[j]
-        if (!boxesOverlap(a, b, gapX, gapY)) continue
-
-        const overlapX = overlapAmount(a.x, a.w, b.x, b.w, gapX)
-        const overlapY = overlapAmount(a.y, a.h, b.y, b.h, gapY)
-        const pushAlongRank = rankAxis === 'x' ? overlapY >= overlapX : overlapX >= overlapY
-
-        if (pushAlongRank) {
-          if (rankAxis === 'x') b.x = a.x + a.w + rankGap
-          else b.y = a.y + a.h + rankGap
-        } else if (rankAxis === 'x') {
-          b.y = a.y + a.h + crossGap
-        } else {
-          b.x = a.x + a.w + crossGap
-        }
-        moved = true
-      }
+  const build = (id: string, depth: number): TreeNode => {
+    visited.add(id)
+    const children: TreeNode[] = []
+    for (const childId of outgoing.get(id) || []) {
+      if (visited.has(childId) || !byId.has(childId)) continue
+      children.push(build(childId, depth + 1))
     }
-    if (!moved) break
+    return { id, depth, children, crossExtent: 0 }
   }
 
-  boxes.forEach((box) => {
-    const node = byId.get(box.id)
+  const branchNode =
+    byId.get(network.branchId) ||
+    network.nodeIds.map((id) => byId.get(id)!).find((node) => node?.type === 'branch-node')
+  const rootId = branchNode?.id || network.nodeIds.find((id) => (incoming.get(id) || 0) === 0)
+  if (rootId && byId.has(rootId)) roots.push(build(rootId, 0))
+
+  network.nodeIds.forEach((id) => {
+    if (visited.has(id) || !byId.has(id)) return
+    roots.push(build(id, 0))
+  })
+
+  return roots
+}
+
+function measureTree(nodes: TreeNode[], byId: Map<string, Node>, axis: AxisSizes, gap: number): void {
+  nodes.forEach((treeNode) => {
+    const node = byId.get(treeNode.id)
     if (!node) return
-    node.position = {
-      x: snap(box.x, snapGrid),
-      y: snap(box.y, snapGrid),
+    const own = axis.crossSize(node)
+    if (!treeNode.children.length) {
+      treeNode.crossExtent = own
+      return
     }
+    measureTree(treeNode.children, byId, axis, gap)
+    const total =
+      treeNode.children.reduce((sum, child) => sum + child.crossExtent, 0) +
+      gap * (treeNode.children.length - 1)
+    treeNode.crossExtent = Math.max(own, total)
+  })
+}
+
+function placeTree(
+  treeNodes: TreeNode[],
+  byId: Map<string, Node>,
+  axis: AxisSizes,
+  gap: number,
+  rankStep: number,
+  crossStart: number,
+  snapGrid: number
+): void {
+  let offset = crossStart
+  treeNodes.forEach((treeNode) => {
+    placeTreeNode(treeNode, byId, axis, gap, rankStep, offset, snapGrid)
+    offset += treeNode.crossExtent + gap
+  })
+}
+
+function placeTreeNode(
+  treeNode: TreeNode,
+  byId: Map<string, Node>,
+  axis: AxisSizes,
+  gap: number,
+  rankStep: number,
+  crossStart: number,
+  snapGrid: number
+): void {
+  const node = byId.get(treeNode.id)
+  if (!node) return
+  const size = getNodeSize(node)
+  const cross = crossStart + treeNode.crossExtent / 2 - axis.crossSize(node) / 2
+  if (axis.horizontal) {
+    node.position = { x: snap(treeNode.depth * rankStep, snapGrid), y: snap(cross, snapGrid) }
+  } else {
+    node.position = { x: snap(cross, snapGrid), y: snap(treeNode.depth * rankStep, snapGrid) }
+  }
+
+  if (!treeNode.children.length) return
+  const total =
+    treeNode.children.reduce((sum, child) => sum + child.crossExtent, 0) +
+    gap * (treeNode.children.length - 1)
+  let childOffset = crossStart + (treeNode.crossExtent - total) / 2
+  treeNode.children.forEach((child) => {
+    placeTreeNode(child, byId, axis, gap, rankStep, childOffset, snapGrid)
+    childOffset += child.crossExtent + gap
   })
 }
 
@@ -248,74 +282,28 @@ function layoutSingleNetwork(
   network: Network,
   byId: Map<string, Node>,
   options: Required<Pick<LayoutOptions, 'edgeGap' | 'nodeSep' | 'snapGrid'>>,
-  direction: DagreDirection,
-  mirrorAxis: 'x' | 'y' | null = null
-): HandleSide {
+  flow: HandleSide
+): void {
+  if (!network.nodeIds.length) return
   const { edgeGap, nodeSep, snapGrid } = options
-  const flow = flowFromDirection(direction)
-  const horizontal = flow === 'left' || flow === 'right'
-  const rankAxis: 'x' | 'y' = horizontal ? 'x' : 'y'
+  const axis = treeAxis(flow)
 
-  const branchNode =
-    byId.get(network.branchId) ||
-    network.nodeIds.map((id) => byId.get(id)!).find((node) => node?.type === 'branch-node')
+  const rankSize = Math.max(
+    ...network.nodeIds.map((id) => {
+      const node = byId.get(id)
+      return node ? axis.rankSize(node) : 0
+    })
+  )
+  const rankStep = Math.round(Math.max(rankSize + Math.max(64, edgeGap), rankSize * 1.4))
 
-  if (!branchNode) return flow
-
-  const sample = getNodeSize(branchNode)
-  const crossGap = Math.max(28, nodeSep + 16)
-  
-  
-  
-  const rankGap = Math.max(64, edgeGap + 16, Math.round(sample.width * 0.32), crossGap * 2)
-
-  const graph = new dagre.graphlib.Graph()
-  graph.setDefaultEdgeLabel(() => ({}))
-  graph.setGraph({
-    rankdir: direction,
-    align: 'UL',
-    nodesep: Math.max(16, nodeSep),
-    ranksep: rankGap,
-    edgesep: Math.max(8, Math.round(nodeSep * 0.5)),
-    marginx: 0,
-    marginy: 0,
-  })
-
-  network.nodeIds.forEach((id) => {
-    const node = byId.get(id)
-    if (!node) return
-    const size = getNodeSize(node)
-    graph.setNode(id, { width: size.width, height: size.height })
-  })
-
-  network.edges.forEach((edge) => {
-    if (!byId.has(edge.source) || !byId.has(edge.target)) return
-    graph.setEdge(edge.source, edge.target)
-  })
-
-  dagre.layout(graph)
-
-  network.nodeIds.forEach((id) => {
-    const node = byId.get(id)
-    const laid = graph.node(id)
-    if (!node || !laid) return
-    const size = getNodeSize(node)
-    node.position = {
-      x: snap(laid.x - size.width / 2, snapGrid),
-      y: snap(laid.y - size.height / 2, snapGrid),
-    }
-  })
-
-  resolveNodeOverlaps(network.nodeIds, byId, rankGap, crossGap, snapGrid, rankAxis)
+  const roots = buildForest(network, byId)
+  measureTree(roots, byId, axis, nodeSep)
+  placeTree(roots, byId, axis, nodeSep, rankStep, 0, snapGrid)
 
   const bounds = getComponentBounds(network.nodeIds, byId)
   if (Number.isFinite(bounds.minX)) {
     moveComponent(network.nodeIds, byId, -bounds.minX, -bounds.minY)
   }
-
-  if (mirrorAxis) mirrorComponent(network.nodeIds, byId, mirrorAxis, snapGrid)
-
-  return flow
 }
 
 const BASELINE_BOARD_WIDTH = 1180
@@ -375,27 +363,13 @@ function packNetworks(
 
     const branchNode = byId.get(network.branchId)
     if (branchNode && packMode === 'column') {
-      moveComponent(
-        network.nodeIds,
-        byId,
-        snap(marginX - branchNode.position.x, snapGrid),
-        0
-      )
+      moveComponent(network.nodeIds, byId, snap(marginX - branchNode.position.x, snapGrid), 0)
     } else if (branchNode && packMode === 'row') {
-      moveComponent(
-        network.nodeIds,
-        byId,
-        0,
-        snap(marginY - branchNode.position.y, snapGrid)
-      )
+      moveComponent(network.nodeIds, byId, 0, snap(marginY - branchNode.position.y, snapGrid))
     }
     cursorX += width + componentGap
     rowHeight = Math.max(rowHeight, height)
   })
-}
-
-function forcedFlowPorts(flow: HandleSide): { sourceSide: HandleSide; targetSide: HandleSide } {
-  return { sourceSide: flow, targetSide: oppositeSide(flow) }
 }
 
 function resolveEdgePorts(
@@ -408,17 +382,15 @@ function resolveEdgePorts(
   const dx = target.position.x + targetSize.width / 2 - (source.position.x + sourceSize.width / 2)
   const dy = target.position.y + targetSize.height / 2 - (source.position.y + sourceSize.height / 2)
 
-  if (dx === 0 && dy === 0) return forcedFlowPorts(flow)
+  if (dx === 0 && dy === 0) return { sourceSide: flow, targetSide: oppositeSide(flow) }
 
   const absX = Math.abs(dx)
   const absY = Math.abs(dy)
-  if (absX === absY) return forcedFlowPorts(flow)
-
-  const sourceSide: HandleSide = absX > absY
-    ? dx > 0
+  const sourceSide: HandleSide = absX >= absY
+    ? dx >= 0
       ? 'right'
       : 'left'
-    : dy > 0
+    : dy >= 0
       ? 'bottom'
       : 'top'
 
@@ -452,11 +424,10 @@ export function useAutoLayout() {
     const nodeSep = options.nodeSep || 40
     const edgeGap = options.edgeGap || options.rankSep || 96
     const componentGap = options.componentGap || 48
-    const marginX = options.marginX || 16
-    const marginY = options.marginY || 16
+    const marginX = options.marginX ?? 16
+    const marginY = options.marginY ?? 16
     const preserveNodes = options.preserveNodes || new Set()
     const flow = flowFromDirection(direction)
-    const dagreDir = dagreDirectionOf(direction)
     const mirrorAxis = mirrorAxisOf(direction)
 
     const layoutedNodes = nodes.map((node) => ({
@@ -468,7 +439,6 @@ export function useAutoLayout() {
       (edge) => edge.source !== edge.target && byId.has(edge.source) && byId.has(edge.target)
     )
 
-    
     const preservedPositions = new Map<string, { x: number; y: number }>()
     preserveNodes.forEach((id) => {
       const node = byId.get(id)
@@ -478,7 +448,8 @@ export function useAutoLayout() {
     const networks = collectBranchNetworks(layoutedNodes, validEdges)
 
     networks.forEach((network) => {
-      layoutSingleNetwork(network, byId, { edgeGap, nodeSep, snapGrid }, dagreDir, mirrorAxis)
+      layoutSingleNetwork(network, byId, { edgeGap, nodeSep, snapGrid }, flow)
+      if (mirrorAxis) mirrorComponent(network.nodeIds, byId, mirrorAxis, snapGrid)
     })
 
     packNetworks(
@@ -492,7 +463,6 @@ export function useAutoLayout() {
       options.boardWidth
     )
 
-    
     preservedPositions.forEach((pos, id) => {
       const node = byId.get(id)
       if (node) node.position = pos
