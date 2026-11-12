@@ -11,13 +11,15 @@
         <Transition name="modal-panel" appear>
           <component
             :is="asForm ? 'form' : 'div'"
+            ref="panelRef"
             class="app-modal"
             :class="[`size-${size}`, { 'allow-overflow': allowOverflow, 'is-form-sheet': asForm, 'is-fill': fillBody }]"
             role="dialog"
             aria-modal="true"
             :aria-label="title"
+            tabindex="-1"
             @submit.prevent="emit('submit')"
-            @keydown.stop
+            @keydown.stop="handlePanelKeydown"
           >
             <header class="app-modal-header">
               <div class="title-block">
@@ -88,8 +90,66 @@ const emit = defineEmits<{
 
 const resolvedZIndex = computed(() => props.zIndex ?? 'var(--z-modal)')
 
+const panelRef = ref<HTMLElement | null>(null)
+let openerEl: HTMLElement | null = null
+
+const FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+
+function focusableInside(root: HTMLElement): HTMLElement[] {
+  return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
+    (el) => !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length)
+  )
+}
+
+function trapTab(event: KeyboardEvent) {
+  const panel = panelRef.value
+  if (!panel) return
+  const items = focusableInside(panel)
+  if (!items.length) {
+    event.preventDefault()
+    panel.focus()
+    return
+  }
+  const active = document.activeElement
+  const first = items[0]
+  const last = items[items.length - 1]
+  if (event.shiftKey && (active === first || active === panel)) {
+    event.preventDefault()
+    last.focus()
+    return
+  }
+  if (!event.shiftKey && active === last) {
+    event.preventDefault()
+    first.focus()
+  }
+}
+
+function handlePanelKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape') {
+    if (props.closable) emit('close')
+    return
+  }
+  if (event.key === 'Tab') trapTab(event)
+}
+
+onMounted(() => {
+  openerEl = document.activeElement instanceof HTMLElement ? document.activeElement : null
+  nextTick(() => panelRef.value?.focus())
+})
+
+onBeforeUnmount(() => {
+  const active = document.activeElement
+  const focusLeftTheWindow = active && active !== document.body && !panelRef.value?.contains(active)
+  if (!focusLeftTheWindow && openerEl?.isConnected) openerEl.focus()
+})
+
 function handleBackdrop() {
-  if (props.closeOnBackdrop) emit('close')
+  if (props.closeOnBackdrop) {
+    emit('close')
+    return
+  }
+  panelRef.value?.focus()
 }
 </script>
 
@@ -155,6 +215,11 @@ function handleBackdrop() {
   @include panel-head;
   gap: var(--panel-gap);
   padding-inline: var(--panel-padding);
+
+  h3 {
+    @include text-ellipsis;
+    font-size: var(--text-lg);
+  }
 }
 
 .app-modal-footer {
@@ -184,7 +249,7 @@ function handleBackdrop() {
 .app-modal-body {
   @include body-text;
   min-height: 0;
-  padding: var(--panel-padding);
+  padding: var(--space-6);
   color: var(--color-text-primary);
   overflow-y: auto;
   scrollbar-gutter: stable;
@@ -288,7 +353,7 @@ function handleBackdrop() {
   }
 
   .app-modal-body {
-    padding: var(--space-3);
+    padding: var(--space-4);
     overflow-x: hidden;
     overflow-y: auto;
     overscroll-behavior: contain;

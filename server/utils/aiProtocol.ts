@@ -314,7 +314,7 @@ function normalizeAction(raw: unknown): TimiAction | null {
       const id = str(payload.id, 80)
       const name = str(payload.name, 160)
       const description = str(payload.description, 400)
-      const rawStatus = str(payload.status)
+      const rawStatus = str(payload.status, 20)
       const status = ['pending', 'active', 'completed'].includes(rawStatus) ? rawStatus : ''
       const taskIds = Array.isArray(payload.taskIds)
         ? payload.taskIds

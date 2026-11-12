@@ -15,11 +15,13 @@
           <AppFormField
             label="Название"
             for-id="milestone-name"
+            :required="true"
             :error="nameTouched && !canSubmit ? 'Укажите название этапа' : undefined"
           >
             <AppInput
               id="milestone-name"
               v-model="form.name"
+              size="lg"
               placeholder="Название этапа"
               autocomplete="off"
               :invalid="nameTouched && !canSubmit"
@@ -83,6 +85,7 @@
       <div class="sheet-form__footer">
         <AppButton
           v-if="!props.isCreateMode"
+          size="lg"
           type="button"
           variant="danger"
           class="sheet-form__danger"
@@ -91,10 +94,11 @@
           Удалить
         </AppButton>
         <div class="sheet-form__actions">
-          <AppButton type="button" variant="secondary" @click="emit('close')">
+          <AppButton size="lg" type="button" variant="secondary" @click="emit('close')">
             Отмена
           </AppButton>
           <AppButton
+            size="lg"
             type="submit"
             variant="primary"
             :disabled="!canSubmit"
@@ -263,7 +267,7 @@ function handleQuickTask(data: TaskFormData) {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
-  gap: var(--space-5);
+  gap: var(--space-8);
   min-width: 0;
   width: 100%;
   min-height: 0;
@@ -367,7 +371,6 @@ function handleQuickTask(data: TaskFormData) {
 
     :deep(.app-button) {
       width: 100%;
-      min-height: var(--space-11);
     }
   }
 }

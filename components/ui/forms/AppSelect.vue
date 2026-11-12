@@ -7,7 +7,7 @@
     @keydown.down.prevent="moveHighlight(1)"
     @keydown.up.prevent="moveHighlight(-1)"
     @keydown.enter.prevent="selectHighlighted"
-    @keydown.esc.prevent="close"
+    @keydown.esc="handleRootEsc"
   >
     <button
       :id="id"
@@ -39,6 +39,8 @@
           :class="menuPlacement"
           :style="menuStyle"
           role="listbox"
+          tabindex="-1"
+          @keydown.esc.stop="close"
         >
           <button
             v-for="(option, index) in options"
@@ -79,7 +81,7 @@ const props = withDefaults(
     placeholder?: string
     disabled?: boolean
     id?: string
-    size?: 'sm' | 'md'
+    size?: 'sm' | 'md' | 'lg'
   }>(),
   {
     placeholder: 'Выберите',
@@ -116,6 +118,13 @@ function close() {
   isOpen.value = false
 }
 
+function handleRootEsc(event: KeyboardEvent) {
+  if (!isOpen.value) return
+  event.preventDefault()
+  event.stopPropagation()
+  close()
+}
+
 function toggle() {
   if (isOpen.value) close()
   else open()
@@ -127,6 +136,7 @@ function updateMenuPosition() {
 
   const rect = root.getBoundingClientRect()
   const gap = 8
+  const gapToken = 'var(--space-2)'
   const maxHeight = 320
   const availableBelow = window.innerHeight - rect.bottom - gap
   const availableAbove = rect.top - gap
@@ -136,7 +146,9 @@ function updateMenuPosition() {
   menuPlacement.value = openUp ? 'top' : 'bottom'
   menuStyle.value = {
     left: `${rect.left}px`,
-    top: openUp ? `${rect.top - gap}px` : `${rect.bottom + gap}px`,
+    top: openUp
+      ? `calc(${rect.top}px - ${gapToken})`
+      : `calc(${rect.bottom}px + ${gapToken})`,
     width: `${Math.max(rect.width, 280)}px`,
     maxHeight: `${Math.max(180, menuHeight)}px`,
     zIndex: 'calc(var(--z-modal) + 40)',
@@ -243,6 +255,13 @@ onBeforeUnmount(() => {
     font-size: var(--text-xs);
   }
 
+  .app-select.size-lg & {
+    height: var(--control-height-lg);
+    min-height: var(--control-height-lg);
+    padding-inline: var(--space-5) calc(var(--space-8) + var(--space-2));
+    font-size: var(--text-lg);
+  }
+
   .app-select.open & {
     border-color: color-mix(in srgb, var(--color-accent) 45%, var(--ui-border-color));
     box-shadow: var(--shadow-sm);
@@ -321,7 +340,7 @@ onBeforeUnmount(() => {
   gap: var(--space-2);
   inline-size: 100%;
   min-width: 0;
-  min-height: var(--control-height-sm);
+  min-height: var(--touch-target);
   padding: var(--space-2);
   border: none;
   background: transparent;

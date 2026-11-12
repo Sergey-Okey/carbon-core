@@ -24,7 +24,7 @@
           <div class="task-picker__search">
             <AppInput
               v-model="query"
-              size="sm"
+              size="lg"
               type="search"
               :placeholder="searchPlaceholder"
               :aria-label="searchPlaceholder"

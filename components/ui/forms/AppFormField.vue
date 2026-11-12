@@ -1,6 +1,9 @@
 <template>
   <div class="app-form-field" :data-invalid="error ? '' : undefined">
-    <label v-if="label" class="field-label" :for="forId">{{ label }}</label>
+    <label v-if="label" class="field-label" :for="forId">
+      {{ label }}
+      <span v-if="required" class="field-required" aria-hidden="true">*</span>
+    </label>
     <div class="field-control">
       <slot />
     </div>
@@ -21,6 +24,7 @@ defineProps<{
   forId?: string
   hint?: string
   error?: string
+  required?: boolean
 }>()
 </script>
 
@@ -33,13 +37,15 @@ defineProps<{
 }
 
 .field-label {
-  color: var(--color-text-secondary);
+  color: var(--color-text-primary);
   font-family: var(--font-sans);
-  font-size: var(--text-xs);
+  font-size: var(--text-md);
   font-weight: var(--weight-medium);
   line-height: var(--leading-tight);
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
+}
+
+.field-required {
+  color: var(--color-error);
 }
 
 .field-control {

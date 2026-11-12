@@ -10,7 +10,7 @@ const { normalizeReply, extractJson, looksLikeSecret } = await jiti.import(
 test('agent protocol keeps only known actions and drops secrets', () => {
   const raw = JSON.stringify({
     message: 'Предлагаю добавить задачу.',
-    question: 'На какой день?',
+    question: null,
     options: ['сегодня', 'завтра', 'на неделе'],
     actions: [
       { kind: 'createTask', payload: { title: 'Купить молоко', type: 'TASK_DAY' } },
@@ -31,11 +31,28 @@ test('agent protocol keeps only known actions and drops secrets', () => {
   assert.equal(reply.actions[2].kind, 'createReward')
   assert.equal(reply.actions[2].payload.title, 'Вечер без экрана')
   assert.deepEqual(reply.memory, ['Любит утренние задачи'])
+  assert.deepEqual(reply.options, [], 'без вопроса вариантов быть не может')
+})
+
+test('question and actions are mutually exclusive in one reply', () => {
+  const reply = normalizeReply(
+    JSON.stringify({
+      message: 'Предлагаю добавить задачу.',
+      question: 'На какой день?',
+      options: ['сегодня', 'завтра', 'на неделе'],
+      actions: [{ kind: 'createTask', payload: { title: 'Купить молоко', type: 'TASK_DAY' } }],
+      memory: [],
+    }),
+  )
+
+  assert.ok(reply)
+  assert.equal(reply.question, 'На какой день?')
   assert.deepEqual(
     reply.options.map((option) => option.label),
     ['сегодня', 'завтра', 'на неделе'],
     'строки остаются рабочим форматом',
   )
+  assert.deepEqual(reply.actions, [], 'вопрос глушит действия: сначала ответ, потом мутация')
 })
 
 test('options accept objects with icons and drop unknown icons', () => {
@@ -265,4 +282,32 @@ test('agent protocol watches for secret-like strings', () => {
   assert.equal(looksLikeSecret('мой пароль 1234'), true)
   assert.equal(looksLikeSecret('sk-abcdef0123456789'), true)
   assert.equal(looksLikeSecret('люблю утренние задачи'), false)
+})
+
+test('updateMilestone keeps only the three known statuses', () => {
+  const reply = normalizeReply(
+    JSON.stringify({
+      message: 'Обновила этапы.',
+      actions: [
+        { kind: 'updateMilestone', payload: { id: 'm-1', status: 'completed' } },
+        { kind: 'updateMilestone', payload: { id: 'm-2', name: 'Альфа', status: 'готово' } },
+        {
+          kind: 'updateMilestone',
+          payload: { id: 'm-3', name: 'Бета', status: 'x'.repeat(400) },
+        },
+        { kind: 'updateMilestone', payload: { id: 'm-4', status: 'готово' } },
+      ],
+    }),
+  )
+
+  assert.ok(reply)
+  assert.deepEqual(
+    reply.actions.map((action) => action.payload),
+    [
+      { id: 'm-1', status: 'completed' },
+      { id: 'm-2', name: 'Альфа' },
+      { id: 'm-3', name: 'Бета' },
+    ],
+    'известный статус проходит, мусор обрезается до пустого и не попадает в правку',
+  )
 })

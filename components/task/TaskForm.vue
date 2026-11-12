@@ -11,9 +11,10 @@
       <section class="sheet-form__section" aria-labelledby="task-main-title">
         <h4 id="task-main-title" class="sheet-form__title">Основное</h4>
         <div class="sheet-form__stack">
-          <AppFormField label="Название">
+          <AppFormField label="Название" :required="true">
             <AppInput
               v-model="form.title"
+              size="lg"
               :placeholder="titlePlaceholder"
               autocomplete="off"
               required
@@ -36,12 +37,9 @@
         aria-labelledby="task-when-title"
       >
         <h4 id="task-when-title" class="sheet-form__title">Когда</h4>
-        <div
-          class="sheet-form__grid"
-          :class="{ 'is-single': !showTypeField }"
-        >
+        <div class="sheet-form__stack">
           <AppFormField v-if="showTypeField" label="Тип">
-            <AppSelect v-model="form.type" :options="taskTypeOptions" />
+            <AppSelect v-model="form.type" size="lg" :options="taskTypeOptions" />
           </AppFormField>
 
           <AppFormField :label="scheduleLabel">
@@ -136,8 +134,8 @@
 
     <template #footer>
       <div class="sheet-form__actions">
-        <AppButton variant="secondary" @click="emit('close')">Отмена</AppButton>
-        <AppButton type="submit" variant="primary" data-tour="task-save">
+        <AppButton size="lg" variant="secondary" @click="emit('close')">Отмена</AppButton>
+        <AppButton size="lg" type="submit" variant="primary" data-tour="task-save">
           {{ editing ? 'Сохранить' : submitButtonText }}
         </AppButton>
       </div>
@@ -156,8 +154,8 @@
     <div class="sheet-form">
       <section class="sheet-form__section">
         <div class="sheet-form__stack">
-          <AppFormField label="Название">
-            <AppInput v-model="newTagName" placeholder="Тег" required />
+          <AppFormField label="Название" :required="true">
+            <AppInput v-model="newTagName" size="lg" placeholder="Тег" required />
           </AppFormField>
 
           <AppFormField label="Цвет">
@@ -170,6 +168,7 @@
           <AppFormField v-if="showTagBranch" label="Ветка">
             <AppSelect
               v-model="newTagBranchId"
+              size="lg"
               :options="branchOptions"
               placeholder="Для задачи"
             />
@@ -180,8 +179,8 @@
 
     <template #footer>
       <div class="sheet-form__actions">
-        <AppButton variant="secondary" @click="closeAddTagModal">Отмена</AppButton>
-        <AppButton type="submit" variant="primary">Создать</AppButton>
+        <AppButton size="lg" variant="secondary" @click="closeAddTagModal">Отмена</AppButton>
+        <AppButton size="lg" type="submit" variant="primary">Создать</AppButton>
       </div>
     </template>
   </AppModal>
@@ -445,7 +444,7 @@ function getTaskTags(task: Task): TaskTag[] {
 .sheet-form {
   display: flex;
   flex-direction: column;
-  gap: var(--space-5);
+  gap: var(--space-8);
   min-width: 0;
   width: 100%;
 }
@@ -474,26 +473,6 @@ function getTaskTags(task: Task): TaskTag[] {
 
   &--tight {
     gap: var(--space-3);
-  }
-}
-
-.sheet-form__grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: start;
-  gap: var(--space-3);
-  min-width: 0;
-
-  &.is-single {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  @include tablet {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  @include mobile {
-    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -535,7 +514,6 @@ function getTaskTags(task: Task): TaskTag[] {
 
     :deep(.app-button) {
       width: 100%;
-      min-height: var(--space-11);
     }
   }
 }

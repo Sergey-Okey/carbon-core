@@ -33,6 +33,7 @@
             <AppSelect
               v-if="isOwner && member.role !== 'owner'"
               :model-value="member.role"
+              size="lg"
               :options="roleOptions"
               aria-label="Права участника"
               @update:model-value="changeRole(member, String($event))"
@@ -41,7 +42,6 @@
               v-if="isOwner && member.role !== 'owner'"
               type="button"
               variant="ghost"
-              size="sm"
               :disabled="busyId === member.userId"
               @click="revoke(member)"
             >
@@ -70,7 +70,6 @@
             <AppButton
               type="button"
               variant="secondary"
-              size="sm"
               :disabled="busyId === friend.user.id"
               @click="invite(friend.user.id)"
             >
@@ -84,13 +83,14 @@
     <template #footer>
       <AppButton
         v-if="isOwner"
+        size="lg"
         type="button"
         variant="danger"
         @click="closeAll"
       >
         Закрыть всем
       </AppButton>
-      <AppButton type="button" variant="secondary" @click="emit('close')">
+      <AppButton size="lg" type="button" variant="secondary" @click="emit('close')">
         Готово
       </AppButton>
     </template>
@@ -279,6 +279,10 @@ onMounted(() => {
   min-width: 0;
   padding: var(--space-2);
   border-radius: var(--radius-sm);
+
+  > .variant-ghost {
+    grid-column: 2;
+  }
 }
 
 .board-access__avatar {

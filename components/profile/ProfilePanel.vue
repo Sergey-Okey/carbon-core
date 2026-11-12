@@ -69,40 +69,44 @@
             
             <button type="submit" hidden></button>
             <div class="pair">
-              <label class="field">
-                <span>Имя</span>
+              <AppFormField
+                label="Имя"
+                for-id="profile-name"
+                :required="true"
+                :error="nameError || undefined"
+              >
                 <AppInput
                   id="profile-name"
                   v-model="form.name"
+                  size="lg"
                   type="text"
                   maxlength="40"
                   autocomplete="name"
                   :invalid="Boolean(nameError)"
                 />
-                <em v-if="nameError">{{ nameError }}</em>
-              </label>
-              <label class="field">
-                <span>Email</span>
+              </AppFormField>
+              <AppFormField label="Email" for-id="profile-email">
                 <AppInput
                   id="profile-email"
                   v-model="form.email"
+                  size="lg"
                   type="email"
                   autocomplete="email"
                 />
-              </label>
+              </AppFormField>
             </div>
 
-            <label class="field">
-              <span>О себе</span>
+            <AppFormField label="О себе" for-id="profile-bio">
               <AppInput
                 id="profile-bio"
                 v-model="form.bio"
+                size="lg"
                 multiline
                 :rows="4"
                 maxlength="240"
                 placeholder="Коротко о себе"
               />
-            </label>
+            </AppFormField>
 
             <p v-if="formError" class="form-error" role="alert">{{ formError }}</p>
           </form>
@@ -110,13 +114,14 @@
           <div class="readme-actions">
             <div class="readme-actions__left">
               <template v-if="!isEditing">
-                <AppButton type="button" variant="secondary" @click="startEditing">
+                <AppButton size="lg" type="button" variant="secondary" @click="startEditing">
                   <Pencil :size="16" />
                   Изменить
                 </AppButton>
               </template>
               <template v-else>
                 <AppButton
+                  size="lg"
                   type="button"
                   variant="primary"
                   :loading="isSaving"
@@ -124,7 +129,7 @@
                 >
                   Сохранить
                 </AppButton>
-                <AppButton type="button" variant="ghost" @click="cancelEditing">
+                <AppButton size="lg" type="button" variant="ghost" @click="cancelEditing">
                   Отмена
                 </AppButton>
               </template>
@@ -1468,24 +1473,6 @@ async function deleteAccount() {
   gap: var(--space-3);
 }
 
-.field {
-  display: grid;
-  gap: var(--space-2);
-  min-width: 0;
-
-  span {
-    color: var(--color-text-primary);
-    font-size: var(--text-sm);
-    font-weight: var(--weight-medium);
-  }
-
-  em {
-    color: var(--color-error);
-    font-size: var(--text-xs);
-    font-style: normal;
-  }
-}
-
 .readme-actions {
   display: flex;
   align-items: center;
@@ -1822,7 +1809,6 @@ async function deleteAccount() {
 
   .readme-actions :deep(.app-button) {
     width: 100%;
-    min-height: var(--space-11);
   }
 }
 </style>

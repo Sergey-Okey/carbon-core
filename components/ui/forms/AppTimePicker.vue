@@ -1,5 +1,5 @@
 <template>
-  <div ref="rootRef" class="app-time-picker" @keydown.esc="close">
+  <div ref="rootRef" class="app-time-picker" @keydown.esc="handleRootEsc">
     <button
       :id="id"
       type="button"
@@ -161,6 +161,19 @@ function close() {
   isOpen.value = false
 }
 
+function handleRootEsc(event: KeyboardEvent) {
+  if (!isOpen.value) return
+  event.preventDefault()
+  event.stopPropagation()
+  close()
+}
+
+function handleDocumentKeydown(event: KeyboardEvent) {
+  if (event.key !== 'Escape' || !isOpen.value) return
+  event.stopPropagation()
+  close()
+}
+
 function toggle() {
   if (isOpen.value) close()
   else open()
@@ -193,12 +206,14 @@ watch(() => props.modelValue, (value) => {
 onMounted(() => {
   syncDraft()
   document.addEventListener('pointerdown', handleDocumentPointerDown)
+  document.addEventListener('keydown', handleDocumentKeydown)
   window.addEventListener('resize', updatePopoverPosition)
   window.addEventListener('scroll', updatePopoverPosition, true)
 })
 
 onBeforeUnmount(() => {
   document.removeEventListener('pointerdown', handleDocumentPointerDown)
+  document.removeEventListener('keydown', handleDocumentKeydown)
   window.removeEventListener('resize', updatePopoverPosition)
   window.removeEventListener('scroll', updatePopoverPosition, true)
 })
@@ -222,7 +237,8 @@ onBeforeUnmount(() => {
   color: var(--color-text-primary);
   font: inherit;
   @include form-control;
-  height: var(--control-height-md);
+  height: var(--control-height-lg);
+  font-size: var(--text-lg);
   font-variant-numeric: tabular-nums;
   cursor: pointer;
   transition:

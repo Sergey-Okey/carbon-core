@@ -185,6 +185,7 @@
             <AppInput
               id="friends-search"
               v-model="searchQuery"
+              size="lg"
               type="search"
               placeholder="Имя, email или ID"
               maxlength="128"
@@ -327,20 +328,21 @@
       @close="joinOpen = false"
       @submit="submitJoin"
     >
-      <AppFormField label="Код приглашения" for-id="share-join-code">
+      <AppFormField label="Код приглашения" for-id="share-join-code" :required="true">
         <AppInput
           id="share-join-code"
           v-model="joinCode"
+          size="lg"
           placeholder="Например A1B2C3D4E5"
           maxlength="40"
         />
       </AppFormField>
       <template #footer>
         <div class="modal-foot">
-          <AppButton type="button" variant="secondary" @click="joinOpen = false">
+          <AppButton size="lg" type="button" variant="secondary" @click="joinOpen = false">
             Отмена
           </AppButton>
-          <AppButton type="submit" variant="primary" :disabled="!joinCode.trim()">
+          <AppButton size="lg" type="submit" variant="primary" :disabled="!joinCode.trim()">
             Войти
           </AppButton>
         </div>

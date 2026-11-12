@@ -481,8 +481,8 @@ defineExpose({ flush })
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: var(--space-9);
-  height: var(--space-9);
+  width: var(--touch-target);
+  height: var(--touch-target);
   margin: 0;
   padding: 0;
   border: 0;
@@ -518,7 +518,7 @@ defineExpose({ flush })
   padding: var(--space-3);
   color: var(--color-text-primary);
   font: inherit;
-  font-size: var(--body-size);
+  font-size: var(--text-md);
   line-height: var(--body-leading);
   outline: none;
 

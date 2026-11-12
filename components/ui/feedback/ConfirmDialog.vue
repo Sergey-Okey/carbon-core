@@ -9,10 +9,10 @@
 
     <template #footer>
       <div class="confirm-actions">
-        <AppButton variant="secondary" @click="confirmState.handleCancel">
+        <AppButton size="lg" variant="secondary" @click="confirmState.handleCancel">
           Отмена
         </AppButton>
-        <AppButton variant="danger" @click="confirmState.handleConfirm">
+        <AppButton size="lg" variant="danger" @click="confirmState.handleConfirm">
           Удалить
         </AppButton>
       </div>
@@ -28,6 +28,7 @@ const confirmState = useConfirm()
 .confirm-message {
   @include meta-text;
   color: var(--color-text-primary);
+  font-size: var(--text-md);
   overflow-wrap: break-word;
 }
 

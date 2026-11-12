@@ -5,7 +5,9 @@
       type="button"
       class="date-trigger"
       :aria-label="triggerLabel"
+      :aria-expanded="isOpen"
       @click="toggleOpen"
+      @keydown.esc="handleRootEsc"
     >
       <span>{{ displayValue }}</span>
       <Calendar :size="16" />
@@ -148,6 +150,23 @@ function toggleOpen() {
   }
 }
 
+function close() {
+  isOpen.value = false
+}
+
+function handleRootEsc(event: KeyboardEvent) {
+  if (!isOpen.value) return
+  event.preventDefault()
+  event.stopPropagation()
+  close()
+}
+
+function handleDocumentKeydown(event: KeyboardEvent) {
+  if (event.key !== 'Escape' || !isOpen.value) return
+  event.stopPropagation()
+  close()
+}
+
 function updatePopoverPosition() {
   if (!rootEl.value || !isOpen.value) return
 
@@ -231,11 +250,13 @@ function createDateFromValue(value?: string) {
 
 onMounted(() => {
   document.addEventListener('mousedown', handleClickOutside)
+  document.addEventListener('keydown', handleDocumentKeydown)
   window.addEventListener('resize', updatePopoverPosition)
   window.addEventListener('scroll', updatePopoverPosition, true)
 })
 onUnmounted(() => {
   document.removeEventListener('mousedown', handleClickOutside)
+  document.removeEventListener('keydown', handleDocumentKeydown)
   window.removeEventListener('resize', updatePopoverPosition)
   window.removeEventListener('scroll', updatePopoverPosition, true)
 })
@@ -260,7 +281,8 @@ onUnmounted(() => {
   cursor: pointer;
   font: inherit;
   @include form-control;
-  height: var(--control-height-md);
+  height: var(--control-height-lg);
+  font-size: var(--text-lg);
   transition:
     background var(--transition-standard),
     border-color var(--transition-standard),

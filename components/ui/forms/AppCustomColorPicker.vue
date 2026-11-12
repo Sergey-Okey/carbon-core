@@ -73,7 +73,7 @@
             <div class="color-large-preview" :style="{ '--custom-color': safeDraftColor }">
               <span>{{ safeDraftColor }}</span>
             </div>
-            <AppButton type="button" variant="secondary" @click="resetToCurrentColor">
+            <AppButton type="button" variant="secondary" size="lg" @click="resetToCurrentColor">
               Текущий
             </AppButton>
           </div>
@@ -97,7 +97,7 @@
             <AppButton
               type="button"
               variant="secondary"
-              size="sm"
+              size="lg"
               :disabled="!canSaveDraft"
               :aria-label="canSaveDraft ? 'Сохранить в быстрые цвета' : 'Цвет уже в быстрых'"
               @click="saveDraftToQuick"
@@ -136,8 +136,8 @@
 
       <template #footer>
         <div class="modal-actions">
-          <AppButton type="button" variant="secondary" @click="close">Отмена</AppButton>
-          <AppButton type="button" variant="primary" :disabled="!isValidColor" @click="apply">
+          <AppButton type="button" variant="secondary" size="lg" @click="close">Отмена</AppButton>
+          <AppButton type="button" variant="primary" size="lg" :disabled="!isValidColor" @click="apply">
             Применить
           </AppButton>
         </div>
@@ -518,9 +518,9 @@ function apply() {
     display: grid;
     place-items: center;
     flex: 0 0 auto;
-    width: 36px;
-    height: 36px;
-    min-height: 36px;
+    width: var(--space-9);
+    height: var(--space-9);
+    min-height: var(--space-9);
     padding: 0;
   }
 
@@ -532,8 +532,8 @@ function apply() {
 
   .color-preview,
   .quick-dot {
-    width: 36px;
-    height: 36px;
+    width: var(--space-9);
+    height: var(--space-9);
     border-radius: var(--radius-md);
   }
 
@@ -565,8 +565,8 @@ function apply() {
   flex: 0 1 auto;
   width: auto;
   min-width: 0;
-  height: 40px;
-  min-height: 40px;
+  height: var(--space-10);
+  min-height: var(--space-10);
   padding: 0;
 
   @media (hover: hover) and (pointer: fine) {
@@ -586,8 +586,8 @@ function apply() {
   display: grid;
   place-items: center;
   flex: 0 0 auto;
-  width: 40px;
-  height: 40px;
+  width: var(--space-10);
+  height: var(--space-10);
   color: var(--color-text-secondary);
 
   &:disabled {
@@ -733,7 +733,6 @@ function apply() {
 
   :deep(.app-button) {
     width: 100%;
-    min-height: var(--space-11);
   }
 }
 
@@ -882,7 +881,6 @@ function apply() {
 
   :deep(.app-button) {
     min-width: 112px;
-    min-height: var(--space-11);
   }
 }
 

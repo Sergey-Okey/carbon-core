@@ -61,9 +61,9 @@
               <em>Иконка и цвет появятся во вкладках справа</em>
             </div>
           </div>
-          <AppFormField label="Название" for-id="board-create-name">
-            <AppInput id="board-create-name" v-model="createName" placeholder="Например: Продукт, Учёба, Здоровье"
-              maxlength="48" />
+          <AppFormField label="Название" for-id="board-create-name" :required="true">
+            <AppInput id="board-create-name" v-model="createName" size="lg"
+              placeholder="Например: Продукт, Учёба, Здоровье" maxlength="48" />
           </AppFormField>
           <AppFormField label="Иконка">
             <AppIconPicker v-model="createIcon" />
@@ -74,17 +74,17 @@
         </div>
         <template #footer>
           <div class="board-edit__footer">
-            <AppButton type="button" variant="secondary" @click="closeCreate">
+            <AppButton size="lg" type="button" variant="secondary" @click="closeCreate">
               Отмена
             </AppButton>
-            <AppButton type="submit" variant="primary" :disabled="!createName.trim()">
+            <AppButton size="lg" type="submit" variant="primary" :disabled="!createName.trim()">
               Создать
             </AppButton>
           </div>
         </template>
       </AppModal>
 
-      <AppModal v-if="editingBoard" title="Доска" as-form size="sm" allow-overflow :close-on-backdrop="false"
+      <AppModal v-if="editingBoard" title="Изменить доску" as-form size="sm" allow-overflow :close-on-backdrop="false"
         @close="editingBoardId = null" @submit="saveEdit">
         <div class="board-setup">
           <div class="board-setup__preview" :style="{ '--board-mark': editColor || 'var(--color-accent)' }">
@@ -96,8 +96,9 @@
               <em>Так доска выглядит в переключателе</em>
             </div>
           </div>
-          <AppFormField label="Название" for-id="board-tab-name">
-            <AppInput id="board-tab-name" v-model="editName" placeholder="Название доски" maxlength="48" />
+          <AppFormField label="Название" for-id="board-tab-name" :required="true">
+            <AppInput id="board-tab-name" v-model="editName" size="lg" placeholder="Название доски"
+              maxlength="48" />
           </AppFormField>
           <AppFormField label="Иконка">
             <AppIconPicker v-model="editIcon" />
@@ -108,10 +109,10 @@
         </div>
         <template #footer>
           <div class="board-edit__footer">
-            <AppButton type="button" variant="secondary" @click="editingBoardId = null">
+            <AppButton size="lg" type="button" variant="secondary" @click="editingBoardId = null">
               Отмена
             </AppButton>
-            <AppButton type="submit" variant="primary" :disabled="!editName.trim()">
+            <AppButton size="lg" type="submit" variant="primary" :disabled="!editName.trim()">
               Сохранить
             </AppButton>
           </div>

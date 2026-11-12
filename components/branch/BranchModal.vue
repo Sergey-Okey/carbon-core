@@ -3,7 +3,6 @@
     :title="branch ? 'Редактировать ветку' : 'Новая ветка'"
     as-form
     size="lg"
-    allow-overflow
     :close-on-backdrop="false"
     @close="emit('close')"
     @submit="handleSubmit"
@@ -12,11 +11,13 @@
       <AppFormField
         label="Название"
         for-id="branch-name"
+        :required="true"
         :error="nameTouched && !canSubmit ? 'Укажите название ветки' : undefined"
       >
         <AppInput
           id="branch-name"
           v-model="form.name"
+          size="lg"
           placeholder="Название ветки"
           autocomplete="off"
           :invalid="nameTouched && !canSubmit"
@@ -46,14 +47,20 @@
     </div>
 
     <template #footer>
-      <AppButton v-if="branch" type="button" variant="danger" @click="emit('delete')">
+      <AppButton v-if="branch" size="lg" type="button" variant="danger" @click="emit('delete')">
         Удалить
       </AppButton>
       <div class="footer-actions">
-        <AppButton type="button" variant="secondary" @click="emit('close')">
+        <AppButton size="lg" type="button" variant="secondary" @click="emit('close')">
           Отмена
         </AppButton>
-        <AppButton type="submit" variant="primary" :disabled="!canSubmit" data-tour="branch-save">
+        <AppButton
+          size="lg"
+          type="submit"
+          variant="primary"
+          :disabled="!canSubmit"
+          data-tour="branch-save"
+        >
           {{ branch ? 'Сохранить' : 'Создать' }}
         </AppButton>
       </div>

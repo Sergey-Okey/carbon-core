@@ -31,7 +31,7 @@ const props = withDefaults(
     required?: boolean
     disabled?: boolean
     invalid?: boolean
-    size?: 'sm' | 'md'
+    size?: 'sm' | 'md' | 'lg'
     min?: string | number
     maxlength?: string | number
     autocomplete?: string
@@ -147,6 +147,14 @@ function handleInput(event: Event) {
   min-height: var(--control-height-md);
 }
 
+.size-lg:not(textarea) {
+  height: var(--control-height-lg);
+  min-height: var(--control-height-lg);
+  padding-inline: var(--space-5);
+  font-size: var(--text-lg);
+  border-radius: var(--radius-md);
+}
+
 .size-sm:not(textarea) {
   height: var(--control-height-sm);
   min-height: var(--control-height-sm);
@@ -164,6 +172,11 @@ textarea.app-input {
   padding-block: var(--space-3);
   line-height: var(--leading-normal);
   resize: vertical;
+}
+
+textarea.app-input.size-lg {
+  min-height: calc(var(--space-14) * 2);
+  padding-block: var(--space-4);
 }
 
 input[type='search'].app-input {

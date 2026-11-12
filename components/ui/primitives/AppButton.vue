@@ -35,7 +35,7 @@ const props = withDefaults(
     type?: 'button' | 'submit' | 'reset'
     href?: string
     variant?: 'primary' | 'secondary' | 'danger' | 'ghost' | 'link'
-    size?: 'sm' | 'md'
+    size?: 'sm' | 'md' | 'lg'
     iconOnly?: boolean
     disabled?: boolean
     loading?: boolean
@@ -134,6 +134,12 @@ const isDisabled = computed(() => props.disabled || props.loading)
   font-size: var(--text-sm);
 }
 
+.size-lg {
+  min-height: var(--control-height-lg);
+  padding-inline: var(--space-6);
+  font-size: var(--text-md);
+}
+
 .size-sm {
   min-height: var(--control-height-sm);
   padding-inline: var(--space-3);
@@ -218,7 +224,8 @@ const isDisabled = computed(() => props.disabled || props.loading)
 }
 
 .size-sm.variant-link,
-.size-md.variant-link {
+.size-md.variant-link,
+.size-lg.variant-link {
   min-height: 0;
   padding: 0;
   font-size: var(--body-size);

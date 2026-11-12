@@ -438,11 +438,7 @@ async function refreshAll() {
 }
 
 async function logout() {
-  try {
-    await $fetch('/api/admin/logout', { method: 'POST' })
-  } catch {
-    // всё равно показываем форму входа
-  }
+  await $fetch('/api/admin/logout', { method: 'POST' }).catch(() => {})
   sessionLogin.value = ''
   overview.value = null
   users.value = []

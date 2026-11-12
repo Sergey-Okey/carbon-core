@@ -466,3 +466,449 @@ test('desktop navbar active item is tint with a second channel, not fill', async
   assert.doesNotMatch(nav, /backdrop-filter:\s*none/)
 })
 
+test('крупный размер полей и кнопок собран из токенов, а не из px', async () => {
+  const input = await read('components/ui/primitives/AppInput.vue')
+  const button = await read('components/ui/primitives/AppButton.vue')
+  const select = await read('components/ui/forms/AppSelect.vue')
+
+  assert.match(input, /size\?: 'sm' \| 'md' \| 'lg'/, 'у AppInput нет крупного размера в пропсах')
+  assert.match(
+    input,
+    /\.size-lg:not\(textarea\) \{\s*height: var\(--control-height-lg\);\s*min-height: var\(--control-height-lg\);\s*padding-inline: var\(--space-5\);\s*font-size: var\(--text-lg\);\s*border-radius: var\(--radius-md\);/,
+    'поле lg не опирается на --control-height-lg, --text-lg, --space-5 и --radius-md',
+  )
+  assert.match(
+    input,
+    /textarea\.app-input\.size-lg \{\s*min-height: calc\(var\(--space-14\) \* 2\);\s*padding-block: var\(--space-4\);/,
+    'текстовая область lg не получает удвоенную высоту и крупный внутренний отступ',
+  )
+
+  assert.match(button, /size\?: 'sm' \| 'md' \| 'lg'/, 'у AppButton нет крупного размера в пропсах')
+  assert.match(
+    button,
+    /\.size-lg \{\s*min-height: var\(--control-height-lg\);\s*padding-inline: var\(--space-6\);\s*font-size: var\(--text-md\);/,
+    'кнопка lg не опирается на --control-height-lg, --space-6 и --text-md',
+  )
+
+  assert.match(select, /size\?: 'sm' \| 'md' \| 'lg'/, 'у AppSelect нет крупного размера в пропсах')
+  assert.match(
+    select,
+    /\.app-select\.size-lg & \{[\s\S]*?height: var\(--control-height-lg\);[\s\S]*?font-size: var\(--text-lg\);/,
+    'триггер списка lg не на высоте --control-height-lg и кегле --text-lg',
+  )
+  assert.match(
+    select,
+    /\.select-option \{[\s\S]*?min-height: var\(--touch-target\);/,
+    'опция списка уже зоны касания --touch-target',
+  )
+  assert.match(select, /gapToken = 'var\(--space-2\)'/, 'зазор меню списка не переведён на токен')
+  assert.match(
+    select,
+    /calc\(\$\{rect\.bottom\}px \+ \$\{gapToken\}\)/,
+    'меню списка не смещается на токеновый зазор снизу',
+  )
+
+  const lgBlocks = [
+    input.match(/\.size-lg:not\(textarea\) \{([^}]*)\}/)?.[1] ?? '',
+    input.match(/textarea\.app-input\.size-lg \{([^}]*)\}/)?.[1] ?? '',
+    button.match(/\.size-lg \{([^}]*)\}/)?.[1] ?? '',
+    select.match(/\.app-select\.size-lg & \{([\s\S]*?)\n {2}\}/)?.[1] ?? '',
+  ]
+  for (const block of lgBlocks) {
+    assert.ok(block.length > 0, 'блок крупного размера потерян')
+    assert.doesNotMatch(block, /\d+px/, 'в крупном размере появился литеральный px')
+  }
+})
+
+test('лейбл поля обычным регистром 16 px, звёздочка обязательности скрыта от скринридеров', async () => {
+  const field = await read('components/ui/forms/AppFormField.vue')
+
+  const labelBlock = field.match(/\.field-label \{([^}]*)\}/)?.[1] ?? ''
+  assert.ok(labelBlock.length > 0, 'стили лейбла поля потеряны')
+  assert.match(labelBlock, /font-size: var\(--text-md\)/, 'лейбл не перешёл на --text-md')
+  assert.match(labelBlock, /color: var\(--color-text-primary\)/, 'лейбл не стал основным цветом текста')
+  assert.match(labelBlock, /font-weight: var\(--weight-medium\)/, 'лейбл потерял средний вес')
+  assert.doesNotMatch(labelBlock, /text-transform:\s*uppercase/, 'лейбл снова поднят в верхний регистр')
+  assert.doesNotMatch(labelBlock, /letter-spacing/, 'лейблу вернули трекинг')
+
+  assert.match(field, /required\?: boolean/, 'у AppFormField нет пропа required')
+  assert.match(
+    field,
+    /<span v-if="required" class="field-required" aria-hidden="true">\*<\/span>/,
+    'звёздочка обязательности не отмечена aria-hidden',
+  )
+  assert.match(
+    field,
+    /\.field-required \{\s*color: var\(--color-error\);\s*\}/,
+    'звёздочка обязательности не окрашена --color-error',
+  )
+  assert.match(field, /\.app-form-field \{[\s\S]*?gap: var\(--space-3\);/, 'колонка поля потеряла зазор --space-3')
+})
+
+test('компактный и базовый размеры примитивов сохранены', async () => {
+  const input = await read('components/ui/primitives/AppInput.vue')
+  const button = await read('components/ui/primitives/AppButton.vue')
+  const select = await read('components/ui/forms/AppSelect.vue')
+
+  assert.match(
+    input,
+    /\.size-md:not\(textarea\) \{\s*height: var\(--control-height-md\);\s*min-height: var\(--control-height-md\);\s*\}/,
+    'базовое поле md раздулось или потеряло токен высоты',
+  )
+  assert.match(input, /\.size-sm:not\(textarea\) \{[\s\S]*?height: var\(--control-height-sm\);/, 'компактное поле sm деградировало')
+  assert.match(
+    button,
+    /\.size-md \{\s*min-height: var\(--control-height-md\);\s*padding-inline: var\(--space-4\);\s*font-size: var\(--text-sm\);\s*\}/,
+    'базовая кнопка md раздулась или потеряла токены',
+  )
+  assert.match(button, /\.size-sm \{[\s\S]*?min-height: var\(--control-height-sm\);/, 'компактная кнопка sm деградировала')
+  assert.match(select, /\.app-select\.size-sm & \{[\s\S]*?height: var\(--control-height-sm\);/, 'компактный список sm деградировал')
+})
+
+test('тело окна крупнее по отступам, заголовок 18 px, сетка скролла не тронута', async () => {
+  const modal = await read('components/ui/overlays/AppModal.vue')
+
+  assert.match(
+    modal,
+    /\.app-modal-body \{\s*@include body-text;[\s\S]*?padding: var\(--space-6\);/,
+    'тело окна на десктопе не получило отступ --space-6',
+  )
+  assert.match(
+    modal,
+    /@include mobile \{[\s\S]*?\.app-modal-body \{\s*padding: var\(--space-4\);/,
+    'тело окна на мобильном не осталось на --space-4',
+  )
+  assert.match(
+    modal,
+    /\.app-modal-header \{[\s\S]*?h3 \{\s*@include text-ellipsis;\s*font-size: var\(--text-lg\);\s*\}/,
+    'заголовок окна не переведён на --text-lg точечно',
+  )
+  assert.match(modal, /grid-template-rows: auto minmax\(0, 1fr\) auto;/, 'сетка «тело скроллится, окно не растёт» сломана')
+  assert.match(modal, /overflow-y: auto;/, 'у тела окна пропала прокрутка')
+  assert.match(modal, /scrollbar-gutter: stable;/, 'у тела окна пропал стабильный зазор скроллбара')
+
+  const mixins = await read('assets/styles/mixins.scss')
+  assert.match(mixins, /@mixin heading-3 \{\s*margin: 0;\s*font-size: var\(--heading-3-size\);/, 'глобальный heading-3 затронут')
+})
+
+test('подтверждение и пикирики перешли на крупный масштаб', async () => {
+  const confirm = await read('components/ui/feedback/ConfirmDialog.vue')
+  const date = await read('components/ui/forms/AppDatePicker.vue')
+  const time = await read('components/ui/forms/AppTimePicker.vue')
+  const icons = await read('components/ui/forms/AppIconPicker.vue')
+
+  assert.equal(
+    [...confirm.matchAll(/<AppButton size="lg"/g)].length,
+    2,
+    'кнопки подтверждения не стали крупного размера',
+  )
+  assert.match(
+    confirm,
+    /\.confirm-message \{[^}]*font-size: var\(--text-md\);/,
+    'текст подтверждения не перешёл на --text-md',
+  )
+
+  assert.match(
+    date,
+    /\.date-trigger \{[\s\S]*?height: var\(--control-height-lg\);\s*font-size: var\(--text-lg\);/,
+    'триггер даты не на крупной высоте и кегле',
+  )
+  assert.match(
+    time,
+    /\.time-trigger \{[\s\S]*?height: var\(--control-height-lg\);\s*font-size: var\(--text-lg\);/,
+    'триггер времени не на крупной высоте и кегле',
+  )
+
+  const tileBlock = icons.match(/\.icon-option \{([^}]*)\}/)?.[1] ?? ''
+  assert.ok(tileBlock.length > 0, 'стили плитки иконок потеряны')
+  assert.match(tileBlock, /min-width: var\(--touch-target\);/, 'плитка иконки уже зоны касания по ширине')
+  assert.match(tileBlock, /min-height: var\(--touch-target\);/, 'плитка иконки уже зоны касания по высоте')
+  assert.match(tileBlock, /border-radius: var\(--radius-md\);/, 'плитка иконки не квадратная по --radius-md')
+  assert.match(
+    icons,
+    /&\.active \{\s*color: var\(--color-bg\);\s*background: var\(--color-accent\);\s*\}/,
+    'выбранная плитка не стала акцентной плашкой с глифом --color-bg',
+  )
+})
+
+test('семь окон создания и правки не переопределяют размеры примитивов локально', async () => {
+  const windows = [
+    'components/task/TaskForm.vue',
+    'components/branch/BranchModal.vue',
+    'components/branch/NodeEditorModal.vue',
+    'components/branch/BoardTabs.vue',
+    'components/profile/ProfilePanel.vue',
+    'components/friends/FriendsPanel.vue',
+    'components/friends/BoardAccessModal.vue',
+  ]
+
+  for (const path of windows) {
+    const source = await read(path)
+    const deepBlocks = [...source.matchAll(/:deep\(\.app-(?:input|select|button|form-field|textarea)[^)]*\)\s*\{([^}]*)\}/g)]
+    for (const [, block] of deepBlocks) {
+      assert.doesNotMatch(
+        block,
+        /(^|\n)\s*(min-)?height\s*:/,
+        `${path}: в :deep-переопределении примитива появилась локальная высота — размер поля задаёт примитив через size="lg"`,
+      )
+      assert.doesNotMatch(
+        block,
+        /font-size\s*:/,
+        `${path}: в :deep-переопределении примитива появилась локальная кегль — масштаб текста держит примитив`,
+      )
+    }
+    assert.doesNotMatch(
+      source,
+      /:deep\(\.app-(?:input|select|button|form-field)[^)]*\)[^{]*\{[^}]*padding/,
+      `${path}: локальный padding поверх примитива подгоняет его вместо использования size="lg"`,
+    )
+  }
+})
+
+test('окна вызывают крупный размер примитивов явно, а не через локальные правки', async () => {
+  const inputWindows = {
+    'components/task/TaskForm.vue': 2,
+    'components/branch/BranchModal.vue': 1,
+    'components/branch/NodeEditorModal.vue': 1,
+    'components/branch/BoardTabs.vue': 2,
+    'components/profile/ProfilePanel.vue': 3,
+    'components/friends/FriendsPanel.vue': 2,
+  }
+
+  for (const [path, expected] of Object.entries(inputWindows)) {
+    const source = await read(path)
+    const lgInputs = [...source.matchAll(/<AppInput\b[\s\S]*?size="lg"/g)].length
+    assert.ok(
+      lgInputs >= expected,
+      `${path}: полей AppInput c size="lg" меньше ${expected} — окно не подтянуто к крупному примитиву, а правит размеры локально`,
+    )
+  }
+
+  const branch = await read('components/branch/BranchModal.vue')
+  assert.match(
+    branch,
+    /<AppInput\b[\s\S]*?size="lg"/,
+    'название ветки не на крупном примитиве — высота поля уедет в локальные переопределения',
+  )
+  const access = await read('components/friends/BoardAccessModal.vue')
+  assert.match(
+    access,
+    /<AppSelect\b[\s\S]*?size="lg"/,
+    'выбор прав участника не на крупном примитиве — строки доступа разъедутся по размерам',
+  )
+
+  const footerWindows = [
+    'components/task/TaskForm.vue',
+    'components/branch/BranchModal.vue',
+    'components/branch/NodeEditorModal.vue',
+    'components/branch/BoardTabs.vue',
+    'components/friends/FriendsPanel.vue',
+    'components/friends/BoardAccessModal.vue',
+  ]
+
+  for (const path of footerWindows) {
+    const source = await read(path)
+    const footers = [...source.matchAll(/<template #footer>([\s\S]*?)<\/template>/g)]
+    assert.ok(footers.length > 0, `${path}: у окна создания/правки пропал футер с кнопками`)
+    for (const [, footer] of footers) {
+      const buttons = [...footer.matchAll(/<AppButton\b[^>]*>/g)]
+      assert.ok(buttons.length > 0, `${path}: в футере окна не осталось кнопок`)
+      for (const [tag] of buttons) {
+        assert.match(
+          tag,
+          /size="lg"/,
+          `${path}: кнопка футера без size="lg" — окно расслоится по масштабу с примитивом`,
+        )
+      }
+    }
+  }
+})
+
+test('из окон убраны size="sm" и устаревший allow-overflow', async () => {
+  const modalWindows = [
+    'components/task/TaskForm.vue',
+    'components/branch/BranchModal.vue',
+    'components/branch/NodeEditorModal.vue',
+    'components/branch/BoardTabs.vue',
+    'components/friends/FriendsPanel.vue',
+    'components/friends/BoardAccessModal.vue',
+  ]
+
+  for (const path of modalWindows) {
+    const source = await read(path)
+    const modals = [...source.matchAll(/<AppModal\b[\s\S]*?<\/AppModal>/g)]
+    assert.ok(modals.length > 0, `${path}: в файле не найдено ни одного модального окна`)
+    for (const [modal] of modals) {
+      assert.doesNotMatch(
+        modal,
+        /<(?:AppInput|AppSelect|AppButton)[^>]*size="sm"/,
+        `${path}: внутри окна осталась компактная форма контрола — sm живёт только на плотных инлайн-панелях вне окон`,
+      )
+    }
+  }
+
+  const branch = await read('components/branch/BranchModal.vue')
+  assert.doesNotMatch(
+    branch,
+    /allow-overflow/,
+    'BranchModal вернул allow-overflow — все поповеры примитивов после 0050 улетают в Teleport, clipping чинится не этим флагом',
+  )
+})
+
+test('обязательные поля окон помечены звёздочкой примитива, а не самописным маркером', async () => {
+  const requiredWindows = [
+    'components/task/TaskForm.vue',
+    'components/branch/BranchModal.vue',
+    'components/branch/NodeEditorModal.vue',
+    'components/branch/BoardTabs.vue',
+    'components/profile/ProfilePanel.vue',
+    'components/friends/FriendsPanel.vue',
+  ]
+
+  for (const path of requiredWindows) {
+    const source = await read(path)
+    assert.match(
+      source,
+      /:required="true"/,
+      `${path}: обязательное поле не помечено required-пропом AppFormField — пользователь не видит, без чего форма не уйдёт`,
+    )
+    assert.doesNotMatch(
+      source,
+      /\*\s*<\/(?:span|label)>/,
+      `${path}: в окне завёлся самописный звёздочный маркер вместо пропа AppFormField`,
+    )
+  }
+
+  const taskForm = await read('components/task/TaskForm.vue')
+  const taskFields = [...taskForm.matchAll(/<AppFormField\b[\s\S]*?<\/AppFormField>/g)]
+  const requiredTitle = taskFields.find((m) => /Название/.test(m[0]) && /:required="true"/.test(m[0]))
+  assert.ok(requiredTitle, 'TaskForm: название задачи обязательно (проверка form.title в handleSubmit), звёздочка обязательна')
+
+  const branch = await read('components/branch/BranchModal.vue')
+  assert.ok(
+    /<AppFormField\b[\s\S]*?:required="true"[\s\S]*?>Укажите название ветки/.test(branch) ||
+      /:required="true"[\s\S]*?Укажите название ветки/.test(branch),
+    'BranchModal: название ветки обязательно (canSubmit), но звёздочка не проставлена',
+  )
+
+  const nodeEditor = await read('components/branch/NodeEditorModal.vue')
+  assert.ok(
+    /:required="true"[\s\S]*?Укажите название этапа/.test(nodeEditor),
+    'NodeEditorModal: название этапа обязательно (canSubmit), но звёздочка не проставлена',
+  )
+})
+
+test('окно своего цвета перешло на крупный масштаб без литеральной высоты', async () => {
+  const picker = await read('components/ui/forms/AppCustomColorPicker.vue')
+
+  assert.doesNotMatch(picker, /(?:min-)?height:\s*36px/, 'высота контрола цвета снова задана литералом 36px вместо токена')
+  assert.doesNotMatch(picker, /(?:min-)?height:\s*40px/, 'высота триггера цвета снова задана литералом 40px вместо токена')
+  assert.match(picker, /\.color-trigger,\s*\.color-save \{[\s\S]*?height: var\(--space-9\);/, 'инлайн-триггер цвета не переведён на --space-9')
+  assert.match(picker, /\.color-preview,\s*\.quick-dot \{[\s\S]*?height: var\(--space-9\);/, 'превью и быстрые точки цвета не переведены на --space-9')
+
+  assert.doesNotMatch(picker, /<AppButton\b[^>]*size="sm"/, 'в окне своего цвета осталась компактная кнопка — внутри окна живёт только lg')
+  assert.equal(
+    [...picker.matchAll(/<AppButton\b[^>]*size="lg"/g)].length,
+    4,
+    'кнопки «Текущий», «Сохранить», «Отмена» и «Применить» не сошлись на size="lg"',
+  )
+  for (const [, block] of [...picker.matchAll(/:deep\(\.app-button\)\s*\{([^}]*)\}/g)]) {
+    assert.doesNotMatch(block, /min-height/, 'локальный min-height вернулся поверх AppButton — размер футера и превью-панели задаёт size="lg"')
+  }
+})
+
+test('тулбар редактора заметки держит зону касания, текст заметки не мельчает ниже 16 px', async () => {
+  const editor = await read('components/ui/forms/AppNoteEditor.vue')
+
+  const btnBlock = editor.match(/\.note-editor__btn \{([\s\S]*?)\n\}/)?.[1] ?? ''
+  assert.ok(btnBlock.length > 0, 'стили тулбарной кнопки потеряны')
+  assert.doesNotMatch(btnBlock, /--space-9/, 'тулбарная кнопка снова на --space-9 (36 px) — зона касания ниже --touch-target')
+  assert.match(btnBlock, /width: var\(--touch-target\);/, 'тулбар редактора заметки уже зоны касания по ширине')
+  assert.match(btnBlock, /height: var\(--touch-target\);/, 'тулбар редактора заметки уже зоны касания по высоте')
+
+  const surfaceBlock = editor.match(/\.note-editor__surface \{([\s\S]*?)\n\}/)?.[1] ?? ''
+  assert.ok(surfaceBlock.length > 0, 'стили поверхности заметки потеряны')
+  assert.match(surfaceBlock, /font-size: var\(--text-md\);/, 'текст заметки снова мельче 16 px — iOS зуммирует поле при фокусе')
+})
+
+test('поиск в пикере задач окна узла крупный, без компактной формы', async () => {
+  const picker = await read('components/branch/BoardTaskPicker.vue')
+
+  assert.doesNotMatch(picker, /<AppInput\b[^>]*size="sm"/, 'поиск пикера задач вернулся на size="sm" — внутри окна поле должно быть lg')
+  assert.match(picker, /<AppInput\b[^>]*size="lg"/, 'поиск пикера задач не вызывает крупный размер примитива')
+})
+
+test('заголовок окна держится одной строкой через text-ellipsis', async () => {
+  const modal = await read('components/ui/overlays/AppModal.vue')
+
+  assert.match(
+    modal,
+    /h3 \{\s*@include text-ellipsis;/,
+    'заголовок окна не обрезается многоточием — длинное название доски переносится и съедает место формы',
+  )
+  assert.doesNotMatch(modal, /text-clamp|-webkit-line-clamp/, 'в заголовок окна вернулся построчный clamp вместо однострочного ellipsis')
+  assert.doesNotMatch(modal, /h3 \{[^}]*height:/, 'заголовку окна задана локальная высота вместо mixin-обрезки')
+})
+
+test('окна доски различаются заголовком: создание и правка — разные действия', async () => {
+  const tabs = await read('components/branch/BoardTabs.vue')
+
+  assert.match(tabs, /v-if="createOpen" title="Новая доска"/, 'заголовок окна создания доски уехал')
+  assert.match(tabs, /v-if="editingBoard" title="Изменить доску"/, 'окно правки доски называется предметом, а не действием — не читается как правка')
+})
+
+
+test('окно слушает Escape на панели и закрывает то же, что закрывает крестик', async () => {
+  const modal = await read('components/ui/overlays/AppModal.vue')
+
+  assert.match(modal, /@keydown\.stop="handlePanelKeydown"/, 'панель окна потеряла keydown-обработчик вместе со .stop — Escape снова уйдёт к обработчикам страницы под окном')
+  assert.match(modal, /function handlePanelKeydown[\s\S]*?'Escape'[\s\S]*?emit\('close'\)/, 'Escape окна не закрывает окно через тот же emit close, что и крестик')
+  assert.match(modal, /if \(props\.closable\) emit\('close'\)/, 'Escape закрывает окно минуя closable — окна без крестика стали закрываемыми')
+})
+
+test('окно принимает фокус при открытии, держит Tab внутри и возвращает фокус триггеру', async () => {
+  const modal = await read('components/ui/overlays/AppModal.vue')
+
+  assert.match(modal, /tabindex="-1"/, 'у панели окна нет tabindex="-1" — первоначальный фокус некуда ставить')
+  assert.match(modal, /panelRef\.value\?\.focus\(\)/, 'окно не фокусирует панель при открытии — activeElement остаётся за окном')
+  assert.match(modal, /function trapTab[\s\S]*?event\.key|if \(event\.key === 'Tab'\) trapTab\(event\)/, 'Tab не перехватывается — ловушки фокуса нет')
+  assert.match(modal, /querySelectorAll<HTMLElement>\(FOCUSABLE\)/, 'ловушка не собирает фокусируемые элементы внутри панели')
+  assert.match(modal, /openerEl = document\.activeElement/, 'окно не запоминает вызвавший элемент — возврат фокуса нечем делать')
+  assert.match(modal, /openerEl\?\.isConnected\) openerEl\.focus\(\)/, 'окно не возвращает фокус триггеру при закрытии')
+})
+
+test('первоначальный фокус окна — панель, а не автофокус первого поля', async () => {
+  const modal = await read('components/ui/overlays/AppModal.vue')
+
+  assert.doesNotMatch(modal, /autofocus|firstElementChild|querySelector[^\n]*input[^\n]*\.focus\(\)/, 'в окне появился автофокус первого поля — на мобильном листе клавиатура съедает половину экрана')
+  assert.doesNotMatch(modal, /\.app-modal \{[^}]*outline: none/, 'панель окна лишилась видимого фокуса без компенсации — ловушку не видно')
+})
+
+test('подслои окон сами глушат Escape, когда открыты, и слушают его внутри поповера', async () => {
+  const select = await read('components/ui/forms/AppSelect.vue')
+  const time = await read('components/ui/forms/AppTimePicker.vue')
+  const date = await read('components/ui/forms/AppDatePicker.vue')
+  const icons = await read('components/ui/forms/AppIconPicker.vue')
+
+  for (const [name, source] of [['AppSelect', select], ['AppTimePicker', time], ['AppDatePicker', date], ['AppIconPicker', icons]]) {
+    assert.match(source, /function handleRootEsc\(event: KeyboardEvent\) \{\s*if \(!/, `${name}: Escape триггера поповера не проверяет открытость — закрытый поповер глушит Escape окна`)
+    assert.match(source, /handleRootEsc[\s\S]*?stopPropagation\(\)/, `${name}: открытый поповер не глушит Escape — окно закроется вместе с подслоем`)
+  }
+
+  assert.match(select, /@keydown\.esc\.stop="close"/, 'список AppSelect не слушает Escape у фокуса внутри меню')
+  for (const [name, source] of [['AppTimePicker', time], ['AppDatePicker', date], ['AppIconPicker', icons]]) {
+    assert.match(source, /handleDocumentKeydown|handleKeydown/, `${name}: фокус внутри поповера остался без Escape-обработчика`)
+    assert.match(
+      source,
+      /function handle(?:Document)?Keydown\(event: KeyboardEvent\) \{\s*if \(event\.key (?:=== 'Escape' &&|!== 'Escape' \|\|)/,
+      `${name}: Escape поповера не проверяет открытость — поповер глушит страницу и закрывает окно под собой`,
+    )
+    assert.match(
+      source,
+      /event\.stopPropagation\(\)\s*\n\s*(open\.value = false|close\(\))/,
+      `${name}: Escape внутри открытого поповера не закрывает сам поповер и не глушит путь дальше`,
+    )
+  }
+
+  assert.match(date, /:aria-expanded="isOpen"/, 'триггер даты не объявляет раскрытое состояние — скринридер не знает, что подслой открыт')
+})

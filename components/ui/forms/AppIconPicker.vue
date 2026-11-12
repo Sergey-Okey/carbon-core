@@ -6,7 +6,8 @@
         <component :is="boardIconComponent(icon)" :size="20" :weight="boardIconWeight(modelValue === icon)" />
       </button>
     </div>
-    <button type="button" class="icons-toggle" :aria-expanded="open" aria-haspopup="dialog" @click="togglePanel">
+    <button type="button" class="icons-toggle" :aria-expanded="open" aria-haspopup="dialog" @click="togglePanel"
+      @keydown.esc="handleRootEsc">
       Ещё {{ hiddenCount }}
       <ChevronDown :size="15" :class="{ rotated: open }" />
     </button>
@@ -104,6 +105,17 @@ function togglePanel() {
   open.value = !open.value
 }
 
+function close() {
+  open.value = false
+}
+
+function handleRootEsc(event: KeyboardEvent) {
+  if (!open.value) return
+  event.preventDefault()
+  event.stopPropagation()
+  close()
+}
+
 function selectIcon(icon: string) {
   emit('update:modelValue', icon)
   open.value = false
@@ -166,7 +178,9 @@ function handleClickOutside(event: MouseEvent) {
 }
 
 function handleKeydown(event: KeyboardEvent) {
-  if (event.key === 'Escape') open.value = false
+  if (event.key !== 'Escape' || !open.value) return
+  event.stopPropagation()
+  open.value = false
 }
 
 onMounted(() => {
@@ -262,7 +276,7 @@ onUnmounted(() => {
 
 .icons-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(var(--control-icon-size), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(var(--touch-target), 1fr));
   align-items: center;
   justify-items: center;
   width: 100%;
@@ -285,9 +299,10 @@ onUnmounted(() => {
   gap: var(--space-1);
   align-self: flex-start;
   min-width: 0;
-  padding: var(--space-1) var(--space-2);
+  min-height: var(--control-height-lg);
+  padding: var(--space-1) var(--space-3);
   color: var(--color-text-muted);
-  font-size: var(--text-xs);
+  font-size: var(--text-lg);
   background: transparent;
   border: none;
   border-radius: var(--radius-full);
@@ -309,12 +324,14 @@ onUnmounted(() => {
   justify-content: center;
   width: var(--space-10);
   height: var(--space-10);
+  min-width: var(--touch-target);
+  min-height: var(--touch-target);
   margin: 0;
   padding: 0;
   color: var(--color-text-muted);
   background: transparent;
   border: none;
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-md);
   cursor: pointer;
   transition:
     color var(--transition-standard),
@@ -331,14 +348,14 @@ onUnmounted(() => {
   }
 
   &.active {
-    color: var(--color-accent);
-    background: color-mix(in srgb, var(--color-accent) 12%, transparent);
+    color: var(--color-bg);
+    background: var(--color-accent);
   }
 }
 
 @include mobile {
   .icons-grid {
-    grid-template-columns: repeat(auto-fill, minmax(var(--space-10), 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(var(--touch-target), 1fr));
     gap: var(--space-2);
   }
 
