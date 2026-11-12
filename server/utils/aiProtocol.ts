@@ -4,6 +4,7 @@ export const TIMI_ACTION_KINDS = [
   'completeTask',
   'createHabit',
   'createBranch',
+  'createBoard',
   'createMilestone',
   'createReward',
   'createReminder',
@@ -225,12 +226,27 @@ function normalizeAction(raw: unknown): TimiAction | null {
       clean.name = name
       break
     }
+    case 'createBoard': {
+      const name = str(payload.name, 160) || str(payload.title, 160)
+      if (!name) return null
+      clean.name = name
+      break
+    }
     case 'updateMilestone': {
       const id = str(payload.id, 80)
       const name = str(payload.name, 160)
-      if (!id || !name) return null
+      const description = str(payload.description, 400)
+      const taskIds = Array.isArray(payload.taskIds)
+        ? payload.taskIds
+            .map((value) => str(value, 80))
+            .filter(Boolean)
+            .slice(0, 40)
+        : []
+      if (!id || (!name && !description && !taskIds.length)) return null
       clean.id = id
-      clean.name = name
+      if (name) clean.name = name
+      if (description) clean.description = description
+      if (taskIds.length) clean.taskIds = taskIds
       break
     }
     case 'moveMilestone': {

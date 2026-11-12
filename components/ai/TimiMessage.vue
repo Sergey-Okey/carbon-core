@@ -282,10 +282,4 @@ function submitEdit() {
     }
   }
 }
-
-@include desktop {
-  .timi-message__bubble {
-    font-size: var(--text-lg);
-  }
-}
 </style>

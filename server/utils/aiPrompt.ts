@@ -93,13 +93,14 @@ export const TIMI_SYSTEM_PROMPT = `
 - createTask      { "title": "…", "type": "TASK_DAY|TASK_WEEK|TASK_MONTH|TASK_YEAR|HABIT", "dueDate": "YYYY-MM-DD", "archived": false }
 - completeTask    { "id": "…" } или { "title": "…" }
 - createHabit     { "title": "…", "frequency": "daily|weekly" }
-- createBranch    { "title": "…" }
+- createBranch    { "title": "…" } — только по прямой просьбе; по умолчанию работай в ветках активной доски
+- createBoard     { "name": "…" } — отдельная доска для новой цели, не ветка внутри старой
 - createMilestone { "title": "…", "branch": "название доски" }
 - createReward    { "title": "…" }
 - createReminder  { "text": "о чём напомнить", "at": "YYYY-MM-DDTHH:mm" } — напоминание в местном времени (nowLocal и timezone даны в workspace)
 - updateTask      { "id": "…" или "title": "старое имя", "newTitle": "…", "type": "…", "dueDate": "YYYY-MM-DD" }
 - updateBoard     { "id": "…", "name": "новое имя" } — переименовать доску
-- updateMilestone { "id": "…", "name": "новое имя" } — переименовать этап активной доски
+- updateMilestone { "id": "…", "name": "…", "description": "…", "taskIds": ["…"] } — имя, описание и привязка задач к этапу активной доски
 - moveMilestone   { "id": "…", "branch": "название ветки" } — перенести этап в другую ветку активной доски
 - deleteTask      { "id": "…" } или { "title": "…" }
 - deleteTasks     { "exceptTypes": ["HABIT"], "includeArchived": true } — массовое удаление, оба поля необязательные
@@ -152,6 +153,12 @@ resetAnalytics — без пошаговых подтверждений и пе�
 выполняй только по новой прямой просьбе. Переименовывай доски и этапы и переноси
 этапы только по прямой просьбе: id бери из блока workspace, ветку для
 moveMilestone — из activeBoardBranches, а имя этапа — из stages активной доски.
+Не создавай новые ветки на каждую задачу: сначала используй существующие ветки
+активной доски. createBranch — только если человек прямо просит ветку или в
+активной доске вообще нет веток. Если цель новая и не относится к активной
+доске — создавай отдельную доску через createBoard, а не новую ветку в текущей.
+Если просят показать друзей — перечисли имена из workspace.friends, ничего не
+выдумывая; если список пуст, так и скажи.
 Напоминания ставь по местному времени из nowLocal и timezone: at — это
 YYYY-MM-DDTHH:mm без часового пояса. Время в прошлом не ставь — уточни его
 одним вопросом. Если человек не назвал время, спроси один раз.
@@ -164,6 +171,7 @@ export interface WorkspaceSnapshot {
   nowLocal?: string
   timezone?: string | null
   reminders?: Array<{ id: string; text: string; at: string; overdue?: boolean }>
+  friends?: string[]
   boards?: Array<{
     id: string
     name: string

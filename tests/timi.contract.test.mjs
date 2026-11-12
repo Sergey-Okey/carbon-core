@@ -352,7 +352,7 @@ test('rename and move handlers stay on the active board and borrow ids', () => {
   assert.match(timiSource, /case 'updateBoard':/)
   assert.match(timiSource, /branches\.updateBoard\(id, \{ name \}\)/)
   assert.match(timiSource, /case 'updateMilestone':/)
-  assert.match(timiSource, /branches\.updateMilestone\(id, \{ name \}\)/)
+  assert.match(timiSource, /branches\.updateMilestone\(id, updates\)/)
   assert.match(timiSource, /case 'moveMilestone':/)
   assert.match(timiSource, /branches\.moveMilestoneToBranch\(id, target\.id\)/)
   assert.match(timiSource, /Не нашёл ветку/)
@@ -425,6 +425,42 @@ test('cancelling an answer stays silent and drops the late reply', () => {
 test('message bubbles blur through the glass token, not a hand-set filter', () => {
   assert.match(messageSource, /@include glass;/)
   assert.doesNotMatch(messageSource, /backdrop-filter: blur\(/)
+})
+
+test('milestone update covers description and task linking', () => {
+  const reply = normalizeReply(JSON.stringify({
+    message: 'Обновляю этап.',
+    question: null,
+    options: [],
+    actions: [{
+      kind: 'updateMilestone',
+      payload: { id: 'm1', description: 'Первый запуск', taskIds: ['t1', 't2'], title: 'игнор' },
+    }],
+    memory: [],
+  }))
+  assert.deepEqual(reply.actions, [{
+    kind: 'updateMilestone',
+    payload: { id: 'm1', description: 'Первый запуск', taskIds: ['t1', 't2'] },
+  }])
+  assert.match(timiSource, /case 'updateMilestone':/)
+  assert.match(timiSource, /updates\.taskIds = \[\.\.\.new Set/)
+})
+
+test('Timi can create a new board and does not grow branches without a request', () => {
+  const reply = normalizeReply(JSON.stringify({
+    message: 'Заведу отдельную доску.',
+    question: null,
+    options: [],
+    actions: [{ kind: 'createBoard', payload: { name: 'Новая цель' } }],
+    memory: [],
+  }))
+  assert.deepEqual(reply.actions, [{ kind: 'createBoard', payload: { name: 'Новая цель' } }])
+  assert.match(TIMI_SYSTEM_PROMPT, /createBoard/)
+  assert.match(TIMI_SYSTEM_PROMPT, /Не создавай новые ветки/)
+  assert.match(TIMI_SYSTEM_PROMPT, /workspace\.friends/)
+  assert.match(timiSource, /case 'createBoard':/)
+  assert.match(timiSource, /branches\.addBoard\(\{ name \}\)/)
+  assert.match(timiSource, /snapshot\.friends/)
 })
 
 test('failed answer pauses the queue instead of cascading errors', () => {

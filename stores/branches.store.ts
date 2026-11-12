@@ -10,7 +10,7 @@ import { isHorizonTask } from '~/utils/taskArchive'
 import { useTasksStore } from './tasks.store'
 
 const edgeStyle = { stroke: 'var(--dim)', strokeWidth: 1.35 }
-const edgePathOptions = { borderRadius: 56, offset: 40 }
+const edgePathOptions = { borderRadius: 96, offset: 40 }
 const defaultMarkerColor = '#d6d6d6'
 const defaultBoardIcon = 'folder-kanban'
 

@@ -221,6 +221,7 @@ function buildSnapshot() {
       at: formatLocalStamp(reminder.at),
       ...(reminder.at <= now.getTime() ? { overdue: true } : {}),
     })),
+    friends: [],
     boards: (branches.boards || []).slice(0, 8).map((board) => ({
       id: board.id,
       name: board.name,
@@ -358,7 +359,11 @@ async function applyActions(actions: TimiAction[] | undefined): Promise<TimiActi
       case 'updateMilestone': {
         const id = str(payload.id)
         const name = str(payload.name)
-        if (!id || !name) break
+        const description = str(payload.description)
+        const taskIds = Array.isArray(payload.taskIds)
+          ? payload.taskIds.map((value) => str(value)).filter(Boolean)
+          : []
+        if (!id || (!name && !description && !taskIds.length)) break
         const activeBoard = branches.boards.find((item) => item.id === branches.activeBoardId)
         if (activeBoard?.role === 'viewer' || activeBoard?.role === 'copy') {
           applied.push({ kind: 'warn', text: 'Не переименовываю: доска открыта только для просмотра' })
@@ -374,8 +379,23 @@ async function applyActions(actions: TimiAction[] | undefined): Promise<TimiActi
         }
         if (!current) break
         const previous = current.name
-        branches.updateMilestone(id, { name })
-        applied.push({ kind: 'update', text: `Переименовал этап «${previous}» в «${name}»` })
+        const updates: Partial<Milestone> = {}
+        if (name) updates.name = name
+        if (description) updates.description = description
+        if (taskIds.length) {
+          updates.taskIds = [...new Set([...(current.taskIds || []), ...taskIds])]
+        }
+        branches.updateMilestone(id, updates)
+        if (name && name !== previous) {
+          applied.push({ kind: 'update', text: `Переименовал этап «${previous}» в «${name}»` })
+        } else if (description) {
+          applied.push({ kind: 'update', text: `Обновил описание этапа «${previous}»` })
+        } else {
+          applied.push({
+            kind: 'update',
+            text: `Привязал задач к этапу «${previous}»: ${taskIds.length}`,
+          })
+        }
         break
       }
       case 'moveMilestone': {
@@ -552,6 +572,13 @@ async function applyActions(actions: TimiAction[] | undefined): Promise<TimiActi
         })
         break
       }
+      case 'createBoard': {
+        const name = str(payload.name)
+        if (!name) break
+        branches.addBoard({ name })
+        applied.push({ kind: 'add', text: `Создал доску «${name}»` })
+        break
+      }
       case 'createBranch': {
         const title = str(payload.title)
         if (!title) break
@@ -726,6 +753,18 @@ export function useTimi() {
         }))
       } catch {
         snapshot.reminders = []
+      }
+      try {
+        const friends = await $fetch<{ friends: Array<{ user: { name: string } }> }>(
+          '/api/friends',
+          getBackendFetchOptions(),
+        )
+        snapshot.friends = friends.friends
+          .map((item) => item.user?.name?.trim())
+          .filter((name): name is string => Boolean(name))
+          .slice(0, 20)
+      } catch {
+        snapshot.friends = []
       }
     }
 
