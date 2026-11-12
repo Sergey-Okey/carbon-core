@@ -581,6 +581,15 @@ test('clearing chat removes the action report and a left swipe dismisses it', ()
   assert.match(panelSource, /dx <= -threshold/)
 })
 
+test('Timi plans like a strategist, choosing questions by domain instead of a fixed list', () => {
+  assert.match(TIMI_SYSTEM_PROMPT, /ты стратег/)
+  assert.match(TIMI_SYSTEM_PROMPT, /Сам определи 1–3 неизвестных/)
+  assert.match(TIMI_SYSTEM_PROMPT, /не обязательный опросник/)
+  assert.match(TIMI_SYSTEM_PROMPT, /узкое место, главный рычаг и риск/)
+  assert.match(TIMI_SYSTEM_PROMPT, /критерий успеха/)
+  assert.match(TIMI_SYSTEM_PROMPT, /поиском, а не спрашивай/)
+})
+
 test('failed answer pauses the queue instead of cascading errors', () => {
   assert.match(
     timiSource,
