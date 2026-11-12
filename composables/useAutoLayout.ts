@@ -259,7 +259,6 @@ function placeTreeNode(
 ): void {
   const node = byId.get(treeNode.id)
   if (!node) return
-  const size = getNodeSize(node)
   const cross = crossStart + treeNode.crossExtent / 2 - axis.crossSize(node) / 2
   if (axis.horizontal) {
     node.position = { x: snap(treeNode.depth * rankStep, snapGrid), y: snap(cross, snapGrid) }
