@@ -90,7 +90,6 @@
       <div
         v-if="appliedActions.length"
         class="timi-panel__applied"
-        :class="{ 'is-expanded': reportExpanded }"
         aria-live="polite"
       >
         <span
@@ -113,19 +112,16 @@
           </button>
         </span>
         <button
-          v-if="hiddenActionCount || reportExpanded"
+          v-if="hiddenActionCount"
           type="button"
           class="timi-panel__applied-item timi-panel__applied-more"
-          :aria-expanded="reportExpanded"
-          @click.stop="reportExpanded = !reportExpanded"
+          aria-haspopup="dialog"
+          @click.stop="reportSheetOpen = true"
         >
           <span class="timi-panel__applied-icon" aria-hidden="true">
             <MoreHorizontal :size="14" />
           </span>
-          <span class="timi-panel__applied-text">
-            <template v-if="reportExpanded">Свернуть</template>
-            <template v-else>+{{ hiddenActionCount }} ещё</template>
-          </span>
+          <span class="timi-panel__applied-text">+{{ hiddenActionCount }} ещё</span>
         </button>
       </div>
     </Transition>
@@ -167,10 +163,59 @@
     </div>
   </div>
   </Teleport>
+
+  <Teleport to="body">
+    <Transition name="timi-report-sheet">
+      <div
+        v-if="reportSheetOpen"
+        class="timi-report-sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Отчёт действий"
+        @click.self="reportSheetOpen = false"
+      >
+        <div class="timi-report-sheet__panel">
+          <header class="timi-report-sheet__head">
+            <h2 class="timi-report-sheet__title">Отчёт действий</h2>
+            <button
+              type="button"
+              class="timi-report-sheet__close"
+              aria-label="Закрыть отчёт"
+              @click="reportSheetOpen = false"
+            >
+              <X :size="18" aria-hidden="true" />
+            </button>
+          </header>
+          <div class="timi-report-sheet__list">
+            <div
+              v-for="(item, index) in appliedActions"
+              :key="`sheet-${item.kind}-${index}`"
+              class="timi-report-sheet__row"
+              :class="{ 'is-warn': item.kind === 'warn' }"
+            >
+              <span class="timi-report-sheet__icon" aria-hidden="true">
+                <component :is="TIMI_ACTION_ICONS[item.kind]" :size="16" />
+              </span>
+              <span class="timi-report-sheet__text">{{ item.text }}</span>
+              <button
+                v-if="canUndoBulk && index === appliedActions.length - 1"
+                type="button"
+                class="timi-report-sheet__undo"
+                aria-label="Отменить последнее действие"
+                @click.stop="restoreLastBulk"
+              >
+                <Undo2 :size="16" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </Transition>
+  </Teleport>
 </template>
 
 <script setup lang="ts">
-import { AlertCircle, Archive, ArrowUp, Check, Eraser, MoreHorizontal, Pencil, Plus, Square, Trash2, Undo2 } from 'lucide-vue-next'
+import { AlertCircle, Archive, ArrowUp, Check, Eraser, MoreHorizontal, Pencil, Plus, Square, Trash2, Undo2, X } from 'lucide-vue-next'
 import { TIMI_ERROR_TOPIC } from '~/composables/useTimi'
 import type { TimiActionReport } from '~/composables/useTimi'
 
@@ -185,10 +230,8 @@ const TIMI_ACTION_ICONS: Record<TimiActionReport['kind'], typeof Plus> = {
   warn: AlertCircle,
 }
 
-const reportExpanded = ref(false)
-const visibleActions = computed(() =>
-  reportExpanded.value ? appliedActions.value : appliedActions.value.slice(0, 3)
-)
+const reportSheetOpen = ref(false)
+const visibleActions = computed(() => appliedActions.value.slice(0, 3))
 const hiddenActionCount = computed(() => Math.max(0, appliedActions.value.length - 3))
 const pendingQuestion = computed(() => {
   const list = messages.value
@@ -198,8 +241,8 @@ const pendingQuestion = computed(() => {
   }
   return ''
 })
-watch(appliedActions, () => {
-  reportExpanded.value = false
+watch(appliedActions, (list) => {
+  if (list.length <= 3) reportSheetOpen.value = false
 })
 const uiStore = useUIStore()
 
@@ -933,10 +976,120 @@ watch(activeChatId, () => {
   text-align: center;
 }
 
-.timi-panel__applied.is-expanded {
-  max-block-size: 30dvh;
+.timi-report-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--z-modal, 1000) + 1);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: var(--space-3);
+  padding-block-end: max(var(--space-3), env(safe-area-inset-bottom, 0px));
+  background: rgb(0 0 0 / 55%);
+}
+
+.timi-report-sheet__panel {
+  display: flex;
+  flex-direction: column;
+  inline-size: min(560px, 100%);
+  max-block-size: 85dvh;
+  overflow: hidden;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--color-surface-1) 94%, var(--base-accent));
+  color: var(--color-text-primary);
+}
+
+.timi-report-sheet__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-block-end: 1px solid var(--ui-border);
+}
+
+.timi-report-sheet__title {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+}
+
+.timi-report-sheet__close,
+.timi-report-sheet__undo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: var(--touch-target);
+  block-size: var(--touch-target);
+  padding: 0;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.timi-report-sheet__list {
+  display: grid;
+  gap: var(--space-1);
   overflow-y: auto;
   overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: var(--space-2) var(--space-3) var(--space-4);
+}
+
+.timi-report-sheet__row {
+  display: grid;
+  grid-template-columns: var(--space-7) minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--color-surface-2) 82%, transparent);
+
+  &.is-warn {
+    color: var(--color-warning);
+  }
+}
+
+.timi-report-sheet__icon {
+  display: grid;
+  place-items: center;
+  inline-size: var(--space-7);
+  block-size: var(--space-7);
+}
+
+.timi-report-sheet__text {
+  min-inline-size: 0;
+  overflow-wrap: break-word;
+  line-height: var(--leading-normal);
+}
+
+.timi-report-sheet__undo {
+  inline-size: var(--space-8);
+  block-size: var(--space-8);
+  margin-block-start: calc(var(--space-1) * -1);
+}
+
+.timi-report-sheet-enter-active,
+.timi-report-sheet-leave-active {
+  transition:
+    opacity var(--duration-normal) var(--ease-standard),
+    transform var(--duration-normal) var(--ease-standard);
+}
+
+.timi-report-sheet-enter-from,
+.timi-report-sheet-leave-to {
+  opacity: 0;
+  transform: translateY(var(--space-4));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .timi-report-sheet-enter-active,
+  .timi-report-sheet-leave-active {
+    transition: none;
+  }
 }
 
 .timi-panel__applied-item {
