@@ -933,3 +933,152 @@ test('подслои окон сами глушат Escape, когда откр�
 
   assert.match(date, /:aria-expanded="isOpen"/, 'триггер даты не объявляет раскрытое состояние — скринридер не знает, что подслой открыт')
 })
+
+test('мобиле снова показывает тулбар аналитики: фильтры в строку с прокруткой, меню с пределом высоты, кнопка с доступным именем', async () => {
+  const panel = await read('components/analytics/AnalyticsPanel.vue')
+
+  const mobileAt = panel.lastIndexOf('\n@include mobile {')
+  assert.ok(mobileAt > 0, 'мобильный блок компонента потерян')
+  const mobile = panel.slice(mobileAt)
+
+  assert.doesNotMatch(
+    mobile,
+    /display:\s*none/,
+    'мобильный блок снова прячет тулбар, фильтры, кнопку или меню — скрытый виджет не вернуть',
+  )
+
+  const rule = (source, selector) => {
+    const start = source.indexOf(`${selector} {`)
+    assert.ok(start >= 0, `${selector} потерял собственное правило`)
+    let depth = 0
+    for (let index = source.indexOf('{', start); index < source.length; index += 1) {
+      if (source[index] === '{') depth += 1
+      if (source[index] === '}') depth -= 1
+      if (depth === 0) return source.slice(start, index + 1)
+    }
+    return assert.fail(`${selector} не закрыт`)
+  }
+
+  const toolbar = rule(mobile, '.analytics__toolbar')
+  assert.match(toolbar, /min-block-size:\s*var\(--touch-target\)/, 'строка тулбара на мобиле не держит 44 px')
+  assert.match(toolbar, /flex-wrap:\s*nowrap/, 'тулбар на мобиле переносится — кнопка уезжает на вторую строку')
+  assert.match(toolbar, /gap:\s*var\(--space-2\)/, 'зазор тулбара на мобиле не из токена --space-2')
+
+  const filters = rule(mobile, '.analytics__filters')
+  assert.match(filters, /grid-template-columns:\s*none/, 'полоса фильтров на мобиле держит десктопный грид')
+  assert.match(filters, /grid-auto-flow:\s*column/, 'фильтры на мобиле переносятся вместо прокрутки по X')
+  assert.match(filters, /grid-auto-columns:\s*84px/, 'ширина чипа фильтра на мобиле потеряна')
+  assert.match(filters, /overflow-x:\s*auto/, 'полоса фильтров на мобиле не прокручивается')
+  assert.match(filters, /min-inline-size:\s*0/, 'полоса фильтров не сжимается — страница получит горизонтальный скролл')
+
+  const add = rule(mobile, '.analytics__add')
+  assert.match(add, /flex:\s*0 0 var\(--touch-target\)/, 'кнопка добавления на мобиле не держит 44 px по ширине')
+  assert.match(add, /inline-size:\s*var\(--touch-target\)/, 'кнопка добавления на мобиле не квадрат 44')
+  assert.match(add, /background:\s*var\(--color-surface-2\)/, 'фон кнопки добавления на мобиле не из токена')
+  assert.match(add, /border:\s*1px solid var\(--color-border\)/, 'рамка кнопки добавления на мобиле не из токена')
+
+  const menu = rule(mobile, '.analytics__menu')
+  assert.match(
+    menu,
+    /position:\s*fixed/,
+    'меню скрытых виджетов на мобиле не лист на viewport — уезжает вместе с документом под таб-бар',
+  )
+  assert.match(
+    menu,
+    /max-block-size:\s*calc\(\s*100dvh - var\(--board-tabbar-height\)/,
+    'предел высоты меню не считается от островка таб-бара — последний пункт уходит под навигацию',
+  )
+  assert.doesNotMatch(
+    menu,
+    /60dvh/,
+    'меню снова ограничено долей экрана вместо расчёта от островка таб-бара',
+  )
+  assert.match(
+    menu,
+    /inset-block-end:\s*calc\(var\(--board-tabbar-height\) \+ var\(--space-2\) \+ env\(safe-area-inset-bottom, 0px\)\)/,
+    'низ листа не отбит от островка таб-бара на --space-2 и safe-area',
+  )
+  assert.match(menu, /inset-inline:\s*var\(--space-3\)/, 'лист не держит поля --space-3 по бокам')
+  assert.match(menu, /inset-block-start:\s*auto/, 'десктопный inset-block-start тянет лист к тулбару')
+  assert.match(menu, /overflow-y:\s*auto/, 'шесть и больше скрытых виджетов не прокручиваются внутри меню')
+  assert.match(menu, /overscroll-behavior:\s*contain/, 'прокрутка меню тянет за собой страницу')
+  assert.match(
+    menu,
+    /padding-block-end:\s*calc\(var\(--space-4\) \+ env\(safe-area-inset-bottom/,
+    'низ листа не оставляет запаса под safe-area',
+  )
+  assert.match(
+    menu,
+    /animation:\s*analytics-menu-rise var\(--transition-standard\)/,
+    'лист появляется без движения снизу на --transition-standard',
+  )
+  assert.match(
+    panel,
+    /@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.analytics__menu[\s\S]*?animation:\s*none/,
+    'при reduced motion лист продолжает ехать снизу',
+  )
+
+  const addButton = panel.match(/<button\s+type="button"\s+class="analytics__add"[\s\S]*?>/)?.[0] ?? ''
+  assert.ok(addButton, 'кнопка добавления виджета потеряна из разметки')
+  assert.match(
+    addButton,
+    /aria-label="Добавить виджет"/,
+    'у кнопки добавления нет доступного имени — на мобиле текст скрыт визуально, диктор прочитает пустую кнопку',
+  )
+})
+
+test('контраст muted и secondary тёмной темы держит WCAG AA на поверхностях', async () => {
+  const colors = await read('assets/styles/tokens/_colors.scss')
+  const dark = colors.match(/:root\s*\{([\s\S]*?)\n\}/)?.[1] ?? ''
+  assert.ok(dark.length > 0, 'блок :root с токенами тёмной темы потерян')
+
+  const token = (name) => {
+    const value = dark.match(new RegExp(`--${name}:\\s*#([0-9a-fA-F]{6})\\b`))?.[1]
+    assert.ok(value, `токен --${name} не найден в :root`)
+    return `#${value}`
+  }
+
+  const linear = (channel) => {
+    const value = channel / 255
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
+  }
+  const luminance = (hex) =>
+    0.2126 * linear(parseInt(hex.slice(1, 3), 16)) +
+    0.7152 * linear(parseInt(hex.slice(3, 5), 16)) +
+    0.0722 * linear(parseInt(hex.slice(5, 7), 16))
+  const ratio = (a, b) => {
+    const one = luminance(a)
+    const two = luminance(b)
+    return (Math.max(one, two) + 0.05) / (Math.min(one, two) + 0.05)
+  }
+
+  const muted = token('color-text-muted')
+  const secondary = token('color-text-secondary')
+  const primary = token('color-text-primary')
+  const surfaces = ['color-surface-1', 'color-surface-2', 'color-surface-3'].map((name) => [`--${name}`, token(name)])
+  const menuProbe = ['меню', '#232323']
+
+  for (const [name, surface] of [...surfaces, menuProbe]) {
+    assert.ok(
+      ratio(muted, surface) >= 4.5,
+      `--color-text-muted ${muted} на ${name} ${surface} даёт ${ratio(muted, surface).toFixed(2)}, нужно 4.5`,
+    )
+  }
+
+  for (const [name, surface] of surfaces) {
+    assert.ok(
+      ratio(secondary, surface) >= 4.5,
+      `--color-text-secondary ${secondary} на ${name} ${surface} даёт ${ratio(secondary, surface).toFixed(2)}, нужно 4.5`,
+    )
+  }
+
+  const deepest = surfaces[2][1]
+  assert.ok(
+    ratio(muted, deepest) < ratio(secondary, deepest),
+    'muted перестал быть тише secondary на --color-surface-3',
+  )
+  assert.ok(
+    ratio(secondary, deepest) < ratio(primary, deepest),
+    'secondary перестал быть тише primary на --color-surface-3',
+  )
+})

@@ -18,30 +18,33 @@
       <button
         type="button"
         class="analytics__add"
+        aria-label="Добавить виджет"
         :aria-expanded="menuOpen"
         @click="menuOpen = !menuOpen"
       >
         <Plus :size="16" aria-hidden="true" />
         <span>Добавить виджет</span>
       </button>
-      <div v-if="menuOpen" class="analytics__menu">
-        <p v-if="!hiddenWidgets.length" class="analytics__menu-empty">Все виджеты на месте</p>
-        <button
-          v-for="widget in hiddenWidgets"
-          :key="widget.id"
-          type="button"
-          class="analytics__menu-item"
-          @click="restoreWidget(widget.id)"
-        >
-          <span class="analytics__menu-icon" aria-hidden="true">
-            <component :is="widget.icon" :size="16" />
-          </span>
-          <span class="analytics__menu-copy">
-            <span class="analytics__menu-title">{{ widget.title }}</span>
-            <span class="analytics__menu-desc">{{ widget.description }}</span>
-          </span>
-        </button>
-      </div>
+      <Teleport to="body" :disabled="!isMobileSheet">
+        <div v-if="menuOpen" ref="menuRef" class="analytics__menu">
+          <p v-if="!hiddenWidgets.length" class="analytics__menu-empty">Все виджеты на месте</p>
+          <button
+            v-for="widget in hiddenWidgets"
+            :key="widget.id"
+            type="button"
+            class="analytics__menu-item"
+            @click="restoreWidget(widget.id)"
+          >
+            <span class="analytics__menu-icon" aria-hidden="true">
+              <component :is="widget.icon" :size="16" />
+            </span>
+            <span class="analytics__menu-copy">
+              <span class="analytics__menu-title">{{ widget.title }}</span>
+              <span class="analytics__menu-desc">{{ widget.description }}</span>
+            </span>
+          </button>
+        </div>
+      </Teleport>
     </div>
 
     <p v-if="!hasVisibleWidgets" class="analytics__empty">
@@ -380,11 +383,14 @@ import {
   TrendingUp,
   Zap,
 } from 'lucide-vue-next'
+import { useMediaQuery } from '@vueuse/core'
 import type { AnalyticsWidgetId } from '~/stores/ui.store'
 
 const uiStore = useUIStore()
 
 const settings = useSettingsStore()
+
+const isMobileSheet = useMediaQuery('(max-width: 767px)')
 
 const WIDGETS = [
   { id: 'activity', title: 'Выполнения', description: 'Сколько задач закрыто по дням', icon: Activity , category: 'tasks' },
@@ -419,12 +425,13 @@ const FILTERS = [
 
 const activeFilter = ref<'all' | 'tasks' | 'habits' | 'boards' | 'time' | 'tags'>('all')
 const toolbarRef = ref<HTMLElement | null>(null)
+const menuRef = ref<HTMLElement | null>(null)
 
 function onDocumentPointer(event: PointerEvent) {
   if (!menuOpen.value) return
   const target = event.target as Node
   if (toolbarRef.value?.querySelector('.analytics__add')?.contains(target)) return
-  if (toolbarRef.value?.querySelector('.analytics__menu')?.contains(target)) return
+  if (menuRef.value?.contains(target)) return
   menuOpen.value = false
 }
 
@@ -744,11 +751,6 @@ function onTileDragEnd() {
   @include tablet {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-
-  @include mobile {
-    grid-template-columns: 1fr;
-    inline-size: calc(100vw - var(--space-6));
-  }
 }
 
 .analytics__filters {
@@ -949,14 +951,90 @@ function onTileDragEnd() {
 }
 
 @include mobile {
-  .analytics__filters,
-  .analytics__add,
-  .analytics__menu {
-    display: none;
+  .analytics__toolbar {
+    min-inline-size: 0;
+    min-block-size: var(--touch-target);
+    flex-wrap: nowrap;
+    gap: var(--space-2);
+    align-items: center;
   }
 
-  .analytics__toolbar {
-    display: none;
+  .analytics__filters {
+    @include hide-scrollbar;
+    flex: 1 1 auto;
+    min-inline-size: 0;
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: 84px;
+    gap: var(--space-1);
+    margin-inline: calc(-1 * var(--space-1));
+    padding-block: var(--space-1);
+    padding-inline: var(--space-1);
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    touch-action: pan-x;
+    scroll-padding-inline: var(--space-1);
+  }
+
+  .analytics__add {
+    flex: 0 0 var(--touch-target);
+    inline-size: var(--touch-target);
+    min-height: var(--touch-target);
+    justify-content: center;
+    padding-inline: 0;
+    background: var(--color-surface-2);
+    border: 1px solid var(--color-border);
+
+    :deep(svg) {
+      inline-size: var(--control-glyph);
+      block-size: var(--control-glyph);
+    }
+
+    span {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      margin: 0;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+  }
+
+  .analytics__menu {
+    position: fixed;
+    inset-block-start: auto;
+    inset-block-end: calc(var(--board-tabbar-height) + var(--space-2) + env(safe-area-inset-bottom, 0px));
+    inset-inline: var(--space-3);
+    inline-size: auto;
+    grid-template-columns: 1fr;
+    max-block-size: calc(
+      100dvh - var(--board-tabbar-height) - var(--space-6) - env(safe-area-inset-bottom, 0px)
+    );
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scroll-padding-block: var(--space-1);
+    padding-block-end: calc(var(--space-4) + env(safe-area-inset-bottom, 0px));
+    animation: analytics-menu-rise var(--transition-standard) both;
+  }
+}
+
+@keyframes analytics-menu-rise {
+  from {
+    opacity: 0;
+    transform: translateY(var(--space-3));
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .analytics__menu {
+    animation: none;
   }
 }
 
