@@ -572,6 +572,15 @@ test('a clarifying question never applies actions or creates boards', () => {
   assert.match(timiSource, /response\.reply\?\.question/)
 })
 
+test('clearing chat removes the action report and a left swipe dismisses it', () => {
+  assert.match(timiSource, /function clear\(\) \{[\s\S]*?appliedActions\.value = \[\]/)
+  assert.match(timiSource, /function dismissAppliedActions\(\) \{[\s\S]*?appliedActions\.value = \[\]/)
+  assert.match(timiSource, /function newChat\(\) \{[\s\S]*?appliedActions\.value = \[\]/)
+  assert.match(panelSource, /dismissAppliedActions/)
+  assert.match(panelSource, /closest\('\.timi-panel__applied'\)/)
+  assert.match(panelSource, /dx <= -threshold/)
+})
+
 test('failed answer pauses the queue instead of cascading errors', () => {
   assert.match(
     timiSource,

@@ -1099,14 +1099,30 @@ export function useTimi() {
   function clear() {
     setActiveMessages([])
     pendingChoices.value = null
+    appliedActions.value = []
+    lastBulkDeleted.value = []
+    lastDeletedBoard.value = null
+    lastDeletedMilestone.value = null
     buildingPlan.value = false
     status.value = 'idle'
+  }
+
+  function dismissAppliedActions() {
+    appliedActions.value = []
+    lastBulkDeleted.value = []
+    lastDeletedBoard.value = null
+    lastDeletedMilestone.value = null
   }
 
   function newChat() {
     const chat: TimiChat = { id: `chat-${chatSeq++}`, messages: [] }
     chats.value = [...chats.value, chat]
     activeChatId.value = chat.id
+    appliedActions.value = []
+    lastBulkDeleted.value = []
+    lastDeletedBoard.value = null
+    lastDeletedMilestone.value = null
+    pendingChoices.value = null
     buildingPlan.value = false
     status.value = 'idle'
   }
@@ -1211,6 +1227,7 @@ export function useTimi() {
     queued,
     askOption,
     clear,
+    dismissAppliedActions,
     newChat,
     switchChat,
     deleteChat,

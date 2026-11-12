@@ -174,7 +174,7 @@ import { AlertCircle, Archive, ArrowUp, Check, Eraser, MoreHorizontal, Pencil, P
 import { TIMI_ERROR_TOPIC } from '~/composables/useTimi'
 import type { TimiActionReport } from '~/composables/useTimi'
 
-const { send, clear, newChat, messages, status, activeChatId, pendingOptions, askOption, buildingPlan, appliedActions, cancel, canUndoBulk, restoreLastBulk } = useTimi()
+const { send, clear, newChat, messages, status, activeChatId, pendingOptions, askOption, buildingPlan, appliedActions, cancel, canUndoBulk, restoreLastBulk, dismissAppliedActions } = useTimi()
 
 const TIMI_ACTION_ICONS: Record<TimiActionReport['kind'], typeof Plus> = {
   add: Plus,
@@ -236,10 +236,22 @@ function onTouchEnd(event: TouchEvent) {
   const touch = event.changedTouches[0]
   const dx = touch.clientX - touchStartX
   const dy = touch.clientY - touchStartY
+  const threshold = swipeThreshold()
+  const inApplied = Boolean(
+    (event.target as HTMLElement | null)?.closest('.timi-panel__applied'),
+  )
+
+  if (inApplied) {
+    if (Math.abs(dx) >= Math.abs(dy) && dx <= -threshold) {
+      swipeMoved = true
+      event.preventDefault()
+      dismissAppliedActions()
+      return
+    }
+    if (Math.abs(dy) > Math.abs(dx)) return
+  }
 
   if (Math.abs(dx) >= Math.abs(dy)) return
-
-  const threshold = swipeThreshold()
   if (Math.abs(dy) < threshold) return
 
   swipeMoved = true
