@@ -45,6 +45,7 @@ const TOP_DIR_ALLOW = new Set([
   '.output.prev',
   '.playwright-cache',
   '.qoder',
+  '.qwen',
   '.tasks',
   '.tmp-live',
   '.vscode',
