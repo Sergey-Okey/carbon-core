@@ -188,20 +188,36 @@ function normalizeProfile(
   return { id: `${provider}:${id}`, email, name: name || email.split('@')[0], avatar: avatar || '', provider }
 }
 
-export function setOAuthSession(event: H3Event, profile: OAuthProfile, sessionVersion = 0) {
+function createSessionToken(profile: OAuthProfile, sessionVersion = 0): string {
   const sessionProfile: SessionProfile = {
     ...profile,
     avatar: profile.avatar.length <= 1024 ? profile.avatar : '',
     sv: Math.max(0, Math.floor(sessionVersion)),
   }
   const payload = Buffer.from(JSON.stringify(sessionProfile)).toString('base64url')
-  const signature = sign(payload)
-  setCookie(event, sessionCookie, `${payload}.${signature}`, cookieOptions(event, sessionMaxAgeSeconds))
+  return `${payload}.${sign(payload)}`
+}
+
+export function sessionTokenFor(profile: OAuthProfile, sessionVersion = 0): string {
+  return createSessionToken(profile, sessionVersion)
+}
+
+export function setOAuthSession(event: H3Event, profile: OAuthProfile, sessionVersion = 0) {
+  setCookie(
+    event,
+    sessionCookie,
+    createSessionToken(profile, sessionVersion),
+    cookieOptions(event, sessionMaxAgeSeconds),
+  )
 }
 
 export function readOAuthSession(event: H3Event): SessionProfile | null {
   if (useRuntimeConfig().authSessionSecret.trim().length < 32) return null
-  const raw = getCookie(event, sessionCookie)
+  const authorization = String(getRequestHeader(event, 'authorization') || '')
+  const bearer = authorization.toLowerCase().startsWith('bearer ')
+    ? authorization.slice(7).trim()
+    : ''
+  const raw = bearer || getCookie(event, sessionCookie)
   if (!raw) return null
   const [payload, signature] = raw.split('.')
   if (!payload || !signature || !safeEqual(signature, sign(payload))) return null

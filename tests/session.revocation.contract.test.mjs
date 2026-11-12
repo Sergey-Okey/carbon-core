@@ -126,6 +126,18 @@ test('every place that issues a session passes the current version', async () =>
   assert.match(session, /if \(version !== null\) setOAuthSession\(event, user, version\)/)
 })
 
+test('mobile login returns a signed token accepted as a bearer session', async () => {
+  const endpoint = await flat('server/api/auth/mobile-login.post.ts')
+  assert.match(endpoint, /sessionTokenFor\(user, version\)/)
+  assert.match(endpoint, /loginAccount\(email, password\)/)
+  assert.match(endpoint, /enforceRateLimit\(event, 'mobile-login'/)
+
+  const oauth = await read('server/utils/oauth.ts')
+  assert.match(oauth, /authorization\.toLowerCase\(\)\.startsWith\('bearer '\)/)
+  assert.match(oauth, /const raw = bearer \|\| getCookie\(event, sessionCookie\)/)
+  assert.match(oauth, /export function sessionTokenFor\(profile: OAuthProfile, sessionVersion = 0\): string/)
+})
+
 test('client treats a revoked cookie as signed out and can sign out everywhere', async () => {
   const store = await flat('stores/auth.store.ts')
 
