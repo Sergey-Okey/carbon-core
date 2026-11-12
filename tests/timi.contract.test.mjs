@@ -522,6 +522,42 @@ test('choices repeat the question and the action report can expand', () => {
   assert.match(panelSource, /\.timi-panel__choice \{[\s\S]*?min-block-size: var\(--control-height-sm\);/)
 })
 
+test('board plan drops duplicate stages, strips numbering and remaps parents', () => {
+  const reply = normalizeReply(JSON.stringify({
+    message: 'План.',
+    question: null,
+    options: [],
+    actions: [{
+      kind: 'createBoardPlan',
+      payload: {
+        stages: [
+          { title: '01 Концепция и меню' },
+          { title: 'Концепция и меню' },
+          { title: '02 Экономика' },
+          { title: '03 Помещение', parent: 2 },
+          { title: '03 Помещение', parent: 0 },
+        ],
+      },
+    }],
+    memory: [],
+  }))
+  assert.deepEqual(reply.actions, [{
+    kind: 'createBoardPlan',
+    payload: {
+      stages: [
+        { title: 'Концепция и меню' },
+        { title: 'Экономика' },
+        { title: 'Помещение', parent: 1 },
+      ],
+    },
+  }])
+  assert.match(TIMI_SYSTEM_PROMPT, /ПЛАНИРОВАНИЕ ЦЕЛИ/)
+  assert.match(TIMI_SYSTEM_PROMPT, /Максимум 3 вопроса/)
+  assert.match(TIMI_SYSTEM_PROMPT, /срок/)
+  assert.match(TIMI_SYSTEM_PROMPT, /деньги/)
+  assert.match(TIMI_SYSTEM_PROMPT, /место/)
+})
+
 test('failed answer pauses the queue instead of cascading errors', () => {
   assert.match(
     timiSource,

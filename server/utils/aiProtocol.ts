@@ -244,7 +244,8 @@ function normalizeAction(raw: unknown): TimiAction | null {
       }> = []
       for (const item of stagesRaw) {
         if (!isRecord(item)) continue
-        const title = str(item.title, 160)
+        const rawTitle = str(item.title, 160)
+        const title = rawTitle.replace(/^\s*\d+[.)]?\s*/, '').trim() || rawTitle
         if (!title || looksLikeSecret(title)) continue
         const description = str(item.description, 400)
         const tasks = Array.isArray(item.tasks)
@@ -266,8 +267,29 @@ function normalizeAction(raw: unknown): TimiAction | null {
         if (stages.length >= 12) break
       }
       if (!stages.length) return null
+      const seenTitles = new Set<string>()
+      const uniqueStages: typeof stages = []
+      const indexMap = new Map<number, number>()
+      stages.forEach((stage, index) => {
+        const key = stage.title
+          .toLowerCase()
+          .replace(/ё/g, 'е')
+          .replace(/^\s*\d+[.)]?\s*/, '')
+          .replace(/\s+/g, ' ')
+          .trim()
+        if (seenTitles.has(key)) return
+        seenTitles.add(key)
+        indexMap.set(index, uniqueStages.length)
+        uniqueStages.push(stage)
+      })
+      uniqueStages.forEach((stage, index) => {
+        if (stage.parent === undefined) return
+        const mapped = indexMap.get(stage.parent)
+        if (mapped === undefined || mapped >= index) delete stage.parent
+        else stage.parent = mapped
+      })
       if (name) clean.name = name
-      clean.stages = stages
+      clean.stages = uniqueStages
       break
     }
     case 'updateMilestone': {
