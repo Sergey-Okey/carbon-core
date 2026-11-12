@@ -77,6 +77,7 @@ async function ensureUsersTable(sql: NonNullable<ReturnType<typeof getDatabase>>
   await sql`ALTER TABLE cof_users ADD COLUMN IF NOT EXISTS terms_version TEXT`
   await sql`ALTER TABLE cof_users ADD COLUMN IF NOT EXISTS email_verified_at TIMESTAMPTZ`
   await sql`ALTER TABLE cof_users ADD COLUMN IF NOT EXISTS public_code TEXT`
+  await sql`ALTER TABLE cof_users ADD COLUMN IF NOT EXISTS last_login_at TIMESTAMPTZ`
   
   
   await sql`ALTER TABLE cof_users ADD COLUMN IF NOT EXISTS session_version INTEGER NOT NULL DEFAULT 0`
@@ -189,6 +190,9 @@ export async function loginAccount(email: string, password: string) {
   if (!row.email_verified_at) {
     throw createError({ statusCode: 403, statusMessage: 'Email verification is required' })
   }
+  await sql`
+    UPDATE cof_users SET last_login_at = NOW() WHERE id = ${String(row.id)}
+  `.catch(() => undefined)
   const resolvedId = await resolveLegacyLocalUserId(sql, String(row.id))
   if (resolvedId !== String(row.id)) {
     return getAccountById(resolvedId)
@@ -528,7 +532,7 @@ export async function deleteAccount(id: string) {
   await sql`DELETE FROM cof_users WHERE id = ${id}`
 }
 
-function hashPassword(password: string) {
+export function hashPassword(password: string) {
   const salt = randomBytes(16)
   const derived = scryptSync(password, salt, 64)
   return `scrypt:${salt.toString('hex')}:${derived.toString('hex')}`
@@ -538,7 +542,7 @@ function hashToken(token: string) {
   return createHash('sha256').update(token).digest('hex')
 }
 
-function verifyPassword(password: string, stored: string) {
+export function verifyPassword(password: string, stored: string) {
   const [algorithm, saltHex, hashHex] = stored.split(':')
   if (algorithm !== 'scrypt' || !saltHex || !hashHex) return false
   const expected = Buffer.from(hashHex, 'hex')
@@ -654,3 +658,4 @@ async function resolveLegacyLocalUserId(
   await sql`DELETE FROM cof_users WHERE id = ${id}`
   return newId
 }
+

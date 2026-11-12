@@ -1,0 +1,172 @@
+import { randomUUID } from 'node:crypto'
+import { getDatabase } from './database'
+import { hashPassword, verifyPassword } from './authStorage'
+
+export type AdminRecord = {
+  id: string
+  login: string
+  createdAt: string
+  lastLoginAt: string | null
+}
+
+function db() {
+  return getDatabase()
+}
+
+async function ensureAdminsTable(sql: NonNullable<ReturnType<typeof getDatabase>>) {
+  await sql`
+    CREATE TABLE IF NOT EXISTS cof_admins (
+      id TEXT PRIMARY KEY,
+      login TEXT UNIQUE NOT NULL,
+      password_hash TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      last_login_at TIMESTAMPTZ
+    )
+  `
+}
+
+export async function countAdmins(): Promise<number> {
+  const sql = db()
+  if (!sql) return 0
+  await ensureAdminsTable(sql)
+  const rows = (await sql`SELECT COUNT(*)::int AS count FROM cof_admins`) as Array<{ count: number }>
+  return Number(rows[0]?.count) || 0
+}
+
+export async function createAdmin(login: string, password: string): Promise<AdminRecord | null> {
+  const sql = db()
+  if (!sql) return null
+  await ensureAdminsTable(sql)
+  const rows = (await sql`
+    INSERT INTO cof_admins (id, login, password_hash)
+    VALUES (${randomUUID()}, ${login}, ${hashPassword(password)})
+    RETURNING id, login, created_at, last_login_at
+  `) as Array<Record<string, unknown>>
+  const row = rows[0]
+  if (!row) return null
+  return {
+    id: String(row.id),
+    login: String(row.login),
+    createdAt: new Date(String(row.created_at)).toISOString(),
+    lastLoginAt: row.last_login_at ? new Date(String(row.last_login_at)).toISOString() : null,
+  }
+}
+
+export async function verifyAdminPassword(login: string, password: string): Promise<AdminRecord | null> {
+  const sql = db()
+  if (!sql) return null
+  await ensureAdminsTable(sql)
+  const rows = (await sql`
+    SELECT id, login, password_hash, created_at, last_login_at
+    FROM cof_admins
+    WHERE login = ${login}
+    LIMIT 1
+  `) as Array<Record<string, unknown>>
+  const row = rows[0]
+  if (!row || !verifyPassword(password, String(row.password_hash))) return null
+  await sql`UPDATE cof_admins SET last_login_at = NOW() WHERE id = ${String(row.id)}`
+  return {
+    id: String(row.id),
+    login: String(row.login),
+    createdAt: new Date(String(row.created_at)).toISOString(),
+    lastLoginAt: new Date().toISOString(),
+  }
+}
+
+export async function getAdminByLogin(login: string): Promise<AdminRecord | null> {
+  const sql = db()
+  if (!sql) return null
+  await ensureAdminsTable(sql)
+  const rows = (await sql`
+    SELECT id, login, created_at, last_login_at FROM cof_admins WHERE login = ${login} LIMIT 1
+  `) as Array<Record<string, unknown>>
+  const row = rows[0]
+  if (!row) return null
+  return {
+    id: String(row.id),
+    login: String(row.login),
+    createdAt: new Date(String(row.created_at)).toISOString(),
+    lastLoginAt: row.last_login_at ? new Date(String(row.last_login_at)).toISOString() : null,
+  }
+}
+
+export type AdminUserRow = {
+  id: string
+  email: string
+  name: string
+  provider: string
+  createdAt: string
+  lastLoginAt: string | null
+}
+
+export async function listUsers(limit = 100): Promise<AdminUserRow[]> {
+  const sql = db()
+  if (!sql) return []
+  const safeLimit = Math.max(1, Math.min(200, Math.trunc(limit)))
+  let rows: Array<Record<string, unknown>> = []
+  try {
+    rows = (await sql`
+      SELECT id, email, name, provider, created_at, last_login_at
+      FROM cof_users
+      ORDER BY created_at DESC
+      LIMIT ${safeLimit}
+    `) as Array<Record<string, unknown>>
+  } catch {
+    rows = (await sql`
+      SELECT id, email, name, provider, created_at
+      FROM cof_users
+      ORDER BY created_at DESC
+      LIMIT ${safeLimit}
+    `) as Array<Record<string, unknown>>
+  }
+  return rows.map((row) => ({
+    id: String(row.id),
+    email: String(row.email),
+    name: String(row.name),
+    provider: String(row.provider),
+    createdAt: new Date(String(row.created_at)).toISOString(),
+    lastLoginAt: row.last_login_at ? new Date(String(row.last_login_at)).toISOString() : null,
+  }))
+}
+
+async function tableCount(kind: 'users' | 'sync' | 'notifications' | 'push' | 'reminders' | 'admins'): Promise<number> {
+  const sql = db()
+  if (!sql) return 0
+  try {
+    const rows = (await (() => {
+      if (kind === 'users') return sql`SELECT COUNT(*)::int AS count FROM cof_users`
+      if (kind === 'sync') return sql`SELECT COUNT(*)::int AS count FROM cof_sync_state`
+      if (kind === 'notifications') return sql`SELECT COUNT(*)::int AS count FROM cof_notifications`
+      if (kind === 'push') return sql`SELECT COUNT(*)::int AS count FROM cof_push_subscriptions`
+      if (kind === 'reminders') return sql`SELECT COUNT(*)::int AS count FROM cof_reminders`
+      return sql`SELECT COUNT(*)::int AS count FROM cof_admins`
+    })()) as Array<{ count: number }>
+    return Number(rows[0]?.count) || 0
+  } catch {
+    return 0
+  }
+}
+
+export async function adminDataCounts() {
+  const [users, syncStates, notifications, pushSubscriptions, reminders, admins] = await Promise.all([
+    tableCount('users'),
+    tableCount('sync'),
+    tableCount('notifications'),
+    tableCount('push'),
+    tableCount('reminders'),
+    tableCount('admins'),
+  ])
+  return { users, syncStates, notifications, pushSubscriptions, reminders, admins }
+}
+
+export async function databaseLatencyMs(): Promise<number | null> {
+  const sql = db()
+  if (!sql) return null
+  const started = Date.now()
+  try {
+    await sql`SELECT 1`
+    return Date.now() - started
+  } catch {
+    return null
+  }
+}
