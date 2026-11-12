@@ -237,6 +237,8 @@ function buildSnapshot() {
                   id: milestone.id,
                   title: milestone.name,
                   branch: branch.displayName,
+                  status: milestone.status,
+                  tasks: (milestone.taskIds || []).length,
                 })),
               )
               .slice(0, 40)
@@ -366,10 +368,14 @@ async function applyActions(actions: TimiAction[] | undefined): Promise<TimiActi
         const taskIds = Array.isArray(payload.taskIds)
           ? payload.taskIds.map((value) => str(value)).filter(Boolean)
           : []
-        if (!id || (!name && !description && !taskIds.length)) break
+        const rawStatus = str(payload.status)
+        const status = ['pending', 'active', 'completed'].includes(rawStatus)
+          ? (rawStatus as Milestone['status'])
+          : null
+        if (!id || (!name && !description && !taskIds.length && !status)) break
         const activeBoard = branches.boards.find((item) => item.id === branches.activeBoardId)
         if (activeBoard?.role === 'viewer' || activeBoard?.role === 'copy') {
-          applied.push({ kind: 'warn', text: 'Не переименовываю: доска открыта только для просмотра' })
+          applied.push({ kind: 'warn', text: 'Не обновляю: доска открыта только для просмотра' })
           break
         }
         let current: Milestone | null = null
@@ -388,11 +394,16 @@ async function applyActions(actions: TimiAction[] | undefined): Promise<TimiActi
         if (taskIds.length) {
           updates.taskIds = [...new Set([...(current.taskIds || []), ...taskIds])]
         }
+        if (status) updates.status = status
         branches.updateMilestone(id, updates)
         if (name && name !== previous) {
           applied.push({ kind: 'update', text: `Переименовал этап «${previous}» в «${name}»` })
         } else if (description) {
           applied.push({ kind: 'update', text: `Обновил описание этапа «${previous}»` })
+        } else if (status) {
+          const statusLabel =
+            status === 'completed' ? 'завершён' : status === 'active' ? 'активен' : 'ожидает'
+          applied.push({ kind: 'update', text: `Этап «${previous}» теперь ${statusLabel}` })
         } else {
           applied.push({
             kind: 'update',
@@ -580,6 +591,121 @@ async function applyActions(actions: TimiAction[] | undefined): Promise<TimiActi
         if (!name) break
         branches.addBoard({ name })
         applied.push({ kind: 'add', text: `Создал доску «${name}»` })
+        break
+      }
+      case 'linkStages': {
+        const fromQuery = str(payload.from)
+        const toQuery = str(payload.to)
+        if (!fromQuery || !toQuery) break
+        const findStage = (query: string): Milestone | null => {
+          for (const branch of branches.branches) {
+            const found =
+              branch.milestones.find((milestone) => milestone.id === query) ||
+              branch.milestones.find(
+                (milestone) => milestone.name.toLowerCase() === query.toLowerCase(),
+              ) ||
+              branch.milestones.find((milestone) =>
+                milestone.name.toLowerCase().includes(query.toLowerCase()),
+              )
+            if (found) return found
+          }
+          return null
+        }
+        const fromStage = findStage(fromQuery)
+        const toStage = findStage(toQuery)
+        if (!fromStage || !toStage) {
+          applied.push({
+            kind: 'warn',
+            text: `Не нашёл этапы для связи: «${fromQuery}» → «${toQuery}»`,
+          })
+          break
+        }
+        const linked = branches.connectNodes(fromStage.id, toStage.id)
+        if (!linked.ok) {
+          applied.push({ kind: 'warn', text: linked.reason || 'Не удалось соединить этапы' })
+          break
+        }
+        applied.push({
+          kind: 'update',
+          text: `Связал этап «${fromStage.name}» → «${toStage.name}»`,
+        })
+        break
+      }
+      case 'advancePlan': {
+        const activeBoard = branches.boards.find((item) => item.id === branches.activeBoardId)
+        if (activeBoard?.role === 'viewer' || activeBoard?.role === 'copy') {
+          applied.push({ kind: 'warn', text: 'Не двигаю план: доска открыта только для просмотра' })
+          break
+        }
+        const stages: Milestone[] = branches.branches.flatMap((branch) => branch.milestones)
+        if (!stages.length) {
+          applied.push({ kind: 'warn', text: 'На активной доске пока нет этапов' })
+          break
+        }
+        const activeIndex = stages.findIndex((milestone) => milestone.status === 'active')
+        const current = activeIndex >= 0 ? stages[activeIndex] : null
+        if (current) branches.updateMilestone(current.id, { status: 'completed' })
+        const next =
+          stages.find(
+            (milestone, index) =>
+              index > activeIndex && milestone.status !== 'completed' && milestone.id !== current?.id,
+          ) || stages.find((milestone) => milestone.status !== 'completed')
+        if (next) branches.updateMilestone(next.id, { status: 'active' })
+        applied.push({
+          kind: 'update',
+          text: current
+            ? next
+              ? `Закрыл этап «${current.name}». Следующий шаг — «${next.name}»`
+              : `Закрыл этап «${current.name}». Все этапы плана пройдены`
+            : next
+              ? `Следующий шаг — «${next.name}»`
+              : 'Все этапы уже закрыты',
+        })
+        break
+      }
+      case 'addStageTasks': {
+        const stageQuery = str(payload.stage) || str(payload.id)
+        const tasksRaw = Array.isArray(payload.tasks)
+          ? payload.tasks.map((value) => str(value)).filter(Boolean).slice(0, 8)
+          : []
+        if (!stageQuery || !tasksRaw.length) break
+        const activeBoard = branches.boards.find((item) => item.id === branches.activeBoardId)
+        if (activeBoard?.role === 'viewer' || activeBoard?.role === 'copy') {
+          applied.push({ kind: 'warn', text: 'Не добавляю задачи: доска открыта только для просмотра' })
+          break
+        }
+        let target: Milestone | null = null
+        for (const branch of branches.branches) {
+          target =
+            branch.milestones.find((milestone) => milestone.id === stageQuery) ||
+            branch.milestones.find(
+              (milestone) => milestone.name.toLowerCase() === stageQuery.toLowerCase(),
+            ) ||
+            branch.milestones.find((milestone) =>
+              milestone.name.toLowerCase().includes(stageQuery.toLowerCase()),
+            ) ||
+            null
+          if (target) break
+        }
+        if (!target) {
+          applied.push({ kind: 'warn', text: `Не нашёл этап «${stageQuery}»` })
+          break
+        }
+        const currentMilestone = target
+        const createdIds: string[] = []
+        for (const title of tasksRaw) {
+          const task = tasks.addTask({ title, type: 'TASK_WEEK' as TaskType, tagIds: [] })
+          if (task) createdIds.push(task.id)
+        }
+        const nextTaskIds = [...new Set([...(currentMilestone.taskIds || []), ...createdIds])]
+        branches.updateMilestone(currentMilestone.id, { taskIds: nextTaskIds })
+        applied.push({
+          kind: 'add',
+          text:
+            createdIds.length === tasksRaw.length
+              ? `Разбил этап «${currentMilestone.name}» на ${createdIds.length} задач`
+              : `Добавил ${createdIds.length} из ${tasksRaw.length} задач к этапу «${currentMilestone.name}»`,
+        })
         break
       }
       case 'decorateBoard': {

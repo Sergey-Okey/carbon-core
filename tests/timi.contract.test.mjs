@@ -604,6 +604,40 @@ test('plan stages get icons and colors in order without asking the user', async 
   assert.match(TIMI_SYSTEM_PROMPT, /Иконки и цвета этапов ставятся автоматически/)
 })
 
+test('Timi advances stages and breaks them into tasks without asking', () => {
+  assert.ok(TIMI_ACTION_KINDS.includes('advancePlan'))
+  assert.ok(TIMI_ACTION_KINDS.includes('addStageTasks'))
+  assert.ok(TIMI_ACTION_KINDS.includes('linkStages'))
+  const reply = normalizeReply(JSON.stringify({
+    message: 'Двигаю план.',
+    question: null,
+    options: [],
+    actions: [
+      { kind: 'advancePlan', payload: {} },
+      { kind: 'addStageTasks', payload: { stage: 'Экономика', tasks: ['Свести смету', 'Проверить юнит-экономику'] } },
+      { kind: 'updateMilestone', payload: { id: 'm1', status: 'completed' } },
+      { kind: 'linkStages', payload: { from: 'Экономика', to: 'Помещение' } },
+    ],
+    memory: [],
+  }))
+  assert.deepEqual(reply.actions, [
+    { kind: 'advancePlan', payload: { scope: 'active' } },
+    { kind: 'addStageTasks', payload: { stage: 'Экономика', tasks: ['Свести смету', 'Проверить юнит-экономику'] } },
+    { kind: 'updateMilestone', payload: { id: 'm1', status: 'completed' } },
+    { kind: 'linkStages', payload: { from: 'Экономика', to: 'Помещение' } },
+  ])
+  assert.match(TIMI_SYSTEM_PROMPT, /ВЕДЕНИЕ ЦЕЛИ/)
+  assert.match(TIMI_SYSTEM_PROMPT, /advancePlan/)
+  assert.match(TIMI_SYSTEM_PROMPT, /addStageTasks/)
+  assert.match(TIMI_SYSTEM_PROMPT, /linkStages/)
+  assert.match(TIMI_SYSTEM_PROMPT, /цвет самой ветки — ручная/)
+  assert.match(timiSource, /case 'advancePlan':/)
+  assert.match(timiSource, /case 'addStageTasks':/)
+  assert.match(timiSource, /case 'linkStages':/)
+  assert.match(timiSource, /status: milestone\.status/)
+  assert.match(timiSource, /Следующий шаг/)
+})
+
 test('failed answer pauses the queue instead of cascading errors', () => {
   assert.match(
     timiSource,

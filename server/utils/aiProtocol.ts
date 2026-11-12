@@ -7,6 +7,9 @@ export const TIMI_ACTION_KINDS = [
   'createBoard',
   'createBoardPlan',
   'decorateBoard',
+  'advancePlan',
+  'addStageTasks',
+  'linkStages',
   'createMilestone',
   'createReward',
   'createReminder',
@@ -301,17 +304,47 @@ function normalizeAction(raw: unknown): TimiAction | null {
       const id = str(payload.id, 80)
       const name = str(payload.name, 160)
       const description = str(payload.description, 400)
+      const rawStatus = str(payload.status)
+      const status = ['pending', 'active', 'completed'].includes(rawStatus) ? rawStatus : ''
       const taskIds = Array.isArray(payload.taskIds)
         ? payload.taskIds
             .map((value) => str(value, 80))
             .filter(Boolean)
             .slice(0, 40)
         : []
-      if (!id || (!name && !description && !taskIds.length)) return null
+      if (!id || (!name && !description && !taskIds.length && !status)) return null
       clean.id = id
       if (name) clean.name = name
       if (description) clean.description = description
       if (taskIds.length) clean.taskIds = taskIds
+      if (status) clean.status = status
+      break
+    }
+    case 'advancePlan': {
+      clean.scope = 'active'
+      break
+    }
+    case 'addStageTasks': {
+      const stage = str(payload.stage, 160)
+      const stageId = str(payload.id, 80)
+      const tasks = Array.isArray(payload.tasks)
+        ? payload.tasks
+            .map((value) => str(value, 160))
+            .filter(Boolean)
+            .slice(0, 8)
+        : []
+      if ((!stage && !stageId) || !tasks.length) return null
+      if (stage) clean.stage = stage
+      if (stageId) clean.id = stageId
+      clean.tasks = tasks
+      break
+    }
+    case 'linkStages': {
+      const from = str(payload.from, 160) || str(payload.source, 160)
+      const to = str(payload.to, 160) || str(payload.target, 160)
+      if (!from || !to || from === to) return null
+      clean.from = from
+      clean.to = to
       break
     }
     case 'moveMilestone': {
