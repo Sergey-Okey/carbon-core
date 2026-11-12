@@ -449,8 +449,18 @@ test('the pill structures content by meaning and never invents progress', async 
   const toast = await read('components/base/ToastContainer.vue')
   assert.match(
     toast,
-    /v-if="notif\.title" class="title"/,
-    'строка заголовка появляется только когда заголовок реально передан',
+    /v-if="notif\.title \|\| notif\.state\?\.status \|\| notif\.state\?\.steps\.length"[\s\S]{0,40}class="head"/,
+    'шапка рендерится только когда в ней есть что показать — пустую строку над текстом пилюля не рисует',
+  )
+  assert.match(
+    toast,
+    /v-if="notif\.title \|\| notif\.state\?\.status" class="title"/,
+    'левый слот не рисуется пустым: без заголовка и статуса в нём просто нет содержимого',
+  )
+  assert.match(
+    toast,
+    /\{\{ notif\.title \?\? notif\.state\?\.status \}\}/,
+    'левый слот шапки берёт заголовок, а без него — статус состояния, и ничего не выдумывает',
   )
   assert.match(toast, /class="message">\{\{ notif\.message \}\}/, 'текст остаётся в каждой плашке')
   assert.match(
@@ -461,8 +471,18 @@ test('the pill structures content by meaning and never invents progress', async 
   assert.doesNotMatch(toast, /v-if="notif\.type"/, 'состояние не навешивается на тип плашки')
   assert.match(
     toast,
-    /doneCount\(notif\) \}\} из \{\{ notif\.state\.steps\.length/,
-    'счётчик считается из переданных шагов, а не выдумывается',
+    /class="head-count"\s*>\s*\{\{ doneCount\(notif\) \}\} из \{\{ notif\.state\.steps\.length \}\}/,
+    'счётчик «N из M» считается из переданных шагов и живёт в шапке, а не выдумывается',
+  )
+  assert.doesNotMatch(
+    toast,
+    /foot-count/,
+    'в футе счётчика больше нет — он переехал в правый слот шапки, иначе дублировался бы',
+  )
+  assert.match(
+    toast,
+    /v-if="notif\.title && notif\.state\.status" class="foot"/,
+    'фут рендерится только при паре заголовок+статус: вне пары он повторял бы шапку, а без статуса рисовал бы пустую строку',
   )
   assert.match(toast, /aria-live="polite"/)
   assert.match(toast, /role="status"/)
@@ -470,6 +490,51 @@ test('the pill structures content by meaning and never invents progress', async 
   assert.match(toast, /@click\.stop="runAction\(notif\)"/)
   assert.match(toast, /\.toast-move \{/)
   assert.match(toast, /z-index: var\(--z-toast\)/)
+})
+
+test('the expanded pill stacks head, body and dots like the island mockup', async () => {
+  const toast = await read('components/base/ToastContainer.vue')
+
+  const headAt = indexOfOrFailish(toast, 'class="head"')
+  const messageAt = indexOfOrFailish(toast, 'class="message"')
+  const stateAt = indexOfOrFailish(toast, 'class="state"')
+  assert.ok(headAt < messageAt, 'шапка обязана идти первым элементом .copy, до текста')
+  assert.ok(messageAt < stateAt, 'блок с точками шагов идёт после текста — три слоя макета')
+
+  assert.match(
+    toast,
+    /'is-card': cardToastIds\.has\(notif\.id\) \|\| Boolean\(notif\.state && notif\.state\.steps\.length\)/,
+    'наличие шагов само раскрывает карточку: однострочное тело с прогрессом всё равно трёхслойное',
+  )
+
+  const headBlock = toast.match(/\.head \{([\s\S]*?)\n {2}\}/)
+  assert.ok(headBlock, 'блок .head не найден')
+  assert.match(headBlock[1], /display: flex/, 'шапка — flex, чтобы слоты легли по краям')
+  assert.match(headBlock[1], /justify-content: space-between/, 'метка слева, значение справа — как в макете')
+  assert.match(headBlock[1], /gap: var\(--space-2\)/, 'зазор шапки только через токен')
+
+  const headCountBlock = toast.match(/\.head-count \{([\s\S]*?)\n {2}\}/)
+  assert.ok(headCountBlock, 'блок .head-count не найден')
+  assert.match(headCountBlock[1], /font-size: var\(--text-xs\)/, 'правый слот шапки — мелкий кегль')
+  assert.match(headCountBlock[1], /font-weight: var\(--weight-semibold\)/, 'значение читается акцентно')
+  assert.match(headCountBlock[1], /color: var\(--color-text-secondary\)/, 'значение вторичное, не перетягивает текст')
+
+  const cardTitleBlock = toast.match(/&\.is-card \.title \{([\s\S]*?)\n {2}\}/)
+  assert.ok(cardTitleBlock, 'карточный режим .title не найден')
+  assert.match(cardTitleBlock[1], /font-size: var\(--text-sm\)/, 'в карточке заголовок крупнее компактного')
+  assert.match(cardTitleBlock[1], /font-weight: var\(--weight-semibold\)/, 'заголовок полужирный')
+  assert.match(cardTitleBlock[1], /color: var\(--color-text-primary\)/, 'в карточке заголовок — главный текст')
+
+  const stepsBlock = toast.match(/\.steps \{([\s\S]*?)\n {4}\}/)
+  assert.ok(stepsBlock, 'блок .steps не найден')
+  assert.match(stepsBlock[1], /display: flex/, 'точки — flex-ряд')
+  assert.match(stepsBlock[1], /flex-wrap: wrap/, 'точки переносятся в новый ряд, как матрица из макета')
+  assert.match(stepsBlock[1], /row-gap: var\(--space-2\)/, 'межрядный зазор через токен')
+  assert.doesNotMatch(
+    toast,
+    /::before/,
+    'коннектор .step + .step::before удалён: он растягивал линию через перенесённый ряд',
+  )
 })
 
 test('the pill expands from the top edge on motion tokens and stills down on reduced motion', async () => {

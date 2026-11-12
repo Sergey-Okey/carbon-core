@@ -6,13 +6,24 @@
         :key="notif.id"
         :ref="bindToastRef(notif.id)"
         class="toast"
-        :class="[notif.type, { 'is-card': cardToastIds.has(notif.id) }]"
+        :class="[notif.type, { 'is-card': cardToastIds.has(notif.id) || Boolean(notif.state && notif.state.steps.length) }]"
         role="status"
         @click="removeNotification(notif.id)"
       >
         <span class="indicator" aria-hidden="true"></span>
         <div class="copy">
-          <span v-if="notif.title" class="title">{{ notif.title }}</span>
+          <div
+            v-if="notif.title || notif.state?.status || notif.state?.steps.length"
+            class="head"
+          >
+            <span v-if="notif.title || notif.state?.status" class="title">{{ notif.title ?? notif.state?.status }}</span>
+            <span
+              v-if="notif.state && notif.state.steps.length"
+              class="head-count"
+            >
+              {{ doneCount(notif) }} из {{ notif.state.steps.length }}
+            </span>
+          </div>
           <span class="message">{{ notif.message }}</span>
           <div
             v-if="notif.state && notif.state.steps.length"
@@ -29,11 +40,8 @@
                 <Check v-if="step === 'done'" :size="10" />
               </span>
             </span>
-            <span class="foot">
-              <span v-if="notif.state.status" class="foot-status">{{ notif.state.status }}</span>
-              <span class="foot-count">
-                {{ doneCount(notif) }} из {{ notif.state.steps.length }}
-              </span>
+            <span v-if="notif.title && notif.state.status" class="foot">
+              <span class="foot-status">{{ notif.state.status }}</span>
             </span>
           </div>
         </div>
@@ -209,6 +217,15 @@ function doneCount(notif: ToastNotification) {
     inline-size: 100%;
   }
 
+  .head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: var(--space-2);
+    inline-size: 100%;
+    min-width: 0;
+  }
+
   .title {
     min-width: 0;
     max-inline-size: 100%;
@@ -217,6 +234,20 @@ function doneCount(notif: ToastNotification) {
     font-weight: var(--weight-semibold);
     color: var(--color-text-secondary);
     @include text-ellipsis;
+  }
+
+  &.is-card .title {
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semibold);
+    color: var(--color-text-primary);
+  }
+
+  .head-count {
+    flex: 0 0 auto;
+    font-size: var(--text-xs);
+    font-weight: var(--weight-semibold);
+    color: var(--color-text-secondary);
+    white-space: nowrap;
   }
 
   .message {
@@ -235,13 +266,14 @@ function doneCount(notif: ToastNotification) {
     margin-block-start: var(--space-1);
 
     .steps {
-      display: inline-flex;
+      display: flex;
+      flex-wrap: wrap;
       align-items: center;
-      gap: var(--space-2);
+      column-gap: var(--space-2);
+      row-gap: var(--space-2);
     }
 
     .step {
-      position: relative;
       display: inline-flex;
       align-items: center;
       justify-content: center;
@@ -251,16 +283,6 @@ function doneCount(notif: ToastNotification) {
       border: var(--ui-border);
       border-radius: var(--radius-full);
       color: var(--color-bg);
-
-      + .step::before {
-        content: "";
-        position: absolute;
-        inset-block-start: 50%;
-        inset-inline-end: calc(100% + var(--space-2));
-        inline-size: var(--space-2);
-        block-size: 1px;
-        background: var(--color-text-muted, var(--dim));
-      }
 
       &.done {
         background: var(--color-success);
@@ -287,11 +309,6 @@ function doneCount(notif: ToastNotification) {
       min-width: 0;
       font-weight: var(--weight-medium);
       @include text-ellipsis;
-    }
-
-    .foot-count {
-      font-weight: var(--weight-semibold);
-      white-space: nowrap;
     }
   }
 
