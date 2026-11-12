@@ -558,6 +558,20 @@ test('board plan drops duplicate stages, strips numbering and remaps parents', (
   assert.match(TIMI_SYSTEM_PROMPT, /место/)
 })
 
+test('a clarifying question never applies actions or creates boards', () => {
+  const reply = normalizeReply(JSON.stringify({
+    message: 'Уточню бюджет.',
+    question: 'Сколько денег готовы вложить?',
+    options: ['до 300 тысяч', '300–700 тысяч', 'больше 700 тысяч'],
+    actions: [{ kind: 'createBoard', payload: { name: 'Кофейня' } }],
+    memory: [],
+  }))
+  assert.deepEqual(reply.actions, [])
+  assert.equal(reply.options.length, 3)
+  assert.match(TIMI_SYSTEM_PROMPT, /actions в этом ответе пустые/)
+  assert.match(timiSource, /response\.reply\?\.question/)
+})
+
 test('failed answer pauses the queue instead of cascading errors', () => {
   assert.match(
     timiSource,

@@ -938,7 +938,9 @@ export function useTimi() {
         return
       }
       if (response.persisted && response.chatId) target.serverId = response.chatId
-      const applied = await applyActions(response.reply?.actions)
+      const applied = response.reply?.question
+        ? []
+        : await applyActions(response.reply?.actions)
       appliedActions.value = applied
       const messageId = `timi-${nextId++}`
       target.messages = [

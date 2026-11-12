@@ -467,5 +467,7 @@ export function normalizeReply(raw: string): TimiReply | null {
   const search = str(source.search, LIMITS.search) || null
   const widget = parseWidget(source.widget)
 
-  return { message, question, options, actions, memory, search, widget }
+  const reply: TimiReply = { message, question, options, actions, memory, search, widget }
+  if (question && reply.actions.length) reply.actions = []
+  return reply
 }
