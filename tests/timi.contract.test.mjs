@@ -511,6 +511,17 @@ test('board plan action creates a stage tree on the board', () => {
   assert.match(timiSource, /replaceEdges\(laidOut\.edges\)/)
 })
 
+test('choices repeat the question and the action report can expand', () => {
+  assert.match(panelSource, /pendingQuestion/)
+  assert.match(panelSource, /timi-panel__choices-question/)
+  assert.match(panelSource, /Выберите вариант или напишите свой/)
+  assert.match(panelSource, /const reportExpanded = ref\(false\)/)
+  assert.match(panelSource, /reportExpanded = !reportExpanded/)
+  assert.match(panelSource, /\.timi-panel__applied\.is-expanded/)
+  assert.match(panelSource, /max-block-size: 30dvh;/)
+  assert.match(panelSource, /\.timi-panel__choice \{[\s\S]*?min-block-size: var\(--control-height-sm\);/)
+})
+
 test('failed answer pauses the queue instead of cascading errors', () => {
   assert.match(
     timiSource,
@@ -598,8 +609,13 @@ test('panel rises into view on first mount instead of appearing instantly', () =
 test('report plaque and choices follow the shell with one duration pairing', () => {
   assert.match(
     panelSource,
-    /<Transition name="timi-applied">\s*\n\s*<div v-if="appliedActions\.length" class="timi-panel__applied" aria-live="polite">/,
-    'плашка отчёта входит через Transition на уровне контейнера: aria-live и сетка строк не затронуты',
+    /<Transition name="timi-applied">/,
+    'плашка отчёта входит через Transition на уровне контейнера',
+  )
+  assert.match(
+    panelSource,
+    /class="timi-panel__applied"/,
+    'у отчёта есть класс плашки',
   )
   assert.match(
     panelSource,

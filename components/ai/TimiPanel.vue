@@ -23,6 +23,10 @@
         role="group"
         aria-label="Варианты ответа"
       >
+        <div class="timi-panel__choices-head">
+          <p v-if="pendingQuestion" class="timi-panel__choices-question">{{ pendingQuestion }}</p>
+          <span class="timi-panel__choices-hint">Выберите вариант или напишите свой</span>
+        </div>
         <button
           v-for="option in pendingOptions"
           :key="option.label"
@@ -83,7 +87,12 @@
     </Transition>
 
     <Transition name="timi-applied">
-      <div v-if="appliedActions.length" class="timi-panel__applied" aria-live="polite">
+      <div
+        v-if="appliedActions.length"
+        class="timi-panel__applied"
+        :class="{ 'is-expanded': reportExpanded }"
+        aria-live="polite"
+      >
         <span
           v-for="(item, index) in visibleActions"
           :key="`${item.kind}-${index}`"
@@ -103,12 +112,21 @@
             <Undo2 :size="14" class="timi-panel__undo-icon" aria-hidden="true" />
           </button>
         </span>
-        <span v-if="hiddenActionCount" class="timi-panel__applied-item timi-panel__applied-more">
+        <button
+          v-if="hiddenActionCount || reportExpanded"
+          type="button"
+          class="timi-panel__applied-item timi-panel__applied-more"
+          :aria-expanded="reportExpanded"
+          @click.stop="reportExpanded = !reportExpanded"
+        >
           <span class="timi-panel__applied-icon" aria-hidden="true">
             <MoreHorizontal :size="14" />
           </span>
-          <span class="timi-panel__applied-text">+{{ hiddenActionCount }} ещё</span>
-        </span>
+          <span class="timi-panel__applied-text">
+            <template v-if="reportExpanded">Свернуть</template>
+            <template v-else>+{{ hiddenActionCount }} ещё</template>
+          </span>
+        </button>
       </div>
     </Transition>
 
@@ -167,8 +185,22 @@ const TIMI_ACTION_ICONS: Record<TimiActionReport['kind'], typeof Plus> = {
   warn: AlertCircle,
 }
 
-const visibleActions = computed(() => appliedActions.value.slice(0, 3))
+const reportExpanded = ref(false)
+const visibleActions = computed(() =>
+  reportExpanded.value ? appliedActions.value : appliedActions.value.slice(0, 3)
+)
 const hiddenActionCount = computed(() => Math.max(0, appliedActions.value.length - 3))
+const pendingQuestion = computed(() => {
+  const list = messages.value
+  for (let index = list.length - 1; index >= 0; index -= 1) {
+    const message = list[index]
+    if (message.role === 'agent' && message.question) return message.question
+  }
+  return ''
+})
+watch(appliedActions, () => {
+  reportExpanded.value = false
+})
 const uiStore = useUIStore()
 
 const draft = ref('')
@@ -630,20 +662,39 @@ watch(activeChatId, () => {
   @include hide-scrollbar;
 }
 
+.timi-panel__choices-head {
+  display: grid;
+  gap: var(--space-1);
+  padding: 0 var(--space-1) var(--space-1);
+}
+
+.timi-panel__choices-question {
+  margin: 0;
+  color: var(--input-text-ink);
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+}
+
+.timi-panel__choices-hint {
+  @include caption-text;
+  color: var(--color-text-secondary);
+}
+
 .timi-panel__choice {
   @include glass;
   display: flex;
   align-items: center;
   gap: var(--space-2);
   inline-size: 100%;
-  min-block-size: calc(var(--touch-target) + var(--space-2));
-  padding: var(--space-3) var(--space-4);
-  border-radius: calc(var(--radius-agent) - var(--space-3));
+  min-block-size: var(--control-height-sm);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
   background: color-mix(in srgb, var(--color-surface-1) 78%, var(--base-accent));
   color: var(--timi-ink, var(--color-text-primary));
   font: inherit;
-  font-size: var(--text-md);
-  line-height: var(--leading-normal);
+  font-size: var(--text-sm);
+  line-height: var(--leading-tight);
   text-align: start;
   white-space: normal;
   overflow: hidden;
@@ -870,6 +921,12 @@ watch(activeChatId, () => {
   text-align: center;
 }
 
+.timi-panel__applied.is-expanded {
+  max-block-size: 30dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
 .timi-panel__applied-item {
   @include glass;
   @include meta-text;
@@ -903,6 +960,10 @@ watch(activeChatId, () => {
 }
 
 .timi-panel__applied-more {
+  border: 0;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
   color: color-mix(in srgb, var(--input-text-ink) 72%, transparent);
 }
 
