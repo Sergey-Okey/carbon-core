@@ -7,6 +7,7 @@ export const TIMI_ACTION_KINDS = [
   'createBoard',
   'createBoardPlan',
   'decorateBoard',
+  'decorateBranch',
   'advancePlan',
   'addStageTasks',
   'linkStages',
@@ -161,6 +162,15 @@ function normalizeAction(raw: unknown): TimiAction | null {
       if (!id && !byTitle) return null
       if (id) clean.id = id
       if (byTitle) clean.title = byTitle
+      break
+    }
+    case 'decorateBranch': {
+      const branch = str(payload.branch, 160)
+      const color = str(payload.color, 9)
+      const icon = str(payload.icon, 40)
+      if (branch) clean.branch = branch
+      if (color && /^#[0-9a-fA-F]{6}$/.test(color)) clean.color = color
+      if (icon) clean.icon = icon
       break
     }
     case 'decorateBoard': {

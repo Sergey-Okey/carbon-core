@@ -8,7 +8,7 @@ import { useAuthStore } from '~/stores/auth.store'
 import { getLocalDateKey } from '~/utils/analyticsMath'
 import { getBackendFetchOptions } from '~/utils/backend'
 import { useAutoLayout } from '~/composables/useAutoLayout'
-import { planStageLook } from '~/utils/planLook'
+import { planBranchLook, planStageLook, isBoardIcon, isHexColor } from '~/utils/planLook'
 import { resetFocusStats } from '~/utils/focusTimer'
 import { pluralRu } from '~/utils/pluralRu'
 import { isArchivedTask } from '~/utils/taskArchive'
@@ -708,6 +708,39 @@ async function applyActions(actions: TimiAction[] | undefined): Promise<TimiActi
         })
         break
       }
+      case 'decorateBranch': {
+        const activeBoard = branches.boards.find((item) => item.id === branches.activeBoardId)
+        if (activeBoard?.role === 'viewer' || activeBoard?.role === 'copy') {
+          applied.push({ kind: 'warn', text: 'Не оформляю ветку: доска открыта только для просмотра' })
+          break
+        }
+        const query = str(payload.branch)
+        const branch = query
+          ? branches.branches.find(
+              (item) =>
+                item.id === query || item.displayName.toLowerCase() === query.toLowerCase(),
+            ) ||
+            branches.branches.find((item) =>
+              item.displayName.toLowerCase().includes(query.toLowerCase()),
+            )
+          : branches.branches[0]
+        if (!branch) {
+          applied.push({ kind: 'warn', text: 'На активной доске нет ветки для оформления' })
+          break
+        }
+        const index = Math.max(0, branches.branches.indexOf(branch))
+        const auto = planBranchLook(index)
+        const color = str(payload.color)
+        const icon = str(payload.icon)
+        const markerColor = isHexColor(color) ? color : auto.markerColor
+        const nextIcon = icon && isBoardIcon(icon) ? icon : auto.icon
+        branches.updateBranch(branch.id, { markerColor, icon: nextIcon })
+        applied.push({
+          kind: 'update',
+          text: `Оформил ветку «${branch.displayName}»: цвет ${markerColor}, иконка ${nextIcon}`,
+        })
+        break
+      }
       case 'decorateBoard': {
         const activeBoard = branches.boards.find((item) => item.id === branches.activeBoardId)
         if (activeBoard?.role === 'viewer' || activeBoard?.role === 'copy') {
@@ -775,6 +808,12 @@ async function applyActions(actions: TimiAction[] | undefined): Promise<TimiActi
             'target',
           )
         }
+        const branchIndex = Math.max(0, branches.branches.indexOf(planBranch))
+        const branchLook = planBranchLook(branchIndex)
+        branches.updateBranch(planBranch.id, {
+          icon: branchLook.icon,
+          markerColor: branchLook.markerColor,
+        })
 
         const milestones = planStages.map((stage) =>
           branches.addMilestoneWithoutEdge(planBranch.id, stage.title),

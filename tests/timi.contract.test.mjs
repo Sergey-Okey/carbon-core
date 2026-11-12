@@ -630,12 +630,39 @@ test('Timi advances stages and breaks them into tasks without asking', () => {
   assert.match(TIMI_SYSTEM_PROMPT, /advancePlan/)
   assert.match(TIMI_SYSTEM_PROMPT, /addStageTasks/)
   assert.match(TIMI_SYSTEM_PROMPT, /linkStages/)
-  assert.match(TIMI_SYSTEM_PROMPT, /цвет самой ветки — ручная/)
+  assert.match(TIMI_SYSTEM_PROMPT, /decorateBranch/)
+  assert.match(TIMI_SYSTEM_PROMPT, /Не спрашивай про цвет ветки/)
   assert.match(timiSource, /case 'advancePlan':/)
   assert.match(timiSource, /case 'addStageTasks':/)
   assert.match(timiSource, /case 'linkStages':/)
+  assert.match(timiSource, /case 'decorateBranch':/)
   assert.match(timiSource, /status: milestone\.status/)
   assert.match(timiSource, /Следующий шаг/)
+})
+
+test('Timi can style a branch color and icon itself', () => {
+  assert.ok(TIMI_ACTION_KINDS.includes('decorateBranch'))
+  const reply = normalizeReply(JSON.stringify({
+    message: 'Оформляю ветку.',
+    question: null,
+    options: [],
+    actions: [{ kind: 'decorateBranch', payload: { branch: 'Кофейня', color: '#4caf7f', icon: 'target' } }],
+    memory: [],
+  }))
+  assert.deepEqual(reply.actions, [
+    { kind: 'decorateBranch', payload: { branch: 'Кофейня', color: '#4caf7f', icon: 'target' } },
+  ])
+  const invalid = normalizeReply(JSON.stringify({
+    message: 'Оформляю ветку.',
+    question: null,
+    options: [],
+    actions: [{ kind: 'decorateBranch', payload: { branch: 'Кофейня', color: 'красный' } }],
+    memory: [],
+  }))
+  assert.deepEqual(invalid.actions, [
+    { kind: 'decorateBranch', payload: { branch: 'Кофейня' } },
+  ])
+  assert.match(timiSource, /planBranchLook\(index\)/)
 })
 
 test('failed answer pauses the queue instead of cascading errors', () => {

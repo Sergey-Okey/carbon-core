@@ -37,4 +37,19 @@ export function planStageLook(title: string, index: number): PlanStageLook {
   }
 }
 
+export function planBranchLook(index = 0): PlanStageLook {
+  return {
+    icon: 'target',
+    markerColor: STAGE_COLORS[index % STAGE_COLORS.length],
+  }
+}
+
+export function isBoardIcon(value: string): boolean {
+  return BOARD_ICON_NAMES.includes(value)
+}
+
+export function isHexColor(value: string): boolean {
+  return /^#[0-9a-fA-F]{6}$/.test(value)
+}
+
 export const PLAN_STAGE_COUNT = STAGE_COLORS.length
