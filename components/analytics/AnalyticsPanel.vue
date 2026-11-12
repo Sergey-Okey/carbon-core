@@ -19,20 +19,18 @@
         type="button"
         class="analytics__add"
         :aria-expanded="menuOpen"
-        aria-haspopup="menu"
         @click="menuOpen = !menuOpen"
       >
         <Plus :size="16" aria-hidden="true" />
         <span>Добавить виджет</span>
       </button>
-      <div v-if="menuOpen" class="analytics__menu" role="menu">
+      <div v-if="menuOpen" class="analytics__menu">
         <p v-if="!hiddenWidgets.length" class="analytics__menu-empty">Все виджеты на месте</p>
         <button
           v-for="widget in hiddenWidgets"
           :key="widget.id"
           type="button"
           class="analytics__menu-item"
-          role="menuitem"
           @click="restoreWidget(widget.id)"
         >
           <span class="analytics__menu-icon" aria-hidden="true">
@@ -729,19 +727,19 @@ function onTileDragEnd() {
 }
 
 .analytics__menu {
+  @include glass;
   position: absolute;
   inset-block-start: calc(100% + var(--space-2));
   inset-inline-end: 0;
-  z-index: 20;
+  z-index: var(--z-dropdown);
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-2);
   inline-size: min(720px, calc(100vw - var(--space-8)));
   padding: var(--space-3);
-  @include glass;
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-lg);
-  background-color: color-mix(in srgb, var(--color-surface-2) 36%, transparent);
+  background-color: color-mix(in srgb, var(--color-surface-2) 78%, transparent);
 
   @include tablet {
     grid-template-columns: repeat(2, minmax(0, 1fr));

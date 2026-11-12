@@ -46,6 +46,27 @@ test('analytics widgets expose img roles and panel labeling', async () => {
   }
 })
 
+test('меню виджетов выпадает поверх сетки: glass до position, слой из токена, без role="menu"', async () => {
+  const panel = await read('components/analytics/AnalyticsPanel.vue')
+  const block = panel.match(/\n\.analytics__menu \{([\s\S]*?)\n\}/)
+  assert.ok(block, '.analytics__menu must keep its own rule')
+
+  const body = block[1]
+  const glassAt = body.indexOf('@include glass')
+  const absoluteAt = body.indexOf('position: absolute')
+  assert.ok(glassAt >= 0, '.analytics__menu must call @include glass')
+  assert.ok(absoluteAt >= 0, '.analytics__menu must declare position: absolute')
+  assert.ok(
+    glassAt < absoluteAt,
+    '@include glass sets position: relative, so it must be declared before position: absolute'
+  )
+  assert.match(body, /z-index:\s*var\(--z-dropdown\)/, 'menu layer must come from the z-index token')
+  assert.doesNotMatch(panel, /role="menu"/)
+  assert.doesNotMatch(panel, /role="menuitem"/)
+  assert.doesNotMatch(panel, /aria-haspopup="menu"/)
+  assert.match(panel, /:aria-expanded="menuOpen"/)
+})
+
 test('nested radius tokens and mixins stay concentric', async () => {
   const radius = await read('assets/styles/tokens/_radius.scss')
   const mixins = await read('assets/styles/mixins.scss')
