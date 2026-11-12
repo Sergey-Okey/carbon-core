@@ -49,6 +49,15 @@ test('admin auth is cookie-based, signed and http-only', async () => {
   assert.match(login, /enforceRateLimit/)
 })
 
+test('admin page scrolls and the site no longer uses drag-scroll', async () => {
+  const layout = await read('layouts/admin.vue')
+  const globalStyles = await read('assets/styles/global.scss')
+  await assert.rejects(readFile(join(root, 'plugins/drag-scroll.client.ts')))
+  assert.match(layout, /overflow-y: auto/)
+  assert.match(layout, /-webkit-overflow-scrolling: touch/)
+  assert.doesNotMatch(globalStyles, /is-drag-scrolling/)
+})
+
 test('admin users list shows last login and never returns password hashes', async () => {
   const storage = await read('server/utils/adminStorage.ts')
   const usersApi = await read('server/api/admin/users.get.ts')

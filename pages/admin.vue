@@ -454,7 +454,7 @@ onMounted(refreshSession)
 
 <style scoped lang="scss">
 .admin-page {
-  min-block-size: 100dvh;
+  min-block-size: 100%;
   padding: var(--space-6) var(--space-4) var(--space-10);
   background:
     radial-gradient(circle at 15% 0%, color-mix(in srgb, var(--color-accent) 10%, transparent), transparent 42%),

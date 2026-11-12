@@ -11,15 +11,6 @@ body {
   @include hide-scrollbar;
 }
 
-html.is-drag-scrolling {
-  user-select: none !important;
-}
-
-html.is-drag-scrolling:not(.custom-cursor-enabled),
-html.is-drag-scrolling:not(.custom-cursor-enabled) * {
-  cursor: grabbing !important;
-}
-
 .fade-enter-active,
 .fade-leave-active {
   transition: opacity var(--transition-standard);
