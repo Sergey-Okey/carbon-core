@@ -103,6 +103,9 @@ export async function listUsers(limit = 100): Promise<AdminUserRow[]> {
   const sql = db()
   if (!sql) return []
   const safeLimit = Math.max(1, Math.min(200, Math.trunc(limit)))
+  await sql`ALTER TABLE cof_users ADD COLUMN IF NOT EXISTS last_login_at TIMESTAMPTZ`.catch(
+    () => undefined,
+  )
   let rows: Array<Record<string, unknown>> = []
   try {
     rows = (await sql`

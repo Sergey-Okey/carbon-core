@@ -61,7 +61,10 @@ test('admin page scrolls and the site no longer uses drag-scroll', async () => {
 test('admin users list shows last login and never returns password hashes', async () => {
   const storage = await read('server/utils/adminStorage.ts')
   const usersApi = await read('server/api/admin/users.get.ts')
+  const authStorage = await read('server/utils/authStorage.ts')
+  const sessionApi = await read('server/api/auth/session.get.ts')
   assert.match(storage, /last_login_at/)
+  assert.match(storage, /ADD COLUMN IF NOT EXISTS last_login_at/)
   const usersQuery = storage.slice(
     storage.indexOf('export async function listUsers'),
     storage.indexOf('async function tableCount'),
@@ -69,4 +72,6 @@ test('admin users list shows last login and never returns password hashes', asyn
   assert.match(usersQuery, /SELECT id, email, name, provider, created_at, last_login_at/)
   assert.doesNotMatch(usersQuery, /password_hash/)
   assert.match(usersApi, /requireAdmin\(event\)/)
+  assert.match(authStorage, /export async function touchAccountLastLogin/)
+  assert.match(sessionApi, /touchAccountLastLogin\(user\.id\)/)
 })

@@ -172,6 +172,21 @@ export async function createPendingRegistration(
   return { code, email: normalizedEmail, name: name.trim(), phone: normalizedPhone }
 }
 
+const lastLoginTouchAt = new Map<string, number>()
+const LAST_LOGIN_TOUCH_MS = 10 * 60 * 1000
+
+export async function touchAccountLastLogin(userId: string) {
+  const sql = getDatabase()
+  if (!sql || !userId) return
+  const now = Date.now()
+  const previous = lastLoginTouchAt.get(userId) || 0
+  if (now - previous < LAST_LOGIN_TOUCH_MS) return
+  lastLoginTouchAt.set(userId, now)
+  await sql`UPDATE cof_users SET last_login_at = NOW() WHERE id = ${userId}`.catch(() => {
+    lastLoginTouchAt.delete(userId)
+  })
+}
+
 export async function loginAccount(email: string, password: string) {
   const sql = getDatabase()
   if (!sql) throw createError({ statusCode: 503, statusMessage: 'Account database is not configured' })

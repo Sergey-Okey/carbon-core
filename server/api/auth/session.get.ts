@@ -1,5 +1,5 @@
 import { clearOAuthSession, readOAuthSession, setOAuthSession } from '../../utils/oauth'
-import { getAccountById, getAccountSessionVersion } from '../../utils/authStorage'
+import { getAccountById, getAccountSessionVersion, touchAccountLastLogin } from '../../utils/authStorage'
 import { getActiveSubscription } from '../../utils/subscriptionStorage'
 
 export default defineEventHandler(async (event) => {
@@ -13,6 +13,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const paid = await getActiveSubscription(user.email)
+  await touchAccountLastLogin(user.id).catch(() => undefined)
   
   const subscription = { active: true, expiresAt: paid.expiresAt || '' }
 
