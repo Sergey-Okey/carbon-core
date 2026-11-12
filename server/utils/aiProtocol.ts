@@ -5,6 +5,7 @@ export const TIMI_ACTION_KINDS = [
   'createHabit',
   'createBranch',
   'createBoard',
+  'createBoardPlan',
   'createMilestone',
   'createReward',
   'createReminder',
@@ -230,6 +231,43 @@ function normalizeAction(raw: unknown): TimiAction | null {
       const name = str(payload.name, 160) || str(payload.title, 160)
       if (!name) return null
       clean.name = name
+      break
+    }
+    case 'createBoardPlan': {
+      const name = str(payload.name, 160)
+      const stagesRaw = Array.isArray(payload.stages) ? payload.stages : []
+      const stages: Array<{
+        title: string
+        description?: string
+        tasks?: string[]
+        parent?: number
+      }> = []
+      for (const item of stagesRaw) {
+        if (!isRecord(item)) continue
+        const title = str(item.title, 160)
+        if (!title || looksLikeSecret(title)) continue
+        const description = str(item.description, 400)
+        const tasks = Array.isArray(item.tasks)
+          ? item.tasks
+              .map((value) => str(value, 160))
+              .filter(Boolean)
+              .slice(0, 6)
+          : []
+        const parent =
+          typeof item.parent === 'number' && Number.isInteger(item.parent)
+            ? item.parent
+            : undefined
+        stages.push({
+          title,
+          ...(description ? { description } : {}),
+          ...(tasks.length ? { tasks } : {}),
+          ...(parent !== undefined && parent >= 0 ? { parent } : {}),
+        })
+        if (stages.length >= 12) break
+      }
+      if (!stages.length) return null
+      if (name) clean.name = name
+      clean.stages = stages
       break
     }
     case 'updateMilestone': {

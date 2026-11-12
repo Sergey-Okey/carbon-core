@@ -475,6 +475,42 @@ test('choices on mobile keep a free-text input and Timi has a living personality
   assert.match(TIMI_SYSTEM_PROMPT, /Эмоции выражай словами и эмодзи умеренно/)
 })
 
+test('board plan action creates a stage tree on the board', () => {
+  const reply = normalizeReply(JSON.stringify({
+    message: 'Рисую план.',
+    question: null,
+    options: [],
+    actions: [{
+      kind: 'createBoardPlan',
+      payload: {
+        name: 'Пекарня',
+        stages: [
+          { title: 'Исследование', description: 'Спрос и конкуренты', tasks: ['Собрать статистику'] },
+          { title: 'Точка', parent: 0, tasks: ['Выбрать помещение'] },
+        ],
+      },
+    }],
+    memory: [],
+  }))
+  assert.deepEqual(reply.actions, [{
+    kind: 'createBoardPlan',
+    payload: {
+      name: 'Пекарня',
+      stages: [
+        { title: 'Исследование', description: 'Спрос и конкуренты', tasks: ['Собрать статистику'] },
+        { title: 'Точка', tasks: ['Выбрать помещение'], parent: 0 },
+      ],
+    },
+  }])
+  assert.match(TIMI_SYSTEM_PROMPT, /createBoardPlan/)
+  assert.match(TIMI_SYSTEM_PROMPT, /parent/)
+  assert.match(timiSource, /case 'createBoardPlan':/)
+  assert.match(timiSource, /addMilestoneWithoutEdge/)
+  assert.match(timiSource, /connectNodes\(parentId, milestone\.id\)/)
+  assert.match(timiSource, /applyNetworkLayout\(planNodes, planEdges/)
+  assert.match(timiSource, /replaceEdges\(laidOut\.edges\)/)
+})
+
 test('failed answer pauses the queue instead of cascading errors', () => {
   assert.match(
     timiSource,

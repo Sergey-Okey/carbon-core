@@ -1,4 +1,5 @@
 import { computed, ref } from 'vue'
+import type { Edge, Node } from '@vue-flow/core'
 import { useTasksStore } from '~/stores/tasks.store'
 import { useBranchesStore } from '~/stores/branches.store'
 import { useRewardsStore } from '~/stores/rewards.store'
@@ -6,6 +7,7 @@ import { useNotificationsStore } from '~/stores/notifications.store'
 import { useAuthStore } from '~/stores/auth.store'
 import { getLocalDateKey } from '~/utils/analyticsMath'
 import { getBackendFetchOptions } from '~/utils/backend'
+import { useAutoLayout } from '~/composables/useAutoLayout'
 import { resetFocusStats } from '~/utils/focusTimer'
 import { pluralRu } from '~/utils/pluralRu'
 import { isArchivedTask } from '~/utils/taskArchive'
@@ -577,6 +579,126 @@ async function applyActions(actions: TimiAction[] | undefined): Promise<TimiActi
         if (!name) break
         branches.addBoard({ name })
         applied.push({ kind: 'add', text: `Создал доску «${name}»` })
+        break
+      }
+      case 'createBoardPlan': {
+        const rawStages = Array.isArray(payload.stages) ? payload.stages : []
+        const planStages: Array<{
+          title: string
+          description: string
+          tasks: string[]
+          parent: number | null
+        }> = []
+        for (const raw of rawStages) {
+          if (!raw || typeof raw !== 'object') continue
+          const item = raw as Record<string, unknown>
+          const title = str(item.title)
+          if (!title) continue
+          const description = str(item.description)
+          const tasksRaw = Array.isArray(item.tasks) ? item.tasks : []
+          const stageTasks = tasksRaw.map((value) => str(value)).filter(Boolean).slice(0, 6)
+          const parent =
+            typeof item.parent === 'number' && Number.isInteger(item.parent) && item.parent >= 0
+              ? item.parent
+              : null
+          planStages.push({ title, description, tasks: stageTasks, parent })
+          if (planStages.length >= 12) break
+        }
+        if (!planStages.length) break
+
+        const boardName = str(payload.name)
+        if (boardName) {
+          const createdBoard = branches.addBoard({ name: boardName })
+          if (!createdBoard) {
+            applied.push({ kind: 'warn', text: 'Не создаю план: уже максимум досок' })
+            break
+          }
+        }
+        const activeBoard = branches.boards.find((item) => item.id === branches.activeBoardId)
+        let planBranch = branches.branches[0]
+        if (!planBranch) {
+          planBranch = branches.addBranch(
+            boardName || activeBoard?.name || 'Цель',
+            '🎯',
+          )
+        }
+
+        const milestones = planStages.map((stage) =>
+          branches.addMilestoneWithoutEdge(planBranch.id, stage.title),
+        )
+        milestones.forEach((milestone, index) => {
+          const parent = planStages[index].parent
+          const parentId =
+            parent !== null && parent < index ? milestones[parent].id : planBranch.id
+          branches.connectNodes(parentId, milestone.id)
+        })
+
+        let planTaskCount = 0
+        milestones.forEach((milestone, index) => {
+          const stage = planStages[index]
+          const updates: Partial<Milestone> = {}
+          if (stage.description) updates.description = stage.description
+          if (stage.tasks.length) {
+            const taskIds: string[] = []
+            for (const title of stage.tasks) {
+              const task = tasks.addTask({
+                title,
+                type: 'TASK_WEEK' as TaskType,
+                tagIds: [],
+              })
+              if (task) {
+                taskIds.push(task.id)
+                planTaskCount += 1
+              }
+            }
+            if (taskIds.length) updates.taskIds = taskIds
+          }
+          if (Object.keys(updates).length) branches.updateMilestone(milestone.id, updates)
+        })
+        if (milestones.length) {
+          branches.updateMilestone(milestones[0].id, { status: 'active' })
+        }
+
+        const layout = useAutoLayout()
+        const planNodes: Node[] = [
+          {
+            id: planBranch.id,
+            type: 'branch-node',
+            position: { ...(planBranch.position || { x: 100, y: 100 }) },
+            data: { type: 'branch', branchId: planBranch.id },
+          },
+          ...milestones.map((milestone) => ({
+            id: milestone.id,
+            type: 'milestone-node',
+            position: { ...milestone.position },
+            data: { type: 'milestone', branchId: planBranch.id },
+          })),
+        ]
+        const planIds = new Set(planNodes.map((node) => node.id))
+        const planEdges = (branches.edges as Edge[]).filter(
+          (edge) => planIds.has(edge.source) && planIds.has(edge.target),
+        )
+        const laidOut = layout.applyNetworkLayout(planNodes, planEdges, 'LR', {
+          nodeSep: 36,
+          edgeGap: 96,
+          componentGap: 56,
+          marginX: 40,
+          marginY: 40,
+          snapGrid: 4,
+        })
+        laidOut.nodes.forEach((node) => {
+          if (node.type === 'branch-node') branches.updateBranchPosition(node.id, node.position)
+          else branches.updateMilestonePosition(node.id, node.position)
+        })
+        branches.replaceEdges(laidOut.edges)
+
+        const boardLabel = boardName || activeBoard?.name || 'доска'
+        applied.push({
+          kind: 'add',
+          text: `Нарисовал план «${boardLabel}»: ${milestones.length} этапов${
+            planTaskCount ? `, ${planTaskCount} задач` : ''
+          }`,
+        })
         break
       }
       case 'createBranch': {
