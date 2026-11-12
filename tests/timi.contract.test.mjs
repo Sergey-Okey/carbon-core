@@ -590,6 +590,18 @@ test('Timi plans like a strategist, choosing questions by domain instead of a fi
   assert.match(TIMI_SYSTEM_PROMPT, /поиском, а не спрашивай/)
 })
 
+test('plan stages get icons and colors in order without asking the user', async () => {
+  const look = await readFile(new URL('../utils/planLook.ts', import.meta.url), 'utf8')
+  assert.match(look, /STAGE_COLORS = \['#4caf7f', '#f59e0b', '#ff4d4d', '#d6d6d6'\]/)
+  assert.match(look, /export function planStageLook/)
+  assert.match(look, /ICON_RULES/)
+  assert.match(timiSource, /case 'decorateBoard':/)
+  assert.match(timiSource, /planStageLook\(stage\.title, index\)/)
+  assert.match(timiSource, /Оформил \$\{stages\.length\} этапов/)
+  assert.match(TIMI_SYSTEM_PROMPT, /decorateBoard/)
+  assert.match(TIMI_SYSTEM_PROMPT, /Иконки и цвета этапов ставятся автоматически/)
+})
+
 test('failed answer pauses the queue instead of cascading errors', () => {
   assert.match(
     timiSource,

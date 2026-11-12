@@ -8,6 +8,7 @@ import { useAuthStore } from '~/stores/auth.store'
 import { getLocalDateKey } from '~/utils/analyticsMath'
 import { getBackendFetchOptions } from '~/utils/backend'
 import { useAutoLayout } from '~/composables/useAutoLayout'
+import { planStageLook } from '~/utils/planLook'
 import { resetFocusStats } from '~/utils/focusTimer'
 import { pluralRu } from '~/utils/pluralRu'
 import { isArchivedTask } from '~/utils/taskArchive'
@@ -581,6 +582,32 @@ async function applyActions(actions: TimiAction[] | undefined): Promise<TimiActi
         applied.push({ kind: 'add', text: `Создал доску «${name}»` })
         break
       }
+      case 'decorateBoard': {
+        const activeBoard = branches.boards.find((item) => item.id === branches.activeBoardId)
+        if (activeBoard?.role === 'viewer' || activeBoard?.role === 'copy') {
+          applied.push({ kind: 'warn', text: 'Не оформляю: доска открыта только для просмотра' })
+          break
+        }
+        const stages: Array<{ id: string; title: string }> = []
+        branches.branches.forEach((branch) => {
+          branch.milestones.forEach((milestone) => {
+            stages.push({ id: milestone.id, title: milestone.name })
+          })
+        })
+        if (!stages.length) break
+        stages.forEach((stage, index) => {
+          const look = planStageLook(stage.title, index)
+          branches.updateMilestone(stage.id, {
+            icon: look.icon,
+            markerColor: look.markerColor,
+          })
+        })
+        applied.push({
+          kind: 'update',
+          text: `Оформил ${stages.length} этапов по порядку`,
+        })
+        break
+      }
       case 'createBoardPlan': {
         const rawStages = Array.isArray(payload.stages) ? payload.stages : []
         const planStages: Array<{
@@ -619,7 +646,7 @@ async function applyActions(actions: TimiAction[] | undefined): Promise<TimiActi
         if (!planBranch) {
           planBranch = branches.addBranch(
             boardName || activeBoard?.name || 'Цель',
-            '🎯',
+            'target',
           )
         }
 
@@ -637,6 +664,9 @@ async function applyActions(actions: TimiAction[] | undefined): Promise<TimiActi
         milestones.forEach((milestone, index) => {
           const stage = planStages[index]
           const updates: Partial<Milestone> = {}
+          const look = planStageLook(stage.title, index)
+          updates.icon = look.icon
+          updates.markerColor = look.markerColor
           if (stage.description) updates.description = stage.description
           if (stage.tasks.length) {
             const taskIds: string[] = []
@@ -704,7 +734,7 @@ async function applyActions(actions: TimiAction[] | undefined): Promise<TimiActi
       case 'createBranch': {
         const title = str(payload.title)
         if (!title) break
-        branches.addBranch(title, '🎯')
+        branches.addBranch(title, 'target')
         applied.push({ kind: 'add', text: `Добавил ветку «${title}»` })
         break
       }

@@ -6,6 +6,7 @@ export const TIMI_ACTION_KINDS = [
   'createBranch',
   'createBoard',
   'createBoardPlan',
+  'decorateBoard',
   'createMilestone',
   'createReward',
   'createReminder',
@@ -157,6 +158,10 @@ function normalizeAction(raw: unknown): TimiAction | null {
       if (!id && !byTitle) return null
       if (id) clean.id = id
       if (byTitle) clean.title = byTitle
+      break
+    }
+    case 'decorateBoard': {
+      clean.scope = 'active'
       break
     }
     case 'createBranch': {
