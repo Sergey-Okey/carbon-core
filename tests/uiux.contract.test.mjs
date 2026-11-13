@@ -1082,3 +1082,125 @@ test('контраст muted и secondary тёмной темы держит WCA
     'secondary перестал быть тише primary на --color-surface-3',
   )
 })
+
+test('тост действия — строка-сообщение: три колонки, глиф типа, ghost-кнопка, радиус панели и на мобиле', async () => {
+  const toast = await read('components/base/ToastContainer.vue')
+
+  assert.match(toast, /grid-template-columns: auto minmax\(0, 1fr\) auto/, 'сетка строки: глиф auto, текст minmax(0,1fr), действие auto')
+  assert.match(toast, /\.toast \{[\s\S]*?gap: var\(--space-3\)/, 'зазор строки — токен --space-3')
+  assert.match(toast, /\.toast \{[\s\S]*?padding: var\(--space-3\);/, 'паддинг строки — --space-3 со всех сторон')
+  assert.match(toast, /\.toast \{[\s\S]*?inline-size: 100%/, 'строка тянется на всю ширину столбика')
+  assert.match(toast, /\.toast \{[\s\S]*?align-self: stretch/, 'плашки равной ширины с общим левым краем')
+  assert.match(toast, /\.toast \{[\s\S]*?min-height: var\(--touch-target\)/, 'зона касания строки — --touch-target')
+  assert.doesNotMatch(toast, /width: fit-content/, 'width: fit-content убран — строка не сжимается под постер')
+  assert.doesNotMatch(toast, /min-inline-size: 168px/, 'min-inline-size: 168px убран')
+
+  const plateMobile = toast.match(/\.toast \{[\s\S]*?@include mobile \{([\s\S]*?)\n {2}\}/)?.[1] ?? ''
+  assert.ok(plateMobile, 'мобильный блок плашки не найден')
+  assert.match(plateMobile, /border-radius: var\(--radius-lg\)/, 'на мобиле радиус панели --radius-lg')
+  assert.doesNotMatch(plateMobile, /border-radius: var\(--radius-full\)/, 'пилюля --radius-full на мобиле запрещена')
+
+  assert.match(toast, /class="toast-type"/, 'глиф типа живёт в .toast-type')
+  assert.doesNotMatch(toast, /class="indicator"/, 'старый точечный .indicator заменён глифом типа')
+  assert.match(toast, /import \{ Check, Info, AlertTriangle, XCircle \} from 'lucide-vue-next'/, 'глифы только из подключённого Lucide')
+  assert.match(toast, /:is="typeIcons\[notif\.type\]"/, 'глиф выбирается по типу уведомления')
+  for (const pair of ['success: Check', 'info: Info', 'warning: AlertTriangle', 'error: XCircle']) {
+    assert.match(toast, new RegExp(pair), `карта типов потеряла ${pair}`)
+  }
+  assert.match(toast, /\.toast-type \{[\s\S]*?inline-size: var\(--space-6\)[\s\S]*?block-size: var\(--space-6\)/, 'подложка глифа — квадрат --space-6')
+  assert.match(toast, /\.toast-type \{[\s\S]*?:deep\(svg\) \{[\s\S]*?inline-size: var\(--space-4\)/, 'глиф размером --space-4 через токен')
+  for (const color of ['success', 'warning', 'error', 'accent']) {
+    assert.match(
+      toast,
+      new RegExp(`color-mix\\(in srgb, var\\(--color-${color}\\) 14%, transparent\\)`),
+      `подложка типа ${color} — color-mix 14%, не залитый постер`,
+    )
+  }
+
+  const action = toast.match(/\.toast-action \{([\s\S]*?)\n {2}\}/)?.[1] ?? ''
+  assert.ok(action, 'блок ghost-кнопки действия не найден')
+  assert.match(action, /background: transparent/, 'кнопка действия ghost: фон прозрачный')
+  assert.match(action, /color: var\(--color-accent\)/, 'текст кнопки — --color-accent')
+  assert.match(action, /border: var\(--ui-border\)/, 'рамка кнопки — --ui-border')
+  assert.match(action, /border-radius: var\(--radius-sm\)/, 'радиус кнопки — --radius-sm')
+  assert.match(action, /padding: var\(--space-2\) var\(--space-3\)/, 'паддинг кнопки из токенов')
+  assert.match(action, /min-height: var\(--touch-target\)/, 'зона касания кнопки — --touch-target')
+  assert.match(toast, /@click\.stop="runAction\(notif\)"/, '@click.stop у действия сохранён')
+
+  const containerMobile = toast.match(/\.toast-container\.toast-container \{[\s\S]*?@include mobile \{([\s\S]*?)\n {2}\}/)?.[1] ?? ''
+  assert.ok(containerMobile, 'мобильный блок контейнера не найден')
+  assert.match(
+    containerMobile,
+    /inset-block-start: var\(\s*--app-main-pad-top,\s*calc\(env\(safe-area-inset-top, 0px\) \+ var\(--space-11\) \+ var\(--space-4\)\)\s*\)/,
+    'мобильный отступ под шапку через --app-main-pad-top с fallback для auth/admin',
+  )
+  assert.match(containerMobile, /inset-inline: var\(--space-3\)/, 'боковые поля контейнера — --space-3')
+  assert.match(containerMobile, /align-items: stretch/, 'столбик плашек растянут по ширине')
+
+  assert.match(toast, /&\.is-card \{[\s\S]*?align-items: start/, 'прогресс Тими .is-card выравнивает глиф по верху')
+  assert.match(toast, /&\.is-card \{[\s\S]*?padding: var\(--panel-padding\)/, '.is-card сохраняет паддинг панели')
+  assert.match(toast, /&\.is-card \.title \{[\s\S]*?font-size: var\(--text-sm\)/, '.is-card .title остаётся --text-sm')
+  assert.match(toast, /\{\{ doneCount\(notif\) \}\} из \{\{ notif\.state\.steps\.length \}\}/, 'счётчик «N из M» сохранён')
+  for (const cls of ['steps', 'step', 'foot-status']) {
+    assert.match(toast, new RegExp(`class="${cls}"`), `разметка прогресса .${cls} сохранена`)
+  }
+  assert.match(toast, /new ResizeObserver\(/, 'ResizeObserver-логика .is-card сохранена')
+  assert.match(toast, /querySelector\('\.message'\)/, 'наблюдатель висит на .message')
+  assert.match(toast, /height > lineHeight \* 1\.5/, 'порог карточки по множителю линии сохранён')
+
+  assert.match(toast, /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?transform: none/, 'prefers-reduced-motion сохранён')
+  assert.match(toast, /aria-live="polite"/)
+  assert.match(toast, /role="status"/)
+  assert.match(toast, /@click="removeNotification\(notif\.id\)"/, 'закрытие по клику сохранено')
+})
+
+test('контраст ghost-кнопки и глифа типа тоста держит WCAG в обеих темах', async () => {
+  const colors = await read('assets/styles/tokens/_colors.scss')
+  const themes = {
+    dark: colors.match(/:root\s*\{([\s\S]*?)\n\}/)?.[1] ?? '',
+    light: colors.match(/\.light-theme\s*\{([\s\S]*?)\n\}/)?.[1] ?? '',
+  }
+
+  const linear = (channel) => {
+    const value = channel / 255
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
+  }
+  const channels = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
+  const luminance = (hex) => {
+    const [r, g, b] = channels(hex)
+    return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+  }
+  const ratio = (a, b) => {
+    const one = luminance(a)
+    const two = luminance(b)
+    return (Math.max(one, two) + 0.05) / (Math.min(one, two) + 0.05)
+  }
+  const over = (glyph, surface, alpha) => {
+    const g = channels(glyph)
+    const s = channels(surface)
+    return `#${g.map((v, i) => Math.round(alpha * v + (1 - alpha) * s[i]).toString(16).padStart(2, '0')).join('')}`
+  }
+
+  for (const [name, block] of Object.entries(themes)) {
+    assert.ok(block.length > 0, `блок темы ${name} не найден`)
+    const token = (tokenName) => {
+      const value = block.match(new RegExp(`--${tokenName}:\\s*(#[0-9a-fA-F]{6})\\b`))?.[1]
+      assert.ok(value, `токен --${tokenName} не найден в теме`)
+      return value
+    }
+    const surface = token('color-surface-1')
+    const accent = token('color-accent')
+    assert.ok(
+      ratio(accent, surface) >= 4.5,
+      `ghost-кнопка --color-accent ${accent} на поверхности ${surface} (${name}) даёт ${ratio(accent, surface).toFixed(2)}, нужно 4.5`,
+    )
+    for (const type of ['color-success', 'color-warning', 'color-error', 'color-accent']) {
+      const glyph = token(type)
+      const backdrop = over(glyph, surface, 0.14)
+      assert.ok(
+        ratio(glyph, backdrop) >= 3,
+        `глиф ${type} ${glyph} на 14% подложке ${backdrop} (${name}) даёт ${ratio(glyph, backdrop).toFixed(2)}, нужно 3`,
+      )
+    }
+  }
+})

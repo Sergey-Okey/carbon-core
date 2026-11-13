@@ -10,7 +10,9 @@
         role="status"
         @click="removeNotification(notif.id)"
       >
-        <span class="indicator" aria-hidden="true"></span>
+        <span class="toast-type" aria-hidden="true">
+          <component :is="typeIcons[notif.type]" />
+        </span>
         <div class="copy">
           <div
             v-if="notif.title || notif.state?.status || notif.state?.steps.length"
@@ -59,8 +61,15 @@
 </template>
 
 <script setup lang="ts">
-import { Check } from 'lucide-vue-next'
-import type { ToastNotification } from '~/types/notification.types'
+import { Check, Info, AlertTriangle, XCircle } from 'lucide-vue-next'
+import type { NotificationType, ToastNotification } from '~/types/notification.types'
+
+const typeIcons: Record<NotificationType, typeof Check> = {
+  success: Check,
+  info: Info,
+  warning: AlertTriangle,
+  error: XCircle,
+}
 
 const { notifications, removeNotification } = useNotification()
 
@@ -146,10 +155,13 @@ function doneCount(notif: ToastNotification) {
   inline-size: min(360px, calc(100dvw - var(--space-8)));
 
   @include mobile {
-    inset-block-start: calc(env(safe-area-inset-top, 0px) + var(--space-1));
+    inset-block-start: var(
+      --app-main-pad-top,
+      calc(env(safe-area-inset-top, 0px) + var(--space-11) + var(--space-4))
+    );
     inset-block-end: auto;
-    inset-inline: var(--space-2);
-    align-items: center;
+    inset-inline: var(--space-3);
+    align-items: stretch;
     inline-size: auto;
   }
 }
@@ -158,15 +170,14 @@ function doneCount(notif: ToastNotification) {
   @include surface-panel;
   pointer-events: auto;
   display: grid;
-  grid-template-columns: var(--space-1) minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: var(--space-2);
-  align-self: flex-end;
-  width: fit-content;
-  min-inline-size: 168px;
+  gap: var(--space-3);
+  align-self: stretch;
+  inline-size: 100%;
   max-inline-size: 100%;
-  min-height: var(--control-height-sm);
-  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
+  min-height: var(--touch-target);
+  padding: var(--space-3);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-md);
   cursor: pointer;
@@ -175,12 +186,16 @@ function doneCount(notif: ToastNotification) {
     border-color var(--transition-standard);
   touch-action: pan-y;
 
+  &.is-card {
+    align-items: start;
+  }
+
   @include mobile {
-    align-self: center;
-    width: fit-content;
+    align-self: stretch;
+    inline-size: 100%;
     max-inline-size: 100%;
-    padding: var(--space-2) var(--space-3);
-    border-radius: var(--radius-full);
+    padding: var(--space-3);
+    border-radius: var(--radius-lg);
 
     &.is-card {
       padding: var(--panel-padding);
@@ -190,23 +205,34 @@ function doneCount(notif: ToastNotification) {
     box-shadow: var(--shadow-md);
   }
 
-  .indicator {
-    width: 5px;
-    height: 5px;
+  .toast-type {
+    inline-size: var(--space-6);
+    block-size: var(--space-6);
     border-radius: var(--radius-full);
+    display: grid;
+    place-items: center;
+
+    :deep(svg) {
+      inline-size: var(--space-4);
+      block-size: var(--space-4);
+    }
   }
 
-  &.success .indicator {
-    background: var(--color-success);
+  &.success .toast-type {
+    color: var(--color-success);
+    background: color-mix(in srgb, var(--color-success) 14%, transparent);
   }
-  &.warning .indicator {
-    background: var(--color-warning);
+  &.warning .toast-type {
+    color: var(--color-warning);
+    background: color-mix(in srgb, var(--color-warning) 14%, transparent);
   }
-  &.error .indicator {
-    background: var(--color-error);
+  &.error .toast-type {
+    color: var(--color-error);
+    background: color-mix(in srgb, var(--color-error) 14%, transparent);
   }
-  &.info .indicator {
-    background: var(--color-accent);
+  &.info .toast-type {
+    color: var(--color-accent);
+    background: color-mix(in srgb, var(--color-accent) 14%, transparent);
   }
 
   .copy {
@@ -313,11 +339,12 @@ function doneCount(notif: ToastNotification) {
   }
 
   .toast-action {
-    background: var(--color-accent);
-    color: var(--color-bg);
-    border: none;
-    padding: var(--space-1) var(--space-2);
+    background: transparent;
+    color: var(--color-accent);
+    border: var(--ui-border);
     border-radius: var(--radius-sm);
+    padding: var(--space-2) var(--space-3);
+    min-height: var(--touch-target);
     font-size: var(--text-xs);
     font-weight: var(--weight-semibold);
     cursor: pointer;
@@ -328,13 +355,6 @@ function doneCount(notif: ToastNotification) {
         opacity: 0.8;
       }
     }
-  }
-}
-
-@media (pointer: coarse), (max-width: 767px) {
-  .toast,
-  .toast-action {
-    min-height: var(--space-11);
   }
 }
 

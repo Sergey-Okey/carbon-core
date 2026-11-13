@@ -421,7 +421,7 @@ test('the consent panel pins itself after the glass mixin', async () => {
   )
 })
 
-test('the toast stack sits at the bottom on desktop and turns into a top pill on mobile', async () => {
+test('the toast stack sits at the bottom on desktop and becomes a full-width top row on mobile', async () => {
   const toast = await read('components/base/ToastContainer.vue')
   assert.match(
     toast,
@@ -434,14 +434,20 @@ test('the toast stack sits at the bottom on desktop and turns into a top pill on
 
   const containerMobile = toast.match(/\.toast-container\.toast-container \{[\s\S]*?@include mobile \{([\s\S]*?)\n {2}\}/)
   assert.ok(containerMobile, 'мобильный блок контейнера не найден')
-  assert.match(containerMobile[1], /inset-block-start: calc\(env\(safe-area-inset-top, 0px\) \+ var\(--space-1\)\)/)
+  assert.match(
+    containerMobile[1],
+    /inset-block-start: var\(\s*--app-main-pad-top,\s*calc\(env\(safe-area-inset-top, 0px\) \+ var\(--space-11\) \+ var\(--space-4\)\)\s*\)/,
+    'на мобиле тост отбит от шапки через --app-main-pad-top с fallback для auth/admin, где переменной нет',
+  )
   assert.match(containerMobile[1], /inset-block-end: auto/)
-  assert.match(containerMobile[1], /align-items: center/, 'пилюля собирается по центру у верха экрана')
+  assert.match(containerMobile[1], /inset-inline: var\(--space-3\)/, 'боковые поля строки — токен --space-3')
+  assert.match(containerMobile[1], /align-items: stretch/, 'плашки растянуты на всю ширину с общим левым краем')
 
   const plateMobile = toast.match(/\.toast \{[\s\S]*?@include mobile \{([\s\S]*?)\n {2}\}/)
   assert.ok(plateMobile, 'мобильный блок плашки не найден')
-  assert.match(plateMobile[1], /align-self: center/)
-  assert.match(plateMobile[1], /border-radius: var\(--radius-full\)/, 'на мобилке плашка — пилюля')
+  assert.match(plateMobile[1], /align-self: stretch/)
+  assert.match(plateMobile[1], /border-radius: var\(--radius-lg\)/, 'на мобиле строка-сообщение со скруглением панели, не пилюля')
+  assert.doesNotMatch(plateMobile[1], /border-radius: var\(--radius-full\)/, 'пилюля --radius-full на мобиле убрана')
   assert.match(toast, /\.toast \{[\s\S]*?border-radius: var\(--radius-lg\)/, 'десктоп остаётся скруглённой панелью')
 })
 
@@ -559,7 +565,7 @@ test('the pill expands from the top edge on motion tokens and stills down on red
   assert.doesNotMatch(toast, /transition: all/, 'переход по всем свойствам запрещён')
 })
 
-test('the pill gives the message four lines and swaps radius by rendered lines', async () => {
+test('the message keeps four lines and the row keeps a single radius', async () => {
   const toast = await read('components/base/ToastContainer.vue')
 
   const messageBlock = toast.match(/\.message \{([\s\S]*?)\n {2}\}/)
@@ -602,13 +608,18 @@ test('the pill gives the message four lines and swaps radius by rendered lines',
   assert.ok(plateMobile, 'мобильный блок плашки не найден')
   assert.match(
     plateMobile[1],
+    /border-radius: var\(--radius-lg\)/,
+    'строка-сообщение держит радиус панели и на мобиле',
+  )
+  assert.doesNotMatch(
+    plateMobile[1],
     /border-radius: var\(--radius-full\)/,
-    'ровно одна отрендеренная строка текста — стадион: signal по высоте блока ломался, потому что min-height var(--space-11) на мобилке гарантировал «высокий» класс даже однострочной пилюле',
+    'пилюля --radius-full на мобиле убрана: тост действия читается как сообщение, а не как постер',
   )
   assert.match(
     plateMobile[1],
-    /padding: var\(--space-2\) var\(--space-3\)/,
-    'паддинг стадиона остаётся прежним — узкие боковые отступы однострочной пилюли утверждены эталоном',
+    /padding: var\(--space-3\)/,
+    'паддинг строки — токен --space-3 со всех сторон, как на десктопе',
   )
   assert.match(
     plateMobile[1],
@@ -618,8 +629,8 @@ test('the pill gives the message four lines and swaps radius by rendered lines',
 
   assert.match(
     toast,
-    /\.toast \{[\s\S]*?min-height: var\(--control-height-sm\)[\s\S]*?border-radius: var\(--radius-lg\);/,
-    'десктопная панель слева снизу сохраняет --radius-lg независимо от числа строк',
+    /\.toast \{[\s\S]*?min-height: var\(--touch-target\)[\s\S]*?border-radius: var\(--radius-lg\);/,
+    'десктопная панель слева снизу держит зону касания --touch-target и --radius-lg независимо от числа строк',
   )
   assert.match(
     toast,
