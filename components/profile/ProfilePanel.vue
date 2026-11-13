@@ -376,7 +376,7 @@ import {
   Zap,
 } from 'lucide-vue-next'
 import { accessAwareStorage } from '~/utils/accessStorage'
-import { mergeActivityCounts } from '~/utils/analyticsMath'
+import { getLocalDateKey, mergeActivityCounts } from '~/utils/analyticsMath'
 import { upgradeAvatarUrl } from '~/utils/avatarUrl'
 import { isArchivedTask } from '~/utils/taskArchive'
 
@@ -738,11 +738,11 @@ const activityStreak = computed(() => {
 })
 
 const habitCount = computed(() => tasksStore.getHabits().length)
+const dayKey = useDayKey()
 const habitsDoneToday = computed(() => {
-  const today = localDateKey(new Date())
   return tasksStore.getHabits().filter((habit) => {
     if (!habit.lastCompletedAt) return false
-    return localDateKey(new Date(habit.lastCompletedAt)) === today
+    return getLocalDateKey(new Date(habit.lastCompletedAt)) === dayKey.value
   }).length
 })
 const branchCount = computed(() => branchesStore.branches.length)
@@ -1760,8 +1760,8 @@ async function deleteAccount() {
   .tile--avatar {
     display: flex;
     min-height: 0;
-    justify-self: center;
-    width: max-content;
+    justify-self: stretch;
+    inline-size: 100%;
     max-width: 100%;
     padding: var(--space-3);
   }
@@ -1773,8 +1773,12 @@ async function deleteAccount() {
   }
 
   .avatar-upload {
-    width: min(250px, calc(100vw - var(--space-12)));
+    width: min(250px, 100%);
     max-width: 100%;
+  }
+
+  .avatar-remove {
+    max-inline-size: min(250px, 100%);
   }
 
   .tile--heatmap {
