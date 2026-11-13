@@ -183,6 +183,8 @@ test('prompt lists the bulk actions and drops the one-delete rule', () => {
 
 const panelSource = await readFile(new URL('../components/ai/TimiPanel.vue', import.meta.url), 'utf8')
 const timiSource = await readFile(new URL('../composables/useTimi.ts', import.meta.url), 'utf8')
+const choicesSource = await readFile(new URL('../components/ai/TimiChoices.vue', import.meta.url), 'utf8')
+const reportSource = await readFile(new URL('../components/ai/TimiReport.vue', import.meta.url), 'utf8')
 
 test('action report rows are structured records, not bare strings', () => {
   assert.match(timiSource, /export interface TimiActionReport \{/)
@@ -295,7 +297,7 @@ test('action report is a centered glass plaque with library icons', () => {
 test('panel clears the previous action report as soon as a new message is sent', () => {
   assert.match(
     timiSource,
-    /async function send\(text: string[\s\S]{0,400}appliedActions\.value = \[\]\s*\n\s*lastBulkDeleted\.value = \[\]/,
+    /async function send\(text: string[\s\S]{0,400}appliedActions\.value = \[\]\s*\n\s*undoRegistry\.clear\(\)/,
   )
 })
 
@@ -314,7 +316,7 @@ test('deleteTasks handler excludes habits by default and trusts nothing', () => 
   assert.match(timiSource, /payload\.includeArchived === true/)
   assert.match(timiSource, /if \(task\.done \|\| excepted\.has\(task\.type\)\) continue/)
   assert.match(timiSource, /tasks\.deleteTask\(task\.id\)/)
-  assert.match(timiSource, /lastBulkDeleted\.value = deletedIds/)
+  assert.match(timiSource, /\{ type: 'restoreTasks', ids: \[\.\.\.deletedIds\] \}/)
   assert.match(timiSource, /Удалил \$\{deletedIds\.length\} \$\{caption\} — можно вернуть/)
   assert.match(timiSource, /Удалил всё, кроме привычек/)
 })
@@ -328,17 +330,28 @@ test('resetAnalytics handler clears history, levels and focus stats', () => {
 })
 
 test('undo restores exactly the stored id package and resets it', () => {
-  assert.match(timiSource, /const lastBulkDeleted = ref<string\[\]>\(\[\]\)/)
-  assert.match(timiSource, /const lastDeletedBoard = ref</)
-  assert.match(timiSource, /const lastDeletedMilestone = ref</)
-  assert.match(timiSource, /lastBulkDeleted\.value = \[\][\s\S]*?if \(!actions\?\.length\) return \[\]/)
-  assert.match(timiSource, /function restoreLastBulk\(\) \{/)
-  assert.match(timiSource, /tasks\.restoreTask\(id\)/)
-  assert.match(timiSource, /branches\.replaceBoardsFromSync\(cloneJson\(boardPack\.boards\) as BoardDoc\[\]\)/)
-  assert.match(timiSource, /branches\.updateBranch\(milestonePack\.branchId, \{/)
+  assert.match(timiSource, /const undoRegistry = new Map<string, TimiUndoRecord>\(\)/)
+  assert.match(timiSource, /function undoAppliedAction\(id: string\) \{/)
+  assert.match(timiSource, /undoRegistry\.clear\(\)[\s\S]*?if \(!actions\?\.length\) return \[\]/)
+  assert.match(timiSource, /const record = undoRegistry\.get\(id\)/)
+  assert.match(timiSource, /undoRegistry\.delete\(id\)/)
+  assert.match(timiSource, /for \(const taskId of record\.ids\) tasks\.restoreTask\(taskId\)/)
+  assert.match(timiSource, /branches\.replaceBoardsFromSync\(cloneJson\(record\.boards\) as BoardDoc\[\]\)/)
+  assert.match(timiSource, /branches\.updateBranch\(record\.branchId, \{/)
+  assert.match(
+    timiSource,
+    /appliedActions\.value = appliedActions\.value\.filter\(\(row\) => row\.id !== id\)/,
+    'после возврата строка уходит из отчёта, остальные остаются',
+  )
   assert.match(
     panelSource,
-    /v-if="canUndoBulk && index === visibleActions\.length - 1"[\s\S]*?Undo2[\s\S]*?timi-panel__undo/,
+    /v-if="item\.undoable"[\s\S]*?timi-panel__undo[\s\S]*?undoAppliedAction\(item\.id\)[\s\S]*?Undo2/,
+    'возврат стоит у каждой обратимой строки, а не только у последней',
+  )
+  assert.match(
+    reportSource,
+    /v-if="item\.undoable"[\s\S]*?timi-report__undo[\s\S]*?emit\('undo', item\.id\)/,
+    'внутри отчёта у каждой обратимой строки своя кнопка возврата',
   )
   assert.doesNotMatch(panelSource, /<span>Вернуть<\/span>/, 'кнопка не дублируется под плашками')
   assert.match(
@@ -513,15 +526,67 @@ test('board plan action creates a stage tree on the board', () => {
 
 test('choices repeat the question and the action report can expand', () => {
   assert.match(panelSource, /pendingQuestion/)
-  assert.match(panelSource, /timi-panel__choices-question/)
-  assert.match(panelSource, /Выберите вариант или напишите свой/)
-  assert.match(panelSource, /const reportSheetOpen = ref\(false\)/)
-  assert.match(panelSource, /reportSheetOpen = true/)
-  assert.match(panelSource, /\.timi-report-sheet/)
-  assert.match(panelSource, /max-block-size: 85dvh;/)
-  assert.match(panelSource, /in appliedActions/)
-  assert.match(panelSource, /timi-report-sheet__list/)
-  assert.match(panelSource, /\.timi-panel__choice \{[\s\S]*?min-block-size: var\(--control-height-sm\);/)
+  assert.match(choicesSource, /timi-panel__choices-question/)
+  assert.match(choicesSource, /Выберите вариант или напишите свой/)
+  assert.match(panelSource, /const panelMode = ref<'ask' \| 'report'>\('ask'\)/)
+  assert.match(panelSource, /panelMode\.value = 'report'/)
+  assert.match(
+    panelSource,
+    /if \(list\.length > 3 && list\.length > prevAppliedCount\) openReport\(\)/,
+    'отчёт открывает только рост списка: отмена строки не гасит клавиатуру во время набора',
+  )
+  assert.match(panelSource, /<TimiReport[\s\S]*?v-if="panelMode === 'report'"/)
+  assert.match(panelSource, /:actions="appliedActions"/)
+  assert.match(reportSource, /v-for="item in actions"/)
+  assert.match(reportSource, /\.timi-report__list \{[\s\S]*?overflow-y: auto;/)
+  assert.match(panelSource, /&\.is-report \{[\s\S]*?max-block-size: min\(60dvh, 560px\);/)
+  assert.doesNotMatch(panelSource, /\.timi-report-sheet/, 'отдельная модалка отчёта удалена')
+  assert.match(choicesSource, /\.timi-panel__choice \{[\s\S]*?min-block-size: var\(--touch-target\);/)
+  assert.doesNotMatch(choicesSource, /-webkit-line-clamp/, 'текст варианта не обрезается')
+})
+
+test('report keeps focus after undo and warn rows carry a text marker', () => {
+  assert.match(panelSource, /ref="newChatEl"/, 'якорь возврата фокуса — кнопка «Новый чат»')
+  assert.match(
+    panelSource,
+    /const anchor = moreEl\.value \?\? newChatEl\.value[\s\S]*?else if \(!isMobile\.value\) fieldEl\.value\?\.focus\(\)/,
+    'закрытие отчёта фокусирует не-текстовый якорь, поле только на десктопе',
+  )
+  assert.match(
+    panelSource,
+    /if \(panelMode\.value === 'report'\) closeReport\(\)/,
+    'ноль строк закрывает отчёт через closeReport, а не молча меняет режим',
+  )
+  assert.match(
+    reportSource,
+    /emit\('undo', item\.id\); keepFocus\(\$event\)/,
+    'отмена строки ведёт фокус, а не роняет его в body',
+  )
+  assert.match(
+    reportSource,
+    /const target = buttons\?\.\[index\] \?\? buttons\?\.\[index - 1\] \?\? closeEl\.value/,
+    'цепочка фокуса: следующая строка, иначе предыдущая, иначе закрытие',
+  )
+  assert.match(
+    reportSource,
+    /class="timi-report__warn">Не выполнено</,
+    'warn отличим текстом, а не только цветом',
+  )
+  assert.match(
+    reportSource,
+    /<span class="timi-report__count" role="status" aria-live="polite">/,
+    'живой регион отчёта — короткий счётчик строк',
+  )
+  assert.doesNotMatch(
+    reportSource,
+    /timi-report__list" aria-live/,
+    'список не зачитывает весь остаток после каждой отмены',
+  )
+  assert.match(
+    choicesSource,
+    /\.timi-panel__choices-question \{[\s\S]*?min-inline-size: 0;[\s\S]*?overflow-wrap: break-word;/,
+    'длинный вопрос переносится, а не обрезается overflow панели',
+  )
 })
 
 test('board plan drops duplicate stages, strips numbering and remaps parents', () => {
@@ -772,8 +837,8 @@ test('report plaque and choices follow the shell with one duration pairing', () 
   )
   assert.match(
     panelSource,
-    /\.timi-applied-leave-active \{\s*\n\s*transition:\s*\n\s*opacity var\(--duration-fast\) var\(--ease-standard\);/,
-    'уход плашки — короткое затухание без задержки: сворачивание не выглядит зависанием',
+    /\.timi-applied-leave-active \{\s*\n\s*position: absolute;\s*\n\s*inset-inline-start: var\(--space-3\);\s*\n\s*max-inline-size: calc\(100% - var\(--space-6\)\);\s*\n\s*transition:\s*\n\s*opacity var\(--duration-fast\) var\(--ease-standard\);/,
+    'уход плашки — короткое затухание без задержки и вне потока: кнопка «Готово» не подрезана',
   )
   assert.match(
     panelSource,
@@ -838,8 +903,18 @@ test('all new motion is silenced under prefers-reduced-motion', () => {
   )
   assert.match(
     panelSource,
-    /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?\.timi-choice-enter-active,\s*\n\s*\.timi-choice-leave-active,\s*\n\s*\.timi-applied-enter-active,\s*\n\s*\.timi-applied-leave-active,\s*\n\s*\.timi-panel__choice \{\s*\n\s*transition: none;/,
+    /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?\.timi-choice-enter-active,\s*\n\s*\.timi-choice-leave-active,\s*\n\s*\.timi-applied-enter-active,\s*\n\s*\.timi-applied-leave-active \{\s*\n\s*transition: none;/,
     'задержки и переходы вариантов и плашки отчёта обнулены внутри reduced-блока',
+  )
+  assert.match(
+    choicesSource,
+    /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?\.timi-panel__choice \{\s*\n\s*transition: none;/,
+    'переходы кнопок вариантов глушатся в своём компоненте',
+  )
+  assert.match(
+    reportSource,
+    /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?transition: none;/,
+    'переходы кнопок отчёта глушатся под reduced-motion',
   )
   assert.match(
     hubMotionSource,

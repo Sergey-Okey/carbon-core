@@ -5,6 +5,7 @@ import { useBranchesStore } from '~/stores/branches.store'
 import { useRewardsStore } from '~/stores/rewards.store'
 import { useNotificationsStore } from '~/stores/notifications.store'
 import { useAuthStore } from '~/stores/auth.store'
+import { useUserStore } from '~/stores/user.store'
 import { getLocalDateKey } from '~/utils/analyticsMath'
 import { getBackendFetchOptions } from '~/utils/backend'
 import { useAutoLayout } from '~/composables/useAutoLayout'
@@ -38,8 +39,10 @@ export interface TimiWidget {
 }
 
 export interface TimiActionReport {
+  id: string
   kind: 'add' | 'archive' | 'remove' | 'complete' | 'update' | 'warn'
   text: string
+  undoable?: boolean
 }
 
 export interface TimiMessage {
@@ -106,12 +109,40 @@ const pendingChoices = ref<{ chatId: string; messageId: string; options: TimiOpt
 
 const buildingPlan = ref(false)
 const appliedActions = ref<TimiActionReport[]>([])
-const lastBulkDeleted = ref<string[]>([])
-const lastDeletedBoard = ref<{ boards: BoardDoc[]; activeBoardId: string } | null>(null)
-const lastDeletedMilestone = ref<{
-  branchId: string
-  milestones: Milestone[]
-} | null>(null)
+
+type TimiUndoRecord =
+  | { type: 'restoreTasks'; ids: string[] }
+  | { type: 'restoreBoard'; boards: BoardDoc[]; activeBoardId: string }
+  | { type: 'restoreMilestone'; branchId: string; milestones: Milestone[] }
+  | { type: 'deleteTasks'; ids: string[] }
+  | { type: 'reopenTask'; id: string }
+  | {
+      type: 'undoHabit'
+      id: string
+      previousCompletedAt?: number
+      at: number
+      gain: number
+      dateKey: string
+    }
+  | { type: 'updateTask'; id: string; previous: Record<string, unknown> }
+  | { type: 'updateBoard'; id: string; name: string }
+  | { type: 'updateMilestone'; id: string; previous: Partial<Milestone> }
+
+let actionSeq = 1
+const undoRegistry = new Map<string, TimiUndoRecord>()
+
+type TimiReportDraft = Omit<TimiActionReport, 'id'> & { id?: string }
+
+function pushReport(
+  applied: TimiReportDraft[],
+  kind: TimiActionReport['kind'],
+  text: string,
+  undo?: TimiUndoRecord,
+): void {
+  const id = `timi-action-${actionSeq++}`
+  if (undo) undoRegistry.set(id, undo)
+  applied.push({ id, kind, text, undoable: Boolean(undo) })
+}
 
 function cloneJson(value: unknown): unknown {
   return JSON.parse(JSON.stringify(value))
@@ -274,13 +305,11 @@ function str(value: unknown): string {
 const BULK_DELETABLE_TYPES: TaskType[] = ['TASK_DAY', 'TASK_WEEK', 'TASK_MONTH', 'TASK_YEAR', 'HABIT']
 
 async function applyActions(actions: TimiAction[] | undefined): Promise<TimiActionReport[]> {
-  lastBulkDeleted.value = []
-  lastDeletedBoard.value = null
-  lastDeletedMilestone.value = null
+  undoRegistry.clear()
   if (!actions?.length) return []
   const tasks = useTasksStore()
   const branches = useBranchesStore()
-  const applied: TimiActionReport[] = []
+  const applied: TimiReportDraft[] = []
 
   for (const action of actions) {
     const payload = action.payload || {}
@@ -298,12 +327,15 @@ async function applyActions(actions: TimiAction[] | undefined): Promise<TimiActi
           archivedAt: archived ? Date.now() : undefined,
         })
         if (created) {
-          applied.push(
+          pushReport(
+            applied,
+            archived ? 'archive' : 'add',
             archived
-              ? { kind: 'archive', text: `Добавил в архив «${created.title}»` }
-              : { kind: 'add', text: `Добавил задачу «${created.title}»` },
+              ? `Добавил в архив «${created.title}»`
+              : `Добавил задачу «${created.title}»`,
+            { type: 'deleteTasks', ids: [created.id] },
           )
-        } else applied.push({ kind: 'warn', text: `Не добавил «${title}»: лимит задач на период` })
+        } else pushReport(applied, 'warn', `Не добавил «${title}»: лимит задач на период`)
         break
       }
       case 'completeTask': {
@@ -313,8 +345,29 @@ async function applyActions(actions: TimiAction[] | undefined): Promise<TimiActi
           ? tasks.tasks.find((item) => item.id === id)
           : tasks.tasks.find((item) => !item.done && item.title.toLowerCase() === title)
         if (task) {
+          const wasHabit = task.type === 'HABIT'
+          const wasDone = task.done
+          const previousCompletedAt = task.lastCompletedAt
+          const userStore = useUserStore()
+          const pointsBefore = userStore.leaguePoints
           tasks.completeTask(task.id)
-          applied.push({ kind: 'complete', text: `Отметил «${task.title}»` })
+          let undo: TimiUndoRecord | undefined
+          if (wasHabit) {
+            const at = task.lastCompletedAt
+            if (at && at !== previousCompletedAt) {
+              undo = {
+                type: 'undoHabit',
+                id: task.id,
+                previousCompletedAt,
+                at,
+                gain: userStore.leaguePoints - pointsBefore,
+                dateKey: getLocalDateKey(new Date(at)),
+              }
+            }
+          } else if (!wasDone && task.done) {
+            undo = { type: 'reopenTask', id: task.id }
+          }
+          pushReport(applied, 'complete', `Отметил «${task.title}»`, undo)
         }
         break
       }
@@ -322,8 +375,8 @@ async function applyActions(actions: TimiAction[] | undefined): Promise<TimiActi
         const title = str(payload.title)
         if (!title) break
         const habit = tasks.addTask({ title, type: 'HABIT', tagIds: [] })
-        if (habit) applied.push({ kind: 'add', text: `Добавил привычку «${habit.title}»` })
-        else applied.push({ kind: 'warn', text: `Не добавил привычку «${title}»: лимит` })
+        if (habit) pushReport(applied, 'add', `Добавил привычку «${habit.title}»`, { type: 'deleteTasks', ids: [habit.id] })
+        else pushReport(applied, 'warn', `Не добавил привычку «${title}»: лимит`)
         break
       }
       case 'updateTask': {
@@ -341,8 +394,16 @@ async function applyActions(actions: TimiAction[] | undefined): Promise<TimiActi
         if (type) updates.type = type
         if (dueDate) updates.targetDate = dueDate
         if (!Object.keys(updates).length) break
+        const previous: Record<string, unknown> = {}
+        for (const key of Object.keys(updates)) {
+          previous[key] = (task as unknown as Record<string, unknown>)[key]
+        }
         tasks.updateTask(task.id, updates as never)
-        applied.push({ kind: 'update', text: `Обновил «${newTitle || task.title}»` })
+        pushReport(applied, 'update', `Обновил «${newTitle || task.title}»`, {
+          type: 'updateTask',
+          id: task.id,
+          previous,
+        })
         break
       }
       case 'updateBoard': {
@@ -358,7 +419,11 @@ async function applyActions(actions: TimiAction[] | undefined): Promise<TimiActi
         if (board.name === name) break
         const previous = board.name
         branches.updateBoard(id, { name })
-        applied.push({ kind: 'update', text: `Переименовал доску «${previous}» в «${name}»` })
+        pushReport(applied, 'update', `Переименовал доску «${previous}» в «${name}»`, {
+          type: 'updateBoard',
+          id,
+          name: previous,
+        })
         break
       }
       case 'updateMilestone': {
@@ -395,20 +460,28 @@ async function applyActions(actions: TimiAction[] | undefined): Promise<TimiActi
           updates.taskIds = [...new Set([...(current.taskIds || []), ...taskIds])]
         }
         if (status) updates.status = status
+        const previousFields: Partial<Milestone> = {}
+        if (name) previousFields.name = current.name
+        if (description) previousFields.description = current.description
+        if (taskIds.length) previousFields.taskIds = [...(current.taskIds || [])]
+        if (status) previousFields.status = current.status
         branches.updateMilestone(id, updates)
+        const undo: TimiUndoRecord = { type: 'updateMilestone', id, previous: previousFields }
         if (name && name !== previous) {
-          applied.push({ kind: 'update', text: `Переименовал этап «${previous}» в «${name}»` })
+          pushReport(applied, 'update', `Переименовал этап «${previous}» в «${name}»`, undo)
         } else if (description) {
-          applied.push({ kind: 'update', text: `Обновил описание этапа «${previous}»` })
+          pushReport(applied, 'update', `Обновил описание этапа «${previous}»`, undo)
         } else if (status) {
           const statusLabel =
             status === 'completed' ? 'завершён' : status === 'active' ? 'активен' : 'ожидает'
-          applied.push({ kind: 'update', text: `Этап «${previous}» теперь ${statusLabel}` })
+          pushReport(applied, 'update', `Этап «${previous}» теперь ${statusLabel}`, undo)
         } else {
-          applied.push({
-            kind: 'update',
-            text: `Привязал задач к этапу «${previous}»: ${taskIds.length}`,
-          })
+          pushReport(
+            applied,
+            'update',
+            `Привязал задач к этапу «${previous}»: ${taskIds.length}`,
+            undo,
+          )
         }
         break
       }
@@ -452,7 +525,7 @@ async function applyActions(actions: TimiAction[] | undefined): Promise<TimiActi
         const task = tasks.tasks.find((item) => item.id === id)
         if (!task) break
         tasks.deleteTask(task.id)
-        applied.push({ kind: 'remove', text: `Удалил «${task.title}»` })
+        pushReport(applied, 'remove', `Удалил «${task.title}»`, { type: 'restoreTasks', ids: [task.id] })
         break
       }
       case 'deleteTasks': {
@@ -475,23 +548,19 @@ async function applyActions(actions: TimiAction[] | undefined): Promise<TimiActi
           deletedIds.push(task.id)
         }
         if (!deletedIds.length) break
-        lastBulkDeleted.value = deletedIds
         const caption = pluralRu(
           deletedIds.length,
           TIMI_TASK_CAPTION.one,
           TIMI_TASK_CAPTION.few,
           TIMI_TASK_CAPTION.many,
         )
-        applied.push(
+        pushReport(
+          applied,
+          'remove',
           except && except.size === 1 && except.has('HABIT')
-            ? {
-                kind: 'remove',
-                text: `Удалил всё, кроме привычек (${deletedIds.length} ${caption})`,
-              }
-            : {
-                kind: 'remove',
-                text: `Удалил ${deletedIds.length} ${caption} — можно вернуть`,
-              },
+            ? `Удалил всё, кроме привычек (${deletedIds.length} ${caption})`
+            : `Удалил ${deletedIds.length} ${caption} — можно вернуть`,
+          { type: 'restoreTasks', ids: [...deletedIds] },
         )
         break
       }
@@ -514,14 +583,14 @@ async function applyActions(actions: TimiAction[] | undefined): Promise<TimiActi
         const previousBoards = cloneJson(branches.boards) as BoardDoc[]
         const previousActiveBoardId = branches.activeBoardId
         if (!branches.deleteBoard(id)) {
-          applied.push({ kind: 'warn', text: `Не удалось удалить доску «${board.name}»` })
+          pushReport(applied, 'warn', `Не удалось удалить доску «${board.name}»`)
           break
         }
-        lastDeletedBoard.value = {
+        pushReport(applied, 'remove', `Удалил доску «${board.name}» — можно вернуть`, {
+          type: 'restoreBoard',
           boards: previousBoards,
           activeBoardId: previousActiveBoardId,
-        }
-        applied.push({ kind: 'remove', text: `Удалил доску «${board.name}» — можно вернуть` })
+        })
         break
       }
       case 'deleteMilestone': {
@@ -547,10 +616,11 @@ async function applyActions(actions: TimiAction[] | undefined): Promise<TimiActi
             for (const branch of board.branches || []) {
               const milestone = (branch.milestones || []).find((item) => item.id === id)
               if (!milestone) continue
-              applied.push({
-                kind: 'warn',
-                text: `Этап «${milestone.name}» на доске «${board.name}» — открой её, чтобы удалить`,
-              })
+              pushReport(
+                applied,
+                'warn',
+                `Этап «${milestone.name}» на доске «${board.name}» — открой её, чтобы удалить`,
+              )
               break
             }
             if (applied.some((item) => item.text.includes('открой её'))) break
@@ -559,11 +629,11 @@ async function applyActions(actions: TimiAction[] | undefined): Promise<TimiActi
         }
         const previousMilestones = cloneJson(branchForUndo.milestones) as Milestone[]
         branches.deleteMilestone(id)
-        lastDeletedMilestone.value = {
+        pushReport(applied, 'remove', `Удалил этап «${milestoneName}» — можно вернуть`, {
+          type: 'restoreMilestone',
           branchId: branchForUndo.id,
           milestones: previousMilestones,
-        }
-        applied.push({ kind: 'remove', text: `Удалил этап «${milestoneName}» — можно вернуть` })
+        })
         break
       }
       case 'resetAnalytics': {
@@ -968,36 +1038,69 @@ async function applyActions(actions: TimiAction[] | undefined): Promise<TimiActi
     }
   }
 
-  return applied
+  return applied.map((row) => ({
+    ...row,
+    id: row.id ?? `timi-action-${actionSeq++}`,
+  }))
 }
 
-const canUndoBulk = computed(
-  () =>
-    lastBulkDeleted.value.length > 0 ||
-    lastDeletedBoard.value !== null ||
-    lastDeletedMilestone.value !== null,
-)
-
-function restoreLastBulk() {
+function undoAppliedAction(id: string) {
+  const record = undoRegistry.get(id)
+  if (!record) return
+  undoRegistry.delete(id)
   const tasks = useTasksStore()
   const branches = useBranchesStore()
-  const ids = [...lastBulkDeleted.value]
-  const boardPack = lastDeletedBoard.value
-  const milestonePack = lastDeletedMilestone.value
-  lastBulkDeleted.value = []
-  lastDeletedBoard.value = null
-  lastDeletedMilestone.value = null
-  appliedActions.value = []
-  for (const id of ids) tasks.restoreTask(id)
-  if (boardPack) {
-    branches.replaceBoardsFromSync(cloneJson(boardPack.boards) as BoardDoc[])
-    if (boardPack.activeBoardId) branches.setActiveBoard(boardPack.activeBoardId)
+  switch (record.type) {
+    case 'restoreTasks':
+      for (const taskId of record.ids) tasks.restoreTask(taskId)
+      break
+    case 'restoreBoard':
+      branches.replaceBoardsFromSync(cloneJson(record.boards) as BoardDoc[])
+      if (record.activeBoardId) branches.setActiveBoard(record.activeBoardId)
+      break
+    case 'restoreMilestone':
+      branches.updateBranch(record.branchId, {
+        milestones: cloneJson(record.milestones) as Milestone[],
+      })
+      break
+    case 'deleteTasks':
+      for (const taskId of record.ids) tasks.deleteTask(taskId)
+      break
+    case 'reopenTask':
+      tasks.reopenTask(record.id)
+      break
+    case 'undoHabit': {
+      const userStore = useUserStore()
+      tasks.updateTask(record.id, { lastCompletedAt: record.previousCompletedAt })
+      tasks.replaceCompletionLog(
+        tasks.completionLog.filter(
+          (entry) => !(entry.taskId === record.id && entry.at === record.at),
+        ),
+      )
+      const historyEntry = tasks.completedTasksHistory.find((item) => item.date === record.dateKey)
+      if (historyEntry) {
+        historyEntry.count = Math.max(0, historyEntry.count - 1)
+        if (historyEntry.count === 0) {
+          tasks.completedTasksHistory = tasks.completedTasksHistory.filter(
+            (item) => item.date !== record.dateKey,
+          )
+        }
+      }
+      userStore.decrementCompletedTasks(1)
+      userStore.reduceLeaguePoints(record.gain)
+      break
+    }
+    case 'updateTask':
+      tasks.updateTask(record.id, record.previous as never)
+      break
+    case 'updateBoard':
+      branches.updateBoard(record.id, { name: record.name })
+      break
+    case 'updateMilestone':
+      branches.updateMilestone(record.id, record.previous)
+      break
   }
-  if (milestonePack) {
-    branches.updateBranch(milestonePack.branchId, {
-      milestones: cloneJson(milestonePack.milestones) as Milestone[],
-    })
-  }
+  appliedActions.value = appliedActions.value.filter((row) => row.id !== id)
 }
 
 export const TIMI_ERROR_LINES = [
@@ -1043,9 +1146,7 @@ export function useTimi() {
     }
 
     appliedActions.value = []
-    lastBulkDeleted.value = []
-    lastDeletedBoard.value = null
-    lastDeletedMilestone.value = null
+    undoRegistry.clear()
 
     if (status.value === 'typing') {
       const id = pushMessage('user', trimmed, { queued: true })
@@ -1295,18 +1396,14 @@ export function useTimi() {
     setActiveMessages([])
     pendingChoices.value = null
     appliedActions.value = []
-    lastBulkDeleted.value = []
-    lastDeletedBoard.value = null
-    lastDeletedMilestone.value = null
+    undoRegistry.clear()
     buildingPlan.value = false
     status.value = 'idle'
   }
 
   function dismissAppliedActions() {
     appliedActions.value = []
-    lastBulkDeleted.value = []
-    lastDeletedBoard.value = null
-    lastDeletedMilestone.value = null
+    undoRegistry.clear()
   }
 
   function newChat() {
@@ -1314,9 +1411,7 @@ export function useTimi() {
     chats.value = [...chats.value, chat]
     activeChatId.value = chat.id
     appliedActions.value = []
-    lastBulkDeleted.value = []
-    lastDeletedBoard.value = null
-    lastDeletedMilestone.value = null
+    undoRegistry.clear()
     pendingChoices.value = null
     buildingPlan.value = false
     status.value = 'idle'
@@ -1406,8 +1501,7 @@ export function useTimi() {
     memory: computed(() => memory.value),
     buildingPlan: computed(() => buildingPlan.value),
     appliedActions: computed(() => appliedActions.value),
-    canUndoBulk,
-    restoreLastBulk,
+    undoAppliedAction,
     pendingOptions: computed(() =>
       pendingChoices.value && pendingChoices.value.chatId === activeChatId.value
         ? pendingChoices.value.options

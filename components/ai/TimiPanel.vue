@@ -6,7 +6,8 @@
       'is-menu-hidden': uiStore.mobileMenuHidden,
       'is-compact': isCompact,
       'is-thinking': status === 'typing',
-      'has-choices': hasChoices,
+      'has-choices': hasChoices && panelMode === 'ask',
+      'is-report': panelMode === 'report',
       'is-header-anchored': isHeaderAnchored,
       'is-offscreen': !boardVisible,
       'is-keyboard-open': keyboardOpen,
@@ -15,34 +16,18 @@
     @touchstart.passive="onTouchStart"
     @touchend.passive="onTouchEnd"
   >
-    <Transition name="timi-choice" mode="out-in">
-      <div
+    <Transition v-if="panelMode === 'ask'" name="timi-choice" mode="out-in">
+      <TimiChoices
         v-if="hasChoices"
         key="choices"
-        class="timi-panel__choices"
-        role="group"
-        aria-label="Варианты ответа"
-      >
-        <div class="timi-panel__choices-head">
-          <p v-if="pendingQuestion" class="timi-panel__choices-question">{{ pendingQuestion }}</p>
-          <span class="timi-panel__choices-hint">Выберите вариант или напишите свой</span>
-        </div>
-        <button
-          v-for="option in pendingOptions"
-          :key="option.label"
-          type="button"
-          class="timi-panel__choice"
-          @click.stop="choose(option.label)"
-        >
-          <span class="timi-panel__choice-icon" aria-hidden="true">
-            <component :is="timiIcon(option.icon)" :size="16" />
-          </span>
-          <span class="timi-panel__choice-label">{{ option.label }}</span>
-        </button>
-      </div>
+        :question="pendingQuestion"
+        :options="pendingOptions"
+        @choose="choose"
+      />
 
       <div v-else key="top" class="timi-panel__top">
         <button
+          ref="newChatEl"
           type="button"
           class="timi-panel__round"
           aria-label="Новый чат"
@@ -88,13 +73,13 @@
 
     <Transition name="timi-applied">
       <div
-        v-if="appliedActions.length"
+        v-if="panelMode === 'ask' && appliedActions.length"
         class="timi-panel__applied"
         aria-live="polite"
       >
         <span
-          v-for="(item, index) in visibleActions"
-          :key="`${item.kind}-${index}`"
+          v-for="item in visibleActions"
+          :key="item.id"
           class="timi-panel__applied-item"
           :class="{ 'is-warn': item.kind === 'warn' }"
         >
@@ -103,20 +88,21 @@
           </span>
           <span class="timi-panel__applied-text">{{ item.text }}</span>
           <button
-            v-if="canUndoBulk && index === visibleActions.length - 1"
+            v-if="item.undoable"
             type="button"
             class="timi-panel__undo"
-            @click.stop="restoreLastBulk"
+            :aria-label="`Отменить: ${item.text}`"
+            @click.stop="undoAppliedAction(item.id)"
           >
             <Undo2 :size="14" class="timi-panel__undo-icon" aria-hidden="true" />
           </button>
         </span>
         <button
           v-if="hiddenActionCount"
+          ref="moreEl"
           type="button"
           class="timi-panel__applied-item timi-panel__applied-more"
-          aria-haspopup="dialog"
-          @click.stop="reportSheetOpen = true"
+          @click.stop="openReport"
         >
           <span class="timi-panel__applied-icon" aria-hidden="true">
             <MoreHorizontal :size="14" />
@@ -127,7 +113,7 @@
     </Transition>
 
     <!-- eslint-disable-next-line vuejs-accessibility/click-events-have-key-events, vuejs-accessibility/no-static-element-interactions -->
-    <div class="timi-panel__body" @click="focusField">
+    <div class="timi-panel__body" @click="focusField" v-if="panelMode === 'ask'">
       <textarea
         ref="fieldEl"
         v-model="draft"
@@ -161,65 +147,23 @@
         <ArrowUp :size="20" class="timi-panel__send-icon" aria-hidden="true" />
       </button>
     </div>
-  </div>
-  </Teleport>
 
-  <Teleport to="body">
-    <Transition name="timi-report-sheet">
-      <div
-        v-if="reportSheetOpen"
-        class="timi-report-sheet"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Отчёт действий"
-        @click.self="reportSheetOpen = false"
-      >
-        <div class="timi-report-sheet__panel">
-          <header class="timi-report-sheet__head">
-            <h2 class="timi-report-sheet__title">Отчёт действий</h2>
-            <button
-              type="button"
-              class="timi-report-sheet__close"
-              aria-label="Закрыть отчёт"
-              @click="reportSheetOpen = false"
-            >
-              <X :size="18" aria-hidden="true" />
-            </button>
-          </header>
-          <div class="timi-report-sheet__list">
-            <div
-              v-for="(item, index) in appliedActions"
-              :key="`sheet-${item.kind}-${index}`"
-              class="timi-report-sheet__row"
-              :class="{ 'is-warn': item.kind === 'warn' }"
-            >
-              <span class="timi-report-sheet__icon" aria-hidden="true">
-                <component :is="TIMI_ACTION_ICONS[item.kind]" :size="16" />
-              </span>
-              <span class="timi-report-sheet__text">{{ item.text }}</span>
-              <button
-                v-if="canUndoBulk && index === appliedActions.length - 1"
-                type="button"
-                class="timi-report-sheet__undo"
-                aria-label="Отменить последнее действие"
-                @click.stop="restoreLastBulk"
-              >
-                <Undo2 :size="16" aria-hidden="true" />
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-    </Transition>
+    <TimiReport
+      v-if="panelMode === 'report'"
+      :actions="appliedActions"
+      @close="closeReport"
+      @undo="undoAppliedAction"
+    />
+  </div>
   </Teleport>
 </template>
 
 <script setup lang="ts">
-import { AlertCircle, Archive, ArrowUp, Check, Eraser, MoreHorizontal, Pencil, Plus, Square, Trash2, Undo2, X } from 'lucide-vue-next'
+import { AlertCircle, Archive, ArrowUp, Check, Eraser, MoreHorizontal, Pencil, Plus, Square, Trash2, Undo2 } from 'lucide-vue-next'
 import { TIMI_ERROR_TOPIC } from '~/composables/useTimi'
 import type { TimiActionReport } from '~/composables/useTimi'
 
-const { send, clear, newChat, messages, status, activeChatId, pendingOptions, askOption, buildingPlan, appliedActions, cancel, canUndoBulk, restoreLastBulk, dismissAppliedActions } = useTimi()
+const { send, clear, newChat, messages, status, activeChatId, pendingOptions, askOption, buildingPlan, appliedActions, cancel, undoAppliedAction, dismissAppliedActions } = useTimi()
 
 const TIMI_ACTION_ICONS: Record<TimiActionReport['kind'], typeof Plus> = {
   add: Plus,
@@ -230,7 +174,9 @@ const TIMI_ACTION_ICONS: Record<TimiActionReport['kind'], typeof Plus> = {
   warn: AlertCircle,
 }
 
-const reportSheetOpen = ref(false)
+const panelMode = ref<'ask' | 'report'>('ask')
+const moreEl = ref<HTMLButtonElement | null>(null)
+const newChatEl = ref<HTMLButtonElement | null>(null)
 const visibleActions = computed(() => appliedActions.value.slice(0, 3))
 const hiddenActionCount = computed(() => Math.max(0, appliedActions.value.length - 3))
 const pendingQuestion = computed(() => {
@@ -241,8 +187,15 @@ const pendingQuestion = computed(() => {
   }
   return ''
 })
+let prevAppliedCount = 0
 watch(appliedActions, (list) => {
-  if (list.length <= 3) reportSheetOpen.value = false
+  // Отчёт открывает только рост списка: отмена строки не гасит клавиатуру во время набора.
+  if (list.length > 3 && list.length > prevAppliedCount) openReport()
+  else if (list.length === 0) {
+    if (panelMode.value === 'report') closeReport()
+    else panelMode.value = 'ask'
+  }
+  prevAppliedCount = list.length
 })
 const uiStore = useUIStore()
 
@@ -345,6 +298,22 @@ function onFieldBlur() {
 
 function onViewportChange() {
   syncKeyboardState()
+}
+
+function openReport() {
+  fieldEl.value?.blur()
+  keyboardOpen.value = false
+  panelMode.value = 'report'
+}
+
+function closeReport() {
+  panelMode.value = 'ask'
+  nextTick(() => {
+    // Фокус в поле на мобиле сразу поднимает клавиатуру, поэтому якорь не текстовый.
+    const anchor = moreEl.value ?? newChatEl.value
+    if (anchor) anchor.focus()
+    else if (!isMobile.value) fieldEl.value?.focus()
+  })
 }
 
 onMounted(() => {
@@ -588,6 +557,11 @@ watch(activeChatId, () => {
       block-size: auto;
       max-block-size: none;
     }
+
+    &.is-report {
+      block-size: auto;
+      max-block-size: min(70dvh, 640px);
+    }
   }
 
   &.is-compact {
@@ -600,6 +574,12 @@ watch(activeChatId, () => {
     block-size: auto;
     min-block-size: 0;
     max-block-size: min(46dvh, 360px);
+  }
+
+  &.is-report {
+    block-size: auto;
+    min-block-size: 0;
+    max-block-size: min(60dvh, 560px);
   }
 
   &.is-thinking {
@@ -717,87 +697,6 @@ watch(activeChatId, () => {
   @include hide-scrollbar;
 }
 
-.timi-panel__choices-head {
-  display: grid;
-  gap: var(--space-1);
-  padding: 0 var(--space-1) var(--space-1);
-}
-
-.timi-panel__choices-question {
-  margin: 0;
-  color: var(--input-text-ink);
-  font-size: var(--text-md);
-  font-weight: var(--weight-semibold);
-  line-height: var(--leading-tight);
-}
-
-.timi-panel__choices-hint {
-  @include caption-text;
-  color: var(--color-text-secondary);
-}
-
-.timi-panel__choice {
-  @include glass;
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  inline-size: 100%;
-  min-block-size: var(--control-height-sm);
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--color-surface-1) 78%, var(--base-accent));
-  color: var(--timi-ink, var(--color-text-primary));
-  font: inherit;
-  font-size: var(--text-sm);
-  line-height: var(--leading-tight);
-  text-align: start;
-  white-space: normal;
-  overflow: hidden;
-  cursor: pointer;
-  touch-action: manipulation;
-  transition:
-    background-color var(--duration-fast) var(--ease-standard),
-    border-color var(--duration-fast) var(--ease-standard),
-    transform var(--duration-fast) var(--ease-standard);
-
-  &:active {
-    transform: scale(0.985);
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--adaptive-icon-color);
-    outline-offset: 2px;
-  }
-
-  @media (hover: hover) and (pointer: fine) {
-    &:hover {
-      border-color: var(--adaptive-icon-color);
-      background: color-mix(in srgb, var(--color-surface-2) 72%, var(--base-accent));
-    }
-  }
-}
-
-.timi-panel__choice-icon {
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: center;
-  inline-size: var(--space-6);
-  block-size: var(--space-6);
-  border-radius: var(--radius-full);
-  background: color-mix(in srgb, var(--timi-accent, var(--color-accent)) 18%, transparent);
-  color: var(--timi-accent, var(--color-accent));
-}
-
-.timi-panel__choice-label {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  min-inline-size: 0;
-}
-
-
 .timi-choice-enter-active {
   transition:
     opacity var(--duration-normal) var(--ease-standard) var(--duration-fast),
@@ -823,6 +722,9 @@ watch(activeChatId, () => {
 }
 
 .timi-applied-leave-active {
+  position: absolute;
+  inset-inline-start: var(--space-3);
+  max-inline-size: calc(100% - var(--space-6));
   transition:
     opacity var(--duration-fast) var(--ease-standard);
 }
@@ -840,8 +742,7 @@ watch(activeChatId, () => {
   .timi-choice-enter-active,
   .timi-choice-leave-active,
   .timi-applied-enter-active,
-  .timi-applied-leave-active,
-  .timi-panel__choice {
+  .timi-applied-leave-active {
     transition: none;
   }
 }
@@ -974,122 +875,6 @@ watch(activeChatId, () => {
   flex-shrink: 0;
   padding-inline: var(--space-3);
   text-align: center;
-}
-
-.timi-report-sheet {
-  position: fixed;
-  inset: 0;
-  z-index: calc(var(--z-modal, 1000) + 1);
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  padding: var(--space-3);
-  padding-block-end: max(var(--space-3), env(safe-area-inset-bottom, 0px));
-  background: rgb(0 0 0 / 55%);
-}
-
-.timi-report-sheet__panel {
-  display: flex;
-  flex-direction: column;
-  inline-size: min(560px, 100%);
-  max-block-size: 85dvh;
-  overflow: hidden;
-  border: 1px solid var(--ui-border);
-  border-radius: var(--radius-lg);
-  background: color-mix(in srgb, var(--color-surface-1) 94%, var(--base-accent));
-  color: var(--color-text-primary);
-}
-
-.timi-report-sheet__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  padding: var(--space-3) var(--space-4);
-  border-block-end: 1px solid var(--ui-border);
-}
-
-.timi-report-sheet__title {
-  margin: 0;
-  font-size: var(--text-lg);
-  font-weight: var(--weight-semibold);
-}
-
-.timi-report-sheet__close,
-.timi-report-sheet__undo {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  inline-size: var(--touch-target);
-  block-size: var(--touch-target);
-  padding: 0;
-  border: 1px solid var(--ui-border);
-  border-radius: var(--radius-full);
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-}
-
-.timi-report-sheet__list {
-  display: grid;
-  gap: var(--space-1);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  -webkit-overflow-scrolling: touch;
-  padding: var(--space-2) var(--space-3) var(--space-4);
-}
-
-.timi-report-sheet__row {
-  display: grid;
-  grid-template-columns: var(--space-7) minmax(0, 1fr) auto;
-  align-items: start;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--color-surface-2) 82%, transparent);
-
-  &.is-warn {
-    color: var(--color-warning);
-  }
-}
-
-.timi-report-sheet__icon {
-  display: grid;
-  place-items: center;
-  inline-size: var(--space-7);
-  block-size: var(--space-7);
-}
-
-.timi-report-sheet__text {
-  min-inline-size: 0;
-  overflow-wrap: break-word;
-  line-height: var(--leading-normal);
-}
-
-.timi-report-sheet__undo {
-  inline-size: var(--space-8);
-  block-size: var(--space-8);
-  margin-block-start: calc(var(--space-1) * -1);
-}
-
-.timi-report-sheet-enter-active,
-.timi-report-sheet-leave-active {
-  transition:
-    opacity var(--duration-normal) var(--ease-standard),
-    transform var(--duration-normal) var(--ease-standard);
-}
-
-.timi-report-sheet-enter-from,
-.timi-report-sheet-leave-to {
-  opacity: 0;
-  transform: translateY(var(--space-4));
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .timi-report-sheet-enter-active,
-  .timi-report-sheet-leave-active {
-    transition: none;
-  }
 }
 
 .timi-panel__applied-item {
@@ -1303,6 +1088,16 @@ watch(activeChatId, () => {
     margin-inline: 0;
     border-radius: var(--radius-agent);
     border-block-start: 1px solid color-mix(in srgb, var(--base-accent) 25%, transparent);
+  }
+
+  .timi-panel.is-report {
+    block-size: auto;
+    max-block-size: min(60dvh, 560px);
+  }
+
+  .timi-panel.is-header-anchored.is-report {
+    block-size: auto;
+    max-block-size: min(70dvh, 640px);
   }
 }
 </style>
