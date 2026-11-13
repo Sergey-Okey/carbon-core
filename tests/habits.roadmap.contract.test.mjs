@@ -23,6 +23,29 @@ test('habits can be linked to milestones and show streak metrics', async () => {
   assert.match(store, /isHorizonTask\(task!\.type\)/)
 })
 
+test('статус привычки за день читает реактивный ключ дня, а не new Date()', async () => {
+  const card = await read('components/task/TaskCard.vue')
+  const node = await read('components/branch/MilestoneNode.vue')
+  const metrics = await read('composables/useAnalyticsMetrics.ts')
+  const dayKey = await read('composables/useDayKey.ts')
+
+  assert.match(card, /const dayKey = useDayKey\(\)/, 'TaskCard не подключил реактивный ключ дня')
+  assert.match(node, /const dayKey = useDayKey\(\)/, 'MilestoneNode не подключил реактивный ключ дня')
+  assert.match(metrics, /const todayKey = useDayKey\(\)/, 'useAnalyticsMetrics не подключил реактивный ключ дня')
+
+  assert.doesNotMatch(card, /getLocalDateKey\(new Date\(\)\)/, 'TaskCard снова сравнивает день привычки с new Date() — после полуночи статус не обнулится')
+  assert.doesNotMatch(node, /getLocalDateKey\(new Date\(\)\)/, 'MilestoneNode снова сравнивает день привычки с new Date()')
+  assert.doesNotMatch(metrics, /computed\(\(\) => getLocalDateKey\(new Date\(\)\)\)/, 'todayKey снова нереактивный computed от new Date()')
+
+  assert.match(card, /computeHabitStat\(tasksStore\.completionLog, props\.task\.id, dayKey\.value\)/, 'серия TaskCard считается без реактивного ключа дня')
+  assert.match(node, /dayKey\.value/, 'MilestoneNode не передаёт ключ дня в статистики привычек')
+
+  assert.match(dayKey, /import\.meta\.client/, 'ключ дня должен инициализироваться на клиенте, SSR-safe')
+  assert.match(dayKey, /setTimeout/, 'нет таймера до полуночи')
+  assert.match(dayKey, /visibilitychange/, 'нет перепроверки ключа при возвращении вкладки')
+  assert.match(dayKey, /focus/, 'нет перепроверки ключа после сна ноутбука')
+})
+
 test('roadmap page keeps public shell tokens and COF 3.0 spine', async () => {
   const page = await read('pages/roadmap.vue')
   const roadmap = await read('composables/useRoadmap.ts')

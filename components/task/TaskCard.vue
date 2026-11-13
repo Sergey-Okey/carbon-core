@@ -459,13 +459,15 @@ const horizonButtons = computed(() =>
   })
 )
 
+const dayKey = useDayKey()
+
 const isHabitDoneToday = computed(() => {
   if (props.task.type !== 'HABIT' || !props.task.lastCompletedAt) return false
-  return getLocalDateKey(new Date(props.task.lastCompletedAt)) === getLocalDateKey(new Date())
+  return getLocalDateKey(new Date(props.task.lastCompletedAt)) === dayKey.value
 })
 
 const habitStat = computed(() =>
-  computeHabitStat(tasksStore.completionLog, props.task.id)
+  computeHabitStat(tasksStore.completionLog, props.task.id, dayKey.value)
 )
 
 const isVisuallyCompleted = computed(() => props.task.type !== 'HABIT' && props.task.done)

@@ -173,22 +173,23 @@ const horizonTasks = computed(() =>
 )
 const hasLinkedHabits = computed(() => linkedHabits.value.length > 0)
 
+const dayKey = useDayKey()
+
 const habitSummary = computed(() =>
   summarizeHabits(
     linkedHabits.value.map((task) => task.id),
-    tasksStore.completionLog
+    tasksStore.completionLog,
+    dayKey.value
   )
 )
 
 function habitStatFor(taskId: string) {
-  return computeHabitStat(tasksStore.completionLog, taskId)
+  return computeHabitStat(tasksStore.completionLog, taskId, dayKey.value)
 }
 
 function isHabitDoneToday(task: Task) {
   if (!task.lastCompletedAt) return false
-  return (
-    getLocalDateKey(new Date(task.lastCompletedAt)) === getLocalDateKey(new Date())
-  )
+  return getLocalDateKey(new Date(task.lastCompletedAt)) === dayKey.value
 }
 
 const completedHorizonTasks = computed(

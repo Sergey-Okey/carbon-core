@@ -91,7 +91,7 @@ export function useAnalyticsMetrics(rangeDays?: Ref<AnalyticsRangeDays>) {
   const internalRange = ref<AnalyticsRangeDays>(14)
   const days = rangeDays ?? internalRange
 
-  const todayKey = computed(() => getLocalDateKey(new Date()))
+  const todayKey = useDayKey()
 
   function colorForHabit(habit: Pick<Task, 'id' | 'tagIds' | 'tags'>) {
     for (const tagId of habit.tagIds || []) {
