@@ -521,7 +521,7 @@ watch(activeChatId, () => {
     .timi-panel__choices {
       flex: 0 0 auto;
       max-block-size: none;
-      overflow: visible;
+      overflow-y: auto;
     }
 
     &.has-choices {

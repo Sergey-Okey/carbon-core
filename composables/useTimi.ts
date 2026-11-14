@@ -112,10 +112,10 @@ const appliedActions = ref<TimiActionReport[]>([])
 
 type TimiUndoRecord =
   | { type: 'restoreTasks'; ids: string[] }
-  | { type: 'restoreBoard'; boards: BoardDoc[]; activeBoardId: string }
-  | { type: 'restoreMilestone'; branchId: string; milestones: Milestone[] }
+  | { type: 'restoreBoard'; board: BoardDoc; index: number; wasActive: boolean; fallbackBoardId: string }
+  | { type: 'restoreMilestone'; branchId: string; milestone: Milestone; index: number; orderIds: string[]; edges: Edge[] }
   | { type: 'deleteTasks'; ids: string[] }
-  | { type: 'reopenTask'; id: string }
+  | { type: 'reopenTask'; id: string; gain: number }
   | {
       type: 'undoHabit'
       id: string
@@ -365,7 +365,7 @@ async function applyActions(actions: TimiAction[] | undefined): Promise<TimiActi
               }
             }
           } else if (!wasDone && task.done) {
-            undo = { type: 'reopenTask', id: task.id }
+            undo = { type: 'reopenTask', id: task.id, gain: userStore.leaguePoints - pointsBefore }
           }
           pushReport(applied, 'complete', `Отметил «${task.title}»`, undo)
         }
@@ -580,16 +580,20 @@ async function applyActions(actions: TimiAction[] | undefined): Promise<TimiActi
           applied.push({ kind: 'warn', text: 'Не удаляю последнюю доску' })
           break
         }
-        const previousBoards = cloneJson(branches.boards) as BoardDoc[]
-        const previousActiveBoardId = branches.activeBoardId
+        branches.flushActiveBoard()
+        const previousBoard = cloneJson(board) as BoardDoc
+        const boardIndex = branches.boards.findIndex((item) => item.id === id)
+        const wasActive = branches.activeBoardId === id
         if (!branches.deleteBoard(id)) {
           pushReport(applied, 'warn', `Не удалось удалить доску «${board.name}»`)
           break
         }
         pushReport(applied, 'remove', `Удалил доску «${board.name}» — можно вернуть`, {
           type: 'restoreBoard',
-          boards: previousBoards,
-          activeBoardId: previousActiveBoardId,
+          board: previousBoard,
+          index: boardIndex,
+          wasActive,
+          fallbackBoardId: branches.activeBoardId,
         })
         break
       }
@@ -627,12 +631,27 @@ async function applyActions(actions: TimiAction[] | undefined): Promise<TimiActi
           }
           break
         }
-        const previousMilestones = cloneJson(branchForUndo.milestones) as Milestone[]
+        const milestoneIndex = branchForUndo.milestones.findIndex((item) => item.id === id)
+        const previousMilestone = cloneJson(branchForUndo.milestones[milestoneIndex]) as Milestone
+        const previousDeletes = [...undoRegistry.values()].filter(
+          (record): record is Extract<TimiUndoRecord, { type: 'restoreMilestone' }> => record.type === 'restoreMilestone',
+        )
+        const orderIds = previousDeletes.find(
+          (record) => record.branchId === branchForUndo.id && record.orderIds.includes(id),
+        )?.orderIds ?? branchForUndo.milestones.map((item) => item.id)
+        const connectedEdges = [...branches.edges, ...previousDeletes.flatMap((record) => record.edges)]
+          .filter((edge) => edge.source === id || edge.target === id)
+        const removedEdges = cloneJson(
+          [...new Map(connectedEdges.map((edge) => [edge.id, edge])).values()],
+        ) as Edge[]
         branches.deleteMilestone(id)
         pushReport(applied, 'remove', `Удалил этап «${milestoneName}» — можно вернуть`, {
           type: 'restoreMilestone',
           branchId: branchForUndo.id,
-          milestones: previousMilestones,
+          milestone: previousMilestone,
+          index: orderIds.indexOf(id),
+          orderIds,
+          edges: removedEdges,
         })
         break
       }
@@ -1054,20 +1073,52 @@ function undoAppliedAction(id: string) {
     case 'restoreTasks':
       for (const taskId of record.ids) tasks.restoreTask(taskId)
       break
-    case 'restoreBoard':
-      branches.replaceBoardsFromSync(cloneJson(record.boards) as BoardDoc[])
-      if (record.activeBoardId) branches.setActiveBoard(record.activeBoardId)
+    case 'restoreBoard': {
+      if (branches.boards.some((board) => board.id === record.board.id)) break
+      if (!branches.canAddBoard()) {
+        undoRegistry.set(id, record)
+        return
+      }
+      branches.flushActiveBoard()
+      const boards = [...branches.boards]
+      boards.splice(record.index, 0, cloneJson(record.board) as BoardDoc)
+      branches.replaceBoardsFromSync(boards)
+      if (record.wasActive && branches.activeBoardId === record.fallbackBoardId) {
+        branches.setActiveBoard(record.board.id)
+      }
       break
-    case 'restoreMilestone':
-      branches.updateBranch(record.branchId, {
-        milestones: cloneJson(record.milestones) as Milestone[],
-      })
+    }
+    case 'restoreMilestone': {
+      const branch = branches.branches.find((item) => item.id === record.branchId)
+      if (!branch) {
+        undoRegistry.set(id, record)
+        return
+      }
+      if (branch.milestones.some((item) => item.id === record.milestone.id)) break
+      const milestones = [...branch.milestones]
+      const nextId = record.orderIds.slice(record.index + 1)
+        .find((nodeId) => milestones.some((item) => item.id === nodeId))
+      const previousId = record.orderIds.slice(0, record.index).reverse()
+        .find((nodeId) => milestones.some((item) => item.id === nodeId))
+      const restoreIndex = nextId
+        ? milestones.findIndex((item) => item.id === nextId)
+        : previousId
+          ? milestones.findIndex((item) => item.id === previousId) + 1
+          : Math.min(record.index, milestones.length)
+      milestones.splice(restoreIndex, 0, cloneJson(record.milestone) as Milestone)
+      branches.updateBranch(record.branchId, { milestones })
+      for (const edge of record.edges) branches.addEdge(cloneJson(edge) as Edge)
       break
+    }
     case 'deleteTasks':
       for (const taskId of record.ids) tasks.deleteTask(taskId)
       break
     case 'reopenTask':
-      tasks.reopenTask(record.id)
+      if (!tasks.reopenTask(record.id)) {
+        undoRegistry.set(id, record)
+        return
+      }
+      useUserStore().reduceLeaguePoints(record.gain)
       break
     case 'undoHabit': {
       const userStore = useUserStore()

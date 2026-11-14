@@ -336,8 +336,48 @@ test('undo restores exactly the stored id package and resets it', () => {
   assert.match(timiSource, /const record = undoRegistry\.get\(id\)/)
   assert.match(timiSource, /undoRegistry\.delete\(id\)/)
   assert.match(timiSource, /for \(const taskId of record\.ids\) tasks\.restoreTask\(taskId\)/)
-  assert.match(timiSource, /branches\.replaceBoardsFromSync\(cloneJson\(record\.boards\) as BoardDoc\[\]\)/)
-  assert.match(timiSource, /branches\.updateBranch\(record\.branchId, \{/)
+  const undo = timiSource.match(/function undoAppliedAction\(id: string\) \{([\s\S]*?)\n\}/)?.[1]
+  assert.ok(undo, 'нет обработчика отмены строки')
+  const restoreBoard = undo.match(/case 'restoreBoard': \{([\s\S]*?)\x0a {4}\}/)?.[1]
+  assert.ok(restoreBoard, 'нет восстановления отдельной доски')
+  assert.match(restoreBoard, /branches\.flushActiveBoard\(\)/)
+  assert.match(
+    restoreBoard,
+    /const boards = \[\.\.\.branches\.boards\]\s+boards\.splice\(record\.index, 0, cloneJson\(record\.board\) as BoardDoc\)\s+branches\.replaceBoardsFromSync\(boards\)/,
+    'удалённая доска вставляется в текущий список, не откатывая чужие изменения',
+  )
+  assert.match(restoreBoard, /board\.id === record\.board\.id/)
+  assert.match(
+    restoreBoard,
+    /if \(!branches\.canAddBoard\(\)\) \{\s*undoRegistry\.set\(id, record\)\s*return/,
+    'лимит досок не расходует отмену: строку можно повторить',
+  )
+  assert.match(
+    restoreBoard,
+    /if \(record\.wasActive && branches\.activeBoardId === record\.fallbackBoardId\) \{\s*branches\.setActiveBoard\(record\.board\.id\)/,
+    'отмена не перехватывает выбор доски, изменённый после удаления',
+  )
+  const restoreMilestone = undo.match(/case 'restoreMilestone': \{([\s\S]*?)\x0a {4}\}/)?.[1]
+  assert.ok(restoreMilestone, 'нет восстановления отдельного этапа')
+  assert.match(
+    restoreMilestone,
+    /const branch = branches\.branches\.find\(\(item\) => item\.id === record\.branchId\)/,
+  )
+  assert.match(
+    restoreMilestone,
+    /if \(!branch\) \{\s*undoRegistry\.set\(id, record\)\s*return/,
+    'отсутствующая ветка не расходует отмену',
+  )
+  assert.match(
+    restoreMilestone,
+    /const milestones = \[\.\.\.branch\.milestones\][\s\S]*?milestones\.splice\(restoreIndex, 0, cloneJson\(record\.milestone\) as Milestone\)\s+branches\.updateBranch\(record\.branchId, \{ milestones \}\)/,
+    'возвращается только этап строки, а не старый список всех этапов',
+  )
+  assert.match(restoreMilestone, /record\.orderIds\.slice\(record\.index \+ 1\)/)
+  assert.match(restoreMilestone, /record\.orderIds\.slice\(0, record\.index\)\.reverse\(\)/)
+  assert.match(timiSource, /\.\.\.previousDeletes\.flatMap\(\(record\) => record\.edges\)/)
+  assert.match(restoreMilestone, /for \(const edge of record\.edges\) branches\.addEdge\(cloneJson\(edge\) as Edge\)/)
+  assert.doesNotMatch(undo, /record\.(?:boards|milestones)\b/, 'снимок всей доски или ветки откатывает чужие строки')
   assert.match(
     timiSource,
     /appliedActions\.value = appliedActions\.value\.filter\(\(row\) => row\.id !== id\)/,
@@ -407,7 +447,7 @@ test('collapsed mobile panel sits flush with the safe area moved inside', () => 
   assert.doesNotMatch(panelSource, /inset-block-end: env\(safe-area-inset-bottom/)
   assert.match(
     panelSource,
-    /&\.is-menu-hidden:not\(\.is-header-anchored\) \{\s*\n\s*inset-block-end: 0;\s*\n\s*padding-block-end: calc\(var\(--space-3\) \+ env\(safe-area-inset-bottom, 0px\)\);\s*\n\s*border-end-start-radius: 0;\s*\n\s*border-end-end-radius: 0;\s*\n\s*\}/,
+    /&\.is-menu-hidden:not\(\.is-header-anchored\) \{\s*\x0a\s*inset-block-end: 0;\s*\x0a\s*padding-block-end: calc\(var\(--space-3\) \+ env\(safe-area-inset-bottom, 0px\)\);\s*\x0a\s*border-end-start-radius: 0;\s*\x0a\s*border-end-end-radius: 0;\s*\x0a\s*\}/,
   )
   assert.match(panelSource, /&\.is-compact:has\(\.timi-panel__applied\) \{/)
   assert.match(panelSource, /&\.has-choices \.timi-panel__applied \{\s*\n\s*order: -1;/)
@@ -543,6 +583,20 @@ test('choices repeat the question and the action report can expand', () => {
   assert.doesNotMatch(panelSource, /\.timi-report-sheet/, 'отдельная модалка отчёта удалена')
   assert.match(choicesSource, /\.timi-panel__choice \{[\s\S]*?min-block-size: var\(--touch-target\);/)
   assert.doesNotMatch(choicesSource, /-webkit-line-clamp/, 'текст варианта не обрезается')
+})
+
+test('long choice labels keep intrinsic height inside the scrolling choice list', () => {
+  const choiceBlock = choicesSource.match(/\.timi-panel__choice \{([\s\S]*?)\n\}/)?.[1] ?? ''
+  assert.match(
+    choiceBlock,
+    /flex-shrink: 0;/,
+    'кнопки вариантов не сжимаются ниже высоты многострочной подписи',
+  )
+  assert.match(
+    panelSource,
+    /@include mobile \{[\s\S]*?\.timi-panel__choices \{[\s\S]*?overflow-y: auto;/,
+    'ограниченный список вариантов прокручивается и на мобильной ширине',
+  )
 })
 
 test('report keeps focus after undo and warn rows carry a text marker', () => {
@@ -837,7 +891,7 @@ test('report plaque and choices follow the shell with one duration pairing', () 
   )
   assert.match(
     panelSource,
-    /\.timi-applied-leave-active \{\s*\n\s*position: absolute;\s*\n\s*inset-inline-start: var\(--space-3\);\s*\n\s*max-inline-size: calc\(100% - var\(--space-6\)\);\s*\n\s*transition:\s*\n\s*opacity var\(--duration-fast\) var\(--ease-standard\);/,
+    /\.timi-applied-leave-active \{\s*\x0a\s*position: absolute;\s*\x0a\s*inset-inline-start: var\(--space-3\);\s*\x0a\s*max-inline-size: calc\(100% - var\(--space-6\)\);\s*\x0a\s*transition:\s*\x0a\s*opacity var\(--duration-fast\) var\(--ease-standard\);/,
     'уход плашки — короткое затухание без задержки и вне потока: кнопка «Готово» не подрезана',
   )
   assert.match(
@@ -885,7 +939,7 @@ test('chat swap replaces history without an enter-storm on every bubble', () => 
   )
   assert.match(
     hubMotionSource,
-    /watch\(activeChatId, \(\) => \{\s*\n\s*feedMuted\.value = true\s*\n\s*nextTick\(\(\) => \{\s*\n\s*feedMuted\.value = false\s*\n\s*\}\)/,
+    /watch\(activeChatId, \(\) => \{\s*\x0a\s*feedMuted\.value = true\s*\x0a\s*nextTick\(\(\) => \{\s*\x0a\s*feedMuted\.value = false\s*\x0a\s*\}\)/,
     'watch срабатывает до перерисовки: весь список подменяется под instant-именем, анимация возвращается в следующем тике — переключение чатов не дёргает ленту',
   )
   assert.match(
@@ -903,7 +957,7 @@ test('all new motion is silenced under prefers-reduced-motion', () => {
   )
   assert.match(
     panelSource,
-    /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?\.timi-choice-enter-active,\s*\n\s*\.timi-choice-leave-active,\s*\n\s*\.timi-applied-enter-active,\s*\n\s*\.timi-applied-leave-active \{\s*\n\s*transition: none;/,
+    /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?\.timi-choice-enter-active,\s*\x0a\s*\.timi-choice-leave-active,\s*\x0a\s*\.timi-applied-enter-active,\s*\x0a\s*\.timi-applied-leave-active \{\s*\x0a\s*transition: none;/,
     'задержки и переходы вариантов и плашки отчёта обнулены внутри reduced-блока',
   )
   assert.match(

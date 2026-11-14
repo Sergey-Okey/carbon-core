@@ -1,17 +1,25 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { nextTick } from 'vue'
+import { defineComponent, h, nextTick, ref } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
-import { mount } from '@vue/test-utils'
+import { DOMWrapper, enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { useTimi } from '~/composables/useTimi'
 import { useTasksStore } from '~/stores/tasks.store'
 import { useUserStore } from '~/stores/user.store'
 import { $fetch } from '#build/fetch'
 
-vi.mock('#build/fetch', () => ({ $fetch: vi.fn() }))
 import TimiReport from '~/components/ai/TimiReport.vue'
 import TimiChoices from '~/components/ai/TimiChoices.vue'
 import TimiPanel from '~/components/ai/TimiPanel.vue'
 import type { TimiActionReport, TimiOption } from '~/composables/useTimi'
+
+vi.mock('#build/fetch', () => ({ $fetch: vi.fn() }))
+
+enableAutoUnmount(afterEach)
+
+const FIELD = '[aria-label="Тими"]'
+const CLOSE_REPORT = '[aria-label="Закрыть отчёт"]'
+const NEW_CHAT = '[aria-label="Новый чат"]'
+const UNDO = '[aria-label^="Отменить:"]'
 
 const row = (over: Partial<TimiActionReport> = {}): TimiActionReport => ({
   id: 'timi-action-1',
@@ -127,10 +135,13 @@ describe('TimiChoices', () => {
 })
 
 // В среде nuxt $fetch идёт во внутренний сервер, поэтому подменяется сам модуль.
-function stubAgent(actions: Array<{ kind: string, payload?: Record<string, unknown> }>) {
+function stubAgent(
+  actions: Array<{ kind: string, payload?: Record<string, unknown> }>,
+  options: TimiOption[] = [],
+) {
   vi.mocked($fetch).mockResolvedValue({
     chatId: 'chat-1',
-    reply: { message: 'Готово', question: null, options: [], actions },
+    reply: { message: 'Готово', question: null, options, actions },
     persisted: false,
     memory: [],
   } as never)
@@ -158,6 +169,7 @@ describe('useTimi: отмена действия', () => {
     const timi = useTimi()
     timi.newChat()
     await timi.send('отметь воду')
+    await flushPromises()
 
     const row = timi.appliedActions.value.find((item) => item.undoable)
     expect(row).toBeTruthy()
@@ -191,6 +203,7 @@ describe('useTimi: отмена действия', () => {
     const timi = useTimi()
     timi.newChat()
     await timi.send('отметь зарядку')
+    await flushPromises()
     const row = timi.appliedActions.value.find((item) => item.undoable)!
 
     timi.undoAppliedAction(row.id)
@@ -198,27 +211,49 @@ describe('useTimi: отмена действия', () => {
       tasks: tasks.tasks,
       log: tasks.completionLog,
       history: tasks.completedTasksHistory,
+      points: useUserStore().leaguePoints,
+      count: useUserStore().completedTasksCount,
     })
     timi.undoAppliedAction(row.id)
     expect(JSON.stringify({
       tasks: tasks.tasks,
       log: tasks.completionLog,
       history: tasks.completedTasksHistory,
+      points: useUserStore().leaguePoints,
+      count: useUserStore().completedTasksCount,
     })).toBe(snapshot)
   })
 
-  it('отмена обычной задачи снова открывает её', async () => {
+  it('отмена обычной задачи возвращает её и статистику, сохраняя чужое выполнение', async () => {
     const tasks = useTasksStore()
+    const user = useUserStore()
+    const other = tasks.addTask({ title: 'Уже сделано', type: 'TASK_WEEK', tagIds: [] })!
+    tasks.completeTask(other.id)
+    const logBefore = JSON.parse(JSON.stringify(tasks.completionLog))
+    const historyBefore = JSON.parse(JSON.stringify(tasks.completedTasksHistory))
+    const pointsBefore = user.leaguePoints
+    const countBefore = user.completedTasksCount
     const task = tasks.addTask({ title: 'Позвонить', type: 'TASK_DAY', tagIds: [] })!
     stubAgent([{ kind: 'completeTask', payload: { id: task.id } }])
     const timi = useTimi()
     timi.newChat()
     await timi.send('закрой задачу')
+    await flushPromises()
     expect(tasks.tasks.find((item) => item.id === task.id)!.done).toBe(true)
+    expect(tasks.completionLog).toHaveLength(logBefore.length + 1)
+    expect(user.completedTasksCount).toBe(countBefore + 1)
+    expect(user.leaguePoints).toBeGreaterThan(pointsBefore)
 
     const row = timi.appliedActions.value.find((item) => item.undoable)!
     timi.undoAppliedAction(row.id)
-    expect(tasks.tasks.find((item) => item.id === task.id)!.done).toBe(false)
+    expect(tasks.tasks.find((item) => item.id === task.id)).toMatchObject({ done: false })
+    expect(tasks.tasks.find((item) => item.id === task.id)!.completedAt).toBeUndefined()
+    expect(tasks.tasks.find((item) => item.id === other.id)!.done).toBe(true)
+    expect(tasks.completionLog).toEqual(logBefore)
+    expect(tasks.completedTasksHistory).toEqual(historyBefore)
+    expect(user.completedTasksCount).toBe(countBefore)
+    expect(timi.appliedActions.value).toEqual([])
+    expect(user.leaguePoints).toBe(pointsBefore)
   })
 
   it('отмена переименования возвращает прежний заголовок', async () => {
@@ -228,6 +263,7 @@ describe('useTimi: отмена действия', () => {
     const timi = useTimi()
     timi.newChat()
     await timi.send('переименуй')
+    await flushPromises()
     expect(tasks.tasks.find((item) => item.id === task.id)!.title).toBe('Новое имя')
 
     const row = timi.appliedActions.value.find((item) => item.undoable)!
@@ -244,79 +280,231 @@ describe('TimiPanel: фокус при открытии и закрытии от
     { kind: 'createTask', payload: { title: 'Четвёртое' } },
   ]
 
-  // Панель телепортируется в body, стаб оставляет разметку внутри wrapper.
-  const mountPanel = () =>
-    mount(TimiPanel, { attachTo: document.body, global: { stubs: { teleport: true } } })
+  const mountPanel = () => {
+    const component = mount(TimiPanel, { attachTo: document.body })
+    const field = document.querySelector<HTMLTextAreaElement>(FIELD)!
+    const wrapper = new DOMWrapper(field.parentElement!.parentElement!)
+    return Object.assign(wrapper, { findComponent: component.findComponent.bind(component) })
+  }
+  type Panel = ReturnType<typeof mountPanel>
+  const buttonWithText = (wrapper: Panel, text: string) => {
+    const button = wrapper.findAll('button').find((item) => item.text() === text)
+    expect(button, text).toBeDefined()
+    return button!
+  }
+  const setWidth = (width: number) => {
+    window.innerWidth = width
+    window.dispatchEvent(new Event('resize'))
+  }
+  const close = async (wrapper: Panel, via: string) => {
+    if (via === 'Escape') await wrapper.get(CLOSE_REPORT).trigger('keydown', { key: 'Escape' })
+    else if (via === 'Готово') await buttonWithText(wrapper, via).trigger('click')
+    else await wrapper.get(CLOSE_REPORT).trigger('click')
+    await flushPromises()
+  }
+  const originalWidth = window.innerWidth
+  const originalHeight = window.innerHeight
 
   beforeEach(() => {
     setActivePinia(createPinia())
-    window.innerWidth = 1440
-    window.dispatchEvent(new Event('resize'))
+    useTimi().newChat()
+    setWidth(1440)
+    window.innerHeight = 900
+    vi.stubGlobal('visualViewport', Object.assign(new EventTarget(), { height: 900, offsetTop: 0 }))
   })
 
   afterEach(() => {
+    useTimi().newChat()
     vi.mocked($fetch).mockReset()
+    vi.unstubAllGlobals()
+    window.innerHeight = originalHeight
+    setWidth(originalWidth)
   })
 
-  it('открытие отчёта снимает фокус с поля ввода', async () => {
+  it('открытие отчёта вызывает blur до удаления поля и гасит открытую клавиатуру', async () => {
+    setWidth(390)
     stubAgent(four)
     const wrapper = mountPanel()
-    const timi = useTimi()
-    timi.newChat()
-    const field = wrapper.get('textarea')
+    const field = wrapper.get<HTMLTextAreaElement>(FIELD)
     field.element.focus()
-    expect(document.activeElement).toBe(field.element)
-
-    await timi.send('сделай четыре дела')
-    await nextTick()
-    await nextTick()
-
-    expect(wrapper.find('.timi-report').exists()).toBe(true)
-    expect(document.activeElement).not.toBe(field.element)
-    wrapper.unmount()
-  })
-
-  it('закрытие отчёта возвращает фокус на кнопку, а не в поле', async () => {
-    stubAgent(four)
-    const wrapper = mountPanel()
-    const timi = useTimi()
-    timi.newChat()
-    await timi.send('сделай четыре дела')
-    await nextTick()
-    await nextTick()
-
-    await wrapper.get('.timi-report__close').trigger('click')
-    await nextTick()
-    await nextTick()
-
-    const field = wrapper.get('textarea')
-    expect(document.activeElement).not.toBe(field.element)
-    expect(document.activeElement).toBe(wrapper.get('[aria-label="Новый чат"]').element)
-    wrapper.unmount()
-  })
-
-  it('на мобиле закрытие отчёта не поднимает клавиатуру', async () => {
-    window.innerWidth = 390
+    window.innerHeight = 600
     window.dispatchEvent(new Event('resize'))
+    await nextTick()
+    expect(document.activeElement).toBe(field.element)
+    expect(wrapper.classes()).toContain('is-keyboard-open')
+    const blur = field.element.blur.bind(field.element)
+    const blurWhileMounted: boolean[] = []
+    vi.spyOn(field.element, 'blur').mockImplementation(() => {
+      blurWhileMounted.push(field.element.isConnected && !wrapper.findComponent(TimiReport).exists())
+      blur()
+    })
+
+    await useTimi().send('сделай четыре дела')
+    await flushPromises()
+
+    expect(blurWhileMounted).toContain(true)
+    expect(wrapper.find(FIELD).exists()).toBe(false)
+    expect(wrapper.classes()).not.toContain('is-keyboard-open')
+    expect(document.activeElement).toBe(wrapper.get(CLOSE_REPORT).element)
+  })
+
+  it.each(['крестик', 'Готово', 'Escape'])('%s возвращает фокус на +N ещё и позволяет снова открыть отчёт', async (via) => {
     stubAgent(four)
     const wrapper = mountPanel()
-    const timi = useTimi()
-    timi.newChat()
-    await timi.send('сделай четыре дела')
-    await nextTick()
-    await nextTick()
+    await useTimi().send('сделай четыре дела')
+    await flushPromises()
 
-    await wrapper.get('.timi-report__close').trigger('click')
-    await nextTick()
-    await nextTick()
+    await close(wrapper, via)
 
-    expect(document.activeElement).not.toBe(wrapper.get('textarea').element)
-    wrapper.unmount()
+    expect(wrapper.findComponent(TimiReport).exists()).toBe(false)
+    expect(document.activeElement).toBe(buttonWithText(wrapper, '+1 ещё').element)
+    expect(document.activeElement).not.toBe(wrapper.get(FIELD).element)
+    await buttonWithText(wrapper, '+1 ещё').trigger('click')
+    await flushPromises()
+    expect(document.activeElement).toBe(wrapper.get(CLOSE_REPORT).element)
+  })
+
+  it.each(['крестик', 'Готово', 'Escape'])('на мобиле 4→3 и %s возвращает фокус на Новый чат без фокуса поля', async (via) => {
+    setWidth(390)
+    stubAgent(four)
+    const wrapper = mountPanel()
+    await useTimi().send('сделай четыре дела')
+    await flushPromises()
+    await wrapper.findAll(UNDO)[0].trigger('click')
+    await flushPromises()
+    expect(useTimi().appliedActions.value).toHaveLength(3)
+    expect(wrapper.findComponent(TimiReport).exists()).toBe(true)
+    const fieldFocus = vi.spyOn(HTMLTextAreaElement.prototype, 'focus')
+
+    await close(wrapper, via)
+
+    expect(wrapper.findComponent(TimiReport).exists()).toBe(false)
+    expect(document.activeElement).toBe(wrapper.get(NEW_CHAT).element)
+    expect(fieldFocus).not.toHaveBeenCalled()
+    expect(wrapper.classes()).not.toContain('is-keyboard-open')
+  })
+
+  it.each([1440, 390])('без кнопок-якорей при ширине %i фокусирует поле только на desktop', async (width) => {
+    setWidth(width)
+    stubAgent(four, [{ label: 'Продолжить' }, { label: 'Остановиться' }])
+    const wrapper = mountPanel()
+    await useTimi().send('сделай четыре дела')
+    await flushPromises()
+    await wrapper.findAll(UNDO)[0].trigger('click')
+    await flushPromises()
+    const fieldFocus = vi.spyOn(HTMLTextAreaElement.prototype, 'focus')
+
+    await close(wrapper, 'Готово')
+
+    expect(wrapper.findComponent(TimiChoices).exists()).toBe(true)
+    expect(wrapper.find(NEW_CHAT).exists()).toBe(false)
+    expect(wrapper.findAll('button').some((button) => button.text().includes('ещё'))).toBe(false)
+    if (width === 390) {
+      expect(fieldFocus).not.toHaveBeenCalled()
+      expect(document.activeElement).not.toBe(wrapper.get(FIELD).element)
+    } else {
+      expect(fieldFocus).toHaveBeenCalledOnce()
+      expect(document.activeElement).toBe(wrapper.get(FIELD).element)
+    }
+  })
+
+  it.each([1440, 390])('отмена последней строки при ширине %i закрывает отчёт и сохраняет фокус в панели', async (width) => {
+    setWidth(width)
+    stubAgent(four)
+    const wrapper = mountPanel()
+    await useTimi().send('сделай четыре дела')
+    await flushPromises()
+    const fieldFocus = vi.spyOn(HTMLTextAreaElement.prototype, 'focus')
+
+    for (let remaining = 3; remaining >= 0; remaining--) {
+      const undo = wrapper.findAll<HTMLButtonElement>(UNDO)[0]
+      undo.element.focus()
+      await undo.trigger('click')
+      await flushPromises()
+      expect(useTimi().appliedActions.value).toHaveLength(remaining)
+      if (remaining) {
+        expect(document.activeElement).toBe(wrapper.findAll(UNDO)[0].element)
+      }
+    }
+
+    expect(wrapper.findComponent(TimiReport).exists()).toBe(false)
+    expect(document.activeElement).toBe(wrapper.get(NEW_CHAT).element)
+    expect(wrapper.find(FIELD).exists()).toBe(true)
+    expect(fieldFocus).not.toHaveBeenCalled()
+  })
+
+  it('отмена в ask 5→4 не открывает отчёт и не прерывает ввод с клавиатурой', async () => {
+    setWidth(390)
+    stubAgent([...four, { kind: 'createTask', payload: { title: 'Пятое' } }])
+    const wrapper = mountPanel()
+    await useTimi().send('сделай пять дел')
+    await flushPromises()
+    await close(wrapper, 'Готово')
+    const field = wrapper.get<HTMLTextAreaElement>(FIELD)
+    field.element.focus()
+    await field.setValue('продолжаю писать')
+    window.innerHeight = 600
+    window.dispatchEvent(new Event('resize'))
+    await nextTick()
+    expect(wrapper.classes()).toContain('is-keyboard-open')
+    const blur = vi.spyOn(field.element, 'blur')
+
+    await wrapper.findAll(UNDO)[0].trigger('click')
+    await flushPromises()
+
+    expect(useTimi().appliedActions.value).toHaveLength(4)
+    expect(wrapper.findComponent(TimiReport).exists()).toBe(false)
+    expect(document.activeElement).toBe(field.element)
+    expect(field.element.value).toBe('продолжаю писать')
+    expect(wrapper.classes()).toContain('is-keyboard-open')
+    expect(blur).not.toHaveBeenCalled()
+  })
+
+  it('обнуление списка в ask не уводит фокус из поля', async () => {
+    stubAgent(four.slice(0, 1))
+    const wrapper = mountPanel()
+    await useTimi().send('сделай одно дело')
+    await flushPromises()
+    const field = wrapper.get<HTMLTextAreaElement>(FIELD)
+    field.element.focus()
+    await field.setValue('черновик')
+
+    await wrapper.get(UNDO).trigger('click')
+    await flushPromises()
+
+    expect(useTimi().appliedActions.value).toHaveLength(0)
+    expect(wrapper.findComponent(TimiReport).exists()).toBe(false)
+    expect(document.activeElement).toBe(field.element)
+    expect(field.element.value).toBe('черновик')
   })
 })
 
 describe('TimiReport: фокус после отмены строки', () => {
   const three = [row({ id: 'a1' }), row({ id: 'a2' }), row({ id: 'a3' })]
+
+  it('warn перед отменённой строкой не сдвигает фокус мимо следующей отмены', async () => {
+    const actions = ref([
+      row({ id: 'warning', kind: 'warn', text: 'Предупреждение', undoable: false }),
+      row({ id: 'target', text: 'Отменяемая' }),
+      row({ id: 'next', text: 'Следующая' }),
+      row({ id: 'last', text: 'Последняя' }),
+    ])
+    const host = defineComponent({
+      setup: () => () => h(TimiReport, {
+        actions: actions.value,
+        onUndo: (id: string) => { actions.value = actions.value.filter((item) => item.id !== id) },
+      }),
+    })
+    const wrapper = mount(host, { attachTo: document.body })
+    const target = wrapper.get<HTMLButtonElement>('[aria-label="Отменить: Отменяемая"]')
+    target.element.focus()
+
+    await target.trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('[aria-label="Отменить: Отменяемая"]').exists()).toBe(false)
+    expect(document.activeElement).toBe(wrapper.get('[aria-label="Отменить: Следующая"]').element)
+  })
 
   it('ведёт фокус на отмену следующей строки', async () => {
     const wrapper = mount(TimiReport, { props: { actions: three }, attachTo: document.body })

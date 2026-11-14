@@ -73,9 +73,9 @@ const countLabel = computed(() => {
 })
 
 function keepFocus(event: MouseEvent) {
-  const row = (event.currentTarget as HTMLElement | null)?.closest('.timi-report__row')
-  const rows = Array.from(listEl.value?.querySelectorAll('.timi-report__row') ?? [])
-  const index = row ? rows.indexOf(row) : -1
+  const button = event.currentTarget as HTMLButtonElement | null
+  const undoButtons = Array.from(listEl.value?.querySelectorAll<HTMLButtonElement>('.timi-report__undo') ?? [])
+  const index = button ? undoButtons.indexOf(button) : -1
   nextTick(() => {
     // Строка уходит из DOM: фокус ведём на отмену следующей, иначе предыдущей, иначе на закрытие.
     const buttons = listEl.value?.querySelectorAll<HTMLButtonElement>('.timi-report__undo')

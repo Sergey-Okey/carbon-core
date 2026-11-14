@@ -56,6 +56,7 @@ const emit = defineEmits<{ choose: [label: string] }>()
 .timi-panel__choice {
   @include glass;
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   gap: var(--space-2);
   inline-size: 100%;
