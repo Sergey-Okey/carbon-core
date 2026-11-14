@@ -78,7 +78,7 @@ test('device queries stay parameterized without string building', async () => {
 
 test('account deletion erases device tokens together with the account', async () => {
   const auth = await read('server/utils/authStorage.ts')
-  assert.match(auth, /import \{ ensurePushDevicesTable \} from '\.\/ensureSchema'/)
+  assert.match(auth, /import \{[^}]*ensurePushDevicesTable[^}]*\} from '\.\/ensureSchema'/)
   const remove = funcBody(auth, 'deleteAccount')
   const ensureAt = remove.indexOf('ensurePushDevicesTable(sql)')
   const deleteAt = remove.indexOf('DELETE FROM cof_push_devices WHERE user_id = ${id}')

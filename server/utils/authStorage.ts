@@ -1,8 +1,7 @@
 import { createHash, randomBytes, randomInt, scryptSync, timingSafeEqual } from 'node:crypto'
 import { getDatabase } from './database'
 import { deleteAllAiData, ensureAiSchema } from './aiMemory'
-import { ensurePushDevicesTable } from './ensureSchema'
-import { ensureAllSchemas } from './ensureSchema'
+import { ensureAllSchemas, ensurePushDevicesTable } from './ensureSchema'
 import { ensureSubscriptionsTable } from './subscriptionStorage'
 import type { OAuthProfile } from './oauth'
 
