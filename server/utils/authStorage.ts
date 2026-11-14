@@ -2,6 +2,8 @@ import { createHash, randomBytes, randomInt, scryptSync, timingSafeEqual } from 
 import { getDatabase } from './database'
 import { deleteAllAiData, ensureAiSchema } from './aiMemory'
 import { ensurePushDevicesTable } from './ensureSchema'
+import { ensureAllSchemas } from './ensureSchema'
+import { ensureSubscriptionsTable } from './subscriptionStorage'
 import type { OAuthProfile } from './oauth'
 
 export type AccountProfile = OAuthProfile & {
@@ -534,19 +536,49 @@ export async function updateAccount(
 export async function deleteAccount(id: string) {
   const sql = getDatabase()
   if (!sql) throw createError({ statusCode: 503, statusMessage: 'Account database is not configured' })
+
+  // GDPR: стираем все следы пользователя. Таблицы создаются лениво,
+  // поэтому перед удалением гарантируем полную схему, а не только cof_users.
   await ensureUsersTable(sql)
-  await sql`
-    CREATE TABLE IF NOT EXISTS cof_sync_state (
-      user_id TEXT PRIMARY KEY,
-      payload JSONB NOT NULL DEFAULT '{}'::jsonb,
-      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    )
-  `
-  await sql`DELETE FROM cof_sync_state WHERE user_id = ${id}`
+  await ensureAllSchemas()
+  await ensureEmailVerificationTable(sql)
+  await ensurePasswordResetTable(sql)
+  await ensureSubscriptionsTable(sql)
+  // Отдельный ensure устройств закреплён контрактом push.expo.schema.
   await ensurePushDevicesTable(sql)
+
+  const rows = await sql`SELECT email FROM cof_users WHERE id = ${id} LIMIT 1`
+  const email = String(rows[0]?.email ?? '').trim().toLowerCase()
+
+  // Дочерние записи раньше родительских. cof_users удаляется последним:
+  // при сбое посередине повторный вызов дочистит остаток.
+  await sql`DELETE FROM cof_board_presence WHERE user_id = ${id}`
+  await sql`
+    DELETE FROM cof_board_presence
+    WHERE board_id IN (SELECT id FROM cof_shared_boards WHERE owner_id = ${id})
+  `
+  await sql`DELETE FROM cof_shared_board_members WHERE user_id = ${id}`
+  await sql`
+    DELETE FROM cof_shared_board_members
+    WHERE board_id IN (SELECT id FROM cof_shared_boards WHERE owner_id = ${id})
+  `
+  await sql`DELETE FROM cof_shared_boards WHERE owner_id = ${id}`
+  await sql`DELETE FROM cof_friendships WHERE requester_id = ${id} OR addressee_id = ${id}`
+  await sql`DELETE FROM cof_notifications WHERE user_id = ${id}`
+  await sql`DELETE FROM cof_push_subscriptions WHERE user_id = ${id}`
   await sql`DELETE FROM cof_push_devices WHERE user_id = ${id}`
+  await sql`DELETE FROM cof_notification_rules WHERE user_id = ${id}`
+  await sql`DELETE FROM cof_reminders WHERE user_id = ${id}`
+  await sql`DELETE FROM cof_sync_state WHERE user_id = ${id}`
+  await sql`DELETE FROM cof_user_backups WHERE user_id = ${id}`
+  await sql`DELETE FROM cof_password_reset_tokens WHERE user_id = ${id}`
+  // Явный ensure AI-схемы закреплён контрактом ai.security.
   await ensureAiSchema()
   await deleteAllAiData(id)
+  if (email) {
+    await sql`DELETE FROM cof_pending_registrations WHERE email = ${email}`
+    await sql`DELETE FROM cof_subscriptions WHERE email = ${email}`
+  }
   await sql`DELETE FROM cof_users WHERE id = ${id}`
 }
 

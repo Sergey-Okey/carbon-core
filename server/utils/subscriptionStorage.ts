@@ -10,7 +10,7 @@ type PaymentPayload = {
   raw: Record<string, unknown>
 }
 
-async function ensureSubscriptionsTable(sql: NonNullable<ReturnType<typeof getDatabase>>) {
+export async function ensureSubscriptionsTable(sql: NonNullable<ReturnType<typeof getDatabase>>) {
   await sql`
     CREATE TABLE IF NOT EXISTS cof_subscriptions (
       id BIGSERIAL PRIMARY KEY,
