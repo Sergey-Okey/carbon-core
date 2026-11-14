@@ -14,7 +14,7 @@ const agentsMd = fs.readFileSync(path.join(ROOT, 'AGENTS.md'), 'utf8')
 
 test('реестр: обязательные поля, навыки и рубрика у каждой роли', () => {
   const ids = Object.keys(registry)
-  assert.equal(ids.length, 17, `ролей должно быть 17, а не ${ids.length}`)
+  assert.equal(ids.length, 19, `ролей должно быть 19, а не ${ids.length}`)
   for (const [id, role] of Object.entries(registry)) {
     for (const field of ['title', 'description', 'permissionMode', 'zone', 'calls', 'checks']) {
       assert.ok(role[field] && String(role[field]).trim(), `${id}: пустое поле ${field}`)

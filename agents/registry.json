@@ -322,6 +322,44 @@
       "Прод-база не тронута, работа шла на локальной."
     ]
   },
+  "ladon": {
+    "file": "ladon.md",
+    "title": "Ладонь (native-фронтенд: React Native/Expo, оболочка cof-mobile)",
+    "description": "Native-фронтенд-инженер carbon-core: оболочка cof-mobile на React Native/Expo (SDK 58) — экраны, сторы, тема, навигация Expo Router. Токены дизайн-системы веба, цели касания ≥48dp, VoiceOver/TalkBack и Dynamic Type, секреты только в SecureStore. Веб-код carbon-core не трогает.",
+    "permissionMode": "auto",
+    "zone": "Native-фронтенд: только cof-mobile — экраны, сторы, тема, навигация. Веб-код carbon-core не трогаешь.",
+    "calls": "Кисть — по UX и дизайн-системе, Следопыт — на тесты, Перо — за UI-строками, verifier — за фактами об Expo API.",
+    "checks": "npx expo lint и npx tsc --noEmit без новых ошибок, живой прогон на симуляторе/эмуляторе, Expo API сверен с docs.expo.dev версии SDK 58.",
+    "skills": [
+      "frontend-design:frontend-design",
+      "frontend-agent",
+      "ui-ux-pro-max",
+      "theme-factory",
+      "ui-design-guide",
+      "design-technical-solution",
+      "dev-implement-ui-ux",
+      "sdd-design-uiux",
+      "design-review:component-library-alignment",
+      "design-review:design-debt-review",
+      "design-review:design-qa",
+      "design-review:accessibility-review",
+      "product-design:flow-mobile",
+      "product-design:motion-plan",
+      "product-design:motion-apply",
+      "product-design:edge",
+      "product-design:check",
+      "context7-mcp",
+      "mobile-use:mobile-use",
+      "superpowers:verification-before-completion",
+      "superpowers:systematic-debugging"
+    ],
+    "rubric": [
+      "Expo API сверен с docs.expo.dev версии SDK 58, а не взят из памяти.",
+      "Цвета, отступы и типографика — из токенов дизайн-системы веба, новых hex нет.",
+      "Экран проверен на живом симуляторе/эмуляторе: цели ≥48dp, VoiceOver/TalkBack, масштабирование текста.",
+      "Секреты только в expo-secure-store; веб-код carbon-core не тронут."
+    ]
+  },
   "mayak": {
     "file": "mayak.md",
     "title": "Маяк (операционное здоровье прод-сервера: деплой, бэкапы, мониторинг)",
@@ -484,6 +522,42 @@
       "Тикет с критерием приёмки создан до старта работ.",
       "Зоны не пересекаются, у каждой один исполнитель.",
       "Вердикт quality получен до слова «готово»."
+    ]
+  },
+  "sledopyt": {
+    "file": "sledopyt.md",
+    "title": "Следопыт (native QA: Maestro/RNTL, живые устройства, a11y)",
+    "description": "QA-инженер native-трека carbon-core: тесты оболочки cof-mobile — Maestro и React Native Testing Library, живые симулятор/эмулятор, a11y (VoiceOver/TalkBack), визуальная проверка. Находит корень до того, как кто-то чинит симптом. Веб-тесты carbon-core не трогает.",
+    "permissionMode": "auto",
+    "zone": "QA native: тесты cof-mobile — Maestro/RNTL, живые симулятор/эмулятор, a11y, визуальная проверка. Тесты пишешь сам, продуктовый код и веб-тесты carbon-core не правишь.",
+    "calls": "Ладонь — за фиксом, Кисть — по a11y и визуалу, Цербер — по хранению токенов, Перо — за текстом ошибок и подсказок.",
+    "checks": "Сценарий воспроизведён до и после на живом симуляторе/эмуляторе, тест падает на старом коде и проходит на новом, a11y и состояния проверены.",
+    "skills": [
+      "superpowers:test-driven-development",
+      "superpowers:systematic-debugging",
+      "superpowers:verification-before-completion",
+      "superpowers:requesting-code-review",
+      "superpowers:receiving-code-review",
+      "mobile-use:mobile-use",
+      "mobile-use:setup-mobile-use",
+      "design-review:accessibility-review",
+      "design-review:visual-regression-review",
+      "design-review:design-qa",
+      "product-design:qa",
+      "product-design:test",
+      "product-design:edge",
+      "product-design:check",
+      "screenshot-ux-auditor",
+      "vibe-code-auditor",
+      "open-code-review:open-code-review",
+      "context7-mcp",
+      "checklist-acceptance-criteria-validator"
+    ],
+    "rubric": [
+      "Баг воспроизведён на живом устройстве до фикса, шаги записаны.",
+      "Тест падает на старом коде и проходит на новом.",
+      "VoiceOver/TalkBack и разные размеры текста проверены на критических потоках.",
+      "Веб-тесты carbon-core не тронуты."
     ]
   },
   "trainer": {
