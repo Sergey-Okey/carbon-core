@@ -81,6 +81,8 @@ const ACTION_ID_MAX = 120
 const ENDPOINT_MAX = 2048
 const KEY_MAX = 512
 const AGENT_MAX = 300
+const DEVICE_TOKEN_MAX = 256
+const DEVICE_PLATFORMS = new Set<string>(['ios', 'android'])
 const WEEKDAY_FULL_MASK = 127
 const PRIORITIES = new Set<string>(['low', 'normal', 'high', 'critical'])
 const AT_TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/
@@ -210,18 +212,17 @@ export async function sendBudgetedPush(
   if (verdict.action !== 'push') return { action: verdict.action, sent: false }
 
   const unread = await countUnread(owner)
+  const pushOptions = {
+    ...(input.notificationId ? { notificationId: input.notificationId } : {}),
+    ...(input.kind ? { kind: input.kind } : {}),
+    ...(input.title ? { title: input.title } : {}),
+    ...(input.body ? { body: input.body } : {}),
+    sentAt: now.getTime(),
+  }
   const { sendPushSignal } = await import('./pushSender')
-  await sendPushSignal(
-    owner,
-    unread,
-    {
-      ...(input.notificationId ? { notificationId: input.notificationId } : {}),
-      ...(input.kind ? { kind: input.kind } : {}),
-      ...(input.title ? { title: input.title } : {}),
-      ...(input.body ? { body: input.body } : {}),
-      sentAt: now.getTime(),
-    },
-  )
+  await sendPushSignal(owner, unread, pushOptions)
+  const { sendExpoPushSignal } = await import('./expoPush')
+  await sendExpoPushSignal(owner, unread, pushOptions)
   recordPushSent(owner, input.priority, now)
   return { action: 'push', sent: true }
 }
@@ -402,6 +403,67 @@ export async function listPushSubscriptions(userId: string): Promise<PushSubscri
     userAgent: row.user_agent === null ? null : String(row.user_agent),
     createdAt: iso(row.created_at),
   }))
+}
+
+export async function addPushDevice(
+  userId: string,
+  token: string,
+  platform: string,
+): Promise<boolean> {
+  const sql = db()
+  const owner = clampText(userId, 64)
+  const deviceToken = clampText(token, DEVICE_TOKEN_MAX)
+  const devicePlatform = clampText(platform, 16)
+  if (!sql || !owner || !deviceToken || !DEVICE_PLATFORMS.has(devicePlatform)) return false
+
+  const rows = (await sql`
+    INSERT INTO cof_push_devices (user_id, token, platform)
+    VALUES (${owner}, ${deviceToken}, ${devicePlatform})
+    ON CONFLICT (token) DO UPDATE SET
+      user_id = EXCLUDED.user_id,
+      platform = EXCLUDED.platform,
+      updated_at = NOW()
+    RETURNING token
+  `) as Array<{ token: string }>
+  return rows.length > 0
+}
+
+export async function removePushDevice(userId: string, token: string): Promise<boolean> {
+  const sql = db()
+  const owner = clampText(userId, 64)
+  const target = clampText(token, DEVICE_TOKEN_MAX)
+  if (!sql || !owner || !target) return false
+  const rows = (await sql`
+    DELETE FROM cof_push_devices
+    WHERE user_id = ${owner} AND token = ${target}
+    RETURNING token
+  `) as Array<{ token: string }>
+  return rows.length > 0
+}
+
+export async function listPushDeviceTokens(userId: string): Promise<string[]> {
+  const sql = db()
+  const owner = clampText(userId, 64)
+  if (!sql || !owner) return []
+  const rows = (await sql`
+    SELECT token
+    FROM cof_push_devices
+    WHERE user_id = ${owner}
+    ORDER BY created_at
+  `) as Array<{ token: string }>
+  return rows.map((row) => String(row.token))
+}
+
+export async function dropPushDeviceByToken(token: string): Promise<boolean> {
+  const sql = db()
+  const target = clampText(token, DEVICE_TOKEN_MAX)
+  if (!sql || !target) return false
+  const rows = (await sql`
+    DELETE FROM cof_push_devices
+    WHERE token = ${target}
+    RETURNING token
+  `) as Array<{ token: string }>
+  return rows.length > 0
 }
 
 export interface DueReminder {

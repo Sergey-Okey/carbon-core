@@ -1,7 +1,23 @@
-import { getDatabase, isDatabaseConfigured } from './database'
+import { getDatabase, isDatabaseConfigured, type SqlClient } from './database'
 import { ensureSchemaOnce } from './schemaOnce'
 import { ensureAiSchema } from './aiMemory'
 
+export async function ensurePushDevicesTable(sql: SqlClient) {
+  await sql`
+    CREATE TABLE IF NOT EXISTS cof_push_devices (
+      user_id TEXT NOT NULL,
+      token TEXT NOT NULL UNIQUE,
+      platform TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      CONSTRAINT cof_push_devices_platform_chk CHECK (platform IN ('ios', 'android'))
+    )
+  `
+  await sql`
+    CREATE INDEX IF NOT EXISTS cof_push_devices_user_idx
+    ON cof_push_devices (user_id)
+  `
+}
 
 export async function ensureAllSchemas() {
   if (!isDatabaseConfigured()) {
@@ -176,6 +192,8 @@ export async function ensureAllSchemas() {
       CREATE INDEX IF NOT EXISTS cof_push_subscriptions_user_idx
       ON cof_push_subscriptions (user_id)
     `
+
+    await ensurePushDevicesTable(sql)
 
     await sql`
       CREATE TABLE IF NOT EXISTS cof_notification_rules (

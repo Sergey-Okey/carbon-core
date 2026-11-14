@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomInt, scryptSync, timingSafeEqual } from 'node:crypto'
 import { getDatabase } from './database'
 import { deleteAllAiData, ensureAiSchema } from './aiMemory'
+import { ensurePushDevicesTable } from './ensureSchema'
 import type { OAuthProfile } from './oauth'
 
 export type AccountProfile = OAuthProfile & {
@@ -542,6 +543,8 @@ export async function deleteAccount(id: string) {
     )
   `
   await sql`DELETE FROM cof_sync_state WHERE user_id = ${id}`
+  await ensurePushDevicesTable(sql)
+  await sql`DELETE FROM cof_push_devices WHERE user_id = ${id}`
   await ensureAiSchema()
   await deleteAllAiData(id)
   await sql`DELETE FROM cof_users WHERE id = ${id}`
