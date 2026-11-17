@@ -4,7 +4,7 @@
 
 PascalCase, два слова и больше: `GlassCard`, `PageLoadingOverlay`, `ThemeToggleButton`. Односложное имя (`Button`, `Card`, `Modal`) не описывает назначение и запрещено.
 
-Примитивы лежат в `components/ui/primitives/` и получают префикс `App`: `AppButton`, `AppInput`, `AppCheckbox`, `AppSwitch`, `AppBadge`, `AppSpinner`.
+Базовые контролы лежат в `components/ui/primitives/` и получают префикс `App`: `AppButton`, `AppInput`, `AppCheckbox`, `AppSwitch`, `AppBadge`, `AppSpinner`. Специализированные контролы называют по назначению (`ThemeToggleButton`), но правило двух слов действует и на них.
 
 **Префикс `Base`, о котором просят внешние конвенции, в проекте не применяется.** Канон — `App*`, он уже в дереве и на нём держится автоподключение Nuxt. Переименование в `Base*` — отдельная задача владельца, не побочный эффект правки.
 
@@ -34,7 +34,7 @@ PascalCase, без префикса `I`: `UserProfile`, `BoardMember`, `PaymentR
 
 ## Сторы и CSS
 
-- Стор: `useBoardStore`, файл в нижнем регистре по домену. Один стор — одна предметная область.
+- Стор: файл `<домен>.store.ts`, функция `use<Домен>Store` — `stores/tasks.store.ts` → `useTasksStore`. Один стор — одна предметная область.
 - CSS custom properties — из токенов: `--space-*`, `--radius-*`, `--color-*`. Локальные переменные компонента (`--node-pad`, `--nest-radius`) осмысленны и описаны в [06-visual.md](06-visual.md).
 
 ## Запрещено
