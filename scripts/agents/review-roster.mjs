@@ -32,7 +32,7 @@ function readSession(file) {
     .filter(Boolean)
 }
 
-function collect() {
+function collect(cutoff = 0, all = false) {
   const byRole = new Map()
   if (!fs.existsSync(SESSIONS)) return byRole
   for (const workspace of fs.readdirSync(SESSIONS)) {
@@ -44,6 +44,8 @@ function collect() {
       const records = readSession(file)
       const head = records.find((record) => record.type === 'session')
       if (!head) continue
+      if (cutoff && Number(head.createdAt) < cutoff) continue
+      if (!all && head.cwd !== ROOT) continue
       const role = head.agentPreset || 'standard'
       const stats = byRole.get(role) || {
         role,
@@ -92,8 +94,8 @@ function pad(value, width) {
   return String(value).padEnd(width)
 }
 
-function report(registry) {
-  const byRole = collect()
+function report(registry, cutoff = 0, all = false) {
+  const byRole = collect(cutoff, all)
   const ids = new Set([...Object.keys(registry), ...byRole.keys()])
   const rows = [...ids]
     .map((id) => {
@@ -153,14 +155,20 @@ function archiveRole(id) {
 const args = process.argv.slice(2)
 const registry = JSON.parse(fs.readFileSync(REGISTRY, 'utf8'))
 
+const sinceIndex = args.indexOf('--since')
+const hours = sinceIndex === -1 ? 0 : Number(args[sinceIndex + 1])
+if (sinceIndex !== -1 && !(hours > 0)) throw new Error('окно: --since <часов>')
+const cutoff = hours ? Date.now() - hours * 60 * 60 * 1000 : 0
+
 if (args.includes('--archive')) {
   archiveRole(args[args.indexOf('--archive') + 1])
   process.exit(0)
 }
 
-const rows = report(registry)
+if (hours) console.log(`окно: последние ${hours} ч`)
+const rows = report(registry, cutoff, args.includes('--all'))
 if (args.includes('--json')) {
-  fs.writeFileSync(SCOREBOARD, `${JSON.stringify({ generatedAt: new Date().toISOString(), rows }, null, 2)}\n`, 'utf8')
+  fs.writeFileSync(SCOREBOARD, `${JSON.stringify({ generatedAt: new Date().toISOString(), windowHours: hours || null, rows }, null, 2)}\n`, 'utf8')
   console.log(`\nснимок: agents/scoreboard.json`)
 }
 const weak = rows.filter((row) => row.verdict === 'слабый')
