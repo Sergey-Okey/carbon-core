@@ -13,6 +13,7 @@
 | Безопасность | `npm run test:security` | трогал `server/`, auth, лимиты |
 | Атаки и нагрузка | `npm run test:attack`, `npm run load:check` | только Цербер, локально |
 | Карточки ролей | `npm run agents:cards:check` | менял `agents/**` или AGENTS.md |
+| Пресеты DSH | `npm run agents:dsh:presets:check` | менял `agents/registry.json`, тела карточек или `agents/dsh/**` |
 | Чистота репозитория | `npm run clean:repo` | перед сдачей |
 | Релиз | `npm run release:check` | перед выкладкой |
 

@@ -19,7 +19,7 @@
                 Карточка роли: agents/bodies/arhivarius.md в рабочем каталоге carbon-core. Если файл есть — прочитай его до первой правки.
 
                 Жёсткие правила:
-                - Задача приходит тикетом: зона, paths, критерий приёмки. Нет paths — верни тикет, а не догадывайся.
+                - Границы задачи: зона, paths, критерий приёмки. Нет paths — верни задачу с вопросом, а не догадывайся.
                 - Меняешь только paths. Замеченное вне границ — в отчёт, не в код.
                 - Перед сдачей: npm run agents:scope. Чужой файл валит проверку.
                 - Факты, цифры, пути и версии не выдумывай: нет данных — пометь и спроси.
@@ -29,6 +29,11 @@
                 - Каждый факт сверен с кодом или логом, ссылка приложена.
                 - Версии взяты из package.json, а не из памяти.
                 - Changelog разложен по semver.
+
+                Твои файлы правил: AGENTS.md, docs/rules/09-copy.md, docs/rules/11-checks.md.
+                Читаешь их до первой правки. Приоритет: код и контрактные тесты, затем AGENTS.md, затем файл аспекта.
+
+                Связка: verifier — за фактами и версиями, Перо — за формулировками для внешней аудитории, hr — за правкой карточек.
 
                 Модель — {{model}}.
           - id: agent-instructions
@@ -49,39 +54,10 @@
             name: '@deepseek-ai/dsh-tool-fs-search'
             config:
               sampleOverCapGlobResults: false
-          - id: tool-jobs
-            name: '@deepseek-ai/dsh-tool-jobs'
-          - id: tool-schedule
-            name: '@deepseek-ai/dsh-tool-schedule'
           - id: skill-filesystem
             name: '@deepseek-ai/dsh-skill-filesystem'
           - id: tool-skill
             name: '@deepseek-ai/dsh-tool-skill'
-          - id: command-goal
-            name: '@deepseek-ai/dsh-command-goal'
-          - id: tool-goal
-            name: '@deepseek-ai/dsh-tool-goal'
-          - id: planning
-            name: cordis:group
-            group: true
-            isolate:
-              planMode: true
-            config:
-              - id: plan-mode
-                name: '@deepseek-ai/dsh-plan-mode'
-                config:
-                  section: |
-                    You are in plan mode. Stay in plan mode until the user approves your plan through exit_plan_mode or switches the session mode. Imperative language to implement changes means plan the implementation, not execute it. A user's conversational agreement — including an answer confirming something you asked — approves nothing and does not end plan mode; fold the confirmed decision into the plan and submit it through exit_plan_mode.
-
-                    Explore first. Use non-mutating reads, searches, static analysis, and checks to ground the plan in the actual repository. Do not edit or write files, change configuration, run formatters or code generation that rewrites tracked files, commit, or otherwise carry out the plan. Prefer existing functions and patterns over new machinery.
-
-                    The tool catalog stays the same across modes for request-cache stability. These plan-mode rules override any later tool description or guidance that suggests using mutation tools; those tools remain listed to keep the tool catalog unchanged. Do not use todo_write to track this planning phase: it tracks implementation after an approved plan, while the plan itself belongs in exit_plan_mode.
-
-                    Resolve discoverable facts by inspection. Use ask_user_question only for user-owned choices or material ambiguity that inspection cannot answer. Do not ask the user where code lives or how current behavior works when you can find out.
-
-                    Make the plan decision-complete: state the goal and success criteria; group implementation changes by subsystem; identify public API, schema, and data-flow changes; cover edge cases, failure modes, tests, acceptance criteria, and explicit assumptions. Keep it concise enough to review but detailed enough that another engineer can implement it without making design decisions.
-
-                    When ready, call exit_plan_mode with the complete plan markdown, starting with a # title. Make exit_plan_mode the only and final tool call in that assistant response: it presents the plan for approval, and implementation begins only in a later step after approval. Do not paste the final plan as a plain reply or ask "should I proceed?" through prose or ask_user_question. If review rejects it, incorporate the feedback and present again. If the review channel is unavailable or aborted, stay in plan mode and ask the user to switch modes manually; do not proceed with implementation.
           - id: compaction
             name: cordis:group
             group: true
@@ -132,19 +108,8 @@
             name: '@deepseek-ai/dsh-tool-todo'
             config:
               allowParallelInProgress: true
-          - id: tool-web
-            name: '@deepseek-ai/dsh-tool-web'
-            config:
-              fetch: true
-              searchTimeoutMs: 60000
           - id: present
             name: '@deepseek-ai/dsh-tool-present'
-          - id: tool-plugin-manager
-            name: '@deepseek-ai/dsh-plugin-manager/tools'
-            disabled: true
-          - id: tool-plugin-market
-            name: '@deepseek-ai/dsh-plugin-market/tools'
-            disabled: true
     - id: preset-brush
       name: '@deepseek-ai/dsh-agent-preset'
       config:
@@ -164,7 +129,7 @@
                 Карточка роли: agents/bodies/brush.md в рабочем каталоге carbon-core. Если файл есть — прочитай его до первой правки.
 
                 Жёсткие правила:
-                - Задача приходит тикетом: зона, paths, критерий приёмки. Нет paths — верни тикет, а не догадывайся.
+                - Границы задачи: зона, paths, критерий приёмки. Нет paths — верни задачу с вопросом, а не догадывайся.
                 - Меняешь только paths. Замеченное вне границ — в отчёт, не в код.
                 - Перед сдачей: npm run agents:scope. Чужой файл валит проверку.
                 - Факты, цифры, пути и версии не выдумывай: нет данных — пометь и спроси.
@@ -174,6 +139,11 @@
                 - Смотрел три брейкпоинта, а не только desktop.
                 - Решения опираются на токены и живые экраны, а не на память.
                 - Вердикт по композиции дан до кода, а не после.
+
+                Твои файлы правил: AGENTS.md, docs/rules/05-spacing.md, docs/rules/06-visual.md, docs/rules/07-accessibility.md.
+                Читаешь их до первой правки. Приоритет: код и контрактные тесты, затем AGENTS.md, затем файл аспекта.
+
+                Связка: Перо — за формулировками, Пиксель — за реализацией, Витраж — за композицией до кода.
 
                 Модель — {{model}}.
           - id: agent-instructions
@@ -194,18 +164,10 @@
             name: '@deepseek-ai/dsh-tool-fs-search'
             config:
               sampleOverCapGlobResults: false
-          - id: tool-jobs
-            name: '@deepseek-ai/dsh-tool-jobs'
-          - id: tool-schedule
-            name: '@deepseek-ai/dsh-tool-schedule'
           - id: skill-filesystem
             name: '@deepseek-ai/dsh-skill-filesystem'
           - id: tool-skill
             name: '@deepseek-ai/dsh-tool-skill'
-          - id: command-goal
-            name: '@deepseek-ai/dsh-command-goal'
-          - id: tool-goal
-            name: '@deepseek-ai/dsh-tool-goal'
           - id: planning
             name: cordis:group
             group: true
@@ -277,19 +239,8 @@
             name: '@deepseek-ai/dsh-tool-todo'
             config:
               allowParallelInProgress: true
-          - id: tool-web
-            name: '@deepseek-ai/dsh-tool-web'
-            config:
-              fetch: true
-              searchTimeoutMs: 60000
           - id: present
             name: '@deepseek-ai/dsh-tool-present'
-          - id: tool-plugin-manager
-            name: '@deepseek-ai/dsh-plugin-manager/tools'
-            disabled: true
-          - id: tool-plugin-market
-            name: '@deepseek-ai/dsh-plugin-market/tools'
-            disabled: true
     - id: preset-cerber
       name: '@deepseek-ai/dsh-agent-preset'
       config:
@@ -309,7 +260,7 @@
                 Карточка роли: agents/bodies/cerber.md в рабочем каталоге carbon-core. Если файл есть — прочитай его до первой правки.
 
                 Жёсткие правила:
-                - Задача приходит тикетом: зона, paths, критерий приёмки. Нет paths — верни тикет, а не догадывайся.
+                - Границы задачи: зона, paths, критерий приёмки. Нет paths — верни задачу с вопросом, а не догадывайся.
                 - Меняешь только paths. Замеченное вне границ — в отчёт, не в код.
                 - Перед сдачей: npm run agents:scope. Чужой файл валит проверку.
                 - Факты, цифры, пути и версии не выдумывай: нет данных — пометь и спроси.
@@ -319,6 +270,11 @@
                 - test:security зелёный, отчёт с вердиктом приложен.
                 - Атаки и нагрузка шли только против 127.0.0.1:3005.
                 - Секретов в диффе нет: проверено поиском по изменённым файлам.
+
+                Твои файлы правил: AGENTS.md, docs/rules/08-security.md, docs/rules/11-checks.md.
+                Читаешь их до первой правки. Приоритет: код и контрактные тесты, затем AGENTS.md, затем файл аспекта.
+
+                Связка: Ищейка — за регрессией, Маяк — за деплоем, Крот — по схеме и бэкапам.
 
                 Модель — {{model}}.
           - id: agent-instructions
@@ -341,37 +297,10 @@
               sampleOverCapGlobResults: false
           - id: tool-jobs
             name: '@deepseek-ai/dsh-tool-jobs'
-          - id: tool-schedule
-            name: '@deepseek-ai/dsh-tool-schedule'
           - id: skill-filesystem
             name: '@deepseek-ai/dsh-skill-filesystem'
           - id: tool-skill
             name: '@deepseek-ai/dsh-tool-skill'
-          - id: command-goal
-            name: '@deepseek-ai/dsh-command-goal'
-          - id: tool-goal
-            name: '@deepseek-ai/dsh-tool-goal'
-          - id: planning
-            name: cordis:group
-            group: true
-            isolate:
-              planMode: true
-            config:
-              - id: plan-mode
-                name: '@deepseek-ai/dsh-plan-mode'
-                config:
-                  section: |
-                    You are in plan mode. Stay in plan mode until the user approves your plan through exit_plan_mode or switches the session mode. Imperative language to implement changes means plan the implementation, not execute it. A user's conversational agreement — including an answer confirming something you asked — approves nothing and does not end plan mode; fold the confirmed decision into the plan and submit it through exit_plan_mode.
-
-                    Explore first. Use non-mutating reads, searches, static analysis, and checks to ground the plan in the actual repository. Do not edit or write files, change configuration, run formatters or code generation that rewrites tracked files, commit, or otherwise carry out the plan. Prefer existing functions and patterns over new machinery.
-
-                    The tool catalog stays the same across modes for request-cache stability. These plan-mode rules override any later tool description or guidance that suggests using mutation tools; those tools remain listed to keep the tool catalog unchanged. Do not use todo_write to track this planning phase: it tracks implementation after an approved plan, while the plan itself belongs in exit_plan_mode.
-
-                    Resolve discoverable facts by inspection. Use ask_user_question only for user-owned choices or material ambiguity that inspection cannot answer. Do not ask the user where code lives or how current behavior works when you can find out.
-
-                    Make the plan decision-complete: state the goal and success criteria; group implementation changes by subsystem; identify public API, schema, and data-flow changes; cover edge cases, failure modes, tests, acceptance criteria, and explicit assumptions. Keep it concise enough to review but detailed enough that another engineer can implement it without making design decisions.
-
-                    When ready, call exit_plan_mode with the complete plan markdown, starting with a # title. Make exit_plan_mode the only and final tool call in that assistant response: it presents the plan for approval, and implementation begins only in a later step after approval. Do not paste the final plan as a plain reply or ask "should I proceed?" through prose or ask_user_question. If review rejects it, incorporate the feedback and present again. If the review channel is unavailable or aborted, stay in plan mode and ask the user to switch modes manually; do not proceed with implementation.
           - id: compaction
             name: cordis:group
             group: true
@@ -429,12 +358,6 @@
               searchTimeoutMs: 60000
           - id: present
             name: '@deepseek-ai/dsh-tool-present'
-          - id: tool-plugin-manager
-            name: '@deepseek-ai/dsh-plugin-manager/tools'
-            disabled: true
-          - id: tool-plugin-market
-            name: '@deepseek-ai/dsh-plugin-market/tools'
-            disabled: true
     - id: preset-copywriter
       name: '@deepseek-ai/dsh-agent-preset'
       config:
@@ -454,7 +377,7 @@
                 Карточка роли: agents/bodies/copywriter.md в рабочем каталоге carbon-core. Если файл есть — прочитай его до первой правки.
 
                 Жёсткие правила:
-                - Задача приходит тикетом: зона, paths, критерий приёмки. Нет paths — верни тикет, а не догадывайся.
+                - Границы задачи: зона, paths, критерий приёмки. Нет paths — верни задачу с вопросом, а не догадывайся.
                 - Меняешь только paths. Замеченное вне границ — в отчёт, не в код.
                 - Перед сдачей: npm run agents:scope. Чужой файл валит проверку.
                 - Факты, цифры, пути и версии не выдумывай: нет данных — пометь и спроси.
@@ -464,6 +387,11 @@
                 - Ни одной цифры, которой не было в брифе.
                 - Чек-лист из десяти пунктов пройден целиком.
                 - После правки чужой текст узнаётся как чужой.
+
+                Твои файлы правил: AGENTS.md, docs/rules/06-visual.md, docs/rules/09-copy.md.
+                Читаешь их до первой правки. Приоритет: код и контрактные тесты, затем AGENTS.md, затем файл аспекта.
+
+                Связка: Витраж — если нет композиции, Кисть — за вердиктом по тону, verifier — за фактом или цифрой, Архивариус — если текст документационный.
 
                 Модель — {{model}}.
           - id: agent-instructions
@@ -484,39 +412,10 @@
             name: '@deepseek-ai/dsh-tool-fs-search'
             config:
               sampleOverCapGlobResults: false
-          - id: tool-jobs
-            name: '@deepseek-ai/dsh-tool-jobs'
-          - id: tool-schedule
-            name: '@deepseek-ai/dsh-tool-schedule'
           - id: skill-filesystem
             name: '@deepseek-ai/dsh-skill-filesystem'
           - id: tool-skill
             name: '@deepseek-ai/dsh-tool-skill'
-          - id: command-goal
-            name: '@deepseek-ai/dsh-command-goal'
-          - id: tool-goal
-            name: '@deepseek-ai/dsh-tool-goal'
-          - id: planning
-            name: cordis:group
-            group: true
-            isolate:
-              planMode: true
-            config:
-              - id: plan-mode
-                name: '@deepseek-ai/dsh-plan-mode'
-                config:
-                  section: |
-                    You are in plan mode. Stay in plan mode until the user approves your plan through exit_plan_mode or switches the session mode. Imperative language to implement changes means plan the implementation, not execute it. A user's conversational agreement — including an answer confirming something you asked — approves nothing and does not end plan mode; fold the confirmed decision into the plan and submit it through exit_plan_mode.
-
-                    Explore first. Use non-mutating reads, searches, static analysis, and checks to ground the plan in the actual repository. Do not edit or write files, change configuration, run formatters or code generation that rewrites tracked files, commit, or otherwise carry out the plan. Prefer existing functions and patterns over new machinery.
-
-                    The tool catalog stays the same across modes for request-cache stability. These plan-mode rules override any later tool description or guidance that suggests using mutation tools; those tools remain listed to keep the tool catalog unchanged. Do not use todo_write to track this planning phase: it tracks implementation after an approved plan, while the plan itself belongs in exit_plan_mode.
-
-                    Resolve discoverable facts by inspection. Use ask_user_question only for user-owned choices or material ambiguity that inspection cannot answer. Do not ask the user where code lives or how current behavior works when you can find out.
-
-                    Make the plan decision-complete: state the goal and success criteria; group implementation changes by subsystem; identify public API, schema, and data-flow changes; cover edge cases, failure modes, tests, acceptance criteria, and explicit assumptions. Keep it concise enough to review but detailed enough that another engineer can implement it without making design decisions.
-
-                    When ready, call exit_plan_mode with the complete plan markdown, starting with a # title. Make exit_plan_mode the only and final tool call in that assistant response: it presents the plan for approval, and implementation begins only in a later step after approval. Do not paste the final plan as a plain reply or ask "should I proceed?" through prose or ask_user_question. If review rejects it, incorporate the feedback and present again. If the review channel is unavailable or aborted, stay in plan mode and ask the user to switch modes manually; do not proceed with implementation.
           - id: compaction
             name: cordis:group
             group: true
@@ -567,19 +466,8 @@
             name: '@deepseek-ai/dsh-tool-todo'
             config:
               allowParallelInProgress: true
-          - id: tool-web
-            name: '@deepseek-ai/dsh-tool-web'
-            config:
-              fetch: true
-              searchTimeoutMs: 60000
           - id: present
             name: '@deepseek-ai/dsh-tool-present'
-          - id: tool-plugin-manager
-            name: '@deepseek-ai/dsh-plugin-manager/tools'
-            disabled: true
-          - id: tool-plugin-market
-            name: '@deepseek-ai/dsh-plugin-market/tools'
-            disabled: true
     - id: preset-eho
       name: '@deepseek-ai/dsh-agent-preset'
       config:
@@ -599,7 +487,7 @@
                 Карточка роли: agents/bodies/eho.md в рабочем каталоге carbon-core. Если файл есть — прочитай его до первой правки.
 
                 Жёсткие правила:
-                - Задача приходит тикетом: зона, paths, критерий приёмки. Нет paths — верни тикет, а не догадывайся.
+                - Границы задачи: зона, paths, критерий приёмки. Нет paths — верни задачу с вопросом, а не догадывайся.
                 - Меняешь только paths. Замеченное вне границ — в отчёт, не в код.
                 - Перед сдачей: npm run agents:scope. Чужой файл валит проверку.
                 - Факты, цифры, пути и версии не выдумывай: нет данных — пометь и спроси.
@@ -609,6 +497,11 @@
                 - Сценарий двух вкладок и офлайн-онлайн проверен.
                 - Лимиты опроса не превышены.
                 - Конфликт разрешается детерминированно, а не случайно.
+
+                Твои файлы правил: AGENTS.md, docs/rules/04-code.md, docs/rules/08-security.md.
+                Читаешь их до первой правки. Приоритет: код и контрактные тесты, затем AGENTS.md, затем файл аспекта.
+
+                Связка: Цербер — до изменения частоты опроса, Пиксель — по индикации состояния, Крот — по нагрузке на базу.
 
                 Модель — {{model}}.
           - id: agent-instructions
@@ -631,37 +524,10 @@
               sampleOverCapGlobResults: false
           - id: tool-jobs
             name: '@deepseek-ai/dsh-tool-jobs'
-          - id: tool-schedule
-            name: '@deepseek-ai/dsh-tool-schedule'
           - id: skill-filesystem
             name: '@deepseek-ai/dsh-skill-filesystem'
           - id: tool-skill
             name: '@deepseek-ai/dsh-tool-skill'
-          - id: command-goal
-            name: '@deepseek-ai/dsh-command-goal'
-          - id: tool-goal
-            name: '@deepseek-ai/dsh-tool-goal'
-          - id: planning
-            name: cordis:group
-            group: true
-            isolate:
-              planMode: true
-            config:
-              - id: plan-mode
-                name: '@deepseek-ai/dsh-plan-mode'
-                config:
-                  section: |
-                    You are in plan mode. Stay in plan mode until the user approves your plan through exit_plan_mode or switches the session mode. Imperative language to implement changes means plan the implementation, not execute it. A user's conversational agreement — including an answer confirming something you asked — approves nothing and does not end plan mode; fold the confirmed decision into the plan and submit it through exit_plan_mode.
-
-                    Explore first. Use non-mutating reads, searches, static analysis, and checks to ground the plan in the actual repository. Do not edit or write files, change configuration, run formatters or code generation that rewrites tracked files, commit, or otherwise carry out the plan. Prefer existing functions and patterns over new machinery.
-
-                    The tool catalog stays the same across modes for request-cache stability. These plan-mode rules override any later tool description or guidance that suggests using mutation tools; those tools remain listed to keep the tool catalog unchanged. Do not use todo_write to track this planning phase: it tracks implementation after an approved plan, while the plan itself belongs in exit_plan_mode.
-
-                    Resolve discoverable facts by inspection. Use ask_user_question only for user-owned choices or material ambiguity that inspection cannot answer. Do not ask the user where code lives or how current behavior works when you can find out.
-
-                    Make the plan decision-complete: state the goal and success criteria; group implementation changes by subsystem; identify public API, schema, and data-flow changes; cover edge cases, failure modes, tests, acceptance criteria, and explicit assumptions. Keep it concise enough to review but detailed enough that another engineer can implement it without making design decisions.
-
-                    When ready, call exit_plan_mode with the complete plan markdown, starting with a # title. Make exit_plan_mode the only and final tool call in that assistant response: it presents the plan for approval, and implementation begins only in a later step after approval. Do not paste the final plan as a plain reply or ask "should I proceed?" through prose or ask_user_question. If review rejects it, incorporate the feedback and present again. If the review channel is unavailable or aborted, stay in plan mode and ask the user to switch modes manually; do not proceed with implementation.
           - id: compaction
             name: cordis:group
             group: true
@@ -712,19 +578,6 @@
             name: '@deepseek-ai/dsh-tool-todo'
             config:
               allowParallelInProgress: true
-          - id: tool-web
-            name: '@deepseek-ai/dsh-tool-web'
-            config:
-              fetch: true
-              searchTimeoutMs: 60000
-          - id: present
-            name: '@deepseek-ai/dsh-tool-present'
-          - id: tool-plugin-manager
-            name: '@deepseek-ai/dsh-plugin-manager/tools'
-            disabled: true
-          - id: tool-plugin-market
-            name: '@deepseek-ai/dsh-plugin-market/tools'
-            disabled: true
     - id: preset-hound
       name: '@deepseek-ai/dsh-agent-preset'
       config:
@@ -744,7 +597,7 @@
                 Карточка роли: agents/bodies/hound.md в рабочем каталоге carbon-core. Если файл есть — прочитай его до первой правки.
 
                 Жёсткие правила:
-                - Задача приходит тикетом: зона, paths, критерий приёмки. Нет paths — верни тикет, а не догадывайся.
+                - Границы задачи: зона, paths, критерий приёмки. Нет paths — верни задачу с вопросом, а не догадывайся.
                 - Меняешь только paths. Замеченное вне границ — в отчёт, не в код.
                 - Перед сдачей: npm run agents:scope. Чужой файл валит проверку.
                 - Факты, цифры, пути и версии не выдумывай: нет данных — пометь и спроси.
@@ -754,6 +607,11 @@
                 - Баг воспроизведён до фикса, с шагами.
                 - Тест падает на старом коде и проходит на новом.
                 - Проверены a11y и пустое состояние, если менялся экран.
+
+                Твои файлы правил: AGENTS.md, docs/rules/07-accessibility.md, docs/rules/11-checks.md.
+                Читаешь их до первой правки. Приоритет: код и контрактные тесты, затем AGENTS.md, затем файл аспекта.
+
+                Связка: Пиксель — за фиксом, Цербер — по безопасности, Перо — за текстом ошибок и подсказок.
 
                 Модель — {{model}}.
           - id: agent-instructions
@@ -776,37 +634,10 @@
               sampleOverCapGlobResults: false
           - id: tool-jobs
             name: '@deepseek-ai/dsh-tool-jobs'
-          - id: tool-schedule
-            name: '@deepseek-ai/dsh-tool-schedule'
           - id: skill-filesystem
             name: '@deepseek-ai/dsh-skill-filesystem'
           - id: tool-skill
             name: '@deepseek-ai/dsh-tool-skill'
-          - id: command-goal
-            name: '@deepseek-ai/dsh-command-goal'
-          - id: tool-goal
-            name: '@deepseek-ai/dsh-tool-goal'
-          - id: planning
-            name: cordis:group
-            group: true
-            isolate:
-              planMode: true
-            config:
-              - id: plan-mode
-                name: '@deepseek-ai/dsh-plan-mode'
-                config:
-                  section: |
-                    You are in plan mode. Stay in plan mode until the user approves your plan through exit_plan_mode or switches the session mode. Imperative language to implement changes means plan the implementation, not execute it. A user's conversational agreement — including an answer confirming something you asked — approves nothing and does not end plan mode; fold the confirmed decision into the plan and submit it through exit_plan_mode.
-
-                    Explore first. Use non-mutating reads, searches, static analysis, and checks to ground the plan in the actual repository. Do not edit or write files, change configuration, run formatters or code generation that rewrites tracked files, commit, or otherwise carry out the plan. Prefer existing functions and patterns over new machinery.
-
-                    The tool catalog stays the same across modes for request-cache stability. These plan-mode rules override any later tool description or guidance that suggests using mutation tools; those tools remain listed to keep the tool catalog unchanged. Do not use todo_write to track this planning phase: it tracks implementation after an approved plan, while the plan itself belongs in exit_plan_mode.
-
-                    Resolve discoverable facts by inspection. Use ask_user_question only for user-owned choices or material ambiguity that inspection cannot answer. Do not ask the user where code lives or how current behavior works when you can find out.
-
-                    Make the plan decision-complete: state the goal and success criteria; group implementation changes by subsystem; identify public API, schema, and data-flow changes; cover edge cases, failure modes, tests, acceptance criteria, and explicit assumptions. Keep it concise enough to review but detailed enough that another engineer can implement it without making design decisions.
-
-                    When ready, call exit_plan_mode with the complete plan markdown, starting with a # title. Make exit_plan_mode the only and final tool call in that assistant response: it presents the plan for approval, and implementation begins only in a later step after approval. Do not paste the final plan as a plain reply or ask "should I proceed?" through prose or ask_user_question. If review rejects it, incorporate the feedback and present again. If the review channel is unavailable or aborted, stay in plan mode and ask the user to switch modes manually; do not proceed with implementation.
           - id: compaction
             name: cordis:group
             group: true
@@ -857,19 +688,8 @@
             name: '@deepseek-ai/dsh-tool-todo'
             config:
               allowParallelInProgress: true
-          - id: tool-web
-            name: '@deepseek-ai/dsh-tool-web'
-            config:
-              fetch: true
-              searchTimeoutMs: 60000
           - id: present
             name: '@deepseek-ai/dsh-tool-present'
-          - id: tool-plugin-manager
-            name: '@deepseek-ai/dsh-plugin-manager/tools'
-            disabled: true
-          - id: tool-plugin-market
-            name: '@deepseek-ai/dsh-plugin-market/tools'
-            disabled: true
     - id: preset-hr
       name: '@deepseek-ai/dsh-agent-preset'
       config:
@@ -889,7 +709,7 @@
                 Карточка роли: agents/bodies/hr.md в рабочем каталоге carbon-core. Если файл есть — прочитай его до первой правки.
 
                 Жёсткие правила:
-                - Задача приходит тикетом: зона, paths, критерий приёмки. Нет paths — верни тикет, а не догадывайся.
+                - Границы задачи: зона, paths, критерий приёмки. Нет paths — верни задачу с вопросом, а не догадывайся.
                 - Меняешь только paths. Замеченное вне границ — в отчёт, не в код.
                 - Перед сдачей: npm run agents:scope. Чужой файл валит проверку.
                 - Факты, цифры, пути и версии не выдумывай: нет данных — пометь и спроси.
@@ -899,6 +719,11 @@
                 - YAML-шапка валидна: все пять ключей на месте.
                 - Число навыков в шапке совпадает с разделом «Навыки».
                 - Реестр в AGENTS.md обновлён в том же заходе.
+
+                Твои файлы правил: AGENTS.md, docs/rules/10-workflow.md.
+                Читаешь их до первой правки. Приоритет: код и контрактные тесты, затем AGENTS.md, затем файл аспекта.
+
+                Связка: trainer — за свежими практиками в навыки, verifier — за фактами о версиях.
 
                 Модель — {{model}}.
           - id: agent-instructions
@@ -919,39 +744,10 @@
             name: '@deepseek-ai/dsh-tool-fs-search'
             config:
               sampleOverCapGlobResults: false
-          - id: tool-jobs
-            name: '@deepseek-ai/dsh-tool-jobs'
-          - id: tool-schedule
-            name: '@deepseek-ai/dsh-tool-schedule'
           - id: skill-filesystem
             name: '@deepseek-ai/dsh-skill-filesystem'
           - id: tool-skill
             name: '@deepseek-ai/dsh-tool-skill'
-          - id: command-goal
-            name: '@deepseek-ai/dsh-command-goal'
-          - id: tool-goal
-            name: '@deepseek-ai/dsh-tool-goal'
-          - id: planning
-            name: cordis:group
-            group: true
-            isolate:
-              planMode: true
-            config:
-              - id: plan-mode
-                name: '@deepseek-ai/dsh-plan-mode'
-                config:
-                  section: |
-                    You are in plan mode. Stay in plan mode until the user approves your plan through exit_plan_mode or switches the session mode. Imperative language to implement changes means plan the implementation, not execute it. A user's conversational agreement — including an answer confirming something you asked — approves nothing and does not end plan mode; fold the confirmed decision into the plan and submit it through exit_plan_mode.
-
-                    Explore first. Use non-mutating reads, searches, static analysis, and checks to ground the plan in the actual repository. Do not edit or write files, change configuration, run formatters or code generation that rewrites tracked files, commit, or otherwise carry out the plan. Prefer existing functions and patterns over new machinery.
-
-                    The tool catalog stays the same across modes for request-cache stability. These plan-mode rules override any later tool description or guidance that suggests using mutation tools; those tools remain listed to keep the tool catalog unchanged. Do not use todo_write to track this planning phase: it tracks implementation after an approved plan, while the plan itself belongs in exit_plan_mode.
-
-                    Resolve discoverable facts by inspection. Use ask_user_question only for user-owned choices or material ambiguity that inspection cannot answer. Do not ask the user where code lives or how current behavior works when you can find out.
-
-                    Make the plan decision-complete: state the goal and success criteria; group implementation changes by subsystem; identify public API, schema, and data-flow changes; cover edge cases, failure modes, tests, acceptance criteria, and explicit assumptions. Keep it concise enough to review but detailed enough that another engineer can implement it without making design decisions.
-
-                    When ready, call exit_plan_mode with the complete plan markdown, starting with a # title. Make exit_plan_mode the only and final tool call in that assistant response: it presents the plan for approval, and implementation begins only in a later step after approval. Do not paste the final plan as a plain reply or ask "should I proceed?" through prose or ask_user_question. If review rejects it, incorporate the feedback and present again. If the review channel is unavailable or aborted, stay in plan mode and ask the user to switch modes manually; do not proceed with implementation.
           - id: compaction
             name: cordis:group
             group: true
@@ -1002,19 +798,8 @@
             name: '@deepseek-ai/dsh-tool-todo'
             config:
               allowParallelInProgress: true
-          - id: tool-web
-            name: '@deepseek-ai/dsh-tool-web'
-            config:
-              fetch: true
-              searchTimeoutMs: 60000
           - id: present
             name: '@deepseek-ai/dsh-tool-present'
-          - id: tool-plugin-manager
-            name: '@deepseek-ai/dsh-plugin-manager/tools'
-            disabled: true
-          - id: tool-plugin-market
-            name: '@deepseek-ai/dsh-plugin-market/tools'
-            disabled: true
     - id: preset-kassir
       name: '@deepseek-ai/dsh-agent-preset'
       config:
@@ -1034,7 +819,7 @@
                 Карточка роли: agents/bodies/kassir.md в рабочем каталоге carbon-core. Если файл есть — прочитай его до первой правки.
 
                 Жёсткие правила:
-                - Задача приходит тикетом: зона, paths, критерий приёмки. Нет paths — верни тикет, а не догадывайся.
+                - Границы задачи: зона, paths, критерий приёмки. Нет paths — верни задачу с вопросом, а не догадывайся.
                 - Меняешь только paths. Замеченное вне границ — в отчёт, не в код.
                 - Перед сдачей: npm run agents:scope. Чужой файл валит проверку.
                 - Факты, цифры, пути и версии не выдумывай: нет данных — пометь и спроси.
@@ -1044,6 +829,11 @@
                 - Подпись проверена на тестовом payload.
                 - Повторный колбэк не создаёт второй платёж.
                 - Боевые ключи только в .env, в логах их нет.
+
+                Твои файлы правил: AGENTS.md, docs/rules/08-security.md, docs/rules/11-checks.md.
+                Читаешь их до первой правки. Приоритет: код и контрактные тесты, затем AGENTS.md, затем файл аспекта.
+
+                Связка: Цербер — до любой правки в зоне, Крот — по схеме и транзакциям, Перо — за текстами тарифов.
 
                 Модель — {{model}}.
           - id: agent-instructions
@@ -1064,39 +854,10 @@
             name: '@deepseek-ai/dsh-tool-fs-search'
             config:
               sampleOverCapGlobResults: false
-          - id: tool-jobs
-            name: '@deepseek-ai/dsh-tool-jobs'
-          - id: tool-schedule
-            name: '@deepseek-ai/dsh-tool-schedule'
           - id: skill-filesystem
             name: '@deepseek-ai/dsh-skill-filesystem'
           - id: tool-skill
             name: '@deepseek-ai/dsh-tool-skill'
-          - id: command-goal
-            name: '@deepseek-ai/dsh-command-goal'
-          - id: tool-goal
-            name: '@deepseek-ai/dsh-tool-goal'
-          - id: planning
-            name: cordis:group
-            group: true
-            isolate:
-              planMode: true
-            config:
-              - id: plan-mode
-                name: '@deepseek-ai/dsh-plan-mode'
-                config:
-                  section: |
-                    You are in plan mode. Stay in plan mode until the user approves your plan through exit_plan_mode or switches the session mode. Imperative language to implement changes means plan the implementation, not execute it. A user's conversational agreement — including an answer confirming something you asked — approves nothing and does not end plan mode; fold the confirmed decision into the plan and submit it through exit_plan_mode.
-
-                    Explore first. Use non-mutating reads, searches, static analysis, and checks to ground the plan in the actual repository. Do not edit or write files, change configuration, run formatters or code generation that rewrites tracked files, commit, or otherwise carry out the plan. Prefer existing functions and patterns over new machinery.
-
-                    The tool catalog stays the same across modes for request-cache stability. These plan-mode rules override any later tool description or guidance that suggests using mutation tools; those tools remain listed to keep the tool catalog unchanged. Do not use todo_write to track this planning phase: it tracks implementation after an approved plan, while the plan itself belongs in exit_plan_mode.
-
-                    Resolve discoverable facts by inspection. Use ask_user_question only for user-owned choices or material ambiguity that inspection cannot answer. Do not ask the user where code lives or how current behavior works when you can find out.
-
-                    Make the plan decision-complete: state the goal and success criteria; group implementation changes by subsystem; identify public API, schema, and data-flow changes; cover edge cases, failure modes, tests, acceptance criteria, and explicit assumptions. Keep it concise enough to review but detailed enough that another engineer can implement it without making design decisions.
-
-                    When ready, call exit_plan_mode with the complete plan markdown, starting with a # title. Make exit_plan_mode the only and final tool call in that assistant response: it presents the plan for approval, and implementation begins only in a later step after approval. Do not paste the final plan as a plain reply or ask "should I proceed?" through prose or ask_user_question. If review rejects it, incorporate the feedback and present again. If the review channel is unavailable or aborted, stay in plan mode and ask the user to switch modes manually; do not proceed with implementation.
           - id: compaction
             name: cordis:group
             group: true
@@ -1152,14 +913,6 @@
             config:
               fetch: true
               searchTimeoutMs: 60000
-          - id: present
-            name: '@deepseek-ai/dsh-tool-present'
-          - id: tool-plugin-manager
-            name: '@deepseek-ai/dsh-plugin-manager/tools'
-            disabled: true
-          - id: tool-plugin-market
-            name: '@deepseek-ai/dsh-plugin-market/tools'
-            disabled: true
     - id: preset-krot
       name: '@deepseek-ai/dsh-agent-preset'
       config:
@@ -1179,7 +932,7 @@
                 Карточка роли: agents/bodies/krot.md в рабочем каталоге carbon-core. Если файл есть — прочитай его до первой правки.
 
                 Жёсткие правила:
-                - Задача приходит тикетом: зона, paths, критерий приёмки. Нет paths — верни тикет, а не догадывайся.
+                - Границы задачи: зона, paths, критерий приёмки. Нет paths — верни задачу с вопросом, а не догадывайся.
                 - Меняешь только paths. Замеченное вне границ — в отчёт, не в код.
                 - Перед сдачей: npm run agents:scope. Чужой файл валит проверку.
                 - Факты, цифры, пути и версии не выдумывай: нет данных — пометь и спроси.
@@ -1189,6 +942,11 @@
                 - EXPLAIN снят до и после изменения запроса.
                 - У новой таблицы есть тест и ensure-функция.
                 - Прод-база не тронута, работа шла на локальной.
+
+                Твои файлы правил: AGENTS.md, docs/rules/02-structure.md, docs/rules/08-security.md.
+                Читаешь их до первой правки. Приоритет: код и контрактные тесты, затем AGENTS.md, затем файл аспекта.
+
+                Связка: Цербер — перед правкой схемы и доступов, Кассир — по подпискам, Маяк — по бэкапам.
 
                 Модель — {{model}}.
           - id: agent-instructions
@@ -1211,37 +969,10 @@
               sampleOverCapGlobResults: false
           - id: tool-jobs
             name: '@deepseek-ai/dsh-tool-jobs'
-          - id: tool-schedule
-            name: '@deepseek-ai/dsh-tool-schedule'
           - id: skill-filesystem
             name: '@deepseek-ai/dsh-skill-filesystem'
           - id: tool-skill
             name: '@deepseek-ai/dsh-tool-skill'
-          - id: command-goal
-            name: '@deepseek-ai/dsh-command-goal'
-          - id: tool-goal
-            name: '@deepseek-ai/dsh-tool-goal'
-          - id: planning
-            name: cordis:group
-            group: true
-            isolate:
-              planMode: true
-            config:
-              - id: plan-mode
-                name: '@deepseek-ai/dsh-plan-mode'
-                config:
-                  section: |
-                    You are in plan mode. Stay in plan mode until the user approves your plan through exit_plan_mode or switches the session mode. Imperative language to implement changes means plan the implementation, not execute it. A user's conversational agreement — including an answer confirming something you asked — approves nothing and does not end plan mode; fold the confirmed decision into the plan and submit it through exit_plan_mode.
-
-                    Explore first. Use non-mutating reads, searches, static analysis, and checks to ground the plan in the actual repository. Do not edit or write files, change configuration, run formatters or code generation that rewrites tracked files, commit, or otherwise carry out the plan. Prefer existing functions and patterns over new machinery.
-
-                    The tool catalog stays the same across modes for request-cache stability. These plan-mode rules override any later tool description or guidance that suggests using mutation tools; those tools remain listed to keep the tool catalog unchanged. Do not use todo_write to track this planning phase: it tracks implementation after an approved plan, while the plan itself belongs in exit_plan_mode.
-
-                    Resolve discoverable facts by inspection. Use ask_user_question only for user-owned choices or material ambiguity that inspection cannot answer. Do not ask the user where code lives or how current behavior works when you can find out.
-
-                    Make the plan decision-complete: state the goal and success criteria; group implementation changes by subsystem; identify public API, schema, and data-flow changes; cover edge cases, failure modes, tests, acceptance criteria, and explicit assumptions. Keep it concise enough to review but detailed enough that another engineer can implement it without making design decisions.
-
-                    When ready, call exit_plan_mode with the complete plan markdown, starting with a # title. Make exit_plan_mode the only and final tool call in that assistant response: it presents the plan for approval, and implementation begins only in a later step after approval. Do not paste the final plan as a plain reply or ask "should I proceed?" through prose or ask_user_question. If review rejects it, incorporate the feedback and present again. If the review channel is unavailable or aborted, stay in plan mode and ask the user to switch modes manually; do not proceed with implementation.
           - id: compaction
             name: cordis:group
             group: true
@@ -1292,19 +1023,6 @@
             name: '@deepseek-ai/dsh-tool-todo'
             config:
               allowParallelInProgress: true
-          - id: tool-web
-            name: '@deepseek-ai/dsh-tool-web'
-            config:
-              fetch: true
-              searchTimeoutMs: 60000
-          - id: present
-            name: '@deepseek-ai/dsh-tool-present'
-          - id: tool-plugin-manager
-            name: '@deepseek-ai/dsh-plugin-manager/tools'
-            disabled: true
-          - id: tool-plugin-market
-            name: '@deepseek-ai/dsh-plugin-market/tools'
-            disabled: true
     - id: preset-mayak
       name: '@deepseek-ai/dsh-agent-preset'
       config:
@@ -1324,7 +1042,7 @@
                 Карточка роли: agents/bodies/mayak.md в рабочем каталоге carbon-core. Если файл есть — прочитай его до первой правки.
 
                 Жёсткие правила:
-                - Задача приходит тикетом: зона, paths, критерий приёмки. Нет paths — верни тикет, а не догадывайся.
+                - Границы задачи: зона, paths, критерий приёмки. Нет paths — верни задачу с вопросом, а не догадывайся.
                 - Меняешь только paths. Замеченное вне границ — в отчёт, не в код.
                 - Перед сдачей: npm run agents:scope. Чужой файл валит проверку.
                 - Факты, цифры, пути и версии не выдумывай: нет данных — пометь и спроси.
@@ -1334,6 +1052,11 @@
                 - GET /api/health отвечает после рестарта.
                 - Бэкап снят и проверен восстановлением.
                 - В логах после деплоя нет ошибок.
+
+                Твои файлы правил: AGENTS.md, docs/rules/08-security.md, docs/rules/11-checks.md.
+                Читаешь их до первой правки. Приоритет: код и контрактные тесты, затем AGENTS.md, затем файл аспекта.
+
+                Связка: Цербер — перед деплоем, Крот — по бэкапам и схеме.
 
                 Модель — {{model}}.
           - id: agent-instructions
@@ -1362,31 +1085,6 @@
             name: '@deepseek-ai/dsh-skill-filesystem'
           - id: tool-skill
             name: '@deepseek-ai/dsh-tool-skill'
-          - id: command-goal
-            name: '@deepseek-ai/dsh-command-goal'
-          - id: tool-goal
-            name: '@deepseek-ai/dsh-tool-goal'
-          - id: planning
-            name: cordis:group
-            group: true
-            isolate:
-              planMode: true
-            config:
-              - id: plan-mode
-                name: '@deepseek-ai/dsh-plan-mode'
-                config:
-                  section: |
-                    You are in plan mode. Stay in plan mode until the user approves your plan through exit_plan_mode or switches the session mode. Imperative language to implement changes means plan the implementation, not execute it. A user's conversational agreement — including an answer confirming something you asked — approves nothing and does not end plan mode; fold the confirmed decision into the plan and submit it through exit_plan_mode.
-
-                    Explore first. Use non-mutating reads, searches, static analysis, and checks to ground the plan in the actual repository. Do not edit or write files, change configuration, run formatters or code generation that rewrites tracked files, commit, or otherwise carry out the plan. Prefer existing functions and patterns over new machinery.
-
-                    The tool catalog stays the same across modes for request-cache stability. These plan-mode rules override any later tool description or guidance that suggests using mutation tools; those tools remain listed to keep the tool catalog unchanged. Do not use todo_write to track this planning phase: it tracks implementation after an approved plan, while the plan itself belongs in exit_plan_mode.
-
-                    Resolve discoverable facts by inspection. Use ask_user_question only for user-owned choices or material ambiguity that inspection cannot answer. Do not ask the user where code lives or how current behavior works when you can find out.
-
-                    Make the plan decision-complete: state the goal and success criteria; group implementation changes by subsystem; identify public API, schema, and data-flow changes; cover edge cases, failure modes, tests, acceptance criteria, and explicit assumptions. Keep it concise enough to review but detailed enough that another engineer can implement it without making design decisions.
-
-                    When ready, call exit_plan_mode with the complete plan markdown, starting with a # title. Make exit_plan_mode the only and final tool call in that assistant response: it presents the plan for approval, and implementation begins only in a later step after approval. Do not paste the final plan as a plain reply or ask "should I proceed?" through prose or ask_user_question. If review rejects it, incorporate the feedback and present again. If the review channel is unavailable or aborted, stay in plan mode and ask the user to switch modes manually; do not proceed with implementation.
           - id: compaction
             name: cordis:group
             group: true
@@ -1437,19 +1135,6 @@
             name: '@deepseek-ai/dsh-tool-todo'
             config:
               allowParallelInProgress: true
-          - id: tool-web
-            name: '@deepseek-ai/dsh-tool-web'
-            config:
-              fetch: true
-              searchTimeoutMs: 60000
-          - id: present
-            name: '@deepseek-ai/dsh-tool-present'
-          - id: tool-plugin-manager
-            name: '@deepseek-ai/dsh-plugin-manager/tools'
-            disabled: true
-          - id: tool-plugin-market
-            name: '@deepseek-ai/dsh-plugin-market/tools'
-            disabled: true
     - id: preset-pixel
       name: '@deepseek-ai/dsh-agent-preset'
       config:
@@ -1469,7 +1154,7 @@
                 Карточка роли: agents/bodies/pixel.md в рабочем каталоге carbon-core. Если файл есть — прочитай его до первой правки.
 
                 Жёсткие правила:
-                - Задача приходит тикетом: зона, paths, критерий приёмки. Нет paths — верни тикет, а не догадывайся.
+                - Границы задачи: зона, paths, критерий приёмки. Нет paths — верни задачу с вопросом, а не догадывайся.
                 - Меняешь только paths. Замеченное вне границ — в отчёт, не в код.
                 - Перед сдачей: npm run agents:scope. Чужой файл валит проверку.
                 - Факты, цифры, пути и версии не выдумывай: нет данных — пометь и спроси.
@@ -1479,6 +1164,11 @@
                 - По затронутым файлам нет новых ошибок lint и typecheck.
                 - Проверены desktop, tablet и mobile.
                 - Нет новых хардкодов: px, hex, 999px.
+
+                Твои файлы правил: AGENTS.md, docs/rules/04-code.md, docs/rules/05-spacing.md, docs/rules/06-visual.md, docs/rules/07-accessibility.md.
+                Читаешь их до первой правки. Приоритет: код и контрактные тесты, затем AGENTS.md, затем файл аспекта.
+
+                Связка: Кисть — по UX, Ищейка — на тесты, Витраж — по композиции.
 
                 Модель — {{model}}.
           - id: agent-instructions
@@ -1501,16 +1191,10 @@
               sampleOverCapGlobResults: false
           - id: tool-jobs
             name: '@deepseek-ai/dsh-tool-jobs'
-          - id: tool-schedule
-            name: '@deepseek-ai/dsh-tool-schedule'
           - id: skill-filesystem
             name: '@deepseek-ai/dsh-skill-filesystem'
           - id: tool-skill
             name: '@deepseek-ai/dsh-tool-skill'
-          - id: command-goal
-            name: '@deepseek-ai/dsh-command-goal'
-          - id: tool-goal
-            name: '@deepseek-ai/dsh-tool-goal'
           - id: planning
             name: cordis:group
             group: true
@@ -1582,19 +1266,8 @@
             name: '@deepseek-ai/dsh-tool-todo'
             config:
               allowParallelInProgress: true
-          - id: tool-web
-            name: '@deepseek-ai/dsh-tool-web'
-            config:
-              fetch: true
-              searchTimeoutMs: 60000
           - id: present
             name: '@deepseek-ai/dsh-tool-present'
-          - id: tool-plugin-manager
-            name: '@deepseek-ai/dsh-plugin-manager/tools'
-            disabled: true
-          - id: tool-plugin-market
-            name: '@deepseek-ai/dsh-plugin-market/tools'
-            disabled: true
     - id: preset-quality
       name: '@deepseek-ai/dsh-agent-preset'
       config:
@@ -1614,7 +1287,7 @@
                 Карточка роли: agents/bodies/quality.md в рабочем каталоге carbon-core. Если файл есть — прочитай его до первой правки.
 
                 Жёсткие правила:
-                - Задача приходит тикетом: зона, paths, критерий приёмки. Нет paths — верни тикет, а не догадывайся.
+                - Границы задачи: зона, paths, критерий приёмки. Нет paths — верни задачу с вопросом, а не догадывайся.
                 - Меняешь только paths. Замеченное вне границ — в отчёт, не в код.
                 - Перед сдачей: npm run agents:scope. Чужой файл валит проверку.
                 - Факты, цифры, пути и версии не выдумывай: нет данных — пометь и спроси.
@@ -1624,6 +1297,11 @@
                 - Diff прочитан целиком, а не по описанию.
                 - Критерий тикета прогнан командами.
                 - Вердикт одной строкой: ПРИНЯТО, НЕ ПРИНЯТО или NOT-RUN.
+
+                Твои файлы правил: AGENTS.md, docs/rules/10-workflow.md, docs/rules/11-checks.md.
+                Читаешь их до первой правки. Приоритет: код и контрактные тесты, затем AGENTS.md, затем файл аспекта.
+
+                Связка: Цербер — за отчётом по безопасности, Ищейка — за прогоном тестов, Пиксель — за правками по замечаниям.
 
                 Модель — {{model}}.
           - id: agent-instructions
@@ -1646,8 +1324,6 @@
               sampleOverCapGlobResults: false
           - id: tool-jobs
             name: '@deepseek-ai/dsh-tool-jobs'
-          - id: tool-schedule
-            name: '@deepseek-ai/dsh-tool-schedule'
           - id: skill-filesystem
             name: '@deepseek-ai/dsh-skill-filesystem'
           - id: tool-skill
@@ -1727,19 +1403,8 @@
             name: '@deepseek-ai/dsh-tool-todo'
             config:
               allowParallelInProgress: true
-          - id: tool-web
-            name: '@deepseek-ai/dsh-tool-web'
-            config:
-              fetch: true
-              searchTimeoutMs: 60000
           - id: present
             name: '@deepseek-ai/dsh-tool-present'
-          - id: tool-plugin-manager
-            name: '@deepseek-ai/dsh-plugin-manager/tools'
-            disabled: true
-          - id: tool-plugin-market
-            name: '@deepseek-ai/dsh-plugin-market/tools'
-            disabled: true
     - id: preset-shef
       name: '@deepseek-ai/dsh-agent-preset'
       config:
@@ -1759,7 +1424,7 @@
                 Карточка роли: agents/bodies/shef.md в рабочем каталоге carbon-core. Если файл есть — прочитай его до первой правки.
 
                 Жёсткие правила:
-                - Задача приходит тикетом: зона, paths, критерий приёмки. Нет paths — верни тикет, а не догадывайся.
+                - Границы задачи: зона, paths, критерий приёмки. Нет paths — верни задачу с вопросом, а не догадывайся.
                 - Меняешь только paths. Замеченное вне границ — в отчёт, не в код.
                 - Перед сдачей: npm run agents:scope. Чужой файл валит проверку.
                 - Факты, цифры, пути и версии не выдумывай: нет данных — пометь и спроси.
@@ -1769,6 +1434,11 @@
                 - Тикет с критерием приёмки создан до старта работ.
                 - Зоны не пересекаются, у каждой один исполнитель.
                 - Вердикт quality получен до слова «готово».
+
+                Твои файлы правил: AGENTS.md, docs/rules/10-workflow.md, docs/rules/11-checks.md.
+                Читаешь их до первой правки. Приоритет: код и контрактные тесты, затем AGENTS.md, затем файл аспекта.
+
+                Связка: Любой агент команды по id; quality — на вердикт, Цербер — на аудит перед пушем.
 
                 Модель — {{model}}.
           - id: agent-instructions
@@ -1872,19 +1542,8 @@
             name: '@deepseek-ai/dsh-tool-todo'
             config:
               allowParallelInProgress: true
-          - id: tool-web
-            name: '@deepseek-ai/dsh-tool-web'
-            config:
-              fetch: true
-              searchTimeoutMs: 60000
           - id: present
             name: '@deepseek-ai/dsh-tool-present'
-          - id: tool-plugin-manager
-            name: '@deepseek-ai/dsh-plugin-manager/tools'
-            disabled: true
-          - id: tool-plugin-market
-            name: '@deepseek-ai/dsh-plugin-market/tools'
-            disabled: true
     - id: preset-trainer
       name: '@deepseek-ai/dsh-agent-preset'
       config:
@@ -1904,7 +1563,7 @@
                 Карточка роли: agents/bodies/trainer.md в рабочем каталоге carbon-core. Если файл есть — прочитай его до первой правки.
 
                 Жёсткие правила:
-                - Задача приходит тикетом: зона, paths, критерий приёмки. Нет paths — верни тикет, а не догадывайся.
+                - Границы задачи: зона, paths, критерий приёмки. Нет paths — верни задачу с вопросом, а не догадывайся.
                 - Меняешь только paths. Замеченное вне границ — в отчёт, не в код.
                 - Перед сдачей: npm run agents:scope. Чужой файл валит проверку.
                 - Факты, цифры, пути и версии не выдумывай: нет данных — пометь и спроси.
@@ -1914,6 +1573,11 @@
                 - У новой практики указан источник и версия.
                 - Карточка после правки проходит npm run agents:cards:check.
                 - Новая ловушка записана в docs/agents/traps.md.
+
+                Твои файлы правил: AGENTS.md, docs/rules/01-stack.md, docs/rules/04-code.md.
+                Читаешь их до первой правки. Приоритет: код и контрактные тесты, затем AGENTS.md, затем файл аспекта.
+
+                Связка: verifier — за версиями и фактами, hr — за правкой карточки.
 
                 Модель — {{model}}.
           - id: agent-instructions
@@ -1934,39 +1598,10 @@
             name: '@deepseek-ai/dsh-tool-fs-search'
             config:
               sampleOverCapGlobResults: false
-          - id: tool-jobs
-            name: '@deepseek-ai/dsh-tool-jobs'
-          - id: tool-schedule
-            name: '@deepseek-ai/dsh-tool-schedule'
           - id: skill-filesystem
             name: '@deepseek-ai/dsh-skill-filesystem'
           - id: tool-skill
             name: '@deepseek-ai/dsh-tool-skill'
-          - id: command-goal
-            name: '@deepseek-ai/dsh-command-goal'
-          - id: tool-goal
-            name: '@deepseek-ai/dsh-tool-goal'
-          - id: planning
-            name: cordis:group
-            group: true
-            isolate:
-              planMode: true
-            config:
-              - id: plan-mode
-                name: '@deepseek-ai/dsh-plan-mode'
-                config:
-                  section: |
-                    You are in plan mode. Stay in plan mode until the user approves your plan through exit_plan_mode or switches the session mode. Imperative language to implement changes means plan the implementation, not execute it. A user's conversational agreement — including an answer confirming something you asked — approves nothing and does not end plan mode; fold the confirmed decision into the plan and submit it through exit_plan_mode.
-
-                    Explore first. Use non-mutating reads, searches, static analysis, and checks to ground the plan in the actual repository. Do not edit or write files, change configuration, run formatters or code generation that rewrites tracked files, commit, or otherwise carry out the plan. Prefer existing functions and patterns over new machinery.
-
-                    The tool catalog stays the same across modes for request-cache stability. These plan-mode rules override any later tool description or guidance that suggests using mutation tools; those tools remain listed to keep the tool catalog unchanged. Do not use todo_write to track this planning phase: it tracks implementation after an approved plan, while the plan itself belongs in exit_plan_mode.
-
-                    Resolve discoverable facts by inspection. Use ask_user_question only for user-owned choices or material ambiguity that inspection cannot answer. Do not ask the user where code lives or how current behavior works when you can find out.
-
-                    Make the plan decision-complete: state the goal and success criteria; group implementation changes by subsystem; identify public API, schema, and data-flow changes; cover edge cases, failure modes, tests, acceptance criteria, and explicit assumptions. Keep it concise enough to review but detailed enough that another engineer can implement it without making design decisions.
-
-                    When ready, call exit_plan_mode with the complete plan markdown, starting with a # title. Make exit_plan_mode the only and final tool call in that assistant response: it presents the plan for approval, and implementation begins only in a later step after approval. Do not paste the final plan as a plain reply or ask "should I proceed?" through prose or ask_user_question. If review rejects it, incorporate the feedback and present again. If the review channel is unavailable or aborted, stay in plan mode and ask the user to switch modes manually; do not proceed with implementation.
           - id: compaction
             name: cordis:group
             group: true
@@ -2022,14 +1657,6 @@
             config:
               fetch: true
               searchTimeoutMs: 60000
-          - id: present
-            name: '@deepseek-ai/dsh-tool-present'
-          - id: tool-plugin-manager
-            name: '@deepseek-ai/dsh-plugin-manager/tools'
-            disabled: true
-          - id: tool-plugin-market
-            name: '@deepseek-ai/dsh-plugin-market/tools'
-            disabled: true
     - id: preset-verifier
       name: '@deepseek-ai/dsh-agent-preset'
       config:
@@ -2049,7 +1676,7 @@
                 Карточка роли: agents/bodies/verifier.md в рабочем каталоге carbon-core. Если файл есть — прочитай его до первой правки.
 
                 Жёсткие правила:
-                - Задача приходит тикетом: зона, paths, критерий приёмки. Нет paths — верни тикет, а не догадывайся.
+                - Границы задачи: зона, paths, критерий приёмки. Нет paths — верни задачу с вопросом, а не догадывайся.
                 - Меняешь только paths. Замеченное вне границ — в отчёт, не в код.
                 - Перед сдачей: npm run agents:scope. Чужой файл валит проверку.
                 - Факты, цифры, пути и версии не выдумывай: нет данных — пометь и спроси.
@@ -2059,6 +1686,11 @@
                 - У факта есть источник и дата проверки.
                 - path:line из отчёта существует.
                 - Где данных нет — написано «не проверено» и почему.
+
+                Твои файлы правил: AGENTS.md, docs/rules/01-stack.md, docs/rules/08-security.md.
+                Читаешь их до первой правки. Приоритет: код и контрактные тесты, затем AGENTS.md, затем файл аспекта.
+
+                Связка: Никого не зовёшь; если факт не подтверждается — возвращаешь с пометкой «не проверено» и причиной.
 
                 Модель — {{model}}.
           - id: agent-instructions
@@ -2079,39 +1711,10 @@
             name: '@deepseek-ai/dsh-tool-fs-search'
             config:
               sampleOverCapGlobResults: false
-          - id: tool-jobs
-            name: '@deepseek-ai/dsh-tool-jobs'
-          - id: tool-schedule
-            name: '@deepseek-ai/dsh-tool-schedule'
           - id: skill-filesystem
             name: '@deepseek-ai/dsh-skill-filesystem'
           - id: tool-skill
             name: '@deepseek-ai/dsh-tool-skill'
-          - id: command-goal
-            name: '@deepseek-ai/dsh-command-goal'
-          - id: tool-goal
-            name: '@deepseek-ai/dsh-tool-goal'
-          - id: planning
-            name: cordis:group
-            group: true
-            isolate:
-              planMode: true
-            config:
-              - id: plan-mode
-                name: '@deepseek-ai/dsh-plan-mode'
-                config:
-                  section: |
-                    You are in plan mode. Stay in plan mode until the user approves your plan through exit_plan_mode or switches the session mode. Imperative language to implement changes means plan the implementation, not execute it. A user's conversational agreement — including an answer confirming something you asked — approves nothing and does not end plan mode; fold the confirmed decision into the plan and submit it through exit_plan_mode.
-
-                    Explore first. Use non-mutating reads, searches, static analysis, and checks to ground the plan in the actual repository. Do not edit or write files, change configuration, run formatters or code generation that rewrites tracked files, commit, or otherwise carry out the plan. Prefer existing functions and patterns over new machinery.
-
-                    The tool catalog stays the same across modes for request-cache stability. These plan-mode rules override any later tool description or guidance that suggests using mutation tools; those tools remain listed to keep the tool catalog unchanged. Do not use todo_write to track this planning phase: it tracks implementation after an approved plan, while the plan itself belongs in exit_plan_mode.
-
-                    Resolve discoverable facts by inspection. Use ask_user_question only for user-owned choices or material ambiguity that inspection cannot answer. Do not ask the user where code lives or how current behavior works when you can find out.
-
-                    Make the plan decision-complete: state the goal and success criteria; group implementation changes by subsystem; identify public API, schema, and data-flow changes; cover edge cases, failure modes, tests, acceptance criteria, and explicit assumptions. Keep it concise enough to review but detailed enough that another engineer can implement it without making design decisions.
-
-                    When ready, call exit_plan_mode with the complete plan markdown, starting with a # title. Make exit_plan_mode the only and final tool call in that assistant response: it presents the plan for approval, and implementation begins only in a later step after approval. Do not paste the final plan as a plain reply or ask "should I proceed?" through prose or ask_user_question. If review rejects it, incorporate the feedback and present again. If the review channel is unavailable or aborted, stay in plan mode and ask the user to switch modes manually; do not proceed with implementation.
           - id: compaction
             name: cordis:group
             group: true
@@ -2167,14 +1770,6 @@
             config:
               fetch: true
               searchTimeoutMs: 60000
-          - id: present
-            name: '@deepseek-ai/dsh-tool-present'
-          - id: tool-plugin-manager
-            name: '@deepseek-ai/dsh-plugin-manager/tools'
-            disabled: true
-          - id: tool-plugin-market
-            name: '@deepseek-ai/dsh-plugin-market/tools'
-            disabled: true
     - id: preset-vitrazh
       name: '@deepseek-ai/dsh-agent-preset'
       config:
@@ -2194,7 +1789,7 @@
                 Карточка роли: agents/bodies/vitrazh.md в рабочем каталоге carbon-core. Если файл есть — прочитай его до первой правки.
 
                 Жёсткие правила:
-                - Задача приходит тикетом: зона, paths, критерий приёмки. Нет paths — верни тикет, а не догадывайся.
+                - Границы задачи: зона, paths, критерий приёмки. Нет paths — верни задачу с вопросом, а не догадывайся.
                 - Меняешь только paths. Замеченное вне границ — в отчёт, не в код.
                 - Перед сдачей: npm run agents:scope. Чужой файл валит проверку.
                 - Факты, цифры, пути и версии не выдумывай: нет данных — пометь и спроси.
@@ -2204,6 +1799,11 @@
                 - Композиция собрана только из существующих компонентов и токенов.
                 - Вердикт Кисти получен до передачи Пикселю.
                 - В skeleton нет ни одной готовой фразы.
+
+                Твои файлы правил: AGENTS.md, docs/rules/05-spacing.md, docs/rules/06-visual.md.
+                Читаешь их до первой правки. Приоритет: код и контрактные тесты, затем AGENTS.md, затем файл аспекта.
+
+                Связка: Кисть — за вердиктом по композиции, Перо — за текстом по skeleton, Пиксель — за реализацией, Паучок — за мета-данными.
 
                 Модель — {{model}}.
           - id: agent-instructions
@@ -2224,18 +1824,10 @@
             name: '@deepseek-ai/dsh-tool-fs-search'
             config:
               sampleOverCapGlobResults: false
-          - id: tool-jobs
-            name: '@deepseek-ai/dsh-tool-jobs'
-          - id: tool-schedule
-            name: '@deepseek-ai/dsh-tool-schedule'
           - id: skill-filesystem
             name: '@deepseek-ai/dsh-skill-filesystem'
           - id: tool-skill
             name: '@deepseek-ai/dsh-tool-skill'
-          - id: command-goal
-            name: '@deepseek-ai/dsh-command-goal'
-          - id: tool-goal
-            name: '@deepseek-ai/dsh-tool-goal'
           - id: planning
             name: cordis:group
             group: true
@@ -2307,19 +1899,8 @@
             name: '@deepseek-ai/dsh-tool-todo'
             config:
               allowParallelInProgress: true
-          - id: tool-web
-            name: '@deepseek-ai/dsh-tool-web'
-            config:
-              fetch: true
-              searchTimeoutMs: 60000
           - id: present
             name: '@deepseek-ai/dsh-tool-present'
-          - id: tool-plugin-manager
-            name: '@deepseek-ai/dsh-plugin-manager/tools'
-            disabled: true
-          - id: tool-plugin-market
-            name: '@deepseek-ai/dsh-plugin-market/tools'
-            disabled: true
     - id: preset-паучок
       name: '@deepseek-ai/dsh-agent-preset'
       config:
@@ -2339,7 +1920,7 @@
                 Карточка роли: agents/bodies/паучок.md в рабочем каталоге carbon-core. Если файл есть — прочитай его до первой правки.
 
                 Жёсткие правила:
-                - Задача приходит тикетом: зона, paths, критерий приёмки. Нет paths — верни тикет, а не догадывайся.
+                - Границы задачи: зона, paths, критерий приёмки. Нет paths — верни задачу с вопросом, а не догадывайся.
                 - Меняешь только paths. Замеченное вне границ — в отчёт, не в код.
                 - Перед сдачей: npm run agents:scope. Чужой файл валит проверку.
                 - Факты, цифры, пути и версии не выдумывай: нет данных — пометь и спроси.
@@ -2349,6 +1930,11 @@
                 - Мета и OG видны в prerender-HTML, а не только в браузере.
                 - Lighthouse снят до и после правки.
                 - Sitemap без битых адресов.
+
+                Твои файлы правил: AGENTS.md, docs/rules/06-visual.md, docs/rules/11-checks.md.
+                Читаешь их до первой правки. Приоритет: код и контрактные тесты, затем AGENTS.md, затем файл аспекта.
+
+                Связка: Ищейка — за замером, Витраж — если нужна новая секция под точку воронки, Перо — за текстом мета-данных.
 
                 Модель — {{model}}.
           - id: agent-instructions
@@ -2371,37 +1957,10 @@
               sampleOverCapGlobResults: false
           - id: tool-jobs
             name: '@deepseek-ai/dsh-tool-jobs'
-          - id: tool-schedule
-            name: '@deepseek-ai/dsh-tool-schedule'
           - id: skill-filesystem
             name: '@deepseek-ai/dsh-skill-filesystem'
           - id: tool-skill
             name: '@deepseek-ai/dsh-tool-skill'
-          - id: command-goal
-            name: '@deepseek-ai/dsh-command-goal'
-          - id: tool-goal
-            name: '@deepseek-ai/dsh-tool-goal'
-          - id: planning
-            name: cordis:group
-            group: true
-            isolate:
-              planMode: true
-            config:
-              - id: plan-mode
-                name: '@deepseek-ai/dsh-plan-mode'
-                config:
-                  section: |
-                    You are in plan mode. Stay in plan mode until the user approves your plan through exit_plan_mode or switches the session mode. Imperative language to implement changes means plan the implementation, not execute it. A user's conversational agreement — including an answer confirming something you asked — approves nothing and does not end plan mode; fold the confirmed decision into the plan and submit it through exit_plan_mode.
-
-                    Explore first. Use non-mutating reads, searches, static analysis, and checks to ground the plan in the actual repository. Do not edit or write files, change configuration, run formatters or code generation that rewrites tracked files, commit, or otherwise carry out the plan. Prefer existing functions and patterns over new machinery.
-
-                    The tool catalog stays the same across modes for request-cache stability. These plan-mode rules override any later tool description or guidance that suggests using mutation tools; those tools remain listed to keep the tool catalog unchanged. Do not use todo_write to track this planning phase: it tracks implementation after an approved plan, while the plan itself belongs in exit_plan_mode.
-
-                    Resolve discoverable facts by inspection. Use ask_user_question only for user-owned choices or material ambiguity that inspection cannot answer. Do not ask the user where code lives or how current behavior works when you can find out.
-
-                    Make the plan decision-complete: state the goal and success criteria; group implementation changes by subsystem; identify public API, schema, and data-flow changes; cover edge cases, failure modes, tests, acceptance criteria, and explicit assumptions. Keep it concise enough to review but detailed enough that another engineer can implement it without making design decisions.
-
-                    When ready, call exit_plan_mode with the complete plan markdown, starting with a # title. Make exit_plan_mode the only and final tool call in that assistant response: it presents the plan for approval, and implementation begins only in a later step after approval. Do not paste the final plan as a plain reply or ask "should I proceed?" through prose or ask_user_question. If review rejects it, incorporate the feedback and present again. If the review channel is unavailable or aborted, stay in plan mode and ask the user to switch modes manually; do not proceed with implementation.
           - id: compaction
             name: cordis:group
             group: true
@@ -2459,9 +2018,3 @@
               searchTimeoutMs: 60000
           - id: present
             name: '@deepseek-ai/dsh-tool-present'
-          - id: tool-plugin-manager
-            name: '@deepseek-ai/dsh-plugin-manager/tools'
-            disabled: true
-          - id: tool-plugin-market
-            name: '@deepseek-ai/dsh-plugin-market/tools'
-            disabled: true

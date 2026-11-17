@@ -19,6 +19,105 @@ const NAMES = {
   quality: 'Качество', trainer: 'Обучающий', verifier: 'Верификатор',
 }
 
+// Базовый набор есть у всех: персона, правила проекта, файлы, оболочка, todo,
+// навыки, делегирование и компакция. Остальное выдаётся по роли.
+const ALWAYS = new Set([
+  'persona',
+  'agent-instructions',
+  'time-context',
+  'tool-bash',
+  'tool-pwsh',
+  'tool-fs',
+  'tool-fs-search',
+  'tool-todo',
+  'tool-ask-user',
+  'skill-filesystem',
+  'tool-skill',
+  'delegation',
+  'compaction',
+])
+
+const CAPABILITY = {
+  web: ['tool-web'],
+  jobs: ['tool-jobs'],
+  present: ['present'],
+  schedule: ['tool-schedule'],
+  goal: ['command-goal', 'tool-goal'],
+  plan: ['planning'],
+}
+
+const CAPS = {
+  shef: ['jobs', 'present', 'schedule', 'goal', 'plan'],
+  quality: ['jobs', 'present', 'goal', 'plan'],
+  hr: ['present'],
+  trainer: ['web'],
+  verifier: ['web'],
+  brush: ['present', 'plan'],
+  pixel: ['jobs', 'present', 'plan'],
+  hound: ['jobs', 'present'],
+  cerber: ['web', 'jobs', 'present'],
+  паучок: ['web', 'jobs', 'present'],
+  krot: ['jobs'],
+  eho: ['jobs'],
+  kassir: ['web'],
+  mayak: ['jobs', 'schedule'],
+  arhivarius: ['present'],
+  vitrazh: ['present', 'plan'],
+  copywriter: ['present'],
+}
+
+const ASPECTS = {
+  1: '01-stack',
+  2: '02-structure',
+  3: '03-naming',
+  4: '04-code',
+  5: '05-spacing',
+  6: '06-visual',
+  7: '07-accessibility',
+  8: '08-security',
+  9: '09-copy',
+  10: '10-workflow',
+  11: '11-checks',
+}
+
+const RULES = {
+  shef: [10, 11],
+  quality: [10, 11],
+  hr: [10],
+  trainer: [1, 4],
+  verifier: [1, 8],
+  brush: [5, 6, 7],
+  pixel: [4, 5, 6, 7],
+  hound: [7, 11],
+  cerber: [8, 11],
+  паучок: [6, 11],
+  krot: [2, 8],
+  eho: [4, 8],
+  kassir: [8, 11],
+  mayak: [8, 11],
+  arhivarius: [9, 11],
+  vitrazh: [5, 6],
+  copywriter: [6, 9],
+}
+
+const PLUGIN_ID = /^ {10}- id: ([\w-]+)$/
+
+export function allowedPlugins(id) {
+  const allowed = new Set(ALWAYS)
+  for (const cap of CAPS[id] || []) {
+    const plugins = CAPABILITY[cap]
+    if (!plugins) throw new Error(`${id}: неизвестная возможность ${cap}`)
+    for (const plugin of plugins) allowed.add(plugin)
+  }
+  return allowed
+}
+
+function ruleFiles(id) {
+  const aspects = RULES[id]
+  if (!aspects) throw new Error(`${id}: нет набора правил`)
+  return ['AGENTS.md', ...aspects.map((n) => `docs/rules/${ASPECTS[n]}.md`)]
+}
+
 const clean = (text) => String(text).replace(/\{\{/g, '{ {').replace(/\s+/g, ' ').trim()
 
 const shortDescription = (text, limit = 130) => {
@@ -40,7 +139,7 @@ export function persona(id, role) {
     `Карточка роли: agents/bodies/${id}.md в рабочем каталоге carbon-core. Если файл есть — прочитай его до первой правки.`,
     '',
     'Жёсткие правила:',
-    '- Задача приходит тикетом: зона, paths, критерий приёмки. Нет paths — верни тикет, а не догадывайся.',
+    '- Границы задачи: зона, paths, критерий приёмки. Нет paths — верни задачу с вопросом, а не догадывайся.',
     '- Меняешь только paths. Замеченное вне границ — в отчёт, не в код.',
     '- Перед сдачей: npm run agents:scope. Чужой файл валит проверку.',
     '- Факты, цифры, пути и версии не выдумывай: нет данных — пометь и спроси.',
@@ -49,8 +148,28 @@ export function persona(id, role) {
     'Приёмка по рубрике:',
     rubric,
     '',
+    `Твои файлы правил: ${ruleFiles(id).join(', ')}.`,
+    'Читаешь их до первой правки. Приоритет: код и контрактные тесты, затем AGENTS.md, затем файл аспекта.',
+    '',
+    `Связка: ${clean(role.calls)}`,
+    '',
     'Модель — {{model}}.',
   ].join('\n')
+}
+
+function splitPlugins(row) {
+  const lines = row.split('\n')
+  const start = lines.findIndex((line) => line.trim() === 'plugins:')
+  if (start === -1) throw new Error('в базовом пресете нет plugins:')
+  const head = lines.slice(0, start + 1)
+  const blocks = []
+  for (const line of lines.slice(start + 1)) {
+    if (PLUGIN_ID.test(line)) blocks.push([line])
+    else if (blocks.length) blocks[blocks.length - 1].push(line)
+    else head.push(line)
+  }
+  if (!blocks.length) throw new Error('в базовом пресете нет плагинов')
+  return { head, blocks }
 }
 
 export function buildBlock(registry) {
@@ -60,9 +179,22 @@ export function buildBlock(registry) {
   const rowStart = base.slice(start).split('\n').findIndex((l) => l.trimStart().startsWith('- id: preset-standard'))
   const row = base.slice(start).split('\n').slice(rowStart).join('\n').replace(/\n+$/, '')
 
+  const { head, blocks } = splitPlugins(row)
+  const known = new Set(blocks.map((block) => block[0].match(PLUGIN_ID)[1]))
+
+  const rowFor = (id) => {
+    const allowed = allowedPlugins(id)
+    for (const plugin of allowed) {
+      if (!known.has(plugin)) throw new Error(`${id}: плагина ${plugin} нет в базовой композиции`)
+    }
+    const kept = blocks.filter((block) => allowed.has(block[0].match(PLUGIN_ID)[1]))
+    if (!kept.length) throw new Error(`${id}: не осталось плагинов`)
+    return [head.join('\n'), ...kept.map((block) => block.join('\n'))].join('\n').replace(/\n+$/, '')
+  }
+
   const rows = Object.keys(registry).map((id, index) => {
     const role = registry[id]
-    const out = row
+    const out = rowFor(id)
       .replace('    - id: preset-standard', `    - id: preset-${id}`)
       .replace('        id: standard\n        order: 1\n', [
         `        id: ${id}`,
@@ -98,13 +230,20 @@ function validate(patchText, expected) {
     .filter((e) => e.name === '@deepseek-ai/dsh-agent-preset')
   if (presets.length !== expected) throw new Error(`пресетов ${presets.length}, ожидалось ${expected}`)
   const plugins = (presets[0].config.plugins || []).length
+  const counts = new Set()
   for (const p of presets) {
-    const actual = (p.config.plugins || []).length
-    if (actual !== plugins) throw new Error(`${p.config.id}: плагинов ${actual} вместо ${plugins}`)
+    const ids = (p.config.plugins || []).map((x) => x.id)
+    for (const need of ['persona', 'tool-fs', 'tool-fs-search', 'tool-bash', 'delegation', 'compaction']) {
+      if (!ids.includes(need)) throw new Error(`${p.config.id}: нет плагина ${need}`)
+    }
+    if (new Set(ids).size !== ids.length) throw new Error(`${p.config.id}: повтор плагина`)
     const prefix = p.config.plugins.find((x) => x.id === 'persona')?.config?.prefix || ''
     if (prefix.length < 200) throw new Error(`${p.config.id}: короткая персона`)
+    if (!/docs\/rules\/\d\d-/.test(prefix)) throw new Error(`${p.config.id}: персона не ссылается на файлы правил`)
+    counts.add(ids.length)
   }
-  return { presets: presets.length, plugins }
+  if (counts.size < 3) throw new Error(`наборы плагинов не различаются: ${[...counts].join(', ')}`)
+  return { presets: presets.length, plugins, counts: `${Math.min(...counts)}–${Math.max(...counts)}` }
 }
 
 const args = process.argv.slice(2)
@@ -125,7 +264,7 @@ if (args.includes('--check')) {
     process.exit(1)
   }
   const stats = validate(current, count)
-  console.log(`профиль в порядке: пресетов ${stats.presets}, плагинов в каждом ${stats.plugins}`)
+  console.log(`профиль в порядке: пресетов ${stats.presets}, плагинов на роль ${stats.counts}`)
   process.exit(0)
 }
 
@@ -136,11 +275,11 @@ if (args.includes('--write')) {
   const current = fs.readFileSync(PROFILE, 'utf8').replace(/\r\n/g, '\n')
   const next = `${stripGenerated(current).trimEnd()}\n\n${block}`
   const stats = validate(next, count)
-  const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 16)
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
   const backup = `${PROFILE}.bak-${stamp}`
   fs.copyFileSync(PROFILE, backup)
   fs.writeFileSync(PROFILE, next, 'utf8')
-  console.log(`установлено в профиль: пресетов ${stats.presets}, плагинов ${stats.plugins}`)
+  console.log(`установлено в профиль: пресетов ${stats.presets}, плагинов на роль ${stats.counts}`)
   console.log(`бэкап: ${backup}`)
   console.log('Дальше: перезапустить DeepSeek Harness — пресеты читаются при старте.')
 }
