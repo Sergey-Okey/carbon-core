@@ -38,6 +38,7 @@
     "agents:cards:check": "node scripts/agents/rebuild-cards.mjs --check",
     "agents:ticket": "node scripts/agents/ticket.mjs",
     "agents:scope": "node scripts/agents/scope-check.mjs",
+    "agents:roster": "node scripts/agents/review-roster.mjs",
     "agents:dsh:presets": "node scripts/agents/dsh-presets.mjs",
     "agents:dsh:presets:write": "node scripts/agents/dsh-presets.mjs --write",
     "agents:dsh:presets:check": "node scripts/agents/dsh-presets.mjs --check",

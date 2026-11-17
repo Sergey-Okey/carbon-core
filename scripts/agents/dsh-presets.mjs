@@ -16,11 +16,9 @@ const NAMES = {
   shef: 'Шеф', brush: 'Кисть', pixel: 'Пиксель', hound: 'Ищейка', cerber: 'Цербер',
   паучок: 'Паучок', krot: 'Крот', eho: 'Эхо', kassir: 'Кассир', mayak: 'Маяк',
   arhivarius: 'Архивариус', vitrazh: 'Витраж', copywriter: 'Перо', hr: 'HR',
-  quality: 'Качество', trainer: 'Обучающий', verifier: 'Верификатор',
+  quality: 'Качество', trainer: 'Обучающий', verifier: 'Верификатор', revizor: 'Ревизор',
 }
 
-// Базовый набор есть у всех: персона, правила проекта, файлы, оболочка, todo,
-// навыки, делегирование и компакция. Остальное выдаётся по роли.
 const ALWAYS = new Set([
   'persona',
   'agent-instructions',
@@ -64,6 +62,7 @@ const CAPS = {
   arhivarius: ['present'],
   vitrazh: ['present', 'plan'],
   copywriter: ['present'],
+  revizor: ['jobs', 'present', 'plan'],
 }
 
 const ASPECTS = {
@@ -98,6 +97,7 @@ const RULES = {
   arhivarius: [9, 11],
   vitrazh: [5, 6],
   copywriter: [6, 9],
+  revizor: [10, 11],
 }
 
 const PLUGIN_ID = /^ {10}- id: ([\w-]+)$/
