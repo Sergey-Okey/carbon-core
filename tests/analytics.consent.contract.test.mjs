@@ -384,11 +384,12 @@ test('privacy policy names Yandex Metrika, consent-gated visits only', async () 
   assert.match(privacy, /cookies Метрики \(`_ym_\*`\)\s*удаляются/)
 })
 
-test('AGENTS.md keeps the analytics consent section anchored on our key', async () => {
-  const agents = await read('AGENTS.md')
+test('аспект безопасности держит согласие на аналитике привязанным к нашему ключу', async () => {
+  const entry = await read('AGENTS.md')
+  const rules = await read('docs/rules/08-security.md')
 
-  assert.match(agents, /^## Аналитика и согласие$/m)
-  assert.match(agents, /cof-analytics-consent/)
+  assert.match(entry, /docs\/rules\/08-security\.md/)
+  assert.match(rules, /cof-analytics-consent/)
 })
 
 

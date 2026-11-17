@@ -1,0 +1,44 @@
+# Аспект 08: безопасность и GDPR
+
+Безопасность — режим, а не раздел. Каждая правка в `server/`, `middleware/`, auth, платежах, общих досках идёт через OWASP Top 10:2025 и GDPR.
+
+## Ориентир: OWASP Top 10:2025
+
+| # | Категория | Что проверять |
+|---|---|---|
+| A01 | Broken Access Control | проверка владения на каждой мутации, CORS, IDOR, SSRF; на общих досках — контроль на каждую запись |
+| A02 | Security Misconfiguration | дефолтные аккаунты, verbose-ошибки, security headers, CSP, origin-guard, session-guard |
+| A03 | Software Supply Chain Failures | зависимости, lock-файлы, CI/CD, артефакты; новая зависимость — только с согласия владельца |
+| A04 | Cryptographic Failures | шифрование чувствительного, хранение паролей, TLS |
+| A05 | Injection | параметризованные SQL-запросы, XSS: `v-html` с пользовательским текстом запрещён |
+| A06 | Insecure Design | threat modeling, контроли по дизайну, а не по факту инцидента |
+| A07 | Authentication Failures | OAuth, пароли, сессии, `session_version` |
+| A08 | Data Integrity Failures | границы доверия, целостность данных и артефактов |
+| A09 | Logging & Alerting Failures | логи без алертов бесполезны; мониторинг `/api/health` |
+| A10 | Mishandling of Exceptional Conditions | fail-closed, необработанные ошибки, логические сбои |
+
+## Жёсткие правила
+
+- **IP клиента — только `server/utils/clientIp.ts`.** `getRequestIP(event, { xForwardedFor: true })` запрещён: значение подставляет клиент, вместе с ним обнуляются все лимиты.
+- **Лимиты.** Новый эндпоинт — `enforceRateLimit(event, scope, limit, windowMs)` из `server/utils/rateLimit.ts`. Дорогие операции (БД, LLM, почта) — отдельный scope. `RATE_LIMIT_REALTIME_PER_MIN` ниже ~2500 нельзя: доска опрашивается каждые 250–750 мс, курсор уходит каждые 32 мс.
+- **Размер тела.** API 1 МиБ, `/api/sync` и `/api/backup*` 8 МиБ. Меняешь — правь `client_max_body_size` в `deploy/nginx/cof-board.com.conf`.
+- **Origin.** Мутации `/api/**` проходят через `server/middleware/03-origin-guard.ts`. Без `Origin`/`Referer` пропускаются намеренно: так приходят платёжные колбэки.
+- **Сессии.** Отзыв через `session_version` в `cof_users`. Смена пароля и `POST /api/auth/logout-all` поднимают счётчик, `server/middleware/04-session-guard.ts` гасит старые куки.
+- **CSP.** В `nuxt.config.ts`, по умолчанию report-only; `NUXT_SECURITY_CSP_ENFORCE=1` включает блокировку. Wildcard запрещён — ловит контрактный тест.
+- **Секреты.** Только `.env`, он не коммитится. Секрет в диффе — остановка ([10-workflow.md](10-workflow.md)).
+- **Проверки на сервере.** Валидация и санитизация входа, проверка владения перед мутацией, ответ без внутренних деталей. Ответу клиента не доверяем.
+- **Turnstile** проверяется на сервере (`server/utils/turnstile.ts`), письма — через `server/utils/smtp.ts`.
+
+## GDPR
+
+Проект обрабатывает персональные данные. Regulation 2016/679 действует с 25.05.2018.
+
+- **Согласие** — явное affirmative action. Молчание, предзаполненный чекбокс, «продолжая пользоваться» — не согласие.
+- **Аналитика** — только после «Разрешить» в баннере (`components/base/AnalyticsConsent.vue`, ключ `cof-analytics-consent`). До согласия: скрипт не грузится, запросов к `mc.yandex.ru` нет, cookie не ставятся, `preconnect`/`dns-prefetch` на хост счётчика не добавляются.
+- **«Без cookie»** пишет `denied` и снимает `_ym_uid`, `_ym_d`, `_ym_isad`, `mdd` через `clearMetrikaCookies`. Удаление уже принятых Яндексом данных не обещаем: обещаем остановку сбора.
+- **Прозрачность.** `pages/privacy.vue` описывает счётчик, вебвизор, карту кликов. Меняешь поведение согласия — правишь политику и контрактный тест вместе.
+- **Права субъекта.** Доступ, исправление, удаление, переносимость. Фича затрагивает эти права — Цербер до правки.
+
+## Гейт
+
+Правка `server/`, `middleware/`, auth, платежей, общих досок, больше трёх файлов или пуш в `stable` — Цербер прогоняет `npm run test:security`, `npm run test:attack`, `npm run load:check` и выдаёт ЗЕЛЕНО / НЕ ЗЕЛЕНО / NOT-RUN. Нагрузка — только против `127.0.0.1:3005`.
