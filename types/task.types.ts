@@ -28,6 +28,7 @@ export interface Task {
   completedAt?: number
   targetDate?: string
   targetTime?: string
+  scheduleTimezone?: string
   lastCompletedAt?: number
   purchaseRewardId?: string
   xpReward?: number

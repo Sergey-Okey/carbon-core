@@ -192,19 +192,35 @@ test('шапка — фиксированное стекло: rest 22%, на с�
     'тёмная заливка на скролле — те же 85%: brightness остаётся страховкой от светлого кадра под шапкой')
 })
 
-test('мобильная панель прижата к шапке и держит только две кнопки входа', () => {
+test('мобильное меню — стеклянный лист на весь экран поверх шапки', () => {
   const panel = rule(onboarding, '.nav__panel', 'панель меню')
-  assert.match(panel, /position:\s*absolute/)
-  assert.match(panel, /inset-block-start:\s*100%/,
-    'панель начинается ровно на нижней кромке шапки — щели нет')
-  assert.match(panel, /border-block-start:\s*none/, 'верхняя граница не рисует зазор')
-  assert.match(panel, /border-start-start-radius:\s*0/)
-  assert.match(panel, /border-start-end-radius:\s*0/,
-    'верхние углы прямые: панель визуально продолжает шапку')
-  assert.match(panel, /background:\s*var\(--color-surface-1\)/,
-    'панель непрозрачная, чтобы подписи кнопок читались на любом фоне')
+  const glassAt = panel.indexOf('@include glass')
+  const fixedAt = panel.indexOf('position: fixed')
+  assert.ok(glassAt >= 0, 'размытие берётся из миксина glass, а не рисуется руками')
+  assert.ok(glassAt < fixedAt,
+    '@include glass выставляет position: relative: fixed объявляется после миксина')
+  assert.match(panel, /inset:\s*0/, 'лист закрывает экран целиком')
+  assert.match(panel, /z-index:\s*var\(--z-modal\)/,
+    'слой меню выше шапки: --z-modal (5000) против --z-sticky (3000) у .nav')
+  assert.match(panel, /background-color:\s*var\(--glass-surface-strong\)/,
+    'плотность стекла из токена: подписи кнопок читаются на любом кадре героя')
+  assert.doesNotMatch(panel, /inset-block-start:\s*100%/,
+    'меню больше не выпадает из-под шапки — оно поверх неё')
+
+  assert.match(template, /<Teleport to="body">[\s\S]*?id="landing-menu"/,
+    'лист живёт в body: backdrop-filter шапки делает её containing block для fixed')
 
   const panelMarkup = oneLine(divSubtree(template, 'id="landing-menu"', 'панель меню'))
+  assert.match(panelMarkup, /role="dialog"/)
+  assert.match(panelMarkup, /aria-modal="true"/)
+  assert.match(panelMarkup, /aria-label="Закрыть меню"/,
+    'бургер уходит под стекло — у листа своя кнопка закрытия')
+
+  const close = rule(onboarding, '.nav__panel-close', 'кнопка закрытия меню')
+  assert.match(close, /inline-size:\s*var\(--touch-target\)/)
+  assert.match(close, /block-size:\s*var\(--touch-target\)/,
+    'цель закрытия не меньше 44px')
+
   const buttons = [...panelMarkup.matchAll(
     /<AppButton variant="(\w+)" type="button" @click="(\w+)">([^<]+)<\/AppButton>/g
   )].map((m) => ({ variant: m[1], action: m[2], label: m[3].trim() }))

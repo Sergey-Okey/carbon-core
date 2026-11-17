@@ -52,13 +52,15 @@
         </div>
         <button
           v-if="descNeedsHint"
+          ref="descHintTriggerRef"
           type="button"
           class="task-desc__hint"
           aria-label="Показать полное описание"
           @mouseenter="showDescHint"
-          @mouseleave="hideDescHint"
+          @mouseleave="scheduleDescHintHide"
           @focus="showDescHint"
-          @blur="hideDescHint"
+          @blur="scheduleDescHintHide"
+          @keydown.esc="hideDescHint"
         >
           <HelpCircle :size="13" aria-hidden="true" />
         </button>
@@ -67,10 +69,12 @@
       <Teleport to="body">
         <div
           v-if="descHintOpen"
+          ref="descHintPanelRef"
           class="task-desc__hint-panel"
           :style="descHintStyle"
           role="tooltip"
-          @mouseleave="hideDescHint"
+          @pointerenter="cancelDescHintHide"
+          @pointerleave="scheduleDescHintHide"
         >
           <AppNoteContent :source="task.description" />
         </div>
@@ -205,7 +209,47 @@
             </button>
           </template>
           <template v-else>
+            <div
+              v-if="task.type === 'HABIT'"
+              ref="habitAnchorEl"
+              class="habit-complete"
+              @click.stop
+            >
+              <button
+                type="button"
+                class="complete-btn"
+                :class="{ done: isHabitDoneToday }"
+                :disabled="disableToggle"
+                :aria-label="completeButtonTitle"
+                aria-haspopup="dialog"
+                :aria-expanded="habitDateOpen"
+                @click.stop="toggleHabitDate"
+              >
+                <CheckCircle v-if="isHabitDoneToday" :size="18" />
+                <CalendarPlus v-else :size="18" />
+              </button>
+              <Teleport to="body">
+                <div
+                  v-if="habitDateOpen"
+                  ref="habitPanelEl"
+                  class="habit-date-popover"
+                  role="dialog"
+                  aria-label="Дата выполнения привычки"
+                  :style="habitPanelStyle"
+                >
+                  <p class="habit-date-popover__title">Когда выполнено?</p>
+                  <AppDatePicker
+                    v-model="habitDateValue"
+                    :max-date="dayKey"
+                    label="Дата выполнения"
+                    auto-open
+                    @update:model-value="handleHabitDate"
+                  />
+                </div>
+              </Teleport>
+            </div>
             <button
+              v-else
               type="button"
               class="complete-btn"
               :class="{ done: isCompleted }"
@@ -241,15 +285,15 @@
 
 <script setup lang="ts">
 import type { Task, TaskType } from '~/types/task.types'
-import { CheckCircle, Check, Circle, Trash2, Edit, Calendar, ChevronLeft, ChevronRight, RotateCcw, Archive, Flame, HelpCircle } from 'lucide-vue-next'
+import { CheckCircle, Check, Circle, Trash2, Edit, Calendar, CalendarPlus, ChevronLeft, ChevronRight, RotateCcw, Archive, Flame, HelpCircle } from 'lucide-vue-next'
 import { canArchiveTask, HORIZON_OPTIONS, isArchivedTask } from '~/utils/taskArchive'
 import { noteIsEmpty } from '~/utils/noteMarkup'
-import { computeHabitStat } from '~/utils/habitStats'
+import { computeHabitStat, habitDayCounts } from '~/utils/habitStats'
 import { getLocalDateKey } from '~/utils/analyticsMath'
 
 const props = defineProps<{ task: Task; disableToggle?: boolean; compact?: boolean; restoreMode?: 'completed' | 'deleted' | 'archived' }>()
 const emit = defineEmits<{
-  (e: 'toggle', id: string): void
+  (e: 'toggle', id: string, completionDate?: Date): void
   (e: 'delete', id: string): void
   (e: 'edit', task: Task): void
   (e: 'restore', id: string): void
@@ -260,7 +304,7 @@ const emit = defineEmits<{
 const tagsStore = useTagsStore()
 const branchesStore = useBranchesStore()
 const tasksStore = useTasksStore()
-const { success, info } = useNotification()
+const { success, warning, info } = useNotification()
 const { confirm } = useConfirm()
 
 const isDragging = ref(false)
@@ -317,6 +361,13 @@ const descShellRef = ref<HTMLElement | null>(null)
 
 const descHintOpen = ref(false)
 const descHintStyle = ref<Record<string, string>>({})
+const descHintTriggerRef = ref<HTMLElement | null>(null)
+const descHintPanelRef = ref<HTMLElement | null>(null)
+
+const DESC_HINT_HIDE_DELAY = 120
+const DESC_HINT_GAP = 6
+const DESC_HINT_MARGIN = 8
+let descHintHideTimer: ReturnType<typeof setTimeout> | null = null
 
 const descNeedsHint = computed(() => {
   if (!hasDescription.value) return false
@@ -324,21 +375,71 @@ const descNeedsHint = computed(() => {
   return descOverflow.value || text.length > 28 || text.includes('\n')
 })
 
-function showDescHint(event: Event) {
-  const el = event.currentTarget as HTMLElement | null
-  if (!el) return
-  const rect = el.getBoundingClientRect()
-  const width = Math.min(300, window.innerWidth - 16)
-  const left = Math.min(Math.max(8, rect.left), window.innerWidth - width - 8)
-  descHintStyle.value = {
-    top: `${Math.round(rect.top)}px`,
-    left: `${Math.round(left)}px`,
-    width: `${width}px`,
+function cancelDescHintHide() {
+  if (!descHintHideTimer) return
+  clearTimeout(descHintHideTimer)
+  descHintHideTimer = null
+}
+
+function scheduleDescHintHide() {
+  cancelDescHintHide()
+  descHintHideTimer = setTimeout(() => {
+    descHintHideTimer = null
+    descHintOpen.value = false
+  }, DESC_HINT_HIDE_DELAY)
+}
+
+function positionDescHint() {
+  const trigger = descHintTriggerRef.value
+  const panel = descHintPanelRef.value
+  if (!trigger || !panel) return
+
+  const triggerRect = trigger.getBoundingClientRect()
+  const panelRect = panel.getBoundingClientRect()
+  const maxLeft = window.innerWidth - panelRect.width - DESC_HINT_MARGIN
+
+  const left = Math.min(
+    Math.max(DESC_HINT_MARGIN, triggerRect.right - panelRect.width),
+    Math.max(DESC_HINT_MARGIN, maxLeft)
+  )
+
+  let top = triggerRect.bottom + DESC_HINT_GAP
+  if (top + panelRect.height > window.innerHeight - DESC_HINT_MARGIN) {
+    const above = triggerRect.top - DESC_HINT_GAP - panelRect.height
+    top = above >= DESC_HINT_MARGIN
+      ? above
+      : Math.max(DESC_HINT_MARGIN, window.innerHeight - panelRect.height - DESC_HINT_MARGIN)
   }
-  descHintOpen.value = true
+
+  descHintStyle.value = {
+    top: `${Math.round(top)}px`,
+    left: `${Math.round(left)}px`,
+  }
+}
+
+function showDescHint() {
+  cancelDescHintHide()
+  const trigger = descHintTriggerRef.value
+  if (!trigger) return
+
+  if (!descHintOpen.value) {
+    const rect = trigger.getBoundingClientRect()
+    descHintStyle.value = {
+      top: `${Math.round(rect.bottom + DESC_HINT_GAP)}px`,
+      left: `${Math.round(rect.left)}px`,
+    }
+    descHintOpen.value = true
+  }
+
+  nextTick(positionDescHint)
+}
+
+function handleDescHintViewportChange() {
+  if (descHintOpen.value) positionDescHint()
 }
 
 function hideDescHint() {
+  cancelDescHintHide()
   descHintOpen.value = false
 }
 
@@ -379,11 +480,20 @@ onMounted(() => {
   })
   window.addEventListener('resize', updateTagShadows)
   window.addEventListener('resize', measureDescOverflow)
+  window.addEventListener('resize', handleDescHintViewportChange)
+  window.addEventListener('scroll', handleDescHintViewportChange, true)
+  document.addEventListener('mousedown', handleHabitOutside)
+  document.addEventListener('keydown', handleHabitEsc)
 })
 
 onUnmounted(() => {
   window.removeEventListener('resize', updateTagShadows)
   window.removeEventListener('resize', measureDescOverflow)
+  window.removeEventListener('resize', handleDescHintViewportChange)
+  window.removeEventListener('scroll', handleDescHintViewportChange, true)
+  document.removeEventListener('mousedown', handleHabitOutside)
+  document.removeEventListener('keydown', handleHabitEsc)
+  cancelDescHintHide()
 })
 
 const typeLabel = computed(() => {
@@ -480,8 +590,10 @@ const isOverdue = computed(() => {
 })
 
 const completeButtonTitle = computed(() => {
-  if (props.task.type === 'HABIT' && isHabitDoneToday.value) {
-    return 'Сегодня уже выполнена'
+  if (props.task.type === 'HABIT') {
+    return isHabitDoneToday.value
+      ? 'Сегодня уже выполнена, можно отметить другую дату'
+      : 'Отметить выполнение'
   }
   return 'Выполнить'
 })
@@ -491,22 +603,106 @@ const restoreButtonTitle = computed(() => {
   return 'Вернуть в активные'
 })
 
-function handleToggle() {
-  if (
-    props.disableToggle ||
-    archived.value ||
-    (props.task.type === 'HABIT' && isHabitDoneToday.value) ||
-    (props.task.type !== 'HABIT' && isCompleted.value)
-  ) {
+const habitDateOpen = ref(false)
+const habitDateValue = ref('')
+const habitPanelStyle = ref<Record<string, string>>({})
+const habitAnchorEl = ref<HTMLElement | null>(null)
+const habitPanelEl = ref<HTMLElement | null>(null)
+
+function updateHabitPanelPosition() {
+  const anchor = habitAnchorEl.value
+  if (!anchor) return
+
+  const gap = 8
+  const viewportPadding = 12
+  const rect = anchor.getBoundingClientRect()
+  const width = Math.min(300, window.innerWidth - viewportPadding * 2)
+  const height = habitPanelEl.value?.offsetHeight || 116
+  const below = rect.bottom + gap
+  const top = below + height > window.innerHeight - viewportPadding
+    ? Math.max(viewportPadding, rect.top - gap - height)
+    : below
+  const left = Math.min(
+    Math.max(viewportPadding, rect.right - width),
+    window.innerWidth - width - viewportPadding
+  )
+
+  habitPanelStyle.value = {
+    top: `${Math.round(top)}px`,
+    left: `${Math.round(left)}px`,
+    width: `${width}px`,
+  }
+}
+
+function openHabitDate() {
+  if (props.disableToggle || archived.value) return
+  habitDateValue.value = dayKey.value
+  updateHabitPanelPosition()
+  habitDateOpen.value = true
+  nextTick(() => {
+    updateHabitPanelPosition()
+    habitPanelEl.value?.querySelector<HTMLElement>('.date-trigger')?.focus()
+  })
+}
+
+function toggleHabitDate() {
+  if (habitDateOpen.value) {
+    closeHabitDate()
+    return
+  }
+  openHabitDate()
+}
+
+function closeHabitDate() {
+  const focusInside = !!habitPanelEl.value?.contains(document.activeElement)
+  habitDateOpen.value = false
+  if (focusInside) habitAnchorEl.value?.querySelector<HTMLElement>('.complete-btn')?.focus()
+}
+
+function formatHabitDate(value: string) {
+  return new Date(`${value}T00:00:00`).toLocaleDateString('ru', { day: 'numeric', month: 'short' })
+}
+
+function handleHabitDate(value: string) {
+  closeHabitDate()
+  if (!value) return
+
+  if (habitDayCounts(tasksStore.completionLog, props.task.id).has(value)) {
+    warning('На эту дату привычка уже отмечена')
     return
   }
 
+  const completionDate = new Date(`${value}T12:00:00`)
   success(
-    props.task.type === 'HABIT'
+    value === dayKey.value
       ? `Привычка «${props.task.title}» выполнена`
-      : `Задача «${props.task.title}» выполнена`
+      : `Привычка «${props.task.title}» отмечена за ${formatHabitDate(value)}`
   )
+  emit('toggle', props.task.id, completionDate)
+}
 
+function isInsideDatePickerPopover(target: HTMLElement) {
+  return !!target.closest?.('.date-popover')
+}
+
+function handleHabitOutside(event: MouseEvent) {
+  if (!habitDateOpen.value) return
+  const target = event.target as HTMLElement | null
+  if (!target) return
+  if (habitAnchorEl.value?.contains(target) || habitPanelEl.value?.contains(target)) return
+  if (isInsideDatePickerPopover(target)) return
+  closeHabitDate()
+}
+
+function handleHabitEsc(event: KeyboardEvent) {
+  if (event.key !== 'Escape' || !habitDateOpen.value) return
+  closeHabitDate()
+}
+
+function handleToggle() {
+  if (props.disableToggle || archived.value || isCompleted.value) return
+
+  success(`Задача «${props.task.title}» выполнена`)
   emit('toggle', props.task.id)
 }
 
@@ -762,6 +958,7 @@ h4 {
 .task-desc__hint-panel {
   position: fixed;
   z-index: var(--z-dropdown);
+  inline-size: min(300px, calc(100vw - var(--space-4)));
   max-block-size: 40dvh;
   overflow: auto;
   padding: var(--space-3);
@@ -772,6 +969,29 @@ h4 {
   color: var(--color-text-primary);
   font-size: var(--text-sm);
   line-height: var(--leading-normal);
+}
+
+.habit-complete {
+  display: inline-flex;
+}
+
+.habit-date-popover {
+  position: fixed;
+  z-index: var(--z-dropdown);
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: var(--ui-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-2);
+  box-shadow: var(--shadow-lg);
+}
+
+.habit-date-popover__title {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
 }
 
 .task-desc__toggle {

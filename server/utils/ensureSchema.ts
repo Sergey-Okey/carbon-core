@@ -197,6 +197,89 @@ export async function ensureAllSchemas() {
     `
 
     await sql`
+      CREATE TABLE IF NOT EXISTS cof_notification_preferences (
+        user_id TEXT PRIMARY KEY,
+        enabled BOOLEAN NOT NULL DEFAULT TRUE,
+        revision BIGINT NOT NULL DEFAULT 1 CHECK (revision BETWEEN 1 AND 9007199254740991),
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `
+    await sql`
+      CREATE TABLE IF NOT EXISTS cof_reminder_subscriptions (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        scope TEXT NOT NULL CHECK (scope IN ('personal', 'shared')),
+        board_id TEXT NOT NULL DEFAULT '',
+        task_id TEXT NOT NULL,
+        enabled BOOLEAN NOT NULL DEFAULT FALSE,
+        revision BIGINT NOT NULL DEFAULT 1 CHECK (revision BETWEEN 1 AND 9007199254740991),
+        schedule_fingerprint TEXT,
+        schedule_revision BIGINT NOT NULL DEFAULT 0 CHECK (schedule_revision BETWEEN 0 AND 9007199254740991),
+        membership_joined_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        CHECK ((scope = 'personal' AND board_id = '' AND membership_joined_at IS NULL)
+          OR (scope = 'shared' AND board_id <> '')),
+        CHECK (NOT enabled OR (schedule_fingerprint IS NOT NULL AND schedule_revision > 0)),
+        UNIQUE (user_id, scope, board_id, task_id),
+        UNIQUE (id, user_id, scope, board_id, task_id)
+      )
+    `
+    await sql`
+      CREATE INDEX IF NOT EXISTS cof_reminder_subscriptions_enabled_idx
+      ON cof_reminder_subscriptions (user_id, id) WHERE enabled
+    `
+    await sql`
+      CREATE INDEX IF NOT EXISTS cof_reminder_subscriptions_board_idx
+      ON cof_reminder_subscriptions (board_id, task_id) WHERE scope = 'shared'
+    `
+    await sql`
+      CREATE TABLE IF NOT EXISTS cof_reminder_events (
+        id TEXT PRIMARY KEY,
+        subscription_id TEXT NOT NULL,
+        user_id TEXT NOT NULL,
+        scope TEXT NOT NULL CHECK (scope IN ('personal', 'shared')),
+        board_id TEXT NOT NULL DEFAULT '',
+        task_id TEXT NOT NULL,
+        occurrence_date DATE NOT NULL,
+        stage TEXT NOT NULL CHECK (stage IN ('before', 'due')),
+        fire_at TIMESTAMPTZ NOT NULL,
+        schedule_fingerprint TEXT NOT NULL,
+        schedule_revision BIGINT NOT NULL CHECK (schedule_revision BETWEEN 1 AND 9007199254740991),
+        subscription_revision BIGINT NOT NULL CHECK (subscription_revision BETWEEN 1 AND 9007199254740991),
+        preference_revision BIGINT NOT NULL CHECK (preference_revision BETWEEN 1 AND 9007199254740991),
+        status TEXT NOT NULL DEFAULT 'pending'
+          CHECK (status IN ('pending', 'leased', 'retry', 'delivered', 'cancelled', 'expired', 'failed')),
+        attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+        next_retry_at TIMESTAMPTZ,
+        lease_until TIMESTAMPTZ,
+        lease_token TEXT,
+        delivered_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        CHECK ((scope = 'personal' AND board_id = '') OR (scope = 'shared' AND board_id <> '')),
+        CHECK ((status = 'delivered') = (delivered_at IS NOT NULL)),
+        CHECK (status <> 'leased' OR (lease_until IS NOT NULL AND lease_token IS NOT NULL)),
+        FOREIGN KEY (subscription_id, user_id, scope, board_id, task_id)
+          REFERENCES cof_reminder_subscriptions (id, user_id, scope, board_id, task_id) ON DELETE CASCADE,
+        UNIQUE (user_id, scope, board_id, task_id, occurrence_date, stage)
+      )
+    `
+    await sql`
+      CREATE INDEX IF NOT EXISTS cof_reminder_events_due_idx
+      ON cof_reminder_events (fire_at, next_retry_at) WHERE status IN ('pending', 'retry')
+    `
+    await sql`
+      CREATE INDEX IF NOT EXISTS cof_reminder_events_lease_idx
+      ON cof_reminder_events (lease_until) WHERE status = 'leased'
+    `
+    await sql`
+      CREATE INDEX IF NOT EXISTS cof_reminder_events_subscription_idx
+      ON cof_reminder_events (subscription_id, occurrence_date)
+    `
+
+    await sql`
       CREATE TABLE IF NOT EXISTS cof_reminders (
         id TEXT PRIMARY KEY,
         user_id TEXT NOT NULL,

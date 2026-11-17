@@ -83,9 +83,12 @@ test('deleting a milestone keeps the parent branch and deleting a branch keeps i
 test('habits can be completed only once per day', async () => {
   const store = await read('stores/tasks.store.ts')
   const card = await read('components/task/TaskCard.vue')
-  assert.match(store, /alreadyDoneToday/)
+  assert.match(store, /function hasCompletionOnDate\(taskId: string, dateKey: string\)/, 'дубликат привычки больше не ищется по дню в журнале выполнений')
+  assert.match(store, /function completeTask\(id: string, completionDate\?: Date\)/, 'completeTask не принимает дату выполнения')
+  assert.match(store, /if \(!task\.lastCompletedAt \|\| at >= task\.lastCompletedAt\)/, 'бэкдейт сбрасывает более свежую отметку привычки')
   assert.match(card, /Сегодня уже выполнена/)
   assert.match(card, /task\.type === 'HABIT' && isHabitDoneToday/)
+  assert.match(card, /:max-date="dayKey"/, 'календарь привычки не ограничен сегодняшним днём')
 })
 
 test('pomodoro keeps custom durations and a horizon task', async () => {

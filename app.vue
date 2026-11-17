@@ -1,7 +1,7 @@
 <template>
-  <AppLaunchScreen />
+  <AppLaunchScreen :ready="launchReady" :error="mobileStartupRequired && startupFailed" @retry="retryStartup" />
   <PageLoadingOverlay />
-  <NuxtLayout v-if="!fatalError">
+  <NuxtLayout v-if="!fatalError && (!mobileStartupRequired || workspaceReady)">
     <NuxtPage />
     <ConfirmDialog />
   </NuxtLayout>
@@ -27,6 +27,23 @@ import {
 } from "~/utils/registrationWelcome";
 
 const fatalError = useError()
+const route = useRoute()
+const initialPath = import.meta.client
+  ? window.location.pathname + window.location.search + window.location.hash
+  : ''
+const initialMobileRoot = import.meta.client && window.innerWidth < 768 && window.location.pathname === '/'
+const mobileStartupRequired = computed(() => initialMobileRoot && route.path === '/')
+const workspaceReady = ref(false)
+const mobilePageReady = useState('mobile-launch-page-ready', () => false)
+const startupFailed = ref(false)
+const launchReady = computed(() =>
+  !mobileStartupRequired.value || Boolean(fatalError.value) || (workspaceReady.value && mobilePageReady.value)
+)
+
+function retryStartup() {
+  // Reload also retries auth and lazy chunks without duplicating startup subscriptions.
+  window.location.reload()
+}
 
 useHead({
   meta: [
@@ -186,7 +203,7 @@ function applyCloudWorkspace(data: SyncResponse) {
     persistWorkspaceStores();
     browserLog.info("sync", "Ignored demo payload on a real account");
   }
-  if (data.ui) uiStore.$patch(data.ui);
+  if (data.ui) uiStore.restoreState(data.ui);
   if (data.settings) {
     settingsStore.$patch(data.settings);
     settingsStore.applyRuntimeSettings();
@@ -346,26 +363,22 @@ function notifyWorkspaceCollapse(
   }
 }
 
-onMounted(async () => {
+onMounted(() => {
+  void initializeApplication().catch((error: unknown) => {
+    startupFailed.value = true;
+    browserLog.warn("app", "Application startup failed", { error: String(error) });
+  });
+});
+
+async function initializeApplication() {
   await settingsStore.ready;
   await authStore.init();
   useNotificationsStore().startReminderTicker();
-
-  const standalone =
-    window.matchMedia('(display-mode: standalone)').matches ||
-    (navigator as unknown as { standalone?: boolean }).standalone === true;
-  if (standalone && window.innerWidth < 768) {
-    uiStore.setActiveNav('board');
-    uiStore.setMobileMenuHidden(false);
-  }
   browserLog.info("app", "Application started", {
     route: window.location.pathname,
     accessMode: accessStore.mode,
   });
 
-  syncStatus.setRetry(() => void pushToCloud());
-  window.addEventListener("online", handleOnline);
-  window.addEventListener("offline", handleOffline);
   if (!navigator.onLine) syncStatus.setState("offline");
 
   const workspaceReset =
@@ -408,6 +421,7 @@ onMounted(async () => {
         const data = await backendFetch<SyncResponse>(syncEndpoint, {
           query: { userId: syncUserId.value },
           ...getBackendFetchOptions(),
+          ...(mobileStartupRequired.value ? { timeout: 15_000, retry: 0 } : {}),
         });
         applyCloudWorkspace(data);
         rememberCloudBaseline();
@@ -420,9 +434,10 @@ onMounted(async () => {
           browserLog.warn("sync", "Initial sync loaded but cloud save failed");
         }
       }
-    } catch {
+    } catch (error) {
       stripDemoWorkspaceIfPresent();
       syncStatus.setState(navigator.onLine ? "error" : "offline");
+      if (mobileStartupRequired.value) throw error;
       browserLog.warn("sync", "Cloud sync unavailable, using local data");
     }
   }
@@ -431,6 +446,11 @@ onMounted(async () => {
   pruneExpiredTaskRecords();
   tagsStore.normalizeTags(tasksStore.tasks);
   tasksStore.reconcileCompletionStats();
+  uiStore.resolveInitialNavigation(initialPath, route.fullPath, initialMobileRoot && window.innerWidth < 768);
+  workspaceReady.value = true;
+  syncStatus.setRetry(() => void pushToCloud());
+  window.addEventListener("online", handleOnline);
+  window.addEventListener("offline", handleOffline);
   scheduleNextReset();
   window.addEventListener("pagehide", autoBackupOnPageHide);
   let lastObservedAccentColor = settingsStore.accentColor;
@@ -471,7 +491,7 @@ onMounted(async () => {
       else sharedSync.stop();
     },
   );
-});
+}
 
 function showWelcomeRegistrationIfNeeded() {
   if (!import.meta.client) return
@@ -603,6 +623,7 @@ async function pushToCloud(
     const result = await backendFetch<SyncPushResult>(syncEndpoint, {
       method: "POST",
       ...getBackendFetchOptions(),
+      ...(mobileStartupRequired.value && !workspaceReady.value ? { timeout: 15_000, retry: 0 } : {}),
       body: {
         userId: syncUserId.value,
         ...workspace,

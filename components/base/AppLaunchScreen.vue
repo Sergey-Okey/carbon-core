@@ -5,9 +5,16 @@
       class="launch-screen"
       role="status"
       aria-live="polite"
-      aria-label="Загрузка"
+      :aria-label="hasError ? 'Ошибка загрузки' : 'Загрузка'"
     >
+      <div v-if="hasError" class="launch-screen__recovery">
+        <p>Не удалось загрузить приложение. Проверьте соединение и повторите.</p>
+        <button ref="retryButton" type="button" class="launch-screen__retry" @click="emit('retry')">
+          Повторить загрузку
+        </button>
+      </div>
       <DotSphereLoader
+        v-else
         mode="boot"
         :size="188"
         :rings="24"
@@ -26,11 +33,22 @@ import {
   BOOT_ORDERED_END,
 } from '~/utils/dotSphereLoader'
 
+const props = withDefaults(defineProps<{ ready?: boolean; error?: boolean }>(), {
+  ready: true,
+  error: false,
+})
+const emit = defineEmits<{ retry: [] }>()
 const visible = ref(true)
+const animationReady = ref(false)
+const timedOut = ref(false)
+const hasError = computed(() => props.error || timedOut.value)
+const retryButton = ref<HTMLButtonElement | null>(null)
 const fallbackMs = Math.round(BOOT_CYCLE_SEC * BOOT_ORDERED_END * 1000) + 200
 let fallbackTimer = 0
+let readinessTimer = 0
 
 function finishLaunch() {
+  if (!visible.value || !props.ready || hasError.value || !animationReady.value) return
   visible.value = false
   if (!import.meta.client) return
   document.documentElement.classList.add('launch-ready')
@@ -43,19 +61,35 @@ function onOrdered() {
     window.clearTimeout(fallbackTimer)
     fallbackTimer = 0
   }
+  animationReady.value = true
   finishLaunch()
 }
 
+watch(() => props.ready, (ready) => {
+  if (!ready) return
+  window.clearTimeout(readinessTimer)
+  timedOut.value = false
+  finishLaunch()
+}, { flush: 'post' })
+
+watch(hasError, async (error) => {
+  if (!error) return
+  await nextTick()
+  retryButton.value?.focus({ preventScroll: true })
+}, { flush: 'post' })
+
 onMounted(() => {
-  
-  fallbackTimer = window.setTimeout(() => {
-    fallbackTimer = 0
-    finishLaunch()
-  }, Math.min(fallbackMs, 2800))
+  fallbackTimer = window.setTimeout(onOrdered, Math.min(fallbackMs, 2800))
+  if (!props.ready) {
+    // A stalled restore or lazy chunk must offer recovery, never reveal stale content.
+    readinessTimer = window.setTimeout(() => { timedOut.value = true }, 30_000)
+  }
+  if (hasError.value) retryButton.value?.focus({ preventScroll: true })
 })
 
 onUnmounted(() => {
   if (fallbackTimer) window.clearTimeout(fallbackTimer)
+  if (readinessTimer) window.clearTimeout(readinessTimer)
 })
 </script>
 
@@ -67,6 +101,31 @@ onUnmounted(() => {
   display: grid;
   place-items: center;
   background: var(--color-bg);
+}
+
+.launch-screen__recovery {
+  display: grid;
+  justify-items: center;
+  gap: var(--panel-gap);
+  max-inline-size: 32rem;
+  padding: var(--panel-padding);
+  color: var(--color-text-primary);
+  text-align: center;
+}
+
+.launch-screen__retry {
+  min-block-size: var(--touch-target);
+  padding: var(--space-2) var(--space-4);
+  border: var(--ui-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-2);
+  color: var(--color-text-primary);
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: var(--space-1);
+  }
 }
 
 .launch-leave-active {
@@ -85,7 +144,7 @@ onUnmounted(() => {
 
 @media (prefers-reduced-motion: reduce) {
   .launch-leave-active {
-    transition-duration: 160ms;
+    transition-duration: var(--duration-fast);
   }
 }
 </style>

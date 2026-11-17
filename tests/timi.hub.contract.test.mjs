@@ -17,8 +17,9 @@ const hubFiles = [
 test('timi hub is wired into pages/index.vue mobile branch only', async () => {
   const index = await read('pages/index.vue')
 
-  assert.match(index, /<LazyTimiHub v-if="isMobileViewport" \/>/)
+  assert.match(index, /<LazyTimiHub v-if="isMobileViewport" @ready="markMobilePageReady" \/>/)
   assert.match(index, /<LazyBranchFlow v-else \/>/)
+  assert.match(index, /ref\(import\.meta\.client && window\.innerWidth < 768\)/)
   assert.match(index, /window\.innerWidth < 768/)
   assert.match(index, /addEventListener\('resize', checkViewport\)/)
   assert.match(index, /removeEventListener\('resize', checkViewport\)/)
@@ -29,6 +30,28 @@ test('timi hub is wired into pages/index.vue mobile branch only', async () => {
     const source = await read(`pages/${page}`)
     assert.doesNotMatch(source, /TimiHub/, `TimiHub замечен в pages/${page}`)
   }
+})
+
+test('cold mobile root waits for restoration and a mounted page before revealing navigation', async () => {
+  const app = await read('app.vue')
+  const launch = await read('components/base/AppLaunchScreen.vue')
+  const index = await read('pages/index.vue')
+  assert.match(app, /initialMobileRoot && route\.path === '\/'/)
+  assert.match(app, /window\.location\.pathname \+ window\.location\.search \+ window\.location\.hash/)
+  assert.match(app, /v-if="!fatalError && \(!mobileStartupRequired \|\| workspaceReady\)"/)
+  assert.match(app, /workspaceReady\.value && mobilePageReady\.value/)
+  assert.ok(app.indexOf('applyCloudWorkspace(data);') < app.indexOf('uiStore.resolveInitialNavigation('))
+  assert.ok(app.indexOf('uiStore.resolveInitialNavigation(') < app.indexOf('workspaceReady.value = true'))
+  assert.match(app, /if \(mobileStartupRequired\.value\) throw error/)
+  assert.match(app, /function retryStartup\(\)[\s\S]*?window\.location\.reload\(\)/)
+  assert.match(launch, /!props\.ready \|\| hasError\.value \|\| !animationReady\.value/)
+  assert.match(launch, /@click="emit\('retry'\)"/)
+  assert.match(index, /@ready="markMobilePageReady"/)
+  assert.match(index, /!isMobileViewport\.value \|\| uiStore\.activeNav !== 'board'/)
+  assert.match(hub, /defineEmits<\{ ready: \[\] \}>\(\)/)
+  assert.match(hub, /onMounted\(\(\) => \{\s*emit\('ready'\)/)
+  assert.match(index, /uiStore\.pendingNavTarget,[\s\S]*?openTaskEditor\(task\)[\s\S]*?immediate: true/)
+  assert.doesNotMatch(app, /if \(standalone/)
 })
 
 test('agent card follows the owner reference: 44px token, 40dvh, edge to edge', async () => {
@@ -294,8 +317,11 @@ test('menu hides while the dialog runs, swipe on the card brings it back', async
 
   assert.match(store, /const mobileMenuHidden = ref\(false\)/)
   assert.match(store, /function setMobileMenuHidden\(value: boolean\)/)
-  assert.match(store, /omit: \['showAiAgent', 'mobileMenuHidden'\]/)
+  assert.match(store, /omit: TRANSIENT_UI_KEYS/)
+  assert.match(store, /TRANSIENT_UI_KEYS = \['showAiAgent', 'mobileMenuHidden', 'pendingNavTarget', 'sidebarHovered'\]/)
 
+  assert.match(hub, /watch\(status,[\s\S]*nextStatus === 'typing'/)
+  assert.doesNotMatch(hub, /len > 0 && prevLen === 0/)
   assert.match(hub, /setMobileMenuHidden\(true\)/)
   assert.match(hub, /setMobileMenuHidden\(false\)/)
 

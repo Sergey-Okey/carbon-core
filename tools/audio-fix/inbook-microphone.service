@@ -1,0 +1,18 @@
+[Unit]
+Description=Restore Infinix INBOOK internal microphone routing
+Requires=pipewire-pulse.service wireplumber.service
+After=pipewire-pulse.service wireplumber.service
+BindsTo=pipewire-pulse.service
+PartOf=pipewire-pulse.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStartPre=/usr/bin/amixer -q -c sofessx8336 sset "Internal Mic" on
+ExecStart=/usr/bin/pactl load-module module-remap-source master=alsa_input.pci-0000_00_1f.3-platform-sof-essx8336.stereo-fallback source_name=inbook_internal_mic "source_properties=node.description='Built-in Microphone' device.description='Built-in Microphone'"
+ExecStartPost=/usr/bin/sleep 1
+ExecStartPost=/usr/bin/pactl set-default-source inbook_internal_mic
+ExecStartPost=/usr/bin/pactl set-source-mute inbook_internal_mic 0
+
+[Install]
+WantedBy=pipewire-pulse.service

@@ -1,4 +1,5 @@
 import type { Edge } from '@vue-flow/core'
+import { persistentUIState } from '~/stores/ui.store'
 import {
   ACCESS_DATA_KEYS,
   accessAwareStorage,
@@ -63,7 +64,9 @@ function readStoredValue(key: StorageKey): unknown {
   const raw = isWorkspaceKey(key)
     ? accessAwareStorage.getItem(key)
     : localStorage.getItem(key)
-  return safeParse(raw, null)
+  const value = safeParse(raw, null)
+  const ui = key === 'carbon-ui' ? asRecord(value) : null
+  return ui ? persistentUIState(ui) : value
 }
 
 function writeStoredValue(key: StorageKey, value: unknown) {
@@ -75,7 +78,8 @@ function writeStoredValue(key: StorageKey, value: unknown) {
     return
   }
 
-  const serialized = JSON.stringify(value)
+  const ui = key === 'carbon-ui' ? asRecord(value) : null
+  const serialized = JSON.stringify(ui ? persistentUIState(ui) : value)
   if (isWorkspaceKey(key)) accessAwareStorage.setItem(key, serialized)
   else localStorage.setItem(key, serialized)
 }
@@ -119,7 +123,7 @@ export function buildWorkspaceSnapshot(): WorkspaceSnapshot {
     } as Record<string, unknown>,
     rewards: { ...useRewardsStore().$state } as Record<string, unknown>,
     tags: { ...useTagsStore().$state } as Record<string, unknown>,
-    ui: { ...useUIStore().$state } as Record<string, unknown>,
+    ui: persistentUIState(useUIStore().$state),
     settings: { ...useSettingsStore().$state } as Record<string, unknown>,
   }
 }
@@ -240,7 +244,7 @@ export function hydrateStoresFromWorkspace(workspace: WorkspaceSnapshot | null |
   }
 
   if (workspace.user) useUserStore().$patch(workspace.user)
-  if (workspace.ui) useUIStore().$patch(workspace.ui)
+  if (workspace.ui) useUIStore().restoreState(workspace.ui)
 
   if (workspace.settings) {
     const settingsStore = useSettingsStore()
@@ -308,7 +312,7 @@ export function hydrateStoresFromBackupData(data: Record<string, unknown>) {
 
   if (Object.prototype.hasOwnProperty.call(data, 'carbon-ui')) {
     const ui = asRecord(data['carbon-ui'])
-    if (ui) useUIStore().$patch(ui)
+    if (ui) useUIStore().restoreState(ui)
   }
 
   if (Object.prototype.hasOwnProperty.call(data, 'carbon-settings')) {
@@ -366,7 +370,10 @@ export function consumeBackupImportFlag() {
 
 export function workspaceFromBackupPayload(payload: BackupPayload): WorkspaceSnapshot | null {
   if (payload.workspace && Object.keys(payload.workspace).length) {
-    return payload.workspace
+    return {
+      ...payload.workspace,
+      ...(payload.workspace.ui ? { ui: persistentUIState(payload.workspace.ui) } : {}),
+    }
   }
 
   if (!payload.data) return null
@@ -385,7 +392,7 @@ export function workspaceFromBackupPayload(payload: BackupPayload): WorkspaceSna
   if (branches) workspace.branches = branches
   if (rewards) workspace.rewards = rewards
   if (tags) workspace.tags = tags
-  if (ui) workspace.ui = ui
+  if (ui) workspace.ui = persistentUIState(ui)
   if (settings) workspace.settings = settings
 
   return Object.keys(workspace).length ? workspace : null

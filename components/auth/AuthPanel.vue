@@ -7,7 +7,7 @@
         <div v-if="isMobile && !mobileFormOpen" class="auth-mobile-dock">
           <AppButton type="button" variant="primary" class="auth-mobile-dock__btn auth-mobile-dock__btn--primary"
             @click="openMobileAuth">
-            Регистрация
+            {{ resolvedAuthMode === 'register' ? 'Регистрация' : 'Войти' }}
           </AppButton>
           <AppButton type="button" variant="secondary" class="auth-mobile-dock__btn auth-mobile-dock__btn--demo"
             @click="startDemo">
@@ -298,6 +298,11 @@ function resolveMobileAuthMode(): 'login' | 'register' {
   return 'register'
 }
 
+// Подпись кнопки на мобиле повторяет режим, который откроет нажатие
+const resolvedAuthMode = computed<'login' | 'register'>(() =>
+  resolveMobileAuthMode()
+)
+
 const PHONE_MASK_MAX_LENGTH = 18
 
 const effectiveMode = computed(() => {
@@ -541,7 +546,7 @@ onMounted(() => {
 })
 
 function openMobileAuth() {
-  mobileAuthMode.value = resolveMobileAuthMode()
+  mobileAuthMode.value = resolvedAuthMode.value
   if (import.meta.client) {
     localStorage.setItem(AUTH_VISIT_KEY, '1')
   }

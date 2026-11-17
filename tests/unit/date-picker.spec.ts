@@ -22,4 +22,21 @@ describe('AppDatePicker', () => {
     expect(trigger.attributes('aria-label')).toBeUndefined()
     expect(trigger.text()).toContain('Выберите дату')
   })
+
+  it('дни позже maxDate неактивны', async () => {
+    const wrapper = mount(AppDatePicker, {
+      props: { modelValue: '2026-11-10', maxDate: '2026-11-15', label: 'Дата' },
+      attachTo: document.body,
+    })
+
+    await wrapper.get('.date-trigger').trigger('click')
+
+    const days = [...document.body.querySelectorAll<HTMLButtonElement>('.day-btn')]
+    const day = (label: string) => days.find((button) => button.textContent?.trim() === label)
+
+    expect(day('10')?.disabled).toBe(false)
+    expect(day('17')?.disabled).toBe(true)
+
+    wrapper.unmount()
+  })
 })

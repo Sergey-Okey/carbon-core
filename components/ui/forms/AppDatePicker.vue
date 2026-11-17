@@ -43,6 +43,7 @@
           type="button"
           class="day-btn"
           :class="{ muted: !day.currentMonth, today: day.isToday, active: day.value === modelValue }"
+          :disabled="day.disabled"
           @click="selectDate(day.value)"
         >
           {{ day.label }}
@@ -69,12 +70,18 @@ const props = withDefaults(
     id?: string
     
     label?: string
+    
+    maxDate?: string
+    
+    autoOpen?: boolean
   }>(),
   {
     modelValue: '',
     placeholder: 'Выберите дату',
     id: undefined,
     label: undefined,
+    maxDate: undefined,
+    autoOpen: false,
   }
 )
 
@@ -128,6 +135,7 @@ const calendarDays = computed(() => {
       label: date.getDate(),
       currentMonth: date.getMonth() === month,
       isToday: value === todayValue.value,
+      disabled: isAfterMax(value),
     }
   })
 })
@@ -211,11 +219,14 @@ function updatePopoverPosition() {
 function shiftMonth(delta: number) {
   const next = new Date(viewDate.value)
   next.setMonth(next.getMonth() + delta)
+  const monthStart = new Date(next.getFullYear(), next.getMonth(), 1)
+  if (isAfterMax(toDateValue(monthStart))) return
   viewDate.value = next
   nextTick(updatePopoverPosition)
 }
 
 function selectDate(value: string) {
+  if (isAfterMax(value)) return
   emit('update:modelValue', value)
   isOpen.value = false
 }
@@ -248,11 +259,22 @@ function createDateFromValue(value?: string) {
   return Number.isNaN(date.getTime()) ? null : date
 }
 
+function isAfterMax(value: string) {
+  return !!props.maxDate && value > props.maxDate
+}
+
 onMounted(() => {
   document.addEventListener('mousedown', handleClickOutside)
   document.addEventListener('keydown', handleDocumentKeydown)
   window.addEventListener('resize', updatePopoverPosition)
   window.addEventListener('scroll', updatePopoverPosition, true)
+  if (props.autoOpen) {
+    isOpen.value = true
+    nextTick(() => {
+      updatePopoverPosition()
+      requestAnimationFrame(updatePopoverPosition)
+    })
+  }
 })
 onUnmounted(() => {
   document.removeEventListener('mousedown', handleClickOutside)
@@ -418,6 +440,14 @@ onUnmounted(() => {
     border-color: var(--color-accent);
     background: var(--color-accent);
     color: var(--color-bg);
+  }
+
+  &:disabled {
+    border-color: var(--ui-border-color);
+    background: transparent;
+    color: var(--color-text-muted);
+    opacity: 0.4;
+    cursor: default;
   }
 }
 

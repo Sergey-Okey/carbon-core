@@ -13,6 +13,7 @@ import { useRewardsStore } from './rewards.store'
 import { useTagsStore } from './tags.store'
 import { useUserStore } from './user.store'
 import { isArchivedTask } from '~/utils/taskArchive'
+import { reminderCompletionDateKey } from '~/utils/reminderSchedule'
 
 type NewTaskData = Omit<Task, 'id' | 'createdAt' | 'done'> & {
   id?: string
@@ -23,6 +24,7 @@ export type DeletedTask = Task & { deletedAt: number }
 export type CompletionLogEntry = {
   id: string
   at: number
+  dateKey?: string
   taskId: string
   type: TaskType
   title: string
@@ -103,6 +105,7 @@ export const useTasksStore = defineStore(
       completionLog.value.push({
         id: entry.id || uuidv4(),
         at: entry.at,
+        ...(entry.dateKey ? { dateKey: entry.dateKey } : {}),
         taskId: entry.taskId,
         type: entry.type,
         title: entry.title,
@@ -136,13 +139,20 @@ export const useTasksStore = defineStore(
       bumpHistory(dateKey, 1)
       appendCompletionLog({
         at,
+        ...(task.type === 'HABIT' ? { dateKey } : {}),
         taskId: task.id,
         type: task.type,
         title: task.title,
       })
     }
 
-    function completeTask(id: string) {
+    function hasCompletionOnDate(taskId: string, dateKey: string): boolean {
+      return completionLog.value.some(
+        (entry) => entry.taskId === taskId && reminderCompletionDateKey(entry) === dateKey
+      )
+    }
+
+    function completeTask(id: string, completionDate?: Date) {
       const task = tasks.value.find((item) => item.id === id)
       if (!task || isArchivedTask(task)) return
 
@@ -150,15 +160,15 @@ export const useTasksStore = defineStore(
       const branchesStore = useBranchesStore()
       const rewardsStore = useRewardsStore()
       const tags = getTaskTags(task)
-      const at = Date.now()
+      const at = completionDate ? completionDate.getTime() : Date.now()
+      if (!Number.isFinite(at)) return
 
       if (task.type === 'HABIT') {
-        const alreadyDoneToday =
-          task.lastCompletedAt &&
-          getLocalDateKey(new Date(task.lastCompletedAt)) === getTodayDateString()
-        if (alreadyDoneToday) return
-        task.lastCompletedAt = at
-        task.updatedAt = at
+        const dateKey = getLocalDateKey(new Date(at))
+        const alreadyDoneOnDate = hasCompletionOnDate(task.id, dateKey)
+        if (alreadyDoneOnDate) return
+        if (!task.lastCompletedAt || at >= task.lastCompletedAt) task.lastCompletedAt = at
+        task.updatedAt = Date.now()
         userStore.addLeaguePoints(25 * Math.max(1, tags.length))
         recordCompletion(task, at)
         branchesStore.refreshMilestonesByTaskId(task.id)
@@ -454,6 +464,7 @@ export const useTasksStore = defineStore(
           completedAt: snap.completedAt,
           targetDate: snap.targetDate,
           targetTime: snap.targetTime,
+          scheduleTimezone: snap.scheduleTimezone,
           lastCompletedAt: snap.lastCompletedAt,
           purchaseRewardId: snap.purchaseRewardId,
           xpReward: snap.xpReward,

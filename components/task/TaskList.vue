@@ -342,8 +342,8 @@ function handleEdit(task: Task) {
   showForm.value = true
 }
 
-function handleToggle(taskId: string) {
-  toggleTask(taskId)
+function handleToggle(taskId: string, completionDate?: Date) {
+  toggleTask(taskId, completionDate)
 }
 
 function handleDelete(taskId: string) {

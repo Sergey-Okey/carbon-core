@@ -104,6 +104,19 @@ function closeMenu(): void {
   menuOpen.value = false
 }
 
+const menuCloseRef = ref<HTMLElement | null>(null)
+
+watch(menuOpen, async (open) => {
+  if (!open) return
+  await nextTick()
+  menuCloseRef.value?.focus()
+})
+
+function closeMenuAndRestoreFocus(): void {
+  closeMenu()
+  nextTick(() => document.querySelector<HTMLElement>('.nav__burger')?.focus())
+}
+
 function scrollToSection(id: string): void {
   closeMenu()
   const target = document.getElementById(id)
@@ -1326,18 +1339,36 @@ onBeforeUnmount(() => {
           </div>
         </div>
 
-        <Transition name="menu">
-          <div v-if="menuOpen" id="landing-menu" class="nav__panel shell">
-            <div class="nav__panel-actions">
-              <AppButton variant="secondary" type="button" @click="goToAuth">
-                Войти
-              </AppButton>
-              <AppButton variant="primary" type="button" @click="startDemo">
-                Попробовать демо
-              </AppButton>
+        <Teleport to="body">
+          <Transition name="menu">
+            <div
+              v-if="menuOpen"
+              id="landing-menu"
+              class="nav__panel"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Меню"
+            >
+              <button
+                ref="menuCloseRef"
+                class="nav__panel-close"
+                type="button"
+                aria-label="Закрыть меню"
+                @click="closeMenuAndRestoreFocus"
+              >
+                <X :size="20" aria-hidden="true" />
+              </button>
+              <div class="nav__panel-actions">
+                <AppButton variant="secondary" type="button" @click="goToAuth">
+                  Войти
+                </AppButton>
+                <AppButton variant="primary" type="button" @click="startDemo">
+                  Попробовать демо
+                </AppButton>
+              </div>
             </div>
-          </div>
-        </Transition>
+          </Transition>
+        </Teleport>
       </header>
 
       <main id="main" class="landing__main" tabindex="-1">
@@ -2244,44 +2275,71 @@ html:not(.light-theme) .nav {
 }
 
 .nav__panel {
-  @include nest-shell(var(--radius-lg), var(--space-4));
+  @include glass;
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  inline-size: 100%;
+  padding-block: calc(env(safe-area-inset-top, 0px) + var(--space-6))
+    calc(env(safe-area-inset-bottom, 0px) + var(--space-6));
+  padding-inline: max(var(--space-4), env(safe-area-inset-left, 0px))
+    max(var(--space-4), env(safe-area-inset-right, 0px));
+  border: none;
+  border-radius: 0;
+  background-color: var(--glass-surface-strong);
+}
+
+.nav__panel-close {
   position: absolute;
-  inset-inline: 0;
-  inset-block-start: 100%;
-  margin-inline: auto;
+  inset-block-start: calc(env(safe-area-inset-top, 0px) + var(--space-3));
+  inset-inline-end: max(var(--space-3), env(safe-area-inset-right, 0px));
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: var(--touch-target);
+  block-size: var(--touch-target);
+  padding: 0;
   border: var(--ui-border);
-  border-block-start: none;
-  border-start-start-radius: 0;
-  border-start-end-radius: 0;
-  background: var(--color-surface-1);
-  box-shadow: var(--shadow-lg);
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--color-text-primary);
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
 }
 
 .nav__panel-actions {
   display: grid;
-  gap: var(--space-2);
-  margin-block-start: var(--space-4);
-  padding-block-start: var(--space-4);
-  border-block-start: var(--ui-border);
-
-  &:only-child {
-    margin-block-start: 0;
-    padding-block-start: 0;
-    border-block-start: none;
-  }
+  gap: var(--space-3);
+  inline-size: 100%;
+  max-inline-size: 420px;
+  margin-inline: auto;
 }
 
 .menu-enter-active,
 .menu-leave-active {
-  transition:
-    opacity var(--duration-fast) var(--ease-standard),
-    transform var(--duration-fast) var(--ease-standard);
+  transition: opacity var(--duration-fast) var(--ease-standard);
 }
 
 .menu-enter-from,
 .menu-leave-to {
   opacity: 0;
-  transform: translateY(calc(-1 * var(--space-2)));
+}
+
+.menu-enter-active .nav__panel-actions,
+.menu-leave-active .nav__panel-actions {
+  transition: transform var(--duration-fast) var(--ease-standard);
+}
+
+.menu-enter-from .nav__panel-actions,
+.menu-leave-to .nav__panel-actions {
+  transform: translateY(var(--space-2));
 }
 
 .hero {
@@ -4102,14 +4160,6 @@ html:not(.light-theme) .hero__lead {
   margin: 0 0 0 auto;
   color: var(--color-text-secondary);
   font-size: var(--text-sm);
-}
-
-@media (max-width: 1180px) {
-  .nav__panel {
-    inset-inline: var(--space-4);
-    inline-size: auto;
-    margin-inline: 0;
-  }
 }
 
 @media (max-width: 1023px) {

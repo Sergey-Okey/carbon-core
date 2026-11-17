@@ -44,6 +44,8 @@ const CAPABILITY = {
   plan: ['planning'],
 }
 
+// Запасной набор: выбор роли живёт в agents/registry.json (поле capabilities).
+// CAPS применяется только к записи, где capabilities ещё нет.
 const CAPS = {
   shef: ['jobs', 'present', 'schedule', 'goal', 'plan'],
   quality: ['jobs', 'present', 'goal', 'plan'],
@@ -102,9 +104,10 @@ const RULES = {
 
 const PLUGIN_ID = /^ {10}- id: ([\w-]+)$/
 
-export function allowedPlugins(id) {
+export function allowedPlugins(id, role) {
+  const capabilities = Array.isArray(role?.capabilities) ? role.capabilities : CAPS[id] || []
   const allowed = new Set(ALWAYS)
-  for (const cap of CAPS[id] || []) {
+  for (const cap of capabilities) {
     const plugins = CAPABILITY[cap]
     if (!plugins) throw new Error(`${id}: неизвестная возможность ${cap}`)
     for (const plugin of plugins) allowed.add(plugin)
@@ -183,7 +186,7 @@ export function buildBlock(registry) {
   const known = new Set(blocks.map((block) => block[0].match(PLUGIN_ID)[1]))
 
   const rowFor = (id) => {
-    const allowed = allowedPlugins(id)
+    const allowed = allowedPlugins(id, registry[id])
     for (const plugin of allowed) {
       if (!known.has(plugin)) throw new Error(`${id}: плагина ${plugin} нет в базовой композиции`)
     }

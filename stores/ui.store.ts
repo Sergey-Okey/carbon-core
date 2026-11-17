@@ -4,6 +4,14 @@ import { accessAwareStorage } from '~/utils/accessStorage'
 
 export type NavSection = 'board' | 'tasks' | 'shop' | 'friends' | 'analytics' | 'settings'
 
+export const TRANSIENT_UI_KEYS = ['showAiAgent', 'mobileMenuHidden', 'pendingNavTarget', 'sidebarHovered']
+
+export function persistentUIState(state: Record<string, unknown>): Record<string, unknown> {
+  const persisted = { ...state }
+  for (const key of TRANSIENT_UI_KEYS) delete persisted[key]
+  return persisted
+}
+
 export type NavTarget =
   | { kind: 'task'; id: string }
   | { kind: 'branch'; id: string }
@@ -72,8 +80,28 @@ export const useUIStore = defineStore(
     const showAiAgent = ref(false)
     const mobileMenuHidden = ref(false)
 
+    let initialNavigationResolved = false
+    let navigationRequested = false
+
     function setActiveNav(section: NavSection) {
+      navigationRequested = true
       activeNav.value = section
+    }
+
+    function resolveInitialNavigation(initialPath: string, currentPath: string, isMobile: boolean) {
+      if (initialNavigationResolved) return
+      initialNavigationResolved = true
+      if (!isMobile || initialPath !== '/' || currentPath !== '/') return
+      if (navigationRequested || pendingNavTarget.value) return
+      activeNav.value = 'board'
+      mobileMenuHidden.value = false
+    }
+
+    function restoreState(state: Record<string, unknown>): void {
+      const restored = persistentUIState(state)
+      // A deliberate in-session route must not be replaced by a late snapshot.
+      if (navigationRequested) delete restored.activeNav
+      useUIStore().$patch(restored)
     }
 
     function setMobileMenuHidden(value: boolean) {
@@ -89,6 +117,7 @@ export const useUIStore = defineStore(
     }
 
     function navigateToTarget(target: NavTarget) {
+      navigationRequested = true
       pendingNavTarget.value = target
       if (target.kind === 'task') {
         activeNav.value = 'tasks'
@@ -160,6 +189,8 @@ export const useUIStore = defineStore(
       showLabels,
       panelWidth,
       setActiveNav,
+      resolveInitialNavigation,
+      restoreState,
       setMobileMenuHidden,
       openAiAgent,
       closeAiAgent,
@@ -179,9 +210,13 @@ export const useUIStore = defineStore(
       ? {
           key: 'carbon-ui',
           storage: accessAwareStorage,
-          omit: ['showAiAgent', 'mobileMenuHidden'],
+          omit: TRANSIENT_UI_KEYS,
           afterHydrate: (ctx) => {
             const store = ctx.store as ReturnType<typeof useUIStore>
+            store.showAiAgent = false
+            store.mobileMenuHidden = false
+            store.pendingNavTarget = null
+            store.sidebarHovered = false
             store.analyticsWidgetOrder = normalizeAnalyticsWidgetOrder(store.analyticsWidgetOrder)
             store.focusWidgetOrder = normalizeFocusWidgetOrder(store.focusWidgetOrder)
             if (![7, 14, 30].includes(store.analyticsRangeDays)) {

@@ -295,7 +295,7 @@ test.describe('мобильная раскладка', () => {
     }
   })
 
-  test('меню: две кнопки от 44px, панель прижата к шапке, Esc возвращает фокус', async ({
+  test('меню: лист на весь экран поверх шапки с размытием, Esc возвращает фокус', async ({
     page,
     viewport,
   }) => {
@@ -310,12 +310,31 @@ test.describe('мобильная раскладка', () => {
 
     const panel = page.locator('#landing-menu')
     await expect(panel).toBeVisible()
-    const flush = await page.evaluate(() => {
-      const nav = document.querySelector('.nav')!.getBoundingClientRect()
-      const menu = document.getElementById('landing-menu')!.getBoundingClientRect()
-      return { navBottom: nav.bottom, panelTop: menu.top, w: menu.width }
+    const layer = await page.evaluate(() => {
+      const nav = document.querySelector('.nav')!
+      const menu = document.getElementById('landing-menu')!
+      const menuBox = menu.getBoundingClientRect()
+      const style = getComputedStyle(menu)
+      return {
+        navZ: Number(getComputedStyle(nav).zIndex),
+        menuZ: Number(style.zIndex),
+        blur: style.backdropFilter,
+        top: menuBox.top,
+        left: menuBox.left,
+        width: menuBox.width,
+        height: menuBox.height,
+        vw: window.innerWidth,
+        vh: window.innerHeight,
+      }
     })
-    expect(Math.abs(flush.panelTop - flush.navBottom)).toBeLessThanOrEqual(1)
+    expect(Math.abs(layer.top), 'лист не закрывает верх экрана').toBeLessThanOrEqual(1)
+    expect(Math.abs(layer.left)).toBeLessThanOrEqual(1)
+    expect(Math.abs(layer.width - layer.vw), 'лист уже экрана').toBeLessThanOrEqual(1)
+    expect(Math.abs(layer.height - layer.vh), 'лист ниже экрана').toBeLessThanOrEqual(1)
+    expect(layer.menuZ, 'меню ушло под шапку').toBeGreaterThan(layer.navZ)
+    expect(layer.blur, 'у листа нет размытия фона').toContain('blur(')
+
+    await expect(panel.getByRole('button', { name: 'Закрыть меню' })).toBeFocused()
 
     const buttons = panel.locator('.app-button')
     await expect(buttons).toHaveCount(2)
@@ -684,6 +703,149 @@ test.describe('сцена #collab на планшете', () => {
     expect(motion.elements, 'узлов доски в DOM').toBeGreaterThanOrEqual(4)
     expect(motion.distinct, 'сигнатур transform за 6 с').toBeGreaterThanOrEqual(3)
     expect(motion.maxTransformMag, 'амплитуда движения, px').toBeGreaterThanOrEqual(3)
+  })
+})
+
+test.describe('cold mobile startup', () => {
+  test.use({ reducedMotion: 'reduce' })
+
+  async function stubStartup(page: Page, options: {
+    authGate?: Promise<void>
+    workspaceGate?: Promise<void>
+    failFirstRestore?: boolean
+    standalone?: boolean
+  } = {}) {
+    let restores = 0
+    await page.addInitScript(({ standalone }) => {
+      localStorage.setItem('carbon-onboarding', JSON.stringify({ hasSeenOnboarding: true }))
+      localStorage.setItem('carbon-ui', JSON.stringify({ activeNav: 'tasks', mobileMenuHidden: true }))
+      localStorage.setItem('cof-analytics-consent', 'denied')
+      if (standalone) Object.defineProperty(navigator, 'standalone', { value: true })
+      let taskFrames = 0
+      const sample = () => {
+        const tasks = document.querySelector<HTMLElement>('.tasks-dashboard')
+        if (tasks?.getClientRects().length) taskFrames += 1
+        document.documentElement.dataset.coldTaskFrames = String(taskFrames)
+        if (document.documentElement.dataset.launchComplete === '1') {
+          document.documentElement.dataset.firstStartupFrame = JSON.stringify({
+            tasks: Boolean(tasks?.getClientRects().length),
+            timi: Boolean(document.querySelector('.timi-hub')),
+            menu: Boolean(document.querySelector('.nav-island:not(.is-hidden)')),
+          })
+          return
+        }
+        requestAnimationFrame(sample)
+      }
+      requestAnimationFrame(sample)
+    }, { standalone: Boolean(options.standalone) })
+    await page.route('**/api/**', async (route) => {
+      const path = new URL(route.request().url()).pathname
+      if (path === '/api/auth/session') {
+        await options.authGate
+        return route.fulfill({ json: {
+          user: { id: 'startup-user', name: 'Startup test', email: 'startup@example.test',
+            avatar: '', bio: '', createdAt: '2026-01-01T00:00:00.000Z', provider: 'local' },
+          subscription: { active: true, expiresAt: '' },
+        } })
+      }
+      if (path === '/api/sync') {
+        if (route.request().method() === 'POST') return route.fulfill({ json: { persisted: true } })
+        restores += 1
+        await options.workspaceGate
+        if (options.failFirstRestore && restores === 1) {
+          return route.fulfill({ status: 503, json: { message: 'Temporary startup failure' } })
+        }
+        return route.fulfill({ json: {
+          ui: { activeNav: 'tasks', mobileMenuHidden: true, showAiAgent: true,
+            pendingNavTarget: { kind: 'task', id: 'legacy-target' } },
+        } })
+      }
+      if (path === '/api/ai/chats') {
+        return route.fulfill({ json: { persisted: true, chats: [{ id: 'saved-chat', title: 'Saved chat' }] } })
+      }
+      if (path === '/api/ai/chats/saved-chat') {
+        return route.fulfill({ json: { messages: [{ role: 'user', text: 'Restored message' }] } })
+      }
+      return route.fulfill({ json: { friends: [], boards: [], invitations: [], notifications: [],
+        reminders: [], items: [], messages: [], persisted: false } })
+    })
+    return () => restores
+  }
+
+  for (const width of [320, 390]) {
+    for (const standalone of [false, true]) {
+      test(`first frame is Timi with menu at ${width}px (standalone=${standalone})`, async ({ page }, testInfo) => {
+        test.skip(testInfo.project.name !== 'mobile', 'Mobile startup regression')
+        await page.setViewportSize({ width, height: 844 })
+        let releaseAuth!: () => void
+        let releaseWorkspace!: () => void
+        const authGate = new Promise<void>((resolve) => { releaseAuth = resolve })
+        const workspaceGate = new Promise<void>((resolve) => { releaseWorkspace = resolve })
+        const restores = await stubStartup(page, { authGate, workspaceGate, standalone })
+        await page.goto('/', { waitUntil: 'domcontentloaded' })
+        expect(restores()).toBe(0)
+        await expect(page.locator('.tasks-dashboard')).toHaveCount(0)
+        releaseAuth()
+        await expect.poll(restores).toBe(1)
+        // Longer than the old launch fallback: readiness, not elapsed time, owns reveal.
+        await page.waitForTimeout(3100)
+        await expect(page.locator('.launch-screen')).toBeVisible()
+        await expect(page.locator('.tasks-dashboard')).toHaveCount(0)
+        releaseWorkspace()
+        await expect(page.locator('.launch-screen')).toHaveCount(0)
+        await expect(page.locator('.timi-hub')).toBeVisible()
+        await expect(page.locator('.timi-hub__feed')).toContainText('Restored message')
+        await expect(page.locator('.nav-island')).not.toHaveClass(/is-hidden/)
+        await expect(page.locator('html')).toHaveAttribute('data-cold-task-frames', '0')
+        await expect(page.locator('html')).toHaveAttribute('data-first-startup-frame',
+          JSON.stringify({ tasks: false, timi: true, menu: true }))
+        await page.getByRole('button', { name: 'Задачи', exact: true }).click()
+        await expect(page.locator('.tasks-dashboard')).toBeVisible()
+        await page.setViewportSize({ width: 768, height: 844 })
+        await page.setViewportSize({ width, height: 844 })
+        await expect(page.locator('.tasks-dashboard')).toBeVisible()
+        await page.reload()
+        await expect(page.locator('.launch-screen')).toHaveCount(0)
+        await expect(page.locator('.timi-hub')).toBeVisible()
+        await expect(page.locator('.nav-island')).not.toHaveClass(/is-hidden/)
+        await expect(page.locator('html')).toHaveAttribute('data-cold-task-frames', '0')
+      })
+    }
+  }
+
+  test('retry repeats the failed restore and opens a usable root', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'mobile', 'Mobile startup regression')
+    const restores = await stubStartup(page, { failFirstRestore: true })
+    await page.goto('/')
+    const retry = page.getByRole('button', { name: 'Повторить загрузку', exact: true })
+    await expect(retry).toBeVisible()
+    await expect(retry).toBeFocused()
+    await expect(page.locator('.tasks-dashboard')).toHaveCount(0)
+    await retry.click()
+    await expect.poll(restores).toBe(2)
+    await expect(page.locator('.launch-screen')).toHaveCount(0)
+    await expect(page.locator('.timi-hub')).toBeVisible()
+    await expect(page.locator('.nav-island')).not.toHaveClass(/is-hidden/)
+  })
+
+  test('direct root links retain the URL and selected section', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'mobile', 'Mobile startup regression')
+    await stubStartup(page, { standalone: true })
+    await page.goto('/?task=requested-task#details')
+    await expect(page.locator('.launch-screen')).toHaveCount(0)
+    await expect(page).toHaveURL(/\/\?task=requested-task#details$/)
+    await expect(page.locator('.tasks-dashboard')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Задачи', exact: true })).toHaveAttribute('aria-current', 'page')
+  })
+
+  test('768px preserves desktop startup selection', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'mobile', 'Breakpoint boundary regression')
+    await page.setViewportSize({ width: 768, height: 900 })
+    await stubStartup(page)
+    await page.goto('/')
+    await expect(page.locator('.launch-screen')).toHaveCount(0)
+    await expect(page.locator('.tasks-dashboard')).toBeVisible()
+    await expect(page.locator('.timi-hub')).toHaveCount(0)
   })
 })
 

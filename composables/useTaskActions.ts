@@ -65,19 +65,20 @@ export function useTaskActions() {
     return true
   }
 
-  function toggleTask(taskId: string) {
+  function toggleTask(taskId: string, completionDate?: Date) {
     const taskBefore = tasksStore.tasks.find((task) => task.id === taskId)
     const wasDone = taskBefore?.done === true
     const wasHabit = taskBefore?.type === 'HABIT'
-    const previousHabitCompletion = taskBefore?.lastCompletedAt
+    const logTailBefore = tasksStore.completionLog[tasksStore.completionLog.length - 1]?.id
 
-    tasksStore.completeTask(taskId)
+    tasksStore.completeTask(taskId, completionDate)
 
+    const logTailAfter = tasksStore.completionLog[tasksStore.completionLog.length - 1]?.id
     const taskAfter = tasksStore.tasks.find((task) => task.id === taskId)
     if (!wasHabit && !wasDone && taskAfter?.done) {
       guidedTour.handleAction('task-completed')
       void trigger('success')
-    } else if (wasHabit && taskAfter?.lastCompletedAt !== previousHabitCompletion) {
+    } else if (wasHabit && logTailAfter !== logTailBefore) {
       void trigger('success')
     }
   }

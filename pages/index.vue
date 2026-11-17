@@ -23,7 +23,7 @@
         :aria-hidden="uiStore.activeNav !== 'board'"
       >
         <template v-if="boardShellReady">
-          <LazyTimiHub v-if="isMobileViewport" />
+          <LazyTimiHub v-if="isMobileViewport" @ready="markMobilePageReady" />
           <LazyBranchFlow v-else />
         </template>
       </div>
@@ -114,7 +114,12 @@ const creatingIntoArchive = ref(false)
 const boardShellReady = ref(false)
 const branchesStore = useBranchesStore()
 
-const isMobileViewport = ref(false)
+const isMobileViewport = ref(import.meta.client && window.innerWidth < 768)
+const mobilePageReady = useState('mobile-launch-page-ready', () => false)
+
+function markMobilePageReady() {
+  mobilePageReady.value = true
+}
 
 function checkViewport() {
   isMobileViewport.value = window.innerWidth < 768
@@ -122,6 +127,7 @@ function checkViewport() {
 
 onMounted(() => {
   checkViewport()
+  if (!isMobileViewport.value || uiStore.activeNav !== 'board') markMobilePageReady()
   window.addEventListener('resize', checkViewport)
 })
 
@@ -196,7 +202,8 @@ watch(
     uiStore.clearPendingNavTarget()
     if (!task) return
     openTaskEditor(task)
-  }
+  },
+  { immediate: true }
 )
 
 function closeTaskForm() {

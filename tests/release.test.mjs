@@ -208,7 +208,7 @@ test('app keeps launch animation', async () => {
   const app = await read('app.vue')
   const launch = await read('components/base/AppLaunchScreen.vue')
 
-  assert.match(app, /<AppLaunchScreen \/>/)
+  assert.match(app, /<AppLaunchScreen :ready="launchReady"[^>]*@retry="retryStartup" \/>/)
   assert.match(launch, /DotSphereLoader/)
   assert.match(launch, /mode="boot"/)
 })

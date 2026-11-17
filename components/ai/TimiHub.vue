@@ -108,6 +108,7 @@ import { X } from 'lucide-vue-next'
 import { TIMI_DAY_PHRASES, timiDisciplineRedMix, timiPhraseOfDay } from '~/composables/useTimi'
 import type { TimiChat } from '~/composables/useTimi'
 
+const emit = defineEmits<{ ready: [] }>()
 const { chats, activeChatId, messages, status, switchChat, deleteChat, loadHistory, buildingPlan, editUserMessage, retryLast, cancelQueued, applyWidgetAction } = useTimi()
 function onWidgetAction(messageId: string, payload: { index: number; action: 'complete' | 'snooze' | 'remove' }) {
   void applyWidgetAction(messageId, payload.index, payload.action)
@@ -381,6 +382,7 @@ let accentObserver: MutationObserver | null = null
 let feedResizeObserver: ResizeObserver | null = null
 
 onMounted(() => {
+  emit('ready')
   void loadHistory()
 
   rollPhrase()
@@ -419,11 +421,19 @@ onBeforeUnmount(() => {
   feedResizeObserver = null
 })
 
+// Restoring or switching history does not start a live request.
+watch(status, (nextStatus) => {
+  if (nextStatus === 'typing' && isMobile.value && uiStore.activeNav === 'board') {
+    uiStore.setMobileMenuHidden(true)
+  }
+})
+
 watch(
   () => messages.value.length,
   async (len, prevLen) => {
-    if (len > 0 && prevLen === 0) uiStore.setMobileMenuHidden(true)
-    else if (len === 0 && prevLen > 0) uiStore.setMobileMenuHidden(false)
+    if (len === 0 && prevLen > 0 && isMobile.value && uiStore.activeNav === 'board') {
+      uiStore.setMobileMenuHidden(false)
+    }
 
     if (len) stopSky()
     else {
