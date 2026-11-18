@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { chromium } from '@playwright/test'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 
 const args = process.argv.slice(2)
 const arg = (name, fallback = '') => {
@@ -57,7 +57,6 @@ if (demo || scenario.demo) {
 await context.tracing.start({ screenshots: true, snapshots: true })
 
 const page = await context.newPage()
-const events = []
 const errors = []
 page.on('pageerror', (error) => errors.push(String(error).slice(0, 200)))
 page.on('console', (message) => {

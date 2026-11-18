@@ -11,7 +11,7 @@ import type {
 import {
   deriveReminderSchedule, getReminderOccurrence, isHabitCompletedForOccurrence,
   isReminderDateKey, isReminderRecord, parseNotificationPreferencesUpdate,
-  parseReminderSource, parseReminderSubscriptionUpdate, reminderDateKeyAt,
+  parseReminderSource, parseReminderSubscriptionUpdate,
 } from '../../utils/reminderSchedule'
 
 type Row = Record<string, unknown>

@@ -378,7 +378,6 @@ import {
 import { accessAwareStorage } from '~/utils/accessStorage'
 import { getLocalDateKey, mergeActivityCounts } from '~/utils/analyticsMath'
 import { upgradeAvatarUrl } from '~/utils/avatarUrl'
-import { isArchivedTask } from '~/utils/taskArchive'
 
 const MAX_AVATAR_DIMENSION = 250
 const AVATAR_QUALITY = 0.92

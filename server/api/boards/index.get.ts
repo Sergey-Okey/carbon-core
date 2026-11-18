@@ -1,4 +1,3 @@
-import { createError } from 'h3'
 import { enforceRateLimit } from '../../utils/rateLimit'
 import { requireAuthSession, requireBoardDatabase } from '../../utils/boardAuth'
 import { listSharedBoardsForUser } from '../../utils/boardStorage'

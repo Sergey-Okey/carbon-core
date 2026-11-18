@@ -122,11 +122,6 @@ function strArray(value: unknown, maxItems: number, maxLength: number): string[]
   return out
 }
 
-function num(value: unknown): number | null {
-  const parsed = typeof value === 'number' ? value : Number(value)
-  return Number.isFinite(parsed) ? parsed : null
-}
-
 function normalizeAction(raw: unknown): TimiAction | null {
   if (!raw || typeof raw !== 'object') return null
   const source = raw as { kind?: unknown; payload?: unknown }

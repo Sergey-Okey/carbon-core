@@ -8,7 +8,7 @@
 
 html {
   font-size: 16px;
-  background-color: var(--color-bg, #121212);
+  background-color: var(--color-bg);
   -webkit-tap-highlight-color: transparent;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -17,7 +17,7 @@ html {
 body {
   min-inline-size: 320px;
   font-family: 'Inter', 'Segoe UI', sans-serif;
-  background-color: var(--color-bg, #121212);
+  background-color: var(--color-bg);
   color: var(--text);
   font-size: var(--body-size);
   line-height: var(--body-leading);

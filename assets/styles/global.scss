@@ -1,5 +1,4 @@
 @use 'tokens/index';
-@use 'variables' as *;
 @use 'mixins' as *;
 
 * {
@@ -145,7 +144,7 @@ html {
   min-block-size: 100%;
   max-width: 100%;
   overflow-x: hidden;
-  background-color: var(--color-bg, #121212);
+  background-color: var(--color-bg);
 }
 
 
@@ -155,7 +154,7 @@ body {
   max-width: 100%;
   min-block-size: 100%;
   overflow-x: hidden;
-  background-color: var(--color-bg, #121212);
+  background-color: var(--color-bg);
   color: var(--text);
 }
 
@@ -246,7 +245,7 @@ body::before {
 
   height: calc(100lvh + 40vh);
   min-height: calc(100lvh + 40vh);
-  background: var(--bg, var(--color-bg, #121212));
+  background: var(--bg, var(--color-bg));
   content: '';
   pointer-events: none;
 }
@@ -268,7 +267,7 @@ body::after {
   min-height: 100%;
   min-height: 100dvh;
   overflow-x: hidden;
-  background-color: var(--color-bg, #121212);
+  background-color: var(--color-bg);
 }
 
 html.is-roadmap,
@@ -311,7 +310,7 @@ html.compact-ui body {
 }
 
 html[data-background-mode='glass'] body {
-  background-color: var(--color-bg, #121212);
+  background-color: var(--color-bg);
 }
 
 html[data-background-mode='glass'],
@@ -335,7 +334,7 @@ html[data-background-mode='glass'] body::before {
 }
 
 html[data-background-mode='image'] body {
-  background-color: var(--color-bg, #121212);
+  background-color: var(--color-bg);
 }
 
 html[data-background-mode='image'] body::before {

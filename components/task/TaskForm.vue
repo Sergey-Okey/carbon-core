@@ -505,7 +505,7 @@ function getTaskTags(task: Task): TaskTag[] {
 .sheet-form__actions {
   display: flex;
   justify-content: flex-end;
-  gap: var(--space-2);
+  gap: var(--space-3);
   width: 100%;
   min-width: 0;
 

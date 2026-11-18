@@ -302,7 +302,6 @@ const emit = defineEmits<{
 }>()
 
 const tagsStore = useTagsStore()
-const branchesStore = useBranchesStore()
 const tasksStore = useTasksStore()
 const { success, warning, info } = useNotification()
 const { confirm } = useConfirm()

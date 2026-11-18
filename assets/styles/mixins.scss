@@ -295,7 +295,7 @@
 @mixin form-control {
   box-sizing: border-box;
   min-height: var(--control-height-md);
-  padding-block: var(--space-2);
+  padding-block: var(--space-3);
   padding-inline: var(--space-4);
   font-size: var(--body-size);
   line-height: var(--body-leading);

@@ -617,8 +617,7 @@ test.describe('мобильная раскладка', () => {
 test.describe('сцена #collab на планшете', () => {
   test('доска коллаборации играет в окне скролл-триггера', async ({ page, viewport }) => {
     const width = viewport?.width ?? 0
-    const height = viewport?.height ?? 0
-    test.skip(width < 768 || width > 900, 'планшетный сценарий')
+        test.skip(width < 768 || width > 900, 'планшетный сценарий')
 
     await gotoOnboarding(page)
     await waitForDocumentLayout(page, { pinned: false })

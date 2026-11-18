@@ -105,7 +105,7 @@ useSeoMeta({
 const uiStore = useUIStore()
 const tasksStore = useTasksStore()
 const guidedTour = useGuidedTourStore()
-const { success, warning } = useNotification()
+const { warning } = useNotification()
 const { saveTask } = useTaskActions()
 const showTaskForm = ref(false)
 const activeTaskType = ref<TaskType>('TASK_DAY')

@@ -247,7 +247,7 @@ import {
   Check,
 } from 'lucide-vue-next'
 import type { AppSelectOption } from '~/types/ui.types'
-import type { BranchNodeData, Milestone } from '~/types/branch.types'
+import type { BranchNodeData } from '~/types/branch.types'
 import type { Edge } from '@vue-flow/core'
 import { ref, computed } from 'vue'
 
@@ -318,7 +318,6 @@ function updatePosition() {
   if (!menuEl.value || !props.position) return
   const { x, y } = props.position
   const width = 220
-  const gap = 8
   const left = Math.min(window.innerWidth - width - 12, Math.max(12, x - width / 2))
   const top = Math.min(window.innerHeight - menuEl.value.offsetHeight - 12, Math.max(12, y))
   menuEl.value.style.left = `${left}px`
@@ -358,10 +357,6 @@ function handlePaste() {
 function handleDelete() {
   emit('delete')
   emit('close')
-}
-
-function handleEdgeType() {
-  showEdgeTypeMenu.value = true
 }
 
 function selectEdgeType(edgeType: 'sequence' | 'parallel' | 'depends') {

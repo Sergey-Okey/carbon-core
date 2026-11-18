@@ -63,7 +63,6 @@
 import { boardIconComponent, boardIconWeight } from '~/utils/boardIcons'
 import { ChevronDown, RadioTower } from 'lucide-vue-next'
 
-const DROP_W = 30
 const DROP_H = 16
 const GAP = 10
 
@@ -152,12 +151,6 @@ function close() {
       animating.value = false
     }, 580)
   }, 100)
-}
-
-function onDropLeave(event: PointerEvent) {
-  const next = event.relatedTarget as HTMLElement | null
-  if (next?.closest?.('.tasks-board-island, .tasks-board-bridge')) return
-  close()
 }
 
 function toggle() {

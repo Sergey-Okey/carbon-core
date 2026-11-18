@@ -22,7 +22,7 @@
 </template>
 
 <script setup lang="ts">
-const props = withDefaults(
+withDefaults(
   defineProps<{
     radius?: number
     stroke?: number

@@ -18,10 +18,6 @@ export type FriendshipView = {
   updatedAt: string
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function mapPublicUser(row: Record<string, unknown>): PublicUser {
   const id = String(row.id || '')
   const code = String(row.public_code || '').trim() || (/^\d{6,12}$/.test(id) ? id : '')

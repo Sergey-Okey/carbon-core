@@ -62,7 +62,7 @@ function decls(blockBody, property) {
 const templateStart = onboarding.indexOf('<template>')
 const template = onboarding.slice(templateStart, onboarding.lastIndexOf('</template>'))
 assert.ok(templateStart > 0 && template.length > 0, 'нет блока <template>')
-const script = between(onboarding, '<script setup lang="ts">', '</script>', 'script')
+const _script = between(onboarding, '<script setup lang="ts">', '</script>', 'script')
 
 function openingTag(source, needle, label) {
   const at = source.indexOf(needle)

@@ -49,7 +49,7 @@ function boxes(nodes, gap = 0) {
       w: width,
       h: height,
     }
-  }).filter((box) => {
+  }).filter((_box) => {
     void gap
     return true
   })

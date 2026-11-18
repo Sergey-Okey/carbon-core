@@ -79,7 +79,6 @@ const backendFetch = $fetch as unknown as <T = unknown>(
 const syncUnsubscribers: Array<() => void> = [];
 let dailyResetTimer: number | null = null;
 let lastSyncedFingerprint = "";
-let lastSyncErrorNotifyAt = 0;
 let syncBackoffUntil = 0;
 let syncInFlight = false;
 let syncQueued = false;
@@ -88,7 +87,6 @@ let cloudRestoreAttempted = false;
 
 let cloudBaselineCounts: { tasks: number; branches: number } | null = null;
 let cloudCollapseWarned = false;
-const SYNC_ERROR_NOTIFY_COOLDOWN_MS = 10 * 60 * 1000;
 const CLOUD_SYNC_INTERVAL_MS = 1_000;
 
 type SyncResponse = {
@@ -541,37 +539,6 @@ function getSyncErrorStatus(error: unknown): number | null {
   };
   const status = candidate.statusCode ?? candidate.status ?? candidate.response?.status;
   return typeof status === "number" && Number.isInteger(status) ? status : null;
-}
-
-function notifySyncFailure(online: boolean) {
-  const now = Date.now();
-  if (now - lastSyncErrorNotifyAt < SYNC_ERROR_NOTIFY_COOLDOWN_MS) return;
-
-  const { push, notificationHistory } = useNotification();
-  const title = online ? "Синхронизация не удалась" : "Нет соединения";
-  if (
-    notificationHistory.value.some(
-      (item) => item.title === title && item.read === false,
-    )
-  ) {
-    lastSyncErrorNotifyAt = now;
-    return;
-  }
-
-  lastSyncErrorNotifyAt = now;
-  push({
-    type: "error",
-    category: "system",
-    important: true,
-    toast: false,
-    title,
-    message: online
-      ? "Не удалось сохранить данные в облаке."
-      : "Сеть недоступна, облако не обновлено.",
-    detail: online
-      ? "Сервер не принял изменения. Проверьте вход и повторите позже — локальные данные на этом устройстве сохранены."
-      : "Нет сети, поэтому облачная копия не обновилась. Задачи и доска остаются на этом устройстве и уйдут в облако после восстановления связи.",
-  });
 }
 
 async function pushToCloud(

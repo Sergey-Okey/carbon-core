@@ -361,7 +361,6 @@ const tasksStore = useTasksStore()
 const branchesStore = useBranchesStore()
 const { confirm } = useConfirm()
 const { success, warning, error: notifyError, seedReminderRules, muteReminderRules } = useNotification()
-const router = useRouter()
 const entered = ref(false)
 const backupBusy = ref(false)
 

@@ -170,15 +170,14 @@ const settingsStore = useSettingsStore()
 const guidedTour = useGuidedTourStore()
 const tasksStore = useTasksStore()
 const uiStore = useUIStore()
-const { fitView, getSelectedNodes, connectionStartHandle, screenToFlowCoordinate, viewport } =
+const { fitView, getSelectedNodes, connectionStartHandle, screenToFlowCoordinate } =
   useVueFlow()
 const { applyNetworkLayout } = useAutoLayout()
-const { isMobile, boardLayoutDensity, boardColumns } = useMobileLayout()
+const { isMobile, boardLayoutDensity } = useMobileLayout()
 const sharedSync = useSharedBoardSync()
 const boardClipboard = useBoardClipboard()
 const { confirm } = useConfirm()
 const { success, info, warning, error: notifyError } = useNotification()
-const connectionSpacing = ref(40)
 const boardSearchQuery = ref('')
 const boardSearchActiveId = ref<string | null>(null)
 const searchMatchIndex = ref(0)
@@ -852,47 +851,6 @@ async function deleteSelectedMilestone() {
   saveToHistory()
 }
 
-function alignLayout() {
-  if (branchesStore.branches.length === 0) return
-
-  const layoutDensity = boardLayoutDensity.value as 'compact' | 'normal' | 'wide'
-  const density = {
-    compact: { branchGapY: 132 },
-    normal: { branchGapY: 160 },
-    wide: { branchGapY: 196 },
-  }[layoutDensity]
-  const cols = boardColumns.value
-  const milestoneGapX = Math.max(28, connectionSpacing.value - 8)
-  const branchGapX = Math.max(connectionSpacing.value * 2.6, 300)
-  const branchGapY = density.branchGapY
-  const milestoneStartX = Math.max(connectionSpacing.value + 28, 120)
-  const startX = 80
-  const startY = 80
-
-  branchesStore.branches.forEach((branch, index) => {
-    const col = index % cols
-    const row = Math.floor(index / cols)
-    const branchPosition = {
-      x: startX + col * branchGapX,
-      y: startY + row * branchGapY,
-    }
-    branchesStore.updateBranchPosition(branch.id, branchPosition)
-
-    branch.milestones.forEach((milestone, milestoneIndex) => {
-      branchesStore.updateMilestone(milestone.id, {
-        position: {
-          x: branchPosition.x + milestoneStartX + milestoneIndex * milestoneGapX,
-          y: branchPosition.y,
-        },
-      })
-    })
-  })
-
-  syncNodesAndEdges()
-  saveToHistory()
-  success('Доска выровнена')
-}
-
 function alignLayoutSmart(selectedVariantIndex?: number) {
   if (!canEditSharedBoard.value || branchesStore.branches.length === 0) return
 
@@ -1457,7 +1415,7 @@ function moveNodeToBoard(boardId: string) {
   closeContextMenu()
 }
 
-function openEdgeTypeSelector(edge: Edge) {
+function openEdgeTypeSelector(_edge: Edge) {
   
   closeContextMenu()
 }

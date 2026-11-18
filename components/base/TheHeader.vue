@@ -93,10 +93,6 @@ const branchesStore = useBranchesStore()
 const route = useRoute()
 const { info } = useNotification()
 const { confirm } = useConfirm()
-const isBoardHeader = computed(
-  () => route.path === '/' && uiStore.activeNav === 'board'
-)
-
 watch(
   [() => route.path, () => uiStore.activeNav],
   () => {
