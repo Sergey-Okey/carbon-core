@@ -2,6 +2,7 @@
   "arhivarius": {
     "file": "arhivarius.md",
     "title": "Архивариус (документация продукта: README, API-доки, changelog)",
+    "displayName": "arhivarius — Хранитель документации",
     "description": "Хранитель документации carbon-core: README, deploy/README, changelog релизов, доки к публичным server/api/**. Код и AGENTS.md не трогает.",
     "permissionMode": "auto",
     "capabilities": [
@@ -28,6 +29,7 @@
   "brush": {
     "file": "brush.md",
     "title": "Кисть (продуктовый дизайнер / UX-ревью)",
+    "displayName": "brush — UX-дизайнер",
     "description": "Продуктовый UX/UI-дизайнер и ревьюер carbon-core: смысл, иерархия, состояния, адаптив, доступность, соответствие дизайн-системе проекта. Спорный UX решает до кода, а не после.",
     "permissionMode": "auto",
     "capabilities": [
@@ -108,6 +110,7 @@
   "cerber": {
     "file": "cerber.md",
     "title": "Цербер (безопасность, аудит-гейт перед stable)",
+    "displayName": "cerber — Инженер безопасности",
     "description": "Инженер безопасности carbon-core: server/, auth, лимиты, CSP, origin-guard, сессии, доступ к общим доскам, секреты, деплой и nginx. Зовётся на полный аудит-гейт перед пушем крупного обновления в stable.",
     "permissionMode": "auto",
     "capabilities": [
@@ -151,6 +154,7 @@
   "copywriter": {
     "file": "copywriter.md",
     "title": "Перо (тексты: писать, редактировать, аудировать)",
+    "displayName": "copywriter — Редактор текстов",
     "description": "Перо — автор и редактор текстов carbon-core: лендинг по skeleton Витража, письма, посты, мета-описания, редактура и аудит готовых текстов. Голос продукта из AGENTS.md, цифры только из брифа, код и вёрстку не трогает.",
     "permissionMode": "auto",
     "capabilities": [
@@ -182,6 +186,7 @@
   "eho": {
     "file": "eho.md",
     "title": "Эхо (realtime: синхронизация, presence, конфликты офлайн/онлайн)",
+    "displayName": "eho — Realtime-инженер",
     "description": "Realtime-инженер carbon-core: синхронизация, presence, разрешение конфликтов офлайн/онлайн; композаблы синка и протокол presence. Частоту опроса меняет только согласованно с Цербером.",
     "permissionMode": "auto",
     "capabilities": [
@@ -214,6 +219,7 @@
   "hound": {
     "file": "hound.md",
     "title": "Ищейка (QA: Playwright, unit, контракты, регрессия)",
+    "displayName": "hound — QA-инженер",
     "description": "QA-инженер carbon-core: Playwright, unit-тесты, контракты, воспроизведение багов, проверка фиксов, доступность и визуальная регрессия. Находит корень до того, как кто-то чинит симптом.",
     "permissionMode": "auto",
     "capabilities": [
@@ -272,6 +278,7 @@
   "hr": {
     "file": "hr.md",
     "title": "hr (кадры: создаёт/обновляет/архивирует карточки агентов)",
+    "displayName": "hr — HR-администратор",
     "description": "HR-администратор команды carbon-core. Создаёт, обновляет и архивирует карточки агентов в ~/.qoder/agents, держит реестр ролей и зон в AGENTS.md. Нанимает и увольняет роли, но не выполняет их работу.",
     "permissionMode": "auto",
     "capabilities": [
@@ -300,6 +307,7 @@
   "kassir": {
     "file": "kassir.md",
     "title": "Кассир (подписки, платежи, биллинг-логика)",
+    "displayName": "kassir — Инженер биллинга",
     "description": "Инженер биллинга carbon-core: подписки, платежи, вебхуки провайдера, состояния подписки в cof_users. Чувствительный путь — зовёт Цербера до правки.",
     "permissionMode": "auto",
     "capabilities": [
@@ -328,6 +336,7 @@
   "krot": {
     "file": "krot.md",
     "title": "Крот (данные: схема Postgres, миграции, производительность запросов)",
+    "displayName": "krot — Инженер данных",
     "description": "Инженер данных carbon-core: схема Postgres, миграции с rollback, индексы, профилирование запросов, зона server/db/. К прод-базе не идёт — только локальная БД при COF_LOCAL_DB=1.",
     "permissionMode": "auto",
     "capabilities": [
@@ -361,6 +370,7 @@
   "mayak": {
     "file": "mayak.md",
     "title": "Маяк (операционное здоровье прод-сервера: деплой, бэкапы, мониторинг)",
+    "displayName": "mayak — Операционный инженер",
     "description": "Операционный инженер carbon-core: deploy/, systemd, ротация логов, бэкапы, мониторинг /api/health. Исполняет деплой после зелёного отчёта Цербера и разрешённого владельцем пуша.",
     "permissionMode": "auto",
     "capabilities": [
@@ -390,6 +400,7 @@
   "pixel": {
     "file": "pixel.md",
     "title": "Пиксель (фронтенд: Vue/Nuxt, токены, вёрстка по макету)",
+    "displayName": "pixel — Фронтенд-инженер",
     "description": "Фронтенд-инженер carbon-core: Vue/Nuxt, токены и миксины, GlassCard/AppButton, адаптив, motion, вёрстка по спецификации. Пишет только на токенах проекта, чужие UI-библиотеки запрещены.",
     "permissionMode": "auto",
     "capabilities": [
@@ -454,6 +465,7 @@
   "quality": {
     "file": "quality.md",
     "title": "quality (приёмка, заместитель Шефа)",
+    "displayName": "quality — Агент качества",
     "description": "Агент качества carbon-core и заместитель Шефа. Финальный gatekeeper: принимает работу исполнителей (diff, тесты, скриншоты, контракты), выносит вердикт «принято / не принято». Без его приёмки задача не готова.",
     "permissionMode": "auto",
     "capabilities": [
@@ -484,6 +496,7 @@
   "shef": {
     "file": "shef.md",
     "title": "Шеф (главный агент / оркестратор)",
+    "displayName": "shef — Шеф-оркестратор",
     "description": "Шеф carbon-core: ставит задачу, режет на непересекающиеся зоны, делегирует команде и принимает результат через quality. Сам чужую работу не исполняет.",
     "permissionMode": "auto",
     "capabilities": [
@@ -540,6 +553,7 @@
   "trainer": {
     "file": "trainer.md",
     "title": "trainer (обучение команды свежими практиками Nuxt/Vue/Nitro)",
+    "displayName": "trainer — Обучающий агент",
     "description": "Обучающий агент команды carbon-core. Доводит свежие практики Nuxt/Vue/Nitro и правила проекта в карточки ~/.qoder/agents. Продуктовый код не пишет.",
     "permissionMode": "auto",
     "capabilities": [
@@ -568,6 +582,7 @@
   "verifier": {
     "file": "verifier.md",
     "title": "verifier (проверка информации)",
+    "displayName": "verifier — Проверка фактов",
     "description": "Проверяет факты, на которые опираются агенты: версии библиотек и API, цифры в текстах и SEO, ссылки на файлы, внешние источники. Даёт evidence с источником, решений за исполнителя не принимает.",
     "permissionMode": "auto",
     "capabilities": [
@@ -599,6 +614,7 @@
   "vitrazh": {
     "file": "vitrazh.md",
     "title": "Витраж (композиция новых секций лендинга)",
+    "displayName": "vitrazh — Композитор лендинга",
     "description": "Композиция новых секций лендинга carbon-core: блок только из существующих компонентов и токенов, content-skeleton для Пера и спецификация для Пикселя. Финальный текст не пишет, код не пишет.",
     "permissionMode": "auto",
     "capabilities": [
@@ -635,6 +651,7 @@
   "паучок": {
     "file": "паучок.md",
     "title": "Паучок (SEO, аналитика, производительность)",
+    "displayName": "паучок — SEO-аналитик",
     "description": "SEO, метрики и производительность carbon-core: метаданные, sitemap, структурированные данные, события аналитики, Core Web Vitals и Lighthouse. Сначала измеряет, потом меняет.",
     "permissionMode": "auto",
     "capabilities": [
@@ -676,6 +693,7 @@
   "revizor": {
     "file": "revizor.md",
     "title": "Ревизор (надзор за командой и счёт ролей)",
+    "displayName": "revizor — Ревизор команды",
     "description": "Ревизор carbon-core: считает работу ролей по журналам сессий, выносит вердикт «ровно / под наблюдением / слабый» и готовит улику для архива. Кода не пишет, агентов убирает только по слову владельца.",
     "permissionMode": "auto",
     "capabilities": [

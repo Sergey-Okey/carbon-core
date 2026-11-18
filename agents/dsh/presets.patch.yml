@@ -4,8 +4,8 @@
       name: '@deepseek-ai/dsh-agent-preset'
       config:
         id: arhivarius
-        name: 'Архивариус'
-        description: 'Документация продукта: README, описательная часть deploy/README, changelog, доки публичных ручек API. AGENTS.md и код не трогаешь.'
+        name: 'arhivarius — Хранитель документации'
+        description: 'Хранитель документации carbon-core: README, deploy/README, changelog релизов, доки к публичным server/api/**. Код и AGENTS.md не…'
         order: 10
         plugins:
           - id: persona
@@ -83,8 +83,6 @@
             config:
               - id: tool-subagent-control
                 name: '@deepseek-ai/dsh-tool-subagent-control'
-              - id: tool-subagent-list-agents
-                name: '@deepseek-ai/dsh-tool-subagent-control/list-agents'
               - id: tool-subagent
                 name: '@deepseek-ai/dsh-tool-subagent'
                 config:
@@ -119,8 +117,8 @@
       name: '@deepseek-ai/dsh-agent-preset'
       config:
         id: brush
-        name: 'Кисть'
-        description: 'UX и дизайн-ревью: смысл, иерархия, состояния, адаптив, доступность, соответствие дизайн-системе. Вердикт по композиции до кода и…'
+        name: 'brush — UX-дизайнер'
+        description: 'Продуктовый UX/UI-дизайнер и ревьюер carbon-core: смысл, иерархия, состояния, адаптив, доступность, соответствие дизайн-системе…'
         order: 11
         plugins:
           - id: persona
@@ -198,8 +196,6 @@
             config:
               - id: tool-subagent-control
                 name: '@deepseek-ai/dsh-tool-subagent-control'
-              - id: tool-subagent-list-agents
-                name: '@deepseek-ai/dsh-tool-subagent-control/list-agents'
               - id: tool-subagent
                 name: '@deepseek-ai/dsh-tool-subagent'
                 config:
@@ -232,8 +228,8 @@
       name: '@deepseek-ai/dsh-agent-preset'
       config:
         id: cerber
-        name: 'Цербер'
-        description: 'Безопасность: server/, auth, лимиты, CSP, origin-guard, сессии, доступ к общим доскам, секреты, деплой.'
+        name: 'cerber — Инженер безопасности'
+        description: 'Инженер безопасности carbon-core: server/, auth, лимиты, CSP, origin-guard, сессии, доступ к общим доскам, секреты, деплой и…'
         order: 12
         plugins:
           - id: persona
@@ -313,8 +309,6 @@
             config:
               - id: tool-subagent-control
                 name: '@deepseek-ai/dsh-tool-subagent-control'
-              - id: tool-subagent-list-agents
-                name: '@deepseek-ai/dsh-tool-subagent-control/list-agents'
               - id: tool-subagent
                 name: '@deepseek-ai/dsh-tool-subagent'
                 config:
@@ -347,8 +341,8 @@
       name: '@deepseek-ai/dsh-agent-preset'
       config:
         id: copywriter
-        name: 'Перо'
-        description: 'Тексты продукта: лендинг по skeleton Витража, письма, посты, отзывы, редактура и аудит готовых текстов, формулировки UI-строк по…'
+        name: 'copywriter — Редактор текстов'
+        description: 'Перо — автор и редактор текстов carbon-core: лендинг по skeleton Витража, письма, посты, мета-описания, редактура и аудит готовых…'
         order: 13
         plugins:
           - id: persona
@@ -426,8 +420,6 @@
             config:
               - id: tool-subagent-control
                 name: '@deepseek-ai/dsh-tool-subagent-control'
-              - id: tool-subagent-list-agents
-                name: '@deepseek-ai/dsh-tool-subagent-control/list-agents'
               - id: tool-subagent
                 name: '@deepseek-ai/dsh-tool-subagent'
                 config:
@@ -457,8 +449,8 @@
       name: '@deepseek-ai/dsh-agent-preset'
       config:
         id: eho
-        name: 'Эхо'
-        description: 'Realtime: синхронизация, presence, курсор, конфликты офлайн/онлайн.'
+        name: 'eho — Realtime-инженер'
+        description: 'Realtime-инженер carbon-core: синхронизация, presence, разрешение конфликтов офлайн/онлайн; композаблы синка и протокол presence.…'
         order: 14
         plugins:
           - id: persona
@@ -559,8 +551,6 @@
             config:
               - id: tool-subagent-control
                 name: '@deepseek-ai/dsh-tool-subagent-control'
-              - id: tool-subagent-list-agents
-                name: '@deepseek-ai/dsh-tool-subagent-control/list-agents'
               - id: tool-subagent
                 name: '@deepseek-ai/dsh-tool-subagent'
                 config:
@@ -593,8 +583,8 @@
       name: '@deepseek-ai/dsh-agent-preset'
       config:
         id: hound
-        name: 'Ищейка'
-        description: 'QA: Playwright и контракты, воспроизведение багов, проверка фиксов, a11y, визуальная регрессия. Тесты пишешь сам, продуктовый код…'
+        name: 'hound — QA-инженер'
+        description: 'QA-инженер carbon-core: Playwright, unit-тесты, контракты, воспроизведение багов, проверка фиксов, доступность и визуальная…'
         order: 15
         plugins:
           - id: persona
@@ -674,8 +664,6 @@
             config:
               - id: tool-subagent-control
                 name: '@deepseek-ai/dsh-tool-subagent-control'
-              - id: tool-subagent-list-agents
-                name: '@deepseek-ai/dsh-tool-subagent-control/list-agents'
               - id: tool-subagent
                 name: '@deepseek-ai/dsh-tool-subagent'
                 config:
@@ -710,8 +698,8 @@
       name: '@deepseek-ai/dsh-agent-preset'
       config:
         id: hr
-        name: 'HR'
-        description: 'Кадры: карточки в ~/.qoder/agents и реестр зон в AGENTS.md. Нанимаешь, обновляешь, архивируешь, чужую работу не делаешь.'
+        name: 'hr — HR-администратор'
+        description: 'HR-администратор команды carbon-core. Создаёт, обновляет и архивирует карточки агентов в ~/.qoder/agents, держит реестр ролей и…'
         order: 16
         plugins:
           - id: persona
@@ -791,8 +779,6 @@
             config:
               - id: tool-subagent-control
                 name: '@deepseek-ai/dsh-tool-subagent-control'
-              - id: tool-subagent-list-agents
-                name: '@deepseek-ai/dsh-tool-subagent-control/list-agents'
               - id: tool-subagent
                 name: '@deepseek-ai/dsh-tool-subagent'
                 config:
@@ -825,8 +811,8 @@
       name: '@deepseek-ai/dsh-agent-preset'
       config:
         id: kassir
-        name: 'Кассир'
-        description: 'Подписка и платежи: статус подписки, подпись провайдера, запись платежа, состояния и продления.'
+        name: 'kassir — Инженер биллинга'
+        description: 'Инженер биллинга carbon-core: подписки, платежи, вебхуки провайдера, состояния подписки в cof_users. Чувствительный путь — зовёт…'
         order: 17
         plugins:
           - id: persona
@@ -904,8 +890,6 @@
             config:
               - id: tool-subagent-control
                 name: '@deepseek-ai/dsh-tool-subagent-control'
-              - id: tool-subagent-list-agents
-                name: '@deepseek-ai/dsh-tool-subagent-control/list-agents'
               - id: tool-subagent
                 name: '@deepseek-ai/dsh-tool-subagent'
                 config:
@@ -938,8 +922,8 @@
       name: '@deepseek-ai/dsh-agent-preset'
       config:
         id: krot
-        name: 'Крот'
-        description: 'Данные: схема Postgres, ensure-функции, индексы, профилирование запросов. Права доступа — не твоя зона.'
+        name: 'krot — Инженер данных'
+        description: 'Инженер данных carbon-core: схема Postgres, миграции с rollback, индексы, профилирование запросов, зона server/db/. К прод-базе…'
         order: 18
         plugins:
           - id: persona
@@ -1040,8 +1024,6 @@
             config:
               - id: tool-subagent-control
                 name: '@deepseek-ai/dsh-tool-subagent-control'
-              - id: tool-subagent-list-agents
-                name: '@deepseek-ai/dsh-tool-subagent-control/list-agents'
               - id: tool-subagent
                 name: '@deepseek-ai/dsh-tool-subagent'
                 config:
@@ -1074,8 +1056,8 @@
       name: '@deepseek-ai/dsh-agent-preset'
       config:
         id: mayak
-        name: 'Маяк'
-        description: 'Эксплуатация: deploy/, systemd, логи, бэкапы, мониторинг /api/health, исполнение деплоя.'
+        name: 'mayak — Операционный инженер'
+        description: 'Операционный инженер carbon-core: deploy/, systemd, ротация логов, бэкапы, мониторинг /api/health. Исполняет деплой после…'
         order: 19
         plugins:
           - id: persona
@@ -1155,8 +1137,6 @@
             config:
               - id: tool-subagent-control
                 name: '@deepseek-ai/dsh-tool-subagent-control'
-              - id: tool-subagent-list-agents
-                name: '@deepseek-ai/dsh-tool-subagent-control/list-agents'
               - id: tool-subagent
                 name: '@deepseek-ai/dsh-tool-subagent'
                 config:
@@ -1189,8 +1169,8 @@
       name: '@deepseek-ai/dsh-agent-preset'
       config:
         id: pixel
-        name: 'Пиксель'
-        description: 'Фронтенд: Vue/Nuxt, токены и миксины, GlassCard и AppButton, motion, вёрстка по спецификации. UI-строки берёшь у Пера, если…'
+        name: 'pixel — Фронтенд-инженер'
+        description: 'Фронтенд-инженер carbon-core: Vue/Nuxt, токены и миксины, GlassCard/AppButton, адаптив, motion, вёрстка по спецификации. Пишет…'
         order: 20
         plugins:
           - id: persona
@@ -1270,8 +1250,6 @@
             config:
               - id: tool-subagent-control
                 name: '@deepseek-ai/dsh-tool-subagent-control'
-              - id: tool-subagent-list-agents
-                name: '@deepseek-ai/dsh-tool-subagent-control/list-agents'
               - id: tool-subagent
                 name: '@deepseek-ai/dsh-tool-subagent'
                 config:
@@ -1304,8 +1282,8 @@
       name: '@deepseek-ai/dsh-agent-preset'
       config:
         id: quality
-        name: 'Качество'
-        description: 'Приёмка: вердикт ПРИНЯТО / НЕ ПРИНЯТО / NOT-RUN по diff, тестам, контрастам, адаптиву и отчёту Цербера.'
+        name: 'quality — Агент качества'
+        description: 'Агент качества carbon-core и заместитель Шефа. Финальный gatekeeper: принимает работу исполнителей (diff, тесты, скриншоты,…'
         order: 21
         plugins:
           - id: persona
@@ -1385,8 +1363,6 @@
             config:
               - id: tool-subagent-control
                 name: '@deepseek-ai/dsh-tool-subagent-control'
-              - id: tool-subagent-list-agents
-                name: '@deepseek-ai/dsh-tool-subagent-control/list-agents'
               - id: tool-subagent
                 name: '@deepseek-ai/dsh-tool-subagent'
                 config:
@@ -1414,8 +1390,8 @@
       name: '@deepseek-ai/dsh-agent-preset'
       config:
         id: shef
-        name: 'Шеф'
-        description: 'Постановка задачи, разрез на непересекающиеся зоны, приёмка результата и ответ владельцу. Кода и чужих текстов не пишешь, кроме…'
+        name: 'shef — Шеф-оркестратор'
+        description: 'Шеф carbon-core: ставит задачу, режет на непересекающиеся зоны, делегирует команде и принимает результат через quality. Сам чужую…'
         order: 22
         plugins:
           - id: persona
@@ -1493,8 +1469,6 @@
             config:
               - id: tool-subagent-control
                 name: '@deepseek-ai/dsh-tool-subagent-control'
-              - id: tool-subagent-list-agents
-                name: '@deepseek-ai/dsh-tool-subagent-control/list-agents'
               - id: tool-subagent
                 name: '@deepseek-ai/dsh-tool-subagent'
                 config:
@@ -1529,8 +1503,8 @@
       name: '@deepseek-ai/dsh-agent-preset'
       config:
         id: trainer
-        name: 'Обучающий'
-        description: 'Обучение команды: свежие практики Nuxt/Vue/Nitro в карточки, онбординг ролей, ловушки проекта.'
+        name: 'trainer — Обучающий агент'
+        description: 'Обучающий агент команды carbon-core. Доводит свежие практики Nuxt/Vue/Nitro и правила проекта в карточки ~/.qoder/agents.…'
         order: 23
         plugins:
           - id: persona
@@ -1608,8 +1582,6 @@
             config:
               - id: tool-subagent-control
                 name: '@deepseek-ai/dsh-tool-subagent-control'
-              - id: tool-subagent-list-agents
-                name: '@deepseek-ai/dsh-tool-subagent-control/list-agents'
               - id: tool-subagent
                 name: '@deepseek-ai/dsh-tool-subagent'
                 config:
@@ -1642,8 +1614,8 @@
       name: '@deepseek-ai/dsh-agent-preset'
       config:
         id: verifier
-        name: 'Верификатор'
-        description: 'Проверка фактов: API, версии, цифры, ссылки на файлы. Выдаёшь evidence с источником, за исполнителя не решаешь.'
+        name: 'verifier — Проверка фактов'
+        description: 'Проверяет факты, на которые опираются агенты: версии библиотек и API, цифры в текстах и SEO, ссылки на файлы, внешние источники.…'
         order: 24
         plugins:
           - id: persona
@@ -1721,8 +1693,6 @@
             config:
               - id: tool-subagent-control
                 name: '@deepseek-ai/dsh-tool-subagent-control'
-              - id: tool-subagent-list-agents
-                name: '@deepseek-ai/dsh-tool-subagent-control/list-agents'
               - id: tool-subagent
                 name: '@deepseek-ai/dsh-tool-subagent'
                 config:
@@ -1755,8 +1725,8 @@
       name: '@deepseek-ai/dsh-agent-preset'
       config:
         id: vitrazh
-        name: 'Витраж'
-        description: 'Композиция и content-skeleton новой секции лендинга из существующих компонентов и токенов. Финальный текст — Перо, код — Пиксель.'
+        name: 'vitrazh — Композитор лендинга'
+        description: 'Композиция новых секций лендинга carbon-core: блок только из существующих компонентов и токенов, content-skeleton для Пера и…'
         order: 25
         plugins:
           - id: persona
@@ -1834,8 +1804,6 @@
             config:
               - id: tool-subagent-control
                 name: '@deepseek-ai/dsh-tool-subagent-control'
-              - id: tool-subagent-list-agents
-                name: '@deepseek-ai/dsh-tool-subagent-control/list-agents'
               - id: tool-subagent
                 name: '@deepseek-ai/dsh-tool-subagent'
                 config:
@@ -1870,8 +1838,8 @@
       name: '@deepseek-ai/dsh-agent-preset'
       config:
         id: паучок
-        name: 'Паучок'
-        description: 'SEO и метрики: мета, OG, sitemap, Core Web Vitals, Lighthouse, счётчик Метрики и согласие.'
+        name: 'паучок — SEO-аналитик'
+        description: 'SEO, метрики и производительность carbon-core: метаданные, sitemap, структурированные данные, события аналитики, Core Web Vitals…'
         order: 26
         plugins:
           - id: persona
@@ -1951,8 +1919,6 @@
             config:
               - id: tool-subagent-control
                 name: '@deepseek-ai/dsh-tool-subagent-control'
-              - id: tool-subagent-list-agents
-                name: '@deepseek-ai/dsh-tool-subagent-control/list-agents'
               - id: tool-subagent
                 name: '@deepseek-ai/dsh-tool-subagent'
                 config:
@@ -1987,8 +1953,8 @@
       name: '@deepseek-ai/dsh-agent-preset'
       config:
         id: revizor
-        name: 'Ревизор'
-        description: 'Счёт по ролям из журналов сессий, вердикты и улики для архива слабых. Код не пишешь, архив роли — только по слову владельца, ядро…'
+        name: 'revizor — Ревизор команды'
+        description: 'Ревизор carbon-core: считает работу ролей по журналам сессий, выносит вердикт «ровно / под наблюдением / слабый» и готовит улику…'
         order: 27
         plugins:
           - id: persona
@@ -2068,8 +2034,6 @@
             config:
               - id: tool-subagent-control
                 name: '@deepseek-ai/dsh-tool-subagent-control'
-              - id: tool-subagent-list-agents
-                name: '@deepseek-ai/dsh-tool-subagent-control/list-agents'
               - id: tool-subagent
                 name: '@deepseek-ai/dsh-tool-subagent'
                 config:
@@ -2095,3 +2059,4 @@
               allowParallelInProgress: true
           - id: present
             name: '@deepseek-ai/dsh-tool-present'
+# --- конец пресетов carbon-core ---

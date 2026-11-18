@@ -11,6 +11,7 @@ const BASE = path.join(ROOT, 'agents', 'dsh', 'standard-composition.yml')
 const OUT = path.join(ROOT, 'agents', 'dsh', 'presets.patch.yml')
 const PROFILE = path.join(os.homedir(), '.dsh', 'profiles', 'desktop', 'cordis.patch.yml')
 const MARKER = '# --- presets carbon-core (генерируется scripts/agents/dsh-presets.mjs) ---'
+const END = '# --- конец пресетов carbon-core ---'
 
 const NAMES = {
   shef: 'Шеф', brush: 'Кисть', pixel: 'Пиксель', hound: 'Ищейка', cerber: 'Цербер',
@@ -44,8 +45,6 @@ const CAPABILITY = {
   plan: ['planning'],
 }
 
-// Запасной набор: выбор роли живёт в agents/registry.json (поле capabilities).
-// CAPS применяется только к записи, где capabilities ещё нет.
 const CAPS = {
   shef: ['jobs', 'present', 'schedule', 'goal', 'plan'],
   quality: ['jobs', 'present', 'goal', 'plan'],
@@ -201,8 +200,8 @@ export function buildBlock(registry) {
       .replace('    - id: preset-standard', `    - id: preset-${id}`)
       .replace('        id: standard\n        order: 1\n', [
         `        id: ${id}`,
-        `        name: '${NAMES[id] || id}'`,
-        `        description: '${shortDescription(role.zone).replace(/'/g, "''")}'`,
+        `        name: '${role.displayName || NAMES[id] || id}'`,
+        `        description: '${shortDescription(role.description).replace(/'/g, "''")}'`,
         `        order: ${10 + index}`,
         '',
       ].join('\n'))
@@ -216,21 +215,50 @@ export function buildBlock(registry) {
     return out
   })
 
-  return [MARKER, '- insert:', ...rows].join('\n') + '\n'
+  return [MARKER, '- insert:', ...rows, END].join('\n') + '\n'
 }
 
-export function stripGenerated(patchText) {
+export function splitGenerated(patchText) {
   const index = patchText.indexOf(MARKER)
-  return index === -1 ? patchText.replace(/\s+$/, '') : patchText.slice(0, index).replace(/\s+$/, '')
+  if (index === -1) return { head: patchText.replace(/\s+$/, ''), tail: '' }
+  const end = patchText.indexOf(END, index)
+  if (end === -1) return { head: patchText.slice(0, index).replace(/\s+$/, ''), tail: '' }
+  return {
+    head: patchText.slice(0, index).replace(/\s+$/, ''),
+    tail: patchText.slice(end + END.length).replace(/^\s*\n/, '').replace(/\s+$/, ''),
+  }
 }
 
-function validate(patchText, expected) {
+export function assemblePatch(head, block, tail) {
+  return `${[head, block.trimEnd(), tail].filter(Boolean).join('\n\n')}\n`
+}
+
+function presetsOf(patchText) {
   const probe = patchText.replace(/!!js /g, '')
-  const parsed = YAML.parse(probe)
-  const presets = parsed
+  const parsed = YAML.parse(probe) || []
+  return parsed
     .filter((e) => e && e.insert)
     .flatMap((e) => e.insert)
     .filter((e) => e.name === '@deepseek-ai/dsh-agent-preset')
+}
+
+function stable(value) {
+  if (Array.isArray(value)) return value.map(stable)
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.keys(value).sort().map((key) => [key, stable(value[key])]))
+  }
+  return value
+}
+
+function blockRegion(patchText) {
+  const start = patchText.indexOf(MARKER)
+  if (start === -1) return ''
+  const end = patchText.indexOf(END, start)
+  return end === -1 ? patchText.slice(start) : patchText.slice(start, end + END.length)
+}
+
+function validate(patchText, expected) {
+  const presets = presetsOf(patchText)
   if (presets.length !== expected) throw new Error(`пресетов ${presets.length}, ожидалось ${expected}`)
   const plugins = (presets[0].config.plugins || []).length
   const counts = new Set()
@@ -260,13 +288,13 @@ if (args.includes('--check')) {
     process.exit(1)
   }
   const current = fs.readFileSync(PROFILE, 'utf8').replace(/\r\n/g, '\n')
-  const expected = `${stripGenerated(current).trimEnd()}\n\n${block}`
-  if (current.trimEnd() !== expected.trimEnd()) {
+  const same = JSON.stringify(stable(presetsOf(blockRegion(current)))) === JSON.stringify(stable(presetsOf(block)))
+  if (!same) {
     console.error('профиль DSH расходится с agents/registry.json')
     console.error('Почини: npm run agents:dsh:presets')
     process.exit(1)
   }
-  const stats = validate(current, count)
+  const stats = validate(block, count)
   console.log(`профиль в порядке: пресетов ${stats.presets}, плагинов на роль ${stats.counts}`)
   process.exit(0)
 }
@@ -276,8 +304,9 @@ console.log(`собрано: ${OUT} (${count} ролей)`)
 
 if (args.includes('--write')) {
   const current = fs.readFileSync(PROFILE, 'utf8').replace(/\r\n/g, '\n')
-  const next = `${stripGenerated(current).trimEnd()}\n\n${block}`
-  const stats = validate(next, count)
+  const { head, tail } = splitGenerated(current)
+  const next = assemblePatch(head, block, tail)
+  const stats = validate(block, count)
   const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
   const backup = `${PROFILE}.bak-${stamp}`
   fs.copyFileSync(PROFILE, backup)

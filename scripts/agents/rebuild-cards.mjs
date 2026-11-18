@@ -35,7 +35,7 @@ export function renderCard(id, role, body) {
   const cleanBody = body.replace(/^# .*\n+/, '').trimEnd()
   const yaml = [
     '---',
-    `name: ${id}`,
+    `name: "${role.displayName || id}"`,
     `description: "${role.description}"`,
     `permissionMode: ${role.permissionMode}`,
     'skills:',
@@ -44,7 +44,7 @@ export function renderCard(id, role, body) {
     '---',
   ].join('\n')
 
-  return `${yaml}\n# ${id} — ${role.title}\n\n${cleanBody}\n\n${CONTRACT(role)}`
+  return `${yaml}\n# ${role.displayName || `${id} — ${role.title}`}\n\n${cleanBody}\n\n${CONTRACT(role)}`
 }
 
 export function buildAll() {
