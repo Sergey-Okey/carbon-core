@@ -18,7 +18,7 @@ export default defineEventHandler(async (event) => {
     try {
       await ensureAllSchemas()
     } catch {
-      
+      throw createError({ statusCode: 503, statusMessage: 'Sync storage unavailable' })
     }
   }
 

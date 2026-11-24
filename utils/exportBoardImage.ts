@@ -1,4 +1,3 @@
-import { getSmoothStepPath, Position } from '@vue-flow/core'
 import type { Edge } from '@vue-flow/core'
 import type { Branch } from '~/types/branch.types'
 import type { Task } from '~/types/task.types'
@@ -115,20 +114,6 @@ function wrapText(
   }
 
   return lines
-}
-
-function sideToPosition(side: PortSide): Position {
-  switch (side) {
-    case 'top':
-      return Position.Top
-    case 'right':
-      return Position.Right
-    case 'bottom':
-      return Position.Bottom
-    case 'left':
-    default:
-      return Position.Left
-  }
 }
 
 function portPoint(
@@ -493,7 +478,8 @@ function drawSmoothEdge(
   source: ExportNode,
   target: ExportNode,
   edge: Edge,
-  color: string
+  color: string,
+  edges: Edge[],
 ) {
   const dx = target.x + target.w / 2 - (source.x + source.w / 2)
   const dy = target.y + target.h / 2 - (source.y + source.h / 2)
@@ -512,16 +498,16 @@ function drawSmoothEdge(
     { x: target.x, y: target.y, w: target.w, h: target.baseH },
     targetSide
   )
-  const [path] = getSmoothStepPath({
-    sourceX: from.x,
-    sourceY: from.y,
-    sourcePosition: sideToPosition(sourceSide),
-    targetX: to.x,
-    targetY: to.y,
-    targetPosition: sideToPosition(targetSide),
-    borderRadius: 20,
-    offset: 40,
-  })
+  const length = Math.hypot(to.x - from.x, to.y - from.y)
+  const control = Math.min(48, Math.max(8, length * 0.36))
+  const normalX = length ? -(to.y - from.y) / length : 0
+  const normalY = length ? (to.x - from.x) / length : 1
+  const curveOffset = edges.some(
+    (candidate) => candidate.source === edge.target && candidate.target === edge.source,
+  ) ? 10 : 0
+  const sourceVector = vectorFromSide(sourceSide)
+  const targetVector = vectorFromSide(targetSide)
+  const path = `M${from.x},${from.y} C${from.x + sourceVector.x * control + normalX * curveOffset},${from.y + sourceVector.y * control + normalY * curveOffset} ${to.x + targetVector.x * control + normalX * curveOffset},${to.y + targetVector.y * control + normalY * curveOffset} ${to.x},${to.y}`
 
   ctx.save()
   ctx.strokeStyle = color
@@ -530,6 +516,13 @@ function drawSmoothEdge(
   ctx.lineCap = 'round'
   ctx.stroke(new Path2D(path))
   ctx.restore()
+}
+
+function vectorFromSide(side: PortSide) {
+  if (side === 'left') return { x: -1, y: 0 }
+  if (side === 'right') return { x: 1, y: 0 }
+  if (side === 'top') return { x: 0, y: -1 }
+  return { x: 0, y: 1 }
 }
 
 function tasksForIds(tasks: Task[], ids: string[]): ExportTask[] {
@@ -718,7 +711,7 @@ export async function exportBoardImage(input: ExportBoardImageInput): Promise<vo
     const source = byId.get(edge.source)
     const target = byId.get(edge.target)
     if (!source || !target) continue
-    drawSmoothEdge(ctx, source, target, edge, theme.dim)
+    drawSmoothEdge(ctx, source, target, edge, theme.dim, edges)
   }
 
   for (const node of nodes) {

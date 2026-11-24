@@ -21,10 +21,7 @@ const RETRY_BASE_MS = 400
 const MAX_TOKENS_CAP = 8000
 
 function wait(ms: number): Promise<void> {
-  return new Promise((resolve) => {
-    const timer = setTimeout(resolve, ms)
-    timer.unref?.()
-  })
+  return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
 function isRetryable(error: unknown): boolean {

@@ -30,11 +30,11 @@
         <form class="admin-form" @submit.prevent="submitSetup">
           <label class="admin-label">
             Логин
-            <input v-model="form.login" class="admin-input" autocomplete="username" maxlength="32" required />
+            <input v-model="form.login" class="admin-input" type="text" autocomplete="username" maxlength="32" required />
           </label>
           <label class="admin-label">
             Код установки
-            <input v-model="form.setupToken" class="admin-input" autocomplete="one-time-code" required />
+            <input v-model="form.setupToken" class="admin-input" type="text" autocomplete="one-time-code" required />
           </label>
           <label class="admin-label">
             Новый пароль (не короче 12 символов)
@@ -71,7 +71,7 @@
         <form class="admin-form" @submit.prevent="submitLogin">
           <label class="admin-label">
             Логин
-            <input v-model="form.login" class="admin-input" autocomplete="username" required />
+            <input v-model="form.login" class="admin-input" type="text" autocomplete="username" required />
           </label>
           <label class="admin-label">
             Пароль
@@ -167,11 +167,11 @@
             <table class="admin-table">
               <thead>
                 <tr>
-                  <th>Имя</th>
-                  <th>Email</th>
-                  <th>Провайдер</th>
-                  <th>Создан</th>
-                  <th>Последний вход</th>
+                  <th scope="col">Имя</th>
+                  <th scope="col">Email</th>
+                  <th scope="col">Провайдер</th>
+                  <th scope="col">Создан</th>
+                  <th scope="col">Последний вход</th>
                 </tr>
               </thead>
               <tbody>
@@ -224,6 +224,11 @@
 
 <script setup lang="ts">
 definePageMeta({ layout: 'admin' })
+useSeoMeta({
+  title: 'Админ-панель · Core of Life',
+  description: 'Защищённая панель управления Core of Life.',
+  robots: 'noindex, nofollow',
+})
 
 type AdminSessionReply = {
   authenticated: boolean

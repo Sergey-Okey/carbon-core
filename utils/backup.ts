@@ -26,6 +26,7 @@ export type WorkspaceSnapshot = {
   tags?: Record<string, unknown>
   ui?: Record<string, unknown>
   settings?: Record<string, unknown>
+  focus?: Record<string, unknown>
 }
 
 
@@ -90,6 +91,24 @@ function asRecord(value: unknown): Record<string, unknown> | null {
     : null
 }
 
+
+export const FOCUS_SYNC_KEY = 'carbon-focus'
+
+export function readFocusSyncState(): Record<string, unknown> | null {
+  if (!import.meta.client) return null
+  return asRecord(safeParse(localStorage.getItem(FOCUS_SYNC_KEY), null))
+}
+
+export function writeFocusSyncState(value: unknown) {
+  if (!import.meta.client) return
+  const record = asRecord(value)
+  if (!record) {
+    localStorage.removeItem(FOCUS_SYNC_KEY)
+    return
+  }
+  localStorage.setItem(FOCUS_SYNC_KEY, JSON.stringify(record))
+}
+
 function isBackupPayload(value: unknown): value is BackupPayload {
   if (!value || typeof value !== 'object') return false
   const candidate = value as Partial<BackupPayload>
@@ -112,6 +131,8 @@ export function buildWorkspaceSnapshot(): WorkspaceSnapshot {
 
   const tasksState = useTasksStore().$state
 
+  const focus = readFocusSyncState()
+
   return {
     user: { ...useUserStore().$state } as Record<string, unknown>,
     tasks: {
@@ -125,6 +146,7 @@ export function buildWorkspaceSnapshot(): WorkspaceSnapshot {
     tags: { ...useTagsStore().$state } as Record<string, unknown>,
     ui: persistentUIState(useUIStore().$state),
     settings: { ...useSettingsStore().$state } as Record<string, unknown>,
+    ...(focus ? { focus } : {}),
   }
 }
 
@@ -251,6 +273,8 @@ export function hydrateStoresFromWorkspace(workspace: WorkspaceSnapshot | null |
     settingsStore.$patch(workspace.settings)
     settingsStore.applyRuntimeSettings()
   }
+
+  if (workspace.focus) writeFocusSyncState(workspace.focus)
 
   persistWorkspaceStores()
 }

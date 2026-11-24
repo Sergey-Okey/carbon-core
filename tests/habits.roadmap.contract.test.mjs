@@ -46,6 +46,24 @@ test('статус привычки за день читает реактивн�
   assert.match(dayKey, /focus/, 'нет перепроверки ключа после сна ноутбука')
 })
 
+test('привычка сразу отмечается и предлагает короткий выбор даты', async () => {
+  const card = await read('components/task/TaskCard.vue')
+  const datePicker = await read('components/ui/forms/AppDatePicker.vue')
+
+  assert.match(card, /@click\.stop="handleHabitComplete"/)
+  assert.match(card, /emit\('toggle', props\.task\.id\)/)
+  assert.match(card, /<AppModal[\s\S]*?title="Дата выполнения"[\s\S]*?as-form/)
+  assert.match(card, /Сегодня/)
+  assert.match(card, /Вчера/)
+  assert.match(card, /Календарь/)
+  assert.match(card, /@update:model-value="selectHabitDate"/)
+  assert.match(card, /emit\('move-habit-completion', props\.task\.id, dayKey\.value, value\)/)
+  assert.match(card, /<Transition name="habit-calendar">/)
+  assert.match(card, /prefers-reduced-motion: reduce/)
+  assert.match(datePicker, /v-if="isOpen \|\| inline"/)
+  assert.match(datePicker, /:disabled="day\.disabled"/)
+})
+
 test('roadmap page keeps public shell tokens and COF 3.0 spine', async () => {
   const page = await read('pages/roadmap.vue')
   const roadmap = await read('composables/useRoadmap.ts')

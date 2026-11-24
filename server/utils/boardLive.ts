@@ -40,7 +40,7 @@ export function publishBoardLive(boardId: string, message: BoardLiveMessage) {
     try {
       listener(message)
     } catch {
-      
+      continue
     }
   }
 }

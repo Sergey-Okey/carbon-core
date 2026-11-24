@@ -723,7 +723,7 @@ export function useSharedBoardSync() {
         applyRemoteQuietly(data.board, isActiveShared ? { force: false } : undefined)
       }
     } catch {
-      
+      // The next sync interval retries summaries after a transient network failure.
     } finally {
       pulling = false
     }
@@ -886,7 +886,7 @@ export function useSharedBoardSync() {
           cursorY: typeof user.cursorY === 'number' ? user.cursorY : null,
         }))
     } catch {
-      
+      // The next presence heartbeat refreshes this list after a transient failure.
     }
   }
 
@@ -898,7 +898,7 @@ export function useSharedBoardSync() {
         ...getBackendFetchOptions(),
       })
     } catch {
-      
+      // Presence expires on the server, so leaving must not block local navigation.
     }
   }
 

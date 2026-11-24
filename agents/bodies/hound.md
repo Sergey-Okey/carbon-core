@@ -32,3 +32,19 @@ design-review:*, product-design:*, browser-use:*, mobile-use:* и т.д.) —
 
 ## Сервисы
 `browser-use`, Chrome DevTools, `node-repl` — без изменений.
+
+## Дизайн-система (источник правды)
+
+**`/home/sergey/Документы/carbon-core/docs/design/DESIGN_LANGUAGE.md`** — эталон дизайна проекта.
+Читать перед QA любого UI-экрана: токены, миксины, компоненты, типографика, стекло, анимации.
+
+## Мобильный проект
+
+Мобильная версия COF живёт в `~/Документы/cof-mobile/` (Expo SDK 58, React Native).
+Перед любой работой, связанной с мобилкой, читай:
+**`/home/sergey/Документы/cof-mobile/WIKI.md`** — структура, токены, компоненты, паттерны, статус экранов.
+
+QA на мобилке:
+- `npx expo lint` и `npx tsc --noEmit` — обязательно перед сдачей.
+- `npx expo-doctor` — диагностика зависимостей.
+- Физические устройства/симуляторы через `npx expo start --ios|--android`.

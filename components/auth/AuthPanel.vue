@@ -387,11 +387,8 @@ function togglePasswordVisibility(
     if (!input) return
     input.focus({ preventScroll: true })
     if (start == null || end == null) return
-    try {
-      input.setSelectionRange(start, end)
-    } catch {
-      
-    }
+    if (!['text', 'search', 'url', 'tel', 'password'].includes(input.type)) return
+    input.setSelectionRange(start, end)
   })
 }
 const resetMessage = ref('')

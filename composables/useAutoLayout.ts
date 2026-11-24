@@ -34,6 +34,14 @@ type TreeNode = {
   crossExtent: number
 }
 
+type SideGroup = {
+  rankStart: number
+  rankEnd: number
+  trees: TreeNode[]
+  crossExtent: number
+  laneIndex: number
+}
+
 type AxisSizes = {
   horizontal: boolean
   rankSize: (node: Node) => number
@@ -42,6 +50,10 @@ type AxisSizes = {
 
 function snap(value: number, grid: number) {
   return Math.round(value / grid) * grid
+}
+
+function snapCeiling(value: number, grid: number) {
+  return Math.ceil(value / grid) * grid
 }
 
 function getNodeSize(node: Node) {
@@ -277,6 +289,158 @@ function placeTreeNode(
   })
 }
 
+function getTreeMetrics(treeNode: TreeNode): { depth: number; size: number } {
+  if (!treeNode.children.length) return { depth: 1, size: 1 }
+  const children = treeNode.children.map(getTreeMetrics)
+  return {
+    depth: 1 + Math.max(...children.map((child) => child.depth)),
+    size: 1 + children.reduce((total, child) => total + child.size, 0),
+  }
+}
+
+function getPrimaryChild(treeNode: TreeNode): TreeNode | null {
+  if (treeNode.children.length < 2) return treeNode.children[0] || null
+
+  const ranked = treeNode.children
+    .map((child) => ({ child, ...getTreeMetrics(child) }))
+    .sort((a, b) => b.depth - a.depth || b.size - a.size)
+  const first = ranked[0]
+  const second = ranked[1]
+  if (!first || !second) return first?.child || null
+
+  return first.depth === second.depth && first.size === second.size ? null : first.child
+}
+
+function setTreeDepth(treeNode: TreeNode, depth = 0): void {
+  treeNode.depth = depth
+  treeNode.children.forEach((child) => setTreeDepth(child, depth + 1))
+}
+
+function getTreeIds(treeNodes: TreeNode[]): string[] {
+  return treeNodes.flatMap((treeNode) => [
+    treeNode.id,
+    ...getTreeIds(treeNode.children),
+  ])
+}
+
+function layoutTreeWithSpine(
+  root: TreeNode,
+  byId: Map<string, Node>,
+  nodeSep: number,
+  edgeGap: number,
+  snapGrid: number,
+  flow: HandleSide,
+  crossStart: number
+): number {
+  const axis = treeAxis(flow)
+  const rankSize = Math.max(
+    ...getTreeIds([root]).map((id) => {
+      const node = byId.get(id)
+      return node ? axis.rankSize(node) : 0
+    })
+  )
+  const rankStep = Math.round(Math.max(rankSize + Math.max(64, edgeGap), rankSize * 1.4))
+  const spine: TreeNode[] = []
+  const primaryById = new Map<string, TreeNode | null>()
+  let current: TreeNode | undefined = root
+
+  while (current) {
+    spine.push(current)
+    const primary = getPrimaryChild(current)
+    primaryById.set(current.id, primary)
+    current = primary || undefined
+  }
+
+  const spineCrossSize = Math.max(
+    ...spine.map((treeNode) => {
+      const node = byId.get(treeNode.id)
+      return node ? axis.crossSize(node) : 0
+    })
+  )
+  const groups: SideGroup[] = []
+
+  spine.forEach((treeNode, index) => {
+    const primary = primaryById.get(treeNode.id)
+    const sideTrees = treeNode.children.filter((child) => child !== primary)
+    if (!sideTrees.length) return
+
+    sideTrees.forEach((sideTree) => setTreeDepth(sideTree))
+    measureTree(sideTrees, byId, axis, nodeSep)
+    const crossExtent =
+      sideTrees.reduce((total, sideTree) => total + sideTree.crossExtent, 0) +
+      nodeSep * (sideTrees.length - 1)
+    const deepestSideTree = Math.max(
+      ...sideTrees.map((sideTree) => getTreeMetrics(sideTree).depth)
+    )
+    const rankStart = (index + 1) * rankStep
+
+    groups.push({
+      rankStart,
+      rankEnd: rankStart + (deepestSideTree - 1) * rankStep + rankSize + nodeSep,
+      trees: sideTrees,
+      crossExtent,
+      laneIndex: -1,
+    })
+  })
+
+  const lanes: Array<{ intervals: Array<{ start: number; end: number }>; crossExtent: number }> = []
+  groups.forEach((group) => {
+    let laneIndex = lanes.findIndex((lane) =>
+      lane.intervals.every(
+        (interval) => group.rankStart >= interval.end || group.rankEnd <= interval.start
+      )
+    )
+    if (laneIndex === -1) {
+      laneIndex = lanes.length
+      lanes.push({ intervals: [], crossExtent: 0 })
+    }
+
+    group.laneIndex = laneIndex
+    const lane = lanes[laneIndex]!
+    lane.intervals.push({ start: group.rankStart, end: group.rankEnd })
+    lane.crossExtent = Math.max(lane.crossExtent, group.crossExtent)
+  })
+
+  spine.forEach((treeNode, index) => {
+    const node = byId.get(treeNode.id)
+    if (node) {
+      node.position = axis.horizontal
+        ? { x: snap(index * rankStep, snapGrid), y: snap(crossStart, snapGrid) }
+        : { x: snap(crossStart, snapGrid), y: snap(index * rankStep, snapGrid) }
+    }
+  })
+
+  const laneCrossStarts: number[] = []
+  let nextLaneCrossStart = crossStart + spineCrossSize + (lanes.length ? nodeSep : 0)
+  lanes.forEach((lane) => {
+    laneCrossStarts.push(nextLaneCrossStart)
+    nextLaneCrossStart += lane.crossExtent + edgeGap
+  })
+
+  groups.forEach((group) => {
+    const lane = lanes[group.laneIndex]
+    const laneCrossStart = laneCrossStarts[group.laneIndex]
+    if (!lane || laneCrossStart === undefined) return
+    const groupCrossStart = laneCrossStart + (lane.crossExtent - group.crossExtent) / 2
+    placeTree(group.trees, byId, axis, nodeSep, rankStep, groupCrossStart, snapGrid)
+    moveComponent(
+      getTreeIds(group.trees),
+      byId,
+      axis.horizontal ? snap(group.rankStart, snapGrid) : 0,
+      axis.horizontal ? 0 : snap(group.rankStart, snapGrid)
+    )
+  })
+
+  const crossExtent =
+    spineCrossSize +
+    (lanes.length
+      ? nodeSep +
+        lanes.reduce((total, lane) => total + lane.crossExtent, 0) +
+        edgeGap * Math.max(0, lanes.length - 1)
+      : 0)
+  return crossExtent
+}
+
 function layoutSingleNetwork(
   network: Network,
   byId: Map<string, Node>,
@@ -285,19 +449,21 @@ function layoutSingleNetwork(
 ): void {
   if (!network.nodeIds.length) return
   const { edgeGap, nodeSep, snapGrid } = options
-  const axis = treeAxis(flow)
-
-  const rankSize = Math.max(
-    ...network.nodeIds.map((id) => {
-      const node = byId.get(id)
-      return node ? axis.rankSize(node) : 0
-    })
-  )
-  const rankStep = Math.round(Math.max(rankSize + Math.max(64, edgeGap), rankSize * 1.4))
 
   const roots = buildForest(network, byId)
-  measureTree(roots, byId, axis, nodeSep)
-  placeTree(roots, byId, axis, nodeSep, rankStep, 0, snapGrid)
+  let crossStart = 0
+  roots.forEach((root) => {
+    const crossExtent = layoutTreeWithSpine(
+      root,
+      byId,
+      nodeSep,
+      edgeGap,
+      snapGrid,
+      flow,
+      crossStart
+    )
+    crossStart = snapCeiling(crossStart + crossExtent + nodeSep, snapGrid)
+  })
 
   const bounds = getComponentBounds(network.nodeIds, byId)
   if (Number.isFinite(bounds.minX)) {
@@ -382,6 +548,12 @@ function resolveEdgePorts(
   const dy = target.position.y + targetSize.height / 2 - (source.position.y + sourceSize.height / 2)
 
   if (dx === 0 && dy === 0) return { sourceSide: flow, targetSide: oppositeSide(flow) }
+
+  const rankDelta = flow === 'right' ? dx : flow === 'left' ? -dx : flow === 'bottom' ? dy : -dy
+  if (rankDelta !== 0) {
+    const sourceSide = rankDelta > 0 ? flow : oppositeSide(flow)
+    return { sourceSide, targetSide: oppositeSide(sourceSide) }
+  }
 
   const absX = Math.abs(dx)
   const absY = Math.abs(dy)
@@ -469,7 +641,7 @@ export function useAutoLayout() {
 
     const syncedEdges = syncEdgePorts(validEdges, byId, flow).map((edge) => ({
       ...edge,
-      type: 'smoothstep',
+      type: 'board-bezier',
     }))
 
     return { nodes: layoutedNodes, edges: syncedEdges }

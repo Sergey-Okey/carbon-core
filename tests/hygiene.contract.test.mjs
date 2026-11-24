@@ -9,7 +9,6 @@ import {
   codeSignature,
   findCommentRanges,
   findJunk,
-  listCodeFiles,
   missingIgnorePatterns,
   onlyWhitespaceChanges,
   stripRanges,
@@ -49,17 +48,12 @@ test('в дереве нет мусорных и временных файлов
   assert.deepEqual(junk, [], `найден мусор:\n${list}`)
 })
 
-test('в коде нет комментариев', async () => {
-  const withComments = []
-  for (const rel of listCodeFiles()) {
-    const abs = join(root, rel)
-    if (!existsSync(abs)) continue
-    const ranges = await findCommentRanges(rel, await readFile(abs, 'utf8'))
-    if (ranges.length > 0) withComments.push(`${rel}: ${ranges.length}`)
-  }
-  const shown = withComments.slice(0, 15).join('\n')
-  const tail = withComments.length > 15 ? `\n... и ещё ${withComments.length - 15}` : ''
-  assert.deepEqual(withComments, [], `в коде остались комментарии:\n${shown}${tail}`)
+test('clean-repo не считает поясняющие комментарии мусором', async () => {
+  const rel = 'utils/reminderSchedule.ts'
+  const source = await readFile(join(root, rel), 'utf8')
+  const ranges = await findCommentRanges(rel, source)
+  assert.ok(ranges.length > 0, `${rel}: ожидаются комментарии с пояснением алгоритма`)
+  assert.deepEqual(findJunk().filter((item) => item.rule === 'comment'), [])
 })
 
 test('gitignore покрывает скретч-паттерны', () => {

@@ -54,3 +54,16 @@ presence-индикаторов (это Пиксель), лимиты часто
 
 ## Сервисы
 `browser-use` (для сценария «два клиента»), Chrome DevTools, `node-repl`.
+
+## Дизайн-система (источник правды)
+
+**`/home/sergey/Документы/carbon-core/docs/design/DESIGN_LANGUAGE.md`** — эталон дизайна проекта.
+Эхо использует при разработке presence-UI: индикаторы, курсоры, состояния онлайн/офлайн — по токенам, не на глаз.
+
+## Мобильный проект
+
+Мобильная версия COF живёт в `~/Документы/cof-mobile/` (Expo SDK 58, React Native).
+Перед работой с синхронизацией на мобилке читай:
+**`/home/sergey/Документы/cof-mobile/WIKI.md`** — API-слой, `useWorkspace`, `lib/presence.ts`.
+
+Presence и курсор для общих досок — `lib/presence.ts`. Оффлайн-синхронизация — `applyPatch` в `lib/workspace.tsx`.

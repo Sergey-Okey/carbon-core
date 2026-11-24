@@ -421,7 +421,7 @@ test('staggered start columns differ between a 360 board and a 1920 board', () =
   assert.deepEqual(narrow.perRow, [1, 1, 1, 1, 1, 1])
   assert.deepEqual(narrow.rowStarts, [16, 16, 176, 176, 16, 16])
 
-  assert.deepEqual(wide.columnXs, [16, 176, 612, 772])
+  assert.deepEqual(wide.columnXs, [16, 176, 620, 780])
   assert.deepEqual(wide.perRow, [2, 2, 2])
   assert.deepEqual(wide.rowStarts, [16, 176, 16])
 
@@ -445,7 +445,7 @@ test('staggered row limit follows board width instead of a hardcoded constant', 
   )
   assert.deepEqual(
     ladder.filter((row) => row.boardWidth >= 1600).map((row) => row.firstRow),
-    [2, 2]
+    [1, 2]
   )
 
   const counts = ladder.map((row) => row.rowCount)

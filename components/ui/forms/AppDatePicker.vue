@@ -1,6 +1,7 @@
 <template>
-  <div class="date-picker" ref="rootEl">
+  <div class="date-picker" :class="{ 'date-picker--inline': inline }" ref="rootEl">
     <button
+      v-if="!inline"
       :id="id"
       type="button"
       class="date-trigger"
@@ -13,14 +14,15 @@
       <Calendar :size="16" />
     </button>
 
-    <Teleport to="body">
+    <Teleport to="body" :disabled="inline">
       <div
-        v-if="isOpen"
+        v-if="isOpen || inline"
         ref="popoverEl"
         class="date-popover"
-        role="dialog"
+        :class="{ 'date-popover--inline': inline }"
+        :role="inline ? 'group' : 'dialog'"
         :aria-label="label || 'Выбор даты'"
-        :style="popoverStyle"
+        :style="inline ? undefined : popoverStyle"
       >
         <div class="date-head">
           <button type="button" @click="shiftMonth(-1)" aria-label="Предыдущий месяц">
@@ -51,8 +53,8 @@
       </div>
 
       <div class="date-actions">
-        <button type="button" @click="selectDate(todayValue)">Сегодня</button>
-        <button type="button" @click="clearDate">Очистить</button>
+        <button v-if="!inline" type="button" @click="selectDate(todayValue)">Сегодня</button>
+        <button v-if="!inline" type="button" @click="clearDate">Очистить</button>
       </div>
       </div>
     </Teleport>
@@ -74,6 +76,7 @@ const props = withDefaults(
     maxDate?: string
     
     autoOpen?: boolean
+    inline?: boolean
   }>(),
   {
     modelValue: '',
@@ -82,6 +85,7 @@ const props = withDefaults(
     label: undefined,
     maxDate: undefined,
     autoOpen: false,
+    inline: false,
   }
 )
 
@@ -176,7 +180,7 @@ function handleDocumentKeydown(event: KeyboardEvent) {
 }
 
 function updatePopoverPosition() {
-  if (!rootEl.value || !isOpen.value) return
+  if (props.inline || !rootEl.value || !isOpen.value) return
 
   const viewportPadding = 12
   const isMobilePopover = window.matchMedia('(pointer: coarse), (max-width: 767px)').matches
@@ -340,6 +344,21 @@ onUnmounted(() => {
   backdrop-filter: var(--glass-strong-filter);
 }
 
+.date-picker--inline .date-popover--inline {
+  position: static;
+  inset: auto;
+  inline-size: 100%;
+  max-height: none;
+  overflow: visible;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
 .date-head,
 .date-actions {
   display: flex;
@@ -488,7 +507,7 @@ onUnmounted(() => {
 
   .day-btn {
     min-width: 0;
-    min-height: var(--space-10);
+    min-height: var(--touch-target);
     aspect-ratio: auto;
   }
 

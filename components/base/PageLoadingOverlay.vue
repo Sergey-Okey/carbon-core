@@ -71,7 +71,7 @@ onMounted(() => {
       await nextTick()
       await loaderRef.value?.finish()
     } catch {
-      
+      visible.value = false
     }
 
     hideTimer = window.setTimeout(() => {

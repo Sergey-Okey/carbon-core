@@ -91,7 +91,9 @@ export default defineNuxtPlugin(() => {
       lastDispatchAt = Date.now()
       try {
         callback(signal)
-      } catch {}
+      } catch {
+        // A broken subscriber must not stop other push listeners from receiving signals.
+      }
     }
 
     const listener = (event: MessageEvent) => {

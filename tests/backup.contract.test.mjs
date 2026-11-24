@@ -34,6 +34,17 @@ test('backup restore hydrates habits/tasks and board edges into stores', async (
   assert.match(backup, /useRewardsStore\(\)\.\$patch/)
 })
 
+test('backup passes focus sync state through build and hydrate', async () => {
+  const backup = await read('utils/backup.ts')
+  assert.match(backup, /focus\?: Record<string, unknown>/, 'снапшот воркспейса должен знать про focus')
+  assert.match(backup, /FOCUS_SYNC_KEY/)
+  assert.match(backup, /export function readFocusSyncState\(\)/)
+  assert.match(backup, /export function writeFocusSyncState\(/)
+  assert.match(backup, /const focus = readFocusSyncState\(\)/)
+  assert.match(backup, /\.\.\.\(focus \? \{ focus \} : \{\}\)/, 'focus входит в снапшот только когда есть')
+  assert.match(backup, /if \(workspace\.focus\) writeFocusSyncState\(workspace\.focus\)/)
+})
+
 test('server keeps user backups and restore overwrites sync state', async () => {
   const storage = await read('server/utils/backupStorage.ts')
   const save = await read('server/api/backup.post.ts')

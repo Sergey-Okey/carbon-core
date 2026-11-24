@@ -72,13 +72,18 @@ export async function ensureAiSchema(): Promise<void> {
       CREATE INDEX IF NOT EXISTS cof_ai_memory_user_idx
         ON cof_ai_memory (user_id, created_at DESC)
     `
-    try {
-      await sql`
-        CREATE UNIQUE INDEX IF NOT EXISTS cof_ai_memory_fact_uidx
-          ON cof_ai_memory (user_id, fact)
-      `
-    } catch {
-    }
+    await sql`
+      DELETE FROM cof_ai_memory older
+      USING cof_ai_memory newer
+      WHERE older.user_id = newer.user_id
+        AND older.fact = newer.fact
+        AND (older.created_at < newer.created_at
+          OR (older.created_at = newer.created_at AND older.id < newer.id))
+    `
+    await sql`
+      CREATE UNIQUE INDEX IF NOT EXISTS cof_ai_memory_fact_uidx
+        ON cof_ai_memory (user_id, fact)
+    `
   })
 }
 
@@ -105,6 +110,7 @@ export async function saveMemoryFacts(userId: string, facts: string[]): Promise<
         SELECT 1 FROM cof_ai_memory
         WHERE user_id = ${userId} AND fact = ${fact}
       )
+      ON CONFLICT (user_id, fact) DO NOTHING
     `
   }
 }

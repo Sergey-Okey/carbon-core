@@ -44,3 +44,22 @@ devtools-mcp:*, ui-ux-pro-max*, agent-browser:*, browser-use:* и т.д.) —
 ## Сервисы
 Chrome DevTools, `browser-use` — без изменений. `nuxt-mcp` — локальный,
 на dev-сервере (`127.0.0.1:3005`), не трогает прод.
+
+## Дизайн-система (источник правды)
+
+**`/home/sergey/Документы/carbon-core/docs/design/DESIGN_LANGUAGE.md`** — эталон дизайна проекта.
+Читать перед любой UI-работой: токены, миксины, компоненты, типографика, стекло, анимации.
+Правило: сверяй с витриной `pages/gallery.vue` и живыми экранами — не с памятью.
+
+## Мобильный проект
+
+Мобильная версия COF живёт в `~/Документы/cof-mobile/` (Expo SDK 58, React Native).
+Перед любой работой, связанной с мобилкой, читай:
+**`/home/sergey/Документы/cof-mobile/WIKI.md`** — структура, токены, компоненты, паттерны, статус экранов.
+
+Ключевые правила для Пикселя:
+- Компоненты в `components/ui/`, экраны в `app/`.
+- Стили — только через `constants/theme.ts` (не хардкод).
+- Иконки: `import X from 'lucide-react-native/dist/esm/icons/x.mjs'` (прямой путь, не деструктуризация).
+- Анимации: `Animated` из react-native, `useNativeDriver: true` для `opacity`/`transform`.
+- `StyleSheet.hairlineWidth` для границ, не `1`.

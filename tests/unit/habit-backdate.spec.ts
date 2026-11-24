@@ -68,4 +68,40 @@ describe('привычка с выбранной датой выполнения
     expect(habitEntries(habit.id)).toHaveLength(2)
     expect(getLocalDateKey(new Date(habit.lastCompletedAt!))).toBe(getLocalDateKey(TODAY))
   })
+
+  it('переносит сегодняшнюю отметку на вчера без повторной награды', () => {
+    const { tasks, habit } = newHabit()
+    const user = useUserStore()
+    tasks.completeTask(habit.id, TODAY)
+    const countBefore = user.completedTasksCount
+    const pointsBefore = user.leaguePoints
+    const todayKey = getLocalDateKey(TODAY)
+    const yesterdayKey = getLocalDateKey(YESTERDAY)
+
+    expect(tasks.moveHabitCompletion(habit.id, todayKey, yesterdayKey)).toBe(true)
+
+    expect(habitEntries(habit.id)).toHaveLength(1)
+    expect(habitEntries(habit.id)[0].dateKey).toBe(yesterdayKey)
+    expect(getLocalDateKey(new Date(habit.lastCompletedAt!))).toBe(yesterdayKey)
+    expect(tasks.completedTasksHistory).toContainEqual({ date: yesterdayKey, count: 1 })
+    expect(tasks.completedTasksHistory).not.toContainEqual({ date: todayKey, count: 1 })
+    expect(user.completedTasksCount).toBe(countBefore)
+    expect(user.leaguePoints).toBe(pointsBefore)
+  })
+
+  it('не переносит отметку на день с уже выполненной привычкой', () => {
+    const { tasks, habit } = newHabit()
+    tasks.completeTask(habit.id, TODAY)
+    tasks.completeTask(habit.id, YESTERDAY)
+    const before = habitEntries(habit.id).map((entry) => ({ ...entry }))
+
+    expect(
+      tasks.moveHabitCompletion(
+        habit.id,
+        getLocalDateKey(TODAY),
+        getLocalDateKey(YESTERDAY)
+      )
+    ).toBe(false)
+    expect(habitEntries(habit.id)).toEqual(before)
+  })
 })

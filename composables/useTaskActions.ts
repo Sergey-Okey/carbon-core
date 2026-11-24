@@ -83,6 +83,10 @@ export function useTaskActions() {
     }
   }
 
+  function moveHabitCompletion(taskId: string, fromDateKey: string, toDateKey: string) {
+    return tasksStore.moveHabitCompletion(taskId, fromDateKey, toDateKey)
+  }
+
   function removeTask(taskId: string) {
     tasksStore.deleteTask(taskId)
   }
@@ -94,6 +98,7 @@ export function useTaskActions() {
   return {
     saveTask,
     toggleTask,
+    moveHabitCompletion,
     removeTask,
     archiveTask,
   }

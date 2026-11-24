@@ -24,6 +24,7 @@ export function readAnalyticsConsent(): AnalyticsConsentStatus {
     const value = localStorage.getItem(ANALYTICS_CONSENT_KEY)
     if (value === 'granted' || value === 'denied') return value
   } catch {
+    // Cookie consent remains the fallback when browser storage is unavailable.
   }
   return readConsentCookie()
 }
@@ -32,10 +33,12 @@ function writeAnalyticsConsent(status: 'granted' | 'denied') {
   try {
     localStorage.setItem(ANALYTICS_CONSENT_KEY, status)
   } catch {
+    // The consent cookie below keeps the choice available for this session.
   }
   try {
     document.cookie = `${ANALYTICS_CONSENT_KEY}=${status}; path=/; max-age=${CONSENT_COOKIE_AGE}; SameSite=Lax`
   } catch {
+    // Cookie restrictions must not prevent the user from declining analytics.
   }
 }
 

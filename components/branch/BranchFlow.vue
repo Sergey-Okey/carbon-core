@@ -53,7 +53,8 @@
       </div>
     </div>
     <VueFlow data-no-drag-scroll :key="flowRenderKey" v-model:nodes="nodes" v-model:edges="edges"
-      :node-types="nodeTypes" :default-edge-options="defaultEdgeOptions" :default-viewport="{ zoom: 1, x: 0, y: 0 }"
+      :node-types="nodeTypes" :edge-types="edgeTypes" :default-edge-options="defaultEdgeOptions"
+      :default-viewport="{ zoom: 1, x: 0, y: 0 }"
       :snap-to-grid="false" :snap-grid="[1, 1]" :connection-mode="ConnectionMode.Loose"
       :connection-line-type="ConnectionLineType.Bezier" :pan-on-drag="[0, 1, 2]" :selection-on-drag="false"
       :select-nodes-on-drag="false" :multi-selection-key-code="['Control', 'Meta', 'Shift']" :zoom-on-scroll="true"
@@ -160,6 +161,7 @@ import { exportBoardImage } from '~/utils/exportBoardImage'
 import { useMobileLayout } from '~/composables/useMobileLayout'
 import BranchNode from './BranchNode.vue'
 import MilestoneNode from './MilestoneNode.vue'
+import BoardBezierEdge from './BoardBezierEdge.vue'
 import BoardContextMenu from './BoardContextMenu.vue'
 
 import '@vue-flow/core/dist/style.css'
@@ -182,8 +184,7 @@ const boardSearchQuery = ref('')
 const boardSearchActiveId = ref<string | null>(null)
 const searchMatchIndex = ref(0)
 const defaultEdgeOptions = computed(() => ({
-  type: 'smoothstep',
-  pathOptions: { borderRadius: 20, offset: 40 },
+  type: 'board-bezier',
   animated: false,
   style: { stroke: 'var(--dim)', strokeWidth: 1.35 },
 }))
@@ -198,6 +199,7 @@ const nodeTypes = {
   'branch-node': BranchNode as any,
   'milestone-node': MilestoneNode as any,
 } as any
+const edgeTypes = { 'board-bezier': BoardBezierEdge }
 type FlowNode = Node<BranchNodeData> & { selected?: boolean }
 const nodes = shallowRef<FlowNode[]>([])
 const edges = shallowRef<Edge[]>([])
@@ -233,7 +235,7 @@ if (import.meta.client) {
       }
     }
   } catch {
-    
+    // A corrupt coach cache must not block the board from opening.
   }
 }
 
@@ -650,9 +652,6 @@ function syncNodesAndEdges() {
           ...baseEdgeOptions,
           ...edge,
           type: baseEdgeOptions.type,
-          pathOptions: {
-            ...baseEdgeOptions.pathOptions,
-          },
           style: {
             ...(edge.style || {}),
             ...baseEdgeOptions.style,
@@ -865,7 +864,7 @@ function alignLayoutSmart(selectedVariantIndex?: number) {
     { direction: 'RL' as const, packMode: 'grid' as const, nodeSep: density.nodeSep, rankSep: density.rankSep, componentGap: density.componentGap, label: 'справа налево' },
     { direction: 'TB' as const, packMode: 'grid' as const, nodeSep: density.nodeSep, rankSep: density.rankSep, componentGap: density.componentGap, label: 'дерево сверху вниз' },
     { direction: 'BT' as const, packMode: 'grid' as const, nodeSep: density.nodeSep, rankSep: density.rankSep, componentGap: density.componentGap, label: 'снизу вверх' },
-    { direction: 'LR' as const, packMode: 'staggered' as const, nodeSep: 64, rankSep: 160, componentGap: 96, label: 'воздушные ступеньки' },
+    { direction: 'LR' as const, packMode: 'grid' as const, nodeSep: density.nodeSep, rankSep: density.rankSep, componentGap: density.componentGap, label: 'слева направо' },
     { direction: 'TB' as const, packMode: 'column' as const, nodeSep: density.nodeSep, rankSep: density.rankSep, componentGap: density.componentGap, label: 'колонка' },
   ]
 
@@ -873,7 +872,7 @@ function alignLayoutSmart(selectedVariantIndex?: number) {
     { direction: 'TB' as const, packMode: 'grid' as const, nodeSep: density.nodeSep, rankSep: density.rankSep, componentGap: density.componentGap, label: 'дерево сверху вниз' },
     { direction: 'RL' as const, packMode: 'grid' as const, nodeSep: density.nodeSep, rankSep: density.rankSep, componentGap: density.componentGap, label: 'справа налево' },
     { direction: 'BT' as const, packMode: 'grid' as const, nodeSep: density.nodeSep, rankSep: density.rankSep, componentGap: density.componentGap, label: 'снизу вверх' },
-    { direction: 'LR' as const, packMode: 'staggered' as const, nodeSep: 64, rankSep: 160, componentGap: 96, label: 'воздушные ступеньки' },
+    { direction: 'LR' as const, packMode: 'grid' as const, nodeSep: density.nodeSep, rankSep: density.rankSep, componentGap: density.componentGap, label: 'слева направо' },
     { direction: 'TB' as const, packMode: 'column' as const, nodeSep: density.nodeSep, rankSep: density.rankSep, componentGap: density.componentGap, label: 'колонка' },
   ]
 

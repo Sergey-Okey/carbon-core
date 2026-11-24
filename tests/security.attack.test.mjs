@@ -275,7 +275,7 @@ test('protected endpoints do not serve data without a session (local demo mode i
   try {
     mode = JSON.parse(health.text)?.mode || 'unknown'
   } catch {
-
+    // Non-JSON health responses stay in the restricted, unauthenticated mode.
   }
   const databaseMode = mode === 'database'
   t.diagnostic(`health mode: ${mode}`)
@@ -321,7 +321,7 @@ test('no response leaks server paths, stack traces or dependency names', async (
           body = JSON.stringify(parsed)
         }
       } catch {
-
+        // Keep malformed responses as raw text for the leak scan below.
       }
     }
 

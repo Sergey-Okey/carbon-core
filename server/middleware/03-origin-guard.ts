@@ -23,7 +23,20 @@ function allowedOrigins() {
   const webAppUrl = String(process.env.NUXT_PUBLIC_WEB_APP_URL || '').trim()
   if (webAppUrl) configured.push(webAppUrl)
   if (process.env.NODE_ENV !== 'production') {
-    configured.push('http://127.0.0.1:3005', 'http://localhost:3005', 'http://127.0.0.1:3000', 'http://localhost:3000')
+    configured.push(
+      'http://127.0.0.1:3005',
+      'http://localhost:3005',
+      'http://127.0.0.1:3000',
+      'http://localhost:3000',
+      'http://127.0.0.1:8081',
+      'http://localhost:8081',
+      'http://127.0.0.1:8082',
+      'http://localhost:8082',
+      'http://127.0.0.1:8083',
+      'http://localhost:8083',
+      'http://127.0.0.1:8084',
+      'http://localhost:8084',
+    )
   }
   cachedOrigins = new Set(configured.map(normalizeOrigin).filter(Boolean))
   return cachedOrigins

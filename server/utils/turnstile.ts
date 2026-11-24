@@ -19,6 +19,10 @@ function getSiteKey() {
   return (config.public?.turnstileSiteKey || process.env.NUXT_PUBLIC_TURNSTILE_SITE_KEY || '').trim()
 }
 
+export function getPublicSiteKey() {
+  return getSiteKey()
+}
+
 export function isTurnstileConfigured() {
   return Boolean(getSecretKey() && getSiteKey())
 }

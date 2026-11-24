@@ -52,6 +52,13 @@ test('AI schema DDL runs once per process', () => {
   assert.doesNotMatch(memory, /await sql`\s*CREATE TABLE[\s\S]{0,40}cof_ai_chats[\s\S]*?`\s*\n\s*\n\s*await sql`\s*CREATE TABLE IF NOT EXISTS cof_ai_messages/)
 })
 
+test('AI memory deduplicates existing facts before enforcing uniqueness', () => {
+  const memory = read('server/utils/aiMemory.ts')
+  assert.match(memory, /DELETE FROM cof_ai_memory older[\s\S]*?older\.fact = newer\.fact/)
+  assert.match(memory, /CREATE UNIQUE INDEX IF NOT EXISTS cof_ai_memory_fact_uidx/)
+  assert.match(memory, /ON CONFLICT \(user_id, fact\) DO NOTHING/)
+})
+
 test('provider errors map to HTTP status and follow no redirects', () => {
   const act = read('server/api/ai/act.post.ts')
   const provider = read('server/utils/aiProvider.ts')
