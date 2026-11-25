@@ -6,10 +6,10 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
-const REGISTRY = path.join(ROOT, 'agents', 'registry.json')
-const BODIES = path.join(ROOT, 'agents', 'bodies')
-const ARCHIVE = path.join(ROOT, 'agents', 'archive')
-const SCOREBOARD = path.join(ROOT, 'agents', 'scoreboard.json')
+const REGISTRY = path.join(ROOT, 'docs', 'agents', 'registry.json')
+const BODIES = path.join(ROOT, 'docs', 'agents', 'bodies')
+const ARCHIVE = path.join(ROOT, 'docs', 'agents', 'archive')
+const SCOREBOARD = path.join(ROOT, 'docs', 'agents', 'scoreboard.json')
 const SESSIONS = path.join(os.homedir(), '.dsh', 'sessions')
 
 const CORE = new Set(['shef', 'quality', 'hr', 'revizor'])
@@ -148,8 +148,8 @@ function archiveRole(id) {
     const result = spawnSync('node', [path.join(ROOT, 'scripts', 'agents', script), ...args], { cwd: ROOT, encoding: 'utf8' })
     if (result.status !== 0) console.warn(`пересборка ${script}: ${result.stderr.trim() || 'ошибка'}`)
   }
-  console.log(`${id}: карточка в agents/archive/${id}.md, запись в реестре удалена, пересборка запущена`)
-  console.log('Откат: git checkout -- agents/registry.json agents/bodies agents/dsh')
+  console.log(`${id}: карточка в docs/agents/archive/${id}.md, запись в реестре удалена, пересборка запущена`)
+  console.log('Откат: git checkout -- docs/agents/registry.json agents/bodies agents/dsh')
 }
 
 const args = process.argv.slice(2)
@@ -169,7 +169,7 @@ if (hours) console.log(`окно: последние ${hours} ч`)
 const rows = report(registry, cutoff, args.includes('--all'))
 if (args.includes('--json')) {
   fs.writeFileSync(SCOREBOARD, `${JSON.stringify({ generatedAt: new Date().toISOString(), windowHours: hours || null, rows }, null, 2)}\n`, 'utf8')
-  console.log(`\nснимок: agents/scoreboard.json`)
+  console.log(`\nснимок: docs/agents/scoreboard.json`)
 }
 const weak = rows.filter((row) => row.verdict === 'слабый')
 if (weak.length) {

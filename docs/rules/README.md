@@ -35,4 +35,4 @@
 
 ## Что здесь не описано
 
-Продукт и его история — [README.md](../../README.md) и `docs/design/**`. Карточки ролей — `agents/registry.json` и `agents/bodies/`, проверка `npm run agents:cards:check`. Известные ловушки — [traps.md](../agents/traps.md). Агентская инфраструктура DSH — `agents/dsh/`.
+Продукт и его история — [README.md](../../README.md) и `docs/design/**`. Карточки ролей — `docs/agents/registry.json` и `docs/agents/bodies/`, проверка `npm run agents:cards:check`. Известные ловушки — [traps.md](../agents/traps.md). Агентская инфраструктура DSH — `docs/agents/dsh/`.

@@ -8,10 +8,10 @@
 
 | Путь | Что это |
 | --- | --- |
-| `agents/registry.json` | единственный источник: зона, навыки, рубрика, отчёт роли |
-| `agents/bodies/<id>.md` | тело карточки: зачем роль, протокол вызова, ловушки |
-| `agents/templates/ticket.md` | шаблон тикета |
-| `agents/dist/` | собранные карточки (артефакт, не править руками) |
+| `docs/agents/registry.json` | единственный источник: зона, навыки, рубрика, отчёт роли |
+| `docs/agents/bodies/<id>.md` | тело карточки: зачем роль, протокол вызова, ловушки |
+| `docs/agents/templates/ticket.md` | шаблон тикета |
+| `docs/agents/dist/` | собранные карточки (артефакт, не править руками) |
 | `~/.qoder/agents/` | установленные карточки, из них читает агент |
 | `.tasks/NNNN-*.md` | тикеты: по одному на задачу |
 | `docs/agents/traps.md` | журнал ловушек, которые trainer переносит в карточки |
@@ -34,8 +34,8 @@
 Карточки не редактируют руками. Правишь роль так:
 
 ```bash
-# 1. меняешь agents/registry.json (зона, навыки, рубрика) или agents/bodies/<id>.md
-npm run agents:cards          # собрать в agents/dist и посмотреть diff
+# 1. меняешь docs/agents/registry.json (зона, навыки, рубрика) или docs/agents/bodies/<id>.md
+npm run agents:cards          # собрать в docs/agents/dist и посмотреть diff
 npm run agents:cards:write    # установить в ~/.qoder/agents, старые уйдут в бэкап
 npm run agents:cards:check    # сверить установленное с источником
 ```
@@ -67,7 +67,7 @@ npm run agents:cards:check    # сверить установленное с и�
 ## Команды
 
 ```bash
-npm run agents:cards          # собрать карточки в agents/dist
+npm run agents:cards          # собрать карточки в docs/agents/dist
 npm run agents:cards:write    # установить в ~/.qoder/agents (с бэкапом)
 npm run agents:cards:check    # сверить установленное с реестром
 npm run agents:ticket -- "..." --zone pixel
@@ -84,13 +84,13 @@ npm run agents:dsh:presets:check   # сверить профиль DSH с рее
 
 Как устроено:
 
-- `agents/dsh/standard-composition.yml` — рабочая композиция стандартного
+- `docs/agents/dsh/standard-composition.yml` — рабочая композиция стандартного
   пресета: инструменты, контекст, навыки, делегирование. Взята из поставки DSH
   и служит базой, чтобы роль отличалась только персоной.
 - `scripts/agents/dsh-presets.mjs` собирает для каждой роли такой же пресет,
   подменяя персону: имя, зона, правила тикета и границ, рубрика приёмки, ссылка
-  на `agents/bodies/<id>.md`.
-- `agents/dsh/presets.patch.yml` — результат сборки.
+  на `docs/agents/bodies/<id>.md`.
+- `docs/agents/dsh/presets.patch.yml` — результат сборки.
 - Установка: `npm run agents:dsh:presets:write` дописывает блок с маркером в
   `~/.dsh/profiles/desktop/cordis.patch.yml`, старый файл уходит в бэкап.
 

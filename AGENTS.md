@@ -58,7 +58,7 @@ Nuxt 4 + Vue 3 (vue-router 5, Pinia 4), сервер — Nitro и PostgreSQL. 31
 
 ## 3. Роли
 
-Карточки — `agents/registry.json` и `agents/bodies/`, установка — `npm run agents:cards:write`, сверка — `npm run agents:cards:check`. Границы зоны в работе проверяет `npm run agents:scope`.
+Карточки — `docs/agents/registry.json` и `docs/agents/bodies/`, установка — `npm run agents:cards:write`, сверка — `npm run agents:cards:check`. Границы зоны в работе проверяет `npm run agents:scope`.
 
 - `shef` — Шеф-оркестратор: постановка, разрез на зоны, приёмка, ответ владельцу.
 - `hr` — HR-администратор: реестр и тела карточек ролей.
@@ -87,7 +87,7 @@ Nuxt 4 + Vue 3 (vue-router 5, Pinia 4), сервер — Nitro и PostgreSQL. 31
 
 Шесть: пуш (в `stable` равен деплою), разрушающая git-операция, секрет в диффе, вердикт quality «НЕ ПРИНЯТО», задача шире первой формулировки, конфликт без технического решения. Расшифровка и порядок действий — [10-workflow.md §6](docs/rules/10-workflow.md).
 
-Не понял, чья зона, — не угадывай: `agents/registry.json` или `hr`.
+Не понял, чья зона, — не угадывай: `docs/agents/registry.json` или `hr`.
 
 ---
 
@@ -119,4 +119,4 @@ Node ≥ 22.22.3. Секреты — `.env`. Ветки: рабочая `feat/<�
 - Дизайн — [docs/design/DESIGN_LANGUAGE.md](docs/design/DESIGN_LANGUAGE.md), код задаёт истину.
 - Ловушки и разбор ошибок — [docs/agents/traps.md](docs/agents/traps.md).
 - Промпты текстовых ботов — [docs/prompts/COPYWRITER.md](docs/prompts/COPYWRITER.md).
-- Агентская инфраструктура DSH — `agents/dsh/`.
+- Агентская инфраструктура DSH — `docs/agents/dsh/`.

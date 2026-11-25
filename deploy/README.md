@@ -88,12 +88,9 @@ system PostgreSQL (`127.0.0.1:5432`) и Docker Engine. Опциональный 
 
 ## Агент на VPS: Cloudflare Workers AI
 
-С IP SpaceWeb `openrouter.ai` отвечает `403 Access denied by security policy`.
-Прокси через свой Worker тоже не спасает: OpenRouter видит тот же запрещённый клиент.
 
-Рабочий путь — **Workers AI** (OpenAI-совместимый чат). Cloudflare не хостит Gemini Pro
-(тот прайс $0.75 / $3.75 за 1M — платный Google), а на Workers AI есть свой пул моделей
-с дневным бесплатным лимитом 10 000 neurons.
+Рабочий путь — **Workers AI** (OpenAI-совместимый чат): свой пул моделей с дневным
+бесплатным лимитом 10 000 neurons.
 
 Модель выбрана замером на реальном промпте агента: `@cf/qwen/qwen3-30b-a3b-fp8` даёт
 3–12 с и корректные операции во всех проверенных сценариях. Gemma 4 отвечала верно,
@@ -118,45 +115,6 @@ AI_RATE_LIMIT_USER=20
 3. `sudo systemctl restart cof-board`
 
 `AI_BASE_URL` задаёт endpoint, `AI_MODEL` — модель ответов, `AI_MODEL_PLAN` — модель для длинных планов (у `gpt-oss-120b` больше контекст). `OPENAI_*` остаются запасным алиасом: server/utils/aiConfig.ts читает `AI_*`, затем `OPENAI_*`.
-
-## OpenRouter (запасной hop)
-
-OpenRouter — внешний API, не локальная модель. С VPS SpaceWeb прямой `openrouter.ai`
-отвечает `403 Access denied by security policy` (Cloudflare режет IP хостинга, не ключ).
-Бесплатные `:free` модели иногда доступны через Cloudflare Worker, но с этого VPS
-исходящий fetch Worker → OpenRouter тоже может получить 403.
-
-1. Ключ: https://openrouter.ai/keys
-2. Бесплатный аккаунт Cloudflare: https://dash.cloudflare.com/sign-up
-3. С машины, где есть браузер:
-
-```bash
-npx wrangler login
-npx wrangler deploy -c deploy/wrangler.openrouter-proxy.toml
-npx wrangler secret put PROXY_SECRET -c deploy/wrangler.openrouter-proxy.toml
-```
-
-`wrangler deploy` печатает URL вида `https://cof-openrouter-proxy.<subdomain>.workers.dev`.
-Секрет — длинная случайная строка, та же в Worker и на VPS.
-
-4. В `/var/www/cof-board/.env`:
-
-```
-AI_ENGINE=openai
-NUXT_AI_ENGINE=openai
-OPENAI_MODEL=minimax/minimax-m2.7:free
-NUXT_OPENAI_MODEL=minimax/minimax-m2.7:free
-OPENAI_API_KEY=sk-or-v1-...
-NUXT_OPENAI_API_KEY=sk-or-v1-...
-OPENROUTER_PROXY_URL=https://cof-openrouter-proxy.<subdomain>.workers.dev/api/v1
-OPENROUTER_PROXY_SECRET=<тот же секрет, что PROXY_SECRET>
-```
-
-`OPENAI_BASE_URL` не ставить на `openrouter.ai` — иначе запрос снова упрётся в WAF.
-
-5. `sudo systemctl restart cof-board`
-
-Без ключа агент отвечает «OpenRouter is not configured». Если Worker недоступен, код пробует Pollinations как запасной путь.
 
 ## Защита от нагрузки и атак
 

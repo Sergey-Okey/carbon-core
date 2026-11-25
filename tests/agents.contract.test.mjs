@@ -8,7 +8,7 @@ import { buildAll, renderCard, MARKER, DEFAULT_DEST } from '../scripts/agents/re
 import { parseTicket, globToRegExp, matches, findViolations } from '../scripts/agents/scope-check.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const registry = JSON.parse(fs.readFileSync(path.join(ROOT, 'agents', 'registry.json'), 'utf8'))
+const registry = JSON.parse(fs.readFileSync(path.join(ROOT, 'docs', 'agents', 'registry.json'), 'utf8'))
 const agentsMd = fs.readFileSync(path.join(ROOT, 'AGENTS.md'), 'utf8')
 
 test('реестр: обязательные поля, навыки и рубрика у каждой роли', () => {
@@ -26,8 +26,8 @@ test('реестр: обязательные поля, навыки и рубр�
 
 test('у каждой роли есть тело карточки', () => {
   for (const id of Object.keys(registry)) {
-    const body = path.join(ROOT, 'agents', 'bodies', `${id}.md`)
-    assert.ok(fs.existsSync(body), `нет agents/bodies/${id}.md`)
+    const body = path.join(ROOT, 'docs', 'agents', 'bodies', `${id}.md`)
+    assert.ok(fs.existsSync(body), `нет docs/agents/bodies/${id}.md`)
     assert.ok(fs.readFileSync(body, 'utf8').trim().length > 200, `${id}: тело пустое`)
   }
 })
@@ -59,7 +59,7 @@ test('установленные карточки совпадают с исто
     const installed = path.join(DEFAULT_DEST, file)
     assert.ok(fs.existsSync(installed), `${file}: не установлена`)
     const actual = fs.readFileSync(installed, 'utf8').replace(/\r\n/g, '\n')
-    assert.equal(actual, content, `${file}: расходится с agents/registry.json — запусти npm run agents:cards:write`)
+    assert.equal(actual, content, `${file}: расходится с docs/agents/registry.json — запусти npm run agents:cards:write`)
   }
 })
 
@@ -71,7 +71,7 @@ test('AGENTS.md знает каждую роль по id', () => {
 })
 
 test('тикет: шаблон содержит обязательные поля', () => {
-  const template = fs.readFileSync(path.join(ROOT, 'agents', 'templates', 'ticket.md'), 'utf8')
+  const template = fs.readFileSync(path.join(ROOT, 'docs', 'agents', 'templates', 'ticket.md'), 'utf8')
   for (const key of ['id:', 'title:', 'zone:', 'paths:', 'forbids:', 'acceptance:']) {
     assert.ok(template.includes(key), `шаблон тикета: нет поля ${key}`)
   }
@@ -120,7 +120,7 @@ test('scope: выход за границы и запрещённые пути',
 
 test('генератор: renderCard детерминирован', () => {
   const role = registry.copywriter
-  const body = fs.readFileSync(path.join(ROOT, 'agents', 'bodies', 'copywriter.md'), 'utf8')
+  const body = fs.readFileSync(path.join(ROOT, 'docs', 'agents', 'bodies', 'copywriter.md'), 'utf8')
   const first = renderCard('copywriter', role, body)
   const second = renderCard('copywriter', role, body)
   assert.equal(first, second)

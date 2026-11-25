@@ -25,12 +25,11 @@
 | `assets/` | стили, токены, шрифты, изображения через сборщик | статика с фиксированным адресом |
 | `public/` | то, что отдаётся как есть: favicon, robots.txt, og-картинки | код, который может импортироваться |
 | `app/` | Nuxt-точки входа вне `srcDir`: `spa-loading-template.html` | компоненты и страницы |
-| `scripts/` | node-скрипты репозитория: `dev-safe.mjs`, `clean-repo.mjs`, `agents/**` | продуктовый код |
+| `scripts/` | node-скрипты репозитория: `dev-safe.mjs`, `clean-repo.mjs`, `scripts/agents/**` | продуктовый код |
 | `tools/` | локальные утилиты и сценарии: `live-browser.mjs`, `live-scenarios` | то, что нужно в рантайме |
 | `deploy/` | systemd, nginx-конфиг, инструкции выкладки | код приложения |
 | `tests/` | контракты (`node --test`), `tests/unit` (vitest), `tests/e2e` (Playwright) | продуктовый код |
-| `docs/` | `rules/`, `design/`, `prompts/`, `agents/`, `skills/`, `superpowers/` | код |
-| `agents/` | реестр ролей, тела карточек, DSH-пресеты | правила проекта |
+| `docs/` | `rules/`, `design/`, `prompts/`, `agents/` (реестр ролей и тела карточек), `skills/`, `superpowers/` | правила проекта |
 
 Две папки `middleware` не путаются: `middleware/` — Nuxt-роутинг, `server/middleware/` — Nitro-гейты запросов.
 

@@ -4,7 +4,7 @@
 
 ## Откуда факты
 
-`~/.dsh/sessions/<рабочий каталог>/session-*/session.v4.jsonl.zstd`, запись `session` с полем `agentPreset`. Счёт одной командой: `npm run agents:roster`. Записи `--json` кладёт `agents/scoreboard.json` — снимок для отчёта и для истории.
+`~/.dsh/sessions/<рабочий каталог>/session-*/session.v4.jsonl.zstd`, запись `session` с полем `agentPreset`. Счёт одной командой: `npm run agents:roster`. Записи `--json` кладёт `docs/agents/scoreboard.json` — снимок для отчёта и для истории.
 
 ## Метрики
 
@@ -36,7 +36,7 @@
 npm run agents:roster -- --archive <id>
 ```
 
-Что происходит: тело карточки уезжает в `agents/archive/<id>.md`, запись в реестре удаляется, карточки и пресеты пересобираются. Полный откат — история git, ничего не теряется.
+Что происходит: тело карточки уезжает в `docs/agents/archive/<id>.md`, запись в реестре удаляется, карточки и пресеты пересобираются. Полный откат — история git, ничего не теряется.
 
 Ядро команды не архивируется: `shef`, `quality`, `hr`, `revizor`. Роль без трёх сессий не архивируется: выборки нет.
 

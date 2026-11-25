@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const TASKS = path.join(ROOT, '.tasks')
-const TEMPLATE_PATH = path.join(ROOT, 'agents', 'templates', 'ticket.md')
+const TEMPLATE_PATH = path.join(ROOT, 'docs', 'agents', 'templates', 'ticket.md')
 
 const TEMPLATE = ({ id, title, zone }) =>
   fs.readFileSync(TEMPLATE_PATH, 'utf8')

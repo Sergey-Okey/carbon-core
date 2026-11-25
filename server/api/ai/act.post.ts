@@ -3,7 +3,7 @@ import { createError, defineEventHandler, readBody } from 'h3'
 import { readOAuthSession } from '../../utils/oauth'
 import { enforceRateLimit } from '../../utils/rateLimit'
 import { isDatabaseConfigured } from '../../utils/database'
-import { readAiConfig } from '../../utils/aiConfig'
+import { readAiConfig, readPlanModelOverride } from '../../utils/aiConfig'
 import { normalizeReply, looksLikeSecret } from '../../utils/aiProtocol'
 import { AiProviderError, requestChatCompletion, type ChatMessage } from '../../utils/aiProvider'
 import { buildSearchBlock, readPages, searchWeb } from '../../utils/aiSearch'
@@ -112,7 +112,7 @@ export default defineEventHandler(async (event) => {
   const planRequest = /(план|планир|стратег|дорожн|roadmap|как достич|как добить|цел[ьи])/i.test(
     userText,
   )
-  const planModel = (process.env.AI_MODEL_PLAN || '').trim()
+  const planModel = readPlanModelOverride()
   const activeConfig = planRequest && planModel ? { ...config, model: planModel } : config
 
   const persistent = Boolean(session) && isDatabaseConfigured()
