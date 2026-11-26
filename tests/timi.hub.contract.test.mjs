@@ -5,7 +5,7 @@ import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
-const read = (relativePath) => readFile(join(root, relativePath), 'utf8')
+const read = async (relativePath) => (await readFile(join(root, relativePath), 'utf8')).replace(/\r\n/g, '\n')
 
 
 const hubFiles = [

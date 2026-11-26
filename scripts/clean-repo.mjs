@@ -40,6 +40,7 @@ const TOP_DIR_ALLOW = new Set([
   '.git',
   '.githooks',
   '.idea',
+  '.mimosa',
   '.nuxt',
   '.output',
   '.output.prev',

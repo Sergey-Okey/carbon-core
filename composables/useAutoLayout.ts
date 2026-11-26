@@ -27,20 +27,7 @@ type Network = {
   edges: Edge[]
 }
 
-type TreeNode = {
-  id: string
-  depth: number
-  children: TreeNode[]
-  crossExtent: number
-}
-
-type SideGroup = {
-  rankStart: number
-  rankEnd: number
-  trees: TreeNode[]
-  crossExtent: number
-  laneIndex: number
-}
+type DagEdge = { source: string; target: string }
 
 type AxisSizes = {
   horizontal: boolean
@@ -50,10 +37,6 @@ type AxisSizes = {
 
 function snap(value: number, grid: number) {
   return Math.round(value / grid) * grid
-}
-
-function snapCeiling(value: number, grid: number) {
-  return Math.ceil(value / grid) * grid
 }
 
 function getNodeSize(node: Node) {
@@ -188,257 +171,231 @@ function treeAxis(flow: HandleSide): AxisSizes {
   }
 }
 
-function buildForest(network: Network, byId: Map<string, Node>): TreeNode[] {
-  const outgoing = new Map<string, string[]>()
-  const incoming = new Map<string, number>()
-  network.nodeIds.forEach((id) => incoming.set(id, 0))
+function assignRanks(network: Network): Map<string, number> {
+  const incoming = new Map<string, DagEdge[]>()
+  const outgoing = new Map<string, DagEdge[]>()
+  network.nodeIds.forEach((id) => {
+    incoming.set(id, [])
+    outgoing.set(id, [])
+  })
 
   network.edges.forEach((edge) => {
-    const children = outgoing.get(edge.source) || []
-    children.push(edge.target)
-    outgoing.set(edge.source, children)
-    incoming.set(edge.target, (incoming.get(edge.target) || 0) + 1)
+    outgoing.get(edge.source)?.push(edge)
+    incoming.get(edge.target)?.push(edge)
   })
 
-  const visited = new Set<string>()
-  const roots: TreeNode[] = []
+  // Ранг — длина самого длинного пути от корня: алмазы (узел с двумя
+  // родителями) попадают в общий нижний ранг, а не в ветку первого родителя.
+  const rankById = new Map<string, number>()
+  const remainingParents = new Map<string, number>()
+  const queue: string[] = []
+  network.nodeIds.forEach((id) => {
+    const parentCount = (incoming.get(id) || []).length
+    remainingParents.set(id, parentCount)
+    if (parentCount === 0) rankById.set(id, 0)
+  })
+  network.nodeIds.forEach((id) => {
+    if ((remainingParents.get(id) || 0) === 0) queue.push(id)
+  })
 
-  const build = (id: string, depth: number): TreeNode => {
-    visited.add(id)
-    const children: TreeNode[] = []
-    for (const childId of outgoing.get(id) || []) {
-      if (visited.has(childId) || !byId.has(childId)) continue
-      children.push(build(childId, depth + 1))
+  while (queue.length) {
+    const id = queue.shift()!
+    const rank = rankById.get(id) || 0
+    for (const edge of outgoing.get(id) || []) {
+      if (edge.target === id) continue
+      const known = rankById.get(edge.target)
+      if (known === undefined || rank + 1 > known) {
+        rankById.set(edge.target, rank + 1)
+      }
+      const left = (remainingParents.get(edge.target) || 0) - 1
+      remainingParents.set(edge.target, left)
+      if (left === 0) queue.push(edge.target)
     }
-    return { id, depth, children, crossExtent: 0 }
   }
-
-  const branchNode =
-    byId.get(network.branchId) ||
-    network.nodeIds.map((id) => byId.get(id)!).find((node) => node?.type === 'branch-node')
-  const rootId = branchNode?.id || network.nodeIds.find((id) => (incoming.get(id) || 0) === 0)
-  if (rootId && byId.has(rootId)) roots.push(build(rootId, 0))
 
   network.nodeIds.forEach((id) => {
-    if (visited.has(id) || !byId.has(id)) return
-    roots.push(build(id, 0))
+    if (!rankById.has(id)) rankById.set(id, 0)
   })
 
-  return roots
+  return rankById
 }
 
-function measureTree(nodes: TreeNode[], byId: Map<string, Node>, axis: AxisSizes, gap: number): void {
-  nodes.forEach((treeNode) => {
-    const node = byId.get(treeNode.id)
-    if (!node) return
-    const own = axis.crossSize(node)
-    if (!treeNode.children.length) {
-      treeNode.crossExtent = own
-      return
-    }
-    measureTree(treeNode.children, byId, axis, gap)
-    const total =
-      treeNode.children.reduce((sum, child) => sum + child.crossExtent, 0) +
-      gap * (treeNode.children.length - 1)
-    treeNode.crossExtent = Math.max(own, total)
-  })
-}
-
-function placeTree(
-  treeNodes: TreeNode[],
+function orderRanks(
+  ranks: Map<string, number>,
   byId: Map<string, Node>,
-  axis: AxisSizes,
-  gap: number,
-  rankStep: number,
-  crossStart: number,
-  snapGrid: number
-): void {
-  let offset = crossStart
-  treeNodes.forEach((treeNode) => {
-    placeTreeNode(treeNode, byId, axis, gap, rankStep, offset, snapGrid)
-    offset += treeNode.crossExtent + gap
-  })
-}
+  edges: DagEdge[]
+): Map<number, string[]> {
+  const maxRank = Math.max(...[...ranks.values()], 0)
+  const layers: string[][] = Array.from({ length: maxRank + 1 }, () => [])
+  ranks.forEach((rank, id) => layers[rank]!.push(id))
 
-function placeTreeNode(
-  treeNode: TreeNode,
-  byId: Map<string, Node>,
-  axis: AxisSizes,
-  gap: number,
-  rankStep: number,
-  crossStart: number,
-  snapGrid: number
-): void {
-  const node = byId.get(treeNode.id)
-  if (!node) return
-  const cross = crossStart + treeNode.crossExtent / 2 - axis.crossSize(node) / 2
-  if (axis.horizontal) {
-    node.position = { x: snap(treeNode.depth * rankStep, snapGrid), y: snap(cross, snapGrid) }
-  } else {
-    node.position = { x: snap(cross, snapGrid), y: snap(treeNode.depth * rankStep, snapGrid) }
+  const nodeIds = [...ranks.keys()]
+  const order = new Map<string, number>()
+  nodeIds.forEach((id, index) => order.set(id, index))
+
+  const barycenter = (id: string) => {
+    let sum = 0
+    let count = 0
+    edges.forEach((edge) => {
+      const other = edge.source === id ? edge.target : edge.target === id ? edge.source : null
+      if (!other || !ranks.has(other)) return
+      sum += order.get(other) ?? 0
+      count += 1
+    })
+    return count ? sum / count : (order.get(id) ?? 0)
   }
 
-  if (!treeNode.children.length) return
-  const total =
-    treeNode.children.reduce((sum, child) => sum + child.crossExtent, 0) +
-    gap * (treeNode.children.length - 1)
-  let childOffset = crossStart + (treeNode.crossExtent - total) / 2
-  treeNode.children.forEach((child) => {
-    placeTreeNode(child, byId, axis, gap, rankStep, childOffset, snapGrid)
-    childOffset += child.crossExtent + gap
-  })
-}
+  for (let pass = 0; pass < 4; pass += 1) {
+    const sweepDown = pass % 2 === 0
+    const layerRange = sweepDown
+      ? layers.map((_, index) => index)
+      : layers.map((_, index) => layers.length - 1 - index)
 
-function getTreeMetrics(treeNode: TreeNode): { depth: number; size: number } {
-  if (!treeNode.children.length) return { depth: 1, size: 1 }
-  const children = treeNode.children.map(getTreeMetrics)
-  return {
-    depth: 1 + Math.max(...children.map((child) => child.depth)),
-    size: 1 + children.reduce((total, child) => total + child.size, 0),
+    layerRange.forEach((layerIndex) => {
+      const layer = layers[layerIndex]
+      layer.sort((first, second) => {
+        const delta = barycenter(first) - barycenter(second)
+        if (delta !== 0) return delta
+        const firstNode = byId.get(first)
+        const secondNode = byId.get(second)
+        if (firstNode && secondNode && firstNode.type !== secondNode.type) {
+          return firstNode.type === 'branch-node' ? -1 : 1
+        }
+        return order.get(first)! - order.get(second)!
+      })
+      layer.forEach((id, index) => order.set(id, index))
+    })
   }
+
+  const ordered: Map<number, string[]> = new Map()
+  layers.forEach((layer, index) => ordered.set(index, layer))
+  return ordered
 }
 
-function getPrimaryChild(treeNode: TreeNode): TreeNode | null {
-  if (treeNode.children.length < 2) return treeNode.children[0] || null
-
-  const ranked = treeNode.children
-    .map((child) => ({ child, ...getTreeMetrics(child) }))
-    .sort((a, b) => b.depth - a.depth || b.size - a.size)
-  const first = ranked[0]
-  const second = ranked[1]
-  if (!first || !second) return first?.child || null
-
-  return first.depth === second.depth && first.size === second.size ? null : first.child
-}
-
-function setTreeDepth(treeNode: TreeNode, depth = 0): void {
-  treeNode.depth = depth
-  treeNode.children.forEach((child) => setTreeDepth(child, depth + 1))
-}
-
-function getTreeIds(treeNodes: TreeNode[]): string[] {
-  return treeNodes.flatMap((treeNode) => [
-    treeNode.id,
-    ...getTreeIds(treeNode.children),
-  ])
-}
-
-function layoutTreeWithSpine(
-  root: TreeNode,
+function assignPositions(
+  layers: Map<number, string[]>,
+  rankById: Map<string, number>,
   byId: Map<string, Node>,
+  edges: DagEdge[],
+  axis: AxisSizes,
   nodeSep: number,
   edgeGap: number,
-  snapGrid: number,
-  flow: HandleSide,
-  crossStart: number
-): number {
-  const axis = treeAxis(flow)
-  const rankSize = Math.max(
-    ...getTreeIds([root]).map((id) => {
-      const node = byId.get(id)
-      return node ? axis.rankSize(node) : 0
-    })
+  snapGrid: number
+): void {
+  const rankSizeMax = Math.max(
+    ...[...byId.values()].map((node) => axis.rankSize(node)),
+    0
   )
-  const rankStep = Math.round(Math.max(rankSize + Math.max(64, edgeGap), rankSize * 1.4))
-  const spine: TreeNode[] = []
-  const primaryById = new Map<string, TreeNode | null>()
-  let current: TreeNode | undefined = root
+  const rankStep = Math.round(Math.max(rankSizeMax + Math.max(64, edgeGap), rankSizeMax * 1.4))
 
-  while (current) {
-    spine.push(current)
-    const primary = getPrimaryChild(current)
-    primaryById.set(current.id, primary)
-    current = primary || undefined
+  // Первичный проход: узел центрируется над своими детьми.
+  const crossById = new Map<string, number>()
+  const maxRank = Math.max(...[...rankById.values()], 0)
+  for (let rank = maxRank; rank >= 0; rank -= 1) {
+    const layer = layers.get(rank) || []
+    layer.forEach((id) => {
+      const node = byId.get(id)
+      if (!node) return
+      const childEdges = edges.filter((edge) => edge.source === id && rankById.has(edge.target))
+      if (!childEdges.length) {
+        crossById.set(id, 0)
+        return
+      }
+      const childCross = childEdges
+        .map((edge) => crossById.get(edge.target))
+        .filter((value): value is number => value !== undefined)
+      if (!childCross.length) {
+        crossById.set(id, 0)
+        return
+      }
+      const avg = childCross.reduce((sum, value) => sum + value, 0) / childCross.length
+      crossById.set(id, avg)
+    })
   }
 
-  const spineCrossSize = Math.max(
-    ...spine.map((treeNode) => {
-      const node = byId.get(treeNode.id)
-      return node ? axis.crossSize(node) : 0
+  // Раскладка по слоям: в каждом слое узлы идут по порядку, без наложений.
+  let crossCursor = 0
+  for (let rank = 0; rank <= maxRank; rank += 1) {
+    const layer = layers.get(rank) || []
+    const positions: Array<{ id: string; cross: number }> = []
+
+    layer.forEach((id, index) => {
+      const node = byId.get(id)
+      if (!node) return
+      let cross = crossById.get(id) ?? 0
+      if (index > 0) {
+        const prev = positions[index - 1]
+        if (prev) {
+          const prevNode = byId.get(prev.id)
+          if (prevNode) {
+            const prevExtent = axis.crossSize(prevNode)
+            const minCross = prev.cross + prevExtent / 2 + nodeSep + axis.crossSize(node) / 2
+            if (cross < minCross) cross = minCross
+          }
+        }
+      }
+      positions.push({ id, cross })
     })
-  )
-  const groups: SideGroup[] = []
 
-  spine.forEach((treeNode, index) => {
-    const primary = primaryById.get(treeNode.id)
-    const sideTrees = treeNode.children.filter((child) => child !== primary)
-    if (!sideTrees.length) return
-
-    sideTrees.forEach((sideTree) => setTreeDepth(sideTree))
-    measureTree(sideTrees, byId, axis, nodeSep)
-    const crossExtent =
-      sideTrees.reduce((total, sideTree) => total + sideTree.crossExtent, 0) +
-      nodeSep * (sideTrees.length - 1)
-    const deepestSideTree = Math.max(
-      ...sideTrees.map((sideTree) => getTreeMetrics(sideTree).depth)
-    )
-    const rankStart = (index + 1) * rankStep
-
-    groups.push({
-      rankStart,
-      rankEnd: rankStart + (deepestSideTree - 1) * rankStep + rankSize + nodeSep,
-      trees: sideTrees,
-      crossExtent,
-      laneIndex: -1,
+    positions.forEach(({ id, cross }) => {
+      const node = byId.get(id)
+      if (!node) return
+      crossById.set(id, cross)
+      const rankPos = rank * rankStep
+      if (axis.horizontal) {
+        node.position = { x: snap(rankPos, snapGrid), y: snap(cross - axis.crossSize(node) / 2, snapGrid) }
+      } else {
+        node.position = { x: snap(cross - axis.crossSize(node) / 2, snapGrid), y: snap(rankPos, snapGrid) }
+      }
     })
-  })
 
-  const lanes: Array<{ intervals: Array<{ start: number; end: number }>; crossExtent: number }> = []
-  groups.forEach((group) => {
-    let laneIndex = lanes.findIndex((lane) =>
-      lane.intervals.every(
-        (interval) => group.rankStart >= interval.end || group.rankEnd <= interval.start
-      )
-    )
-    if (laneIndex === -1) {
-      laneIndex = lanes.length
-      lanes.push({ intervals: [], crossExtent: 0 })
+    if (positions.length) {
+      const last = positions[positions.length - 1]!
+      const lastNode = byId.get(last.id)
+      const layerExtent = lastNode ? last.cross + axis.crossSize(lastNode) / 2 : crossCursor
+      crossCursor = Math.max(crossCursor, layerExtent + nodeSep)
     }
+  }
 
-    group.laneIndex = laneIndex
-    const lane = lanes[laneIndex]!
-    lane.intervals.push({ start: group.rankStart, end: group.rankEnd })
-    lane.crossExtent = Math.max(lane.crossExtent, group.crossExtent)
-  })
+  // Второй проход: родитель подтягивается к центру детей, если не задевает соседей.
+  for (let pass = 0; pass < 2; pass += 1) {
+    for (let rank = maxRank; rank >= 0; rank -= 1) {
+      const layer = layers.get(rank) || []
+      const sorted = [...layer].sort((first, second) => (crossById.get(first) ?? 0) - (crossById.get(second) ?? 0))
+      const desired = new Map<string, number>()
+      sorted.forEach((id) => {
+        const childEdges = edges.filter((edge) => edge.source === id && rankById.has(edge.target))
+        if (!childEdges.length) return
+        const childCross = childEdges
+          .map((edge) => crossById.get(edge.target))
+          .filter((value): value is number => value !== undefined)
+        if (!childCross.length) return
+        desired.set(id, childCross.reduce((sum, value) => sum + value, 0) / childCross.length)
+      })
+      if (!desired.size) continue
 
-  spine.forEach((treeNode, index) => {
-    const node = byId.get(treeNode.id)
-    if (node) {
-      node.position = axis.horizontal
-        ? { x: snap(index * rankStep, snapGrid), y: snap(crossStart, snapGrid) }
-        : { x: snap(crossStart, snapGrid), y: snap(index * rankStep, snapGrid) }
+      let prevCross: number | null = null
+      let prevExtent = 0
+      sorted.forEach((id) => {
+        const node = byId.get(id)
+        if (!node) return
+        const extent = axis.crossSize(node)
+        let cross = desired.get(id) ?? crossById.get(id) ?? 0
+        if (prevCross !== null) {
+          const minCross = prevCross + prevExtent / 2 + nodeSep + extent / 2
+          if (cross < minCross) cross = minCross
+        }
+        crossById.set(id, cross)
+        prevCross = cross
+        prevExtent = extent
+        if (axis.horizontal) {
+          node.position = { x: snap(rank * rankStep, snapGrid), y: snap(cross - extent / 2, snapGrid) }
+        } else {
+          node.position = { x: snap(cross - extent / 2, snapGrid), y: snap(rank * rankStep, snapGrid) }
+        }
+      })
     }
-  })
-
-  const laneCrossStarts: number[] = []
-  let nextLaneCrossStart = crossStart + spineCrossSize + (lanes.length ? nodeSep : 0)
-  lanes.forEach((lane) => {
-    laneCrossStarts.push(nextLaneCrossStart)
-    nextLaneCrossStart += lane.crossExtent + edgeGap
-  })
-
-  groups.forEach((group) => {
-    const lane = lanes[group.laneIndex]
-    const laneCrossStart = laneCrossStarts[group.laneIndex]
-    if (!lane || laneCrossStart === undefined) return
-    const groupCrossStart = laneCrossStart + (lane.crossExtent - group.crossExtent) / 2
-    placeTree(group.trees, byId, axis, nodeSep, rankStep, groupCrossStart, snapGrid)
-    moveComponent(
-      getTreeIds(group.trees),
-      byId,
-      axis.horizontal ? snap(group.rankStart, snapGrid) : 0,
-      axis.horizontal ? 0 : snap(group.rankStart, snapGrid)
-    )
-  })
-
-  const crossExtent =
-    spineCrossSize +
-    (lanes.length
-      ? nodeSep +
-        lanes.reduce((total, lane) => total + lane.crossExtent, 0) +
-        edgeGap * Math.max(0, lanes.length - 1)
-      : 0)
-  return crossExtent
+  }
 }
 
 function layoutSingleNetwork(
@@ -450,20 +407,10 @@ function layoutSingleNetwork(
   if (!network.nodeIds.length) return
   const { edgeGap, nodeSep, snapGrid } = options
 
-  const roots = buildForest(network, byId)
-  let crossStart = 0
-  roots.forEach((root) => {
-    const crossExtent = layoutTreeWithSpine(
-      root,
-      byId,
-      nodeSep,
-      edgeGap,
-      snapGrid,
-      flow,
-      crossStart
-    )
-    crossStart = snapCeiling(crossStart + crossExtent + nodeSep, snapGrid)
-  })
+  const rankById = assignRanks(network)
+  const axis = treeAxis(flow)
+  const layers = orderRanks(rankById, byId, network.edges)
+  assignPositions(layers, rankById, byId, network.edges, axis, nodeSep, edgeGap, snapGrid)
 
   const bounds = getComponentBounds(network.nodeIds, byId)
   if (Number.isFinite(bounds.minX)) {

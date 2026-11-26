@@ -238,7 +238,7 @@
                 @close="closeHabitDate"
               >
                 <div class="habit-date-options">
-                  <p class="habit-date-description">Отметка сохранена за сегодня.</p>
+                  <p class="habit-date-description">{{ habitDateDescription }}</p>
                   <div class="habit-date-quick">
                     <button
                       type="button"
@@ -651,10 +651,6 @@ function openHabitDate() {
 
 function handleHabitComplete() {
   if (props.disableToggle || archived.value) return
-  if (!isHabitDoneToday.value) {
-    success(`Привычка «${props.task.title}» выполнена`)
-    emit('toggle', props.task.id)
-  }
   openHabitDate()
 }
 
@@ -668,14 +664,29 @@ function isDateAlreadyCompleted(value: string) {
     habitDayCounts(tasksStore.completionLog, props.task.id).has(value)
 }
 
+const habitDateDescription = computed(() =>
+  isHabitDoneToday.value ? 'Сегодня уже отмечена — можно перенести дату.' : 'Выберите дату выполнения.'
+)
+
 function selectHabitDate(value: string) {
   if (!value || isDateAlreadyCompleted(value)) {
     warning('На эту дату привычка уже отмечена')
     return
   }
 
-  if (value !== dayKey.value) {
+  if (isHabitDoneToday.value && value !== dayKey.value) {
     emit('move-habit-completion', props.task.id, dayKey.value, value)
+    closeHabitDate()
+    return
+  }
+
+  if (value !== dayKey.value) {
+    const [year, month, day] = value.split('-').map(Number)
+    success(`Привычка «${props.task.title}» выполнена`)
+    emit('toggle', props.task.id, new Date(year, month - 1, day, 12))
+  } else if (!isHabitDoneToday.value) {
+    success(`Привычка «${props.task.title}» выполнена`)
+    emit('toggle', props.task.id)
   }
   selectedHabitDate.value = value
   closeHabitDate()
@@ -988,9 +999,18 @@ h4 {
   color: var(--color-text-primary);
   font: inherit;
   cursor: pointer;
+  transition:
+    background var(--transition-standard),
+    border-color var(--transition-standard),
+    color var(--transition-standard),
+    transform var(--duration-fast) var(--ease-standard);
 
   &:hover:not(:disabled) {
     border-color: var(--color-accent);
+  }
+
+  &:active:not(:disabled) {
+    transform: scale(0.96);
   }
 
   &:focus-visible {
@@ -1043,7 +1063,8 @@ h4 {
   .habit-mark-enter-active,
   .habit-mark-leave-active,
   .habit-calendar-enter-active,
-  .habit-calendar-leave-active {
+  .habit-calendar-leave-active,
+  .habit-date-option {
     transition: none;
   }
 }

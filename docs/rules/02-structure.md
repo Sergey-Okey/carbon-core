@@ -49,8 +49,8 @@
 
 ## База данных
 
-Схема — `CREATE TABLE IF NOT EXISTS` в `server/utils/ensureSchema.ts`, запуск через `server/plugins/00-ensure-schema.ts`. Каталога миграций нет. Новая таблица — ensure-функция плюс тест. Крот владеет схемой, Цербер — правами доступа ([AGENTS.md](../../AGENTS.md) §3).
+Схема — `CREATE TABLE IF NOT EXISTS` в `server/utils/ensureSchema.ts`, запуск через `server/plugins/00-ensure-schema.ts`. Каталога миграций нет. Крот владеет схемой, Цербер — правами доступа ([AGENTS.md](../../AGENTS.md) §3).
 
 ## Запрещено
 
-Файлы задач, тикеты и `.md`-описания задач. Работа идёт в сессии, результат — в коде и тестах.
+Файлы задач, тикеты и `.md`-описания задач. Работа идёт в сессии, результат — в коде.
