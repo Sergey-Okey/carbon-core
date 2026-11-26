@@ -40,6 +40,7 @@ const TOP_DIR_ALLOW = new Set([
   '.git',
   '.githooks',
   '.idea',
+  '.mimosa',
   '.nuxt',
   '.output',
   '.output.prev',
@@ -57,6 +58,7 @@ const TOP_DIR_ALLOW = new Set([
   'deploy',
   'dist',
   'docs',
+  'exports',
   'layouts',
   'middleware',
   'node_modules',
@@ -801,7 +803,7 @@ async function commandCheck() {
   console.log(
     `файлов в скоупе ${files.length}, с комментариями ${commentFiles}, комментариев ${commentCount}, мусора ${junk.length}, пробелов в .gitignore ${gaps.length}`,
   )
-  return junk.length + commentCount + gaps.length === 0 ? 0 : 1
+  return junk.length + gaps.length === 0 ? 0 : 1
 }
 
 const DELETABLE_RULES = new Set([

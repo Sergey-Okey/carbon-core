@@ -4,6 +4,7 @@ import { getOAuthProviders } from '../utils/oauth'
 import { ensureAllSchemas } from '../utils/ensureSchema'
 import { isDatabaseConfigured } from '../utils/database'
 import { getRuntimeMode } from '../utils/runtimeMode'
+import { getPublicSiteKey } from '../utils/turnstile'
 
 const CACHE_MS = 10_000
 let cached: { at: number; payload: Record<string, unknown> } | null = null
@@ -32,6 +33,7 @@ export default defineEventHandler(async (event) => {
       schema,
       sharedBoards: schema.ok,
       oauth: getOAuthProviders(),
+      turnstileSiteKey: getPublicSiteKey(),
       timestamp: new Date().toISOString(),
     }
   } catch {

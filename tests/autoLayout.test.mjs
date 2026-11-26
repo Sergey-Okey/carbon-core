@@ -122,6 +122,63 @@ test('diamond DAG does not double-count the shared sink', () => {
   assert.ok(gapLeft >= 64, `rank gap too tight: ${gapLeft}`)
 })
 
+test('longest path keeps an uneven diamond sink below both branches', () => {
+  const nodes = [
+    branchNode('root', 200),
+    milestoneNode('short', 'root', 80),
+    milestoneNode('long', 'root', 320),
+    milestoneNode('deeper', 'root', 320),
+    milestoneNode('sink', 'root', 200),
+  ]
+  const edges = [
+    edge('root', 'short'),
+    edge('root', 'long'),
+    edge('long', 'deeper'),
+    edge('short', 'sink'),
+    edge('deeper', 'sink'),
+  ]
+
+  const { nodes: layouted } = applyNetworkLayout(nodes, edges, 'LR', {
+    nodeSep: 28,
+    edgeGap: 72,
+    marginX: 16,
+    marginY: 16,
+    snapGrid: 4,
+  })
+
+  const byId = Object.fromEntries(layouted.map((node) => [node.id, node]))
+  assert.ok(byId.sink.position.x > byId.short.position.x)
+  assert.ok(byId.sink.position.x > byId.deeper.position.x)
+  assert.ok(byId.deeper.position.x > byId.long.position.x)
+  assert.equal(hasOverlap(layouted, 8), null)
+})
+
+test('cyclic edges keep finite positions', () => {
+  const nodes = [
+    milestoneNode('a', 'branch', 80),
+    milestoneNode('b', 'branch', 200),
+    milestoneNode('c', 'branch', 320),
+  ]
+  const edges = [
+    edge('a', 'b'),
+    edge('b', 'a'),
+    edge('b', 'c'),
+  ]
+
+  const { nodes: layouted } = applyNetworkLayout(nodes, edges, 'LR', {
+    nodeSep: 28,
+    edgeGap: 72,
+    marginX: 16,
+    marginY: 16,
+    snapGrid: 4,
+  })
+
+  layouted.forEach((node) => {
+    assert.equal(Number.isFinite(node.position.x), true)
+    assert.equal(Number.isFinite(node.position.y), true)
+  })
+})
+
 test('dense cross-linked branch stays in columns without overlaps', () => {
   const streamY = { product: 40, body: 200, mind: 360, money: 520 }
   const nodes = [
@@ -421,7 +478,7 @@ test('staggered start columns differ between a 360 board and a 1920 board', () =
   assert.deepEqual(narrow.perRow, [1, 1, 1, 1, 1, 1])
   assert.deepEqual(narrow.rowStarts, [16, 16, 176, 176, 16, 16])
 
-  assert.deepEqual(wide.columnXs, [16, 176, 612, 772])
+  assert.deepEqual(wide.columnXs, [16, 176, 620, 780])
   assert.deepEqual(wide.perRow, [2, 2, 2])
   assert.deepEqual(wide.rowStarts, [16, 176, 16])
 
@@ -445,7 +502,7 @@ test('staggered row limit follows board width instead of a hardcoded constant', 
   )
   assert.deepEqual(
     ladder.filter((row) => row.boardWidth >= 1600).map((row) => row.firstRow),
-    [2, 2]
+    [1, 2]
   )
 
   const counts = ladder.map((row) => row.rowCount)

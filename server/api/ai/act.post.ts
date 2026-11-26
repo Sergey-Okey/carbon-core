@@ -3,7 +3,7 @@ import { createError, defineEventHandler, readBody } from 'h3'
 import { readOAuthSession } from '../../utils/oauth'
 import { enforceRateLimit } from '../../utils/rateLimit'
 import { isDatabaseConfigured } from '../../utils/database'
-import { readAiConfig } from '../../utils/aiConfig'
+import { readAiConfig, readPlanModelOverride } from '../../utils/aiConfig'
 import { normalizeReply, looksLikeSecret } from '../../utils/aiProtocol'
 import { AiProviderError, requestChatCompletion, type ChatMessage } from '../../utils/aiProvider'
 import { buildSearchBlock, readPages, searchWeb } from '../../utils/aiSearch'
@@ -112,7 +112,7 @@ export default defineEventHandler(async (event) => {
   const planRequest = /(план|планир|стратег|дорожн|roadmap|как достич|как добить|цел[ьи])/i.test(
     userText,
   )
-  const planModel = (process.env.AI_MODEL_PLAN || '').trim()
+  const planModel = readPlanModelOverride()
   const activeConfig = planRequest && planModel ? { ...config, model: planModel } : config
 
   const persistent = Boolean(session) && isDatabaseConfigured()
@@ -126,6 +126,7 @@ export default defineEventHandler(async (event) => {
       const candidate = chatIdOf(body?.chatId)
       serverChatId = (await chatOwnedBy(session!.id, candidate)) ? candidate : randomUUID()
     } catch {
+      // Memory persistence is optional; the request can continue with local context.
     }
   }
   const memory = [...new Set([...savedMemory, ...localMemory])].slice(0, MAX_LOCAL_MEMORY)
@@ -167,6 +168,7 @@ export default defineEventHandler(async (event) => {
       ])
       reply = normalizeReply(repairRaw)
     } catch {
+      // The normalizer rejects the unrepaired response below with a safe 502.
     }
   }
   if (!reply) {
@@ -201,6 +203,7 @@ export default defineEventHandler(async (event) => {
         searched = query
       }
     } catch {
+      // Search enriches a reply but must not erase a usable answer on provider failure.
     }
   }
 
@@ -232,6 +235,7 @@ export default defineEventHandler(async (event) => {
         reply = { ...reply, actions: [...reply.actions, ...fresh].slice(0, 60) }
       }
     } catch {
+      // A base plan remains useful when optional action expansion fails.
     }
   }
 
@@ -242,6 +246,7 @@ export default defineEventHandler(async (event) => {
       await appendExchange(session!.id, serverChatId, userText, reply.message, reply.widget ?? undefined)
       if (reply.memory.length) await saveMemoryFacts(session!.id, reply.memory)
     } catch {
+      // Return the generated answer even if chat persistence is temporarily unavailable.
     }
   }
 

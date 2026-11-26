@@ -32,6 +32,7 @@ test('пустое состояние — это отсутствие задач
     ],
     ['срезы без списков', { tasks: {}, tags: {}, branches: {} }],
     ['только ui и settings', { ui: { activeNav: 'board' }, settings: { theme: 'dark' } }],
+    ['focus без сессий — ещё пусто', { focus: { sessions: [], totalMinutes: 0 } }],
     ['доска без веток — это ещё пусто', { branches: { boards: [{ id: 'b1', branches: [] }] } }],
     ['ветки не массив', { branches: { boards: [{ id: 'b1', branches: 'нет' }] } }],
     ['null', null],
@@ -48,6 +49,10 @@ test('пустое состояние — это отсутствие задач
     ['одна ветка на доске', { branches: { boards: [{ id: 'b1', branches: [{ id: 'br1' }] }] } }],
     ['верхнеуровневые ветки', { branches: { branches: [{ id: 'br1' }] } }],
     ['один тег', { tags: { tags: [{ id: 'tag1' }] } }],
+    [
+      'одна фокус-сессия',
+      { focus: { sessions: [{ id: 'f1', at: 1733333333333, minutes: 25 }], totalMinutes: 25 } },
+    ],
     [
       'задача при пустой доске',
       { tasks: { tasks: [{ id: 't1' }] }, branches: { boards: [] } },
@@ -229,6 +234,15 @@ test('app.vue: push после опустошения воркспейса ид�
   }
 
   assert.ok(guarded >= 1, 'проверка не нашла push после опустошения — тест потерял смысл')
+})
+
+test('app.vue: focus из облака сохраняется в пасsthrough-хранилище', async () => {
+  const app = await read('app.vue')
+  const apply = block(app, 'function applyCloudWorkspace(')
+
+  assert.match(app, /writeFocusSyncState/, 'app.vue должен импортировать/вызывать writeFocusSyncState')
+  assert.match(apply, /if \(data\.focus\) writeFocusSyncState\(data\.focus\)/)
+  assert.match(app, /focus\?: Record<string, unknown>;/, 'SyncResponse должен знать про focus')
 })
 
 test('app.vue: авто-бэкап висит на pagehide и не пишется из bfcache', async () => {

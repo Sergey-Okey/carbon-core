@@ -1,0 +1,165 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1200" viewBox="0 0 1920 1200" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="960" y1="0" x2="960" y2="1200" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#111416"/>
+      <stop offset="1" stop-color="#0B1012"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="78" y1="0" x2="1700" y2="0" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#36D6C3"/>
+      <stop offset=".52" stop-color="#51B8E5"/>
+      <stop offset="1" stop-color="#A18BFF"/>
+    </linearGradient>
+    <linearGradient id="nowFill" x1="80" y1="420" x2="420" y2="850" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#142925"/>
+      <stop offset="1" stop-color="#171A1B"/>
+    </linearGradient>
+    <pattern id="dots" width="32" height="32" patternUnits="userSpaceOnUse">
+      <circle cx="1" cy="1" r="1" fill="#FFFFFF" fill-opacity=".07"/>
+    </pattern>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%">
+      <feDropShadow dx="0" dy="18" stdDeviation="20" flood-color="#000000" flood-opacity=".24"/>
+    </filter>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+      <path d="M1 1 8 5 1 9" stroke="#667578" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <style>
+      text { font-family: Inter, 'DejaVu Sans', sans-serif; }
+      .muted { fill: #98A5A7; }
+      .body { fill: #D9E0E0; }
+      .small { font-size: 16px; }
+      .card-title { fill: #F4F7F6; font-size: 27px; font-weight: 650; letter-spacing: -.6px; }
+      .copy { fill: #C2CDCC; font-size: 19px; }
+      .label { font-size: 14px; font-weight: 650; letter-spacing: 1.6px; }
+    </style>
+  </defs>
+  <rect width="1920" height="1200" rx="36" fill="url(#bg)"/>
+  <rect width="1920" height="1200" rx="36" fill="url(#dots)"/>
+  <path d="M0 0h1920v8H0z" fill="url(#accent)"/>
+
+  <g>
+    <text x="82" y="92" fill="#56D8C4" font-size="16" font-weight="700" letter-spacing="3">CORE OF LIFE · ПЛАН РАЗВИТИЯ</text>
+    <text x="82" y="162" fill="#F5F7F6" font-size="54" font-weight="700" letter-spacing="-2">От COF к экосистеме продуктивности</text>
+    <text x="84" y="207" class="muted" font-size="22">Сначала цельный ежедневный опыт. Затем — нативные приложения, календарь и новые продукты на общем ядре.</text>
+    <rect x="1518" y="72" width="320" height="58" rx="29" fill="#19312E" stroke="#287B70"/>
+    <circle cx="1549" cy="101" r="6" fill="#4BDBC5"/>
+    <text x="1570" y="107" fill="#B8F4E9" font-size="16" font-weight="600">Рабочая версия · 20.11.2026</text>
+  </g>
+
+  <g filter="url(#shadow)">
+    <rect x="80" y="246" width="1758" height="112" rx="24" fill="#171D1F" stroke="#2A3638"/>
+    <text x="112" y="284" class="label" fill="#5AD9C7">УЖЕ СОЗДАНО</text>
+    <text x="112" y="323" class="body" font-size="21">Задачи · привычки · цели и доски · фокус · аналитика · облако · совместная работа · Тими</text>
+    <path d="M1000 267v70" stroke="#344144"/>
+    <text x="1034" y="284" class="label" fill="#E2B773">В РАБОТЕ</text>
+    <text x="1034" y="323" class="body" font-size="20">Надёжность синхронизации · ранняя Expo-версия для Android и iOS</text>
+  </g>
+
+  <text x="82" y="405" class="label" fill="#91A1A3">ПОСЛЕДОВАТЕЛЬНОСТЬ</text>
+  <path d="M398 632h36M758 632h36M1118 632h36M1478 632h36" stroke="#667578" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <g filter="url(#shadow)">
+    <rect x="80" y="438" width="330" height="414" rx="26" fill="url(#nowFill)" stroke="#2E756A" stroke-width="1.5"/>
+    <rect x="106" y="464" width="102" height="30" rx="15" fill="#1D4941"/>
+    <text x="157" y="484" text-anchor="middle" class="label" fill="#8CE8D7">СЕЙЧАС</text>
+    <text x="106" y="540" class="card-title">Закрыть базу</text>
+    <text x="106" y="582" class="copy">
+      <tspan x="106" dy="0">Разобрать текущие изменения</tspan>
+      <tspan x="106" dy="29">и закрепить стабильную точку</tspan>
+      <tspan x="106" dy="29">в вебе и мобильной ветке.</tspan>
+    </text>
+    <path d="M106 690h278" stroke="#344749"/>
+    <text x="106" y="728" class="label" fill="#64D7C4">ГОТОВО, КОГДА</text>
+    <text x="106" y="766" class="copy">
+      <tspan x="106" dy="0">Текущие задачи отделены</tspan>
+      <tspan x="106" dy="28">от будущих этапов.</tspan>
+    </text>
+  </g>
+
+  <g filter="url(#shadow)">
+    <rect x="440" y="438" width="330" height="414" rx="26" fill="#171C1F" stroke="#354449"/>
+    <rect x="466" y="464" width="112" height="30" rx="15" fill="#26343A"/>
+    <text x="522" y="484" text-anchor="middle" class="label" fill="#A6D6E2">ПРИОРИТЕТ</text>
+    <text x="466" y="540" class="card-title">Улучшить UI</text>
+    <text x="466" y="582" class="copy">
+      <tspan x="466" dy="0">Путь пользователя:</tspan>
+      <tspan x="466" dy="29">сегодня → задача → фокус</tspan>
+      <tspan x="466" dy="29">→ обзор → Тими.</tspan>
+    </text>
+    <path d="M466 690h278" stroke="#344749"/>
+    <text x="466" y="728" class="label" fill="#74CDE0">ГОТОВО, КОГДА</text>
+    <text x="466" y="766" class="copy">
+      <tspan x="466" dy="0">Ключевые сценарии цельны</tspan>
+      <tspan x="466" dy="28">на телефоне и компьютере.</tspan>
+    </text>
+  </g>
+
+  <g filter="url(#shadow)">
+    <rect x="800" y="438" width="330" height="414" rx="26" fill="#171C1F" stroke="#354449"/>
+    <rect x="826" y="464" width="103" height="30" rx="15" fill="#2E2B25"/>
+    <text x="877.5" y="484" text-anchor="middle" class="label" fill="#E4C58C">НАЧАТО</text>
+    <text x="826" y="540" class="card-title">Native COF</text>
+    <text x="826" y="582" class="copy">
+      <tspan x="826" dy="0">Довести Expo-каркас:</tspan>
+      <tspan x="826" dy="29">вход · задачи · доски · фокус</tspan>
+      <tspan x="826" dy="29">· уведомления · Тими.</tspan>
+    </text>
+    <path d="M826 690h278" stroke="#344749"/>
+    <text x="826" y="728" class="label" fill="#E5C17F">ГОТОВО, КОГДА</text>
+    <text x="826" y="766" class="copy">
+      <tspan x="826" dy="0">iOS и Android проходят</tspan>
+      <tspan x="826" dy="28">закрытую бета-проверку.</tspan>
+    </text>
+  </g>
+
+  <g filter="url(#shadow)">
+    <rect x="1160" y="438" width="330" height="414" rx="26" fill="#171C1F" stroke="#354449"/>
+    <rect x="1186" y="464" width="102" height="30" rx="15" fill="#29253C"/>
+    <text x="1237" y="484" text-anchor="middle" class="label" fill="#C2B5FF">СЛЕДОМ</text>
+    <text x="1186" y="540" class="card-title">Календарь</text>
+    <text x="1186" y="582" class="copy">
+      <tspan x="1186" dy="0">Общая модель времени:</tspan>
+      <tspan x="1186" dy="29">задачи · блоки · фокус</tspan>
+      <tspan x="1186" dy="29">· повторы · напоминания.</tspan>
+    </text>
+    <path d="M1186 690h278" stroke="#344749"/>
+    <text x="1186" y="728" class="label" fill="#B9A8FF">ПЕРВЫЙ РЕЛИЗ</text>
+    <text x="1186" y="766" class="copy">
+      <tspan x="1186" dy="0">День и неделя связаны</tspan>
+      <tspan x="1186" dy="28">с задачами и фокусом.</tspan>
+    </text>
+  </g>
+
+  <g filter="url(#shadow)">
+    <rect x="1520" y="438" width="318" height="414" rx="26" fill="#171C1F" stroke="#354449"/>
+    <rect x="1546" y="464" width="130" height="30" rx="15" fill="#30252D"/>
+    <text x="1611" y="484" text-anchor="middle" class="label" fill="#F1B2D5">ДОЛГОСРОЧНО</text>
+    <text x="1546" y="540" class="card-title">Экосистема</text>
+    <text x="1546" y="582" class="copy">
+      <tspan x="1546" dy="0">Общий аккаунт, данные,</tspan>
+      <tspan x="1546" dy="29">пространства и интеграции</tspan>
+      <tspan x="1546" dy="29">для новых приложений COF.</tspan>
+    </text>
+    <path d="M1546 690h266" stroke="#344749"/>
+    <text x="1546" y="728" class="label" fill="#E9AFCF">ПРАВИЛО РОСТА</text>
+    <text x="1546" y="766" class="copy">
+      <tspan x="1546" dy="0">Новое приложение строится</tspan>
+      <tspan x="1546" dy="28">на общем ядре COF.</tspan>
+    </text>
+  </g>
+
+  <g>
+    <rect x="80" y="900" width="1758" height="190" rx="26" fill="#14191B" stroke="#2A3436"/>
+    <text x="112" y="943" class="label" fill="#7E9295">ОБЩИЕ ОСНОВАНИЯ ДЛЯ ВСЕХ ЭТАПОВ</text>
+    <g font-size="18" fill="#D2DADA">
+      <rect x="112" y="976" width="385" height="58" rx="18" fill="#1C2426" stroke="#303B3D"/>
+      <text x="136" y="1012">Одна система данных и синхронизации</text>
+      <rect x="518" y="976" width="385" height="58" rx="18" fill="#1C2426" stroke="#303B3D"/>
+      <text x="542" y="1012">Общие UI-токены и компоненты</text>
+      <rect x="924" y="976" width="385" height="58" rx="18" fill="#1C2426" stroke="#303B3D"/>
+      <text x="948" y="1012">Приватность и контроль пользователя</text>
+      <rect x="1330" y="976" width="474" height="58" rx="18" fill="#1C2426" stroke="#303B3D"/>
+      <text x="1354" y="1012">Качество на реальных сценариях</text>
+    </g>
+    <text x="112" y="1068" class="muted" font-size="15">Порядок и сроки уточняются по итогам первого прохода UI и оценки текущей Expo-ветки.</text>
+  </g>
+</svg>

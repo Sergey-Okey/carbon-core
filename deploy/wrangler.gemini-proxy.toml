@@ -1,7 +1,0 @@
-name = "cof-gemini-proxy"
-main = "gemini-proxy-worker.js"
-compatibility_date = "2026-01-15"
-
-# Секреты задаются отдельно, в файл не попадают:
-#   npx wrangler secret put GEMINI_API_KEY -c deploy/wrangler.gemini-proxy.toml
-#   npx wrangler secret put PROXY_SECRET   -c deploy/wrangler.gemini-proxy.toml

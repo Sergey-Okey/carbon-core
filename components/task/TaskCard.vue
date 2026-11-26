@@ -211,7 +211,6 @@
           <template v-else>
             <div
               v-if="task.type === 'HABIT'"
-              ref="habitAnchorEl"
               class="habit-complete"
               @click.stop
             >
@@ -223,30 +222,64 @@
                 :aria-label="completeButtonTitle"
                 aria-haspopup="dialog"
                 :aria-expanded="habitDateOpen"
-                @click.stop="toggleHabitDate"
+                @click.stop="handleHabitComplete"
               >
-                <CheckCircle v-if="isHabitDoneToday" :size="18" />
-                <CalendarPlus v-else :size="18" />
+                <Transition name="habit-mark" mode="out-in">
+                  <CheckCircle v-if="isHabitDoneToday" key="done" :size="16" aria-hidden="true" />
+                  <Circle v-else key="todo" :size="16" aria-hidden="true" />
+                </Transition>
               </button>
-              <Teleport to="body">
-                <div
-                  v-if="habitDateOpen"
-                  ref="habitPanelEl"
-                  class="habit-date-popover"
-                  role="dialog"
-                  aria-label="Дата выполнения привычки"
-                  :style="habitPanelStyle"
-                >
-                  <p class="habit-date-popover__title">Когда выполнено?</p>
-                  <AppDatePicker
-                    v-model="habitDateValue"
-                    :max-date="dayKey"
-                    label="Дата выполнения"
-                    auto-open
-                    @update:model-value="handleHabitDate"
-                  />
+              <AppModal
+                v-if="habitDateOpen"
+                title="Дата выполнения"
+                kicker="Привычка"
+                size="sm"
+                as-form
+                @close="closeHabitDate"
+              >
+                <div class="habit-date-options">
+                  <p class="habit-date-description">{{ habitDateDescription }}</p>
+                  <div class="habit-date-quick">
+                    <button
+                      type="button"
+                      class="habit-date-option"
+                      :class="{ 'is-current': selectedHabitDate === dayKey }"
+                      @click="selectHabitDate(dayKey)"
+                    >
+                      Сегодня
+                    </button>
+                    <button
+                      type="button"
+                      class="habit-date-option"
+                      :class="{ 'is-current': selectedHabitDate === yesterdayKey }"
+                      :aria-label="isDateAlreadyCompleted(yesterdayKey) ? 'Вчера уже отмечена' : 'Отметить за вчера'"
+                      @click="selectHabitDate(yesterdayKey)"
+                    >
+                      Вчера
+                    </button>
+                    <button
+                      type="button"
+                      class="habit-date-option habit-date-option--calendar"
+                      :aria-expanded="habitCalendarOpen"
+                      @click="habitCalendarOpen = !habitCalendarOpen"
+                    >
+                      <Calendar :size="16" aria-hidden="true" />
+                      Календарь
+                    </button>
+                  </div>
+                  <Transition name="habit-calendar">
+                    <div v-if="habitCalendarOpen" class="habit-calendar">
+                      <AppDatePicker
+                        v-model="habitDateValue"
+                        :max-date="dayKey"
+                        label="Дата выполнения"
+                        inline
+                        @update:model-value="selectHabitDate"
+                      />
+                    </div>
+                  </Transition>
                 </div>
-              </Teleport>
+              </AppModal>
             </div>
             <button
               v-else
@@ -285,7 +318,7 @@
 
 <script setup lang="ts">
 import type { Task, TaskType } from '~/types/task.types'
-import { CheckCircle, Check, Circle, Trash2, Edit, Calendar, CalendarPlus, ChevronLeft, ChevronRight, RotateCcw, Archive, Flame, HelpCircle } from 'lucide-vue-next'
+import { CheckCircle, Check, Circle, Trash2, Edit, Calendar, ChevronLeft, ChevronRight, RotateCcw, Archive, Flame, HelpCircle } from 'lucide-vue-next'
 import { canArchiveTask, HORIZON_OPTIONS, isArchivedTask } from '~/utils/taskArchive'
 import { noteIsEmpty } from '~/utils/noteMarkup'
 import { computeHabitStat, habitDayCounts } from '~/utils/habitStats'
@@ -294,6 +327,7 @@ import { getLocalDateKey } from '~/utils/analyticsMath'
 const props = defineProps<{ task: Task; disableToggle?: boolean; compact?: boolean; restoreMode?: 'completed' | 'deleted' | 'archived' }>()
 const emit = defineEmits<{
   (e: 'toggle', id: string, completionDate?: Date): void
+  (e: 'move-habit-completion', id: string, fromDateKey: string, toDateKey: string): void
   (e: 'delete', id: string): void
   (e: 'edit', task: Task): void
   (e: 'restore', id: string): void
@@ -481,8 +515,6 @@ onMounted(() => {
   window.addEventListener('resize', measureDescOverflow)
   window.addEventListener('resize', handleDescHintViewportChange)
   window.addEventListener('scroll', handleDescHintViewportChange, true)
-  document.addEventListener('mousedown', handleHabitOutside)
-  document.addEventListener('keydown', handleHabitEsc)
 })
 
 onUnmounted(() => {
@@ -490,8 +522,6 @@ onUnmounted(() => {
   window.removeEventListener('resize', measureDescOverflow)
   window.removeEventListener('resize', handleDescHintViewportChange)
   window.removeEventListener('scroll', handleDescHintViewportChange, true)
-  document.removeEventListener('mousedown', handleHabitOutside)
-  document.removeEventListener('keydown', handleHabitEsc)
   cancelDescHintHide()
 })
 
@@ -591,8 +621,8 @@ const isOverdue = computed(() => {
 const completeButtonTitle = computed(() => {
   if (props.task.type === 'HABIT') {
     return isHabitDoneToday.value
-      ? 'Сегодня уже выполнена, можно отметить другую дату'
-      : 'Отметить выполнение'
+      ? 'Сегодня уже выполнена, изменить дату выполнения'
+      : 'Выполнить привычку'
   }
   return 'Выполнить'
 })
@@ -604,97 +634,61 @@ const restoreButtonTitle = computed(() => {
 
 const habitDateOpen = ref(false)
 const habitDateValue = ref('')
-const habitPanelStyle = ref<Record<string, string>>({})
-const habitAnchorEl = ref<HTMLElement | null>(null)
-const habitPanelEl = ref<HTMLElement | null>(null)
-
-function updateHabitPanelPosition() {
-  const anchor = habitAnchorEl.value
-  if (!anchor) return
-
-  const gap = 8
-  const viewportPadding = 12
-  const rect = anchor.getBoundingClientRect()
-  const width = Math.min(300, window.innerWidth - viewportPadding * 2)
-  const height = habitPanelEl.value?.offsetHeight || 116
-  const below = rect.bottom + gap
-  const top = below + height > window.innerHeight - viewportPadding
-    ? Math.max(viewportPadding, rect.top - gap - height)
-    : below
-  const left = Math.min(
-    Math.max(viewportPadding, rect.right - width),
-    window.innerWidth - width - viewportPadding
-  )
-
-  habitPanelStyle.value = {
-    top: `${Math.round(top)}px`,
-    left: `${Math.round(left)}px`,
-    width: `${width}px`,
-  }
-}
+const habitCalendarOpen = ref(false)
+const selectedHabitDate = ref('')
+const yesterdayKey = computed(() => {
+  const date = new Date(`${dayKey.value}T12:00:00`)
+  date.setDate(date.getDate() - 1)
+  return getLocalDateKey(date)
+})
 
 function openHabitDate() {
-  if (props.disableToggle || archived.value) return
+  selectedHabitDate.value = dayKey.value
   habitDateValue.value = dayKey.value
-  updateHabitPanelPosition()
+  habitCalendarOpen.value = false
   habitDateOpen.value = true
-  nextTick(() => {
-    updateHabitPanelPosition()
-    habitPanelEl.value?.querySelector<HTMLElement>('.date-trigger')?.focus()
-  })
 }
 
-function toggleHabitDate() {
-  if (habitDateOpen.value) {
-    closeHabitDate()
-    return
-  }
+function handleHabitComplete() {
+  if (props.disableToggle || archived.value) return
   openHabitDate()
 }
 
 function closeHabitDate() {
-  const focusInside = !!habitPanelEl.value?.contains(document.activeElement)
   habitDateOpen.value = false
-  if (focusInside) habitAnchorEl.value?.querySelector<HTMLElement>('.complete-btn')?.focus()
+  habitCalendarOpen.value = false
 }
 
-function formatHabitDate(value: string) {
-  return new Date(`${value}T00:00:00`).toLocaleDateString('ru', { day: 'numeric', month: 'short' })
+function isDateAlreadyCompleted(value: string) {
+  return value !== dayKey.value &&
+    habitDayCounts(tasksStore.completionLog, props.task.id).has(value)
 }
 
-function handleHabitDate(value: string) {
-  closeHabitDate()
-  if (!value) return
+const habitDateDescription = computed(() =>
+  isHabitDoneToday.value ? 'Сегодня уже отмечена — можно перенести дату.' : 'Выберите дату выполнения.'
+)
 
-  if (habitDayCounts(tasksStore.completionLog, props.task.id).has(value)) {
+function selectHabitDate(value: string) {
+  if (!value || isDateAlreadyCompleted(value)) {
     warning('На эту дату привычка уже отмечена')
     return
   }
 
-  const completionDate = new Date(`${value}T12:00:00`)
-  success(
-    value === dayKey.value
-      ? `Привычка «${props.task.title}» выполнена`
-      : `Привычка «${props.task.title}» отмечена за ${formatHabitDate(value)}`
-  )
-  emit('toggle', props.task.id, completionDate)
-}
+  if (isHabitDoneToday.value && value !== dayKey.value) {
+    emit('move-habit-completion', props.task.id, dayKey.value, value)
+    closeHabitDate()
+    return
+  }
 
-function isInsideDatePickerPopover(target: HTMLElement) {
-  return !!target.closest?.('.date-popover')
-}
-
-function handleHabitOutside(event: MouseEvent) {
-  if (!habitDateOpen.value) return
-  const target = event.target as HTMLElement | null
-  if (!target) return
-  if (habitAnchorEl.value?.contains(target) || habitPanelEl.value?.contains(target)) return
-  if (isInsideDatePickerPopover(target)) return
-  closeHabitDate()
-}
-
-function handleHabitEsc(event: KeyboardEvent) {
-  if (event.key !== 'Escape' || !habitDateOpen.value) return
+  if (value !== dayKey.value) {
+    const [year, month, day] = value.split('-').map(Number)
+    success(`Привычка «${props.task.title}» выполнена`)
+    emit('toggle', props.task.id, new Date(year, month - 1, day, 12))
+  } else if (!isHabitDoneToday.value) {
+    success(`Привычка «${props.task.title}» выполнена`)
+    emit('toggle', props.task.id)
+  }
+  selectedHabitDate.value = value
   closeHabitDate()
 }
 
@@ -974,23 +968,105 @@ h4 {
   display: inline-flex;
 }
 
-.habit-date-popover {
-  position: fixed;
-  z-index: var(--z-dropdown);
-  display: grid;
-  gap: var(--space-2);
-  padding: var(--space-3);
-  border: var(--ui-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface-2);
-  box-shadow: var(--shadow-lg);
-}
-
-.habit-date-popover__title {
+.habit-date-description {
   margin: 0;
   color: var(--color-text-secondary);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-semibold);
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+}
+
+.habit-date-options {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.habit-date-quick {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.habit-date-option {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: var(--touch-target);
+  padding: var(--space-2) var(--space-3);
+  border: var(--ui-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-1);
+  color: var(--color-text-primary);
+  font: inherit;
+  cursor: pointer;
+  transition:
+    background var(--transition-standard),
+    border-color var(--transition-standard),
+    color var(--transition-standard),
+    transform var(--duration-fast) var(--ease-standard);
+
+  &:hover:not(:disabled) {
+    border-color: var(--color-accent);
+  }
+
+  &:active:not(:disabled) {
+    transform: scale(0.96);
+  }
+
+  &:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--color-accent) 40%, transparent);
+    outline-offset: 2px;
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  &.is-current {
+    border-color: var(--color-accent);
+    background: color-mix(in srgb, var(--color-accent) 10%, var(--color-surface-1));
+  }
+}
+
+.habit-date-option--calendar {
+  grid-column: 1 / -1;
+}
+
+.habit-mark-enter-active,
+.habit-mark-leave-active {
+  transition:
+    opacity var(--transition-standard),
+    transform var(--transition-standard);
+}
+
+.habit-mark-enter-from,
+.habit-mark-leave-to {
+  opacity: 0;
+  transform: scale(0.7);
+}
+
+.habit-calendar-enter-active,
+.habit-calendar-leave-active {
+  transition:
+    opacity var(--transition-standard),
+    transform var(--transition-standard);
+}
+
+.habit-calendar-enter-from,
+.habit-calendar-leave-to {
+  opacity: 0;
+  transform: translateY(calc(-1 * var(--space-2)));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .habit-mark-enter-active,
+  .habit-mark-leave-active,
+  .habit-calendar-enter-active,
+  .habit-calendar-leave-active,
+  .habit-date-option {
+    transition: none;
+  }
 }
 
 .task-desc__toggle {

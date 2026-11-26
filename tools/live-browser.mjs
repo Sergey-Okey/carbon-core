@@ -188,7 +188,10 @@ for (const [index, step] of (scenario.steps || []).entries()) {
 report.errors = errors.slice(0, 10)
 try {
   await context.tracing.stop({ path: tracePath })
-} catch {}
+} catch (error) {
+  report.ok = false
+  report.errors.push(`Не удалось сохранить trace: ${String(error).slice(0, 200)}`)
+}
 await context.close()
 await browser.close()
 writeFileSync(join(outDir, `report-${stamp}.json`), JSON.stringify({ ...report, video: videoPath }, null, 2))

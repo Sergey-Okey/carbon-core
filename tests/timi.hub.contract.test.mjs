@@ -5,7 +5,7 @@ import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
-const read = (relativePath) => readFile(join(root, relativePath), 'utf8')
+const read = async (relativePath) => (await readFile(join(root, relativePath), 'utf8')).replace(/\r\n/g, '\n')
 
 
 const hubFiles = [
@@ -36,6 +36,7 @@ test('cold mobile root waits for restoration and a mounted page before revealing
   const app = await read('app.vue')
   const launch = await read('components/base/AppLaunchScreen.vue')
   const index = await read('pages/index.vue')
+  const hub = await read(hubFiles[0])
   assert.match(app, /initialMobileRoot && route\.path === '\/'/)
   assert.match(app, /window\.location\.pathname \+ window\.location\.search \+ window\.location\.hash/)
   assert.match(app, /v-if="!fatalError && \(!mobileStartupRequired \|\| workspaceReady\)"/)

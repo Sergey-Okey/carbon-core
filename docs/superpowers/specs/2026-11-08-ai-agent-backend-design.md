@@ -55,9 +55,6 @@ frontier-модели, веб-пуши, серверное исполнение 
 - Приватность: «Cloudflare does not use Customer Content … to train AI models»,
   zero data retention на инференс
   ([data usage](https://developers.cloudflare.com/workers-ai/platform/data-usage/)).
-  Именно поэтому бесплатный ярус здесь допустим в проде, в отличие от Gemini
-  free (обучение на контенте + human review) и OpenRouter `:free` (50 запросов/
-  сутки, «не для прода» в FAQ).
 - Транспорта в npm нет: `@cloudflare/ai-run` в реестре отсутствует (проверено
   curl), `@cloudflare/ai-utils` годится только внутри Worker. Идём чистым REST:
   `POST https://api.cloudflare.com/client/v4/accounts/{CF_ACCOUNT_ID}/ai/run/{model}`,
@@ -71,10 +68,8 @@ frontier-модели, веб-пуши, серверное исполнение 
   Поэтому v1 — без стрима: эффект печати остаётся клиентской имитацией, как
   сейчас в `streamReply()` ([composables/useTimi.ts:135-151](../../../composables/useTimi.ts)).
 - Не проверено: проходит ли исходящий запрос к `api.cloudflare.com` с прода через
-  WAF SpaceWeb (на openrouter.ai он блокировался, для него поднят
-  `deploy/openrouter-proxy-worker.js`). Проверка — live-curl с прода до начала
-  реализации; если блокирует — второй маршрут на тот же воркер-паттерн с
-  `x-cof-proxy-secret`.
+  WAF SpaceWeb. Проверка — live-curl с прода до начала реализации;
+  если блокирует — понадобится прокси-воркер с `x-cof-proxy-secret`.
 
 ## 3. Архитектура
 
@@ -406,8 +401,7 @@ shef`, `paths` покрывают все этапы, иначе `agents:scope` �
    выберет бюджет. Если это понадобится менять — сначала возвращаемся к цифрам
    из `cof_ai_turn_log`, а не к догадкам.
 2. Egress к `api.cloudflare.com` с прода не проверен. Проверка до кода: если
-   WAF блокирует, поднимается второй Cloudflare-воркер по образцу
-   `deploy/openrouter-proxy-worker.js`.
+   WAF блокирует, поднимается Cloudflare-воркер-прокси.
 3. `arguments` в `tool_calls` документирован как «unknown» — нормализация и
    тест на оба вида, иначе падает весь цикл.
 4. Нет стрима с JSON-контрактом — ответ приходит целиком; для длинных ответов

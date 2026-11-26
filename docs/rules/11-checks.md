@@ -12,8 +12,8 @@
 | Визуальные эталоны | `npm run test:visual` | менял вёрстку |
 | Безопасность | `npm run test:security` | трогал `server/`, auth, лимиты |
 | Атаки и нагрузка | `npm run test:attack`, `npm run load:check` | только Цербер, локально |
-| Карточки ролей | `npm run agents:cards:check` | менял `agents/**` или AGENTS.md |
-| Пресеты DSH | `npm run agents:dsh:presets:check` | менял `agents/registry.json`, тела карточек или `agents/dsh/**` |
+| Карточки ролей | `npm run agents:cards:check` | менял `docs/agents/**` или AGENTS.md |
+| Пресеты DSH | `npm run agents:dsh:presets:check` | менял `docs/agents/registry.json`, тела карточек или `docs/agents/dsh/**` |
 | Счёт ролей | `npm run agents:roster` | Ревизор считает работу команды; архив роли — `-- --archive <id>` по слову владельца |
 | Чистота репозитория | `npm run clean:repo` | перед сдачей |
 | Релиз | `npm run release:check` | перед выкладкой |
@@ -33,7 +33,6 @@
 9. Контраст AA на реальных токенах.
 10. Проверены desktop ≥ 1100, tablet 768–1100, mobile ≤ 767.
 11. `npm run check` и `npm test` зелёные.
-12. UI-правила не сломаны: `tests/uiux.contract.test.mjs` (концентрические радиусы, `--node-pad`, `nest-shell`, шкала токенов). Менял правило — обновил тест.
 
 ## Формат отчёта владельцу
 

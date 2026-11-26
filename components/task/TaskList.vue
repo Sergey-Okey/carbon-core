@@ -90,6 +90,7 @@
             :disable-toggle="disableToggle"
             :restore-mode="restoreMode"
             @toggle="handleToggle"
+            @move-habit-completion="handleMoveHabitCompletion"
             @delete="handleDelete"
             @edit="handleEdit"
             @restore="handleRestore"
@@ -160,7 +161,7 @@ const emit = defineEmits<{
 
 const tasksStore = useTasksStore()
 const { warning, success } = useNotification()
-const { saveTask, toggleTask, removeTask, archiveTask } = useTaskActions()
+const { saveTask, toggleTask, moveHabitCompletion, removeTask, archiveTask } = useTaskActions()
 const showForm = ref(false)
 const editingTask = ref<Task | undefined>(undefined)
 const isRuleTooltipVisible = ref(false)
@@ -344,6 +345,14 @@ function handleEdit(task: Task) {
 
 function handleToggle(taskId: string, completionDate?: Date) {
   toggleTask(taskId, completionDate)
+}
+
+function handleMoveHabitCompletion(taskId: string, fromDateKey: string, toDateKey: string) {
+  if (!moveHabitCompletion(taskId, fromDateKey, toDateKey)) {
+    warning('Не удалось изменить дату выполнения')
+    return
+  }
+  success('Дата выполнения привычки изменена')
 }
 
 function handleDelete(taskId: string) {

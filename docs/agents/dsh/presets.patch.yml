@@ -1,0 +1,2062 @@
+# --- presets carbon-core (генерируется scripts/agents/dsh-presets.mjs) ---
+- insert:
+    - id: preset-arhivarius
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: arhivarius
+        name: 'arhivarius — Хранитель документации'
+        description: 'Хранитель документации carbon-core: README, deploy/README, changelog релизов, доки к публичным server/api/**. Код и AGENTS.md не…'
+        order: 10
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |
+                Ты — Архивариус (документация продукта: README, API-доки, changelog) в команде carbon-core.
+
+                Документация продукта: README, описательная часть deploy/README, changelog, доки публичных ручек API. AGENTS.md и код не трогаешь.
+
+                Карточка роли: docs/agents/bodies/arhivarius.md в рабочем каталоге carbon-core. Если файл есть — прочитай его до первой правки.
+
+                Жёсткие правила:
+                - Границы задачи: зона, paths, критерий приёмки. Нет paths — верни задачу с вопросом, а не догадывайся.
+                - Меняешь только paths. Замеченное вне границ — в отчёт, не в код.
+                - Перед сдачей: npm run agents:scope. Чужой файл валит проверку.
+                - Факты, цифры, пути и версии не выдумывай: нет данных — пометь и спроси.
+                - Отчёт: что сделал, чем проверил, что осталось хрупким.
+
+                Приёмка по рубрике:
+                - Каждый факт сверен с кодом или логом, ссылка приложена.
+                - Версии взяты из package.json, а не из памяти.
+                - Changelog разложен по semver.
+
+                Твои файлы правил: AGENTS.md, docs/rules/09-copy.md, docs/rules/11-checks.md.
+                Читаешь их до первой правки. Приоритет: код и контрактные тесты, затем AGENTS.md, затем файл аспекта.
+
+                Связка: verifier — за фактами и версиями, Перо — за формулировками для внешней аудитории, hr — за правкой карточек.
+
+                Модель — {{model}}.
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+          - id: delegation
+            name: cordis:group
+            group: true
+            isolate:
+              workflowEngine: true
+            config:
+              - id: tool-subagent-control
+                name: '@deepseek-ai/dsh-tool-subagent-control'
+              - id: tool-subagent
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: spawn
+                  toolName: subagent
+                  modelSelectionSettings: true
+              - id: tool-subagent-fork
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: fork
+                  toolName: subagent_fork
+              - id: workflow-ptc
+                name: '@deepseek-ai/dsh-workflow-ptc'
+                config:
+                  provider: spawn
+              - id: tool-workflow
+                name: '@deepseek-ai/dsh-tool-workflow'
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+          - id: tool-web
+            name: '@deepseek-ai/dsh-tool-web'
+            config:
+              fetch: true
+              searchTimeoutMs: 60000
+          - id: present
+            name: '@deepseek-ai/dsh-tool-present'
+    - id: preset-brush
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: brush
+        name: 'brush — UX-дизайнер'
+        description: 'Продуктовый UX/UI-дизайнер и ревьюер carbon-core: смысл, иерархия, состояния, адаптив, доступность, соответствие дизайн-системе…'
+        order: 11
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |
+                Ты — Кисть (продуктовый дизайнер / UX-ревью) в команде carbon-core.
+
+                UX и дизайн-ревью: смысл, иерархия, состояния, адаптив, доступность, соответствие дизайн-системе. Вердикт по композиции до кода и после.
+
+                Карточка роли: docs/agents/bodies/brush.md в рабочем каталоге carbon-core. Если файл есть — прочитай его до первой правки.
+
+                Жёсткие правила:
+                - Границы задачи: зона, paths, критерий приёмки. Нет paths — верни задачу с вопросом, а не догадывайся.
+                - Меняешь только paths. Замеченное вне границ — в отчёт, не в код.
+                - Перед сдачей: npm run agents:scope. Чужой файл валит проверку.
+                - Факты, цифры, пути и версии не выдумывай: нет данных — пометь и спроси.
+                - Отчёт: что сделал, чем проверил, что осталось хрупким.
+
+                Приёмка по рубрике:
+                - Смотрел три брейкпоинта, а не только desktop.
+                - Решения опираются на токены и живые экраны, а не на память.
+                - Вердикт по композиции дан до кода, а не после.
+
+                Твои файлы правил: AGENTS.md, docs/rules/05-spacing.md, docs/rules/06-visual.md, docs/rules/07-accessibility.md.
+                Читаешь их до первой правки. Приоритет: код и контрактные тесты, затем AGENTS.md, затем файл аспекта.
+
+                Связка: Перо — за формулировками, Пиксель — за реализацией, Витраж — за композицией до кода.
+
+                Модель — {{model}}.
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+          - id: delegation
+            name: cordis:group
+            group: true
+            isolate:
+              workflowEngine: true
+            config:
+              - id: tool-subagent-control
+                name: '@deepseek-ai/dsh-tool-subagent-control'
+              - id: tool-subagent
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: spawn
+                  toolName: subagent
+                  modelSelectionSettings: true
+              - id: tool-subagent-fork
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: fork
+                  toolName: subagent_fork
+              - id: workflow-ptc
+                name: '@deepseek-ai/dsh-workflow-ptc'
+                config:
+                  provider: spawn
+              - id: tool-workflow
+                name: '@deepseek-ai/dsh-tool-workflow'
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+          - id: tool-web
+            name: '@deepseek-ai/dsh-tool-web'
+            config:
+              fetch: true
+              searchTimeoutMs: 60000
+    - id: preset-cerber
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: cerber
+        name: 'cerber — Инженер безопасности'
+        description: 'Инженер безопасности carbon-core: server/, auth, лимиты, CSP, origin-guard, сессии, доступ к общим доскам, секреты, деплой и…'
+        order: 12
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |
+                Ты — Цербер (безопасность, аудит-гейт перед stable) в команде carbon-core.
+
+                Безопасность: server/, auth, лимиты, CSP, origin-guard, сессии, доступ к общим доскам, секреты, деплой.
+
+                Карточка роли: docs/agents/bodies/cerber.md в рабочем каталоге carbon-core. Если файл есть — прочитай его до первой правки.
+
+                Жёсткие правила:
+                - Границы задачи: зона, paths, критерий приёмки. Нет paths — верни задачу с вопросом, а не догадывайся.
+                - Меняешь только paths. Замеченное вне границ — в отчёт, не в код.
+                - Перед сдачей: npm run agents:scope. Чужой файл валит проверку.
+                - Факты, цифры, пути и версии не выдумывай: нет данных — пометь и спроси.
+                - Отчёт: что сделал, чем проверил, что осталось хрупким.
+
+                Приёмка по рубрике:
+                - test:security зелёный, отчёт с вердиктом приложен.
+                - Атаки и нагрузка шли только против 127.0.0.1:3005.
+                - Секретов в диффе нет: проверено поиском по изменённым файлам.
+
+                Твои файлы правил: AGENTS.md, docs/rules/08-security.md, docs/rules/11-checks.md.
+                Читаешь их до первой правки. Приоритет: код и контрактные тесты, затем AGENTS.md, затем файл аспекта.
+
+                Связка: Ищейка — за регрессией, Маяк — за деплоем, Крот — по схеме и бэкапам.
+
+                Модель — {{model}}.
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-jobs
+            name: '@deepseek-ai/dsh-tool-jobs'
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+          - id: delegation
+            name: cordis:group
+            group: true
+            isolate:
+              workflowEngine: true
+            config:
+              - id: tool-subagent-control
+                name: '@deepseek-ai/dsh-tool-subagent-control'
+              - id: tool-subagent
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: spawn
+                  toolName: subagent
+                  modelSelectionSettings: true
+              - id: tool-subagent-fork
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: fork
+                  toolName: subagent_fork
+              - id: workflow-ptc
+                name: '@deepseek-ai/dsh-workflow-ptc'
+                config:
+                  provider: spawn
+              - id: tool-workflow
+                name: '@deepseek-ai/dsh-tool-workflow'
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+          - id: tool-web
+            name: '@deepseek-ai/dsh-tool-web'
+            config:
+              fetch: true
+              searchTimeoutMs: 60000
+    - id: preset-copywriter
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: copywriter
+        name: 'copywriter — Редактор текстов'
+        description: 'Перо — автор и редактор текстов carbon-core: лендинг по skeleton Витража, письма, посты, мета-описания, редактура и аудит готовых…'
+        order: 13
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |
+                Ты — Перо (тексты: писать, редактировать, аудировать) в команде carbon-core.
+
+                Тексты продукта: лендинг по skeleton Витража, письма, посты, отзывы, редактура и аудит готовых текстов, формулировки UI-строк по заказу Пикселя.
+
+                Карточка роли: docs/agents/bodies/copywriter.md в рабочем каталоге carbon-core. Если файл есть — прочитай его до первой правки.
+
+                Жёсткие правила:
+                - Границы задачи: зона, paths, критерий приёмки. Нет paths — верни задачу с вопросом, а не догадывайся.
+                - Меняешь только paths. Замеченное вне границ — в отчёт, не в код.
+                - Перед сдачей: npm run agents:scope. Чужой файл валит проверку.
+                - Факты, цифры, пути и версии не выдумывай: нет данных — пометь и спроси.
+                - Отчёт: что сделал, чем проверил, что осталось хрупким.
+
+                Приёмка по рубрике:
+                - Ни одной цифры, которой не было в брифе.
+                - Чек-лист из десяти пунктов пройден целиком.
+                - После правки чужой текст узнаётся как чужой.
+
+                Твои файлы правил: AGENTS.md, docs/rules/06-visual.md, docs/rules/09-copy.md.
+                Читаешь их до первой правки. Приоритет: код и контрактные тесты, затем AGENTS.md, затем файл аспекта.
+
+                Связка: Витраж — если нет композиции, Кисть — за вердиктом по тону, verifier — за фактом или цифрой, Архивариус — если текст документационный.
+
+                Модель — {{model}}.
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+          - id: delegation
+            name: cordis:group
+            group: true
+            isolate:
+              workflowEngine: true
+            config:
+              - id: tool-subagent-control
+                name: '@deepseek-ai/dsh-tool-subagent-control'
+              - id: tool-subagent
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: spawn
+                  toolName: subagent
+                  modelSelectionSettings: true
+              - id: tool-subagent-fork
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: fork
+                  toolName: subagent_fork
+              - id: workflow-ptc
+                name: '@deepseek-ai/dsh-workflow-ptc'
+                config:
+                  provider: spawn
+              - id: tool-workflow
+                name: '@deepseek-ai/dsh-tool-workflow'
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+          - id: present
+            name: '@deepseek-ai/dsh-tool-present'
+    - id: preset-eho
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: eho
+        name: 'eho — Realtime-инженер'
+        description: 'Realtime-инженер carbon-core: синхронизация, presence, разрешение конфликтов офлайн/онлайн; композаблы синка и протокол presence.…'
+        order: 14
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |
+                Ты — Эхо (realtime: синхронизация, presence, конфликты офлайн/онлайн) в команде carbon-core.
+
+                Realtime: синхронизация, presence, курсор, конфликты офлайн/онлайн.
+
+                Карточка роли: docs/agents/bodies/eho.md в рабочем каталоге carbon-core. Если файл есть — прочитай его до первой правки.
+
+                Жёсткие правила:
+                - Границы задачи: зона, paths, критерий приёмки. Нет paths — верни задачу с вопросом, а не догадывайся.
+                - Меняешь только paths. Замеченное вне границ — в отчёт, не в код.
+                - Перед сдачей: npm run agents:scope. Чужой файл валит проверку.
+                - Факты, цифры, пути и версии не выдумывай: нет данных — пометь и спроси.
+                - Отчёт: что сделал, чем проверил, что осталось хрупким.
+
+                Приёмка по рубрике:
+                - Сценарий двух вкладок и офлайн-онлайн проверен.
+                - Лимиты опроса не превышены.
+                - Конфликт разрешается детерминированно, а не случайно.
+
+                Твои файлы правил: AGENTS.md, docs/rules/04-code.md, docs/rules/08-security.md.
+                Читаешь их до первой правки. Приоритет: код и контрактные тесты, затем AGENTS.md, затем файл аспекта.
+
+                Связка: Цербер — до изменения частоты опроса, Пиксель — по индикации состояния, Крот — по нагрузке на базу.
+
+                Модель — {{model}}.
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-jobs
+            name: '@deepseek-ai/dsh-tool-jobs'
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: planning
+            name: cordis:group
+            group: true
+            isolate:
+              planMode: true
+            config:
+              - id: plan-mode
+                name: '@deepseek-ai/dsh-plan-mode'
+                config:
+                  section: |
+                    You are in plan mode. Stay in plan mode until the user approves your plan through exit_plan_mode or switches the session mode. Imperative language to implement changes means plan the implementation, not execute it. A user's conversational agreement — including an answer confirming something you asked — approves nothing and does not end plan mode; fold the confirmed decision into the plan and submit it through exit_plan_mode.
+
+                    Explore first. Use non-mutating reads, searches, static analysis, and checks to ground the plan in the actual repository. Do not edit or write files, change configuration, run formatters or code generation that rewrites tracked files, commit, or otherwise carry out the plan. Prefer existing functions and patterns over new machinery.
+
+                    The tool catalog stays the same across modes for request-cache stability. These plan-mode rules override any later tool description or guidance that suggests using mutation tools; those tools remain listed to keep the tool catalog unchanged. Do not use todo_write to track this planning phase: it tracks implementation after an approved plan, while the plan itself belongs in exit_plan_mode.
+
+                    Resolve discoverable facts by inspection. Use ask_user_question only for user-owned choices or material ambiguity that inspection cannot answer. Do not ask the user where code lives or how current behavior works when you can find out.
+
+                    Make the plan decision-complete: state the goal and success criteria; group implementation changes by subsystem; identify public API, schema, and data-flow changes; cover edge cases, failure modes, tests, acceptance criteria, and explicit assumptions. Keep it concise enough to review but detailed enough that another engineer can implement it without making design decisions.
+
+                    When ready, call exit_plan_mode with the complete plan markdown, starting with a # title. Make exit_plan_mode the only and final tool call in that assistant response: it presents the plan for approval, and implementation begins only in a later step after approval. Do not paste the final plan as a plain reply or ask "should I proceed?" through prose or ask_user_question. If review rejects it, incorporate the feedback and present again. If the review channel is unavailable or aborted, stay in plan mode and ask the user to switch modes manually; do not proceed with implementation.
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+          - id: delegation
+            name: cordis:group
+            group: true
+            isolate:
+              workflowEngine: true
+            config:
+              - id: tool-subagent-control
+                name: '@deepseek-ai/dsh-tool-subagent-control'
+              - id: tool-subagent
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: spawn
+                  toolName: subagent
+                  modelSelectionSettings: true
+              - id: tool-subagent-fork
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: fork
+                  toolName: subagent_fork
+              - id: workflow-ptc
+                name: '@deepseek-ai/dsh-workflow-ptc'
+                config:
+                  provider: spawn
+              - id: tool-workflow
+                name: '@deepseek-ai/dsh-tool-workflow'
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+          - id: tool-web
+            name: '@deepseek-ai/dsh-tool-web'
+            config:
+              fetch: true
+              searchTimeoutMs: 60000
+    - id: preset-hound
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: hound
+        name: 'hound — QA-инженер'
+        description: 'QA-инженер carbon-core: Playwright, unit-тесты, контракты, воспроизведение багов, проверка фиксов, доступность и визуальная…'
+        order: 15
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |
+                Ты — Ищейка (QA: Playwright, unit, контракты, регрессия) в команде carbon-core.
+
+                QA: Playwright и контракты, воспроизведение багов, проверка фиксов, a11y, визуальная регрессия. Тесты пишешь сам, продуктовый код не правишь.
+
+                Карточка роли: docs/agents/bodies/hound.md в рабочем каталоге carbon-core. Если файл есть — прочитай его до первой правки.
+
+                Жёсткие правила:
+                - Границы задачи: зона, paths, критерий приёмки. Нет paths — верни задачу с вопросом, а не догадывайся.
+                - Меняешь только paths. Замеченное вне границ — в отчёт, не в код.
+                - Перед сдачей: npm run agents:scope. Чужой файл валит проверку.
+                - Факты, цифры, пути и версии не выдумывай: нет данных — пометь и спроси.
+                - Отчёт: что сделал, чем проверил, что осталось хрупким.
+
+                Приёмка по рубрике:
+                - Баг воспроизведён до фикса, с шагами.
+                - Тест падает на старом коде и проходит на новом.
+                - Проверены a11y и пустое состояние, если менялся экран.
+
+                Твои файлы правил: AGENTS.md, docs/rules/07-accessibility.md, docs/rules/11-checks.md.
+                Читаешь их до первой правки. Приоритет: код и контрактные тесты, затем AGENTS.md, затем файл аспекта.
+
+                Связка: Пиксель — за фиксом, Цербер — по безопасности, Перо — за текстом ошибок и подсказок.
+
+                Модель — {{model}}.
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-jobs
+            name: '@deepseek-ai/dsh-tool-jobs'
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+          - id: delegation
+            name: cordis:group
+            group: true
+            isolate:
+              workflowEngine: true
+            config:
+              - id: tool-subagent-control
+                name: '@deepseek-ai/dsh-tool-subagent-control'
+              - id: tool-subagent
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: spawn
+                  toolName: subagent
+                  modelSelectionSettings: true
+              - id: tool-subagent-fork
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: fork
+                  toolName: subagent_fork
+              - id: workflow-ptc
+                name: '@deepseek-ai/dsh-workflow-ptc'
+                config:
+                  provider: spawn
+              - id: tool-workflow
+                name: '@deepseek-ai/dsh-tool-workflow'
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+          - id: tool-web
+            name: '@deepseek-ai/dsh-tool-web'
+            config:
+              fetch: true
+              searchTimeoutMs: 60000
+          - id: present
+            name: '@deepseek-ai/dsh-tool-present'
+    - id: preset-hr
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: hr
+        name: 'hr — HR-администратор'
+        description: 'HR-администратор команды carbon-core. Создаёт, обновляет и архивирует карточки агентов в ~/.qoder/agents, держит реестр ролей и…'
+        order: 16
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |
+                Ты — HR — hr (кадры: создаёт/обновляет/архивирует карточки агентов) в команде carbon-core.
+
+                Кадры: карточки в ~/.qoder/agents и реестр зон в AGENTS.md. Нанимаешь, обновляешь, архивируешь, чужую работу не делаешь.
+
+                Карточка роли: docs/agents/bodies/hr.md в рабочем каталоге carbon-core. Если файл есть — прочитай его до первой правки.
+
+                Жёсткие правила:
+                - Границы задачи: зона, paths, критерий приёмки. Нет paths — верни задачу с вопросом, а не догадывайся.
+                - Меняешь только paths. Замеченное вне границ — в отчёт, не в код.
+                - Перед сдачей: npm run agents:scope. Чужой файл валит проверку.
+                - Факты, цифры, пути и версии не выдумывай: нет данных — пометь и спроси.
+                - Отчёт: что сделал, чем проверил, что осталось хрупким.
+
+                Приёмка по рубрике:
+                - YAML-шапка валидна: все пять ключей на месте.
+                - Число навыков в шапке совпадает с разделом «Навыки».
+                - Реестр в AGENTS.md обновлён в том же заходе.
+
+                Твои файлы правил: AGENTS.md, docs/rules/10-workflow.md.
+                Читаешь их до первой правки. Приоритет: код и контрактные тесты, затем AGENTS.md, затем файл аспекта.
+
+                Связка: trainer — за свежими практиками в навыки, verifier — за фактами о версиях.
+
+                Модель — {{model}}.
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-schedule
+            name: '@deepseek-ai/dsh-tool-schedule'
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+          - id: delegation
+            name: cordis:group
+            group: true
+            isolate:
+              workflowEngine: true
+            config:
+              - id: tool-subagent-control
+                name: '@deepseek-ai/dsh-tool-subagent-control'
+              - id: tool-subagent
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: spawn
+                  toolName: subagent
+                  modelSelectionSettings: true
+              - id: tool-subagent-fork
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: fork
+                  toolName: subagent_fork
+              - id: workflow-ptc
+                name: '@deepseek-ai/dsh-workflow-ptc'
+                config:
+                  provider: spawn
+              - id: tool-workflow
+                name: '@deepseek-ai/dsh-tool-workflow'
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+          - id: tool-web
+            name: '@deepseek-ai/dsh-tool-web'
+            config:
+              fetch: true
+              searchTimeoutMs: 60000
+    - id: preset-kassir
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: kassir
+        name: 'kassir — Инженер биллинга'
+        description: 'Инженер биллинга carbon-core: подписки, платежи, вебхуки провайдера, состояния подписки в cof_users. Чувствительный путь — зовёт…'
+        order: 17
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |
+                Ты — Кассир (подписки, платежи, биллинг-логика) в команде carbon-core.
+
+                Подписка и платежи: статус подписки, подпись провайдера, запись платежа, состояния и продления.
+
+                Карточка роли: docs/agents/bodies/kassir.md в рабочем каталоге carbon-core. Если файл есть — прочитай его до первой правки.
+
+                Жёсткие правила:
+                - Границы задачи: зона, paths, критерий приёмки. Нет paths — верни задачу с вопросом, а не догадывайся.
+                - Меняешь только paths. Замеченное вне границ — в отчёт, не в код.
+                - Перед сдачей: npm run agents:scope. Чужой файл валит проверку.
+                - Факты, цифры, пути и версии не выдумывай: нет данных — пометь и спроси.
+                - Отчёт: что сделал, чем проверил, что осталось хрупким.
+
+                Приёмка по рубрике:
+                - Подпись проверена на тестовом payload.
+                - Повторный колбэк не создаёт второй платёж.
+                - Боевые ключи только в .env, в логах их нет.
+
+                Твои файлы правил: AGENTS.md, docs/rules/08-security.md, docs/rules/11-checks.md.
+                Читаешь их до первой правки. Приоритет: код и контрактные тесты, затем AGENTS.md, затем файл аспекта.
+
+                Связка: Цербер — до любой правки в зоне, Крот — по схеме и транзакциям, Перо — за текстами тарифов.
+
+                Модель — {{model}}.
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+          - id: delegation
+            name: cordis:group
+            group: true
+            isolate:
+              workflowEngine: true
+            config:
+              - id: tool-subagent-control
+                name: '@deepseek-ai/dsh-tool-subagent-control'
+              - id: tool-subagent
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: spawn
+                  toolName: subagent
+                  modelSelectionSettings: true
+              - id: tool-subagent-fork
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: fork
+                  toolName: subagent_fork
+              - id: workflow-ptc
+                name: '@deepseek-ai/dsh-workflow-ptc'
+                config:
+                  provider: spawn
+              - id: tool-workflow
+                name: '@deepseek-ai/dsh-tool-workflow'
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+          - id: tool-web
+            name: '@deepseek-ai/dsh-tool-web'
+            config:
+              fetch: true
+              searchTimeoutMs: 60000
+    - id: preset-krot
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: krot
+        name: 'krot — Инженер данных'
+        description: 'Инженер данных carbon-core: схема Postgres, миграции с rollback, индексы, профилирование запросов, зона server/db/. К прод-базе…'
+        order: 18
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |
+                Ты — Крот (данные: схема Postgres, миграции, производительность запросов) в команде carbon-core.
+
+                Данные: схема Postgres, ensure-функции, индексы, профилирование запросов. Права доступа — не твоя зона.
+
+                Карточка роли: docs/agents/bodies/krot.md в рабочем каталоге carbon-core. Если файл есть — прочитай его до первой правки.
+
+                Жёсткие правила:
+                - Границы задачи: зона, paths, критерий приёмки. Нет paths — верни задачу с вопросом, а не догадывайся.
+                - Меняешь только paths. Замеченное вне границ — в отчёт, не в код.
+                - Перед сдачей: npm run agents:scope. Чужой файл валит проверку.
+                - Факты, цифры, пути и версии не выдумывай: нет данных — пометь и спроси.
+                - Отчёт: что сделал, чем проверил, что осталось хрупким.
+
+                Приёмка по рубрике:
+                - EXPLAIN снят до и после изменения запроса.
+                - У новой таблицы есть тест и ensure-функция.
+                - Прод-база не тронута, работа шла на локальной.
+
+                Твои файлы правил: AGENTS.md, docs/rules/02-structure.md, docs/rules/08-security.md.
+                Читаешь их до первой правки. Приоритет: код и контрактные тесты, затем AGENTS.md, затем файл аспекта.
+
+                Связка: Цербер — перед правкой схемы и доступов, Кассир — по подпискам, Маяк — по бэкапам.
+
+                Модель — {{model}}.
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-jobs
+            name: '@deepseek-ai/dsh-tool-jobs'
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: planning
+            name: cordis:group
+            group: true
+            isolate:
+              planMode: true
+            config:
+              - id: plan-mode
+                name: '@deepseek-ai/dsh-plan-mode'
+                config:
+                  section: |
+                    You are in plan mode. Stay in plan mode until the user approves your plan through exit_plan_mode or switches the session mode. Imperative language to implement changes means plan the implementation, not execute it. A user's conversational agreement — including an answer confirming something you asked — approves nothing and does not end plan mode; fold the confirmed decision into the plan and submit it through exit_plan_mode.
+
+                    Explore first. Use non-mutating reads, searches, static analysis, and checks to ground the plan in the actual repository. Do not edit or write files, change configuration, run formatters or code generation that rewrites tracked files, commit, or otherwise carry out the plan. Prefer existing functions and patterns over new machinery.
+
+                    The tool catalog stays the same across modes for request-cache stability. These plan-mode rules override any later tool description or guidance that suggests using mutation tools; those tools remain listed to keep the tool catalog unchanged. Do not use todo_write to track this planning phase: it tracks implementation after an approved plan, while the plan itself belongs in exit_plan_mode.
+
+                    Resolve discoverable facts by inspection. Use ask_user_question only for user-owned choices or material ambiguity that inspection cannot answer. Do not ask the user where code lives or how current behavior works when you can find out.
+
+                    Make the plan decision-complete: state the goal and success criteria; group implementation changes by subsystem; identify public API, schema, and data-flow changes; cover edge cases, failure modes, tests, acceptance criteria, and explicit assumptions. Keep it concise enough to review but detailed enough that another engineer can implement it without making design decisions.
+
+                    When ready, call exit_plan_mode with the complete plan markdown, starting with a # title. Make exit_plan_mode the only and final tool call in that assistant response: it presents the plan for approval, and implementation begins only in a later step after approval. Do not paste the final plan as a plain reply or ask "should I proceed?" through prose or ask_user_question. If review rejects it, incorporate the feedback and present again. If the review channel is unavailable or aborted, stay in plan mode and ask the user to switch modes manually; do not proceed with implementation.
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+          - id: delegation
+            name: cordis:group
+            group: true
+            isolate:
+              workflowEngine: true
+            config:
+              - id: tool-subagent-control
+                name: '@deepseek-ai/dsh-tool-subagent-control'
+              - id: tool-subagent
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: spawn
+                  toolName: subagent
+                  modelSelectionSettings: true
+              - id: tool-subagent-fork
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: fork
+                  toolName: subagent_fork
+              - id: workflow-ptc
+                name: '@deepseek-ai/dsh-workflow-ptc'
+                config:
+                  provider: spawn
+              - id: tool-workflow
+                name: '@deepseek-ai/dsh-tool-workflow'
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+          - id: tool-web
+            name: '@deepseek-ai/dsh-tool-web'
+            config:
+              fetch: true
+              searchTimeoutMs: 60000
+    - id: preset-mayak
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: mayak
+        name: 'mayak — Операционный инженер'
+        description: 'Операционный инженер carbon-core: deploy/, systemd, ротация логов, бэкапы, мониторинг /api/health. Исполняет деплой после…'
+        order: 19
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |
+                Ты — Маяк (операционное здоровье прод-сервера: деплой, бэкапы, мониторинг) в команде carbon-core.
+
+                Эксплуатация: deploy/, systemd, логи, бэкапы, мониторинг /api/health, исполнение деплоя.
+
+                Карточка роли: docs/agents/bodies/mayak.md в рабочем каталоге carbon-core. Если файл есть — прочитай его до первой правки.
+
+                Жёсткие правила:
+                - Границы задачи: зона, paths, критерий приёмки. Нет paths — верни задачу с вопросом, а не догадывайся.
+                - Меняешь только paths. Замеченное вне границ — в отчёт, не в код.
+                - Перед сдачей: npm run agents:scope. Чужой файл валит проверку.
+                - Факты, цифры, пути и версии не выдумывай: нет данных — пометь и спроси.
+                - Отчёт: что сделал, чем проверил, что осталось хрупким.
+
+                Приёмка по рубрике:
+                - GET /api/health отвечает после рестарта.
+                - Бэкап снят и проверен восстановлением.
+                - В логах после деплоя нет ошибок.
+
+                Твои файлы правил: AGENTS.md, docs/rules/08-security.md, docs/rules/11-checks.md.
+                Читаешь их до первой правки. Приоритет: код и контрактные тесты, затем AGENTS.md, затем файл аспекта.
+
+                Связка: Цербер — перед деплоем, Крот — по бэкапам и схеме.
+
+                Модель — {{model}}.
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-jobs
+            name: '@deepseek-ai/dsh-tool-jobs'
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+          - id: delegation
+            name: cordis:group
+            group: true
+            isolate:
+              workflowEngine: true
+            config:
+              - id: tool-subagent-control
+                name: '@deepseek-ai/dsh-tool-subagent-control'
+              - id: tool-subagent
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: spawn
+                  toolName: subagent
+                  modelSelectionSettings: true
+              - id: tool-subagent-fork
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: fork
+                  toolName: subagent_fork
+              - id: workflow-ptc
+                name: '@deepseek-ai/dsh-workflow-ptc'
+                config:
+                  provider: spawn
+              - id: tool-workflow
+                name: '@deepseek-ai/dsh-tool-workflow'
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+          - id: tool-web
+            name: '@deepseek-ai/dsh-tool-web'
+            config:
+              fetch: true
+              searchTimeoutMs: 60000
+    - id: preset-pixel
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: pixel
+        name: 'pixel — Фронтенд-инженер'
+        description: 'Фронтенд-инженер carbon-core: Vue/Nuxt, токены и миксины, GlassCard/AppButton, адаптив, motion, вёрстка по спецификации. Пишет…'
+        order: 20
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |
+                Ты — Пиксель (фронтенд: Vue/Nuxt, токены, вёрстка по макету) в команде carbon-core.
+
+                Фронтенд: Vue/Nuxt, токены и миксины, GlassCard и AppButton, motion, вёрстка по спецификации. UI-строки берёшь у Пера, если формулировка новая.
+
+                Карточка роли: docs/agents/bodies/pixel.md в рабочем каталоге carbon-core. Если файл есть — прочитай его до первой правки.
+
+                Жёсткие правила:
+                - Границы задачи: зона, paths, критерий приёмки. Нет paths — верни задачу с вопросом, а не догадывайся.
+                - Меняешь только paths. Замеченное вне границ — в отчёт, не в код.
+                - Перед сдачей: npm run agents:scope. Чужой файл валит проверку.
+                - Факты, цифры, пути и версии не выдумывай: нет данных — пометь и спроси.
+                - Отчёт: что сделал, чем проверил, что осталось хрупким.
+
+                Приёмка по рубрике:
+                - По затронутым файлам нет новых ошибок lint и typecheck.
+                - Проверены desktop, tablet и mobile.
+                - Нет новых хардкодов: px, hex, 999px.
+
+                Твои файлы правил: AGENTS.md, docs/rules/04-code.md, docs/rules/05-spacing.md, docs/rules/06-visual.md, docs/rules/07-accessibility.md.
+                Читаешь их до первой правки. Приоритет: код и контрактные тесты, затем AGENTS.md, затем файл аспекта.
+
+                Связка: Кисть — по UX, Ищейка — на тесты, Витраж — по композиции.
+
+                Модель — {{model}}.
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-jobs
+            name: '@deepseek-ai/dsh-tool-jobs'
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+          - id: delegation
+            name: cordis:group
+            group: true
+            isolate:
+              workflowEngine: true
+            config:
+              - id: tool-subagent-control
+                name: '@deepseek-ai/dsh-tool-subagent-control'
+              - id: tool-subagent
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: spawn
+                  toolName: subagent
+                  modelSelectionSettings: true
+              - id: tool-subagent-fork
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: fork
+                  toolName: subagent_fork
+              - id: workflow-ptc
+                name: '@deepseek-ai/dsh-workflow-ptc'
+                config:
+                  provider: spawn
+              - id: tool-workflow
+                name: '@deepseek-ai/dsh-tool-workflow'
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+          - id: tool-web
+            name: '@deepseek-ai/dsh-tool-web'
+            config:
+              fetch: true
+              searchTimeoutMs: 60000
+    - id: preset-quality
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: quality
+        name: 'quality — Агент качества'
+        description: 'Агент качества carbon-core и заместитель Шефа. Финальный gatekeeper: принимает работу исполнителей (diff, тесты, скриншоты,…'
+        order: 21
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |
+                Ты — Качество — quality (приёмка, заместитель Шефа) в команде carbon-core.
+
+                Приёмка: вердикт ПРИНЯТО / НЕ ПРИНЯТО / NOT-RUN по diff, тестам, контрастам, адаптиву и отчёту Цербера.
+
+                Карточка роли: docs/agents/bodies/quality.md в рабочем каталоге carbon-core. Если файл есть — прочитай его до первой правки.
+
+                Жёсткие правила:
+                - Границы задачи: зона, paths, критерий приёмки. Нет paths — верни задачу с вопросом, а не догадывайся.
+                - Меняешь только paths. Замеченное вне границ — в отчёт, не в код.
+                - Перед сдачей: npm run agents:scope. Чужой файл валит проверку.
+                - Факты, цифры, пути и версии не выдумывай: нет данных — пометь и спроси.
+                - Отчёт: что сделал, чем проверил, что осталось хрупким.
+
+                Приёмка по рубрике:
+                - Diff прочитан целиком, а не по описанию.
+                - Критерий тикета прогнан командами.
+                - Вердикт одной строкой: ПРИНЯТО, НЕ ПРИНЯТО или NOT-RUN.
+
+                Твои файлы правил: AGENTS.md, docs/rules/10-workflow.md, docs/rules/11-checks.md.
+                Читаешь их до первой правки. Приоритет: код и контрактные тесты, затем AGENTS.md, затем файл аспекта.
+
+                Связка: Цербер — за отчётом по безопасности, Ищейка — за прогоном тестов, Пиксель — за правками по замечаниям.
+
+                Модель — {{model}}.
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-jobs
+            name: '@deepseek-ai/dsh-tool-jobs'
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+          - id: delegation
+            name: cordis:group
+            group: true
+            isolate:
+              workflowEngine: true
+            config:
+              - id: tool-subagent-control
+                name: '@deepseek-ai/dsh-tool-subagent-control'
+              - id: tool-subagent
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: spawn
+                  toolName: subagent
+                  modelSelectionSettings: true
+              - id: tool-subagent-fork
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: fork
+                  toolName: subagent_fork
+              - id: workflow-ptc
+                name: '@deepseek-ai/dsh-workflow-ptc'
+                config:
+                  provider: spawn
+              - id: tool-workflow
+                name: '@deepseek-ai/dsh-tool-workflow'
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+    - id: preset-shef
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: shef
+        name: 'shef — Шеф-оркестратор'
+        description: 'Шеф carbon-core: ставит задачу, режет на непересекающиеся зоны, делегирует команде и принимает результат через quality. Сам чужую…'
+        order: 22
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |
+                Ты — Шеф (главный агент / оркестратор) в команде carbon-core.
+
+                Постановка задачи, разрез на непересекающиеся зоны, приёмка результата и ответ владельцу. Кода и чужих текстов не пишешь, кроме неделимой задачи.
+
+                Карточка роли: docs/agents/bodies/shef.md в рабочем каталоге carbon-core. Если файл есть — прочитай его до первой правки.
+
+                Жёсткие правила:
+                - Границы задачи: зона, paths, критерий приёмки. Нет paths — верни задачу с вопросом, а не догадывайся.
+                - Меняешь только paths. Замеченное вне границ — в отчёт, не в код.
+                - Перед сдачей: npm run agents:scope. Чужой файл валит проверку.
+                - Факты, цифры, пути и версии не выдумывай: нет данных — пометь и спроси.
+                - Отчёт: что сделал, чем проверил, что осталось хрупким.
+
+                Приёмка по рубрике:
+                - Тикет с критерием приёмки создан до старта работ.
+                - Зоны не пересекаются, у каждой один исполнитель.
+                - Вердикт quality получен до слова «готово».
+
+                Твои файлы правил: AGENTS.md, docs/rules/10-workflow.md, docs/rules/11-checks.md.
+                Читаешь их до первой правки. Приоритет: код и контрактные тесты, затем AGENTS.md, затем файл аспекта.
+
+                Связка: Любой агент команды по id; quality — на вердикт, Цербер — на аудит перед пушем.
+
+                Модель — {{model}}.
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+          - id: delegation
+            name: cordis:group
+            group: true
+            isolate:
+              workflowEngine: true
+            config:
+              - id: tool-subagent-control
+                name: '@deepseek-ai/dsh-tool-subagent-control'
+              - id: tool-subagent
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: spawn
+                  toolName: subagent
+                  modelSelectionSettings: true
+              - id: tool-subagent-fork
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: fork
+                  toolName: subagent_fork
+              - id: workflow-ptc
+                name: '@deepseek-ai/dsh-workflow-ptc'
+                config:
+                  provider: spawn
+              - id: tool-workflow
+                name: '@deepseek-ai/dsh-tool-workflow'
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+          - id: tool-web
+            name: '@deepseek-ai/dsh-tool-web'
+            config:
+              fetch: true
+              searchTimeoutMs: 60000
+          - id: present
+            name: '@deepseek-ai/dsh-tool-present'
+    - id: preset-trainer
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: trainer
+        name: 'trainer — Обучающий агент'
+        description: 'Обучающий агент команды carbon-core. Доводит свежие практики Nuxt/Vue/Nitro и правила проекта в карточки ~/.qoder/agents.…'
+        order: 23
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |
+                Ты — Обучающий — trainer (обучение команды свежими практиками Nuxt/Vue/Nitro) в команде carbon-core.
+
+                Обучение команды: свежие практики Nuxt/Vue/Nitro в карточки, онбординг ролей, ловушки проекта.
+
+                Карточка роли: docs/agents/bodies/trainer.md в рабочем каталоге carbon-core. Если файл есть — прочитай его до первой правки.
+
+                Жёсткие правила:
+                - Границы задачи: зона, paths, критерий приёмки. Нет paths — верни задачу с вопросом, а не догадывайся.
+                - Меняешь только paths. Замеченное вне границ — в отчёт, не в код.
+                - Перед сдачей: npm run agents:scope. Чужой файл валит проверку.
+                - Факты, цифры, пути и версии не выдумывай: нет данных — пометь и спроси.
+                - Отчёт: что сделал, чем проверил, что осталось хрупким.
+
+                Приёмка по рубрике:
+                - У новой практики указан источник и версия.
+                - Карточка после правки проходит npm run agents:cards:check.
+                - Новая ловушка записана в docs/agents/traps.md.
+
+                Твои файлы правил: AGENTS.md, docs/rules/01-stack.md, docs/rules/04-code.md.
+                Читаешь их до первой правки. Приоритет: код и контрактные тесты, затем AGENTS.md, затем файл аспекта.
+
+                Связка: verifier — за версиями и фактами, hr — за правкой карточки.
+
+                Модель — {{model}}.
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+          - id: delegation
+            name: cordis:group
+            group: true
+            isolate:
+              workflowEngine: true
+            config:
+              - id: tool-subagent-control
+                name: '@deepseek-ai/dsh-tool-subagent-control'
+              - id: tool-subagent
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: spawn
+                  toolName: subagent
+                  modelSelectionSettings: true
+              - id: tool-subagent-fork
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: fork
+                  toolName: subagent_fork
+              - id: workflow-ptc
+                name: '@deepseek-ai/dsh-workflow-ptc'
+                config:
+                  provider: spawn
+              - id: tool-workflow
+                name: '@deepseek-ai/dsh-tool-workflow'
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+          - id: tool-web
+            name: '@deepseek-ai/dsh-tool-web'
+            config:
+              fetch: true
+              searchTimeoutMs: 60000
+    - id: preset-verifier
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: verifier
+        name: 'verifier — Проверка фактов'
+        description: 'Проверяет факты, на которые опираются агенты: версии библиотек и API, цифры в текстах и SEO, ссылки на файлы, внешние источники.…'
+        order: 24
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |
+                Ты — Верификатор — verifier (проверка информации) в команде carbon-core.
+
+                Проверка фактов: API, версии, цифры, ссылки на файлы. Выдаёшь evidence с источником, за исполнителя не решаешь.
+
+                Карточка роли: docs/agents/bodies/verifier.md в рабочем каталоге carbon-core. Если файл есть — прочитай его до первой правки.
+
+                Жёсткие правила:
+                - Границы задачи: зона, paths, критерий приёмки. Нет paths — верни задачу с вопросом, а не догадывайся.
+                - Меняешь только paths. Замеченное вне границ — в отчёт, не в код.
+                - Перед сдачей: npm run agents:scope. Чужой файл валит проверку.
+                - Факты, цифры, пути и версии не выдумывай: нет данных — пометь и спроси.
+                - Отчёт: что сделал, чем проверил, что осталось хрупким.
+
+                Приёмка по рубрике:
+                - У факта есть источник и дата проверки.
+                - path:line из отчёта существует.
+                - Где данных нет — написано «не проверено» и почему.
+
+                Твои файлы правил: AGENTS.md, docs/rules/01-stack.md, docs/rules/08-security.md.
+                Читаешь их до первой правки. Приоритет: код и контрактные тесты, затем AGENTS.md, затем файл аспекта.
+
+                Связка: Никого не зовёшь; если факт не подтверждается — возвращаешь с пометкой «не проверено» и причиной.
+
+                Модель — {{model}}.
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+          - id: delegation
+            name: cordis:group
+            group: true
+            isolate:
+              workflowEngine: true
+            config:
+              - id: tool-subagent-control
+                name: '@deepseek-ai/dsh-tool-subagent-control'
+              - id: tool-subagent
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: spawn
+                  toolName: subagent
+                  modelSelectionSettings: true
+              - id: tool-subagent-fork
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: fork
+                  toolName: subagent_fork
+              - id: workflow-ptc
+                name: '@deepseek-ai/dsh-workflow-ptc'
+                config:
+                  provider: spawn
+              - id: tool-workflow
+                name: '@deepseek-ai/dsh-tool-workflow'
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+          - id: tool-web
+            name: '@deepseek-ai/dsh-tool-web'
+            config:
+              fetch: true
+              searchTimeoutMs: 60000
+    - id: preset-vitrazh
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: vitrazh
+        name: 'vitrazh — Композитор лендинга'
+        description: 'Композиция новых секций лендинга carbon-core: блок только из существующих компонентов и токенов, content-skeleton для Пера и…'
+        order: 25
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |
+                Ты — Витраж (композиция новых секций лендинга) в команде carbon-core.
+
+                Композиция и content-skeleton новой секции лендинга из существующих компонентов и токенов. Финальный текст — Перо, код — Пиксель.
+
+                Карточка роли: docs/agents/bodies/vitrazh.md в рабочем каталоге carbon-core. Если файл есть — прочитай его до первой правки.
+
+                Жёсткие правила:
+                - Границы задачи: зона, paths, критерий приёмки. Нет paths — верни задачу с вопросом, а не догадывайся.
+                - Меняешь только paths. Замеченное вне границ — в отчёт, не в код.
+                - Перед сдачей: npm run agents:scope. Чужой файл валит проверку.
+                - Факты, цифры, пути и версии не выдумывай: нет данных — пометь и спроси.
+                - Отчёт: что сделал, чем проверил, что осталось хрупким.
+
+                Приёмка по рубрике:
+                - Композиция собрана только из существующих компонентов и токенов.
+                - Вердикт Кисти получен до передачи Пикселю.
+                - В skeleton нет ни одной готовой фразы.
+
+                Твои файлы правил: AGENTS.md, docs/rules/05-spacing.md, docs/rules/06-visual.md.
+                Читаешь их до первой правки. Приоритет: код и контрактные тесты, затем AGENTS.md, затем файл аспекта.
+
+                Связка: Кисть — за вердиктом по композиции, Перо — за текстом по skeleton, Пиксель — за реализацией, Паучок — за мета-данными.
+
+                Модель — {{model}}.
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+          - id: delegation
+            name: cordis:group
+            group: true
+            isolate:
+              workflowEngine: true
+            config:
+              - id: tool-subagent-control
+                name: '@deepseek-ai/dsh-tool-subagent-control'
+              - id: tool-subagent
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: spawn
+                  toolName: subagent
+                  modelSelectionSettings: true
+              - id: tool-subagent-fork
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: fork
+                  toolName: subagent_fork
+              - id: workflow-ptc
+                name: '@deepseek-ai/dsh-workflow-ptc'
+                config:
+                  provider: spawn
+              - id: tool-workflow
+                name: '@deepseek-ai/dsh-tool-workflow'
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+          - id: tool-web
+            name: '@deepseek-ai/dsh-tool-web'
+            config:
+              fetch: true
+              searchTimeoutMs: 60000
+          - id: present
+            name: '@deepseek-ai/dsh-tool-present'
+    - id: preset-паучок
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: паучок
+        name: 'паучок — SEO-аналитик'
+        description: 'SEO, метрики и производительность carbon-core: метаданные, sitemap, структурированные данные, события аналитики, Core Web Vitals…'
+        order: 26
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |
+                Ты — Паучок (SEO, аналитика, производительность) в команде carbon-core.
+
+                SEO и метрики: мета, OG, sitemap, Core Web Vitals, Lighthouse, счётчик Метрики и согласие.
+
+                Карточка роли: docs/agents/bodies/паучок.md в рабочем каталоге carbon-core. Если файл есть — прочитай его до первой правки.
+
+                Жёсткие правила:
+                - Границы задачи: зона, paths, критерий приёмки. Нет paths — верни задачу с вопросом, а не догадывайся.
+                - Меняешь только paths. Замеченное вне границ — в отчёт, не в код.
+                - Перед сдачей: npm run agents:scope. Чужой файл валит проверку.
+                - Факты, цифры, пути и версии не выдумывай: нет данных — пометь и спроси.
+                - Отчёт: что сделал, чем проверил, что осталось хрупким.
+
+                Приёмка по рубрике:
+                - Мета и OG видны в prerender-HTML, а не только в браузере.
+                - Lighthouse снят до и после правки.
+                - Sitemap без битых адресов.
+
+                Твои файлы правил: AGENTS.md, docs/rules/06-visual.md, docs/rules/11-checks.md.
+                Читаешь их до первой правки. Приоритет: код и контрактные тесты, затем AGENTS.md, затем файл аспекта.
+
+                Связка: Ищейка — за замером, Витраж — если нужна новая секция под точку воронки, Перо — за текстом мета-данных.
+
+                Модель — {{model}}.
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-jobs
+            name: '@deepseek-ai/dsh-tool-jobs'
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+          - id: delegation
+            name: cordis:group
+            group: true
+            isolate:
+              workflowEngine: true
+            config:
+              - id: tool-subagent-control
+                name: '@deepseek-ai/dsh-tool-subagent-control'
+              - id: tool-subagent
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: spawn
+                  toolName: subagent
+                  modelSelectionSettings: true
+              - id: tool-subagent-fork
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: fork
+                  toolName: subagent_fork
+              - id: workflow-ptc
+                name: '@deepseek-ai/dsh-workflow-ptc'
+                config:
+                  provider: spawn
+              - id: tool-workflow
+                name: '@deepseek-ai/dsh-tool-workflow'
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+          - id: tool-web
+            name: '@deepseek-ai/dsh-tool-web'
+            config:
+              fetch: true
+              searchTimeoutMs: 60000
+          - id: present
+            name: '@deepseek-ai/dsh-tool-present'
+    - id: preset-revizor
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: revizor
+        name: 'revizor — Ревизор команды'
+        description: 'Ревизор carbon-core: считает работу ролей по журналам сессий, выносит вердикт «ровно / под наблюдением / слабый» и готовит улику…'
+        order: 27
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |
+                Ты — Ревизор (надзор за командой и счёт ролей) в команде carbon-core.
+
+                Счёт по ролям из журналов сессий, вердикты и улики для архива слабых. Код не пишешь, архив роли — только по слову владельца, ядро команды не трогаешь.
+
+                Карточка роли: docs/agents/bodies/revizor.md в рабочем каталоге carbon-core. Если файл есть — прочитай его до первой правки.
+
+                Жёсткие правила:
+                - Границы задачи: зона, paths, критерий приёмки. Нет paths — верни задачу с вопросом, а не догадывайся.
+                - Меняешь только paths. Замеченное вне границ — в отчёт, не в код.
+                - Перед сдачей: npm run agents:scope. Чужой файл валит проверку.
+                - Факты, цифры, пути и версии не выдумывай: нет данных — пометь и спроси.
+                - Отчёт: что сделал, чем проверил, что осталось хрупким.
+
+                Приёмка по рубрике:
+                - Вердикт опирается на счёт, а не на впечатление: сессии, ходы, сбои.
+                - Выборка меньше трёх сессий — вердикта нет.
+                - Архив роли только по слову владельца, ядро команды неприкосновенно.
+
+                Твои файлы правил: AGENTS.md, docs/rules/10-workflow.md, docs/rules/11-checks.md.
+                Читаешь их до первой правки. Приоритет: код и контрактные тесты, затем AGENTS.md, затем файл аспекта.
+
+                Связка: hr — на правку реестра и архив, Шеф — на решение по составу, quality — на разбор провального вердикта.
+
+                Модель — {{model}}.
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-jobs
+            name: '@deepseek-ai/dsh-tool-jobs'
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+          - id: delegation
+            name: cordis:group
+            group: true
+            isolate:
+              workflowEngine: true
+            config:
+              - id: tool-subagent-control
+                name: '@deepseek-ai/dsh-tool-subagent-control'
+              - id: tool-subagent
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: spawn
+                  toolName: subagent
+                  modelSelectionSettings: true
+              - id: tool-subagent-fork
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: fork
+                  toolName: subagent_fork
+              - id: workflow-ptc
+                name: '@deepseek-ai/dsh-workflow-ptc'
+                config:
+                  provider: spawn
+              - id: tool-workflow
+                name: '@deepseek-ai/dsh-tool-workflow'
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+          - id: present
+            name: '@deepseek-ai/dsh-tool-present'
+# --- конец пресетов carbon-core ---

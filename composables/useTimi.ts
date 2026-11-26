@@ -197,6 +197,7 @@ function persistMemory() {
   try {
     localStorage.setItem(memoryKey(memoryOwner), JSON.stringify(memory.value.slice(0, MEMORY_LIMIT)))
   } catch {
+    // Local storage can be unavailable in private browsing; the active session still works.
   }
 }
 
@@ -1026,7 +1027,9 @@ async function applyActions(actions: TimiAction[] | undefined): Promise<TimiActi
                 ...getBackendFetchOptions(),
               })
               return { remote: true }
-            } catch {}
+            } catch {
+              // A local reminder is the fallback when cloud scheduling is unavailable.
+            }
           }
           const local = notifications.scheduleReminder({ text, at: due.getTime() })
           return local ? { remote: false } : null
@@ -1520,6 +1523,7 @@ export function useTimi() {
       activeChatId.value = serverChats[0].id
       await loadMessagesFor(serverChats[0].id)
     } catch {
+      // Keep the local chat list when remote history cannot be loaded.
     }
   }
 
@@ -1541,6 +1545,7 @@ export function useTimi() {
         widget: row.widget ?? null,
       }))
     } catch {
+      // The remaining conversation stays usable without the remote message history.
     }
   }
 

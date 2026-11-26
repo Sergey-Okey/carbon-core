@@ -81,21 +81,21 @@ async function waitForChevronLayout(page: Page): Promise<void> {
     .toBe(true)
 }
 
-const BASE_URL = process.env.COF_E2E_BASE_URL || 'http://127.0.0.1:3005'
-
 let serverReady: Promise<void> | null = null
 
-async function waitForServer() {
+// Относительный путь резолвится через baseURL конфига (COF_E2E_BASE_URL):
+// в спеке нет ни env-строки в fetch, ни абсолютных URL.
+async function waitForServer(page: Page) {
   const deadline = Date.now() + 60_000
   let lastError = 'нет ответа'
   while (Date.now() < deadline) {
     try {
-      const response = await fetch(`${BASE_URL}/onboarding`)
-      if (response.ok) {
-        await response.arrayBuffer()
+      const response = await page.request.get('/onboarding')
+      if (response.ok()) {
+        await response.body()
         return
       }
-      lastError = `HTTP ${response.status}`
+      lastError = `HTTP ${response.status()}`
     } catch (error) {
       lastError = String(error)
     }
@@ -104,9 +104,9 @@ async function waitForServer() {
   throw new Error(`dev-сервер не отдал 200 на /onboarding за 60 с: ${lastError}`)
 }
 
-async function ensureServerReady() {
+async function ensureServerReady(page: Page) {
   if (!serverReady) {
-    serverReady = waitForServer().catch((error) => {
+    serverReady = waitForServer(page).catch((error) => {
       serverReady = null
       throw error
     })
@@ -118,7 +118,7 @@ const DOCUMENT_NETWORK_ERROR =
   /net::ERR_(ABORTED|CONNECTION_REFUSED|CONNECTION_RESET|EMPTY_RESPONSE|SOCKET_NOT_CONNECTED)/
 
 async function gotoOnboarding(page: Page, options?: Parameters<Page['goto']>[1]) {
-  await ensureServerReady()
+  await ensureServerReady(page)
   for (let attempt = 0; ; attempt += 1) {
     try {
       return await page.goto('/onboarding', options)

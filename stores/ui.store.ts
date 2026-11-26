@@ -6,8 +6,8 @@ export type NavSection = 'board' | 'tasks' | 'shop' | 'friends' | 'analytics' | 
 
 export const TRANSIENT_UI_KEYS = ['showAiAgent', 'mobileMenuHidden', 'pendingNavTarget', 'sidebarHovered']
 
-export function persistentUIState(state: Record<string, unknown>): Record<string, unknown> {
-  const persisted = { ...state }
+export function persistentUIState(state: object): Record<string, unknown> {
+  const persisted = { ...state } as Record<string, unknown>
   for (const key of TRANSIENT_UI_KEYS) delete persisted[key]
   return persisted
 }

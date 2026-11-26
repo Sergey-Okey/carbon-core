@@ -1,7 +1,7 @@
 # Журнал ловушек
 
 Формат записи: симптом → причина → что делать. Повторилась дважды — запись здесь,
-трижды — правка карточки роли через `agents/registry.json`.
+трижды — правка карточки роли через `docs/agents/registry.json`.
 
 ## 1. `npm test` падает с `spawn EPERM`
 
@@ -24,7 +24,7 @@ pipe-каналами. В песочнице без полного доступ�
 **Причина.** Контракт жил в трёх местах и правился вручную: реестр, тело
 карточки, установленная карточка.
 
-**Что делать.** Источник один — `agents/registry.json` и `agents/bodies/<id>.md`.
+**Что делать.** Источник один — `docs/agents/registry.json` и `docs/agents/bodies/<id>.md`.
 Карточка генерируется: `npm run agents:cards:write`. Расхождение ловит
 `npm run agents:cards:check` и `tests/agents.contract.test.mjs`.
 

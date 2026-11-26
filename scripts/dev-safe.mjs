@@ -15,7 +15,7 @@ for (const file of socketCandidates) {
     try {
       rmSync(file, { force: true })
     } catch {
-      
+      // A stale socket is optional; Nuxt will report a bind failure if it still matters.
     }
   }
 }

@@ -6,9 +6,9 @@ import YAML from 'yaml'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
-const REGISTRY = path.join(ROOT, 'agents', 'registry.json')
-const BASE = path.join(ROOT, 'agents', 'dsh', 'standard-composition.yml')
-const OUT = path.join(ROOT, 'agents', 'dsh', 'presets.patch.yml')
+const REGISTRY = path.join(ROOT, 'docs', 'agents', 'registry.json')
+const BASE = path.join(ROOT, 'docs', 'agents', 'dsh', 'standard-composition.yml')
+const OUT = path.join(ROOT, 'docs', 'agents', 'dsh', 'presets.patch.yml')
 const PROFILE = path.join(os.homedir(), '.dsh', 'profiles', 'desktop', 'cordis.patch.yml')
 const MARKER = '# --- presets carbon-core (генерируется scripts/agents/dsh-presets.mjs) ---'
 const END = '# --- конец пресетов carbon-core ---'
@@ -138,7 +138,7 @@ export function persona(id, role) {
     '',
     clean(role.zone),
     '',
-    `Карточка роли: agents/bodies/${id}.md в рабочем каталоге carbon-core. Если файл есть — прочитай его до первой правки.`,
+    `Карточка роли: docs/agents/bodies/${id}.md в рабочем каталоге carbon-core. Если файл есть — прочитай его до первой правки.`,
     '',
     'Жёсткие правила:',
     '- Границы задачи: зона, paths, критерий приёмки. Нет paths — верни задачу с вопросом, а не догадывайся.',
@@ -177,7 +177,7 @@ function splitPlugins(row) {
 export function buildBlock(registry) {
   const base = fs.readFileSync(BASE, 'utf8').replace(/\r\n/g, '\n')
   const start = base.indexOf('- insert:')
-  if (start === -1) throw new Error('в agents/dsh/standard-composition.yml нет блока insert')
+  if (start === -1) throw new Error('в docs/agents/dsh/standard-composition.yml нет блока insert')
   const rowStart = base.slice(start).split('\n').findIndex((l) => l.trimStart().startsWith('- id: preset-standard'))
   const row = base.slice(start).split('\n').slice(rowStart).join('\n').replace(/\n+$/, '')
 
@@ -290,7 +290,7 @@ if (args.includes('--check')) {
   const current = fs.readFileSync(PROFILE, 'utf8').replace(/\r\n/g, '\n')
   const same = JSON.stringify(stable(presetsOf(blockRegion(current)))) === JSON.stringify(stable(presetsOf(block)))
   if (!same) {
-    console.error('профиль DSH расходится с agents/registry.json')
+    console.error('профиль DSH расходится с docs/agents/registry.json')
     console.error('Почини: npm run agents:dsh:presets')
     process.exit(1)
   }

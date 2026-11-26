@@ -314,6 +314,7 @@ test('every top-level page declares useSeoMeta and errordocs stay noindex', asyn
   assert.deepEqual(
     pageFiles.sort(),
     [
+      'pages/admin.vue',
       'pages/auth.vue',
       'pages/gallery.vue',
       'pages/index.vue',
@@ -335,6 +336,7 @@ test('every top-level page declares useSeoMeta and errordocs stay noindex', asyn
 
   const gallery = await read('pages/gallery.vue')
   assert.match(gallery, /noindex/)
+  assert.match(await read('pages/admin.vue'), /robots:\s*'noindex, nofollow'/)
 
   const errorDocs = (await readdir(join(root, 'pages/errordocs')))
     .filter((name) => name.endsWith('.vue'))

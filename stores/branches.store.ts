@@ -10,7 +10,6 @@ import { isHorizonTask } from '~/utils/taskArchive'
 import { useTasksStore } from './tasks.store'
 
 const edgeStyle = { stroke: 'var(--dim)', strokeWidth: 1.35 }
-const edgePathOptions = { borderRadius: 96, offset: 40 }
 const defaultMarkerColor = '#d6d6d6'
 const defaultBoardIcon = 'folder-kanban'
 
@@ -144,8 +143,7 @@ function createEdge(
     target,
     sourceHandle: sourceHandle || sourcePort(source),
     targetHandle: targetHandle || targetPort(target),
-    type: 'smoothstep',
-    pathOptions: edgePathOptions,
+    type: 'board-bezier',
     animated: false,
     style: edgeStyle,
     data: { edgeType },
@@ -603,8 +601,7 @@ export const useBranchesStore = defineStore(
           ...next,
           sourceHandle: sourcePort(next.source, side),
           targetHandle: targetPort(next.target, oppositePortSide(side)),
-          type: 'smoothstep',
-          pathOptions: edgePathOptions,
+          type: 'board-bezier',
           style: edgeStyle,
         } as Edge
       }
@@ -613,8 +610,7 @@ export const useBranchesStore = defineStore(
         ...next,
         sourceHandle: next.sourceHandle || sourcePort(next.source),
         targetHandle: next.targetHandle || targetPort(next.target),
-        type: 'smoothstep',
-        pathOptions: edgePathOptions,
+        type: 'board-bezier',
         style: edgeStyle,
       } as Edge
     }
@@ -1598,8 +1594,8 @@ export const useBranchesStore = defineStore(
           key: 'carbon-branches',
           storage: accessAwareStorage,
           afterHydrate: (ctx) => {
+            const store = ctx.store as ReturnType<typeof useBranchesStore>
             try {
-              const store = ctx.store as ReturnType<typeof useBranchesStore>
               store.ensureBoardsHydrated()
 
               const raw = accessAwareStorage.getItem('carbon-branches')
@@ -1623,7 +1619,8 @@ export const useBranchesStore = defineStore(
               }
               store.flushActiveBoard()
             } catch {
-              
+              accessAwareStorage.removeItem('carbon-branches')
+              store.flushActiveBoard()
             }
           },
         }

@@ -13,7 +13,7 @@ import { useRewardsStore } from './rewards.store'
 import { useTagsStore } from './tags.store'
 import { useUserStore } from './user.store'
 import { isArchivedTask } from '~/utils/taskArchive'
-import { reminderCompletionDateKey } from '~/utils/reminderSchedule'
+import { isReminderDateKey, reminderCompletionDateKey } from '~/utils/reminderSchedule'
 
 type NewTaskData = Omit<Task, 'id' | 'createdAt' | 'done'> & {
   id?: string
@@ -190,6 +190,42 @@ export const useTasksStore = defineStore(
       }
 
       branchesStore.refreshMilestonesByTaskId(task.id)
+    }
+
+    function moveHabitCompletion(id: string, fromDateKey: string, toDateKey: string): boolean {
+      if (!isReminderDateKey(fromDateKey) || !isReminderDateKey(toDateKey)) return false
+
+      const task = tasks.value.find((item) => item.id === id)
+      if (!task || task.type !== 'HABIT' || isArchivedTask(task)) return false
+      if (fromDateKey === toDateKey) return true
+
+      const sourceIndex = completionLog.value.findIndex(
+        (entry) =>
+          entry.taskId === id &&
+          entry.type === 'HABIT' &&
+          reminderCompletionDateKey(entry) === fromDateKey
+      )
+      if (sourceIndex === -1 || hasCompletionOnDate(id, toDateKey)) return false
+
+      const [year, month, day] = toDateKey.split('-').map(Number)
+      const at = new Date(year, month - 1, day, 12).getTime()
+      if (!Number.isFinite(at)) return false
+
+      const source = completionLog.value[sourceIndex]
+      if (!source) return false
+      completionLog.value[sourceIndex] = { ...source, at, dateKey: toDateKey }
+      bumpHistory(fromDateKey, -1)
+      bumpHistory(toDateKey, 1)
+
+      const latestCompletion = completionLog.value
+        .filter((entry) => entry.taskId === id && entry.type === 'HABIT')
+        .reduce((latest, entry) => Math.max(latest, entry.at), 0)
+      if (latestCompletion) task.lastCompletedAt = latestCompletion
+      else delete task.lastCompletedAt
+      task.updatedAt = Date.now()
+
+      useBranchesStore().refreshMilestonesByTaskId(id)
+      return true
     }
 
     function rememberPurgedIds(ids: string[]) {
@@ -564,6 +600,7 @@ export const useTasksStore = defineStore(
       getArchivedTasks,
       getHabits,
       canAddTask,
+      moveHabitCompletion,
       pruneDeletedTasks,
       pruneCompletedTasks,
       pruneExpiredTasks,
@@ -585,7 +622,7 @@ export const useTasksStore = defineStore(
             try {
               useBranchesStore().ensureLegacyTasksClaimed()
             } catch {
-              
+              console.warn('Legacy task migration was skipped')
             }
           },
         }

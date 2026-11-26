@@ -12,7 +12,7 @@
 import { useDebounceFn } from "@vueuse/core";
 import { v4 as uuidv4 } from "uuid";
 import { getBackendFetchOptions, getBackendUrl } from "~/utils/backend";
-import { buildCloudWorkspaceSnapshot, consumeBackupImportFlag, saveAutoBackup } from "~/utils/backup";
+import { buildCloudWorkspaceSnapshot, consumeBackupImportFlag, saveAutoBackup, writeFocusSyncState } from "~/utils/backup";
 import { browserLog } from "~/utils/browserLog";
 import { seedDemoWorkspaceIfNeeded } from "~/utils/demoSeed";
 import {
@@ -103,6 +103,7 @@ type SyncResponse = {
   tags?: Partial<typeof tagsStore.$state>;
   ui?: Partial<typeof uiStore.$state>;
   settings?: Partial<typeof settingsStore.$state>;
+  focus?: Record<string, unknown>;
 };
 
 type SyncPushResult = {
@@ -194,6 +195,7 @@ function applyCloudWorkspace(data: SyncResponse) {
       tagsStore.$patch(data.tags);
       tagsStore.normalizeTags(tasksStore.tasks);
     }
+    if (data.focus) writeFocusSyncState(data.focus);
   } else {
     
     
