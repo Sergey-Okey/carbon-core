@@ -10,6 +10,7 @@
   --color-text-muted: #9a9a9a;
   --color-text-inverse: #121212;
   --color-accent: #d6d6d6;
+  --color-accent-ink: var(--color-bg);
   --color-success: #4caf7f;
   --color-warning: #f59e0b;
   --color-error: #ff4d4d;
@@ -21,6 +22,7 @@
   --text-inverse: var(--color-text-inverse);
   --dim: var(--color-text-secondary);
   --accent: var(--color-accent);
+  --accent-ink: var(--color-accent-ink);
   --success: var(--color-success);
   --warning: var(--color-warning);
   --error: var(--color-error);
@@ -63,8 +65,9 @@
   --color-text-muted: #5c5c5c;
   --color-text-inverse: #f5f5f5;
   --color-accent: #2b2b2b;
-  --color-success: #008844;
-  --color-warning: #b87400;
+  --color-accent-ink: var(--color-bg);
+  --color-success: #00703c;
+  --color-warning: #8a5a00;
   --color-error: #cc0000;
 
   --bronze: #9a6230;

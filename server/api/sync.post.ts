@@ -28,6 +28,9 @@ export default defineEventHandler(async (event) => {
   } catch {
     throw createError({ statusCode: 400, statusMessage: 'Invalid sync payload' })
   }
+  if (session && payload.userId !== session.id) {
+    throw createError({ statusCode: 409, statusMessage: 'Sync session changed' })
+  }
   if (session) payload.userId = session.id
   try {
     const result = await writeSyncState(payload)

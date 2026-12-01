@@ -205,15 +205,23 @@ export const useAuthStore = defineStore(
           browserLog.info('auth', 'Восстановлена облачная сессия', {
             provider: session.user.provider,
           })
-        } else if (options.force) {
+        } else if (
+          options.force ||
+          (authMode.value === 'cloud' && isAuthenticated.value)
+        ) {
           clearCloudSession()
         }
       } catch (error) {
         if (isUnauthorizedError(error)) {
           clearCloudSession()
           browserLog.info('auth', 'Сессия отозвана, нужен повторный вход')
+        } else if (authMode.value === 'cloud' && isAuthenticated.value) {
+          clearCloudSession()
+          browserLog.warn(
+            'auth',
+            'Не удалось проверить облачную сессию; сохранённая идентичность очищена'
+          )
         } else {
-          
           browserLog.warn(
             'auth',
             'Облачная сессия недоступна, используется локальный режим'
@@ -253,6 +261,53 @@ export const useAuthStore = defineStore(
         return { success: false, error: 'Не удалось синхронизировать профиль' }
       }
     }
+
+    async function verifySessionIdentity(expectedUserId: string): Promise<boolean> {
+      const authModeAtStart = authMode.value
+      if (
+        !import.meta.client ||
+        authModeAtStart === 'local' ||
+        !isAuthenticated.value ||
+        currentUser.value?.id !== expectedUserId
+      ) {
+        return false
+      }
+
+      try {
+        const session = await fetchBackend<SessionResponse>(
+          getBackendUrl('/api/auth/session'),
+          getBackendFetchOptions()
+        )
+        if (
+          authMode.value !== authModeAtStart ||
+          currentUser.value?.id !== expectedUserId ||
+          !isAuthenticated.value
+        ) {
+          return false
+        }
+        if (!session.user || session.user.id !== expectedUserId) {
+          clearCloudSession()
+          return false
+        }
+
+        applyServerUser(session.user, session.subscription)
+        return true
+      } catch (error) {
+        if (
+          isUnauthorizedError(error) ||
+          (authMode.value === 'cloud' &&
+            isAuthenticated.value &&
+            currentUser.value?.id === expectedUserId)
+        ) {
+          clearCloudSession()
+        }
+        browserLog.warn('auth', 'Не удалось подтвердить идентичность облачной сессии', {
+          error: error instanceof Error ? error.message : String(error),
+        })
+        return false
+      }
+    }
+
     async function register(
       email: string,
       password: string,
@@ -290,7 +345,7 @@ export const useAuthStore = defineStore(
                 email,
                 password,
                 name,
-                phone,
+                ...(phone ? { phone } : {}),
                 acceptedTerms,
                 termsVersion: '2026-06-07',
                 turnstileToken,
@@ -327,7 +382,7 @@ export const useAuthStore = defineStore(
             if (status === 400)
               return {
                 success: false,
-                error: 'Проверьте имя, телефон, email, пароль и согласие с условиями',
+                error: 'Проверьте имя, email, пароль и согласие с условиями',
               }
             if (status && status !== 503)
               return { success: false, error: 'Не удалось создать аккаунт' }
@@ -660,6 +715,7 @@ export const useAuthStore = defineStore(
       hasRegisteredUsers,
       init,
       refreshSession,
+      verifySessionIdentity,
       register,
       login,
       verifyEmail,

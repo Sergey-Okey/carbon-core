@@ -157,10 +157,7 @@
               {{ habitStat.streak }}
             </span>
           </div>
-          <p v-else-if="archived" class="meta-placeholder">Нет тегов</p>
-          <p v-else-if="!taskTags.length" class="meta-placeholder">
-            Нет тегов
-          </p>
+          <p v-else-if="archived || !taskTags.length" class="meta-placeholder">Нет тегов</p>
         </div>
 
         <div class="actions">
@@ -891,11 +888,6 @@ h4 {
   margin: 0;
   color: var(--color-text-muted);
   font-style: italic;
-  opacity: 0.72;
-}
-
-.task-desc--placeholder .task-desc__empty {
-  opacity: 0.72;
 }
 
 .task-card--compact .task-desc__plain {
@@ -921,7 +913,7 @@ h4 {
 }
 
 .task-desc__hint {
-  position: static;
+  position: relative;
   inset: auto;
   flex: 0 0 auto;
   display: inline-flex;
@@ -935,6 +927,12 @@ h4 {
   background: color-mix(in srgb, var(--color-surface-3) 80%, transparent);
   color: var(--color-text-muted);
   cursor: help;
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: -12px;
+  }
 
   &:hover,
   &:focus-visible {
@@ -1092,7 +1090,6 @@ h4 {
   color: var(--color-text-muted);
   font-size: var(--text-xs);
   font-style: italic;
-  opacity: 0.72;
 }
 
 .task-bottom {
@@ -1248,8 +1245,8 @@ h4 {
   position: absolute;
   top: 50%;
   transform: translateY(-50%);
-  width: 24px;
-  height: 24px;
+  width: var(--control-icon-size);
+  height: var(--control-icon-size);
   border-radius: var(--radius-full);
   border: none;
   background: var(--color-surface-2);

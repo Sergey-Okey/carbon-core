@@ -147,12 +147,30 @@ test('server: пустое состояние попадает в БД толь�
   assert.doesNotMatch(syncGet, /writeSyncState/, 'чтение состояния не пишет в облако')
 })
 
+test('settings backup restore remains bound to the requesting account', async () => {
+  const settings = await read('components/settings/SettingsPanel.vue')
+  const applyRestore = block(settings, 'async function applyRestoredWorkspace(')
+  const backup = await read('utils/backup.ts')
+  const hydrate = block(backup, 'export function hydrateStoresFromWorkspace(')
+  const restore = await read('server/api/backup/restore.post.ts')
+
+  assert.equal(hits(settings, /const expectedUserId = await verifyBackupUserId\(\)/g), 2)
+  assert.equal(hits(settings, /userId:\s*expectedUserId/g), 2)
+  assert.match(applyRestore, /verifySessionIdentity\(expectedUserId\)/)
+  assert.match(applyRestore, /hydrateStoresFromWorkspace\(workspace, expectedUserId\)/)
+  assert.match(hydrate, /useAuthStore\(\)\.currentUser\?\.id !== expectedUserId/)
+  assert.match(hydrate, /writeFocusSyncState\(workspace\.focus, expectedUserId\)/)
+  assert.match(restore, /requestedUserId !== session\.id/)
+  assert.match(restore, /hasIncomingWorkspace && requestedUserId !== session\.id/)
+})
+
 test('API sync отдаёт актуальное состояние вместо 503 при блокировке', async () => {
   const syncPost = await read('server/api/sync.post.ts')
 
   assert.match(syncPost, /if \(!result\.persisted\) \{/)
   assert.match(syncPost, /'reason' in result && result\.reason === 'blocked-empty-overwrite'/)
   assert.match(syncPost, /return result/)
+  assert.match(syncPost, /if \(session && payload\.userId !== session\.id\)/)
   assert.match(syncPost, /if \(session\) payload\.userId = session\.id/, 'userId берём из сессии')
 
   const branchIndex = syncPost.indexOf('blocked-empty-overwrite')
@@ -182,7 +200,8 @@ test('app.vue: ответ blocked-empty-overwrite возвращает обла�
   assert.match(apply, /tasksStore\.sanitizeLoadedTasks\(\)/)
   assert.match(apply, /branchesStore\.hydrateBoardsAfterSync\(\)/)
 
-  assert.match(restore, /applyCloudWorkspace\(state\)/)
+  assert.match(restore, /applyCloudWorkspace\(state, expectedUserId\)/)
+  assert.match(apply, /authStore\.currentUser\?\.id !== expectedUserId/)
   assert.match(restore, /persistWorkspaceStores\(\)/)
   assert.match(restore, /lastSyncedFingerprint = restoredFingerprint/)
 
@@ -223,7 +242,7 @@ test('app.vue: push после опустошения воркспейса ид�
   let guarded = 0
 
   for (const index of calls) {
-    const before = app.slice(Math.max(0, index - 600), index)
+    const before = app.slice(Math.max(0, index - 1000), index)
     if (!before.includes('emptyWorkspaceStores(')) continue
     if (app.slice(index, index + 120).includes('intent: "reset"')) continue
     guarded += 1
@@ -236,13 +255,23 @@ test('app.vue: push после опустошения воркспейса ид�
   assert.ok(guarded >= 1, 'проверка не нашла push после опустошения — тест потерял смысл')
 })
 
-test('app.vue: focus из облака сохраняется в пасsthrough-хранилище', async () => {
+test('focus sync state хранится отдельно для каждого аккаунта', async () => {
   const app = await read('app.vue')
   const apply = block(app, 'function applyCloudWorkspace(')
+  const backup = await read('utils/backup.ts')
 
   assert.match(app, /writeFocusSyncState/, 'app.vue должен импортировать/вызывать writeFocusSyncState')
-  assert.match(apply, /if \(data\.focus\) writeFocusSyncState\(data\.focus\)/)
+  assert.match(apply, /if \(data\.focus\) writeFocusSyncState\(data\.focus, expectedUserId\)/)
   assert.match(app, /focus\?: Record<string, unknown>;/, 'SyncResponse должен знать про focus')
+  assert.match(app, /applyCloudWorkspace\(result\.workspace, restoreUserId\)/)
+  assert.match(app, /applyCloudWorkspace\(data, initialSyncUserId\)/)
+  assert.match(app, /restoreCloudStateAfterBlock\(result\.state, requestUserId\)/)
+  assert.match(backup, /const authStore = useAuthStore\(\)/)
+  assert.match(backup, /authStore\.currentUser\?\.id/)
+  assert.match(backup, /`\$\{FOCUS_SYNC_KEY\}:\$\{encodeURIComponent\(userId\)\}`/)
+  assert.match(backup, /authStore\.isAuthenticated/)
+  assert.match(backup, /localStorage\.removeItem\(FOCUS_SYNC_KEY\)/)
+  assert.doesNotMatch(backup, /localStorage\.getItem\(FOCUS_SYNC_KEY\)/)
 })
 
 test('app.vue: авто-бэкап висит на pagehide и не пишется из bfcache', async () => {

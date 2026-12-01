@@ -3,9 +3,9 @@
     <svg class="header-agent-button__defs" aria-hidden="true" focusable="false">
       <defs>
         <linearGradient id="header-agent-gradient" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="#8ec5ff" />
-          <stop offset="55%" stop-color="#3b82f6" />
-          <stop offset="100%" stop-color="#1d4ed8" />
+          <stop class="header-agent-stop header-agent-stop--edge" offset="0%" />
+          <stop class="header-agent-stop header-agent-stop--core" offset="55%" />
+          <stop class="header-agent-stop header-agent-stop--tail" offset="100%" />
         </linearGradient>
       </defs>
     </svg>
@@ -52,6 +52,19 @@ const emit = defineEmits<{
   height: 0;
   overflow: hidden;
   pointer-events: none;
+}
+
+/* Один акцент: светлая кромка → центр → мягкий хвост, всё замесы --color-accent */
+.header-agent-stop--edge {
+  stop-color: color-mix(in srgb, var(--color-accent) 70%, white);
+}
+
+.header-agent-stop--core {
+  stop-color: var(--color-accent);
+}
+
+.header-agent-stop--tail {
+  stop-color: color-mix(in srgb, var(--color-accent) 70%, transparent);
 }
 
 .header-agent-trigger {

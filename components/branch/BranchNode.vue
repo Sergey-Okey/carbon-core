@@ -27,7 +27,7 @@
           <span v-for="i in indicatorTasks" :key="i" class="dash"
             :class="{ filled: i <= completedIndicatorTasks }"></span>
         </div>
-        <div class="task-counter">{{ totalTasks }} задач</div>
+        <div class="task-counter">{{ totalTasks }} {{ pluralRu(totalTasks, 'задача', 'задачи', 'задач') }}</div>
         <div v-if="isBranchCompleted" class="completed-label">Выполнена</div>
       </div>
     </div>
@@ -71,6 +71,7 @@ import type { BranchNodeData } from '~/types/branch.types'
 import { boardIconComponent, boardIconWeight } from '~/utils/boardIcons'
 import { portHandleId, type HandleSide } from '~/utils/boardPorts'
 import { isArchivedTask } from '~/utils/taskArchive'
+import { pluralRu } from '~/utils/pluralRu'
 
 const props = defineProps<{
   data: Extract<BranchNodeData, { type: 'branch' }>
@@ -288,7 +289,7 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
     width: 8px;
     height: 8px;
     background: var(--node-marker-color);
-    border-radius: 1.5px;
+    border-radius: var(--radius-sm);
     border: none;
     box-shadow: none;
     transition: opacity var(--transition-standard);
@@ -329,9 +330,16 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
     &:active {
       background: color-mix(in srgb, var(--accent) 12%, transparent);
     }
+
+    &:focus-visible {
+      opacity: 1;
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
   }
 
-  &:hover .edit-btn {
+  &:hover .edit-btn,
+  &:focus-within .edit-btn {
     opacity: 1;
   }
 
@@ -347,7 +355,7 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
     flex: 1 1 auto;
     min-width: 0;
     font-size: var(--text-sm);
-    font-weight: 600;
+    font-weight: var(--weight-semibold);
     margin: 0;
     color: var(--text);
     word-break: break-word;
@@ -390,7 +398,7 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
   .completed-label {
     text-align: center;
     font-size: var(--text-sm);
-    font-weight: 600;
+    font-weight: var(--weight-semibold);
     color: var(--success);
     margin: 0;
   }
@@ -434,7 +442,7 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
     position: absolute;
     left: 0;
     top: calc(100% + 8px);
-    z-index: 80;
+    z-index: var(--z-sticky);
     display: flex;
     flex-direction: column;
     width: 100%;
@@ -474,18 +482,16 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
     .detail-label {
       margin: 0;
       color: var(--dim);
-      font-size: var(--text-2xs);
-      font-weight: 700;
-      letter-spacing: 0.06em;
+      font-size: var(--caption-size);
+      font-weight: var(--weight-medium);
       line-height: var(--leading-tight);
-      text-transform: uppercase;
     }
 
     .detail-count {
       flex: 0 0 auto;
       color: var(--dim);
       font-size: var(--text-2xs);
-      font-weight: 600;
+      font-weight: var(--weight-semibold);
       font-variant-numeric: tabular-nums;
       line-height: var(--leading-tight);
     }
@@ -547,7 +553,7 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
       grid-column: 1;
       color: var(--dim);
       font-size: var(--text-xs);
-      font-weight: 600;
+      font-weight: var(--weight-semibold);
       font-variant-numeric: tabular-nums;
       line-height: var(--leading-normal);
       text-align: right;
@@ -561,10 +567,6 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
       font-size: var(--text-xs);
       line-height: var(--leading-normal);
       overflow-wrap: break-word;
-
-      &::first-letter {
-        text-transform: uppercase;
-      }
     }
   }
 

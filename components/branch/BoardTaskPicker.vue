@@ -37,17 +37,12 @@
               v-if="single && allowEmpty"
               type="button"
               class="task-picker__option"
-              :class="{ selected: !modelValue.length }"
+              :class="{ selected: !modelValue.length, 'has-index': numbered }"
               role="option"
               :aria-selected="!modelValue.length"
               @click="clearSelection"
             >
-              <span
-                v-if="numbered"
-                class="task-picker__index"
-                aria-hidden="true"
-              >—</span>
-              <span v-else class="task-picker__check" aria-hidden="true" />
+              <span v-if="numbered" class="task-picker__index" aria-hidden="true">—</span>
               <span class="task-picker__copy">
                 <span class="task-picker__title">{{ emptyLabel }}</span>
               </span>
@@ -70,18 +65,16 @@
                 :class="{
                   selected: modelValue.includes(task.id),
                   elsewhere: task.elsewhere,
+                  'has-index': numbered,
                 }"
                 role="option"
                 :aria-selected="modelValue.includes(task.id)"
                 :disabled="task.elsewhere"
                 @click="toggleTask(task.id)"
               >
-                <span
-                  v-if="numbered"
-                  class="task-picker__index"
-                  aria-hidden="true"
-                >{{ optionIndex(task.id) }}</span>
-                <span v-else class="task-picker__check" aria-hidden="true" />
+                <span v-if="numbered" class="task-picker__index" aria-hidden="true">
+                  {{ optionIndex(task.id) }}
+                </span>
                 <span class="task-picker__copy">
                   <span class="task-picker__title">{{ task.title }}</span>
                   <span v-if="task.meta" class="task-picker__hint">{{ task.meta }}</span>
@@ -327,12 +320,12 @@ function updateMenuPosition() {
   const gap = Number.parseFloat(rootStyles.getPropertyValue('--space-2')) || 8
   const gutter = Number.parseFloat(rootStyles.getPropertyValue('--space-3')) || 12
   const maxMenu = Number.parseFloat(rootStyles.getPropertyValue('--space-16')) * 5 || 320
-  const minMenu = Number.parseFloat(rootStyles.getPropertyValue('--space-16')) * 2.5 || 160
 
   const modalBody = root.closest('.app-modal-body') as HTMLElement | null
   const modal = (modalBody ||
     root.closest('.app-modal') ||
     root.closest('[role="dialog"]')) as HTMLElement | null
+  const modalOverlay = root.closest('.app-modal-overlay') as HTMLElement | null
 
   let width = rect.width
   let left = rect.left
@@ -355,11 +348,18 @@ function updateMenuPosition() {
     Math.max(gutter, window.innerWidth - width - gutter)
   )
 
-  const availableBelow = window.innerHeight - rect.bottom - gap
-  const availableAbove = rect.top - gap
+  const bounds = modalBody?.getBoundingClientRect()
+  const topBound = Math.max(0, bounds?.top ?? 0)
+  const bottomBound = Math.min(window.innerHeight, bounds?.bottom ?? window.innerHeight)
+  const availableBelow = Math.max(0, bottomBound - rect.bottom - gap)
+  const availableAbove = Math.max(0, rect.top - topBound - gap)
   const openUp = availableAbove > availableBelow
   const space = openUp ? availableAbove : availableBelow
-  const menuHeight = Math.min(maxMenu, Math.max(minMenu, space))
+  const menuHeight = Math.min(maxMenu, space)
+  const modalLayer = Number.parseInt(
+    modalOverlay ? getComputedStyle(modalOverlay).zIndex : '',
+    10
+  )
 
   menuPlacement.value = openUp ? 'top' : 'bottom'
   menuStyle.value = {
@@ -368,7 +368,9 @@ function updateMenuPosition() {
     width: `${width}px`,
     height: `${menuHeight}px`,
     maxHeight: `${menuHeight}px`,
-    zIndex: 'calc(var(--z-modal) + 40)',
+    zIndex: modalOverlay
+      ? String((Number.isFinite(modalLayer) ? modalLayer : 5000) + 1)
+      : 'calc(var(--z-modal) - 1)',
   }
 }
 
@@ -414,14 +416,16 @@ onBeforeUnmount(() => {
   gap: var(--space-3);
   width: 100%;
   @include form-control;
-  height: var(--control-height-md);
-  padding-inline: var(--space-4) var(--space-3);
+  font: inherit;
+  height: var(--control-height-lg);
+  min-height: var(--control-height-lg);
+  padding-inline: var(--space-5);
+  font-size: var(--text-lg);
   border: var(--ui-border);
   border-radius: var(--radius-md);
   background: var(--color-surface-1);
   box-shadow: var(--shadow-xs);
   color: var(--color-text-primary);
-  font: inherit;
   text-align: start;
   cursor: pointer;
 
@@ -499,9 +503,7 @@ onBeforeUnmount(() => {
   color: var(--color-text-muted);
   font-size: var(--text-xs);
   font-weight: var(--weight-medium);
-  letter-spacing: 0.04em;
   text-overflow: ellipsis;
-  text-transform: uppercase;
   white-space: nowrap;
 }
 
@@ -514,7 +516,7 @@ onBeforeUnmount(() => {
 .task-picker__option {
   @include nest-item;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-2);
   width: 100%;
@@ -543,19 +545,8 @@ onBeforeUnmount(() => {
   }
 }
 
-.task-picker__check {
-  width: var(--control-glyph);
-  height: var(--control-glyph);
-  flex: 0 0 var(--control-glyph);
-  border: var(--ui-border);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface-1);
-
-  .selected & {
-    border-color: var(--color-accent);
-    background: var(--color-accent);
-    box-shadow: inset 0 0 0 2px var(--color-surface-1);
-  }
+.task-picker__option.has-index {
+  grid-template-columns: auto minmax(0, 1fr) auto;
 }
 
 .task-picker__index {
@@ -633,6 +624,12 @@ onBeforeUnmount(() => {
   &:hover,
   &:focus-visible {
     background: color-mix(in srgb, var(--color-accent) 8%, transparent);
+  }
+}
+
+@media (pointer: coarse), (max-width: 767px) {
+  .task-picker__option {
+    min-height: var(--touch-target);
   }
 }
 </style>

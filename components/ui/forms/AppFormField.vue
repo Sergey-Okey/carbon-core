@@ -1,6 +1,6 @@
 <template>
   <div class="app-form-field" :data-invalid="error ? '' : undefined">
-    <label v-if="label" class="field-label" :for="forId">
+    <label v-if="label" class="field-label" :class="{ 'is-hidden': hideLabel }" :for="forId">
       {{ label }}
       <span v-if="required" class="field-required" aria-hidden="true">*</span>
     </label>
@@ -25,6 +25,7 @@ defineProps<{
   hint?: string
   error?: string
   required?: boolean
+  hideLabel?: boolean
 }>()
 </script>
 
@@ -42,6 +43,18 @@ defineProps<{
   font-size: var(--text-md);
   font-weight: var(--weight-medium);
   line-height: var(--leading-tight);
+
+  &.is-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+  }
 }
 
 .field-required {
@@ -58,7 +71,11 @@ defineProps<{
   color: var(--color-text-muted);
 
   &.is-error {
+    // gap колонки --space-3 держим для label/hint,
+    // ошибку прижимаем к полю до --space-1
+    margin-top: calc(var(--space-1) - var(--space-3));
     color: var(--color-error);
+    font-size: var(--text-sm);
   }
 }
 

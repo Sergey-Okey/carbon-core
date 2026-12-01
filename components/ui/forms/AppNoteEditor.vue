@@ -439,14 +439,13 @@ defineExpose({ flush })
 
 <style scoped lang="scss">
 .note-editor {
-  @include nest-shell(var(--radius-lg), var(--space-1));
+  @include nest-shell(var(--radius-md), var(--space-1));
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 168px;
   max-height: 420px;
   overflow: hidden;
-  resize: vertical;
   gap: var(--space-1);
   border: var(--ui-border);
   background: var(--color-surface-1);
@@ -518,7 +517,7 @@ defineExpose({ flush })
   padding: var(--space-3);
   color: var(--color-text-primary);
   font: inherit;
-  font-size: var(--text-md);
+  font-size: var(--text-lg);
   line-height: var(--body-leading);
   outline: none;
 
@@ -547,7 +546,7 @@ defineExpose({ flush })
   }
 
   :deep(li) {
-    margin: 0 0 2px;
+    margin-bottom: var(--space-1);
   }
 
   :deep(ul[data-note='check']) {

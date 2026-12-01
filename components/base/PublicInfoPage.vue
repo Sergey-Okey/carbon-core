@@ -50,7 +50,7 @@ nav {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-4);
-  max-width: 860px;
+  max-width: 820px;
   margin-inline: auto;
   padding-block-end: var(--space-6);
   border-bottom: var(--ui-border);
@@ -115,6 +115,7 @@ article {
   :deep(ul) {
     display: grid;
     gap: var(--space-2);
+    margin-block: var(--space-2) var(--space-4);
     padding-inline-start: var(--space-5);
   }
 
@@ -123,6 +124,7 @@ article {
   }
 
   :deep(.document-note) {
+    margin-block-end: var(--space-6);
     padding: var(--space-3) var(--space-4);
     border: var(--ui-border);
     border-radius: var(--border-radius-sm);
@@ -133,6 +135,7 @@ article {
   :deep(.document-actions) {
     display: flex;
     flex-wrap: wrap;
+    align-items: center;
     gap: var(--space-2);
     margin-block-start: var(--space-4);
   }
@@ -141,11 +144,23 @@ article {
     min-block-size: var(--touch-target);
     display: inline-flex;
     align-items: center;
-    padding-inline: var(--space-4);
+    padding: var(--space-2) var(--space-4);
     border: var(--ui-border);
     border-radius: var(--border-radius-sm);
     background: color-mix(in srgb, var(--surface) 72%, transparent);
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
     text-decoration: none;
+    transition:
+      color var(--transition-standard),
+      background var(--transition-standard),
+      border-color var(--transition-standard);
+
+    &:hover:not(.primary) {
+      color: var(--color-text-primary);
+      background: color-mix(in srgb, var(--color-accent) 8%, transparent);
+    }
   }
 
   :deep(.document-actions a.primary) {
@@ -174,6 +189,9 @@ h1 {
   font-weight: var(--weight-semibold);
   letter-spacing: var(--heading-display-tracking);
   line-height: var(--heading-display-leading);
+  overflow-wrap: break-word;
+  hyphens: manual;
+  -webkit-hyphens: manual;
 }
 
 .lead {
@@ -185,12 +203,17 @@ h1 {
 footer {
   display: flex;
   justify-content: space-between;
+  align-items: baseline;
   gap: var(--space-4);
-  max-width: 860px;
+  max-width: 820px;
   margin-inline: auto;
+  margin-block-start: var(--space-8);
   padding-block: var(--space-6);
   border-top: var(--ui-border);
-  @include meta-text;
+  color: var(--color-text-secondary);
+  font-size: var(--body-size);
+  font-weight: var(--weight-normal);
+  line-height: var(--body-leading);
 
   a {
     @include inline-link;
@@ -216,6 +239,25 @@ footer {
 
   article {
     padding-block: var(--space-8) var(--space-14);
+
+    :deep(.document-note) {
+      margin-block-end: var(--space-4);
+    }
+
+    :deep(ul) {
+      padding-inline-start: var(--space-4);
+    }
+
+    :deep(.document-actions) {
+      display: grid;
+      gap: var(--space-2);
+      margin-block-start: var(--space-6);
+    }
+
+    :deep(.document-actions a) {
+      justify-content: center;
+      text-align: center;
+    }
   }
 
   footer {

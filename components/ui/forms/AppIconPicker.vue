@@ -6,8 +6,8 @@
         <component :is="boardIconComponent(icon)" :size="20" :weight="boardIconWeight(modelValue === icon)" />
       </button>
     </div>
-    <button type="button" class="icons-toggle" :aria-expanded="open" aria-haspopup="dialog" @click="togglePanel"
-      @keydown.esc="handleRootEsc">
+    <button ref="toggleEl" type="button" class="icons-toggle" :aria-expanded="open" aria-haspopup="dialog"
+      @click="togglePanel" @keydown.esc="handleRootEsc">
       Ещё {{ hiddenCount }}
       <ChevronDown :size="15" :class="{ rotated: open }" />
     </button>
@@ -53,6 +53,7 @@ const emit = defineEmits<{
 const rootEl = ref<HTMLElement | null>(null)
 const panelEl = ref<HTMLElement | null>(null)
 const tabsEl = ref<HTMLElement | null>(null)
+const toggleEl = ref<HTMLElement | null>(null)
 const open = ref(false)
 const previewLimit = 8
 const activeGroupId = ref(groupIdForIcon(props.modelValue))
@@ -97,47 +98,13 @@ watch(open, (isOpen) => {
   })
 })
 
-function groupIdForIcon(icon: string) {
-  return BOARD_ICON_GROUPS.find((group) => group.icons.some((groupIcon) => groupIcon === icon))?.id ?? BOARD_ICON_GROUPS[0].id
-}
-
-function togglePanel() {
-  open.value = !open.value
-}
-
-function close() {
-  open.value = false
-}
-
-function handleRootEsc(event: KeyboardEvent) {
-  if (!open.value) return
-  event.preventDefault()
-  event.stopPropagation()
-  close()
-}
-
-function selectIcon(icon: string) {
-  emit('update:modelValue', icon)
-  open.value = false
-}
-
-function onTabsWheel(event: WheelEvent) {
-  const el = tabsEl.value
-  if (!el) return
-  if (el.scrollWidth <= el.clientWidth + 1) return
-  if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return
-  el.scrollLeft += event.deltaY
-  event.preventDefault()
-  event.stopPropagation()
-}
+const MOBILE_MEDIA = '(pointer: coarse), (max-width: 767px)'
 
 function updatePopoverPosition() {
   if (!rootEl.value || !open.value) return
 
   const viewportPadding = 12
-  const isMobilePopover = window.matchMedia('(pointer: coarse), (max-width: 767px)').matches
-
-  if (isMobilePopover) {
+  if (window.matchMedia(MOBILE_MEDIA).matches) {
     popoverStyle.value = {
       top: 'auto',
       left: `${viewportPadding}px`,
@@ -149,6 +116,8 @@ function updatePopoverPosition() {
     return
   }
 
+  // Привязка к триггеру: под ним, с флипом вверх без места
+  // и горизонтальным clamp в вьюпорт (не даём панели улетать в угол).
   const rect = rootEl.value.getBoundingClientRect()
   const gap = 8
   const width = Math.min(392, window.innerWidth - viewportPadding * 2)
@@ -156,7 +125,11 @@ function updatePopoverPosition() {
   const availableBelow = window.innerHeight - rect.bottom - viewportPadding
   const availableAbove = rect.top - viewportPadding
   const openUp = availableBelow < expectedHeight && availableAbove > availableBelow
-  const maxHeight = Math.max(240, Math.min(expectedHeight, openUp ? availableAbove - gap : availableBelow - gap))
+  const maxHeight = Math.max(
+    240,
+    Math.min(expectedHeight, openUp ? availableAbove - gap : availableBelow - gap)
+  )
+
   let left = rect.left
   left = Math.min(left, window.innerWidth - width - viewportPadding)
   left = Math.max(viewportPadding, left)
@@ -171,16 +144,60 @@ function updatePopoverPosition() {
   }
 }
 
+function groupIdForIcon(icon: string) {
+  return BOARD_ICON_GROUPS.find((group) => group.icons.some((groupIcon) => groupIcon === icon))?.id ?? BOARD_ICON_GROUPS[0].id
+}
+
+function togglePanel() {
+  if (open.value) close()
+  else openPanel()
+}
+
+function handleRootEsc(event: KeyboardEvent) {
+  if (!open.value) return
+  event.preventDefault()
+  event.stopPropagation()
+  close()
+}
+
+function openPanel() {
+  open.value = true
+  nextTick(() => {
+    updatePopoverPosition()
+    requestAnimationFrame(updatePopoverPosition)
+  })
+}
+
+function close() {
+  open.value = false
+  toggleEl.value?.focus()
+}
+
+function selectIcon(icon: string) {
+  emit('update:modelValue', icon)
+  close()
+}
+
+function onTabsWheel(event: WheelEvent) {
+  const el = tabsEl.value
+  if (!el) return
+  if (el.scrollWidth <= el.clientWidth + 1) return
+  if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return
+  el.scrollLeft += event.deltaY
+  event.preventDefault()
+  event.stopPropagation()
+}
+
 function handleClickOutside(event: MouseEvent) {
   const target = event.target as Node
   if (rootEl.value?.contains(target) || panelEl.value?.contains(target)) return
-  open.value = false
+  close()
 }
 
 function handleKeydown(event: KeyboardEvent) {
   if (event.key !== 'Escape' || !open.value) return
   event.stopPropagation()
-  open.value = false
+  close()
 }
 
 onMounted(() => {
@@ -234,8 +251,8 @@ onUnmounted(() => {
   border: var(--ui-border);
   background: var(--color-surface-1);
   @include hide-scrollbar;
-  mask-image: linear-gradient(90deg, #000 0%, #000 calc(100% - 28px), transparent 100%);
-  -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 calc(100% - 28px), transparent 100%);
+  mask-image: linear-gradient(90deg, black 0%, black calc(100% - 28px), transparent 100%);
+  -webkit-mask-image: linear-gradient(90deg, black 0%, black calc(100% - 28px), transparent 100%);
 
   &:hover,
   &:focus-within {

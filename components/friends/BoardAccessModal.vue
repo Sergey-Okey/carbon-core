@@ -18,7 +18,9 @@
 
       <div class="board-access__block">
         <h4>Участники</h4>
-        <div v-if="loading" class="board-access__hint">Загрузка</div>
+        <div v-if="loading" class="board-access__hint" role="status">
+          <AppSpinner size="sm" />
+        </div>
         <div v-else-if="!members.length" class="board-access__hint">Пока никого нет</div>
         <div v-else class="board-access__people">
           <div v-for="member in members" :key="member.userId" class="board-access__person">
@@ -253,10 +255,8 @@ onMounted(() => {
   h4 {
     margin: 0;
     color: var(--color-text-muted);
-    font-size: var(--text-xs);
+    font-size: var(--caption-size);
     font-weight: var(--weight-medium);
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
   }
 }
 

@@ -180,6 +180,38 @@ test('navbar waits for launch gate', async () => {
   assert.match(index, /LazyBranchFlow|LazyAnalyticsPanel|LazySettingsPanel/)
 })
 
+test('habit picker options stay selectable without checkbox decorations', async () => {
+  const picker = await read('components/branch/BoardTaskPicker.vue')
+
+  assert.doesNotMatch(picker, /task-picker__check/)
+  assert.match(picker, /@click="toggleTask\(task\.id\)"/)
+  assert.match(picker, /:aria-selected="modelValue\.includes\(task\.id\)"/)
+  assert.match(picker, /&\.selected\s*\{\s*background:/)
+})
+
+test('teleported dropdowns stay under dialogs unless opened inside one', async () => {
+  for (const path of [
+    'components/branch/BoardTaskPicker.vue',
+    'components/ui/forms/AppSelect.vue',
+  ]) {
+    const source = await read(path)
+    assert.match(source, /closest\('\.app-modal-overlay'\)/, `${path} should detect modal context`)
+    assert.match(source, /closest\('\.app-modal-body'\)/, `${path} should respect modal bounds`)
+    assert.match(source, /calc\(var\(--z-modal\) - 1\)/, `${path} should stay behind unrelated modals`)
+  }
+
+  const friendsPanel = await read('components/friends/FriendsPanel.vue')
+  assert.match(friendsPanel, /zIndex: 'calc\(var\(--z-modal\) - 1\)'/)
+})
+
+test('dashboard omits the stats strip and keeps its scroll gutter stable', async () => {
+  const index = await read('pages/index.vue')
+  const layout = await read('layouts/default.vue')
+
+  assert.doesNotMatch(index, /StatsOverview|dashboard-section stats/)
+  assert.match(layout, /scrollbar-gutter:\s*stable/)
+})
+
 test('select size modifiers do not inherit AppModal size-sm', async () => {
   const select = await read('components/ui/forms/AppSelect.vue')
   const search = await read('components/ui/forms/AppSearch.vue')
@@ -849,7 +881,9 @@ test('тулбар редактора заметки держит зону ка�
 
   const surfaceBlock = editor.match(/\.note-editor__surface \{([\s\S]*?)\n\}/)?.[1] ?? ''
   assert.ok(surfaceBlock.length > 0, 'стили поверхности заметки потеряны')
-  assert.match(surfaceBlock, /font-size: var\(--text-md\);/, 'текст заметки снова мельче 16 px — iOS зуммирует поле при фокусе')
+  // Допустимы оба крупных кегля: 16px — порог анти-зума iOS, 18px — общий размер
+  // полей крупной формы. Мельче 16px по-прежнему запрещено.
+  assert.match(surfaceBlock, /font-size: var\(--text-(?:md|lg)\);/, 'текст заметки снова мельче 16 px — iOS зуммирует поле при фокусе')
 })
 
 test('поиск в пикере задач окна узла крупный, без компактной формы', async () => {

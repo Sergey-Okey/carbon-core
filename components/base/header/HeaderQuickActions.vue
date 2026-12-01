@@ -9,6 +9,7 @@
       aria-label="Открыть подписку"
       @click="emit('demo')"
     >
+      <span class="demo-dot" aria-hidden="true" />
       Демо
     </button>
 
@@ -47,12 +48,13 @@ const emit = defineEmits<{
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: var(--space-1);
   min-height: var(--space-9);
   padding-inline: var(--space-2);
-  border: 1px solid color-mix(in srgb, var(--color-error) 45%, transparent);
+  border: var(--ui-border);
   border-radius: var(--radius-full);
-  background: color-mix(in srgb, var(--color-error) 16%, transparent);
-  color: var(--color-error);
+  background: var(--color-surface-2);
+  color: var(--color-text-primary);
   font-size: var(--text-xs);
   font-weight: var(--weight-bold);
   letter-spacing: 0.01em;
@@ -64,12 +66,12 @@ const emit = defineEmits<{
 
   @media (hover: hover) and (pointer: fine) {
     &:hover {
-      background: color-mix(in srgb, var(--color-error) 24%, transparent);
+      background: var(--color-surface-3);
     }
   }
 
   &:focus-visible {
-    outline: 2px solid color-mix(in srgb, var(--color-error) 45%, transparent);
+    outline: 2px solid var(--color-accent);
     outline-offset: 2px;
   }
 
@@ -77,6 +79,14 @@ const emit = defineEmits<{
     min-height: var(--space-8);
     padding-inline: var(--space-2);
   }
+}
+
+.demo-dot {
+  flex: 0 0 auto;
+  inline-size: var(--space-2);
+  block-size: var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--color-error);
 }
 
 .header-quick-actions :deep(.notification-trigger),

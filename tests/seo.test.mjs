@@ -23,7 +23,7 @@ const INDEXABLE_PAGES = {
   'pages/privacy.vue': {
     path: '/privacy',
     title: 'Политика конфиденциальности',
-    description: 'Обработка, хранение, экспорт и удаление данных в Core of Life.',
+    description: 'Обработка, хранение, экспорт и удаление данных в Core of Life по 152-ФЗ.',
   },
   'pages/terms.vue': {
     path: '/terms',
@@ -321,6 +321,7 @@ test('every top-level page declares useSeoMeta and errordocs stay noindex', asyn
       'pages/onboarding.vue',
       'pages/privacy.vue',
       'pages/profile.vue',
+      'pages/promo-motion.vue',
       'pages/register.vue',
       'pages/roadmap.vue',
       'pages/support.vue',

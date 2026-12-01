@@ -28,11 +28,12 @@ export default defineEventHandler(async (event) => {
   const phone = typeof body?.phone === 'string' ? normalizePhone(body.phone) : ''
   const acceptedTerms = body?.acceptedTerms === true
   const termsVersion = body?.termsVersion === '2026-06-07' ? body.termsVersion : ''
+  const invalidPhone = phone ? validatePhone(phone) : ''
 
   if (
     validateName(name) ||
     validateEmail(email) ||
-    validatePhone(phone) ||
+    invalidPhone ||
     validatePassword(password)
   ) {
     throw createError({ statusCode: 400, statusMessage: 'Invalid registration data' })

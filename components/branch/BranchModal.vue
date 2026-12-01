@@ -12,6 +12,7 @@
         label="Название"
         for-id="branch-name"
         :required="true"
+        hide-label
         :error="nameTouched && !canSubmit ? 'Укажите название ветки' : undefined"
       >
         <AppInput
@@ -25,7 +26,7 @@
         />
       </AppFormField>
 
-      <AppFormField label="Описание" for-id="branch-description">
+      <AppFormField label="Описание" for-id="branch-description" hide-label>
         <AppNoteEditor
           id="branch-description"
           ref="noteEditorRef"
@@ -36,12 +37,12 @@
       </AppFormField>
 
       <div class="visual-row">
-        <AppFormField label="Иконка">
+        <AppFormField label="Иконка" hide-label>
           <AppIconPicker v-model="form.icon" />
         </AppFormField>
 
-        <AppFormField label="Цвет маркера">
-          <AppCustomColorPicker v-model="form.markerColor" label="Выбрать цвет" />
+        <AppFormField label="Цвет маркера" hide-label>
+          <AppCustomColorPicker v-model="form.markerColor" label="Выбрать цвет" size="lg" />
         </AppFormField>
       </div>
     </div>
@@ -180,7 +181,7 @@ function handleSubmit() {
   min-width: 0;
 }
 
-@media (max-width: 640px) {
+@include mobile {
   .board-form {
     gap: var(--space-3);
   }

@@ -60,7 +60,7 @@ const html = computed(() => (noteIsEmpty(props.source) ? '' : noteToHtml(props.s
   }
 
   :deep(li) {
-    margin: 0 0 2px;
+    margin-bottom: var(--space-1);
   }
 
   :deep(ul[data-note='check']) {

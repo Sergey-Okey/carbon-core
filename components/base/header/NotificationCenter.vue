@@ -22,7 +22,7 @@
           type="button"
           class="sheet-backdrop"
           aria-label="Закрыть уведомления"
-          @click="closePanel"
+          @click="closeAndRestoreFocus"
         />
       </Transition>
 
@@ -32,10 +32,9 @@
           ref="panel"
           class="notification-panel"
           role="dialog"
-          aria-modal="true"
           aria-labelledby="notification-panel-title"
           @click.stop
-          @keydown.esc.prevent="closePanel"
+          @keydown.esc.prevent="closeAndRestoreFocus"
         >
           <div class="sheet-handle" aria-hidden="true" />
 
@@ -64,27 +63,26 @@
               class="history-item"
               :class="[item.type, { unread: item.read === false }]"
               role="listitem"
-              tabindex="0"
-              @click="openDetail(item)"
-              @keydown.enter.prevent="openDetail(item)"
-              @keydown.space.prevent="openDetail(item)"
             >
               <span class="indicator" aria-hidden="true" />
               <div class="history-copy">
-                <div class="history-meta">
-                  <span class="type-label">{{ typeLabel(item.type) }}</span>
-                  <span class="meta-dot" aria-hidden="true">·</span>
-                  <span class="category-label">{{ categoryLabel(item.category) }}</span>
-                </div>
-                <p class="history-title">{{ item.title || preview(item.message) }}</p>
-                <p v-if="item.title" class="history-message">{{ preview(item.message) }}</p>
-                <time class="history-time" :datetime="item.createdAt">
-                  {{ formatRelativeRu(item.createdAt) }}
-                </time>
+                <button
+                  type="button"
+                  class="history-open"
+                  @click="openDetail(item)"
+                >
+                  <span class="history-meta">
+                    <span class="category-label">{{ categoryLabel(item.category) }}</span>
+                  </span>
+                  <span class="history-title">{{ item.title || preview(item.message) }}</span>
+                  <span v-if="item.title" class="history-message">{{ preview(item.message) }}</span>
+                  <time class="history-time" :datetime="item.createdAt">
+                    {{ formatRelativeRu(item.createdAt) }}
+                  </time>
+                </button>
                 <div
                   v-if="item.actionKind === 'accept-friend' || item.actionKind === 'open-board'"
                   class="history-actions"
-                  @click.stop
                 >
                   <template v-if="item.actionKind === 'accept-friend'">
                     <AppButton
@@ -142,7 +140,7 @@
     <AppModal
       v-if="selected"
       :title="selected.title || typeLabel(selected.type)"
-      :kicker="`${typeLabel(selected.type)} · ${categoryLabel(selected.category)}`"
+      :kicker="categoryLabel(selected.category)"
       size="sm"
       @close="selected = null"
     >
@@ -340,6 +338,13 @@ function closePanel() {
   isOpen.value = false
 }
 
+function closeAndRestoreFocus() {
+  closePanel()
+  nextTick(() => {
+    root.value?.querySelector<HTMLElement>('.notification-trigger')?.focus()
+  })
+}
+
 function preview(message: string) {
   return message.split('\n').find((line) => line.trim()) || message
 }
@@ -412,7 +417,7 @@ function handleDocumentClick(event: MouseEvent) {
 }
 
 function handleKeydown(event: KeyboardEvent) {
-  if (event.key === 'Escape' && isOpen.value) closePanel()
+  if (event.key === 'Escape' && isOpen.value) closeAndRestoreFocus()
 }
 
 watch(isOpen, (open) => {
@@ -497,13 +502,13 @@ onBeforeUnmount(() => {
 .notification-panel {
   @include glass;
   position: fixed;
-  inset-block-start: calc(72px + env(safe-area-inset-top, 0px));
+  inset-block-start: calc(var(--overlay-offset-top) + env(safe-area-inset-top, 0px));
   inset-inline-end: max(var(--space-3), env(safe-area-inset-right, 0px));
   z-index: var(--z-dropdown);
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   inline-size: min(360px, calc(100dvw - var(--space-6) - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)));
-  max-block-size: min(520px, calc(100dvh - 88px - env(safe-area-inset-bottom, 0px)));
+  max-block-size: min(520px, calc(100dvh - var(--overlay-offset-block) - env(safe-area-inset-bottom, 0px)));
   overflow: hidden;
   border: var(--ui-border);
   border-radius: var(--radius-lg);
@@ -546,7 +551,6 @@ onBeforeUnmount(() => {
   gap: var(--space-2);
   padding: var(--space-3);
   border-bottom: var(--ui-border);
-  cursor: pointer;
 
   &:last-child {
     border-bottom: none;
@@ -555,10 +559,24 @@ onBeforeUnmount(() => {
   &.unread {
     background: color-mix(in srgb, var(--color-accent) 6%, transparent);
   }
+}
+
+.history-open {
+  display: grid;
+  gap: var(--space-1);
+  inline-size: 100%;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
 
   &:focus-visible {
-    outline: none;
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-accent) 28%, transparent);
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
   }
 }
 
@@ -600,15 +618,6 @@ onBeforeUnmount(() => {
   color: var(--color-text-secondary);
   font-size: var(--text-xs);
   line-height: var(--leading-tight);
-}
-
-.type-label {
-  font-weight: var(--weight-semibold);
-  color: var(--color-text-secondary);
-}
-
-.meta-dot {
-  opacity: 0.55;
 }
 
 .history-title {
@@ -723,7 +732,7 @@ onBeforeUnmount(() => {
     padding-block-start: env(safe-area-inset-top, 0px);
     padding-block-end: var(--space-2);
     border: var(--ui-border);
-    border-radius: 0 0 var(--radius-agent) var(--radius-agent);
+    border-radius: 0 0 var(--radius-lg) var(--radius-lg);
     background: transparent;
     -webkit-backdrop-filter: var(--glass-strong-filter);
     backdrop-filter: var(--glass-strong-filter);

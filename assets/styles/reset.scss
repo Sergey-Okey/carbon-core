@@ -46,6 +46,16 @@ a {
   text-decoration: none;
 }
 
+/* Системную обводку гасим только для мыши; клавиатура всегда видит контур. */
+:focus:not(:focus-visible) {
+  outline: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
 button {
   background: none;
   border: none;
@@ -65,14 +75,8 @@ input,
 select,
 textarea {
   font: inherit;
-  outline: none;
   -webkit-appearance: none;
   appearance: none;
-
-  &:focus,
-  &:focus-visible {
-    outline: none;
-  }
 }
 
 @media (max-width: 767px) {

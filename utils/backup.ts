@@ -1,4 +1,5 @@
 import type { Edge } from '@vue-flow/core'
+import { useAuthStore } from '~/stores/auth.store'
 import { persistentUIState } from '~/stores/ui.store'
 import {
   ACCESS_DATA_KEYS,
@@ -94,19 +95,42 @@ function asRecord(value: unknown): Record<string, unknown> | null {
 
 export const FOCUS_SYNC_KEY = 'carbon-focus'
 
-export function readFocusSyncState(): Record<string, unknown> | null {
-  if (!import.meta.client) return null
-  return asRecord(safeParse(localStorage.getItem(FOCUS_SYNC_KEY), null))
+function getFocusStorageKey(userId?: string): string | null {
+  if (userId !== undefined) {
+    if (!userId) return null
+    localStorage.removeItem(FOCUS_SYNC_KEY)
+    return `${FOCUS_SYNC_KEY}:${encodeURIComponent(userId)}`
+  }
+
+  const authStore = useAuthStore()
+  const currentUserId = authStore.currentUser?.id
+  if (currentUserId) {
+    localStorage.removeItem(FOCUS_SYNC_KEY)
+    return `${FOCUS_SYNC_KEY}:${encodeURIComponent(currentUserId)}`
+  }
+  if (authStore.isAuthenticated) {
+    localStorage.removeItem(FOCUS_SYNC_KEY)
+    return null
+  }
+  return FOCUS_SYNC_KEY
 }
 
-export function writeFocusSyncState(value: unknown) {
+export function readFocusSyncState(): Record<string, unknown> | null {
+  if (!import.meta.client) return null
+  const key = getFocusStorageKey()
+  return key ? asRecord(safeParse(localStorage.getItem(key), null)) : null
+}
+
+export function writeFocusSyncState(value: unknown, userId?: string) {
   if (!import.meta.client) return
+  const key = getFocusStorageKey(userId)
+  if (!key) return
   const record = asRecord(value)
   if (!record) {
-    localStorage.removeItem(FOCUS_SYNC_KEY)
+    localStorage.removeItem(key)
     return
   }
-  localStorage.setItem(FOCUS_SYNC_KEY, JSON.stringify(record))
+  localStorage.setItem(key, JSON.stringify(record))
 }
 
 function isBackupPayload(value: unknown): value is BackupPayload {
@@ -218,8 +242,12 @@ export function readAutoBackup(): BackupPayload | null {
 }
 
 
-export function hydrateStoresFromWorkspace(workspace: WorkspaceSnapshot | null | undefined) {
-  if (!import.meta.client || !workspace) return
+export function hydrateStoresFromWorkspace(
+  workspace: WorkspaceSnapshot | null | undefined,
+  expectedUserId?: string
+) {
+  if (!import.meta.client || !workspace) return false
+  if (expectedUserId && useAuthStore().currentUser?.id !== expectedUserId) return false
 
   if (workspace.tasks) {
     const tasks = workspace.tasks
@@ -274,9 +302,10 @@ export function hydrateStoresFromWorkspace(workspace: WorkspaceSnapshot | null |
     settingsStore.applyRuntimeSettings()
   }
 
-  if (workspace.focus) writeFocusSyncState(workspace.focus)
+  if (workspace.focus) writeFocusSyncState(workspace.focus, expectedUserId)
 
   persistWorkspaceStores()
+  return true
 }
 
 

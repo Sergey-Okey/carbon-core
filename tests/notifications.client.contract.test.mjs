@@ -166,7 +166,7 @@ test('the panel renders a loading state without touching the mobile geometry', a
   assert.match(panel, /<AppSpinner shape="circle" label="Загрузка уведомлений" \/>/)
   assert.match(panel, /v-else-if="totalCount"/)
   assert.match(panel, /<EmptyState\r?\n {12}v-else/)
-  assert.match(panel, /border-radius: 0 0 var\(--radius-agent\) var\(--radius-agent\);/)
+  assert.match(panel, /border-radius: 0 0 var\(--radius-lg\) var\(--radius-lg\);/)
 })
 
 test('the push channel is fired only from the settings toggle click', async () => {
@@ -445,7 +445,9 @@ test('the toast stack sits at the bottom on desktop and becomes a full-width top
 
   const plateMobile = toast.match(/\.toast \{[\s\S]*?@include mobile \{([\s\S]*?)\n {2}\}/)
   assert.ok(plateMobile, 'мобильный блок плашки не найден')
-  assert.match(plateMobile[1], /align-self: stretch/)
+  const plateBase = plateMobile[0].slice(0, plateMobile[0].indexOf('@include mobile'))
+  assert.match(plateBase, /align-self: stretch/, 'плашка тянется на всю ширину строки из базового правила')
+  assert.match(plateBase, /inline-size: 100%/, 'ширина плашки — 100% ширины строки контейнера')
   assert.match(plateMobile[1], /border-radius: var\(--radius-lg\)/, 'на мобиле строка-сообщение со скруглением панели, не пилюля')
   assert.doesNotMatch(plateMobile[1], /border-radius: var\(--radius-full\)/, 'пилюля --radius-full на мобиле убрана')
   assert.match(toast, /\.toast \{[\s\S]*?border-radius: var\(--radius-lg\)/, 'десктоп остаётся скруглённой панелью')
@@ -606,6 +608,7 @@ test('the message keeps four lines and the row keeps a single radius', async () 
 
   const plateMobile = toast.match(/\.toast \{[\s\S]*?@include mobile \{([\s\S]*?)\n {2}\}/)
   assert.ok(plateMobile, 'мобильный блок плашки не найден')
+  const plateBase = plateMobile[0].slice(0, plateMobile[0].indexOf('@include mobile'))
   assert.match(
     plateMobile[1],
     /border-radius: var\(--radius-lg\)/,
@@ -617,14 +620,19 @@ test('the message keeps four lines and the row keeps a single radius', async () 
     'пилюля --radius-full на мобиле убрана: тост действия читается как сообщение, а не как постер',
   )
   assert.match(
-    plateMobile[1],
+    plateBase,
     /padding: var\(--space-3\)/,
-    'паддинг строки — токен --space-3 со всех сторон, как на десктопе',
+    'паддинг строки — токен --space-3 со всех сторон: правило одно для десктопа и мобилы',
   )
   assert.match(
     plateMobile[1],
-    /&\.is-card \{[\s\S]*?padding: var\(--panel-padding\)[\s\S]*?border-radius: var\(--radius-lg\)/,
-    'две и больше строк — карточка: полный паддинг панели и большой радиус, растянутый стадион запрещён',
+    /&\.is-card \{[\s\S]*?padding: var\(--panel-padding\)/,
+    'две и больше строк — карточка: полный паддинг панели',
+  )
+  assert.match(
+    plateMobile[1],
+    /border-radius: var\(--radius-lg\)/,
+    'единый радиус --radius-lg в mobile-блоке покрывает и карточку — растянутый стадион запрещён',
   )
 
   assert.match(

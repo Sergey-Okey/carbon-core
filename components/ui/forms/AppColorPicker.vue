@@ -136,16 +136,16 @@ onBeforeUnmount(() => {
   filter: none;
 }
 
-@include mobile {
+@media (pointer: coarse), (max-width: 767px) {
   .color-picker {
     width: 100%;
     gap: var(--space-2);
   }
 
   .swatch {
-    width: var(--space-10);
-    height: var(--space-10);
-     border-radius: var(--radius-md);
+    width: var(--touch-target);
+    height: var(--touch-target);
+    border-radius: var(--radius-md);
   }
 }
 </style>

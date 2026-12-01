@@ -1,6 +1,7 @@
 <template>
   <div class="header-user-menu">
     <button
+      ref="triggerRef"
       class="profile-btn"
       type="button"
       aria-label="Открыть меню профиля"
@@ -31,9 +32,9 @@
           ref="panelRef"
           class="profile-panel"
           role="dialog"
-          aria-modal="true"
           aria-label="Меню профиля"
           @click.stop
+          @keydown.esc.prevent="closeAndRestoreFocus"
         >
           <div class="sheet-handle" aria-hidden="true" />
           <header class="panel-head">
@@ -70,6 +71,12 @@ const emit = defineEmits<{
 }>()
 
 const panelRef = ref<HTMLElement | null>(null)
+const triggerRef = ref<HTMLButtonElement | null>(null)
+
+function closeAndRestoreFocus() {
+  emit('toggle')
+  nextTick(() => triggerRef.value?.focus())
+}
 
 function isMobileViewport() {
   return import.meta.client && window.matchMedia('(max-width: 767px)').matches
@@ -166,7 +173,7 @@ defineExpose({ panelRef })
 .profile-panel {
   @include glass;
   position: fixed;
-  inset-block-start: calc(72px + env(safe-area-inset-top, 0px));
+  inset-block-start: calc(var(--overlay-offset-top) + env(safe-area-inset-top, 0px));
   inset-inline-end: max(var(--space-3), env(safe-area-inset-right, 0px));
   z-index: var(--z-dropdown);
   inline-size: min(220px, calc(100dvw - var(--space-6) - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)));

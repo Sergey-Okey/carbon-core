@@ -22,6 +22,14 @@ export default defineEventHandler(async (event) => {
 
   let backup: ServerBackupRecord | null = null
   const body = await readBody(event).catch(() => null)
+  const requestedUserId = typeof body?.userId === 'string' ? body.userId : undefined
+  const hasIncomingWorkspace = Boolean(body?.workspace || body?.tasks || body?.branches || body?.user)
+  if (
+    (requestedUserId !== undefined && requestedUserId !== session.id) ||
+    (hasIncomingWorkspace && requestedUserId !== session.id)
+  ) {
+    throw createError({ statusCode: 409, statusMessage: 'Session identity mismatch' })
+  }
 
   try {
     if (body?.workspace) {

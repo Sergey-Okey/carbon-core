@@ -27,6 +27,7 @@
             :key="action"
             type="button"
             class="timi-widget__action"
+            :aria-label="actionLabels[action]"
             @click="emit('action', { index, action })"
           >
             <component :is="actionMeta[action]" :size="14" aria-hidden="true" />
@@ -63,6 +64,12 @@ const actionMeta: Record<TimiWidgetActionKind, typeof Check> = {
   complete: Check,
   snooze: Clock,
   remove: Trash2,
+}
+
+const actionLabels: Record<TimiWidgetActionKind, string> = {
+  complete: 'Выполнить',
+  snooze: 'Отложить',
+  remove: 'Удалить',
 }
 
 function iconOf(item: { icon?: string }) {

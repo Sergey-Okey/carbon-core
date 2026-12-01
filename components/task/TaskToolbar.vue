@@ -92,7 +92,7 @@ const emit = defineEmits<{
 }>()
 
 const viewOptions = [
-  { label: 'Активные', shortLabel: 'Актив.', value: 'active' },
+  { label: 'Активные', shortLabel: 'Текущие', value: 'active' },
   { label: 'Все', value: 'all' },
   { label: 'Завершённые', shortLabel: 'Готово', value: 'completed' },
 ]
@@ -204,11 +204,9 @@ label,
   margin-bottom: var(--space-2);
   overflow: hidden;
   color: var(--color-text-muted);
-  font-size: var(--text-xs);
+  font-size: var(--caption-size);
   font-weight: var(--weight-medium);
-  letter-spacing: 0.05em;
   text-overflow: ellipsis;
-  text-transform: uppercase;
   white-space: nowrap;
 }
 
@@ -248,9 +246,26 @@ label,
   color: var(--color-text-muted);
   cursor: pointer;
 
+  &::after {
+    position: absolute;
+    inset: 0;
+    content: '';
+  }
+
   &:hover {
     color: var(--color-text-primary);
     background: color-mix(in srgb, var(--color-text-primary) 8%, transparent);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+
+  @media (pointer: coarse), (max-width: 767px) {
+    &::after {
+      inset: calc((var(--touch-target) - 100%) / -2);
+    }
   }
 }
 
@@ -279,7 +294,7 @@ label,
     min-width: 0;
 
     :deep(.app-segmented) {
-      --nest-pad: 2px;
+      --nest-pad: var(--space-1);
       min-height: var(--control-height-sm);
       padding: var(--nest-pad);
     }

@@ -146,6 +146,7 @@ const isBoardLayout = computed(
   background: transparent;
   overflow-x: hidden;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   padding-block-start: var(--panel-gap);
   padding-block-end: var(--app-main-pad-bottom);
   padding-inline: clamp(var(--space-3), 3vw, var(--space-6));

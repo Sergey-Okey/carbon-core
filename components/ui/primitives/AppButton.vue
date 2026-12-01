@@ -158,7 +158,7 @@ const isDisabled = computed(() => props.disabled || props.loading)
 
 .variant-primary {
   background: var(--color-accent);
-  color: var(--color-bg);
+  color: var(--color-accent-ink, var(--color-bg));
 
   @media (hover: hover) and (pointer: fine) {
     &:hover:not(:disabled):not([data-disabled]) {

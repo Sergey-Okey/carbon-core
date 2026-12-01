@@ -449,7 +449,7 @@ onBeforeUnmount(() => {
   }
 }
 
-@media (max-width: 520px) {
+@include narrow {
   .time-popover.sheet {
     left: var(--space-2) !important;
     right: var(--space-2) !important;

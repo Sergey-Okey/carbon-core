@@ -99,6 +99,7 @@ const RULES = {
   vitrazh: [5, 6],
   copywriter: [6, 9],
   revizor: [10, 11],
+  yurist: [8, 11],
 }
 
 const PLUGIN_ID = /^ {10}- id: ([\w-]+)$/
