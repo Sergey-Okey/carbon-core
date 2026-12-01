@@ -465,6 +465,12 @@ function handleSave(taskData: TaskFormData) {
       background var(--transition-standard),
       color var(--transition-standard);
 
+    &::after {
+      content: '';
+      position: absolute;
+      inset: -12px;
+    }
+
     &:hover {
       background: color-mix(in srgb, var(--color-accent) 8%, transparent);
       color: var(--color-text-primary);
@@ -472,9 +478,9 @@ function handleSave(taskData: TaskFormData) {
   }
 
   .add-btn {
-    width: var(--space-8);
-    height: var(--space-8);
-    min-height: var(--space-8);
+    width: var(--control-icon-size);
+    height: var(--control-icon-size);
+    min-height: var(--control-icon-size);
     border-radius: var(--radius-full);
     display: flex;
     align-items: center;
@@ -508,8 +514,7 @@ function handleSave(taskData: TaskFormData) {
   @media (pointer: coarse), (max-width: 767px) {
     .add-btn {
       width: var(--touch-target);
-      height: var(--touch-target);
-      min-height: var(--space-11);
+      min-height: var(--touch-target);
     }
   }
 
@@ -561,7 +566,7 @@ function handleSave(taskData: TaskFormData) {
   .tasks-ghost {
     place-items: center;
     padding: 0;
-    color: var(--ui-border-color);
+    color: var(--color-text-muted);
     line-height: 0;
     cursor: pointer;
     transition:
@@ -571,12 +576,13 @@ function handleSave(taskData: TaskFormData) {
     &:focus-visible {
       outline: 2px solid var(--color-accent);
       outline-offset: 2px;
+      color: var(--color-text-primary);
     }
 
     @media (hover: hover) and (pointer: fine) {
       &:hover {
         border-color: color-mix(in srgb, var(--color-accent) 40%, transparent);
-        color: var(--color-text-muted);
+        color: var(--color-text-primary);
       }
     }
   }
@@ -588,8 +594,8 @@ function handleSave(taskData: TaskFormData) {
   .task-list-enter-active,
   .task-list-leave-active {
     transition:
-      opacity 180ms var(--ease-standard),
-      transform 220ms var(--ease-emphasized);
+      opacity var(--duration-fast) var(--ease-standard),
+      transform var(--duration-normal) var(--ease-emphasized);
   }
 
   .task-list-enter-from {
@@ -654,9 +660,6 @@ function handleSave(taskData: TaskFormData) {
 
     .add-btn {
       align-self: center;
-      width: 36px;
-      height: 36px;
-      min-height: var(--space-9);
     }
   }
 
@@ -720,12 +723,6 @@ function handleSave(taskData: TaskFormData) {
       .collapse-toggle {
         min-height: var(--space-11);
       }
-
-      .add-btn {
-        width: var(--touch-target);
-        height: var(--touch-target);
-        min-height: var(--space-11);
-      }
     }
 
     &.task-list--habits .tasks,
@@ -775,7 +772,7 @@ function handleSave(taskData: TaskFormData) {
   text-align: left;
   white-space: normal;
   pointer-events: none;
-  z-index: 7000;
+  z-index: var(--z-tooltip);
   transform: translateY(-100%);
 
   &.is-bottom {

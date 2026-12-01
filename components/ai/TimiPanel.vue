@@ -5,6 +5,7 @@
     :class="{
       'is-menu-hidden': uiStore.mobileMenuHidden,
       'is-compact': isCompact,
+      'is-empty': !messages.length,
       'is-thinking': status === 'typing',
       'has-choices': hasChoices && panelMode === 'ask',
       'is-report': panelMode === 'report',
@@ -639,6 +640,32 @@ watch(activeChatId, () => {
       var(--card-rim-soft) 72%,
       var(--card-rim) 95%
     );
+  }
+
+  // Пустой чат: панель стоит над открытым небом, и сплошной акцент в первых
+  // стопах заливал края вместе с полем ввода. Отпускаем кромку мягче —
+  // поверх карточки остаётся стекло и читается тёмный ink поля.
+  &.is-empty::before {
+    background-image:
+      linear-gradient(
+        180deg,
+        color-mix(in srgb, var(--card-rim) 55%, transparent) 0%,
+        var(--card-rim-soft) 25%,
+        transparent 50%
+      ),
+      linear-gradient(
+        0deg,
+        color-mix(in srgb, var(--card-rim) 55%, transparent) 0%,
+        var(--card-rim-soft) 25%,
+        transparent 50%
+      ),
+      radial-gradient(
+        circle at 50% 50%,
+        transparent 0%,
+        transparent 28%,
+        var(--card-rim-soft) 62%,
+        color-mix(in srgb, var(--card-rim) 70%, transparent) 95%
+      );
   }
 }
 

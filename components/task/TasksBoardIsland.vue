@@ -209,7 +209,7 @@ onUnmounted(() => {
 <style scoped lang="scss">
 .tasks-board-drop {
   position: fixed;
-  z-index: calc(var(--z-sticky) + 22);
+  z-index: var(--z-dropdown);
   box-sizing: border-box;
   display: inline-flex;
   align-items: center;
@@ -219,7 +219,7 @@ onUnmounted(() => {
   margin: 0;
   padding: 0;
   border: none;
-  border-radius: 0 0 999px 999px;
+  border-radius: 0 0 var(--radius-full) var(--radius-full);
   background: var(--glass-surface);
   -webkit-backdrop-filter: var(--glass-filter);
   backdrop-filter: var(--glass-filter);
@@ -246,6 +246,12 @@ onUnmounted(() => {
     transform: translateX(-50%) scale(0.96);
   }
 
+  &::after {
+    position: absolute;
+    inset: calc((var(--touch-target) - 100%) / -2);
+    content: '';
+  }
+
   :deep(svg) {
     display: block;
     flex: 0 0 auto;
@@ -260,7 +266,7 @@ onUnmounted(() => {
 
 .tasks-board-bridge {
   position: fixed;
-  z-index: calc(var(--z-sticky) + 20);
+  z-index: var(--z-dropdown);
   width: 48px;
   transform: translateX(-50%);
   pointer-events: auto;
@@ -268,7 +274,7 @@ onUnmounted(() => {
 
 .tasks-board-island {
   position: fixed;
-  z-index: calc(var(--z-sticky) + 21);
+  z-index: var(--z-dropdown);
   display: flex;
   justify-content: center;
   width: max-content;
@@ -279,7 +285,7 @@ onUnmounted(() => {
 
 .tasks-board-island__rail {
   --nest-radius: var(--radius-lg);
-  --nest-pad: 6px;
+  --nest-pad: var(--space-2);
   --radius-nested: max(0px, calc(var(--nest-radius) - var(--nest-pad)));
   box-sizing: border-box;
   display: flex;

@@ -38,7 +38,7 @@ test('public trust pages remain accessible without authentication', async () => 
   const privacy = await read('pages/privacy.vue')
   const terms = await read('pages/terms.vue')
   assert.match(privacy, /Cookies и внешние сервисы/)
-  assert.match(privacy, /Срок хранения/)
+  assert.match(privacy, /Срок обработки и хранения/)
   assert.match(terms, /Аккаунт и безопасность/)
 })
 
@@ -66,6 +66,15 @@ test('registration requires explicit legal consent', async () => {
   assert.match(authPanel, /overflow-wrap: break-word/)
   assert.match(authPanel, /word-break: normal/)
   assert.match(authPanel, /keepShortWords/)
+})
+
+test('registration does not require a phone number', async () => {
+  const authPanel = await read('components/auth/AuthPanel.vue')
+  const registerApi = await read('server/api/auth/register.post.ts')
+
+  assert.doesNotMatch(authPanel, /auth-phone|form\.phone|fieldErrors\.phone/)
+  assert.match(registerApi, /const invalidPhone = phone \? validatePhone\(phone\) : ''/)
+  assert.match(registerApi, /invalidPhone/)
 })
 
 test('auth forms use rate limits and reset mail supports STARTTLS', async () => {

@@ -3,7 +3,7 @@
     <div class="admin-shell">
       <header class="admin-head">
         <div>
-          <p class="admin-kicker">COF · защищённый контур</p>
+          <p class="admin-kicker">Защищённый контур</p>
           <h1 class="admin-title">Админ-панель</h1>
         </div>
         <div v-if="view === 'panel'" class="admin-head-actions">
@@ -62,7 +62,7 @@
             {{ busy ? 'Создаю…' : 'Создать админа' }}
           </button>
         </form>
-        <p v-if="error" class="admin-error">{{ error }}</p>
+        <p v-if="error" class="admin-error" role="alert">{{ error }}</p>
       </section>
 
       <section v-else-if="view === 'auth'" class="admin-card admin-card--auth">
@@ -87,26 +87,36 @@
             {{ busy ? 'Проверяю…' : 'Войти' }}
           </button>
         </form>
-        <p v-if="error" class="admin-error">{{ error }}</p>
+        <p v-if="error" class="admin-error" role="alert">{{ error }}</p>
       </section>
 
       <template v-else-if="view === 'panel' && overview">
-        <nav class="admin-tabs" aria-label="Разделы админки">
+        <nav class="admin-tabs" role="tablist" aria-label="Разделы админки">
           <button
             v-for="item in tabs"
+            :id="`admin-tab-${item.id}`"
             :key="item.id"
             type="button"
+            role="tab"
             class="admin-tab"
             :class="{ 'is-active': tab === item.id }"
+            :aria-selected="tab === item.id"
+            :aria-controls="`admin-panel-${item.id}`"
             @click="tab = item.id"
           >
             {{ item.label }}
           </button>
         </nav>
 
-        <p v-if="error" class="admin-error">{{ error }}</p>
+        <p v-if="error" class="admin-error" role="alert">{{ error }}</p>
 
-        <section v-if="tab === 'overview'" class="admin-grid">
+        <section
+          v-if="tab === 'overview'"
+          id="admin-panel-overview"
+          role="tabpanel"
+          aria-labelledby="admin-tab-overview"
+          class="admin-grid"
+        >
           <article class="admin-card admin-stat">
             <span class="admin-stat-label">Сервер</span>
             <strong class="admin-stat-value" :class="{ 'is-bad': !overview.server.ok }">
@@ -158,7 +168,13 @@
           </article>
         </section>
 
-        <section v-else-if="tab === 'users'" class="admin-card">
+        <section
+          v-else-if="tab === 'users'"
+          id="admin-panel-users"
+          role="tabpanel"
+          aria-labelledby="admin-tab-users"
+          class="admin-card"
+        >
           <div class="admin-card-head">
             <h2 class="admin-card-title">Пользователи</h2>
             <span class="admin-muted">{{ users.length }} записей</span>
@@ -183,21 +199,33 @@
                   <td>{{ user.lastLoginAt ? formatDate(user.lastLoginAt) : '—' }}</td>
                 </tr>
                 <tr v-if="!users.length">
-                  <td colspan="5" class="admin-muted">Пока нет пользователей.</td>
+                  <td colspan="5" class="admin-muted">Пока нет пользователей. Появятся после первой регистрации.</td>
                 </tr>
               </tbody>
             </table>
           </div>
         </section>
 
-        <section v-else-if="tab === 'data'" class="admin-grid">
+        <section
+          v-else-if="tab === 'data'"
+          id="admin-panel-data"
+          role="tabpanel"
+          aria-labelledby="admin-tab-data"
+          class="admin-grid"
+        >
           <article v-for="row in dataRows" :key="row.label" class="admin-card admin-stat">
             <span class="admin-stat-label">{{ row.label }}</span>
             <strong class="admin-stat-value">{{ row.value }}</strong>
           </article>
         </section>
 
-        <section v-else-if="tab === 'settings'" class="admin-card">
+        <section
+          v-else-if="tab === 'settings'"
+          id="admin-panel-settings"
+          role="tabpanel"
+          aria-labelledby="admin-tab-settings"
+          class="admin-card"
+        >
           <h2 class="admin-card-title">Настройки проекта</h2>
           <ul class="admin-settings">
             <li v-for="row in settingRows" :key="row.label">
@@ -211,7 +239,13 @@
           </p>
         </section>
 
-        <section v-else-if="tab === 'runbook'" class="admin-runbook">
+        <section
+          v-else-if="tab === 'runbook'"
+          id="admin-panel-runbook"
+          role="tabpanel"
+          aria-labelledby="admin-tab-runbook"
+          class="admin-runbook"
+        >
           <details v-for="item in overview.runbook" :key="item.title" class="admin-card admin-acc">
             <summary>{{ item.title }}</summary>
             <p>{{ item.text }}</p>
@@ -344,7 +378,7 @@ const settingRows = computed(() => {
 
 function errorText(value: unknown): string {
   const source = value as { data?: { statusMessage?: string }; statusMessage?: string; message?: string }
-  return source?.data?.statusMessage || source?.statusMessage || source?.message || 'Что-то пошло не так'
+  return source?.data?.statusMessage || source?.statusMessage || source?.message || 'Действие не выполнилось. Обновите страницу.'
 }
 
 function formatDate(value: string | null): string {
@@ -459,7 +493,7 @@ onMounted(refreshSession)
   padding: var(--space-6) var(--space-4) var(--space-10);
   background:
     radial-gradient(circle at 15% 0%, color-mix(in srgb, var(--color-accent) 10%, transparent), transparent 42%),
-    var(--color-surface-0, #121212);
+    var(--color-bg);
   color: var(--color-text-primary);
   font-size: var(--text-sm);
 }
@@ -483,8 +517,6 @@ onMounted(refreshSession)
   margin: 0 0 var(--space-1);
   color: var(--color-text-secondary);
   font-size: var(--text-xs);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
 }
 
 .admin-title {
@@ -501,14 +533,14 @@ onMounted(refreshSession)
 
 .admin-chip {
   padding: var(--space-1) var(--space-3);
-  border: 1px solid var(--ui-border);
+  border: var(--ui-border);
   border-radius: var(--radius-full);
   color: var(--color-text-secondary);
 }
 
 .admin-card {
   padding: var(--space-4);
-  border: 1px solid var(--ui-border);
+  border: var(--ui-border);
   border-radius: var(--radius-lg);
   background: color-mix(in srgb, var(--color-surface-1) 88%, transparent);
 }
@@ -516,7 +548,7 @@ onMounted(refreshSession)
 .admin-card--center,
 .admin-card--auth {
   max-inline-size: 520px;
-  margin: 8dvh auto 0;
+  margin: clamp(var(--space-8), 8vh, var(--space-12)) auto 0;
 }
 
 .admin-card-title {
@@ -554,7 +586,7 @@ onMounted(refreshSession)
   inline-size: 100%;
   min-block-size: var(--control-height-sm);
   padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--ui-border);
+  border: var(--ui-border);
   border-radius: var(--radius-md);
   background: var(--color-surface-2);
   color: var(--color-text-primary);
@@ -571,17 +603,22 @@ onMounted(refreshSession)
   min-block-size: var(--control-height-sm);
   padding: var(--space-2) var(--space-4);
   border-radius: var(--radius-full);
-  border: 1px solid var(--ui-border);
+  border: var(--ui-border);
   background: var(--color-surface-2);
   color: var(--color-text-primary);
   font: inherit;
   cursor: pointer;
 }
 
+.admin-btn:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
 .admin-btn--primary {
   border-color: transparent;
   background: var(--color-accent);
-  color: var(--color-text-on-accent, #10231a);
+  color: var(--color-accent-ink, var(--color-bg));
   font-weight: var(--weight-semibold);
 }
 
@@ -592,7 +629,7 @@ onMounted(refreshSession)
 
 .admin-error {
   margin-block-start: var(--space-3);
-  color: var(--color-danger, #ff4d4d);
+  color: var(--color-error);
 }
 
 .admin-tabs {
@@ -603,12 +640,17 @@ onMounted(refreshSession)
 
 .admin-tab {
   padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--ui-border);
+  border: var(--ui-border);
   border-radius: var(--radius-full);
   background: transparent;
   color: var(--color-text-secondary);
   font: inherit;
   cursor: pointer;
+}
+
+.admin-tab:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
 }
 
 .admin-tab.is-active {
@@ -646,7 +688,7 @@ onMounted(refreshSession)
 
 .admin-stat-value.is-bad,
 .is-bad {
-  color: var(--color-danger, #ff4d4d);
+  color: var(--color-error);
 }
 
 .admin-list,
@@ -667,7 +709,7 @@ onMounted(refreshSession)
   justify-content: space-between;
   gap: var(--space-3);
   padding-block: var(--space-2);
-  border-block-end: 1px solid var(--ui-border);
+  border-block-end: var(--ui-border);
 }
 
 .admin-table-wrap {
@@ -683,7 +725,7 @@ onMounted(refreshSession)
 .admin-table th,
 .admin-table td {
   padding: var(--space-2);
-  border-block-end: 1px solid var(--ui-border);
+  border-block-end: var(--ui-border);
   text-align: start;
   white-space: nowrap;
 }
@@ -713,6 +755,17 @@ onMounted(refreshSession)
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+@media (pointer: coarse), (max-width: 767px) {
+  .admin-btn,
+  .admin-tab {
+    min-block-size: var(--touch-target);
+  }
+
+  .admin-input {
+    font-size: 16px;
+  }
 }
 
 @media (max-width: 640px) {

@@ -10,7 +10,6 @@
 
 <script setup lang="ts">
 import { useDebounceFn } from "@vueuse/core";
-import { v4 as uuidv4 } from "uuid";
 import { getBackendFetchOptions, getBackendUrl } from "~/utils/backend";
 import { buildCloudWorkspaceSnapshot, consumeBackupImportFlag, saveAutoBackup, writeFocusSyncState } from "~/utils/backup";
 import { browserLog } from "~/utils/browserLog";
@@ -112,23 +111,6 @@ type SyncPushResult = {
   state?: SyncResponse;
 };
 
-const deviceUserId = useState<string>("user-id", () => {
-  if (import.meta.client) {
-    let id = localStorage.getItem("user-id") ?? "";
-    if (!id) {
-      id = uuidv4();
-      localStorage.setItem("user-id", id);
-    }
-    return id;
-  }
-
-  return "server";
-});
-
-const syncUserId = computed(
-  () => authStore.currentUser?.id || deviceUserId.value,
-);
-
 function canSyncToCloud() {
   return (
     !accessStore.isDemo &&
@@ -158,7 +140,12 @@ function stripDemoWorkspaceIfPresent() {
 }
 
 
-function applyCloudWorkspace(data: SyncResponse) {
+function applyCloudWorkspace(data: SyncResponse, expectedUserId: string): boolean {
+  if (authStore.currentUser?.id !== expectedUserId) {
+    browserLog.warn("sync", "Discarded workspace response after account changed");
+    return false;
+  }
+
   const skipDemoCloud = !accessStore.isDemo && syncLooksLikeDemo(data);
   if (!skipDemoCloud) {
     if (data.user) userStore.$patch(data.user);
@@ -195,7 +182,7 @@ function applyCloudWorkspace(data: SyncResponse) {
       tagsStore.$patch(data.tags);
       tagsStore.normalizeTags(tasksStore.tasks);
     }
-    if (data.focus) writeFocusSyncState(data.focus);
+    if (data.focus) writeFocusSyncState(data.focus, expectedUserId);
   } else {
     
     
@@ -209,6 +196,7 @@ function applyCloudWorkspace(data: SyncResponse) {
     settingsStore.applyRuntimeSettings();
   }
   stripDemoWorkspaceIfPresent();
+  return true;
 }
 
 function notifyCloudStateRestored() {
@@ -227,12 +215,15 @@ function notifyCloudStateRestored() {
 }
 
 
-function restoreCloudStateAfterBlock(state: SyncResponse): boolean {
+function restoreCloudStateAfterBlock(
+  state: SyncResponse,
+  expectedUserId: string,
+): boolean {
   const tasksBefore = tasksStore.tasks.length;
   const sentFingerprintLength = workspaceFingerprint(
     buildCloudWorkspaceSnapshot(),
   ).length;
-  applyCloudWorkspace(state);
+  if (!applyCloudWorkspace(state, expectedUserId)) return false;
   persistWorkspaceStores();
   const restoredFingerprint = workspaceFingerprint(buildCloudWorkspaceSnapshot());
   if (restoredFingerprint) lastSyncedFingerprint = restoredFingerprint;
@@ -281,6 +272,14 @@ function isWorkspaceCollapsed(
 
 async function handleCollapseRestore() {
   try {
+    const restoreUserId = authStore.currentUser?.id
+    if (
+      !restoreUserId ||
+      !(await authStore.verifySessionIdentity(restoreUserId))
+    ) {
+      return
+    }
+
     const result = await backendFetch<{
       workspace: SyncResponse;
       exportedAt?: string;
@@ -290,7 +289,12 @@ async function handleCollapseRestore() {
       body: {},
     });
     if (!result?.workspace) throw new Error("Backup restore returned no workspace");
-    applyCloudWorkspace(result.workspace);
+    if (!(await authStore.verifySessionIdentity(restoreUserId))) {
+      throw new Error("Cloud session changed during backup restore");
+    }
+    if (!applyCloudWorkspace(result.workspace, restoreUserId)) {
+      throw new Error("Cloud account changed during backup restore");
+    }
     persistWorkspaceStores();
     rememberCloudBaseline();
     const restoredFingerprint = workspaceFingerprint(buildCloudWorkspaceSnapshot());
@@ -372,7 +376,7 @@ onMounted(() => {
 
 async function initializeApplication() {
   await settingsStore.ready;
-  await authStore.init();
+  await authStore.init({ force: true });
   useNotificationsStore().startReminderTicker();
   browserLog.info("app", "Application started", {
     route: window.location.pathname,
@@ -404,6 +408,9 @@ async function initializeApplication() {
     browserLog.info("sync", "Backup import pushed to cloud");
   } else {
     try {
+      const initialSyncUserId = authStore.currentUser?.id;
+      if (!initialSyncUserId) throw new Error("Cloud session has no user identity");
+
       const freshWorkspace =
         import.meta.client &&
         sessionStorage.getItem("cof-workspace-fresh") === "1";
@@ -419,11 +426,16 @@ async function initializeApplication() {
         syncStatus.setState("syncing");
         browserLog.info("sync", "Requesting initial sync");
         const data = await backendFetch<SyncResponse>(syncEndpoint, {
-          query: { userId: syncUserId.value },
+          query: { userId: initialSyncUserId },
           ...getBackendFetchOptions(),
           ...(mobileStartupRequired.value ? { timeout: 15_000, retry: 0 } : {}),
         });
-        applyCloudWorkspace(data);
+        if (!(await authStore.verifySessionIdentity(initialSyncUserId))) {
+          throw new Error("Cloud session changed during initial sync");
+        }
+        if (!applyCloudWorkspace(data, initialSyncUserId)) {
+          throw new Error("Cloud account changed during initial sync");
+        }
         rememberCloudBaseline();
         const initialSyncPersisted = await pushToCloud();
         if (initialSyncPersisted) {
@@ -572,8 +584,15 @@ async function pushToCloud(
     return false;
   }
 
+  const requestUserId = authStore.currentUser?.id;
+  if (!requestUserId) {
+    syncStatus.setState("error");
+    return false;
+  }
+
   branchesStore.flushActiveBoard();
   const workspace = buildCloudWorkspaceSnapshot();
+  if (authStore.currentUser?.id !== requestUserId) return false;
   const fingerprint = workspaceFingerprint(workspace);
   if (
     fingerprint &&
@@ -585,6 +604,14 @@ async function pushToCloud(
 
   syncInFlight = true;
   try {
+    if (
+      !(await authStore.verifySessionIdentity(requestUserId)) ||
+      authStore.currentUser?.id !== requestUserId
+    ) {
+      syncStatus.setState("error");
+      return false;
+    }
+
     syncStatus.setState("syncing");
     browserLog.info("sync", "Sending cloud sync payload", { intent });
     const collapsedTo = countWorkspace();
@@ -594,7 +621,7 @@ async function pushToCloud(
       ...getBackendFetchOptions(),
       ...(mobileStartupRequired.value && !workspaceReady.value ? { timeout: 15_000, retry: 0 } : {}),
       body: {
-        userId: syncUserId.value,
+        userId: requestUserId,
         ...workspace,
         intent,
       },
@@ -610,7 +637,7 @@ async function pushToCloud(
         
         
         cloudRestoreAttempted = true;
-        if (restoreCloudStateAfterBlock(result.state)) {
+        if (restoreCloudStateAfterBlock(result.state, requestUserId)) {
           syncBackoffUntil = 0;
           syncStatus.setState("synced");
           return true;
@@ -672,8 +699,15 @@ onUnmounted(() => {
   sharedSync.stop();
 });
 
-function handleOnline() {
+async function handleOnline() {
   browserLog.info("network", "Connection restored");
+  if (authStore.authMode === "cloud" && !authStore.isAuthenticated) {
+    await authStore.init({ force: true });
+    if (authStore.isAuthenticated) {
+      window.location.reload();
+      return;
+    }
+  }
   void syncToCloud();
 }
 

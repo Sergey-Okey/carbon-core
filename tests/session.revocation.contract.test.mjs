@@ -151,6 +151,35 @@ test('client treats a revoked cookie as signed out and can sign out everywhere',
   assert.match(storeSource, /logoutEverywhere/)
 })
 
+test('cloud identity is cleared when its session cannot be verified', async () => {
+  const store = await read('stores/auth.store.ts')
+  const init = store.match(
+    /async function init\(options: \{ force\?: boolean \} = \{\}\) \{[\s\S]*?\n\s{4}\}/
+  )?.[0]
+  assert.ok(init, 'auth init implementation must remain inspectable')
+  const transientFailure = init.match(/} catch \(error\) \{([\s\S]*?)\n\s{6}\}/)?.[1]
+  assert.ok(transientFailure, 'auth init must handle session lookup failures')
+  assert.match(transientFailure, /authMode\.value === 'cloud' && isAuthenticated\.value/)
+  assert.match(transientFailure, /clearCloudSession\(\)/)
+
+  const verify = store.match(
+    /async function verifySessionIdentity\(expectedUserId: string\): Promise<boolean> \{[\s\S]*?\n\s{4}\}/
+  )?.[0]
+  assert.ok(verify, 'cloud sync must expose identity verification')
+  assert.match(verify, /session\.user\.id !== expectedUserId/)
+  assert.match(verify, /clearCloudSession\(\)/)
+
+  const app = await read('app.vue')
+  assert.match(app, /await authStore\.init\(\{ force: true \}\)/)
+  const online = app.match(/async function handleOnline\(\) \{[\s\S]*?\n\}/)?.[0]
+  assert.ok(online, 'online handler must remain inspectable')
+  assert.match(online, /authStore\.init\(\{ force: true \}\)/)
+  assert.ok(
+    online.indexOf('await authStore.init') < online.indexOf('syncToCloud'),
+    'online sync must wait for session verification'
+  )
+})
+
 test('session lifetime is documented in both env templates', async () => {
   for (const path of ['.env.example', 'deploy/.env.production.example']) {
     const source = await read(path)

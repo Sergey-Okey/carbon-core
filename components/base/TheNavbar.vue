@@ -139,7 +139,6 @@ async function handleNavClick(section: NavSection) {
 
   @include desktop {
     align-self: center;
-    inline-size: var(--space-16);
     max-block-size: calc(100dvh - var(--app-header-stack, var(--space-16)) - var(--space-6));
     margin-block: 0;
     margin-inline: auto;
@@ -203,6 +202,11 @@ async function handleNavClick(section: NavSection) {
   width: 100%;
   gap: var(--space-3);
 
+  @include desktop {
+    width: auto;
+    gap: var(--space-2);
+  }
+
   @include mobile {
     flex-direction: row;
     justify-content: space-evenly;
@@ -234,7 +238,7 @@ async function handleNavClick(section: NavSection) {
     color var(--transition-standard);
 
   &:focus-visible {
-    outline: 2px solid color-mix(in srgb, var(--color-accent) 40%, transparent);
+    outline: 2px solid var(--color-accent);
     outline-offset: 2px;
   }
 
@@ -256,6 +260,10 @@ async function handleNavClick(section: NavSection) {
   }
 
   @include desktop {
+    width: var(--control-icon-size);
+    min-width: var(--control-icon-size);
+    height: var(--control-icon-size);
+
     &.active,
     &.active:hover {
       background: color-mix(in srgb, var(--color-accent) 12%, transparent);
@@ -334,6 +342,17 @@ async function handleNavClick(section: NavSection) {
     display: block;
     width: var(--space-5);
     height: var(--space-5);
+  }
+
+  @include desktop {
+    flex-basis: var(--space-7);
+    width: var(--space-7);
+    height: var(--space-7);
+
+    svg {
+      width: var(--space-5);
+      height: var(--space-5);
+    }
   }
 
   @include mobile {

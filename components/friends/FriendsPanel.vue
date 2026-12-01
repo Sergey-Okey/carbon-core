@@ -584,7 +584,7 @@ function updateMenuPosition() {
     left: `${left}px`,
     top: `${top}px`,
     width: `${width}px`,
-    zIndex: 'calc(var(--z-modal) + 20)',
+    zIndex: 'calc(var(--z-modal) - 1)',
   }
 }
 
@@ -1233,7 +1233,7 @@ onBeforeUnmount(() => {
   }
 
   &.is-danger {
-    color: var(--color-danger, #e25555);
+    color: var(--color-error);
   }
 }
 

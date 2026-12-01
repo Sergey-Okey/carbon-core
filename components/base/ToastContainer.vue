@@ -1,5 +1,10 @@
 <template>
-  <div class="toast-container" aria-live="polite" aria-relevant="additions">
+  <div
+    class="toast-container"
+    role="status"
+    aria-live="polite"
+    aria-relevant="additions"
+  >
     <TransitionGroup name="toast">
       <div
         v-for="notif in notifications"
@@ -7,7 +12,6 @@
         :ref="bindToastRef(notif.id)"
         class="toast"
         :class="[notif.type, { 'is-card': cardToastIds.has(notif.id) || Boolean(notif.state && notif.state.steps.length) }]"
-        role="status"
         @click="removeNotification(notif.id)"
       >
         <span class="toast-type" aria-hidden="true">
@@ -54,6 +58,25 @@
           @click.stop="runAction(notif)"
         >
           {{ notif.action.label }}
+        </button>
+        <button
+          class="toast-close"
+          type="button"
+          aria-label="Закрыть уведомление"
+          @click.stop="removeNotification(notif.id)"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M18 6 6 18" />
+            <path d="m6 6 12 12" />
+          </svg>
         </button>
       </div>
     </TransitionGroup>
@@ -170,7 +193,7 @@ function doneCount(notif: ToastNotification) {
   @include surface-panel;
   pointer-events: auto;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
   align-items: center;
   gap: var(--space-3);
   align-self: stretch;
@@ -191,18 +214,12 @@ function doneCount(notif: ToastNotification) {
   }
 
   @include mobile {
-    align-self: stretch;
-    inline-size: 100%;
-    max-inline-size: 100%;
-    padding: var(--space-3);
+    // Радиус панели закреплён явно: контракт запрещает --radius-full на мобиле
     border-radius: var(--radius-lg);
 
     &.is-card {
       padding: var(--panel-padding);
-      border-radius: var(--radius-lg);
     }
-
-    box-shadow: var(--shadow-md);
   }
 
   .toast-type {
@@ -354,6 +371,45 @@ function doneCount(notif: ToastNotification) {
       &:hover {
         opacity: 0.8;
       }
+    }
+  }
+
+  .toast-close {
+    display: inline-grid;
+    place-items: center;
+    flex: 0 0 auto;
+    inline-size: var(--space-6);
+    block-size: var(--space-6);
+    padding: 0;
+    border: none;
+    border-radius: var(--radius-full);
+    background: transparent;
+    color: var(--color-text-secondary);
+    cursor: pointer;
+    transition:
+      background var(--transition-standard),
+      color var(--transition-standard);
+
+    svg {
+      inline-size: var(--space-4);
+      block-size: var(--space-4);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      &:hover {
+        background: color-mix(in srgb, var(--color-accent) 10%, transparent);
+        color: var(--color-text-primary);
+      }
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--color-accent);
+      outline-offset: 2px;
+    }
+
+    @media (pointer: coarse) {
+      inline-size: var(--touch-target);
+      block-size: var(--touch-target);
     }
   }
 }

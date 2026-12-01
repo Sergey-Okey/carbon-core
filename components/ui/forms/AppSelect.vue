@@ -14,6 +14,7 @@
       type="button"
       class="select-trigger"
       :disabled="disabled"
+      :aria-label="ariaLabel"
       :aria-expanded="isOpen"
       aria-haspopup="listbox"
       @click="toggle"
@@ -81,12 +82,14 @@ const props = withDefaults(
     placeholder?: string
     disabled?: boolean
     id?: string
+    ariaLabel?: string
     size?: 'sm' | 'md' | 'lg'
   }>(),
   {
     placeholder: 'Выберите',
     disabled: false,
     id: undefined,
+    ariaLabel: undefined,
     size: 'md',
   }
 )
@@ -135,23 +138,40 @@ function updateMenuPosition() {
   if (!root || !isOpen.value) return
 
   const rect = root.getBoundingClientRect()
-  const gap = 8
+  const rootStyles = getComputedStyle(document.documentElement)
+  const gap = Number.parseFloat(rootStyles.getPropertyValue('--space-2')) || 8
   const gapToken = 'var(--space-2)'
   const maxHeight = 320
-  const availableBelow = window.innerHeight - rect.bottom - gap
-  const availableAbove = rect.top - gap
+  const modalBody = root.closest('.app-modal-body') as HTMLElement | null
+  const modalOverlay = root.closest('.app-modal-overlay') as HTMLElement | null
+  const bounds = modalBody?.getBoundingClientRect()
+  const topBound = Math.max(0, bounds?.top ?? 0)
+  const bottomBound = Math.min(window.innerHeight, bounds?.bottom ?? window.innerHeight)
+  const availableBelow = Math.max(0, bottomBound - rect.bottom - gap)
+  const availableAbove = Math.max(0, rect.top - topBound - gap)
   const openUp = availableBelow < 280 && availableAbove > availableBelow
   const menuHeight = Math.min(maxHeight, openUp ? availableAbove : availableBelow)
+  const gutter = 8
+  const leftBound = Math.max(gutter, bounds?.left ?? 0)
+  const rightBound = Math.min(window.innerWidth - gutter, bounds?.right ?? window.innerWidth)
+  const width = Math.min(Math.max(rect.width, 280), Math.max(0, rightBound - leftBound))
+  const left = Math.min(Math.max(rect.left, leftBound), Math.max(leftBound, rightBound - width))
+  const modalLayer = Number.parseInt(
+    modalOverlay ? getComputedStyle(modalOverlay).zIndex : '',
+    10
+  )
 
   menuPlacement.value = openUp ? 'top' : 'bottom'
   menuStyle.value = {
-    left: `${rect.left}px`,
+    left: `${left}px`,
     top: openUp
       ? `calc(${rect.top}px - ${gapToken})`
       : `calc(${rect.bottom}px + ${gapToken})`,
-    width: `${Math.max(rect.width, 280)}px`,
-    maxHeight: `${Math.max(180, menuHeight)}px`,
-    zIndex: 'calc(var(--z-modal) + 40)',
+    width: `${width}px`,
+    maxHeight: `${menuHeight}px`,
+    zIndex: modalOverlay
+      ? String((Number.isFinite(modalLayer) ? modalLayer : 5000) + 1)
+      : 'calc(var(--z-modal) - 1)',
   }
 }
 

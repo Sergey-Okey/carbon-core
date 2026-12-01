@@ -9,13 +9,13 @@
     @submit="handleSubmit"
   >
     <div class="sheet-form">
-      <section class="sheet-form__section" aria-labelledby="milestone-main-title">
-        <h4 id="milestone-main-title" class="sheet-form__title">Основное</h4>
+      <section class="sheet-form__section">
         <div class="sheet-form__stack">
           <AppFormField
             label="Название"
             for-id="milestone-name"
             :required="true"
+            hide-label
             :error="nameTouched && !canSubmit ? 'Укажите название этапа' : undefined"
           >
             <AppInput
@@ -29,7 +29,7 @@
             />
           </AppFormField>
 
-          <AppFormField label="Описание" for-id="milestone-description">
+          <AppFormField label="Описание" for-id="milestone-description" hide-label>
             <AppNoteEditor
               id="milestone-description"
               ref="noteEditorRef"
@@ -40,23 +40,21 @@
         </div>
       </section>
 
-      <section class="sheet-form__section" aria-labelledby="milestone-look-title">
-        <h4 id="milestone-look-title" class="sheet-form__title">Вид</h4>
+      <section class="sheet-form__section">
         <div class="sheet-form__grid">
-          <AppFormField label="Иконка">
+          <AppFormField label="Иконка" hide-label>
             <AppIconPicker v-model="form.icon" />
           </AppFormField>
 
-          <AppFormField label="Цвет маркера">
-            <AppCustomColorPicker v-model="form.markerColor" label="Выбрать цвет" />
+          <AppFormField label="Цвет маркера" hide-label>
+            <AppCustomColorPicker v-model="form.markerColor" label="Выбрать цвет" size="lg" />
           </AppFormField>
         </div>
       </section>
 
-      <section class="sheet-form__section" aria-labelledby="milestone-bind-title">
-        <h4 id="milestone-bind-title" class="sheet-form__title">Привязки</h4>
+      <section class="sheet-form__section">
         <div class="sheet-form__stack sheet-form__stack--bind">
-          <AppFormField label="Привычки">
+          <AppFormField label="Привычки" hide-label>
             <BoardTaskPicker
               :model-value="habitIds"
               :tasks="habitTasks"
@@ -67,7 +65,7 @@
             />
           </AppFormField>
 
-          <AppFormField label="Задачи">
+          <AppFormField label="Задачи" hide-label>
             <BoardTaskPicker
               :model-value="linkedTaskIds"
               :tasks="nonHabitTasks"
@@ -281,15 +279,6 @@ function handleQuickTask(data: TaskFormData) {
   flex-direction: column;
   gap: var(--space-3);
   min-width: 0;
-}
-
-.sheet-form__title {
-  margin: 0;
-  color: var(--color-text-muted);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-semibold);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 
 .sheet-form__stack {

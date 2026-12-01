@@ -1,5 +1,5 @@
 <template>
-  <div class="custom-color-picker" :class="{ compact, inline }">
+  <div class="custom-color-picker" :class="[{ compact, inline }, `size-${size}`]">
     <div class="color-picker-stack">
       <div class="color-trigger-row">
         <button
@@ -164,12 +164,14 @@ const props = withDefaults(
     active?: boolean
     compact?: boolean
     inline?: boolean
+    size?: 'sm' | 'md' | 'lg'
   }>(),
   {
     label: 'Свой',
     active: false,
     compact: false,
     inline: false,
+    size: 'md',
   }
 )
 
@@ -565,8 +567,8 @@ function apply() {
   flex: 0 1 auto;
   width: auto;
   min-width: 0;
-  height: var(--space-10);
-  min-height: var(--space-10);
+  height: var(--control-height-md);
+  min-height: var(--control-height-md);
   padding: 0;
 
   @media (hover: hover) and (pointer: fine) {
@@ -578,8 +580,25 @@ function apply() {
 
 .compact .color-trigger {
   width: 100%;
-  height: var(--control-height-md);
-  min-height: var(--control-height-md);
+}
+
+// Триггер цвета — такое же поле, как AppInput и AppSelect:
+// высота, кегль и боковой отступ берутся из той же шкалы размеров.
+.size-sm .color-trigger {
+  height: var(--control-height-sm);
+  min-height: var(--control-height-sm);
+}
+
+.size-lg .color-trigger {
+  height: var(--control-height-lg);
+  min-height: var(--control-height-lg);
+  padding-inline: var(--space-5);
+  font-size: var(--text-lg);
+}
+
+.size-lg .color-save {
+  width: var(--control-height-lg);
+  height: var(--control-height-lg);
 }
 
 .color-save {
@@ -770,7 +789,7 @@ function apply() {
     height: 10px;
     appearance: none;
     border-radius: var(--radius-full);
-    background: linear-gradient(90deg, #111 0%, var(--custom-color) 100%);
+    background: linear-gradient(90deg, color-mix(in srgb, var(--color-bg) 80%, black) 0%, var(--custom-color) 100%);
     cursor: pointer;
 
     &::-webkit-slider-thumb {
@@ -870,6 +889,16 @@ function apply() {
   background: var(--glass-surface-strong);
   color: var(--color-text-primary);
   cursor: pointer;
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-start: 50%;
+    width: var(--space-6);
+    height: var(--space-6);
+    transform: translate(-50%, -50%);
+  }
 }
 
 .modal-actions {
@@ -899,6 +928,11 @@ function apply() {
 
   .color-trigger,
   .color-save {
+    height: var(--touch-target);
+    min-height: var(--touch-target);
+  }
+
+  .compact .color-trigger {
     height: var(--touch-target);
     min-height: var(--touch-target);
   }

@@ -36,6 +36,7 @@ const SKIP_DIRS = new Set([
 const SKIP_DIR_PREFIXES = ['.build-temp', '.nuxt', '.output', '.tmp']
 
 const TOP_DIR_ALLOW = new Set([
+  '.agents',
   '.build-temp',
   '.git',
   '.githooks',
@@ -47,9 +48,11 @@ const TOP_DIR_ALLOW = new Set([
   '.playwright-cache',
   '.qoder',
   '.qwen',
+  '.stitch',
   '.tasks',
   '.tmp-live',
   '.vscode',
+  '.zcode',
   'agents',
   'app',
   'assets',
@@ -92,6 +95,7 @@ const ROOT_ALLOW = new Set([
   'docker-compose.yml',
   'error.vue',
   'eslint.config.mjs',
+  'skills-lock.json',
   'nuxt.config.ts',
   'package-lock.json',
   'package.json',

@@ -416,7 +416,7 @@ onBeforeUnmount(() => {
   max-width: calc(100vw - 2 * (var(--space-4) + var(--control-icon-size)));
   overflow: visible;
   pointer-events: none;
-  z-index: 10;
+  z-index: var(--z-sticky);
 }
 
 .board-controls-shell {
@@ -430,7 +430,7 @@ onBeforeUnmount(() => {
 
 .board-controls-surface {
   @include glass;
-  @include nest-shell(var(--border-radius-pill), 6px);
+  @include nest-shell(var(--border-radius-pill), var(--space-2));
   display: flex;
   align-items: center;
   gap: var(--space-1);
@@ -472,19 +472,25 @@ onBeforeUnmount(() => {
 
 .board-controls .board-controls-more {
   flex: 0 0 auto;
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
-  color: var(--accent);
+  background: transparent;
+  color: var(--text);
 
   svg {
     transition: transform var(--transition-standard);
   }
 
   &:hover {
-    background: color-mix(in srgb, var(--accent) 16%, transparent);
+    background: color-mix(in srgb, var(--accent) 8%, transparent);
   }
 
   &:active {
-    background: color-mix(in srgb, var(--accent) 20%, transparent);
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+  }
+
+  &.is-open,
+  &[aria-expanded='true'] {
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+    color: var(--accent);
   }
 
   &.is-open svg {
@@ -605,10 +611,8 @@ onBeforeUnmount(() => {
   margin: 0;
   padding: var(--space-2) var(--space-3) var(--space-1);
   color: var(--color-text-muted);
-  font-size: var(--text-xs);
+  font-size: var(--caption-size);
   font-weight: var(--weight-medium);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 
 .board-menu__option {
@@ -637,6 +641,10 @@ onBeforeUnmount(() => {
   &:hover,
   &:focus-visible {
     background: color-mix(in srgb, var(--color-accent) 10%, transparent);
+  }
+
+  @media (pointer: coarse), (max-width: 767px) {
+    min-height: var(--touch-target);
   }
 }
 

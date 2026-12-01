@@ -621,14 +621,28 @@ function exportData() {
 
 async function applyRestoredWorkspace(
   workspace: ReturnType<typeof buildWorkspaceSnapshot>,
+  expectedUserId: string,
   exportedAt?: string
 ) {
-  hydrateStoresFromWorkspace(workspace)
+  if (
+    !(await authStore.verifySessionIdentity(expectedUserId)) ||
+    !hydrateStoresFromWorkspace(workspace, expectedUserId)
+  ) {
+    throw new Error('Session identity changed during backup restore')
+  }
   saveAutoBackup()
   if (exportedAt) settingsStore.recordBackup()
   markBackupImportPending()
   success('Данные восстановлены. Перезагрузка...')
   window.location.reload()
+}
+
+async function verifyBackupUserId() {
+  const expectedUserId = authStore.currentUser?.id
+  if (!expectedUserId || !(await authStore.verifySessionIdentity(expectedUserId))) {
+    throw new Error('Unable to verify backup account')
+  }
+  return expectedUserId
 }
 
 function importData() {
@@ -655,6 +669,7 @@ function importData() {
       }
 
       if (canUseServerBackup.value) {
+        const expectedUserId = await verifyBackupUserId()
         const result = await backendFetch<{
           workspace: ReturnType<typeof buildWorkspaceSnapshot>
           exportedAt: string
@@ -662,11 +677,12 @@ function importData() {
           method: 'POST',
           ...getBackendFetchOptions(),
           body: {
+            userId: expectedUserId,
             exportedAt: parsed.exportedAt || new Date().toISOString(),
             workspace,
           },
         })
-        await applyRestoredWorkspace(result.workspace, result.exportedAt)
+        await applyRestoredWorkspace(result.workspace, expectedUserId, result.exportedAt)
         return
       }
 
@@ -694,15 +710,16 @@ async function restoreAutoBackup() {
   backupBusy.value = true
   try {
     if (canUseServerBackup.value) {
+      const expectedUserId = await verifyBackupUserId()
       const result = await backendFetch<{
         workspace: ReturnType<typeof buildWorkspaceSnapshot>
         exportedAt: string
       }>(getBackendUrl('/api/backup/restore'), {
         method: 'POST',
         ...getBackendFetchOptions(),
-        body: {},
+        body: { userId: expectedUserId },
       })
-      await applyRestoredWorkspace(result.workspace, result.exportedAt)
+      await applyRestoredWorkspace(result.workspace, expectedUserId, result.exportedAt)
       return
     }
 
@@ -1016,7 +1033,7 @@ async function resetAllData() {
   border-radius: var(--radius-md);
 
   &--danger {
-    color: var(--color-danger, var(--color-text-secondary));
+    color: var(--color-error);
   }
 }
 

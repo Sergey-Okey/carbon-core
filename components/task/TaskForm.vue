@@ -8,11 +8,11 @@
     @submit="handleSubmit"
   >
     <div class="sheet-form">
-      <section class="sheet-form__section" aria-labelledby="task-main-title">
-        <h4 id="task-main-title" class="sheet-form__title">Основное</h4>
+      <section class="sheet-form__section">
         <div class="sheet-form__stack">
-          <AppFormField label="Название" :required="true">
+          <AppFormField label="Название" for-id="task-title" :required="true" hide-label>
             <AppInput
+              id="task-title"
               v-model="form.title"
               size="lg"
               :placeholder="titlePlaceholder"
@@ -21,7 +21,7 @@
             />
           </AppFormField>
 
-          <AppFormField label="Описание" for-id="task-description">
+          <AppFormField label="Описание" for-id="task-description" hide-label>
             <AppNoteEditor
               id="task-description"
               v-model="form.description"
@@ -31,26 +31,29 @@
         </div>
       </section>
 
-      <section
-        v-if="form.type !== 'HABIT'"
-        class="sheet-form__section"
-        aria-labelledby="task-when-title"
-      >
-        <h4 id="task-when-title" class="sheet-form__title">Когда</h4>
+      <section v-if="form.type !== 'HABIT'" class="sheet-form__section">
         <div class="sheet-form__stack">
-          <AppFormField v-if="showTypeField" label="Тип">
-            <AppSelect v-model="form.type" size="lg" :options="taskTypeOptions" />
+          <AppFormField v-if="showTypeField" label="Тип" for-id="task-type" hide-label>
+            <AppSelect id="task-type" v-model="form.type" size="lg" :options="taskTypeOptions" />
           </AppFormField>
 
-          <AppFormField :label="scheduleLabel">
-            <AppTimePicker v-if="isTodayTask" v-model="form.targetTime" />
-            <AppDatePicker v-else v-model="form.targetDate" />
+          <AppFormField
+            :label="scheduleLabel"
+            :for-id="isTodayTask ? 'task-time' : 'task-date'"
+            hide-label
+          >
+            <AppTimePicker
+              v-if="isTodayTask"
+              id="task-time"
+              v-model="form.targetTime"
+              :label="scheduleLabel"
+            />
+            <AppDatePicker v-else id="task-date" v-model="form.targetDate" :label="scheduleLabel" />
           </AppFormField>
         </div>
       </section>
 
-      <section class="sheet-form__section" aria-labelledby="task-tags-title">
-        <h4 id="task-tags-title" class="sheet-form__title">Теги</h4>
+      <section class="sheet-form__section">
         <div class="sheet-form__stack sheet-form__stack--tight">
           <div class="tags-cloud">
             <template v-for="tag in form.tags" :key="tag.id">
@@ -109,12 +112,7 @@
         </div>
       </section>
 
-      <section
-        v-if="showExtras"
-        class="sheet-form__section"
-        aria-labelledby="task-extra-title"
-      >
-        <h4 id="task-extra-title" class="sheet-form__title">Ещё</h4>
+      <section v-if="showExtras" class="sheet-form__section">
         <div class="sheet-form__toggles">
           <div class="sheet-form__toggle">
             <span>Создать ветку по задаче</span>
@@ -154,14 +152,14 @@
     <div class="sheet-form">
       <section class="sheet-form__section">
         <div class="sheet-form__stack">
-          <AppFormField label="Название" :required="true">
-            <AppInput v-model="newTagName" size="lg" placeholder="Тег" required />
+          <AppFormField label="Название" for-id="tag-name" :required="true" hide-label>
+            <AppInput id="tag-name" v-model="newTagName" size="lg" placeholder="Тег" required />
           </AppFormField>
 
           <AppFormField label="Цвет">
             <div class="tag-color-row">
               <AppColorPicker v-model="newTagColor" />
-              <AppCustomColorPicker v-model="newTagColor" />
+              <AppCustomColorPicker v-model="newTagColor" size="lg" />
             </div>
           </AppFormField>
 
@@ -456,15 +454,6 @@ function getTaskTags(task: Task): TaskTag[] {
   min-width: 0;
 }
 
-.sheet-form__title {
-  margin: 0;
-  color: var(--color-text-muted);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-semibold);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
 .sheet-form__stack {
   display: flex;
   flex-direction: column;
@@ -627,6 +616,19 @@ function getTaskTags(task: Task): TaskTag[] {
     &:hover {
       background: color-mix(in srgb, var(--color-accent) 7%, transparent);
       color: var(--color-text-primary);
+    }
+  }
+}
+
+@media (pointer: coarse), (max-width: 767px) {
+  .tags-cloud {
+    .tag-btn {
+      min-height: var(--touch-target);
+    }
+
+    .tag-delete {
+      width: var(--touch-target);
+      height: var(--touch-target);
     }
   }
 }

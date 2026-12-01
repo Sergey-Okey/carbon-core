@@ -109,7 +109,9 @@ function handleInput(event: Event) {
     border-color: var(--color-accent);
     outline: none;
     background: var(--color-surface-2);
-    box-shadow: var(--shadow-sm);
+    box-shadow:
+      var(--shadow-sm),
+      0 0 0 2px color-mix(in srgb, var(--color-accent) 40%, transparent);
   }
 
   &:-webkit-autofill,
@@ -130,14 +132,19 @@ function handleInput(event: Event) {
     box-shadow: none;
   }
 
+  // Один индикатор ошибки: вне фокуса — только красная рамка,
+  // контур появляется в фокусе как WCAG focus-индикатор.
   &[data-invalid],
   &.invalid {
     border-color: var(--color-error);
+    outline: none;
 
     &:focus-visible {
       border-color: var(--color-error);
       outline: none;
-      box-shadow: var(--shadow-sm);
+      box-shadow:
+        var(--shadow-sm),
+        0 0 0 2px color-mix(in srgb, var(--color-error) 40%, transparent);
     }
   }
 }
@@ -177,6 +184,7 @@ textarea.app-input {
 textarea.app-input.size-lg {
   min-height: calc(var(--space-14) * 2);
   padding-block: var(--space-4);
+  font-size: var(--text-lg);
 }
 
 input[type='search'].app-input {

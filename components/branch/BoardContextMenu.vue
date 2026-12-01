@@ -395,10 +395,8 @@ function handleExportPng() {
   margin: 0;
   padding: var(--space-2) var(--space-3) var(--space-1);
   color: var(--color-text-muted);
-  font-size: var(--text-xs);
+  font-size: var(--caption-size);
   font-weight: var(--weight-medium);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 
 .context-menu__item {
@@ -423,17 +421,21 @@ function handleExportPng() {
   }
 
   &--danger {
-    color: var(--color-danger, #e25555);
+    color: var(--color-error);
 
     &:hover,
     &:focus-visible {
-      background: color-mix(in srgb, var(--color-danger) 10%, transparent);
+      background: color-mix(in srgb, var(--color-error) 10%, transparent);
     }
   }
 
   &:disabled {
     opacity: 0.4;
     cursor: not-allowed;
+  }
+
+  @media (pointer: coarse), (max-width: 767px) {
+    min-height: var(--touch-target);
   }
 }
 
@@ -467,8 +469,8 @@ function handleExportPng() {
 
 .context-menu-pop-leave-active {
   transition:
-    opacity 150ms var(--ease-standard),
-    transform 150ms var(--ease-standard);
+    opacity var(--duration-fast) var(--ease-standard),
+    transform var(--duration-fast) var(--ease-standard);
 }
 
 .context-menu-pop-enter-from,

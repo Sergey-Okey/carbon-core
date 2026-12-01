@@ -16,6 +16,7 @@
             :class="[`size-${size}`, { 'allow-overflow': allowOverflow, 'is-form-sheet': asForm, 'is-fill': fillBody }]"
             role="dialog"
             aria-modal="true"
+            :aria-labelledby="hasTitle ? titleId : undefined"
             :aria-label="title"
             tabindex="-1"
             @submit.prevent="emit('submit')"
@@ -24,7 +25,7 @@
             <header class="app-modal-header">
               <div class="title-block">
                 <span v-if="kicker" class="modal-kicker">{{ kicker }}</span>
-                <h3>{{ title }}</h3>
+                <h3 :id="titleId">{{ title }}</h3>
               </div>
               <AppButton
                 v-if="closable"
@@ -89,6 +90,9 @@ const emit = defineEmits<{
 }>()
 
 const resolvedZIndex = computed(() => props.zIndex ?? 'var(--z-modal)')
+
+const titleId = `app-modal-title-${useId().replace(/\W/g, '')}`
+const hasTitle = computed(() => props.title.trim().length > 0)
 
 const panelRef = ref<HTMLElement | null>(null)
 let openerEl: HTMLElement | null = null
@@ -208,7 +212,7 @@ function handleBackdrop() {
 .app-modal.is-fill .app-modal-footer {
   display: block;
   min-height: 0;
-  padding: var(--space-3);
+  padding: var(--space-4);
 }
 
 .app-modal-header {
@@ -227,8 +231,8 @@ function handleBackdrop() {
   align-items: center;
   justify-content: space-between;
   gap: var(--panel-gap);
-  min-height: calc(var(--space-12) + var(--space-3));
-  padding: var(--space-3) var(--panel-padding);
+  min-height: calc(var(--space-12) + var(--space-2));
+  padding: var(--space-4) var(--space-5);
 }
 
 .title-block {
@@ -242,8 +246,6 @@ function handleBackdrop() {
   color: var(--color-text-secondary);
   font-size: var(--text-xs);
   font-weight: var(--weight-medium);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 
 .app-modal-body {
@@ -343,13 +345,13 @@ function handleBackdrop() {
 
   .app-modal-header,
   .app-modal-footer {
-    padding: var(--space-3);
+    padding: var(--space-4);
   }
 
   .app-modal.is-form-sheet .app-modal-footer {
     align-items: stretch;
     flex-direction: column;
-    padding-bottom: max(var(--space-3), env(safe-area-inset-bottom, 0px));
+    padding-bottom: max(var(--space-4), env(safe-area-inset-bottom, 0px));
   }
 
   .app-modal-body {

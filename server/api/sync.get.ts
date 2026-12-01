@@ -10,7 +10,11 @@ export default defineEventHandler(async (event) => {
   if (isAuthDatabaseConfigured() && !session) {
     throw createError({ statusCode: 401, statusMessage: 'Authentication required' })
   }
-  const userId = session?.id || getQuery(event).userId
+  const requestedUserId = getQuery(event).userId
+  if (session && requestedUserId !== undefined && requestedUserId !== session.id) {
+    throw createError({ statusCode: 409, statusMessage: 'Sync session changed' })
+  }
+  const userId = session?.id || requestedUserId
   if (!isValidUserId(userId)) {
     throw createError({ statusCode: 400, statusMessage: 'Invalid userId' })
   }

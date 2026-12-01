@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -8,7 +7,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 const REGISTRY = path.join(ROOT, 'docs', 'agents', 'registry.json')
 const BODIES = path.join(ROOT, 'docs', 'agents', 'bodies')
 export const MARKER = '<!-- learn:max v1 -->'
-export const DEFAULT_DEST = path.join(os.homedir(), '.qoder', 'agents')
+export const DEFAULT_DEST = path.join(ROOT, '.zcode', 'agents')
 
 const CONTRACT = (role) => `${MARKER}
 
@@ -31,13 +30,18 @@ const CONTRACT = (role) => `${MARKER}
 **Проверка перед отчётом.** ${role.checks}
 `
 
+export const DEFAULT_TOOLS = ['Read', 'Grep', 'Glob', 'Edit', 'Write', 'Bash']
+
 export function renderCard(id, role, body) {
   const cleanBody = body.replace(/^# .*\n+/, '').trimEnd()
+  const tools = role.tools?.length ? role.tools : DEFAULT_TOOLS
   const yaml = [
     '---',
     `name: "${role.displayName || id}"`,
     `description: "${role.description}"`,
     `permissionMode: ${role.permissionMode}`,
+    'tools:',
+    ...tools.map((t) => `  - ${t}`),
     'skills:',
     ...role.skills.map((s) => `  - ${s}`),
     'mcpServers: []',
@@ -53,7 +57,7 @@ export function buildAll() {
   for (const [id, role] of Object.entries(registry)) {
     const bodyPath = path.join(BODIES, `${id}.md`)
     if (!fs.existsSync(bodyPath)) throw new Error(`нет тела карточки: docs/agents/bodies/${id}.md`)
-    cards.set(`${id}.md`, renderCard(id, role, fs.readFileSync(bodyPath, 'utf8')))
+    cards.set(`${id}.md`, renderCard(id, role, fs.readFileSync(bodyPath, 'utf8').replace(/\r\n/g, '\n')))
   }
   return cards
 }
@@ -84,7 +88,7 @@ function main() {
   const dest = args[0] === '--write' ? DEFAULT_DEST : path.join(ROOT, 'docs', 'agents', 'dist')
   if (args[0] === '--write') {
     const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 16)
-    const backup = path.join(os.homedir(), '.qoder', `agents-backup-${stamp}`)
+    const backup = path.join(ROOT, '.zcode', `agents-backup-${stamp}`)
     fs.mkdirSync(backup, { recursive: true })
     if (fs.existsSync(dest)) {
       for (const f of fs.readdirSync(dest).filter((x) => x.endsWith('.md'))) {

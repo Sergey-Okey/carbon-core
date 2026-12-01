@@ -6,6 +6,7 @@ import {
     resolveAccentColor,
 } from '~/utils/accentColors'
 import { accessAwareStorage } from '~/utils/accessStorage'
+import { contrastInk } from '~/utils/contrastColor'
 
 export const useSettingsStore = defineStore(
   'settings',
@@ -116,6 +117,7 @@ function setThemeSchedule(lightFrom: string, darkFrom: string) {
 
         document.documentElement.style.setProperty('--accent', finalColor)
         document.documentElement.style.setProperty('--color-accent', finalColor)
+        document.documentElement.style.setProperty('--color-accent-ink', contrastInk(finalColor))
         const hex = finalColor.replace('#', '')
         const r = parseInt(hex.slice(0, 2), 16)
         const g = parseInt(hex.slice(2, 4), 16)

@@ -5,7 +5,11 @@
         <div class="board-tabs" role="tablist" aria-label="Доски">
           <button v-for="board in boards" :key="board.id" type="button" class="board-tabs__icon"
             :class="{ active: board.id === activeBoardId, shared: board.shared }" role="tab"
-            :aria-selected="board.id === activeBoardId" :aria-label="board.name" :data-tooltip="board.name"
+            :aria-selected="board.id === activeBoardId"
+            :aria-haspopup="board.id === activeBoardId ? 'menu' : undefined"
+            :aria-expanded="board.id === activeBoardId ? actionsOpen : undefined"
+            :aria-controls="board.id === activeBoardId && actionsOpen ? 'board-tabs-actions' : undefined"
+            :aria-label="board.name" :data-tooltip="board.name"
             data-tooltip-position="left" :style="{ '--board-mark': board.markerColor || 'var(--color-accent)' }"
             @click="onBoardClick(board.id)">
             <span class="board-tabs__icon-mark" :style="{ color: board.markerColor || 'var(--color-accent)' }"
@@ -25,7 +29,7 @@
 
       <Teleport to="body">
         <Transition name="board-tabs-pop">
-          <div v-if="actionsOpen" ref="actionsRef" class="board-tabs-actions" :style="actionsStyle" role="menu"
+          <div v-if="actionsOpen" id="board-tabs-actions" ref="actionsRef" class="board-tabs-actions" :style="actionsStyle" role="menu"
             :aria-label="activeBoard?.name || 'Доска'">
             <button type="button" class="board-tabs-actions__item" role="menuitem" @click="startEditActive">
               <PenSquare :size="14" />
@@ -58,10 +62,9 @@
             </span>
             <div class="board-setup__preview-copy">
               <strong>{{ createName.trim() || 'Без названия' }}</strong>
-              <em>Иконка и цвет появятся во вкладках справа</em>
             </div>
           </div>
-          <AppFormField label="Название" for-id="board-create-name" :required="true">
+          <AppFormField label="Название" for-id="board-create-name" :required="true" hide-label>
             <AppInput id="board-create-name" v-model="createName" size="lg"
               placeholder="Например: Продукт, Учёба, Здоровье" maxlength="48" />
           </AppFormField>
@@ -69,7 +72,7 @@
             <AppIconPicker v-model="createIcon" />
           </AppFormField>
           <AppFormField label="Цвет маркера">
-            <AppCustomColorPicker v-model="createColor" label="Цвет маркера" compact />
+            <AppCustomColorPicker v-model="createColor" label="Цвет маркера" compact size="lg" />
           </AppFormField>
         </div>
         <template #footer>
@@ -93,10 +96,9 @@
             </span>
             <div class="board-setup__preview-copy">
               <strong>{{ editName.trim() || 'Без названия' }}</strong>
-              <em>Так доска выглядит в переключателе</em>
             </div>
           </div>
-          <AppFormField label="Название" for-id="board-tab-name" :required="true">
+          <AppFormField label="Название" for-id="board-tab-name" :required="true" hide-label>
             <AppInput id="board-tab-name" v-model="editName" size="lg" placeholder="Название доски"
               maxlength="48" />
           </AppFormField>
@@ -104,7 +106,7 @@
             <AppIconPicker v-model="editIcon" />
           </AppFormField>
           <AppFormField label="Цвет маркера">
-            <AppCustomColorPicker v-model="editColor" label="Цвет маркера" compact />
+            <AppCustomColorPicker v-model="editColor" label="Цвет маркера" compact size="lg" />
           </AppFormField>
         </div>
         <template #footer>
@@ -179,7 +181,7 @@ function updateActionsPosition() {
     left: `${left}px`,
     top: `${Math.max(12, rect.top)}px`,
     width: `${width}px`,
-    zIndex: 'calc(var(--z-modal) + 20)',
+    zIndex: 'var(--z-dropdown)',
   }
 }
 
@@ -330,8 +332,17 @@ function handlePointerDown(event: PointerEvent) {
   closeActions()
 }
 
+function handleKeydown(event: KeyboardEvent) {
+  if (event.key !== 'Escape' || !actionsOpen.value) return
+  closeActions()
+  nextTick(() => {
+    rootRef.value?.querySelector<HTMLElement>('.board-tabs__icon.active')?.focus()
+  })
+}
+
 onMounted(() => {
   document.addEventListener('pointerdown', handlePointerDown)
+  document.addEventListener('keydown', handleKeydown)
   window.addEventListener('resize', updateActionsPosition)
   window.addEventListener('scroll', updateActionsPosition, true)
   sharedSync.start()
@@ -340,6 +351,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   closeActions()
   document.removeEventListener('pointerdown', handlePointerDown)
+  document.removeEventListener('keydown', handleKeydown)
   window.removeEventListener('resize', updateActionsPosition)
   window.removeEventListener('scroll', updateActionsPosition, true)
   
@@ -349,7 +361,7 @@ onBeforeUnmount(() => {
 
 <style scoped lang="scss">
 :global(.vue-flow__panel.top.right:has(.board-tabs-shell)) {
-  
+
   top: 50% !important;
   right: var(--space-3) !important;
   bottom: auto !important;
@@ -357,7 +369,7 @@ onBeforeUnmount(() => {
   transform: translateY(-50%);
   overflow: visible;
   pointer-events: none;
-  z-index: 10;
+  z-index: var(--z-sticky);
 }
 
 .board-tabs-shell {
@@ -368,7 +380,7 @@ onBeforeUnmount(() => {
 
 .board-tabs-surface {
   @include glass;
-  @include nest-shell(var(--border-radius-pill), 6px);
+  @include nest-shell(var(--border-radius-pill), var(--space-2));
   max-block-size: calc(100dvh - var(--app-header-stack, var(--space-16)) - var(--space-8));
   overflow-x: hidden;
   overflow-y: auto;
@@ -482,7 +494,7 @@ onBeforeUnmount(() => {
   }
 
   &.is-danger {
-    color: var(--color-danger, #e25555);
+    color: var(--color-error);
   }
 }
 
@@ -492,13 +504,12 @@ onBeforeUnmount(() => {
 }
 
 .board-setup__preview {
+  @include nest-shell(var(--radius-md), var(--space-3));
   display: flex;
   align-items: center;
   gap: var(--space-3);
   min-width: 0;
-  padding: var(--space-3);
   border: var(--ui-border);
-  border-radius: var(--radius-md);
   background: color-mix(in srgb, var(--board-mark, var(--color-accent)) 10%, var(--color-surface-1));
   box-shadow: var(--shadow-xs);
 }
@@ -510,7 +521,7 @@ onBeforeUnmount(() => {
   justify-content: center;
   width: var(--space-12);
   height: var(--space-12);
-  border-radius: max(0px, calc(var(--radius-md) - var(--space-3)));
+  border-radius: var(--radius-nested);
   background: color-mix(in srgb, var(--board-mark, var(--color-accent)) 18%, transparent);
   color: var(--board-mark, var(--color-accent));
 }
@@ -528,16 +539,6 @@ onBeforeUnmount(() => {
     font-size: var(--text-sm);
     font-weight: var(--weight-semibold);
     text-wrap: balance;
-  }
-
-  em {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    color: var(--color-text-secondary);
-    font-size: var(--text-xs);
-    font-style: normal;
-    text-wrap: pretty;
   }
 }
 
@@ -587,8 +588,8 @@ onBeforeUnmount(() => {
 
 .board-tabs-pop-leave-active {
   transition:
-    opacity 150ms var(--ease-standard),
-    transform 150ms var(--ease-standard);
+    opacity var(--duration-fast) var(--ease-standard),
+    transform var(--duration-fast) var(--ease-standard);
 }
 
 .board-tabs-pop-enter-from,

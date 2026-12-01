@@ -428,6 +428,7 @@ defineExpose({
   }
 
   .clear {
+    position: relative;
     display: inline-flex;
     flex: 0 0 auto;
     align-items: center;
@@ -443,6 +444,16 @@ defineExpose({
     transition:
       background var(--transition-standard),
       color var(--transition-standard);
+
+    &::after {
+      content: '';
+      position: absolute;
+      inset-block-start: 50%;
+      inset-inline-start: 50%;
+      width: var(--space-6);
+      height: var(--space-6);
+      transform: translate(-50%, -50%);
+    }
 
     &:hover {
       color: var(--color-text-primary);
@@ -550,6 +561,11 @@ defineExpose({
 @media (pointer: coarse), (max-width: 767px) {
   .app-search-root.size-md .app-search {
     min-height: var(--touch-target);
+  }
+
+  .clear::after {
+    width: var(--touch-target);
+    height: var(--touch-target);
   }
 
   .variant-compact .app-search {

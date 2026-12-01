@@ -1,0 +1,28 @@
+{
+  "version": 2,
+  "skills": {
+    "motion-design": {
+      "source": "LottieFiles/motion-design-skill",
+      "commit": "d77a9fc8cb371cab1ba5420df5bfd232cd14c9bb",
+      "sourceType": "github",
+      "skillPath": "skills/motion-design/SKILL.md",
+      "computedHash": "be5bc38a720ec04b0c78ebf33b30e2bc8fde2d0cb3c5d4f37d383059d341802f"
+    },
+    "stitch::extract-design-md": {
+      "source": "google-labs-code/stitch-skills",
+      "commit": "73941662988b4a04752ad0fe9f44d6a29a42bd3f",
+      "sourceType": "github",
+      "skillPath": "plugins/stitch-design/skills/extract-design-md/SKILL.md",
+      "computedHash": "da57a504f839ef151ba779642a3cc5620ff03f087e077ee33f01f602d9ae1353",
+      "installMode": "copy"
+    },
+    "taste-design": {
+      "source": "google-labs-code/stitch-skills",
+      "commit": "73941662988b4a04752ad0fe9f44d6a29a42bd3f",
+      "sourceType": "github",
+      "skillPath": "plugins/stitch-utilities/skills/taste-design/SKILL.md",
+      "computedHash": "d101901322826f194c39909ebd8e6e1826ef454f0cbcd434578f03f32c71e5dd",
+      "installMode": "copy"
+    }
+  }
+}

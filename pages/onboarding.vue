@@ -789,7 +789,7 @@ onMounted(() => {
       y: 24,
       duration: 0.5,
       ease: 'power2.out',
-      scrollTrigger: { trigger: flow, start: 'top 72%' },
+      scrollTrigger: { trigger: flow, start: 'top 72%', once: true },
     })
 
     const tl = gsap
@@ -931,7 +931,7 @@ onMounted(() => {
       y: 24,
       duration: 0.5,
       ease: 'power2.out',
-      scrollTrigger: { trigger: rule, start: 'top 72%' },
+      scrollTrigger: { trigger: rule, start: 'top 72%', once: true },
     })
 
     gsap
@@ -1028,7 +1028,7 @@ onMounted(() => {
         scale: 0.92,
         duration: 0.6,
         ease: 'power3.out',
-        scrollTrigger: { trigger: card, start: 'top 90%' },
+        scrollTrigger: { trigger: card, start: 'top 90%', once: true },
       })
     })
 
@@ -1039,7 +1039,7 @@ onMounted(() => {
         duration: 0.45,
         stagger: 0.12,
         ease: 'power3.out',
-        scrollTrigger: { trigger: legend, start: 'top 92%' },
+        scrollTrigger: { trigger: legend, start: 'top 92%', once: true },
       })
     })
   }
@@ -1113,7 +1113,7 @@ onMounted(() => {
         y: 28,
         duration: 0.55,
         ease: 'power3.out',
-        scrollTrigger: { trigger: '[data-collab-reveal]', start: 'top 88%' },
+        scrollTrigger: { trigger: '[data-collab-reveal]', start: 'top 88%', once: true },
       })
 
       gsap.utils.toArray<HTMLElement>('[data-handoff-reveal]', root).forEach((block, _index, all) => {
@@ -1123,7 +1123,7 @@ onMounted(() => {
           y: 28,
           duration: 0.55,
           ease: 'power3.out',
-          scrollTrigger: { trigger: block, start: isLast ? 'top bottom' : 'top 88%' },
+          scrollTrigger: { trigger: block, start: isLast ? 'top bottom' : 'top 88%', once: true },
         })
       })
 
@@ -1675,8 +1675,9 @@ onBeforeUnmount(() => {
                   <article class="rule-card rule-card--archived" data-rule-shelf-card>
                     <div class="rule-card__head">
                       <h4 class="rule-card__title">{{ ruleArchivedCard.title }}</h4>
-                      <span class="rule-card__badge is-archive" :aria-label="ruleArchivedCard.chipLabel">
-                        {{ ruleArchivedCard.badge }}
+                      <span class="rule-card__badge is-archive">
+                        <span aria-hidden="true">{{ ruleArchivedCard.badge }}</span>
+                        <span class="sr-only">{{ ruleArchivedCard.chipLabel }}</span>
                       </span>
                     </div>
 
@@ -2138,7 +2139,6 @@ onBeforeUnmount(() => {
   letter-spacing: normal;
   line-height: var(--heading-display-leading);
   text-align: center;
-  text-transform: uppercase;
   justify-self: stretch;
 }
 
@@ -2395,7 +2395,7 @@ html:not(.light-theme) .nav {
   font-size: var(--heading-hero);
   font-weight: var(--weight-bold);
   letter-spacing: normal;
-  line-height: 0.98;
+  line-height: 1.05;
   text-transform: uppercase;
 }
 
@@ -3076,6 +3076,19 @@ html:not(.light-theme) .hero__lead {
   &.is-archive {
     background: color-mix(in srgb, var(--color-text-muted) 22%, transparent);
   }
+}
+
+// Текст для скринридера: чип остаётся одной буквой, но читается смыслом
+.sr-only {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 .rule-card__tags {

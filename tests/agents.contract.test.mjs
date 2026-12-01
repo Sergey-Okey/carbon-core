@@ -13,7 +13,7 @@ const agentsMd = fs.readFileSync(path.join(ROOT, 'AGENTS.md'), 'utf8')
 
 test('реестр: обязательные поля, навыки и рубрика у каждой роли', () => {
   const ids = Object.keys(registry)
-  assert.equal(ids.length, 18, `ролей должно быть 17, а не ${ids.length}`)
+  assert.equal(ids.length, 19, `ролей должно быть 19, а не ${ids.length}`)
   for (const [id, role] of Object.entries(registry)) {
     for (const field of ['title', 'description', 'permissionMode', 'zone', 'calls', 'checks']) {
       assert.ok(role[field] && String(role[field]).trim(), `${id}: пустое поле ${field}`)
@@ -38,11 +38,20 @@ test('генератор: шапка, тело и общий контракт н
   for (const [file, content] of cards) {
     const id = file.replace(/\.md$/, '')
     assert.ok(content.startsWith('---\nname: '), `${file}: нет YAML-шапки`)
-    for (const key of ['description:', 'permissionMode:', 'skills:', 'mcpServers:']) {
+    for (const key of ['description:', 'permissionMode:', 'tools:', 'skills:', 'mcpServers:']) {
       assert.ok(content.includes(key), `${file}: нет ключа ${key}`)
     }
-    const skills = [...content.matchAll(/^ {2}- (.+)$/gm)].length
-    assert.equal(skills, registry[id].skills.length, `${file}: навыков в шапке ${skills}`)
+    const tools = registry[id].tools
+    assert.ok(
+      Array.isArray(tools) && tools.length > 0,
+      `${file}: роль без tools — субагент получит только Skill и не сможет читать файлы`
+    )
+    const listItems = [...content.matchAll(/^ {2}- (.+)$/gm)].length
+    assert.equal(
+      listItems,
+      registry[id].skills.length + tools.length,
+      `${file}: пунктов в списках шапки ${listItems}, а tools + skills = ${tools.length + registry[id].skills.length}`
+    )
     assert.ok(content.includes(MARKER), `${file}: нет общего контракта`)
     assert.ok(content.includes('**Границы задачи.**'), `${file}: нет правила границ`)
     assert.ok(!content.includes('Тикет пишет'), `${file}: осталась удалённая роль «Тикет»`)
@@ -50,13 +59,15 @@ test('генератор: шапка, тело и общий контракт н
 })
 
 test('установленные карточки совпадают с источником', (t) => {
-  if (!fs.existsSync(DEFAULT_DEST)) {
-    t.skip(`нет каталога ${DEFAULT_DEST}`)
+  const workspaceCards = path.join(ROOT, '.zcode', 'agents')
+  assert.equal(DEFAULT_DEST, workspaceCards, 'генератор должен ставить карточки в workspace-каталог .zcode/agents')
+  if (!fs.existsSync(workspaceCards)) {
+    t.skip(`нет каталога ${workspaceCards}`)
     return
   }
   const cards = buildAll()
   for (const [file, content] of cards) {
-    const installed = path.join(DEFAULT_DEST, file)
+    const installed = path.join(workspaceCards, file)
     assert.ok(fs.existsSync(installed), `${file}: не установлена`)
     const actual = fs.readFileSync(installed, 'utf8').replace(/\r\n/g, '\n')
     assert.equal(actual, content, `${file}: расходится с docs/agents/registry.json — запусти npm run agents:cards:write`)

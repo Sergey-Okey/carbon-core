@@ -27,15 +27,16 @@
           <div class="habit-metrics">
             <span class="habit-chip">
               <Flame :size="12" aria-hidden="true" />
-              {{ habitSummary.completions }} вып.
+              {{ habitSummary.completions }} {{ pluralRu(habitSummary.completions, 'выполнение', 'выполнения', 'выполнений') }}
             </span>
-            <span class="habit-chip">серия {{ habitSummary.streak }}</span>
+            <span class="habit-chip">серия {{ habitSummary.streak }} дн.</span>
           </div>
           <div class="task-counter">
             {{ habitSummary.habitCount }}
-            {{ habitSummary.habitCount === 1 ? 'привычка' : 'привычек' }}
+            {{ pluralRu(habitSummary.habitCount, 'привычка', 'привычки', 'привычек') }}
             <template v-if="horizonTasks.length">
-              · {{ completedHorizonTasks }}/{{ horizonTasks.length }} задач
+              · {{ completedHorizonTasks }}/{{ horizonTasks.length }}
+              {{ pluralRu(horizonTasks.length, 'задача', 'задачи', 'задач') }}
             </template>
           </div>
         </template>
@@ -45,7 +46,8 @@
               :class="{ filled: i <= completedIndicatorTasks }"></span>
           </div>
           <div class="task-counter">
-            {{ completedIndicatorTasks }} / {{ indicatorTasks }} задач
+            {{ completedIndicatorTasks }} / {{ indicatorTasks }}
+            {{ pluralRu(indicatorTasks, 'задача', 'задачи', 'задач') }}
           </div>
         </template>
       </div>
@@ -64,7 +66,8 @@
           <div class="detail-heading">
             <h5 class="detail-label">Привычки</h5>
             <span class="detail-count">
-              {{ habitSummary.completions }} вып. · серия {{ habitSummary.streak }}
+              {{ habitSummary.completions }} {{ pluralRu(habitSummary.completions, 'выполнение', 'выполнения', 'выполнений') }}
+              · серия {{ habitSummary.streak }} дн.
             </span>
           </div>
           <ul class="task-list">
@@ -74,7 +77,7 @@
               <span class="task-title">{{ task.title }}</span>
               <span class="task-meta">
                 {{ habitStatFor(task.id).completions }} ·
-                {{ habitStatFor(task.id).streak }}д
+                серия {{ habitStatFor(task.id).streak }} дн.
               </span>
             </li>
           </ul>
@@ -115,6 +118,7 @@ import { boardIconComponent, boardIconWeight } from '~/utils/boardIcons'
 import { portHandleId, type HandleSide } from '~/utils/boardPorts'
 import { computeHabitStat, summarizeHabits } from '~/utils/habitStats'
 import { isArchivedTask, isHorizonTask } from '~/utils/taskArchive'
+import { pluralRu } from '~/utils/pluralRu'
 
 const props = defineProps<{
   data: Extract<BranchNodeData, { type: 'milestone' }>
@@ -355,9 +359,16 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
     &:active {
       background: color-mix(in srgb, var(--accent) 12%, transparent);
     }
+
+    &:focus-visible {
+      opacity: 1;
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
   }
 
-  &:hover .edit-btn {
+  &:hover .edit-btn,
+  &:focus-within .edit-btn {
     opacity: 1;
   }
 
@@ -376,7 +387,7 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
     overflow: hidden;
     color: var(--text);
     font-size: var(--text-sm);
-    font-weight: 600;
+    font-weight: var(--weight-semibold);
     line-height: var(--leading-tight);
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -441,7 +452,7 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
     background: color-mix(in srgb, var(--node-marker-color) 16%, var(--glass-surface));
     color: var(--node-marker-color);
     font-size: var(--text-2xs);
-    font-weight: 600;
+    font-weight: var(--weight-semibold);
     font-variant-numeric: tabular-nums;
     line-height: var(--leading-tight);
     overflow: hidden;
@@ -488,7 +499,7 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
     position: absolute;
     left: 0;
     top: calc(100% + 8px);
-    z-index: 80;
+    z-index: var(--z-sticky);
     display: flex;
     flex-direction: column;
     width: 100%;
@@ -529,18 +540,16 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
     .detail-label {
       margin: 0;
       color: var(--dim);
-      font-size: var(--text-2xs);
-      font-weight: 700;
-      letter-spacing: 0.06em;
+      font-size: var(--caption-size);
+      font-weight: var(--weight-medium);
       line-height: var(--leading-tight);
-      text-transform: uppercase;
     }
 
     .detail-count {
       flex: 0 0 auto;
       color: var(--dim);
       font-size: var(--text-2xs);
-      font-weight: 600;
+      font-weight: var(--weight-semibold);
       font-variant-numeric: tabular-nums;
       line-height: var(--leading-tight);
     }
@@ -603,7 +612,7 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
       grid-column: 1;
       color: var(--dim);
       font-size: var(--text-xs);
-      font-weight: 600;
+      font-weight: var(--weight-semibold);
       font-variant-numeric: tabular-nums;
       line-height: var(--leading-normal);
       text-align: right;
@@ -619,17 +628,13 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
-
-      &::first-letter {
-        text-transform: uppercase;
-      }
     }
 
     .task-meta {
       grid-column: 3;
       color: var(--dim);
       font-size: var(--text-2xs);
-      font-weight: 600;
+      font-weight: var(--weight-semibold);
       font-variant-numeric: tabular-nums;
       white-space: nowrap;
     }

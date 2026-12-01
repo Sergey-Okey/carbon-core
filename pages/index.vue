@@ -7,13 +7,6 @@
     }"
   >
     <section
-      v-if="uiStore.activeNav !== 'board' && uiStore.activeNav !== 'settings'"
-      class="dashboard-section stats"
-    >
-      <StatsOverview />
-    </section>
-
-    <section
       class="dashboard-section content-section"
       :class="{ 'is-board': uiStore.activeNav === 'board' }"
     >

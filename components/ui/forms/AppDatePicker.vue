@@ -494,6 +494,7 @@ onUnmounted(() => {
   }
 
   .date-head {
+    display: grid;
     grid-template-columns: var(--space-11) minmax(0, 1fr) var(--space-11);
 
     strong {
