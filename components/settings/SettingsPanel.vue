@@ -795,7 +795,8 @@ async function resetAllData() {
   --enter-shift: var(--space-2);
   display: flex;
   flex-direction: column;
-  gap: var(--form-section-gap);
+  // Отступ между блоками — тот же, что между виджетами аналитики и фокуса.
+  gap: var(--panel-gap);
   width: 100%;
   max-width: 100%;
   min-width: 0;
@@ -847,7 +848,7 @@ async function resetAllData() {
   grid-template-areas:
     'appearance appearance appearance appearance appearance appearance appearance prefs prefs prefs prefs prefs'
     'tags tags tags tags tags tags data data data data data data';
-  gap: var(--form-section-gap);
+  gap: var(--panel-gap);
   min-height: 0;
   align-items: start;
   align-content: start;
