@@ -72,6 +72,19 @@ NUXT_SMTP_API_URL=https://api.smtp.bz/v1/smtp/send
 
 API-ключ — в кабинете smtp.bz → «Мой профиль». Если задан `NUXT_SMTP_API_KEY`, письма идут по HTTPS.
 
+Капча (Cloudflare Turnstile) включается только при обоих ключах:
+
+```
+NUXT_PUBLIC_TURNSTILE_SITE_KEY=...
+TURNSTILE_SECRET_KEY=...
+NUXT_TURNSTILE_SECRET_KEY=...
+```
+
+Нет хотя бы одного — капча молча выключена, и регистрация со входом идут без
+проверки на бота (в логах на старте будет `[turnstile] капча выключена: не заданы …`).
+Проверка после деплоя: `curl -s https://cof-board.com/api/health | grep turnstileSiteKey` —
+ключ должен быть непустым. Где взять ключи — https://developers.cloudflare.com/turnstile/get-started/
+
 После изменения `.env`: `sudo systemctl restart cof-board`
 
 ## Shared boards (совместные доски)
