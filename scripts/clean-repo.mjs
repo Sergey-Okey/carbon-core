@@ -719,6 +719,10 @@ export function findJunk(root = ROOT) {
       if (!TOP_DIR_ALLOW.has(entry.name)) push(`${entry.name}/`, 'root-dir', 'каталог верхнего уровня не из списка проекта')
       continue
     }
+    // В git worktree `.git` — файл со ссылкой на общий каталог, а node_modules
+    // часто junction на основной чекаут: это рабочая раскладка, а не мусор.
+    if (entry.name === '.git' && (entry.isFile() || entry.isSymbolicLink())) continue
+    if (entry.name === 'node_modules' && entry.isSymbolicLink()) continue
     if (!ROOT_ALLOW.has(entry.name)) {
       const detail = detectLang(entry.name) ? 'конфиг кода в корне' : 'нет в allowlist корня'
       push(entry.name, 'root-file', detail)
