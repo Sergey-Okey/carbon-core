@@ -59,8 +59,8 @@ test('генератор: шапка, тело и общий контракт н
 })
 
 test('установленные карточки совпадают с источником', (t) => {
-  const workspaceCards = path.join(ROOT, '.zcode', 'agents')
-  assert.equal(DEFAULT_DEST, workspaceCards, 'генератор должен ставить карточки в workspace-каталог .zcode/agents')
+  const workspaceCards = path.join(ROOT, 'docs', 'agents', 'dist')
+  assert.equal(DEFAULT_DEST, workspaceCards, 'генератор должен ставить карточки в docs/agents/dist')
   if (!fs.existsSync(workspaceCards)) {
     t.skip(`нет каталога ${workspaceCards}`)
     return

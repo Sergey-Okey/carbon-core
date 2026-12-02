@@ -1,6 +1,6 @@
 <template>
-  <PublicInfoPage eyebrow="Документы · редакция от 30 ноября 2026 года" title="Политика конфиден&shy;циальности" lead="Какие данные обрабатывает Core of Life, зачем они нужны и как ими управлять.">
-    <p class="document-note">Политика составлена по Федеральному закону от 27.07.2006 № 152-ФЗ «О персональных данных» (ст. 18.1 — публикация политики, ч. 7 ст. 14 — сведения по запросу субъекта). Вопросы об обработке данных — по адресу <a href="mailto:sergeyborisov_1@vk.ru?subject=Персональные%20данные%20Core%20of%20Life">sergeyborisov_1@vk.ru</a>.</p>
+  <PublicInfoPage eyebrow="Документы · редакция от 30 ноября 2026 года" title="Политика конфиден&shy;циальности" lead="Какие данные обрабатывает COF Board, зачем они нужны и как ими управлять.">
+    <p class="document-note">Политика составлена по Федеральному закону от 27.07.2006 № 152-ФЗ «О персональных данных» (ст. 18.1 — публикация политики, ч. 7 ст. 14 — сведения по запросу субъекта). Вопросы об обработке данных — по адресу <a href="mailto:sergeyborisov_1@vk.ru?subject=Персональные%20данные%20COF%20Board">sergeyborisov_1@vk.ru</a>.</p>
 
     <h2>1. Оператор</h2>
     <p>
@@ -139,7 +139,7 @@
 
     <h2>Контакт</h2>
     <div class="document-actions">
-      <a class="primary" href="mailto:sergeyborisov_1@vk.ru?subject=Запрос%20по%20данным%20Core%20of%20Life">Запрос по данным</a>
+      <a class="primary" href="mailto:sergeyborisov_1@vk.ru?subject=Запрос%20по%20данным%20COF%20Board">Запрос по данным</a>
       <NuxtLink to="/support">Открыть поддержку</NuxtLink>
     </div>
   </PublicInfoPage>
@@ -148,7 +148,7 @@
 definePageMeta({ layout: false })
 useSeoMeta({
   title: 'Политика конфиденциальности',
-  description: 'Обработка, хранение, экспорт и удаление данных в Core of Life по 152-ФЗ.',
+  description: 'Обработка, хранение, экспорт и удаление данных в COF Board по 152-ФЗ.',
   robots: 'index, follow',
   ogUrl: 'https://cof-board.com/privacy',
 })

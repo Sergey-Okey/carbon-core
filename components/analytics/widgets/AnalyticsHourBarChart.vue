@@ -45,7 +45,7 @@ const props = withDefaults(
   }>(),
   {
     empty: false,
-    emptyTitle: 'Нет данных',
+    emptyTitle: 'Пока пусто',
     emptyHint: 'Отмечайте задачи — здесь появятся активные часы',
     ariaLabel: 'Столбчатая диаграмма активности по часам',
   }

@@ -83,7 +83,7 @@ function handleInput(event: Event) {
   font: inherit;
   font-family: var(--font-sans);
   font-weight: var(--weight-normal);
-  @include form-control;
+  @include form-control(md);
   box-shadow: var(--shadow-xs);
   transition:
     background var(--transition-standard),
@@ -107,11 +107,8 @@ function handleInput(event: Event) {
 
   &:focus-visible {
     border-color: var(--color-accent);
-    outline: none;
     background: var(--color-surface-2);
-    box-shadow:
-      var(--shadow-sm),
-      0 0 0 2px color-mix(in srgb, var(--color-accent) 40%, transparent);
+    @include focus-ring;
   }
 
   &:-webkit-autofill,
@@ -141,10 +138,7 @@ function handleInput(event: Event) {
 
     &:focus-visible {
       border-color: var(--color-error);
-      outline: none;
-      box-shadow:
-        var(--shadow-sm),
-        0 0 0 2px color-mix(in srgb, var(--color-error) 40%, transparent);
+      @include focus-ring(var(--focus-ring-shadow-error));
     }
   }
 }
@@ -155,22 +149,14 @@ function handleInput(event: Event) {
 }
 
 .size-lg:not(textarea) {
+  @include form-control(lg);
   height: var(--control-height-lg);
-  min-height: var(--control-height-lg);
-  padding-inline: var(--space-5);
-  font-size: var(--text-lg);
   border-radius: var(--radius-md);
 }
 
 .size-sm:not(textarea) {
+  @include form-control(sm);
   height: var(--control-height-sm);
-  min-height: var(--control-height-sm);
-  padding-block: var(--space-2);
-  padding-inline: var(--space-3);
-  font-size: var(--text-xs);
-  @include mobile {
-    font-size: 16px;
-  }
 }
 
 textarea.app-input {
@@ -182,9 +168,9 @@ textarea.app-input {
 }
 
 textarea.app-input.size-lg {
+  @include form-control(lg);
   min-height: calc(var(--space-14) * 2);
   padding-block: var(--space-4);
-  font-size: var(--text-lg);
 }
 
 input[type='search'].app-input {

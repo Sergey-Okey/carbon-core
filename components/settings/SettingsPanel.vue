@@ -6,14 +6,13 @@
         <span>Данные не синхронизируются с сервером</span>
       </div>
       <AppButton type="button" variant="secondary" size="sm" @click="exitDemoToRegister">
-        Завершить
+        Выйти из демо
       </AppButton>
     </div>
     <div class="settings-bento">
       <article class="card card--appearance" style="--enter-i: 1">
         <header class="card-head">
           <h2>Оформление</h2>
-          <span class="card-head__aside">{{ accentLabel }}</span>
         </header>
 
         <div class="rows">
@@ -95,82 +94,88 @@
         </div>
       </article>
 
-      
       <article class="card card--prefs" style="--enter-i: 2">
         <header class="card-head">
           <h2>Поведение</h2>
           <span class="card-head__aside">отклик и интерфейс</span>
         </header>
 
-        <div class="rows">
-          <p class="group-label">Отклик</p>
+        <div class="rows rows--grouped">
+          <section class="group" aria-labelledby="settings-group-feedback">
+            <p id="settings-group-feedback" class="group-label">Отклик</p>
 
-          <div class="row">
-            <span class="row-icon" aria-hidden="true">
-              <Volume2 :size="20" />
-            </span>
-            <div class="row-copy">
-              <span>Звуки действий</span>
-              <em>Сигналы при задачах, предупреждениях и фокусе</em>
+            <div class="group-rows">
+              <div class="row">
+                <span class="row-icon" aria-hidden="true">
+                  <Volume2 :size="20" />
+                </span>
+                <div class="row-copy">
+                  <span>Звуки действий</span>
+                  <em>Сигналы при задачах, предупреждениях и фокусе</em>
+                </div>
+                <AppSwitch
+                  :model-value="settingsStore.soundEnabled"
+                  aria-label="Звуки действий"
+                  @update:model-value="toggleSounds"
+                />
+              </div>
+
+              <div class="row">
+                <span class="row-icon" aria-hidden="true">
+                  <Vibrate :size="20" />
+                </span>
+                <div class="row-copy">
+                  <span>Вибрация</span>
+                  <em>Тактильный отклик на поддерживаемых устройствах</em>
+                </div>
+                <AppSwitch
+                  :model-value="settingsStore.hapticsEnabled"
+                  aria-label="Вибрация"
+                  @update:model-value="toggleHaptics"
+                />
+              </div>
+
+              <div class="row">
+                <span class="row-icon" aria-hidden="true">
+                  <BellRing :size="20" />
+                </span>
+                <div class="row-copy">
+                  <span>Уведомления</span>
+                  <em>События в приложении и push на это устройство</em>
+                </div>
+                <AppSwitch
+                  :model-value="notificationsOn"
+                  aria-label="Уведомления"
+                  :disabled="pushBusy"
+                  @update:model-value="toggleNotifications"
+                />
+              </div>
             </div>
-            <AppSwitch
-              :model-value="settingsStore.soundEnabled"
-              aria-label="Звуки действий"
-              @update:model-value="toggleSounds"
-            />
-          </div>
+          </section>
 
-          <div class="row">
-            <span class="row-icon" aria-hidden="true">
-              <Vibrate :size="20" />
-            </span>
-            <div class="row-copy">
-              <span>Вибрация</span>
-              <em>Тактильный отклик на поддерживаемых устройствах</em>
+          <section class="group" aria-labelledby="settings-group-ui">
+            <p id="settings-group-ui" class="group-label">Интерфейс</p>
+
+            <div class="group-rows">
+              <div class="row">
+                <span class="row-icon" aria-hidden="true">
+                  <ShieldAlert :size="20" />
+                </span>
+                <div class="row-copy">
+                  <span>Подтверждать опасные действия</span>
+                  <em>Спрашивать перед сбросом данных</em>
+                </div>
+                <AppSwitch
+                  :model-value="settingsStore.confirmDangerActions"
+                  aria-label="Подтверждать опасные действия"
+                  @update:model-value="toggleDangerConfirm"
+                />
+              </div>
             </div>
-            <AppSwitch
-              :model-value="settingsStore.hapticsEnabled"
-              aria-label="Вибрация"
-              @update:model-value="toggleHaptics"
-            />
-          </div>
-
-          <div class="row">
-            <span class="row-icon" aria-hidden="true">
-              <BellRing :size="20" />
-            </span>
-            <div class="row-copy">
-              <span>Уведомления</span>
-              <em>События в приложении и push на это устройство</em>
-            </div>
-            <AppSwitch
-              :model-value="notificationsOn"
-              aria-label="Уведомления"
-              :disabled="pushBusy"
-              @update:model-value="toggleNotifications"
-            />
-          </div>
-
-          <p class="group-label">Интерфейс</p>
-
-          <div class="row">
-            <span class="row-icon" aria-hidden="true">
-              <ShieldAlert :size="20" />
-            </span>
-            <div class="row-copy">
-              <span>Подтверждать опасные действия</span>
-              <em>Спрашивать перед сбросом данных</em>
-            </div>
-            <AppSwitch
-              :model-value="settingsStore.confirmDangerActions"
-              aria-label="Подтверждать опасные действия"
-              @update:model-value="toggleDangerConfirm"
-            />
-          </div>
+          </section>
         </div>
       </article>
 
-      
       <article class="card card--tags" style="--enter-i: 3">
         <header class="card-head">
           <h2>Теги</h2>
@@ -202,12 +207,11 @@
         </p>
       </article>
 
-      
       <article class="card card--data" style="--enter-i: 4">
         <header class="card-head">
           <h2>Данные</h2>
           <span class="card-head__aside">
-            {{ settingsStore.autoBackup ? 'авто-бэкап' : 'без бэкапа' }}
+            {{ settingsStore.autoBackup ? 'копия при выходе' : 'копии нет' }}
           </span>
         </header>
 
@@ -236,12 +240,12 @@
               <HardDrive :size="18" />
             </span>
             <div class="row-copy">
-              <span>Авто-бэкап при выходе</span>
-              <em>Копия задач, доски и прогресса на сервере</em>
+              <span>Резервная копия при выходе</span>
+              <em>Задачи, доска и прогресс уезжают на сервер</em>
             </div>
             <AppSwitch
               :model-value="settingsStore.autoBackup"
-              aria-label="Авто-бэкап при выходе"
+              aria-label="Резервная копия при выходе"
               @update:model-value="toggleAutoBackup"
             />
           </div>
@@ -251,7 +255,7 @@
               <Clock :size="18" />
             </span>
             <div class="row-copy">
-              <span>Последний бэкап</span>
+              <span>Последняя резервная копия</span>
               <em>
                 {{
                   settingsStore.lastBackupDate
@@ -271,25 +275,27 @@
             @click="exportData"
           >
             <FileJson :size="16" />
-            Экспорт JSON
+            Экспортировать в JSON
           </AppButton>
           <AppButton
             type="button"
             variant="secondary"
             :disabled="accessStore.isDemo || backupBusy"
+            :loading="busyAction === 'import'"
             @click="importData"
           >
             <Upload :size="16" />
-            Импорт JSON
+            Импортировать из JSON
           </AppButton>
           <AppButton
             type="button"
             variant="secondary"
             :disabled="accessStore.isDemo || backupBusy"
+            :loading="busyAction === 'restore'"
             @click="restoreAutoBackup"
           >
             <RotateCcw :size="16" />
-            Восстановить
+            Восстановить из копии
           </AppButton>
         </div>
 
@@ -300,7 +306,7 @@
             </span>
             <div class="row-copy">
               <span>Сброс данных</span>
-              <em>Удаляет задачи, доску и прогресс. Профиль остаётся</em>
+              <em>Удаляет задачи, доску и прогресс, профиль остаётся</em>
             </div>
           </div>
           <AppButton type="button" variant="danger" @click="resetAllData">
@@ -362,7 +368,9 @@ const branchesStore = useBranchesStore()
 const { confirm } = useConfirm()
 const { success, warning, error: notifyError, seedReminderRules, muteReminderRules } = useNotification()
 const entered = ref(false)
-const backupBusy = ref(false)
+// Один занятый процесс за раз: busyAction кормит и disabled, и loading своей кнопки.
+const busyAction = ref<'import' | 'restore' | null>(null)
+const backupBusy = computed(() => busyAction.value !== null)
 
 const pushChannel =
   (useNuxtApp() as unknown as { $pushChannel?: PushChannel }).$pushChannel ?? null
@@ -633,7 +641,7 @@ async function applyRestoredWorkspace(
   saveAutoBackup()
   if (exportedAt) settingsStore.recordBackup()
   markBackupImportPending()
-  success('Данные восстановлены. Перезагрузка...')
+  success('Данные восстановлены. Перезагружаем страницу…')
   window.location.reload()
 }
 
@@ -653,7 +661,7 @@ function importData() {
     const file = (event.target as HTMLInputElement).files?.[0]
     if (!file) return
 
-    backupBusy.value = true
+    busyAction.value = 'import'
     try {
       const parsed = JSON.parse(await file.text()) as BackupPayload
       const workspace =
@@ -663,7 +671,7 @@ function importData() {
       if (!workspace) {
         const restored = restoreBackupPayload(parsed)
         if (!restored) throw new Error('Restore failed')
-        success('Данные импортированы. Перезагрузка...')
+        success('Данные импортированы. Перезагружаем страницу…')
         window.location.reload()
         return
       }
@@ -693,13 +701,13 @@ function importData() {
         workspace,
       })
       if (!restored) throw new Error('Restore failed')
-      success('Данные импортированы. Перезагрузка...')
+      success('Данные импортированы. Перезагружаем страницу…')
       window.location.reload()
     } catch (err) {
       console.error(err)
       notifyError('Не получилось открыть этот файл')
     } finally {
-      backupBusy.value = false
+      busyAction.value = null
     }
   }
   input.click()
@@ -707,7 +715,7 @@ function importData() {
 
 async function restoreAutoBackup() {
   if (backupBusy.value) return
-  backupBusy.value = true
+  busyAction.value = 'restore'
   try {
     if (canUseServerBackup.value) {
       const expectedUserId = await verifyBackupUserId()
@@ -730,18 +738,18 @@ async function restoreAutoBackup() {
     }
     const restored = restoreBackupPayload(backup)
     if (!restored) throw new Error('Restore failed')
-    success('Данные восстановлены. Перезагрузка...')
+    success('Данные восстановлены. Перезагружаем страницу…')
     window.location.reload()
   } catch (err) {
     console.error(err)
     const status = Number((err as { statusCode?: number })?.statusCode || 0)
     if (status === 404) {
-      warning('На сервере ещё нет бэкапа — сначала создайте копию')
+      warning('На сервере ещё нет резервной копии — сначала создайте её')
       return
     }
     notifyError('Не получилось восстановить данные')
   } finally {
-    backupBusy.value = false
+    busyAction.value = null
   }
 }
 
@@ -769,9 +777,11 @@ async function resetAllData() {
 
 <style scoped lang="scss">
 .settings {
+  // Сдвиг входа карточки — шаг шкалы, а не магическое число.
+  --enter-shift: var(--space-2);
   display: flex;
   flex-direction: column;
-  gap: var(--panel-gap);
+  gap: var(--form-section-gap);
   width: 100%;
   max-width: 100%;
   min-width: 0;
@@ -789,7 +799,7 @@ async function resetAllData() {
   border-radius: var(--radius-lg);
   background: var(--color-surface-1);
   opacity: 0;
-  transform: translateY(10px);
+  transform: translateY(var(--enter-shift));
 
   &__copy {
     display: flex;
@@ -823,7 +833,7 @@ async function resetAllData() {
   grid-template-areas:
     'appearance appearance appearance appearance appearance appearance appearance prefs prefs prefs prefs prefs'
     'tags tags tags tags tags tags data data data data data data';
-  gap: var(--panel-gap);
+  gap: var(--form-section-gap);
   min-height: 0;
   align-items: start;
   align-content: start;
@@ -832,19 +842,19 @@ async function resetAllData() {
 .card {
   display: flex;
   flex-direction: column;
-  gap: var(--panel-gap);
+  gap: var(--form-group-gap);
   box-sizing: border-box;
   min-width: 0;
   height: auto;
   min-height: 0;
   flex-shrink: 0;
-  padding: var(--space-5);
+  padding: var(--form-padding);
   overflow: hidden;
   background: var(--color-surface-1);
   border: var(--ui-border);
   border-radius: var(--radius-lg);
   opacity: 0;
-  transform: translateY(10px);
+  transform: translateY(var(--enter-shift));
 }
 
 .settings.is-entered .demo-note,
@@ -856,7 +866,7 @@ async function resetAllData() {
 @keyframes settings-panel-in {
   from {
     opacity: 0;
-    transform: translateY(10px);
+    transform: translateY(var(--enter-shift));
   }
 
   to {
@@ -956,27 +966,43 @@ async function resetAllData() {
 .card-note {
   @include meta-text;
   margin: 0;
-  margin-top: auto;
-  padding-top: var(--space-3);
+  margin-block-start: auto;
+  padding-block-start: var(--form-field-gap);
   border-top: var(--ui-border);
 }
 
 .card-foot {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2);
+  gap: var(--form-field-gap);
   flex: 0 0 auto;
-  margin-top: auto;
+  margin-block-start: auto;
+  padding-block-start: var(--form-field-gap);
   border-top: var(--ui-border);
 
   :deep(.app-button) {
-    min-height: var(--space-11);
+    min-height: var(--control-height-md);
   }
+}
+
+// Группа: подпись группы → первое поле 8.
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--form-label-gap);
+  min-width: 0;
+}
+
+// Поля внутри группы: поле → поле 16.
+.group-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--form-field-gap);
+  min-width: 0;
 }
 
 .group-label {
   margin: 0;
-  padding: var(--space-3) 0 var(--space-2);
   color: var(--color-text-muted);
   font-size: var(--text-xs);
   font-weight: var(--weight-semibold);
@@ -984,12 +1010,19 @@ async function resetAllData() {
   text-transform: uppercase;
 }
 
+// Поля карточки: поле → поле 16.
 .rows {
   display: flex;
   flex-direction: column;
+  gap: var(--form-field-gap);
   flex: 0 1 auto;
   min-width: 0;
   margin: 0;
+}
+
+// Группа → группа 24 (вложенность держит оба уровня ритма).
+.rows--grouped {
+  gap: var(--form-group-gap);
 }
 
 .row {
@@ -997,18 +1030,12 @@ async function resetAllData() {
   align-items: center;
   gap: var(--space-4);
   min-width: 0;
-  min-height: var(--space-16);
-  padding: var(--space-4) 0;
-  border-bottom: var(--ui-border);
-
-  &:last-child {
-    border-bottom: none;
-  }
+  min-height: var(--control-height-md);
 
   &--stack {
     flex-direction: column;
     align-items: stretch;
-    gap: var(--space-3);
+    gap: var(--form-label-gap);
   }
 }
 
@@ -1039,7 +1066,7 @@ async function resetAllData() {
 
 .row-copy {
   display: grid;
-  gap: var(--space-1);
+  gap: var(--form-hint-gap);
   min-width: 0;
   flex: 1 1 auto;
 
@@ -1060,27 +1087,6 @@ async function resetAllData() {
   }
 }
 
-.time-range {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--space-3);
-  width: 100%;
-
-  label {
-    display: grid;
-    gap: var(--space-2);
-    min-width: 0;
-
-    > span {
-      color: var(--color-text-muted);
-      font-size: var(--text-xs);
-      font-weight: var(--weight-medium);
-      letter-spacing: 0.04em;
-      text-transform: uppercase;
-    }
-  }
-}
-
 .accent-controls {
   display: flex;
   flex-wrap: wrap;
@@ -1092,13 +1098,13 @@ async function resetAllData() {
 
 .accent-group {
   display: grid;
-  gap: var(--space-1);
+  gap: var(--form-label-gap);
   min-width: 0;
 
   & + & {
     margin-inline-start: var(--space-4);
     padding-inline-start: var(--space-4);
-    border-inline-start: 1px solid color-mix(in srgb, var(--color-text-primary) 10%, transparent);
+    border-inline-start: var(--ui-border);
   }
 }
 
@@ -1113,12 +1119,12 @@ async function resetAllData() {
 
 .action-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-3);
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: var(--form-field-gap);
 
   :deep(.app-button) {
     width: 100%;
-    min-height: var(--space-12);
+    min-height: var(--control-height-md);
   }
 }
 
@@ -1127,13 +1133,13 @@ async function resetAllData() {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-4);
-  margin-top: 0;
-  margin-top: auto;
+  margin: 0;
+  padding-block-start: var(--form-field-gap);
   border-top: var(--ui-border);
 
   :deep(.app-button) {
     flex-shrink: 0;
-    min-height: var(--space-11);
+    min-height: var(--control-height-md);
   }
 }
 
@@ -1150,7 +1156,7 @@ async function resetAllData() {
       'prefs'
       'tags'
       'data';
-    gap: var(--panel-gap);
+    gap: var(--form-section-gap);
     align-items: start;
   }
 
@@ -1176,34 +1182,24 @@ async function resetAllData() {
   }
 
   .card {
-    gap: var(--space-4);
-    padding: var(--space-5);
-  }
-
-  .rows {
-    margin: 0;
-  }
-
-  .group-label {
-    padding-inline: 0;
+    gap: var(--form-group-gap);
+    padding: var(--space-4);
   }
 
   .row {
-    min-height: var(--space-14);
+    min-height: var(--touch-target);
     gap: var(--space-3);
-    padding: var(--space-3) 0;
   }
 
   .row-icon {
-    width: 36px;
-    height: 36px;
+    width: var(--space-9);
+    height: var(--space-9);
   }
 
   .row-copy span {
     font-size: var(--text-sm);
   }
 
-  .time-range,
   .action-grid {
     grid-template-columns: 1fr;
   }
@@ -1221,9 +1217,9 @@ async function resetAllData() {
     margin-inline-start: 0;
     padding-inline-start: 0;
     border-inline-start: 0;
-    margin-block-start: var(--space-3);
-    padding-block-start: var(--space-3);
-    border-block-start: 1px solid color-mix(in srgb, var(--color-text-primary) 10%, transparent);
+    margin-block-start: var(--form-field-gap);
+    padding-block-start: var(--form-field-gap);
+    border-block-start: var(--ui-border);
   }
 
   .accent-group :deep(.color-picker) {
@@ -1239,7 +1235,7 @@ async function resetAllData() {
   .card-foot :deep(.app-button),
   .action-grid :deep(.app-button) {
     width: 100%;
-    min-height: var(--space-11);
+    min-height: var(--touch-target);
   }
 }
 </style>

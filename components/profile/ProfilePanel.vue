@@ -686,7 +686,7 @@ const heatmapCells = computed(() => {
 
 const heatmapAside = computed(() =>
   heatCols.value < yearWeeks.value
-    ? `${heatCols.value} нед`
+    ? `${heatCols.value} нед.`
     : String(currentYear.value)
 )
 
@@ -886,7 +886,7 @@ async function persistAvatar() {
     bio: form.bio.trim(),
     avatar: form.avatar,
   }
-  if (!payload.name) payload.name = payload.email.split('@')[0] || 'COF User'
+  if (!payload.name) payload.name = payload.email.split('@')[0] || 'Пользователь COF Board'
   try {
     if (authStore.isAuthenticated) {
       const result = await authStore.updateProfile(payload)
@@ -990,7 +990,7 @@ async function logout() {
 
 async function deleteAccount() {
   if (!authStore.isAuthenticated) {
-    const ok = await confirm('Очистить локальный профиль?')
+    const ok = await confirm('Очистить локальный профиль?', { confirmLabel: 'Очистить' })
     if (!ok) return
     userStore.resetProfile()
     info('Локальный профиль очищен')
@@ -1316,7 +1316,7 @@ async function deleteAccount() {
   place-content: center;
   gap: var(--space-1);
   justify-items: center;
-  background: color-mix(in srgb, var(--color-bg, #0b0b0b) 55%, transparent);
+  background: color-mix(in srgb, var(--color-bg) 55%, transparent);
   color: var(--color-text-primary);
   font-size: var(--text-xs);
   opacity: 0;

@@ -5,7 +5,7 @@
 <script setup lang="ts">
 useSeoMeta({
   title: 'Профиль',
-  description: 'Профиль и прогресс пользователя Core of Life.',
+  description: 'Профиль и прогресс пользователя COF Board.',
   robots: 'noindex, nofollow',
 })
 </script>

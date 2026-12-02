@@ -259,8 +259,8 @@
 <script setup lang="ts">
 definePageMeta({ layout: 'admin' })
 useSeoMeta({
-  title: 'Админ-панель · Core of Life',
-  description: 'Защищённая панель управления Core of Life.',
+  title: 'Админ-панель · COF Board',
+  description: 'Защищённая панель управления COF Board.',
   robots: 'noindex, nofollow',
 })
 

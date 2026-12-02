@@ -1,13 +1,16 @@
 <template>
-  <div ref="rootEl" class="icon-picker">
+  <div ref="rootEl" class="icon-picker" role="group" :aria-label="label"
+    :aria-invalid="invalid || undefined" :aria-disabled="disabled || undefined"
+    :data-invalid="invalid ? '' : undefined" :data-disabled="disabled ? '' : undefined">
     <div class="icons-grid">
       <button v-for="icon in previewIcons" :key="icon" type="button" class="icon-option"
-        :class="{ active: modelValue === icon }" :aria-label="icon" @click="emit('update:modelValue', icon)">
+        :class="{ active: modelValue === icon }" :aria-label="icon" :aria-pressed="modelValue === icon"
+        :disabled="disabled" @click="emit('update:modelValue', icon)">
         <component :is="boardIconComponent(icon)" :size="20" :weight="boardIconWeight(modelValue === icon)" />
       </button>
     </div>
     <button ref="toggleEl" type="button" class="icons-toggle" :aria-expanded="open" aria-haspopup="dialog"
-      @click="togglePanel" @keydown.esc="handleRootEsc">
+      :disabled="disabled" @click="togglePanel" @keydown.esc="handleRootEsc">
       Ещё {{ hiddenCount }}
       <ChevronDown :size="15" :class="{ rotated: open }" />
     </button>
@@ -24,7 +27,8 @@
         </div>
         <div class="icons-grid icons-grid--panel" role="tabpanel" :aria-label="activeGroup.label" @wheel.stop>
           <button v-for="icon in activeGroup.icons" :key="icon" type="button" class="icon-option"
-            :class="{ active: modelValue === icon }" :aria-label="icon" @click="selectIcon(icon)">
+            :class="{ active: modelValue === icon }" :aria-label="icon" :aria-pressed="modelValue === icon"
+            :disabled="disabled" @click="selectIcon(icon)">
             <component :is="boardIconComponent(icon)" :size="20" :weight="boardIconWeight(modelValue === icon)" />
           </button>
         </div>
@@ -42,9 +46,18 @@ import {
   boardIconWeight,
 } from '~/utils/boardIcons';
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   modelValue: string
-}>()
+  // Доступное имя группы: подпись поля, внутри которого живёт пикер.
+  label?: string
+  // Состояние из AppFormField: оба пропа необязательны и по умолчанию выключены.
+  disabled?: boolean
+  invalid?: boolean
+}>(), {
+  label: 'Иконка',
+  disabled: false,
+  invalid: false,
+})
 
 const emit = defineEmits<{
   (e: 'update:modelValue', value: string): void
@@ -279,10 +292,15 @@ onUnmounted(() => {
   line-height: var(--leading-tight);
   white-space: nowrap;
 
-  &:hover,
+  &:hover {
+    color: var(--color-text-primary);
+    background: color-mix(in srgb, var(--color-accent) 8%, transparent);
+  }
+
   &:focus-visible {
     color: var(--color-text-primary);
     background: color-mix(in srgb, var(--color-accent) 8%, transparent);
+    @include focus-ring(var(--focus-ring-shadow), null);
   }
 
   &.active {
@@ -333,6 +351,15 @@ onUnmounted(() => {
   .rotated {
     transform: rotate(180deg);
   }
+
+  &:focus-visible {
+    color: var(--color-text-primary);
+    @include focus-ring(var(--focus-ring-shadow), null);
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+  }
 }
 
 .icon-option {
@@ -355,18 +382,64 @@ onUnmounted(() => {
     background var(--transition-standard),
     transform var(--duration-fast) var(--ease-standard);
 
-  &:hover {
+  &:hover:not(:disabled) {
     color: var(--color-text-primary);
     background: color-mix(in srgb, var(--color-accent) 8%, transparent);
+  }
+
+  &:focus-visible {
+    @include focus-ring(var(--focus-ring-shadow), null);
   }
 
   &:active {
     transform: scale(0.94);
   }
 
+  &:disabled {
+    cursor: not-allowed;
+  }
+
   &.active {
     color: var(--color-bg);
     background: var(--color-accent);
+  }
+}
+
+// Акцентная плитка — акцентного кольца на ней не видно: кольцо выносим
+// наружу через подложку поверхности, ширину берём из токена фокуса.
+.icon-option.active:focus-visible {
+  box-shadow:
+    0 0 0 var(--focus-ring-width) var(--color-surface-1),
+    0 0 0 calc(var(--focus-ring-width) * 2) var(--focus-ring-color);
+}
+
+// Ошибка поля — красная граница сетки без скачка раскладки (inset, не border).
+.icon-picker[data-invalid] .icons-grid {
+  border-radius: var(--radius-md);
+  box-shadow: inset 0 0 0 1px var(--color-error);
+}
+
+.icon-picker[data-invalid] .icon-option:focus-visible {
+  @include focus-ring(var(--focus-ring-shadow-error), null);
+}
+
+.icon-picker[data-disabled] {
+  opacity: 0.6;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .icon-option {
+    transition:
+      color var(--transition-standard),
+      background var(--transition-standard);
+
+    &:active {
+      transform: none;
+    }
+  }
+
+  .icons-toggle svg {
+    transition: none;
   }
 }
 

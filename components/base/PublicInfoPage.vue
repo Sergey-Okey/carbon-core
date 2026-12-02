@@ -20,7 +20,7 @@
       </div>
     </article>
     <footer>
-      <span>Core of Life</span>
+      <span>COF Board</span>
       <a href="mailto:sergeyborisov_1@vk.ru">sergeyborisov_1@vk.ru</a>
     </footer>
   </main>

@@ -19,7 +19,7 @@
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: thin;
-  background: var(--color-surface-0, #121212);
+  background: var(--color-bg);
 }
 
 .admin-layout::-webkit-scrollbar {

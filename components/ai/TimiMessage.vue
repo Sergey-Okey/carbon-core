@@ -274,7 +274,7 @@ function submitEdit() {
   &__edit-save {
     border: none;
     background: var(--timi-accent, var(--color-accent));
-    color: var(--color-text-inverse, #0b0b0b);
+    color: var(--color-text-inverse);
 
     &:disabled {
       opacity: 0.5;

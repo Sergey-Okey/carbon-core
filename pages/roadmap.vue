@@ -18,7 +18,7 @@
         <p>
           Программисты снова ходят в дырявых носках и едят доширак на завтрак, обед
           и ужин. В бэклоге задач навалили столько, что он уже начинает издавать
-          тревожные звуки и просится в отпуск. Руководство, конечно, все понимает и
+          тревожные звуки и просится в отпуск. Руководство, конечно, всё понимает и
           торжественно обещает:
         </p>
         <blockquote>
@@ -28,7 +28,7 @@
         </blockquote>
         <p>
           Если, конечно, COF 3.0 когда-нибудь выйдет. И если к тому моменту у нас
-          еще останутся программисты.
+          ещё останутся программисты.
         </p>
       </div>
     </header>
@@ -36,7 +36,7 @@
     <section
       ref="mapRef"
       class="roadmap-map"
-      aria-label="Путь развития Core of Life"
+      aria-label="Путь развития COF Board"
       :class="{ 'is-ready': ready }"
       :style="{ '--progress': `${progress}%`, '--cols': items.length }"
     >
@@ -90,7 +90,7 @@
     </section>
 
     <footer class="roadmap-foot">
-      <p class="roadmap-foot__copy">© Core of Life. Все права защищены 2025-2026</p>
+      <p class="roadmap-foot__copy">© COF Board. Все права защищены, 2025–2026</p>
       <div class="roadmap-foot__actions">
         <NuxtLink class="roadmap-btn roadmap-btn--primary" to="/onboarding">К onboarding</NuxtLink>
         <NuxtLink class="roadmap-btn" to="/auth">Открыть приложение</NuxtLink>
@@ -105,7 +105,7 @@ import { useRoadmap } from '~/composables/useRoadmap'
 definePageMeta({ layout: false })
 
 useSeoMeta({
-  title: 'COF Board — roadmap',
+  title: 'План развития',
   description:
     'Путь COF Board: доски, привычки, фокус, аналитика, облако и совместная работа.',
   robots: 'index, follow',

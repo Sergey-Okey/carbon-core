@@ -81,7 +81,20 @@
           </div>
         </template>
 
-        <div v-if="sharedSummaries.length" class="board-sections">
+        <div
+          v-if="boardsLoading && !sharedSummaries.length"
+          class="boards-skeleton"
+          role="status"
+          aria-busy="true"
+          aria-label="Загрузка общих досок"
+        >
+          <div v-for="row in SKELETON_ROWS" :key="row" class="boards-skeleton__row">
+            <Skeleton variant="rect" size="sm" />
+            <Skeleton variant="text" width="48%" />
+          </div>
+        </div>
+
+        <div v-else-if="sharedSummaries.length" class="board-sections">
           <template v-for="section in boardSections" :key="section.id">
             <section v-if="section.boards.length" class="board-section">
               <button
@@ -147,11 +160,11 @@
         </div>
 
         <EmptyState
-          v-else-if="!boardsLoading"
+          v-else
           class="block-empty"
           size="sm"
           title="Пока нет общих досок"
-          description="Пригласите друга из списка людей - он сразу появится здесь, без кода."
+          description="Пригласите друга из списка людей — он сразу появится здесь, без кода."
           :icon="RadioTower"
         >
           <template #action>
@@ -204,6 +217,19 @@
         </div>
 
         <div class="people-list" :aria-busy="loading || searching">
+          <div
+            v-if="loading || searching"
+            class="people-skeleton"
+            role="status"
+            aria-busy="true"
+            aria-label="Загрузка людей"
+          >
+            <div v-for="row in SKELETON_ROWS" :key="row" class="people-skeleton__row">
+              <Skeleton variant="circle" size="sm" />
+              <Skeleton variant="text" width="56%" />
+            </div>
+          </div>
+
           <template v-if="peopleTab === 'search'">
             <div v-for="user in searchResults" :key="user.id" class="person-row">
               <span class="person-avatar" aria-hidden="true">
@@ -228,7 +254,7 @@
               :icon="Search"
             />
             <EmptyState
-              v-else-if="!searched && !searching"
+              v-else-if="!searched && !searching && !loading"
               class="block-empty"
               size="sm"
               title="Найдите человека"
@@ -270,9 +296,15 @@
               class="block-empty"
               size="sm"
               title="Запросов нет"
-              description="Приглашения появятся здесь."
+              description="Входящие и исходящие приглашения окажутся здесь."
               :icon="Inbox"
-            />
+            >
+              <template #action>
+                <AppButton type="button" variant="secondary" size="sm" @click="goToPeopleSearch">
+                  Найти людей
+                </AppButton>
+              </template>
+            </EmptyState>
           </template>
 
           <template v-else>
@@ -307,9 +339,15 @@
               class="block-empty"
               size="sm"
               title="Пока нет друзей"
-              description="Найдите человека во вкладке «Поиск»."
+              description="Найдите человека по имени, email или ID и отправьте запрос."
               :icon="Users"
-            />
+            >
+              <template #action>
+                <AppButton type="button" variant="secondary" size="sm" @click="goToPeopleSearch">
+                  Найти человека
+                </AppButton>
+              </template>
+            </EmptyState>
 
             <p v-if="friends.length" class="people-hint">
               Приглашение добавит друга на вашу открытую общую доску. Сначала нажмите
@@ -435,6 +473,7 @@ const { confirm } = useConfirm()
 const { warning, error: notifyError } = useNotification()
 
 const peopleTab = ref<'friends' | 'requests' | 'search'>('friends')
+const SKELETON_ROWS = 3
 const searchQuery = ref('')
 const searched = ref(false)
 const boardsLoading = ref(false)
@@ -522,6 +561,10 @@ function userCodeLabel(user: { id: string; code?: string }) {
 
 function openAuth() {
   void router.push('/auth')
+}
+
+function goToPeopleSearch() {
+  peopleTab.value = 'search'
 }
 
 async function refreshBoards() {
@@ -641,14 +684,14 @@ async function leaveOrClose(boardId: string) {
   const board = sharedSummaries.value.find((item) => item.id === boardId)
   if (!board) return
   if (board.role === 'owner') {
-    const ok = await confirm(`Закрыть доступ к доске "${board.name}"?`)
+    const ok = await confirm(`Закрыть доступ к доске «${board.name}»?`, { confirmLabel: 'Закрыть доступ' })
     if (!ok) return
     closeBoardMenu()
     const stopped = await sharedSync.stopSharing(boardId)
     if (stopped) await refreshBoards()
     return
   }
-  const ok = await confirm(`Покинуть доску "${board.name}"?`)
+  const ok = await confirm(`Покинуть доску «${board.name}»?`, { confirmLabel: 'Покинуть' })
   if (!ok) return
   closeBoardMenu()
   const stopped = await sharedSync.stopSharing(boardId)
@@ -1160,6 +1203,60 @@ onBeforeUnmount(() => {
 .block-empty {
   border-style: dashed;
   box-shadow: none;
+}
+
+.boards-skeleton,
+.people-skeleton {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  animation: list-skeleton-fade var(--duration-normal) var(--ease-standard) both;
+}
+
+.people-skeleton {
+  margin-top: var(--space-3);
+}
+
+.boards-skeleton__row {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: var(--ui-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-1);
+}
+
+.people-skeleton__row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--space-12);
+  padding: var(--space-2);
+  border: var(--ui-border);
+  border-radius: var(--radius-md);
+}
+
+@keyframes list-skeleton-fade {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .boards-skeleton,
+  .people-skeleton {
+    animation: none;
+  }
+
+  .boards-skeleton :deep(.skeleton),
+  .people-skeleton :deep(.skeleton) {
+    animation: none;
+  }
 }
 
 .board-share {

@@ -101,9 +101,9 @@ defineEmits<{
 }>()
 
 const periodOptions = [
-  { days: 7 as const, label: '7д' },
-  { days: 14 as const, label: '14д' },
-  { days: 30 as const, label: '30д' },
+  { days: 7 as const, label: '7 дней' },
+  { days: 14 as const, label: '14 дней' },
+  { days: 30 as const, label: '30 дней' },
 ]
 
 const frame = ref<HTMLElement | null>(null)

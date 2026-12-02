@@ -147,6 +147,8 @@ const isBoardLayout = computed(
   overflow-x: hidden;
   overflow-y: auto;
   scrollbar-gutter: stable;
+  // баннер cookie висит фиксированно — резервируем его высоту, чтобы не закрывал контент
+  padding-block-end: var(--consent-clearance, 0px);
   padding-block-start: var(--panel-gap);
   padding-block-end: var(--app-main-pad-bottom);
   padding-inline: clamp(var(--space-3), 3vw, var(--space-6));

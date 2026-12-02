@@ -21,10 +21,16 @@ import {
   Zap,
 } from 'lucide-vue-next'
 import {
+  PhCheck,
+  PhCopy,
   PhFlag,
+  PhHeart,
   PhRocketLaunch,
   PhTarget,
   PhTrendUp,
+  PhAndroidLogo,
+  PhAppleLogo,
+  PhWindowsLogo,
 } from '@phosphor-icons/vue'
 import { DrawSVGPlugin } from 'gsap/DrawSVGPlugin'
 import { MotionPathPlugin } from 'gsap/MotionPathPlugin'
@@ -68,6 +74,7 @@ useHead({
 
 const onboardingStore = useOnboardingStore()
 const accessStore = useAccessStore()
+const authStore = useAuthStore()
 const { $lenis } = useNuxtApp()
 
 const prefersReduced =
@@ -192,6 +199,24 @@ function restoreScrollAfterRefresh(): void {
 }
 
 function onKeydown(event: KeyboardEvent): void {
+  // Esc сначала убирает карточку адреса: она лежит поверх кнопки доната,
+  // закрывать весь попап из неё рано.
+  if (event.key === 'Escape' && donateOpen.value && usdtOpen.value) {
+    usdtOpen.value = false
+    usdtToggleRef.value?.focus()
+    return
+  }
+
+  if (event.key === 'Escape' && donateOpen.value) {
+    closeDonate()
+    return
+  }
+
+  if (event.key === 'Tab' && donateOpen.value) {
+    trapDonateFocus(event)
+    return
+  }
+
   if (event.key === 'Escape' && menuOpen.value) {
     closeMenu()
     document.querySelector<HTMLElement>('.nav__burger')?.focus()
@@ -240,17 +265,50 @@ function toggleFlowNode(id: string): void {
   flowPinned.value = { ...flowPinned.value, [id]: !flowPinned.value[id] }
 }
 
-function flowArc(
+// Центр и рамка элемента в координатах контейнера-сцены: offsetParent'ы идут до
+// самого контейнера, поэтому получаются целые пиксели без скролла и transform.
+function offsetBox(
+  root: HTMLElement,
+  el: HTMLElement,
+): { x: number; y: number; w: number; h: number } {
+  let x = 0
+  let y = 0
+  let node: HTMLElement | null = el
+  while (node && node !== root) {
+    const parent = node.offsetParent as HTMLElement | null
+    x += node.offsetLeft + (parent?.clientLeft ?? 0)
+    y += node.offsetTop + (parent?.clientTop ?? 0)
+    node = parent
+  }
+  return { x, y, w: el.offsetWidth, h: el.offsetHeight }
+}
+
+function offsetCenter(root: HTMLElement, el: HTMLElement): { x: number; y: number } {
+  const box = offsetBox(root, el)
+  return { x: box.x + box.w / 2, y: box.y + box.h / 2 }
+}
+
+// Один сегмент дуги без начального M — нужен, когда путь собирается из нескольких
+// пролётов в одну ленту.
+function flowArcSegment(
   from: { x: number; y: number },
   to: { x: number; y: number },
   vertical: boolean,
 ): string {
   if (vertical) {
     const mid = from.y + (to.y - from.y) / 2
-    return `M ${from.x},${from.y} C ${from.x},${mid} ${to.x},${mid} ${to.x},${to.y}`
+    return `C ${from.x},${mid} ${to.x},${mid} ${to.x},${to.y}`
   }
   const mid = from.x + (to.x - from.x) / 2
-  return `M ${from.x},${from.y} C ${mid},${from.y} ${mid},${to.y} ${to.x},${to.y}`
+  return `C ${mid},${from.y} ${mid},${to.y} ${to.x},${to.y}`
+}
+
+function flowArc(
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  vertical: boolean,
+): string {
+  return `M ${from.x},${from.y} ${flowArcSegment(from, to, vertical)}`
 }
 
 function layoutFlowWire(): void {
@@ -262,18 +320,7 @@ function layoutFlowWire(): void {
   const height = rail.clientHeight
   if (!width || !height) return
 
-  const center = (el: HTMLElement) => {
-    let x = 0
-    let y = 0
-    let node: HTMLElement | null = el
-    while (node && node !== rail) {
-      const parent = node.offsetParent as HTMLElement | null
-      x += node.offsetLeft + (parent?.clientLeft ?? 0)
-      y += node.offsetTop + (parent?.clientTop ?? 0)
-      node = parent
-    }
-    return { x: x + el.offsetWidth / 2, y: y + el.offsetHeight / 2 }
-  }
+  const center = (el: HTMLElement) => offsetCenter(rail, el)
 
   const goalOut = rail.querySelector<HTMLElement>(
     '[data-flow-card="goal"] [data-flow-anchor="out"]',
@@ -385,7 +432,6 @@ function syncRuleScene(progress: number): void {
 function isSlotCardInArchive(horizon: { live: boolean }, index: number): boolean {
   return horizon.live && index === 2 && ruleArchivedCount.value > 0
 }
-
 
 const showcaseActivity = [
   2, 5, 7, 6, 8, 3, 1,
@@ -561,10 +607,244 @@ const showcaseCalls = [
 ]
 const showcaseTableCalls = showcaseCalls.filter((call) => call.side !== 'phone')
 
+// Реквизиты поддержки взяты из прежней версии лендинга, новых ссылок не придумываем:
+// CloudTips принимает карту и СБП, USDT живёт строкой адреса, потому что сеть
+// важнее суммы — в чужой сети перевод не вернуть.
+const donateUrl = 'https://pay.cloudtips.ru/p/f36fd8ac'
+const usdtTrc20Address = 'TXjoHFudFFQT6hXSqb55xz5W2KQUAAbnF8'
+const USDT_COPIED_TEXT = 'Адрес скопирован'
+const COPY_FEEDBACK_MS = 2800
+
+// Куда уходят донаты: не абстрактное «развитие», а приложения, которых
+// не хватает на iOS, Android и Windows. Без обещаний сроков.
+const donateApps = [
+  { id: 'ios', icon: PhAppleLogo, label: 'iOS' },
+  { id: 'android', icon: PhAndroidLogo, label: 'Android' },
+  { id: 'windows', icon: PhWindowsLogo, label: 'Windows' },
+]
+
+const { trigger: triggerFeedback } = useFeedback()
+const { success: notifySuccess, error: notifyError } = useNotification()
+
+// Кнопку копирования показываем только там, где буфер обмена реально доступен:
+// в unsafe-контексте вызов не пройдёт, а адрес остаётся видимой строкой.
+const canCopyAddress = ref(false)
+const addressCopied = ref(false)
+let copiedTimer: number | undefined
+
+async function copyUsdtAddress(): Promise<void> {
+  const clipboard = navigator.clipboard
+  if (!clipboard?.writeText) return
+
+  try {
+    await clipboard.writeText(usdtTrc20Address)
+    addressCopied.value = true
+    notifySuccess('Адрес скопирован — отправляйте только в сети TRC-20', {
+      title: 'USDT (TRC-20)',
+    })
+    void triggerFeedback('success')
+  } catch {
+    // Метка кнопки остаётся idle: писать «скопировано», когда адрес не ушёл в буфер, нельзя.
+    addressCopied.value = false
+    notifyError('Не удалось скопировать — выделите адрес вручную')
+    void triggerFeedback('error')
+  }
+
+  window.clearTimeout(copiedTimer)
+  copiedTimer = window.setTimeout(() => {
+    addressCopied.value = false
+  }, COPY_FEEDBACK_MS)
+}
+
+// Адрес свёрнут на всех ширинах: секция не должна превращаться в колонку
+// реквизитов, пока человек не попросил показать адрес.
+const usdtOpen = ref(false)
+const usdtRef = ref<HTMLElement | null>(null)
+const usdtToggleRef = ref<HTMLButtonElement | null>(null)
+
+// Карточка накрывает кнопку доната сверху, поэтому щелчок мимо неё закрывает
+// адрес: иначе до кнопки не добраться, пока не нажмёшь переключатель снова.
+function onUsdtOutside(event: Event): void {
+  const target = event.target
+  if (!(target instanceof Node)) return
+  if (usdtRef.value?.contains(target)) return
+  usdtOpen.value = false
+}
+
+watch(usdtOpen, (open) => {
+  document.removeEventListener('pointerdown', onUsdtOutside, true)
+  if (open) document.addEventListener('pointerdown', onUsdtOutside, true)
+})
+
+// Поддержка живёт в попапе: лендинг читается как история, а просьба о деньгах
+// не встраивается в неё отдельным экраном — её открывают осознанно.
+const donateOpen = ref(false)
+const donatePanelRef = ref<HTMLElement | null>(null)
+let donateOpener: HTMLElement | null = null
+
+function lockPageScroll(locked: boolean): void {
+  const lenis = $lenis.getLenis(LENIS_ID)
+  if (locked) {
+    lenis?.stop()
+    document.documentElement.classList.add('is-donate-open')
+    return
+  }
+  lenis?.start()
+  document.documentElement.classList.remove('is-donate-open')
+}
+
+function openDonate(event?: MouseEvent): void {
+  const trigger = event?.currentTarget
+  donateOpener = trigger instanceof HTMLElement ? trigger : null
+  if (donateOpener) donateAskedManually = true
+  closeMenu()
+  usdtOpen.value = false
+  donateOpen.value = true
+  lockPageScroll(true)
+}
+
+// Попап напоминает о себе не сразу: сначала человеку дают осмотреться. Дальше он
+// показывается «временами» — чтобы получить следующий показ, нужно снова
+// наработать столько же активного времени.
+const DONATE_NUDGE_FIRST_MS = 3 * 60 * 1000
+const DONATE_NUDGE_REPEAT_MS = 5 * 60 * 1000
+const DONATE_NUDGE_MAX = 3
+const DONATE_NUDGE_TICK_MS = 1000
+const DONATE_ACTIVE_GAP_MS = 60 * 1000
+const DONATE_NUDGE_COOLDOWN_MS = 90 * 1000
+const DONATE_ACTIVITY_EVENTS = ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart'] as const
+
+let donateAskedManually = false
+let donateActivityAt = 0
+let donateActiveMs = 0
+let donateNextAt = DONATE_NUDGE_FIRST_MS
+let donateNudgesShown = 0
+let donateCooldownUntil = 0
+let donateNudgeTimer = 0
+let donateScrollShown = false
+let donateScrollFrame = 0
+
+function markDonateActivity(): void {
+  donateActivityAt = Date.now()
+}
+
+// Один показ на всех: и таймер, и скролл идут через эту проверку, чтобы попап
+// не открылся дважды подряд и не приставал сразу после закрытия.
+function requestDonateNudge(): boolean {
+  if (donateAskedManually || donateOpen.value) return false
+  if (donateNudgesShown >= DONATE_NUDGE_MAX) return false
+  if (Date.now() < donateCooldownUntil) return false
+
+  donateNudgesShown += 1
+  donateNextAt = donateActiveMs + DONATE_NUDGE_REPEAT_MS
+  openDonate()
+  return true
+}
+
+// Считаем только то время, когда человек действительно здесь: вкладка видима,
+// попап закрыт и с последнего движения прошло меньше минуты.
+function tickDonateNudge(): void {
+  const now = Date.now()
+
+  // Кто открыл попап сам, о поддержке уже знает — больше не напоминаем.
+  if (
+    donateAskedManually ||
+    document.visibilityState !== 'visible' ||
+    donateOpen.value ||
+    now - donateActivityAt > DONATE_ACTIVE_GAP_MS
+  ) {
+    return
+  }
+
+  donateActiveMs += DONATE_NUDGE_TICK_MS
+
+  if (donateNudgesShown >= DONATE_NUDGE_MAX) return
+  if (donateActiveMs < donateNextAt) return
+
+  requestDonateNudge()
+}
+
+// Второй повод — скролл: человек прошёл лендинг до половины и уже видел, на что
+// идут деньги. Срабатывает один раз за визит, дальше напоминает только таймер.
+function onDonateAutoScroll(): void {
+  if (donateScrollShown || donateAskedManually || donateOpen.value) return
+  if (donateScrollFrame) return
+
+  donateScrollFrame = window.requestAnimationFrame(() => {
+    donateScrollFrame = 0
+    if (donateScrollShown || donateAskedManually || donateOpen.value) return
+
+    const doc = document.documentElement
+    const scrollable = doc.scrollHeight - window.innerHeight
+    if (scrollable <= 0 || window.scrollY < scrollable / 2) return
+
+    if (requestDonateNudge()) donateScrollShown = true
+  })
+}
+
+function closeDonate(): void {
+  if (!donateOpen.value) return
+  usdtOpen.value = false
+  donateOpen.value = false
+  lockPageScroll(false)
+  // После закрытия не пристаём сразу: человеку нужно вернуться к своим делам.
+  donateCooldownUntil = Date.now() + DONATE_NUDGE_COOLDOWN_MS
+  markDonateActivity()
+  if (donateOpener?.isConnected) donateOpener.focus()
+}
+
+watch(donateOpen, async (open) => {
+  if (!open) return
+  await nextTick()
+  donatePanelRef.value?.focus()
+})
+
+const DONATE_FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+
+function trapDonateFocus(event: KeyboardEvent): void {
+  const panel = donatePanelRef.value
+  if (!panel) return
+
+  const items = Array.from(panel.querySelectorAll<HTMLElement>(DONATE_FOCUSABLE)).filter(
+    (el) => !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length)
+  )
+  const first = items[0]
+  const last = items[items.length - 1]
+  if (!first || !last) return
+
+  const active = document.activeElement
+  if (event.shiftKey && (active === first || active === panel)) {
+    event.preventDefault()
+    last.focus()
+    return
+  }
+  if (!event.shiftKey && active === last) {
+    event.preventDefault()
+    first.focus()
+  }
+}
+
 async function goToAuth(): Promise<void> {
   onboardingStore.markAsSeen()
   await nextTick()
   await navigateTo('/auth')
+}
+
+// Кнопка в шапке ведёт туда, где человеку сейчас нужнее: новому — регистрация,
+const seenOnboardingBefore = ref(false)
+
+// тому, кто уже был или вошёл раньше — вход.
+const authCtaLabel = computed(() =>
+  seenOnboardingBefore.value || authStore.isAuthenticated ? 'Войти' : 'Регистрация'
+)
+
+async function goToAuthOrRegister(): Promise<void> {
+  if (authCtaLabel.value === 'Войти') {
+    await goToAuth()
+    return
+  }
+  await goToRegister()
 }
 
 async function goToRegister(): Promise<void> {
@@ -585,6 +865,34 @@ async function startDemo(): Promise<void> {
 onMounted(() => {
   document.documentElement.classList.add('is-onboarding')
   window.addEventListener('keydown', onKeydown)
+  canCopyAddress.value = Boolean(navigator.clipboard?.writeText)
+
+  // Напоминание о поддержке растёт из активности, а не из скролла: слушаем
+  // движение и раз в секунду прибавляем к накопленному времени.
+  DONATE_ACTIVITY_EVENTS.forEach((event) =>
+    window.addEventListener(event, markDonateActivity, { passive: true })
+  )
+  donateActivityAt = Date.now()
+  donateNudgeTimer = window.setInterval(tickDonateNudge, DONATE_NUDGE_TICK_MS)
+  window.addEventListener('scroll', onDonateAutoScroll, { passive: true })
+
+  // Признак «уже был здесь» живёт в localStorage, а стор при SSR-гидратации
+  // может прийти пустым — подтягиваем его сами, чтобы кнопка не врала.
+  if (onboardingStore.hasSeenOnboarding) seenOnboardingBefore.value = true
+
+  if (!onboardingStore.hasSeenOnboarding) {
+    try {
+      const saved = JSON.parse(localStorage.getItem('carbon-onboarding') ?? 'null') as
+        | { hasSeenOnboarding?: boolean }
+        | null
+      if (saved?.hasSeenOnboarding) {
+        onboardingStore.markAsSeen()
+        seenOnboardingBefore.value = true
+      }
+    } catch {
+      // Битое значение в хранилище не повод падать: остаёмся на «Регистрация».
+    }
+  }
 
   const root = rootRef.value
   if (!root) return
@@ -605,6 +913,7 @@ onMounted(() => {
     })
 
   layoutFlowWire()
+
   if (prefersReduced) {
     window.requestAnimationFrame(layoutFlowWire)
     return
@@ -1106,7 +1415,6 @@ onMounted(() => {
         .to(backdrop, { opacity: 0.55, duration: 0.7 }, 0.3)
     }
 
-
     registerTailReveals = () => {
       gsap.from(root.querySelector('[data-collab-reveal]'), {
         opacity: 0,
@@ -1286,7 +1594,13 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   document.documentElement.classList.remove('is-onboarding')
+  window.clearTimeout(copiedTimer)
+  document.removeEventListener('pointerdown', onUsdtOutside, true)
   window.removeEventListener('keydown', onKeydown)
+  DONATE_ACTIVITY_EVENTS.forEach((event) => window.removeEventListener(event, markDonateActivity))
+  window.removeEventListener('scroll', onDonateAutoScroll)
+  if (donateScrollFrame) window.cancelAnimationFrame(donateScrollFrame)
+  if (donateNudgeTimer) window.clearInterval(donateNudgeTimer)
   window.removeEventListener('resize', layoutFlowWire)
   glowHandle?.dispose()
   glowHandle = null
@@ -1312,17 +1626,31 @@ onBeforeUnmount(() => {
 
       <header class="nav" :class="{ 'is-scrolled': scrolled }">
         <div class="nav__inner shell">
-          <a class="nav__brand" href="#top" @click.prevent="scrollToSection('top')">
-            <img src="/favicon.svg" alt="" width="26" height="26" />
-            <span>COF Board</span>
+          <a class="nav__brand" href="#top" aria-label="COF Board" @click.prevent="scrollToSection('top')">
+            <HeaderBrand />
           </a>
 
           <div class="nav__actions">
-            <AppButton variant="secondary" class="nav__login" type="button" @click="goToAuth">
-              Войти
+            <AppButton
+              variant="secondary"
+              class="nav__login"
+              type="button"
+              @click="goToAuthOrRegister"
+            >
+              {{ authCtaLabel }}
             </AppButton>
             <AppButton variant="primary" class="nav__demo" type="button" @click="startDemo">
               Попробовать
+            </AppButton>
+            <AppButton
+              class="nav__donate"
+              :class="{ 'is-active': donateOpen }"
+              variant="secondary"
+              icon-only
+              aria-label="Поддержать проект"
+              @click="openDonate"
+            >
+              <PhHeart :size="18" weight="fill" class="nav__donate-heart" aria-hidden="true" />
             </AppButton>
             <ThemeToggleButton class="nav__theme" />
             <button
@@ -1359,12 +1687,21 @@ onBeforeUnmount(() => {
                 <X :size="20" aria-hidden="true" />
               </button>
               <div class="nav__panel-actions">
-                <AppButton variant="secondary" type="button" @click="goToAuth">
-                  Войти
+                <AppButton
+                  class="nav__panel-auth"
+                  variant="secondary"
+                  type="button"
+                  @click="goToAuthOrRegister"
+                >
+                  {{ authCtaLabel }}
                 </AppButton>
                 <AppButton variant="primary" type="button" @click="startDemo">
                   Попробовать демо
                 </AppButton>
+                <AppButton variant="ghost" type="button" @click="openDonate">
+                  Поддержать проект
+                </AppButton>
+
               </div>
             </div>
           </Transition>
@@ -1436,7 +1773,6 @@ onBeforeUnmount(() => {
             <h2 id="flow-title" class="flow__title section-title" data-flow-title>
               Этапы и задачи внутри цели
             </h2>
-
 
             <div ref="flowRailRef" class="flow__rail">
               <svg class="flow__svg" aria-hidden="true" focusable="false">
@@ -2088,12 +2424,126 @@ onBeforeUnmount(() => {
             <NuxtLink to="/support">Поддержка</NuxtLink>
             <NuxtLink to="/terms">Условия</NuxtLink>
             <NuxtLink to="/privacy">Конфиденциальность</NuxtLink>
+            <button type="button" class="footer__donate" @click="openDonate">
+              Поддержать проект
+            </button>
           </nav>
 
-          <p class="footer__copy">© {{ year }} COF&nbsp;Board — проект Core&nbsp;of&nbsp;Life</p>
+          <p class="footer__copy">© {{ year }} COF&nbsp;Board</p>
         </div>
       </footer>
 
+      <Teleport to="body">
+        <Transition name="donate-pop">
+          <div
+            v-if="donateOpen"
+            class="donate-overlay"
+            role="presentation"
+            @click.self="closeDonate"
+          >
+            <div
+              ref="donatePanelRef"
+              class="donate-panel"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="donate-title"
+              tabindex="-1"
+            >
+              <button
+                class="donate-close"
+                type="button"
+                aria-label="Закрыть окно поддержки"
+                @click="closeDonate"
+              >
+                <X :size="18" aria-hidden="true" />
+              </button>
+
+              <div class="donate-hero">
+                <span class="donate-hero__glow" aria-hidden="true"></span>
+                <span class="donate-hero__wave" aria-hidden="true"></span>
+
+                <div class="donate-hero__content">
+                  <h2 id="donate-title" class="donate-hero__title">
+                    Поддержите проект
+                  </h2>
+
+                  <p class="donate-hero__text">
+                    Проект делает один человек по вечерам: интерфейс, сервер и
+                    приложения. Донаты оплачивают именно это время.
+                  </p>
+                </div>
+              </div>
+
+              <div class="donate-body">
+                <div class="donate-body__main">
+                  <p class="donate-body__lead">На создание приложений</p>
+  
+                  <ul class="donate-rows">
+                    <li v-for="app in donateApps" :key="app.id" :class="['drow', `drow--${app.id}`]">
+                      <span class="drow__icon" aria-hidden="true">
+                        <component :is="app.icon" :size="30" />
+                      </span>
+                      <span class="drow__label">{{ app.label }}</span>
+                    </li>
+                  </ul>
+                </div>
+
+                <div class="donate-actions">
+                  <AppButton
+                    class="donate__cta"
+                    variant="primary"
+                    size="lg"
+                    :href="donateUrl"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label="Поддержать проект на CloudTips, откроется в новой вкладке"
+                  >
+                    <PhHeart :size="18" weight="fill" class="donate__heart" aria-hidden="true" />
+                    <span>Поддержать на CloudTips</span>
+                  </AppButton>
+
+                <div ref="usdtRef" class="donate-usdt" :class="{ 'is-open': usdtOpen }">
+                  <button
+                    ref="usdtToggleRef"
+                    class="donate-usdt__toggle"
+                    type="button"
+                    :aria-expanded="usdtOpen"
+                    aria-controls="donate-usdt-address"
+                    @click="usdtOpen = !usdtOpen"
+                  >
+                    <span class="donate-usdt__title">USDT</span>
+                    <ChevronDown
+                      :size="16"
+                      class="donate__chev"
+                      :class="{ 'is-open': usdtOpen }"
+                      aria-hidden="true"
+                    />
+                  </button>
+    
+                  <div v-show="usdtOpen" id="donate-usdt-address" class="donate-usdt__body">
+                    <code class="donate-usdt__value">{{ usdtTrc20Address }}</code>
+                    <span class="donate-usdt__net">TRC-20</span>
+                    <button
+                      v-if="canCopyAddress"
+                      class="donate-usdt__copy"
+                      :class="{ 'is-copied': addressCopied }"
+                      type="button"
+                      :aria-label="addressCopied ? USDT_COPIED_TEXT : 'Скопировать адрес USDT TRC-20'"
+                      @click="copyUsdtAddress"
+                    >
+                      <PhCheck v-if="addressCopied" :size="18" weight="bold" aria-hidden="true" />
+                      <PhCopy v-else :size="18" aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </Transition>
+      </Teleport>
+
+      <ToastContainer />
       <AnalyticsConsent placement="landing" />
     </div>
   </Lenis>
@@ -2255,6 +2705,38 @@ html:not(.light-theme) .nav {
   box-shadow: none;
 }
 
+.nav__actions .nav__donate {
+  inline-size: var(--touch-target);
+  block-size: var(--touch-target);
+  min-block-size: var(--touch-target);
+  border-color: color-mix(in srgb, var(--color-glow) 42%, transparent);
+  background: color-mix(in srgb, var(--color-glow) 10%, transparent);
+  color: color-mix(in srgb, var(--color-glow) 55%, var(--color-on-glow));
+  transition:
+    border-color var(--transition-standard),
+    background var(--transition-standard),
+    color var(--transition-standard);
+
+  @media (hover: hover) and (pointer: fine) {
+    &:hover:not([data-disabled]) {
+      border-color: color-mix(in srgb, var(--color-glow) 68%, transparent);
+      background: color-mix(in srgb, var(--color-glow) 16%, transparent);
+      color: color-mix(in srgb, var(--color-glow) 35%, var(--color-on-glow));
+    }
+  }
+
+  &.is-active {
+    border-color: color-mix(in srgb, var(--color-glow) 76%, transparent);
+    background: color-mix(in srgb, var(--color-glow) 20%, transparent);
+    color: color-mix(in srgb, var(--color-glow) 30%, var(--color-on-glow));
+  }
+}
+
+// Сердечко остаётся красным во всех состояниях кнопки — это и есть акцент.
+.nav__donate-heart {
+  color: var(--color-error);
+}
+
 .nav__burger {
   display: none;
   align-items: center;
@@ -2320,6 +2802,11 @@ html:not(.light-theme) .nav {
   inline-size: 100%;
   max-inline-size: 420px;
   margin-inline: auto;
+}
+
+// Мобильная кнопка входа — на всю ширину и той же высоты, что соседние.
+.nav__panel-actions .nav__panel-auth {
+  inline-size: 100%;
 }
 
 .menu-enter-active,
@@ -2438,12 +2925,12 @@ html:not(.light-theme) .hero__lead {
 }
 
 .hero__actions .hero__cta--quiet {
-  background: var(--color-surface-1);
+  background: transparent;
 }
 
 @media (hover: hover) and (pointer: fine) {
   .hero__actions .hero__cta--quiet:hover:not(:disabled):not([data-disabled]) {
-    background: var(--color-surface-2);
+    background: color-mix(in srgb, var(--color-accent) 8%, transparent);
   }
 }
 
@@ -2511,7 +2998,6 @@ html:not(.light-theme) .hero__lead {
 .flow__inner.is-fit-compact .fnode__detail-label {
   display: none;
 }
-
 
 .flow__rail {
   position: relative;
@@ -2667,7 +3153,7 @@ html:not(.light-theme) .hero__lead {
 }
 
 .fnode--branch .fnode__title {
-  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 .fnode--milestone .fnode__title {
@@ -2846,7 +3332,6 @@ html:not(.light-theme) .hero__lead {
 .rule__inner.is-fit-compact-2 .rule-card__badge {
   display: none;
 }
-
 
 .rule__board {
   position: relative;
@@ -3086,7 +3571,7 @@ html:not(.light-theme) .hero__lead {
   margin: -1px;
   padding: 0;
   overflow: hidden;
-  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
   white-space: nowrap;
   border: 0;
 }
@@ -4148,14 +4633,20 @@ html:not(.light-theme) .hero__lead {
   align-items: center;
   gap: var(--space-2) var(--space-5);
 
-  a {
+  a,
+  .footer__donate {
     display: inline-flex;
     align-items: center;
     min-block-size: var(--touch-target);
+    padding: 0;
+    border: none;
+    background: none;
     color: var(--color-text-secondary);
+    font: inherit;
     font-size: var(--text-sm);
     font-weight: var(--weight-medium);
     text-decoration: none;
+    cursor: pointer;
     transition: color var(--transition-standard);
 
     &:hover {
@@ -4401,26 +4892,500 @@ html:not(.light-theme) .hero__lead {
   }
 }
 
+.donate-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  display: grid;
+  place-items: center;
+  padding: max(var(--space-4), env(safe-area-inset-top, 0px))
+    max(var(--space-4), env(safe-area-inset-right, 0px))
+    max(var(--space-4), env(safe-area-inset-bottom, 0px))
+    max(var(--space-4), env(safe-area-inset-left, 0px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: color-mix(in srgb, var(--color-bg) 62%, transparent);
+  -webkit-backdrop-filter: var(--glass-strong-filter);
+  backdrop-filter: var(--glass-strong-filter);
+}
+
+.donate-panel {
+  // Подсветка и кнопка держатся на токене свечения: заголовок героя и CTA
+  // рассчитаны на него вместе с белой краской (--color-on-glow).
+  --donate-glow: var(--color-glow);
+
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1.14fr) minmax(0, 0.86fr);
+  inline-size: min(100%, 1140px);
+  min-block-size: min(calc(100dvh - 2 * var(--space-8)), 660px);
+  max-block-size: min(calc(100dvh - 2 * var(--space-6)), 820px);
+  overflow: hidden;
+  border: var(--ui-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-1);
+  box-shadow: var(--shadow-lg);
+
+  &:focus {
+    outline: none;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+}
+
+.donate-close {
+  position: absolute;
+  inset-block-start: var(--space-3);
+  inset-inline-end: var(--space-3);
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  inline-size: var(--space-9);
+  block-size: var(--space-9);
+  border: var(--ui-border);
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--color-surface-1) 76%, transparent);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  transition:
+    background var(--transition-standard),
+    color var(--transition-standard);
+
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      background: var(--color-surface-2);
+      color: var(--color-text-primary);
+    }
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+}
+
+.donate-hero {
+  position: relative;
+  display: grid;
+  align-content: center;
+  padding: clamp(var(--space-8), 4vw, var(--space-12)) clamp(var(--space-5), 2.6vw, var(--space-8));
+  overflow: hidden;
+  background: var(--color-glow-ink);
+  color: var(--color-on-glow);
+  text-align: center;
+  isolation: isolate;
+}
+
+// Свет живёт по краям панели: центра нет — там тёмное поле, а не шар.
+// Растекание живёт только у краёв: в центре прозрачно, фон панели обычный.
+// Движение цикличное — свет медленно расползается и возвращается назад.
+.donate-hero__glow {
+  position: absolute;
+  inset: -12%;
+  z-index: -1;
+  background: radial-gradient(
+    ellipse 108% 88% at 50% 50% in oklab,
+    transparent 40%,
+    color-mix(in srgb, var(--color-glow-deep) 58%, transparent) 66%,
+    color-mix(in srgb, var(--color-glow) 82%, transparent) 86%,
+    color-mix(in srgb, var(--color-glow-soft) 72%, transparent) 100%
+  );
+  filter: saturate(1.5) blur(2px);
+  animation: donate-spread 18s ease-in-out infinite alternate;
+}
+
+.donate-hero__wave {
+  position: absolute;
+  inset: -45%;
+  z-index: -1;
+  background: conic-gradient(
+    from var(--donate-spin, 0deg) in oklab,
+    transparent 0deg,
+    color-mix(in srgb, var(--color-glow-soft) 100%, transparent) 30deg,
+    color-mix(in srgb, var(--color-glow) 92%, transparent) 58deg,
+    transparent 108deg,
+    transparent 176deg,
+    color-mix(in srgb, var(--color-glow) 96%, transparent) 214deg,
+    color-mix(in srgb, var(--color-glow-soft) 80%, transparent) 244deg,
+    transparent 300deg
+  );
+  mask-image: radial-gradient(
+    closest-side,
+    transparent 50%,
+    black 78%,
+    color-mix(in srgb, black 70%, transparent) 94%,
+    transparent 100%
+  );
+  filter: blur(12px);
+  opacity: 1;
+  animation: donate-spin 26s linear infinite;
+  pointer-events: none;
+}
+
+// Свет расползается от краёв к центру и обратно: цикл без скачка на стыке.
+@keyframes donate-spread {
+  from {
+    opacity: 0.78;
+    transform: scale(0.95);
+  }
+
+  to {
+    opacity: 1;
+    transform: scale(1.09);
+  }
+}
+
+@keyframes donate-spin {
+  to {
+    --donate-spin: 360deg;
+  }
+}
+
+.donate-hero__content {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-4);
+  inline-size: 100%;
+  max-inline-size: 32rem;
+  margin-inline: auto;
+}
+
+.donate-hero__title {
+  margin: 0;
+  font-family: 'Space Grotesk', var(--font-sans);
+  font-size: clamp(2.35rem, 3.5vw, 3.4rem);
+  font-weight: var(--weight-bold);
+  letter-spacing: normal;
+  line-height: 1.04;
+  text-wrap: balance;
+}
+
+.donate-hero__text {
+  margin: 0;
+  max-inline-size: 100%;
+  color: rgba(255, 255, 255, 0.8);
+  font-size: var(--text-lg);
+  line-height: var(--leading-relaxed);
+  text-wrap: pretty;
+}
+
+.donate-body {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: var(--space-5);
+  min-block-size: 0;
+  padding: clamp(var(--space-6), 3vw, var(--space-8));
+  padding-block-start: calc(clamp(var(--space-6), 3vw, var(--space-8)) + var(--space-4));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.donate-rows {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+// Карточка платформы — плотная плитка на всю ширину колонки: три штуки делят
+// ряд поровну, иконка и подпись центрированы.
+.drow {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  padding: var(--space-5) var(--space-2);
+  border: var(--ui-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-2);
+  box-shadow: var(--shadow-xs);
+  text-align: center;
+}
+
+// Логотип лежит прямо на карточке и остаётся в своём официальном цвете.
+.drow__icon {
+  display: grid;
+  place-items: center;
+  inline-size: var(--space-10);
+  block-size: var(--space-10);
+}
+
+.drow__label {
+  color: var(--color-text-primary);
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+}
+
+// Официальные цвета платформ: только логотип, плитка остаётся стеклом.
+.drow--ios .drow__icon {
+  color: var(--brand-apple);
+}
+
+.drow--android .drow__icon {
+  color: var(--brand-android);
+}
+
+.drow--windows .drow__icon {
+  color: color-mix(in srgb, var(--brand-windows) 72%, var(--color-on-glow));
+}
+
+// На белом стекле белый логотип Apple пропадает — переключаем на тёмную краску.
+html.light-theme .drow--ios .drow__icon {
+  color: var(--color-glow-ink);
+}
+
+html.light-theme .drow--windows .drow__icon {
+  color: var(--brand-windows);
+}
+
+// Группа в правой колонке: заголовок и три карточки по центру свободной
+// площади над кнопками.
+.donate-body__main {
+  display: grid;
+  flex: 1;
+  align-content: center;
+  justify-items: center;
+  gap: var(--space-5);
+}
+
+.donate-body__lead {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: var(--text-xl);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-tight);
+  text-align: center;
+  text-wrap: balance;
+}
+
+// Карточки занимают всю ширину колонки — так три штуки стоят ровно в ряд.
+.donate-rows {
+  inline-size: 100%;
+}
+
+// Кнопки — один стиль на обе: та же высота и то же скругление, что у CTA.
+// Держатся у нижней кромки панели, чтобы не висеть в середине.
+.donate-actions {
+  display: grid;
+  gap: var(--space-2);
+  margin-block-start: auto;
+}
+
+// Кнопка берёт общий вид проекта — тот же primary, что у «Попробовать» в шапке;
+// своих красок не задаём, только красное сердце остаётся акцентом.
+.donate__heart {
+  color: var(--color-error);
+}
+
+.donate-usdt {
+  position: relative;
+  border: var(--ui-border);
+  border-radius: var(--radius-full);
+  background: var(--color-surface-2);
+}
+
+.donate-usdt__toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  inline-size: 100%;
+  min-block-size: var(--control-height-lg);
+  padding-inline: var(--space-4);
+  border: none;
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  text-align: start;
+  cursor: pointer;
+  transition: color var(--transition-standard);
+
+  // Никаких подложек и рамок при наведении: подсвечиваем только текст.
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      color: color-mix(in srgb, var(--color-glow) 42%, var(--color-text-primary));
+    }
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--color-glow) 52%, transparent);
+  }
+}
+
+.donate-usdt__title {
+  min-inline-size: 0;
+}
+
+.donate__chev {
+  flex: 0 0 auto;
+  color: var(--color-text-muted);
+  transition: transform var(--transition-standard);
+
+  &.is-open {
+    transform: rotate(180deg);
+  }
+}
+
+// Только сам адрес, сеть и копирование: высота попапа не меняется,
+// карточка раскрывается поверх содержимого.
+.donate-usdt__body {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: calc(100% + var(--space-2));
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  padding-inline-start: var(--space-3);
+  border: var(--ui-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-1);
+  box-shadow: var(--shadow-lg);
+}
+
+.donate-usdt__value {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  color: var(--color-text-primary);
+  font-family: ui-monospace, 'SF Mono', 'Cascadia Mono', monospace;
+  font-size: var(--text-sm);
+  letter-spacing: 0.01em;
+  line-height: var(--leading-normal);
+  overflow-wrap: anywhere;
+
+  &.is-selectable {
+    user-select: all;
+  }
+}
+
+.donate-usdt__net {
+  flex: 0 0 auto;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid color-mix(in srgb, var(--color-glow) 34%, transparent);
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--color-glow) 12%, transparent);
+  color: color-mix(in srgb, var(--color-glow) 42%, var(--color-text-primary));
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.06em;
+  line-height: var(--leading-tight);
+}
+
+.donate-usdt__copy {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  inline-size: var(--space-9);
+  block-size: var(--space-9);
+  border: var(--ui-border);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  transition:
+    color var(--transition-standard),
+    border-color var(--transition-standard);
+
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      border-color: color-mix(in srgb, var(--color-glow) 46%, transparent);
+      color: var(--color-text-primary);
+    }
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--color-glow);
+    outline-offset: 2px;
+  }
+
+  &.is-copied {
+    border-color: color-mix(in srgb, var(--color-success) 52%, transparent);
+    color: var(--color-success);
+  }
+}
+
+// Пока попап открыт, страница под ним не скроллится ни колесом, ни пальцем.
+:global(html.is-donate-open),
+:global(html.is-donate-open body) {
+  overflow: hidden;
+}
+
+.donate-pop-enter-active,
+.donate-pop-leave-active {
+  transition: opacity var(--transition-emphasized);
+
+  .donate-panel {
+    transition:
+      opacity var(--transition-emphasized),
+      transform var(--transition-emphasized);
+  }
+}
+
+.donate-pop-enter-from,
+.donate-pop-leave-to {
+  opacity: 0;
+
+  .donate-panel {
+    opacity: 0;
+    transform: translateY(var(--space-4)) scale(0.985);
+  }
+}
+
+@media (max-width: 900px) {
+  .donate-overlay {
+    padding: max(var(--space-3), env(safe-area-inset-top, 0px))
+      max(var(--space-3), env(safe-area-inset-right, 0px))
+      max(var(--space-3), env(safe-area-inset-bottom, 0px))
+      max(var(--space-3), env(safe-area-inset-left, 0px));
+  }
+
+  .donate-panel {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    min-block-size: 0;
+    max-block-size: min(92dvh, 760px);
+  }
+
+  .donate-hero {
+    padding-block: var(--space-7);
+  }
+
+  .donate-hero__content {
+    gap: var(--space-3);
+  }
+
+  .donate-body {
+    justify-content: flex-start;
+    padding: var(--space-5);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .hero__line-inner {
+  .donate__chev {
+    transition: none;
+  }
+
+  .donate-hero__glow,
+  .donate-hero__wave {
+    animation: none;
+  }
+
+  .donate-pop-enter-from .donate-panel,
+  .donate-pop-leave-to .donate-panel {
     transform: none;
-    transition: none;
-  }
-
-  .hero__canvas {
-    transition: none;
-  }
-
-  .handoff__canvas {
-    transition: none;
-  }
-
-  .flow__head {
-    display: none;
-  }
-
-  .skip-link {
-    transition: none;
   }
 }
 
@@ -4450,7 +5415,6 @@ html:not(.light-theme) .hero__lead {
   isolation: isolate;
   overflow: hidden;
 }
-
 
 .handoff__canvas {
   display: block;

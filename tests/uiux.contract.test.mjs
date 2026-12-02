@@ -251,70 +251,7 @@ test('settings accent colors split into system and custom without a wrapping she
   assert.match(settings, /border-inline-start/)
 })
 
-test('dev gallery walks the agreed component set on tokens only', async () => {
-  const gallery = await read('pages/gallery.vue')
 
-
-  assert.match(gallery, /definePageMeta\(\{\s*layout: false\s*\}\)/)
-  assert.match(gallery, /robots: 'noindex, nofollow'/)
-
-
-  const showcased = [
-    'GlassCard',
-    'HeaderBrand',
-    'HeaderAgentButton',
-    'HeaderQuickActions',
-    'HeaderUserMenu',
-    'AppButton',
-    'AppBadge',
-    'AppCheckbox',
-    'AppInput',
-    'AppSpinner',
-    'AppSwitch',
-    'ThemeToggleButton',
-    'AppFormField',
-    'AppSelect',
-    'AppSearch',
-    'AppDatePicker',
-    'AppTimePicker',
-    'AppColorPicker',
-    'AppCustomColorPicker',
-    'AppIconPicker',
-    'AppNoteContent',
-  ]
-
-  for (const name of showcased) {
-    assert.match(gallery, new RegExp(`<${name}[\\s/>]`), `витрина не показывает ${name}`)
-  }
-
-
-  assert.match(gallery, /обычное/)
-  assert.match(gallery, /загрузка/)
-  assert.match(gallery, /ошибка/)
-  assert.match(gallery, /\sloading\b/)
-  assert.match(gallery, /\sinvalid\b/)
-  assert.match(gallery, /error="[^"]+"/)
-  assert.match(gallery, /Пустое состояние списка/)
-
-  assert.doesNotMatch(gallery, /#[0-9a-fA-F]{3,8}\b/)
-  assert.doesNotMatch(gallery, /use(?!Settings)[A-Za-z]+Store\(\)/)
-  assert.match(gallery, /useSettingsStore\(\)/)
-})
-
-test('gallery scrolls as a document page and packs cards from the top', async () => {
-  const gallery = await read('pages/gallery.vue')
-  const globalStyles = await read('assets/styles/global.scss')
-
-  assert.match(gallery, /document\.documentElement\.classList\.add\('is-gallery'\)/)
-  assert.match(gallery, /document\.body\.classList\.add\('is-gallery'\)/)
-  assert.match(gallery, /classList\.remove\('is-gallery'\)/)
-  assert.match(gallery, /onBeforeUnmount\(/)
-
-  assert.match(globalStyles, /html\.is-gallery,\s*\nhtml\.is-gallery body \{[\s\S]{0,220}overflow-y: auto/)
-  assert.match(globalStyles, /html\.is-gallery #__nuxt \{[\s\S]{0,140}overflow: visible/)
-
-  assert.match(gallery, /\.gallery__grid \{[\s\S]{0,240}align-items: start/)
-})
 
 test('пinned-сцены онбординга не рендерят текст ниже 8 px', async () => {
   const onboarding = await read('pages/onboarding.vue')
@@ -523,16 +460,32 @@ test('крупный размер полей и кнопок собран из �
   const input = await read('components/ui/primitives/AppInput.vue')
   const button = await read('components/ui/primitives/AppButton.vue')
   const select = await read('components/ui/forms/AppSelect.vue')
+  const mixins = await read('assets/styles/mixins.scss')
 
   assert.match(input, /size\?: 'sm' \| 'md' \| 'lg'/, 'у AppInput нет крупного размера в пропсах')
   assert.match(
-    input,
-    /\.size-lg:not\(textarea\) \{\s*height: var\(--control-height-lg\);\s*min-height: var\(--control-height-lg\);\s*padding-inline: var\(--space-5\);\s*font-size: var\(--text-lg\);\s*border-radius: var\(--radius-md\);/,
-    'поле lg не опирается на --control-height-lg, --text-lg, --space-5 и --radius-md',
+    mixins,
+    /@mixin form-control\(\$size: md\)/,
+    'миксин form-control потерял размерный параметр — компоненты снова правят padding и кегль руками',
+  )
+  assert.match(
+    mixins,
+    /padding-inline: var\(--control-inset-#\{\$size\}\);/,
+    'padding-inline миксина не привязан к --control-inset-<размер>',
+  )
+  assert.match(
+    mixins,
+    /font-size: var\(--control-font-#\{\$size\}\);/,
+    'кегль миксина не привязан к --control-font-<размер>',
   )
   assert.match(
     input,
-    /textarea\.app-input\.size-lg \{\s*min-height: calc\(var\(--space-14\) \* 2\);\s*padding-block: var\(--space-4\);/,
+    /\.size-lg:not\(textarea\) \{\s*@include form-control\(lg\);\s*height: var\(--control-height-lg\);\s*border-radius: var\(--radius-md\);/,
+    'поле lg собирает геометрию миксином form-control(lg), держит --control-height-lg и --radius-md',
+  )
+  assert.match(
+    input,
+    /textarea\.app-input\.size-lg \{\s*@include form-control\(lg\);\s*min-height: calc\(var\(--space-14\) \* 2\);\s*padding-block: var\(--space-4\);/,
     'текстовая область lg не получает удвоенную высоту и крупный внутренний отступ',
   )
 
@@ -546,8 +499,8 @@ test('крупный размер полей и кнопок собран из �
   assert.match(select, /size\?: 'sm' \| 'md' \| 'lg'/, 'у AppSelect нет крупного размера в пропсах')
   assert.match(
     select,
-    /\.app-select\.size-lg & \{[\s\S]*?height: var\(--control-height-lg\);[\s\S]*?font-size: var\(--text-lg\);/,
-    'триггер списка lg не на высоте --control-height-lg и кегле --text-lg',
+    /\.app-select\.size-lg & \{\s*@include form-control\(lg\);\s*height: var\(--control-height-lg\);/,
+    'триггер списка lg не собирает геометрию из form-control(lg) и --control-height-lg',
   )
   assert.match(
     select,
@@ -578,7 +531,7 @@ test('лейбл поля обычным регистром 16 px, звёздо�
 
   const labelBlock = field.match(/\.field-label \{([^}]*)\}/)?.[1] ?? ''
   assert.ok(labelBlock.length > 0, 'стили лейбла поля потеряны')
-  assert.match(labelBlock, /font-size: var\(--text-md\)/, 'лейбл не перешёл на --text-md')
+  assert.match(labelBlock, /font-size: var\(--form-label-size\)/, 'лейбл не перешёл на --form-label-size')
   assert.match(labelBlock, /color: var\(--color-text-primary\)/, 'лейбл не стал основным цветом текста')
   assert.match(labelBlock, /font-weight: var\(--weight-medium\)/, 'лейбл потерял средний вес')
   assert.doesNotMatch(labelBlock, /text-transform:\s*uppercase/, 'лейбл снова поднят в верхний регистр')
@@ -595,7 +548,7 @@ test('лейбл поля обычным регистром 16 px, звёздо�
     /\.field-required \{\s*color: var\(--color-error\);\s*\}/,
     'звёздочка обязательности не окрашена --color-error',
   )
-  assert.match(field, /\.app-form-field \{[\s\S]*?gap: var\(--space-3\);/, 'колонка поля потеряла зазор --space-3')
+  assert.match(field, /\.app-form-field \{[\s\S]*?gap: var\(--form-label-gap\);/, 'колонка поля потеряла зазор подписи --form-label-gap')
 })
 
 test('компактный и базовый размеры примитивов сохранены', async () => {
@@ -663,13 +616,13 @@ test('подтверждение и пикирики перешли на кру�
 
   assert.match(
     date,
-    /\.date-trigger \{[\s\S]*?height: var\(--control-height-lg\);\s*font-size: var\(--text-lg\);/,
-    'триггер даты не на крупной высоте и кегле',
+    /\.date-trigger \{[\s\S]*?@include form-control\(lg\);\s*height: var\(--control-height-lg\);/,
+    'триггер даты не собирает геометрию из form-control(lg) и --control-height-lg',
   )
   assert.match(
     time,
-    /\.time-trigger \{[\s\S]*?height: var\(--control-height-lg\);\s*font-size: var\(--text-lg\);/,
-    'триггер времени не на крупной высоте и кегле',
+    /\.time-trigger \{[\s\S]*?@include form-control\(lg\);\s*height: var\(--control-height-lg\);/,
+    'триггер времени не собирает геометрию из form-control(lg) и --control-height-lg',
   )
 
   const tileBlock = icons.match(/\.icon-option \{([^}]*)\}/)?.[1] ?? ''
@@ -1218,9 +1171,10 @@ test('контраст ghost-кнопки и глифа типа тоста де
   for (const [name, block] of Object.entries(themes)) {
     assert.ok(block.length > 0, `блок темы ${name} не найден`)
     const token = (tokenName) => {
-      const value = block.match(new RegExp(`--${tokenName}:\\s*(#[0-9a-fA-F]{6})\\b`))?.[1]
-      assert.ok(value, `токен --${tokenName} не найден в теме`)
-      return value
+      const raw = block.match(new RegExp(`--${tokenName}:\\s*#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})\\b`))?.[1]
+      assert.ok(raw, `токен --${tokenName} не найден в теме`)
+      const hex = raw.length === 3 ? raw.split('').map((c) => c + c).join('') : raw
+      return `#${hex}`
     }
     const surface = token('color-surface-1')
     const accent = token('color-accent')

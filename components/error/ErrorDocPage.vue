@@ -48,7 +48,7 @@
     <div class="error-shell">
       <NuxtLink class="brand" to="/" @click.prevent="goHome">
         <img src="/favicon.svg" alt="" aria-hidden="true" />
-        <span>CORE OF LIFE</span>
+        <span>COF Board</span>
       </NuxtLink>
 
       <section class="error-center">

@@ -70,7 +70,7 @@ const props = withDefaults(
     metrics: () => [],
     ticks: 24,
     empty: false,
-    emptyTitle: 'Нет данных',
+    emptyTitle: 'Пока пусто',
     emptyHint: 'Прогресс появится здесь',
   }
 )

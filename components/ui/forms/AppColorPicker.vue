@@ -1,5 +1,13 @@
 <template>
-  <div class="color-picker" role="radiogroup" :aria-label="label">
+  <div
+    class="color-picker"
+    role="radiogroup"
+    :aria-label="label"
+    :aria-invalid="invalid || undefined"
+    :aria-disabled="disabled || undefined"
+    :data-invalid="invalid ? '' : undefined"
+    :data-disabled="disabled ? '' : undefined"
+  >
     <button
       v-for="option in options"
       :key="option.value"
@@ -10,6 +18,7 @@
       role="radio"
       :aria-label="option.label"
       :aria-checked="option.value === modelValue"
+      :disabled="disabled"
       @click="emit('update:modelValue', option.value)"
     >
       <Check v-if="option.value === modelValue" class="swatch-check" :size="14" :stroke-width="2.6" />
@@ -32,9 +41,14 @@ const props = withDefaults(
     modelValue: string
     options?: ColorPickerOption[]
     label?: string
+    // Состояния контрола из AppFormField: по умолчанию выключены, поведение прежнее.
+    disabled?: boolean
+    invalid?: boolean
   }>(),
   {
     label: 'Цвет',
+    disabled: false,
+    invalid: false,
     options: () => [
       { label: 'Акцент', value: 'var(--accent)' },
       { label: 'Успех', value: 'var(--success)' },
@@ -109,31 +123,79 @@ onBeforeUnmount(() => {
   position: relative;
   display: inline-grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
+  width: var(--space-9);
+  height: var(--space-9);
   margin: 0;
   padding: 0;
   border: none;
-   border-radius: var(--radius-md);
+  border-radius: var(--radius-md);
   background: var(--swatch);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-text-primary) 10%, transparent);
   color: var(--swatch-ink, var(--color-text-inverse));
   cursor: pointer;
+  transition:
+    transform var(--duration-fast) var(--ease-standard),
+    box-shadow var(--transition-standard),
+    opacity var(--transition-standard);
+
+  // Наведение — приподнятая плитка: цвет образца не меняем, иначе он врёт.
+  @media (hover: hover) and (pointer: fine) {
+    &:hover:not(:disabled) {
+      transform: scale(1.06);
+    }
+  }
+
+  &:active:not(:disabled) {
+    transform: scale(0.98);
+  }
 
   &:focus-visible {
-    outline: 2px solid color-mix(in srgb, var(--color-accent) 45%, transparent);
-    outline-offset: 3px;
+    @include focus-ring(
+      var(--focus-ring-shadow),
+      inset 0 0 0 1px color-mix(in srgb, var(--color-text-primary) 10%, transparent)
+    );
+  }
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
   }
 
   &.active {
     box-shadow:
-      0 0 0 2px var(--color-surface-1),
-      0 0 0 4px var(--swatch);
+      0 0 0 var(--focus-ring-width) var(--color-surface-1),
+      0 0 0 calc(var(--focus-ring-width) * 2) var(--swatch);
   }
+}
+
+// Выбранный образец: кольцо выбора уже занято, фокус уводим наружу.
+.swatch.active:focus-visible {
+  box-shadow:
+    0 0 0 var(--focus-ring-width) var(--color-surface-1),
+    0 0 0 calc(var(--focus-ring-width) * 2) var(--swatch),
+    0 0 0 calc(var(--focus-ring-width) * 3) var(--focus-ring-color);
+}
+
+.color-picker[data-invalid] .swatch:focus-visible {
+  @include focus-ring(
+    var(--focus-ring-shadow-error),
+    inset 0 0 0 1px color-mix(in srgb, var(--color-text-primary) 10%, transparent)
+  );
 }
 
 .swatch-check {
   filter: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .swatch {
+    transition: box-shadow var(--transition-standard);
+
+    &:hover:not(:disabled),
+    &:active:not(:disabled) {
+      transform: none;
+    }
+  }
 }
 
 @media (pointer: coarse), (max-width: 767px) {

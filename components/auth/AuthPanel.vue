@@ -160,7 +160,7 @@
                       label="Пароль"
                       for-id="auth-password"
                       hide-label
-                      :hint="isRegister ? 'Не менее 8 символов, цифра и специальный символ.' : undefined"
+                      :hint="isRegister ? 'Минимум 8 символов, цифра и спецсимвол' : undefined"
                       :error="fieldErrors.password || undefined"
                     >
                       <div class="password-field">
@@ -1071,7 +1071,7 @@ async function submit() {
   display: inline-grid;
   place-items: center;
   border-radius: var(--radius-sm);
-  background: #fc3f1d;
+  background: var(--brand-yandex);
   color: var(--color-text-inverse);
   font-size: var(--text-xs);
   font-weight: var(--weight-bold);
@@ -1240,11 +1240,12 @@ async function submit() {
 }
 
 .legal-links {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(2, max-content);
   align-items: center;
   justify-content: center;
-  gap: 0 var(--space-3);
+  justify-items: center;
+  gap: var(--space-1) var(--space-4);
   width: 100%;
   padding-bottom: 0;
   flex: 0 0 auto;

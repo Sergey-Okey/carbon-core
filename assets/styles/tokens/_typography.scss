@@ -23,17 +23,17 @@
   --heading-1-size: var(--text-2xl);
   --heading-1-weight: var(--weight-semibold);
   --heading-1-leading: var(--leading-tight);
-  --heading-1-tracking: -0.02em;
+  --heading-1-tracking: normal;
 
   --heading-2-size: var(--text-xl);
   --heading-2-weight: var(--weight-semibold);
   --heading-2-leading: var(--leading-tight);
-  --heading-2-tracking: -0.02em;
+  --heading-2-tracking: normal;
 
   --heading-3-size: var(--text-md);
   --heading-3-weight: var(--weight-semibold);
   --heading-3-leading: var(--leading-tight);
-  --heading-3-tracking: 0;
+  --heading-3-tracking: normal;
 
   --body-size: var(--text-sm);
   --body-leading: var(--leading-normal);
@@ -43,6 +43,6 @@
 
   --heading-display: clamp(1.5rem, 3vw, 2.5rem);
   --heading-display-leading: 1.05;
-  --heading-display-tracking: -0.035em;
+  --heading-display-tracking: normal;
   --heading-hero: clamp(2.2rem, 7vw, 4.4rem);
 }

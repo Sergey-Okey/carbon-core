@@ -1,0 +1,34 @@
+// Сетка формы. Числа приняты как канон: кратны 4 и опираются на шкалу --space-*.
+// Компонент не пишет свои отступы и кегли — берёт их отсюда через миксин form-control($size).
+:root {
+  // Вертикальный ритм
+  --form-label-gap: var(--space-2); // подпись → контрол
+  --form-hint-gap: var(--space-1); // контрол → подсказка
+  --form-error-gap: var(--space-1); // контрол → текст ошибки
+  --form-field-gap: var(--space-4); // поле → поле
+  --form-group-gap: var(--space-6); // группа → группа
+  --form-section-gap: var(--space-8); // секция → секция
+  --form-padding: var(--space-6); // внутренний отступ формы
+  --form-label-size: var(--text-md);
+
+  // Контрол: высота живёт в --control-height-*, здесь — внутренняя геометрия.
+  --control-inset-sm: var(--space-3);
+  --control-inset-md: var(--space-4);
+  --control-inset-lg: var(--space-5);
+  --control-pad-block-sm: var(--space-2);
+  --control-pad-block-md: var(--space-3);
+  --control-pad-block-lg: var(--space-3);
+  --control-font-sm: var(--text-xs);
+  --control-font-md: var(--body-size);
+  --control-font-lg: var(--text-lg);
+  // 16 px: меньший кегль мобильный Safari зумит при фокусе.
+  --control-font-mobile: var(--text-md);
+
+  // Единственный индикатор фокуса: кольцо 2 px акцентом, без outline-offset.
+  // Прозрачность не используется: полупрозрачное кольцо не проходит 3:1 (SC 1.4.11).
+  --focus-ring-width: 2px;
+  --focus-ring-color: var(--color-accent);
+  --focus-ring-color-error: var(--color-error);
+  --focus-ring-shadow: 0 0 0 var(--focus-ring-width) var(--focus-ring-color);
+  --focus-ring-shadow-error: 0 0 0 var(--focus-ring-width) var(--focus-ring-color-error);
+}

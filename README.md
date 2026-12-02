@@ -69,6 +69,15 @@ Without a key the API returns 503.
 - `assets/styles`: global tokens, mixins, reset, and shared styles
 - `deploy`: nginx, fail2ban, systemd hardening, database backups, and Cloudflare setup
 
+## Documentation
+
+Start at [docs/README.md](docs/README.md) — the map of all project docs:
+
+- [docs/rules/](docs/rules/README.md) — engineering and agent rules (canon, one rule per file)
+- [docs/wiki/](docs/wiki/README.md) — architecture, onboarding, module map, mobile client
+- [docs/skills/](docs/skills/README.md) — installed agent skills and when to use them
+- [docs/design/DESIGN_LANGUAGE.md](docs/design/DESIGN_LANGUAGE.md) — design language
+
 ## Engineering Rules
 
 - Keep business mutations in stores or domain composables.

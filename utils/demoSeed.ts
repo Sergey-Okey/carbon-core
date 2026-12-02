@@ -129,14 +129,14 @@ function buildDemoBranches(): Branch[] {
   return [
     {
       id: 'COF',
-      displayName: 'Core of Life',
+      displayName: 'COF Board',
       icon: 'target',
       description: 'Четыре потока от одного корня: продукт, тело, разум и деньги',
       markerColor: '#d6d6d6',
       taskIds: [],
       milestones: [
         milestone('cof-vision', 'Видение', 'completed', at(0, 6), 'target', 'Зачем это всё и какой ритм нужен'),
-        milestone('cof-product', 'Продукт', 'completed', at(1, 1), 'map', 'Core of Life как главная ставка', '#3fa9f5'),
+        milestone('cof-product', 'Продукт', 'completed', at(1, 1), 'map', 'COF Board как главная ставка', '#3fa9f5'),
         milestone('cof-body', 'Тело', 'completed', at(1, 5), 'heart', 'Энергия для длинной дистанции', '#57c785'),
         milestone('cof-mind', 'Разум', 'completed', at(1, 8), 'brain', 'Фокус, обучение, ясность', '#a78bfa'),
         milestone('cof-money', 'Деньги', 'completed', at(1, 11), 'wallet-cards', 'Запас и свобода решений', '#e0b64f'),
@@ -516,7 +516,7 @@ function buildDemoTasks(tagIds: {
     {
       id: 'demo-day-open-1',
       title: 'Спланировать спринт',
-      description: 'Цели недели и приоритеты по Core of Life',
+      description: 'Цели недели и приоритеты по COF Board',
       type: 'TASK_DAY',
       tagIds: [tagIds.work, tagIds.focus],
       createdAt: atHour(today, 8),
@@ -923,7 +923,7 @@ function applyDemoSeed() {
   if (branchesStore.boards.length > 1) {
     const first = branchesStore.boards[0]
     branchesStore.updateBoard(first.id, {
-      name: 'Core of Life',
+      name: 'COF Board',
       icon: 'target',
       markerColor: '#d6d6d6',
     })

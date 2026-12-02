@@ -20,6 +20,9 @@ import type {
 const INBOX_LIMIT = 50
 const TOAST_LIMIT = 4
 const DEDUPE_MS = 5000
+// Сколько тост живёт после того, как пользователь ушёл с него: на нулевом
+// остатке он исчезал бы в момент снятия фокуса, и прочитать его было бы нельзя.
+const TOAST_RESUME_MIN_MS = 800
 const REMINDER_WEEKDAYS_MASK = 62
 const REMINDER_SUNDAY_MASK = 1
 const REMINDER_TICK_MS = 30_000
@@ -28,6 +31,14 @@ type Reminder = {
   id: string
   text: string
   at: number
+}
+
+// Бюджет времени тоста. reasons — почему таймер стоит: 'hover' и 'focus'
+// приходят независимо, поэтому причин у одной паузы может быть несколько.
+type ToastBudget = {
+  remaining: number
+  deadline: number
+  reasons: Set<string>
 }
 
 const reminderRuleSchedule = [
@@ -101,6 +112,10 @@ export const useNotificationsStore = defineStore(
     const rulesSeededFor = ref('')
     let rulesSeeding = false
     const toastTimers = new Map<string, number>()
+    const toastBudgets = new Map<string, ToastBudget>()
+    // Реактивный список пауз: по нему компонент останавливает индикатор,
+    // поэтому таймер и полоска времени всегда стоят и идут вместе.
+    const pausedToasts = ref(new Set<string>())
     let lastDedupeKey = ''
     let lastDedupeAt = 0
     let reminderTimer: number | null = null
@@ -152,10 +167,65 @@ export const useNotificationsStore = defineStore(
       }
     }
 
+    function forgetToastBudget(id: string) {
+      toastBudgets.delete(id)
+      pausedToasts.value.delete(id)
+    }
+
+    function armToastTimer(id: string) {
+      if (!import.meta.client) return
+      const budget = toastBudgets.get(id)
+      if (!budget || budget.remaining <= 0) return
+      clearToastTimer(id)
+      budget.deadline = Date.now() + budget.remaining
+      toastTimers.set(
+        id,
+        window.setTimeout(() => expireToast(id), budget.remaining)
+      )
+    }
+
+    function expireToast(id: string) {
+      toastTimers.delete(id)
+      const budget = toastBudgets.get(id)
+      // Тост под курсором или с фокусом не снимаем: пользователь ещё читает.
+      if (budget && budget.reasons.size > 0) return
+      removeToast(id)
+    }
+
     function removeToast(id: string) {
       clearToastTimer(id)
+      forgetToastBudget(id)
       const index = toasts.value.findIndex((item) => item.id === id)
       if (index !== -1) toasts.value.splice(index, 1)
+    }
+
+    // Пауза и продолжение — необязательная часть публичного API:
+    // старые вызовы toast(...) и push(...) работают как раньше.
+    function pauseToast(id: string, reason = 'hover') {
+      const budget = toastBudgets.get(id)
+      if (!budget) return
+      budget.reasons.add(reason)
+      if (budget.reasons.size > 1) return
+      budget.remaining = Math.max(0, budget.deadline - Date.now())
+      clearToastTimer(id)
+      pausedToasts.value.add(id)
+    }
+
+    function resumeToast(id: string, reason = 'hover') {
+      const budget = toastBudgets.get(id)
+      if (!budget) return
+      // Такой паузы не было — таймер не трогаем, иначе уход мыши без входа
+      // продлил бы жизнь тоста сверх выданной длительности.
+      if (!budget.reasons.has(reason)) return
+      budget.reasons.delete(reason)
+      if (budget.reasons.size > 0) return
+      pausedToasts.value.delete(id)
+      budget.remaining = Math.max(budget.remaining, TOAST_RESUME_MIN_MS)
+      armToastTimer(id)
+    }
+
+    function isToastPaused(id: string) {
+      return pausedToasts.value.has(id)
     }
 
     function enqueueToast(item: Omit<ToastNotification, 'id' | 'createdAt'> & { id?: string }) {
@@ -175,13 +245,18 @@ export const useNotificationsStore = defineStore(
       toasts.value.push(toastItem)
       if (toasts.value.length > TOAST_LIMIT) {
         const overflow = toasts.value.splice(0, toasts.value.length - TOAST_LIMIT)
-        overflow.forEach((old) => clearToastTimer(old.id))
+        overflow.forEach((old) => {
+          clearToastTimer(old.id)
+          forgetToastBudget(old.id)
+        })
       }
       if (import.meta.client && duration > 0) {
-        toastTimers.set(
-          id,
-          window.setTimeout(() => removeToast(id), duration)
-        )
+        toastBudgets.set(id, {
+          remaining: duration,
+          deadline: Date.now() + duration,
+          reasons: new Set(),
+        })
+        armToastTimer(id)
       }
       return id
     }
@@ -291,9 +366,11 @@ export const useNotificationsStore = defineStore(
       return notify('error', message, options)
     }
 
-    async function refreshInbox() {
-      if (!isCloudMode()) return
-      if (feedLoading.value) return
+    // Возвращает признак успеха: панель показывает ошибку с «Повторить»
+    // и не отмечает ленту прочитанной, если загрузка не удалась.
+    async function refreshInbox(): Promise<boolean> {
+      if (!isCloudMode()) return true
+      if (feedLoading.value) return true
       feedLoading.value = true
       try {
         const response = await $fetch<{ items?: ServerNotificationEntry[]; unread?: number }>(
@@ -306,10 +383,12 @@ export const useNotificationsStore = defineStore(
         const unread = Math.trunc(Number(response.unread))
         serverUnread.value = Number.isFinite(unread) && unread > 0 ? unread : 0
         feedLoaded.value = true
+        return true
       } catch (error) {
         browserLog.warn('notifications', 'Серверная лента недоступна', {
           message: error instanceof Error ? error.message : String(error),
         })
+        return false
       } finally {
         feedLoading.value = false
       }
@@ -537,6 +616,9 @@ export const useNotificationsStore = defineStore(
       warning,
       error,
       removeToast,
+      pauseToast,
+      resumeToast,
+      isToastPaused,
       refreshInbox,
       seedReminderRules,
       muteReminderRules,

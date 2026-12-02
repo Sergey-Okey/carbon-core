@@ -9,7 +9,7 @@ definePageMeta({
 
 useSeoMeta({
   title: 'Регистрация',
-  description: 'Создание профиля Core of Life.',
+  description: 'Создание профиля COF Board.',
   robots: 'noindex, nofollow',
 })
 </script>

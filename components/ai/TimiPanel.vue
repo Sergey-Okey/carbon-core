@@ -423,9 +423,9 @@ watch(activeChatId, () => {
 <style scoped lang="scss">
 .timi-panel {
   --base-accent: var(--timi-accent, var(--color-accent));
-  --accent-ink: lch(from var(--base-accent) calc((60 - l) * infinity) 0 0);
+  --accent-ink: lch(from var(--base-accent) calc((60 - l) * infinity) 0 0deg);
   --adaptive-icon-color: color-mix(in srgb, var(--base-accent) 90%, var(--accent-ink));
-  --input-text-ink: lch(from var(--base-accent) calc((50 - l) * infinity) 0 0);
+  --input-text-ink: lch(from var(--base-accent) calc((50 - l) * infinity) 0 0deg);
 
   --card-rim: var(--base-accent);
   --card-rim-soft: color-mix(in srgb, var(--base-accent) 70%, transparent);

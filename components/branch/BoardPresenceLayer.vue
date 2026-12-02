@@ -250,7 +250,7 @@ onBeforeUnmount(() => {
   padding: var(--space-1) var(--space-2);
   overflow: hidden;
   border-radius: var(--radius-full);
-  background: color-mix(in srgb, var(--presence-color, var(--color-accent)) 88%, #000);
+  background: color-mix(in srgb, var(--presence-color, var(--color-accent)) 88%, var(--color-bg));
   color: rgb(255, 255, 255);
   font-size: var(--text-xs);
   font-weight: var(--weight-medium);

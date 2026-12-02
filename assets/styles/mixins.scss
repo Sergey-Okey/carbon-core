@@ -292,16 +292,40 @@
   }
 }
 
-@mixin form-control {
+// Геометрия контрола задаётся размером, а не переопределяется в компоненте.
+// sm — 36, md — 40, lg — 56; внутренние отступы и кегль — из tokens/_form.scss.
+@mixin form-control($size: md) {
   box-sizing: border-box;
-  min-height: var(--control-height-md);
-  padding-block: var(--space-3);
-  padding-inline: var(--space-4);
-  font-size: var(--body-size);
+  min-height: var(--control-height-#{$size});
+  padding-block: var(--control-pad-block-#{$size});
+  padding-inline: var(--control-inset-#{$size});
+  font-size: var(--control-font-#{$size});
   line-height: var(--body-leading);
 
-  @include mobile {
-    font-size: 16px;
+  @if $size != lg {
+    @include mobile {
+      font-size: var(--control-font-mobile);
+    }
+  }
+}
+
+// Один индикатор фокуса на все поля: кольцо 2 px, смещение нулевое.
+// $base: null — для элементов без собственной тени.
+@mixin focus-ring($ring: var(--focus-ring-shadow), $base: var(--shadow-sm)) {
+  outline: none;
+
+  @if $base {
+    box-shadow:
+      $base,
+      $ring;
+  } @else {
+    box-shadow: $ring;
+  }
+
+  // В режиме высокой контрастности тень не видна — возвращаем контур.
+  @media (forced-colors: active) {
+    outline: 2px solid;
+    outline-offset: 0;
   }
 }
 

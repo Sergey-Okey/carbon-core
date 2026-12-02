@@ -10,18 +10,19 @@
     <div class="sheet-form">
       <section class="sheet-form__section">
         <div class="sheet-form__stack">
-          <AppFormField label="Название" for-id="task-title" :required="true" hide-label>
+          <AppFormField label="Название" for-id="task-title" :required="true" :error="titleError">
             <AppInput
               id="task-title"
               v-model="form.title"
               size="lg"
+              :invalid="Boolean(titleError)"
               :placeholder="titlePlaceholder"
               autocomplete="off"
               required
             />
           </AppFormField>
 
-          <AppFormField label="Описание" for-id="task-description" hide-label>
+          <AppFormField label="Описание" for-id="task-description">
             <AppNoteEditor
               id="task-description"
               v-model="form.description"
@@ -33,14 +34,13 @@
 
       <section v-if="form.type !== 'HABIT'" class="sheet-form__section">
         <div class="sheet-form__stack">
-          <AppFormField v-if="showTypeField" label="Тип" for-id="task-type" hide-label>
+          <AppFormField v-if="showTypeField" label="Тип" for-id="task-type">
             <AppSelect id="task-type" v-model="form.type" size="lg" :options="taskTypeOptions" />
           </AppFormField>
 
           <AppFormField
             :label="scheduleLabel"
             :for-id="isTodayTask ? 'task-time' : 'task-date'"
-            hide-label
           >
             <AppTimePicker
               v-if="isTodayTask"
@@ -152,19 +152,20 @@
     <div class="sheet-form">
       <section class="sheet-form__section">
         <div class="sheet-form__stack">
-          <AppFormField label="Название" for-id="tag-name" :required="true" hide-label>
+          <AppFormField label="Название" for-id="tag-name" :required="true">
             <AppInput id="tag-name" v-model="newTagName" size="lg" placeholder="Тег" required />
           </AppFormField>
 
           <AppFormField label="Цвет">
-            <div class="tag-color-row">
+            <div class="tag-color-row" role="group" aria-label="Цвет тега">
               <AppColorPicker v-model="newTagColor" />
               <AppCustomColorPicker v-model="newTagColor" size="lg" />
             </div>
           </AppFormField>
 
-          <AppFormField v-if="showTagBranch" label="Ветка">
+          <AppFormField v-if="showTagBranch" label="Ветка" for-id="tag-branch">
             <AppSelect
+              id="tag-branch"
               v-model="newTagBranchId"
               size="lg"
               :options="branchOptions"
@@ -234,6 +235,8 @@ const branchOptions = computed<AppSelectOption[]>(() =>
     })),
   ]
 )
+const titleError = ref('')
+
 const form = reactive({
   title: '',
   description: '',
@@ -290,6 +293,13 @@ const descriptionPlaceholder = computed(() => {
 })
 
 watch(
+  () => form.title,
+  (value) => {
+    if (value.trim()) titleError.value = ''
+  }
+)
+
+watch(
   () => props.task,
   (newTask) => {
     if (newTask) {
@@ -341,7 +351,12 @@ watch(
 )
 
 function handleSubmit() {
-  if (!form.title.trim()) return
+  if (!form.title.trim()) {
+    titleError.value = 'Укажите название'
+    document.getElementById('task-title')?.focus()
+    return
+  }
+  titleError.value = ''
 
   emit('save', {
     ...form,
@@ -450,7 +465,7 @@ function getTaskTags(task: Task): TaskTag[] {
 .sheet-form__section {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-6);
   min-width: 0;
 }
 
@@ -461,7 +476,7 @@ function getTaskTags(task: Task): TaskTag[] {
   min-width: 0;
 
   &--tight {
-    gap: var(--space-3);
+    gap: var(--space-2);
   }
 }
 
@@ -477,7 +492,7 @@ function getTaskTags(task: Task): TaskTag[] {
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-3);
-  min-height: var(--control-height-md);
+  min-height: var(--control-height-lg);
   min-width: 0;
   color: var(--color-text-primary);
   font-size: var(--body-size);
@@ -494,7 +509,7 @@ function getTaskTags(task: Task): TaskTag[] {
 .sheet-form__actions {
   display: flex;
   justify-content: flex-end;
-  gap: var(--space-3);
+  gap: var(--space-2);
   width: 100%;
   min-width: 0;
 
@@ -630,16 +645,6 @@ function getTaskTags(task: Task): TaskTag[] {
       width: var(--touch-target);
       height: var(--touch-target);
     }
-  }
-}
-
-@include mobile {
-  .sheet-form {
-    gap: var(--space-4);
-  }
-
-  .sheet-form__stack {
-    gap: var(--space-3);
   }
 }
 </style>

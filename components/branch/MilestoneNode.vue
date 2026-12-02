@@ -511,7 +511,7 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
     overscroll-behavior: contain;
     border-radius: var(--border-radius-md);
     font-size: var(--text-sm);
-    word-wrap: break-word;
+    overflow-wrap: break-word;
     pointer-events: auto;
     touch-action: pan-y;
 

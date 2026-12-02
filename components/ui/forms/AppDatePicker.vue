@@ -1,5 +1,5 @@
 <template>
-  <div class="date-picker" :class="{ 'date-picker--inline': inline }" ref="rootEl">
+  <div class="date-picker" :class="[`size-${size}`, { 'date-picker--inline': inline }]" ref="rootEl">
     <button
       v-if="!inline"
       :id="id"
@@ -7,6 +7,8 @@
       class="date-trigger"
       :aria-label="triggerLabel"
       :aria-expanded="isOpen"
+      :aria-invalid="invalid || undefined"
+      :data-invalid="invalid ? '' : undefined"
       @click="toggleOpen"
       @keydown.esc="handleRootEsc"
     >
@@ -77,6 +79,8 @@ const props = withDefaults(
     
     autoOpen?: boolean
     inline?: boolean
+    invalid?: boolean
+    size?: 'sm' | 'md' | 'lg'
   }>(),
   {
     modelValue: '',
@@ -86,6 +90,8 @@ const props = withDefaults(
     maxDate: undefined,
     autoOpen: false,
     inline: false,
+    invalid: false,
+    size: 'lg',
   }
 )
 
@@ -306,18 +312,36 @@ onUnmounted(() => {
   color: var(--color-text-primary);
   cursor: pointer;
   font: inherit;
-  @include form-control;
+  @include form-control(lg);
   height: var(--control-height-lg);
-  font-size: var(--text-lg);
   transition:
     background var(--transition-standard),
     border-color var(--transition-standard),
     box-shadow var(--transition-standard);
 
+  // Размер по умолчанию — lg: поле живёт в модалках и auth.
+  .date-picker.size-md & {
+    @include form-control(md);
+    height: var(--control-height-md);
+  }
+
+  .date-picker.size-sm & {
+    @include form-control(sm);
+    height: var(--control-height-sm);
+  }
+
   &:focus-visible {
     border-color: var(--color-accent);
-    outline: 2px solid color-mix(in srgb, var(--color-accent) 40%, transparent);
-    outline-offset: 1px;
+    @include focus-ring;
+  }
+
+  &[data-invalid] {
+    border-color: var(--color-error);
+
+    &:focus-visible {
+      border-color: var(--color-error);
+      @include focus-ring(var(--focus-ring-shadow-error));
+    }
   }
 
   @media (hover: hover) and (pointer: fine) {
@@ -329,7 +353,7 @@ onUnmounted(() => {
 
 .date-popover {
   @include glass;
-  @include nest-shell(var(--radius-lg), var(--space-2));
+  @include nest-shell(var(--radius-md), var(--space-2));
   position: fixed;
   display: grid;
   gap: var(--space-3);
@@ -490,7 +514,7 @@ onUnmounted(() => {
     width: auto !important;
     max-height: calc(100dvh - var(--space-5) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)) !important;
     padding: var(--space-3);
-    border-radius: var(--radius-lg);
+    border-radius: var(--radius-md);
   }
 
   .date-head {

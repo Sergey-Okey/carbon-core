@@ -76,7 +76,7 @@ const props = withDefaults(
   }>(),
   {
     empty: false,
-    emptyTitle: 'Нет данных',
+    emptyTitle: 'Пока пусто',
     emptyHint: 'Отмечайте задачи — здесь появится карта активности',
   }
 )

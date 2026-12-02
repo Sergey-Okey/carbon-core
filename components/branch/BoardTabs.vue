@@ -64,16 +64,19 @@
               <strong>{{ createName.trim() || 'Без названия' }}</strong>
             </div>
           </div>
-          <AppFormField label="Название" for-id="board-create-name" :required="true" hide-label>
+          <AppFormField label="Название" for-id="board-create-name" :required="true">
             <AppInput id="board-create-name" v-model="createName" size="lg"
               placeholder="Например: Продукт, Учёба, Здоровье" maxlength="48" />
           </AppFormField>
-          <AppFormField label="Иконка">
-            <AppIconPicker v-model="createIcon" />
-          </AppFormField>
-          <AppFormField label="Цвет маркера">
-            <AppCustomColorPicker v-model="createColor" label="Цвет маркера" compact size="lg" />
-          </AppFormField>
+          <div class="board-setup__visual">
+            <AppFormField label="Иконка">
+              <AppIconPicker v-model="createIcon" role="group" aria-label="Иконка" />
+            </AppFormField>
+            <AppFormField label="Цвет маркера">
+              <AppCustomColorPicker v-model="createColor" label="Цвет маркера" compact size="lg"
+                role="group" aria-label="Цвет маркера" />
+            </AppFormField>
+          </div>
         </div>
         <template #footer>
           <div class="board-edit__footer">
@@ -98,16 +101,19 @@
               <strong>{{ editName.trim() || 'Без названия' }}</strong>
             </div>
           </div>
-          <AppFormField label="Название" for-id="board-tab-name" :required="true" hide-label>
+          <AppFormField label="Название" for-id="board-tab-name" :required="true">
             <AppInput id="board-tab-name" v-model="editName" size="lg" placeholder="Название доски"
               maxlength="48" />
           </AppFormField>
-          <AppFormField label="Иконка">
-            <AppIconPicker v-model="editIcon" />
-          </AppFormField>
-          <AppFormField label="Цвет маркера">
-            <AppCustomColorPicker v-model="editColor" label="Цвет маркера" compact size="lg" />
-          </AppFormField>
+          <div class="board-setup__visual">
+            <AppFormField label="Иконка">
+              <AppIconPicker v-model="editIcon" role="group" aria-label="Иконка" />
+            </AppFormField>
+            <AppFormField label="Цвет маркера">
+              <AppCustomColorPicker v-model="editColor" label="Цвет маркера" compact size="lg"
+                role="group" aria-label="Цвет маркера" />
+            </AppFormField>
+          </div>
         </div>
         <template #footer>
           <div class="board-edit__footer">
@@ -500,14 +506,20 @@ onBeforeUnmount(() => {
 
 .board-setup {
   display: grid;
-  gap: var(--space-4);
+  gap: var(--space-6);
+}
+
+.board-setup__visual {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
 }
 
 .board-setup__preview {
-  @include nest-shell(var(--radius-md), var(--space-3));
+  @include nest-shell(var(--radius-md), var(--space-4));
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-4);
   min-width: 0;
   border: var(--ui-border);
   background: color-mix(in srgb, var(--board-mark, var(--color-accent)) 10%, var(--color-surface-1));

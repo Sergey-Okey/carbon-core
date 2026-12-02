@@ -76,7 +76,26 @@
       </button>
     </div>
 
-    <div v-show="!isCollapsible || !isCollapsed" class="tasks-slot">
+    <div
+      v-show="!isCollapsible || !isCollapsed"
+      class="tasks-slot"
+      :aria-busy="isLoading ? 'true' : undefined"
+    >
+      <div
+        v-if="isInitialLoading"
+        class="tasks-skeleton"
+        role="status"
+        aria-label="Загрузка списка задач"
+      >
+        <div v-for="row in SKELETON_ROWS" :key="row" class="tasks-skeleton__row">
+          <Skeleton variant="circle" size="sm" />
+          <div class="tasks-skeleton__lines">
+            <Skeleton variant="text" width="64%" />
+            <Skeleton variant="text" size="sm" width="42%" />
+          </div>
+        </div>
+      </div>
+
       <TransitionGroup name="task-list" class="tasks" tag="div">
         <div
           v-for="task in tasks"
@@ -99,11 +118,19 @@
           />
         </div>
         <EmptyState
-          v-if="tasks.length === 0"
+          v-if="!isLoading && tasks.length === 0"
           key="empty-state"
           size="sm"
-          :description="emptyText || emptyMessage"
-        />
+          :title="emptyTitle"
+          :description="emptyDescription"
+          :icon="emptyIcon"
+        >
+          <template v-if="!hideAdd" #action>
+            <AppButton type="button" variant="secondary" size="sm" @click="handleAddClick">
+              {{ emptyActionLabel }}
+            </AppButton>
+          </template>
+        </EmptyState>
         <button
           v-if="showGhostSlot"
           key="ghost-slot"
@@ -131,9 +158,19 @@
 </template>
 
 <script setup lang="ts">
-import { Plus, Info, ChevronDown } from 'lucide-vue-next'
+import {
+  Archive,
+  CheckCircle2,
+  ChevronDown,
+  Info,
+  ListChecks,
+  Plus,
+  Repeat2,
+  Trash2,
+} from 'lucide-vue-next'
 import type { Task, TaskFormData, TaskType } from '~/types/task.types'
 
+const SKELETON_ROWS = 3
 const HABITS_COLLAPSE_KEY = 'cof-habits-collapsed'
 const ARCHIVE_COLLAPSE_KEY = 'cof-archive-collapsed'
 const COMPLETED_COLLAPSE_KEY = 'cof-completed-collapsed'
@@ -146,8 +183,8 @@ const props = defineProps<{
   tasksOverride?: Task[]
   hideAdd?: boolean
   hideRuleHint?: boolean
-  emptyText?: string
   externalForm?: boolean
+  loading?: boolean
   disableToggle?: boolean
   restoreMode?: 'completed' | 'deleted' | 'archived'
   slotTone?: 'day' | 'week' | 'month' | 'year'
@@ -219,9 +256,37 @@ const ruleHint = computed(() => {
   return map[props.taskType as string] || ''
 })
 
-const emptyMessage = computed(() => {
-  if (props.taskType === 'HABITS') return 'Нет привычек. Добавьте первую.'
-  return 'Нет активных задач. Можно добавить до 3.'
+const isLoading = computed(() => Boolean(props.loading))
+const isInitialLoading = computed(() => isLoading.value && tasks.value.length === 0)
+
+const emptyTitle = computed(() => {
+  if (props.restoreMode === 'archived') return 'Архив пуст'
+  if (props.restoreMode === 'completed') return 'Завершённых задач нет'
+  if (props.restoreMode === 'deleted') return 'Удалённых задач нет'
+  if (props.taskType === 'HABITS') return 'Привычек пока нет'
+  return 'Задач пока нет'
+})
+
+const emptyDescription = computed(() => {
+  if (props.restoreMode === 'archived') return 'Перенесённые задачи вернутся сюда, их можно восстановить.'
+  if (props.restoreMode === 'completed') return 'Закрытые задачи остаются здесь 30 дней.'
+  if (props.restoreMode === 'deleted') return 'Удалённые задачи хранятся три дня, потом исчезают.'
+  if (props.taskType === 'HABITS') return 'Привычка — повторяющееся действие. Начните с одной.'
+  return 'На этот горизонт ещё ничего не запланировано.'
+})
+
+const emptyIcon = computed(() => {
+  if (props.restoreMode === 'archived') return Archive
+  if (props.restoreMode === 'completed') return CheckCircle2
+  if (props.restoreMode === 'deleted') return Trash2
+  if (props.taskType === 'HABITS') return Repeat2
+  return ListChecks
+})
+
+const emptyActionLabel = computed(() => {
+  if (isArchive.value) return 'Создать задачу'
+  if (isHabits.value) return 'Создать привычку'
+  return 'Добавить задачу'
 })
 
 const listHint = computed(() => {
@@ -528,6 +593,29 @@ function handleSave(taskData: TaskFormData) {
     gap: var(--space-3);
   }
 
+  .tasks-skeleton {
+    display: grid;
+    gap: var(--space-3);
+    animation: skeleton-fade var(--duration-normal) var(--ease-standard) both;
+  }
+
+  .tasks-skeleton__row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-3);
+    border: var(--ui-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface-1);
+  }
+
+  .tasks-skeleton__lines {
+    display: grid;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+
   .task-slot {
     position: relative;
     display: grid;
@@ -753,6 +841,26 @@ function handleSave(taskData: TaskFormData) {
     &.task-list--archive .tasks {
       grid-template-columns: 1fr;
     }
+  }
+}
+
+@keyframes skeleton-fade {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tasks-skeleton {
+    animation: none;
+  }
+
+  .tasks-skeleton :deep(.skeleton) {
+    animation: none;
   }
 }
 

@@ -7,6 +7,7 @@
       default-type="HABIT"
       external-form
       :tasks-override="habits"
+      :loading="loading"
       @add="onAdd"
       @edit="emit('edit', $event)"
     />
@@ -26,6 +27,7 @@
         external-form
         :drop-active="dropType === 'TASK_DAY'"
         :tasks-override="dayTasks"
+        :loading="loading"
         @add="onAdd"
         @edit="emit('edit', $event)"
       />
@@ -37,6 +39,7 @@
         external-form
         :drop-active="dropType === 'TASK_WEEK'"
         :tasks-override="weekTasks"
+        :loading="loading"
         @add="onAdd"
         @edit="emit('edit', $event)"
       />
@@ -48,6 +51,7 @@
         external-form
         :drop-active="dropType === 'TASK_MONTH'"
         :tasks-override="monthTasks"
+        :loading="loading"
         @add="onAdd"
         @edit="emit('edit', $event)"
       />
@@ -59,6 +63,7 @@
         external-form
         :drop-active="dropType === 'TASK_YEAR'"
         :tasks-override="yearTasks"
+        :loading="loading"
         @add="onAdd"
         @edit="emit('edit', $event)"
       />
@@ -75,7 +80,7 @@
     disable-toggle
     restore-mode="archived"
     :tasks-override="archivedTasks"
-    empty-text="В архиве пока нет задач."
+    :loading="loading"
     @add="(type) => emit('add', type, true)"
     @edit="emit('edit', $event)"
   />
@@ -90,7 +95,7 @@
     disable-toggle
     restore-mode="completed"
     :tasks-override="completedTasks"
-    empty-text="Завершённых задач пока нет."
+    :loading="loading"
     @edit="emit('edit', $event)"
   />
   <TaskList
@@ -104,7 +109,7 @@
     disable-toggle
     restore-mode="deleted"
     :tasks-override="deletedTasks"
-    empty-text="Удалённых задач пока нет."
+    :loading="loading"
     @edit="emit('edit', $event)"
   />
   </div>
@@ -119,6 +124,7 @@ defineProps<{
   showCompletedSection: boolean
   showArchiveSection: boolean
   showDeletedSection: boolean
+  loading?: boolean
   habits: Task[]
   dayTasks: Task[]
   weekTasks: Task[]

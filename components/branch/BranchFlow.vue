@@ -487,7 +487,7 @@ function moveSelectedBranchToBoard(boardId: string) {
   selectedNodeId.value = null
   setNodesSelected([])
   saveToHistory()
-  success(`Ветка перенесена на доску "${target.name}"`)
+  success(`Ветка перенесена на доску «${target.name}»`)
   if (source?.shared) void sharedSync.pushSharedBoard(source.id)
   if (target.shared) void sharedSync.pushSharedBoard(target.id)
 }
@@ -800,7 +800,7 @@ async function deleteSelectedEdge() {
   if (!edgeId) return
 
   if (settingsStore.boardConfirmEdgeDelete) {
-    const ok = await confirm('Разорвать связь?')
+    const ok = await confirm('Разорвать связь?', { confirmLabel: 'Разорвать' })
     if (!ok) return
   }
 
@@ -1130,7 +1130,7 @@ function addMilestoneToSelectedBranch(sourceNodeId?: string, options?: { place?:
 
   if (isPlacing) {
     placingMilestone.value = true
-    info('Кликните на доске, чтобы разместить этап')
+    info('Нажмите на доске, чтобы разместить этап')
     return
   }
 
@@ -1387,7 +1387,7 @@ function moveNodeToBranch(branchId: string) {
   }
   saveToHistory()
   flushActiveSharedBoard()
-  success(`Перемещено в "${branch.displayName}"`)
+  success(`Перемещено в «${branch.displayName}»`)
   closeContextMenu()
 }
 
@@ -1402,13 +1402,13 @@ function moveNodeToBoard(boardId: string) {
   const source = branchesStore.getActiveBoard()
   const ok = branchesStore.moveBranchToBoard(nodeId, boardId)
   if (!ok) {
-    warning('Не удалось перенести')
+    warning('Не удалось перенести ветку на доску. Попробуйте ещё раз')
     return
   }
   selectedNodeId.value = null
   setNodesSelected([])
   saveToHistory()
-  success(`Перенесено на доску "${target.name}"`)
+  success(`Перенесено на доску «${target.name}»`)
   if (source?.shared) void sharedSync.pushSharedBoard(source.id)
   if (target.shared) void sharedSync.pushSharedBoard(target.id)
   closeContextMenu()
@@ -1789,7 +1789,7 @@ watch(
   }
 
   &.done {
-    background: color-mix(in srgb, var(--color-success, #3ecf8e) 8%, var(--color-surface-1));
+    background: color-mix(in srgb, var(--color-success) 8%, var(--color-surface-1));
   }
 
   &.pulse {
@@ -1845,7 +1845,7 @@ watch(
 }
 
 .board-coach__badge {
-  color: var(--color-success, #3ecf8e);
+  color: var(--color-success);
 }
 
 .board-coach__actions {

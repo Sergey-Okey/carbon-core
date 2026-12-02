@@ -2,7 +2,7 @@
   <div class="header-brand">
     <img class="header-brand__mark" src="/favicon.svg" alt="" aria-hidden="true" />
     <div class="header-brand__text">
-      <span class="logo-text">CORE OF LIFE</span>
+      <span class="logo-text">COF Board</span>
       <span class="logo-icon">COF</span>
     </div>
   </div>

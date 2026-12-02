@@ -19,6 +19,13 @@ const cspHeader = process.env.NUXT_SECURITY_CSP_ENFORCE === '1'
   ? 'content-security-policy'
   : 'content-security-policy-report-only'
 
+// CSP плюс запрет индексации. Собираем один раз: routeRules для конкретного
+// маршрута не должны остаться без CSP из '/**'.
+const appShellHeaders = {
+  [cspHeader]: cspPolicy,
+  'x-robots-tag': 'noindex, nofollow',
+}
+
 
 const useLocalDatabase = process.env.COF_LOCAL_DB === '1'
 const runtimeMode: 'local' | 'production' =
@@ -37,7 +44,15 @@ export default defineNuxtConfig({
   components: [
     { path: '~/components', pathPrefix: false },
   ],
-  modules: ['@pinia/nuxt', '@vueuse/nuxt', '@vueuse/motion', 'v-gsap-nuxt', 'nuxt-lenis'],
+  modules: [
+    '@pinia/nuxt',
+    '@vueuse/nuxt',
+    '@vueuse/motion',
+    'v-gsap-nuxt',
+    'nuxt-lenis',
+    // nuxt-mcp убран: на этой версии Nuxt модуль падает при старте —
+    // `(intermediate value).add is not a function` в его module.mjs.
+  ],
   css: ['~/assets/styles/fonts.scss', '~/assets/styles/reset.scss', '~/assets/styles/global.scss', '~/assets/styles/slots.scss'],
   runtimeConfig: {
     runtimeMode,
@@ -86,6 +101,17 @@ export default defineNuxtConfig({
     '/support': { ssr: true, prerender: true },
     '/privacy': { ssr: true, prerender: true },
     '/terms': { ssr: true, prerender: true },
+
+    // Приложение и служебные экраны: индексировать нечего, а robots.txt корень
+    // сайта закрыть не может (Disallow: / закроет весь сайт). Поэтому запрет
+    // отдаём заголовком — он виден поисковику до выполнения JS.
+    '/': { headers: appShellHeaders },
+    '/promo-motion': { headers: appShellHeaders },
+    '/profile': { headers: appShellHeaders },
+    '/auth': { headers: appShellHeaders },
+    '/register': { headers: appShellHeaders },
+    '/admin': { headers: appShellHeaders },
+    '/errordocs/**': { headers: appShellHeaders },
   },
   vite: {
     

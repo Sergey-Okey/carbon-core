@@ -71,7 +71,7 @@ function onChange(event: Event) {
   inline-size: 1px;
   block-size: 1px;
   overflow: hidden;
-  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
   white-space: nowrap;
 }
 
@@ -125,13 +125,17 @@ function onChange(event: Event) {
 }
 
 .app-checkbox__input:focus-visible + .app-checkbox__box {
-  outline: 2px solid color-mix(in srgb, var(--color-accent) 40%, transparent);
-  outline-offset: 2px;
+  @include focus-ring(var(--focus-ring-shadow), null);
 }
 
 .app-checkbox__input[data-invalid] + .app-checkbox__box,
 .app-checkbox__input[aria-invalid='true'] + .app-checkbox__box {
   border-color: var(--color-error);
+}
+
+.app-checkbox__input[data-invalid]:focus-visible + .app-checkbox__box,
+.app-checkbox__input[aria-invalid='true']:focus-visible + .app-checkbox__box {
+  @include focus-ring(var(--focus-ring-shadow-error), null);
 }
 
 .app-checkbox__label {

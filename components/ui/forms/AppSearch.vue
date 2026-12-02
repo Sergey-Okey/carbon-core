@@ -2,10 +2,11 @@
   <div
     class="app-search-root"
     :class="[`variant-${variant}`, `size-${size}`, { open: isPanelOpen }]"
+    :data-invalid="invalid ? '' : undefined"
   >
     <div
       class="app-search"
-      :class="[{ focused: isFocused, filled: hasValue }]"
+      :class="[{ focused: isFocused, filled: hasValue, invalid }]"
       @mousedown="focusFieldFromShell"
     >
       <span class="icon leading" aria-hidden="true">
@@ -24,6 +25,7 @@
         :aria-expanded="isPanelOpen"
         :aria-controls="listboxId"
         :aria-activedescendant="activeOptionId"
+        :aria-invalid="invalid || undefined"
         :data-disabled="disabled ? '' : undefined"
         autocomplete="off"
         spellcheck="false"
@@ -77,7 +79,13 @@
         <span v-if="result.kind" class="result-kind">{{ result.kind }}</span>
       </button>
 
-      <p v-if="!results.length" class="empty">Ничего не найдено</p>
+      <EmptyState
+        v-if="!results.length"
+        class="app-search-empty"
+        size="sm"
+        title="Ничего не найдено"
+        description="Попробуйте другое слово или проверьте раскладку."
+      />
     </div>
   </div>
 </template>
@@ -102,6 +110,7 @@ const props = withDefaults(
     placeholder?: string
     ariaLabel?: string
     disabled?: boolean
+    invalid?: boolean
     clearable?: boolean
     size?: 'sm' | 'md'
     
@@ -114,6 +123,7 @@ const props = withDefaults(
     placeholder: 'Поиск',
     ariaLabel: 'Поиск',
     disabled: false,
+    invalid: false,
     clearable: true,
     size: 'md',
     variant: 'default',
@@ -304,7 +314,7 @@ defineExpose({
   gap: var(--space-2);
   min-width: 0;
   inline-size: 100%;
-  padding-inline: var(--space-3);
+  padding-inline: var(--control-inset-md);
   border: var(--ui-border);
   border-radius: var(--radius-md);
   background: var(--color-surface-1);
@@ -322,7 +332,7 @@ defineExpose({
 
   .app-search-root.size-sm & {
     min-height: var(--control-height-sm);
-    padding-inline: var(--space-2);
+    padding-inline: var(--control-inset-sm);
     gap: var(--space-1);
   }
 
@@ -358,10 +368,7 @@ defineExpose({
     color: var(--color-text-primary);
     border-color: var(--color-accent);
     background: var(--color-surface-2);
-    box-shadow:
-      var(--shadow-sm),
-      0 0 0 2px color-mix(in srgb, var(--color-accent) 28%, transparent);
-    outline: none;
+    @include focus-ring;
   }
 
   .variant-compact &.focused {
@@ -369,6 +376,16 @@ defineExpose({
     background: color-mix(in srgb, var(--accent) 10%, transparent);
     box-shadow: none;
     outline: none;
+  }
+
+  // Ошибка держит приоритет над фокусом и hover
+  &.invalid {
+    border-color: var(--color-error);
+
+    &.focused {
+      border-color: var(--color-error);
+      @include focus-ring(var(--focus-ring-shadow-error));
+    }
   }
 
   .icon {
@@ -550,12 +567,16 @@ defineExpose({
   text-transform: uppercase;
 }
 
-.empty {
+.app-search-empty {
   margin: 0;
-  padding: var(--space-2) var(--space-2);
-  color: var(--color-text-muted);
+  border: none;
+  background: transparent;
+  box-shadow: none;
+}
+
+.app-search-empty :deep(.empty-state__description) {
+  max-width: 100%;
   font-size: var(--text-xs);
-  text-align: center;
 }
 
 @media (pointer: coarse), (max-width: 767px) {

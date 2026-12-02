@@ -163,7 +163,11 @@ test('the panel pulls the feed on open and after state-changing actions', async 
 test('the panel renders a loading state without touching the mobile geometry', async () => {
   const panel = await read('components/base/header/NotificationCenter.vue')
   assert.match(panel, /v-if="historyLoading && !totalCount"/)
-  assert.match(panel, /<AppSpinner shape="circle" label="Загрузка уведомлений" \/>/)
+  // Канон: список грузится скелетоном на три строки, а не спиннером.
+  assert.match(panel, /class="panel-state panel-state--loading"/)
+  assert.match(panel, /v-for="row in SKELETON_ROWS"/)
+  assert.match(panel, /class="panel-state__row"/)
+  assert.match(panel, /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?panel-state--loading :deep\(\.skeleton\) \{\s*animation: none;/)
   assert.match(panel, /v-else-if="totalCount"/)
   assert.match(panel, /<EmptyState\r?\n {12}v-else/)
   assert.match(panel, /border-radius: 0 0 var\(--radius-lg\) var\(--radius-lg\);/)
@@ -276,7 +280,8 @@ test('final push copy from the editor is set verbatim', async () => {
 
   const panel = await read('components/base/header/NotificationCenter.vue')
   assert.match(panel, /label="Загрузка уведомлений"/)
-  assert.match(panel, /description="Пока нет уведомлений"/, 'пустое состояние не менялось')
+  assert.match(panel, /title="Уведомлений нет"/, 'пустое состояние получило заголовок')
+  assert.match(panel, /description="Важные события и напоминания появятся здесь\."/)
 })
 
 test('the reminder seed mirrors the owner schedule into the rules endpoint', async () => {

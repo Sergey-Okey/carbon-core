@@ -205,20 +205,19 @@ function handleBackdrop() {
 
   &.is-fill .app-modal-header {
     min-height: var(--space-12);
-    padding-block: var(--space-2);
   }
 }
 
 .app-modal.is-fill .app-modal-footer {
   display: block;
   min-height: 0;
-  padding: var(--space-4);
+  padding: var(--space-6);
 }
 
 .app-modal-header {
   @include panel-head;
   gap: var(--panel-gap);
-  padding-inline: var(--panel-padding);
+  padding: var(--space-6);
 
   h3 {
     @include text-ellipsis;
@@ -230,9 +229,9 @@ function handleBackdrop() {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--panel-gap);
+  gap: var(--space-2);
   min-height: calc(var(--space-12) + var(--space-2));
-  padding: var(--space-4) var(--space-5);
+  padding: var(--space-6);
 }
 
 .title-block {
@@ -289,6 +288,23 @@ function handleBackdrop() {
 .modal-panel-leave-to {
   opacity: 0;
   transform: translateY(18px);
+}
+
+// Обе анимации — вхождение оверлея и выезд панели: без пары reduced-motion
+// они остаются неотключаемыми. Мобильный лист гасится отдельным блоком в конце
+// файла — иначе его правило вектора в @include mobile перебивает это по порядку.
+@media (prefers-reduced-motion: reduce) {
+  .modal-fade-enter-active,
+  .modal-fade-leave-active,
+  .modal-panel-enter-active,
+  .modal-panel-leave-active {
+    transition: opacity var(--transition-standard);
+  }
+
+  .modal-panel-enter-from,
+  .modal-panel-leave-to {
+    transform: none;
+  }
 }
 
 @include tablet {
@@ -380,6 +396,17 @@ function handleBackdrop() {
   .app-modal.is-form-sheet.modal-panel-enter-from,
   .app-modal.is-form-sheet.modal-panel-leave-to {
     transform: translateY(100%);
+  }
+}
+
+// Мобильный лист въезжает снизу — отдельная пара reduced-motion,
+// иначе вектор из блока выше остаётся в силе.
+@media (prefers-reduced-motion: reduce) {
+  @include mobile {
+    .app-modal.is-form-sheet.modal-panel-enter-from,
+    .app-modal.is-form-sheet.modal-panel-leave-to {
+      transform: none;
+    }
   }
 }
 </style>

@@ -247,26 +247,16 @@ test('banner offers decline/accept buttons and a /privacy link', async () => {
   assert.match(banner, /to="\/privacy"/)
 })
 
-test('banner repeats the dictated cookie wording in both forms', async () => {
+test('banner repeats the dictated cookie wording', async () => {
   const banner = await read('components/base/AnalyticsConsent.vue')
 
-  assert.match(
-    banner,
-    /Этот сайт использует cookie-файлы\s+для обеспечения работы базовых функций\s+и анализа трафика\./,
-  )
-  assert.match(
-    banner,
-    /Аналитические данные собираются только с вашего согласия\./,
-  )
+  assert.match(banner, /Этот сайт использует куки\./)
 
-  const openers = banner.match(/Этот сайт использует cookie-файлы/g) ?? []
-  assert.equal(openers.length, 2, 'диктовка должна стоять в полной и мобильной форме')
-
-  const consents = banner.match(/Аналитические данные собираются только с вашего согласия/g) ?? []
-  assert.equal(consents.length, 2, 'второе предложение не должно теряться на мобильном')
+  const openers = banner.match(/Этот сайт использует куки\./g) ?? []
+  assert.equal(openers.length, 1, 'диктовка стоит один раз: длинный текст и его мобильная копия убраны')
 
   assert.match(banner, /<NuxtLink class="consent__link" to="\/privacy">Политике конфиденциальности<\/NuxtLink>/)
-  assert.match(banner, /<NuxtLink class="consent__link" to="\/privacy">Политике<\/NuxtLink>/)
+  assert.match(banner, /<NuxtLink class="consent__link" to="\/terms">Условиях<\/NuxtLink>/)
 })
 
 test('banner exposes a named region and a live region', async () => {
@@ -482,11 +472,11 @@ test('onBeforeUnmount disconnects the observer and removes the resize listener',
 })
 
 
-test('consent panel caps at 560px for both placements', async () => {
+test('consent panel caps at 760px for both placements', async () => {
   const banner = await read('components/base/AnalyticsConsent.vue')
 
-  assert.match(banner, /--consent-max-width:\s*560px/)
-  assert.doesNotMatch(banner, /--consent-max-width:\s*480px/)
+  assert.match(banner, /--consent-max-width:\s*760px/)
+  assert.doesNotMatch(banner, /--consent-max-width:\s*1180px/)
   assert.match(banner, /max-inline-size: var\(--consent-max-width\)/)
   const landingBlock = banner.slice(
     banner.indexOf('&--landing'),

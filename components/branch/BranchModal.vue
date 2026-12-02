@@ -8,41 +8,48 @@
     @submit="handleSubmit"
   >
     <div class="board-form">
-      <AppFormField
-        label="Название"
-        for-id="branch-name"
-        :required="true"
-        hide-label
-        :error="nameTouched && !canSubmit ? 'Укажите название ветки' : undefined"
-      >
-        <AppInput
-          id="branch-name"
-          v-model="form.name"
-          size="lg"
-          placeholder="Название ветки"
-          autocomplete="off"
-          :invalid="nameTouched && !canSubmit"
-          @blur="nameTouched = true"
-        />
-      </AppFormField>
-
-      <AppFormField label="Описание" for-id="branch-description" hide-label>
-        <AppNoteEditor
-          id="branch-description"
-          ref="noteEditorRef"
-          v-model="form.description"
-          label="Описание ветки"
-          placeholder="Опишите направление..."
-        />
-      </AppFormField>
-
-      <div class="visual-row">
-        <AppFormField label="Иконка" hide-label>
-          <AppIconPicker v-model="form.icon" />
+      <div class="board-form__pair">
+        <AppFormField
+          label="Название"
+          for-id="branch-name"
+          :required="true"
+          :error="nameTouched && !canSubmit ? 'Укажите название ветки' : undefined"
+        >
+          <AppInput
+            id="branch-name"
+            v-model="form.name"
+            size="lg"
+            placeholder="Название ветки"
+            autocomplete="off"
+            :invalid="nameTouched && !canSubmit"
+            @blur="nameTouched = true"
+          />
         </AppFormField>
 
-        <AppFormField label="Цвет маркера" hide-label>
-          <AppCustomColorPicker v-model="form.markerColor" label="Выбрать цвет" size="lg" />
+        <AppFormField label="Описание" for-id="branch-description">
+          <AppNoteEditor
+            id="branch-description"
+            ref="noteEditorRef"
+            v-model="form.description"
+            label="Описание ветки"
+            placeholder="Например: работа, здоровье, учёба"
+          />
+        </AppFormField>
+      </div>
+
+      <div class="visual-row">
+        <AppFormField label="Иконка">
+          <AppIconPicker v-model="form.icon" role="group" aria-label="Иконка" />
+        </AppFormField>
+
+        <AppFormField label="Цвет маркера">
+          <AppCustomColorPicker
+            v-model="form.markerColor"
+            label="Выбрать цвет"
+            size="lg"
+            role="group"
+            aria-label="Цвет маркера"
+          />
         </AppFormField>
       </div>
     </div>
@@ -139,37 +146,30 @@ function handleSubmit() {
 .board-form {
   display: flex;
   flex-direction: column;
-  gap: var(--space-5);
+  gap: var(--space-6);
   min-width: 0;
   width: 100%;
 }
 
+.board-form__pair {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
 .visual-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 1px max-content;
+  grid-template-columns: minmax(0, 1fr) max-content;
   align-items: start;
-  column-gap: var(--space-4);
+  gap: var(--space-2);
   min-width: 0;
   width: 100%;
 
-  > :first-child {
-    min-width: 0;
-  }
-
   > :last-child {
-    grid-column: 3;
     min-width: 0;
     width: max-content;
     max-width: 100%;
-  }
-
-  &::after {
-    content: '';
-    grid-column: 2;
-    grid-row: 1;
-    align-self: stretch;
-    width: 1px;
-    background: var(--ui-border-color);
   }
 }
 
@@ -182,27 +182,13 @@ function handleSubmit() {
 }
 
 @include mobile {
-  .board-form {
-    gap: var(--space-3);
-  }
-
   .visual-row {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto 1px auto;
-    row-gap: var(--space-4);
+    gap: var(--space-2);
 
     > :last-child {
-      grid-column: 1;
-      grid-row: 3;
       width: 100%;
       max-width: 100%;
-    }
-
-    &::after {
-      grid-column: 1;
-      grid-row: 2;
-      width: auto;
-      height: 1px;
     }
   }
 

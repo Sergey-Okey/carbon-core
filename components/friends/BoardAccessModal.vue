@@ -6,7 +6,7 @@
   >
     <div class="board-access">
       <p class="board-access__text">
-        Закрывайте доступ точечно: другу или человеку, который зашел по коду. Код остается запасным способом.
+        Закрывайте доступ точечно: другу или человеку, который зашёл по коду. Код остаётся запасным способом.
       </p>
 
       <div v-if="inviteCode && isOwner" class="board-access__code">
@@ -165,7 +165,7 @@ async function copyCode() {
 }
 
 async function revoke(member: SharedBoardMember) {
-  const ok = await confirm(`Закрыть доступ для ${member.name}?`)
+  const ok = await confirm(`Закрыть доступ для ${member.name}?`, { confirmLabel: 'Закрыть доступ' })
   if (!ok) return
   busyId.value = member.userId
   const done = await sharedSync.removeMember(props.boardId, member.userId)
@@ -196,7 +196,9 @@ async function invite(userId: string) {
 }
 
 async function closeAll() {
-  const ok = await confirm('Закрыть доступ всем участникам? Доска останется только у вас.')
+  const ok = await confirm('Закрыть доступ всем участникам? Доска останется только у вас.', {
+    confirmLabel: 'Закрыть доступ',
+  })
   if (!ok) return
   const stopped = await sharedSync.stopSharing(props.boardId)
   if (!stopped) return

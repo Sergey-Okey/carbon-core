@@ -54,6 +54,7 @@
           :completed-tasks="visibleCompletedTasks"
           :archived-tasks="visibleArchivedTasks"
           :deleted-tasks="visibleDeletedTasks"
+          :loading="tasksLoading"
           @add="openTaskCreator"
           @edit="openTaskEditor"
         />
@@ -91,12 +92,18 @@ import type { Task, TaskType } from '~/types/task.types'
 
 useSeoMeta({
   title: 'Приложение',
-  description: 'Личное пространство Core of Life.',
+  description: 'Личное пространство COF Board.',
   robots: 'noindex, nofollow',
 })
 
 const uiStore = useUIStore()
 const tasksStore = useTasksStore()
+const syncStatus = useSyncStatus()
+
+// Скелетон вместо «пусто»: пока идёт первая синхронизация и данных ещё нет.
+const tasksLoading = computed(
+  () => syncStatus.state.value === 'syncing' && tasksStore.tasks.length === 0
+)
 const guidedTour = useGuidedTourStore()
 const { warning } = useNotification()
 const { saveTask } = useTaskActions()

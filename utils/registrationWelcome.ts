@@ -1,6 +1,6 @@
 export const WELCOME_REGISTRATION_FLAG = 'cof-welcome-registration'
 
-export const WELCOME_TOAST_MESSAGE = 'Добро пожаловать в Core of Life! Аккаунт создан.'
+export const WELCOME_TOAST_MESSAGE = 'Добро пожаловать в COF Board. Аккаунт создан.'
 
 export const WELCOME_INBOX_TITLE = 'Добро пожаловать'
 

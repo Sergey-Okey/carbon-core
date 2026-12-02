@@ -15,7 +15,6 @@
             label="Название"
             for-id="milestone-name"
             :required="true"
-            hide-label
             :error="nameTouched && !canSubmit ? 'Укажите название этапа' : undefined"
           >
             <AppInput
@@ -29,7 +28,7 @@
             />
           </AppFormField>
 
-          <AppFormField label="Описание" for-id="milestone-description" hide-label>
+          <AppFormField label="Описание" for-id="milestone-description">
             <AppNoteEditor
               id="milestone-description"
               ref="noteEditorRef"
@@ -42,19 +41,25 @@
 
       <section class="sheet-form__section">
         <div class="sheet-form__grid">
-          <AppFormField label="Иконка" hide-label>
-            <AppIconPicker v-model="form.icon" />
+          <AppFormField label="Иконка">
+            <AppIconPicker v-model="form.icon" role="group" aria-label="Иконка" />
           </AppFormField>
 
-          <AppFormField label="Цвет маркера" hide-label>
-            <AppCustomColorPicker v-model="form.markerColor" label="Выбрать цвет" size="lg" />
+          <AppFormField label="Цвет маркера">
+            <AppCustomColorPicker
+              v-model="form.markerColor"
+              label="Выбрать цвет"
+              size="lg"
+              role="group"
+              aria-label="Цвет маркера"
+            />
           </AppFormField>
         </div>
       </section>
 
       <section class="sheet-form__section">
         <div class="sheet-form__stack sheet-form__stack--bind">
-          <AppFormField label="Привычки" hide-label>
+          <AppFormField label="Привычки">
             <BoardTaskPicker
               :model-value="habitIds"
               :tasks="habitTasks"
@@ -65,7 +70,7 @@
             />
           </AppFormField>
 
-          <AppFormField label="Задачи" hide-label>
+          <AppFormField label="Задачи">
             <BoardTaskPicker
               :model-value="linkedTaskIds"
               :tasks="nonHabitTasks"
@@ -269,7 +274,7 @@ function handleQuickTask(data: TaskFormData) {
   min-width: 0;
   width: 100%;
   min-height: 0;
-  padding: var(--panel-padding);
+  padding: var(--space-6);
   overflow-y: auto;
   scrollbar-gutter: stable;
 }
@@ -277,7 +282,7 @@ function handleQuickTask(data: TaskFormData) {
 .sheet-form__section {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-6);
   min-width: 0;
 }
 
@@ -288,7 +293,7 @@ function handleQuickTask(data: TaskFormData) {
   min-width: 0;
 
   &--bind {
-    gap: var(--space-3);
+    gap: var(--space-2);
 
     :deep(.task-picker),
     :deep(.task-picker__trigger) {
@@ -306,7 +311,7 @@ function handleQuickTask(data: TaskFormData) {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: start;
-  gap: var(--space-4);
+  gap: var(--space-2);
   min-width: 0;
 
   > * {
@@ -326,7 +331,7 @@ function handleQuickTask(data: TaskFormData) {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-3);
+  gap: var(--space-2);
   width: 100%;
   min-width: 0;
 
@@ -361,16 +366,6 @@ function handleQuickTask(data: TaskFormData) {
     :deep(.app-button) {
       width: 100%;
     }
-  }
-}
-
-@include mobile {
-  .sheet-form {
-    gap: var(--space-4);
-  }
-
-  .sheet-form__stack {
-    gap: var(--space-3);
   }
 }
 </style>

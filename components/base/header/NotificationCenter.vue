@@ -51,12 +51,47 @@
             </AppButton>
           </header>
 
-          <div v-if="historyLoading && !totalCount" class="panel-loading">
-            <AppSpinner shape="circle" label="Загрузка уведомлений" />
-            <span aria-hidden="true">Загрузка уведомлений</span>
+          <div
+            v-if="historyLoading && !totalCount"
+            class="panel-state panel-state--loading"
+            role="status"
+            aria-busy="true"
+            aria-label="Загрузка уведомлений"
+          >
+            <div v-for="row in SKELETON_ROWS" :key="row" class="panel-state__row">
+              <Skeleton variant="circle" size="sm" />
+              <div class="panel-state__lines">
+                <Skeleton variant="text" width="72%" />
+                <Skeleton variant="text" size="sm" width="46%" />
+              </div>
+            </div>
           </div>
 
-          <div v-else-if="totalCount" class="history-list" role="list">
+          <div
+            v-else-if="historyError && !totalCount"
+            class="panel-state panel-state--error"
+            role="alert"
+          >
+            <AlertTriangle :size="20" aria-hidden="true" />
+            <span class="panel-state__text">Не удалось загрузить уведомления</span>
+            <AppButton
+              type="button"
+              variant="secondary"
+              size="sm"
+              :loading="historyLoading"
+              :disabled="historyLoading"
+              @click="retryHistory"
+            >
+              Повторить
+            </AppButton>
+          </div>
+
+          <div
+            v-else-if="totalCount"
+            class="history-list"
+            role="list"
+            :aria-busy="historyLoading"
+          >
             <article
               v-for="item in notificationHistory"
               :key="item.id"
@@ -131,7 +166,8 @@
             v-else
             size="sm"
             :icon="BellOff"
-            description="Пока нет уведомлений"
+            title="Уведомлений нет"
+            description="Важные события и напоминания появятся здесь."
           />
         </section>
       </Transition>
@@ -186,7 +222,7 @@
 </template>
 
 <script setup lang="ts">
-import { Bell, BellOff, Trash2 } from 'lucide-vue-next'
+import { AlertTriangle, Bell, BellOff, Trash2 } from 'lucide-vue-next'
 import {
   useNotification,
   type NotificationCategory,
@@ -242,8 +278,11 @@ const root = ref<HTMLElement | null>(null)
 const panel = ref<HTMLElement | null>(null)
 const selected = ref<InboxNotification | null>(null)
 const busyId = ref('')
-
+// Ошибка загрузки ленты: состояние живёт в состоянии панели, потому что
+// композабл отдаёт уже готовый список и причину отказа наружу не выносит.
+const historyError = ref(false)
 const totalCount = computed(() => notificationHistory.value.length)
+const SKELETON_ROWS = 3
 
 const triggerTitle = computed(() => {
   if (!unreadCount.value) {
@@ -330,7 +369,21 @@ async function togglePanel() {
   const next = !isOpen.value
   isOpen.value = next
   if (!next) return
-  await refreshHistory()
+  historyError.value = false
+  const ok = await refreshHistory()
+  historyError.value = ok === false
+  if (ok === false) return
+  markAllRead()
+}
+
+// Загрузка возвращает признак успеха: при отказе лента не отмечается
+// прочитанной, а панель показывает «Повторить».
+async function retryHistory() {
+  if (historyLoading.value) return
+  historyError.value = false
+  const ok = await refreshHistory()
+  historyError.value = ok === false
+  if (ok === false) return
   markAllRead()
 }
 
@@ -525,7 +578,7 @@ onBeforeUnmount(() => {
   flex: 0 0 auto;
 }
 
-.panel-loading {
+.panel-state {
   display: grid;
   place-content: center;
   justify-items: center;
@@ -533,7 +586,59 @@ onBeforeUnmount(() => {
   padding: var(--space-6);
   color: var(--color-text-muted);
   font-size: var(--text-sm);
+  line-height: var(--leading-normal);
   text-align: center;
+}
+
+.panel-state--error {
+  color: var(--color-error);
+}
+
+.panel-state--loading {
+  place-content: start stretch;
+  justify-items: stretch;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  animation: panel-skeleton-fade var(--duration-normal) var(--ease-standard) both;
+}
+
+.panel-state__row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+}
+
+.panel-state__lines {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+@keyframes panel-skeleton-fade {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel-state--loading {
+    animation: none;
+  }
+
+  .panel-state--loading :deep(.skeleton) {
+    animation: none;
+  }
+}
+
+.panel-state__text {
+  max-inline-size: 100%;
+  overflow-wrap: break-word;
 }
 
 .history-list {
@@ -575,8 +680,7 @@ onBeforeUnmount(() => {
   cursor: pointer;
 
   &:focus-visible {
-    outline: 2px solid var(--color-accent);
-    outline-offset: 2px;
+    @include focus-ring(var(--focus-ring-shadow), null);
   }
 }
 

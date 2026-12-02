@@ -44,6 +44,18 @@ function retryStartup() {
   window.location.reload()
 }
 
+// Публичные (индексируемые) страницы. У них есть точный адрес — поэтому им ставим canonical.
+// У приложения (/, /profile, /auth, /register, /promo-motion, /errordocs/**) canonical не нужен:
+// они закрыты от индексации и живут только для авторизованного пользователя.
+const PUBLIC_ROUTES = new Set(['/onboarding', '/roadmap', '/support', '/privacy', '/terms'])
+const SITE_URL = 'https://cof-board.com'
+
+useHead(() => ({
+  link: PUBLIC_ROUTES.has(route.path)
+    ? [{ rel: 'canonical', href: `${SITE_URL}${route.path}` }]
+    : [],
+}))
+
 useHead({
   meta: [
     {

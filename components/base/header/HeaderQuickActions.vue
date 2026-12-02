@@ -6,7 +6,7 @@
       v-if="isDemo"
       class="demo-access"
       type="button"
-      aria-label="Открыть подписку"
+      aria-label="Открыть демо-режим"
       @click="emit('demo')"
     >
       <span class="demo-dot" aria-hidden="true" />

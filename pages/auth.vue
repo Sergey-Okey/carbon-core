@@ -9,7 +9,7 @@ definePageMeta({
 
 useSeoMeta({
   title: 'Вход',
-  description: 'Вход в личное пространство Core of Life.',
+  description: 'Вход в личное пространство COF Board.',
   robots: 'noindex, nofollow',
 })
 </script>

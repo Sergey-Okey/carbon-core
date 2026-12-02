@@ -50,7 +50,7 @@ export default {
       ['color', 'background-color', 'border-color', 'fill', 'stroke', 'outline-color'],
       {
         ignoreValues: ['/^var\\(/', '/^color-mix\\(/', '/^rgba?\\(/', '/^hsla?\\(/'],
-        ignoreKeywords: ['transparent', 'currentcolor', 'inherit', 'initial', 'unset', 'none'],
+        ignoreKeywords: ['transparent', 'currentcolor', 'currentColor', 'inherit', 'initial', 'unset', 'none'],
         disableFix: true,
       },
     ],

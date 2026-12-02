@@ -4,6 +4,15 @@
   initial-value: 0deg;
 }
 
+// Угол конического градиента в шапке донат-попапа. Без регистрации свойства
+// var(--donate-spin) не раскрывается, градиент выпадает целиком, и анимация
+// обрывается вместо бесконечного цикла.
+@property --donate-spin {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+
 :root {
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --ease-emphasized: cubic-bezier(0.16, 1, 0.3, 1);

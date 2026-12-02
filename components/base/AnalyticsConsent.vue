@@ -10,18 +10,12 @@
           aria-label="Согласие на использование файлов cookie"
         >
           <div class="consent__copy">
-            <h2 class="consent__title">Настройки файлов cookie</h2>
-            <p class="consent__text consent__text--full">
-              Этот сайт использует cookie-файлы для обеспечения работы базовых функций
-              и анализа трафика. Аналитические данные собираются только с вашего согласия.
-              Подробности — в
-              <NuxtLink class="consent__link" to="/privacy">Политике конфиденциальности</NuxtLink>.
-            </p>
-            <p class="consent__text consent__text--short">
-              Этот сайт использует cookie-файлы для обеспечения работы базовых функций
-              и анализа трафика. Аналитические данные собираются только с вашего согласия.
-              Подробности — в
-              <NuxtLink class="consent__link" to="/privacy">Политике</NuxtLink>.
+            <h2 class="consent__title">Файлы cookie</h2>
+            <p class="consent__text">
+              Этот сайт использует куки. Подробности — в
+              <NuxtLink class="consent__link" to="/privacy">Политике конфиденциальности</NuxtLink>
+              и
+              <NuxtLink class="consent__link" to="/terms">Условиях</NuxtLink>.
             </p>
           </div>
           <div class="consent__actions">
@@ -171,7 +165,7 @@ function decline() {
     var(--board-dock-end) + var(--board-island-height) + var(--space-2)
   );
 
-  --consent-max-width: 560px;
+  --consent-max-width: 760px;
 
   &--landing {
     --consent-bottom: var(--board-dock-end);
@@ -217,17 +211,8 @@ function decline() {
       block-size: 1px;
       margin: 0;
       overflow: hidden;
-      clip: rect(0 0 0 0);
       clip-path: inset(50%);
       white-space: nowrap;
-    }
-
-    .consent__text--full {
-      display: none;
-    }
-
-    .consent__text--short {
-      display: block;
     }
   }
 }
@@ -254,10 +239,6 @@ html:not(.light-theme) .consent__panel {
   margin: 0;
   @include body-text;
   color: var(--color-text-secondary);
-}
-
-.consent__text--short {
-  display: none;
 }
 
 .consent__panel .consent__link {
@@ -297,7 +278,6 @@ html:not(.light-theme) .consent__panel {
   block-size: 1px;
   margin: 0;
   overflow: hidden;
-  clip: rect(0 0 0 0);
   clip-path: inset(50%);
   white-space: nowrap;
 }

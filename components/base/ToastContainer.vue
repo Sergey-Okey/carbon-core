@@ -11,8 +11,21 @@
         :key="notif.id"
         :ref="bindToastRef(notif.id)"
         class="toast"
-        :class="[notif.type, { 'is-card': cardToastIds.has(notif.id) || Boolean(notif.state && notif.state.steps.length) }]"
+        :class="[
+          notif.type,
+          {
+            'is-card': cardToastIds.has(notif.id) || Boolean(notif.state && notif.state.steps.length),
+            'is-paused': isToastPaused(notif.id),
+            'is-untimed': !isTimed(notif),
+          },
+        ]"
+        :style="progressStyle(notif)"
         @click="removeNotification(notif.id)"
+        @mouseenter="pauseToast(notif.id)"
+        @mouseleave="resumeToast(notif.id)"
+        @focusin="pauseToast(notif.id, 'focus')"
+        @focusout="releaseFocus(notif.id, $event)"
+        @keydown.esc.stop="removeNotification(notif.id)"
       >
         <span class="toast-type" aria-hidden="true">
           <component :is="typeIcons[notif.type]" />
@@ -95,6 +108,10 @@ const typeIcons: Record<NotificationType, typeof Check> = {
 }
 
 const { notifications, removeNotification } = useNotification()
+// Пауза и продолжение живут в сторе: он один владеет таймером тоста.
+// Композабл не переэкспортирует их — берём напрямую у того же экземпляра.
+const notificationsStore = useNotificationsStore()
+const { pauseToast, resumeToast, isToastPaused } = notificationsStore
 
 type ToastId = ToastNotification['id']
 
@@ -157,6 +174,25 @@ function runAction(notif: ToastNotification) {
   removeNotification(notif.id)
 }
 
+function isTimed(notif: ToastNotification) {
+  return notif.duration > 0
+}
+
+// Длительность полоски берётся из самого тоста, чтобы таймер и индикатор
+// шли от одного значения.
+function progressStyle(notif: ToastNotification): Record<string, string> {
+  return { '--toast-progress': `${Math.max(0, notif.duration)}ms` }
+}
+
+// Фокус ушёл из карточки — снимаем паузу только если он ушёл совсем:
+// переход между кнопками внутри тоста чтение не возобновляет.
+function releaseFocus(id: ToastId, event: FocusEvent) {
+  const host = event.currentTarget as Node | null
+  const next = event.relatedTarget as Node | null
+  if (host && next && host.contains(next)) return
+  resumeToast(id, 'focus')
+}
+
 function doneCount(notif: ToastNotification) {
   return notif.state?.steps.filter((step) => step === 'done').length ?? 0
 }
@@ -191,6 +227,8 @@ function doneCount(notif: ToastNotification) {
 
 .toast {
   @include surface-panel;
+  position: relative;
+  overflow: hidden;
   pointer-events: auto;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto auto;
@@ -211,6 +249,42 @@ function doneCount(notif: ToastNotification) {
 
   &.is-card {
     align-items: start;
+  }
+
+  // Индикатор оставшегося времени: полоска у нижнего края, ширина — от длительности тоста.
+  // Толщина — самый маленький шаг шкалы, цвет — цвет типа.
+  &::after {
+    content: '';
+    position: absolute;
+    inset-block-end: 0;
+    inset-inline: 0;
+    block-size: var(--space-1);
+    background: var(--color-accent);
+    pointer-events: none;
+    transform: scaleX(1);
+    transform-origin: left center;
+    animation: toast-countdown var(--toast-progress, 0ms) linear forwards;
+  }
+
+  &.is-untimed::after {
+    display: none;
+  }
+
+  // Пауза на наведении и фокусе: таймер и полоска стоят одним классом из стора.
+  &.is-paused::after {
+    animation-play-state: paused;
+  }
+
+  &.success::after {
+    background: var(--color-success);
+  }
+
+  &.warning::after {
+    background: var(--color-warning);
+  }
+
+  &.error::after {
+    background: var(--color-error);
   }
 
   @include mobile {
@@ -367,6 +441,10 @@ function doneCount(notif: ToastNotification) {
     cursor: pointer;
     transition: opacity var(--transition-standard);
 
+    &:focus-visible {
+      @include focus-ring(var(--focus-ring-shadow), null);
+    }
+
     @media (hover: hover) and (pointer: fine) {
       &:hover {
         opacity: 0.8;
@@ -403,8 +481,7 @@ function doneCount(notif: ToastNotification) {
     }
 
     &:focus-visible {
-      outline: 2px solid var(--color-accent);
-      outline-offset: 2px;
+      @include focus-ring(var(--focus-ring-shadow), null);
     }
 
     @media (pointer: coarse) {
@@ -446,6 +523,16 @@ function doneCount(notif: ToastNotification) {
   }
 }
 
+@keyframes toast-countdown {
+  from {
+    transform: scaleX(1);
+  }
+
+  to {
+    transform: scaleX(0);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .toast-enter-from,
   .toast-leave-to {
@@ -453,6 +540,11 @@ function doneCount(notif: ToastNotification) {
   }
   .toast-move {
     transition: none;
+  }
+  // Непрерывное движение полоски заменено дискретными делениями:
+  // сколько времени осталось — видно, но без плавного бега.
+  .toast::after {
+    animation-timing-function: steps(12, end);
   }
 }
 </style>

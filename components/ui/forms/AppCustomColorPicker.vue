@@ -1,5 +1,6 @@
 <template>
-  <div class="custom-color-picker" :class="[{ compact, inline }, `size-${size}`]">
+  <div class="custom-color-picker" :class="[{ compact, inline }, `size-${size}`]"
+    :data-invalid="invalid ? '' : undefined" :data-disabled="disabled ? '' : undefined">
     <div class="color-picker-stack">
       <div class="color-trigger-row">
         <button
@@ -7,6 +8,10 @@
           class="color-trigger"
           :class="{ active: isCustomActive }"
           :aria-label="inline ? label : undefined"
+          :aria-invalid="invalid || undefined"
+          aria-haspopup="dialog"
+          :aria-expanded="isOpen"
+          :disabled="disabled"
           @click="open"
         >
           <span
@@ -27,7 +32,7 @@
           v-if="!compact"
           type="button"
           class="color-save"
-          :disabled="!canSaveCurrent"
+          :disabled="disabled || !canSaveCurrent"
           :aria-label="canSaveCurrent ? 'Сохранить в быстрые цвета' : 'Цвет уже в быстрых'"
           @click="saveCurrentToQuick"
         >
@@ -43,6 +48,7 @@
           :class="{ active: normalizeColor(modelValue) === normalizeColor(color) }"
           :style="{ '--custom-color': color }"
           :aria-label="color"
+          :disabled="disabled"
           @click="emit('update:modelValue', color)"
         />
       </div>
@@ -60,10 +66,16 @@
                 ref="wheelRef"
                 class="palette-wheel"
                 data-cursor="precision"
-                role="img"
-                aria-label="Выбрать цвет из палитры"
+                role="slider"
+                tabindex="0"
+                aria-label="Оттенок и насыщенность цвета"
+                aria-valuemin="0"
+                aria-valuemax="359"
+                :aria-valuenow="wheelHue"
+                :aria-valuetext="wheelValueText"
                 @pointerdown="pickFromPalette"
                 @pointermove="pickFromPalette"
+                @keydown="adjustFromWheelKeys"
               />
               <span class="palette-cursor" :style="paletteCursorStyle" />
             </div>
@@ -165,6 +177,9 @@ const props = withDefaults(
     compact?: boolean
     inline?: boolean
     size?: 'sm' | 'md' | 'lg'
+    // Состояния контрола из AppFormField: по умолчанию выключены, поведение прежнее.
+    disabled?: boolean
+    invalid?: boolean
   }>(),
   {
     label: 'Свой',
@@ -172,6 +187,8 @@ const props = withDefaults(
     compact: false,
     inline: false,
     size: 'md',
+    disabled: false,
+    invalid: false,
   }
 )
 
@@ -229,6 +246,12 @@ const paletteCursorStyle = computed(() => {
     left: `${50 + Math.cos(angle) * radius}%`,
     top: `${50 + Math.sin(angle) * radius}%`,
   }
+})
+
+const wheelHue = computed(() => Math.round(hexToHsv(safeDraftColor.value).h))
+const wheelValueText = computed(() => {
+  const hsv = hexToHsv(safeDraftColor.value)
+  return `Оттенок ${Math.round(hsv.h)}°, насыщенность ${Math.round(hsv.s * 100)}%`
 })
 
 watch(
@@ -303,6 +326,24 @@ function setBrightness() {
   if (!isValidColor.value) return
   const hsv = hexToHsv(draftColor.value)
   draftColor.value = hsvToHex(hsv.h, hsv.s, brightness.value / 100)
+}
+
+// Круг доступен с клавиатуры: стрелки водят оттенок и насыщенность,
+// Shift увеличивает шаг. Иначе выбрать произвольный цвет мышью — единственный путь.
+function adjustFromWheelKeys(event: KeyboardEvent) {
+  const step = event.shiftKey ? 15 : 5
+  const hsv = hexToHsv(safeDraftColor.value)
+  let { h, s } = hsv
+
+  if (event.key === 'ArrowLeft') h = (h - step + 360) % 360
+  else if (event.key === 'ArrowRight') h = (h + step) % 360
+  else if (event.key === 'ArrowUp') s = Math.min(1, s + step / 100)
+  else if (event.key === 'ArrowDown') s = Math.max(0, s - step / 100)
+  else return
+
+  event.preventDefault()
+  event.stopPropagation()
+  draftColor.value = hsvToHex(h, s, hsv.v)
 }
 
 function syncBrightness(color: string) {
@@ -528,8 +569,8 @@ function apply() {
 
   .color-trigger.active .color-preview {
     box-shadow:
-      0 0 0 2px var(--color-surface-1),
-      0 0 0 4px var(--custom-color);
+      0 0 0 var(--focus-ring-width) var(--color-surface-1),
+      0 0 0 calc(var(--focus-ring-width) * 2) var(--custom-color);
   }
 
   .color-preview,
@@ -558,6 +599,18 @@ function apply() {
   box-shadow: none;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
+  transition:
+    background var(--transition-standard),
+    border-color var(--transition-standard),
+    box-shadow var(--transition-standard),
+    opacity var(--transition-standard);
+}
+
+.color-trigger:disabled,
+.color-save:disabled,
+.quick-dot:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 .color-trigger {
@@ -572,9 +625,19 @@ function apply() {
   padding: 0;
 
   @media (hover: hover) and (pointer: fine) {
-    &:hover {
+    &:hover:not(:disabled) {
       color: var(--color-text-primary);
     }
+  }
+
+  &:active:not(:disabled) {
+    color: var(--color-text-primary);
+  }
+
+  // Триггер без рамки (md, inline) тоже получает канонное кольцо —
+  // индикатор фокуса один на весь интерфейс.
+  &:focus-visible {
+    @include focus-ring(var(--focus-ring-shadow), null);
   }
 }
 
@@ -583,17 +646,56 @@ function apply() {
 }
 
 // Триггер цвета — такое же поле, как AppInput и AppSelect:
-// высота, кегль и боковой отступ берутся из той же шкалы размеров.
+// высоту, кегль, радиус и боковой инсет берёт из той же шкалы размеров.
 .size-sm .color-trigger {
   height: var(--control-height-sm);
   min-height: var(--control-height-sm);
 }
 
-.size-lg .color-trigger {
+.size-lg:not(.inline) .color-trigger {
   height: var(--control-height-lg);
   min-height: var(--control-height-lg);
-  padding-inline: var(--space-5);
+  padding-inline: var(--control-inset-lg);
+  border: var(--ui-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-1);
+  box-shadow: var(--shadow-xs);
   font-size: var(--text-lg);
+
+  @media (hover: hover) and (pointer: fine) {
+    &:hover:not(:disabled) {
+      border-color: color-mix(in srgb, var(--color-accent) 45%, var(--ui-border-color));
+    }
+  }
+
+  &:active:not(:disabled) {
+    border-color: var(--color-accent);
+    background: var(--color-surface-2);
+  }
+
+  &:focus-visible {
+    border-color: var(--color-accent);
+    @include focus-ring;
+  }
+
+  &[aria-invalid] {
+    border-color: var(--color-error);
+
+    &:focus-visible {
+      border-color: var(--color-error);
+      @include focus-ring(var(--focus-ring-shadow-error));
+    }
+  }
+
+  &:disabled {
+    box-shadow: none;
+
+    @media (hover: hover) and (pointer: fine) {
+      &:hover {
+        border-color: var(--ui-border-color);
+      }
+    }
+  }
 }
 
 .size-lg .color-save {
@@ -681,11 +783,31 @@ function apply() {
   background: var(--custom-color);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-text-primary) 12%, transparent);
   cursor: pointer;
+  transition:
+    transform var(--duration-fast) var(--ease-standard),
+    box-shadow var(--transition-standard);
+
+  @media (hover: hover) and (pointer: fine) {
+    &:hover:not(:disabled) {
+      transform: scale(1.06);
+    }
+  }
+
+  &:active:not(:disabled) {
+    transform: scale(0.98);
+  }
+
+  &:focus-visible {
+    @include focus-ring(
+      var(--focus-ring-shadow),
+      inset 0 0 0 1px color-mix(in srgb, var(--color-text-primary) 12%, transparent)
+    );
+  }
 
   &.active {
     box-shadow:
-      0 0 0 2px var(--color-surface-1),
-      0 0 0 3px var(--custom-color);
+      0 0 0 var(--focus-ring-width) var(--color-surface-1),
+      0 0 0 calc(var(--focus-ring-width) * 1.5) var(--custom-color);
   }
 }
 
@@ -730,6 +852,10 @@ function apply() {
   border-radius: var(--radius-full);
   cursor: crosshair;
   touch-action: none;
+
+  &:focus-visible {
+    @include focus-ring(var(--focus-ring-shadow), null);
+  }
 }
 
 .palette-cursor {
@@ -792,6 +918,10 @@ function apply() {
     background: linear-gradient(90deg, color-mix(in srgb, var(--color-bg) 80%, black) 0%, var(--custom-color) 100%);
     cursor: pointer;
 
+    &:focus-visible {
+      @include focus-ring(var(--focus-ring-shadow), null);
+    }
+
     &::-webkit-slider-thumb {
       appearance: none;
       width: var(--control-glyph);
@@ -830,12 +960,19 @@ function apply() {
   background: var(--custom-color);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-text-primary) 10%, transparent);
   cursor: pointer;
+
+  &:focus-visible {
+    @include focus-ring(
+      var(--focus-ring-shadow),
+      inset 0 0 0 1px color-mix(in srgb, var(--color-text-primary) 10%, transparent)
+    );
+  }
 }
 
 .saved-swatch.active .saved-swatch__color {
   box-shadow:
-    0 0 0 2px var(--color-surface-1),
-    0 0 0 4px var(--custom-color);
+    0 0 0 var(--focus-ring-width) var(--color-surface-1),
+    0 0 0 calc(var(--focus-ring-width) * 2) var(--custom-color);
 }
 
 .saved-block {
@@ -899,6 +1036,10 @@ function apply() {
     height: var(--space-6);
     transform: translate(-50%, -50%);
   }
+
+  &:focus-visible {
+    @include focus-ring(var(--focus-ring-shadow), null);
+  }
 }
 
 .modal-actions {
@@ -910,6 +1051,17 @@ function apply() {
 
   :deep(.app-button) {
     min-width: 112px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .quick-dot {
+    transition: box-shadow var(--transition-standard);
+
+    &:hover:not(:disabled),
+    &:active:not(:disabled) {
+      transform: none;
+    }
   }
 }
 

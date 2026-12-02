@@ -7,7 +7,6 @@ Disallow: /api/
 Disallow: /profile
 Disallow: /auth
 Disallow: /register
-Disallow: /gallery
 Disallow: /errordocs/
 
 Sitemap: https://cof-board.com/sitemap.xml

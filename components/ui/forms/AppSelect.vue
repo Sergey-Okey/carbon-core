@@ -2,8 +2,9 @@
   <div
     ref="rootRef"
     class="app-select"
-    :class="[`size-${size}`, { open: isOpen }]"
+    :class="[`size-${size}`, { open: isOpen, invalid }]"
     :data-disabled="disabled ? '' : undefined"
+    :data-invalid="invalid ? '' : undefined"
     @keydown.down.prevent="moveHighlight(1)"
     @keydown.up.prevent="moveHighlight(-1)"
     @keydown.enter.prevent="selectHighlighted"
@@ -16,6 +17,8 @@
       :disabled="disabled"
       :aria-label="ariaLabel"
       :aria-expanded="isOpen"
+      :aria-invalid="invalid || undefined"
+      :data-invalid="invalid ? '' : undefined"
       aria-haspopup="listbox"
       @click="toggle"
     >
@@ -81,6 +84,7 @@ const props = withDefaults(
     options: AppSelectOption[]
     placeholder?: string
     disabled?: boolean
+    invalid?: boolean
     id?: string
     ariaLabel?: string
     size?: 'sm' | 'md' | 'lg'
@@ -88,6 +92,7 @@ const props = withDefaults(
   {
     placeholder: 'Выберите',
     disabled: false,
+    invalid: false,
     id: undefined,
     ariaLabel: undefined,
     size: 'md',
@@ -257,9 +262,9 @@ onBeforeUnmount(() => {
   box-shadow: var(--shadow-xs);
   color: var(--color-text-primary);
   font: inherit;
-  @include form-control;
+  @include form-control(md);
   height: var(--control-height-md);
-  padding-inline: var(--space-4) calc(var(--space-8) + var(--space-1));
+  padding-inline: var(--control-inset-md) calc(var(--space-8) + var(--space-1));
   text-align: start;
   cursor: pointer;
   transition:
@@ -268,18 +273,15 @@ onBeforeUnmount(() => {
     box-shadow var(--transition-standard);
 
   .app-select.size-sm & {
+    @include form-control(sm);
     height: var(--control-height-sm);
-    min-height: var(--control-height-sm);
-    padding-block: var(--space-2);
-    padding-inline: var(--space-3) var(--space-8);
-    font-size: var(--text-xs);
+    padding-inline: var(--control-inset-sm) var(--space-8);
   }
 
   .app-select.size-lg & {
+    @include form-control(lg);
     height: var(--control-height-lg);
-    min-height: var(--control-height-lg);
-    padding-inline: var(--space-5) calc(var(--space-8) + var(--space-2));
-    font-size: var(--text-lg);
+    padding-inline: var(--control-inset-lg) calc(var(--space-8) + var(--space-2));
   }
 
   .app-select.open & {
@@ -295,8 +297,17 @@ onBeforeUnmount(() => {
 
   &:focus-visible {
     border-color: var(--color-accent);
-    outline: 2px solid color-mix(in srgb, var(--color-accent) 40%, transparent);
-    outline-offset: 1px;
+    @include focus-ring;
+  }
+
+  // Ошибка держит приоритет над hover и раскрытым списком
+  &[data-invalid] {
+    border-color: var(--color-error);
+
+    &:focus-visible {
+      border-color: var(--color-error);
+      @include focus-ring(var(--focus-ring-shadow-error));
+    }
   }
 
   :deep(svg:not(.select-arrow)) {

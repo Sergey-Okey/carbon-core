@@ -45,6 +45,9 @@ Thumbs.db
 # Temp tooling
 .codex-git-temp/
 .qwen/
+.stitch/
+.mimosa/
+.output.prev/
 
 # Playwright, local build temp, скриншоты для сверки дизайна
 .build-temp/

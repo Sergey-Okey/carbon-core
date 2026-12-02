@@ -6,12 +6,12 @@
 
         <header class="brand">
           <span class="brand-mark" aria-hidden="true"><span /></span>
-          <span>CORE OF LIFE</span>
+          <span>COF Board</span>
         </header>
 
         <section v-if="activeScene === 0" class="scene scene--hero" aria-label="Начало дня">
           <p class="kicker">НОВЫЙ ДЕНЬ</p>
-          <h1>Собери<br />свою жизнь</h1>
+          <h1>Соберите<br />свою жизнь</h1>
           <div class="orbit" aria-hidden="true">
             <span class="orbit-ring orbit-ring--one" />
             <span class="orbit-ring orbit-ring--two" />
@@ -60,7 +60,7 @@
 
         <section v-if="activeScene === 3" class="scene scene--focus" aria-label="Фокус">
           <p class="kicker">ФОКУС-СЕССИЯ</p>
-          <h1>Уберите шум.<br />Начните здесь.</h1>
+          <h1>Уберите шум,<br />начните здесь</h1>
           <div class="focus-card" aria-hidden="true">
             <span class="focus-dot" />
             <strong>25:00</strong>
@@ -70,7 +70,7 @@
         </section>
 
         <section v-if="activeScene === 4" class="scene scene--cta" aria-label="Призыв к действию">
-          <p class="kicker">CORE OF LIFE</p>
+          <p class="kicker">COF Board</p>
           <h1>Управляйте<br />своим движением</h1>
           <div class="cta-pulse" aria-hidden="true">
             <span />
@@ -582,7 +582,7 @@
 
 <script setup lang="ts">
 useSeoMeta({
-  title: 'Core of Life — motion promo',
+  title: 'COF Board — motion promo',
   robots: 'noindex, nofollow',
 })
 

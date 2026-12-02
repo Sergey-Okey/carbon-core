@@ -1,10 +1,17 @@
 <template>
-  <div ref="rootRef" class="app-time-picker" @keydown.esc="handleRootEsc">
+  <div
+    ref="rootRef"
+    class="app-time-picker"
+    :class="`size-${size}`"
+    @keydown.esc="handleRootEsc"
+  >
     <button
       :id="id"
       type="button"
       class="time-trigger"
       :aria-expanded="isOpen"
+      :aria-invalid="invalid || undefined"
+      :data-invalid="invalid ? '' : undefined"
       aria-haspopup="dialog"
       @click="toggle"
     >
@@ -80,10 +87,14 @@ const props = withDefaults(
     modelValue: string
     id?: string
     label?: string
+    invalid?: boolean
+    size?: 'sm' | 'md' | 'lg'
   }>(),
   {
     id: undefined,
     label: 'Выбор времени',
+    invalid: false,
+    size: 'lg',
   }
 )
 
@@ -236,25 +247,43 @@ onBeforeUnmount(() => {
   box-shadow: var(--shadow-xs);
   color: var(--color-text-primary);
   font: inherit;
-  @include form-control;
-  height: var(--control-height-lg);
-  font-size: var(--text-lg);
   font-variant-numeric: tabular-nums;
   cursor: pointer;
+  @include form-control(lg);
+  height: var(--control-height-lg);
   transition:
     border-color var(--transition-standard),
     background var(--transition-standard),
     box-shadow var(--transition-standard);
 
+  // Размер по умолчанию — lg: поле живёт в модалках и auth.
+  .app-time-picker.size-md & {
+    @include form-control(md);
+    height: var(--control-height-md);
+  }
+
+  .app-time-picker.size-sm & {
+    @include form-control(sm);
+    height: var(--control-height-sm);
+  }
+
   &:hover,
-  &:focus-visible,
   &[aria-expanded='true'] {
     border-color: color-mix(in srgb, var(--color-accent) 45%, var(--ui-border-color));
   }
 
   &:focus-visible {
-    outline: 2px solid color-mix(in srgb, var(--color-accent) 40%, transparent);
-    outline-offset: 1px;
+    border-color: var(--color-accent);
+    @include focus-ring;
+  }
+
+  &[data-invalid] {
+    border-color: var(--color-error);
+
+    &:focus-visible {
+      border-color: var(--color-error);
+      @include focus-ring(var(--focus-ring-shadow-error));
+    }
   }
 
   > svg:first-child {
@@ -282,7 +311,7 @@ onBeforeUnmount(() => {
   z-index: var(--z-dropdown);
   padding: var(--space-2);
   border: var(--ui-border);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-md);
   box-shadow: var(--shadow-md);
 
   &.top {
@@ -294,7 +323,7 @@ onBeforeUnmount(() => {
     width: auto;
     max-height: min(72dvh, 420px);
     padding: var(--space-3);
-    border-radius: var(--radius-lg);
+    border-radius: var(--radius-md);
     overflow: hidden;
   }
 }
@@ -427,7 +456,7 @@ onBeforeUnmount(() => {
 
   .time-popover.sheet {
     padding: var(--space-3);
-    border-radius: var(--radius-lg);
+    border-radius: var(--radius-md);
   }
 
   .time-preview {

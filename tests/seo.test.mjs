@@ -11,7 +11,7 @@ const SITE = 'https://cof-board.com'
 const INDEXABLE_PAGES = {
   'pages/roadmap.vue': {
     path: '/roadmap',
-    title: 'COF Board — roadmap',
+    title: 'План развития',
     description: 'Путь COF Board: доски, привычки, фокус, аналитика, облако и совместная работа.',
   },
   'pages/onboarding.vue': {
@@ -23,18 +23,18 @@ const INDEXABLE_PAGES = {
   'pages/privacy.vue': {
     path: '/privacy',
     title: 'Политика конфиденциальности',
-    description: 'Обработка, хранение, экспорт и удаление данных в Core of Life по 152-ФЗ.',
+    description: 'Обработка, хранение, экспорт и удаление данных в COF Board по 152-ФЗ.',
   },
   'pages/terms.vue': {
     path: '/terms',
-    title: 'Условия использования, оферта и возврат | Core of Life',
+    title: 'Условия использования, оферта и возврат',
     description:
-      'Публичная оферта Core of Life, правила оплаты подписки, условия возврата, безопасность аккаунта и обработка данных пользователя.',
+      'Публичная оферта COF Board, правила оплаты подписки, условия возврата, безопасность аккаунта и обработка данных пользователя.',
   },
   'pages/support.vue': {
     path: '/support',
     title: 'Поддержка',
-    description: 'Помощь с Core of Life, аккаунтом и запросами по данным.',
+    description: 'Помощь с COF Board, аккаунтом и запросами по данным.',
   },
 }
 
@@ -42,22 +42,22 @@ const NOINDEX_PAGES = {
   'pages/index.vue': {
     path: '/',
     title: 'Приложение',
-    description: 'Личное пространство Core of Life.',
+    description: 'Личное пространство COF Board.',
   },
   'pages/profile.vue': {
     path: '/profile',
     title: 'Профиль',
-    description: 'Профиль и прогресс пользователя Core of Life.',
+    description: 'Профиль и прогресс пользователя COF Board.',
   },
   'pages/auth.vue': {
     path: '/auth',
     title: 'Вход',
-    description: 'Вход в личное пространство Core of Life.',
+    description: 'Вход в личное пространство COF Board.',
   },
   'pages/register.vue': {
     path: '/register',
     title: 'Регистрация',
-    description: 'Создание профиля Core of Life.',
+    description: 'Создание профиля COF Board.',
   },
 }
 
@@ -68,6 +68,35 @@ function escapeRegExp(value) {
 function extractLocs(sitemap) {
   return [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1]).sort()
 }
+
+test('приложение отдаёт X-Robots-Tag, а публичные страницы — нет', async () => {
+  const config = await read('nuxt.config.ts')
+
+  assert.match(
+    config,
+    /appShellHeaders = \{[\s\S]{0,200}'x-robots-tag':\s*'noindex, nofollow'/,
+    'запрет индексации собран в один объект заголовков'
+  )
+
+  // Запрет стоит на маршрутах приложения и служебных экранах.
+  for (const route of ['/', '/promo-motion', '/profile', '/auth', '/register', '/admin', '/errordocs/**']) {
+    assert.match(
+      config,
+      new RegExp(`'${route.replace(/\//g, '\\/').replace(/\*\*/g, '\\*\\*')}': \\{ headers: appShellHeaders \\}`),
+      `${route} должен отдавать X-Robots-Tag`
+    )
+  }
+
+  // Публичные (индексируемые) маршруты заголовка не получают.
+  const appShellBlock = config.slice(config.indexOf('appShellHeaders ='))
+  for (const route of ['/onboarding', '/roadmap', '/support', '/privacy', '/terms']) {
+    assert.equal(
+      appShellBlock.includes(`'${route}': { headers: appShellHeaders }`),
+      false,
+      `${route} не должен закрываться от индексации`
+    )
+  }
+})
 
 test('robots.txt allows crawling and points to the production sitemap', async () => {
   const robots = await read('public/robots.txt')
@@ -81,7 +110,7 @@ test('robots.txt allows crawling and points to the production sitemap', async ()
 
 test('robots.txt closes service routes but keeps every indexable page open', async () => {
   const robots = await read('public/robots.txt')
-  for (const closed of ['/api/', '/profile', '/auth', '/register', '/gallery', '/errordocs/']) {
+  for (const closed of ['/api/', '/profile', '/auth', '/register', '/errordocs/']) {
     assert.match(
       robots,
       new RegExp(`^Disallow:\\s*${escapeRegExp(closed)}\\s*$`, 'm'),
@@ -198,6 +227,28 @@ test('public pages render exactly one brand in the title', async () => {
   }
 })
 
+test('у публичных страниц есть canonical, у приложения — нет', async () => {
+  const app = await read('app.vue')
+
+  assert.match(
+    app,
+    /PUBLIC_ROUTES = new Set\(\['\/onboarding', '\/roadmap', '\/support', '\/privacy', '\/terms'\]\)/,
+    'canonical выдаётся только публичным маршрутам'
+  )
+  assert.match(app, /rel: 'canonical'/, 'canonical присутствует в разметке')
+  assert.match(app, /const SITE_URL = 'https:\/\/cof-board\.com'/, 'canonical ведёт на канонический хост')
+
+  // Приложение и служебные страницы в список не входят: они закрыты от индексации.
+  const listMatch = app.match(/PUBLIC_ROUTES = new Set\(\[([^\]]+)\]\)/)
+  assert.ok(listMatch, 'список публичных маршрутов не найден')
+  const listed = listMatch[1].split(',').map((item) => item.trim().replace(/^'|'$/g, ''))
+  assert.deepEqual(
+    listed.sort(),
+    ['/onboarding', '/privacy', '/roadmap', '/support', '/terms'].sort(),
+    'canonical должны получать ровно пять публичных маршрутов'
+  )
+})
+
 test('the five public routes are SSR-rendered and prerendered, the app stays SPA', async () => {
   const config = await read('nuxt.config.ts')
   assert.match(config, /^\s*ssr:\s*true,\s*$/m)
@@ -211,7 +262,7 @@ test('the five public routes are SSR-rendered and prerendered, the app stays SPA
     )
   }
 
-  for (const route of ['/profile', '/gallery', '/auth', '/register']) {
+  for (const route of ['/profile', '/auth', '/register']) {
     assert.equal(config.includes(`'${route}': { ssr: true`), false, `${route} must stay SPA`)
   }
 })
@@ -316,7 +367,6 @@ test('every top-level page declares useSeoMeta and errordocs stay noindex', asyn
     [
       'pages/admin.vue',
       'pages/auth.vue',
-      'pages/gallery.vue',
       'pages/index.vue',
       'pages/onboarding.vue',
       'pages/privacy.vue',
@@ -335,8 +385,6 @@ test('every top-level page declares useSeoMeta and errordocs stay noindex', asyn
   }
 
 
-  const gallery = await read('pages/gallery.vue')
-  assert.match(gallery, /noindex/)
   assert.match(await read('pages/admin.vue'), /robots:\s*'noindex, nofollow'/)
 
   const errorDocs = (await readdir(join(root, 'pages/errordocs')))

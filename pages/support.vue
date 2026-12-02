@@ -3,9 +3,9 @@
     <p class="document-note">Поддержку ведёт разработчик проекта. Ответ на обычный вопрос приходит в течение 5 рабочих дней. Сроки ответа на запросы по персональным данным зависят от типа обращения и применимого закона.</p>
     <h2>Выберите тему обращения</h2>
     <div class="document-actions">
-      <a class="primary" href="mailto:sergeyborisov_1@vk.ru?subject=Ошибка%20в%20Core%20of%20Life">Сообщить об ошибке</a>
-      <a href="mailto:sergeyborisov_1@vk.ru?subject=Доступ%20к%20аккаунту%20Core%20of%20Life">Проблема со входом</a>
-      <a href="mailto:sergeyborisov_1@vk.ru?subject=Запрос%20по%20данным%20Core%20of%20Life">Запрос по данным</a>
+      <a class="primary" href="mailto:sergeyborisov_1@vk.ru?subject=Ошибка%20в%20COF%20Board">Сообщить об ошибке</a>
+      <a href="mailto:sergeyborisov_1@vk.ru?subject=Доступ%20к%20аккаунту%20COF%20Board">Проблема со входом</a>
+      <a href="mailto:sergeyborisov_1@vk.ru?subject=Запрос%20по%20данным%20COF%20Board">Запрос по данным</a>
     </div>
     <h2>Перед обращением</h2>
     <ul>
@@ -21,14 +21,14 @@
     <h2>Что не нужно отправлять</h2>
     <p>Никогда не отправляйте пароль, коды подтверждения, session cookie, OAuth-токены и полную резервную копию, если поддержка её не запросила.</p>
     <h2>Контакт</h2>
-    <p><a href="mailto:sergeyborisov_1@vk.ru?subject=Core%20of%20Life%20support">sergeyborisov_1@vk.ru</a></p>
+    <p><a href="mailto:sergeyborisov_1@vk.ru?subject=COF%20Board%20support">sergeyborisov_1@vk.ru</a></p>
   </PublicInfoPage>
 </template>
 <script setup lang="ts">
 definePageMeta({ layout: false })
 useSeoMeta({
   title: 'Поддержка',
-  description: 'Помощь с Core of Life, аккаунтом и запросами по данным.',
+  description: 'Помощь с COF Board, аккаунтом и запросами по данным.',
   robots: 'index, follow',
   ogUrl: 'https://cof-board.com/support',
 })

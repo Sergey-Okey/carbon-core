@@ -7,7 +7,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 const REGISTRY = path.join(ROOT, 'docs', 'agents', 'registry.json')
 const BODIES = path.join(ROOT, 'docs', 'agents', 'bodies')
 export const MARKER = '<!-- learn:max v1 -->'
-export const DEFAULT_DEST = path.join(ROOT, '.zcode', 'agents')
+export const DEFAULT_DEST = path.join(ROOT, 'docs', 'agents', 'dist')
 
 const CONTRACT = (role) => `${MARKER}
 
@@ -85,10 +85,10 @@ function main() {
     return
   }
 
-  const dest = args[0] === '--write' ? DEFAULT_DEST : path.join(ROOT, 'docs', 'agents', 'dist')
+  const dest = DEFAULT_DEST
   if (args[0] === '--write') {
     const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 16)
-    const backup = path.join(ROOT, '.zcode', `agents-backup-${stamp}`)
+    const backup = path.join(ROOT, '.build-temp', `agents-backup-${stamp}`)
     fs.mkdirSync(backup, { recursive: true })
     if (fs.existsSync(dest)) {
       for (const f of fs.readdirSync(dest).filter((x) => x.endsWith('.md'))) {

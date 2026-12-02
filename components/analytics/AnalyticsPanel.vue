@@ -47,9 +47,19 @@
       </Teleport>
     </div>
 
-    <p v-if="!hasVisibleWidgets" class="analytics__empty">
-      В этой категории пока нет виджетов
-    </p>
+    <EmptyState
+      v-if="!hasVisibleWidgets"
+      class="analytics__empty-state"
+      title="В этой категории нет виджетов"
+      description="Верните скрытые виджеты или выберите другую категорию."
+      :icon="Sparkles"
+    >
+      <template #action>
+        <AppButton type="button" variant="secondary" size="sm" @click="showAllWidgets">
+          {{ activeFilter === 'all' ? 'Добавить виджет' : 'Показать все' }}
+        </AppButton>
+      </template>
+    </EmptyState>
     <div
       class="analytics-grid page-enter-stack"
       :class="{ 'is-reordering': Boolean(dragWidgetId) }"
@@ -425,6 +435,15 @@ const FILTERS = [
 
 const activeFilter = ref<'all' | 'tasks' | 'habits' | 'boards' | 'time' | 'tags'>('all')
 const toolbarRef = ref<HTMLElement | null>(null)
+
+// Пустая категория даёт путь назад: сбросить фильтр или открыть список скрытых.
+function showAllWidgets() {
+  if (activeFilter.value !== 'all') {
+    activeFilter.value = 'all'
+    return
+  }
+  menuOpen.value = true
+}
 const menuRef = ref<HTMLElement | null>(null)
 
 function onDocumentPointer(event: PointerEvent) {
@@ -686,14 +705,8 @@ function onTileDragEnd() {
   -webkit-user-select: none;
 }
 
-.analytics__empty {
-  margin: 0;
-  padding: var(--space-6) var(--space-4);
-  border: var(--ui-border);
-  border-radius: var(--radius-lg);
-  color: var(--color-text-muted);
-  font-size: var(--text-sm);
-  text-align: center;
+.analytics__empty-state {
+  background: var(--color-surface-1);
 }
 
 .analytics__toolbar {
@@ -827,7 +840,7 @@ function onTileDragEnd() {
 
 .analytics__menu-copy {
   display: grid;
-  gap: 2px;
+  gap: var(--space-1);
   min-width: 0;
 }
 

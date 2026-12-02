@@ -109,7 +109,7 @@ function iconOf(item: { icon?: string }) {
 
   &__stat {
     display: grid;
-    gap: 2px;
+    gap: var(--space-1);
     padding: var(--space-2);
     border-radius: var(--radius-sm);
     background: color-mix(in srgb, var(--timi-accent, var(--color-accent)) 10%, transparent);
@@ -203,7 +203,7 @@ function iconOf(item: { icon?: string }) {
 
   &__copy {
     display: grid;
-    gap: 2px;
+    gap: var(--space-1);
     min-inline-size: 0;
   }
 
