@@ -857,7 +857,8 @@ async function resetAllData() {
 .card {
   display: flex;
   flex-direction: column;
-  gap: var(--form-group-gap);
+  // Внутри карточки — тот же шаг, что между блоками: 16px, а не 24px.
+  gap: var(--space-4);
   box-sizing: border-box;
   min-width: 0;
   height: auto;
@@ -1048,7 +1049,7 @@ async function resetAllData() {
 
 // Группа → группа 24 (вложенность держит оба уровня ритма).
 .rows--grouped {
-  gap: var(--form-group-gap);
+  gap: var(--space-4);
 }
 
 .row {
@@ -1208,7 +1209,7 @@ async function resetAllData() {
   }
 
   .card {
-    gap: var(--form-group-gap);
+    gap: var(--space-4);
     padding: var(--space-4);
   }
 
