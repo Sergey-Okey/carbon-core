@@ -157,7 +157,8 @@ defineEmits<{
 .widget-shell {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  // Шаг между шапкой, телом и подвалом — тот же, что между блоками панели.
+  gap: var(--space-4);
   box-sizing: border-box;
   min-width: 0;
   height: var(--tile-h, 320px);
