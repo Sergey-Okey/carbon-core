@@ -1018,6 +1018,14 @@ watch(activeChatId, () => {
     color: color-mix(in srgb, var(--input-text-ink) 55%, transparent);
     font-size: var(--text-md);
   }
+
+  // Поле композера — «просто строка текста с кареткой»: системное кольцо фокуса
+  // режет панель рамкой вокруг половины композера. Выключаем его только здесь;
+  // у кнопки отправки и остальных контролов фокус остаётся видимым.
+  &:focus,
+  &:focus-visible {
+    outline: none;
+  }
 }
 
 .timi-panel__send {

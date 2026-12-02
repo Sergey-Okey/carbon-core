@@ -2706,30 +2706,28 @@ html:not(.light-theme) .nav {
   box-shadow: none;
 }
 
+// Синей подсветки нет: кнопка — обычный стеклянный контрол шапки,
+// красное сердце внутри и есть акцент. Активное состояние видно по фону и рамке.
 .nav__actions .nav__donate {
   inline-size: var(--touch-target);
   block-size: var(--touch-target);
   min-block-size: var(--touch-target);
-  border-color: color-mix(in srgb, var(--color-glow) 42%, transparent);
-  background: color-mix(in srgb, var(--color-glow) 10%, transparent);
-  color: color-mix(in srgb, var(--color-glow) 55%, var(--color-on-glow));
+  border-color: var(--ui-border-color);
+  background: transparent;
   transition:
     border-color var(--transition-standard),
-    background var(--transition-standard),
-    color var(--transition-standard);
+    background var(--transition-standard);
 
   @media (hover: hover) and (pointer: fine) {
     &:hover:not([data-disabled]) {
-      border-color: color-mix(in srgb, var(--color-glow) 68%, transparent);
-      background: color-mix(in srgb, var(--color-glow) 16%, transparent);
-      color: color-mix(in srgb, var(--color-glow) 35%, var(--color-on-glow));
+      border-color: color-mix(in srgb, var(--color-text-primary) 22%, transparent);
+      background: color-mix(in srgb, var(--color-text-primary) 8%, transparent);
     }
   }
 
   &.is-active {
-    border-color: color-mix(in srgb, var(--color-glow) 76%, transparent);
-    background: color-mix(in srgb, var(--color-glow) 20%, transparent);
-    color: color-mix(in srgb, var(--color-glow) 30%, var(--color-on-glow));
+    border-color: color-mix(in srgb, var(--color-text-primary) 28%, transparent);
+    background: color-mix(in srgb, var(--color-text-primary) 12%, transparent);
   }
 }
 
