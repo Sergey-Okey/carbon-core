@@ -1,18 +1,36 @@
-<svg width="1200" height="1200" viewBox="0 0 1200 1200" fill="none" xmlns="http://www.w3.org/2000/svg">
-<g clip-path="url(#clip0_2_9)">
-<rect width="1200" height="1200" rx="200" fill="#202020"/>
-<rect y="-54.7559" width="1151" height="1151" rx="167" transform="rotate(-11.7425 0 -54.7559)" fill="#434343"/>
-<rect x="93" y="-200.436" width="1151" height="1151" rx="139" transform="rotate(-12.2168 93 -200.436)" fill="#D9D9D9"/>
-<line y1="-4.5" x2="986.894" y2="-4.5" transform="matrix(-0.977141 0.212593 -0.210422 -0.977611 1251.07 466.266)" stroke="#C5C5C5" stroke-width="9"/>
-<line y1="-4.5" x2="986.894" y2="-4.5" transform="matrix(-0.977141 0.212593 -0.210422 -0.977611 1281 605.332)" stroke="#C5C5C5" stroke-width="9"/>
-<line y1="-4.5" x2="986.894" y2="-4.5" transform="matrix(-0.977141 0.212593 -0.210422 -0.977611 1221.13 327.199)" stroke="#C5C5C5" stroke-width="9"/>
-<line y1="-4.5" x2="986.894" y2="-4.5" transform="matrix(-0.977141 0.212593 -0.210422 -0.977611 1191.2 188.133)" stroke="#C5C5C5" stroke-width="9"/>
-<line y1="-4.5" x2="986.894" y2="-4.5" transform="matrix(-0.977141 0.212593 -0.210422 -0.977611 1161.27 49.0657)" stroke="#C5C5C5" stroke-width="9"/>
-<line x1="1161.9" y1="-77.59" x2="167.895" y2="124.217" stroke="#C5C5C5" stroke-width="9"/>
-</g>
-<defs>
-<clipPath id="clip0_2_9">
-<rect width="1200" height="1200" rx="200" fill="white"/>
-</clipPath>
-</defs>
+<svg xmlns="http://www.w3.org/2000/svg" width="617" height="617" viewBox="0 0 617 617" role="img" aria-label="COF Board">
+  <defs>
+    <linearGradient id="cofTile" x1="308.5" y1="0" x2="308.5" y2="617" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#00040a" />
+      <stop offset="0.2" stop-color="#01143c" />
+      <stop offset="0.52" stop-color="#02397b" />
+      <stop offset="0.78" stop-color="#0159b6" />
+      <stop offset="1" stop-color="#399df7" />
+    </linearGradient>
+    <radialGradient id="cofSheen" cx="0.5" cy="0.98" r="0.72">
+      <stop offset="0" stop-color="#7cc0ff" stop-opacity="0.55" />
+      <stop offset="0.55" stop-color="#2b7cf0" stop-opacity="0.18" />
+      <stop offset="1" stop-color="#00040a" stop-opacity="0" />
+    </radialGradient>
+    <filter id="cofSoft" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="9" />
+    </filter>
+  </defs>
+  <rect width="617" height="617" rx="99" fill="url(#cofTile)" />
+  <rect width="617" height="617" rx="99" fill="url(#cofSheen)" />
+  <rect x="2" y="2" width="613" height="613" rx="97" fill="none" stroke="#ffffff" stroke-opacity="0.1" />
+  <g stroke="#ffffff" stroke-linecap="round" fill="none">
+    <path d="M177 429 C 205 372 250 300 306 198" stroke-width="44" filter="url(#cofSoft)" opacity="0.5" />
+    <path d="M177 429 Q 320 402 461 430" stroke-width="42" filter="url(#cofSoft)" opacity="0.5" />
+    <path d="M177 429 C 205 372 250 300 306 198" stroke-width="41" />
+    <path d="M177 429 Q 320 402 461 430" stroke-width="38" />
+  </g>
+  <g fill="#ffffff">
+    <circle cx="306" cy="198" r="46" filter="url(#cofSoft)" opacity="0.45" />
+    <circle cx="177" cy="429" r="46" filter="url(#cofSoft)" opacity="0.45" />
+    <circle cx="461" cy="430" r="46" filter="url(#cofSoft)" opacity="0.45" />
+    <circle cx="306" cy="198" r="44" />
+    <circle cx="177" cy="429" r="44" />
+    <circle cx="461" cy="430" r="44" />
+  </g>
 </svg>
