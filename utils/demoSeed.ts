@@ -7,7 +7,6 @@ import { useBranchesStore } from '~/stores/branches.store'
 import { useTagsStore } from '~/stores/tags.store'
 import { useTasksStore } from '~/stores/tasks.store'
 import { useUserStore } from '~/stores/user.store'
-import { useSettingsStore } from '~/stores/settings.store'
 import {
   DEMO_CLEARED_KEY,
   DEMO_SEED_KEY,
@@ -930,7 +929,7 @@ function applyDemoSeed() {
     branchesStore.setActiveBoard(first.id)
   }
 
-  useSettingsStore().setAccentColor(demoAccent('Бирюзовый'))
+  // Акцент демо не подменяет: выбранный пользователем цвет — его настройка устройства.
 
   userStore.$patch({
     leaguePoints: 4820,
@@ -961,7 +960,6 @@ export async function seedDemoWorkspaceIfNeeded() {
     ensureDemoBoardEdges()
     ensureDemoProgressArcs()
     ensureDemoCompletionLog()
-    ensureDemoAccent()
     return false
   }
 
@@ -970,13 +968,6 @@ export async function seedDemoWorkspaceIfNeeded() {
   applyDemoSeed()
   accessAwareStorage.setItem(DEMO_SEED_KEY, DEMO_SEED_VERSION)
   return true
-}
-
-function ensureDemoAccent() {
-  const settings = useSettingsStore()
-  if (settings.accentColor === ACCENT_COLORS[0].value) {
-    settings.setAccentColor(demoAccent('Бирюзовый'))
-  }
 }
 
 function resetDemoWorkspace() {  const branchesStore = useBranchesStore()

@@ -8,6 +8,16 @@ import {
 import { accessAwareStorage } from '~/utils/accessStorage'
 import { contrastInk } from '~/utils/contrastColor'
 
+const DEVICE_APPEARANCE_KEY = 'carbon-device-appearance'
+
+type DeviceAppearance = {
+  themeMode?: string
+  theme?: string
+  accentColor?: string
+  lightThemeFrom?: string
+  darkThemeFrom?: string
+}
+
 export const useSettingsStore = defineStore(
   'settings',
   () => {
@@ -244,8 +254,55 @@ function setThemeSchedule(lightFrom: string, darkFrom: string) {
       }
     }
 
+    // Тема и акцент — настройки устройства, а не аккаунта: они должны переживать
+    // выход из демо, разлогин и экран входа, где хранилище доступа их не отдаёт.
+    function rememberDeviceAppearance() {
+      if (!import.meta.client) return
+      try {
+        localStorage.setItem(
+          DEVICE_APPEARANCE_KEY,
+          JSON.stringify({
+            themeMode: themeMode.value,
+            theme: theme.value,
+            accentColor: accentColor.value,
+            lightThemeFrom: lightThemeFrom.value,
+            darkThemeFrom: darkThemeFrom.value,
+          })
+        )
+      } catch {
+        // Приватный режим браузера: применяем настройки, но не запоминаем.
+      }
+    }
+
+    function readDeviceAppearance(): Partial<DeviceAppearance> {
+      if (!import.meta.client) return {}
+      try {
+        const raw = localStorage.getItem(DEVICE_APPEARANCE_KEY)
+        if (!raw) return {}
+        const parsed = JSON.parse(raw) as Partial<DeviceAppearance> | null
+        return parsed && typeof parsed === 'object' ? parsed : {}
+      } catch {
+        return {}
+      }
+    }
+
+    // Сохранённые настройки устройства — база, настройки доступа поверх неё.
+    function applyDeviceAppearance(appearance: Partial<DeviceAppearance>) {
+      if (appearance.theme === 'dark' || appearance.theme === 'light') theme.value = appearance.theme
+      if (appearance.themeMode === 'schedule') themeMode.value = 'dark'
+      else if (appearance.themeMode && ['dark', 'light', 'system'].includes(appearance.themeMode)) {
+        themeMode.value = appearance.themeMode
+      }
+      if (typeof appearance.lightThemeFrom === 'string') lightThemeFrom.value = appearance.lightThemeFrom
+      if (typeof appearance.darkThemeFrom === 'string') darkThemeFrom.value = appearance.darkThemeFrom
+      if (typeof appearance.accentColor === 'string' && appearance.accentColor) {
+        accentColor.value = normalizeAccentColor(appearance.accentColor)
+      }
+    }
+
     function hydratePersistedSettings() {
       if (!import.meta.client) return
+      applyDeviceAppearance(readDeviceAppearance())
       try {
         const raw = localStorage.getItem('carbon-settings')
         if (!raw) return
@@ -296,6 +353,7 @@ function setThemeSchedule(lightFrom: string, darkFrom: string) {
       applyAccentColor(accentColor.value)
       applyAnimations(animationsEnabled.value)
       applyUiPreferences()
+      rememberDeviceAppearance()
     }
 
     async function init() {
