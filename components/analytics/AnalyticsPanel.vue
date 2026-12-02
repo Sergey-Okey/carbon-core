@@ -15,6 +15,20 @@
         </button>
       </div>
 
+      <div class="analytics__period" role="group" aria-label="Период аналитики">
+        <button
+          v-for="option in PERIODS"
+          :key="option.days"
+          type="button"
+          class="analytics__period-btn"
+          :class="{ 'is-active': rangeDays === option.days }"
+          :aria-pressed="rangeDays === option.days"
+          @click="rangeDays = option.days"
+        >
+          {{ option.label }}
+        </button>
+      </div>
+
       <button
         type="button"
         class="analytics__add"
@@ -26,8 +40,16 @@
         <span>Добавить виджет</span>
       </button>
       <Teleport to="body" :disabled="!isMobileSheet">
-        <div v-if="menuOpen" ref="menuRef" class="analytics__menu">
-          <p v-if="!hiddenWidgets.length" class="analytics__menu-empty">Все виджеты на месте</p>
+        <div
+          v-if="menuOpen"
+          ref="menuRef"
+          class="analytics__menu"
+          :class="{ 'is-empty': !hiddenWidgets.length }"
+        >
+          <p v-if="!hiddenWidgets.length" class="analytics__menu-empty">
+            <Check :size="14" aria-hidden="true" />
+            Все виджеты на месте
+          </p>
           <button
             v-for="widget in hiddenWidgets"
             :key="widget.id"
@@ -65,8 +87,8 @@
       :class="{ 'is-reordering': Boolean(dragWidgetId) }"
     >
       <AnalyticsWidgetShell
-        title="Выполнения"
-        subtitle="Сколько закрыто по дням периода"
+        :title="widgetLabel('activity')"
+        :subtitle="widgetHint('activity')"
         :icon="Activity"
         :span="8"
         enter="fade-up"
@@ -83,15 +105,15 @@
           <span class="trend" :class="activityTrend.dir">{{ activityTrend.label }}</span>
         </template>
         <AnalyticsLineChart
-          v-model="rangeDays"
+          :days="rangeDays"
           :series="activitySeries"
           :empty="!hasActivityData"
         />
       </AnalyticsWidgetShell>
 
       <AnalyticsWidgetShell
-        title="Часы пик"
-        subtitle="В какое время больше всего закрытий"
+        :title="widgetLabel('hours')"
+        :subtitle="widgetHint('hours')"
         :icon="Clock"
         :span="4"
         enter="slide-left"
@@ -108,8 +130,8 @@
       </AnalyticsWidgetShell>
 
       <AnalyticsWidgetShell
-        title="Направления"
-        subtitle="Сводка по веткам и этапам"
+        :title="widgetLabel('focus')"
+        :subtitle="widgetHint('focus')"
         :icon="Target"
         :span="4"
         enter="scale-pop"
@@ -132,8 +154,8 @@
       </AnalyticsWidgetShell>
 
       <AnalyticsWidgetShell
-        title="Категории"
-        subtitle="Доля типов задач"
+        :title="widgetLabel('categories')"
+        :subtitle="widgetHint('categories')"
         :icon="LayoutGrid"
         :aside="`${analyticsTasks.length}`"
         :span="4"
@@ -156,8 +178,8 @@
       </AnalyticsWidgetShell>
 
       <AnalyticsWidgetShell
-        title="Баланс"
-        subtitle="Радар: фокус, привычки, задачи"
+        :title="widgetLabel('radar')"
+        :subtitle="widgetHint('radar')"
         :icon="Radar"
         :span="4"
         enter="expand-blur"
@@ -192,7 +214,7 @@
         @drop.prevent="onTileDrop('habits')"
       >
         <AnalyticsWidgetShell
-          title="Привычки"
+          :title="widgetLabel('habits')"
           :subtitle="habitsSubtitle"
           :icon="Flame"
           :span="1"
@@ -232,8 +254,8 @@
       </div>
 
       <AnalyticsWidgetShell
-        title="День"
-        subtitle="Привычки закрытые сегодня"
+        :title="widgetLabel('habitToday')"
+        :subtitle="widgetHint('habitToday')"
         :icon="CheckCircle2"
         :span="4"
         enter="fade-up"
@@ -250,8 +272,8 @@
       </AnalyticsWidgetShell>
 
       <AnalyticsWidgetShell
-        title="Ритм"
-        subtitle="Стрик привычек за неделю"
+        :title="widgetLabel('habitWeek')"
+        :subtitle="widgetHint('habitWeek')"
         :icon="CalendarRange"
         :span="4"
         enter="slide-left"
@@ -273,8 +295,8 @@
       </AnalyticsWidgetShell>
 
       <AnalyticsWidgetShell
-        title="Состав"
-        subtitle="Доли привычек в отметках"
+        :title="widgetLabel('habitMix')"
+        :subtitle="widgetHint('habitMix')"
         :icon="PieChart"
         :span="4"
         enter="scale-pop"
@@ -291,8 +313,8 @@
       </AnalyticsWidgetShell>
 
       <AnalyticsWidgetShell
-        title="Динамика"
-        subtitle="Отметки привычек по дням"
+        :title="widgetLabel('habitTrend')"
+        :subtitle="widgetHint('habitTrend')"
         :icon="TrendingUp"
         :span="8"
         enter="wipe-up"
@@ -312,8 +334,8 @@
       </AnalyticsWidgetShell>
 
       <AnalyticsWidgetShell
-        title="Лидеры"
-        subtitle="Привычки с самым длинным стриком"
+        :title="widgetLabel('habitTop')"
+        :subtitle="widgetHint('habitTop')"
         :icon="ListOrdered"
         :span="4"
         enter="slide-right"
@@ -330,8 +352,8 @@
       </AnalyticsWidgetShell>
 
       <AnalyticsWidgetShell
-        title="Тепловая карта"
-        subtitle="Плотность активности за 30 дней"
+        :title="widgetLabel('heatmap')"
+        :subtitle="widgetHint('heatmap')"
         :icon="CalendarDays"
         :span="4"
         enter="wipe-up"
@@ -348,8 +370,8 @@
       </AnalyticsWidgetShell>
 
       <AnalyticsWidgetShell
-        title="Теги"
-        subtitle="Какие метки встречаются чаще"
+        :title="widgetLabel('tags')"
+        :subtitle="widgetHint('tags')"
         :icon="Tags"
         :span="4"
         enter="slide-right"
@@ -378,6 +400,7 @@ import {
   Activity,
   CalendarDays,
   CalendarRange,
+  Check,
   CheckCircle2,
   Clock,
   Crown,
@@ -404,19 +427,34 @@ const isMobileSheet = useMediaQuery('(max-width: 767px)')
 
 const WIDGETS = [
   { id: 'activity', title: 'Выполнения', description: 'Сколько задач закрыто по дням', icon: Activity , category: 'tasks' },
-  { id: 'hours', title: 'Часы пик', description: 'В какое время продуктивнее', icon: Clock , category: 'time' },
+  { id: 'hours', title: 'Часы пик', description: 'В какое время больше закрытий', icon: Clock , category: 'time' },
   { id: 'focus', title: 'Направления', description: 'Сводка по веткам и этапам', icon: Target , category: 'boards' },
-  { id: 'categories', title: 'Категории', description: 'Доли типов задач', icon: LayoutGrid , category: 'tasks' },
+  { id: 'categories', title: 'Категории', description: 'Доля типов задач', icon: LayoutGrid , category: 'tasks' },
   { id: 'radar', title: 'Радар', description: 'Баланс направлений', icon: Radar , category: 'boards' },
   { id: 'habits', title: 'Привычки', description: 'Общий обзор привычек', icon: Flame , category: 'habits' },
-  { id: 'habitToday', title: 'Привычки сегодня', description: 'Что выполнено за день', icon: CheckCircle2 , category: 'habits' },
+  { id: 'habitToday', title: 'Привычки сегодня', description: 'Что закрыто за день', icon: CheckCircle2 , category: 'habits' },
   { id: 'habitWeek', title: 'Привычки за неделю', description: 'Ритм за семь дней', icon: CalendarDays , category: 'habits' },
   { id: 'habitMix', title: 'Смесь привычек', description: 'Доля каждой привычки', icon: PieChart , category: 'habits' },
-  { id: 'habitTrend', title: 'Тренд привычек', description: 'Динамика по дням', icon: TrendingUp , category: 'habits' },
-  { id: 'habitTop', title: 'Топ привычек', description: 'Самые сильные серии', icon: Crown , category: 'habits' },
+  { id: 'habitTrend', title: 'Тренд привычек', description: 'Отметки по дням', icon: TrendingUp , category: 'habits' },
+  { id: 'habitTop', title: 'Топ привычек', description: 'Самые длинные серии', icon: Crown , category: 'habits' },
   { id: 'heatmap', title: 'Тепловая карта', description: 'Активность за 30 дней', icon: CalendarRange , category: 'time' },
   { id: 'tags', title: 'Теги', description: 'Разбивка по тегам', icon: Tags , category: 'tags' },
 ] as const
+
+// Единственный источник названий: меню скрытых виджетов и шапка берут одну и ту же
+// строку. Литералы в шаблоне удалены — они расходились с реестром (Радар → Баланс,
+// Привычки сегодня → День, Тренд привычек → Динамика) и обманывали пользователя.
+function widgetMeta(id: AnalyticsWidgetId) {
+  return WIDGETS.find((widget) => widget.id === id)
+}
+
+function widgetLabel(id: AnalyticsWidgetId) {
+  return widgetMeta(id)?.title ?? ''
+}
+
+function widgetHint(id: AnalyticsWidgetId) {
+  return widgetMeta(id)?.description ?? ''
+}
 
 const menuOpen = ref(false)
 
@@ -424,14 +462,21 @@ const hasVisibleWidgets = computed(() =>
   WIDGETS.some((widget) => isWidgetVisible(widget.id)),
 )
 
-const FILTERS = [
-  { id: 'all', label: 'Все' },
+const FILTERS = [  { id: 'all', label: 'Все' },
   { id: 'tasks', label: 'Задачи' },
   { id: 'habits', label: 'Привычки' },
   { id: 'boards', label: 'Доски' },
   { id: 'time', label: 'Время' },
   { id: 'tags', label: 'Теги' },
 ] as const
+
+// Период живёт в uiStore и обслуживает все виджеты сразу. Раньше переключатель
+// сидел внутри одного графика, и остальные виджеты молча жили на 14 днях.
+const PERIODS = [
+  { days: 7 as const, label: '7 дней' },
+  { days: 14 as const, label: '14 дней' },
+  { days: 30 as const, label: '30 дней' },
+]
 
 const activeFilter = ref<'all' | 'tasks' | 'habits' | 'boards' | 'time' | 'tags'>('all')
 const toolbarRef = ref<HTMLElement | null>(null)
@@ -638,6 +683,8 @@ function isDrop(id: AnalyticsWidgetId) {
 }
 
 function dragHandlers(id: AnalyticsWidgetId) {
+  const visible = visibleWidgetOrder()
+  const index = visible.indexOf(id)
   return {
     onDragstart: (event: DragEvent) => onTileDragStart(id, event),
     onDragend: onTileDragEnd,
@@ -645,7 +692,25 @@ function dragHandlers(id: AnalyticsWidgetId) {
     onDragenter: () => onTileDragEnter(id),
     onDragleave: (event: DragEvent) => onTileDragLeave(id, event),
     onDrop: () => onTileDrop(id),
+    // Кнопочная альтернатива перетаскиванию — WCAG 2.2 SC 2.5.7.
+    canMoveUp: index > 0,
+    canMoveDown: index >= 0 && index < visible.length - 1,
+    onMoveUp: () => moveWidgetBy(id, -1),
+    onMoveDown: () => moveWidgetBy(id, 1),
   }
+}
+
+function visibleWidgetOrder(): AnalyticsWidgetId[] {
+  return uiStore.analyticsWidgetOrder.filter((id) => isWidgetVisible(id))
+}
+
+// Шаг ровно по видимому соседу: скрытый фильтром виджет не съедает нажатие.
+function moveWidgetBy(id: AnalyticsWidgetId, step: -1 | 1) {
+  const visible = visibleWidgetOrder()
+  const from = visible.indexOf(id)
+  const to = from + step
+  if (from < 0 || to < 0 || to >= visible.length) return
+  uiStore.swapAnalyticsWidgets(id, visible[to])
 }
 
 function onTileDragStart(id: AnalyticsWidgetId, event: DragEvent) {
@@ -718,6 +783,51 @@ function onTileDragEnd() {
   flex-wrap: wrap;
 }
 
+.analytics__period {
+  --nest-radius: var(--radius-full);
+  --nest-pad: var(--space-1);
+  display: inline-flex;
+  flex: 0 0 auto;
+  gap: var(--space-1);
+  padding: var(--nest-pad);
+  border: var(--ui-border);
+  border-radius: var(--nest-radius);
+  background: color-mix(in srgb, var(--color-bg) 65%, transparent);
+}
+
+.analytics__period-btn {
+  @include nest-item;
+  min-height: var(--space-8);
+  padding: 0 var(--space-3);
+  border: none;
+  background: transparent;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background var(--transition-standard),
+    color var(--transition-standard);
+
+  &.is-active {
+    background: var(--accent);
+    color: var(--color-text-inverse);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    &:hover:not(.is-active) {
+      color: var(--accent);
+    }
+  }
+}
+
 .analytics__add {
   display: inline-flex;
   align-items: center;
@@ -752,17 +862,20 @@ function onTileDragEnd() {
   inset-block-start: calc(100% + var(--space-2));
   inset-inline-end: 0;
   z-index: var(--z-dropdown);
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  /* Ширина по контенту: один скрытый виджет — узкая панель, а не
+     фиксированные 720px с пустотой справа. */
+  display: flex;
+  flex-wrap: wrap;
   gap: var(--space-2);
-  inline-size: min(720px, calc(100vw - var(--space-8)));
+  inline-size: max-content;
+  max-inline-size: min(720px, calc(100vw - var(--space-8)));
   padding: var(--space-3);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-lg);
   background-color: color-mix(in srgb, var(--color-surface-2) 78%, transparent);
 
-  @include tablet {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  &.is-empty {
+    padding: var(--space-2);
   }
 }
 
@@ -810,6 +923,9 @@ function onTileDragEnd() {
   grid-template-columns: auto minmax(0, 1fr);
   gap: var(--space-1) var(--space-2);
   align-items: start;
+  flex: 0 1 auto;
+  inline-size: 14rem;
+  max-inline-size: 100%;
   padding: var(--space-2);
   border: var(--ui-border);
   border-radius: var(--radius-md);
@@ -861,9 +977,16 @@ function onTileDragEnd() {
   grid-column: 1 / -1;
 }
 
+// Плашка пустого меню — тот же пунктирный слот, что у «Добавить задачу».
 .analytics__menu-empty {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: var(--space-10);
   margin: 0;
   padding: var(--space-2) var(--space-3);
+  border: 1.5px dashed var(--ui-border-color);
+  border-radius: var(--radius-sm);
   color: var(--color-text-muted);
   font-size: var(--text-sm);
 }
@@ -932,6 +1055,12 @@ function onTileDragEnd() {
     gap: var(--space-3);
   }
 
+  // Период занимает остаток первой строки, кнопка добавления съезжает на вторую.
+  // Прижимаем её вправо, иначе она висит одинокой слева.
+  .analytics__add {
+    margin-inline-start: auto;
+  }
+
   .analytics-stack {
     grid-column: span 3;
     height: 380px;
@@ -943,6 +1072,8 @@ function onTileDragEnd() {
     gap: var(--panel-gap);
   }
 
+  // На узком экране фильтры больше не отжимаются периодом: своя строка-
+  // лента, прокручиваемая вбок. Период и «Добавить» уходят на вторую строку.
   .analytics-grid {
     grid-template-columns: 1fr;
     gap: var(--panel-gap);
@@ -967,14 +1098,28 @@ function onTileDragEnd() {
   .analytics__toolbar {
     min-inline-size: 0;
     min-block-size: var(--touch-target);
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
     gap: var(--space-2);
     align-items: center;
   }
 
-  .analytics__filters {
-    @include hide-scrollbar;
+  // Период стал общим для страницы — на телефоне ему своя половина строки,
+  // а фильтры получают полную ширину ниже. Иначе рельса фильтров сжималась
+  // до одной видимой пилюли.
+  .analytics__period {
+    order: 1;
     flex: 1 1 auto;
+  }
+
+  .analytics__period-btn {
+    flex: 1 1 0;
+    min-height: var(--touch-target);
+  }
+
+  .analytics__filters {
+    order: 3;
+    @include hide-scrollbar;
+    flex: 1 1 100%;
     min-inline-size: 0;
     grid-template-columns: none;
     grid-auto-flow: column;
@@ -991,6 +1136,7 @@ function onTileDragEnd() {
   }
 
   .analytics__add {
+    order: 2;
     flex: 0 0 var(--touch-target);
     inline-size: var(--touch-target);
     min-height: var(--touch-target);
@@ -1021,7 +1167,17 @@ function onTileDragEnd() {
     inset-block-end: calc(var(--board-tabbar-height) + var(--space-2) + env(safe-area-inset-bottom, 0px));
     inset-inline: var(--space-3);
     inline-size: auto;
-    grid-template-columns: 1fr;
+    max-inline-size: none;
+    flex-direction: column;
+    align-items: stretch;
+
+    .analytics__menu-item {
+      inline-size: 100%;
+    }
+
+    &.is-empty {
+      flex-direction: row;
+    }
     max-block-size: calc(
       100dvh - var(--board-tabbar-height) - var(--space-6) - env(safe-area-inset-bottom, 0px)
     );

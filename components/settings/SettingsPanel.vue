@@ -12,7 +12,10 @@
     <div class="settings-bento">
       <article class="card card--appearance" style="--enter-i: 1">
         <header class="card-head">
-          <h2>Оформление</h2>
+          <div class="card-head__title">
+            <span class="card-head__icon" aria-hidden="true"><Palette :size="16" /></span>
+            <h2>Оформление</h2>
+          </div>
         </header>
 
         <div class="rows">
@@ -96,7 +99,10 @@
 
       <article class="card card--prefs" style="--enter-i: 2">
         <header class="card-head">
-          <h2>Поведение</h2>
+          <div class="card-head__title">
+            <span class="card-head__icon" aria-hidden="true"><SlidersHorizontal :size="16" /></span>
+            <h2>Поведение</h2>
+          </div>
           <span class="card-head__aside">отклик и интерфейс</span>
         </header>
 
@@ -178,7 +184,10 @@
 
       <article class="card card--tags" style="--enter-i: 3">
         <header class="card-head">
-          <h2>Теги</h2>
+          <div class="card-head__title">
+            <span class="card-head__icon" aria-hidden="true"><Tags :size="16" /></span>
+            <h2>Теги</h2>
+          </div>
           <span class="card-head__aside">{{ tagsAsideLabel }}</span>
         </header>
         <p class="card-lead">Общие теги для задач и привычек. Изменение применяется везде.</p>
@@ -209,7 +218,10 @@
 
       <article class="card card--data" style="--enter-i: 4">
         <header class="card-head">
-          <h2>Данные</h2>
+          <div class="card-head__title">
+            <span class="card-head__icon" aria-hidden="true"><HardDrive :size="16" /></span>
+            <h2>Данные</h2>
+          </div>
           <span class="card-head__aside">
             {{ settingsStore.autoBackup ? 'копия при выходе' : 'копии нет' }}
           </span>
@@ -330,7 +342,9 @@ import {
   Palette,
   RotateCcw,
   ShieldAlert,
+  SlidersHorizontal,
   Sun,
+  Tags,
   Trash2,
   Upload,
   Vibrate,
@@ -906,6 +920,17 @@ async function resetAllData() {
 
 .card-head {
   @include card-head;
+}
+
+.card-head__title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.card-head__icon {
+  @include card-head-icon;
 }
 
 .card-head__aside {

@@ -143,10 +143,10 @@ typography:
     lineHeight: 1
     letterSpacing: -0.04em
 rounded:
-  sm: 8px
-  md: 16px
-  lg: 24px
-  xl: 24px
+  sm: 14px
+  md: 20px
+  lg: 28px
+  xl: 36px
   full: 999px
   agent: 44px
 spacing:
@@ -169,8 +169,8 @@ spacing:
   control-height-lg: 56px
   control-icon-size: 36px
   touch-target: 44px
-  panel-padding: 16px
-  panel-gap: 12px
+  panel-padding: 20px
+  panel-gap: 16px
   island-item: 48px
   island-gap: 8px
   island-pad-block: 8px

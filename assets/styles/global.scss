@@ -283,7 +283,9 @@ html.is-roadmap #__nuxt {
 
 
 html.compact-ui {
-  --border-radius-lg: var(--space-3);
+  --border-radius-lg: var(--space-6);
+  --border-radius-md: var(--space-4);
+  --radius-xl: var(--radius-lg);
 }
 
 html.compact-ui body {

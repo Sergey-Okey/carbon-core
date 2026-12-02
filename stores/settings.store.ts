@@ -390,6 +390,7 @@ return {
       setBoardColumnsMobile,
       setBoardAutoMobileLayout,
       applyRuntimeSettings,
+      hydratePersistedSettings,
     }
   },
   {

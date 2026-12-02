@@ -215,13 +215,21 @@
 }
 
 
-@mixin card-head {
+// Единственная шапка поверхности: карточки настроек, плитки профиля, оболочка виджета
+// аналитики и общего доступа. Разная геометрия одной сущности — источник расхождений,
+// поэтому параметр $rule один на всех.
+@mixin card-head($rule: true) {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
   flex: 0 0 auto;
   min-width: 0;
+
+  @if $rule {
+    padding-bottom: var(--space-3);
+    border-bottom: 1px solid color-mix(in srgb, var(--color-text-primary) 8%, transparent);
+  }
 
   h2 {
     @include heading-2;
@@ -229,6 +237,51 @@
     color: var(--color-text-primary);
     overflow-wrap: break-word;
   }
+}
+
+// Плитка иконки в шапке: одинаковый квадрат на всех поверхностях.
+@mixin card-head-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: var(--space-8);
+  height: var(--space-8);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--color-text-primary) 6%, transparent);
+  color: var(--color-text-primary);
+}
+
+// Заголовок + подзаголовок. Подзаголовок отвечает на «что показывает», 3–6 слов.
+@mixin card-head-copy {
+  min-width: 0;
+
+  h2 {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  p {
+    margin: var(--space-1) 0 0;
+    overflow: hidden;
+    color: var(--color-text-muted);
+    font-size: var(--text-xs);
+    line-height: var(--leading-tight);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+// Метрика справа от заголовка: счётчик, дельта, статус.
+@mixin card-head-aside {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
 }
 
 

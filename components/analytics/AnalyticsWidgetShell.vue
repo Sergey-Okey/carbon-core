@@ -31,9 +31,29 @@
           <slot name="aside">{{ aside }}</slot>
         </div>
         <button
+          v-if="canMoveUp || canMoveDown"
+          type="button"
+          class="widget-shell__action widget-shell__move"
+          :aria-label="moveUpLabel"
+          :disabled="!canMoveUp"
+          @click="$emit('moveUp')"
+        >
+          <ChevronUp :size="16" aria-hidden="true" />
+        </button>
+        <button
+          v-if="canMoveUp || canMoveDown"
+          type="button"
+          class="widget-shell__action widget-shell__move"
+          :aria-label="moveDownLabel"
+          :disabled="!canMoveDown"
+          @click="$emit('moveDown')"
+        >
+          <ChevronDown :size="16" aria-hidden="true" />
+        </button>
+        <button
           v-if="hideable"
           type="button"
-          class="widget-shell__hide"
+          class="widget-shell__action widget-shell__hide"
           :aria-label="hideLabel"
           @click="$emit('hide')"
         >
@@ -42,7 +62,7 @@
         <button
           v-if="draggable"
           type="button"
-          class="widget-shell__drag"
+          class="widget-shell__action widget-shell__drag"
           draggable="true"
           :aria-label="dragLabel"
           @dragstart="$emit('dragstart', $event)"
@@ -65,7 +85,7 @@
 
 <script setup lang="ts">
 import type { Component } from 'vue'
-import { EyeOff, GripVertical } from 'lucide-vue-next'
+import { ChevronDown, ChevronUp, EyeOff, GripVertical } from 'lucide-vue-next'
 import { springHover } from '~/utils/motionPresets'
 
 export type WidgetEnterMotion =
@@ -88,6 +108,10 @@ withDefaults(
     hideable?: boolean
     hideLabel?: string
     dragLabel?: string
+    canMoveUp?: boolean
+    canMoveDown?: boolean
+    moveUpLabel?: string
+    moveDownLabel?: string
     dragging?: boolean
     dropTarget?: boolean
     span?: 4 | 6 | 8 | 12 | 1
@@ -102,6 +126,10 @@ withDefaults(
     hideable: false,
     hideLabel: 'Скрыть виджет',
     dragLabel: 'Перетащить виджет',
+    canMoveUp: false,
+    canMoveDown: false,
+    moveUpLabel: 'Переместить виджет выше',
+    moveDownLabel: 'Переместить виджет ниже',
     dragging: false,
     dropTarget: false,
     span: 6,
@@ -120,6 +148,8 @@ defineEmits<{
   dragleave: [event: DragEvent]
   drop: []
   hide: []
+  moveUp: []
+  moveDown: []
 }>()
 </script>
 
@@ -131,7 +161,7 @@ defineEmits<{
   box-sizing: border-box;
   min-width: 0;
   height: var(--tile-h, 320px);
-  padding: var(--space-4);
+  padding: var(--panel-padding);
   overflow: hidden;
   border: var(--ui-border);
   border-radius: var(--radius-lg);
@@ -305,14 +335,7 @@ defineEmits<{
 }
 
 .widget-shell__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  flex: 0 0 auto;
-  min-width: 0;
-  padding-bottom: var(--space-3);
-  border-bottom: 1px solid color-mix(in srgb, var(--color-text-primary) 8%, transparent);
+  @include card-head;
 }
 
 .widget-shell__title {
@@ -325,27 +348,60 @@ defineEmits<{
 .widget-shell__meta {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-1);
   flex: 0 0 auto;
 }
 
-.widget-shell__hide {
+// Перемещение не главное действие: 24×24 по минимуму WCAG 2.5.8, появляется
+// при наведении или фокусе. На тач-указателе и без hover — видна всегда,
+// иначе у пользователя останется только перетаскивание.
+.widget-shell__move {
+  width: var(--space-6);
+  height: var(--space-6);
+  border-radius: var(--radius-sm);
+
+  &:disabled {
+    cursor: default;
+
+    &:hover {
+      background: transparent;
+      color: var(--color-text-secondary);
+    }
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .widget-shell__move {
+    opacity: 0;
+    transition: opacity var(--transition-standard);
+  }
+
+  .widget-shell:hover .widget-shell__move,
+  .widget-shell:focus-within .widget-shell__move {
+    opacity: 1;
+  }
+
+  .widget-shell:hover .widget-shell__move:disabled,
+  .widget-shell:focus-within .widget-shell__move:disabled {
+    opacity: 0.3;
+  }
+}
+
+.widget-shell__action {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex: 0 0 auto;
-  width: var(--control-icon-size);
-  height: var(--control-icon-size);
   margin: 0;
   padding: 0;
   border: none;
-  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--color-text-secondary);
   cursor: pointer;
   transition:
     background var(--transition-standard),
-    color var(--transition-standard);
+    color var(--transition-standard),
+    opacity var(--transition-standard);
 
   &:hover {
     color: var(--color-text-primary);
@@ -358,24 +414,16 @@ defineEmits<{
   }
 }
 
+.widget-shell__hide,
 .widget-shell__drag {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
   width: var(--control-icon-size);
   height: var(--control-icon-size);
-  margin: 0;
-  padding: 0;
-  border: none;
   border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--color-text-secondary);
+}
+
+.widget-shell__drag {
   cursor: grab;
   touch-action: none;
-  transition:
-    background var(--transition-standard),
-    color var(--transition-standard);
 
   &:active {
     cursor: grabbing;
@@ -390,46 +438,15 @@ defineEmits<{
 }
 
 .widget-shell__icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
-  width: var(--space-8);
-  height: var(--space-8);
-  border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--color-text-primary) 6%, transparent);
-  color: var(--color-text-primary);
+  @include card-head-icon;
 }
 
 .widget-shell__copy {
-  min-width: 0;
-
-  h2 {
-    @include heading-2;
-    overflow: hidden;
-    color: var(--color-text-primary);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  p {
-    margin: var(--space-1) 0 0;
-    overflow: hidden;
-    color: var(--color-text-muted);
-    font-size: var(--text-xs);
-    line-height: var(--leading-tight);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
+  @include card-head-copy;
 }
 
 .widget-shell__aside {
-  display: inline-flex;
-  align-items: center;
-  color: var(--color-text-muted);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-medium);
-  white-space: nowrap;
+  @include card-head-aside;
 }
 
 .widget-shell__body {
@@ -507,6 +524,10 @@ defineEmits<{
   }
 
   .widget-shell__drag {
+    display: none;
+  }
+
+  .widget-shell__hide {
     width: var(--space-7);
     height: var(--space-7);
   }

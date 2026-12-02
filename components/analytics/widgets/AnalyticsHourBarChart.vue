@@ -5,13 +5,15 @@
       <span>{{ emptyHint }}</span>
     </div>
     <template v-else>
-      <div class="hour-bars__chart" role="img" :aria-label="ariaLabel">
+      <div class="hour-bars__chart" role="group" :aria-label="ariaLabel">
         <div
           v-for="(item, index) in items"
           :key="item.key"
           class="bar"
           :class="{ hot: active === item.key }"
           :style="{ '--i': index }"
+          role="img"
+          :aria-label="`${item.label}: ${item.value}`"
           @pointerenter="active = item.key"
           @pointerleave="active = null"
         >
@@ -96,7 +98,7 @@ const topLabel = computed(() => {
   align-items: end;
   gap: var(--space-2);
   flex: 1;
-  min-height: 0;
+  min-height: calc(var(--space-16) * 2);
 }
 
 .bar {

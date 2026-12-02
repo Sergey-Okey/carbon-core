@@ -948,10 +948,16 @@ test('мобиле снова показывает тулбар аналитик
 
   const toolbar = rule(mobile, '.analytics__toolbar')
   assert.match(toolbar, /min-block-size:\s*var\(--touch-target\)/, 'строка тулбара на мобиле не держит 44 px')
-  assert.match(toolbar, /flex-wrap:\s*nowrap/, 'тулбар на мобиле переносится — кнопка уезжает на вторую строку')
   assert.match(toolbar, /gap:\s*var\(--space-2\)/, 'зазор тулбара на мобиле не из токена --space-2')
+  assert.match(
+    toolbar,
+    /flex-wrap:\s*wrap/,
+    'тулбар на мобиле обязан переноситься: период и кнопка — первая строка, фильтры — вторая на всю ширину',
+  )
 
   const filters = rule(mobile, '.analytics__filters')
+  assert.match(filters, /order:\s*3/, 'фильтры не уведены на свою строку — их снова отжимает период')
+  assert.match(filters, /flex:\s*1 1 100%/, 'фильтры не занимают всю ширину строки на мобиле')
   assert.match(filters, /grid-template-columns:\s*none/, 'полоса фильтров на мобиле держит десктопный грид')
   assert.match(filters, /grid-auto-flow:\s*column/, 'фильтры на мобиле переносятся вместо прокрутки по X')
   assert.match(filters, /grid-auto-columns:\s*84px/, 'ширина чипа фильтра на мобиле потеряна')
@@ -959,6 +965,7 @@ test('мобиле снова показывает тулбар аналитик
   assert.match(filters, /min-inline-size:\s*0/, 'полоса фильтров не сжимается — страница получит горизонтальный скролл')
 
   const add = rule(mobile, '.analytics__add')
+  assert.match(add, /order:\s*2/, 'кнопка добавления уехала из первой строки к фильтрам')
   assert.match(add, /flex:\s*0 0 var\(--touch-target\)/, 'кнопка добавления на мобиле не держит 44 px по ширине')
   assert.match(add, /inline-size:\s*var\(--touch-target\)/, 'кнопка добавления на мобиле не квадрат 44')
   assert.match(add, /background:\s*var\(--color-surface-2\)/, 'фон кнопки добавления на мобиле не из токена')

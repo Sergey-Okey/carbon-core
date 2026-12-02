@@ -73,6 +73,7 @@ useHead({
 })
 
 const onboardingStore = useOnboardingStore()
+const settingsStore = useSettingsStore()
 const accessStore = useAccessStore()
 const authStore = useAuthStore()
 const { $lenis } = useNuxtApp()
@@ -864,6 +865,13 @@ async function startDemo(): Promise<void> {
 
 onMounted(() => {
   document.documentElement.classList.add('is-onboarding')
+
+  // Тема и акцент — настройки устройства, а не аккаунта: гостю лендинга хранилище
+  // доступа их не отдаёт, поэтому подтягиваем сохранённые значения сами.
+  // Без этого кнопки остаются цвета по умолчанию вместо выбранного акцента.
+  settingsStore.hydratePersistedSettings()
+  settingsStore.applyRuntimeSettings()
+
   window.addEventListener('keydown', onKeydown)
   canCopyAddress.value = Boolean(navigator.clipboard?.writeText)
 
@@ -2704,6 +2712,7 @@ html:not(.light-theme) .nav {
   height: var(--touch-target);
   border-radius: var(--radius-full);
   box-shadow: none;
+  color: var(--color-accent);
 }
 
 // Синей подсветки нет: кнопка — обычный стеклянный контрол шапки,
@@ -2714,6 +2723,7 @@ html:not(.light-theme) .nav {
   min-block-size: var(--touch-target);
   border-color: var(--ui-border-color);
   background: transparent;
+  color: var(--color-accent);
   transition:
     border-color var(--transition-standard),
     background var(--transition-standard);
@@ -2746,7 +2756,7 @@ html:not(.light-theme) .nav {
   border: var(--ui-border);
   border-radius: var(--radius-full);
   background: transparent;
-  color: var(--color-text-primary);
+  color: var(--color-accent);
   cursor: pointer;
 
   &:focus-visible {
@@ -2786,7 +2796,7 @@ html:not(.light-theme) .nav {
   border: var(--ui-border);
   border-radius: var(--radius-full);
   background: transparent;
-  color: var(--color-text-primary);
+  color: var(--color-accent);
   cursor: pointer;
 
   &:focus-visible {
@@ -3172,7 +3182,7 @@ html:not(.light-theme) .hero__lead {
   border: 0;
   border-radius: var(--radius-full);
   background: transparent;
-  color: var(--dim);
+  color: var(--color-accent);
   cursor: pointer;
 
   &::before {
@@ -4657,6 +4667,14 @@ html:not(.light-theme) .hero__lead {
       outline-offset: 2px;
     }
   }
+
+  .footer__donate {
+    color: var(--color-accent);
+
+    &:hover {
+      color: color-mix(in srgb, var(--color-accent) 78%, var(--color-text-primary));
+    }
+  }
 }
 
 .footer__copy {
@@ -5202,7 +5220,7 @@ html.light-theme .drow--windows .drow__icon {
   border: none;
   border-radius: var(--radius-full);
   background: transparent;
-  color: var(--color-text-primary);
+  color: var(--color-accent);
   font: inherit;
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
@@ -5213,13 +5231,13 @@ html.light-theme .drow--windows .drow__icon {
   // Никаких подложек и рамок при наведении: подсвечиваем только текст.
   @media (hover: hover) and (pointer: fine) {
     &:hover {
-      color: color-mix(in srgb, var(--color-glow) 42%, var(--color-text-primary));
+      color: color-mix(in srgb, var(--color-accent) 78%, var(--color-text-primary));
     }
   }
 
   &:focus-visible {
     outline: none;
-    box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--color-glow) 52%, transparent);
+    box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--color-accent) 52%, transparent);
   }
 }
 
@@ -5292,7 +5310,7 @@ html.light-theme .drow--windows .drow__icon {
   border: var(--ui-border);
   border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--color-text-secondary);
+  color: var(--color-accent);
   cursor: pointer;
   transition:
     color var(--transition-standard),

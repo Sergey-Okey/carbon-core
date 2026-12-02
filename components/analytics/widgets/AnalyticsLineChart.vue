@@ -1,20 +1,5 @@
 <template>
   <div class="bar-chart">
-    <div class="bar-chart__controls">
-      <div class="period" role="group" aria-label="Период">
-        <button
-          v-for="option in periodOptions"
-          :key="option.days"
-          type="button"
-          class="period__btn"
-          :class="{ active: modelValue === option.days }"
-          @click="$emit('update:modelValue', option.days)"
-        >
-          {{ option.label }}
-        </button>
-      </div>
-    </div>
-
     <div v-if="!series.length || empty" class="bar-chart__empty">
       <p>Нет выполнений за период</p>
       <span>Закройте задачи — динамика появится здесь</span>
@@ -39,7 +24,7 @@
         <div
           class="bar-chart__bars"
           role="img"
-          :aria-label="`Столбчатый график выполнений за ${modelValue} дней`"
+          :aria-label="`Столбчатый график выполнений за ${days} дней`"
         >
           <button
             v-for="(bar, index) in bars"
@@ -92,19 +77,11 @@ import type { ActivityDayPoint, AnalyticsRangeDays } from '~/composables/useAnal
 
 const props = defineProps<{
   series: ActivityDayPoint[]
-  modelValue: AnalyticsRangeDays
+  // Период приходит сверху — одним значением на всю страницу, поэтому график
+  // только читает его и не умеет менять.
+  days: AnalyticsRangeDays
   empty?: boolean
 }>()
-
-defineEmits<{
-  'update:modelValue': [value: AnalyticsRangeDays]
-}>()
-
-const periodOptions = [
-  { days: 7 as const, label: '7 дней' },
-  { days: 14 as const, label: '14 дней' },
-  { days: 30 as const, label: '30 дней' },
-]
 
 const frame = ref<HTMLElement | null>(null)
 const hoverIndex = ref(-1)
@@ -163,48 +140,6 @@ const xTicks = computed(() => {
   min-height: 0;
 }
 
-.bar-chart__controls {
-  display: flex;
-  justify-content: flex-end;
-}
-
-.period {
-  --nest-radius: var(--radius-full);
-  --nest-pad: 3px;
-  display: inline-flex;
-  gap: var(--space-1);
-  padding: var(--nest-pad);
-  border-radius: var(--nest-radius);
-  background: color-mix(in srgb, var(--color-bg) 65%, transparent);
-}
-
-.period__btn {
-  @include nest-item;
-  min-height: var(--space-7);
-  padding: 0 var(--space-3);
-  border: none;
-  background: transparent;
-  color: var(--color-text-muted);
-  font: inherit;
-  font-size: var(--text-xs);
-  font-weight: var(--weight-semibold);
-  cursor: pointer;
-  transition:
-    background var(--transition-standard),
-    color var(--transition-standard);
-
-  &.active {
-    background: var(--accent);
-    color: var(--color-text-inverse);
-  }
-
-  @media (hover: hover) and (pointer: fine) {
-    &:hover:not(.active) {
-      color: var(--accent);
-    }
-  }
-}
-
 .bar-chart__empty {
   display: grid;
   place-content: center;
@@ -241,9 +176,10 @@ const xTicks = computed(() => {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 36px;
   flex: 1;
-  min-height: 0;
+  /* Без нижней границы график схлопывался в ноль на мобильном, где карточка
+     тянется по содержимому, а не держит фиксированную высоту. */
+  min-height: calc(var(--space-16) * 2);
 }
-
 .bar-chart__grid {
   position: absolute;
   inset: 0 36px 0 0;
@@ -452,18 +388,6 @@ const xTicks = computed(() => {
 }
 
 @media (max-width: 420px) {
-  .bar-chart__controls {
-    justify-content: stretch;
-  }
-
-  .period {
-    width: 100%;
-  }
-
-  .period__btn {
-    flex: 1 1 0;
-  }
-
   .bar-chart__y span:nth-child(even) {
     display: none;
   }

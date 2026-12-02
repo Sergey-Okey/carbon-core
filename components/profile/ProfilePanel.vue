@@ -151,7 +151,10 @@
       
       <article class="tile tile--badges" style="--enter-i: 2">
         <header class="tile-head">
-          <h2>Достижения</h2>
+          <div class="tile-head__title">
+            <span class="tile-head__icon" aria-hidden="true"><Award :size="16" /></span>
+            <h2>Достижения</h2>
+          </div>
         </header>
         <div class="badge-grid">
           <button
@@ -171,7 +174,10 @@
 
       <article class="tile tile--heatmap" style="--enter-i: 3">
         <header class="tile-head">
-          <h2>{{ yearTotal }} выполнений за год</h2>
+          <div class="tile-head__title">
+            <span class="tile-head__icon" aria-hidden="true"><CalendarDays :size="16" /></span>
+            <h2>{{ yearTotal }} выполнений за год</h2>
+          </div>
           <span class="tile-head__aside">{{ heatmapAside }}</span>
         </header>
         <div ref="heatmapShellRef" class="heatmap-shell">
@@ -205,7 +211,10 @@
       
       <article class="tile tile--activity" style="--enter-i: 4">
         <header class="tile-head">
-          <h2>Активность</h2>
+          <div class="tile-head__title">
+            <span class="tile-head__icon" aria-hidden="true"><Flame :size="16" /></span>
+            <h2>Активность</h2>
+          </div>
         </header>
 
         <div class="stat-rows">
@@ -231,7 +240,10 @@
 
       <article class="tile tile--access" style="--enter-i: 5">
         <header class="tile-head">
-          <h2>Доступ</h2>
+          <div class="tile-head__title">
+            <span class="tile-head__icon" aria-hidden="true"><ShieldCheck :size="16" /></span>
+            <h2>Доступ</h2>
+          </div>
           <button
             v-if="accessStore.isDemo"
             type="button"
@@ -276,7 +288,10 @@
 
       <article class="tile tile--account" style="--enter-i: 6">
         <header class="tile-head">
-          <h2>Профиль</h2>
+          <div class="tile-head__title">
+            <span class="tile-head__icon" aria-hidden="true"><UserCircle2 :size="16" /></span>
+            <h2>Профиль</h2>
+          </div>
           <span class="tile-head__aside">ур. {{ userStore.level }}</span>
         </header>
 
@@ -365,6 +380,7 @@ import {
   Medal,
   Pencil,
   Rocket,
+  ShieldCheck,
   Sparkles,
   Star,
   Sunrise,
@@ -1160,6 +1176,24 @@ async function deleteAccount() {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+}
+
+.tile-head__title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.tile-head__icon {
+  @include card-head-icon;
+  width: var(--space-7);
+  height: var(--space-7);
+
+  svg {
+    width: var(--space-4);
+    height: var(--space-4);
   }
 }
 
