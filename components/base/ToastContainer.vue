@@ -251,15 +251,15 @@ function doneCount(notif: ToastNotification) {
     align-items: start;
   }
 
-  // Индикатор оставшегося времени: полоска у нижнего края, ширина — от длительности тоста.
-  // Толщина — самый маленький шаг шкалы, цвет — цвет типа.
+  // Индикатор оставшегося времени: тонкая нейтральная полоска у нижнего края,
+  // ширина — от длительности тоста. Цвет серый, чтобы не спорить с иконкой типа.
   &::after {
     content: '';
     position: absolute;
     inset-block-end: 0;
     inset-inline: 0;
-    block-size: var(--space-1);
-    background: var(--color-accent);
+    block-size: calc(var(--space-1) / 2);
+    background: var(--color-text-muted);
     pointer-events: none;
     transform: scaleX(1);
     transform-origin: left center;
@@ -275,17 +275,6 @@ function doneCount(notif: ToastNotification) {
     animation-play-state: paused;
   }
 
-  &.success::after {
-    background: var(--color-success);
-  }
-
-  &.warning::after {
-    background: var(--color-warning);
-  }
-
-  &.error::after {
-    background: var(--color-error);
-  }
 
   @include mobile {
     // Радиус панели закреплён явно: контракт запрещает --radius-full на мобиле
