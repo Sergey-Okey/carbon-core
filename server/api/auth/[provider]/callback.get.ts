@@ -2,8 +2,11 @@ import { getQuery, getRouterParam, sendRedirect } from 'h3'
 import { sendWelcomeRegistrationMail } from '../../../utils/authMail'
 import { getAccountSessionVersion, upsertOAuthAccount } from '../../../utils/authStorage'
 import {
+  createMobileHandoffToken,
   exchangeOAuthCode,
   isOAuthProvider,
+  mobileOAuthRedirect,
+  readOAuthClient,
   setOAuthSession,
   validateOAuthState,
 } from '../../../utils/oauth'
@@ -11,20 +14,38 @@ import {
 export default defineEventHandler(async (event) => {
   const provider = getRouterParam(event, 'provider')
   const query = getQuery(event)
+  const client = readOAuthClient(event)
   if (
     !isOAuthProvider(provider) ||
     typeof query.code !== 'string' ||
     typeof query.state !== 'string'
   ) {
-    return sendRedirect(event, '/auth?oauthError=invalid')
+    return sendRedirect(
+      event,
+      client === 'mobile' ? mobileOAuthRedirect({ error: 'invalid' }) : '/auth?oauthError=invalid'
+    )
   }
 
   try {
-    const termsVersion = validateOAuthState(event, provider, query.state)
+    const { termsVersion, client: authorizedClient } = validateOAuthState(
+      event,
+      provider,
+      query.state
+    )
     const { user, created } = await upsertOAuthAccount(
       await exchangeOAuthCode(event, provider, query.code),
       termsVersion
     )
+    if (authorizedClient === 'mobile') {
+      const handoff = createMobileHandoffToken(
+        user,
+        (await getAccountSessionVersion(user.id)) ?? 0
+      )
+      if (created) {
+        void sendWelcomeRegistrationMail({ name: user.name, email: user.email })
+      }
+      return sendRedirect(event, mobileOAuthRedirect({ handoff, provider }))
+    }
     setOAuthSession(event, user, (await getAccountSessionVersion(user.id)) ?? 0)
     if (created) {
       void sendWelcomeRegistrationMail({ name: user.name, email: user.email })
@@ -47,6 +68,10 @@ export default defineEventHandler(async (event) => {
             : statusCode === 400
               ? 'invalid'
               : 'failed'
+
+    if (client === 'mobile') {
+      return sendRedirect(event, mobileOAuthRedirect({ error: reason }))
+    }
 
     const targetPath =
       reason === 'subscription' || reason === 'terms' ? '/register' : '/auth'

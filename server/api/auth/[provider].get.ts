@@ -11,9 +11,13 @@ export default defineEventHandler((event) => {
     query.acceptedTerms === 'true' && query.termsVersion === '2026-06-07'
       ? query.termsVersion
       : ''
+  const client = query.client === 'mobile' ? 'mobile' : 'web'
   try {
-    return sendRedirect(event, createAuthorizationUrl(event, provider, termsVersion))
+    return sendRedirect(event, createAuthorizationUrl(event, provider, termsVersion, client))
   } catch {
-    return sendRedirect(event, '/auth?oauthError=provider')
+    return sendRedirect(
+      event,
+      client === 'mobile' ? 'cofboard://auth-callback?error=provider' : '/auth?oauthError=provider'
+    )
   }
 })

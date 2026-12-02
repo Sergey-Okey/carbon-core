@@ -63,6 +63,11 @@ sudo -u "$APP_USER" git config --global --add safe.directory "$APP_DIR" 2>/dev/n
 sudo -u "$APP_USER" git -C "$APP_DIR" fetch origin "$BRANCH"
 sudo -u "$APP_USER" git -C "$APP_DIR" reset --hard "origin/$BRANCH"
 
+# Чекаут должен оставаться чистым: в прошлые ручные выкатки здесь оседали
+# лишние файлы (например, строчки лога, записанные не туда). Игнорируемые
+# каталоги сборки (node_modules, .output, .nuxt) команда не трогает.
+sudo -u "$APP_USER" git -C "$APP_DIR" clean -fdq
+
 # Keep the live entrypoint + repo scripts Unix-LF after every pull.
 normalize_script_crlf "$APP_DIR/deploy/deploy-from-git.sh"
 normalize_script_crlf "$APP_DIR/deploy/setup-server-git.sh"

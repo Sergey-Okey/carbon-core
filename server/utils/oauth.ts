@@ -5,6 +5,11 @@ import { upgradeAvatarUrl } from '~/utils/avatarUrl'
 
 export type OAuthProvider = 'google' | 'yandex'
 export type AuthProvider = OAuthProvider | 'local'
+export type OAuthClient = 'web' | 'mobile'
+
+export const MOBILE_OAUTH_REDIRECT = 'cofboard://auth-callback'
+const handoffPurpose = 'mobile-oauth'
+const handoffTtlSeconds = 120
 
 export type OAuthProfile = {
   id: string
@@ -55,14 +60,24 @@ function getCallbackUrl(event: H3Event, provider: OAuthProvider) {
   return `${origin}/api/auth/${provider}/callback`
 }
 
-export function createAuthorizationUrl(event: H3Event, provider: OAuthProvider, termsVersion = '') {
+export function createAuthorizationUrl(
+  event: H3Event,
+  provider: OAuthProvider,
+  termsVersion = '',
+  client: OAuthClient = 'web'
+) {
   const credentials = getProviderCredentials(provider)
   if (!credentials.clientId || !credentials.clientSecret || !getOAuthProviders()[provider]) {
     throw createError({ statusCode: 503, statusMessage: 'OAuth provider is not configured' })
   }
 
   const state = randomBytes(32).toString('hex')
-  setCookie(event, stateCookie, `${provider}:${state}:${termsVersion}`, cookieOptions(event, 600))
+  setCookie(
+    event,
+    stateCookie,
+    `${provider}:${state}:${termsVersion}:${client}`,
+    cookieOptions(event, 600)
+  )
   const callbackUrl = getCallbackUrl(event, provider)
 
   if (provider === 'google') {
@@ -84,7 +99,20 @@ export function createAuthorizationUrl(event: H3Event, provider: OAuthProvider, 
   })}`
 }
 
-export function validateOAuthState(event: H3Event, provider: OAuthProvider, state: string) {
+export function readOAuthClient(event: H3Event): OAuthClient {
+  const raw = getCookie(event, stateCookie) || ''
+  return raw.endsWith(':mobile') ? 'mobile' : 'web'
+}
+
+export function mobileOAuthRedirect(query: Record<string, string>): string {
+  return `${MOBILE_OAUTH_REDIRECT}?${new URLSearchParams(query).toString()}`
+}
+
+export function validateOAuthState(
+  event: H3Event,
+  provider: OAuthProvider,
+  state: string
+): { termsVersion: string; client: OAuthClient } {
   const expected = getCookie(event, stateCookie)
   deleteCookie(event, stateCookie, cookieOptions(event, 0))
   if (!expected) {
@@ -97,11 +125,18 @@ export function validateOAuthState(event: H3Event, provider: OAuthProvider, stat
   }
   const expectedProvider = expected.slice(0, separator)
   const expectedState = expected.slice(separator + 1, second)
-  const termsVersion = expected.slice(second + 1)
+  const rest = expected.slice(second + 1)
+  const clientSeparator = rest.lastIndexOf(':')
+  const termsVersion = clientSeparator >= 0 ? rest.slice(0, clientSeparator) : rest
+  const client: OAuthClient =
+    clientSeparator >= 0 && rest.slice(clientSeparator + 1) === 'mobile' ? 'mobile' : 'web'
   if (expectedProvider !== provider || !expectedState || expectedState !== state) {
     throw createError({ statusCode: 400, statusMessage: 'Invalid OAuth state' })
   }
-  return termsVersion === '2026-06-07' ? termsVersion : ''
+  return {
+    termsVersion: termsVersion === '2026-06-07' ? termsVersion : '',
+    client,
+  }
 }
 
 export async function exchangeOAuthCode(
@@ -200,6 +235,43 @@ function createSessionToken(profile: OAuthProfile, sessionVersion = 0): string {
 
 export function sessionTokenFor(profile: OAuthProfile, sessionVersion = 0): string {
   return createSessionToken(profile, sessionVersion)
+}
+
+export function createMobileHandoffToken(
+  profile: OAuthProfile,
+  sessionVersion = 0
+): string {
+  const sessionProfile: SessionProfile = {
+    ...profile,
+    avatar: profile.avatar.length <= 1024 ? profile.avatar : '',
+    sv: Math.max(0, Math.floor(sessionVersion)),
+  }
+  const payload = Buffer.from(
+    JSON.stringify({
+      purpose: handoffPurpose,
+      expiresAt: Math.floor(Date.now() / 1000) + handoffTtlSeconds,
+      profile: sessionProfile,
+    })
+  ).toString('base64url')
+  return `${payload}.${sign(payload)}`
+}
+
+export function readMobileHandoffToken(token: string): SessionProfile | null {
+  const [payload, signature] = String(token || '').split('.')
+  if (!payload || !signature) return null
+  if (!safeEqual(signature, sign(payload))) return null
+  try {
+    const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as {
+      purpose?: string
+      expiresAt?: number
+      profile?: SessionProfile
+    }
+    if (parsed.purpose !== handoffPurpose || !parsed.profile) return null
+    if (typeof parsed.expiresAt !== 'number' || parsed.expiresAt * 1000 < Date.now()) return null
+    return parsed.profile
+  } catch {
+    return null
+  }
 }
 
 export function setOAuthSession(event: H3Event, profile: OAuthProfile, sessionVersion = 0) {
