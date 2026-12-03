@@ -560,8 +560,6 @@ const {
 const dragWidgetId = ref<AnalyticsWidgetId | null>(null)
 const dropTargetId = ref<AnalyticsWidgetId | null>(null)
 
-const WIDGET_HEIGHT = 500
-
 const nestedArcs = computed(() => {
   const branches = topBranchStats.value.slice(0, 4)
   if (branches.length) {
@@ -669,7 +667,6 @@ function widgetOrderIndex(id: AnalyticsWidgetId) {
 function tileStyle(id: AnalyticsWidgetId) {
   return {
     order: widgetOrderIndex(id),
-    '--tile-h': `${WIDGET_HEIGHT}px`,
     '--enter-delay': `${widgetOrderIndex(id) * 55}ms`,
   }
 }
@@ -1015,7 +1012,7 @@ function onTileDragEnd() {
   gap: var(--panel-gap);
   box-sizing: border-box;
   grid-column: span 4;
-  height: var(--tile-h, 500px);
+  height: var(--tile-h);
   min-width: 0;
   transition:
     outline-color var(--transition-standard),

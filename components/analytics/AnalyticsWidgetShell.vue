@@ -161,7 +161,7 @@ defineEmits<{
   gap: var(--space-4);
   box-sizing: border-box;
   min-width: 0;
-  height: var(--tile-h, 320px);
+  height: var(--tile-h);
   padding: var(--panel-padding);
   overflow: hidden;
   border: var(--ui-border);
@@ -485,10 +485,6 @@ defineEmits<{
   .widget-shell.span-6,
   .widget-shell.span-4 {
     grid-column: span 3;
-  }
-
-  .widget-shell:not(.is-fluid) {
-    height: 380px;
   }
 }
 
