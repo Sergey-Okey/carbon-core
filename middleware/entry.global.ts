@@ -40,6 +40,15 @@ export default defineNuxtRouteMiddleware(async (to) => {
     '/admin',
   ].includes(to.path)
 
+  // Ссылка из письма о восстановлении пароля важнее любых редиректов: форма сброса
+  // должна открыться и в залогиненном браузере (там /auth уводится на /), и на
+  // свежем устройстве (там /auth уводится на /onboarding). Иначе ссылка мертвая.
+  const hasResetToken =
+    to.path === '/auth' &&
+    typeof to.query.resetToken === 'string' &&
+    to.query.resetToken.trim().length > 0
+  if (hasResetToken) return
+
   if ((to.path === '/auth' || to.path === '/register') && isAuthenticated) {
     return navigateTo('/')
   }

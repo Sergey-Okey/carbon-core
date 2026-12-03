@@ -344,11 +344,12 @@ export async function resetAccountPassword(token: string, password: string) {
 
   const tokenHash = hashToken(token)
   const rows = await sql`
-    SELECT token_hash, user_id
-    FROM cof_password_reset_tokens
-    WHERE token_hash = ${tokenHash}
-      AND used_at IS NULL
-      AND expires_at > NOW()
+    SELECT t.token_hash, t.user_id, u.email, u.name
+    FROM cof_password_reset_tokens t
+    JOIN cof_users u ON u.id = t.user_id
+    WHERE t.token_hash = ${tokenHash}
+      AND t.used_at IS NULL
+      AND t.expires_at > NOW()
     LIMIT 1
   `
   const row = rows[0] as Record<string, unknown> | undefined
@@ -367,6 +368,9 @@ export async function resetAccountPassword(token: string, password: string) {
     SET used_at = NOW()
     WHERE token_hash = ${tokenHash}
   `
+
+  // Возвращаем адрес, чтобы ручка отправила уведомление «пароль изменён».
+  return { email: String(row.email), name: String(row.name ?? '') }
 }
 
 

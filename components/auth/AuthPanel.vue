@@ -92,6 +92,23 @@
                     </button>
                   </div>
                 </AppFormField>
+                <AppFormField label="Повторите пароль" for-id="auth-reset-password-confirm" hide-label
+                  hint="Оба пароля должны совпадать" :error="fieldErrors.resetPasswordConfirm || undefined">
+                  <div class="password-field">
+                    <AppInput id="auth-reset-password-confirm" v-model="resetPasswordConfirm"
+                      :type="showResetPasswordConfirm ? 'text' : 'password'"
+                      placeholder="Повторите новый пароль" autocomplete="new-password" maxlength="128"
+                      :invalid="Boolean(fieldErrors.resetPasswordConfirm)"
+                      @update:model-value="onResetPasswordConfirmInput" />
+                    <button type="button" class="password-toggle"
+                      :aria-label="showResetPasswordConfirm ? 'Скрыть пароль' : 'Показать пароль'"
+                      :aria-pressed="showResetPasswordConfirm" @pointerdown.prevent
+                      @click="togglePasswordVisibility('resetConfirm', $event)">
+                      <EyeOff v-if="showResetPasswordConfirm" :size="16" />
+                      <Eye v-else :size="16" />
+                    </button>
+                  </div>
+                </AppFormField>
               </div>
               <div class="auth-form__actions">
                 <div v-if="resetMessage || error" class="auth-form__messages">
@@ -373,17 +390,20 @@ const fieldErrors = reactive({
   code: '',
   resetEmail: '',
   resetPassword: '',
+  resetPasswordConfirm: '',
 })
 const pendingVerification = reactive({ active: false, email: '', code: '' })
 const resetMode = ref(false)
 const resetEmail = ref('')
 const resetPassword = ref('')
+const resetPasswordConfirm = ref('')
 const showPassword = ref(false)
 const showPasswordConfirm = ref(false)
 const showResetPassword = ref(false)
+const showResetPasswordConfirm = ref(false)
 
 function togglePasswordVisibility(
-  which: 'password' | 'confirm' | 'reset',
+  which: 'password' | 'confirm' | 'reset' | 'resetConfirm',
   event: MouseEvent
 ) {
   const flag =
@@ -391,7 +411,9 @@ function togglePasswordVisibility(
       ? showPassword
       : which === 'confirm'
         ? showPasswordConfirm
-        : showResetPassword
+        : which === 'reset'
+          ? showResetPassword
+          : showResetPasswordConfirm
   const button = event.currentTarget as HTMLElement | null
   const input = button
     ?.closest('.password-field')
@@ -470,6 +492,7 @@ function clearFieldErrors() {
   fieldErrors.code = ''
   fieldErrors.resetEmail = ''
   fieldErrors.resetPassword = ''
+  fieldErrors.resetPasswordConfirm = ''
 }
 
 function onEmailInput(value: string | number | undefined) {
@@ -505,6 +528,11 @@ function onResetEmailInput(value: string | number | undefined) {
 function onResetPasswordInput(value: string | number | undefined) {
   resetPassword.value = formatPasswordInput(String(value ?? ''))
   fieldErrors.resetPassword = ''
+}
+
+function onResetPasswordConfirmInput(value: string | number | undefined) {
+  resetPasswordConfirm.value = formatPasswordInput(String(value ?? ''))
+  fieldErrors.resetPasswordConfirm = ''
 }
 
 function onTermsChange() {
@@ -767,6 +795,11 @@ async function confirmPasswordReset() {
   resetMessage.value = ''
   fieldErrors.resetPassword = validatePassword(resetPassword.value)
   if (fieldErrors.resetPassword) return
+  fieldErrors.resetPasswordConfirm = validatePasswordConfirm(
+    resetPassword.value,
+    resetPasswordConfirm.value
+  )
+  if (fieldErrors.resetPasswordConfirm) return
 
   isConfirmingReset.value = true
   try {
@@ -776,6 +809,7 @@ async function confirmPasswordReset() {
       ...getBackendFetchOptions(),
     })
     resetPassword.value = ''
+    resetPasswordConfirm.value = ''
     resetMessage.value = 'Пароль обновлён. Теперь можно войти.'
     await router.replace('/auth')
   } catch {

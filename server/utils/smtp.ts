@@ -1,10 +1,13 @@
 import net from 'node:net'
 import tls from 'node:tls'
+import { randomUUID } from 'node:crypto'
 
 type MailPayload = {
   to: string
   subject: string
   text: string
+  // HTML-часть письма. Без неё письмо уходит текстом, как раньше.
+  html?: string
 }
 
 type RuntimeMailConfig = {
@@ -72,7 +75,7 @@ async function sendMailViaApi(
   form.set('subject', payload.subject)
   form.set('to', payload.to)
   form.set('text', payload.text)
-  form.set('html', textToHtml(payload.text))
+  form.set('html', payload.html ?? textToHtml(payload.text))
 
   const response = await fetch(config.apiUrl, {
     method: 'POST',
@@ -202,13 +205,43 @@ function waitForSecureConnect(client: tls.TLSSocket) {
 }
 
 function formatMessage(payload: MailPayload & { from: string }) {
+  const tail = (body: string) => `${body}\r\n.\r\n`
+  if (!payload.html) {
+    const headers = [
+      `From: ${payload.from}`,
+      `To: ${payload.to}`,
+      `Subject: =?UTF-8?B?${Buffer.from(payload.subject).toString('base64')}?=`,
+      'MIME-Version: 1.0',
+      'Content-Type: text/plain; charset=UTF-8',
+      'Content-Transfer-Encoding: 8bit',
+    ]
+    return tail(`${headers.join('\r\n')}\r\n\r\n${payload.text}`)
+  }
+
+  // Текст и HTML едут двумя частями, обе в base64: в base64 нет строк,
+  // начинающихся с точки, поэтому сервер не примет тело за конец письма.
+  const boundary = `cof-${randomUUID()}`
+  const encode = (value: string) =>
+    Buffer.from(value, 'utf8').toString('base64').replace(/(.{76})/g, '$1\r\n')
   const headers = [
     `From: ${payload.from}`,
     `To: ${payload.to}`,
     `Subject: =?UTF-8?B?${Buffer.from(payload.subject).toString('base64')}?=`,
     'MIME-Version: 1.0',
-    'Content-Type: text/plain; charset=UTF-8',
-    'Content-Transfer-Encoding: 8bit',
+    `Content-Type: multipart/alternative; boundary="${boundary}"`,
   ]
-  return `${headers.join('\r\n')}\r\n\r\n${payload.text}\r\n.\r\n`
+  const body = [
+    `--${boundary}`,
+    'Content-Type: text/plain; charset=UTF-8',
+    'Content-Transfer-Encoding: base64',
+    '',
+    encode(payload.text),
+    `--${boundary}`,
+    'Content-Type: text/html; charset=UTF-8',
+    'Content-Transfer-Encoding: base64',
+    '',
+    encode(payload.html),
+    `--${boundary}--`,
+  ].join('\r\n')
+  return tail(`${headers.join('\r\n')}\r\n\r\n${body}`)
 }
