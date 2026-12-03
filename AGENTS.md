@@ -95,7 +95,7 @@ Nuxt 4 + Vue 3 (vue-router 5, Pinia 4), сервер — Nitro и PostgreSQL. 31
 
 ## 5. Проверки перед сдачей
 
-`npm run lint`, `npm run check`, `npm test` — минимум для любой правки; дальше по таблице [11-checks.md](docs/rules/11-checks.md): юнит, E2E, визуальные эталоны, `npm run test:security`, `npm run clean:repo`, `npm run release:check`.
+Проверки идут один раз — перед коммитом и пушем, а не по ходу правки: `npm run lint`, `npm run check`, `npm test` как минимум, дальше по таблице [11-checks.md](docs/rules/11-checks.md) — юнит, E2E, визуальные эталоны, `npm run test:security`, `npm run clean:repo`, `npm run release:check`. Скриншот и замер живого экрана проверкой не считаются.
 
 Формат отчёта владельцу и чек-лист из 12 пунктов — [11-checks.md](docs/rules/11-checks.md). Без вердикта quality и без строки «Проверено» работа не считается готовой.
 
