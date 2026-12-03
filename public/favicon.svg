@@ -19,18 +19,22 @@
   <rect width="617" height="617" rx="99" fill="url(#cofTile)" />
   <rect width="617" height="617" rx="99" fill="url(#cofSheen)" />
   <rect x="2" y="2" width="613" height="613" rx="97" fill="none" stroke="#ffffff" stroke-opacity="0.1" />
-  <g stroke="#ffffff" stroke-linecap="round" fill="none">
-    <path d="M177 429 C 205 372 250 300 306 198" stroke-width="44" filter="url(#cofSoft)" opacity="0.5" />
-    <path d="M177 429 Q 320 402 461 430" stroke-width="42" filter="url(#cofSoft)" opacity="0.5" />
-    <path d="M177 429 C 205 372 250 300 306 198" stroke-width="41" />
-    <path d="M177 429 Q 320 402 461 430" stroke-width="38" />
-  </g>
-  <g fill="#ffffff">
-    <circle cx="306" cy="198" r="46" filter="url(#cofSoft)" opacity="0.45" />
-    <circle cx="177" cy="429" r="46" filter="url(#cofSoft)" opacity="0.45" />
-    <circle cx="461" cy="430" r="46" filter="url(#cofSoft)" opacity="0.45" />
-    <circle cx="306" cy="198" r="44" />
-    <circle cx="177" cy="429" r="44" />
-    <circle cx="461" cy="430" r="44" />
+  <!-- Глиф стоит по центру плитки: рамка узлов 133..505 по X и 154..474 по Y,
+       без сдвига центр уезжал на 10.5 вправо и на 5.5 вниз. -->
+  <g transform="translate(-10.5 -5.5)">
+    <g stroke="#ffffff" stroke-linecap="round" fill="none">
+      <path d="M177 429 C 205 372 250 300 306 198" stroke-width="44" filter="url(#cofSoft)" opacity="0.5" />
+      <path d="M177 429 Q 320 402 461 430" stroke-width="42" filter="url(#cofSoft)" opacity="0.5" />
+      <path d="M177 429 C 205 372 250 300 306 198" stroke-width="41" />
+      <path d="M177 429 Q 320 402 461 430" stroke-width="38" />
+    </g>
+    <g fill="#ffffff">
+      <circle cx="306" cy="198" r="46" filter="url(#cofSoft)" opacity="0.45" />
+      <circle cx="177" cy="429" r="46" filter="url(#cofSoft)" opacity="0.45" />
+      <circle cx="461" cy="430" r="46" filter="url(#cofSoft)" opacity="0.45" />
+      <circle cx="306" cy="198" r="44" />
+      <circle cx="177" cy="429" r="44" />
+      <circle cx="461" cy="430" r="44" />
+    </g>
   </g>
 </svg>
