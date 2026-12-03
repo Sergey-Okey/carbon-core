@@ -144,11 +144,11 @@
         drag-label="Перетащить виджет направлений"
         v-bind="dragHandlers('focus')"
       >
-        <AnalyticsNestedArcs
-          :key="progressArcsKey"
-          :arcs="nestedArcs"
+        <AnalyticsDirectionProgress
+          :key="directionArcsKey"
+          :arcs="directionArcs"
           :score="progressScore"
-          :empty="!nestedArcs.length"
+          :empty="!directionArcs.length"
           empty-hint="Закройте задачи и этапы — дуги появятся здесь"
         />
       </AnalyticsWidgetShell>
@@ -169,7 +169,7 @@
         drag-label="Перетащить виджет категорий"
         v-bind="dragHandlers('categories')"
       >
-        <AnalyticsCategoryChart
+        <AnalyticsCategoryDistribution
           :items="categoryItems"
           :empty="!analyticsTasks.length"
           empty-title="Нет задач"
@@ -225,7 +225,7 @@
           drag-label="Перетащить блок привычек"
           v-bind="dragHandlers('habits')"
         >
-          <AnalyticsHeroProgress
+          <AnalyticsDailyProgress
             :value="activeHabitsToday"
             unit="закрыто"
             :progress="habitsProgress"
@@ -237,17 +237,17 @@
         </AnalyticsWidgetShell>
 
         <AnalyticsWidgetShell
-          title="Голограмма"
-          subtitle="Пульс активности за период"
+          title="Пульс активности"
+          subtitle="Активность за период"
           :icon="Sparkles"
           :span="1"
           fluid
           enter="expand-blur"
           :draggable="false"
         >
-          <AnalyticsHologram
+          <AnalyticsActivityPulse
             :series="activitySeries"
-            :metrics="hologramMetrics"
+            :metrics="activityMetrics"
             :empty="!hasActivityData && focusScore === 0"
           />
         </AnalyticsWidgetShell>
@@ -384,7 +384,7 @@
         drag-label="Перетащить гистограмму тегов"
         v-bind="dragHandlers('tags')"
       >
-        <AnalyticsTagChart
+        <AnalyticsTagDistribution
           :items="tagStats"
           :empty="!tagStats.length"
           empty-title="Нет тегов"
@@ -560,7 +560,7 @@ const {
 const dragWidgetId = ref<AnalyticsWidgetId | null>(null)
 const dropTargetId = ref<AnalyticsWidgetId | null>(null)
 
-const nestedArcs = computed(() => {
+const directionArcs = computed(() => {
   const branches = topBranchStats.value.slice(0, 4)
   if (branches.length) {
     return branches.map((branch) => ({
@@ -588,8 +588,8 @@ const progressScore = computed(() => {
   return focusScore.value
 })
 
-const progressArcsKey = computed(() =>
-  nestedArcs.value.map((arc) => arc.key).join('|')
+const directionArcsKey = computed(() =>
+  directionArcs.value.map((arc) => arc.key).join('|')
 )
 
 const categoryItems = computed(() =>
@@ -651,7 +651,7 @@ const habitBestStreak = computed(() => {
   return { current, longest }
 })
 
-const hologramMetrics = computed(() =>
+const activityMetrics = computed(() =>
   focusMetrics.value.slice(0, 4).map((metric) => ({
     key: metric.key,
     label: metric.label,
