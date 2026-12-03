@@ -21,7 +21,10 @@
     </article>
     <footer>
       <span>COF Board</span>
-      <a href="mailto:sergeyborisov_1@vk.ru">sergeyborisov_1@vk.ru</a>
+      <div class="doc-footer__tail">
+        <a href="mailto:sergeyborisov_1@vk.ru">sergeyborisov_1@vk.ru</a>
+        <SocialLinks compact />
+      </div>
     </footer>
   </main>
 </template>
@@ -202,8 +205,9 @@ h1 {
 
 footer {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
-  align-items: baseline;
+  align-items: center;
   gap: var(--space-4);
   max-width: 820px;
   margin-inline: auto;
@@ -218,6 +222,12 @@ footer {
   a {
     @include inline-link;
   }
+}
+
+.doc-footer__tail {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
 }
 
 @media (max-width: 640px) {

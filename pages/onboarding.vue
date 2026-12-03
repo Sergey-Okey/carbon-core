@@ -2437,9 +2437,16 @@ onBeforeUnmount(() => {
             </button>
           </nav>
 
-          <p class="footer__copy">© {{ year }} COF&nbsp;Board</p>
+          <div class="footer__tail">
+            <SocialLinks />
+            <p class="footer__copy">© {{ year }} COF&nbsp;Board</p>
+          </div>
         </div>
       </footer>
+
+      <Teleport to="body">
+        <SocialSubscribePrompt />
+      </Teleport>
 
       <Teleport to="body">
         <Transition name="donate-pop">
@@ -4677,8 +4684,15 @@ html:not(.light-theme) .hero__lead {
   }
 }
 
+.footer__tail {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  margin-inline-start: auto;
+}
+
 .footer__copy {
-  margin: 0 0 0 auto;
+  margin: 0;
   color: var(--color-text-secondary);
   font-size: var(--text-sm);
 }
@@ -4778,6 +4792,12 @@ html:not(.light-theme) .hero__lead {
 
   .footer__copy {
     margin-inline-start: 0;
+  }
+
+  .footer__tail {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: var(--space-2);
   }
 
   .flow {
