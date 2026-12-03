@@ -36,7 +36,6 @@
           </defs>
           <path class="area" :d="areaPath" :fill="`url(#${fillId})`" />
           <path class="line line--glow" :d="linePath" />
-          <path class="line line--flow" :d="linePath" />
           <path class="line" :d="linePath" />
           <g class="nodes">
             <circle
@@ -125,12 +124,38 @@ const points = computed(() => {
   })
 })
 
-const linePath = computed(() => {
-  if (!points.value.length) return ''
-  return points.value
-    .map((pt, i) => `${i === 0 ? 'M' : 'L'} ${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`)
-    .join(' ')
-})
+// Плавная линия через все точки: Catmull-Rom, пересчитанный в кубические
+// Безье. Контрольные точки держим в полосе своего отрезка — кривая остаётся
+// гладкой, но не ныряет ниже нуля перед пиком.
+function clampToSegment(value: number, a: number, b: number) {
+  const low = Math.min(a, b)
+  const high = Math.max(a, b)
+  return Math.min(high, Math.max(low, value))
+}
+
+function smoothPath(pts: Array<{ x: number; y: number }>): string {
+  if (!pts.length) return ''
+  const head = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`
+  if (pts.length === 1) return head
+  const at = (index: number) => pts[Math.max(0, Math.min(pts.length - 1, index))]
+  const parts = [head]
+  for (let i = 0; i < pts.length - 1; i += 1) {
+    const p0 = at(i - 1)
+    const p1 = at(i)
+    const p2 = at(i + 1)
+    const p3 = at(i + 2)
+    const c1x = p1.x + (p2.x - p0.x) / 6
+    const c1y = clampToSegment(p1.y + (p2.y - p0.y) / 6, p1.y, p2.y)
+    const c2x = p2.x - (p3.x - p1.x) / 6
+    const c2y = clampToSegment(p2.y - (p3.y - p1.y) / 6, p1.y, p2.y)
+    parts.push(
+      `C ${c1x.toFixed(1)} ${c1y.toFixed(1)} ${c2x.toFixed(1)} ${c2y.toFixed(1)} ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`
+    )
+  }
+  return parts.join(' ')
+}
+
+const linePath = computed(() => smoothPath(points.value))
 
 const areaPath = computed(() => {
   if (!points.value.length) return ''
@@ -231,46 +256,36 @@ const detail = computed(() => {
 
 .line {
   fill: none;
-  stroke: color-mix(in srgb, var(--accent) 68%, transparent);
-  stroke-width: 1.6;
+  stroke: var(--accent);
+  stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
   vector-effect: non-scaling-stroke;
 
   &--glow {
-    stroke: color-mix(in srgb, var(--accent) 28%, transparent);
-    stroke-width: 5;
-    opacity: 0.55;
-  }
-
-  &--flow {
-    stroke: color-mix(in srgb, var(--accent) 48%, transparent);
-    stroke-width: 2.4;
-    stroke-dasharray: 5 16;
-    animation: trend-flow 2.4s linear infinite;
-    opacity: 0.9;
+    stroke: color-mix(in srgb, var(--accent) 30%, transparent);
+    stroke-width: 7;
+    opacity: 0.45;
   }
 }
 
 .node {
-  fill: color-mix(in srgb, var(--accent) 58%, transparent);
-  stroke: color-mix(in srgb, var(--accent) 32%, var(--color-surface-1) 40%);
+  fill: var(--accent);
+  stroke: color-mix(in srgb, var(--color-surface-1) 70%, transparent);
   stroke-width: 1.25;
   vector-effect: non-scaling-stroke;
   cursor: pointer;
+  opacity: 0.55;
   transform-box: fill-box;
   transform-origin: center;
-  animation: neuron-pulse 2.8s ease-in-out infinite;
-  animation-delay: calc(var(--i, 0) * 0.12s);
   transition:
-    fill var(--transition-standard),
-    stroke var(--transition-standard);
+    opacity var(--transition-standard),
+    r var(--transition-standard);
 
   &.today,
   &.hot {
-    fill: var(--accent);
-    stroke: color-mix(in srgb, var(--accent) 70%, transparent);
-    animation: neuron-hot 1.6s ease-in-out infinite;
+    opacity: 1;
+    filter: drop-shadow(0 0 4px color-mix(in srgb, var(--accent) 55%, transparent));
   }
 }
 
@@ -323,12 +338,6 @@ const detail = computed(() => {
   }
 }
 
-@keyframes trend-flow {
-  to {
-    stroke-dashoffset: -42;
-  }
-}
-
 @keyframes trend-area {
   0%,
   100% {
@@ -340,36 +349,8 @@ const detail = computed(() => {
   }
 }
 
-@keyframes neuron-pulse {
-  0%,
-  100% {
-    opacity: 0.55;
-    filter: drop-shadow(0 0 0 transparent);
-  }
-
-  45% {
-    opacity: 1;
-    filter: drop-shadow(0 0 3px color-mix(in srgb, var(--accent) 45%, transparent));
-  }
-}
-
-@keyframes neuron-hot {
-  0%,
-  100% {
-    opacity: 0.85;
-    filter: drop-shadow(0 0 2px color-mix(in srgb, var(--accent) 40%, transparent));
-  }
-
-  50% {
-    opacity: 1;
-    filter: drop-shadow(0 0 5px color-mix(in srgb, var(--accent) 70%, transparent));
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .area,
-  .line--flow,
-  .node {
+  .area {
     animation: none;
   }
 }

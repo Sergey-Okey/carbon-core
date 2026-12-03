@@ -43,7 +43,8 @@ withDefaults(defineProps<{ size?: number }>(), { size: 18 })
 .timi-avatar {
   display: inline-block;
   flex: 0 0 auto;
-  color: var(--timi-accent, var(--color-accent));
+  // Иконка агента — знак, а не часть интерфейса: пользовательский акцент её не красит.
+  color: var(--color-accent-brand);
   vertical-align: -3px;
 }
 </style>

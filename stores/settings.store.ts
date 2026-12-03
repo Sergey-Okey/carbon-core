@@ -10,9 +10,11 @@ import { contrastInk } from '~/utils/contrastColor'
 
 const DEVICE_APPEARANCE_KEY = 'carbon-device-appearance'
 
+type ThemeMode = 'dark' | 'light' | 'system' | 'schedule'
+
 type DeviceAppearance = {
-  themeMode?: string
-  theme?: string
+  themeMode?: ThemeMode
+  theme?: 'dark' | 'light'
   accentColor?: string
   lightThemeFrom?: string
   darkThemeFrom?: string
@@ -22,7 +24,7 @@ export const useSettingsStore = defineStore(
   'settings',
   () => {
     const theme = ref<'dark' | 'light'>('dark')
-    const themeMode = ref<'dark' | 'light' | 'system' | 'schedule'>('dark')
+    const themeMode = ref<ThemeMode>('dark')
     const lightThemeFrom = ref<string>('08:00')
     const darkThemeFrom = ref<string>('20:00')
     const accentColor = ref<string>(ACCENT_COLORS[0].value)

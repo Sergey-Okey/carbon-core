@@ -21,9 +21,7 @@ withDefaults(
 
 <style scoped lang="scss">
 .glass-card {
-  border-radius: var(--radius-lg);
-  padding: var(--panel-padding);
-  color: var(--color-text-primary);
+  @include card-base;
 
   &.no-padding {
     padding: 0;
@@ -31,19 +29,14 @@ withDefaults(
 }
 
 .variant-glass {
-  @include glass;
-  border: var(--ui-border);
+  @include card-surface-glass;
 }
 
 .variant-frosted {
-  @include frosted;
-  background-color: var(--frosted-surface);
-  overflow: visible;
+  @include card-surface-frosted;
 }
 
 .variant-surface {
-  border: var(--ui-border);
-  background: var(--color-surface-1);
-  box-shadow: none;
+  @include card-surface-surface;
 }
 </style>

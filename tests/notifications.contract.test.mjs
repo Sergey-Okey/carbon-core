@@ -125,6 +125,21 @@ test('feed listing is capped and cursor based', async () => {
   assert.match(list, /NOT \$\{Boolean\(options\.unreadOnly\)\}/)
 })
 
+test('reminders stay out of the history feed and unread counter', async () => {
+  const policy = await read('server/utils/notificationPolicy.ts')
+  const kinds = policy.match(/export const REMINDER_KINDS = \[([\s\S]*?)\] as const/)
+  assert.ok(kinds, 'нет списка видов-напоминаний')
+  for (const kind of ['daily-plan', 'habit-check', 'focus-checkin', 'weekly-review', 'personal-reminder']) {
+    assert.ok(kinds[1].includes(`'${kind}'`), `в истории не должен появляться ${kind}`)
+  }
+  assert.match(policy, /export const REMINDER_KINDS = [\s\S]*?\n\] as const/)
+
+  const storage = await read('server/utils/notificationsStorage.ts')
+  const exclude = /NOT \(kind = ANY\(\$\{\[\.\.\.REMINDER_KINDS\]\}::text\[\]\)\)/
+  assert.match(funcBody(storage, 'listNotifications'), exclude, 'лента без фильтра напоминаний')
+  assert.match(funcBody(storage, 'countUnread'), exclude, 'счётчик непрочитанных считает напоминания')
+})
+
 test('due rules are evaluated by weekday mask, local time and fired date', async () => {
   const storage = await read('server/utils/notificationsStorage.ts')
   const due = funcBody(storage, 'listDueRules')

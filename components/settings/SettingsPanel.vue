@@ -1183,7 +1183,9 @@ async function resetAllData() {
       'prefs'
       'tags'
       'data';
-    gap: var(--form-section-gap);
+    // В стопке те же 16px, что и между виджетами на широком экране, а на
+    // телефоне — 12px из --panel-gap. 32px здесь рвали ритм панели.
+    gap: var(--panel-gap);
     align-items: start;
   }
 

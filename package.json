@@ -45,7 +45,9 @@
     "check": "npm run typecheck && npm run build",
     "start": "node .output/server/index.mjs",
     "preview": "node node_modules/nuxt/bin/nuxt.mjs preview",
-    "db:up": "node ./scripts/db-up.mjs"
+    "db:up": "node ./scripts/db-up.mjs",
+    "tests:manifest": "node scripts/tests-manifest.mjs",
+    "tests:run": "node scripts/tests-run.mjs"
   },
   "dependencies": {
     "@devmansam/device-mockup": "^1.0.2",

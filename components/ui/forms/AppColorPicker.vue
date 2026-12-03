@@ -1,6 +1,8 @@
 <template>
   <div
+    ref="root"
     class="color-picker"
+    :style="columnsStyle"
     role="radiogroup"
     :aria-label="label"
     :aria-invalid="invalid || undefined"
@@ -72,6 +74,32 @@ const inkPalette = ref<Record<string, string>>({})
 const themeTick = ref(0)
 let themeObserver: MutationObserver | null = null
 
+// Раскладка свотчей на узком экране. Шесть в ряд из семи цветов оставляли
+// седьмой одного в целом ряду; вместо этого ряды выравниваются (4+3).
+// Колонки считаются по фактической ширине: раскладка одна и та же для любого
+// числа цветов и любой ширины карточки.
+const root = ref<HTMLElement | null>(null)
+const columns = ref(0)
+let layoutObserver: ResizeObserver | null = null
+
+const columnsStyle = computed(() =>
+  columns.value > 1 ? { '--picker-columns': String(columns.value) } : undefined
+)
+
+function measureColumns() {
+  const el = root.value
+  const count = props.options.length
+  if (!el || !count) return
+  const first = el.firstElementChild as HTMLElement | null
+  const styles = getComputedStyle(el)
+  const gap = Number.parseFloat(styles.columnGap || styles.gap || '0') || 0
+  const size = first?.getBoundingClientRect().width ?? 0
+  if (!size) return
+  const perRow = Math.max(1, Math.floor((el.clientWidth + gap) / (size + gap)))
+  const rows = Math.ceil(count / perRow)
+  columns.value = Math.min(count, Math.ceil(count / rows))
+}
+
 function refreshInkPalette() {
   inkPalette.value = Object.fromEntries(
     props.options.map((option) => {
@@ -92,20 +120,30 @@ function swatchStyle(option: ColorPickerOption): Record<string, string> {
 watch([() => props.options, themeTick], refreshInkPalette, { immediate: true, deep: true })
 
 onMounted(() => {
-  if (typeof MutationObserver === 'undefined') return
+  if (typeof MutationObserver !== 'undefined') {
+    themeObserver = new MutationObserver(() => {
+      themeTick.value += 1
+    })
+    themeObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['class', 'style'],
+    })
+  }
 
-  themeObserver = new MutationObserver(() => {
-    themeTick.value += 1
-  })
-  themeObserver.observe(document.documentElement, {
-    attributes: true,
-    attributeFilter: ['class', 'style'],
-  })
+  measureColumns()
+  if (typeof ResizeObserver !== 'undefined' && root.value) {
+    layoutObserver = new ResizeObserver(measureColumns)
+    layoutObserver.observe(root.value)
+  }
 })
+
+watch(() => props.options.length, measureColumns, { flush: 'post' })
 
 onBeforeUnmount(() => {
   themeObserver?.disconnect()
   themeObserver = null
+  layoutObserver?.disconnect()
+  layoutObserver = null
 })
 </script>
 
@@ -200,6 +238,9 @@ onBeforeUnmount(() => {
 
 @media (pointer: coarse), (max-width: 767px) {
   .color-picker {
+    display: grid;
+    grid-template-columns: repeat(var(--picker-columns, 1), minmax(0, 1fr));
+    justify-items: center;
     width: 100%;
     gap: var(--space-2);
   }

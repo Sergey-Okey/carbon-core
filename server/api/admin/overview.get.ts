@@ -1,66 +1,49 @@
-import { readFile, statfs } from 'node:fs/promises'
 import { setResponseHeader } from 'h3'
 import { requireAdmin } from '../../utils/adminAuth'
 import { adminDataCounts, databaseLatencyMs } from '../../utils/adminStorage'
+import { readBackups, readDatabaseInfo, readDeployInfo, readDisk, processSnapshot } from '../../utils/adminInfra'
 import { isAuthDatabaseConfigured } from '../../utils/authStorage'
 import { isDatabaseConfigured } from '../../utils/database'
-
-type DeployInfo = { ok: boolean; line: string | null }
-
-async function readDeployInfo(): Promise<DeployInfo> {
-  try {
-    const path = String(process.env.DEPLOY_LOG_PATH || '/var/log/cof-board-deploy.log')
-    const content = await readFile(path, 'utf8')
-    const lines = content.split(/\r?\n/).filter(Boolean)
-    for (let index = lines.length - 1; index >= 0; index -= 1) {
-      if (lines[index].includes('Deploy OK')) return { ok: true, line: lines[index] }
-    }
-    return { ok: false, line: lines.at(-1) || null }
-  } catch {
-    return { ok: false, line: null }
-  }
-}
-
-async function readDisk() {
-  try {
-    const stats = await statfs('/')
-    const total = Number(stats.blocks) * Number(stats.bsize)
-    const free = Number(stats.bfree) * Number(stats.bsize)
-    return {
-      totalGb: Math.round((total / 1024 ** 3) * 10) / 10,
-      freeGb: Math.round((free / 1024 ** 3) * 10) / 10,
-      usedPercent: total ? Math.round(((total - free) / total) * 100) : null,
-    }
-  } catch {
-    return null
-  }
-}
+import { isMailConfigured } from '../../utils/smtp'
+import { isTurnstileConfigured } from '../../utils/turnstile'
 
 export default defineEventHandler(async (event) => {
   requireAdmin(event)
   setResponseHeader(event, 'cache-control', 'no-store')
 
-  const memory = process.memoryUsage()
   const deploy = await readDeployInfo()
   const disk = await readDisk()
+  const backups = await readBackups()
+  const database = await readDatabaseInfo(6)
   const latency = await databaseLatencyMs()
   const counts = await adminDataCounts()
+  const snapshot = processSnapshot()
 
   return {
     server: {
       ok: latency !== null,
-      uptimeSeconds: Math.round(process.uptime()),
-      node: process.version,
-      platform: `${process.platform} ${process.arch}`,
-      pid: process.pid,
-      memoryRssMb: Math.round((memory.rss / 1024 ** 2) * 10) / 10,
-      memoryHeapMb: Math.round((memory.heapUsed / 1024 ** 2) * 10) / 10,
+      uptimeSeconds: snapshot.uptimeSeconds,
+      node: snapshot.node,
+      platform: snapshot.platform,
+      pid: snapshot.pid,
+      memoryRssMb: snapshot.memoryRssMb,
+      memoryHeapMb: snapshot.memoryHeapMb,
       databaseConfigured: isDatabaseConfigured(),
       authConfigured: isAuthDatabaseConfigured(),
       databaseLatencyMs: latency,
       deploy,
       disk,
-      time: new Date().toISOString(),
+      time: snapshot.time,
+    },
+    infrastructure: {
+      process: {
+        loadavg: snapshot.loadavg,
+        cpuCount: snapshot.cpuCount,
+        systemFreeGb: snapshot.systemFreeGb,
+        systemTotalGb: snapshot.systemTotalGb,
+      },
+      backups,
+      database,
     },
     counts,
     settings: {
@@ -74,6 +57,8 @@ export default defineEventHandler(async (event) => {
         process.env.NUXT_PUBLIC_VAPID_PUBLIC_KEY || process.env.VAPID_PUBLIC_KEY,
       ),
       backupConfigured: Boolean(process.env.BACKUP_ENABLED),
+      mailConfigured: isMailConfigured(),
+      turnstileConfigured: isTurnstileConfigured(),
     },
     runbook: [
       {

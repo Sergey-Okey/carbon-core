@@ -1,0 +1,365 @@
+{
+  "generatedAt": "2026-12-03T21:41:45.530Z",
+  "totalFiles": 55,
+  "totalCases": 635,
+  "oldest": "2026-11-25",
+  "newest": "2026-12-03",
+  "zones": [
+    {
+      "id": "unit",
+      "label": "Юнит",
+      "files": 13,
+      "cases": 133
+    },
+    {
+      "id": "e2e",
+      "label": "E2E",
+      "files": 3,
+      "cases": 21
+    },
+    {
+      "id": "security",
+      "label": "Безопасность",
+      "files": 7,
+      "cases": 90
+    },
+    {
+      "id": "contract",
+      "label": "Контракты",
+      "files": 32,
+      "cases": 391
+    }
+  ],
+  "files": [
+    {
+      "path": "tests/accessStorage.test.mjs",
+      "cases": 3,
+      "bytes": 1063,
+      "updated": "2026-11-25"
+    },
+    {
+      "path": "tests/agents.contract.test.mjs",
+      "cases": 9,
+      "bytes": 6990,
+      "updated": "2026-12-02"
+    },
+    {
+      "path": "tests/ai.config.test.mjs",
+      "cases": 9,
+      "bytes": 4713,
+      "updated": "2026-12-01"
+    },
+    {
+      "path": "tests/ai.protocol.test.mjs",
+      "cases": 13,
+      "bytes": 12184,
+      "updated": "2026-11-25"
+    },
+    {
+      "path": "tests/ai.provider.contract.test.mjs",
+      "cases": 6,
+      "bytes": 3829,
+      "updated": "2026-11-25"
+    },
+    {
+      "path": "tests/ai.search.test.mjs",
+      "cases": 7,
+      "bytes": 4315,
+      "updated": "2026-11-25"
+    },
+    {
+      "path": "tests/ai.security.contract.test.mjs",
+      "cases": 10,
+      "bytes": 5288,
+      "updated": "2026-12-01"
+    },
+    {
+      "path": "tests/analytics.consent.contract.test.mjs",
+      "cases": 34,
+      "bytes": 21397,
+      "updated": "2026-12-02"
+    },
+    {
+      "path": "tests/analytics.integrity.test.mjs",
+      "cases": 3,
+      "bytes": 1764,
+      "updated": "2026-11-25"
+    },
+    {
+      "path": "tests/analyticsMath.test.mjs",
+      "cases": 8,
+      "bytes": 4420,
+      "updated": "2026-11-25"
+    },
+    {
+      "path": "tests/autolayout.flow.contract.test.mjs",
+      "cases": 4,
+      "bytes": 5830,
+      "updated": "2026-11-25"
+    },
+    {
+      "path": "tests/autoLayout.test.mjs",
+      "cases": 19,
+      "bytes": 22808,
+      "updated": "2026-12-01"
+    },
+    {
+      "path": "tests/boardIcons.contract.test.mjs",
+      "cases": 2,
+      "bytes": 936,
+      "updated": "2026-11-25"
+    },
+    {
+      "path": "tests/demo.rule.test.mjs",
+      "cases": 2,
+      "bytes": 813,
+      "updated": "2026-11-25"
+    },
+    {
+      "path": "tests/deploy.contract.test.mjs",
+      "cases": 4,
+      "bytes": 1975,
+      "updated": "2026-11-25"
+    },
+    {
+      "path": "tests/e2e.contract.test.mjs",
+      "cases": 3,
+      "bytes": 1477,
+      "updated": "2026-12-01"
+    },
+    {
+      "path": "tests/e2e/auth-layout.spec.ts",
+      "cases": 1,
+      "bytes": 8940,
+      "updated": "2026-12-01"
+    },
+    {
+      "path": "tests/e2e/onboarding.spec.ts",
+      "cases": 19,
+      "bytes": 35359,
+      "updated": "2026-12-01"
+    },
+    {
+      "path": "tests/e2e/visual.spec.ts",
+      "cases": 1,
+      "bytes": 3317,
+      "updated": "2026-12-02"
+    },
+    {
+      "path": "tests/friends.collab.contract.test.mjs",
+      "cases": 1,
+      "bytes": 6579,
+      "updated": "2026-11-25"
+    },
+    {
+      "path": "tests/hygiene.contract.test.mjs",
+      "cases": 5,
+      "bytes": 5038,
+      "updated": "2026-12-01"
+    },
+    {
+      "path": "tests/levelCalculator.test.mjs",
+      "cases": 2,
+      "bytes": 781,
+      "updated": "2026-11-25"
+    },
+    {
+      "path": "tests/mobile-oauth.contract.test.mjs",
+      "cases": 4,
+      "bytes": 3029,
+      "updated": "2026-12-02"
+    },
+    {
+      "path": "tests/noteMarkup.test.mjs",
+      "cases": 5,
+      "bytes": 1771,
+      "updated": "2026-11-25"
+    },
+    {
+      "path": "tests/notifications.client.contract.test.mjs",
+      "cases": 33,
+      "bytes": 45355,
+      "updated": "2026-12-03"
+    },
+    {
+      "path": "tests/notifications.contract.test.mjs",
+      "cases": 23,
+      "bytes": 23708,
+      "updated": "2026-12-03"
+    },
+    {
+      "path": "tests/notifications.scheduler.contract.test.mjs",
+      "cases": 14,
+      "bytes": 9261,
+      "updated": "2026-11-25"
+    },
+    {
+      "path": "tests/release.test.mjs",
+      "cases": 18,
+      "bytes": 11282,
+      "updated": "2026-12-01"
+    },
+    {
+      "path": "tests/security.attack.test.mjs",
+      "cases": 9,
+      "bytes": 11965,
+      "updated": "2026-12-01"
+    },
+    {
+      "path": "tests/security.clientIp.test.mjs",
+      "cases": 10,
+      "bytes": 3930,
+      "updated": "2026-11-25"
+    },
+    {
+      "path": "tests/security.contract.test.mjs",
+      "cases": 12,
+      "bytes": 9731,
+      "updated": "2026-12-01"
+    },
+    {
+      "path": "tests/security.dbops.contract.test.mjs",
+      "cases": 5,
+      "bytes": 5086,
+      "updated": "2026-11-25"
+    },
+    {
+      "path": "tests/security.hardening.contract.test.mjs",
+      "cases": 32,
+      "bytes": 22147,
+      "updated": "2026-11-25"
+    },
+    {
+      "path": "tests/seo.test.mjs",
+      "cases": 18,
+      "bytes": 17800,
+      "updated": "2026-12-02"
+    },
+    {
+      "path": "tests/session.revocation.contract.test.mjs",
+      "cases": 12,
+      "bytes": 8583,
+      "updated": "2026-12-01"
+    },
+    {
+      "path": "tests/settings.accent.test.mjs",
+      "cases": 2,
+      "bytes": 596,
+      "updated": "2026-11-25"
+    },
+    {
+      "path": "tests/social.contract.test.mjs",
+      "cases": 5,
+      "bytes": 2759,
+      "updated": "2026-12-03"
+    },
+    {
+      "path": "tests/sync.guard.contract.test.mjs",
+      "cases": 12,
+      "bytes": 15360,
+      "updated": "2026-12-01"
+    },
+    {
+      "path": "tests/syncStorage.test.mjs",
+      "cases": 4,
+      "bytes": 1681,
+      "updated": "2026-12-01"
+    },
+    {
+      "path": "tests/timi.contract.test.mjs",
+      "cases": 49,
+      "bytes": 50453,
+      "updated": "2026-12-01"
+    },
+    {
+      "path": "tests/timi.hub.contract.test.mjs",
+      "cases": 26,
+      "bytes": 33504,
+      "updated": "2026-12-01"
+    },
+    {
+      "path": "tests/uiux.contract.test.mjs",
+      "cases": 44,
+      "bytes": 67818,
+      "updated": "2026-12-02"
+    },
+    {
+      "path": "tests/unit/card-shell.spec.ts",
+      "cases": 7,
+      "bytes": 3452,
+      "updated": "2026-12-03"
+    },
+    {
+      "path": "tests/unit/color-picker.spec.ts",
+      "cases": 6,
+      "bytes": 3251,
+      "updated": "2026-11-25"
+    },
+    {
+      "path": "tests/unit/contrast-color.spec.ts",
+      "cases": 12,
+      "bytes": 4087,
+      "updated": "2026-11-25"
+    },
+    {
+      "path": "tests/unit/date-picker.spec.ts",
+      "cases": 3,
+      "bytes": 1713,
+      "updated": "2026-11-25"
+    },
+    {
+      "path": "tests/unit/day-key.spec.ts",
+      "cases": 2,
+      "bytes": 1374,
+      "updated": "2026-11-25"
+    },
+    {
+      "path": "tests/unit/habit-backdate.spec.ts",
+      "cases": 6,
+      "bytes": 4275,
+      "updated": "2026-12-01"
+    },
+    {
+      "path": "tests/unit/mobile-start.spec.ts",
+      "cases": 12,
+      "bytes": 11622,
+      "updated": "2026-11-25"
+    },
+    {
+      "path": "tests/unit/notification-toast-pause.spec.ts",
+      "cases": 5,
+      "bytes": 3773,
+      "updated": "2026-12-02"
+    },
+    {
+      "path": "tests/unit/reminder-foundation.spec.ts",
+      "cases": 39,
+      "bytes": 29932,
+      "updated": "2026-11-25"
+    },
+    {
+      "path": "tests/unit/social-links.spec.ts",
+      "cases": 6,
+      "bytes": 2342,
+      "updated": "2026-12-03"
+    },
+    {
+      "path": "tests/unit/social-prompt.spec.ts",
+      "cases": 4,
+      "bytes": 3051,
+      "updated": "2026-12-03"
+    },
+    {
+      "path": "tests/unit/timi-report.spec.ts",
+      "cases": 22,
+      "bytes": 24426,
+      "updated": "2026-11-25"
+    },
+    {
+      "path": "tests/unit/timi-undo.spec.ts",
+      "cases": 9,
+      "bytes": 17306,
+      "updated": "2026-11-25"
+    }
+  ]
+}

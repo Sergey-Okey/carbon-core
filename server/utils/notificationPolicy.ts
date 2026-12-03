@@ -282,6 +282,18 @@ export function pushPresentationFor(
 
 export const PUSH_TAG_KINDS = Object.keys(pushCopy)
 
+// Напоминания (правила расписания и личные) доставляются пушем и тостом, но в
+// историю уведомлений не попадают: в истории только важное — заявки в друзья,
+// приглашения на доски, ответы на них. Список — единственный источник правды:
+// по нему фильтруют и лента, и счётчик непрочитанных.
+export const REMINDER_KINDS = [
+  'daily-plan',
+  'habit-check',
+  'focus-checkin',
+  'weekly-review',
+  'personal-reminder',
+] as const
+
 export function resetNotificationPolicyState(): void {
   budgets.clear()
   quietPending.clear()

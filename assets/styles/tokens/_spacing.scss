@@ -25,6 +25,11 @@
   --overlay-offset-top: calc(var(--space-16) + var(--space-2));
   --overlay-offset-block: calc(var(--space-16) + var(--space-6));
 
+  // Высота плитки карточки — одна договорённость на весь интерфейс:
+  // аналитика, стек событий и плитки профиля берут её отсюда, а не из JS.
+  --tile-h: 500px;
+  --tile-h-tablet: 380px;
+
   --island-item: var(--space-12);
   --island-gap: var(--space-2);
   --island-pad-block: var(--space-2);
@@ -48,8 +53,15 @@
 }
 
 
+@media (max-width: 1100px) {
+  :root {
+    --tile-h: var(--tile-h-tablet);
+  }
+}
+
 @media (max-width: 767px) {
   :root {
+    --tile-h: auto;
     --island-count: 6;
     --board-island-width: calc(100dvw - 2 * var(--space-3));
     --panel-padding: var(--space-4);

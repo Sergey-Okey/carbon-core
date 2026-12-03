@@ -144,11 +144,11 @@
         drag-label="Перетащить виджет направлений"
         v-bind="dragHandlers('focus')"
       >
-        <AnalyticsNestedArcs
-          :key="progressArcsKey"
-          :arcs="nestedArcs"
+        <AnalyticsDirectionProgress
+          :key="directionArcsKey"
+          :arcs="directionArcs"
           :score="progressScore"
-          :empty="!nestedArcs.length"
+          :empty="!directionArcs.length"
           empty-hint="Закройте задачи и этапы — дуги появятся здесь"
         />
       </AnalyticsWidgetShell>
@@ -169,7 +169,7 @@
         drag-label="Перетащить виджет категорий"
         v-bind="dragHandlers('categories')"
       >
-        <AnalyticsCategoryChart
+        <AnalyticsCategoryDistribution
           :items="categoryItems"
           :empty="!analyticsTasks.length"
           empty-title="Нет задач"
@@ -225,7 +225,7 @@
           drag-label="Перетащить блок привычек"
           v-bind="dragHandlers('habits')"
         >
-          <AnalyticsHeroProgress
+          <AnalyticsDailyProgress
             :value="activeHabitsToday"
             unit="закрыто"
             :progress="habitsProgress"
@@ -237,17 +237,17 @@
         </AnalyticsWidgetShell>
 
         <AnalyticsWidgetShell
-          title="Голограмма"
-          subtitle="Пульс активности за период"
+          title="Пульс активности"
+          subtitle="Активность за период"
           :icon="Sparkles"
           :span="1"
           fluid
           enter="expand-blur"
           :draggable="false"
         >
-          <AnalyticsHologram
+          <AnalyticsActivityPulse
             :series="activitySeries"
-            :metrics="hologramMetrics"
+            :metrics="activityMetrics"
             :empty="!hasActivityData && focusScore === 0"
           />
         </AnalyticsWidgetShell>
@@ -384,7 +384,7 @@
         drag-label="Перетащить гистограмму тегов"
         v-bind="dragHandlers('tags')"
       >
-        <AnalyticsTagChart
+        <AnalyticsTagDistribution
           :items="tagStats"
           :empty="!tagStats.length"
           empty-title="Нет тегов"
@@ -560,9 +560,7 @@ const {
 const dragWidgetId = ref<AnalyticsWidgetId | null>(null)
 const dropTargetId = ref<AnalyticsWidgetId | null>(null)
 
-const WIDGET_HEIGHT = 500
-
-const nestedArcs = computed(() => {
+const directionArcs = computed(() => {
   const branches = topBranchStats.value.slice(0, 4)
   if (branches.length) {
     return branches.map((branch) => ({
@@ -590,8 +588,8 @@ const progressScore = computed(() => {
   return focusScore.value
 })
 
-const progressArcsKey = computed(() =>
-  nestedArcs.value.map((arc) => arc.key).join('|')
+const directionArcsKey = computed(() =>
+  directionArcs.value.map((arc) => arc.key).join('|')
 )
 
 const categoryItems = computed(() =>
@@ -653,7 +651,7 @@ const habitBestStreak = computed(() => {
   return { current, longest }
 })
 
-const hologramMetrics = computed(() =>
+const activityMetrics = computed(() =>
   focusMetrics.value.slice(0, 4).map((metric) => ({
     key: metric.key,
     label: metric.label,
@@ -669,7 +667,6 @@ function widgetOrderIndex(id: AnalyticsWidgetId) {
 function tileStyle(id: AnalyticsWidgetId) {
   return {
     order: widgetOrderIndex(id),
-    '--tile-h': `${WIDGET_HEIGHT}px`,
     '--enter-delay': `${widgetOrderIndex(id) * 55}ms`,
   }
 }
@@ -992,12 +989,7 @@ function onTileDragEnd() {
 }
 
 .analytics-grid {
-  display: grid;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
-  grid-auto-flow: dense;
-  gap: var(--panel-gap);
-  width: 100%;
-  align-items: start;
+  @include card-grid;
 
   &.is-reordering :deep(.widget-shell:not(.is-dragging):not(.is-drop-target)),
   &.is-reordering .analytics-stack:not(.is-dragging):not(.is-drop-target) {
@@ -1015,7 +1007,7 @@ function onTileDragEnd() {
   gap: var(--panel-gap);
   box-sizing: border-box;
   grid-column: span 4;
-  height: var(--tile-h, 500px);
+  height: var(--tile-h);
   min-width: 0;
   transition:
     outline-color var(--transition-standard),
@@ -1050,11 +1042,6 @@ function onTileDragEnd() {
 }
 
 @media (max-width: 1100px) {
-  .analytics-grid {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-    gap: var(--space-3);
-  }
-
   // Период занимает остаток первой строки, кнопка добавления съезжает на вторую.
   // Прижимаем её вправо, иначе она висит одинокой слева.
   .analytics__add {
@@ -1063,7 +1050,6 @@ function onTileDragEnd() {
 
   .analytics-stack {
     grid-column: span 3;
-    height: 380px;
   }
 }
 
@@ -1074,14 +1060,8 @@ function onTileDragEnd() {
 
   // На узком экране фильтры больше не отжимаются периодом: своя строка-
   // лента, прокручиваемая вбок. Период и «Добавить» уходят на вторую строку.
-  .analytics-grid {
-    grid-template-columns: 1fr;
-    gap: var(--panel-gap);
-  }
-
   .analytics-stack {
     grid-column: span 1;
-    height: auto;
     min-height: 0;
     gap: var(--panel-gap);
   }

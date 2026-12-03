@@ -11,6 +11,9 @@
   --color-text-inverse: #121212;
   --color-accent: #d6d6d6;
   --color-accent-ink: var(--color-bg);
+  // Акцент темы, который не меняется пользовательской настройкой цвета:
+  // на нём держатся знаки, которые не должны перекрашиваться (иконка агента).
+  --color-accent-brand: #d6d6d6;
   --color-success: #4caf7f;
   --color-warning: #f59e0b;
   --color-error: #ff4d4d;
@@ -79,6 +82,7 @@
   --color-text-inverse: #f5f5f5;
   --color-accent: #2b2b2b;
   --color-accent-ink: var(--color-bg);
+  --color-accent-brand: #2b2b2b;
   --color-success: #00703c;
   --color-warning: #8a5a00;
   --color-error: #c00;
