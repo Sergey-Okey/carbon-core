@@ -478,13 +478,13 @@ export const useNotificationsStore = defineStore(
       reminders.value = reminders.value.filter((item) => item.at > now)
       for (const reminder of due) {
         const late = now - reminder.at > 60_000
-        push({
+        // Напоминание — сигнал, а не запись в истории: в истории только важное
+        // (заявки, приглашения), поэтому здесь тост, а не push с важностью.
+        toast({
           type: 'info',
-          category: 'system',
           title: late ? 'Пропущенное напоминание' : 'Напоминание',
           message: reminder.text,
-          important: true,
-          toast: true,
+          duration: toastDurationMs(),
         })
       }
       return due.length

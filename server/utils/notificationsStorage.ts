@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { getDatabase } from './database'
-import { decidePush, recordPushSent, type PolicyAction } from './notificationPolicy'
+import { decidePush, recordPushSent, REMINDER_KINDS, type PolicyAction } from './notificationPolicy'
 
 export type NotificationPriority = 'low' | 'normal' | 'high' | 'critical'
 
@@ -261,6 +261,7 @@ export async function listNotifications(
     SELECT id, kind, title, body, action_kind, action_id, priority, read_at, created_at
     FROM cof_notifications
     WHERE user_id = ${owner}
+      AND NOT (kind = ANY(${[...REMINDER_KINDS]}::text[]))
       AND (${before}::timestamptz IS NULL OR created_at < ${before}::timestamptz)
       AND (read_at IS NOT NULL OR NOT ${Boolean(options.unreadOnly)})
     ORDER BY created_at DESC
@@ -330,6 +331,7 @@ export async function countUnread(userId: string): Promise<number> {
     SELECT COUNT(*)::int AS total
     FROM cof_notifications
     WHERE user_id = ${owner} AND read_at IS NULL
+      AND NOT (kind = ANY(${[...REMINDER_KINDS]}::text[]))
   `) as Array<{ total: number }>
   return Number(rows[0]?.total ?? 0)
 }

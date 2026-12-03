@@ -121,7 +121,9 @@ test('reminders schedule, fire and survive a reload', async () => {
   const fire = storeFunc(store, 'fireDueReminders')
   assert.match(fire, /reminders\.value\.filter\(\(item\) => item\.at <= now\)/)
   assert.match(fire, /Пропущенное напоминание/)
-  assert.match(fire, /toast: true/)
+  assert.match(fire, /toast\(\{/, 'напоминание — тост, а не запись в истории')
+  assert.doesNotMatch(fire, /important: true/, 'напоминание больше не поднимает важность')
+  assert.doesNotMatch(fire, /\bpush\(\{/, 'напоминание не пишется в историю')
 
   const start = storeFunc(store, 'startReminderTicker')
   assert.match(start, /window\.setInterval/)
@@ -745,7 +747,7 @@ test('a pushed notice shows its title over the real body, reminders included', a
   const fire = storeFunc(store, 'fireDueReminders')
   assert.match(fire, /message: reminder\.text/, 'текст напоминания — тело, а не заголовок')
   assert.match(fire, /title: late \? 'Пропущенное напоминание' : 'Напоминание'/)
-  assert.match(fire, /toast: true/)
+  assert.match(fire, /toast\(\{/, 'напоминание доставляется тостом без записи в ленту')
 
   const panel = await read('components/base/header/NotificationCenter.vue')
   const handler = panelFunc(panel, 'handlePushSignal')
