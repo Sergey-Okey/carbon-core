@@ -1,5 +1,5 @@
 <template>
-  <article
+  <CardShell
     v-motion="shellMotion"
     class="widget-shell"
     :class="[
@@ -11,76 +11,69 @@
         'is-fluid': fluid,
       },
     ]"
+    variant="surface"
+    :title="title"
+    :subtitle="subtitle"
+    :icon="icon"
+    :aside="aside"
     @dragover.prevent="$emit('dragover')"
     @dragenter.prevent="$emit('dragenter')"
     @dragleave="$emit('dragleave', $event)"
     @drop.prevent="$emit('drop')"
   >
-    <header class="widget-shell__head">
-      <div class="widget-shell__title">
-        <span v-if="icon" class="widget-shell__icon" aria-hidden="true">
-          <component :is="icon" :size="16" />
-        </span>
-        <div class="widget-shell__copy">
-          <h2>{{ title }}</h2>
-          <p v-if="subtitle">{{ subtitle }}</p>
-        </div>
-      </div>
-      <div class="widget-shell__meta">
-        <div v-if="$slots.aside || aside" class="widget-shell__aside">
-          <slot name="aside">{{ aside }}</slot>
-        </div>
-        <button
-          v-if="canMoveUp || canMoveDown"
-          type="button"
-          class="widget-shell__action widget-shell__move"
-          :aria-label="moveUpLabel"
-          :disabled="!canMoveUp"
-          @click="$emit('moveUp')"
-        >
-          <ChevronUp :size="16" aria-hidden="true" />
-        </button>
-        <button
-          v-if="canMoveUp || canMoveDown"
-          type="button"
-          class="widget-shell__action widget-shell__move"
-          :aria-label="moveDownLabel"
-          :disabled="!canMoveDown"
-          @click="$emit('moveDown')"
-        >
-          <ChevronDown :size="16" aria-hidden="true" />
-        </button>
-        <button
-          v-if="hideable"
-          type="button"
-          class="widget-shell__action widget-shell__hide"
-          :aria-label="hideLabel"
-          @click="$emit('hide')"
-        >
-          <EyeOff :size="14" aria-hidden="true" />
-        </button>
-        <button
-          v-if="draggable"
-          type="button"
-          class="widget-shell__action widget-shell__drag"
-          draggable="true"
-          :aria-label="dragLabel"
-          @dragstart="$emit('dragstart', $event)"
-          @dragend="$emit('dragend')"
-        >
-          <GripVertical :size="16" aria-hidden="true" />
-        </button>
-      </div>
-    </header>
+    <template v-if="$slots.aside" #aside>
+      <slot name="aside" />
+    </template>
 
-    <div class="widget-shell__body">
-      <slot />
-    </div>
+    <template #actions>
+      <button
+        v-if="canMoveUp || canMoveDown"
+        type="button"
+        class="widget-shell__action widget-shell__move"
+        :aria-label="moveUpLabel"
+        :disabled="!canMoveUp"
+        @click="$emit('moveUp')"
+      >
+        <ChevronUp :size="16" aria-hidden="true" />
+      </button>
+      <button
+        v-if="canMoveUp || canMoveDown"
+        type="button"
+        class="widget-shell__action widget-shell__move"
+        :aria-label="moveDownLabel"
+        :disabled="!canMoveDown"
+        @click="$emit('moveDown')"
+      >
+        <ChevronDown :size="16" aria-hidden="true" />
+      </button>
+      <button
+        v-if="hideable"
+        type="button"
+        class="widget-shell__action widget-shell__hide"
+        :aria-label="hideLabel"
+        @click="$emit('hide')"
+      >
+        <EyeOff :size="14" aria-hidden="true" />
+      </button>
+      <button
+        v-if="draggable"
+        type="button"
+        class="widget-shell__action widget-shell__drag"
+        draggable="true"
+        :aria-label="dragLabel"
+        @dragstart="$emit('dragstart', $event)"
+        @dragend="$emit('dragend')"
+      >
+        <GripVertical :size="16" aria-hidden="true" />
+      </button>
+    </template>
 
-    <footer v-if="$slots.footer" class="widget-shell__foot">
+    <slot />
+
+    <template v-if="$slots.footer" #footer>
       <slot name="footer" />
-    </footer>
-  </article>
+    </template>
+  </CardShell>
 </template>
 
 <script setup lang="ts">
@@ -154,21 +147,12 @@ defineEmits<{
 </script>
 
 <style scoped lang="scss">
+// Оболочка виджета — это карточка плюс поведение плитки: сетка, перетаскивание,
+// скрытие и вход на экран. Всё оформление карточки живёт в CardShell.
 .widget-shell {
-  display: flex;
-  flex-direction: column;
-  // Шаг между шапкой, телом и подвалом — тот же, что между блоками панели.
-  gap: var(--space-4);
-  box-sizing: border-box;
-  min-width: 0;
   height: var(--tile-h);
-  padding: var(--panel-padding);
   overflow: hidden;
-  border: var(--ui-border);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface-1);
   box-shadow: var(--shadow-xs);
-  color: var(--color-text-primary);
   transition:
     outline-color var(--transition-standard),
     box-shadow var(--transition-standard),
@@ -200,7 +184,7 @@ defineEmits<{
   }
 
   &.is-fluid {
-    height: var(--tile-h, 100%);
+    height: var(--tile-h);
     flex: 1 1 auto;
     min-height: 0;
     overflow: visible;
@@ -237,6 +221,11 @@ defineEmits<{
   &.enter-slide-right {
     animation: widget-slide-right var(--duration-emphasized) var(--ease-emphasized) both;
   }
+
+  // В потоке панели карточка тянется, а тело не режем: содержимое остаётся видимым.
+  &.is-fluid :deep(.card-shell__body) {
+    overflow: visible;
+  }
 }
 
 @keyframes widget-fade-up {
@@ -244,6 +233,7 @@ defineEmits<{
     opacity: 0;
     transform: translateY(18px);
   }
+
   to {
     opacity: 1;
     transform: translateY(0);
@@ -255,6 +245,7 @@ defineEmits<{
     opacity: 0;
     transform: translateX(28px);
   }
+
   to {
     opacity: 1;
     transform: translateX(0);
@@ -266,6 +257,7 @@ defineEmits<{
     opacity: 0;
     transform: scale(0.88);
   }
+
   to {
     opacity: 1;
     transform: scale(1);
@@ -277,6 +269,7 @@ defineEmits<{
     opacity: 0;
     transform: rotate(-4deg) scale(0.92);
   }
+
   to {
     opacity: 1;
     transform: rotate(0) scale(1);
@@ -289,6 +282,7 @@ defineEmits<{
     filter: blur(8px);
     transform: scale(0.94);
   }
+
   to {
     opacity: 1;
     filter: blur(0);
@@ -301,10 +295,12 @@ defineEmits<{
     opacity: 0;
     transform: translateY(24px) scale(0.96);
   }
+
   60% {
     opacity: 1;
     transform: translateY(-4px) scale(1.02);
   }
+
   100% {
     opacity: 1;
     transform: translateY(0) scale(1);
@@ -317,6 +313,7 @@ defineEmits<{
     clip-path: inset(18% 0 0 0);
     transform: translateY(12px);
   }
+
   to {
     opacity: 1;
     clip-path: inset(0 0 0 0);
@@ -329,28 +326,11 @@ defineEmits<{
     opacity: 0;
     transform: translateX(-28px);
   }
+
   to {
     opacity: 1;
     transform: translateX(0);
   }
-}
-
-.widget-shell__head {
-  @include card-head;
-}
-
-.widget-shell__title {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  min-width: 0;
-}
-
-.widget-shell__meta {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  flex: 0 0 auto;
 }
 
 // Перемещение не главное действие: 24×24 по минимуму WCAG 2.5.8, появляется
@@ -438,41 +418,6 @@ defineEmits<{
   }
 }
 
-.widget-shell__icon {
-  @include card-head-icon;
-}
-
-.widget-shell__copy {
-  @include card-head-copy;
-}
-
-.widget-shell__aside {
-  @include card-head-aside;
-}
-
-.widget-shell__body {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  min-height: 0;
-  min-width: 0;
-  overflow: hidden;
-
-  .is-fluid & {
-    overflow: visible;
-  }
-}
-
-.widget-shell__foot {
-  display: grid;
-  gap: var(--space-1);
-  margin-top: auto;
-  padding-top: var(--space-3);
-  border-top: 1px solid color-mix(in srgb, var(--color-text-primary) 6%, transparent);
-  color: var(--color-text-muted);
-  font-size: var(--text-xs);
-}
-
 @media (max-width: 1100px) {
   .widget-shell.span-12 {
     grid-column: span 6;
@@ -497,27 +442,11 @@ defineEmits<{
     grid-column: span 1;
     height: auto;
     min-height: var(--space-16);
-    padding: var(--space-4);
-    gap: var(--space-3);
   }
 
   .widget-shell.is-fluid {
     height: auto;
     min-height: var(--space-16);
-  }
-
-  .widget-shell__head {
-    gap: var(--space-2);
-    padding-bottom: var(--space-2);
-  }
-
-  .widget-shell__title {
-    gap: var(--space-2);
-  }
-
-  .widget-shell__icon {
-    width: var(--space-7);
-    height: var(--space-7);
   }
 
   .widget-shell__drag {
@@ -537,11 +466,6 @@ defineEmits<{
   .widget-shell.span-6,
   .widget-shell.span-4 {
     min-height: var(--space-16);
-    padding: var(--space-3);
-  }
-
-  .widget-shell__copy p {
-    display: none;
   }
 }
 </style>

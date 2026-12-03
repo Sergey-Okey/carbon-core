@@ -989,12 +989,7 @@ function onTileDragEnd() {
 }
 
 .analytics-grid {
-  display: grid;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
-  grid-auto-flow: dense;
-  gap: var(--panel-gap);
-  width: 100%;
-  align-items: start;
+  @include card-grid;
 
   &.is-reordering :deep(.widget-shell:not(.is-dragging):not(.is-drop-target)),
   &.is-reordering .analytics-stack:not(.is-dragging):not(.is-drop-target) {
@@ -1047,11 +1042,6 @@ function onTileDragEnd() {
 }
 
 @media (max-width: 1100px) {
-  .analytics-grid {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-    gap: var(--space-3);
-  }
-
   // Период занимает остаток первой строки, кнопка добавления съезжает на вторую.
   // Прижимаем её вправо, иначе она висит одинокой слева.
   .analytics__add {
@@ -1060,7 +1050,6 @@ function onTileDragEnd() {
 
   .analytics-stack {
     grid-column: span 3;
-    height: 380px;
   }
 }
 
@@ -1071,14 +1060,8 @@ function onTileDragEnd() {
 
   // На узком экране фильтры больше не отжимаются периодом: своя строка-
   // лента, прокручиваемая вбок. Период и «Добавить» уходят на вторую строку.
-  .analytics-grid {
-    grid-template-columns: 1fr;
-    gap: var(--panel-gap);
-  }
-
   .analytics-stack {
     grid-column: span 1;
-    height: auto;
     min-height: 0;
     gap: var(--panel-gap);
   }
