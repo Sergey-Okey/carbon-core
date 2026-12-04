@@ -3,84 +3,80 @@
     <div class="admin-shell">
       <AdminTopbar v-if="view === 'panel'" :login="sessionLogin" :busy="busy" @refresh="refreshAll"
         @logout="logout" />
-      <header v-else class="admin-head">
-        <div>
-          <p class="admin-kicker">Защищённый контур</p>
-          <h1 class="admin-title">Центр управления</h1>
+
+      <section v-if="view === 'loading'" class="admin-gate" aria-busy="true">
+        <div class="admin-gate__card">
+          <AppSpinner size="md" label="Проверяю доступ" />
+          <p class="admin-gate__muted">Проверяю доступ…</p>
         </div>
-      </header>
-
-      <section v-if="view === 'loading'" class="admin-card admin-card--center">
-        <p class="admin-muted">Проверяю доступ…</p>
       </section>
 
-      <section v-else-if="view === 'setup'" class="admin-card admin-card--auth">
-        <h2 class="admin-card-title">Первый вход</h2>
-        <p class="admin-muted">
-          Код установки выдаётся один раз. После создания админа он больше не нужен, а вход —
-          по логину и паролю.
-        </p>
-        <form class="admin-form" @submit.prevent="submitSetup">
-          <label class="admin-label">
-            Логин
-            <input v-model="form.login" class="admin-input" type="text" autocomplete="username" maxlength="32" required />
-          </label>
-          <label class="admin-label">
-            Код установки
-            <input v-model="form.setupToken" class="admin-input" type="text" autocomplete="one-time-code" required />
-          </label>
-          <label class="admin-label">
-            Новый пароль (не короче 12 символов)
-            <input
-              v-model="form.password"
-              class="admin-input"
-              type="password"
-              autocomplete="new-password"
-              minlength="12"
-              required
-            />
-          </label>
-          <label class="admin-label">
-            Пароль ещё раз
-            <input
-              v-model="form.confirm"
-              class="admin-input"
-              type="password"
-              autocomplete="new-password"
-              minlength="12"
-              required
-            />
-          </label>
-          <button class="admin-btn admin-btn--primary" type="submit" :disabled="busy">
-            {{ busy ? 'Создаю…' : 'Создать админа' }}
-          </button>
-        </form>
-        <p v-if="error" class="admin-error" role="alert">{{ error }}</p>
+      <section v-else-if="view === 'setup'" class="admin-gate">
+        <div class="admin-gate__card">
+          <header class="admin-gate__head">
+            <img class="admin-gate__mark" src="/favicon.svg" alt="" aria-hidden="true" />
+            <div>
+              <p class="admin-gate__kicker">Первый вход</p>
+              <h1 class="admin-gate__title">Создайте владельца</h1>
+            </div>
+          </header>
+          <p class="admin-gate__muted">
+            Код установки выдаётся один раз и лежит в переменной окружения на сервере. После создания админа
+            вход идёт только по логину и паролю.
+          </p>
+          <form class="admin-gate__form" @submit.prevent="submitSetup">
+            <AppFormField label="Логин" for-id="admin-setup-login">
+              <AppInput id="admin-setup-login" v-model="form.login" autocomplete="username" :maxlength="32"
+                placeholder="serge" required />
+            </AppFormField>
+            <AppFormField label="Код установки" for-id="admin-setup-token">
+              <AppInput id="admin-setup-token" v-model="form.setupToken" autocomplete="one-time-code"
+                placeholder="код из .env" required />
+            </AppFormField>
+            <AppFormField label="Новый пароль" for-id="admin-setup-password" hint="Не короче 12 символов">
+              <AppInput id="admin-setup-password" v-model="form.password" type="password"
+                autocomplete="new-password" placeholder="Придумайте пароль" required />
+            </AppFormField>
+            <AppFormField label="Пароль ещё раз" for-id="admin-setup-confirm">
+              <AppInput id="admin-setup-confirm" v-model="form.confirm" type="password"
+                autocomplete="new-password" placeholder="Повторите пароль" required />
+            </AppFormField>
+            <AppButton type="submit" variant="primary" class="admin-gate__submit" :loading="busy"
+              :disabled="busy">
+              {{ busy ? 'Создаю…' : 'Создать админа' }}
+            </AppButton>
+          </form>
+          <p v-if="error" class="admin-gate__error" role="alert">{{ error }}</p>
+        </div>
       </section>
 
-      <section v-else-if="view === 'auth'" class="admin-card admin-card--auth">
-        <h2 class="admin-card-title">Вход</h2>
-        <p class="admin-muted">Доступ только для владельца проекта.</p>
-        <form class="admin-form" @submit.prevent="submitLogin">
-          <label class="admin-label">
-            Логин
-            <input v-model="form.login" class="admin-input" type="text" autocomplete="username" required />
-          </label>
-          <label class="admin-label">
-            Пароль
-            <input
-              v-model="form.password"
-              class="admin-input"
-              type="password"
-              autocomplete="current-password"
-              required
-            />
-          </label>
-          <button class="admin-btn admin-btn--primary" type="submit" :disabled="busy">
-            {{ busy ? 'Проверяю…' : 'Войти' }}
-          </button>
-        </form>
-        <p v-if="error" class="admin-error" role="alert">{{ error }}</p>
+      <section v-else-if="view === 'auth'" class="admin-gate">
+        <div class="admin-gate__card">
+          <header class="admin-gate__head">
+            <img class="admin-gate__mark" src="/favicon.svg" alt="" aria-hidden="true" />
+            <div>
+              <p class="admin-gate__kicker">Защищённый контур</p>
+              <h1 class="admin-gate__title">Центр управления</h1>
+            </div>
+          </header>
+          <p class="admin-gate__muted">Доступ только для владельца проекта.</p>
+          <form class="admin-gate__form" @submit.prevent="submitLogin">
+            <AppFormField label="Логин" for-id="admin-login">
+              <AppInput id="admin-login" v-model="form.login" autocomplete="username" placeholder="Логин"
+                required />
+            </AppFormField>
+            <AppFormField label="Пароль" for-id="admin-password">
+              <AppInput id="admin-password" v-model="form.password" type="password"
+                autocomplete="current-password" placeholder="Пароль" required />
+            </AppFormField>
+            <AppButton type="submit" variant="primary" class="admin-gate__submit" :loading="busy"
+              :disabled="busy">
+              {{ busy ? 'Проверяю…' : 'Войти' }}
+            </AppButton>
+          </form>
+          <p v-if="error" class="admin-gate__error" role="alert">{{ error }}</p>
+          <p class="admin-gate__foot">Пароль хранится хэшем. Восстановление — только сменой на сервере.</p>
+        </div>
       </section>
 
       <template v-else-if="view === 'panel' && overview">
@@ -1487,24 +1483,81 @@ onMounted(refreshSession)
   gap: var(--space-4);
 }
 
-.admin-head {
+.admin-gate {
+  display: grid;
+  place-items: center;
+  min-block-size: 70dvh;
+}
+
+.admin-gate__card {
   display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
+  flex-direction: column;
+  gap: var(--space-4);
+  inline-size: min(420px, 100%);
+  padding: var(--space-6);
+  border: var(--ui-border);
+  border-radius: var(--radius-xl);
+  background: var(--color-surface-1);
+  box-shadow: var(--shadow-md);
+}
+
+.admin-gate__head {
+  display: flex;
+  align-items: center;
   gap: var(--space-3);
 }
 
-.admin-kicker {
-  margin: 0 0 var(--space-1);
-  color: var(--color-text-secondary);
-  font-size: var(--text-xs);
+.admin-gate__mark {
+  inline-size: var(--space-11);
+  block-size: var(--space-11);
+  flex: 0 0 auto;
+  border-radius: var(--radius-full);
 }
 
-.admin-title {
+.admin-gate__kicker {
+  margin: 0 0 var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-medium);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.admin-gate__title {
   margin: 0;
-  font-size: var(--text-2xl);
+  color: var(--color-text-primary);
+  font-size: var(--text-xl);
+  font-weight: var(--weight-bold);
   line-height: var(--leading-tight);
+}
+
+.admin-gate__muted {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+}
+
+.admin-gate__form {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.admin-gate__submit {
+  inline-size: 100%;
+}
+
+.admin-gate__error {
+  margin: 0;
+  color: var(--color-error);
+  font-size: var(--text-sm);
+}
+
+.admin-gate__foot {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-2xs);
+  line-height: var(--leading-normal);
 }
 
 .admin-card {
@@ -1512,12 +1565,6 @@ onMounted(refreshSession)
   border: var(--ui-border);
   border-radius: var(--radius-lg);
   background: color-mix(in srgb, var(--color-surface-1) 88%, transparent);
-}
-
-.admin-card--center,
-.admin-card--auth {
-  max-inline-size: 520px;
-  margin: clamp(var(--space-8), 8vh, var(--space-12)) auto 0;
 }
 
 .admin-card-title {
@@ -1536,64 +1583,6 @@ onMounted(refreshSession)
 .admin-muted {
   color: var(--color-text-secondary);
   line-height: var(--leading-normal);
-}
-
-.admin-form {
-  display: grid;
-  gap: var(--space-3);
-  margin-block-start: var(--space-4);
-}
-
-.admin-label {
-  display: grid;
-  gap: var(--space-1);
-  color: var(--color-text-secondary);
-  font-size: var(--text-xs);
-}
-
-.admin-input {
-  inline-size: 100%;
-  min-block-size: var(--control-height-sm);
-  padding: var(--space-2) var(--space-3);
-  border: var(--ui-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface-2);
-  color: var(--color-text-primary);
-  font: inherit;
-  font-size: var(--text-sm);
-}
-
-.admin-input:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 1px;
-}
-
-.admin-btn {
-  min-block-size: var(--control-height-sm);
-  padding: var(--space-2) var(--space-4);
-  border-radius: var(--radius-full);
-  border: var(--ui-border);
-  background: var(--color-surface-2);
-  color: var(--color-text-primary);
-  font: inherit;
-  cursor: pointer;
-}
-
-.admin-btn:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 2px;
-}
-
-.admin-btn--primary {
-  border-color: transparent;
-  background: var(--color-accent);
-  color: var(--color-accent-ink, var(--color-bg));
-  font-weight: var(--weight-semibold);
-}
-
-.admin-btn:disabled {
-  opacity: 0.55;
-  cursor: default;
 }
 
 .admin-error {
@@ -1851,12 +1840,8 @@ onMounted(refreshSession)
 }
 
 @media (pointer: coarse), (max-width: 767px) {
-  .admin-btn {
-    min-block-size: var(--touch-target);
-  }
-
-  .admin-input {
-    font-size: 16px;
+  .admin-gate__card {
+    padding: var(--space-4);
   }
 }
 
