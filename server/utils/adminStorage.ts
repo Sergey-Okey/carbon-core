@@ -1,6 +1,6 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { getDatabase } from './database'
-import { hashPassword, verifyPassword } from './authStorage'
+import { hashPassword, isAuthDatabaseConfigured, verifyPassword } from './authStorage'
 
 export type AdminRecord = {
   id: string
@@ -52,6 +52,10 @@ export async function createAdmin(login: string, password: string): Promise<Admi
   }
 }
 
+// Константный хэш для выравнивания времени ответа: несуществующий логин
+// проверяется так же долго, как существующий с неверным паролем.
+const DUMMY_PASSWORD_HASH = hashPassword('dummy-password-for-timing')
+
 export async function verifyAdminPassword(login: string, password: string): Promise<AdminRecord | null> {
   const sql = db()
   if (!sql) return null
@@ -63,7 +67,11 @@ export async function verifyAdminPassword(login: string, password: string): Prom
     LIMIT 1
   `) as Array<Record<string, unknown>>
   const row = rows[0]
-  if (!row || !verifyPassword(password, String(row.password_hash))) return null
+  if (!row) {
+    verifyPassword(password, DUMMY_PASSWORD_HASH)
+    return null
+  }
+  if (!verifyPassword(password, String(row.password_hash))) return null
   await sql`UPDATE cof_admins SET last_login_at = NOW() WHERE id = ${String(row.id)}`
   return {
     id: String(row.id),
@@ -71,6 +79,21 @@ export async function verifyAdminPassword(login: string, password: string): Prom
     createdAt: new Date(String(row.created_at)).toISOString(),
     lastLoginAt: new Date().toISOString(),
   }
+}
+
+export async function getAdminSessionVersion(login: string): Promise<number | null> {
+  if (!isAuthDatabaseConfigured()) return null
+  const sql = db()
+  if (!sql) return null
+  await ensureAdminsTable(sql)
+  const rows = (await sql`
+    SELECT password_hash FROM cof_admins WHERE login = ${login} LIMIT 1
+  `) as Array<Record<string, unknown>>
+  const row = rows[0]
+  if (!row) return null
+  const passwordHash = String(row.password_hash || '')
+  if (!passwordHash) return null
+  return Number.parseInt(createHash('sha256').update(passwordHash).digest('hex').slice(0, 12), 16)
 }
 
 export async function getAdminByLogin(login: string): Promise<AdminRecord | null> {

@@ -321,11 +321,10 @@ test('deleteTasks handler excludes habits by default and trusts nothing', () => 
   assert.match(timiSource, /Удалил всё, кроме привычек/)
 })
 
-test('resetAnalytics handler clears history, levels and focus stats', () => {
+test('resetAnalytics handler clears history and levels without focus stats', () => {
   assert.match(timiSource, /case 'resetAnalytics':/)
   assert.match(timiSource, /tasks\.resetCompletionStats\(\)/)
-  assert.match(timiSource, /if \(scope === 'all'\) resetFocusStats\(\)/)
-  assert.match(timiSource, /Обнулил аналитику, уровни/)
+  assert.doesNotMatch(timiSource, /resetFocusStats/)
   assert.match(timiSource, /Обнулил аналитику и уровни/)
 })
 

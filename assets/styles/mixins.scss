@@ -471,3 +471,26 @@
   }
 }
 
+// Появление ячеек календаря: лёгкий подъём с задержкой по индексу.
+// Аргумент $i — порядковый номер элемента (0..41).
+@mixin cell-appear($i: 0) {
+  animation: cell-appear var(--duration-normal) var(--ease-emphasized) both;
+  animation-delay: calc(#{$i} * 12ms);
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+@keyframes cell-appear {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+

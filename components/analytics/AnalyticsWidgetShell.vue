@@ -333,13 +333,22 @@ defineEmits<{
   }
 }
 
-// Перемещение не главное действие: 24×24 по минимуму WCAG 2.5.8, появляется
-// при наведении или фокусе. На тач-указателе и без hover — видна всегда,
-// иначе у пользователя останется только перетаскивание.
+// Перемещение не главное действие: 24×24 по минимуму WCAG 2.5.8. Визуально
+// скрыто всегда, но остаётся в потоке как альтернатива перетаскиванию и
+// проявляется только при клавиатурном фокусе.
 .widget-shell__move {
   width: var(--space-6);
   height: var(--space-6);
   border-radius: var(--radius-sm);
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  opacity: 0;
 
   &:disabled {
     cursor: default;
@@ -351,21 +360,15 @@ defineEmits<{
   }
 }
 
-@media (hover: hover) and (pointer: fine) {
-  .widget-shell__move {
-    opacity: 0;
-    transition: opacity var(--transition-standard);
-  }
-
-  .widget-shell:hover .widget-shell__move,
-  .widget-shell:focus-within .widget-shell__move {
-    opacity: 1;
-  }
-
-  .widget-shell:hover .widget-shell__move:disabled,
-  .widget-shell:focus-within .widget-shell__move:disabled {
-    opacity: 0.3;
-  }
+.widget-shell__move:focus-visible {
+  position: static;
+  inline-size: var(--space-6);
+  block-size: var(--space-6);
+  margin: 0;
+  overflow: visible;
+  clip-path: none;
+  white-space: normal;
+  opacity: 1;
 }
 
 .widget-shell__action {

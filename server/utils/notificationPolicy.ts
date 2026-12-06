@@ -240,7 +240,6 @@ const PUSH_TAG_MAX = 48
 const pushCopy: Record<string, { title: string; body: string; staticOnly?: boolean }> = {
   'daily-plan': { title: 'План дня', body: 'Разбери входящие задачи и расставь приоритеты.' },
   'habit-check': { title: 'Время привычки', body: 'Отметь привычку — прогресс подтянется на всех устройствах.' },
-  'focus-checkin': { title: 'Время фокуса', body: 'Короткая фокус-сессия, чтобы не сбиться с ритма.' },
   'weekly-review': { title: 'Обзор недели', body: 'Посмотри, что закрылось за неделю и что отвалилось.' },
   'personal-reminder': { title: 'Напоминание', body: 'Подошло время из твоего расписания.', staticOnly: true },
   'board_invite': { title: 'Приглашение на доску', body: 'Тебя приглашают на общую доску.' },
@@ -289,7 +288,6 @@ export const PUSH_TAG_KINDS = Object.keys(pushCopy)
 export const REMINDER_KINDS = [
   'daily-plan',
   'habit-check',
-  'focus-checkin',
   'weekly-review',
   'personal-reminder',
 ] as const

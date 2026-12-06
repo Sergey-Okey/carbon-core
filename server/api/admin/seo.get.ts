@@ -90,7 +90,7 @@ function resolveOrigin(event: Parameters<typeof getRequestURL>[0]): string {
 }
 
 export default defineEventHandler(async (event) => {
-  requireAdmin(event)
+  await requireAdmin(event)
   setResponseHeader(event, 'cache-control', 'no-store')
 
   const origin = resolveOrigin(event)

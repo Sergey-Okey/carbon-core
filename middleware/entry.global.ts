@@ -50,21 +50,16 @@ export default defineNuxtRouteMiddleware(async (to) => {
   if (hasResetToken) return
 
   if ((to.path === '/auth' || to.path === '/register') && isAuthenticated) {
-    return navigateTo('/')
+    return navigateTo('/', { replace: true })
   }
 
   if (isAuthenticated) return
 
   if (!hasSeenOnboarding && !hasUsers && !isPublicRoute) {
-    return navigateTo('/onboarding')
-  }
-
-  if (to.path === '/auth' && !hasSeenOnboarding && !hasUsers) {
-    return navigateTo('/onboarding')
+    return navigateTo('/onboarding', { replace: true })
   }
 
   if (!isAuthenticated && !isDemo && !isPublicRoute) {
-    if (hasUsers) return navigateTo('/auth')
-    return navigateTo(hasSeenOnboarding ? '/register' : '/onboarding')
+    return navigateTo('/auth', { replace: true })
   }
 })

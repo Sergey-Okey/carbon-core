@@ -1,5 +1,5 @@
 <template>
-  <div class="layout" :class="{ 'is-board': isBoardLayout }">
+  <div ref="layoutRoot" class="layout" :class="{ 'is-board': isBoardLayout }">
     <TheHeader />
     <div class="layout-content">
       <TheNavbar />
@@ -18,6 +18,33 @@ const uiStore = useUIStore()
 const isBoardLayout = computed(
   () => route.path === '/' && uiStore.activeNav === 'board'
 )
+
+const layoutRoot = ref<HTMLElement | null>(null)
+let headerResizeObserver: ResizeObserver | null = null
+
+function syncHeaderStack() {
+  const root = layoutRoot.value
+  const header = root?.querySelector<HTMLElement>('.header')
+  if (!root || !header) return
+  const bottom = Math.round(header.getBoundingClientRect().bottom)
+  if (bottom > 0) root.style.setProperty('--app-header-stack', `${bottom}px`)
+}
+
+onMounted(() => {
+  syncHeaderStack()
+  const header = layoutRoot.value?.querySelector<HTMLElement>('.header')
+  if (header && typeof ResizeObserver !== 'undefined') {
+    headerResizeObserver = new ResizeObserver(syncHeaderStack)
+    headerResizeObserver.observe(header)
+  }
+  window.addEventListener('resize', syncHeaderStack)
+})
+
+onBeforeUnmount(() => {
+  headerResizeObserver?.disconnect()
+  headerResizeObserver = null
+  window.removeEventListener('resize', syncHeaderStack)
+})
 </script>
 
 <style scoped lang="scss">

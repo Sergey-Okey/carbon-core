@@ -18,6 +18,7 @@
 6. **Текст — продукт.** Голос, редакция, промпты ботов — по правилам Anthropic: ясность, примеры, XML-структура.
 7. **Юрисдикция.** Проект обрабатывает персональные данные. GDPR действует. Согласие — явное действие. До согласия ноль запросов к аналитике.
 8. **Сначала документация, потом код.** Перед работой открываешь [docs/README.md](docs/README.md): правила — [docs/rules/](docs/rules/README.md), устройство проекта — [docs/wiki/](docs/wiki/README.md), скилы — [docs/skills/](docs/skills/README.md). Факт или правило берётся из файла, а не из памяти.
+9. **Сначала внешние примеры.** Перед решением — как это уже решают другие: 2–3 варианта, выбор с обоснованием, ссылка и дата. Правило — [10-workflow.md §10](docs/rules/10-workflow.md).
 
 ---
 
@@ -59,7 +60,7 @@ Nuxt 4 + Vue 3 (vue-router 5, Pinia 4), сервер — Nitro и PostgreSQL. 31
 
 ## 3. Роли
 
-Карточки — `docs/agents/registry.json` и `docs/agents/bodies/`, установка — `npm run agents:cards:write`, сверка — `npm run agents:cards:check`. Границы зоны в работе проверяет `npm run agents:scope`.
+Карточки — `docs/agents/registry.json` и `docs/agents/bodies/`, установка — `npm run agents:cards:write` (пишет в `.zcode/agents` — оттуда ZCode читает роли), сверка — `npm run agents:cards:check`. Границы зоны в работе проверяет `npm run agents:scope`.
 
 - `shef` — Шеф-оркестратор: постановка, разрез на зоны, приёмка, ответ владельцу.
 - `hr` — HR-администратор: реестр и тела карточек ролей.

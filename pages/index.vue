@@ -60,22 +60,15 @@
         />
 
         <TasksBoardIsland />
-
-        <Teleport to="body">
-          <LazyTaskForm
-            v-if="showTaskForm"
-            :task="editingTask"
-            :default-type="activeTaskType"
-            :allow-archive="creatingIntoArchive"
-            :default-archived="creatingIntoArchive"
-            @close="closeTaskForm"
-            @save="handleTaskSave"
-          />
-        </Teleport>
       </div>
 
-      <div v-if="uiStore.activeNav === 'shop'">
-        <LazyFocusPanel />
+      <div v-if="uiStore.activeNav === 'calendar'">
+        <LazyCalendarPanel
+          @open-task="openTaskFromCalendar"
+          @add-task="openTaskCreatorForDate"
+          @move-overdue="moveOverdueTo"
+          @toggle-habit="toggleHabitOnDate"
+        />
       </div>
       <LazyFriendsPanel v-if="uiStore.activeNav === 'friends'" />
       <LazyAnalyticsPanel v-if="uiStore.activeNav === 'analytics'" />
@@ -83,12 +76,27 @@
       </div>
     </section>
 
+    <Teleport to="body">
+      <LazyTaskForm
+        v-if="showTaskForm"
+        :task="editingTask"
+        :default-date="calendarDefaultDate"
+        :default-type="activeTaskType"
+        :allow-archive="creatingIntoArchive"
+        :default-archived="creatingIntoArchive"
+        @close="closeTaskForm"
+        @save="handleTaskSave"
+      />
+    </Teleport>
+
     <LazyGuidedTourOverlay />
   </div>
 </template>
 
 <script setup lang="ts">
 import type { Task, TaskType } from '~/types/task.types'
+import { getLocalDateKey } from '~/utils/analyticsMath'
+import { isArchivedTask } from '~/utils/taskArchive'
 
 useSeoMeta({
   title: 'Приложение',
@@ -106,12 +114,15 @@ const tasksLoading = computed(
 )
 const guidedTour = useGuidedTourStore()
 const { warning } = useNotification()
-const { saveTask } = useTaskActions()
+const { confirm } = useConfirm()
+const { saveTask, toggleTask } = useTaskActions()
 const showTaskForm = ref(false)
 const activeTaskType = ref<TaskType>('TASK_DAY')
 const editingTask = ref<Task | undefined>(undefined)
+const calendarDefaultDate = ref<string | undefined>(undefined)
 const creatingIntoArchive = ref(false)
 const boardShellReady = ref(false)
+
 const branchesStore = useBranchesStore()
 
 const isMobileViewport = ref(import.meta.client && window.innerWidth < 768)
@@ -154,9 +165,14 @@ const {
   visibleDeletedTasks,
 } = useTaskFilters()
 
-function openTaskCreator(type: TaskType, archived = false) {
+function openTaskCreator(
+  type: TaskType,
+  archived = false,
+  options: { skipLimit?: boolean } = {}
+) {
+  calendarDefaultDate.value = undefined
   creatingIntoArchive.value = Boolean(archived)
-  if (!archived && !tasksStore.canAddTask(type)) {
+  if (!archived && !options.skipLimit && !tasksStore.canAddTask(type)) {
     warning('Лимит задач на этот период исчерпан')
     return
   }
@@ -168,10 +184,51 @@ function openTaskCreator(type: TaskType, archived = false) {
 }
 
 function openTaskEditor(task: Task) {
+  calendarDefaultDate.value = undefined
   creatingIntoArchive.value = false
   activeTaskType.value = task.type
   editingTask.value = task
   showTaskForm.value = true
+}
+
+function openTaskFromCalendar(id: string) {
+  const task = tasksStore.tasks.find((item) => item.id === id)
+  if (task) openTaskEditor(task)
+}
+
+function openTaskCreatorForDate(dateKey: string) {
+  // Календарь планирует задачу на конкретную дату, а не занимает слот
+  // «активных задач периода», поэтому лимит типа здесь не проверяем.
+  openTaskCreator('TASK_DAY', false, { skipLimit: true })
+  if (showTaskForm.value) calendarDefaultDate.value = dateKey
+}
+
+async function moveOverdueTo(dateKey: string) {
+  const today = getLocalDateKey(new Date())
+  const overdue = tasksStore.tasks.filter(
+    (task) =>
+      task.type !== 'HABIT' &&
+      task.type !== 'PURCHASE' &&
+      !task.done &&
+      !isArchivedTask(task) &&
+      task.targetDate &&
+      task.targetDate < today
+  )
+  if (!overdue.length) return
+
+  const ok = await confirm(
+    `Перенести просроченные задачи (${overdue.length}) на выбранную дату?`,
+    { confirmLabel: 'Перенести' }
+  )
+  if (!ok) return
+
+  overdue.forEach((task) => tasksStore.updateTask(task.id, { targetDate: dateKey }))
+}
+
+function toggleHabitOnDate(taskId: string, dateKey: string) {
+  const [year, month, day] = dateKey.split('-').map(Number)
+  if (!year || !month || !day) return
+  toggleTask(taskId, new Date(year, month - 1, day, 12))
 }
 
 watch(
@@ -209,13 +266,17 @@ watch(
 function closeTaskForm() {
   showTaskForm.value = false
   editingTask.value = undefined
+  calendarDefaultDate.value = undefined
   creatingIntoArchive.value = false
 }
 
 function handleTaskSave(taskData: Partial<Task> & { createBranch?: boolean }) {
+  // Задача из календаря привязана к дате, а не к лимиту активных задач периода.
+  const fromCalendar = Boolean(taskData.targetDate && calendarDefaultDate.value)
   const saved = saveTask(taskData, {
     editingTask: editingTask.value,
     fallbackType: activeTaskType.value,
+    skipLimit: fromCalendar,
   })
   if (saved) {
     const savedType = (taskData.type as TaskType | undefined) || activeTaskType.value

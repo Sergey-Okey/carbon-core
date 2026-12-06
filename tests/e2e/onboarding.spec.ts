@@ -117,11 +117,28 @@ async function ensureServerReady(page: Page) {
 const DOCUMENT_NETWORK_ERROR =
   /net::ERR_(ABORTED|CONNECTION_REFUSED|CONNECTION_RESET|EMPTY_RESPONSE|SOCKET_NOT_CONNECTED)/
 
+async function waitForHydration(page: Page) {
+  // Клик до гидрации Vue уходит в пустоту: обработчик ещё не навешен, а лендинг
+  // тяжёлый (GSAP + WebGL), поэтому ждём именно монтирование приложения.
+  await page.waitForFunction(
+    () => {
+      const root = document.getElementById('__nuxt') as
+        | (HTMLElement & { __vue_app__?: unknown })
+        | null
+      return Boolean(root?.__vue_app__) && document.documentElement.dataset.launchComplete === '1'
+    },
+    null,
+    { timeout: 30_000 }
+  )
+}
+
 async function gotoOnboarding(page: Page, options?: Parameters<Page['goto']>[1]) {
   await ensureServerReady(page)
   for (let attempt = 0; ; attempt += 1) {
     try {
-      return await page.goto('/onboarding', options)
+      const response = await page.goto('/onboarding', options)
+      await waitForHydration(page)
+      return response
     } catch (error) {
       if (attempt >= 2 || !DOCUMENT_NETWORK_ERROR.test(String(error))) throw error
       await page.waitForTimeout(500)
@@ -129,16 +146,19 @@ async function gotoOnboarding(page: Page, options?: Parameters<Page['goto']>[1])
   }
 }
 
-async function openLogin(page: Page) {
+// Кнопка входа в шапке и в меню — одна auth-CTA: её подпись зависит от
+// authCtaLabel (у свежего гостя это «Регистрация»), поэтому ищем по классу,
+// а не по тексту. Цель перехода в любом случае — экран /auth.
+async function openAuthEntry(page: Page) {
   await expect(page.locator('.launch-screen')).toHaveCount(0, { timeout: 30_000 })
 
-  const directLogin = page.locator('.nav__login')
-  if (await directLogin.isVisible()) return directLogin
+  const directCta = page.locator('.nav__login')
+  if (await directCta.isVisible()) return directCta
 
   await page.getByRole('button', { name: 'Открыть меню' }).click()
-  const panelLogin = page.locator('#landing-menu').getByRole('button', { name: 'Войти' })
-  await expect(panelLogin).toBeVisible()
-  return panelLogin
+  const panelCta = page.locator('#landing-menu .nav__panel-auth')
+  await expect(panelCta).toBeVisible()
+  return panelCta
 }
 
 test.describe('лендинг онбординга', () => {
@@ -177,10 +197,10 @@ test.describe('лендинг онбординга', () => {
   test('вход запоминает просмотр и не возвращает на онбординг', async ({ page }) => {
     await gotoOnboarding(page)
 
-    const login = await openLogin(page)
-    await login.click()
+    const authEntry = await openAuthEntry(page)
+    await authEntry.click()
 
-    await expect(page).toHaveURL(/\/auth$/)
+    await expect(page).toHaveURL(/\/auth(\?|$)/)
     await expect.poll(() => readOnboardingSeen(page)).toBe(true)
   })
 
@@ -192,7 +212,7 @@ test.describe('лендинг онбординга', () => {
       .getByRole('button', { name: 'Создать аккаунт' })
       .click()
 
-    await expect(page).toHaveURL(/\/register$/)
+    await expect(page).toHaveURL(/\/auth(\?|$)/)
     await expect.poll(() => readOnboardingSeen(page)).toBe(true)
   })
 
@@ -337,10 +357,13 @@ test.describe('мобильная раскладка', () => {
     await expect(panel.getByRole('button', { name: 'Закрыть меню' })).toBeFocused()
 
     const buttons = panel.locator('.app-button')
-    await expect(buttons).toHaveCount(2)
-    await expect(buttons).toHaveText(['Войти', 'Попробовать демо'])
+    await expect(buttons).toHaveCount(3)
+    // Первая кнопка — auth-CTA: подпись зависит от authCtaLabel, у гостя это регистрация.
+    await expect(buttons.nth(0)).toHaveText(/^(Войти|Регистрация)$/)
+    await expect(buttons.nth(1)).toHaveText('Попробовать демо')
+    await expect(buttons.nth(2)).toHaveText('Поддержать проект')
     await expect(panel.getByRole('link')).toHaveCount(0)
-    for (let index = 0; index < 2; index += 1) {
+    for (let index = 0; index < 3; index += 1) {
       const box = await buttons.nth(index).boundingBox()
       expect(box, `кнопка ${index} не отрисована`).not.toBeNull()
       expect(box!.height, `высота кнопки ${index}`).toBeGreaterThanOrEqual(44)
@@ -600,17 +623,31 @@ test.describe('мобильная раскладка', () => {
     const geometry = await page.evaluate(() => {
       const nav = document.querySelector('.footer__nav')!.getBoundingClientRect()
       const copy = document.querySelector('.footer__copy')!.getBoundingClientRect()
+      const social = document
+        .querySelector('.footer__tail .social-links')!
+        .getBoundingClientRect()
+      const inner = document.querySelector('.footer__inner')!.getBoundingClientRect()
       return {
         navBottom: nav.bottom,
         copyTop: copy.top,
-        copyLeft: copy.left,
-        footerLeft: document
-          .querySelector('.footer__inner')!
-          .getBoundingClientRect().left,
+        copyRight: copy.right,
+        socialLeft: social.left,
+        innerLeft: inner.left,
+        innerRight: inner.right,
       }
     })
-    expect(geometry.copyTop).toBeGreaterThanOrEqual(geometry.navBottom - 1)
-    expect(geometry.copyLeft - geometry.footerLeft).toBeLessThanOrEqual(2)
+    expect(geometry.copyTop, 'копирайт наезжает на ссылки').toBeGreaterThanOrEqual(
+      geometry.navBottom - 1
+    )
+    // Подвал на мобиле раскладывает соцсети и копирайт по краям `.footer__inner`.
+    expect(
+      Math.abs(geometry.socialLeft - geometry.innerLeft),
+      'соцсети не прижаты к левому краю подвала'
+    ).toBeLessThanOrEqual(2)
+    expect(
+      Math.abs(geometry.copyRight - geometry.innerRight),
+      'копирайт не прижат к правому краю подвала'
+    ).toBeLessThanOrEqual(2)
   })
 })
 

@@ -1,13 +1,12 @@
 import { useSettingsStore } from '~/stores/settings.store'
 
-export type FeedbackType = 'selection' | 'success' | 'warning' | 'error' | 'focusComplete'
+export type FeedbackType = 'selection' | 'success' | 'warning' | 'error'
 
 const tones: Record<FeedbackType, Array<[number, number]>> = {
   selection: [[440, 0.05]],
   success: [[620, 0.08], [820, 0.1]],
   warning: [[330, 0.16]],
   error: [[180, 0.2]],
-  focusComplete: [[520, 0.12], [660, 0.12], [840, 0.2]],
 }
 
 let audioContext: AudioContext | null = null

@@ -327,13 +327,13 @@
     "file": "hr.md",
     "title": "hr (кадры: создаёт/обновляет/архивирует карточки агентов)",
     "displayName": "hr — HR-администратор",
-    "description": "HR-администратор команды carbon-core. Создаёт, обновляет и архивирует карточки агентов в ~/.qoder/agents, держит реестр ролей и зон в AGENTS.md. Нанимает и увольняет роли, но не выполняет их работу.",
+    "description": "HR-администратор команды carbon-core. Создаёт, обновляет и архивирует карточки агентов в .zcode/agents, держит реестр ролей и зон в AGENTS.md. Нанимает и увольняет роли, но не выполняет их работу.",
     "permissionMode": "auto",
     "capabilities": [
       "web",
       "schedule"
     ],
-    "zone": "Кадры: карточки в ~/.qoder/agents и реестр зон в AGENTS.md. Нанимаешь, обновляешь, архивируешь, чужую работу не делаешь.",
+    "zone": "Кадры: карточки в .zcode/agents и реестр зон в AGENTS.md. Нанимаешь, обновляешь, архивируешь, чужую работу не делаешь.",
     "calls": "trainer — за свежими практиками в навыки, verifier — за фактами о версиях.",
     "checks": "YAML-шапка полная (name, description, permissionMode, skills, mcpServers), навыки совпадают с телом, реестр обновлён в том же заходе.",
     "skills": [
@@ -665,7 +665,7 @@
     "file": "trainer.md",
     "title": "trainer (обучение команды свежими практиками Nuxt/Vue/Nitro)",
     "displayName": "trainer — Обучающий агент",
-    "description": "Обучающий агент команды carbon-core. Доводит свежие практики Nuxt/Vue/Nitro и правила проекта в карточки ~/.qoder/agents. Продуктовый код не пишет.",
+    "description": "Обучающий агент команды carbon-core. Доводит свежие практики Nuxt/Vue/Nitro и правила проекта в карточки .zcode/agents. Продуктовый код не пишет.",
     "permissionMode": "auto",
     "capabilities": [
       "web"

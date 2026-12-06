@@ -32,7 +32,7 @@ test('пустое состояние — это отсутствие задач
     ],
     ['срезы без списков', { tasks: {}, tags: {}, branches: {} }],
     ['только ui и settings', { ui: { activeNav: 'board' }, settings: { theme: 'dark' } }],
-    ['focus без сессий — ещё пусто', { focus: { sessions: [], totalMinutes: 0 } }],
+    ['неизвестный focus игнорируется', { focus: { sessions: [], totalMinutes: 0 } }],
     ['доска без веток — это ещё пусто', { branches: { boards: [{ id: 'b1', branches: [] }] } }],
     ['ветки не массив', { branches: { boards: [{ id: 'b1', branches: 'нет' }] } }],
     ['null', null],
@@ -49,10 +49,6 @@ test('пустое состояние — это отсутствие задач
     ['одна ветка на доске', { branches: { boards: [{ id: 'b1', branches: [{ id: 'br1' }] }] } }],
     ['верхнеуровневые ветки', { branches: { branches: [{ id: 'br1' }] } }],
     ['один тег', { tags: { tags: [{ id: 'tag1' }] } }],
-    [
-      'одна фокус-сессия',
-      { focus: { sessions: [{ id: 'f1', at: 1733333333333, minutes: 25 }], totalMinutes: 25 } },
-    ],
     [
       'задача при пустой доске',
       { tasks: { tasks: [{ id: 't1' }] }, branches: { boards: [] } },
@@ -159,7 +155,7 @@ test('settings backup restore remains bound to the requesting account', async ()
   assert.match(applyRestore, /verifySessionIdentity\(expectedUserId\)/)
   assert.match(applyRestore, /hydrateStoresFromWorkspace\(workspace, expectedUserId\)/)
   assert.match(hydrate, /useAuthStore\(\)\.currentUser\?\.id !== expectedUserId/)
-  assert.match(hydrate, /writeFocusSyncState\(workspace\.focus, expectedUserId\)/)
+  assert.doesNotMatch(hydrate, /writeFocusSyncState/)
   assert.match(restore, /requestedUserId !== session\.id/)
   assert.match(restore, /hasIncomingWorkspace && requestedUserId !== session\.id/)
 })
@@ -255,23 +251,17 @@ test('app.vue: push после опустошения воркспейса ид�
   assert.ok(guarded >= 1, 'проверка не нашла push после опустошения — тест потерял смысл')
 })
 
-test('focus sync state хранится отдельно для каждого аккаунта', async () => {
+test('focus sync state убран из облака и бэкапа', async () => {
   const app = await read('app.vue')
-  const apply = block(app, 'function applyCloudWorkspace(')
   const backup = await read('utils/backup.ts')
+  const syncPayload = await read('server/utils/syncPayload.ts')
 
-  assert.match(app, /writeFocusSyncState/, 'app.vue должен импортировать/вызывать writeFocusSyncState')
-  assert.match(apply, /if \(data\.focus\) writeFocusSyncState\(data\.focus, expectedUserId\)/)
-  assert.match(app, /focus\?: Record<string, unknown>;/, 'SyncResponse должен знать про focus')
-  assert.match(app, /applyCloudWorkspace\(result\.workspace, restoreUserId\)/)
-  assert.match(app, /applyCloudWorkspace\(data, initialSyncUserId\)/)
-  assert.match(app, /restoreCloudStateAfterBlock\(result\.state, requestUserId\)/)
-  assert.match(backup, /const authStore = useAuthStore\(\)/)
-  assert.match(backup, /authStore\.currentUser\?\.id/)
-  assert.match(backup, /`\$\{FOCUS_SYNC_KEY\}:\$\{encodeURIComponent\(userId\)\}`/)
-  assert.match(backup, /authStore\.isAuthenticated/)
-  assert.match(backup, /localStorage\.removeItem\(FOCUS_SYNC_KEY\)/)
-  assert.doesNotMatch(backup, /localStorage\.getItem\(FOCUS_SYNC_KEY\)/)
+  assert.doesNotMatch(app, /writeFocusSyncState/, 'app.vue не должен знать про focus')
+  assert.doesNotMatch(app, /focus\?: Record<string, unknown>;/, 'SyncResponse без focus')
+  assert.doesNotMatch(backup, /FOCUS_SYNC_KEY/, 'бэкап без ключа focus')
+  assert.doesNotMatch(backup, /focus\?: Record<string, unknown>/, 'WorkspaceSnapshot без focus')
+  assert.doesNotMatch(backup, /readFocusSyncState|writeFocusSyncState/, 'бэкап без focus-хранилища')
+  assert.doesNotMatch(syncPayload, /'focus'/, 'sync payload не принимает focus')
 })
 
 test('app.vue: авто-бэкап висит на pagehide и не пишется из bfcache', async () => {

@@ -129,9 +129,10 @@ test('reminders stay out of the history feed and unread counter', async () => {
   const policy = await read('server/utils/notificationPolicy.ts')
   const kinds = policy.match(/export const REMINDER_KINDS = \[([\s\S]*?)\] as const/)
   assert.ok(kinds, 'нет списка видов-напоминаний')
-  for (const kind of ['daily-plan', 'habit-check', 'focus-checkin', 'weekly-review', 'personal-reminder']) {
+  for (const kind of ['daily-plan', 'habit-check', 'weekly-review', 'personal-reminder']) {
     assert.ok(kinds[1].includes(`'${kind}'`), `в истории не должен появляться ${kind}`)
   }
+  assert.equal(kinds[1].includes("'focus-checkin'"), false, 'правило focus-checkin удалено')
   assert.match(policy, /export const REMINDER_KINDS = [\s\S]*?\n\] as const/)
 
   const storage = await read('server/utils/notificationsStorage.ts')
@@ -212,7 +213,6 @@ test('every reminder channel resolves its own human title, body and tag', () => 
   const ownTitles = {
     'daily-plan': 'План дня',
     'habit-check': 'Время привычки',
-    'focus-checkin': 'Время фокуса',
     'weekly-review': 'Обзор недели',
     'personal-reminder': 'Напоминание',
     'board_invite': 'Приглашение на доску',
@@ -240,7 +240,7 @@ test('every reminder channel resolves its own human title, body and tag', () => 
 test('push copy repeats the scheduler ruleCopy verbatim', async () => {
   const src = await read('server/plugins/40-notification-scheduler.ts')
   const entries = [...src.matchAll(/'([a-z-]+)': \{ title: '([^']+)', body: '([^']+)' \}/g)]
-  assert.equal(entries.length, 4, 'в планировщике четыре канала ruleCopy')
+  assert.equal(entries.length, 3, 'в планировщике три канала ruleCopy')
 
   const seen = new Set()
   for (const [, kind, title, body] of entries) {
@@ -249,9 +249,10 @@ test('push copy repeats the scheduler ruleCopy verbatim', async () => {
     assert.equal(presentation.title, title, `заголовок ${kind} разошёлся с ruleCopy`)
     assert.equal(presentation.body, body, `тело ${kind} разошлось с ruleCopy`)
   }
-  for (const kind of ['daily-plan', 'habit-check', 'focus-checkin', 'weekly-review']) {
+  for (const kind of ['daily-plan', 'habit-check', 'weekly-review']) {
     assert.ok(seen.has(kind), `планировщик больше не знает канал ${kind}`)
   }
+  assert.equal(seen.has('focus-checkin'), false, 'планировщик больше не знает focus-checkin')
 })
 
 test('personal reminder keeps only static copy in the push payload', async () => {

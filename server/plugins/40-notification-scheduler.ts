@@ -21,7 +21,6 @@ const RULE_PRIORITY = 'normal'
 const ruleCopy: Record<string, { title: string; body: string }> = {
   'daily-plan': { title: 'План дня', body: 'Разбери входящие задачи и расставь приоритеты.' },
   'habit-check': { title: 'Время привычки', body: 'Отметь привычку — прогресс подтянется на всех устройствах.' },
-  'focus-checkin': { title: 'Время фокуса', body: 'Короткая фокус-сессия, чтобы не сбиться с ритма.' },
   'weekly-review': { title: 'Обзор недели', body: 'Посмотри, что закрылось за неделю и что отвалилось.' },
 }
 

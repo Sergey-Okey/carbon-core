@@ -4,10 +4,11 @@
       <div class="auth-card__brand-slot" :class="{ 'is-mobile-landing': isMobile && !mobileFormOpen }">
         <AuthBrandStage class="auth-card__brand" :slogan="brandSlogan" />
 
-        <div v-if="isMobile && !mobileFormOpen" class="auth-mobile-dock">
+        <div v-if="isMobile && !mobileFormOpen" class="auth-mobile-dock"
+          :class="{ 'auth-mobile-dock--single': !isRegister }">
           <AppButton type="button" variant="primary" class="auth-mobile-dock__btn auth-mobile-dock__btn--primary"
             @click="openMobileAuth">
-            {{ props.mode === 'register' ? 'Регистрация' : 'Войти' }}
+            {{ baseMode === 'register' ? 'Регистрация' : 'Войти' }}
           </AppButton>
           <AppButton v-if="isRegister" type="button" variant="secondary" class="auth-mobile-dock__btn auth-mobile-dock__btn--demo"
             @click="startDemo">
@@ -253,8 +254,12 @@
                   </p>
                 </div>
 
-                <div v-if="error || captchaEnabled" class="auth-form__messages">
+                <div v-if="error || captchaEnabled || showRegisterHint" class="auth-form__messages">
                   <p v-if="error" class="error-text" role="alert">{{ error }}</p>
+                  <p v-if="showRegisterHint && !isRegister" class="switch-mode switch-mode--inline">
+                    Нет аккаунта?
+                    <button type="button" class="switch-mode__link" @click="switchToRegister">Создайте его</button>
+                  </p>
                   <AuthTurnstile ref="turnstile" v-model="turnstileToken" />
                 </div>
 
@@ -343,18 +348,20 @@ import {
 import { seedDemoWorkspaceIfNeeded } from '~/utils/demoSeed'
 import { markWelcomeRegistrationPending } from '~/utils/registrationWelcome'
 
-const props = defineProps<{ mode: 'login' | 'register' }>()
+const props = defineProps<{ mode: 'login' | 'register' | 'auto' }>()
 const accessStore = useAccessStore()
 const authStore = useAuthStore()
 const router = useRouter()
 const route = useRoute()
 const isMobile = useMediaQuery('(max-width: 900px)')
 const mobileFormOpen = ref(false)
-const mobileAuthMode = ref<'login' | 'register'>(props.mode)
+const autoMode = ref<'login' | 'register'>('register')
+const baseMode = computed(() => (props.mode === 'auto' ? autoMode.value : props.mode))
+const mobileAuthMode = ref<'login' | 'register'>(props.mode === 'auto' ? 'register' : props.mode)
 
 const effectiveMode = computed(() => {
   if (isMobile.value && mobileFormOpen.value) return mobileAuthMode.value
-  return props.mode
+  return baseMode.value
 })
 
 const isRegister = computed(() => effectiveMode.value === 'register')
@@ -371,9 +378,12 @@ const brandSlogan = computed(() =>
 )
 
 const AUTH_FORM_SCROLL_KEY = 'carbon-auth-open-form'
+const AUTH_FORM_OPEN_KEY = 'cof-auth-form-open'
+const ACCOUNT_KNOWN_KEY = 'carbon-account-known'
 
 const authFormPanel = ref<HTMLElement | null>(null)
 const error = ref('')
+const showRegisterHint = ref(false)
 const form = reactive({
   name: '',
   email: '',
@@ -568,17 +578,38 @@ function validateAuthForm() {
   ].some(Boolean)
 }
 
-onMounted(() => {
-  if (import.meta.client && isMobile.value) {
-    const hasDeepLink =
-      Boolean(resetToken.value) ||
-      route.query.oauth === 'success' ||
-      typeof route.query.oauthError === 'string' ||
-      typeof route.query.resetToken === 'string'
+function getQueryMode(): 'login' | 'register' | null {
+  const value = route.query.mode
+  return value === 'register' || value === 'login' ? value : null
+}
 
-    if (hasDeepLink) {
-      mobileAuthMode.value = props.mode === 'register' ? 'register' : 'login'
-      mobileFormOpen.value = true
+onMounted(() => {
+  if (import.meta.client) {
+    if (props.mode === 'auto') {
+      const queryMode = getQueryMode()
+      const knownAccount =
+        authStore.hasRegisteredUsers ||
+        localStorage.getItem(ACCOUNT_KNOWN_KEY) === '1'
+      autoMode.value =
+        queryMode || (knownAccount ? 'login' : 'register')
+    }
+
+    if (isMobile.value) {
+      mobileAuthMode.value = baseMode.value
+
+      const hasDeepLink =
+        route.query.form === 'open' ||
+        Boolean(resetToken.value) ||
+        route.query.oauth === 'success' ||
+        typeof route.query.oauthError === 'string' ||
+        typeof route.query.resetToken === 'string'
+
+      if (hasDeepLink) {
+        mobileFormOpen.value = true
+        sessionStorage.setItem(AUTH_FORM_OPEN_KEY, '1')
+      } else if (sessionStorage.getItem(AUTH_FORM_OPEN_KEY) === '1') {
+        mobileFormOpen.value = true
+      }
     }
   }
 
@@ -599,7 +630,8 @@ onMounted(() => {
       markWelcomeRegistrationPending()
     }
     void authStore.init({ force: true }).then(() => {
-      window.location.assign('/')
+      localStorage.setItem(ACCOUNT_KNOWN_KEY, '1')
+      window.location.replace('/')
     })
     return
   }
@@ -611,24 +643,49 @@ onMounted(() => {
 })
 
 function openMobileAuth() {
-  mobileAuthMode.value = props.mode
+  mobileAuthMode.value = baseMode.value
   mobileFormOpen.value = true
-}
-
-function closeMobileForm() {
-  mobileFormOpen.value = false
-  error.value = ''
-  oauthMessage.value = ''
-  oauthTermsHint.value = ''
-  clearFieldErrors()
+  showRegisterHint.value = false
+  sessionStorage.setItem(AUTH_FORM_OPEN_KEY, '1')
 }
 
 function switchMobileAuthMode() {
   mobileAuthMode.value = isRegister.value ? 'login' : 'register'
+  if (props.mode === 'auto') autoMode.value = mobileAuthMode.value
+  showRegisterHint.value = false
   error.value = ''
   oauthMessage.value = ''
   oauthTermsHint.value = ''
   clearFieldErrors()
+  sessionStorage.setItem(AUTH_FORM_OPEN_KEY, '1')
+
+  if (route.query.mode) {
+    const query = { ...route.query }
+    delete query.mode
+    void router.replace({ path: route.path, query })
+  }
+}
+
+function switchToRegister() {
+  showRegisterHint.value = false
+  form.password = ''
+  form.passwordConfirm = ''
+  if (props.mode === 'auto') autoMode.value = 'register'
+
+  if (isMobile.value) {
+    switchMobileAuthMode()
+    return
+  }
+
+  if (props.mode === 'auto') {
+    void router.replace({
+      path: route.path,
+      query: { ...route.query, mode: 'register' },
+    })
+    return
+  }
+
+  if (!isRegister.value) void router.replace('/register')
 }
 
 function startDemo() {
@@ -653,12 +710,14 @@ function scheduleAuthFormScroll() {
 }
 
 function goBack() {
-  if (isMobile.value && mobileFormOpen.value) {
-    closeMobileForm()
+  if (sessionStorage.getItem(AUTH_FORM_OPEN_KEY) === '1') sessionStorage.removeItem(AUTH_FORM_OPEN_KEY)
+  const prev = import.meta.client ? window.history.state?.back : null
+  const safe = typeof prev === 'string' && prev.startsWith('/') && !prev.startsWith('/auth') && !prev.startsWith('/register')
+  if (safe) {
+    router.back()
     return
   }
-
-  router.push('/onboarding')
+  void router.push('/onboarding')
 }
 
 function startOAuth(provider: 'google' | 'yandex') {
@@ -723,7 +782,8 @@ async function confirmEmailVerification() {
   accessStore.wipeLocalWorkspace()
   accessStore.activateSubscription()
   markWelcomeRegistrationPending()
-  window.location.assign('/')
+  localStorage.setItem(ACCOUNT_KNOWN_KEY, '1')
+  window.location.replace('/')
 }
 
 async function resendEmailVerification() {
@@ -855,6 +915,7 @@ async function submit() {
   if (!result.success) {
     refreshCaptcha()
     error.value = result.error || 'Проверьте данные и попробуйте снова.'
+    showRegisterHint.value = !wasRegister
     if (!wasRegister && error.value.includes('Подтвердите email')) {
       pendingVerification.active = true
       pendingVerification.email = form.email.trim().toLowerCase()
@@ -873,7 +934,8 @@ async function submit() {
   }
   accessStore.wipeLocalWorkspace()
   accessStore.activateSubscription()
-  window.location.assign('/')
+  localStorage.setItem(ACCOUNT_KNOWN_KEY, '1')
+  window.location.replace('/')
 }
 </script>
 
@@ -1382,6 +1444,9 @@ async function submit() {
     height: 100%;
     min-height: 0;
     padding: 0;
+    padding-bottom: max(var(--space-2), env(safe-area-inset-bottom, 0px));
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
 
   .auth-card__brand-slot.is-mobile-landing .auth-card__brand {
@@ -1392,7 +1457,8 @@ async function submit() {
 
   .auth-mobile-dock {
     display: grid;
-    position: relative;
+    position: sticky;
+    bottom: 0;
     z-index: 3;
     flex: 0 0 auto;
     grid-template-columns: 1fr 1fr;
@@ -1401,6 +1467,10 @@ async function submit() {
     padding-inline: 0;
     padding-bottom: max(var(--space-2), env(safe-area-inset-bottom, 0px));
     box-sizing: border-box;
+  }
+
+  .auth-mobile-dock--single {
+    grid-template-columns: 1fr;
   }
 
   .auth-mobile-dock__btn {
@@ -1414,7 +1484,7 @@ async function submit() {
     color: var(--color-bg);
   }
 
-  .auth-mobile-dock__btn--demo {
+  .auth-page .auth-mobile-dock__btn--demo {
     border-color: color-mix(in srgb, var(--color-text-primary) 55%, transparent);
     background: color-mix(in srgb, var(--color-bg) 72%, transparent);
     color: var(--color-text-primary);
@@ -1490,6 +1560,29 @@ async function submit() {
 
   .oauth-actions {
     grid-template-columns: 1fr 1fr;
+  }
+}
+
+// Короткий десктоп (1440×900, 1280×800): регистрация выше колонки примерно
+// на 95px. Ужимаем внешние отступы карточки: высоты контролов (56px) и
+// контрактные gap'ы из tests/e2e/auth-layout.spec.ts не меняются. Контент
+// не скрываем — на низких ноутбуках форма листается внутри (overflow-y: auto).
+@media (min-width: 901px) and (max-height: 950px) {
+  .auth-page {
+    padding: 0;
+  }
+
+  .auth-card__form-slot {
+    padding: 0;
+  }
+
+  .auth-card__form {
+    padding-block: var(--space-1) var(--space-2);
+    padding-inline: var(--space-6);
+  }
+
+  .consent-block {
+    gap: 0;
   }
 }
 

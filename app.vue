@@ -1,5 +1,5 @@
 <template>
-  <AppLaunchScreen :ready="launchReady" :error="mobileStartupRequired && startupFailed" @retry="retryStartup" />
+  <AppLaunchScreen :ready="launchReady" :instant="isEntryRoute" :error="mobileStartupRequired && startupFailed" @retry="retryStartup" />
   <PageLoadingOverlay />
   <NuxtLayout v-if="!fatalError && (!mobileStartupRequired || workspaceReady)">
     <NuxtPage />
@@ -11,7 +11,7 @@
 <script setup lang="ts">
 import { useDebounceFn } from "@vueuse/core";
 import { getBackendFetchOptions, getBackendUrl } from "~/utils/backend";
-import { buildCloudWorkspaceSnapshot, consumeBackupImportFlag, saveAutoBackup, writeFocusSyncState } from "~/utils/backup";
+import { buildCloudWorkspaceSnapshot, consumeBackupImportFlag, saveAutoBackup } from "~/utils/backup";
 import { browserLog } from "~/utils/browserLog";
 import { seedDemoWorkspaceIfNeeded } from "~/utils/demoSeed";
 import {
@@ -38,6 +38,7 @@ const startupFailed = ref(false)
 const launchReady = computed(() =>
   !mobileStartupRequired.value || Boolean(fatalError.value) || (workspaceReady.value && mobilePageReady.value)
 )
+const isEntryRoute = computed(() => ['/auth', '/register', '/onboarding', '/roadmap', '/support', '/privacy', '/terms'].includes(route.path))
 
 function retryStartup() {
   // Reload also retries auth and lazy chunks without duplicating startup subscriptions.
@@ -64,7 +65,7 @@ useHead({
     },
   ],
   titleTemplate: (title) => {
-    const fallback = 'COF Board — цели, задачи, привычки и фокус'
+    const fallback = 'COF Board — цели, задачи, привычки и календарь'
     if (!title) return fallback
     return /cof board|core of life/i.test(title) ? title : `${title} · COF Board`
   },
@@ -114,7 +115,6 @@ type SyncResponse = {
   tags?: Partial<typeof tagsStore.$state>;
   ui?: Partial<typeof uiStore.$state>;
   settings?: Partial<typeof settingsStore.$state>;
-  focus?: Record<string, unknown>;
 };
 
 type SyncPushResult = {
@@ -194,7 +194,6 @@ function applyCloudWorkspace(data: SyncResponse, expectedUserId: string): boolea
       tagsStore.$patch(data.tags);
       tagsStore.normalizeTags(tasksStore.tasks);
     }
-    if (data.focus) writeFocusSyncState(data.focus, expectedUserId);
   } else {
     
     

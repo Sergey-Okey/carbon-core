@@ -22,18 +22,14 @@ test.describe('auth layout', () => {
       await expect(page).toHaveURL(new RegExp(`${authPage.path}$`))
 
       if (testInfo.project.name !== 'desktop') {
-        await expect(page.locator('.auth-mobile-dock__btn--primary')).toHaveText(
-          authPage.name === 'register' ? 'Регистрация' : 'Войти'
-        )
+        await expect(page.locator('.auth-mobile-dock__btn--primary')).toHaveText('Регистрация')
         await page.locator('.auth-mobile-dock__btn--primary').click()
       }
 
       await expect(page.locator('.auth-card__form')).toBeVisible()
       await expect(page.locator('.auth-form')).toBeVisible()
       await expect(
-        page.getByRole('heading', {
-          name: authPage.name === 'register' ? 'Создайте аккаунт' : 'С возвращением',
-        })
+        page.getByRole('heading', { name: 'Создайте аккаунт' })
       ).toBeVisible()
 
       const measurements = await page.evaluate(() => {
@@ -84,6 +80,7 @@ test.describe('auth layout', () => {
           formSection.getBoundingClientRect().bottom -
           Number.parseFloat(getComputedStyle(formSection).paddingBottom) -
           footer.getBoundingClientRect().bottom
+        const formOverflows = formSection.scrollHeight > formSection.clientHeight + 1
         const forgotPasswordInCta = Boolean(
           document.querySelector('.auth-form__cta--primary .forgot')
         )
@@ -125,6 +122,7 @@ test.describe('auth layout', () => {
           footerTextAlign: getComputedStyle(footer).textAlign,
           legalLinksJustify: getComputedStyle(legalLinks).justifyContent,
           footerBottomInset,
+          formOverflows,
           hasPhoneInput: Boolean(document.querySelector('#auth-phone')),
           introText: document.querySelector('.form-header p')?.textContent?.trim() ?? '',
           viewportWidth: window.innerWidth,
@@ -132,7 +130,7 @@ test.describe('auth layout', () => {
         }
       })
 
-      expect(measurements.inputHeights.length).toBe(authPage.name === 'register' ? 4 : 2)
+      expect(measurements.inputHeights.length).toBe(4)
       expect(measurements.inputHeights.every((height) => height === 56)).toBe(true)
       expect(measurements.buttonHeights.length).toBeGreaterThan(0)
       expect(
@@ -152,19 +150,19 @@ test.describe('auth layout', () => {
       expect(measurements.oauthButtonsGap).toBe(12)
       expect(measurements.footerGap).toBe(16)
       expect(measurements.cardSectionGap).toBe(32)
-      expect(measurements.forgotPasswordInCta).toBe(authPage.name === 'login')
+      expect(measurements.forgotPasswordInCta).toBe(false)
       expect(measurements.forgotPasswordInFields).toBe(false)
       expect(measurements.switchModeInSocialOptions).toBe(true)
-      expect(measurements.switchModeText).toContain(
-        authPage.name === 'login' ? 'Зарегистрироваться' : 'Войти'
-      )
+      expect(measurements.switchModeText).toContain('Войти')
       expect(measurements.switchModeInFooter).toBe(false)
-      if (authPage.name === 'login') expect(measurements.hasDemoButton).toBe(false)
+      expect(measurements.hasDemoButton).toBe(testInfo.project.name === 'desktop')
       expect(measurements.footerTextAlign).toBe('center')
       expect(measurements.legalLinksJustify).toBe('center')
       expect(measurements.hasPhoneInput).toBe(false)
       expect(measurements.introText).not.toMatch(/телефон/i)
-      if (authPage.name === 'login' && testInfo.project.name === 'desktop') {
+      // На высоком контенте регистрации форма скроллится, и футер ниже видимой
+      // области — это ожидаемо. Когда контент помещается, футер обязан стоять внизу.
+      if (testInfo.project.name === 'desktop' && !measurements.formOverflows) {
         expect(Math.abs(measurements.footerBottomInset)).toBeLessThan(1)
       }
       expect(measurements.documentWidth).toBeLessThanOrEqual(measurements.viewportWidth)
@@ -187,4 +185,39 @@ test.describe('auth layout', () => {
       })
     })
   }
+
+  test('returning account opens login mode on /auth', async ({ page }, testInfo) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.addInitScript(() => {
+      localStorage.setItem('carbon-onboarding', JSON.stringify({ hasSeenOnboarding: true }))
+      localStorage.setItem('carbon-account-known', '1')
+    })
+    await page.goto('/auth')
+    await expect(page.locator('.launch-screen')).toBeHidden({ timeout: 30_000 })
+    await expect(page).toHaveURL(/\/auth$/)
+
+    if (testInfo.project.name !== 'desktop') {
+      await expect(page.locator('.auth-mobile-dock__btn--primary')).toHaveText('Войти')
+      await page.locator('.auth-mobile-dock__btn--primary').click()
+    }
+
+    await expect(page.getByRole('heading', { name: 'С возвращением' })).toBeVisible()
+    await expect(page.locator('.auth-form input.app-input')).toHaveCount(2)
+
+    if (testInfo.project.name === 'desktop') {
+      const footerBottomInset = await page.evaluate(() => {
+        const form = document.querySelector('.auth-card__form')
+        const footer = document.querySelector('.auth-footer')
+        if (!(form instanceof HTMLElement) || !(footer instanceof HTMLElement)) {
+          throw new Error('Missing auth footer layout')
+        }
+        return (
+          form.getBoundingClientRect().bottom -
+          Number.parseFloat(getComputedStyle(form).paddingBottom) -
+          footer.getBoundingClientRect().bottom
+        )
+      })
+      expect(Math.abs(footerBottomInset)).toBeLessThan(1)
+    }
+  })
 })

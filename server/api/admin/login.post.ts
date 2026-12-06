@@ -1,7 +1,7 @@
 import { createError, readBody } from 'h3'
 import { enforceRateLimit } from '../../utils/rateLimit'
 import { isAuthDatabaseConfigured } from '../../utils/authStorage'
-import { verifyAdminPassword } from '../../utils/adminStorage'
+import { verifyAdminPassword, getAdminSessionVersion } from '../../utils/adminStorage'
 import { setAdminSession } from '../../utils/adminAuth'
 
 export default defineEventHandler(async (event) => {
@@ -27,6 +27,10 @@ export default defineEventHandler(async (event) => {
   if (!admin) {
     throw createError({ statusCode: 401, statusMessage: 'Неверный логин или пароль' })
   }
-  setAdminSession(event, admin.login)
+  const sessionVersion = await getAdminSessionVersion(admin.login)
+  if (sessionVersion === null) {
+    throw createError({ statusCode: 503, statusMessage: 'Admin session is not available' })
+  }
+  setAdminSession(event, admin.login, sessionVersion)
   return { admin: { login: admin.login, lastLoginAt: admin.lastLoginAt } }
 })

@@ -1,26 +1,25 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import type { H3Event } from 'h3'
 import { deleteCookie, getCookie, getRequestHeader, setCookie } from 'h3'
+import { assertStrongSessionSecret } from './authStorage'
+import { getAdminSessionVersion } from './adminStorage'
 
 const ADMIN_COOKIE = 'cof_admin_session'
-const ADMIN_TTL_SECONDS = 12 * 60 * 60
+const ADMIN_TTL_SECONDS = 4 * 60 * 60
 
 export type AdminSession = {
   role: 'admin'
   login: string
+  sv: number
   exp: number
 }
 
 function secret(): string {
-  return useRuntimeConfig().authSessionSecret.trim()
+  return assertStrongSessionSecret(useRuntimeConfig().authSessionSecret)
 }
 
 function sign(payload: string): string {
-  const key = secret()
-  if (key.length < 32) {
-    throw createError({ statusCode: 503, statusMessage: 'Session secret is not configured' })
-  }
-  return createHmac('sha256', key).update(payload).digest('base64url')
+  return createHmac('sha256', secret()).update(payload).digest('base64url')
 }
 
 function safeEqual(left: string, right: string): boolean {
@@ -53,34 +52,44 @@ function cookieOptions(event: H3Event, maxAge: number) {
   }
 }
 
-export function setAdminSession(event: H3Event, login: string) {
+export function setAdminSession(event: H3Event, login: string, sessionVersion: number) {
   const session: AdminSession = {
     role: 'admin',
     login,
+    sv: Math.max(0, Math.trunc(sessionVersion)),
     exp: Math.floor(Date.now() / 1000) + ADMIN_TTL_SECONDS,
   }
   const payload = Buffer.from(JSON.stringify(session)).toString('base64url')
   setCookie(event, ADMIN_COOKIE, `${payload}.${sign(payload)}`, cookieOptions(event, ADMIN_TTL_SECONDS))
 }
 
-export function readAdminSession(event: H3Event): AdminSession | null {
-  if (secret().length < 32) return null
+export async function readAdminSession(event: H3Event): Promise<AdminSession | null> {
   const raw = getCookie(event, ADMIN_COOKIE)
   if (!raw) return null
   const [payload, signature] = raw.split('.')
-  if (!payload || !signature || !safeEqual(signature, sign(payload))) return null
+  if (!payload || !signature) return null
+  let expected: string
+  try {
+    expected = sign(payload)
+  } catch {
+    return null
+  }
+  if (!safeEqual(signature, expected)) return null
   try {
     const session = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as AdminSession
     if (session.role !== 'admin' || !session.login) return null
     if (!Number.isFinite(session.exp) || session.exp * 1000 <= Date.now()) return null
+    if (!Number.isFinite(session.sv)) return null
+    const version = await getAdminSessionVersion(session.login)
+    if (version === null || version !== session.sv) return null
     return session
   } catch {
     return null
   }
 }
 
-export function requireAdmin(event: H3Event): AdminSession {
-  const session = readAdminSession(event)
+export async function requireAdmin(event: H3Event): Promise<AdminSession> {
+  const session = await readAdminSession(event)
   if (!session) {
     throw createError({ statusCode: 401, statusMessage: 'Admin authentication required' })
   }

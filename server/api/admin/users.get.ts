@@ -3,7 +3,7 @@ import { requireAdmin } from '../../utils/adminAuth'
 import { listUsers } from '../../utils/adminStorage'
 
 export default defineEventHandler(async (event) => {
-  requireAdmin(event)
+  await requireAdmin(event)
   setResponseHeader(event, 'cache-control', 'no-store')
   const query = getQuery(event)
   const limit = Number(query.limit || 100)

@@ -13,6 +13,30 @@ export type AccountProfile = OAuthProfile & {
 const PUBLIC_CODE_LENGTH = 8
 const LOCAL_ID_LENGTH = 8
 
+const WEAK_SECRET_MARKERS = [
+  'replace-with',
+  'change-me',
+  'changeme',
+  'example',
+  'placeholder',
+  'secret-here',
+  'your-secret',
+  'todo',
+]
+
+export function assertStrongSessionSecret(value: string, label = 'AUTH_SESSION_SECRET'): string {
+  const secret = value.trim()
+  const lowered = secret.toLowerCase()
+  const weakMarker = WEAK_SECRET_MARKERS.find((marker) => lowered.includes(marker))
+  if (secret.length < 32 || weakMarker) {
+    throw createError({
+      statusCode: 503,
+      statusMessage: `${label} is not configured: use a random value of at least 32 characters`,
+    })
+  }
+  return secret
+}
+
 function createDigitCode(length: number) {
   let out = String(randomInt(1, 10))
   for (let index = 1; index < length; index += 1) {
@@ -43,7 +67,13 @@ function friendshipHash(a: string, b: string) {
 }
 
 export function isAuthDatabaseConfigured() {
-  return Boolean(getDatabase()) && useRuntimeConfig().authSessionSecret.trim().length >= 32
+  if (!getDatabase()) return false
+  try {
+    assertStrongSessionSecret(useRuntimeConfig().authSessionSecret)
+    return true
+  } catch {
+    return false
+  }
 }
 
 async function ensureUsersTable(sql: NonNullable<ReturnType<typeof getDatabase>>) {

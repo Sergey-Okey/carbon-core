@@ -7,7 +7,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 const REGISTRY = path.join(ROOT, 'docs', 'agents', 'registry.json')
 const BODIES = path.join(ROOT, 'docs', 'agents', 'bodies')
 export const MARKER = '<!-- learn:max v1 -->'
-export const DEFAULT_DEST = path.join(ROOT, 'docs', 'agents', 'dist')
+export const DEFAULT_DEST = path.join(ROOT, '.zcode', 'agents')
 
 const CONTRACT = (role) => `${MARKER}
 
@@ -16,6 +16,8 @@ const CONTRACT = (role) => `${MARKER}
 **Зона.** ${role.zone}
 
 **Вход.** Приходит тикет: цель, зона, вход, ограничения, критерий приёмки. Нет критерия — вернуть его Шефу, а не придумывать критерий самому.
+
+**Сначала примеры.** До решения — как это делают другие: 2–4 запроса, 2–3 варианта, выбор с обоснованием, ссылка и дата в отчёте (docs/rules/10-workflow.md §10). Секреты и персональные данные в запросы не попадают.
 
 **Выход.** Результат плюс отчёт одной строкой: что сделал, чем проверил, что осталось хрупким. Правил код — перечисли файлы и изменённые свойства.
 
@@ -37,9 +39,8 @@ export function renderCard(id, role, body) {
   const tools = role.tools?.length ? role.tools : DEFAULT_TOOLS
   const yaml = [
     '---',
-    `name: "${role.displayName || id}"`,
+    `name: ${id}`,
     `description: "${role.description}"`,
-    `permissionMode: ${role.permissionMode}`,
     'tools:',
     ...tools.map((t) => `  - ${t}`),
     'skills:',

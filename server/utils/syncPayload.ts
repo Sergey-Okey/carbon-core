@@ -6,7 +6,6 @@ const storeKeys = [
   'tags',
   'ui',
   'settings',
-  'focus',
 ] as const
 
 type StoreKey = (typeof storeKeys)[number]
@@ -48,7 +47,6 @@ export function isEmptySyncState(state: unknown): boolean {
   if (!isRecord(state)) return true
   if (sliceList(state, 'tasks', 'tasks') > 0) return false
   if (sliceList(state, 'tags', 'tags') > 0) return false
-  if (sliceList(state, 'focus', 'sessions') > 0) return false
   return !boardsHaveBranches(state)
 }
 

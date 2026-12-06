@@ -146,7 +146,7 @@ export default defineNuxtConfig({
   app: {
     head: {
       htmlAttrs: { lang: 'ru' },
-      title: 'COF Board — цели, задачи, привычки и фокус',
+      title: 'COF Board — цели, задачи, привычки и календарь',
       meta: [
         { charset: 'utf-8' },
         {
@@ -156,7 +156,7 @@ export default defineNuxtConfig({
         {
           name: 'description',
           content:
-            'COF Board помогает управлять задачами, привычками, целями и фокусом.',
+            'COF Board помогает управлять задачами, привычками, целями и календарём.',
         },
         { property: 'og:type', content: 'website' },
         { property: 'og:site_name', content: 'COF Board' },

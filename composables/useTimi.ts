@@ -10,7 +10,6 @@ import { getLocalDateKey } from '~/utils/analyticsMath'
 import { getBackendFetchOptions } from '~/utils/backend'
 import { useAutoLayout } from '~/composables/useAutoLayout'
 import { planBranchLook, planStageLook, isBoardIcon, isHexColor } from '~/utils/planLook'
-import { resetFocusStats } from '~/utils/focusTimer'
 import { pluralRu } from '~/utils/pluralRu'
 import { isArchivedTask } from '~/utils/taskArchive'
 import type { TaskType } from '~/types/task.types'
@@ -657,11 +656,8 @@ async function applyActions(actions: TimiAction[] | undefined): Promise<TimiActi
         break
       }
       case 'resetAnalytics': {
-        const scope = payload.scope === 'all' ? 'all' : 'completion'
         const reset = tasks.resetCompletionStats()
-        if (scope === 'all') resetFocusStats()
         const restarted = reset.tasks + reset.habits
-        const focusSuffix = scope === 'all' ? ' вместе с фокус-статистикой' : ''
         const caption = pluralRu(
           restarted,
           TIMI_TASK_CAPTION.one,
@@ -671,8 +667,8 @@ async function applyActions(actions: TimiAction[] | undefined): Promise<TimiActi
         applied.push({
           kind: 'complete',
           text: restarted
-            ? `Обнулил аналитику, уровни${focusSuffix}: в работу вернулось ${restarted} ${caption}`
-            : `Обнулил аналитику и уровни${focusSuffix}`,
+            ? `Обнулил аналитику и уровни: в работу вернулось ${restarted} ${caption}`
+            : 'Обнулил аналитику и уровни',
         })
         break
       }

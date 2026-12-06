@@ -37,7 +37,7 @@
             <article class="task-card">
               <span class="task-check" />
               <span>Подготовить отчёт</span>
-              <small>После фокуса</small>
+              <small>После обеда</small>
             </article>
           </div>
           <p class="voice-caption">Одна система для всех ваших дел.</p>
@@ -58,15 +58,15 @@
           <p class="voice-caption">Превратите усилия в привычку.</p>
         </section>
 
-        <section v-if="activeScene === 3" class="scene scene--focus" aria-label="Фокус">
-          <p class="kicker">ФОКУС-СЕССИЯ</p>
-          <h1>Уберите шум,<br />начните здесь</h1>
+        <section v-if="activeScene === 3" class="scene scene--focus" aria-label="Календарь">
+          <p class="kicker">КАЛЕНДАРЬ</p>
+          <h1>Нагрузка<br />месяца</h1>
           <div class="focus-card" aria-hidden="true">
             <span class="focus-dot" />
-            <strong>25:00</strong>
-            <small>Глубокая работа</small>
+            <strong>12</strong>
+            <small>задач в месяце</small>
           </div>
-          <p class="voice-caption">Оставайтесь в моменте.</p>
+          <p class="voice-caption">Видно, где день перегружен.</p>
         </section>
 
         <section v-if="activeScene === 4" class="scene scene--cta" aria-label="Призыв к действию">

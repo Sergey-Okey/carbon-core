@@ -26,7 +26,7 @@ test('parseSyncPayload accepts known store keys only', () => {
   assert.equal('mystery' in payload, false)
 })
 
-test('parseSyncPayload accepts and serializes focus store', () => {
+test('parseSyncPayload ignores the retired focus store', () => {
   const userId = 'user-123456789012'
   const focus = {
     sessions: [{ id: 'f1', at: 1733333333333, minutes: 25 }],
@@ -35,7 +35,7 @@ test('parseSyncPayload accepts and serializes focus store', () => {
   const payload = parseSyncPayload({ userId, focus })
 
   assert.equal(payload.userId, userId)
-  assert.deepEqual(payload.focus, focus)
+  assert.equal('focus' in payload, false)
 })
 
 test('parseSyncPayload rejects invalid bodies', () => {

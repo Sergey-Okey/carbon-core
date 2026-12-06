@@ -12,7 +12,7 @@
 | `docs/agents/bodies/<id>.md` | тело карточки: зачем роль, протокол вызова, ловушки |
 | `docs/agents/templates/ticket.md` | шаблон тикета |
 | `docs/agents/dist/` | собранные карточки (артефакт, не править руками) |
-| `~/.qoder/agents/` | установленные карточки, из них читает агент |
+| `.zcode/agents` | установленные карточки, из них читает агент |
 | `.tasks/NNNN-*.md` | тикеты: по одному на задачу |
 | `docs/agents/traps.md` | журнал ловушек, которые trainer переносит в карточки |
 
@@ -36,7 +36,7 @@
 ```bash
 # 1. меняешь docs/agents/registry.json (зона, навыки, рубрика) или docs/agents/bodies/<id>.md
 npm run agents:cards          # собрать в docs/agents/dist и посмотреть diff
-npm run agents:cards:write    # установить в ~/.qoder/agents, старые уйдут в бэкап
+npm run agents:cards:write    # установить в .zcode/agents, старые уйдут в бэкап
 npm run agents:cards:check    # сверить установленное с источником
 ```
 
@@ -68,7 +68,7 @@ npm run agents:cards:check    # сверить установленное с и�
 
 ```bash
 npm run agents:cards          # собрать карточки в docs/agents/dist
-npm run agents:cards:write    # установить в ~/.qoder/agents (с бэкапом)
+npm run agents:cards:write    # установить в .zcode/agents (с бэкапом)
 npm run agents:cards:check    # сверить установленное с реестром
 npm run agents:ticket -- "..." --zone pixel
 npm run agents:scope          # границы последнего тикета

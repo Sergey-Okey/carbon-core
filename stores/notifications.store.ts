@@ -23,7 +23,6 @@ const DEDUPE_MS = 5000
 // Сколько тост живёт после того, как пользователь ушёл с него: на нулевом
 // остатке он исчезал бы в момент снятия фокуса, и прочитать его было бы нельзя.
 const TOAST_RESUME_MIN_MS = 800
-const REMINDER_WEEKDAYS_MASK = 62
 const REMINDER_SUNDAY_MASK = 1
 const REMINDER_TICK_MS = 30_000
 
@@ -44,7 +43,6 @@ type ToastBudget = {
 const reminderRuleSchedule = [
   { kind: 'daily-plan', atTime: '09:00' },
   { kind: 'habit-check', atTime: '20:00' },
-  { kind: 'focus-checkin', atTime: '14:00', weekdayMask: REMINDER_WEEKDAYS_MASK },
   { kind: 'weekly-review', atTime: '18:00', weekdayMask: REMINDER_SUNDAY_MASK },
 ]
 

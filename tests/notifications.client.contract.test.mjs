@@ -292,9 +292,9 @@ test('the reminder seed mirrors the owner schedule into the rules endpoint', asy
   assert.ok(schedule, 'нет расписания правил напоминаний')
   assert.match(schedule[0], /'daily-plan', atTime: '09:00'/)
   assert.match(schedule[0], /'habit-check', atTime: '20:00'/)
-  assert.match(schedule[0], /'focus-checkin', atTime: '14:00', weekdayMask: REMINDER_WEEKDAYS_MASK/)
+  assert.doesNotMatch(schedule[0], /focus-checkin/, 'правило focus-checkin удалено из расписания')
   assert.match(schedule[0], /'weekly-review', atTime: '18:00', weekdayMask: REMINDER_SUNDAY_MASK/)
-  assert.match(store, /const REMINDER_WEEKDAYS_MASK = 62/)
+  assert.doesNotMatch(store, /REMINDER_WEEKDAYS_MASK/, 'маска будних дней осталась без правила')
   assert.match(store, /const REMINDER_SUNDAY_MASK = 1/)
 
   const seed = storeFunc(store, 'seedReminderRules')

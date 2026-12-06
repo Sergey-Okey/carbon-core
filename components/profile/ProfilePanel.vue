@@ -234,7 +234,6 @@
 
         <div class="tile-foot">
           <span><CheckSquare :size="14" /> {{ activeTasks }} активных</span>
-          <span><Timer :size="14" /> {{ focusSessionsToday }} фокус</span>
         </div>
       </article>
 
@@ -385,13 +384,11 @@ import {
   Star,
   Sunrise,
   Target,
-  Timer,
   Trash2,
   Trophy,
   UserCircle2,
   Zap,
 } from 'lucide-vue-next'
-import { accessAwareStorage } from '~/utils/accessStorage'
 import { getLocalDateKey, mergeActivityCounts } from '~/utils/analyticsMath'
 import { upgradeAvatarUrl } from '~/utils/avatarUrl'
 
@@ -425,7 +422,6 @@ const isSaving = ref(false)
 const isEditing = ref(false)
 const nameError = ref('')
 const formError = ref('')
-const focusSessionsToday = ref(0)
 
 const form = reactive({
   name: '',
@@ -505,7 +501,6 @@ const heatmapStyle = computed(() => ({
 
 onMounted(() => {
   void syncProfile()
-  loadFocusSessions()
 
   heatResizeObserver = new ResizeObserver(() => updateHeatLayout())
   if (heatmapShellRef.value) {
@@ -788,7 +783,6 @@ const primaryBadges = computed<BadgeItem[]>(() => [
   makeBadge('platinum', 'Платина', '6000 очков лиги — верхняя лига приложения.', Trophy, userStore.leaguePoints, 6000, '#e5e4e2'),
   makeBadge('today', 'Сегодня', 'Закройте хотя бы одну задачу сегодня.', CalendarDays, todayCount.value, 1, '#34d399'),
   makeBadge('week', 'Недельный ритм', 'Пять выполнений за неделю держат форму.', Flame, weekTotal.value, 5, '#f97316'),
-  makeBadge('focus', 'Фокус', 'Запустите хотя бы одну сессию сосредоточения сегодня.', Timer, focusSessionsToday.value, 1, '#a78bfa'),
   makeBadge('year', 'Год в работе', 'Любая активность в этом году уже считается.', Sparkles, yearTotal.value, 1, '#2dd4bf'),
   makeBadge('habit-day', 'Привычка дня', 'Отметьте привычку хотя бы раз сегодня.', Heart, habitsDoneToday.value, 1, '#f43f5e'),
   makeBadge('habits3', 'Три привычки', 'Держите три активные привычки.', Layers, habitCount.value, 3, '#c084fc'),
@@ -798,7 +792,6 @@ const primaryBadges = computed<BadgeItem[]>(() => [
   makeBadge('streak3', 'Серия', 'Три дня подряд с выполнениями.', Sunrise, activityStreak.value, 3, '#fb923c'),
   makeBadge('streak7', 'Марафон', 'Семь дней подряд с выполнениями.', Flame, activityStreak.value, 7, '#ef4444'),
   makeBadge('archive', 'Архив в порядке', 'Отправьте задачу в архив, не удаляя её.', Archive, archivedCount.value, 1, '#94a3b8'),
-  makeBadge('focus3', 'Глубокий фокус', 'Три сессии сосредоточения за день.', Timer, focusSessionsToday.value, 3, '#7c3aed'),
   makeBadge('year-horizon', 'Годовой горизонт', 'Поставьте хотя бы одну задачу на год.', Star, yearHorizonCount.value, 1, '#facc15'),
 ])
 
@@ -835,13 +828,6 @@ function formatDate(value: string) {
     month: 'short',
     year: 'numeric',
   })
-}
-
-function loadFocusSessions() {
-  const key = `cof-focus-sessions-${localDateKey(new Date())}`
-  const raw = accessAwareStorage.getItem(key)
-  const parsed = Number(raw)
-  focusSessionsToday.value = Number.isFinite(parsed) ? Math.max(0, parsed) : 0
 }
 
 function triggerFileInput() {

@@ -12,6 +12,7 @@ type TaskFormData = Partial<Task> & {
 type SaveTaskOptions = {
   editingTask?: Task
   fallbackType?: TaskType
+  skipLimit?: boolean
 }
 
 export function useTaskActions() {
@@ -30,12 +31,15 @@ export function useTaskActions() {
       return true
     }
 
-    const result = tasksStore.addTask({
-      ...cleanTaskData,
-      type: (cleanTaskData.type as TaskType) || options.fallbackType || 'TASK_DAY',
-      tagIds: cleanTaskData.tagIds || [],
-      tags: cleanTaskData.tags || [],
-    } as Omit<Task, 'id' | 'createdAt' | 'done'>)
+    const result = tasksStore.addTask(
+      {
+        ...cleanTaskData,
+        type: (cleanTaskData.type as TaskType) || options.fallbackType || 'TASK_DAY',
+        tagIds: cleanTaskData.tagIds || [],
+        tags: cleanTaskData.tags || [],
+      } as Omit<Task, 'id' | 'createdAt' | 'done'>,
+      { skipLimit: options.skipLimit }
+    )
 
     if (!result) {
       warning('Лимит задач на этот период исчерпан')

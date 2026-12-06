@@ -49,7 +49,7 @@ function manifestPath(): string {
 }
 
 export default defineEventHandler(async (event) => {
-  requireAdmin(event)
+  await requireAdmin(event)
   setResponseHeader(event, 'cache-control', 'no-store')
 
   const path = manifestPath()

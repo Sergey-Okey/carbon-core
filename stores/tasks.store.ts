@@ -113,12 +113,14 @@ export const useTasksStore = defineStore(
       pruneCompletionLog()
     }
 
-    function addTask(taskData: NewTaskData): Task | null {
+    // skipLimit — для задач, привязанных к конкретной дате (календарь):
+    // там дата и есть смысл, а «активные задачи периода» не копятся.
+    function addTask(taskData: NewTaskData, options: { skipLimit?: boolean } = {}): Task | null {
       const archived = isArchivedTask({
         archivedAt: taskData.archivedAt,
         done: false,
       })
-      if (!archived && !canAddTask(taskData.type)) return null
+      if (!options.skipLimit && !archived && !canAddTask(taskData.type)) return null
 
       const newTask: Task = {
         id: taskData.id || uuidv4(),

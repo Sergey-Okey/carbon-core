@@ -1102,7 +1102,12 @@ test('тост действия — строка-сообщение: три ко
     assert.match(toast, new RegExp(pair), `карта типов потеряла ${pair}`)
   }
   assert.match(toast, /\.toast-type \{[\s\S]*?inline-size: var\(--space-6\)[\s\S]*?block-size: var\(--space-6\)/, 'подложка глифа — квадрат --space-6')
-  assert.match(toast, /\.toast-type \{[\s\S]*?:deep\(svg\) \{[\s\S]*?inline-size: var\(--space-4\)/, 'глиф размером --space-4 через токен')
+  // Кольцо прогресса — тоже svg внутри .toast-type, поэтому глиф типа исключён селектором.
+  assert.match(
+    toast,
+    /\.toast-type \{[\s\S]*?:deep\(svg:not\(\.toast-ring\)\) \{[\s\S]*?inline-size: var\(--space-4\)/,
+    'глиф размером --space-4 через токен, кольцо прогресса не задето'
+  )
   for (const color of ['success', 'warning', 'error', 'accent']) {
     assert.match(
       toast,

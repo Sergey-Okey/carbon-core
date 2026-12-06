@@ -8,7 +8,7 @@ import { isMailConfigured } from '../../utils/smtp'
 import { isTurnstileConfigured } from '../../utils/turnstile'
 
 export default defineEventHandler(async (event) => {
-  requireAdmin(event)
+  await requireAdmin(event)
   setResponseHeader(event, 'cache-control', 'no-store')
 
   const deploy = await readDeployInfo()

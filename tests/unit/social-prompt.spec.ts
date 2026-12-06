@@ -10,6 +10,16 @@ import { useAnalytics } from '~/composables/useAnalytics'
 // плашка уже живёт с решённым согласием.
 const { acceptConsent } = useAnalytics()
 
+// jsdom не всегда знает PointerEvent, а компонент слушает именно 'pointerdown'.
+// Имя события важно, класс — нет: MouseEvent с тем же bubbles доходит до document.
+function dispatchPointerDown(target: EventTarget) {
+  if (typeof PointerEvent === 'undefined') {
+    target.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
+  } else {
+    target.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+  }
+}
+
 describe('SocialSubscribePrompt', () => {
   beforeEach(() => {
     vi.useFakeTimers()
@@ -70,6 +80,62 @@ describe('SocialSubscribePrompt', () => {
     await nextTick()
 
     expect(wrapper.find('.social-prompt').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('клик мимо панели закрывает приглашение', async () => {
+    const wrapper = mount(SocialSubscribePrompt, { props: { delay: 1000 } })
+
+    acceptConsent()
+    await nextTick()
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(wrapper.find('.social-prompt').exists()).toBe(true)
+
+    dispatchPointerDown(document.body)
+    await nextTick()
+
+    expect(wrapper.find('.social-prompt').exists()).toBe(false)
+    expect(localStorage.getItem(SOCIAL_PROMPT_STORAGE_KEY)).toBe('1')
+    wrapper.unmount()
+  })
+
+  it('клик внутри панели не закрывает', async () => {
+    const wrapper = mount(SocialSubscribePrompt, { props: { delay: 1000 } })
+
+    acceptConsent()
+    await nextTick()
+    await vi.advanceTimersByTimeAsync(1500)
+    const panel = wrapper.get('.social-prompt')
+
+    panel.element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
+    await nextTick()
+
+    expect(wrapper.find('.social-prompt').exists()).toBe(true)
+    expect(localStorage.getItem(SOCIAL_PROMPT_STORAGE_KEY)).toBeNull()
+    wrapper.unmount()
+  })
+
+  it('панель объявлена немодальным диалогом', async () => {
+    const wrapper = mount(SocialSubscribePrompt, { props: { delay: 1000 } })
+
+    acceptConsent()
+    await nextTick()
+    await vi.advanceTimersByTimeAsync(1500)
+    const panel = wrapper.get('.social-prompt')
+
+    expect(panel.attributes('role')).toBe('dialog')
+    expect(panel.attributes('aria-modal')).toBe('false')
+    wrapper.unmount()
+  })
+
+  it('иконки фирменные', async () => {
+    const wrapper = mount(SocialSubscribePrompt, { props: { delay: 1000 } })
+
+    acceptConsent()
+    await nextTick()
+    await vi.advanceTimersByTimeAsync(1500)
+
+    expect(wrapper.get('.social-prompt nav').classes()).toContain('social-links--brand')
     wrapper.unmount()
   })
 })

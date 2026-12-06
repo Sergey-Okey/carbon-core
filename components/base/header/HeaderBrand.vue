@@ -20,14 +20,14 @@
   width: var(--space-8);
   height: var(--space-8);
   flex: 0 0 auto;
+  align-self: center;
   border: none;
-  border-radius: var(--radius-md);
+  border-radius: 16%;
   background: transparent;
 
   @include mobile {
     width: var(--space-8);
     height: var(--space-8);
-    border-radius: var(--radius-full);
   }
 }
 

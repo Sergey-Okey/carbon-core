@@ -117,7 +117,7 @@
                 </span>
                 <div class="row-copy">
                   <span>Звуки действий</span>
-                  <em>Сигналы при задачах, предупреждениях и фокусе</em>
+                  <em>Сигналы при задачах и предупреждениях</em>
                 </div>
                 <AppSwitch
                   :model-value="settingsStore.soundEnabled"

@@ -45,10 +45,10 @@ definePageMeta({
 useSeoMeta({
   title: 'COF Board — цели и задачи на доске',
   description:
-    'Опишите цель одной фразой — COF Board разложит её на этапы и задачи. Доска, привычки, фокус и аналитика. Демо без регистрации.',
+    'Опишите цель одной фразой — COF Board разложит её на этапы и задачи. Доска, привычки, календарь и аналитика. Демо без регистрации.',
   ogTitle: 'COF Board — от цели до плана',
   ogDescription:
-    'Собирайте цель, этапы и задачи на доске. Привычки, фокус-сессии и аналитика. Демо без регистрации.',
+    'Собирайте цель, этапы и задачи на доске. Привычки, календарь и аналитика. Демо без регистрации.',
   ogType: 'website',
   ogUrl: 'https://cof-board.com/onboarding',
   twitterCard: 'summary_large_image',
@@ -66,7 +66,7 @@ useHead({
         applicationCategory: 'ProductivityApplication',
         operatingSystem: 'Web',
         description:
-          'Планировщик: собирает цель, этапы и задачи на одной доске. Привычки, фокус-сессии и аналитика.',
+          'Планировщик: собирает цель, этапы и задачи на одной доске. Привычки, календарь и аналитика.',
       }),
     },
   ],
@@ -826,32 +826,19 @@ function trapDonateFocus(event: KeyboardEvent): void {
   }
 }
 
-async function goToAuth(): Promise<void> {
-  onboardingStore.markAsSeen()
-  await nextTick()
-  await navigateTo('/auth')
-}
-
-// Кнопка в шапке ведёт туда, где человеку сейчас нужнее: новому — регистрация,
+// Кнопка в шапке ведёт на адаптивный экран: текст подсказывает, что вероятнее,
 const seenOnboardingBefore = ref(false)
 
-// тому, кто уже был или вошёл раньше — вход.
+// а вход или регистрацию экран выберет сам по известному аккаунту.
 const authCtaLabel = computed(() =>
   seenOnboardingBefore.value || authStore.isAuthenticated ? 'Войти' : 'Регистрация'
 )
 
 async function goToAuthOrRegister(): Promise<void> {
-  if (authCtaLabel.value === 'Войти') {
-    await goToAuth()
-    return
-  }
-  await goToRegister()
-}
-
-async function goToRegister(): Promise<void> {
   onboardingStore.markAsSeen()
   await nextTick()
-  await navigateTo('/register')
+  const mode = authCtaLabel.value === 'Войти' ? 'login' : 'register'
+  await navigateTo({ path: '/auth', query: { mode, form: 'open' } })
 }
 
 async function startDemo(): Promise<void> {
@@ -1751,7 +1738,7 @@ onBeforeUnmount(() => {
                 variant="secondary"
                 class="hero__cta hero__cta--quiet"
                 type="button"
-                @click="goToRegister"
+                @click="goToAuthOrRegister"
               >
                 Создать аккаунт
               </AppButton>
@@ -2086,7 +2073,7 @@ onBeforeUnmount(() => {
                     viewBox="0 0 220 220"
                     class="sc-timer__ring"
                     role="img"
-                    aria-label="Таймер фокуса"
+                    aria-label="Календарь с нагрузкой месяца"
                   >
                     <line
                       v-for="tick in showcaseRingTicks"
@@ -2397,7 +2384,7 @@ onBeforeUnmount(() => {
                     <img
                       class="device__shot"
                       src="/images/onboarding/tasks-preview-390.jpg"
-                      alt="Задачи в мобильной версии: прогресс дня, список задач и навигация к фокусу, агенту и аналитике"
+                      alt="Задачи в мобильной версии: прогресс дня, список задач и навигация к календарю, агенту и аналитике"
                       width="390"
                       height="844"
                       loading="lazy"
@@ -2692,7 +2679,6 @@ html:not(.light-theme) .nav {
 
   img {
     display: block;
-    border-radius: var(--radius-sm);
   }
 }
 
@@ -4798,6 +4784,10 @@ html:not(.light-theme) .hero__lead {
     flex-wrap: wrap;
     justify-content: space-between;
     gap: var(--space-2);
+    // В колоночном футере авто-маргин по поперечной оси отменяет stretch:
+    // группа сжималась по содержимому и уезжала вправо на 82px.
+    margin-inline-start: 0;
+    inline-size: 100%;
   }
 
   .flow {

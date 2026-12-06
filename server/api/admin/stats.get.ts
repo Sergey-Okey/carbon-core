@@ -3,7 +3,7 @@ import { requireAdmin } from '../../utils/adminAuth'
 import { readUserStats } from '../../utils/adminStats'
 
 export default defineEventHandler(async (event) => {
-  requireAdmin(event)
+  await requireAdmin(event)
   setResponseHeader(event, 'cache-control', 'no-store')
 
   const query = getQuery(event)

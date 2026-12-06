@@ -309,4 +309,27 @@ strong {
   font-weight: var(--weight-semibold);
   font-variant-numeric: tabular-nums;
 }
+
+@include mobile {
+  .habit-mix__chart {
+    container-type: normal;
+    flex: 0 0 auto;
+    inline-size: min(100%, 280px);
+    block-size: auto;
+    aspect-ratio: 1;
+    margin-inline: auto;
+    min-block-size: 0;
+  }
+
+  .habit-mix__svg {
+    inline-size: 100%;
+    block-size: 100%;
+    max-inline-size: none;
+    max-block-size: none;
+  }
+
+  .habit-mix__legend {
+    max-block-size: calc(var(--space-7) * 3);
+  }
+}
 </style>

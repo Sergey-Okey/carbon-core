@@ -107,7 +107,7 @@ definePageMeta({ layout: false })
 useSeoMeta({
   title: 'План развития',
   description:
-    'Путь COF Board: доски, привычки, фокус, аналитика, облако и совместная работа.',
+    'Путь COF Board: доски, привычки, календарь, аналитика, облако и совместная работа.',
   robots: 'index, follow',
   ogUrl: 'https://cof-board.com/roadmap',
 })

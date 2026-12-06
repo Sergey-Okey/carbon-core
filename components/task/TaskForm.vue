@@ -194,6 +194,7 @@ import type { Tag } from '~/types/tag.types'
 
 const props = defineProps<{
   task?: Task
+  defaultDate?: string
   defaultType?: TaskType
   hideType?: boolean
   allowArchive?: boolean
@@ -316,7 +317,7 @@ watch(
       form.title = ''
       form.description = ''
       form.type = props.defaultType || 'HABIT'
-      form.targetDate = ''
+      form.targetDate = props.defaultDate || ''
       form.targetTime = '09:00'
       form.tagIds = []
       form.tags = []
@@ -325,6 +326,13 @@ watch(
     }
   },
   { immediate: true }
+)
+
+watch(
+  () => props.defaultDate,
+  (value) => {
+    if (!editing.value) form.targetDate = value || ''
+  }
 )
 
 watch(

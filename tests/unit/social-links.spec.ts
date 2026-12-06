@@ -51,4 +51,25 @@ describe('SocialLinks', () => {
 
     expect(wrapper.get('nav').classes()).toContain('social-links--compact')
   })
+
+  it('режим brand даёт залитые иконки и каналы в data-атрибуте', () => {
+    const wrapper = mount(SocialLinks, {
+      props: { tone: 'brand', ids: ['telegram', 'instagram'] },
+    })
+
+    expect(wrapper.get('nav').classes()).toContain('social-links--brand')
+
+    const links = wrapper.findAll('.social-links__link')
+    expect(links).toHaveLength(2)
+    expect(links.map((link) => link.attributes('data-channel'))).toEqual([
+      'telegram',
+      'instagram',
+    ])
+  })
+
+  it('по умолчанию режим не фирменный', () => {
+    const wrapper = mount(SocialLinks)
+
+    expect(wrapper.get('nav').classes()).not.toContain('social-links--brand')
+  })
 })

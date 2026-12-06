@@ -215,7 +215,7 @@ test('middleware allows demo mode and protects private routes', async () => {
   assert.match(middleware, /accessMode === 'demo'/)
   assert.match(middleware, /!isAuthenticated && !isDemo && !isPublicRoute/)
   assert.match(middleware, /to\.query\.oauth === 'success'/)
-  assert.match(middleware, /navigateTo\('\/auth'\)/)
+  assert.match(middleware, /navigateTo\('\/auth'[^)]*\)/)
   for (const route of ['/privacy', '/terms', '/support', '/auth', '/register', '/onboarding']) {
     assert.match(middleware, new RegExp(route.replace('/', '\\/')))
   }

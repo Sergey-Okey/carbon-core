@@ -142,7 +142,7 @@ test('onboarding stays a standalone landing with GSAP motion and reduced-motion 
   const nuxtConfig = await read('nuxt.config.ts')
   assert.match(onboarding, /definePageMeta\(\{\s*layout:\s*false,?\s*\}\)/)
   assert.match(onboarding, /onboardingStore\.markAsSeen\(\)/)
-  assert.match(onboarding, /navigateTo\('\/auth'\)/)
+  assert.match(onboarding, /navigateTo\([^)]*'\/auth'/)
   assert.match(onboarding, /accessStore\.startDemo\(\)/)
   assert.doesNotMatch(onboarding, /id="scene-[a-z-]+"/)
   assert.match(onboarding, /prefers-reduced-motion: reduce/)
@@ -222,14 +222,15 @@ test('app keeps launch animation', async () => {
   assert.match(launch, /mode="boot"/)
 })
 
-test('unseen users are routed to onboarding, seen users to login', async () => {
+test('onboarding marks itself seen and every guest redirect lands on auth', async () => {
   const onboarding = await read('pages/onboarding.vue')
   const middleware = await read('middleware/entry.global.ts')
 
   assert.match(onboarding, /onboardingStore\.markAsSeen\(\)/)
-  assert.match(onboarding, /await navigateTo\('\/auth'\)/)
-  assert.match(middleware, /if \(hasUsers\) return navigateTo\('\/auth'\)/)
-  assert.match(middleware, /hasSeenOnboarding \? '\/register' : '\/onboarding'/)
+  assert.match(onboarding, /navigateTo\([^)]*'\/auth'/)
+  assert.match(middleware, /navigateTo\('\/onboarding', \{ replace: true \}\)/)
+  assert.match(middleware, /navigateTo\('\/auth', \{ replace: true \}\)/)
+  assert.doesNotMatch(middleware, /navigateTo\([^)]*'\/register'/)
 })
 
 test('production secrets stay out of the git tree', async () => {

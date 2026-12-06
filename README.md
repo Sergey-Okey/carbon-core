@@ -1,7 +1,7 @@
 # Core of Life
 
-Core of Life is a Nuxt application for managing tasks, habits, goals, focus
-sessions, rewards, and progress analytics.
+Core of Life is a Nuxt application for managing tasks, habits, goals, a calendar,
+rewards, and progress analytics.
 
 ## Stack
 

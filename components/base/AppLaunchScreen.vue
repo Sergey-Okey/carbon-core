@@ -33,12 +33,16 @@ import {
   BOOT_ORDERED_END,
 } from '~/utils/dotSphereLoader'
 
-const props = withDefaults(defineProps<{ ready?: boolean; error?: boolean }>(), {
-  ready: true,
-  error: false,
-})
+const props = withDefaults(
+  defineProps<{ ready?: boolean; error?: boolean; instant?: boolean }>(),
+  {
+    ready: true,
+    error: false,
+    instant: false,
+  },
+)
 const emit = defineEmits<{ retry: [] }>()
-const visible = ref(true)
+const visible = ref(!props.instant)
 const animationReady = ref(false)
 const timedOut = ref(false)
 const hasError = computed(() => props.error || timedOut.value)
@@ -47,13 +51,17 @@ const fallbackMs = Math.round(BOOT_CYCLE_SEC * BOOT_ORDERED_END * 1000) + 200
 let fallbackTimer = 0
 let readinessTimer = 0
 
-function finishLaunch() {
-  if (!visible.value || !props.ready || hasError.value || !animationReady.value) return
-  visible.value = false
+function markLaunchComplete() {
   if (!import.meta.client) return
   document.documentElement.classList.add('launch-ready')
   document.documentElement.dataset.launchComplete = '1'
   window.dispatchEvent(new CustomEvent('cof:launch-complete'))
+}
+
+function finishLaunch() {
+  if (!visible.value || !props.ready || hasError.value || !animationReady.value) return
+  visible.value = false
+  markLaunchComplete()
 }
 
 function onOrdered() {
@@ -79,6 +87,10 @@ watch(hasError, async (error) => {
 }, { flush: 'post' })
 
 onMounted(() => {
+  if (props.instant) {
+    markLaunchComplete()
+    return
+  }
   fallbackTimer = window.setTimeout(onOrdered, Math.min(fallbackMs, 2800))
   if (!props.ready) {
     // A stalled restore or lazy chunk must offer recovery, never reveal stale content.

@@ -16,7 +16,6 @@
           {
             'is-card': cardToastIds.has(notif.id) || Boolean(notif.state && notif.state.steps.length),
             'is-paused': isToastPaused(notif.id),
-            'is-untimed': !isTimed(notif),
           },
         ]"
         :style="progressStyle(notif)"
@@ -28,6 +27,10 @@
         @keydown.esc.stop="removeNotification(notif.id)"
       >
         <span class="toast-type" aria-hidden="true">
+          <svg v-if="isTimed(notif)" class="toast-ring" viewBox="0 0 24 24" aria-hidden="true">
+            <circle class="toast-ring__track" cx="12" cy="12" r="11" />
+            <circle class="toast-ring__value" cx="12" cy="12" r="11" />
+          </svg>
           <component :is="typeIcons[notif.type]" />
         </span>
         <div class="copy">
@@ -228,10 +231,9 @@ function doneCount(notif: ToastNotification) {
 .toast {
   @include surface-panel;
   position: relative;
-  overflow: hidden;
   pointer-events: auto;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-3);
   align-self: stretch;
@@ -251,31 +253,6 @@ function doneCount(notif: ToastNotification) {
     align-items: start;
   }
 
-  // Индикатор оставшегося времени: тонкая нейтральная полоска у нижнего края,
-  // ширина — от длительности тоста. Цвет серый, чтобы не спорить с иконкой типа.
-  &::after {
-    content: '';
-    position: absolute;
-    inset-block-end: 0;
-    inset-inline: 0;
-    block-size: calc(var(--space-1) / 2);
-    background: var(--color-text-muted);
-    pointer-events: none;
-    transform: scaleX(1);
-    transform-origin: left center;
-    animation: toast-countdown var(--toast-progress, 0ms) linear forwards;
-  }
-
-  &.is-untimed::after {
-    display: none;
-  }
-
-  // Пауза на наведении и фокусе: таймер и полоска стоят одним классом из стора.
-  &.is-paused::after {
-    animation-play-state: paused;
-  }
-
-
   @include mobile {
     // Радиус панели закреплён явно: контракт запрещает --radius-full на мобиле
     border-radius: var(--radius-lg);
@@ -286,13 +263,14 @@ function doneCount(notif: ToastNotification) {
   }
 
   .toast-type {
+    position: relative;
     inline-size: var(--space-6);
     block-size: var(--space-6);
     border-radius: var(--radius-full);
     display: grid;
     place-items: center;
 
-    :deep(svg) {
+    :deep(svg:not(.toast-ring)) {
       inline-size: var(--space-4);
       block-size: var(--space-4);
     }
@@ -480,6 +458,38 @@ function doneCount(notif: ToastNotification) {
   }
 }
 
+.toast-ring {
+  position: absolute;
+  inset: -3px;
+  inline-size: calc(100% + 6px);
+  block-size: calc(100% + 6px);
+  max-inline-size: none;
+  max-block-size: none;
+  overflow: visible;
+  pointer-events: none;
+  transform: rotate(-90deg);
+}
+
+.toast-ring__track {
+  fill: none;
+  stroke: color-mix(in srgb, currentColor 18%, transparent);
+  stroke-width: 2;
+}
+
+.toast-ring__value {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-dasharray: 69.12;
+  stroke-dashoffset: 0;
+  animation: toast-ring-countdown var(--toast-progress, 0ms) linear forwards;
+}
+
+.toast.is-paused .toast-ring__value {
+  animation-play-state: paused;
+}
+
 .toast-enter-active,
 .toast-leave-active {
   transition:
@@ -512,13 +522,13 @@ function doneCount(notif: ToastNotification) {
   }
 }
 
-@keyframes toast-countdown {
+@keyframes toast-ring-countdown {
   from {
-    transform: scaleX(1);
+    stroke-dashoffset: 0;
   }
 
   to {
-    transform: scaleX(0);
+    stroke-dashoffset: 69.12;
   }
 }
 
@@ -530,9 +540,7 @@ function doneCount(notif: ToastNotification) {
   .toast-move {
     transition: none;
   }
-  // Непрерывное движение полоски заменено дискретными делениями:
-  // сколько времени осталось — видно, но без плавного бега.
-  .toast::after {
+  .toast-ring__value {
     animation-timing-function: steps(12, end);
   }
 }

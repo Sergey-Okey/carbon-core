@@ -12,13 +12,13 @@ const INDEXABLE_PAGES = {
   'pages/roadmap.vue': {
     path: '/roadmap',
     title: 'План развития',
-    description: 'Путь COF Board: доски, привычки, фокус, аналитика, облако и совместная работа.',
+    description: 'Путь COF Board: доски, привычки, календарь, аналитика, облако и совместная работа.',
   },
   'pages/onboarding.vue': {
     path: '/onboarding',
     title: 'COF Board — цели и задачи на доске',
     description:
-      'Опишите цель одной фразой — COF Board разложит её на этапы и задачи. Доска, привычки, фокус и аналитика. Демо без регистрации.',
+      'Опишите цель одной фразой — COF Board разложит её на этапы и задачи. Доска, привычки, календарь и аналитика. Демо без регистрации.',
   },
   'pages/privacy.vue': {
     path: '/privacy',
@@ -179,7 +179,7 @@ test('favicon, apple-ready icons, and PWA manifest assets exist and are wired', 
 test('nuxt app.head sets Russian lang, titles, description, social cards, and theme', async () => {
   const config = await read('nuxt.config.ts')
   assert.match(config, /htmlAttrs:\s*\{\s*lang:\s*'ru'\s*\}/)
-  assert.match(config, /title:\s*'COF Board — цели, задачи, привычки и фокус'/)
+  assert.match(config, /title:\s*'COF Board — цели, задачи, привычки и календарь'/)
   assert.match(config, /charset:\s*'utf-8'/)
   assert.match(config, /viewport-fit=cover/)
   assert.match(config, /COF Board помогает управлять задачами/)

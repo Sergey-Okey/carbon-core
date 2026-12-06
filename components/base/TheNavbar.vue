@@ -32,11 +32,11 @@
 <script setup lang="ts">
 import {
   BarChart2,
+  CalendarDays,
   CheckSquare,
   LayoutGrid,
   RadioTower,
   Settings,
-  Timer,
 } from 'lucide-vue-next'
 import type { NavSection } from '~/stores/ui.store'
 
@@ -75,7 +75,7 @@ function unbindNavWheel() {
 const navItems = computed(() => [
   { id: 'board' as const, label: 'Доска', icon: LayoutGrid },
   { id: 'tasks' as const, label: 'Задачи', icon: CheckSquare },
-  { id: 'shop' as const, label: 'Фокус', icon: Timer },
+  { id: 'calendar' as const, label: 'Календарь', icon: CalendarDays },
   { id: 'friends' as const, label: 'Общий доступ', icon: RadioTower },
   { id: 'analytics' as const, label: 'Аналитика', icon: BarChart2 },
   { id: 'settings' as const, label: 'Настройки', icon: Settings },

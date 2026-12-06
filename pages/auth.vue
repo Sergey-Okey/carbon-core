@@ -1,5 +1,5 @@
 <template>
-  <AuthPanel mode="login" />
+  <AuthPanel mode="auto" />
 </template>
 
 <script setup lang="ts">

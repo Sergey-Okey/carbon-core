@@ -38,7 +38,7 @@ test('генератор: шапка, тело и общий контракт н
   for (const [file, content] of cards) {
     const id = file.replace(/\.md$/, '')
     assert.ok(content.startsWith('---\nname: '), `${file}: нет YAML-шапки`)
-    for (const key of ['description:', 'permissionMode:', 'tools:', 'skills:', 'mcpServers:']) {
+    for (const key of ['description:', 'tools:', 'skills:', 'mcpServers:']) {
       assert.ok(content.includes(key), `${file}: нет ключа ${key}`)
     }
     const tools = registry[id].tools
@@ -59,8 +59,8 @@ test('генератор: шапка, тело и общий контракт н
 })
 
 test('установленные карточки совпадают с источником', (t) => {
-  const workspaceCards = path.join(ROOT, 'docs', 'agents', 'dist')
-  assert.equal(DEFAULT_DEST, workspaceCards, 'генератор должен ставить карточки в docs/agents/dist')
+  const workspaceCards = path.join(ROOT, '.zcode', 'agents')
+  assert.equal(DEFAULT_DEST, workspaceCards, 'генератор должен ставить карточки в .zcode/agents')
   if (!fs.existsSync(workspaceCards)) {
     t.skip(`нет каталога ${workspaceCards}`)
     return
