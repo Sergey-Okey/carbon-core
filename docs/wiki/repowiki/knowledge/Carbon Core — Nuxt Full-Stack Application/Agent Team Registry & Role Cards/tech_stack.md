@@ -1,1 +1,0 @@
-DeepSeek Agent Shell (`@deepseek-ai/dsh-agent-preset`) plugin pipeline with `@deepseek-ai/dsh-persona`, `@deepseek-ai/dsh-agent-instructions`, `@deepseek-ai/dsh-tool-subagent` (spawn/fork providers), `@deepseek-ai/dsh-workflow-ptc`, and `cordis:group` isolation for plan-mode and compaction.

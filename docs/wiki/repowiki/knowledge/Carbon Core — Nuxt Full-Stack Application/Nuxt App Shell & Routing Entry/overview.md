@@ -1,1 +1,0 @@
-Nuxt application shell providing page routes, two layout variants (default dashboard and auth), a global route middleware for onboarding/auth gating, and client-side plugins.

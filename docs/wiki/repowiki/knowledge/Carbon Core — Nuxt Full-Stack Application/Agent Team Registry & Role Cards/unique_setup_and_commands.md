@@ -1,1 +1,0 @@
-The preset in `dsh/standard-composition.yml` is applied via the DeepSeek web editor's profile patch mechanism; edits saved from the Web override the row's `config.plugins` by id. Role-card validation is run through `npm run agents:cards:check` (referenced by the trainer rubric).

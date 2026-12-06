@@ -1,4 +1,0 @@
-- Role definitions are kept as data sources (`agents/registry.json` + `agents/bodies/<id>.md`) and installed/generated artifacts are produced by npm scripts, never hand-edited.
-- Recurring agent failures are recorded in `docs/agents/traps.md` using a symptom → cause → resolution format, promoted to role cards after repeated occurrences.
-- Design decisions are anchored to the live gallery (`pages/gallery.vue`) and token/mixin source files rather than prose descriptions, with screenshots updated through `npm run shot`.
-- Prompt templates are written as complete, copy-pasteable blocks with XML-tagged sections (`<бриф>`, `<правила>`, `<вывод>`) so each prompt is self-contained.

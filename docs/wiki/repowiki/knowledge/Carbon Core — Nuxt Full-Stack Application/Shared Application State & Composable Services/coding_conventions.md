@@ -1,6 +1,0 @@
-- Stores are created with `defineStore('name', () => { ... })` using the Composition API style and return an object exposing refs and methods explicitly.
-- Browser-only code is guarded with `if (!import.meta.client) return ...` before touching `localStorage`, `sessionStorage`, or DOM APIs inside stores and composables.
-- Backend requests go through `getBackendUrl(...)` combined with `getBackendFetchOptions()` spread into the fetch options, instead of calling `$fetch` with raw URLs.
-- Error handling returns typed `{ success: boolean; error?: string }` objects from mutation methods, with HTTP status codes mapped to localized Russian error messages via helper functions like `getHttpStatus` / `isUnauthorizedError`.
-- Cross-store side effects are triggered by calling other stores' methods directly (e.g. `useUserStore().incrementCompletedTasks()`, `useBranchesStore().refreshMilestonesByTaskId(id)`) rather than emitting events.
-- Persistent stores declare a `persist` config with a stable `key` (e.g. `'carbon-auth'`, `'carbon-tasks'`) and an `afterHydrate` hook that runs post-load cleanup such as `sanitizeLoadedTasks`.

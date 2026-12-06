@@ -1,1 +1,0 @@
-Nitro server exposing H3 route handlers for auth, boards, friends, sync, backup, and AI features, wired through numbered middleware and a startup plugin that bootstraps the database schema.

@@ -1,1 +1,0 @@
-Reference documentation for the carbon-core project: agent workflow, design language, and copywriting prompts used by human and AI contributors.

@@ -1,1 +1,0 @@
-Nuxt 3 pages/layouts/middleware/plugins system; Pinia stores accessed via composables (`useUIStore`, `useAuthStore`, etc.); Yandex Metrika analytics gated by consent; `pinia-plugin-persistedstate` for store persistence.

@@ -1,1 +1,0 @@
-Full-stack Nuxt 4 application wiring a Vue/TypeScript frontend, Nitro/H3 server API, shared Pinia state and types, agent tooling, tests, docs, and production deployment into one monorepo.

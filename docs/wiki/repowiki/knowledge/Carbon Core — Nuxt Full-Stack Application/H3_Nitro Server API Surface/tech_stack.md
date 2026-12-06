@@ -1,1 +1,0 @@
-H3 event handlers + Nitro framework (file-based routing, plugins, middleware), TypeScript throughout.

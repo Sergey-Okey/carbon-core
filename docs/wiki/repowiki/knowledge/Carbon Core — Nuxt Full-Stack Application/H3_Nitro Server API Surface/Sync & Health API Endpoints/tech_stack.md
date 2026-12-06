@@ -1,1 +1,0 @@
-H3 event handlers (`defineEventHandler`, `readBody`, `getQuery`, `createError`) on top of Nuxt server routes; Zod-style validation via `parseSyncPayload` from `utils/syncPayload`.

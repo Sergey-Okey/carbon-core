@@ -1,4 +1,0 @@
-- Route files are named after their HTTP verb and path segment (e.g. `[id].get.ts`, `login.post.ts`, `callback.get.ts`) under domain folders mirroring URL paths.
-- Shared cross-cutting concerns live in `utils/` as plain modules imported by both middleware and api handlers rather than being duplicated per route.
-- Globally applied middleware is prefixed with two-digit numbers to enforce execution order across rate limiting, body limits, origin guards, and session validation.
-- Database-dependent features gate themselves via `isDatabaseConfigured()` / `isAuthDatabaseConfigured()` checks instead of failing at import time.

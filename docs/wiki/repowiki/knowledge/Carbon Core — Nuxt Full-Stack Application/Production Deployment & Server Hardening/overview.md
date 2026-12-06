@@ -1,1 +1,0 @@
-Bootstraps, hardens, and deploys the cof-board.com VPS: nginx/fail2ban/systemd configs, GitHub webhook-driven deploy, PostgreSQL hardening, daily backups, and OpenRouter/Workers AI proxy.

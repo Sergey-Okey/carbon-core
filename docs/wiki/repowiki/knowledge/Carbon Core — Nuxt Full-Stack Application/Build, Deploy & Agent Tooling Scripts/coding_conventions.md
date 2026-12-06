@@ -1,5 +1,0 @@
-- CLI scripts accept flags via `process.argv.slice(2)` with `--check` / `--write` / `--out-dir` style options rather than a dedicated argument parser.
-- Generated output files are delimited by a sentinel marker string (e.g. `# --- presets carbon-core ...` in DSH profiles, `<!-- learn:max v1 -->` in agent cards) so scripts can strip/regenerate only their section.
-- Scripts resolve the repository root relative to themselves using `path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')` instead of relying on `process.cwd()`.
-- Bash scripts start with `#!/usr/bin/env bash` and `set -euo pipefail`, and use `logger -t cof-deploy-event` for structured deployment logging consumed by `journalctl`.
-- Disposable one-off automation scripts are prefixed with `tmp-` and grouped by project area (`tmp-hound-*`, `tmp-pixel-*`, `tmp-shef-*`, `tmp-prod-*`) to keep them discoverable but out of the main script surface.

@@ -1,1 +1,0 @@
-Defines the carbon-core agent team: role cards in bodies/, a JSON registry mapping ids to files, and dsh preset composition that wires persona/instructions/subagent plugins.

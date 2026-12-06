@@ -1,7 +1,0 @@
-The module is an H3/Nitro application rooted at `server/` with four layers:
-- `api/` — file-based routes grouped by domain (auth, boards, friends, reviews, subscription, ai, backup) plus top-level sync/health endpoints; each handler imports shared logic from `utils/`.
-- `middleware/` — globally registered in numeric order (`01-rate-limit`, `02-body-limit`, `03-origin-guard`, `04-session-guard`) so every request passes through rate limiting, body size caps, origin checks, then session validation before reaching any route.
-- `plugins/00-ensure-schema.ts` — a Nitro plugin that runs once at startup to call `ensureAllSchemas()` when a database is configured, gating cloud features on DB availability.
-- `utils/` — pure modules (storage adapters, OAuth, SMTP, rate limiting, payload parsing, schema helpers) consumed by both middleware and api handlers.
-
-Cross-child wiring: middleware depends on `utils/sessionGuard`, `utils/oauth`, and `utils/authStorage`; api handlers depend on the same utils but never touch middleware. The session guard short-circuits non-auth paths and only validates sessions for `/api/auth/*` and `/api/sync/*`, allowing public health/sync reads to bypass auth. Schema bootstrapping is decoupled from request handling via the Nitro plugin lifecycle.

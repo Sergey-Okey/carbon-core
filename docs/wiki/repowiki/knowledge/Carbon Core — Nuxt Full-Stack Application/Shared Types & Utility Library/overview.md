@@ -1,1 +1,0 @@
-Central TypeScript type definitions and pure utility modules shared across the Carbon Core application, including AI operation schemas, access/storage abstraction, and domain helpers.

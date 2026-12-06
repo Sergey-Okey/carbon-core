@@ -1,1 +1,0 @@
-Nuxt 4 + Vue 3.5 + TypeScript 6 + Pinia stores + H3/Nitro server; PostgreSQL via `pg`; SCSS preprocessor with shared variables/mixins; Playwright for E2E/visual testing; Vitest for unit tests; ESLint + Stylelint + html-validate for linting across Vue/SCSS/HTML.

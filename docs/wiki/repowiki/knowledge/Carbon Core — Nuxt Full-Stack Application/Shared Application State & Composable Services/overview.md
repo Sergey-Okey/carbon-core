@@ -1,1 +1,0 @@
-Pinia stores and Vue composables that hold application-wide state (auth, tasks, branches, access mode) and orchestrate cross-cutting features like shared-board sync, analytics consent, and task actions.

@@ -1,1 +1,0 @@
-Vitest + @vue/test-utils for component unit tests; native `node:test` + `node:assert/strict` for contract/source-integrity tests; Playwright + @axe-core/playwright for visual regression and accessibility e2e tests.

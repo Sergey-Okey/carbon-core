@@ -1,4 +1,0 @@
-- Client-only code is isolated by appending `.client.ts` to the plugin filename and guarded with an `import.meta.client` early return inside the plugin body.
-- Global side effects are implemented as Nuxt plugins exporting a default function returned by `defineNuxtPlugin`, attaching event listeners directly to `document` or `window` rather than through component lifecycle hooks.
-- Route-level navigation decisions are centralized in the single `middleware/entry.global.ts` file using `navigateTo`, with public routes enumerated in a whitelist array instead of ad-hoc checks scattered across pages.
-- Heavy sub-views (board, task form, focus panel, friends, analytics, settings) are loaded lazily via the `Lazy*` component naming convention combined with `v-if` guards keyed off `uiStore.activeNav`.

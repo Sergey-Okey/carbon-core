@@ -1,1 +1,0 @@
-TypeScript-only (no runtime JS); Nuxt module augmentation via `declare module '#app'` and `pinia` in `types/index.d.ts`; uses `import.meta.client` guards for SSR-safe localStorage access.

@@ -1,8 +1,0 @@
-schema_version: 1
-module_path: deployment_infra
-title: Production Deployment & Server Hardening
-scope:
-    - deploy/
-source_files: []
-depends_on: []
-related_to: []

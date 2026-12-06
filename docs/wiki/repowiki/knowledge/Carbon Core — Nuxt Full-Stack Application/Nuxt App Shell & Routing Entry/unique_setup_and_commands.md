@@ -1,1 +1,0 @@
-Plugin execution order is filename-based within `plugins/` — the `00-` prefix forces `discard-demo-on-oauth.client.ts` to run before other plugins so demo workspace cleanup happens at app start.

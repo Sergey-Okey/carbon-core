@@ -1,5 +1,0 @@
-Three parallel test layers coexist at the module root:
-- `tests/unit/` — Vitest + @vue/test-utils component tests mounted in JSDOM (`*.spec.ts`), exercising Vue SFCs under `~/components/*`.
-- Root-level `*.test.mjs` — native Node `node:test` scripts that import application modules from `../utils/*`, `../server/*`, `../stores/*` and assert behavior via `node:assert/strict`; many are 'contract' tests that read source files with `fs/promises` and regex-match required patterns (rate limiting, session auth, timing-safe compares, no `v-html`).
-- `tests/e2e/` — Playwright tests (`onboarding.spec.ts`, `visual.spec.ts`) targeting a running dev server (default `http://127.0.0.1:3005`, overridable via `COF_E2E_BASE_URL`); `visual.spec.ts` captures per-scene PNG baselines under `visual.spec.ts-snapshots/` for desktop/mobile/tablet viewports and uses `@axe-core/playwright` for WCAG 2A/2AA checks alongside screenshot assertions.
-Dependency direction is one-way: tests depend on the application source; there is no shared test library inside this module beyond the three runner frameworks.

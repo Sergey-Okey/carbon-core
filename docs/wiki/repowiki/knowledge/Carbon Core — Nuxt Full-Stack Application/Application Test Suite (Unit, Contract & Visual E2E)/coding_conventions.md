@@ -1,5 +1,0 @@
-- Contract tests read application source files via `fs/promises.readFile` and assert required code patterns using `assert.match` / `assert.doesNotMatch` against string content rather than executing runtime logic.
-- Component unit tests mount Vue SFCs with `mount()` from `@vue/test-utils` and assert behavior through emitted events, DOM attributes, and `wrapper.findAll` selectors instead of snapshotting markup.
-- Playwright e2e tests wait for layout stability with `expect.poll` and explicit DOM markers (e.g., `.launch-screen` gone, `.pin-spacer` present) instead of fixed `waitForTimeout` delays.
-- Visual regression tests disable animations via injected CSS and `page.emulateMedia({ reducedMotion: 'reduce' })` before calling `toHaveScreenshot` to produce deterministic baselines.
-- Accessibility checks use `@axe-core/playwright` with tags `['wcag2a', 'wcag2aa']` and filter violations by impact level (`critical` | `serious`) rather than asserting zero violations outright.
