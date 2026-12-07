@@ -7,138 +7,157 @@
       <p v-if="statusText" class="day-panel__status" :class="`is-${statusTone}`">
         {{ statusText }}
       </p>
+      <button
+        type="button"
+        class="day-panel__toggle"
+        :aria-expanded="!collapsed"
+        :aria-controls="`${panelId}-body`"
+        @click="collapsed = !collapsed"
+      >
+        <span class="visually-hidden">
+          {{ collapsed ? 'Развернуть панель дня' : 'Свернуть панель дня' }}
+        </span>
+        <ChevronDown
+          class="day-panel__chevron"
+          :class="{ 'is-open': !collapsed }"
+          :size="16"
+          aria-hidden="true"
+        />
+      </button>
     </header>
 
-    <div v-if="isEmptyDay" class="day-empty">
-      <p class="day-empty__title">День свободен</p>
-      <p class="day-empty__text">Ни задач, ни привычек — можно отдохнуть или запланировать дело.</p>
-      <AppButton type="button" size="sm" variant="secondary" @click="emit('add-task', dateKey)">
-        Добавить задачу
-      </AppButton>
-    </div>
-
-    <template v-else>
-      <section class="day-group" :aria-labelledby="`${panelId}-tasks`">
-        <h4 :id="`${panelId}-tasks`" class="day-group__head">
-          <button
-            type="button"
-            class="day-group__toggle"
-            :aria-expanded="tasksOpen"
-            :aria-controls="`${panelId}-tasks-list`"
-            @click="tasksOpen = !tasksOpen"
-          >
-            <ChevronDown
-              class="day-group__chevron"
-              :class="{ 'is-open': tasksOpen }"
-              :size="14"
-              aria-hidden="true"
-            />
-            <span class="day-group__label">Задачи</span>
-            <span class="day-group__count">{{ tasks.length }}</span>
-          </button>
-        </h4>
-
-        <ul v-show="tasksOpen" :id="`${panelId}-tasks-list`" class="day-list">
-          <li v-for="task in tasks" :key="task.id">
-            <button
-              type="button"
-              class="task-row"
-              :class="{ 'is-done': task.done, 'is-overdue': isTaskOverdue(task) }"
-              :aria-label="`Открыть задачу «${task.title}»`"
-              @click="emit('open-task', task.id)"
-            >
-              <span v-if="task.targetTime" class="task-row__time">{{ task.targetTime }}</span>
-              <span class="task-row__main">
-                <span class="task-row__title">{{ task.title }}</span>
-                <span v-if="tagsOf(task).length" class="task-row__tags" aria-hidden="true">
-                  <span
-                    v-for="tag in tagsOf(task)"
-                    :key="tag.id"
-                    class="tag-dot"
-                    :style="{ '--tag-color': tag.color || 'var(--color-accent)' }"
-                  />
-                </span>
-              </span>
-              <span class="task-row__state">{{ taskState(task) }}</span>
-              <ChevronRight class="task-row__chevron" :size="12" aria-hidden="true" />
-            </button>
-          </li>
-        </ul>
-        <p v-if="tasksOpen && !tasks.length" class="day-group__empty">Задач нет</p>
-      </section>
-
-      <section class="day-group" :aria-labelledby="`${panelId}-habits`">
-        <h4 :id="`${panelId}-habits`" class="day-group__head">
-          <button
-            type="button"
-            class="day-group__toggle"
-            :aria-expanded="habitsOpen"
-            :aria-controls="`${panelId}-habits-list`"
-            @click="habitsOpen = !habitsOpen"
-          >
-            <ChevronDown
-              class="day-group__chevron"
-              :class="{ 'is-open': habitsOpen }"
-              :size="14"
-              aria-hidden="true"
-            />
-            <span class="day-group__label">Привычки</span>
-            <span class="day-group__count">{{ doneHabits }}/{{ habits.length }}</span>
-          </button>
-        </h4>
-
-        <ul v-show="habitsOpen" :id="`${panelId}-habits-list`" class="day-list">
-          <li v-for="habit in habits" :key="habit.id">
-            <button
-              type="button"
-              class="habit-row"
-              :class="{ 'is-done': habit.done }"
-              :aria-pressed="habit.done"
-              :aria-label="habitAria(habit)"
-              @click="emit('toggle-habit', habit.id, dateKey)"
-            >
-              <span class="habit-check" aria-hidden="true">
-                <Check v-if="habit.done" :size="12" />
-              </span>
-              <span class="habit-title">{{ habit.title }}</span>
-              <span v-if="habit.streak > 0" class="habit-streak">
-                <Flame :size="12" aria-hidden="true" />
-                <span aria-hidden="true">{{ habit.streak }}</span>
-              </span>
-            </button>
-          </li>
-        </ul>
-        <p v-if="habitsOpen && !habits.length" class="day-group__empty">Привычек нет</p>
-      </section>
-    </template>
-
-    <section v-if="isOverloaded || overdueToMove > 0" class="day-hints" aria-label="Подсказки">
-      <h4 class="visually-hidden">Подсказки</h4>
-
-      <p v-if="isOverloaded" class="day-hint day-hint--overload">
-        <AlertTriangle :size="14" aria-hidden="true" />
-        <span>День перегружен: {{ load.workload }} {{ pluralRu(load.workload, 'задача', 'задачи', 'задач') }}</span>
-      </p>
-
-      <div v-if="overdueToMove > 0" class="day-hint day-hint--overdue">
-        <p class="day-hint__text">
-          <AlertTriangle :size="14" aria-hidden="true" />
-          <span>
-            {{ overdueToMove }}
-            {{ pluralRu(overdueToMove, 'просроченная задача', 'просроченные задачи', 'просроченных задач') }},
-            перенести?
-          </span>
-        </p>
-        <AppButton
-          type="button"
-          size="sm"
-          variant="secondary"
-          @click="emit('move-overdue', dateKey)"
-        >
-          Перенести на завтра
+    <div :id="`${panelId}-body`" v-show="!collapsed" class="day-panel__body">
+      <div v-if="isEmptyDay" class="day-empty">
+        <p class="day-empty__title">День свободен</p>
+        <p class="day-empty__text">Ни задач, ни привычек — можно отдохнуть или запланировать дело.</p>
+        <AppButton type="button" size="sm" variant="secondary" @click="emit('add-task', dateKey)">
+          Добавить задачу
         </AppButton>
       </div>
-    </section>
+
+      <template v-else>
+        <section class="day-group" :aria-labelledby="`${panelId}-tasks`">
+          <h4 :id="`${panelId}-tasks`" class="day-group__head">
+            <button
+              type="button"
+              class="day-group__toggle"
+              :aria-expanded="tasksOpen"
+              :aria-controls="`${panelId}-tasks-list`"
+              @click="tasksOpen = !tasksOpen"
+            >
+              <ChevronDown
+                class="day-group__chevron"
+                :class="{ 'is-open': tasksOpen }"
+                :size="14"
+                aria-hidden="true"
+              />
+              <span class="day-group__label">Задачи</span>
+              <span class="day-group__count">{{ tasks.length }}</span>
+            </button>
+          </h4>
+
+          <ul v-show="tasksOpen" :id="`${panelId}-tasks-list`" class="day-list">
+            <li v-for="task in tasks" :key="task.id">
+              <button
+                type="button"
+                class="task-row"
+                :class="{ 'is-done': task.done, 'is-overdue': isTaskOverdue(task) }"
+                :aria-label="`Открыть задачу «${task.title}»`"
+                @click="emit('open-task', task.id)"
+              >
+                <span v-if="task.targetTime" class="task-row__time">{{ task.targetTime }}</span>
+                <span class="task-row__main">
+                  <span class="task-row__title">{{ task.title }}</span>
+                  <span v-if="tagsOf(task).length" class="task-row__tags" aria-hidden="true">
+                    <span
+                      v-for="tag in tagsOf(task)"
+                      :key="tag.id"
+                      class="tag-dot"
+                      :style="{ '--tag-color': tag.color || 'var(--color-accent)' }"
+                    />
+                  </span>
+                </span>
+                <span class="task-row__state">{{ taskState(task) }}</span>
+                <ChevronRight class="task-row__chevron" :size="12" aria-hidden="true" />
+              </button>
+            </li>
+          </ul>
+          <p v-if="tasksOpen && !tasks.length" class="day-group__empty">Задач нет</p>
+        </section>
+
+        <section class="day-group" :aria-labelledby="`${panelId}-habits`">
+          <h4 :id="`${panelId}-habits`" class="day-group__head">
+            <button
+              type="button"
+              class="day-group__toggle"
+              :aria-expanded="habitsOpen"
+              :aria-controls="`${panelId}-habits-list`"
+              @click="habitsOpen = !habitsOpen"
+            >
+              <ChevronDown
+                class="day-group__chevron"
+                :class="{ 'is-open': habitsOpen }"
+                :size="14"
+                aria-hidden="true"
+              />
+              <span class="day-group__label">Привычки</span>
+              <span class="day-group__count">{{ doneHabits }}/{{ habits.length }}</span>
+            </button>
+          </h4>
+
+          <ul v-show="habitsOpen" :id="`${panelId}-habits-list`" class="day-list">
+            <li v-for="habit in habits" :key="habit.id">
+              <button
+                type="button"
+                class="habit-row"
+                :class="{ 'is-done': habit.done }"
+                :aria-pressed="habit.done"
+                :aria-label="habitAria(habit)"
+                @click="emit('toggle-habit', habit.id, dateKey)"
+              >
+                <span class="habit-check" aria-hidden="true">
+                  <Check v-if="habit.done" :size="12" />
+                </span>
+                <span class="habit-title">{{ habit.title }}</span>
+                <span v-if="habit.streak > 0" class="habit-streak">
+                  <Flame :size="12" aria-hidden="true" />
+                  <span aria-hidden="true">{{ habit.streak }}</span>
+                </span>
+              </button>
+            </li>
+          </ul>
+          <p v-if="habitsOpen && !habits.length" class="day-group__empty">Привычек нет</p>
+        </section>
+      </template>
+
+      <section v-if="isOverloaded || overdueToMove > 0" class="day-hints" aria-label="Подсказки">
+        <h4 class="visually-hidden">Подсказки</h4>
+
+        <p v-if="isOverloaded" class="day-hint day-hint--overload">
+          <AlertTriangle :size="14" aria-hidden="true" />
+          <span>День перегружен: {{ load.workload }} {{ pluralRu(load.workload, 'задача', 'задачи', 'задач') }}</span>
+        </p>
+
+        <div v-if="overdueToMove > 0" class="day-hint day-hint--overdue">
+          <p class="day-hint__text">
+            <AlertTriangle :size="14" aria-hidden="true" />
+            <span>
+              {{ overdueToMove }}
+              {{ pluralRu(overdueToMove, 'просроченная задача', 'просроченные задачи', 'просроченных задач') }},
+              перенести?
+            </span>
+          </p>
+          <AppButton
+            type="button"
+            size="sm"
+            variant="secondary"
+            @click="emit('move-overdue', dateKey)"
+          >
+            Перенести на завтра
+          </AppButton>
+        </div>
+      </section>
+    </div>
   </aside>
 </template>
 
@@ -180,6 +199,9 @@ const panelId = useId()
 // Свёрнутыми их держат, когда в дне десятки привычек и до задач не добраться.
 const tasksOpen = ref(true)
 const habitsOpen = ref(true)
+// Панель дня стартует свёрнутой карточкой: справа сразу видны праздники,
+// события и совет Тими. Разворачивают её, когда нужен состав дня.
+const collapsed = ref(true)
 
 const isEmptyDay = computed(() => !props.tasks.length && !props.habits.length)
 
@@ -238,13 +260,9 @@ function habitAria(habit: CalendarHabitEntry): string {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
+  flex: 0 0 auto;
   min-inline-size: 0;
-  // Длинный день листается внутри панели, а не растягивает страницу:
-  // иначе девять привычек выталкивают календарь за экран.
   min-block-size: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
   padding: var(--panel-padding);
   border: var(--ui-border);
   border-radius: var(--radius-lg);
@@ -252,11 +270,65 @@ function habitAria(habit: CalendarHabitEntry): string {
   color: var(--color-text-primary);
 }
 
+.day-panel__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-inline-size: 0;
+}
+
 .day-panel__head {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: var(--space-3);
+}
+
+.day-panel__toggle {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  inline-size: var(--space-8);
+  block-size: var(--space-8);
+  margin-inline-end: calc(-1 * var(--space-1));
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  transition: background-color var(--transition-standard);
+
+  &:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      background-color: color-mix(in srgb, var(--color-text-primary) 6%, transparent);
+    }
+  }
+
+  @media (pointer: coarse) {
+    inline-size: var(--touch-target);
+    block-size: var(--touch-target);
+  }
+}
+
+.day-panel__chevron {
+  transition: transform var(--transition-standard);
+
+  &:not(.is-open) {
+    transform: rotate(-90deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .day-panel__chevron {
+    transition: none;
+  }
 }
 
 .day-panel__date {

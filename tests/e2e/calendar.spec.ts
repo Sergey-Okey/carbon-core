@@ -39,6 +39,11 @@ async function openDemoCalendar(page: Page): Promise<void> {
 
   await expect(page.locator('.calendar')).toBeVisible({ timeout: 15_000 })
   await expect(page.locator(GRID_CELL)).toHaveCount(42)
+
+  // Баннер cookie лежит поверх нижней части экрана и на телефоне
+  // перехватывает нажатия по карточкам справа — закрываем его сразу.
+  const decline = page.getByRole('button', { name: 'Без cookie' })
+  if (await decline.count()) await decline.click()
 }
 
 test.describe('календарь в приложении', () => {
@@ -132,8 +137,46 @@ test.describe('календарь в приложении', () => {
     await expect(page.locator('.nav-item[aria-label="Фокус"]')).toHaveCount(0)
   })
 
-  test('группы панели дня разворачиваются и сворачиваются', async ({ page }) => {
+  test('справа карточки праздников, событий и совет Тими', async ({ page }) => {
     await openDemoCalendar(page)
+
+    const cards = page.locator('.side-card')
+    await expect(cards).toHaveCount(3)
+    await expect(cards.nth(0).locator('.side-card__title')).toHaveText('Праздники')
+    await expect(cards.nth(1).locator('.side-card__title')).toHaveText('События')
+    await expect(cards.nth(2).locator('.side-card__title')).toHaveText('Тими')
+
+    // Карточки стоят стопкой свёрнутыми и раскрываются по одной.
+    const tim = cards.nth(2)
+    const timToggle = tim.locator('.side-card__toggle')
+    await expect(timToggle).toHaveAttribute('aria-expanded', 'false')
+    await expect(tim.locator('.side-tip')).toBeHidden()
+
+    // На телефоне нижнюю карточку перекрывает плавающий навбар, клик мышью
+    // уходит в него. Открываем с клавиатуры — так проверяется и доступность.
+    await timToggle.focus()
+    await page.keyboard.press('Enter')
+    await expect(timToggle).toHaveAttribute('aria-expanded', 'true')
+
+    const tip = tim.locator('.side-tip')
+    const firstTip = await tip.textContent()
+    const nextTip = tim.getByRole('button', { name: 'Ещё совет' })
+    await nextTip.focus()
+    await page.keyboard.press('Enter')
+    await expect(tip).not.toHaveText(firstTip ?? '')
+  })
+
+  test('панель дня сворачивается в карточку и группы внутри разворачиваются', async ({
+    page,
+  }) => {
+    await openDemoCalendar(page)
+
+    const panelToggle = page.locator('.day-panel__toggle')
+    await expect(panelToggle).toHaveAttribute('aria-expanded', 'false')
+    await expect(page.locator('.day-panel__date')).toBeVisible()
+
+    await panelToggle.click()
+    await expect(panelToggle).toHaveAttribute('aria-expanded', 'true')
 
     const toggles = page.locator('.day-group__toggle')
     await expect(toggles).toHaveCount(2)

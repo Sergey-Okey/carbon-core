@@ -9,6 +9,14 @@
         <AppButton type="button" size="sm" variant="secondary" @click="selectToday">
           Сегодня
         </AppButton>
+      </div>
+    </header>
+
+    <div class="calendar__toolbar">
+      <div class="calendar__period">
+        <h2 class="calendar__month" aria-live="polite">
+          {{ mode === 'month' ? monthTitle : yearTitle }}
+        </h2>
         <div class="calendar__arrows">
           <AppButton
             type="button"
@@ -32,12 +40,6 @@
           </AppButton>
         </div>
       </div>
-    </header>
-
-    <div class="calendar__toolbar">
-      <h2 class="calendar__month" aria-live="polite">
-        {{ mode === 'month' ? monthTitle : yearTitle }}
-      </h2>
       <AppSegmentedControl
         class="calendar__mode"
         size="sm"
@@ -82,23 +84,31 @@
         @navigate="handleNavigate"
       />
 
-      <CalendarDayPanel
-        :date-key="selectedKey"
-        :date="selectedDate"
-        :today-key="todayKey"
-        :tasks="selectedTasks"
-        :habits="selectedHabits"
-        :load="selectedLoad"
-        :is-today="isSelectedToday"
-        :is-tomorrow="isSelectedTomorrow"
-        :is-overloaded="selectedIsOverloaded"
-        :overdue-count="selectedOverdueCount"
-        :global-overdue-count="monthSummary.overdue"
-        @open-task="emit('open-task', $event)"
-        @move-overdue="emit('move-overdue', $event)"
-        @add-task="emit('add-task', $event)"
-        @toggle-habit="(taskId, dateKey) => emit('toggle-habit', taskId, dateKey)"
-      />
+      <div class="calendar__side">
+        <CalendarDayPanel
+          :date-key="selectedKey"
+          :date="selectedDate"
+          :today-key="todayKey"
+          :tasks="selectedTasks"
+          :habits="selectedHabits"
+          :load="selectedLoad"
+          :is-today="isSelectedToday"
+          :is-tomorrow="isSelectedTomorrow"
+          :is-overloaded="selectedIsOverloaded"
+          :overdue-count="selectedOverdueCount"
+          :global-overdue-count="monthSummary.overdue"
+          @open-task="emit('open-task', $event)"
+          @move-overdue="emit('move-overdue', $event)"
+          @add-task="emit('add-task', $event)"
+          @toggle-habit="(taskId, dateKey) => emit('toggle-habit', taskId, dateKey)"
+        />
+
+        <CalendarSideCards
+          :month-key="monthKey"
+          :month-title="monthTitle"
+          :tasks-by-day="tasksByDay"
+        />
+      </div>
     </div>
 
     <CalendarYearGrid
@@ -163,6 +173,10 @@ const mode = ref<'month' | 'year'>('month')
 const selectedKey = ref(todayKey.value)
 
 const selectedDate = computed(() => dateFromKey(selectedKey.value))
+
+const monthKey = computed(
+  () => `${viewYear.value}-${String(viewMonth.value + 1).padStart(2, '0')}`
+)
 
 const selectedTasks = computed(() => tasksByDay.value.get(selectedKey.value) ?? [])
 
@@ -324,6 +338,13 @@ function openMonth(month: number) {
   gap: var(--space-3);
 }
 
+.calendar__period {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-inline-size: 0;
+}
+
 .calendar__month {
   @include heading-2;
   color: var(--color-text-primary);
@@ -414,10 +435,29 @@ function openMonth(month: number) {
   min-inline-size: 0;
 }
 
+// Правая колонка — стопка карточек. Раскрытые карточки не растягивают
+// страницу: колонка листается сама, сетка месяца остаётся на месте.
+.calendar__side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-block-size: 0;
+  min-inline-size: 0;
+  padding-block-end: var(--space-1);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
 @media (max-width: 1023px) {
   .calendar__body {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: none;
+  }
+
+  .calendar__side {
+    overflow-y: visible;
+    padding-block-end: 0;
   }
 }
 

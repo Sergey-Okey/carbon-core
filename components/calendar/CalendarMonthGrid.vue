@@ -5,17 +5,18 @@
     role="grid"
     :aria-label="`Календарь, ${monthTitle}`"
   >
-    <div class="calendar-grid__head" role="row">
-      <div
-        v-for="weekday in WEEKDAYS_RU"
-        :key="weekday"
-        class="weekday"
-        role="columnheader"
-      >
-        {{ weekday }}
+    <div class="calendar-grid__frame">
+      <div class="calendar-grid__head" role="row">
+        <div
+          v-for="weekday in WEEKDAYS_RU"
+          :key="weekday"
+          class="weekday"
+          role="columnheader"
+        >
+          {{ weekday }}
+        </div>
       </div>
-    </div>
-    <div class="calendar-grid__body">
+      <div class="calendar-grid__body">
       <div
         v-for="(row, rowIndex) in matrix"
         :key="rowIndex"
@@ -41,6 +42,7 @@
           :aria-selected="day.key === selectedKey ? 'true' : undefined"
           :aria-current="day.isToday ? 'date' : undefined"
           :aria-label="cellLabel(day)"
+          :data-tip="cellLabel(day)"
           :data-date-key="day.key"
           @click="selectDay(day)"
           @focus="focusedKey = day.key"
@@ -58,6 +60,7 @@
             />
           </span>
         </div>
+      </div>
       </div>
     </div>
   </div>
@@ -244,6 +247,25 @@ function onCellKeydown(event: KeyboardEvent, day: CalendarDay) {
   block-size: 100%;
   min-block-size: 0;
   inline-size: 100%;
+  container-type: size;
+}
+
+// День — квадрат: сторона ячейки — минимум из ширины колонки и высоты строки,
+// минус зазоры и строка подписей. Так все ячейки одной высоты и ширины.
+// Фрейм держит и шапку, и тело: подписи Пн…Вс стоят ровно над колонками.
+.calendar-grid__frame {
+  --cell-size: min(
+    calc((100cqw - 6 * var(--space-1)) / 7),
+    calc((100cqh - var(--space-6) - 7 * var(--space-1)) / 6)
+  );
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  inline-size: calc(7 * var(--cell-size) + 6 * var(--space-1));
+  block-size: calc(6 * var(--cell-size) + var(--space-6) + 7 * var(--space-1));
+  margin-inline: auto;
+  margin-block: auto;
+  min-block-size: 0;
 }
 
 .calendar-grid__head {
@@ -251,12 +273,12 @@ function onCellKeydown(event: KeyboardEvent, day: CalendarDay) {
   flex: 0 0 auto;
   grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: var(--space-1);
-  padding-block-end: var(--space-1);
+  block-size: calc(var(--space-6) + var(--space-1));
 }
 
 .calendar-grid__body {
   display: grid;
-  flex: 1 1 auto;
+  flex: 1 1 0;
   grid-template-columns: repeat(7, minmax(0, 1fr));
   grid-template-rows: repeat(6, minmax(0, 1fr));
   gap: var(--space-1);
@@ -288,6 +310,12 @@ function onCellKeydown(event: KeyboardEvent, day: CalendarDay) {
   font-weight: var(--weight-semibold);
   letter-spacing: 0.04em;
   text-align: center;
+
+  // Сб и Вс — те же подписи, но с лёгким красным оттенком, как ячейки.
+  &:nth-child(6),
+  &:nth-child(7) {
+    color: color-mix(in srgb, var(--color-error) 65%, var(--color-text-muted));
+  }
 }
 
 
@@ -298,7 +326,6 @@ function onCellKeydown(event: KeyboardEvent, day: CalendarDay) {
   block-size: 100%;
   min-block-size: 0;
   padding: var(--space-2);
-  overflow: hidden;
   border: var(--ui-border);
   border-radius: var(--radius-md);
   background-color: var(--color-surface-1);
@@ -323,7 +350,7 @@ function onCellKeydown(event: KeyboardEvent, day: CalendarDay) {
   }
 
   &.is-weekend {
-    background-color: color-mix(in srgb, var(--color-text-muted) 4%, var(--color-surface-1));
+    background-color: color-mix(in srgb, var(--color-error) 9%, var(--color-surface-1));
   }
 
   &.is-outside {
@@ -354,11 +381,42 @@ function onCellKeydown(event: KeyboardEvent, day: CalendarDay) {
   }
 
   &.is-selected {
-    border-style: solid;
     border-color: var(--color-accent);
-    outline: 2px solid var(--color-accent);
-    outline-offset: -2px;
-    box-shadow: var(--shadow-sm);
+    background-color: var(--color-accent);
+    color: var(--color-accent-ink);
+  }
+
+  // В залитом акцентом дне число не повторяет кольцо «сегодня» — иначе
+  // акцент на акценте и цифра теряется.
+  &.is-selected .day-number {
+    background-color: transparent;
+    color: var(--color-accent-ink);
+  }
+
+  // Подсказка с составом дня: появляется над ячейкой при наведении и на фокусе.
+  @media (hover: hover) and (pointer: fine) {
+    &:hover::before,
+    &:focus-visible::before {
+      content: attr(data-tip);
+      position: absolute;
+      inset-block-end: calc(100% + var(--space-2));
+      inset-inline-start: 50%;
+      z-index: var(--z-tooltip);
+      inline-size: max-content;
+      max-inline-size: 22rem;
+      padding: var(--space-2) var(--space-3);
+      border: var(--ui-border);
+      border-radius: var(--radius-sm);
+      background-color: var(--color-surface-3);
+      box-shadow: var(--shadow-md);
+      color: var(--color-text-primary);
+      font-size: var(--text-xs);
+      line-height: var(--leading-tight);
+      white-space: normal;
+      text-align: start;
+      pointer-events: none;
+      transform: translateX(-50%);
+    }
   }
 }
 
@@ -382,24 +440,27 @@ function onCellKeydown(event: KeyboardEvent, day: CalendarDay) {
   line-height: var(--leading-none);
 }
 
-// Сегодняшний день — залитый квадрат числа, без кольца: как в iOS календаре.
-.day-cell.is-today .day-number {
+// Сегодня — заливка числа акцентом, без кольца: как в iOS календаре.
+// У выбранного дня залит весь квадрат, круг вокруг числа ему не нужен.
+.day-cell.is-today:not(.is-selected) .day-number {
   background-color: var(--color-accent);
   color: var(--color-accent-ink);
 }
 
+// Точки событий прижаты к нижнему краю и всегда круглые.
 .day-ribs {
+  position: absolute;
+  inset-block-end: var(--space-2);
+  inset-inline-start: var(--space-2);
   display: flex;
   align-items: center;
   column-gap: var(--space-1);
-  block-size: 5px;
-  margin-block-start: var(--space-2);
 }
 
 .rib {
   flex: 0 0 auto;
   inline-size: 7px;
-  block-size: 5px;
+  block-size: 7px;
   border-radius: var(--radius-full);
   background-color: var(--dot-tone, var(--color-accent));
 }
@@ -410,6 +471,13 @@ function onCellKeydown(event: KeyboardEvent, day: CalendarDay) {
   // она вытягивается в узкую полосу и номер дня теряется.
   .calendar-grid {
     block-size: auto;
+    container-type: normal;
+  }
+
+  .calendar-grid__frame {
+    inline-size: 100%;
+    block-size: auto;
+    margin-block: 0;
   }
 
   .calendar-grid__head,
@@ -417,13 +485,23 @@ function onCellKeydown(event: KeyboardEvent, day: CalendarDay) {
     gap: 1px;
   }
 
+  .calendar-grid__head {
+    block-size: auto;
+    padding-block-end: var(--space-1);
+  }
+
   .calendar-grid__body {
+    // Фрейм на телефоне по высоте содержимого, значит тело не может быть
+    // flex-basis: 0 — иначе оно схлопывается и ячейки налезают на панель дня.
+    flex: 0 0 auto;
     grid-template-rows: none;
     grid-auto-rows: auto;
   }
 
   .day-cell {
-    block-size: clamp(48px, calc((100dvw - var(--space-6)) / 7), 64px);
+    // Квадрат задаём высотой от ширины колонки: `aspect-ratio` при
+    // `block-size: auto` в auto-строках grid схлопывается в ноль.
+    block-size: calc((100dvw - var(--space-6)) / 7);
     min-block-size: 0;
     padding: var(--space-1);
     border-radius: var(--radius-sm);
@@ -440,8 +518,14 @@ function onCellKeydown(event: KeyboardEvent, day: CalendarDay) {
   }
 
   .day-ribs {
-    gap: 1px;
-    margin-block-start: var(--space-1);
+    inset-block-end: var(--space-1);
+    inset-inline-start: var(--space-1);
+    column-gap: 1px;
+  }
+
+  .rib {
+    inline-size: 5px;
+    block-size: 5px;
   }
 
   .weekday {
