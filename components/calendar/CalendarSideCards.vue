@@ -24,7 +24,35 @@
         </button>
       </h3>
       <div v-show="holidaysOpen" :id="`${cardId}-holidays-body`" class="side-card__body">
-        <ul v-if="holidayRanges.length" class="holiday-list">
+        <div class="holiday-country">
+          <span :id="`${cardId}-holiday-country-label`" class="holiday-country__label">
+            Страна праздников
+          </span>
+          <select
+            :id="`${cardId}-holiday-country`"
+            class="holiday-country__select"
+            :value="country"
+            :aria-labelledby="`${cardId}-holiday-country-label`"
+            :aria-describedby="`${cardId}-holiday-country-hint`"
+            :disabled="!countries.length"
+            @change="selectCountry(($event.target as HTMLSelectElement).value)"
+          >
+            <option v-for="option in countryOptions" :key="option.code" :value="option.code">
+              {{ option.name }}
+            </option>
+          </select>
+          <p :id="`${cardId}-holiday-country-hint`" class="holiday-country__hint">
+            Предложение по региону браузера · выбор хранится только на этом устройстве.
+          </p>
+        </div>
+        <p v-if="loading" class="side-card__empty" role="status" aria-live="polite">
+          Загружаем официальные праздники…
+        </p>
+        <p v-else-if="error" class="holiday-error" role="alert">
+          Не удалось загрузить праздники.
+          <button type="button" class="holiday-error__retry" @click="retry">Повторить</button>
+        </p>
+        <ul v-else-if="holidayRanges.length" class="holiday-list">
           <li
             v-for="range in holidayRanges"
             :key="range.key"
@@ -37,7 +65,17 @@
             </span>
           </li>
         </ul>
-        <p v-else class="side-card__empty">В {{ monthTitle.toLowerCase() }} официальных праздников нет.</p>
+        <p v-else class="side-card__empty">
+          В {{ monthTitle.toLowerCase() }} официальных праздников нет.
+        </p>
+        <a
+          class="holiday-source"
+          href="https://github.com/commenthol/date-holidays/blob/v3.25.0/LICENSE"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Источник: date-holidays 3.25.0 · commenthol · лицензия пакета: ISC/CC BY 3.0; данных: CC BY-SA 3.0
+        </a>
       </div>
     </section>
 
@@ -87,8 +125,14 @@
 import { computed, ref } from 'vue'
 import { ChevronDown } from 'lucide-vue-next'
 import type { Task } from '~/types/task.types'
+import { useCalendarHolidays } from '~/composables/useCalendarHolidays'
 import { dateFromKey } from '~/utils/calendarMath'
-import { groupHolidayRanges, holidaysInMonth, type CalendarHoliday } from '~/utils/calendarHolidays'
+import {
+  groupHolidayRanges,
+  holidayCountryName,
+  holidaysInMonth,
+  type CalendarHoliday,
+} from '~/utils/calendarHolidays'
 import { pluralRu } from '~/utils/pluralRu'
 
 const props = defineProps<{
@@ -109,17 +153,24 @@ const MONTHS_GENITIVE = [
   'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря',
 ]
 
-const holidays = computed(() => holidaysInMonth(Number(props.monthKey.slice(5, 7)) - 1))
+const holidayYear = computed(() => Number(props.monthKey.slice(0, 4)))
+const { country, locale, countries, holidays, loading, error, selectCountry, retry } =
+  useCalendarHolidays(holidayYear)
+const countryOptions = computed(() => countries.value
+  .map((code) => ({ code, name: holidayCountryName(code, locale.value) }))
+  .sort((a, b) => a.name.localeCompare(b.name, locale.value)))
+const monthHolidays = computed(() =>
+  holidaysInMonth(holidays.value, Number(props.monthKey.slice(5, 7)) - 1),
+)
 
 // Подряд идущие дни с одинаковым названием схлопываются в плашку с
 // диапазоном дат: восемь одинаковых строк «Новогодние каникулы» повторяют
 // друг друга и вытесняют содержательные праздники.
-const holidayRanges = computed(() => {
-  const year = Number(props.monthKey.slice(0, 4))
-  return groupHolidayRanges(holidays.value).map((range) => {
+const holidayRanges = computed(() =>
+  groupHolidayRanges(monthHolidays.value).map((range) => {
     const month = MONTHS_GENITIVE[range.from.month] ?? ''
     const weekday = (day: CalendarHoliday) =>
-      WEEKDAYS_SHORT[new Date(year, day.month, day.day).getDay()] ?? ''
+      WEEKDAYS_SHORT[new Date(holidayYear.value, day.month, day.day).getDay()] ?? ''
     const single = range.days === 1
     return {
       key: `${range.from.day}-${range.from.title}`,
@@ -130,10 +181,12 @@ const holidayRanges = computed(() => {
         : `${month}, ${range.days} ${pluralRu(range.days, 'день', 'дня', 'дней')}`,
     }
   })
-})
+)
 
 const holidaysSummary = computed(() => {
-  const count = holidays.value.length
+  if (loading.value) return 'загрузка'
+  if (error.value) return 'не удалось загрузить'
+  const count = monthHolidays.value.length
   if (!count) return 'в этом месяце нет'
   return `${count} ${pluralRu(count, 'праздник', 'праздника', 'праздников')}`
 })
@@ -351,5 +404,63 @@ const eventsSummary = computed(() => {
   @include caption-text;
   margin: 0;
   color: var(--color-text-muted);
+}
+
+.holiday-country {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.holiday-country__label {
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+}
+
+.holiday-country__select {
+  inline-size: 100%;
+  min-block-size: var(--touch-target);
+  padding-inline: var(--space-2);
+  border: 1px solid var(--ui-border-color);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-surface-2);
+  color: var(--color-text-primary);
+  font: inherit;
+
+  &:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+}
+
+.holiday-country__hint,
+.holiday-source {
+  @include caption-text;
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+.holiday-source {
+  overflow-wrap: anywhere;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.holiday-error {
+  @include caption-text;
+  margin: 0;
+  color: var(--color-text-secondary);
+}
+
+.holiday-error__retry {
+  min-block-size: var(--touch-target);
+  padding-inline: var(--space-2);
+  border: 0;
+  background: transparent;
+  color: var(--color-accent);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
 }
 </style>
