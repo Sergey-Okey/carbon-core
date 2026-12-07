@@ -239,6 +239,12 @@ function habitAria(habit: CalendarHabitEntry): string {
   flex-direction: column;
   gap: var(--space-4);
   min-inline-size: 0;
+  // Длинный день листается внутри панели, а не растягивает страницу:
+  // иначе девять привычек выталкивают календарь за экран.
+  min-block-size: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
   padding: var(--panel-padding);
   border: var(--ui-border);
   border-radius: var(--radius-lg);

@@ -3,6 +3,7 @@
     class="dashboard"
     :class="{
       'is-board': uiStore.activeNav === 'board',
+      'is-calendar': uiStore.activeNav === 'calendar',
       'page-enter-stack': uiStore.activeNav !== 'board',
     }"
   >
@@ -25,6 +26,7 @@
         v-show="uiStore.activeNav !== 'board'"
         :key="uiStore.activeNav"
         class="nav-view page-enter-stack"
+        :class="{ 'nav-view--calendar': uiStore.activeNav === 'calendar' }"
       >
       <div v-if="uiStore.activeNav === 'tasks'" class="tasks-dashboard">
         <TaskToolbar
@@ -360,6 +362,43 @@ function handleTaskSave(taskData: Partial<Task> & { createBranch?: boolean }) {
       height: 100%;
       min-block-size: 0;
       overflow: hidden;
+    }
+  }
+}
+
+// Календарь на десктопе живёт в высоту экрана без прокрутки страницы.
+// `main` — flex-колонка, поэтому дашборд просто заполняет её остаток;
+// calc(100dvh - паддинги) не нужен и промахивается на своей же высоте.
+// Секция и обёртка обязаны сжиматься: `content-section` по умолчанию
+// `flex: 0 0 auto` и выпихивает сетку за низ контейнера.
+// На телефоне остаётся обычный поток: сетке нужна читаемая высота ячейки,
+// и вертикальная прокрутка там уместна.
+@include desktop {
+  .dashboard.is-calendar {
+    flex: 1 1 auto;
+    min-block-size: 0;
+    overflow: hidden;
+
+    > .dashboard-section.content-section {
+      display: flex;
+      flex-direction: column;
+      flex: 1 1 auto;
+      min-block-size: 0;
+      overflow: hidden;
+    }
+
+    .nav-view--calendar {
+      display: flex;
+      flex-direction: column;
+      flex: 1 1 auto;
+      block-size: 100%;
+      min-block-size: 0;
+
+      > div {
+        display: flex;
+        flex: 1 1 auto;
+        min-block-size: 0;
+      }
     }
   }
 }

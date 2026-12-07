@@ -1,24 +1,28 @@
 <template>
-  <table
+  <div
     ref="gridRef"
     class="calendar-grid"
     role="grid"
     :aria-label="`Календарь, ${monthTitle}`"
   >
-    <thead>
-      <tr>
-        <th
-          v-for="weekday in WEEKDAYS_RU"
-          :key="weekday"
-          class="weekday"
-          scope="col"
-        >
-          {{ weekday }}
-        </th>
-      </tr>
-    </thead>
-    <tbody>
-      <tr v-for="(row, rowIndex) in matrix" :key="rowIndex">        <td
+    <div class="calendar-grid__head" role="row">
+      <div
+        v-for="weekday in WEEKDAYS_RU"
+        :key="weekday"
+        class="weekday"
+        role="columnheader"
+      >
+        {{ weekday }}
+      </div>
+    </div>
+    <div class="calendar-grid__body">
+      <div
+        v-for="(row, rowIndex) in matrix"
+        :key="rowIndex"
+        role="row"
+        class="calendar-grid__row"
+      >
+        <div
           v-for="(day, dayIndex) in row"
           :key="day.key"
           role="gridcell"
@@ -53,10 +57,10 @@
               :style="{ '--dot-tone': tone }"
             />
           </span>
-        </td>
-      </tr>
-    </tbody>
-  </table>
+        </div>
+      </div>
+    </div>
+  </div>
 </template>
 
 <script setup lang="ts">
@@ -91,7 +95,7 @@ const emit = defineEmits<{
 
 const EMPTY_LOAD: DayLoad = { planned: 0, done: 0, habits: 0, workload: 0, total: 0 }
 
-const gridRef = ref<HTMLTableElement | null>(null)
+const gridRef = ref<HTMLElement | null>(null)
 const focusedKey = ref(props.selectedKey)
 const pendingFocusDay = ref<number | null>(null)
 
@@ -230,21 +234,39 @@ function onCellKeydown(event: KeyboardEvent, day: CalendarDay) {
 </script>
 
 <style scoped lang="scss">
+// Сетка обязана уложиться в высоту экрана целиком: табличный layout считает
+// высоту строк от контента и вместе с шапкой вылезает за контейнер на строку.
+// Поэтому шапка — фиксированная flex-строка, а шесть строк недели делят
+// остаток через grid: последняя строка всегда видна.
 .calendar-grid {
+  display: flex;
+  flex-direction: column;
+  block-size: 100%;
+  min-block-size: 0;
   inline-size: 100%;
-  border-collapse: separate;
-  border-spacing: var(--space-1);
-  table-layout: fixed;
 }
 
-// Строки делят высоту сетки поровну: `height: 100%` на таблице не работает,
-// если родитель не задаёт высоту, поэтому высота живёт на строках.
-.calendar-grid tbody tr {
-  block-size: auto;
+.calendar-grid__head {
+  display: grid;
+  flex: 0 0 auto;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--space-1);
+  padding-block-end: var(--space-1);
 }
 
-.calendar-grid tbody td {
-  block-size: clamp(72px, calc((100dvh - 240px) / 6), 150px);
+.calendar-grid__body {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-rows: repeat(6, minmax(0, 1fr));
+  gap: var(--space-1);
+  min-block-size: 0;
+}
+
+// Строка нужна ARIA-дереву (`role="row"`), но не геометрии: ячейки
+// раскладывает grid тела напрямую, иначе каждая строка едет своей сеткой.
+.calendar-grid__row {
+  display: contents;
 }
 
 .visually-hidden {
@@ -273,8 +295,8 @@ function onCellKeydown(event: KeyboardEvent, day: CalendarDay) {
   @include cell-appear(var(--cell-index, 0));
   position: relative;
   box-sizing: border-box;
-  // Ячейка тянется почти до квадрата: сетка заполняет высоту экрана, как на макете.
-  min-block-size: clamp(72px, calc((100dvh - 240px) / 6), 150px);
+  block-size: 100%;
+  min-block-size: 0;
   padding: var(--space-2);
   overflow: hidden;
   border: var(--ui-border);
@@ -383,14 +405,21 @@ function onCellKeydown(event: KeyboardEvent, day: CalendarDay) {
 }
 
 @media (max-width: 767px) {
+  // На телефоне сетка не тянется на всю высоту экрана: строки идут потоком,
+  // а вертикальная прокрутка страницы уместна. Ячейка держит квадрат, иначе
+  // она вытягивается в узкую полосу и номер дня теряется.
   .calendar-grid {
-    border-spacing: 1px;
+    block-size: auto;
   }
 
-  // На телефоне доступная ширина ~51px на колонку: ячейка держит квадрат,
-  // иначе она вытягивается в узкую полосу и номер дня теряется.
-  .calendar-grid tbody td {
-    block-size: auto;
+  .calendar-grid__head,
+  .calendar-grid__body {
+    gap: 1px;
+  }
+
+  .calendar-grid__body {
+    grid-template-rows: none;
+    grid-auto-rows: auto;
   }
 
   .day-cell {

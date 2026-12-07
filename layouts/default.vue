@@ -175,23 +175,25 @@ onBeforeUnmount(() => {
   overflow-y: auto;
   scrollbar-gutter: stable;
   // баннер cookie висит фиксированно — резервируем его высоту, чтобы не закрывал контент
-  padding-block-end: var(--consent-clearance, 0px);
   padding-block-start: var(--panel-gap);
-  padding-block-end: var(--app-main-pad-bottom);
+  padding-block-end: max(var(--app-main-pad-bottom), var(--consent-clearance, 0px));
   padding-inline: clamp(var(--space-3), 3vw, var(--space-6));
   scroll-behavior: smooth;
 
   html.compact-ui & {
     padding: var(--space-3);
-    padding-block-end: var(--app-main-pad-bottom);
+    padding-block-end: max(var(--app-main-pad-bottom), var(--consent-clearance, 0px));
   }
 
   @include desktop {
-    padding-block: var(--panel-gap) var(--app-main-pad-bottom);
+    padding-block-start: var(--panel-gap);
+    padding-block-end: max(var(--app-main-pad-bottom), var(--consent-clearance, 0px));
     padding-inline: var(--space-4) var(--space-3);
 
     html.compact-ui & {
-      padding: var(--space-4) var(--space-2) var(--app-main-pad-bottom) var(--space-3);
+      padding-block-start: var(--space-4);
+      padding-block-end: max(var(--app-main-pad-bottom), var(--consent-clearance, 0px));
+      padding-inline: var(--space-2) var(--space-3);
     }
   }
 

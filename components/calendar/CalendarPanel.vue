@@ -279,7 +279,8 @@ function openMonth(month: number) {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
-  min-block-size: 100%;
+  block-size: 100%;
+  min-block-size: 0;
   min-inline-size: 0;
   color: var(--color-text-primary);
 }
@@ -403,6 +404,9 @@ function openMonth(month: number) {
 .calendar__body {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 340px;
+  // Явная строка 1fr: иначе неявная auto-строка растягивается по содержимому
+  // панели дня (девять привычек) и выталкивает сетку за экран.
+  grid-template-rows: minmax(0, 1fr);
   gap: var(--space-4);
   align-items: stretch;
   flex: 1 1 auto;
@@ -413,6 +417,7 @@ function openMonth(month: number) {
 @media (max-width: 1023px) {
   .calendar__body {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
   }
 }
 

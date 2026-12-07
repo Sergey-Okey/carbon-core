@@ -1563,10 +1563,9 @@ async function submit() {
   }
 }
 
-// Короткий десктоп (1440×900, 1280×800): регистрация выше колонки примерно
-// на 95px. Ужимаем внешние отступы карточки: высоты контролов (56px) и
-// контрактные gap'ы из tests/e2e/auth-layout.spec.ts не меняются. Контент
-// не скрываем — на низких ноутбуках форма листается внутри (overflow-y: auto).
+// Короткий десктоп (1440×900, 1280×800, 1366×768): регистрация выше колонки.
+// Сначала ужимаем внешние отступы и описательный абзац — высоты контролов
+// (56px) и контрактные gap'ы из tests/e2e/auth-layout.spec.ts сохраняются.
 @media (min-width: 901px) and (max-height: 950px) {
   .auth-page {
     padding: 0;
@@ -1577,22 +1576,47 @@ async function submit() {
   }
 
   .auth-card__form {
-    padding-block: var(--space-1) var(--space-2);
+    padding-block: 0 var(--space-2);
     padding-inline: var(--space-6);
   }
 
   .consent-block {
     gap: 0;
   }
-}
 
-@media (max-height: 760px) {
   .form-header p {
     display: none;
   }
+}
+
+// Совсем низкие ноутбуки (1280×800, 1366×768): вместе с отступами сжимаем
+// контролы и вертикальные промежутки, иначе форма уезжает под срез.
+@media (min-width: 901px) and (max-height: 820px) {
+  .auth-page :deep(.app-input:not(textarea)),
+  .auth-page :deep(.app-button),
+  .auth-page button {
+    height: var(--touch-target);
+    min-height: var(--touch-target);
+  }
 
   .auth-card__form {
-    --pad: var(--space-5);
+    --pad: var(--space-4);
+    gap: var(--space-6);
+  }
+
+  .auth-card__intro,
+  .auth-card__content,
+  .auth-form {
+    gap: var(--space-4);
+  }
+
+  .auth-form__fields {
+    gap: var(--space-2);
+  }
+
+  .form-header h1 {
+    font-size: var(--heading-2-size);
+    line-height: var(--heading-2-leading);
   }
 }
 
