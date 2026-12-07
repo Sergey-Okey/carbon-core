@@ -1,7 +1,5 @@
 <template>
   <header ref="headerRoot" class="header">
-    <HeaderBrand />
-
     <div class="section-title" aria-live="polite">
       {{ currentSectionTitle }}
     </div>
@@ -158,7 +156,7 @@ onBeforeUnmount(() => {
   top: 0;
   z-index: var(--z-sticky);
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   gap: clamp(var(--space-2), 1.5vw, var(--space-3));
   margin-block: max(var(--space-3), env(safe-area-inset-top, 0px)) 0;
@@ -203,7 +201,7 @@ onBeforeUnmount(() => {
 }
 
 .section-title {
-  justify-self: center;
+  justify-self: start;
   max-width: min(320px, 40vw);
   overflow: hidden;
   color: var(--color-text-primary);

@@ -106,6 +106,26 @@ test.describe('календарь в приложении', () => {
     expect(period!.width).toBeGreaterThan(0)
   })
 
+  test('стрелки листания не двигаются при смене длины названия месяца', async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'Проверка десктопной раскладки')
+
+    await openDemoCalendar(page)
+
+    const arrows = page.locator('.calendar__arrows')
+    const before = await arrows.boundingBox()
+    expect(before).toBeTruthy()
+
+    const nextMonth = page.getByRole('button', { name: 'Следующий месяц', exact: true })
+    for (let step = 0; step < 5; step += 1) {
+      await nextMonth.click()
+      const current = await arrows.boundingBox()
+      expect(current).toBeTruthy()
+      expect(Math.abs(current!.x - before!.x)).toBeLessThan(1)
+    }
+  })
+
   test('переключатель «Год» показывает 12 мини-месяцев', async ({ page }) => {
     await openDemoCalendar(page)
 
@@ -172,6 +192,41 @@ test.describe('календарь в приложении', () => {
     await expect(holidays.locator('.side-card__body')).toBeVisible()
   })
 
+  test('праздники раскрываются плашками с датой, диапазоны склеены', async ({ page }) => {
+    await openDemoCalendar(page)
+
+    const holidaysCard = page.locator('.side-card').first()
+    const toggle = holidaysCard.locator('.side-card__toggle')
+    await toggle.focus()
+    await page.keyboard.press('Enter')
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+
+    // Январь — месяц с каникулами: диапазон 2–6 стоит одной плашкой,
+    // а не шестью одинаковыми строками.
+    const month = page.locator('.calendar__month')
+    const nextMonth = page.getByRole('button', { name: 'Следующий месяц', exact: true })
+    for (let step = 0; step < 12; step += 1) {
+      if ((await month.textContent())?.includes('Январь')) break
+      await nextMonth.click()
+    }
+    await expect(month).toHaveText(/Январь/)
+
+    const pills = holidaysCard.locator('.holiday-pill')
+    await expect(pills).toHaveCount(4)
+    await expect(pills.nth(0).locator('.holiday-pill__title')).toHaveText('Новый год')
+    await expect(pills.nth(1).locator('.holiday-pill__title')).toHaveText('Новогодние каникулы')
+    await expect(pills.nth(1).locator('.holiday-pill__day')).toHaveText('2–6')
+    await expect(pills.nth(1).locator('.holiday-pill__meta')).toHaveText(/января, 5 дней/)
+
+    // Дата и день недели видны у одиночного праздника: 1 января 2027 — пятница.
+    await expect(pills.nth(0).locator('.holiday-pill__meta')).toHaveText('января, пт')
+
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+    )
+    expect(overflow).toBeLessThanOrEqual(1)
+  })
+
   test('сетка месяца занимает всю ширину колонки на десктопе', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'desktop', 'Проверка десктопной раскладки')
 
@@ -191,7 +246,9 @@ test.describe('календарь в приложении', () => {
 
     const panelToggle = page.locator('.day-panel__toggle')
     await expect(panelToggle).toHaveAttribute('aria-expanded', 'false')
-    await expect(page.locator('.day-panel__date')).toBeVisible()
+    // Свёрнутая карточка того же вида, что списки задач: дата + сводка.
+    await expect(panelToggle.locator('.day-panel__date')).toBeVisible()
+    await expect(panelToggle.locator('.day-panel__status')).toContainText('привыч')
 
     await panelToggle.click()
     await expect(panelToggle).toHaveAttribute('aria-expanded', 'true')

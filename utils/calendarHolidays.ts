@@ -26,3 +26,33 @@ const HOLIDAYS: CalendarHoliday[] = [
 export function holidaysInMonth(month: number): CalendarHoliday[] {
   return HOLIDAYS.filter((holiday) => holiday.month === month)
 }
+
+export type HolidayRange = {
+  from: CalendarHoliday
+  to: CalendarHoliday
+  days: number
+}
+
+// Подряд идущие дни с одинаковым названием — один праздник с диапазоном:
+// «Новогодние каникулы» 1–6 — одна строка, а не шесть одинаковых.
+export function groupHolidayRanges(holidays: CalendarHoliday[]): HolidayRange[] {
+  const sorted = [...holidays].sort((a, b) => a.day - b.day)
+  const ranges: HolidayRange[] = []
+
+  for (const holiday of sorted) {
+    const last = ranges[ranges.length - 1]
+    if (
+      last &&
+      last.to.title === holiday.title &&
+      last.to.month === holiday.month &&
+      holiday.day === last.to.day + 1
+    ) {
+      last.to = holiday
+      last.days += 1
+      continue
+    }
+    ranges.push({ from: holiday, to: holiday, days: 1 })
+  }
+
+  return ranges
+}

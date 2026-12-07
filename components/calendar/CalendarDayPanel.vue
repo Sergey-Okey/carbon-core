@@ -1,12 +1,6 @@
 <template>
   <aside class="day-panel" :aria-labelledby="`${panelId}-day`">
-    <header class="day-panel__head">
-      <h3 :id="`${panelId}-day`" class="day-panel__date">
-        {{ formatDayRu(date) }}
-      </h3>
-      <p v-if="statusText" class="day-panel__status" :class="`is-${statusTone}`">
-        {{ statusText }}
-      </p>
+    <h3 :id="`${panelId}-day`" class="day-panel__head">
       <button
         type="button"
         class="day-panel__toggle"
@@ -14,17 +8,25 @@
         :aria-controls="`${panelId}-body`"
         @click="collapsed = !collapsed"
       >
-        <span class="visually-hidden">
-          {{ collapsed ? 'Развернуть панель дня' : 'Свернуть панель дня' }}
+        <span class="day-panel__copy">
+          <strong class="day-panel__date">{{ formatDayRu(date) }}</strong>
+          <span v-if="statusText" class="day-panel__status" :class="`is-${statusTone}`">
+            {{ statusText }}
+          </span>
+          <span v-else class="day-panel__status is-muted">
+            {{ summaryText }}
+          </span>
         </span>
-        <ChevronDown
-          class="day-panel__chevron"
-          :class="{ 'is-open': !collapsed }"
-          :size="16"
-          aria-hidden="true"
-        />
+        <span class="day-panel__icon">
+          <ChevronDown
+            class="day-panel__chevron"
+            :class="{ 'is-open': !collapsed }"
+            :size="18"
+            aria-hidden="true"
+          />
+        </span>
       </button>
-    </header>
+    </h3>
 
     <div :id="`${panelId}-body`" v-show="!collapsed" class="day-panel__body">
       <div v-if="isEmptyDay" class="day-empty">
@@ -220,8 +222,6 @@ const statusText = computed(() => {
     return `просрочено ${overdueToMove.value}`
   }
   if (props.isOverloaded) return 'день перегружен'
-  if (props.isTomorrow) return 'завтра'
-  if (props.isToday) return 'сегодня'
   return ''
 })
 
@@ -229,6 +229,18 @@ const statusTone = computed(() => {
   if (overdueToMove.value > 0) return 'bad'
   if (props.isOverloaded) return 'warn'
   return 'muted'
+})
+
+// Свёрнутая карточка без статуса показывает состав дня, как списки задач
+// показывают сводку: «2 задачи, 3 привычки».
+const summaryText = computed(() => {
+  const tasks = props.tasks.length
+  const habits = props.habits.length
+  if (!tasks && !habits) return 'день свободен'
+  const parts: string[] = []
+  if (tasks) parts.push(`${tasks} ${pluralRu(tasks, 'задача', 'задачи', 'задач')}`)
+  if (habits) parts.push(`${habits} ${pluralRu(habits, 'привычка', 'привычки', 'привычек')}`)
+  return parts.join(', ')
 })
 
 function tagsOf(task: Task): TaskTag[] {
@@ -256,92 +268,47 @@ function habitAria(habit: CalendarHabitEntry): string {
 </script>
 
 <style scoped lang="scss">
+// Панель дня — та же сворачиваемая карточка, что списки задач: панель-оболочка,
+// заголовок-кнопка с заголовком и сводкой, шеврон справа.
 .day-panel {
+  @include surface-panel;
+  @include nest-shell(var(--radius-lg), var(--space-2));
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--space-2);
   flex: 0 0 auto;
   min-inline-size: 0;
   min-block-size: 0;
-  padding: var(--panel-padding);
-  border: var(--ui-border);
-  border-radius: var(--radius-lg);
-  background-color: var(--color-surface-1);
-  color: var(--color-text-primary);
+}
+
+.day-panel__head {
+  margin: 0;
+  min-inline-size: 0;
 }
 
 .day-panel__body {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
-  min-inline-size: 0;
-}
-
-.day-panel__head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
   gap: var(--space-3);
+  min-inline-size: 0;
 }
 
 .day-panel__toggle {
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: center;
-  inline-size: var(--space-8);
-  block-size: var(--space-8);
-  margin-inline-end: calc(-1 * var(--space-1));
-  padding: 0;
-  border: none;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--color-text-muted);
-  cursor: pointer;
-  transition: background-color var(--transition-standard);
-
-  &:focus-visible {
-    outline: 2px solid var(--color-accent);
-    outline-offset: 2px;
-  }
-
-  @media (hover: hover) and (pointer: fine) {
-    &:hover {
-      background-color: color-mix(in srgb, var(--color-text-primary) 6%, transparent);
-    }
-  }
-
-  @media (pointer: coarse) {
-    inline-size: var(--touch-target);
-    block-size: var(--touch-target);
-  }
+  @include collapse-toggle;
+  min-block-size: var(--space-12);
 }
 
-.day-panel__chevron {
-  transition: transform var(--transition-standard);
-
-  &:not(.is-open) {
-    transform: rotate(-90deg);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .day-panel__chevron {
-    transition: none;
-  }
+.day-panel__copy {
+  @include collapse-toggle-copy;
 }
 
 .day-panel__date {
-  @include heading-2;
-  margin: 0;
-  min-inline-size: 0;
-  color: var(--color-text-primary);
+  font-size: var(--text-sm);
+  line-height: var(--leading-tight);
 }
 
 .day-panel__status {
-  @include caption-text;
-  margin: 0;
-  white-space: nowrap;
+  @include collapse-toggle-summary;
 
   &.is-muted {
     color: var(--color-text-muted);
@@ -353,6 +320,24 @@ function habitAria(habit: CalendarHabitEntry): string {
 
   &.is-bad {
     color: var(--color-error);
+  }
+}
+
+.day-panel__icon {
+  @include collapse-toggle-icon;
+}
+
+.day-panel__chevron {
+  transition: transform var(--transition-standard);
+
+  &.is-open {
+    transform: rotate(180deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .day-panel__chevron {
+    transition: none;
   }
 }
 

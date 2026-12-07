@@ -307,9 +307,14 @@ function openMonth(month: number) {
   min-inline-size: 0;
 }
 
+// Место под самую длинную подпись месяца: стрелки стоят на одном месте и
+// не ездят вслед за «Май 2026» и «Сентябрь 2026».
 .calendar__month {
   @include heading-2;
+  flex: 0 0 auto;
+  min-inline-size: 11.5rem;
   color: var(--color-text-primary);
+  white-space: nowrap;
 }
 
 .calendar__mode {

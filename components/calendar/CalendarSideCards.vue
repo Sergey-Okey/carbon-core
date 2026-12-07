@@ -24,10 +24,17 @@
         </button>
       </h3>
       <div v-show="holidaysOpen" :id="`${cardId}-holidays-body`" class="side-card__body">
-        <ul v-if="holidays.length" class="side-list">
-          <li v-for="holiday in holidays" :key="`${holiday.day}-${holiday.title}`" class="side-row">
-            <span class="side-row__mark">{{ holiday.day }}</span>
-            <span class="side-row__text">{{ holiday.title }}</span>
+        <ul v-if="holidayRanges.length" class="holiday-list">
+          <li
+            v-for="range in holidayRanges"
+            :key="range.key"
+            class="holiday-pill"
+          >
+            <span class="holiday-pill__day" aria-hidden="true">{{ range.label }}</span>
+            <span class="holiday-pill__body">
+              <span class="holiday-pill__title">{{ range.title }}</span>
+              <span class="holiday-pill__meta">{{ range.meta }}</span>
+            </span>
           </li>
         </ul>
         <p v-else class="side-card__empty">В {{ monthTitle.toLowerCase() }} официальных праздников нет.</p>
@@ -81,7 +88,7 @@ import { computed, ref } from 'vue'
 import { ChevronDown } from 'lucide-vue-next'
 import type { Task } from '~/types/task.types'
 import { dateFromKey } from '~/utils/calendarMath'
-import { holidaysInMonth } from '~/utils/calendarHolidays'
+import { groupHolidayRanges, holidaysInMonth, type CalendarHoliday } from '~/utils/calendarHolidays'
 import { pluralRu } from '~/utils/pluralRu'
 
 const props = defineProps<{
@@ -97,8 +104,33 @@ const holidaysOpen = ref(false)
 const eventsOpen = ref(false)
 
 const WEEKDAYS_SHORT = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб']
+const MONTHS_GENITIVE = [
+  'января', 'февраля', 'марта', 'апреля', 'мая', 'июня',
+  'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря',
+]
 
 const holidays = computed(() => holidaysInMonth(Number(props.monthKey.slice(5, 7)) - 1))
+
+// Подряд идущие дни с одинаковым названием схлопываются в плашку с
+// диапазоном дат: восемь одинаковых строк «Новогодние каникулы» повторяют
+// друг друга и вытесняют содержательные праздники.
+const holidayRanges = computed(() => {
+  const year = Number(props.monthKey.slice(0, 4))
+  return groupHolidayRanges(holidays.value).map((range) => {
+    const month = MONTHS_GENITIVE[range.from.month] ?? ''
+    const weekday = (day: CalendarHoliday) =>
+      WEEKDAYS_SHORT[new Date(year, day.month, day.day).getDay()] ?? ''
+    const single = range.days === 1
+    return {
+      key: `${range.from.day}-${range.from.title}`,
+      label: single ? String(range.from.day) : `${range.from.day}–${range.to.day}`,
+      title: range.from.title,
+      meta: single
+        ? `${month}, ${weekday(range.from)}`
+        : `${month}, ${range.days} ${pluralRu(range.days, 'день', 'дня', 'дней')}`,
+    }
+  })
+})
 
 const holidaysSummary = computed(() => {
   const count = holidays.value.length
@@ -254,6 +286,65 @@ const eventsSummary = computed(() => {
 .side-row__time {
   color: var(--color-text-muted);
   font-variant-numeric: tabular-nums;
+}
+
+// Праздники — плашками: квадрат с датой и подпись рядом, одна колонка.
+// Диапазоны («1–6») носят ту же плашку, что одиночные дни.
+.holiday-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.holiday-pill {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  padding: var(--space-2);
+  border: 1px solid color-mix(in srgb, var(--color-error) 22%, var(--ui-border-color));
+  border-radius: var(--radius-md);
+  background-color: color-mix(in srgb, var(--color-error) 7%, var(--color-surface-2));
+}
+
+.holiday-pill__day {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: calc(var(--space-9) + var(--space-4));
+  block-size: var(--space-9);
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-sm);
+  background-color: color-mix(in srgb, var(--color-error) 16%, transparent);
+  color: var(--color-error);
+  font-size: var(--text-md);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+}
+
+.holiday-pill__body {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-inline-size: 0;
+}
+
+.holiday-pill__title {
+  @include text-ellipsis;
+  color: var(--color-text-primary);
+  font-size: var(--text-sm);
+  line-height: var(--leading-tight);
+}
+
+.holiday-pill__meta {
+  color: var(--color-text-muted);
+  font-size: var(--text-2xs);
+  text-transform: lowercase;
 }
 
 .side-card__empty {
