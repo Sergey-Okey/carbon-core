@@ -52,7 +52,10 @@ test.describe('календарь в приложении', () => {
   }) => {
     await openDemoCalendar(page)
 
-    await expect(page.locator('.calendar__title')).toHaveText('Календарь')
+    // Заголовок раздела и кнопка «Сегодня» убраны: их дублирует шапка приложения
+    // и листание к текущему месяцу.
+    await expect(page.locator('.calendar__title')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Сегодня', exact: true })).toHaveCount(0)
 
     const month = page.locator('.calendar__month')
     await expect(month).toBeVisible()
@@ -88,18 +91,19 @@ test.describe('календарь в приложении', () => {
     await expect(panelDate).not.toHaveText(beforeDate ?? '')
   })
 
-  test('кнопка «Сегодня» возвращает выбор на текущую дату', async ({ page }) => {
+  test('кнопки листания на телефоне прижаты к правому краю', async ({ page }) => {
     await openDemoCalendar(page)
 
-    const nextMonth = page.getByRole('button', { name: 'Следующий месяц', exact: true })
-    await nextMonth.click()
-    await nextMonth.click()
+    await page.setViewportSize({ width: 390, height: 844 })
 
-    await page.getByRole('button', { name: 'Сегодня', exact: true }).click()
+    const period = await page.locator('.calendar__period').boundingBox()
+    const arrows = await page.locator('.calendar__arrows').boundingBox()
+    const toolbar = await page.locator('.calendar__toolbar').boundingBox()
+    expect(period && arrows && toolbar).toBeTruthy()
 
-    const today = page.locator(`${GRID_CELL}[aria-current="date"]`)
-    await expect(today).toHaveCount(1)
-    await expect(today).toHaveAttribute('aria-selected', 'true')
+    // Листание стоит вплотную к правому краю рабочей строки.
+    expect(Math.abs(arrows!.x + arrows!.width - (toolbar!.x + toolbar!.width))).toBeLessThan(2)
+    expect(period!.width).toBeGreaterThan(0)
   })
 
   test('переключатель «Год» показывает 12 мини-месяцев', async ({ page }) => {
@@ -137,33 +141,47 @@ test.describe('календарь в приложении', () => {
     await expect(page.locator('.nav-item[aria-label="Фокус"]')).toHaveCount(0)
   })
 
-  test('справа карточки праздников, событий и совет Тими', async ({ page }) => {
+  test('справа карточки праздников и событий в системном стиле', async ({ page }) => {
     await openDemoCalendar(page)
 
     const cards = page.locator('.side-card')
-    await expect(cards).toHaveCount(3)
+    await expect(cards).toHaveCount(2)
     await expect(cards.nth(0).locator('.side-card__title')).toHaveText('Праздники')
     await expect(cards.nth(1).locator('.side-card__title')).toHaveText('События')
-    await expect(cards.nth(2).locator('.side-card__title')).toHaveText('Тими')
+    await expect(page.locator('.side-card--tim')).toHaveCount(0)
 
-    // Карточки стоят стопкой свёрнутыми и раскрываются по одной.
-    const tim = cards.nth(2)
-    const timToggle = tim.locator('.side-card__toggle')
-    await expect(timToggle).toHaveAttribute('aria-expanded', 'false')
-    await expect(tim.locator('.side-tip')).toBeHidden()
+    // Карточки стоят стопкой свёрнутыми и одной высоты, как списки задач.
+    const holidays = cards.nth(0)
+    const events = cards.nth(1)
+    const holidaysToggle = holidays.locator('.side-card__toggle')
+    const eventsToggle = events.locator('.side-card__toggle')
+    await expect(holidaysToggle).toHaveAttribute('aria-expanded', 'false')
+    await expect(eventsToggle).toHaveAttribute('aria-expanded', 'false')
+    await expect(holidays.locator('.side-card__body')).toBeHidden()
+
+    const holidaysBox = await holidaysToggle.boundingBox()
+    const eventsBox = await eventsToggle.boundingBox()
+    expect(holidaysBox && eventsBox).toBeTruthy()
+    expect(Math.abs(holidaysBox!.height - eventsBox!.height)).toBeLessThan(1)
 
     // На телефоне нижнюю карточку перекрывает плавающий навбар, клик мышью
     // уходит в него. Открываем с клавиатуры — так проверяется и доступность.
-    await timToggle.focus()
+    await holidaysToggle.focus()
     await page.keyboard.press('Enter')
-    await expect(timToggle).toHaveAttribute('aria-expanded', 'true')
+    await expect(holidaysToggle).toHaveAttribute('aria-expanded', 'true')
+    await expect(holidays.locator('.side-card__body')).toBeVisible()
+  })
 
-    const tip = tim.locator('.side-tip')
-    const firstTip = await tip.textContent()
-    const nextTip = tim.getByRole('button', { name: 'Ещё совет' })
-    await nextTip.focus()
-    await page.keyboard.press('Enter')
-    await expect(tip).not.toHaveText(firstTip ?? '')
+  test('сетка месяца занимает всю ширину колонки на десктопе', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'Проверка десктопной раскладки')
+
+    await openDemoCalendar(page)
+
+    const grid = await page.locator('.calendar-grid').boundingBox()
+    const frame = await page.locator('.calendar-grid__frame').boundingBox()
+    expect(grid && frame).toBeTruthy()
+    expect(Math.abs(frame!.width - grid!.width)).toBeLessThan(2)
+    expect(Math.abs(frame!.x - grid!.x)).toBeLessThan(2)
   })
 
   test('панель дня сворачивается в карточку и группы внутри разворачиваются', async ({

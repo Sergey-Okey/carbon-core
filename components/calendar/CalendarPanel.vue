@@ -1,17 +1,5 @@
 <template>
   <section class="calendar" aria-label="Календарь">
-    <header class="calendar__header">
-      <div class="calendar__intro">
-        <h1 class="calendar__title">Календарь</h1>
-      </div>
-
-      <div class="calendar__actions">
-        <AppButton type="button" size="sm" variant="secondary" @click="selectToday">
-          Сегодня
-        </AppButton>
-      </div>
-    </header>
-
     <div class="calendar__toolbar">
       <div class="calendar__period">
         <h2 class="calendar__month" aria-live="polite">
@@ -21,7 +9,7 @@
           <AppButton
             type="button"
             size="sm"
-            variant="secondary"
+            variant="ghost"
             icon-only
             :aria-label="previousLabel"
             @click="step(-1)"
@@ -31,7 +19,7 @@
           <AppButton
             type="button"
             size="sm"
-            variant="secondary"
+            variant="ghost"
             icon-only
             :aria-label="nextLabel"
             @click="step(1)"
@@ -299,32 +287,6 @@ function openMonth(month: number) {
   color: var(--color-text-primary);
 }
 
-.calendar__header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: var(--space-3);
-}
-
-.calendar__intro {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  min-inline-size: 0;
-}
-
-.calendar__title {
-  @include heading-1;
-  color: var(--color-text-primary);
-}
-
-.calendar__actions {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
 .calendar__arrows {
   display: flex;
   gap: var(--space-1);
@@ -462,11 +424,9 @@ function openMonth(month: number) {
 }
 
 @media (max-width: 767px) {
-  .calendar__header {
-    align-items: stretch;
-  }
-
-  .calendar__actions {
+  // На телефоне месяц слева, листание прижато к правому краю.
+  .calendar__period {
+    inline-size: 100%;
     justify-content: space-between;
   }
 

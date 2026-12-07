@@ -237,34 +237,24 @@ function onCellKeydown(event: KeyboardEvent, day: CalendarDay) {
 </script>
 
 <style scoped lang="scss">
-// Сетка обязана уложиться в высоту экрана целиком: табличный layout считает
-// высоту строк от контента и вместе с шапкой вылезает за контейнер на строку.
-// Поэтому шапка — фиксированная flex-строка, а шесть строк недели делят
-// остаток через grid: последняя строка всегда видна.
+// Сетка занимает всю ширину колонки и всю её высоту: строки делят остаток
+// после шапки, колонки — ширину. Ячейка подстраивается под оба размера,
+// и справа от фрейма не остаётся пустой полосы.
 .calendar-grid {
   display: flex;
   flex-direction: column;
   block-size: 100%;
   min-block-size: 0;
   inline-size: 100%;
-  container-type: size;
+  min-inline-size: 0;
 }
 
-// День — квадрат: сторона ячейки — минимум из ширины колонки и высоты строки,
-// минус зазоры и строка подписей. Так все ячейки одной высоты и ширины.
 // Фрейм держит и шапку, и тело: подписи Пн…Вс стоят ровно над колонками.
 .calendar-grid__frame {
-  --cell-size: min(
-    calc((100cqw - 6 * var(--space-1)) / 7),
-    calc((100cqh - var(--space-6) - 7 * var(--space-1)) / 6)
-  );
   display: flex;
-  flex: 0 0 auto;
   flex-direction: column;
-  inline-size: calc(7 * var(--cell-size) + 6 * var(--space-1));
-  block-size: calc(6 * var(--cell-size) + var(--space-6) + 7 * var(--space-1));
-  margin-inline: auto;
-  margin-block: auto;
+  inline-size: 100%;
+  block-size: 100%;
   min-block-size: 0;
 }
 
@@ -471,7 +461,6 @@ function onCellKeydown(event: KeyboardEvent, day: CalendarDay) {
   // она вытягивается в узкую полосу и номер дня теряется.
   .calendar-grid {
     block-size: auto;
-    container-type: normal;
   }
 
   .calendar-grid__frame {

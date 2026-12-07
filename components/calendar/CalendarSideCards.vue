@@ -9,15 +9,18 @@
           :aria-controls="`${cardId}-holidays-body`"
           @click="holidaysOpen = !holidaysOpen"
         >
-          <ChevronDown
-            class="side-card__chevron"
-            :class="{ 'is-open': holidaysOpen }"
-            :size="14"
-            aria-hidden="true"
-          />
-          <PartyPopper class="side-card__icon" :size="15" aria-hidden="true" />
-          <span class="side-card__title">Праздники</span>
-          <span v-if="holidays.length" class="side-card__count">{{ holidays.length }}</span>
+          <span class="side-card__copy">
+            <strong class="side-card__title">Праздники</strong>
+            <span class="side-card__summary">{{ holidaysSummary }}</span>
+          </span>
+          <span class="side-card__icon">
+            <ChevronDown
+              class="side-card__chevron"
+              :class="{ 'is-open': holidaysOpen }"
+              :size="18"
+              aria-hidden="true"
+            />
+          </span>
         </button>
       </h3>
       <div v-show="holidaysOpen" :id="`${cardId}-holidays-body`" class="side-card__body">
@@ -40,15 +43,18 @@
           :aria-controls="`${cardId}-events-body`"
           @click="eventsOpen = !eventsOpen"
         >
-          <ChevronDown
-            class="side-card__chevron"
-            :class="{ 'is-open': eventsOpen }"
-            :size="14"
-            aria-hidden="true"
-          />
-          <CalendarDays class="side-card__icon" :size="15" aria-hidden="true" />
-          <span class="side-card__title">События</span>
-          <span v-if="events.length" class="side-card__count">{{ events.length }}</span>
+          <span class="side-card__copy">
+            <strong class="side-card__title">События</strong>
+            <span class="side-card__summary">{{ eventsSummary }}</span>
+          </span>
+          <span class="side-card__icon">
+            <ChevronDown
+              class="side-card__chevron"
+              :class="{ 'is-open': eventsOpen }"
+              :size="18"
+              aria-hidden="true"
+            />
+          </span>
         </button>
       </h3>
       <div v-show="eventsOpen" :id="`${cardId}-events-body`" class="side-card__body">
@@ -67,40 +73,16 @@
         <p v-else class="side-card__empty">В {{ monthTitle.toLowerCase() }} событий не запланировано.</p>
       </div>
     </section>
-
-    <section class="side-card side-card--tim" :aria-labelledby="`${cardId}-tim`">
-      <h3 :id="`${cardId}-tim`" class="side-card__head">
-        <button
-          type="button"
-          class="side-card__toggle"
-          :aria-expanded="timOpen"
-          :aria-controls="`${cardId}-tim-body`"
-          @click="timOpen = !timOpen"
-        >
-          <ChevronDown
-            class="side-card__chevron"
-            :class="{ 'is-open': timOpen }"
-            :size="14"
-            aria-hidden="true"
-          />
-          <Sparkles class="side-card__icon" :size="15" aria-hidden="true" />
-          <span class="side-card__title">Тими</span>
-        </button>
-      </h3>
-      <div v-show="timOpen" :id="`${cardId}-tim-body`" class="side-card__body">
-        <p class="side-tip">{{ tip }}</p>
-        <button type="button" class="side-tip__next" @click="nextTip">Ещё совет</button>
-      </div>
-    </section>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { CalendarDays, ChevronDown, PartyPopper, Sparkles } from 'lucide-vue-next'
+import { ChevronDown } from 'lucide-vue-next'
 import type { Task } from '~/types/task.types'
 import { dateFromKey } from '~/utils/calendarMath'
 import { holidaysInMonth } from '~/utils/calendarHolidays'
+import { pluralRu } from '~/utils/pluralRu'
 
 const props = defineProps<{
   monthKey: string
@@ -113,11 +95,16 @@ const cardId = useId()
 // содержимое раскрывают по одной, когда нужно.
 const holidaysOpen = ref(false)
 const eventsOpen = ref(false)
-const timOpen = ref(false)
 
 const WEEKDAYS_SHORT = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб']
 
 const holidays = computed(() => holidaysInMonth(Number(props.monthKey.slice(5, 7)) - 1))
+
+const holidaysSummary = computed(() => {
+  const count = holidays.value.length
+  if (!count) return 'в этом месяце нет'
+  return `${count} ${pluralRu(count, 'праздник', 'праздника', 'праздников')}`
+})
 
 type EventItem = {
   id: string
@@ -150,33 +137,11 @@ const events = computed<EventItem[]>(() => {
     .slice(0, 12)
 })
 
-const TIPS = [
-  'Один большой шаг в день лучше семи мелких раз в неделю.',
-  'Сначала самое трудное — пока голова свежая и день ещё не растащили.',
-  'Перегруженный день не про силу воли. Уберите одну задачу, а не сон.',
-  'Привычка держится на месте в расписании, а не на настроении.',
-  'Просроченное не копится — оно переносится. Решите, куда, и идите дальше.',
-  'Пустой блок в календаре — тоже план. Он защищает отдых.',
-  'Начать с двух минут честнее, чем ждать вдохновения на два часа.',
-  'Неделя без цели — это семь дней реакций вместо решений.',
-]
-
-// Первый совет выбирается детерминированно, чтобы сервер и клиент
-// отрисовали одно и то же; случайность появляется только по кнопке.
-function stableTipIndex(): number {
-  const seed = Number(props.monthKey.replace(/\D/g, ''))
-  return (Number.isFinite(seed) ? seed : 1) % TIPS.length
-}
-
-const tipIndex = ref(stableTipIndex())
-const tip = computed(() => TIPS[tipIndex.value])
-
-function nextTip() {
-  if (TIPS.length < 2) return
-  let next = tipIndex.value
-  while (next === tipIndex.value) next = Math.floor(Math.random() * TIPS.length)
-  tipIndex.value = next
-}
+const eventsSummary = computed(() => {
+  const count = events.value.length
+  if (!count) return 'в этом месяце нет'
+  return `${count} ${pluralRu(count, 'событие', 'события', 'событий')}`
+})
 </script>
 
 <style scoped lang="scss">
@@ -187,12 +152,15 @@ function nextTip() {
   min-inline-size: 0;
 }
 
+// Карточка — та же оболочка, что у сворачиваемых списков страницы задач:
+// панель, вложенный заголовок-кнопка и одинаковая свёрнутая высота.
 .side-card {
-  padding: var(--space-2);
-  border: var(--ui-border);
-  border-radius: var(--radius-lg);
-  background-color: var(--color-surface-1);
-  color: var(--color-text-primary);
+  @include surface-panel;
+  @include nest-shell(var(--radius-lg), var(--space-2));
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-inline-size: 0;
 }
 
 .side-card__head {
@@ -201,53 +169,32 @@ function nextTip() {
 }
 
 .side-card__toggle {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  inline-size: 100%;
-  min-block-size: var(--space-9);
-  margin: 0;
-  padding: var(--space-1) var(--space-2);
-  border: none;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--color-text-primary);
-  font: inherit;
-  font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
-  text-align: start;
-  cursor: pointer;
-  transition: background var(--transition-standard);
+  @include collapse-toggle;
+  min-block-size: var(--space-12);
+}
 
-  &:focus-visible {
-    outline: 2px solid var(--color-accent);
-    outline-offset: 2px;
-  }
-
-  @media (hover: hover) and (pointer: fine) {
-    &:hover {
-      background-color: color-mix(in srgb, var(--color-text-primary) 6%, transparent);
-    }
-  }
+.side-card__copy {
+  @include collapse-toggle-copy;
 }
 
 .side-card__title {
-  flex: 1 1 auto;
-  min-inline-size: 0;
+  font-size: var(--text-sm);
+  line-height: var(--leading-tight);
+}
+
+.side-card__summary {
+  @include collapse-toggle-summary;
 }
 
 .side-card__icon {
-  flex: 0 0 auto;
-  color: var(--color-text-muted);
+  @include collapse-toggle-icon;
 }
 
 .side-card__chevron {
-  flex: 0 0 auto;
-  color: var(--color-text-muted);
   transition: transform var(--transition-standard);
 
-  &:not(.is-open) {
-    transform: rotate(-90deg);
+  &.is-open {
+    transform: rotate(180deg);
   }
 }
 
@@ -257,23 +204,14 @@ function nextTip() {
   }
 }
 
-.side-card__count {
-  color: var(--color-text-muted);
-  font-size: var(--text-xs);
-  font-variant-numeric: tabular-nums;
-  font-weight: var(--weight-medium);
-}
-
 .side-card__body {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  padding: var(--space-1) var(--space-2) var(--space-2);
+  padding: 0 var(--space-1) var(--space-1);
   min-inline-size: 0;
 }
 
-// Списки карточек длинные? Сначала растёт колонка справа и получает
-// собственную прокрутку; карточка не режет содержимое до нечитаемого.
 .side-list {
   display: flex;
   flex-direction: column;
@@ -322,40 +260,5 @@ function nextTip() {
   @include caption-text;
   margin: 0;
   color: var(--color-text-muted);
-}
-
-.side-card--tim {
-  border-color: color-mix(in srgb, var(--color-accent) 28%, var(--ui-border-color));
-  background-color: color-mix(in srgb, var(--color-accent) 6%, var(--color-surface-1));
-}
-
-.side-tip {
-  @include body-text;
-  margin: 0;
-  color: var(--color-text-primary);
-}
-
-.side-tip__next {
-  align-self: flex-start;
-  padding: var(--space-1) 0;
-  border: none;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--color-text-secondary);
-  font: inherit;
-  font-size: var(--text-xs);
-  font-weight: var(--weight-semibold);
-  cursor: pointer;
-
-  &:focus-visible {
-    outline: 2px solid var(--color-accent);
-    outline-offset: 2px;
-  }
-
-  @media (hover: hover) and (pointer: fine) {
-    &:hover {
-      color: var(--color-text-primary);
-    }
-  }
 }
 </style>
