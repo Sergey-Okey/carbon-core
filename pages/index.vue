@@ -394,9 +394,13 @@ function handleTaskSave(taskData: Partial<Task> & { createBranch?: boolean }) {
       block-size: 100%;
       min-block-size: 0;
 
+      // Колонка, а не строка: иначе `.calendar` как flex-элемент строки
+      // ужимается по содержимому и календарь съезжает влево узкой колонкой.
       > div {
         display: flex;
+        flex-direction: column;
         flex: 1 1 auto;
+        inline-size: 100%;
         min-block-size: 0;
       }
     }
