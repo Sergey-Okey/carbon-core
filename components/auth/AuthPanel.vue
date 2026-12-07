@@ -588,6 +588,24 @@ function getQueryMode(): 'login' | 'register' | null {
   return value === 'register' || value === 'login' ? value : null
 }
 
+// Ссылка-переключатель меняет только query на той же странице, панель при
+// этом не перемонтируется — режим берём из адреса реактивно, иначе смена
+// формы не видна.
+watch(
+  () => route.query.mode,
+  (value) => {
+    if (props.mode !== 'auto') return
+    if (value !== 'login' && value !== 'register') return
+    autoMode.value = value
+    mobileAuthMode.value = value
+    showRegisterHint.value = false
+    error.value = ''
+    oauthMessage.value = ''
+    oauthTermsHint.value = ''
+    clearFieldErrors()
+  }
+)
+
 onMounted(() => {
   if (import.meta.client) {
     if (props.mode === 'auto') {

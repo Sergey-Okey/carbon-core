@@ -213,6 +213,34 @@ test.describe('auth layout', () => {
     await expect(page.getByRole('heading', { name: 'С возвращением' })).toBeVisible()
   })
 
+  test('switch «Войти» on /auth swaps the form without leaving the page', async ({
+    page,
+  }, testInfo) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.addInitScript(() => {
+      localStorage.setItem('carbon-onboarding', JSON.stringify({ hasSeenOnboarding: true }))
+    })
+    await page.goto('/auth?mode=register')
+    await expect(page.locator('.launch-screen')).toBeHidden({ timeout: 30_000 })
+
+    if (testInfo.project.name !== 'desktop') {
+      await page.locator('.auth-mobile-dock__btn--primary').click()
+    }
+
+    await expect(page.getByRole('heading', { name: 'Создайте аккаунт' })).toBeVisible()
+
+    if (testInfo.project.name === 'desktop') {
+      const switchLink = page.locator('.switch-mode a', { hasText: 'Войти' })
+      await expect(switchLink).toHaveAttribute('href', '/auth?mode=login')
+      await switchLink.click()
+      await expect(page).toHaveURL(/\/auth\?mode=login$/)
+    } else {
+      await page.locator('.switch-mode__link', { hasText: 'Войти' }).click()
+    }
+
+    await expect(page.getByRole('heading', { name: 'С возвращением' })).toBeVisible()
+  })
+
   test('returning account opens login mode on /auth', async ({ page }, testInfo) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.addInitScript(() => {
