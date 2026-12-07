@@ -311,7 +311,12 @@
                   <button v-if="isMobile" type="button" class="switch-mode__link" @click="switchMobileAuthMode">
                     {{ isRegister ? 'Войти' : 'Зарегистрироваться' }}
                   </button>
-                  <NuxtLink v-else :to="isRegister ? '/auth' : '/register'">
+                  <NuxtLink
+                    v-else
+                    :to="isRegister
+                      ? { path: '/auth', query: { mode: 'login' } }
+                      : { path: '/register', query: { mode: 'register' } }"
+                  >
                     {{ isRegister ? 'Войти' : 'Зарегистрироваться' }}
                   </NuxtLink>
                 </p>
@@ -1589,16 +1594,9 @@ async function submit() {
   }
 }
 
-// Совсем низкие ноутбуки (1280×800, 1366×768): вместе с отступами сжимаем
-// контролы и вертикальные промежутки, иначе форма уезжает под срез.
+// Совсем низкие ноутбуки (1280×800, 1366×768): сжимаем промежутки и заголовок.
+// Высоты контролов трогать нельзя — 56px это контракт, форма листается внутри.
 @media (min-width: 901px) and (max-height: 820px) {
-  .auth-page :deep(.app-input:not(textarea)),
-  .auth-page :deep(.app-button),
-  .auth-page button {
-    height: var(--touch-target);
-    min-height: var(--touch-target);
-  }
-
   .auth-card__form {
     --pad: var(--space-4);
     gap: var(--space-6);
