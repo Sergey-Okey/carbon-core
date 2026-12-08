@@ -133,8 +133,7 @@ if sudo -u "$APP_USER" bash -lc "
     npm install --no-audit --no-fund
   fi
   npm run build
-  cd .output/server
-  npm install --omit=dev --no-audit --no-fund
+  # Nitro's node-server output is standalone; reinstalling can break its external imports.
 "; then
   BUILD_OK=1
 fi

@@ -34,6 +34,8 @@ test('deploy-from-git hardens the 2G VPS build path', async () => {
   assert.match(script, /normalize_script_crlf|sed -i 's\/\\r\$\/\/'/)
   assert.match(script, /install -m 755 .*deploy-from-git\.sh/)
   assert.match(script, /api\/health/)
+  assert.match(script, /npm run build/)
+  assert.doesNotMatch(script, /^\s*npm install --omit=dev/m)
 })
 
 test('webhook listener strips CRLF before running the deploy script', async () => {
