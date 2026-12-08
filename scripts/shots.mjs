@@ -20,7 +20,7 @@ function slugify(value) {
 
 const baseUrl = process.env.COF_E2E_BASE_URL || 'http://127.0.0.1:3005'
 const route = readArg('--path')
-const url = readArg('--url') || `${baseUrl}${route || '/onboarding'}`
+const url = readArg('--url') || `${baseUrl}${route || '/'}`
 const name = readArg('--name') || slugify(route || url)
 const selector = readArg('--selector')
 const waitFor = readArg('--wait') || 'h1'
@@ -56,7 +56,7 @@ for (const width of widths) {
 
   if (demo) {
     await page.getByRole('button', { name: /демо/i }).first().click()
-    await page.waitForURL((current) => new URL(current).pathname === '/', { timeout: 45_000 })
+    await page.waitForURL((current) => new URL(current).pathname === '/app', { timeout: 45_000 })
     await page.waitForSelector('.dashboard', { state: 'visible', timeout: 30_000 })
     await page.waitForTimeout(1_500)
 

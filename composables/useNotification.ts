@@ -9,13 +9,6 @@ import type {
   ToastState,
 } from '~/types/notification.types'
 
-export type {
-  NotificationType,
-  NotificationCategory,
-  NotificationAction,
-} from '~/types/notification.types'
-
-
 export type Notification = {
   id: string
   type: NotificationType

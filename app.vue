@@ -11,7 +11,12 @@
 <script setup lang="ts">
 import { useDebounceFn } from "@vueuse/core";
 import { getBackendFetchOptions, getBackendUrl } from "~/utils/backend";
-import { buildCloudWorkspaceSnapshot, consumeBackupImportFlag, saveAutoBackup } from "~/utils/backup";
+import {
+  buildCloudWorkspaceSnapshot,
+  consumeBackupImportFlag,
+  migrateLegacyCalendarEvents,
+  saveAutoBackup,
+} from "~/utils/backup";
 import { browserLog } from "~/utils/browserLog";
 import { seedDemoWorkspaceIfNeeded } from "~/utils/demoSeed";
 import {
@@ -24,21 +29,28 @@ import {
   WELCOME_INBOX_TITLE,
   WELCOME_TOAST_MESSAGE,
 } from "~/utils/registrationWelcome";
+import { LEGACY_APP_QUERY_KEYS } from "~/utils/appRoute";
 
 const fatalError = useError()
 const route = useRoute()
 const initialPath = import.meta.client
   ? window.location.pathname + window.location.search + window.location.hash
   : ''
-const initialMobileRoot = import.meta.client && window.innerWidth < 768 && window.location.pathname === '/'
-const mobileStartupRequired = computed(() => initialMobileRoot && route.path === '/')
+const initialMobileAppRoute = import.meta.client && window.innerWidth < 768 && (
+  window.location.pathname === '/app' ||
+  (window.location.pathname === '/' &&
+    LEGACY_APP_QUERY_KEYS.some((key) =>
+      new URLSearchParams(window.location.search).has(key)
+    ))
+)
+const mobileStartupRequired = computed(() => initialMobileAppRoute && route.path === '/app')
 const workspaceReady = ref(false)
 const mobilePageReady = useState('mobile-launch-page-ready', () => false)
 const startupFailed = ref(false)
 const launchReady = computed(() =>
   !mobileStartupRequired.value || Boolean(fatalError.value) || (workspaceReady.value && mobilePageReady.value)
 )
-const isEntryRoute = computed(() => ['/auth', '/register', '/onboarding', '/roadmap', '/support', '/privacy', '/terms'].includes(route.path))
+const isEntryRoute = computed(() => ['/', '/auth', '/register', '/roadmap', '/support', '/privacy', '/terms'].includes(route.path))
 
 function retryStartup() {
   // Reload also retries auth and lazy chunks without duplicating startup subscriptions.
@@ -46,9 +58,9 @@ function retryStartup() {
 }
 
 // Публичные (индексируемые) страницы. У них есть точный адрес — поэтому им ставим canonical.
-// У приложения (/, /profile, /auth, /register, /promo-motion, /errordocs/**) canonical не нужен:
-// они закрыты от индексации и живут только для авторизованного пользователя.
-const PUBLIC_ROUTES = new Set(['/onboarding', '/roadmap', '/support', '/privacy', '/terms'])
+// У приложения (/app, /profile, /auth, /register, /promo-motion, /errordocs/**) canonical не нужен:
+// оно закрыто от индексации.
+const PUBLIC_ROUTES = new Set(['/', '/roadmap', '/support', '/privacy', '/terms'])
 const SITE_URL = 'https://cof-board.com'
 
 useHead(() => ({
@@ -72,6 +84,7 @@ useHead({
 })
 
 const tasksStore = useTasksStore();
+const calendarEventsStore = useCalendarEventsStore();
 const settingsStore = useSettingsStore();
 const userStore = useUserStore();
 const branchesStore = useBranchesStore();
@@ -97,13 +110,18 @@ let syncQueued = false;
 let syncInterval: number | null = null;
 let cloudRestoreAttempted = false;
 
-let cloudBaselineCounts: { tasks: number; branches: number } | null = null;
+let cloudBaselineCounts: {
+  tasks: number;
+  events: number;
+  branches: number;
+} | null = null;
 let cloudCollapseWarned = false;
 const CLOUD_SYNC_INTERVAL_MS = 1_000;
 
 type SyncResponse = {
   user?: Partial<typeof userStore.$state>;
   tasks?: Partial<typeof tasksStore.$state>;
+  calendarEvents?: Partial<typeof calendarEventsStore.$state>;
   branches?: Partial<typeof branchesStore.$state> & {
     boards?: typeof branchesStore.boards;
     activeBoardId?: string;
@@ -162,8 +180,13 @@ function applyCloudWorkspace(data: SyncResponse, expectedUserId: string): boolea
   if (!skipDemoCloud) {
     if (data.user) userStore.$patch(data.user);
     if (data.tasks) {
-      tasksStore.$patch(data.tasks);
+      tasksStore.$patch({ ...data.tasks, calendarEvents: [] });
       tasksStore.sanitizeLoadedTasks();
+    }
+    if (Array.isArray(data.calendarEvents?.events)) {
+      calendarEventsStore.replaceEvents(data.calendarEvents.events);
+    } else if (Array.isArray(data.tasks?.calendarEvents)) {
+      calendarEventsStore.replaceEvents(data.tasks.calendarEvents);
     }
     if (data.branches) {
       branchesStore.replaceBoardsFromSync(
@@ -231,6 +254,7 @@ function restoreCloudStateAfterBlock(
   expectedUserId: string,
 ): boolean {
   const tasksBefore = tasksStore.tasks.length;
+  const eventsBefore = calendarEventsStore.events.length;
   const sentFingerprintLength = workspaceFingerprint(
     buildCloudWorkspaceSnapshot(),
   ).length;
@@ -242,11 +266,14 @@ function restoreCloudStateAfterBlock(
   browserLog.warn("sync", "Empty workspace blocked by cloud, restored cloud state", {
     tasks: tasksStore.tasks.length,
     tasksBefore,
+    events: calendarEventsStore.events.length,
+    eventsBefore,
     tags: tagsStore.tags.length,
     branches: branchesStore.branches.length,
     sentFingerprintLength,
     restoredFingerprintLength: restoredFingerprint.length,
-    stateIsEmpty: !state.tasks && !state.branches && !state.tags,
+    stateIsEmpty:
+      !state.tasks && !state.calendarEvents && !state.branches && !state.tags,
   });
   notifyCloudStateRestored();
   return true;
@@ -256,29 +283,33 @@ function restoreCloudStateAfterBlock(
 function rememberCloudBaseline() {
   cloudBaselineCounts = {
     tasks: tasksStore.tasks.length,
+    events: calendarEventsStore.events.length,
     branches: branchesStore.branches.length,
   };
   cloudCollapseWarned = false;
 }
 
-function countWorkspace(): { tasks: number; branches: number } {
+function countWorkspace(): { tasks: number; events: number; branches: number } {
   return {
     tasks: tasksStore.tasks.length,
+    events: calendarEventsStore.events.length,
     branches: branchesStore.branches.length,
   };
 }
 
 
 function isWorkspaceCollapsed(
-  current: { tasks: number; branches: number },
+  current: { tasks: number; events: number; branches: number },
 ): boolean {
   if (!cloudBaselineCounts || cloudCollapseWarned) return false;
   const lostTasks =
     cloudBaselineCounts.tasks >= 2 && current.tasks * 2 < cloudBaselineCounts.tasks;
+  const lostEvents =
+    cloudBaselineCounts.events >= 2 && current.events * 2 < cloudBaselineCounts.events;
   const lostBranches =
     cloudBaselineCounts.branches >= 2 &&
     current.branches * 2 < cloudBaselineCounts.branches;
-  return lostTasks || lostBranches;
+  return lostTasks || lostEvents || lostBranches;
 }
 
 async function handleCollapseRestore() {
@@ -336,22 +367,35 @@ async function handleCollapseRestore() {
 }
 
 function notifyWorkspaceCollapse(
-  current: { tasks: number; branches: number },
+  current: { tasks: number; events: number; branches: number },
 ) {
   cloudCollapseWarned = true;
   const before = cloudBaselineCounts ?? current;
-  const taskDelta = before.tasks - current.tasks;
-  const branchDelta = before.branches - current.branches;
-  const message =
-    taskDelta >= branchDelta
-      ? `Задач стало ${current.tasks} вместо ${before.tasks}.`
-      : `Веток стало ${current.branches} вместо ${before.branches}.`;
+  const losses = [
+    {
+      delta: before.tasks - current.tasks,
+      message: `Задач стало ${current.tasks} вместо ${before.tasks}.`,
+    },
+    {
+      delta: before.events - current.events,
+      message: `Событий стало ${current.events} вместо ${before.events}.`,
+    },
+    {
+      delta: before.branches - current.branches,
+      message: `Веток стало ${current.branches} вместо ${before.branches}.`,
+    },
+  ];
+  const message = losses.reduce((largest, loss) =>
+    loss.delta > largest.delta ? loss : largest,
+  ).message;
   const detail =
     "Облачная копия схлопнулась вместе с локальной. Если это не задумано, верните данные из последней копии.";
   browserLog.warn("sync", "Workspace collapsed before push", {
     tasks: current.tasks,
+    events: current.events,
     branches: current.branches,
     baselineTasks: before.tasks,
+    baselineEvents: before.events,
     baselineBranches: before.branches,
   });
   try {
@@ -403,6 +447,8 @@ async function initializeApplication() {
     sessionStorage.removeItem("cof-workspace-reset");
     emptyWorkspaceStores({ includePrefs: true });
   }
+
+  migrateLegacyCalendarEvents();
 
   if (accessStore.isDemo) {
     syncStatus.setState("local");
@@ -469,7 +515,7 @@ async function initializeApplication() {
   pruneExpiredTaskRecords();
   tagsStore.normalizeTags(tasksStore.tasks);
   tasksStore.reconcileCompletionStats();
-  uiStore.resolveInitialNavigation(initialPath, route.fullPath, initialMobileRoot && window.innerWidth < 768);
+  uiStore.resolveInitialNavigation(initialPath, route.fullPath, initialMobileAppRoute && window.innerWidth < 768);
   workspaceReady.value = true;
   syncStatus.setRetry(() => void pushToCloud());
   window.addEventListener("online", handleOnline);
@@ -490,6 +536,7 @@ async function initializeApplication() {
   [
     userStore,
     tasksStore,
+    calendarEventsStore,
     branchesStore,
     rewardsStore,
     tagsStore,

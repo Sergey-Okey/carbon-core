@@ -14,6 +14,7 @@ export type ServerBackupRecord = {
 const workspaceKeys = [
   'user',
   'tasks',
+  'calendarEvents',
   'branches',
   'rewards',
   'tags',
@@ -94,12 +95,22 @@ function countList(value: unknown): number {
 }
 
 
-export function workspaceSize(workspace: WorkspaceSnapshot): { tasks: number; branches: number } {
+export function workspaceSize(workspace: WorkspaceSnapshot): {
+  tasks: number
+  events: number
+  branches: number
+} {
   const tasksSlice = workspace.tasks
   const tasks = isRecord(tasksSlice) ? countList(tasksSlice.tasks) : 0
+  const calendarEventsSlice = workspace.calendarEvents
+  const events = isRecord(calendarEventsSlice)
+    ? countList(calendarEventsSlice.events)
+    : isRecord(tasksSlice)
+      ? countList(tasksSlice.calendarEvents)
+      : 0
 
   const branchesSlice = workspace.branches
-  if (!isRecord(branchesSlice)) return { tasks, branches: 0 }
+  if (!isRecord(branchesSlice)) return { tasks, events, branches: 0 }
 
   const boards = branchesSlice.boards
   const branches =
@@ -110,13 +121,13 @@ export function workspaceSize(workspace: WorkspaceSnapshot): { tasks: number; br
         )
       : countList(branchesSlice.branches)
 
-  return { tasks, branches }
+  return { tasks, events, branches }
 }
 
 
 export function workspaceWeight(workspace: WorkspaceSnapshot): number {
-  const { tasks, branches } = workspaceSize(workspace)
-  return tasks + branches
+  const { tasks, events, branches } = workspaceSize(workspace)
+  return tasks + events + branches
 }
 
 function isNewerThan(incoming: ServerBackupRecord, existing: ServerBackupRecord): boolean {
@@ -131,6 +142,7 @@ function keepsStoredCopy(existing: ServerBackupRecord, incoming: ServerBackupRec
   const stored = workspaceSize(existing.workspace)
   const next = workspaceSize(incoming.workspace)
   if (stored.tasks !== next.tasks) return stored.tasks > next.tasks
+  if (stored.events !== next.events) return stored.events > next.events
   if (stored.branches !== next.branches) return stored.branches > next.branches
   return !isNewerThan(incoming, existing)
 }

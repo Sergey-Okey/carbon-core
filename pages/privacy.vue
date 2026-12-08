@@ -149,6 +149,8 @@ definePageMeta({ layout: false })
 useSeoMeta({
   title: 'Политика конфиденциальности',
   description: 'Обработка, хранение, экспорт и удаление данных в COF Board по 152-ФЗ.',
+  ogTitle: 'Политика конфиденциальности COF Board',
+  ogDescription: 'Обработка, хранение, экспорт и удаление данных в COF Board по 152-ФЗ.',
   robots: 'index, follow',
   ogUrl: 'https://cof-board.com/privacy',
 })

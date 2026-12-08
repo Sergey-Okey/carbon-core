@@ -62,7 +62,6 @@
             @mouseenter="highlightedIndex = index"
             @click="selectOption(option)"
           >
-            <span class="option-check" aria-hidden="true" />
             <span class="option-copy">
               <span v-if="option.color" class="option-dot" />
               <span class="option-label">{{ option.label }}</span>
@@ -366,7 +365,7 @@ onBeforeUnmount(() => {
 .select-option {
   @include nest-item;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   align-items: center;
   gap: var(--space-2);
   inline-size: 100%;
@@ -410,21 +409,6 @@ onBeforeUnmount(() => {
 
   &.selected {
     background: color-mix(in srgb, var(--color-accent) 14%, transparent);
-  }
-}
-
-.option-check {
-  width: var(--control-glyph);
-  height: var(--control-glyph);
-  flex: 0 0 var(--control-glyph);
-  border: var(--ui-border);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface-1);
-
-  .selected & {
-    border-color: var(--color-accent);
-    background: var(--color-accent);
-    box-shadow: inset 0 0 0 2px var(--color-surface-1);
   }
 }
 

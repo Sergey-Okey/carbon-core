@@ -90,7 +90,7 @@ async function waitForServer(page: Page) {
   let lastError = 'нет ответа'
   while (Date.now() < deadline) {
     try {
-      const response = await page.request.get('/onboarding')
+      const response = await page.request.get('/')
       if (response.ok()) {
         await response.body()
         return
@@ -101,7 +101,7 @@ async function waitForServer(page: Page) {
     }
     await new Promise((resolve) => setTimeout(resolve, 500))
   }
-  throw new Error(`dev-сервер не отдал 200 на /onboarding за 60 с: ${lastError}`)
+  throw new Error(`dev-сервер не отдал 200 на / за 60 с: ${lastError}`)
 }
 
 async function ensureServerReady(page: Page) {
@@ -136,7 +136,7 @@ async function gotoOnboarding(page: Page, options?: Parameters<Page['goto']>[1])
   await ensureServerReady(page)
   for (let attempt = 0; ; attempt += 1) {
     try {
-      const response = await page.goto('/onboarding', options)
+      const response = await page.goto('/', options)
       await waitForHydration(page)
       return response
     } catch (error) {
@@ -162,10 +162,57 @@ async function openAuthEntry(page: Page) {
 }
 
 test.describe('лендинг онбординга', () => {
+  test('главная отдаёт индексируемый SSR-контент и полные OG-теги', async ({ page }) => {
+    await ensureServerReady(page)
+    const response = await page.request.get('/')
+    expect(response.status()).toBe(200)
+    expect(response.headers()['x-robots-tag']).toBeUndefined()
+
+    const html = await response.text()
+    const head = html.match(/<head[^>]*>([\s\S]*?)<\/head>/i)?.[1] ?? ''
+    expect(html.match(/<h1(?:\s|>)/gi) ?? []).toHaveLength(1)
+    for (const path of ['/', '/roadmap', '/support', '/privacy', '/terms']) {
+      const pageResponse = path === '/' ? response : await page.request.get(path)
+      expect(pageResponse.status()).toBe(200)
+      expect(pageResponse.headers()['x-robots-tag']).toBeUndefined()
+      const pageHtml = path === '/' ? html : await pageResponse.text()
+      const pageHead = pageHtml.match(/<head[^>]*>([\s\S]*?)<\/head>/i)?.[1] ?? ''
+      const canonical = pageHead.match(/<link\b(?=[^>]*rel="canonical")[^>]*>/i)?.[0] ?? ''
+      const canonicalUrl = `https://cof-board.com${path}`
+      expect(canonical).toContain(`href="${canonicalUrl}"`)
+      expect(pageHead).toContain(`content="${canonicalUrl}"`)
+      for (const property of ['og:title', 'og:description', 'og:image', 'og:url', 'og:type']) {
+        expect(pageHead).toContain(`property="${property}"`)
+      }
+      expect(pageHead).toContain('https://cof-board.com/images/og/cof-board-1200x630.jpg')
+    }
+    expect(head).toMatch(/name="robots"[^>]*content="index, follow"/i)
+
+    const parameterized = await page.request.get('/?oauth=success&refresh=1&utm_source=seo-check')
+    const parameterizedHtml = await parameterized.text()
+    const parameterizedCanonical =
+      parameterizedHtml.match(/<link\b(?=[^>]*rel="canonical")[^>]*>/i)?.[0] ?? ''
+    expect(parameterizedCanonical).toContain('href="https://cof-board.com/"')
+
+    const intro = html.match(/<section\b(?=[^>]*\bid="product")[^>]*>([\s\S]*?)<\/section>/i)?.[0]
+    expect(intro).toBeTruthy()
+    const visibleText = (intro ?? '')
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/&(?:nbsp|amp|quot|#39);/g, ' ')
+    const words = visibleText.match(/[\p{L}\p{N}]+(?:[-'][\p{L}\p{N}]+)*/gu) ?? []
+    expect(words.length).toBeGreaterThanOrEqual(200)
+    expect(words.length).toBeLessThanOrEqual(300)
+    expect(html).not.toMatch(/<(?:a|link)\b[^>]*\brel="[^"]*\bnofollow\b/i)
+
+    const legacy = await page.request.get('/onboarding', { maxRedirects: 0 })
+    expect(legacy.status()).toBe(301)
+    expect(legacy.headers().location).toMatch(/\/$/)
+  })
+
   test('открывается отдельно от оболочки приложения', async ({ page }) => {
     await gotoOnboarding(page)
 
-    await expect(page).toHaveURL(/\/onboarding$/)
+    await expect(page).toHaveURL(/\/$/)
     await expect(page.locator('.landing')).toBeVisible()
     await expect(page.locator('.auth-layout')).toHaveCount(0)
     await expect(page.locator('.layout')).toHaveCount(0)
@@ -224,7 +271,7 @@ test.describe('лендинг онбординга', () => {
       .getByRole('button', { name: 'Попробовать демо' })
       .click()
 
-    await expect(page).toHaveURL(/\/$/, { timeout: 60_000 })
+    await expect(page).toHaveURL(/\/app$/, { timeout: 60_000 })
     await expect(page.locator('.layout')).toBeVisible({ timeout: 60_000 })
     await expect
       .poll(() =>
@@ -818,7 +865,7 @@ test.describe('cold mobile startup', () => {
         const authGate = new Promise<void>((resolve) => { releaseAuth = resolve })
         const workspaceGate = new Promise<void>((resolve) => { releaseWorkspace = resolve })
         const restores = await stubStartup(page, { authGate, workspaceGate, standalone })
-        await page.goto('/', { waitUntil: 'domcontentloaded' })
+        await page.goto('/app', { waitUntil: 'domcontentloaded' })
         expect(restores()).toBe(0)
         await expect(page.locator('.tasks-dashboard')).toHaveCount(0)
         releaseAuth()
@@ -852,7 +899,7 @@ test.describe('cold mobile startup', () => {
   test('retry repeats the failed restore and opens a usable root', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'mobile', 'Mobile startup regression')
     const restores = await stubStartup(page, { failFirstRestore: true })
-    await page.goto('/')
+    await page.goto('/app')
     const retry = page.getByRole('button', { name: 'Повторить загрузку', exact: true })
     await expect(retry).toBeVisible()
     await expect(retry).toBeFocused()
@@ -864,12 +911,22 @@ test.describe('cold mobile startup', () => {
     await expect(page.locator('.nav-island')).not.toHaveClass(/is-hidden/)
   })
 
-  test('direct root links retain the URL and selected section', async ({ page }, testInfo) => {
+  test('direct app links retain the URL and selected section', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'mobile', 'Mobile startup regression')
+    await stubStartup(page, { standalone: true })
+    await page.goto('/app?task=requested-task#details')
+    await expect(page.locator('.launch-screen')).toHaveCount(0)
+    await expect(page).toHaveURL(/\/app\?task=requested-task#details$/)
+    await expect(page.locator('.tasks-dashboard')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Задачи', exact: true })).toHaveAttribute('aria-current', 'page')
+  })
+
+  test('legacy app links from the root move to /app without losing their target', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'mobile', 'Mobile startup regression')
     await stubStartup(page, { standalone: true })
     await page.goto('/?task=requested-task#details')
     await expect(page.locator('.launch-screen')).toHaveCount(0)
-    await expect(page).toHaveURL(/\/\?task=requested-task#details$/)
+    await expect(page).toHaveURL(/\/app\?task=requested-task#details$/)
     await expect(page.locator('.tasks-dashboard')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Задачи', exact: true })).toHaveAttribute('aria-current', 'page')
   })
@@ -878,7 +935,7 @@ test.describe('cold mobile startup', () => {
     test.skip(testInfo.project.name !== 'mobile', 'Breakpoint boundary regression')
     await page.setViewportSize({ width: 768, height: 900 })
     await stubStartup(page)
-    await page.goto('/')
+    await page.goto('/app')
     await expect(page.locator('.launch-screen')).toHaveCount(0)
     await expect(page.locator('.tasks-dashboard')).toBeVisible()
     await expect(page.locator('.timi-hub')).toHaveCount(0)

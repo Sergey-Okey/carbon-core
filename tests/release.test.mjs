@@ -138,7 +138,7 @@ test('Robokassa signatures cover Shp fields and payment replay keeps its email',
 })
 
 test('onboarding stays a standalone landing with GSAP motion and reduced-motion support', async () => {
-  const onboarding = await read('pages/onboarding.vue')
+  const onboarding = await read('pages/index.vue')
   const nuxtConfig = await read('nuxt.config.ts')
   assert.match(onboarding, /definePageMeta\(\{\s*layout:\s*false,?\s*\}\)/)
   assert.match(onboarding, /onboardingStore\.markAsSeen\(\)/)
@@ -223,12 +223,12 @@ test('app keeps launch animation', async () => {
 })
 
 test('onboarding marks itself seen and every guest redirect lands on auth', async () => {
-  const onboarding = await read('pages/onboarding.vue')
+  const onboarding = await read('pages/index.vue')
   const middleware = await read('middleware/entry.global.ts')
 
   assert.match(onboarding, /onboardingStore\.markAsSeen\(\)/)
   assert.match(onboarding, /navigateTo\([^)]*'\/auth'/)
-  assert.match(middleware, /navigateTo\('\/onboarding', \{ replace: true \}\)/)
+  assert.match(middleware, /navigateTo\('\/', \{ replace: true \}\)/)
   assert.match(middleware, /navigateTo\('\/auth', \{ replace: true \}\)/)
   assert.doesNotMatch(middleware, /navigateTo\([^)]*'\/register'/)
 })

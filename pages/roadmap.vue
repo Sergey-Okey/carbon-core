@@ -1,10 +1,10 @@
 <template>
   <main class="roadmap-page" :class="{ 'is-ready': ready }">
     <nav class="roadmap-nav" aria-label="Публичные страницы">
-      <NuxtLink class="roadmap-nav__brand" to="/onboarding">COF</NuxtLink>
+      <NuxtLink class="roadmap-nav__brand" to="/">COF</NuxtLink>
       <div class="roadmap-nav__links">
         <NuxtLink to="/roadmap" aria-current="page">Roadmap</NuxtLink>
-        <NuxtLink to="/onboarding">Onboarding</NuxtLink>
+        <NuxtLink to="/">Главная</NuxtLink>
         <NuxtLink to="/support">Поддержка</NuxtLink>
         <NuxtLink to="/auth">Войти</NuxtLink>
         <ThemeToggleButton class="roadmap-theme" />
@@ -92,7 +92,7 @@
     <footer class="roadmap-foot">
       <p class="roadmap-foot__copy">© COF Board. Все права защищены, 2025–2026</p>
       <div class="roadmap-foot__actions">
-        <NuxtLink class="roadmap-btn roadmap-btn--primary" to="/onboarding">К onboarding</NuxtLink>
+        <NuxtLink class="roadmap-btn roadmap-btn--primary" to="/">На главную</NuxtLink>
         <NuxtLink class="roadmap-btn" to="/auth">Открыть приложение</NuxtLink>
       </div>
     </footer>
@@ -107,6 +107,9 @@ definePageMeta({ layout: false })
 useSeoMeta({
   title: 'План развития',
   description:
+    'Путь COF Board: доски, привычки, календарь, аналитика, облако и совместная работа.',
+  ogTitle: 'План развития COF Board',
+  ogDescription:
     'Путь COF Board: доски, привычки, календарь, аналитика, облако и совместная работа.',
   robots: 'index, follow',
   ogUrl: 'https://cof-board.com/roadmap',

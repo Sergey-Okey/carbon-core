@@ -63,7 +63,7 @@ describe('cold mobile navigation', () => {
     const ui = useUIStore()
     ui.$patch({ activeNav: 'tasks', mobileMenuHidden: true })
     ui.restoreState(legacyUI)
-    ui.resolveInitialNavigation('/', '/', true)
+    ui.resolveInitialNavigation('/app', '/app', true)
     expect(ui.activeNav).toBe('board')
     expect(ui.mobileMenuHidden).toBe(false)
   })
@@ -72,11 +72,11 @@ describe('cold mobile navigation', () => {
     setWidth(width)
     const ui = useUIStore()
     ui.restoreState(legacyUI)
-    ui.resolveInitialNavigation('/', '/', false)
+    ui.resolveInitialNavigation('/app', '/app', false)
     expect(ui.activeNav).toBe('tasks')
   })
 
-  it.each(['/?task=task-1', '/?board=board-1', '/#task-1', '/auth', '/onboarding', '/support'])(
+  it.each(['/app?task=task-1', '/app?board=board-1', '/app#task-1', '/auth', '/', '/onboarding', '/support'])(
     'preserves a direct entry through %s', (path) => {
       const ui = useUIStore()
       ui.$patch({ activeNav: 'tasks' })
@@ -88,17 +88,17 @@ describe('cold mobile navigation', () => {
   it('does not convert an auth redirect or an in-session return into a cold root entry', () => {
     const ui = useUIStore()
     ui.$patch({ activeNav: 'tasks' })
-    ui.resolveInitialNavigation('/auth', '/', true)
-    ui.resolveInitialNavigation('/', '/', true)
+    ui.resolveInitialNavigation('/auth', '/app', true)
+    ui.resolveInitialNavigation('/app', '/app', true)
     expect(ui.activeNav).toBe('tasks')
   })
 
   it('resolves only once and preserves later navigation and menu choices', () => {
     const ui = useUIStore()
-    ui.resolveInitialNavigation('/', '/', true)
+    ui.resolveInitialNavigation('/app', '/app', true)
     ui.setActiveNav('tasks')
     ui.setMobileMenuHidden(true)
-    ui.resolveInitialNavigation('/', '/', true)
+    ui.resolveInitialNavigation('/app', '/app', true)
     ui.restoreState({ ...legacyUI, activeNav: 'board', mobileMenuHidden: false })
     expect(ui.activeNav).toBe('tasks')
     expect(ui.mobileMenuHidden).toBe(true)
@@ -108,7 +108,7 @@ describe('cold mobile navigation', () => {
     const ui = useUIStore()
     ui.navigateToTarget({ kind: 'task', id: 'requested-task' })
     ui.restoreState(legacyUI)
-    ui.resolveInitialNavigation('/', '/', true)
+    ui.resolveInitialNavigation('/app', '/app', true)
     expect(ui.activeNav).toBe('tasks')
     expect(ui.pendingNavTarget).toEqual({ kind: 'task', id: 'requested-task' })
   })

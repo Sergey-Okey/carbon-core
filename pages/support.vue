@@ -29,6 +29,8 @@ definePageMeta({ layout: false })
 useSeoMeta({
   title: 'Поддержка',
   description: 'Помощь с COF Board, аккаунтом и запросами по данным.',
+  ogTitle: 'Поддержка COF Board',
+  ogDescription: 'Помощь с COF Board, аккаунтом и запросами по данным.',
   robots: 'index, follow',
   ogUrl: 'https://cof-board.com/support',
 })

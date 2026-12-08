@@ -26,14 +26,15 @@
             <AppNoteEditor
               id="task-description"
               v-model="form.description"
+              min-height="calc(var(--space-16) + var(--space-14))"
               :placeholder="descriptionPlaceholder"
             />
           </AppFormField>
         </div>
       </section>
 
-      <section v-if="form.type !== 'HABIT'" class="sheet-form__section">
-        <div class="sheet-form__stack">
+      <section class="sheet-form__section">
+        <div v-if="form.type !== 'HABIT'" class="sheet-form__stack">
           <AppFormField v-if="showTypeField" label="Тип" for-id="task-type">
             <AppSelect id="task-type" v-model="form.type" size="lg" :options="taskTypeOptions" />
           </AppFormField>
@@ -51,77 +52,73 @@
             <AppDatePicker v-else id="task-date" v-model="form.targetDate" :label="scheduleLabel" />
           </AppFormField>
         </div>
-      </section>
 
-      <section class="sheet-form__section">
-        <div class="sheet-form__stack sheet-form__stack--tight">
-          <div class="tags-cloud">
-            <template v-for="tag in form.tags" :key="tag.id">
-              <div
-                class="tag-wrapper"
-                :style="{ '--tag-color': tag.color || 'var(--color-accent)' }"
-              >
-                <button
-                  type="button"
-                  class="tag-btn active"
-                  aria-pressed="true"
-                >
-                  <span class="tag-dot" />
-                  <span class="tag-name">{{ tag.name }}</span>
-                </button>
-                <button
-                  type="button"
-                  class="tag-delete"
-                  aria-label="Отвязать тег"
-                  @click.stop="deleteTag(tag.id)"
-                >
-                  <X :size="14" />
-                </button>
-              </div>
-            </template>
-            <button
-              type="button"
-              class="tag-btn add-tag-btn"
-              aria-label="Добавить тег"
-              @click="openAddTagModal"
-            >
-              <Plus :size="16" />
-              <span class="tag-name">Добавить</span>
-            </button>
-          </div>
-
-          <div v-if="allTags.length" class="available-tags">
-            <p class="available-tags__label">Из существующих</p>
+        <AppFormField label="Теги">
+          <div
+            class="sheet-form__stack sheet-form__stack--tight"
+            role="group"
+            aria-label="Теги"
+          >
             <div class="tags-cloud">
-              <template v-if="availableTags.length">
-                <button
-                  v-for="tag in availableTags"
-                  :key="tag.id"
-                  type="button"
-                  class="tag-btn"
+              <template v-for="tag in form.tags" :key="tag.id">
+                <div
+                  class="tag-wrapper"
                   :style="{ '--tag-color': tag.color || 'var(--color-accent)' }"
-                  @click="selectExistingTag(tag)"
                 >
-                  <span class="tag-dot" />
-                  <span class="tag-name">{{ tag.name }}</span>
-                </button>
+                  <button
+                    type="button"
+                    class="tag-btn active"
+                    aria-pressed="true"
+                  >
+                    <span class="tag-dot" />
+                    <span class="tag-name">{{ tag.name }}</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="tag-delete"
+                    aria-label="Отвязать тег"
+                    @click.stop="deleteTag(tag.id)"
+                  >
+                    <X :size="14" />
+                  </button>
+                </div>
               </template>
-              <p v-else class="helper-text">Все теги выбраны</p>
+              <button
+                type="button"
+                class="tag-btn add-tag-btn"
+                aria-label="Добавить тег"
+                @click="openAddTagModal"
+              >
+                <Plus :size="16" />
+                <span class="tag-name">Добавить</span>
+              </button>
+            </div>
+
+            <div v-if="allTags.length" class="available-tags">
+              <p class="available-tags__label">Из существующих</p>
+              <div class="tags-cloud">
+                <template v-if="availableTags.length">
+                  <button
+                    v-for="tag in availableTags"
+                    :key="tag.id"
+                    type="button"
+                    class="tag-btn"
+                    :style="{ '--tag-color': tag.color || 'var(--color-accent)' }"
+                    @click="selectExistingTag(tag)"
+                  >
+                    <span class="tag-dot" />
+                    <span class="tag-name">{{ tag.name }}</span>
+                  </button>
+                </template>
+                <p v-else class="helper-text">Все теги выбраны</p>
+              </div>
             </div>
           </div>
-        </div>
+        </AppFormField>
       </section>
 
       <section v-if="showExtras" class="sheet-form__section">
         <div class="sheet-form__toggles">
-          <div class="sheet-form__toggle">
-            <span>Создать ветку по задаче</span>
-            <AppSwitch
-              v-model="createBranch"
-              :disabled="placeInArchive"
-              aria-label="Создать ветку по задаче"
-            />
-          </div>
           <div v-if="allowArchive" class="sheet-form__toggle">
             <span>Поместить в архив</span>
             <AppSwitch v-model="placeInArchive" aria-label="Поместить в архив" />
@@ -210,11 +207,7 @@ const tagsStore = useTagsStore()
 const branchesStore = useBranchesStore()
 const { success, warning } = useNotification()
 const editing = computed(() => !!props.task)
-const createBranch = ref(false)
 const placeInArchive = ref(Boolean(props.defaultArchived))
-watch(placeInArchive, (value) => {
-  if (value) createBranch.value = false
-})
 watch(
   () => props.defaultArchived,
   (value) => {
@@ -256,7 +249,7 @@ const showTypeField = computed(
 )
 
 const showExtras = computed(
-  () => !editing.value && form.type !== 'HABIT'
+  () => !editing.value && form.type !== 'HABIT' && props.allowArchive
 )
 
 const showTagBranch = computed(
@@ -311,7 +304,6 @@ watch(
       form.targetTime = newTask.targetTime || '09:00'
       form.tagIds = [...newTask.tagIds]
       form.tags = getTaskTags(newTask)
-      createBranch.value = false
       placeInArchive.value = false
     } else {
       form.title = ''
@@ -321,7 +313,6 @@ watch(
       form.targetTime = '09:00'
       form.tagIds = []
       form.tags = []
-      createBranch.value = false
       placeInArchive.value = Boolean(props.defaultArchived)
     }
   },
@@ -374,7 +365,6 @@ function handleSubmit() {
     targetTime: form.type === 'TASK_DAY' ? form.targetTime : '',
     tagIds: [...form.tagIds],
     tags: form.tags.map((tag, index) => ({ ...tag, order: index })),
-    createBranch: !editing.value && createBranch.value && !placeInArchive.value,
     archivedAt:
       !editing.value && placeInArchive.value ? Date.now() : props.task?.archivedAt,
   })
@@ -465,7 +455,7 @@ function getTaskTags(task: Task): TaskTag[] {
 .sheet-form {
   display: flex;
   flex-direction: column;
-  gap: var(--space-8);
+  gap: var(--space-6);
   min-width: 0;
   width: 100%;
 }
@@ -473,14 +463,14 @@ function getTaskTags(task: Task): TaskTag[] {
 .sheet-form__section {
   display: flex;
   flex-direction: column;
-  gap: var(--space-6);
+  gap: var(--space-4);
   min-width: 0;
 }
 
 .sheet-form__stack {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--space-3);
   min-width: 0;
 
   &--tight {

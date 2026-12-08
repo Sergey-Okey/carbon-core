@@ -14,7 +14,7 @@ function addDays(key: string, days: number): string {
   return date.toISOString().slice(0, 10)
 }
 
-// Вход в демо: на свежем устройстве '/' уводит на онбординг, где живёт кнопка демо.
+// Вход в демо начинается с публичной главной, где доступна кнопка демо.
 async function openDemoCalendar(page: Page): Promise<void> {
   await page.goto('/')
 
@@ -29,7 +29,7 @@ async function openDemoCalendar(page: Page): Promise<void> {
   })
 
   await demo.click()
-  await expect(page).toHaveURL(/\/$/, { timeout: 60_000 })
+  await expect(page).toHaveURL(/\/app$/, { timeout: 60_000 })
   await expect(page.locator(CALENDAR_NAV)).toHaveCount(1, { timeout: 60_000 })
 
   // Nav может быть перекрыт оверлеем запуска — кликаем напрямую в DOM.
@@ -44,6 +44,43 @@ async function openDemoCalendar(page: Page): Promise<void> {
   // перехватывает нажатия по карточкам справа — закрываем его сразу.
   const decline = page.getByRole('button', { name: 'Без cookie' })
   if (await decline.count()) await decline.click()
+}
+
+async function yearGridColumnsAlign(page: Page): Promise<boolean> {
+  return page.locator('.year-month').evaluateAll((months) =>
+    months.every((month) => {
+      const grid = month.querySelector('.year-month__grid')!
+      const gridBox = grid.getBoundingClientRect()
+      const weekdays = [...month.querySelectorAll('.year-month__weekdays > span')]
+      const blanks = grid.querySelectorAll('.mini-day.is-blank').length
+      const days = [...grid.querySelectorAll('.mini-day:not(.is-blank) .mini-day__num')]
+      const weekdayCenters = weekdays.map((weekday) => {
+        const box = weekday.getBoundingClientRect()
+        return box.left + box.width / 2
+      })
+      return days.every((day, index) => {
+        const box = day.getBoundingClientRect()
+        const center = box.left + box.width / 2
+        const cell = day.parentElement!
+        const cellBox = cell.getBoundingClientRect()
+        const marker = getComputedStyle(cell, '::before')
+        const markerWidth = Number.parseFloat(marker.width)
+        const markerHeight = Number.parseFloat(marker.height)
+        const markerLeft = cellBox.left + (cellBox.width - markerWidth) / 2
+        const markerTop = cellBox.top + (cellBox.height - markerHeight) / 2
+        const column = (blanks + index) % weekdayCenters.length
+        return (
+          box.left >= gridBox.left &&
+          box.right <= gridBox.right &&
+          markerLeft >= gridBox.left &&
+          markerLeft + markerWidth <= gridBox.right &&
+          markerTop >= gridBox.top &&
+          markerTop + markerHeight <= gridBox.bottom &&
+          Math.abs(center - weekdayCenters[column]!) < 1
+        )
+      })
+    })
+  )
 }
 
 test.describe('календарь в приложении', () => {
@@ -97,13 +134,21 @@ test.describe('календарь в приложении', () => {
     await page.setViewportSize({ width: 390, height: 844 })
 
     const period = await page.locator('.calendar__period').boundingBox()
+    const mode = await page.locator('.calendar__mode').boundingBox()
     const arrows = await page.locator('.calendar__arrows').boundingBox()
     const toolbar = await page.locator('.calendar__toolbar').boundingBox()
-    expect(period && arrows && toolbar).toBeTruthy()
+    expect(period && mode && arrows && toolbar).toBeTruthy()
 
-    // Листание стоит вплотную к правому краю рабочей строки.
     expect(Math.abs(arrows!.x + arrows!.width - (toolbar!.x + toolbar!.width))).toBeLessThan(2)
+    expect(arrows!.x).toBeGreaterThanOrEqual(mode!.x + mode!.width)
+    expect(arrows!.y).toBeGreaterThan(period!.y)
     expect(period!.width).toBeGreaterThan(0)
+    const arrowButton = page.locator('.calendar__arrow-button').first()
+    await expect(arrowButton).toBeVisible()
+    const background = await arrowButton.evaluate(
+      (element) => getComputedStyle(element).backgroundColor
+    )
+    expect(background).not.toBe('rgba(0, 0, 0, 0)')
   })
 
   test('стрелки листания не двигаются при смене длины названия месяца', async ({
@@ -116,6 +161,11 @@ test.describe('календарь в приложении', () => {
     const arrows = page.locator('.calendar__arrows')
     const before = await arrows.boundingBox()
     expect(before).toBeTruthy()
+    await expect(arrows).toBeVisible()
+    await expect(page.locator('.calendar__arrow-button').first()).toBeVisible()
+    const mode = await page.locator('.calendar__mode').boundingBox()
+    expect(mode).toBeTruthy()
+    expect(before!.x).toBeGreaterThanOrEqual(mode!.x + mode!.width)
 
     const nextMonth = page.getByRole('button', { name: 'Следующий месяц', exact: true })
     for (let step = 0; step < 5; step += 1) {
@@ -137,7 +187,78 @@ test.describe('календарь в приложении', () => {
     await expect(page.locator('.year-grid')).toBeVisible()
     await expect(page.locator('.year-grid .year-month')).toHaveCount(12)
     await expect(page.locator('.year-grid .year-month__title')).toHaveCount(12)
+    await expect(page.locator('.year-grid__legend')).toHaveCount(0)
+    await expect(page.locator('.mini-day[style*="--activity-color"]').first()).toBeVisible()
+    await expect(page.locator('.year-month__weekdays').first().locator('span')).toHaveCount(7)
     await expect(page.locator('.calendar__month')).toHaveText(/^\d{4}$/)
+
+    const activeMonth = page.locator('.year-month[aria-current="true"]')
+    await expect(activeMonth).toHaveCount(1)
+    await expect(activeMonth.locator('.year-month__selected')).toHaveText('Активный')
+    const activityLabels = await page.locator('.year-month__count').allTextContents()
+    expect(activityLabels.some((label) => label.trim() === '0 дел')).toBe(false)
+    const accessibleLabels = await page.locator('.year-month').evaluateAll((months) =>
+      months.map((month) => month.getAttribute('aria-label') ?? '')
+    )
+    expect(accessibleLabels.some((label) => label.endsWith(', 0 дел'))).toBe(false)
+    await expect(page.locator('.year-month.is-past')).not.toHaveCount(0)
+    const activeDay = page.locator('.mini-day.level-4').first()
+    await expect(activeDay).toBeVisible()
+    const activeMarkerSize = await activeDay.evaluate((element) => {
+      const marker = getComputedStyle(element, '::before')
+      return { width: Number.parseFloat(marker.width), height: Number.parseFloat(marker.height) }
+    })
+    expect(Math.abs(activeMarkerSize.width - activeMarkerSize.height)).toBeLessThan(1)
+    const monthBoxes = await page.locator('.year-month').evaluateAll((months) =>
+      months.map((month) => {
+        const box = month.getBoundingClientRect()
+        const weekdays = month.querySelector('.year-month__weekdays')!.getBoundingClientRect()
+        const days = month.querySelector('.year-month__grid')!.getBoundingClientRect()
+        return {
+          x: box.x,
+          y: box.y,
+          height: box.height,
+          weekdaysY: weekdays.y,
+          daysY: days.y,
+          daysHeight: days.height,
+        }
+      })
+    )
+    const viewportWidth = page.viewportSize()!.width
+    const expectedColumns = viewportWidth >= 1024 ? 4 : viewportWidth <= 767 ? 2 : 3
+    expect(new Set(monthBoxes.map((month) => Math.round(month.x))).size).toBe(expectedColumns)
+    expect(Math.max(...monthBoxes.map((month) => month.height)) -
+      Math.min(...monthBoxes.map((month) => month.height))).toBeLessThan(1)
+    expect(Math.max(...monthBoxes.map((month) => month.daysHeight)) -
+      Math.min(...monthBoxes.map((month) => month.daysHeight))).toBeLessThan(1)
+    const rowTops = [...new Set(monthBoxes.map((month) => Math.round(month.y)))]
+    for (const rowTop of rowTops) {
+      const row = monthBoxes.filter((month) => Math.round(month.y) === rowTop)
+      expect(Math.max(...row.map((month) => month.weekdaysY)) -
+        Math.min(...row.map((month) => month.weekdaysY))).toBeLessThan(1)
+      expect(Math.max(...row.map((month) => month.daysY)) -
+        Math.min(...row.map((month) => month.daysY))).toBeLessThan(1)
+    }
+    expect(await yearGridColumnsAlign(page)).toBe(true)
+
+    if (page.viewportSize()!.width >= 1100) {
+      const gridBox = await page.locator('.year-grid').boundingBox()
+      const calendarBox = await page.locator('.calendar').boundingBox()
+      expect(gridBox && calendarBox).toBeTruthy()
+      expect(Math.abs(gridBox!.y + gridBox!.height - (calendarBox!.y + calendarBox!.height)))
+        .toBeLessThan(2)
+    }
+
+    await page.setViewportSize({ width: 320, height: 844 })
+    expect(await yearGridColumnsAlign(page)).toBe(true)
+    const narrowColumns = await page.locator('.year-month').evaluateAll(
+      (months) => new Set(months.map((month) => Math.round(month.getBoundingClientRect().x))).size
+    )
+    expect(narrowColumns).toBe(2)
+    const narrowOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+    )
+    expect(narrowOverflow).toBeLessThanOrEqual(1)
   })
 
   test('на 390×844 нет горизонтального скролла и все 42 ячейки на месте', async ({
@@ -154,11 +275,23 @@ test.describe('календарь в приложении', () => {
     expect(overflow).toBeLessThanOrEqual(1)
   })
 
-  test('в навигации есть «Календарь» и нет «Фокус»', async ({ page }) => {
+  test('в навигации есть «Календарь», а заголовок шапки центрирован', async ({
+    page,
+  }, testInfo) => {
     await openDemoCalendar(page)
 
+    await expect(page.locator('.header__brand')).toHaveText('COF Board')
     await expect(page.locator('.nav-item[aria-label="Календарь"]')).toHaveCount(1)
     await expect(page.locator('.nav-item[aria-label="Фокус"]')).toHaveCount(0)
+
+    if (testInfo.project.name !== 'mobile') {
+      const header = await page.locator('.header').boundingBox()
+      const title = await page.locator('.section-title').boundingBox()
+      expect(header && title).toBeTruthy()
+      expect(
+        Math.abs(title!.x + title!.width / 2 - (header!.x + header!.width / 2))
+      ).toBeLessThan(2)
+    }
   })
 
   test('справа карточки праздников и событий в системном стиле', async ({ page }) => {
@@ -173,16 +306,22 @@ test.describe('календарь в приложении', () => {
     // Карточки стоят стопкой свёрнутыми и одной высоты, как списки задач.
     const holidays = cards.nth(0)
     const events = cards.nth(1)
+    const dayPanel = page.locator('.day-panel')
     const holidaysToggle = holidays.locator('.side-card__toggle')
     const eventsToggle = events.locator('.side-card__toggle')
+    const dayPanelToggle = dayPanel.locator('.day-panel__toggle')
     await expect(holidaysToggle).toHaveAttribute('aria-expanded', 'false')
     await expect(eventsToggle).toHaveAttribute('aria-expanded', 'false')
+    await expect(dayPanelToggle).toHaveAttribute('aria-expanded', 'false')
     await expect(holidays.locator('.side-card__body')).toBeHidden()
+    await expect(dayPanel.locator('.day-panel__body')).toBeHidden()
 
     const holidaysBox = await holidaysToggle.boundingBox()
     const eventsBox = await eventsToggle.boundingBox()
-    expect(holidaysBox && eventsBox).toBeTruthy()
+    const dayPanelBox = await dayPanelToggle.boundingBox()
+    expect(holidaysBox && eventsBox && dayPanelBox).toBeTruthy()
     expect(Math.abs(holidaysBox!.height - eventsBox!.height)).toBeLessThan(1)
+    expect(Math.abs(holidaysBox!.height - dayPanelBox!.height)).toBeLessThan(1)
 
     // На телефоне нижнюю карточку перекрывает плавающий навбар, клик мышью
     // уходит в него. Открываем с клавиатуры — так проверяется и доступность.
@@ -201,25 +340,37 @@ test.describe('календарь в приложении', () => {
     await page.keyboard.press('Enter')
     await expect(toggle).toHaveAttribute('aria-expanded', 'true')
 
-    // Январь — месяц с каникулами: диапазон 2–6 стоит одной плашкой,
-    // а не шестью одинаковыми строками.
+    // В декабре показываются ближайшие январские праздники следующего года.
     const month = page.locator('.calendar__month')
     const nextMonth = page.getByRole('button', { name: 'Следующий месяц', exact: true })
     for (let step = 0; step < 12; step += 1) {
-      if ((await month.textContent())?.includes('Январь')) break
+      if ((await month.textContent())?.includes('Декабрь')) break
       await nextMonth.click()
     }
+    await expect(month).toHaveText(/Декабрь/)
+    const pills = holidaysCard.locator('.holiday-pill')
+    await expect(
+      holidaysCard.locator(
+        '.holiday-upcoming, .holiday-source, .holiday-country, .holiday-country__hint'
+      )
+    ).toHaveCount(0)
+    await expect(pills.first().locator('.holiday-pill__title')).toHaveText('Новый год')
+
+    await nextMonth.click()
     await expect(month).toHaveText(/Январь/)
 
-    const pills = holidaysCard.locator('.holiday-pill')
     await expect(pills).toHaveCount(4)
     await expect(pills.nth(0).locator('.holiday-pill__title')).toHaveText('Новый год')
     await expect(pills.nth(1).locator('.holiday-pill__title')).toHaveText('Новогодние каникулы')
     await expect(pills.nth(1).locator('.holiday-pill__day')).toHaveText('2–6')
     await expect(pills.nth(1).locator('.holiday-pill__meta')).toHaveText(/января, 5 дней/)
 
-    // Дата и день недели видны у одиночного праздника: 1 января 2027 — пятница.
-    await expect(pills.nth(0).locator('.holiday-pill__meta')).toHaveText('января, пт')
+    const displayedYear = (await month.textContent())?.match(/\d{4}/)?.[0] ?? ''
+    expect(displayedYear).not.toBe('')
+    const year = Number(displayedYear)
+    const weekdays = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб']
+    const weekday = weekdays[new Date(Date.UTC(year, 0, 1)).getUTCDay()] ?? ''
+    await expect(pills.nth(0).locator('.holiday-pill__meta')).toHaveText(`января, ${weekday}`)
 
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth
@@ -266,10 +417,19 @@ test.describe('календарь в приложении', () => {
     const habitsListId = await habits.getAttribute('aria-controls')
     expect(habitsListId).toBeTruthy()
     await expect(page.locator(`#${habitsListId}`)).toBeVisible()
+    const firstHabit = page.locator('.habit-row').first()
+    await expect(firstHabit).toBeVisible()
+    await expect(firstHabit.locator('.habit-row__icon')).toHaveCount(1)
+    const habitCard = await firstHabit.boundingBox()
+    expect(habitCard?.height).toBeGreaterThanOrEqual(56)
 
     await habits.click()
     await expect(habits).toHaveAttribute('aria-expanded', 'false')
     await expect(page.locator(`#${habitsListId}`)).toBeHidden()
+    const taskToggleBox = await tasks.boundingBox()
+    const habitToggleBox = await habits.boundingBox()
+    expect(taskToggleBox && habitToggleBox).toBeTruthy()
+    expect(Math.abs(taskToggleBox!.height - habitToggleBox!.height)).toBeLessThan(1)
 
     await habits.click()
     await expect(habits).toHaveAttribute('aria-expanded', 'true')

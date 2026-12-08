@@ -1,5 +1,6 @@
 import type { Edge } from '@vue-flow/core'
 import { useAuthStore } from '~/stores/auth.store'
+import { useCalendarEventsStore } from '~/stores/calendarEvents.store'
 import { persistentUIState } from '~/stores/ui.store'
 import {
   ACCESS_DATA_KEYS,
@@ -22,6 +23,7 @@ export interface BackupPayload {
 export type WorkspaceSnapshot = {
   user?: Record<string, unknown>
   tasks?: Record<string, unknown>
+  calendarEvents?: Record<string, unknown>
   branches?: Record<string, unknown>
   rewards?: Record<string, unknown>
   tags?: Record<string, unknown>
@@ -108,6 +110,7 @@ function isBackupPayload(value: unknown): value is BackupPayload {
 export function buildWorkspaceSnapshot(): WorkspaceSnapshot {
   if (!import.meta.client) return {}
 
+  migrateLegacyCalendarEvents()
   const branchesStore = useBranchesStore()
   branchesStore.flushActiveBoard()
   persistWorkspaceStores()
@@ -118,6 +121,9 @@ export function buildWorkspaceSnapshot(): WorkspaceSnapshot {
     user: { ...useUserStore().$state } as Record<string, unknown>,
     tasks: {
       ...tasksState,
+    } as Record<string, unknown>,
+    calendarEvents: {
+      ...useCalendarEventsStore().$state,
     } as Record<string, unknown>,
     branches: {
       ...branchesStore.$state,
@@ -130,6 +136,15 @@ export function buildWorkspaceSnapshot(): WorkspaceSnapshot {
   }
 }
 
+export function migrateLegacyCalendarEvents() {
+  if (!import.meta.client) return
+  const tasksStore = useTasksStore()
+  if (!tasksStore.calendarEvents.length) return
+
+  const calendarEventsStore = useCalendarEventsStore()
+  calendarEventsStore.mergeLegacyEvents(tasksStore.calendarEvents)
+  tasksStore.$patch({ calendarEvents: [] })
+}
 
 export function buildCloudWorkspaceSnapshot(): WorkspaceSnapshot {
   const workspace = buildWorkspaceSnapshot()
@@ -209,12 +224,20 @@ export function hydrateStoresFromWorkspace(
     const tasks = workspace.tasks
     useTasksStore().$patch({
       tasks: Array.isArray(tasks.tasks) ? tasks.tasks : [],
+      calendarEvents: [],
       deletedTasks: Array.isArray(tasks.deletedTasks) ? tasks.deletedTasks : [],
       completedTasksHistory: Array.isArray(tasks.completedTasksHistory)
         ? tasks.completedTasksHistory
         : [],
       completionLog: Array.isArray(tasks.completionLog) ? tasks.completionLog : [],
     })
+  }
+  if (workspace.calendarEvents) {
+    useCalendarEventsStore().replaceEvents(workspace.calendarEvents.events)
+  } else if (workspace.tasks && Array.isArray(workspace.tasks.calendarEvents)) {
+    useCalendarEventsStore().replaceEvents(workspace.tasks.calendarEvents)
+  } else if (workspace.tasks) {
+    useCalendarEventsStore().replaceEvents([])
   }
 
   if (workspace.branches) {
@@ -270,12 +293,23 @@ export function hydrateStoresFromBackupData(data: Record<string, unknown>) {
     const tasks = asRecord(data['carbon-tasks'])
     useTasksStore().$patch({
       tasks: Array.isArray(tasks?.tasks) ? tasks.tasks : [],
+      calendarEvents: [],
       deletedTasks: Array.isArray(tasks?.deletedTasks) ? tasks.deletedTasks : [],
       completedTasksHistory: Array.isArray(tasks?.completedTasksHistory)
         ? tasks.completedTasksHistory
         : [],
       completionLog: Array.isArray(tasks?.completionLog) ? tasks.completionLog : [],
     })
+    if (Array.isArray(tasks?.calendarEvents)) {
+      useCalendarEventsStore().replaceEvents(tasks.calendarEvents)
+    } else if (!Object.prototype.hasOwnProperty.call(data, 'carbon-calendar-events')) {
+      useCalendarEventsStore().replaceEvents([])
+    }
+  }
+
+  if (Object.prototype.hasOwnProperty.call(data, 'carbon-calendar-events')) {
+    const calendarEvents = asRecord(data['carbon-calendar-events'])
+    useCalendarEventsStore().replaceEvents(calendarEvents?.events)
   }
 
   if (Object.prototype.hasOwnProperty.call(data, 'carbon-branches')) {

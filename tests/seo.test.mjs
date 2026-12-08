@@ -14,8 +14,8 @@ const INDEXABLE_PAGES = {
     title: 'План развития',
     description: 'Путь COF Board: доски, привычки, календарь, аналитика, облако и совместная работа.',
   },
-  'pages/onboarding.vue': {
-    path: '/onboarding',
+  'pages/index.vue': {
+    path: '/',
     title: 'COF Board — цели и задачи на доске',
     description:
       'Опишите цель одной фразой — COF Board разложит её на этапы и задачи. Доска, привычки, календарь и аналитика. Демо без регистрации.',
@@ -39,9 +39,9 @@ const INDEXABLE_PAGES = {
 }
 
 const NOINDEX_PAGES = {
-  'pages/index.vue': {
-    path: '/',
-    title: 'Приложение',
+  'pages/app.vue': {
+    path: '/app',
+    title: 'Приложение COF Board',
     description: 'Личное пространство COF Board.',
   },
   'pages/profile.vue': {
@@ -79,7 +79,7 @@ test('приложение отдаёт X-Robots-Tag, а публичные ст
   )
 
   // Запрет стоит на маршрутах приложения и служебных экранах.
-  for (const route of ['/', '/promo-motion', '/profile', '/auth', '/register', '/admin', '/errordocs/**']) {
+  for (const route of ['/app', '/promo-motion', '/profile', '/auth', '/register', '/admin', '/errordocs/**']) {
     assert.match(
       config,
       new RegExp(`'${route.replace(/\//g, '\\/').replace(/\*\*/g, '\\*\\*')}': \\{ headers: appShellHeaders \\}`),
@@ -89,7 +89,7 @@ test('приложение отдаёт X-Robots-Tag, а публичные ст
 
   // Публичные (индексируемые) маршруты заголовка не получают.
   const appShellBlock = config.slice(config.indexOf('appShellHeaders ='))
-  for (const route of ['/onboarding', '/roadmap', '/support', '/privacy', '/terms']) {
+  for (const route of ['/', '/roadmap', '/support', '/privacy', '/terms']) {
     assert.equal(
       appShellBlock.includes(`'${route}': { headers: appShellHeaders }`),
       false,
@@ -120,7 +120,7 @@ test('robots.txt closes service routes but keeps every indexable page open', asy
 
   for (const page of Object.values(INDEXABLE_PAGES)) {
     assert.equal(
-      robots.includes(`Disallow: ${page.path}`),
+      new RegExp(`^Disallow:\\s*${escapeRegExp(page.path)}\\s*$`, 'm').test(robots),
       false,
       `${page.path} must stay crawlable`
     )
@@ -147,7 +147,7 @@ test('sitemap lists only HTTPS indexable marketing and trust URLs', async () => 
     assert.equal(Number.isNaN(Date.parse(stamp)), false, `${stamp} is not a date`)
   }
 
-  for (const banned of [`${SITE}/`, `${SITE}/auth`, `${SITE}/register`, `${SITE}/profile`]) {
+  for (const banned of [`${SITE}/app`, `${SITE}/auth`, `${SITE}/register`, `${SITE}/profile`]) {
     assert.equal(locs.includes(banned), false, `${banned} must stay out of sitemap`)
   }
 })
@@ -163,7 +163,7 @@ test('favicon, apple-ready icons, and PWA manifest assets exist and are wired', 
   const manifest = JSON.parse(await read('public/site.webmanifest'))
   assert.equal(manifest.name, 'COF Board')
   assert.equal(manifest.short_name, 'COF')
-  assert.equal(manifest.start_url, '/')
+  assert.equal(manifest.start_url, '/app')
   assert.equal(manifest.display, 'standalone')
   assert.equal(manifest.theme_color, '#121212')
   assert.equal(manifest.background_color, '#121212')
@@ -232,7 +232,7 @@ test('у публичных страниц есть canonical, у приложе
 
   assert.match(
     app,
-    /PUBLIC_ROUTES = new Set\(\['\/onboarding', '\/roadmap', '\/support', '\/privacy', '\/terms'\]\)/,
+    /PUBLIC_ROUTES = new Set\(\['\/', '\/roadmap', '\/support', '\/privacy', '\/terms'\]\)/,
     'canonical выдаётся только публичным маршрутам'
   )
   assert.match(app, /rel: 'canonical'/, 'canonical присутствует в разметке')
@@ -244,7 +244,7 @@ test('у публичных страниц есть canonical, у приложе
   const listed = listMatch[1].split(',').map((item) => item.trim().replace(/^'|'$/g, ''))
   assert.deepEqual(
     listed.sort(),
-    ['/onboarding', '/privacy', '/roadmap', '/support', '/terms'].sort(),
+    ['/', '/privacy', '/roadmap', '/support', '/terms'].sort(),
     'canonical должны получать ровно пять публичных маршрутов'
   )
 })
@@ -254,17 +254,19 @@ test('the five public routes are SSR-rendered and prerendered, the app stays SPA
   assert.match(config, /^\s*ssr:\s*true,\s*$/m)
   assert.match(config, /'\/\*\*':\s*\{\s*ssr:\s*false,/)
 
-  for (const route of ['/onboarding', '/roadmap', '/support', '/privacy', '/terms']) {
-    assert.match(
-      config,
-      new RegExp(`'${escapeRegExp(route)}':\\s*\\{\\s*ssr:\\s*true,\\s*prerender:\\s*true\\s*\\}`),
-      `${route} must be ssr + prerender`
-    )
+  for (const route of ['/', '/roadmap', '/support', '/privacy', '/terms']) {
+    const start = config.indexOf(`'${route}':`)
+    const nextRule = config.indexOf("\n    '/", start + route.length + 4)
+    const rule = config.slice(start, nextRule === -1 ? undefined : nextRule)
+    assert.match(rule, /ssr:\s*true/, `${route} must be SSR`)
+    assert.match(rule, /prerender:\s*true/, `${route} must be prerendered`)
   }
 
   for (const route of ['/profile', '/auth', '/register']) {
     assert.equal(config.includes(`'${route}': { ssr: true`), false, `${route} must stay SPA`)
   }
+
+  assert.match(config, /'\/onboarding': \{ redirect: \{ to: '\/', statusCode: 301 \} \}/)
 })
 
 test('og:image exists on disk and is a 1200x630 JPEG', async () => {
@@ -302,10 +304,23 @@ test('indexable public pages declare title, description, and index,follow', asyn
     )
     assert.match(source, new RegExp(escapeRegExp(meta.description)), `${file} description`)
     assert.match(source, /robots:\s*'index, follow'/, `${file} robots`)
+    assert.match(source, /ogTitle:\s*'[^']+'/s, `${file} og:title`)
+    assert.match(source, /ogDescription:\s*['"`][^'"]+/s, `${file} og:description`)
     assert.match(
       source,
       new RegExp(`ogUrl:\\s*'${escapeRegExp(`${SITE}${meta.path}`)}'`),
       `${file} ogUrl`
+    )
+  }
+})
+
+test('public internal links do not use rel=nofollow', async () => {
+  for (const file of Object.keys(INDEXABLE_PAGES)) {
+    const source = await read(file)
+    assert.doesNotMatch(
+      source,
+      /<(?:NuxtLink|a)\b[^>]*\brel=["'][^"']*\bnofollow\b/i,
+      `${file} must pass internal link signals`
     )
   }
 })
@@ -325,13 +340,13 @@ test('app, auth, and profile pages stay noindex with title and description', asy
 })
 
 test('onboarding ships Open Graph tags and SoftwareApplication JSON-LD', async () => {
-  const onboarding = await read('pages/onboarding.vue')
+  const onboarding = await read('pages/index.vue')
   assert.match(onboarding, /ogTitle:\s*'COF Board — от цели до плана'/)
   assert.match(onboarding, /ogDescription:\s*'[^']*Собирайте цель, этапы и задачи на доске/)
   assert.doesNotMatch(onboarding, /желани/, 'SEO-копия не возвращается к «желанию»')
   assert.match(onboarding, /ogType:\s*'website'/)
   assert.match(onboarding, /twitterCard:\s*'summary_large_image'/)
-  assert.match(onboarding, /ogUrl:\s*'https:\/\/cof-board\.com\/onboarding'/)
+  assert.match(onboarding, /ogUrl:\s*'https:\/\/cof-board\.com\/'/)
   assert.match(onboarding, /type:\s*'application\/ld\+json'/)
   assert.match(onboarding, /SoftwareApplication/)
   assert.match(onboarding, /ProductivityApplication/)
@@ -366,9 +381,9 @@ test('every top-level page declares useSeoMeta and errordocs stay noindex', asyn
     pageFiles.sort(),
     [
       'pages/admin.vue',
+      'pages/app.vue',
       'pages/auth.vue',
       'pages/index.vue',
-      'pages/onboarding.vue',
       'pages/privacy.vue',
       'pages/profile.vue',
       'pages/promo-motion.vue',
@@ -413,7 +428,7 @@ test('sitemap paths are a subset of indexable page routes', async () => {
 
 test('middleware public allowlist covers SEO trust and auth entry routes', async () => {
   const middleware = await read('middleware/entry.global.ts')
-  for (const route of ['/onboarding', '/privacy', '/terms', '/support', '/auth', '/register']) {
+  for (const route of ['/', '/privacy', '/terms', '/support', '/auth', '/register']) {
     assert.match(middleware, new RegExp(escapeRegExp(route)))
   }
 })

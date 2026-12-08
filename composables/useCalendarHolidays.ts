@@ -4,11 +4,15 @@ import { resolveHolidayCountry, type CalendarHoliday } from '~/utils/calendarHol
 
 const COUNTRY_STORAGE_KEY = 'cof-calendar-holiday-country'
 
-export function useCalendarHolidays(year: Readonly<Ref<number>>) {
+export function useCalendarHolidays(
+  year: Readonly<Ref<number>>,
+  includeNextYear: Readonly<Ref<boolean>>,
+) {
   const country = ref('RU')
   const locale = ref('ru-RU')
   const countries = ref<string[]>([])
   const holidays = ref<CalendarHoliday[]>([])
+  const nextYearHolidays = ref<CalendarHoliday[]>([])
   const loading = ref(true)
   const error = ref(false)
   const initialized = ref(false)
@@ -25,6 +29,16 @@ export function useCalendarHolidays(year: Readonly<Ref<number>>) {
       throw new Error('Invalid calendar holiday response')
     }
     return response
+  }
+
+  async function requestHolidayYears(requestedYear: number, requestedCountry: string) {
+    const previewYear =
+      includeNextYear.value && requestedYear < 9999 ? requestedYear + 1 : null
+    const [current, next] = await Promise.all([
+      requestHolidays(requestedYear, requestedCountry),
+      previewYear ? requestHolidays(previewYear, requestedCountry) : Promise.resolve(null),
+    ])
+    return { current, next }
   }
 
   function readSavedCountry(): string | null {
@@ -48,6 +62,7 @@ export function useCalendarHolidays(year: Readonly<Ref<number>>) {
     loading.value = true
     error.value = false
     holidays.value = []
+    nextYearHolidays.value = []
     try {
       const countryData = await requestHolidays(year.value)
       if (currentRequest !== requestId) return
@@ -55,10 +70,11 @@ export function useCalendarHolidays(year: Readonly<Ref<number>>) {
       country.value = resolveHolidayCountry(readSavedCountry(), countries.value, navigator.languages)
       saveCountry(country.value)
       locale.value = navigator.language || locale.value
-      const holidayData = await requestHolidays(year.value, country.value)
+      const holidayData = await requestHolidayYears(year.value, country.value)
       if (currentRequest !== requestId) return
-      holidays.value = holidayData.holidays
-      countries.value = holidayData.countries
+      holidays.value = holidayData.current.holidays
+      nextYearHolidays.value = holidayData.next?.holidays ?? []
+      countries.value = holidayData.current.countries
     } catch {
       if (currentRequest === requestId) error.value = true
     } finally {
@@ -74,11 +90,13 @@ export function useCalendarHolidays(year: Readonly<Ref<number>>) {
     loading.value = true
     error.value = false
     holidays.value = []
+    nextYearHolidays.value = []
     try {
-      const data = await requestHolidays(requestedYear, country.value)
+      const data = await requestHolidayYears(requestedYear, country.value)
       if (currentRequest !== requestId) return
-      holidays.value = data.holidays
-      countries.value = data.countries
+      holidays.value = data.current.holidays
+      nextYearHolidays.value = data.next?.holidays ?? []
+      countries.value = data.current.countries
     } catch {
       if (currentRequest === requestId) error.value = true
     } finally {
@@ -103,11 +121,21 @@ export function useCalendarHolidays(year: Readonly<Ref<number>>) {
     void initialize()
   })
 
-  watch(year, (nextYear) => {
+  watch([year, includeNextYear], ([nextYear]) => {
     if (!initialized.value) return
     if (countries.value.length) void loadYear(nextYear)
     else void initialize()
   })
 
-  return { country, locale, countries, holidays, loading, error, selectCountry, retry }
+  return {
+    country,
+    locale,
+    countries,
+    holidays,
+    nextYearHolidays,
+    loading,
+    error,
+    selectCountry,
+    retry,
+  }
 }

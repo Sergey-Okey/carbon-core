@@ -3,7 +3,7 @@ import test from 'node:test'
 import { createJiti } from 'jiti'
 
 const jiti = createJiti(import.meta.url)
-const { parseBingHtml, unwrapBingLink, buildSearchBlock, extractPage, isPrivateAddress, readPage, parseDdgHtml, unwrapDdgLink } =
+const { parseBingHtml, unwrapBingLink, buildSearchBlock, extractPage, isAiSearchPrivateAddress, readPage, parseDdgHtml, unwrapDdgLink } =
   await jiti.import('../server/utils/aiSearch.ts')
 
 const BING_HTML = `
@@ -68,11 +68,33 @@ test('page text is extracted without scripts and styles', () => {
 })
 
 test('private and service addresses are rejected', () => {
-  for (const ip of ['127.0.0.1', '10.1.2.3', '192.168.0.5', '169.254.169.254', '172.16.0.1', '::1', 'fc00::1']) {
-    assert.equal(isPrivateAddress(ip), true, ip)
+  for (const ip of [
+    '127.0.0.1',
+    '10.1.2.3',
+    '192.168.0.5',
+    '169.254.169.254',
+    '172.16.0.1',
+    '::1',
+    'fc00::1',
+    'fe80::1',
+    'ff02::1',
+    '2001:db8::1',
+    '2002:7f00:1::1',
+    '::ffff:127.0.0.1',
+    '::ffff:7f00:1',
+    '::ffff:a9fe:a9fe',
+  ]) {
+    assert.equal(isAiSearchPrivateAddress(ip), true, ip)
   }
-  for (const ip of ['8.8.8.8', '1.1.1.1', '93.184.216.34', '2a00:1450:4010::c78']) {
-    assert.equal(isPrivateAddress(ip), false, ip)
+  for (const ip of [
+    '8.8.8.8',
+    '1.1.1.1',
+    '93.184.216.34',
+    '2a00:1450:4010::c78',
+    '::ffff:8.8.8.8',
+    '::ffff:808:808',
+  ]) {
+    assert.equal(isAiSearchPrivateAddress(ip), false, ip)
   }
 })
 

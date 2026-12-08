@@ -34,17 +34,23 @@ describe('calendar holiday API query', () => {
 describe('public holiday response', () => {
   it('filters non-public holidays and maps dates to calendar entries', () => {
     expect(toCalendarHolidays([
-      { date: '2026-01-01 00:00:00', name: 'Public', type: 'public' },
+      {
+        date: '2026-01-02 00:00:00',
+        start: new Date('2026-01-01T21:00:00.000Z'),
+        end: new Date('2026-01-06T21:00:00.000Z'),
+        name: 'Public',
+        type: 'public',
+      },
       { date: '2026-01-02 00:00:00', name: 'Bank', type: 'bank' },
       { date: 'not-a-date', name: 'Invalid', type: 'public' },
-    ])).toEqual([{ month: 0, day: 1, title: 'Public' }])
+    ])).toEqual(
+      [2, 3, 4, 5, 6].map((day) => ({ month: 0, day, title: 'Public' }))
+    )
   })
 
   it('returns the established Russian holidays from the bundled calendar data', () => {
-    expect(getPublicCalendarHolidays('RU', 2026)).toContainEqual({
-      month: 0,
-      day: 1,
-      title: 'Новый год',
-    })
+    const holidays = getPublicCalendarHolidays('RU', 2027)
+    expect(holidays).toContainEqual({ month: 0, day: 1, title: 'Новый год' })
+    expect(holidays).toContainEqual({ month: 0, day: 6, title: 'Новогодние каникулы' })
   })
 })

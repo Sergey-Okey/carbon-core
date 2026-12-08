@@ -1,4 +1,5 @@
 import { readAccessMode } from '~/utils/accessStorage'
+import { LEGACY_APP_QUERY_KEYS } from '~/utils/appRoute'
 
 function safeParse<T>(raw: string | null, fallback: T): T {
   if (!raw) return fallback
@@ -12,6 +13,13 @@ function safeParse<T>(raw: string | null, fallback: T): T {
 
 export default defineNuxtRouteMiddleware(async (to) => {
   if (!import.meta.client) return
+
+  if (
+    to.path === '/' &&
+    LEGACY_APP_QUERY_KEYS.some((key) => to.query[key] !== undefined)
+  ) {
+    return navigateTo({ path: '/app', query: to.query, hash: to.hash }, { replace: true })
+  }
 
   const authStore = useAuthStore()
   const accessMode = readAccessMode()
@@ -30,6 +38,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
   const hasUsers = users.length > 0
   const isDemo = accessMode === 'demo'
   const isPublicRoute = [
+    '/',
     '/auth',
     '/register',
     '/onboarding',
@@ -38,11 +47,11 @@ export default defineNuxtRouteMiddleware(async (to) => {
     '/support',
     '/roadmap',
     '/admin',
+    '/errordocs/404',
+    '/errordocs/500',
   ].includes(to.path)
 
-  // Ссылка из письма о восстановлении пароля важнее любых редиректов: форма сброса
-  // должна открыться и в залогиненном браузере (там /auth уводится на /), и на
-  // свежем устройстве (там /auth уводится на /onboarding). Иначе ссылка мертвая.
+  // Ссылка из письма о восстановлении пароля важнее любых редиректов.
   const hasResetToken =
     to.path === '/auth' &&
     typeof to.query.resetToken === 'string' &&
@@ -50,13 +59,13 @@ export default defineNuxtRouteMiddleware(async (to) => {
   if (hasResetToken) return
 
   if ((to.path === '/auth' || to.path === '/register') && isAuthenticated) {
-    return navigateTo('/', { replace: true })
+    return navigateTo('/app', { replace: true })
   }
 
   if (isAuthenticated) return
 
   if (!hasSeenOnboarding && !hasUsers && !isPublicRoute) {
-    return navigateTo('/onboarding', { replace: true })
+    return navigateTo('/', { replace: true })
   }
 
   if (!isAuthenticated && !isDemo && !isPublicRoute) {

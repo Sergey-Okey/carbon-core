@@ -1,4 +1,5 @@
 import { useBranchesStore } from '~/stores/branches.store'
+import { useCalendarEventsStore } from '~/stores/calendarEvents.store'
 import { useNotificationsStore } from '~/stores/notifications.store'
 import { useRewardsStore } from '~/stores/rewards.store'
 import { useSettingsStore } from '~/stores/settings.store'
@@ -15,6 +16,7 @@ type PersistableStore = {
 function persistableStores(): PersistableStore[] {
   return [
     useTasksStore(),
+    useCalendarEventsStore(),
     useBranchesStore(),
     useRewardsStore(),
     useTagsStore(),
@@ -33,10 +35,12 @@ export function emptyWorkspaceStores(
 
   useTasksStore().$patch({
     tasks: [],
+    calendarEvents: [],
     deletedTasks: [],
     completedTasksHistory: [],
     completionLog: [],
   })
+  useCalendarEventsStore().$patch({ events: [] })
   useRewardsStore().$patch({ rewards: [] })
   useTagsStore().$patch({ tags: [] })
 

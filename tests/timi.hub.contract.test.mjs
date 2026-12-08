@@ -14,8 +14,8 @@ const hubFiles = [
   'components/ai/TimiMessage.vue',
 ]
 
-test('timi hub is wired into pages/index.vue mobile branch only', async () => {
-  const index = await read('pages/index.vue')
+test('timi hub is wired into pages/app.vue mobile branch only', async () => {
+  const index = await read('pages/app.vue')
 
   assert.match(index, /<LazyTimiHub v-if="isMobileViewport" @ready="markMobilePageReady" \/>/)
   assert.match(index, /<LazyBranchFlow v-else \/>/)
@@ -26,18 +26,18 @@ test('timi hub is wired into pages/index.vue mobile branch only', async () => {
 
   const pages = (await readdir(join(root, 'pages'))).filter((name) => name.endsWith('.vue'))
   for (const page of pages) {
-    if (page === 'index.vue') continue
+    if (page === 'app.vue') continue
     const source = await read(`pages/${page}`)
     assert.doesNotMatch(source, /TimiHub/, `TimiHub замечен в pages/${page}`)
   }
 })
 
-test('cold mobile root waits for restoration and a mounted page before revealing navigation', async () => {
+test('cold mobile app waits for restoration and a mounted page before revealing navigation', async () => {
   const app = await read('app.vue')
   const launch = await read('components/base/AppLaunchScreen.vue')
-  const index = await read('pages/index.vue')
+  const index = await read('pages/app.vue')
   const hub = await read(hubFiles[0])
-  assert.match(app, /initialMobileRoot && route\.path === '\/'/)
+  assert.match(app, /initialMobileAppRoute && route\.path === '\/app'/)
   assert.match(app, /window\.location\.pathname \+ window\.location\.search \+ window\.location\.hash/)
   assert.match(app, /v-if="!fatalError && \(!mobileStartupRequired \|\| workspaceReady\)"/)
   assert.match(app, /workspaceReady\.value && mobilePageReady\.value/)

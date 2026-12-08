@@ -139,13 +139,13 @@ test('no product events survive: no ANALYTICS_EVENTS, no track, no reachGoal cal
   const composable = await read('composables/useAnalytics.ts')
   const loader = await read('utils/yandexMetrika.ts')
   const plugin = await read('plugins/metrika.client.ts')
-  const onboarding = await read('pages/onboarding.vue')
+  const onboarding = await read('pages/index.vue')
 
   for (const [name, source] of [
     ['composables/useAnalytics.ts', composable],
     ['utils/yandexMetrika.ts', loader],
     ['plugins/metrika.client.ts', plugin],
-    ['pages/onboarding.vue', onboarding],
+    ['pages/index.vue', onboarding],
   ]) {
     assert.doesNotMatch(source, /ANALYTICS_EVENTS/, name)
     assert.doesNotMatch(source, /reachGoal/, name)
@@ -223,7 +223,7 @@ test('forbidden historical fragments stayed out', async () => {
 test('Metrika is client-side only: nothing counter-related in SSR/prerender HTML', async () => {
   const config = await read('nuxt.config.ts')
 
-  assert.match(config, /'\/onboarding': \{ ssr: true, prerender: true \}/)
+  assert.match(config, /'\/': \{\s*ssr: true,\s*prerender: true,/)
   const pluginName = 'plugins/metrika.client.ts'
   await read(pluginName)
 })

@@ -54,25 +54,36 @@ const emit = defineEmits<{
   pointer-events: none;
 }
 
-/* Один акцент: светлая кромка → центр → мягкий хвост, всё замесы --color-accent */
 .header-agent-stop--edge {
-  stop-color: color-mix(in srgb, var(--color-accent) 70%, white);
+  stop-color: var(--color-agent-gradient-edge);
 }
 
 .header-agent-stop--core {
-  stop-color: var(--color-accent);
+  stop-color: var(--color-agent-gradient-core);
 }
 
 .header-agent-stop--tail {
-  stop-color: color-mix(in srgb, var(--color-accent) 70%, transparent);
+  stop-color: var(--color-agent-gradient-tail);
 }
 
 .header-agent-trigger {
   position: relative;
+  color: var(--color-agent-gradient-core);
+
+  &:focus-visible {
+    outline-color: var(--color-agent-gradient-core);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    &:hover:not(:disabled):not([data-disabled]) {
+      background: color-mix(in srgb, var(--color-agent-gradient-core) 8%, transparent);
+      color: var(--color-agent-gradient-core);
+    }
+  }
 }
 
 .header-agent-trigger :deep(svg) {
-  color: var(--color-accent);
+  color: var(--color-agent-gradient-core);
   stroke: url(#header-agent-gradient);
 }
 </style>

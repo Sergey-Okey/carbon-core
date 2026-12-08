@@ -147,6 +147,7 @@ import {
   type NodeMouseEvent,
   type EdgeMouseEvent,
 } from '@vue-flow/core'
+import { markRaw } from 'vue'
 import {
   GitBranch,
   Link2,
@@ -196,10 +197,10 @@ const canUndo = computed(() => historyIndex.value > 0)
 const canRedo = computed(() => historyIndex.value < history.value.length - 1)
 
 const nodeTypes = {
-  'branch-node': BranchNode as any,
-  'milestone-node': MilestoneNode as any,
+  'branch-node': markRaw(BranchNode) as any,
+  'milestone-node': markRaw(MilestoneNode) as any,
 } as any
-const edgeTypes = { 'board-bezier': BoardBezierEdge }
+const edgeTypes = { 'board-bezier': markRaw(BoardBezierEdge) }
 type FlowNode = Node<BranchNodeData> & { selected?: boolean }
 const nodes = shallowRef<FlowNode[]>([])
 const edges = shallowRef<Edge[]>([])

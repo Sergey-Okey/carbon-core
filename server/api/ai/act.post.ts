@@ -18,7 +18,7 @@ import {
   TIMI_SYSTEM_PROMPT,
   buildMemoryBlock,
   buildWorkspaceBlock,
-  type WorkspaceSnapshot,
+  type AiPromptWorkspaceSnapshot,
 } from '../../utils/aiPrompt'
 
 
@@ -66,13 +66,16 @@ function parseLocalMemory(value: unknown): string[] {
   return out
 }
 
-function parseSnapshot(value: unknown): { snapshot: WorkspaceSnapshot | null; size: number } {
+function parseSnapshot(value: unknown): {
+  snapshot: AiPromptWorkspaceSnapshot | null
+  size: number
+} {
   if (!value || typeof value !== 'object') return { snapshot: null, size: 0 }
   const raw = JSON.stringify(value)
   if (raw.length > MAX_SNAPSHOT_CHARS) {
     throw createError({ statusCode: 413, statusMessage: 'Рабочее пространство слишком большое.' })
   }
-  return { snapshot: value as WorkspaceSnapshot, size: raw.length }
+  return { snapshot: value as AiPromptWorkspaceSnapshot, size: raw.length }
 }
 
 function chatIdOf(value: unknown): string {

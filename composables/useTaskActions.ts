@@ -3,11 +3,7 @@ import { useBranchesStore } from '~/stores/branches.store'
 import { useNotification } from '~/composables/useNotification'
 import { useGuidedTourStore } from '~/stores/guidedTour.store'
 import { useFeedback } from '~/composables/useFeedback'
-import type { Task, TaskType } from '~/types/task.types'
-
-type TaskFormData = Partial<Task> & {
-  createBranch?: boolean
-}
+import type { Task, TaskFormData, TaskType } from '~/types/task.types'
 
 type SaveTaskOptions = {
   editingTask?: Task
@@ -23,20 +19,18 @@ export function useTaskActions() {
   const { trigger } = useFeedback()
 
   function saveTask(taskData: TaskFormData, options: SaveTaskOptions = {}): boolean {
-    const { createBranch, ...cleanTaskData } = taskData
-
     if (options.editingTask) {
-      tasksStore.updateTask(options.editingTask.id, cleanTaskData)
+      tasksStore.updateTask(options.editingTask.id, taskData)
       success('Задача обновлена')
       return true
     }
 
     const result = tasksStore.addTask(
       {
-        ...cleanTaskData,
-        type: (cleanTaskData.type as TaskType) || options.fallbackType || 'TASK_DAY',
-        tagIds: cleanTaskData.tagIds || [],
-        tags: cleanTaskData.tags || [],
+        ...taskData,
+        type: (taskData.type as TaskType) || options.fallbackType || 'TASK_DAY',
+        tagIds: taskData.tagIds || [],
+        tags: taskData.tags || [],
       } as Omit<Task, 'id' | 'createdAt' | 'done'>,
       { skipLimit: options.skipLimit }
     )
@@ -44,14 +38,6 @@ export function useTaskActions() {
     if (!result) {
       warning('Лимит задач на этот период исчерпан')
       return false
-    }
-
-    if (createBranch && result.type !== 'HABIT') {
-      branchesStore.addBranch(result.title, 'help-circle', result.description || '', [result.id])
-      const sharedBoard = branchesStore.getActiveBoard()
-      if (sharedBoard?.shared) useSharedBoardSync().flushPush(sharedBoard.id)
-      success(`Ветка «${result.title}» создана в доске`)
-      return true
     }
 
     branchesStore.linkTaskToActiveBoard(result.id)

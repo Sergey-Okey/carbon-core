@@ -172,7 +172,7 @@ test('navbar waits for launch gate', async () => {
   const nav = await read('components/base/TheNavbar.vue')
   const launch = await read('components/base/AppLaunchScreen.vue')
   const gate = await read('composables/useLaunchGate.ts')
-  const index = await read('pages/index.vue')
+  const index = await read('pages/app.vue')
 
   assert.match(gate, /cof:launch-complete/)
   assert.match(launch, /dataset\.launchComplete/)
@@ -205,7 +205,7 @@ test('teleported dropdowns stay under dialogs unless opened inside one', async (
 })
 
 test('dashboard omits the stats strip and keeps its scroll gutter stable', async () => {
-  const index = await read('pages/index.vue')
+  const index = await read('pages/app.vue')
   const layout = await read('layouts/default.vue')
 
   assert.doesNotMatch(index, /StatsOverview|dashboard-section stats/)
@@ -254,7 +254,7 @@ test('settings accent colors split into system and custom without a wrapping she
 
 
 test('пinned-сцены онбординга не рендерят текст ниже 8 px', async () => {
-  const onboarding = await read('pages/onboarding.vue')
+  const onboarding = await read('pages/index.vue')
 
   assert.match(onboarding, /const FIT_FLOOR = 0\.8/, 'пол коэффициента сжатия — 0.8')
   assert.match(
@@ -296,7 +296,7 @@ test('пinned-сцены онбординга не рендерят текст �
 })
 
 test('пин оставляет резерв под баннер: пересечение с [data-flow-note] и шевронами строго 0', async () => {
-  const onboarding = await read('pages/onboarding.vue')
+  const onboarding = await read('pages/index.vue')
 
   assert.match(onboarding, /function consentReserve\(\): number \{[\s\S]*?\.consent__panel[\s\S]*?getBoundingClientRect\(\)/)
   assert.match(onboarding, /section\.style\.setProperty\('--scene-bottom-reserve'/)
@@ -318,7 +318,7 @@ test('пин оставляет резерв под баннер: пересеч
 })
 
 test('fallback-сцены онбординга играют time-based хореографию, а не статик-фейд', async () => {
-  const onboarding = await read('pages/onboarding.vue')
+  const onboarding = await read('pages/index.vue')
 
   assert.doesNotMatch(onboarding, /revealOnce/, 'статик-фейд revealOnce вернулся')
 

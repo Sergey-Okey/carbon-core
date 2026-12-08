@@ -16,7 +16,7 @@
 const route = useRoute()
 const uiStore = useUIStore()
 const isBoardLayout = computed(
-  () => route.path === '/' && uiStore.activeNav === 'board'
+  () => route.path === '/app' && uiStore.activeNav === 'board'
 )
 
 const layoutRoot = ref<HTMLElement | null>(null)

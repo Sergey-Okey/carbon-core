@@ -44,7 +44,7 @@ child.on('exit', (code) => {
       'node_modules/nuxt/bin/nuxt.mjs',
       'dev',
       '--host',
-      '0.0.0.0',
+      '127.0.0.1',
       '--port',
       port,
     ],

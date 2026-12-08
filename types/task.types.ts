@@ -7,7 +7,6 @@ export type TaskType =
   | 'TASK_MONTH'
   | 'TASK_YEAR'
   | 'PURCHASE'
-export type { BranchId }
 
 export interface TaskTag {
   id: string
@@ -39,6 +38,4 @@ export interface Task {
   sharedBoardIds?: string[]
 }
 
-export type TaskFormData = Partial<Task> & {
-  createBranch?: boolean
-}
+export type TaskFormData = Partial<Task>

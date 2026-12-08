@@ -72,7 +72,7 @@ export const useUIStore = defineStore(
     function resolveInitialNavigation(initialPath: string, currentPath: string, isMobile: boolean) {
       if (initialNavigationResolved) return
       initialNavigationResolved = true
-      if (!isMobile || initialPath !== '/' || currentPath !== '/') return
+      if (!isMobile || initialPath !== '/app' || currentPath !== '/app') return
       if (navigationRequested || pendingNavTarget.value) return
       activeNav.value = 'board'
       mobileMenuHidden.value = false

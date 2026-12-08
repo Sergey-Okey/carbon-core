@@ -160,6 +160,21 @@ test('settings backup restore remains bound to the requesting account', async ()
   assert.match(restore, /hasIncomingWorkspace && requestedUserId !== session\.id/)
 })
 
+test('restoring backups without calendar events clears the previous event store', async () => {
+  const backup = await read('utils/backup.ts')
+  const workspaceRestore = block(backup, 'export function hydrateStoresFromWorkspace(')
+  const legacyRestore = block(backup, 'export function hydrateStoresFromBackupData(')
+
+  assert.match(
+    workspaceRestore,
+    /else if \(workspace\.tasks\) \{\s*useCalendarEventsStore\(\)\.replaceEvents\(\[\]\)/,
+  )
+  assert.match(
+    legacyRestore,
+    /else if \(!Object\.prototype\.hasOwnProperty\.call\(data, 'carbon-calendar-events'\)\) \{\s*useCalendarEventsStore\(\)\.replaceEvents\(\[\]\)/,
+  )
+})
+
 test('API sync отдаёт актуальное состояние вместо 503 при блокировке', async () => {
   const syncPost = await read('server/api/sync.post.ts')
 

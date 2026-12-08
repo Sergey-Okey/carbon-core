@@ -1,5 +1,6 @@
 import { computed, ref } from 'vue'
 import { useTasksStore } from '~/stores/tasks.store'
+import { useCalendarEventsStore } from '~/stores/calendarEvents.store'
 import { useTagsStore } from '~/stores/tags.store'
 import { useDayKey } from '~/composables/useDayKey'
 import type { Task, TaskTag } from '~/types/task.types'
@@ -42,6 +43,7 @@ function compareTasks(a: Task, b: Task): number {
 
 export function useCalendarData() {
   const tasksStore = useTasksStore()
+  const calendarEventsStore = useCalendarEventsStore()
   const tagsStore = useTagsStore()
   const todayKey = useDayKey()
 
@@ -84,15 +86,6 @@ export function useCalendarData() {
 
   const monthMatrix = computed(() =>
     buildMonthMatrix(viewYear.value, viewMonth.value, 1, todayKey.value)
-  )
-
-  const yearMatrix = computed<YearMonthSummary[]>(() =>
-    buildYearMatrix(
-      viewYear.value,
-      tasksStore.tasks,
-      tasksStore.completionLog,
-      todayKey.value
-    )
   )
 
   const tasksByDay = computed(() => {
@@ -241,32 +234,53 @@ export function useCalendarData() {
     return embedded || taskFallbackTone(task.id)
   }
 
+  function dayActivityTones(dayKey: string): string[] {
+    const tones: string[] = []
+    const dayTasks = tasksByDay.value.get(dayKey) ?? []
+    const hasCalendarEvent = calendarEventsStore.events.some(
+      (event) => event.dateKey === dayKey
+    )
+
+    for (const task of dayTasks) {
+      if (task.done) tones.push(taskTone(task))
+    }
+
+    const doneHabits = habitLogByDay.value.get(dayKey)
+    if (doneHabits) {
+      for (const habit of habitTasks.value) {
+        if (doneHabits.has(habit.id)) tones.push(taskTone(habit))
+      }
+    }
+
+    for (const task of dayTasks) {
+      if (!task.done) tones.push(taskTone(task))
+    }
+
+    if (hasCalendarEvent) return [...tones.slice(0, 4), 'var(--color-accent)']
+    return tones.slice(0, 5)
+  }
+
+  const yearMatrix = computed<YearMonthSummary[]>(() =>
+    buildYearMatrix(
+      viewYear.value,
+      tasksStore.tasks,
+      tasksStore.completionLog,
+      todayKey.value
+    ).map((month) => ({
+      ...month,
+      days: month.days.map((day) => ({
+        ...day,
+        activityColor: dayActivityTones(day.key)[0],
+      })),
+    }))
+  )
+
   // По порядку: сначала выполненные (задачи и привычки), затем запланированные.
   // Ограничение в 5 точек — визуальный предел ячейки, остальное видно в панели дня.
   const dotsByDay = computed(() => {
     const map = new Map<string, string[]>()
     for (const day of monthMatrix.value.flat()) {
-      const tones: string[] = []
-
-      const dayTasks = tasksByDay.value.get(day.key) ?? []
-      for (const task of dayTasks) {
-        if (!task.done) continue
-        tones.push(taskTone(task))
-      }
-
-      const doneHabits = habitLogByDay.value.get(day.key)
-      if (doneHabits) {
-        for (const habit of habitTasks.value) {
-          if (doneHabits.has(habit.id)) tones.push(taskTone(habit))
-        }
-      }
-
-      for (const task of dayTasks) {
-        if (task.done) continue
-        tones.push(taskTone(task))
-      }
-
-      map.set(day.key, tones.slice(0, 5))
+      map.set(day.key, dayActivityTones(day.key))
     }
     return map
   })

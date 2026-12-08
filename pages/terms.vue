@@ -59,6 +59,15 @@
         сервису достается только технически необходимое право обрабатывать его
         для работы выбранных функций.
       </p>
+      <h2>Сторонние данные</h2>
+      <p>
+        Данные о праздниках в календаре предоставляются пакетом
+        <a href="https://github.com/commenthol/date-holidays" target="_blank" rel="noopener noreferrer">date-holidays 3.25.0</a>
+        автора commenthol и распространяются по лицензии
+        <a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noopener noreferrer">
+          Creative Commons Attribution-ShareAlike 3.0 (CC BY-SA 3.0)
+        </a>.
+      </p>
       <h2>Доступность и изменения</h2>
       <p>
         Сервис развивается: он может быть временно недоступен, а отдельные
@@ -365,6 +374,9 @@ definePageMeta({ layout: false })
 useSeoMeta({
   title: 'Условия использования, оферта и возврат',
   description:
+    'Публичная оферта COF Board, правила оплаты подписки, условия возврата, безопасность аккаунта и обработка данных пользователя.',
+  ogTitle: 'Условия использования COF Board',
+  ogDescription:
     'Публичная оферта COF Board, правила оплаты подписки, условия возврата, безопасность аккаунта и обработка данных пользователя.',
   robots: 'index, follow',
   ogUrl: 'https://cof-board.com/terms',

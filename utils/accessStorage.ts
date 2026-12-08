@@ -7,6 +7,7 @@ export const DEMO_TTL_MS = 3 * 60 * 60 * 1000
 export const ACCESS_DATA_KEYS = [
   'carbon-user',
   'carbon-tasks',
+  'carbon-calendar-events',
   'carbon-branches',
   'carbon-rewards',
   'carbon-tags',

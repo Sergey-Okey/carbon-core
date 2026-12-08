@@ -37,15 +37,18 @@
             'is-overloaded': isOverloadedCell(day),
             'has-overdue': hasOverdue(day),
             'is-free': isFreeDay(day),
+            'has-open-actions': actionMenuKey === day.key,
           }"
           :tabindex="day.key === tabStopKey ? 0 : -1"
           :aria-selected="day.key === selectedKey ? 'true' : undefined"
           :aria-current="day.isToday ? 'date' : undefined"
           :aria-label="cellLabel(day)"
-          :data-tip="cellLabel(day)"
           :data-date-key="day.key"
-          @click="selectDay(day)"
-          @focus="focusedKey = day.key"
+          @click="handleCellClick(day)"
+          @pointerenter="actionMenuKey = day.key"
+          @pointerleave="handleCellPointerleave($event, day.key)"
+          @focus="handleCellFocus(day.key)"
+          @focusout="handleCellFocusout($event, day.key)"
           @keydown="onCellKeydown($event, day)"
         >
           <span class="day-head">
@@ -59,6 +62,30 @@
               :style="{ '--dot-tone': tone }"
             />
           </span>
+          <div
+            v-if="actionMenuKey === day.key"
+            class="day-cell__actions"
+            :class="{ 'is-left': dayIndex >= 4 }"
+            role="group"
+            :aria-label="`Действия для ${cellLabel(day)}`"
+          >
+            <button
+              type="button"
+              class="day-cell__action"
+              aria-label="Добавить задачу"
+              @click.stop="requestAddTask(day.key)"
+            >
+              <ListTodo :size="18" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              class="day-cell__action"
+              aria-label="Добавить событие"
+              @click.stop="requestAddEvent(day.key)"
+            >
+              <CalendarDays :size="18" aria-hidden="true" />
+            </button>
+          </div>
         </div>
       </div>
       </div>
@@ -68,6 +95,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
+import { CalendarDays, ListTodo } from 'lucide-vue-next'
 import type { Task } from '~/types/task.types'
 import {
   WEEKDAYS_RU,
@@ -92,14 +120,17 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  (event: 'select', key: string): void
-  (event: 'navigate', payload: { months: number }): void
+  select: [key: string]
+  navigate: [payload: { months: number }]
+  'add-task': [dateKey: string]
+  'add-event': [dateKey: string]
 }>()
 
 const EMPTY_LOAD: DayLoad = { planned: 0, done: 0, habits: 0, workload: 0, total: 0 }
 
 const gridRef = ref<HTMLElement | null>(null)
 const focusedKey = ref(props.selectedKey)
+const actionMenuKey = ref('')
 const pendingFocusDay = ref<number | null>(null)
 
 const flatDays = computed(() => props.matrix.flat())
@@ -203,8 +234,55 @@ function selectDay(day: CalendarDay) {
   emit('select', day.key)
 }
 
+function handleCellClick(day: CalendarDay) {
+  selectDay(day)
+  actionMenuKey.value = day.key
+}
+
+function handleCellFocus(key: string) {
+  focusedKey.value = key
+  actionMenuKey.value = key
+}
+
+function handleCellPointerleave(event: PointerEvent, key: string) {
+  const cell = event.currentTarget
+  if (
+    cell instanceof HTMLElement &&
+    document.activeElement instanceof Node &&
+    cell.contains(document.activeElement)
+  ) {
+    return
+  }
+  if (actionMenuKey.value === key) actionMenuKey.value = ''
+}
+
+function handleCellFocusout(event: FocusEvent, key: string) {
+  const cell = event.currentTarget
+  const next = event.relatedTarget
+  if (cell instanceof HTMLElement && next instanceof Node && cell.contains(next)) return
+  if (actionMenuKey.value === key) actionMenuKey.value = ''
+}
+
+function requestAddTask(key: string) {
+  actionMenuKey.value = ''
+  emit('add-task', key)
+}
+
+function requestAddEvent(key: string) {
+  actionMenuKey.value = ''
+  emit('add-event', key)
+}
+
 function onCellKeydown(event: KeyboardEvent, day: CalendarDay) {
   const key = event.key
+  if (event.target !== event.currentTarget) {
+    if (key === 'Escape' && actionMenuKey.value === day.key) {
+      event.preventDefault()
+      actionMenuKey.value = ''
+      focusKey(day.key)
+    }
+    return
+  }
 
   if (key === 'ArrowRight' || key === 'ArrowLeft' || key === 'ArrowUp' || key === 'ArrowDown') {
     event.preventDefault()
@@ -273,6 +351,18 @@ function onCellKeydown(event: KeyboardEvent, day: CalendarDay) {
   grid-template-rows: repeat(6, minmax(0, 1fr));
   gap: var(--space-1);
   min-block-size: 0;
+}
+
+@media (max-height: 720px) {
+  .calendar-grid,
+  .calendar-grid__frame {
+    block-size: auto;
+  }
+
+  .calendar-grid__body {
+    flex: 0 0 auto;
+    grid-template-rows: repeat(6, var(--space-14));
+  }
 }
 
 // Строка нужна ARIA-дереву (`role="row"`), но не геометрии: ячейки
@@ -373,6 +463,7 @@ function onCellKeydown(event: KeyboardEvent, day: CalendarDay) {
   &.is-selected {
     border-color: var(--color-accent);
     background-color: var(--color-accent);
+    background-image: none;
     color: var(--color-accent-ink);
   }
 
@@ -383,30 +474,59 @@ function onCellKeydown(event: KeyboardEvent, day: CalendarDay) {
     color: var(--color-accent-ink);
   }
 
-  // Подсказка с составом дня: появляется над ячейкой при наведении и на фокусе.
-  @media (hover: hover) and (pointer: fine) {
-    &:hover::before,
-    &:focus-visible::before {
-      content: attr(data-tip);
-      position: absolute;
-      inset-block-end: calc(100% + var(--space-2));
-      inset-inline-start: 50%;
-      z-index: var(--z-tooltip);
-      inline-size: max-content;
-      max-inline-size: 22rem;
-      padding: var(--space-2) var(--space-3);
-      border: var(--ui-border);
-      border-radius: var(--radius-sm);
-      background-color: var(--color-surface-3);
-      box-shadow: var(--shadow-md);
-      color: var(--color-text-primary);
-      font-size: var(--text-xs);
-      line-height: var(--leading-tight);
-      white-space: normal;
-      text-align: start;
-      pointer-events: none;
-      transform: translateX(-50%);
-    }
+  &.has-open-actions {
+    z-index: var(--z-tooltip);
+  }
+
+}
+
+.day-cell__actions {
+  @include glass;
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: 100%;
+  transform: translateY(-50%);
+  z-index: var(--z-tooltip);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  inline-size: max-content;
+  max-inline-size: calc(100vw - var(--space-8));
+  padding: var(--space-2);
+  border-radius: var(--radius-md);
+  border-color: color-mix(in srgb, var(--color-text-secondary) 18%, var(--ui-border-color));
+  background-color: var(--color-surface-2);
+  box-shadow: var(--shadow-lg);
+}
+
+.day-cell__actions.is-left {
+  inset-inline-start: auto;
+  inset-inline-end: 100%;
+}
+
+.day-cell__action {
+  display: inline-flex;
+  flex: 0 0 var(--touch-target);
+  align-items: center;
+  justify-content: center;
+  inline-size: var(--touch-target);
+  block-size: var(--touch-target);
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--color-accent) 12%, transparent);
+    color: var(--color-text-primary);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: -2px;
   }
 }
 

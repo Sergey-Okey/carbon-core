@@ -24,27 +24,6 @@
         </button>
       </h3>
       <div v-show="holidaysOpen" :id="`${cardId}-holidays-body`" class="side-card__body">
-        <div class="holiday-country">
-          <span :id="`${cardId}-holiday-country-label`" class="holiday-country__label">
-            Страна праздников
-          </span>
-          <select
-            :id="`${cardId}-holiday-country`"
-            class="holiday-country__select"
-            :value="country"
-            :aria-labelledby="`${cardId}-holiday-country-label`"
-            :aria-describedby="`${cardId}-holiday-country-hint`"
-            :disabled="!countries.length"
-            @change="selectCountry(($event.target as HTMLSelectElement).value)"
-          >
-            <option v-for="option in countryOptions" :key="option.code" :value="option.code">
-              {{ option.name }}
-            </option>
-          </select>
-          <p :id="`${cardId}-holiday-country-hint`" class="holiday-country__hint">
-            Предложение по региону браузера · выбор хранится только на этом устройстве.
-          </p>
-        </div>
         <p v-if="loading" class="side-card__empty" role="status" aria-live="polite">
           Загружаем официальные праздники…
         </p>
@@ -52,30 +31,24 @@
           Не удалось загрузить праздники.
           <button type="button" class="holiday-error__retry" @click="retry">Повторить</button>
         </p>
-        <ul v-else-if="holidayRanges.length" class="holiday-list">
-          <li
-            v-for="range in holidayRanges"
-            :key="range.key"
-            class="holiday-pill"
-          >
-            <span class="holiday-pill__day" aria-hidden="true">{{ range.label }}</span>
-            <span class="holiday-pill__body">
-              <span class="holiday-pill__title">{{ range.title }}</span>
-              <span class="holiday-pill__meta">{{ range.meta }}</span>
-            </span>
-          </li>
-        </ul>
+        <template v-else-if="holidayRanges.length">
+          <ul class="holiday-list">
+            <li
+              v-for="range in holidayRanges"
+              :key="range.key"
+              class="holiday-pill"
+            >
+              <span class="holiday-pill__day" aria-hidden="true">{{ range.label }}</span>
+              <span class="holiday-pill__body">
+                <span class="holiday-pill__title">{{ range.title }}</span>
+                <span class="holiday-pill__meta">{{ range.meta }}</span>
+              </span>
+            </li>
+          </ul>
+        </template>
         <p v-else class="side-card__empty">
           В {{ monthTitle.toLowerCase() }} официальных праздников нет.
         </p>
-        <a
-          class="holiday-source"
-          href="https://github.com/commenthol/date-holidays/blob/v3.25.0/LICENSE"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          Источник: date-holidays 3.25.0 · commenthol · лицензия пакета: ISC/CC BY 3.0; данных: CC BY-SA 3.0
-        </a>
       </div>
     </section>
 
@@ -103,19 +76,37 @@
         </button>
       </h3>
       <div v-show="eventsOpen" :id="`${cardId}-events-body`" class="side-card__body">
-        <ul v-if="events.length" class="side-list">
-          <li v-for="event in events" :key="`${event.key}-${event.id}`" class="side-row">
-            <span class="side-row__mark">
-              {{ event.day }}
-              <span class="side-row__weekday">{{ event.weekday }}</span>
-            </span>
-            <span class="side-row__text">
-              <span v-if="event.time" class="side-row__time">{{ event.time }}</span>
-              {{ event.title }}
+        <ul v-if="calendarEventItems.length" class="event-list">
+          <li
+            v-for="event in calendarEventItems"
+            :key="`${event.key}-${event.id}`"
+            class="event-card"
+          >
+            <span class="event-card__body">
+              <span class="event-card__title">{{ event.title }}</span>
+              <span class="event-card__meta">
+                <span class="event-card__detail">
+                  <CalendarDays :size="16" aria-hidden="true" />
+                  <span>{{ event.dateLabel }}</span>
+                </span>
+                <span v-if="event.time" class="event-card__detail">
+                  <Clock3 :size="16" aria-hidden="true" />
+                  <time>{{ event.time }}</time>
+                </span>
+              </span>
             </span>
           </li>
         </ul>
         <p v-else class="side-card__empty">В {{ monthTitle.toLowerCase() }} событий не запланировано.</p>
+        <AppButton
+          type="button"
+          size="sm"
+          variant="secondary"
+          @click="emit('add-event')"
+        >
+          <Plus :size="16" aria-hidden="true" />
+          Добавить событие
+        </AppButton>
       </div>
     </section>
   </div>
@@ -123,13 +114,12 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { ChevronDown } from 'lucide-vue-next'
-import type { Task } from '~/types/task.types'
+import { CalendarDays, ChevronDown, Clock3, Plus } from 'lucide-vue-next'
+import type { CalendarEvent } from '~/types/calendarEvent.types'
 import { useCalendarHolidays } from '~/composables/useCalendarHolidays'
 import { dateFromKey } from '~/utils/calendarMath'
 import {
   groupHolidayRanges,
-  holidayCountryName,
   holidaysInMonth,
   type CalendarHoliday,
 } from '~/utils/calendarHolidays'
@@ -138,7 +128,11 @@ import { pluralRu } from '~/utils/pluralRu'
 const props = defineProps<{
   monthKey: string
   monthTitle: string
-  tasksByDay: Map<string, Task[]>
+  calendarEvents: CalendarEvent[]
+}>()
+
+const emit = defineEmits<{
+  'add-event': []
 }>()
 
 const cardId = useId()
@@ -154,23 +148,35 @@ const MONTHS_GENITIVE = [
 ]
 
 const holidayYear = computed(() => Number(props.monthKey.slice(0, 4)))
-const { country, locale, countries, holidays, loading, error, selectCountry, retry } =
-  useCalendarHolidays(holidayYear)
-const countryOptions = computed(() => countries.value
-  .map((code) => ({ code, name: holidayCountryName(code, locale.value) }))
-  .sort((a, b) => a.name.localeCompare(b.name, locale.value)))
+const isDecember = computed(() => Number(props.monthKey.slice(5, 7)) === 12)
+const {
+  holidays,
+  nextYearHolidays,
+  loading,
+  error,
+  retry,
+} = useCalendarHolidays(holidayYear, isDecember)
 const monthHolidays = computed(() =>
   holidaysInMonth(holidays.value, Number(props.monthKey.slice(5, 7)) - 1),
 )
+const januaryPreview = computed(() => holidaysInMonth(nextYearHolidays.value, 0))
+const isUpcomingPreview = computed(
+  () => !monthHolidays.value.length && januaryPreview.value.length > 0,
+)
+const holidayItems = computed(() =>
+  isUpcomingPreview.value ? januaryPreview.value : monthHolidays.value,
+)
+const visibleHolidayYear = computed(() =>
+  isUpcomingPreview.value ? holidayYear.value + 1 : holidayYear.value,
+)
 
-// Подряд идущие дни с одинаковым названием схлопываются в плашку с
-// диапазоном дат: восемь одинаковых строк «Новогодние каникулы» повторяют
-// друг друга и вытесняют содержательные праздники.
+// Подряд идущие дни с одинаковым названием схлопываются в одну плашку
+// с диапазоном, чтобы повторяющиеся строки не вытесняли другие праздники.
 const holidayRanges = computed(() =>
-  groupHolidayRanges(monthHolidays.value).map((range) => {
+  groupHolidayRanges(holidayItems.value).map((range) => {
     const month = MONTHS_GENITIVE[range.from.month] ?? ''
     const weekday = (day: CalendarHoliday) =>
-      WEEKDAYS_SHORT[new Date(holidayYear.value, day.month, day.day).getDay()] ?? ''
+      WEEKDAYS_SHORT[new Date(visibleHolidayYear.value, day.month, day.day).getDay()] ?? ''
     const single = range.days === 1
     return {
       key: `${range.from.day}-${range.from.title}`,
@@ -186,44 +192,41 @@ const holidayRanges = computed(() =>
 const holidaysSummary = computed(() => {
   if (loading.value) return 'загрузка'
   if (error.value) return 'не удалось загрузить'
-  const count = monthHolidays.value.length
+  const count = holidayRanges.value.length
+  if (!count && isUpcomingPreview.value) {
+    return `далее: ${januaryPreview.value[0]?.title.toLowerCase() ?? 'праздники'}`
+  }
   if (!count) return 'в этом месяце нет'
   return `${count} ${pluralRu(count, 'праздник', 'праздника', 'праздников')}`
 })
 
-type EventItem = {
+type CalendarEventItem = {
   id: string
   key: string
-  day: number
-  weekday: string
+  dateLabel: string
   time: string
   title: string
 }
 
-const events = computed<EventItem[]>(() => {
-  const items: EventItem[] = []
-  for (const [key, tasks] of props.tasksByDay) {
-    if (key.slice(0, 7) !== props.monthKey) continue
-    const date = dateFromKey(key)
-    for (const task of tasks) {
-      if (task.done) continue
-      items.push({
-        id: task.id,
-        key,
-        day: date.getDate(),
-        weekday: WEEKDAYS_SHORT[date.getDay()] ?? '',
-        time: task.targetTime ?? '',
-        title: task.title,
-      })
-    }
-  }
-  return items
+const calendarEventItems = computed<CalendarEventItem[]>(() =>
+  props.calendarEvents
+    .filter((event) => event.dateKey.slice(0, 7) === props.monthKey)
+    .map((event) => {
+      const date = dateFromKey(event.dateKey)
+      return {
+        id: event.id,
+        key: event.dateKey,
+        dateLabel: `${date.getDate()} ${MONTHS_GENITIVE[date.getMonth()] ?? ''}, ${WEEKDAYS_SHORT[date.getDay()] ?? ''}`,
+        time: event.time ?? '',
+        title: event.title,
+      }
+    })
     .sort((a, b) => a.key.localeCompare(b.key) || a.time.localeCompare(b.time))
     .slice(0, 12)
-})
+)
 
 const eventsSummary = computed(() => {
-  const count = events.value.length
+  const count = calendarEventItems.value.length
   if (!count) return 'в этом месяце нет'
   return `${count} ${pluralRu(count, 'событие', 'события', 'событий')}`
 })
@@ -297,53 +300,8 @@ const eventsSummary = computed(() => {
   min-inline-size: 0;
 }
 
-.side-list {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.side-row {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-2);
-  padding-block: var(--space-1);
-  font-size: var(--text-sm);
-  line-height: var(--leading-tight);
-}
-
-.side-row__mark {
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: baseline;
-  justify-content: flex-end;
-  min-inline-size: var(--space-7);
-  color: var(--color-text-muted);
-  font-size: var(--text-xs);
-  font-variant-numeric: tabular-nums;
-}
-
-.side-row__weekday {
-  margin-inline-start: 0.15em;
-  font-size: var(--text-2xs);
-}
-
-.side-row__text {
-  min-inline-size: 0;
-  color: var(--color-text-secondary);
-}
-
-.side-row__time {
-  color: var(--color-text-muted);
-  font-variant-numeric: tabular-nums;
-}
-
-// Праздники — плашками: квадрат с датой и подпись рядом, одна колонка.
-// Диапазоны («1–6») носят ту же плашку, что одиночные дни.
-.holiday-list {
+.holiday-list,
+.event-list {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -352,15 +310,20 @@ const eventsSummary = computed(() => {
   list-style: none;
 }
 
-.holiday-pill {
+.holiday-pill,
+.event-card {
   display: flex;
   align-items: center;
   gap: var(--space-2);
   min-inline-size: 0;
   padding: var(--space-2);
-  border: 1px solid color-mix(in srgb, var(--color-error) 22%, var(--ui-border-color));
+  border: var(--ui-border);
   border-radius: var(--radius-md);
-  background-color: color-mix(in srgb, var(--color-error) 7%, var(--color-surface-2));
+  background-color: var(--color-surface-2);
+}
+
+.event-card {
+  padding: var(--space-3);
 }
 
 .holiday-pill__day {
@@ -372,79 +335,69 @@ const eventsSummary = computed(() => {
   block-size: var(--space-9);
   padding-inline: var(--space-2);
   border-radius: var(--radius-sm);
-  background-color: color-mix(in srgb, var(--color-error) 16%, transparent);
-  color: var(--color-error);
+  background-color: var(--color-surface-3);
+  color: var(--color-text-primary);
   font-size: var(--text-md);
   font-variant-numeric: tabular-nums;
   font-weight: var(--weight-semibold);
   white-space: nowrap;
 }
 
-.holiday-pill__body {
+.holiday-pill__body,
+.event-card__body {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
-  gap: 1px;
+  gap: var(--space-1);
   min-inline-size: 0;
+}
+
+.holiday-pill__title,
+.event-card__title {
+  @include body-text;
+  color: var(--color-text-primary);
+  font-weight: var(--weight-medium);
 }
 
 .holiday-pill__title {
   @include text-ellipsis;
-  color: var(--color-text-primary);
-  font-size: var(--text-sm);
-  line-height: var(--leading-tight);
+}
+
+.event-card__title {
+  @include text-clamp(2);
 }
 
 .holiday-pill__meta {
-  color: var(--color-text-muted);
-  font-size: var(--text-2xs);
+  @include caption-text;
+  color: var(--color-text-secondary);
   text-transform: lowercase;
+}
+
+.event-card__meta {
+  @include caption-text;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-text-secondary);
+}
+
+.event-card__detail {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-inline-size: 0;
+
+  svg {
+    flex: 0 0 auto;
+    color: var(--color-text-muted);
+  }
 }
 
 .side-card__empty {
   @include caption-text;
   margin: 0;
   color: var(--color-text-muted);
-}
-
-.holiday-country {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-}
-
-.holiday-country__label {
-  color: var(--color-text-secondary);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-medium);
-}
-
-.holiday-country__select {
-  inline-size: 100%;
-  min-block-size: var(--touch-target);
-  padding-inline: var(--space-2);
-  border: 1px solid var(--ui-border-color);
-  border-radius: var(--radius-sm);
-  background-color: var(--color-surface-2);
-  color: var(--color-text-primary);
-  font: inherit;
-
-  &:focus-visible {
-    outline: 2px solid var(--color-accent);
-    outline-offset: 2px;
-  }
-}
-
-.holiday-country__hint,
-.holiday-source {
-  @include caption-text;
-  margin: 0;
-  color: var(--color-text-muted);
-}
-
-.holiday-source {
-  overflow-wrap: anywhere;
-  text-decoration: underline;
-  text-underline-offset: 0.15em;
 }
 
 .holiday-error {

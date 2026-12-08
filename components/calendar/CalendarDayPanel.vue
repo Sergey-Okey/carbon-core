@@ -58,7 +58,7 @@
             </button>
           </h4>
 
-          <ul v-show="tasksOpen" :id="`${panelId}-tasks-list`" class="day-list">
+          <ul v-show="tasksOpen" :id="`${panelId}-tasks-list`" class="day-list day-list--tasks">
             <li v-for="task in tasks" :key="task.id">
               <button
                 type="button"
@@ -107,7 +107,7 @@
             </button>
           </h4>
 
-          <ul v-show="habitsOpen" :id="`${panelId}-habits-list`" class="day-list">
+          <ul v-show="habitsOpen" :id="`${panelId}-habits-list`" class="day-list day-list--habits">
             <li v-for="habit in habits" :key="habit.id">
               <button
                 type="button"
@@ -117,12 +117,11 @@
                 :aria-label="habitAria(habit)"
                 @click="emit('toggle-habit', habit.id, dateKey)"
               >
-                <span class="habit-check" aria-hidden="true">
-                  <Check v-if="habit.done" :size="12" />
-                </span>
+                <CircleCheck v-if="habit.done" class="habit-row__icon" :size="20" aria-hidden="true" />
+                <Circle v-else class="habit-row__icon" :size="20" aria-hidden="true" />
                 <span class="habit-title">{{ habit.title }}</span>
                 <span v-if="habit.streak > 0" class="habit-streak">
-                  <Flame :size="12" aria-hidden="true" />
+                  <Flame :size="14" aria-hidden="true" />
                   <span aria-hidden="true">{{ habit.streak }}</span>
                 </span>
               </button>
@@ -165,7 +164,14 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { AlertTriangle, Check, ChevronDown, ChevronRight, Flame } from 'lucide-vue-next'
+import {
+  AlertTriangle,
+  ChevronDown,
+  ChevronRight,
+  Circle,
+  CircleCheck,
+  Flame,
+} from 'lucide-vue-next'
 import type { Task, TaskTag } from '~/types/task.types'
 import type { CalendarHabitEntry } from '~/composables/useCalendarData'
 import type { DayLoad } from '~/utils/calendarMath'
@@ -434,10 +440,12 @@ function habitAria(habit: CalendarHabitEntry): string {
 }
 
 .day-group__count {
+  min-inline-size: var(--space-8);
   color: var(--color-text-muted);
   font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
   font-weight: var(--weight-medium);
+  text-align: end;
 }
 
 .day-list {
@@ -447,6 +455,14 @@ function habitAria(habit: CalendarHabitEntry): string {
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.day-list--tasks {
+  gap: var(--space-2);
+}
+
+.day-list--habits {
+  gap: var(--space-2);
 }
 
 .task-row,
@@ -483,7 +499,12 @@ function habitAria(habit: CalendarHabitEntry): string {
 }
 
 .task-row {
-  border-inline-start: 2px solid transparent;
+  min-block-size: var(--space-14);
+  padding: var(--space-3);
+  border: var(--ui-border);
+  border-inline-start: var(--ui-border);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface-2);
 
   &.is-overdue {
     border-inline-start-color: var(--color-error);
@@ -493,9 +514,18 @@ function habitAria(habit: CalendarHabitEntry): string {
     color: var(--color-text-muted);
 
     .task-row__title {
+      color: var(--color-text-muted);
       text-decoration: line-through;
     }
   }
+}
+
+.habit-row {
+  min-block-size: var(--space-14);
+  padding: var(--space-3);
+  border: var(--ui-border);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface-2);
 }
 
 .task-row__time {
@@ -515,11 +545,10 @@ function habitAria(habit: CalendarHabitEntry): string {
 }
 
 .task-row__title {
-  overflow: hidden;
-  font-size: var(--text-sm);
-  line-height: var(--leading-tight);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  @include text-clamp(2);
+  @include body-text;
+  color: var(--color-text-primary);
+  font-weight: var(--weight-medium);
 }
 
 .task-row__tags {
@@ -537,7 +566,7 @@ function habitAria(habit: CalendarHabitEntry): string {
 .task-row__state {
   flex: 0 0 auto;
   color: var(--color-text-muted);
-  font-size: var(--text-2xs);
+  font-size: var(--text-xs);
   white-space: nowrap;
 }
 
@@ -558,39 +587,40 @@ function habitAria(habit: CalendarHabitEntry): string {
   color: var(--color-text-muted);
 }
 
-.habit-check {
-  display: inline-flex;
+.habit-row__icon {
   flex: 0 0 auto;
-  align-items: center;
-  justify-content: center;
-  inline-size: var(--space-5);
-  block-size: var(--space-5);
-  border: 1px solid color-mix(in srgb, var(--color-text-muted) 60%, transparent);
-  border-radius: var(--radius-full);
-  color: transparent;
+  color: var(--color-text-muted);
 }
 
-.habit-row.is-done .habit-check {
-  border-color: var(--color-accent);
-  background-color: var(--color-accent);
-  color: var(--color-accent-ink);
+.habit-row.is-done .habit-row__icon {
+  color: var(--color-accent);
 }
 
 .habit-title {
   flex: 1 1 auto;
-  overflow: hidden;
-  font-size: var(--text-sm);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  @include text-clamp(2);
+  @include body-text;
+  color: var(--color-text-primary);
+  font-weight: var(--weight-medium);
+}
+
+.habit-row.is-done .habit-title {
+  color: var(--color-text-muted);
 }
 
 .habit-streak {
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
-  gap: 1px;
+  justify-content: center;
+  gap: var(--space-1);
+  min-block-size: var(--space-8);
+  margin-inline-start: auto;
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-surface-3);
   color: var(--color-warning);
-  font-size: var(--text-2xs);
+  font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
   font-weight: var(--weight-semibold);
 }
@@ -648,10 +678,6 @@ function habitAria(habit: CalendarHabitEntry): string {
 }
 
 @media (max-width: 767px) {
-  .day-panel {
-    padding: var(--space-4);
-  }
-
   .task-row,
   .habit-row {
     min-block-size: var(--space-11);

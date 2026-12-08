@@ -205,7 +205,7 @@ function updatePopoverPosition() {
 
   const rect = rootEl.value.getBoundingClientRect()
   const gap = 8
-  const width = Math.min(284, window.innerWidth - viewportPadding * 2)
+  const width = Math.min(rect.width, window.innerWidth - viewportPadding * 2)
   const expectedHeight = popoverEl.value?.offsetHeight || 312
   const availableBelow = window.innerHeight - rect.bottom - viewportPadding
   const availableAbove = rect.top - viewportPadding
@@ -454,6 +454,9 @@ onUnmounted(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  inline-size: 100%;
+  max-inline-size: var(--touch-target);
+  justify-self: center;
   aspect-ratio: 1;
   border: var(--ui-border);
   border-radius: var(--radius-full);

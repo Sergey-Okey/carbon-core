@@ -1,5 +1,6 @@
 <template>
   <header ref="headerRoot" class="header">
+    <span class="header__brand">COF Board</span>
     <div class="section-title" aria-live="polite">
       {{ currentSectionTitle }}
     </div>
@@ -156,7 +157,7 @@ onBeforeUnmount(() => {
   top: 0;
   z-index: var(--z-sticky);
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
   gap: clamp(var(--space-2), 1.5vw, var(--space-3));
   margin-block: max(var(--space-3), env(safe-area-inset-top, 0px)) 0;
@@ -201,12 +202,13 @@ onBeforeUnmount(() => {
 }
 
 .section-title {
-  justify-self: start;
+  justify-self: center;
   max-width: min(320px, 40vw);
   overflow: hidden;
   color: var(--color-text-primary);
   font-size: var(--text-sm);
   font-weight: var(--weight-semibold);
+  text-align: center;
   text-overflow: ellipsis;
   white-space: nowrap;
 
@@ -215,5 +217,12 @@ onBeforeUnmount(() => {
   }
 }
 
+.header__brand {
+  flex: 0 0 auto;
+  color: var(--color-text-primary);
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+  white-space: nowrap;
+}
 
 </style>

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-// Якоря — реальные id секций лендинга (pages/onboarding.vue).
+// Якоря — реальные id секций лендинга (pages/index.vue).
 const scenes = [
   { name: 'hero', selector: '#top' },
   { name: 'flow', selector: '#flow' },
@@ -17,7 +17,7 @@ test.describe('визуальный эталон онбординга', () => {
     for (const scene of scenes) {
     test(`сцена ${scene.name}`, async ({ page }) => {
       await page.emulateMedia({ reducedMotion: 'reduce' })
-      await page.goto('/onboarding')
+      await page.goto('/')
       await page.waitForSelector('h1')
 
       // Гасим движение до замера: лендинг на Lenis + GSAP, без этого кадр плавает.

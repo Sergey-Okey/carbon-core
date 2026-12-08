@@ -96,16 +96,22 @@ export default defineNuxtConfig({
         'cache-control': 'public, max-age=86400',
       },
     },
-    '/onboarding': { ssr: true, prerender: true },
+    '/': {
+      ssr: true,
+      prerender: true,
+      headers: {
+        [cspHeader]: cspPolicy,
+      },
+    },
+    '/onboarding': { redirect: { to: '/', statusCode: 301 } },
     '/roadmap': { ssr: true, prerender: true },
     '/support': { ssr: true, prerender: true },
     '/privacy': { ssr: true, prerender: true },
     '/terms': { ssr: true, prerender: true },
 
     // Приложение и служебные экраны: индексировать нечего, а robots.txt корень
-    // сайта закрыть не может (Disallow: / закроет весь сайт). Поэтому запрет
-    // отдаём заголовком — он виден поисковику до выполнения JS.
-    '/': { headers: appShellHeaders },
+    // сайта закрыть не может. Запрет отдаём заголовком — он виден до выполнения JS.
+    '/app': { headers: appShellHeaders },
     '/promo-motion': { headers: appShellHeaders },
     '/profile': { headers: appShellHeaders },
     '/auth': { headers: appShellHeaders },

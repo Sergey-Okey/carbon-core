@@ -48,6 +48,7 @@ export type YearDay = {
   weekday: number
   total: number
   level: 0 | 1 | 2 | 3 | 4
+  activityColor?: string
 }
 
 export type YearMonthSummary = {

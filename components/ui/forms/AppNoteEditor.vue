@@ -443,7 +443,6 @@ defineExpose({ flush })
   display: flex;
   flex-direction: column;
   min-width: 0;
-  min-height: 168px;
   max-height: 420px;
   overflow: hidden;
   gap: var(--space-1);
@@ -511,7 +510,7 @@ defineExpose({ flush })
 .note-editor__surface {
   @include nest-item;
   flex: 1 1 auto;
-  min-height: 96px;
+  min-height: var(--space-12);
   min-width: 0;
   overflow: auto;
   padding: var(--space-3);

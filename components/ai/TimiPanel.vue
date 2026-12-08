@@ -264,7 +264,7 @@ function onTouchEnd(event: TouchEvent) {
 const hasChoices = computed(() => pendingOptions.value.length > 0)
 
 const route = useRoute()
-const isHeaderAnchored = computed(() => route.path !== '/')
+const isHeaderAnchored = computed(() => route.path !== '/app')
 const { isMobile } = useMobileLayout()
 const { launchReady } = useLaunchGate()
 const boardVisible = computed(

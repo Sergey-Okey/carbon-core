@@ -27,7 +27,7 @@ test('onboarding spec waits for the server via the page request fixture', () => 
   const source = readFileSync(join(e2eDir, 'onboarding.spec.ts'), 'utf8')
   assert.match(
     source,
-    /page\.request\.get\('\/onboarding'\)/,
+    /page\.request\.get\('\/'\)/,
     'ожидание готовности идёт через page.request',
   )
 })

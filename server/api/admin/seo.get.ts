@@ -4,7 +4,7 @@ import { requireAdmin } from '../../utils/adminAuth'
 // SEO-срез по собственным страницам: что реально отдаётся в HTML, что лежит
 // в sitemap.xml и robots.txt. Никаких внешних сервисов и ключей — только свой сайт.
 
-const ROUTES = ['/', '/onboarding', '/roadmap', '/support', '/privacy', '/terms'] as const
+const ROUTES = ['/', '/roadmap', '/support', '/privacy', '/terms'] as const
 const FETCH_TIMEOUT_MS = 6000
 const MAX_BYTES = 400_000
 

@@ -100,9 +100,8 @@
         <div
           v-for="task in tasks"
           :key="task.id"
-          :class="showSlots ? 'task-slot cof-slot' : 'task-slot task-slot--plain'"
+          :class="showSlots ? 'task-slot task-slot--outlined' : 'task-slot task-slot--plain'"
         >
-          <TaskSlotOutline v-if="showSlots" />
           <TaskCard
             :task="task"
             compact
@@ -118,7 +117,7 @@
           />
         </div>
         <EmptyState
-          v-if="!isLoading && tasks.length === 0"
+          v-if="!isLoading && tasks.length === 0 && !showGhostSlot"
           key="empty-state"
           size="sm"
           :title="emptyTitle"
@@ -321,6 +320,7 @@ const isAddLimited = computed(() => {
 
 const addButtonTitle = computed(() => {
   if (isArchive.value) return 'Создать задачу'
+  if (isHabits.value) return 'Создать привычку'
   return isAddLimited.value ? 'Завершите одну задачу, чтобы добавить новую' : 'Добавить'
 })
 
@@ -340,11 +340,14 @@ const showSlots = computed(
 )
 
 const showGhostSlot = computed(
-  () =>
-    showSlots.value &&
-    !props.hideAdd &&
-    tasks.value.length > 0 &&
-    tasks.value.length < 3,
+  () => {
+    if (props.hideAdd || isArchive.value) return false
+    if (isLoading.value && tasks.value.length === 0) return false
+    return (
+      (showSlots.value && tasks.value.length < 3) ||
+      (isHabits.value && tasks.value.length === 0)
+    )
+  },
 )
 
 function showRuleTooltip(event: MouseEvent | FocusEvent) {
@@ -627,13 +630,9 @@ function handleSave(taskData: TaskFormData) {
     }
   }
 
-
-  .task-slot.cof-slot {
+  .task-slot--outlined {
     padding: var(--space-1);
-    border: none;
   }
-
-
 
   &.slot-tone--day .task-slot {
     color: color-mix(in srgb, var(--color-text-secondary) 82%, transparent);

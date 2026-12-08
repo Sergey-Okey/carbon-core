@@ -114,8 +114,8 @@ async function handleNavClick(section: NavSection) {
   uiStore.setMobileMenuHidden(false)
   guidedTour.handleAction(`nav:${section}`)
 
-  if (route.path !== '/') {
-    await router.push('/')
+  if (route.path !== '/app') {
+    await router.push('/app')
   }
 }
 </script>

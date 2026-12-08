@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { v4 as uuidv4 } from 'uuid'
+import type { CalendarEvent } from '~/types/calendarEvent.types'
 import type { Task, TaskTag, TaskType } from '~/types/task.types'
 import { accessAwareStorage } from '~/utils/accessStorage'
 import {
@@ -13,7 +14,11 @@ import { useRewardsStore } from './rewards.store'
 import { useTagsStore } from './tags.store'
 import { useUserStore } from './user.store'
 import { isArchivedTask } from '~/utils/taskArchive'
-import { isReminderDateKey, reminderCompletionDateKey } from '~/utils/reminderSchedule'
+import {
+  isReminderDateKey,
+  isReminderTime,
+  reminderCompletionDateKey,
+} from '~/utils/reminderSchedule'
 
 type NewTaskData = Omit<Task, 'id' | 'createdAt' | 'done'> & {
   id?: string
@@ -36,10 +41,29 @@ const HISTORY_MAX_DAYS = 90
 const DELETED_TASK_TTL_MS = 3 * 24 * 60 * 60 * 1000
 const COMPLETED_TASK_TTL_MS = 30 * 24 * 60 * 60 * 1000
 
+function isStoredCalendarEvent(value: unknown): value is CalendarEvent {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+  const record = value as Record<string, unknown>
+  return (
+    typeof record.id === 'string' &&
+    record.id.length > 0 &&
+    typeof record.title === 'string' &&
+    record.title.trim().length > 0 &&
+    isReminderDateKey(record.dateKey) &&
+    (record.time === undefined || isReminderTime(record.time)) &&
+    typeof record.createdAt === 'number' &&
+    Number.isFinite(record.createdAt) &&
+    typeof record.updatedAt === 'number' &&
+    Number.isFinite(record.updatedAt)
+  )
+}
+
 export const useTasksStore = defineStore(
   'tasks',
   () => {
     const tasks = ref<Task[]>([])
+    // Временное поле для переноса событий из старых сохранённых пространств.
+    const calendarEvents = ref<CalendarEvent[]>([])
     const deletedTasks = ref<DeletedTask[]>([])
     const completedTasksHistory = ref<{ date: string; count: number }[]>([])
 
@@ -269,6 +293,9 @@ export const useTasksStore = defineStore(
     }
 
     function sanitizeLoadedTasks() {
+      calendarEvents.value = (
+        Array.isArray(calendarEvents.value) ? calendarEvents.value : []
+      ).filter(isStoredCalendarEvent)
       const purged = new Set(purgedTaskIds.value)
       if (purged.size) {
         const kept = tasks.value.filter((task) => !purged.has(task.id))
@@ -582,6 +609,7 @@ export const useTasksStore = defineStore(
 
     return {
       tasks,
+      calendarEvents,
       deletedTasks,
       completedTasksHistory,
       completionLog,

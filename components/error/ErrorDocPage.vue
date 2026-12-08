@@ -2,6 +2,7 @@
   <main class="error-page" :data-code="String(code)">
     <div class="error-page__bg" aria-hidden="true">
       <div class="error-page__pattern" />
+      <div class="error-page__glow" />
       <div class="error-page__sticker">
         <svg viewBox="0 0 160 160" fill="none" xmlns="http://www.w3.org/2000/svg">
           <g v-if="sticker === 'couch'" class="sticker-art">
@@ -172,6 +173,22 @@ function handlePrimaryAction() {
   background-size: var(--space-5) var(--space-5), 100% 100%;
 }
 
+.error-page__glow {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 0;
+  block-size: min(72vh, 720px);
+  background: radial-gradient(
+    ellipse 82% 100% at 50% 100%,
+    color-mix(in srgb, var(--color-glow) 32%, transparent) 0%,
+    color-mix(in srgb, var(--color-glow-deep) 24%, transparent) 38%,
+    color-mix(in srgb, var(--color-glow-soft) 12%, transparent) 66%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(to top, black 0%, black 26%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to top, black 0%, black 26%, transparent 100%);
+}
+
 .error-page__sticker {
   position: absolute;
   right: max(var(--space-4), 4vw);
@@ -219,7 +236,7 @@ function handlePrimaryAction() {
     max(var(--panel-padding), env(safe-area-inset-left, 0px));
   border: none;
   border-radius: 0;
-  background: color-mix(in srgb, var(--color-bg) 72%, transparent);
+  background: color-mix(in srgb, var(--color-bg) 60%, transparent);
   -webkit-backdrop-filter: var(--glass-filter);
   backdrop-filter: var(--glass-filter);
   box-shadow: none;
@@ -264,11 +281,13 @@ function handlePrimaryAction() {
 .error-center {
   display: grid;
   align-content: center;
-  justify-items: start;
+  justify-items: center;
   gap: var(--space-3);
   width: 100%;
   max-width: 42rem;
   min-width: 0;
+  margin-inline: auto;
+  text-align: center;
 }
 
 .eyebrow {
@@ -287,9 +306,9 @@ function handlePrimaryAction() {
 
 .error-code {
   margin: 0;
-  color: color-mix(in srgb, var(--color-text-primary) 14%, transparent);
+  color: color-mix(in srgb, var(--color-glow-soft) 24%, var(--color-text-primary));
   font-family: var(--font-sans);
-  font-size: clamp(4.5rem, 18vw, 8rem);
+  font-size: clamp(7rem, 24vw, 15rem);
   font-weight: var(--weight-bold);
   line-height: var(--leading-none);
   letter-spacing: -0.06em;
@@ -298,7 +317,7 @@ function handlePrimaryAction() {
 
 h1 {
   margin: 0;
-  max-width: 22ch;
+  max-width: 30ch;
   color: var(--color-text-primary);
   font-family: var(--font-sans);
   font-size: clamp(var(--text-xl), 4vw, var(--heading-1-size));
@@ -324,6 +343,7 @@ h1 {
 .actions {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   gap: var(--space-2);
   margin-top: var(--space-2);
   width: 100%;
@@ -338,6 +358,7 @@ h1 {
   text-overflow: ellipsis;
   white-space: nowrap;
   min-width: 0;
+  text-align: center;
 }
 
 @include mobile {

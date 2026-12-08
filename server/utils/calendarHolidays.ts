@@ -6,7 +6,8 @@ export type CalendarHolidayQuery = {
   country?: string
 }
 
-type HolidayRecord = Pick<HolidaysTypes.Holiday, 'date' | 'name' | 'type'>
+type HolidayRecord = Pick<HolidaysTypes.Holiday, 'date' | 'name' | 'type'> &
+  Partial<Pick<HolidaysTypes.Holiday, 'start' | 'end'>>
 
 const SUPPORTED_COUNTRIES = new Set(Object.keys(new Holidays().getCountries()))
 
@@ -36,10 +37,24 @@ export function toCalendarHolidays(records: readonly HolidayRecord[]): CalendarH
     if (holiday.type !== 'public') return []
     const dateParts = /^(\d{4})-(\d{2})-(\d{2})/.exec(holiday.date)
     if (!dateParts) return []
+    const year = Number(dateParts[1])
     const month = Number(dateParts[2]) - 1
     const day = Number(dateParts[3])
     if (month < 0 || month > 11 || day < 1 || day > 31) return []
-    return [{ month, day, title: holiday.name }]
+    const durationMs = holiday.start && holiday.end
+      ? holiday.end.getTime() - holiday.start.getTime()
+      : 0
+    const dayCount = Math.max(1, Math.round(durationMs / 86_400_000))
+
+    return Array.from({ length: dayCount }, (_, offset) =>
+      new Date(Date.UTC(year, month, day + offset))
+    )
+      .filter((date) => date.getUTCFullYear() === year)
+      .map((date) => ({
+        month: date.getUTCMonth(),
+        day: date.getUTCDate(),
+        title: holiday.name,
+      }))
   })
 }
 

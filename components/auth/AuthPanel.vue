@@ -654,7 +654,7 @@ onMounted(() => {
     }
     void authStore.init({ force: true }).then(() => {
       localStorage.setItem(ACCOUNT_KNOWN_KEY, '1')
-      window.location.replace('/')
+      window.location.replace('/app')
     })
     return
   }
@@ -715,7 +715,7 @@ function startDemo() {
   accessStore.wipeLocalWorkspace({ markFresh: false })
   accessStore.startDemo()
   void seedDemoWorkspaceIfNeeded().finally(() => {
-    router.push('/')
+    router.push('/app')
   })
 }
 
@@ -740,7 +740,7 @@ function goBack() {
     router.back()
     return
   }
-  void router.push('/onboarding')
+  void router.push('/')
 }
 
 function startOAuth(provider: 'google' | 'yandex') {
@@ -806,7 +806,7 @@ async function confirmEmailVerification() {
   accessStore.activateSubscription()
   markWelcomeRegistrationPending()
   localStorage.setItem(ACCOUNT_KNOWN_KEY, '1')
-  window.location.replace('/')
+  window.location.replace('/app')
 }
 
 async function resendEmailVerification() {
@@ -958,7 +958,7 @@ async function submit() {
   accessStore.wipeLocalWorkspace()
   accessStore.activateSubscription()
   localStorage.setItem(ACCOUNT_KNOWN_KEY, '1')
-  window.location.replace('/')
+  window.location.replace('/app')
 }
 </script>
 

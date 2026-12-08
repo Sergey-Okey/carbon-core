@@ -2,7 +2,7 @@
   "name": "COF Board",
   "short_name": "COF",
   "description": "Управление задачами, привычками, целями и фокусом.",
-  "start_url": "/",
+  "start_url": "/app",
   "display": "standalone",
   "background_color": "#121212",
   "theme_color": "#121212",

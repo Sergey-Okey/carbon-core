@@ -209,7 +209,7 @@ onUnmounted(() => {
 <style scoped lang="scss">
 .tasks-board-drop {
   position: fixed;
-  z-index: var(--z-dropdown);
+  z-index: calc(var(--z-modal) - 1);
   box-sizing: border-box;
   display: inline-flex;
   align-items: center;
@@ -266,7 +266,7 @@ onUnmounted(() => {
 
 .tasks-board-bridge {
   position: fixed;
-  z-index: var(--z-dropdown);
+  z-index: calc(var(--z-modal) - 1);
   width: 48px;
   transform: translateX(-50%);
   pointer-events: auto;
@@ -274,7 +274,7 @@ onUnmounted(() => {
 
 .tasks-board-island {
   position: fixed;
-  z-index: var(--z-dropdown);
+  z-index: calc(var(--z-modal) - 1);
   display: flex;
   justify-content: center;
   width: max-content;

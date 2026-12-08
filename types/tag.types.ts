@@ -1,4 +1,4 @@
-import type { BranchId } from './task.types'
+import type { BranchId } from './branch.types'
 
 export type TagScope = 'habit' | 'task'
 

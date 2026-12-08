@@ -1,6 +1,7 @@
 const storeKeys = [
   'user',
   'tasks',
+  'calendarEvents',
   'branches',
   'rewards',
   'tags',
@@ -46,6 +47,8 @@ function boardsHaveBranches(state: Record<string, unknown>): boolean {
 export function isEmptySyncState(state: unknown): boolean {
   if (!isRecord(state)) return true
   if (sliceList(state, 'tasks', 'tasks') > 0) return false
+  if (sliceList(state, 'tasks', 'calendarEvents') > 0) return false
+  if (sliceList(state, 'calendarEvents', 'events') > 0) return false
   if (sliceList(state, 'tags', 'tags') > 0) return false
   return !boardsHaveBranches(state)
 }

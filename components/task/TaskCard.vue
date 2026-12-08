@@ -6,24 +6,15 @@
     draggable="true"
     @dragstart="onDragStart"
     @dragend="isDragging = false"
-    :class="[task.type, { completed: isVisuallyCompleted, 'habit-checked': isHabitDoneToday, overdue: isOverdue, 'task-card--compact': compact, 'is-dragging': isDragging }]"
+    :class="[task.type, { completed: isVisuallyCompleted, 'habit-checked': isHabitDoneToday, overdue: isOverdue, 'is-task': task.type !== 'HABIT', 'is-archived': archived, 'task-card--compact': compact, 'is-dragging': isDragging }]"
   >
     <div class="task-card__body">
       <div class="task-header">
         <div class="title-row">
           <h4>{{ task.title }}</h4>
         </div>
-        <div class="task-status">
+        <div v-if="task.type !== 'HABIT'" class="task-status">
           <span
-            v-if="isHabitDoneToday"
-            class="habit-done-icon"
-            role="note"
-            aria-label="Сегодня выполнена"
-          >
-            <Check :size="14" />
-          </span>
-          <span
-            v-if="task.type !== 'HABIT'"
             class="task-type"
             role="note"
             :class="[task.type, { 'is-archive': archived }]"
@@ -51,34 +42,78 @@
           <p v-else class="task-desc__empty">Нет описания</p>
         </div>
         <button
-          v-if="descNeedsHint"
-          ref="descHintTriggerRef"
+          v-if="descNeedsHint && task.type !== 'HABIT'"
           type="button"
-          class="task-desc__hint"
-          aria-label="Показать полное описание"
-          @mouseenter="showDescHint"
-          @mouseleave="scheduleDescHintHide"
-          @focus="showDescHint"
-          @blur="scheduleDescHintHide"
-          @keydown.esc="hideDescHint"
+          class="task-info-trigger"
+          aria-label="Информация о задаче"
+          :aria-expanded="taskInfoOpen"
+          :aria-controls="taskInfoPanelId"
+          @click.stop="taskInfoOpen = !taskInfoOpen"
         >
-          <HelpCircle :size="13" aria-hidden="true" />
+          <Info :size="14" aria-hidden="true" />
         </button>
       </div>
 
-      <Teleport to="body">
-        <div
-          v-if="descHintOpen"
-          ref="descHintPanelRef"
-          class="task-desc__hint-panel"
-          :style="descHintStyle"
-          role="tooltip"
-          @pointerenter="cancelDescHintHide"
-          @pointerleave="scheduleDescHintHide"
-        >
-          <AppNoteContent :source="task.description" />
-        </div>
-      </Teleport>
+      <section
+        v-if="taskInfoOpen"
+        :id="taskInfoPanelId"
+        class="task-info-panel"
+        :aria-label="`Информация о задаче «${task.title}»`"
+      >
+        <header class="task-info-panel__header">
+          <h5>Информация о задаче</h5>
+          <button
+            type="button"
+            class="task-info-panel__close"
+            aria-label="Закрыть информацию о задаче"
+            @click.stop="taskInfoOpen = false"
+          >
+            <X :size="16" aria-hidden="true" />
+          </button>
+        </header>
+        <AppNoteContent
+          v-if="hasDescription"
+          class="task-info-panel__description"
+          :source="task.description"
+        />
+        <p v-else class="task-info-panel__empty">Нет описания</p>
+
+        <dl class="task-info-panel__details">
+          <div class="task-info-panel__detail">
+            <dt>Статус</dt>
+            <dd>
+              {{
+                archived
+                  ? 'В архиве'
+                  : task.type === 'HABIT'
+                    ? (isHabitDoneToday ? 'Выполнена сегодня' : 'Активна')
+                    : (isVisuallyCompleted ? 'Выполнена' : 'Активна')
+              }}
+            </dd>
+          </div>
+          <div v-if="taskDateLabel" class="task-info-panel__detail">
+            <dt>Дата</dt>
+            <dd>{{ taskDateLabel }}</dd>
+          </div>
+          <div v-if="task.targetTime" class="task-info-panel__detail">
+            <dt>Время</dt>
+            <dd>{{ task.targetTime }}</dd>
+          </div>
+          <div v-if="taskTags.length" class="task-info-panel__detail">
+            <dt>Метки</dt>
+            <dd class="task-info-panel__tags">
+              <span
+                v-for="tag in taskTags"
+                :key="tag.id"
+                class="task-info-panel__tag"
+                :style="{ '--tag-color': tag.color || 'var(--color-accent)' }"
+              >
+                {{ tag.name }}
+              </span>
+            </dd>
+          </div>
+        </dl>
+      </section>
 
       <div
         class="task-bottom"
@@ -160,7 +195,7 @@
           <p v-else-if="archived || !taskTags.length" class="meta-placeholder">Нет тегов</p>
         </div>
 
-        <div class="actions">
+        <div class="actions" @pointerdown.stop @dragstart.stop.prevent>
           <button
             v-if="restoreMode === 'deleted' || restoreMode === 'completed'"
             type="button"
@@ -222,7 +257,7 @@
                 @click.stop="handleHabitComplete"
               >
                 <Transition name="habit-mark" mode="out-in">
-                  <CheckCircle v-if="isHabitDoneToday" key="done" :size="16" aria-hidden="true" />
+                  <CircleCheck v-if="isHabitDoneToday" key="done" :size="18" aria-hidden="true" />
                   <Circle v-else key="todo" :size="16" aria-hidden="true" />
                 </Transition>
               </button>
@@ -315,7 +350,7 @@
 
 <script setup lang="ts">
 import type { Task, TaskType } from '~/types/task.types'
-import { CheckCircle, Check, Circle, Trash2, Edit, Calendar, ChevronLeft, ChevronRight, RotateCcw, Archive, Flame, HelpCircle } from 'lucide-vue-next'
+import { CheckCircle, Circle, CircleCheck, Trash2, Edit, Calendar, ChevronLeft, ChevronRight, RotateCcw, Archive, Flame, Info, X } from 'lucide-vue-next'
 import { canArchiveTask, HORIZON_OPTIONS, isArchivedTask } from '~/utils/taskArchive'
 import { noteIsEmpty } from '~/utils/noteMarkup'
 import { computeHabitStat, habitDayCounts } from '~/utils/habitStats'
@@ -388,90 +423,14 @@ const descriptionText = computed(() =>
 const descExpanded = ref(false)
 const descOverflow = ref(false)
 const descShellRef = ref<HTMLElement | null>(null)
-
-const descHintOpen = ref(false)
-const descHintStyle = ref<Record<string, string>>({})
-const descHintTriggerRef = ref<HTMLElement | null>(null)
-const descHintPanelRef = ref<HTMLElement | null>(null)
-
-const DESC_HINT_HIDE_DELAY = 120
-const DESC_HINT_GAP = 6
-const DESC_HINT_MARGIN = 8
-let descHintHideTimer: ReturnType<typeof setTimeout> | null = null
+const taskInfoOpen = ref(false)
+const taskInfoPanelId = `task-info-panel-${useId().replace(/\W/g, '')}`
 
 const descNeedsHint = computed(() => {
   if (!hasDescription.value) return false
   const text = props.task.description || ''
   return descOverflow.value || text.length > 28 || text.includes('\n')
 })
-
-function cancelDescHintHide() {
-  if (!descHintHideTimer) return
-  clearTimeout(descHintHideTimer)
-  descHintHideTimer = null
-}
-
-function scheduleDescHintHide() {
-  cancelDescHintHide()
-  descHintHideTimer = setTimeout(() => {
-    descHintHideTimer = null
-    descHintOpen.value = false
-  }, DESC_HINT_HIDE_DELAY)
-}
-
-function positionDescHint() {
-  const trigger = descHintTriggerRef.value
-  const panel = descHintPanelRef.value
-  if (!trigger || !panel) return
-
-  const triggerRect = trigger.getBoundingClientRect()
-  const panelRect = panel.getBoundingClientRect()
-  const maxLeft = window.innerWidth - panelRect.width - DESC_HINT_MARGIN
-
-  const left = Math.min(
-    Math.max(DESC_HINT_MARGIN, triggerRect.right - panelRect.width),
-    Math.max(DESC_HINT_MARGIN, maxLeft)
-  )
-
-  let top = triggerRect.bottom + DESC_HINT_GAP
-  if (top + panelRect.height > window.innerHeight - DESC_HINT_MARGIN) {
-    const above = triggerRect.top - DESC_HINT_GAP - panelRect.height
-    top = above >= DESC_HINT_MARGIN
-      ? above
-      : Math.max(DESC_HINT_MARGIN, window.innerHeight - panelRect.height - DESC_HINT_MARGIN)
-  }
-
-  descHintStyle.value = {
-    top: `${Math.round(top)}px`,
-    left: `${Math.round(left)}px`,
-  }
-}
-
-function showDescHint() {
-  cancelDescHintHide()
-  const trigger = descHintTriggerRef.value
-  if (!trigger) return
-
-  if (!descHintOpen.value) {
-    const rect = trigger.getBoundingClientRect()
-    descHintStyle.value = {
-      top: `${Math.round(rect.bottom + DESC_HINT_GAP)}px`,
-      left: `${Math.round(rect.left)}px`,
-    }
-    descHintOpen.value = true
-  }
-
-  nextTick(positionDescHint)
-}
-
-function handleDescHintViewportChange() {
-  if (descHintOpen.value) positionDescHint()
-}
-
-function hideDescHint() {
-  cancelDescHintHide()
-  descHintOpen.value = false
-}
 
 function measureDescOverflow() {
   const el = descShellRef.value
@@ -510,16 +469,11 @@ onMounted(() => {
   })
   window.addEventListener('resize', updateTagShadows)
   window.addEventListener('resize', measureDescOverflow)
-  window.addEventListener('resize', handleDescHintViewportChange)
-  window.addEventListener('scroll', handleDescHintViewportChange, true)
 })
 
 onUnmounted(() => {
   window.removeEventListener('resize', updateTagShadows)
   window.removeEventListener('resize', measureDescOverflow)
-  window.removeEventListener('resize', handleDescHintViewportChange)
-  window.removeEventListener('scroll', handleDescHintViewportChange, true)
-  cancelDescHintHide()
 })
 
 const typeLabel = computed(() => {
@@ -556,6 +510,18 @@ const scheduleValue = computed(() => {
   if (!props.task.targetDate) return ''
   const d = new Date(props.task.targetDate)
   return d.toLocaleDateString('ru', { day: 'numeric', month: 'short' })
+})
+
+const taskDateLabel = computed(() => {
+  if (!props.task.targetDate) return ''
+  const date = new Date(`${props.task.targetDate}T12:00:00`)
+  return Number.isNaN(date.getTime())
+    ? props.task.targetDate
+    : date.toLocaleDateString('ru-RU', {
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+      })
 })
 
 const isCompleted = computed(() => !!props.task.done)
@@ -711,6 +677,7 @@ async function handleDelete() {
 
   --card-pad: var(--space-5);
   --card-gap: var(--space-3);
+  --task-card-border-color: var(--ui-border-color);
 
   position: relative;
   overflow: hidden;
@@ -720,22 +687,34 @@ async function handleDelete() {
   min-height: 0;
   height: 100%;
   border-radius: var(--radius-lg);
+  border-color: var(--task-card-border-color);
+  outline: none;
   color: var(--color-text-primary);
   transition:
     background var(--transition-standard),
-    border-color var(--transition-standard);
+    border-color var(--transition-standard),
+    outline-color var(--transition-standard);
+
+  &.is-task:not(.is-archived) {
+    outline: 2px dashed var(--task-card-border-color);
+    outline-offset: var(--space-1);
+  }
 
   &:hover {
-    border-color: color-mix(in srgb, var(--color-accent) 28%, var(--ui-border-color));
+    --task-card-border-color: color-mix(in srgb, var(--color-accent) 28%, var(--ui-border-color));
   }
 
   &.habit-checked {
-    border-color: color-mix(in srgb, var(--color-success) 28%, var(--ui-border-color));
+    --task-card-border-color: color-mix(in srgb, var(--color-success) 28%, var(--ui-border-color));
   }
 
   &.overdue {
-    border-color: color-mix(in srgb, var(--color-error) 28%, var(--ui-border-color));
+    --task-card-border-color: color-mix(in srgb, var(--color-error) 28%, var(--ui-border-color));
     background: color-mix(in srgb, var(--color-error) 5%, var(--color-surface-1));
+  }
+
+  &.is-archived {
+    --task-card-border-color: color-mix(in srgb, var(--color-text-muted) 45%, var(--ui-border-color));
   }
 
   &.is-dragging {
@@ -816,28 +795,6 @@ async function handleDelete() {
   flex-shrink: 0;
 }
 
-.habit-done-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
-  width: var(--space-5);
-  height: var(--space-5);
-  margin-top: 0;
-  border-radius: var(--radius-full);
-  border: none;
-  background: color-mix(in srgb, var(--color-success) 15%, transparent);
-  color: var(--color-success);
-  cursor: pointer;
-  transition:
-    background var(--transition-standard),
-    color var(--transition-standard);
-
-  &:hover {
-    background: color-mix(in srgb, var(--color-success) 25%, transparent);
-  }
-}
-
 h4 {
   margin: 0;
   flex: 1 1 auto;
@@ -912,7 +869,7 @@ h4 {
   }
 }
 
-.task-desc__hint {
+.task-info-trigger {
   position: relative;
   inset: auto;
   flex: 0 0 auto;
@@ -926,7 +883,7 @@ h4 {
   border-radius: var(--radius-full);
   background: color-mix(in srgb, var(--color-surface-3) 80%, transparent);
   color: var(--color-text-muted);
-  cursor: help;
+  cursor: pointer;
 
   &::after {
     content: '';
@@ -940,26 +897,107 @@ h4 {
   }
 }
 
-.task-card--compact .task-desc__hint {
+.task-card--compact .task-info-trigger {
   position: static;
   inset: auto;
   margin-block-start: 1px;
 }
 
-.task-desc__hint-panel {
-  position: fixed;
-  z-index: var(--z-dropdown);
-  inline-size: min(300px, calc(100vw - var(--space-4)));
-  max-block-size: 40dvh;
-  overflow: auto;
+.task-info-panel {
+  display: grid;
+  gap: var(--space-4);
+  min-inline-size: 0;
+  margin-block-start: var(--space-2);
   padding: var(--space-3);
   border: var(--ui-border);
   border-radius: var(--radius-md);
   background: var(--color-surface-2);
-  box-shadow: var(--shadow-lg);
-  color: var(--color-text-primary);
+}
+
+.task-info-panel__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+
+  h5 {
+    margin: 0;
+    color: var(--color-text-primary);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semibold);
+  }
+}
+
+.task-info-panel__close {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  inline-size: var(--control-icon-size);
+  block-size: var(--control-icon-size);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+
+  &:hover,
+  &:focus-visible {
+    color: var(--color-text-primary);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+}
+
+.task-info-panel__description {
+  color: var(--color-text-secondary);
   font-size: var(--text-sm);
   line-height: var(--leading-normal);
+}
+
+.task-info-panel__empty {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-style: italic;
+}
+
+.task-info-panel__details {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.task-info-panel__detail {
+  display: grid;
+  grid-template-columns: minmax(0, 0.35fr) minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: start;
+}
+
+.task-info-panel__detail dt {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+
+.task-info-panel__detail dd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  margin: 0;
+  color: var(--color-text-primary);
+}
+
+.task-info-panel__tag {
+  padding: var(--space-1) var(--space-2);
+  border: var(--ui-border);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--tag-color) 12%, var(--color-surface-1));
+  color: var(--tag-color);
 }
 
 .habit-complete {

@@ -20,6 +20,7 @@ test('access storage keys stay stable for demo/migrate flows', () => {
   assert.deepEqual([...ACCESS_DATA_KEYS], [
     'carbon-user',
     'carbon-tasks',
+    'carbon-calendar-events',
     'carbon-branches',
     'carbon-rewards',
     'carbon-tags',

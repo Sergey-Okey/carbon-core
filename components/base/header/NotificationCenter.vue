@@ -225,11 +225,13 @@
 import { AlertTriangle, Bell, BellOff, Trash2 } from 'lucide-vue-next'
 import {
   useNotification,
-  type NotificationCategory,
-  type NotificationType,
 } from '~/composables/useNotification'
 import { formatNotificationCountRu } from '~/utils/pluralRu'
-import type { InboxNotification } from '~/types/notification.types'
+import type {
+  InboxNotification,
+  NotificationCategory,
+  NotificationType,
+} from '~/types/notification.types'
 import type { PushNotificationSignal } from '~/plugins/push.client'
 
 type PushSignalChannel = {

@@ -1,6 +1,9 @@
 import { Buffer } from 'node:buffer'
+import type { LookupAddress } from 'node:dns'
 import { lookup } from 'node:dns/promises'
-import { isIP } from 'node:net'
+import { BlockList, isIP } from 'node:net'
+import { request as requestHttp, type IncomingMessage, type RequestOptions } from 'node:http'
+import { request as requestHttps } from 'node:https'
 
 
 export interface WebResult {
@@ -24,6 +27,37 @@ const MAX_PAGES = 2
 const MAX_PAGE_CHARS = 2_500
 const MAX_PAGE_BYTES = 1_500_000
 const PAGE_CACHE_TTL_MS = 10 * 60 * 1000
+const NON_PUBLIC_IPV4 = new BlockList()
+const NON_PUBLIC_IPV6 = new BlockList()
+
+for (const [network, prefix] of [
+  ['0.0.0.0', 8],
+  ['10.0.0.0', 8],
+  ['100.64.0.0', 10],
+  ['127.0.0.0', 8],
+  ['169.254.0.0', 16],
+  ['172.16.0.0', 12],
+  ['192.0.0.0', 24],
+  ['192.0.2.0', 24],
+  ['192.88.99.0', 24],
+  ['192.168.0.0', 16],
+  ['198.18.0.0', 15],
+  ['198.51.100.0', 24],
+  ['203.0.113.0', 24],
+  ['224.0.0.0', 4],
+  ['240.0.0.0', 4],
+] as const) {
+  NON_PUBLIC_IPV4.addSubnet(network, prefix, 'ipv4')
+}
+
+for (const [network, prefix] of [
+  ['2001::', 23],
+  ['2001:db8::', 32],
+  ['2002::', 16],
+  ['3fff::', 20],
+] as const) {
+  NON_PUBLIC_IPV6.addSubnet(network, prefix, 'ipv6')
+}
 
 const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36'
@@ -235,37 +269,61 @@ export function buildSearchBlock(
 
 const pageCache = new Map<string, { at: number; page: WebPage | null }>()
 
-export function isPrivateAddress(address: string): boolean {
-  const ip = address.toLowerCase().replace(/^\[|\]$/g, '')
-  if (ip === '::1' || ip === '::' || ip === '0:0:0:0:0:0:0:1') return true
-  if (ip.startsWith('fe80:') || ip.startsWith('fc') || ip.startsWith('fd')) return true
-  if (ip.startsWith('::ffff:')) return isPrivateAddress(ip.slice(7))
-  if (!/^\d+\.\d+\.\d+\.\d+$/.test(ip)) return false
-  const parts = ip.split('.').map(Number)
-  const [a, b, c] = parts
-  if (a === 0 || a === 10 || a === 127) return true
-  if (a === 169 && b === 254) return true
-  if (a === 172 && b >= 16 && b <= 31) return true
-  if (a === 192 && b === 168) return true
-  if (a === 100 && b >= 64 && b <= 127) return true
-  if (a === 198 && (b === 18 || b === 19)) return true
-  if (a === 192 && b === 0 && c === 0) return true
-  return false
+function mappedIPv4Address(ip: string): string | null {
+  const suffix = ip.slice('::ffff:'.length)
+  if (isIP(suffix) === 4) return suffix
+
+  const [highGroup, lowGroup] = suffix.split(':')
+  if (
+    !highGroup ||
+    !lowGroup ||
+    !/^[\da-f]{1,4}$/i.test(highGroup) ||
+    !/^[\da-f]{1,4}$/i.test(lowGroup)
+  ) {
+    return null
+  }
+
+  const high = Number.parseInt(highGroup, 16)
+  const low = Number.parseInt(lowGroup, 16)
+  return `${high >> 8}.${high & 0xff}.${low >> 8}.${low & 0xff}`
 }
 
-async function assertPublicUrl(raw: string): Promise<URL> {
+export function isAiSearchPrivateAddress(address: string): boolean {
+  const ip = address.toLowerCase().replace(/^\[|\]$/g, '').split('%')[0] ?? ''
+  const family = isIP(ip)
+  if (family === 4) return NON_PUBLIC_IPV4.check(ip, 'ipv4')
+  if (family !== 6) return false
+
+  if (ip.startsWith('::ffff:')) {
+    const mapped = mappedIPv4Address(ip)
+    return mapped === null || NON_PUBLIC_IPV4.check(mapped, 'ipv4')
+  }
+
+  const firstGroup = ip.split(':')[0]
+  const firstHextet = Number.parseInt(firstGroup || '0', 16)
+  if (firstHextet < 0x2000 || firstHextet > 0x3fff) return true
+  return NON_PUBLIC_IPV6.check(ip, 'ipv6')
+}
+
+type PublicTarget = {
+  url: URL
+  address: LookupAddress
+}
+
+async function assertPublicUrl(raw: string): Promise<PublicTarget> {
   const url = new URL(raw)
   if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error('protocol')
   if (url.username || url.password) throw new Error('credentials')
   const host = url.hostname.replace(/^\[|\]$/g, '')
-  if (isIP(host)) {
-    if (isPrivateAddress(host)) throw new Error('private')
-    return url
+  const family = isIP(host)
+  if (family === 4 || family === 6) {
+    if (isAiSearchPrivateAddress(host)) throw new Error('private')
+    return { url, address: { address: host, family } }
   }
   const addresses = await lookup(host, { all: true })
   if (!addresses.length) throw new Error('dns')
-  if (addresses.some((row) => isPrivateAddress(row.address))) throw new Error('private')
-  return url
+  if (addresses.some((row) => isAiSearchPrivateAddress(row.address))) throw new Error('private')
+  return { url, address: addresses[0] }
 }
 
 export function extractPage(html: string, max = MAX_PAGE_CHARS): { title: string; text: string } {
@@ -284,6 +342,61 @@ export function extractPage(html: string, max = MAX_PAGE_CHARS): { title: string
   }
 }
 
+function requestPinned(
+  target: PublicTarget,
+  signal: AbortSignal,
+): Promise<IncomingMessage> {
+  return new Promise((resolve, reject) => {
+    const pinnedLookup: NonNullable<RequestOptions['lookup']> = (_hostname, options, callback) => {
+      if (options.all) {
+        callback(null, [target.address])
+        return
+      }
+      callback(null, target.address.address, target.address.family)
+    }
+    const requestOptions: RequestOptions = {
+      method: 'GET',
+      headers: { 'user-agent': UA, accept: 'text/html,application/xhtml+xml' },
+      signal,
+      lookup: pinnedLookup,
+    }
+    const onResponse = (response: IncomingMessage) => resolve(response)
+    const request =
+      target.url.protocol === 'https:'
+        ? requestHttps(target.url, requestOptions, onResponse)
+        : requestHttp(target.url, requestOptions, onResponse)
+    request.once('error', reject)
+    request.end()
+  })
+}
+
+async function readLimitedText(response: IncomingMessage, maxBytes: number): Promise<string> {
+  const chunks: Buffer[] = []
+  let size = 0
+  let truncated = false
+
+  try {
+    for await (const chunk of response) {
+      const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
+      const remaining = maxBytes - size
+      if (remaining > 0) {
+        const part = buffer.subarray(0, remaining)
+        chunks.push(part)
+        size += part.length
+      }
+      if (size >= maxBytes) {
+        truncated = true
+        response.destroy()
+        break
+      }
+    }
+  } catch (error) {
+    if (!truncated) throw error
+  }
+
+  return Buffer.concat(chunks).toString('utf8')
+}
+
 export async function readPage(rawUrl: string): Promise<WebPage | null> {
   const cached = pageCache.get(rawUrl)
   if (cached && Date.now() - cached.at < PAGE_CACHE_TTL_MS) return cached.page
@@ -295,35 +408,42 @@ export async function readPage(rawUrl: string): Promise<WebPage | null> {
       const target = await assertPublicUrl(current)
       const controller = new AbortController()
       const timer = setTimeout(() => controller.abort(), SEARCH_TIMEOUT_MS)
-      let response: Response
       try {
-        response = await fetch(target, {
-          headers: { 'user-agent': UA, accept: 'text/html,application/xhtml+xml' },
-          signal: controller.signal,
-          redirect: 'manual',
-        })
+        const response = await requestPinned(target, controller.signal)
+        const status = response.statusCode ?? 0
+        if ([301, 302, 303, 307, 308].includes(status)) {
+          const locationHeader = response.headers.location
+          const location = Array.isArray(locationHeader) ? locationHeader[0] : locationHeader
+          response.destroy()
+          if (!location) break
+          current = new URL(location, target.url).toString()
+          continue
+        }
+        if (status < 200 || status >= 300) {
+          response.destroy()
+          break
+        }
+
+        const contentType = response.headers['content-type']
+        const type = Array.isArray(contentType) ? contentType[0] ?? '' : contentType ?? ''
+        if (!/text\/html|application\/xhtml/i.test(type)) {
+          response.destroy()
+          break
+        }
+        const declared = Number(response.headers['content-length'] || 0)
+        if (declared > MAX_PAGE_BYTES) {
+          response.destroy()
+          break
+        }
+
+        const html = await readLimitedText(response, MAX_PAGE_BYTES)
+        const { title, text } = extractPage(html)
+        if (!text) break
+        page = { url: target.url.toString(), title, text }
+        break
       } finally {
         clearTimeout(timer)
       }
-
-      if ([301, 302, 303, 307, 308].includes(response.status)) {
-        const location = response.headers.get('location')
-        if (!location) break
-        current = new URL(location, target).toString()
-        continue
-      }
-      if (!response.ok) break
-
-      const type = response.headers.get('content-type') || ''
-      if (!/text\/html|application\/xhtml/i.test(type)) break
-      const declared = Number(response.headers.get('content-length') || 0)
-      if (declared > MAX_PAGE_BYTES) break
-
-      const html = (await response.text()).slice(0, MAX_PAGE_BYTES)
-      const { title, text } = extractPage(html)
-      if (!text) break
-      page = { url: target.toString(), title, text }
-      break
     }
   } catch {
     page = null

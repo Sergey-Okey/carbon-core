@@ -51,7 +51,7 @@ export default defineEventHandler(async (event) => {
       void sendWelcomeRegistrationMail({ name: user.name, email: user.email })
     }
     const welcomeQuery = created ? '&welcome=1' : ''
-    return sendRedirect(event, `/?oauth=success&refresh=1${welcomeQuery}`)
+    return sendRedirect(event, `/app?oauth=success&refresh=1${welcomeQuery}`)
   } catch (error) {
     console.error('[auth] oauth callback failed', provider, error)
     const statusCode =

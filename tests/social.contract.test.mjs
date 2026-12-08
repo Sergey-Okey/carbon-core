@@ -21,7 +21,7 @@ test('каналы соцсетей описаны один раз и ведут
 })
 
 test('подвалы лендинга и документов показывают одни и те же ссылки', async () => {
-  const landing = await read('pages/onboarding.vue')
+  const landing = await read('pages/index.vue')
   const docs = await read('components/base/PublicInfoPage.vue')
 
   assert.match(landing, /<SocialLinks \/>/)
@@ -29,7 +29,7 @@ test('подвалы лендинга и документов показываю
 })
 
 test('плашка подписки стоит только на лендинге и помнит отказ', async () => {
-  const landing = await read('pages/onboarding.vue')
+  const landing = await read('pages/index.vue')
   const prompt = await read('components/base/SocialSubscribePrompt.vue')
 
   assert.match(landing, /<SocialSubscribePrompt \/>/)

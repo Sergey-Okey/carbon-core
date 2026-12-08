@@ -1,7 +1,7 @@
 <template>
   <main class="public-page">
     <nav>
-      <NuxtLink class="brand" to="/onboarding">COF</NuxtLink>
+      <NuxtLink class="brand" to="/">COF</NuxtLink>
       <div role="group" aria-label="Публичные страницы">
         <NuxtLink to="/roadmap">Roadmap</NuxtLink>
         <NuxtLink to="/privacy" active-class="active">Конфиденциальность</NuxtLink>

@@ -5,28 +5,6 @@
         <h2 class="calendar__month" aria-live="polite">
           {{ mode === 'month' ? monthTitle : yearTitle }}
         </h2>
-        <div class="calendar__arrows">
-          <AppButton
-            type="button"
-            size="sm"
-            variant="ghost"
-            icon-only
-            :aria-label="previousLabel"
-            @click="step(-1)"
-          >
-            <ChevronLeft :size="16" aria-hidden="true" />
-          </AppButton>
-          <AppButton
-            type="button"
-            size="sm"
-            variant="ghost"
-            icon-only
-            :aria-label="nextLabel"
-            @click="step(1)"
-          >
-            <ChevronRight :size="16" aria-hidden="true" />
-          </AppButton>
-        </div>
       </div>
       <AppSegmentedControl
         class="calendar__mode"
@@ -36,24 +14,31 @@
         label="Режим календаря"
         @update:model-value="setMode"
       />
+      <div class="calendar__arrows">
+        <AppButton
+          type="button"
+          size="sm"
+          variant="secondary"
+          icon-only
+          class="calendar__arrow-button"
+          :aria-label="previousLabel"
+          @click="step(-1)"
+        >
+          <ChevronLeft :size="16" aria-hidden="true" />
+        </AppButton>
+        <AppButton
+          type="button"
+          size="sm"
+          variant="secondary"
+          icon-only
+          class="calendar__arrow-button"
+          :aria-label="nextLabel"
+          @click="step(1)"
+        >
+          <ChevronRight :size="16" aria-hidden="true" />
+        </AppButton>
+      </div>
     </div>
-
-    <section
-      v-if="attentionItems.length"
-      class="calendar-attention"
-      aria-label="Требует внимания сегодня"
-    >
-      <h2 class="calendar-attention__title">Требует внимания сегодня</h2>
-      <ul class="calendar-attention__list">
-        <li v-for="item in attentionItems" :key="item.id">
-          <button type="button" class="attention-row" @click="selectToday">
-            <AlertTriangle :size="14" aria-hidden="true" />
-            <span class="attention-row__label">{{ item.label }}</span>
-            <span class="attention-row__hint">{{ item.hint }}</span>
-          </button>
-        </li>
-      </ul>
-    </section>
 
     <div v-if="mode === 'month'" class="calendar__body">
       <CalendarMonthGrid
@@ -70,6 +55,8 @@
         :overload="overload"
         @select="handleSelect"
         @navigate="handleNavigate"
+        @add-task="emit('add-task', $event)"
+        @add-event="openCalendarEventForm"
       />
 
       <div class="calendar__side">
@@ -94,7 +81,8 @@
         <CalendarSideCards
           :month-key="monthKey"
           :month-title="monthTitle"
-          :tasks-by-day="tasksByDay"
+          :calendar-events="calendarEvents"
+          @add-event="openSelectedDateEventForm"
         />
       </div>
     </div>
@@ -106,20 +94,31 @@
       :active-month="viewMonth"
       @select-month="openMonth"
     />
+
+    <CalendarEventForm
+      v-if="eventDateKey"
+      :date-key="eventDateKey"
+      @close="eventDateKey = ''"
+      @save="saveCalendarEvent"
+    />
   </section>
 </template>
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { AlertTriangle, ChevronLeft, ChevronRight } from 'lucide-vue-next'
+import { ChevronLeft, ChevronRight } from 'lucide-vue-next'
 import { useCalendarData } from '~/composables/useCalendarData'
+import { useCalendarReminders } from '~/composables/useCalendarReminders'
+import { useCalendarEventsStore } from '~/stores/calendarEvents.store'
+import type { NewCalendarEvent } from '~/types/calendarEvent.types'
+import { browserLog } from '~/utils/browserLog'
 import {
   dateFromKey,
   getDateKey,
   isOverloaded,
   shiftDateKey,
 } from '~/utils/calendarMath'
-import { pluralRu } from '~/utils/pluralRu'
+import { useNotification } from '~/composables/useNotification'
 
 const emit = defineEmits<{
   'open-task': [id: string]
@@ -132,6 +131,12 @@ const MODE_OPTIONS = [
   { label: 'Месяц', value: 'month' },
   { label: 'Год', value: 'year' },
 ]
+
+const calendarEventsStore = useCalendarEventsStore()
+const { warning } = useNotification()
+const { scheduleCalendarReminder } = useCalendarReminders()
+const eventDateKey = ref('')
+const calendarEvents = computed(() => calendarEventsStore.events)
 
 const {
   todayKey,
@@ -147,14 +152,12 @@ const {
   habitsByDay,
   overload,
   overdueByDay,
-  todayLoad,
   monthSummary,
   loadForDay,
   habitEntriesForDay,
   setView,
   shiftMonth,
   shiftYear,
-  goToToday,
 } = useCalendarData()
 
 const mode = ref<'month' | 'year'>('month')
@@ -193,35 +196,6 @@ const selectedOverdueCount = computed(
     ).length
 )
 
-type AttentionItem = {
-  id: string
-  label: string
-  hint: string
-}
-
-const attentionItems = computed<AttentionItem[]>(() => {
-  const items: AttentionItem[] = []
-  const overdue = monthSummary.value.overdue
-
-  if (overdue > 0) {
-    items.push({
-      id: 'overdue',
-      label: `${overdue} ${pluralRu(overdue, 'просроченная задача', 'просроченные задачи', 'просроченных задач')}`,
-      hint: 'открыть сегодня',
-    })
-  }
-
-  if (isOverloaded(todayLoad.value, overload.value)) {
-    items.push({
-      id: 'overload',
-      label: `Сегодня перегружено задач: ${todayLoad.value.workload}`,
-      hint: 'разгрузить день',
-    })
-  }
-
-  return items.slice(0, 2)
-})
-
 const previousLabel = computed(() =>
   mode.value === 'year' ? 'Предыдущий год' : 'Предыдущий месяц'
 )
@@ -247,12 +221,6 @@ function step(direction: number) {
   )
 }
 
-function selectToday() {
-  goToToday()
-  selectedKey.value = todayKey.value
-  mode.value = 'month'
-}
-
 function handleSelect(key: string) {
   selectedKey.value = key
   const date = dateFromKey(key)
@@ -263,6 +231,39 @@ function handleSelect(key: string) {
 
 function handleNavigate(payload: { months: number }) {
   shiftMonth(payload.months)
+}
+
+function openCalendarEventForm(dateKey: string) {
+  eventDateKey.value = dateKey
+}
+
+function openSelectedDateEventForm() {
+  openCalendarEventForm(selectedKey.value)
+}
+
+async function saveCalendarEvent(input: NewCalendarEvent) {
+  const calendarEvent = calendarEventsStore.addCalendarEvent(input)
+  if (!calendarEvent) {
+    warning('Не удалось сохранить событие. Проверьте название, дату и время.')
+    return
+  }
+
+  eventDateKey.value = ''
+  if (!calendarEvent.time) return
+
+  try {
+    await scheduleCalendarReminder({
+      kind: 'event',
+      title: calendarEvent.title,
+      dateKey: calendarEvent.dateKey,
+      time: calendarEvent.time,
+    })
+  } catch (error) {
+    browserLog.warn('calendar', 'Event reminder scheduling failed', {
+      message: error instanceof Error ? error.message : String(error),
+    })
+    warning('Событие сохранено, но уведомления не настроены.')
+  }
 }
 
 function openMonth(month: number) {
@@ -284,24 +285,40 @@ function openMonth(month: number) {
   block-size: 100%;
   min-block-size: 0;
   min-inline-size: 0;
+  container-type: inline-size;
   color: var(--color-text-primary);
 }
 
 .calendar__arrows {
   display: flex;
+  grid-area: arrows;
   gap: var(--space-1);
 }
 
+.calendar__arrows :deep(.calendar__arrow-button) {
+  border: var(--ui-border);
+  background-color: var(--color-surface-2);
+  color: var(--color-text-primary);
+
+  @media (hover: hover) and (pointer: fine) {
+    &:hover:not(:disabled) {
+      border-color: color-mix(in srgb, var(--color-accent) 35%, var(--ui-border-color));
+      background-color: color-mix(in srgb, var(--color-accent) 12%, var(--color-surface-2));
+    }
+  }
+}
+
 .calendar__toolbar {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-areas: 'period mode arrows';
   align-items: center;
-  justify-content: space-between;
   gap: var(--space-3);
 }
 
 .calendar__period {
   display: flex;
+  grid-area: period;
   align-items: center;
   gap: var(--space-3);
   min-inline-size: 0;
@@ -318,75 +335,30 @@ function openMonth(month: number) {
 }
 
 .calendar__mode {
-  flex: 0 0 auto;
-  inline-size: min(100%, 13rem);
+  grid-area: mode;
+  inline-size: 13rem;
 }
 
-.calendar-attention {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-3);
-  border: 1px solid color-mix(in srgb, var(--color-warning) 28%, transparent);
-  border-radius: var(--radius-md);
-  background-color: color-mix(in srgb, var(--color-warning) 7%, transparent);
-}
-
-.calendar-attention__title {
-  margin: 0;
-  color: var(--color-warning);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-semibold);
-  letter-spacing: 0.02em;
-}
-
-.calendar-attention__list {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.attention-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  inline-size: 100%;
-  padding: var(--space-2);
-  border: none;
-  border-radius: var(--radius-sm);
-  background-color: transparent;
-  color: var(--color-text-primary);
-  font: inherit;
-  text-align: start;
-  cursor: pointer;
-  transition: background-color var(--transition-standard);
-
-  &:focus-visible {
-    outline: 2px solid var(--color-accent);
-    outline-offset: 2px;
+@container (max-width: 560px) {
+  .calendar__toolbar {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'period period'
+      'mode arrows';
   }
 
-  @media (hover: hover) and (pointer: fine) {
-    &:hover {
-      background-color: color-mix(in srgb, var(--color-warning) 10%, transparent);
-    }
+  .calendar__period {
+    inline-size: 100%;
   }
-}
 
-.attention-row__label {
-  flex: 1 1 auto;
-  min-inline-size: 0;
-  font-size: var(--text-sm);
-  font-weight: var(--weight-medium);
-}
+  .calendar__mode {
+    inline-size: 100%;
+    max-inline-size: 11rem;
+  }
 
-.attention-row__hint {
-  @include caption-text;
-  color: var(--color-text-muted);
-  white-space: nowrap;
+  .calendar__arrows {
+    justify-self: end;
+  }
 }
 
 .calendar__body {
@@ -413,7 +385,22 @@ function openMonth(month: number) {
   padding-block-end: var(--space-1);
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@media (max-height: 720px) {
+  .calendar {
+    block-size: auto;
+  }
+
+  .calendar__body {
+    flex: 0 0 auto;
+    grid-template-rows: auto;
+  }
 }
 
 @media (max-width: 1023px) {
@@ -429,26 +416,9 @@ function openMonth(month: number) {
 }
 
 @media (max-width: 767px) {
-  // На телефоне месяц слева, листание прижато к правому краю.
-  .calendar__period {
-    inline-size: 100%;
-    justify-content: space-between;
-  }
-
-  .calendar__mode {
-    inline-size: 100%;
-  }
-
   .calendar__body {
     gap: var(--space-3);
   }
 
-  .attention-row__hint {
-    display: none;
-  }
-
-  .attention-row {
-    min-block-size: var(--space-11);
-  }
 }
 </style>
