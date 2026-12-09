@@ -176,8 +176,8 @@ describe('transient UI persistence boundaries', () => {
 })
 
 describe('launch readiness and recovery', () => {
-  const mountLaunch = (ready = false) => mount(AppLaunchScreen, {
-    props: { ready },
+  const mountLaunch = (ready = false, instant = false) => mount(AppLaunchScreen, {
+    props: { ready, instant },
     attachTo: document.body,
     global: { stubs: { DotSphereLoader: true } },
   })
@@ -204,6 +204,20 @@ describe('launch readiness and recovery', () => {
     await wrapper.setProps({ ready: true })
     expect(done).toHaveBeenCalledTimes(1)
     window.removeEventListener('cof:launch-complete', done)
+  })
+
+  it('restarts the launch screen when navigating from an instant route into the app', async () => {
+    const wrapper = mountLaunch(true, true)
+    expect(wrapper.find('.launch-screen').exists()).toBe(false)
+
+    await wrapper.setProps({ instant: false })
+    expect(wrapper.find('.launch-screen').exists()).toBe(true)
+    expect(document.documentElement.dataset.launchComplete).toBeUndefined()
+
+    wrapper.getComponent({ name: 'DotSphereLoader' }).vm.$emit('ordered')
+    await nextTick()
+    expect(wrapper.find('.launch-screen').exists()).toBe(false)
+    expect(document.documentElement.dataset.launchComplete).toBe('1')
   })
 
   it('focuses an actionable retry after a load failure, without revealing stale content', async () => {

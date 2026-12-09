@@ -228,7 +228,7 @@ test('onboarding marks itself seen and every guest redirect lands on auth', asyn
 
   assert.match(onboarding, /onboardingStore\.markAsSeen\(\)/)
   assert.match(onboarding, /navigateTo\([^)]*'\/auth'/)
-  assert.match(middleware, /navigateTo\('\/', \{ replace: true \}\)/)
+  assert.match(middleware, /navigateTo\('\/auth', \{ replace: true \}\)/)
   assert.match(middleware, /navigateTo\('\/auth', \{ replace: true \}\)/)
   assert.doesNotMatch(middleware, /navigateTo\([^)]*'\/register'/)
 })

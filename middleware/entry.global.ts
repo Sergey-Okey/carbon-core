@@ -1,16 +1,6 @@
 import { readAccessMode } from '~/utils/accessStorage'
 import { LEGACY_APP_QUERY_KEYS } from '~/utils/appRoute'
 
-function safeParse<T>(raw: string | null, fallback: T): T {
-  if (!raw) return fallback
-
-  try {
-    return JSON.parse(raw) as T
-  } catch {
-    return fallback
-  }
-}
-
 export default defineNuxtRouteMiddleware(async (to) => {
   if (!import.meta.client) return
 
@@ -26,16 +16,9 @@ export default defineNuxtRouteMiddleware(async (to) => {
   const shouldRefreshAfterOAuth = to.query.oauth === 'success'
   await authStore.init({ force: shouldRefreshAfterOAuth })
 
-  const onboardingState = safeParse<{ hasSeenOnboarding: boolean } | null>(
-    localStorage.getItem('carbon-onboarding'),
-    null
-  )
-  const users = safeParse<unknown[]>(localStorage.getItem('carbon-users'), [])
   const isAuthenticated = Boolean(
     authStore.isAuthenticated && authStore.currentUser
   )
-  const hasSeenOnboarding = Boolean(onboardingState?.hasSeenOnboarding)
-  const hasUsers = users.length > 0
   const isDemo = accessMode === 'demo'
   const isPublicRoute = [
     '/',
@@ -63,10 +46,6 @@ export default defineNuxtRouteMiddleware(async (to) => {
   }
 
   if (isAuthenticated) return
-
-  if (!hasSeenOnboarding && !hasUsers && !isPublicRoute) {
-    return navigateTo('/', { replace: true })
-  }
 
   if (!isAuthenticated && !isDemo && !isPublicRoute) {
     return navigateTo('/auth', { replace: true })

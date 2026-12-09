@@ -231,6 +231,25 @@ test.describe('лендинг онбординга', () => {
     expect(overflow).toBe('visible')
   })
 
+  test('гостя без состояния онбординга направляет к авторизации, а не на главную', async ({ page }) => {
+    await page.addInitScript(() => localStorage.clear())
+    await page.route('**/api/auth/session', (route) =>
+      route.fulfill({ json: { user: null } })
+    )
+
+    await page.goto('/app')
+
+    await expect(page).toHaveURL(/\/auth(?:\?|$)/)
+  })
+
+  test('скрывает карточку цели в блоке этапов онбординга', async ({ page }) => {
+    await gotoOnboarding(page)
+
+    const goal = page.locator('[data-flow-card="goal"]')
+    await expect(goal).toHaveAttribute('aria-hidden', 'true')
+    await expect(goal).toBeHidden()
+  })
+
   test('переключается светлая и тёмная тема', async ({ page }) => {
     await gotoOnboarding(page)
 

@@ -1782,6 +1782,8 @@ onBeforeUnmount(() => {
                 class="fnode fnode--branch"
                 :class="{ 'is-expanded': flowPinned[flowGoal.id] }"
                 data-flow-card="goal"
+                aria-hidden="true"
+                inert
               >
                 <div class="fnode__main">
                   <div class="fnode__head">
@@ -3162,6 +3164,8 @@ html:not(.light-theme) .hero__lead {
   inline-size: 240px;
   border-style: dashed;
   border-color: color-mix(in srgb, var(--node-marker-color) 78%, var(--text));
+  visibility: hidden;
+  pointer-events: none;
 }
 
 .fnode--milestone {

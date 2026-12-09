@@ -58,6 +58,30 @@ function markLaunchComplete() {
   window.dispatchEvent(new CustomEvent('cof:launch-complete'))
 }
 
+function clearLaunchTimers() {
+  if (fallbackTimer) {
+    window.clearTimeout(fallbackTimer)
+    fallbackTimer = 0
+  }
+  if (readinessTimer) {
+    window.clearTimeout(readinessTimer)
+    readinessTimer = 0
+  }
+}
+
+function startLaunch() {
+  clearLaunchTimers()
+  animationReady.value = false
+  timedOut.value = false
+  visible.value = true
+  document.documentElement.classList.remove('launch-ready')
+  delete document.documentElement.dataset.launchComplete
+  fallbackTimer = window.setTimeout(onOrdered, Math.min(fallbackMs, 2800))
+  if (!props.ready) {
+    readinessTimer = window.setTimeout(() => { timedOut.value = true }, 30_000)
+  }
+}
+
 function finishLaunch() {
   if (!visible.value || !props.ready || hasError.value || !animationReady.value) return
   visible.value = false
@@ -76,8 +100,21 @@ function onOrdered() {
 watch(() => props.ready, (ready) => {
   if (!ready) return
   window.clearTimeout(readinessTimer)
+  readinessTimer = 0
   timedOut.value = false
   finishLaunch()
+}, { flush: 'post' })
+
+watch(() => props.instant, (instant) => {
+  if (instant) {
+    clearLaunchTimers()
+    visible.value = false
+    animationReady.value = false
+    timedOut.value = false
+    markLaunchComplete()
+    return
+  }
+  startLaunch()
 }, { flush: 'post' })
 
 watch(hasError, async (error) => {
@@ -91,17 +128,13 @@ onMounted(() => {
     markLaunchComplete()
     return
   }
-  fallbackTimer = window.setTimeout(onOrdered, Math.min(fallbackMs, 2800))
-  if (!props.ready) {
-    // A stalled restore or lazy chunk must offer recovery, never reveal stale content.
-    readinessTimer = window.setTimeout(() => { timedOut.value = true }, 30_000)
-  }
+  startLaunch()
+  // A stalled restore or lazy chunk must offer recovery, never reveal stale content.
   if (hasError.value) retryButton.value?.focus({ preventScroll: true })
 })
 
 onUnmounted(() => {
-  if (fallbackTimer) window.clearTimeout(fallbackTimer)
-  if (readinessTimer) window.clearTimeout(readinessTimer)
+  clearLaunchTimers()
 })
 </script>
 
