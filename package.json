@@ -43,6 +43,8 @@
     "agents:dsh:presets": "node scripts/agents/dsh-presets.mjs",
     "agents:dsh:presets:write": "node scripts/agents/dsh-presets.mjs --write",
     "agents:dsh:presets:check": "node scripts/agents/dsh-presets.mjs --check",
+    "agents:dsh:bundle": "node scripts/agents/dsh-bundle.mjs",
+    "agents:dsh:bundle:check": "node scripts/agents/dsh-bundle.mjs --check",
     "check": "npm run typecheck && npm run build",
     "start": "node .output/server/index.mjs",
     "preview": "node node_modules/nuxt/bin/nuxt.mjs preview",

@@ -1,0 +1,13 @@
+{
+  "name": "@local/dsh-carbon-core-agents",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Агентские пресеты команды carbon-core (15 ролей) для DeepSeek Harness.",
+  "type": "module",
+  "files": ["cordis.patch.yml"],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

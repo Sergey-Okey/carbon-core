@@ -765,8 +765,9 @@ function tickDonateNudge(): void {
   requestDonateNudge()
 }
 
-// Второй повод — скролл: человек прошёл лендинг до половины и уже видел, на что
-// идут деньги. Срабатывает один раз за визит, дальше напоминает только таймер.
+// Второй повод — скролл: показываем ближе к концу страницы, когда человек уже
+// увидел продукт и решает, оставить ли поддержку. Срабатывает один раз за визит,
+// дальше напоминает только таймер.
 function onDonateAutoScroll(): void {
   if (donateScrollShown || donateAskedManually || donateOpen.value) return
   if (donateScrollFrame) return
@@ -777,7 +778,7 @@ function onDonateAutoScroll(): void {
 
     const doc = document.documentElement
     const scrollable = doc.scrollHeight - window.innerHeight
-    if (scrollable <= 0 || window.scrollY < scrollable / 2) return
+    if (scrollable <= 0 || window.scrollY < scrollable * 0.7) return
 
     if (requestDonateNudge()) donateScrollShown = true
   })
@@ -1712,7 +1713,7 @@ onBeforeUnmount(() => {
           <div class="shell hero__inner">
             <h1 id="hero-title" class="hero__title">
               <span class="hero__line">
-                <span class="hero__line-inner">От цели</span>
+                <span class="hero__line-inner">От цели </span>
               </span>
               <span class="hero__line">
                 <span class="hero__line-inner">до плана на доске</span>
@@ -1743,12 +1744,25 @@ onBeforeUnmount(() => {
                 Создать аккаунт
               </AppButton>
             </div>
+
+            <p class="hero__note" data-hero>
+              Без регистрации · данные остаются на устройстве
+            </p>
           </div>
 
           <div class="shell hero__stage">
             <div class="stage">
               <div class="hero-shot">
                 <picture>
+                  <source
+                    type="image/jpeg"
+                    sizes="(max-width: 767px) 92vw, 94vw"
+                    srcset="
+                      /images/onboarding/board-preview-720w.jpg   720w,
+                      /images/onboarding/board-preview-1440w.jpg 1440w,
+                      /images/onboarding/board-preview-1440.jpg  2880w
+                    "
+                  />
                   <img
                     src="/images/onboarding/board-preview-1440.jpg"
                     alt="Доска COF Board: цель, ветки, этапы и задачи"
@@ -1766,7 +1780,7 @@ onBeforeUnmount(() => {
         <section id="flow" class="flow" aria-labelledby="flow-title">
           <div class="shell flow__inner">
             <h2 id="flow-title" class="flow__title section-title" data-flow-title>
-              Этапы и задачи внутри цели
+              Этапы и задачи
             </h2>
 
             <div ref="flowRailRef" class="flow__rail">
@@ -1891,7 +1905,7 @@ onBeforeUnmount(() => {
               </div>
             </div>
 
-            <p class="flow__note" data-flow-note>
+            <p class="flow__note" data-flow-note aria-hidden="true">
               Поставьте цель, разбейте на этапы, привяжите задачи — или попросите агента.
             </p>
           </div>
@@ -1899,7 +1913,7 @@ onBeforeUnmount(() => {
 
         <section id="rule" class="rule" aria-labelledby="rule-title">
           <div class="shell rule__inner">
-            <h2 id="rule-title" class="rule__title section-title" data-rule-title>Три слота и архив</h2>
+            <h2 id="rule-title" class="rule__title section-title" data-rule-title>Три активные задачи</h2>
 
             <div class="rule__board">
               <div class="rule__grid">
@@ -2055,7 +2069,7 @@ onBeforeUnmount(() => {
         <section id="showcase" class="showcase" aria-labelledby="showcase-title">
           <div class="shell showcase__inner">
             <div class="showcase__intro">
-              <h2 id="showcase-title" class="showcase__title section-title">Аналитика прогресса</h2>
+              <h2 id="showcase-title" class="showcase__title section-title">Прогресс по фактам</h2>
             </div>
 
             <div class="showcase__table">
@@ -2338,7 +2352,7 @@ onBeforeUnmount(() => {
 
         <section id="collab" class="collab" aria-labelledby="collab-title">
           <div class="shell collab__inner">
-            <h2 id="collab-title" class="collab__title section-title" data-collab-reveal>Делайте вместе</h2>
+            <h2 id="collab-title" class="collab__title section-title" data-collab-reveal>Вместе на одной доске</h2>
             <CollabMotionBoard class="collab__board" />
           </div>
         </section>
@@ -2350,7 +2364,7 @@ onBeforeUnmount(() => {
 
           <div class="shell handoff__inner">
             <div class="handoff__head" data-handoff-reveal>
-              <h2 id="handoff-title" class="handoff__title section-title">Планируйте по-крупному</h2>
+              <h2 id="handoff-title" class="handoff__title section-title">Телефон и компьютер</h2>
             </div>
 
             <div class="handoff__frames">
@@ -2413,7 +2427,11 @@ onBeforeUnmount(() => {
           </div>
         </section>
 
-        <section id="product" class="product-intro" aria-labelledby="product-intro-title">
+        <section
+          id="product"
+          class="product-intro product-intro--seo"
+          aria-labelledby="product-intro-title"
+        >
           <div class="shell product-intro__inner">
             <h2 id="product-intro-title" class="product-intro__title section-title">
               Цель становится понятнее, когда виден следующий шаг
@@ -2526,7 +2544,7 @@ onBeforeUnmount(() => {
                   <ul class="donate-rows">
                     <li v-for="app in donateApps" :key="app.id" :class="['drow', `drow--${app.id}`]">
                       <span class="drow__icon" aria-hidden="true">
-                        <component :is="app.icon" :size="30" />
+                        <component :is="app.icon" :size="26" />
                       </span>
                       <span class="drow__label">{{ app.label }}</span>
                     </li>
@@ -2670,6 +2688,20 @@ onBeforeUnmount(() => {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-5);
   }
+}
+
+// Текст о продукте нужен поиску, но не экрану: он остаётся в разметке
+// для краулера и скринридера, а визуально не занимает ни пикселя.
+.product-intro--seo {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
 }
 
 .section-glow {
@@ -2996,6 +3028,29 @@ html:not(.light-theme) .hero__lead {
   justify-content: center;
   gap: var(--space-3);
   margin-block-start: var(--space-8);
+}
+
+// Микрокопия под CTA: снимает два вопроса гостя до клика.
+// 12 px и вес 400 держат строку «Без регистрации · данные остаются на устройстве»
+// в одну на 390 и выше; на 320 допустимы две строки, поэтому паддинги не уменьшаем.
+// Под текстом — синий шейдер героя: без своей подложки строка не проходит AA,
+// плашка приглушает фон, но не закрывает его полностью.
+.hero__note {
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  margin: var(--space-4) auto 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-full);
+  background: color-mix(in oklab, var(--color-bg) 78%, transparent);
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-normal);
+  line-height: var(--leading-normal);
+  text-wrap: balance;
+}
+
+html:not(.light-theme) .hero__note {
+  color: var(--color-text-primary);
 }
 
 .hero__cta {
@@ -3378,6 +3433,7 @@ html:not(.light-theme) .hero__lead {
 
 .flow__note {
   @include text-clamp(3);
+  visibility: hidden;
   margin: 0;
   max-inline-size: 52ch;
   color: var(--color-text-secondary);
@@ -4821,8 +4877,10 @@ html:not(.light-theme) .hero__lead {
     gap: var(--space-2);
   }
 
-  .nav__login,
-  .nav__demo {
+  // Специфичность выше, чем у .app-button из чанка компонента: иначе правило
+  // проигрывает каскаду и шапка вылезает за экран.
+  .nav__actions .nav__login,
+  .nav__actions .nav__demo {
     display: none;
   }
 
@@ -5003,7 +5061,9 @@ html:not(.light-theme) .hero__lead {
   inset: 0;
   z-index: var(--z-modal);
   display: grid;
-  place-items: center;
+  grid-template-rows: minmax(0, 1fr) auto minmax(0, 0.4fr);
+  align-items: start;
+  justify-items: center;
   padding: max(var(--space-4), env(safe-area-inset-top, 0px))
     max(var(--space-4), env(safe-area-inset-right, 0px))
     max(var(--space-4), env(safe-area-inset-bottom, 0px))
@@ -5022,10 +5082,11 @@ html:not(.light-theme) .hero__lead {
 
   position: relative;
   display: grid;
+  grid-row: 2;
   grid-template-columns: minmax(0, 1.14fr) minmax(0, 0.86fr);
   inline-size: min(100%, 1140px);
-  min-block-size: min(calc(100dvh - 2 * var(--space-8)), 660px);
-  max-block-size: min(calc(100dvh - 2 * var(--space-6)), 820px);
+  min-block-size: min(calc(100dvh - 2 * var(--space-10)), 600px);
+  max-block-size: min(calc(100dvh - 2 * var(--space-6)), 760px);
   overflow: hidden;
   border: var(--ui-border);
   border-radius: var(--radius-lg);
@@ -5077,7 +5138,7 @@ html:not(.light-theme) .hero__lead {
   position: relative;
   display: grid;
   align-content: center;
-  padding: clamp(var(--space-8), 4vw, var(--space-12)) clamp(var(--space-5), 2.6vw, var(--space-8));
+  padding: clamp(var(--space-7), 3.4vw, var(--space-10));
   overflow: hidden;
   background: var(--color-glow-ink);
   color: var(--color-on-glow);
@@ -5153,7 +5214,7 @@ html:not(.light-theme) .hero__lead {
 .donate-hero__content {
   display: grid;
   justify-items: center;
-  gap: var(--space-4);
+  gap: var(--space-3);
   inline-size: 100%;
   max-inline-size: 32rem;
   margin-inline: auto;
@@ -5162,10 +5223,10 @@ html:not(.light-theme) .hero__lead {
 .donate-hero__title {
   margin: 0;
   font-family: 'Space Grotesk', var(--font-sans);
-  font-size: clamp(2.35rem, 3.5vw, 3.4rem);
+  font-size: var(--heading-display);
   font-weight: var(--weight-bold);
   letter-spacing: normal;
-  line-height: 1.04;
+  line-height: var(--heading-display-leading);
   text-wrap: balance;
 }
 
@@ -5193,7 +5254,7 @@ html:not(.light-theme) .hero__lead {
 .donate-rows {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-3);
+  gap: var(--space-2);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -5207,7 +5268,7 @@ html:not(.light-theme) .hero__lead {
   justify-items: center;
   gap: var(--space-2);
   min-inline-size: 0;
-  padding: var(--space-5) var(--space-2);
+  padding: var(--space-4) var(--space-2);
   border: var(--ui-border);
   border-radius: var(--radius-md);
   background: var(--color-surface-2);
@@ -5476,6 +5537,82 @@ html.light-theme .drow--windows .drow__icon {
   .donate-body {
     justify-content: flex-start;
     padding: var(--space-5);
+  }
+}
+
+@media (max-width: 767px) {
+  .donate-panel {
+    max-block-size: min(calc(100dvh - 2 * var(--space-3)), 720px);
+  }
+
+  .donate-hero {
+    padding-block: var(--space-5);
+    padding-inline: var(--space-4);
+  }
+
+  .donate-hero__content {
+    padding-inline: var(--space-5);
+    gap: var(--space-2);
+  }
+
+  .donate-hero__title {
+    font-size: var(--text-3xl);
+  }
+
+  .donate-hero__text {
+    font-size: var(--text-md);
+    line-height: var(--leading-normal);
+  }
+
+  .donate-body {
+    gap: var(--space-4);
+    padding: var(--space-4);
+  }
+
+  .donate-rows {
+    gap: var(--space-2);
+  }
+
+  .drow {
+    padding: var(--space-4) var(--space-2);
+  }
+
+  .drow__icon {
+    block-size: var(--space-8);
+  }
+
+  .drow__label {
+    font-size: var(--text-sm);
+  }
+
+  .donate-body__lead {
+    font-size: var(--text-lg);
+  }
+
+  .donate-usdt__toggle {
+    min-block-size: var(--touch-target);
+  }
+}
+
+@media (max-width: 420px) {
+  .donate-hero__title {
+    font-size: var(--text-2xl);
+  }
+
+  // Угловой контрол не должен наезжать на заголовок на узких экранах.
+  .donate-hero__content {
+    padding-inline-end: var(--space-9);
+  }
+}
+
+@media (max-height: 560px) {
+  .donate-panel {
+    max-block-size: calc(100dvh - 2 * var(--space-3));
+    overflow-y: auto;
+  }
+
+  .donate-hero {
+    padding-block: var(--space-5);
   }
 }
 

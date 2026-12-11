@@ -18,6 +18,7 @@ interface ShaderGlow {
   sync: (uniforms: Record<string, Uniform>) => void
   pauseWhenHidden?: boolean
   idleStopsLoop?: boolean
+  fps?: number
 }
 
 const VERTEX = `
@@ -62,15 +63,26 @@ void main() {
 
   // Свет стелется широкой волной по нижнему краю всего экрана,
   // ядро у края выбелено, края чуть тусклее середины.
-  // Частоты ниже ~0.2 Гц: амплитуда волны всего 14 %, при быстром темпе
+  // Частоты в доли герца: амплитуда волны всего 20 %, при быстром темпе
   // это читается как дрожание, а не как наплыв.
-  float sway = sin(uTime * 0.3) * 0.14;
-  float pulse = 0.92 + 0.08 * sin(uTime * 0.7);
-  float band = exp(-p.y * p.y * 3.4);
+  // Новые слагаемые при uTime = 0 дают ноль (swell — единицу): статичный кадр
+  // reduced-motion остаётся прежним.
+  float breath = sin(uTime * 0.483);
+  float sway = sin(uTime * 0.24) * 0.20;
+  float pulse = 0.92 + 0.06 * sin(uTime * 0.70);
+  float swell = 1.0 + 0.04 * sin(uTime * 0.331);
+  float band = exp(-pow(p.y - 0.05 * breath, 2.0) * 3.4);
   float dx = p.x - sway;
   float spread = exp(-dx * dx * 0.28);
   float ripple = 0.86 + 0.14 * sin(p.x * 3.6 - uTime * 1.0);
-  float floorGlow = band * mix(0.12, 1.0, spread) * ripple * pulse * (0.95 + uProgress * 0.4);
+  float floorGlow = band * mix(0.12, 1.0, spread) * ripple * pulse * swell * (0.95 + uProgress * 0.4);
+
+  // Полог: медленная дуга света за заголовком. shelfT = 0 при uTime = 0,
+  // поэтому статичный кадр добавки не получает.
+  float shelfT = 0.5 - 0.5 * cos(uTime * 0.393);
+  float shelfY = 0.74 + 0.055 * sin(uTime * 0.393 - 1.0);
+  float shelf = shelfT * exp(-pow((uv.y - shelfY) * 7.5, 2.0))
+              * (0.55 + 0.45 * sin(p.x * 1.4 + uTime * 0.217));
 
   if (uLight > 0.5) {
     // Синий свет по светлому фону читаем кольцом лёгкого затемнения вокруг волны.
@@ -80,11 +92,13 @@ void main() {
     color = uBg - shade * 0.14;
     color = mix(color, uGlow, lightAmt);
     color += grain * 0.006;
+    color -= shelf * 0.022;
   } else {
     float amt = clamp(floorGlow, 0.0, 1.0);
     vec3 lit = mix(uGlow, vec3(1.0), pow(amt, 1.5) * 0.9);
     color += lit * amt * 1.7;
     color += grain * 0.02;
+    color += uGlow * shelf * 0.10;
   }
 
   gl_FragColor = vec4(color, 1.0);
@@ -241,6 +255,7 @@ async function mountShader(options: ShaderGlow): Promise<HeroGlowHandle | null> 
     sync,
     pauseWhenHidden,
     idleStopsLoop = false,
+    fps,
   } = options
 
   let renderer!: Renderer
@@ -304,7 +319,11 @@ async function mountShader(options: ShaderGlow): Promise<HeroGlowHandle | null> 
     let target = 0
     let frame = 0
     let last = performance.now()
-    const start = last
+    let start = last
+    let stoppedAt = 0
+    // При fps кадр рисуется не чаще 1000 / fps мс: шейдеру хватает 30.
+    const frameBudget = fps ? 1000 / fps : 0
+    let drawnAt = 0
     let onScreen = true
 
     const writeEnergy = (value: number): void => {
@@ -313,6 +332,11 @@ async function mountShader(options: ShaderGlow): Promise<HeroGlowHandle | null> 
     }
 
     const loop = (now: number): void => {
+      if (frameBudget && now - drawnAt < frameBudget) {
+        frame = requestAnimationFrame(loop)
+        return
+      }
+      drawnAt = now
       const delta = Math.min(0.05, (now - last) / 1000)
       last = now
       progress += (target - progress) * (1 - Math.exp(-delta * 7))
@@ -332,7 +356,13 @@ async function mountShader(options: ShaderGlow): Promise<HeroGlowHandle | null> 
 
     const startLoop = (): void => {
       if (frame) return
-      last = performance.now()
+      const now = performance.now()
+      // Фаза времени продолжается с момента остановки: uTime не прыгает вперёд.
+      if (stoppedAt) {
+        start += now - stoppedAt
+        stoppedAt = 0
+      }
+      last = now
       frame = requestAnimationFrame(loop)
     }
 
@@ -340,6 +370,7 @@ async function mountShader(options: ShaderGlow): Promise<HeroGlowHandle | null> 
       if (!frame) return
       cancelAnimationFrame(frame)
       frame = 0
+      stoppedAt = performance.now()
     }
 
     if (!reduceMotion && !(idleStopsLoop && target === 0)) {
@@ -415,6 +446,8 @@ export async function mountHeroGlow(
     fragment: FRAGMENT,
     reduceMotion: options.reduceMotion,
     alpha: false,
+    pauseWhenHidden: true,
+    fps: 30,
     uniforms: {
       uResolution: { value: null },
       uTime: { value: 0 },
