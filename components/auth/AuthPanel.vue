@@ -4,32 +4,22 @@
       <div class="auth-card__brand-slot" :class="{ 'is-mobile-landing': isMobile && !mobileFormOpen }">
         <AuthBrandStage class="auth-card__brand" :slogan="brandSlogan" />
 
-        <div v-if="isMobile && !mobileFormOpen" class="auth-mobile-dock"
-          :class="{ 'auth-mobile-dock--single': !isRegister }">
+        <div v-if="isMobile && !mobileFormOpen" class="auth-mobile-dock">
           <AppButton type="button" variant="primary" class="auth-mobile-dock__btn auth-mobile-dock__btn--primary"
             @click="openMobileAuth">
             {{ baseMode === 'register' ? 'Регистрация' : 'Войти' }}
-          </AppButton>
-          <AppButton v-if="isRegister" type="button" variant="secondary" class="auth-mobile-dock__btn auth-mobile-dock__btn--demo"
-            @click="startDemo">
-            Демо
           </AppButton>
         </div>
       </div>
 
       <div v-if="!isMobile || mobileFormOpen" class="auth-card__form-slot"
         :class="{ 'is-mobile-overlay': isMobile && mobileFormOpen }">
-        <section ref="authFormPanel" class="auth-card__form">
+        <section ref="authFormPanel" class="auth-card__form" :class="{ 'is-register': isRegister }">
           <div class="auth-card__intro">
             <div class="form-top">
               <AppButton type="button" variant="ghost" size="sm" class="back-action" @click="goBack">
                 <ArrowLeft :size="16" />
                 Назад
-              </AppButton>
-
-              <AppButton v-if="!isMobile && isRegister" type="button" variant="secondary" size="sm" @click="startDemo">
-                <Play :size="14" />
-                Демо
               </AppButton>
             </div>
 
@@ -344,13 +334,12 @@
 
 <script setup lang="ts">
 import { useMediaQuery } from '@vueuse/core'
-import { ArrowLeft, Eye, EyeOff, Play } from 'lucide-vue-next'
+import { ArrowLeft, Eye, EyeOff } from 'lucide-vue-next'
 import {
   getBackendFetchOptions,
   getBackendUrl,
   getCaptchaErrorMessage,
 } from '~/utils/backend'
-import { seedDemoWorkspaceIfNeeded } from '~/utils/demoSeed'
 import { markWelcomeRegistrationPending } from '~/utils/registrationWelcome'
 
 const props = defineProps<{ mode: 'login' | 'register' | 'auto' }>()
@@ -711,14 +700,6 @@ function switchToRegister() {
   if (!isRegister.value) void router.replace('/register')
 }
 
-function startDemo() {
-  accessStore.wipeLocalWorkspace({ markFresh: false })
-  accessStore.startDemo()
-  void seedDemoWorkspaceIfNeeded().finally(() => {
-    router.push('/app')
-  })
-}
-
 function scheduleAuthFormScroll() {
   if (!import.meta.client) return
 
@@ -1075,6 +1056,14 @@ async function submit() {
   min-width: 0;
 }
 
+.auth-card__form.is-register {
+  gap: var(--space-6);
+}
+
+.auth-card__form.is-register .auth-card__intro {
+  gap: var(--space-4);
+}
+
 .auth-card__content {
   align-content: start;
 }
@@ -1082,7 +1071,7 @@ async function submit() {
 .form-top {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: var(--space-3);
   flex-shrink: 0;
 }
@@ -1484,16 +1473,12 @@ async function submit() {
     bottom: 0;
     z-index: 3;
     flex: 0 0 auto;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: 1fr;
     gap: var(--space-2);
     width: 100%;
     padding-inline: 0;
     padding-bottom: max(var(--space-2), env(safe-area-inset-bottom, 0px));
     box-sizing: border-box;
-  }
-
-  .auth-mobile-dock--single {
-    grid-template-columns: 1fr;
   }
 
   .auth-mobile-dock__btn {
@@ -1505,12 +1490,6 @@ async function submit() {
     border-color: color-mix(in srgb, var(--color-text-primary) 88%, transparent);
     background: var(--color-text-primary);
     color: var(--color-bg);
-  }
-
-  .auth-page .auth-mobile-dock__btn--demo {
-    border-color: color-mix(in srgb, var(--color-text-primary) 55%, transparent);
-    background: color-mix(in srgb, var(--color-bg) 72%, transparent);
-    color: var(--color-text-primary);
   }
 
   .auth-card__form-slot.is-mobile-overlay {

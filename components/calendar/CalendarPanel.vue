@@ -73,9 +73,11 @@
           :overdue-count="selectedOverdueCount"
           :global-overdue-count="monthSummary.overdue"
           @open-task="emit('open-task', $event)"
+          @toggle-task="completeCalendarTask"
           @move-overdue="emit('move-overdue', $event)"
           @add-task="emit('add-task', $event)"
           @toggle-habit="(taskId, dateKey) => emit('toggle-habit', taskId, dateKey)"
+          @delete-task="deleteCalendarTask"
         />
 
         <CalendarSideCards
@@ -83,6 +85,7 @@
           :month-title="monthTitle"
           :calendar-events="calendarEvents"
           @add-event="openSelectedDateEventForm"
+          @delete-event="deleteCalendarEvent"
         />
       </div>
     </div>
@@ -133,8 +136,11 @@ const MODE_OPTIONS = [
 ]
 
 const calendarEventsStore = useCalendarEventsStore()
-const { warning } = useNotification()
+const tasksStore = useTasksStore()
+const { warning, info, success } = useNotification()
+const { confirm } = useConfirm()
 const { scheduleCalendarReminder } = useCalendarReminders()
+const { toggleTask } = useTaskActions()
 const eventDateKey = ref('')
 const calendarEvents = computed(() => calendarEventsStore.events)
 
@@ -239,6 +245,36 @@ function openCalendarEventForm(dateKey: string) {
 
 function openSelectedDateEventForm() {
   openCalendarEventForm(selectedKey.value)
+}
+
+function completeCalendarTask(id: string) {
+  const task = tasksStore.tasks.find((item) => item.id === id)
+  if (!task || task.done) return
+
+  toggleTask(id)
+  success(`Задача «${task.title}» выполнена`)
+}
+
+async function deleteCalendarTask(id: string) {
+  const task = tasksStore.tasks.find((item) => item.id === id)
+  if (!task) return
+
+  const ok = await confirm(`Удалить задачу «${task.title}»?`)
+  if (!ok) return
+
+  tasksStore.deleteTask(id)
+  info(`«${task.title}» удалено`)
+}
+
+async function deleteCalendarEvent(id: string) {
+  const event = calendarEventsStore.events.find((item) => item.id === id)
+  if (!event) return
+
+  const ok = await confirm(`Удалить событие «${event.title}»?`)
+  if (!ok) return
+
+  calendarEventsStore.removeCalendarEvent(id)
+  info(`Событие «${event.title}» удалено`)
 }
 
 async function saveCalendarEvent(input: NewCalendarEvent) {

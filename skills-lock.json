@@ -23,6 +23,24 @@
       "skillPath": "plugins/stitch-utilities/skills/taste-design/SKILL.md",
       "computedHash": "d101901322826f194c39909ebd8e6e1826ef454f0cbcd434578f03f32c71e5dd",
       "installMode": "copy"
+    },
+    "cof-product-design": {
+      "source": "COF project-local",
+      "sourceType": "local",
+      "skillPath": "docs/skills/cof-product-design/SKILL.md",
+      "computedHash": "f4c3868fae4004afae371459d90db6538db0fd3db87030ffd20f95c5a6fdbc59"
+    },
+    "cof-frontend-implementation": {
+      "source": "COF project-local",
+      "sourceType": "local",
+      "skillPath": "docs/skills/cof-frontend-implementation/SKILL.md",
+      "computedHash": "5da53f6839b0dc7a72b386a7d4dd2e71654d1a2ac433e96214bc74f4a7c406e0"
+    },
+    "cof-visual-qa": {
+      "source": "COF project-local",
+      "sourceType": "local",
+      "skillPath": "docs/skills/cof-visual-qa/SKILL.md",
+      "computedHash": "469a968eccce6615e3a9fdf9a49f0ac361d353dfb3f474e115d7175a2bf8c64c"
     }
   }
 }

@@ -378,6 +378,56 @@ test.describe('календарь в приложении', () => {
     expect(overflow).toBeLessThanOrEqual(1)
   })
 
+  test('задачу можно раскрыть и удалить из панели дня', async ({ page }) => {
+    await openDemoCalendar(page)
+
+    const selectedDay = page.locator(SELECTED_CELL)
+    await selectedDay.hover()
+    await selectedDay.getByRole('button', { name: 'Добавить задачу' }).click()
+    await page.locator('#task-title').fill('Календарная задача')
+    await page.locator('[data-tour="task-save"]').click()
+
+    await page.locator('.day-panel__toggle').click()
+    const task = page.locator('.task-entry').filter({ hasText: 'Календарная задача' })
+    await expect(task).toBeVisible()
+
+    const detailsToggle = task.locator('.task-row__toggle')
+    await expect(detailsToggle).toHaveAttribute('aria-expanded', 'false')
+    await detailsToggle.click()
+    await expect(detailsToggle).toHaveAttribute('aria-expanded', 'true')
+    await expect(task.locator('.task-row__details')).toContainText('Дата')
+
+    await task.getByRole('button', { name: 'Удалить задачу' }).click()
+    const confirmDialog = page.getByRole('dialog', { name: 'Подтверждение' })
+    await expect(confirmDialog).toContainText('Удалить задачу «Календарная задача»?')
+    await confirmDialog.getByRole('button', { name: 'Удалить', exact: true }).click()
+    await expect(task).toHaveCount(0)
+  })
+
+  test('событие можно раскрыть и удалить из списка месяца', async ({ page }) => {
+    await openDemoCalendar(page)
+
+    const eventsCard = page.locator('.side-card').nth(1)
+    await eventsCard.locator('.side-card__toggle').click()
+    await eventsCard.getByRole('button', { name: 'Добавить событие' }).click()
+    const eventDialog = page.getByRole('dialog', { name: 'Новое событие' })
+    await eventDialog.getByLabel('Название').fill('Планирование календаря')
+    await eventDialog.getByRole('button', { name: 'Сохранить', exact: true }).click()
+
+    const event = eventsCard.locator('.event-card').filter({ hasText: 'Планирование календаря' })
+    await expect(event).toBeVisible()
+    const detailsToggle = event.locator('.event-card__toggle')
+    await detailsToggle.click()
+    await expect(detailsToggle).toHaveAttribute('aria-expanded', 'true')
+    await expect(event.locator('.event-card__details')).toContainText('Дата')
+
+    await event.getByRole('button', { name: 'Удалить событие' }).click()
+    const confirmDialog = page.getByRole('dialog', { name: 'Подтверждение' })
+    await expect(confirmDialog).toContainText('Удалить событие «Планирование календаря»?')
+    await confirmDialog.getByRole('button', { name: 'Удалить', exact: true }).click()
+    await expect(event).toHaveCount(0)
+  })
+
   test('сетка месяца занимает всю ширину колонки на десктопе', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'desktop', 'Проверка десктопной раскладки')
 

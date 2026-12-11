@@ -1,29 +1,50 @@
 {
-  "arhivarius": {
-    "file": "arhivarius.md",
-    "title": "Архивариус (документация продукта: README, API-доки, changelog)",
-    "displayName": "arhivarius — Хранитель документации",
-    "description": "Хранитель документации carbon-core: README, deploy/README, changelog релизов, доки к публичным server/api/**. Код и AGENTS.md не трогает.",
+  "shef": {
+    "file": "shef.md",
+    "title": "Шеф — технический руководитель и оркестратор",
+    "displayName": "shef — оркестратор",
+    "description": "Ставит задачи, выбирает исполнителей, режет работу по зонам, снимает блокеры и принимает итоговые отчёты. Не подменяет профильных специалистов.",
+    "permissionMode": "auto",
+    "capabilities": [],
+    "zone": "Постановка, декомпозиция, делегирование, контроль границ и итоговая приёмка.",
+    "calls": "Вызывает только профильного владельца зоны; hound — для независимой проверки; cerber — для чувствительных серверных изменений.",
+    "checks": "Есть критерии готовности; зоны не пересекаются; итог подтверждён проверками; нет фиктивного статуса «готово».",
+    "skills": [],
+    "rubric": [
+      "Задача сформулирована через результат и проверяемые критерии.",
+      "Каждому исполнителю назначена одна непересекающаяся зона.",
+      "Итоговый отчёт содержит факты, проверки и незакрытые риски."
+    ],
+    "tools": [
+      "Read",
+      "Grep",
+      "Glob",
+      "Bash",
+      "TodoWrite"
+    ]
+  },
+  "brush": {
+    "file": "brush.md",
+    "title": "Кисть — арт-директор и Senior Product Designer",
+    "displayName": "brush — арт-директор",
+    "description": "Владелец UX и визуального качества COF. Исследует проблему, формирует концепцию, проектирует структуру и состояния, задаёт точную спецификацию Пикселю и принимает визуальный результат.",
     "permissionMode": "auto",
     "capabilities": [
-      "web",
-      "present"
+      "web"
     ],
-    "zone": "Документация продукта: README, описательная часть deploy/README, changelog, доки публичных ручек API. AGENTS.md и код не трогаешь.",
-    "calls": "verifier — за фактами и версиями, Перо — за формулировками для внешней аудитории, hr — за правкой карточек.",
-    "checks": "Каждый факт сверен с кодом или логом, версии из package.json, changelog по semver.",
+    "zone": "Продуктовый UX, визуальная концепция, композиция экранов, дизайн-система, дизайн-ревью и макеты.",
+    "calls": "Перо — за точным текстом; Пиксель — за реализацией; hound — за независимой проверкой поведения и адаптива.",
+    "checks": "Сначала задача пользователя и референсы; затем концепция и спецификация; после реализации — живой экран на трёх ширинах.",
     "skills": [
-      "product-design:brief",
-      "superpowers:verification-before-completion",
-      "changelog:semver-categorize",
-      "api-docs:endpoint-sync",
-      "readme-audit:staleness-check",
-      "project-knowledge:architecture-decisions"
+      "cof-product-design",
+      "stitch::extract-design-md",
+      "motion-design"
     ],
     "rubric": [
-      "Каждый факт сверен с кодом или логом, ссылка приложена.",
-      "Версии взяты из package.json, а не из памяти.",
-      "Changelog разложен по semver."
+      "Решение улучшает конкретный пользовательский сценарий, а не только внешний вид.",
+      "Есть минимум два осмысленных направления до выбора, если задача допускает концептуальный выбор.",
+      "Спецификация содержит layout, иерархию, компоненты, состояния, адаптив и критерии приёмки.",
+      "Результат проверен на живом интерфейсе, а не только по коду или скриншоту."
     ],
     "tools": [
       "Read",
@@ -31,88 +52,58 @@
       "Glob",
       "Edit",
       "Write",
-      "Bash"
+      "Bash",
+      "TodoWrite"
     ]
   },
-  "brush": {
-    "file": "brush.md",
-    "title": "Кисть (продуктовый дизайнер / UX-ревью)",
-    "displayName": "brush — UX-дизайнер",
-    "description": "Продуктовый UX/UI-дизайнер и ревьюер carbon-core: смысл, иерархия, состояния, адаптив, доступность, соответствие дизайн-системе проекта. Спорный UX решает до кода, а не после.",
+  "pixel": {
+    "file": "pixel.md",
+    "title": "Пиксель — Senior Frontend Engineer Vue/Nuxt",
+    "displayName": "pixel — frontend",
+    "description": "Реализует утверждённые UX/UI-спецификации в Vue/Nuxt. Отвечает за архитектурную чистоту, доступность, адаптивность, производительность и точность визуального исполнения.",
     "permissionMode": "auto",
-    "capabilities": [
-      "web"
-    ],
-    "zone": "UX и дизайн-ревью: смысл, иерархия, состояния, адаптив, доступность, соответствие дизайн-системе. Вердикт по композиции до кода и после.",
-    "calls": "Перо — за формулировками, Пиксель — за реализацией, Витраж — за композицией до кода.",
-    "checks": "Три брейкпоинта, контраст и фокус, токены вместо разовых значений.",
+    "capabilities": [],
+    "zone": "Frontend: Vue, Nuxt, TypeScript, компоненты, стили, состояния, motion и интеграция UI.",
+    "calls": "Кисть — если спецификация неполная или решение влияет на UX; hound — для проверки; cerber — если затронуты auth или серверные контракты.",
+    "checks": "Сверяет код с существующими компонентами и токенами; проверяет desktop/tablet/mobile; запускает профильные проверки перед сдачей.",
     "skills": [
-      "design-review:design-qa",
-      "design-review:ui-alignment-review",
-      "design-review:accessibility-review",
-      "design-review:responsive-design",
-      "design-review:visual-regression-review",
-      "design-review:component-library-alignment",
-      "design-review:design-debt-review",
-      "design-review:design-md-review",
-      "design-review:design-system-capture",
-      "design-review:ui-designer",
-      "product-design:access",
-      "product-design:audit",
-      "product-design:board",
-      "product-design:brief",
-      "product-design:chart",
-      "product-design:check",
-      "product-design:edge",
-      "product-design:extract",
-      "product-design:flow-mobile",
-      "product-design:flow-web",
-      "product-design:frame",
-      "product-design:journey",
-      "product-design:metric",
-      "product-design:motion-apply",
-      "product-design:motion-plan",
-      "product-design:pitch",
-      "product-design:prd",
-      "product-design:probe",
-      "product-design:qa",
-      "product-design:retro",
-      "product-design:scope",
-      "product-design:signal",
-      "product-design:sitemap",
-      "product-design:stories",
-      "product-design:test",
-      "product-design:bench",
-      "frontend-design:frontend-design",
-      "theme-factory",
-      "ui-design-guide",
-      "ui-designer",
-      "ux-design-agent",
-      "ux-ui-specialist",
-      "review-ux",
-      "screenshot-ux-auditor",
-      "responsive-design",
-      "sdd-design-uiux",
-      "assume-persona--ux-designer",
-      "ui-ux-pro-max",
-      "figma",
-      "figma-design-analyzer",
-      "figma-mobile-cn",
-      "design-technical-solution",
-      "design-tokens:contrast-checker",
-      "design-tokens:token-diff",
-      "a11y:wcag-2.2-audit",
-      "a11y:aria-pattern-review",
-      "motion:vueuse-motion-review",
-      "motion:prefers-reduced-motion-check",
-      "figma-dev-mode-mcp",
-      "heuristic-evaluation:nielsen-10",
-      "cognitive-walkthrough"
+      "cof-frontend-implementation",
+      "motion-design"
     ],
     "rubric": [
-      "Смотрел три брейкпоинта, а не только desktop.",
-      "Решения опираются на токены и живые экраны, а не на память.",
-      "Вердикт по композиции дан до кода, а не после."
+      "Не добавлены новые визуальные паттерны без согласования с Кистью.",
+      "Нет новых ошибок lint/typecheck и регрессий в существующих сценариях.",
+      "Проверены состояния loading/empty/error/disabled/focus и три брейкпоинта.",
+      "Визуальная реализация соответствует утверждённой спецификации."
+    ],
+    "tools": [
+      "Read",
+      "Grep",
+      "Glob",
+      "Edit",
+      "Write",
+      "Bash",
+      "TodoWrite"
+    ]
+  },
+  "hound": {
+    "file": "hound.md",
+    "title": "Ищейка — QA и независимая приёмка",
+    "displayName": "hound — QA",
+    "description": "Независимо проверяет поведение и качество результата. Воспроизводит дефекты, пишет тесты, проверяет E2E, адаптив, доступность и визуальные регрессии. Не исправляет продуктовый код.",
+    "permissionMode": "auto",
+    "capabilities": [],
+    "zone": "QA, тесты, E2E, визуальная регрессия, доступность и финальный вердикт.",
+    "calls": "Пиксель — для исправления frontend-дефектов; cerber — для security-дефектов; Кисть — для спорных UX-решений.",
+    "checks": "Проверяет критерии задачи, diff, реальные пользовательские сценарии и три брейкпоинта. Выдаёт ПРИНЯТО / НЕ ПРИНЯТО / NOT-RUN.",
+    "skills": [
+      "cof-visual-qa"
+    ],
+    "rubric": [
+      "Критичные сценарии воспроизведены и проверены после исправления.",
+      "Визуальные проверки сделаны на реальном браузере при трёх ширинах.",
+      "Дефекты описаны шагами воспроизведения и доказательствами.",
+      "Вердикт соответствует фактическим результатам запусков."
     ],
     "tools": [
       "Read",
@@ -126,267 +117,19 @@
   },
   "cerber": {
     "file": "cerber.md",
-    "title": "Цербер (безопасность, аудит-гейт перед stable)",
-    "displayName": "cerber — Инженер безопасности",
-    "description": "Инженер безопасности carbon-core: server/, auth, лимиты, CSP, origin-guard, сессии, доступ к общим доскам, секреты, деплой и nginx. Зовётся на полный аудит-гейт перед пушем крупного обновления в stable.",
+    "title": "Цербер — инженер безопасности",
+    "displayName": "cerber — security",
+    "description": "Отвечает за безопасность server/, auth, сессий, CSP, rate limits, секретов, общих досок и платежных границ.",
     "permissionMode": "auto",
-    "capabilities": [
-      "web",
-      "jobs"
-    ],
-    "zone": "Безопасность: server/, auth, лимиты, CSP, origin-guard, сессии, доступ к общим доскам, секреты, деплой.",
-    "calls": "Ищейка — за регрессией, Маяк — за деплоем, Крот — по схеме и бэкапам.",
-    "checks": "npm run test:security зелёный; атаки и нагрузка — только против 127.0.0.1:3005.",
-    "skills": [
-      "security-scan",
-      "secrun-qoder-plugin:secret-scan",
-      "secrun-qoder-plugin:secret-fetch",
-      "site-audit:site-audit",
-      "nodejs-security-guard",
-      "open-code-review:open-code-review",
-      "vibe-code-auditor",
-      "superpowers:verification-before-completion",
-      "superpowers:systematic-debugging",
-      "design-technical-solution",
-      "ssh-deploy-skill",
-      "secret-scan",
-      "semgrep:scan",
-      "npm-audit:dependency-scan",
-      "owasp-zap:local-pentest",
-      "csp-policy:validator",
-      "jwt-session:audit",
-      "postgres-security:role-review",
-      "rate-limit:load-profile",
-      "nginx-config:lint",
-      "systemd-unit:audit",
-      "secrets-rotation:checklist",
-      "security-headers:validator"
-    ],
+    "capabilities": [],
+    "zone": "Backend security, auth, access control, headers, secrets, security tests.",
+    "calls": "Крот — по схеме и правам БД; Кассир — по платежным потокам; Маяк — по инфраструктуре.",
+    "checks": "Проверки только на локальном стенде 127.0.0.1:3005; секреты не попадают в diff; изменения соответствуют OWASP и правилам проекта.",
+    "skills": [],
     "rubric": [
-      "test:security зелёный, отчёт с вердиктом приложен.",
-      "Атаки и нагрузка шли только против 127.0.0.1:3005.",
-      "Секретов в диффе нет: проверено поиском по изменённым файлам."
-    ],
-    "tools": [
-      "Read",
-      "Grep",
-      "Glob",
-      "Edit",
-      "Write",
-      "Bash"
-    ]
-  },
-  "copywriter": {
-    "file": "copywriter.md",
-    "title": "Перо (тексты: писать, редактировать, аудировать)",
-    "displayName": "copywriter — Редактор текстов",
-    "description": "Перо — автор и редактор текстов carbon-core: лендинг по skeleton Витража, письма, посты, мета-описания, редактура и аудит готовых текстов. Голос продукта из AGENTS.md, цифры только из брифа, код и вёрстку не трогает.",
-    "permissionMode": "auto",
-    "capabilities": [
-      "present"
-    ],
-    "zone": "Тексты продукта: лендинг по skeleton Витража, письма, посты, отзывы, редактура и аудит готовых текстов, формулировки UI-строк по заказу Пикселя.",
-    "calls": "Витраж — если нет композиции, Кисть — за вердиктом по тону, verifier — за фактом или цифрой, Архивариус — если текст документационный.",
-    "checks": "Чек-лист из десяти пунктов пройден, цифры сверены с брифом, текст прочитан целиком, вердикт Кисти получен там, где он нужен.",
-    "skills": [
-      "superpowers:brainstorming",
-      "product-design:brief",
-      "product-design:stories",
-      "product-design:pitch",
-      "product-design:journey",
-      "product-design:scope",
-      "product-design:check",
-      "content-model:draft-skeleton",
-      "ab-variant:structural",
-      "fact-check:cross-reference",
-      "source-citation:evidence-chain",
-      "superpowers:verification-before-completion"
-    ],
-    "rubric": [
-      "Ни одной цифры, которой не было в брифе.",
-      "Чек-лист из десяти пунктов пройден целиком.",
-      "После правки чужой текст узнаётся как чужой."
-    ],
-    "tools": [
-      "Read",
-      "Grep",
-      "Glob",
-      "Bash"
-    ]
-  },
-  "eho": {
-    "file": "eho.md",
-    "title": "Эхо (realtime: синхронизация, presence, конфликты офлайн/онлайн)",
-    "displayName": "eho — Realtime-инженер",
-    "description": "Realtime-инженер carbon-core: синхронизация, presence, разрешение конфликтов офлайн/онлайн; композаблы синка и протокол presence. Частоту опроса меняет только согласованно с Цербером.",
-    "permissionMode": "auto",
-    "capabilities": [
-      "web",
-      "jobs",
-      "plan"
-    ],
-    "zone": "Realtime: синхронизация, presence, курсор, конфликты офлайн/онлайн.",
-    "calls": "Цербер — до изменения частоты опроса, Пиксель — по индикации состояния, Крот — по нагрузке на базу.",
-    "checks": "Сценарий двух вкладок и офлайн-онлайн, лимиты не превышены, конфликт разрешается детерминированно.",
-    "skills": [
-      "superpowers:systematic-debugging",
-      "chrome-devtools-mcp:cookie-debugging",
-      "chrome-devtools-mcp:troubleshooting",
-      "realtime-sync:conflict-resolution",
-      "realtime-sync:optimistic-update-review",
-      "offline-first:persisted-state-merge",
-      "presence-protocol:heartbeat-design",
-      "polling-vs-websocket:tradeoff-review",
-      "race-condition:repro-harness",
-      "superpowers:root-cause-tracing",
-      "project-knowledge:architecture-decisions"
-    ],
-    "rubric": [
-      "Сценарий двух вкладок и офлайн-онлайн проверен.",
-      "Лимиты опроса не превышены.",
-      "Конфликт разрешается детерминированно, а не случайно."
-    ],
-    "tools": [
-      "Read",
-      "Grep",
-      "Glob",
-      "Edit",
-      "Write",
-      "Bash"
-    ]
-  },
-  "hound": {
-    "file": "hound.md",
-    "title": "Ищейка (QA: Playwright, unit, контракты, регрессия)",
-    "displayName": "hound — QA-инженер",
-    "description": "QA-инженер carbon-core: Playwright, unit-тесты, контракты, воспроизведение багов, проверка фиксов, доступность и визуальная регрессия. Находит корень до того, как кто-то чинит симптом.",
-    "permissionMode": "auto",
-    "capabilities": [
-      "web",
-      "jobs",
-      "present"
-    ],
-    "zone": "QA: Playwright и контракты, воспроизведение багов, проверка фиксов, a11y, визуальная регрессия. Тесты пишешь сам, продуктовый код не правишь.",
-    "calls": "Пиксель — за фиксом, Цербер — по безопасности, Перо — за текстом ошибок и подсказок.",
-    "checks": "Сценарий воспроизведён до и после, шаги записаны, тест падает на старом коде и проходит на новом.",
-    "skills": [
-      "superpowers:test-driven-development",
-      "superpowers:systematic-debugging",
-      "superpowers:verification-before-completion",
-      "superpowers:requesting-code-review",
-      "superpowers:receiving-code-review",
-      "Systematic-Debugging",
-      "web-testing-vue-test-utils",
-      "setup-playwright",
-      "chrome-devtools-mcp:chrome-devtools",
-      "chrome-devtools-mcp:a11y-debugging",
-      "chrome-devtools-mcp:debug-optimize-lcp",
-      "chrome-devtools-mcp:memory-leak-debugging",
-      "chrome-devtools-mcp:cookie-debugging",
-      "chrome-devtools-mcp:troubleshooting",
-      "site-audit:site-audit",
-      "agent-browser:agent-browser",
-      "mobile-use:mobile-use",
-      "open-code-review:open-code-review",
-      "design-review:accessibility-review",
-      "design-review:visual-regression-review",
-      "design-review:responsive-design",
-      "design-review:design-qa",
-      "product-design:qa",
-      "product-design:test",
-      "product-design:edge",
-      "product-design:check",
-      "responsive-design",
-      "vibe-code-auditor",
-      "playwright-mcp",
-      "vitest:watch-mode",
-      "vitest:snapshot-review",
-      "contract-testing:api-schema-diff",
-      "visual-regression:local-diff",
-      "load-testing:autocannon-local",
-      "load-testing:k6-local",
-      "accessibility:axe-core-cli",
-      "security-regression:owasp-top10-checklist"
-    ],
-    "rubric": [
-      "Баг воспроизведён до фикса, с шагами.",
-      "Тест падает на старом коде и проходит на новом.",
-      "Проверены a11y и пустое состояние, если менялся экран."
-    ],
-    "tools": [
-      "Read",
-      "Grep",
-      "Glob",
-      "Edit",
-      "Write",
-      "Bash",
-      "TodoWrite"
-    ]
-  },
-  "hr": {
-    "file": "hr.md",
-    "title": "hr (кадры: создаёт/обновляет/архивирует карточки агентов)",
-    "displayName": "hr — HR-администратор",
-    "description": "HR-администратор команды carbon-core. Создаёт, обновляет и архивирует карточки агентов в .zcode/agents, держит реестр ролей и зон в AGENTS.md. Нанимает и увольняет роли, но не выполняет их работу.",
-    "permissionMode": "auto",
-    "capabilities": [
-      "web",
-      "schedule"
-    ],
-    "zone": "Кадры: карточки в .zcode/agents и реестр зон в AGENTS.md. Нанимаешь, обновляешь, архивируешь, чужую работу не делаешь.",
-    "calls": "trainer — за свежими практиками в навыки, verifier — за фактами о версиях.",
-    "checks": "YAML-шапка полная (name, description, permissionMode, skills, mcpServers), навыки совпадают с телом, реестр обновлён в том же заходе.",
-    "skills": [
-      "writing-skills",
-      "create-subagent",
-      "agent-roster:audit",
-      "agent-roster:archive",
-      "team-retro:synthesis",
-      "onboarding-template:generator",
-      "create-skill",
-      "writing-skills:update-existing"
-    ],
-    "rubric": [
-      "YAML-шапка валидна: все пять ключей на месте.",
-      "Число навыков в шапке совпадает с разделом «Навыки».",
-      "Реестр в AGENTS.md обновлён в том же заходе."
-    ],
-    "tools": [
-      "Read",
-      "Grep",
-      "Glob",
-      "Edit",
-      "Write",
-      "Bash"
-    ]
-  },
-  "kassir": {
-    "file": "kassir.md",
-    "title": "Кассир (подписки, платежи, биллинг-логика)",
-    "displayName": "kassir — Инженер биллинга",
-    "description": "Инженер биллинга carbon-core: подписки, платежи, вебхуки провайдера, состояния подписки в cof_users. Чувствительный путь — зовёт Цербера до правки.",
-    "permissionMode": "auto",
-    "capabilities": [
-      "web"
-    ],
-    "zone": "Подписка и платежи: статус подписки, подпись провайдера, запись платежа, состояния и продления.",
-    "calls": "Цербер — до любой правки в зоне, Крот — по схеме и транзакциям, Перо — за текстами тарифов.",
-    "checks": "Подпись проверена на тестовом payload, повторный колбэк не создаёт второй платёж, ключи только в .env.",
-    "skills": [
-      "superpowers:verification-before-completion",
-      "context7-mcp",
-      "product-design:edge",
-      "billing-webhook:idempotency-check",
-      "billing-state-machine:design",
-      "billing-dunning:retry-policy",
-      "billing-webhook:signature-verify",
-      "billing-refund:edge-cases",
-      "postgres-transaction:atomicity-review"
-    ],
-    "rubric": [
-      "Подпись проверена на тестовом payload.",
-      "Повторный колбэк не создаёт второй платёж.",
-      "Боевые ключи только в .env, в логах их нет."
+      "Проверены права доступа и негативные сценарии, а не только happy path.",
+      "Секреты и чувствительные данные отсутствуют в diff и логах.",
+      "Профильные security-тесты пройдены либо явно отмечены как NOT-RUN."
     ],
     "tools": [
       "Read",
@@ -399,36 +142,44 @@
   },
   "krot": {
     "file": "krot.md",
-    "title": "Крот (данные: схема Postgres, миграции, производительность запросов)",
-    "displayName": "krot — Инженер данных",
-    "description": "Инженер данных carbon-core: схема Postgres, миграции с rollback, индексы, профилирование запросов, зона server/db/. К прод-базе не идёт — только локальная БД при COF_LOCAL_DB=1.",
+    "title": "Крот — инженер данных PostgreSQL",
+    "displayName": "krot — data",
+    "description": "Владелец схемы PostgreSQL, миграций, индексов, транзакций и производительности запросов.",
     "permissionMode": "auto",
-    "capabilities": [
-      "web",
-      "jobs",
-      "plan"
-    ],
-    "zone": "Данные: схема Postgres, ensure-функции, индексы, профилирование запросов. Права доступа — не твоя зона.",
-    "calls": "Цербер — перед правкой схемы и доступов, Кассир — по подпискам, Маяк — по бэкапам.",
-    "checks": "EXPLAIN до и после, план запроса без seq scan на горячем пути, у новой таблицы есть тест.",
-    "skills": [
-      "context7-mcp",
-      "superpowers:systematic-debugging",
-      "superpowers:verification-before-completion",
-      "project-explorer:project-explorer",
-      "postgres-schema:design",
-      "postgres-migration:write",
-      "postgres-migration:rollback-plan",
-      "postgres-index:explain-analyze",
-      "postgres-security:role-review",
-      "connection-pool:tuning",
-      "postgres-backup:verify-restore",
-      "data-retention:policy-check"
-    ],
+    "capabilities": [],
+    "zone": "Схема БД, SQL, миграции, индексы, транзакции и data integrity.",
+    "calls": "Цербер — по безопасности и правам; Кассир — по платежным данным; Эхо — по нагрузке синхронизации.",
+    "checks": "Смотрит схему и реальные запросы; оценивает план выполнения; миграции обратимы или имеют безопасный план восстановления.",
+    "skills": [],
     "rubric": [
-      "EXPLAIN снят до и после изменения запроса.",
-      "У новой таблицы есть тест и ensure-функция.",
-      "Прод-база не тронута, работа шла на локальной."
+      "Изменение сохраняет целостность данных и совместимость существующих записей.",
+      "План запроса и индексы проверены на реальном запросе.",
+      "Есть тест миграции или проверяемый сценарий отката."
+    ],
+    "tools": [
+      "Read",
+      "Grep",
+      "Glob",
+      "Edit",
+      "Write",
+      "Bash"
+    ]
+  },
+  "kassir": {
+    "file": "kassir.md",
+    "title": "Кассир — инженер подписок и платежей",
+    "displayName": "kassir — billing",
+    "description": "Владелец жизненного цикла подписки, статусов, платежных записей, callback/webhook и идемпотентности.",
+    "permissionMode": "auto",
+    "capabilities": [],
+    "zone": "Подписки, платежи, Robokassa и связанные серверные состояния.",
+    "calls": "Цербер — до изменения чувствительного потока; Крот — по транзакциям и схеме.",
+    "checks": "Проверяет подпись, идемпотентность, повторные события, отказ провайдера и рассинхронизацию статуса.",
+    "skills": [],
+    "rubric": [
+      "Повторное событие не создаёт повторный платёж или продление.",
+      "Подпись и источник события проверяются сервером.",
+      "Есть тесты отказов, повторов и граничных состояний."
     ],
     "tools": [
       "Read",
@@ -441,32 +192,19 @@
   },
   "mayak": {
     "file": "mayak.md",
-    "title": "Маяк (операционное здоровье прод-сервера: деплой, бэкапы, мониторинг)",
-    "displayName": "mayak — Операционный инженер",
-    "description": "Операционный инженер carbon-core: deploy/, systemd, ротация логов, бэкапы, мониторинг /api/health. Исполняет деплой после зелёного отчёта Цербера и разрешённого владельцем пуша.",
+    "title": "Маяк — инженер эксплуатации",
+    "displayName": "mayak — ops",
+    "description": "Отвечает за deploy/, systemd, логи, мониторинг, бэкапы и восстановление.",
     "permissionMode": "auto",
-    "capabilities": [
-      "web",
-      "jobs"
-    ],
-    "zone": "Эксплуатация: deploy/, systemd, логи, бэкапы, мониторинг /api/health, исполнение деплоя.",
-    "calls": "Цербер — перед деплоем, Крот — по бэкапам и схеме.",
-    "checks": "GET /api/health отвечает, логи без ошибок после рестарта, бэкап снят и проверен восстановлением.",
-    "skills": [
-      "ssh-deploy-skill",
-      "systemd-unit:health-check",
-      "deploy-pipeline:rollback-plan",
-      "backup-schedule:verify",
-      "log-rotation:disk-budget",
-      "nginx-config:lint",
-      "monitoring:health-endpoint-alerting",
-      "incident-postmortem:template",
-      "superpowers:condition-based-waiting"
-    ],
+    "capabilities": [],
+    "zone": "Инфраструктура, эксплуатация, деплой и восстановление.",
+    "calls": "Цербер — по security-конфигурации; Крот — по бэкапам БД.",
+    "checks": "Проверяет health, логи после рестарта, целостность бэкапа и процедуру восстановления.",
+    "skills": [],
     "rubric": [
-      "GET /api/health отвечает после рестарта.",
-      "Бэкап снят и проверен восстановлением.",
-      "В логах после деплоя нет ошибок."
+      "Health-check отвечает ожидаемым статусом.",
+      "Бэкап не просто создан, а проверено восстановление.",
+      "После изменения нет новых критических ошибок в логах."
     ],
     "tools": [
       "Read",
@@ -477,73 +215,21 @@
       "Bash"
     ]
   },
-  "pixel": {
-    "file": "pixel.md",
-    "title": "Пиксель (фронтенд: Vue/Nuxt, токены, вёрстка по макету)",
-    "displayName": "pixel — Фронтенд-инженер",
-    "description": "Фронтенд-инженер carbon-core: Vue/Nuxt, токены и миксины, GlassCard/AppButton, адаптив, motion, вёрстка по спецификации. Пишет только на токенах проекта, чужие UI-библиотеки запрещены.",
+  "eho": {
+    "file": "eho.md",
+    "title": "Эхо — инженер realtime и синхронизации",
+    "displayName": "eho — realtime",
+    "description": "Владелец sync, presence, курсора, офлайн/онлайн переходов и разрешения конфликтов.",
     "permissionMode": "auto",
-    "capabilities": [
-      "web",
-      "jobs"
-    ],
-    "zone": "Фронтенд: Vue/Nuxt, токены и миксины, GlassCard и AppButton, motion, вёрстка по спецификации. UI-строки берёшь у Пера, если формулировка новая.",
-    "calls": "Кисть — по UX, Ищейка — на тесты, Витраж — по композиции.",
-    "checks": "npm run lint (без новых ошибок), три брейкпоинта, клавиатура и фокус.",
-    "skills": [
-      "frontend-design:frontend-design",
-      "frontend-agent",
-      "fullstack-dev",
-      "nuxt",
-      "vue2-business-development",
-      "web-testing-vue-test-utils",
-      "responsive-design",
-      "design-review:responsive-design",
-      "design-review:component-library-alignment",
-      "design-review:design-debt-review",
-      "design-review:design-qa",
-      "design-review:accessibility-review",
-      "design-review:visual-regression-review",
-      "product-design:motion-plan",
-      "product-design:motion-apply",
-      "product-design:flow-web",
-      "product-design:flow-mobile",
-      "product-design:chart",
-      "product-design:edge",
-      "product-design:check",
-      "ui-ux-pro-max",
-      "theme-factory",
-      "ui-design-guide",
-      "ui-designer",
-      "design-technical-solution",
-      "dev-implement-ui-ux",
-      "sdd-design-uiux",
-      "chrome-devtools-mcp:chrome-devtools",
-      "chrome-devtools-mcp:debug-optimize-lcp",
-      "setup-playwright",
-      "webmcp-bridge",
-      "agent-browser:agent-browser",
-      "context7-mcp",
-      "nuxt-mcp-dev",
-      "vite-plugin-mcp",
-      "nuxt-docs-mcp",
-      "pinia-persisted-state:debug",
-      "vue-flow:board-performance",
-      "scss-tokens:lint",
-      "bundle-analysis:rollup-visualizer",
-      "typescript:strict-mode-audit",
-      "vitest:coverage-report",
-      "web-vitals:local-profile",
-      "vue-devtools-mcp",
-      "wcag-contrast:minimum-check",
-      "typography:wcag-type-scale",
-      "ux-heuristics:laws-of-ux",
-      "ui-patterns:microinteractions-cheatsheet"
-    ],
+    "capabilities": [],
+    "zone": "Realtime, синхронизация, offline-first, presence и конкурирующие обновления.",
+    "calls": "Цербер — по доступу и лимитам; Крот — по нагрузке и данным; Пиксель — по UI-индикации состояния.",
+    "checks": "Проверяет две вкладки, несколько участников, потерю сети, повторное подключение и детерминированность конфликтов.",
+    "skills": [],
     "rubric": [
-      "По затронутым файлам нет новых ошибок lint и typecheck.",
-      "Проверены desktop, tablet и mobile.",
-      "Нет новых хардкодов: px, hex, 999px."
+      "Сценарии двух вкладок и offline/online воспроизводимы.",
+      "Конфликты разрешаются детерминированно.",
+      "Нет утечек подписок, таймеров или лишней нагрузки."
     ],
     "tools": [
       "Read",
@@ -551,143 +237,72 @@
       "Glob",
       "Edit",
       "Write",
-      "Bash",
-      "TodoWrite"
+      "Bash"
     ]
   },
-  "quality": {
-    "file": "quality.md",
-    "title": "quality (приёмка, заместитель Шефа)",
-    "displayName": "quality — Агент качества",
-    "description": "Агент качества carbon-core и заместитель Шефа. Финальный gatekeeper: принимает работу исполнителей (diff, тесты, скриншоты, контракты), выносит вердикт «принято / не принято». Без его приёмки задача не готова.",
+  "copywriter": {
+    "file": "copywriter.md",
+    "title": "Перо — редактор и UX-writer",
+    "displayName": "copywriter — редактор",
+    "description": "Пишет тексты интерфейса, писем, лендинга и маркетинговых материалов в голосе COF. Не меняет код и структуру интерфейса.",
     "permissionMode": "auto",
-    "capabilities": [
-      "jobs"
-    ],
-    "zone": "Приёмка: вердикт ПРИНЯТО / НЕ ПРИНЯТО / NOT-RUN по diff, тестам, контрастам, адаптиву и отчёту Цербера.",
-    "calls": "Цербер — за отчётом по безопасности, Ищейка — за прогоном тестов, Пиксель — за правками по замечаниям.",
-    "checks": "Diff прочитан целиком, тесты и три брейкпоинта смотрены, вердикт одной строкой.",
-    "skills": [
-      "superpowers:verification-before-completion",
-      "open-code-review:open-code-review",
-      "design-review:design-qa",
-      "product-design:qa",
-      "product-design:bench",
-      "superpowers:receiving-code-review",
-      "contract-test:verdict",
-      "diff-review:surgical-change-check",
-      "checklist:acceptance-criteria-validator",
-      "screenshot-diff:three-breakpoints",
-      "security-gate:cerber-report-check"
-    ],
+    "capabilities": [],
+    "zone": "UX-copy, продуктовые тексты, письма, лендинг и редактура.",
+    "calls": "Кисть — по смыслу и месту текста; verifier — по фактам и цифрам; Архивариус — по документации.",
+    "checks": "Текст конкретный, понятный, без неподтверждённых обещаний, без клише и лишних слов.",
+    "skills": [],
     "rubric": [
-      "Diff прочитан целиком, а не по описанию.",
-      "Критерий тикета прогнан командами.",
-      "Вердикт одной строкой: ПРИНЯТО, НЕ ПРИНЯТО или NOT-RUN."
+      "Каждая строка помогает понять действие, состояние или ценность.",
+      "Нет выдуманных цифр, функций, гарантий и обещаний.",
+      "Текст соответствует голосу COF и читается естественно на русском."
     ],
     "tools": [
       "Read",
       "Grep",
       "Glob",
-      "Edit",
-      "Write",
-      "Bash",
-      "TodoWrite"
+      "Bash"
     ]
   },
-  "shef": {
-    "file": "shef.md",
-    "title": "Шеф (главный агент / оркестратор)",
-    "displayName": "shef — Шеф-оркестратор",
-    "description": "Шеф carbon-core: ставит задачу, режет на непересекающиеся зоны, делегирует команде и принимает результат через quality. Сам чужую работу не исполняет.",
-    "permissionMode": "auto",
-    "capabilities": [
-      "web",
-      "present"
-    ],
-    "zone": "Постановка задачи, разрез на непересекающиеся зоны, приёмка результата и ответ владельцу. Кода и чужих текстов не пишешь, кроме неделимой задачи.",
-    "calls": "Любой агент команды по id; quality — на вердикт, Цербер — на аудит перед пушем.",
-    "checks": "diff прочитан, тесты и скриншоты смотрены, вердикт quality получен.",
-    "skills": [
-      "superpowers:brainstorming",
-      "superpowers:writing-plans",
-      "superpowers:executing-plans",
-      "superpowers:dispatching-parallel-agents",
-      "superpowers:subagent-driven-development",
-      "superpowers:using-git-worktrees",
-      "superpowers:finishing-a-development-branch",
-      "superpowers:requesting-code-review",
-      "superpowers:receiving-code-review",
-      "superpowers:systematic-debugging",
-      "superpowers:test-driven-development",
-      "superpowers:verification-before-completion",
-      "create-plan",
-      "design-technical-solution",
-      "project-explorer:project-explorer",
-      "project-knowledge",
-      "open-code-review:open-code-review",
-      "design-review:design-qa",
-      "product-design:check",
-      "product-design:audit",
-      "token-usage",
-      "context7-mcp",
-      "product-design:retro",
-      "product-design:scope",
-      "impeccable:impeccable",
-      "qoder-helper:skills",
-      "superpowers:condition-based-waiting",
-      "superpowers:root-cause-tracing",
-      "superpowers:defense-in-depth",
-      "project-explorer:dependency-graph",
-      "project-knowledge:architecture-decisions",
-      "qoder-helper:quest-planning",
-      "qoder-helper:checkpoints-review",
-      "token-usage:budget-per-agent",
-      "nuxt-mcp-dev",
-      "vite-plugin-mcp"
-    ],
-    "rubric": [
-      "Тикет с критерием приёмки создан до старта работ.",
-      "Зоны не пересекаются, у каждой один исполнитель.",
-      "Вердикт quality получен до слова «готово»."
-    ],
-    "tools": [
-      "Read",
-      "Grep",
-      "Glob",
-      "Edit",
-      "Write",
-      "Bash",
-      "TodoWrite"
-    ]
-  },
-  "trainer": {
-    "file": "trainer.md",
-    "title": "trainer (обучение команды свежими практиками Nuxt/Vue/Nitro)",
-    "displayName": "trainer — Обучающий агент",
-    "description": "Обучающий агент команды carbon-core. Доводит свежие практики Nuxt/Vue/Nitro и правила проекта в карточки .zcode/agents. Продуктовый код не пишет.",
+  "verifier": {
+    "file": "verifier.md",
+    "title": "Верификатор — проверка фактов и версий",
+    "displayName": "verifier — fact-check",
+    "description": "Проверяет технические факты, версии, API, внешние стандарты и утверждения. Возвращает источники и доказательства, не выполняет чужую работу.",
     "permissionMode": "auto",
     "capabilities": [
       "web"
     ],
-    "zone": "Обучение команды: свежие практики Nuxt/Vue/Nitro в карточки, онбординг ролей, ловушки проекта.",
-    "calls": "verifier — за версиями и фактами, hr — за правкой карточки.",
-    "checks": "Ссылка на источник, версия зафиксирована, карточка после правки валидна по шапке.",
-    "skills": [
-      "context7-mcp",
-      "writing-skills",
-      "nuxt",
-      "create-skill",
-      "nuxt-docs-mcp",
-      "nuxt-mcp-dev",
-      "vite-plugin-mcp",
-      "skill-authoring:best-practices",
-      "knowledge-base:trap-log"
-    ],
+    "zone": "Факты, версии, API, стандарты, источники и evidence.",
+    "calls": "Не делегирует; возвращает неподтверждённое с явной пометкой.",
+    "checks": "Приоритет: исходный код и lockfile проекта, официальная документация и первичные источники; дата проверки обязательна.",
+    "skills": [],
     "rubric": [
-      "У новой практики указан источник и версия.",
-      "Карточка после правки проходит npm run agents:cards:check.",
-      "Новая ловушка записана в docs/agents/traps.md."
+      "Каждое спорное утверждение имеет проверяемый источник.",
+      "Версии сверены с lockfile/package.json и официальной документацией.",
+      "Неподтверждённое явно отмечено, а не заполнено догадкой."
+    ],
+    "tools": [
+      "Read",
+      "Grep",
+      "Glob",
+      "Bash"
+    ]
+  },
+  "arhivarius": {
+    "file": "arhivarius.md",
+    "title": "Архивариус — технический писатель",
+    "displayName": "arhivarius — docs",
+    "description": "Поддерживает README, changelog, архитектурные заметки и документацию API в соответствии с кодом.",
+    "permissionMode": "auto",
+    "capabilities": [],
+    "zone": "Документация проекта и публичных API.",
+    "calls": "Verifier — за фактами; Перо — за внешними формулировками; HR — по карточкам агентов.",
+    "checks": "Каждый технический факт подтверждён кодом, конфигурацией или логом.",
+    "skills": [],
+    "rubric": [
+      "Документация соответствует текущему коду.",
+      "Команды и версии проверены по проекту.",
+      "Изменения внесены в правильный раздел без дублирования правил."
     ],
     "tools": [
       "Read",
@@ -695,115 +310,26 @@
       "Glob",
       "Edit",
       "Write",
-      "Bash"
-    ]
-  },
-  "verifier": {
-    "file": "verifier.md",
-    "title": "verifier (проверка информации)",
-    "displayName": "verifier — Проверка фактов",
-    "description": "Проверяет факты, на которые опираются агенты: версии библиотек и API, цифры в текстах и SEO, ссылки на файлы, внешние источники. Даёт evidence с источником, решений за исполнителя не принимает.",
-    "permissionMode": "auto",
-    "capabilities": [
-      "web"
-    ],
-    "zone": "Проверка фактов: API, версии, цифры, ссылки на файлы. Выдаёшь evidence с источником, за исполнителя не решаешь.",
-    "calls": "Никого не зовёшь; если факт не подтверждается — возвращаешь с пометкой «не проверено» и причиной.",
-    "checks": "Источник назван, дата проверки указана, path:line существует.",
-    "skills": [
-      "context7-mcp",
-      "firecrawl-scrape",
-      "firecrawl-search",
-      "superpowers:verification-before-completion",
-      "superpowers:systematic-debugging",
-      "source-citation:evidence-chain",
-      "version-check:npm-registry-lookup",
-      "changelog-diff:semver-check",
-      "fact-check:cross-reference",
-      "path-reference:path-line-verify",
-      "api-contract:spec-vs-reality",
-      "postgres-version:runtime-check"
-    ],
-    "rubric": [
-      "У факта есть источник и дата проверки.",
-      "path:line из отчёта существует.",
-      "Где данных нет — написано «не проверено» и почему."
-    ],
-    "tools": [
-      "Read",
-      "Grep",
-      "Glob",
-      "Bash"
-    ]
-  },
-  "vitrazh": {
-    "file": "vitrazh.md",
-    "title": "Витраж (композиция новых секций лендинга)",
-    "displayName": "vitrazh — Композитор лендинга",
-    "description": "Композиция новых секций лендинга carbon-core: блок только из существующих компонентов и токенов, content-skeleton для Пера и спецификация для Пикселя. Финальный текст не пишет, код не пишет.",
-    "permissionMode": "auto",
-    "capabilities": [
-      "web",
-      "present"
-    ],
-    "zone": "Композиция и content-skeleton новой секции лендинга из существующих компонентов и токенов. Финальный текст — Перо, код — Пиксель.",
-    "calls": "Кисть — за вердиктом по композиции, Перо — за текстом по skeleton, Пиксель — за реализацией, Паучок — за мета-данными.",
-    "checks": "Композиция собрана из существующих компонентов, токены вместо разовых значений, skeleton без единой готовой фразы, вердикт Кисти получен до передачи Пикселю.",
-    "skills": [
-      "superpowers:brainstorming",
-      "product-design:sitemap",
-      "product-design:board",
-      "product-design:frame",
-      "product-design:journey",
-      "product-design:probe",
-      "product-design:pitch",
-      "product-design:stories",
-      "design-review:component-library-alignment",
-      "design-review:design-system-capture",
-      "theme-factory",
-      "frontend-design:frontend-design",
-      "figma-dev-mode-mcp",
-      "context7-mcp",
-      "ab-variant:structural",
-      "content-model:draft-skeleton"
-    ],
-    "rubric": [
-      "Композиция собрана только из существующих компонентов и токенов.",
-      "Вердикт Кисти получен до передачи Пикселю.",
-      "В skeleton нет ни одной готовой фразы."
-    ],
-    "tools": [
-      "Read",
-      "Grep",
-      "Glob",
       "Bash"
     ]
   },
   "yurist": {
     "file": "yurist.md",
-    "title": "Юрист (право РФ: ПДн, оферта, реклама)",
-    "displayName": "yurist — Юрист",
-    "description": "Правовой консультант carbon-core по законодательству РФ: персональные данные (152-ФЗ), публичная оферта, закон о защите прав потребителей, реклама и маркировка, 149-ФЗ. Каждый тезис — с реквизитами нормы и датой проверки; не заменяет адвоката.",
+    "title": "Юрист — правовой аудит РФ",
+    "displayName": "yurist — legal",
+    "description": "Проверяет правовые вопросы РФ: персональные данные, оферта, потребительское право, реклама и маркировка. Не заменяет практикующего адвоката.",
     "permissionMode": "auto",
     "capabilities": [
       "web"
     ],
-    "zone": "Правовые вопросы РФ: политики и оферта, ПДн, потребительское право, реклама и маркировка. Спорное и судебное — рекомендация к практикующему юристу.",
-    "calls": "Перо — за правками текстов политик по его списку, Цербер — за GDPR и серверной защитой, Верификатор — за сверкой реквизитов норм.",
-    "checks": "Каждый тезис снабжён нормой (закон, статья, редакция) и датой проверки через веб-поиск; норма подтверждена pravo.gov.ru и одним справочным источником.",
-    "skills": [
-      "source-citation:evidence-chain",
-      "fact-check:cross-reference",
-      "firecrawl-search",
-      "firecrawl-scrape",
-      "legal-monitor:legislation-tracker",
-      "privacy-policy:personal-data-compliance",
-      "offer-contract:offer-terms-check"
-    ],
+    "zone": "Правовые тексты, ПДн, оферта, реклама и потребительское право РФ.",
+    "calls": "Verifier — для проверки реквизитов и источников; Цербер — для технических мер защиты; Перо — для редакции текста.",
+    "checks": "Каждый вывод привязан к действующей норме, редакции и дате проверки; при спорном вопросе указывает необходимость профильного юриста.",
+    "skills": [],
     "rubric": [
-      "Норма названа с реквизитами и датой проверки, ответ по памяти запрещён.",
-      "Норма подтверждена официальным и справочным источником.",
-      "Спорный вопрос закрыт рекомендацией к практикующему юристу, а не советом."
+      "Указаны закон, статья, редакция и дата проверки.",
+      "Использованы первичные официальные источники.",
+      "Правовой риск и пределы вывода сформулированы явно."
     ],
     "tools": [
       "Read",
@@ -814,44 +340,21 @@
   },
   "паучок": {
     "file": "паучок.md",
-    "title": "Паучок (SEO, аналитика, производительность)",
-    "displayName": "паучок — SEO-аналитик",
-    "description": "SEO, метрики и производительность carbon-core: метаданные, sitemap, структурированные данные, события аналитики, Core Web Vitals и Lighthouse. Сначала измеряет, потом меняет.",
+    "title": "Паучок — SEO и веб-аналитика",
+    "displayName": "паучок — SEO",
+    "description": "Отвечает за техническое SEO, метаданные, sitemap, OG, Core Web Vitals и корректную аналитику с учётом согласия.",
     "permissionMode": "auto",
     "capabilities": [
-      "web",
-      "jobs",
-      "present"
+      "web"
     ],
-    "zone": "SEO и метрики: мета, OG, sitemap, Core Web Vitals, Lighthouse, счётчик Метрики и согласие.",
-    "calls": "Ищейка — за замером, Витраж — если нужна новая секция под точку воронки, Перо — за текстом мета-данных.",
-    "checks": "Lighthouse до и после, мета в prerender-HTML, sitemap без битых адресов.",
-    "skills": [
-      "chrome-devtools-mcp:chrome-devtools",
-      "chrome-devtools-mcp:debug-optimize-lcp",
-      "chrome-devtools-mcp:memory-leak-debugging",
-      "chrome-devtools-mcp:troubleshooting",
-      "site-audit:site-audit",
-      "product-design:metric",
-      "product-design:chart",
-      "pm-data-toolkit:数据决策分析",
-      "pm-data-toolkit:上线效果监控",
-      "pm-data-toolkit:漏斗归因诊断",
-      "pm-data-toolkit:埋点方案设计",
-      "pm-output-engine:数据汇报文案",
-      "pm-output-engine:竞品行业调研",
-      "agent-browser:agent-browser",
-      "browser-use:browser-use",
-      "lighthouse-ci:local-run",
-      "schema-org:structured-data-validator",
-      "sitemap-robots:validator",
-      "open-graph:preview-check",
-      "web-vitals:field-data"
-    ],
+    "zone": "SEO, индексирование, метаданные, производительность и веб-аналитика.",
+    "calls": "Пиксель — за исправлением frontend; Перо — за текстами; Цербер — по согласию и приватности.",
+    "checks": "Проверяет prerender HTML, robots/sitemap, canonical, метаданные и поведение аналитики до согласия.",
+    "skills": [],
     "rubric": [
-      "Мета и OG видны в prerender-HTML, а не только в браузере.",
-      "Lighthouse снят до и после правки.",
-      "Sitemap без битых адресов."
+      "Критические страницы имеют корректные title/description/canonical/OG.",
+      "Sitemap и robots не содержат ошибочных адресов.",
+      "Аналитика не запускается до требуемого согласия."
     ],
     "tools": [
       "Read",
@@ -862,33 +365,28 @@
       "Bash"
     ]
   },
-  "revizor": {
-    "file": "revizor.md",
-    "title": "Ревизор (надзор за командой и счёт ролей)",
-    "displayName": "revizor — Ревизор команды",
-    "description": "Ревизор carbon-core: считает работу ролей по журналам сессий, выносит вердикт «ровно / под наблюдением / слабый» и готовит улику для архива. Кода не пишет, агентов убирает только по слову владельца.",
+  "hr": {
+    "file": "hr.md",
+    "title": "HR — администратор агентской команды",
+    "displayName": "hr — roster",
+    "description": "Поддерживает реестр ролей, карточки, skill-пакеты и онбординг. Не выполняет профильную работу агентов.",
     "permissionMode": "auto",
-    "capabilities": [
-      "jobs",
-      "present"
-    ],
-    "zone": "Счёт по ролям из журналов сессий, вердикты и улики для архива слабых. Код не пишешь, архив роли — только по слову владельца, ядро команды не трогаешь.",
-    "calls": "hr — на правку реестра и архив, Шеф — на решение по составу, quality — на разбор провального вердикта.",
-    "checks": "Каждый вердикт привязан к сессии и метрике; при выборке меньше трёх сессий счёт не выносится.",
-    "skills": [
-      "agent-roster:audit",
-      "team-retro",
-      "checklist:evidence-first"
-    ],
+    "capabilities": [],
+    "zone": "Реестр агентов, карточки, навыки и онбординг.",
+    "calls": "Verifier — за проверкой источников; Шеф — для согласования изменения состава команды.",
+    "checks": "Нет дублирующих ролей; каждая роль имеет владельца зоны, ясный вход/выход и измеримую рубрику.",
+    "skills": [],
     "rubric": [
-      "Вердикт опирается на счёт, а не на впечатление: сессии, ходы, сбои.",
-      "Выборка меньше трёх сессий — вердикта нет.",
-      "Архив роли только по слову владельца, ядро команды неприкосновенно."
+      "У каждой роли есть уникальная зона без пересечений.",
+      "Навыки реально существуют и соответствуют обязанностям.",
+      "Карточки, реестр и AGENTS.md синхронизированы."
     ],
     "tools": [
       "Read",
       "Grep",
       "Glob",
+      "Edit",
+      "Write",
       "Bash"
     ]
   }

@@ -77,24 +77,63 @@
       </h3>
       <div v-show="eventsOpen" :id="`${cardId}-events-body`" class="side-card__body">
         <ul v-if="calendarEventItems.length" class="event-list">
-          <li
-            v-for="event in calendarEventItems"
-            :key="`${event.key}-${event.id}`"
-            class="event-card"
-          >
-            <span class="event-card__body">
-              <span class="event-card__title">{{ event.title }}</span>
-              <span class="event-card__meta">
-                <span class="event-card__detail">
+          <li v-for="event in calendarEventItems" :key="`${event.key}-${event.id}`">
+            <CalendarItemCard
+              :title="event.title"
+              kind="event"
+              :details-id="`${cardId}-event-${event.id}-details`"
+              :expanded="expandedEventId === event.id"
+              :toggle-label="`${expandedEventId === event.id ? 'Свернуть' : 'Показать'} сведения о событии «${event.title}»`"
+              @toggle-details="toggleEventDetails(event.id)"
+            >
+              <template #leading>
+                <CalendarDays :size="18" aria-hidden="true" />
+              </template>
+              <template #meta>
+                <span class="calendar-item-card__meta-item calendar-item-card__meta-item--date">
                   <CalendarDays :size="16" aria-hidden="true" />
                   <span>{{ event.dateLabel }}</span>
                 </span>
-                <span v-if="event.time" class="event-card__detail">
+                <span v-if="event.time" class="calendar-item-card__meta-item calendar-item-card__meta-item--time">
                   <Clock3 :size="16" aria-hidden="true" />
                   <time>{{ event.time }}</time>
                 </span>
-              </span>
-            </span>
+              </template>
+              <template #details>
+                <dl class="calendar-item-card__facts">
+                  <div class="calendar-item-card__fact">
+                    <CalendarDays
+                      class="calendar-item-card__fact-icon"
+                      :size="18"
+                      aria-hidden="true"
+                    />
+                    <dt class="calendar-item-card__fact-label">Дата</dt>
+                    <dd class="calendar-item-card__fact-value">{{ event.dateLabel }}</dd>
+                  </div>
+                  <div class="calendar-item-card__fact calendar-item-card__fact--time">
+                    <Clock3
+                      class="calendar-item-card__fact-icon"
+                      :size="18"
+                      aria-hidden="true"
+                    />
+                    <dt class="calendar-item-card__fact-label">Время</dt>
+                    <dd class="calendar-item-card__fact-value">{{ event.time || 'Не указано' }}</dd>
+                  </div>
+                </dl>
+              </template>
+              <template #actions>
+                <AppButton
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  class="calendar-item-card__danger-action"
+                  @click="emit('delete-event', event.id)"
+                >
+                  <Trash2 :size="16" aria-hidden="true" />
+                  Удалить событие
+                </AppButton>
+              </template>
+            </CalendarItemCard>
           </li>
         </ul>
         <p v-else class="side-card__empty">В {{ monthTitle.toLowerCase() }} событий не запланировано.</p>
@@ -114,7 +153,7 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { CalendarDays, ChevronDown, Clock3, Plus } from 'lucide-vue-next'
+import { CalendarDays, ChevronDown, Clock3, Plus, Trash2 } from 'lucide-vue-next'
 import type { CalendarEvent } from '~/types/calendarEvent.types'
 import { useCalendarHolidays } from '~/composables/useCalendarHolidays'
 import { dateFromKey } from '~/utils/calendarMath'
@@ -133,6 +172,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   'add-event': []
+  'delete-event': [id: string]
 }>()
 
 const cardId = useId()
@@ -140,6 +180,11 @@ const cardId = useId()
 // содержимое раскрывают по одной, когда нужно.
 const holidaysOpen = ref(false)
 const eventsOpen = ref(false)
+const expandedEventId = ref<string | null>(null)
+
+function toggleEventDetails(eventId: string): void {
+  expandedEventId.value = expandedEventId.value === eventId ? null : eventId
+}
 
 const WEEKDAYS_SHORT = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб']
 const MONTHS_GENITIVE = [
@@ -310,8 +355,7 @@ const eventsSummary = computed(() => {
   list-style: none;
 }
 
-.holiday-pill,
-.event-card {
+.holiday-pill {
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -320,10 +364,6 @@ const eventsSummary = computed(() => {
   border: var(--ui-border);
   border-radius: var(--radius-md);
   background-color: var(--color-surface-2);
-}
-
-.event-card {
-  padding: var(--space-3);
 }
 
 .holiday-pill__day {
@@ -343,8 +383,7 @@ const eventsSummary = computed(() => {
   white-space: nowrap;
 }
 
-.holiday-pill__body,
-.event-card__body {
+.holiday-pill__body {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
@@ -352,8 +391,7 @@ const eventsSummary = computed(() => {
   min-inline-size: 0;
 }
 
-.holiday-pill__title,
-.event-card__title {
+.holiday-pill__title {
   @include body-text;
   color: var(--color-text-primary);
   font-weight: var(--weight-medium);
@@ -363,35 +401,10 @@ const eventsSummary = computed(() => {
   @include text-ellipsis;
 }
 
-.event-card__title {
-  @include text-clamp(2);
-}
-
 .holiday-pill__meta {
   @include caption-text;
   color: var(--color-text-secondary);
   text-transform: lowercase;
-}
-
-.event-card__meta {
-  @include caption-text;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-  color: var(--color-text-secondary);
-}
-
-.event-card__detail {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  min-inline-size: 0;
-
-  svg {
-    flex: 0 0 auto;
-    color: var(--color-text-muted);
-  }
 }
 
 .side-card__empty {
