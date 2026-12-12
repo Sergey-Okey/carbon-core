@@ -34,14 +34,15 @@
         <template v-else-if="holidayRanges.length">
           <ul class="holiday-list">
             <li
-              v-for="range in holidayRanges"
+              v-for="(range, index) in holidayRanges"
               :key="range.key"
-              class="holiday-pill"
+              class="holiday-row"
+              :style="{ '--item-index': index }"
             >
-              <span class="holiday-pill__day" aria-hidden="true">{{ range.label }}</span>
-              <span class="holiday-pill__body">
-                <span class="holiday-pill__title">{{ range.title }}</span>
-                <span class="holiday-pill__meta">{{ range.meta }}</span>
+              <span class="side-card__date-badge">{{ range.label }}</span>
+              <span class="holiday-row__text">
+                <span class="holiday-row__title">{{ range.title }}</span>
+                <span class="holiday-row__meta">{{ range.meta }}</span>
               </span>
             </li>
           </ul>
@@ -76,9 +77,17 @@
         </button>
       </h3>
       <div v-show="eventsOpen" :id="`${cardId}-events-body`" class="side-card__body">
-        <ul v-if="calendarEventItems.length" class="event-list">
-          <li v-for="event in calendarEventItems" :key="`${event.key}-${event.id}`">
+        <ul v-if="calendarEventItems.length" class="side-card__timeline">
+          <li
+            v-for="(event, index) in calendarEventItems"
+            :key="`${event.key}-${event.id}`"
+            class="side-card__timeline-item"
+            :style="{ '--item-index': index }"
+          >
+            <span class="side-card__timeline-dot" aria-hidden="true"></span>
+            <span class="side-card__timeline-time">{{ event.time || '—' }}</span>
             <CalendarItemCard
+              class="side-card__timeline-card"
               :title="event.title"
               kind="event"
               :details-id="`${cardId}-event-${event.id}-details`"
@@ -86,18 +95,8 @@
               :toggle-label="`${expandedEventId === event.id ? 'Свернуть' : 'Показать'} сведения о событии «${event.title}»`"
               @toggle-details="toggleEventDetails(event.id)"
             >
-              <template #leading>
-                <CalendarDays :size="18" aria-hidden="true" />
-              </template>
               <template #meta>
-                <span class="calendar-item-card__meta-item calendar-item-card__meta-item--date">
-                  <CalendarDays :size="16" aria-hidden="true" />
-                  <span>{{ event.dateLabel }}</span>
-                </span>
-                <span v-if="event.time" class="calendar-item-card__meta-item calendar-item-card__meta-item--time">
-                  <Clock3 :size="16" aria-hidden="true" />
-                  <time>{{ event.time }}</time>
-                </span>
+                <span class="side-card__timeline-date">{{ event.dateLabel }}</span>
               </template>
               <template #details>
                 <dl class="calendar-item-card__facts">
@@ -156,7 +155,7 @@ import { computed, ref } from 'vue'
 import { CalendarDays, ChevronDown, Clock3, Plus, Trash2 } from 'lucide-vue-next'
 import type { CalendarEvent } from '~/types/calendarEvent.types'
 import { useCalendarHolidays } from '~/composables/useCalendarHolidays'
-import { dateFromKey } from '~/utils/calendarMath'
+import { dateFromKey, MONTHS_GENITIVE } from '~/utils/calendarMath'
 import {
   groupHolidayRanges,
   holidaysInMonth,
@@ -187,10 +186,6 @@ function toggleEventDetails(eventId: string): void {
 }
 
 const WEEKDAYS_SHORT = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб']
-const MONTHS_GENITIVE = [
-  'января', 'февраля', 'марта', 'апреля', 'мая', 'июня',
-  'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря',
-]
 
 const holidayYear = computed(() => Number(props.monthKey.slice(0, 4)))
 const isDecember = computed(() => Number(props.monthKey.slice(5, 7)) === 12)
@@ -345,8 +340,7 @@ const eventsSummary = computed(() => {
   min-inline-size: 0;
 }
 
-.holiday-list,
-.event-list {
+.holiday-list {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -355,56 +349,107 @@ const eventsSummary = computed(() => {
   list-style: none;
 }
 
-.holiday-pill {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-inline-size: 0;
-  padding: var(--space-2);
-  border: var(--ui-border);
-  border-radius: var(--radius-md);
-  background-color: var(--color-surface-2);
-}
-
-.holiday-pill__day {
-  display: inline-flex;
+// Дата-бейдж праздника: ровная колонка «12» / «12–14» на глухом фоне.
+.side-card__date-badge {
   flex: 0 0 auto;
-  align-items: center;
-  justify-content: center;
-  min-inline-size: calc(var(--space-9) + var(--space-4));
-  block-size: var(--space-9);
+  min-inline-size: var(--space-12);
   padding-inline: var(--space-2);
+  padding-block: var(--space-1);
   border-radius: var(--radius-sm);
-  background-color: var(--color-surface-3);
+  background: var(--color-surface-2);
+  border: 1px solid color-mix(in srgb, var(--color-text-secondary) 55%, transparent);
   color: var(--color-text-primary);
-  font-size: var(--text-md);
+  font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
-  font-weight: var(--weight-semibold);
   white-space: nowrap;
 }
 
-.holiday-pill__body {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
+.holiday-row {
+  @include cell-appear(var(--item-index, 0));
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: center;
+  min-inline-size: 0;
+}
+
+.holiday-row__text {
+  display: grid;
   gap: var(--space-1);
   min-inline-size: 0;
 }
 
-.holiday-pill__title {
-  @include body-text;
+.holiday-row__title {
+  font-size: var(--text-sm);
   color: var(--color-text-primary);
-  font-weight: var(--weight-medium);
+  overflow-wrap: break-word;
 }
 
-.holiday-pill__title {
-  @include text-ellipsis;
-}
-
-.holiday-pill__meta {
-  @include caption-text;
+.holiday-row__meta {
+  font-size: var(--text-xs);
   color: var(--color-text-secondary);
-  text-transform: lowercase;
+}
+
+// Вертикальная рельса событий (аддендум 1, вариант B): колонка маркера первой,
+// 1px-линия центрирована на её оси, точка накладывается на линию по построению.
+.side-card__timeline {
+  position: relative;
+  display: grid;
+  gap: var(--space-3);                 /* между соседними событиями §2.2 */
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-inline-size: 0;
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset-block: var(--space-2) var(--space-2);
+    inset-inline-start: calc(var(--space-2) / 2);  /* ось колонки маркера (8px → 4px) */
+    inline-size: 1px;                    /* исключение §2: 1px границы */
+    translate: -50% 0;                   /* центр 1px-линии на оси */
+    background-color: var(--ui-border-color);
+  }
+}
+
+.side-card__timeline-item {
+  @include cell-appear(var(--item-index, 0));
+  position: relative;                  /* строка поверх ::before списка */
+  display: grid;
+  grid-template-columns: var(--space-2) minmax(var(--space-10), auto) minmax(0, 1fr);
+  grid-template-areas: 'marker time card';
+  gap: var(--space-2);
+  align-items: start;
+  min-inline-size: 0;
+}
+
+.side-card__timeline-dot {
+  grid-area: marker;
+  inline-size: var(--space-2);
+  block-size: var(--space-2);
+  margin-block-start: var(--space-4);
+  border-radius: var(--radius-full);
+  background-color: var(--color-accent);  /* единый акцент с точками сетки месяца */
+}
+
+.side-card__timeline-time {
+  grid-area: time;
+  margin-block-start: var(--space-3);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+  text-align: end;
+}
+
+.side-card__timeline-card {
+  grid-area: card;
+  min-inline-size: 0;
+}
+
+.side-card__timeline-date {
+  font-size: var(--text-xs);
+  color: var(--color-text-secondary);
 }
 
 .side-card__empty {

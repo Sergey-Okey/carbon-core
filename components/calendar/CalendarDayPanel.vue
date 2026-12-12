@@ -9,12 +9,20 @@
         @click="collapsed = !collapsed"
       >
         <span class="day-panel__copy">
-          <strong class="day-panel__date">{{ formatDayRu(date) }}</strong>
+          <span class="day-panel__date">
+            <span class="day-panel__day-num">{{ date.getDate() }}</span>
+            <span class="day-panel__date-side">
+              <span class="day-panel__month">{{ monthGenitiveRu }}</span>
+              <span class="day-panel__weekday">{{ weekdayRuFull }}</span>
+            </span>
+            <span v-if="isToday" class="day-panel__today">Сегодня</span>
+          </span>
           <span v-if="statusText" class="day-panel__status" :class="`is-${statusTone}`">
             {{ statusText }}
           </span>
-          <span v-else class="day-panel__status is-muted">
-            {{ summaryText }}
+          <span v-else class="day-panel__stats">
+            <span class="day-panel__stat">Задачи {{ tasks.length }}</span>
+            <span class="day-panel__stat">Привычки {{ habits.length }}</span>
           </span>
         </span>
         <span class="day-panel__icon">
@@ -259,7 +267,7 @@ import {
 import type { Task, TaskTag } from '~/types/task.types'
 import type { CalendarHabitEntry } from '~/composables/useCalendarData'
 import type { DayLoad } from '~/utils/calendarMath'
-import { formatDayRu } from '~/utils/calendarMath'
+import { formatDayRu, MONTHS_GENITIVE } from '~/utils/calendarMath'
 import { pluralRu } from '~/utils/pluralRu'
 import { useTagsStore } from '~/stores/tags.store'
 
@@ -324,17 +332,13 @@ const statusTone = computed(() => {
   return 'muted'
 })
 
-// Свёрнутая карточка без статуса показывает состав дня, как списки задач
-// показывают сводку: «2 задачи, 3 привычки».
-const summaryText = computed(() => {
-  const tasks = props.tasks.length
-  const habits = props.habits.length
-  if (!tasks && !habits) return 'день свободен'
-  const parts: string[] = []
-  if (tasks) parts.push(`${tasks} ${pluralRu(tasks, 'задача', 'задачи', 'задач')}`)
-  if (habits) parts.push(`${habits} ${pluralRu(habits, 'привычка', 'привычки', 'привычек')}`)
-  return parts.join(', ')
-})
+// Дата-сторона шапки: месяц в родительном падеже (общий список с боковыми
+// карточками) и полное название дня недели локалью ru-RU.
+const monthGenitiveRu = computed(() => MONTHS_GENITIVE[props.date.getMonth()] ?? '')
+
+const weekdayRuFull = computed(() =>
+  props.date.toLocaleDateString('ru-RU', { weekday: 'long' })
+)
 
 function tagsOf(task: Task): TaskTag[] {
   if (task.tags?.length) return task.tags
@@ -420,16 +424,61 @@ function habitAria(habit: CalendarHabitEntry): string {
 }
 
 .day-panel__date {
-  font-size: var(--text-sm);
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-inline-size: 0;
+}
+
+.day-panel__day-num {
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-medium);
   line-height: var(--leading-tight);
+  // Табличные числа: цифры дат не «пляшут» при смене дня (§1 DESIGN.md).
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-primary);
+}
+
+.day-panel__date-side {
+  display: grid;
+  gap: var(--space-1);
+  min-inline-size: 0;
+}
+
+.day-panel__month,
+.day-panel__weekday {
+  font-size: var(--text-xs);
+  color: var(--color-text-secondary);
+}
+
+.day-panel__today {
+  align-self: center;
+  padding-inline: var(--space-2);
+  padding-block: var(--space-1);
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--color-accent) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-text-secondary) 55%, transparent);
+  color: var(--color-text-primary);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+.day-panel__stats {
+  display: flex;
+  gap: var(--space-3);
+  min-inline-size: 0;
+  margin-inline-start: auto;
+}
+
+.day-panel__stat {
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-secondary);
+  white-space: nowrap;
 }
 
 .day-panel__status {
   @include collapse-toggle-summary;
-
-  &.is-muted {
-    color: var(--color-text-muted);
-  }
 
   &.is-warn {
     color: var(--color-warning);
@@ -817,6 +866,13 @@ function habitAria(habit: CalendarHabitEntry): string {
   .task-row,
   .habit-row {
     min-block-size: var(--space-11);
+  }
+}
+
+// ≤420px: пара статов переносится, шапка не переполняется.
+@include narrow {
+  .day-panel__stats {
+    flex-wrap: wrap;
   }
 }
 </style>
