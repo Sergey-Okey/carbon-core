@@ -83,8 +83,6 @@ async function waitForChevronLayout(page: Page): Promise<void> {
 
 let serverReady: Promise<void> | null = null
 
-// Относительный путь резолвится через baseURL конфига (COF_E2E_BASE_URL):
-// в спеке нет ни env-строки в fetch, ни абсолютных URL.
 async function waitForServer(page: Page) {
   const deadline = Date.now() + 60_000
   let lastError = 'нет ответа'
@@ -118,8 +116,6 @@ const DOCUMENT_NETWORK_ERROR =
   /net::ERR_(ABORTED|CONNECTION_REFUSED|CONNECTION_RESET|EMPTY_RESPONSE|SOCKET_NOT_CONNECTED)/
 
 async function waitForHydration(page: Page) {
-  // Клик до гидрации Vue уходит в пустоту: обработчик ещё не навешен, а лендинг
-  // тяжёлый (GSAP + WebGL), поэтому ждём именно монтирование приложения.
   await page.waitForFunction(
     () => {
       const root = document.getElementById('__nuxt') as
@@ -146,9 +142,6 @@ async function gotoOnboarding(page: Page, options?: Parameters<Page['goto']>[1])
   }
 }
 
-// Кнопка входа в шапке и в меню — одна auth-CTA: её подпись зависит от
-// authCtaLabel (у свежего гостя это «Регистрация»), поэтому ищем по классу,
-// а не по тексту. Цель перехода в любом случае — экран /auth.
 async function openAuthEntry(page: Page) {
   await expect(page.locator('.launch-screen')).toHaveCount(0, { timeout: 30_000 })
 
@@ -428,7 +421,6 @@ test.describe('мобильная раскладка', () => {
 
     const buttons = panel.locator('.app-button')
     await expect(buttons).toHaveCount(3)
-    // Первая кнопка — auth-CTA: подпись зависит от authCtaLabel, у гостя это регистрация.
     await expect(buttons.nth(0)).toHaveText(/^(Войти|Регистрация)$/)
     await expect(buttons.nth(1)).toHaveText('Попробовать демо')
     await expect(buttons.nth(2)).toHaveText('Поддержать проект')
@@ -513,7 +505,7 @@ test.describe('мобильная раскладка', () => {
     expect(after.heroTop).toBeGreaterThanOrEqual(0)
   })
 
-  test('холодная загрузка #handoff: рамки не схлопываются, docH не прыгает', async ({
+  test('холодная загрузка #cross-device: рамки не схлопываются, docH не прыгает', async ({
     page,
     viewport,
   }) => {
@@ -536,7 +528,7 @@ test.describe('мобильная раскладка', () => {
     await waitForDocumentLayout(page)
 
     const handoffY = await page.evaluate(() => {
-      const section = document.getElementById('handoff')!
+      const section = document.getElementById('cross-device')!
       return section.getBoundingClientRect().top + window.scrollY - 40
     })
     await page.evaluate((y) => window.scrollTo(0, y), handoffY)
@@ -552,11 +544,11 @@ test.describe('мобильная раскладка', () => {
         }
         return {
           docH: document.documentElement.scrollHeight,
-          desk: box('.handoff__frame--desk'),
-          phone: box('.handoff__frame--phone'),
-          macbook: box('.device--macbook'),
-          iphone: box('.device--iphone'),
-          images: [...document.querySelectorAll<HTMLImageElement>('.handoff img')].map(
+          desk: box('.cross-device__device--laptop'),
+          phone: box('.cross-device__device--mobile'),
+          macbook: box('.device-mockup--laptop'),
+          iphone: box('.device-mockup--mobile'),
+          images: [...document.querySelectorAll<HTMLImageElement>('.cross-device img')].map(
             (image) => ({ complete: image.complete, naturalWidth: image.naturalWidth })
           ),
         }
@@ -564,7 +556,7 @@ test.describe('мобильная раскладка', () => {
 
     const cold = await measure()
     expect(held.some((path) => path.includes('/images/onboarding/'))).toBe(true)
-    expect(cold.images).toHaveLength(4)
+    expect(cold.images).toHaveLength(5)
     expect(
       cold.images.every((image) => !image.complete && image.naturalWidth === 0),
       'картинки #handoff должны быть ещё не загружены'
@@ -573,15 +565,18 @@ test.describe('мобильная раскладка', () => {
     expect(cold.phone, 'рамка телефона отсутствует').not.toBeNull()
     expect(cold.desk!.width).toBeGreaterThan(300)
     expect(cold.desk!.height).toBeGreaterThan(100)
-    expect(cold.phone!.width).toBeGreaterThanOrEqual(280)
-    expect(cold.phone!.height).toBeGreaterThan(300)
+    // Мобильная композиция 0003: телефон прижат вправо, ширина clamp(112px, 34%, 148px),
+    // высота при минимальной ширине ≈232px (735/1523).
+    expect(cold.phone!.width).toBeGreaterThanOrEqual(100)
+    expect(cold.phone!.width).toBeLessThanOrEqual(160)
+    expect(cold.phone!.height).toBeGreaterThan(200)
     expect(cold.macbook!.width).toBeCloseTo(cold.desk!.width, 1)
     expect(cold.iphone!.width).toBeCloseTo(cold.phone!.width, 1)
 
     releaseImages()
     await page.waitForFunction(
       () =>
-        [...document.querySelectorAll<HTMLImageElement>('.handoff img')].every(
+        [...document.querySelectorAll<HTMLImageElement>('.cross-device img')].every(
           (image) => image.complete
         ),
       null,
@@ -596,7 +591,7 @@ test.describe('мобильная раскладка', () => {
     ).toBeLessThanOrEqual(2)
 
     const axe = await new AxeBuilder({ page })
-      .include('#handoff')
+      .include('#cross-device')
       .withTags(['wcag2a', 'wcag2aa'])
       .analyze()
     const blocking = axe.violations.filter(
@@ -608,7 +603,7 @@ test.describe('мобильная раскладка', () => {
           (node) => `${violation.id}: ${node.target.join(', ')} ${node.failureSummary || ''}`
         )
       ),
-      'грубые нарушения a11y в #handoff'
+      'грубые нарушения a11y в #cross-device'
     ).toEqual([])
   })
 
@@ -709,7 +704,6 @@ test.describe('мобильная раскладка', () => {
     expect(geometry.copyTop, 'копирайт наезжает на ссылки').toBeGreaterThanOrEqual(
       geometry.navBottom - 1
     )
-    // Подвал на мобиле раскладывает соцсети и копирайт по краям `.footer__inner`.
     expect(
       Math.abs(geometry.socialLeft - geometry.innerLeft),
       'соцсети не прижаты к левому краю подвала'
@@ -893,7 +887,6 @@ test.describe('cold mobile startup', () => {
         await expect(page.locator('.tasks-dashboard')).toHaveCount(0)
         releaseAuth()
         await expect.poll(restores).toBe(1)
-        // Longer than the old launch fallback: readiness, not elapsed time, owns reveal.
         await page.waitForTimeout(3100)
         await expect(page.locator('.launch-screen')).toBeVisible()
         await expect(page.locator('.tasks-dashboard')).toHaveCount(0)

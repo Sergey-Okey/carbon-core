@@ -174,7 +174,6 @@ onBeforeUnmount(() => {
   overflow-x: hidden;
   overflow-y: auto;
   scrollbar-gutter: stable;
-  // баннер cookie висит фиксированно — резервируем его высоту, чтобы не закрывал контент
   padding-block-start: var(--panel-gap);
   padding-block-end: max(var(--app-main-pad-bottom), var(--consent-clearance, 0px));
   padding-inline: clamp(var(--space-3), 3vw, var(--space-6));

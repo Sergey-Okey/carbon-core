@@ -89,8 +89,6 @@ const points = computed(() =>
   })
 )
 
-// Повторяет сглаживание виджета привычек: Catmull-Rom в кубические Безье,
-// контрольные точки держатся в полосе своего отрезка.
 function clampToSegment(value: number, a: number, b: number) {
   return Math.min(Math.max(a, b), Math.max(Math.min(a, b), value))
 }

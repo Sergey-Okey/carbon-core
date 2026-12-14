@@ -105,14 +105,12 @@ const draftColor = ref('var(--accent)')
 
 const sortedTags = computed(() => [...tagsStore.tags].sort((a, b) => a.order - b.order))
 
-// Ошибка видна до отправки: дубль по имени подсвечивается прямо в поле.
 const duplicateError = computed(() => {
   const name = newTagName.value.trim()
   if (!name) return ''
   return tagsStore.findTagByName(name) ? 'Тег с таким названием уже есть' : ''
 })
 
-// Пустое имя — ошибка только после попытки отправить, не на пустом поле.
 const nameError = computed(() => {
   if (duplicateError.value) return duplicateError.value
   return blankNameError.value ? 'Введите название тега' : ''
@@ -334,7 +332,6 @@ function usageLabel(id: string) {
       color: var(--text);
     }
 
-    // Единственный индикатор фокуса — то же кольцо, что у полей и кнопок.
     &:focus-visible {
       outline: 0;
       box-shadow: var(--focus-ring-shadow);

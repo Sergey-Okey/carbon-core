@@ -37,6 +37,7 @@
             'is-overloaded': isOverloadedCell(day),
             'has-overdue': hasOverdue(day),
             'is-free': isFreeDay(day),
+            'is-holiday': holidaysByDay.has(day.key),
             'has-open-actions': actionMenuKey === day.key,
           }"
           :tabindex="day.key === tabStopKey ? 0 : -1"
@@ -111,6 +112,7 @@ const props = defineProps<{
   dotsByDay: Map<string, string[]>
   tasksByDay: Map<string, Task[]>
   overdueByDay: Map<string, number>
+  holidaysByDay: Map<string, string>
   selectedKey: string
   todayKey: string
   monthTitle: string
@@ -194,7 +196,8 @@ function cellLabel(day: CalendarDay): string {
     day,
     props.tasksByDay.get(day.key)?.length ?? 0,
     loadOf(day.key).habits,
-    props.overdueByDay.get(day.key) ?? 0
+    props.overdueByDay.get(day.key) ?? 0,
+    props.holidaysByDay.get(day.key)
   )
 }
 
@@ -315,9 +318,6 @@ function onCellKeydown(event: KeyboardEvent, day: CalendarDay) {
 </script>
 
 <style scoped lang="scss">
-// Сетка занимает всю ширину колонки и всю её высоту: строки делят остаток
-// после шапки, колонки — ширину. Ячейка подстраивается под оба размера,
-// и справа от фрейма не остаётся пустой полосы.
 .calendar-grid {
   display: flex;
   flex-direction: column;
@@ -327,7 +327,6 @@ function onCellKeydown(event: KeyboardEvent, day: CalendarDay) {
   min-inline-size: 0;
 }
 
-// Фрейм держит и шапку, и тело: подписи Пн…Вс стоят ровно над колонками.
 .calendar-grid__frame {
   display: flex;
   flex-direction: column;
@@ -365,8 +364,6 @@ function onCellKeydown(event: KeyboardEvent, day: CalendarDay) {
   }
 }
 
-// Строка нужна ARIA-дереву (`role="row"`), но не геометрии: ячейки
-// раскладывает grid тела напрямую, иначе каждая строка едет своей сеткой.
 .calendar-grid__row {
   display: contents;
 }
@@ -391,10 +388,9 @@ function onCellKeydown(event: KeyboardEvent, day: CalendarDay) {
   letter-spacing: 0.04em;
   text-align: center;
 
-  // Сб и Вс — те же подписи, но с лёгким красным оттенком, как ячейки.
   &:nth-child(6),
   &:nth-child(7) {
-    color: color-mix(in srgb, var(--color-error) 65%, var(--color-text-muted));
+    color: var(--color-text-muted);
   }
 }
 
@@ -407,7 +403,7 @@ function onCellKeydown(event: KeyboardEvent, day: CalendarDay) {
   min-block-size: 0;
   padding: var(--space-2);
   border: var(--ui-border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-xs);
   background-color: var(--color-surface-1);
   color: var(--color-text-primary);
   vertical-align: top;
@@ -430,7 +426,7 @@ function onCellKeydown(event: KeyboardEvent, day: CalendarDay) {
   }
 
   &.is-weekend {
-    background-color: color-mix(in srgb, var(--color-error) 9%, var(--color-surface-1));
+    background-color: color-mix(in srgb, var(--color-text-primary) 6%, var(--color-surface-1));
   }
 
   &.is-outside {
@@ -451,6 +447,16 @@ function onCellKeydown(event: KeyboardEvent, day: CalendarDay) {
     );
   }
 
+  &.is-holiday::before {
+    content: '';
+    position: absolute;
+    inset-block-end: var(--space-2);
+    inset-inline-end: var(--space-2);
+    inline-size: var(--space-2);
+    block-size: 1px;
+    background-color: var(--color-text-secondary);
+  }
+
   &.has-overdue::after {
     content: '';
     position: absolute;
@@ -467,8 +473,6 @@ function onCellKeydown(event: KeyboardEvent, day: CalendarDay) {
     color: var(--color-accent-ink);
   }
 
-  // В залитом акцентом дне число не повторяет кольцо «сегодня» — иначе
-  // акцент на акценте и цифра теряется.
   &.is-selected .day-number {
     background-color: transparent;
     color: var(--color-accent-ink);
@@ -550,14 +554,20 @@ function onCellKeydown(event: KeyboardEvent, day: CalendarDay) {
   line-height: var(--leading-none);
 }
 
-// Сегодня — заливка числа акцентом, без кольца: как в iOS календаре.
-// У выбранного дня залит весь квадрат, круг вокруг числа ему не нужен.
 .day-cell.is-today:not(.is-selected) .day-number {
   background-color: var(--color-accent);
   color: var(--color-accent-ink);
 }
 
-// Точки событий прижаты к нижнему краю и всегда круглые.
+.day-cell.is-selected.is-today .day-head::after {
+  content: '';
+  inline-size: var(--space-1);
+  block-size: var(--space-1);
+  border-radius: var(--radius-full);
+  background-color: var(--color-accent-ink);
+  align-self: center;
+}
+
 .day-ribs {
   position: absolute;
   inset-block-end: var(--space-2);
@@ -569,16 +579,13 @@ function onCellKeydown(event: KeyboardEvent, day: CalendarDay) {
 
 .rib {
   flex: 0 0 auto;
-  inline-size: 7px;
-  block-size: 7px;
+  inline-size: calc(var(--space-2) - 1px);
+  block-size: calc(var(--space-2) - 1px);
   border-radius: var(--radius-full);
   background-color: var(--dot-tone, var(--color-accent));
 }
 
 @media (max-width: 767px) {
-  // На телефоне сетка не тянется на всю высоту экрана: строки идут потоком,
-  // а вертикальная прокрутка страницы уместна. Ячейка держит квадрат, иначе
-  // она вытягивается в узкую полосу и номер дня теряется.
   .calendar-grid {
     block-size: auto;
   }
@@ -600,20 +607,16 @@ function onCellKeydown(event: KeyboardEvent, day: CalendarDay) {
   }
 
   .calendar-grid__body {
-    // Фрейм на телефоне по высоте содержимого, значит тело не может быть
-    // flex-basis: 0 — иначе оно схлопывается и ячейки налезают на панель дня.
     flex: 0 0 auto;
     grid-template-rows: none;
     grid-auto-rows: auto;
   }
 
   .day-cell {
-    // Квадрат задаём высотой от ширины колонки: `aspect-ratio` при
-    // `block-size: auto` в auto-строках grid схлопывается в ноль.
     block-size: calc((100dvw - var(--space-6)) / 7);
     min-block-size: 0;
     padding: var(--space-1);
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-xs);
   }
 
   .day-head {
@@ -633,8 +636,13 @@ function onCellKeydown(event: KeyboardEvent, day: CalendarDay) {
   }
 
   .rib {
-    inline-size: 5px;
-    block-size: 5px;
+    inline-size: calc(var(--space-1) + 1px);
+    block-size: calc(var(--space-1) + 1px);
+  }
+
+  .day-cell.is-holiday::before {
+    inset-block-end: var(--space-1);
+    inset-inline-end: var(--space-1);
   }
 
   .weekday {

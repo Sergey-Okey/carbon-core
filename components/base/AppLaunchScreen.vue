@@ -129,7 +129,6 @@ onMounted(() => {
     return
   }
   startLaunch()
-  // A stalled restore or lazy chunk must offer recovery, never reveal stale content.
   if (hasError.value) retryButton.value?.focus({ preventScroll: true })
 })
 

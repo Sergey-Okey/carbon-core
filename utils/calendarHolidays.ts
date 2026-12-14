@@ -45,8 +45,6 @@ export type HolidayRange = {
   days: number
 }
 
-// Подряд идущие дни с одинаковым названием — один праздник с диапазоном:
-// «Новогодние каникулы» 1–6 — одна строка, а не шесть одинаковых.
 export function groupHolidayRanges(holidays: CalendarHoliday[]): HolidayRange[] {
   const sorted = [...holidays].sort((a, b) => a.day - b.day)
   const ranges: HolidayRange[] = []
@@ -64,6 +62,27 @@ export function groupHolidayRanges(holidays: CalendarHoliday[]): HolidayRange[] 
       continue
     }
     ranges.push({ from: holiday, to: holiday, days: 1 })
+  }
+
+  // Мост: одиночный праздник с другим названием внутри непрерывного периода
+  // одного названия (Рождество 7 января внутри новогодних каникул) не рвёт
+  // диапазон — два куска одного названия склеиваются, мост поглощается.
+  for (let i = ranges.length - 2; i >= 0; i -= 1) {
+    const left = ranges[i]
+    const bridge = ranges[i + 1]
+    const right = ranges[i + 2]
+    if (
+      !right ||
+      left.from.title !== right.from.title ||
+      bridge.days !== 1 ||
+      bridge.from.month !== left.to.month ||
+      bridge.to.month !== right.from.month ||
+      bridge.from.day !== left.to.day + 1 ||
+      right.from.day !== bridge.to.day + 1
+    ) continue
+    left.to = right.to
+    left.days += bridge.days + right.days
+    ranges.splice(i + 1, 2)
   }
 
   return ranges

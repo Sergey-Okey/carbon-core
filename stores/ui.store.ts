@@ -80,7 +80,6 @@ export const useUIStore = defineStore(
 
     function restoreState(state: Record<string, unknown>): void {
       const restored = persistentUIState(state)
-      // A deliberate in-session route must not be replaced by a late snapshot.
       if (navigationRequested) delete restored.activeNav
       useUIStore().$patch(restored)
     }

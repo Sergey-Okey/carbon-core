@@ -6,10 +6,11 @@
       'is-event': kind === 'event',
       'is-done': done,
       'is-overdue': overdue,
+      'has-leading': !!$slots.leading,
     }"
   >
     <div class="calendar-item-card__head">
-      <div class="calendar-item-card__leading">
+      <div v-if="$slots.leading" class="calendar-item-card__leading">
         <slot name="leading" />
       </div>
       <div class="calendar-item-card__content">
@@ -96,16 +97,13 @@ const emit = defineEmits<{
   box-sizing: border-box;
   inline-size: 100%;
   min-inline-size: 0;
-  min-block-size: var(--space-14);
-  padding: var(--space-3);
-  border: var(--ui-border);
-  border-inline-start: 2px solid transparent;
-  border-radius: var(--radius-lg);
-  background-color: var(--color-surface-2);
-
-  &.is-overdue {
-    border-inline-start-color: var(--color-error);
-  }
+  // Единый ритм ряда: задачи, события и привычки держат одну минимальную высоту.
+  min-block-size: var(--space-11);
+  padding-block: var(--space-2);
+  padding-inline: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-md);
+  background-color: transparent;
 
   &.is-done {
     color: var(--color-text-muted);
@@ -115,15 +113,28 @@ const emit = defineEmits<{
       text-decoration: line-through;
     }
   }
+
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      background-color: color-mix(in srgb, var(--color-accent) 6%, transparent);
+    }
+  }
 }
 
 .calendar-item-card__head {
   display: grid;
-  grid-template-columns: var(--control-icon-size) minmax(0, 1fr) var(--control-icon-size);
   align-items: center;
   gap: var(--space-2);
   min-inline-size: 0;
   min-block-size: var(--control-icon-size);
+}
+
+.calendar-item-card.has-leading .calendar-item-card__head {
+  grid-template-columns: var(--control-icon-size) minmax(0, 1fr) var(--control-icon-size);
+}
+
+.calendar-item-card:not(.has-leading) .calendar-item-card__head {
+  grid-template-columns: minmax(0, 1fr) var(--control-icon-size);
 }
 
 .calendar-item-card__leading {
@@ -163,8 +174,11 @@ const emit = defineEmits<{
 .calendar-item-card__title--button {
   cursor: pointer;
 
-  &:hover {
-    text-decoration: none;
+  @media (hover: hover) and (pointer: fine) {
+    &:hover .calendar-item-card__title-text {
+      text-decoration: underline;
+      text-decoration-color: color-mix(in srgb, var(--color-text-secondary) 60%, transparent);
+    }
   }
 
   &:focus-visible {
@@ -229,7 +243,10 @@ const emit = defineEmits<{
 .calendar-item-card__details {
   display: grid;
   gap: var(--space-2);
-  padding-block: var(--space-2) var(--space-3);
+  margin-block: var(--space-2) var(--space-1);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface-2);
 }
 
 .calendar-item-card__details :deep(.calendar-item-card__facts) {
@@ -262,6 +279,14 @@ const emit = defineEmits<{
   font-size: var(--text-xs);
 }
 
+/* У событий внутри раскрытия только деструктивное действие — коробка деталей
+   не нужна: кнопка живёт плоско под строкой (прошу минимализм, см. приёмку). */
+.calendar-item-card.is-event .calendar-item-card__details {
+  margin-block: 0;
+  padding: 0;
+  background: transparent;
+}
+
 .calendar-item-card__actions {
   display: flex;
   flex-wrap: wrap;
@@ -287,8 +312,12 @@ const emit = defineEmits<{
 }
 
 @media (pointer: coarse) {
-  .calendar-item-card__head {
+  .calendar-item-card.has-leading .calendar-item-card__head {
     grid-template-columns: var(--touch-target) minmax(0, 1fr) var(--touch-target);
+  }
+
+  .calendar-item-card:not(.has-leading) .calendar-item-card__head {
+    grid-template-columns: minmax(0, 1fr) var(--touch-target);
   }
 
   .calendar-item-card__leading,

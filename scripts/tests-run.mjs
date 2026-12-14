@@ -1,8 +1,5 @@
 #!/usr/bin/env node
 
-// Прогон контрактных тестов с записью результата в историю: панель показывает
-// не «когда-то зелёное», а последние фактические прогоны этой машины.
-// Запуск: npm run tests:run
 
 import { spawn } from 'node:child_process'
 import { appendFile, writeFile } from 'node:fs/promises'
@@ -53,7 +50,6 @@ await appendFile(historyPath, `${JSON.stringify(record)}\n`, 'utf8').catch(async
   console.error('не удалось записать историю:', error)
 })
 
-// Историю держим короткой: файл читает админка, ему не нужны годы прогонов.
 const { readFile } = await import('node:fs/promises')
 const lines = (await readFile(historyPath, 'utf8')).split('\n').filter(Boolean)
 if (lines.length > MAX_RUNS) {

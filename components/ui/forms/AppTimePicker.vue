@@ -256,7 +256,6 @@ onBeforeUnmount(() => {
     background var(--transition-standard),
     box-shadow var(--transition-standard);
 
-  // Размер по умолчанию — lg: поле живёт в модалках и auth.
   .app-time-picker.size-md & {
     @include form-control(md);
     height: var(--control-height-md);

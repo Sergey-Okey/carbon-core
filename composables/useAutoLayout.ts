@@ -184,8 +184,6 @@ function assignRanks(network: Network): Map<string, number> {
     incoming.get(edge.target)?.push(edge)
   })
 
-  // Ранг — длина самого длинного пути от корня: алмазы (узел с двумя
-  // родителями) попадают в общий нижний ранг, а не в ветку первого родителя.
   const rankById = new Map<string, number>()
   const remainingParents = new Map<string, number>()
   const queue: string[] = []
@@ -288,7 +286,6 @@ function assignPositions(
   )
   const rankStep = Math.round(Math.max(rankSizeMax + Math.max(64, edgeGap), rankSizeMax * 1.4))
 
-  // Первичный проход: узел центрируется над своими детьми.
   const crossById = new Map<string, number>()
   const maxRank = Math.max(...[...rankById.values()], 0)
   for (let rank = maxRank; rank >= 0; rank -= 1) {
@@ -313,7 +310,6 @@ function assignPositions(
     })
   }
 
-  // Раскладка по слоям: в каждом слое узлы идут по порядку, без наложений.
   let crossCursor = 0
   for (let rank = 0; rank <= maxRank; rank += 1) {
     const layer = layers.get(rank) || []
@@ -357,7 +353,6 @@ function assignPositions(
     }
   }
 
-  // Второй проход: родитель подтягивается к центру детей, если не задевает соседей.
   for (let pass = 0; pass < 2; pass += 1) {
     for (let rank = maxRank; rank >= 0; rank -= 1) {
       const layer = layers.get(rank) || []

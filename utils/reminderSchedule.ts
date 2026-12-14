@@ -110,8 +110,8 @@ export function reminderDateKeyAt(at: number, timezone: string): string {
   return wallParts(formatter(normalized), at).date
 }
 
-// Exact dates survive timezone changes; legacy records retain local-calendar interpretation.
 export function reminderCompletionDateKey(entry: ReminderCompletion, legacyTimezone?: string): string | null {
+  // Exact dates survive timezone changes; legacy records retain local-calendar interpretation.
   if (isReminderDateKey(entry.dateKey)) return entry.dateKey
   if (!Number.isFinite(entry.at) || !Number.isFinite(new Date(entry.at).getTime())) return null
   if (legacyTimezone) return reminderDateKeyAt(entry.at, legacyTimezone)
@@ -132,8 +132,8 @@ export function isHabitCompletedForOccurrence(
   return reminderCompletionDateKey({ taskId: task.id, at: task.lastCompletedAt }, legacyTimezone) === occurrenceDate
 }
 
-// Resolve folds to the first instant, and gaps to the first valid wall-clock minute (not a shifted minute).
 export function resolveReminderWallTime(date: string, time: string, timezone: string): number {
+  // Resolve folds to the first instant, and gaps to the first valid wall-clock minute (not a shifted minute).
   const normalized = normalizeReminderTimezone(timezone)
   if (!isReminderDateKey(date) || !isReminderTime(time) || !normalized) throw new TypeError('Invalid reminder schedule')
   const format = formatter(normalized)

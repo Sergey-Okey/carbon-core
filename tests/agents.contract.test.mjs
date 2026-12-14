@@ -13,12 +13,13 @@ const agentsMd = fs.readFileSync(path.join(ROOT, 'AGENTS.md'), 'utf8')
 
 test('реестр: обязательные поля, навыки и рубрика у каждой роли', () => {
   const ids = Object.keys(registry)
-  assert.equal(ids.length, 19, `ролей должно быть 19, а не ${ids.length}`)
+  assert.equal(ids.length, 15, `ролей должно быть 15, а не ${ids.length}`)
   for (const [id, role] of Object.entries(registry)) {
     for (const field of ['title', 'description', 'permissionMode', 'zone', 'calls', 'checks']) {
       assert.ok(role[field] && String(role[field]).trim(), `${id}: пустое поле ${field}`)
     }
-    assert.ok(Array.isArray(role.skills) && role.skills.length > 0, `${id}: нет навыков`)
+    // docs/skills/README.md: у агента обычно 0–3 skills — пустой список допустим.
+    assert.ok(Array.isArray(role.skills), `${id}: skills не массив`)
     assert.equal(new Set(role.skills).size, role.skills.length, `${id}: повтор в навыках`)
     assert.ok(Array.isArray(role.rubric) && role.rubric.length >= 3, `${id}: рубрика короче трёх критериев`)
   }

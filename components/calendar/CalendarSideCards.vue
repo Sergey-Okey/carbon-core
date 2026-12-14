@@ -24,12 +24,18 @@
         </button>
       </h3>
       <div v-show="holidaysOpen" :id="`${cardId}-holidays-body`" class="side-card__body">
-        <p v-if="loading" class="side-card__empty" role="status" aria-live="polite">
+        <p v-if="holidaysLoading" class="side-card__empty" role="status" aria-live="polite">
           Загружаем официальные праздники…
         </p>
-        <p v-else-if="error" class="holiday-error" role="alert">
+        <p v-else-if="holidaysError" class="holiday-error" role="alert">
           Не удалось загрузить праздники.
-          <button type="button" class="holiday-error__retry" @click="retry">Повторить</button>
+          <button
+            type="button"
+            class="holiday-error__retry"
+            @click="emit('holidays-retry')"
+          >
+            Повторить
+          </button>
         </p>
         <template v-else-if="holidayRanges.length">
           <ul class="holiday-list">
@@ -39,7 +45,7 @@
               class="holiday-row"
               :style="{ '--item-index': index }"
             >
-              <span class="side-card__date-badge">{{ range.label }}</span>
+              <span class="holiday-row__day">{{ range.label }}</span>
               <span class="holiday-row__text">
                 <span class="holiday-row__title">{{ range.title }}</span>
                 <span class="holiday-row__meta">{{ range.meta }}</span>
@@ -48,7 +54,7 @@
           </ul>
         </template>
         <p v-else class="side-card__empty">
-          В {{ monthTitle.toLowerCase() }} официальных праздников нет.
+          В {{ prepositionalMonthLabel(props.monthKey) }} официальных праздников нет.
         </p>
       </div>
     </section>
@@ -98,28 +104,6 @@
               <template #meta>
                 <span class="side-card__timeline-date">{{ event.dateLabel }}</span>
               </template>
-              <template #details>
-                <dl class="calendar-item-card__facts">
-                  <div class="calendar-item-card__fact">
-                    <CalendarDays
-                      class="calendar-item-card__fact-icon"
-                      :size="18"
-                      aria-hidden="true"
-                    />
-                    <dt class="calendar-item-card__fact-label">Дата</dt>
-                    <dd class="calendar-item-card__fact-value">{{ event.dateLabel }}</dd>
-                  </div>
-                  <div class="calendar-item-card__fact calendar-item-card__fact--time">
-                    <Clock3
-                      class="calendar-item-card__fact-icon"
-                      :size="18"
-                      aria-hidden="true"
-                    />
-                    <dt class="calendar-item-card__fact-label">Время</dt>
-                    <dd class="calendar-item-card__fact-value">{{ event.time || 'Не указано' }}</dd>
-                  </div>
-                </dl>
-              </template>
               <template #actions>
                 <AppButton
                   type="button"
@@ -135,14 +119,13 @@
             </CalendarItemCard>
           </li>
         </ul>
-        <p v-else class="side-card__empty">В {{ monthTitle.toLowerCase() }} событий не запланировано.</p>
+        <p v-else class="side-card__empty">В {{ prepositionalMonthLabel(props.monthKey) }} событий не запланировано.</p>
         <AppButton
           type="button"
-          size="sm"
+          size="lg"
           variant="secondary"
           @click="emit('add-event')"
         >
-          <Plus :size="16" aria-hidden="true" />
           Добавить событие
         </AppButton>
       </div>
@@ -152,10 +135,9 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { CalendarDays, ChevronDown, Clock3, Plus, Trash2 } from 'lucide-vue-next'
+import { ChevronDown, Trash2 } from 'lucide-vue-next'
 import type { CalendarEvent } from '~/types/calendarEvent.types'
-import { useCalendarHolidays } from '~/composables/useCalendarHolidays'
-import { dateFromKey, MONTHS_GENITIVE } from '~/utils/calendarMath'
+import { dateFromKey, MONTHS_GENITIVE, prepositionalMonthLabel } from '~/utils/calendarMath'
 import {
   groupHolidayRanges,
   holidaysInMonth,
@@ -167,16 +149,19 @@ const props = defineProps<{
   monthKey: string
   monthTitle: string
   calendarEvents: CalendarEvent[]
+  holidays: CalendarHoliday[]
+  nextYearHolidays: CalendarHoliday[]
+  holidaysLoading: boolean
+  holidaysError: boolean
 }>()
 
 const emit = defineEmits<{
   'add-event': []
   'delete-event': [id: string]
+  'holidays-retry': []
 }>()
 
 const cardId = useId()
-// Карточки стоят стопкой свёрнутыми: заголовок и счётчик видны сразу,
-// содержимое раскрывают по одной, когда нужно.
 const holidaysOpen = ref(false)
 const eventsOpen = ref(false)
 const expandedEventId = ref<string | null>(null)
@@ -188,18 +173,10 @@ function toggleEventDetails(eventId: string): void {
 const WEEKDAYS_SHORT = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб']
 
 const holidayYear = computed(() => Number(props.monthKey.slice(0, 4)))
-const isDecember = computed(() => Number(props.monthKey.slice(5, 7)) === 12)
-const {
-  holidays,
-  nextYearHolidays,
-  loading,
-  error,
-  retry,
-} = useCalendarHolidays(holidayYear, isDecember)
 const monthHolidays = computed(() =>
-  holidaysInMonth(holidays.value, Number(props.monthKey.slice(5, 7)) - 1),
+  holidaysInMonth(props.holidays, Number(props.monthKey.slice(5, 7)) - 1),
 )
-const januaryPreview = computed(() => holidaysInMonth(nextYearHolidays.value, 0))
+const januaryPreview = computed(() => holidaysInMonth(props.nextYearHolidays, 0))
 const isUpcomingPreview = computed(
   () => !monthHolidays.value.length && januaryPreview.value.length > 0,
 )
@@ -210,8 +187,6 @@ const visibleHolidayYear = computed(() =>
   isUpcomingPreview.value ? holidayYear.value + 1 : holidayYear.value,
 )
 
-// Подряд идущие дни с одинаковым названием схлопываются в одну плашку
-// с диапазоном, чтобы повторяющиеся строки не вытесняли другие праздники.
 const holidayRanges = computed(() =>
   groupHolidayRanges(holidayItems.value).map((range) => {
     const month = MONTHS_GENITIVE[range.from.month] ?? ''
@@ -230,8 +205,8 @@ const holidayRanges = computed(() =>
 )
 
 const holidaysSummary = computed(() => {
-  if (loading.value) return 'загрузка'
-  if (error.value) return 'не удалось загрузить'
+  if (props.holidaysLoading) return 'загрузка'
+  if (props.holidaysError) return 'не удалось загрузить'
   const count = holidayRanges.value.length
   if (!count && isUpcomingPreview.value) {
     return `далее: ${januaryPreview.value[0]?.title.toLowerCase() ?? 'праздники'}`
@@ -248,7 +223,7 @@ type CalendarEventItem = {
   title: string
 }
 
-const calendarEventItems = computed<CalendarEventItem[]>(() =>
+const monthEventItems = computed<CalendarEventItem[]>(() =>
   props.calendarEvents
     .filter((event) => event.dateKey.slice(0, 7) === props.monthKey)
     .map((event) => {
@@ -262,13 +237,16 @@ const calendarEventItems = computed<CalendarEventItem[]>(() =>
       }
     })
     .sort((a, b) => a.key.localeCompare(b.key) || a.time.localeCompare(b.time))
-    .slice(0, 12)
 )
 
+const calendarEventItems = computed(() => monthEventItems.value.slice(0, 12))
+
 const eventsSummary = computed(() => {
-  const count = calendarEventItems.value.length
-  if (!count) return 'в этом месяце нет'
-  return `${count} ${pluralRu(count, 'событие', 'события', 'событий')}`
+  const total = monthEventItems.value.length
+  if (!total) return 'в этом месяце нет'
+  const shown = calendarEventItems.value.length
+  const word = pluralRu(total, 'событие', 'события', 'событий')
+  return shown < total ? `${shown} из ${total} ${word}` : `${total} ${word}`
 })
 </script>
 
@@ -280,8 +258,6 @@ const eventsSummary = computed(() => {
   min-inline-size: 0;
 }
 
-// Карточка — та же оболочка, что у сворачиваемых списков страницы задач:
-// панель, вложенный заголовок-кнопка и одинаковая свёрнутая высота.
 .side-card {
   @include surface-panel;
   @include nest-shell(var(--radius-lg), var(--space-2));
@@ -343,40 +319,40 @@ const eventsSummary = computed(() => {
 .holiday-list {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: 0;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-// Дата-бейдж праздника: ровная колонка «12» / «12–14» на глухом фоне.
-.side-card__date-badge {
-  flex: 0 0 auto;
-  min-inline-size: var(--space-12);
-  padding-inline: var(--space-2);
-  padding-block: var(--space-1);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface-2);
-  border: 1px solid color-mix(in srgb, var(--color-text-secondary) 55%, transparent);
-  color: var(--color-text-primary);
-  font-size: var(--text-xs);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+.holiday-list > li + li {
+  border-block-start: 1px solid color-mix(in srgb, var(--color-text-primary) 8%, transparent);
 }
 
 .holiday-row {
   @include cell-appear(var(--item-index, 0));
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: var(--space-3);
-  align-items: center;
+  // Та же левая колонка, что у таймлайна событий (minmax(--space-10, auto)):
+  // две боковые карточки держат общий вертикальный ритм.
+  grid-template-columns: minmax(var(--space-10), auto) minmax(0, 1fr);
+  gap: var(--space-2);
+  align-items: baseline;
   min-inline-size: 0;
+  padding-block: var(--space-2);
+}
+
+.holiday-row__day {
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-secondary);
+  white-space: nowrap;
 }
 
 .holiday-row__text {
   display: grid;
   gap: var(--space-1);
   min-inline-size: 0;
+  padding-block: var(--space-1);
 }
 
 .holiday-row__title {
@@ -390,12 +366,10 @@ const eventsSummary = computed(() => {
   color: var(--color-text-secondary);
 }
 
-// Вертикальная рельса событий (аддендум 1, вариант B): колонка маркера первой,
-// 1px-линия центрирована на её оси, точка накладывается на линию по построению.
 .side-card__timeline {
   position: relative;
   display: grid;
-  gap: var(--space-3);                 /* между соседними событиями §2.2 */
+  gap: var(--space-3);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -405,16 +379,16 @@ const eventsSummary = computed(() => {
     content: '';
     position: absolute;
     inset-block: var(--space-2) var(--space-2);
-    inset-inline-start: calc(var(--space-2) / 2);  /* ось колонки маркера (8px → 4px) */
-    inline-size: 1px;                    /* исключение §2: 1px границы */
-    translate: -50% 0;                   /* центр 1px-линии на оси */
+    inset-inline-start: calc(var(--space-2) / 2);
+    inline-size: 1px;
+    translate: -50% 0;
     background-color: var(--ui-border-color);
   }
 }
 
 .side-card__timeline-item {
   @include cell-appear(var(--item-index, 0));
-  position: relative;                  /* строка поверх ::before списка */
+  position: relative;
   display: grid;
   grid-template-columns: var(--space-2) minmax(var(--space-10), auto) minmax(0, 1fr);
   grid-template-areas: 'marker time card';
@@ -427,14 +401,16 @@ const eventsSummary = computed(() => {
   grid-area: marker;
   inline-size: var(--space-2);
   block-size: var(--space-2);
-  margin-block-start: var(--space-4);
+  // Центр точки на средней линии первой строки заголовка карточки
+  // (паддинг 8px + половина строки text-sm/1.25 ≈ 16.75px).
+  margin-block-start: calc(var(--space-3) + 1px);
   border-radius: var(--radius-full);
-  background-color: var(--color-accent);  /* единый акцент с точками сетки месяца */
+  background-color: var(--color-accent);
 }
 
 .side-card__timeline-time {
   grid-area: time;
-  margin-block-start: var(--space-3);
+  margin-block-start: calc(var(--space-2) + 1px);
   font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
   color: var(--color-text-secondary);

@@ -90,15 +90,16 @@ void main() {
     float lightAmt = 1.0 - exp(-(floorGlow * 0.9 + rim) * 2.4);
     float shade = floorGlow * exp(-floorGlow * 1.2);
     color = uBg - shade * 0.14;
-    color = mix(color, uGlow, lightAmt);
-    color += grain * 0.006;
-    color -= shelf * 0.022;
+    color = mix(color, uGlow, lightAmt * 1.2);
+    color += grain * 0.008;
+    color -= shelf * 0.025;
   } else {
     float amt = clamp(floorGlow, 0.0, 1.0);
-    vec3 lit = mix(uGlow, vec3(1.0), pow(amt, 1.5) * 0.9);
-    color += lit * amt * 1.7;
-    color += grain * 0.02;
-    color += uGlow * shelf * 0.10;
+    // Только синие оттенки: смешиваем с тёмно-синим вместо белого
+    vec3 lit = mix(uGlow, vec3(0.05, 0.08, 0.25), pow(amt, 1.5) * 1.1);
+    color += lit * amt * 2.2;
+    color += grain * 0.03;
+    color += uGlow * shelf * 0.15;
   }
 
   gl_FragColor = vec4(color, 1.0);
@@ -321,7 +322,6 @@ async function mountShader(options: ShaderGlow): Promise<HeroGlowHandle | null> 
     let last = performance.now()
     let start = last
     let stoppedAt = 0
-    // При fps кадр рисуется не чаще 1000 / fps мс: шейдеру хватает 30.
     const frameBudget = fps ? 1000 / fps : 0
     let drawnAt = 0
     let onScreen = true
@@ -357,7 +357,6 @@ async function mountShader(options: ShaderGlow): Promise<HeroGlowHandle | null> 
     const startLoop = (): void => {
       if (frame) return
       const now = performance.now()
-      // Фаза времени продолжается с момента остановки: uTime не прыгает вперёд.
       if (stoppedAt) {
         start += now - stoppedAt
         stoppedAt = 0

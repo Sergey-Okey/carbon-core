@@ -323,7 +323,7 @@
               :aria-label="completeButtonTitle"
               :data-tour="completeTourTarget"
             >
-              <CheckCircle v-if="isCompleted" :size="18" />
+              <CircleCheck v-if="isCompleted" :size="18" />
               <Circle v-else :size="18" />
             </button>
             <button
@@ -350,7 +350,7 @@
 
 <script setup lang="ts">
 import type { Task, TaskType } from '~/types/task.types'
-import { CheckCircle, Circle, CircleCheck, Trash2, Edit, Calendar, ChevronLeft, ChevronRight, RotateCcw, Archive, Flame, Info, X } from 'lucide-vue-next'
+  import { Circle, CircleCheck, Trash2, Edit, Calendar, ChevronLeft, ChevronRight, RotateCcw, Archive, Flame, Info, X } from 'lucide-vue-next'
 import { canArchiveTask, HORIZON_OPTIONS, isArchivedTask } from '~/utils/taskArchive'
 import { noteIsEmpty } from '~/utils/noteMarkup'
 import { computeHabitStat, habitDayCounts } from '~/utils/habitStats'

@@ -5,7 +5,6 @@ import { isMailConfigured, sendMail } from '../../../utils/smtp'
 import { passwordResetLetter } from '../../../utils/mailTemplates'
 import { assertHuman } from '../../../utils/turnstile'
 
-// Срок жизни ссылки — одна договорённость для письма и для вставки в базу.
 const RESET_TTL_MINUTES = 30
 
 export default defineEventHandler(async (event) => {

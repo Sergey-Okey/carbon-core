@@ -280,8 +280,6 @@ const root = ref<HTMLElement | null>(null)
 const panel = ref<HTMLElement | null>(null)
 const selected = ref<InboxNotification | null>(null)
 const busyId = ref('')
-// Ошибка загрузки ленты: состояние живёт в состоянии панели, потому что
-// композабл отдаёт уже готовый список и причину отказа наружу не выносит.
 const historyError = ref(false)
 const totalCount = computed(() => notificationHistory.value.length)
 const SKELETON_ROWS = 3
@@ -378,8 +376,6 @@ async function togglePanel() {
   markAllRead()
 }
 
-// Загрузка возвращает признак успеха: при отказе лента не отмечается
-// прочитанной, а панель показывает «Повторить».
 async function retryHistory() {
   if (historyLoading.value) return
   historyError.value = false

@@ -441,9 +441,6 @@ const WIDGETS = [
   { id: 'tags', title: 'Теги', description: 'Разбивка по тегам', icon: Tags , category: 'tags' },
 ] as const
 
-// Единственный источник названий: меню скрытых виджетов и шапка берут одну и ту же
-// строку. Литералы в шаблоне удалены — они расходились с реестром (Радар → Баланс,
-// Привычки сегодня → День, Тренд привычек → Динамика) и обманывали пользователя.
 function widgetMeta(id: AnalyticsWidgetId) {
   return WIDGETS.find((widget) => widget.id === id)
 }
@@ -470,8 +467,6 @@ const FILTERS = [  { id: 'all', label: 'Все' },
   { id: 'tags', label: 'Теги' },
 ] as const
 
-// Период живёт в uiStore и обслуживает все виджеты сразу. Раньше переключатель
-// сидел внутри одного графика, и остальные виджеты молча жили на 14 днях.
 const PERIODS = [
   { days: 7 as const, label: '7 дней' },
   { days: 14 as const, label: '14 дней' },
@@ -481,7 +476,6 @@ const PERIODS = [
 const activeFilter = ref<'all' | 'tasks' | 'habits' | 'boards' | 'time' | 'tags'>('all')
 const toolbarRef = ref<HTMLElement | null>(null)
 
-// Пустая категория даёт путь назад: сбросить фильтр или открыть список скрытых.
 function showAllWidgets() {
   if (activeFilter.value !== 'all') {
     activeFilter.value = 'all'
@@ -689,7 +683,6 @@ function dragHandlers(id: AnalyticsWidgetId) {
     onDragenter: () => onTileDragEnter(id),
     onDragleave: (event: DragEvent) => onTileDragLeave(id, event),
     onDrop: () => onTileDrop(id),
-    // Кнопочная альтернатива перетаскиванию — WCAG 2.2 SC 2.5.7.
     canMoveUp: index > 0,
     canMoveDown: index >= 0 && index < visible.length - 1,
     onMoveUp: () => moveWidgetBy(id, -1),
@@ -701,7 +694,6 @@ function visibleWidgetOrder(): AnalyticsWidgetId[] {
   return uiStore.analyticsWidgetOrder.filter((id) => isWidgetVisible(id))
 }
 
-// Шаг ровно по видимому соседу: скрытый фильтром виджет не съедает нажатие.
 function moveWidgetBy(id: AnalyticsWidgetId, step: -1 | 1) {
   const visible = visibleWidgetOrder()
   const from = visible.indexOf(id)
@@ -859,8 +851,6 @@ function onTileDragEnd() {
   inset-block-start: calc(100% + var(--space-2));
   inset-inline-end: 0;
   z-index: var(--z-dropdown);
-  /* Ширина по контенту: один скрытый виджет — узкая панель, а не
-     фиксированные 720px с пустотой справа. */
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
@@ -974,7 +964,6 @@ function onTileDragEnd() {
   grid-column: 1 / -1;
 }
 
-// Плашка пустого меню — тот же пунктирный слот, что у «Добавить задачу».
 .analytics__menu-empty {
   display: flex;
   align-items: center;
@@ -1042,8 +1031,6 @@ function onTileDragEnd() {
 }
 
 @media (max-width: 1100px) {
-  // Период занимает остаток первой строки, кнопка добавления съезжает на вторую.
-  // Прижимаем её вправо, иначе она висит одинокой слева.
   .analytics__add {
     margin-inline-start: auto;
   }
@@ -1058,8 +1045,6 @@ function onTileDragEnd() {
     gap: var(--panel-gap);
   }
 
-  // На узком экране фильтры больше не отжимаются периодом: своя строка-
-  // лента, прокручиваемая вбок. Период и «Добавить» уходят на вторую строку.
   .analytics-stack {
     grid-column: span 1;
     min-height: 0;
@@ -1083,9 +1068,6 @@ function onTileDragEnd() {
     align-items: center;
   }
 
-  // Период стал общим для страницы — на телефоне ему своя половина строки,
-  // а фильтры получают полную ширину ниже. Иначе рельса фильтров сжималась
-  // до одной видимой пилюли.
   .analytics__period {
     order: 1;
     flex: 1 1 auto;

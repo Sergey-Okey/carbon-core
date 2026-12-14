@@ -161,8 +161,6 @@ test.describe('auth layout', () => {
       expect(measurements.legalLinksJustify).toBe('center')
       expect(measurements.hasPhoneInput).toBe(false)
       expect(measurements.introText).not.toMatch(/телефон/i)
-      // На высоком контенте регистрации форма скроллится, и футер ниже видимой
-      // области — это ожидаемо. Когда контент помещается, футер обязан стоять внизу.
       if (testInfo.project.name === 'desktop' && !measurements.formOverflows) {
         expect(Math.abs(measurements.footerBottomInset)).toBeLessThan(1)
       }
@@ -207,7 +205,6 @@ test.describe('auth layout', () => {
       await switchLink.click()
       await expect(page).toHaveURL(/\/auth\?mode=login$/)
     } else {
-      // На узком экране переключатель — кнопка: режим меняется на месте.
       await page.locator('.switch-mode__link', { hasText: 'Войти' }).click()
     }
 

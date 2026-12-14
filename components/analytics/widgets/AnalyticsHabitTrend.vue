@@ -124,9 +124,6 @@ const points = computed(() => {
   })
 })
 
-// Плавная линия через все точки: Catmull-Rom, пересчитанный в кубические
-// Безье. Контрольные точки держим в полосе своего отрезка — кривая остаётся
-// гладкой, но не ныряет ниже нуля перед пиком.
 function clampToSegment(value: number, a: number, b: number) {
   const low = Math.min(a, b)
   const high = Math.max(a, b)

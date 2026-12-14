@@ -78,7 +78,6 @@ test('приложение отдаёт X-Robots-Tag, а публичные ст
     'запрет индексации собран в один объект заголовков'
   )
 
-  // Запрет стоит на маршрутах приложения и служебных экранах.
   for (const route of ['/app', '/promo-motion', '/profile', '/auth', '/register', '/admin', '/errordocs/**']) {
     assert.match(
       config,
@@ -87,7 +86,6 @@ test('приложение отдаёт X-Robots-Tag, а публичные ст
     )
   }
 
-  // Публичные (индексируемые) маршруты заголовка не получают.
   const appShellBlock = config.slice(config.indexOf('appShellHeaders ='))
   for (const route of ['/', '/roadmap', '/support', '/privacy', '/terms']) {
     assert.equal(
@@ -238,7 +236,6 @@ test('у публичных страниц есть canonical, у приложе
   assert.match(app, /rel: 'canonical'/, 'canonical присутствует в разметке')
   assert.match(app, /const SITE_URL = 'https:\/\/cof-board\.com'/, 'canonical ведёт на канонический хост')
 
-  // Приложение и служебные страницы в список не входят: они закрыты от индексации.
   const listMatch = app.match(/PUBLIC_ROUTES = new Set\(\[([^\]]+)\]\)/)
   assert.ok(listMatch, 'список публичных маршрутов не найден')
   const listed = listMatch[1].split(',').map((item) => item.trim().replace(/^'|'$/g, ''))

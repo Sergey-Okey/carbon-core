@@ -15,7 +15,6 @@
               <span class="day-panel__month">{{ monthGenitiveRu }}</span>
               <span class="day-panel__weekday">{{ weekdayRuFull }}</span>
             </span>
-            <span v-if="isToday" class="day-panel__today">Сегодня</span>
           </span>
           <span v-if="statusText" class="day-panel__status" :class="`is-${statusTone}`">
             {{ statusText }}
@@ -39,8 +38,14 @@
     <div :id="`${panelId}-body`" v-show="!collapsed" class="day-panel__body">
       <div v-if="isEmptyDay" class="day-empty">
         <p class="day-empty__title">День свободен</p>
-        <p class="day-empty__text">Ни задач, ни привычек — можно отдохнуть или запланировать дело.</p>
-        <AppButton type="button" size="sm" variant="secondary" @click="emit('add-task', dateKey)">
+        <p class="day-empty__text">Ни задач, ни привычек — можно отдохнуть или запланировать задачи.</p>
+        <AppButton
+          type="button"
+          size="lg"
+          variant="secondary"
+          class="day-empty__cta"
+          @click="emit('add-task', dateKey)"
+        >
           Добавить задачу
         </AppButton>
       </div>
@@ -66,7 +71,7 @@
             </button>
           </h4>
 
-          <ul v-show="tasksOpen" :id="`${panelId}-tasks-list`" class="day-list day-list--tasks">
+          <ul v-show="tasksOpen" :id="`${panelId}-tasks-list`" class="day-list">
             <li v-for="task in tasks" :key="task.id" class="task-entry">
               <CalendarItemCard
                 :title="task.title"
@@ -90,50 +95,36 @@
                     :aria-label="task.done ? `Задача «${task.title}» выполнена` : `Выполнить задачу «${task.title}»`"
                     @click.stop="emit('toggle-task', task.id)"
                   >
-                    <CheckCircle v-if="task.done" :size="18" aria-hidden="true" />
+                    <CircleCheck v-if="task.done" :size="18" aria-hidden="true" />
                     <Circle v-else :size="18" aria-hidden="true" />
                   </button>
                 </template>
-                <template #marker>
-                  <span
-                    class="task-row__horizon"
-                    role="note"
-                    :aria-label="taskPeriodTitle(task)"
-                    :title="taskPeriodTitle(task)"
-                  >
-                    {{ taskTypeMarker(task) }}
-                  </span>
-                </template>
                 <template #meta>
-                  <span class="calendar-item-card__meta-item calendar-item-card__meta-item--date">
-                    <CalendarDays :size="16" aria-hidden="true" />
-                    <time>{{ formatDayRu(date) }}</time>
-                  </span>
                   <span
                     v-if="task.targetTime"
                     class="calendar-item-card__meta-item calendar-item-card__meta-item--time"
                   >
-                    <Clock3 :size="16" aria-hidden="true" />
+                    <Clock3 :size="14" aria-hidden="true" />
                     <time>{{ task.targetTime }}</time>
+                  </span>
+                  <span
+                    v-if="isTaskOverdue(task)"
+                    class="calendar-item-card__meta-item calendar-item-card__meta-item--overdue"
+                  >
+                    <AlertTriangle :size="14" aria-hidden="true" />
+                    <span>Просрочена</span>
+                  </span>
+                  <span
+                    v-if="taskPeriodKey(task)"
+                    class="calendar-item-card__meta-item task-row__horizon"
+                  >
+                    {{ taskPeriodTitle(task) }}
                   </span>
                 </template>
                 <template #details>
                   <p v-if="task.description" class="task-row__description">
                     {{ task.description }}
                   </p>
-                  <dl class="calendar-item-card__facts">
-                    <div class="calendar-item-card__fact">
-                      <CalendarDays
-                        class="calendar-item-card__fact-icon"
-                        :size="18"
-                        aria-hidden="true"
-                      />
-                      <dt class="calendar-item-card__fact-label">Срок</dt>
-                      <dd class="calendar-item-card__fact-value">
-                        {{ formatDayRu(date) }}<span v-if="task.targetTime">, {{ task.targetTime }}</span>
-                      </dd>
-                    </div>
-                  </dl>
                   <div v-if="tagsOf(task).length" class="task-row__tag-list">
                     <span class="task-row__meta-label">Теги</span>
                     <ul class="task-row__tags" aria-label="Теги">
@@ -195,7 +186,7 @@
             </button>
           </h4>
 
-          <ul v-show="habitsOpen" :id="`${panelId}-habits-list`" class="day-list day-list--habits">
+          <ul v-show="habitsOpen" :id="`${panelId}-habits-list`" class="day-list">
             <li v-for="habit in habits" :key="habit.id">
               <button
                 type="button"
@@ -205,8 +196,8 @@
                 :aria-label="habitAria(habit)"
                 @click="emit('toggle-habit', habit.id, dateKey)"
               >
-                <CircleCheck v-if="habit.done" class="habit-row__icon" :size="20" aria-hidden="true" />
-                <Circle v-else class="habit-row__icon" :size="20" aria-hidden="true" />
+                <CircleCheck v-if="habit.done" class="habit-row__icon" :size="18" aria-hidden="true" />
+                <Circle v-else class="habit-row__icon" :size="18" aria-hidden="true" />
                 <span class="habit-title">{{ habit.title }}</span>
                 <span v-if="habit.streak > 0" class="habit-streak">
                   <Flame :size="14" aria-hidden="true" />
@@ -254,8 +245,6 @@
 import { computed, ref } from 'vue'
 import {
   AlertTriangle,
-  CalendarDays,
-  CheckCircle,
   ChevronDown,
   Clock3,
   Circle,
@@ -267,7 +256,7 @@ import {
 import type { Task, TaskTag } from '~/types/task.types'
 import type { CalendarHabitEntry } from '~/composables/useCalendarData'
 import type { DayLoad } from '~/utils/calendarMath'
-import { formatDayRu, MONTHS_GENITIVE } from '~/utils/calendarMath'
+import { MONTHS_GENITIVE } from '~/utils/calendarMath'
 import { pluralRu } from '~/utils/pluralRu'
 import { useTagsStore } from '~/stores/tags.store'
 
@@ -297,27 +286,25 @@ const emit = defineEmits<{
 const tagsStore = useTagsStore()
 const panelId = useId()
 
-// Обе группы по умолчанию раскрыты: день открывают ради содержимого.
-// Свёрнутыми их держат, когда в дне десятки привычек и до задач не добраться.
 const tasksOpen = ref(true)
 const habitsOpen = ref(true)
 const expandedTaskId = ref<string | null>(null)
-// Панель дня стартует свёрнутой карточкой: справа сразу видны праздники
-// и события месяца. Разворачивают её, когда нужен состав дня.
-const collapsed = ref(true)
+
+// Панель дня по умолчанию раскрыта там, где она стоит рядом с сеткой (≥1024px),
+// и свёрнута на стеке, где она уходит под сетку. На сервере — свёрнута (SSR-guard).
+const PANEL_DESKTOP_QUERY = '(min-width: 1024px)'
+const collapsed = ref(
+  import.meta.client ? !window.matchMedia(PANEL_DESKTOP_QUERY).matches : true,
+)
 
 const isEmptyDay = computed(() => !props.tasks.length && !props.habits.length)
 
 const doneHabits = computed(() => props.habits.filter((habit) => habit.done).length)
 
-// Для сегодняшнего дня переносим общую просрочку: задачи сегодняшнего дня
-// просроченными быть не могут, а вчерашние — могут.
 const overdueToMove = computed(() =>
   props.isToday ? props.globalOverdueCount : props.overdueCount
 )
 
-// Один тихий статус вместо трёх пилюль: «сегодня» и число дел уже несут дата
-// и счётчики разделов, поэтому здесь только то, что требует решения.
 const statusText = computed(() => {
   if (overdueToMove.value > 0) {
     return `просрочено ${overdueToMove.value}`
@@ -332,8 +319,6 @@ const statusTone = computed(() => {
   return 'muted'
 })
 
-// Дата-сторона шапки: месяц в родительном падеже (общий список с боковыми
-// карточками) и полное название дня недели локалью ru-RU.
 const monthGenitiveRu = computed(() => MONTHS_GENITIVE[props.date.getMonth()] ?? '')
 
 const weekdayRuFull = computed(() =>
@@ -349,14 +334,11 @@ function isTaskOverdue(task: Task): boolean {
   return !task.done && props.dateKey < props.todayKey
 }
 
-const TASK_TYPE_MARKERS: Record<Task['type'], string> = {
-  HABIT: 'П',
-  TASK_DAY: 'Д',
-  TASK_WEEK: 'Н',
-  TASK_MONTH: 'М',
-  TASK_YEAR: 'Г',
-  PURCHASE: 'К',
-}
+const TASK_HORIZON_TYPES: ReadonlySet<Task['type']> = new Set([
+  'TASK_WEEK',
+  'TASK_MONTH',
+  'TASK_YEAR',
+])
 
 const TASK_TYPE_TITLES: Record<Task['type'], string> = {
   HABIT: 'Привычка',
@@ -367,8 +349,8 @@ const TASK_TYPE_TITLES: Record<Task['type'], string> = {
   PURCHASE: 'Покупка',
 }
 
-function taskTypeMarker(task: Task): string {
-  return TASK_TYPE_MARKERS[task.type]
+function taskPeriodKey(task: Task): boolean {
+  return TASK_HORIZON_TYPES.has(task.type)
 }
 
 function taskPeriodTitle(task: Task): string {
@@ -389,8 +371,6 @@ function habitAria(habit: CalendarHabitEntry): string {
 </script>
 
 <style scoped lang="scss">
-// Панель дня — та же сворачиваемая карточка, что списки задач: панель-оболочка,
-// заголовок-кнопка с заголовком и сводкой, шеврон справа.
 .day-panel {
   @include surface-panel;
   @include nest-shell(var(--radius-lg), var(--space-2));
@@ -431,17 +411,17 @@ function habitAria(habit: CalendarHabitEntry): string {
 }
 
 .day-panel__day-num {
-  font-size: var(--text-2xl);
-  font-weight: var(--weight-medium);
+  // Одна грамматика с тогглами боковых карточек: заголовочная строка text-sm.
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
   line-height: var(--leading-tight);
-  // Табличные числа: цифры дат не «пляшут» при смене дня (§1 DESIGN.md).
   font-variant-numeric: tabular-nums;
   color: var(--color-text-primary);
 }
 
 .day-panel__date-side {
-  display: grid;
-  gap: var(--space-1);
+  display: flex;
+  align-items: baseline;
   min-inline-size: 0;
 }
 
@@ -451,23 +431,16 @@ function habitAria(habit: CalendarHabitEntry): string {
   color: var(--color-text-secondary);
 }
 
-.day-panel__today {
-  align-self: center;
-  padding-inline: var(--space-2);
-  padding-block: var(--space-1);
-  border-radius: var(--radius-full);
-  background: color-mix(in srgb, var(--color-accent) 12%, transparent);
-  border: 1px solid color-mix(in srgb, var(--color-text-secondary) 55%, transparent);
-  color: var(--color-text-primary);
-  font-size: var(--text-xs);
-  white-space: nowrap;
+// Одна строка: «13 декабря, воскресенье» — шапка панели дня и тогглы
+// боковых карточек держат одну высоту, колонка не «пляшет».
+.day-panel__weekday::before {
+  content: ', ';
 }
 
 .day-panel__stats {
   display: flex;
   gap: var(--space-3);
   min-inline-size: 0;
-  margin-inline-start: auto;
 }
 
 .day-panel__stat {
@@ -527,6 +500,11 @@ function habitAria(habit: CalendarHabitEntry): string {
   @include body-text;
   margin: 0;
   color: var(--color-text-secondary);
+}
+
+/* Кнопка на всю ширину полосы — в одну грамматику с «Добавить событие». */
+.day-empty__cta {
+  inline-size: 100%;
 }
 
 .day-group {
@@ -611,18 +589,14 @@ function habitAria(habit: CalendarHabitEntry): string {
 .day-list {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 0;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.day-list--tasks {
-  gap: var(--space-2);
-}
-
-.day-list--habits {
-  gap: var(--space-2);
+.day-list > li + li {
+  border-block-start: 1px solid color-mix(in srgb, var(--color-text-primary) 8%, transparent);
 }
 
 .habit-row {
@@ -631,10 +605,10 @@ function habitAria(habit: CalendarHabitEntry): string {
   gap: var(--space-2);
   box-sizing: border-box;
   inline-size: 100%;
-  min-block-size: var(--space-9);
+  min-block-size: var(--space-11);
   padding: var(--space-2);
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
+  border: 0;
+  border-radius: var(--radius-md);
   background-color: transparent;
   color: inherit;
   font: inherit;
@@ -642,7 +616,6 @@ function habitAria(habit: CalendarHabitEntry): string {
   cursor: pointer;
   transition:
     background-color var(--transition-standard),
-    border-color var(--transition-standard),
     color var(--transition-standard);
 
   &:focus-visible {
@@ -652,7 +625,7 @@ function habitAria(habit: CalendarHabitEntry): string {
 
   @media (hover: hover) and (pointer: fine) {
     &:hover {
-      background-color: color-mix(in srgb, var(--color-accent) 7%, transparent);
+      background-color: color-mix(in srgb, var(--color-accent) 6%, transparent);
     }
   }
 }
@@ -738,34 +711,18 @@ function habitAria(habit: CalendarHabitEntry): string {
   font-size: var(--text-xs);
 }
 
-.habit-row {
-  min-block-size: var(--space-14);
-  padding: var(--space-3);
-  border: var(--ui-border);
-  border-radius: var(--radius-md);
-  background-color: var(--color-surface-2);
+.task-row__horizon {
+  color: var(--color-text-secondary);
 }
 
-.task-row__horizon {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  box-sizing: border-box;
-  inline-size: var(--space-5);
-  block-size: var(--space-5);
-  margin: 0;
-  padding: 0;
-  border-radius: var(--radius-full);
-  background: color-mix(in srgb, var(--color-text-muted) 14%, transparent);
-  color: var(--color-text-muted);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-semibold);
-  line-height: 1;
-  letter-spacing: 0;
-  text-transform: uppercase;
-  cursor: default;
-  white-space: nowrap;
+/* Просроченность — текст и иконка в error; селектор с весом выше
+   :deep-правила меты карточки (.calendar-item-card__meta[data-v] .calendar-item-card__meta-item), чтобы цвет не перебивался. */
+.task-entry .calendar-item-card__meta-item--overdue.calendar-item-card__meta-item {
+  color: var(--color-error);
+
+  svg {
+    color: var(--color-error);
+  }
 }
 
 .habit-row.is-done {
@@ -862,14 +819,6 @@ function habitAria(habit: CalendarHabitEntry): string {
   border: 0;
 }
 
-@media (max-width: 767px) {
-  .task-row,
-  .habit-row {
-    min-block-size: var(--space-11);
-  }
-}
-
-// ≤420px: пара статов переносится, шапка не переполняется.
 @include narrow {
   .day-panel__stats {
     flex-wrap: wrap;

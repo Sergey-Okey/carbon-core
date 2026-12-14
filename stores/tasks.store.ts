@@ -62,7 +62,6 @@ export const useTasksStore = defineStore(
   'tasks',
   () => {
     const tasks = ref<Task[]>([])
-    // Временное поле для переноса событий из старых сохранённых пространств.
     const calendarEvents = ref<CalendarEvent[]>([])
     const deletedTasks = ref<DeletedTask[]>([])
     const completedTasksHistory = ref<{ date: string; count: number }[]>([])
@@ -137,8 +136,6 @@ export const useTasksStore = defineStore(
       pruneCompletionLog()
     }
 
-    // skipLimit — для задач, привязанных к конкретной дате (календарь):
-    // там дата и есть смысл, а «активные задачи периода» не копятся.
     function addTask(taskData: NewTaskData, options: { skipLimit?: boolean } = {}): Task | null {
       const archived = isArchivedTask({
         archivedAt: taskData.archivedAt,

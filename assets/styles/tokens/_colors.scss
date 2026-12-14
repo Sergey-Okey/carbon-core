@@ -11,7 +11,6 @@
   --color-text-inverse: #121212;
   --color-accent: #d6d6d6;
   --color-accent-ink: var(--color-bg);
-  // Постоянные фирменные оттенки не зависят от пользовательского акцента.
   --color-accent-brand: #d6d6d6;
   --color-agent-gradient-edge: #8ec5ff;
   --color-agent-gradient-core: #3b82f6;
@@ -20,8 +19,6 @@
   --color-warning: #f59e0b;
   --color-error: #ff4d4d;
 
-  // Единственное цветное пятно в монохромном лендинге: панель поддержки.
-  // Свечение живёт только внутри карточки доната и темой не переключается.
   --color-glow-soft: #6f9bff;
   --color-glow: #0a3dff;
   --color-glow-deep: #0a1a6e;
@@ -41,25 +38,20 @@
   --error: var(--color-error);
 
   --brand-yandex: #fc3f1d;
-  // Официальные цвета платформ: только для иконок приложений в попапе поддержки.
   --brand-apple: #fff;
   --brand-android: #3ddc84;
   --brand-windows: #0078d7;
-  // Соцсети: только для плашки подписки. Telegram — официальная пара стопов
-  // из press-кита; Instagram hex не публикует, градиент — узнаваемое приближение.
   --brand-telegram-from: #2aabee;
   --brand-telegram-to: #229ed9;
   --brand-instagram-1: #833ab4;
   --brand-instagram-2: #fd1d1d;
   --brand-instagram-3: #fcb045;
-  // Глиф на фирменной заливке: одинаково белый в обеих темах.
   --brand-on-solid: #fff;
   --bronze: #c08a52;
   --silver: #b0b0b0;
   --gold: #c9b06a;
   --platinum: #c8c6c2;
 
-  // Админ-консоль: единственный цветной акцент внутреннего инструмента.
   --admin-surface: #0d0d15;
   --admin-surface-raised: #14141f;
   --admin-grid-dot: rgba(255, 255, 255, 0.07);
@@ -67,8 +59,6 @@
   --admin-glow-strong: #a78bfa;
   --admin-glow-soft: #4c2fd6;
   --admin-glow-ink: #f4f2ff;
-  // Текст бейджа «инфо»: отдельный токен, потому что на светлой подложке
-  // акцентный --admin-glow-strong даёт 3.4:1, а нужно ≥ 4.5:1 (WCAG 1.4.3).
   --admin-badge-info-ink: var(--admin-glow-strong);
   --admin-line: color-mix(in srgb, var(--admin-glow) 26%, transparent);
 
@@ -123,7 +113,6 @@
   --admin-glow-strong: #7c5cff;
   --admin-glow-soft: #d8ccff;
   --admin-glow-ink: #1b1630;
-  // На светлой подложке бейджа акцент даёт 3.4:1 — берём тёмный фиолетовый.
   --admin-badge-info-ink: #3f2a96;
 
   --glass-filter: blur(20px) saturate(1.35);

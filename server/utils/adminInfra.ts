@@ -3,8 +3,6 @@ import os from 'node:os'
 import { join } from 'node:path'
 import { getDatabase } from './database'
 
-// Сбор данных об инфраструктуре для админки. Секреты здесь не читаются:
-// только размеры, отметки времени и факты о процессе.
 
 export type DeployInfo = { ok: boolean; line: string | null }
 

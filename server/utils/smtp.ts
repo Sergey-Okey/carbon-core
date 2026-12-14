@@ -6,7 +6,6 @@ type MailPayload = {
   to: string
   subject: string
   text: string
-  // HTML-часть письма. Без неё письмо уходит текстом, как раньше.
   html?: string
 }
 
@@ -218,8 +217,6 @@ function formatMessage(payload: MailPayload & { from: string }) {
     return tail(`${headers.join('\r\n')}\r\n\r\n${payload.text}`)
   }
 
-  // Текст и HTML едут двумя частями, обе в base64: в base64 нет строк,
-  // начинающихся с точки, поэтому сервер не примет тело за конец письма.
   const boundary = `cof-${randomUUID()}`
   const encode = (value: string) =>
     Buffer.from(value, 'utf8').toString('base64').replace(/(.{76})/g, '$1\r\n')

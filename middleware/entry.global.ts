@@ -34,7 +34,6 @@ export default defineNuxtRouteMiddleware(async (to) => {
     '/errordocs/500',
   ].includes(to.path)
 
-  // Ссылка из письма о восстановлении пароля важнее любых редиректов.
   const hasResetToken =
     to.path === '/auth' &&
     typeof to.query.resetToken === 'string' &&

@@ -177,7 +177,6 @@ const props = withDefaults(
     compact?: boolean
     inline?: boolean
     size?: 'sm' | 'md' | 'lg'
-    // Состояния контрола из AppFormField: по умолчанию выключены, поведение прежнее.
     disabled?: boolean
     invalid?: boolean
   }>(),
@@ -328,8 +327,6 @@ function setBrightness() {
   draftColor.value = hsvToHex(hsv.h, hsv.s, brightness.value / 100)
 }
 
-// Круг доступен с клавиатуры: стрелки водят оттенок и насыщенность,
-// Shift увеличивает шаг. Иначе выбрать произвольный цвет мышью — единственный путь.
 function adjustFromWheelKeys(event: KeyboardEvent) {
   const step = event.shiftKey ? 15 : 5
   const hsv = hexToHsv(safeDraftColor.value)
@@ -634,8 +631,6 @@ function apply() {
     color: var(--color-text-primary);
   }
 
-  // Триггер без рамки (md, inline) тоже получает канонное кольцо —
-  // индикатор фокуса один на весь интерфейс.
   &:focus-visible {
     @include focus-ring(var(--focus-ring-shadow), null);
   }
@@ -645,8 +640,6 @@ function apply() {
   width: 100%;
 }
 
-// Триггер цвета — такое же поле, как AppInput и AppSelect:
-// высоту, кегль, радиус и боковой инсет берёт из той же шкалы размеров.
 .size-sm .color-trigger {
   height: var(--control-height-sm);
   min-height: var(--control-height-sm);

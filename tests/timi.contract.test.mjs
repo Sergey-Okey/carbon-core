@@ -833,7 +833,6 @@ test('reminders in the snapshot and round actions are wired through the UI', asy
   assert.doesNotMatch(panelSource, /Вернуть удаление/, 'у иконки отката нет подсказки')
   const actionButton = widgetSource.match(/class="timi-widget__action"[\s\S]*?<\/button>/)
   assert.ok(actionButton, 'нет круглой кнопки действия')
-  // Иконка без текста обязана иметь доступное имя: aria-label или title.
   assert.match(actionButton[0], /aria-label|title=/, 'у кнопки действия нет подписи и подсказки')
   assert.match(messageSource, /widget-action/)
   assert.match(hubSource, /applyWidgetAction/)

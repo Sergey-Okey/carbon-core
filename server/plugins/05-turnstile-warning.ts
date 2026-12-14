@@ -1,9 +1,5 @@
 import { isTurnstileConfigured } from '../utils/turnstile'
 
-// Капча выключается сама, если не заданы оба ключа (контракт в
-// tests/security.contract.test.mjs). Молчаливое выключение уже один раз прошло
-// незамеченным на проде: регистрация и вход работали без проверки на бота.
-// Поэтому на старте ругаемся вслух и называем переменные, которых не хватает.
 export default defineNitroPlugin(() => {
   if (isTurnstileConfigured()) return
 

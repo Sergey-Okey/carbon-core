@@ -23,9 +23,63 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
 }
 
 export default defineNuxtPlugin(() => {
+  const nuxtApp = useNuxtApp()
   const supported = typeof navigator !== 'undefined'
     && 'serviceWorker' in navigator
     && 'PushManager' in window
+
+  // Действие из пуша (кнопка в шторке или deep link): выполняется в контексте
+  // приложения, без данных задачи в пейлоаде — только kind/id действия.
+  async function runPushAction(action: string, id: string) {
+    await nuxtApp.runWithContext(async () => {
+      const uiStore = useUIStore()
+      if (action === 'open-board') {
+        const sharedSync = useSharedBoardSync()
+        const ok = await sharedSync.openSharedBoard(id)
+        if (!ok) return
+        uiStore.setActiveNav('board')
+        await navigateTo('/app')
+        return
+      }
+      if (action === 'accept-friend') {
+        const friendsApi = useFriends()
+        await friendsApi.accept(id)
+        await navigateTo('/app')
+      }
+    })
+  }
+
+  function consumePushAction() {
+    if (typeof window === 'undefined') return
+    const params = new URLSearchParams(window.location.search)
+    const action = params.get('push-action')
+    const id = params.get('push-id')
+    if (!action || !id) return
+    params.delete('push-action')
+    params.delete('push-id')
+    const rest = params.toString()
+    window.history.replaceState(
+      null,
+      '',
+      `${window.location.pathname}${rest ? `?${rest}` : ''}${window.location.hash}`,
+    )
+    void runPushAction(action, id)
+  }
+
+  if (typeof window !== 'undefined') {
+    // Query разбираем после монтирования: сторы и роутер уже активны.
+    nuxtApp.hook('app:mounted', () => {
+      consumePushAction()
+    })
+    window.addEventListener('message', (event) => {
+      const data = event.data as { type?: unknown; action?: unknown; id?: unknown } | null
+      if (!data || data.type !== 'cof:push-action') return
+      const action = typeof data.action === 'string' ? data.action : ''
+      const id = typeof data.id === 'string' ? data.id : ''
+      if (!action || !id) return
+      void runPushAction(action, id)
+    })
+  }
 
   async function enable(): Promise<PushChannelResult> {
     if (!supported || import.meta.dev) return { ok: false, reason: 'unsupported' }
@@ -145,6 +199,7 @@ export default defineNuxtPlugin(() => {
   return {
     provide: {
       pushChannel: { supported, enable, disable, onSignal },
+      pushActionRunner: runPushAction,
     },
   }
 })

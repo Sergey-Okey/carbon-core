@@ -19,8 +19,28 @@ export interface PushSendOptions {
   kind?: string
   title?: string
   body?: string
+  action?: PushSendAction
   urgency?: 'very-low' | 'low' | 'normal' | 'high'
   sentAt?: number
+}
+
+export interface PushSendAction {
+  kind: string
+  id: string
+}
+
+const ACTION_KIND_PATTERN = /^[a-z0-9-]{1,32}$/
+const ACTION_ID_MAX = 64
+
+// Кнопки пуша несут только машиночитаемый идентификатор действия; тексты
+// кнопок задаёт service worker, чтобы не пушить пользовательский контент.
+function normalizePushAction(action: unknown): PushSendAction | null {
+  if (!action || typeof action !== 'object') return null
+  const candidate = action as { kind?: unknown; id?: unknown }
+  const kind = typeof candidate.kind === 'string' ? candidate.kind.trim().toLowerCase() : ''
+  const id = typeof candidate.id === 'string' ? candidate.id.trim() : ''
+  if (!ACTION_KIND_PATTERN.test(kind) || !id || id.length > ACTION_ID_MAX) return null
+  return { kind, id }
 }
 
 const PAYLOAD_MAX_BYTES = 4096
@@ -72,6 +92,7 @@ function eventTime(value: unknown): number {
 function buildSignalPayload(unread: number, options: PushSendOptions = {}): string {
   const safe = Math.max(0, Math.min(Math.trunc(Number(unread) || 0), UNREAD_MAX))
   const presentation = pushPresentationFor(options.kind, options.title, options.body)
+  const action = normalizePushAction(options.action)
   const title = presentation.title.slice(0, TITLE_MAX)
   const body = presentation.body.slice(0, BODY_MAX)
   const ts = eventTime(options.sentAt)
@@ -82,6 +103,7 @@ function buildSignalPayload(unread: number, options: PushSendOptions = {}): stri
     ts,
     ...(title ? { title } : {}),
     ...(body ? { body } : {}),
+    ...(action ? { action } : {}),
   })
   if (Buffer.byteLength(payload) > PAYLOAD_MAX_BYTES) {
     return JSON.stringify({ type: 'notifications', unread: safe, tag: presentation.tag, ts })

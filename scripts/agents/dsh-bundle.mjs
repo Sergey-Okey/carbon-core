@@ -1,7 +1,4 @@
 #!/usr/bin/env node
-// Собирает bundle для установки агентских пресетов carbon-core в профиль DeepSeek Harness.
-// Источник истины — сгенерированный docs/agents/dsh/presets.patch.yml (см. dsh-presets.mjs).
-// Установка: Tools -> Plugins -> Add plugin -> каталог tools/dsh-carbon-core-agents.
 import fs from 'node:fs'
 import path from 'node:path'
 import YAML from 'yaml'

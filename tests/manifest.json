@@ -1,47 +1,47 @@
 {
-  "generatedAt": "2026-12-03T21:41:45.530Z",
-  "totalFiles": 55,
-  "totalCases": 635,
+  "generatedAt": "2026-12-13T16:51:11.594Z",
+  "totalFiles": 62,
+  "totalCases": 705,
   "oldest": "2026-11-25",
-  "newest": "2026-12-03",
+  "newest": "2026-12-13",
   "zones": [
     {
       "id": "unit",
       "label": "Юнит",
-      "files": 13,
-      "cases": 133
+      "files": 16,
+      "cases": 169
     },
     {
       "id": "e2e",
       "label": "E2E",
-      "files": 3,
-      "cases": 21
+      "files": 6,
+      "cases": 47
     },
     {
       "id": "security",
       "label": "Безопасность",
-      "files": 7,
-      "cases": 90
+      "files": 8,
+      "cases": 97
     },
     {
       "id": "contract",
       "label": "Контракты",
       "files": 32,
-      "cases": 391
+      "cases": 392
     }
   ],
   "files": [
     {
       "path": "tests/accessStorage.test.mjs",
       "cases": 3,
-      "bytes": 1063,
-      "updated": "2026-11-25"
+      "bytes": 1094,
+      "updated": "2026-12-08"
     },
     {
       "path": "tests/agents.contract.test.mjs",
       "cases": 9,
-      "bytes": 6990,
-      "updated": "2026-12-02"
+      "bytes": 6962,
+      "updated": "2026-12-04"
     },
     {
       "path": "tests/ai.config.test.mjs",
@@ -64,8 +64,8 @@
     {
       "path": "tests/ai.search.test.mjs",
       "cases": 7,
-      "bytes": 4315,
-      "updated": "2026-11-25"
+      "bytes": 4599,
+      "updated": "2026-12-08"
     },
     {
       "path": "tests/ai.security.contract.test.mjs",
@@ -76,8 +76,8 @@
     {
       "path": "tests/analytics.consent.contract.test.mjs",
       "cases": 34,
-      "bytes": 21397,
-      "updated": "2026-12-02"
+      "bytes": 21379,
+      "updated": "2026-12-07"
     },
     {
       "path": "tests/analytics.integrity.test.mjs",
@@ -118,32 +118,50 @@
     {
       "path": "tests/deploy.contract.test.mjs",
       "cases": 4,
-      "bytes": 1975,
-      "updated": "2026-11-25"
+      "bytes": 2078,
+      "updated": "2026-12-08"
     },
     {
       "path": "tests/e2e.contract.test.mjs",
       "cases": 3,
-      "bytes": 1477,
-      "updated": "2026-12-01"
+      "bytes": 1467,
+      "updated": "2026-12-07"
+    },
+    {
+      "path": "tests/e2e/admin-console.spec.ts",
+      "cases": 5,
+      "bytes": 10962,
+      "updated": "2026-12-12"
     },
     {
       "path": "tests/e2e/auth-layout.spec.ts",
+      "cases": 4,
+      "bytes": 12833,
+      "updated": "2026-12-12"
+    },
+    {
+      "path": "tests/e2e/calendar.spec.ts",
+      "cases": 13,
+      "bytes": 23217,
+      "updated": "2026-12-13"
+    },
+    {
+      "path": "tests/e2e/error-page.spec.ts",
       "cases": 1,
-      "bytes": 8940,
-      "updated": "2026-12-01"
+      "bytes": 1637,
+      "updated": "2026-12-08"
     },
     {
       "path": "tests/e2e/onboarding.spec.ts",
-      "cases": 19,
-      "bytes": 35359,
-      "updated": "2026-12-01"
+      "cases": 23,
+      "bytes": 40366,
+      "updated": "2026-12-12"
     },
     {
       "path": "tests/e2e/visual.spec.ts",
       "cases": 1,
-      "bytes": 3317,
-      "updated": "2026-12-02"
+      "bytes": 1827,
+      "updated": "2026-12-12"
     },
     {
       "path": "tests/friends.collab.contract.test.mjs",
@@ -178,14 +196,14 @@
     {
       "path": "tests/notifications.client.contract.test.mjs",
       "cases": 33,
-      "bytes": 45355,
-      "updated": "2026-12-03"
+      "bytes": 45327,
+      "updated": "2026-12-12"
     },
     {
       "path": "tests/notifications.contract.test.mjs",
       "cases": 23,
-      "bytes": 23708,
-      "updated": "2026-12-03"
+      "bytes": 23846,
+      "updated": "2026-12-05"
     },
     {
       "path": "tests/notifications.scheduler.contract.test.mjs",
@@ -196,14 +214,20 @@
     {
       "path": "tests/release.test.mjs",
       "cases": 18,
-      "bytes": 11282,
-      "updated": "2026-12-01"
+      "bytes": 11340,
+      "updated": "2026-12-09"
+    },
+    {
+      "path": "tests/security.admin-session.contract.test.mjs",
+      "cases": 7,
+      "bytes": 4500,
+      "updated": "2026-12-05"
     },
     {
       "path": "tests/security.attack.test.mjs",
       "cases": 9,
-      "bytes": 11965,
-      "updated": "2026-12-01"
+      "bytes": 11811,
+      "updated": "2026-12-12"
     },
     {
       "path": "tests/security.clientIp.test.mjs",
@@ -214,8 +238,8 @@
     {
       "path": "tests/security.contract.test.mjs",
       "cases": 12,
-      "bytes": 9731,
-      "updated": "2026-12-01"
+      "bytes": 9736,
+      "updated": "2026-12-04"
     },
     {
       "path": "tests/security.dbops.contract.test.mjs",
@@ -231,9 +255,9 @@
     },
     {
       "path": "tests/seo.test.mjs",
-      "cases": 18,
-      "bytes": 17800,
-      "updated": "2026-12-02"
+      "cases": 19,
+      "bytes": 18152,
+      "updated": "2026-12-12"
     },
     {
       "path": "tests/session.revocation.contract.test.mjs",
@@ -249,44 +273,68 @@
     },
     {
       "path": "tests/social.contract.test.mjs",
-      "cases": 5,
-      "bytes": 2759,
-      "updated": "2026-12-03"
+      "cases": 4,
+      "bytes": 2228,
+      "updated": "2026-12-13"
     },
     {
       "path": "tests/sync.guard.contract.test.mjs",
-      "cases": 12,
-      "bytes": 15360,
-      "updated": "2026-12-01"
+      "cases": 13,
+      "bytes": 15438,
+      "updated": "2026-12-08"
     },
     {
       "path": "tests/syncStorage.test.mjs",
       "cases": 4,
-      "bytes": 1681,
-      "updated": "2026-12-01"
+      "bytes": 1679,
+      "updated": "2026-12-05"
     },
     {
       "path": "tests/timi.contract.test.mjs",
       "cases": 49,
-      "bytes": 50453,
-      "updated": "2026-12-01"
+      "bytes": 50244,
+      "updated": "2026-12-12"
     },
     {
       "path": "tests/timi.hub.contract.test.mjs",
       "cases": 26,
-      "bytes": 33504,
-      "updated": "2026-12-01"
+      "bytes": 33502,
+      "updated": "2026-12-07"
     },
     {
       "path": "tests/uiux.contract.test.mjs",
       "cases": 44,
-      "bytes": 67818,
-      "updated": "2026-12-02"
+      "bytes": 67651,
+      "updated": "2026-12-12"
+    },
+    {
+      "path": "tests/unit/admin-stats-strip.spec.ts",
+      "cases": 7,
+      "bytes": 3538,
+      "updated": "2026-12-05"
+    },
+    {
+      "path": "tests/unit/calendar-holiday-api.spec.ts",
+      "cases": 5,
+      "bytes": 2325,
+      "updated": "2026-12-07"
+    },
+    {
+      "path": "tests/unit/calendar-holidays.spec.ts",
+      "cases": 7,
+      "bytes": 3393,
+      "updated": "2026-12-07"
+    },
+    {
+      "path": "tests/unit/calendar-math.spec.ts",
+      "cases": 18,
+      "bytes": 8314,
+      "updated": "2026-12-12"
     },
     {
       "path": "tests/unit/card-shell.spec.ts",
       "cases": 7,
-      "bytes": 3452,
+      "bytes": 3530,
       "updated": "2026-12-03"
     },
     {
@@ -321,39 +369,33 @@
     },
     {
       "path": "tests/unit/mobile-start.spec.ts",
-      "cases": 12,
-      "bytes": 11622,
-      "updated": "2026-11-25"
+      "cases": 13,
+      "bytes": 12346,
+      "updated": "2026-12-09"
     },
     {
       "path": "tests/unit/notification-toast-pause.spec.ts",
       "cases": 5,
-      "bytes": 3773,
-      "updated": "2026-12-02"
+      "bytes": 3287,
+      "updated": "2026-12-12"
     },
     {
       "path": "tests/unit/reminder-foundation.spec.ts",
       "cases": 39,
-      "bytes": 29932,
-      "updated": "2026-11-25"
+      "bytes": 29903,
+      "updated": "2026-12-12"
     },
     {
       "path": "tests/unit/social-links.spec.ts",
-      "cases": 6,
-      "bytes": 2342,
-      "updated": "2026-12-03"
-    },
-    {
-      "path": "tests/unit/social-prompt.spec.ts",
-      "cases": 4,
-      "bytes": 3051,
-      "updated": "2026-12-03"
+      "cases": 8,
+      "bytes": 3131,
+      "updated": "2026-12-04"
     },
     {
       "path": "tests/unit/timi-report.spec.ts",
       "cases": 22,
-      "bytes": 24426,
-      "updated": "2026-11-25"
+      "bytes": 24288,
+      "updated": "2026-12-12"
     },
     {
       "path": "tests/unit/timi-undo.spec.ts",

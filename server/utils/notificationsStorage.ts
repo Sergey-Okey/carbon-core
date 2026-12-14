@@ -191,6 +191,8 @@ export interface BudgetedPushInput {
   notificationId?: string | null
   title?: string
   body?: string
+  actionKind?: string | null
+  actionId?: string | null
 }
 
 export async function sendBudgetedPush(
@@ -219,6 +221,9 @@ export async function sendBudgetedPush(
       ...(input.kind ? { kind: input.kind } : {}),
       ...(input.title ? { title: input.title } : {}),
       ...(input.body ? { body: input.body } : {}),
+      ...(input.actionKind && input.actionId
+        ? { action: { kind: input.actionKind, id: input.actionId } }
+        : {}),
       sentAt: now.getTime(),
     },
   )
@@ -239,6 +244,8 @@ export async function notifyWithPush(
     notificationId: emitted.id,
     title: input.title,
     body: input.body,
+    actionKind: input.actionKind,
+    actionId: input.actionId,
   })
   return { id: emitted.id, created: true, action: outcome.action }
 }

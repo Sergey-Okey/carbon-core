@@ -147,8 +147,6 @@ defineEmits<{
 </script>
 
 <style scoped lang="scss">
-// Оболочка виджета — это карточка плюс поведение плитки: сетка, перетаскивание,
-// скрытие и вход на экран. Всё оформление карточки живёт в CardShell.
 .widget-shell {
   height: var(--tile-h);
   overflow: hidden;
@@ -222,7 +220,6 @@ defineEmits<{
     animation: widget-slide-right var(--duration-emphasized) var(--ease-emphasized) both;
   }
 
-  // В потоке панели карточка тянется, а тело не режем: содержимое остаётся видимым.
   &.is-fluid :deep(.card-shell__body) {
     overflow: visible;
   }
@@ -333,9 +330,6 @@ defineEmits<{
   }
 }
 
-// Перемещение не главное действие: 24×24 по минимуму WCAG 2.5.8. Визуально
-// скрыто всегда, но остаётся в потоке как альтернатива перетаскиванию и
-// проявляется только при клавиатурном фокусе.
 .widget-shell__move {
   width: var(--space-6);
   height: var(--space-6);

@@ -129,8 +129,6 @@ function handleInput(event: Event) {
     box-shadow: none;
   }
 
-  // Один индикатор ошибки: вне фокуса — только красная рамка,
-  // контур появляется в фокусе как WCAG focus-индикатор.
   &[data-invalid],
   &.invalid {
     border-color: var(--color-error);

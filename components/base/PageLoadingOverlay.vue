@@ -24,8 +24,6 @@ type LoaderExpose = { finish: () => Promise<void> }
 
 const visible = ref(false)
 const loaderRef = ref<LoaderExpose | null>(null)
-// Canvas не понимает currentColor/var(): токен резолвим в конкретный цвет
-// при показе, поэтому сфера читается и в тёмной, и в светлой теме.
 const dotColor = ref<string | undefined>(undefined)
 let hideTimer = 0
 let showTimer = 0
@@ -113,8 +111,6 @@ onUnmounted(() => {
 .page-loading {
   position: fixed;
   inset: 0;
-  // Слой --z-tooltip (7000): выше модалок (5000) и выпадашек (5200),
-  // но ниже тостов (10000) — загрузка перекрывает страницу, тосты остаются видны.
   z-index: var(--z-tooltip);
   display: grid;
   place-items: center;

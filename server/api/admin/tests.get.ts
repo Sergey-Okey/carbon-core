@@ -2,9 +2,6 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { setResponseHeader } from 'h3'
 import { requireAdmin } from '../../utils/adminAuth'
-// Манифест тестов лежит в рабочей копии рядом с приложением
-// (WorkingDirectory сервиса = корень репозитория). Тесты здесь не запускаются:
-// панель показывает только то, что покрыто, — и когда это обновляли.
 
 type TestsManifest = {
   generatedAt: string

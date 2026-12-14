@@ -929,7 +929,6 @@ function applyDemoSeed() {
     branchesStore.setActiveBoard(first.id)
   }
 
-  // Акцент демо не подменяет: выбранный пользователем цвет — его настройка устройства.
 
   userStore.$patch({
     leaguePoints: 4820,

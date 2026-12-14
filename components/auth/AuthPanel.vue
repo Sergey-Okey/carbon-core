@@ -577,9 +577,6 @@ function getQueryMode(): 'login' | 'register' | null {
   return value === 'register' || value === 'login' ? value : null
 }
 
-// Ссылка-переключатель меняет только query на той же странице, панель при
-// этом не перемонтируется — режим берём из адреса реактивно, иначе смена
-// формы не видна.
 watch(
   () => route.query.mode,
   (value) => {
@@ -1565,9 +1562,6 @@ async function submit() {
   }
 }
 
-// Короткий десктоп (1440×900, 1280×800, 1366×768): регистрация выше колонки.
-// Сначала ужимаем внешние отступы и описательный абзац — высоты контролов
-// (56px) и контрактные gap'ы из tests/e2e/auth-layout.spec.ts сохраняются.
 @media (min-width: 901px) and (max-height: 950px) {
   .auth-page {
     padding: 0;
@@ -1591,8 +1585,6 @@ async function submit() {
   }
 }
 
-// Совсем низкие ноутбуки (1280×800, 1366×768): сжимаем промежутки и заголовок.
-// Высоты контролов трогать нельзя — 56px это контракт, форма листается внутри.
 @media (min-width: 901px) and (max-height: 820px) {
   .auth-card__form {
     --pad: var(--space-4);

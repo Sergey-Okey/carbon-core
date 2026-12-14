@@ -77,7 +77,6 @@ function keepFocus(event: MouseEvent) {
   const undoButtons = Array.from(listEl.value?.querySelectorAll<HTMLButtonElement>('.timi-report__undo') ?? [])
   const index = button ? undoButtons.indexOf(button) : -1
   nextTick(() => {
-    // Строка уходит из DOM: фокус ведём на отмену следующей, иначе предыдущей, иначе на закрытие.
     const buttons = listEl.value?.querySelectorAll<HTMLButtonElement>('.timi-report__undo')
     const target = buttons?.[index] ?? buttons?.[index - 1] ?? closeEl.value
     target?.focus()

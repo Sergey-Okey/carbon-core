@@ -43,7 +43,6 @@ const props = withDefaults(
     modelValue: string
     options?: ColorPickerOption[]
     label?: string
-    // Состояния контрола из AppFormField: по умолчанию выключены, поведение прежнее.
     disabled?: boolean
     invalid?: boolean
   }>(),
@@ -74,10 +73,6 @@ const inkPalette = ref<Record<string, string>>({})
 const themeTick = ref(0)
 let themeObserver: MutationObserver | null = null
 
-// Раскладка свотчей на узком экране. Шесть в ряд из семи цветов оставляли
-// седьмой одного в целом ряду; вместо этого ряды выравниваются (4+3).
-// Колонки считаются по фактической ширине: раскладка одна и та же для любого
-// числа цветов и любой ширины карточки.
 const root = ref<HTMLElement | null>(null)
 const columns = ref(0)
 let layoutObserver: ResizeObserver | null = null
@@ -176,7 +171,6 @@ onBeforeUnmount(() => {
     box-shadow var(--transition-standard),
     opacity var(--transition-standard);
 
-  // Наведение — приподнятая плитка: цвет образца не меняем, иначе он врёт.
   @media (hover: hover) and (pointer: fine) {
     &:hover:not(:disabled) {
       transform: scale(1.06);
@@ -206,7 +200,6 @@ onBeforeUnmount(() => {
   }
 }
 
-// Выбранный образец: кольцо выбора уже занято, фокус уводим наружу.
 .swatch.active:focus-visible {
   box-shadow:
     0 0 0 var(--focus-ring-width) var(--color-surface-1),

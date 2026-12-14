@@ -48,9 +48,7 @@ import {
 
 const props = withDefaults(defineProps<{
   modelValue: string
-  // Доступное имя группы: подпись поля, внутри которого живёт пикер.
   label?: string
-  // Состояние из AppFormField: оба пропа необязательны и по умолчанию выключены.
   disabled?: boolean
   invalid?: boolean
 }>(), {
@@ -129,8 +127,6 @@ function updatePopoverPosition() {
     return
   }
 
-  // Привязка к триггеру: под ним, с флипом вверх без места
-  // и горизонтальным clamp в вьюпорт (не даём панели улетать в угол).
   const rect = rootEl.value.getBoundingClientRect()
   const gap = 8
   const width = Math.min(392, window.innerWidth - viewportPadding * 2)
@@ -405,15 +401,12 @@ onUnmounted(() => {
   }
 }
 
-// Акцентная плитка — акцентного кольца на ней не видно: кольцо выносим
-// наружу через подложку поверхности, ширину берём из токена фокуса.
 .icon-option.active:focus-visible {
   box-shadow:
     0 0 0 var(--focus-ring-width) var(--color-surface-1),
     0 0 0 calc(var(--focus-ring-width) * 2) var(--focus-ring-color);
 }
 
-// Ошибка поля — красная граница сетки без скачка раскладки (inset, не border).
 .icon-picker[data-invalid] .icons-grid {
   border-radius: var(--radius-md);
   box-shadow: inset 0 0 0 1px var(--color-error);

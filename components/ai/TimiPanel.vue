@@ -190,7 +190,6 @@ const pendingQuestion = computed(() => {
 })
 let prevAppliedCount = 0
 watch(appliedActions, (list) => {
-  // Отчёт открывает только рост списка: отмена строки не гасит клавиатуру во время набора.
   if (list.length > 3 && list.length > prevAppliedCount) openReport()
   else if (list.length === 0) {
     if (panelMode.value === 'report') closeReport()
@@ -310,7 +309,6 @@ function openReport() {
 function closeReport() {
   panelMode.value = 'ask'
   nextTick(() => {
-    // Фокус в поле на мобиле сразу поднимает клавиатуру, поэтому якорь не текстовый.
     const anchor = moreEl.value ?? newChatEl.value
     if (anchor) anchor.focus()
     else if (!isMobile.value) fieldEl.value?.focus()
@@ -642,9 +640,6 @@ watch(activeChatId, () => {
     );
   }
 
-  // Пустой чат: панель стоит над открытым небом, и сплошной акцент в первых
-  // стопах заливал края вместе с полем ввода. Отпускаем кромку мягче —
-  // поверх карточки остаётся стекло и читается тёмный ink поля.
   &.is-empty::before {
     background-image:
       linear-gradient(
@@ -1019,9 +1014,6 @@ watch(activeChatId, () => {
     font-size: var(--text-md);
   }
 
-  // Поле композера — «просто строка текста с кареткой»: обводку фокуса сняли ещё
-  // в раунде 7, здесь она не возвращается. Индикатор — каретка; у кнопки отправки
-  // и остальных контролов фокус остаётся видимым.
   &:focus {
     outline: none;
   }

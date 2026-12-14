@@ -200,8 +200,6 @@ function restoreScrollAfterRefresh(): void {
 }
 
 function onKeydown(event: KeyboardEvent): void {
-  // Esc сначала убирает карточку адреса: она лежит поверх кнопки доната,
-  // закрывать весь попап из неё рано.
   if (event.key === 'Escape' && donateOpen.value && usdtOpen.value) {
     usdtOpen.value = false
     usdtToggleRef.value?.focus()
@@ -266,8 +264,6 @@ function toggleFlowNode(id: string): void {
   flowPinned.value = { ...flowPinned.value, [id]: !flowPinned.value[id] }
 }
 
-// Центр и рамка элемента в координатах контейнера-сцены: offsetParent'ы идут до
-// самого контейнера, поэтому получаются целые пиксели без скролла и transform.
 function offsetBox(
   root: HTMLElement,
   el: HTMLElement,
@@ -289,8 +285,6 @@ function offsetCenter(root: HTMLElement, el: HTMLElement): { x: number; y: numbe
   return { x: box.x + box.w / 2, y: box.y + box.h / 2 }
 }
 
-// Один сегмент дуги без начального M — нужен, когда путь собирается из нескольких
-// пролётов в одну ленту.
 function flowArcSegment(
   from: { x: number; y: number },
   to: { x: number; y: number },
@@ -608,16 +602,11 @@ const showcaseCalls = [
 ]
 const showcaseTableCalls = showcaseCalls.filter((call) => call.side !== 'phone')
 
-// Реквизиты поддержки взяты из прежней версии лендинга, новых ссылок не придумываем:
-// CloudTips принимает карту и СБП, USDT живёт строкой адреса, потому что сеть
-// важнее суммы — в чужой сети перевод не вернуть.
 const donateUrl = 'https://pay.cloudtips.ru/p/f36fd8ac'
 const usdtTrc20Address = 'TXjoHFudFFQT6hXSqb55xz5W2KQUAAbnF8'
 const USDT_COPIED_TEXT = 'Адрес скопирован'
 const COPY_FEEDBACK_MS = 2800
 
-// Куда уходят донаты: не абстрактное «развитие», а приложения, которых
-// не хватает на iOS, Android и Windows. Без обещаний сроков.
 const donateApps = [
   { id: 'ios', icon: PhAppleLogo, label: 'iOS' },
   { id: 'android', icon: PhAndroidLogo, label: 'Android' },
@@ -627,8 +616,6 @@ const donateApps = [
 const { trigger: triggerFeedback } = useFeedback()
 const { success: notifySuccess, error: notifyError } = useNotification()
 
-// Кнопку копирования показываем только там, где буфер обмена реально доступен:
-// в unsafe-контексте вызов не пройдёт, а адрес остаётся видимой строкой.
 const canCopyAddress = ref(false)
 const addressCopied = ref(false)
 let copiedTimer: number | undefined
@@ -645,7 +632,6 @@ async function copyUsdtAddress(): Promise<void> {
     })
     void triggerFeedback('success')
   } catch {
-    // Метка кнопки остаётся idle: писать «скопировано», когда адрес не ушёл в буфер, нельзя.
     addressCopied.value = false
     notifyError('Не удалось скопировать — выделите адрес вручную')
     void triggerFeedback('error')
@@ -657,14 +643,10 @@ async function copyUsdtAddress(): Promise<void> {
   }, COPY_FEEDBACK_MS)
 }
 
-// Адрес свёрнут на всех ширинах: секция не должна превращаться в колонку
-// реквизитов, пока человек не попросил показать адрес.
 const usdtOpen = ref(false)
 const usdtRef = ref<HTMLElement | null>(null)
 const usdtToggleRef = ref<HTMLButtonElement | null>(null)
 
-// Карточка накрывает кнопку доната сверху, поэтому щелчок мимо неё закрывает
-// адрес: иначе до кнопки не добраться, пока не нажмёшь переключатель снова.
 function onUsdtOutside(event: Event): void {
   const target = event.target
   if (!(target instanceof Node)) return
@@ -677,8 +659,6 @@ watch(usdtOpen, (open) => {
   if (open) document.addEventListener('pointerdown', onUsdtOutside, true)
 })
 
-// Поддержка живёт в попапе: лендинг читается как история, а просьба о деньгах
-// не встраивается в неё отдельным экраном — её открывают осознанно.
 const donateOpen = ref(false)
 const donatePanelRef = ref<HTMLElement | null>(null)
 let donateOpener: HTMLElement | null = null
@@ -704,9 +684,6 @@ function openDonate(event?: MouseEvent): void {
   lockPageScroll(true)
 }
 
-// Попап напоминает о себе не сразу: сначала человеку дают осмотреться. Дальше он
-// показывается «временами» — чтобы получить следующий показ, нужно снова
-// наработать столько же активного времени.
 const DONATE_NUDGE_FIRST_MS = 3 * 60 * 1000
 const DONATE_NUDGE_REPEAT_MS = 5 * 60 * 1000
 const DONATE_NUDGE_MAX = 3
@@ -729,8 +706,6 @@ function markDonateActivity(): void {
   donateActivityAt = Date.now()
 }
 
-// Один показ на всех: и таймер, и скролл идут через эту проверку, чтобы попап
-// не открылся дважды подряд и не приставал сразу после закрытия.
 function requestDonateNudge(): boolean {
   if (donateAskedManually || donateOpen.value) return false
   if (donateNudgesShown >= DONATE_NUDGE_MAX) return false
@@ -742,12 +717,9 @@ function requestDonateNudge(): boolean {
   return true
 }
 
-// Считаем только то время, когда человек действительно здесь: вкладка видима,
-// попап закрыт и с последнего движения прошло меньше минуты.
 function tickDonateNudge(): void {
   const now = Date.now()
 
-  // Кто открыл попап сам, о поддержке уже знает — больше не напоминаем.
   if (
     donateAskedManually ||
     document.visibilityState !== 'visible' ||
@@ -765,9 +737,6 @@ function tickDonateNudge(): void {
   requestDonateNudge()
 }
 
-// Второй повод — скролл: показываем ближе к концу страницы, когда человек уже
-// увидел продукт и решает, оставить ли поддержку. Срабатывает один раз за визит,
-// дальше напоминает только таймер.
 function onDonateAutoScroll(): void {
   if (donateScrollShown || donateAskedManually || donateOpen.value) return
   if (donateScrollFrame) return
@@ -789,7 +758,6 @@ function closeDonate(): void {
   usdtOpen.value = false
   donateOpen.value = false
   lockPageScroll(false)
-  // После закрытия не пристаём сразу: человеку нужно вернуться к своим делам.
   donateCooldownUntil = Date.now() + DONATE_NUDGE_COOLDOWN_MS
   markDonateActivity()
   if (donateOpener?.isConnected) donateOpener.focus()
@@ -827,10 +795,8 @@ function trapDonateFocus(event: KeyboardEvent): void {
   }
 }
 
-// Кнопка в шапке ведёт на адаптивный экран: текст подсказывает, что вероятнее,
 const seenOnboardingBefore = ref(false)
 
-// а вход или регистрацию экран выберет сам по известному аккаунту.
 const authCtaLabel = computed(() =>
   seenOnboardingBefore.value || authStore.isAuthenticated ? 'Войти' : 'Регистрация'
 )
@@ -854,17 +820,12 @@ async function startDemo(): Promise<void> {
 onMounted(() => {
   document.documentElement.classList.add('is-onboarding')
 
-  // Тема и акцент — настройки устройства, а не аккаунта: гостю лендинга хранилище
-  // доступа их не отдаёт, поэтому подтягиваем сохранённые значения сами.
-  // Без этого кнопки остаются цвета по умолчанию вместо выбранного акцента.
   settingsStore.hydratePersistedSettings()
   settingsStore.applyRuntimeSettings()
 
   window.addEventListener('keydown', onKeydown)
   canCopyAddress.value = Boolean(navigator.clipboard?.writeText)
 
-  // Напоминание о поддержке растёт из активности, а не из скролла: слушаем
-  // движение и раз в секунду прибавляем к накопленному времени.
   DONATE_ACTIVITY_EVENTS.forEach((event) =>
     window.addEventListener(event, markDonateActivity, { passive: true })
   )
@@ -872,8 +833,6 @@ onMounted(() => {
   donateNudgeTimer = window.setInterval(tickDonateNudge, DONATE_NUDGE_TICK_MS)
   window.addEventListener('scroll', onDonateAutoScroll, { passive: true })
 
-  // Признак «уже был здесь» живёт в localStorage, а стор при SSR-гидратации
-  // может прийти пустым — подтягиваем его сами, чтобы кнопка не врала.
   if (onboardingStore.hasSeenOnboarding) seenOnboardingBefore.value = true
 
   if (!onboardingStore.hasSeenOnboarding) {
@@ -899,14 +858,6 @@ onMounted(() => {
       glowHandle = handle
     })
   }
-
-  root
-    .querySelectorAll<HTMLCanvasElement>('.section-glow--canvas canvas')
-    .forEach((canvas) => {
-      void mountDayGlow(canvas, { reduceMotion: prefersReduced }).then((handle) => {
-        if (handle) dayGlowHandles.push(handle)
-      })
-    })
 
   layoutFlowWire()
 
@@ -1420,16 +1371,52 @@ onMounted(() => {
         scrollTrigger: { trigger: '[data-collab-reveal]', start: 'top 88%', once: true },
       })
 
-      gsap.utils.toArray<HTMLElement>('[data-handoff-reveal]', root).forEach((block, _index, all) => {
-        const isLast = block === all[all.length - 1]
+      const crossDevice = root.querySelector<HTMLElement>('[data-cross-device]')
+      const lid = root.querySelector<HTMLElement>('[data-cross-device-lid]')
+      const phone = root.querySelector<HTMLElement>('[data-cross-device-phone]')
+
+      gsap.utils.toArray<HTMLElement>('[data-cross-device-reveal]', root).forEach((block) => {
         gsap.from(block, {
           opacity: 0,
           y: 28,
           duration: 0.55,
           ease: 'power3.out',
-          scrollTrigger: { trigger: block, start: isLast ? 'top bottom' : 'top 88%', once: true },
+          scrollTrigger: { trigger: block, start: 'top 88%', once: true },
         })
       })
+
+      if (crossDevice && lid) {
+        gsap.fromTo(
+          lid,
+          { rotateX: -88 },
+          {
+            rotateX: 0,
+            ease: 'none',
+            scrollTrigger: {
+              trigger: crossDevice,
+              start: 'top 78%',
+              // Конец обязан быть достижимым: ниже секции только скрытый
+              // SEO-блок и узкий футер (~0.2vh). «bottom 40%» требовал 0.6vh
+              // контента под секцией — крышка застывала на ~26° и не дооткрывалась.
+              end: 'bottom 92%',
+              scrub: 0.6,
+              invalidateOnRefresh: true,
+            },
+          },
+        )
+
+        if (phone) {
+          gsap.from(phone, {
+            opacity: 0,
+            y: 40,
+            scale: 0.94,
+            transformOrigin: '50% 100%',
+            duration: 0.7,
+            ease: 'power3.out',
+            scrollTrigger: { trigger: crossDevice, start: 'top 55%', once: true },
+          })
+        }
+      }
 
     }
   })
@@ -1600,8 +1587,6 @@ onBeforeUnmount(() => {
   window.removeEventListener('resize', layoutFlowWire)
   glowHandle?.dispose()
   glowHandle = null
-  dayGlowHandles.forEach((handle) => handle.dispose())
-  dayGlowHandles.length = 0
   ScrollTrigger.removeEventListener('refreshInit', holdScrollAnchor)
   ScrollTrigger.removeEventListener('refresh', restoreScrollAfterRefresh)
   window.removeEventListener('resize', holdScrollAnchor, { capture: true })
@@ -1627,17 +1612,6 @@ onBeforeUnmount(() => {
           </a>
 
           <div class="nav__actions">
-            <AppButton
-              variant="secondary"
-              class="nav__login"
-              type="button"
-              @click="goToAuthOrRegister"
-            >
-              {{ authCtaLabel }}
-            </AppButton>
-            <AppButton variant="primary" class="nav__demo" type="button" @click="startDemo">
-              Попробовать
-            </AppButton>
             <AppButton
               class="nav__donate"
               :class="{ 'is-active': donateOpen }"
@@ -1744,10 +1718,6 @@ onBeforeUnmount(() => {
                 Создать аккаунт
               </AppButton>
             </div>
-
-            <p class="hero__note" data-hero>
-              Без регистрации · данные остаются на устройстве
-            </p>
           </div>
 
           <div class="shell hero__stage">
@@ -1880,7 +1850,7 @@ onBeforeUnmount(() => {
                           :class="{ 'is-filled': n <= stage.done }"
                         ></i>
                       </span>
-                      <span class="fnode__count">{{ stage.done }} / {{ stage.total }} задач</span>
+                      <span class="fnode__count">{{ stage.done }} из {{ stage.total }} задач</span>
                     </div>
                   </div>
 
@@ -1913,7 +1883,7 @@ onBeforeUnmount(() => {
 
         <section id="rule" class="rule" aria-labelledby="rule-title">
           <div class="shell rule__inner">
-            <h2 id="rule-title" class="rule__title section-title" data-rule-title>Три активные задачи</h2>
+            <h2 id="rule-title" class="rule__title section-title" data-rule-title>Выбирайте главное — действуйте последовательно</h2>
 
             <div class="rule__board">
               <div class="rule__grid">
@@ -2011,7 +1981,7 @@ onBeforeUnmount(() => {
               <div class="rule-shelf">
                 <div class="rule-shelf__head">
                   <h3 class="rule-col__title">Архив</h3>
-                  <p class="rule-col__hint">{{ ruleArchivedCount }} в архиве</p>
+                  <p class="rule-col__hint">Задач в архиве: {{ ruleArchivedCount }}</p>
                 </div>
 
                 <div class="rule-shelf__body">
@@ -2069,7 +2039,7 @@ onBeforeUnmount(() => {
         <section id="showcase" class="showcase" aria-labelledby="showcase-title">
           <div class="shell showcase__inner">
             <div class="showcase__intro">
-              <h2 id="showcase-title" class="showcase__title section-title">Прогресс по фактам</h2>
+              <h2 id="showcase-title" class="showcase__title section-title">Следите за своим прогрессом в умной аналитике</h2>
             </div>
 
             <div class="showcase__table">
@@ -2089,7 +2059,7 @@ onBeforeUnmount(() => {
                     viewBox="0 0 220 220"
                     class="sc-timer__ring"
                     role="img"
-                    aria-label="Календарь с нагрузкой месяца"
+                    aria-label="Таймер фокус-сессии"
                   >
                     <line
                       v-for="tick in showcaseRingTicks"
@@ -2129,7 +2099,7 @@ onBeforeUnmount(() => {
                       :key="option"
                       :class="{ active: option === showcaseRangeDays }"
                     >
-                      {{ option }}д
+                      {{ option }} дн.
                     </span>
                   </div>
 
@@ -2225,11 +2195,11 @@ onBeforeUnmount(() => {
                 </div>
 
                 <p class="sc-hero__detail">
-                  {{ showcaseHabitTotal - showcaseHabitToday }} ещё ждут
+                  Ещё {{ showcaseHabitTotal - showcaseHabitToday }} не закрыто
                 </p>
 
                 <div class="sc-hero__metrics">
-                  <span class="sc-metric"><Zap :size="12" aria-hidden="true" /><strong>{{ showcaseAverage }}</strong> /день</span>
+                  <span class="sc-metric"><Zap :size="12" aria-hidden="true" /><strong>{{ showcaseAverage }}</strong> в день</span>
                   <span class="sc-metric"><Flame :size="12" aria-hidden="true" /><strong>{{ showcaseStreak.current }}</strong> стрик</span>
                   <span class="sc-metric"><Crown :size="12" aria-hidden="true" /><strong>{{ showcaseStreak.longest }}</strong> рекорд</span>
                 </div>
@@ -2241,7 +2211,7 @@ onBeforeUnmount(() => {
                     <span class="scard__icon" aria-hidden="true"><Timer :size="16" /></span>
                     <div class="scard__copy">
                       <h3>Режимы</h3>
-                      <p>Пресеты и свой таймер</p>
+                      <p>Наборы и свой таймер</p>
                     </div>
                   </div>
                 </header>
@@ -2275,7 +2245,7 @@ onBeforeUnmount(() => {
                   </div>
                 </header>
 
-                <div class="sc-hours" role="img" aria-label="Столбчатая диаграмма активности по часам">
+                <div class="sc-hours" role="img" aria-label="Столбчатый график активности по часам">
                   <span v-for="hour in showcaseHours" :key="hour.label" class="sc-hour">
                     <span class="sc-hour__track">
                       <span class="sc-hour__fill" :style="{ height: `${hour.percent}%` }" />
@@ -2295,7 +2265,7 @@ onBeforeUnmount(() => {
                     <span class="scard__icon" aria-hidden="true"><Tags :size="16" /></span>
                     <div class="scard__copy">
                       <h3>Теги</h3>
-                      <p>Какие теги встречаются чаще</p>
+                      <p>Как часто встречаются теги</p>
                     </div>
                   </div>
                 </header>
@@ -2316,7 +2286,7 @@ onBeforeUnmount(() => {
 
                 <p class="sc-tags__summary">
                   Преобладает <strong>{{ showcaseTags[0]?.name }}</strong> ·
-                  {{ showcaseTags[0]?.share }}% · всего тегов: {{ showcaseTags.length }}
+                  {{ showcaseTags[0]?.share }}% задач · тегов: {{ showcaseTags.length }}
                 </p>
               </article>
 
@@ -2352,78 +2322,80 @@ onBeforeUnmount(() => {
 
         <section id="collab" class="collab" aria-labelledby="collab-title">
           <div class="shell collab__inner">
-            <h2 id="collab-title" class="collab__title section-title" data-collab-reveal>Вместе на одной доске</h2>
+            <h2 id="collab-title" class="collab__title section-title" data-collab-reveal>Планируйте вместе на одной доске</h2>
             <CollabMotionBoard class="collab__board" />
           </div>
         </section>
 
-        <section id="handoff" class="handoff" aria-labelledby="handoff-title" data-handoff>
-          <span class="section-glow section-glow--canvas" aria-hidden="true">
-            <canvas class="handoff__canvas"></canvas>
-          </span>
-
-          <div class="shell handoff__inner">
-            <div class="handoff__head" data-handoff-reveal>
-              <h2 id="handoff-title" class="handoff__title section-title">Телефон и компьютер</h2>
+        <section id="cross-device" class="cross-device" aria-labelledby="cross-device-title" data-cross-device>
+          <div class="shell cross-device__inner">
+            <div class="cross-device__head" data-cross-device-reveal>
+              <h2 id="cross-device-title" class="cross-device__title section-title">Работайте с любого устройства</h2>
             </div>
 
-            <div class="handoff__frames">
-              <figure class="handoff__frame handoff__frame--desk" data-handoff-reveal>
-                <div class="device device--macbook">
-                  <div class="device__hole">
-                    <img
-                      class="device__shot"
-                      src="/images/onboarding/v2/board-map.jpg"
-                      alt="Доска целей в браузере: цель, этапы и связанные задачи на одном холсте"
-                      width="1200"
-                      height="760"
-                      loading="lazy"
-                      decoding="async"
-                    />
-                  </div>
-                  <img
-                    class="device__frame"
-                    src="/images/onboarding/devices/macbook.png"
-                    alt=""
-                    aria-hidden="true"
-                    width="1653"
-                    height="949"
-                    loading="lazy"
-                    decoding="async"
-                  />
-                </div>
-              </figure>
+            <div class="cross-device__visual" data-cross-device-reveal>
+              <div class="cross-device__background" aria-hidden="true"></div>
 
-              <figure class="handoff__frame handoff__frame--phone" data-handoff-reveal>
-                <div class="device device--iphone">
-                  <div class="device__hole">
+              <div class="cross-device__devices">
+                <figure class="cross-device__device cross-device__device--laptop">
+                  <div class="device-mockup device-mockup--laptop">
+                    <div class="device-mockup__deck" aria-hidden="true">
+                      <img
+                        src="/images/onboarding/devices/macbook.png"
+                        alt=""
+                        loading="lazy"
+                        decoding="async"
+                        class="device-mockup__shell"
+                      />
+                    </div>
+
+                    <div class="device-mockup__lid" data-cross-device-lid>
+                      <img
+                        src="/images/onboarding/devices/macbook.png"
+                        alt=""
+                        loading="lazy"
+                        decoding="async"
+                        class="device-mockup__shell"
+                      />
+                      <div class="device-mockup__screen device-mockup__screen--laptop">
+                        <img
+                          src="/images/onboarding/app-board-desktop.jpg"
+                          alt="COF Board на ноутбуке: визуальное планирование целей и задач"
+                          loading="lazy"
+                          decoding="async"
+                          class="device-mockup__shot"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </figure>
+
+                <figure class="cross-device__device cross-device__device--mobile">
+                  <div class="device-mockup device-mockup--mobile" data-cross-device-phone>
                     <img
-                      class="device__shot"
-                      src="/images/onboarding/tasks-preview-390.jpg"
-                      alt="Задачи в мобильной версии: прогресс дня, список задач и навигация к календарю, агенту и аналитике"
-                      width="390"
-                      height="844"
+                      src="/images/onboarding/devices/iphone.png"
+                      alt=""
                       loading="lazy"
                       decoding="async"
+                      class="device-mockup__shell"
                     />
+                    <div class="device-mockup__screen device-mockup__screen--mobile">
+                      <img
+                          src="/images/onboarding/app-tasks-mobile.jpg"
+                        alt="COF Board на телефоне: задачи и отметки в пути"
+                        loading="lazy"
+                        decoding="async"
+                        class="device-mockup__shot"
+                      />
+                    </div>
                   </div>
-                  <img
-                    class="device__frame"
-                    src="/images/onboarding/devices/iphone.png"
-                    alt=""
-                    aria-hidden="true"
-                    width="735"
-                    height="1523"
-                    loading="lazy"
-                    decoding="async"
-                  />
-                </div>
-              </figure>
+                </figure>
+              </div>
+
+              <p class="cross-device__note" data-cross-device-reveal>
+                Нативные приложения в разработке.
+              </p>
             </div>
-
-            <p class="handoff__note" data-handoff-reveal>
-              Нативные приложения под iOS и Android пока в разработке.
-            </p>
           </div>
         </section>
 
@@ -2492,10 +2464,6 @@ onBeforeUnmount(() => {
       </footer>
 
       <Teleport to="body">
-        <SocialSubscribePrompt />
-      </Teleport>
-
-      <Teleport to="body">
         <Transition name="donate-pop">
           <div
             v-if="donateOpen"
@@ -2559,7 +2527,7 @@ onBeforeUnmount(() => {
                     :href="donateUrl"
                     target="_blank"
                     rel="noopener noreferrer"
-                    aria-label="Поддержать проект на CloudTips, откроется в новой вкладке"
+                    aria-label="Поддержать проект на CloudTips (откроется в новой вкладке)"
                   >
                     <PhHeart :size="18" weight="fill" class="donate__heart" aria-hidden="true" />
                     <span>Поддержать на CloudTips</span>
@@ -2617,7 +2585,7 @@ onBeforeUnmount(() => {
   --content-max: 1200px;
 
   --section-pad-block: clamp(var(--space-10), 8vw, var(--space-16));
-  --section-gap: var(--space-5);
+  --section-gap: var(--space-6);
 
   position: relative;
   min-block-size: 100vh;
@@ -2645,14 +2613,24 @@ onBeforeUnmount(() => {
 
 .section-title {
   margin: 0;
+  max-inline-size: 100%;
   color: var(--color-text-primary);
   font-family: 'Space Grotesk', var(--font-sans);
   font-size: var(--heading-display);
   font-weight: var(--weight-bold);
-  letter-spacing: normal;
+  letter-spacing: -0.01em;
   line-height: var(--heading-display-leading);
   text-align: center;
+  text-wrap: balance;
+  overflow-wrap: break-word;
   justify-self: stretch;
+}
+
+@media (max-width: 767px) {
+  .section-title {
+    font-size: var(--text-xl);
+    letter-spacing: 0;
+  }
 }
 
 .product-intro {
@@ -2690,8 +2668,6 @@ onBeforeUnmount(() => {
   }
 }
 
-// Текст о продукте нужен поиску, но не экрану: он остаётся в разметке
-// для краулера и скринридера, а визуально не занимает ни пикселя.
 .product-intro--seo {
   position: absolute;
   inline-size: 1px;
@@ -2702,15 +2678,6 @@ onBeforeUnmount(() => {
   clip-path: inset(50%);
   white-space: nowrap;
   border: 0;
-}
-
-.section-glow {
-  position: absolute;
-  inset-inline: 0;
-  inset-block-end: 0;
-  block-size: min(720px, 100%);
-  z-index: -1;
-  pointer-events: none;
 }
 
 .skip-link {
@@ -2782,7 +2749,7 @@ html:not(.light-theme) .nav {
   text-decoration: none;
 
   &:focus-visible {
-    outline: 2px solid var(--color-accent);
+    outline: 2px solid var(--color-text-primary);
     outline-offset: 2px;
   }
 
@@ -2798,34 +2765,21 @@ html:not(.light-theme) .nav {
   margin-inline-start: auto;
 }
 
-.nav__login {
-  color: var(--color-text-secondary);
-}
-
-.nav__actions .nav__login,
-.nav__actions .nav__demo {
-  inline-size: auto;
-  min-block-size: var(--touch-target);
-  padding-inline: var(--space-4);
-}
-
 .nav__theme.nav__theme {
   width: var(--touch-target);
   height: var(--touch-target);
   border-radius: var(--radius-full);
   box-shadow: none;
-  color: var(--color-accent);
+  color: var(--color-text-secondary);
 }
 
-// Синей подсветки нет: кнопка — обычный стеклянный контрол шапки,
-// красное сердце внутри и есть акцент. Активное состояние видно по фону и рамке.
 .nav__actions .nav__donate {
   inline-size: var(--touch-target);
   block-size: var(--touch-target);
   min-block-size: var(--touch-target);
   border-color: var(--ui-border-color);
   background: transparent;
-  color: var(--color-accent);
+  color: var(--color-text-secondary);
   transition:
     border-color var(--transition-standard),
     background var(--transition-standard);
@@ -2843,7 +2797,6 @@ html:not(.light-theme) .nav {
   }
 }
 
-// Сердечко остаётся красным во всех состояниях кнопки — это и есть акцент.
 .nav__donate-heart {
   color: var(--color-error);
 }
@@ -2858,7 +2811,7 @@ html:not(.light-theme) .nav {
   border: var(--ui-border);
   border-radius: var(--radius-full);
   background: transparent;
-  color: var(--color-accent);
+  color: var(--color-text-secondary);
   cursor: pointer;
 
   &:focus-visible {
@@ -2915,7 +2868,6 @@ html:not(.light-theme) .nav {
   margin-inline: auto;
 }
 
-// Мобильная кнопка входа — на всю ширину и той же высоты, что соседние.
 .nav__panel-actions .nav__panel-auth {
   inline-size: 100%;
 }
@@ -2992,7 +2944,7 @@ html:not(.light-theme) .nav {
   font-family: 'Space Grotesk', var(--font-sans);
   font-size: var(--heading-hero);
   font-weight: var(--weight-bold);
-  letter-spacing: normal;
+  letter-spacing: -0.01em;
   line-height: 1.05;
   text-transform: uppercase;
 }
@@ -3030,28 +2982,7 @@ html:not(.light-theme) .hero__lead {
   margin-block-start: var(--space-8);
 }
 
-// Микрокопия под CTA: снимает два вопроса гостя до клика.
-// 12 px и вес 400 держат строку «Без регистрации · данные остаются на устройстве»
-// в одну на 390 и выше; на 320 допустимы две строки, поэтому паддинги не уменьшаем.
-// Под текстом — синий шейдер героя: без своей подложки строка не проходит AA,
-// плашка приглушает фон, но не закрывает его полностью.
-.hero__note {
-  inline-size: fit-content;
-  max-inline-size: 100%;
-  margin: var(--space-4) auto 0;
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-full);
-  background: color-mix(in oklab, var(--color-bg) 78%, transparent);
-  color: var(--color-text-secondary);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-normal);
-  line-height: var(--leading-normal);
-  text-wrap: balance;
-}
 
-html:not(.light-theme) .hero__note {
-  color: var(--color-text-primary);
-}
 
 .hero__cta {
   block-size: var(--space-11);
@@ -3219,8 +3150,6 @@ html:not(.light-theme) .hero__note {
   inline-size: 240px;
   border-style: dashed;
   border-color: color-mix(in srgb, var(--node-marker-color) 78%, var(--text));
-  visibility: hidden;
-  pointer-events: none;
 }
 
 .fnode--milestone {
@@ -3446,17 +3375,16 @@ html:not(.light-theme) .hero__note {
 .rule {
   display: grid;
   align-content: center;
-  min-block-size: 100svh;
+  min-block-size: auto;
   padding-block-start: var(--section-pad-block);
   padding-block-end: calc(var(--section-pad-block) + var(--scene-bottom-reserve, 0px));
 }
 
 .rule__inner {
-  --rule-board-width: 1040px;
+  --rule-board-width: 1120px;
   display: grid;
   justify-items: center;
   gap: var(--section-gap);
-  zoom: var(--scene-fit, 1);
 }
 
 .rule__inner.is-fit-compact {
@@ -3473,10 +3401,10 @@ html:not(.light-theme) .hero__note {
 .rule__board {
   position: relative;
   display: grid;
-  gap: var(--space-5);
+  gap: var(--space-8);
   inline-size: 100%;
   max-inline-size: var(--rule-board-width);
-  padding-block: var(--space-4);
+  padding-block: var(--space-6);
 }
 
 .rule__board::before {
@@ -3496,7 +3424,7 @@ html:not(.light-theme) .hero__note {
   z-index: 1;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--space-5);
+  gap: var(--space-8);
 }
 
 .rule-col {
@@ -3630,7 +3558,7 @@ html:not(.light-theme) .hero__note {
 }
 
 .rule-slot {
-  @include nest-shell(var(--radius-lg), var(--space-1));
+  @include nest-shell(var(--radius-lg), var(--space-2));
   position: relative;
   display: grid;
   min-block-size: var(--space-16);
@@ -3648,12 +3576,12 @@ html:not(.light-theme) .hero__note {
 }
 
 .rule-card {
-  --card-pad: var(--space-3);
+  --card-pad: var(--space-4);
   position: relative;
   z-index: 1;
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--space-3);
   box-sizing: border-box;
   min-block-size: var(--space-14);
   padding: var(--card-pad);
@@ -3700,7 +3628,6 @@ html:not(.light-theme) .hero__note {
   }
 }
 
-// Текст для скринридера: чип остаётся одной буквой, но читается смыслом
 .sr-only {
   position: absolute;
   inline-size: 1px;
@@ -4858,12 +4785,16 @@ html:not(.light-theme) .hero__note {
     }
 
     .rule-card {
-      --card-pad: var(--space-1);
+      --card-pad: var(--space-2);
       gap: 0;
       min-block-size: 0;
     }
 
-    .rule-card__head,
+    .rule-card__title {
+      @include text-clamp(2);
+      white-space: normal;
+    }
+
     .rule-card__tags,
     .rule-card__actions {
       display: none;
@@ -4875,13 +4806,6 @@ html:not(.light-theme) .hero__note {
   .nav__inner {
     min-block-size: var(--space-14);
     gap: var(--space-2);
-  }
-
-  // Специфичность выше, чем у .app-button из чанка компонента: иначе правило
-  // проигрывает каскаду и шапка вылезает за экран.
-  .nav__actions .nav__login,
-  .nav__actions .nav__demo {
-    display: none;
   }
 
   .nav__burger {
@@ -4921,8 +4845,6 @@ html:not(.light-theme) .hero__note {
     flex-wrap: wrap;
     justify-content: space-between;
     gap: var(--space-2);
-    // В колоночном футере авто-маргин по поперечной оси отменяет stretch:
-    // группа сжималась по содержимому и уезжала вправо на 82px.
     margin-inline-start: 0;
     inline-size: 100%;
   }
@@ -5013,6 +4935,11 @@ html:not(.light-theme) .hero__note {
     }
   }
 
+  .rule-col--quiet .rule-slot,
+  .rule-col--quiet .rule-col__add {
+    display: none;
+  }
+
   .rule-shelf__body {
     grid-template-columns: 1fr;
     min-block-size: var(--space-11);
@@ -5076,8 +5003,6 @@ html:not(.light-theme) .hero__note {
 }
 
 .donate-panel {
-  // Подсветка и кнопка держатся на токене свечения: заголовок героя и CTA
-  // рассчитаны на него вместе с белой краской (--color-on-glow).
   --donate-glow: var(--color-glow);
 
   position: relative;
@@ -5146,9 +5071,6 @@ html:not(.light-theme) .hero__note {
   isolation: isolate;
 }
 
-// Свет живёт по краям панели: центра нет — там тёмное поле, а не шар.
-// Растекание живёт только у краёв: в центре прозрачно, фон панели обычный.
-// Движение цикличное — свет медленно расползается и возвращается назад.
 .donate-hero__glow {
   position: absolute;
   inset: -12%;
@@ -5192,7 +5114,6 @@ html:not(.light-theme) .hero__note {
   pointer-events: none;
 }
 
-// Свет расползается от краёв к центру и обратно: цикл без скачка на стыке.
 @keyframes donate-spread {
   from {
     opacity: 0.78;
@@ -5260,8 +5181,6 @@ html:not(.light-theme) .hero__note {
   list-style: none;
 }
 
-// Карточка платформы — плотная плитка на всю ширину колонки: три штуки делят
-// ряд поровну, иконка и подпись центрированы.
 .drow {
   display: grid;
   align-content: center;
@@ -5276,7 +5195,6 @@ html:not(.light-theme) .hero__note {
   text-align: center;
 }
 
-// Логотип лежит прямо на карточке и остаётся в своём официальном цвете.
 .drow__icon {
   display: grid;
   place-items: center;
@@ -5291,7 +5209,6 @@ html:not(.light-theme) .hero__note {
   line-height: var(--leading-tight);
 }
 
-// Официальные цвета платформ: только логотип, плитка остаётся стеклом.
 .drow--ios .drow__icon {
   color: var(--brand-apple);
 }
@@ -5304,7 +5221,6 @@ html:not(.light-theme) .hero__note {
   color: color-mix(in srgb, var(--brand-windows) 72%, var(--color-on-glow));
 }
 
-// На белом стекле белый логотип Apple пропадает — переключаем на тёмную краску.
 html.light-theme .drow--ios .drow__icon {
   color: var(--color-glow-ink);
 }
@@ -5313,8 +5229,6 @@ html.light-theme .drow--windows .drow__icon {
   color: var(--brand-windows);
 }
 
-// Группа в правой колонке: заголовок и три карточки по центру свободной
-// площади над кнопками.
 .donate-body__main {
   display: grid;
   flex: 1;
@@ -5333,21 +5247,16 @@ html.light-theme .drow--windows .drow__icon {
   text-wrap: balance;
 }
 
-// Карточки занимают всю ширину колонки — так три штуки стоят ровно в ряд.
 .donate-rows {
   inline-size: 100%;
 }
 
-// Кнопки — один стиль на обе: та же высота и то же скругление, что у CTA.
-// Держатся у нижней кромки панели, чтобы не висеть в середине.
 .donate-actions {
   display: grid;
   gap: var(--space-2);
   margin-block-start: auto;
 }
 
-// Кнопка берёт общий вид проекта — тот же primary, что у «Попробовать» в шапке;
-// своих красок не задаём, только красное сердце остаётся акцентом.
 .donate__heart {
   color: var(--color-error);
 }
@@ -5378,7 +5287,6 @@ html.light-theme .drow--windows .drow__icon {
   cursor: pointer;
   transition: color var(--transition-standard);
 
-  // Никаких подложек и рамок при наведении: подсвечиваем только текст.
   @media (hover: hover) and (pointer: fine) {
     &:hover {
       color: color-mix(in srgb, var(--color-accent) 78%, var(--color-text-primary));
@@ -5405,8 +5313,6 @@ html.light-theme .drow--windows .drow__icon {
   }
 }
 
-// Только сам адрес, сеть и копирование: высота попапа не меняется,
-// карточка раскрывается поверх содержимого.
 .donate-usdt__body {
   position: absolute;
   inset-inline: 0;
@@ -5484,7 +5390,6 @@ html.light-theme .drow--windows .drow__icon {
   }
 }
 
-// Пока попап открыт, страница под ним не скроллится ни колесом, ни пальцем.
 :global(html.is-donate-open),
 :global(html.is-donate-open body) {
   overflow: hidden;
@@ -5599,7 +5504,6 @@ html.light-theme .drow--windows .drow__icon {
     font-size: var(--text-2xl);
   }
 
-  // Угловой контрол не должен наезжать на заголовок на узких экранах.
   .donate-hero__content {
     padding-inline-end: var(--space-9);
   }
@@ -5638,6 +5542,7 @@ html.light-theme .drow--windows .drow__icon {
   display: grid;
   gap: var(--section-gap);
   padding-block: var(--section-pad-block);
+  padding-bottom: clamp(var(--space-8), 6vw, var(--space-12));
   align-content: center;
 }
 
@@ -5647,162 +5552,201 @@ html.light-theme .drow--windows .drow__icon {
   align-content: center;
 }
 
-.handoff {
-  --day-phone-w: 240px;
+.flow,
+.rule,
+.showcase,
+.collab,
+.cross-device,
+.product-intro {
+  /* Плоские полосы секций: фон без градиентов, разделение — волосяная линия. */
+  border-block-start: 1px solid var(--ui-border-color);
+}
 
+.cross-device {
   position: relative;
   display: grid;
   align-content: center;
-  min-block-size: 100svh;
-  padding-block: var(--section-pad-block);
+  padding-block: clamp(var(--space-12), 10vw, var(--space-16));
   isolation: isolate;
   overflow: hidden;
+  background: linear-gradient(
+    180deg,
+    var(--color-bg) 0%,
+    color-mix(in oklab, var(--color-glow) 12%, var(--color-bg)) 55%,
+    color-mix(in oklab, var(--color-glow) 22%, var(--color-bg)) 100%
+  );
 }
 
-.handoff__canvas {
-  display: block;
-  inline-size: 100%;
-  block-size: 100%;
-  opacity: 0;
-  transition: opacity var(--duration-slow) var(--ease-standard);
-
-  &.is-ready {
-    opacity: 1;
-  }
-}
-
-.handoff__inner {
+.cross-device__inner {
   display: grid;
-  gap: var(--section-gap);
-}
-
-.handoff__head {
-  display: grid;
-  justify-items: start;
-  gap: var(--space-3);
-  inline-size: 100%;
-}
-
-.handoff__frames {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, var(--day-phone-w));
-  align-items: end;
-  gap: clamp(var(--space-8), 6vw, var(--space-16));
-  inline-size: 100%;
-  max-inline-size: 1120px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: clamp(var(--space-10), 6vw, var(--space-16));
+  max-inline-size: 1200px;
   margin-inline: auto;
-  margin-block-start: var(--space-6);
+  padding-inline: var(--space-6);
 }
 
-.handoff__frame {
-  min-inline-size: 0;
-  margin: 0;
+.cross-device__head {
   display: grid;
   justify-items: center;
+  gap: var(--space-3);
   inline-size: 100%;
-  justify-self: center;
-  gap: var(--space-5);
-}
-
-.handoff__frame--desk {
-  max-inline-size: 780px;
-}
-
-.handoff__frame--phone {
-  position: relative;
-  max-inline-size: var(--day-phone-w);
-}
-
-.handoff__note {
-  margin: var(--space-6) auto 0;
-  color: var(--dim);
-  font-size: var(--text-xs);
-  line-height: var(--leading-tight);
   text-align: center;
-  text-wrap: balance;
 }
 
-.device {
+.cross-device__title {
+  max-inline-size: min(24ch, 100%);
+  margin-inline: auto;
+}
+
+.cross-device__visual {
   position: relative;
-  inline-size: 100%;
-  min-inline-size: 0;
-  filter: drop-shadow(0 var(--space-3) var(--space-8) color-mix(in srgb, black 55%, transparent));
+  display: grid;
+  justify-items: center;
+  gap: clamp(var(--space-10), 8vw, var(--space-16));
 }
 
-.light-theme .device {
-  filter: drop-shadow(0 var(--space-3) var(--space-10) color-mix(in srgb, black 20%, transparent));
+.cross-device__background {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  /* Холст доски: та же точечная сетка, что в канвасе приложения
+     (BranchFlow: Background variant Dots, gap 20, радиус 1.5,
+     цвет --ui-border-color). Статичная фактура вместо цветных пятен. */
+  background-image: radial-gradient(circle, var(--ui-border-color) 1.5px, transparent 1.6px);
+  background-size: var(--space-5) var(--space-5);
+  -webkit-mask-image: radial-gradient(ellipse 85% 75% at 50% 45%, black 40%, transparent 100%);
+  mask-image: radial-gradient(ellipse 85% 75% at 50% 45%, black 40%, transparent 100%);
 }
 
-.device__frame {
+.cross-device__devices {
   position: relative;
   z-index: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.22fr);
+  align-items: end;
+  gap: clamp(var(--space-4), 3vw, var(--space-8));
+  inline-size: 100%;
+  max-inline-size: 1000px;
+  margin-inline: auto;
+}
+
+.cross-device__device {
+  position: relative;
+  display: block;
+  min-inline-size: 0;
+  margin: 0;
+}
+
+.device-mockup {
+  position: relative;
+  inline-size: 100%;
+}
+
+.device-mockup__shell {
   display: block;
   inline-size: 100%;
   block-size: auto;
+  user-select: none;
+  -webkit-user-drag: none;
 }
 
-.device__hole {
+.device-mockup--laptop {
+  aspect-ratio: 1653 / 949;
+  perspective: 1400px;
+}
+
+.device-mockup__deck,
+.device-mockup__lid {
   position: absolute;
-  z-index: 0;
+  inset: 0;
+}
+
+.device-mockup__deck .device-mockup__shell,
+.device-mockup__lid .device-mockup__shell {
+  block-size: 100%;
+}
+
+.device-mockup__deck {
+  z-index: 1;
+  filter: drop-shadow(0 10px 16px rgba(3, 8, 20, 0.34));
+}
+
+.device-mockup__deck .device-mockup__shell {
+  clip-path: inset(96.2065% 0 0 0);
+}
+
+.device-mockup__lid {
+  z-index: 2;
+  transform-origin: 50% 96.2065%;
+  transform: rotateX(0deg);
+  backface-visibility: hidden;
+  filter: drop-shadow(0 20px 38px rgba(3, 8, 20, 0.42));
+}
+
+.device-mockup__lid .device-mockup__shell {
+  clip-path: inset(0 0 3.7935% 0);
+}
+
+.device-mockup--mobile {
+  aspect-ratio: 735 / 1523;
+  filter: drop-shadow(0 14px 26px rgba(3, 8, 20, 0.42));
+}
+
+.device-mockup__screen {
+  position: absolute;
   overflow: hidden;
-  inset-block-start: var(--hole-t);
-  inset-inline-start: var(--hole-l);
-  inline-size: var(--hole-w);
-  block-size: var(--hole-h);
-  border-radius: var(--hole-r-h, 0%) / var(--hole-r-v, 0%);
-  background: color-mix(in srgb, white 7%, black);
+  background: var(--color-bg);
 }
 
-.device__shot {
-  position: absolute;
-  inset-block-start: var(--shot-t, 0%);
-  inset-inline-start: 0;
+.device-mockup__screen--laptop {
+  inset: 6.6386% auto auto 11.3128%;
+  inline-size: 77.3745%;
+  block-size: 84.0885%;
+}
+
+.device-mockup--mobile .device-mockup__shell {
+  position: relative;
+  z-index: 2;
+}
+
+.device-mockup__screen--mobile {
+  inset: 1.5758% auto auto 3.9456%;
+  inline-size: 92.1088%;
+  block-size: 96.8483%;
+}
+
+.device-mockup__shot {
+  display: block;
   inline-size: 100%;
-  block-size: calc(100% - var(--shot-t, 0%));
-  object-fit: contain;
+  block-size: 100%;
+  object-fit: cover;
 }
 
-.device--macbook {
-  --hole-l: 11.2825%;
-  --hole-t: 6.4839%;
-  --hole-w: 77.435%;
-  --hole-h: 84.3437%;
-
-  .device__shot {
-    object-fit: cover;
-  }
-}
-
-.device--iphone {
-  --hole-l: 3.7815%;
-  --hole-t: 1.5546%;
-  --hole-w: 92.437%;
-  --hole-h: 96.9246%;
-
-  --hole-r-h: 14%;
-  --hole-r-v: 6.44%;
-
-  --shot-t: 5.27%;
-}
-
-@media (max-width: 1100px) {
-  .handoff {
-    --day-phone-w: 300px;
-
-    align-content: start;
-    min-block-size: auto;
-    padding-block: clamp(var(--space-12), 12vw, var(--space-16));
-  }
-
-  .handoff__frames {
+@media (max-width: 767px) {
+  .cross-device__devices {
     grid-template-columns: minmax(0, 1fr);
-    align-items: start;
-    gap: var(--space-10);
+    max-inline-size: 560px;
+    gap: 0;
   }
 
-  .handoff__frame--desk {
-    max-inline-size: 620px;
+  .cross-device__device--mobile {
+    inline-size: clamp(112px, 34%, 148px);
+    justify-self: end;
+    margin-block-start: calc(-1 * var(--space-8));
+    z-index: 2;
   }
+}
+
+.cross-device__note {
+  text-align: center;
+  max-width: 600px;
+  margin-inline: auto;
+  color: var(--color-text-secondary);
+  font-size: var(--text-lg);
+  line-height: 1.6;
+  padding: var(--space-4);
 }
 
 </style>

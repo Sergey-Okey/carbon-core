@@ -274,9 +274,9 @@ test('protected endpoints do not serve data without a session (local demo mode i
   let mode = 'unknown'
   try {
     mode = JSON.parse(health.text)?.mode || 'unknown'
-  } catch {
-    // Non-JSON health responses stay in the restricted, unauthenticated mode.
-  }
+    } catch {
+      // Non-JSON health responses stay in the restricted, unauthenticated mode.
+    }
   const databaseMode = mode === 'database'
   t.diagnostic(`health mode: ${mode}`)
 
@@ -320,9 +320,9 @@ test('no response leaks server paths, stack traces or dependency names', async (
           strippedDevStacks += 1
           body = JSON.stringify(parsed)
         }
-      } catch {
-        // Keep malformed responses as raw text for the leak scan below.
-      }
+        } catch {
+          // Keep malformed responses as raw text for the leak scan below.
+        }
     }
 
 
@@ -359,5 +359,4 @@ test('health response is cached between two back-to-back calls', async (t) => {
   assert.ok(firstStamp, '/api/health response has no timestamp')
   assert.equal(firstStamp, secondStamp, '/api/health is not memoised: timestamps differ between two quick calls')
 })
-
 

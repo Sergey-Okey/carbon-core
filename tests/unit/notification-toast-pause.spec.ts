@@ -1,10 +1,7 @@
-// @vitest-environment nuxt
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { useNotificationsStore } from '../../stores/notifications.store'
 
-// Тост не должен исчезать под курсором или с фокусом: таймер стоит на паузе
-// и досчитывает остаток после того, как пользователь ушёл.
 
 function freshStore() {
   setActivePinia(createPinia())
@@ -39,7 +36,6 @@ describe('пауза таймера тоста', () => {
     store.pauseToast(id!, 'hover')
     expect(store.isToastPaused(id!)).toBe(true)
 
-    // Пауза не истекает: время идёт, тост стоит.
     vi.advanceTimersByTime(60_000)
     expect(store.toasts).toHaveLength(1)
 
@@ -60,7 +56,6 @@ describe('пауза таймера тоста', () => {
     store.pauseToast(id!, 'hover')
     vi.advanceTimersByTime(10_000)
 
-    // Ушла мышь, но фокус с клавиатуры на кнопке тоста — тост остаётся.
     store.resumeToast(id!, 'hover')
     expect(store.isToastPaused(id!)).toBe(true)
     expect(store.toasts).toHaveLength(1)

@@ -28,8 +28,6 @@ defineProps<{
 </script>
 
 <style scoped lang="scss">
-// Подпись → контрол 8, контрол → подсказка/ошибка 4.
-// Два уровня зазора держим вложенностью, а не отрицательным margin.
 .app-form-field {
   display: flex;
   flex-direction: column;

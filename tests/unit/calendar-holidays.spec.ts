@@ -54,16 +54,17 @@ describe('groupHolidayRanges', () => {
     const january = groupHolidayRanges(holidaysInMonth(HOLIDAYS, 0))
     const holidays = january.find((range) => range.from.title === 'Новогодние каникулы')
     expect(holidays?.from.day).toBe(2)
-    expect(holidays?.to.day).toBe(6)
-    expect(holidays?.days).toBe(5)
+    expect(holidays?.to.day).toBe(8)
+    expect(holidays?.days).toBe(7)
   })
 
-  it('does not group across a gap or another holiday', () => {
+  it('bridges a one-day holiday inside a same-name run', () => {
     const january = groupHolidayRanges(holidaysInMonth(HOLIDAYS, 0))
-    const ranges = january.filter((range) => range.from.title === 'Новогодние каникулы')
-    expect(ranges).toHaveLength(2)
-    expect(ranges[1]?.from.day).toBe(8)
-    expect(ranges[1]?.days).toBe(1)
+    // Рождество 7 января поглощается новогодними каникулами 2–8.
+    expect(january.map((range) => range.from.title)).toEqual([
+      'Новый год',
+      'Новогодние каникулы',
+    ])
   })
 
   it('keeps single holidays separate and sorts dates', () => {

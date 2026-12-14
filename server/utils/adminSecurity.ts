@@ -1,7 +1,5 @@
 import { getDatabase } from './database'
 
-// Безопасность аккаунтов: факты из базы и с собственных HTTP-заголовков.
-// Секретов здесь нет — только счётчики и состояние защитных слоёв.
 
 export type SecurityFacts = {
   accounts: {

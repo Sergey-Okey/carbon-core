@@ -52,8 +52,6 @@ export async function createAdmin(login: string, password: string): Promise<Admi
   }
 }
 
-// Константный хэш для выравнивания времени ответа: несуществующий логин
-// проверяется так же долго, как существующий с неверным паролем.
 const DUMMY_PASSWORD_HASH = hashPassword('dummy-password-for-timing')
 
 export async function verifyAdminPassword(login: string, password: string): Promise<AdminRecord | null> {

@@ -111,8 +111,6 @@ const typeIcons: Record<NotificationType, typeof Check> = {
 }
 
 const { notifications, removeNotification } = useNotification()
-// Пауза и продолжение живут в сторе: он один владеет таймером тоста.
-// Композабл не переэкспортирует их — берём напрямую у того же экземпляра.
 const notificationsStore = useNotificationsStore()
 const { pauseToast, resumeToast, isToastPaused } = notificationsStore
 
@@ -181,14 +179,10 @@ function isTimed(notif: ToastNotification) {
   return notif.duration > 0
 }
 
-// Длительность полоски берётся из самого тоста, чтобы таймер и индикатор
-// шли от одного значения.
 function progressStyle(notif: ToastNotification): Record<string, string> {
   return { '--toast-progress': `${Math.max(0, notif.duration)}ms` }
 }
 
-// Фокус ушёл из карточки — снимаем паузу только если он ушёл совсем:
-// переход между кнопками внутри тоста чтение не возобновляет.
 function releaseFocus(id: ToastId, event: FocusEvent) {
   const host = event.currentTarget as Node | null
   const next = event.relatedTarget as Node | null
@@ -254,7 +248,6 @@ function doneCount(notif: ToastNotification) {
   }
 
   @include mobile {
-    // Радиус панели закреплён явно: контракт запрещает --radius-full на мобиле
     border-radius: var(--radius-lg);
 
     &.is-card {

@@ -256,8 +256,6 @@ function setThemeSchedule(lightFrom: string, darkFrom: string) {
       }
     }
 
-    // Тема и акцент — настройки устройства, а не аккаунта: они должны переживать
-    // выход из демо, разлогин и экран входа, где хранилище доступа их не отдаёт.
     function rememberDeviceAppearance() {
       if (!import.meta.client) return
       try {
@@ -288,7 +286,6 @@ function setThemeSchedule(lightFrom: string, darkFrom: string) {
       }
     }
 
-    // Сохранённые настройки устройства — база, настройки доступа поверх неё.
     function applyDeviceAppearance(appearance: Partial<DeviceAppearance>) {
       if (appearance.theme === 'dark' || appearance.theme === 'light') theme.value = appearance.theme
       if (appearance.themeMode === 'schedule') themeMode.value = 'dark'

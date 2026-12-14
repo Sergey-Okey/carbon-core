@@ -103,7 +103,6 @@ const uiStore = useUIStore()
 const tasksStore = useTasksStore()
 const syncStatus = useSyncStatus()
 
-// Скелетон вместо «пусто»: пока идёт первая синхронизация и данных ещё нет.
 const tasksLoading = computed(
   () => syncStatus.state.value === 'syncing' && tasksStore.tasks.length === 0
 )
@@ -192,8 +191,6 @@ function openTaskFromCalendar(id: string) {
 }
 
 function openTaskCreatorForDate(dateKey: string) {
-  // Календарь планирует задачу на конкретную дату, а не занимает слот
-  // «активных задач периода», поэтому лимит типа здесь не проверяем.
   openTaskCreator('TASK_DAY', false, { skipLimit: true })
   if (showTaskForm.value) calendarDefaultDate.value = dateKey
 }
@@ -279,7 +276,6 @@ async function handleTaskSave(taskData: Partial<Task>) {
           time: taskData.targetTime,
         }
       : undefined
-  // Задача из календаря привязана к дате, а не к лимиту активных задач периода.
   const fromCalendar = Boolean(taskData.targetDate && calendarDefaultDate.value)
   const saved = saveTask(taskData, {
     editingTask: editingTask.value,
@@ -385,13 +381,6 @@ async function handleTaskSave(taskData: Partial<Task>) {
   }
 }
 
-// Календарь на десктопе живёт в высоту экрана без прокрутки страницы.
-// `main` — flex-колонка, поэтому дашборд просто заполняет её остаток;
-// calc(100dvh - паддинги) не нужен и промахивается на своей же высоте.
-// Секция и обёртка обязаны сжиматься: `content-section` по умолчанию
-// `flex: 0 0 auto` и выпихивает сетку за низ контейнера.
-// На телефоне остаётся обычный поток: сетке нужна читаемая высота ячейки,
-// и вертикальная прокрутка там уместна.
 @include desktop {
   .dashboard.is-calendar {
     flex: 1 1 auto;
@@ -413,8 +402,6 @@ async function handleTaskSave(taskData: Partial<Task>) {
       block-size: 100%;
       min-block-size: 0;
 
-      // Колонка, а не строка: иначе `.calendar` как flex-элемент строки
-      // ужимается по содержимому и календарь съезжает влево узкой колонкой.
       > div {
         display: flex;
         flex-direction: column;

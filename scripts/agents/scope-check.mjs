@@ -7,7 +7,6 @@ import { fileURLToPath } from 'node:url'
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 
 export function parseTicket(rawText) {
-  // Git на Windows отдаёт файлы с CRLF: без нормализации шапка тикета не находится.
   const text = rawText.replace(/\r\n/g, '\n')
   const m = text.match(/^---\n([\s\S]*?)\n---/)
   if (!m) throw new Error('в тикете нет шапки между ---')

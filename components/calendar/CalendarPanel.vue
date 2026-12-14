@@ -14,7 +14,7 @@
         label="Режим календаря"
         @update:model-value="setMode"
       />
-      <div class="calendar__arrows">
+      <div class="calendar__nav">
         <AppButton
           type="button"
           size="sm"
@@ -37,6 +37,18 @@
         >
           <ChevronRight :size="16" aria-hidden="true" />
         </AppButton>
+        <AppButton
+          type="button"
+          size="sm"
+          variant="secondary"
+          class="calendar__reset"
+          :disabled="isResetDisabled"
+          :aria-label="resetLabel"
+          @click="resetToToday"
+        >
+          <Undo2 :size="16" aria-hidden="true" />
+          Сброс
+        </AppButton>
       </div>
     </div>
 
@@ -47,6 +59,7 @@
         :load-by-day="loadByDay"
         :tasks-by-day="tasksByDay"
         :overdue-by-day="overdueByDay"
+        :holidays-by-day="holidaysByDay"
         :selected-key="selectedKey"
         :today-key="todayKey"
         :month-title="monthTitle"
@@ -84,6 +97,11 @@
           :month-key="monthKey"
           :month-title="monthTitle"
           :calendar-events="calendarEvents"
+          :holidays="holidays"
+          :next-year-holidays="nextYearHolidays"
+          :holidays-loading="holidaysLoading"
+          :holidays-error="holidaysError"
+          @holidays-retry="holidaysRetry"
           @add-event="openSelectedDateEventForm"
           @delete-event="deleteCalendarEvent"
         />
@@ -109,8 +127,9 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { ChevronLeft, ChevronRight } from 'lucide-vue-next'
+import { ChevronLeft, ChevronRight, Undo2 } from 'lucide-vue-next'
 import { useCalendarData } from '~/composables/useCalendarData'
+import { useCalendarHolidays } from '~/composables/useCalendarHolidays'
 import { useCalendarReminders } from '~/composables/useCalendarReminders'
 import { useCalendarEventsStore } from '~/stores/calendarEvents.store'
 import type { NewCalendarEvent } from '~/types/calendarEvent.types'
@@ -120,6 +139,7 @@ import {
   getDateKey,
   isOverloaded,
   shiftDateKey,
+  toDateKey,
 } from '~/utils/calendarMath'
 import { useNotification } from '~/composables/useNotification'
 
@@ -164,6 +184,7 @@ const {
   setView,
   shiftMonth,
   shiftYear,
+  goToToday,
 } = useCalendarData()
 
 const mode = ref<'month' | 'year'>('month')
@@ -174,6 +195,29 @@ const selectedDate = computed(() => dateFromKey(selectedKey.value))
 const monthKey = computed(
   () => `${viewYear.value}-${String(viewMonth.value + 1).padStart(2, '0')}`
 )
+
+// Единственный вызов useCalendarHolidays на календарь: данные праздников
+// нужны и боковой карточке, и сетке месяца (проп holidays-by-day).
+const holidayYear = computed(() => Number(monthKey.value.slice(0, 4)))
+const isDecember = computed(() => Number(monthKey.value.slice(5, 7)) === 12)
+const {
+  holidays,
+  nextYearHolidays,
+  loading: holidaysLoading,
+  error: holidaysError,
+  retry: holidaysRetry,
+} = useCalendarHolidays(holidayYear, isDecember)
+
+const holidaysByDay = computed<Map<string, string>>(() => {
+  const map = new Map<string, string>()
+  for (const holiday of holidays.value) {
+    map.set(toDateKey(holidayYear.value, holiday.month, holiday.day), holiday.title)
+  }
+  for (const holiday of nextYearHolidays.value) {
+    map.set(toDateKey(holidayYear.value + 1, holiday.month, holiday.day), holiday.title)
+  }
+  return map
+})
 
 const selectedTasks = computed(() => tasksByDay.value.get(selectedKey.value) ?? [])
 
@@ -210,6 +254,24 @@ const nextLabel = computed(() =>
   mode.value === 'year' ? 'Следующий год' : 'Следующий месяц'
 )
 
+const resetLabel = 'Сброс — вернуться к сегодняшнему дню'
+
+const isResetDisabled = computed(() => {
+  if (mode.value !== 'month') return false
+  const today = dateFromKey(todayKey.value)
+  return (
+    selectedKey.value === todayKey.value &&
+    viewYear.value === today.getFullYear() &&
+    viewMonth.value === today.getMonth()
+  )
+})
+
+function resetToToday() {
+  selectedKey.value = todayKey.value
+  goToToday()
+  mode.value = 'month'
+}
+
 function setMode(value: string) {
   mode.value = value === 'year' ? 'year' : 'month'
 }
@@ -219,8 +281,6 @@ function step(direction: number) {
   if (mode.value === 'year') shiftYear(direction)
   else shiftMonth(direction)
 
-  // Стрелки месяца/года — явный переход: выбранный день переезжает вместе
-  // с видом на то же число, а не остаётся в прошлом месяце.
   const daysInMonth = new Date(viewYear.value, viewMonth.value + 1, 0).getDate()
   selectedKey.value = getDateKey(
     new Date(viewYear.value, viewMonth.value, Math.min(currentDay, daysInMonth))
@@ -325,13 +385,14 @@ function openMonth(month: number) {
   color: var(--color-text-primary);
 }
 
-.calendar__arrows {
+.calendar__nav {
   display: flex;
-  grid-area: arrows;
+  grid-area: nav;
   gap: var(--space-1);
 }
 
-.calendar__arrows :deep(.calendar__arrow-button) {
+.calendar__nav :deep(.calendar__arrow-button),
+.calendar__nav :deep(.calendar__reset) {
   border: var(--ui-border);
   background-color: var(--color-surface-2);
   color: var(--color-text-primary);
@@ -344,10 +405,14 @@ function openMonth(month: number) {
   }
 }
 
+.calendar__reset {
+  margin-inline-start: var(--space-1);
+}
+
 .calendar__toolbar {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
-  grid-template-areas: 'period mode arrows';
+  grid-template-areas: 'period mode nav';
   align-items: center;
   gap: var(--space-3);
 }
@@ -360,8 +425,6 @@ function openMonth(month: number) {
   min-inline-size: 0;
 }
 
-// Место под самую длинную подпись месяца: стрелки стоят на одном месте и
-// не ездят вслед за «Май 2026» и «Сентябрь 2026».
 .calendar__month {
   @include heading-2;
   flex: 0 0 auto;
@@ -380,7 +443,7 @@ function openMonth(month: number) {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:
       'period period'
-      'mode arrows';
+      'mode nav';
   }
 
   .calendar__period {
@@ -392,7 +455,7 @@ function openMonth(month: number) {
     max-inline-size: 11rem;
   }
 
-  .calendar__arrows {
+  .calendar__nav {
     justify-self: end;
   }
 }
@@ -400,8 +463,6 @@ function openMonth(month: number) {
 .calendar__body {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 340px;
-  // Явная строка 1fr: иначе неявная auto-строка растягивается по содержимому
-  // панели дня (девять привычек) и выталкивает сетку за экран.
   grid-template-rows: minmax(0, 1fr);
   gap: var(--space-4);
   align-items: stretch;
@@ -410,8 +471,6 @@ function openMonth(month: number) {
   min-inline-size: 0;
 }
 
-// Правая колонка — стопка карточек. Раскрытые карточки не растягивают
-// страницу: колонка листается сама, сетка месяца остаётся на месте.
 .calendar__side {
   display: flex;
   flex-direction: column;
@@ -456,5 +515,21 @@ function openMonth(month: number) {
     gap: var(--space-3);
   }
 
+}
+
+@include narrow {
+  .calendar__toolbar {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'period' 'mode' 'nav';
+  }
+
+  .calendar__mode {
+    inline-size: 100%;
+    max-inline-size: none;
+  }
+
+  .calendar__nav {
+    justify-self: end;
+  }
 }
 </style>

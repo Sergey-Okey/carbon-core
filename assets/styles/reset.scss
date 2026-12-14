@@ -46,7 +46,6 @@ a {
   text-decoration: none;
 }
 
-/* Системную обводку гасим только для мыши; клавиатура всегда видит контур. */
 :focus:not(:focus-visible) {
   outline: none;
 }

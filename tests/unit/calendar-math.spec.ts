@@ -50,7 +50,6 @@ describe('buildMonthMatrix', () => {
     const matrix = buildMonthMatrix(2026, 11)
     const firstWeek = matrix[0]!
 
-    // Понедельник 30 ноября — единственный день прошлого месяца в первой строке.
     expect(firstWeek[0]?.key).toBe('2026-11-30')
     expect(firstWeek[0]?.inMonth).toBe(false)
     expect(firstWeek[1]?.key).toBe('2026-12-01')
@@ -143,7 +142,6 @@ describe('перегруз', () => {
 
     const load = dayLoad(TODAY, tasks, [], TODAY)
 
-    // Привычки — ожидаемая рутина дня, но оценивается только нагрузка задачами.
     expect(load.planned).toBe(12)
     expect(load.total).toBe(12)
     expect(load.workload).toBe(0)
@@ -189,6 +187,21 @@ describe('dayAriaLabel', () => {
 
   it('без просрочки слово «просрочено» не появляется', () => {
     expect(dayAriaLabel(new Date(2026, 11, 5), 0, 0, 0)).not.toContain('просрочено')
+  })
+
+  it('праздник вставляется после даты и не обязателен', () => {
+    const withHoliday = dayAriaLabel(new Date(2026, 0, 1), 1, 0, 0, 'Новый год')
+
+    expect(withHoliday).toContain('праздник: Новый год')
+    expect(withHoliday.indexOf('1 января')).toBeLessThan(
+      withHoliday.indexOf('праздник: Новый год')
+    )
+    expect(withHoliday.indexOf('праздник: Новый год')).toBeLessThan(
+      withHoliday.indexOf('1 задача')
+    )
+
+    const withoutHoliday = dayAriaLabel(new Date(2026, 0, 1), 1, 0, 0)
+    expect(withoutHoliday).not.toContain('праздник:')
   })
 })
 

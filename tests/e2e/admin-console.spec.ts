@@ -216,7 +216,6 @@ async function openAdmin(page: Page, mocks: AdminMocks = {}) {
   })
   await mockAdminApi(page, mocks)
   await page.goto('/admin')
-  // Первый заход в dev-сервере дольше обычного: Vite собирает страницу на лету.
   await expect(page.locator('nav[aria-label="Разделы админки"]')).toBeVisible({ timeout: 60_000 })
   await expect(page.locator('#admin-panel-overview')).toBeVisible({ timeout: 60_000 })
 }
@@ -273,7 +272,6 @@ test.describe('админ-консоль', () => {
   test('все показатели здоровы: одна строка «Всё в норме», без «критично»', async ({ page }) => {
     await openAdmin(page)
 
-    // Подгружаем отчёты качества и безопасности, чтобы attention увидел их данные.
     const testsLoaded = page.waitForResponse('**/api/admin/tests')
     await nav(page).getByRole('button', { name: 'Качество' }).click()
     await testsLoaded

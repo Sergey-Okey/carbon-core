@@ -115,7 +115,6 @@ withDefaults(
   }
 }
 
-// Шапка карточки: иконка-чип, заголовок с подписью, метрика справа.
 .card-shell__head {
   @include card-head;
 }
@@ -155,7 +154,6 @@ withDefaults(
   overflow: hidden;
 }
 
-// Подвал: действие или метрика «крупное число + мелкая подпись».
 .card-shell__foot {
   display: grid;
   gap: var(--space-1);
@@ -179,7 +177,6 @@ withDefaults(
   line-height: var(--caption-leading);
 }
 
-// Состояния: пусто и ошибка — текстом, загрузка — тихим скелетом без скачка высоты.
 .card-shell__state {
   display: flex;
   align-items: center;
@@ -222,8 +219,6 @@ withDefaults(
   border: 0;
 }
 
-// Единственная анимация примитива — дыхание скелета, и только если человек
-// не просил её отключить.
 @media (prefers-reduced-motion: no-preference) {
   .card-shell__bar {
     animation: card-shell-breathe var(--duration-emphasized) var(--ease-emphasized) infinite alternate;

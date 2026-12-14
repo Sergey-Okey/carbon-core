@@ -25,8 +25,6 @@
   --overlay-offset-top: calc(var(--space-16) + var(--space-2));
   --overlay-offset-block: calc(var(--space-16) + var(--space-6));
 
-  // Высота плитки карточки — одна договорённость на весь интерфейс:
-  // аналитика, стек событий и плитки профиля берут её отсюда, а не из JS.
   --tile-h: 500px;
   --tile-h-tablet: 380px;
 

@@ -134,7 +134,6 @@ describe('TimiChoices', () => {
   })
 })
 
-// В среде nuxt $fetch идёт во внутренний сервер, поэтому подменяется сам модуль.
 function stubAgent(
   actions: Array<{ kind: string, payload?: Record<string, unknown> }>,
   options: TimiOption[] = [],

@@ -382,7 +382,6 @@ const branchesStore = useBranchesStore()
 const { confirm } = useConfirm()
 const { success, warning, error: notifyError, seedReminderRules, muteReminderRules } = useNotification()
 const entered = ref(false)
-// Один занятый процесс за раз: busyAction кормит и disabled, и loading своей кнопки.
 const busyAction = ref<'import' | 'restore' | null>(null)
 const backupBusy = computed(() => busyAction.value !== null)
 
@@ -791,11 +790,9 @@ async function resetAllData() {
 
 <style scoped lang="scss">
 .settings {
-  // Сдвиг входа карточки — шаг шкалы, а не магическое число.
   --enter-shift: var(--space-2);
   display: flex;
   flex-direction: column;
-  // Отступ между блоками — тот же, что между виджетами аналитики и фокуса.
   gap: var(--panel-gap);
   width: 100%;
   max-width: 100%;
@@ -857,7 +854,6 @@ async function resetAllData() {
 .card {
   display: flex;
   flex-direction: column;
-  // Внутри карточки — тот же шаг, что между блоками: 16px, а не 24px.
   gap: var(--space-4);
   box-sizing: border-box;
   min-width: 0;
@@ -1012,7 +1008,6 @@ async function resetAllData() {
   }
 }
 
-// Группа: подпись группы → первое поле 8.
 .group {
   display: flex;
   flex-direction: column;
@@ -1020,7 +1015,6 @@ async function resetAllData() {
   min-width: 0;
 }
 
-// Поля внутри группы: поле → поле 16.
 .group-rows {
   display: flex;
   flex-direction: column;
@@ -1037,7 +1031,6 @@ async function resetAllData() {
   text-transform: uppercase;
 }
 
-// Поля карточки: поле → поле 16.
 .rows {
   display: flex;
   flex-direction: column;
@@ -1047,7 +1040,6 @@ async function resetAllData() {
   margin: 0;
 }
 
-// Группа → группа 24 (вложенность держит оба уровня ритма).
 .rows--grouped {
   gap: var(--space-4);
 }
@@ -1183,8 +1175,6 @@ async function resetAllData() {
       'prefs'
       'tags'
       'data';
-    // В стопке те же 16px, что и между виджетами на широком экране, а на
-    // телефоне — 12px из --panel-gap. 32px здесь рвали ритм панели.
     gap: var(--panel-gap);
     align-items: start;
   }

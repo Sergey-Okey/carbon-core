@@ -319,7 +319,6 @@ onUnmounted(() => {
     border-color var(--transition-standard),
     box-shadow var(--transition-standard);
 
-  // Размер по умолчанию — lg: поле живёт в модалках и auth.
   .date-picker.size-md & {
     @include form-control(md);
     height: var(--control-height-md);

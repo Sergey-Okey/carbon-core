@@ -1,8 +1,5 @@
 #!/usr/bin/env node
 
-// Манифест тестов для админки: что покрыто и чем. Не запускает тесты —
-// только читает дерево `tests/`, поэтому безопасен и быстрый.
-// Обновление: `npm run tests:manifest` (в коммите лежит готовый файл).
 
 import { readFile, readdir, stat, writeFile, mkdir } from 'node:fs/promises'
 import { dirname, join, relative } from 'node:path'
@@ -45,7 +42,6 @@ async function collect(dir) {
 
 const files = (await collect(testsDir)).sort((a, b) => a.path.localeCompare(b.path))
 
-// Зоны не пересекаются: файл попадает в первую подходящую, остаток — контракты.
 const claimed = new Set()
 const zones = ZONES.map((zone) => {
   const members = files.filter((file) => !claimed.has(file.path) && zone.match(file.path))

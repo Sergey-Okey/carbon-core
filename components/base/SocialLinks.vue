@@ -42,7 +42,6 @@ import {
   type SocialChannelId,
 } from '~/utils/socialLinks'
 
-// Иконки — только из набора проекта: третий набор иконок правилами запрещён.
 const channelIcons: Record<SocialChannelId, Component> = {
   telegram: PhTelegramLogo,
   instagram: PhInstagramLogo,
@@ -53,10 +52,8 @@ const channelIcons: Record<SocialChannelId, Component> = {
 const props = withDefaults(
   defineProps<{
     label?: string
-    /** Узкий вариант для подвала документов и страниц поддержки. */
     compact?: boolean
     ids?: SocialChannelId[]
-    /** Фирменная заливка иконок: только для плашки подписки. */
     tone?: 'default' | 'brand'
   }>(),
   {

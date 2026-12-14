@@ -299,7 +299,6 @@ onBeforeUnmount(() => {
     @include focus-ring;
   }
 
-  // Ошибка держит приоритет над hover и раскрытым списком
   &[data-invalid] {
     border-color: var(--color-error);
 

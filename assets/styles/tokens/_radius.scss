@@ -1,8 +1,7 @@
 :root {
-  // Шкала радиусов: 14 → 20 → 28 → 36, шаг ≈ +6/+8.
-  // Мелкие элементы держат пропорцию к крупным, иначе чип 8px рядом с карточкой 28px
-  // читается «резаным». --radius-nested считается от родителя, поэтому вложенность
-  // остаётся концентричной при любой правке значений выше.
+  // Минималистичный радиус мелких элементов (ячейки сетки, бейджи дат):
+  // на низких поверхностях 14–20px дают «пилюлю» вместо ровного блока.
+  --border-radius-xs: 10px;
   --border-radius-sm: 14px;
   --border-radius-md: 20px;
   --border-radius-lg: 28px;
@@ -10,6 +9,7 @@
   --border-radius-pill: 999px;
   --border-radius-agent: 44px;
 
+  --radius-xs: var(--border-radius-xs);
   --radius-sm: var(--border-radius-sm);
   --radius-md: var(--border-radius-md);
   --radius-lg: var(--border-radius-lg);

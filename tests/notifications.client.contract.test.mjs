@@ -165,7 +165,6 @@ test('the panel pulls the feed on open and after state-changing actions', async 
 test('the panel renders a loading state without touching the mobile geometry', async () => {
   const panel = await read('components/base/header/NotificationCenter.vue')
   assert.match(panel, /v-if="historyLoading && !totalCount"/)
-  // Канон: список грузится скелетоном на три строки, а не спиннером.
   assert.match(panel, /class="panel-state panel-state--loading"/)
   assert.match(panel, /v-for="row in SKELETON_ROWS"/)
   assert.match(panel, /class="panel-state__row"/)

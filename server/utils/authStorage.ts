@@ -399,7 +399,6 @@ export async function resetAccountPassword(token: string, password: string) {
     WHERE token_hash = ${tokenHash}
   `
 
-  // Возвращаем адрес, чтобы ручка отправила уведомление «пароль изменён».
   return { email: String(row.email), name: String(row.name ?? '') }
 }
 

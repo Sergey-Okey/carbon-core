@@ -1,8 +1,6 @@
 import { getRequestURL, setResponseHeader } from 'h3'
 import { requireAdmin } from '../../utils/adminAuth'
 
-// SEO-срез по собственным страницам: что реально отдаётся в HTML, что лежит
-// в sitemap.xml и robots.txt. Никаких внешних сервисов и ключей — только свой сайт.
 
 const ROUTES = ['/', '/roadmap', '/support', '/privacy', '/terms'] as const
 const FETCH_TIMEOUT_MS = 6000

@@ -77,8 +77,6 @@ import type { ActivityDayPoint, AnalyticsRangeDays } from '~/composables/useAnal
 
 const props = defineProps<{
   series: ActivityDayPoint[]
-  // Период приходит сверху — одним значением на всю страницу, поэтому график
-  // только читает его и не умеет менять.
   days: AnalyticsRangeDays
   empty?: boolean
 }>()
@@ -176,8 +174,6 @@ const xTicks = computed(() => {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 36px;
   flex: 1;
-  /* Без нижней границы график схлопывался в ноль на мобильном, где карточка
-     тянется по содержимому, а не держит фиксированную высоту. */
   min-height: calc(var(--space-16) * 2);
 }
 .bar-chart__grid {

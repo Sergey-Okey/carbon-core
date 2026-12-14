@@ -19,8 +19,6 @@ export default defineEventHandler(async (event) => {
 
   const account = await resetAccountPassword(token, password)
 
-  // Письмо-уведомление о смене пароля: если оно не уйдёт, доступ уже восстановлен,
-  // поэтому ответ не валим — только пишем в лог.
   if (isMailConfigured()) {
     const origin = useRuntimeConfig().public.webAppUrl.trim().replace(/\/$/, '')
     const supportUrl = `${origin || getRequestURL(event).origin}/support`

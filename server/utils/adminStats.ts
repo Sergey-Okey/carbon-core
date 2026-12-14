@@ -1,6 +1,5 @@
 import { getDatabase } from './database'
 
-// Статистика продукта для админки: только агрегаты, без персональных данных.
 
 export type DayPoint = { date: string; count: number }
 
@@ -62,8 +61,6 @@ export async function readUserStats(days = 30): Promise<UserStats | null> {
       ORDER BY d.day
     `) as Array<{ date: string; count: unknown }>
 
-    // Активность по дням — у кого последняя синхронизация попала в этот день.
-    // Истории событий у нас нет, поэтому честнее назвать это именно так.
     const activity = (await sql`
       SELECT to_char(d.day::date, 'YYYY-MM-DD') AS date, COUNT(s.user_id)::int AS count
       FROM generate_series(

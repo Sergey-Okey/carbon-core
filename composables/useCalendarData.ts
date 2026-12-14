@@ -223,8 +223,6 @@ export function useCalendarData() {
     return tagsStore.getTagsByIds(task.tagIds)
   }
 
-  // Цвет точки в ячейке — цвет тега её задачи или привычки. Без тега берём
-  // детерминированный тон по id: так сущность одного цвета и в календаре, и в аналитике.
   function taskTone(task: Pick<Task, 'id' | 'tagIds' | 'tags'>): string {
     for (const tagId of task.tagIds || []) {
       const tag = tagsStore.getTagById(tagId)
@@ -275,8 +273,6 @@ export function useCalendarData() {
     }))
   )
 
-  // По порядку: сначала выполненные (задачи и привычки), затем запланированные.
-  // Ограничение в 5 точек — визуальный предел ячейки, остальное видно в панели дня.
   const dotsByDay = computed(() => {
     const map = new Map<string, string[]>()
     for (const day of monthMatrix.value.flat()) {

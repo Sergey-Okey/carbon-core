@@ -100,7 +100,7 @@ COF Board — приложение для управления задачами,
 
 ## 7. Проверки перед сдачей
 
-Запускай проверки по затронутой зоне и текущим scripts из `package.json`. Базовые команды проекта из предоставленной документации: `npm run lint`, `npm run check`, `npm test`. Для UI — соответствующие E2E/visual checks; для `server/`, auth, платежей и лимитов — `npm run test:security`. Не утверждай, что команда прошла, если она не запускалась.
+Запускай проверки по затронутой зоне и текущим scripts из `package.json`. Базовые команды проекта из предоставленной документации: `npm run lint`, `npm run check`, `npm test`. Границы правок тикета проверяет `npm run agents:scope` — правки вне `paths` он считает нарушением. Для UI — соответствующие E2E/visual checks; для `server/`, auth, платежей и лимитов — `npm run test:security`. Не утверждай, что команда прошла, если она не запускалась.
 
 Для UI обязательны: desktop ≥1100px, tablet 768–1100px, mobile ≤767px; клавиатура и видимый focus; состояния; проверка переполнения; контраст по WCAG 2.2 AA.
 
@@ -125,4 +125,5 @@ COF Board — приложение для управления задачами,
 - `docs/agents/bodies/` — инструкции ролей.
 - `docs/skills/README.md` — проектные skills и условия их включения.
 - `docs/design/DESIGN_LANGUAGE.md` и `docs/design/DESIGN.md` — визуальная система.
+- `docs/features/` — бэклог продукта и ТЗ по идеям; сводный список и порядок — `docs/features/backlog.md`.
 - `docs/rules/` — технические правила по аспектам; безопасность и согласие на аналитике — `docs/rules/08-security.md`, тексты и редактура — `docs/rules/09-copy.md`, проверки — `docs/rules/11-checks.md`.

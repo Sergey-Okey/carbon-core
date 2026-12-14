@@ -1,7 +1,3 @@
-// Математика календаря: только Date/Intl, без Vue и без обращений к сторам.
-// Нагрузка дня считается из реальных данных: запланированные задачи с targetDate
-// и отмеченные привычки. «Ожидание» привычки известно только для сегодняшнего дня —
-// в модели привычек нет недельного расписания, поэтому выдумывать его нельзя.
 
 export type CalendarTaskLike = {
   id: string
@@ -30,14 +26,9 @@ export type CalendarDay = {
 }
 
 export type DayLoad = {
-  // Невыполненные задачи дня + привычки, ожидаемые сегодня, но ещё не отмеченные.
   planned: number
-  // Выполненные задачи с targetDate в этот день.
   done: number
-  // Отмеченные привычки за этот день.
   habits: number
-  // Нагрузка для оценки перегруза: только задачи.
-  // Привычки — ежедневная рутина, их количество не делает день тяжёлым.
   workload: number
   total: number
 }
@@ -98,6 +89,23 @@ const DATE_KEY_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 const monthFormatter = new Intl.DateTimeFormat('ru-RU', { month: 'long', year: 'numeric' })
 const dayFormatter = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long' })
 
+export const MONTHS_GENITIVE = [
+  'января', 'февраля', 'марта', 'апреля', 'мая', 'июня',
+  'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря',
+]
+
+export const MONTHS_PREPOSITIONAL = [
+  'январе', 'феврале', 'марте', 'апреле', 'мае', 'июне',
+  'июле', 'августе', 'сентябре', 'октябре', 'ноябре', 'декабре',
+]
+
+// «в декабре 2026» — для пустых состояний вида «В … событий не запланировано».
+export function prepositionalMonthLabel(monthKey: string): string {
+  const year = monthKey.slice(0, 4)
+  const month = Number(monthKey.slice(5, 7)) - 1
+  return `${MONTHS_PREPOSITIONAL[month] ?? ''} ${year}`.trim()
+}
+
 function pad2(value: number): string {
   return String(value).padStart(2, '0')
 }
@@ -134,8 +142,6 @@ export function shiftDateKey(key: string, days: number): string {
   return getDateKey(date)
 }
 
-// Дата-ключ отметки привычки: явный dateKey важнее отметки времени,
-// потому что привычка могла быть отмечена на другой день вручную.
 function completionDateKey(entry: HabitLogLike): string | null {
   if (isDateKey(entry.dateKey)) return entry.dateKey
   if (!Number.isFinite(entry.at)) return null
@@ -292,7 +298,6 @@ export function dayLoad(
   }
 
   const habits = doneHabits.size
-  // Сегодняшние привычки, которые ещё не отмечены, — ожидаемая нагрузка дня.
   const expected = dayKey === todayKey ? Math.max(0, habitIds.size - habits) : 0
 
   return {
@@ -308,8 +313,6 @@ export function weekPulse(
   week: CalendarDay[],
   loadByDay: Map<string, DayLoad> = new Map()
 ): number[] {
-  // Пульс — ритм активности недели, поэтому считает всё сделанное и запланированное,
-  // включая привычки. Перегруз считается отдельно, только по задачам.
   return week.map((day) => loadByDay.get(day.key)?.total ?? 0)
 }
 
@@ -358,18 +361,18 @@ export function dayAriaLabel(
   day: CalendarDay | Date,
   taskCount: number,
   habitCount: number,
-  overdue: number
+  overdue: number,
+  holiday?: string
 ): string {
   const date = day instanceof Date ? day : day.date
   const tasks = pluralRuCount(taskCount, 'задача', 'задачи', 'задач')
   const habits = pluralRuCount(habitCount, 'привычка', 'привычки', 'привычек')
   const parts = [formatDayRu(date), `${taskCount} ${tasks}`, `${habitCount} ${habits}`]
+  if (holiday) parts.splice(1, 0, `праздник: ${holiday}`)
   if (overdue > 0) parts.push(`просрочено ${overdue}`)
   return parts.join(', ')
 }
 
-// Локальная плюрализация: calendarMath остаётся без импортов, чтобы его
-// можно было проверять node --experimental-strip-types без алиасов Nuxt.
 function pluralRuCount(count: number, one: string, few: string, many: string): string {
   const n = Math.abs(Math.trunc(count)) % 100
   const n1 = n % 10

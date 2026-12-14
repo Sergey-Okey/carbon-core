@@ -122,8 +122,6 @@ defineExpose({ reset })
   justify-content: center;
   min-height: 65px;
 
-  // Невидимый виджет Turnstile не ставит iframe в поток — резервируем высоту
-  // ровно под него, чтобы форма не «прыгала» между проверками.
   &:empty {
     display: none;
   }

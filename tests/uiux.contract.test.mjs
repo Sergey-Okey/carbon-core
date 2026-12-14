@@ -834,8 +834,6 @@ test('тулбар редактора заметки держит зону ка�
 
   const surfaceBlock = editor.match(/\.note-editor__surface \{([\s\S]*?)\n\}/)?.[1] ?? ''
   assert.ok(surfaceBlock.length > 0, 'стили поверхности заметки потеряны')
-  // Допустимы оба крупных кегля: 16px — порог анти-зума iOS, 18px — общий размер
-  // полей крупной формы. Мельче 16px по-прежнему запрещено.
   assert.match(surfaceBlock, /font-size: var\(--text-(?:md|lg)\);/, 'текст заметки снова мельче 16 px — iOS зуммирует поле при фокусе')
 })
 
@@ -1102,7 +1100,6 @@ test('тост действия — строка-сообщение: три ко
     assert.match(toast, new RegExp(pair), `карта типов потеряла ${pair}`)
   }
   assert.match(toast, /\.toast-type \{[\s\S]*?inline-size: var\(--space-6\)[\s\S]*?block-size: var\(--space-6\)/, 'подложка глифа — квадрат --space-6')
-  // Кольцо прогресса — тоже svg внутри .toast-type, поэтому глиф типа исключён селектором.
   assert.match(
     toast,
     /\.toast-type \{[\s\S]*?:deep\(svg:not\(\.toast-ring\)\) \{[\s\S]*?inline-size: var\(--space-4\)/,

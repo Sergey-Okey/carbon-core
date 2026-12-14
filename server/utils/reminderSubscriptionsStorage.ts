@@ -73,7 +73,6 @@ function subscriptionFromRow(row: Row): StoredReminderSubscription {
     enabled: row.enabled === true, revision: Number(row.revision),
     scheduleFingerprint: row.schedule_fingerprint == null ? null : String(row.schedule_fingerprint),
     scheduleRevision: Number(row.schedule_revision),
-    // PostgreSQL text retains microseconds, unlike the driver's Date conversion.
     membershipJoinedAt: row.membership_joined_at == null ? null : String(row.membership_joined_at),
     createdAt: iso(row.created_at), updatedAt: iso(row.updated_at),
   }
@@ -166,7 +165,6 @@ export async function getNotificationPreferences(userId: string): Promise<Notifi
   const sql = await database()
   const current = await sql`SELECT enabled, revision FROM cof_notification_preferences WHERE user_id = ${userId}`
   if (current[0]) return { enabled: current[0].enabled === true, revision: Number(current[0].revision) }
-  // Initialize once. Subsequent workspace syncs never write this versioned preference.
   const inserted = await sql`
     INSERT INTO cof_notification_preferences (user_id, enabled)
     SELECT ${userId}, COALESCE((
@@ -219,7 +217,6 @@ export async function getReminderSubscription(userId: string, id: string): Promi
   return rows[0] ? subscriptionFromRow(rows[0]) : null
 }
 
-// Internal keyset reader; no HTTP endpoint exposes the cross-user scheduler view.
 export async function listReminderSchedulerSubscriptions(afterId = '', limit = 200): Promise<StoredReminderSubscription[]> {
   const sql = await database()
   const size = Number.isSafeInteger(limit) ? Math.max(1, Math.min(500, limit)) : 200
@@ -234,7 +231,6 @@ export async function putReminderSubscription(userId: string, input: ReminderSub
   const { source, enabled, expectedRevision } = parseReminderSubscriptionUpdate(input)
   const sql = await database()
   const boardId = source.scope === 'shared' ? source.boardId : ''
-  // Existing opt-outs remain possible after deletion, schedule removal, or membership revocation.
   if (!enabled && expectedRevision > 0) {
     const rows = await sql`
       UPDATE cof_reminder_subscriptions SET enabled = FALSE, revision = revision + 1, updated_at = NOW()
@@ -260,7 +256,6 @@ export async function putReminderSubscription(userId: string, input: ReminderSub
   }
   const fingerprint = authoritative.schedule ? reminderScheduleFingerprint(authoritative.schedule) : null
   const snapshot = JSON.stringify(authoritative.snapshot)
-  // Lock and compare the validated snapshot in the same statement as the optimistic write.
   const rows = await sql`
     WITH personal_source AS MATERIALIZED (
       SELECT user_id FROM cof_sync_state
@@ -308,7 +303,6 @@ export async function disableReminderSubscription(userId: string, id: string): P
   return publicReminderSubscription(subscriptionFromRow(rows[0]))
 }
 
-// A snapshot, not a dispatch authorization: task 7 must recheck within its claim/dispatch lifecycle.
 export async function readReminderDeliveryState(userId: string, id: string, occurrenceDate: string): Promise<ReminderDeliveryState> {
   if (!isReminderDateKey(occurrenceDate)) throw new TypeError('Invalid occurrence date')
   const subscription = await getReminderSubscription(userId, id)
@@ -363,7 +357,6 @@ export async function getReminderEvent(userId: string, id: string): Promise<Remi
   return rows[0] ? eventFromRow(rows[0]) : null
 }
 
-// Insert-only reservation. Reconciliation, cancellation, leases, retries, and dispatch belong to task 7.
 export async function createReminderEvent(
   userId: string, subscriptionId: string, occurrenceDate: string, stage: ReminderStage,
 ): Promise<ReminderEvent | null> {

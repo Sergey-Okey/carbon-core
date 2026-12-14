@@ -290,9 +290,6 @@ function handleBackdrop() {
   transform: translateY(18px);
 }
 
-// Обе анимации — вхождение оверлея и выезд панели: без пары reduced-motion
-// они остаются неотключаемыми. Мобильный лист гасится отдельным блоком в конце
-// файла — иначе его правило вектора в @include mobile перебивает это по порядку.
 @media (prefers-reduced-motion: reduce) {
   .modal-fade-enter-active,
   .modal-fade-leave-active,
@@ -399,8 +396,6 @@ function handleBackdrop() {
   }
 }
 
-// Мобильный лист въезжает снизу — отдельная пара reduced-motion,
-// иначе вектор из блока выше остаётся в силе.
 @media (prefers-reduced-motion: reduce) {
   @include mobile {
     .app-modal.is-form-sheet.modal-panel-enter-from,

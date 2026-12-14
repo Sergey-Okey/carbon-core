@@ -378,7 +378,6 @@ defineExpose({
     outline: none;
   }
 
-  // Ошибка держит приоритет над фокусом и hover
   &.invalid {
     border-color: var(--color-error);
 

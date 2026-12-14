@@ -1,14 +1,4 @@
 #!/usr/bin/env node
-/**
- * extract-live-url.mjs — Render a live page locally with headless Chrome and
- * print its computed styles as JSON, plus a screenshot saved to a local file.
- *
- * Usage:
- *   node extract-live-url.mjs --url <URL> [--screenshot <PATH>]
- *
- * The page is fetched directly by the local browser; no third-party
- * extraction service is involved and no API key is needed.
- */
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';

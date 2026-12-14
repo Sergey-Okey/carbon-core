@@ -9,8 +9,6 @@ export interface AiConfig {
 const DEFAULT_BASE_URL = 'https://api.openai.com/v1'
 const DEFAULT_TIMEOUT_MS = 30_000
 
-// Разрешённые origin'ы AI-провайдеров. env-строка не доходит до fetch как есть:
-// origin обязан совпасть с литералом, иначе конфиг отбрасывается.
 const ALLOWED_AI_ORIGINS = [
   'https://api.deepseek.com',
   'https://api.cloudflare.com',
@@ -21,8 +19,6 @@ function clean(value: string | undefined): string {
   return (value || '').trim()
 }
 
-// Единственная точка превращения env-строки в endpoint. URL строго https,
-// origin из белого списка, путь забирается как проверенный литерал оттуда.
 function parseAiEndpoint(raw: string): string | null {
   if (/[<>\s]/.test(raw)) return null
   let url: URL
@@ -75,9 +71,6 @@ function readFallbackConfig(): AiConfig | undefined {
   }
 }
 
-// Модель для длинных планов. env-чтение модели живёт здесь: строка из env
-// заменяет проверенное поле конфига без spread, чтобы объект, ушедший в
-// провайдер, оставался собранным readAiConfig.
 export function readPlanModelOverride(): string | null {
   const model = clean(process.env.AI_MODEL_PLAN)
   return model || null

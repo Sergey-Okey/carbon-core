@@ -28,16 +28,6 @@ test('подвалы лендинга и документов показываю
   assert.match(docs, /<SocialLinks compact \/>/)
 })
 
-test('плашка подписки стоит только на лендинге и помнит отказ', async () => {
-  const landing = await read('pages/index.vue')
-  const prompt = await read('components/base/SocialSubscribePrompt.vue')
-
-  assert.match(landing, /<SocialSubscribePrompt \/>/)
-  assert.match(prompt, /SOCIAL_PROMPT_STORAGE_KEY/)
-  assert.match(prompt, /localStorage.setItem\(props.storageKey, '1'\)/)
-  assert.match(prompt, /consentStatus\.value === 'pending'/, 'пока баннер cookie не закрыт, плашка молчит')
-})
-
 test('ссылки на соцсети открываются в новой вкладке без доступа к opener', async () => {
   const links = await read('components/base/SocialLinks.vue')
 

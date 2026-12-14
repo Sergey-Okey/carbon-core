@@ -421,7 +421,6 @@ onBeforeUnmount(() => {
   feedResizeObserver = null
 })
 
-// Restoring or switching history does not start a live request.
 watch(status, (nextStatus) => {
   if (nextStatus === 'typing' && isMobile.value && uiStore.activeNav === 'board') {
     uiStore.setMobileMenuHidden(true)

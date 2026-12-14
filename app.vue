@@ -53,13 +53,9 @@ const launchReady = computed(() =>
 const isEntryRoute = computed(() => ['/', '/auth', '/register', '/roadmap', '/support', '/privacy', '/terms'].includes(route.path))
 
 function retryStartup() {
-  // Reload also retries auth and lazy chunks without duplicating startup subscriptions.
   window.location.reload()
 }
 
-// Публичные (индексируемые) страницы. У них есть точный адрес — поэтому им ставим canonical.
-// У приложения (/app, /profile, /auth, /register, /promo-motion, /errordocs/**) canonical не нужен:
-// оно закрыто от индексации.
 const PUBLIC_ROUTES = new Set(['/', '/roadmap', '/support', '/privacy', '/terms'])
 const SITE_URL = 'https://cof-board.com'
 

@@ -36,7 +36,6 @@ export default defineEventHandler(async (event) => {
   const password = typeof source.password === 'string' ? source.password : ''
   const setupToken = typeof source.setupToken === 'string' ? source.setupToken.trim() : ''
 
-  // Токен проверяется до countAdmins: без него нельзя узнать, создан ли админ.
   if (!tokenMatches(setupToken, expectedToken)) {
     throw createError({ statusCode: 401, statusMessage: 'Неверный код установки' })
   }

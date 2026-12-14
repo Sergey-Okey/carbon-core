@@ -25,7 +25,6 @@
 <script setup lang="ts">
 const props = withDefaults(
   defineProps<{
-    // Внешний признак занятости: операция уже идёт, окно ещё открыто.
     busy?: boolean
   }>(),
   {
@@ -35,8 +34,6 @@ const props = withDefaults(
 
 const confirmState = useConfirm()
 
-// Внутренняя блокировка: клик по «действию» гасит повторный клик ещё до того,
-// как вызывающий успеет закрыть окно или отчитаться о результате.
 const pending = ref(false)
 
 const isOpen = computed(() => confirmState.state.value.isOpen)
@@ -76,8 +73,6 @@ function handleCancel() {
   width: 100%;
 }
 
-// Кнопки окна красятся тем же кольцом, что и поля: outline у AppButton
-// живёт своей жизнью, а канон проекта — один индикатор на весь интерфейс.
 .confirm-actions :deep(.app-button:focus-visible) {
   @include focus-ring(var(--focus-ring-shadow), null);
 }

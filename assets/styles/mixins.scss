@@ -219,8 +219,6 @@
 }
 
 
-// Карточная поверхность. Примитив CardShell и старые карточки берут фон, рамку
-// и радиус отсюда: одна карточная сущность на весь интерфейс.
 @mixin card-base {
   border-radius: var(--radius-lg);
   padding: var(--panel-padding);
@@ -245,11 +243,6 @@
 }
 
 
-// Единственная шапка поверхности: карточки настроек, плитки профиля, оболочка виджета
-// аналитики и общего доступа. Разная геометрия одной сущности — источник расхождений,
-// поэтому параметр $rule один на всех.
-// Единая сетка карточек: 12 колонок на десктопе, 6 на планшете, 1 на мобиле.
-// Панели не заводят свою сетку — иначе карточки снова разъедутся.
 @mixin card-grid {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
@@ -291,7 +284,6 @@
   }
 }
 
-// Плитка иконки в шапке: одинаковый квадрат на всех поверхностях.
 @mixin card-head-icon {
   display: inline-flex;
   align-items: center;
@@ -304,7 +296,6 @@
   color: var(--color-text-primary);
 }
 
-// Заголовок + подзаголовок. Подзаголовок отвечает на «что показывает», 3–6 слов.
 @mixin card-head-copy {
   min-width: 0;
 
@@ -325,7 +316,6 @@
   }
 }
 
-// Метрика справа от заголовка: счётчик, дельта, статус.
 @mixin card-head-aside {
   display: inline-flex;
   align-items: center;
@@ -397,8 +387,6 @@
   }
 }
 
-// Геометрия контрола задаётся размером, а не переопределяется в компоненте.
-// sm — 36, md — 40, lg — 56; внутренние отступы и кегль — из tokens/_form.scss.
 @mixin form-control($size: md) {
   box-sizing: border-box;
   min-height: var(--control-height-#{$size});
@@ -414,8 +402,6 @@
   }
 }
 
-// Один индикатор фокуса на все поля: кольцо 2 px, смещение нулевое.
-// $base: null — для элементов без собственной тени.
 @mixin focus-ring($ring: var(--focus-ring-shadow), $base: var(--shadow-sm)) {
   outline: none;
 
@@ -427,7 +413,6 @@
     box-shadow: $ring;
   }
 
-  // В режиме высокой контрастности тень не видна — возвращаем контур.
   @media (forced-colors: active) {
     outline: 2px solid;
     outline-offset: 0;
@@ -475,8 +460,6 @@
   }
 }
 
-// Появление ячеек календаря: лёгкий подъём с задержкой по индексу.
-// Аргумент $i — порядковый номер элемента (0..41).
 @mixin cell-appear($i: 0) {
   animation: cell-appear var(--duration-normal) var(--ease-emphasized) both;
   animation-delay: calc(#{$i} * 12ms);
