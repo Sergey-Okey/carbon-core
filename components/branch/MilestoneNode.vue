@@ -3,6 +3,7 @@
     completed: data.milestone.status === 'completed',
     expanded: isExpanded,
     selected: selected,
+    stale: stageStale,
   }" :style="nodeStyle" @mouseenter="handleMouseEnter" @mouseleave="handleMouseLeave">
     <div class="node-main">
       <div class="node-header">
@@ -51,6 +52,7 @@
           </div>
         </template>
       </div>
+
     </div>
 
     <Transition name="expand">
@@ -119,6 +121,7 @@ import { portHandleId, type HandleSide } from '~/utils/boardPorts'
 import { computeHabitStat, summarizeHabits } from '~/utils/habitStats'
 import { isArchivedTask, isHorizonTask } from '~/utils/taskArchive'
 import { pluralRu } from '~/utils/pluralRu'
+import { stageHint } from '~/utils/boardStaleness'
 
 const props = defineProps<{
   data: Extract<BranchNodeData, { type: 'milestone' }>
@@ -130,6 +133,13 @@ const emit = defineEmits<{ (e: 'edit', milestone: Milestone): void }>()
 const tasksStore = useTasksStore()
 const branchesStore = useBranchesStore()
 const milestone = computed(() => props.data.milestone!)
+
+// Угасание: этап без обновлений и выполненных задач приглушается —
+// предложения продолжения показывает панель связок на доске.
+const stageStale = computed(
+  () => stageHint(milestone.value, tasksStore.tasks, tasksStore.completionLog) === 'stale',
+)
+
 const branchColor = computed(() => {
   const branch = branchesStore.branches.find((item) => item.id === props.data.branchId)
   return branch?.markerColor || branch?.backgroundColor || props.data.branchColor || 'var(--accent)'

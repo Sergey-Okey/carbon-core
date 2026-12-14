@@ -1,11 +1,5 @@
 <template>
   <div ref="boardRef" class="collab-board" role="img" aria-label="Общая доска: три гостя двигают карточки целей и ставят отметку о сделанном">
-    <svg class="collab-board__svg" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
-      <path class="collab-board__wire" data-wire="a-b" d="" />
-      <path class="collab-board__wire" data-wire="b-c" d="" />
-      <path class="collab-board__wire" data-wire="c-d" d="" />
-    </svg>
-
     <GlassCard
       v-for="node in nodes"
       :key="node.key"
@@ -65,28 +59,6 @@ const nodes = [
 
 const boardRef = ref<HTMLElement | null>(null)
 
-function arcWire(
-  from: { x: number; y: number; w: number; h: number },
-  to: { x: number; y: number; w: number; h: number },
-): string {
-  const ax = from.x + from.w / 2
-  const ay = from.y + from.h / 2
-  const bx = to.x + to.w / 2
-  const by = to.y + to.h / 2
-  if (Math.abs(bx - ax) >= Math.abs(by - ay)) {
-    const right = bx >= ax
-    const p1 = { x: right ? from.x + from.w : from.x, y: ay }
-    const p2 = { x: right ? to.x : to.x + to.w, y: by }
-    const mid = p1.x + (p2.x - p1.x) / 2
-    return `M ${p1.x},${p1.y} C ${mid},${p1.y} ${mid},${p2.y} ${p2.x},${p2.y}`
-  }
-  const down = by >= ay
-  const p1 = { x: ax, y: down ? from.y + from.h : from.y }
-  const p2 = { x: bx, y: down ? to.y : to.y + to.h }
-  const mid = p1.y + (p2.y - p1.y) / 2
-  return `M ${p1.x},${p1.y} C ${p1.x},${mid} ${p2.x},${mid} ${p2.x},${p2.y}`
-}
-
 let scene: { cleanup: () => void; register: () => void } | null = null
 let registerScheduled = false
 
@@ -117,10 +89,6 @@ onBeforeUnmount(() => {
 function initScene(board: HTMLElement | null): { cleanup: () => void; register: () => void } | null {
   if (!board) return null
 
-  const svg = board.querySelector<SVGSVGElement>('.collab-board__svg')
-  const paths = svg
-    ? [...svg.querySelectorAll<SVGPathElement>('.collab-board__wire')]
-    : []
   const nodeEls = new Map<string, HTMLElement>()
   board.querySelectorAll<HTMLElement>('[data-node]').forEach((el) => {
     nodeEls.set(el.dataset.node as string, el)
@@ -131,36 +99,6 @@ function initScene(board: HTMLElement | null): { cleanup: () => void; register: 
     .forEach((el, index) => cursorEls.set(participants[index].key, el))
   const badge = board.querySelector<HTMLElement>('[data-collab-badge]')
   const ring = board.querySelector<HTMLElement>('[data-collab-ring]')
-
-  const rectOf = (el: HTMLElement) => {
-    const base = board.getBoundingClientRect()
-    const r = el.getBoundingClientRect()
-    return { x: r.left - base.left, y: r.top - base.top, w: r.width, h: r.height }
-  }
-  const layoutWires = () => {
-    if (!svg || !paths.length) return
-    const w = board.clientWidth
-    const h = board.clientHeight
-    if (!w || !h) return
-    svg.setAttribute('viewBox', `0 0 ${w} ${h}`)
-    const chain: Array<[string, string, SVGPathElement]> = [
-      ['a', 'b', paths[0] as SVGPathElement],
-      ['b', 'c', paths[1] as SVGPathElement],
-      ['c', 'd', paths[2] as SVGPathElement],
-    ]
-    for (const [fromKey, toKey, path] of chain) {
-      const from = nodeEls.get(fromKey)
-      const to = nodeEls.get(toKey)
-      if (!from || !to || from.offsetParent === null || to.offsetParent === null) {
-        path.setAttribute('d', '')
-        continue
-      }
-      path.setAttribute('d', arcWire(rectOf(from), rectOf(to)))
-    }
-  }
-
-  layoutWires()
-  window.addEventListener('resize', layoutWires)
 
   const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   const nodeB = nodeEls.get('b')
@@ -180,7 +118,6 @@ function initScene(board: HTMLElement | null): { cleanup: () => void; register: 
   let revertAnim: (() => void) | null = null
   let registered = false
   const cleanup = () => {
-    window.removeEventListener('resize', layoutWires)
     revertAnim?.()
   }
   if (prefersReduced || !ready) return { cleanup, register: () => {} }
@@ -192,43 +129,21 @@ function initScene(board: HTMLElement | null): { cleanup: () => void; register: 
     const gsap = useGSAP()
     gsap.registerPlugin(ScrollTrigger)
     const matchMedia = gsap.matchMedia()
-    let sceneSt: InstanceType<typeof ScrollTrigger> | null = null
-
-    const onResizeRefresh = () => {
-      window.setTimeout(() => {
-        sceneSt?.refresh()
-      }, 250)
-    }
-    window.addEventListener('resize', onResizeRefresh)
     matchMedia.add(
       '(prefers-reduced-motion: no-preference)',
       () => {
-
-      const dragBx = () =>
-        Math.min(84, board.clientWidth - (nodeB.offsetLeft + nodeB.offsetWidth) - 16)
-      const dragBy = () =>
-        Math.min(56, board.clientHeight - (nodeB.offsetTop + nodeB.offsetHeight) - 12)
-      const nudge = { dx: -36, dy: 18 }
-      const dimaNode = () => (nodeD && nodeD.offsetParent !== null ? nodeD : nodeEls.get('c'))
-
-      const glow = { v: 0 }
-      const setGlow = () => nodeB.style.setProperty('--collab-glow', String(glow.v))
-
       const tl = gsap.timeline({
         repeat: -1,
         repeatDelay: 1.5,
         defaults: { ease: 'power2.inOut' },
-        onUpdate: layoutWires,
         scrollTrigger: {
           trigger: board,
           start: 'top 85%',
           end: 'bottom 15%',
           toggleActions: 'play pause resume pause',
           invalidateOnRefresh: true,
-          onRefresh: layoutWires,
         },
       })
-      sceneSt = tl.scrollTrigger ?? null
 
       const breath = [nodeEls.get('a'), nodeEls.get('b'), nodeEls.get('c'), nodeEls.get('d')]
       breath.forEach((el, index) => {
@@ -239,14 +154,6 @@ function initScene(board: HTMLElement | null): { cleanup: () => void; register: 
       const anyX = () => nodeB.offsetLeft + nodeB.offsetWidth * 0.45 - anya.offsetLeft
       const anyY = () => nodeB.offsetTop + nodeB.offsetHeight * 0.4 - anya.offsetTop
       tl.to(anya, { x: anyX, y: anyY, duration: 1.3 }, 1.5)
-
-      tl.to(glow, { v: 1, duration: 0.4, onUpdate: setGlow }, 2.8)
-      tl.to(nodeB, { x: dragBx, y: dragBy, duration: 2.4, ease: 'back.out(1.7)' }, 2.8)
-      tl.to(
-        anya,
-        { x: () => anyX() + dragBx(), y: () => anyY() + dragBy(), duration: 2.4, ease: 'back.out(1.7)' },
-        2.8,
-      )
 
       const nodeC = nodeEls.get('c')
       if (!nodeC) return
@@ -271,29 +178,12 @@ function initScene(board: HTMLElement | null): { cleanup: () => void; register: 
       tl.to(
         dima,
         {
-          x: () => dimaNode()!.offsetLeft + dimaNode()!.offsetWidth * 0.2 - dima.offsetLeft,
-          y: () => dimaNode()!.offsetTop - dima.offsetTop,
+          x: () => (nodeD ?? nodeEls.get('c'))!.offsetLeft + (nodeD ?? nodeEls.get('c'))!.offsetWidth * 0.2 - dima.offsetLeft,
+          y: () => (nodeD ?? nodeEls.get('c'))!.offsetTop + (nodeD ?? nodeEls.get('c'))!.offsetHeight * 0.5 - dima.offsetTop,
           duration: 0.8,
         },
         8.4,
       )
-
-      const nudgeEl = dimaNode()
-      const nudgeDy = () =>
-        !nudgeEl
-          ? nudge.dy
-          : Math.min(
-              nudge.dy,
-              board.clientHeight - (nudgeEl.offsetTop + nudgeEl.offsetHeight) - 12,
-            )
-      tl.to(
-        dima,
-        { x: () => dimaNode()!.offsetLeft + dimaNode()!.offsetWidth * 0.2 + nudge.dx - dima.offsetLeft, y: () => dimaNode()!.offsetTop + nudgeDy() - dima.offsetTop, duration: 1.8 },
-        9.2,
-      )
-      if (nudgeEl) {
-        tl.to(nudgeEl, { x: nudge.dx, y: nudgeDy, duration: 1.8 }, 9.2)
-      }
 
       const center = { x: () => board.clientWidth / 2, y: () => board.clientHeight / 2 }
       ;[anya, maks, dima].forEach((cursor, index) => {
@@ -305,9 +195,6 @@ function initScene(board: HTMLElement | null): { cleanup: () => void; register: 
         tl.to(cursor, { y: '+=4', duration: 0.2, ease: 'sine.inOut', yoyo: true, repeat: 1 }, 11.75)
       })
 
-      tl.to(nodeB, { x: 0, y: 0, duration: 1.4 }, 12.3)
-      if (nudgeEl && nudgeEl !== nodeB) tl.to(nudgeEl, { x: 0, y: 0, duration: 1.2 }, 12.3)
-      tl.to(glow, { v: 0, duration: 0.9, onUpdate: setGlow }, 12.4)
       tl.to(badge, { opacity: 0, duration: 0.6 }, 12.4)
       ;[anya, maks, dima].forEach((cursor) => {
         tl.to(cursor, { x: 0, y: 0, scale: 1, duration: 1.4 }, 12.3)
@@ -315,14 +202,11 @@ function initScene(board: HTMLElement | null): { cleanup: () => void; register: 
       tl.to([maks, dima], { opacity: 0, duration: 0.8 }, 12.9)
 
       return () => {
-        sceneSt = null
       }
     },
     )
 
     revertAnim = () => {
-      window.removeEventListener('resize', onResizeRefresh)
-      sceneSt = null
       matchMedia.revert()
     }
   }
@@ -354,24 +238,6 @@ function initScene(board: HTMLElement | null): { cleanup: () => void; register: 
   }
 }
 
-.collab-board__svg {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  inline-size: 100%;
-  block-size: 100%;
-  overflow: visible;
-  pointer-events: none;
-}
-
-.collab-board__wire {
-  fill: none;
-  stroke: var(--color-border);
-  stroke-width: 1.35;
-  stroke-dasharray: 4 7;
-  stroke-linecap: round;
-}
-
 .collab-board__node {
   position: absolute;
   z-index: 1;
@@ -380,21 +246,6 @@ function initScene(board: HTMLElement | null): { cleanup: () => void; register: 
   gap: var(--space-2);
   inline-size: clamp(140px, 18vw, 220px);
   will-change: transform;
-
-  &::after {
-    content: '';
-    position: absolute;
-    inset: calc(-1 * var(--space-4));
-    z-index: -1;
-    border-radius: var(--radius-lg);
-    background: radial-gradient(
-      ellipse 70% 70% at 50% 50%,
-      color-mix(in srgb, var(--color-accent) 22%, transparent),
-      transparent 75%
-    );
-    opacity: var(--collab-glow, 0);
-    pointer-events: none;
-  }
 
   &--a {
     left: 6%;

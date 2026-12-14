@@ -1495,7 +1495,7 @@ onMounted(() => {
         start: 'top top',
         end: '+=180%',
         pin: true,
-        scrub: 0.7,
+        scrub: 0.5,
         anticipatePin: 1,
         invalidateOnRefresh: true,
         onRefresh: () => onSceneRefresh(),
@@ -1503,38 +1503,38 @@ onMounted(() => {
     })
     tl.from(
       '[data-showcase-card="activity"]',
-      { opacity: 0, x: -120, y: -260, rotation: -10, scale: 0.86, duration: 0.13, ease: 'power3.out' },
-      0.03,
+      { opacity: 0, y: 26, scale: 0.97, duration: 0.12, ease: 'power2.out' },
+      0.05,
     )
       .from(
         '[data-showcase-card="session"]',
-        { opacity: 0, x: -360, y: -120, rotation: 14, scale: 0.86, duration: 0.13, ease: 'power3.out' },
-        0.16,
+        { opacity: 0, y: 26, scale: 0.97, duration: 0.12, ease: 'power2.out' },
+        0.2,
       )
       .from(
         '[data-showcase-card="heat"]',
-        { opacity: 0, x: 400, y: -160, rotation: -12, scale: 0.86, duration: 0.13, ease: 'power3.out' },
-        0.29,
+        { opacity: 0, y: 26, scale: 0.97, duration: 0.12, ease: 'power2.out' },
+        0.35,
       )
       .from(
         '[data-showcase-card="habits"]',
-        { opacity: 0, x: -340, y: 300, rotation: 10, scale: 0.86, duration: 0.13, ease: 'power3.out' },
-        0.42,
+        { opacity: 0, y: 26, scale: 0.97, duration: 0.12, ease: 'power2.out' },
+        0.5,
       )
       .from(
         '[data-showcase-card="modes"]',
-        { opacity: 0, x: -220, y: 340, rotation: -14, scale: 0.86, duration: 0.13, ease: 'power3.out' },
-        0.55,
+        { opacity: 0, y: 26, scale: 0.97, duration: 0.12, ease: 'power2.out' },
+        0.65,
       )
       .from(
         '[data-showcase-card="hours"]',
-        { opacity: 0, x: 360, y: 260, rotation: 12, scale: 0.86, duration: 0.13, ease: 'power3.out' },
-        0.67,
+        { opacity: 0, y: 26, scale: 0.97, duration: 0.12, ease: 'power2.out' },
+        0.8,
       )
       .from(
         '[data-showcase-card="tags"]',
-        { opacity: 0, x: 300, y: 340, rotation: -8, scale: 0.86, duration: 0.13, ease: 'power3.out' },
-        0.79,
+        { opacity: 0, y: 26, scale: 0.97, duration: 0.12, ease: 'power2.out' },
+        0.92,
       )
 
     showcaseTableCalls.forEach((call) => {
@@ -5715,6 +5715,8 @@ html.light-theme .drow--windows .drow__icon {
   inset: 1.5758% auto auto 3.9456%;
   inline-size: 92.1088%;
   block-size: 96.8483%;
+  /* Радиус выреза экрана в рамке — иначе квадратные углы скрина торчат. */
+  border-radius: 8% / 3.6%;
 }
 
 .device-mockup__shot {

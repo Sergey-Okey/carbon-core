@@ -52,6 +52,17 @@
         </footer>
       </div>
     </div>
+
+    <StageProposals
+      v-if="stageProposals"
+      :stage-name="stageProposals.stageName"
+      :items="stageProposals.items"
+      :loading="stageProposals.loading"
+      :busy="proposalBusy"
+      @accept="acceptStageProposal"
+      @dismiss="dismissStageProposals"
+    />
+
     <VueFlow data-no-drag-scroll :key="flowRenderKey" v-model:nodes="nodes" v-model:edges="edges"
       :node-types="nodeTypes" :edge-types="edgeTypes" :default-edge-options="defaultEdgeOptions"
       :default-viewport="{ zoom: 1, x: 0, y: 0 }"
@@ -159,6 +170,8 @@ import {
 import type { Branch, BranchNodeData, Milestone } from '~/types/branch.types'
 import { parsePortHandle, portHandleId } from '~/utils/boardPorts'
 import { exportBoardImage } from '~/utils/exportBoardImage'
+import { stageHint } from '~/utils/boardStaleness'
+import { planStageLook } from '~/utils/planLook'
 import { useMobileLayout } from '~/composables/useMobileLayout'
 import BranchNode from './BranchNode.vue'
 import MilestoneNode from './MilestoneNode.vue'
@@ -357,6 +370,135 @@ function dismissFirstSteps() {
   hideFirstSteps.value = true
   if (import.meta.client) localStorage.setItem(FIRST_STEPS_KEY, '1')
 }
+
+// Связки от Тими: активный этап без задач или без движения получает
+// готовые связки «этап + задачи» — принимаются кликом прямо на доске.
+const stageProposals = ref<{
+  stageId: string
+  stageName: string
+  loading: boolean
+  items: Array<{ title: string; tasks: string[] }>
+} | null>(null)
+const proposalBusy = ref(false)
+const proposedForStages = new Set<string>()
+
+function activeStageOfBoard(): Milestone | null {
+  const activeBoard = branchesStore.boards.find(
+    (board) => board.id === branchesStore.activeBoardId,
+  )
+  if (!activeBoard || activeBoard.role === 'viewer' || activeBoard.role === 'copy') return null
+  return (
+    activeBoard.branches
+      .flatMap((branch) => branch.milestones)
+      .find((milestone) => milestone.status === 'active') ?? null
+  )
+}
+
+function dismissStageProposals() {
+  stageProposals.value = null
+}
+
+async function proposeStageBundles() {
+  const stage = activeStageOfBoard()
+  if (!stage) {
+    stageProposals.value = null
+    return
+  }
+  const hintKind = stageHint(stage, tasksStore.tasks, tasksStore.completionLog)
+  if (!hintKind || uiStore.activeNav !== 'board') return
+  if (stageProposals.value?.stageId === stage.id) return
+  if (proposedForStages.has(stage.id)) return
+  proposedForStages.add(stage.id)
+  stageProposals.value = { stageId: stage.id, stageName: stage.name, loading: true, items: [] }
+  try {
+    const response = await $fetch<{
+      reply?: { widget?: { items?: Array<{ label?: unknown; hint?: unknown }> } | null }
+    }>('/api/ai/act', {
+      method: 'POST',
+      body: {
+        text:
+          hintKind === 'no-tasks'
+            ? `Этап «${stage.name}» без задач. Предложи 3 следующих этапа, чтобы его наполнить. Ничего не создавай: actions — пустой массив. Варианты покажи в widget kind list: label — название этапа, hint — 1–2 задачи через точку с запятой.`
+            : `Этап «${stage.name}» давно без движения. Предложи 3 варианта, куда двигаться дальше маленькими шагами. Ничего не создавай: actions — пустой массив. Варианты покажи в widget kind list: label — шаг или название этапа, hint — пояснение.`,
+        snapshot: buildTimiSnapshot(),
+        history: [],
+        localMemory: [],
+      },
+    })
+    const items = (response.reply?.widget?.items ?? [])
+      .map((item) => ({
+        title: typeof item.label === 'string' ? item.label.trim().slice(0, 120) : '',
+        tasks:
+          typeof item.hint === 'string'
+            ? item.hint
+                .split(';')
+                .map((value) => value.trim())
+                .filter(Boolean)
+                .slice(0, 3)
+            : [],
+      }))
+      .filter((item) => item.title)
+      .slice(0, 3)
+    stageProposals.value = { stageId: stage.id, stageName: stage.name, loading: false, items }
+  } catch {
+    // Без ключа модели или при ошибке предложения просто не показываются.
+    stageProposals.value = null
+  }
+}
+
+watch(
+  () => {
+    const stage = activeStageOfBoard()
+    if (!stage) return ''
+    return `${stage.id}:${stageHint(stage, tasksStore.tasks, tasksStore.completionLog) ?? ''}`
+  },
+  (key) => {
+    if (key.endsWith(':no-tasks') || key.endsWith(':stale')) void proposeStageBundles()
+    else stageProposals.value = null
+  },
+  { immediate: true },
+)
+
+watch(
+  () => uiStore.activeNav,
+  (nav) => {
+    if (nav === 'board') void proposeStageBundles()
+  },
+)
+
+async function acceptStageProposal(
+  payload: { index: number; item: { title: string; tasks: string[] } },
+) {
+  const stage = activeStageOfBoard()
+  if (!stage || proposalBusy.value) return
+  proposalBusy.value = true
+  try {
+    const branchId = branchesStore.branches.find((branch) =>
+      branch.milestones.some((milestone) => milestone.id === stage.id),
+    )?.id
+    const created = branchesStore.addMilestoneWithoutEdge(branchId ?? null, payload.item.title)
+    if (!created) return
+    branchesStore.connectNodes(stage.id, created.id)
+    const look = planStageLook(payload.item.title, branchesStore.branches.length)
+    const updates: Partial<Milestone> = { icon: look.icon, markerColor: look.markerColor }
+    const taskIds: string[] = []
+    for (const title of payload.item.tasks.slice(0, 3)) {
+      const task = tasksStore.addTask({ title, type: 'TASK_WEEK' as TaskType, tagIds: [] })
+      if (task) taskIds.push(task.id)
+    }
+    if (taskIds.length) updates.taskIds = taskIds
+    if (Object.keys(updates).length) branchesStore.updateMilestone(created.id, updates)
+    const current = stageProposals.value
+    if (current) {
+      const items = current.items.filter((_, index) => index !== payload.index)
+      stageProposals.value = items.length ? { ...current, items } : null
+    }
+    success(`Этап «${payload.item.title}» на доске — задачи привязаны`)
+  } finally {
+    proposalBusy.value = false
+  }
+}
+
 const selectedNodeId = ref<string | null>(null)
 const selectedEdgeId = ref<string | null>(null)
 const selectedEdge = shallowRef<Edge | null>(null)
