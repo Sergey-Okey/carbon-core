@@ -49,6 +49,9 @@ const NOINDEX_PAGES = {
     title: 'Профиль',
     description: 'Профиль и прогресс пользователя COF Board.',
   },
+}
+
+const AUTH_NOINDEX_PAGES = {
   'pages/auth.vue': {
     path: '/auth',
     title: 'Вход',
@@ -322,7 +325,7 @@ test('public internal links do not use rel=nofollow', async () => {
   }
 })
 
-test('app, auth, and profile pages stay noindex with title and description', async () => {
+test('app and profile pages stay noindex with title and description', async () => {
   for (const [file, meta] of Object.entries(NOINDEX_PAGES)) {
     const source = await read(file)
     assert.match(source, /useSeoMeta\(\{/, `${file} missing useSeoMeta`)
@@ -334,6 +337,29 @@ test('app, auth, and profile pages stay noindex with title and description', asy
     assert.match(source, new RegExp(escapeRegExp(meta.description)), `${file} description`)
     assert.match(source, /robots:\s*'noindex, nofollow'/, `${file} robots`)
   }
+})
+
+test('auth routes keep noindex and share metadata for the active sign-in mode', async () => {
+  for (const [file, meta] of Object.entries(AUTH_NOINDEX_PAGES)) {
+    const source = await read(file)
+    assert.match(source, /<AuthPanel mode="auto"\s*\/>/, `${meta.path} shares auth mode`)
+    const head = source.match(/useSeoMeta\(\{([\s\S]*?)\}\)/)?.[1] ?? ''
+    assert.match(head, /robots:\s*'noindex, nofollow'/, `${meta.path} robots`)
+    assert.doesNotMatch(head, /(?:title|description)\s*:/, `${meta.path} must not override active-mode metadata`)
+  }
+
+  const auth = await read('components/auth/AuthPanel.vue')
+  const head = auth.match(/useSeoMeta\(\{([\s\S]*?)\}\)/)?.[1] ?? ''
+  const login = AUTH_NOINDEX_PAGES['pages/auth.vue']
+  const register = AUTH_NOINDEX_PAGES['pages/register.vue']
+  for (const field of ['title', 'description']) {
+    assert.match(head, new RegExp(
+      `${field}:\\s*\\(\\)\\s*=>\\s*isRegister\\.value\\s*\\?\\s*'${escapeRegExp(register[field])}'\\s*:\\s*'${escapeRegExp(login[field])}'`
+    ), `auth ${field} follows the effective mode`)
+  }
+  assert.match(auth, /isRegister = computed\(\(\) => effectiveMode\.value === 'register'\)/)
+  assert.match(auth, /return getQueryMode\(\) \?\?/)
+  assert.match(auth, /const value = route\.query\.mode\s+return value === 'register' \|\| value === 'login' \? value : null/)
 })
 
 test('onboarding ships Open Graph tags and SoftwareApplication JSON-LD', async () => {

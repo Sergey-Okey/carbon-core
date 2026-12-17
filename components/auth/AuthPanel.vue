@@ -1,7 +1,7 @@
 <template>
   <div class="auth-page">
-    <div class="auth-card">
-      <div v-if="!isMobile" class="auth-card__brand-slot">
+    <div class="auth-card" :class="{ 'auth-card--long-form': emailOpen && !pendingVerification.active && !resetToken && !resetMode }">
+      <div class="auth-card__brand-slot">
         <AuthBrandStage class="auth-card__brand" :slogan="brandSlogan" />
       </div>
 
@@ -15,6 +15,10 @@
           </header>
 
           <div class="auth-card__content">
+            <p v-if="emailAvailable === false" class="auth-description" role="status">
+              {{ localPreview ? 'В локальной сборке не подключена база аккаунтов.' : 'Вход по почте сейчас недоступен.' }}
+              <a v-if="localPreview" class="auth-live-link" href="https://cof-board.com/auth?mode=login">Открыть вход на cof-board.com</a>
+            </p>
             <p v-if="resetToken || resetMode" class="auth-description">{{ formDescription }}</p>
 
             <form v-if="pendingVerification.active" class="auth-form" @submit.prevent="confirmEmailVerification">
@@ -22,7 +26,7 @@
                 <div class="verification-card">
                   <span>Код отправлен на</span>
                   <strong>{{ pendingVerification.email }}</strong>
-                  <p>Введите 6 цифр из письма. Код действует 15 минут.</p>
+                  <p>Введите шестизначный код. Он действует 15 минут.</p>
                 </div>
                 <AppFormField label="Код подтверждения" for-id="auth-verification-code" hide-label
                   :error="fieldErrors.code || undefined">
@@ -31,16 +35,16 @@
                     :invalid="Boolean(fieldErrors.code)" @update:model-value="onCodeInput" />
                 </AppFormField>
               </div>
-              <div v-if="resetMessage || error || captchaEnabled" class="auth-form__messages">
+              <div v-if="resetMessage || error || captchaRequested" class="auth-form__messages">
                 <p v-if="resetMessage" class="success-text" role="status">{{ resetMessage }}</p>
                 <p v-if="error" class="error-text" role="alert">{{ error }}</p>
-                <AuthTurnstile ref="turnstile" v-model="turnstileToken" />
+                <AuthTurnstile v-if="captchaRequested" v-model="turnstileToken" />
               </div>
               <AppButton type="submit" variant="primary" class="submit-btn" :loading="authStore.isLoading"
                 :disabled="authStore.isLoading">
                 {{ authStore.isLoading ? 'Проверяем…' : 'Подтвердить почту' }}
               </AppButton>
-              <AppButton type="button" variant="link" class="inline-action" @click="resendEmailVerification">
+              <AppButton type="button" variant="link" class="inline-action" :disabled="isResendingVerification" @click="resendEmailVerification">
                 Отправить код ещё раз
               </AppButton>
             </form>
@@ -101,10 +105,10 @@
                     @update:model-value="onResetEmailInput" />
                 </AppFormField>
               </div>
-              <div v-if="resetMessage || error || captchaEnabled" class="auth-form__messages">
+              <div v-if="resetMessage || error || captchaRequested" class="auth-form__messages">
                 <p v-if="resetMessage" class="success-text" role="status">{{ resetMessage }}</p>
                 <p v-if="error" class="error-text" role="alert">{{ error }}</p>
-                <AuthTurnstile ref="turnstile" v-model="turnstileToken" />
+                <AuthTurnstile v-if="captchaRequested" v-model="turnstileToken" />
               </div>
               <AppButton type="submit" variant="primary" class="submit-btn" :loading="isRequestingReset"
                 :disabled="isRequestingReset">
@@ -244,15 +248,11 @@
               </div>
 
               <template v-if="emailOpen">
-                <div v-if="error || captchaEnabled || showRegisterHint" class="auth-form__messages">
+                <div v-if="error || captchaRequested" class="auth-form__messages">
                   <p v-if="error" class="error-text" role="alert">{{ error }}</p>
-                  <p v-if="showRegisterHint && !isRegister" class="switch-mode switch-mode--inline">
-                    Нет аккаунта?
-                    <button type="button" class="switch-mode__link" @click="switchToRegister">Зарегистрируйтесь</button>
-                  </p>
-                  <AuthTurnstile ref="turnstile" v-model="turnstileToken" />
+                  <AuthTurnstile v-if="captchaRequested" v-model="turnstileToken" />
                 </div>
-                <div class="auth-form__cta auth-form__cta--primary">
+                <div class="auth-form__cta" :class="{ 'auth-form__cta--login': !isRegister }">
                   <AppButton type="submit" variant="primary" class="submit-btn" :loading="authStore.isLoading"
                     :disabled="authStore.isLoading">
                     {{
@@ -263,9 +263,9 @@
                           : 'Войти'
                     }}
                   </AppButton>
-                  <AppButton v-if="!isRegister" type="button" variant="link" class="inline-action forgot"
-                    @click="openResetMode">
-                    Забыли пароль?
+                  <AppButton v-if="!isRegister" type="button" variant="ghost" icon-only class="forgot"
+                    aria-label="Забыли пароль?" title="Забыли пароль?" @click="openResetMode">
+                    <KeyRound :size="20" aria-hidden="true" />
                   </AppButton>
                 </div>
               </template>
@@ -277,9 +277,14 @@
                 </p>
               </template>
 
-              <p v-if="!emailOpen || !showRegisterHint || isRegister" class="switch-mode">
+              <p class="switch-mode">
                 {{ isRegister ? 'Уже есть аккаунт?' : 'Нет аккаунта?' }}
+                <button v-if="emailOpen && showRegisterHint && !isRegister" type="button"
+                  class="switch-mode__link" @click="switchToRegister">
+                  Зарегистрироваться
+                </button>
                 <NuxtLink
+                  v-else
                   class="switch-mode__link"
                   :to="isRegister
                     ? { path: '/auth', query: { mode: 'login' } }
@@ -293,12 +298,9 @@
 
           <footer class="auth-footer">
             <div class="legal-links">
-              <template v-if="!isRegister || pendingVerification.active || resetMode || resetToken">
-                <NuxtLink to="/terms">Условия использования</NuxtLink>
-                <NuxtLink to="/privacy">Конфиденциальность</NuxtLink>
-              </template>
-              <NuxtLink to="/roadmap">План развития</NuxtLink>
               <NuxtLink to="/support">Поддержка</NuxtLink>
+              <NuxtLink to="/terms">Условия</NuxtLink>
+              <NuxtLink to="/privacy">Конфиденциальность</NuxtLink>
             </div>
           </footer>
         </section>
@@ -314,6 +316,7 @@ import { beginLoginHint, finishLoginHint, lastLoginMethod, rememberLoginMethod, 
 import Mail from 'lucide-vue-next/dist/esm/icons/mail.js'
 import Eye from 'lucide-vue-next/dist/esm/icons/eye.js'
 import EyeOff from 'lucide-vue-next/dist/esm/icons/eye-off.js'
+import KeyRound from 'lucide-vue-next/dist/esm/icons/key-round.js'
 import {
   getBackendFetchOptions,
   getBackendUrl,
@@ -326,7 +329,6 @@ const accessStore = useAccessStore()
 const authStore = useAuthStore()
 const router = useRouter()
 const route = useRoute()
-const isMobile = useMediaQuery('(max-width: 900px)')
 const knownAccount = ref(false)
 const effectiveMode = computed(() => {
   if (props.mode !== 'auto') return props.mode
@@ -334,6 +336,10 @@ const effectiveMode = computed(() => {
 })
 
 const isRegister = computed(() => effectiveMode.value === 'register')
+useSeoMeta({
+  title: () => isRegister.value ? 'Регистрация' : 'Вход',
+  description: () => isRegister.value ? 'Создание профиля COF Board.' : 'Вход в личное пространство COF Board.',
+})
 const backendFetch = $fetch as unknown as <T = unknown>(
   url: string,
   options?: Record<string, unknown>
@@ -430,48 +436,76 @@ const resetToken = computed(() => {
 })
 
 const formTitle = computed(() => {
-  if (pendingVerification.active) return 'Подтвердите почту'
-  if (resetToken.value) return 'Создайте новый пароль'
-  if (resetMode.value) return 'Восстановите доступ'
+  if (pendingVerification.active) return 'Проверьте почту'
+  if (resetToken.value) return 'Новый пароль'
+  if (resetMode.value) return 'Сброс пароля'
   if (emailOpen.value) return isRegister.value ? 'Регистрация по почте' : 'Вход по почте'
-  return isRegister.value ? 'Создайте аккаунт' : 'С возвращением'
+  return isRegister.value ? 'Регистрация' : 'Вход'
 })
 
-const formDescription = computed(() => {
-  if (pendingVerification.active) {
-    return 'Введите код из письма, чтобы подтвердить email.'
-  }
-  if (resetToken.value) return 'Задайте новый пароль для входа в аккаунт.'
-  if (resetMode.value) {
-    return 'На почту придёт ссылка для смены пароля.'
-  }
-  return keepShortWords(
-    isRegister.value
-      ? 'Создайте профиль: укажите имя, email и пароль.'
-      : 'Введите email и пароль, чтобы войти.'
-  )
-})
+const formDescription = computed(() => resetToken.value ? 'Придумайте новый пароль.' : 'Пришлём ссылку для смены пароля.')
 
 const oauthGroupLabel = computed(() =>
   isRegister.value ? 'Регистрация через сервис' : 'Вход через сервис'
 )
 
-const captchaEnabled = Boolean(useRuntimeConfig().public.turnstileSiteKey)
-const turnstileToken = ref('')
-const turnstile = ref<{ reset: () => void } | null>(null)
+const localPreview = import.meta.dev
+const emailAvailable = ref<boolean | null>(null)
+let emailStatus: Promise<boolean | null> | undefined
 
-
-function refreshCaptcha() {
-  if (!captchaEnabled) return
-  turnstileToken.value = ''
-  turnstile.value?.reset()
+function checkEmailAvailability() {
+  emailStatus ??= backendFetch<{ emailAvailable?: boolean }>(
+    getBackendUrl('/api/auth/providers'),
+    { ...getBackendFetchOptions(), retry: 0, timeout: 5000 }
+  ).then((providers) => {
+    emailAvailable.value = typeof providers.emailAvailable === 'boolean' ? providers.emailAvailable : null
+    return emailAvailable.value
+  }).catch(() => null).finally(() => { emailStatus = undefined })
+  return emailStatus
 }
 
-function missingCaptcha() {
-  if (!captchaEnabled || turnstileToken.value) return false
-  error.value = 'Подтвердите, что вы не робот'
+async function emailServiceUnavailable() {
+  if ((emailAvailable.value ?? await checkEmailAvailability()) !== false) return false
+  refreshCaptcha()
   return true
 }
+
+const captchaEnabled = Boolean(useRuntimeConfig().public.turnstileSiteKey)
+const turnstileToken = ref('')
+const captchaRequested = ref(false)
+const isResendingVerification = ref(false)
+let resumeAfterCaptcha: (() => Promise<void>) | null = null
+
+function refreshCaptcha() {
+  resumeAfterCaptcha = null
+  captchaRequested.value = false
+  turnstileToken.value = ''
+}
+
+function missingCaptcha(action: () => Promise<void>) {
+  if (!captchaEnabled || turnstileToken.value) return false
+  resumeAfterCaptcha = action
+  captchaRequested.value = true
+  return true
+}
+
+watch(turnstileToken, (token) => {
+  if (!token || !captchaRequested.value || !resumeAfterCaptcha) return
+  const resume = resumeAfterCaptcha
+  resumeAfterCaptcha = null
+  void resume()
+})
+
+// An old click must not send a changed form or reopen an abandoned step.
+watch(
+  () => [
+    emailOpen.value, resetMode.value, resetToken.value, pendingVerification.active,
+    pendingVerification.email, resetEmail.value, form.email, form.name, form.password,
+    form.passwordConfirm, form.acceptedTerms,
+  ],
+  refreshCaptcha,
+  { flush: 'sync' }
+)
 
 function clearFieldErrors() {
   fieldErrors.name = ''
@@ -615,6 +649,7 @@ onBeforeUnmount(() => {
 
 onMounted(() => {
   window.addEventListener('pageshow', onPageShow)
+  void checkEmailAvailability()
   lastMethod.value = lastLoginMethod()
   knownAccount.value = Boolean(authStore.hasRegisteredUsers || lastMethod.value)
   try {
@@ -770,6 +805,7 @@ async function confirmEmailVerification() {
 }
 
 async function resendEmailVerification() {
+  if (isResendingVerification.value) return
   error.value = ''
   resetMessage.value = ''
   const email = pendingVerification.email || form.email.trim().toLowerCase()
@@ -777,8 +813,10 @@ async function resendEmailVerification() {
     error.value = 'Укажите email профиля'
     return
   }
-  if (missingCaptcha()) return
+  if (await emailServiceUnavailable() || isResendingVerification.value) return
+  if (missingCaptcha(resendEmailVerification)) return
 
+  isResendingVerification.value = true
   try {
     const response = await backendFetch<{ ok: boolean; sent: boolean }>(
       getBackendUrl('/api/auth/email-verification/resend'),
@@ -797,6 +835,7 @@ async function resendEmailVerification() {
       'Не удалось отправить новый код. Попробуйте ещё раз чуть позже.'
   } finally {
     pendingVerification.code = ''
+    isResendingVerification.value = false
     refreshCaptcha()
   }
 }
@@ -807,7 +846,8 @@ async function requestPasswordReset() {
   resetMessage.value = ''
   fieldErrors.resetEmail = validateEmail(resetEmail.value)
   if (fieldErrors.resetEmail) return
-  if (missingCaptcha()) return
+  if (await emailServiceUnavailable() || isRequestingReset.value) return
+  if (missingCaptcha(requestPasswordReset)) return
 
   const email = resetEmail.value.trim().toLowerCase()
 
@@ -871,6 +911,7 @@ async function confirmPasswordReset() {
 }
 
 async function submit() {
+  if (authStore.isLoading) return
   error.value = ''
   form.email = form.email.trim()
   form.name = form.name.trim()
@@ -879,7 +920,8 @@ async function submit() {
     error.value = 'Проверьте поля формы'
     return
   }
-  if (missingCaptcha()) return
+  if (await emailServiceUnavailable() || authStore.isLoading) return
+  if (missingCaptcha(submit)) return
 
   const wasRegister = isRegister.value
   const result: {
@@ -903,8 +945,8 @@ async function submit() {
         'cloud',
         turnstileToken.value
       )
+  refreshCaptcha()
   if (!result.success) {
-    refreshCaptcha()
     error.value = result.error || 'Проверьте данные и попробуйте снова.'
     showRegisterHint.value = !wasRegister
     if (!wasRegister && error.value.includes('Подтвердите email')) {
@@ -940,7 +982,7 @@ async function submit() {
 
 .auth-card {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 550px);
+  grid-template-columns: minmax(0, 65fr) minmax(0, 35fr);
   grid-template-rows: minmax(0, 1fr);
   block-size: 100%;
 }
@@ -970,7 +1012,7 @@ async function submit() {
   container-type: inline-size;
   display: flex;
   flex-direction: column;
-  inline-size: min(100%, 30rem + 2 * var(--inset));
+  inline-size: min(100%, 25rem + 2 * var(--inset));
   block-size: 100%;
   margin-inline: auto;
   padding-inline: var(--inset);
@@ -979,28 +1021,19 @@ async function submit() {
   overflow-y: auto;
   overscroll-behavior: contain;
 
-  // Free space collapses before any controls do.
+  // Split spare height around the form, but keep support below both spacers.
   &::before,
   &::after {
     content: '';
     pointer-events: none;
   }
 
-  &::before {
-    flex: 3 0 0;
-    margin-inline: calc(-1 * var(--inset));
-    background: radial-gradient(
-      ellipse 50% 50% at center,
-      color-mix(in srgb, var(--color-agent-gradient-edge) 17%, transparent),
-      color-mix(in srgb, var(--color-agent-gradient-core) 12%, transparent) 40%,
-      transparent
-    );
-    mask-image: linear-gradient(to top, transparent, var(--color-bg) var(--space-16));
+  &::before,
+  &::after {
+    flex: 1 0 0;
   }
 
-  &::after {
-    flex: 2 0 0;
-  }
+  &::after { order: 1; }
 }
 
 .auth-card__intro,
@@ -1042,6 +1075,18 @@ async function submit() {
   gap: var(--step-gap);
 }
 
+.auth-form__cta--login {
+  grid-template-columns: minmax(0, 1fr) var(--touch-target);
+  align-items: center;
+  column-gap: var(--space-3);
+
+  .forgot {
+    inline-size: var(--touch-target);
+    block-size: var(--touch-target);
+    min-block-size: var(--touch-target);
+  }
+}
+
 .auth-method,
 .consent-block,
 .verification-card {
@@ -1055,6 +1100,8 @@ async function submit() {
   @include body-text;
   color: var(--color-text-secondary);
 }
+
+.auth-live-link { @include inline-link; }
 
 .verification-card strong {
   overflow-wrap: anywhere;
@@ -1174,16 +1221,25 @@ async function submit() {
   color: var(--color-text-secondary);
   text-align: center;
 
-  a,
-  button {
+  .switch-mode__link {
+    display: inline;
+    padding: 0;
+    border: 0;
+    font: inherit;
     @include inline-link;
-    display: inline-flex;
-    align-items: center;
-    min-block-size: var(--touch-target);
+    font-weight: var(--weight-semibold);
+    cursor: pointer;
+
+    @media (pointer: coarse) {
+      display: inline-flex;
+      align-items: center;
+      min-block-size: var(--touch-target);
+    }
   }
 }
 
 .auth-footer {
+  order: 2;
   margin-block-start: var(--links-gap);
   text-align: center;
 }
@@ -1196,11 +1252,10 @@ async function submit() {
   column-gap: var(--space-4);
 
   a {
-    @include inline-link;
     display: inline-flex;
     align-items: center;
     min-block-size: var(--space-7);
-    color: var(--color-text-secondary);
+    @include inline-link(var(--color-text-secondary), var(--color-text-primary));
   }
 }
 
@@ -1208,16 +1263,120 @@ async function submit() {
   .legal-links a { min-block-size: var(--touch-target); }
 }
 
+@media (900px < width < 1200px) {
+  .auth-card {
+    grid-template-columns: minmax(0, 60fr) minmax(0, 40fr);
+  }
+}
+
 @media (max-width: 900px) {
-  .auth-card { grid-template-columns: minmax(0, 1fr); }
-  .auth-card__brand-slot { display: none; }
+  .auth-card {
+    --auth-sheet-radius: var(--radius-xl);
+    --auth-art-min: min(52dvh, 26rem);
+
+    position: relative;
+    isolation: isolate;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(var(--auth-art-min), 1fr) max-content;
+    overflow-y: auto;
+  }
+
+  .auth-card--long-form {
+    --auth-art-min: clamp(6rem, 22dvh, 12rem);
+  }
+
+  .auth-card__brand-slot {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    padding: 0;
+  }
+
+  .auth-card__brand-slot > .auth-card__brand {
+    min-block-size: 0;
+    block-size: 100%;
+    border-radius: 0;
+  }
+
+  .auth-card__form-slot {
+    position: relative;
+    grid-row: 2;
+    border-start-start-radius: var(--auth-sheet-radius);
+    border-start-end-radius: var(--auth-sheet-radius);
+    background: var(--color-bg);
+  }
 
   .auth-card__form {
     --inset: var(--space-4);
+    --step-gap: var(--space-2);
+    --heading-gap: var(--space-2);
+    --links-gap: var(--space-1);
+
+    inline-size: min(100%, 22rem + 2 * var(--inset));
+    block-size: auto;
+    padding-block-start: var(--space-3);
+    padding-block-end: max(var(--space-2), env(safe-area-inset-bottom, 0px));
+    overflow: visible;
+  }
+
+  .auth-card__form::before,
+  .auth-card__form::after {
+    display: none;
   }
 
   .auth-card__intro {
-    padding-inline-end: var(--touch-target);
+    position: relative;
+    justify-content: center;
+    min-block-size: var(--touch-target);
+    padding-inline: var(--touch-target);
+    text-align: center;
+  }
+
+  .auth-card__intro .back-action {
+    position: absolute;
+    inset-inline-start: 0;
+    inset-block-start: 0;
+  }
+
+  .auth-card__intro h1 {
+    font-size: var(--text-xl);
+  }
+
+  .auth-description,
+  .verification-card {
+    text-align: center;
+  }
+
+  .verification-card {
+    display: block;
+
+    strong {
+      margin-inline-start: var(--space-1);
+    }
+
+    p {
+      margin-block-start: var(--space-1);
+    }
+  }
+
+  .legal-links {
+    column-gap: var(--space-3);
+  }
+
+  .auth-form .oauth-button,
+  .auth-form .submit-btn {
+    min-block-size: var(--touch-target);
+  }
+}
+
+@media (max-width: 900px) and (max-height: 600px) {
+  .auth-card {
+    --auth-art-min: clamp(7rem, 29dvh, 13rem);
+    --auth-sheet-radius: var(--radius-lg);
+  }
+
+  .auth-card--long-form {
+    --auth-art-min: clamp(4rem, 18dvh, 8rem);
   }
 }
 
@@ -1232,18 +1391,10 @@ async function submit() {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .auth-card__form::before {
-    animation: auth-glow var(--duration-emphasized) var(--ease-standard) both;
-  }
-
   .auth-form__fields,
   .oauth-actions {
     animation: auth-step var(--duration-normal) var(--ease-standard) both;
   }
-}
-
-@keyframes auth-glow {
-  from { opacity: 0; }
 }
 
 @keyframes auth-step {

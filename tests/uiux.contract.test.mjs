@@ -1207,3 +1207,75 @@ test('контраст ghost-кнопки и глифа типа тоста де
     }
   }
 })
+
+test('auth board preview shows Timi, edges and tasks with controllable desktop motion', async () => {
+  const stage = await read('components/auth/AuthBrandStage.vue')
+  const colors = await read('assets/styles/tokens/_colors.scss')
+  assert.match(colors, /:root\s*\{[^}]*--auth-brand-surface: var\(--color-on-glow\)/)
+  assert.match(colors, /\.light-theme\s*\{[^}]*--auth-brand-surface: var\(--color-text-primary\)/)
+  assert.match(stage, /background:\s*var\(--auth-brand-surface\)/)
+  assert.match(stage, /--scene-ink: var\(--color-text-inverse\)/)
+  assert.match(stage, /<TimiAvatar/)
+  assert.match(stage, /pathLength="1"/)
+  assert.match(stage, /v-for="\(task, index\) in stage\.tasks"/)
+  assert.match(stage, /@media \(width > 900px\) and \(prefers-reduced-motion: no-preference\)/)
+  assert.match(stage, /animation-play-state: paused/)
+  assert.match(stage, /class="brand-stage__motion"[^>]+:aria-label="motionLabel"/)
+  assert.match(stage, /@keyframes scene-tasks \{\s*0%, 44%, 95%, 100% \{ opacity: 0/)
+  assert.doesNotMatch(stage, /<(?:canvas|iframe)|(?:linear|radial)-gradient\(/)
+})
+
+test('the auth account switch stays an inline link without a hover tile', async () => {
+  const panel = await read('components/auth/AuthPanel.vue')
+  assert.match(panel, /grid-template-columns: minmax\(0, 65fr\) minmax\(0, 35fr\)/)
+  assert.match(panel, /@media \(900px < width < 1200px\)[\s\S]*?grid-template-columns: minmax\(0, 60fr\) minmax\(0, 40fr\)/)
+  const block = panel.match(/\n\.switch-mode \{([\s\S]*?)\n\}/)?.[1] ?? ''
+  assert.match(block, /\.switch-mode__link\s*\{\s*display: inline;/)
+  const styles = await read('assets/styles/mixins.scss')
+  const sharedLink = styles.match(/@mixin inline-link\([^\n]*\) \{([\s\S]*?)\n\}/)?.[1] ?? ''
+  assert.match(block, /@include inline-link;/)
+  assert.match(sharedLink, /background: transparent;/)
+  assert.doesNotMatch(sharedLink, /&:hover\s*\{[^}]*background/)
+  assert.match(sharedLink, /&:focus-visible\s*\{[^}]*outline:/)
+  assert.match(block, /@media \(pointer: coarse\)\s*\{[^}]*min-block-size: var\(--touch-target\)/)
+})
+
+test('the shared control refresh keeps labels, native form semantics and keyboard selection', async () => {
+  const button = await read('components/ui/primitives/AppButton.vue')
+  const checkbox = await read('components/ui/primitives/AppCheckbox.vue')
+  const select = await read('components/ui/forms/AppSelect.vue')
+  const input = await read('components/ui/primitives/AppInput.vue')
+
+  assert.match(button, /:aria-busy="loading \|\| undefined"/)
+  assert.match(button, /:href="isDisabled \? undefined : href"/)
+  assert.doesNotMatch(button, /is-loading-text/)
+  assert.match(checkbox, /type="checkbox"/)
+  assert.match(checkbox, /:indeterminate\.prop="indeterminate"/)
+  assert.match(select, /role="listbox"/)
+  assert.match(select, /@keydown\.down\.prevent="moveHighlight\(1\)"/)
+  for (const component of [input, select]) assert.match(component, /@include input-shell;/)
+})
+
+test('auth keeps recovery beside submit and support below the flexible footer spacer', async () => {
+  const panel = await read('components/auth/AuthPanel.vue')
+  assert.match(panel, /<div class="auth-form__cta"[^>]+auth-form__cta--login[\s\S]+?<AppButton type="submit"[\s\S]+?class="forgot"/)
+  assert.match(panel, /\.auth-form__cta--login\s*\{[^}]*grid-template-columns: minmax\(0, 1fr\) var\(--touch-target\)/)
+  assert.match(panel, /icon-only class="forgot"\s+aria-label="Забыли пароль\?" title="Забыли пароль\?" @click="openResetMode"/)
+  assert.match(panel, /<KeyRound :size="20" aria-hidden="true"\s*\/>/)
+  assert.match(panel, /&::after \{ order: 1; \}/)
+  assert.match(panel, /\.auth-footer \{\s*order: 2;/)
+  assert.match(panel, /\.legal-links \{[\s\S]+?a \{[^}]*@include inline-link\(/)
+  assert.match(panel, /\.oauth-consent \{[\s\S]+?:deep\(a\) \{\s*@include inline-link;/)
+})
+
+test('text inputs and selects show focus using the field border, not an outer shadow', async () => {
+  const styles = await read('assets/styles/mixins.scss')
+  const input = await read('components/ui/primitives/AppInput.vue')
+  const select = await read('components/ui/forms/AppSelect.vue')
+  assert.match(styles, /@mixin input-focus[\s\S]*?border-color: \$color;\s*outline: none;[\s\S]*?forced-colors: active/)
+  for (const component of [input, select]) {
+    assert.match(component, /@include input-focus;/)
+    assert.match(component, /@include input-focus\(var\(--focus-ring-color-error\)\);/)
+    assert.doesNotMatch(component, /@include focus-ring(\s*;|\()/)
+  }
+})

@@ -3,7 +3,14 @@
     'is-auto-layouting': isAutoLayoutAnimating,
     'is-connecting': isConnectingHandles,
   }" @pointermove="onBoardPointerMove">
-    <div v-if="showFirstSteps" class="board-first-steps">
+    <div v-if="cameraAvailable" class="board-motion-controls">
+      <span class="board-motion-controls__caption" role="status">{{ cameraCaption }}</span>
+      <AppButton type="button" size="sm" :variant="cameraRunning ? 'secondary' : 'primary'"
+        :disabled="cameraStarting" @click="toggleCamera">
+        {{ cameraRunning ? 'Остановить показ' : 'Запустить показ' }}
+      </AppButton>
+    </div>
+    <div v-if="showFirstSteps && !cameraAvailable" class="board-first-steps">
       <div class="board-first-steps__shell">
         <header class="board-first-steps__head">
           <div class="board-first-steps__copy">
@@ -72,10 +79,11 @@
       :node-types="nodeTypes" :edge-types="edgeTypes" :default-edge-options="defaultEdgeOptions"
       :default-viewport="{ zoom: 1, x: 0, y: 0 }"
       :snap-to-grid="false" :snap-grid="[1, 1]" :connection-mode="ConnectionMode.Loose"
-      :connection-line-type="ConnectionLineType.Bezier" :pan-on-drag="[0, 1, 2]" :selection-on-drag="false"
-      :select-nodes-on-drag="false" :multi-selection-key-code="['Control', 'Meta', 'Shift']" :zoom-on-scroll="true"
-      :connection-radius="72" :node-drag-threshold="4" :nodes-connectable="canEditSharedBoard" :fit-view-on-init="false"
-      :nodes-draggable="canEditSharedBoard" :edges-updatable="canEditSharedBoard" :nodes-focusable="false"
+      :connection-line-type="ConnectionLineType.Bezier" :pan-on-drag="cameraRunning ? false : [0, 1, 2]" :selection-on-drag="false"
+      :select-nodes-on-drag="false" :multi-selection-key-code="['Control', 'Meta', 'Shift']"
+      :zoom-on-scroll="!cameraRunning" :zoom-on-double-click="!cameraRunning" :zoom-on-pinch="!cameraRunning"
+      :connection-radius="72" :node-drag-threshold="4" :nodes-connectable="canEditSharedBoard && !cameraRunning" :fit-view-on-init="false"
+      :nodes-draggable="canEditSharedBoard && !cameraRunning" :edges-updatable="canEditSharedBoard && !cameraRunning" :nodes-focusable="false"
       :is-valid-connection="isValidConnection" @connect-start="onConnectStart" @connect-end="onConnectEnd"
       @node-drag="onNodeDrag" @node-drag-stop="onNodeDragStop" @edges-change="onEdgesChange" @connect="onConnect"
       @edge-update="onEdgeUpdate" @node-click="onNodeClick" @edge-click="onEdgeClick" @pane-click="onPaneClick"
@@ -112,6 +120,7 @@
       <template #node-milestone-node="nodeProps">
         <MilestoneNode :data="nodeProps.data" :selected="isNodeSelected(nodeProps.id)"
           :preview="previewById.get(nodeProps.id)"
+          :force-expanded="cameraTaskId === nodeProps.id"
           :is-anchor="previewFrames[0]?.id === nodeProps.id"
           :can-propose="canEditSharedBoard"
           :proposing="stageProposals?.loading && stageProposals.stageId === nodeProps.id"
@@ -171,8 +180,11 @@ import {
   type Node,
   type NodeMouseEvent,
   type EdgeMouseEvent,
+  type ViewportTransform,
 } from '@vue-flow/core'
 import { markRaw } from 'vue'
+import type { gsap as Gsap } from 'gsap'
+import { frameMotionShot } from '~/utils/boardMotionCamera'
 import GitBranch from 'lucide-vue-next/dist/esm/icons/git-branch.js'
 import Link2 from 'lucide-vue-next/dist/esm/icons/link-2.js'
 import Plus from 'lucide-vue-next/dist/esm/icons/plus.js'
@@ -200,7 +212,7 @@ const settingsStore = useSettingsStore()
 const guidedTour = useGuidedTourStore()
 const tasksStore = useTasksStore()
 const uiStore = useUIStore()
-const { fitView, fitBounds, findNode, getSelectedNodes, connectionStartHandle, screenToFlowCoordinate } =
+const { fitView, fitBounds, findNode, getSelectedNodes, connectionStartHandle, screenToFlowCoordinate, getViewport, setViewport } =
   useVueFlow()
 const { applyNetworkLayout } = useAutoLayout()
 const { isMobile, boardLayoutDensity } = useMobileLayout()
@@ -267,8 +279,9 @@ if (import.meta.client) {
   }
 }
 
+const props = defineProps<{ hideStarterTips?: boolean; motionBoardId?: string }>()
 const showFirstSteps = computed(
-  () => !hideFirstSteps.value && branchesStore.branches.length === 0
+  () => !props.hideStarterTips && !hideFirstSteps.value && branchesStore.branches.length === 0
 )
 
 const firstStepCards = computed(() => [
@@ -615,6 +628,130 @@ const branchModal = ref<{ visible: boolean; branch: Branch | null }>({
   branch: null,
 })
 const boardWrapper = ref<HTMLElement | null>(null)
+const route = useRoute()
+const access = useAccessStore()
+const auth = useAuthStore()
+const cameraRunning = ref(false)
+const cameraStarting = ref(false)
+const cameraTaskId = ref<string | null>(null)
+const cameraCaption = ref('Показ демо-доски')
+const cameraOrigin = computed(() => import.meta.dev && route.query.motion === 'origin' &&
+  !!props.motionBoardId && props.motionBoardId === branchesStore.activeBoardId)
+const cameraAvailable = computed(() =>
+  access.isDemo && !auth.isAuthenticated && !isMobile.value &&
+  (cameraOrigin.value
+    ? nodes.value.some(node => node.type === 'milestone-node')
+    : route.query.motion === 'flow' && nodes.value.some(node => node.id === 'cof-fe'))
+)
+let cameraTimeline: ReturnType<typeof Gsap.timeline> | undefined
+let returnViewport: ViewportTransform | undefined
+let restoreAi = false
+let cameraRun = 0
+
+function stopCamera(restore = true) {
+  cameraRun += 1
+  cameraTimeline?.revert()
+  cameraTimeline = undefined
+  cameraStarting.value = false
+  if (!cameraRunning.value) return
+  cameraRunning.value = false
+  cameraTaskId.value = null
+  cameraCaption.value = 'Показ демо-доски'
+  if (restoreAi) uiStore.openAiAgent()
+  else uiStore.closeAiAgent()
+  if (restore && returnViewport) void setViewport(returnViewport)
+  returnViewport = undefined
+}
+
+async function toggleCamera() {
+  if (cameraRunning.value) {
+    stopCamera()
+    return
+  }
+  if (!cameraAvailable.value || cameraStarting.value || !boardWrapper.value) return
+  cameraStarting.value = true
+  const run = ++cameraRun
+  try {
+    const { gsap } = await import('gsap')
+    if (run !== cameraRun || !cameraAvailable.value || !boardWrapper.value) return
+    const width = boardWrapper.value.clientWidth
+    const height = boardWrapper.value.clientHeight
+    const boxes = (ids?: string[]) => nodes.value
+      .filter(node => !ids || ids.includes(node.id))
+      .map(node => {
+        const measured = findNode(node.id)
+        return {
+          x: node.position.x, y: node.position.y,
+          width: measured?.dimensions.width || 240,
+          height: measured?.dimensions.height || 120,
+        }
+      })
+    const overview = frameMotionShot(boxes(), width, height, { padding: 82, maxZoom: 0.9 })
+    const origin = cameraOrigin.value
+    const ordered = nodes.value.filter(node => node.type === 'milestone-node')
+    const taskId = origin ? ordered[0]?.id : 'cof-fe'
+    if (!taskId) return
+    const neighbors = origin ? ordered.slice(0, 3).map(node => node.id)
+      : ['cof-product', 'cof-research', 'cof-ux', 'cof-fe']
+    const connections = frameMotionShot(boxes(neighbors), width, height, { padding: 112, maxZoom: 1.1 })
+    const tasks = frameMotionShot(boxes([taskId]), width, height, { padding: 112, maxZoom: 1.22, centerY: .39 })
+    const agent = frameMotionShot(boxes(origin ? [taskId, ...neighbors.slice(1, 2)] : ['cof-fe', 'cof-analytics']), width, height, { padding: 110, maxZoom: .94, centerX: .32 })
+    returnViewport = getViewport()
+    restoreAi = uiStore.showAiAgent
+    uiStore.closeAiAgent()
+    cameraRunning.value = true
+    cameraCaption.value = 'Общий план'
+    const frame = { ...overview }
+    void setViewport(frame)
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      cameraCaption.value = 'Общий план · движение отключено'
+      return
+    }
+    const timeline = gsap.timeline({
+      repeat: origin ? 0 : -1,
+      onComplete: () => { if (origin) {
+        stopCamera(false)
+        void setViewport({ ...overview })
+      } },
+      defaults: { ease: 'power2.inOut' },
+      onUpdate: () => { void setViewport({ ...frame }) },
+    })
+    cameraTimeline = timeline
+    if (origin) {
+      const flowNodes = [...boardWrapper.value.querySelectorAll<HTMLElement>('.vue-flow__node')]
+      const flowEdges = [...boardWrapper.value.querySelectorAll<SVGElement>('.vue-flow__edge')]
+      timeline.fromTo(flowNodes, { autoAlpha: 0 },
+        { autoAlpha: 1, duration: .32, stagger: .20, clearProps: 'opacity,visibility' }, 0)
+      timeline.fromTo(flowEdges, { autoAlpha: 0 },
+        { autoAlpha: 1, duration: .28, stagger: .18, clearProps: 'opacity,visibility' }, .38)
+    }
+    timeline
+      .call(() => { cameraCaption.value = 'Общий план' }, [], 0)
+      .call(() => { cameraCaption.value = 'Связи между этапами' }, [], 2)
+      .to(frame, { ...connections, duration: 1.35 }, 2)
+      .call(() => { cameraCaption.value = 'Задачи этапа'; cameraTaskId.value = taskId }, [], 5.25)
+      .to(frame, { ...tasks, duration: 1.35 }, 5)
+      .call(() => { cameraTaskId.value = null; cameraCaption.value = 'Тими'; uiStore.openAiAgent() }, [], 8.5)
+      .to(frame, { ...agent, duration: 1.3 }, 8.5)
+      .call(() => { uiStore.closeAiAgent(); cameraCaption.value = 'Общий план' }, [], 12)
+      .to(frame, { ...overview, duration: 1.6 }, 12)
+      .to(frame, { ...overview, duration: 0.8 }, 13.6)
+  } catch {
+    stopCamera()
+    notifyError('Не удалось запустить показ доски')
+  } finally {
+    if (run === cameraRun) cameraStarting.value = false
+  }
+}
+
+watch(cameraAvailable, available => { if (!available) stopCamera() })
+let cameraAutoStarted = false
+watch([cameraAvailable, () => route.query.play], ([available, play]) => {
+  if (!import.meta.client || !available || (play !== '1' && !cameraOrigin.value) || cameraAutoStarted) return
+  cameraAutoStarted = true
+  requestAnimationFrame(() => { if (!cameraRunning.value) void toggleCamera() })
+}, { immediate: true, flush: 'post' })
+watch(() => branchesStore.activeBoardId, () => { if (cameraRunning.value) stopCamera() })
 const flowRenderKey = ref(0)
 
 const contextMenu = ref<{
@@ -1320,6 +1457,10 @@ function onBoardSearchNext() {
 }
 
 function handleKeyDown(event: KeyboardEvent) {
+  if (cameraRunning.value && event.key === 'Escape') {
+    stopCamera()
+    return
+  }
   if (event.key === 'Escape' && stageProposals.value) {
     dismissStageProposals()
     return
@@ -1820,6 +1961,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  stopCamera(false)
   window.removeEventListener('keydown', handleKeyDown)
   if (highlightTimer) {
     clearTimeout(highlightTimer)
@@ -1873,6 +2015,27 @@ watch(
 </script>
 
 <style scoped lang="scss">
+.board-motion-controls {
+  position: absolute;
+  z-index: 4;
+  inset-block-start: var(--space-4);
+  inset-inline-start: 50%;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3);
+  transform: translateX(-50%);
+  border: var(--ui-border);
+  border-radius: var(--radius-full);
+  background: var(--color-surface-1);
+}
+
+.board-motion-controls__caption {
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
 .branch-flow-wrapper {
   width: 100%;
   height: 100%;
@@ -1899,7 +2062,7 @@ watch(
   background: transparent;
   width: 100%;
   height: 100%;
-  // Keep keyboard focus from scrolling the board and its toolbar. Vue Flow pans by transform.
+  /* Keep keyboard focus from scrolling the board and its toolbar. Vue Flow pans by transform. */
   overflow: clip;
 }
 

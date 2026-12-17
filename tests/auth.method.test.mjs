@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { beginLoginHint, finishLoginHint, lastLoginMethod, rememberLoginMethod } from '../utils/lastLoginMethod.ts'
@@ -52,4 +53,15 @@ test('invalid, expired and blocked storage never creates a login hint', t => {
   finishLoginHint(true)
   rememberLoginMethod('email')
   assert.equal(lastLoginMethod(), null)
+})
+
+
+test('email form checks server availability before requesting CAPTCHA', async () => {
+  const panel = await readFile(new URL('../components/auth/AuthPanel.vue', import.meta.url), 'utf8')
+  const providers = await readFile(new URL('../server/api/auth/providers.get.ts', import.meta.url), 'utf8')
+  const login = await readFile(new URL('../server/api/auth/login.post.ts', import.meta.url), 'utf8')
+  assert.match(providers, /emailAvailable: isAuthDatabaseConfigured\(\)/)
+  assert.match(panel, /if \(await emailServiceUnavailable\(\) \|\| authStore.isLoading\) return\s+if \(missingCaptcha\(submit\)\) return/)
+  assert.match(panel, /if \(\(emailAvailable.value \?\? await checkEmailAvailability\(\)\) !== false\) return false/)
+  assert.match(login, /await assertHuman\(event, body\?\.turnstileToken\)/)
 })

@@ -197,9 +197,7 @@ function handleBackdrop() {
     max(var(--space-4), env(safe-area-inset-bottom, 0px))
     max(var(--space-4), env(safe-area-inset-left, 0px));
   overflow: hidden;
-  background: color-mix(in srgb, var(--color-bg) 54%, transparent);
-  -webkit-backdrop-filter: var(--glass-strong-filter);
-  backdrop-filter: var(--glass-strong-filter);
+  background: color-mix(in srgb, black 62%, transparent);
 }
 
 .app-modal {
@@ -278,7 +276,7 @@ function handleBackdrop() {
   min-height: calc(var(--space-12) + var(--space-2));
   padding: var(--space-5) var(--space-6);
   border-block-start: var(--ui-border);
-  background: color-mix(in srgb, var(--color-surface-2) 45%, transparent);
+  background: var(--color-surface-2);
 }
 
 .app-modal-footer :deep(.modal-actions) {

@@ -451,7 +451,10 @@ async function initializeApplication() {
   if (accessStore.isDemo) {
     syncStatus.setState("local");
     browserLog.info("sync", "Sync disabled in demo mode");
-    await seedDemoWorkspaceIfNeeded();
+    // The local recording mode uses a new workspace without the populated sample.
+    if (!(import.meta.dev && route.query.motion === "origin" && !authStore.isAuthenticated)) {
+      await seedDemoWorkspaceIfNeeded();
+    }
   } else if (!canSyncToCloud()) {
     stripDemoWorkspaceIfPresent();
     syncStatus.setState("local");

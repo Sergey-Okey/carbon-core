@@ -2,7 +2,11 @@
   <component
     :is="href ? 'a' : 'button'"
     :type="href ? undefined : type"
-    :href="href"
+    :href="isDisabled ? undefined : href"
+    :role="href && isDisabled ? 'link' : undefined"
+    :aria-disabled="href && isDisabled ? true : undefined"
+    :tabindex="href && isDisabled ? -1 : undefined"
+    @click.capture="guardLink"
     class="app-button"
     :class="[`variant-${variant}`, `size-${size}`, { icon: iconOnly }]"
     :disabled="href ? undefined : isDisabled"
@@ -11,7 +15,7 @@
     :data-loading="loading ? '' : undefined"
   >
     <AppSpinner
-      v-if="loading"
+      v-if="loading && iconOnly"
       class="app-button__spinner"
       size="md"
       :shape="spinner"
@@ -21,7 +25,6 @@
       class="label"
       :class="{
         'is-loading-icon': loading && iconOnly,
-        'is-loading-text': loading && !iconOnly,
       }"
     >
       <slot />
@@ -54,6 +57,12 @@ const props = withDefaults(
 )
 
 const isDisabled = computed(() => props.disabled || props.loading)
+
+function guardLink(event: MouseEvent) {
+  if (!props.href || !isDisabled.value) return
+  event.preventDefault()
+  event.stopImmediatePropagation()
+}
 </script>
 
 <style scoped lang="scss">
@@ -65,7 +74,7 @@ const isDisabled = computed(() => props.disabled || props.loading)
   gap: var(--space-2);
   min-width: 0;
   border: none;
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-sm);
   background: transparent;
   font: inherit;
   font-weight: var(--weight-medium);
@@ -96,7 +105,25 @@ const isDisabled = computed(() => props.disabled || props.loading)
   }
 
   &[data-loading] {
+    opacity: 1;
     cursor: wait;
+  }
+
+  &[data-loading]:not(.icon)::after {
+    position: absolute;
+    inset-inline: var(--space-3);
+    inset-block-end: 2px;
+    block-size: 2px;
+    border-radius: var(--radius-full);
+    background: linear-gradient(90deg, transparent, currentColor, transparent);
+    background-size: 200% 100%;
+    opacity: 0.6;
+    content: '';
+    pointer-events: none;
+
+    @media (prefers-reduced-motion: no-preference) {
+      animation: button-activity 1.4s ease-in-out infinite alternate;
+    }
   }
 }
 
@@ -106,10 +133,6 @@ const isDisabled = computed(() => props.disabled || props.loading)
   justify-content: center;
   gap: var(--space-2);
   min-width: 0;
-
-  &.is-loading-text {
-    opacity: 0;
-  }
 
   &.is-loading-icon {
     position: absolute;
@@ -121,6 +144,11 @@ const isDisabled = computed(() => props.disabled || props.loading)
   }
 }
 
+
+@keyframes button-activity {
+  from { background-position: 100% 0; }
+  to { background-position: 0 0; }
+}
 
 .app-button__spinner {
   position: absolute;
@@ -169,8 +197,8 @@ const isDisabled = computed(() => props.disabled || props.loading)
 
 .variant-secondary:not(.icon) {
   border: var(--ui-border);
-  background: transparent;
-  color: var(--color-text-secondary);
+  background: var(--color-surface-1);
+  color: var(--color-text-primary);
 
   @media (hover: hover) and (pointer: fine) {
     &:hover:not(:disabled):not([data-disabled]) {

@@ -565,8 +565,7 @@ test.describe('мобильная раскладка', () => {
     expect(cold.phone, 'рамка телефона отсутствует').not.toBeNull()
     expect(cold.desk!.width).toBeGreaterThan(300)
     expect(cold.desk!.height).toBeGreaterThan(100)
-    // Мобильная композиция 0003: телефон прижат вправо, ширина clamp(112px, 34%, 148px),
-    // высота при минимальной ширине ≈232px (735/1523).
+    // На мобильном телефон центрируется отдельным рядом: clamp(112px, 42%, 156px).
     expect(cold.phone!.width).toBeGreaterThanOrEqual(100)
     expect(cold.phone!.width).toBeLessThanOrEqual(160)
     expect(cold.phone!.height).toBeGreaterThan(200)

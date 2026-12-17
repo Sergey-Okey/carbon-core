@@ -8,8 +8,6 @@ definePageMeta({
 })
 
 useSeoMeta({
-  title: 'Вход',
-  description: 'Вход в личное пространство COF Board.',
   robots: 'noindex, nofollow',
 })
 </script>

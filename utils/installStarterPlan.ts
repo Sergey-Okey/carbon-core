@@ -21,13 +21,25 @@ export function emptyStarterBoard(boards: Boards, tasks: Tasks) {
     ? active : undefined
 }
 
+// Never redirect an asynchronous new-board result to the currently selected
+// board, to a populated board, or to a shared workspace.
+export function targetStarterBoard(boards: Boards, boardId: string) {
+  const active = boards.getActiveBoard()
+  return active?.id === boardId && !active.shared && !active.role &&
+    !active.tasks?.length && !active.branches.length && !active.edges.length &&
+    !boards.branches.length && !boards.edges.length
+    ? active : undefined
+}
+
+
 // Prepare the graph before changing the workspace. Its dedicated board has room
 // for one task today and at most two this week, even when other boards are full.
-export function installStarterPlan(plan: StarterPlan, boards: Boards, tasks: Tasks) {
+export function installStarterPlan(plan: StarterPlan, boards: Boards, tasks: Tasks, options: { boardId?: string } = {}) {
   if (!plan.goal.trim() || !plan.stages.length || plan.stages.length > 3 ||
     plan.stages.some(stage => !stage.title.trim() || !stage.task.trim())) return null
 
-  const empty = emptyStarterBoard(boards, tasks)
+  const empty = options.boardId ? targetStarterBoard(boards, options.boardId) : emptyStarterBoard(boards, tasks)
+  if (options.boardId && !empty) return null
   if (!empty && !boards.canAddBoard()) return null
 
   const now = new Date()

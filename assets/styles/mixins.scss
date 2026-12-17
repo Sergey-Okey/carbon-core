@@ -374,8 +374,10 @@
   line-height: var(--body-leading);
 }
 
-@mixin inline-link {
-  color: var(--color-text-primary);
+// Text links change tone without acquiring a background or moving the text.
+@mixin inline-link($color: var(--color-text-primary), $hover: var(--color-text-secondary)) {
+  background: transparent;
+  color: $color;
   font-size: inherit;
   font-weight: var(--weight-medium);
   line-height: inherit;
@@ -383,14 +385,30 @@
   border-radius: var(--radius-xs);
 
   @media (hover: hover) and (pointer: fine) {
-    &:hover {
-      color: var(--color-accent);
-      background-color: var(--color-surface-2);
-    }
+    &:hover { color: $hover; }
   }
 
   &:focus-visible {
-    color: var(--color-accent);
+    outline: var(--focus-ring-width) solid var(--focus-ring-color);
+    outline-offset: var(--space-1);
+  }
+}
+
+// A common quiet surface for text inputs and select triggers.
+@mixin input-shell {
+  border: var(--ui-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-1);
+}
+
+// Use the existing field edge as the focus indicator rather than adding a ring outside it.
+@mixin input-focus($color: var(--focus-ring-color)) {
+  border-color: $color;
+  outline: none;
+
+  @media (forced-colors: active) {
+    outline: 1px solid Highlight;
+    outline-offset: 1px;
   }
 }
 

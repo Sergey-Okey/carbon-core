@@ -1,6 +1,7 @@
 <template>
   <div v-if="siteKey" class="auth-turnstile">
     <div ref="host" class="auth-turnstile__widget" />
+    <p v-if="!failed && !verified" class="auth-turnstile__status" role="status">Проверяем безопасность…</p>
     <p v-if="failed" class="auth-turnstile__error" role="alert">
       Проверка не загрузилась. Обновите страницу и попробуйте снова.
     </p>
@@ -12,6 +13,7 @@ type TurnstileOptions = {
   sitekey: string
   theme: 'light' | 'dark'
   language: string
+  appearance: 'interaction-only'
   callback: (token: string) => void
   'expired-callback': () => void
   'error-callback': () => void
@@ -19,7 +21,6 @@ type TurnstileOptions = {
 
 type TurnstileApi = {
   render: (target: HTMLElement, options: TurnstileOptions) => string
-  reset: (widgetId?: string) => void
   remove: (widgetId?: string) => void
 }
 
@@ -31,6 +32,7 @@ const emit = defineEmits<{ (event: 'update:modelValue', token: string): void }>(
 const siteKey = useRuntimeConfig().public.turnstileSiteKey || ''
 const host = ref<HTMLElement | null>(null)
 const failed = ref(false)
+const verified = ref(false)
 let widgetId = ''
 
 function getApi() {
@@ -72,21 +74,22 @@ function render() {
       ? 'light'
       : 'dark',
     language: 'ru',
+    appearance: 'interaction-only',
     callback: (token: string) => {
       failed.value = false
+      verified.value = true
       emit('update:modelValue', token)
     },
-    'expired-callback': () => emit('update:modelValue', ''),
+    'expired-callback': () => {
+      verified.value = false
+      emit('update:modelValue', '')
+    },
     'error-callback': () => {
       failed.value = true
+      verified.value = false
       emit('update:modelValue', '')
     },
   })
-}
-
-function reset() {
-  emit('update:modelValue', '')
-  getApi()?.reset(widgetId || undefined)
 }
 
 onMounted(async () => {
@@ -106,7 +109,6 @@ onBeforeUnmount(() => {
   widgetId = ''
 })
 
-defineExpose({ reset })
 </script>
 
 <style scoped lang="scss">
@@ -120,11 +122,12 @@ defineExpose({ reset })
 .auth-turnstile__widget {
   display: flex;
   justify-content: center;
-  min-height: 65px;
+}
 
-  &:empty {
-    display: none;
-  }
+.auth-turnstile__status {
+  @include meta-text;
+  color: var(--color-text-secondary);
+  text-align: center;
 }
 
 .auth-turnstile__error {

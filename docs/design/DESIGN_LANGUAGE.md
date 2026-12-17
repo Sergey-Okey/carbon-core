@@ -133,6 +133,23 @@
 Миксин `form-control` сейчас использует `padding-block: var(--space-3)`.  
 При правках auth и форм сверяйся с этой таблицей.
 
+### Общие компоненты по референсам AffectUI
+
+[AffectUI](https://www.affectui.com/components) используется как визуальный референс, а не зависимость: исходные компоненты каталога написаны для React, COF использует нативные Vue-компоненты и собственные токены.
+
+| Референс | Компонент COF | Что перенесено |
+| --- | --- | --- |
+| [Button](https://www.affectui.com/components/button) | AppButton | Различимые варианты, читаемая подпись при загрузке, индикатор без сдвига текста |
+| [Text Field](https://www.affectui.com/components/text-field) / [Select](https://www.affectui.com/components/select) | AppInput / AppSelect | Единая матовая поверхность поля, общие радиусы, чёткий фокус; меню без стекла |
+| [Checkbox](https://www.affectui.com/components/checkbox) / [Switch](https://www.affectui.com/components/switch) | AppCheckbox / AppSwitch | Нативная галочка, промежуточное состояние, отклик бегунка и клавиатурный фокус |
+| [Badge](https://www.affectui.com/components/badge) | AppBadge | Ненавязчивые цветные метки вместо заливки акцентом |
+| [Segmented Control](https://www.affectui.com/components/segmented-control) | AppSegmentedControl | Приподнятый выбранный сегмент; прежнее управление стрелками |
+| [Dialog](https://www.affectui.com/components/dialog) | AppModal | Затемнение без стекла; прокрутка тела, закреплённые заголовок и действия, мобильный лист для форм |
+
+Отдельные брендовые кнопки, специализированные редакторы, пикеры, узлы доски и сценарии Тими не заменяются декоративными примерами каталога.
+
+Повторяющиеся текстовые ссылки используют общий миксин `inline-link`: на hover меняется только цвет, фокус клавиатуры виден, подложки и смещения нет. Не добавлять локальную плашку вместо обновления общего стиля.
+
 ### 3.2 Структура формы (обязательный паттерн)
 
 ```scss

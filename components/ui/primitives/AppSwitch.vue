@@ -61,7 +61,7 @@ function toggle() {
   transition: opacity var(--transition-standard);
 
   &:focus-visible .switch-track {
-    outline: 2px solid color-mix(in srgb, var(--color-accent) 40%, transparent);
+    outline: var(--focus-ring-width) solid var(--focus-ring-color);
     outline-offset: 2px;
   }
 
@@ -123,7 +123,21 @@ function toggle() {
     transform var(--transition-standard),
     background var(--transition-standard),
     border-color var(--transition-standard);
-  will-change: transform;
+  transform-origin: left center;
+
+  @media (prefers-reduced-motion: no-preference) {
+    transition:
+      transform var(--transition-standard),
+      scale var(--transition-standard),
+      background var(--transition-standard),
+      border-color var(--transition-standard);
+
+    .app-switch:active:not(:disabled) & { scale: 1.15 1; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
 
   .app-switch.size-sm & {
     width: var(--space-4);
@@ -131,6 +145,7 @@ function toggle() {
   }
 
   .checked & {
+    transform-origin: right center;
     transform: translate(calc(var(--space-12) - var(--space-5) - var(--space-1) * 2), -50%);
     border-color: color-mix(in srgb, var(--color-bg) 84%, var(--color-text-primary) 16%);
   }

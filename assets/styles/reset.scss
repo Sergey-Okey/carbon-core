@@ -46,6 +46,10 @@ a {
   text-decoration: none;
 }
 
+@media (hover: hover) and (pointer: fine) {
+  :where(a[href]:hover) { color: var(--color-text-secondary); }
+}
+
 :focus:not(:focus-visible) {
   outline: none;
 }

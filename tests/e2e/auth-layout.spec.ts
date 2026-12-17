@@ -4,14 +4,14 @@ test.use({ reducedMotion: 'reduce', screenshot: 'off', trace: 'off', video: 'off
 
 const modes = {
   register: {
-    title: 'Создайте аккаунт',
+    title: 'Регистрация',
     methods: ['Продолжить с Google', 'Продолжить с Яндексом', 'Зарегистрироваться по почте'],
     emailTitle: 'Регистрация по почте',
     submit: 'Создать аккаунт',
     change: 'Войти',
   },
   login: {
-    title: 'С возвращением',
+    title: 'Вход',
     methods: ['Войти через Google', 'Войти через Яндекс', 'Войти по почте'],
     emailTitle: 'Вход по почте',
     submit: 'Войти',
@@ -61,7 +61,18 @@ async function checkLayout(panel: Locator, controls: Locator, count: number) {
   for (const [index, rect] of rects.entries()) {
     expect(rect.token).toBeGreaterThan(0)
     expect(rect.height).toBeCloseTo(rect.token)
-    expect(rect.width).toBeCloseTo(rects[0].width)
+    if (rect.width < rects[0].width && index === rects.length - 1) {
+      // The email-login submit shares its row with the recovery action.
+      const last = controls.last()
+      const recovery = panel.getByRole('button', { name: 'Забыли пароль?' })
+      await expect(recovery).toBeVisible()
+      const recoveryRect = await recovery.boundingBox()
+      const submitRect = await last.boundingBox()
+      expect(recoveryRect!.x).toBeGreaterThan(submitRect!.x + submitRect!.width)
+      expect(recoveryRect!.y + recoveryRect!.height / 2).toBeCloseTo(submitRect!.y + submitRect!.height / 2)
+    } else {
+      expect(rect.width).toBeCloseTo(rects[0].width)
+    }
     expect(rect.left).toBeCloseTo(rects[0].left)
     if (index) expect(rect.top).toBeGreaterThan(rects[index - 1].bottom)
   }
@@ -111,13 +122,26 @@ async function checkLinks(panel: Locator, mode: Mode) {
   expect(await toggle.evaluate(el => !!el.closest('form') && !el.closest('footer, [role=group]'))).toBe(true)
   await expect(footer).toHaveCSS('text-align', 'center')
   await expect(footer.locator('div')).toHaveCSS('justify-content', 'center')
-  await expect(footer.getByRole('link', { name: 'План развития' })).toHaveAttribute('href', '/roadmap')
-  await expect(footer.getByRole('link', { name: 'Поддержка' })).toHaveAttribute('href', '/support')
+  await expect(footer.getByRole('link')).toHaveCount(3)
+  await expect(footer.getByRole('link', { name: 'Условия', exact: true })).toHaveAttribute('href', '/terms')
+  await expect(footer.getByRole('link', { name: 'Конфиденциальность', exact: true })).toHaveAttribute('href', '/privacy')
+  const support = footer.getByRole('link', { name: 'Поддержка' })
+  await expect(support).toHaveAttribute('href', '/support')
+  await support.hover()
+  await expect(support).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  await expect(toggle.locator('..')).toHaveCSS('text-align', 'center')
+  const bottomGap = await footer.evaluate(el => {
+    const section = el.closest('section')!
+    return Math.abs(section.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom -
+      parseFloat(getComputedStyle(section).paddingBottom))
+  })
+  expect(bottomGap).toBeLessThan(2)
   for (const href of ['/terms', '/privacy']) {
-    const link = panel.locator('a[href="' + href + '"]')
-    await expect(link).toHaveCount(1)
+    const link = panel.locator('.consent-block a[href="' + href + '"]')
+    await expect(link).toHaveCount(mode === 'register' ? 1 : 0)
+    if (mode !== 'register') continue
     await expect(link).toBeVisible()
-    expect(await link.evaluate(el => !!el.closest('footer'))).toBe(mode === 'login')
+    expect(await link.evaluate(el => !!el.closest('.consent-block'))).toBe(true)
     await link.hover()
     await expect(link).toHaveCSS('text-decoration-line', 'none')
   }
@@ -172,11 +196,13 @@ for (const mode of ['register', 'login'] as const) {
 for (const path of ['/auth', '/register', '/auth?mode=register', '/register?mode=register']) {
   test(`${path} starts registration for a new user and allows switching both ways`, async ({ page }) => {
     const registration = await open(page, path, 'register')
+    await expect(page).toHaveTitle(/Регистрация/)
     const toggle = changeMode(registration, 'register')
     await expect(toggle).toHaveAttribute('href', '/auth?mode=login')
     await toggle.click()
     const login = await expectMethods(page, 'login')
     await expect(page).toHaveURL('/auth?mode=login')
+    await expect(page).toHaveTitle(/Вход/)
     const signUp = changeMode(login, 'login')
     await expect(signUp).toHaveAttribute('href', '/register?mode=register')
     await signUp.click()
@@ -224,7 +250,7 @@ test('returning users can recover access from email login without losing their a
   const address = page.getByLabel('Электронная почта', { exact: true })
   await address.fill('name@example.org')
   await page.getByRole('button', { name: 'Забыли пароль?' }).click()
-  const recovery = page.getByRole('region', { name: 'Восстановите доступ' })
+  const recovery = page.getByRole('region', { name: 'Сброс пароля' })
   await expect(recovery.locator('input[type=password]')).toHaveCount(0)
   await expect(recovery.getByLabel('Электронная почта', { exact: true })).toHaveValue('name@example.org')
   await expect(recovery.getByLabel('Электронная почта', { exact: true })).toBeFocused()

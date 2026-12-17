@@ -255,10 +255,7 @@ onBeforeUnmount(() => {
   gap: var(--space-2);
   inline-size: 100%;
   overflow: hidden;
-  border: var(--ui-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface-1);
-  box-shadow: var(--shadow-xs);
+  @include input-shell;
   color: var(--color-text-primary);
   font: inherit;
   @include form-control(md);
@@ -280,12 +277,13 @@ onBeforeUnmount(() => {
   .app-select.size-lg & {
     @include form-control(lg);
     height: var(--control-height-lg);
+    border-radius: var(--radius-md);
     padding-inline: var(--control-inset-lg) calc(var(--space-8) + var(--space-2));
   }
 
   .app-select.open & {
     border-color: color-mix(in srgb, var(--color-accent) 45%, var(--ui-border-color));
-    box-shadow: var(--shadow-sm);
+    background: var(--color-surface-2);
   }
 
   @media (hover: hover) and (pointer: fine) {
@@ -295,16 +293,15 @@ onBeforeUnmount(() => {
   }
 
   &:focus-visible {
-    border-color: var(--color-accent);
-    @include focus-ring;
+    background: var(--color-surface-2);
+    @include input-focus;
   }
 
   &[data-invalid] {
     border-color: var(--color-error);
 
     &:focus-visible {
-      border-color: var(--color-error);
-      @include focus-ring(var(--focus-ring-shadow-error));
+      @include input-focus(var(--focus-ring-color-error));
     }
   }
 
@@ -349,8 +346,8 @@ onBeforeUnmount(() => {
 }
 
 .select-menu {
-  @include glass;
-  @include nest-shell(var(--radius-md), var(--space-1));
+  @include nest-shell(var(--radius-sm), var(--space-1));
+  background: var(--color-surface-2);
   position: fixed;
   overflow-y: auto;
   border: var(--ui-border);

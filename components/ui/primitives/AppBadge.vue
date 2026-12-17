@@ -48,8 +48,8 @@ withDefaults(
 }
 
 .variant-accent {
-  background: var(--color-accent);
-  color: var(--color-bg);
+  background: color-mix(in srgb, var(--color-accent) 15%, transparent);
+  color: var(--color-text-primary);
   border-color: transparent;
 }
 

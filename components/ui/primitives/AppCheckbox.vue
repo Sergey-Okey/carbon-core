@@ -8,6 +8,8 @@
       type="checkbox"
       class="app-checkbox__input"
       :checked="modelValue"
+      :indeterminate.prop="indeterminate"
+      :aria-checked="indeterminate ? 'mixed' : undefined"
       :disabled="disabled"
       :aria-invalid="invalid || undefined"
       :data-invalid="invalid ? '' : undefined"
@@ -24,6 +26,7 @@
 const props = withDefaults(
   defineProps<{
     modelValue?: boolean
+    indeterminate?: boolean
     label?: string
     disabled?: boolean
     invalid?: boolean
@@ -31,6 +34,7 @@ const props = withDefaults(
   }>(),
   {
     modelValue: false,
+    indeterminate: false,
     label: undefined,
     disabled: false,
     invalid: false,
@@ -82,7 +86,8 @@ function onChange(event: Event) {
   height: var(--control-glyph);
   flex: 0 0 var(--control-glyph);
   border: var(--ui-border);
-  border-radius: var(--radius-sm);
+  border-color: color-mix(in srgb, var(--color-text-secondary) 55%, var(--color-surface-1));
+  border-radius: var(--space-1);
   background: var(--color-surface-1);
   transition:
     background var(--transition-standard),
@@ -92,7 +97,7 @@ function onChange(event: Event) {
   &::before {
     width: 8px;
     height: 4px;
-    border: solid var(--color-bg);
+    border: solid var(--color-accent-ink, var(--color-bg));
     border-width: 0 0 2px 2px;
     content: '';
     opacity: 0;
@@ -114,7 +119,8 @@ function onChange(event: Event) {
   }
 }
 
-.app-checkbox__input:checked + .app-checkbox__box {
+.app-checkbox__input:checked + .app-checkbox__box,
+.app-checkbox__input:indeterminate + .app-checkbox__box {
   border-color: var(--color-accent);
   background: var(--color-accent);
 
@@ -122,6 +128,16 @@ function onChange(event: Event) {
     opacity: 1;
     transform: translateY(-1px) rotate(-45deg) scale(1);
   }
+}
+
+.app-checkbox__input:indeterminate + .app-checkbox__box::before {
+  height: 0;
+  border-width: 0 0 2px;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-checkbox__box::before { transition: none; }
 }
 
 .app-checkbox__input:focus-visible + .app-checkbox__box {

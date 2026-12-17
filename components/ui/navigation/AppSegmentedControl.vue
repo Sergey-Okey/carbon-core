@@ -67,7 +67,6 @@ function handleKeydown(event: KeyboardEvent) {
   min-height: var(--control-height-md);
   border: var(--ui-border);
   background: var(--color-surface-1);
-  box-shadow: var(--shadow-xs);
 
   &.size-sm {
     --nest-pad: 2px;
@@ -110,7 +109,7 @@ function handleKeydown(event: KeyboardEvent) {
   }
 
   &:focus-visible {
-    outline: 2px solid color-mix(in srgb, var(--color-accent) 40%, transparent);
+    outline: var(--focus-ring-width) solid var(--focus-ring-color);
     outline-offset: 1px;
   }
 
@@ -122,8 +121,9 @@ function handleKeydown(event: KeyboardEvent) {
   }
 
   &.active {
-    background: var(--color-accent);
-    color: var(--color-bg);
+    background: var(--color-surface-2);
+    color: var(--color-text-primary);
+    box-shadow: inset 0 0 0 1px var(--ui-border-color), var(--shadow-xs);
   }
 }
 

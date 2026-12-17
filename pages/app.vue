@@ -17,8 +17,21 @@
         :aria-hidden="uiStore.activeNav !== 'board'"
       >
         <template v-if="boardShellReady">
-          <LazyTimiHub v-if="isMobileViewport" @ready="markMobilePageReady" />
-          <LazyBranchFlow v-else />
+          <LazyTimiHub v-if="isMobileViewport && !mobileStartCanvas" @ready="markMobilePageReady" />
+          <LazyBranchFlow v-else :hide-starter-tips="showBoardStart || declinedStarts.includes(boardStartKey)"
+            :motion-board-id="motionBoardId" />
+          <BoardStart
+            v-if="showBoardStart && uiStore.activeNav === 'board' && boardStartOwner && boardStartBoard"
+            :key="boardStartKey"
+            :board-id="boardStartBoard.id"
+            :recording="motionBoardId === boardStartBoard.id"
+            ref="motionStarter"
+            :owner="boardStartOwner"
+            :demo="access.isDemo"
+            @skip="skipBoardStart"
+            @begin="beginBoardStart"
+            @installed="finishBoardStart"
+          />
         </template>
       </div>
 
@@ -84,7 +97,7 @@
     </Teleport>
 
     <AppModal
-      v-if="firstStep && !showTaskForm && !access.isDemo && !guidedTour.isActive"
+      v-if="firstStep && uiStore.activeNav !== 'board' && !showTaskForm && !access.isDemo && !guidedTour.isActive"
       :size="previewing ? 'lg' : 'md'"
       :title="previewing ? 'Ваш план' : 'С чего начнём?'"
       @close="dismissFirstStep"
@@ -107,15 +120,16 @@
         </div>
       </template>
     </AppModal>
-    <ReturnToPlan v-else-if="launchReady && firstKey && !showTaskForm && !guidedTour.isActive &&
+    <ReturnToPlan v-else-if="launchReady && firstKey && !showBoardStart && !showTaskForm && !guidedTour.isActive &&
       (syncStatus.state.value === 'local' || syncStatus.state.value === 'synced')" :key="firstKey" />
     <LazyGuidedTourOverlay />
   </div>
 </template>
 
 <script setup lang="ts">
+import BoardStart from '~/components/guided/BoardStart.vue'
 import ReturnToPlan from '~/components/guided/ReturnToPlan.vue'
-import { installStarterPlan } from '~/utils/installStarterPlan'
+import { installStarterPlan, targetStarterBoard } from '~/utils/installStarterPlan'
 import type { StarterPlan } from '~/utils/starterPlan'
 import { trackFunnel } from '~/utils/onboardingFunnel'
 import { getLocalDateKey } from '~/utils/analyticsMath'
@@ -152,6 +166,32 @@ const auth = useAuthStore()
 const access = useAccessStore()
 const { launchReady } = useLaunchGate()
 const firstBoard = computed(() => branchesStore.getActiveBoard())
+const route = useRoute()
+const motionOrigin = computed(() =>
+  import.meta.dev && route.query.motion === 'origin' && access.isDemo && !auth.isAuthenticated
+)
+const motionBoardId = ref('')
+const motionStarter = ref<{ playRecording: () => void }>()
+let motionPrepared = false
+
+watch([motionOrigin, launchReady], ([enabled, ready]) => {
+  if (!enabled || !ready || motionPrepared) return
+  motionPrepared = true
+  const active = branchesStore.getActiveBoard()
+  const empty = active && targetStarterBoard(branchesStore, active.id)
+  const board = empty ?? branchesStore.addBoard({ name: 'Новая доска' }, { claimUnlinked: false })
+  if (!board) {
+    warning('Для записи нужна пустая доска. Откройте показ в новом приватном окне.')
+    return
+  }
+  motionBoardId.value = board.id
+  uiStore.setActiveNav('board')
+}, { immediate: true, flush: 'post' })
+
+watch(motionStarter, (starter) => {
+  if (starter && motionOrigin.value && motionBoardId.value &&
+      !window.matchMedia('(prefers-reduced-motion: reduce)').matches) starter.playRecording()
+}, { flush: 'post' })
 const firstStep = ref(false)
 const settings = useSettingsStore()
 const previewing = ref(false)
@@ -160,6 +200,33 @@ const planError = ref('')
 const firstTime = ref('')
 const firstKey = computed(() => auth.isAuthenticated && auth.currentUser?.id && !access.isDemo
   ? `cof-first-task:${auth.currentUser.id}` : '')
+
+const boardStartOwner = computed(() => access.isDemo ? 'demo' : auth.isAuthenticated ? auth.currentUser?.id : undefined)
+const boardStartBoard = computed(() => firstBoard.value && targetStarterBoard(branchesStore, firstBoard.value.id))
+const boardStartKey = computed(() => boardStartOwner.value && firstBoard.value
+  ? JSON.stringify([boardStartOwner.value, firstBoard.value.id]) : '')
+const declinedStarts = ref<string[]>([])
+const mobileCanvasStart = ref('')
+const showBoardStart = computed(() => !!boardStartKey.value && !!boardStartBoard.value &&
+  launchReady.value && !guidedTour.isActive && !showTaskForm.value &&
+  (syncStatus.state.value === 'local' || syncStatus.state.value === 'synced') &&
+  !declinedStarts.value.includes(boardStartKey.value))
+const mobileStartCanvas = computed(() => showBoardStart.value || !!boardStartKey.value &&
+  mobileCanvasStart.value === boardStartKey.value)
+
+function skipBoardStart() {
+  declinedStarts.value = [...declinedStarts.value, boardStartKey.value]
+  mobileCanvasStart.value = boardStartKey.value
+  if (firstStep.value) dismissFirstStep()
+}
+function beginBoardStart() {
+  mobileCanvasStart.value = boardStartKey.value
+}
+function finishBoardStart(boardId: string) {
+  if (firstStep.value) dismissFirstStep()
+  if (motionOrigin.value && motionBoardId.value === boardId) return
+  uiStore.navigateToTarget({ kind: 'plan', id: boardId })
+}
 
 function dismissFirstStep() {
   firstStep.value = false
@@ -246,6 +313,7 @@ onMounted(() => {
 
 const isMobileViewport = ref(import.meta.client && window.innerWidth < 768)
 const mobilePageReady = useState('mobile-launch-page-ready', () => false)
+watch(mobileStartCanvas, visible => { if (visible) markMobilePageReady() })
 
 function markMobilePageReady() {
   mobilePageReady.value = true
@@ -257,7 +325,7 @@ function checkViewport() {
 
 onMounted(() => {
   checkViewport()
-  if (!isMobileViewport.value || uiStore.activeNav !== 'board') markMobilePageReady()
+  if (!isMobileViewport.value || uiStore.activeNav !== 'board' || mobileStartCanvas.value) markMobilePageReady()
   window.addEventListener('resize', checkViewport)
 })
 
@@ -472,6 +540,7 @@ async function handleTaskSave(taskData: Partial<Task>) {
   }
 
   &--board {
+    position: relative;
     height: 100%;
     min-height: 0;
   }

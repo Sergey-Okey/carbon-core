@@ -71,3 +71,53 @@ test('the first plan is offered only inside the signed-in, non-demo app and save
   assert.match(planner, /async function generate\(\) \{\s*if \([^)]*!auth\.isAuthenticated \|\| access\.isDemo\) return/)
   assert.match(planner, /preview \|\| localStarterPlan\(/)
 })
+
+
+test('board onboarding installs only into its original empty private board', async () => {
+  const { runInNewContext } = await import('node:vm')
+  const { default: ts } = await import('typescript')
+  const source = readFileSync(new URL('../utils/installStarterPlan.ts', import.meta.url), 'utf8')
+  const { outputText } = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ESNext },
+  })
+  let seq = 0
+  const exports = {}
+  const dependencies = {
+    v4: () => 'id-' + ++seq,
+    useAutoLayout: () => ({ applyNetworkLayout: (nodes, edges) => ({ nodes, edges }) }),
+    getLocalDateKey: () => '2026-01-01',
+    planBranchLook: () => ({}),
+    planStageLook: () => ({}),
+  }
+  runInNewContext(outputText, { exports, require: () => dependencies })
+  const { installStarterPlan, targetStarterBoard } = exports
+  const other = { id: 'existing', branches: [{ id: 'keep' }], edges: [] }
+  const fresh = { id: 'new', branches: [], edges: [] }
+  let active = other
+  const boards = {
+    boards: [other, fresh],
+    get branches() { return active.branches },
+    get edges() { return active.edges },
+    getActiveBoard: () => active,
+    addBoard: () => assert.fail('must not create another board'),
+    updateBoard(id, update) {
+      assert.equal(id, 'new')
+      Object.assign(fresh, update)
+    },
+    touchActiveBoard() { assert.equal(active, fresh) },
+  }
+  const tasks = { tasks: [{ id: 'untouched' }], $patch: update => update(tasks) }
+  const plan = localStarterPlan('Learn a new skill')
+  assert.equal(installStarterPlan(plan, boards, tasks, { boardId: 'new' }), null)
+  active = fresh
+  fresh.shared = true
+  assert.equal(targetStarterBoard(boards, 'new'), undefined)
+  fresh.shared = false
+  assert.equal(installStarterPlan(plan, boards, tasks, { boardId: 'new' }).boardId, 'new')
+  assert.equal(fresh.branches[0].milestones.length, 3)
+  assert.equal(fresh.edges.length, 3)
+  assert.equal(tasks.tasks.length, 4)
+  assert.equal(installStarterPlan(plan, boards, tasks, { boardId: 'new' }), null)
+  assert.equal(tasks.tasks.length, 4)
+  assert.deepEqual(other.branches, [{ id: 'keep' }])
+})

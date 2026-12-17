@@ -22,6 +22,12 @@
       />
     </div>
 
+    <div v-if="isMobile && (auth.isAuthenticated || access.isDemo) && branches.getActiveBoard()" class="timi-hub__mobile-actions">
+      <AppButton type="button" variant="ghost" size="sm" :disabled="status === 'typing' || !!pendingCard" @click="startBoard">
+        Новая доска
+      </AppButton>
+    </div>
+
     <header v-if="!isMobile" class="timi-hub__bar">
       <h2 class="timi-hub__bar-name">Агент Тими</h2>
       <button
@@ -146,6 +152,15 @@ function onCancelQueued(id: string) {
 const { isMobile } = useMobileLayout()
 const uiStore = useUIStore()
 const auth = useAuthStore()
+const access = useAccessStore()
+const branches = useBranchesStore()
+const { warning } = useNotification()
+
+function startBoard() {
+  if (!isMobile.value || !(auth.isAuthenticated || access.isDemo) || status.value === 'typing' || pendingCard.value) return
+  const created = branches.addBoard(undefined, { claimUnlinked: false })
+  if (!created) warning('Лимит досок исчерпан.')
+}
 
 const redMixPercent = ref(0)
 
@@ -540,6 +555,15 @@ watch(
   min-block-size: 0;
   overflow: hidden;
   background-color: var(--timi-canvas);
+}
+
+.timi-hub__mobile-actions {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex: 0 0 auto;
+  justify-content: flex-end;
+  padding: var(--space-2) var(--space-3);
 }
 
 .timi-hub__canvas {

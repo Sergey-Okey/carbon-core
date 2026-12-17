@@ -154,10 +154,14 @@ test('turnstile secret stays server side while the site key is public', async ()
 test('auth forms send a fresh captcha token with every attempt', async () => {
   const panel = await read('components/auth/AuthPanel.vue')
 
-  assert.match(panel, /<AuthTurnstile ref="turnstile" v-model="turnstileToken" \/>/)
-  assert.match(panel, /if \(missingCaptcha\(\)\) return/)
+  const widget = await read('components/auth/AuthTurnstile.vue')
+  assert.match(widget, /appearance: 'interaction-only',/)
+  assert.equal((panel.match(/<AuthTurnstile v-if="captchaRequested" v-model="turnstileToken" \/>/g) ?? []).length, 3)
+  for (const action of ['submit', 'requestPasswordReset', 'resendEmailVerification']) {
+    assert.ok(panel.includes('if (missingCaptcha(' + action + ')) return'))
+  }
   assert.match(panel, /turnstileToken: turnstileToken\.value/)
-  assert.match(panel, /turnstile\.value\?\.reset\(\)/)
+  assert.match(panel, /captchaRequested\.value = false\s+turnstileToken\.value = ''/)
   assert.match(panel, /refreshCaptcha\(\)/)
 
   const store = await read('stores/auth.store.ts')

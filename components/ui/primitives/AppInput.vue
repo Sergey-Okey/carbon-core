@@ -76,15 +76,12 @@ function handleInput(event: Event) {
   appearance: none;
   -webkit-appearance: none;
   inline-size: 100%;
-  border: var(--ui-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface-1);
+  @include input-shell;
   color: var(--color-text-primary);
   font: inherit;
   font-family: var(--font-sans);
   font-weight: var(--weight-normal);
   @include form-control(md);
-  box-shadow: var(--shadow-xs);
   transition:
     background var(--transition-standard),
     border-color var(--transition-standard),
@@ -106,9 +103,8 @@ function handleInput(event: Event) {
   }
 
   &:focus-visible {
-    border-color: var(--color-accent);
     background: var(--color-surface-2);
-    @include focus-ring;
+    @include input-focus;
   }
 
   &:-webkit-autofill,
@@ -116,10 +112,8 @@ function handleInput(event: Event) {
   &:-webkit-autofill:focus {
     -webkit-text-fill-color: var(--color-text-primary);
     caret-color: var(--color-text-primary);
-    border-color: var(--ui-border-color);
     box-shadow: 0 0 0 1000px var(--color-surface-1) inset;
     transition: background-color 9999s ease-out;
-    outline: none;
   }
 
   &:disabled,
@@ -135,8 +129,7 @@ function handleInput(event: Event) {
     outline: none;
 
     &:focus-visible {
-      border-color: var(--color-error);
-      @include focus-ring(var(--focus-ring-shadow-error));
+      @include input-focus(var(--focus-ring-color-error));
     }
   }
 }

@@ -249,7 +249,7 @@ function submitCreate() {
     name,
     icon: createIcon.value,
     markerColor: createColor.value,
-  })
+  }, { claimUnlinked: false })
   if (!board) return
   createOpen.value = false
   success('Доска создана')

@@ -35,7 +35,6 @@ import { MotionPathPlugin } from 'gsap/MotionPathPlugin'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 
 import { trackFunnel } from '~/utils/onboardingFunnel'
-import { SUBSCRIPTION_PRICE } from '~/stores/access.store'
 import { seedDemoWorkspaceIfNeeded } from '~/utils/demoSeed'
 import CollabMotionBoard from '~/components/base/CollabMotionBoard.vue'
 
@@ -74,6 +73,9 @@ useHead({
 })
 
 const onboardingStore = useOnboardingStore()
+const originRoute = useRoute()
+const originRecording = computed(() => import.meta.dev && originRoute.query.motion === 'origin')
+const originAuth = useAuthStore()
 const settingsStore = useSettingsStore()
 const accessStore = useAccessStore()
 const { $lenis } = useNuxtApp()
@@ -738,9 +740,21 @@ async function openAuth(mode: 'login' | 'register'): Promise<void> {
 async function startDemo(): Promise<void> {
   onboardingStore.markAsSeen()
   await nextTick()
+  if (originRecording.value) {
+    if (originAuth.isAuthenticated) {
+      await navigateTo('/app')
+      return
+    }
+    accessStore.startDemo()
+    window.location.assign('/app?motion=origin')
+    return
+  }
   accessStore.startDemo()
+  const target = new URLSearchParams(window.location.search).get('motion') === 'flow'
+    ? '/app?motion=flow'
+    : '/app'
   void seedDemoWorkspaceIfNeeded().finally(() => {
-    window.location.assign('/app')
+    window.location.assign(target)
   })
 }
 
@@ -1561,7 +1575,7 @@ onBeforeUnmount(() => {
                   Создать аккаунт
                 </AppButton>
                 <AppButton variant="primary" type="button" @click="startDemo">
-                  Попробовать демо
+                  {{ originRecording ? 'Открыть пустую доску' : 'Попробовать демо' }}
                 </AppButton>
 
               </div>
@@ -1598,7 +1612,7 @@ onBeforeUnmount(() => {
                 type="button"
                 @click="startDemo"
               >
-                Попробовать демо
+                {{ originRecording ? 'Открыть пустую доску' : 'Попробовать демо' }}
                 <ArrowRight :size="16" aria-hidden="true" />
               </AppButton>
               <AppButton
@@ -2237,7 +2251,6 @@ onBeforeUnmount(() => {
             </div>
 
             <div class="cross-device__visual" data-cross-device-reveal>
-              <div class="cross-device__background" aria-hidden="true"></div>
 
               <div class="cross-device__devices">
                 <figure class="cross-device__device cross-device__device--laptop">
@@ -2302,56 +2315,6 @@ onBeforeUnmount(() => {
           </div>
         </section>
 
-        <section
-          id="product"
-          class="product-intro"
-          aria-labelledby="product-intro-title"
-        >
-          <div class="shell product-intro__inner">
-            <h2 id="product-intro-title" class="product-intro__title section-title">
-              С чего начнём сегодня?
-            </h2>
-            <AppButton variant="primary" type="button" @click="openAuth('register')">
-              Создать аккаунт
-              <ArrowRight :size="18" aria-hidden="true" />
-            </AppButton>
-            <p class="product-intro__terms">Демо без регистрации. <NuxtLink to="/terms">Доступ с сохранением — {{ SUBSCRIPTION_PRICE }}&nbsp;₽ в месяц</NuxtLink>.</p>
-            <details class="product-intro__copy">
-              <summary>Как устроен COF Board</summary>
-              <p>
-                COF Board помогает держать в одном месте большие цели и повседневные дела.
-                Создайте цель, разложите её на ветки и этапы, добавьте задачи с датами.
-                Тогда видно, какие действия приближают результат и что нужно
-                сделать сегодня. Доска подходит для личных планов и рабочих проектов, где
-                важно не потерять связь между общей картиной и текущими задачами.
-              </p>
-              <p>
-                Начните с результата, которого хотите достичь: например, подготовить запуск,
-                освоить навык или привести в порядок личные финансы. Агент поможет превратить
-                формулировку в план, а вы сможете изменить его под свои сроки и обстоятельства.
-                Этапы остаются на доске, задачи попадают в списки и календарь.
-              </p>
-              <p>
-                Привычки удобно вести рядом с задачами. Отмечайте повторения и смотрите историю,
-                не смешивая регулярные действия с разовыми поручениями. В календаре собраны
-                планы по датам; там же можно заметить свободные дни и перенести дело, если
-                планы изменились.
-              </p>
-              <p>
-                Для работы над задачей есть фокус-сессия: выберите дело, задайте время и
-                вернитесь к плану после перерыва. Аналитика показывает темп выполнения и
-                завершённые этапы, чтобы оценивать прогресс по фактам, а не только по ощущению.
-              </p>
-              <p>
-                COF Board подходит тем, кто ведёт несколько направлений одновременно,
-                возвращается к большим целям после пауз или хочет сделать привычки регулярнее.
-                На компьютере удобно собирать и менять доску, а на телефоне — сверяться с
-                задачами и отмечать выполненное. Попробуйте демо без регистрации, чтобы
-                проверить, подходит ли такой способ планирования вашему ритму.
-              </p>
-            </details>
-          </div>
-        </section>
       </main>
 
       <footer class="footer">
@@ -2540,39 +2503,6 @@ onBeforeUnmount(() => {
     font-size: var(--text-xl);
     letter-spacing: 0;
   }
-}
-
-.product-intro {
-  padding-block: var(--section-pad-block);
-  border-block-start: 1px solid var(--color-border);
-}
-
-.product-intro__inner {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  justify-items: center;
-  gap: var(--space-5);
-}
-
-.product-intro__copy {
-  inline-size: min(100%, 68ch);
-  color: var(--color-text-secondary);
-  font-size: var(--text-md);
-  line-height: var(--leading-relaxed);
-
-  summary {
-    inline-size: fit-content;
-    margin-inline: auto;
-    cursor: pointer;
-    padding-block: var(--space-3);
-
-    &:focus-visible {
-      outline: 2px solid var(--color-accent);
-      outline-offset: var(--space-1);
-    }
-  }
-
-  p { margin: var(--space-3) 0 0; }
 }
 
 .skip-link {
@@ -2909,18 +2839,6 @@ html:not(.light-theme) .hero__lead {
 
 .landing__main > .hero:last-child .hero__stage {
   margin-block-end: 0;
-}
-
-.product-intro__terms {
-  margin: 0;
-  font-size: var(--text-sm);
-  color: var(--color-text-secondary);
-  text-align: center;
-  a { @include inline-link; }
-}
-
-.footer {
-  border-block-start: var(--ui-border);
 }
 
 .flow {
@@ -5443,16 +5361,6 @@ html.light-theme .drow--windows .drow__icon {
   align-content: center;
 }
 
-.flow,
-.rule,
-.showcase,
-.collab,
-.cross-device,
-.product-intro {
-  /* Плоские полосы секций: фон без градиентов, разделение — волосяная линия. */
-  border-block-start: 1px solid var(--ui-border-color);
-}
-
 .cross-device {
   position: relative;
   display: grid;
@@ -5460,18 +5368,12 @@ html.light-theme .drow--windows .drow__icon {
   padding-block: clamp(var(--space-12), 10vw, var(--space-16));
   isolation: isolate;
   overflow: hidden;
-  background: linear-gradient(
-    180deg,
-    var(--color-bg) 0%,
-    color-mix(in oklab, var(--color-glow) 12%, var(--color-bg)) 55%,
-    color-mix(in oklab, var(--color-glow) 22%, var(--color-bg)) 100%
-  );
 }
 
 .cross-device__inner {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: clamp(var(--space-10), 6vw, var(--space-16));
+  gap: clamp(var(--space-6), 4vw, var(--space-10));
   max-inline-size: 1200px;
   margin-inline: auto;
   padding-inline: var(--space-6);
@@ -5494,30 +5396,16 @@ html.light-theme .drow--windows .drow__icon {
   position: relative;
   display: grid;
   justify-items: center;
-  gap: clamp(var(--space-10), 8vw, var(--space-16));
-}
-
-.cross-device__background {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  overflow: hidden;
-  /* Холст доски: та же точечная сетка, что в канвасе приложения
-     (BranchFlow: Background variant Dots, gap 20, радиус 1.5,
-     цвет --ui-border-color). Статичная фактура вместо цветных пятен. */
-  background-image: radial-gradient(circle, var(--ui-border-color) 1.5px, transparent 1.6px);
-  background-size: var(--space-5) var(--space-5);
-  -webkit-mask-image: radial-gradient(ellipse 85% 75% at 50% 45%, black 40%, transparent 100%);
-  mask-image: radial-gradient(ellipse 85% 75% at 50% 45%, black 40%, transparent 100%);
+  gap: var(--space-4);
 }
 
 .cross-device__devices {
   position: relative;
   z-index: 1;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 0.22fr);
+  grid-template-columns: minmax(0, 1fr) clamp(112px, 20%, 186px);
   align-items: end;
-  gap: clamp(var(--space-4), 3vw, var(--space-8));
+  gap: clamp(var(--space-5), 4vw, var(--space-10));
   inline-size: 100%;
   max-inline-size: 1000px;
   margin-inline: auto;
@@ -5561,7 +5449,6 @@ html.light-theme .drow--windows .drow__icon {
 
 .device-mockup__deck {
   z-index: 1;
-  filter: drop-shadow(0 10px 16px rgba(3, 8, 20, 0.34));
 }
 
 .device-mockup__deck .device-mockup__shell {
@@ -5573,7 +5460,6 @@ html.light-theme .drow--windows .drow__icon {
   transform-origin: 50% 96.2065%;
   transform: rotateX(0deg);
   backface-visibility: hidden;
-  filter: drop-shadow(0 20px 38px rgba(3, 8, 20, 0.42));
 }
 
 .device-mockup__lid .device-mockup__shell {
@@ -5582,7 +5468,6 @@ html.light-theme .drow--windows .drow__icon {
 
 .device-mockup--mobile {
   aspect-ratio: 735 / 1523;
-  filter: drop-shadow(0 14px 26px rgba(3, 8, 20, 0.42));
 }
 
 .device-mockup__screen {
@@ -5607,28 +5492,29 @@ html.light-theme .drow--windows .drow__icon {
   inline-size: 92.1088%;
   block-size: 96.8483%;
   /* Радиус выреза экрана в рамке — иначе квадратные углы скрина торчат. */
-  border-radius: 8% / 3.6%;
+  border-start-start-radius: 8% 3.6%;
+  border-start-end-radius: 8% 3.6%;
+  border-end-start-radius: 8% 3.6%;
+  border-end-end-radius: 8% 3.6%;
 }
 
 .device-mockup__shot {
   display: block;
   inline-size: 100%;
   block-size: 100%;
-  object-fit: cover;
+  object-fit: contain;
 }
 
 @media (max-width: 767px) {
   .cross-device__devices {
     grid-template-columns: minmax(0, 1fr);
     max-inline-size: 560px;
-    gap: 0;
+    gap: var(--space-5);
   }
 
   .cross-device__device--mobile {
-    inline-size: clamp(112px, 34%, 148px);
-    justify-self: end;
-    margin-block-start: calc(-1 * var(--space-8));
-    z-index: 2;
+    inline-size: clamp(112px, 42%, 156px);
+    justify-self: center;
   }
 }
 
