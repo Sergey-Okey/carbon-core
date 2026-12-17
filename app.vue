@@ -29,6 +29,8 @@ import {
   WELCOME_INBOX_TITLE,
   WELCOME_TOAST_MESSAGE,
 } from "~/utils/registrationWelcome";
+import { recordMilestone } from "~/utils/onboardingFunnel";
+import { getLocalDateKey } from "~/utils/analyticsMath";
 import { LEGACY_APP_QUERY_KEYS } from "~/utils/appRoute";
 
 const fatalError = useError()
@@ -546,6 +548,17 @@ async function initializeApplication() {
   }, CLOUD_SYNC_INTERVAL_MS);
 
   showWelcomeRegistrationIfNeeded();
+  syncUnsubscribers.push(tasksStore.$onAction(({ name, args, after }) => {
+    if (name !== 'completeTask' || accessStore.isDemo || !authStore.isAuthenticated) return
+    const account = authStore.currentUser?.id
+    const task = tasksStore.tasks.find(item => item.id === args[0])
+    if (!account || !task || task.done || !task.type.startsWith('TASK_') || task.sharedBoardIds?.length) return
+    after(() => {
+      if (task.done && authStore.currentUser?.id === account && !accessStore.isDemo) {
+        recordMilestone(account, 'completion', getLocalDateKey(new Date()))
+      }
+    })
+  }));
   if (friendsApi.canUseFriends()) friendsApi.start();
   if (sharedSync.canUseSharedBoards()) sharedSync.start();
   watch(
@@ -562,6 +575,9 @@ async function initializeApplication() {
 function showWelcomeRegistrationIfNeeded() {
   if (!import.meta.client) return
   if (!consumeWelcomeRegistrationPending()) return
+  if (!accessStore.isDemo && authStore.isAuthenticated && authStore.currentUser) {
+    recordMilestone(authStore.currentUser.id, 'registration', getLocalDateKey(new Date()))
+  }
 
   const { toast, push } = useNotification()
   toast({

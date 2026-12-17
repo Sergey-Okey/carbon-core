@@ -7,13 +7,17 @@
     :marker-end="markerEnd"
     :interaction-width="interactionWidth"
   />
+  <StagePulse v-if="activeEdges?.has(id) || previewEdges?.has(id)" :path="path" />
 </template>
 
 <script setup lang="ts">
+import StagePulse from './StagePulse.vue'
 import { computed } from 'vue'
 import { BaseEdge, useVueFlow, type EdgeProps } from '@vue-flow/core'
 
 const props = defineProps<EdgeProps>()
+const activeEdges = inject<Readonly<Ref<Set<string> | undefined>>>('timi-active-edges')
+const previewEdges = inject<Readonly<Ref<Set<string>>>>('timi-preview-edges')
 const flow = useVueFlow()
 
 const path = computed(() => {

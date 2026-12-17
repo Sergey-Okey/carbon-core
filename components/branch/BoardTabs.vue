@@ -53,33 +53,30 @@
         </Transition>
       </Teleport>
 
-      <AppModal v-if="createOpen" title="Новая доска" as-form size="sm" allow-overflow :close-on-backdrop="false"
+      <AppModal v-if="createOpen" title="Новая доска" as-form editor :editor-icon="LayoutDashboard" size="md" :close-on-backdrop="false"
         @close="closeCreate" @submit="submitCreate">
         <div class="board-setup">
           <div class="board-setup__preview" :style="{ '--board-mark': createColor || 'var(--color-accent)' }">
             <span class="board-setup__mark" aria-hidden="true">
               <component :is="boardIconComponent(createIcon)" :size="28" :weight="boardIconWeight(true)" />
             </span>
-            <div class="board-setup__preview-copy">
-              <strong>{{ createName.trim() || 'Без названия' }}</strong>
-            </div>
-          </div>
-          <AppFormField label="Название" for-id="board-create-name" :required="true">
-            <AppInput id="board-create-name" v-model="createName" size="lg"
-              placeholder="Например: Продукт, Учёба, Здоровье" maxlength="48" />
-          </AppFormField>
-          <div class="board-setup__visual">
-            <AppFormField label="Иконка">
-              <AppIconPicker v-model="createIcon" role="group" aria-label="Иконка" />
+            <AppFormField hide-label label="Название" for-id="board-create-name" :required="true">
+              <AppInput id="board-create-name" v-model="createName" size="lg"
+                placeholder="Название доски" required maxlength="48" />
             </AppFormField>
-            <AppFormField label="Цвет маркера">
+          </div>
+          <AppFormDetails label="Иконка и цвет">
+            <AppFormField hide-label label="Иконка">
+              <AppIconPicker v-model="createIcon" :preview-limit="3" role="group" aria-label="Иконка" />
+            </AppFormField>
+            <AppFormField hide-label label="Цвет">
               <AppCustomColorPicker v-model="createColor" label="Цвет маркера" compact size="lg"
                 role="group" aria-label="Цвет маркера" />
             </AppFormField>
-          </div>
+          </AppFormDetails>
         </div>
         <template #footer>
-          <div class="board-edit__footer">
+          <div class="modal-actions">
             <AppButton size="lg" type="button" variant="secondary" @click="closeCreate">
               Отмена
             </AppButton>
@@ -90,33 +87,30 @@
         </template>
       </AppModal>
 
-      <AppModal v-if="editingBoard" title="Изменить доску" as-form size="sm" allow-overflow :close-on-backdrop="false"
+      <AppModal v-if="editingBoard" title="Изменить доску" as-form editor :editor-icon="LayoutDashboard" size="md" :close-on-backdrop="false"
         @close="editingBoardId = null" @submit="saveEdit">
         <div class="board-setup">
           <div class="board-setup__preview" :style="{ '--board-mark': editColor || 'var(--color-accent)' }">
             <span class="board-setup__mark" aria-hidden="true">
               <component :is="boardIconComponent(editIcon)" :size="28" :weight="boardIconWeight(true)" />
             </span>
-            <div class="board-setup__preview-copy">
-              <strong>{{ editName.trim() || 'Без названия' }}</strong>
-            </div>
-          </div>
-          <AppFormField label="Название" for-id="board-tab-name" :required="true">
-            <AppInput id="board-tab-name" v-model="editName" size="lg" placeholder="Название доски"
-              maxlength="48" />
-          </AppFormField>
-          <div class="board-setup__visual">
-            <AppFormField label="Иконка">
-              <AppIconPicker v-model="editIcon" role="group" aria-label="Иконка" />
+            <AppFormField hide-label label="Название" for-id="board-tab-name" :required="true">
+              <AppInput id="board-tab-name" v-model="editName" size="lg" placeholder="Название доски"
+                required maxlength="48" />
             </AppFormField>
-            <AppFormField label="Цвет маркера">
+          </div>
+          <AppFormDetails label="Иконка и цвет">
+            <AppFormField hide-label label="Иконка">
+              <AppIconPicker v-model="editIcon" :preview-limit="3" role="group" aria-label="Иконка" />
+            </AppFormField>
+            <AppFormField hide-label label="Цвет">
               <AppCustomColorPicker v-model="editColor" label="Цвет маркера" compact size="lg"
                 role="group" aria-label="Цвет маркера" />
             </AppFormField>
-          </div>
+          </AppFormDetails>
         </div>
         <template #footer>
-          <div class="board-edit__footer">
+          <div class="modal-actions">
             <AppButton size="lg" type="button" variant="secondary" @click="editingBoardId = null">
               Отмена
             </AppButton>
@@ -135,7 +129,13 @@
 
 <script setup lang="ts">
 import { Panel } from '@vue-flow/core'
-import { PenSquare, Plus, RadioTower, Share2, Trash2, ImageDown } from 'lucide-vue-next'
+import LayoutDashboard from 'lucide-vue-next/dist/esm/icons/layout-dashboard.js'
+import PenSquare from 'lucide-vue-next/dist/esm/icons/square-pen.js'
+import Plus from 'lucide-vue-next/dist/esm/icons/plus.js'
+import RadioTower from 'lucide-vue-next/dist/esm/icons/radio-tower.js'
+import Share2 from 'lucide-vue-next/dist/esm/icons/share-2.js'
+import Trash2 from 'lucide-vue-next/dist/esm/icons/trash-2.js'
+import ImageDown from 'lucide-vue-next/dist/esm/icons/image-down.js'
 import { boardIconComponent, boardIconWeight } from '~/utils/boardIcons'
 
 const { launchReady } = useLaunchGate()
@@ -506,24 +506,15 @@ onBeforeUnmount(() => {
 
 .board-setup {
   display: grid;
-  gap: var(--space-6);
-}
-
-.board-setup__visual {
-  display: grid;
-  gap: var(--space-2);
-  min-width: 0;
+  gap: var(--form-field-gap);
 }
 
 .board-setup__preview {
-  @include nest-shell(var(--radius-md), var(--space-4));
-  display: flex;
-  align-items: center;
-  gap: var(--space-4);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: end;
+  gap: var(--form-field-gap);
   min-width: 0;
-  border: var(--ui-border);
-  background: color-mix(in srgb, var(--board-mark, var(--color-accent)) 10%, var(--color-surface-1));
-  box-shadow: var(--shadow-xs);
 }
 
 .board-setup__mark {
@@ -533,31 +524,10 @@ onBeforeUnmount(() => {
   justify-content: center;
   width: var(--space-12);
   height: var(--space-12);
-  border-radius: var(--radius-nested);
+  margin-block-end: var(--space-1);
+  border-radius: var(--radius-md);
   background: color-mix(in srgb, var(--board-mark, var(--color-accent)) 18%, transparent);
   color: var(--board-mark, var(--color-accent));
-}
-
-.board-setup__preview-copy {
-  display: grid;
-  gap: var(--space-1);
-  min-width: 0;
-
-  strong {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    color: var(--color-text-primary);
-    font-size: var(--text-sm);
-    font-weight: var(--weight-semibold);
-    text-wrap: balance;
-  }
-}
-
-.board-edit__footer {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--space-2);
 }
 
 .board-share {

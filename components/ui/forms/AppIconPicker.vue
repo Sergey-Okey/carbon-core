@@ -38,7 +38,7 @@
 </template>
 
 <script setup lang="ts">
-import { ChevronDown } from 'lucide-vue-next';
+import ChevronDown from 'lucide-vue-next/dist/esm/icons/chevron-down.js';
 import {
   BOARD_ICON_GROUPS,
   BOARD_ICON_NAMES,
@@ -51,10 +51,12 @@ const props = withDefaults(defineProps<{
   label?: string
   disabled?: boolean
   invalid?: boolean
+  previewLimit?: number
 }>(), {
   label: 'Иконка',
   disabled: false,
   invalid: false,
+  previewLimit: 8,
 })
 
 const emit = defineEmits<{
@@ -66,7 +68,6 @@ const panelEl = ref<HTMLElement | null>(null)
 const tabsEl = ref<HTMLElement | null>(null)
 const toggleEl = ref<HTMLElement | null>(null)
 const open = ref(false)
-const previewLimit = 8
 const activeGroupId = ref(groupIdForIcon(props.modelValue))
 const popoverStyle = ref<Record<string, string>>({
   top: '0px',
@@ -79,6 +80,7 @@ const activeGroup = computed(
 )
 
 const previewIcons = computed(() => {
+  const previewLimit = props.previewLimit
   const names = [...BOARD_ICON_NAMES]
   const selected = props.modelValue
   if (selected && !names.slice(0, previewLimit).includes(selected)) {

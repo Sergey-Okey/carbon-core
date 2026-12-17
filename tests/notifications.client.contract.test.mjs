@@ -171,7 +171,12 @@ test('the panel renders a loading state without touching the mobile geometry', a
   assert.match(panel, /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?panel-state--loading :deep\(\.skeleton\) \{\s*animation: none;/)
   assert.match(panel, /v-else-if="totalCount"/)
   assert.match(panel, /<EmptyState\r?\n {12}v-else/)
-  assert.match(panel, /border-radius: 0 0 var\(--radius-lg\) var\(--radius-lg\);/)
+  assert.match(panel, /border-radius: var\(--radius-lg\) var\(--radius-lg\) 0 0;/)
+  assert.match(panel, /inset-block-end: 0;/)
+  assert.match(panel, /padding-block-end: max\(var\(--space-2\), env\(safe-area-inset-bottom, 0px\)\)/)
+  assert.match(panel, /:aria-modal="mobile \|\| undefined"/)
+  assert.match(panel, /@keydown\.tab="keepMobileFocus"/)
+  assert.match(panel, /@keydown\.esc\.stop\.prevent="closeAndRestoreFocus"/)
 })
 
 test('the push channel is fired only from the settings toggle click', async () => {
@@ -272,7 +277,8 @@ test('failed unsubscribe restores the previous toggle state instead of lying off
 
 test('final push copy from the editor is set verbatim', async () => {
   const settings = await read('components/settings/SettingsPanel.vue')
-  assert.match(settings, /<em>События в приложении и push на это устройство<\/em>/)
+  assert.match(settings, /<em>\{\{ notificationStatus \}\}<\/em>/)
+  assert.match(settings, /notificationsOn\.value \? 'В приложении и на этом устройстве' : 'На этом устройстве выключены'/)
   assert.match(settings, /'Браузер блокирует push — разрешите уведомления в настройках сайта'/)
   assert.match(settings, /'Push сейчас недоступен — попробуйте позже'/)
   assert.match(settings, /'Не удалось отключить push на этом устройстве — попробуйте ещё раз'/)
@@ -446,16 +452,18 @@ test('the toast stack sits at the bottom on desktop and becomes a full-width top
     'на мобиле тост отбит от шапки через --app-main-pad-top с fallback для auth/admin, где переменной нет',
   )
   assert.match(containerMobile[1], /inset-block-end: auto/)
-  assert.match(containerMobile[1], /inset-inline: var\(--space-3\)/, 'боковые поля строки — токен --space-3')
+  assert.match(containerMobile[1], /inset-inline-start: max\(var\(--space-3\), env\(safe-area-inset-left, 0px\)\)/)
+  assert.match(containerMobile[1], /inset-inline-end: max\(var\(--space-3\), env\(safe-area-inset-right, 0px\)\)/)
   assert.match(containerMobile[1], /align-items: stretch/, 'плашки растянуты на всю ширину с общим левым краем')
 
   const plateMobile = toast.match(/\.toast \{[\s\S]*?@include mobile \{([\s\S]*?)\n {2}\}/)
   assert.ok(plateMobile, 'мобильный блок плашки не найден')
   const plateBase = plateMobile[0].slice(0, plateMobile[0].indexOf('@include mobile'))
+  assert.match(toast, /<TimiAvatar v-if="isReminder\(notif\.title\)"/)
   assert.match(plateBase, /align-self: stretch/, 'плашка тянется на всю ширину строки из базового правила')
   assert.match(plateBase, /inline-size: 100%/, 'ширина плашки — 100% ширины строки контейнера')
-  assert.match(plateMobile[1], /border-radius: var\(--radius-lg\)/, 'на мобиле строка-сообщение со скруглением панели, не пилюля')
-  assert.doesNotMatch(plateMobile[1], /border-radius: var\(--radius-full\)/, 'пилюля --radius-full на мобиле убрана')
+  assert.match(plateBase, /border-radius: var\(--radius-lg\)/, 'на мобиле строка-сообщение со скруглением панели, не пилюля')
+  assert.doesNotMatch(plateMobile[1], /border-radius:/, 'пилюля --radius-full на мобиле убрана')
   assert.match(toast, /\.toast \{[\s\S]*?border-radius: var\(--radius-lg\)/, 'десктоп остаётся скруглённой панелью')
 })
 
@@ -473,7 +481,7 @@ test('the pill structures content by meaning and never invents progress', async 
   )
   assert.match(
     toast,
-    /\{\{ notif\.title \?\? notif\.state\?\.status \}\}/,
+    /\{\{ toastTitle\(notif\.title\) \?\? notif\.state\?\.status \}\}/,
     'левый слот шапки берёт заголовок, а без него — статус состояния, и ничего не выдумывает',
   )
   assert.match(toast, /class="message">\{\{ notif\.message \}\}/, 'текст остаётся в каждой плашке')
@@ -551,13 +559,13 @@ test('the expanded pill stacks head, body and dots like the island mockup', asyn
   )
 })
 
-test('the pill expands from the top edge on motion tokens and stills down on reduced motion', async () => {
+test('the toast slides in from the top edge on motion tokens and stills down on reduced motion', async () => {
   const toast = await read('components/base/ToastContainer.vue')
   assert.doesNotMatch(toast, /translateY\(-24px\)/, 'хардкод смещения ушёл на токены')
   assert.match(
     toast,
-    /transform: translateY\(calc\(-1 \* var\(--space-6\)\)\) scale\(0\.8\)/,
-    'появление: пилюля раскрывается сверху с уменьшением',
+    /transform: translateY\(calc\(-1 \* var\(--space-3\)\)\);/,
+    'появление: строка смещается сверху',
   )
   assert.match(toast, /\.toast-enter-from,\s*\.toast-leave-to \{/, 'выход симметричен появлению')
   assert.match(
@@ -593,7 +601,7 @@ test('the message keeps four lines and the row keeps a single radius', async () 
     /line-height: var\(--leading-normal\)/,
     'четыре строки читаются плотнее при нормальном межстрочном, а не tight',
   )
-  assert.match(messageBlock[1], /overflow-wrap: break-word/, 'длинные слова по-прежнему переносятся')
+  assert.match(messageBlock[1], /overflow-wrap: anywhere/, 'длинные слова по-прежнему переносятся')
 
   const titleBlock = toast.match(/\.title \{([\s\S]*?)\n {2}\}/)
   assert.ok(titleBlock, 'блок .title не найден')
@@ -616,7 +624,7 @@ test('the message keeps four lines and the row keeps a single radius', async () 
   assert.ok(plateMobile, 'мобильный блок плашки не найден')
   const plateBase = plateMobile[0].slice(0, plateMobile[0].indexOf('@include mobile'))
   assert.match(
-    plateMobile[1],
+    plateBase,
     /border-radius: var\(--radius-lg\)/,
     'строка-сообщение держит радиус панели и на мобиле',
   )
@@ -628,18 +636,14 @@ test('the message keeps four lines and the row keeps a single radius', async () 
   assert.match(
     plateBase,
     /padding: var\(--space-3\)/,
-    'паддинг строки — токен --space-3 со всех сторон: правило одно для десктопа и мобилы',
+    'паддинг строки — токен --space-3 со всех сторон: базовый стиль',
   )
   assert.match(
     plateMobile[1],
-    /&\.is-card \{[\s\S]*?padding: var\(--panel-padding\)/,
-    'две и больше строк — карточка: полный паддинг панели',
+    /&\.is-card \.copy \{ padding-block: var\(--space-1\)/,
+    'дополнительное место для текста карточки',
   )
-  assert.match(
-    plateMobile[1],
-    /border-radius: var\(--radius-lg\)/,
-    'единый радиус --radius-lg в mobile-блоке покрывает и карточку — растянутый стадион запрещён',
-  )
+  assert.doesNotMatch(plateMobile[1], /border-radius:/)
 
   assert.match(
     toast,

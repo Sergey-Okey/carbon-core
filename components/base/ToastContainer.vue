@@ -31,14 +31,15 @@
             <circle class="toast-ring__track" cx="12" cy="12" r="11" />
             <circle class="toast-ring__value" cx="12" cy="12" r="11" />
           </svg>
-          <component :is="typeIcons[notif.type]" />
+          <TimiAvatar v-if="isReminder(notif.title)" />
+          <component v-else :is="typeIcons[notif.type]" />
         </span>
         <div class="copy">
           <div
             v-if="notif.title || notif.state?.status || notif.state?.steps.length"
             class="head"
           >
-            <span v-if="notif.title || notif.state?.status" class="title">{{ notif.title ?? notif.state?.status }}</span>
+            <span v-if="notif.title || notif.state?.status" class="title">{{ toastTitle(notif.title) ?? notif.state?.status }}</span>
             <span
               v-if="notif.state && notif.state.steps.length"
               class="head-count"
@@ -100,7 +101,10 @@
 </template>
 
 <script setup lang="ts">
-import { Check, Info, AlertTriangle, XCircle } from 'lucide-vue-next'
+import Check from 'lucide-vue-next/dist/esm/icons/check.js'
+import Info from 'lucide-vue-next/dist/esm/icons/info.js'
+import AlertTriangle from 'lucide-vue-next/dist/esm/icons/triangle-alert.js'
+import XCircle from 'lucide-vue-next/dist/esm/icons/circle-x.js'
 import type { NotificationType, ToastNotification } from '~/types/notification.types'
 
 const typeIcons: Record<NotificationType, typeof Check> = {
@@ -108,6 +112,14 @@ const typeIcons: Record<NotificationType, typeof Check> = {
   info: Info,
   warning: AlertTriangle,
   error: XCircle,
+}
+
+function isReminder(title?: string) {
+  return title?.startsWith('Тими · ') || title === 'Напоминание' || title === 'Пропущенное напоминание'
+}
+
+function toastTitle(title?: string) {
+  return title && isReminder(title) && !title.startsWith('Тими · ') ? `Тими · ${title}` : title
 }
 
 const { notifications, removeNotification } = useNotification()
@@ -216,7 +228,8 @@ function doneCount(notif: ToastNotification) {
       calc(env(safe-area-inset-top, 0px) + var(--space-11) + var(--space-4))
     );
     inset-block-end: auto;
-    inset-inline: var(--space-3);
+    inset-inline-start: max(var(--space-3), env(safe-area-inset-left, 0px));
+    inset-inline-end: max(var(--space-3), env(safe-area-inset-right, 0px));
     align-items: stretch;
     inline-size: auto;
   }
@@ -248,11 +261,12 @@ function doneCount(notif: ToastNotification) {
   }
 
   @include mobile {
-    border-radius: var(--radius-lg);
-
-    &.is-card {
-      padding: var(--panel-padding);
-    }
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
+    box-sizing: border-box;
+    background: var(--color-surface-2);
+    &.is-card .toast-type { margin-block-start: var(--space-2); }
+    &.is-card .copy { padding-block: var(--space-1); }
   }
 
   .toast-type {
@@ -332,7 +346,7 @@ function doneCount(notif: ToastNotification) {
     font-size: var(--text-sm);
     line-height: var(--leading-normal);
     font-weight: var(--weight-medium);
-    overflow-wrap: break-word;
+    overflow-wrap: anywhere;
     @include text-clamp(4);
   }
 
@@ -390,6 +404,11 @@ function doneCount(notif: ToastNotification) {
   }
 
   .toast-action {
+    grid-row: 2;
+    grid-column: 2 / -1;
+    justify-self: start;
+    max-inline-size: 100%;
+    overflow-wrap: anywhere;
     background: transparent;
     color: var(--color-accent);
     border: var(--ui-border);
@@ -413,6 +432,8 @@ function doneCount(notif: ToastNotification) {
   }
 
   .toast-close {
+    grid-row: 1;
+    grid-column: 3;
     display: inline-grid;
     place-items: center;
     flex: 0 0 auto;
@@ -445,6 +466,11 @@ function doneCount(notif: ToastNotification) {
     }
 
     @media (pointer: coarse) {
+      inline-size: var(--touch-target);
+      block-size: var(--touch-target);
+    }
+
+    @include mobile {
       inline-size: var(--touch-target);
       block-size: var(--touch-target);
     }
@@ -511,8 +537,15 @@ function doneCount(notif: ToastNotification) {
   .toast-enter-from,
   .toast-leave-to {
     opacity: 0;
-    transform: translateY(calc(-1 * var(--space-6))) scale(0.8);
+    transform: translateY(calc(-1 * var(--space-3)));
   }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast-enter-active,
+  .toast-leave-active,
+  .toast-move { transition: none; }
+  .toast-ring { display: none; }
 }
 
 @keyframes toast-ring-countdown {

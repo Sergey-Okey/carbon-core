@@ -32,7 +32,11 @@
 </template>
 
 <script setup lang="ts">
-import { Bold, Italic, List, ListOrdered, ListTodo } from 'lucide-vue-next';
+import Bold from 'lucide-vue-next/dist/esm/icons/bold.js'
+import Italic from 'lucide-vue-next/dist/esm/icons/italic.js'
+import List from 'lucide-vue-next/dist/esm/icons/list.js'
+import ListOrdered from 'lucide-vue-next/dist/esm/icons/list-ordered.js'
+import ListTodo from 'lucide-vue-next/dist/esm/icons/list-todo.js';
 import { htmlToNote, noteIsEmpty, noteToHtml } from '~/utils/noteMarkup';
 
 const props = withDefaults(

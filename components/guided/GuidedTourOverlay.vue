@@ -1,83 +1,33 @@
 <template>
   <Teleport to="body">
-    <div v-if="tour.isActive" class="guided-tour" aria-live="polite">
-      <div
-        v-if="targetRect && !tour.isFinishStep"
-        class="guided-tour__spot"
-        :style="spotStyle"
-      />
-
+    <div v-if="tour.isActive" class="guided-tour">
+      <div v-if="rect" class="guided-tour__spot" :style="spotStyle" aria-hidden="true" />
       <article
-        ref="cardRef"
+        v-show="visible && !covered"
+        ref="card"
         class="guided-tour__card"
-        :class="[
-          `is-${cardPlacement}`,
-          {
-            'is-centered': !targetRect || tour.isFinishStep,
-            'is-missing': isTargetMissing,
-          },
-        ]"
-        :style="cardStyle"
+        :class="placement ? 'is-' + placement.side : 'is-centered'"
+        :style="placement?.style"
+        aria-labelledby="guided-title"
       >
-        <div class="guided-tour__head">
-          <span class="guided-tour__step">{{ currentNumber }} / {{ totalSteps }}</span>
-          <button
-            type="button"
-            class="guided-tour__close"
-            aria-label="Закрыть обучение"
-            @click="tour.pause"
-          >
-            <X :size="14" />
+        <TourProgress :current="tour.currentStepIndex + 1" :total="tour.steps.length">
+          <button type="button" class="guided-tour__close" aria-label="Закрыть обучение" @click="tour.pause">
+            <X :size="18" />
           </button>
+        </TourProgress>
+        <div aria-live="polite" aria-atomic="true">
+          <h3 id="guided-title">{{ tour.currentStep.title }}</h3>
+          <p>{{ description }}</p>
         </div>
-
-        <h3>{{ tour.currentStep.title }}</h3>
-        <p>{{ visibleText }}</p>
-        <div v-if="tour.hasProgress" class="guided-tour__progress">
-          <span>{{ tour.currentProgress }} / {{ tour.currentRequired }}</span>
-          <div>
-            <i
-              :style="{ width: `${Math.min(100, (tour.currentProgress / tour.currentRequired) * 100)}%` }"
-            />
-          </div>
-        </div>
-        <p v-if="tour.currentStep.hint && !isTargetMissing" class="guided-tour__hint">
-          {{ tour.currentStep.hint }}
-        </p>
-
-        <div class="guided-tour__actions">
-          <button
-            type="button"
-            class="guided-tour__ghost"
-            :disabled="!tour.canGoBack"
+        <div v-if="actionLabel" class="guided-tour__actions">
+          <AppButton
+            v-if="tour.canGoBack && !missing && !tour.isFinishStep && tour.currentStep.id !== 'board'"
+            variant="ghost"
             @click="tour.back"
           >
             Назад
-          </button>
-          <button
-            v-if="targetRect && !tour.isFinishStep"
-            type="button"
-            class="guided-tour__ghost"
-            @click="focusTarget"
-          >
-            Показать
-          </button>
-          <button
-            v-if="tour.currentStep.optional"
-            type="button"
-            class="guided-tour__primary"
-            @click="tour.next"
-          >
-            Далее
-          </button>
-          <button
-            v-if="tour.isFinishStep"
-            type="button"
-            class="guided-tour__primary"
-            @click="tour.finish"
-          >
-            Завершить
-          </button>
+          </AppButton>
+          <AppButton variant="primary" @click="advance">{{ actionLabel }}</AppButton>
         </div>
       </article>
     </div>
@@ -85,271 +35,161 @@
 </template>
 
 <script setup lang="ts">
-import { X } from 'lucide-vue-next'
+import X from 'lucide-vue-next/dist/esm/icons/x.js'
+import TourProgress from './TourProgress.vue'
 
 const tour = useGuidedTourStore()
-const cardRef = ref<HTMLElement | null>(null)
-const targetRect = ref<DOMRect | null>(null)
-const isMobile = ref(false)
-const isTargetMissing = ref(false)
-const cardPlacement = ref<'top' | 'right' | 'bottom' | 'left' | 'center'>('right')
-const cardSize = ref({ width: 330, height: 240 })
-const viewportSize = ref({ width: 0, height: 0 })
-let activeTarget: HTMLElement | null = null
-let frameId: number | null = null
-let stepChangeUpdate = false
-let cardResizeObserver: ResizeObserver | null = null
+const card = ref<HTMLElement | null>(null)
+const rect = shallowRef<DOMRect | null>(null)
+const anchor = shallowRef<DOMRect | null>(null)
+const missing = ref(false)
+const blocked = ref(false)
+const viewport = ref({ width: 0, height: 0 })
+const cardHeight = ref(210)
+let frame = 0
+let targetObserver: MutationObserver | undefined
+let revealTimer: number | undefined
+let resizeObserver: ResizeObserver | undefined
+const visible = computed(() => !blocked.value && (tour.isFinishStep || missing.value || !!rect.value))
+const editing = computed(() => tour.currentStep.id === 'task-save')
+const description = computed(() => missing.value
+  ? tour.currentStep.recoveryText || 'Вернитесь к предыдущему шагу, чтобы снова открыть нужный раздел.'
+  : tour.currentStep.text)
+const actionLabel = computed(() => {
+  if (tour.isFinishStep) return 'Завершить'
+  if (missing.value && !tour.currentStep.optional) return tour.canGoBack ? 'Вернуться' : 'Повторить'
+  if (tour.currentStep.optional) return 'Далее'
+  if (editing.value) return ''
+  return tour.currentStep.id === 'task-add' ? 'Добавить задачу'
+    : tour.currentStep.id === 'board' ? 'Открыть доску' : 'Открыть задачи'
+})
 
-const currentNumber = computed(() =>
-  Math.min(tour.currentStepIndex + 1, tour.steps.length)
-)
-const totalSteps = computed(() => tour.steps.length)
-const visibleText = computed(() =>
-  isTargetMissing.value
-    ? tour.currentStep.recoveryText || 'Похоже, нужный элемент сейчас закрыт. Вернитесь на шаг назад или откройте его снова.'
-    : tour.currentStep.text
-)
+function advance() {
+  if (tour.isFinishStep) return tour.finish()
+  if (tour.currentStep.optional) return tour.next()
+  if (missing.value) return tour.canGoBack ? tour.back() : reset()
+  if (!editing.value) findTarget()?.click()
+}
 
 const spotStyle = computed(() => {
-  if (!targetRect.value) return {}
-
-  return {
-    width: `${targetRect.value.width + 12}px`,
-    height: `${targetRect.value.height + 12}px`,
-    transform: `translate(${targetRect.value.left - 6}px, ${targetRect.value.top - 6}px)`,
-  }
+  const box = rect.value
+  return box ? {
+    width: box.width + 8 + 'px', height: box.height + 8 + 'px',
+    left: box.left - 4 + 'px', top: box.top - 4 + 'px',
+  } : {}
 })
 
-
-
-const cardOptions = computed(() => {
-  if (!targetRect.value || tour.isFinishStep || isTargetMissing.value) return { best: null }
-
-  const edge = isMobile.value ? 10 : 12
-  const gap = isMobile.value ? 12 : 14
-  const safeTop = edge
-  const safeBottom = isMobile.value ? 86 : edge
-  const viewportWidth = viewportSize.value.width || window.innerWidth
-  const viewportHeight = viewportSize.value.height || window.innerHeight
-  const width = isMobile.value
-    ? Math.min(cardSize.value.width, viewportWidth - edge * 2)
-    : cardSize.value.width
-  const height = Math.min(cardSize.value.height, viewportHeight - safeTop - safeBottom)
-  const rect = targetRect.value
-  const spaces = {
-    right: viewportWidth - edge - rect.right - gap,
-    left: rect.left - edge - gap,
-    bottom: viewportHeight - safeBottom - rect.bottom - gap,
-    top: rect.top - safeTop - gap,
-  }
+const placement = computed(() => {
+  const box = anchor.value
+  const target = rect.value
+  if (!box || !target) return null
+  const { width, height } = viewport.value
+  const edge = 12
+  const gap = 18
+  const w = Math.min(344, width - 2 * edge)
+  const h = cardHeight.value
+  const centerX = target.left + target.width / 2
+  const centerY = target.top + target.height / 2
   const options = [
-    {
-      placement: 'right' as const,
-      left: rect.right + gap,
-      top: rect.top + rect.height / 2 - height / 2,
-      available: spaces.right,
-      needed: width,
-    },
-    {
-      placement: 'left' as const,
-      left: rect.left - width - gap,
-      top: rect.top + rect.height / 2 - height / 2,
-      available: spaces.left,
-      needed: width,
-    },
-    {
-      placement: 'bottom' as const,
-      left: rect.left + rect.width / 2 - width / 2,
-      top: rect.bottom + gap,
-      available: spaces.bottom,
-      needed: height,
-    },
-    {
-      placement: 'top' as const,
-      left: rect.left + rect.width / 2 - width / 2,
-      top: rect.top - height - gap,
-      available: spaces.top,
-      needed: height,
-    },
+    { side: 'right', x: box.right + gap, y: centerY - h / 2, fits: box.right + gap + w <= width - edge },
+    { side: 'left', x: box.left - gap - w, y: centerY - h / 2, fits: box.left >= w + gap + edge },
+    { side: 'top', x: centerX - w / 2, y: box.top - gap - h, fits: box.top >= h + gap + edge },
+    { side: 'bottom', x: centerX - w / 2, y: box.bottom + gap, fits: box.bottom + h + gap <= height - edge },
   ]
-  const fitting = options
-    .filter((option) => option.available >= option.needed)
-    .sort((a, b) => b.available - a.available)
-
+  const option = options.find(item => item.fits)
+  if (!option) return null
+  const x = Math.max(edge, Math.min(option.x, width - edge - w))
+  const y = Math.max(edge, Math.min(option.y, height - edge - h))
   return {
-    best:
-      fitting[0] ||
-      [...options].sort(
-        (a, b) => b.available / Math.max(1, b.needed) - a.available / Math.max(1, a.needed)
-      )[0],
-    width,
-    height,
-    edge,
-    safeTop,
-    safeBottom,
-    viewportWidth,
-    viewportHeight,
+    side: option.side,
+    style: {
+      left: x + 'px', top: y + 'px',
+      '--pointer-x': Math.max(24, Math.min(w - 24, centerX - x)) + 'px',
+      '--pointer-y': Math.max(24, Math.min(h - 24, centerY - y)) + 'px',
+    },
   }
 })
 
-
-
-const computedPlacement = computed<'top' | 'right' | 'bottom' | 'left'>(
-  () => cardOptions.value.best?.placement ?? 'right'
-)
-
-watch(
-  computedPlacement,
-  (placement) => {
-    cardPlacement.value = placement
-  },
-  { immediate: true }
-)
-
-const cardStyle = computed(() => {
-  const options = cardOptions.value
-  if (!options.best) return {}
-  const { best, width, height, edge, safeTop, safeBottom, viewportWidth, viewportHeight } =
-    options
-
-  return {
-    width: `${width}px`,
-    maxHeight: `${Math.max(180, viewportHeight - safeTop - safeBottom)}px`,
-    transform: `translate(${clamp(best.left, edge, viewportWidth - width - edge)}px, ${clamp(best.top, safeTop, viewportHeight - height - safeBottom)}px)`,
-  }
-})
-
-function clamp(value: number, min: number, max: number) {
-  return Math.min(max, Math.max(min, value))
-}
-
-function clearTargetClass() {
-  if (!activeTarget) return
-  activeTarget.classList.remove('tour-target-active')
-  activeTarget = null
-}
+// When the keyboard fills the screen the form and its highlighted save button take precedence.
+const covered = computed(() => editing.value && !!rect.value && !placement.value)
 
 function findTarget() {
-  if (!tour.currentStep.target) return null
-
-  return (
-    Array.from(
-      document.querySelectorAll<HTMLElement>(`[data-tour="${tour.currentStep.target}"]`)
-    ).find((element) => {
-      const rect = element.getBoundingClientRect()
-      const style = window.getComputedStyle(element)
-      return (
-        rect.width > 0 &&
-        rect.height > 0 &&
-        style.display !== 'none' &&
-        style.visibility !== 'hidden'
-      )
-    }) || null
-  )
+  const key = tour.currentStep.target
+  if (!key) return
+  return Array.from(document.querySelectorAll<HTMLElement>('[data-tour="' + key + '"]'))
+    .find(el => el.offsetWidth && el.offsetHeight && getComputedStyle(el).visibility !== 'hidden')
 }
 
-function focusTarget() {
+function refresh() {
+  if (!tour.isActive) return
+  viewport.value = { width: window.innerWidth, height: window.visualViewport?.height || window.innerHeight }
   const target = findTarget()
-  if (!target) {
-    isTargetMissing.value = true
-    return
+  const modal = document.querySelector('.app-modal')
+  blocked.value = !!modal && !modal.contains(target ?? null)
+  if (target && !rect.value && !blocked.value) {
+    target.scrollIntoView({ block: tour.currentStep.id === 'task-add' ? 'center' : 'nearest', inline: 'nearest' })
   }
-
-  target.scrollIntoView({
-    block: isMobile.value ? 'center' : 'nearest',
-    inline: 'center',
-    behavior: 'smooth',
-  })
-  window.setTimeout(scheduleUpdate, 260)
-}
-
-function updateTarget() {
-  if (!import.meta.client || !tour.isActive) return
-
-  clearTargetClass()
-  isMobile.value = window.innerWidth < 768
-  viewportSize.value = {
-    width: window.innerWidth,
-    height: window.innerHeight,
-  }
-
-  const target = findTarget()
-
-  if (!target || tour.isFinishStep) {
-    isTargetMissing.value = !!tour.currentStep.target && !tour.isFinishStep
-    targetRect.value = null
-    cardPlacement.value = 'center'
-    return
-  }
-
-  isTargetMissing.value = false
-  activeTarget = target
-  activeTarget.classList.add('tour-target-active')
-  const rect = target.getBoundingClientRect()
-
-  if (stepChangeUpdate) {
-    stepChangeUpdate = false
-    focusTarget()
-  }
-
-  targetRect.value = rect
-  nextTick(measureCard)
-}
-
-function measureCard() {
-  const card = cardRef.value
-  if (!card) return
-  const rect = card.getBoundingClientRect()
-  const nextSize = {
-    width: isMobile.value ? Math.min(360, window.innerWidth - 20) : rect.width,
-    height: rect.height,
-  }
-  if (
-    Math.abs(nextSize.width - cardSize.value.width) > 1 ||
-    Math.abs(nextSize.height - cardSize.value.height) > 1
-  ) {
-    cardSize.value = nextSize
+  rect.value = blocked.value ? null : target?.getBoundingClientRect() ?? null
+  anchor.value = rect.value && modal ? modal.getBoundingClientRect() : rect.value
+  if (rect.value) missing.value = false
+  else if (!tour.isFinishStep && !blocked.value && revealTimer === undefined) {
+    revealTimer = window.setTimeout(() => {
+      revealTimer = undefined
+      if (!rect.value && !blocked.value) missing.value = true
+    }, 750)
   }
 }
 
-function scheduleUpdate() {
-  if (frameId) window.cancelAnimationFrame(frameId)
-  frameId = window.requestAnimationFrame(updateTarget)
+function schedule() {
+  if (!tour.isActive) return
+  window.cancelAnimationFrame(frame)
+  frame = window.requestAnimationFrame(refresh)
 }
 
-watch(
-  () => [tour.isActive, tour.currentStepIndex, tour.currentProgress],
-  async () => {
-    stepChangeUpdate = true
-    await nextTick()
-    scheduleUpdate()
+function reset() {
+  window.clearTimeout(revealTimer)
+  targetObserver?.disconnect()
+  revealTimer = undefined
+  rect.value = null
+  anchor.value = null
+  missing.value = false
+  if (tour.isActive) {
+    targetObserver?.observe(document.body, { childList: true, subtree: true })
+    schedule()
   }
-)
+}
 
-watch(cardRef, (card, previousCard) => {
-  if (previousCard) cardResizeObserver?.unobserve(previousCard)
-  if (card) {
-    cardResizeObserver?.observe(card)
-    nextTick(measureCard)
-  }
+watch(() => [tour.isActive, tour.currentStepIndex], reset, { flush: 'post' })
+watch(card, (el, previous) => {
+  if (previous) resizeObserver?.unobserve(previous)
+  if (el) resizeObserver?.observe(el)
 })
 
 onMounted(() => {
   tour.hydrate()
-  stepChangeUpdate = true
-  nextTick(scheduleUpdate)
-  cardResizeObserver = new ResizeObserver(measureCard)
-  if (cardRef.value) cardResizeObserver.observe(cardRef.value)
-  window.addEventListener('resize', scheduleUpdate)
-  window.addEventListener('scroll', scheduleUpdate, true)
+  // Lazy panels and dialogs can mount or disappear without changing the step.
+  targetObserver = new MutationObserver(records => {
+    if (records.some(record => !card.value?.contains(record.target))) schedule()
+  })
+  resizeObserver = new ResizeObserver(() => {
+    if (card.value?.offsetHeight) cardHeight.value = card.value.offsetHeight
+  })
+  if (card.value) resizeObserver.observe(card.value)
+  reset()
+  window.addEventListener('resize', schedule)
+  window.addEventListener('scroll', schedule, true)
+  window.addEventListener('transitionend', schedule, true)
+  window.visualViewport?.addEventListener('resize', schedule)
 })
-
 onBeforeUnmount(() => {
-  clearTargetClass()
-  if (frameId) window.cancelAnimationFrame(frameId)
-  cardResizeObserver?.disconnect()
-  window.removeEventListener('resize', scheduleUpdate)
-  window.removeEventListener('scroll', scheduleUpdate, true)
+  window.clearTimeout(revealTimer)
+  targetObserver?.disconnect()
+  window.cancelAnimationFrame(frame)
+  resizeObserver?.disconnect()
+  window.removeEventListener('resize', schedule)
+  window.removeEventListener('scroll', schedule, true)
+  window.removeEventListener('transitionend', schedule, true)
+  window.visualViewport?.removeEventListener('resize', schedule)
 })
 </script>
 
@@ -363,201 +203,100 @@ onBeforeUnmount(() => {
 
 .guided-tour__spot {
   position: fixed;
-  top: 0;
-  left: 0;
-  border-radius: var(--border-radius-lg);
-  border: var(--ui-border);
-  border-color: color-mix(in srgb, var(--accent) 72%, transparent);
-  box-shadow:
-    0 0 0 9999px color-mix(in srgb, var(--bg) 32%, transparent),
-    0 0 30px color-mix(in srgb, var(--accent) 26%, transparent);
-  transition:
-    transform var(--transition-standard),
-    width var(--transition-standard),
-    height var(--transition-standard);
+  border-radius: var(--radius-lg);
+  border: 2px solid var(--color-accent);
+  box-shadow: 0 0 0 100vmax color-mix(in srgb, var(--color-bg) 32%, transparent);
 }
 
 .guided-tour__card {
-  @include glass;
   position: fixed;
-  top: 0;
-  left: 0;
   display: grid;
-  gap: var(--space-2);
-  min-height: 0;
-  padding: var(--space-3);
-  border-radius: var(--border-radius-lg);
-  color: var(--text);
+  gap: var(--space-4);
+  width: min(344px, calc(100dvw - var(--space-6)));
+  box-sizing: border-box;
+  padding: var(--space-4);
+  background: var(--color-surface-1);
+  border: var(--ui-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  color: var(--color-text-primary);
   pointer-events: auto;
-  animation: tour-card-in var(--duration-fast) var(--ease-standard) both;
 
-  &.is-centered,
-  &.is-missing {
-    top: 50%;
+  &.is-centered {
     left: 50%;
-    width: min(360px, calc(100vw - var(--space-8)));
+    top: 50%;
+    max-height: calc(100dvh - var(--space-6));
+    overflow: auto;
     transform: translate(-50%, -50%);
+  }
+
+  &:not(.is-centered)::before {
+    content: '';
+    position: absolute;
+    top: var(--edge-y, var(--pointer-y));
+    left: var(--edge-x, var(--pointer-x));
+    width: var(--space-3);
+    height: var(--space-3);
+    background: inherit;
+    border-top: var(--ui-border);
+    border-left: var(--ui-border);
+    transform: translate(-50%, -50%) rotate(var(--angle));
+  }
+
+  &.is-right {
+    --edge-x: 0%;
+    --angle: -45deg;
+  }
+
+  &.is-left {
+    --edge-x: 100%;
+    --angle: 135deg;
+  }
+
+  &.is-bottom {
+    --edge-y: 0%;
+    --angle: 45deg;
+  }
+
+  &.is-top {
+    --edge-y: 100%;
+    --angle: -135deg;
   }
 
   h3 {
     @include heading-3;
+    margin: 0;
   }
 
   p {
-    @include meta-text;
+    margin: var(--space-2) 0 0;
+    font-size: var(--text-sm);
+    line-height: var(--body-leading);
+    color: var(--color-text-secondary);
   }
 }
 
-.guided-tour__head,
 .guided-tour__actions {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
   gap: var(--space-2);
 }
 
-.guided-tour__head {
-  justify-content: space-between;
-}
-
-.guided-tour__actions {
-  justify-content: flex-end;
-  flex-wrap: wrap;
-  margin-top: var(--space-1);
-}
-
-.guided-tour__step {
-  color: var(--accent);
-  font-size: var(--text-xs);
-  font-weight: 700;
-}
-
-.guided-tour__hint {
-  @include meta-text;
-  color: var(--color-text-primary);
-}
-
-.guided-tour__progress {
-  display: grid;
-  gap: var(--space-1);
-
-  span {
-    color: var(--accent);
-    font-size: var(--text-xs);
-    font-weight: 700;
-  }
-
-  div {
-    overflow: hidden;
-    height: 4px;
-    border-radius: var(--border-radius-pill);
-    background: color-mix(in srgb, var(--text) 10%, transparent);
-  }
-
-  i {
-    display: block;
-    height: 100%;
-    border-radius: inherit;
-    background: var(--accent);
-    transition: width var(--transition-standard);
-  }
-}
-
-.guided-tour__close,
-.guided-tour__ghost,
-.guided-tour__primary {
-  border: 0;
-  border-radius: var(--border-radius-pill);
-  background: transparent;
-  color: var(--dim);
-  cursor: pointer;
-  font: inherit;
-  transition:
-    background-color var(--transition-standard),
-    color var(--transition-standard),
-    opacity var(--transition-standard);
-
-  &:hover:not(:disabled) {
-    color: var(--text);
-    background: color-mix(in srgb, var(--text) 8%, transparent);
-  }
-
-  &:disabled {
-    opacity: 0.38;
-    cursor: default;
-  }
-}
-
 .guided-tour__close {
-  display: inline-grid;
+  display: grid;
   place-items: center;
-  width: var(--space-8);
-  height: var(--space-8);
-}
+  width: var(--touch-target);
+  height: var(--touch-target);
+  margin: calc(-1 * var(--space-2)) calc(-1 * var(--space-2)) calc(-1 * var(--space-2)) 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-text-secondary);
+  border-radius: var(--radius-full);
+  cursor: pointer;
 
-.guided-tour__ghost,
-.guided-tour__primary {
-  min-height: var(--space-9);
-  padding: 0 var(--space-3);
-  font-size: var(--text-sm);
-}
-
-@media (pointer: coarse), (max-width: 767px) {
-  .guided-tour__ghost,
-  .guided-tour__primary {
-    min-height: var(--space-11);
-  }
-}
-
-.guided-tour__primary {
-  background: var(--accent);
-  color: var(--bg);
-
-  &:hover:not(:disabled) {
-    background: var(--accent);
-    color: var(--bg);
-  }
-}
-
-:global(.tour-target-active) {
-  position: relative;
-  z-index: 6100 !important;
-}
-
-@keyframes tour-card-in {
-  from {
-    opacity: 0;
-    filter: blur(8px);
-  }
-
-  to {
-    opacity: 1;
-    filter: blur(0);
-  }
-}
-
-@include mobile {
-  .guided-tour__spot {
-    border-radius: var(--border-radius-md);
-  }
-
-  .guided-tour__card {
-    max-width: calc(100dvw - 20px);
-    overflow: auto;
-    padding: var(--space-3);
-  }
-
-  .guided-tour__card.is-centered,
-  .guided-tour__card.is-missing {
-    width: min(360px, calc(100dvw - 20px));
-  }
-
-  .guided-tour__actions {
-    justify-content: space-between;
-  }
-
-  .guided-tour__ghost,
-  .guided-tour__primary {
-    min-height: var(--space-11);
-  }
+  &:hover { background: var(--color-bg); }
+  &:focus-visible { @include focus-ring(var(--focus-ring-shadow), null); }
 }
 </style>

@@ -100,7 +100,8 @@
 </template>
 
 <script setup lang="ts">
-import { ChevronDown, Plus } from 'lucide-vue-next'
+import ChevronDown from 'lucide-vue-next/dist/esm/icons/chevron-down.js'
+import Plus from 'lucide-vue-next/dist/esm/icons/plus.js'
 import type { Task, TaskType } from '~/types/task.types'
 import { isArchivedTask } from '~/utils/taskArchive'
 
@@ -109,6 +110,7 @@ const props = withDefaults(
     modelValue: string[]
     tasks: Task[]
     label?: string
+    retainLabel?: boolean
     showType?: boolean
     elsewhereIds?: string[]
     single?: boolean
@@ -239,8 +241,8 @@ const triggerLabel = computed(() => {
     return props.tasks.find((task) => task.id === selectedId)?.title || props.emptyLabel
   }
   const count = props.modelValue.length
-  if (!count) return props.label || 'Выбрать задачи'
-  return `Выбрано: ${count}`
+  if (!count) return props.retainLabel ? (props.label || 'Выбрать задачи') : 'Выбрать'
+  return props.retainLabel ? `${props.label} · ${count}` : `Выбрано: ${count}`
 })
 
 function typeLetter(type: TaskType) {
@@ -419,8 +421,8 @@ onBeforeUnmount(() => {
   font: inherit;
   height: var(--control-height-lg);
   min-height: var(--control-height-lg);
-  padding-inline: var(--space-5);
-  font-size: var(--text-lg);
+  padding-inline: var(--control-inset-lg);
+  font-size: var(--control-font-lg);
   border: var(--ui-border);
   border-radius: var(--radius-md);
   background: var(--color-surface-1);

@@ -8,6 +8,7 @@ import AppLaunchScreen from '~/components/base/AppLaunchScreen.vue'
 import TimiHub from '~/components/ai/TimiHub.vue'
 import { useTimi } from '~/composables/useTimi'
 import { useMobileLayout } from '~/composables/useMobileLayout'
+import { useAuthStore } from '~/stores/auth.store'
 import { persistentUIState, TRANSIENT_UI_KEYS, useUIStore } from '~/stores/ui.store'
 import {
   buildBackupPayload,
@@ -240,9 +241,19 @@ describe('launch readiness and recovery', () => {
 })
 
 describe('restored Timi history is not a new interaction', () => {
+  let ownerSequence = 0
+
   beforeEach(() => {
     useMobileLayout().updateWindowWidth()
-    useTimi().newChat()
+    useAuthStore().currentUser = {
+      id: 'timi-owner-' + ++ownerSequence,
+      email: 'timi@example.test',
+      password: '',
+      name: 'Timi Test',
+      bio: '',
+      avatar: '',
+      createdAt: '2026-01-01T00:00:00.000Z',
+    }
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
     vi.mocked($fetch).mockImplementation(async (request) => {
       if (String(request) === '/api/ai/chats') {

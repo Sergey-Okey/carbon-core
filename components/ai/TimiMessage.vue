@@ -1,6 +1,7 @@
 <template>
   <div
     class="timi-message"
+    role="group"
     :class="`timi-message--${message.role}`"
     :aria-label="message.role === 'agent' ? 'Ответ Тими' : 'Ваше сообщение'"
   >
@@ -37,7 +38,7 @@
     />
 
     <p v-if="message.searched" class="timi-message__search">
-      Смотрел в интернете: {{ message.searched }}
+      Искал в интернете — {{ message.searched }}
     </p>
 
     <div v-if="!editing" class="timi-message__tools">
@@ -75,7 +76,9 @@
 </template>
 
 <script setup lang="ts">
-import { Pencil, RotateCcw, X } from 'lucide-vue-next'
+import Pencil from 'lucide-vue-next/dist/esm/icons/pencil.js'
+import RotateCcw from 'lucide-vue-next/dist/esm/icons/rotate-ccw.js'
+import X from 'lucide-vue-next/dist/esm/icons/x.js'
 import type { TimiMessage as TimiMessageModel, TimiWidgetActionKind } from '~/composables/useTimi'
 
 const props = defineProps<{
@@ -129,7 +132,7 @@ function submitEdit() {
 
   &__bubble {
     @include body-text;
-    @include glass;
+    white-space: pre-wrap;
     background-color: color-mix(in srgb, var(--glass-surface) 78%, transparent);
     margin: 0;
     padding-block: var(--space-2);
@@ -138,6 +141,12 @@ function submitEdit() {
     color: var(--timi-ink, var(--color-text-primary));
     overflow-wrap: anywhere;
     word-break: normal;
+  }
+
+  &--agent &__bubble {
+    padding: 0;
+    background: transparent;
+    line-height: var(--leading-normal);
   }
 
   &--user &__bubble {
@@ -159,10 +168,9 @@ function submitEdit() {
     display: inline-flex;
     align-items: center;
     gap: var(--space-1);
-    margin-block-end: 2px;
-    padding-inline: var(--space-3);
+    margin-block-end: var(--space-1);
     color: var(--timi-ink, var(--color-text-secondary));
-    opacity: 0.55;
+    font-weight: var(--weight-semibold);
   }
 
   &__question {
@@ -195,7 +203,7 @@ function submitEdit() {
     display: inline-flex;
     gap: var(--space-1);
     padding-inline: var(--space-1);
-    opacity: 0.5;
+    opacity: 0.8;
     transition: opacity var(--transition-standard);
 
     &:hover,
@@ -208,8 +216,9 @@ function submitEdit() {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    inline-size: var(--space-6);
-    block-size: var(--space-6);
+    inline-size: var(--space-8);
+    block-size: var(--space-8);
+    @media (pointer: coarse) { inline-size: var(--space-11); block-size: var(--space-11); }
     padding: 0;
     border: none;
     border-radius: var(--radius-full);

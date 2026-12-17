@@ -54,7 +54,11 @@
 </template>
 
 <script setup lang="ts">
-import { Check, Copy, Lock, LogOut, RotateCw } from 'lucide-vue-next'
+import Check from 'lucide-vue-next/dist/esm/icons/check.js'
+import Copy from 'lucide-vue-next/dist/esm/icons/copy.js'
+import Lock from 'lucide-vue-next/dist/esm/icons/lock.js'
+import LogOut from 'lucide-vue-next/dist/esm/icons/log-out.js'
+import RotateCw from 'lucide-vue-next/dist/esm/icons/rotate-cw.js'
 
 const props = withDefaults(
   defineProps<{

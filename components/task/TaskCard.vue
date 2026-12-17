@@ -14,6 +14,7 @@
           <h4>{{ task.title }}</h4>
         </div>
         <div v-if="task.type !== 'HABIT'" class="task-status">
+          <TimiAskButton v-if="restoreMode !== 'deleted'" :card="task" />
           <span
             class="task-type"
             role="note"
@@ -264,7 +265,8 @@
               <AppModal
                 v-if="habitDateOpen"
                 title="Дата выполнения"
-                kicker="Привычка"
+                editor
+                :editor-icon="Calendar"
                 size="sm"
                 as-form
                 @close="closeHabitDate"
@@ -350,7 +352,18 @@
 
 <script setup lang="ts">
 import type { Task, TaskType } from '~/types/task.types'
-  import { Circle, CircleCheck, Trash2, Edit, Calendar, ChevronLeft, ChevronRight, RotateCcw, Archive, Flame, Info, X } from 'lucide-vue-next'
+  import Circle from 'lucide-vue-next/dist/esm/icons/circle.js'
+  import CircleCheck from 'lucide-vue-next/dist/esm/icons/circle-check.js'
+  import Trash2 from 'lucide-vue-next/dist/esm/icons/trash-2.js'
+  import Edit from 'lucide-vue-next/dist/esm/icons/square-pen.js'
+  import Calendar from 'lucide-vue-next/dist/esm/icons/calendar.js'
+  import ChevronLeft from 'lucide-vue-next/dist/esm/icons/chevron-left.js'
+  import ChevronRight from 'lucide-vue-next/dist/esm/icons/chevron-right.js'
+  import RotateCcw from 'lucide-vue-next/dist/esm/icons/rotate-ccw.js'
+  import Archive from 'lucide-vue-next/dist/esm/icons/archive.js'
+  import Flame from 'lucide-vue-next/dist/esm/icons/flame.js'
+  import Info from 'lucide-vue-next/dist/esm/icons/info.js'
+  import X from 'lucide-vue-next/dist/esm/icons/x.js'
 import { canArchiveTask, HORIZON_OPTIONS, isArchivedTask } from '~/utils/taskArchive'
 import { noteIsEmpty } from '~/utils/noteMarkup'
 import { computeHabitStat, habitDayCounts } from '~/utils/habitStats'

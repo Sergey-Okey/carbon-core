@@ -30,14 +30,12 @@
 </template>
 
 <script setup lang="ts">
-import {
-  BarChart2,
-  CalendarDays,
-  CheckSquare,
-  LayoutGrid,
-  RadioTower,
-  Settings,
-} from 'lucide-vue-next'
+import BarChart2 from 'lucide-vue-next/dist/esm/icons/chart-no-axes-column.js'
+import CalendarDays from 'lucide-vue-next/dist/esm/icons/calendar-days.js'
+import CheckSquare from 'lucide-vue-next/dist/esm/icons/square-check-big.js'
+import LayoutGrid from 'lucide-vue-next/dist/esm/icons/layout-grid.js'
+import RadioTower from 'lucide-vue-next/dist/esm/icons/radio-tower.js'
+import Settings from 'lucide-vue-next/dist/esm/icons/settings.js'
 import type { NavSection } from '~/stores/ui.store'
 
 const uiStore = useUIStore()

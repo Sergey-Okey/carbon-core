@@ -4,26 +4,37 @@
     expanded: isExpanded,
     selected: selected,
     stale: stageStale,
+    'is-proposing': proposing,
+    'is-preview': !!preview && !ghost,
+    'is-draft': !!preview,
+    'is-anchor': isAnchor,
   }" :style="nodeStyle" @mouseenter="handleMouseEnter" @mouseleave="handleMouseLeave">
     <div class="node-main">
       <div class="node-header">
         <span class="node-icon" aria-hidden="true">
           <component :is="iconComponent" :size="18" :weight="iconWeight" />
         </span>
+        <TimiAvatar v-if="preview" class="stage-question" :size="16" />
+        <TimiAskButton v-else class="stage-question" :card="data.milestone" />
         <div class="header-actions">
           <div class="node-marker"></div>
-          <button type="button" class="edit-btn nodrag" aria-label="Изменить этап" @click.stop="emit('edit', data.milestone)">
+          <button v-if="!ghost" type="button" class="edit-btn nodrag" aria-label="Изменить этап" @click.stop="emit('edit', data.milestone)">
             <PenSquare :size="14" />
           </button>
         </div>
       </div>
       <div class="node-title-row">
-        <h4>{{ data.milestone.name }}</h4>
-        <button type="button" class="expand-btn nodrag" aria-label="Подробности этапа" @click.stop="togglePinned">
+        <h4 v-if="preview">
+          <del v-if="!ghost">{{ data.milestone.name }}</del>
+          {{ preview.step }} · {{ preview.title }}
+        </h4>
+        <h4 v-else>{{ data.milestone.name }}</h4>
+        <button v-if="!ghost" type="button" class="expand-btn nodrag" aria-label="Подробности этапа" @click.stop="togglePinned">
           <ChevronDown :size="16" :class="{ rotated: isExpanded }" />
         </button>
       </div>
-      <div class="node-foot">
+      <slot v-if="$slots['preview-task'] && ghost" name="preview-task" />
+      <div v-else class="node-foot">
         <template v-if="hasLinkedHabits">
           <div class="habit-metrics">
             <span class="habit-chip">
@@ -35,9 +46,9 @@
           <div class="task-counter">
             {{ habitSummary.habitCount }}
             {{ pluralRu(habitSummary.habitCount, 'привычка', 'привычки', 'привычек') }}
-            <template v-if="horizonTasks.length">
-              · {{ completedHorizonTasks }}/{{ horizonTasks.length }}
-              {{ pluralRu(horizonTasks.length, 'задача', 'задачи', 'задач') }}
+            <template v-if="indicatorTasks">
+              · {{ completedHorizonTasks }}/{{ indicatorTasks }}
+              {{ pluralRu(indicatorTasks, 'задача', 'задачи', 'задач') }}
             </template>
           </div>
         </template>
@@ -53,6 +64,19 @@
         </template>
       </div>
 
+      <button
+        v-if="canPropose && milestone.status === 'active'"
+        type="button"
+        class="suggest-next nodrag nopan"
+        :aria-busy="proposing"
+        :disabled="proposing"
+        @pointerdown.stop
+        @keydown.stop
+        @click.stop="emit('propose', milestone.id)"
+      >
+        <TimiAvatar :size="16" />
+        Предложить продолжение
+      </button>
     </div>
 
     <Transition name="expand">
@@ -97,6 +121,7 @@
               :class="{ done: task.done, archived: isArchivedTask(task) }">
               <span class="task-index" aria-hidden="true">{{ index + 1 }}</span>
               <span class="task-title">{{ task.title }}</span>
+              <TimiAskButton v-if="task.type !== 'HABIT'" :card="task" />
             </li>
           </ul>
           <p v-else class="detail-empty">Нет привязанных задач</p>
@@ -104,7 +129,11 @@
       </div>
     </Transition>
 
-    <Handle v-for="port in nodeHandles" :id="port.id" :key="port.id" type="source"
+    <template v-if="ghost">
+      <span v-for="port in nodePorts" :key="port.side" aria-hidden="true"
+        class="ghost-port" :class="`handle-${port.side}`" />
+    </template>
+    <Handle v-for="port in ghost ? [] : nodeHandles" :id="port.id" :key="port.id" type="source"
       :position="port.position" :connectable="true" :connectable-start="true" :connectable-end="true"
       class="handle nodrag nopan" :class="`handle-${port.side}`" />
   </GlassCard>
@@ -112,7 +141,9 @@
 
 <script setup lang="ts">
 import { Handle, Position } from '@vue-flow/core'
-import { ChevronDown, Flame, PenSquare } from 'lucide-vue-next'
+import ChevronDown from 'lucide-vue-next/dist/esm/icons/chevron-down.js'
+import Flame from 'lucide-vue-next/dist/esm/icons/flame.js'
+import PenSquare from 'lucide-vue-next/dist/esm/icons/square-pen.js'
 import type { BranchNodeData, Milestone } from '~/types/branch.types'
 import type { Task } from '~/types/task.types'
 import { getLocalDateKey } from '~/utils/analyticsMath'
@@ -127,8 +158,13 @@ const props = defineProps<{
   data: Extract<BranchNodeData, { type: 'milestone' }>
   selected?: boolean
   forceExpanded?: boolean
+  canPropose?: boolean
+  proposing?: boolean
+  preview?: { title: string; step: number; includeTask: boolean }
+  ghost?: boolean
+  isAnchor?: boolean
 }>()
-const emit = defineEmits<{ (e: 'edit', milestone: Milestone): void }>()
+const emit = defineEmits<{ edit: [milestone: Milestone]; propose: [id: string] }>()
 
 const tasksStore = useTasksStore()
 const branchesStore = useBranchesStore()
@@ -210,7 +246,7 @@ const completedHorizonTasks = computed(
   () => horizonTasks.value.filter((task) => task.done).length
 )
 
-const indicatorTasks = computed(() => horizonTasks.value.length)
+const indicatorTasks = computed(() => horizonTasks.value.length + Number(!!props.preview?.includeTask))
 const completedIndicatorTasks = computed(() => completedHorizonTasks.value)
 
 function togglePinned() {
@@ -226,7 +262,7 @@ function handleMouseLeave() {
   updateExpanded()
 }
 function updateExpanded() {
-  isExpanded.value = !!props.forceExpanded || hovered.value || isPinned.value
+  isExpanded.value = !props.ghost && (!!props.forceExpanded || hovered.value || isPinned.value)
 }
 
 watch(
@@ -249,6 +285,60 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
 
 <style scoped lang="scss">
 .milestone-node {
+  &.is-draft, &.is-anchor, &.is-proposing {
+    opacity: 1;
+    border-color: var(--color-agent-gradient-core);
+    box-shadow: 0 0 var(--space-4) color-mix(in srgb, var(--color-agent-gradient-core) 32%, transparent);
+  }
+
+  .ghost-port {
+    position: absolute;
+    inline-size: var(--space-2);
+    block-size: var(--space-2);
+    border-radius: var(--radius-full);
+    background: var(--node-handle-color);
+    pointer-events: none;
+  }
+
+  &.is-draft {
+    backdrop-filter: blur(var(--space-2));
+    background: color-mix(in srgb, var(--color-surface-1) 87%, transparent);
+
+    .stage-question { color: var(--color-agent-gradient-core); }
+    h4 {
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    del {
+      display: block;
+      font-size: var(--text-xs);
+      font-weight: var(--weight-regular);
+      color: var(--color-text-secondary);
+      margin-block-end: var(--space-1);
+    }
+  }
+
+  .suggest-next {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-1);
+    padding: var(--space-1);
+    min-block-size: var(--control-height-sm);
+    border: var(--ui-border);
+    border-radius: var(--radius-md);
+    color: var(--color-text-primary);
+    background: transparent;
+    font: inherit;
+    font-size: var(--text-xs);
+    cursor: pointer;
+
+    &:hover { background: var(--color-surface-2); }
+    :deep(svg) { color: var(--color-agent-gradient-core); }
+    &:focus-visible { outline: 2px solid var(--color-accent); }
+    &:disabled { cursor: progress; }
+  }
+
 
   --node-pad: var(--space-3);
   display: flex;
@@ -292,16 +382,12 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
   .node-icon {
     display: inline-flex;
     align-items: center;
-    justify-content: flex-start;
-    width: auto;
-    height: auto;
-    flex: 0 0 auto;
-    padding: 0;
-    margin: 0;
-    border-radius: 0;
+    justify-content: center;
+    flex: 0 0 var(--space-7);
+    block-size: var(--space-7);
+    border-radius: var(--radius-sm);
     color: var(--node-marker-color);
-    background: transparent;
-    border: none;
+    background: color-mix(in srgb, currentColor 10%, transparent);
     line-height: 0;
   }
 
@@ -309,6 +395,10 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
     width: var(--control-glyph);
     height: var(--control-glyph);
     display: block;
+  }
+
+  .stage-question {
+    margin-inline-start: auto;
   }
 
   .header-actions {
@@ -433,8 +523,9 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
   }
 
   .task-counter {
+    font-variant-numeric: tabular-nums;
     font-size: var(--text-xs);
-    color: var(--dim);
+    color: var(--color-text-secondary);
     margin: 0;
     min-width: 0;
     overflow: hidden;

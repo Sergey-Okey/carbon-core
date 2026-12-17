@@ -1,276 +1,236 @@
-import { mkdirSync } from 'node:fs'
-import { join } from 'node:path'
-import { expect, test } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 
-const screenshotDir = join(process.cwd(), 'docs', 'design', 'shots')
-mkdirSync(screenshotDir, { recursive: true })
+test.use({ reducedMotion: 'reduce', screenshot: 'off', trace: 'off', video: 'off' })
 
-const authPages = [
-  { path: '/auth', name: 'login' },
-  { path: '/register', name: 'register' },
-]
+const modes = {
+  register: {
+    title: 'Создайте аккаунт',
+    methods: ['Продолжить с Google', 'Продолжить с Яндексом', 'Зарегистрироваться по почте'],
+    emailTitle: 'Регистрация по почте',
+    submit: 'Создать аккаунт',
+    change: 'Войти',
+  },
+  login: {
+    title: 'С возвращением',
+    methods: ['Войти через Google', 'Войти через Яндекс', 'Войти по почте'],
+    emailTitle: 'Вход по почте',
+    submit: 'Войти',
+    change: 'Зарегистрироваться',
+  },
+} as const
 
-test.describe('auth layout', () => {
-  for (const authPage of authPages) {
-    test(`${authPage.name} keeps control heights and spacing hierarchy`, async ({ page }, testInfo) => {
-      await page.emulateMedia({ reducedMotion: 'reduce' })
-      await page.addInitScript(() => {
-        localStorage.setItem('carbon-onboarding', JSON.stringify({ hasSeenOnboarding: true }))
-      })
-      await page.goto(authPage.path)
-      await expect(page.locator('.launch-screen')).toBeHidden({ timeout: 30_000 })
-      await expect(page).toHaveURL(new RegExp(`${authPage.path}$`))
+type Mode = keyof typeof modes
 
-      if (testInfo.project.name !== 'desktop') {
-        await expect(page.locator('.auth-mobile-dock__btn--primary')).toHaveText('Регистрация')
-        await page.locator('.auth-mobile-dock__btn--primary').click()
-      }
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('carbon-onboarding', JSON.stringify({ hasSeenOnboarding: true }))
+    localStorage.setItem('cof-analytics-consent', 'denied')
+  })
+})
 
-      await expect(page.locator('.auth-card__form')).toBeVisible()
-      await expect(page.locator('.auth-form')).toBeVisible()
-      await expect(page.getByRole('button', { name: 'Демо', exact: true })).toHaveCount(0)
-      await expect(
-        page.getByRole('heading', { name: 'Создайте аккаунт' })
-      ).toBeVisible()
+async function expectMethods(page: Page, mode: Mode) {
+  const panel = page.getByRole('main').getByRole('region', { name: modes[mode].title, exact: true })
+  await expect(panel.getByRole('heading', { level: 1 })).toHaveText(modes[mode].title)
+  const buttons = panel.getByRole('group').getByRole('button')
+  await expect(buttons).toHaveCount(modes[mode].methods.length)
+  for (const [index, name] of modes[mode].methods.entries()) {
+    await expect(buttons.nth(index)).toHaveAccessibleName(name)
+  }
+  await expect(panel.locator('input[autocomplete], button[type=submit]')).toHaveCount(0)
+  return panel
+}
 
-      const measurements = await page.evaluate(() => {
-        const getGap = (selector: string) => {
-          const element = document.querySelector(selector)
-          if (!element) throw new Error(`Missing layout element: ${selector}`)
-          return Number.parseFloat(getComputedStyle(element).rowGap)
-        }
-        const inputs = Array.from(
-          document.querySelectorAll<HTMLElement>('.auth-form input.app-input')
-        ).filter((input) => input.getClientRects().length > 0)
-        if (inputs.length === 0) throw new Error('Missing visible auth inputs')
+async function open(page: Page, path: string, mode: Mode) {
+  await page.goto(path)
+  await expect(page).toHaveURL(path)
+  await expect(page.getByRole('status', { name: /^(Загрузка|Ошибка загрузки)$/ })).toBeHidden({ timeout: 30_000 })
+  return expectMethods(page, mode)
+}
 
-        const buttonHeights = Array.from(
-          document.querySelectorAll<HTMLElement>('.auth-page .app-button, .auth-page button')
-        ).map((button) => button.getBoundingClientRect().height)
-        const formContainerWidths = [
-          '.auth-card',
-          '.auth-card__form-slot',
-          '.auth-card__form',
-          '.auth-card__intro',
-          '.auth-card__content',
-        ].map((selector) => {
-          const element = document.querySelector(selector)
-          if (!(element instanceof HTMLElement)) {
-            throw new Error(`Missing layout element: ${selector}`)
-          }
-          return { scrollWidth: element.scrollWidth, clientWidth: element.clientWidth }
-        })
-        const controlsWithinViewport = Array.from(
-          document.querySelectorAll<HTMLElement>(
-            '.auth-form input.app-input, .auth-page .app-button, .auth-page button'
-          )
-        )
-          .filter((element) => element.getClientRects().length > 0)
-          .every((element) => {
-            const bounds = element.getBoundingClientRect()
-            return bounds.left >= 0 && bounds.right <= window.innerWidth
-          })
-        const formSection = document.querySelector('.auth-card__form')
-        const footer = document.querySelector('.auth-footer')
-        const legalLinks = document.querySelector('.legal-links')
-        if (!(formSection instanceof HTMLElement) || !(footer instanceof HTMLElement)) {
-          throw new Error('Missing auth footer layout')
-        }
-        if (!(legalLinks instanceof HTMLElement)) throw new Error('Missing legal links')
-        const footerBottomInset =
-          formSection.getBoundingClientRect().bottom -
-          Number.parseFloat(getComputedStyle(formSection).paddingBottom) -
-          footer.getBoundingClientRect().bottom
-        const formOverflows = formSection.scrollHeight > formSection.clientHeight + 1
-        const forgotPasswordInCta = Boolean(
-          document.querySelector('.auth-form__cta--primary .forgot')
-        )
-        const forgotPasswordInFields = Boolean(
-          document.querySelector('.auth-form__fields .forgot')
-        )
-        const switchModeInSocialOptions = Boolean(
-          document.querySelector('.oauth-options .switch-mode')
-        )
-        const switchModeText =
-          document.querySelector('.oauth-options .switch-mode')?.textContent?.trim() ?? ''
-        const switchModeInFooter = Boolean(document.querySelector('.auth-footer .switch-mode'))
+function changeMode(panel: Locator, mode: Mode) {
+  return panel.getByRole('link', { name: modes[mode].change, exact: true })
+}
 
-        return {
-          inputHeights: inputs.map((input) => input.getBoundingClientRect().height),
-          buttonHeights,
-          formContainerWidths,
-          controlsWithinViewport,
-          fieldGap: getGap('.auth-form__fields'),
-          controlGap: getGap('.app-form-field'),
-          formSectionGap: getGap('.auth-form'),
-          cardSectionGap: getGap('.auth-card__form'),
-          introGap: getGap('.auth-card__intro'),
-          contentGap: getGap('.auth-card__content'),
-          actionsGap: getGap('.auth-form__actions'),
-          primaryCtaGap: getGap('.auth-form__cta--primary'),
-          oauthGap: getGap('.oauth-section'),
-          oauthOptionsGap: getGap('.oauth-options'),
-          oauthButtonsGap: getGap('.oauth-actions'),
-          footerGap: getGap('.auth-footer'),
-          forgotPasswordInCta,
-          forgotPasswordInFields,
-          switchModeInSocialOptions,
-          switchModeText,
-          switchModeInFooter,
-          hasDemoButton: Array.from(document.querySelectorAll('button')).some(
-            (button) => button.textContent?.trim() === 'Демо'
-          ),
-          footerTextAlign: getComputedStyle(footer).textAlign,
-          legalLinksJustify: getComputedStyle(legalLinks).justifyContent,
-          footerBottomInset,
-          formOverflows,
-          hasPhoneInput: Boolean(document.querySelector('#auth-phone')),
-          introText: document.querySelector('.form-header p')?.textContent?.trim() ?? '',
-          viewportWidth: window.innerWidth,
-          documentWidth: document.documentElement.scrollWidth,
-        }
-      })
-
-      expect(measurements.inputHeights.length).toBe(4)
-      expect(measurements.inputHeights.every((height) => height === 56)).toBe(true)
-      expect(measurements.buttonHeights.length).toBeGreaterThan(0)
-      expect(
-        measurements.buttonHeights.every((height) =>
-          measurements.inputHeights.every((inputHeight) => height === inputHeight)
-        )
-      ).toBe(true)
-      expect(measurements.controlGap).toBe(8)
-      expect(measurements.fieldGap).toBe(16)
-      expect(measurements.actionsGap).toBe(16)
-      expect(measurements.primaryCtaGap).toBe(8)
-      expect(measurements.formSectionGap).toBe(24)
-      expect(measurements.contentGap).toBe(24)
-      expect(measurements.introGap).toBe(authPage.name === 'register' ? 16 : 24)
-      expect(measurements.oauthGap).toBe(16)
-      expect(measurements.oauthOptionsGap).toBe(8)
-      expect(measurements.oauthButtonsGap).toBe(12)
-      expect(measurements.footerGap).toBe(16)
-      expect(measurements.cardSectionGap).toBe(authPage.name === 'register' ? 24 : 32)
-      expect(measurements.forgotPasswordInCta).toBe(false)
-      expect(measurements.forgotPasswordInFields).toBe(false)
-      expect(measurements.switchModeInSocialOptions).toBe(true)
-      expect(measurements.switchModeText).toContain('Войти')
-      expect(measurements.switchModeInFooter).toBe(false)
-      expect(measurements.hasDemoButton).toBe(false)
-      expect(measurements.footerTextAlign).toBe('center')
-      expect(measurements.legalLinksJustify).toBe('center')
-      expect(measurements.hasPhoneInput).toBe(false)
-      expect(measurements.introText).not.toMatch(/телефон/i)
-      if (testInfo.project.name === 'desktop' && !measurements.formOverflows) {
-        expect(Math.abs(measurements.footerBottomInset)).toBeLessThan(1)
-      }
-      expect(measurements.documentWidth).toBeLessThanOrEqual(measurements.viewportWidth)
-      expect(
-        measurements.formContainerWidths.every(({ scrollWidth, clientWidth }) => scrollWidth <= clientWidth)
-      ).toBe(true)
-      expect(measurements.controlsWithinViewport).toBe(true)
-
-      await page.evaluate(() => {
-        if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
-      })
-      await page.addStyleTag({
-        content: '*, *::before, *::after { cursor: none !important; }',
-      })
-      await page.screenshot({
-        path: join(screenshotDir, `auth-${authPage.name}-${testInfo.project.name}.png`),
-        animations: 'disabled',
-        caret: 'hide',
-        fullPage: true,
-      })
-    })
+async function checkLayout(panel: Locator, controls: Locator, count: number) {
+  await expect(controls).toHaveCount(count)
+  const rects = await controls.evaluateAll(elements => elements.map(element => {
+    const { left, width, top, bottom, height } = element.getBoundingClientRect()
+    const style = getComputedStyle(element)
+    return { left, width, top, bottom, height, token: parseFloat(style.getPropertyValue('--control-height')) }
+  }))
+  for (const [index, rect] of rects.entries()) {
+    expect(rect.token).toBeGreaterThan(0)
+    expect(rect.height).toBeCloseTo(rect.token)
+    expect(rect.width).toBeCloseTo(rects[0].width)
+    expect(rect.left).toBeCloseTo(rects[0].left)
+    if (index) expect(rect.top).toBeGreaterThan(rects[index - 1].bottom)
   }
 
-  test('switch «Войти» on register opens the login form', async ({ page }, testInfo) => {
-    await page.emulateMedia({ reducedMotion: 'reduce' })
-    await page.addInitScript(() => {
-      localStorage.setItem('carbon-onboarding', JSON.stringify({ hasSeenOnboarding: true }))
-    })
-    await page.goto('/register?mode=register')
-    await expect(page.locator('.launch-screen')).toBeHidden({ timeout: 30_000 })
-
-    if (testInfo.project.name !== 'desktop') {
-      await page.locator('.auth-mobile-dock__btn--primary').click()
+  const overflow = await panel.evaluate(section => {
+    const problems: string[] = []
+    if (document.documentElement.scrollWidth > window.innerWidth) problems.push('document')
+    if (section.scrollHeight > section.clientHeight) problems.push('panel height')
+    for (let node: Element | null = section; node; node = node.parentElement) {
+      if (node.scrollWidth > node.clientWidth) problems.push(node.tagName)
     }
+    const items = section.querySelectorAll('header, form, [role=group], footer, h1, a, button, input:not([type=hidden])')
+    for (const item of items) {
+      if (!item.getClientRects().length) continue
+      const { left, top, right, bottom } = item.getBoundingClientRect()
+      if (left < 0 || top < 0 || right > window.innerWidth || bottom > window.innerHeight ||
+        (item.clientWidth && item.scrollWidth > item.clientWidth)) problems.push(item.id || item.tagName)
+    }
+    return problems
+  })
+  expect(overflow).toEqual([])
 
-    await expect(page.getByRole('heading', { name: 'Создайте аккаунт' })).toBeVisible()
+  const gaps = await panel.evaluate(section => {
+    const style = getComputedStyle(section)
+    const token = (name: string) => style.getPropertyValue(name).trim()
+    const header = section.querySelector('header')!
+    const footer = section.querySelector('footer')!
+    const form = section.querySelector('form')!
+    return {
+      heading: getComputedStyle(header).marginBlockEnd,
+      form: getComputedStyle(form).rowGap,
+      fields: getComputedStyle(form.firstElementChild!).rowGap,
+      links: getComputedStyle(footer).marginBlockStart,
+      compact: token('--space-2'),
+      regular: [token('--space-5'), token('--space-3'), token('--space-3'), token('--space-6')],
+    }
+  })
+  expect([gaps.regular, Array(4).fill(gaps.compact)]).toContainEqual(
+    [gaps.heading, gaps.form, gaps.fields, gaps.links]
+  )
+}
 
-    if (testInfo.project.name === 'desktop') {
-      const switchLink = page.locator('.switch-mode a', { hasText: 'Войти' })
-      await expect(switchLink).toHaveAttribute('href', '/auth?mode=login')
-      await switchLink.click()
-      await expect(page).toHaveURL(/\/auth\?mode=login$/)
+async function checkLinks(panel: Locator, mode: Mode) {
+  const footer = panel.locator('footer')
+  const toggle = changeMode(panel, mode)
+  await expect(toggle).toBeVisible()
+  expect(await toggle.evaluate(el => !!el.closest('form') && !el.closest('footer, [role=group]'))).toBe(true)
+  await expect(footer).toHaveCSS('text-align', 'center')
+  await expect(footer.locator('div')).toHaveCSS('justify-content', 'center')
+  await expect(footer.getByRole('link', { name: 'План развития' })).toHaveAttribute('href', '/roadmap')
+  await expect(footer.getByRole('link', { name: 'Поддержка' })).toHaveAttribute('href', '/support')
+  for (const href of ['/terms', '/privacy']) {
+    const link = panel.locator('a[href="' + href + '"]')
+    await expect(link).toHaveCount(1)
+    await expect(link).toBeVisible()
+    expect(await link.evaluate(el => !!el.closest('footer'))).toBe(mode === 'login')
+    await link.hover()
+    await expect(link).toHaveCSS('text-decoration-line', 'none')
+  }
+  await expect(panel.getByRole('checkbox')).toHaveCount(mode === 'register' ? 1 : 0)
+}
+
+for (const mode of ['register', 'login'] as const) {
+  test(`${mode} opens email fields on request and restores focus on return`, async ({ page }) => {
+    const copy = modes[mode]
+    const panel = await open(page, '/auth?mode=' + mode, mode)
+    const buttons = panel.getByRole('group').getByRole('button')
+    await expect(panel.getByText('Последний вход')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Демо', exact: true })).toHaveCount(0)
+    await checkLayout(panel, buttons, copy.methods.length)
+    await checkLinks(panel, mode)
+
+    const email = panel.getByRole('button', { name: copy.methods[2], exact: true })
+    await buttons.nth(1).press('Tab')
+    await expect(email).toBeFocused()
+    expect(await email.evaluate(el => {
+      const style = getComputedStyle(el)
+      return el.matches(':focus-visible') && (style.outlineStyle !== 'none' || style.boxShadow !== 'none')
+    })).toBe(true)
+    await email.press('Enter')
+    const formPanel = page.getByRole('region', { name: copy.emailTitle })
+    const form = formPanel.locator('form')
+    await expect(form).toBeVisible()
+    await expect(formPanel.getByRole('heading', { level: 1 })).toHaveText(copy.emailTitle)
+    await expect(formPanel.getByRole('button', { name: /Google|Яндекс/ })).toHaveCount(0)
+    await expect(formPanel.locator('input[type=tel]')).toHaveCount(0)
+    await expect(formPanel.locator('header')).not.toContainText(/телефон/i)
+    await expect(form.getByLabel('Электронная почта', { exact: true })).toHaveAttribute('autocomplete', 'username')
+    await expect(form.getByLabel('Пароль', { exact: true })).toHaveAttribute('autocomplete',
+      mode === 'register' ? 'new-password' : 'current-password')
+    await expect(form.locator('input[type=password]')).toHaveCount(mode === 'register' ? 2 : 1)
+    if (mode === 'register') {
+      await expect(form.getByLabel('Имя', { exact: true })).toBeFocused()
+      await expect(form.getByLabel('Повторите пароль', { exact: true })).toHaveAttribute('autocomplete', 'new-password')
     } else {
-      await page.locator('.switch-mode__link', { hasText: 'Войти' }).click()
+      await expect(form.getByLabel('Электронная почта', { exact: true })).toBeFocused()
     }
-
-    await expect(page.getByRole('heading', { name: 'С возвращением' })).toBeVisible()
+    await expect(form.getByRole('button', { name: copy.submit, exact: true })).toHaveAttribute('type', 'submit')
+    await expect(form.getByRole('button', { name: 'Забыли пароль?' })).toHaveCount(mode === 'login' ? 1 : 0)
+    await checkLayout(formPanel, form.locator('input[autocomplete], button[type=submit]'), mode === 'register' ? 5 : 3)
+    await checkLinks(formPanel, mode)
+    await formPanel.getByRole('button', { name: 'Назад' }).click()
+    const restored = await expectMethods(page, mode)
+    await expect(restored.getByRole('button', { name: copy.methods[2], exact: true })).toBeFocused()
   })
+}
 
-  test('switch «Войти» on /auth swaps the form without leaving the page', async ({
-    page,
-  }, testInfo) => {
-    await page.emulateMedia({ reducedMotion: 'reduce' })
-    await page.addInitScript(() => {
-      localStorage.setItem('carbon-onboarding', JSON.stringify({ hasSeenOnboarding: true }))
-    })
-    await page.goto('/auth?mode=register')
-    await expect(page.locator('.launch-screen')).toBeHidden({ timeout: 30_000 })
-
-    if (testInfo.project.name !== 'desktop') {
-      await page.locator('.auth-mobile-dock__btn--primary').click()
-    }
-
-    await expect(page.getByRole('heading', { name: 'Создайте аккаунт' })).toBeVisible()
-
-    if (testInfo.project.name === 'desktop') {
-      const switchLink = page.locator('.switch-mode a', { hasText: 'Войти' })
-      await expect(switchLink).toHaveAttribute('href', '/auth?mode=login')
-      await switchLink.click()
-      await expect(page).toHaveURL(/\/auth\?mode=login$/)
-    } else {
-      await page.locator('.switch-mode__link', { hasText: 'Войти' }).click()
-    }
-
-    await expect(page.getByRole('heading', { name: 'С возвращением' })).toBeVisible()
+for (const path of ['/auth', '/register', '/auth?mode=register', '/register?mode=register']) {
+  test(`${path} starts registration for a new user and allows switching both ways`, async ({ page }) => {
+    const registration = await open(page, path, 'register')
+    const toggle = changeMode(registration, 'register')
+    await expect(toggle).toHaveAttribute('href', '/auth?mode=login')
+    await toggle.click()
+    const login = await expectMethods(page, 'login')
+    await expect(page).toHaveURL('/auth?mode=login')
+    const signUp = changeMode(login, 'login')
+    await expect(signUp).toHaveAttribute('href', '/register?mode=register')
+    await signUp.click()
+    await expectMethods(page, 'register')
+    await expect(page).toHaveURL('/register?mode=register')
   })
+}
 
-  test('returning account opens login mode on /auth', async ({ page }, testInfo) => {
-    await page.emulateMedia({ reducedMotion: 'reduce' })
-    await page.addInitScript(() => {
-      localStorage.setItem('carbon-onboarding', JSON.stringify({ hasSeenOnboarding: true }))
-      localStorage.setItem('carbon-account-known', '1')
-    })
-    await page.goto('/auth')
-    await expect(page.locator('.launch-screen')).toBeHidden({ timeout: 30_000 })
-    await expect(page).toHaveURL(/\/auth$/)
+test('switching from an open email form resets the method and clears password fields', async ({ page }) => {
+  const methods = await open(page, '/auth?mode=register', 'register')
+  await methods.getByRole('button', { name: modes.register.methods[2] }).click()
+  const registration = page.getByRole('region', { name: modes.register.emailTitle })
+  await registration.getByLabel('Пароль', { exact: true }).fill('sample')
+  await registration.getByLabel('Повторите пароль', { exact: true }).fill('sample')
+  await changeMode(registration, 'register').click()
+  const login = await expectMethods(page, 'login')
+  await expect(login.getByRole('button', { name: modes.login.methods[0] })).toBeFocused()
+  await login.getByRole('button', { name: modes.login.methods[2] }).click()
+  const signIn = page.getByRole('region', { name: modes.login.emailTitle })
+  await expect(signIn.getByLabel('Пароль', { exact: true })).toHaveValue('')
+  await changeMode(signIn, 'login').click()
+  await expectMethods(page, 'register')
+})
 
-    if (testInfo.project.name !== 'desktop') {
-      await expect(page.locator('.auth-mobile-dock__btn--primary')).toHaveText('Войти')
-      await page.locator('.auth-mobile-dock__btn--primary').click()
-    }
-
-    await expect(page.getByRole('heading', { name: 'С возвращением' })).toBeVisible()
-    await expect(page.locator('.auth-form input.app-input')).toHaveCount(2)
-
-    if (testInfo.project.name === 'desktop') {
-      const footerBottomInset = await page.evaluate(() => {
-        const form = document.querySelector('.auth-card__form')
-        const footer = document.querySelector('.auth-footer')
-        if (!(form instanceof HTMLElement) || !(footer instanceof HTMLElement)) {
-          throw new Error('Missing auth footer layout')
-        }
-        return (
-          form.getBoundingClientRect().bottom -
-          Number.parseFloat(getComputedStyle(form).paddingBottom) -
-          footer.getBoundingClientRect().bottom
-        )
-      })
-      expect(Math.abs(footerBottomInset)).toBeLessThan(1)
-    }
+for (const method of ['google', 'yandex', 'email'] as const) {
+  test(`returning users see the last successful method above ${method}`, async ({ page }) => {
+    await page.addInitScript(last => localStorage.setItem('cof-last-login-method', last), method)
+    const panel = await open(page, '/auth', 'login')
+    const hint = panel.getByText('Последний вход', { exact: true })
+    const button = panel.getByRole('button', { name: modes.login.methods[{ google: 0, yandex: 1, email: 2 }[method]] })
+    await expect(hint).toBeVisible()
+    await expect(button).toHaveAccessibleDescription('Последний вход')
+    await expect(panel.locator('button[aria-describedby^=last-]')).toHaveCount(1)
+    const bottom = await hint.evaluate(el => el.getBoundingClientRect().bottom)
+    expect(bottom).toBeLessThanOrEqual(await button.evaluate(el => el.getBoundingClientRect().top))
+    await checkLayout(panel, panel.getByRole('group').getByRole('button'), modes.login.methods.length)
   })
+}
+
+test('returning users can recover access from email login without losing their address', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('carbon-account-known', '1'))
+  const panel = await open(page, '/auth', 'login')
+  await expect(panel.getByText('Последний вход')).toHaveCount(0)
+  await panel.getByRole('button', { name: 'Войти по почте' }).click()
+  const address = page.getByLabel('Электронная почта', { exact: true })
+  await address.fill('name@example.org')
+  await page.getByRole('button', { name: 'Забыли пароль?' }).click()
+  const recovery = page.getByRole('region', { name: 'Восстановите доступ' })
+  await expect(recovery.locator('input[type=password]')).toHaveCount(0)
+  await expect(recovery.getByLabel('Электронная почта', { exact: true })).toHaveValue('name@example.org')
+  await expect(recovery.getByLabel('Электронная почта', { exact: true })).toBeFocused()
+  await expect(recovery.getByRole('button', { name: 'Отправить письмо' })).toBeVisible()
+  await recovery.getByRole('button', { name: 'Вернуться ко входу' }).click()
+  await expect(page.getByRole('heading', { name: 'Вход по почте' })).toBeVisible()
+  await expect(address).toHaveValue('name@example.org')
+  await expect(address).toBeFocused()
 })

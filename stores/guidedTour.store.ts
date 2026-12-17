@@ -7,7 +7,6 @@ export type GuidedTourStep = {
   title: string
   text: string
   action?: string
-  hint?: string
   optional?: boolean
   recoveryText?: string
   requiredCount?: number
@@ -17,119 +16,50 @@ const STEPS: GuidedTourStep[] = [
   {
     id: 'tasks',
     target: 'nav-tasks',
-    title: 'Сначала соберите задачи',
-    text: 'Откройте раздел задач. Здесь начинается работа: короткие задачи на день и привычки, которые повторяются.',
+    title: 'С чего начнём?',
+    text: 'Выберите одно дело на сегодня. Запишем его в список задач.',
     action: 'nav:tasks',
-    hint: 'Нажмите иконку задач в навигации.',
   },
   {
     id: 'task-add',
     target: 'task-add-day',
-    title: 'Создайте задачу на сегодня',
-    text: 'Нажмите плюс в блоке «Сегодня» и добавьте одну простую задачу. Например: “Разобрать почту”.',
+    title: 'Первая задача',
+    text: 'Нажмите «Добавить задачу» или плюс в разделе «Сегодня».',
     action: 'task-form-open',
-    hint: 'Обучение подождёт, пока откроется форма.',
   },
   {
     id: 'task-save',
     target: 'task-save',
     title: 'Сохраните задачу',
-    text: 'Введите название и сохраните. Описание, дату и теги можно оставить пустыми.',
+    text: 'Введите название, например «Разобрать почту». Остальное можно заполнить позже.',
     action: 'task-created',
-    recoveryText: 'Если форма закрылась, вернитесь назад и снова нажмите плюс в блоке «Сегодня».',
-  },
-  {
-    id: 'habit-add',
-    target: 'habit-add',
-    title: 'Добавьте привычку',
-    text: 'Теперь создайте привычку. Это действие, которое можно отмечать каждый день.',
-    action: 'habit-form-open',
-    hint: 'Нажмите плюс в блоке “Привычки”.',
-  },
-  {
-    id: 'habit-save',
-    target: 'task-save',
-    title: 'Сохраните привычку',
-    text: 'Назовите привычку коротко: «Вода», «Чтение», «Тренировка».',
-    action: 'habit-created',
-    recoveryText: 'Если форма закрылась, вернитесь назад и снова нажмите плюс в блоке “Привычки”.',
-  },
-  {
-    id: 'second-task-add',
-    target: 'task-add-day',
-    title: 'Добавьте ещё одну задачу',
-    text: 'Для первого ритма лучше иметь пару маленьких задач. Добавьте вторую задачу на сегодня.',
-    action: 'task-form-open',
-    hint: 'Пусть это будет что-то быстрое и понятное.',
-  },
-  {
-    id: 'second-task-save',
-    target: 'task-save',
-    title: 'Сохраните вторую задачу',
-    text: 'Введите название и сохраните. Теперь можно увидеть, как работает выполнение.',
-    action: 'task-created',
-    recoveryText: 'Если форма закрылась, вернитесь назад и снова нажмите плюс в блоке «Сегодня».',
-  },
-  {
-    id: 'complete-tasks',
-    target: 'task-complete',
-    title: 'Выполните пару задач',
-    text: 'Отметьте выполненными две обычные задачи. Так аналитика и доска начнут показывать реальное движение.',
-    action: 'task-completed',
-    requiredCount: 2,
-    hint: 'Можно выполнить задачи из любого периода, кроме привычек.',
-    recoveryText: 'Если кнопки выполнения не видно, добавьте ещё одну задачу на сегодня или прокрутите список активных задач.',
-  },
-  {
-    id: 'calendar',
-    target: 'nav-calendar',
-    title: 'Посмотрите календарь',
-    text: 'Календарь показывает нагрузку месяца: где задачи, где привычки и где день перегружен.',
-    action: 'nav:calendar',
-    optional: true,
-    hint: 'Иконка календаря стоит рядом с задачами.',
+    recoveryText: 'Форма закрыта. Вернитесь на шаг назад и снова добавьте задачу.',
   },
   {
     id: 'board',
     target: 'nav-board',
-    title: 'Теперь посмотрите доску',
-    text: 'Доска нужна, чтобы увидеть направления, этапы и связи между ними, а не держать все в голове.',
+    title: 'Задача сохранена',
+    text: 'На доске вы сможете связать задачу с этапом проекта.',
     action: 'nav:board',
   },
   {
     id: 'branches',
     target: 'board-add-branch',
-    title: 'Ветки — это направления',
-    text: 'Ветка может быть проектом, целью или областью жизни. Здесь вы собираете крупные направления.',
+    title: 'Начните с ветки',
+    text: 'Ветка объединяет этапы одной цели, например запуска сайта. Создать её можно здесь.',
     optional: true,
-    hint: 'Создавать ветку сейчас не обязательно. Просто посмотрите, где находится действие.',
   },
   {
     id: 'milestones',
     target: 'board-add-milestone',
-    title: 'Этапы — это следующие шаги',
-    text: 'Этапы добавляются к выбранной ветке и помогают разложить направление на понятные части.',
-    optional: true,
-    hint: 'Если кнопка неактивна, это нормально: сначала нужно выбрать ветку.',
-  },
-  {
-    id: 'analytics',
-    target: 'nav-analytics',
-    title: 'Проверьте аналитику',
-    text: 'Аналитика показывает темп, выполненные задачи и лучшие часы работы. Она становится полезнее после действий.',
-    action: 'nav:analytics',
-  },
-  {
-    id: 'analytics-view',
-    target: 'analytics-page',
-    title: 'Здесь виден прогресс',
-    text: 'Смотрите не на красивые цифры, а на ритм: когда вы чаще завершаете задачи и где проседает фокус.',
+    title: 'Разбейте цель на этапы',
+    text: 'Выберите ветку и добавьте первый этап. Тими предложит следующие шаги прямо на доске.',
     optional: true,
   },
   {
     id: 'complete',
     title: 'Готово',
-    text: 'Основной путь пройден: задача, привычка, выполнение, доска и аналитика.',
+    text: 'Первая задача сохранена. Дальше можно продолжить работу на доске или открыть календарь.',
   },
 ]
 
@@ -142,7 +72,13 @@ export const useGuidedTourStore = defineStore('guided-tour', () => {
     const actionProgress = ref<Record<string, number>>({})
     const isHydrated = ref(false)
 
-    const steps = computed(() => STEPS)
+    const steps = computed(() => {
+      if (!import.meta.client || window.innerWidth >= 768) return STEPS
+      return [
+        ...STEPS.slice(0, 3),
+        { id: 'complete', title: 'Задача сохранена', text: 'Откройте календарь, чтобы посмотреть план на день, или спросите Тими, с чего начать.' },
+      ] as GuidedTourStep[]
+    })
     const currentStep = computed(() => steps.value[currentStepIndex.value] || steps.value[0])
     const isFinishStep = computed(() => currentStep.value?.id === 'complete')
     const canGoBack = computed(() => currentStepIndex.value > 0)

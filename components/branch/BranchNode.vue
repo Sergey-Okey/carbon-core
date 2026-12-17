@@ -51,6 +51,7 @@
               :class="{ done: task.done, archived: isArchivedTask(task) }">
               <span class="task-index" aria-hidden="true">{{ index + 1 }}</span>
               <span class="task-title">{{ task.title }}</span>
+              <TimiAskButton v-if="task.type !== 'HABIT'" :card="task" />
             </li>
           </ul>
           <p v-else class="detail-empty">Нет привязанных задач</p>
@@ -66,7 +67,8 @@
 
 <script setup lang="ts">
 import { Handle, Position } from '@vue-flow/core'
-import { ChevronDown, PenSquare } from 'lucide-vue-next'
+import ChevronDown from 'lucide-vue-next/dist/esm/icons/chevron-down.js'
+import PenSquare from 'lucide-vue-next/dist/esm/icons/square-pen.js'
 import type { BranchNodeData } from '~/types/branch.types'
 import { boardIconComponent, boardIconWeight } from '~/utils/boardIcons'
 import { portHandleId, type HandleSide } from '~/utils/boardPorts'
@@ -253,16 +255,12 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
   .node-icon {
     display: inline-flex;
     align-items: center;
-    justify-content: flex-start;
-    width: auto;
-    height: auto;
-    flex: 0 0 auto;
-    padding: 0;
-    margin: 0;
-    border-radius: 0;
+    justify-content: center;
+    flex: 0 0 var(--space-7);
+    block-size: var(--space-7);
+    border-radius: var(--radius-sm);
     color: var(--node-marker-color);
-    background: transparent;
-    border: none;
+    background: color-mix(in srgb, currentColor 10%, transparent);
     line-height: 0;
   }
 
@@ -390,8 +388,9 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
   }
 
   .task-counter {
+    font-variant-numeric: tabular-nums;
     font-size: var(--text-xs);
-    color: var(--dim);
+    color: var(--color-text-secondary);
     margin: 0;
   }
 
@@ -523,9 +522,9 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
 
     .task-row {
       display: grid;
-      grid-template-columns: 1.25rem minmax(0, 1fr);
+      grid-template-columns: 1.25rem minmax(0, 1fr) auto;
       column-gap: var(--space-2);
-      align-items: baseline;
+      align-items: center;
       min-width: 0;
       padding: var(--space-1) 0;
       margin: 0;

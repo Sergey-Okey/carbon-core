@@ -1,5 +1,7 @@
 import { isDatabaseConfigured } from '../utils/database'
 import { isLocalRuntime } from '../utils/runtimeMode'
+import { readSyncState } from '../utils/syncStorage'
+import { timiDailyPlan } from '../utils/timiDailyPlan'
 import {
   listDueReminders,
   listDueRules,
@@ -19,23 +21,32 @@ const SCHEDULER_INTERVAL_MS = 60_000
 const RULE_PRIORITY = 'normal'
 
 const ruleCopy: Record<string, { title: string; body: string }> = {
-  'daily-plan': { title: 'План дня', body: 'Разбери входящие задачи и расставь приоритеты.' },
-  'habit-check': { title: 'Время привычки', body: 'Отметь привычку — прогресс подтянется на всех устройствах.' },
-  'weekly-review': { title: 'Обзор недели', body: 'Посмотри, что закрылось за неделю и что отвалилось.' },
+  'daily-plan': { title: 'План дня', body: 'Выберите главное дело на сегодня.' },
+  'habit-check': { title: 'Привычки', body: 'Отметьте привычки за сегодня.' },
+  'weekly-review': { title: 'Обзор недели', body: 'Посмотрите, что удалось за неделю.' },
 }
 
-const fallbackCopy = { title: 'Напоминание', body: 'Подошло время из твоего расписания.' }
+const fallbackCopy = { title: 'Напоминание', body: 'Откройте уведомления, чтобы увидеть детали.' }
 
 const digestWatch = new Map<string, string | null>()
 
 async function fireRule(rule: DueNotificationRule, now: Date) {
   const copy = ruleCopy[rule.kind] ?? fallbackCopy
+  let plan: ReturnType<typeof timiDailyPlan> | undefined
+  if (rule.kind === 'daily-plan') {
+    try {
+      plan = timiDailyPlan(await readSyncState(rule.userId), now, rule.timezone)
+    } catch {
+      console.warn('[cof] daily plan unavailable, using scheduled reminder')
+    }
+  }
   const dedupeKey = rule.dedupeKey ?? buildDedupeKey(`rule:${rule.id}`, now)
   const outcome = await notifyWithPush({
     userId: rule.userId,
     kind: rule.kind,
     title: copy.title,
-    body: copy.body,
+    body: plan?.body ?? copy.body,
+    pushBody: plan?.pushBody,
     dedupeKey,
     priority: RULE_PRIORITY,
     timeZone: rule.timezone,

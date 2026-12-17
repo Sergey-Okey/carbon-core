@@ -141,6 +141,11 @@ function normalizeAction(raw: unknown): TimiAction | null {
       clean.type = TASK_TYPES.has(type) ? type : 'TASK_DAY'
       const due = str(payload.dueDate, 40)
       if (due) clean.dueDate = due
+      const time = str(payload.dueTime, 40)
+      if (time) {
+        if (!due || clean.type !== 'TASK_DAY' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return null
+        clean.dueTime = time
+      }
       if (payload.archived === true) clean.archived = true
       break
     }
@@ -204,7 +209,12 @@ function normalizeAction(raw: unknown): TimiAction | null {
       const type = str(payload.type, 20).toUpperCase()
       const due = str(payload.dueDate, 40)
       if (!id && !byTitle) return null
-      if (!newTitle && !TASK_TYPES.has(type) && !due) return null
+      const time = str(payload.dueTime, 40)
+      if (!newTitle && !TASK_TYPES.has(type) && !due && !time) return null
+      if (time) {
+        if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time) || (type && type !== 'TASK_DAY')) return null
+        clean.dueTime = time
+      }
       if (id) clean.id = id
       if (byTitle) clean.title = byTitle
       if (newTitle) clean.newTitle = newTitle

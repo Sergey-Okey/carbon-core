@@ -62,6 +62,7 @@ const TOP_DIR_ALLOW = new Set([
   'dist',
   'docs',
   'exports',
+  'icons',
   'layouts',
   'middleware',
   'node_modules',

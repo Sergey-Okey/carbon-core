@@ -70,6 +70,7 @@
             <button type="submit" hidden></button>
             <div class="pair">
               <AppFormField
+                hide-label
                 label="Имя"
                 for-id="profile-name"
                 :required="true"
@@ -77,6 +78,7 @@
               >
                 <AppInput
                   id="profile-name"
+                  placeholder="Имя"
                   v-model="form.name"
                   size="lg"
                   type="text"
@@ -85,9 +87,10 @@
                   :invalid="Boolean(nameError)"
                 />
               </AppFormField>
-              <AppFormField label="Email" for-id="profile-email">
+              <AppFormField hide-label label="Email" for-id="profile-email">
                 <AppInput
                   id="profile-email"
+                  placeholder="Электронная почта"
                   v-model="form.email"
                   size="lg"
                   type="email"
@@ -96,7 +99,7 @@
               </AppFormField>
             </div>
 
-            <AppFormField label="О себе" for-id="profile-bio">
+            <AppFormField hide-label label="О себе" for-id="profile-bio">
               <AppInput
                 id="profile-bio"
                 v-model="form.bio"
@@ -361,34 +364,32 @@
 
 <script setup lang="ts">
 import type { Component } from 'vue'
-import {
-  Archive,
-  Award,
-  CalendarDays,
-  Camera,
-  CheckSquare,
-  Compass,
-  Copy,
-  Crown,
-  Flag,
-  Flame,
-  GitBranch,
-  Heart,
-  Layers,
-  LogOut,
-  Medal,
-  Pencil,
-  Rocket,
-  ShieldCheck,
-  Sparkles,
-  Star,
-  Sunrise,
-  Target,
-  Trash2,
-  Trophy,
-  UserCircle2,
-  Zap,
-} from 'lucide-vue-next'
+import Archive from 'lucide-vue-next/dist/esm/icons/archive.js'
+import Award from 'lucide-vue-next/dist/esm/icons/award.js'
+import CalendarDays from 'lucide-vue-next/dist/esm/icons/calendar-days.js'
+import Camera from 'lucide-vue-next/dist/esm/icons/camera.js'
+import CheckSquare from 'lucide-vue-next/dist/esm/icons/square-check-big.js'
+import Compass from 'lucide-vue-next/dist/esm/icons/compass.js'
+import Copy from 'lucide-vue-next/dist/esm/icons/copy.js'
+import Crown from 'lucide-vue-next/dist/esm/icons/crown.js'
+import Flag from 'lucide-vue-next/dist/esm/icons/flag.js'
+import Flame from 'lucide-vue-next/dist/esm/icons/flame.js'
+import GitBranch from 'lucide-vue-next/dist/esm/icons/git-branch.js'
+import Heart from 'lucide-vue-next/dist/esm/icons/heart.js'
+import Layers from 'lucide-vue-next/dist/esm/icons/layers.js'
+import LogOut from 'lucide-vue-next/dist/esm/icons/log-out.js'
+import Medal from 'lucide-vue-next/dist/esm/icons/medal.js'
+import Pencil from 'lucide-vue-next/dist/esm/icons/pencil.js'
+import Rocket from 'lucide-vue-next/dist/esm/icons/rocket.js'
+import ShieldCheck from 'lucide-vue-next/dist/esm/icons/shield-check.js'
+import Sparkles from 'lucide-vue-next/dist/esm/icons/sparkles.js'
+import Star from 'lucide-vue-next/dist/esm/icons/star.js'
+import Sunrise from 'lucide-vue-next/dist/esm/icons/sunrise.js'
+import Target from 'lucide-vue-next/dist/esm/icons/target.js'
+import Trash2 from 'lucide-vue-next/dist/esm/icons/trash-2.js'
+import Trophy from 'lucide-vue-next/dist/esm/icons/trophy.js'
+import UserCircle2 from 'lucide-vue-next/dist/esm/icons/circle-user-round.js'
+import Zap from 'lucide-vue-next/dist/esm/icons/zap.js'
 import { getLocalDateKey, mergeActivityCounts } from '~/utils/analyticsMath'
 import { upgradeAvatarUrl } from '~/utils/avatarUrl'
 
@@ -1488,7 +1489,7 @@ async function deleteAccount() {
 
 .pair {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
 }
 
@@ -1804,7 +1805,6 @@ async function deleteAccount() {
     padding: var(--space-3);
   }
 
-  .pair,
   .info-grid {
     grid-template-columns: minmax(0, 1fr);
   }

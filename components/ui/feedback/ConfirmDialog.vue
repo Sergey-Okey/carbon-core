@@ -10,7 +10,7 @@
     <p class="confirm-message">{{ message }}</p>
 
     <template #footer>
-      <div class="confirm-actions" :aria-busy="isBusy ? 'true' : undefined">
+      <div class="modal-actions" :aria-busy="isBusy ? 'true' : undefined">
         <AppButton size="lg" variant="secondary" :disabled="isBusy" @click="handleCancel">
           Отмена
         </AppButton>
@@ -65,15 +65,4 @@ function handleCancel() {
   overflow-wrap: break-word;
 }
 
-.confirm-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: var(--space-2);
-  width: 100%;
-}
-
-.confirm-actions :deep(.app-button:focus-visible) {
-  @include focus-ring(var(--focus-ring-shadow), null);
-}
 </style>

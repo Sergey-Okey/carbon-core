@@ -74,7 +74,7 @@
 </template>
 
 <script setup lang="ts">
-import { ChevronDown } from 'lucide-vue-next'
+import ChevronDown from 'lucide-vue-next/dist/esm/icons/chevron-down.js'
 import type { AppSelectOption } from '~/types/ui.types'
 
 const props = withDefaults(
@@ -411,12 +411,6 @@ onBeforeUnmount(() => {
   }
 }
 
-@media (pointer: coarse) {
-  .app-select.size-md .select-trigger {
-    height: var(--touch-target);
-    min-height: var(--touch-target);
-  }
-}
 
 .select-pop-enter-active,
 .select-pop-leave-active {

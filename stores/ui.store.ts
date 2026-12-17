@@ -14,6 +14,7 @@ export function persistentUIState(state: object): Record<string, unknown> {
 
 export type NavTarget =
   | { kind: 'task'; id: string }
+  | { kind: 'plan'; id: string }
   | { kind: 'branch'; id: string }
   | { kind: 'milestone'; id: string }
 

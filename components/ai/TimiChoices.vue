@@ -41,7 +41,7 @@ const emit = defineEmits<{ choose: [label: string] }>()
 .timi-panel__choices-question {
   min-inline-size: 0;
   margin: 0;
-  overflow-wrap: break-word;
+  overflow-wrap: anywhere;
   color: var(--input-text-ink);
   font-size: var(--text-md);
   font-weight: var(--weight-semibold);
@@ -54,7 +54,7 @@ const emit = defineEmits<{ choose: [label: string] }>()
 }
 
 .timi-panel__choice {
-  @include glass;
+  border: var(--ui-border);
   display: flex;
   flex-shrink: 0;
   align-items: center;
@@ -63,7 +63,7 @@ const emit = defineEmits<{ choose: [label: string] }>()
   min-block-size: var(--touch-target);
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--color-surface-1) 78%, var(--base-accent));
+  background: var(--color-surface-2);
   color: var(--timi-ink, var(--color-text-primary));
   font: inherit;
   font-size: var(--text-sm);
@@ -108,7 +108,7 @@ const emit = defineEmits<{ choose: [label: string] }>()
 
 .timi-panel__choice-label {
   min-inline-size: 0;
-  overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 @media (prefers-reduced-motion: reduce) {

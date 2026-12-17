@@ -9,11 +9,11 @@
         Выйти из демо
       </AppButton>
     </div>
-    <div class="settings-bento">
-      <article class="card card--appearance" style="--enter-i: 1">
+    <div class="settings-layout">
+      <article id="settings-appearance" class="card card--appearance" style="--enter-i: 1">
         <header class="card-head">
           <div class="card-head__title">
-            <span class="card-head__icon" aria-hidden="true"><Palette :size="16" /></span>
+            <span class="card-head__icon" aria-hidden="true"><Palette :size="20" /></span>
             <h2>Оформление</h2>
           </div>
         </header>
@@ -46,8 +46,8 @@
               <Monitor :size="20" />
             </span>
             <div class="row-copy">
-              <span>Следовать системе</span>
-              <em>Тема повторяет настройки устройства</em>
+              <span>Как на устройстве</span>
+              <em>Повторять светлую или тёмную тему устройства</em>
             </div>
             <AppSwitch
               :model-value="settingsStore.themeMode === 'system'"
@@ -97,13 +97,13 @@
         </div>
       </article>
 
-      <article class="card card--prefs" style="--enter-i: 2">
+      <article id="settings-prefs" class="card card--prefs" style="--enter-i: 2">
         <header class="card-head">
           <div class="card-head__title">
             <span class="card-head__icon" aria-hidden="true"><SlidersHorizontal :size="16" /></span>
-            <h2>Поведение</h2>
+            <h2>Поведение и уведомления</h2>
           </div>
-          <span class="card-head__aside">отклик и интерфейс</span>
+
         </header>
 
         <div class="rows rows--grouped">
@@ -117,7 +117,7 @@
                 </span>
                 <div class="row-copy">
                   <span>Звуки действий</span>
-                  <em>Сигналы при задачах и предупреждениях</em>
+                  <em>При выполнении задач и предупреждениях</em>
                 </div>
                 <AppSwitch
                   :model-value="settingsStore.soundEnabled"
@@ -132,7 +132,7 @@
                 </span>
                 <div class="row-copy">
                   <span>Вибрация</span>
-                  <em>Тактильный отклик на поддерживаемых устройствах</em>
+                  <em>Если устройство поддерживает вибрацию</em>
                 </div>
                 <AppSwitch
                   :model-value="settingsStore.hapticsEnabled"
@@ -141,26 +141,12 @@
                 />
               </div>
 
-              <div class="row">
-                <span class="row-icon" aria-hidden="true">
-                  <BellRing :size="20" />
-                </span>
-                <div class="row-copy">
-                  <span>Уведомления</span>
-                  <em>События в приложении и push на это устройство</em>
-                </div>
-                <AppSwitch
-                  :model-value="notificationsOn"
-                  aria-label="Уведомления"
-                  :disabled="pushBusy"
-                  @update:model-value="toggleNotifications"
-                />
-              </div>
+
             </div>
           </section>
 
           <section class="group" aria-labelledby="settings-group-ui">
-            <p id="settings-group-ui" class="group-label">Интерфейс</p>
+            <p id="settings-group-ui" class="group-label">Подтверждения</p>
 
             <div class="group-rows">
               <div class="row">
@@ -168,7 +154,7 @@
                   <ShieldAlert :size="20" />
                 </span>
                 <div class="row-copy">
-                  <span>Подтверждать опасные действия</span>
+                  <span>Подтверждение сброса</span>
                   <em>Спрашивать перед сбросом данных</em>
                 </div>
                 <AppSwitch
@@ -180,9 +166,34 @@
             </div>
           </section>
         </div>
+        <section id="settings-notifications" ref="notificationGroup" class="group notification-group" tabindex="-1" aria-label="Уведомления">
+              <div class="row">
+                <span class="row-icon" aria-hidden="true">
+                  <BellRing :size="20" />
+                </span>
+                <div class="row-copy">
+                  <span>Получать уведомления</span>
+                  <em>{{ notificationStatus }}</em>
+                </div>
+                <AppSwitch
+                  :model-value="notificationsOn"
+                  aria-label="Уведомления"
+                  :disabled="pushBusy"
+                  @update:model-value="toggleNotifications"
+                />
+              </div>
+        <section v-if="cloudMode" class="group" aria-labelledby="timi-schedule">
+          <h3 id="timi-schedule" class="group-label">Напоминания Тими</h3>
+          <dl class="timi-schedule">
+            <div><dt>План на сегодня</dt><dd>09:00</dd></div>
+            <div><dt>Привычки</dt><dd>20:00</dd></div>
+            <div><dt>Итоги недели</dt><dd>Вс, 18:00</dd></div>
+          </dl>
+        </section>
+        </section>
       </article>
 
-      <article class="card card--tags" style="--enter-i: 3">
+      <article id="settings-tags" class="card card--tags" style="--enter-i: 3">
         <header class="card-head">
           <div class="card-head__title">
             <span class="card-head__icon" aria-hidden="true"><Tags :size="16" /></span>
@@ -190,33 +201,18 @@
           </div>
           <span class="card-head__aside">{{ tagsAsideLabel }}</span>
         </header>
-        <p class="card-lead">Общие теги для задач и привычек. Изменение применяется везде.</p>
+        <p class="card-lead">Теги доступны во всех задачах и привычках.</p>
 
-        <ul class="card-stats" aria-label="Сводка по тегам">
-          <li>
-            <strong>{{ tagsCount }}</strong>
-            <span>тегов</span>
-          </li>
-          <li>
-            <strong>{{ tagsOnTasks }}</strong>
-            <span>на задачах</span>
-          </li>
-          <li>
-            <strong>{{ tagsOnHabits }}</strong>
-            <span>на привычках</span>
-          </li>
-        </ul>
+
 
         <div class="card-body">
           <TagManager />
         </div>
 
-        <p v-if="topTagLabel" class="card-note">
-          Чаще всего: {{ topTagLabel }}
-        </p>
+
       </article>
 
-      <article class="card card--data" style="--enter-i: 4">
+      <article id="settings-data" class="card card--data" style="--enter-i: 4">
         <header class="card-head">
           <div class="card-head__title">
             <span class="card-head__icon" aria-hidden="true"><HardDrive :size="16" /></span>
@@ -253,7 +249,7 @@
             </span>
             <div class="row-copy">
               <span>Резервная копия при выходе</span>
-              <em>Задачи, доска и прогресс уезжают на сервер</em>
+              <em>Сохранять задачи, доски и прогресс на сервере</em>
             </div>
             <AppSwitch
               :model-value="settingsStore.autoBackup"
@@ -287,7 +283,7 @@
             @click="exportData"
           >
             <FileJson :size="16" />
-            Экспортировать в JSON
+            Экспорт в JSON
           </AppButton>
           <AppButton
             type="button"
@@ -297,7 +293,7 @@
             @click="importData"
           >
             <Upload :size="16" />
-            Импортировать из JSON
+            Импорт из JSON
           </AppButton>
           <AppButton
             type="button"
@@ -318,12 +314,12 @@
             </span>
             <div class="row-copy">
               <span>Сброс данных</span>
-              <em>Удаляет задачи, доску и прогресс, профиль остаётся</em>
+              <em>Удалит задачи, доски, теги и прогресс. Профиль сохранится.</em>
             </div>
           </div>
           <AppButton type="button" variant="danger" @click="resetAllData">
             <Trash2 :size="16" />
-            Сбросить всё
+            Сбросить данные
           </AppButton>
         </div>
       </article>
@@ -332,24 +328,22 @@
 </template>
 
 <script setup lang="ts">
-import {
-  BellRing,
-  Clock,
-  FileJson,
-  HardDrive,
-  Monitor,
-  Moon,
-  Palette,
-  RotateCcw,
-  ShieldAlert,
-  SlidersHorizontal,
-  Sun,
-  Tags,
-  Trash2,
-  Upload,
-  Vibrate,
-  Volume2,
-} from 'lucide-vue-next'
+import BellRing from 'lucide-vue-next/dist/esm/icons/bell-ring.js'
+import Clock from 'lucide-vue-next/dist/esm/icons/clock.js'
+import FileJson from 'lucide-vue-next/dist/esm/icons/file-braces.js'
+import HardDrive from 'lucide-vue-next/dist/esm/icons/hard-drive.js'
+import Monitor from 'lucide-vue-next/dist/esm/icons/monitor.js'
+import Moon from 'lucide-vue-next/dist/esm/icons/moon.js'
+import Palette from 'lucide-vue-next/dist/esm/icons/palette.js'
+import RotateCcw from 'lucide-vue-next/dist/esm/icons/rotate-ccw.js'
+import ShieldAlert from 'lucide-vue-next/dist/esm/icons/shield-alert.js'
+import SlidersHorizontal from 'lucide-vue-next/dist/esm/icons/sliders-horizontal.js'
+import Sun from 'lucide-vue-next/dist/esm/icons/sun.js'
+import Tags from 'lucide-vue-next/dist/esm/icons/tags.js'
+import Trash2 from 'lucide-vue-next/dist/esm/icons/trash-2.js'
+import Upload from 'lucide-vue-next/dist/esm/icons/upload.js'
+import Vibrate from 'lucide-vue-next/dist/esm/icons/vibrate.js'
+import Volume2 from 'lucide-vue-next/dist/esm/icons/volume-2.js'
 import { markDemoWorkspaceCleared } from '~/utils/accessStorage'
 import { persistWorkspaceStores } from '~/utils/emptyWorkspace'
 import { ACCENT_COLORS } from '~/utils/accentColors'
@@ -381,6 +375,23 @@ const tasksStore = useTasksStore()
 const branchesStore = useBranchesStore()
 const { confirm } = useConfirm()
 const { success, warning, error: notifyError, seedReminderRules, muteReminderRules } = useNotification()
+const section = useState('settings-section', () => 'appearance')
+const notificationGroup = ref<HTMLElement | null>(null)
+function revealNotificationSettings() {
+  if (section.value !== 'notifications' || !notificationGroup.value) return
+  notificationGroup.value.scrollIntoView({ block: 'center' })
+  notificationGroup.value.focus({ preventScroll: true })
+  section.value = 'appearance'
+}
+watch(section, revealNotificationSettings, { flush: 'post' })
+const notificationStatus = computed(() => {
+  if (pushBusy.value) return 'Обновляем настройки…'
+  if (!cloudMode.value || !pushChannel?.supported) return 'Только в приложении'
+  if (typeof Notification !== 'undefined' && Notification.permission === 'denied') {
+    return 'Разрешите уведомления в настройках браузера'
+  }
+  return notificationsOn.value ? 'В приложении и на этом устройстве' : 'На этом устройстве выключены'
+})
 const entered = ref(false)
 const busyAction = ref<'import' | 'restore' | null>(null)
 const backupBusy = computed(() => busyAction.value !== null)
@@ -405,43 +416,7 @@ const notificationsOn = computed(() =>
 
 const tagsCount = computed(() => tagsStore.tags.length)
 
-const tagsOnTasks = computed(
-  () =>
-    tasksStore.tasks.filter(
-      (task) =>
-        task.type !== 'HABIT' &&
-        (task.tagIds?.length || task.tags?.length)
-    ).length
-)
-
-const tagsOnHabits = computed(
-  () =>
-    tasksStore.tasks.filter(
-      (task) =>
-        task.type === 'HABIT' &&
-        (task.tagIds?.length || task.tags?.length)
-    ).length
-)
-
-const tagsAsideLabel = computed(() =>
-  tagsCount.value ? `${tagsCount.value} общих` : 'общие'
-)
-
-const topTagLabel = computed(() => {
-  if (!tagsStore.tags.length) return ''
-  let best: { name: string; count: number } | null = null
-  for (const tag of tagsStore.tags) {
-    const count = tasksStore.tasks.filter(
-      (task) =>
-        task.tagIds?.includes(tag.id) ||
-        task.tags?.some((item) => item.id === tag.id)
-    ).length
-    if (!best || count > best.count) best = { name: tag.name, count }
-  }
-  if (!best || best.count <= 0) return ''
-  return `${best.name} · ${best.count}`
-})
-
+const tagsAsideLabel = computed(() => tagsCount.value ? String(tagsCount.value) : '')
 const workspaceStats = computed(() => ({
   tasks: tasksStore.tasks.filter((task) => task.type !== 'HABIT').length,
   habits: tasksStore.getHabits().length,
@@ -464,6 +439,7 @@ const backendFetch = $fetch as unknown as <T = unknown>(
 onMounted(() => {
   requestAnimationFrame(() => {
     entered.value = true
+    revealNotificationSettings()
   })
   void detectPushState()
 })
@@ -837,18 +813,37 @@ async function resetAllData() {
   }
 }
 
-.settings-bento {
+.settings-layout {
   display: grid;
-  flex: none;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
-  grid-template-rows: auto auto;
-  grid-template-areas:
-    'appearance appearance appearance appearance appearance appearance appearance prefs prefs prefs prefs prefs'
-    'tags tags tags tags tags tags data data data data data data';
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--panel-gap);
-  min-height: 0;
-  align-items: start;
-  align-content: start;
+}
+
+.notification-group {
+  border-block-start: var(--ui-border);
+  padding-block-start: var(--space-4);
+  gap: var(--space-4);
+  scroll-margin-block: var(--overlay-offset-block);
+
+  &:focus-visible {
+    outline: var(--focus-ring-width) solid var(--focus-ring-color);
+    outline-offset: var(--space-1);
+  }
+}
+
+.timi-schedule {
+  margin: 0;
+  div {
+    display: flex;
+    justify-content: space-between;
+    padding-block: var(--space-3);
+    border-block-start: var(--ui-border);
+    font-size: var(--text-sm);
+  }
+  dd {
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+  }
 }
 
 .card {
@@ -900,24 +895,11 @@ async function resetAllData() {
   }
 }
 
-.card--appearance {
-  grid-area: appearance;
-}
 
-.card--prefs {
-  grid-area: prefs;
-}
-
-.card--tags {
-  grid-area: tags;
-}
-
-.card--data {
-  grid-area: data;
-}
 
 .card-head {
   @include card-head;
+  h2 { font-size: var(--text-lg); }
 }
 
 .card-head__title {
@@ -942,7 +924,7 @@ async function resetAllData() {
 
 .card-stats {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 6rem), 1fr));
   gap: var(--space-2);
   margin: 0;
   padding: 0;
@@ -953,10 +935,7 @@ async function resetAllData() {
     flex-direction: column;
     gap: var(--space-1);
     min-width: 0;
-    padding: var(--space-3);
-    border: var(--ui-border);
-    border-radius: var(--radius-md);
-    background: var(--color-surface-2);
+    padding-block: var(--space-1);
   }
 
   strong {
@@ -1025,10 +1004,8 @@ async function resetAllData() {
 .group-label {
   margin: 0;
   color: var(--color-text-muted);
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
   font-weight: var(--weight-semibold);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
 }
 
 .rows {
@@ -1096,12 +1073,12 @@ async function resetAllData() {
     font-weight: var(--weight-semibold);
     line-height: var(--leading-tight);
     text-overflow: ellipsis;
-    white-space: nowrap;
+    white-space: normal;
   }
 
   em {
     @include meta-text;
-    @include text-clamp(2);
+    font-size: var(--text-sm);
     font-style: normal;
   }
 }
@@ -1138,7 +1115,7 @@ async function resetAllData() {
 
 .action-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
   gap: var(--form-field-gap);
 
   :deep(.app-button) {
@@ -1167,17 +1144,8 @@ async function resetAllData() {
     overflow: visible;
   }
 
-  .settings-bento {
-    flex: none;
-    grid-template-columns: 1fr;
-    grid-template-areas:
-      'appearance'
-      'prefs'
-      'tags'
-      'data';
-    gap: var(--panel-gap);
-    align-items: start;
-  }
+  .settings-layout { grid-template-columns: minmax(0, 1fr); }
+
 
   .card {
     height: auto;
@@ -1215,9 +1183,7 @@ async function resetAllData() {
     height: var(--space-9);
   }
 
-  .row-copy span {
-    font-size: var(--text-sm);
-  }
+  .row-copy span { white-space: normal; }
 
   .action-grid {
     grid-template-columns: 1fr;

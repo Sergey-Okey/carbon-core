@@ -2,10 +2,16 @@
   <Teleport to="body" :disabled="isMobile">
     <section
       class="timi-hub"
-      :class="{ 'is-empty': !messages.length }"
+      :class="{
+        'is-empty': !messages.length,
+        'is-docked': docked,
+        'is-processing': status === 'typing',
+      }"
       aria-label="Тими"
       :style="hubAccentStyle"
+      @keydown.esc="onEscape"
     >
+    <template v-if="!docked">
     <div class="timi-hub__canvas" aria-hidden="true">
       <canvas
         v-if="!messages.length"
@@ -55,7 +61,14 @@
     </nav>
 
     <header v-if="!messages.length" class="timi-hub__head">
-      <h2 class="timi-hub__name">{{ phraseOfDay }}</h2>
+      <template v-if="!pendingCard">
+        <h2 class="timi-hub__name">{{ phraseOfDay }}</h2>
+        <div class="timi-starters">
+          <button type="button" @click="composer?.startQuestion('С чего начать сегодня, чтобы приблизиться к цели?')">Выбрать главное на сегодня</button>
+          <button type="button" @click="composer?.startQuestion('Какой следующий шаг поможет завершить активный этап?')">Наметить следующий шаг</button>
+        </div>
+      </template>
+      <h2 v-else class="timi-hub__name">{{ pendingCard.title }}</h2>
     </header>
 
     <div
@@ -90,7 +103,7 @@
         :aria-hidden="buildingPlan ? undefined : 'true'"
       >
         <span v-if="buildingPlan" class="timi-hub__typing-note" role="status">
-          Строю план: ищу подходы и собираю шаги
+          Составляю план…
         </span>
         <span class="timi-hub__dot" />
         <span class="timi-hub__dot" />
@@ -98,18 +111,27 @@
       </div>
     </div>
 
-    <TimiPanel />
+    </template>
+    <TimiDockStatus
+      v-else-if="showSummary && request && !pendingCard"
+      :request="request.text"
+      :result="result"
+      :busy="status === 'typing'"
+      :failed="status === 'error'"
+    />
+    <TimiPanel ref="composer" :docked="docked" @inset="setInset" />
   </section>
   </Teleport>
 </template>
 
 <script setup lang="ts">
-import { X } from 'lucide-vue-next'
+import X from 'lucide-vue-next/dist/esm/icons/x.js'
+import TimiDockStatus from './TimiDockStatus.vue'
 import { TIMI_DAY_PHRASES, timiDisciplineRedMix, timiPhraseOfDay } from '~/composables/useTimi'
 import type { TimiChat } from '~/composables/useTimi'
 
 const emit = defineEmits<{ ready: [] }>()
-const { chats, activeChatId, messages, status, switchChat, deleteChat, loadHistory, buildingPlan, editUserMessage, retryLast, cancelQueued, applyWidgetAction } = useTimi()
+const { phase, pendingCard, chats, activeChatId, messages, status, switchChat, deleteChat, loadHistory, buildingPlan, editUserMessage, retryLast, cancelQueued, applyWidgetAction } = useTimi()
 function onWidgetAction(messageId: string, payload: { index: number; action: 'complete' | 'snooze' | 'remove' }) {
   void applyWidgetAction(messageId, payload.index, payload.action)
 }
@@ -123,10 +145,61 @@ function onCancelQueued(id: string) {
 
 const { isMobile } = useMobileLayout()
 const uiStore = useUIStore()
+const auth = useAuthStore()
 
 const redMixPercent = ref(0)
 
+const composer = ref<{ startQuestion: (value: string) => void; focus: () => void } | null>(null)
+const onBoard = computed(() => !isMobile.value && uiStore.activeNav === 'board')
+const docked = onBoard
+const showSummary = ref(status.value === 'typing' || !!messages.value.length)
+const request = computed(() => {
+  for (let i = messages.value.length - 1; i >= 0; --i) {
+    const message = messages.value[i]
+    if (message.role === 'user' && !message.queued) return message
+  }
+  return null
+})
+const result = computed(() => {
+  if (status.value === 'typing') {
+    if (phase.value === 'context') return 'Собираю контекст…'
+    if (phase.value === 'apply') return 'Применяю изменения…'
+    return buildingPlan.value ? 'Составляю план…' : 'Готовлю ответ…'
+  }
+  const last = messages.value.at(-1)
+  if (last?.role !== 'agent') return 'Ответ остановлен'
+  return last.text || last.question || 'План обновлён'
+})
+
+function closeDock() {
+  uiStore.closeAiAgent()
+  document.querySelector<HTMLButtonElement>('.header-agent-trigger')?.focus({ preventScroll: true })
+}
+
+function onEscape(event: KeyboardEvent) {
+  if (!onBoard.value || event.isComposing || event.defaultPrevented) return
+  event.stopPropagation()
+  closeDock()
+}
+
+watch(activeChatId, () => { showSummary.value = false })
+watch(status, state => {
+  if (state === 'typing') showSummary.value = true
+})
+watch(docked, compact => {
+  if (compact) stopSky()
+  else nextTick(startSky)
+})
+const composerInset = ref(0)
+function setInset(height: number) {
+  composerInset.value = height
+  nextTick(() => {
+    const feed = feedEl.value
+    if (feed && stickToBottom.value) feed.scrollTop = feed.scrollHeight
+  })
+}
 const hubAccentStyle = computed(() => ({
+  '--composer-inset': composerInset.value ? composerInset.value + 'px' : undefined,
   '--timi-accent': `color-mix(in srgb, var(--color-accent) ${
     100 - redMixPercent.value
   }%, var(--color-error) ${redMixPercent.value}%)`,
@@ -137,7 +210,7 @@ function refreshDisciplineMix() {
 }
 
 function chatTitle(chat: TimiChat): string {
-  return chat.messages.find((message) => message.role === 'user')?.text ?? 'Новый чат'
+  return chat.messages.find((message) => message.role === 'user')?.text ?? (chat.title || 'Новый чат')
 }
 
 const phraseOfDay = ref(timiPhraseOfDay())
@@ -383,6 +456,7 @@ let feedResizeObserver: ResizeObserver | null = null
 
 onMounted(() => {
   emit('ready')
+  if (docked.value) composer.value?.focus()
   void loadHistory()
 
   rollPhrase()
@@ -421,7 +495,11 @@ onBeforeUnmount(() => {
   feedResizeObserver = null
 })
 
+watch(() => auth.currentUser?.id, () => { void loadHistory() }, { flush: 'sync' })
+watch(pendingCard, card => { if (!card) void loadHistory() })
+
 watch(status, (nextStatus) => {
+  if (nextStatus !== 'typing') void loadHistory()
   if (nextStatus === 'typing' && isMobile.value && uiStore.activeNav === 'board') {
     uiStore.setMobileMenuHidden(true)
   }
@@ -485,7 +563,31 @@ watch(
   display: block;
 }
 
+.timi-starters {
+  display: grid;
+  gap: var(--space-2);
+  width: 100%;
+  max-inline-size: 22rem;
+  button {
+    min-block-size: var(--space-11);
+    border: var(--ui-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface-1);
+    padding: var(--space-2);
+    color: var(--color-text-primary);
+    font: inherit;
+    font-size: var(--text-sm);
+    cursor: pointer;
+    &:hover { background: var(--color-surface-2); }
+    &:focus-visible { outline: 2px solid var(--color-accent); }
+  }
+}
+
 .timi-hub__head {
+  flex-direction: column;
+  gap: var(--space-4);
+  overflow-y: auto;
+  overflow-wrap: anywhere;
   position: relative;
   z-index: 1;
   display: flex;
@@ -503,6 +605,7 @@ watch(
 
 .timi-hub__name {
   @include heading-3;
+  margin: 0;
   color: var(--timi-ink);
 }
 
@@ -592,7 +695,7 @@ watch(
   min-block-size: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding-block: var(--space-2) calc(40dvh + var(--space-4));
+  padding-block: var(--space-2) calc(var(--composer-inset, 40dvh) + var(--space-4));
   padding-inline: var(--space-3);
 }
 
@@ -706,7 +809,7 @@ watch(
     z-index: var(--z-dropdown);
     border: var(--ui-border);
     border-radius: calc(var(--radius-lg) + var(--space-2));
-    background-color: var(--glass-surface);
+    background-color: var(--color-surface-1);
     -webkit-backdrop-filter: var(--glass-filter);
     backdrop-filter: var(--glass-filter);
   }
@@ -729,6 +832,7 @@ watch(
 
   .timi-hub__bar-name {
     @include heading-3;
+    margin-inline-end: auto;
     min-inline-size: 0;
     color: var(--timi-ink);
     @include text-ellipsis;
@@ -774,5 +878,71 @@ watch(
   .timi-hub__feed {
     padding-block-end: var(--space-2);
   }
+
+  .timi-hub.is-docked {
+    --dock-inset: var(--space-3);
+    inset-inline-start: calc(var(--timi-dock-left, var(--space-4)) + var(--dock-inset));
+    inline-size: calc(var(--timi-dock-width, calc(100dvw - 2 * var(--space-4))) - 2 * var(--dock-inset));
+    block-size: auto;
+    max-block-size: calc(100dvh - var(--timi-dock-top, var(--space-16)) - var(--app-header-stack, var(--space-16)) - var(--space-6));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-radius: var(--radius-lg);
+    background-color: var(--board-toolbar-surface, var(--color-surface-1));
+    border: 0;
+    box-shadow: none;
+    backdrop-filter: none;
+
+    > * { flex-shrink: 0; }
+    &:focus-within { background-color: var(--color-surface-1); }
+    @media (prefers-reduced-motion: no-preference) {
+      animation: dock-enter var(--duration-normal, 220ms) var(--ease-standard) backwards;
+    }
+
+    &.is-processing {
+      &::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        z-index: 2;
+        pointer-events: none;
+        border-radius: inherit;
+        padding: var(--focus-ring-width);
+        background: conic-gradient(
+          from var(--dock-phase, 0deg),
+          var(--color-agent-gradient-tail),
+          var(--color-agent-gradient-core) 18%,
+          var(--color-agent-gradient-edge) 23%,
+          var(--color-agent-gradient-core) 28%,
+          var(--color-agent-gradient-tail) 50%,
+          var(--color-agent-gradient-core) 68%,
+          var(--color-agent-gradient-edge) 73%,
+          var(--color-agent-gradient-core) 78%,
+          var(--color-agent-gradient-tail)
+        );
+        mask: linear-gradient(currentColor 0 0) content-box, linear-gradient(currentColor 0 0);
+        mask-composite: exclude;
+      }
+
+      @media (prefers-reduced-motion: no-preference) {
+        animation: dock-processing 3s linear infinite;
+      }
+    }
+  }
+}
+
+@keyframes dock-enter {
+  from { transform: translateY(calc(100% + var(--space-2))); clip-path: inset(0 0 100%); }
+  to { transform: translateY(0); clip-path: inset(0 round var(--radius-lg)); }
+}
+
+@property --dock-phase {
+  syntax: '<angle>';
+  inherits: true;
+  initial-value: 0deg;
+}
+
+@keyframes dock-processing {
+  to { --dock-phase: 1turn; }
 }
 </style>

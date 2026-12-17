@@ -183,10 +183,4 @@ input[type='search'].app-input {
   }
 }
 
-@media (pointer: coarse) {
-  .app-input.size-md:not(textarea) {
-    height: var(--touch-target);
-    min-height: var(--touch-target);
-  }
-}
 </style>

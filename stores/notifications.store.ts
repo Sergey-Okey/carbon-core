@@ -82,12 +82,19 @@ function fromServerEntry(entry: ServerNotificationEntry): InboxNotification {
     createdAt: entry.createdAt,
     read: entry.readAt !== null,
     important: true,
-    title: entry.title || undefined,
+    title: reminderTitles.get(entry.kind) || entry.title || undefined,
     detail: entry.body || undefined,
     actionKind,
     actionId: entry.actionId || undefined,
   }
 }
+
+const reminderTitles = new Map([
+  ['daily-plan', 'Тими · План на сегодня'],
+  ['habit-check', 'Тими · Привычки'],
+  ['weekly-review', 'Тими · Итоги недели'],
+  ['personal-reminder', 'Тими · Напоминание'],
+])
 
 function createId() {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`

@@ -34,7 +34,7 @@ describe('TimiReport', () => {
     const wrapper = mount(TimiReport, {
       props: { actions: [row(), row({ id: 'timi-action-2' })] },
     })
-    expect(wrapper.get('.timi-report__title').text()).toBe('Отчёт действий')
+    expect(wrapper.get('.timi-report__title').text()).toBe('Что изменил Тими')
     expect(wrapper.get('.timi-report__count').text()).toBe('2 строки')
     expect(wrapper.get('.timi-report__close').attributes('aria-label')).toBe('Закрыть отчёт')
     wrapper.unmount()

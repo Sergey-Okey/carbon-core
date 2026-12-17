@@ -78,7 +78,10 @@
 
 <script setup lang="ts">
 import type { Component } from 'vue'
-import { ChevronDown, ChevronUp, EyeOff, GripVertical } from 'lucide-vue-next'
+import ChevronDown from 'lucide-vue-next/dist/esm/icons/chevron-down.js'
+import ChevronUp from 'lucide-vue-next/dist/esm/icons/chevron-up.js'
+import EyeOff from 'lucide-vue-next/dist/esm/icons/eye-off.js'
+import GripVertical from 'lucide-vue-next/dist/esm/icons/grip-vertical.js'
 import { springHover } from '~/utils/motionPresets'
 
 export type WidgetEnterMotion =

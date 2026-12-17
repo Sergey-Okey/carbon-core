@@ -58,6 +58,7 @@
         :dots-by-day="dotsByDay"
         :load-by-day="loadByDay"
         :tasks-by-day="tasksByDay"
+        :event-counts-by-day="eventCountsByDay"
         :overdue-by-day="overdueByDay"
         :holidays-by-day="holidaysByDay"
         :selected-key="selectedKey"
@@ -68,26 +69,28 @@
         :overload="overload"
         @select="handleSelect"
         @navigate="handleNavigate"
-        @add-task="emit('add-task', $event)"
+        @add-task="createTaskOnDay"
         @add-event="openCalendarEventForm"
       />
 
-      <div class="calendar__side">
+      <div ref="agenda" class="calendar__side">
         <CalendarDayPanel
           :date-key="selectedKey"
           :date="selectedDate"
           :today-key="todayKey"
           :tasks="selectedTasks"
+          :events="selectedEvents"
+          @add-event="openSelectedDateEventForm"
+          @edit-event="editCalendarEvent"
+          @delete-event="deleteCalendarEvent"
+          @move-task="moveCalendarTask"
           :habits="selectedHabits"
-          :load="selectedLoad"
           :is-today="isSelectedToday"
-          :is-tomorrow="isSelectedTomorrow"
-          :is-overloaded="selectedIsOverloaded"
           :overdue-count="selectedOverdueCount"
-          :global-overdue-count="monthSummary.overdue"
+          :global-overdue-count="movableOverdue.length"
           @open-task="emit('open-task', $event)"
           @toggle-task="completeCalendarTask"
-          @move-overdue="emit('move-overdue', $event)"
+          @move-overdue="moveOverdue"
           @add-task="emit('add-task', $event)"
           @toggle-habit="(taskId, dateKey) => emit('toggle-habit', taskId, dateKey)"
           @delete-task="deleteCalendarTask"
@@ -103,6 +106,7 @@
           :holidays-error="holidaysError"
           @holidays-retry="holidaysRetry"
           @add-event="openSelectedDateEventForm"
+          @edit-event="editCalendarEvent"
           @delete-event="deleteCalendarEvent"
         />
       </div>
@@ -119,25 +123,28 @@
     <CalendarEventForm
       v-if="eventDateKey"
       :date-key="eventDateKey"
-      @close="eventDateKey = ''"
+      :event="editingEvent"
+      @close="closeEventForm"
       @save="saveCalendarEvent"
     />
   </section>
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { ChevronLeft, ChevronRight, Undo2 } from 'lucide-vue-next'
+import { computed, ref, watch } from 'vue'
+import ChevronLeft from 'lucide-vue-next/dist/esm/icons/chevron-left.js'
+import ChevronRight from 'lucide-vue-next/dist/esm/icons/chevron-right.js'
+import Undo2 from 'lucide-vue-next/dist/esm/icons/undo-2.js'
 import { useCalendarData } from '~/composables/useCalendarData'
 import { useCalendarHolidays } from '~/composables/useCalendarHolidays'
 import { useCalendarReminders } from '~/composables/useCalendarReminders'
 import { useCalendarEventsStore } from '~/stores/calendarEvents.store'
-import type { NewCalendarEvent } from '~/types/calendarEvent.types'
+import type { CalendarEvent, NewCalendarEvent } from '~/types/calendarEvent.types'
 import { browserLog } from '~/utils/browserLog'
 import {
+  isDateKey,
   dateFromKey,
   getDateKey,
-  isOverloaded,
   shiftDateKey,
   toDateKey,
 } from '~/utils/calendarMath'
@@ -145,7 +152,6 @@ import { useNotification } from '~/composables/useNotification'
 
 const emit = defineEmits<{
   'open-task': [id: string]
-  'move-overdue': [dateKey: string]
   'add-task': [dateKey: string]
   'toggle-habit': [taskId: string, dateKey: string]
 }>()
@@ -159,9 +165,10 @@ const calendarEventsStore = useCalendarEventsStore()
 const tasksStore = useTasksStore()
 const { warning, info, success } = useNotification()
 const { confirm } = useConfirm()
-const { scheduleCalendarReminder } = useCalendarReminders()
+const { scheduleCalendarReminder, cancelEventReminders } = useCalendarReminders()
 const { toggleTask } = useTaskActions()
 const eventDateKey = ref('')
+const editingEvent = ref<CalendarEvent>()
 const calendarEvents = computed(() => calendarEventsStore.events)
 
 const {
@@ -176,10 +183,11 @@ const {
   loadByDay,
   dotsByDay,
   habitsByDay,
+  eventCountsByDay,
   overload,
   overdueByDay,
-  monthSummary,
-  loadForDay,
+  canEditTask,
+  overdueTasks,
   habitEntriesForDay,
   setView,
   shiftMonth,
@@ -189,6 +197,15 @@ const {
 
 const mode = ref<'month' | 'year'>('month')
 const selectedKey = ref(todayKey.value)
+const agenda = ref<HTMLElement>()
+watch(selectedKey, () => { if (agenda.value) agenda.value.scrollTop = 0 })
+
+const selectedEvents = computed(() =>
+  calendarEvents.value
+    .filter(event => event.dateKey === selectedKey.value)
+    .sort((a, b) => (a.time || '99:99').localeCompare(b.time || '99:99'))
+)
+const movableOverdue = computed(() => overdueTasks.value.filter(task => canEditTask(task.id)))
 
 const selectedDate = computed(() => dateFromKey(selectedKey.value))
 
@@ -225,24 +242,12 @@ const selectedHabits = computed(
   () => habitsByDay.value.get(selectedKey.value) ?? habitEntriesForDay(selectedKey.value)
 )
 
-const selectedLoad = computed(
-  () => loadByDay.value.get(selectedKey.value) ?? loadForDay(selectedKey.value)
-)
-
-const selectedIsOverloaded = computed(() =>
-  isOverloaded(selectedLoad.value, overload.value)
-)
-
 const isSelectedToday = computed(() => selectedKey.value === todayKey.value)
-
-const isSelectedTomorrow = computed(
-  () => selectedKey.value === shiftDateKey(todayKey.value, 1)
-)
 
 const selectedOverdueCount = computed(
   () =>
     selectedTasks.value.filter(
-      (task) => !task.done && selectedKey.value < todayKey.value
+      (task) => !task.done && canEditTask(task.id) && selectedKey.value < todayKey.value
     ).length
 )
 
@@ -295,11 +300,29 @@ function handleSelect(key: string) {
   }
 }
 
+function createTaskOnDay(key: string) {
+  handleSelect(key)
+  emit('add-task', key)
+}
+
 function handleNavigate(payload: { months: number }) {
   shiftMonth(payload.months)
 }
 
+function closeEventForm() {
+  eventDateKey.value = ''
+  editingEvent.value = undefined
+}
+
+function editCalendarEvent(id: string) {
+  const event = calendarEventsStore.events.find(item => item.id === id)
+  if (!event) return
+  editingEvent.value = event
+  eventDateKey.value = event.dateKey
+}
+
 function openCalendarEventForm(dateKey: string) {
+  editingEvent.value = undefined
   eventDateKey.value = dateKey
 }
 
@@ -307,9 +330,62 @@ function openSelectedDateEventForm() {
   openCalendarEventForm(selectedKey.value)
 }
 
+async function rescheduleTasks(ids: string[], dateKey: string) {
+  if (!isDateKey(dateKey)) return
+  const moved = tasksStore.tasks.filter(task =>
+    ids.includes(task.id) && !task.done && canEditTask(task.id) && task.targetDate !== dateKey
+  )
+  if (!moved.length) return
+  for (const task of moved) tasksStore.updateTask(task.id, { targetDate: dateKey })
+  handleSelect(dateKey)
+  if (moved.length === 1) {
+    success(`Задача перенесена на ${dateFromKey(dateKey).toLocaleDateString('ru-RU')}.`)
+  }
+  for (const task of moved) {
+    if (!task.targetTime) continue
+    try {
+      await scheduleCalendarReminder({
+        kind: 'task',
+        taskId: task.id,
+        title: task.title,
+        dateKey,
+        time: task.targetTime,
+      })
+    } catch (error) {
+      browserLog.warn('calendar', 'Task reminder scheduling failed', {
+        message: error instanceof Error ? error.message : String(error),
+      })
+      warning('Задача сохранена, но уведомления не настроены.')
+    }
+  }
+}
+
+function moveCalendarTask(id: string, dateKey: string) {
+  if (!selectedTasks.value.some(task => task.id === id)) return
+  return rescheduleTasks([id], dateKey)
+}
+
+async function moveOverdue() {
+  const source = selectedKey.value
+  const pending = () => movableOverdue.value.filter(task =>
+    source === todayKey.value || task.targetDate === source
+  )
+  const ids = new Set(pending().map(task => task.id))
+  if (!ids.size) return
+  const ok = await confirm(
+    `Перенести просроченные задачи (${ids.size}) на завтра?`,
+    { confirmLabel: 'Перенести' }
+  )
+  if (!ok || source !== selectedKey.value) return
+  await rescheduleTasks(
+    pending().map(task => task.id).filter(id => ids.has(id)),
+    shiftDateKey(todayKey.value, 1)
+  )
+}
+
 function completeCalendarTask(id: string) {
   const task = tasksStore.tasks.find((item) => item.id === id)
-  if (!task || task.done) return
+  if (!task || task.done || !canEditTask(id)) return
 
   toggleTask(id)
   success(`Задача «${task.title}» выполнена`)
@@ -320,7 +396,7 @@ async function deleteCalendarTask(id: string) {
   if (!task) return
 
   const ok = await confirm(`Удалить задачу «${task.title}»?`)
-  if (!ok) return
+  if (!ok || !canEditTask(id) || !selectedTasks.value.some(item => item.id === id)) return
 
   tasksStore.deleteTask(id)
   info(`«${task.title}» удалено`)
@@ -334,22 +410,31 @@ async function deleteCalendarEvent(id: string) {
   if (!ok) return
 
   calendarEventsStore.removeCalendarEvent(id)
+  await cancelEventReminders(id).catch(() => warning('Не удалось отменить напоминания.'))
   info(`Событие «${event.title}» удалено`)
 }
 
 async function saveCalendarEvent(input: NewCalendarEvent) {
-  const calendarEvent = calendarEventsStore.addCalendarEvent(input)
+  const previous = editingEvent.value
+  const calendarEvent = previous
+    ? calendarEventsStore.updateCalendarEvent(previous.id, input)
+    : calendarEventsStore.addCalendarEvent(input)
   if (!calendarEvent) {
     warning('Не удалось сохранить событие. Проверьте название, дату и время.')
     return
   }
 
-  eventDateKey.value = ''
-  if (!calendarEvent.time) return
+  closeEventForm()
+  handleSelect(calendarEvent.dateKey)
 
   try {
+    if (!calendarEvent.time) {
+      if (previous) await cancelEventReminders(calendarEvent.id)
+      return
+    }
     await scheduleCalendarReminder({
       kind: 'event',
+      eventId: calendarEvent.id,
       title: calendarEvent.title,
       dateKey: calendarEvent.dateKey,
       time: calendarEvent.time,
@@ -462,7 +547,7 @@ function openMonth(month: number) {
 
 .calendar__body {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 340px;
+  grid-template-columns: minmax(0, 1fr) clamp(21rem, 33%, 28rem);
   grid-template-rows: minmax(0, 1fr);
   gap: var(--space-4);
   align-items: stretch;
@@ -472,22 +557,17 @@ function openMonth(month: number) {
 }
 
 .calendar__side {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
+  @include surface-panel;
   min-block-size: 0;
   min-inline-size: 0;
-  padding-block-end: var(--space-1);
+  padding-inline: var(--panel-padding);
+  border-radius: var(--radius-lg);
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-width: none;
-
-  &::-webkit-scrollbar {
-    display: none;
-  }
+  scrollbar-width: thin;
 }
 
-@media (max-height: 720px) {
+@media (max-height: 720px), (min-width: 768px) and (max-width: 1023px) {
   .calendar {
     block-size: auto;
   }

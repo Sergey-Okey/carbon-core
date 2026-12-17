@@ -1,46 +1,81 @@
 {
-  "version": 2,
   "skills": {
-    "motion-design": {
-      "source": "LottieFiles/motion-design-skill",
-      "commit": "d77a9fc8cb371cab1ba5420df5bfd232cd14c9bb",
-      "sourceType": "github",
-      "skillPath": "skills/motion-design/SKILL.md",
-      "computedHash": "be5bc38a720ec04b0c78ebf33b30e2bc8fde2d0cb3c5d4f37d383059d341802f"
+    "apple-design": {
+      "commit": "2f93ed7588b98677c9c7906ff60f9691dc4dd50a",
+      "computedHash": "51f46a0bb090131ec3eaff35e66e931564d9064aaf053a0498e4667471627fee",
+      "skillPath": "skills/apple-design/SKILL.md",
+      "source": "emilkowalski/skills",
+      "sourceType": "github"
     },
-    "stitch::extract-design-md": {
-      "source": "google-labs-code/stitch-skills",
-      "commit": "73941662988b4a04752ad0fe9f44d6a29a42bd3f",
-      "sourceType": "github",
-      "skillPath": "plugins/stitch-design/skills/extract-design-md/SKILL.md",
-      "computedHash": "da57a504f839ef151ba779642a3cc5620ff03f087e077ee33f01f602d9ae1353",
-      "installMode": "copy"
+    "better-layout": {
+      "commit": "f8457b0f6c786ae1342d20ecd85ef8e332d652a2",
+      "computedHash": "2bcdf0641323b0660b1e2b0691b764ae5e8cd98f44c6ccfa05fa1d21e48bdff4",
+      "skillPath": "skills/better-layout/SKILL.md",
+      "source": "jakubkrehel/skills",
+      "sourceType": "github"
     },
-    "taste-design": {
-      "source": "google-labs-code/stitch-skills",
-      "commit": "73941662988b4a04752ad0fe9f44d6a29a42bd3f",
-      "sourceType": "github",
-      "skillPath": "plugins/stitch-utilities/skills/taste-design/SKILL.md",
-      "computedHash": "d101901322826f194c39909ebd8e6e1826ef454f0cbcd434578f03f32c71e5dd",
-      "installMode": "copy"
-    },
-    "cof-product-design": {
-      "source": "COF project-local",
-      "sourceType": "local",
-      "skillPath": "docs/skills/cof-product-design/SKILL.md",
-      "computedHash": "f4c3868fae4004afae371459d90db6538db0fd3db87030ffd20f95c5a6fdbc59"
+    "better-typography": {
+      "commit": "f8457b0f6c786ae1342d20ecd85ef8e332d652a2",
+      "computedHash": "e8ef58f4e0cefdd8861cda30d3b1fc69907ee6144a00be398843b76a0962d17e",
+      "skillPath": "skills/better-typography/SKILL.md",
+      "source": "jakubkrehel/skills",
+      "sourceType": "github"
     },
     "cof-frontend-implementation": {
-      "source": "COF project-local",
-      "sourceType": "local",
+      "computedHash": "5da53f6839b0dc7a72b386a7d4dd2e71654d1a2ac433e96214bc74f4a7c406e0",
       "skillPath": "docs/skills/cof-frontend-implementation/SKILL.md",
-      "computedHash": "5da53f6839b0dc7a72b386a7d4dd2e71654d1a2ac433e96214bc74f4a7c406e0"
+      "source": "./COF project-local",
+      "sourceType": "local"
+    },
+    "cof-product-design": {
+      "computedHash": "f4c3868fae4004afae371459d90db6538db0fd3db87030ffd20f95c5a6fdbc59",
+      "skillPath": "docs/skills/cof-product-design/SKILL.md",
+      "source": "./COF project-local",
+      "sourceType": "local"
     },
     "cof-visual-qa": {
-      "source": "COF project-local",
-      "sourceType": "local",
+      "computedHash": "469a968eccce6615e3a9fdf9a49f0ac361d353dfb3f474e115d7175a2bf8c64c",
       "skillPath": "docs/skills/cof-visual-qa/SKILL.md",
-      "computedHash": "469a968eccce6615e3a9fdf9a49f0ac361d353dfb3f474e115d7175a2bf8c64c"
+      "source": "./COF project-local",
+      "sourceType": "local"
+    },
+    "frontend-ui-engineering": {
+      "commit": "57d90c8b288b6d87787e6451f24af6e095ef4488",
+      "computedHash": "ed0577a6473f4c90b809115925b34402658d320a4da3e47a7614fbe6733a1a82",
+      "skillPath": "skills/frontend-ui-engineering/SKILL.md",
+      "source": "addyosmani/agent-skills",
+      "sourceType": "github"
+    },
+    "motion-design": {
+      "commit": "d77a9fc8cb371cab1ba5420df5bfd232cd14c9bb",
+      "computedHash": "be5bc38a720ec04b0c78ebf33b30e2bc8fde2d0cb3c5d4f37d383059d341802f",
+      "skillPath": "skills/motion-design/SKILL.md",
+      "source": "LottieFiles/motion-design-skill",
+      "sourceType": "github"
+    },
+    "stitch::extract-design-md": {
+      "commit": "73941662988b4a04752ad0fe9f44d6a29a42bd3f",
+      "computedHash": "da57a504f839ef151ba779642a3cc5620ff03f087e077ee33f01f602d9ae1353",
+      "installMode": "copy",
+      "skillPath": "plugins/stitch-design/skills/extract-design-md/SKILL.md",
+      "source": "google-labs-code/stitch-skills",
+      "sourceType": "github"
+    },
+    "taste-design": {
+      "commit": "73941662988b4a04752ad0fe9f44d6a29a42bd3f",
+      "computedHash": "d101901322826f194c39909ebd8e6e1826ef454f0cbcd434578f03f32c71e5dd",
+      "installMode": "copy",
+      "skillPath": "plugins/stitch-utilities/skills/taste-design/SKILL.md",
+      "source": "google-labs-code/stitch-skills",
+      "sourceType": "github"
+    },
+    "web-design-guidelines": {
+      "commit": "18e8440f8e9eebe072fe1617bf19af957e942a97",
+      "computedHash": "5994e4cfd86144903d2ba750f862b9e36af15e3297aac983679e347b99f6cb71",
+      "skillPath": "skills/web-design-guidelines/SKILL.md",
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github"
     }
-  }
+  },
+  "version": 2
 }

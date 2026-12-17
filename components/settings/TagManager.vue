@@ -2,6 +2,7 @@
   <div class="tag-manager">
     <form class="tag-create" @submit.prevent="createTag">
       <AppFormField
+        hide-label
         class="tag-create__name"
         label="Название тега"
         for-id="tag-create-name"
@@ -10,14 +11,16 @@
         <AppInput
           id="tag-create-name"
           v-model="newTagName"
-          placeholder="Например, работа"
+          size="lg"
+          placeholder="Название тега"
           autocomplete="off"
           :invalid="Boolean(nameError)"
         />
       </AppFormField>
-      <AppCustomColorPicker v-model="newTagColor" label="Цвет" compact />
+      <AppCustomColorPicker v-model="newTagColor" label="Цвет тега" size="lg" compact />
       <AppButton
         class="tag-create__submit"
+        size="lg"
         type="submit"
         variant="primary"
         :disabled="!newTagName.trim() || Boolean(duplicateError)"
@@ -31,8 +34,8 @@
       <div v-for="tag in sortedTags" :key="tag.id" class="tag-row">
         <template v-if="editingId === tag.id">
           <div class="tag-edit">
-            <AppInput v-model="draftName" aria-label="Название тега" @keydown.enter.prevent="saveEdit(tag.id)" />
-            <AppCustomColorPicker v-model="draftColor" label="Цвет" compact />
+            <AppInput v-model="draftName" size="lg" placeholder="Название тега" aria-label="Название тега" @keydown.esc.stop="cancelEdit" @keydown.enter.prevent="saveEdit(tag.id)" />
+            <AppCustomColorPicker v-model="draftColor" label="Цвет тега" size="lg" compact />
           </div>
           <div class="tag-actions">
             <button type="button" aria-label="Отменить" @click="cancelEdit">
@@ -88,7 +91,12 @@
 </template>
 
 <script setup lang="ts">
-import { Check, Pencil, Plus, Tags, Trash2, X } from 'lucide-vue-next'
+import Check from 'lucide-vue-next/dist/esm/icons/check.js'
+import Pencil from 'lucide-vue-next/dist/esm/icons/pencil.js'
+import Plus from 'lucide-vue-next/dist/esm/icons/plus.js'
+import Tags from 'lucide-vue-next/dist/esm/icons/tags.js'
+import Trash2 from 'lucide-vue-next/dist/esm/icons/trash-2.js'
+import X from 'lucide-vue-next/dist/esm/icons/x.js'
 import type { Tag } from '~/types/tag.types'
 
 const tagsStore = useTagsStore()
@@ -221,30 +229,12 @@ function usageLabel(id: string) {
 
 .tag-create {
   display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
   align-items: end;
-  gap: var(--form-field-gap);
+  gap: var(--space-2);
   min-width: 0;
-
-  :deep(.custom-color-picker),
-  :deep(.app-button) {
-    width: 100%;
-  }
-
-  :deep(.color-picker-stack),
-  :deep(.color-trigger-row),
-  :deep(.color-trigger) {
-    width: 100%;
-    height: 100%;
-  }
-
-  :deep(.color-trigger) {
-    min-height: var(--control-height-md);
-  }
-
-  :deep(.app-button) {
-    min-height: var(--control-height-md);
-  }
+  padding-block-end: var(--space-3);
+  border-block-end: var(--ui-border);
 }
 
 .tag-list {
@@ -300,7 +290,7 @@ function usageLabel(id: string) {
 
 .tag-edit {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
   align-items: center;
   gap: var(--space-2);
   min-width: 0;
@@ -352,18 +342,16 @@ function usageLabel(id: string) {
 }
 
 @include mobile {
-  .tag-create {
-    grid-template-columns: minmax(0, 1fr) auto;
-
-    :deep(.app-button) {
-      grid-column: 1 / -1;
-      width: 100%;
-      min-height: var(--touch-target);
-    }
-  }
-
   .tag-row {
     min-height: var(--space-12);
+    gap: var(--space-2);
+
+    &:has(.tag-edit) {
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    .tag-edit { flex-basis: 100%; }
   }
 
   .tag-actions button {

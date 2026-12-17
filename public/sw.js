@@ -12,6 +12,12 @@ const ACTION_TITLES = {
   'open-board': 'Открыть',
   'move-task-tomorrow': 'Перенести на завтра',
 }
+const TIMI_TITLES = {
+  'cof-daily-plan': 'Тими · План на сегодня',
+  'cof-habit-check': 'Тими · Привычки',
+  'cof-weekly-review': 'Тими · Итоги недели',
+  'cof-personal-reminder': 'Тими · Напоминание',
+}
 
 function readSignal(raw) {
   const now = Date.now()
@@ -50,11 +56,15 @@ function readSignal(raw) {
 self.addEventListener('push', (event) => {
   event.waitUntil((async () => {
     const signal = readSignal(event.data ? event.data.text() : '')
+    const timi = TIMI_TITLES[signal.tag]
+    if (timi && !signal.title.startsWith('Тими · ')) signal.title = timi
+    const assets = timi
+      ? { icon: '/timi-192.png', badge: '/timi-badge.png' }
+      : { icon: '/icon-192.png', badge: '/icon-192.png' }
     await self.registration.showNotification(signal.title || 'COF Board', {
       body: signal.body || `Новых уведомлений: ${signal.unread}`,
       tag: signal.tag,
-      icon: '/icon-192.png',
-      badge: '/icon-192.png',
+      ...assets,
       vibrate: VIBRATE_PATTERN,
       timestamp: signal.ts,
       renotify: false,

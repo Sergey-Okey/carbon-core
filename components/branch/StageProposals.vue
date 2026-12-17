@@ -1,5 +1,5 @@
 <template>
-  <aside class="stage-proposals" aria-label="Предложенные связки этапов">
+  <aside class="stage-proposals" aria-label="Предложения Тими" @keydown.esc.stop="emit('dismiss')">
     <header class="stage-proposals__head">
       <span class="stage-proposals__sign">
         <TimiAvatar :size="16" />
@@ -12,51 +12,61 @@
     </header>
 
     <p class="stage-proposals__anchor">
-      От этапа <strong>«{{ stageName }}»</strong>:
+      После этапа <strong>«{{ stageName }}»</strong>
     </p>
 
-    <p v-if="loading" class="stage-proposals__state" role="status">Тими думает над связками…</p>
-    <p v-else-if="!items.length" class="stage-proposals__state">
-      Предложений не получилось — попробуй ещё раз позже.
-    </p>
-
-    <ul v-else class="stage-proposals__list">
-      <li v-for="(item, index) in items" :key="`${item.title}-${index}`" class="stage-proposals__item">
-        <span class="stage-proposals__title">{{ item.title }}</span>
-        <ul v-if="item.tasks.length" class="stage-proposals__tasks">
-          <li v-for="task in item.tasks" :key="task">{{ task }}</li>
-        </ul>
-        <button type="button" class="stage-proposals__accept" :disabled="busy"
-          @click="emit('accept', { index, item })">
-          <Plus :size="14" aria-hidden="true" />
-          На доску
-        </button>
-      </li>
-    </ul>
-
-    <button type="button" class="stage-proposals__done" @click="emit('dismiss')">Готово</button>
+    <p v-if="loading" class="stage-proposals__state" role="status">Тими подбирает следующие шаги…</p>
+    <template v-else-if="applied">
+      <p class="stage-proposals__state" role="status">План обновлён</p>
+      <AppButton variant="secondary" @click="emit('undo')">Отменить изменения</AppButton>
+    </template>
+    <template v-else-if="error">
+      <p class="stage-proposals__state" role="alert">{{ error }}</p>
+      <AppButton variant="secondary" @click="emit('retry')">Повторить</AppButton>
+    </template>
+    <template v-else>
+      <p v-if="draft.some(item => item.task)" class="stage-proposals__state">
+        {{ capacity ? 'Какие задачи добавить на неделю?' : 'Лимит задач на неделю исчерпан' }}
+      </p>
+      <div v-if="draft.some(item => item.task)" class="stage-proposals__list">
+        <template v-for="(item, index) in draft" :key="item.title">
+          <label v-if="item.task" :for="`proposal-task-${index}`" class="stage-proposals__task">
+            <input :id="`proposal-task-${index}`" v-model="item.includeTask"
+              @change="emit('change', index, ($event.target as HTMLInputElement).checked)" type="checkbox"
+              :aria-label="`${item.title} — ${item.task}`"
+              :disabled="!item.includeTask && selected >= capacity" />
+            {{ index + 1 }} · {{ item.task }}
+          </label>
+        </template>
+      </div>
+    </template>
+    <footer v-if="!applied">
+      <AppButton variant="ghost" @click="emit('dismiss')">Отмена</AppButton>
+      <AppButton v-if="draft.length" variant="primary" :disabled="selected > capacity"
+        @click="emit('accept', draft)">Применить</AppButton>
+    </footer>
   </aside>
 </template>
 
 <script setup lang="ts">
-import { Plus, X } from 'lucide-vue-next'
+import X from 'lucide-vue-next/dist/esm/icons/x.js'
+import type { StageChange } from '~/utils/stageContinuation'
 
-export interface StageProposalItem {
-  title: string
-  tasks: string[]
-}
-
-defineProps<{
+const props = defineProps<{
   stageName: string
-  items: StageProposalItem[]
-  loading?: boolean
-  busy?: boolean
+  items: StageChange[]
+  loading: boolean
+  capacity: number
+  applied: boolean
+  error: string
 }>()
 
-const emit = defineEmits<{
-  (e: 'accept', payload: { index: number; item: StageProposalItem }): void
-  (e: 'dismiss'): void
-}>()
+const emit = defineEmits<{ change: [index: number, includeTask: boolean]; accept: [items: StageChange[]]; dismiss: []; retry: []; undo: [] }>()
+const draft = ref<StageChange[]>([])
+watch(() => props.items, (items) => {
+  draft.value = items.map(item => ({ ...item }))
+}, { immediate: true })
+const selected = computed(() => draft.value.filter(item => item.includeTask).length)
 </script>
 
 <style scoped lang="scss">
@@ -71,12 +81,17 @@ const emit = defineEmits<{
   inline-size: min(340px, calc(100% - var(--space-8)));
   max-block-size: min(70%, 520px);
   padding: var(--space-3);
-  overflow: hidden;
-  overflow-y: auto;
-  border: 1px dashed color-mix(in srgb, var(--color-accent) 45%, transparent);
+  overflow-wrap: anywhere;
+  border: var(--ui-border);
   border-radius: var(--radius-lg);
-  background: color-mix(in srgb, var(--color-bg) 88%, var(--color-surface-1));
-  box-shadow: var(--shadow-md, 0 14px 34px rgba(0, 0, 0, 0.35));
+  background: var(--color-surface-1);
+  box-shadow: var(--shadow-md);
+
+  footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--space-2);
+  }
 
   @media (max-width: 767px) {
     inset-block-start: var(--space-3);
@@ -93,11 +108,13 @@ const emit = defineEmits<{
 }
 
 .stage-proposals__sign {
-  @include meta-text;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  :deep(svg) { color: var(--color-agent-gradient-core); }
   display: inline-flex;
   align-items: center;
-  gap: var(--space-1);
-  color: var(--color-text-secondary);
+  gap: var(--space-2);
+  color: var(--color-text-primary);
 }
 
 .stage-proposals__close {
@@ -129,81 +146,39 @@ const emit = defineEmits<{
 .stage-proposals__state {
   @include body-text;
   margin: 0;
-  color: var(--color-text-muted);
+  color: var(--color-text-secondary);
 }
 
 .stage-proposals__list {
   display: grid;
+  min-block-size: 0;
+  overflow-y: auto;
   gap: var(--space-2);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.stage-proposals__item {
-  @include body-text;
-  display: grid;
-  gap: var(--space-1);
-  padding: var(--space-2) var(--space-3);
-  border: 1px dashed color-mix(in srgb, var(--color-text-primary) 18%, transparent);
-  border-radius: var(--radius-md);
-  color: var(--color-text-primary);
-}
-
-.stage-proposals__title {
-  font-weight: var(--weight-semibold);
-}
-
-.stage-proposals__tasks {
-  margin: 0;
-  padding: 0;
-  padding-inline-start: var(--space-4);
-  color: var(--color-text-secondary);
-  font-size: var(--text-xs);
-  list-style: disc;
-}
-
-.stage-proposals__accept {
-  justify-self: start;
-  display: inline-flex;
+.stage-proposals__task {
+  display: flex;
   align-items: center;
-  gap: var(--space-1);
+  gap: var(--space-2);
   min-block-size: var(--control-height-sm);
-  padding-inline: var(--space-3);
-  border: 0;
-  border-radius: var(--radius-full);
-  background: color-mix(in srgb, var(--color-accent) 16%, transparent);
-  color: var(--color-text-primary);
-  font: inherit;
-  font-size: var(--text-xs);
-  font-weight: var(--weight-semibold);
-  cursor: pointer;
-
-  &:disabled {
-    opacity: 0.5;
-    cursor: wait;
-  }
-
-  &:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--color-accent) 28%, transparent);
-  }
-}
-
-.stage-proposals__done {
-  flex: 0 0 auto;
-  inline-size: 100%;
-  min-block-size: var(--control-height-sm);
-  border: var(--ui-border);
-  border-radius: var(--radius-full);
-  background: transparent;
   color: var(--color-text-secondary);
-  font: inherit;
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
+  border-radius: var(--radius-sm);
+  padding-inline: var(--space-2);
   cursor: pointer;
 
-  &:hover,
-  &:focus-visible {
+  &:has(input:checked) {
+    background: var(--color-surface-2);
     color: var(--color-text-primary);
+  }
+
+  input {
+    flex-shrink: 0;
+    accent-color: var(--color-agent-gradient-core);
+    &:focus-visible { outline: 2px solid var(--color-accent); }
   }
 }
 </style>

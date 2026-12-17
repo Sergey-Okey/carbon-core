@@ -7,6 +7,7 @@ import {
     getBackendUrl,
     getCaptchaErrorMessage,
 } from '~/utils/backend'
+import { finishLoginHint } from '~/utils/lastLoginMethod'
 import { browserLog } from '~/utils/browserLog'
 
 export interface AuthUser {
@@ -195,6 +196,7 @@ export const useAuthStore = defineStore(
         syncUserProfile(currentUser.value)
       }
 
+      const returningFromOAuth = options.force && new URLSearchParams(window.location.search).get('oauth') === 'success'
       try {
         const session = await fetchBackend<SessionResponse>(
           getBackendUrl('/api/auth/session'),
@@ -202,6 +204,7 @@ export const useAuthStore = defineStore(
         )
         if (session.user) {
           applyServerUser(session.user, session.subscription)
+          if (returningFromOAuth) finishLoginHint(true)
           browserLog.info('auth', 'Восстановлена облачная сессия', {
             provider: session.user.provider,
           })
@@ -209,9 +212,11 @@ export const useAuthStore = defineStore(
           options.force ||
           (authMode.value === 'cloud' && isAuthenticated.value)
         ) {
+          if (returningFromOAuth) finishLoginHint(false)
           clearCloudSession()
         }
       } catch (error) {
+        if (returningFromOAuth) finishLoginHint(false)
         if (isUnauthorizedError(error)) {
           clearCloudSession()
           browserLog.info('auth', 'Сессия отозвана, нужен повторный вход')

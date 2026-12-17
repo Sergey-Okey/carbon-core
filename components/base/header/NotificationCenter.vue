@@ -21,6 +21,7 @@
           v-if="isOpen"
           type="button"
           class="sheet-backdrop"
+          tabindex="-1"
           aria-label="Закрыть уведомления"
           @click="closeAndRestoreFocus"
         />
@@ -32,22 +33,25 @@
           ref="panel"
           class="notification-panel"
           role="dialog"
+          tabindex="-1"
+          :aria-modal="mobile || undefined"
           aria-labelledby="notification-panel-title"
           @click.stop
-          @keydown.esc.prevent="closeAndRestoreFocus"
+          @keydown.esc.stop.prevent="closeAndRestoreFocus"
+          @keydown.tab="keepMobileFocus"
         >
-          <div class="sheet-handle" aria-hidden="true" />
-
           <header class="panel-head">
-            <h3 id="notification-panel-title">Уведомления</h3>
+            <h3 id="notification-panel-title">Уведомления <span v-if="totalCount">{{ totalCount }}</span></h3>
             <AppButton
-              v-if="totalCount"
-              class="panel-clear"
               variant="ghost"
-              size="sm"
-              @click="clearNotificationHistory"
+              icon-only
+              aria-label="Настроить уведомления"
+              @click="openSettings"
             >
-              Очистить всё
+              <Settings :size="18" aria-hidden="true" />
+            </AppButton>
+            <AppButton variant="ghost" icon-only aria-label="Закрыть" @click="closeAndRestoreFocus">
+              <X :size="18" aria-hidden="true" />
             </AppButton>
           </header>
 
@@ -93,13 +97,16 @@
             :aria-busy="historyLoading"
           >
             <article
-              v-for="item in notificationHistory"
+              v-for="item in sortedHistory"
               :key="item.id"
               class="history-item"
-              :class="[item.type, { unread: item.read === false }]"
+              :class="[item.type, { unread: wasUnread(item) }]"
               role="listitem"
             >
-              <span class="indicator" aria-hidden="true" />
+              <span class="history-icon" aria-hidden="true">
+                <TimiAvatar v-if="item.title?.startsWith('Тими · ')" :size="22" />
+                <Bell v-else :size="17" />
+              </span>
               <div class="history-copy">
                 <button
                   type="button"
@@ -107,13 +114,13 @@
                   @click="openDetail(item)"
                 >
                   <span class="history-meta">
-                    <span class="category-label">{{ categoryLabel(item.category) }}</span>
+                    <span v-if="wasUnread(item)" class="indicator" aria-hidden="true" />
+                    <time class="history-time" :datetime="item.createdAt">
+                      {{ formatRelativeRu(item.createdAt) }}
+                    </time>
                   </span>
                   <span class="history-title">{{ item.title || preview(item.message) }}</span>
                   <span v-if="item.title" class="history-message">{{ preview(item.message) }}</span>
-                  <time class="history-time" :datetime="item.createdAt">
-                    {{ formatRelativeRu(item.createdAt) }}
-                  </time>
                 </button>
                 <div
                   v-if="item.actionKind === 'accept-friend' || item.actionKind === 'open-board'"
@@ -169,6 +176,11 @@
             title="Уведомлений нет"
             description="Важные события и напоминания появятся здесь."
           />
+          <footer v-if="totalCount" class="panel-foot">
+            <AppButton class="panel-clear" variant="ghost" size="sm" @click="clearNotificationHistory">
+              Очистить всё
+            </AppButton>
+          </footer>
         </section>
       </Transition>
     </Teleport>
@@ -187,42 +199,63 @@
         </time>
       </div>
       <template #footer>
-        <AppButton type="button" variant="secondary" @click="dismissSelected">Удалить</AppButton>
-        <template v-if="selected.actionKind === 'accept-friend'">
+        <div class="modal-actions">
           <AppButton
+            size="lg"
             type="button"
-            variant="ghost"
-            :disabled="busyId === selected.actionId"
-            @click="declineFromNotice(selected)"
+            variant="secondary"
+            class="modal-actions__start"
+            @click="dismissSelected"
           >
-            Отклонить
+            Удалить
           </AppButton>
+          <template v-if="selected.actionKind === 'accept-friend'">
+            <AppButton
+              size="lg"
+              type="button"
+              variant="secondary"
+              :disabled="busyId === selected.actionId"
+              @click="declineFromNotice(selected)"
+            >
+              Отклонить
+            </AppButton>
+            <AppButton
+              size="lg"
+              type="button"
+              variant="primary"
+              :loading="busyId === selected.actionId"
+              @click="acceptFromNotice(selected)"
+            >
+              {{ selected.actionLabel || 'Принять' }}
+            </AppButton>
+          </template>
           <AppButton
+            v-else-if="selected.actionKind === 'open-board'"
+            size="lg"
             type="button"
             variant="primary"
             :loading="busyId === selected.actionId"
-            @click="acceptFromNotice(selected)"
+            @click="openBoardFromNotice(selected)"
           >
-            {{ selected.actionLabel || 'Принять' }}
+            {{ selected.actionLabel || 'Открыть' }}
           </AppButton>
-        </template>
-        <AppButton
-          v-else-if="selected.actionKind === 'open-board'"
-          type="button"
-          variant="primary"
-          :loading="busyId === selected.actionId"
-          @click="openBoardFromNotice(selected)"
-        >
-          {{ selected.actionLabel || 'Открыть' }}
-        </AppButton>
-        <AppButton v-else type="button" variant="primary" @click="selected = null">Понятно</AppButton>
+          <AppButton v-else size="lg" type="button" variant="primary" @click="selected = null">
+            Понятно
+          </AppButton>
+        </div>
       </template>
     </AppModal>
   </div>
 </template>
 
 <script setup lang="ts">
-import { AlertTriangle, Bell, BellOff, Trash2 } from 'lucide-vue-next'
+import AlertTriangle from 'lucide-vue-next/dist/esm/icons/triangle-alert.js'
+import Bell from 'lucide-vue-next/dist/esm/icons/bell.js'
+import BellOff from 'lucide-vue-next/dist/esm/icons/bell-off.js'
+import Settings from 'lucide-vue-next/dist/esm/icons/settings.js'
+import Trash2 from 'lucide-vue-next/dist/esm/icons/trash-2.js'
+import X from 'lucide-vue-next/dist/esm/icons/x.js'
+import { useMediaQuery } from '@vueuse/core'
 import {
   useNotification,
 } from '~/composables/useNotification'
@@ -258,6 +291,43 @@ const {
 const friendsApi = useFriends()
 const sharedSync = useSharedBoardSync()
 const uiStore = useUIStore()
+const mobile = useMediaQuery('(max-width: 767px)')
+const settingsSection = useState('settings-section', () => 'appearance')
+const unreadAtOpen = ref(new Set<string>())
+
+function wasUnread(item: InboxNotification) {
+  return item.read === false || unreadAtOpen.value.has(item.id)
+}
+
+function priority(item: InboxNotification) {
+  const pending = item.actionKind === 'accept-friend' || item.actionKind === 'open-board'
+  return Number(pending) * 2 + Number(wasUnread(item))
+}
+
+const sortedHistory = computed(() =>
+  [...notificationHistory.value].sort((a, b) => priority(b) - priority(a))
+)
+
+function openSettings() {
+  closeAndRestoreFocus()
+  settingsSection.value = 'notifications'
+  uiStore.setActiveNav('settings')
+}
+
+function keepMobileFocus(event: KeyboardEvent) {
+  if (!mobile.value || !panel.value) return
+  const controls = panel.value.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')
+  const first = controls[0]
+  const last = controls[controls.length - 1]
+  if (!first || !last) return
+  if (event.shiftKey && (document.activeElement === first || document.activeElement === panel.value)) {
+    event.preventDefault()
+    last.focus()
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault()
+    first.focus()
+  }
+}
 
 function clearNotificationHistory() {
   clearInbox()
@@ -372,7 +442,8 @@ async function togglePanel() {
   historyError.value = false
   const ok = await refreshHistory()
   historyError.value = ok === false
-  if (ok === false) return
+  if (ok === false || !isOpen.value) return
+  unreadAtOpen.value = new Set(notificationHistory.value.filter(item => !item.read).map(item => item.id))
   markAllRead()
 }
 
@@ -381,7 +452,8 @@ async function retryHistory() {
   historyError.value = false
   const ok = await refreshHistory()
   historyError.value = ok === false
-  if (ok === false) return
+  if (ok === false || !isOpen.value) return
+  unreadAtOpen.value = new Set(notificationHistory.value.filter(item => !item.read).map(item => item.id))
   markAllRead()
 }
 
@@ -471,8 +543,10 @@ function handleKeydown(event: KeyboardEvent) {
   if (event.key === 'Escape' && isOpen.value) closeAndRestoreFocus()
 }
 
-watch(isOpen, (open) => {
+watch([isOpen, mobile], ([open]) => {
   syncBodyLock(open)
+  if (open) nextTick(() => panel.value?.focus({ preventScroll: true }))
+  else unreadAtOpen.value.clear()
 })
 
 let stopPushSignal: (() => void) | null = null
@@ -546,10 +620,6 @@ onBeforeUnmount(() => {
   display: none;
 }
 
-.sheet-handle {
-  display: none;
-}
-
 .notification-panel {
   @include glass;
   position: fixed;
@@ -557,23 +627,38 @@ onBeforeUnmount(() => {
   inset-inline-end: max(var(--space-3), env(safe-area-inset-right, 0px));
   z-index: var(--z-dropdown);
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
   inline-size: min(360px, calc(100dvw - var(--space-6) - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)));
   max-block-size: min(520px, calc(100dvh - var(--overlay-offset-block) - env(safe-area-inset-bottom, 0px)));
   overflow: hidden;
   border: var(--ui-border);
   border-radius: var(--radius-lg);
-  background: transparent;
+  background: var(--color-surface-2);
   color: var(--color-text-primary);
   box-shadow: none;
 }
 
 .panel-head {
   @include panel-head;
+  display: flex;
+  gap: var(--space-1);
+
+  h3 {
+    margin-inline-end: auto;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+    span {
+      font-size: var(--text-xs);
+      color: var(--color-text-secondary);
+    }
+  }
 }
 
-.panel-clear {
-  flex: 0 0 auto;
+.panel-foot {
+  border-block-start: var(--ui-border);
+  display: flex;
+  justify-content: flex-end;
+  padding: var(--space-1) var(--space-3);
 }
 
 .panel-state {
@@ -644,6 +729,7 @@ onBeforeUnmount(() => {
   align-content: start;
   max-block-size: 360px;
   overflow-y: auto;
+  overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
 }
 
@@ -668,6 +754,8 @@ onBeforeUnmount(() => {
   display: grid;
   gap: var(--space-1);
   inline-size: 100%;
+  grid-template-columns: minmax(0, 1fr);
+  min-block-size: var(--space-11);
   margin: 0;
   padding: 0;
   border: none;
@@ -682,10 +770,17 @@ onBeforeUnmount(() => {
   }
 }
 
+.history-icon {
+  display: grid;
+  place-items: center;
+  color: var(--color-text-secondary);
+  inline-size: var(--space-6);
+  block-size: var(--space-6);
+}
+
 .indicator {
-  width: 8px;
-  height: 8px;
-  margin-top: var(--space-1);
+  width: var(--space-2);
+  height: var(--space-2);
   border-radius: var(--radius-full);
   background: var(--color-accent, var(--accent));
 }
@@ -740,13 +835,13 @@ onBeforeUnmount(() => {
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
   line-height: var(--leading-normal);
-  overflow-wrap: break-word;
+  overflow-wrap: anywhere;
   min-width: 0;
   @include text-clamp(2);
 }
 
 .history-time {
-  color: var(--color-text-muted, var(--dim));
+  color: var(--color-text-secondary);
   font-size: var(--text-xs);
   line-height: var(--leading-tight);
 }
@@ -779,7 +874,8 @@ onBeforeUnmount(() => {
 }
 
 :deep(.empty-state) {
-  margin: var(--space-2);
+  margin-block: var(--space-2);
+  margin-inline: 0;
   border: none;
   box-shadow: none;
   background: transparent;
@@ -819,28 +915,29 @@ onBeforeUnmount(() => {
     -webkit-tap-highlight-color: transparent;
   }
 
-  .sheet-handle {
-    display: none;
-  }
-
   .notification-panel {
-    inset-block-start: 0;
-    inset-block-end: auto;
+    inset-block-start: auto;
+    inset-block-end: 0;
     inset-inline: 0;
     z-index: var(--z-modal);
     inline-size: auto;
     max-inline-size: none;
     max-block-size: min(78dvh, calc(100dvh - env(safe-area-inset-top, 0px)));
-    padding-block-start: env(safe-area-inset-top, 0px);
-    padding-block-end: var(--space-2);
+    box-sizing: border-box;
+    padding-block-end: max(var(--space-2), env(safe-area-inset-bottom, 0px));
+    padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
     border: var(--ui-border);
-    border-radius: 0 0 var(--radius-lg) var(--radius-lg);
-    background: transparent;
-    -webkit-backdrop-filter: var(--glass-strong-filter);
-    backdrop-filter: var(--glass-strong-filter);
-    box-shadow: none !important;
-    filter: none;
-    grid-template-rows: auto minmax(0, 1fr);
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+
+    :deep(button) {
+      min-inline-size: var(--touch-target);
+      min-block-size: var(--touch-target);
+    }
+  }
+
+  .notification-panel-enter-from,
+  .notification-panel-leave-to {
+    transform: translateY(var(--space-4));
   }
 
   .panel-head {
@@ -851,5 +948,12 @@ onBeforeUnmount(() => {
     max-block-size: none;
     min-block-size: 0;
   }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notification-panel-enter-active,
+  .notification-panel-leave-active,
+  .sheet-backdrop-enter-active,
+  .sheet-backdrop-leave-active { transition: none; }
 }
 </style>

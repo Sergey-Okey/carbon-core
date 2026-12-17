@@ -230,22 +230,20 @@
 </template>
 
 <script setup lang="ts">
-import {
-  PenSquare,
-  Plus,
-  PlusCircle,
-  FolderInput,
-  FolderOutput,
-  Copy,
-  ClipboardPaste,
-  Trash2,
-  Unlink2,
-  GitBranch,
-  ImageDown,
-  ChevronRight,
-  ChevronLeft,
-  Check,
-} from 'lucide-vue-next'
+import PenSquare from 'lucide-vue-next/dist/esm/icons/square-pen.js'
+import Plus from 'lucide-vue-next/dist/esm/icons/plus.js'
+import PlusCircle from 'lucide-vue-next/dist/esm/icons/circle-plus.js'
+import FolderInput from 'lucide-vue-next/dist/esm/icons/folder-input.js'
+import FolderOutput from 'lucide-vue-next/dist/esm/icons/folder-output.js'
+import Copy from 'lucide-vue-next/dist/esm/icons/copy.js'
+import ClipboardPaste from 'lucide-vue-next/dist/esm/icons/clipboard-paste.js'
+import Trash2 from 'lucide-vue-next/dist/esm/icons/trash-2.js'
+import Unlink2 from 'lucide-vue-next/dist/esm/icons/unlink-2.js'
+import GitBranch from 'lucide-vue-next/dist/esm/icons/git-branch.js'
+import ImageDown from 'lucide-vue-next/dist/esm/icons/image-down.js'
+import ChevronRight from 'lucide-vue-next/dist/esm/icons/chevron-right.js'
+import ChevronLeft from 'lucide-vue-next/dist/esm/icons/chevron-left.js'
+import Check from 'lucide-vue-next/dist/esm/icons/check.js'
 import type { AppSelectOption } from '~/types/ui.types'
 import type { BranchNodeData } from '~/types/branch.types'
 import type { Edge } from '@vue-flow/core'

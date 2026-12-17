@@ -3,7 +3,7 @@ import { readFile, readdir } from 'node:fs/promises'
 import test from 'node:test'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { PUSH_TAG_KINDS, pushPresentationFor } from '../server/utils/notificationPolicy.ts'
+import { PUSH_TAG_KINDS, pushPresentationFor, TRANSIENT_REMINDER_KINDS } from '../server/utils/notificationPolicy.ts'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const read = (relativePath) => readFile(join(root, relativePath), 'utf8')
@@ -125,20 +125,17 @@ test('feed listing is capped and cursor based', async () => {
   assert.match(list, /NOT \$\{Boolean\(options\.unreadOnly\)\}/)
 })
 
-test('reminders stay out of the history feed and unread counter', async () => {
-  const policy = await read('server/utils/notificationPolicy.ts')
-  const kinds = policy.match(/export const REMINDER_KINDS = \[([\s\S]*?)\] as const/)
-  assert.ok(kinds, 'нет списка видов-напоминаний')
-  for (const kind of ['daily-plan', 'habit-check', 'weekly-review', 'personal-reminder']) {
-    assert.ok(kinds[1].includes(`'${kind}'`), `в истории не должен появляться ${kind}`)
-  }
-  assert.equal(kinds[1].includes("'focus-checkin'"), false, 'правило focus-checkin удалено')
-  assert.match(policy, /export const REMINDER_KINDS = [\s\S]*?\n\] as const/)
-
+test('feed and unread total include personal reminders and daily plans exactly once per owner', async () => {
+  assert.deepEqual(TRANSIENT_REMINDER_KINDS, ['habit-check', 'weekly-review'])
   const storage = await read('server/utils/notificationsStorage.ts')
-  const exclude = /NOT \(kind = ANY\(\$\{\[\.\.\.REMINDER_KINDS\]\}::text\[\]\)\)/
-  assert.match(funcBody(storage, 'listNotifications'), exclude, 'лента без фильтра напоминаний')
-  assert.match(funcBody(storage, 'countUnread'), exclude, 'счётчик непрочитанных считает напоминания')
+  for (const name of ['listNotifications', 'countUnread']) {
+    const sql = funcBody(storage, name)
+    assert.match(sql, /WHERE user_id = \$\{owner\}/)
+    assert.match(sql, /NOT \(kind = ANY\(\$\{\[\.\.\.TRANSIENT_REMINDER_KINDS\]\}::text\[\]\)\)/)
+    assert.doesNotMatch(sql, /JOIN|UNION|daily-plan|personal-reminder/)
+  }
+  assert.match(funcBody(storage, 'listNotifications'), /\(read_at IS NULL OR NOT \$\{Boolean\(options\.unreadOnly\)\}\)/)
+  assert.match(funcBody(storage, 'countUnread'), /AND read_at IS NULL/)
 })
 
 test('due rules are evaluated by weekday mask, local time and fired date', async () => {
@@ -193,7 +190,7 @@ test('notifyWithPush is the single entry for events that may push', async () => 
   assert.match(helper, /if \(!emitted\.created\) return \{ id: emitted\.id, created: false, action: 'silent' \}/)
   assert.match(helper, /sendBudgetedPush\(\{[\s\S]*?notificationId: emitted\.id,/)
   assert.match(helper, /title: input\.title,/)
-  assert.match(helper, /body: input\.body,/)
+  assert.match(helper, /body: input\.pushBody \?\? input\.body,/)
   assert.match(helper, /action: outcome\.action/)
 })
 
@@ -212,7 +209,7 @@ test('push payload carries the notification copy and the service worker shows it
 test('every reminder channel resolves its own human title, body and tag', () => {
   const ownTitles = {
     'daily-plan': 'План дня',
-    'habit-check': 'Время привычки',
+    'habit-check': 'Привычки',
     'weekly-review': 'Обзор недели',
     'personal-reminder': 'Напоминание',
     'board_invite': 'Приглашение на доску',
@@ -373,14 +370,17 @@ test('service worker groups by channel tag, stamps the event and never re-notifi
   assert.match(options, /tag: signal\.tag,/, 'группировка идёт по tag канала, а не по одному общему тегу')
   assert.match(options, /renotify: false,/, 'повторный баннер того же канала не должен шуметь')
   assert.match(options, /timestamp: signal\.ts,/, 'относительное время берётся из времени события')
-  assert.match(options, /icon: '\/icon-192\.png'/)
-  assert.match(options, /badge: '\/icon-192\.png'/)
+  assert.match(options, /\.\.\.assets,/)
+  assert.match(sw, /icon: '\/timi-192\.png', badge: '\/timi-badge\.png'/)
+  assert.match(sw, /icon: '\/icon-192\.png'/)
+  assert.match(sw, /badge: '\/icon-192\.png'/)
   assert.match(options, /vibrate: VIBRATE_PATTERN,/, 'вибрация задаётся одним паттерном')
-  assert.match(options, /data: \{ url: FEED_URL \},/, 'в data только маршрут навигации по клику')
+  assert.match(options, /data: \{ url: FEED_URL, pushAction: signal\.action \},/, 'в data только маршрут и проверенное действие')
   assert.doesNotMatch(options, /renotify: true/)
   assert.doesNotMatch(options, /silent:/, 'режим silent противоречит политике уведомления')
   assert.doesNotMatch(options, /requireInteraction:/)
-  assert.doesNotMatch(options, /\bactions\b/, 'кнопки в уведомлении завёл бы клиентскую зону 0043')
+  assert.match(options, /signal\.action\s*\? \{\s*actions:/)
+  assert.match(sw, /ACTION_KIND_PATTERN\.test\(kind\) && id && id\.length <= 64/)
 
   assert.ok(sw.includes('const TAG_SHAPE = /^cof-[a-z0-9-]{1,40}$/'),
     'service worker проверяет форму tag перед показом уведомления')
@@ -395,10 +395,10 @@ test('service worker stays local: no remote code, real icon files', async () => 
   for (const forbidden of ['importScripts', 'eval(', 'new Function(', 'fetch(', 'http://', 'https://']) {
     assert.ok(!sw.includes(forbidden), `sw.js не должен тянуть ${forbidden}`)
   }
-  assert.match(sw, /data: \{ url: FEED_URL \}/)
+  assert.match(sw, /data: \{ url: FEED_URL, pushAction: signal\.action \}/)
   assert.match(sw, /const FEED_URL = '\/'/)
 
-  for (const asset of ['public/icon-192.png', 'public/icon-512.png', 'public/sw.js']) {
+  for (const asset of ['public/icon-192.png', 'public/icon-512.png', 'public/timi-192.png', 'public/timi-badge.png', 'public/sw.js']) {
     const bytes = await readBytes(asset)
     assert.ok(bytes.length > 0, `${asset} должен лежать в public/`)
   }

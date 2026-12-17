@@ -131,19 +131,19 @@ const isDisabled = computed(() => props.disabled || props.loading)
 .size-md {
   min-height: var(--control-height-md);
   padding-inline: var(--space-4);
-  font-size: var(--text-sm);
+  font-size: var(--control-font-md);
 }
 
 .size-lg {
   min-height: var(--control-height-lg);
   padding-inline: var(--space-6);
-  font-size: var(--text-md);
+  font-size: var(--control-font-lg);
 }
 
 .size-sm {
   min-height: var(--control-height-sm);
   padding-inline: var(--space-3);
-  font-size: var(--text-xs);
+  font-size: var(--control-font-sm);
 }
 
 .icon {
@@ -232,11 +232,6 @@ const isDisabled = computed(() => props.disabled || props.loading)
 }
 
 @media (pointer: coarse), (max-width: 767px) {
-  .size-md:not(.variant-link),
-  .size-sm:not(.variant-link) {
-    min-height: var(--space-11);
-  }
-
   .icon {
     inline-size: var(--space-11);
     block-size: var(--space-11);

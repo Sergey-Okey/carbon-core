@@ -57,7 +57,8 @@
 </template>
 
 <script setup lang="ts">
-import { LogOut, UserCircle } from 'lucide-vue-next'
+import LogOut from 'lucide-vue-next/dist/esm/icons/log-out.js'
+import UserCircle from 'lucide-vue-next/dist/esm/icons/circle-user.js'
 
 const props = defineProps<{
   open: boolean

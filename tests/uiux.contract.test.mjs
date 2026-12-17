@@ -138,7 +138,9 @@ test('spacing and typography tokens keep a 4px scale and heading roles', async (
   assert.match(mixins, /@mixin meta-text/)
   assert.match(mixins, /@mixin inline-link/)
   assert.match(mixins, /@mixin form-control/)
-  assert.match(spacing, /--control-height-lg:\s*var\(--space-14\)/)
+  assert.match(spacing, /--control-height:\s*var\(--space-12\)/)
+  assert.match(spacing, /--control-height-lg:\s*var\(--control-height\)/)
+  assert.match(spacing, /--control-height-md:\s*var\(--control-height\)/)
   assert.match(spacing, /--island-item:\s*var\(--space-12\)/)
   assert.match(spacing, /--board-island-width:/)
   assert.match(reset, /font-size:\s*16px/)
@@ -492,8 +494,8 @@ test('крупный размер полей и кнопок собран из �
   assert.match(button, /size\?: 'sm' \| 'md' \| 'lg'/, 'у AppButton нет крупного размера в пропсах')
   assert.match(
     button,
-    /\.size-lg \{\s*min-height: var\(--control-height-lg\);\s*padding-inline: var\(--space-6\);\s*font-size: var\(--text-md\);/,
-    'кнопка lg не опирается на --control-height-lg, --space-6 и --text-md',
+    /\.size-lg \{\s*min-height: var\(--control-height-lg\);\s*padding-inline: var\(--space-6\);\s*font-size: var\(--control-font-lg\);/,
+    'кнопка lg не опирается на --control-height-lg, --space-6 и --control-font-lg',
   )
 
   assert.match(select, /size\?: 'sm' \| 'md' \| 'lg'/, 'у AppSelect нет крупного размера в пропсах')
@@ -564,7 +566,7 @@ test('компактный и базовый размеры примитивов
   assert.match(input, /\.size-sm:not\(textarea\) \{[\s\S]*?height: var\(--control-height-sm\);/, 'компактное поле sm деградировало')
   assert.match(
     button,
-    /\.size-md \{\s*min-height: var\(--control-height-md\);\s*padding-inline: var\(--space-4\);\s*font-size: var\(--text-sm\);\s*\}/,
+    /\.size-md \{\s*min-height: var\(--control-height-md\);\s*padding-inline: var\(--space-4\);\s*font-size: var\(--control-font-md\);\s*\}/,
     'базовая кнопка md раздулась или потеряла токены',
   )
   assert.match(button, /\.size-sm \{[\s\S]*?min-height: var\(--control-height-sm\);/, 'компактная кнопка sm деградировала')
@@ -1089,12 +1091,15 @@ test('тост действия — строка-сообщение: три ко
 
   const plateMobile = toast.match(/\.toast \{[\s\S]*?@include mobile \{([\s\S]*?)\n {2}\}/)?.[1] ?? ''
   assert.ok(plateMobile, 'мобильный блок плашки не найден')
-  assert.match(plateMobile, /border-radius: var\(--radius-lg\)/, 'на мобиле радиус панели --radius-lg')
+  assert.doesNotMatch(plateMobile, /border-radius:/)
+  assert.match(toast.match(/\.toast \{([\s\S]*?)@include mobile/)?.[1] ?? '', /border-radius: var\(--radius-lg\)/, 'на мобиле радиус панели --radius-lg')
   assert.doesNotMatch(plateMobile, /border-radius: var\(--radius-full\)/, 'пилюля --radius-full на мобиле запрещена')
 
   assert.match(toast, /class="toast-type"/, 'глиф типа живёт в .toast-type')
   assert.doesNotMatch(toast, /class="indicator"/, 'старый точечный .indicator заменён глифом типа')
-  assert.match(toast, /import \{ Check, Info, AlertTriangle, XCircle \} from 'lucide-vue-next'/, 'глифы только из подключённого Lucide')
+  for (const iconFile of ['check', 'info', 'triangle-alert', 'circle-x']) {
+    assert.match(toast, new RegExp(`from 'lucide-vue-next/dist/esm/icons/${iconFile}\\.js'`), 'глифы только из подключённого Lucide')
+  }
   assert.match(toast, /:is="typeIcons\[notif\.type\]"/, 'глиф выбирается по типу уведомления')
   for (const pair of ['success: Check', 'info: Info', 'warning: AlertTriangle', 'error: XCircle']) {
     assert.match(toast, new RegExp(pair), `карта типов потеряла ${pair}`)
@@ -1130,11 +1135,12 @@ test('тост действия — строка-сообщение: три ко
     /inset-block-start: var\(\s*--app-main-pad-top,\s*calc\(env\(safe-area-inset-top, 0px\) \+ var\(--space-11\) \+ var\(--space-4\)\)\s*\)/,
     'мобильный отступ под шапку через --app-main-pad-top с fallback для auth/admin',
   )
-  assert.match(containerMobile, /inset-inline: var\(--space-3\)/, 'боковые поля контейнера — --space-3')
+  assert.match(containerMobile, /inset-inline-start: max\(var\(--space-3\), env\(safe-area-inset-left, 0px\)\)/)
+  assert.match(containerMobile, /inset-inline-end: max\(var\(--space-3\), env\(safe-area-inset-right, 0px\)\)/)
   assert.match(containerMobile, /align-items: stretch/, 'столбик плашек растянут по ширине')
 
   assert.match(toast, /&\.is-card \{[\s\S]*?align-items: start/, 'прогресс Тими .is-card выравнивает глиф по верху')
-  assert.match(toast, /&\.is-card \{[\s\S]*?padding: var\(--panel-padding\)/, '.is-card сохраняет паддинг панели')
+  assert.match(toast, /&\.is-card \.copy \{ padding-block: var\(--space-1\)/, '.is-card увеличивает отступы для текста')
   assert.match(toast, /&\.is-card \.title \{[\s\S]*?font-size: var\(--text-sm\)/, '.is-card .title остаётся --text-sm')
   assert.match(toast, /\{\{ doneCount\(notif\) \}\} из \{\{ notif\.state\.steps\.length \}\}/, 'счётчик «N из M» сохранён')
   for (const cls of ['steps', 'step', 'foot-status']) {

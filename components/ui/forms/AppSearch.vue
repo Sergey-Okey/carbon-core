@@ -91,7 +91,8 @@
 </template>
 
 <script setup lang="ts">
-import { Search as SearchIcon, X } from 'lucide-vue-next'
+import SearchIcon from 'lucide-vue-next/dist/esm/icons/search.js'
+import X from 'lucide-vue-next/dist/esm/icons/x.js'
 
 export type AppSearchResult = {
   id: string

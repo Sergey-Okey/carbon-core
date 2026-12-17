@@ -29,7 +29,7 @@
 </template>
 
 <script setup lang="ts">
-import { Check } from 'lucide-vue-next'
+import Check from 'lucide-vue-next/dist/esm/icons/check.js'
 import { contrastInk } from '~/utils/contrastColor'
 
 export type ColorPickerOption = {

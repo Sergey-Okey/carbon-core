@@ -157,16 +157,14 @@
 </template>
 
 <script setup lang="ts">
-import {
-  Archive,
-  CheckCircle2,
-  ChevronDown,
-  Info,
-  ListChecks,
-  Plus,
-  Repeat2,
-  Trash2,
-} from 'lucide-vue-next'
+import Archive from 'lucide-vue-next/dist/esm/icons/archive.js'
+import CheckCircle2 from 'lucide-vue-next/dist/esm/icons/circle-check.js'
+import ChevronDown from 'lucide-vue-next/dist/esm/icons/chevron-down.js'
+import Info from 'lucide-vue-next/dist/esm/icons/info.js'
+import ListChecks from 'lucide-vue-next/dist/esm/icons/list-checks.js'
+import Plus from 'lucide-vue-next/dist/esm/icons/plus.js'
+import Repeat2 from 'lucide-vue-next/dist/esm/icons/repeat-2.js'
+import Trash2 from 'lucide-vue-next/dist/esm/icons/trash-2.js'
 import type { Task, TaskFormData, TaskType } from '~/types/task.types'
 
 const SKELETON_ROWS = 3

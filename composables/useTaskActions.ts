@@ -9,6 +9,7 @@ type SaveTaskOptions = {
   editingTask?: Task
   fallbackType?: TaskType
   skipLimit?: boolean
+  personalOnly?: boolean
 }
 
 export function useTaskActions() {
@@ -40,11 +41,10 @@ export function useTaskActions() {
       return false
     }
 
-    branchesStore.linkTaskToActiveBoard(result.id)
-
     const activeBoard = branchesStore.getActiveBoard()
-    if (activeBoard?.shared) {
-      useSharedBoardSync().flushPush(activeBoard.id)
+    if (!activeBoard?.shared || !options.personalOnly) {
+      branchesStore.linkTaskToActiveBoard(result.id)
+      if (activeBoard?.shared) useSharedBoardSync().flushPush(activeBoard.id)
     }
 
     success(

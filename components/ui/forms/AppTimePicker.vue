@@ -9,15 +9,17 @@
       :id="id"
       type="button"
       class="time-trigger"
+      :aria-label="modelValue ? `${label}: ${modelValue}` : label"
+      :class="{ 'has-value': modelValue }"
       :aria-expanded="isOpen"
       :aria-invalid="invalid || undefined"
       :data-invalid="invalid ? '' : undefined"
       aria-haspopup="dialog"
       @click="toggle"
     >
-      <Clock3 :size="15" />
-      <span>{{ modelValue }}</span>
-      <ChevronDown :size="14" class="trigger-arrow" />
+      <Clock3 :size="compact ? 18 : 15" aria-hidden="true" />
+      <span>{{ modelValue || placeholder }}</span>
+      <ChevronDown v-if="!compact" :size="14" class="trigger-arrow" />
     </button>
 
     <Teleport to="body">
@@ -25,6 +27,7 @@
         <div
           v-if="isOpen"
           ref="popoverRef"
+          @keydown.tab="cyclePickerFocus($event)"
           class="time-popover"
           :class="popoverPlacement"
           :style="popoverStyle"
@@ -46,6 +49,7 @@
                   type="button"
                   class="time-option"
                   :class="{ active: draftHour === hour }"
+                  :aria-pressed="draftHour === hour"
                   @click="selectHour(hour)"
                 >
                   {{ hour }}
@@ -64,6 +68,7 @@
                   type="button"
                   class="time-option"
                   :class="{ active: draftMinute === minute }"
+                  :aria-pressed="draftMinute === minute"
                   @click="selectMinute(minute)"
                 >
                   {{ minute }}
@@ -72,7 +77,17 @@
             </div>
           </div>
 
-          <button type="button" class="done-button" @click="close">Готово</button>
+          <div class="time-actions">
+            <button
+              v-if="clearable && modelValue"
+              type="button"
+              class="done-button time-clear"
+              @click="clearTime"
+            >
+              Очистить
+            </button>
+            <button type="button" class="done-button" @click="close">Готово</button>
+          </div>
         </div>
       </Transition>
     </Teleport>
@@ -80,20 +95,28 @@
 </template>
 
 <script setup lang="ts">
-import { ChevronDown, Clock3 } from 'lucide-vue-next'
+import { cyclePickerFocus } from './pickerFocus'
+import ChevronDown from 'lucide-vue-next/dist/esm/icons/chevron-down.js'
+import Clock3 from 'lucide-vue-next/dist/esm/icons/clock-3.js'
 
 const props = withDefaults(
   defineProps<{
     modelValue: string
     id?: string
     label?: string
+    placeholder?: string
+    compact?: boolean
     invalid?: boolean
+    clearable?: boolean
     size?: 'sm' | 'md' | 'lg'
   }>(),
   {
     id: undefined,
     label: 'Выбор времени',
+    placeholder: 'Выберите время',
+    compact: false,
     invalid: false,
+    clearable: false,
     size: 'lg',
   }
 )
@@ -115,6 +138,12 @@ const popoverStyle = ref<Record<string, string>>({})
 const hours = Array.from({ length: 24 }, (_, index) => String(index).padStart(2, '0'))
 const minutes = Array.from({ length: 60 }, (_, index) => String(index).padStart(2, '0'))
 const draftTime = computed(() => `${draftHour.value}:${draftMinute.value}`)
+
+function clearTime() {
+  emit('update:modelValue', '')
+  close()
+  rootRef.value?.querySelector('button')?.focus()
+}
 
 function syncDraft(value = props.modelValue) {
   const [hour = '00', minute = '00'] = value.split(':')
@@ -146,14 +175,15 @@ function updatePopoverPosition() {
   const rect = root.getBoundingClientRect()
   const gap = 8
   const width = Math.min(292, window.innerWidth - 24)
-  const estimatedHeight = 330
+  const estimatedHeight = Math.min(window.innerHeight - 24, 360)
   const openUp = window.innerHeight - rect.bottom < estimatedHeight && rect.top > estimatedHeight
   const left = Math.min(Math.max(12, rect.right - width), window.innerWidth - width - 12)
 
   popoverPlacement.value = openUp ? 'top' : 'bottom'
   popoverStyle.value = {
     left: `${left}px`,
-    top: openUp ? `${rect.top - gap}px` : `${rect.bottom + gap}px`,
+    top: openUp ? `${rect.top - gap}px` : `${Math.min(rect.bottom + gap, window.innerHeight - estimatedHeight - 12)}px`,
+    maxHeight: `${estimatedHeight}px`,
     width: `${width}px`,
   }
 }
@@ -163,13 +193,16 @@ function open() {
   isOpen.value = true
   nextTick(() => {
     updatePopoverPosition()
+    hoursRef.value?.querySelector<HTMLButtonElement>('.active')?.focus({ preventScroll: true })
     scrollToSelected(hoursRef.value)
     scrollToSelected(minutesRef.value)
   })
 }
 
 function close() {
+  if (!isOpen.value) return
   isOpen.value = false
+  rootRef.value?.querySelector('button')?.focus({ preventScroll: true })
 }
 
 function handleRootEsc(event: KeyboardEvent) {
@@ -307,6 +340,7 @@ onBeforeUnmount(() => {
 .time-popover {
   @include glass;
   position: fixed;
+  overflow-y: auto;
   z-index: var(--z-dropdown);
   padding: var(--space-2);
   border: var(--ui-border);
@@ -323,7 +357,7 @@ onBeforeUnmount(() => {
     max-height: min(72dvh, 420px);
     padding: var(--space-3);
     border-radius: var(--radius-md);
-    overflow: hidden;
+    overflow-y: auto;
   }
 }
 
@@ -414,6 +448,16 @@ onBeforeUnmount(() => {
   font-weight: var(--weight-bold);
 }
 
+.time-actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.done-button.time-clear {
+  color: var(--color-text-primary);
+  background: var(--color-surface-2);
+}
+
 .done-button {
   width: 100%;
   min-height: calc(var(--space-9) + var(--space-1));
@@ -501,5 +545,9 @@ onBeforeUnmount(() => {
   .time-option {
     font-size: var(--text-sm);
   }
+}
+
+@media (max-width: 420px) {
+  .time-trigger .trigger-arrow { display: none; }
 }
 </style>

@@ -11,7 +11,6 @@
         >
           <span class="side-card__copy">
             <strong class="side-card__title">Праздники</strong>
-            <span class="side-card__summary">{{ holidaysSummary }}</span>
           </span>
           <span class="side-card__icon">
             <ChevronDown
@@ -69,8 +68,7 @@
           @click="eventsOpen = !eventsOpen"
         >
           <span class="side-card__copy">
-            <strong class="side-card__title">События</strong>
-            <span class="side-card__summary">{{ eventsSummary }}</span>
+            <strong class="side-card__period"><span class="side-card__title">События</span> за месяц</strong>
           </span>
           <span class="side-card__icon">
             <ChevronDown
@@ -85,17 +83,17 @@
       <div v-show="eventsOpen" :id="`${cardId}-events-body`" class="side-card__body">
         <ul v-if="calendarEventItems.length" class="side-card__timeline">
           <li
-            v-for="(event, index) in calendarEventItems"
+            v-for="event in calendarEventItems"
             :key="`${event.key}-${event.id}`"
             class="side-card__timeline-item"
-            :style="{ '--item-index': index }"
           >
-            <span class="side-card__timeline-dot" aria-hidden="true"></span>
-            <span class="side-card__timeline-time">{{ event.time || '—' }}</span>
             <CalendarItemCard
-              class="side-card__timeline-card"
+              :time="event.time"
               :title="event.title"
               kind="event"
+              title-action
+              :title-action-label="`Изменить событие «${event.title}»`"
+              @open="emit('edit-event', event.id)"
               :details-id="`${cardId}-event-${event.id}-details`"
               :expanded="expandedEventId === event.id"
               :toggle-label="`${expandedEventId === event.id ? 'Свернуть' : 'Показать'} сведения о событии «${event.title}»`"
@@ -105,10 +103,14 @@
                 <span class="side-card__timeline-date">{{ event.dateLabel }}</span>
               </template>
               <template #actions>
+                <AppButton type="button" size="md" variant="ghost" @click="emit('edit-event', event.id)">
+                  <Pencil :size="16" aria-hidden="true" />
+                  Изменить
+                </AppButton>
                 <AppButton
                   type="button"
-                  size="sm"
-                  variant="secondary"
+                  size="md"
+                  variant="ghost"
                   class="calendar-item-card__danger-action"
                   @click="emit('delete-event', event.id)"
                 >
@@ -135,7 +137,9 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { ChevronDown, Trash2 } from 'lucide-vue-next'
+import ChevronDown from 'lucide-vue-next/dist/esm/icons/chevron-down.js'
+import Pencil from 'lucide-vue-next/dist/esm/icons/pencil.js'
+import Trash2 from 'lucide-vue-next/dist/esm/icons/trash-2.js'
 import type { CalendarEvent } from '~/types/calendarEvent.types'
 import { dateFromKey, MONTHS_GENITIVE, prepositionalMonthLabel } from '~/utils/calendarMath'
 import {
@@ -157,6 +161,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   'add-event': []
+  'edit-event': [id: string]
   'delete-event': [id: string]
   'holidays-retry': []
 }>()
@@ -204,17 +209,6 @@ const holidayRanges = computed(() =>
   })
 )
 
-const holidaysSummary = computed(() => {
-  if (props.holidaysLoading) return 'загрузка'
-  if (props.holidaysError) return 'не удалось загрузить'
-  const count = holidayRanges.value.length
-  if (!count && isUpcomingPreview.value) {
-    return `далее: ${januaryPreview.value[0]?.title.toLowerCase() ?? 'праздники'}`
-  }
-  if (!count) return 'в этом месяце нет'
-  return `${count} ${pluralRu(count, 'праздник', 'праздника', 'праздников')}`
-})
-
 type CalendarEventItem = {
   id: string
   key: string
@@ -223,7 +217,7 @@ type CalendarEventItem = {
   title: string
 }
 
-const monthEventItems = computed<CalendarEventItem[]>(() =>
+const calendarEventItems = computed<CalendarEventItem[]>(() =>
   props.calendarEvents
     .filter((event) => event.dateKey.slice(0, 7) === props.monthKey)
     .map((event) => {
@@ -236,218 +230,98 @@ const monthEventItems = computed<CalendarEventItem[]>(() =>
         title: event.title,
       }
     })
-    .sort((a, b) => a.key.localeCompare(b.key) || a.time.localeCompare(b.time))
+    .sort((a, b) => a.key.localeCompare(b.key) || (a.time || '24:00').localeCompare(b.time || '24:00'))
 )
 
-const calendarEventItems = computed(() => monthEventItems.value.slice(0, 12))
-
-const eventsSummary = computed(() => {
-  const total = monthEventItems.value.length
-  if (!total) return 'в этом месяце нет'
-  const shown = calendarEventItems.value.length
-  const word = pluralRu(total, 'событие', 'события', 'событий')
-  return shown < total ? `${shown} из ${total} ${word}` : `${total} ${word}`
-})
 </script>
 
 <style scoped lang="scss">
-.side-cards {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  min-inline-size: 0;
-}
-
 .side-card {
-  @include surface-panel;
-  @include nest-shell(var(--radius-lg), var(--space-2));
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  min-inline-size: 0;
+  border-block-start: var(--ui-border);
+  padding-block: var(--space-2);
 }
 
 .side-card__head {
+  @include heading-3;
   margin: 0;
-  min-inline-size: 0;
 }
 
 .side-card__toggle {
-  @include collapse-toggle;
-  min-block-size: var(--space-12);
-}
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  inline-size: 100%;
+  min-block-size: var(--control-height);
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  text-align: start;
 
-.side-card__copy {
-  @include collapse-toggle-copy;
-}
-
-.side-card__title {
-  font-size: var(--text-sm);
-  line-height: var(--leading-tight);
-}
-
-.side-card__summary {
-  @include collapse-toggle-summary;
+  &:focus-visible { @include focus-ring; }
 }
 
 .side-card__icon {
-  @include collapse-toggle-icon;
+  display: grid;
+  place-items: center;
+  inline-size: var(--touch-target);
+  color: var(--color-text-secondary);
 }
 
 .side-card__chevron {
   transition: transform var(--transition-standard);
-
-  &.is-open {
-    transform: rotate(180deg);
-  }
+  &.is-open { transform: rotate(180deg); }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .side-card__chevron {
-    transition: none;
-  }
-}
-
-.side-card__body {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  padding: 0 var(--space-1) var(--space-1);
-  min-inline-size: 0;
-}
-
-.holiday-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0;
+.side-card__empty, .holiday-error {
   margin: 0;
-  padding: 0;
-  list-style: none;
+  padding-block-end: var(--space-2);
+  font-size: var(--text-md);
+  color: var(--color-text-secondary);
 }
 
-.holiday-list > li + li {
-  border-block-start: 1px solid color-mix(in srgb, var(--color-text-primary) 8%, transparent);
+.holiday-error__retry {
+  @include inline-link;
+  min-block-size: var(--touch-target);
+  padding-inline: var(--space-1);
+  border: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+.holiday-list, .side-card__timeline {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+
+  li + li { border-block-start: var(--ui-border); }
 }
 
 .holiday-row {
-  @include cell-appear(var(--item-index, 0));
-  display: grid;
-  // Та же левая колонка, что у таймлайна событий (minmax(--space-10, auto)):
-  // две боковые карточки держат общий вертикальный ритм.
-  grid-template-columns: minmax(var(--space-10), auto) minmax(0, 1fr);
-  gap: var(--space-2);
+  display: flex;
   align-items: baseline;
-  min-inline-size: 0;
-  padding-block: var(--space-2);
+  padding-block: var(--space-3);
+  gap: var(--space-3);
+  font-size: var(--text-md);
 }
 
 .holiday-row__day {
-  font-size: var(--text-xs);
+  flex: 0 0 var(--space-12);
   font-variant-numeric: tabular-nums;
-  color: var(--color-text-secondary);
-  white-space: nowrap;
+  font-weight: var(--weight-semibold);
 }
 
 .holiday-row__text {
   display: grid;
   gap: var(--space-1);
-  min-inline-size: 0;
-  padding-block: var(--space-1);
-}
-
-.holiday-row__title {
-  font-size: var(--text-sm);
-  color: var(--color-text-primary);
-  overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .holiday-row__meta {
-  font-size: var(--text-xs);
   color: var(--color-text-secondary);
-}
-
-.side-card__timeline {
-  position: relative;
-  display: grid;
-  gap: var(--space-3);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  min-inline-size: 0;
-
-  &::before {
-    content: '';
-    position: absolute;
-    inset-block: var(--space-2) var(--space-2);
-    inset-inline-start: calc(var(--space-2) / 2);
-    inline-size: 1px;
-    translate: -50% 0;
-    background-color: var(--ui-border-color);
-  }
-}
-
-.side-card__timeline-item {
-  @include cell-appear(var(--item-index, 0));
-  position: relative;
-  display: grid;
-  grid-template-columns: var(--space-2) minmax(var(--space-10), auto) minmax(0, 1fr);
-  grid-template-areas: 'marker time card';
-  gap: var(--space-2);
-  align-items: start;
-  min-inline-size: 0;
-}
-
-.side-card__timeline-dot {
-  grid-area: marker;
-  inline-size: var(--space-2);
-  block-size: var(--space-2);
-  // Центр точки на средней линии первой строки заголовка карточки
-  // (паддинг 8px + половина строки text-sm/1.25 ≈ 16.75px).
-  margin-block-start: calc(var(--space-3) + 1px);
-  border-radius: var(--radius-full);
-  background-color: var(--color-accent);
-}
-
-.side-card__timeline-time {
-  grid-area: time;
-  margin-block-start: calc(var(--space-2) + 1px);
-  font-size: var(--text-xs);
-  font-variant-numeric: tabular-nums;
-  color: var(--color-text-secondary);
-  white-space: nowrap;
-  text-align: end;
-}
-
-.side-card__timeline-card {
-  grid-area: card;
-  min-inline-size: 0;
-}
-
-.side-card__timeline-date {
-  font-size: var(--text-xs);
-  color: var(--color-text-secondary);
-}
-
-.side-card__empty {
-  @include caption-text;
-  margin: 0;
-  color: var(--color-text-muted);
-}
-
-.holiday-error {
-  @include caption-text;
-  margin: 0;
-  color: var(--color-text-secondary);
-}
-
-.holiday-error__retry {
-  min-block-size: var(--touch-target);
-  padding-inline: var(--space-2);
-  border: 0;
-  background: transparent;
-  color: var(--color-accent);
-  font: inherit;
-  text-decoration: underline;
-  cursor: pointer;
+  font-size: var(--text-sm);
 }
 </style>

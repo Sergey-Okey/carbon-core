@@ -2,7 +2,9 @@
   <AppModal
     :title="branch ? 'Редактировать ветку' : 'Новая ветка'"
     as-form
-    size="lg"
+    editor
+    :editor-icon="GitBranch"
+    size="md"
     :close-on-backdrop="false"
     @close="emit('close')"
     @submit="handleSubmit"
@@ -10,6 +12,7 @@
     <div class="board-form">
       <div class="board-form__pair">
         <AppFormField
+          hide-label
           label="Название"
           for-id="branch-name"
           :required="true"
@@ -19,49 +22,61 @@
             id="branch-name"
             v-model="form.name"
             size="lg"
+            required
             placeholder="Название ветки"
             autocomplete="off"
             :invalid="nameTouched && !canSubmit"
             @blur="nameTouched = true"
           />
         </AppFormField>
+      </div>
 
-        <AppFormField label="Описание" for-id="branch-description">
+      <AppFormDetails :key="branch?.id" label="Описание и оформление" :initially-open="Boolean(form.description)">
+        <div class="visual-row">
+          <AppFormField hide-label label="Иконка">
+            <AppIconPicker v-model="form.icon" :preview-limit="3" role="group" aria-label="Иконка" />
+          </AppFormField>
+
+          <AppFormField hide-label label="Цвет">
+            <AppCustomColorPicker
+              v-model="form.markerColor"
+              compact
+              label="Выбрать цвет"
+              size="lg"
+              role="group"
+              aria-label="Цвет маркера"
+            />
+          </AppFormField>
+        </div>
+        <AppFormField hide-label label="Описание" for-id="branch-description">
           <AppNoteEditor
             id="branch-description"
             ref="noteEditorRef"
             v-model="form.description"
+            min-height="var(--space-16)"
             label="Описание ветки"
-            placeholder="Например: работа, здоровье, учёба"
+            placeholder="Какая цель у этой ветки?"
           />
         </AppFormField>
-      </div>
-
-      <div class="visual-row">
-        <AppFormField label="Иконка">
-          <AppIconPicker v-model="form.icon" role="group" aria-label="Иконка" />
-        </AppFormField>
-
-        <AppFormField label="Цвет маркера">
-          <AppCustomColorPicker
-            v-model="form.markerColor"
-            label="Выбрать цвет"
-            size="lg"
-            role="group"
-            aria-label="Цвет маркера"
-          />
-        </AppFormField>
-      </div>
+      </AppFormDetails>
     </div>
 
     <template #footer>
-      <AppButton v-if="branch" size="lg" type="button" variant="danger" @click="emit('delete')">
-        Удалить
-      </AppButton>
-      <div class="footer-actions">
-        <AppButton size="lg" type="button" variant="secondary" @click="emit('close')">
-          Отмена
+      <div class="modal-actions">
+        <AppButton
+          v-if="branch"
+          size="lg"
+          type="button"
+          variant="ghost"
+          class="modal-actions__danger"
+          aria-label="Удалить ветку"
+          title="Удалить ветку"
+          @click="emit('delete')"
+        >
+          <Trash2 :size="18" aria-hidden="true" />
+          Удалить
         </AppButton>
+        <AppButton size="lg" type="button" variant="secondary" @click="emit('close')">Отмена</AppButton>
         <AppButton
           size="lg"
           type="submit"
@@ -77,6 +92,8 @@
 </template>
 
 <script setup lang="ts">
+import GitBranch from 'lucide-vue-next/dist/esm/icons/git-branch.js'
+import Trash2 from 'lucide-vue-next/dist/esm/icons/trash-2.js'
 import type { Branch } from '~/types/branch.types'
 
 const props = defineProps<{ branch?: Branch | null }>()
@@ -146,7 +163,7 @@ function handleSubmit() {
 .board-form {
   display: flex;
   flex-direction: column;
-  gap: var(--space-6);
+  gap: var(--form-field-gap);
   min-width: 0;
   width: 100%;
 }
@@ -154,15 +171,15 @@ function handleSubmit() {
 .board-form__pair {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--form-field-gap);
   min-width: 0;
 }
 
 .visual-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) max-content;
+  grid-template-columns: minmax(0, 1fr);
   align-items: start;
-  gap: var(--space-2);
+  gap: var(--form-field-gap);
   min-width: 0;
   width: 100%;
 
@@ -170,36 +187,6 @@ function handleSubmit() {
     min-width: 0;
     width: max-content;
     max-width: 100%;
-  }
-}
-
-.footer-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--space-2);
-  margin-left: auto;
-  min-width: 0;
-}
-
-@include mobile {
-  .visual-row {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-2);
-
-    > :last-child {
-      width: 100%;
-      max-width: 100%;
-    }
-  }
-
-  .footer-actions {
-    width: 100%;
-    flex-direction: column;
-    margin-left: 0;
-
-    :deep(.app-button) {
-      width: 100%;
-    }
   }
 }
 </style>

@@ -1,4 +1,4 @@
-import { PhQuestion } from '@phosphor-icons/vue'
+import PhQuestion from '../node_modules/@phosphor-icons/vue/dist/icons/PhQuestion.vue.mjs'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
@@ -19,6 +19,6 @@ test('every board icon resolves and unknown keys use the fallback', () => {
 test('map icon does not shadow the global Map constructor', async () => {
   const icons = await readFile(new URL('../utils/icons.ts', import.meta.url), 'utf8')
 
-  assert.match(icons, /IconMap as MapIcon/)
-  assert.doesNotMatch(icons, /IconMap as Map(?:\s|,)/)
+  assert.match(icons, /import MapIcon from '@tabler\/icons-vue\/dist\/esm\/icons\/IconMap\.mjs'/)
+  assert.doesNotMatch(icons, /import Map from '@tabler\/icons-vue\/dist\/esm\/icons\/IconMap\.mjs'/)
 })

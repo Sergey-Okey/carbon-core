@@ -362,6 +362,7 @@
       v-if="joinOpen"
       title="Присоединиться"
       as-form
+      editor
       size="sm"
       @close="joinOpen = false"
       @submit="submitJoin"
@@ -376,7 +377,7 @@
         />
       </AppFormField>
       <template #footer>
-        <div class="modal-foot">
+        <div class="modal-actions">
           <AppButton size="lg" type="button" variant="secondary" @click="joinOpen = false">
             Отмена
           </AppButton>
@@ -450,19 +451,17 @@
 import { useFriends } from '~/composables/useFriends'
 import { useSharedBoardSync } from '~/composables/useSharedBoardSync'
 import { boardIconComponent, boardIconWeight } from '~/utils/boardIcons'
-import {
-    ChevronDown,
-    Cloud,
-    FolderOpen,
-    Inbox,
-    LayoutGrid,
-    Link2,
-    LogOut,
-    RadioTower,
-    Search,
-    Share2,
-    Users,
-} from 'lucide-vue-next'
+import ChevronDown from 'lucide-vue-next/dist/esm/icons/chevron-down.js'
+import Cloud from 'lucide-vue-next/dist/esm/icons/cloud.js'
+import FolderOpen from 'lucide-vue-next/dist/esm/icons/folder-open.js'
+import Inbox from 'lucide-vue-next/dist/esm/icons/inbox.js'
+import LayoutGrid from 'lucide-vue-next/dist/esm/icons/layout-grid.js'
+import Link2 from 'lucide-vue-next/dist/esm/icons/link-2.js'
+import LogOut from 'lucide-vue-next/dist/esm/icons/log-out.js'
+import RadioTower from 'lucide-vue-next/dist/esm/icons/radio-tower.js'
+import Search from 'lucide-vue-next/dist/esm/icons/search.js'
+import Share2 from 'lucide-vue-next/dist/esm/icons/share-2.js'
+import Users from 'lucide-vue-next/dist/esm/icons/users.js'
 
 const branchesStore = useBranchesStore()
 const uiStore = useUIStore()
@@ -1350,13 +1349,6 @@ onBeforeUnmount(() => {
 .board-menu-pop-leave-to {
   opacity: 0;
   transform: translateY(-4px) scale(0.98);
-}
-
-.modal-foot {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  justify-content: flex-end;
 }
 
 @include mobile {

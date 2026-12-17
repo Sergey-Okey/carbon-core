@@ -61,7 +61,6 @@
         <LazyCalendarPanel
           @open-task="openTaskFromCalendar"
           @add-task="openTaskCreatorForDate"
-          @move-overdue="moveOverdueTo"
           @toggle-habit="toggleHabitOnDate"
         />
       </div>
@@ -84,15 +83,46 @@
       />
     </Teleport>
 
+    <AppModal
+      v-if="firstStep && !showTaskForm && !access.isDemo && !guidedTour.isActive"
+      :size="previewing ? 'lg' : 'md'"
+      :title="previewing ? 'Ваш план' : 'С чего начнём?'"
+      @close="dismissFirstStep"
+    >
+      <GoalPlanner :busy="installing" @preview="onPreview" @accept="acceptPlan">
+        <template #before-confirm>
+          <div class="first-time">
+            <AppTimePicker v-model="firstTime" label="Время первой задачи" clearable
+              :placeholder="settings.notificationsEnabled ? 'Напомнить сегодня' : 'Время на сегодня'" />
+            <p v-if="!settings.notificationsEnabled">Уведомления отключены. Время появится в календаре.</p>
+            <p v-else-if="firstTime">Тими напомнит за 15 минут и в назначенное время.</p>
+          </div>
+        </template>
+      </GoalPlanner>
+      <p v-if="planError" role="alert" class="first-step-copy">{{ planError }}</p>
+      <template #footer>
+        <div class="modal-actions">
+          <AppButton variant="ghost" @click="dismissFirstStep">Пропустить</AppButton>
+          <AppButton v-if="!previewing" variant="secondary" @click="continueFirstStep">Добавить задачу</AppButton>
+        </div>
+      </template>
+    </AppModal>
+    <ReturnToPlan v-else-if="launchReady && firstKey && !showTaskForm && !guidedTour.isActive &&
+      (syncStatus.state.value === 'local' || syncStatus.state.value === 'synced')" :key="firstKey" />
     <LazyGuidedTourOverlay />
   </div>
 </template>
 
 <script setup lang="ts">
-import type { Task, TaskType } from '~/types/task.types'
+import ReturnToPlan from '~/components/guided/ReturnToPlan.vue'
+import { installStarterPlan } from '~/utils/installStarterPlan'
+import type { StarterPlan } from '~/utils/starterPlan'
+import { trackFunnel } from '~/utils/onboardingFunnel'
 import { getLocalDateKey } from '~/utils/analyticsMath'
-import { isArchivedTask } from '~/utils/taskArchive'
+import { v4 as uuidv4 } from 'uuid'
+import type { Task, TaskType } from '~/types/task.types'
 
+const GoalPlanner = defineAsyncComponent(() => import('~/components/guided/GoalPlanner.vue'))
 useSeoMeta({
   title: 'Приложение COF Board',
   description: 'Личное пространство COF Board.',
@@ -108,9 +138,8 @@ const tasksLoading = computed(
 )
 const guidedTour = useGuidedTourStore()
 const { warning } = useNotification()
-const { confirm } = useConfirm()
 const { saveTask, toggleTask } = useTaskActions()
-const { scheduleCalendarReminder } = useCalendarReminders()
+const { scheduleCalendarReminder, cancelTaskReminders } = useCalendarReminders()
 const showTaskForm = ref(false)
 const activeTaskType = ref<TaskType>('TASK_DAY')
 const editingTask = ref<Task | undefined>(undefined)
@@ -119,6 +148,101 @@ const creatingIntoArchive = ref(false)
 const boardShellReady = ref(false)
 
 const branchesStore = useBranchesStore()
+const auth = useAuthStore()
+const access = useAccessStore()
+const { launchReady } = useLaunchGate()
+const firstBoard = computed(() => branchesStore.getActiveBoard())
+const firstStep = ref(false)
+const settings = useSettingsStore()
+const previewing = ref(false)
+const installing = ref(false)
+const planError = ref('')
+const firstTime = ref('')
+const firstKey = computed(() => auth.isAuthenticated && auth.currentUser?.id && !access.isDemo
+  ? `cof-first-task:${auth.currentUser.id}` : '')
+
+function dismissFirstStep() {
+  firstStep.value = false
+  if (!firstKey.value) return
+  try {
+    localStorage.setItem(firstKey.value, '1')
+  } catch {
+    // В приватном режиме пропуск действует до закрытия страницы.
+  }
+}
+
+function continueFirstStep() {
+  if (!firstBoard.value && !branchesStore.addBoard()) return
+  openTaskCreator('TASK_DAY')
+}
+
+function onPreview(visible: boolean) {
+  previewing.value = visible
+  planError.value = ''
+  if (!visible) firstTime.value = ''
+}
+
+async function acceptPlan(plan: StarterPlan) {
+  if (installing.value || !firstStep.value || !firstKey.value || access.isDemo) return
+  const owner = firstKey.value
+  const time = firstTime.value
+  const dateKey = getLocalDateKey(new Date())
+  if (time && !(Date.parse(dateKey + 'T' + time) > Date.now())) {
+    planError.value = 'Это время уже прошло. Выберите более позднее время или уберите напоминание.'
+    return
+  }
+  installing.value = true
+  try {
+    const installed = installStarterPlan(plan, branchesStore, tasksStore)
+    if (!installed) {
+      planError.value = 'Для плана нужна отдельная личная доска. Проверьте лимит досок.'
+      return
+    }
+    dismissFirstStep()
+    if (time) tasksStore.updateTask(installed.taskId, {
+      targetTime: time, scheduleTimezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    })
+    trackFunnel('plan_accepted')
+    if (isMobileViewport.value) uiStore.setActiveNav('tasks')
+    else uiStore.navigateToTarget({ kind: 'plan', id: installed.boardId })
+    if (time && settings.notificationsEnabled) {
+      try {
+        await scheduleCalendarReminder({
+          kind: 'task', taskId: installed.taskId, title: plan.stages[0].task, dateKey, time,
+        })
+      } catch {
+        if (owner === firstKey.value) warning('План сохранён. Не удалось поставить напоминание. Проверьте время в задаче.')
+      }
+    }
+  } catch {
+    planError.value = 'Не удалось создать доску. Проверьте подключение и повторите попытку.'
+  } finally {
+    installing.value = false
+  }
+}
+
+onMounted(() => {
+  let checked = ''
+  watch([launchReady, firstKey, syncStatus.state], ([ready, key, state]) => {
+    if (checked !== key) {
+      firstStep.value = false
+      previewing.value = false
+      planError.value = ''
+      firstTime.value = ''
+      checked = ''
+    }
+    if (!ready || !key || checked === key || (state !== 'local' && state !== 'synced')) return
+    checked = key
+    if (guidedTour.hasStarted || guidedTour.isCompleted || tasksStore.tasks.length ||
+      tasksStore.completionLog.length || branchesStore.boards.length > 1 ||
+      firstBoard.value?.shared || branchesStore.branches.length || showTaskForm.value) return
+    try {
+      firstStep.value = !localStorage.getItem(key)
+    } catch {
+      firstStep.value = true
+    }
+  }, { immediate: true })
+})
 
 const isMobileViewport = ref(import.meta.client && window.innerWidth < 768)
 const mobilePageReady = useState('mobile-launch-page-ready', () => false)
@@ -195,28 +319,6 @@ function openTaskCreatorForDate(dateKey: string) {
   if (showTaskForm.value) calendarDefaultDate.value = dateKey
 }
 
-async function moveOverdueTo(dateKey: string) {
-  const today = getLocalDateKey(new Date())
-  const overdue = tasksStore.tasks.filter(
-    (task) =>
-      task.type !== 'HABIT' &&
-      task.type !== 'PURCHASE' &&
-      !task.done &&
-      !isArchivedTask(task) &&
-      task.targetDate &&
-      task.targetDate < today
-  )
-  if (!overdue.length) return
-
-  const ok = await confirm(
-    `Перенести просроченные задачи (${overdue.length}) на выбранную дату?`,
-    { confirmLabel: 'Перенести' }
-  )
-  if (!ok) return
-
-  overdue.forEach((task) => tasksStore.updateTask(task.id, { targetDate: dateKey }))
-}
-
 function toggleHabitOnDate(taskId: string, dateKey: string) {
   const [year, month, day] = dateKey.split('-').map(Number)
   if (!year || !month || !day) return
@@ -263,35 +365,39 @@ function closeTaskForm() {
 }
 
 async function handleTaskSave(taskData: Partial<Task>) {
-  const taskDateKey = taskData.targetDate || calendarDefaultDate.value
+  const previous = editingTask.value
+  const taskDateKey = taskData.targetDate ?? previous?.targetDate ?? calendarDefaultDate.value
+  const time = taskData.targetTime ?? previous?.targetTime
+  const title = (taskData.title ?? previous?.title)?.trim()
+  const changed = !previous || previous.targetDate !== taskDateKey ||
+    previous.targetTime !== time || previous.title !== title
   const reminderInput =
-    calendarDefaultDate.value &&
-    !editingTask.value &&
-    taskDateKey &&
-    taskData.targetTime &&
-    taskData.title?.trim()
-      ? {
-          title: taskData.title.trim(),
-          dateKey: taskDateKey,
-          time: taskData.targetTime,
-        }
+    changed && (taskData.type ?? activeTaskType.value) === 'TASK_DAY' &&
+    !previous?.done && !taskData.archivedAt && taskDateKey && time && title
+      ? { taskId: previous?.id ?? uuidv4(), title, dateKey: taskDateKey, time }
       : undefined
+  const cancelId = previous && !reminderInput && (changed || taskData.archivedAt)
+    ? previous.id : undefined
   const fromCalendar = Boolean(taskData.targetDate && calendarDefaultDate.value)
-  const saved = saveTask(taskData, {
+  const taskToSave = reminderInput && !previous ? { ...taskData, id: reminderInput.taskId } : taskData
+  const saved = saveTask(taskToSave, {
     editingTask: editingTask.value,
     fallbackType: activeTaskType.value,
     skipLimit: fromCalendar,
+    personalOnly: Boolean(calendarDefaultDate.value),
   })
   if (saved) {
+    if (firstStep.value && !editingTask.value) {
+      dismissFirstStep()
+      uiStore.setActiveNav('tasks')
+    }
     const savedType = (taskData.type as TaskType | undefined) || activeTaskType.value
     guidedTour.handleAction(savedType === 'HABIT' ? 'habit-created' : 'task-created')
     closeTaskForm()
-    if (reminderInput) {
+    if (reminderInput || cancelId) {
       try {
-        await scheduleCalendarReminder({
-          kind: 'task',
-          ...reminderInput,
-        })
+        if (reminderInput) await scheduleCalendarReminder({ kind: 'task', ...reminderInput })
+        else if (cancelId) await cancelTaskReminders(cancelId)
       } catch (error) {
         browserLog.warn('calendar', 'Task reminder scheduling failed', {
           message: error instanceof Error ? error.message : String(error),
@@ -304,6 +410,21 @@ async function handleTaskSave(taskData: Partial<Task>) {
 </script>
 
 <style scoped lang="scss">
+.first-time {
+  max-inline-size: 360px;
+  margin-inline: auto;
+  text-align: center;
+  p { color: var(--color-text-secondary); margin-block: var(--space-2); }
+}
+
+.first-step-copy {
+  margin: var(--space-4) 0 0;
+  color: var(--color-text-primary);
+  font-size: var(--text-md);
+  line-height: var(--body-leading);
+  overflow-wrap: anywhere;
+}
+
 .dashboard {
   display: flex;
   flex-direction: column;
@@ -412,7 +533,7 @@ async function handleTaskSave(taskData: Partial<Task>) {
     }
   }
 
-  @media (max-height: 720px) {
+  @media (max-height: 720px), (min-width: 768px) and (max-width: 1023px) {
     .dashboard.is-calendar {
       flex: 0 0 auto;
       overflow: visible;

@@ -1,4 +1,4 @@
-import { computed, ref } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 import type { Edge, Node } from '@vue-flow/core'
 import { useTasksStore } from '~/stores/tasks.store'
 import { useBranchesStore } from '~/stores/branches.store'
@@ -12,7 +12,11 @@ import { useAutoLayout } from '~/composables/useAutoLayout'
 import { planBranchLook, planStageLook, isBoardIcon, isHexColor } from '~/utils/planLook'
 import { pluralRu } from '~/utils/pluralRu'
 import { isArchivedTask } from '~/utils/taskArchive'
-import type { TaskType } from '~/types/task.types'
+import { buildTimiPlanning, resolveTimiItem, timiProgression } from '~/utils/timiPlanning'
+import { isReminderDateKey, isReminderTime } from '~/utils/reminderSchedule'
+import { useCalendarEventsStore } from '~/stores/calendarEvents.store'
+import { useCalendarReminders } from '~/composables/useCalendarReminders'
+import type { Task, TaskType } from '~/types/task.types'
 import type { BoardDoc, Branch, Milestone } from '~/types/branch.types'
 
 
@@ -59,6 +63,8 @@ export interface TimiMessage {
 export interface TimiChat {
   id: string
   serverId?: string
+  title?: string
+  loadFailed?: boolean
   messages: TimiMessage[]
 }
 
@@ -76,14 +82,14 @@ export const TIMI_TASK_CAPTION = {
 export const TIMI_DAY_PHRASES = [
   'Спросите Тими, с чего начать сегодня',
   'Расскажите Тими о задаче — он разложит её по шагам',
-  'Попросите Тими собрать привычки в один маршрут',
-  'Спросите Тими, как уложить день в график',
-  'Тими подскажет, какое дело стоит сделать первым',
-  'Доверьте Тими разбор прошедшей недели',
-  'Начните диалог: спросите Тими о самой сложной задаче',
+  'Спросите Тими, когда лучше выделить время на привычки',
+  'Спросите Тими, что можно перенести на завтра',
+  'Спросите Тими, что осталось до следующего этапа',
+  'Подведите итоги недели вместе с Тими',
+  'Спросите Тими, как начать сложную задачу',
   'Попросите Тими упростить большой план',
-  'Спросите Тими, что откладывать нельзя',
-  'Тими соберёт разрозненные дела в список — напишите ему',
+  'Спросите Тими, у каких задач скоро истечёт срок',
+  'Перечислите дела, и Тими составит список задач',
 ] as const
 
 export function dayOfYear(date: Date): number {
@@ -98,10 +104,23 @@ export function timiPhraseOfDay(now: Date = new Date()): string {
 
 const chats = ref<TimiChat[]>([{ id: 'chat-1', messages: [] }])
 let chatSeq = 2
+interface TimiCard {
+  id: string
+  kind: 'task' | 'milestone'
+  title: string
+  description?: string
+  boardId: string
+}
+
+const pendingCard = shallowRef<TimiCard | null>(null)
+const cardOpener = shallowRef<HTMLButtonElement | null>(null)
 const activeChatId = ref('chat-1')
 const status = ref<TimiStatus>('idle')
+const draft = ref('')
+let historyState = { loading: false, loaded: false }
 
-const queued = ref<Array<{ id: string; text: string }>>([])
+const phase = ref<'context' | 'request' | 'apply'>('context')
+const queued = ref<Array<{ id: string; text: string; card?: TimiCard }>>([])
 let abortController: AbortController | null = null
 
 const pendingChoices = ref<{ chatId: string; messageId: string; options: TimiOption[] } | null>(null)
@@ -202,7 +221,16 @@ function persistMemory() {
 
 function bindOwner(owner: string) {
   if (owner === memoryOwner) return
+  abortController?.abort()
+  queued.value = []
+  pendingChoices.value = null
+  undoRegistry.clear()
+  appliedActions.value = []
+  pendingCard.value = null
+  cardOpener.value = null
   memoryOwner = owner
+  historyState = { loading: false, loaded: false }
+  draft.value = ''
   memory.value = readMemory(owner)
   chats.value = [{ id: 'chat-1', messages: [] }]
   chatSeq = 2
@@ -229,12 +257,11 @@ export function buildTimiSnapshot() {
   const tasks = useTasksStore()
   const branches = useBranchesStore()
   const today = getLocalDateKey(new Date())
-  const open = tasks.tasks.filter((task) => !task.done)
   const activeBoard = branches.boards.find((board) => board.id === branches.activeBoardId)
   const now = new Date()
   const pad = (value: number) => String(value).padStart(2, '0')
   const nowLocal = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`
-  let timezone: string | null = null
+  let timezone: string | null
   try {
     timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || null
   } catch {
@@ -245,10 +272,14 @@ export function buildTimiSnapshot() {
     activeBoard: activeBoard ? { id: activeBoard.id, name: activeBoard.name } : null,
     activeBoardBranches: (branches.branches || []).map((branch) => ({
       id: branch.id,
-      name: branch.displayName,
-    })),
+      name: branch.displayName.slice(0, 100),
+    })).slice(0, 40),
     nowLocal,
     timezone,
+    readOnly: activeBoard?.role === 'viewer' || activeBoard?.role === 'copy',
+    ...buildTimiPlanning(
+      tasks.tasks, branches.branches, branches.edges, useCalendarEventsStore().events, nowLocal,
+    ),
     reminders: useNotificationsStore().reminders.slice(0, 10).map((reminder) => ({
       id: reminder.id,
       text: reminder.text,
@@ -262,29 +293,20 @@ export function buildTimiSnapshot() {
       branches: board.branches?.length ?? 0,
       stages:
         board.id === activeBoard?.id
-          ? (board.branches || [])
+          ? (branches.branches || [])
               .flatMap((branch) =>
                 (branch.milestones || []).map((milestone) => ({
                   id: milestone.id,
-                  title: milestone.name,
-                  branch: branch.displayName,
+                  title: milestone.name.slice(0, 120),
+                  branch: branch.displayName.slice(0, 80),
                   status: milestone.status,
                   tasks: (milestone.taskIds || []).length,
                 })),
               )
+              .sort((a, b) => Number(b.status === 'active') - Number(a.status === 'active'))
               .slice(0, 40)
           : [],
     })),
-    tasks: open.slice(0, 40).map((task) => ({
-      id: task.id,
-      title: task.title,
-      type: task.type,
-      due: task.targetDate || undefined,
-    })),
-    habits: open
-      .filter((task) => task.type === 'HABIT')
-      .slice(0, 20)
-      .map((task) => ({ id: task.id, title: task.title })),
     stats: {
       doneToday: tasks.completionLog.filter(
         (entry) => getLocalDateKey(new Date(entry.at)) === today,
@@ -304,6 +326,22 @@ function str(value: unknown): string {
 
 const BULK_DELETABLE_TYPES: TaskType[] = ['TASK_DAY', 'TASK_WEEK', 'TASK_MONTH', 'TASK_YEAR', 'HABIT']
 
+async function refreshTaskReminder(task: Task, reports?: TimiReportDraft[]) {
+  const { scheduleCalendarReminder, cancelTaskReminders } = useCalendarReminders()
+  try {
+    if (task.done || task.archivedAt || task.type !== 'TASK_DAY' || !task.targetTime || !task.targetDate) {
+      await cancelTaskReminders(task.id)
+      return
+    }
+    await scheduleCalendarReminder({
+      kind: 'task', taskId: task.id, title: task.title,
+      time: task.targetTime, dateKey: task.targetDate,
+    })
+  } catch {
+    if (reports) pushReport(reports, 'warn', 'Не удалось обновить напоминание. Проверьте время в календаре.')
+  }
+}
+
 async function applyActions(actions: TimiAction[] | undefined): Promise<TimiActionReport[]> {
   undoRegistry.clear()
   if (!actions?.length) return []
@@ -311,19 +349,41 @@ async function applyActions(actions: TimiAction[] | undefined): Promise<TimiActi
   const branches = useBranchesStore()
   const applied: TimiReportDraft[] = []
 
+  const controller = abortController
+  const owner = currentOwner()
+  let expectedBoard = branches.activeBoardId
   for (const action of actions) {
+    if (controller?.signal.aborted || owner !== currentOwner()) break
+    if (expectedBoard !== branches.activeBoardId) {
+      pushReport(applied, 'warn', 'Доска изменилась. Остальные действия пропущены.')
+      break
+    }
+    const before = applied.length
     const payload = action.payload || {}
+    if (action.kind === 'createTask' || action.kind === 'updateTask') {
+      if ((payload.dueDate && !isReminderDateKey(payload.dueDate)) ||
+          (payload.dueTime && !isReminderTime(payload.dueTime))) {
+        pushReport(applied, 'warn', 'Проверьте дату и время задачи.')
+        continue
+      }
+    }
     switch (action.kind) {
       case 'createTask': {
         const title = str(payload.title)
         if (!title) break
         const type = (str(payload.type) || 'TASK_DAY') as TaskType
         const archived = payload.archived === true || !tasks.canAddTask(type)
+        const dueTime = str(payload.dueTime)
+        if (dueTime && (!payload.dueDate || type !== 'TASK_DAY')) {
+          pushReport(applied, 'warn', 'Для точного времени укажите дату задачи на день.')
+          break
+        }
         const created = tasks.addTask({
           title,
           type,
           tagIds: [],
           targetDate: str(payload.dueDate) || undefined,
+          targetTime: dueTime || undefined,
           archivedAt: archived ? Date.now() : undefined,
         })
         if (created) {
@@ -335,6 +395,7 @@ async function applyActions(actions: TimiAction[] | undefined): Promise<TimiActi
               : `Добавил задачу «${created.title}»`,
             { type: 'deleteTasks', ids: [created.id] },
           )
+          if (dueTime && !archived) await refreshTaskReminder(created, applied)
         } else pushReport(applied, 'warn', `Не добавил «${title}»: лимит задач на период`)
         break
       }
@@ -343,32 +404,39 @@ async function applyActions(actions: TimiAction[] | undefined): Promise<TimiActi
         const title = str(payload.title).toLowerCase()
         const task = id
           ? tasks.tasks.find((item) => item.id === id)
-          : tasks.tasks.find((item) => !item.done && item.title.toLowerCase() === title)
-        if (task) {
-          const wasHabit = task.type === 'HABIT'
-          const wasDone = task.done
-          const previousCompletedAt = task.lastCompletedAt
-          const userStore = useUserStore()
-          const pointsBefore = userStore.leaguePoints
-          tasks.completeTask(task.id)
-          let undo: TimiUndoRecord | undefined
-          if (wasHabit) {
-            const at = task.lastCompletedAt
-            if (at && at !== previousCompletedAt) {
-              undo = {
-                type: 'undoHabit',
-                id: task.id,
-                previousCompletedAt,
-                at,
-                gain: userStore.leaguePoints - pointsBefore,
-                dateKey: getLocalDateKey(new Date(at)),
-              }
-            }
-          } else if (!wasDone && task.done) {
-            undo = { type: 'reopenTask', id: task.id, gain: userStore.leaguePoints - pointsBefore }
-          }
-          pushReport(applied, 'complete', `Отметил «${task.title}»`, undo)
+          : resolveTimiItem(tasks.tasks.filter(item => !item.done && !item.archivedAt), title, item => item.title)
+        if (!task || task.done || task.archivedAt) {
+          pushReport(applied, 'warn', 'Уточните открытую задачу. Не удалось однозначно выбрать её для завершения.')
+          break
         }
+        const wasHabit = task.type === 'HABIT'
+        const wasDone = task.done
+        const previousCompletedAt = task.lastCompletedAt
+        const userStore = useUserStore()
+        const pointsBefore = userStore.leaguePoints
+        tasks.completeTask(task.id)
+        let undo: TimiUndoRecord | undefined
+        if (wasHabit) {
+          const at = task.lastCompletedAt
+          if (at && at !== previousCompletedAt) {
+            undo = {
+              type: 'undoHabit',
+              id: task.id,
+              previousCompletedAt,
+              at,
+              gain: userStore.leaguePoints - pointsBefore,
+              dateKey: getLocalDateKey(new Date(at)),
+            }
+          }
+        } else if (!wasDone && task.done) {
+          undo = { type: 'reopenTask', id: task.id, gain: userStore.leaguePoints - pointsBefore }
+        }
+        if (!undo) {
+          pushReport(applied, 'warn', 'Статус задачи не изменился.')
+          break
+        }
+        pushReport(applied, 'complete', `Отметил «${task.title}»`, undo)
+        if (task.targetTime) await refreshTaskReminder(task, applied)
         break
       }
       case 'createHabit': {
@@ -384,12 +452,26 @@ async function applyActions(actions: TimiAction[] | undefined): Promise<TimiActi
         const title = str(payload.title).toLowerCase()
         const task = id
           ? tasks.tasks.find((item) => item.id === id)
-          : tasks.tasks.find((item) => item.title.toLowerCase() === title)
-        if (!task) break
+          : resolveTimiItem(tasks.tasks.filter(item => !item.done && !item.archivedAt), title, item => item.title)
+        if (!task) {
+          pushReport(applied, 'warn', 'Уточните задачу. Не удалось однозначно выбрать её для изменения.')
+          break
+        }
         const newTitle = str(payload.newTitle)
         const type = str(payload.type).toUpperCase()
         const dueDate = str(payload.dueDate)
+        const dueTime = str(payload.dueTime)
+        if (dueTime && (!(dueDate || task.targetDate) || (type || task.type) !== 'TASK_DAY')) {
+          pushReport(applied, 'warn', 'Для точного времени укажите дату задачи на день.')
+          break
+        }
+        if (type && type !== task.type && !task.archivedAt && !tasks.canAddTask(type as TaskType)) {
+          pushReport(applied, 'warn', 'В этом периоде уже нет свободных мест для задачи.')
+          break
+        }
         const updates: Record<string, unknown> = {}
+        if (dueTime) updates.targetTime = dueTime
+        else if (type && type !== 'TASK_DAY' && task.targetTime) updates.targetTime = undefined
         if (newTitle) updates.title = newTitle
         if (type) updates.type = type
         if (dueDate) updates.targetDate = dueDate
@@ -404,6 +486,7 @@ async function applyActions(actions: TimiAction[] | undefined): Promise<TimiActi
           id: task.id,
           previous,
         })
+        if (task.targetTime || previous.targetTime) await refreshTaskReminder(task, applied)
         break
       }
       case 'updateBoard': {
@@ -675,7 +758,10 @@ async function applyActions(actions: TimiAction[] | undefined): Promise<TimiActi
       case 'createBoard': {
         const name = str(payload.name)
         if (!name) break
-        branches.addBoard({ name })
+        if (!branches.addBoard({ name })) {
+          pushReport(applied, 'warn', 'Достигнут лимит досок. Следующие действия не применены.')
+          return applied.map(row => ({ ...row, id: row.id ?? `timi-action-${actionSeq++}` }))
+        }
         applied.push({ kind: 'add', text: `Создал доску «${name}»` })
         break
       }
@@ -683,26 +769,14 @@ async function applyActions(actions: TimiAction[] | undefined): Promise<TimiActi
         const fromQuery = str(payload.from)
         const toQuery = str(payload.to)
         if (!fromQuery || !toQuery) break
-        const findStage = (query: string): Milestone | null => {
-          for (const branch of branches.branches) {
-            const found =
-              branch.milestones.find((milestone) => milestone.id === query) ||
-              branch.milestones.find(
-                (milestone) => milestone.name.toLowerCase() === query.toLowerCase(),
-              ) ||
-              branch.milestones.find((milestone) =>
-                milestone.name.toLowerCase().includes(query.toLowerCase()),
-              )
-            if (found) return found
-          }
-          return null
-        }
+        const allStages = branches.branches.flatMap(item => item.milestones)
+        const findStage = (query: string) => resolveTimiItem(allStages, query, item => item.name)
         const fromStage = findStage(fromQuery)
         const toStage = findStage(toQuery)
         if (!fromStage || !toStage) {
           applied.push({
             kind: 'warn',
-            text: `Не нашёл этапы для связи: «${fromQuery}» → «${toQuery}»`,
+            text: `Уточните названия этапов для связи: «${fromQuery}» → «${toQuery}»`,
           })
           break
         }
@@ -728,21 +802,23 @@ async function applyActions(actions: TimiAction[] | undefined): Promise<TimiActi
           applied.push({ kind: 'warn', text: 'На активной доске пока нет этапов' })
           break
         }
-        const activeIndex = stages.findIndex((milestone) => milestone.status === 'active')
-        const current = activeIndex >= 0 ? stages[activeIndex] : null
+        const step = timiProgression(branches.branches, branches.edges)
+        if ('reason' in step) {
+          pushReport(applied, 'warn', step.reason === 'blocked'
+            ? 'Сначала завершите связанные этапы.'
+            : 'Есть несколько вариантов. Уточните, какой этап завершить и какой начать.')
+          break
+        }
+        const { current, next } = step
         if (current) branches.updateMilestone(current.id, { status: 'completed' })
-        const next =
-          stages.find(
-            (milestone, index) =>
-              index > activeIndex && milestone.status !== 'completed' && milestone.id !== current?.id,
-          ) || stages.find((milestone) => milestone.status !== 'completed')
         if (next) branches.updateMilestone(next.id, { status: 'active' })
         applied.push({
           kind: 'update',
           text: current
             ? next
               ? `Закрыл этап «${current.name}». Следующий шаг — «${next.name}»`
-              : `Закрыл этап «${current.name}». Все этапы плана пройдены`
+              : step.left ? `Закрыл этап «${current.name}». Выберите следующую ветку.`
+                : `Закрыл этап «${current.name}». Все этапы плана пройдены`
             : next
               ? `Следующий шаг — «${next.name}»`
               : 'Все этапы уже закрыты',
@@ -760,28 +836,26 @@ async function applyActions(actions: TimiAction[] | undefined): Promise<TimiActi
           applied.push({ kind: 'warn', text: 'Не добавляю задачи: доска открыта только для просмотра' })
           break
         }
-        let target: Milestone | null = null
-        for (const branch of branches.branches) {
-          target =
-            branch.milestones.find((milestone) => milestone.id === stageQuery) ||
-            branch.milestones.find(
-              (milestone) => milestone.name.toLowerCase() === stageQuery.toLowerCase(),
-            ) ||
-            branch.milestones.find((milestone) =>
-              milestone.name.toLowerCase().includes(stageQuery.toLowerCase()),
-            ) ||
-            null
-          if (target) break
-        }
+        const target = resolveTimiItem(
+          branches.branches.flatMap(item => item.milestones), stageQuery, item => item.name,
+        )
         if (!target) {
-          applied.push({ kind: 'warn', text: `Не нашёл этап «${stageQuery}»` })
+          applied.push({ kind: 'warn', text: `Уточните этап «${stageQuery}»` })
           break
         }
         const currentMilestone = target
         const createdIds: string[] = []
+        const known = new Set(tasks.tasks.filter(task => target.taskIds.includes(task.id))
+          .map(task => task.title.trim().toLowerCase()))
         for (const title of tasksRaw) {
+          if (known.has(title.toLowerCase())) continue
+          known.add(title.toLowerCase())
           const task = tasks.addTask({ title, type: 'TASK_WEEK' as TaskType, tagIds: [] })
           if (task) createdIds.push(task.id)
+        }
+        if (!createdIds.length) {
+          pushReport(applied, 'warn', 'Новые задачи не добавлены. Проверьте повторы и лимит задач на неделю.')
+          break
         }
         const nextTaskIds = [...new Set([...(currentMilestone.taskIds || []), ...createdIds])]
         branches.updateMilestone(currentMilestone.id, { taskIds: nextTaskIds })
@@ -802,16 +876,10 @@ async function applyActions(actions: TimiAction[] | undefined): Promise<TimiActi
         }
         const query = str(payload.branch)
         const branch = query
-          ? branches.branches.find(
-              (item) =>
-                item.id === query || item.displayName.toLowerCase() === query.toLowerCase(),
-            ) ||
-            branches.branches.find((item) =>
-              item.displayName.toLowerCase().includes(query.toLowerCase()),
-            )
-          : branches.branches[0]
+          ? resolveTimiItem(branches.branches, query, item => item.displayName)
+          : branches.branches.length === 1 ? branches.branches[0] : undefined
         if (!branch) {
-          applied.push({ kind: 'warn', text: 'На активной доске нет ветки для оформления' })
+          applied.push({ kind: 'warn', text: 'Уточните, какую ветку оформить' })
           break
         }
         const index = Math.max(0, branches.branches.indexOf(branch))
@@ -994,8 +1062,12 @@ async function applyActions(actions: TimiAction[] | undefined): Promise<TimiActi
         if (!title) break
         const branchName = str(payload.branch)
         const branch = branchName
-          ? branches.branches.find((item) => item.displayName === branchName)
-          : undefined
+          ? resolveTimiItem(branches.branches, branchName, item => item.displayName)
+          : branches.branches.length === 1 ? branches.branches[0] : undefined
+        if (!branch && (branchName || branches.branches.length > 1)) {
+          pushReport(applied, 'warn', 'Уточните ветку для нового этапа.')
+          break
+        }
         branches.addMilestone(branch?.id ?? null, title)
         applied.push({ kind: 'add', text: `Добавил этап «${title}»` })
         break
@@ -1005,7 +1077,7 @@ async function applyActions(actions: TimiAction[] | undefined): Promise<TimiActi
         const at = str(payload.at)
         if (!text || !at) break
         const due = new Date(at)
-        if (Number.isNaN(due.getTime())) {
+        if (Number.isNaN(due.getTime()) || formatLocalStamp(due.getTime()) !== at) {
           applied.push({ kind: 'warn', text: 'Не понял время напоминания — назовите дату и час' })
           break
         }
@@ -1040,7 +1112,8 @@ async function applyActions(actions: TimiAction[] | undefined): Promise<TimiActi
           hour: '2-digit',
           minute: '2-digit',
         }).format(due)
-        applied.push({ kind: 'add', text: `Напомню ${when}: «${text}»` })
+        const localOnly = !reminder.remote && useNotificationsStore().isCloudMode()
+        applied.push({ kind: 'add', text: `Напомню ${when}: «${text}»${localOnly ? ' (только на этом устройстве)' : ''}` })
         break
       }
       case 'createReward': {
@@ -1053,6 +1126,12 @@ async function applyActions(actions: TimiAction[] | undefined): Promise<TimiActi
       }
       default:
         break
+    }
+    if (action.kind === 'createBoard' || action.kind === 'createBoardPlan' || action.kind === 'deleteBoard') {
+      expectedBoard = branches.activeBoardId
+    }
+    if (applied.length === before) {
+      pushReport(applied, 'warn', 'Изменение не применено. Проверьте выбранную карточку и параметры.')
     }
   }
 
@@ -1110,7 +1189,10 @@ function undoAppliedAction(id: string) {
       break
     }
     case 'deleteTasks':
-      for (const taskId of record.ids) tasks.deleteTask(taskId)
+      for (const taskId of record.ids) {
+        tasks.deleteTask(taskId)
+        void useCalendarReminders().cancelTaskReminders(taskId).catch(() => {})
+      }
       break
     case 'reopenTask':
       if (!tasks.reopenTask(record.id)) {
@@ -1118,6 +1200,9 @@ function undoAppliedAction(id: string) {
         return
       }
       useUserStore().reduceLeaguePoints(record.gain)
+      for (const task of tasks.tasks) {
+        if (task.id === record.id && task.targetTime) void refreshTaskReminder(task)
+      }
       break
     case 'undoHabit': {
       const userStore = useUserStore()
@@ -1142,6 +1227,9 @@ function undoAppliedAction(id: string) {
     }
     case 'updateTask':
       tasks.updateTask(record.id, record.previous as never)
+      for (const task of tasks.tasks) {
+        if (task.id === record.id) void refreshTaskReminder(task)
+      }
       break
     case 'updateBoard':
       branches.updateBoard(record.id, { name: record.name })
@@ -1188,7 +1276,16 @@ function errorText(error: unknown): string {
 export function useTimi() {
   bindOwner(currentOwner())
 
-  async function send(text: string, options: { appendUser?: boolean } = {}) {
+  function askAboutCard(card: TimiCard, opener: HTMLButtonElement) {
+    const ui = useUIStore()
+    pendingCard.value = card
+    cardOpener.value = opener
+    pendingChoices.value = null
+    if (window.innerWidth < 768) ui.setActiveNav('board')
+    else ui.openAiAgent()
+  }
+
+  async function send(text: string, options: { appendUser?: boolean; card?: TimiCard } = {}) {
     const trimmed = text.trim()
     if (!trimmed) {
       status.value = 'error'
@@ -1200,66 +1297,69 @@ export function useTimi() {
 
     if (status.value === 'typing') {
       const id = pushMessage('user', trimmed, { queued: true })
-      queued.value = [...queued.value, { id, text: trimmed }]
+      queued.value = [...queued.value, { id, text: trimmed, card: options.card }]
       return
     }
 
     pendingChoices.value = null
 
-    const snapshot = buildTimiSnapshot()
-    if (useNotificationsStore().isCloudMode()) {
-      try {
-        const remote = await $fetch<{ reminders: Array<{ id: string; text: string; at: string }> }>(
-          '/api/reminders',
-          getBackendFetchOptions(),
-        )
-        snapshot.reminders = remote.reminders.map((reminder) => ({
-          id: reminder.id,
-          text: reminder.text,
-          at: formatLocalStamp(new Date(reminder.at).getTime()),
-          ...(new Date(reminder.at).getTime() <= Date.now() ? { overdue: true } : {}),
-        }))
-      } catch {
-        snapshot.reminders = []
-      }
-      try {
-        const friends = await $fetch<{ friends: Array<{ user: { name: string } }> }>(
-          '/api/friends',
-          getBackendFetchOptions(),
-        )
-        snapshot.friends = friends.friends
-          .map((item) => item.user?.name?.trim())
-          .filter((name): name is string => Boolean(name))
-          .slice(0, 20)
-      } catch {
-        snapshot.friends = []
-      }
+    const branches = useBranchesStore()
+    const card = options.card
+    const snapshot = {
+      ...buildTimiSnapshot(),
+      ...(card ? { selectedCard: card } : {}),
     }
-
     const chatId = activeChatId.value
     const sourceChat = chats.value.find((chat) => chat.id === chatId)
-    const history = messages.value.slice(-20).map((message) => ({
+    const history = messages.value.filter(message => !message.queued).slice(-20).map((message) => ({
       role: message.role === 'agent' ? ('assistant' as const) : ('user' as const),
       text: message.text,
     }))
 
     if (options.appendUser !== false) pushMessage('user', trimmed)
+    phase.value = 'context'
     status.value = 'typing'
     buildingPlan.value = PLAN_REQUEST_RE.test(trimmed)
 
     const controller = new AbortController()
+    abortController = controller
+    if (useNotificationsStore().isCloudMode()) {
+      // These optional lookups must not serially delay a response or outlive a cancellation.
+      const options = { ...getBackendFetchOptions(), signal: controller.signal, timeout: 5000, retry: 0 }
+      await Promise.all([
+        $fetch<{ reminders: Array<{ id: string; text: string; at: string }> }>(
+          '/api/reminders', options,
+        ).then(remote => {
+          snapshot.reminders = remote.reminders.slice(0, 20).map(reminder => ({
+            id: reminder.id,
+            text: reminder.text.slice(0, 160),
+            at: formatLocalStamp(new Date(reminder.at).getTime()),
+            ...(new Date(reminder.at).getTime() <= Date.now() ? { overdue: true } : {}),
+          }))
+        }).catch(() => { snapshot.reminders = [] }),
+        $fetch<{ friends: Array<{ user: { name: string } }> }>(
+          '/api/friends', options,
+        ).then(friends => {
+          snapshot.friends = friends.friends
+            .map(item => item.user?.name?.trim())
+            .filter((name): name is string => Boolean(name))
+            .slice(0, 20)
+        }).catch(() => { snapshot.friends = [] }),
+      ])
+    }
 
     try {
-      abortController = controller
+      if (controller.signal.aborted) return
+      phase.value = 'request'
       const response = await $fetch<{
         chatId: string
         reply: {
-        message: string
-        question: string | null
-        options: TimiOption[]
-        actions: TimiAction[]
-        widget?: TimiWidget | null
-      }
+          message: string
+          question: string | null
+          options: TimiOption[]
+          actions: TimiAction[]
+          widget?: TimiWidget | null
+        }
         persisted: boolean
         searched?: string | null
         memory: string[]
@@ -1284,9 +1384,17 @@ export function useTimi() {
         return
       }
       if (response.persisted && response.chatId) target.serverId = response.chatId
+      if (chatId !== activeChatId.value || currentOwner() !== memoryOwner) return
+      if ((card && branches.activeBoardId !== card.boardId) ||
+          (response.reply.actions?.length && branches.activeBoardId !== (snapshot.activeBoard?.id ?? ''))) {
+        pushMessage('agent', 'Доска изменилась. Уточните, где продолжить работу.')
+        return
+      }
+      if (!response.reply.question && response.reply.actions?.length) phase.value = 'apply'
       const applied = response.reply?.question
         ? []
         : await applyActions(response.reply?.actions)
+      if (controller.signal.aborted || chatId !== activeChatId.value || currentOwner() !== memoryOwner) return
       appliedActions.value = applied
       const messageId = `timi-${nextId++}`
       target.messages = [
@@ -1323,10 +1431,12 @@ export function useTimi() {
         status.value = 'error'
       }
     } finally {
-      abortController = null
-      buildingPlan.value = false
-      if (status.value === 'typing') status.value = 'idle'
-      if (status.value !== 'error') void flushQueued()
+      if (abortController === controller) {
+        abortController = null
+        buildingPlan.value = false
+        if (status.value === 'typing') status.value = 'idle'
+        if (status.value !== 'error') void flushQueued()
+      }
     }
   }
 
@@ -1341,7 +1451,7 @@ export function useTimi() {
         message.id === next.id ? { ...message, queued: false } : message,
       ),
     )
-    await send(next.text, { appendUser: false })
+    await send(next.text, { appendUser: false, card: next.card })
   }
 
   function cancel() {
@@ -1442,7 +1552,14 @@ export function useTimi() {
     await send(text, { appendUser: false })
   }
 
+  function stopChat() {
+    cancel()
+    queued.value = []
+    setActiveMessages(messages.value.filter(message => !message.queued))
+  }
+
   function clear() {
+    stopChat()
     setActiveMessages([])
     pendingChoices.value = null
     appliedActions.value = []
@@ -1457,6 +1574,7 @@ export function useTimi() {
   }
 
   function newChat() {
+    stopChat()
     const chat: TimiChat = { id: `chat-${chatSeq++}`, messages: [] }
     chats.value = [...chats.value, chat]
     activeChatId.value = chat.id
@@ -1470,6 +1588,7 @@ export function useTimi() {
   function switchChat(id: string) {
     if (id === activeChatId.value) return
     if (!chats.value.some((chat) => chat.id === id)) return
+    stopChat()
     activeChatId.value = id
     buildingPlan.value = false
     status.value = 'idle'
@@ -1481,6 +1600,7 @@ export function useTimi() {
   function deleteChat(id: string) {
     const index = chats.value.findIndex((chat) => chat.id === id)
     if (index === -1) return
+    if (activeChatId.value === id) stopChat()
     const removed = chats.value[index]
     if (removed.serverId) {
       void $fetch(`/api/ai/chats/${removed.serverId}`, { method: 'DELETE' }).catch(() => {})
@@ -1501,31 +1621,63 @@ export function useTimi() {
     status.value = 'idle'
   }
 
+  function historyBlocked() {
+    return pendingCard.value !== null || status.value === 'typing'
+  }
+
   async function loadHistory() {
     if (!import.meta.client) return
+    bindOwner(currentOwner())
+    const state = historyState
+    if (state.loading || historyBlocked()) return
+    if (state.loaded) {
+      if (activeChat.value.loadFailed && !messages.value.length) await loadMessagesFor(activeChatId.value)
+      return
+    }
+
+    state.loading = true
+    const initialChat = activeChat.value
+    let canRestore = initialChat.id === 'chat-1' && !initialChat.messages.length && !draft.value
+    const stopWatching = watch(draft, () => { canRestore = false }, { flush: 'sync' })
     try {
       const response = await $fetch<{
         chats: Array<{ id: string; title: string; updatedAt: string }>
         persisted: boolean
       }>('/api/ai/chats')
-      if (!response.persisted || !response.chats?.length) return
+      // The owner may have changed twice while this request was in flight.
+      if (state !== historyState || currentOwner() !== memoryOwner) return
+      if (historyBlocked() || !Array.isArray(response.chats)) return
+      if (!response.persisted) {
+        state.loaded = memoryOwner === 'guest'
+        return
+      }
 
-      const serverChats: TimiChat[] = response.chats.map((chat) => ({
-        id: chat.id,
-        serverId: chat.id,
-        messages: [],
-      }))
+      const known = new Set(chats.value.map(chat => chat.serverId ?? chat.id))
+      const serverChats: TimiChat[] = response.chats
+        .filter(chat => !known.has(chat.id))
+        .map(chat => ({ id: chat.id, serverId: chat.id, title: chat.title, messages: [] }))
+      state.loaded = true
+      if (!serverChats.length) return
+      // Late results can populate the switcher, but must never take over a conversation.
+      if (!canRestore || draft.value || activeChat.value !== initialChat || messages.value.length || chats.value.length > 1) {
+        chats.value = [...chats.value, ...serverChats]
+        return
+      }
       chats.value = serverChats
       activeChatId.value = serverChats[0].id
       await loadMessagesFor(serverChats[0].id)
     } catch {
       // Keep the local chat list when remote history cannot be loaded.
+    } finally {
+      stopWatching()
+      state.loading = false
     }
   }
 
   async function loadMessagesFor(chatId: string) {
     const chat = chats.value.find((item) => item.id === chatId)
     if (!chat?.serverId) return
+    chat.loadFailed = false
     try {
       const response = await $fetch<{
         messages: Array<{
@@ -1534,6 +1686,7 @@ export function useTimi() {
           widget?: TimiWidget | null
         }>
       }>(`/api/ai/chats/${chat.serverId}`)
+      if (chat.messages.length) return
       chat.messages = response.messages.map((row) => ({
         id: `timi-${nextId++}`,
         role: row.role === 'assistant' ? 'agent' : 'user',
@@ -1541,15 +1694,20 @@ export function useTimi() {
         widget: row.widget ?? null,
       }))
     } catch {
-      // The remaining conversation stays usable without the remote message history.
+      chat.loadFailed = true
     }
   }
 
   return {
     chats: computed(() => chats.value),
+    askAboutCard,
+    pendingCard,
+    cardOpener,
     activeChatId,
+    draft,
     messages,
     status: computed(() => status.value),
+    phase: computed(() => status.value === 'typing' ? phase.value : 'idle' as const),
     memory: computed(() => memory.value),
     buildingPlan: computed(() => buildingPlan.value),
     appliedActions: computed(() => appliedActions.value),

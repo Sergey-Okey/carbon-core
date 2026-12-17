@@ -50,7 +50,9 @@
 </template>
 
 <script setup lang="ts">
-import { Check, Clock, Trash2 } from 'lucide-vue-next'
+import Check from 'lucide-vue-next/dist/esm/icons/check.js'
+import Clock from 'lucide-vue-next/dist/esm/icons/clock.js'
+import Trash2 from 'lucide-vue-next/dist/esm/icons/trash-2.js'
 import type { TimiWidget, TimiWidgetActionKind } from '~/composables/useTimi'
 import { timiIcon } from '~/utils/timiIcons'
 

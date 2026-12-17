@@ -1,25 +1,23 @@
 <script setup lang="ts">
-import {
-  Activity,
-  ArrowRight,
-  Archive,
-  CalendarDays,
-  ChevronDown,
-  Circle,
-  Clock,
-  Coffee,
-  Crown,
-  Flame,
-  Info,
-  Menu as MenuIcon,
-  Plus,
-  RotateCcw,
-  Tags,
-  Target,
-  Timer,
-  X,
-  Zap,
-} from 'lucide-vue-next'
+import Activity from 'lucide-vue-next/dist/esm/icons/activity.js'
+import ArrowRight from 'lucide-vue-next/dist/esm/icons/arrow-right.js'
+import Archive from 'lucide-vue-next/dist/esm/icons/archive.js'
+import CalendarDays from 'lucide-vue-next/dist/esm/icons/calendar-days.js'
+import ChevronDown from 'lucide-vue-next/dist/esm/icons/chevron-down.js'
+import Circle from 'lucide-vue-next/dist/esm/icons/circle.js'
+import Clock from 'lucide-vue-next/dist/esm/icons/clock.js'
+import Coffee from 'lucide-vue-next/dist/esm/icons/coffee.js'
+import Crown from 'lucide-vue-next/dist/esm/icons/crown.js'
+import Flame from 'lucide-vue-next/dist/esm/icons/flame.js'
+import Info from 'lucide-vue-next/dist/esm/icons/info.js'
+import MenuIcon from 'lucide-vue-next/dist/esm/icons/menu.js'
+import Plus from 'lucide-vue-next/dist/esm/icons/plus.js'
+import RotateCcw from 'lucide-vue-next/dist/esm/icons/rotate-ccw.js'
+import Tags from 'lucide-vue-next/dist/esm/icons/tags.js'
+import Target from 'lucide-vue-next/dist/esm/icons/target.js'
+import Timer from 'lucide-vue-next/dist/esm/icons/timer.js'
+import X from 'lucide-vue-next/dist/esm/icons/x.js'
+import Zap from 'lucide-vue-next/dist/esm/icons/zap.js'
 import {
   PhCheck,
   PhCopy,
@@ -31,10 +29,13 @@ import {
   PhAndroidLogo,
   PhAppleLogo,
   PhWindowsLogo,
-} from '@phosphor-icons/vue'
+} from '~/icons/phosphor'
 import { DrawSVGPlugin } from 'gsap/DrawSVGPlugin'
 import { MotionPathPlugin } from 'gsap/MotionPathPlugin'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
+
+import { trackFunnel } from '~/utils/onboardingFunnel'
+import { SUBSCRIPTION_PRICE } from '~/stores/access.store'
 import { seedDemoWorkspaceIfNeeded } from '~/utils/demoSeed'
 import CollabMotionBoard from '~/components/base/CollabMotionBoard.vue'
 
@@ -75,7 +76,6 @@ useHead({
 const onboardingStore = useOnboardingStore()
 const settingsStore = useSettingsStore()
 const accessStore = useAccessStore()
-const authStore = useAuthStore()
 const { $lenis } = useNuxtApp()
 
 const prefersReduced =
@@ -97,8 +97,7 @@ const year = new Date().getFullYear()
 let matchMediaController: ReturnType<
   ReturnType<typeof useGSAP>['matchMedia']
 > | null = null
-let glowHandle: HeroGlowHandle | null = null
-const dayGlowHandles: HeroGlowHandle[] = []
+let glowHandle: Awaited<ReturnType<typeof mountHeroGlow>> | null = null
 
 let registerTailReveals: (() => void) | null = null
 
@@ -428,6 +427,12 @@ function isSlotCardInArchive(horizon: { live: boolean }, index: number): boolean
   return horizon.live && index === 2 && ruleArchivedCount.value > 0
 }
 
+const showcaseExpanded = ref(false)
+function toggleShowcase() {
+  showcaseExpanded.value = !showcaseExpanded.value
+  nextTick(() => ScrollTrigger.refresh())
+}
+
 const showcaseActivity = [
   2, 5, 7, 6, 8, 3, 1,
   4, 6, 9, 7, 8, 2, 0,
@@ -677,80 +682,10 @@ function lockPageScroll(locked: boolean): void {
 function openDonate(event?: MouseEvent): void {
   const trigger = event?.currentTarget
   donateOpener = trigger instanceof HTMLElement ? trigger : null
-  if (donateOpener) donateAskedManually = true
   closeMenu()
   usdtOpen.value = false
   donateOpen.value = true
   lockPageScroll(true)
-}
-
-const DONATE_NUDGE_FIRST_MS = 3 * 60 * 1000
-const DONATE_NUDGE_REPEAT_MS = 5 * 60 * 1000
-const DONATE_NUDGE_MAX = 3
-const DONATE_NUDGE_TICK_MS = 1000
-const DONATE_ACTIVE_GAP_MS = 60 * 1000
-const DONATE_NUDGE_COOLDOWN_MS = 90 * 1000
-const DONATE_ACTIVITY_EVENTS = ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart'] as const
-
-let donateAskedManually = false
-let donateActivityAt = 0
-let donateActiveMs = 0
-let donateNextAt = DONATE_NUDGE_FIRST_MS
-let donateNudgesShown = 0
-let donateCooldownUntil = 0
-let donateNudgeTimer = 0
-let donateScrollShown = false
-let donateScrollFrame = 0
-
-function markDonateActivity(): void {
-  donateActivityAt = Date.now()
-}
-
-function requestDonateNudge(): boolean {
-  if (donateAskedManually || donateOpen.value) return false
-  if (donateNudgesShown >= DONATE_NUDGE_MAX) return false
-  if (Date.now() < donateCooldownUntil) return false
-
-  donateNudgesShown += 1
-  donateNextAt = donateActiveMs + DONATE_NUDGE_REPEAT_MS
-  openDonate()
-  return true
-}
-
-function tickDonateNudge(): void {
-  const now = Date.now()
-
-  if (
-    donateAskedManually ||
-    document.visibilityState !== 'visible' ||
-    donateOpen.value ||
-    now - donateActivityAt > DONATE_ACTIVE_GAP_MS
-  ) {
-    return
-  }
-
-  donateActiveMs += DONATE_NUDGE_TICK_MS
-
-  if (donateNudgesShown >= DONATE_NUDGE_MAX) return
-  if (donateActiveMs < donateNextAt) return
-
-  requestDonateNudge()
-}
-
-function onDonateAutoScroll(): void {
-  if (donateScrollShown || donateAskedManually || donateOpen.value) return
-  if (donateScrollFrame) return
-
-  donateScrollFrame = window.requestAnimationFrame(() => {
-    donateScrollFrame = 0
-    if (donateScrollShown || donateAskedManually || donateOpen.value) return
-
-    const doc = document.documentElement
-    const scrollable = doc.scrollHeight - window.innerHeight
-    if (scrollable <= 0 || window.scrollY < scrollable * 0.7) return
-
-    if (requestDonateNudge()) donateScrollShown = true
-  })
 }
 
 function closeDonate(): void {
@@ -758,8 +693,6 @@ function closeDonate(): void {
   usdtOpen.value = false
   donateOpen.value = false
   lockPageScroll(false)
-  donateCooldownUntil = Date.now() + DONATE_NUDGE_COOLDOWN_MS
-  markDonateActivity()
   if (donateOpener?.isConnected) donateOpener.focus()
 }
 
@@ -795,16 +728,10 @@ function trapDonateFocus(event: KeyboardEvent): void {
   }
 }
 
-const seenOnboardingBefore = ref(false)
-
-const authCtaLabel = computed(() =>
-  seenOnboardingBefore.value || authStore.isAuthenticated ? 'Войти' : 'Регистрация'
-)
-
-async function goToAuthOrRegister(): Promise<void> {
+async function openAuth(mode: 'login' | 'register'): Promise<void> {
+  closeMenu()
   onboardingStore.markAsSeen()
   await nextTick()
-  const mode = authCtaLabel.value === 'Войти' ? 'login' : 'register'
   await navigateTo({ path: '/auth', query: { mode, form: 'open' } })
 }
 
@@ -826,39 +753,18 @@ onMounted(() => {
   window.addEventListener('keydown', onKeydown)
   canCopyAddress.value = Boolean(navigator.clipboard?.writeText)
 
-  DONATE_ACTIVITY_EVENTS.forEach((event) =>
-    window.addEventListener(event, markDonateActivity, { passive: true })
-  )
-  donateActivityAt = Date.now()
-  donateNudgeTimer = window.setInterval(tickDonateNudge, DONATE_NUDGE_TICK_MS)
-  window.addEventListener('scroll', onDonateAutoScroll, { passive: true })
-
-  if (onboardingStore.hasSeenOnboarding) seenOnboardingBefore.value = true
-
-  if (!onboardingStore.hasSeenOnboarding) {
-    try {
-      const saved = JSON.parse(localStorage.getItem('carbon-onboarding') ?? 'null') as
-        | { hasSeenOnboarding?: boolean }
-        | null
-      if (saved?.hasSeenOnboarding) {
-        onboardingStore.markAsSeen()
-        seenOnboardingBefore.value = true
-      }
-    } catch {
-      // Битое значение в хранилище не повод падать: остаёмся на «Регистрация».
-    }
-  }
+  trackFunnel('landing_view')
 
   const root = rootRef.value
   if (!root) return
 
   const glowCanvas = root.querySelector<HTMLCanvasElement>('.hero__canvas')
   if (glowCanvas) {
-    void mountHeroGlow(glowCanvas, { reduceMotion: prefersReduced }).then((handle) => {
-      glowHandle = handle
+    void mountHeroGlow(glowCanvas, { reduceMotion: prefersReduced }).then(handle => {
+      if (glowCanvas.isConnected) glowHandle = handle
+      else handle?.dispose()
     })
   }
-
   layoutFlowWire()
 
   if (prefersReduced) {
@@ -1054,7 +960,7 @@ onMounted(() => {
         scrollTrigger: {
           trigger: flow,
           start: 'top top',
-          end: '+=90%',
+          end: '+=42%',
           pin: true,
           scrub: 0.7,
           anticipatePin: 1,
@@ -1196,7 +1102,7 @@ onMounted(() => {
         scrollTrigger: {
           trigger: rule,
           start: 'top top',
-          end: '+=120%',
+          end: '+=50%',
           pin: true,
           scrub: 0.7,
           anticipatePin: 1,
@@ -1306,12 +1212,12 @@ onMounted(() => {
     intro
       .from('.hero__line-inner', {
         yPercent: 115,
-        duration: 0.72,
+        duration: 0.56,
         stagger: 0.07,
       })
       .from(
         '[data-hero]',
-        { opacity: 0, y: 18, duration: 0.5, stagger: 0.05 },
+        { opacity: 0, y: 12, duration: 0.34, stagger: 0.05 },
         '-=0.4'
       )
       .from(
@@ -1493,7 +1399,7 @@ onMounted(() => {
       scrollTrigger: {
         trigger: showcase,
         start: 'top top',
-        end: '+=180%',
+        end: '+=60%',
         pin: true,
         scrub: 0.5,
         anticipatePin: 1,
@@ -1580,13 +1486,9 @@ onBeforeUnmount(() => {
   window.clearTimeout(copiedTimer)
   document.removeEventListener('pointerdown', onUsdtOutside, true)
   window.removeEventListener('keydown', onKeydown)
-  DONATE_ACTIVITY_EVENTS.forEach((event) => window.removeEventListener(event, markDonateActivity))
-  window.removeEventListener('scroll', onDonateAutoScroll)
-  if (donateScrollFrame) window.cancelAnimationFrame(donateScrollFrame)
-  if (donateNudgeTimer) window.clearInterval(donateNudgeTimer)
-  window.removeEventListener('resize', layoutFlowWire)
   glowHandle?.dispose()
   glowHandle = null
+  window.removeEventListener('resize', layoutFlowWire)
   ScrollTrigger.removeEventListener('refreshInit', holdScrollAnchor)
   ScrollTrigger.removeEventListener('refresh', restoreScrollAfterRefresh)
   window.removeEventListener('resize', holdScrollAnchor, { capture: true })
@@ -1612,15 +1514,8 @@ onBeforeUnmount(() => {
           </a>
 
           <div class="nav__actions">
-            <AppButton
-              class="nav__donate"
-              :class="{ 'is-active': donateOpen }"
-              variant="secondary"
-              icon-only
-              aria-label="Поддержать проект"
-              @click="openDonate"
-            >
-              <PhHeart :size="18" weight="fill" class="nav__donate-heart" aria-hidden="true" />
+            <AppButton class="nav__login" variant="ghost" type="button" @click="openAuth('login')">
+              Войти
             </AppButton>
             <ThemeToggleButton class="nav__theme" />
             <button
@@ -1661,15 +1556,12 @@ onBeforeUnmount(() => {
                   class="nav__panel-auth"
                   variant="secondary"
                   type="button"
-                  @click="goToAuthOrRegister"
+                  @click="openAuth('register')"
                 >
-                  {{ authCtaLabel }}
+                  Создать аккаунт
                 </AppButton>
                 <AppButton variant="primary" type="button" @click="startDemo">
                   Попробовать демо
-                </AppButton>
-                <AppButton variant="ghost" type="button" @click="openDonate">
-                  Поддержать проект
                 </AppButton>
 
               </div>
@@ -1695,8 +1587,8 @@ onBeforeUnmount(() => {
             </h1>
 
             <p class="hero__lead" data-hero>
-              Опишите цель одной фразой — агент разложит её на этапы и задачи.
-              Планируйте в браузере на компьютере, отмечайте с телефона.
+              Опишите цель. Тими предложит этапы и задачи.
+              Планируйте на компьютере и отмечайте выполненное с телефона.
             </p>
 
             <div class="hero__actions" data-hero>
@@ -1713,7 +1605,7 @@ onBeforeUnmount(() => {
                 variant="secondary"
                 class="hero__cta hero__cta--quiet"
                 type="button"
-                @click="goToAuthOrRegister"
+                @click="openAuth('register')"
               >
                 Создать аккаунт
               </AppButton>
@@ -1876,7 +1768,7 @@ onBeforeUnmount(() => {
             </div>
 
             <p class="flow__note" data-flow-note aria-hidden="true">
-              Поставьте цель, разбейте на этапы, привяжите задачи — или попросите агента.
+              Добавьте этапы и задачи сами или попросите Тими предложить план.
             </p>
           </div>
         </section>
@@ -2039,10 +1931,10 @@ onBeforeUnmount(() => {
         <section id="showcase" class="showcase" aria-labelledby="showcase-title">
           <div class="shell showcase__inner">
             <div class="showcase__intro">
-              <h2 id="showcase-title" class="showcase__title section-title">Следите за своим прогрессом в умной аналитике</h2>
+              <h2 id="showcase-title" class="showcase__title section-title">Прогресс по дням</h2>
             </div>
 
-            <div class="showcase__table">
+            <div id="showcase-widgets" class="showcase__table" :class="{ 'is-expanded': showcaseExpanded }">
               <article class="showcase-card showcase-card--session" data-showcase-card="session">
                 <header class="scard__head">
                   <div class="scard__label">
@@ -2307,6 +2199,17 @@ onBeforeUnmount(() => {
               </ul>
             </div>
 
+            <AppButton
+              type="button"
+              variant="secondary"
+              class="showcase__more"
+              aria-controls="showcase-widgets"
+              :aria-expanded="showcaseExpanded"
+              :aria-label="showcaseExpanded ? 'Свернуть список виджетов' : 'Показать ещё 4'"
+              @click="toggleShowcase"
+            >
+              {{ showcaseExpanded ? 'Свернуть' : 'Ещё 4' }}
+            </AppButton>
             <ul class="schips" data-showcase-legend aria-label="Что на панели">
               <li
                 v-for="call in showcaseCalls"
@@ -2401,14 +2304,20 @@ onBeforeUnmount(() => {
 
         <section
           id="product"
-          class="product-intro product-intro--seo"
+          class="product-intro"
           aria-labelledby="product-intro-title"
         >
           <div class="shell product-intro__inner">
             <h2 id="product-intro-title" class="product-intro__title section-title">
-              Цель становится понятнее, когда виден следующий шаг
+              С чего начнём сегодня?
             </h2>
-            <div class="product-intro__copy">
+            <AppButton variant="primary" type="button" @click="openAuth('register')">
+              Создать аккаунт
+              <ArrowRight :size="18" aria-hidden="true" />
+            </AppButton>
+            <p class="product-intro__terms">Демо без регистрации. <NuxtLink to="/terms">Доступ с сохранением — {{ SUBSCRIPTION_PRICE }}&nbsp;₽ в месяц</NuxtLink>.</p>
+            <details class="product-intro__copy">
+              <summary>Как устроен COF Board</summary>
               <p>
                 COF Board помогает держать в одном месте большие цели и повседневные дела.
                 Создайте цель, разложите её на ветки и этапы, добавьте задачи с датами.
@@ -2440,7 +2349,7 @@ onBeforeUnmount(() => {
                 задачами и отмечать выполненное. Попробуйте демо без регистрации, чтобы
                 проверить, подходит ли такой способ планирования вашему ритму.
               </p>
-            </div>
+            </details>
           </div>
         </section>
       </main>
@@ -2640,44 +2549,30 @@ onBeforeUnmount(() => {
 
 .product-intro__inner {
   display: grid;
-  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
-  gap: var(--space-10);
-  align-items: start;
-}
-
-.product-intro__title {
-  text-align: start;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: var(--space-5);
 }
 
 .product-intro__copy {
-  display: grid;
-  gap: var(--space-4);
-  max-inline-size: 70ch;
+  inline-size: min(100%, 68ch);
+  color: var(--color-text-secondary);
+  font-size: var(--text-md);
+  line-height: var(--leading-relaxed);
 
-  p {
-    margin: 0;
-    color: var(--color-text-secondary);
-    line-height: 1.55;
+  summary {
+    inline-size: fit-content;
+    margin-inline: auto;
+    cursor: pointer;
+    padding-block: var(--space-3);
+
+    &:focus-visible {
+      outline: 2px solid var(--color-accent);
+      outline-offset: var(--space-1);
+    }
   }
-}
 
-@media (max-width: 767px) {
-  .product-intro__inner {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-5);
-  }
-}
-
-.product-intro--seo {
-  position: absolute;
-  inline-size: 1px;
-  block-size: 1px;
-  margin: -1px;
-  padding: 0;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-  border: 0;
+  p { margin: var(--space-3) 0 0; }
 }
 
 .skip-link {
@@ -2773,32 +2668,8 @@ html:not(.light-theme) .nav {
   color: var(--color-text-secondary);
 }
 
-.nav__actions .nav__donate {
-  inline-size: var(--touch-target);
-  block-size: var(--touch-target);
-  min-block-size: var(--touch-target);
-  border-color: var(--ui-border-color);
-  background: transparent;
-  color: var(--color-text-secondary);
-  transition:
-    border-color var(--transition-standard),
-    background var(--transition-standard);
-
-  @media (hover: hover) and (pointer: fine) {
-    &:hover:not([data-disabled]) {
-      border-color: color-mix(in srgb, var(--color-text-primary) 22%, transparent);
-      background: color-mix(in srgb, var(--color-text-primary) 8%, transparent);
-    }
-  }
-
-  &.is-active {
-    border-color: color-mix(in srgb, var(--color-text-primary) 28%, transparent);
-    background: color-mix(in srgb, var(--color-text-primary) 12%, transparent);
-  }
-}
-
-.nav__donate-heart {
-  color: var(--color-error);
+.nav__actions .nav__login {
+  padding-inline: var(--space-3);
 }
 
 .nav__burger {
@@ -3038,6 +2909,14 @@ html:not(.light-theme) .hero__lead {
 
 .landing__main > .hero:last-child .hero__stage {
   margin-block-end: 0;
+}
+
+.product-intro__terms {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+  text-align: center;
+  a { @include inline-link; }
 }
 
 .footer {
@@ -4637,7 +4516,24 @@ html:not(.light-theme) .hero__lead {
   }
 }
 
+@media (min-width: 768px) {
+  .showcase .showcase__more {
+    display: none;
+  }
+}
+
 @media (max-width: 767px) {
+  .showcase__table:not(.is-expanded) > .showcase-card:nth-of-type(n + 4) {
+    display: none;
+  }
+
+  .showcase__more {
+    min-block-size: var(--space-11);
+    margin-block-start: var(--space-3);
+    justify-self: center;
+    font-size: var(--text-sm);
+  }
+
   .showcase__table {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-4);
@@ -4812,10 +4708,6 @@ html:not(.light-theme) .hero__lead {
     display: inline-flex;
   }
 
-  .hero__cta {
-    block-size: var(--control-height-lg);
-  }
-
   .nav__panel-actions > .app-button {
     min-block-size: var(--control-height-lg);
   }
@@ -4828,7 +4720,6 @@ html:not(.light-theme) .hero__lead {
     max-inline-size: 360px;
     margin-block-start: clamp(var(--space-10), 9vh, var(--space-14));
   }
-
   .footer__inner {
     flex-direction: column;
     align-items: stretch;

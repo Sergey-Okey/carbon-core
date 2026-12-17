@@ -159,7 +159,9 @@
 </template>
 
 <script setup lang="ts">
-import { Bookmark, Pipette, X } from 'lucide-vue-next'
+import Bookmark from 'lucide-vue-next/dist/esm/icons/bookmark.js'
+import Pipette from 'lucide-vue-next/dist/esm/icons/pipette.js'
+import X from 'lucide-vue-next/dist/esm/icons/x.js'
 import { contrastInk } from '~/utils/contrastColor'
 import {
   readSavedColors,
@@ -653,7 +655,7 @@ function apply() {
   border-radius: var(--radius-md);
   background: var(--color-surface-1);
   box-shadow: var(--shadow-xs);
-  font-size: var(--text-lg);
+  font-size: var(--control-font-lg);
 
   @media (hover: hover) and (pointer: fine) {
     &:hover:not(:disabled) {
@@ -1035,18 +1037,6 @@ function apply() {
   }
 }
 
-.modal-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: var(--space-2);
-  width: 100%;
-
-  :deep(.app-button) {
-    min-width: 112px;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .quick-dot {
     transition: box-shadow var(--transition-standard);
@@ -1108,9 +1098,5 @@ function apply() {
     justify-self: center;
   }
 
-  .modal-actions {
-    display: grid;
-    grid-template-columns: 1fr;
-  }
 }
 </style>

@@ -61,7 +61,7 @@ test('registration requires explicit legal consent', async () => {
   )
   assert.doesNotMatch(authPanel, /class="auth-mode"/)
   assert.doesNotMatch(authPanel, /class="auth-topbar"/)
-  assert.match(authPanel, /Демо/)
+  assert.match(await read('pages/index.vue'), /Попробовать демо/)
   assert.doesNotMatch(authPanel, /Уже оплатил/)
   assert.match(authPanel, /overflow-wrap: break-word/)
   assert.match(authPanel, /word-break: normal/)
@@ -179,7 +179,7 @@ test('strict typecheck inherits Nuxt module resolution', async () => {
 test('theme settings keep light, dark and system without a time schedule', async () => {
   const settings = await read('components/settings/SettingsPanel.vue')
 
-  assert.match(settings, /Следовать системе/)
+  assert.match(settings, /Следовать системной теме/)
   assert.doesNotMatch(settings, /Тема по времени/)
   assert.doesNotMatch(settings, /<AppTimePicker/)
   assert.doesNotMatch(settings, /type="time"/)

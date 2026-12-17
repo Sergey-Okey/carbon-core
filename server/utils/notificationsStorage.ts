@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { getDatabase } from './database'
-import { decidePush, recordPushSent, REMINDER_KINDS, type PolicyAction } from './notificationPolicy'
+import { decidePush, recordPushSent, TRANSIENT_REMINDER_KINDS, type PolicyAction } from './notificationPolicy'
 
 export type NotificationPriority = 'low' | 'normal' | 'high' | 'critical'
 
@@ -232,7 +232,7 @@ export async function sendBudgetedPush(
 }
 
 export async function notifyWithPush(
-  input: NotificationEmitInput & { timeZone?: string | null },
+  input: NotificationEmitInput & { timeZone?: string | null; pushBody?: string },
 ): Promise<{ id: string; created: boolean; action: PolicyAction }> {
   const emitted = await emitNotification(input)
   if (!emitted.created) return { id: emitted.id, created: false, action: 'silent' }
@@ -243,7 +243,7 @@ export async function notifyWithPush(
     timeZone: input.timeZone,
     notificationId: emitted.id,
     title: input.title,
-    body: input.body,
+    body: input.pushBody ?? input.body,
     actionKind: input.actionKind,
     actionId: input.actionId,
   })
@@ -268,9 +268,9 @@ export async function listNotifications(
     SELECT id, kind, title, body, action_kind, action_id, priority, read_at, created_at
     FROM cof_notifications
     WHERE user_id = ${owner}
-      AND NOT (kind = ANY(${[...REMINDER_KINDS]}::text[]))
+      AND NOT (kind = ANY(${[...TRANSIENT_REMINDER_KINDS]}::text[]))
       AND (${before}::timestamptz IS NULL OR created_at < ${before}::timestamptz)
-      AND (read_at IS NOT NULL OR NOT ${Boolean(options.unreadOnly)})
+      AND (read_at IS NULL OR NOT ${Boolean(options.unreadOnly)})
     ORDER BY created_at DESC
     LIMIT ${limit}
   `) as Array<Record<string, unknown>>
@@ -338,7 +338,7 @@ export async function countUnread(userId: string): Promise<number> {
     SELECT COUNT(*)::int AS total
     FROM cof_notifications
     WHERE user_id = ${owner} AND read_at IS NULL
-      AND NOT (kind = ANY(${[...REMINDER_KINDS]}::text[]))
+      AND NOT (kind = ANY(${[...TRANSIENT_REMINDER_KINDS]}::text[]))
   `) as Array<{ total: number }>
   return Number(rows[0]?.total ?? 0)
 }

@@ -40,7 +40,9 @@ test('иконки соцсетей берутся из набора проек�
   const links = await read('components/base/SocialLinks.vue')
   const pkg = await read('package.json')
 
-  assert.match(links, /from '@phosphor-icons\/vue'/)
+  assert.match(links, /from '~\/icons\/phosphor'/)
+  const phosphor = await read('icons/phosphor.ts')
+  assert.match(phosphor, /@phosphor-icons\/vue\/dist\/icons\//)
   assert.doesNotMatch(links, /react-icons|font-awesome|simple-icons|bootstrap-icons/)
   assert.doesNotMatch(pkg, /"simple-icons"|"@icons-pack"/)
 })

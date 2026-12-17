@@ -380,8 +380,15 @@
   font-weight: var(--weight-medium);
   line-height: inherit;
   text-decoration: none;
+  border-radius: var(--radius-xs);
 
-  &:hover,
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      color: var(--color-accent);
+      background-color: var(--color-surface-2);
+    }
+  }
+
   &:focus-visible {
     color: var(--color-accent);
   }

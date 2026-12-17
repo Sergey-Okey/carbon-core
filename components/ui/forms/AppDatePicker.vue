@@ -6,20 +6,24 @@
       type="button"
       class="date-trigger"
       :aria-label="triggerLabel"
+      :class="{ 'has-value': modelValue }"
       :aria-expanded="isOpen"
       :aria-invalid="invalid || undefined"
       :data-invalid="invalid ? '' : undefined"
+      aria-haspopup="dialog"
       @click="toggleOpen"
       @keydown.esc="handleRootEsc"
     >
+      <Calendar v-if="compact" :size="18" aria-hidden="true" />
       <span>{{ displayValue }}</span>
-      <Calendar :size="16" />
+      <Calendar v-if="!compact" :size="16" aria-hidden="true" />
     </button>
 
     <Teleport to="body" :disabled="inline">
       <div
         v-if="isOpen || inline"
         ref="popoverEl"
+        @keydown.tab="cyclePickerFocus($event)"
         class="date-popover"
         :class="{ 'date-popover--inline': inline }"
         :role="inline ? 'group' : 'dialog'"
@@ -48,6 +52,8 @@
           class="day-btn"
           :class="{ muted: !day.currentMonth, today: day.isToday, active: day.value === modelValue }"
           :disabled="day.disabled"
+          :aria-label="day.value"
+          :aria-pressed="day.value === modelValue"
           @click="selectDate(day.value)"
         >
           {{ day.label }}
@@ -64,7 +70,10 @@
 </template>
 
 <script setup lang="ts">
-import { Calendar, ChevronLeft, ChevronRight } from 'lucide-vue-next'
+import { cyclePickerFocus } from './pickerFocus'
+import Calendar from 'lucide-vue-next/dist/esm/icons/calendar.js'
+import ChevronLeft from 'lucide-vue-next/dist/esm/icons/chevron-left.js'
+import ChevronRight from 'lucide-vue-next/dist/esm/icons/chevron-right.js'
 
 const props = withDefaults(
   defineProps<{
@@ -79,6 +88,7 @@ const props = withDefaults(
     
     autoOpen?: boolean
     inline?: boolean
+    compact?: boolean
     invalid?: boolean
     size?: 'sm' | 'md' | 'lg'
   }>(),
@@ -90,6 +100,7 @@ const props = withDefaults(
     maxDate: undefined,
     autoOpen: false,
     inline: false,
+    compact: false,
     invalid: false,
     size: 'lg',
   }
@@ -116,7 +127,7 @@ const displayValue = computed(() => {
   if (!props.modelValue) return props.placeholder
   return new Date(`${props.modelValue}T00:00:00`).toLocaleDateString('ru-RU', {
     day: '2-digit',
-    month: 'short',
+    month: '2-digit',
     year: 'numeric',
   })
 })
@@ -125,6 +136,7 @@ const monthLabel = computed(() =>
 )
 const triggerLabel = computed(() => {
   const name = props.label?.trim()
+  if (!props.modelValue && props.compact) return name
   return name ? `${name}: ${displayValue.value}` : undefined
 })
 const calendarDays = computed(() => {
@@ -163,13 +175,18 @@ function toggleOpen() {
   if (isOpen.value) {
     nextTick(() => {
       updatePopoverPosition()
+      const panel = popoverEl.value
+      const current = panel?.querySelector<HTMLButtonElement>('.day-btn.active, .day-btn.today:not(:disabled)')
+      ;(current ?? panel?.querySelector('button'))?.focus({ preventScroll: true })
       requestAnimationFrame(updatePopoverPosition)
     })
   }
 }
 
 function close() {
+  if (!isOpen.value) return
   isOpen.value = false
+  rootEl.value?.querySelector('button')?.focus({ preventScroll: true })
 }
 
 function handleRootEsc(event: KeyboardEvent) {
@@ -205,12 +222,12 @@ function updatePopoverPosition() {
 
   const rect = rootEl.value.getBoundingClientRect()
   const gap = 8
-  const width = Math.min(rect.width, window.innerWidth - viewportPadding * 2)
-  const expectedHeight = popoverEl.value?.offsetHeight || 312
+  const width = Math.min(Math.max(308, rect.width), window.innerWidth - viewportPadding * 2)
+  const expectedHeight = popoverEl.value?.scrollHeight || 348
   const availableBelow = window.innerHeight - rect.bottom - viewportPadding
   const availableAbove = rect.top - viewportPadding
   const openUp = availableBelow < expectedHeight && availableAbove > availableBelow
-  const maxHeight = Math.max(280, Math.min(expectedHeight, openUp ? availableAbove - gap : availableBelow - gap))
+  const maxHeight = Math.min(window.innerHeight - viewportPadding * 2, expectedHeight + 2)
   let left = rect.left
 
   left = Math.min(left, window.innerWidth - width - viewportPadding)
@@ -228,7 +245,7 @@ function updatePopoverPosition() {
 
 function shiftMonth(delta: number) {
   const next = new Date(viewDate.value)
-  next.setMonth(next.getMonth() + delta)
+  next.setMonth(next.getMonth() + delta, 1)
   const monthStart = new Date(next.getFullYear(), next.getMonth(), 1)
   if (isAfterMax(toDateValue(monthStart))) return
   viewDate.value = next
@@ -238,12 +255,12 @@ function shiftMonth(delta: number) {
 function selectDate(value: string) {
   if (isAfterMax(value)) return
   emit('update:modelValue', value)
-  isOpen.value = false
+  close()
 }
 
 function clearDate() {
   emit('update:modelValue', '')
-  isOpen.value = false
+  close()
 }
 
 function handleClickOutside(event: MouseEvent) {
@@ -359,7 +376,8 @@ onUnmounted(() => {
   z-index: var(--z-dropdown);
   inline-size: min(284px, calc(100dvw - var(--space-6) - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)));
   max-height: min(332px, calc(100dvh - var(--space-6)));
-  overflow: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   border: var(--ui-border);
   background: var(--glass-surface);
   box-shadow: var(--shadow-md);

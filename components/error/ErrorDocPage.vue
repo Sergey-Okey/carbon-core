@@ -81,7 +81,8 @@
 </template>
 
 <script setup lang="ts">
-import { Home, RefreshCw } from 'lucide-vue-next'
+import Home from 'lucide-vue-next/dist/esm/icons/house.js'
+import RefreshCw from 'lucide-vue-next/dist/esm/icons/refresh-cw.js'
 
 const props = withDefaults(
   defineProps<{

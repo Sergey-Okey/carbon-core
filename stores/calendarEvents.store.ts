@@ -5,6 +5,13 @@ import type { CalendarEvent, NewCalendarEvent } from '~/types/calendarEvent.type
 import { accessAwareStorage } from '~/utils/accessStorage'
 import { isReminderDateKey, isReminderTime } from '~/utils/reminderSchedule'
 
+type CalendarReminderLink = {
+  owner: string
+  taskId: string
+  id: string
+  at: number
+}
+
 function isStoredCalendarEvent(value: unknown): value is CalendarEvent {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false
   const record = value as Record<string, unknown>
@@ -25,6 +32,7 @@ function isStoredCalendarEvent(value: unknown): value is CalendarEvent {
 export const useCalendarEventsStore = defineStore(
   'calendarEvents',
   () => {
+    const calendarReminderLinks = ref<CalendarReminderLink[]>([])
     const events = ref<CalendarEvent[]>([])
 
     function sanitizeLoadedEvents() {
@@ -47,7 +55,16 @@ export const useCalendarEventsStore = defineStore(
       }
     }
 
-    function addCalendarEvent(input: NewCalendarEvent): CalendarEvent | null {
+    function addCalendarEvent(input: NewCalendarEvent) {
+      return saveEvent(input)
+    }
+
+    function updateCalendarEvent(id: string, input: NewCalendarEvent) {
+      const current = events.value.find(event => event.id === id)
+      return current ? saveEvent(input, current) : null
+    }
+
+    function saveEvent(input: NewCalendarEvent, current?: CalendarEvent): CalendarEvent | null {
       const title = input.title.trim().slice(0, 160)
       if (
         !title ||
@@ -59,14 +76,15 @@ export const useCalendarEventsStore = defineStore(
 
       const now = Date.now()
       const event: CalendarEvent = {
-        id: uuidv4(),
+        id: current?.id ?? uuidv4(),
         title,
         dateKey: input.dateKey,
         ...(input.time ? { time: input.time } : {}),
-        createdAt: now,
+        createdAt: current?.createdAt ?? now,
         updatedAt: now,
       }
-      events.value.push(event)
+      if (current) events.value.splice(events.value.indexOf(current), 1, event)
+      else events.value.push(event)
       return event
     }
 
@@ -76,7 +94,9 @@ export const useCalendarEventsStore = defineStore(
 
     return {
       events,
+      calendarReminderLinks,
       addCalendarEvent,
+      updateCalendarEvent,
       removeCalendarEvent,
       replaceEvents,
       mergeLegacyEvents,
@@ -90,6 +110,12 @@ export const useCalendarEventsStore = defineStore(
           storage: accessAwareStorage,
           afterHydrate: (ctx) => {
             const store = ctx.store as ReturnType<typeof useCalendarEventsStore>
+            store.calendarReminderLinks = Array.isArray(store.calendarReminderLinks)
+              ? store.calendarReminderLinks.filter(link =>
+                  link && typeof link.owner === 'string' && typeof link.taskId === 'string'
+                  && typeof link.id === 'string' && Number.isFinite(link.at) && link.at > Date.now()
+                )
+              : []
             store.sanitizeLoadedEvents()
           },
         }

@@ -144,7 +144,7 @@ test('card top row wires plus to restart and eraser to clear, send sits at the f
 test('fix round 0010: send button icon is ArrowUp from lucide-vue-next', async () => {
   const panel = await read(hubFiles[1])
 
-  assert.match(panel, /import \{[^}]*\bArrowUp\b[^}]*\} from 'lucide-vue-next'/)
+  assert.match(panel, /import ArrowUp from 'lucide-vue-next\/dist\/esm\/icons\/arrow-up\.js'/)
   const body = panel.match(/<div class="timi-panel__body"[^>]*>([\s\S]*?)\n {4}<\/div>/)
   assert.ok(body, 'нет тела панели .timi-panel__body')
   assert.match(body[1], /timi-panel__send[\s\S]*?<ArrowUp/)
@@ -239,14 +239,14 @@ test('canvas title is a call-to-action to Timi: ten verbatim lines, day of year 
   const phrases = [
     'Спросите Тими, с чего начать сегодня',
     'Расскажите Тими о задаче — он разложит её по шагам',
-    'Попросите Тими собрать привычки в один маршрут',
-    'Спросите Тими, как уложить день в график',
-    'Тими подскажет, какое дело стоит сделать первым',
-    'Доверьте Тими разбор прошедшей недели',
-    'Начните диалог: спросите Тими о самой сложной задаче',
+    'Спросите Тими, когда лучше выделить время на привычки',
+    'Спросите Тими, что можно перенести на завтра',
+    'Спросите Тими, что осталось до следующего этапа',
+    'Подведите итоги недели вместе с Тими',
+    'Спросите Тими, как начать сложную задачу',
     'Попросите Тими упростить большой план',
-    'Спросите Тими, что откладывать нельзя',
-    'Тими соберёт разрозненные дела в список — напишите ему',
+    'Спросите Тими, у каких задач скоро истечёт срок',
+    'Перечислите дела, и Тими составит список задач',
   ]
   assert.match(composable, /export const TIMI_DAY_PHRASES = \[/)
   const block = composable.match(/TIMI_DAY_PHRASES = \[([\s\S]*?)\] as const/)
@@ -421,7 +421,7 @@ test('timi hub keeps a11y contracts on the themed canvas', async () => {
   assert.match(panel, /class="timi-panel__trail"[^>]*aria-hidden="true"/)
 })
 
-test('timi hub paints with tokens only: no hex, card gradient from the user accent', async () => {
+test('timi hub paints with tokens only and keeps focus visible', async () => {
   const strip = (source) => source.replace(/\/\/.*$/gm, '').replace(/<!--[\s\S]*?-->/g, '')
   const hub = strip(await read(hubFiles[0]))
   const panel = strip(await read(hubFiles[1]))
@@ -438,117 +438,31 @@ test('timi hub paints with tokens only: no hex, card gradient from the user acce
     assert.doesNotMatch(code, /word-break:\s*break-all/, `word-break: break-all в ${file}`)
   }
 
-  assert.match(panel, /radial-gradient/)
-  assert.match(
-    panel,
-    /--base-accent: var\(--timi-accent, var\(--color-accent\)\)/,
-  )
+  assert.match(panel, /--base-accent: var\(--timi-accent, var\(--color-accent\)\)/)
   const panelBlock = panel.match(/\.timi-panel \{([\s\S]*?)\n\}/)
-  assert.ok(panelBlock, 'нет корневого блока .timi-panel')
-  assert.doesNotMatch(
-    panelBlock[1],
-    /@include glass/,
-    'карточка снова на стоковом glass — градиентная оболочка потеряна',
-  )
-
-  const before = panel.match(/&::before \{([\s\S]*?)\n {2}\}/)
-  assert.ok(before, 'нет ::before с градиентом в .timi-panel')
-  assert.match(before[1], /position: absolute/)
-  assert.match(before[1], /inset: var\(--card-halo-overscan\)/)
-  assert.match(before[1], /filter: blur\(var\(--card-halo-blur\)\)/)
-  assert.match(panel, /--card-halo-blur: 28px;/)
-  assert.match(before[1], /z-index: -1/)
-  assert.match(before[1], /pointer-events: none/)
-
+  assert.ok(panelBlock)
   assert.match(panelBlock[1], /overflow: hidden/)
   assert.match(panelBlock[1], /background-color: var\(--glass-surface\)/)
-  assert.match(
-    panelBlock[1],
-    /-webkit-backdrop-filter: var\(--glass-filter\);\s*\n\s*backdrop-filter: var\(--glass-filter\);/,
-  )
-
-  assert.match(
-    panelBlock[1],
-    /--card-rim:\s*var\(--base-accent\)/,
-    'кромка карточки больше не чистый акцент',
-  )
-  const rimSoftShare = Number(
-    panel.match(
-      /--card-rim-soft:\s*color-mix\(in srgb,\s*var\(--base-accent\)\s+(\d+)%/,
-    )?.[1] ?? NaN,
-  )
-  assert.ok(
-    rimSoftShare >= 55 && rimSoftShare <= 85,
-    `доля акцента в мягкой кромке вне 55–85%: ${rimSoftShare}`,
-  )
-  assert.match(before[1], /transparent 0%,\s*transparent 28%/)
-
-  assert.match(message, /@include glass/)
+  assert.match(panelBlock[1], /-webkit-backdrop-filter: var\(--glass-filter\);\s*backdrop-filter: var\(--glass-filter\);/)
+  assert.doesNotMatch(panel, /&:focus-within\s*\{\s*border-color:/)
+  assert.match(panel, /\.timi-panel__input:focus-visible \{ box-shadow: none;/)
+  assert.match(message, /var\(--glass-surface\)/)
   assert.doesNotMatch(message, /gradient/)
 })
 
-test('fix round 0012: living gradient — two compositor layers, transform/opacity only', async () => {
+test('only the typing indicator loops and reduced motion keeps a static indicator', async () => {
   const panel = await read(hubFiles[1])
-
-  const before = panel.match(/&::before \{([\s\S]*?)\n {2}\}/)
-  const after = panel.match(/&::after \{([\s\S]*?)\n {2}\}/)
-  assert.ok(before, 'нет ::before в .timi-panel')
-  assert.ok(after, 'нет ::after (второй световой слой) в .timi-panel')
-
-  assert.match(panel, /--card-halo-overscan: -\d+%;/)
-  for (const [name, layer] of [['::before', before[1]], ['::after', after[1]]]) {
-    assert.match(layer, /position: absolute/, `${name}: не absolute`)
-    assert.match(layer, /inset: var\(--card-halo-overscan\)/, `${name}: нет отрицательного выноса`)
-    assert.match(layer, /z-index: -1/, `${name}: ореол не под содержимым`)
-    assert.match(layer, /pointer-events: none/, `${name}: перехватывает тапы`)
-    assert.match(layer, /filter: blur\(var\(--card-halo-blur\)\)/, `${name}: blur не статичным токеном`)
-    assert.match(layer, /animation: timi-card-(breath|drift) var\(--card-(breath|drift)-duration\) ease-in-out infinite/, `${name}: нет бесконечной анимации`)
+  assert.doesNotMatch(panel, /radial-gradient|--card-halo|timi-card-(breath|drift)/)
+  assert.match(panel, /'is-thinking': status === 'typing'/)
+  assert.match(panel, /&\.is-thinking \{\s*border-color: var\(--base-accent\);\s*box-shadow:/)
+  assert.equal(panel.match(/animation:[^;]*infinite/g)?.length, 1)
+  assert.match(panel, /&\.is-typing \.timi-panel__runner \{\s*opacity: 1;\s*animation: timi-runner [^;]*infinite;/)
+  for (const [, body] of panel.matchAll(/@keyframes [\w-]+ \{([\s\S]*?)\n\}/g)) {
+    for (const [, property] of body.matchAll(/^\s*([\w-]+):/gm)) {
+      assert.ok(['transform', 'opacity'].includes(property), property)
+    }
   }
-
-  assert.match(before[1], /background-position: center/)
-  assert.match(before[1], /background-size: 100% 100%/)
-  assert.match(before[1], /background-repeat: no-repeat/)
-
-  assert.match(after[1], /background-image: radial-gradient/)
-  assert.match(after[1], /var\(--card-rim\)/)
-  assert.match(after[1], /var\(--card-rim-soft\)/)
-  assert.doesNotMatch(after[1], /#[0-9a-fA-F]{3,8}/)
-
-  assert.match(panel, /--card-breath-duration: 16s;/)
-  assert.match(panel, /--card-drift-duration: 22s;/)
-  const breath = panel.match(/@keyframes timi-card-breath \{([\s\S]*?)\n\}/)
-  const drift = panel.match(/@keyframes timi-card-drift \{([\s\S]*?)\n\}/)
-  assert.ok(breath, 'нет keyframes дыхания timi-card-breath')
-  assert.ok(drift, 'нет keyframes дрейфа timi-card-drift')
-
-  for (const [name, frames] of [['breath', breath[1]], ['drift', drift[1]]]) {
-    assert.doesNotMatch(
-      frames,
-      /(?:background-position|background-size|width|height|filter)\s*:/,
-      `${name}: в keyframes не-compositor-ное свойство`,
-    )
-    assert.match(frames, /transform:/, `${name}: нет transform`)
-  }
-  assert.match(drift[1], /opacity:/, 'drift: нет пульса opacity')
-
-  const numbers = (frames, re) => [...frames.matchAll(re)].map((m) => Number(m[1]))
-  const scales = numbers(breath[1], /scale\(([\d.]+)\)/g)
-  assert.ok(scales.length > 0 && Math.max(...scales) <= 1.06, `scale выше 1.06: ${scales}`)
-  const translates = [...drift[1].matchAll(/translate3d\(\s*(-?[\d.]+)%\s*,\s*(-?[\d.]+)%/g)]
-  for (const m of translates) {
-    assert.ok(Math.abs(Number(m[1])) <= 6 && Math.abs(Number(m[2])) <= 6, `translate выше 6%: ${m[0]}`)
-  }
-  assert.ok(translates.length >= 3, 'дрейф не орбитальный (мало точек translate)')
-  const rotates = numbers(drift[1], /rotate\((-?[\d.]+)deg\)/g)
-  assert.ok(rotates.length > 0 && Math.max(...rotates.map(Math.abs)) <= 3, `rotate выше 3deg: ${rotates}`)
-  const opacities = numbers(drift[1], /opacity:\s*([\d.]+)/g)
-  assert.ok(opacities.length > 0 && Math.min(...opacities) >= 0.65, `opacity ниже 0.65: ${opacities}`)
-
-  assert.match(
-    panel,
-    /\.timi-panel::before,\s*\.timi-panel::after \{\s*animation: none;/,
-    'reduced-motion не гасит анимацию псевдослоёв',
-  )
+  assert.match(panel, /@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.timi-panel__trail\.is-typing \.timi-panel__runner \{\s*animation: none;\s*transform: none;\s*inline-size: 100%;/)
 })
 
 test('fix round 0013: chats in memory, switch and delete from the hub strip', async () => {
@@ -609,7 +523,7 @@ test('fix round 0013: accent mixes red when discipline slips (hub-local only)', 
   assert.match(hub, /parseRgbOrHex\(errRaw\)/)
   assert.match(
     panel,
-    /--base-accent: var\(--timi-accent, var\(--color-accent\)\)[\s\S]*?--card-rim-soft: color-mix\(in srgb, var\(--base-accent\) \d+%/,
+    /--base-accent: var\(--timi-accent, var\(--color-accent\)\)[\s\S]*?&\.is-thinking \{[^}]*box-shadow: [^;]*color-mix\(in srgb, var\(--base-accent\) \d+%/,
   )
   assert.doesNotMatch(accentUtils, /timiDiscipline|--color-error/)
 })
@@ -660,8 +574,8 @@ test('useTimi talks to the agent endpoint and keeps durable memory', async () =>
   assert.match(composable, /\$fetch<\{[\s\S]*?\}>\('\/api\/ai\/act'/)
   assert.match(
     composable,
-    /const snapshot = buildSnapshot\(\)/,
-    'снимок для запроса обязан строиться вызовом buildSnapshot()',
+    /const snapshot = \{\s*\.\.\.buildTimiSnapshot\(\),\s*\.\.\.\(card \? \{ selectedCard: card \} : \{\}\)/,
+    'снимок запроса включает контекст доски и выбранную карточку при наличии',
   )
   assert.match(
     composable,

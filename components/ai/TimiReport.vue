@@ -2,7 +2,7 @@
   <div class="timi-report">
     <header class="timi-report__head">
       <div class="timi-report__heading">
-        <h2 class="timi-report__title">Отчёт действий</h2>
+        <h2 class="timi-report__title">Что изменил Тими</h2>
         <span class="timi-report__count" role="status" aria-live="polite">{{ countLabel }}</span>
       </div>
       <button
@@ -49,7 +49,14 @@
 </template>
 
 <script setup lang="ts">
-import { AlertCircle, Archive, Check, Pencil, Plus, Trash2, Undo2, X } from 'lucide-vue-next'
+import AlertCircle from 'lucide-vue-next/dist/esm/icons/circle-alert.js'
+import Archive from 'lucide-vue-next/dist/esm/icons/archive.js'
+import Check from 'lucide-vue-next/dist/esm/icons/check.js'
+import Pencil from 'lucide-vue-next/dist/esm/icons/pencil.js'
+import Plus from 'lucide-vue-next/dist/esm/icons/plus.js'
+import Trash2 from 'lucide-vue-next/dist/esm/icons/trash-2.js'
+import Undo2 from 'lucide-vue-next/dist/esm/icons/undo-2.js'
+import X from 'lucide-vue-next/dist/esm/icons/x.js'
 import { pluralRu } from '~/utils/pluralRu'
 import type { TimiActionReport } from '~/composables/useTimi'
 

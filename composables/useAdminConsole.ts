@@ -1,5 +1,9 @@
 import type { Component } from 'vue'
-import { FlaskConical, LayoutGrid, Server, ShieldCheck, Users } from 'lucide-vue-next'
+import FlaskConical from 'lucide-vue-next/dist/esm/icons/flask-conical.js'
+import LayoutGrid from 'lucide-vue-next/dist/esm/icons/layout-grid.js'
+import Server from 'lucide-vue-next/dist/esm/icons/server.js'
+import ShieldCheck from 'lucide-vue-next/dist/esm/icons/shield-check.js'
+import Users from 'lucide-vue-next/dist/esm/icons/users.js'
 
 export type AdminView = 'loading' | 'auth' | 'setup' | 'panel'
 export type AdminTab = 'overview' | 'people' | 'system' | 'quality' | 'security'

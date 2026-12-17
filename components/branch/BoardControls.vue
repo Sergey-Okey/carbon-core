@@ -28,7 +28,7 @@
             data-tour="board-add-branch"
             :disabled="!canAddBranch"
           >
-            <Plus :size="18" />
+            <Plus :size="20" />
           </button>
           <button
             type="button"
@@ -39,7 +39,7 @@
             data-tour="board-add-milestone"
             :disabled="!canAddMilestone"
           >
-            <PlusCircle :size="18" />
+            <PlusCircle :size="20" />
           </button>
           <div class="board-controls-extra" :class="{ 'is-open': extraOpen }">
             <div class="board-controls-extra__inner">
@@ -51,7 +51,7 @@
                 aria-label="Сбросить вид"
                 @click="$emit('fit-view')"
               >
-                <Maximize :size="18" />
+                <Maximize :size="20" />
               </button>
               <button
                 type="button"
@@ -60,7 +60,7 @@
                 :aria-label="layoutTooltip || 'Выровнять доску'"
                 @click="$emit('align-layout')"
               >
-                <LayoutGrid :size="18" />
+                <LayoutGrid :size="20" />
               </button>
               <button
                 type="button"
@@ -69,7 +69,7 @@
                 aria-label="Экспортировать доску в PNG"
                 @click="$emit('export-png')"
               >
-                <ImageDown :size="18" />
+                <ImageDown :size="20" />
               </button>
               <button
                 type="button"
@@ -79,7 +79,7 @@
                 :disabled="!hasSelection || selectionType === 'edge'"
                 @click="$emit('copy-selected')"
               >
-                <Copy :size="18" />
+                <Copy :size="20" />
               </button>
               <button
                 type="button"
@@ -89,7 +89,7 @@
                 :disabled="!hasClipboard"
                 @click="$emit('paste-selected')"
               >
-                <ClipboardPaste :size="18" />
+                <ClipboardPaste :size="20" />
               </button>
               <button
                 type="button"
@@ -100,8 +100,8 @@
                 :disabled="!hasSelection"
                 @click="$emit('delete-selected')"
               >
-                <Unlink2 v-if="selectionType === 'edge'" :size="18" />
-                <Trash2 v-else :size="18" />
+                <Unlink2 v-if="selectionType === 'edge'" :size="20" />
+                <Trash2 v-else :size="20" />
               </button>
               <button
                 type="button"
@@ -111,7 +111,7 @@
                 :disabled="!canUndo"
                 @click="$emit('undo')"
               >
-                <Undo :size="18" />
+                <Undo :size="20" />
               </button>
               <button
                 type="button"
@@ -121,7 +121,7 @@
                 :disabled="!canRedo"
                 @click="$emit('redo')"
               >
-                <Redo :size="18" />
+                <Redo :size="20" />
               </button>
               <template v-if="canMoveBoard && moveBoardOptions.length">
                 <div class="divider"></div>
@@ -136,7 +136,7 @@
                     aria-label="Перенести выбранное на другую доску"
                     @click="toggleBoardMenu"
                   >
-                    <FolderOutput :size="18" />
+                    <FolderOutput :size="20" />
                   </button>
                   <Teleport to="body">
                     <Transition name="select-pop">
@@ -179,7 +179,7 @@
             :aria-label="extraOpen ? 'Скрыть дополнительные инструменты' : 'Показать дополнительные инструменты'"
             @click="toggleExtra"
           >
-            <ChevronsRight :size="18" />
+            <ChevronsRight :size="20" />
           </button>
         </div>
       </div>
@@ -193,21 +193,19 @@
 
 <script setup lang="ts">
 import { Panel } from '@vue-flow/core'
-import {
-  Maximize,
-  Plus,
-  PlusCircle,
-  Trash2,
-  Unlink2,
-  Undo,
-  Redo,
-  LayoutGrid,
-  ImageDown,
-  FolderOutput,
-  Copy,
-  ClipboardPaste,
-  ChevronsRight,
-} from 'lucide-vue-next'
+import Maximize from 'lucide-vue-next/dist/esm/icons/maximize.js'
+import Plus from 'lucide-vue-next/dist/esm/icons/plus.js'
+import PlusCircle from 'lucide-vue-next/dist/esm/icons/circle-plus.js'
+import Trash2 from 'lucide-vue-next/dist/esm/icons/trash-2.js'
+import Unlink2 from 'lucide-vue-next/dist/esm/icons/unlink-2.js'
+import Undo from 'lucide-vue-next/dist/esm/icons/undo.js'
+import Redo from 'lucide-vue-next/dist/esm/icons/redo.js'
+import LayoutGrid from 'lucide-vue-next/dist/esm/icons/layout-grid.js'
+import ImageDown from 'lucide-vue-next/dist/esm/icons/image-down.js'
+import FolderOutput from 'lucide-vue-next/dist/esm/icons/folder-output.js'
+import Copy from 'lucide-vue-next/dist/esm/icons/copy.js'
+import ClipboardPaste from 'lucide-vue-next/dist/esm/icons/clipboard-paste.js'
+import ChevronsRight from 'lucide-vue-next/dist/esm/icons/chevrons-right.js'
 import type { AppSearchResult } from '~/components/ui/forms/AppSearch.vue'
 import type { AppSelectOption } from '~/types/ui.types'
 
@@ -500,8 +498,8 @@ onBeforeUnmount(() => {
 
 .board-controls-agent {
   position: absolute;
-  top: 0;
-  bottom: 0;
+  top: 50%;
+  transform: translateY(-50%);
   left: calc(100% + var(--space-2));
 }
 
@@ -517,6 +515,7 @@ onBeforeUnmount(() => {
   transition: opacity var(--transition-standard);
 
   .board-search {
+    --control-height-sm: var(--control-icon-size);
     flex: 0 0 auto;
     z-index: 2;
   }

@@ -83,18 +83,21 @@
     </div>
 
     <template #footer>
-      <AppButton
-        v-if="isOwner"
-        size="lg"
-        type="button"
-        variant="danger"
-        @click="closeAll"
-      >
-        Закрыть всем
-      </AppButton>
-      <AppButton size="lg" type="button" variant="secondary" @click="emit('close')">
-        Готово
-      </AppButton>
+      <div class="modal-actions">
+        <AppButton
+          v-if="isOwner"
+          size="lg"
+          type="button"
+          variant="danger"
+          class="modal-actions__start"
+          @click="closeAll"
+        >
+          Закрыть всем
+        </AppButton>
+        <AppButton size="lg" type="button" variant="secondary" @click="emit('close')">
+          Готово
+        </AppButton>
+      </div>
     </template>
   </AppModal>
 </template>

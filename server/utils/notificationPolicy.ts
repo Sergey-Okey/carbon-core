@@ -238,10 +238,10 @@ const PUSH_KIND_MAX = 64
 const PUSH_TAG_MAX = 48
 
 const pushCopy: Record<string, { title: string; body: string; staticOnly?: boolean }> = {
-  'daily-plan': { title: 'План дня', body: 'Разбери входящие задачи и расставь приоритеты.' },
-  'habit-check': { title: 'Время привычки', body: 'Отметь привычку — прогресс подтянется на всех устройствах.' },
-  'weekly-review': { title: 'Обзор недели', body: 'Посмотри, что закрылось за неделю и что отвалилось.' },
-  'personal-reminder': { title: 'Напоминание', body: 'Подошло время из твоего расписания.', staticOnly: true },
+  'daily-plan': { title: 'План дня', body: 'Выберите главное дело на сегодня.' },
+  'habit-check': { title: 'Привычки', body: 'Отметьте привычки за сегодня.' },
+  'weekly-review': { title: 'Обзор недели', body: 'Посмотрите, что удалось за неделю.' },
+  'personal-reminder': { title: 'Напоминание', body: 'Откройте уведомления, чтобы увидеть детали.', staticOnly: true },
   'board_invite': { title: 'Приглашение на доску', body: 'Тебя приглашают на общую доску.' },
   'board_member_joined': { title: 'Новый участник доски', body: 'На общую доску пришёл новый участник.' },
   'friend_request': { title: 'Запрос дружбы', body: 'Тебя хотят добавить в друзья.' },
@@ -271,7 +271,16 @@ export function pushPresentationFor(
       body: pushText(callerBody, ''),
     }
   }
-  if (copy.staticOnly) return { tag: pushTagFor(clean), title: copy.title, body: copy.body }
+  if (copy.staticOnly) {
+    const calendar = typeof callerBody === 'string'
+      ? /^(Задача|Событие) «.*»( через 15 минут)?$/u.exec(callerBody)
+      : null
+    return {
+      tag: pushTagFor(clean),
+      title: calendar ? (calendar[2] ? 'Тими · Через 15 мин' : 'Тими · Сейчас') : copy.title,
+      body: calendar ? `${calendar[1]} из календаря` : copy.body,
+    }
+  }
   return {
     tag: pushTagFor(clean),
     title: pushText(callerTitle, copy.title),
@@ -281,11 +290,9 @@ export function pushPresentationFor(
 
 export const PUSH_TAG_KINDS = Object.keys(pushCopy)
 
-export const REMINDER_KINDS = [
-  'daily-plan',
+export const TRANSIENT_REMINDER_KINDS = [
   'habit-check',
   'weekly-review',
-  'personal-reminder',
 ] as const
 
 export function resetNotificationPolicyState(): void {

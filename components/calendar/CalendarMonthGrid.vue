@@ -46,7 +46,7 @@
           :aria-label="cellLabel(day)"
           :data-date-key="day.key"
           @click="handleCellClick(day)"
-          @pointerenter="actionMenuKey = day.key"
+          @pointerenter="handleCellPointerenter($event, day.key)"
           @pointerleave="handleCellPointerleave($event, day.key)"
           @focus="handleCellFocus(day.key)"
           @focusout="handleCellFocusout($event, day.key)"
@@ -95,8 +95,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
-import { CalendarDays, ListTodo } from 'lucide-vue-next'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import CalendarDays from 'lucide-vue-next/dist/esm/icons/calendar-days.js'
+import ListTodo from 'lucide-vue-next/dist/esm/icons/list-todo.js'
 import type { Task } from '~/types/task.types'
 import {
   WEEKDAYS_RU,
@@ -111,6 +112,7 @@ const props = defineProps<{
   loadByDay: Map<string, DayLoad>
   dotsByDay: Map<string, string[]>
   tasksByDay: Map<string, Task[]>
+  eventCountsByDay: Map<string, number>
   overdueByDay: Map<string, number>
   holidaysByDay: Map<string, string>
   selectedKey: string
@@ -192,13 +194,15 @@ function isFreeDay(day: CalendarDay): boolean {
 }
 
 function cellLabel(day: CalendarDay): string {
+  const eventCount = props.eventCountsByDay.get(day.key) ?? 0
   return dayAriaLabel(
     day,
     props.tasksByDay.get(day.key)?.length ?? 0,
     loadOf(day.key).habits,
     props.overdueByDay.get(day.key) ?? 0,
     props.holidaysByDay.get(day.key)
-  )
+  ) + (eventCount ? `. События — ${eventCount}.` : '')
+
 }
 
 function dots(day: CalendarDay): string[] {
@@ -237,14 +241,29 @@ function selectDay(day: CalendarDay) {
   emit('select', day.key)
 }
 
+function clearActions() {
+  actionMenuKey.value = ''
+}
+
+onMounted(() => window.addEventListener('resize', clearActions))
+onUnmounted(() => window.removeEventListener('resize', clearActions))
+
+function showCellActions() {
+  return window.matchMedia('(min-width: 768px) and (hover: hover) and (pointer: fine)').matches
+}
+
+function handleCellPointerenter(event: PointerEvent, key: string) {
+  actionMenuKey.value = event.pointerType === 'mouse' && showCellActions() ? key : ''
+}
+
 function handleCellClick(day: CalendarDay) {
   selectDay(day)
-  actionMenuKey.value = day.key
+  actionMenuKey.value = showCellActions() ? day.key : ''
 }
 
 function handleCellFocus(key: string) {
   focusedKey.value = key
-  actionMenuKey.value = key
+  if (showCellActions()) actionMenuKey.value = key
 }
 
 function handleCellPointerleave(event: PointerEvent, key: string) {
@@ -352,7 +371,7 @@ function onCellKeydown(event: KeyboardEvent, day: CalendarDay) {
   min-block-size: 0;
 }
 
-@media (max-height: 720px) {
+@media (max-height: 720px), (min-width: 768px) and (max-width: 1023px) {
   .calendar-grid,
   .calendar-grid__frame {
     block-size: auto;

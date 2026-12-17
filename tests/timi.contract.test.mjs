@@ -196,7 +196,9 @@ test('action report rows are structured records, not bare strings', () => {
 
 test('panel renders lucide icons per kind instead of the literal check mark', () => {
   assert.doesNotMatch(panelSource, /✓/)
-  assert.match(panelSource, /import \{[^}]*AlertCircle[^}]*Archive[^}]*Check[^}]*Pencil[^}]*Trash2[^}]*Undo2[^}]*\} from 'lucide-vue-next'/)
+  for (const iconFile of ['circle-alert', 'archive', 'check', 'pencil', 'trash-2', 'undo-2']) {
+    assert.match(panelSource, new RegExp(`from 'lucide-vue-next/dist/esm/icons/${iconFile}\\.js'`))
+  }
   assert.match(panelSource, /add: Plus,/)
   assert.match(panelSource, /archive: Archive,/)
   assert.match(panelSource, /remove: Trash2,/)
@@ -474,8 +476,9 @@ test('cancelling an answer stays silent and drops the late reply', () => {
   assert.doesNotMatch(timiSource, /function cancel\(\) \{[\s\S]{0,200}?\n\s*abortController = null/)
 })
 
-test('message bubbles blur through the glass token, not a hand-set filter', () => {
-  assert.match(messageSource, /@include glass;/)
+test('message bubbles use a token surface for the user and transparent agent replies', () => {
+  assert.match(messageSource, /&--user &__bubble \{[^}]*background: color-mix\(\s*in srgb,\s*var\(--timi-accent, var\(--color-accent\)\) \d+%,\s*var\(--glass-surface\)/)
+  assert.match(messageSource, /&--agent &__bubble \{[^}]*background: transparent;/)
   assert.doesNotMatch(messageSource, /backdrop-filter: blur\(/)
 })
 
@@ -637,7 +640,7 @@ test('report keeps focus after undo and warn rows carry a text marker', () => {
   )
   assert.match(
     choicesSource,
-    /\.timi-panel__choices-question \{[\s\S]*?min-inline-size: 0;[\s\S]*?overflow-wrap: break-word;/,
+    /\.timi-panel__choices-question \{[^}]*min-inline-size: 0;[^}]*overflow-wrap: anywhere;/,
     'длинный вопрос переносится, а не обрезается overflow панели',
   )
 })

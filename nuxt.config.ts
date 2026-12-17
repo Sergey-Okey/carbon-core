@@ -37,6 +37,52 @@ export default defineNuxtConfig({
   srcDir: '.',
   devtools: { enabled: process.env.NUXT_DEVTOOLS === 'true' },
   telemetry: false,
+  hooks: {
+    'nitro:build:before'(nitro: any) {
+      const stamp = () => new Date().toISOString().slice(11, 23)
+      const log = (name: string, extra = '') =>
+        console.log(`[startup ${stamp()}] ${name}${extra ? ' ' + extra : ''}`)
+      log('nitro:build:before')
+      nitro.hooks.hook('rollup:before', (_nitro: any, config: any) => {
+        log('nitro:rollup:before')
+        const wrapPlugin = (plugin: any) => {
+          if (!plugin || plugin.__timed) return plugin
+          const timed = { ...plugin, __timed: true }
+          for (const hookName of Object.keys(plugin)) {
+            if (hookName === 'name' || typeof plugin[hookName] !== 'function') continue
+            if (!/^(resolveId|load|transform|buildStart|buildEnd|generateBundle|renderStart|writeBundle)$/.test(hookName)) continue
+            const fn = plugin[hookName]
+            timed[hookName] = function (this: any, ...args: any[]) {
+              const s = performance.now()
+              const done = () => {
+                const ms = performance.now() - s
+                if (ms > 300) log(`rollup:${hookName}:${plugin.name}`, `${ms.toFixed(0)}ms`)
+              }
+              const res = fn.apply(this, args)
+              if (res && typeof res.then === 'function') return res.finally(done)
+              done()
+              return res
+            }
+          }
+          return timed
+        }
+        config.plugins = (config.plugins || []).map(wrapPlugin)
+        config.plugins.push({
+          name: 'startup-timing',
+          buildStart() { log('rollup buildStart') },
+          buildEnd() { log('rollup buildEnd') },
+          renderStart() { log('rollup renderStart') },
+          generateBundle() { log('rollup generateBundle') },
+          writeBundle() { log('rollup writeBundle') },
+        })
+        log('rollup plugins', `count=${config.plugins.length} input=${JSON.stringify(config.input)}`)
+      })
+      nitro.hooks.hook('compiled', () => log('nitro:compiled'))
+    },
+    'build:done'() {
+      console.log(`[startup ${new Date().toISOString().slice(11, 23)}] build:done`)
+    },
+  },
   devServer: { host: 'localhost', port: 3000 },
   experimental: { appManifest: false, viteEnvironmentApi: true, payloadExtraction: false },
   components: [
@@ -118,7 +164,17 @@ export default defineNuxtConfig({
     
     server: {
       watch: {
-        ignored: ['**/*.tmpdir/**', '**/.build-temp/**', '**/test-results/**'],
+        ignored: [
+          '**/*.tmpdir/**',
+          '**/.build-temp/**',
+          '**/test-results/**',
+          '**/.tasks/**',
+          '**/.zcode/**',
+          '**/exports/**',
+          '**/.git/**',
+          '**/.nuxt/**',
+          '**/.output/**',
+        ],
       },
     },
     optimizeDeps: {
@@ -126,9 +182,13 @@ export default defineNuxtConfig({
         '@vue-flow/core',
         '@vue-flow/background',
         'dagre',
-        'lucide-vue-next',
         'pinia-plugin-persistedstate',
         'uuid',
+      ],
+      exclude: [
+        'lucide-vue-next',
+        '@tabler/icons-vue',
+        '@phosphor-icons/vue',
       ],
     },
     css: {

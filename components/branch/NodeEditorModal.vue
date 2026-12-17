@@ -2,8 +2,9 @@
   <AppModal
     :title="props.isCreateMode ? 'Новый этап' : 'Редактировать этап'"
     as-form
-    size="lg"
-    fill-body
+    size="md"
+    editor
+    :editor-icon="MilestoneIcon"
     :close-on-backdrop="false"
     @close="emit('close')"
     @submit="handleSubmit"
@@ -12,6 +13,7 @@
       <section class="sheet-form__section">
         <div class="sheet-form__stack">
           <AppFormField
+            hide-label
             label="Название"
             for-id="milestone-name"
             :required="true"
@@ -21,37 +23,11 @@
               id="milestone-name"
               v-model="form.name"
               size="lg"
+              required
               placeholder="Название этапа"
               autocomplete="off"
               :invalid="nameTouched && !canSubmit"
               @blur="nameTouched = true"
-            />
-          </AppFormField>
-
-          <AppFormField label="Описание" for-id="milestone-description">
-            <AppNoteEditor
-              id="milestone-description"
-              ref="noteEditorRef"
-              v-model="form.description"
-              placeholder="Краткое описание этапа"
-            />
-          </AppFormField>
-        </div>
-      </section>
-
-      <section class="sheet-form__section">
-        <div class="sheet-form__grid">
-          <AppFormField label="Иконка">
-            <AppIconPicker v-model="form.icon" role="group" aria-label="Иконка" />
-          </AppFormField>
-
-          <AppFormField label="Цвет маркера">
-            <AppCustomColorPicker
-              v-model="form.markerColor"
-              label="Выбрать цвет"
-              size="lg"
-              role="group"
-              aria-label="Цвет маркера"
             />
           </AppFormField>
         </div>
@@ -59,22 +35,25 @@
 
       <section class="sheet-form__section">
         <div class="sheet-form__stack sheet-form__stack--bind">
-          <AppFormField label="Привычки">
+          <AppFormField hide-label label="Привычки">
             <BoardTaskPicker
+              retain-label
               :model-value="habitIds"
               :tasks="habitTasks"
               :elsewhere-ids="elsewhereIds"
-              label="Выбрать привычки"
+              label="Привычки"
               @update:model-value="setHabitIds"
               @create="openQuickHabit"
             />
           </AppFormField>
 
-          <AppFormField label="Задачи">
+          <AppFormField hide-label label="Задачи">
             <BoardTaskPicker
+              retain-label
               :model-value="linkedTaskIds"
               :tasks="nonHabitTasks"
               :elsewhere-ids="elsewhereIds"
+              label="Задачи"
               show-type
               @update:model-value="setLinkedTaskIds"
               @create="openQuickTask"
@@ -82,34 +61,63 @@
           </AppFormField>
         </div>
       </section>
+      <AppFormDetails
+        :key="milestone.id"
+        label="Описание и оформление"
+        :initially-open="Boolean(form.description)"
+      >
+        <AppFormField hide-label label="Описание" for-id="milestone-description">
+          <AppNoteEditor
+            id="milestone-description"
+            ref="noteEditorRef"
+            v-model="form.description"
+            min-height="var(--space-16)"
+            placeholder="Краткое описание этапа"
+          />
+        </AppFormField>
+        <div class="sheet-form__grid">
+          <AppFormField hide-label label="Иконка">
+            <AppIconPicker v-model="form.icon" :preview-limit="3" role="group" aria-label="Иконка" />
+          </AppFormField>
+          <AppFormField hide-label label="Цвет">
+            <AppCustomColorPicker
+              v-model="form.markerColor"
+              compact
+              label="Выбрать цвет"
+              size="lg"
+              role="group"
+              aria-label="Цвет маркера"
+            />
+          </AppFormField>
+        </div>
+      </AppFormDetails>
     </div>
 
     <template #footer>
-      <div class="sheet-form__footer">
+      <div class="modal-actions">
         <AppButton
           v-if="!props.isCreateMode"
           size="lg"
           type="button"
-          variant="danger"
-          class="sheet-form__danger"
+          variant="ghost"
+          class="modal-actions__danger"
+          aria-label="Удалить этап"
+          title="Удалить этап"
           @click="handleDelete"
         >
+          <Trash2 :size="18" aria-hidden="true" />
           Удалить
         </AppButton>
-        <div class="sheet-form__actions">
-          <AppButton size="lg" type="button" variant="secondary" @click="emit('close')">
-            Отмена
-          </AppButton>
-          <AppButton
-            size="lg"
-            type="submit"
-            variant="primary"
-            :disabled="!canSubmit"
-            data-tour="milestone-save"
-          >
-            {{ props.isCreateMode ? 'Создать' : 'Сохранить' }}
-          </AppButton>
-        </div>
+        <AppButton size="lg" type="button" variant="secondary" @click="emit('close')">Отмена</AppButton>
+        <AppButton
+          size="lg"
+          type="submit"
+          variant="primary"
+          :disabled="!canSubmit"
+          data-tour="milestone-save"
+        >
+          {{ props.isCreateMode ? 'Создать' : 'Сохранить' }}
+        </AppButton>
       </div>
     </template>
   </AppModal>
@@ -123,6 +131,8 @@
 </template>
 
 <script setup lang="ts">
+import MilestoneIcon from 'lucide-vue-next/dist/esm/icons/milestone.js'
+import Trash2 from 'lucide-vue-next/dist/esm/icons/trash-2.js'
 import type { Milestone } from '~/types/branch.types'
 import type { TaskFormData } from '~/types/task.types'
 import { isBoardLinkableTask } from '~/utils/taskArchive'
@@ -268,33 +278,26 @@ function handleQuickTask(data: TaskFormData) {
 <style scoped lang="scss">
 .sheet-form {
   display: flex;
-  flex: 1 1 auto;
   flex-direction: column;
-  gap: var(--space-8);
+  gap: var(--form-field-gap);
   min-width: 0;
   width: 100%;
-  min-height: 0;
-  padding: var(--space-6);
-  overflow-y: auto;
-  scrollbar-gutter: stable;
 }
 
 .sheet-form__section {
   display: flex;
   flex-direction: column;
-  gap: var(--space-6);
+  gap: var(--form-field-gap);
   min-width: 0;
 }
 
 .sheet-form__stack {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--form-field-gap);
   min-width: 0;
 
   &--bind {
-    gap: var(--space-2);
-
     :deep(.task-picker),
     :deep(.task-picker__trigger) {
       width: 100%;
@@ -309,63 +312,13 @@ function handleQuickTask(data: TaskFormData) {
 
 .sheet-form__grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
   align-items: start;
-  gap: var(--space-2);
+  gap: var(--form-field-gap);
   min-width: 0;
 
   > * {
     min-width: 0;
-  }
-
-  @include tablet {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  @include mobile {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-.sheet-form__footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  width: 100%;
-  min-width: 0;
-
-  @include mobile {
-    flex-direction: column;
-    align-items: stretch;
-  }
-}
-
-.sheet-form__danger {
-  flex: 0 0 auto;
-
-  @include mobile {
-    order: 1;
-    width: 100%;
-  }
-}
-
-.sheet-form__actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--space-2);
-  margin-left: auto;
-  min-width: 0;
-
-  @include mobile {
-    order: 0;
-    margin-left: 0;
-    flex-direction: column-reverse;
-    width: 100%;
-
-    :deep(.app-button) {
-      width: 100%;
-    }
   }
 }
 </style>

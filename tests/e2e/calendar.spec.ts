@@ -301,27 +301,16 @@ test.describe('календарь в приложении', () => {
     const dayPanel = page.locator('.day-panel')
     const holidaysToggle = holidays.locator('.side-card__toggle')
     const eventsToggle = events.locator('.side-card__toggle')
-    const dayPanelToggle = dayPanel.locator('.day-panel__toggle')
-    const dayPanelExpandedByDefault = page.viewportSize()!.width >= 1024
     await expect(holidaysToggle).toHaveAttribute('aria-expanded', 'false')
     await expect(eventsToggle).toHaveAttribute('aria-expanded', 'false')
-    await expect(dayPanelToggle).toHaveAttribute(
-      'aria-expanded',
-      dayPanelExpandedByDefault ? 'true' : 'false'
-    )
+    await expect(dayPanel.locator('.day-panel__date')).toBeVisible()
+    await expect(dayPanel.locator('.day-panel__toggle, .day-panel__stats')).toHaveCount(0)
     await expect(holidays.locator('.side-card__body')).toBeHidden()
-    if (dayPanelExpandedByDefault) {
-      await expect(dayPanel.locator('.day-panel__body')).toBeVisible()
-    } else {
-      await expect(dayPanel.locator('.day-panel__body')).toBeHidden()
-    }
 
     const holidaysBox = await holidaysToggle.boundingBox()
     const eventsBox = await eventsToggle.boundingBox()
-    const dayPanelBox = await dayPanelToggle.boundingBox()
-    expect(holidaysBox && eventsBox && dayPanelBox).toBeTruthy()
+    expect(holidaysBox && eventsBox).toBeTruthy()
     expect(Math.abs(holidaysBox!.height - eventsBox!.height)).toBeLessThan(1)
-    expect(dayPanelBox!.height).toBeGreaterThanOrEqual(holidaysBox!.height)
 
     await holidaysToggle.focus()
     await page.keyboard.press('Enter')
@@ -378,14 +367,10 @@ test.describe('календарь в приложении', () => {
   test('задачу можно раскрыть и удалить из панели дня', async ({ page }) => {
     await openDemoCalendar(page)
 
-    const selectedDay = page.locator(SELECTED_CELL)
-    await selectedDay.hover()
-    await selectedDay.getByRole('button', { name: 'Добавить задачу' }).click()
+    await page.locator('.day-panel').getByRole('button', { name: 'Добавить задачу' }).click()
     await page.locator('#task-title').fill('Календарная задача')
     await page.locator('[data-tour="task-save"]').click()
 
-    const panelToggleExpanded = await page.locator('.day-panel__toggle').getAttribute('aria-expanded')
-    if (panelToggleExpanded === 'false') await page.locator('.day-panel__toggle').click()
     const task = page.locator('.task-entry').filter({ hasText: 'Календарная задача' })
     await expect(task).toBeVisible()
 
@@ -438,58 +423,32 @@ test.describe('календарь в приложении', () => {
     expect(Math.abs(frame!.x - grid!.x)).toBeLessThan(2)
   })
 
-  test('панель дня сворачивается в карточку и группы внутри разворачиваются', async ({
-    page,
-  }) => {
+  test('личная повестка разделяет задачи и события и не меняет контекст доски', async ({ page }) => {
     await openDemoCalendar(page)
+    await expect(page.locator('.calendar__scope, .task-boards, .day-panel__stats')).toHaveCount(0)
+    const panel = page.locator('.day-panel')
+    const tasks = panel.getByRole('region', { name: 'Задачи' })
+    const events = panel.getByRole('region', { name: 'События' })
+    await expect(tasks.getByRole('button', { name: 'Добавить задачу' })).toBeVisible()
+    await expect(tasks.getByRole('button', { name: 'Добавить событие' })).toHaveCount(0)
+    await expect(events.getByRole('button', { name: 'Добавить событие' })).toBeVisible()
 
-    const panelToggle = page.locator('.day-panel__toggle')
-    const panelExpandedByDefault = page.viewportSize()!.width >= 1024
-    await expect(panelToggle).toHaveAttribute(
-      'aria-expanded',
-      panelExpandedByDefault ? 'true' : 'false'
-    )
-    await expect(panelToggle.locator('.day-panel__date')).toBeVisible()
-    await expect(panelToggle.locator('.day-panel__stats')).toContainText('Привычки')
+    const habit = panel.locator('.habit-row').first()
+    await expect(habit).toBeVisible()
+    const box = await habit.boundingBox()
+    expect(box?.height).toBeGreaterThanOrEqual(44)
 
-    if (!panelExpandedByDefault) await panelToggle.click()
-    await expect(panelToggle).toHaveAttribute('aria-expanded', 'true')
-
-    const toggles = page.locator('.day-group__toggle')
-    await expect(toggles).toHaveCount(2)
-
-    const tasks = toggles.nth(0)
-    const habits = toggles.nth(1)
-
-    await expect(tasks).toHaveAttribute('aria-expanded', 'true')
-    await expect(habits).toHaveAttribute('aria-expanded', 'true')
-
-    const habitsListId = await habits.getAttribute('aria-controls')
-    expect(habitsListId).toBeTruthy()
-    await expect(page.locator(`#${habitsListId}`)).toBeVisible()
-    const firstHabit = page.locator('.habit-row').first()
-    await expect(firstHabit).toBeVisible()
-    await expect(firstHabit.locator('.habit-row__icon')).toHaveCount(1)
-    const habitCard = await firstHabit.boundingBox()
-    expect(habitCard?.height).toBeGreaterThanOrEqual(44)
-
-    await habits.click()
-    await expect(habits).toHaveAttribute('aria-expanded', 'false')
-    await expect(page.locator(`#${habitsListId}`)).toBeHidden()
-    const taskToggleBox = await tasks.boundingBox()
-    const habitToggleBox = await habits.boundingBox()
-    expect(taskToggleBox && habitToggleBox).toBeTruthy()
-    expect(Math.abs(taskToggleBox!.height - habitToggleBox!.height)).toBeLessThan(1)
-
-    await habits.click()
-    await expect(habits).toHaveAttribute('aria-expanded', 'true')
-    await expect(page.locator(`#${habitsListId}`)).toBeVisible()
-
-    await tasks.click()
-    await expect(tasks).toHaveAttribute('aria-expanded', 'false')
-
-    await panelToggle.click()
-    await expect(panelToggle).toHaveAttribute('aria-expanded', 'false')
-    await expect(page.locator('.day-panel__body')).toBeHidden()
+    await events.getByRole('button', { name: 'Добавить событие' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Новое событие' })
+    await dialog.getByLabel('Название').fill('Личное событие')
+    await dialog.getByRole('button', { name: 'Сохранить', exact: true }).click()
+    await events.getByRole('button', { name: 'Изменить событие «Личное событие»' }).click()
+    const editor = page.getByRole('dialog', { name: 'Изменить событие' })
+    await editor.getByLabel('Название').fill('Переговоры')
+    await editor.getByRole('button', { name: 'Сохранить', exact: true }).click()
+    await expect(events.getByRole('button', { name: 'Изменить событие «Переговоры»' })).toBeVisible()
+    await expect(events.getByText('Личное событие')).toHaveCount(0)
+    await expect(tasks.getByText('Переговоры')).toHaveCount(0)
+    expect(await panel.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
   })
 })

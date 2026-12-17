@@ -29,12 +29,7 @@
 
 <script setup lang="ts">
 import type { Component } from 'vue'
-import {
-  PhInstagramLogo,
-  PhTelegramLogo,
-  PhThreadsLogo,
-  PhTiktokLogo,
-} from '@phosphor-icons/vue'
+import { PhInstagramLogo, PhTelegramLogo, PhThreadsLogo, PhTiktokLogo } from '~/icons/phosphor'
 import {
   SOCIAL_CHANNELS,
   socialAriaLabel,

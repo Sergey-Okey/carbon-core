@@ -41,7 +41,7 @@
 </template>
 
 <script setup lang="ts">
-import { PhCheck } from '@phosphor-icons/vue'
+import { PhCheck } from '~/icons/phosphor'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 
 const participants = [

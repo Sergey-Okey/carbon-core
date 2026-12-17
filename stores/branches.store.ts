@@ -32,7 +32,7 @@ function createEmptyBoard(partial?: Partial<BoardDoc>): BoardDoc {
   }
 }
 
-function collectBoardLinkedTaskIds(board: BoardDoc): string[] {
+export function collectBoardLinkedTaskIds(board: BoardDoc): string[] {
   const ids = new Set<string>()
   for (const branch of board.branches || []) {
     for (const id of branch.directTaskIds || []) ids.add(id)
@@ -298,10 +298,13 @@ export const useBranchesStore = defineStore(
       normalizeBoard()
     }
 
-    function addBoard(partial?: Partial<Pick<BoardDoc, 'name' | 'icon' | 'markerColor'>>) {
+    function addBoard(
+      partial?: Partial<Pick<BoardDoc, 'name' | 'icon' | 'markerColor'>>,
+      options: { claimUnlinked?: boolean } = {}
+    ) {
       if (!canAddBoard()) return null
       
-      claimUnlinkedTasksToActiveBoard()
+      if (options.claimUnlinked !== false) claimUnlinkedTasksToActiveBoard()
       flushActiveBoard()
       const nextIndex = boards.value.length + 1
       const board = createEmptyBoard({
@@ -728,7 +731,8 @@ export const useBranchesStore = defineStore(
       const completed = linkedHorizon.filter((task) => task.done).length
 
       if (completed === 0) {
-        milestone.status = 'pending'
+        // A stage can be started explicitly before its first task is completed.
+        if (milestone.status !== 'active') milestone.status = 'pending'
         milestone.achieved = false
       } else if (completed >= linkedHorizon.length) {
         milestone.status = 'completed'

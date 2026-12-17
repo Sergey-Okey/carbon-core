@@ -85,8 +85,8 @@ test('long plans show a building indicator instead of silence', () => {
   const panel = read('components/ai/TimiPanel.vue')
   const composable = read('composables/useTimi.ts')
 
-  assert.match(hub, /Строю план: ищу подходы и собираю шаги/)
-  assert.match(hub, /v-if="buildingPlan"/)
+  assert.match(hub, /v-if="buildingPlan" class="timi-hub__typing-note" role="status">\s*Составляю план…/)
+  assert.match(hub, /:aria-hidden="buildingPlan \? undefined : 'true'"/)
   assert.match(panel, /Строю план…/)
   assert.match(composable, /const buildingPlan = ref\(false\)/)
   assert.match(composable, /PLAN_REQUEST_RE/)

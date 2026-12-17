@@ -83,6 +83,7 @@
       </template>
     </EmptyState>
     <div
+      id="analytics-widgets"
       class="analytics-grid page-enter-stack"
       :class="{ 'is-reordering': Boolean(dragWidgetId) }"
     >
@@ -392,30 +393,40 @@
         />
       </AnalyticsWidgetShell>
     </div>
+    <AppButton
+      v-if="extraWidgets > 0"
+      type="button"
+      variant="secondary"
+      class="analytics__more"
+      aria-controls="analytics-widgets"
+      :aria-expanded="expanded"
+      :aria-label="expanded ? 'Свернуть список виджетов' : 'Показать ещё ' + extraWidgets"
+      @click="expanded = !expanded"
+    >
+      {{ expanded ? 'Свернуть' : 'Ещё ' + extraWidgets }}
+    </AppButton>
   </section>
 </template>
 
 <script setup lang="ts">
-import {
-  Activity,
-  CalendarDays,
-  CalendarRange,
-  Check,
-  CheckCircle2,
-  Clock,
-  Crown,
-  Flame,
-  LayoutGrid,
-  ListOrdered,
-  PieChart,
-  Plus,
-  Radar,
-  Sparkles,
-  Tags,
-  Target,
-  TrendingUp,
-  Zap,
-} from 'lucide-vue-next'
+import Activity from 'lucide-vue-next/dist/esm/icons/activity.js'
+import CalendarDays from 'lucide-vue-next/dist/esm/icons/calendar-days.js'
+import CalendarRange from 'lucide-vue-next/dist/esm/icons/calendar-range.js'
+import Check from 'lucide-vue-next/dist/esm/icons/check.js'
+import CheckCircle2 from 'lucide-vue-next/dist/esm/icons/circle-check.js'
+import Clock from 'lucide-vue-next/dist/esm/icons/clock.js'
+import Crown from 'lucide-vue-next/dist/esm/icons/crown.js'
+import Flame from 'lucide-vue-next/dist/esm/icons/flame.js'
+import LayoutGrid from 'lucide-vue-next/dist/esm/icons/layout-grid.js'
+import ListOrdered from 'lucide-vue-next/dist/esm/icons/list-ordered.js'
+import PieChart from 'lucide-vue-next/dist/esm/icons/chart-pie.js'
+import Plus from 'lucide-vue-next/dist/esm/icons/plus.js'
+import Radar from 'lucide-vue-next/dist/esm/icons/radar.js'
+import Sparkles from 'lucide-vue-next/dist/esm/icons/sparkles.js'
+import Tags from 'lucide-vue-next/dist/esm/icons/tags.js'
+import Target from 'lucide-vue-next/dist/esm/icons/target.js'
+import TrendingUp from 'lucide-vue-next/dist/esm/icons/trending-up.js'
+import Zap from 'lucide-vue-next/dist/esm/icons/zap.js'
 import { useMediaQuery } from '@vueuse/core'
 import type { AnalyticsWidgetId } from '~/stores/ui.store'
 
@@ -510,14 +521,29 @@ const hiddenWidgets = computed(() =>
   WIDGETS.filter((widget) => settings.hiddenWidgets.includes(widget.id)),
 )
 
+const mobileLimit = 3
+const expanded = ref(false)
+const availableWidgets = computed(() =>
+  uiStore.analyticsWidgetOrder.filter((id) => !settings.hiddenWidgets.includes(id)),
+)
+const extraWidgets = computed(() =>
+  isMobileSheet.value && activeFilter.value === 'all'
+    ? Math.max(0, availableWidgets.value.length - mobileLimit)
+    : 0,
+)
+
 function isWidgetVisible(id: string) {
   if (settings.hiddenWidgets.includes(id)) return false
-  if (activeFilter.value === 'all') return true
+  if (activeFilter.value === 'all') {
+    return expanded.value || !extraWidgets.value ||
+      availableWidgets.value.slice(0, mobileLimit).some((item) => item === id)
+  }
   return WIDGETS.find((widget) => widget.id === id)?.category === activeFilter.value
 }
 
 function restoreWidget(id: string) {
   settings.showWidget(id)
+  if (extraWidgets.value && !isWidgetVisible(id)) expanded.value = true
   menuOpen.value = false
 }
 const rangeDays = computed({
@@ -1060,6 +1086,12 @@ function onTileDragEnd() {
 }
 
 @include mobile {
+  .analytics__more {
+    min-block-size: var(--space-11);
+    justify-self: center;
+    font-size: var(--text-sm);
+  }
+
   .analytics__toolbar {
     min-inline-size: 0;
     min-block-size: var(--touch-target);

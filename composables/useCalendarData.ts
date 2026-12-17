@@ -1,4 +1,5 @@
 import { computed, ref } from 'vue'
+import { useBranchesStore } from '~/stores/branches.store'
 import { useTasksStore } from '~/stores/tasks.store'
 import { useCalendarEventsStore } from '~/stores/calendarEvents.store'
 import { useTagsStore } from '~/stores/tags.store'
@@ -11,6 +12,7 @@ import { taskFallbackTone } from '~/utils/taskTone'
 import {
   buildMonthMatrix,
   buildYearMatrix,
+  dayIntensity,
   dayLoad,
   formatMonthRu,
   isDateKey,
@@ -46,6 +48,35 @@ export function useCalendarData() {
   const calendarEventsStore = useCalendarEventsStore()
   const tagsStore = useTagsStore()
   const todayKey = useDayKey()
+  const branchesStore = useBranchesStore()
+  // A shared board can have a local snapshot, branch links, or both. Its
+  // entries stay outside the personal calendar even for owners and editors.
+  const personalTasks = computed(() => {
+    void branchesStore.graphRevision
+    const shared = new Set<string>()
+    for (const board of branchesStore.boards) {
+      if (!board.shared) continue
+      for (const task of board.tasks ?? []) if (task?.id) shared.add(task.id)
+      const branches = board.id === branchesStore.activeBoardId ? branchesStore.branches : board.branches
+      for (const branch of branches ?? []) {
+        for (const id of branch.directTaskIds ?? []) shared.add(id)
+        for (const id of branch.taskIds ?? []) shared.add(id)
+        for (const stage of branch.milestones ?? []) {
+          for (const id of stage.taskIds ?? []) shared.add(id)
+        }
+      }
+    }
+    const byId = new Map<string, Task>()
+    for (const task of tasksStore.tasks) {
+      if (!task.sharedBoardIds?.length && !shared.has(task.id)) byId.set(task.id, task)
+    }
+    return byId
+  })
+  const calendarTasks = computed(() => [...personalTasks.value.values()])
+
+  function canEditTask(id: string) {
+    return personalTasks.value.has(id)
+  }
 
   const initial = new Date()
   const viewYear = ref(initial.getFullYear())
@@ -56,7 +87,7 @@ export function useCalendarData() {
   const yearTitle = computed(() => String(viewYear.value))
 
   const habitTasks = computed(() =>
-    tasksStore.tasks.filter((task) => task.type === 'HABIT' && !isArchivedTask(task))
+    calendarTasks.value.filter((task) => task.type === 'HABIT' && !isArchivedTask(task))
   )
 
   const habitLogByDay = computed(() => {
@@ -90,7 +121,7 @@ export function useCalendarData() {
 
   const tasksByDay = computed(() => {
     const map = new Map<string, Task[]>()
-    for (const task of tasksStore.tasks) {
+    for (const task of calendarTasks.value) {
       if (task.type === 'HABIT' || task.type === 'PURCHASE') continue
       if (isArchivedTask(task)) continue
       const dateKey = task.targetDate
@@ -103,8 +134,20 @@ export function useCalendarData() {
     return map
   })
 
+  const eventCountsByDay = computed(() => {
+    const counts = new Map<string, number>()
+    for (const event of calendarEventsStore.events) {
+      counts.set(event.dateKey, (counts.get(event.dateKey) ?? 0) + 1)
+    }
+    return counts
+  })
+
   function loadForDay(dayKey: string): DayLoad {
-    return dayLoad(dayKey, tasksStore.tasks, tasksStore.completionLog, todayKey.value)
+    const load = dayLoad(dayKey, calendarTasks.value, tasksStore.completionLog, todayKey.value)
+    const habits = dayKey >= todayKey.value ? habitTasks.value.length : load.habits
+    const events = eventCountsByDay.value.get(dayKey) ?? 0
+    // Keep overload based on tasks. The free-day indicator covers everything in the plan.
+    return { ...load, habits, total: load.workload + habits + events }
   }
 
   const loadByDay = computed(() => {
@@ -119,7 +162,7 @@ export function useCalendarData() {
     const done = habitLogByDay.value.get(dayKey) ?? new Set<string>()
     const habits = habitTasks.value
     return habits
-      .filter((habit) => dayKey === todayKey.value || done.has(habit.id))
+      .filter((habit) => dayKey >= todayKey.value || done.has(habit.id))
       .map((habit) => ({
         id: habit.id,
         title: habit.title,
@@ -139,7 +182,7 @@ export function useCalendarData() {
   const averageLoad = computed(() =>
     monthAverage(
       monthMatrix.value,
-      tasksStore.tasks,
+      calendarTasks.value,
       tasksStore.completionLog,
       todayKey.value
     )
@@ -149,7 +192,7 @@ export function useCalendarData() {
 
   const overdueTasks = computed(() => {
     const today = todayKey.value
-    return tasksStore.tasks
+    return calendarTasks.value
       .filter(
         (task) =>
           task.type !== 'HABIT' &&
@@ -189,7 +232,7 @@ export function useCalendarData() {
     let habits = 0
     for (const key of keys) {
       tasks += tasksByDay.value.get(key)?.length ?? 0
-      habits += habitLogByDay.value.get(key)?.size ?? 0
+      habits += habitsByDay.value.get(key)?.length ?? 0
     }
     return {
       tasks,
@@ -235,9 +278,7 @@ export function useCalendarData() {
   function dayActivityTones(dayKey: string): string[] {
     const tones: string[] = []
     const dayTasks = tasksByDay.value.get(dayKey) ?? []
-    const hasCalendarEvent = calendarEventsStore.events.some(
-      (event) => event.dateKey === dayKey
-    )
+    const hasCalendarEvent = eventCountsByDay.value.has(dayKey)
 
     for (const task of dayTasks) {
       if (task.done) tones.push(taskTone(task))
@@ -261,16 +302,26 @@ export function useCalendarData() {
   const yearMatrix = computed<YearMonthSummary[]>(() =>
     buildYearMatrix(
       viewYear.value,
-      tasksStore.tasks,
+      calendarTasks.value,
       tasksStore.completionLog,
       todayKey.value
-    ).map((month) => ({
-      ...month,
-      days: month.days.map((day) => ({
-        ...day,
-        activityColor: dayActivityTones(day.key)[0],
-      })),
-    }))
+    ).map((month) => {
+      const days = month.days.map(day => {
+        const habits = day.key >= todayKey.value
+          ? habitTasks.value.length
+          : habitLogByDay.value.get(day.key)?.size ?? 0
+        const tasks = tasksByDay.value.get(day.key)?.length ?? 0
+        const events = eventCountsByDay.value.get(day.key) ?? 0
+        return { ...day, total: tasks + habits + events, activityColor: dayActivityTones(day.key)[0] }
+      })
+      const eventCount = days.reduce((sum, day) => sum + day.total, 0)
+      const average = eventCount / days.length
+      return {
+        ...month,
+        eventCount,
+        days: days.map(day => ({ ...day, level: dayIntensity(day.total, average) })),
+      }
+    })
   )
 
   const dotsByDay = computed(() => {
@@ -282,6 +333,7 @@ export function useCalendarData() {
   })
 
   return {
+    canEditTask,
     todayKey,
     viewYear,
     viewMonth,
@@ -293,6 +345,7 @@ export function useCalendarData() {
     tasksByDay,
     loadByDay,
     habitsByDay,
+    eventCountsByDay,
     averageLoad,
     overload,
     overdueTasks,

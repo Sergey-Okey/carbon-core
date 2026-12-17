@@ -1,151 +1,149 @@
-import {
-    PhAirplane,
-    PhAlarm,
-    PhAnchor,
-    PhAppleLogo,
-    PhArchive,
-    PhBaby,
-    PhBackpack,
-    PhBank,
-    PhBarbell,
-    PhBed,
-    PhBell,
-    PhBicycle,
-    PhBoat,
-    PhBone,
-    PhBookBookmark,
-    PhBookOpen,
-    PhBookmarkSimple,
-    PhBooks,
-    PhBrain,
-    PhBriefcase,
-    PhBuildings,
-    PhBus,
-    PhCake,
-    PhCalculator,
-    PhCalendarBlank,
-    PhCamera,
-    PhCar,
-    PhCat,
-    PhChartLine,
-    PhChartPieSlice,
-    PhChatCircle,
-    PhCheckCircle,
-    PhClipboardText,
-    PhClock,
-    PhCloud,
-    PhCode,
-    PhCoffee,
-    PhCoins,
-    PhCompass,
-    PhConfetti,
-    PhCpu,
-    PhCreditCard,
-    PhCrown,
-    PhCube,
-    PhDatabase,
-    PhDiamond,
-    PhDog,
-    PhDrop,
-    PhEnvelopeSimple,
-    PhEyeglasses,
-    PhFileText,
-    PhFilmStrip,
-    PhFlag,
-    PhFlame,
-    PhFlask,
-    PhFlower,
-    PhFolderOpen,
-    PhFootprints,
-    PhForkKnife,
-    PhGameController,
-    PhGearSix,
-    PhGift,
-    PhGlobe,
-    PhGlobeHemisphereWest,
-    PhGraduationCap,
-    PhHammer,
-    PhHandshake,
-    PhHeadphones,
-    PhHeart,
-    PhHeartbeat,
-    PhHexagon,
-    PhHouse,
-    PhImage,
-    PhKanban,
-    PhKey,
-    PhLamp,
-    PhLaptop,
-    PhLeaf,
-    PhLightbulb,
-    PhLightning,
-    PhLink,
-    PhListChecks,
-    PhLock,
-    PhMagicWand,
-    PhMapPin,
-    PhMapTrifold,
-    PhMedal,
-    PhMegaphone,
-    PhMicroscope,
-    PhMoney,
-    PhMoon,
-    PhMountains,
-    PhMusicNotes,
-    PhNavigationArrow,
-    PhNewspaper,
-    PhNote,
-    PhNotebook,
-    PhPackage,
-    PhPaintBrush,
-    PhPalette,
-    PhPaperPlaneTilt,
-    PhPaperclip,
-    PhPencilSimple,
-    PhPerson,
-    PhPhone,
-    PhPiggyBank,
-    PhPill,
-    PhPlug,
-    PhPushPin,
-    PhPuzzlePiece,
-    PhQuestion,
-    PhReceipt,
-    PhRecord,
-    PhRocketLaunch,
-    PhSailboat,
-    PhScroll,
-    PhShield,
-    PhShoppingBag,
-    PhShoppingCart,
-    PhSmiley,
-    PhSparkle,
-    PhStack,
-    PhStar,
-    PhStethoscope,
-    PhStorefront,
-    PhStudent,
-    PhSun,
-    PhTShirt,
-    PhTag,
-    PhTarget,
-    PhTelevision,
-    PhTent,
-    PhTerminal,
-    PhTicket,
-    PhTimer,
-    PhTrain,
-    PhTranslate,
-    PhTray,
-    PhTrendUp,
-    PhTrophy,
-    PhUmbrella,
-    PhUsers,
-    PhWallet,
-    PhWatch,
-    PhWifiHigh,
-    PhWrench,
-} from '@phosphor-icons/vue'
+import PhAirplane from '../node_modules/@phosphor-icons/vue/dist/icons/PhAirplane.vue.mjs'
+import PhAlarm from '../node_modules/@phosphor-icons/vue/dist/icons/PhAlarm.vue.mjs'
+import PhAnchor from '../node_modules/@phosphor-icons/vue/dist/icons/PhAnchor.vue.mjs'
+import PhAppleLogo from '../node_modules/@phosphor-icons/vue/dist/icons/PhAppleLogo.vue.mjs'
+import PhArchive from '../node_modules/@phosphor-icons/vue/dist/icons/PhArchive.vue.mjs'
+import PhBaby from '../node_modules/@phosphor-icons/vue/dist/icons/PhBaby.vue.mjs'
+import PhBackpack from '../node_modules/@phosphor-icons/vue/dist/icons/PhBackpack.vue.mjs'
+import PhBank from '../node_modules/@phosphor-icons/vue/dist/icons/PhBank.vue.mjs'
+import PhBarbell from '../node_modules/@phosphor-icons/vue/dist/icons/PhBarbell.vue.mjs'
+import PhBed from '../node_modules/@phosphor-icons/vue/dist/icons/PhBed.vue.mjs'
+import PhBell from '../node_modules/@phosphor-icons/vue/dist/icons/PhBell.vue.mjs'
+import PhBicycle from '../node_modules/@phosphor-icons/vue/dist/icons/PhBicycle.vue.mjs'
+import PhBoat from '../node_modules/@phosphor-icons/vue/dist/icons/PhBoat.vue.mjs'
+import PhBone from '../node_modules/@phosphor-icons/vue/dist/icons/PhBone.vue.mjs'
+import PhBookBookmark from '../node_modules/@phosphor-icons/vue/dist/icons/PhBookBookmark.vue.mjs'
+import PhBookOpen from '../node_modules/@phosphor-icons/vue/dist/icons/PhBookOpen.vue.mjs'
+import PhBookmarkSimple from '../node_modules/@phosphor-icons/vue/dist/icons/PhBookmarkSimple.vue.mjs'
+import PhBooks from '../node_modules/@phosphor-icons/vue/dist/icons/PhBooks.vue.mjs'
+import PhBrain from '../node_modules/@phosphor-icons/vue/dist/icons/PhBrain.vue.mjs'
+import PhBriefcase from '../node_modules/@phosphor-icons/vue/dist/icons/PhBriefcase.vue.mjs'
+import PhBuildings from '../node_modules/@phosphor-icons/vue/dist/icons/PhBuildings.vue.mjs'
+import PhBus from '../node_modules/@phosphor-icons/vue/dist/icons/PhBus.vue.mjs'
+import PhCake from '../node_modules/@phosphor-icons/vue/dist/icons/PhCake.vue.mjs'
+import PhCalculator from '../node_modules/@phosphor-icons/vue/dist/icons/PhCalculator.vue.mjs'
+import PhCalendarBlank from '../node_modules/@phosphor-icons/vue/dist/icons/PhCalendarBlank.vue.mjs'
+import PhCamera from '../node_modules/@phosphor-icons/vue/dist/icons/PhCamera.vue.mjs'
+import PhCar from '../node_modules/@phosphor-icons/vue/dist/icons/PhCar.vue.mjs'
+import PhCat from '../node_modules/@phosphor-icons/vue/dist/icons/PhCat.vue.mjs'
+import PhChartLine from '../node_modules/@phosphor-icons/vue/dist/icons/PhChartLine.vue.mjs'
+import PhChartPieSlice from '../node_modules/@phosphor-icons/vue/dist/icons/PhChartPieSlice.vue.mjs'
+import PhChatCircle from '../node_modules/@phosphor-icons/vue/dist/icons/PhChatCircle.vue.mjs'
+import PhCheckCircle from '../node_modules/@phosphor-icons/vue/dist/icons/PhCheckCircle.vue.mjs'
+import PhClipboardText from '../node_modules/@phosphor-icons/vue/dist/icons/PhClipboardText.vue.mjs'
+import PhClock from '../node_modules/@phosphor-icons/vue/dist/icons/PhClock.vue.mjs'
+import PhCloud from '../node_modules/@phosphor-icons/vue/dist/icons/PhCloud.vue.mjs'
+import PhCode from '../node_modules/@phosphor-icons/vue/dist/icons/PhCode.vue.mjs'
+import PhCoffee from '../node_modules/@phosphor-icons/vue/dist/icons/PhCoffee.vue.mjs'
+import PhCoins from '../node_modules/@phosphor-icons/vue/dist/icons/PhCoins.vue.mjs'
+import PhCompass from '../node_modules/@phosphor-icons/vue/dist/icons/PhCompass.vue.mjs'
+import PhConfetti from '../node_modules/@phosphor-icons/vue/dist/icons/PhConfetti.vue.mjs'
+import PhCpu from '../node_modules/@phosphor-icons/vue/dist/icons/PhCpu.vue.mjs'
+import PhCreditCard from '../node_modules/@phosphor-icons/vue/dist/icons/PhCreditCard.vue.mjs'
+import PhCrown from '../node_modules/@phosphor-icons/vue/dist/icons/PhCrown.vue.mjs'
+import PhCube from '../node_modules/@phosphor-icons/vue/dist/icons/PhCube.vue.mjs'
+import PhDatabase from '../node_modules/@phosphor-icons/vue/dist/icons/PhDatabase.vue.mjs'
+import PhDiamond from '../node_modules/@phosphor-icons/vue/dist/icons/PhDiamond.vue.mjs'
+import PhDog from '../node_modules/@phosphor-icons/vue/dist/icons/PhDog.vue.mjs'
+import PhDrop from '../node_modules/@phosphor-icons/vue/dist/icons/PhDrop.vue.mjs'
+import PhEnvelopeSimple from '../node_modules/@phosphor-icons/vue/dist/icons/PhEnvelopeSimple.vue.mjs'
+import PhEyeglasses from '../node_modules/@phosphor-icons/vue/dist/icons/PhEyeglasses.vue.mjs'
+import PhFileText from '../node_modules/@phosphor-icons/vue/dist/icons/PhFileText.vue.mjs'
+import PhFilmStrip from '../node_modules/@phosphor-icons/vue/dist/icons/PhFilmStrip.vue.mjs'
+import PhFlag from '../node_modules/@phosphor-icons/vue/dist/icons/PhFlag.vue.mjs'
+import PhFlame from '../node_modules/@phosphor-icons/vue/dist/icons/PhFlame.vue.mjs'
+import PhFlask from '../node_modules/@phosphor-icons/vue/dist/icons/PhFlask.vue.mjs'
+import PhFlower from '../node_modules/@phosphor-icons/vue/dist/icons/PhFlower.vue.mjs'
+import PhFolderOpen from '../node_modules/@phosphor-icons/vue/dist/icons/PhFolderOpen.vue.mjs'
+import PhFootprints from '../node_modules/@phosphor-icons/vue/dist/icons/PhFootprints.vue.mjs'
+import PhForkKnife from '../node_modules/@phosphor-icons/vue/dist/icons/PhForkKnife.vue.mjs'
+import PhGameController from '../node_modules/@phosphor-icons/vue/dist/icons/PhGameController.vue.mjs'
+import PhGearSix from '../node_modules/@phosphor-icons/vue/dist/icons/PhGearSix.vue.mjs'
+import PhGift from '../node_modules/@phosphor-icons/vue/dist/icons/PhGift.vue.mjs'
+import PhGlobe from '../node_modules/@phosphor-icons/vue/dist/icons/PhGlobe.vue.mjs'
+import PhGlobeHemisphereWest from '../node_modules/@phosphor-icons/vue/dist/icons/PhGlobeHemisphereWest.vue.mjs'
+import PhGraduationCap from '../node_modules/@phosphor-icons/vue/dist/icons/PhGraduationCap.vue.mjs'
+import PhHammer from '../node_modules/@phosphor-icons/vue/dist/icons/PhHammer.vue.mjs'
+import PhHandshake from '../node_modules/@phosphor-icons/vue/dist/icons/PhHandshake.vue.mjs'
+import PhHeadphones from '../node_modules/@phosphor-icons/vue/dist/icons/PhHeadphones.vue.mjs'
+import PhHeart from '../node_modules/@phosphor-icons/vue/dist/icons/PhHeart.vue.mjs'
+import PhHeartbeat from '../node_modules/@phosphor-icons/vue/dist/icons/PhHeartbeat.vue.mjs'
+import PhHexagon from '../node_modules/@phosphor-icons/vue/dist/icons/PhHexagon.vue.mjs'
+import PhHouse from '../node_modules/@phosphor-icons/vue/dist/icons/PhHouse.vue.mjs'
+import PhImage from '../node_modules/@phosphor-icons/vue/dist/icons/PhImage.vue.mjs'
+import PhKanban from '../node_modules/@phosphor-icons/vue/dist/icons/PhKanban.vue.mjs'
+import PhKey from '../node_modules/@phosphor-icons/vue/dist/icons/PhKey.vue.mjs'
+import PhLamp from '../node_modules/@phosphor-icons/vue/dist/icons/PhLamp.vue.mjs'
+import PhLaptop from '../node_modules/@phosphor-icons/vue/dist/icons/PhLaptop.vue.mjs'
+import PhLeaf from '../node_modules/@phosphor-icons/vue/dist/icons/PhLeaf.vue.mjs'
+import PhLightbulb from '../node_modules/@phosphor-icons/vue/dist/icons/PhLightbulb.vue.mjs'
+import PhLightning from '../node_modules/@phosphor-icons/vue/dist/icons/PhLightning.vue.mjs'
+import PhLink from '../node_modules/@phosphor-icons/vue/dist/icons/PhLink.vue.mjs'
+import PhListChecks from '../node_modules/@phosphor-icons/vue/dist/icons/PhListChecks.vue.mjs'
+import PhLock from '../node_modules/@phosphor-icons/vue/dist/icons/PhLock.vue.mjs'
+import PhMagicWand from '../node_modules/@phosphor-icons/vue/dist/icons/PhMagicWand.vue.mjs'
+import PhMapPin from '../node_modules/@phosphor-icons/vue/dist/icons/PhMapPin.vue.mjs'
+import PhMapTrifold from '../node_modules/@phosphor-icons/vue/dist/icons/PhMapTrifold.vue.mjs'
+import PhMedal from '../node_modules/@phosphor-icons/vue/dist/icons/PhMedal.vue.mjs'
+import PhMegaphone from '../node_modules/@phosphor-icons/vue/dist/icons/PhMegaphone.vue.mjs'
+import PhMicroscope from '../node_modules/@phosphor-icons/vue/dist/icons/PhMicroscope.vue.mjs'
+import PhMoney from '../node_modules/@phosphor-icons/vue/dist/icons/PhMoney.vue.mjs'
+import PhMoon from '../node_modules/@phosphor-icons/vue/dist/icons/PhMoon.vue.mjs'
+import PhMountains from '../node_modules/@phosphor-icons/vue/dist/icons/PhMountains.vue.mjs'
+import PhMusicNotes from '../node_modules/@phosphor-icons/vue/dist/icons/PhMusicNotes.vue.mjs'
+import PhNavigationArrow from '../node_modules/@phosphor-icons/vue/dist/icons/PhNavigationArrow.vue.mjs'
+import PhNewspaper from '../node_modules/@phosphor-icons/vue/dist/icons/PhNewspaper.vue.mjs'
+import PhNote from '../node_modules/@phosphor-icons/vue/dist/icons/PhNote.vue.mjs'
+import PhNotebook from '../node_modules/@phosphor-icons/vue/dist/icons/PhNotebook.vue.mjs'
+import PhPackage from '../node_modules/@phosphor-icons/vue/dist/icons/PhPackage.vue.mjs'
+import PhPaintBrush from '../node_modules/@phosphor-icons/vue/dist/icons/PhPaintBrush.vue.mjs'
+import PhPalette from '../node_modules/@phosphor-icons/vue/dist/icons/PhPalette.vue.mjs'
+import PhPaperPlaneTilt from '../node_modules/@phosphor-icons/vue/dist/icons/PhPaperPlaneTilt.vue.mjs'
+import PhPaperclip from '../node_modules/@phosphor-icons/vue/dist/icons/PhPaperclip.vue.mjs'
+import PhPencilSimple from '../node_modules/@phosphor-icons/vue/dist/icons/PhPencilSimple.vue.mjs'
+import PhPerson from '../node_modules/@phosphor-icons/vue/dist/icons/PhPerson.vue.mjs'
+import PhPhone from '../node_modules/@phosphor-icons/vue/dist/icons/PhPhone.vue.mjs'
+import PhPiggyBank from '../node_modules/@phosphor-icons/vue/dist/icons/PhPiggyBank.vue.mjs'
+import PhPill from '../node_modules/@phosphor-icons/vue/dist/icons/PhPill.vue.mjs'
+import PhPlug from '../node_modules/@phosphor-icons/vue/dist/icons/PhPlug.vue.mjs'
+import PhPushPin from '../node_modules/@phosphor-icons/vue/dist/icons/PhPushPin.vue.mjs'
+import PhPuzzlePiece from '../node_modules/@phosphor-icons/vue/dist/icons/PhPuzzlePiece.vue.mjs'
+import PhQuestion from '../node_modules/@phosphor-icons/vue/dist/icons/PhQuestion.vue.mjs'
+import PhReceipt from '../node_modules/@phosphor-icons/vue/dist/icons/PhReceipt.vue.mjs'
+import PhRecord from '../node_modules/@phosphor-icons/vue/dist/icons/PhRecord.vue.mjs'
+import PhRocketLaunch from '../node_modules/@phosphor-icons/vue/dist/icons/PhRocketLaunch.vue.mjs'
+import PhSailboat from '../node_modules/@phosphor-icons/vue/dist/icons/PhSailboat.vue.mjs'
+import PhScroll from '../node_modules/@phosphor-icons/vue/dist/icons/PhScroll.vue.mjs'
+import PhShield from '../node_modules/@phosphor-icons/vue/dist/icons/PhShield.vue.mjs'
+import PhShoppingBag from '../node_modules/@phosphor-icons/vue/dist/icons/PhShoppingBag.vue.mjs'
+import PhShoppingCart from '../node_modules/@phosphor-icons/vue/dist/icons/PhShoppingCart.vue.mjs'
+import PhSmiley from '../node_modules/@phosphor-icons/vue/dist/icons/PhSmiley.vue.mjs'
+import PhSparkle from '../node_modules/@phosphor-icons/vue/dist/icons/PhSparkle.vue.mjs'
+import PhStack from '../node_modules/@phosphor-icons/vue/dist/icons/PhStack.vue.mjs'
+import PhStar from '../node_modules/@phosphor-icons/vue/dist/icons/PhStar.vue.mjs'
+import PhStethoscope from '../node_modules/@phosphor-icons/vue/dist/icons/PhStethoscope.vue.mjs'
+import PhStorefront from '../node_modules/@phosphor-icons/vue/dist/icons/PhStorefront.vue.mjs'
+import PhStudent from '../node_modules/@phosphor-icons/vue/dist/icons/PhStudent.vue.mjs'
+import PhSun from '../node_modules/@phosphor-icons/vue/dist/icons/PhSun.vue.mjs'
+import PhTShirt from '../node_modules/@phosphor-icons/vue/dist/icons/PhTShirt.vue.mjs'
+import PhTag from '../node_modules/@phosphor-icons/vue/dist/icons/PhTag.vue.mjs'
+import PhTarget from '../node_modules/@phosphor-icons/vue/dist/icons/PhTarget.vue.mjs'
+import PhTelevision from '../node_modules/@phosphor-icons/vue/dist/icons/PhTelevision.vue.mjs'
+import PhTent from '../node_modules/@phosphor-icons/vue/dist/icons/PhTent.vue.mjs'
+import PhTerminal from '../node_modules/@phosphor-icons/vue/dist/icons/PhTerminal.vue.mjs'
+import PhTicket from '../node_modules/@phosphor-icons/vue/dist/icons/PhTicket.vue.mjs'
+import PhTimer from '../node_modules/@phosphor-icons/vue/dist/icons/PhTimer.vue.mjs'
+import PhTrain from '../node_modules/@phosphor-icons/vue/dist/icons/PhTrain.vue.mjs'
+import PhTranslate from '../node_modules/@phosphor-icons/vue/dist/icons/PhTranslate.vue.mjs'
+import PhTray from '../node_modules/@phosphor-icons/vue/dist/icons/PhTray.vue.mjs'
+import PhTrendUp from '../node_modules/@phosphor-icons/vue/dist/icons/PhTrendUp.vue.mjs'
+import PhTrophy from '../node_modules/@phosphor-icons/vue/dist/icons/PhTrophy.vue.mjs'
+import PhUmbrella from '../node_modules/@phosphor-icons/vue/dist/icons/PhUmbrella.vue.mjs'
+import PhUsers from '../node_modules/@phosphor-icons/vue/dist/icons/PhUsers.vue.mjs'
+import PhWallet from '../node_modules/@phosphor-icons/vue/dist/icons/PhWallet.vue.mjs'
+import PhWatch from '../node_modules/@phosphor-icons/vue/dist/icons/PhWatch.vue.mjs'
+import PhWifiHigh from '../node_modules/@phosphor-icons/vue/dist/icons/PhWifiHigh.vue.mjs'
+import PhWrench from '../node_modules/@phosphor-icons/vue/dist/icons/PhWrench.vue.mjs'
 import type { Component } from 'vue'
 
 export type BoardIconGroup = {

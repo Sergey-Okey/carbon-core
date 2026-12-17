@@ -58,7 +58,12 @@
       :stage-name="stageProposals.stageName"
       :items="stageProposals.items"
       :loading="stageProposals.loading"
-      :busy="proposalBusy"
+      :capacity="weekCapacity"
+      :error="stageProposals.error"
+      :applied="stageProposals.appliedIndex !== undefined"
+      @retry="proposeStageBundles(stageProposals.stageId)"
+      @undo="undoProposal"
+      @change="updateProposalChoice"
       @accept="acceptStageProposal"
       @dismiss="dismissStageProposals"
     />
@@ -76,6 +81,10 @@
       @edge-update="onEdgeUpdate" @node-click="onNodeClick" @edge-click="onEdgeClick" @pane-click="onPaneClick"
       @pane-dblclick="onPaneDblClick" @contextmenu.prevent>
       <Background :variant="BackgroundVariant.Dots" :gap="20" :size="1.5" />
+      <template #zoom-pane>
+        <StagePreview v-if="previewFrames.length && stageProposals"
+          :frames="previewFrames" :branch-id="stageProposals.branchId" :items="stageProposals.items" />
+      </template>
 
       <BoardTabs @export-png="exportBoardPng" />
 
@@ -101,7 +110,12 @@
           @add-stage="addMilestoneToSelectedBranch(nodeProps.data.branchId)" />
       </template>
       <template #node-milestone-node="nodeProps">
-        <MilestoneNode :data="nodeProps.data" :selected="isNodeSelected(nodeProps.id)" @edit="
+        <MilestoneNode :data="nodeProps.data" :selected="isNodeSelected(nodeProps.id)"
+          :preview="previewById.get(nodeProps.id)"
+          :is-anchor="previewFrames[0]?.id === nodeProps.id"
+          :can-propose="canEditSharedBoard"
+          :proposing="stageProposals?.loading && stageProposals.stageId === nodeProps.id"
+          @propose="proposeStageBundles" @edit="
           nodeProps.data.milestone &&
           openMilestoneEditor(nodeProps.data.milestone)
           " />
@@ -159,18 +173,18 @@ import {
   type EdgeMouseEvent,
 } from '@vue-flow/core'
 import { markRaw } from 'vue'
-import {
-  GitBranch,
-  Link2,
-  Plus,
-  PlusCircle,
-  Sparkles,
-  Waypoints,
-} from 'lucide-vue-next'
+import GitBranch from 'lucide-vue-next/dist/esm/icons/git-branch.js'
+import Link2 from 'lucide-vue-next/dist/esm/icons/link-2.js'
+import Plus from 'lucide-vue-next/dist/esm/icons/plus.js'
+import PlusCircle from 'lucide-vue-next/dist/esm/icons/circle-plus.js'
+import Sparkles from 'lucide-vue-next/dist/esm/icons/sparkles.js'
+import Waypoints from 'lucide-vue-next/dist/esm/icons/waypoints.js'
 import type { Branch, BranchNodeData, Milestone } from '~/types/branch.types'
 import { parsePortHandle, portHandleId } from '~/utils/boardPorts'
 import { exportBoardImage } from '~/utils/exportBoardImage'
-import { stageHint } from '~/utils/boardStaleness'
+import { continuationPath, continuationItems, placeContinuation, type StageChange, type StageFrame } from '~/utils/stageContinuation'
+import StagePreview from './StagePreview.vue'
+import type { Task } from '~/types/task.types'
 import { planStageLook } from '~/utils/planLook'
 import { useMobileLayout } from '~/composables/useMobileLayout'
 import BranchNode from './BranchNode.vue'
@@ -186,7 +200,7 @@ const settingsStore = useSettingsStore()
 const guidedTour = useGuidedTourStore()
 const tasksStore = useTasksStore()
 const uiStore = useUIStore()
-const { fitView, getSelectedNodes, connectionStartHandle, screenToFlowCoordinate } =
+const { fitView, fitBounds, findNode, getSelectedNodes, connectionStartHandle, screenToFlowCoordinate } =
   useVueFlow()
 const { applyNetworkLayout } = useAutoLayout()
 const { isMobile, boardLayoutDensity } = useMobileLayout()
@@ -203,7 +217,7 @@ const defaultEdgeOptions = computed(() => ({
   style: { stroke: 'var(--dim)', strokeWidth: 1.35 },
 }))
 
-const history = ref<{ branches: Branch[]; edges: Edge[] }[]>([])
+const history = ref<{ branches: Branch[]; edges: Edge[]; createdTasks?: Task[] }[]>([])
 const historyIndex = ref(-1)
 const isRestoring = ref(false)
 const canUndo = computed(() => historyIndex.value > 0)
@@ -371,132 +385,218 @@ function dismissFirstSteps() {
   if (import.meta.client) localStorage.setItem(FIRST_STEPS_KEY, '1')
 }
 
-// Связки от Тими: активный этап без задач или без движения получает
-// готовые связки «этап + задачи» — принимаются кликом прямо на доске.
-const stageProposals = ref<{
+type Proposal = {
+  boardId: string
+  branchId: string
   stageId: string
   stageName: string
+  version: string
   loading: boolean
-  items: Array<{ title: string; tasks: string[] }>
-} | null>(null)
-const proposalBusy = ref(false)
-const proposedForStages = new Set<string>()
-
-function activeStageOfBoard(): Milestone | null {
-  const activeBoard = branchesStore.boards.find(
-    (board) => board.id === branchesStore.activeBoardId,
-  )
-  if (!activeBoard || activeBoard.role === 'viewer' || activeBoard.role === 'copy') return null
-  return (
-    activeBoard.branches
-      .flatMap((branch) => branch.milestones)
-      .find((milestone) => milestone.status === 'active') ?? null
-  )
+  error: string
+  items: StageChange[]
+  edgeIds: Set<string>
+  frames?: StageFrame[]
+  appliedIndex?: number
 }
 
+const stageProposals = shallowRef<Proposal | null>(null)
+const previewFrames = computed(() => {
+  const plan = stageProposals.value
+  return plan && plan.appliedIndex === undefined && plan.frames ? plan.frames : []
+})
+function updateProposalChoice(index: number, includeTask: boolean) {
+  const plan = stageProposals.value
+  if (!plan || plan.appliedIndex !== undefined) return
+  const items = plan.items.map((item, i) => i === index ? { ...item, includeTask } : item)
+  stageProposals.value = { ...plan, items }
+}
+const previewById = computed(() => {
+  const titles = new Map<string, { title: string; step: number; includeTask: boolean }>()
+  previewFrames.value.slice(1).forEach((frame, i) => {
+    if (frame.id) titles.set(frame.id, { ...stageProposals.value!.items[i], step: i + 1 })
+  })
+  return titles
+})
+provide('timi-preview-edges', computed(() => {
+  const frames = previewFrames.value
+  return new Set(branchesStore.edges.filter(edge => frames.some((frame, index) =>
+    index > 0 && frame.id === edge.target && frames[index - 1].id === edge.source,
+  )).map(edge => edge.id))
+}))
+
+function frameOf(node: FlowNode): StageFrame {
+  const graphNode = findNode(node.id)
+  const { x, y } = graphNode?.position ?? node.position
+  return {
+    id: node.id, x, y,
+    width: graphNode?.dimensions.width || 220,
+    height: graphNode?.dimensions.height || 160,
+  }
+}
+
+function framePreview(frames: StageFrame[]) {
+  const x = Math.min(...frames.map(frame => frame.x))
+  const y = Math.min(...frames.map(frame => frame.y))
+  const width = Math.max(...frames.map(frame => frame.x + frame.width)) - x
+  const height = Math.max(...frames.map(frame => frame.y + frame.height)) - y
+  const compact = (boardWrapper.value?.clientWidth ?? 0) < 960
+  void fitBounds({ x, y, width, height }, {
+    padding: { left: '40px', right: compact ? '40px' : '374px', top: compact ? '310px' : '100px', bottom: '100px' },
+    duration: 0,
+  })
+}
+const weekCapacity = computed(() => Math.max(0, 3 - tasksStore.getTasksByType('TASK_WEEK').length))
+let proposalRequest: AbortController | undefined
+provide('timi-active-edges', computed(() => stageProposals.value?.loading
+  ? stageProposals.value.edgeIds : undefined))
+
 function dismissStageProposals() {
+  proposalRequest?.abort()
   stageProposals.value = null
 }
 
-async function proposeStageBundles() {
-  const stage = activeStageOfBoard()
-  if (!stage) {
-    stageProposals.value = null
+onBeforeUnmount(dismissStageProposals)
+watch([() => uiStore.activeNav, () => branchesStore.activeBoardId], dismissStageProposals)
+
+function stageContext(stageId: string) {
+  if (uiStore.activeNav !== 'board' || !canEditSharedBoard.value) return
+  const branch = getBranchByNodeId(stageId)
+  const stage = branch?.milestones.find(item => item.id === stageId)
+  if (!branch || !stage || stage.status !== 'active') return
+  const path = continuationPath(branch, stage, branchesStore.edges)
+  const linked = tasksStore.tasks.filter(task => branch.taskIds.includes(task.id))
+  const version = JSON.stringify([branchesStore.activeBoardId, branch, branchesStore.edges, linked])
+  return { branch, stage, path, version }
+}
+
+const changedPlan = 'План изменился. Запросите новое предложение'
+
+watch(() => branchesStore.graphRevision, () => {
+  const plan = stageProposals.value
+  if (!plan || plan.appliedIndex !== undefined || plan.error) return
+  if (stageContext(plan.stageId)?.version === plan.version) return
+  dismissStageProposals()
+  warning(changedPlan)
+})
+
+async function proposeStageBundles(stageId: string) {
+  dismissStageProposals()
+  const context = stageContext(stageId)
+  if (!context) return
+  const { branch, stage, path, version } = context
+  if (path.blocked) {
+    warning('У этапа несколько продолжений. Выберите нужный этап на доске')
     return
   }
-  const hintKind = stageHint(stage, tasksStore.tasks, tasksStore.completionLog)
-  if (!hintKind || uiStore.activeNav !== 'board') return
-  if (stageProposals.value?.stageId === stage.id) return
-  if (proposedForStages.has(stage.id)) return
-  proposedForStages.add(stage.id)
-  stageProposals.value = { stageId: stage.id, stageName: stage.name, loading: true, items: [] }
+  const pending: Proposal = {
+    stageId, boardId: branchesStore.activeBoardId, branchId: branch.id,
+    stageName: stage.name, loading: true, items: [], error: '', version, edgeIds: path.edgeIds,
+  }
+  stageProposals.value = pending
+  const controller = new AbortController()
+  proposalRequest = controller
   try {
     const response = await $fetch<{
       reply?: { widget?: { items?: Array<{ label?: unknown; hint?: unknown }> } | null }
     }>('/api/ai/act', {
       method: 'POST',
+      signal: controller.signal,
+      timeout: 45000,
       body: {
-        text:
-          hintKind === 'no-tasks'
-            ? `Этап «${stage.name}» без задач. Предложи 3 следующих этапа, чтобы его наполнить. Ничего не создавай: actions — пустой массив. Варианты покажи в widget kind list: label — название этапа, hint — 1–2 задачи через точку с запятой.`
-            : `Этап «${stage.name}» давно без движения. Предложи 3 варианта, куда двигаться дальше маленькими шагами. Ничего не создавай: actions — пустой массив. Варианты покажи в widget kind list: label — шаг или название этапа, hint — пояснение.`,
-        snapshot: buildTimiSnapshot(),
+        text: 'Предложи продолжение от selectedStage в виде трёх последовательных этапов. ' +
+          'Первыми предложи новые названия следующих этапов followingStages по порядку, сохраняя смысл их задач. ' +
+          'Ничего не создавай. Верни actions: [], widget kind list. В каждом item label — название этапа, hint — одна конкретная задача на неделю.',
+        snapshot: {
+          ...buildTimiSnapshot(),
+          selectedStage: { ...stage, branchId: branch.id, branchName: branch.displayName },
+          followingStages: path.following,
+        },
         history: [],
         localMemory: [],
       },
     })
-    const items = (response.reply?.widget?.items ?? [])
-      .map((item) => ({
-        title: typeof item.label === 'string' ? item.label.trim().slice(0, 120) : '',
-        tasks:
-          typeof item.hint === 'string'
-            ? item.hint
-                .split(';')
-                .map((value) => value.trim())
-                .filter(Boolean)
-                .slice(0, 3)
-            : [],
-      }))
-      .filter((item) => item.title)
-      .slice(0, 3)
-    stageProposals.value = { stageId: stage.id, stageName: stage.name, loading: false, items }
+    if (stageProposals.value !== pending) return
+    const current = stageContext(stageId)
+    if (!current || current.version !== version || current.branch.id !== branch.id) {
+      dismissStageProposals()
+      warning(changedPlan)
+      return
+    }
+    const items = continuationItems(response.reply?.widget?.items ?? [], path.following, [
+      ...branch.milestones.map(item => item.name),
+      ...tasksStore.tasks.filter(task => branch.taskIds.includes(task.id)).map(task => task.title),
+    ], weekCapacity.value)
+    if (!items.length) throw new Error('Empty continuation')
+    const occupied = nodes.value.map(frameOf)
+    const start = occupied.find(frame => frame.id === stageId)
+    if (!start) throw new Error('Missing active stage')
+    const following = current.path.following.map(node => {
+      const frame = occupied.find(item => item.id === node.id)
+      if (!frame) throw new Error('Missing linked stage')
+      return frame
+    })
+    const frames = placeContinuation(start, following, items.length, occupied)
+    stageProposals.value = { ...pending, loading: false, items, frames }
+    framePreview(frames)
   } catch {
-    // Без ключа модели или при ошибке предложения просто не показываются.
-    stageProposals.value = null
+    if (stageProposals.value === pending) {
+      stageProposals.value = {
+        ...pending, loading: false, error: 'Тими не удалось составить план. Попробуйте ещё раз',
+      }
+    }
   }
 }
 
-watch(
-  () => {
-    const stage = activeStageOfBoard()
-    if (!stage) return ''
-    return `${stage.id}:${stageHint(stage, tasksStore.tasks, tasksStore.completionLog) ?? ''}`
-  },
-  (key) => {
-    if (key.endsWith(':no-tasks') || key.endsWith(':stale')) void proposeStageBundles()
-    else stageProposals.value = null
-  },
-  { immediate: true },
-)
-
-watch(
-  () => uiStore.activeNav,
-  (nav) => {
-    if (nav === 'board') void proposeStageBundles()
-  },
-)
-
-async function acceptStageProposal(
-  payload: { index: number; item: { title: string; tasks: string[] } },
-) {
-  const stage = activeStageOfBoard()
-  if (!stage || proposalBusy.value) return
-  proposalBusy.value = true
-  try {
-    const branchId = branchesStore.branches.find((branch) =>
-      branch.milestones.some((milestone) => milestone.id === stage.id),
-    )?.id
-    const created = branchesStore.addMilestoneWithoutEdge(branchId ?? null, payload.item.title)
-    if (!created) return
-    branchesStore.connectNodes(stage.id, created.id)
-    const look = planStageLook(payload.item.title, branchesStore.branches.length)
-    const updates: Partial<Milestone> = { icon: look.icon, markerColor: look.markerColor }
-    const taskIds: string[] = []
-    for (const title of payload.item.tasks.slice(0, 3)) {
-      const task = tasksStore.addTask({ title, type: 'TASK_WEEK' as TaskType, tagIds: [] })
-      if (task) taskIds.push(task.id)
-    }
-    if (taskIds.length) updates.taskIds = taskIds
-    if (Object.keys(updates).length) branchesStore.updateMilestone(created.id, updates)
-    const current = stageProposals.value
-    if (current) {
-      const items = current.items.filter((_, index) => index !== payload.index)
-      stageProposals.value = items.length ? { ...current, items } : null
-    }
-    success(`Этап «${payload.item.title}» на доске — задачи привязаны`)
-  } finally {
-    proposalBusy.value = false
+function acceptStageProposal(items: StageChange[]) {
+  const proposal = stageProposals.value
+  if (!proposal?.frames || proposal.loading || proposal.error || proposal.appliedIndex !== undefined) return
+  const context = stageContext(proposal.stageId)
+  if (!context || proposal.boardId !== branchesStore.activeBoardId ||
+      proposal.branchId !== context.branch.id || proposal.version !== context.version ||
+      items.filter(item => item.includeTask).length > weekCapacity.value) {
+    dismissStageProposals()
+    warning(changedPlan)
+    return
   }
+  const { stage, path } = context
+  const createdTasks: Task[] = []
+  let source = stage
+  const latest = history.value[historyIndex.value]
+  if (!latest || JSON.stringify([latest.branches, latest.edges]) !==
+      JSON.stringify([branchesStore.branches, branchesStore.edges])) saveToHistory()
+  for (const [index, item] of items.entries()) {
+    const linked = path.following[index]
+    const task = item.includeTask && item.task
+      ? tasksStore.addTask({ title: item.task, type: 'TASK_WEEK', tagIds: [] })
+      : null
+    if (task) createdTasks.push(task)
+    const taskIds = [...(linked?.taskIds ?? []), ...(task ? [task.id] : [])]
+    if (linked) {
+      branchesStore.updateMilestone(linked.id, { name: item.title, taskIds })
+      source = linked
+    } else {
+      const look = planStageLook(item.title, index)
+      const { x, y } = proposal.frames[index + 1]
+      const position = { x, y }
+      const next = branchesStore.createMilestoneFromSource(source.id, {
+        name: item.title, icon: look.icon, markerColor: look.markerColor, taskIds, position,
+      })
+      if (!next) break
+      source = next
+    }
+  }
+  branchesStore.flushActiveBoard()
+  syncNodesAndEdges()
+  saveToHistory(createdTasks)
+  stageProposals.value = { ...proposal, appliedIndex: historyIndex.value }
+  if (branchesStore.getActiveBoard()?.shared) sharedSync.flushPush(proposal.boardId)
+  nextTick(() => fitBoardView())
+}
+
+function undoProposal() {
+  const proposal = stageProposals.value
+  if (!proposal || proposal.appliedIndex !== historyIndex.value || !canEditSharedBoard.value) return
+  undo()
 }
 
 const selectedNodeId = ref<string | null>(null)
@@ -699,12 +799,16 @@ function cloneState() {
   }
 }
 
-function saveToHistory() {
+function saveToHistory(createdTasks?: Task[]) {
   if (isRestoring.value) return
+  if (stageProposals.value?.appliedIndex !== undefined) dismissStageProposals()
   if (historyIndex.value < history.value.length - 1) {
     history.value = history.value.slice(0, historyIndex.value + 1)
   }
-  history.value.push(cloneState())
+  history.value.push({
+    ...cloneState(),
+    ...(createdTasks ? { createdTasks: JSON.parse(JSON.stringify(createdTasks)) } : {}),
+  })
   historyIndex.value = history.value.length - 1
 }
 
@@ -735,15 +839,46 @@ function resetBoardHistory() {
 }
 
 function undo() {
-  if (!canUndo.value) return
+  if (!canUndo.value || !canEditSharedBoard.value) return
+  const current = history.value[historyIndex.value]
+  if (current.createdTasks) {
+    if (JSON.stringify([current.branches, current.edges]) !==
+        JSON.stringify([branchesStore.branches, branchesStore.edges]) ||
+        current.createdTasks.some(task =>
+          JSON.stringify(task) !== JSON.stringify(tasksStore.tasks.find(item => item.id === task.id)))) {
+      warning(changedPlan)
+      dismissStageProposals()
+      resetBoardHistory()
+      return
+    }
+    const ids = new Set(current.createdTasks.map(task => task.id))
+    tasksStore.tasks = tasksStore.tasks.filter(task => !ids.has(task.id))
+  }
+  dismissStageProposals()
   historyIndex.value--
   restoreSnapshot(historyIndex.value)
+  if (current.createdTasks && branchesStore.getActiveBoard()?.shared) sharedSync.flushPush(branchesStore.activeBoardId)
 }
 
 function redo() {
-  if (!canRedo.value) return
+  if (!canRedo.value || !canEditSharedBoard.value) return
+  const next = history.value[historyIndex.value + 1]
+  if (next.createdTasks) {
+    const current = history.value[historyIndex.value]
+    if (JSON.stringify([current.branches, current.edges]) !==
+        JSON.stringify([branchesStore.branches, branchesStore.edges]) ||
+        next.createdTasks.length > weekCapacity.value ||
+        next.createdTasks.some(task => tasksStore.tasks.some(item => item.id === task.id))) {
+      warning(changedPlan)
+      resetBoardHistory()
+      return
+    }
+    tasksStore.tasks.push(...JSON.parse(JSON.stringify(next.createdTasks)))
+  }
+  dismissStageProposals()
   historyIndex.value++
   restoreSnapshot(historyIndex.value)
+  if (next.createdTasks && branchesStore.getActiveBoard()?.shared) sharedSync.flushPush(branchesStore.activeBoardId)
 }
 
 function syncNodesAndEdges() {
@@ -994,6 +1129,7 @@ async function deleteSelectedMilestone() {
 }
 
 function alignLayoutSmart(selectedVariantIndex?: number) {
+  dismissStageProposals()
   if (!canEditSharedBoard.value || branchesStore.branches.length === 0) return
 
   const layoutDensity = boardLayoutDensity.value as 'compact' | 'normal' | 'wide'
@@ -1184,6 +1320,10 @@ function onBoardSearchNext() {
 }
 
 function handleKeyDown(event: KeyboardEvent) {
+  if (event.key === 'Escape' && stageProposals.value) {
+    dismissStageProposals()
+    return
+  }
   const target = event.target as HTMLElement | null
   const isTyping =
     target?.closest('input, textarea, select, [contenteditable="true"], .app-modal-overlay')
@@ -1589,6 +1729,7 @@ function onNodeDrag({
   node: Node
   nodes?: Node[]
 }) {
+  if (stageProposals.value) dismissStageProposals()
   isNodeDragging = true
   const moved = draggedNodes?.length ? draggedNodes : [node]
   applyDraggedPositions(moved)
@@ -1614,6 +1755,7 @@ function onNodeDragStop({
 }
 
 async function fitBoardView() {
+  if (previewFrames.value.length) return framePreview(previewFrames.value)
   if (isMobile.value) return
 
   const branchId =
@@ -1712,6 +1854,13 @@ watch(
   () => uiStore.pendingNavTarget,
   (target) => {
     if (!target) return
+    if (target.kind === 'plan') {
+      uiStore.clearPendingNavTarget()
+      nextTick(() => requestAnimationFrame(() => {
+        if (branchesStore.activeBoardId === target.id) void fitBoardView()
+      }))
+      return
+    }
     if (target.kind !== 'branch' && target.kind !== 'milestone') return
     const id = target.id
     uiStore.clearPendingNavTarget()
@@ -1750,6 +1899,8 @@ watch(
   background: transparent;
   width: 100%;
   height: 100%;
+  // Keep keyboard focus from scrolling the board and its toolbar. Vue Flow pans by transform.
+  overflow: clip;
 }
 
 :deep(.vue-flow__viewport),

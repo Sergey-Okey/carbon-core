@@ -61,7 +61,8 @@
 
 <script setup lang="ts">
 import { boardIconComponent, boardIconWeight } from '~/utils/boardIcons'
-import { ChevronDown, RadioTower } from 'lucide-vue-next'
+import ChevronDown from 'lucide-vue-next/dist/esm/icons/chevron-down.js'
+import RadioTower from 'lucide-vue-next/dist/esm/icons/radio-tower.js'
 
 const DROP_H = 16
 const GAP = 10

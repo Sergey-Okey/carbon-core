@@ -244,7 +244,6 @@ html:not(.light-theme) .consent__panel {
 .consent__panel .consent__link {
   display: inline;
   @include inline-link;
-  text-decoration: underline;
 }
 
 .consent__actions {
