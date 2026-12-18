@@ -22,6 +22,8 @@ import type { Milestone } from '~/types/branch.types'
 import type { Task } from '~/types/task.types'
 
 const props = defineProps<{ card: Task | Milestone }>()
+const { askAboutCard } = useTimi()
+const branches = useBranchesStore()
 const label = computed(() => 'title' in props.card
   ? `Спросить Тими о задаче «${props.card.title}»`
   : `Спросить Тими об этапе «${props.card.name}»`,
@@ -29,13 +31,12 @@ const label = computed(() => 'title' in props.card
 
 function ask(event: MouseEvent) {
   const { card } = props
-  const { askAboutCard } = useTimi()
   askAboutCard({
     id: card.id,
     kind: 'title' in card ? 'task' : 'milestone',
     title: 'title' in card ? card.title : card.name,
     description: card.description?.trim().slice(0, 1000),
-    boardId: useBranchesStore().activeBoardId,
+    boardId: branches.activeBoardId,
   }, event.currentTarget as HTMLButtonElement)
 }
 </script>

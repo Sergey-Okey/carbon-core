@@ -268,7 +268,7 @@ test.describe('календарь в приложении', () => {
     expect(overflow).toBeLessThanOrEqual(1)
   })
 
-  test('в навигации есть «Календарь», а заголовок шапки центрирован', async ({
+  test('в навигации есть «Календарь», а шапка разделена на две панели', async ({
     page,
   }, testInfo) => {
     await openDemoCalendar(page)
@@ -277,13 +277,16 @@ test.describe('календарь в приложении', () => {
     await expect(page.locator('.nav-item[aria-label="Календарь"]')).toHaveCount(1)
     await expect(page.locator('.nav-item[aria-label="Фокус"]')).toHaveCount(0)
 
+    const identity = page.locator('.header__panel.header__identity')
+    const actions = page.locator('.header__panel.header__actions')
+    await expect(identity).toBeVisible()
+    await expect(actions).toBeVisible()
+    const left = await identity.boundingBox()
+    const right = await actions.boundingBox()
+    expect(left && right).toBeTruthy()
+    expect(left!.x + left!.width).toBeLessThan(right!.x)
     if (testInfo.project.name !== 'mobile') {
-      const header = await page.locator('.header').boundingBox()
-      const title = await page.locator('.section-title').boundingBox()
-      expect(header && title).toBeTruthy()
-      expect(
-        Math.abs(title!.x + title!.width / 2 - (header!.x + header!.width / 2))
-      ).toBeLessThan(2)
+      await expect(identity.locator('.section-title')).toBeVisible()
     }
   })
 

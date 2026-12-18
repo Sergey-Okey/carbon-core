@@ -89,7 +89,7 @@ function accept() {
 </script>
 
 <template>
-  <div class="goal-planner ym-hide-content">
+  <div class="goal-planner ym-hide-content ui-brand-accent">
     <form v-if="!plan" class="goal-entry" @submit.prevent="generate">
       <div class="goal-line">
         <div class="goal-input">
@@ -229,11 +229,10 @@ function accept() {
     padding: var(--space-3) var(--space-12) var(--space-3) var(--space-4);
     gap: var(--space-1);
   }
-  :deep(.milestone-node .node-header), :deep(.ghost-port) { display: none; }
+  :deep(.milestone-node .node-icon), :deep(.milestone-node .node-edit-slot), :deep(.ghost-port) { display: none; }
   :deep(.node-title-row h4) {
     font-size: var(--text-md);
-    line-clamp: unset;
-    -webkit-line-clamp: unset;
+    white-space: normal;
   }
 }
 .goal-task {

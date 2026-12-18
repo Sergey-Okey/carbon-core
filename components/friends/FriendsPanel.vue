@@ -3,7 +3,6 @@
     <div v-if="!canUse" class="share-grid share-grid--locked">
       <AnalyticsWidgetShell
         title="Общий доступ"
-        subtitle="Облачный аккаунт открывает доски друзей и совместное редактирование"
         :icon="RadioTower"
         :span="12"
         enter="fade-up"
@@ -14,8 +13,7 @@
         <div class="locked">
           <EmptyState
             size="sm"
-            title="Нужен вход"
-            description="Войдите, чтобы видеть доступные доски, искать людей и работать вместе."
+            title="Войдите для совместной работы"
             :icon="RadioTower"
           >
             <template #action>
@@ -23,40 +21,39 @@
             </template>
           </EmptyState>
 
-          <ul class="locked-perks" aria-label="Что откроется после входа">
-            <li>
-              <LayoutGrid :size="16" aria-hidden="true" />
-              <div>
-                <strong>Общие доски</strong>
-                <span>Создавайте пространства и зовите друзей с доски</span>
-              </div>
-            </li>
-            <li>
-              <Users :size="16" aria-hidden="true" />
-              <div>
-                <strong>Поиск людей</strong>
-                <span>Находите по имени, email или короткому числовому ID</span>
-              </div>
-            </li>
-            <li>
-              <Cloud :size="16" aria-hidden="true" />
-              <div>
-                <strong>Облако</strong>
-                <span>Рабочее пространство синхронизируется между устройствами</span>
-              </div>
-            </li>
-          </ul>
+          <div class="locked-perks" aria-label="Что откроется после входа">
+            <GlassCard as="article" no-padding variant="surface" class="locked-card">
+              <span class="locked-card__icon"><LayoutGrid :size="20" aria-hidden="true" /></span>
+              <h3>Общие доски</h3>
+              <p>Ваши и доступные вам.</p>
+            </GlassCard>
+            <GlassCard as="article" no-padding variant="surface" class="locked-card">
+              <span class="locked-card__icon"><Users :size="20" aria-hidden="true" /></span>
+              <h3>Люди</h3>
+              <p>Друзья и запросы.</p>
+            </GlassCard>
+            <GlassCard as="article" no-padding variant="surface" class="locked-card">
+              <span class="locked-card__icon"><Cloud :size="20" aria-hidden="true" /></span>
+              <h3>Синхронизация</h3>
+              <p>На всех устройствах.</p>
+            </GlassCard>
+          </div>
         </div>
       </AnalyticsWidgetShell>
     </div>
 
-    <div v-else class="share-grid page-enter-stack">
+    <div v-else class="share-grid share-grid--catalog page-enter-stack">
+      <div class="catalog-switches">
+        <AppSegmentedControl v-model="catalogTab" :options="catalogOptions" size="sm" label="Раздел общего доступа" />
+        <AppSegmentedControl v-model="catalogView" :options="viewOptions" size="sm" label="Вид каталога" />
+        <AppSearch v-if="catalogTab === 'boards' && sharedSummaries.length" v-model="boardQuery"
+          class="catalog-search" size="sm" placeholder="Доска или владелец" aria-label="Поиск по общим доскам" />
+      </div>
       <AnalyticsWidgetShell
-        title="Ваши доски"
-        subtitle="Мои и те, которыми поделились друзья"
+        v-if="catalogTab === 'boards'"
+        title="Общие доски"
         :icon="LayoutGrid"
-        :aside="String(sharedSummaries.length)"
-        :span="8"
+        :span="12"
         enter="fade-up"
         :draggable="false"
         fluid
@@ -65,18 +62,19 @@
         <template #aside>
           <div class="widget-actions">
             <AppButton type="button" variant="secondary" size="sm" @click="openJoin">
-              <Link2 :size="14" />
-              По коду
+              <Link2 :size="14" aria-hidden="true" />
+              Ввести код
             </AppButton>
             <AppButton
               type="button"
               variant="ghost"
               size="sm"
               :loading="boardsLoading"
+              icon-only
               aria-label="Обновить список досок"
               @click="refreshBoards"
             >
-              Обновить
+              <RefreshCw :size="16" aria-hidden="true" />
             </AppButton>
           </div>
         </template>
@@ -94,104 +92,78 @@
           </div>
         </div>
 
-        <div v-else-if="sharedSummaries.length" class="board-sections">
-          <template v-for="section in boardSections" :key="section.id">
-            <section v-if="section.boards.length" class="board-section">
-              <button
-                type="button"
-                class="board-section__toggle"
-                :aria-expanded="section.expanded"
-                @click="toggleBoardSection(section.id)"
-              >
+        <div v-else-if="visibleBoardCount" class="board-sections">
+          <section v-for="section in boardSections" v-show="section.boards.length" :key="section.id" class="board-section">
+            <h3 class="board-section__heading">
+              <button type="button" class="board-section__toggle" :aria-expanded="section.expanded"
+                :aria-controls="boardListId + '-' + section.id" :disabled="Boolean(boardQuery.trim())"
+                @click="toggleBoardSection(section.id)">
                 <span class="board-section__title">{{ section.label }}</span>
                 <span class="board-section__count">{{ section.boards.length }}</span>
-                <span class="board-section__chevron">
-                  <ChevronDown :size="16" aria-hidden="true" />
-                </span>
+                <span class="board-section__chevron"><ChevronDown :size="16" aria-hidden="true" /></span>
               </button>
-              <div v-show="section.expanded" class="board-grid">
-              <button
-                v-for="board in section.boards"
-                :key="board.id"
-                type="button"
-                class="board-tile"
-                :class="{
-                  active: board.id === activeBoardId,
-                  'is-menu-open': board.id === menuBoardId,
-                }"
-                :style="{ '--board-mark': board.markerColor || 'var(--color-accent)' }"
-                :aria-label="`${board.name}: действия`"
-                :aria-haspopup="true"
-                :aria-expanded="board.id === menuBoardId"
-                @click="toggleBoardMenu(board.id, $event)"
-              >
-                <span class="board-tile__glow" aria-hidden="true" />
-                <span class="board-tile__head">
-                  <span class="board-tile__icon" aria-hidden="true">
-                    <component
-                      :is="boardIconComponent(board.icon)"
-                      :size="22"
-                      :weight="boardIconWeight(board.id === activeBoardId)"
-                    />
+            </h3>
+            <ul v-show="section.expanded" :id="boardListId + '-' + section.id" class="board-grid"
+              :class="{ 'catalog--cards': catalogView === 'grid' }">
+              <li v-for="board in section.boards" :key="board.id" class="catalog-slot">
+                <GlassCard as="article" no-padding variant="surface" class="board-row"
+                :class="{ 'is-current': board.id === activeBoardId, 'is-menu-open': board.id === menuBoardId }"
+                :style="{ '--board-mark': board.markerColor || 'var(--color-accent)' }">
+                <button type="button" class="board-row__open" :title="board.name"
+                  :aria-label="`Открыть доску «${board.name}»`"
+                  :aria-current="board.id === activeBoardId ? 'true' : undefined"
+                  :aria-busy="openingBoardId === board.id || undefined"
+                  :disabled="Boolean(openingBoardId)" @click="openBoard(board.id)">
+                  <span class="board-row__icon" aria-hidden="true">
+                    <component :is="boardIconComponent(board.icon)" :size="18"
+                      :weight="boardIconWeight(board.id === activeBoardId)" />
                   </span>
-                  <span class="board-tile__copy">
+                  <span class="board-row__copy">
                     <strong>{{ board.name }}</strong>
-                    <em>
-                      {{
-                        board.role === 'owner'
-                          ? 'Ваша'
-                          : board.ownerName
-                            ? `От ${board.ownerName}`
-                            : 'Доска друга'
-                      }}
-                    </em>
+                    <span v-if="board.role !== 'owner' && board.ownerName">{{ board.ownerName }}</span>
                   </span>
-                </span>
-                <span class="board-tile__signal" aria-hidden="true">
-                  <RadioTower :size="12" />
-                </span>
-                <span class="board-tile__badge">
-                  {{ board.role === 'owner' ? 'владелец' : 'участник' }}
-                </span>
-              </button>
-              </div>
-            </section>
-          </template>
+                  <AppBadge size="sm" class="board-row__badge">{{ boardRoles[board.role] }}</AppBadge>
+                </button>
+                <AppButton type="button" variant="ghost" icon-only class="board-row__menu"
+                  :aria-label="`Действия для доски «${board.name}»`" aria-haspopup="menu"
+                  :aria-expanded="board.id === menuBoardId"
+                  :aria-controls="board.id === menuBoardId ? boardMenuId : undefined"
+                  @click="toggleBoardMenu(board.id, $event)">
+                  <Ellipsis :size="18" aria-hidden="true" />
+                </AppButton>
+                </GlassCard>
+              </li>
+            </ul>
+          </section>
         </div>
+
+        <EmptyState v-else-if="sharedSummaries.length" class="block-empty" size="sm"
+          title="Ничего не найдено" :icon="Search" />
 
         <EmptyState
           v-else
           class="block-empty"
           size="sm"
-          title="Пока нет общих досок"
-          description="Пригласите друга из списка людей — он сразу появится здесь, без кода."
+          title="Нет общих досок"
+          description="Поделитесь доской или введите код."
           :icon="RadioTower"
-        >
-          <template #action>
-            <AppButton type="button" variant="secondary" size="sm" @click="openJoin">
-              По коду
-            </AppButton>
-          </template>
-        </EmptyState>
+        />
       </AnalyticsWidgetShell>
 
       <AnalyticsWidgetShell
+        v-else
         title="Люди"
-        subtitle="Друзья, запросы и поиск"
         :icon="Users"
         :aside="peopleAside"
-        :span="4"
-        enter="slide-left"
+        :span="12"
+        enter="fade-up"
         :draggable="false"
         fluid
         style="--tile-h: 100%; --enter-delay: 55ms"
       >
-        <AppSegmentedControl
-          v-model="peopleTab"
-          :options="peopleOptions"
-          size="sm"
-          aria-label="Люди"
-        />
+        <div class="people-filters">
+          <AppSegmentedControl v-model="peopleTab" :options="peopleOptions" size="sm" label="Люди" />
+        </div>
 
         <div v-if="peopleTab === 'search'" class="search-bar">
           <AppFormField label="Поиск" for-id="friends-search">
@@ -216,7 +188,7 @@
           </AppButton>
         </div>
 
-        <div class="people-list" :aria-busy="loading || searching">
+        <div class="people-list" :class="{ 'catalog--cards': catalogView === 'grid' }" :aria-busy="loading || searching">
           <div
             v-if="loading || searching"
             class="people-skeleton"
@@ -231,7 +203,7 @@
           </div>
 
           <template v-if="peopleTab === 'search'">
-            <div v-for="user in searchResults" :key="user.id" class="person-row">
+            <GlassCard v-for="user in searchResults" :key="user.id" as="article" no-padding variant="surface" class="person-row">
               <span class="person-avatar" aria-hidden="true">
                 <img v-if="user.avatar" :src="user.avatar" alt="" />
                 <span v-else>{{ initials(user.name) }}</span>
@@ -243,28 +215,20 @@
               <AppButton type="button" variant="secondary" size="sm" @click="sendRequest(user.id)">
                 Добавить
               </AppButton>
-            </div>
+            </GlassCard>
 
             <EmptyState
               v-if="searched && !searchResults.length && !searching"
               class="block-empty"
               size="sm"
               title="Никого не нашли"
-              description="Для email и числового ID нужен точный текст."
-              :icon="Search"
-            />
-            <EmptyState
-              v-else-if="!searched && !searching && !loading"
-              class="block-empty"
-              size="sm"
-              title="Найдите человека"
-              description="Имя, точный email или числовой ID из профиля."
+              description="Проверьте email или ID."
               :icon="Search"
             />
           </template>
 
           <template v-else-if="peopleTab === 'requests'">
-            <div v-for="item in pending" :key="item.id" class="person-row">
+            <GlassCard v-for="item in pending" :key="item.id" as="article" no-padding variant="surface" class="person-row">
               <span class="person-avatar" aria-hidden="true">
                 <img v-if="item.user.avatar" :src="item.user.avatar" alt="" />
                 <span v-else>{{ initials(item.user.name) }}</span>
@@ -289,14 +253,13 @@
                   {{ item.direction === 'incoming' ? 'Отклонить' : 'Отменить' }}
                 </AppButton>
               </div>
-            </div>
+            </GlassCard>
 
             <EmptyState
               v-if="!pending.length && !loading"
               class="block-empty"
               size="sm"
               title="Запросов нет"
-              description="Входящие и исходящие приглашения окажутся здесь."
               :icon="Inbox"
             >
               <template #action>
@@ -308,7 +271,7 @@
           </template>
 
           <template v-else>
-            <div v-for="item in friends" :key="item.id" class="person-row">
+            <GlassCard v-for="item in friends" :key="item.id" as="article" no-padding variant="surface" class="person-row">
               <span class="person-avatar" aria-hidden="true">
                 <img v-if="item.user.avatar" :src="item.user.avatar" alt="" />
                 <span v-else>{{ initials(item.user.name) }}</span>
@@ -332,14 +295,13 @@
                   Удалить
                 </AppButton>
               </div>
-            </div>
+            </GlassCard>
 
             <EmptyState
               v-if="!friends.length && !loading"
               class="block-empty"
               size="sm"
-              title="Пока нет друзей"
-              description="Найдите человека по имени, email или ID и отправьте запрос."
+              title="Нет друзей"
               :icon="Users"
             >
               <template #action>
@@ -349,9 +311,8 @@
               </template>
             </EmptyState>
 
-            <p v-if="friends.length" class="people-hint">
-              Приглашение добавит друга на вашу открытую общую доску. Сначала нажмите
-              «Поделиться» на нужной доске.
+            <p v-if="friends.length && !canInviteToBoard" class="people-hint">
+              Откройте доступ к доске, чтобы пригласить друга.
             </p>
           </template>
         </div>
@@ -371,18 +332,18 @@
         <AppInput
           id="share-join-code"
           v-model="joinCode"
-          size="lg"
-          placeholder="Например A1B2C3D4E5"
+          size="md"
+          placeholder="A1B2C3D4E5"
           maxlength="40"
         />
       </AppFormField>
       <template #footer>
         <div class="modal-actions">
-          <AppButton size="lg" type="button" variant="secondary" @click="joinOpen = false">
+          <AppButton size="md" type="button" variant="secondary" @click="joinOpen = false">
             Отмена
           </AppButton>
-          <AppButton size="lg" type="submit" variant="primary" :disabled="!joinCode.trim()">
-            Войти
+          <AppButton size="md" type="submit" variant="primary" :disabled="!joinCode.trim()">
+            Присоединиться
           </AppButton>
         </div>
       </template>
@@ -401,13 +362,15 @@
       <Transition name="board-menu-pop">
         <div
           v-if="menuBoard"
+          :id="boardMenuId"
           ref="menuRef"
           class="board-tile-menu"
           :style="menuStyle"
           role="menu"
-          :aria-label="menuBoard?.name || 'Доска'"
+          :aria-label="menuBoard.name"
+          @keydown="handleMenuKeydown"
         >
-          <button type="button" class="board-tile-menu__item" role="menuitem" @click="openMenuBoard">
+          <button type="button" class="board-tile-menu__item" role="menuitem" tabindex="-1" @click="openMenuBoard">
             <FolderOpen :size="14" />
             Открыть
           </button>
@@ -415,31 +378,16 @@
             v-if="menuBoard?.role === 'owner'"
             type="button"
             class="board-tile-menu__item"
-            role="menuitem"
+            role="menuitem" tabindex="-1"
             @click="openShare(menuBoardId)"
           >
             <Share2 :size="14" />
             Управление доступом
           </button>
-          <button
-            v-if="menuBoard?.role === 'owner'"
-            type="button"
-            class="board-tile-menu__item is-danger"
-            role="menuitem"
-            @click="leaveOrClose(menuBoardId)"
-          >
-            <LogOut :size="14" />
-            Закрыть доступ
-          </button>
-          <button
-            v-else
-            type="button"
-            class="board-tile-menu__item is-danger"
-            role="menuitem"
-            @click="leaveOrClose(menuBoardId)"
-          >
-            <LogOut :size="14" />
-            Покинуть доску
+          <button type="button" class="board-tile-menu__item is-danger"
+            role="menuitem" tabindex="-1" @click="leaveOrClose(menuBoardId)">
+            <LogOut :size="14" aria-hidden="true" />
+            {{ menuBoard.role === 'owner' ? 'Закрыть доступ' : 'Покинуть доску' }}
           </button>
         </div>
       </Transition>
@@ -453,12 +401,14 @@ import { useSharedBoardSync } from '~/composables/useSharedBoardSync'
 import { boardIconComponent, boardIconWeight } from '~/utils/boardIcons'
 import ChevronDown from 'lucide-vue-next/dist/esm/icons/chevron-down.js'
 import Cloud from 'lucide-vue-next/dist/esm/icons/cloud.js'
+import Ellipsis from 'lucide-vue-next/dist/esm/icons/ellipsis.js'
 import FolderOpen from 'lucide-vue-next/dist/esm/icons/folder-open.js'
 import Inbox from 'lucide-vue-next/dist/esm/icons/inbox.js'
 import LayoutGrid from 'lucide-vue-next/dist/esm/icons/layout-grid.js'
 import Link2 from 'lucide-vue-next/dist/esm/icons/link-2.js'
 import LogOut from 'lucide-vue-next/dist/esm/icons/log-out.js'
 import RadioTower from 'lucide-vue-next/dist/esm/icons/radio-tower.js'
+import RefreshCw from 'lucide-vue-next/dist/esm/icons/refresh-cw.js'
 import Search from 'lucide-vue-next/dist/esm/icons/search.js'
 import Share2 from 'lucide-vue-next/dist/esm/icons/share-2.js'
 import Users from 'lucide-vue-next/dist/esm/icons/users.js'
@@ -471,11 +421,20 @@ const router = useRouter()
 const { confirm } = useConfirm()
 const { warning, error: notifyError } = useNotification()
 
+const catalogTab = ref<'boards' | 'people'>('boards')
+const catalogView = ref<'grid' | 'list'>('grid')
+const catalogOptions = [{ label: 'Доски', value: 'boards' }, { label: 'Люди', value: 'people' }]
+const viewOptions = [{ label: 'Карточки', value: 'grid' }, { label: 'Список', value: 'list' }]
+watch([catalogTab, catalogView], () => closeBoardMenu())
+
 const peopleTab = ref<'friends' | 'requests' | 'search'>('friends')
 const SKELETON_ROWS = 3
 const searchQuery = ref('')
 const searched = ref(false)
 const boardsLoading = ref(false)
+const boardQuery = ref('')
+const boardListId = useId()
+const boardMenuId = useId()
 const joinOpen = ref(false)
 const joinCode = ref('')
 const openingBoardId = ref('')
@@ -506,21 +465,25 @@ const sharedSummaries = sharedSync.sharedSummaries
 const activeBoardId = computed(() => branchesStore.activeBoardId)
 const boardSectionsOpen = reactive({ mine: true, friends: true })
 
-const myBoards = computed(() =>
-  sharedSummaries.value.filter((board) => board.role === 'owner')
-)
-const friendBoards = computed(() =>
-  sharedSummaries.value.filter((board) => board.role !== 'owner')
-)
+const boardRoles = {
+  owner: 'Владелец', editor: 'Редактор', viewer: 'Просмотр', copy: 'Копия',
+} as const
+const filteredBoards = computed(() => {
+  const query = boardQuery.value.trim().toLocaleLowerCase('ru')
+  if (!query) return sharedSummaries.value
+  return sharedSummaries.value.filter(board =>
+    [board.name, board.ownerName].some(name => name?.toLocaleLowerCase('ru').includes(query))
+  )
+})
+const visibleBoardCount = computed(() => filteredBoards.value.length)
 const boardSections = computed(() => [
-  { id: 'mine', label: 'Мои доски', boards: myBoards.value, expanded: boardSectionsOpen.mine },
-  {
-    id: 'friends',
-    label: 'Открытые доски',
-    boards: friendBoards.value,
-    expanded: boardSectionsOpen.friends,
-  },
+  { id: 'mine', label: 'Мои доски', boards: filteredBoards.value.filter(board => board.role === 'owner'),
+    expanded: Boolean(boardQuery.value.trim()) || boardSectionsOpen.mine },
+  { id: 'friends', label: 'Поделились со мной', boards: filteredBoards.value.filter(board => board.role !== 'owner'),
+    expanded: Boolean(boardQuery.value.trim()) || boardSectionsOpen.friends },
 ])
+watch(boardQuery, () => closeBoardMenu())
+
 const menuBoard = computed(
   () => sharedSummaries.value.find((board) => board.id === menuBoardId.value) || null
 )
@@ -596,43 +559,32 @@ function openMenuBoard() {
 
 function updateMenuPosition() {
   const anchor = menuAnchor.value
-  if (!anchor || !menuBoardId.value) return
+  const menu = menuRef.value
+  if (!anchor?.isConnected || !menu || !menuBoardId.value) return
   const rect = anchor.getBoundingClientRect()
-  const width = 200
-  const estimatedHeight = 148
+  const { offsetWidth: width, offsetHeight: height } = menu
+  const margin = 12
   const gap = 6
-  const maxLeft = window.innerWidth - width - 12
-  const spaceRight = window.innerWidth - rect.right - 12
-  const spaceLeft = rect.left - 12
-
-  let left
-  let top = rect.top
-  if (spaceRight >= width) {
-    left = rect.right + gap
-  } else if (spaceLeft >= width) {
-    left = rect.left - width - gap
-  } else {
-    left = Math.min(Math.max(12, rect.left), Math.max(12, maxLeft))
-    top = rect.bottom + gap
-    if (top + estimatedHeight > window.innerHeight - 12) {
-      top = Math.max(12, rect.top - estimatedHeight - gap)
-    }
+  if (rect.bottom < 0 || rect.top > window.innerHeight) {
+    closeBoardMenu()
+    return
   }
-  if (top + estimatedHeight > window.innerHeight - 12) {
-    top = Math.max(12, window.innerHeight - estimatedHeight - 12)
-  }
-
-  menuStyle.value = {
-    left: `${left}px`,
-    top: `${top}px`,
-    width: `${width}px`,
-    zIndex: 'calc(var(--z-modal) - 1)',
-  }
+  const left = Math.max(margin, Math.min(rect.right - width, window.innerWidth - width - margin))
+  const preferredTop = rect.bottom + gap + height <= window.innerHeight - margin
+    ? rect.bottom + gap : rect.top - height - gap
+  const top = Math.max(margin, Math.min(preferredTop, window.innerHeight - height - margin))
+  menuStyle.value = { left: `${left}px`, top: `${top}px`, zIndex: 'calc(var(--z-modal) - 1)' }
 }
 
-function closeBoardMenu() {
+function menuItems() {
+  return Array.from(menuRef.value?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? [])
+}
+
+function closeBoardMenu(restoreFocus = false) {
+  const anchor = menuAnchor.value
   menuBoardId.value = ''
   menuAnchor.value = null
+  if (restoreFocus && anchor?.isConnected) anchor.focus({ preventScroll: true })
 }
 
 function toggleBoardSection(sectionId: string) {
@@ -648,7 +600,10 @@ function toggleBoardMenu(boardId: string, event: MouseEvent) {
   }
   menuBoardId.value = boardId
   menuAnchor.value = target
-  nextTick(updateMenuPosition)
+  nextTick(() => {
+    updateMenuPosition()
+    menuItems()[0]?.focus({ preventScroll: true })
+  })
 }
 
 function handleMenuPointerDown(event: PointerEvent) {
@@ -659,7 +614,19 @@ function handleMenuPointerDown(event: PointerEvent) {
 }
 
 function handleMenuKeydown(event: KeyboardEvent) {
-  if (event.key === 'Escape') closeBoardMenu()
+  if (event.key === 'Escape' || event.key === 'Tab') {
+    if (event.key === 'Escape') event.preventDefault()
+    closeBoardMenu(true)
+    return
+  }
+  if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
+  const items = menuItems()
+  if (!items.length) return
+  event.preventDefault()
+  const index = items.findIndex(item => item === document.activeElement)
+  const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1
+    : (index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length
+  items[next]?.focus({ preventScroll: true })
 }
 
 async function openShare(boardId: string) {
@@ -682,17 +649,16 @@ async function openShare(boardId: string) {
 async function leaveOrClose(boardId: string) {
   const board = sharedSummaries.value.find((item) => item.id === boardId)
   if (!board) return
+  closeBoardMenu(true)
   if (board.role === 'owner') {
     const ok = await confirm(`Закрыть доступ к доске «${board.name}»?`, { confirmLabel: 'Закрыть доступ' })
     if (!ok) return
-    closeBoardMenu()
     const stopped = await sharedSync.stopSharing(boardId)
     if (stopped) await refreshBoards()
     return
   }
   const ok = await confirm(`Покинуть доску «${board.name}»?`, { confirmLabel: 'Покинуть' })
   if (!ok) return
-  closeBoardMenu()
   const stopped = await sharedSync.stopSharing(boardId)
   if (!stopped) return
   await refreshBoards()
@@ -746,7 +712,7 @@ async function invite(userId: string) {
   if (invitingUserId.value) return
   const board = getOwnedInviteBoard()
   if (!board) {
-    warning('Сначала откройте доступ к доске через «Поделиться», потом приглашайте')
+    warning('Сначала откройте доступ к доске')
     return
   }
   invitingUserId.value = userId
@@ -760,7 +726,6 @@ async function invite(userId: string) {
 
 onMounted(() => {
   document.addEventListener('pointerdown', handleMenuPointerDown)
-  document.addEventListener('keydown', handleMenuKeydown)
   window.addEventListener('resize', updateMenuPosition)
   window.addEventListener('scroll', updateMenuPosition, true)
   if (friendsApi.canUseFriends()) void friendsApi.refresh()
@@ -772,7 +737,6 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   document.removeEventListener('pointerdown', handleMenuPointerDown)
-  document.removeEventListener('keydown', handleMenuKeydown)
   window.removeEventListener('resize', updateMenuPosition)
   window.removeEventListener('scroll', updateMenuPosition, true)
 })
@@ -828,76 +792,45 @@ onBeforeUnmount(() => {
 
 .locked {
   display: grid;
-  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.15fr);
-  gap: var(--space-6);
-  align-items: center;
-  box-sizing: border-box;
-  flex: 1;
-  width: 100%;
-  min-height: 100%;
-  padding: var(--space-6);
+  gap: var(--space-4);
+  padding: clamp(var(--space-2), 3vw, var(--space-5));
 }
 
 .locked-perks {
   display: grid;
-  gap: var(--space-3);
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: var(--space-2);
+}
 
-  li {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    column-gap: var(--space-3);
-    align-items: start;
-    min-width: 0;
-    padding: var(--space-4);
-    border: var(--ui-border);
-    border-radius: var(--radius-md);
-    background: color-mix(in srgb, var(--color-surface-2) 88%, transparent);
-  }
+.locked-perks .locked-card {
+  display: grid;
+  min-block-size: 9.5rem;
+  justify-items: center;
+  align-content: center;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  text-align: center;
 
-  svg {
-    box-sizing: content-box;
-    width: 16px;
-    height: 16px;
-    margin-top: 0;
-    color: var(--color-text-primary);
-  }
-
-  div {
-    display: grid;
-    gap: var(--space-1);
-    min-width: 0;
-    text-align: left;
-  }
-
-  strong {
-    display: block;
+  h3 {
     margin: 0;
-    overflow: hidden;
-    color: var(--color-text-primary);
     font-size: var(--text-sm);
     font-weight: var(--weight-semibold);
-    line-height: var(--leading-tight);
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
-  span {
-    display: block;
-    color: var(--color-text-secondary);
-    font-size: var(--text-xs);
-    line-height: var(--leading-normal);
-    overflow-wrap: break-word;
+  p {
+    @include meta-text;
+    margin: 0;
   }
 }
 
-@media (max-width: 900px) {
-  .locked {
-    grid-template-columns: minmax(0, 1fr);
-    align-content: center;
-  }
+.locked-card__icon {
+  display: grid;
+  place-items: center;
+  inline-size: var(--space-10);
+  block-size: var(--space-10);
+  border-radius: var(--radius-full);
+  background-color: color-mix(in srgb, var(--color-accent) 9%, transparent);
 }
 
 .widget-actions {
@@ -963,139 +896,161 @@ onBeforeUnmount(() => {
   }
 }
 
+.board-section__heading { margin: 0; }
+
+.catalog-switches {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 12rem) minmax(0, 12rem) minmax(0, 24rem);
+  align-items: center;
+  gap: var(--space-2);
+
+  @include mobile {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.catalog-search {
+  justify-self: end;
+
+  @include mobile {
+    grid-column: 1 / -1;
+  }
+}
+
+.people-filters { inline-size: min(100%, 24rem); }
+
 .board-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
-  gap: var(--space-3);
+  gap: var(--space-1);
   min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.board-tile {
+.board-row {
   position: relative;
   display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: var(--space-3);
+  min-block-size: 100%;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1);
   min-width: 0;
-  min-height: 124px;
-  margin: 0;
-  padding: var(--space-4);
-  padding-right: calc(var(--space-4) + var(--space-5));
-  overflow: hidden;
   border: var(--ui-border);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface-2);
-  color: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition:
-    border-color var(--transition-standard),
-    background var(--transition-standard),
-    transform var(--duration-fast) var(--ease-standard),
-    box-shadow var(--transition-standard);
+  border-radius: var(--radius-md);
+  transition: background-color var(--transition-standard), border-color var(--transition-standard);
 
   &:hover,
-  &:focus-visible {
-    border-color: color-mix(in srgb, var(--board-mark, var(--color-accent)) 45%, transparent);
-    background: color-mix(in srgb, var(--board-mark, var(--color-accent)) 8%, var(--color-surface-2));
-  }
-
-  &:active {
-    transform: scale(0.985);
-  }
-
-  &.active,
+  &:focus-within,
   &.is-menu-open {
-    border-color: color-mix(in srgb, var(--board-mark, var(--color-accent)) 55%, transparent);
-    box-shadow: inset 0 0 0 1px
-      color-mix(in srgb, var(--board-mark, var(--color-accent)) 35%, transparent);
+    background-color: color-mix(in srgb, var(--color-text-primary) 7%, transparent);
+  }
+
+  &.is-current {
+    border-color: color-mix(in srgb, var(--board-mark) 55%, var(--ui-border-color));
   }
 }
 
-.board-tile__glow {
-  position: absolute;
-  inset: auto -20% -40% auto;
-  width: 120px;
-  height: 120px;
-  border-radius: var(--radius-full);
-  background: radial-gradient(
-    circle,
-    color-mix(in srgb, var(--board-mark, var(--color-accent)) 28%, transparent),
-    transparent 70%
-  );
-  pointer-events: none;
-}
-
-.board-tile__icon {
-  position: relative;
-  z-index: 1;
-  display: inline-flex;
-  flex: 0 0 auto;
+.board-row__open {
+  display: flex;
+  flex: 1;
   align-items: center;
-  justify-content: center;
-  width: var(--space-10);
-  height: var(--space-10);
-  border-radius: max(0px, calc(var(--radius-lg) - var(--space-4)));
-  background: color-mix(in srgb, var(--board-mark, var(--color-accent)) 16%, transparent);
-  color: var(--board-mark, var(--color-accent));
-}
-
-.board-tile__signal {
-  position: absolute;
-  top: var(--space-4);
-  right: var(--space-4);
-  z-index: 1;
-  display: inline-flex;
-  color: color-mix(in srgb, var(--board-mark, var(--color-accent)) 75%, var(--color-text-muted));
-}
-
-.board-tile__copy {
-  position: relative;
-  z-index: 1;
-  display: grid;
-  flex: 1 1 auto;
-  gap: var(--space-1);
-  align-content: start;
   min-width: 0;
+  min-block-size: var(--touch-target);
+  gap: var(--space-2);
+  padding: var(--space-1);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  text-align: start;
+  color: var(--color-text-primary);
+  cursor: pointer;
+
+  &:disabled { cursor: wait; }
+  &:focus-visible { @include focus-ring; }
+}
+
+.catalog-slot { min-inline-size: 0; }
+
+.board-grid.catalog--cards,
+.people-list.catalog--cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 10rem), 1fr));
+  gap: var(--space-2);
+}
+
+.catalog--cards .board-row {
+  min-block-size: 9.5rem;
+  padding: 0;
+
+  .board-row__open {
+    align-self: stretch;
+    flex-direction: column;
+    justify-content: center;
+    gap: var(--space-2);
+    padding: var(--space-8) var(--space-2) var(--space-3);
+    text-align: center;
+  }
+
+  .board-row__icon {
+    flex: none;
+    inline-size: var(--space-11);
+    block-size: var(--space-11);
+    border-radius: var(--radius-full);
+  }
+
+  .board-row__copy {
+    flex: 0 1 auto;
+    max-inline-size: 100%;
+  }
+
+  .board-row__menu {
+    position: absolute;
+    inset-block-start: var(--space-1);
+    inset-inline-end: var(--space-1);
+  }
+}
+
+.board-row__icon {
+  display: grid;
+  flex: 0 0 var(--space-8);
+  block-size: var(--space-8);
+  place-items: center;
+  border-radius: var(--radius-xs);
+  color: var(--board-mark);
+  background-color: color-mix(in srgb, var(--board-mark) 13%, transparent);
+}
+
+.board-row__copy {
+  display: grid;
+  flex: 1;
+  min-inline-size: 0;
 
   strong {
-    overflow: hidden;
-    color: var(--color-text-primary);
+    @include text-ellipsis;
     font-size: var(--text-sm);
     font-weight: var(--weight-semibold);
-    line-height: var(--leading-tight);
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
-  em {
-    @include meta-text;
+  span {
     @include text-ellipsis;
-    font-style: normal;
+    @include meta-text;
   }
 }
 
-.board-tile__head {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  min-width: 0;
+.board-row__badge { flex: 0 0 auto; }
+
+.board-row__menu {
+  flex: 0 0 auto;
+  &[aria-expanded='true'] {
+    background-color: color-mix(in srgb, var(--color-accent) 10%, transparent);
+  }
 }
 
-.board-tile__badge {
-  @include meta-text;
-  position: relative;
-  z-index: 1;
-  align-self: flex-start;
-  margin-top: auto;
-  padding: 0 var(--space-2);
-  border-radius: var(--radius-full);
-  background: color-mix(in srgb, var(--board-mark, var(--color-accent)) 12%, transparent);
-  color: var(--color-text-secondary);
-  font-weight: var(--weight-medium);
-  text-transform: lowercase;
+@include mobile {
+  .board-row__open { flex-wrap: wrap; }
+  .board-row__copy { min-inline-size: min(var(--space-16), 100%); }
 }
 
 .search-bar {
@@ -1113,7 +1068,7 @@ onBeforeUnmount(() => {
   margin-top: var(--space-3);
 }
 
-.person-row {
+.people-list .person-row {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
@@ -1123,16 +1078,40 @@ onBeforeUnmount(() => {
   padding: var(--space-2);
   border: var(--ui-border);
   border-radius: var(--radius-md);
-  background: var(--color-surface-2);
   transition:
     border-color var(--transition-standard),
     background var(--transition-standard);
 
   &:hover {
     border-color: color-mix(in srgb, var(--color-accent) 28%, var(--ui-border-color));
-    background: color-mix(in srgb, var(--color-accent) 4%, var(--color-surface-2));
+    background-color: color-mix(in srgb, var(--color-accent) 7%, transparent);
   }
 }
+
+.people-list.catalog--cards .person-row {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: var(--space-4) var(--space-2) var(--space-2);
+  text-align: center;
+
+  .person-avatar {
+    flex: 0 0 var(--space-11);
+    inline-size: var(--space-11);
+    block-size: var(--space-11);
+    border-radius: var(--radius-full);
+  }
+
+  .person-copy { inline-size: 100%; }
+  .person-actions {
+    justify-content: center;
+    margin-block-start: auto;
+  }
+}
+
+.catalog--cards > .block-empty,
+.catalog--cards > .people-hint,
+.catalog--cards > .people-skeleton { grid-column: 1 / -1; }
 
 .person-avatar {
   display: inline-flex;
@@ -1291,46 +1270,18 @@ onBeforeUnmount(() => {
 }
 
 .board-tile-menu {
-  @include surface-panel;
-  @include nest-shell(var(--radius-md), var(--space-1));
+  @include board-menu-surface;
   position: fixed;
   display: grid;
-   gap: var(--space-1);
-  padding: var(--space-1);
-  box-shadow: var(--shadow-md);
+  inline-size: min(15rem, calc(100dvw - var(--space-6)));
+  max-block-size: calc(100dvh - var(--space-6));
 }
 
 .board-tile-menu__item {
-  @include nest-item;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
-  min-height: var(--space-10);
-  margin: 0;
-  padding: var(--space-2) var(--space-3);
-  border: none;
-  background: transparent;
-  color: var(--color-text-primary);
-  font-size: var(--text-sm);
-  text-align: left;
-  cursor: pointer;
-  transition:
-    background var(--transition-standard),
-    color var(--transition-standard);
+  @include board-menu-action;
 
-  &:hover,
-  &:focus-visible {
-    background: color-mix(in srgb, var(--color-accent) 10%, transparent);
-  }
-
-  &:active {
-    background: color-mix(in srgb, var(--color-accent) 14%, transparent);
-  }
-
-  &.is-danger {
-    color: var(--color-error);
-  }
+  &.is-danger { color: var(--color-error); }
+  &:focus-visible { @include focus-ring; }
 }
 
 .board-menu-pop-enter-active {
@@ -1349,6 +1300,11 @@ onBeforeUnmount(() => {
 .board-menu-pop-leave-to {
   opacity: 0;
   transform: translateY(-4px) scale(0.98);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .board-menu-pop-enter-active,
+  .board-menu-pop-leave-active { transition: none; }
 }
 
 @include mobile {

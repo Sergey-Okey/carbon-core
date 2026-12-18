@@ -14,30 +14,32 @@
             ref="panelRef"
             class="app-modal"
             :class="[`size-${size}`, { 'allow-overflow': allowOverflow, 'is-form-sheet': asForm, 'is-fill': fillBody }]"
-            role="dialog"
+            :role="kind"
             aria-modal="true"
             :aria-labelledby="hasTitle ? titleId : undefined"
-            :aria-label="title"
+            :aria-label="hasTitle ? undefined : title"
+            :aria-describedby="describedBy"
             tabindex="-1"
             @submit.prevent="emit('submit')"
             @keydown.stop="handlePanelKeydown"
           >
             <header class="app-modal-header">
               <span v-if="editorIcon" class="modal-icon" aria-hidden="true">
-                <component :is="editorIcon" :size="20" />
+                <component :is="editorIcon" :size="16" />
               </span>
               <div class="title-block">
                 <span v-if="kicker" class="modal-kicker">{{ kicker }}</span>
-                <h3 :id="titleId">{{ title }}</h3>
+                <h3 :id="titleId" :title="title">{{ title }}</h3>
               </div>
               <AppButton
                 v-if="closable"
+                size="sm"
                 variant="ghost"
                 icon-only
                 :aria-label="closeTitle"
                 @click="emit('close')"
               >
-                <X :size="20" />
+                <X :size="16" aria-hidden="true" />
               </AppButton>
             </header>
 
@@ -48,9 +50,9 @@
               <slot />
             </section>
 
-            <footer v-if="$slots.footer" class="app-modal-footer">
+            <div v-if="$slots.footer" class="app-modal-actions">
               <slot name="footer" />
-            </footer>
+            </div>
           </component>
         </Transition>
       </div>
@@ -66,6 +68,8 @@ const props = withDefaults(
   defineProps<{
     title: string
     kicker?: string
+    kind?: 'dialog' | 'alertdialog'
+    describedBy?: string
     size?: 'sm' | 'md' | 'lg'
     asForm?: boolean
     editor?: boolean
@@ -79,6 +83,7 @@ const props = withDefaults(
   }>(),
   {
     kicker: undefined,
+    kind: 'dialog',
     size: 'md',
     asForm: false,
     editor: false,
@@ -197,23 +202,29 @@ function handleBackdrop() {
     max(var(--space-4), env(safe-area-inset-bottom, 0px))
     max(var(--space-4), env(safe-area-inset-left, 0px));
   overflow: hidden;
-  background: color-mix(in srgb, black 62%, transparent);
+  @include ui-overlay-scrim;
 }
 
 .app-modal {
-  @include surface-panel;
+  @include ui-overlay-surface;
+  --dialog-inset: var(--space-4);
+  --dialog-gap: var(--space-4);
+  --control-height-md: var(--space-10);
+  --control-height-lg: var(--control-height-md);
+  --form-field-gap: var(--dialog-gap);
+
   display: grid;
+  border-radius: var(--radius-md);
   grid-template-rows: auto minmax(0, 1fr) auto;
-  width: min(100%, 520px);
+  width: min(100%, 30rem);
   max-height: min(calc(100dvh - var(--space-8)), 760px);
   min-height: 0;
   overflow: hidden;
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-lg);
 
+  // Keep the focus cue on the panel quiet; interactive controls retain the accent ring.
   &:focus-visible {
-    @include focus-ring;
-    outline-offset: 3px;
+    outline: 1px solid var(--ui-border-color);
+    outline-offset: -1px;
   }
 
   &.allow-overflow {
@@ -221,11 +232,11 @@ function handleBackdrop() {
   }
 
   &.size-sm {
-    width: min(100%, 390px);
+    width: min(100%, 24rem);
   }
 
   &.size-lg {
-    width: min(100%, 640px);
+    width: min(100%, 40rem);
   }
 
   &.is-fill {
@@ -238,18 +249,14 @@ function handleBackdrop() {
   }
 }
 
-.app-modal.is-fill .app-modal-footer {
-  display: block;
-  min-height: 0;
-  padding: var(--space-6);
-}
-
 .app-modal-header {
   @include panel-head;
   display: flex;
   align-items: center;
-  gap: var(--panel-gap);
-  padding: var(--space-6);
+  gap: var(--space-2);
+  min-height: 0;
+  padding: var(--space-2) var(--dialog-inset);
+  border-block-end: 0;
 
   h3 {
     @include text-ellipsis;
@@ -261,45 +268,41 @@ function handleBackdrop() {
   display: grid;
   place-items: center;
   flex: 0 0 auto;
-  inline-size: var(--space-11);
-  block-size: var(--space-11);
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--color-accent) 12%, transparent);
-  color: var(--color-accent);
+  inline-size: var(--space-6);
+  block-size: var(--space-6);
+  color: var(--color-text-secondary);
 }
 
-.app-modal-footer {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--space-3);
-  min-height: calc(var(--space-12) + var(--space-2));
-  padding: var(--space-5) var(--space-6);
-  border-block-start: var(--ui-border);
-  background: var(--color-surface-2);
+.app-modal-actions {
+  --radius-sm: var(--border-radius-xs);
+
+  padding: var(--space-3) var(--dialog-inset) var(--dialog-inset);
 }
 
-.app-modal-footer :deep(.modal-actions) {
+.app-modal-actions,
+.app-modal-actions :deep(.modal-actions) {
   display: flex;
-  align-items: center;
-  justify-content: flex-end;
   flex-wrap: wrap;
-  gap: var(--space-3);
-  inline-size: 100%;
+  align-items: stretch;
+  gap: var(--space-2);
   min-inline-size: 0;
 }
 
-.app-modal-footer :deep(.modal-actions__danger) {
-  margin-inline-end: auto;
+.app-modal-actions :deep(.modal-actions) { flex: 1 1 100%; }
+
+.app-modal-actions > :deep(.app-button:not(.icon)),
+.app-modal-actions :deep(.modal-actions > .app-button:not(.icon)) {
+  flex: 1 1 0;
+  min-inline-size: min-content;
+  white-space: normal;
+}
+
+.app-modal-actions :deep(.modal-actions__danger) {
   color: var(--color-error);
 
   &:hover:not(:disabled):not([data-disabled]) {
     color: var(--color-error);
   }
-}
-
-.app-modal-footer :deep(.modal-actions__start) {
-  margin-inline-end: auto;
 }
 
 .title-block {
@@ -318,11 +321,18 @@ function handleBackdrop() {
 
 .app-modal-body {
   @include body-text;
+  --radius-md: var(--border-radius-xs);
+
   min-height: 0;
-  padding: var(--space-6);
+  padding: var(--space-3) var(--dialog-inset) var(--dialog-inset);
   color: var(--color-text-primary);
   overflow-y: auto;
   scrollbar-gutter: stable;
+
+  // Keep the remaining gap outside the scrollport, even while content is clipped.
+  &:has(+ .app-modal-actions):not(.is-fill) {
+    padding-block-end: var(--space-1);
+  }
 
   &.allow-overflow {
     overflow: visible;
@@ -336,42 +346,8 @@ function handleBackdrop() {
   }
 }
 
-.modal-fade-enter-active,
-.modal-fade-leave-active {
-  transition: opacity var(--transition-emphasized);
-}
-
-.modal-fade-enter-from,
-.modal-fade-leave-to {
-  opacity: 0;
-}
-
-.modal-panel-enter-active,
-.modal-panel-leave-active {
-  transition:
-    opacity var(--transition-emphasized),
-    transform var(--transition-emphasized);
-}
-
-.modal-panel-enter-from,
-.modal-panel-leave-to {
-  opacity: 0;
-  transform: translateY(18px);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .modal-fade-enter-active,
-  .modal-fade-leave-active,
-  .modal-panel-enter-active,
-  .modal-panel-leave-active {
-    transition: opacity var(--transition-standard);
-  }
-
-  .modal-panel-enter-from,
-  .modal-panel-leave-to {
-    transform: none;
-  }
-}
+@include ui-scrim-motion(modal-fade);
+@include ui-surface-motion(modal-panel);
 
 @include tablet {
   .app-modal.size-lg {
@@ -385,28 +361,21 @@ function handleBackdrop() {
 
 @include mobile {
   .app-modal-overlay {
-    padding: max(var(--space-2), env(safe-area-inset-top, 0px))
-      max(var(--space-2), env(safe-area-inset-right, 0px))
-      max(var(--space-2), env(safe-area-inset-bottom, 0px))
-      max(var(--space-2), env(safe-area-inset-left, 0px));
+    align-items: flex-end;
+    padding: max(var(--space-2), env(safe-area-inset-top, 0px)) 0 0;
     overflow-y: auto;
     overscroll-behavior: contain;
   }
 
-  .app-modal-overlay.form-sheet-overlay {
-    align-items: flex-end;
-    padding: max(var(--space-2), env(safe-area-inset-top, 0px)) 0 0;
-  }
+  .app-modal {
+    --ui-motion-offset: 0 var(--motion-offset-sheet);
+    --control-height-md: var(--touch-target);
+    --control-icon-size: var(--touch-target);
 
-  .app-modal.is-form-sheet {
     inline-size: 100%;
     max-inline-size: 100%;
     max-block-size: min(92dvh, 760px);
-    border: var(--ui-border);
-    border-bottom: none;
-    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-    transform-origin: bottom center;
-    box-shadow: var(--shadow-lg);
+    @include ui-overlay-sheet;
 
     &.size-sm,
     &.size-lg,
@@ -420,40 +389,15 @@ function handleBackdrop() {
     }
   }
 
-  .app-modal:not(.is-form-sheet) {
-    width: min(100%, 520px);
-    max-height: min(calc(100dvh - var(--space-4)), 760px);
+  .app-modal-actions, .app-modal:not(:has(.app-modal-actions)) .app-modal-body {
+    padding-block-end: max(var(--dialog-inset), env(safe-area-inset-bottom, 0px));
   }
 
-  .app-modal-header,
-  .app-modal-footer {
-    padding: var(--space-4);
-  }
-
-  .app-modal-header {
-    gap: var(--space-3);
-  }
-
-  .app-modal.is-form-sheet .app-modal-footer {
-    align-items: stretch;
-    flex-direction: column;
-    padding-bottom: max(var(--space-4), env(safe-area-inset-bottom, 0px));
-  }
-
-  .app-modal-footer :deep(.modal-actions) {
-    gap: var(--space-2);
-  }
-
-  .app-modal-footer :deep(.modal-actions__danger) {
-    margin-inline-end: auto;
-  }
-
-  .app-modal-footer :deep(.modal-actions > .app-button) {
+  .app-modal-actions :deep(.app-button:not(.icon)) {
     padding-inline: var(--space-3);
   }
 
   .app-modal-body {
-    padding: var(--space-4);
     overflow-x: hidden;
     overflow-y: auto;
     overscroll-behavior: contain;
@@ -475,16 +419,16 @@ function handleBackdrop() {
     max-block-size: min(92dvh, 760px);
   }
 
-  .app-modal.is-form-sheet.modal-panel-enter-from,
-  .app-modal.is-form-sheet.modal-panel-leave-to {
+  .app-modal.modal-panel-enter-from,
+  .app-modal.modal-panel-leave-to {
     transform: translateY(100%);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   @include mobile {
-    .app-modal.is-form-sheet.modal-panel-enter-from,
-    .app-modal.is-form-sheet.modal-panel-leave-to {
+    .app-modal.modal-panel-enter-from,
+    .app-modal.modal-panel-leave-to {
       transform: none;
     }
   }

@@ -17,8 +17,8 @@ const hubFiles = [
 test('timi hub is wired into pages/app.vue mobile branch only', async () => {
   const index = await read('pages/app.vue')
 
-  assert.match(index, /<LazyTimiHub v-if="isMobileViewport" @ready="markMobilePageReady" \/>/)
-  assert.match(index, /<LazyBranchFlow v-else \/>/)
+  assert.match(index, /<LazyTimiHub v-if="isMobileViewport && !mobileStartCanvas" @ready="markMobilePageReady" \/>/)
+  assert.match(index, /<LazyBranchFlow v-else\b/)
   assert.match(index, /ref\(import\.meta\.client && window\.innerWidth < 768\)/)
   assert.match(index, /window\.innerWidth < 768/)
   assert.match(index, /addEventListener\('resize', checkViewport\)/)
@@ -49,7 +49,7 @@ test('cold mobile app waits for restoration and a mounted page before revealing 
   assert.match(launch, /@click="emit\('retry'\)"/)
   assert.match(index, /@ready="markMobilePageReady"/)
   assert.match(index, /!isMobileViewport\.value \|\| uiStore\.activeNav !== 'board'/)
-  assert.match(hub, /defineEmits<\{ ready: \[\] \}>\(\)/)
+  assert.match(hub, /defineEmits<\{ ready: \[\](?:; close: \[\])? \}>\(\)/)
   assert.match(hub, /onMounted\(\(\) => \{\s*emit\('ready'\)/)
   assert.match(index, /uiStore\.pendingNavTarget,[\s\S]*?openTaskEditor\(task\)[\s\S]*?immediate: true/)
   assert.doesNotMatch(app, /if \(standalone/)
@@ -119,7 +119,7 @@ test('card top row wires plus to restart and eraser to clear, send sits at the f
   assert.match(panel, /aria-label="Очистить чат"\s*\n\s*@click\.stop="handleClear"/)
   assert.match(
     panel,
-    /function handleRestart\(\) \{\s*draft\.value = ''\s*narrowed\.value = false\s*newChat\(\)/,
+    /function handleRestart\(\) \{\s*if \(!isMobile\.value\) return\s*draft\.value = ''\s*narrowed\.value = false\s*newChat\(\)/,
   )
   assert.match(
     panel,
@@ -147,7 +147,21 @@ test('fix round 0010: send button icon is ArrowUp from lucide-vue-next', async (
   assert.match(panel, /import ArrowUp from 'lucide-vue-next\/dist\/esm\/icons\/arrow-up\.js'/)
   const body = panel.match(/<div class="timi-panel__body"[^>]*>([\s\S]*?)\n {4}<\/div>/)
   assert.ok(body, 'нет тела панели .timi-panel__body')
-  assert.match(body[1], /timi-panel__send[\s\S]*?<ArrowUp/)
+  assert.match(body[1], /timi-panel__send[\s\S]*?<ArrowUp :size="16"/)
+  assert.match(body[1], /v-if="status === 'typing'"[\s\S]+?aria-label="Отменить ответ"[\s\S]+?@click\.stop="cancel"[\s\S]+?<rect x="2" y="3" width="12" height="10" rx="2"/)
+})
+
+test('board composer shows errors and busy text inline, and only successful results above it', async () => {
+  const panel = await read(hubFiles[1])
+  const hub = await read(hubFiles[0])
+
+  assert.match(hub, /<TimiDockStatus\s+v-else-if="showDockResult"/)
+  assert.match(hub, /status\.value === 'typing' \|\| status\.value === 'error' \|\| messages\.value\.at\(-1\)\?\.role !== 'agent'/)
+  assert.match(hub, /:dock-notice="dockNotice"/)
+  assert.match(panel, /\.timi-panel\.is-docked \.timi-panel__composer-field \{[^}]*display: grid;/)
+  assert.match(panel, /showDockNotice = computed\(\(\) => !!props\.docked && !!props\.dockNotice && !draft\.value\)/)
+  assert.match(panel, /timi-panel__inline-notice[\s\S]+?\{\{ showDockNotice \? dockNotice : '' \}\}/)
+  assert.match(panel, /\.timi-panel__inline-notice \{\s*min-inline-size: 0;\s*overflow: hidden;\s*text-overflow: ellipsis;\s*white-space: nowrap;/)
 })
 
 test('fix round 0011: device taps, honest disabled, empty title, tap-focus', async () => {
@@ -226,10 +240,17 @@ test('panel body is the input field; first input narrows the card to 20dvh', asy
 
   const send = panel.match(/\.timi-panel__send \{([\s\S]*?)\n\}/)
   assert.ok(send, 'нет стилей кнопки отправки')
-  assert.match(send[1], /inline-size: var\(--space-12\)/)
-  assert.match(send[1], /block-size: var\(--space-12\)/)
+  assert.match(send[1], /inline-size: var\(--timi-send-size\)/)
+  assert.match(send[1], /block-size: var\(--timi-send-size\)/)
   assert.match(send[1], /border-radius: var\(--radius-full\)/)
-  assert.match(send[1], /background-color: var\(--base-accent\)/, 'кнопка отправки не залита акцентом')
+  assert.match(send[1], /--timi-send-size: var\(--touch-target\)/)
+  assert.match(panel, /--timi-dock-action-size: var\(--space-8\)/)
+  assert.match(panel, /@media \(pointer: coarse\) \{\s*--timi-dock-action-size: var\(--touch-target\)/)
+  assert.match(panel, /\.dock-action,\s*\.timi-panel__send \{[^}]*inline-size: var\(--timi-dock-action-size\);[^}]*block-size: var\(--timi-dock-action-size\)/)
+  assert.match(panel, /\.dock-action \{\s*--timi-avatar-token-size: var\(--timi-dock-action-size\)/)
+  assert.match(panel, /padding-inline: var\(--timi-dock-action-inset\)/)
+  assert.match(send[1], /&:disabled \{\s*background: var\(--color-surface-2\)/)
+  assert.match(panel, /<AppButton\s+v-else\s+type="button" variant="primary" icon-only\s+class="timi-panel__send"/)
 })
 
 test('canvas title is a call-to-action to Timi: ten verbatim lines, day of year mod 10', async () => {
@@ -264,7 +285,7 @@ test('canvas title is a call-to-action to Timi: ten verbatim lines, day of year 
   assert.match(hub, /\{\{ phraseOfDay \}\}/)
   assert.match(hub, /timiPhraseOfDay/)
   assert.doesNotMatch(hub, /class="timi-hub__name">Тими</)
-  assert.match(hub, /class="timi-hub__bar-name">Агент Тими<\/h2>/)
+  assert.doesNotMatch(hub, /timi-hub__bar-name|<h2[^>]*>Агент Тими/)
   assert.match(hub, /<header v-if="!isMobile" class="timi-hub__bar">/)
   assert.match(hub, /setHours\(24, 0, 0, 0\)/)
 })
@@ -442,8 +463,7 @@ test('timi hub paints with tokens only and keeps focus visible', async () => {
   const panelBlock = panel.match(/\.timi-panel \{([\s\S]*?)\n\}/)
   assert.ok(panelBlock)
   assert.match(panelBlock[1], /overflow: hidden/)
-  assert.match(panelBlock[1], /background-color: var\(--glass-surface\)/)
-  assert.match(panelBlock[1], /-webkit-backdrop-filter: var\(--glass-filter\);\s*backdrop-filter: var\(--glass-filter\);/)
+  assert.match(panelBlock[1], /@include ui-matte-surface;/)
   assert.doesNotMatch(panel, /&:focus-within\s*\{\s*border-color:/)
   assert.match(panel, /\.timi-panel__input:focus-visible \{ box-shadow: none;/)
   assert.match(message, /var\(--glass-surface\)/)
@@ -480,7 +500,7 @@ test('fix round 0013: chats in memory, switch and delete from the hub strip', as
   assert.match(composable, /function deleteChat\(id: string\)/)
   assert.match(composable, /const fresh: TimiChat = \{ id: `chat-\$\{chatSeq\+\+\}`, messages: \[\] \}/)
 
-  assert.match(hub, /v-if="chats\.length > 1"/)
+  assert.match(hub, /v-if="isMobile && chats\.length > 1"/)
   assert.match(hub, /aria-label="Чаты Тими"/)
   assert.match(hub, /@click="switchChat\(chat\.id\)"/)
   assert.match(hub, /aria-label="Удалить чат"/)
@@ -606,10 +626,23 @@ test('navbar mobile branch mirrors the header look', async () => {
 
   assert.match(island, /border-block-start: var\(--ui-border\)/)
   assert.match(island, /border-radius: var\(--radius-lg\) var\(--radius-lg\) 0 0/)
-  assert.match(island, /background-color: var\(--glass-surface\)/)
+  assert.match(nav, /\.nav-island \{\s*@include board-chrome-surface;/)
   assert.doesNotMatch(island, /background-color: transparent/)
   assert.doesNotMatch(nav, /backdrop-filter:\s*none/)
 
-  assert.match(nav, /background-color: var\(--board-toolbar-surface\)/)
-  assert.match(nav, /@include nest-shell\(var\(--border-radius-pill\), var\(--space-2\)\)/)
+  assert.match(nav, /@include board-toolbar-shell/)
+  const mixins = await read('assets/styles/mixins.scss')
+  assert.match(mixins, /@mixin board-toolbar-shell[\s\S]*?@include nest-shell\(var\(--border-radius-pill\), var\(--island-pad-block\)\)/)
+  assert.match(mixins, /@mixin board-chrome-surface[^}]*@include ui-matte-surface\(var\(--board-toolbar-surface\)\)/)
+})
+
+test('desktop Timi keeps the active dialogue without listing or creating named chats', async () => {
+  const panel = await read('components/ai/TimiPanel.vue')
+  const hub = await read('components/ai/TimiHub.vue')
+  assert.match(hub, /<nav v-if="isMobile && chats\.length > 1"[^>]+aria-label="Чаты Тими"/)
+  assert.match(panel, /v-if="isMobile && !docked"[\s\S]*?ref="newChatEl"[\s\S]*?aria-label="Новый чат"/)
+  assert.match(panel, /function handleRestart\(\) \{\s*if \(!isMobile\.value\) return/)
+  assert.match(panel, /return isMobile\.value \? firstUserMessage\.value\?\.text \?\? '' : ''/)
+  assert.match(hub, /void loadHistory\(\)/)
+  assert.match(hub, /v-for="\(message, index\) in messages"/)
 })

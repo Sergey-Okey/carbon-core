@@ -91,6 +91,16 @@ const tagsStore = useTagsStore();
 const uiStore = useUIStore();
 const authStore = useAuthStore();
 const accessStore = useAccessStore();
+
+if (import.meta.client) {
+  watch(
+    () => (route.path === '/app' || route.path === '/profile') &&
+      (authStore.isAuthenticated || accessStore.isDemo),
+    settingsStore.setWorkspaceAccentEnabled,
+    { immediate: true, flush: 'sync' },
+  )
+}
+
 const syncStatus = useSyncStatus();
 const friendsApi = useFriends();
 const sharedSync = useSharedBoardSync();

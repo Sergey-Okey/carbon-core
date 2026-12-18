@@ -15,10 +15,8 @@
           notif.type,
           {
             'is-card': cardToastIds.has(notif.id) || Boolean(notif.state && notif.state.steps.length),
-            'is-paused': isToastPaused(notif.id),
           },
         ]"
-        :style="progressStyle(notif)"
         @click="removeNotification(notif.id)"
         @mouseenter="pauseToast(notif.id)"
         @mouseleave="resumeToast(notif.id)"
@@ -27,10 +25,6 @@
         @keydown.esc.stop="removeNotification(notif.id)"
       >
         <span class="toast-type" aria-hidden="true">
-          <svg v-if="isTimed(notif)" class="toast-ring" viewBox="0 0 24 24" aria-hidden="true">
-            <circle class="toast-ring__track" cx="12" cy="12" r="11" />
-            <circle class="toast-ring__value" cx="12" cy="12" r="11" />
-          </svg>
           <TimiAvatar v-if="isReminder(notif.title)" />
           <component v-else :is="typeIcons[notif.type]" />
         </span>
@@ -68,33 +62,26 @@
             </span>
           </div>
         </div>
-        <button
+        <AppButton
           v-if="notif.action"
           class="toast-action"
           type="button"
+          variant="secondary"
+          size="sm"
           @click.stop="runAction(notif)"
         >
           {{ notif.action.label }}
-        </button>
-        <button
+        </AppButton>
+        <AppButton
           class="toast-close"
           type="button"
+          variant="ghost"
+          icon-only
           aria-label="Закрыть уведомление"
           @click.stop="removeNotification(notif.id)"
         >
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M18 6 6 18" />
-            <path d="m6 6 12 12" />
-          </svg>
-        </button>
+          <X :size="16" aria-hidden="true" />
+        </AppButton>
       </div>
     </TransitionGroup>
   </div>
@@ -105,6 +92,7 @@ import Check from 'lucide-vue-next/dist/esm/icons/check.js'
 import Info from 'lucide-vue-next/dist/esm/icons/info.js'
 import AlertTriangle from 'lucide-vue-next/dist/esm/icons/triangle-alert.js'
 import XCircle from 'lucide-vue-next/dist/esm/icons/circle-x.js'
+import X from 'lucide-vue-next/dist/esm/icons/x.js'
 import type { NotificationType, ToastNotification } from '~/types/notification.types'
 
 const typeIcons: Record<NotificationType, typeof Check> = {
@@ -124,7 +112,7 @@ function toastTitle(title?: string) {
 
 const { notifications, removeNotification } = useNotification()
 const notificationsStore = useNotificationsStore()
-const { pauseToast, resumeToast, isToastPaused } = notificationsStore
+const { pauseToast, resumeToast } = notificationsStore
 
 type ToastId = ToastNotification['id']
 
@@ -187,14 +175,6 @@ function runAction(notif: ToastNotification) {
   removeNotification(notif.id)
 }
 
-function isTimed(notif: ToastNotification) {
-  return notif.duration > 0
-}
-
-function progressStyle(notif: ToastNotification): Record<string, string> {
-  return { '--toast-progress': `${Math.max(0, notif.duration)}ms` }
-}
-
 function releaseFocus(id: ToastId, event: FocusEvent) {
   const host = event.currentTarget as Node | null
   const next = event.relatedTarget as Node | null
@@ -247,9 +227,9 @@ function doneCount(notif: ToastNotification) {
   inline-size: 100%;
   max-inline-size: 100%;
   min-height: var(--touch-target);
-  padding: var(--space-3);
+  padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-md);
+  box-shadow: var(--shadow-sm);
   cursor: pointer;
   transition:
     transform var(--transition-standard),
@@ -260,46 +240,40 @@ function doneCount(notif: ToastNotification) {
     align-items: start;
   }
 
+  @include desktop {
+    &:not(.is-card) {
+      align-self: flex-end;
+      inline-size: fit-content;
+      gap: var(--space-2);
+      border-radius: var(--radius-md);
+    }
+  }
+
   @include mobile {
     gap: var(--space-2);
     padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
     box-sizing: border-box;
-    background: var(--color-surface-2);
+    @include ui-matte-surface(var(--color-surface-2));
     &.is-card .toast-type { margin-block-start: var(--space-2); }
     &.is-card .copy { padding-block: var(--space-1); }
   }
 
   .toast-type {
-    position: relative;
-    inline-size: var(--space-6);
+    inline-size: var(--space-5);
     block-size: var(--space-6);
-    border-radius: var(--radius-full);
     display: grid;
     place-items: center;
 
-    :deep(svg:not(.toast-ring)) {
+    :deep(svg) {
       inline-size: var(--space-4);
       block-size: var(--space-4);
     }
   }
 
-  &.success .toast-type {
-    color: var(--color-success);
-    background: color-mix(in srgb, var(--color-success) 14%, transparent);
-  }
-  &.warning .toast-type {
-    color: var(--color-warning);
-    background: color-mix(in srgb, var(--color-warning) 14%, transparent);
-  }
-  &.error .toast-type {
-    color: var(--color-error);
-    background: color-mix(in srgb, var(--color-error) 14%, transparent);
-  }
-  &.info .toast-type {
-    color: var(--color-accent);
-    background: color-mix(in srgb, var(--color-accent) 14%, transparent);
-  }
-
+  &.success .toast-type { color: var(--color-success); }
+  &.warning .toast-type { color: var(--color-warning); }
+  &.error .toast-type { color: var(--color-error); }
+  &.info .toast-type { color: var(--color-accent); }
   .copy {
     display: grid;
     gap: var(--space-1);
@@ -345,7 +319,7 @@ function doneCount(notif: ToastNotification) {
     min-width: 0;
     font-size: var(--text-sm);
     line-height: var(--leading-normal);
-    font-weight: var(--weight-medium);
+    font-weight: var(--weight-regular);
     overflow-wrap: anywhere;
     @include text-clamp(4);
   }
@@ -408,166 +382,45 @@ function doneCount(notif: ToastNotification) {
     grid-column: 2 / -1;
     justify-self: start;
     max-inline-size: 100%;
+    min-block-size: var(--touch-target);
     overflow-wrap: anywhere;
-    background: transparent;
-    color: var(--color-accent);
-    border: var(--ui-border);
-    border-radius: var(--radius-sm);
-    padding: var(--space-2) var(--space-3);
-    min-height: var(--touch-target);
-    font-size: var(--text-xs);
-    font-weight: var(--weight-semibold);
-    cursor: pointer;
-    transition: opacity var(--transition-standard);
-
-    &:focus-visible {
-      @include focus-ring(var(--focus-ring-shadow), null);
-    }
-
-    @media (hover: hover) and (pointer: fine) {
-      &:hover {
-        opacity: 0.8;
-      }
-    }
+    white-space: normal;
   }
 
   .toast-close {
     grid-row: 1;
     grid-column: 3;
-    display: inline-grid;
-    place-items: center;
-    flex: 0 0 auto;
     inline-size: var(--space-6);
     block-size: var(--space-6);
-    padding: 0;
-    border: none;
-    border-radius: var(--radius-full);
-    background: transparent;
-    color: var(--color-text-secondary);
-    cursor: pointer;
-    transition:
-      background var(--transition-standard),
-      color var(--transition-standard);
-
-    svg {
-      inline-size: var(--space-4);
-      block-size: var(--space-4);
-    }
-
-    @media (hover: hover) and (pointer: fine) {
-      &:hover {
-        background: color-mix(in srgb, var(--color-accent) 10%, transparent);
-        color: var(--color-text-primary);
-      }
-    }
-
-    &:focus-visible {
-      @include focus-ring(var(--focus-ring-shadow), null);
-    }
+    min-block-size: var(--space-6);
 
     @media (pointer: coarse) {
       inline-size: var(--touch-target);
       block-size: var(--touch-target);
+      min-block-size: var(--touch-target);
     }
 
     @include mobile {
       inline-size: var(--touch-target);
       block-size: var(--touch-target);
+      min-block-size: var(--touch-target);
     }
   }
 }
+@include ui-surface-motion(toast, var(--motion-offset-popover) 0);
 
-.toast-ring {
-  position: absolute;
-  inset: -3px;
-  inline-size: calc(100% + 6px);
-  block-size: calc(100% + 6px);
-  max-inline-size: none;
-  max-block-size: none;
-  overflow: visible;
-  pointer-events: none;
-  transform: rotate(-90deg);
-}
-
-.toast-ring__track {
-  fill: none;
-  stroke: color-mix(in srgb, currentColor 18%, transparent);
-  stroke-width: 2;
-}
-
-.toast-ring__value {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-dasharray: 69.12;
-  stroke-dashoffset: 0;
-  animation: toast-ring-countdown var(--toast-progress, 0ms) linear forwards;
-}
-
-.toast.is-paused .toast-ring__value {
-  animation-play-state: paused;
-}
-
-.toast-enter-active,
-.toast-leave-active {
-  transition:
-    opacity var(--transition-emphasized),
-    transform var(--transition-emphasized);
-}
 .toast-move {
-  transition: transform var(--transition-standard);
-}
-.toast-enter-from {
-  opacity: 0;
-  transform: translateX(18px);
-}
-.toast-leave-to {
-  opacity: 0;
-  transform: translateX(18px);
+  transition: transform var(--transition-surface-in);
 }
 
 @include mobile {
-  .toast-enter-active,
-  .toast-leave-active {
-    transition:
-      opacity var(--duration-normal) var(--ease-standard),
-      transform var(--duration-slow) var(--ease-emphasized);
-  }
   .toast-enter-from,
   .toast-leave-to {
-    opacity: 0;
-    transform: translateY(calc(-1 * var(--space-3)));
+    --ui-motion-offset: 0 calc(-1 * var(--motion-offset-popover));
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .toast-enter-active,
-  .toast-leave-active,
   .toast-move { transition: none; }
-  .toast-ring { display: none; }
-}
-
-@keyframes toast-ring-countdown {
-  from {
-    stroke-dashoffset: 0;
-  }
-
-  to {
-    stroke-dashoffset: 69.12;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .toast-enter-from,
-  .toast-leave-to {
-    transform: none;
-  }
-  .toast-move {
-    transition: none;
-  }
-  .toast-ring__value {
-    animation-timing-function: steps(12, end);
-  }
 }
 </style>

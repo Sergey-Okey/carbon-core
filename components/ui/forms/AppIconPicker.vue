@@ -1,44 +1,57 @@
 <template>
-  <div ref="rootEl" class="icon-picker" role="group" :aria-label="label"
+  <div ref="rootEl" class="icon-picker" :class="{ 'is-in-flow': inFlow }" role="group" :aria-label="label"
     :aria-invalid="invalid || undefined" :aria-disabled="disabled || undefined"
-    :data-invalid="invalid ? '' : undefined" :data-disabled="disabled ? '' : undefined">
-    <div class="icons-grid">
-      <button v-for="icon in previewIcons" :key="icon" type="button" class="icon-option"
+    :data-invalid="invalid ? '' : undefined" :data-disabled="disabled ? '' : undefined"
+    @keydown.esc="handleRootEsc">
+    <div v-if="!alwaysOpen" class="icon-picker__quick">
+      <div class="icons-grid">
+        <button v-for="icon in previewIcons" :key="icon" type="button" class="icon-option"
         :class="{ active: modelValue === icon }" :aria-label="icon" :aria-pressed="modelValue === icon"
         :disabled="disabled" @click="emit('update:modelValue', icon)">
-        <component :is="boardIconComponent(icon)" :size="20" :weight="boardIconWeight(modelValue === icon)" />
+          <component :is="boardIconComponent(icon)" :size="20" :weight="boardIconWeight(modelValue === icon)" />
+        </button>
+      </div>
+      <button ref="toggleEl" type="button" class="icons-toggle" :aria-expanded="open"
+        :aria-label="inFlow ? (open ? 'Свернуть список иконок' : 'Все иконки') : undefined"
+        :title="inFlow ? (open ? 'Свернуть список иконок' : 'Все иконки') : undefined"
+        :aria-haspopup="inFlow ? undefined : 'dialog'" :aria-controls="open ? panelId : undefined"
+        :disabled="disabled" @click="togglePanel">
+        <LayoutGrid v-if="inFlow" :size="18" aria-hidden="true" />
+        <template v-else>
+          Ещё {{ hiddenCount }}
+          <ChevronDown :size="15" :class="{ rotated: open }" aria-hidden="true" />
+        </template>
       </button>
     </div>
-    <button ref="toggleEl" type="button" class="icons-toggle" :aria-expanded="open" aria-haspopup="dialog"
-      :disabled="disabled" @click="togglePanel" @keydown.esc="handleRootEsc">
-      Ещё {{ hiddenCount }}
-      <ChevronDown :size="15" :class="{ rotated: open }" />
-    </button>
 
-    <Teleport to="body">
-      <div v-if="open" ref="panelEl" class="icon-picker__popover" role="dialog" aria-label="Все иконки"
-        :style="popoverStyle">
-        <div ref="tabsEl" class="icon-picker__tabs" role="tablist" aria-label="Категории иконок">
-          <button v-for="group in BOARD_ICON_GROUPS" :key="group.id" type="button" class="icon-picker__tab" role="tab"
-            :aria-selected="activeGroupId === group.id" :class="{ active: activeGroupId === group.id }"
-            @click="activeGroupId = group.id">
-            {{ group.label }}
-          </button>
+    <Teleport to="body" :disabled="embedded">
+      <Transition name="icon-pop" :css="!alwaysOpen">
+        <div v-if="open || alwaysOpen" :id="panelId" ref="panelEl" class="icon-picker__popover"
+          :class="{ 'is-in-flow': embedded }" :role="embedded ? 'region' : 'dialog'" aria-label="Все иконки"
+          :style="embedded ? undefined : popoverStyle">
+          <div ref="tabsEl" class="icon-picker__tabs" role="tablist" aria-label="Категории иконок" @wheel="onTabsWheel">
+            <button v-for="group in BOARD_ICON_GROUPS" :key="group.id" type="button" class="icon-picker__tab" role="tab"
+              :aria-selected="activeGroupId === group.id" :class="{ active: activeGroupId === group.id }"
+              @click="activeGroupId = group.id">
+              {{ group.label }}
+            </button>
+          </div>
+          <div class="icons-grid icons-grid--panel" role="tabpanel" :aria-label="activeGroup.label" @wheel.stop>
+            <button v-for="icon in activeGroup.icons" :key="icon" type="button" class="icon-option"
+              :class="{ active: modelValue === icon }" :aria-label="icon" :aria-pressed="modelValue === icon"
+              :disabled="disabled" @click="selectIcon(icon)">
+              <component :is="boardIconComponent(icon)" :size="20" :weight="boardIconWeight(modelValue === icon)" />
+            </button>
+          </div>
         </div>
-        <div class="icons-grid icons-grid--panel" role="tabpanel" :aria-label="activeGroup.label" @wheel.stop>
-          <button v-for="icon in activeGroup.icons" :key="icon" type="button" class="icon-option"
-            :class="{ active: modelValue === icon }" :aria-label="icon" :aria-pressed="modelValue === icon"
-            :disabled="disabled" @click="selectIcon(icon)">
-            <component :is="boardIconComponent(icon)" :size="20" :weight="boardIconWeight(modelValue === icon)" />
-          </button>
-        </div>
-      </div>
+      </Transition>
     </Teleport>
   </div>
 </template>
 
 <script setup lang="ts">
 import ChevronDown from 'lucide-vue-next/dist/esm/icons/chevron-down.js';
+import LayoutGrid from 'lucide-vue-next/dist/esm/icons/layout-grid.js'
 import {
   BOARD_ICON_GROUPS,
   BOARD_ICON_NAMES,
@@ -52,11 +65,15 @@ const props = withDefaults(defineProps<{
   disabled?: boolean
   invalid?: boolean
   previewLimit?: number
+  inFlow?: boolean
+  alwaysOpen?: boolean
 }>(), {
   label: 'Иконка',
   disabled: false,
   invalid: false,
   previewLimit: 8,
+  inFlow: false,
+  alwaysOpen: false,
 })
 
 const emit = defineEmits<{
@@ -68,6 +85,8 @@ const panelEl = ref<HTMLElement | null>(null)
 const tabsEl = ref<HTMLElement | null>(null)
 const toggleEl = ref<HTMLElement | null>(null)
 const open = ref(false)
+const embedded = computed(() => props.inFlow || props.alwaysOpen)
+const panelId = useId()
 const activeGroupId = ref(groupIdForIcon(props.modelValue))
 const popoverStyle = ref<Record<string, string>>({
   top: '0px',
@@ -100,21 +119,17 @@ watch(
 )
 
 watch(open, (isOpen) => {
-  if (!isOpen) {
-    tabsEl.value?.removeEventListener('wheel', onTabsWheel)
-    return
-  }
+  if (!isOpen || embedded.value) return
   nextTick(() => {
     updatePopoverPosition()
     requestAnimationFrame(updatePopoverPosition)
-    tabsEl.value?.addEventListener('wheel', onTabsWheel, { passive: false })
   })
 })
 
 const MOBILE_MEDIA = '(pointer: coarse), (max-width: 767px)'
 
 function updatePopoverPosition() {
-  if (!rootEl.value || !open.value) return
+  if (embedded.value || !rootEl.value || !open.value) return
 
   const viewportPadding = 12
   if (window.matchMedia(MOBILE_MEDIA).matches) {
@@ -186,7 +201,7 @@ function close() {
 
 function selectIcon(icon: string) {
   emit('update:modelValue', icon)
-  close()
+  if (!props.alwaysOpen) close()
 }
 
 function onTabsWheel(event: WheelEvent) {
@@ -200,9 +215,10 @@ function onTabsWheel(event: WheelEvent) {
 }
 
 function handleClickOutside(event: MouseEvent) {
+  if (!open.value || embedded.value) return
   const target = event.target as Node
   if (rootEl.value?.contains(target) || panelEl.value?.contains(target)) return
-  close()
+  open.value = false
 }
 
 function handleKeydown(event: KeyboardEvent) {
@@ -223,7 +239,6 @@ onUnmounted(() => {
   document.removeEventListener('keydown', handleKeydown)
   window.removeEventListener('resize', updatePopoverPosition)
   window.removeEventListener('scroll', updatePopoverPosition, true)
-  tabsEl.value?.removeEventListener('wheel', onTabsWheel)
 })
 </script>
 
@@ -233,6 +248,43 @@ onUnmounted(() => {
   flex-direction: column;
   gap: var(--space-2);
   min-width: 0;
+}
+
+.icon-picker__quick {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.icon-picker.is-in-flow .icon-picker__quick {
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: wrap;
+
+  > .icons-grid {
+    display: flex;
+    flex-wrap: wrap;
+    inline-size: auto;
+  }
+
+  > .icons-toggle {
+    align-self: center;
+    justify-content: center;
+    inline-size: var(--touch-target);
+    min-block-size: var(--touch-target);
+    padding: 0;
+    border: var(--ui-border);
+    border-radius: var(--radius-xs);
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+    white-space: nowrap;
+
+    &:hover:not(:disabled),
+    &[aria-expanded='true'] {
+      background: var(--color-surface-2);
+      color: var(--color-text-primary);
+    }
+  }
 }
 
 .icon-picker__popover {
@@ -248,6 +300,19 @@ onUnmounted(() => {
   border: var(--ui-border);
   background: var(--glass-surface);
   box-shadow: var(--shadow-md);
+}
+
+.icon-picker__popover.is-in-flow {
+  position: static;
+  z-index: auto;
+  border-radius: var(--radius-xs);
+  background: var(--color-surface-1);
+  box-shadow: none;
+  backdrop-filter: none;
+
+  .icons-grid--panel {
+    overflow: visible;
+  }
 }
 
 .icon-picker__tabs {
@@ -454,4 +519,5 @@ onUnmounted(() => {
     height: var(--space-10);
   }
 }
+@include ui-surface-motion(icon-pop);
 </style>

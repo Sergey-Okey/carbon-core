@@ -409,13 +409,6 @@ onBeforeUnmount(() => {
 }
 
 
-.select-pop-enter-active,
-.select-pop-leave-active {
-  transition: opacity var(--transition-standard);
-}
+@include ui-surface-motion(select-pop);
 
-.select-pop-enter-from,
-.select-pop-leave-to {
-  opacity: 0;
-}
 </style>

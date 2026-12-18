@@ -41,14 +41,19 @@
           @keydown.tab="keepMobileFocus"
         >
           <header class="panel-head">
-            <h3 id="notification-panel-title">Уведомления <span v-if="totalCount">{{ totalCount }}</span></h3>
+            <div class="panel-title">
+              <h3 id="notification-panel-title">Уведомления</h3>
+              <span v-if="totalCount" class="panel-count">{{ totalCount }}</span>
+            </div>
             <AppButton
               variant="ghost"
               icon-only
-              aria-label="Настроить уведомления"
-              @click="openSettings"
+              aria-label="Очистить уведомления"
+              title="Очистить уведомления"
+              :disabled="!totalCount || historyLoading || Boolean(busyId) || confirmingClear"
+              @click="confirmClearHistory"
             >
-              <Settings :size="18" aria-hidden="true" />
+              <PhBroom :size="18" aria-hidden="true" />
             </AppButton>
             <AppButton variant="ghost" icon-only aria-label="Закрыть" @click="closeAndRestoreFocus">
               <X :size="18" aria-hidden="true" />
@@ -114,12 +119,12 @@
                   @click="openDetail(item)"
                 >
                   <span class="history-meta">
+                    <span class="history-title">{{ item.title || preview(item.message) }}</span>
                     <span v-if="wasUnread(item)" class="indicator" aria-hidden="true" />
                     <time class="history-time" :datetime="item.createdAt">
                       {{ formatRelativeRu(item.createdAt) }}
                     </time>
                   </span>
-                  <span class="history-title">{{ item.title || preview(item.message) }}</span>
                   <span v-if="item.title" class="history-message">{{ preview(item.message) }}</span>
                 </button>
                 <div
@@ -171,16 +176,11 @@
 
           <EmptyState
             v-else
+            class="panel-empty"
             size="sm"
             :icon="BellOff"
             title="Уведомлений нет"
-            description="Важные события и напоминания появятся здесь."
           />
-          <footer v-if="totalCount" class="panel-foot">
-            <AppButton class="panel-clear" variant="ghost" size="sm" @click="clearNotificationHistory">
-              Очистить всё
-            </AppButton>
-          </footer>
         </section>
       </Transition>
     </Teleport>
@@ -201,17 +201,16 @@
       <template #footer>
         <div class="modal-actions">
           <AppButton
-            size="lg"
+            size="md"
             type="button"
             variant="secondary"
-            class="modal-actions__start"
             @click="dismissSelected"
           >
             Удалить
           </AppButton>
           <template v-if="selected.actionKind === 'accept-friend'">
             <AppButton
-              size="lg"
+              size="md"
               type="button"
               variant="secondary"
               :disabled="busyId === selected.actionId"
@@ -220,7 +219,7 @@
               Отклонить
             </AppButton>
             <AppButton
-              size="lg"
+              size="md"
               type="button"
               variant="primary"
               :loading="busyId === selected.actionId"
@@ -231,7 +230,7 @@
           </template>
           <AppButton
             v-else-if="selected.actionKind === 'open-board'"
-            size="lg"
+            size="md"
             type="button"
             variant="primary"
             :loading="busyId === selected.actionId"
@@ -239,7 +238,7 @@
           >
             {{ selected.actionLabel || 'Открыть' }}
           </AppButton>
-          <AppButton v-else size="lg" type="button" variant="primary" @click="selected = null">
+          <AppButton v-else size="md" type="button" variant="primary" @click="selected = null">
             Понятно
           </AppButton>
         </div>
@@ -252,7 +251,7 @@
 import AlertTriangle from 'lucide-vue-next/dist/esm/icons/triangle-alert.js'
 import Bell from 'lucide-vue-next/dist/esm/icons/bell.js'
 import BellOff from 'lucide-vue-next/dist/esm/icons/bell-off.js'
-import Settings from 'lucide-vue-next/dist/esm/icons/settings.js'
+import { PhBroom } from '@phosphor-icons/vue'
 import Trash2 from 'lucide-vue-next/dist/esm/icons/trash-2.js'
 import X from 'lucide-vue-next/dist/esm/icons/x.js'
 import { useMediaQuery } from '@vueuse/core'
@@ -292,7 +291,8 @@ const friendsApi = useFriends()
 const sharedSync = useSharedBoardSync()
 const uiStore = useUIStore()
 const mobile = useMediaQuery('(max-width: 767px)')
-const settingsSection = useState('settings-section', () => 'appearance')
+const { confirm } = useConfirm()
+const confirmingClear = ref(false)
 const unreadAtOpen = ref(new Set<string>())
 
 function wasUnread(item: InboxNotification) {
@@ -307,12 +307,6 @@ function priority(item: InboxNotification) {
 const sortedHistory = computed(() =>
   [...notificationHistory.value].sort((a, b) => priority(b) - priority(a))
 )
-
-function openSettings() {
-  closeAndRestoreFocus()
-  settingsSection.value = 'notifications'
-  uiStore.setActiveNav('settings')
-}
 
 function keepMobileFocus(event: KeyboardEvent) {
   if (!mobile.value || !panel.value) return
@@ -329,9 +323,20 @@ function keepMobileFocus(event: KeyboardEvent) {
   }
 }
 
-function clearNotificationHistory() {
-  clearInbox()
-  friendsApi.forgetSeenFriendRequests()
+async function confirmClearHistory() {
+  if (!totalCount.value || historyLoading.value || busyId.value || confirmingClear.value) return
+  confirmingClear.value = true
+  try {
+    const approved = await confirm('Очистить историю уведомлений?', { confirmLabel: 'Очистить' })
+    if (!approved) return
+    clearInbox()
+    friendsApi.forgetSeenFriendRequests()
+  } finally {
+    confirmingClear.value = false
+    nextTick(() => panel.value?.querySelector<HTMLButtonElement>(
+      totalCount.value ? '[aria-label="Очистить уведомления"]' : '[aria-label="Закрыть"]'
+    )?.focus())
+  }
 }
 
 const props = defineProps<{
@@ -532,7 +537,7 @@ async function openBoardFromNotice(item: InboxNotification) {
 }
 
 function handleDocumentClick(event: MouseEvent) {
-  if (!isOpen.value || isMobileViewport()) return
+  if (!isOpen.value || isMobileViewport() || confirmingClear.value) return
   const target = event.target as Node
   if (!root.value?.contains(target) && !panel.value?.contains(target)) {
     closePanel()
@@ -540,7 +545,7 @@ function handleDocumentClick(event: MouseEvent) {
 }
 
 function handleKeydown(event: KeyboardEvent) {
-  if (event.key === 'Escape' && isOpen.value) closeAndRestoreFocus()
+  if (event.key === 'Escape' && isOpen.value && !confirmingClear.value) closeAndRestoreFocus()
 }
 
 watch([isOpen, mobile], ([open]) => {
@@ -621,44 +626,47 @@ onBeforeUnmount(() => {
 }
 
 .notification-panel {
-  @include glass;
+  @include ui-overlay-surface;
   position: fixed;
   inset-block-start: calc(var(--overlay-offset-top) + env(safe-area-inset-top, 0px));
   inset-inline-end: max(var(--space-3), env(safe-area-inset-right, 0px));
   z-index: var(--z-dropdown);
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr);
   inline-size: min(360px, calc(100dvw - var(--space-6) - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)));
   max-block-size: min(520px, calc(100dvh - var(--overlay-offset-block) - env(safe-area-inset-bottom, 0px)));
   overflow: hidden;
-  border: var(--ui-border);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface-2);
-  color: var(--color-text-primary);
-  box-shadow: none;
+
 }
 
 .panel-head {
   @include panel-head;
   display: flex;
   gap: var(--space-1);
+  min-height: 0;
+  padding: var(--space-2) var(--space-4);
+  border-block-end: 0;
 
-  h3 {
-    margin-inline-end: auto;
-    min-inline-size: 0;
-    overflow-wrap: anywhere;
-    span {
-      font-size: var(--text-xs);
-      color: var(--color-text-secondary);
-    }
-  }
+  h3 { font-size: var(--text-md); }
+
 }
 
-.panel-foot {
-  border-block-start: var(--ui-border);
+.panel-title {
   display: flex;
-  justify-content: flex-end;
-  padding: var(--space-1) var(--space-3);
+  align-items: center;
+  gap: var(--space-2);
+  margin-inline-end: auto;
+  min-inline-size: 0;
+}
+
+.panel-count {
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--color-surface-2);
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--leading-none);
 }
 
 .panel-state {
@@ -727,7 +735,8 @@ onBeforeUnmount(() => {
 .history-list {
   display: grid;
   align-content: start;
-  max-block-size: 360px;
+  min-block-size: 0;
+  padding: var(--space-1) var(--space-2);
   overflow-y: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
@@ -739,14 +748,13 @@ onBeforeUnmount(() => {
   align-items: start;
   gap: var(--space-2);
   padding: var(--space-3);
-  border-bottom: var(--ui-border);
+  border-radius: var(--radius-md);
 
-  &:last-child {
-    border-bottom: none;
-  }
+  & + & { margin-block-start: var(--space-1); }
+  &.unread { background: var(--color-surface-2); }
 
-  &.unread {
-    background: color-mix(in srgb, var(--color-accent) 6%, transparent);
+  @media (hover: hover) and (pointer: fine) {
+    &:has(.history-open:hover) { background: var(--color-surface-2); }
   }
 }
 
@@ -774,13 +782,16 @@ onBeforeUnmount(() => {
   display: grid;
   place-items: center;
   color: var(--color-text-secondary);
-  inline-size: var(--space-6);
-  block-size: var(--space-6);
+  inline-size: var(--space-8);
+  block-size: var(--space-8);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-2);
 }
 
 .indicator {
-  width: var(--space-2);
-  height: var(--space-2);
+  flex: none;
+  inline-size: var(--space-1);
+  block-size: var(--space-1);
   border-radius: var(--radius-full);
   background: var(--color-accent, var(--accent));
 }
@@ -809,9 +820,8 @@ onBeforeUnmount(() => {
 
 .history-meta {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1);
+  align-items: baseline;
+  gap: var(--space-2);
   color: var(--color-text-secondary);
   font-size: var(--text-xs);
   line-height: var(--leading-tight);
@@ -831,9 +841,8 @@ onBeforeUnmount(() => {
 
 .history-message {
   margin: 0;
-  color: var(--color-text-primary);
+  color: var(--color-text-secondary);
   font-size: var(--text-sm);
-  font-weight: var(--weight-medium);
   line-height: var(--leading-normal);
   overflow-wrap: anywhere;
   min-width: 0;
@@ -841,6 +850,9 @@ onBeforeUnmount(() => {
 }
 
 .history-time {
+  flex: none;
+  margin-inline-start: auto;
+  white-space: nowrap;
   color: var(--color-text-secondary);
   font-size: var(--text-xs);
   line-height: var(--leading-tight);
@@ -873,33 +885,17 @@ onBeforeUnmount(() => {
   font-size: var(--text-xs);
 }
 
-:deep(.empty-state) {
-  margin-block: var(--space-2);
-  margin-inline: 0;
+.notification-panel :deep(.panel-empty) {
+  align-self: center;
+  margin: 0;
+  padding: var(--space-5) var(--space-4);
   border: none;
   box-shadow: none;
   background: transparent;
 }
 
-.notification-panel-enter-active,
-.notification-panel-leave-active,
-.sheet-backdrop-enter-active,
-.sheet-backdrop-leave-active {
-  transition:
-    opacity var(--transition-emphasized),
-    transform var(--transition-emphasized);
-}
-
-.notification-panel-enter-from,
-.notification-panel-leave-to {
-  opacity: 0;
-  transform: translateY(-18px);
-}
-
-.sheet-backdrop-enter-from,
-.sheet-backdrop-leave-to {
-  opacity: 0;
-}
+@include ui-surface-motion(notification-panel, 0 calc(-1 * var(--motion-offset-popover)));
+@include ui-scrim-motion(sheet-backdrop);
 
 @include mobile {
   .sheet-backdrop {
@@ -910,12 +906,14 @@ onBeforeUnmount(() => {
     margin: 0;
     padding: 0;
     border: none;
-    background: color-mix(in srgb, var(--color-bg) 48%, transparent);
+    @include ui-overlay-scrim;
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
   }
 
   .notification-panel {
+    --ui-motion-offset: 0 var(--motion-offset-sheet);
+
     inset-block-start: auto;
     inset-block-end: 0;
     inset-inline: 0;
@@ -926,18 +924,12 @@ onBeforeUnmount(() => {
     box-sizing: border-box;
     padding-block-end: max(var(--space-2), env(safe-area-inset-bottom, 0px));
     padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
-    border: var(--ui-border);
-    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    @include ui-overlay-sheet;
 
     :deep(button) {
       min-inline-size: var(--touch-target);
       min-block-size: var(--touch-target);
     }
-  }
-
-  .notification-panel-enter-from,
-  .notification-panel-leave-to {
-    transform: translateY(var(--space-4));
   }
 
   .panel-head {
@@ -950,10 +942,4 @@ onBeforeUnmount(() => {
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .notification-panel-enter-active,
-  .notification-panel-leave-active,
-  .sheet-backdrop-enter-active,
-  .sheet-backdrop-leave-active { transition: none; }
-}
 </style>

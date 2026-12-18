@@ -35,7 +35,7 @@
             <AppSelect
               v-if="isOwner && member.role !== 'owner'"
               :model-value="member.role"
-              size="lg"
+              size="md"
               :options="roleOptions"
               aria-label="Права участника"
               @update:model-value="changeRole(member, String($event))"
@@ -86,15 +86,14 @@
       <div class="modal-actions">
         <AppButton
           v-if="isOwner"
-          size="lg"
+          size="md"
           type="button"
           variant="danger"
-          class="modal-actions__start"
           @click="closeAll"
         >
           Закрыть всем
         </AppButton>
-        <AppButton size="lg" type="button" variant="secondary" @click="emit('close')">
+        <AppButton size="md" type="button" variant="secondary" @click="emit('close')">
           Готово
         </AppButton>
       </div>

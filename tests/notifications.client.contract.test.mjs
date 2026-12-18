@@ -171,7 +171,9 @@ test('the panel renders a loading state without touching the mobile geometry', a
   assert.match(panel, /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?panel-state--loading :deep\(\.skeleton\) \{\s*animation: none;/)
   assert.match(panel, /v-else-if="totalCount"/)
   assert.match(panel, /<EmptyState\r?\n {12}v-else/)
-  assert.match(panel, /border-radius: var\(--radius-lg\) var\(--radius-lg\) 0 0;/)
+  assert.match(panel, /@include ui-overlay-sheet;/)
+  const mixins = await read('assets/styles/mixins.scss')
+  assert.match(mixins, /@mixin ui-overlay-sheet \{[^}]*border-radius: var\(--radius-lg\) var\(--radius-lg\) 0 0;/)
   assert.match(panel, /inset-block-end: 0;/)
   assert.match(panel, /padding-block-end: max\(var\(--space-2\), env\(safe-area-inset-bottom, 0px\)\)/)
   assert.match(panel, /:aria-modal="mobile \|\| undefined"/)
@@ -277,7 +279,7 @@ test('failed unsubscribe restores the previous toggle state instead of lying off
 
 test('final push copy from the editor is set verbatim', async () => {
   const settings = await read('components/settings/SettingsPanel.vue')
-  assert.match(settings, /<em>\{\{ notificationStatus \}\}<\/em>/)
+  assert.match(settings, /<AppSettingsRow label="Получать уведомления" :hint="notificationStatus">/)
   assert.match(settings, /notificationsOn\.value \? 'В приложении и на этом устройстве' : 'На этом устройстве выключены'/)
   assert.match(settings, /'Браузер блокирует push — разрешите уведомления в настройках сайта'/)
   assert.match(settings, /'Push сейчас недоступен — попробуйте позже'/)
@@ -288,7 +290,7 @@ test('final push copy from the editor is set verbatim', async () => {
   const panel = await read('components/base/header/NotificationCenter.vue')
   assert.match(panel, /label="Загрузка уведомлений"/)
   assert.match(panel, /title="Уведомлений нет"/, 'пустое состояние получило заголовок')
-  assert.match(panel, /description="Важные события и напоминания появятся здесь\."/)
+  assert.doesNotMatch(panel, /description="Важные события и напоминания появятся здесь\."/)
 })
 
 test('the reminder seed mirrors the owner schedule into the rules endpoint', async () => {
@@ -559,26 +561,17 @@ test('the expanded pill stacks head, body and dots like the island mockup', asyn
   )
 })
 
-test('the toast slides in from the top edge on motion tokens and stills down on reduced motion', async () => {
+test('toast and overlays use shared motion tokens and respect reduced motion', async () => {
   const toast = await read('components/base/ToastContainer.vue')
-  assert.doesNotMatch(toast, /translateY\(-24px\)/, 'хардкод смещения ушёл на токены')
-  assert.match(
-    toast,
-    /transform: translateY\(calc\(-1 \* var\(--space-3\)\)\);/,
-    'появление: строка смещается сверху',
-  )
-  assert.match(toast, /\.toast-enter-from,\s*\.toast-leave-to \{/, 'выход симметричен появлению')
-  assert.match(
-    toast,
-    /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?\.toast-enter-from,[\s\S]*?\.toast-leave-to \{[\s\S]*?transform: none/,
-    'при reduced-motion смещение убрано',
-  )
-  const animBlock = toast.match(/@include mobile \{\s*\.toast-enter-active,[\s\S]*?\n\}/)
-  assert.ok(animBlock, 'мобильный блок анимации появления не найден')
-  assert.match(animBlock[0], /var\(--duration-normal\) var\(--ease-standard\)/)
-  assert.match(animBlock[0], /var\(--duration-slow\) var\(--ease-emphasized\)/)
-  assert.doesNotMatch(animBlock[0], /transition:[^;]*\d/, 'длительности только через токены движения')
-  assert.doesNotMatch(toast, /transition: all/, 'переход по всем свойствам запрещён')
+  const ui = await read('assets/styles/mixins.scss')
+  const motion = await read('assets/styles/tokens/_motion.scss')
+  assert.match(toast, /@include ui-surface-motion\(toast,/)
+  assert.match(toast, /--ui-motion-offset: 0 calc\(-1 \* var\(--motion-offset-popover\)\)/)
+  assert.match(ui, /@mixin ui-surface-motion/)
+  assert.match(ui, /translate: var\(--ui-motion-offset,/)
+  assert.match(ui, /@media \(prefers-reduced-motion: reduce\)[\s\S]*?translate: none/)
+  assert.match(motion, /--transition-surface-out:/)
+  assert.doesNotMatch(toast, /transition: all/)
 })
 
 test('the message keeps four lines and the row keeps a single radius', async () => {
@@ -635,8 +628,8 @@ test('the message keeps four lines and the row keeps a single radius', async () 
   )
   assert.match(
     plateBase,
-    /padding: var\(--space-3\)/,
-    'паддинг строки — токен --space-3 со всех сторон: базовый стиль',
+    /padding: var\(--space-2\) var\(--space-3\)/,
+    'паддинг строки компактнее по вертикали, оба размера из токенов',
   )
   assert.match(
     plateMobile[1],

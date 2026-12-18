@@ -65,7 +65,10 @@ test('registration requires explicit legal consent', async () => {
   assert.doesNotMatch(authPanel, /Уже оплатил/)
   assert.match(authPanel, /overflow-wrap: break-word/)
   assert.match(authPanel, /word-break: normal/)
-  assert.match(authPanel, /keepShortWords/)
+  const consent = authPanel.match(/<AppCheckbox\b[^>]*v-model="form\.acceptedTerms"[\s\S]*?<\/AppCheckbox>/)?.[0]
+  assert.ok(consent, 'registration checkbox is explicitly bound to consent')
+  assert.match(consent, /to="\/terms"/)
+  assert.match(consent, /to="\/privacy"/)
 })
 
 test('registration does not require a phone number', async () => {
@@ -179,10 +182,15 @@ test('strict typecheck inherits Nuxt module resolution', async () => {
 test('theme settings keep light, dark and system without a time schedule', async () => {
   const settings = await read('components/settings/SettingsPanel.vue')
 
-  assert.match(settings, /Следовать системной теме/)
-  assert.doesNotMatch(settings, /Тема по времени/)
-  assert.doesNotMatch(settings, /<AppTimePicker/)
-  assert.doesNotMatch(settings, /type="time"/)
+  const appearance = settings.match(/<article\b[^>]*\bid="settings-appearance"[^>]*>[\s\S]*?<\/article>/)?.[0]
+  assert.ok(appearance)
+  assert.match(appearance, /<AppChoiceCards\b[^>]*:options="themeOptions"/)
+  const modes = settings.match(/const themeOptions\s*=\s*\[([\s\S]*?)\]/)?.[1]
+  assert.ok(modes)
+  assert.deepEqual([...modes.matchAll(/value:\s*['"](\w+)['"]/g)].map(match => match[1]).sort(), ['dark', 'light', 'system'])
+  assert.doesNotMatch(appearance, /Тема по времени/)
+  assert.doesNotMatch(appearance, /<AppTimePicker/)
+  assert.doesNotMatch(appearance, /type="time"/)
 })
 
 test('ui primitives live in the design-system folder structure', async () => {

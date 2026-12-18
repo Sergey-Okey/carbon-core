@@ -108,7 +108,7 @@ async function start(local = false) {
 </script>
 
 <template>
-  <div class="board-start ym-hide-content" :class="{ 'board-start--busy': busy }">
+  <div class="board-start ym-hide-content ui-brand-accent" :class="{ 'board-start--busy': busy }">
     <template v-if="busy">
       <div class="board-start__status">
         <TimiAvatar :size="28" />

@@ -1,22 +1,28 @@
 <template>
-  <div class="app-segmented" :class="[`size-${size}`]" role="radiogroup" :aria-label="label">
-    <button v-for="option in options" :key="option.value" type="button" class="segment-option" :class="{
-      active: modelValue === option.value,
-      'has-short': Boolean(option.shortLabel),
-    }" role="radio" :aria-checked="modelValue === option.value" :title="option.label"
-      :tabindex="modelValue === option.value ? 0 : -1" @click="emit('update:modelValue', option.value)"
-      @keydown="handleKeydown">
-      <span class="segment-option__full">{{ option.label }}</span>
-      <span v-if="option.shortLabel" class="segment-option__short">{{ option.shortLabel }}</span>
-    </button>
+  <div ref="tray" class="app-segmented" :class="`size-${size}`" role="radiogroup"
+    :aria-label="label" :aria-disabled="disabled || undefined">
+    <div ref="track" class="segment-track" :style="{ '--count': options.length, '--selected': selectedIndex }">
+      <span v-if="selectedIndex >= 0" class="segment-indicator" aria-hidden="true" />
+      <button v-for="(option, index) in options" :key="option.value" type="button" class="segment-option"
+        :class="{ active: index === selectedIndex, 'has-short': Boolean(option.shortLabel) }"
+        role="radio" :aria-checked="index === selectedIndex" :title="option.label"
+        :disabled="disabled || option.disabled" :tabindex="index === tabIndex ? 0 : -1"
+        @click="emit('update:modelValue', option.value)" @keydown="handleKeydown($event, index)">
+        <span class="segment-option__full">{{ option.label }}</span>
+        <span v-if="option.shortLabel" class="segment-option__short">{{ option.shortLabel }}</span>
+      </button>
+    </div>
   </div>
 </template>
 
 <script setup lang="ts">
+import { useResizeObserver } from '@vueuse/core'
+
 export type SegmentOption = {
   label: string
   shortLabel?: string
   value: string
+  disabled?: boolean
 }
 
 const props = withDefaults(
@@ -25,6 +31,7 @@ const props = withDefaults(
     options: SegmentOption[]
     label?: string
     size?: 'sm' | 'md'
+    disabled?: boolean
   }>(),
   {
     label: 'Сортировка',
@@ -36,22 +43,44 @@ const emit = defineEmits<{
   (e: 'update:modelValue', value: string): void
 }>()
 
-function handleKeydown(event: KeyboardEvent) {
-  if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return
+const tray = ref<HTMLElement>()
+const track = ref<HTMLElement>()
+const selectedIndex = computed(() => props.options.findIndex(option => option.value === props.modelValue))
+const enabled = computed(() => props.disabled ? [] : props.options.flatMap((option, i) => option.disabled ? [] : [i]))
+const tabIndex = computed(() => enabled.value.includes(selectedIndex.value) ? selectedIndex.value : enabled.value[0] ?? -1)
+
+function handleKeydown(event: KeyboardEvent, index: number) {
+  const keys = ['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp', 'Home', 'End']
+  if (!keys.includes(event.key) || event.altKey || event.ctrlKey || event.metaKey) return
   event.preventDefault()
+  const indices = enabled.value
+  const position = indices.indexOf(index)
+  if (position < 0) return
 
-  const currentIndex = props.options.findIndex((option) => option.value === props.modelValue)
-  if (currentIndex < 0 || props.options.length < 2) return
-
-  const direction = event.key === 'ArrowRight' ? 1 : -1
-  const nextIndex = (currentIndex + direction + props.options.length) % props.options.length
-  const radios = event.currentTarget instanceof HTMLElement
-    ? event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="radio"]')
-    : undefined
-
-  radios?.[nextIndex]?.focus()
-  emit('update:modelValue', props.options[nextIndex].value)
+  const step = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : -1
+  let next = (position + step + indices.length) % indices.length
+  if (event.key === 'Home') next = 0
+  if (event.key === 'End') next = indices.length - 1
+  const target = indices[next]
+  track.value?.querySelectorAll<HTMLButtonElement>('button')[target]?.focus({ preventScroll: true })
+  if (target !== selectedIndex.value) emit('update:modelValue', props.options[target].value)
 }
+
+// Keep the checked option in view without scrolling the surrounding page or modal.
+function revealSelection() {
+  const parent = tray.value
+  if (!parent || parent.scrollWidth <= parent.clientWidth) return
+  const option = track.value?.querySelector<HTMLButtonElement>('[aria-checked=true]')
+  if (!option) return
+  const bounds = parent.getBoundingClientRect()
+  const rect = option.getBoundingClientRect()
+  if (rect.left < bounds.left || rect.right > bounds.right) {
+    parent.scrollLeft += rect.left - bounds.left + (rect.width - bounds.width) / 2
+  }
+}
+
+watch(selectedIndex, revealSelection, { flush: 'post' })
+useResizeObserver([tray, track], revealSelection)
 </script>
 
 <style scoped lang="scss">
@@ -59,24 +88,49 @@ function handleKeydown(event: KeyboardEvent) {
   @include nest-shell(var(--radius-md), var(--space-1));
   container-type: inline-size;
   display: grid;
-  grid-auto-columns: minmax(0, 1fr);
-  grid-auto-flow: column;
-  gap: var(--space-1);
+  grid-template-columns: minmax(0, 1fr);
+  overflow-x: auto;
+  scrollbar-width: none;
   min-inline-size: 0;
   width: 100%;
   min-height: var(--control-height-md);
   border: var(--ui-border);
-  background: var(--color-surface-1);
+  background: var(--color-surface-2);
 
   &.size-sm {
-    --nest-pad: 2px;
+    --nest-pad: calc(var(--space-1) / 2);
     min-height: var(--control-height-sm);
     padding: var(--nest-pad);
   }
 }
 
+.segment-track {
+  position: relative;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(max-content, 1fr);
+  gap: var(--space-1);
+  inline-size: max-content;
+  min-inline-size: 100%;
+}
+
+.segment-indicator {
+  @include nest-item;
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  inline-size: calc((100% + var(--space-1)) / var(--count) - var(--space-1));
+  transform: translateX(calc(var(--selected) * (100% + var(--space-1))));
+  background-color: var(--color-surface-1);
+  border: var(--ui-border);
+  border-color: color-mix(in srgb, var(--color-accent) 58%, transparent);
+  box-shadow: var(--shadow-xs);
+  pointer-events: none;
+}
+
 .segment-option {
   @include nest-item;
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -89,13 +143,10 @@ function handleKeydown(event: KeyboardEvent) {
   color: var(--color-text-secondary);
   cursor: pointer;
   font: inherit;
-  font-size: var(--text-xs);
-  font-weight: var(--weight-semibold);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
   text-overflow: ellipsis;
   white-space: nowrap;
-  transition:
-    background var(--transition-standard),
-    color var(--transition-standard);
 
   .segment-option__full,
   .segment-option__short {
@@ -110,38 +161,46 @@ function handleKeydown(event: KeyboardEvent) {
 
   &:focus-visible {
     outline: var(--focus-ring-width) solid var(--focus-ring-color);
-    outline-offset: 1px;
+    outline-offset: calc(-1 * var(--focus-ring-width));
   }
 
   @media (hover: hover) and (pointer: fine) {
-    &:hover:not(.active) {
+    &:hover:not(.active, :disabled) {
       background: color-mix(in srgb, var(--color-accent) 8%, transparent);
       color: var(--color-text-primary);
     }
   }
 
   &.active {
-    background: var(--color-surface-2);
     color: var(--color-text-primary);
-    box-shadow: inset 0 0 0 1px var(--ui-border-color), var(--shadow-xs);
   }
+
+  &:disabled {
+    cursor: not-allowed;
+    color: var(--color-text-muted);
+  }
+}
+
+@media (forced-colors: active) {
+  .segment-option.active { border: var(--focus-ring-width) solid currentColor; }
+  .segment-option:focus-visible { outline-offset: calc(-1 * var(--space-1)); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .segment-indicator { transition: transform var(--transition-standard); }
+  .segment-option { transition: color var(--transition-standard), background-color var(--transition-standard); }
 }
 
 @media (pointer: coarse),
 (max-width: 767px) {
 
-  .app-segmented,
   .segment-option {
-    min-height: var(--space-11);
-  }
-
-  .segment-option {
+    min-height: var(--touch-target);
     padding-inline: var(--space-1);
-    font-size: var(--text-xs);
   }
 }
 
-@media (max-width: 420px) {
+@container (max-width: 260px) {
   .segment-option {
     padding-inline: var(--space-1);
     font-size: var(--text-xs);

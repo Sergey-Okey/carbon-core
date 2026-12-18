@@ -161,7 +161,7 @@ onBeforeUnmount(() => {
   margin: 0;
   padding: 0;
   border: none;
-  border-radius: var(--radius-md);
+  border-radius: var(--color-swatch-radius, var(--radius-md));
   background: var(--swatch);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-text-primary) 10%, transparent);
   color: var(--swatch-ink, var(--color-text-inverse));
@@ -241,7 +241,7 @@ onBeforeUnmount(() => {
   .swatch {
     width: var(--touch-target);
     height: var(--touch-target);
-    border-radius: var(--radius-md);
+    border-radius: var(--color-swatch-radius, var(--radius-md));
   }
 }
 </style>

@@ -327,29 +327,37 @@ defineExpose({
     box-shadow var(--transition-standard),
     color var(--transition-standard);
 
-  .app-search-root.size-md & {
+  .app-search-root.size-md:not(.variant-compact) & {
     min-height: var(--control-height-md);
   }
 
-  .app-search-root.size-sm & {
+  .app-search-root.size-sm:not(.variant-compact) & {
     min-height: var(--control-height-sm);
     padding-inline: var(--control-inset-sm);
     gap: var(--space-1);
   }
 
   .variant-compact & {
+    box-sizing: border-box;
     inline-size: auto;
-    min-height: var(--control-icon-size);
-    height: var(--control-icon-size);
-    padding-inline: var(--space-2) var(--space-1);
+    min-height: var(--compact-search-control-size, var(--control-icon-size));
+    height: var(--compact-search-control-size, var(--control-icon-size));
+    padding-inline: var(--compact-search-inset, var(--space-2)) var(--space-1);
+    gap: var(--compact-search-gap, var(--space-1));
     border-radius: var(--radius-full);
     background: color-mix(in srgb, var(--color-bg, var(--bg)) 35%, transparent);
     box-shadow: none;
     border-color: transparent;
 
     .field {
-      width: 132px;
-      font-size: var(--text-xs);
+      width: var(--compact-search-field-size, 132px);
+      block-size: auto;
+      font-size: var(--text-sm);
+      line-height: var(--leading-normal);
+
+      &::placeholder {
+        color: var(--color-text-secondary);
+      }
     }
   }
 
@@ -395,6 +403,11 @@ defineExpose({
     justify-content: center;
     color: inherit;
     pointer-events: none;
+  }
+
+  .variant-compact & .leading :deep(svg) {
+    inline-size: var(--compact-search-glyph-size, var(--space-4));
+    block-size: var(--compact-search-glyph-size, var(--space-4));
   }
 
   .field {

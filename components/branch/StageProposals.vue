@@ -82,9 +82,8 @@ const selected = computed(() => draft.value.filter(item => item.includeTask).len
   max-block-size: min(70%, 520px);
   padding: var(--space-3);
   overflow-wrap: anywhere;
-  border: var(--ui-border);
+  @include surface-panel;
   border-radius: var(--radius-lg);
-  background: var(--color-surface-1);
   box-shadow: var(--shadow-md);
 
   footer {

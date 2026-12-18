@@ -1,76 +1,79 @@
 <template>
-  <section class="profile" :class="{ 'is-entered': entered }" aria-label="Профиль">
+  <section class="profile" aria-label="Профиль">
     <div class="profile-bento">
-      <article class="tile tile--avatar" style="--enter-i: 0">
-        <button
-          class="avatar-upload"
-          type="button"
-          aria-label="Сменить фото профиля"
-          @click="triggerFileInput"
-        >
-          <img v-if="form.avatar" :src="form.avatar" alt="" />
-          <UserCircle2 v-else :size="72" />
-          <span class="avatar-overlay">
-            <Camera :size="18" />
-            <span>Сменить</span>
-          </span>
-        </button>
-        <input
-          ref="fileInput"
-          type="file"
-          accept="image/*"
-          hidden
-          @change="handleAvatarChange"
-        />
-        <AppButton
-          v-if="form.avatar"
-          type="button"
-          variant="link"
-          class="avatar-remove"
-          @click="removeAvatar"
-        >
-          Убрать фото
-        </AppButton>
+      <GlassCard as="article" variant="surface" class="tile tile--avatar" aria-label="Фото профиля">
+        <div class="identity-photo">
+          <button
+            class="avatar-upload"
+            type="button"
+            aria-label="Сменить фото профиля"
+            @click="triggerFileInput"
+          >
+            <img v-if="form.avatar" :src="form.avatar" alt="" />
+            <UserCircle2 v-else :size="32" aria-hidden="true" />
+            <span class="avatar-overlay">
+              <Camera :size="18" />
+              <span>Сменить</span>
+            </span>
+          </button>
+          <input
+            ref="fileInput"
+            type="file"
+            accept="image/*"
+            hidden
+            @change="handleAvatarChange"
+          />
+          <AppButton v-if="form.avatar" size="sm" variant="ghost" @click="removeAvatar">
+            Убрать фото
+          </AppButton>
+        </div>
+        <div class="mobile-profile-intro">
+          <h1>{{ displayName }}</h1>
+          <p v-if="profileEmail" class="mobile-profile-intro__email">{{ profileEmail }}</p>
+          <p v-if="form.bio.trim()" class="mobile-profile-intro__bio">{{ displayBio }}</p>
+        </div>
         <div v-if="profileUserCode" class="profile-id">
           <span class="profile-id__label">ID</span>
-          <code class="profile-id__value" :title="profileUserCodeRaw">{{ profileUserCode }}</code>
-          <button
+          <code class="profile-id__value">{{ profileUserCode }}</code>
+          <AppButton
             type="button"
+            variant="ghost"
+            icon-only
+            size="sm"
             class="profile-id__copy"
             aria-label="Скопировать ID"
+            title="Скопировать ID"
             @click="copyProfileId"
           >
             <Copy :size="14" aria-hidden="true" />
-          </button>
+          </AppButton>
         </div>
-      </article>
+      </GlassCard>
 
-      <article class="tile tile--readme" style="--enter-i: 1">
-        <div class="readme-body">
-          <template v-if="!isEditing">
-            <div class="info-grid">
-              <div class="info-item">
-                <span>Имя</span>
-                <strong>{{ displayName }}</strong>
-              </div>
-              <div class="info-item">
-                <span>Email</span>
-                <strong>{{ displayEmail }}</strong>
-              </div>
+      <GlassCard as="article" variant="surface" class="tile tile--identity" :class="{ 'is-editing': isEditing }">
+        <div ref="identityRef" class="identity-data">
+          <div class="identity-heading">
+            <h2 v-if="isEditing">Профиль</h2>
+            <h1 v-else class="desktop-profile-name">{{ displayName }}</h1>
+            <AppButton v-if="!isEditing" variant="secondary" size="sm" data-profile-edit @click="startEditing">
+              <Pencil :size="16" aria-hidden="true" />
+              Изменить
+            </AppButton>
+          </div>
+          <dl v-if="!isEditing" class="info-grid">
+            <div class="info-item">
+              <dt>О себе</dt>
+              <dd :class="{ 'info-item__empty': !displayBio }">{{ displayBio || 'Нет описания' }}</dd>
             </div>
-
-            <div class="info-item info-item--bio">
-              <span>О себе</span>
-              <p>{{ displayBio }}</p>
+            <div class="info-item">
+              <dt>Электронная почта</dt>
+              <dd :class="{ 'info-item__empty': !profileEmail }">{{ profileEmail || 'Не указана' }}</dd>
             </div>
-          </template>
+          </dl>
 
           <form v-else id="profile-form" class="readme-form" @submit.prevent="saveProfile">
-            
-            <button type="submit" hidden></button>
             <div class="pair">
               <AppFormField
-                hide-label
                 label="Имя"
                 for-id="profile-name"
                 :required="true"
@@ -80,282 +83,151 @@
                   id="profile-name"
                   placeholder="Имя"
                   v-model="form.name"
-                  size="lg"
+                  size="md"
                   type="text"
                   maxlength="40"
                   autocomplete="name"
                   :invalid="Boolean(nameError)"
                 />
               </AppFormField>
-              <AppFormField hide-label label="Email" for-id="profile-email">
+              <AppFormField label="Электронная почта" for-id="profile-email">
                 <AppInput
                   id="profile-email"
                   placeholder="Электронная почта"
                   v-model="form.email"
-                  size="lg"
+                  size="md"
                   type="email"
                   autocomplete="email"
                 />
               </AppFormField>
             </div>
 
-            <AppFormField hide-label label="О себе" for-id="profile-bio">
+            <AppFormField label="О себе" for-id="profile-bio">
               <AppInput
                 id="profile-bio"
                 v-model="form.bio"
-                size="lg"
+                size="md"
                 multiline
-                :rows="4"
+                :rows="3"
                 maxlength="240"
                 placeholder="Коротко о себе"
               />
             </AppFormField>
-
-            <p v-if="formError" class="form-error" role="alert">{{ formError }}</p>
           </form>
+          <div v-if="isEditing" class="readme-actions">
+            <AppButton size="md" variant="secondary" :disabled="isSaving" @click="cancelEditing">Отмена</AppButton>
+            <AppButton size="md" type="submit" form="profile-form" variant="primary" :loading="isSaving">Сохранить</AppButton>
+          </div>
+          <p v-if="formError" class="form-error" role="alert">{{ formError }}</p>
+        </div>
+      </GlassCard>
 
-          <div class="readme-actions">
-            <div class="readme-actions__left">
-              <template v-if="!isEditing">
-                <AppButton size="lg" type="button" variant="secondary" @click="startEditing">
-                  <Pencil :size="16" />
-                  Изменить
-                </AppButton>
-              </template>
-              <template v-else>
-                <AppButton
-                  size="lg"
-                  type="button"
-                  variant="primary"
-                  :loading="isSaving"
-                  @click="saveProfile"
-                >
-                  Сохранить
-                </AppButton>
-                <AppButton size="lg" type="button" variant="ghost" @click="cancelEditing">
-                  Отмена
-                </AppButton>
-              </template>
+      <div class="profile-widgets">
+        <GlassCard as="article" variant="surface" class="tile tile--heatmap">
+          <header class="tile-head">
+            <div class="tile-head__title">
+              <span class="tile-head__icon" aria-hidden="true"><Grid3X3 :size="18" /></span>
+              <div class="tile-head__copy">
+                <h2>{{ yearHeading }}</h2>
+                <p>Одна клетка показывает один день. Чем она ярче, тем больше выполнений.</p>
+              </div>
             </div>
-            <div class="readme-actions__right">
-              <AppButton type="button" variant="secondary" @click="logout">
-                <LogOut :size="16" />
-                Выйти
-              </AppButton>
-              <AppButton type="button" variant="danger" @click="deleteAccount">
-                <Trash2 :size="16" />
-                Удалить
-              </AppButton>
+            <span class="tile-head__aside">{{ heatmapAside }}</span>
+          </header>
+          <div ref="heatmapShellRef" class="heatmap-shell">
+            <div class="heatmap-layout" :style="heatmapStyle">
+              <div class="heatmap-months" aria-hidden="true">
+                <span v-for="month in heatmapMonths" :key="month.column" :style="{ gridColumnStart: month.column }">
+                  {{ month.label }}
+                </span>
+              </div>
+              <div class="heatmap" role="img" :aria-label="heatmapAriaLabel">
+                <div
+                  v-for="(cell, index) in heatmapCells"
+                  :key="index"
+                  class="heat-cell"
+                  :data-level="cell.level"
+                  :data-tooltip="cell.title || undefined"
+                  data-tooltip-position="bottom"
+                />
+              </div>
             </div>
           </div>
-        </div>
-      </article>
+          <div class="heatmap-legend">
+            <span>Меньше</span>
+            <i data-level="0" />
+            <i data-level="1" />
+            <i data-level="2" />
+            <i data-level="3" />
+            <i data-level="4" />
+            <span>Больше</span>
+          </div>
+        </GlassCard>
 
-      
-      <article class="tile tile--badges" style="--enter-i: 2">
-        <header class="tile-head">
-          <div class="tile-head__title">
-            <span class="tile-head__icon" aria-hidden="true"><Award :size="16" /></span>
-            <h2>Достижения</h2>
+        <GlassCard as="article" variant="surface" class="tile tile--badges">
+          <header class="tile-head">
+            <div class="tile-head__title">
+              <span class="tile-head__icon" aria-hidden="true"><Award :size="18" /></span>
+              <div class="tile-head__copy">
+                <h2>Достижения</h2>
+                <p>Награды за сделанное. Открой значок, чтобы увидеть условие.</p>
+              </div>
+            </div>
+            <span class="tile-head__aside">{{ earnedBadges }} из {{ primaryBadges.length }}</span>
+          </header>
+          <div class="badge-grid">
+            <AppButton
+              v-for="badge in primaryBadges"
+              :key="badge.id"
+              size="sm"
+              variant="ghost"
+              class="badge"
+              :class="badge.earned ? 'is-earned' : 'is-in-progress'"
+              :style="{ '--badge-color': badge.color }"
+              :aria-label="badge.title + ': ' + (badge.earned ? 'получено' : badge.current + ' из ' + badge.target)"
+              @click="openAchievement(badge)"
+            >
+              <span class="badge__medal" aria-hidden="true">
+                <span class="badge__icon"><component :is="badge.icon" :size="18" /></span>
+                <span v-if="badge.earned" class="badge__earned"><Check :size="11" /></span>
+              </span>
+              <span class="badge__copy">
+                <strong>{{ badge.title }}</strong>
+                <AppBadge class="badge__status" size="sm" :variant="badge.earned ? 'success' : 'neutral'">
+                  {{ badge.earned ? 'Получено' : badge.current + ' из ' + badge.target }}
+                </AppBadge>
+              </span>
+            </AppButton>
           </div>
-        </header>
-        <div class="badge-grid">
-          <button
-            v-for="badge in primaryBadges"
-            :key="badge.id"
-            type="button"
-            class="badge"
-            :class="{ locked: !badge.earned }"
-            :style="{ '--badge-color': badge.color }"
-            :aria-label="badge.title"
-            @click="openAchievement(badge)"
-          >
-            <component :is="badge.icon" class="badge__icon" aria-hidden="true" />
-          </button>
-        </div>
-      </article>
-
-      <article class="tile tile--heatmap" style="--enter-i: 3">
-        <header class="tile-head">
-          <div class="tile-head__title">
-            <span class="tile-head__icon" aria-hidden="true"><CalendarDays :size="16" /></span>
-            <h2>{{ yearTotal }} выполнений за год</h2>
-          </div>
-          <span class="tile-head__aside">{{ heatmapAside }}</span>
-        </header>
-        <div ref="heatmapShellRef" class="heatmap-shell">
-          <div
-            class="heatmap"
-            role="img"
-            :aria-label="heatmapAriaLabel"
-            :style="heatmapStyle"
-          >
-            <div
-              v-for="(cell, index) in heatmapCells"
-              :key="index"
-              class="heat-cell"
-              :data-level="cell.level"
-              :data-tooltip="cell.title || undefined"
-              data-tooltip-position="bottom"
-            />
-          </div>
-        </div>
-        <div class="heatmap-legend">
-          <span>Меньше</span>
-          <i data-level="0" />
-          <i data-level="1" />
-          <i data-level="2" />
-          <i data-level="3" />
-          <i data-level="4" />
-          <span>Больше</span>
-        </div>
-      </article>
-
-      
-      <article class="tile tile--activity" style="--enter-i: 4">
-        <header class="tile-head">
-          <div class="tile-head__title">
-            <span class="tile-head__icon" aria-hidden="true"><Flame :size="16" /></span>
-            <h2>Активность</h2>
-          </div>
-        </header>
-
-        <div class="stat-rows">
-          <div class="stat-row">
-            <span>Сегодня</span>
-            <strong>{{ todayCount }}</strong>
-          </div>
-          <div class="stat-row">
-            <span>За неделю</span>
-            <strong>{{ weekTotal }}</strong>
-          </div>
-          <div class="stat-row">
-            <span>Всего</span>
-            <strong>{{ userStore.completedTasksCount }}</strong>
-          </div>
-        </div>
-
-        <div class="tile-foot">
-          <span><CheckSquare :size="14" /> {{ activeTasks }} активных</span>
-        </div>
-      </article>
-
-      <article class="tile tile--access" style="--enter-i: 5">
-        <header class="tile-head">
-          <div class="tile-head__title">
-            <span class="tile-head__icon" aria-hidden="true"><ShieldCheck :size="16" /></span>
-            <h2>Доступ</h2>
-          </div>
-          <button
-            v-if="accessStore.isDemo"
-            type="button"
-            class="demo-exit"
-            @click="exitDemoToRegister"
-          >
-            Демо
-          </button>
-          <span v-else class="tile-head__aside">{{ accessTitle }}</span>
-        </header>
-
-        <div class="stat-rows">
-          <div class="stat-row">
-            <span>Режим</span>
-            <strong :class="{ 'is-demo': accessStore.isDemo }">{{ accessTitle }}</strong>
-          </div>
-          <div v-if="expiresLabel" class="stat-row">
-            <span>Истекает</span>
-            <strong>{{ expiresLabel }}</strong>
-          </div>
-          <div v-if="providerLabel" class="stat-row">
-            <span>Вход</span>
-            <strong>{{ providerLabel }}</strong>
-          </div>
-          <div v-if="createdLabel" class="stat-row">
-            <span>Создан</span>
-            <strong>{{ createdLabel }}</strong>
-          </div>
-        </div>
-
-        <p class="tile-note">{{ accessNote }}</p>
-        <AppButton
-          v-if="accessStore.isDemo"
-          type="button"
-          variant="danger"
-          class="demo-exit-cta"
-          @click="exitDemoToRegister"
-        >
-          Завершить демо
-        </AppButton>
-      </article>
-
-      <article class="tile tile--account" style="--enter-i: 6">
-        <header class="tile-head">
-          <div class="tile-head__title">
-            <span class="tile-head__icon" aria-hidden="true"><UserCircle2 :size="16" /></span>
-            <h2>Профиль</h2>
-          </div>
-          <span class="tile-head__aside">ур. {{ userStore.level }}</span>
-        </header>
-
-        <div class="stat-rows">
-          <div class="stat-row">
-            <span>Уровень</span>
-            <strong>{{ userStore.level }}</strong>
-          </div>
-          <div class="stat-row">
-            <span>Лига</span>
-            <strong>{{ userStore.league }}</strong>
-          </div>
-          <div class="stat-row">
-            <span>Очки лиги</span>
-            <strong>{{ Math.round(userStore.leaguePoints) }}</strong>
-          </div>
-          <div class="stat-row">
-            <span>До след. ур.</span>
-            <strong>{{ userStore.currentProgress }}/{{ userStore.tasksForNextLevel }}</strong>
-          </div>
-        </div>
-
-        <div class="level-bar" aria-hidden="true">
-          <i :style="{ width: `${Math.min(100, levelPercent)}%` }" />
-        </div>
-      </article>
+        </GlassCard>
+      </div>
     </div>
 
     <AppModal
       v-if="selectedAchievement"
       :title="selectedAchievement.title"
       size="sm"
-      close-on-backdrop
+      editor
+      :editor-icon="selectedAchievement.icon"
       @close="selectedAchievement = null"
     >
-      <div
-        class="achievement-card"
-        :style="{ '--badge-color': selectedAchievement.color }"
-      >
-        <div
-          class="achievement-card__icon"
-          :class="{ locked: !selectedAchievement.earned }"
-          :style="{ '--badge-color': selectedAchievement.color }"
-        >
-          <component :is="selectedAchievement.icon" :size="36" aria-hidden="true" />
-        </div>
+      <div class="achievement-card">
         <p class="achievement-card__text">{{ selectedAchievement.description }}</p>
-        <div class="achievement-card__progress">
-          <div class="achievement-card__meta">
-            <span>{{ selectedAchievement.earned ? 'Получено' : 'Прогресс' }}</span>
-            <strong>{{ selectedAchievement.current }}/{{ selectedAchievement.target }}</strong>
-          </div>
-          <div
-            class="achievement-card__track"
-            role="progressbar"
-            :aria-valuenow="selectedAchievement.percent"
-            aria-valuemin="0"
-            aria-valuemax="100"
-          >
-            <i :style="{ width: `${selectedAchievement.percent}%` }" />
-          </div>
-          <p class="achievement-card__remain">{{ selectedAchievement.remainText }}</p>
+        <div class="achievement-card__meta">
+          <AppBadge :variant="selectedAchievement.earned ? 'success' : 'neutral'">
+            {{ selectedAchievement.earned ? 'Получено' : 'В процессе' }}
+          </AppBadge>
+          <strong>{{ selectedAchievement.current }} из {{ selectedAchievement.target }}</strong>
+        </div>
+        <div
+          class="achievement-card__track"
+          role="progressbar"
+          aria-label="Прогресс достижения"
+          :aria-valuenow="selectedAchievement.current"
+          :aria-valuemax="selectedAchievement.target"
+          :aria-valuetext="selectedAchievement.current + ' из ' + selectedAchievement.target"
+        >
+          <i :style="{ width: selectedAchievement.percent + '%' }" />
         </div>
       </div>
     </AppModal>
@@ -365,9 +237,25 @@
 <script setup lang="ts">
 import type { Component } from 'vue'
 import Archive from 'lucide-vue-next/dist/esm/icons/archive.js'
+import Grid3X3 from 'lucide-vue-next/dist/esm/icons/grid-3x3.js'
+import Gauge from 'lucide-vue-next/dist/esm/icons/gauge.js'
+import Gem from 'lucide-vue-next/dist/esm/icons/gem.js'
+import CalendarRange from 'lucide-vue-next/dist/esm/icons/calendar-range.js'
+import Telescope from 'lucide-vue-next/dist/esm/icons/telescope.js'
 import Award from 'lucide-vue-next/dist/esm/icons/award.js'
+import Mountain from 'lucide-vue-next/dist/esm/icons/mountain.js'
+import BookCheck from 'lucide-vue-next/dist/esm/icons/book-check.js'
+import ListChecks from 'lucide-vue-next/dist/esm/icons/list-checks.js'
+import CalendarCheck from 'lucide-vue-next/dist/esm/icons/calendar-check.js'
+import FlagTriangleRight from 'lucide-vue-next/dist/esm/icons/flag-triangle-right.js'
 import CalendarDays from 'lucide-vue-next/dist/esm/icons/calendar-days.js'
+import CalendarHeart from 'lucide-vue-next/dist/esm/icons/calendar-heart.js'
+import Route from 'lucide-vue-next/dist/esm/icons/route.js'
+import ListTodo from 'lucide-vue-next/dist/esm/icons/list-todo.js'
+import ShieldCheck from 'lucide-vue-next/dist/esm/icons/shield-check.js'
+import Timer from 'lucide-vue-next/dist/esm/icons/timer.js'
 import Camera from 'lucide-vue-next/dist/esm/icons/camera.js'
+import Check from 'lucide-vue-next/dist/esm/icons/check.js'
 import CheckSquare from 'lucide-vue-next/dist/esm/icons/square-check-big.js'
 import Compass from 'lucide-vue-next/dist/esm/icons/compass.js'
 import Copy from 'lucide-vue-next/dist/esm/icons/copy.js'
@@ -377,16 +265,13 @@ import Flame from 'lucide-vue-next/dist/esm/icons/flame.js'
 import GitBranch from 'lucide-vue-next/dist/esm/icons/git-branch.js'
 import Heart from 'lucide-vue-next/dist/esm/icons/heart.js'
 import Layers from 'lucide-vue-next/dist/esm/icons/layers.js'
-import LogOut from 'lucide-vue-next/dist/esm/icons/log-out.js'
 import Medal from 'lucide-vue-next/dist/esm/icons/medal.js'
 import Pencil from 'lucide-vue-next/dist/esm/icons/pencil.js'
 import Rocket from 'lucide-vue-next/dist/esm/icons/rocket.js'
-import ShieldCheck from 'lucide-vue-next/dist/esm/icons/shield-check.js'
 import Sparkles from 'lucide-vue-next/dist/esm/icons/sparkles.js'
 import Star from 'lucide-vue-next/dist/esm/icons/star.js'
 import Sunrise from 'lucide-vue-next/dist/esm/icons/sunrise.js'
 import Target from 'lucide-vue-next/dist/esm/icons/target.js'
-import Trash2 from 'lucide-vue-next/dist/esm/icons/trash-2.js'
 import Trophy from 'lucide-vue-next/dist/esm/icons/trophy.js'
 import UserCircle2 from 'lucide-vue-next/dist/esm/icons/circle-user-round.js'
 import Zap from 'lucide-vue-next/dist/esm/icons/zap.js'
@@ -397,30 +282,16 @@ const MAX_AVATAR_DIMENSION = 250
 const AVATAR_QUALITY = 0.92
 const AVATAR_OUTPUT_SIZE = MAX_AVATAR_DIMENSION
 
-const accessStore = useAccessStore()
 const authStore = useAuthStore()
 const tasksStore = useTasksStore()
 const userStore = useUserStore()
 const branchesStore = useBranchesStore()
-const { confirm } = useConfirm()
-const { success, warning, info } = useNotification()
-const router = useRouter()
-
-async function exitDemoToRegister() {
-  const ok = await confirm(
-    'Завершить демо-режим и перейти к регистрации? Локальные демо-данные будут сброшены.'
-  )
-  if (!ok) return
-  accessStore.leaveDemo()
-  sessionStorage.setItem('cof-workspace-fresh', '1')
-  sessionStorage.setItem('cof-exit-demo', '1')
-  window.location.assign('/register')
-}
+const { success, warning } = useNotification()
 
 const fileInput = ref<HTMLInputElement | null>(null)
-const entered = ref(false)
 const isSaving = ref(false)
 const isEditing = ref(false)
+const identityRef = ref<HTMLElement | null>(null)
 const nameError = ref('')
 const formError = ref('')
 
@@ -460,44 +331,20 @@ function updateHeatLayout() {
   const el = heatmapShellRef.value
   if (!el) return
   const width = el.clientWidth
-  const height = el.clientHeight
-  if (width <= 0 || height <= 0) return
+  if (width <= 0) return
 
-  let cols = yearWeeks.value
-  while (
-    cols > 1 &&
-    (width - (cols - 1) * HEAT_GAP_PX) / cols < HEAT_MIN_PX
-  ) {
-    cols -= 1
-  }
-
-  
-  let size = Math.min(
-    (width - (cols - 1) * HEAT_GAP_PX) / cols,
-    (height - 6 * HEAT_GAP_PX) / 7
-  )
-  size = Math.max(HEAT_MIN_PX, size)
-
-  const maxCols = Math.max(
-    1,
-    Math.floor((width + HEAT_GAP_PX) / (size + HEAT_GAP_PX))
-  )
-  cols = Math.min(yearWeeks.value, maxCols)
-  size = Math.max(
-    HEAT_MIN_PX,
-    Math.min(
-      (width - (cols - 1) * HEAT_GAP_PX) / cols,
-      (height - 6 * HEAT_GAP_PX) / 7
-    )
-  )
-
+  const cols = Math.min(yearWeeks.value, Math.max(
+    1, Math.floor((width + HEAT_GAP_PX) / (HEAT_MIN_PX + HEAT_GAP_PX)),
+  ))
+  const available = (width - (cols - 1) * HEAT_GAP_PX) / cols
   fitHeatCols.value = cols
-  heatSizePx.value = Math.floor(size * 100) / 100
+  heatSizePx.value = Math.max(0, available)
 }
 
 const heatmapStyle = computed(() => ({
   '--heat-size': `${heatSizePx.value}px`,
   '--heat-gap': `${HEAT_GAP_PX}px`,
+  '--heat-cols': heatCols.value,
 }))
 
 onMounted(() => {
@@ -515,10 +362,6 @@ onMounted(() => {
       }
     })
   }
-
-  requestAnimationFrame(() => {
-    entered.value = true
-  })
 })
 
 onUnmounted(() => {
@@ -527,7 +370,7 @@ onUnmounted(() => {
 })
 
 const displayName = computed(() => form.name.trim() || userStore.displayName || 'Без имени')
-const displayEmail = computed(() => form.email.trim() || authStore.currentUser?.email || 'Не указан')
+const profileEmail = computed(() => form.email.trim() || authStore.currentUser?.email || '')
 const profileUserCodeRaw = computed(() => {
   const user = authStore.currentUser
   const code = String(user?.code || '').trim()
@@ -551,9 +394,7 @@ async function copyProfileId() {
     warning('Не удалось скопировать ID')
   }
 }
-const displayBio = computed(
-  () => form.bio.trim() || 'Пока без описания — добавьте пару строк о себе.'
-)
+const displayBio = computed(() => form.bio.trim())
 
 type BadgeItem = {
   id: string
@@ -564,18 +405,7 @@ type BadgeItem = {
   current: number
   target: number
   percent: number
-  remainText: string
   color: string
-}
-
-function stepsLeft(remain: number) {
-  if (remain <= 0) return 'Уже получено.'
-  const mod100 = remain % 100
-  const mod10 = remain % 10
-  if (mod100 >= 11 && mod100 <= 14) return `До цели осталось ${remain} шагов.`
-  if (mod10 === 1) return `До цели остался ${remain} шаг.`
-  if (mod10 >= 2 && mod10 <= 4) return `До цели осталось ${remain} шага.`
-  return `До цели осталось ${remain} шагов.`
 }
 
 function makeBadge(
@@ -599,7 +429,6 @@ function makeBadge(
     current: Math.min(clamped, safeTarget),
     target: safeTarget,
     percent: Math.min(100, Math.round((clamped / safeTarget) * 100)),
-    remainText: stepsLeft(Math.max(0, safeTarget - clamped)),
     color,
   }
 }
@@ -609,46 +438,6 @@ const selectedAchievement = ref<BadgeItem | null>(null)
 function openAchievement(badge: BadgeItem) {
   selectedAchievement.value = badge
 }
-
-const levelPercent = computed(() =>
-  Math.max(0, Math.min(100, userStore.levelProgressPercent || 0))
-)
-
-const accessTitle = computed(() => {
-  if (accessStore.isDemo) return 'Демо'
-  if (accessStore.hasSubscription || authStore.subscription.active) return 'Подписка'
-  return 'Гость'
-})
-
-const accessNote = computed(() => {
-  if (accessStore.isDemo) return 'Данные могут не сохраниться после сессии.'
-  if (accessStore.hasSubscription || authStore.subscription.active) {
-    return 'Полный доступ к разделам приложения.'
-  }
-  return 'Оформите доступ, чтобы сохранять прогресс.'
-})
-
-const expiresLabel = computed(() => {
-  const expiresAt = authStore.subscription.expiresAt || accessStore.expiresAt
-  return expiresAt ? formatDate(expiresAt) : ''
-})
-
-const providerLabel = computed(() => {
-  const provider = authStore.currentUser?.provider
-  if (provider === 'google') return 'Google'
-  if (provider === 'yandex') return 'Яндекс'
-  if (provider === 'local') return 'Email'
-  return ''
-})
-
-const createdLabel = computed(() => {
-  if (!authStore.currentUser?.createdAt) return ''
-  return formatDate(authStore.currentUser.createdAt)
-})
-
-const activeTasks = computed(
-  () => tasksStore.tasks.filter((task) => !task.done).length
-)
 
 const currentYear = computed(() => new Date().getFullYear())
 
@@ -660,11 +449,16 @@ const historyMap = computed(() =>
   })
 )
 
+const activeDaysCount = computed(() =>
+  [...historyMap.value.values()].filter(count => count > 0).length
+)
+
 const yearCells = computed(() => {
   const year = currentYear.value
   const start = new Date(year, 0, 1)
   const startOffset = start.getDay()
-  const cells: { level: number; title: string }[] = []
+  const cells: { level: number; title: string; month?: string }[] = []
+  const monthFormat = new Intl.DateTimeFormat('ru-RU', { month: 'short' })
 
   for (let i = 0; i < startOffset; i += 1) {
     cells.push({ level: 0, title: '' })
@@ -678,6 +472,7 @@ const yearCells = computed(() => {
     cells.push({
       level,
       title: heatCellLabel(key, count),
+      month: d.getDate() === 1 ? monthFormat.format(d).replace(/\.$/, '') : undefined,
     })
   }
 
@@ -695,6 +490,12 @@ const heatmapCells = computed(() => {
   const startWeek = Math.max(0, totalWeeks - weeks)
   return cells.slice(startWeek * 7)
 })
+
+const heatmapMonths = computed(() =>
+  heatmapCells.value.flatMap((cell, index) => cell.month
+    ? [{ label: cell.month, column: Math.floor(index / 7) + 1 }]
+    : []),
+)
 
 const heatmapAside = computed(() =>
   heatCols.value < yearWeeks.value
@@ -719,6 +520,13 @@ const yearTotal = computed(() => {
     if (date.startsWith(prefix)) total += count
   }
   return total
+})
+
+const yearHeading = computed(() => {
+  const count = yearTotal.value
+  const form = new Intl.PluralRules('ru-RU').select(count)
+  const unit = form === 'one' ? 'выполнение' : form === 'few' ? 'выполнения' : 'выполнений'
+  return count.toLocaleString('ru-RU') + ' ' + unit + ' за год'
 })
 
 const weekDays = computed(() => {
@@ -771,30 +579,42 @@ const yearHorizonCount = computed(
 )
 
 const primaryBadges = computed<BadgeItem[]>(() => [
-  makeBadge('lvl1', 'Искра', 'Откройте первый уровень. С него начинается любая длинная работа.', Zap, userStore.level, 1, '#f59e0b'),
-  makeBadge('lvl3', 'Разгон', 'Дойдите до третьего уровня и закрепите ритм.', Flame, userStore.level, 3, '#fb7185'),
-  makeBadge('lvl5', 'Опора', 'Пятый уровень. Система уже держит дисциплину.', Trophy, userStore.level, 5, '#38bdf8'),
-  makeBadge('lvl8', 'Корона', 'Восьмой уровень — редкий рубеж устойчивой работы.', Crown, userStore.level, 8, '#fbbf24'),
-  makeBadge('tasks10', 'Десятка', 'Закройте 10 задач, чтобы почувствовать ход работы.', CheckSquare, userStore.completedTasksCount, 10, '#4caf7f'),
-  makeBadge('tasks25', 'Четверть пути', '25 выполненных задач — это уже не случайность.', Target, userStore.completedTasksCount, 25, '#22d3ee'),
-  makeBadge('tasks50', 'Полсотни', '50 задач. Делать становится привычкой.', Rocket, userStore.completedTasksCount, 50, '#818cf8'),
-  makeBadge('tasks100', 'Сотня', '100 закрытых задач. Это уже характер.', Star, userStore.completedTasksCount, 100, '#eab308'),
-  makeBadge('silver', 'Серебро', 'Наберите 1000 очков лиги, чтобы выйти из бронзы.', Medal, userStore.leaguePoints, 1000, '#c0c0c0'),
-  makeBadge('gold', 'Золото', '3000 очков лиги открывают золотой ранг.', Award, userStore.leaguePoints, 3000, '#ffd700'),
-  makeBadge('platinum', 'Платина', '6000 очков лиги — верхняя лига приложения.', Trophy, userStore.leaguePoints, 6000, '#e5e4e2'),
-  makeBadge('today', 'Сегодня', 'Закройте хотя бы одну задачу сегодня.', CalendarDays, todayCount.value, 1, '#34d399'),
-  makeBadge('week', 'Недельный ритм', 'Пять выполнений за неделю держат форму.', Flame, weekTotal.value, 5, '#f97316'),
-  makeBadge('year', 'Год в работе', 'Любая активность в этом году уже считается.', Sparkles, yearTotal.value, 1, '#2dd4bf'),
-  makeBadge('habit-day', 'Привычка дня', 'Отметьте привычку хотя бы раз сегодня.', Heart, habitsDoneToday.value, 1, '#f43f5e'),
-  makeBadge('habits3', 'Три привычки', 'Держите три активные привычки.', Layers, habitCount.value, 3, '#c084fc'),
-  makeBadge('branch1', 'Первая ветка', 'Создайте первую ветку на доске.', GitBranch, branchCount.value, 1, '#60a5fa'),
-  makeBadge('branch3', 'Архитектор', 'Соберите три ветки направления.', Compass, branchCount.value, 3, '#818cf8'),
-  makeBadge('stage', 'Этап пройден', 'Закройте хотя бы один этап.', Flag, completedMilestones.value, 1, '#4ade80'),
-  makeBadge('streak3', 'Серия', 'Три дня подряд с выполнениями.', Sunrise, activityStreak.value, 3, '#fb923c'),
-  makeBadge('streak7', 'Марафон', 'Семь дней подряд с выполнениями.', Flame, activityStreak.value, 7, '#ef4444'),
-  makeBadge('archive', 'Архив в порядке', 'Отправьте задачу в архив, не удаляя её.', Archive, archivedCount.value, 1, '#94a3b8'),
-  makeBadge('year-horizon', 'Годовой горизонт', 'Поставьте хотя бы одну задачу на год.', Star, yearHorizonCount.value, 1, '#facc15'),
+  makeBadge('lvl1', 'Искра', 'Достигните 1-го уровня. Костёр начинается с искры.', Zap, userStore.level, 1, '#f59e0b'),
+  makeBadge('lvl3', 'Разгон', 'Достигните 3-го уровня. Первый разгон уже позади.', Gauge, userStore.level, 3, '#fb7185'),
+  makeBadge('lvl5', 'Опора', 'Достигните 5-го уровня. Привычки уже работают на тебя.', Trophy, userStore.level, 5, '#38bdf8'),
+  makeBadge('lvl8', 'Корона', 'Достигните 8-го уровня. Корона не мешает закрывать задачи.', Crown, userStore.level, 8, '#fbbf24'),
+  makeBadge('tasks10', 'Десятка', 'Выполните 10 задач. Две руки уже не справляются со счётом.', CheckSquare, userStore.completedTasksCount, 10, '#4caf7f'),
+  makeBadge('tasks25', 'Четверть пути', 'Выполните 25 задач. Это уже не пробный заход.', Target, userStore.completedTasksCount, 25, '#22d3ee'),
+  makeBadge('tasks50', 'Полсотни', 'Выполните 50 задач. Полсотни поводов сказать себе «неплохо».', Rocket, userStore.completedTasksCount, 50, '#818cf8'),
+  makeBadge('tasks100', 'Сотня', 'Выполните 100 задач. У этого списка уже трёхзначная история.', Star, userStore.completedTasksCount, 100, '#eab308'),
+  makeBadge('silver', 'Серебро', 'Наберите 1 000 очков лиги. Бронза может передохнуть.', Medal, userStore.leaguePoints, 1000, '#c0c0c0'),
+  makeBadge('gold', 'Золото', 'Наберите 3 000 очков лиги. Золото здесь не пылится в сейфе.', Award, userStore.leaguePoints, 3000, '#ffd700'),
+  makeBadge('platinum', 'Платина', 'Наберите 6 000 очков лиги. За этой отметкой начинается платиновая лига.', Gem, userStore.leaguePoints, 6000, '#e5e4e2'),
+  makeBadge('today', 'Сегодня', 'Отметьте хотя бы одно выполнение сегодня. У сегодняшней клетки появится цвет.', CalendarDays, todayCount.value, 1, '#34d399'),
+  makeBadge('week', 'Недельный ритм', 'Отметьте 5 выполнений за последние 7 дней. Не обязательно делать всё в понедельник.', CalendarRange, weekTotal.value, 5, '#f97316'),
+  makeBadge('year', 'Год в работе', 'Отметьте первое выполнение в этом году. Первый пиксель большой картины.', Sparkles, yearTotal.value, 1, '#2dd4bf'),
+  makeBadge('habit-day', 'Привычка дня', 'Отметьте выполнение одной привычки сегодня. Повторение учит лучше обещаний.', Heart, habitsDoneToday.value, 1, '#f43f5e'),
+  makeBadge('habits3', 'Три привычки', 'Добавьте 3 привычки. Три небольших ритуала вместо одного грандиозного плана.', Layers, habitCount.value, 3, '#c084fc'),
+  makeBadge('branch1', 'Первая ветка', 'Создайте первую ветку на доске. У идеи наконец появятся корни.', GitBranch, branchCount.value, 1, '#60a5fa'),
+  makeBadge('branch3', 'Архитектор', 'Создайте 3 ветки на досках. Три направления проще различить, когда у каждого своё место.', Compass, branchCount.value, 3, '#818cf8'),
+  makeBadge('stage', 'Этап пройден', 'Завершите первый этап. Цель стала на один этап ближе.', Flag, completedMilestones.value, 1, '#4ade80'),
+  makeBadge('streak3', 'Серия', 'Отмечайте выполнения 3 дня подряд. Третий день превращает пару удач в серию.', Sunrise, activityStreak.value, 3, '#fb923c'),
+  makeBadge('streak7', 'Марафон', 'Отмечайте выполнения 7 дней подряд. Целая неделя без кнопки «потом».', Flame, activityStreak.value, 7, '#ef4444'),
+  makeBadge('archive', 'Архив в порядке', 'Перенесите одну задачу в архив. Убрать с глаз не значит выбросить.', Archive, archivedCount.value, 1, '#94a3b8'),
+  makeBadge('year-horizon', 'Годовой горизонт', 'Добавьте одну задачу на год. Не всё важное укладывается в эту неделю.', Telescope, yearHorizonCount.value, 1, '#facc15'),
+  makeBadge('lvl15', 'Высота взята', 'Достигните 15-го уровня. Тут уже хочется сфотографировать вид.', Mountain, userStore.level, 15, '#67e8f9'),
+  makeBadge('tasks250', 'Четверть тысячи', 'Выполните 250 задач. Список уже потянет на собрание сочинений.', BookCheck, userStore.completedTasksCount, 250, '#a78bfa'),
+  makeBadge('tasks500', 'Полтысячи', 'Выполните 500 задач. Каждая галочка когда-то была строчкой в списке.', ListChecks, userStore.completedTasksCount, 500, '#fbbf24'),
+  makeBadge('streak14', 'Две недели', 'Отмечайте выполнения 14 дней подряд. Ритм пережил два понедельника.', CalendarCheck, activityStreak.value, 14, '#2dd4bf'),
+  makeBadge('stages25', 'Знаю маршрут', 'Завершите 25 этапов. Большая цель не обязана помещаться в один шаг.', FlagTriangleRight, completedMilestones.value, 25, '#fb923c'),
+  makeBadge('activeDays30', 'Месяц дел', 'Отметьте выполнение в 30 разных днях. Не подряд: выходные тоже часть плана.', CalendarHeart, activeDaysCount.value, 30, '#f472b6'),
+  makeBadge('stages10', 'Десять этапов', 'Завершите 10 этапов. У большого дела теперь десять маленьких финалов.', Route, completedMilestones.value, 10, '#38bdf8'),
+  makeBadge('branches10', 'Крона', 'Создайте 10 веток на досках. Теперь это уже не кустик.', ListTodo, branchCount.value, 10, '#4ade80'),
+  makeBadge('league10000', 'Лига 10 000', 'Наберите 10 000 очков лиги. Счётчик освоил пятизначные числа.', ShieldCheck, userStore.leaguePoints, 10000, '#818cf8'),
+  makeBadge('habits7', 'Семь привычек', 'Добавьте 7 привычек. Не нужно начинать все семь в понедельник.', Timer, habitCount.value, 7, '#facc15'),
 ])
+
+const earnedBadges = computed(() => primaryBadges.value.filter(badge => badge.earned).length)
 
 function localDateKey(date: Date) {
   const year = date.getFullYear()
@@ -821,14 +641,6 @@ function heatCellLabel(key: string, count: number) {
           ? 'выполнения'
           : 'выполнений'
   return `${label} · ${count} ${unit}`
-}
-
-function formatDate(value: string) {
-  return new Date(value).toLocaleDateString('ru-RU', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-  })
 }
 
 function triggerFileInput() {
@@ -931,7 +743,9 @@ function startEditing() {
   nameError.value = ''
   formError.value = ''
   isEditing.value = true
+  nextTick(() => identityRef.value?.querySelector<HTMLInputElement>('#profile-name')?.focus())
 }
+
 
 function cancelEditing() {
   form.name = draft.name
@@ -940,6 +754,11 @@ function cancelEditing() {
   nameError.value = ''
   formError.value = ''
   isEditing.value = false
+  focusEditButton()
+}
+
+function focusEditButton() {
+  nextTick(() => identityRef.value?.querySelector<HTMLButtonElement>('[data-profile-edit]')?.focus())
 }
 
 async function syncProfile() {
@@ -949,6 +768,7 @@ async function syncProfile() {
 }
 
 async function saveProfile() {
+  if (isSaving.value) return
   nameError.value = ''
   formError.value = ''
 
@@ -979,39 +799,13 @@ async function saveProfile() {
     form.email = payload.email
     form.bio = payload.bio
     isEditing.value = false
+    focusEditButton()
     success('Профиль сохранён')
   } finally {
     isSaving.value = false
   }
 }
 
-async function logout() {
-  await authStore.logout()
-  info('Вы вышли из аккаунта')
-  await router.push('/auth')
-}
-
-async function deleteAccount() {
-  if (!authStore.isAuthenticated) {
-    const ok = await confirm('Очистить локальный профиль?', { confirmLabel: 'Очистить' })
-    if (!ok) return
-    userStore.resetProfile()
-    info('Локальный профиль очищен')
-    return
-  }
-
-  const ok = await confirm('Удалить аккаунт безвозвратно?')
-  if (!ok) return
-
-  const result = await authStore.deleteAccount()
-  if (!result.success) {
-    formError.value = result.error || 'Не удалось удалить аккаунт'
-    return
-  }
-
-  info('Аккаунт удалён')
-  await router.push('/auth')
-}
 </script>
 
 <style scoped lang="scss">
@@ -1022,18 +816,19 @@ async function deleteAccount() {
   width: 100%;
   max-width: 100%;
   min-width: 0;
-  
+
   overflow: visible;
 }
 
 .profile-bento {
+  @include ui-content-reveal;
   display: grid;
-  
-  grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr);
+
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   grid-template-areas:
-    'avatar readme readme'
-    'badges heat   heat'
-    'activity access account';
+    'avatar identity identity'
+    'heat heat heat'
+    'badges badges badges';
   gap: var(--space-3);
   width: 100%;
   flex: 0 0 auto;
@@ -1043,7 +838,6 @@ async function deleteAccount() {
 }
 
 .tile {
-  @include surface-panel;
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -1053,56 +847,52 @@ async function deleteAccount() {
   align-self: stretch;
   overflow: hidden;
   padding: var(--space-4);
-  border: var(--ui-border);
-  border-radius: var(--radius-lg);
-  opacity: 0;
-  transform: translateY(10px);
 }
 
-.profile.is-entered .tile {
-  animation: profile-panel-in 380ms ease-out both;
-  animation-delay: calc(var(--enter-i, 0) * 50ms);
+.profile-widgets {
+  display: contents;
 }
 
-@keyframes profile-panel-in {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .tile {
-    opacity: 1;
-    transform: none;
-  }
-
-  .profile.is-entered .tile {
-    animation: none;
-  }
+.mobile-profile-intro {
+  display: none;
 }
 
 .tile--avatar {
   grid-area: avatar;
   align-items: center;
   justify-content: center;
-  justify-self: start;
-  align-self: stretch;
-  width: max-content;
-  max-width: 100%;
-  gap: var(--space-2);
-  padding: var(--space-4);
 }
 
-.tile--readme {
-  grid-area: readme;
-  width: 100%;
-  min-height: 0;
+.tile--identity {
+  grid-area: identity;
+  padding: var(--space-3);
+}
+
+.identity-photo {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  align-self: start;
+  gap: var(--space-1);
+}
+
+.identity-data {
+  display: grid;
+  gap: var(--space-2);
+  min-inline-size: 0;
+}
+
+.identity-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+
+  h2 {
+    margin: 0;
+    font-size: var(--text-md);
+  }
 }
 
 .tile--badges {
@@ -1112,10 +902,6 @@ async function deleteAccount() {
   gap: var(--space-2);
   padding: var(--space-4);
 
-  .badge-grid {
-    margin-top: auto;
-    margin-bottom: auto;
-  }
 }
 
 .tile--heatmap {
@@ -1123,39 +909,15 @@ async function deleteAccount() {
   --heat-gap: var(--space-1);
   --heat-legend-size: 10px;
   grid-area: heat;
-  gap: var(--space-3);
+  align-self: start;
+  gap: var(--space-2);
   width: 100%;
   justify-content: flex-start;
-
-  .tile-head h2 {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    min-width: 0;
-  }
-
-  .heatmap-legend {
-    margin-top: auto;
-  }
-}
-
-.tile--activity {
-  grid-area: activity;
-  width: 100%;
-}
-
-.tile--access {
-  grid-area: access;
-  width: 100%;
-}
-
-.tile--account {
-  grid-area: account;
-  width: 100%;
 }
 
 .tile-head {
   @include card-head;
+  align-items: flex-start;
   gap: var(--space-2);
 
   h2 {
@@ -1168,19 +930,46 @@ async function deleteAccount() {
 
 .tile-head__title {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--space-2);
   min-width: 0;
 }
 
 .tile-head__icon {
   @include card-head-icon;
-  width: var(--space-7);
-  height: var(--space-7);
+  border: var(--ui-border);
+  background: color-mix(in srgb, var(--widget-mark) 13%, var(--color-surface-1));
+  color: var(--widget-mark);
 
   svg {
     width: var(--space-4);
     height: var(--space-4);
+  }
+}
+
+.tile--heatmap {
+  --widget-mark: var(--color-accent);
+}
+
+.tile--badges {
+  --widget-mark: var(--color-warning);
+}
+
+.tile-head__copy {
+  min-inline-size: 0;
+
+  h2 {
+    margin: 0;
+    overflow: visible;
+    white-space: normal;
+    line-height: var(--leading-tight);
+  }
+
+  p {
+    margin: var(--space-1) 0 0;
+    color: var(--color-text-secondary);
+    font-size: var(--text-xs);
+    line-height: var(--leading-normal);
   }
 }
 
@@ -1196,124 +985,12 @@ async function deleteAccount() {
   white-space: nowrap;
 }
 
-.stat-rows {
-  display: flex;
-  flex-direction: column;
-  flex: 0 1 auto;
-  min-height: 0;
-  gap: 0;
-}
-
-.stat-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  flex: 0 0 auto;
-  min-height: var(--space-8);
-  padding-block: var(--space-1);
-  border-bottom: var(--ui-border);
-
-  &:last-child {
-    border-bottom: none;
-  }
-
-  span {
-    color: var(--color-text-secondary);
-    font-size: var(--text-sm);
-    line-height: var(--leading-tight);
-  }
-
-  strong {
-    color: var(--color-text-primary);
-    font-size: var(--text-sm);
-    font-weight: var(--weight-semibold);
-    line-height: var(--leading-tight);
-    text-align: right;
-    overflow-wrap: break-word;
-  }
-}
-
-.tile-foot {
-  @include meta-text;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3) var(--space-4);
-  flex: 0 0 auto;
-  margin-top: auto;
-  padding-top: var(--space-3);
-  border-top: var(--ui-border);
-
-  span {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-1);
-  }
-}
-
-.tile-note {
-  @include meta-text;
-  flex: 0 0 auto;
-  margin-top: auto;
-  padding-top: var(--space-3);
-  border-top: var(--ui-border);
-}
-
-.demo-exit {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: var(--space-7);
-  padding-inline: var(--space-3);
-  border: 1px solid color-mix(in srgb, var(--color-error) 45%, transparent);
-  border-radius: var(--radius-full);
-  background: color-mix(in srgb, var(--color-error) 16%, transparent);
-  color: var(--color-error);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-bold);
-  cursor: pointer;
-  transition: background var(--transition-standard);
-
-  @media (hover: hover) and (pointer: fine) {
-    &:hover {
-      background: color-mix(in srgb, var(--color-error) 24%, transparent);
-    }
-  }
-}
-
-.stat-row strong.is-demo {
-  color: var(--color-error);
-}
-
-.demo-exit-cta {
-  margin-top: auto;
-  width: 100%;
-}
-
-.level-bar {
-  width: 100%;
-  height: 6px;
-  flex: 0 0 auto;
-  margin-top: auto;
-  overflow: hidden;
-  border-radius: var(--radius-full);
-  background: color-mix(in srgb, var(--color-text-primary) 10%, transparent);
-
-  i {
-    display: block;
-    height: 100%;
-    border-radius: inherit;
-    background: var(--color-text-primary);
-  }
-}
-
 .avatar-upload {
   position: relative;
   display: grid;
   place-items: center;
   flex: 0 0 auto;
-  width: 250px;
-  max-width: 100%;
+  inline-size: calc(var(--space-16) + var(--space-4));
   aspect-ratio: 1;
   padding: 0;
   overflow: hidden;
@@ -1359,11 +1036,6 @@ async function deleteAccount() {
   }
 }
 
-.avatar-remove {
-  flex-shrink: 0;
-  width: 100%;
-}
-
 .profile-id {
   display: inline-flex;
   align-items: center;
@@ -1400,40 +1072,7 @@ async function deleteAccount() {
 }
 
 .profile-id__copy {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  width: var(--space-7);
-  height: var(--space-7);
-  margin: 0;
-  padding: 0;
-  border: none;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--color-text-secondary);
-  cursor: pointer;
-  transition:
-    background var(--transition-standard),
-    color var(--transition-standard);
-
-  &:hover {
-    background: color-mix(in srgb, var(--color-accent) 10%, transparent);
-    color: var(--color-text-primary);
-  }
-
-  &:focus-visible {
-    outline: 2px solid color-mix(in srgb, var(--color-accent) 40%, transparent);
-    outline-offset: 1px;
-  }
-}
-
-.readme-body {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  flex: 1;
-  min-height: 0;
+  flex: 0 0 auto;
 }
 
 .readme-form {
@@ -1446,72 +1085,49 @@ async function deleteAccount() {
 
 .info-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--space-3);
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  margin: 0;
 }
 
 .info-item {
   display: grid;
-  gap: var(--space-2);
-  min-width: 0;
+  align-content: start;
+  gap: var(--space-1);
+  min-inline-size: 0;
 
-  span {
-    color: var(--color-text-muted);
-    font-size: var(--text-xs);
-    font-weight: var(--weight-medium);
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
+  dt {
+    @include meta-text;
   }
 
-  strong {
-    color: var(--color-text-primary);
-    font-size: var(--text-lg);
-    font-weight: var(--weight-semibold);
-    line-height: var(--leading-tight);
-    overflow-wrap: break-word;
-  }
-
-  p {
+  dd {
     margin: 0;
     color: var(--color-text-primary);
-    font-size: var(--text-md);
+    font-size: var(--text-sm);
     line-height: var(--leading-normal);
     white-space: pre-wrap;
-    overflow-wrap: break-word;
+    overflow-wrap: anywhere;
   }
 
-  &--bio {
-    p {
-      color: var(--color-text-secondary);
-    }
+  .info-item__empty {
+    color: var(--color-text-secondary);
   }
 }
 
 .pair {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-3);
 }
 
 .readme-actions {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  flex: 0 0 auto;
-  margin-top: auto;
-}
-
-.readme-actions__left,
-.readme-actions__right {
-  display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
 }
 
-.readme-actions__right {
-  margin-inline-start: auto;
+.readme-actions {
+  justify-content: flex-end;
 }
 
 .form-error {
@@ -1522,75 +1138,130 @@ async function deleteAccount() {
 
 .badge-grid {
   display: grid;
-  flex: 0 0 auto;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  grid-auto-rows: minmax(var(--touch-target), auto);
-  place-items: center;
-  gap: var(--space-2);
-  min-height: 0;
-  overflow: visible;
-}
-
-.badge,
-.achievement-card__icon {
-  --badge-color: var(--color-accent);
-  position: relative;
-  display: grid;
-  place-items: center;
-  overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--badge-color) 42%, var(--ui-border-color));
-  background: color-mix(in srgb, var(--badge-color) 18%, var(--glass-surface));
-  color: var(--badge-color);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--badge-color) 10%, transparent);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+  gap: var(--space-1);
+  min-inline-size: 0;
 }
 
 .badge {
-  box-sizing: border-box;
-  width: 100%;
-  max-width: 52px;
-  aspect-ratio: 1 / 1;
-  margin: 0;
-  padding: 0;
-  border-radius: var(--radius-full);
-  cursor: pointer;
+  min-block-size: var(--touch-target);
+  min-inline-size: 0;
+  padding: var(--space-2);
+  border-radius: var(--radius-md);
+  text-align: start;
 
-  &.locked {
-    opacity: 0.38;
-    filter: grayscale(0.7);
-    color: var(--color-text-muted);
-    border-color: var(--ui-border-color);
-    background: var(--color-surface-2);
-    box-shadow: none;
+  &.variant-ghost {
+    border: var(--ui-border);
+    background: color-mix(in srgb, var(--color-text-primary) 3%, transparent);
+  }
+
+  :deep(.label) {
+    justify-content: flex-start;
+    inline-size: 100%;
+  }
+
+  &.variant-ghost.is-in-progress {
+    border-color: color-mix(in srgb, var(--ui-border-color) 60%, transparent);
+    background: transparent;
+  }
+
+  &:focus-visible {
+    outline-offset: -2px;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    &.variant-ghost:hover:not(:disabled):not([data-disabled]) {
+      background: color-mix(in srgb, var(--color-text-primary) 7%, transparent);
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .badge__medal {
+      transition: translate var(--transition-surface-in);
+    }
+
+    &:focus-visible .badge__medal {
+      translate: 0 calc(-1 * var(--space-1) / 2);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      &:hover .badge__medal {
+        translate: 0 calc(-1 * var(--space-1) / 2);
+      }
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &:active:not(:disabled):not([data-disabled]):not([data-loading]) {
+      transform: none;
+    }
   }
 }
 
+.badge__medal {
+  position: relative;
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+}
+
+.badge__earned {
+  position: absolute;
+  inset-inline-end: calc(-1 * var(--space-1));
+  inset-block-end: 0;
+  display: grid;
+  place-items: center;
+  inline-size: var(--space-4);
+  block-size: var(--space-4);
+  border: var(--ui-border);
+  border-radius: var(--radius-full);
+  background: var(--color-surface-1);
+  color: var(--color-success);
+}
+
 .badge__icon {
-  width: 18px;
-  height: 18px;
-  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  flex: 0 0 var(--space-7);
+  inline-size: var(--space-7);
+  block-size: var(--space-7);
+  border-radius: var(--radius-xs);
+  color: var(--color-text-secondary);
+  background: var(--color-surface-2);
+
+  .is-in-progress & {
+    background: color-mix(in srgb, var(--color-text-secondary) 5%, transparent);
+    color: var(--color-text-muted);
+  }
+
+  .is-earned & {
+    color: var(--color-text-primary);
+    background: color-mix(in srgb, var(--badge-color) 20%, var(--color-surface-2));
+  }
+}
+
+.badge__copy {
+  display: grid;
+  gap: var(--space-1);
+  min-inline-size: 0;
+  line-height: var(--leading-tight);
+
+  strong {
+    @include text-ellipsis;
+    color: var(--color-text-primary);
+    font-size: var(--text-xs);
+  }
+
+  .badge__status {
+    justify-self: start;
+    font-weight: var(--weight-medium);
+    font-variant-numeric: tabular-nums;
+  }
 }
 
 .achievement-card {
   display: grid;
-  justify-items: center;
-  gap: var(--space-4);
-  text-align: center;
-}
-
-.achievement-card__icon {
-  width: var(--space-16);
-  height: var(--space-16);
-  border-radius: var(--radius-full);
-
-  &.locked {
-    opacity: 0.45;
-    filter: grayscale(0.5);
-    color: var(--color-text-muted);
-  }
-}
-
-.achievement-card__track i {
-  background: var(--badge-color, var(--color-accent));
+  gap: var(--space-3);
 }
 
 .achievement-card__text {
@@ -1600,49 +1271,47 @@ async function deleteAccount() {
   line-height: var(--leading-normal);
 }
 
-.achievement-card__progress {
-  display: grid;
-  gap: var(--space-2);
-  width: 100%;
-  min-width: 0;
-}
-
 .achievement-card__meta {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  color: var(--color-text-muted);
-  font-size: var(--text-xs);
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
 }
 
 .achievement-card__track {
-  height: var(--space-2);
+  block-size: var(--space-1);
   overflow: hidden;
   border-radius: var(--radius-full);
   background: var(--color-surface-2);
 
   i {
     display: block;
-    height: 100%;
+    block-size: 100%;
+    border-radius: inherit;
     background: var(--color-accent);
+    transform-origin: left center;
+
+    @media (prefers-reduced-motion: no-preference) {
+      animation: achievement-fill var(--transition-surface-in) both;
+    }
   }
 }
 
-.achievement-card__remain {
-  margin: 0;
-  color: var(--color-text-muted);
-  font-size: var(--text-xs);
+@keyframes achievement-fill {
+  from { scale: 0 1; }
+  to { scale: 1 1; }
 }
 
 .heatmap-shell {
   display: flex;
-  flex: 1 1 auto;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  min-width: 0;
-  min-height: 0;
+  flex: 0 0 auto;
+  justify-content: flex-start;
+  inline-size: 100%;
+  min-inline-size: 0;
   overflow: hidden;
 }
 
@@ -1655,7 +1324,6 @@ async function deleteAccount() {
   width: max-content;
   max-width: 100%;
   height: max-content;
-  max-height: 100%;
   min-width: 0;
   min-height: 0;
 }
@@ -1678,22 +1346,22 @@ async function deleteAccount() {
 
 .heat-cell[data-level='1'],
 .heatmap-legend i[data-level='1'] {
-  background: color-mix(in srgb, var(--color-text-primary) 22%, transparent);
+  background: color-mix(in srgb, var(--color-accent) 25%, var(--color-surface-2));
 }
 
 .heat-cell[data-level='2'],
 .heatmap-legend i[data-level='2'] {
-  background: color-mix(in srgb, var(--color-text-primary) 40%, transparent);
+  background: color-mix(in srgb, var(--color-accent) 45%, var(--color-surface-2));
 }
 
 .heat-cell[data-level='3'],
 .heatmap-legend i[data-level='3'] {
-  background: color-mix(in srgb, var(--color-text-primary) 62%, transparent);
+  background: color-mix(in srgb, var(--color-accent) 68%, var(--color-surface-2));
 }
 
 .heat-cell[data-level='4'],
 .heatmap-legend i[data-level='4'] {
-  background: var(--color-text-primary);
+  background: var(--color-accent);
 }
 
 .heatmap-legend {
@@ -1706,58 +1374,128 @@ async function deleteAccount() {
   font-size: var(--text-xs);
 }
 
-@include tablet {
+.desktop-profile-name {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: var(--text-xl);
+  line-height: var(--leading-tight);
+  overflow-wrap: anywhere;
+}
+
+.heatmap-layout {
+  display: grid;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.heatmap-months {
+  display: none;
+}
+
+@include desktop {
   .profile-bento {
-    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-columns: minmax(10rem, 0.9fr) repeat(3, minmax(0, 1fr));
     grid-template-areas:
-      'avatar readme'
-      'badges heat'
-      'activity access'
-      'account account';
-    gap: var(--space-3);
-    align-items: stretch;
-    align-content: start;
+      'avatar identity identity identity'
+      'heat heat heat heat'
+      'badges badges badges badges';
   }
 
   .tile--avatar {
-    display: flex;
-    justify-self: start;
-    width: max-content;
-    align-self: stretch;
+    justify-content: flex-start;
+    padding: var(--space-2);
   }
 
-  .tile {
-    height: auto;
+  .identity-photo {
     align-self: stretch;
-  }
-
-  .tile--heatmap,
-  .tile--readme,
-  .tile--activity,
-  .tile--access,
-  .tile--account {
-    width: 100%;
   }
 
   .avatar-upload {
-    width: 250px;
-    max-width: 100%;
+    inline-size: 100%;
+    aspect-ratio: 4 / 3;
+    border-radius: var(--radius-md);
+
+    img {
+      position: absolute;
+      inset: 0;
+    }
+  }
+
+  .tile--identity {
+    padding-inline: var(--space-4);
+  }
+
+  .info-item dd {
+    max-inline-size: 65ch;
   }
 
   .badge-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    grid-auto-rows: minmax(var(--touch-target), auto);
-    overflow: visible;
-    flex: 0 0 auto;
-  }
-
-  .readme-actions {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.25rem), 1fr));
     gap: var(--space-2);
-    flex-wrap: wrap;
   }
 
-  .readme-actions__right {
-    margin-inline-start: 0;
+  .badge {
+    display: inline-flex;
+    padding: var(--space-3) var(--space-2);
+
+    :deep(.label) {
+      flex-direction: column;
+      justify-content: center;
+      gap: var(--space-2);
+      text-align: center;
+    }
+  }
+
+  .badge__icon {
+    inline-size: var(--space-11);
+    block-size: var(--space-11);
+    border: var(--ui-border);
+    border-radius: var(--radius-full);
+
+    .is-earned & {
+      border-color: color-mix(in srgb, var(--badge-color) 45%, var(--ui-border-color));
+      background: color-mix(in srgb, var(--badge-color) 25%, var(--color-surface-2));
+    }
+  }
+
+  .badge__copy {
+    align-content: center;
+    justify-items: center;
+    max-inline-size: 100%;
+
+    strong {
+      @include text-ellipsis;
+      max-inline-size: 100%;
+      text-align: center;
+    }
+
+    .badge__status { justify-self: center; }
+  }
+
+  .heatmap-months {
+    display: grid;
+    grid-template-columns: repeat(var(--heat-cols), var(--heat-size));
+    gap: var(--heat-gap);
+    color: var(--color-text-secondary);
+    font-size: var(--text-2xs);
+    line-height: 1;
+    white-space: nowrap;
+
+    span {
+      grid-row: 1;
+    }
+  }
+
+}
+
+@include tablet {
+  .profile-bento {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas:
+      'avatar identity'
+      'heat heat'
+      'badges badges';
   }
 }
 
@@ -1766,72 +1504,112 @@ async function deleteAccount() {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
       'avatar'
-      'readme'
-      'badges'
-      'heat'
-      'activity'
-      'access'
-      'account';
-    gap: var(--space-3);
-    align-items: start;
-    align-content: start;
+      'identity'
+      'widgets';
+    gap: var(--space-2);
+  }
+
+  .tile--avatar,
+  .tile--identity:not(.is-editing) {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    backdrop-filter: none;
   }
 
   .tile--avatar {
-    display: flex;
-    min-height: 0;
-    justify-self: stretch;
-    inline-size: 100%;
-    max-width: 100%;
-    padding: var(--space-3);
-  }
-
-  .tile {
-    height: auto;
-    align-self: stretch;
-    padding: var(--space-3);
+    gap: var(--space-2);
+    padding-block-start: var(--space-4);
   }
 
   .avatar-upload {
-    width: min(250px, 100%);
-    max-width: 100%;
+    inline-size: calc(var(--space-16) + var(--space-6));
+    border-radius: var(--radius-full);
   }
 
-  .avatar-remove {
-    max-inline-size: min(250px, 100%);
+  .mobile-profile-intro {
+    display: grid;
+    justify-items: center;
+    gap: var(--space-1);
+    max-inline-size: 30rem;
+    padding-inline: var(--space-3);
+    text-align: center;
+    overflow-wrap: anywhere;
+
+    h1 {
+      margin: 0;
+      color: var(--color-text-primary);
+      font-size: var(--text-xl);
+      line-height: var(--leading-tight);
+    }
+
+    p {
+      margin: 0;
+      color: var(--color-text-secondary);
+      font-size: var(--text-sm);
+      line-height: var(--leading-normal);
+    }
+
+    .mobile-profile-intro__bio {
+      margin-block-start: var(--space-1);
+      white-space: pre-wrap;
+    }
   }
 
-  .tile--heatmap {
+  .tile--identity:not(.is-editing) {
+    .identity-heading {
+      justify-content: center;
+    }
+
+    .identity-heading h2,
+    .desktop-profile-name,
+    .info-grid {
+      display: none;
+    }
+
+    .form-error {
+      text-align: center;
+    }
+  }
+
+  .tile--identity.is-editing {
     padding: var(--space-3);
   }
 
-  .info-grid {
-    grid-template-columns: minmax(0, 1fr);
+  .profile-widgets {
+    @include ui-matte-surface;
+    grid-area: widgets;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    min-inline-size: 0;
+    margin-block-start: var(--space-3);
+    padding: var(--space-4) var(--space-3);
+    border: var(--ui-border);
+    border-radius: var(--radius-xl);
+
+    > .tile {
+      inline-size: 100%;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      backdrop-filter: none;
+    }
+
+    > .tile + .tile {
+      padding-block-start: var(--space-3);
+      border-block-start: var(--ui-border);
+      border-radius: 0;
+    }
   }
 
-  .badge-grid {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    grid-auto-rows: minmax(var(--touch-target), auto);
+  .pair {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .readme-actions {
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .readme-actions__left,
-  .readme-actions__right {
-    display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    margin-inline-start: 0;
-  }
-
-  .readme-actions__left:has(> :only-child) {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .readme-actions :deep(.app-button) {
-    width: 100%;
   }
 }
 </style>

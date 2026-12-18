@@ -1,0 +1,64 @@
+import { mount } from '@vue/test-utils'
+import { createPinia } from 'pinia'
+import { describe, expect, it } from 'vitest'
+import CalendarDayPanel from '~/components/calendar/CalendarDayPanel.vue'
+import CalendarSideCards from '~/components/calendar/CalendarSideCards.vue'
+import type { Task } from '~/types/task.types'
+
+const day = '2026-12-18'
+const task: Task = {
+  id: 'task-1', title: 'Проверить макет', description: 'Сверить отступы',
+  type: 'TASK_DAY', tagIds: [], done: false, targetTime: '09:30',
+  createdAt: 0, updatedAt: 0,
+}
+const event = {
+  id: 'event-1', title: 'Созвон', time: '10:00', dateKey: day, createdAt: 0, updatedAt: 0,
+}
+
+describe('calendar agenda', () => {
+  it('shows day details and keeps task, event and habit actions wired', async () => {
+    const wrapper = mount(CalendarDayPanel, {
+      props: {
+        date: new Date(2026, 11, 18), dateKey: day, todayKey: day, isToday: true,
+        tasks: [task], events: [event], overdueCount: 0, globalOverdueCount: 0,
+        habits: [{ id: 'habit-1', title: 'Чтение', done: false, streak: 3 }],
+      },
+      global: { plugins: [createPinia()], stubs: { AppDatePicker: true } },
+    })
+    try {
+      expect(wrapper.get('.day-panel__date time').text()).toBe('18 декабря')
+      expect(wrapper.findAll('section h4').map(group => group.text())).toEqual(['Задачи', 'События', 'Привычки'])
+      await wrapper.get('button[aria-label="Добавить задачу"]').trigger('click')
+      await wrapper.get('button[aria-label="Выполнить задачу «Проверить макет»"]').trigger('click')
+      await wrapper.get('button[aria-label^="Показать сведения о задаче"]').trigger('click')
+      expect(wrapper.get('.task-entry .calendar-item-card__details').text()).toContain('Сверить отступы')
+      await wrapper.get('button[aria-label="Изменить событие «Созвон»"]').trigger('click')
+      await wrapper.get('button[aria-label^="Отметить привычку"]').trigger('click')
+      expect(wrapper.emitted('add-task')).toEqual([[day]])
+      expect(wrapper.emitted('toggle-task')).toEqual([['task-1']])
+      expect(wrapper.emitted('edit-event')).toEqual([['event-1']])
+      expect(wrapper.emitted('toggle-habit')).toEqual([['habit-1', day]])
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('keeps month sections collapsed until requested, then shows the month event', async () => {
+    const wrapper = mount(CalendarSideCards, {
+      props: {
+        monthKey: '2026-12', monthTitle: 'Декабрь 2026', calendarEvents: [event],
+        holidays: [], nextYearHolidays: [], holidaysLoading: false, holidaysError: false,
+      },
+    })
+    try {
+      const [holidays, events] = wrapper.findAll('button.side-card__toggle')
+      expect(holidays?.attributes('aria-expanded')).toBe('false')
+      expect(events?.attributes('aria-expanded')).toBe('false')
+      await events?.trigger('click')
+      expect(events?.attributes('aria-expanded')).toBe('true')
+      expect(wrapper.get('.side-card__timeline').text()).toContain('Созвон')
+    } finally {
+      wrapper.unmount()
+    }
+  })
+})

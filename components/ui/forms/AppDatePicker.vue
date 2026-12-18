@@ -20,57 +20,60 @@
     </button>
 
     <Teleport to="body" :disabled="inline">
-      <div
-        v-if="isOpen || inline"
-        ref="popoverEl"
-        @keydown.tab="cyclePickerFocus($event)"
-        class="date-popover"
-        :class="{ 'date-popover--inline': inline }"
-        :role="inline ? 'group' : 'dialog'"
-        :aria-label="label || 'Выбор даты'"
-        :style="inline ? undefined : popoverStyle"
-      >
-        <div class="date-head">
-          <button type="button" @click="shiftMonth(-1)" aria-label="Предыдущий месяц">
-            <ChevronLeft :size="16" />
-          </button>
-        <strong>{{ monthLabel }}</strong>
-        <button type="button" @click="shiftMonth(1)" aria-label="Следующий месяц">
-          <ChevronRight :size="16" />
-        </button>
-      </div>
-
-      <div class="weekdays">
-        <span v-for="day in weekdays" :key="day">{{ day }}</span>
-      </div>
-
-      <div class="days-grid">
-        <button
-          v-for="day in calendarDays"
-          :key="day.key"
-          type="button"
-          class="day-btn"
-          :class="{ muted: !day.currentMonth, today: day.isToday, active: day.value === modelValue }"
-          :disabled="day.disabled"
-          :aria-label="day.value"
-          :aria-pressed="day.value === modelValue"
-          @click="selectDate(day.value)"
+      <Transition name="date-pop" :css="!inline">
+        <div
+          v-if="isOpen || inline"
+          ref="popoverEl"
+          @keydown.tab="cyclePickerFocus($event)"
+          class="date-popover"
+          :class="{ 'date-popover--inline': inline, 'is-field-width': matchFieldWidth && !inline }"
+          :role="inline ? 'group' : 'dialog'"
+          :aria-label="label || 'Выбор даты'"
+          :style="inline ? undefined : popoverStyle"
         >
-          {{ day.label }}
-        </button>
-      </div>
+          <div class="date-head">
+            <button type="button" @click="shiftMonth(-1)" aria-label="Предыдущий месяц">
+              <ChevronLeft :size="16" />
+            </button>
+          <strong>{{ monthLabel }}</strong>
+          <button type="button" @click="shiftMonth(1)" aria-label="Следующий месяц">
+            <ChevronRight :size="16" />
+          </button>
+        </div>
 
-      <div class="date-actions">
-        <button v-if="!inline" type="button" @click="selectDate(todayValue)">Сегодня</button>
-        <button v-if="!inline" type="button" @click="clearDate">Очистить</button>
-      </div>
-      </div>
+        <div class="weekdays">
+          <span v-for="day in weekdays" :key="day">{{ day }}</span>
+        </div>
+
+        <div class="days-grid">
+          <button
+            v-for="day in calendarDays"
+            :key="day.key"
+            type="button"
+            class="day-btn"
+            :class="{ muted: !day.currentMonth, today: day.isToday, active: day.value === modelValue }"
+            :disabled="day.disabled"
+            :aria-label="day.value"
+            :aria-pressed="day.value === modelValue"
+            @click="selectDate(day.value)"
+          >
+            {{ day.label }}
+          </button>
+        </div>
+
+        <div class="date-actions">
+          <button v-if="!inline" type="button" @click="selectDate(todayValue)">Сегодня</button>
+          <button v-if="!inline" type="button" @click="clearDate">Очистить</button>
+        </div>
+        </div>
+      </Transition>
     </Teleport>
   </div>
 </template>
 
 <script setup lang="ts">
 import { cyclePickerFocus } from './pickerFocus'
+import { placeFieldPopover } from './pickerPopover'
 import Calendar from 'lucide-vue-next/dist/esm/icons/calendar.js'
 import ChevronLeft from 'lucide-vue-next/dist/esm/icons/chevron-left.js'
 import ChevronRight from 'lucide-vue-next/dist/esm/icons/chevron-right.js'
@@ -89,6 +92,7 @@ const props = withDefaults(
     autoOpen?: boolean
     inline?: boolean
     compact?: boolean
+    matchFieldWidth?: boolean
     invalid?: boolean
     size?: 'sm' | 'md' | 'lg'
   }>(),
@@ -101,6 +105,7 @@ const props = withDefaults(
     autoOpen: false,
     inline: false,
     compact: false,
+    matchFieldWidth: false,
     invalid: false,
     size: 'lg',
   }
@@ -221,6 +226,14 @@ function updatePopoverPosition() {
   }
 
   const rect = rootEl.value.getBoundingClientRect()
+  if (props.matchFieldWidth) {
+    const group = rootEl.value.closest('[data-picker-width-anchor]')?.getBoundingClientRect()
+    const anchor = group ? { left: group.left, width: group.width, top: rect.top, bottom: rect.bottom } : rect
+    popoverStyle.value = placeFieldPopover(
+      anchor, { width: window.innerWidth, height: window.innerHeight }, (popoverEl.value?.scrollHeight || 320) + 2,
+    )
+    return
+  }
   const gap = 8
   const width = Math.min(Math.max(308, rect.width), window.innerWidth - viewportPadding * 2)
   const expectedHeight = popoverEl.value?.scrollHeight || 348
@@ -383,6 +396,35 @@ onUnmounted(() => {
   box-shadow: var(--shadow-md);
   -webkit-backdrop-filter: var(--glass-strong-filter);
   backdrop-filter: var(--glass-strong-filter);
+}
+
+@media (min-width: 768px) and (pointer: fine) {
+  .date-popover.is-field-width {
+    box-sizing: border-box;
+    gap: var(--space-2);
+    padding: var(--space-3);
+    border-radius: var(--radius-sm);
+    scrollbar-width: thin;
+
+    .weekdays { margin: 0; }
+
+    .day-btn {
+      max-inline-size: var(--space-10);
+      border-color: transparent;
+
+      &.today:not(.active) { border-color: var(--ui-border-color); }
+    }
+
+    .date-head button {
+      flex-basis: var(--space-8);
+      min-width: var(--space-8);
+    }
+
+    .date-actions button {
+      padding-inline: var(--space-1);
+      font-size: var(--text-xs);
+    }
+  }
 }
 
 .date-picker--inline .date-popover--inline {
@@ -565,4 +607,5 @@ onUnmounted(() => {
     }
   }
 }
+@include ui-surface-motion(date-pop);
 </style>

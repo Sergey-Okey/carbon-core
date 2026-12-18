@@ -37,6 +37,7 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import { trackFunnel } from '~/utils/onboardingFunnel'
 import { seedDemoWorkspaceIfNeeded } from '~/utils/demoSeed'
 import CollabMotionBoard from '~/components/base/CollabMotionBoard.vue'
+import LandingTimiIntro from '~/components/base/LandingTimiIntro.vue'
 
 definePageMeta({
   layout: false,
@@ -101,7 +102,6 @@ let matchMediaController: ReturnType<
 > | null = null
 let glowHandle: Awaited<ReturnType<typeof mountHeroGlow>> | null = null
 
-let registerTailReveals: (() => void) | null = null
 
 const LENIS_ID = 'onboarding-lenis'
 
@@ -229,24 +229,21 @@ const flowStages = [
     title: 'Аналитика',
     icon: PhTrendUp,
     done: 1,
-    total: 2,
-    description: 'Метрики, чтобы видеть сдвиг',
+    tasks: ['Выбрать ключевые метрики', 'Настроить отчёт'],
   },
   {
     id: 'cof-beta',
     title: 'Бета-круг',
     icon: PhRocketLaunch,
     done: 1,
-    total: 3,
-    description: 'Закрытый круг пользователей',
+    tasks: ['Собрать список участников', 'Разослать приглашения', 'Собрать обратную связь'],
   },
   {
     id: 'cof-release',
     title: 'Релиз 1.0',
     icon: PhFlag,
     done: 0,
-    total: 2,
-    description: 'Публичный запуск продукта',
+    tasks: ['Подготовить анонс', 'Открыть регистрацию'],
   },
 ]
 
@@ -254,7 +251,7 @@ const flowGoal = {
   id: 'cof-beta-branch',
   title: 'Запустить публичную бету',
   done: flowStages.reduce((sum, stage) => sum + stage.done, 0),
-  total: flowStages.reduce((sum, stage) => sum + stage.total, 0),
+  total: flowStages.reduce((sum, stage) => sum + stage.tasks.length, 0),
   description:
     'На доске виден весь путь: цель, этапы и задачи.',
 }
@@ -263,6 +260,11 @@ const flowPinned = ref<Record<string, boolean>>({})
 
 function toggleFlowNode(id: string): void {
   flowPinned.value = { ...flowPinned.value, [id]: !flowPinned.value[id] }
+  if (id === flowGoal.id) return
+  nextTick(() => {
+    layoutFlowWire()
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) ScrollTrigger.refresh()
+  })
 }
 
 function offsetBox(
@@ -1199,10 +1201,10 @@ onMounted(() => {
     gsap.utils.toArray<HTMLElement>('[data-showcase-card]', root).forEach((card, index) => {
       gsap.from(card, {
         opacity: 0,
-        y: 48,
+        y: 28,
         rotation: index % 2 === 0 ? -6 : 6,
-        scale: 0.92,
-        duration: 0.6,
+        scale: 0.96,
+        duration: 0.68,
         ease: 'power3.out',
         scrollTrigger: { trigger: card, start: 'top 90%', once: true },
       })
@@ -1282,64 +1284,69 @@ onMounted(() => {
         .to(backdrop, { opacity: 0.55, duration: 0.7 }, 0.3)
     }
 
-    registerTailReveals = () => {
-      gsap.from(root.querySelector('[data-collab-reveal]'), {
-        opacity: 0,
-        y: 28,
-        duration: 0.55,
-        ease: 'power3.out',
-        scrollTrigger: { trigger: '[data-collab-reveal]', start: 'top 88%', once: true },
+  })
+
+  const registerTailReveals = () => {
+    gsap.from(root.querySelector('[data-collab-reveal]'), {
+      opacity: 0,
+      y: 28,
+      duration: 0.55,
+      ease: 'power3.out',
+      scrollTrigger: { trigger: '[data-collab-reveal]', start: 'top 88%', once: true },
+    })
+
+    const section = root.querySelector<HTMLElement>('[data-cross-device]')
+    const title = section?.querySelector<HTMLElement>('[data-cross-device-reveal]')
+    const laptop = section?.querySelector<HTMLElement>('[data-cross-device-laptop]')
+    const lid = section?.querySelector<HTMLElement>('[data-cross-device-lid]')
+    const phone = section?.querySelector<HTMLElement>('[data-cross-device-phone]')
+    const screen = lid?.querySelector<HTMLElement>('.device-mockup__screen')
+    if (!section || !title || !laptop || !lid || !phone || !screen || !settingsStore.animationsEnabled) return
+
+    const media = gsap.matchMedia()
+    const seen = { title: false, laptop: false, phone: false }
+    media.add({ compact: '(max-width: 767px)', wide: '(min-width: 768px)' }, (context) => {
+      const compact = !!context.conditions?.compact
+      const reveal = gsap.timeline({
+        defaults: { ease: 'power3.out' },
+        scrollTrigger: { trigger: section, start: 'top 80%', once: true },
       })
 
-      const crossDevice = root.querySelector<HTMLElement>('[data-cross-device]')
-      const lid = root.querySelector<HTMLElement>('[data-cross-device-lid]')
-      const phone = root.querySelector<HTMLElement>('[data-cross-device-phone]')
-
-      gsap.utils.toArray<HTMLElement>('[data-cross-device-reveal]', root).forEach((block) => {
-        gsap.from(block, {
-          opacity: 0,
-          y: 28,
-          duration: 0.55,
-          ease: 'power3.out',
-          scrollTrigger: { trigger: block, start: 'top 88%', once: true },
-        })
-      })
-
-      if (crossDevice && lid) {
-        gsap.fromTo(
-          lid,
-          { rotateX: -88 },
-          {
-            rotateX: 0,
-            ease: 'none',
-            scrollTrigger: {
-              trigger: crossDevice,
-              start: 'top 78%',
-              // Конец обязан быть достижимым: ниже секции только скрытый
-              // SEO-блок и узкий футер (~0.2vh). «bottom 40%» требовал 0.6vh
-              // контента под секцией — крышка застывала на ~26° и не дооткрывалась.
-              end: 'bottom 92%',
-              scrub: 0.6,
-              invalidateOnRefresh: true,
-            },
-          },
-        )
-
-        if (phone) {
-          gsap.from(phone, {
-            opacity: 0,
-            y: 40,
-            scale: 0.94,
-            transformOrigin: '50% 100%',
-            duration: 0.7,
-            ease: 'power3.out',
-            scrollTrigger: { trigger: crossDevice, start: 'top 55%', once: true },
-          })
-        }
+      if (!seen.title) {
+        gsap.set(title, { opacity: 0, y: compact ? 10 : 16 })
+        reveal.to(title, { opacity: 1, y: 0, duration: 0.42, clearProps: 'opacity,transform',
+          onStart: () => { seen.title = true } }, 0)
       }
 
-    }
-  })
+      if (!seen.laptop) {
+        gsap.set(laptop, { opacity: 0, y: compact ? 14 : 26 })
+        gsap.set(lid, { rotateX: compact ? -20 : -38 })
+        gsap.set(screen, { opacity: 0.2 })
+        reveal
+          .to(laptop, { opacity: 1, y: 0, duration: 0.68, clearProps: 'opacity,transform',
+            onStart: () => { seen.laptop = true } }, 0.13)
+          .to(lid, { rotateX: 0, duration: 0.98, clearProps: 'transform' }, 0.19)
+          .to(screen, { opacity: 1, duration: 0.42, clearProps: 'opacity' }, 0.47)
+      }
+
+      if (!seen.phone) {
+        gsap.set(phone, { opacity: 0, x: compact ? 0 : 20, y: compact ? 16 : 29,
+          rotation: compact ? 0 : 4, scale: compact ? 0.98 : 0.95, transformOrigin: '50% 100%' })
+        const phoneReveal = {
+          opacity: 1, x: 0, y: 0, rotation: 0, scale: 1, duration: compact ? 0.56 : 0.82,
+          clearProps: 'opacity,transform,transformOrigin',
+          onStart: () => { seen.phone = true },
+        }
+        if (compact) {
+          gsap.to(phone, { ...phoneReveal, ease: 'power3.out',
+            scrollTrigger: { trigger: phone.parentElement ?? section, start: 'top 90%', once: true } })
+        } else {
+          reveal.to(phone, phoneReveal, 0.69)
+        }
+      }
+    })
+    return () => media.revert()
+  }
 
   matchMediaController.add(
     '(prefers-reduced-motion: no-preference) and (max-width: 767px) and (min-height: 520px)',
@@ -1473,9 +1480,10 @@ onMounted(() => {
   matchMediaController.add('(max-width: 1100px)', registerShowcaseCompact)
   matchMediaController.add('(min-width: 1101px) and (max-height: 519px)', registerShowcaseCompact)
 
-  registerTailReveals?.()
+  matchMediaController.add('(prefers-reduced-motion: no-preference)', registerTailReveals)
 
   const refresh = (): void => {
+    if (!root.isConnected) return
     layoutFlowWire()
     ScrollTrigger.refresh()
   }
@@ -1511,14 +1519,13 @@ onBeforeUnmount(() => {
   window.removeEventListener('pointerdown', releaseScrollAnchor)
   releaseScrollAnchor()
   matchMediaController?.revert()
-  registerTailReveals = null
   $lenis.destroyLenis(LENIS_ID)
 })
 </script>
 
 <template>
   <Lenis id="onboarding-lenis" :options="lenisOptions" :on-scroll="onLenisScroll">
-    <div ref="rootRef" class="landing" data-no-drag-scroll>
+    <div ref="rootRef" class="landing ui-brand-accent" data-no-drag-scroll>
       <a class="skip-link" href="#main">Перейти к содержимому</a>
 
       <header class="nav" :class="{ 'is-scrolled': scrolled }">
@@ -1751,20 +1758,20 @@ onBeforeUnmount(() => {
                     <div class="fnode__foot">
                       <span class="fnode__dashes" aria-hidden="true">
                         <i
-                          v-for="n in stage.total"
+                          v-for="n in stage.tasks.length"
                           :key="n"
                           :class="{ 'is-filled': n <= stage.done }"
                         ></i>
                       </span>
-                      <span class="fnode__count">{{ stage.done }} из {{ stage.total }} задач</span>
+                      <span class="fnode__count">{{ stage.done }} / {{ stage.tasks.length }}</span>
                     </div>
-                  </div>
 
-                  <div class="fnode__details">
-                    <section class="fnode__detail">
-                      <h4 class="fnode__detail-label">Описание</h4>
-                      <p class="fnode__detail-text">{{ stage.description }}</p>
-                    </section>
+                    <ul v-if="flowPinned[stage.id]" class="fnode__tasks" aria-label="Задачи этапа">
+                      <li v-for="(task, taskIndex) in stage.tasks" :key="task" class="fnode__task"
+                        :class="{ 'is-done': taskIndex < stage.done }" :title="task">
+                        {{ task }}
+                      </li>
+                    </ul>
                   </div>
 
                   <span
@@ -2237,6 +2244,8 @@ onBeforeUnmount(() => {
           </div>
         </section>
 
+        <LandingTimiIntro />
+
         <section id="collab" class="collab" aria-labelledby="collab-title">
           <div class="shell collab__inner">
             <h2 id="collab-title" class="collab__title section-title" data-collab-reveal>Планируйте вместе на одной доске</h2>
@@ -2250,11 +2259,10 @@ onBeforeUnmount(() => {
               <h2 id="cross-device-title" class="cross-device__title section-title">Работайте с любого устройства</h2>
             </div>
 
-            <div class="cross-device__visual" data-cross-device-reveal>
-
+            <div class="cross-device__visual">
               <div class="cross-device__devices">
                 <figure class="cross-device__device cross-device__device--laptop">
-                  <div class="device-mockup device-mockup--laptop">
+                  <div class="device-mockup device-mockup--laptop" data-cross-device-laptop>
                     <div class="device-mockup__deck" aria-hidden="true">
                       <img
                         src="/images/onboarding/devices/macbook.png"
@@ -2297,8 +2305,8 @@ onBeforeUnmount(() => {
                     />
                     <div class="device-mockup__screen device-mockup__screen--mobile">
                       <img
-                          src="/images/onboarding/app-tasks-mobile.jpg"
-                        alt="COF Board на телефоне: задачи и отметки в пути"
+                        src="/images/onboarding/app-timi-mobile.jpg"
+                        alt="Мобильный экран Тими в COF Board"
                         loading="lazy"
                         decoding="async"
                         class="device-mockup__shot"
@@ -2308,9 +2316,6 @@ onBeforeUnmount(() => {
                 </figure>
               </div>
 
-              <p class="cross-device__note" data-cross-device-reveal>
-                Нативные приложения в разработке.
-              </p>
             </div>
           </div>
         </section>
@@ -2622,7 +2627,7 @@ html:not(.light-theme) .nav {
 }
 
 .nav__panel {
-  @include glass;
+  @include ui-overlay-surface;
   position: fixed;
   inset: 0;
   z-index: var(--z-modal);
@@ -2636,7 +2641,7 @@ html:not(.light-theme) .nav {
     max(var(--space-4), env(safe-area-inset-right, 0px));
   border: none;
   border-radius: 0;
-  background-color: var(--glass-surface-strong);
+
 }
 
 .nav__panel-close {
@@ -3104,6 +3109,28 @@ html:not(.light-theme) .hero__lead {
     visibility var(--transition-standard);
 }
 
+.fnode__tasks {
+  display: grid;
+  gap: var(--space-1);
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fnode__task {
+  @include board-task-strip;
+  @include text-ellipsis;
+  color: var(--text);
+  font-size: var(--text-xs);
+  line-height: var(--space-5);
+
+  &.is-done {
+    color: var(--dim);
+    text-decoration: line-through;
+  }
+}
+
 .fnode__detail-label {
   margin: 0 0 var(--space-2);
   color: var(--dim);
@@ -3132,7 +3159,7 @@ html:not(.light-theme) .hero__lead {
     transform: translateY(0);
   }
 
-  .fnode__chev svg {
+  .fnode__chev[aria-expanded="true"] svg {
     transform: rotate(180deg);
   }
 }
@@ -4806,12 +4833,11 @@ html:not(.light-theme) .hero__lead {
     max(var(--space-4), env(safe-area-inset-left, 0px));
   overflow-y: auto;
   overscroll-behavior: contain;
-  background: color-mix(in srgb, var(--color-bg) 62%, transparent);
-  -webkit-backdrop-filter: var(--glass-strong-filter);
-  backdrop-filter: var(--glass-strong-filter);
+  @include ui-overlay-scrim;
 }
 
 .donate-panel {
+  @include ui-overlay-surface;
   --donate-glow: var(--color-glow);
 
   position: relative;
@@ -4822,10 +4848,7 @@ html:not(.light-theme) .hero__lead {
   min-block-size: min(calc(100dvh - 2 * var(--space-10)), 600px);
   max-block-size: min(calc(100dvh - 2 * var(--space-6)), 760px);
   overflow: hidden;
-  border: var(--ui-border);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface-1);
-  box-shadow: var(--shadow-lg);
+
 
   &:focus {
     outline: none;
@@ -5388,8 +5411,9 @@ html.light-theme .drow--windows .drow__icon {
 }
 
 .cross-device__title {
-  max-inline-size: min(24ch, 100%);
+  max-inline-size: min(30ch, 100%);
   margin-inline: auto;
+  font-weight: var(--weight-medium);
 }
 
 .cross-device__visual {
@@ -5403,19 +5427,31 @@ html.light-theme .drow--windows .drow__icon {
   position: relative;
   z-index: 1;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(112px, 20%, 186px);
+  grid-template-columns: repeat(12, minmax(0, 1fr));
   align-items: end;
-  gap: clamp(var(--space-5), 4vw, var(--space-10));
   inline-size: 100%;
-  max-inline-size: 1000px;
+  max-inline-size: 1050px;
   margin-inline: auto;
+  padding-block-end: var(--space-5);
 }
 
 .cross-device__device {
   position: relative;
-  display: block;
+  display: grid;
   min-inline-size: 0;
   margin: 0;
+}
+
+.cross-device__device--laptop {
+  grid-area: 1 / 1 / 2 / 12;
+}
+
+.cross-device__device--mobile {
+  z-index: 3;
+  grid-area: 1 / 10 / 2 / 13;
+  inline-size: clamp(132px, 85%, 218px);
+  margin-block-end: calc(-1 * var(--space-3));
+  justify-self: end;
 }
 
 .device-mockup {
@@ -5434,6 +5470,7 @@ html.light-theme .drow--windows .drow__icon {
 .device-mockup--laptop {
   aspect-ratio: 1653 / 949;
   perspective: 1400px;
+  filter: drop-shadow(var(--shadow-lg));
 }
 
 .device-mockup__deck,
@@ -5468,6 +5505,7 @@ html.light-theme .drow--windows .drow__icon {
 
 .device-mockup--mobile {
   aspect-ratio: 735 / 1523;
+  filter: drop-shadow(var(--shadow-md));
 }
 
 .device-mockup__screen {
@@ -5480,6 +5518,7 @@ html.light-theme .drow--windows .drow__icon {
   inset: 6.6386% auto auto 11.3128%;
   inline-size: 77.3745%;
   block-size: 84.0885%;
+  border-radius: 0.6% / 1%;
 }
 
 .device-mockup--mobile .device-mockup__shell {
@@ -5502,7 +5541,8 @@ html.light-theme .drow--windows .drow__icon {
   display: block;
   inline-size: 100%;
   block-size: 100%;
-  object-fit: contain;
+  object-fit: cover;
+  object-position: center top;
 }
 
 @media (max-width: 767px) {
@@ -5510,22 +5550,19 @@ html.light-theme .drow--windows .drow__icon {
     grid-template-columns: minmax(0, 1fr);
     max-inline-size: 560px;
     gap: var(--space-5);
+    padding-block-end: 0;
+  }
+
+  .cross-device__device--laptop,
+  .cross-device__device--mobile {
+    grid-area: auto;
   }
 
   .cross-device__device--mobile {
-    inline-size: clamp(112px, 42%, 156px);
+    inline-size: clamp(112px, 45%, 156px);
+    margin-block-end: 0;
     justify-self: center;
   }
-}
-
-.cross-device__note {
-  text-align: center;
-  max-width: 600px;
-  margin-inline: auto;
-  color: var(--color-text-secondary);
-  font-size: var(--text-lg);
-  line-height: 1.6;
-  padding: var(--space-4);
 }
 
 </style>

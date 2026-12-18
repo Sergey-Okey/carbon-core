@@ -2,7 +2,7 @@
   <div class="auth-page">
     <div class="auth-card" :class="{ 'auth-card--long-form': emailOpen && !pendingVerification.active && !resetToken && !resetMode }">
       <div class="auth-card__brand-slot">
-        <AuthBrandStage class="auth-card__brand" :slogan="brandSlogan" />
+        <AuthBrandStage class="auth-card__brand" />
       </div>
 
       <div class="auth-card__form-slot">
@@ -344,13 +344,6 @@ const backendFetch = $fetch as unknown as <T = unknown>(
   url: string,
   options?: Record<string, unknown>
 ) => Promise<T>
-
-const keepShortWords = (text: string) =>
-  text.replace(/(^|[\s(])([А-Яа-яЁё]{1,2})\s+/g, '$1$2\u00a0')
-
-const brandSlogan = computed(() =>
-  keepShortWords('От цели до плана на доске')
-)
 
 const AUTH_FORM_SCROLL_KEY = 'carbon-auth-open-form'
 const ACCOUNT_KNOWN_KEY = 'carbon-account-known'

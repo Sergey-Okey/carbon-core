@@ -83,7 +83,6 @@ export function emptyWorkspaceStores(
       animationsEnabled: true,
       animationSpeed: 1,
       soundEnabled: true,
-      soundVolume: 0.65,
       hapticsEnabled: true,
       notificationsEnabled: true,
       toastDuration: 4,

@@ -16,7 +16,7 @@
             <AppInput
               id="task-title"
               v-model="form.title"
-              size="lg"
+              size="md"
               :invalid="Boolean(titleError)"
               :placeholder="titlePlaceholder"
               autocomplete="off"
@@ -25,7 +25,7 @@
           </AppFormField>
 
           <AppFormField hide-label v-if="showTypeField" label="Тип" for-id="task-type">
-            <AppSelect id="task-type" v-model="form.type" size="lg" :options="taskTypeOptions" />
+            <AppSelect id="task-type" v-model="form.type" size="md" :options="taskTypeOptions" />
           </AppFormField>
         </div>
       </section>
@@ -91,7 +91,7 @@
             </div>
 
             <div v-if="allTags.length" class="available-tags">
-              <p class="available-tags__label">Доступные теги</p>
+              <p class="available-tags__label">Ещё теги</p>
               <div class="tags-cloud">
                 <template v-if="availableTags.length">
                   <button
@@ -120,8 +120,8 @@
 
     <template #footer>
       <div class="modal-actions">
-        <AppButton size="lg" type="button" variant="secondary" @click="emit('close')">Отмена</AppButton>
-        <AppButton size="lg" type="submit" variant="primary" data-tour="task-save">
+        <AppButton size="md" type="button" variant="secondary" @click="emit('close')">Отмена</AppButton>
+        <AppButton size="md" type="submit" variant="primary" data-tour="task-save">
           {{ editing ? 'Сохранить' : submitButtonText }}
         </AppButton>
       </div>
@@ -143,33 +143,24 @@
       <section class="sheet-form__section">
         <div class="sheet-form__stack">
           <AppFormField hide-label label="Название" for-id="tag-name" :required="true">
-            <AppInput id="tag-name" v-model="newTagName" size="lg" placeholder="Название тега" required />
+            <AppInput id="tag-name" v-model="newTagName" size="md" placeholder="Название" required />
           </AppFormField>
 
           <AppFormField hide-label label="Цвет">
-            <div class="tag-color-row" role="group" aria-label="Цвет тега">
+            <div class="tag-color-row" role="group" aria-label="Цвет">
               <AppColorPicker v-model="newTagColor" />
-              <AppCustomColorPicker v-model="newTagColor" size="lg" />
+              <AppCustomColorPicker v-model="newTagColor" label="Свой цвет" compact size="md" />
             </div>
           </AppFormField>
 
-          <AppFormField hide-label v-if="showTagBranch" label="Ветка" for-id="tag-branch">
-            <AppSelect
-              id="tag-branch"
-              v-model="newTagBranchId"
-              size="lg"
-              :options="branchOptions"
-              placeholder="Выбрать ветку"
-            />
-          </AppFormField>
         </div>
       </section>
     </div>
 
     <template #footer>
       <div class="modal-actions">
-        <AppButton size="lg" type="button" variant="secondary" @click="closeAddTagModal">Отмена</AppButton>
-        <AppButton size="lg" type="submit" variant="primary">Создать</AppButton>
+        <AppButton size="md" type="button" variant="secondary" @click="closeAddTagModal">Отмена</AppButton>
+        <AppButton size="md" type="submit" variant="primary">Создать</AppButton>
       </div>
     </template>
   </AppModal>
@@ -183,7 +174,6 @@ import TagIcon from 'lucide-vue-next/dist/esm/icons/tag.js'
 import X from 'lucide-vue-next/dist/esm/icons/x.js'
 import Plus from 'lucide-vue-next/dist/esm/icons/plus.js'
 import type { AppSelectOption } from '~/types/ui.types'
-import type { BranchId } from '~/types/branch.types'
 import type { Task, TaskFormData, TaskTag, TaskType } from '~/types/task.types'
 import type { Tag } from '~/types/tag.types'
 
@@ -202,7 +192,6 @@ const emit = defineEmits<{
 }>()
 
 const tagsStore = useTagsStore()
-const branchesStore = useBranchesStore()
 const { success, warning } = useNotification()
 const editing = computed(() => !!props.task)
 const placeInArchive = ref(Boolean(props.defaultArchived))
@@ -218,15 +207,6 @@ const taskTypeOptions: AppSelectOption[] = [
   { label: 'На месяц', value: 'TASK_MONTH' },
   { label: 'На год', value: 'TASK_YEAR' },
 ]
-const branchOptions = computed<AppSelectOption[]>(() =>
-  [
-    { label: 'Без ветки', value: '' },
-    ...branchesStore.branches.map((branch) => ({
-      label: branch.displayName,
-      value: branch.id,
-    })),
-  ]
-)
 const titleError = ref('')
 
 const form = reactive({
@@ -248,10 +228,6 @@ const showTypeField = computed(
 
 const showExtras = computed(
   () => !editing.value && form.type !== 'HABIT' && props.allowArchive
-)
-
-const showTagBranch = computed(
-  () => form.type !== 'HABIT' && branchesStore.branches.length > 0
 )
 
 const allTags = computed<Tag[]>(() => tagsStore.tags)
@@ -365,12 +341,10 @@ function handleSubmit() {
 }
 const showAddTagModal = ref(false)
 const newTagName = ref('')
-const newTagBranchId = ref<BranchId | ''>('')
 const newTagColor = ref('var(--color-success)')
 
 function openAddTagModal() {
   newTagName.value = ''
-  newTagBranchId.value = ''
   newTagColor.value = 'var(--color-success)'
   showAddTagModal.value = true
 }
@@ -381,10 +355,9 @@ function closeAddTagModal() {
 
 function createTag() {
   if (!newTagName.value.trim()) return
-  if (newTagBranchId.value && !branchesStore.branches.some((branch) => branch.id === newTagBranchId.value)) return
 
   const name = newTagName.value.trim()
-  const existingGlobal = tagsStore.findTagByName(name, newTagBranchId.value)
+  const existingGlobal = tagsStore.findTagByName(name)
   if (existingGlobal) {
     if (!form.tagIds.includes(existingGlobal.id)) {
       selectExistingTag(existingGlobal)
@@ -398,7 +371,7 @@ function createTag() {
 
   const tag = tagsStore.addTag({
     name,
-    branchId: newTagBranchId.value,
+    branchId: '',
     color: newTagColor.value,
     order: tagsStore.tags.length,
   })

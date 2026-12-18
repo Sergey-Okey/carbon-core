@@ -9,17 +9,19 @@
       :title="expanded ? 'Закрыть Тими' : 'Спросить Тими'"
       @click.stop="emit('toggle')"
     >
-      <TimiAvatar :size="32" />
+      <TimiAvatar class="header-agent-glyph" :size="28" spin :thinking="thinking" />
     </AppButton>
   </div>
 </template>
 
 <script setup lang="ts">
+import { useTimiThinking } from '~/composables/useTimi'
 
 defineProps<{
   expanded?: boolean
 }>()
 
+const thinking = useTimiThinking()
 const emit = defineEmits<{
   (e: 'toggle'): void
 }>()
@@ -39,12 +41,14 @@ const emit = defineEmits<{
 }
 
 .header-agent-trigger {
-  inline-size: var(--control-icon-size);
-  block-size: var(--control-icon-size);
-  border-radius: var(--radius-full);
-  padding: 0;
-  &:focus-visible, &[aria-expanded='true'] {
-    background: var(--color-surface-2);
+  @include board-toolbar-control;
+  @include nest-item;
+  &[aria-expanded="true"] {
+    background: color-mix(in srgb, var(--color-accent) 12%, transparent);
   }
+}
+
+.header-agent-glyph {
+  --timi-avatar-token-size: calc(var(--control-glyph) + var(--space-2));
 }
 </style>

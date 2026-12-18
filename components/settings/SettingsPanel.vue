@@ -1,6 +1,6 @@
 <template>
-  <section class="settings" :class="{ 'is-entered': entered }" aria-label="Настройки">
-    <div v-if="accessStore.isDemo" class="demo-note" style="--enter-i: 0">
+  <section class="settings" aria-label="Настройки">
+    <div v-if="accessStore.isDemo" class="demo-note">
       <div class="demo-note__copy">
         <strong>Демо-режим</strong>
         <span>Данные не синхронизируются с сервером</span>
@@ -9,344 +9,241 @@
         Выйти из демо
       </AppButton>
     </div>
-    <div class="settings-layout">
-      <article id="settings-appearance" class="card card--appearance" style="--enter-i: 1">
-        <header class="card-head">
-          <div class="card-head__title">
-            <span class="card-head__icon" aria-hidden="true"><Palette :size="20" /></span>
-            <h2>Оформление</h2>
+    <GlassCard variant="surface" no-padding class="settings-shell">
+      <aside class="settings-sidebar">
+        <nav class="settings-nav" aria-label="Разделы настроек">
+          <div v-for="group in settingsGroups" :key="group.id" class="settings-nav__group">
+            <AppButton v-for="item in group.items" :key="item.id" type="button" variant="ghost"
+              class="settings-nav__item" :aria-current="section === item.id ? 'true' : undefined"
+              :aria-controls="'settings-' + item.id" @click="selectSection(item.id)">
+              <component :is="item.icon" :size="18" aria-hidden="true" />
+              {{ item.label }}
+            </AppButton>
           </div>
-        </header>
+        </nav>
+      </aside>
 
-        <div class="rows">
-          <div class="row">
-            <span class="row-icon" aria-hidden="true">
-              <component :is="settingsStore.theme === 'light' ? Sun : Moon" :size="20" />
-            </span>
-            <div class="row-copy">
-              <span>Светлая тема</span>
-              <em>{{ themeLabel }}</em>
-            </div>
-            <AppSwitch
-              :model-value="settingsStore.theme === 'light'"
-              aria-label="Светлая тема"
-              @update:model-value="toggleTheme"
-            >
-              <template #off>
-                <Moon :size="14" />
+      <div ref="mobileNav" class="settings-mobile-nav">
+        <AppSelect :model-value="section" :options="sectionOptions" aria-label="Раздел настроек"
+          @update:model-value="selectSection($event, true)" />
+      </div>
+
+      <article id="settings-appearance" v-show="section === 'appearance'" class="settings-pane"
+        aria-labelledby="settings-appearance-title">
+        <h2 id="settings-appearance-title">Оформление</h2>
+        <div>
+          <AppSettingsRow label="Тема" layout="stack"
+            :hint="settingsStore.themeMode === 'schedule' ? 'По расписанию' : 'Применяется сразу'">
+            <AppChoiceCards label="Тема интерфейса" :options="themeOptions" :model-value="settingsStore.themeMode"
+              @update:model-value="selectTheme">
+              <template #preview="{ option }">
+                <div class="theme-preview" :class="'theme-preview--' + option.value" aria-hidden="true">
+                  <div v-for="scheme in themePreviews(option.value)" :key="scheme"
+                    class="theme-preview__layer" :class="'theme-preview__layer--' + scheme">
+                    <div class="theme-preview__window">
+                      <div class="theme-preview__top"><i /><i /><i /></div>
+                      <div class="theme-preview__rail"><i /><i /><i /></div>
+                      <div class="theme-preview__board"><i /><i /><i /></div>
+                    </div>
+                  </div>
+                </div>
               </template>
-              <template #on>
-                <Sun :size="14" />
-              </template>
-            </AppSwitch>
-          </div>
+            </AppChoiceCards>
+          </AppSettingsRow>
 
-          <div class="row">
-            <span class="row-icon" aria-hidden="true">
-              <Monitor :size="20" />
-            </span>
-            <div class="row-copy">
-              <span>Как на устройстве</span>
-              <em>Повторять светлую или тёмную тему устройства</em>
-            </div>
-            <AppSwitch
-              :model-value="settingsStore.themeMode === 'system'"
-              aria-label="Следовать системной теме"
-              @update:model-value="toggleSystemTheme"
-            />
-          </div>
-
-          <div class="row row--stack">
-            <div class="row-main">
-              <span class="row-icon" aria-hidden="true">
-                <Palette :size="20" />
-              </span>
-              <div class="row-copy">
-                <span>Акцент</span>
-                <em>{{ accentLabel }}</em>
-              </div>
-            </div>
+          <AppSettingsRow label="Акцент" layout="stack" :hint="accentLabel">
             <div class="accent-controls">
               <section class="accent-group" aria-label="Системные цвета">
-                <p class="accent-group__label">Системные</p>
-                <AppColorPicker
-                  :model-value="settingsStore.accentColor"
-                  :options="accentOptions"
-                  label="Системные цвета"
-                  @update:model-value="setPresetAccent"
-                />
+                <p>Системные</p>
+                <AppColorPicker :model-value="settingsStore.accentColor" :options="accentOptions"
+                  label="Системные цвета" @update:model-value="setPresetAccent" />
               </section>
               <section class="accent-group" aria-label="Свои цвета">
-                <p class="accent-group__label">Свои</p>
-                <AppCustomColorPicker
-                  inline
-                  :model-value="settingsStore.accentColor"
-                  :active="isCustomAccent"
-                  @update:model-value="setAccentColor"
-                />
+                <p>Свои</p>
+                <AppCustomColorPicker inline :model-value="settingsStore.accentColor" :active="isCustomAccent"
+                  @update:model-value="setAccentColor" />
               </section>
             </div>
-          </div>
+          </AppSettingsRow>
+
+          <AppSettingsRow label="Иконка Тими" layout="responsive">
+            <template #icon><TimiAvatar :size="28" /></template>
+            <AppSegmentedControl :model-value="settingsStore.timiAvatarStyle" :options="timiAvatarOptions"
+              label="Иконка Тими" @update:model-value="settingsStore.setTimiAvatarStyle" />
+          </AppSettingsRow>
         </div>
 
-        <div class="card-foot">
+        <footer class="settings-actions">
           <AppButton type="button" variant="secondary" @click="resetAppearance">
-            <RotateCcw :size="16" />
+            <RotateCcw :size="16" aria-hidden="true" />
             Сбросить оформление
           </AppButton>
-        </div>
+        </footer>
       </article>
 
-      <article id="settings-prefs" class="card card--prefs" style="--enter-i: 2">
-        <header class="card-head">
-          <div class="card-head__title">
-            <span class="card-head__icon" aria-hidden="true"><SlidersHorizontal :size="16" /></span>
-            <h2>Поведение и уведомления</h2>
-          </div>
+      <article id="settings-board" v-show="section === 'board'" class="settings-pane"
+        aria-labelledby="settings-board-title">
+        <h2 id="settings-board-title">Доска</h2>
+        <section aria-labelledby="settings-board-display">
+          <h3 id="settings-board-display">Вид и раскладка</h3>
+          <AppSettingsRow label="Сетка на десктопе">
+            <AppSwitch :model-value="settingsStore.boardShowGrid" aria-label="Сетка на десктопе"
+              @update:model-value="settingsStore.setBoardShowGrid" />
+          </AppSettingsRow>
+          <AppSettingsRow label="Плотность авторасстановки" layout="responsive"
+            hint="Расстояние между карточками после выравнивания">
+            <AppSelect :model-value="settingsStore.boardLayoutDensity" :options="layoutOptions"
+              aria-label="Плотность авторасстановки" @update:model-value="selectBoardDensity" />
+          </AppSettingsRow>
+        </section>
 
-        </header>
+        <section aria-labelledby="settings-board-confirm">
+          <h3 id="settings-board-confirm">Подтверждения на доске</h3>
+          <AppSettingsRow label="Удаление связи">
+            <AppSwitch :model-value="settingsStore.boardConfirmEdgeDelete" aria-label="Подтверждать удаление связи"
+              @update:model-value="settingsStore.setBoardConfirmEdgeDelete" />
+          </AppSettingsRow>
+          <AppSettingsRow label="Удаление ветки">
+            <AppSwitch :model-value="settingsStore.boardConfirmBranchDelete" aria-label="Подтверждать удаление ветки"
+              @update:model-value="settingsStore.setBoardConfirmBranchDelete" />
+          </AppSettingsRow>
+        </section>
+      </article>
 
-        <div class="rows rows--grouped">
-          <section class="group" aria-labelledby="settings-group-feedback">
-            <p id="settings-group-feedback" class="group-label">Отклик</p>
+      <article id="settings-tags" v-show="section === 'tags'" class="settings-pane"
+        aria-labelledby="settings-tags-title">
+        <TagManager>
+          <template #heading>
+            <h2 id="settings-tags-title">Теги</h2>
+            <AppBadge v-if="tagsAsideLabel" size="sm">{{ tagsAsideLabel }}</AppBadge>
+          </template>
+        </TagManager>
+      </article>
 
-            <div class="group-rows">
-              <div class="row">
-                <span class="row-icon" aria-hidden="true">
-                  <Volume2 :size="20" />
-                </span>
-                <div class="row-copy">
-                  <span>Звуки действий</span>
-                  <em>При выполнении задач и предупреждениях</em>
-                </div>
-                <AppSwitch
-                  :model-value="settingsStore.soundEnabled"
-                  aria-label="Звуки действий"
-                  @update:model-value="toggleSounds"
-                />
-              </div>
-
-              <div class="row">
-                <span class="row-icon" aria-hidden="true">
-                  <Vibrate :size="20" />
-                </span>
-                <div class="row-copy">
-                  <span>Вибрация</span>
-                  <em>Если устройство поддерживает вибрацию</em>
-                </div>
-                <AppSwitch
-                  :model-value="settingsStore.hapticsEnabled"
-                  aria-label="Вибрация"
-                  @update:model-value="toggleHaptics"
-                />
-              </div>
-
-
-            </div>
-          </section>
-
-          <section class="group" aria-labelledby="settings-group-ui">
-            <p id="settings-group-ui" class="group-label">Подтверждения</p>
-
-            <div class="group-rows">
-              <div class="row">
-                <span class="row-icon" aria-hidden="true">
-                  <ShieldAlert :size="20" />
-                </span>
-                <div class="row-copy">
-                  <span>Подтверждение сброса</span>
-                  <em>Спрашивать перед сбросом данных</em>
-                </div>
-                <AppSwitch
-                  :model-value="settingsStore.confirmDangerActions"
-                  aria-label="Подтверждать опасные действия"
-                  @update:model-value="toggleDangerConfirm"
-                />
-              </div>
-            </div>
-          </section>
-        </div>
-        <section id="settings-notifications" ref="notificationGroup" class="group notification-group" tabindex="-1" aria-label="Уведомления">
-              <div class="row">
-                <span class="row-icon" aria-hidden="true">
-                  <BellRing :size="20" />
-                </span>
-                <div class="row-copy">
-                  <span>Получать уведомления</span>
-                  <em>{{ notificationStatus }}</em>
-                </div>
-                <AppSwitch
-                  :model-value="notificationsOn"
-                  aria-label="Уведомления"
-                  :disabled="pushBusy"
-                  @update:model-value="toggleNotifications"
-                />
-              </div>
-        <section v-if="cloudMode" class="group" aria-labelledby="timi-schedule">
-          <h3 id="timi-schedule" class="group-label">Напоминания Тими</h3>
+      <article id="settings-notifications" v-show="section === 'notifications'" class="settings-pane"
+        aria-labelledby="settings-notifications-title">
+        <h2 id="settings-notifications-title">Уведомления</h2>
+        <section ref="notificationGroup" class="notification-group" tabindex="-1" aria-label="Настройки уведомлений">
+          <AppSettingsRow label="Получать уведомления" :hint="notificationStatus">
+            <AppSwitch :model-value="notificationsOn" aria-label="Уведомления" :disabled="pushBusy"
+              @update:model-value="toggleNotifications" />
+          </AppSettingsRow>
+          <AppSettingsRow label="Время показа сообщений" layout="responsive">
+            <AppSelect :model-value="String(settingsStore.toastDuration)" :options="toastOptions"
+              aria-label="Время показа сообщений" @update:model-value="settingsStore.setToastDuration(Number($event))" />
+          </AppSettingsRow>
+        </section>
+        <section v-if="cloudMode" aria-labelledby="timi-schedule">
+          <h3 id="timi-schedule">Напоминания Тими</h3>
           <dl class="timi-schedule">
             <div><dt>План на сегодня</dt><dd>09:00</dd></div>
             <div><dt>Привычки</dt><dd>20:00</dd></div>
             <div><dt>Итоги недели</dt><dd>Вс, 18:00</dd></div>
           </dl>
         </section>
+      </article>
+
+      <article id="settings-prefs" v-show="section === 'prefs'" class="settings-pane"
+        aria-labelledby="settings-prefs-title">
+        <h2 id="settings-prefs-title">Поведение</h2>
+        <section aria-labelledby="settings-group-feedback">
+          <h3 id="settings-group-feedback">Интерфейс и отклик</h3>
+          <AppSettingsRow label="Анимации">
+            <AppSwitch :model-value="settingsStore.animationsEnabled" aria-label="Анимации"
+              @update:model-value="settingsStore.setAnimationsEnabled" />
+          </AppSettingsRow>
+          <AppSettingsRow label="Звуки действий" hint="Громкость зависит от системы">
+            <AppSwitch :model-value="settingsStore.soundEnabled" aria-label="Звуки действий"
+              @update:model-value="toggleSounds" />
+          </AppSettingsRow>
+          <AppSettingsRow label="Вибрация">
+            <AppSwitch :model-value="settingsStore.hapticsEnabled" aria-label="Вибрация"
+              @update:model-value="toggleHaptics" />
+          </AppSettingsRow>
+        </section>
+
+        <section aria-labelledby="settings-group-ui">
+          <h3 id="settings-group-ui">Подтверждения</h3>
+          <AppSettingsRow label="Сброс данных" hint="Спрашивать перед сбросом">
+            <AppSwitch :model-value="settingsStore.confirmDangerActions" aria-label="Подтверждать опасные действия"
+              @update:model-value="toggleDangerConfirm" />
+          </AppSettingsRow>
         </section>
       </article>
 
-      <article id="settings-tags" class="card card--tags" style="--enter-i: 3">
-        <header class="card-head">
-          <div class="card-head__title">
-            <span class="card-head__icon" aria-hidden="true"><Tags :size="16" /></span>
-            <h2>Теги</h2>
-          </div>
-          <span class="card-head__aside">{{ tagsAsideLabel }}</span>
-        </header>
-        <p class="card-lead">Теги доступны во всех задачах и привычках.</p>
-
-
-
-        <div class="card-body">
-          <TagManager />
-        </div>
-
-
-      </article>
-
-      <article id="settings-data" class="card card--data" style="--enter-i: 4">
-        <header class="card-head">
-          <div class="card-head__title">
-            <span class="card-head__icon" aria-hidden="true"><HardDrive :size="16" /></span>
-            <h2>Данные</h2>
-          </div>
-          <span class="card-head__aside">
-            {{ settingsStore.autoBackup ? 'копия при выходе' : 'копии нет' }}
-          </span>
-        </header>
-
-        <ul class="card-stats" aria-label="Сводка по данным">
-          <li>
-            <strong>{{ workspaceStats.tasks }}</strong>
-            <span>задач</span>
-          </li>
-          <li>
-            <strong>{{ workspaceStats.habits }}</strong>
-            <span>привычек</span>
-          </li>
-          <li>
-            <strong>{{ workspaceStats.boards }}</strong>
-            <span>досок</span>
-          </li>
-          <li>
-            <strong>{{ workspaceStats.deleted }}</strong>
-            <span>в корзине</span>
-          </li>
+      <article id="settings-data" v-show="section === 'data'" class="settings-pane"
+        aria-labelledby="settings-data-title">
+        <h2 id="settings-data-title">Данные</h2>
+        <ul class="settings-stats" aria-label="Сводка по данным">
+          <li><strong>{{ workspaceStats.tasks }}</strong> задач</li>
+          <li><strong>{{ workspaceStats.habits }}</strong> привычек</li>
+          <li><strong>{{ workspaceStats.boards }}</strong> досок</li>
+          <li><strong>{{ workspaceStats.deleted }}</strong> в корзине</li>
         </ul>
-
-        <div class="rows">
-          <div class="row">
-            <span class="row-icon" aria-hidden="true">
-              <HardDrive :size="18" />
-            </span>
-            <div class="row-copy">
-              <span>Резервная копия при выходе</span>
-              <em>Сохранять задачи, доски и прогресс на сервере</em>
-            </div>
-            <AppSwitch
-              :model-value="settingsStore.autoBackup"
-              aria-label="Резервная копия при выходе"
-              @update:model-value="toggleAutoBackup"
-            />
-          </div>
-
-          <div class="row">
-            <span class="row-icon" aria-hidden="true">
-              <Clock :size="18" />
-            </span>
-            <div class="row-copy">
-              <span>Последняя резервная копия</span>
-              <em>
-                {{
-                  settingsStore.lastBackupDate
-                    ? lastBackupText
-                    : 'Резервная копия ещё не создавалась'
-                }}
-              </em>
-            </div>
-          </div>
+        <div>
+          <AppSettingsRow label="Резервная копия при выходе" hint="Сохранять задачи, доски и прогресс на сервере">
+            <AppSwitch :model-value="settingsStore.autoBackup" aria-label="Резервная копия при выходе"
+              @update:model-value="toggleAutoBackup" />
+          </AppSettingsRow>
+          <AppSettingsRow label="Последняя резервная копия" layout="responsive"
+            :hint="settingsStore.lastBackupDate ? lastBackupText : 'Резервная копия ещё не создавалась'">
+            <AppButton type="button" variant="secondary" :disabled="accessStore.isDemo || backupBusy"
+              :loading="busyAction === 'restore'" @click="restoreAutoBackup">
+              <RotateCcw :size="16" aria-hidden="true" />
+              Восстановить из копии
+            </AppButton>
+          </AppSettingsRow>
         </div>
-
-        <div class="action-grid">
-          <AppButton
-            type="button"
-            variant="secondary"
-            :disabled="accessStore.isDemo || backupBusy"
-            @click="exportData"
-          >
-            <FileJson :size="16" />
+        <div class="settings-files">
+          <AppButton type="button" variant="secondary" :disabled="accessStore.isDemo || backupBusy" @click="exportData">
+            <FileJson :size="16" aria-hidden="true" />
             Экспорт в JSON
           </AppButton>
-          <AppButton
-            type="button"
-            variant="secondary"
-            :disabled="accessStore.isDemo || backupBusy"
-            :loading="busyAction === 'import'"
-            @click="importData"
-          >
-            <Upload :size="16" />
+          <AppButton type="button" variant="secondary" :disabled="accessStore.isDemo || backupBusy"
+            :loading="busyAction === 'import'" @click="importData">
+            <Upload :size="16" aria-hidden="true" />
             Импорт из JSON
-          </AppButton>
-          <AppButton
-            type="button"
-            variant="secondary"
-            :disabled="accessStore.isDemo || backupBusy"
-            :loading="busyAction === 'restore'"
-            @click="restoreAutoBackup"
-          >
-            <RotateCcw :size="16" />
-            Восстановить из копии
           </AppButton>
         </div>
 
-        <div class="danger-row">
-          <div class="danger-main">
-            <span class="row-icon row-icon--danger" aria-hidden="true">
-              <Trash2 :size="18" />
-            </span>
-            <div class="row-copy">
-              <span>Сброс данных</span>
-              <em>Удалит задачи, доски, теги и прогресс. Профиль сохранится.</em>
-            </div>
-          </div>
-          <AppButton type="button" variant="danger" @click="resetAllData">
-            <Trash2 :size="16" />
-            Сбросить данные
-          </AppButton>
-        </div>
+        <AppSettingsRow label="Доступ" :hint="accessExpiry">
+          <AppBadge>{{ accessMode }}</AppBadge>
+        </AppSettingsRow>
+        <footer class="settings-reset">
+          <AppSettingsRow label="Сброс данных" layout="responsive"
+            hint="Удалит задачи, доски, теги и прогресс. Профиль сохранится.">
+            <AppButton type="button" variant="danger" @click="resetAllData">
+              <Trash2 :size="16" aria-hidden="true" />
+              Сбросить данные
+            </AppButton>
+          </AppSettingsRow>
+          <AppSettingsRow :label="profileActionLabel" layout="responsive">
+            <AppButton type="button" variant="danger" :loading="profileActionBusy" @click="removeAccountProfile">
+              <Trash2 :size="16" aria-hidden="true" />
+              {{ profileActionLabel }}
+            </AppButton>
+          </AppSettingsRow>
+        </footer>
       </article>
-    </div>
+    </GlassCard>
   </section>
 </template>
 
 <script setup lang="ts">
 import BellRing from 'lucide-vue-next/dist/esm/icons/bell-ring.js'
-import Clock from 'lucide-vue-next/dist/esm/icons/clock.js'
 import FileJson from 'lucide-vue-next/dist/esm/icons/file-braces.js'
 import HardDrive from 'lucide-vue-next/dist/esm/icons/hard-drive.js'
-import Monitor from 'lucide-vue-next/dist/esm/icons/monitor.js'
-import Moon from 'lucide-vue-next/dist/esm/icons/moon.js'
+import LayoutGrid from 'lucide-vue-next/dist/esm/icons/layout-grid.js'
 import Palette from 'lucide-vue-next/dist/esm/icons/palette.js'
 import RotateCcw from 'lucide-vue-next/dist/esm/icons/rotate-ccw.js'
-import ShieldAlert from 'lucide-vue-next/dist/esm/icons/shield-alert.js'
 import SlidersHorizontal from 'lucide-vue-next/dist/esm/icons/sliders-horizontal.js'
-import Sun from 'lucide-vue-next/dist/esm/icons/sun.js'
 import Tags from 'lucide-vue-next/dist/esm/icons/tags.js'
 import Trash2 from 'lucide-vue-next/dist/esm/icons/trash-2.js'
 import Upload from 'lucide-vue-next/dist/esm/icons/upload.js'
-import Vibrate from 'lucide-vue-next/dist/esm/icons/vibrate.js'
-import Volume2 from 'lucide-vue-next/dist/esm/icons/volume-2.js'
 import { markDemoWorkspaceCleared } from '~/utils/accessStorage'
 import { persistWorkspaceStores } from '~/utils/emptyWorkspace'
 import { ACCENT_COLORS } from '~/utils/accentColors'
+import { DEFAULT_TIMI_AVATAR, TIMI_AVATAR_OPTIONS } from '~/utils/timiAvatar'
 import {
   buildBackupPayload,
   hydrateStoresFromWorkspace,
@@ -367,23 +264,70 @@ type PushChannel = {
   disable: () => Promise<PushChannelResult>
 }
 
+const timiAvatarOptions = [...TIMI_AVATAR_OPTIONS]
 const settingsStore = useSettingsStore()
 const accessStore = useAccessStore()
 const authStore = useAuthStore()
+const userStore = useUserStore()
 const tagsStore = useTagsStore()
 const tasksStore = useTasksStore()
 const branchesStore = useBranchesStore()
 const { confirm } = useConfirm()
 const { success, warning, error: notifyError, seedReminderRules, muteReminderRules } = useNotification()
-const section = useState('settings-section', () => 'appearance')
-const notificationGroup = ref<HTMLElement | null>(null)
-function revealNotificationSettings() {
-  if (section.value !== 'notifications' || !notificationGroup.value) return
-  notificationGroup.value.scrollIntoView({ block: 'center' })
-  notificationGroup.value.focus({ preventScroll: true })
-  section.value = 'appearance'
+const settingsGroups = [
+  { id: 'workspace', items: [
+    { id: 'appearance', label: 'Оформление', icon: Palette },
+    { id: 'board', label: 'Доска', icon: LayoutGrid },
+    { id: 'tags', label: 'Теги', icon: Tags },
+  ] },
+  { id: 'application', items: [
+    { id: 'notifications', label: 'Уведомления', icon: BellRing },
+    { id: 'prefs', label: 'Поведение', icon: SlidersHorizontal },
+  ] },
+  { id: 'storage', items: [
+    { id: 'data', label: 'Данные', icon: HardDrive },
+  ] },
+] as const
+const sectionOptions = settingsGroups.flatMap(group => group.items.map(item => ({ value: item.id, label: item.label })))
+const section = useState<(typeof sectionOptions)[number]['value']>('settings-section', () => 'appearance')
+const mobileNav = ref<HTMLElement | null>(null)
+function selectSection(value: string, mobile = false) {
+  const match = sectionOptions.find(option => option.value === value)
+  if (!match) return
+  const reselected = section.value === match.value
+  section.value = match.value
+  if (match.value === 'notifications') {
+    if (reselected) void revealNotificationSettings()
+  } else if (mobile) {
+    void nextTick(() => mobileNav.value?.querySelector('button')?.focus({ preventScroll: true }))
+  }
 }
-watch(section, revealNotificationSettings, { flush: 'post' })
+const layoutOptions = [
+  { value: 'compact', label: 'Компактно' },
+  { value: 'normal', label: 'Обычно' },
+  { value: 'wide', label: 'Просторно' },
+]
+const toastOptions = Array.from({ length: 7 }, (_, i) => ({ value: String(i + 2), label: `${i + 2} сек.` }))
+function selectBoardDensity(value: string) {
+  if (value === 'compact' || value === 'normal' || value === 'wide') settingsStore.setBoardLayoutDensity(value)
+}
+const themeOptions = [
+  { value: 'system', label: 'Системная' },
+  { value: 'light', label: 'Светлая' },
+  { value: 'dark', label: 'Тёмная' },
+]
+function themePreviews(value: string) {
+  return value === 'system' ? ['dark', 'light'] : [value]
+}
+const notificationGroup = ref<HTMLElement | null>(null)
+async function revealNotificationSettings() {
+  await nextTick()
+  const group = notificationGroup.value
+  if (section.value !== 'notifications' || !group) return
+  group.focus({ preventScroll: true })
+  group.scrollIntoView({ block: 'nearest' })
+}
+watch(section, revealNotificationSettings)
 const notificationStatus = computed(() => {
   if (pushBusy.value) return 'Обновляем настройки…'
   if (!cloudMode.value || !pushChannel?.supported) return 'Только в приложении'
@@ -392,7 +336,6 @@ const notificationStatus = computed(() => {
   }
   return notificationsOn.value ? 'В приложении и на этом устройстве' : 'На этом устройстве выключены'
 })
-const entered = ref(false)
 const busyAction = ref<'import' | 'restore' | null>(null)
 const backupBusy = computed(() => busyAction.value !== null)
 
@@ -437,10 +380,7 @@ const backendFetch = $fetch as unknown as <T = unknown>(
 ) => Promise<T>
 
 onMounted(() => {
-  requestAnimationFrame(() => {
-    entered.value = true
-    revealNotificationSettings()
-  })
+  requestAnimationFrame(revealNotificationSettings)
   void detectPushState()
 })
 
@@ -504,6 +444,50 @@ async function toggleNotifications(checked: boolean) {
   }
 }
 
+const accessMode = computed(() => {
+  if (accessStore.isDemo) return 'Демо'
+  return accessStore.hasSubscription || authStore.subscription.active ? 'Подписка' : 'Гость'
+})
+const accessExpiry = computed(() => {
+  const value = authStore.subscription.expiresAt || accessStore.expiresAt
+  if (!value) return undefined
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return undefined
+  return 'До ' + date.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })
+})
+
+const profileActionLabel = computed(() =>
+  authStore.isAuthenticated ? 'Удалить аккаунт' : 'Очистить профиль',
+)
+const profileActionBusy = ref(false)
+
+async function removeAccountProfile() {
+  if (profileActionBusy.value) return
+  profileActionBusy.value = true
+  try {
+    if (!authStore.isAuthenticated) {
+      const ok = await confirm('Очистить локальный профиль?', { confirmLabel: 'Очистить' })
+      if (!ok) return
+      userStore.resetProfile()
+      success('Локальный профиль очищен')
+      return
+    }
+
+    const ok = await confirm('Удалить аккаунт безвозвратно?')
+    if (!ok) return
+    const result = await authStore.deleteAccount()
+    if (!result.success) {
+      notifyError(result.error || 'Не удалось удалить аккаунт')
+      return
+    }
+
+    success('Аккаунт удалён')
+    await navigateTo('/auth')
+  } finally {
+    profileActionBusy.value = false
+  }
+}
+
 async function exitDemoToRegister() {
   const ok = await confirm(
     'Завершить демо-режим и перейти к регистрации? Локальные демо-данные будут сброшены.'
@@ -530,10 +514,6 @@ const adaptiveAccentColor = computed(() =>
   settingsStore.theme === 'dark' ? '#ffffff' : '#2b2b2b'
 )
 
-const themeLabel = computed(() =>
-  settingsStore.theme === 'dark' ? 'Сейчас тёмная тема' : 'Сейчас светлая тема'
-)
-
 const accentLabel = computed(() => {
   const found = ACCENT_COLORS.find((color) => color.value === settingsStore.accentColor)
   if (found === ACCENT_COLORS[0]) return adaptiveAccentName.value
@@ -549,20 +529,8 @@ const lastBackupText = computed(() => {
   return new Date(settingsStore.lastBackupDate).toLocaleString('ru-RU')
 })
 
-function setTheme(theme: 'dark' | 'light') {
-  settingsStore.setTheme(theme)
-}
-
-function toggleTheme(checked: boolean) {
-  setTheme(checked ? 'light' : 'dark')
-}
-
-function toggleSystemTheme(checked: boolean) {
-  if (checked) {
-    settingsStore.setThemeMode('system')
-    return
-  }
-  settingsStore.setTheme(settingsStore.theme)
+function selectTheme(mode: string) {
+  if (mode === 'system' || mode === 'light' || mode === 'dark') settingsStore.setThemeMode(mode)
 }
 
 function setAccentColor(color: string) {
@@ -592,6 +560,7 @@ function toggleAutoBackup(checked: boolean) {
 function resetAppearance() {
   settingsStore.setTheme('dark')
   settingsStore.setAccentColor(ACCENT_COLORS[0].value)
+  settingsStore.setTimiAvatarStyle(DEFAULT_TIMI_AVATAR)
   settingsStore.setUiDensity('comfortable')
   settingsStore.setAppBackgroundMode('default')
   settingsStore.setCustomBackgroundImage('')
@@ -766,14 +735,13 @@ async function resetAllData() {
 
 <style scoped lang="scss">
 .settings {
-  --enter-shift: var(--space-2);
+  container: settings / inline-size;
   display: flex;
   flex-direction: column;
   gap: var(--panel-gap);
-  width: 100%;
-  max-width: 100%;
-  min-width: 0;
-  overflow: visible;
+  inline-size: min(100%, 66rem);
+  margin-inline: auto;
+  min-inline-size: 0;
 }
 
 .demo-note {
@@ -785,9 +753,7 @@ async function resetAllData() {
   min-width: 0;
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-lg);
-  background: var(--color-surface-1);
-  opacity: 0;
-  transform: translateY(var(--enter-shift));
+  @include ui-matte-surface;
 
   &__copy {
     display: flex;
@@ -813,343 +779,279 @@ async function resetAllData() {
   }
 }
 
-.settings-layout {
+.settings-shell {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--panel-gap);
+  grid-template-columns: 13rem minmax(0, 1fr);
+  align-items: start;
+  min-inline-size: 0;
+}
+
+.settings-sidebar {
+  align-self: stretch;
+  min-inline-size: 0;
+  padding: var(--space-6) var(--space-3);
+  border-inline-end: var(--ui-border);
+}
+
+.settings-nav,
+.settings-nav__group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-1);
+}
+
+.settings-nav__group + .settings-nav__group {
+  margin-block-start: var(--space-2);
+  padding-block-start: var(--space-3);
+  border-block-start: var(--ui-border);
+}
+
+.settings-nav .settings-nav__item {
+  justify-content: flex-start;
+  gap: var(--space-3);
+  padding-inline: var(--space-3);
+  color: var(--color-text-secondary);
+  font-size: var(--text-md);
+  font-weight: var(--weight-medium);
+  text-align: start;
+
+  &[aria-current] {
+    color: var(--color-text-primary);
+    background-color: color-mix(in srgb, var(--color-text-primary) 10%, transparent);
+  }
+}
+
+.settings-mobile-nav { display: none; }
+
+.settings-pane {
+  container: settings-pane / inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  min-inline-size: 0;
+  padding: var(--space-6);
+
+  > :not(h2) + * { margin-block-start: var(--space-3); }
+
+  h2 {
+    @include heading-2;
+    display: flex;
+    align-items: center;
+    min-block-size: var(--control-height);
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+
+  h3 {
+    margin: 0 0 var(--space-1);
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+    line-height: var(--leading-normal);
+    font-weight: var(--weight-semibold);
+  }
 }
 
 .notification-group {
-  border-block-start: var(--ui-border);
-  padding-block-start: var(--space-4);
-  gap: var(--space-4);
   scroll-margin-block: var(--overlay-offset-block);
-
-  &:focus-visible {
-    outline: var(--focus-ring-width) solid var(--focus-ring-color);
-    outline-offset: var(--space-1);
-  }
+  &:focus-visible { @include focus-ring; }
 }
 
 .timi-schedule {
   margin: 0;
+  font-size: var(--text-md);
+
   div {
-    display: flex;
-    justify-content: space-between;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-3);
     padding-block: var(--space-3);
-    border-block-start: var(--ui-border);
-    font-size: var(--text-sm);
   }
+
+  div + div { border-block-start: var(--ui-border); }
+
   dd {
     margin: 0;
     font-variant-numeric: tabular-nums;
+    color: var(--color-text-secondary);
   }
 }
 
-.card {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-  box-sizing: border-box;
-  min-width: 0;
-  height: auto;
-  min-height: 0;
-  flex-shrink: 0;
-  padding: var(--form-padding);
+.theme-preview {
+  position: relative;
+  inline-size: 100%;
+  aspect-ratio: 2.2;
+  min-block-size: var(--space-12);
+  max-block-size: calc(2 * var(--space-12));
   overflow: hidden;
-  background: var(--color-surface-1);
-  border: var(--ui-border);
-  border-radius: var(--radius-lg);
-  opacity: 0;
-  transform: translateY(var(--enter-shift));
 }
 
-.settings.is-entered .demo-note,
-.settings.is-entered .card {
-  animation: settings-panel-in 380ms ease-out both;
-  animation-delay: calc(var(--enter-i, 0) * 50ms);
+.theme-preview__layer {
+  position: absolute;
+  inset: 0;
+  padding: var(--space-2) var(--space-2) 0;
+  background: color-mix(in srgb, CanvasText 9%, Canvas);
+
+  &--dark { color-scheme: dark; }
+  &--light { color-scheme: light; }
 }
 
-@keyframes settings-panel-in {
-  from {
-    opacity: 0;
-    transform: translateY(var(--enter-shift));
-  }
+.theme-preview--system .theme-preview__layer--light { clip-path: inset(0 0 0 50%); }
 
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .demo-note,
-  .card {
-    opacity: 1;
-    transform: none;
-  }
-
-  .settings.is-entered .demo-note,
-  .settings.is-entered .card {
-    animation: none;
-  }
-}
-
-
-
-.card-head {
-  @include card-head;
-  h2 { font-size: var(--text-lg); }
-}
-
-.card-head__title {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  min-width: 0;
-}
-
-.card-head__icon {
-  @include card-head-icon;
-}
-
-.card-head__aside {
-  @include meta-text;
-  font-weight: var(--weight-medium);
-}
-
-.card-lead {
-  @include meta-text;
-}
-
-.card-stats {
+.theme-preview__window {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 6rem), 1fr));
-  gap: var(--space-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  grid-template-columns: 28% minmax(0, 1fr);
+  grid-template-rows: var(--space-3) 1fr;
+  block-size: 100%;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, CanvasText 20%, Canvas);
+  border-radius: var(--radius-xs) var(--radius-xs) 0 0;
+  background: Canvas;
+}
 
-  li {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-1);
-    min-width: 0;
-    padding-block: var(--space-1);
-  }
+.theme-preview__top,
+.theme-preview__rail,
+.theme-preview__board {
+  display: flex;
+  gap: var(--space-1);
+  padding: var(--space-1);
 
-  strong {
-    overflow: hidden;
-    color: var(--color-text-primary);
-    font-size: var(--text-lg);
-    font-weight: var(--weight-semibold);
-    line-height: var(--leading-tight);
-    font-variant-numeric: tabular-nums;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  span {
-    @include meta-text;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  i {
+    display: block;
+    background: color-mix(in srgb, CanvasText 24%, Canvas);
   }
 }
 
-.card-body {
-  display: flex;
-  flex-direction: column;
-  flex: 1 1 auto;
-  min-height: 0;
-  min-width: 0;
-}
-
-.card-note {
-  @include meta-text;
-  margin: 0;
-  margin-block-start: auto;
-  padding-block-start: var(--form-field-gap);
-  border-top: var(--ui-border);
-}
-
-.card-foot {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--form-field-gap);
-  flex: 0 0 auto;
-  margin-block-start: auto;
-  padding-block-start: var(--form-field-gap);
-  border-top: var(--ui-border);
-
-  :deep(.app-button) {
-    min-height: var(--control-height-md);
-  }
-}
-
-.group {
-  display: flex;
-  flex-direction: column;
-  gap: var(--form-label-gap);
-  min-width: 0;
-}
-
-.group-rows {
-  display: flex;
-  flex-direction: column;
-  gap: var(--form-field-gap);
-  min-width: 0;
-}
-
-.group-label {
-  margin: 0;
-  color: var(--color-text-muted);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
-}
-
-.rows {
-  display: flex;
-  flex-direction: column;
-  gap: var(--form-field-gap);
-  flex: 0 1 auto;
-  min-width: 0;
-  margin: 0;
-}
-
-.rows--grouped {
-  gap: var(--space-4);
-}
-
-.row {
-  display: flex;
+.theme-preview__top {
+  grid-column: 1 / -1;
   align-items: center;
-  gap: var(--space-4);
-  min-width: 0;
-  min-height: var(--control-height-md);
+  border-block-end: 1px solid color-mix(in srgb, CanvasText 14%, Canvas);
 
-  &--stack {
-    flex-direction: column;
-    align-items: stretch;
-    gap: var(--form-label-gap);
+  i {
+    inline-size: var(--space-1);
+    block-size: var(--space-1);
+    border-radius: var(--radius-full);
   }
 }
 
-.row-main,
-.danger-main {
-  display: flex;
+.theme-preview__rail {
+  flex-direction: column;
+  border-inline-end: 1px solid color-mix(in srgb, CanvasText 14%, Canvas);
+
+  i {
+    inline-size: 100%;
+    block-size: var(--space-1);
+    border-radius: var(--radius-full);
+  }
+}
+
+.theme-preview__board {
   align-items: center;
-  gap: var(--space-4);
-  min-width: 0;
-  flex: 1;
-}
 
-.row-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
-  width: var(--space-10);
-  height: var(--space-10);
-  color: var(--color-text-secondary);
-  background: var(--color-surface-2);
-  border-radius: var(--radius-md);
-
-  &--danger {
-    color: var(--color-error);
+  i {
+    flex: 1;
+    block-size: 38%;
+    border-radius: var(--radius-xs);
   }
-}
-
-.row-copy {
-  display: grid;
-  gap: var(--form-hint-gap);
-  min-width: 0;
-  flex: 1 1 auto;
-
-  span {
-    overflow: hidden;
-    color: var(--color-text-primary);
-    font-size: var(--text-md);
-    font-weight: var(--weight-semibold);
-    line-height: var(--leading-tight);
-    text-overflow: ellipsis;
-    white-space: normal;
-  }
-
-  em {
-    @include meta-text;
-    font-size: var(--text-sm);
-    font-style: normal;
-  }
+  i:nth-child(2) { transform: translateY(-20%); }
 }
 
 .accent-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: start;
-  width: fit-content;
-  max-width: 100%;
-  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
 }
 
 .accent-group {
   display: grid;
-  gap: var(--form-label-gap);
-  min-width: 0;
+  align-content: start;
+  gap: var(--space-2);
+  min-inline-size: 0;
 
-  & + & {
-    margin-inline-start: var(--space-4);
-    padding-inline-start: var(--space-4);
+  p {
+    margin: 0;
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+  }
+}
+
+@container settings-pane (min-width: 32rem) {
+  .accent-controls {
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: var(--space-6);
+  }
+
+  .accent-group + .accent-group {
+    padding-inline-start: var(--space-6);
     border-inline-start: var(--ui-border);
   }
 }
 
-.accent-group__label {
-  margin: 0;
-  color: var(--color-text-muted);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-semibold);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.action-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
-  gap: var(--form-field-gap);
-
-  :deep(.app-button) {
-    width: 100%;
-    min-height: var(--control-height-md);
-  }
-}
-
-.danger-row {
+.settings-actions {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4);
-  margin: 0;
-  padding-block-start: var(--form-field-gap);
-  border-top: var(--ui-border);
+  justify-content: flex-end;
+}
 
-  :deep(.app-button) {
-    flex-shrink: 0;
-    min-height: var(--control-height-md);
+.settings-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-3);
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+
+  strong {
+    @include heading-2;
+    display: block;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+    color: var(--color-text-primary);
   }
 }
 
-@media (max-width: 1100px) {
-  .settings {
-    overflow: visible;
+.settings-files {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.settings-reset {
+  border-block-start: var(--ui-border);
+  padding-block-start: var(--space-3);
+}
+
+@container settings-pane (max-width: 26rem) {
+  .settings-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .settings-files { grid-template-columns: minmax(0, 1fr); }
+  .settings-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container settings (max-width: 43rem) {
+  .settings-shell { grid-template-columns: minmax(0, 1fr); }
+  .settings-sidebar { display: none; }
+
+  .settings-mobile-nav {
+    display: block;
+    padding: var(--space-3);
+    border-block-end: var(--ui-border);
   }
 
-  .settings-layout { grid-template-columns: minmax(0, 1fr); }
+  .settings-pane { padding: var(--space-3); }
 
-
-  .card {
-    height: auto;
-    min-height: 0;
+  .settings-pane h2 {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    min-block-size: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }
 
@@ -1158,69 +1060,12 @@ async function resetAllData() {
     flex-wrap: wrap;
     align-items: stretch;
 
-    &__copy {
-      flex: 1 1 100%;
-    }
+    &__copy { flex-basis: 100%; }
 
     :deep(.app-button) {
       width: 100%;
       min-height: var(--touch-target);
     }
-  }
-
-  .card {
-    gap: var(--space-4);
-    padding: var(--space-4);
-  }
-
-  .row {
-    min-height: var(--touch-target);
-    gap: var(--space-3);
-  }
-
-  .row-icon {
-    width: var(--space-9);
-    height: var(--space-9);
-  }
-
-  .row-copy span { white-space: normal; }
-
-  .action-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .accent-controls {
-    flex-direction: column;
-    width: 100%;
-  }
-
-  .accent-group {
-    width: 100%;
-  }
-
-  .accent-group + .accent-group {
-    margin-inline-start: 0;
-    padding-inline-start: 0;
-    border-inline-start: 0;
-    margin-block-start: var(--form-field-gap);
-    padding-block-start: var(--form-field-gap);
-    border-block-start: var(--ui-border);
-  }
-
-  .accent-group :deep(.color-picker) {
-    width: 100%;
-  }
-
-  .danger-row {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .danger-row :deep(.app-button),
-  .card-foot :deep(.app-button),
-  .action-grid :deep(.app-button) {
-    width: 100%;
-    min-height: var(--touch-target);
   }
 }
 </style>

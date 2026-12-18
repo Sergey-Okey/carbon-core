@@ -31,7 +31,7 @@
 
       <div v-else-if="!docked || pendingCard" key="top" class="timi-panel__top">
         <button
-          v-if="!docked"
+          v-if="isMobile && !docked"
           ref="newChatEl"
           type="button"
           class="timi-panel__round"
@@ -49,7 +49,7 @@
           aria-live="polite"
         >
           <span
-            v-if="!hasTopic && !pendingCard"
+            v-if="!topic && !pendingCard"
             class="timi-panel__trail"
             :class="{ 'is-typing': status === 'typing' }"
             aria-hidden="true"
@@ -131,39 +131,51 @@
 
     <!-- eslint-disable-next-line vuejs-accessibility/click-events-have-key-events, vuejs-accessibility/no-static-element-interactions -->
     <div class="timi-panel__body" @click="focusField" v-if="panelMode === 'ask'">
-      <span v-if="docked" class="dock-action"><TimiAvatar :size="28" /></span>
-      <textarea
-        ref="fieldEl"
-        v-model="draft"
-        class="timi-panel__input"
-        rows="1"
-        placeholder="Спросите Тими…"
-        aria-label="Тими"
-        @input="onInput"
-        @focus="onFieldFocus"
-        @blur="onFieldBlur"
-        @keydown.enter.exact.prevent="submit"
-      />
-      <button
+      <AppButton v-if="docked" variant="ghost" icon-only class="dock-action" type="button"
+        aria-label="Свернуть Тими" title="Свернуть Тими" @click.stop="emit('closeDock')">
+        <TimiAvatar ref="composerOrb" :size="30" spin burst-on-mount :thinking="status === 'typing'" />
+      </AppButton>
+      <div class="timi-panel__composer-field">
+        <textarea
+          ref="fieldEl"
+          v-model="draft"
+          class="timi-panel__input"
+          :class="{ 'has-inline-notice': showDockNotice }"
+          rows="1"
+          :placeholder="showDockNotice ? '' : 'Спросите Тими…'"
+          aria-label="Тими"
+          @input="onInput"
+          @focus="onFieldFocus"
+          @blur="onFieldBlur"
+          @keydown.enter.exact.prevent="submit"
+        />
+        <span v-if="docked" class="timi-panel__inline-notice" :class="{ 'is-error': status === 'error' }"
+          :role="showDockNotice ? 'status' : undefined" aria-live="polite">
+          {{ showDockNotice ? dockNotice : '' }}
+        </span>
+      </div>
+      <AppButton
         v-if="status === 'typing'"
-        type="button"
+        type="button" variant="ghost" icon-only
         class="timi-panel__send timi-panel__send--cancel"
         aria-label="Отменить ответ"
         @click.stop="cancel"
       >
-        <Square :size="16" class="timi-panel__send-icon" aria-hidden="true" />
-      </button>
-      <button
+        <svg class="timi-panel__send-icon" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+          <rect x="2" y="3" width="12" height="10" rx="2" fill="currentColor" />
+        </svg>
+      </AppButton>
+      <AppButton
         v-else
-        type="button"
+        type="button" variant="primary" icon-only
         class="timi-panel__send"
         aria-label="Отправить"
         :disabled="isSendDisabled"
         :aria-disabled="isSendDisabled"
         @click.stop="submit"
       >
-        <ArrowUp :size="20" class="timi-panel__send-icon" aria-hidden="true" />
-      </button>
+        <ArrowUp :size="16" class="timi-panel__send-icon" aria-hidden="true" />
+      </AppButton>
     </div>
 
     <TimiReport
@@ -185,7 +197,6 @@ import Eraser from 'lucide-vue-next/dist/esm/icons/eraser.js'
 import MoreHorizontal from 'lucide-vue-next/dist/esm/icons/ellipsis.js'
 import Pencil from 'lucide-vue-next/dist/esm/icons/pencil.js'
 import Plus from 'lucide-vue-next/dist/esm/icons/plus.js'
-import Square from 'lucide-vue-next/dist/esm/icons/square.js'
 import Trash2 from 'lucide-vue-next/dist/esm/icons/trash-2.js'
 import Undo2 from 'lucide-vue-next/dist/esm/icons/undo-2.js'
 import X from 'lucide-vue-next/dist/esm/icons/x.js'
@@ -203,8 +214,8 @@ const TIMI_ACTION_ICONS: Record<TimiActionReport['kind'], typeof Plus> = {
   warn: AlertCircle,
 }
 
-defineProps<{ docked?: boolean }>()
-const emit = defineEmits<{ inset: [height: number] }>()
+const props = defineProps<{ docked?: boolean; dockNotice?: string }>()
+const emit = defineEmits<{ inset: [height: number]; closeDock: [] }>()
 const panelRoot = ref<HTMLElement | null>(null)
 let panelObserver: ResizeObserver | undefined
 function measurePanel() {
@@ -435,6 +446,8 @@ const isCompact = computed(() => narrowed.value || messages.value.length > 0)
 const isRestartDisabled = computed(() => messages.value.length === 0 && draft.value === '')
 const isClearDisabled = computed(() => messages.value.length === 0)
 const isSendDisabled = computed(() => !draft.value.trim())
+const composerOrb = ref<{ playBurst: () => void } | null>(null)
+const showDockNotice = computed(() => !!props.docked && !!props.dockNotice && !draft.value)
 
 function focusField() {
   if (swipeMoved) {
@@ -467,12 +480,10 @@ function onInput() {
 const firstUserMessage = computed(() =>
   messages.value.find((message) => message.role === 'user'),
 )
-const hasTopic = computed(() => Boolean(firstUserMessage.value))
-
 const topic = computed(() => {
   if (status.value === 'error') return TIMI_ERROR_TOPIC
   if (buildingPlan.value) return 'Строю план…'
-  return firstUserMessage.value?.text ?? ''
+  return isMobile.value ? firstUserMessage.value?.text ?? '' : ''
 })
 
 function submit(event?: Event) {
@@ -486,6 +497,7 @@ function submit(event?: Event) {
   } else {
     send(text)
   }
+  composerOrb.value?.playBurst()
   draft.value = ''
   nextTick(resizeField)
 }
@@ -500,6 +512,7 @@ function handleClear() {
 }
 
 function handleRestart() {
+  if (!isMobile.value) return
   draft.value = ''
   narrowed.value = false
   newChat()
@@ -542,9 +555,7 @@ watch(activeChatId, detachCard)
   user-select: none;
   touch-action: manipulation;
   overflow: hidden;
-  background-color: var(--glass-surface);
-  -webkit-backdrop-filter: var(--glass-filter);
-  backdrop-filter: var(--glass-filter);
+  @include ui-matte-surface;
   transition: inset-block-end var(--duration-normal) var(--ease-emphasized), block-size var(--duration-normal) var(--ease-emphasized);
   animation: timi-panel-in var(--duration-slow) var(--ease-emphasized);
 
@@ -999,6 +1010,32 @@ watch(activeChatId, detachCard)
   margin-block-start: auto;
 }
 
+.timi-panel__composer-field { display: contents; }
+
+.timi-panel.is-docked .timi-panel__composer-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  flex: 1;
+  min-inline-size: 0;
+  align-items: center;
+
+  > * { grid-area: 1 / 1; }
+  > textarea { inline-size: 100%; }
+}
+
+.timi-panel__inline-notice {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+  color: var(--color-text-secondary);
+  font-size: var(--text-md);
+  line-height: var(--leading-normal);
+
+  &.is-error { color: var(--color-error); }
+}
+
 .timi-panel__input {
   box-sizing: border-box;
   flex: 1;
@@ -1018,6 +1055,8 @@ watch(activeChatId, detachCard)
   overflow-wrap: break-word;
   touch-action: manipulation;
 
+  &.has-inline-notice { caret-color: transparent; }
+
   &::placeholder {
     color: color-mix(in srgb, var(--input-text-ink) 55%, transparent);
     font-size: var(--text-md);
@@ -1029,50 +1068,33 @@ watch(activeChatId, detachCard)
 }
 
 .timi-panel__send {
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: center;
-  inline-size: var(--space-12);
-  block-size: var(--space-12);
+  --timi-send-size: var(--control-height-sm);
+  flex: 0 0 var(--timi-send-size);
+  inline-size: var(--timi-send-size);
+  block-size: var(--timi-send-size);
+  min-block-size: var(--timi-send-size);
   padding: 0;
-  border: 1px solid color-mix(in srgb, var(--base-accent) 60%, transparent);
   border-radius: var(--radius-full);
-  background-color: var(--base-accent);
-  cursor: pointer;
   touch-action: manipulation;
-  user-select: none;
-  transition:
-    background-color var(--duration-fast) var(--ease-standard),
-    opacity var(--duration-fast) var(--ease-standard);
-
-  &:focus-visible {
-    outline: 2px solid var(--input-text-ink);
-    outline-offset: 2px;
-  }
 
   &:disabled {
-    opacity: 0.35;
-    cursor: not-allowed;
-    background-color: color-mix(in srgb, var(--base-accent) 40%, var(--color-surface-1));
+    background: var(--color-surface-2);
+    color: var(--color-text-secondary);
+    opacity: 1;
   }
 
-  @media (hover: hover) and (pointer: fine) {
-    &:hover:not(:disabled) {
-      filter: brightness(1.1);
-    }
+  @media (pointer: coarse), (max-width: 767px) {
+    --timi-send-size: var(--touch-target);
   }
 }
 
 .timi-panel__send--cancel {
-  background: color-mix(in srgb, var(--color-text-primary) 16%, transparent);
+  border: var(--ui-border);
+  background: var(--color-surface-2);
   color: var(--color-text-primary);
 }
 
-.timi-panel__send-icon {
-  color: var(--input-text-ink);
-  flex-shrink: 0;
-}
+.timi-panel__send-icon { flex-shrink: 0; }
 
 @media (prefers-reduced-motion: reduce) {
   .timi-panel {
@@ -1149,8 +1171,6 @@ watch(activeChatId, detachCard)
     border-radius: var(--radius-lg);
   }
   .timi-panel__input::placeholder { color: var(--color-text-secondary); }
-  .timi-panel__send-icon { color: var(--accent-ink); }
-  .timi-panel__send:disabled .timi-panel__send-icon { color: var(--color-text-secondary); }
 }
 
 @include mobile {
@@ -1166,18 +1186,34 @@ watch(activeChatId, detachCard)
 
 @include desktop {
   .timi-panel.is-docked {
+    --timi-dock-action-size: var(--space-8);
+    --timi-dock-action-inset: var(--space-2);
+
+    @media (pointer: coarse) {
+      --timi-dock-action-size: var(--touch-target);
+    }
+
+    .dock-action,
+    .timi-panel__send {
+      flex: 0 0 var(--timi-dock-action-size);
+      inline-size: var(--timi-dock-action-size);
+      block-size: var(--timi-dock-action-size);
+      min-block-size: var(--timi-dock-action-size);
+    }
     flex-shrink: 0;
     padding: var(--space-1);
     gap: var(--space-1);
     border: 0;
     border-radius: 0;
     background: transparent;
+    -webkit-backdrop-filter: none;
     backdrop-filter: none;
 
     .timi-panel__body {
       align-items: center;
       gap: var(--space-1);
-      padding: 0;
+      padding-block: 0;
+      padding-inline: var(--timi-dock-action-inset);
       background: transparent;
     }
 
@@ -1189,12 +1225,8 @@ watch(activeChatId, detachCard)
     }
 
     .timi-panel__top { padding-inline: var(--space-3); }
-    .timi-panel__send--cancel .timi-panel__send-icon { color: var(--color-text-primary); }
-
-    .timi-panel__send,
     .dock-action {
-      inline-size: var(--touch-target);
-      block-size: var(--touch-target);
+      --timi-avatar-token-size: var(--timi-dock-action-size);
     }
   }
 
@@ -1203,5 +1235,6 @@ watch(activeChatId, detachCard)
     place-items: center;
     flex: none;
   }
+
 }
 </style>

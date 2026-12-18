@@ -1,6 +1,6 @@
 <template>
   <Teleport to="body">
-    <div v-if="tour.isActive" class="guided-tour">
+    <div v-if="tour.isActive" class="guided-tour ui-brand-accent">
       <div v-if="rect" class="guided-tour__spot" :style="spotStyle" aria-hidden="true" />
       <article
         v-show="visible && !covered"

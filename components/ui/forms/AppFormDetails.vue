@@ -38,14 +38,14 @@ const id = useId()
   align-items: center;
   gap: var(--space-2);
   inline-size: 100%;
-  min-block-size: var(--control-height-lg);
-  padding: 0 var(--control-inset-lg);
-  border: var(--ui-border);
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--color-surface-2) 55%, transparent);
+  min-block-size: var(--control-height-md);
+  padding: 0 var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-xs);
+  background: transparent;
   color: var(--color-text-secondary);
   font: inherit;
-  font-size: var(--control-font-lg);
+  font-size: var(--control-font-md);
   font-weight: var(--weight-medium);
   text-align: start;
   cursor: pointer;
@@ -68,7 +68,7 @@ const id = useId()
   }
 
   &:hover {
-    border-color: color-mix(in srgb, var(--color-accent) 35%, var(--ui-border-color));
+    background: var(--color-surface-2);
   }
 
   &[aria-expanded='true'] svg:last-child {

@@ -103,6 +103,18 @@ function board() {
   return state
 }
 
+test('continuation gives a useful error when the model is unavailable or rate-limited', async () => {
+  for (const [statusCode, expected] of [[503, /нет ключа модели/], [429, /Слишком много запросов/]]) {
+    const b = board()
+    const before = JSON.stringify(b.branchesStore.branches)
+    b.$fetch = async () => { throw { statusCode } }
+    await b.proposeStageBundles('a')
+    assert.equal(b.stageProposals.value.loading, false)
+    assert.match(b.stageProposals.value.error, expected)
+    assert.equal(JSON.stringify(b.branchesStore.branches), before)
+  }
+})
+
 test('preview is separate from Vue Flow nodes, avoids occupied space and cancels without writes', async () => {
   assert.match(flow, /<template #zoom-pane>\s*<StagePreview [^>]*:frames="previewFrames"/)
   const b = board()

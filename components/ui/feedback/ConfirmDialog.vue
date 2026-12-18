@@ -3,18 +3,20 @@
     v-if="isOpen"
     title="Подтверждение"
     size="sm"
+    kind="alertdialog"
+    :described-by="messageId"
     :closable="!isBusy"
-    :close-on-backdrop="!isBusy"
+    :close-on-backdrop="false"
     @close="handleCancel"
   >
-    <p class="confirm-message">{{ message }}</p>
+    <p :id="messageId" class="confirm-message">{{ message }}</p>
 
     <template #footer>
       <div class="modal-actions" :aria-busy="isBusy ? 'true' : undefined">
-        <AppButton size="lg" variant="secondary" :disabled="isBusy" @click="handleCancel">
+        <AppButton size="md" variant="secondary" :disabled="isBusy" @click="handleCancel">
           Отмена
         </AppButton>
-        <AppButton size="lg" variant="danger" :loading="isBusy" @click="handleConfirm">
+        <AppButton size="md" variant="danger" :loading="isBusy" @click="handleConfirm">
           {{ confirmLabel }}
         </AppButton>
       </div>
@@ -33,6 +35,7 @@ const props = withDefaults(
 )
 
 const confirmState = useConfirm()
+const messageId = useId()
 
 const pending = ref(false)
 

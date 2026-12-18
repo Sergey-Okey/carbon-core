@@ -25,8 +25,10 @@ test('segmented control and color picker keep radiogroup semantics', async () =>
 
   assert.match(segmented, /role="radiogroup"/)
   assert.match(segmented, /aria-checked/)
-  assert.match(segmented, /:tabindex="modelValue === option\.value \? 0 : -1"/)
-  assert.match(segmented, /ArrowRight.*ArrowLeft|ArrowLeft.*ArrowRight/)
+  assert.match(segmented, /:tabindex="index === tabIndex \? 0 : -1"/)
+  for (const key of ['ArrowRight', 'ArrowLeft', 'ArrowUp', 'ArrowDown', 'Home', 'End']) {
+    assert.ok(segmented.includes(key), key)
+  }
   assert.match(colorPicker, /role="radiogroup"/)
   assert.match(colorPicker, /:aria-label="label"/)
   assert.match(tooltip, /visible === text/)
@@ -46,25 +48,12 @@ test('analytics widgets expose img roles and panel labeling', async () => {
   }
 })
 
-test('меню виджетов выпадает поверх сетки: glass до position, слой из токена, без role="menu"', async () => {
+test('analytics widget catalog uses the shared modal and accessible trigger', async () => {
   const panel = await read('components/analytics/AnalyticsPanel.vue')
-  const block = panel.match(/\n\.analytics__menu \{([\s\S]*?)\n\}/)
-  assert.ok(block, '.analytics__menu must keep its own rule')
-
-  const body = block[1]
-  const glassAt = body.indexOf('@include glass')
-  const absoluteAt = body.indexOf('position: absolute')
-  assert.ok(glassAt >= 0, '.analytics__menu must call @include glass')
-  assert.ok(absoluteAt >= 0, '.analytics__menu must declare position: absolute')
-  assert.ok(
-    glassAt < absoluteAt,
-    '@include glass sets position: relative, so it must be declared before position: absolute'
-  )
-  assert.match(body, /z-index:\s*var\(--z-dropdown\)/, 'menu layer must come from the z-index token')
-  assert.doesNotMatch(panel, /role="menu"/)
-  assert.doesNotMatch(panel, /role="menuitem"/)
-  assert.doesNotMatch(panel, /aria-haspopup="menu"/)
-  assert.match(panel, /:aria-expanded="menuOpen"/)
+  assert.match(panel, /<AppModal v-if="menuOpen" title="Добавить виджет" size="sm"/)
+  assert.match(panel, /<AppButton\s+class="analytics__add"\s+aria-label="Добавить виджет"\s+aria-haspopup="dialog"/)
+  assert.match(panel, /@click="restoreWidget\(widget.id\)"/)
+  assert.doesNotMatch(panel, /role="menu"|<Teleport/)
 })
 
 test('nested radius tokens and mixins stay concentric', async () => {
@@ -94,10 +83,14 @@ test('board nodes keep equal padding via shared --node-pad', async () => {
   const branch = await read('components/branch/BranchNode.vue')
   const milestone = await read('components/branch/MilestoneNode.vue')
 
+  const card = await read('components/branch/BoardNodeCard.vue')
+
+  assert.match(card, /--node-pad: var\(--space-3\)/)
+  assert.match(card, /padding:\s*var\(--node-pad\)/)
   for (const source of [branch, milestone]) {
-    assert.match(source, /--node-pad:/)
-    assert.match(source, /padding:\s*var\(--node-pad\)/)
-    assert.match(source, /margin-top:\s*auto/)
+    assert.match(source, /<BoardNodeCard /)
+    assert.match(source, /\.node-details \{[^}]*max-block-size:/)
+    assert.doesNotMatch(source, /--node-pad:/)
   }
 })
 
@@ -165,7 +158,7 @@ test('header icons stay readable in the light theme', async () => {
   assert.match(header, /color:\s*var\(--color-text-primary\)|--header-icon/)
   assert.match(actions, /--header-icon|color-text-primary/)
   assert.match(await read('assets/styles/tokens/_spacing.scss'), /--board-island-height:/)
-  assert.match(colors, /\.light-theme[\s\S]*--glass-surface:\s*color-mix\(in srgb, var\(--surface\) 90%/)
+  assert.match(colors, /\.light-theme[\s\S]*--glass-surface:\s*color-mix\(in srgb, var\(--surface\) var\(--ui-matte-opacity\)/)
   assert.match(colors, /\.light-theme[\s\S]*--island-surface:\s*var\(--glass-surface\)/)
   assert.match(colors, /\.light-theme[\s\S]*--glass-strong-border:\s*rgba\(0, 0, 0/)
 })
@@ -182,18 +175,18 @@ test('navbar waits for launch gate', async () => {
   assert.match(index, /LazyBranchFlow|LazyAnalyticsPanel|LazySettingsPanel/)
 })
 
-test('habit picker options stay selectable without checkbox decorations', async () => {
+test('stage picker options expose selection and stay within the form focus trap', async () => {
   const picker = await read('components/branch/BoardTaskPicker.vue')
 
-  assert.doesNotMatch(picker, /task-picker__check/)
-  assert.match(picker, /@click="toggleTask\(task\.id\)"/)
-  assert.match(picker, /:aria-selected="modelValue\.includes\(task\.id\)"/)
+  assert.doesNotMatch(picker, /<Teleport/)
+  assert.match(picker, /<AppButton/)
+  assert.match(picker, /@click="toggleTask\(task\.id, \$event\)"/)
+  assert.match(picker, /:aria-pressed="modelValue\.includes\(task\.id\)"/)
   assert.match(picker, /&\.selected\s*\{\s*background:/)
 })
 
 test('teleported dropdowns stay under dialogs unless opened inside one', async () => {
   for (const path of [
-    'components/branch/BoardTaskPicker.vue',
     'components/ui/forms/AppSelect.vue',
   ]) {
     const source = await read(path)
@@ -224,6 +217,13 @@ test('select size modifiers do not inherit AppModal size-sm', async () => {
   assert.doesNotMatch(search, /\n\s+\.size-sm\s+&/)
 })
 
+test('compact board search centers legible text next to the magnifier', async () => {
+  const search = await read('components/ui/forms/AppSearch.vue')
+  assert.match(search, /\.app-search \{[^}]*align-items: center;/)
+  assert.match(search, /width: var\(--compact-search-field-size, 132px\);\s*block-size: auto;\s*font-size: var\(--text-sm\);\s*line-height: var\(--leading-normal\)/)
+  assert.match(search, /line-height: var\(--leading-normal\);\s*&::placeholder \{\s*color: var\(--color-text-secondary\)/)
+})
+
 test('inbox keeps only important notices and opens a detail modal', async () => {
   const store = await read('stores/notifications.store.ts')
   const center = await read('components/base/header/NotificationCenter.vue')
@@ -241,6 +241,15 @@ test('inbox keeps only important notices and opens a detail modal', async () => 
   assert.match(center, /actionKind === 'open-board'/)
   assert.match(center, /acceptFromNotice/)
   assert.match(center, /openBoardFromNotice/)
+})
+
+test('desktop grid setting controls the Vue Flow backdrop without changing mobile', async () => {
+  const board = await read('components/branch/BranchFlow.vue')
+  const store = await read('stores/settings.store.ts')
+  const settings = await read('components/settings/SettingsPanel.vue')
+  assert.match(board, /<Background v-if="isMobile \|\| settingsStore\.boardShowGrid"/)
+  assert.match(store, /boardShowGrid = ref<boolean>\(true\)/)
+  assert.match(settings, /@update:model-value="settingsStore.setBoardShowGrid"/)
 })
 
 test('settings accent colors split into system and custom without a wrapping shell', async () => {
@@ -436,9 +445,8 @@ test('fallback-сцены онбординга играют time-based хоре�
 test('desktop navbar active item is tint with a second channel, not fill', async () => {
   const nav = await read('components/base/TheNavbar.vue')
 
-  assert.match(nav, /background-color: var\(--board-toolbar-surface\)/)
   assert.match(nav, /border-radius: var\(--border-radius-pill\)/)
-  assert.match(nav, /@include nest-shell\(var\(--border-radius-pill\), var\(--space-2\)\)/)
+  assert.match(nav, /@include board-toolbar-shell/)
   assert.match(nav, /\.nav-item \{[\s\S]*?@include nest-item/)
 
   const desktopBlocks = [...nav.matchAll(/@include desktop \{([\s\S]*?)\n {2}\}/g)].map((m) => m[1])
@@ -452,10 +460,43 @@ test('desktop navbar active item is tint with a second channel, not fill', async
   assert.doesNotMatch(nav, /@include island-control/)
   assert.match(nav, /@include mobile \{[\s\S]*?justify-content: space-evenly/)
 
-  assert.match(nav, /@include glass/)
+  assert.match(nav, /@include board-chrome-surface/)
   assert.match(nav, /border-block-start: var\(--ui-border\)/)
   assert.match(nav, /border-radius: var\(--radius-lg\) var\(--radius-lg\) 0 0/)
   assert.doesNotMatch(nav, /backdrop-filter:\s*none/)
+})
+
+test('board toolbars share shell, glyph and spacing tokens', async () => {
+  const mixins = await read('assets/styles/mixins.scss')
+  assert.match(mixins, /@mixin board-toolbar-shell[\s\S]*?var\(--island-pad-block\)[\s\S]*?var\(--board-toolbar-surface\)/)
+  assert.match(mixins, /@mixin board-toolbar-glyph[\s\S]*?inline-size: var\(--control-glyph\)[\s\S]*?block-size: var\(--control-glyph\)/)
+
+  for (const path of ['components/base/TheNavbar.vue', 'components/branch/BoardTabs.vue', 'components/branch/BoardControls.vue']) {
+    const source = await read(path)
+    assert.match(source, /@include board-toolbar-shell/)
+    assert.match(source, /@include board-toolbar-glyph/)
+    assert.match(source, /gap: var\(--island-gap\)/)
+  }
+})
+
+test('compact board search cannot override the shared desktop row size or inset', async () => {
+  const search = await read('components/ui/forms/AppSearch.vue')
+  const board = await read('components/branch/BoardControls.vue')
+  const agent = await read('components/base/header/HeaderAgentButton.vue')
+  const nav = await read('components/base/TheNavbar.vue')
+  const tabs = await read('components/branch/BoardTabs.vue')
+  const mixins = await read('assets/styles/mixins.scss')
+  assert.match(search, /\.app-search-root\.size-sm:not\(\.variant-compact\) &/)
+  assert.match(search, /\.app-search-root\.size-md:not\(\.variant-compact\) &/)
+  assert.match(search, /\.variant-compact & \{\s*box-sizing: border-box;[\s\S]+?height: var\(--compact-search-control-size, var\(--control-icon-size\)\)/)
+  assert.match(board, /--board-control-size: var\(--control-icon-size\)/)
+  assert.match(board, /--compact-search-control-size: var\(--board-control-size\)/)
+  assert.match(board, /\.board-controls-action \{[^}]+@include board-toolbar-control\(var\(--board-control-size\)\)/)
+  assert.match(board, /\.board-controls-agent \{\s*@include board-toolbar-shell;/)
+  assert.match(agent, /\.header-agent-trigger \{\s*@include board-toolbar-control;/)
+  assert.match(nav, /@include desktop \{\s*@include board-toolbar-control;/)
+  assert.match(tabs, /@include board-toolbar-control;/)
+  assert.match(mixins, /@mixin board-toolbar-control\(\$size: var\(--control-icon-size\)\) \{[^}]+inline-size: \$size;[^}]+block-size: \$size;/)
 })
 
 test('крупный размер полей и кнопок собран из токенов, а не из px', async () => {
@@ -573,42 +614,54 @@ test('компактный и базовый размеры примитивов
   assert.match(select, /\.app-select\.size-sm & \{[\s\S]*?height: var\(--control-height-sm\);/, 'компактный список sm деградировал')
 })
 
-test('тело окна крупнее по отступам, заголовок 18 px, сетка скролла не тронута', async () => {
+test('dialogs, notifications and standalone landing overlays share COF surfaces', async () => {
   const modal = await read('components/ui/overlays/AppModal.vue')
+  const notifications = await read('components/base/header/NotificationCenter.vue')
+  const confirm = await read('components/ui/feedback/ConfirmDialog.vue')
+  const landing = await read('pages/index.vue')
 
-  assert.match(
-    modal,
-    /\.app-modal-body \{\s*@include body-text;[\s\S]*?padding: var\(--space-6\);/,
-    'тело окна на десктопе не получило отступ --space-6',
-  )
-  assert.match(
-    modal,
-    /@include mobile \{[\s\S]*?\.app-modal-body \{\s*padding: var\(--space-4\);/,
-    'тело окна на мобильном не осталось на --space-4',
-  )
-  assert.match(
-    modal,
-    /\.app-modal-header \{[\s\S]*?h3 \{\s*@include text-ellipsis;\s*font-size: var\(--text-lg\);\s*\}/,
-    'заголовок окна не переведён на --text-lg точечно',
-  )
-  assert.match(modal, /grid-template-rows: auto minmax\(0, 1fr\) auto;/, 'сетка «тело скроллится, окно не растёт» сломана')
-  assert.match(modal, /overflow-y: auto;/, 'у тела окна пропала прокрутка')
-  assert.match(modal, /scrollbar-gutter: stable;/, 'у тела окна пропал стабильный зазор скроллбара')
-
-  const mixins = await read('assets/styles/mixins.scss')
-  assert.match(mixins, /@mixin heading-3 \{\s*margin: 0;\s*font-size: var\(--heading-3-size\);/, 'глобальный heading-3 затронут')
+  assert.match(modal, /\.app-modal \{\s*@include ui-overlay-surface;/)
+  assert.match(modal, /@include mobile \{\s*\.app-modal-overlay \{\s*align-items: flex-end;/)
+  assert.match(modal, /:role="kind"[\s\S]+?:aria-describedby="describedBy"/)
+  assert.match(confirm, /kind="alertdialog"\s+:described-by="messageId"/)
+  assert.match(notifications, /\.notification-panel \{\s*@include ui-overlay-surface;/)
+  assert.doesNotMatch(notifications, /class="panel-foot"|Настроить уведомления/)
+  assert.match(notifications, /aria-label="Очистить уведомления"[\s\S]+?<PhBroom/)
+  assert.match(notifications, /const approved = await confirm\([\s\S]+?if \(!approved\) return\s+clearInbox\(\)/)
+  assert.match(notifications, /class="history-title"[\s\S]+?class="history-time"[\s\S]+?class="history-message"/)
+  assert.match(landing, /\.nav__panel \{\s*@include ui-overlay-surface;/)
+  assert.match(landing, /\.donate-panel \{\s*@include ui-overlay-surface;/)
 })
 
-test('подтверждение и пикирики перешли на крупный масштаб', async () => {
+test('диалог компактный, прокручивает только тело и сохраняет нижний лист на телефоне', async () => {
+  const modal = await read('components/ui/overlays/AppModal.vue')
+  assert.match(modal, /--dialog-inset: var\(--space-4\);/)
+  assert.match(modal, /--control-height-md: var\(--space-10\);/)
+  assert.match(modal, /@include mobile \{[\s\S]*?--control-height-md: var\(--touch-target\);/)
+  assert.match(modal, /grid-template-rows: auto minmax\(0, 1fr\) auto;/)
+  assert.match(modal, /\.app-modal-body \{[^}]*overflow-y: auto;/)
+  assert.match(modal, /scrollbar-gutter: stable;/)
+  assert.doesNotMatch(modal, /<footer\b|@include ui-overlay-footer;/)
+  assert.match(modal, /\.app-modal-actions :deep\(\.modal-actions > \.app-button:not\(\.icon\)\) \{\s*flex: 1 1 0;/)
+  assert.match(modal, /\.app-modal-overlay \{\s*align-items: flex-end;/)
+  assert.match(modal, /env\(safe-area-inset-bottom, 0px\)/)
+  assert.match(modal, /h3 \{[^}]*@include text-ellipsis;/)
+  assert.doesNotMatch(modal, /&:focus-visible \{[^}]*@include focus-ring/)
+  const schedule = await read('components/ui/forms/EditorSchedule.vue')
+  assert.match(schedule, /repeat\(2, minmax\(0, 1fr\)\)/)
+  assert.equal([...schedule.matchAll(/size="md"/g)].length, 2)
+})
+
+test('подтверждение компактно, размеры пикеров остаются в библиотеке', async () => {
   const confirm = await read('components/ui/feedback/ConfirmDialog.vue')
   const date = await read('components/ui/forms/AppDatePicker.vue')
   const time = await read('components/ui/forms/AppTimePicker.vue')
   const icons = await read('components/ui/forms/AppIconPicker.vue')
 
   assert.equal(
-    [...confirm.matchAll(/<AppButton size="lg"/g)].length,
+    [...confirm.matchAll(/<AppButton size="md"/g)].length,
     2,
-    'кнопки подтверждения не стали крупного размера',
+    'кнопки подтверждения должны использовать общий компактный размер',
   )
   assert.match(
     confirm,
@@ -673,63 +726,26 @@ test('семь окон создания и правки не переопред
   }
 })
 
-test('окна вызывают крупный размер примитивов явно, а не через локальные правки', async () => {
+test('редакторы используют библиотечный размер md для полей и кнопок', async () => {
   const inputWindows = {
     'components/task/TaskForm.vue': 2,
     'components/branch/BranchModal.vue': 1,
     'components/branch/NodeEditorModal.vue': 1,
     'components/branch/BoardTabs.vue': 2,
-    'components/profile/ProfilePanel.vue': 3,
-    'components/friends/FriendsPanel.vue': 2,
+    'components/calendar/CalendarEventForm.vue': 1,
+    'components/friends/FriendsPanel.vue': 1,
   }
-
   for (const [path, expected] of Object.entries(inputWindows)) {
     const source = await read(path)
-    const lgInputs = [...source.matchAll(/<AppInput\b[\s\S]*?size="lg"/g)].length
-    assert.ok(
-      lgInputs >= expected,
-      `${path}: полей AppInput c size="lg" меньше ${expected} — окно не подтянуто к крупному примитиву, а правит размеры локально`,
-    )
-  }
-
-  const branch = await read('components/branch/BranchModal.vue')
-  assert.match(
-    branch,
-    /<AppInput\b[\s\S]*?size="lg"/,
-    'название ветки не на крупном примитиве — высота поля уедет в локальные переопределения',
-  )
-  const access = await read('components/friends/BoardAccessModal.vue')
-  assert.match(
-    access,
-    /<AppSelect\b[\s\S]*?size="lg"/,
-    'выбор прав участника не на крупном примитиве — строки доступа разъедутся по размерам',
-  )
-
-  const footerWindows = [
-    'components/task/TaskForm.vue',
-    'components/branch/BranchModal.vue',
-    'components/branch/NodeEditorModal.vue',
-    'components/branch/BoardTabs.vue',
-    'components/friends/FriendsPanel.vue',
-    'components/friends/BoardAccessModal.vue',
-  ]
-
-  for (const path of footerWindows) {
-    const source = await read(path)
-    const footers = [...source.matchAll(/<template #footer>([\s\S]*?)<\/template>/g)]
-    assert.ok(footers.length > 0, `${path}: у окна создания/правки пропал футер с кнопками`)
-    for (const [, footer] of footers) {
-      const buttons = [...footer.matchAll(/<AppButton\b[^>]*>/g)]
-      assert.ok(buttons.length > 0, `${path}: в футере окна не осталось кнопок`)
-      for (const [tag] of buttons) {
-        assert.match(
-          tag,
-          /size="lg"/,
-          `${path}: кнопка футера без size="lg" — окно расслоится по масштабу с примитивом`,
-        )
-      }
+    const modals = [...source.matchAll(/<AppModal\b[\s\S]*?<\/AppModal>/g)].map(([modal]) => modal).join('\n')
+    const fields = [...modals.matchAll(/<AppInput\b[^>]*\bsize="md"/g)]
+    assert.equal(fields.length, expected, path)
+    for (const [, footer] of modals.matchAll(/<template #footer>([\s\S]*?)<\/template>/g)) {
+      for (const [tag] of footer.matchAll(/<AppButton\b[^>]*>/g)) assert.match(tag, /size="md"/, path)
     }
   }
+  const access = await read('components/friends/BoardAccessModal.vue')
+  assert.match(access, /<AppSelect\b[^>]*\bsize="md"/)
 })
 
 test('из окон убраны size="sm" и устаревший allow-overflow', async () => {
@@ -806,7 +822,7 @@ test('обязательные поля окон помечены звёздоч
   )
 })
 
-test('окно своего цвета перешло на крупный масштаб без литеральной высоты', async () => {
+test('окно своего цвета использует компактные кнопки без литеральной высоты', async () => {
   const picker = await read('components/ui/forms/AppCustomColorPicker.vue')
 
   assert.doesNotMatch(picker, /(?:min-)?height:\s*36px/, 'высота контрола цвета снова задана литералом 36px вместо токена')
@@ -816,9 +832,9 @@ test('окно своего цвета перешло на крупный мас
 
   assert.doesNotMatch(picker, /<AppButton\b[^>]*size="sm"/, 'в окне своего цвета осталась компактная кнопка — внутри окна живёт только lg')
   assert.equal(
-    [...picker.matchAll(/<AppButton\b[^>]*size="lg"/g)].length,
+    [...picker.matchAll(/<AppButton\b[^>]*size="md"/g)].length,
     4,
-    'кнопки «Текущий», «Сохранить», «Отмена» и «Применить» не сошлись на size="lg"',
+    'кнопки «Текущий», «Сохранить», «Отмена» и «Применить» не сошлись на size="md"',
   )
   for (const [, block] of [...picker.matchAll(/:deep\(\.app-button\)\s*\{([^}]*)\}/g)]) {
     assert.doesNotMatch(block, /min-height/, 'локальный min-height вернулся поверх AppButton — размер футера и превью-панели задаёт size="lg"')
@@ -921,104 +937,13 @@ test('подслои окон сами глушат Escape, когда откр�
   assert.match(date, /:aria-expanded="isOpen"/, 'триггер даты не объявляет раскрытое состояние — скринридер не знает, что подслой открыт')
 })
 
-test('мобиле снова показывает тулбар аналитики: фильтры в строку с прокруткой, меню с пределом высоты, кнопка с доступным именем', async () => {
+test('analytics keeps shared controls and responsive filters without a summary', async () => {
   const panel = await read('components/analytics/AnalyticsPanel.vue')
-
-  const mobileAt = panel.lastIndexOf('\n@include mobile {')
-  assert.ok(mobileAt > 0, 'мобильный блок компонента потерян')
-  const mobile = panel.slice(mobileAt)
-
-  assert.doesNotMatch(
-    mobile,
-    /display:\s*none/,
-    'мобильный блок снова прячет тулбар, фильтры, кнопку или меню — скрытый виджет не вернуть',
-  )
-
-  const rule = (source, selector) => {
-    const start = source.indexOf(`${selector} {`)
-    assert.ok(start >= 0, `${selector} потерял собственное правило`)
-    let depth = 0
-    for (let index = source.indexOf('{', start); index < source.length; index += 1) {
-      if (source[index] === '{') depth += 1
-      if (source[index] === '}') depth -= 1
-      if (depth === 0) return source.slice(start, index + 1)
-    }
-    return assert.fail(`${selector} не закрыт`)
-  }
-
-  const toolbar = rule(mobile, '.analytics__toolbar')
-  assert.match(toolbar, /min-block-size:\s*var\(--touch-target\)/, 'строка тулбара на мобиле не держит 44 px')
-  assert.match(toolbar, /gap:\s*var\(--space-2\)/, 'зазор тулбара на мобиле не из токена --space-2')
-  assert.match(
-    toolbar,
-    /flex-wrap:\s*wrap/,
-    'тулбар на мобиле обязан переноситься: период и кнопка — первая строка, фильтры — вторая на всю ширину',
-  )
-
-  const filters = rule(mobile, '.analytics__filters')
-  assert.match(filters, /order:\s*3/, 'фильтры не уведены на свою строку — их снова отжимает период')
-  assert.match(filters, /flex:\s*1 1 100%/, 'фильтры не занимают всю ширину строки на мобиле')
-  assert.match(filters, /grid-template-columns:\s*none/, 'полоса фильтров на мобиле держит десктопный грид')
-  assert.match(filters, /grid-auto-flow:\s*column/, 'фильтры на мобиле переносятся вместо прокрутки по X')
-  assert.match(filters, /grid-auto-columns:\s*84px/, 'ширина чипа фильтра на мобиле потеряна')
-  assert.match(filters, /overflow-x:\s*auto/, 'полоса фильтров на мобиле не прокручивается')
-  assert.match(filters, /min-inline-size:\s*0/, 'полоса фильтров не сжимается — страница получит горизонтальный скролл')
-
-  const add = rule(mobile, '.analytics__add')
-  assert.match(add, /order:\s*2/, 'кнопка добавления уехала из первой строки к фильтрам')
-  assert.match(add, /flex:\s*0 0 var\(--touch-target\)/, 'кнопка добавления на мобиле не держит 44 px по ширине')
-  assert.match(add, /inline-size:\s*var\(--touch-target\)/, 'кнопка добавления на мобиле не квадрат 44')
-  assert.match(add, /background:\s*var\(--color-surface-2\)/, 'фон кнопки добавления на мобиле не из токена')
-  assert.match(add, /border:\s*1px solid var\(--color-border\)/, 'рамка кнопки добавления на мобиле не из токена')
-
-  const menu = rule(mobile, '.analytics__menu')
-  assert.match(
-    menu,
-    /position:\s*fixed/,
-    'меню скрытых виджетов на мобиле не лист на viewport — уезжает вместе с документом под таб-бар',
-  )
-  assert.match(
-    menu,
-    /max-block-size:\s*calc\(\s*100dvh - var\(--board-tabbar-height\)/,
-    'предел высоты меню не считается от островка таб-бара — последний пункт уходит под навигацию',
-  )
-  assert.doesNotMatch(
-    menu,
-    /60dvh/,
-    'меню снова ограничено долей экрана вместо расчёта от островка таб-бара',
-  )
-  assert.match(
-    menu,
-    /inset-block-end:\s*calc\(var\(--board-tabbar-height\) \+ var\(--space-2\) \+ env\(safe-area-inset-bottom, 0px\)\)/,
-    'низ листа не отбит от островка таб-бара на --space-2 и safe-area',
-  )
-  assert.match(menu, /inset-inline:\s*var\(--space-3\)/, 'лист не держит поля --space-3 по бокам')
-  assert.match(menu, /inset-block-start:\s*auto/, 'десктопный inset-block-start тянет лист к тулбару')
-  assert.match(menu, /overflow-y:\s*auto/, 'шесть и больше скрытых виджетов не прокручиваются внутри меню')
-  assert.match(menu, /overscroll-behavior:\s*contain/, 'прокрутка меню тянет за собой страницу')
-  assert.match(
-    menu,
-    /padding-block-end:\s*calc\(var\(--space-4\) \+ env\(safe-area-inset-bottom/,
-    'низ листа не оставляет запаса под safe-area',
-  )
-  assert.match(
-    menu,
-    /animation:\s*analytics-menu-rise var\(--transition-standard\)/,
-    'лист появляется без движения снизу на --transition-standard',
-  )
-  assert.match(
-    panel,
-    /@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.analytics__menu[\s\S]*?animation:\s*none/,
-    'при reduced motion лист продолжает ехать снизу',
-  )
-
-  const addButton = panel.match(/<button\s+type="button"\s+class="analytics__add"[\s\S]*?>/)?.[0] ?? ''
-  assert.ok(addButton, 'кнопка добавления виджета потеряна из разметки')
-  assert.match(
-    addButton,
-    /aria-label="Добавить виджет"/,
-    'у кнопки добавления нет доступного имени — на мобиле текст скрыт визуально, диктор прочитает пустую кнопку',
-  )
+  assert.match(panel, /<AppSegmentedControl\s+class="analytics__period"/)
+  assert.match(panel, /<AppSegmentedControl\s+class="analytics__filters"/)
+  assert.doesNotMatch(panel, /analytics__summary|analytics__metrics/)
+  assert.match(panel, /isMobileSheet\.value && activeFilter\.value === 'all'/)
+  assert.match(panel, /@include mobile \{[\s\S]*?\.analytics__add \{\s*min-block-size: var\(--touch-target\)/)
 })
 
 test('контраст muted и secondary тёмной темы держит WCAG AA на поверхностях', async () => {
@@ -1082,7 +1007,7 @@ test('тост действия — строка-сообщение: три ко
 
   assert.match(toast, /grid-template-columns: auto minmax\(0, 1fr\) auto/, 'сетка строки: глиф auto, текст minmax(0,1fr), действие auto')
   assert.match(toast, /\.toast \{[\s\S]*?gap: var\(--space-3\)/, 'зазор строки — токен --space-3')
-  assert.match(toast, /\.toast \{[\s\S]*?padding: var\(--space-3\);/, 'паддинг строки — --space-3 со всех сторон')
+  assert.match(toast, /\.toast \{[\s\S]*?padding: var\(--space-2\) var\(--space-3\);/, 'компактный паддинг строки из токенов')
   assert.match(toast, /\.toast \{[\s\S]*?inline-size: 100%/, 'строка тянется на всю ширину столбика')
   assert.match(toast, /\.toast \{[\s\S]*?align-self: stretch/, 'плашки равной ширины с общим левым краем')
   assert.match(toast, /\.toast \{[\s\S]*?min-height: var\(--touch-target\)/, 'зона касания строки — --touch-target')
@@ -1104,29 +1029,15 @@ test('тост действия — строка-сообщение: три ко
   for (const pair of ['success: Check', 'info: Info', 'warning: AlertTriangle', 'error: XCircle']) {
     assert.match(toast, new RegExp(pair), `карта типов потеряла ${pair}`)
   }
-  assert.match(toast, /\.toast-type \{[\s\S]*?inline-size: var\(--space-6\)[\s\S]*?block-size: var\(--space-6\)/, 'подложка глифа — квадрат --space-6')
-  assert.match(
-    toast,
-    /\.toast-type \{[\s\S]*?:deep\(svg:not\(\.toast-ring\)\) \{[\s\S]*?inline-size: var\(--space-4\)/,
-    'глиф размером --space-4 через токен, кольцо прогресса не задето'
-  )
-  for (const color of ['success', 'warning', 'error', 'accent']) {
-    assert.match(
-      toast,
-      new RegExp(`color-mix\\(in srgb, var\\(--color-${color}\\) 14%, transparent\\)`),
-      `подложка типа ${color} — color-mix 14%, не залитый постер`,
-    )
+  assert.match(toast, /\.toast-type \{[\s\S]*?inline-size: var\(--space-5\)[\s\S]*?:deep\(svg\) \{[\s\S]*?inline-size: var\(--space-4\)/)
+  assert.doesNotMatch(toast, /toast-ring|toast-progress/)
+  for (const [type, color] of [['success', 'success'], ['warning', 'warning'], ['error', 'error'], ['info', 'accent']]) {
+    assert.match(toast, new RegExp(String.raw`&\.${type} \.toast-type \{ color: var\(--color-${color}\); \}`))
   }
-
-  const action = toast.match(/\.toast-action \{([\s\S]*?)\n {2}\}/)?.[1] ?? ''
-  assert.ok(action, 'блок ghost-кнопки действия не найден')
-  assert.match(action, /background: transparent/, 'кнопка действия ghost: фон прозрачный')
-  assert.match(action, /color: var\(--color-accent\)/, 'текст кнопки — --color-accent')
-  assert.match(action, /border: var\(--ui-border\)/, 'рамка кнопки — --ui-border')
-  assert.match(action, /border-radius: var\(--radius-sm\)/, 'радиус кнопки — --radius-sm')
-  assert.match(action, /padding: var\(--space-2\) var\(--space-3\)/, 'паддинг кнопки из токенов')
-  assert.match(action, /min-height: var\(--touch-target\)/, 'зона касания кнопки — --touch-target')
-  assert.match(toast, /@click\.stop="runAction\(notif\)"/, '@click.stop у действия сохранён')
+  assert.match(toast, /<AppButton\s+v-if="notif.action"[\s\S]+?variant="secondary"[\s\S]+?@click\.stop="runAction\(notif\)"/)
+  assert.match(toast, /<AppButton\s+class="toast-close"[\s\S]+?variant="ghost"[\s\S]+?aria-label="Закрыть уведомление"/)
+  assert.match(toast, /\.toast-action \{[^}]*min-block-size: var\(--touch-target\)/)
+  assert.match(toast, /&:not\(\.is-card\) \{[^}]*inline-size: fit-content;/)
 
   const containerMobile = toast.match(/\.toast-container\.toast-container \{[\s\S]*?@include mobile \{([\s\S]*?)\n {2}\}/)?.[1] ?? ''
   assert.ok(containerMobile, 'мобильный блок контейнера не найден')
@@ -1150,7 +1061,7 @@ test('тост действия — строка-сообщение: три ко
   assert.match(toast, /querySelector\('\.message'\)/, 'наблюдатель висит на .message')
   assert.match(toast, /height > lineHeight \* 1\.5/, 'порог карточки по множителю линии сохранён')
 
-  assert.match(toast, /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?transform: none/, 'prefers-reduced-motion сохранён')
+  assert.match(toast, /@include ui-surface-motion\(toast,/, 'переход использует общий миксин с reduced-motion')
   assert.match(toast, /aria-live="polite"/)
   assert.match(toast, /role="status"/)
   assert.match(toast, /@click="removeNotification\(notif\.id\)"/, 'закрытие по клику сохранено')
@@ -1208,21 +1119,53 @@ test('контраст ghost-кнопки и глифа типа тоста де
   }
 })
 
-test('auth board preview shows Timi, edges and tasks with controllable desktop motion', async () => {
+test('auth shares a looped Paper shader and a motion-free COF fallback', async () => {
+  const panel = await read('components/auth/AuthPanel.vue')
   const stage = await read('components/auth/AuthBrandStage.vue')
+  const shader = await read('components/auth/cofWaveShader.ts')
   const colors = await read('assets/styles/tokens/_colors.scss')
+  assert.match(panel, /<AuthBrandStage class="auth-card__brand"/)
   assert.match(colors, /:root\s*\{[^}]*--auth-brand-surface: var\(--color-on-glow\)/)
   assert.match(colors, /\.light-theme\s*\{[^}]*--auth-brand-surface: var\(--color-text-primary\)/)
   assert.match(stage, /background:\s*var\(--auth-brand-surface\)/)
-  assert.match(stage, /--scene-ink: var\(--color-text-inverse\)/)
-  assert.match(stage, /<TimiAvatar/)
-  assert.match(stage, /pathLength="1"/)
-  assert.match(stage, /v-for="\(task, index\) in stage\.tasks"/)
-  assert.match(stage, /@media \(width > 900px\) and \(prefers-reduced-motion: no-preference\)/)
-  assert.match(stage, /animation-play-state: paused/)
-  assert.match(stage, /class="brand-stage__motion"[^>]+:aria-label="motionLabel"/)
-  assert.match(stage, /@keyframes scene-tasks \{\s*0%, 44%, 95%, 100% \{ opacity: 0/)
-  assert.doesNotMatch(stage, /<(?:canvas|iframe)|(?:linear|radial)-gradient\(/)
+  assert.match(stage, /v-for="pixel in markPixels"/)
+  assert.match(stage, /await import\('@paper-design\/shaders'\)/)
+  assert.match(stage, /matchMedia\('\(width > 900px\) and \(prefers-reduced-motion: no-preference\)'\)/)
+  assert.match(stage, /renderer\?\.dispose\(\)/)
+  assert.match(stage, /onBeforeUnmount\([\s\S]*?disposeWave\(\)/)
+  assert.doesNotMatch(stage, /brand-stage__top|brand-stage__mark|brand-stage__bottom|brand-stage__motion|brandSlogan/)
+  assert.match(stage, /\.brand-stage__visual \{\s*position: absolute;\s*inset: 0;/)
+  assert.match(shader, /float energy = 0\.12 \+ fold/)
+  assert.match(shader, /6\.2831853 \* fract\(u_time \/ 15\.0\)/)
+  assert.match(shader, /float mark = cof\(id \+ 0\.5\) \* reveal;/)
+  assert.match(stage, /@pointermove="moveRipple" @pointerleave="leaveRipple"/)
+  assert.match(stage, /event\.pointerType !== 'mouse'/)
+  assert.match(stage, /cancelAnimationFrame\(rippleFrame\)/)
+  assert.match(shader, /float nearPointer = u_ripple\.z \* \(1\.0 - smoothstep/)
+  assert.match(shader, /length\(vec2\(alongWave \* 0\.68, acrossWave \* 1\.65\)\)/)
+  assert.match(shader, /cos\(acrossWave \* 42\.0 \+ alongWave \* 7\.0 - phase \* 5\.0\)/)
+  assert.match(shader, /const float halfSize = 0\.35;/)
+  assert.doesNotMatch(shader, /cellSeed|halfSize = mix/)
+  assert.match(shader, /float on = smoothstep\(threshold - 0\.095, threshold \+ 0\.095/)
+  assert.match(shader, /float radius = halfSize \* 0\.78/)
+  assert.match(shader, /smoothstep\(-edgeSoftness, edgeSoftness, pixelDistance\)/)
+})
+
+test('guest entry screens use graphite without overwriting the workspace accent', async () => {
+  const app = await read('app.vue')
+  const store = await read('stores/settings.store.ts')
+  assert.match(app, /route\.path === '\/app' \|\| route\.path === '\/profile'/)
+  assert.match(app, /\(authStore\.isAuthenticated \|\| accessStore\.isDemo\),\s*settingsStore\.setWorkspaceAccentEnabled,\s*\{ immediate: true, flush: 'sync' \}/)
+  assert.match(store, /let workspaceAccentEnabled = false/)
+  assert.match(store, /workspaceAccentEnabled \? color : ACCENT_COLORS\[0\]\.value/)
+  assert.match(store, /workspaceAccentEnabled = enabled\s+applyAccentColor\(accentColor\.value\)/)
+  const shared = await read('assets/styles/global.scss')
+  assert.match(shared, /\.ui-brand-accent\s*\{[^}]*--color-accent: var\(--color-accent-brand\)/)
+  assert.match(shared, /\.ui-brand-accent\s*\{[^}]*--focus-ring-color: var\(--color-accent\)/)
+  for (const route of ['layouts/auth.vue', 'pages/index.vue', 'components/guided/BoardStart.vue',
+    'components/guided/GoalPlanner.vue', 'components/guided/GuidedTourOverlay.vue']) {
+    assert.match(await read(route), /class="[^"]*\bui-brand-accent\b[^"]*"/)
+  }
 })
 
 test('the auth account switch stays an inline link without a hover tile', async () => {
@@ -1278,4 +1221,368 @@ test('text inputs and selects show focus using the field border, not an outer sh
     assert.match(component, /@include input-focus\(var\(--focus-ring-color-error\)\);/)
     assert.doesNotMatch(component, /@include focus-ring(\s*;|\()/)
   }
+})
+
+test('desktop Timi dock keeps the board blur, including with focus in the input', async () => {
+  const hub = await read('components/ai/TimiHub.vue')
+  const desktop = hub.split('@include desktop {').at(-1)
+  assert.match(desktop, /\.timi-hub \{[\s\S]*?@include ui-matte-surface\(var\(--board-toolbar-surface\)\)/)
+  const toolbar = await read('components/branch/BoardControls.vue')
+  assert.match(toolbar, /\.board-controls-drawer \{[^}]*@include board-chrome-surface/)
+  const docked = desktop.slice(desktop.indexOf('.timi-hub.is-docked {'), desktop.indexOf('.timi-hub.is-attached {'))
+  assert.ok(docked.startsWith('.timi-hub.is-docked {'))
+  assert.doesNotMatch(docked, /backdrop-filter:\s*none|&:focus-within\s*\{\s*background/)
+})
+
+test('the board reuses shared toolbar buttons, node cards, and menu styles', async () => {
+  const toolbar = await read('components/branch/BoardControls.vue')
+  const tabs = await read('components/branch/BoardTabs.vue')
+  const menu = await read('components/branch/BoardContextMenu.vue')
+  const branch = await read('components/branch/BranchNode.vue')
+  const stage = await read('components/branch/MilestoneNode.vue')
+  const card = await read('components/branch/BoardNodeCard.vue')
+  for (const source of [toolbar, tabs]) assert.match(source, /<AppButton variant="ghost" icon-only/)
+  assert.match(card, /<GlassCard /)
+  assert.match(card, /:aria-expanded="expanded"/)
+  assert.match(card, /@click\.stop="emit\('toggle-details'\)"/)
+  for (const source of [toolbar, tabs, menu]) {
+    assert.match(source, /@include board-menu-surface/)
+    assert.match(source, /@include board-menu-action/)
+  }
+  for (const source of [branch, stage]) {
+    assert.match(source, /<BoardNodeCard /)
+    assert.match(source, /<Handle /)
+    assert.match(source, /:expanded="isExpanded"/)
+    assert.match(source, /@toggle-details="togglePinned"/)
+    assert.doesNotMatch(source, /@mouseenter|@mouseleave|hovered\.value/)
+  }
+})
+
+test('workflow nodes share a solid shell, progress and an in-card details section', async () => {
+  const card = await read('components/branch/BoardNodeCard.vue')
+  const board = await read('components/branch/BranchFlow.vue')
+  assert.match(card, /<header class="node-header">[\s\S]+?class="node-marker"/)
+  assert.doesNotMatch(card, /kindLabel|node-kind/)
+  assert.match(card, /@media \(hover: hover\) and \(pointer: fine\) \{[\s\S]+?\.board-node-card:hover \.node-edit,\s*\.node-edit-slot:focus-within \.node-edit/)
+  assert.match(card, /<progress v-if="progressTotal"[\s\S]+?:value="progressDone" :max="progressTotal"/)
+  assert.match(card, /<\/footer>\s*<slot name="details" \/>\s*<slot name="content" \/>\s*<\/div>/)
+  assert.match(card, /--node-radius: var\(--radius-md\)/)
+  assert.match(card, /border: var\(--ui-border\);\s*border-radius: var\(--node-radius\)/)
+  assert.match(card, /&\.selected \{\s*border-color: color-mix\(in srgb, var\(--color-text-secondary\)/)
+  assert.doesNotMatch(card, /&\.selected \{[^}]*background/)
+  assert.match(card, /\.node-foot--inset \{\s*@include board-node-inset;/)
+  assert.doesNotMatch(board, /\.vue-flow__node[^\n]*\.branch-node\)\s*\{[^}]*border-style:\s*dashed/)
+  for (const name of ['BranchNode', 'MilestoneNode']) {
+    const node = await read('components/branch/' + name + '.vue')
+    assert.match(node, /:progress-done="completedIndicatorTasks"/)
+    if (name === 'BranchNode') assert.match(node, /class="detail-label">Описание<\/h5>/)
+    else assert.doesNotMatch(node, /AppNoteContent|class="detail-label"/)
+    assert.doesNotMatch(node, /kind-label/)
+    assert.doesNotMatch(node, /\.node-details \{[^}]*position: absolute/)
+    assert.doesNotMatch(node, /progress-dashes|border-style:\s*dashed/)
+  }
+})
+
+test('shared panels, cards and the Timi actions use readable frosted surfaces', async () => {
+  const tokens = await read('assets/styles/tokens/_colors.scss')
+  const mixins = await read('assets/styles/mixins.scss')
+  const wheel = await read('components/branch/BoardTimiWheel.vue')
+  const toast = await read('components/base/ToastContainer.vue')
+  assert.match(tokens, /--ui-matte-filter: var\(--glass-filter\)/)
+  assert.match(mixins, /@mixin ui-matte-surface[\s\S]+?background-color: \$surface;\s*@supports[\s\S]+?backdrop-filter: var\(--ui-matte-filter\)/)
+  assert.match(mixins, /@media \(prefers-reduced-transparency: reduce\) \{\s*background-color: \$surface;/)
+  for (const name of ['surface-panel', 'card-surface-surface', 'board-chrome-surface', 'frosted']) {
+    assert.match(mixins, new RegExp(String.raw`@mixin ${name} \{[^}]*@include ui-matte-surface`))
+  }
+  assert.match(wheel, /--fan-step: var\(--space-2\)/)
+  assert.match(wheel, /\.node-wheel \.node-wheel__trigger,\s*\.node-wheel \.node-wheel__action \{\s*@include ui-matte-surface;/)
+  assert.match(wheel, /&:hover:not\(:disabled\):not\(\[data-disabled\]\) \{\s*@include ui-matte-surface\(var\(--color-surface-2\)\)/)
+  assert.match(toast, /@include ui-matte-surface\(var\(--color-surface-2\)\)/)
+})
+
+test('compiled board, notification and dialog shells paint the same tinted backdrop as the header', async () => {
+  const { compileString } = await import('sass')
+  const { parse } = await import('postcss')
+  const paths = [
+    ['components/base/TheHeader.vue', '.header__panel'],
+    ['components/base/TheNavbar.vue', '.nav-island'],
+    ['components/base/GlassCard.vue', '.variant-surface'],
+    ['components/branch/BoardControls.vue', '.board-controls-surface', '.board-controls-drawer'],
+    ['components/branch/BoardTabs.vue', '.board-tabs-surface'],
+    ['components/base/ToastContainer.vue', '.toast'],
+    ['components/base/header/NotificationCenter.vue', '.notification-panel'],
+    ['components/ui/overlays/AppModal.vue', '.app-modal'],
+    ['components/ai/TimiPanel.vue', '.timi-panel'],
+    ['components/ai/TimiHub.vue', '.timi-hub'],
+  ]
+  const mixins = await read('assets/styles/mixins.scss')
+  for (const [path, ...selectors] of paths) {
+    const source = (await read(path)).match(/<style scoped lang="scss">([\s\S]*?)<\/style>/)?.[1]
+    assert.ok(source, path)
+    const css = parse(compileString(mixins + '\n' + source).css)
+    for (const selector of selectors) {
+      const props = new Map()
+      css.walkRules(selector, (rule) => {
+        if (rule.parent.type !== 'atrule' || rule.parent.name !== 'supports') return
+        rule.walkDecls((decl) => { props.set(decl.prop, decl.value) })
+      })
+      assert.equal(props.get('backdrop-filter'), 'var(--ui-matte-filter)', selector)
+      assert.match(props.get('background-color') ?? '', /var\(--ui-matte-opacity\), transparent\)/, selector)
+    }
+  }
+})
+
+test('expanded stages show one task list after the counter, while branch marks are square', async () => {
+  const stage = await read('components/branch/MilestoneNode.vue')
+  const branch = await read('components/branch/BranchNode.vue')
+  const card = await read('components/branch/BoardNodeCard.vue')
+  assert.match(stage, /#footer>[\s\S]+?completedIndicatorTasks[\s\S]+?#details>[\s\S]+?<ul v-if="stageTasks.length" class="task-list"/)
+  assert.equal((stage.match(/<ul\b/g) ?? []).length, 1)
+  assert.match(stage, /stageTasks = computed\(\(\) => \[\.\.\.horizonTasks\.value, \.\.\.linkedHabits\.value\]\)/)
+  assert.match(branch, /marker-shape="square"/)
+  assert.doesNotMatch(stage, /marker-shape="square"/)
+  assert.match(card, /markerShape: 'circle'/)
+  assert.match(card, /\.node-marker\.is-square \{ border-radius: calc\(var\(--space-1\) \/ 2\); \}/)
+})
+
+test('board task rows match the counter and truncated titles keep a hover hint', async () => {
+  const card = await read('components/branch/BoardNodeCard.vue')
+  const mixins = await read('assets/styles/mixins.scss')
+  assert.match(card, /<h4 ref="titleEl" class="node-title" :title="titleHint"/)
+  assert.match(card, /title\.scrollWidth > title\.clientWidth \? props\.titleText : undefined/)
+  assert.match(card, /\.node-title \{\s*@include text-ellipsis;[^}]*font-size: var\(--text-sm\);/)
+  assert.doesNotMatch(card, /line-clamp:\s*2/)
+  assert.match(mixins, /@mixin board-node-inset[\s\S]+?border: var\(--ui-border\);[\s\S]+?ui-matte-inset;/)
+  for (const name of ['BranchNode', 'MilestoneNode']) {
+    const node = await read('components/branch/' + name + '.vue')
+    assert.match(node, /:title-text=/)
+    if (name === 'BranchNode') assert.match(node, /\.task-row \{[^}]*@include board-node-inset\(var\(--space-1\) var\(--space-2\)\)/)
+    else {
+      assert.match(node, /plain-summary/)
+      assert.match(node, /\.task-row \{[^}]*@include board-task-strip;/)
+      assert.doesNotMatch(node, /@include board-node-inset/)
+    }
+  }
+})
+
+test('landing board stages show tasks inside the card only after opening', async () => {
+  const landing = await read('pages/index.vue')
+  assert.match(landing, /data-flow-card="stage"[\s\S]+?class="fnode__count"[\s\S]+?<ul v-if="flowPinned\[stage.id\]" class="fnode__tasks"/)
+  assert.doesNotMatch(landing, /stage\.description/)
+})
+
+test('board links retain the hit path and endpoints above a separate decorative outline', async () => {
+  const edge = await read('components/branch/BoardBezierEdge.vue')
+  assert.match(edge, /<path class="board-rope-outline" :d="path" aria-hidden="true"/)
+  assert.match(edge, /<BaseEdge[\s\S]+?:interaction-width="interactionWidth"/)
+  assert.match(edge, /\.board-rope-outline \{[^}]*pointer-events: none;/)
+  assert.match(edge, /distance \* 0\.42/)
+  assert.match(edge, /hasReverse \? Math\.min\(18, Math\.max\(8, distance \* 0\.075\)\)/)
+})
+
+test('node wheel keeps labels accessible without showing tooltips on hover', async () => {
+  const wheel = await read('components/branch/BoardTimiWheel.vue')
+  assert.match(wheel, /:aria-label="action.label"/)
+  assert.match(wheel, /:aria-label="label"/)
+  assert.doesNotMatch(wheel, /data-tooltip|:title=/)
+  assert.match(wheel, /--context-action-size: var\(--space-7\)/)
+  assert.match(wheel, /const open = ref\(false\)/)
+  assert.match(wheel, /@click="toggleActions"/)
+  assert.match(wheel, /props\.actions\.slice\(0, 3\)/)
+  assert.match(wheel, /v-if="open" :id="actionsId" class="node-wheel__actions"/)
+  assert.match(wheel, /inset-inline-start: calc\(100% - var\(--corner-x\)\);\s*inset-block-start: calc\(var\(--corner-nudge\) - var\(--context-trigger-size\) \/ 2\)/)
+  assert.match(wheel, /onClickOutside\(wheel, \(\) => \{ open\.value = false \}\)/)
+  assert.match(wheel, /--fan-step\) \* var\(--fan-x\) \* var\(--fan-side\)/)
+  assert.match(wheel, /data-slot='0'\] \{ --fan-x: -2; --fan-y: -4;/)
+  assert.match(wheel, /data-count='2'\][^\n]+data-slot='1'\]\s*\{\s*--fan-x: 4;\s*--fan-y: 2;/)
+  assert.match(wheel, /@media \(pointer: coarse\) \{[^}]*--context-action-size: var\(--touch-target\)/)
+})
+
+test('board wheel actions run outside the canvas hit layer before the menu closes', async () => {
+  const wheel = await read('components/branch/BoardTimiWheel.vue')
+  const stage = await read('components/branch/MilestoneNode.vue')
+  assert.match(wheel, /ref="anchor"[\s\S]+?<Teleport to="body">[\s\S]+?ref="wheel"/)
+  assert.match(wheel, /@click\.stop="select\(action\.id\)"/)
+  assert.match(wheel, /function select[\s\S]+?emit\('action', id, opener\)\s*open\.value = false/)
+  assert.match(wheel, /\.node-wheel \{[^}]*position: fixed;/)
+  assert.match(stage, /const \{ askAboutCard \} = useTimi\(\)/)
+  assert.doesNotMatch(stage, /useTimi\(\)\.askAboutCard/)
+})
+
+test('each interactive orb uses the same burst without triggering other avatars', async () => {
+  const avatar = await read('components/ai/TimiAvatar.vue')
+  const composer = await read('components/ai/TimiPanel.vue')
+  const wheel = await read('components/branch/BoardTimiWheel.vue')
+  assert.match(avatar, /const activation = ref\(0\)/)
+  assert.match(avatar, /defineExpose\(\{ playBurst \}\)/)
+  assert.match(avatar, /activated && !props\.thinking[\s\S]+?introBurst\.value = true/)
+  assert.match(composer, /<TimiAvatar ref="composerOrb"/)
+  assert.match(composer, /function submit[\s\S]+?composerOrb\.value\?\.playBurst\(\)/)
+  assert.match(wheel, /<TimiAvatar ref="orb"/)
+  assert.match(wheel, /function toggleActions\(\) \{\s*orb\.value\?\.playBurst\(\)\s*open\.value = !open\.value/)
+  for (const source of [avatar, composer, wheel]) assert.doesNotMatch(source, /useTimiOrbPulse/)
+})
+
+test('Timi uses the standard border and only spins where requested', async () => {
+  const hub = await read('components/ai/TimiHub.vue')
+  const avatar = await read('components/ai/TimiAvatar.vue')
+  const toolbarSource = await read('components/branch/BoardControls.vue')
+  const desktop = hub.split("@include desktop {").at(-1)
+  assert.match(desktop, /\.timi-hub \{[\s\S]*?border: var\(--ui-border\)/)
+  assert.doesNotMatch(desktop, /conic-gradient/)
+  assert.match(toolbarSource, /\.board-controls-drawer \{\s*@include board-chrome-surface;/)
+  assert.match(toolbarSource, /class="board-controls-extra"[\s\S]*?:inert="!extraOpen"/)
+  assert.match(avatar, /spin && settings\.animationsEnabled/)
+  assert.match(avatar, /ref="twist" class="timi-avatar__twist"/)
+  assert.match(avatar, /\.timi-avatar__pattern,\s*\.timi-avatar__twist \{\s*transform-box: view-box;\s*transform-origin: 50% 50%;/)
+  assert.match(avatar, /props\.thinking \? Infinity : 1/)
+  assert.match(avatar, /spinner\.animate\(/)
+  assert.match(avatar, /rotate\(620\), offset: 0\.39/)
+  assert.match(avatar, /rotate\(720\), offset: 0\.88/)
+  assert.match(avatar, /timiDriftPoint\(dot, index, phase\)/)
+  assert.match(avatar, /resetMotion\(\)[\s\S]*?duration: 520/)
+  assert.match(avatar, /prefers-reduced-motion: no-preference[\s\S]*?animation: timi-avatar-orbit 12s linear infinite/)
+})
+
+test('the Timi wheel appears only on one selected node without an inline offer button', async () => {
+  const flow = await read('components/branch/BranchFlow.vue')
+  const wheel = await read('components/branch/BoardTimiWheel.vue')
+  const stage = await read('components/branch/MilestoneNode.vue')
+  const branch = await read('components/branch/BranchNode.vue')
+  assert.match(flow, /!isMobile\.value && !cameraRunning\.value && selectedNodeIds\.value\.length === 1 && isNodeSelected\(nodeId\)/)
+  assert.equal((flow.match(/:show-wheel="showNodeWheel\(nodeProps\.id\)"/g) ?? []).length, 2)
+  assert.doesNotMatch(stage, /suggest-next/)
+  assert.match(stage, /<BoardTimiWheel v-if="showWheel && !ghost"/)
+  assert.match(stage, /emit\("propose", milestone\.value\.id\)/)
+  assert.match(stage, /emit\("add-stage", milestone\.value\.id\)/)
+  assert.match(stage, /askAboutCard/)
+  assert.match(branch, /emit\("add-stage"\)/)
+  assert.match(wheel, /:aria-expanded="open"/)
+  assert.match(wheel, /@keydown\.esc\.stop="close"/)
+  assert.match(wheel, /<Transition name="node-wheel-list" :css="motionAllowed">/)
+  assert.match(wheel, /props\.working \|\| thinking\.value/)
+})
+
+test('desktop Timi unfolds from the toolbar without collapsing the search field', async () => {
+  const toolbar = await read('components/branch/BoardControls.vue')
+  const hub = await read('components/ai/TimiHub.vue')
+  const panel = await read('components/ai/TimiPanel.vue')
+  const avatar = await read('components/ai/TimiAvatar.vue')
+  assert.match(toolbar, /<div v-if="agentExpanded && !isMobile" class="board-controls-drawer">[\s\S]*?<TimiHub attached-dock/)
+  assert.match(toolbar, /<AppSearch\s+class="board-search"/)
+  assert.match(toolbar, /\.board-controls \{\s*position: relative;\s*display: flex;\s*flex: 1 1 auto;/)
+  assert.match(toolbar, /\.board-search \{[^}]*flex: 1 1 auto;/)
+  assert.doesNotMatch(toolbar, /searchExpanded|searchTrigger/)
+  assert.match(toolbar, /min-inline-size: min\(calc\(26rem \+ var\(--space-6\)\), calc\(100dvw/)
+  assert.match(toolbar, /inline-size var\(--duration-normal\) var\(--ease-emphasized\)/)
+  assert.match(toolbar, /inline-size: var\(--toolbar-open-width\)/)
+  assert.match(toolbar, /grid-template-rows: minmax\(0, 1fr\)/)
+  assert.match(hub, /:disabled="isMobile \|\| props\.attachedDock"/)
+  assert.match(toolbar, /\.board-controls-drawer \{[\s\S]*?position: absolute;[\s\S]*?inset-block-end: calc\(100% - var\(--space-1\)\);[\s\S]*?inset-inline-start: 50%;[\s\S]*?inline-size: min\(26rem,[\s\S]*?border-block-end: 0;/)
+  assert.match(toolbar, /@enter="enterDrawer" @leave="leaveDrawer"/)
+  assert.match(toolbar, /:inert="drawerEngaged"/)
+  assert.match(toolbar, /\.board-controls-agent \{[\s\S]*?position: absolute;[\s\S]*?inset-inline-start: calc\(100% \+ var\(--island-gap\)\)/)
+  assert.doesNotMatch(toolbar, /\.is-agent-open[^\n]*\{[^}]*min-inline-size/)
+  assert.match(toolbar, /\.board-controls-drawer \{[\s\S]*?translate: -50% 0/)
+  assert.match(toolbar, /getClosedButtonBox\(\): TimiDockBox \| null \{\s*return agentButton\(\)\?\.getBoundingClientRect\(\)/)
+  assert.match(toolbar, /timiDockOrigin\(small, element.getBoundingClientRect\(\)\)/)
+  assert.match(hub, /emit\('close'\)/)
+  assert.match(panel, /variant="primary" icon-only[\s\S]*?aria-label="Отправить"/)
+  assert.match(avatar, /animation: timi-dot-size 3\.8s/)
+  assert.match(avatar, /class="timi-avatar__particle"/)
+})
+
+test('the existing profile groups identity and uses native form actions', async () => {
+  const page = await read('pages/profile.vue')
+  const profile = await read('components/profile/ProfilePanel.vue')
+  assert.ok(page.includes("<ProfilePanel />"))
+  assert.match(profile, /<GlassCard as="article" variant="surface" class="tile tile--identity"/)
+  assert.match(profile, /<form v-else id="profile-form"[^>]+@submit.prevent="saveProfile"/)
+  assert.match(profile, /type="submit" form="profile-form"/)
+  assert.doesNotMatch(profile, /tile--activity|tile--access|tile--account|showAllBadges/)
+  assert.match(profile, /class="heatmap" role="img"/)
+  assert.match(profile, /v-for="badge in primaryBadges"/)
+  const settings = await read('components/settings/SettingsPanel.vue')
+  assert.match(settings, /@click="removeAccountProfile"/)
+  assert.match(settings, /await confirm\([\s\S]+?await authStore\.deleteAccount\(\)/)
+})
+
+test('mobile profile centers the identity and gives all widgets one shared surface', async () => {
+  const { compileString } = await import('sass')
+  const { parse } = await import('postcss')
+  const profile = await read('components/profile/ProfilePanel.vue')
+  const mixins = await read('assets/styles/mixins.scss')
+  const css = profile.match(/<style scoped lang="scss">([\s\S]*)<\/style>/)?.[1] ?? ''
+  const root = parse(compileString(mixins + '\n' + css).css)
+  const desktop = new Map()
+  const mobile = new Map()
+  root.walkRules('.profile-widgets', (rule) => {
+    const data = rule.parent.type === 'atrule' && rule.parent.name === 'media'
+      && rule.parent.params.includes('767px') ? mobile : rule.parent.type === 'root' ? desktop : null
+    if (data) rule.walkDecls((decl) => data.set(decl.prop, decl.value))
+  })
+  assert.equal(desktop.get('display'), 'contents')
+  assert.equal(mobile.get('display'), 'flex')
+  assert.equal(mobile.get('border-radius'), 'var(--radius-xl)')
+  assert.match(profile, /class="mobile-profile-intro">\s*<h1>\{\{ displayName \}\}<\/h1>/)
+  assert.match(profile, /class="profile-widgets"[\s\S]+?tile--heatmap[\s\S]+?tile--badges/)
+})
+
+test('achievement tiles reuse status badges and limit decorative motion', async () => {
+  const profile = await read('components/profile/ProfilePanel.vue')
+  assert.match(profile, /v-for="badge in primaryBadges"/)
+  assert.match(profile, /<AppBadge class="badge__status"/)
+  assert.doesNotMatch(profile, /:title="badge\.title"/)
+  assert.match(profile, /heatSizePx\.value = Math\.max\(0, available\)/)
+  assert.match(profile, /\.heat-cell\[data-level='4'\],\s*\.heatmap-legend i\[data-level='4'\] \{\s*background: var\(--color-accent\)/)
+  assert.match(profile, /@media \(prefers-reduced-motion: no-preference\) \{\s*\.badge__medal/)
+  assert.match(profile, /@media \(prefers-reduced-motion: reduce\) \{\s*&:active/)
+  assert.match(profile, /animation: achievement-fill var\(--transition-surface-in\)/)
+})
+
+test('stretch achievements use existing counters and keep unfinished tiles readable', async () => {
+  const profile = await read('components/profile/ProfilePanel.vue')
+  for (const [name, counter, target] of [
+    ['lvl15', 'userStore.level', 15], ['tasks250', 'userStore.completedTasksCount', 250],
+    ['tasks500', 'userStore.completedTasksCount', 500], ['streak14', 'activityStreak.value', 14],
+    ['stages25', 'completedMilestones.value', 25], ['activeDays30', 'activeDaysCount.value', 30],
+    ['stages10', 'completedMilestones.value', 10], ['branches10', 'branchCount.value', 10],
+    ['league10000', 'userStore.leaguePoints', 10000], ['habits7', 'habitCount.value', 7],
+  ]) {
+    const row = profile.split('\n').find(line => line.includes("makeBadge('" + name + "'"))
+    assert.ok(row?.includes(counter + ', ' + target + ','))
+  }
+  assert.match(profile, /badge\.earned \? 'is-earned' : 'is-in-progress'/)
+  assert.match(profile, /\.is-in-progress & \{[^}]*color: var\(--color-text-muted\)/)
+})
+
+test('landing keeps its section order and gives Timi a local motion lifecycle', async () => {
+  const page = await read('pages/index.vue')
+  const timi = await read('components/base/LandingTimiIntro.vue')
+  assert.match(page, /id="showcase"[\s\S]+?<LandingTimiIntro\s*\/>[\s\S]+?id="collab"[\s\S]+?id="cross-device"/)
+  assert.doesNotMatch(timi, /navigateTo|localStorage|sessionStorage|\/api\/ai\/act/)
+  assert.match(timi, /\/api\/ai\/landing/)
+  assert.match(page, /matchMediaController.add\('\(prefers-reduced-motion: no-preference\)', registerTailReveals\)/)
+  assert.match(page, /if \(!root\.isConnected\) return\s+layoutFlowWire\(\)/)
+  assert.match(timi, /const count = 540/)
+  assert.match(timi, /useIntersectionObserver\(section,/)
+  assert.match(timi, /documentVisibility\.value === 'visible'/)
+  assert.match(timi, /gsap\.timeline\(\{ paused: true, repeat: -1, onUpdate: paint \}\)/)
+  assert.match(timi, /timeline\.kill\(\)/)
+  assert.match(timi, /const hoverStates = \['magnet', 'vortex', 'lens', 'shards', 'current'\]/)
+  assert.match(timi, /hoverSequence\.kill\(\)/)
+  assert.match(timi, /gsap\.killTweensOf\(pointer\)/)
+  assert.match(timi, /host\.addEventListener\('pointerleave', leavePointer\)/)
+  assert.doesNotMatch(timi, /timi-intro__motion|Приостановить анимацию Тими/)
+  assert.doesNotMatch(timi, /\.timi-intro__shell \{[^}]*background:/)
+  assert.match(timi, /<form[^>]+@submit\.prevent="submitPreview"/)
+  assert.match(timi, /composerOrb\.value\?\.playBurst\(\)[\s\S]*?pulsePreview\?\.\(\)/)
+  assert.match(timi, /impact\.mode = nextBurst\+\+ % 3/)
+  assert.match(timi, /host\.addEventListener\('pointerenter', movePointer\)/)
+  assert.match(timi, /if \(run\) \{\s*redraw\(\)\s*beginHover\(\)/)
+  assert.match(timi, /petals: 1[\s\S]*waist: 0\.96[\s\S]*bands: 1[\s\S]*mist: 0\.9/)
+  assert.match(timi, /useTimeoutFn\([^\n]+3000/)
+  assert.match(timi, /<Icon :icon="smile"/)
+  assert.match(timi, /--reply-x/)
+  assert.doesNotMatch(timi, /timi-intro__questions|Попробовать Тими/)
 })

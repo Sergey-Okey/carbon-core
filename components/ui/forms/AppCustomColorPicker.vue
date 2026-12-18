@@ -57,7 +57,7 @@
       </p>
     </div>
 
-    <AppModal v-if="isOpen" title="Свой цвет" size="sm" @close="close">
+    <AppModal v-if="isOpen" title="Свой цвет" size="sm" as-form @close="close" @submit="apply">
       <div class="color-modal">
         <div class="palette-row">
           <div class="palette-stage">
@@ -82,23 +82,41 @@
           </div>
 
           <div class="color-preview-panel">
-            <div class="color-large-preview" :style="{ '--custom-color': safeDraftColor }">
-              <span>{{ safeDraftColor }}</span>
+            <div class="color-comparison">
+              <div class="color-comparison__samples" role="group" aria-label="Предпросмотр цвета">
+                <span :style="{ backgroundColor: openedColor }" :aria-label="`Текущий цвет: ${openedColor}`" role="img" />
+                <span :style="{ backgroundColor: safeDraftColor }" :aria-label="`Новый цвет: ${safeDraftColor}`" role="img" />
+              </div>
+              <AppButton type="button" variant="ghost" size="md" icon-only aria-label="Вернуть текущий цвет"
+                title="Вернуть текущий цвет" @click="resetToCurrentColor">
+                <Undo2 :size="16" aria-hidden="true" />
+              </AppButton>
             </div>
-            <AppButton type="button" variant="secondary" size="lg" @click="resetToCurrentColor">
-              Текущий
-            </AppButton>
+            <AppFormField label="HEX" :for-id="hexId" :error="hexError">
+              <AppInput
+                :id="hexId"
+                :model-value="hexText"
+                size="md"
+                placeholder="#RRGGBB"
+                maxlength="7"
+                autocomplete="off"
+                spellcheck="false"
+                :invalid="Boolean(hexError)"
+                @update:model-value="updateHex"
+                @blur="hexTouched = true"
+              />
+            </AppFormField>
           </div>
         </div>
 
         <label class="brightness-control">
-          <span>Яркость</span>
+          <span class="brightness-label">Яркость <span aria-hidden="true">{{ brightness }}%</span></span>
           <input
             v-model.number="brightness"
             type="range"
-            min="8"
+            min="0"
             max="100"
-            :style="{ '--custom-color': safeDraftColor }"
+            :style="{ '--custom-color': safeDraftColor, '--full-color': fullBrightnessColor }"
             @input="setBrightness"
           />
         </label>
@@ -109,16 +127,17 @@
             <AppButton
               type="button"
               variant="secondary"
-              size="lg"
+              size="md"
+              icon-only
               :disabled="!canSaveDraft"
-              :aria-label="canSaveDraft ? 'Сохранить в быстрые цвета' : 'Цвет уже в быстрых'"
+              :aria-label="canSaveDraft ? 'Сохранить в быстрые цвета' : 'Сохранить цвет'"
+              title="Сохранить в быстрые цвета"
               @click="saveDraftToQuick"
             >
-              <Bookmark :size="14" :stroke-width="2.2" />
-              Сохранить
+              <Bookmark :size="16" aria-hidden="true" />
             </AppButton>
           </div>
-          <div v-if="savedColors.length" class="swatch-shell saved-swatches" role="group" aria-label="Сохранённые цвета">
+          <div v-if="savedColors.length" class="saved-swatches" role="group" aria-label="Сохранённые цвета">
             <div
               v-for="color in savedColors"
               :key="`saved-${color}`"
@@ -130,26 +149,27 @@
                 type="button"
                 class="saved-swatch__color"
                 :aria-label="color"
+                :aria-pressed="normalizeColor(draftColor) === color"
                 @click="selectSwatch(color)"
               />
               <button
                 type="button"
                 class="saved-swatch__remove"
-                aria-label="Удалить цвет"
+                :aria-label="`Удалить цвет ${color}`"
                 @click="removeSaved(color)"
               >
                 <X :size="10" :stroke-width="2.6" />
               </button>
             </div>
           </div>
-          <p v-else class="saved-empty">Выберите цвет на круге и нажмите «Сохранить».</p>
+          <p v-else class="saved-empty">Нет сохранённых цветов</p>
         </div>
       </div>
 
       <template #footer>
         <div class="modal-actions">
-          <AppButton type="button" variant="secondary" size="lg" @click="close">Отмена</AppButton>
-          <AppButton type="button" variant="primary" size="lg" :disabled="!isValidColor" @click="apply">
+          <AppButton type="button" variant="secondary" size="md" @click="close">Отмена</AppButton>
+          <AppButton type="submit" variant="primary" size="md" :disabled="!isValidColor">
             Применить
           </AppButton>
         </div>
@@ -162,7 +182,8 @@
 import Bookmark from 'lucide-vue-next/dist/esm/icons/bookmark.js'
 import Pipette from 'lucide-vue-next/dist/esm/icons/pipette.js'
 import X from 'lucide-vue-next/dist/esm/icons/x.js'
-import { contrastInk } from '~/utils/contrastColor'
+import Undo2 from 'lucide-vue-next/dist/esm/icons/undo-2.js'
+import { contrastInk, parseColorToRgb, resolveCssColor } from '~/utils/contrastColor'
 import {
   readSavedColors,
   removeQuickColor,
@@ -224,18 +245,28 @@ const emit = defineEmits<{
 }>()
 
 const isOpen = ref(false)
-const draftColor = ref(props.modelValue)
+const draftColor = ref('#d6d6d6')
+const openedColor = ref(draftColor.value)
+const hexText = ref(draftColor.value)
+const hexTouched = ref(false)
+const hexId = useId()
 const brightness = ref(100)
+const brightnessBase = ref(draftColor.value)
 const wheelRef = ref<HTMLCanvasElement | null>(null)
 const savedColors = ref(readSavedColors())
-const isValidColor = computed(() => /^#[0-9a-fA-F]{6}$/.test(draftColor.value))
-const safeDraftColor = computed(() => (isValidColor.value ? draftColor.value : '#d6d6d6'))
+const isValidColor = computed(() => Boolean(parseHexInput(hexText.value)))
+const hexError = computed(() => hexTouched.value && !isValidColor.value ? 'Введите HEX, например #D6B1C2' : '')
+const safeDraftColor = computed(() => draftColor.value)
+const fullBrightnessColor = computed(() => {
+  const { h, s } = hexToHsv(draftColor.value === '#000000' ? brightnessBase.value : draftColor.value)
+  return hsvToHex(h, s, 1)
+})
 const isCustomActive = computed(() => props.active)
 const colorCaption = computed(() =>
   props.modelValue.startsWith('var(') ? 'акцент' : props.modelValue
 )
 
-const canSaveDraft = computed(() => isNewQuickColor(draftColor.value))
+const canSaveDraft = computed(() => isValidColor.value && isNewQuickColor(draftColor.value))
 const canSaveCurrent = computed(() => isNewQuickColor(props.modelValue))
 
 const paletteCursorStyle = computed(() => {
@@ -249,19 +280,11 @@ const paletteCursorStyle = computed(() => {
   }
 })
 
-const wheelHue = computed(() => Math.round(hexToHsv(safeDraftColor.value).h))
+const wheelHue = computed(() => Math.round(hexToHsv(safeDraftColor.value).h) % 360)
 const wheelValueText = computed(() => {
   const hsv = hexToHsv(safeDraftColor.value)
   return `Оттенок ${Math.round(hsv.h)}°, насыщенность ${Math.round(hsv.s * 100)}%`
 })
-
-watch(
-  () => props.modelValue,
-  (value) => {
-    draftColor.value = value
-    syncBrightness(value)
-  }
-)
 
 watch([isOpen, brightness], () => {
   if (!isOpen.value) return
@@ -286,25 +309,45 @@ function normalizeColor(color: string) {
   return color.trim().toLowerCase()
 }
 
+function parseHexInput(text: string) {
+  const match = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(text.trim())
+  if (!match) return ''
+  const digits = match[1]!.toLowerCase()
+  return '#' + (digits.length === 3 ? digits.replace(/./g, digit => digit.repeat(2)) : digits)
+}
+
+function setDraft(color: string, syncText = true) {
+  draftColor.value = color
+  if (color !== '#000000') brightnessBase.value = color
+  if (syncText) {
+    hexText.value = color
+    hexTouched.value = false
+  }
+}
+
+function updateHex(value: string | number | undefined) {
+  hexText.value = String(value ?? '')
+  const nextColor = parseHexInput(hexText.value)
+  if (nextColor) {
+    setDraft(nextColor, false)
+    syncBrightness(nextColor)
+  }
+}
+
 function open() {
-  draftColor.value = props.modelValue
-  syncBrightness(props.modelValue)
+  const rgb = parseColorToRgb(resolveCssColor(props.modelValue))
+  openedColor.value = rgb ? rgbToHex(rgb.r, rgb.g, rgb.b) : '#d6d6d6'
+  brightnessBase.value = openedColor.value
+  resetToCurrentColor()
   isOpen.value = true
 }
 
-function close() {
-  draftColor.value = props.modelValue
-  syncBrightness(props.modelValue)
-  isOpen.value = false
-}
+function close() { isOpen.value = false }
 
-function resetToCurrentColor() {
-  draftColor.value = props.modelValue
-  syncBrightness(props.modelValue)
-}
+function resetToCurrentColor() { selectSwatch(openedColor.value) }
 
 function selectSwatch(color: string) {
-  draftColor.value = color
+  setDraft(color)
   syncBrightness(color)
 }
 
@@ -320,13 +363,12 @@ function pickFromPalette(event: PointerEvent) {
   const y = ((event.clientY - rect.top) / rect.height) * size
   const sampled = colorAt(x, y, size, brightness.value / 100)
   if (!sampled) return
-  draftColor.value = sampled
+  setDraft(sampled)
 }
 
 function setBrightness() {
-  if (!isValidColor.value) return
-  const hsv = hexToHsv(draftColor.value)
-  draftColor.value = hsvToHex(hsv.h, hsv.s, brightness.value / 100)
+  const hsv = hexToHsv(draftColor.value === '#000000' ? brightnessBase.value : draftColor.value)
+  setDraft(hsvToHex(hsv.h, hsv.s, brightness.value / 100))
 }
 
 function adjustFromWheelKeys(event: KeyboardEvent) {
@@ -342,7 +384,7 @@ function adjustFromWheelKeys(event: KeyboardEvent) {
 
   event.preventDefault()
   event.stopPropagation()
-  draftColor.value = hsvToHex(h, s, hsv.v)
+  setDraft(hsvToHex(h, s, hsv.v))
 }
 
 function syncBrightness(color: string) {
@@ -430,8 +472,6 @@ function drawWheel() {
     canvas.width = size
     canvas.height = size
   }
-  canvas.style.width = `${css}px`
-  canvas.style.height = `${css}px`
 
   const ctx = canvas.getContext('2d')
   if (!ctx) return
@@ -482,7 +522,7 @@ function removeSaved(color: string) {
 
 function apply() {
   if (!isValidColor.value) return
-  emit('update:modelValue', draftColor.value)
+  emit('update:modelValue', draftColor.value === openedColor.value ? props.modelValue : draftColor.value)
   isOpen.value = false
 }
 </script>
@@ -576,7 +616,7 @@ function apply() {
   .quick-dot {
     width: var(--space-9);
     height: var(--space-9);
-    border-radius: var(--radius-md);
+    border-radius: var(--color-swatch-radius, var(--radius-md));
   }
 
   .quick-strip {
@@ -746,7 +786,7 @@ function apply() {
   place-items: center;
   width: var(--space-8);
   height: var(--space-8);
-  border-radius: var(--radius-md);
+  border-radius: var(--color-swatch-radius, var(--radius-md));
   background: var(--custom-color);
   color: var(--custom-ink, var(--color-text-inverse));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-text-primary) 12%, transparent);
@@ -808,41 +848,34 @@ function apply() {
 
 .color-modal {
   display: grid;
-  gap: var(--space-4);
-  min-width: 0;
+  gap: var(--space-3);
+  min-inline-size: 0;
 }
 
 .palette-row {
   display: grid;
-  grid-template-columns: auto minmax(120px, 1fr);
-  align-items: stretch;
+  grid-template-columns: minmax(0, 8rem) minmax(0, 1fr);
+  align-items: center;
   gap: var(--space-4);
-  min-width: 0;
+  min-inline-size: 0;
 }
 
 .palette-stage {
-  @include nest-shell(var(--radius-lg), var(--space-2));
-  position: relative;
   display: grid;
   place-items: center;
-  width: calc(160px + var(--space-2) * 2);
-  height: calc(160px + var(--space-2) * 2);
-  border: var(--ui-border);
-  background: var(--glass-surface);
-  -webkit-backdrop-filter: var(--glass-filter);
-  backdrop-filter: var(--glass-filter);
+  min-inline-size: 0;
 }
 
 .palette-wheel-wrap {
   position: relative;
-  width: 160px;
-  height: 160px;
+  inline-size: min(100%, 8rem);
+  aspect-ratio: 1;
 }
 
 .palette-wheel {
   display: block;
-  width: 160px;
-  height: 160px;
+  inline-size: 100%;
+  block-size: 100%;
   border: none;
   border-radius: var(--radius-full);
   cursor: crosshair;
@@ -855,8 +888,8 @@ function apply() {
 
 .palette-cursor {
   position: absolute;
-  width: var(--space-4);
-  height: var(--space-4);
+  inline-size: var(--space-4);
+  block-size: var(--space-4);
   border: 2px solid var(--color-text-primary);
   border-radius: var(--radius-full);
   background: color-mix(in srgb, var(--color-bg) 35%, transparent);
@@ -867,69 +900,72 @@ function apply() {
 
 .color-preview-panel {
   display: grid;
-  grid-template-rows: 1fr auto;
-  gap: var(--space-3);
-  min-width: 0;
-
-  :deep(.app-button) {
-    width: 100%;
-  }
+  gap: var(--space-2);
+  min-inline-size: 0;
 }
 
-.color-large-preview {
-  @include nest-shell(var(--radius-lg), var(--space-3));
+.color-comparison {
   display: flex;
-  align-items: flex-end;
-  justify-content: flex-start;
-  min-height: var(--space-16);
-  background: var(--custom-color);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-text-primary) 10%, transparent);
+  align-items: center;
+  gap: var(--space-1);
+}
 
-  span {
-    padding: var(--space-1) var(--space-2);
-    border-radius: var(--radius-full);
-    background: var(--glass-surface-strong);
-    color: var(--color-text-primary);
-    font-size: var(--text-xs);
-    font-weight: var(--weight-semibold);
-    font-variant-numeric: tabular-nums;
-    -webkit-backdrop-filter: var(--glass-filter);
-    backdrop-filter: var(--glass-filter);
-  }
+.color-comparison__samples {
+  display: grid;
+  flex: 1 1 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  min-block-size: var(--space-9);
+  overflow: hidden;
+  border: var(--ui-border);
+  border-radius: var(--radius-xs);
+}
+
+@media (max-width: 339px) {
+  .palette-row { grid-template-columns: 1fr; }
 }
 
 .brightness-control {
   display: grid;
-  gap: var(--space-2);
-  color: var(--color-text-muted);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-semibold);
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
 
   input {
-    width: 100%;
-    height: 10px;
+    inline-size: 100%;
+    block-size: var(--space-8);
+    margin: 0;
     appearance: none;
-    border-radius: var(--radius-full);
-    background: linear-gradient(90deg, color-mix(in srgb, var(--color-bg) 80%, black) 0%, var(--custom-color) 100%);
+    background: transparent;
     cursor: pointer;
 
     &:focus-visible {
       @include focus-ring(var(--focus-ring-shadow), null);
     }
 
+    &::-webkit-slider-runnable-track {
+      block-size: var(--space-1);
+      border-radius: var(--radius-full);
+      background: linear-gradient(90deg, black, var(--full-color));
+    }
+
+    &::-moz-range-track {
+      block-size: var(--space-1);
+      border-radius: var(--radius-full);
+      background: linear-gradient(90deg, black, var(--full-color));
+    }
+
     &::-webkit-slider-thumb {
       appearance: none;
-      width: var(--control-glyph);
-      height: var(--control-glyph);
+      inline-size: var(--space-4);
+      block-size: var(--space-4);
+      margin-block-start: calc((var(--space-1) - var(--space-4)) / 2);
       border: 2px solid var(--color-text-primary);
       border-radius: var(--radius-full);
       background: var(--custom-color);
-      box-shadow: 0 1px 4px color-mix(in srgb, var(--color-bg) 40%, transparent);
     }
 
     &::-moz-range-thumb {
-      width: var(--control-glyph);
-      height: var(--control-glyph);
+      inline-size: var(--space-4);
+      block-size: var(--space-4);
       border: 2px solid var(--color-text-primary);
       border-radius: var(--radius-full);
       background: var(--custom-color);
@@ -937,58 +973,30 @@ function apply() {
   }
 }
 
-.swatch-shell {
-  @include nest-shell(var(--radius-md), var(--space-1));
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(var(--space-8), 1fr));
-  gap: var(--space-1);
-  border: var(--ui-border);
-  background: var(--glass-surface);
-}
-
-.saved-swatch__color {
-  @include nest-item;
-  aspect-ratio: 1;
-  margin: 0;
-  padding: 0;
-  border: none;
-  background: var(--custom-color);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-text-primary) 10%, transparent);
-  cursor: pointer;
-
-  &:focus-visible {
-    @include focus-ring(
-      var(--focus-ring-shadow),
-      inset 0 0 0 1px color-mix(in srgb, var(--color-text-primary) 10%, transparent)
-    );
-  }
-}
-
-.saved-swatch.active .saved-swatch__color {
-  box-shadow:
-    0 0 0 var(--focus-ring-width) var(--color-surface-1),
-    0 0 0 calc(var(--focus-ring-width) * 2) var(--custom-color);
+.brightness-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2);
+  font-variant-numeric: tabular-nums;
 }
 
 .saved-block {
   display: grid;
-  gap: var(--space-2);
-  min-width: 0;
+  gap: var(--space-1);
+  min-inline-size: 0;
+  padding-block-start: var(--space-1);
+  border-block-start: var(--ui-border);
 }
 
 .saved-block__head {
   display: flex;
-  align-items: center;
   justify-content: space-between;
+  align-items: center;
+  min-inline-size: 0;
   gap: var(--space-2);
-  min-width: 0;
-  color: var(--color-text-muted);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-semibold);
-
-  span {
-    @include text-ellipsis;
-  }
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
 }
 
 .saved-empty {
@@ -996,45 +1004,61 @@ function apply() {
   margin: 0;
 }
 
+.saved-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  padding-block: var(--space-1);
+}
+
 .saved-swatch {
   position: relative;
-  aspect-ratio: 1;
+  inline-size: var(--space-9);
+  block-size: var(--space-9);
 }
 
 .saved-swatch__color {
-  width: 100%;
-  height: 100%;
+  inline-size: 100%;
+  block-size: 100%;
+  margin: 0;
+  padding: 0;
+  border: var(--ui-border);
+  border-radius: var(--radius-full);
+  background: var(--custom-color);
+  cursor: pointer;
+
+  &:focus-visible { @include focus-ring; }
+}
+
+.saved-swatch.active .saved-swatch__color {
+  box-shadow:
+    0 0 0 1px var(--color-surface-1),
+    0 0 0 2px var(--custom-color);
 }
 
 .saved-swatch__remove {
   position: absolute;
-  top: 2px;
-  right: 2px;
+  inset-block-start: 0;
+  inset-inline-end: 0;
   display: grid;
   place-items: center;
-  width: var(--space-4);
-  height: var(--space-4);
-  margin: 0;
+  inline-size: var(--space-4);
+  block-size: var(--space-4);
   padding: 0;
   border: none;
   border-radius: var(--radius-full);
-  background: var(--glass-surface-strong);
+  background: var(--color-surface-3);
   color: var(--color-text-primary);
   cursor: pointer;
+  transform: translate(20%, -20%);
 
   &::after {
     content: '';
     position: absolute;
-    inset-block-start: 50%;
-    inset-inline-start: 50%;
-    width: var(--space-6);
-    height: var(--space-6);
-    transform: translate(-50%, -50%);
+    inset: calc(var(--space-1) * -1);
   }
 
-  &:focus-visible {
-    @include focus-ring(var(--focus-ring-shadow), null);
-  }
+  &:focus-visible { @include focus-ring; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1083,19 +1107,11 @@ function apply() {
   .inline .quick-dot {
     width: var(--space-10);
     height: var(--space-10);
-    border-radius: var(--radius-md);
+    border-radius: var(--color-swatch-radius, var(--radius-md));
   }
 
   .color-save {
     width: var(--touch-target);
-  }
-
-  .palette-row {
-    grid-template-columns: 1fr;
-  }
-
-  .palette-stage {
-    justify-self: center;
   }
 
 }

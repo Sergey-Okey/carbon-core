@@ -21,7 +21,7 @@
           <AppInput
             id="branch-name"
             v-model="form.name"
-            size="lg"
+            size="md"
             required
             placeholder="Название ветки"
             autocomplete="off"
@@ -31,23 +31,7 @@
         </AppFormField>
       </div>
 
-      <AppFormDetails :key="branch?.id" label="Описание и оформление" :initially-open="Boolean(form.description)">
-        <div class="visual-row">
-          <AppFormField hide-label label="Иконка">
-            <AppIconPicker v-model="form.icon" :preview-limit="3" role="group" aria-label="Иконка" />
-          </AppFormField>
-
-          <AppFormField hide-label label="Цвет">
-            <AppCustomColorPicker
-              v-model="form.markerColor"
-              compact
-              label="Выбрать цвет"
-              size="lg"
-              role="group"
-              aria-label="Цвет маркера"
-            />
-          </AppFormField>
-        </div>
+      <AppFormDetails :key="branch?.id" label="Описание" :initially-open="Boolean(form.description)">
         <AppFormField hide-label label="Описание" for-id="branch-description">
           <AppNoteEditor
             id="branch-description"
@@ -59,26 +43,26 @@
           />
         </AppFormField>
       </AppFormDetails>
+      <BoardEditorAppearance v-model:icon="form.icon" v-model:color="form.markerColor" />
     </div>
 
     <template #footer>
       <div class="modal-actions">
         <AppButton
           v-if="branch"
-          size="lg"
+          size="md"
           type="button"
           variant="ghost"
           class="modal-actions__danger"
           aria-label="Удалить ветку"
-          title="Удалить ветку"
           @click="emit('delete')"
         >
           <Trash2 :size="18" aria-hidden="true" />
           Удалить
         </AppButton>
-        <AppButton size="lg" type="button" variant="secondary" @click="emit('close')">Отмена</AppButton>
+        <AppButton size="md" type="button" variant="secondary" @click="emit('close')">Отмена</AppButton>
         <AppButton
-          size="lg"
+          size="md"
           type="submit"
           variant="primary"
           :disabled="!canSubmit"
@@ -175,18 +159,4 @@ function handleSubmit() {
   min-width: 0;
 }
 
-.visual-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-items: start;
-  gap: var(--form-field-gap);
-  min-width: 0;
-  width: 100%;
-
-  > :last-child {
-    min-width: 0;
-    width: max-content;
-    max-width: 100%;
-  }
-}
 </style>

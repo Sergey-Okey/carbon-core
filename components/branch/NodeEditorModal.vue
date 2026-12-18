@@ -22,7 +22,7 @@
             <AppInput
               id="milestone-name"
               v-model="form.name"
-              size="lg"
+              size="md"
               required
               placeholder="Название этапа"
               autocomplete="off"
@@ -63,7 +63,7 @@
       </section>
       <AppFormDetails
         :key="milestone.id"
-        label="Описание и оформление"
+        label="Описание"
         :initially-open="Boolean(form.description)"
       >
         <AppFormField hide-label label="Описание" for-id="milestone-description">
@@ -75,42 +75,27 @@
             placeholder="Краткое описание этапа"
           />
         </AppFormField>
-        <div class="sheet-form__grid">
-          <AppFormField hide-label label="Иконка">
-            <AppIconPicker v-model="form.icon" :preview-limit="3" role="group" aria-label="Иконка" />
-          </AppFormField>
-          <AppFormField hide-label label="Цвет">
-            <AppCustomColorPicker
-              v-model="form.markerColor"
-              compact
-              label="Выбрать цвет"
-              size="lg"
-              role="group"
-              aria-label="Цвет маркера"
-            />
-          </AppFormField>
-        </div>
       </AppFormDetails>
+      <BoardEditorAppearance v-model:icon="form.icon" v-model:color="form.markerColor" />
     </div>
 
     <template #footer>
       <div class="modal-actions">
         <AppButton
           v-if="!props.isCreateMode"
-          size="lg"
+          size="md"
           type="button"
           variant="ghost"
           class="modal-actions__danger"
           aria-label="Удалить этап"
-          title="Удалить этап"
           @click="handleDelete"
         >
           <Trash2 :size="18" aria-hidden="true" />
           Удалить
         </AppButton>
-        <AppButton size="lg" type="button" variant="secondary" @click="emit('close')">Отмена</AppButton>
+        <AppButton size="md" type="button" variant="secondary" @click="emit('close')">Отмена</AppButton>
         <AppButton
-          size="lg"
+          size="md"
           type="submit"
           variant="primary"
           :disabled="!canSubmit"
@@ -310,15 +295,4 @@ function handleQuickTask(data: TaskFormData) {
   }
 }
 
-.sheet-form__grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-items: start;
-  gap: var(--form-field-gap);
-  min-width: 0;
-
-  > * {
-    min-width: 0;
-  }
-}
 </style>

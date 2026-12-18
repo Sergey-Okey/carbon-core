@@ -1,8 +1,5 @@
 <template>
   <div class="dock-status">
-    <div class="dock-status__request">
-      <span>{{ request }}</span>
-    </div>
     <div class="dock-status__result" :class="{ 'is-busy': busy, 'is-error': failed }" role="status">
       <i aria-hidden="true" />
       <span>{{ result }}</span>
@@ -12,7 +9,7 @@
 
 <script setup lang="ts">
 
-defineProps<{ request: string; result: string; busy: boolean; failed: boolean }>()
+defineProps<{ result: string; busy: boolean; failed: boolean }>()
 </script>
 
 <style scoped lang="scss">
@@ -27,18 +24,11 @@ defineProps<{ request: string; result: string; busy: boolean; failed: boolean }>
   color: var(--color-text-primary);
 }
 
-.dock-status__request,
 .dock-status__result {
   display: flex;
   align-items: center;
   gap: var(--space-2);
   padding-inline: var(--space-2);
-}
-
-.dock-status__request {
-  padding-block-start: var(--space-2);
-  color: var(--color-text-secondary);
-  span { @include text-ellipsis; }
 }
 
 .dock-status__result {

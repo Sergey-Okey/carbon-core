@@ -2,6 +2,8 @@ import { useSettingsStore } from '~/stores/settings.store'
 
 export type FeedbackType = 'selection' | 'success' | 'warning' | 'error'
 
+const FEEDBACK_SIGNAL_GAIN = 0.078
+
 const tones: Record<FeedbackType, Array<[number, number]>> = {
   selection: [[440, 0.05]],
   success: [[620, 0.08], [820, 0.1]],
@@ -25,7 +27,7 @@ export function useFeedback() {
     await Promise.allSettled([
       settingsStore.hapticsEnabled ? playHaptic(type) : Promise.resolve(),
       settingsStore.soundEnabled && type !== 'selection'
-        ? playTone(type, settingsStore.soundVolume)
+        ? playTone(type)
         : Promise.resolve(),
     ])
   }
@@ -39,7 +41,7 @@ async function playHaptic(type: FeedbackType) {
   navigator.vibrate(type === 'selection' ? 12 : [18, 28, 24])
 }
 
-async function playTone(type: FeedbackType, volume: number) {
+async function playTone(type: FeedbackType) {
   if (!feedbackUnlocked) return
   const AudioContextClass =
     window.AudioContext ||
@@ -57,7 +59,7 @@ async function playTone(type: FeedbackType, volume: number) {
     oscillator.connect(gain)
     gain.connect(context.destination)
     oscillator.frequency.value = frequency
-    gain.gain.setValueAtTime(Math.max(0.001, volume * 0.12), context.currentTime + offset)
+    gain.gain.setValueAtTime(FEEDBACK_SIGNAL_GAIN, context.currentTime + offset)
     gain.gain.exponentialRampToValueAtTime(0.001, context.currentTime + offset + duration)
     oscillator.start(context.currentTime + offset)
     oscillator.stop(context.currentTime + offset + duration)

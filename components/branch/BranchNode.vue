@@ -1,73 +1,64 @@
 <template>
-  <GlassCard :id="`node-${data.branchId}`" class="branch-node" variant="surface" no-padding :class="{
+  <BoardNodeCard :id="`node-${data.branchId}`" class="branch-node" :class="{
     completed: isBranchCompleted,
     expanded: isExpanded,
     selected: selected,
-  }" :style="nodeStyle" data-tour="board-branch-node" @mouseenter="handleMouseEnter" @mouseleave="handleMouseLeave">
-    <div class="node-main">
-      <div class="node-header">
-        <span class="node-icon" aria-hidden="true">
-          <component :is="iconComponent" :size="18" :weight="iconWeight" />
-        </span>
-        <div class="header-actions">
-          <div class="node-marker"></div>
-          <button type="button" class="edit-btn nodrag" aria-label="Изменить ветку" @click.stop="emit('edit', data.branchId)">
-            <PenSquare :size="14" />
-          </button>
-        </div>
-      </div>
-      <div class="node-title-row">
-        <h4>{{ branchName }}</h4>
-        <button type="button" class="expand-btn nodrag" aria-label="Подробности ветки" @click.stop="togglePinned">
-          <ChevronDown :size="16" :class="{ rotated: isExpanded }" />
-        </button>
-      </div>
-      <div class="node-foot">
-        <div class="progress-dashes" v-if="indicatorTasks > 0">
-          <span v-for="i in indicatorTasks" :key="i" class="dash"
-            :class="{ filled: i <= completedIndicatorTasks }"></span>
-        </div>
-        <div class="task-counter">{{ totalTasks }} {{ pluralRu(totalTasks, 'задача', 'задачи', 'задач') }}</div>
-        <div v-if="isBranchCompleted" class="completed-label">Выполнена</div>
-      </div>
-    </div>
+  }" :style="nodeStyle" data-tour="board-branch-node" :expanded="isExpanded" :details-id="detailsId"
+    :title-text="branchName" marker-shape="square"
+    :edit-label="canEdit ? 'Изменить ветку' : undefined"
+    details-label="Подробности ветки"
+    :progress-total="indicatorTasks" :progress-done="completedIndicatorTasks"
+    @edit="emit('edit', data.branchId)" @toggle-details="togglePinned">
+    <template #icon><component :is="iconComponent" :size="18" :weight="iconWeight" /></template>
+    <template #title>{{ branchName }}</template>
+    <template #footer>
+      <div class="task-counter">{{ totalTasks }} {{ pluralRu(totalTasks, 'задача', 'задачи', 'задач') }}</div>
+      <AppBadge v-if="isBranchCompleted" variant="success" size="sm" class="completed-label">Выполнена</AppBadge>
+    </template>
 
-    <Transition name="expand">
-      <div v-if="isExpanded" class="node-details nowheel nodrag nopan" @wheel.stop>
-        <section class="detail-section">
-          <h5 class="detail-label">Описание</h5>
-          <AppNoteContent class="detail-text" :source="branchDescription" />
-        </section>
+    <template #details>
+      <Transition name="expand">
+        <div v-if="isExpanded" :id="detailsId" class="node-details nowheel nodrag nopan" @wheel.stop>
+          <section class="detail-section">
+            <h5 class="detail-label">Описание</h5>
+            <AppNoteContent class="detail-text" :source="branchDescription" />
+          </section>
 
-        <section class="detail-section">
-          <div class="detail-heading">
-            <h5 class="detail-label">Задачи</h5>
-            <span v-if="linkedTasks.length" class="detail-count">
-              {{ completedLinkedTasks }}/{{ linkedTasks.length }}
-            </span>
-          </div>
-          <ul v-if="linkedTasks.length" class="task-list">
-            <li v-for="(task, index) in linkedTasks" :key="task.id" class="task-row"
-              :class="{ done: task.done, archived: isArchivedTask(task) }">
-              <span class="task-index" aria-hidden="true">{{ index + 1 }}</span>
-              <span class="task-title">{{ task.title }}</span>
-              <TimiAskButton v-if="task.type !== 'HABIT'" :card="task" />
-            </li>
-          </ul>
-          <p v-else class="detail-empty">Нет привязанных задач</p>
-        </section>
-      </div>
-    </Transition>
+          <section class="detail-section">
+            <div class="detail-heading">
+              <h5 class="detail-label">Задачи</h5>
+              <span v-if="linkedTasks.length" class="detail-count">
+                {{ completedLinkedTasks }}/{{ linkedTasks.length }}
+              </span>
+            </div>
+            <ul v-if="linkedTasks.length" class="task-list">
+              <li v-for="(task, index) in linkedTasks" :key="task.id" class="task-row"
+                :class="{ done: task.done, archived: isArchivedTask(task) }">
+                <span class="task-index" aria-hidden="true">{{ index + 1 }}</span>
+                <span class="task-title">{{ task.title }}</span>
+                <TimiAskButton v-if="task.type !== 'HABIT'" :card="task" />
+              </li>
+            </ul>
+            <p v-else class="detail-empty">Нет привязанных задач</p>
+          </section>
+        </div>
+      </Transition>
+    </template>
+
+    <BoardTimiWheel v-if="showWheel" label="Действия Тими для ветки" :actions="wheelActions" @action="onWheelAction" />
 
     <Handle v-for="port in nodeHandles" :id="port.id" :key="port.id" type="source"
       :position="port.position" :connectable="true" :connectable-start="true" :connectable-end="true"
       class="handle nodrag nopan" :class="`handle-${port.side}`" />
-  </GlassCard>
+  </BoardNodeCard>
 </template>
 
 <script setup lang="ts">
 import { Handle, Position } from '@vue-flow/core'
-import ChevronDown from 'lucide-vue-next/dist/esm/icons/chevron-down.js'
+import BoardNodeCard from './BoardNodeCard.vue'
+import PlusCircle from 'lucide-vue-next/dist/esm/icons/circle-plus.js'
+import ListChecks from 'lucide-vue-next/dist/esm/icons/list-checks.js'
+import BoardTimiWheel, { type BoardWheelAction } from './BoardTimiWheel.vue'
 import PenSquare from 'lucide-vue-next/dist/esm/icons/square-pen.js'
 import type { BranchNodeData } from '~/types/branch.types'
 import { boardIconComponent, boardIconWeight } from '~/utils/boardIcons'
@@ -78,18 +69,37 @@ import { pluralRu } from '~/utils/pluralRu'
 const props = defineProps<{
   data: Extract<BranchNodeData, { type: 'branch' }>
   selected?: boolean
+  showWheel?: boolean
+  canEdit?: boolean
   forceExpanded?: boolean
 }>()
 const emit = defineEmits<{
   (e: 'edit', branchId: string): void
+  (e: 'add-stage'): void
 }>()
 
 const tasksStore = useTasksStore()
 const branchesStore = useBranchesStore()
 
+const wheelActions = computed<BoardWheelAction[]>(() => [
+  ...(props.canEdit ? [{ id: "add", label: "Добавить этап", icon: PlusCircle }] : []),
+  { id: "tasks", label: "Задачи ветки", icon: ListChecks },
+  ...(props.canEdit ? [{ id: "edit", label: "Изменить ветку", icon: PenSquare }] : []),
+])
+
+function onWheelAction(id: string) {
+  if (id === "tasks") {
+    togglePinned()
+    return
+  }
+  if (!props.canEdit) return
+  if (id === "add") emit("add-stage")
+  if (id === "edit") emit("edit", props.data.branchId)
+}
+
 const isExpanded = ref(false)
 const isPinned = ref(false)
-const hovered = ref(false)
+const detailsId = useId()
 
 const branchName = computed(() => {
   const branch = branchesStore.branches.find(
@@ -174,16 +184,8 @@ function togglePinned() {
   isPinned.value = !isPinned.value
   updateExpanded()
 }
-function handleMouseEnter() {
-  hovered.value = true
-  updateExpanded()
-}
-function handleMouseLeave() {
-  hovered.value = false
-  updateExpanded()
-}
 function updateExpanded() {
-  isExpanded.value = !!props.forceExpanded || hovered.value || isPinned.value
+  isExpanded.value = !!props.forceExpanded || isPinned.value
 }
 
 watch(
@@ -195,7 +197,6 @@ function handleClickOutside(event: MouseEvent) {
   const el = document.getElementById(`node-${props.data.branchId}`)
   if (el && !el.contains(event.target as Node)) {
     isPinned.value = false
-    hovered.value = false
     updateExpanded()
   }
 }
@@ -207,186 +208,7 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
 <style scoped lang="scss">
 .branch-node {
 
-  --node-pad: var(--space-3);
-  display: flex;
-  flex-direction: column;
-  width: 240px;
-  min-height: var(--space-16);
-  box-sizing: border-box;
-  position: relative;
-  overflow: visible;
-
-  border-width: 2px;
-  border-style: dashed;
-  border-color: color-mix(in srgb, var(--node-marker-color) 78%, var(--text));
-  transition: border-color var(--transition-standard);
-
-  .node-main {
-    display: flex;
-    flex: 1 1 auto;
-    flex-direction: column;
-    gap: var(--space-2);
-    min-width: 0;
-    min-height: 0;
-    height: 100%;
-    padding: var(--node-pad);
-  }
-
-  &.selected {
-    border-style: dashed;
-    border-color: color-mix(in srgb, var(--node-marker-color) 55%, var(--accent));
-  }
-
-  &.completed {
-    border-style: dashed;
-    border-color: color-mix(in srgb, var(--success) 75%, var(--node-marker-color));
-  }
-
-  .node-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-2);
-    margin: 0;
-    min-height: var(--space-5);
-    flex: 0 0 auto;
-  }
-
-  .node-icon {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex: 0 0 var(--space-7);
-    block-size: var(--space-7);
-    border-radius: var(--radius-sm);
-    color: var(--node-marker-color);
-    background: color-mix(in srgb, currentColor 10%, transparent);
-    line-height: 0;
-  }
-
-  .node-icon :deep(svg) {
-    width: var(--control-glyph);
-    height: var(--control-glyph);
-    display: block;
-  }
-
-  .header-actions {
-    position: relative;
-    width: var(--space-6);
-    height: var(--space-6);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-
-  .node-marker {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    width: 8px;
-    height: 8px;
-    background: var(--node-marker-color);
-    border-radius: var(--radius-sm);
-    border: none;
-    box-shadow: none;
-    transition: opacity var(--transition-standard);
-    z-index: 2;
-  }
-
-  &:hover .node-marker {
-    opacity: 0;
-    z-index: 1;
-  }
-
-  .edit-btn {
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: var(--border-radius-pill);
-    background: transparent;
-    border: none;
-    color: var(--dim);
-    cursor: pointer;
-    opacity: 0;
-    z-index: 3;
-    transition:
-      opacity var(--transition-standard),
-      background var(--transition-standard),
-      color var(--transition-standard);
-
-    &:hover {
-      background: var(--glass-surface);
-      color: var(--text);
-    }
-
-    &:active {
-      background: color-mix(in srgb, var(--accent) 12%, transparent);
-    }
-
-    &:focus-visible {
-      opacity: 1;
-      outline: 2px solid var(--accent);
-      outline-offset: 2px;
-    }
-  }
-
-  &:hover .edit-btn,
-  &:focus-within .edit-btn {
-    opacity: 1;
-  }
-
-  .node-title-row {
-    display: flex;
-    align-items: flex-start;
-    gap: var(--space-2);
-    flex: 0 0 auto;
-    min-width: 0;
-  }
-
-  h4 {
-    flex: 1 1 auto;
-    min-width: 0;
-    font-size: var(--text-sm);
-    font-weight: var(--weight-semibold);
-    margin: 0;
-    color: var(--text);
-    overflow-wrap: anywhere;
-  }
-
-  .node-foot {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
-    margin-top: auto;
-    flex: 0 0 auto;
-    min-width: 0;
-  }
-
-  .progress-dashes {
-    display: flex;
-    gap: var(--space-1);
-    margin: 0;
-    width: 100%;
-  }
-
-  .dash {
-    flex: 1;
-    height: 3px;
-    background: var(--ui-border-color);
-    border-radius: var(--border-radius-sm);
-    transition: background var(--transition-standard);
-
-    &.filled {
-      background: var(--accent);
-    }
-  }
-
+  inline-size: 240px;
   .task-counter {
     font-variant-numeric: tabular-nums;
     font-size: var(--text-xs);
@@ -394,64 +216,17 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
     margin: 0;
   }
 
-  .completed-label {
-    text-align: center;
-    font-size: var(--text-sm);
-    font-weight: var(--weight-semibold);
-    color: var(--success);
-    margin: 0;
-  }
-
-  .expand-btn {
-    position: static;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex: 0 0 auto;
-    width: 20px;
-    height: 20px;
-    margin: 0;
-    padding: 0;
-    border-radius: var(--border-radius-pill);
-    background: transparent;
-    border: none;
-    color: var(--dim);
-    cursor: pointer;
-    transition:
-      background var(--transition-standard),
-      color var(--transition-standard);
-    z-index: 5;
-
-    &:hover {
-      background: var(--glass-surface);
-      color: var(--text);
-    }
-
-    &:active {
-      background: color-mix(in srgb, var(--accent) 12%, transparent);
-    }
-
-    .rotated {
-      transform: rotate(180deg);
-    }
-  }
+  .completed-label { align-self: flex-start; }
 
   .node-details {
-    @include surface-panel;
-    position: absolute;
-    left: 0;
-    top: calc(100% + 8px);
-    z-index: var(--z-sticky);
-    display: flex;
-    flex-direction: column;
-    width: 100%;
-    box-sizing: border-box;
-    max-height: 260px;
+    min-inline-size: 0;
+    max-block-size: 260px;
     padding: var(--node-pad);
-    overflow-x: hidden;
-    overflow-y: auto;
+    overflow: auto;
     overscroll-behavior: contain;
-    border-radius: var(--border-radius-md);
+    border: var(--ui-border);
+    border-radius: var(--node-inset-radius);
+    @include ui-matte-inset;
     font-size: var(--text-sm);
     overflow-wrap: break-word;
     pointer-events: auto;
@@ -517,7 +292,7 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
       padding: 0;
       display: flex;
       flex-direction: column;
-      gap: 0;
+      gap: var(--space-1);
     }
 
     .task-row {
@@ -526,9 +301,8 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
       column-gap: var(--space-2);
       align-items: center;
       min-width: 0;
-      padding: var(--space-1) 0;
       margin: 0;
-      background: none;
+      @include board-node-inset(var(--space-1) var(--space-2));
 
       &.done {
         .task-title {
@@ -565,7 +339,7 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
       color: var(--text);
       font-size: var(--text-xs);
       line-height: var(--leading-normal);
-      overflow-wrap: break-word;
+      @include text-ellipsis;
     }
   }
 

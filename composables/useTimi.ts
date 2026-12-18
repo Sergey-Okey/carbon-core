@@ -1273,6 +1273,10 @@ function errorText(error: unknown): string {
   return timiErrorLine()
 }
 
+export function useTimiThinking() {
+  return computed(() => status.value === 'typing');
+}
+
 export function useTimi() {
   bindOwner(currentOwner())
 

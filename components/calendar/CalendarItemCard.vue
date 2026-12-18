@@ -38,8 +38,11 @@
           <slot name="meta" />
         </div>
       </div>
-      <button
+      <AppButton
         type="button"
+        size="md"
+        variant="ghost"
+        icon-only
         class="calendar-item-card__toggle"
         :aria-expanded="expanded"
         :aria-controls="detailsId"
@@ -52,7 +55,7 @@
           :size="18"
           aria-hidden="true"
         />
-      </button>
+      </AppButton>
     </div>
     <div
       :id="detailsId"
@@ -146,8 +149,12 @@ const emit = defineEmits<{
 
 .calendar-item-card__title--button:hover { background: var(--color-surface-2); }
 
-.calendar-item-card__toggle {
+.calendar-item-card .calendar-item-card__toggle {
   display: grid;
+  inline-size: 100%;
+  min-block-size: var(--touch-target);
+  block-size: var(--touch-target);
+  border-radius: var(--radius-sm);
   place-items: center;
   color: var(--color-text-secondary);
 

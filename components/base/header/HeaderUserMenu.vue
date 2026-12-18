@@ -199,25 +199,8 @@ defineExpose({ panelRef })
   }
 }
 
-.profile-panel-enter-active,
-.profile-panel-leave-active,
-.sheet-backdrop-enter-active,
-.sheet-backdrop-leave-active {
-  transition:
-    opacity var(--transition-emphasized),
-    transform var(--transition-emphasized);
-}
-
-.profile-panel-enter-from,
-.profile-panel-leave-to {
-  opacity: 0;
-  transform: translateY(-18px);
-}
-
-.sheet-backdrop-enter-from,
-.sheet-backdrop-leave-to {
-  opacity: 0;
-}
+@include ui-surface-motion(profile-panel, 0 calc(-1 * var(--motion-offset-popover)));
+@include ui-scrim-motion(sheet-backdrop);
 
 @include mobile {
   .sheet-backdrop {
@@ -242,6 +225,8 @@ defineExpose({ panelRef })
   }
 
   .profile-panel {
+    --ui-motion-offset: 0 var(--motion-offset-sheet);
+
     inset-block-start: calc(
       env(safe-area-inset-top, 0px) + var(--space-2) + var(--space-11) + var(--space-2) +
         var(--space-2)

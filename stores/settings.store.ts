@@ -8,6 +8,8 @@ import {
 import { accessAwareStorage } from '~/utils/accessStorage'
 import { contrastInk } from '~/utils/contrastColor'
 
+import { DEFAULT_TIMI_AVATAR, normalizeTimiAvatar, type TimiAvatarStyle } from '~/utils/timiAvatar'
+
 const DEVICE_APPEARANCE_KEY = 'carbon-device-appearance'
 
 type ThemeMode = 'dark' | 'light' | 'system' | 'schedule'
@@ -16,6 +18,7 @@ type DeviceAppearance = {
   themeMode?: ThemeMode
   theme?: 'dark' | 'light'
   accentColor?: string
+  timiAvatarStyle?: TimiAvatarStyle
   lightThemeFrom?: string
   darkThemeFrom?: string
 }
@@ -28,6 +31,8 @@ export const useSettingsStore = defineStore(
     const lightThemeFrom = ref<string>('08:00')
     const darkThemeFrom = ref<string>('20:00')
     const accentColor = ref<string>(ACCENT_COLORS[0].value)
+    let workspaceAccentEnabled = false
+    const timiAvatarStyle = ref<TimiAvatarStyle>(DEFAULT_TIMI_AVATAR)
     const uiDensity = ref<'comfortable' | 'compact'>('comfortable')
     const appBackgroundMode = ref<'default' | 'glass' | 'image'>('default')
     const customBackgroundImage = ref<string>('')
@@ -35,7 +40,6 @@ export const useSettingsStore = defineStore(
     const animationsEnabled = ref<boolean>(true)
     const animationSpeed = ref<number>(1)
     const soundEnabled = ref<boolean>(true)
-    const soundVolume = ref<number>(0.65)
     const hapticsEnabled = ref<boolean>(true)
     const notificationsEnabled = ref<boolean>(true)
     const toastDuration = ref<number>(4)
@@ -45,6 +49,7 @@ export const useSettingsStore = defineStore(
     const confirmDangerActions = ref<boolean>(true)
     const autoBackup = ref<boolean>(true)
     const lastBackupDate = ref<string | null>(null)
+    const boardShowGrid = ref<boolean>(true)
     const boardConfirmEdgeDelete = ref<boolean>(true)
     const boardConfirmBranchDelete = ref<boolean>(true)
     const boardLayoutDensity = ref<'compact' | 'normal' | 'wide'>('compact')
@@ -125,7 +130,8 @@ function setThemeSchedule(lightFrom: string, darkFrom: string) {
     }
     function applyAccentColor(color: string) {
       if (import.meta.client) {
-        const finalColor = resolveAccentColor(color, isLight())
+        const displayColor = workspaceAccentEnabled ? color : ACCENT_COLORS[0].value
+        const finalColor = resolveAccentColor(displayColor, isLight())
 
         document.documentElement.style.setProperty('--accent', finalColor)
         document.documentElement.style.setProperty('--color-accent', finalColor)
@@ -143,10 +149,20 @@ function setThemeSchedule(lightFrom: string, darkFrom: string) {
       }
     }
 
+    function setWorkspaceAccentEnabled(enabled: boolean) {
+      workspaceAccentEnabled = enabled
+      applyAccentColor(accentColor.value)
+    }
+
     function setAccentColor(color: string) {
       const next = normalizeAccentColor(color)
       accentColor.value = next
       applyAccentColor(next)
+    }
+
+    function setTimiAvatarStyle(value: string) {
+      timiAvatarStyle.value = normalizeTimiAvatar(value)
+      rememberDeviceAppearance()
     }
 
     function applyAnimations(enabled: boolean) {
@@ -173,9 +189,6 @@ function setThemeSchedule(lightFrom: string, darkFrom: string) {
 
     function setSoundEnabled(val: boolean) {
       soundEnabled.value = val
-    }
-    function setSoundVolume(val: number) {
-      soundVolume.value = Math.min(1, Math.max(0, val))
     }
     function setHapticsEnabled(val: boolean) {
       hapticsEnabled.value = val
@@ -217,6 +230,9 @@ function setThemeSchedule(lightFrom: string, darkFrom: string) {
     function setBackgroundIntensity(val: 'soft' | 'normal' | 'contrast') {
       backgroundIntensity.value = val
       applyUiPreferences()
+    }
+    function setBoardShowGrid(val: boolean) {
+      boardShowGrid.value = val
     }
     function setBoardConfirmEdgeDelete(val: boolean) {
       boardConfirmEdgeDelete.value = val
@@ -265,6 +281,7 @@ function setThemeSchedule(lightFrom: string, darkFrom: string) {
             themeMode: themeMode.value,
             theme: theme.value,
             accentColor: accentColor.value,
+            timiAvatarStyle: timiAvatarStyle.value,
             lightThemeFrom: lightThemeFrom.value,
             darkThemeFrom: darkThemeFrom.value,
           })
@@ -287,6 +304,7 @@ function setThemeSchedule(lightFrom: string, darkFrom: string) {
     }
 
     function applyDeviceAppearance(appearance: Partial<DeviceAppearance>) {
+      if (appearance.timiAvatarStyle !== undefined) timiAvatarStyle.value = normalizeTimiAvatar(appearance.timiAvatarStyle)
       if (appearance.theme === 'dark' || appearance.theme === 'light') theme.value = appearance.theme
       if (appearance.themeMode === 'schedule') themeMode.value = 'dark'
       else if (appearance.themeMode && ['dark', 'light', 'system'].includes(appearance.themeMode)) {
@@ -316,6 +334,7 @@ function setThemeSchedule(lightFrom: string, darkFrom: string) {
         if (typeof saved.accentColor === 'string') {
           accentColor.value = normalizeAccentColor(saved.accentColor)
         }
+        if (saved.timiAvatarStyle !== undefined) timiAvatarStyle.value = normalizeTimiAvatar(saved.timiAvatarStyle)
         if (saved.uiDensity === 'comfortable' || saved.uiDensity === 'compact') uiDensity.value = saved.uiDensity
         if (['default', 'glass', 'image'].includes(saved.appBackgroundMode)) appBackgroundMode.value = saved.appBackgroundMode
         if (typeof saved.customBackgroundImage === 'string') customBackgroundImage.value = saved.customBackgroundImage
@@ -387,6 +406,7 @@ return {
       lightThemeFrom,
       darkThemeFrom,
       accentColor,
+      timiAvatarStyle,
       uiDensity,
       appBackgroundMode,
       customBackgroundImage,
@@ -394,7 +414,6 @@ return {
       animationsEnabled,
       animationSpeed,
       soundEnabled,
-      soundVolume,
       hapticsEnabled,
       notificationsEnabled,
       toastDuration,
@@ -403,6 +422,7 @@ return {
       confirmDangerActions,
       autoBackup,
       lastBackupDate,
+      boardShowGrid,
       boardConfirmEdgeDelete,
       boardConfirmBranchDelete,
       boardLayoutDensity,
@@ -418,10 +438,11 @@ return {
       setLightThemeFrom,
       setDarkThemeFrom,
       setAccentColor,
+      setWorkspaceAccentEnabled,
+      setTimiAvatarStyle,
       setAnimationsEnabled,
       setAnimationSpeed,
       setSoundEnabled,
-      setSoundVolume,
       setHapticsEnabled,
       setNotificationsEnabled,
       setToastDuration,
@@ -438,6 +459,7 @@ return {
       setAppBackgroundMode,
       setCustomBackgroundImage,
       setBackgroundIntensity,
+      setBoardShowGrid,
       setBoardConfirmEdgeDelete,
       setBoardConfirmBranchDelete,
       setBoardLayoutDensity,

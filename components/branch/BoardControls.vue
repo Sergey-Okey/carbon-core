@@ -1,7 +1,12 @@
 <template>
   <Panel position="bottom-center" class="board-controls-panel">
-    <div class="board-controls-shell">
-      <div ref="dockSurfaceEl" class="board-controls-surface">
+    <div class="board-controls-shell" :class="{ 'is-agent-open': drawerEngaged }">
+      <Transition :css="false" @enter="enterDrawer" @leave="leaveDrawer" @after-leave="afterDrawerLeave">
+        <div v-if="agentExpanded && !isMobile" class="board-controls-drawer">
+          <TimiHub attached-dock @close="requestDrawerClose" />
+        </div>
+      </Transition>
+      <div class="board-controls-surface">
         <div class="board-controls">
           <AppSearch
             class="board-search"
@@ -18,9 +23,9 @@
             @enter="emit('search-next')"
             @clear="onClear"
           />
-          <div class="divider"></div>
-          <button
-            type="button"
+
+          <AppButton variant="ghost" icon-only
+            type="button" class="board-controls-action"
             :data-tooltip="branchTooltip"
             data-tooltip-position="top"
             @click="$emit('add-branch')"
@@ -28,10 +33,10 @@
             data-tour="board-add-branch"
             :disabled="!canAddBranch"
           >
-            <Plus :size="20" />
-          </button>
-          <button
-            type="button"
+            <Plus class="board-controls__glyph" />
+          </AppButton>
+          <AppButton variant="ghost" icon-only
+            type="button" class="board-controls-action"
             :data-tooltip="milestoneTooltip"
             data-tooltip-position="top"
             @click="$emit('add-milestone')"
@@ -39,96 +44,105 @@
             data-tour="board-add-milestone"
             :disabled="!canAddMilestone"
           >
-            <PlusCircle :size="20" />
-          </button>
-          <div class="board-controls-extra" :class="{ 'is-open': extraOpen }">
-            <div class="board-controls-extra__inner">
-              <div class="divider"></div>
-              <button
-                type="button"
-                data-tooltip="Сбросить вид"
-                data-tooltip-position="top"
-                aria-label="Сбросить вид"
-                @click="$emit('fit-view')"
-              >
-                <Maximize :size="20" />
-              </button>
-              <button
-                type="button"
-                :data-tooltip="layoutTooltip || 'Выровнять доску'"
-                data-tooltip-position="top"
-                :aria-label="layoutTooltip || 'Выровнять доску'"
-                @click="$emit('align-layout')"
-              >
-                <LayoutGrid :size="20" />
-              </button>
-              <button
-                type="button"
+            <PlusCircle class="board-controls__glyph" />
+          </AppButton>
+          <AppButton variant="ghost" icon-only
+            type="button" class="board-controls-action"
+            data-tooltip="Подогнать вид"
+            data-tooltip-position="top"
+            aria-label="Подогнать вид"
+            @click="$emit('fit-view')"
+          >
+            <Maximize class="board-controls__glyph" />
+          </AppButton>
+          <AppButton variant="ghost" icon-only
+            type="button" class="board-controls-action"
+            :data-tooltip="layoutTooltip || 'Выровнять доску'"
+            data-tooltip-position="top"
+            :aria-label="layoutTooltip || 'Выровнять доску'"
+            @click="$emit('align-layout')"
+          >
+            <LayoutGrid class="board-controls__glyph" />
+          </AppButton>
+          <div
+            :id="extraId"
+            ref="extraGroup"
+            class="board-controls-extra"
+            :class="{ 'is-open': extraOpen }"
+            :style="{ '--toolbar-open-width': extraWidth + 'px' }"
+            :inert="!extraOpen"
+            :aria-hidden="!extraOpen || undefined"
+          >
+            <div class="board-controls-extra__clip">
+              <div ref="extraInner" class="board-controls-extra__inner">
+              <div class="divider" aria-hidden="true"></div>
+              <AppButton variant="ghost" icon-only
+                type="button" class="board-controls-action"
                 data-tooltip="Экспорт в PNG"
                 data-tooltip-position="top"
                 aria-label="Экспортировать доску в PNG"
                 @click="$emit('export-png')"
               >
-                <ImageDown :size="20" />
-              </button>
-              <button
-                type="button"
+                <ImageDown class="board-controls__glyph" />
+              </AppButton>
+              <AppButton variant="ghost" icon-only
+                type="button" class="board-controls-action"
                 data-tooltip="Копировать выбранное"
                 data-tooltip-position="top"
                 aria-label="Копировать выбранное"
                 :disabled="!hasSelection || selectionType === 'edge'"
                 @click="$emit('copy-selected')"
               >
-                <Copy :size="20" />
-              </button>
-              <button
-                type="button"
+                <Copy class="board-controls__glyph" />
+              </AppButton>
+              <AppButton variant="ghost" icon-only
+                type="button" class="board-controls-action"
                 data-tooltip="Вставить из буфера"
                 data-tooltip-position="top"
                 aria-label="Вставить из буфера"
                 :disabled="!hasClipboard"
                 @click="$emit('paste-selected')"
               >
-                <ClipboardPaste :size="20" />
-              </button>
-              <button
+                <ClipboardPaste class="board-controls__glyph" />
+              </AppButton>
+              <AppButton variant="ghost" icon-only
                 type="button"
-                class="delete-btn"
+                class="board-controls-action delete-btn"
                 :data-tooltip="deleteTooltip"
                 data-tooltip-position="top"
                 :aria-label="deleteTooltip"
                 :disabled="!hasSelection"
                 @click="$emit('delete-selected')"
               >
-                <Unlink2 v-if="selectionType === 'edge'" :size="20" />
-                <Trash2 v-else :size="20" />
-              </button>
-              <button
-                type="button"
+                <Unlink2 v-if="selectionType === 'edge'" class="board-controls__glyph" />
+                <Trash2 v-else class="board-controls__glyph" />
+              </AppButton>
+              <AppButton variant="ghost" icon-only
+                type="button" class="board-controls-action"
                 data-tooltip="Отменить"
                 data-tooltip-position="top"
                 aria-label="Отменить действие"
                 :disabled="!canUndo"
                 @click="$emit('undo')"
               >
-                <Undo :size="20" />
-              </button>
-              <button
-                type="button"
+                <Undo class="board-controls__glyph" />
+              </AppButton>
+              <AppButton variant="ghost" icon-only
+                type="button" class="board-controls-action"
                 data-tooltip="Повторить"
                 data-tooltip-position="top"
                 aria-label="Повторить действие"
                 :disabled="!canRedo"
                 @click="$emit('redo')"
               >
-                <Redo :size="20" />
-              </button>
+                <Redo class="board-controls__glyph" />
+              </AppButton>
               <template v-if="canMoveBoard && moveBoardOptions.length">
-                <div class="divider"></div>
+                <div class="divider" aria-hidden="true"></div>
                 <div ref="boardMenuRoot" class="board-menu" :class="{ open: boardMenuOpen }">
-                  <button
+                  <AppButton variant="ghost" icon-only
                     type="button"
-                    class="board-menu__trigger"
+                    class="board-controls-action board-menu__trigger"
                     data-tooltip="Перенести на доску"
                     data-tooltip-position="top"
                     :aria-expanded="boardMenuOpen"
@@ -136,8 +150,8 @@
                     aria-label="Перенести выбранное на другую доску"
                     @click="toggleBoardMenu"
                   >
-                    <FolderOutput :size="20" />
-                  </button>
+                    <FolderOutput class="board-controls__glyph" />
+                  </AppButton>
                   <Teleport to="body">
                     <Transition name="select-pop">
                       <div
@@ -167,24 +181,26 @@
                   </Teleport>
                 </div>
               </template>
+              </div>
             </div>
           </div>
-          <button
+          <AppButton ref="moreAction" variant="ghost" icon-only
             type="button"
-            class="board-controls-more"
+            class="board-controls-action board-controls-more"
             :class="{ 'is-open': extraOpen }"
             :data-tooltip="extraOpen ? 'Скрыть дополнительные инструменты' : 'Показать дополнительные инструменты'"
             data-tooltip-position="top"
             :aria-expanded="extraOpen"
+            :aria-controls="extraId"
             :aria-label="extraOpen ? 'Скрыть дополнительные инструменты' : 'Показать дополнительные инструменты'"
             @click="toggleExtra"
           >
-            <ChevronsRight :size="20" />
-          </button>
+            <ChevronsRight class="board-controls__glyph" />
+          </AppButton>
         </div>
       </div>
-
-      <div ref="agentPillEl" class="board-controls-surface board-controls-agent">
+      <div v-if="!isMobile" ref="agentAnchor" class="board-controls-agent"
+        :class="{ 'is-morphed': drawerEngaged }" :inert="drawerEngaged">
         <HeaderAgentButton :expanded="agentExpanded" @toggle="toggleAgent" />
       </div>
     </div>
@@ -193,6 +209,8 @@
 
 <script setup lang="ts">
 import { Panel } from '@vue-flow/core'
+import TimiHub from '~/components/ai/TimiHub.vue'
+import { timiDockOrigin, type TimiDockBox } from '~/utils/timiDockMotion'
 import Maximize from 'lucide-vue-next/dist/esm/icons/maximize.js'
 import Plus from 'lucide-vue-next/dist/esm/icons/plus.js'
 import PlusCircle from 'lucide-vue-next/dist/esm/icons/circle-plus.js'
@@ -244,6 +262,7 @@ const emit = defineEmits([
 ])
 
 const searchQuery = computed(() => props.searchQuery ?? '')
+const { isMobile } = useMobileLayout()
 const searchResults = computed(() => props.searchResults ?? [])
 const searchActiveId = computed(() => props.searchActiveId ?? null)
 const moveBoardOptions = computed(() => props.moveBoardOptions ?? [])
@@ -254,13 +273,112 @@ const boardMenuPlacement = ref<'top' | 'bottom'>('top')
 const boardMenuStyle = ref<Record<string, string>>({})
 
 const extraOpen = ref(false)
+const extraId = useId()
+const extraWidth = ref(0)
+const extraGroup = ref<HTMLElement | null>(null)
+const extraInner = ref<HTMLElement | null>(null)
+const moreAction = ref<{ $el: HTMLButtonElement } | null>(null)
+let extraObserver: ResizeObserver | null = null
+
+function measureExtra() {
+  if (extraInner.value) extraWidth.value = Math.ceil(extraInner.value.getBoundingClientRect().width)
+}
 
 function toggleExtra() {
+  if (extraOpen.value && extraGroup.value?.contains(document.activeElement)) moreAction.value?.$el.focus()
+  if (!extraOpen.value) measureExtra()
   extraOpen.value = !extraOpen.value
 }
 
 const uiStore = useUIStore()
 const agentExpanded = computed(() => uiStore.showAiAgent)
+const agentAnchor = ref<HTMLElement | null>(null)
+const drawerLeaving = ref(false)
+const drawerEngaged = computed(() => !isMobile.value && (agentExpanded.value || drawerLeaving.value))
+const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
+const settings = useSettingsStore()
+let buttonOrigin: TimiDockBox | null = null
+let drawerAnimations: Animation[] = []
+let restoreTrigger = false
+
+function agentButton() {
+  return agentAnchor.value?.querySelector<HTMLButtonElement>('.header-agent-trigger')
+}
+
+watch(agentExpanded, (open, wasOpen) => {
+  if (isMobile.value) return
+  if (open) {
+    buttonOrigin = agentButton()?.getBoundingClientRect() ?? null
+    drawerLeaving.value = false
+  } else if (wasOpen) {
+    drawerLeaving.value = true
+  }
+}, { flush: 'sync' })
+
+function getClosedButtonBox(): TimiDockBox | null {
+  return agentButton()?.getBoundingClientRect() ?? buttonOrigin
+}
+
+function requestDrawerClose() {
+  restoreTrigger = true
+  uiStore.closeAiAgent()
+}
+
+function cancelDrawerAnimations() {
+  for (const animation of drawerAnimations) animation.cancel()
+  drawerAnimations = []
+}
+
+function morphDrawer(element: Element, entering: boolean, done: () => void) {
+  if (!(element instanceof HTMLElement)) { done(); return }
+  const continuing = !entering && drawerAnimations.some((animation) => animation.playState === 'running')
+  const snapshot = continuing ? getComputedStyle(element) : null
+  const previous = snapshot ? { transform: snapshot.transform, clipPath: snapshot.clipPath } : null
+  const interior = element.querySelector<HTMLElement>('.timi-hub')
+  const previousOpacity = continuing && interior ? Number(getComputedStyle(interior).opacity) : 1
+  cancelDrawerAnimations()
+  element.classList.remove('is-morphing')
+  element.inert = !entering
+  const small = entering ? buttonOrigin ?? getClosedButtonBox() : getClosedButtonBox()
+  const origin = small && timiDockOrigin(small, element.getBoundingClientRect())
+  if (!origin || reducedMotion.value || !settings.animationsEnabled || !element.animate) { done(); return }
+
+  const folded = {
+    transform: 'translate(' + origin.x + 'px, ' + origin.y + 'px) scale(' + origin.scaleX + ', ' + origin.scaleY + ')',
+    clipPath: 'inset(0 round 50%)',
+  }
+  const spread = { transform: 'none', clipPath: 'inset(0 round var(--radius-lg) var(--radius-lg) 0 0)' }
+  const duration = entering ? 400 : 350
+  element.classList.add('is-morphing')
+  const animation = element.animate(entering ? [folded, spread] : [previous ?? spread, folded], {
+    duration, easing: 'cubic-bezier(0.23, 1, 0.32, 1)', fill: 'both',
+  })
+  const contentAnimation = interior?.animate(entering
+    ? [{ opacity: 0 }, { opacity: 0, offset: 0.3 }, { opacity: 1 }]
+    : [{ opacity: previousOpacity }, { opacity: 0, offset: 0.35 }, { opacity: 0 }],
+  { duration, fill: 'both' })
+  drawerAnimations = contentAnimation ? [animation, contentAnimation] : [animation]
+  animation.finished.then(() => {
+    if (!drawerAnimations.includes(animation)) return
+    if (entering) {
+      element.classList.remove('is-morphing')
+      cancelDrawerAnimations()
+    }
+    done()
+  }).catch(() => undefined)
+}
+
+function enterDrawer(element: Element, done: () => void) { morphDrawer(element, true, done) }
+function leaveDrawer(element: Element, done: () => void) { morphDrawer(element, false, done) }
+
+function afterDrawerLeave() {
+  cancelDrawerAnimations()
+  drawerLeaving.value = false
+  if (restoreTrigger) nextTick(() => agentButton()?.focus({ preventScroll: true }))
+  restoreTrigger = false
+}
+
+onBeforeUnmount(cancelDrawerAnimations)
 
 function toggleAgent() {
   if (uiStore.showAiAgent) uiStore.closeAiAgent()
@@ -269,30 +387,6 @@ function toggleAgent() {
     uiStore.openAiAgent()
   }
 }
-
-const dockSurfaceEl = ref<HTMLElement | null>(null)
-const agentPillEl = ref<HTMLElement | null>(null)
-let dockWidthObserver: ResizeObserver | null = null
-
-function publishDockWidth() {
-  const surf = dockSurfaceEl.value
-  const pill = agentPillEl.value
-  if (!surf || !pill) return
-  const surfRect = surf.getBoundingClientRect()
-  const pillRect = pill.getBoundingClientRect()
-  if (!surfRect.width || !pillRect.width) return
-  const root = document.documentElement
-  root.style.setProperty('--timi-dock-left', `${Math.round(surfRect.left)}px`)
-  root.style.setProperty('--timi-dock-width', `${Math.round(pillRect.right - surfRect.left)}px`)
-  root.style.setProperty('--timi-dock-top', `${Math.round(window.innerHeight - surfRect.top)}px`)
-}
-
-watch(
-  () => uiStore.showAiAgent,
-  (open) => {
-    if (open) nextTick(publishDockWidth)
-  },
-)
 
 const milestoneTooltip = computed(() => {
   if (props.canAddMilestone) return 'Добавить этап'
@@ -313,6 +407,10 @@ function onClear() {
 function closeBoardMenu() {
   boardMenuOpen.value = false
 }
+
+watch(extraOpen, (open) => {
+  if (!open) closeBoardMenu()
+})
 
 function placeMenu(
   root: HTMLElement | null,
@@ -380,27 +478,23 @@ watch(
 )
 
 onMounted(() => {
+  measureExtra()
+  if ('ResizeObserver' in window && extraInner.value) {
+    extraObserver = new ResizeObserver(measureExtra)
+    extraObserver.observe(extraInner.value)
+  }
   document.addEventListener('pointerdown', handleDocumentPointerDown)
   document.addEventListener('keydown', handleEscape)
   window.addEventListener('resize', updateBoardMenuPosition)
   window.addEventListener('scroll', updateBoardMenuPosition, true)
-  publishDockWidth()
-  window.addEventListener('resize', publishDockWidth)
-  if ('ResizeObserver' in window) {
-    dockWidthObserver = new ResizeObserver(publishDockWidth)
-    if (dockSurfaceEl.value) dockWidthObserver.observe(dockSurfaceEl.value)
-    if (agentPillEl.value) dockWidthObserver.observe(agentPillEl.value)
-  }
 })
 
 onBeforeUnmount(() => {
+  extraObserver?.disconnect()
   document.removeEventListener('pointerdown', handleDocumentPointerDown)
   document.removeEventListener('keydown', handleEscape)
   window.removeEventListener('resize', updateBoardMenuPosition)
   window.removeEventListener('scroll', updateBoardMenuPosition, true)
-  window.removeEventListener('resize', publishDockWidth)
-  dockWidthObserver?.disconnect()
-  dockWidthObserver = null
 })
 </script>
 
@@ -411,7 +505,12 @@ onBeforeUnmount(() => {
   bottom: var(--space-4);
   margin: 0;
   transform: translateX(-50%);
-  max-width: calc(100vw - 2 * (var(--space-4) + var(--control-icon-size)));
+  inline-size: max-content;
+  max-inline-size: calc(100dvw - 2 * (var(--space-4) + var(--control-icon-size)));
+
+  @include mobile {
+    max-inline-size: calc(100vw - 2 * var(--space-3));
+  }
   overflow: visible;
   pointer-events: none;
   z-index: var(--z-sticky);
@@ -422,50 +521,60 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: var(--space-1);
+  max-inline-size: 100%;
   pointer-events: none;
-}
 
-.board-controls-surface {
-  @include glass;
-  @include nest-shell(var(--border-radius-pill), var(--space-2));
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  overflow: visible;
-  background: var(--board-toolbar-surface);
-  pointer-events: auto;
-}
-
-.board-controls-extra {
-  display: grid;
-  grid-template-columns: 0fr;
-  min-width: 0;
-  transition: grid-template-columns var(--transition-standard);
-
-  &.is-open {
-    grid-template-columns: 1fr;
+  &.is-agent-open {
+    z-index: 1;
   }
 }
 
-.board-controls-extra__inner {
-  display: inline-flex;
+.board-controls-surface {
+  position: relative;
+  @include board-toolbar-shell;
+  display: flex;
   align-items: center;
-  gap: var(--space-1);
-  min-width: 0;
-  overflow: clip;
-  visibility: hidden;
-  opacity: 0;
-  transition:
-    opacity var(--duration-fast) var(--ease-standard),
-    visibility 0s linear var(--duration-fast);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  overflow: visible;
+  pointer-events: auto;
+  gap: var(--island-gap);
+
+  @include desktop {
+    min-inline-size: min(calc(26rem + var(--space-6)), calc(100dvw - 2 * (var(--space-4) + var(--control-icon-size))));
+  }
+
+  .is-agent-open & {
+    z-index: 1;
+  }
 }
 
-.board-controls-extra.is-open .board-controls-extra__inner {
-  visibility: visible;
-  opacity: 1;
-  transition:
-    opacity var(--transition-standard);
+.board-controls-extra {
+  min-inline-size: 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--transition-standard),
+    inline-size var(--duration-normal) var(--ease-emphasized),
+    grid-template-rows var(--duration-normal) var(--ease-emphasized),
+    margin var(--duration-normal) var(--ease-emphasized);
+
+  &.is-open {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+.board-controls-extra__clip {
+  min-inline-size: 0;
+  min-block-size: 0;
+  overflow: hidden;
+}
+
+.board-controls-extra__inner {
+  display: flex;
+  align-items: center;
+  gap: var(--island-gap);
+  min-inline-size: 0;
 }
 
 .board-controls .board-controls-more {
@@ -497,69 +606,134 @@ onBeforeUnmount(() => {
 }
 
 .board-controls-agent {
+  @include board-toolbar-shell;
   position: absolute;
-  top: 50%;
+  inset-inline-start: calc(100% + var(--island-gap));
+  inset-block-start: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   transform: translateY(-50%);
-  left: calc(100% + var(--space-2));
+  overflow: visible;
+  pointer-events: auto;
+  opacity: 1;
+  transition: opacity var(--duration-fast) var(--ease-standard);
+
+  &.is-morphed {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
+.board-controls-drawer {
+  @include board-chrome-surface;
+  position: absolute;
+  inset-block-end: calc(100% - var(--space-1));
+  inset-inline-start: 50%;
+  inline-size: min(26rem, calc(100dvw - 2 * var(--space-4)));
+  translate: -50% 0;
+  box-sizing: border-box;
+  border-block-end: 0;
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  overflow: hidden;
+  transform-origin: 0 0;
+  pointer-events: auto;
+
+  &.is-morphing {
+    z-index: 2;
+    pointer-events: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .board-controls-agent,
+  .board-controls-extra { transition: none; }
+}
+
+.board-controls__glyph {
+  @include board-toolbar-glyph;
 }
 
 .board-controls {
   position: relative;
-  display: inline-flex;
+  display: flex;
+  flex: 1 1 auto;
   align-items: center;
-  gap: var(--space-1);
+  --board-control-size: var(--control-icon-size);
+  gap: var(--island-gap);
   min-width: 0;
   pointer-events: auto;
-  overflow-x: clip;
-  overflow-y: visible;
   transition: opacity var(--transition-standard);
 
   .board-search {
-    --control-height-sm: var(--control-icon-size);
-    flex: 0 0 auto;
+    --compact-search-control-size: var(--board-control-size);
+    --compact-search-glyph-size: var(--control-glyph);
+    --compact-search-gap: var(--island-gap);
+    --compact-search-inset: calc((var(--board-control-size) - var(--control-glyph)) / 2);
+    flex: 1 1 auto;
     z-index: 2;
   }
 
-  button {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: var(--control-icon-size);
-    height: var(--control-icon-size);
-    padding: 0;
+  .board-controls-action {
     @include nest-item;
-    color: var(--text);
-    background: transparent;
-    border: none;
-    cursor: pointer;
-    transition:
-      background var(--transition-standard),
-      color var(--transition-standard),
-      opacity var(--transition-standard);
+    flex: 0 0 var(--board-control-size);
+    @include board-toolbar-control(var(--board-control-size));
 
-    &:hover {
-      background: color-mix(in srgb, var(--accent) 8%, transparent);
-    }
-
-    &:active {
-      background: color-mix(in srgb, var(--accent) 12%, transparent);
-    }
-
-    &:disabled {
-      opacity: 0.4;
-      cursor: not-allowed;
+    &:focus-visible {
+      outline-offset: calc(-1 * var(--focus-ring-width));
     }
   }
 
   @include mobile {
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    row-gap: var(--space-1);
+    --board-control-size: var(--touch-target);
 
-    button {
-      width: var(--touch-target);
-      height: var(--touch-target);
+    .board-search {
+      --compact-search-field-size: var(--space-16);
+    }
+  }
+
+  @include desktop {
+    .board-controls-extra {
+      flex: 0 1 auto;
+      inline-size: 0;
+      margin-inline-start: calc(-1 * var(--island-gap));
+
+      &.is-open {
+        inline-size: var(--toolbar-open-width);
+        margin-inline-start: 0;
+      }
+    }
+
+    .board-controls-extra.is-open .board-controls-extra__clip {
+      @include hide-scrollbar;
+      overflow-x: auto;
+      overscroll-behavior-inline: contain;
+    }
+
+    .board-controls-extra__inner { inline-size: max-content; }
+  }
+
+  @include mobile {
+    flex-wrap: wrap;
+
+    .board-controls-extra {
+      display: grid;
+      grid-template-rows: minmax(0, 0fr);
+      order: 1;
+      flex-basis: 100%;
+      margin-block-start: calc(-1 * var(--island-gap));
+
+      &.is-open {
+        grid-template-rows: minmax(0, 1fr);
+        margin-block-start: 0;
+      }
+    }
+
+    .board-controls-extra__inner {
+      flex-wrap: wrap;
+      justify-content: center;
+
+      .divider { display: none; }
     }
   }
 
@@ -575,8 +749,8 @@ onBeforeUnmount(() => {
 
   .divider {
     width: 1px;
-    height: 20px;
-    margin: 0 var(--space-1);
+    flex: 0 0 1px;
+    block-size: var(--control-glyph);
     background: var(--ui-border-color);
   }
 }
@@ -586,15 +760,10 @@ onBeforeUnmount(() => {
 }
 
 .board-menu__list {
-  @include surface-panel;
-  @include nest-shell(var(--radius-md), var(--space-1));
+  @include board-menu-surface;
   position: fixed;
-  display: grid;
-   gap: var(--space-1);
   min-width: 220px;
-  padding: var(--space-1);
-  overflow: auto;
-  max-height: min(280px, calc(100vh - 24px));
+  max-height: min(280px, calc(100vh - var(--space-6)));
   transform-origin: bottom center;
 
   &.top {
@@ -615,35 +784,13 @@ onBeforeUnmount(() => {
 }
 
 .board-menu__option {
-  @include nest-item;
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
-  min-height: var(--space-9);
-  padding: var(--space-2) var(--space-3);
-  border: 0;
-  background: transparent;
-  color: var(--color-text-primary);
-  cursor: pointer;
-  font: inherit;
-  font-size: var(--text-sm);
-  text-align: start;
+  @include board-menu-action;
 
   span {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-
-  &:hover,
-  &:focus-visible {
-    background: color-mix(in srgb, var(--color-accent) 10%, transparent);
-  }
-
-  @media (pointer: coarse), (max-width: 767px) {
-    min-height: var(--touch-target);
   }
 }
 
@@ -655,16 +802,6 @@ onBeforeUnmount(() => {
   background: var(--option-color);
 }
 
-.select-pop-enter-active,
-.select-pop-leave-active {
-  transition:
-    opacity var(--transition-standard),
-    transform var(--transition-standard);
-}
+@include ui-surface-motion(select-pop);
 
-.select-pop-enter-from,
-.select-pop-leave-to {
-  opacity: 0;
-  transform: translateY(6px) scale(0.98);
-}
 </style>

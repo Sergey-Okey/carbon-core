@@ -21,7 +21,7 @@
           <AppInput
             :id="`${formId}-title`"
             v-model="title"
-            size="lg"
+            size="md"
             :invalid="Boolean(titleError)"
             :maxlength="160"
             placeholder="Название события"
@@ -47,10 +47,10 @@
 
     <template #footer>
       <div class="modal-actions">
-        <AppButton size="lg" type="button" variant="secondary" @click="emit('close')">
+        <AppButton size="md" type="button" variant="secondary" @click="emit('close')">
           Отмена
         </AppButton>
-        <AppButton size="lg" type="submit" variant="primary">Сохранить</AppButton>
+        <AppButton size="md" type="submit" variant="primary">Сохранить</AppButton>
       </div>
     </template>
   </AppModal>

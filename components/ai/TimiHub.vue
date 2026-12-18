@@ -1,11 +1,11 @@
 <template>
-  <Teleport to="body" :disabled="isMobile">
+  <Teleport to="body" :disabled="isMobile || props.attachedDock">
     <section
       class="timi-hub"
       :class="{
         'is-empty': !messages.length,
         'is-docked': docked,
-        'is-processing': status === 'typing',
+        'is-attached nodrag nopan nowheel': props.attachedDock,
       }"
       aria-label="Тими"
       :style="hubAccentStyle"
@@ -29,7 +29,7 @@
     </div>
 
     <header v-if="!isMobile" class="timi-hub__bar">
-      <h2 class="timi-hub__bar-name">Агент Тими</h2>
+      <TimiAvatar :size="28" spin :thinking="status === 'typing'" />
       <button
         type="button"
         class="timi-hub__bar-close"
@@ -40,7 +40,7 @@
       </button>
     </header>
 
-    <nav v-if="chats.length > 1" class="timi-hub__chats" aria-label="Чаты Тими">
+    <nav v-if="isMobile && chats.length > 1" class="timi-hub__chats" aria-label="Чаты Тими">
       <div
         v-for="chat in chats"
         :key="chat.id"
@@ -67,11 +67,12 @@
     </nav>
 
     <header v-if="!messages.length" class="timi-hub__head">
+      <TimiAvatar v-if="isMobile && !pendingCard" :size="40" spin :thinking="status === 'typing'" />
       <template v-if="!pendingCard">
         <h2 class="timi-hub__name">{{ phraseOfDay }}</h2>
         <div class="timi-starters">
-          <button type="button" @click="composer?.startQuestion('С чего начать сегодня, чтобы приблизиться к цели?')">Выбрать главное на сегодня</button>
-          <button type="button" @click="composer?.startQuestion('Какой следующий шаг поможет завершить активный этап?')">Наметить следующий шаг</button>
+          <AppButton variant="secondary" class="timi-starters__action" @click="composer?.startQuestion('С чего начать сегодня, чтобы приблизиться к цели?')">Выбрать главное на сегодня</AppButton>
+          <AppButton variant="secondary" class="timi-starters__action" @click="composer?.startQuestion('Какой следующий шаг поможет завершить активный этап?')">Наметить следующий шаг</AppButton>
         </div>
       </template>
       <h2 v-else class="timi-hub__name">{{ pendingCard.title }}</h2>
@@ -119,13 +120,18 @@
 
     </template>
     <TimiDockStatus
-      v-else-if="showSummary && request && !pendingCard"
-      :request="request.text"
+      v-else-if="showDockResult"
       :result="result"
-      :busy="status === 'typing'"
-      :failed="status === 'error'"
+      :busy="false"
+      :failed="false"
     />
-    <TimiPanel ref="composer" :docked="docked" @inset="setInset" />
+    <TimiPanel
+      ref="composer"
+      :docked="docked"
+      :dock-notice="dockNotice"
+      @inset="setInset"
+      @close-dock="closeDock"
+    />
   </section>
   </Teleport>
 </template>
@@ -136,7 +142,8 @@ import TimiDockStatus from './TimiDockStatus.vue'
 import { TIMI_DAY_PHRASES, timiDisciplineRedMix, timiPhraseOfDay } from '~/composables/useTimi'
 import type { TimiChat } from '~/composables/useTimi'
 
-const emit = defineEmits<{ ready: [] }>()
+const props = defineProps<{ attachedDock?: boolean }>()
+const emit = defineEmits<{ ready: []; close: [] }>()
 const { phase, pendingCard, chats, activeChatId, messages, status, switchChat, deleteChat, loadHistory, buildingPlan, editUserMessage, retryLast, cancelQueued, applyWidgetAction } = useTimi()
 function onWidgetAction(messageId: string, payload: { index: number; action: 'complete' | 'snooze' | 'remove' }) {
   void applyWidgetAction(messageId, payload.index, payload.action)
@@ -165,16 +172,10 @@ function startBoard() {
 const redMixPercent = ref(0)
 
 const composer = ref<{ startQuestion: (value: string) => void; focus: () => void } | null>(null)
-const onBoard = computed(() => !isMobile.value && uiStore.activeNav === 'board')
+const onBoard = computed(() => !!props.attachedDock)
 const docked = onBoard
 const showSummary = ref(status.value === 'typing' || !!messages.value.length)
-const request = computed(() => {
-  for (let i = messages.value.length - 1; i >= 0; --i) {
-    const message = messages.value[i]
-    if (message.role === 'user' && !message.queued) return message
-  }
-  return null
-})
+const hasRequest = computed(() => messages.value.some((message) => message.role === 'user' && !message.queued))
 const result = computed(() => {
   if (status.value === 'typing') {
     if (phase.value === 'context') return 'Собираю контекст…'
@@ -186,9 +187,17 @@ const result = computed(() => {
   return last.text || last.question || 'План обновлён'
 })
 
+const hasDockFeedback = computed(() => docked.value && showSummary.value && hasRequest.value && !pendingCard.value)
+const dockNotice = computed(() => {
+  if (!hasDockFeedback.value) return ''
+  return status.value === 'typing' || status.value === 'error' || messages.value.at(-1)?.role !== 'agent'
+    ? result.value
+    : ''
+})
+const showDockResult = computed(() => hasDockFeedback.value && !dockNotice.value)
+
 function closeDock() {
-  uiStore.closeAiAgent()
-  document.querySelector<HTMLButtonElement>('.header-agent-trigger')?.focus({ preventScroll: true })
+  emit('close')
 }
 
 function onEscape(event: KeyboardEvent) {
@@ -592,19 +601,13 @@ watch(
   gap: var(--space-2);
   width: 100%;
   max-inline-size: 22rem;
-  button {
-    min-block-size: var(--space-11);
-    border: var(--ui-border);
-    border-radius: var(--radius-md);
-    background: var(--color-surface-1);
-    padding: var(--space-2);
-    color: var(--color-text-primary);
-    font: inherit;
-    font-size: var(--text-sm);
-    cursor: pointer;
-    &:hover { background: var(--color-surface-2); }
-    &:focus-visible { outline: 2px solid var(--color-accent); }
-  }
+}
+
+.timi-starters__action {
+  min-block-size: var(--touch-target);
+  padding: var(--space-2) var(--space-3);
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .timi-hub__head {
@@ -816,26 +819,24 @@ watch(
   .timi-hub {
     position: fixed;
     inset-block-start: auto;
-    inset-block-end: calc(var(--timi-dock-top, var(--space-4)) + var(--space-2));
-    inset-inline-start: var(--timi-dock-left, var(--space-4));
+    inset-block-end: var(--space-4);
+    inset-inline-start: var(--space-4);
     inset-inline-end: auto;
     margin-inline: 0;
-    inline-size: var(--timi-dock-width, min(720px, calc(100dvw - 2 * var(--space-4))));
+    inline-size: min(720px, calc(100dvw - 2 * var(--space-4)));
     max-inline-size: calc(100dvw - 2 * var(--space-4));
     block-size: min(
       560px,
       calc(
         100dvh - var(--app-header-stack, var(--space-16)) -
-          var(--timi-dock-top, calc(var(--space-16) + var(--space-8))) - var(--space-8)
+          var(--space-16)
       )
     );
     min-block-size: 0;
     z-index: var(--z-dropdown);
     border: var(--ui-border);
     border-radius: calc(var(--radius-lg) + var(--space-2));
-    background-color: var(--color-surface-1);
-    -webkit-backdrop-filter: var(--glass-filter);
-    backdrop-filter: var(--glass-filter);
+    @include ui-matte-surface(var(--board-toolbar-surface));
   }
 
   .timi-hub__bar {
@@ -850,16 +851,6 @@ watch(
     padding-inline: var(--space-3);
     border-block-end: 1px solid color-mix(in srgb, var(--timi-ink) 10%, transparent);
     background-color: color-mix(in srgb, var(--timi-surface) 55%, transparent);
-    -webkit-backdrop-filter: var(--glass-filter);
-    backdrop-filter: var(--glass-filter);
-  }
-
-  .timi-hub__bar-name {
-    @include heading-3;
-    margin-inline-end: auto;
-    min-inline-size: 0;
-    color: var(--timi-ink);
-    @include text-ellipsis;
   }
 
   .timi-hub__bar-close {
@@ -904,69 +895,27 @@ watch(
   }
 
   .timi-hub.is-docked {
-    --dock-inset: var(--space-3);
-    inset-inline-start: calc(var(--timi-dock-left, var(--space-4)) + var(--dock-inset));
-    inline-size: calc(var(--timi-dock-width, calc(100dvw - 2 * var(--space-4))) - 2 * var(--dock-inset));
     block-size: auto;
-    max-block-size: calc(100dvh - var(--timi-dock-top, var(--space-16)) - var(--app-header-stack, var(--space-16)) - var(--space-6));
+    max-block-size: min(44dvh, calc(100dvh - var(--app-header-stack, var(--space-16)) - var(--space-16)));
     overflow-y: auto;
     overscroll-behavior: contain;
-    border-radius: var(--radius-lg);
-    background-color: var(--board-toolbar-surface, var(--color-surface-1));
-    border: 0;
     box-shadow: none;
-    backdrop-filter: none;
 
     > * { flex-shrink: 0; }
-    &:focus-within { background-color: var(--color-surface-1); }
-    @media (prefers-reduced-motion: no-preference) {
-      animation: dock-enter var(--duration-normal, 220ms) var(--ease-standard) backwards;
-    }
+  }
 
-    &.is-processing {
-      &::after {
-        content: '';
-        position: absolute;
-        inset: 0;
-        z-index: 2;
-        pointer-events: none;
-        border-radius: inherit;
-        padding: var(--focus-ring-width);
-        background: conic-gradient(
-          from var(--dock-phase, 0deg),
-          var(--color-agent-gradient-tail),
-          var(--color-agent-gradient-core) 18%,
-          var(--color-agent-gradient-edge) 23%,
-          var(--color-agent-gradient-core) 28%,
-          var(--color-agent-gradient-tail) 50%,
-          var(--color-agent-gradient-core) 68%,
-          var(--color-agent-gradient-edge) 73%,
-          var(--color-agent-gradient-core) 78%,
-          var(--color-agent-gradient-tail)
-        );
-        mask: linear-gradient(currentColor 0 0) content-box, linear-gradient(currentColor 0 0);
-        mask-composite: exclude;
-      }
-
-      @media (prefers-reduced-motion: no-preference) {
-        animation: dock-processing 3s linear infinite;
-      }
-    }
+  .timi-hub.is-attached {
+    position: relative;
+    z-index: 0;
+    inset: auto;
+    inline-size: 100%;
+    max-inline-size: none;
+    border: 0;
+    border-radius: inherit;
+    background: transparent;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
 }
 
-@keyframes dock-enter {
-  from { transform: translateY(calc(100% + var(--space-2))); clip-path: inset(0 0 100%); }
-  to { transform: translateY(0); clip-path: inset(0 round var(--radius-lg)); }
-}
-
-@property --dock-phase {
-  syntax: '<angle>';
-  inherits: true;
-  initial-value: 0deg;
-}
-
-@keyframes dock-processing {
-  to { --dock-phase: 1turn; }
-}
 </style>

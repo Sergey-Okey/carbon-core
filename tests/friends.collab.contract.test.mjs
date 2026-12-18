@@ -74,7 +74,7 @@ test('friends and collab APIs require auth, rate limits, and safe search', async
   assert.match(panel, /EmptyState/)
   assert.match(panel, /Пригласить на доску/)
   assert.match(panel, /Мои доски/)
-  assert.match(panel, /Открытые доски/)
+  assert.match(panel, /Поделились со мной/)
   assert.match(panel, /board-section__toggle/)
   assert.match(panel, /Управление доступом/)
   assert.match(panel, /Покинуть доску/)

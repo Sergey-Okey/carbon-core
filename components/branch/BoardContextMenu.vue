@@ -377,14 +377,10 @@ function handleExportPng() {
 
 <style scoped lang="scss">
 .context-menu {
-  @include surface-panel;
-  @include nest-shell(var(--radius-md), var(--space-1));
+  @include board-menu-surface;
   position: fixed;
-  display: grid;
-   gap: var(--space-1);
   min-width: 220px;
-  padding: var(--space-1);
-  max-height: min(320px, calc(100vh - 24px));
+  max-height: min(320px, calc(100dvh - var(--space-6)));
   z-index: var(--z-dropdown);
   transform-origin: top left;
 }
@@ -398,42 +394,11 @@ function handleExportPng() {
 }
 
 .context-menu__item {
-  @include nest-item;
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
-  min-height: var(--space-9);
-  padding: var(--space-2) var(--space-3);
-  border: none;
-  background: transparent;
-  color: var(--color-text-primary);
-  cursor: pointer;
-  font: inherit;
-  font-size: var(--text-sm);
-  text-align: left;
-
-  &:hover,
-  &:focus-visible {
-    background: color-mix(in srgb, var(--color-accent) 10%, transparent);
-  }
+  @include board-menu-action;
 
   &--danger {
+    --menu-action-tint: var(--color-error);
     color: var(--color-error);
-
-    &:hover,
-    &:focus-visible {
-      background: color-mix(in srgb, var(--color-error) 10%, transparent);
-    }
-  }
-
-  &:disabled {
-    opacity: 0.4;
-    cursor: not-allowed;
-  }
-
-  @media (pointer: coarse), (max-width: 767px) {
-    min-height: var(--touch-target);
   }
 }
 

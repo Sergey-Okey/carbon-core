@@ -114,7 +114,7 @@
       </GoalPlanner>
       <p v-if="planError" role="alert" class="first-step-copy">{{ planError }}</p>
       <template #footer>
-        <div class="modal-actions">
+        <div class="modal-actions ui-brand-accent">
           <AppButton variant="ghost" @click="dismissFirstStep">Пропустить</AppButton>
           <AppButton v-if="!previewing" variant="secondary" @click="continueFirstStep">Добавить задачу</AppButton>
         </div>

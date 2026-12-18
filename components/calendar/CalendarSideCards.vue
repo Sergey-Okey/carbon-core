@@ -2,8 +2,9 @@
   <div class="side-cards">
     <section class="side-card" :aria-labelledby="`${cardId}-holidays`">
       <h3 :id="`${cardId}-holidays`" class="side-card__head">
-        <button
-          type="button"
+        <AppButton
+          size="md"
+          variant="ghost"
           class="side-card__toggle"
           :aria-expanded="holidaysOpen"
           :aria-controls="`${cardId}-holidays-body`"
@@ -20,7 +21,7 @@
               aria-hidden="true"
             />
           </span>
-        </button>
+        </AppButton>
       </h3>
       <div v-show="holidaysOpen" :id="`${cardId}-holidays-body`" class="side-card__body">
         <p v-if="holidaysLoading" class="side-card__empty" role="status" aria-live="polite">
@@ -60,8 +61,9 @@
 
     <section class="side-card" :aria-labelledby="`${cardId}-events`">
       <h3 :id="`${cardId}-events`" class="side-card__head">
-        <button
-          type="button"
+        <AppButton
+          size="md"
+          variant="ghost"
           class="side-card__toggle"
           :aria-expanded="eventsOpen"
           :aria-controls="`${cardId}-events-body`"
@@ -78,7 +80,7 @@
               aria-hidden="true"
             />
           </span>
-        </button>
+        </AppButton>
       </h3>
       <div v-show="eventsOpen" :id="`${cardId}-events-body`" class="side-card__body">
         <ul v-if="calendarEventItems.length" class="side-card__timeline">
@@ -246,7 +248,7 @@ const calendarEventItems = computed<CalendarEventItem[]>(() =>
   margin: 0;
 }
 
-.side-card__toggle {
+.side-card .side-card__toggle {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -261,7 +263,10 @@ const calendarEventItems = computed<CalendarEventItem[]>(() =>
   font: inherit;
   text-align: start;
 
-  &:focus-visible { @include focus-ring; }
+  :deep(.label) {
+    justify-content: space-between;
+    inline-size: 100%;
+  }
 }
 
 .side-card__icon {

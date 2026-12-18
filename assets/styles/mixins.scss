@@ -1,3 +1,58 @@
+// Shared Vue transitions: a quick reveal, a shorter exit, and no movement with reduced motion.
+@mixin ui-surface-motion($name, $offset: 0 var(--motion-offset-popover)) {
+  .#{$name}-enter-active {
+    transition: opacity var(--transition-surface-in), translate var(--transition-surface-in);
+  }
+
+  .#{$name}-leave-active {
+    transition: opacity var(--transition-surface-out), translate var(--transition-surface-out);
+  }
+
+  .#{$name}-enter-from,
+  .#{$name}-leave-to {
+    opacity: 0;
+    translate: var(--ui-motion-offset, #{$offset});
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .#{$name}-enter-active,
+    .#{$name}-leave-active { transition: none; }
+
+    .#{$name}-enter-from,
+    .#{$name}-leave-to { translate: none; }
+  }
+}
+
+@mixin ui-content-reveal {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: ui-content-reveal var(--transition-surface-in) both;
+  }
+
+  @keyframes ui-content-reveal {
+    from {
+      opacity: 0;
+      translate: 0 var(--motion-offset-popover);
+    }
+
+    to {
+      opacity: 1;
+      translate: none;
+    }
+  }
+}
+
+@mixin ui-scrim-motion($name) {
+  .#{$name}-enter-active { transition: opacity var(--transition-surface-in); }
+  .#{$name}-leave-active { transition: opacity var(--transition-surface-out); }
+  .#{$name}-enter-from,
+  .#{$name}-leave-to { opacity: 0; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .#{$name}-enter-active,
+    .#{$name}-leave-active { transition: none; }
+  }
+}
+
 @mixin hide-scrollbar {
   scrollbar-width: none;
   -ms-overflow-style: none;
@@ -34,22 +89,63 @@
 
 @mixin frosted {
   position: relative;
-  background-color: var(--frosted-surface, var(--glass-surface-strong));
+  @include ui-matte-surface;
   background-image: none;
   border: var(--ui-border);
   box-shadow: var(--shadow-sm);
   color: inherit;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
+}
+
+/* Apply one blur to the shell; tint nested rows instead of filtering the same backdrop twice. */
+@mixin ui-matte-surface($surface: var(--surface)) {
+  background-color: $surface;
+
+  @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+    background-color: color-mix(in srgb, $surface var(--ui-matte-opacity), transparent);
+    -webkit-backdrop-filter: var(--ui-matte-filter);
+    backdrop-filter: var(--ui-matte-filter);
+  }
+
+  @media (prefers-reduced-transparency: reduce) {
+    background-color: $surface;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@mixin ui-matte-inset($surface: var(--color-surface-2)) {
+  background-color: color-mix(in srgb, $surface 35%, transparent);
 }
 
 @mixin surface-panel {
-  background: var(--color-surface-1);
+  @include ui-matte-surface;
   border: var(--ui-border);
   box-shadow: var(--shadow-sm);
   color: var(--color-text-primary);
 }
 
+
+/* Shared chrome for dialogs, sheets and anchored panels. */
+@mixin ui-overlay-surface {
+  @include surface-panel;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+}
+
+@mixin ui-overlay-scrim {
+  background: color-mix(in srgb, black 62%, transparent);
+}
+
+@mixin ui-overlay-sheet {
+  border-block-end: 0;
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  transform-origin: bottom center;
+}
+
+@mixin ui-overlay-footer {
+  border-block-start: var(--ui-border);
+  @include ui-matte-inset;
+}
 
 @mixin nest-shell(
   $radius: var(--radius-md),
@@ -60,6 +156,93 @@
   --radius-nested: max(0px, calc(var(--nest-radius) - var(--nest-pad)));
   padding: var(--nest-pad);
   border-radius: var(--nest-radius);
+}
+
+@mixin board-toolbar-shell {
+  @include nest-shell(var(--border-radius-pill), var(--island-pad-block));
+  @include board-chrome-surface;
+}
+
+@mixin board-chrome-surface {
+  @include ui-matte-surface(var(--board-toolbar-surface));
+  background-clip: padding-box;
+  border: var(--ui-border);
+}
+
+@mixin board-toolbar-control($size: var(--control-icon-size)) {
+  box-sizing: border-box;
+  inline-size: $size;
+  min-inline-size: $size;
+  block-size: $size;
+  min-block-size: $size;
+  padding: 0;
+}
+
+@mixin board-toolbar-glyph {
+  display: block;
+  inline-size: var(--control-glyph);
+  block-size: var(--control-glyph);
+}
+
+@mixin board-node-inset($pad: var(--space-2)) {
+  padding: $pad;
+  border: var(--ui-border);
+  border-radius: var(--node-inset-radius, var(--radius-xs));
+  @include ui-matte-inset;
+}
+
+@mixin board-task-strip {
+  min-block-size: var(--space-7);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-xs);
+  @include ui-matte-inset;
+}
+
+@mixin board-menu-surface {
+  @include surface-panel;
+  @include nest-shell(var(--radius-md), var(--space-1));
+  display: grid;
+  gap: var(--space-1);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+@mixin board-menu-action {
+  @include nest-item;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  min-block-size: var(--space-9);
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  background: transparent;
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: start;
+  cursor: pointer;
+  transition: background-color var(--transition-standard);
+
+  &:hover:not(:disabled),
+  &:focus-visible {
+    background-color: color-mix(in srgb, var(--menu-action-tint, var(--color-accent)) 10%, transparent);
+  }
+
+  &:focus-visible {
+    outline: var(--focus-ring-width) solid var(--focus-ring-color);
+    outline-offset: calc(-1 * var(--focus-ring-width));
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  @media (pointer: coarse), (max-width: 767px) {
+    min-block-size: var(--touch-target);
+  }
 }
 
 @mixin nest-item {
@@ -232,13 +415,12 @@
 
 @mixin card-surface-frosted {
   @include frosted;
-  background-color: var(--frosted-surface);
   overflow: visible;
 }
 
 @mixin card-surface-surface {
+  @include ui-matte-surface;
   border: var(--ui-border);
-  background: var(--color-surface-1);
   box-shadow: none;
 }
 

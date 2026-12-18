@@ -77,7 +77,7 @@ export async function requestChatCompletion(
   }
 }
 
-async function requestOnce(
+export async function requestOnce(
   config: AiConfig,
   messages: ChatMessage[],
   maxTokens: number,

@@ -3,51 +3,54 @@
     <div ref="rootRef" class="board-tabs-shell">
       <div class="board-tabs-surface">
         <div class="board-tabs" role="tablist" aria-label="Доски">
-          <button v-for="board in boards" :key="board.id" type="button" class="board-tabs__icon"
+          <AppButton variant="ghost" icon-only v-for="board in boards" :key="board.id" type="button" class="board-tabs__icon"
             :class="{ active: board.id === activeBoardId, shared: board.shared }" role="tab"
             :aria-selected="board.id === activeBoardId"
-            :aria-haspopup="board.id === activeBoardId ? 'menu' : undefined"
-            :aria-expanded="board.id === activeBoardId ? actionsOpen : undefined"
-            :aria-controls="board.id === activeBoardId && actionsOpen ? 'board-tabs-actions' : undefined"
+            aria-haspopup="menu"
+            :aria-expanded="actionsBoardId === board.id"
+            :aria-controls="actionsBoardId === board.id ? 'board-tabs-actions' : undefined"
             :aria-label="board.name" :data-tooltip="board.name"
             data-tooltip-position="left" :style="{ '--board-mark': board.markerColor || 'var(--color-accent)' }"
-            @click="onBoardClick(board.id)">
+            @click="onBoardClick(board.id)"
+            @contextmenu.prevent.stop="openActions($event, board.id)"
+            @keydown="onBoardTabKeydown($event, board.id)">
             <span class="board-tabs__icon-mark" :style="{ color: board.markerColor || 'var(--color-accent)' }"
               aria-hidden="true">
-              <component :is="boardIconComponent(board.icon)" :size="16"
+              <component :is="boardIconComponent(board.icon)" class="board-tabs__glyph"
                 :weight="boardIconWeight(board.id === activeBoardId)" />
               <RadioTower v-if="board.shared" class="board-tabs__live" :size="9" />
             </span>
-          </button>
+          </AppButton>
 
-          <button v-if="canAdd" type="button" class="board-tabs__add" data-tooltip="Новая доска"
+          <AppButton variant="ghost" icon-only v-if="canAdd" type="button" class="board-tabs__add" data-tooltip="Новая доска"
             data-tooltip-position="left" aria-label="Новая доска" @click="openCreate">
-            <Plus :size="14" />
-          </button>
+            <Plus class="board-tabs__glyph" />
+          </AppButton>
         </div>
       </div>
 
       <Teleport to="body">
         <Transition name="board-tabs-pop">
           <div v-if="actionsOpen" id="board-tabs-actions" ref="actionsRef" class="board-tabs-actions" :style="actionsStyle" role="menu"
-            :aria-label="activeBoard?.name || 'Доска'">
-            <button type="button" class="board-tabs-actions__item" role="menuitem" @click="startEditActive">
+            :aria-label="actionsBoard?.name || 'Доска'" @keydown="handleMenuKeydown">
+            <button type="button" class="board-tabs-actions__item" role="menuitem" @click="editFromMenu">
               <PenSquare :size="14" />
               Изменить
             </button>
-            <button v-if="activeBoard?.role === 'owner' || !activeBoard?.shared" type="button"
-              class="board-tabs-actions__item" role="menuitem" @click="shareActive">
+            <button v-if="actionsBoard?.role === 'owner' || !actionsBoard?.shared" type="button"
+              class="board-tabs-actions__item" role="menuitem" @click="shareFromMenu">
               <Share2 :size="14" />
-              {{ activeBoard?.shared ? 'Доступ' : 'Поделиться' }}
+              {{ actionsBoard?.shared ? 'Доступ' : 'Поделиться' }}
             </button>
-            <button type="button" class="board-tabs-actions__item" role="menuitem" @click="exportBoardPng">
+            <button v-if="actionsBoardId === activeBoardId" type="button" class="board-tabs-actions__item"
+              role="menuitem" @click="exportBoardPng">
               <ImageDown :size="14" />
               Экспорт в PNG
             </button>
             <button v-if="boards.length > 1" type="button" class="board-tabs-actions__item is-danger" role="menuitem"
-              @click="removeActive">
+              @click="removeFromMenu">
               <Trash2 :size="14" />
-              {{ activeBoard?.shared && activeBoard?.role !== 'owner' ? 'Покинуть' : 'Удалить' }}
+              {{ actionsBoard?.shared && actionsBoard?.role !== 'owner' ? 'Покинуть' : 'Удалить' }}
             </button>
           </div>
         </Transition>
@@ -55,32 +58,24 @@
 
       <AppModal v-if="createOpen" title="Новая доска" as-form editor :editor-icon="LayoutDashboard" size="md" :close-on-backdrop="false"
         @close="closeCreate" @submit="submitCreate">
-        <div class="board-setup">
-          <div class="board-setup__preview" :style="{ '--board-mark': createColor || 'var(--color-accent)' }">
-            <span class="board-setup__mark" aria-hidden="true">
-              <component :is="boardIconComponent(createIcon)" :size="28" :weight="boardIconWeight(true)" />
-            </span>
-            <AppFormField hide-label label="Название" for-id="board-create-name" :required="true">
-              <AppInput id="board-create-name" v-model="createName" size="lg"
-                placeholder="Название доски" required maxlength="48" />
-            </AppFormField>
-          </div>
-          <AppFormDetails label="Иконка и цвет">
-            <AppFormField hide-label label="Иконка">
-              <AppIconPicker v-model="createIcon" :preview-limit="3" role="group" aria-label="Иконка" />
-            </AppFormField>
-            <AppFormField hide-label label="Цвет">
-              <AppCustomColorPicker v-model="createColor" label="Цвет маркера" compact size="lg"
-                role="group" aria-label="Цвет маркера" />
-            </AppFormField>
-          </AppFormDetails>
+        <div class="board-editor">
+          <AppFormField label="Название" for-id="board-create-name" :required="true">
+            <div class="board-editor__identity" :style="{ '--board-mark': createColor || 'var(--color-accent)' }">
+              <span class="board-editor__mark" aria-hidden="true">
+                <component :is="boardIconComponent(createIcon)" :size="20" :weight="boardIconWeight(true)" />
+              </span>
+              <AppInput id="board-create-name" v-model="createName" size="md" placeholder="Название доски"
+                required maxlength="48" />
+            </div>
+          </AppFormField>
+          <BoardEditorAppearance v-model:icon="createIcon" v-model:color="createColor" />
         </div>
         <template #footer>
           <div class="modal-actions">
-            <AppButton size="lg" type="button" variant="secondary" @click="closeCreate">
+            <AppButton size="md" type="button" variant="secondary" @click="closeCreate">
               Отмена
             </AppButton>
-            <AppButton size="lg" type="submit" variant="primary" :disabled="!createName.trim()">
+            <AppButton size="md" type="submit" variant="primary" :disabled="!createName.trim()">
               Создать
             </AppButton>
           </div>
@@ -89,32 +84,24 @@
 
       <AppModal v-if="editingBoard" title="Изменить доску" as-form editor :editor-icon="LayoutDashboard" size="md" :close-on-backdrop="false"
         @close="editingBoardId = null" @submit="saveEdit">
-        <div class="board-setup">
-          <div class="board-setup__preview" :style="{ '--board-mark': editColor || 'var(--color-accent)' }">
-            <span class="board-setup__mark" aria-hidden="true">
-              <component :is="boardIconComponent(editIcon)" :size="28" :weight="boardIconWeight(true)" />
-            </span>
-            <AppFormField hide-label label="Название" for-id="board-tab-name" :required="true">
-              <AppInput id="board-tab-name" v-model="editName" size="lg" placeholder="Название доски"
+        <div class="board-editor">
+          <AppFormField label="Название" for-id="board-tab-name" :required="true">
+            <div class="board-editor__identity" :style="{ '--board-mark': editColor || 'var(--color-accent)' }">
+              <span class="board-editor__mark" aria-hidden="true">
+                <component :is="boardIconComponent(editIcon)" :size="20" :weight="boardIconWeight(true)" />
+              </span>
+              <AppInput id="board-tab-name" v-model="editName" size="md" placeholder="Название доски"
                 required maxlength="48" />
-            </AppFormField>
-          </div>
-          <AppFormDetails label="Иконка и цвет">
-            <AppFormField hide-label label="Иконка">
-              <AppIconPicker v-model="editIcon" :preview-limit="3" role="group" aria-label="Иконка" />
-            </AppFormField>
-            <AppFormField hide-label label="Цвет">
-              <AppCustomColorPicker v-model="editColor" label="Цвет маркера" compact size="lg"
-                role="group" aria-label="Цвет маркера" />
-            </AppFormField>
-          </AppFormDetails>
+            </div>
+          </AppFormField>
+          <BoardEditorAppearance v-model:icon="editIcon" v-model:color="editColor" />
         </div>
         <template #footer>
           <div class="modal-actions">
-            <AppButton size="lg" type="button" variant="secondary" @click="editingBoardId = null">
+            <AppButton size="md" type="button" variant="secondary" @click="editingBoardId = null">
               Отмена
             </AppButton>
-            <AppButton size="lg" type="submit" variant="primary" :disabled="!editName.trim()">
+            <AppButton size="md" type="submit" variant="primary" :disabled="!editName.trim()">
               Сохранить
             </AppButton>
           </div>
@@ -146,7 +133,8 @@ const sharedSync = useSharedBoardSync()
 
 const rootRef = ref<HTMLElement | null>(null)
 const actionsRef = ref<HTMLElement | null>(null)
-const actionsOpen = ref(false)
+const actionsBoardId = ref<string | null>(null)
+const actionsAnchor = shallowRef<HTMLElement | null>(null)
 const actionsStyle = ref<Record<string, string>>({})
 const createOpen = ref(false)
 const createName = ref('')
@@ -169,54 +157,70 @@ const boards = computed(() =>
 )
 const activeBoardId = computed(() => branchesStore.activeBoardId)
 const canAdd = computed(() => branchesStore.canAddBoard())
-const activeBoard = computed(
-  () => boards.value.find((board) => board.id === activeBoardId.value) || null
+const actionsBoard = computed(
+  () => boards.value.find((board) => board.id === actionsBoardId.value) || null
 )
+const actionsOpen = computed(() => Boolean(actionsBoard.value))
 const editingBoard = computed(() =>
   boards.value.find((board) => board.id === editingBoardId.value) || null
 )
 
 function updateActionsPosition() {
-  const root = rootRef.value
-  if (!root || !actionsOpen.value) return
-  const rect = root.getBoundingClientRect()
+  const anchor = actionsAnchor.value
+  if (!anchor || !actionsOpen.value) return
+  const rect = anchor.getBoundingClientRect()
+  const edge = 12
   const gap = 8
-  const width = 180
-  const left = Math.min(window.innerWidth - width - 12, Math.max(12, rect.left - width - gap))
+  const width = Math.min(196, window.innerWidth - edge * 2)
+  const height = Math.min(actionsRef.value?.scrollHeight ?? 176, window.innerHeight - edge * 2)
+  const preferredLeft = rect.left - width - gap
+  const left = preferredLeft >= edge ? preferredLeft : Math.max(edge, Math.min(rect.right + gap, window.innerWidth - edge - width))
   actionsStyle.value = {
     left: `${left}px`,
-    top: `${Math.max(12, rect.top)}px`,
+    top: `${Math.max(edge, Math.min(rect.top, window.innerHeight - edge - height))}px`,
     width: `${width}px`,
+    maxHeight: `${window.innerHeight - edge * 2}px`,
     zIndex: 'var(--z-dropdown)',
   }
 }
 
-function openActions() {
-  actionsOpen.value = true
-  nextTick(updateActionsPosition)
+function openActions(event: MouseEvent | KeyboardEvent, boardId: string) {
+  if (!(event.currentTarget instanceof HTMLElement)) return
+  actionsAnchor.value = event.currentTarget
+  actionsBoardId.value = boardId
+  updateActionsPosition()
+  nextTick(() => {
+    updateActionsPosition()
+    actionsRef.value?.querySelector<HTMLElement>('[role="menuitem"]')?.focus()
+  })
+}
+
+function onBoardTabKeydown(event: KeyboardEvent, boardId: string) {
+  if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return
+  event.preventDefault()
+  event.stopPropagation()
+  openActions(event, boardId)
 }
 
 const emit = defineEmits<{
   (e: 'export-png'): void
 }>()
 
-function closeActions() {
-  actionsOpen.value = false
+function closeActions(restoreFocus = false) {
+  const anchor = actionsAnchor.value
+  actionsBoardId.value = null
+  actionsAnchor.value = null
+  if (restoreFocus && anchor?.isConnected) anchor.focus()
 }
 
 function exportBoardPng() {
-  closeActions()
+  closeActions(true)
   emit('export-png')
 }
 
 function onBoardClick(boardId: string) {
-  if (boardId === activeBoardId.value) {
-    if (actionsOpen.value) closeActions()
-    else openActions()
-    return
-  }
   closeActions()
-  void switchBoard(boardId)
+  if (boardId !== activeBoardId.value) void switchBoard(boardId)
 }
 
 async function switchBoard(boardId: string) {
@@ -258,16 +262,15 @@ function submitCreate() {
 function startEdit(boardId: string) {
   const board = boards.value.find((item) => item.id === boardId)
   if (!board) return
+  closeActions(true)
   editingBoardId.value = board.id
   editName.value = board.name
   editIcon.value = board.icon || 'folder-kanban'
   editColor.value = board.markerColor || '#d6d6d6'
-  closeActions()
 }
 
-function startEditActive() {
-  if (!activeBoardId.value) return
-  startEdit(activeBoardId.value)
+function editFromMenu() {
+  if (actionsBoardId.value) startEdit(actionsBoardId.value)
 }
 
 function saveEdit() {
@@ -301,13 +304,15 @@ async function removeBoard(boardId: string) {
   closeActions()
 }
 
-async function removeActive() {
-  if (!activeBoardId.value) return
-  await removeBoard(activeBoardId.value)
+async function removeFromMenu() {
+  const boardId = actionsBoardId.value
+  if (!boardId) return
+  closeActions(true)
+  await removeBoard(boardId)
 }
 
 async function onShare(boardId: string) {
-  closeActions()
+  closeActions(true)
   const board = boards.value.find((item) => item.id === boardId)
   if (!board) return
   if (board.shared) {
@@ -327,9 +332,8 @@ async function onShare(boardId: string) {
   shareRole.value = 'owner'
 }
 
-async function shareActive() {
-  if (!activeBoardId.value) return
-  await onShare(activeBoardId.value)
+async function shareFromMenu() {
+  if (actionsBoardId.value) await onShare(actionsBoardId.value)
 }
 
 function handlePointerDown(event: PointerEvent) {
@@ -338,12 +342,26 @@ function handlePointerDown(event: PointerEvent) {
   closeActions()
 }
 
+function handleMenuKeydown(event: KeyboardEvent) {
+  if (event.key === 'Tab') {
+    closeActions(true)
+    return
+  }
+  if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
+  event.preventDefault()
+  event.stopPropagation()
+  const items = Array.from(actionsRef.value?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])
+  if (!items.length) return
+  const current = items.indexOf(document.activeElement as HTMLElement)
+  const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1
+    : (current + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length
+  items[next]?.focus()
+}
+
 function handleKeydown(event: KeyboardEvent) {
   if (event.key !== 'Escape' || !actionsOpen.value) return
-  closeActions()
-  nextTick(() => {
-    rootRef.value?.querySelector<HTMLElement>('.board-tabs__icon.active')?.focus()
-  })
+  event.preventDefault()
+  closeActions(true)
 }
 
 onMounted(() => {
@@ -385,21 +403,24 @@ onBeforeUnmount(() => {
 }
 
 .board-tabs-surface {
-  @include glass;
-  @include nest-shell(var(--border-radius-pill), var(--space-2));
+  position: relative;
+  @include board-toolbar-shell;
   max-block-size: calc(100dvh - var(--app-header-stack, var(--space-16)) - var(--space-8));
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
   @include hide-scrollbar;
-  background: var(--board-toolbar-surface);
 }
 
 .board-tabs {
   display: inline-flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--space-1);
+  gap: var(--island-gap);
+}
+
+.board-tabs__glyph {
+  @include board-toolbar-glyph;
 }
 
 .board-tabs__icon,
@@ -409,10 +430,8 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: var(--control-icon-size);
-  height: var(--control-icon-size);
+  @include board-toolbar-control;
   margin: 0;
-  padding: 0;
   border: none;
   background: transparent;
   color: var(--color-text-secondary);
@@ -463,71 +482,42 @@ onBeforeUnmount(() => {
 }
 
 .board-tabs-actions {
-  @include surface-panel;
-  @include nest-shell(var(--radius-md), var(--space-1));
+  @include board-menu-surface;
   position: fixed;
-  display: grid;
-  gap: var(--space-1);
-  padding: var(--space-1);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .board-tabs-actions__item {
-  @include nest-item;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
-  min-height: var(--space-10);
-  margin: 0;
-  padding: var(--space-2) var(--space-3);
-  border: none;
-  background: transparent;
-  color: var(--color-text-primary);
-  font-size: var(--text-sm);
-  text-align: left;
-  cursor: pointer;
-  transition:
-    background var(--transition-standard),
-    color var(--transition-standard);
-
-  &:hover,
-  &:focus-visible {
-    background: color-mix(in srgb, var(--color-accent) 10%, transparent);
-  }
-
-  &:active {
-    background: color-mix(in srgb, var(--color-accent) 14%, transparent);
-  }
+  @include board-menu-action;
 
   &.is-danger {
+    --menu-action-tint: var(--color-error);
     color: var(--color-error);
   }
 }
 
-.board-setup {
+.board-editor {
   display: grid;
   gap: var(--form-field-gap);
+  min-inline-size: 0;
 }
 
-.board-setup__preview {
+.board-editor__identity {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
-  align-items: end;
-  gap: var(--form-field-gap);
-  min-width: 0;
+  align-items: center;
+  gap: var(--space-2);
 }
 
-.board-setup__mark {
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: center;
-  width: var(--space-12);
-  height: var(--space-12);
-  margin-block-end: var(--space-1);
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--board-mark, var(--color-accent)) 18%, transparent);
-  color: var(--board-mark, var(--color-accent));
+.board-editor__mark {
+  display: grid;
+  place-items: center;
+  inline-size: var(--control-height-md);
+  block-size: var(--control-height-md);
+  border-radius: var(--radius-xs);
+  background: color-mix(in srgb, var(--board-mark) 15%, transparent);
+  color: var(--board-mark);
 }
 
 .board-share {
@@ -562,30 +552,13 @@ onBeforeUnmount(() => {
   }
 }
 
-.board-tabs-pop-enter-active {
-  transition:
-    opacity var(--transition-standard),
-    transform var(--transition-standard);
-}
-
-.board-tabs-pop-leave-active {
-  transition:
-    opacity var(--duration-fast) var(--ease-standard),
-    transform var(--duration-fast) var(--ease-standard);
-}
-
-.board-tabs-pop-enter-from,
-.board-tabs-pop-leave-to {
-  opacity: 0;
-  transform: translateX(6px) scale(0.98);
-}
+@include ui-surface-motion(board-tabs-pop);
 
 @include mobile {
 
   .board-tabs__icon,
   .board-tabs__add {
-    width: var(--touch-target);
-    height: var(--touch-target);
+    @include board-toolbar-control(var(--touch-target));
   }
 }
 </style>

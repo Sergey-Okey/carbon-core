@@ -22,7 +22,7 @@
         @click="handleNavClick(item.id)"
       >
         <span class="icon-shell">
-          <component :is="item.icon" :size="isMobile ? 22 : 20" />
+          <component :is="item.icon" class="nav-glyph" />
         </span>
       </button>
     </div>
@@ -120,7 +120,7 @@ async function handleNavClick(section: NavSection) {
 
 <style scoped lang="scss">
 .nav-island {
-  @include glass;
+  @include board-chrome-surface;
   position: relative;
   overflow: visible;
   display: inline-flex;
@@ -130,7 +130,6 @@ async function handleNavClick(section: NavSection) {
   z-index: var(--z-sticky);
   color: var(--color-text-primary);
   border-radius: var(--border-radius-pill);
-  background-color: var(--board-toolbar-surface);
   transition:
     border-color var(--transition-standard),
     background var(--transition-standard);
@@ -140,7 +139,7 @@ async function handleNavClick(section: NavSection) {
     max-block-size: calc(100dvh - var(--app-header-stack, var(--space-16)) - var(--space-6));
     margin-block: 0;
     margin-inline: auto;
-    @include nest-shell(var(--border-radius-pill), var(--space-2));
+    @include board-toolbar-shell;
     overflow-x: hidden;
     overflow-y: auto;
     overscroll-behavior: contain;
@@ -165,7 +164,6 @@ async function handleNavClick(section: NavSection) {
     border: none;
     border-block-start: var(--ui-border);
     border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-    background-color: var(--glass-surface);
     box-shadow: none;
     color: var(--color-text-primary);
     transform: none;
@@ -202,7 +200,7 @@ async function handleNavClick(section: NavSection) {
 
   @include desktop {
     width: auto;
-    gap: var(--space-2);
+    gap: var(--island-gap);
   }
 
   @include mobile {
@@ -258,9 +256,7 @@ async function handleNavClick(section: NavSection) {
   }
 
   @include desktop {
-    width: var(--control-icon-size);
-    min-width: var(--control-icon-size);
-    height: var(--control-icon-size);
+    @include board-toolbar-control;
 
     &.active,
     &.active:hover {
@@ -336,21 +332,14 @@ async function handleNavClick(section: NavSection) {
     background var(--transition-standard),
     color var(--transition-standard);
 
-  svg {
-    display: block;
-    width: var(--space-5);
-    height: var(--space-5);
+  .nav-glyph {
+    @include board-toolbar-glyph;
   }
 
   @include desktop {
     flex-basis: var(--space-7);
     width: var(--space-7);
     height: var(--space-7);
-
-    svg {
-      width: var(--space-5);
-      height: var(--space-5);
-    }
   }
 
   @include mobile {
@@ -358,9 +347,9 @@ async function handleNavClick(section: NavSection) {
     width: var(--space-8);
     height: var(--space-8);
 
-    svg {
-      width: var(--space-6);
-      height: var(--space-6);
+    .nav-glyph {
+      inline-size: var(--space-6);
+      block-size: var(--space-6);
     }
   }
 }

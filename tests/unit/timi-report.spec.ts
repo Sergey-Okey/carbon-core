@@ -282,7 +282,9 @@ describe('TimiPanel: фокус при открытии и закрытии от
   const mountPanel = () => {
     const component = mount(TimiPanel, { attachTo: document.body })
     const field = document.querySelector<HTMLTextAreaElement>(FIELD)!
-    const wrapper = new DOMWrapper(field.parentElement!.parentElement!)
+    const root = field.closest<HTMLElement>('.timi-panel')
+    if (!root) throw new Error('Timi panel root is missing')
+    const wrapper = new DOMWrapper(root)
     return Object.assign(wrapper, { findComponent: component.findComponent.bind(component) })
   }
   type Panel = ReturnType<typeof mountPanel>
@@ -427,9 +429,15 @@ describe('TimiPanel: фокус при открытии и закрытии от
     }
 
     expect(wrapper.findComponent(TimiReport).exists()).toBe(false)
-    expect(document.activeElement).toBe(wrapper.get(NEW_CHAT).element)
     expect(wrapper.find(FIELD).exists()).toBe(true)
-    expect(fieldFocus).not.toHaveBeenCalled()
+    if (width <= 767) {
+      expect(document.activeElement).toBe(wrapper.get(NEW_CHAT).element)
+      expect(fieldFocus).not.toHaveBeenCalled()
+    } else {
+      expect(wrapper.find(NEW_CHAT).exists()).toBe(false)
+      expect(document.activeElement).toBe(wrapper.get(FIELD).element)
+      expect(fieldFocus).toHaveBeenCalled()
+    }
   })
 
   it('отмена в ask 5→4 не открывает отчёт и не прерывает ввод с клавиатурой', async () => {

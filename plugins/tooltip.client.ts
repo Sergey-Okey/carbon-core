@@ -24,7 +24,7 @@ function ensureTooltip() {
 function getTooltipTarget(target: EventTarget | null): TooltipTarget | null {
   if (!(target instanceof Element)) return null
   return target.closest<HTMLElement>(
-    '[data-tooltip], [title]'
+    '[data-tooltip], [title], [data-native-title]'
   ) as TooltipTarget | null
 }
 
@@ -41,7 +41,7 @@ function getTooltipText(target: TooltipTarget) {
   const visible = (target.innerText || target.textContent || '')
     .replace(/\s+/g, ' ')
     .trim()
-  if (visible && visible === text) return ''
+  if (visible === text && target.scrollWidth <= target.clientWidth + 1) return ''
 
   return text
 }
@@ -130,7 +130,7 @@ export default defineNuxtPlugin(() => {
     'pointerover',
     (event) => {
       const target = getTooltipTarget(event.target)
-      if (target) showTooltip(target)
+      if (target && event.pointerType !== 'touch') showTooltip(target)
     },
     true
   )

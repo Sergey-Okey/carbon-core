@@ -18,6 +18,13 @@
   --duration-slow: 450ms;
   --duration-emphasized: 550ms;
 
+  --duration-surface-in: 200ms;
+  --duration-surface-out: 140ms;
+  --transition-surface-in: var(--duration-surface-in) var(--ease-standard);
+  --transition-surface-out: var(--duration-surface-out) var(--ease-standard);
+  --motion-offset-popover: var(--space-1);
+  --motion-offset-sheet: var(--space-3);
+
   --transition-standard: var(--duration-normal) var(--ease-standard);
   --transition-emphasized: var(--duration-emphasized) var(--ease-emphasized);
 }

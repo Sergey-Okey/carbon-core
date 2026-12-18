@@ -1,362 +1,210 @@
 <template>
   <div class="tag-manager">
-    <form class="tag-create" @submit.prevent="createTag">
-      <AppFormField
-        hide-label
-        class="tag-create__name"
-        label="Название тега"
-        for-id="tag-create-name"
-        :error="nameError"
-      >
-        <AppInput
-          id="tag-create-name"
-          v-model="newTagName"
-          size="lg"
-          placeholder="Название тега"
-          autocomplete="off"
-          :invalid="Boolean(nameError)"
-        />
-      </AppFormField>
-      <AppCustomColorPicker v-model="newTagColor" label="Цвет тега" size="lg" compact />
-      <AppButton
-        class="tag-create__submit"
-        size="lg"
-        type="submit"
-        variant="primary"
-        :disabled="!newTagName.trim() || Boolean(duplicateError)"
-      >
-        <Plus :size="16" />
-        Создать
+    <header class="tag-toolbar">
+      <div class="tag-toolbar__heading"><slot name="heading" /></div>
+      <AppButton type="button" variant="primary" @click="openCreate">
+        <Plus :size="16" aria-hidden="true" />
+        Новый тег
       </AppButton>
-    </form>
+    </header>
 
-    <div v-if="sortedTags.length" class="tag-list">
-      <div v-for="tag in sortedTags" :key="tag.id" class="tag-row">
-        <template v-if="editingId === tag.id">
-          <div class="tag-edit">
-            <AppInput v-model="draftName" size="lg" placeholder="Название тега" aria-label="Название тега" @keydown.esc.stop="cancelEdit" @keydown.enter.prevent="saveEdit(tag.id)" />
-            <AppCustomColorPicker v-model="draftColor" label="Цвет тега" size="lg" compact />
-          </div>
-          <div class="tag-actions">
-            <button type="button" aria-label="Отменить" @click="cancelEdit">
-              <X :size="16" />
-            </button>
-            <button type="button" aria-label="Сохранить" @click="saveEdit(tag.id)">
-              <Check :size="16" />
-            </button>
-          </div>
-        </template>
+    <ul v-if="sortedTags.length" class="tag-list" aria-label="Теги">
+      <li v-for="tag in sortedTags" :key="tag.id" class="tag-row">
+        <span class="tag-marker" :style="{ backgroundColor: tag.color || 'var(--accent)' }" aria-hidden="true" />
+        <span class="tag-name" :title="tag.name">{{ tag.name }}</span>
+        <AppBadge variant="eyebrow" size="sm" class="tag-count"
+          :aria-label="`Связано элементов: ${usageCount(tag.id)}`" title="Связано элементов">
+          {{ usageCount(tag.id) }}
+        </AppBadge>
+        <div class="tag-actions">
+          <AppButton type="button" variant="ghost" icon-only :aria-label="`Редактировать тег «${tag.name}»`"
+            @click="openEdit(tag)">
+            <Pencil :size="16" aria-hidden="true" />
+          </AppButton>
+          <AppButton type="button" variant="ghost" icon-only class="tag-remove" :aria-label="`Удалить тег «${tag.name}»`"
+            @click="removeTag(tag)">
+            <Trash2 :size="16" aria-hidden="true" />
+          </AppButton>
+        </div>
+      </li>
+    </ul>
+    <p v-else class="tag-empty">Нет тегов</p>
 
-        <template v-else>
-          <div class="tag-summary">
-            <span class="tag-marker" :style="{ '--tag-color': tag.color || 'var(--accent)' }" />
-            <div>
-              <strong>{{ tag.name }}</strong>
-              <span>{{ usageLabel(tag.id) }}</span>
-            </div>
-          </div>
-          <div class="tag-actions">
-            <button type="button" aria-label="Редактировать тег" @click="startEdit(tag)">
-              <Pencil :size="16" />
-            </button>
-            <button
-              type="button"
-              class="danger"
-              aria-label="Удалить тег"
-              @click="removeTag(tag.id, tag.name)"
-            >
-              <Trash2 :size="16" />
-            </button>
-          </div>
-        </template>
+    <AppModal v-if="editorOpen" :title="editingTag ? 'Редактировать тег' : 'Новый тег'" size="sm" as-form editor
+      @close="closeEditor" @submit="saveTag">
+      <div class="tag-form">
+        <AppFormField label="Название" hide-label :for-id="nameId" :error="nameError">
+          <AppInput :id="nameId" v-model="draftName" placeholder="Название" size="md" autocomplete="off" :invalid="Boolean(nameError)" />
+        </AppFormField>
+        <AppSettingsRow label="Цвет">
+          <AppCustomColorPicker v-model="draftColor" label="Выбрать цвет" compact inline />
+        </AppSettingsRow>
       </div>
-    </div>
-
-    <EmptyState
-      v-else
-      size="sm"
-      title="Тегов пока нет"
-      description="Создайте первый, чтобы группировать задачи и привычки."
-    >
-      <template #icon>
-        <Tags :size="18" />
+      <template #footer>
+        <div class="modal-actions">
+          <AppButton type="button" variant="secondary" @click="closeEditor">Отмена</AppButton>
+          <AppButton type="submit" variant="primary" :disabled="!draftName.trim() || Boolean(nameError)">
+            {{ editingTag ? 'Сохранить' : 'Создать' }}
+          </AppButton>
+        </div>
       </template>
-      <template #action>
-        <AppButton type="button" variant="secondary" size="sm" @click="focusNewTag">
-          Создать тег
-        </AppButton>
-      </template>
-    </EmptyState>
+    </AppModal>
   </div>
 </template>
 
 <script setup lang="ts">
-import Check from 'lucide-vue-next/dist/esm/icons/check.js'
 import Pencil from 'lucide-vue-next/dist/esm/icons/pencil.js'
 import Plus from 'lucide-vue-next/dist/esm/icons/plus.js'
-import Tags from 'lucide-vue-next/dist/esm/icons/tags.js'
 import Trash2 from 'lucide-vue-next/dist/esm/icons/trash-2.js'
-import X from 'lucide-vue-next/dist/esm/icons/x.js'
 import type { Tag } from '~/types/tag.types'
 
 const tagsStore = useTagsStore()
 const tasksStore = useTasksStore()
 const { confirm } = useConfirm()
-const { success, warning } = useNotification()
-
-const newTagName = ref('')
-const newTagColor = ref('var(--accent)')
-const blankNameError = ref(false)
-const editingId = ref<string | null>(null)
+const { success } = useNotification()
+const nameId = useId()
+const editorOpen = ref(false)
+const editingTag = ref<Tag | null>(null)
 const draftName = ref('')
 const draftColor = ref('var(--accent)')
-
 const sortedTags = computed(() => [...tagsStore.tags].sort((a, b) => a.order - b.order))
-
-const duplicateError = computed(() => {
-  const name = newTagName.value.trim()
-  if (!name) return ''
-  return tagsStore.findTagByName(name) ? 'Тег с таким названием уже есть' : ''
-})
-
 const nameError = computed(() => {
-  if (duplicateError.value) return duplicateError.value
-  return blankNameError.value ? 'Введите название тега' : ''
+  const name = draftName.value.trim()
+  if (!name) return ''
+  const duplicate = tagsStore.findTagByName(name, editingTag.value?.branchId ?? '')
+  return duplicate && duplicate.id !== editingTag.value?.id ? 'Тег с таким названием уже есть' : ''
 })
 
-watch(newTagName, () => {
-  blankNameError.value = false
-})
-
-function focusNewTag() {
-  if (!import.meta.client) return
-  document.getElementById('tag-create-name')?.focus()
+function openCreate() {
+  editingTag.value = null
+  draftName.value = ''
+  draftColor.value = 'var(--accent)'
+  editorOpen.value = true
 }
 
-function createTag() {
-  const name = newTagName.value.trim()
-  if (!name) {
-    blankNameError.value = true
-    warning('Введите название тега')
-    focusNewTag()
-    return
-  }
-  blankNameError.value = false
-
-  const existing = tagsStore.findTagByName(name)
-  if (existing) {
-    warning('Такой тег уже существует')
-    return
-  }
-
-  tagsStore.addTag({
-    name,
-    color: newTagColor.value,
-    branchId: '',
-    order: tagsStore.tags.length,
-  })
-  newTagName.value = ''
-  newTagColor.value = 'var(--accent)'
-  success(`Тег «${name}» создан`)
-}
-
-function startEdit(tag: Tag) {
-  editingId.value = tag.id
+function openEdit(tag: Tag) {
+  editingTag.value = tag
   draftName.value = tag.name
   draftColor.value = tag.color || 'var(--accent)'
+  editorOpen.value = true
 }
 
-function cancelEdit() {
-  editingId.value = null
+function closeEditor() {
+  editorOpen.value = false
 }
 
-function saveEdit(id: string) {
+function saveTag() {
   const name = draftName.value.trim()
-  if (!name) {
-    warning('Название тега не может быть пустым')
-    return
+  if (!name || nameError.value) return
+  const editing = editingTag.value
+  if (editing) {
+    if (!tagsStore.updateTag(editing.id, { name, color: draftColor.value }, tasksStore.tasks)) return
+    success('Тег обновлён')
+  } else {
+    tagsStore.addTag({ name, color: draftColor.value, branchId: '', order: tagsStore.tags.length })
+    success(`Тег «${name}» создан`)
   }
-
-  tagsStore.updateTag(id, { name, color: draftColor.value }, tasksStore.tasks)
-  editingId.value = null
-  success('Тег обновлён')
+  closeEditor()
 }
 
-async function removeTag(id: string, name: string) {
-  const usage = usageCount(id)
+async function removeTag(tag: Tag) {
+  const usage = usageCount(tag.id)
   const message = usage
-    ? `Удалить тег «${name}» и отвязать его от ${usage} элементов?`
-    : `Удалить тег «${name}»?`
+    ? `Удалить тег «${tag.name}» и отвязать его от ${usage} элементов?`
+    : `Удалить тег «${tag.name}»?`
   if (!(await confirm(message))) return
-
-  tagsStore.deleteTag(id, tasksStore.tasks)
+  tagsStore.deleteTag(tag.id, tasksStore.tasks)
   success('Тег удалён')
 }
 
 function usageCount(id: string) {
-  return tasksStore.tasks.filter((task) => {
-    return task.tagIds.includes(id) || task.tags?.some((tag) => tag.id === id)
-  }).length
-}
-
-function usageLabel(id: string) {
-  const count = usageCount(id)
-  return count ? `Используется: ${count}` : 'Не используется'
+  return tasksStore.tasks.filter(task =>
+    task.tagIds.includes(id) || task.tags?.some(tag => tag.id === id)
+  ).length
 }
 </script>
 
 <style scoped lang="scss">
 .tag-manager {
   display: grid;
-  gap: var(--form-group-gap);
-  flex: 1 1 auto;
-  align-content: start;
-  min-height: 0;
-  height: 100%;
-}
-
-.tag-manager:has(.empty-state) {
-  grid-template-rows: auto 1fr;
-}
-
-.tag-manager :deep(.empty-state) {
-  display: grid;
-  place-content: center;
-  align-self: stretch;
-  min-height: 0;
-  height: 100%;
-}
-
-.tag-create {
-  display: grid;
+  gap: var(--space-3);
   grid-template-columns: minmax(0, 1fr);
-  align-items: end;
+  min-inline-size: 0;
+}
+
+.tag-toolbar {
+  min-block-size: var(--control-height);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
   gap: var(--space-2);
-  min-width: 0;
-  padding-block-end: var(--space-3);
-  border-block-end: var(--ui-border);
+}
+
+.tag-toolbar__heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
 }
 
 .tag-list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .tag-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  min-height: var(--space-12);
-  padding-block: var(--space-1);
-  border-bottom: var(--ui-border);
+  gap: var(--space-2);
+  min-inline-size: 0;
+  min-block-size: var(--touch-target);
+  padding-block: var(--space-2);
 
-  &:last-child {
-    border-bottom: 0;
-  }
+  & + & { border-block-start: var(--ui-border); }
 }
 
-.tag-summary {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  min-width: 0;
-
-  div {
-    display: grid;
-    gap: var(--space-1);
-    min-width: 0;
-  }
-
-  strong {
-    overflow: hidden;
-    color: var(--text);
-    font-size: var(--text-sm);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  span {
-    @include meta-text;
-  }
+.tag-name {
+  @include text-ellipsis;
+  min-inline-size: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-medium);
 }
 
 .tag-marker {
-  width: var(--space-3);
-  height: var(--space-3);
-  flex: 0 0 auto;
-  border-radius: var(--border-radius-pill);
-  background: var(--tag-color);
+  inline-size: var(--space-2);
+  block-size: var(--space-2);
+  border-radius: var(--radius-full);
 }
 
-.tag-edit {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
-  flex: 1;
+.tag-count {
+  min-inline-size: var(--space-5);
+  font-variant-numeric: tabular-nums;
 }
 
 .tag-actions {
   display: flex;
-  align-items: center;
   gap: var(--space-1);
+  justify-self: end;
 
-  button {
-    display: inline-grid;
-    place-items: center;
-    width: var(--control-icon-size);
-    height: var(--control-icon-size);
-    padding: 0;
-    border: 0;
-    border-radius: var(--border-radius-pill);
-    background: transparent;
-    color: var(--dim);
-    cursor: pointer;
-    transition:
-      background var(--transition-standard),
-      color var(--transition-standard);
-
-    &:hover {
-      background: color-mix(in srgb, var(--accent) 8%, transparent);
-      color: var(--text);
-    }
-
-    &:focus-visible {
-      outline: 0;
-      box-shadow: var(--focus-ring-shadow);
-      color: var(--text);
-    }
-
-    &:disabled,
-    &[disabled] {
-      opacity: 0.45;
-      cursor: not-allowed;
-    }
-
-    &.danger:hover {
-      background: color-mix(in srgb, var(--error) 10%, transparent);
-      color: var(--error);
-    }
+  :deep(.app-button) {
+    inline-size: var(--touch-target);
+    block-size: var(--touch-target);
   }
 }
+.tag-remove { color: var(--color-error); }
 
-@include mobile {
-  .tag-row {
-    min-height: var(--space-12);
-    gap: var(--space-2);
+.tag-empty {
+  @include meta-text;
+  margin: 0;
+  padding-block: var(--space-3);
+}
 
-    &:has(.tag-edit) {
-      flex-wrap: wrap;
-      justify-content: flex-end;
-    }
-
-    .tag-edit { flex-basis: 100%; }
-  }
-
-  .tag-actions button {
-    width: var(--touch-target);
-    height: var(--touch-target);
-  }
+.tag-form {
+  display: grid;
+  gap: var(--form-field-gap);
 }
 </style>

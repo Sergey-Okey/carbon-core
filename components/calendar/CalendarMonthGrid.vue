@@ -70,22 +70,28 @@
             role="group"
             :aria-label="`Действия для ${cellLabel(day)}`"
           >
-            <button
+            <AppButton
               type="button"
               class="day-cell__action"
+              size="md"
+              variant="ghost"
+              icon-only
               aria-label="Добавить задачу"
               @click.stop="requestAddTask(day.key)"
             >
               <ListTodo :size="18" aria-hidden="true" />
-            </button>
-            <button
+            </AppButton>
+            <AppButton
               type="button"
               class="day-cell__action"
+              size="md"
+              variant="ghost"
+              icon-only
               aria-label="Добавить событие"
               @click.stop="requestAddEvent(day.key)"
             >
               <CalendarDays :size="18" aria-hidden="true" />
-            </button>
+            </AppButton>
           </div>
         </div>
       </div>
@@ -528,13 +534,14 @@ function onCellKeydown(event: KeyboardEvent, day: CalendarDay) {
   inset-inline-end: 100%;
 }
 
-.day-cell__action {
+.day-cell__actions .day-cell__action {
   display: inline-flex;
   flex: 0 0 var(--touch-target);
   align-items: center;
   justify-content: center;
   inline-size: var(--touch-target);
   block-size: var(--touch-target);
+  min-block-size: var(--touch-target);
   padding: 0;
   border: none;
   border-radius: var(--radius-sm);

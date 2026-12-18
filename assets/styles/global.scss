@@ -1,6 +1,17 @@
 @use 'tokens/index';
 @use 'mixins' as *;
 
+/* Entry and onboarding controls always use the product palette. */
+.ui-brand-accent {
+  --color-accent: var(--color-accent-brand);
+  --color-accent-ink: var(--color-bg);
+  --accent: var(--color-accent);
+  --accent-ink: var(--color-accent-ink);
+  --focus-ring-color: var(--color-accent);
+  --focus-ring-shadow: 0 0 0 var(--focus-ring-width) var(--focus-ring-color);
+  accent-color: var(--color-accent);
+}
+
 * {
   @include hide-scrollbar;
 }

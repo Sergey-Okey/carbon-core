@@ -88,7 +88,7 @@
       @node-drag="onNodeDrag" @node-drag-stop="onNodeDragStop" @edges-change="onEdgesChange" @connect="onConnect"
       @edge-update="onEdgeUpdate" @node-click="onNodeClick" @edge-click="onEdgeClick" @pane-click="onPaneClick"
       @pane-dblclick="onPaneDblClick" @contextmenu.prevent>
-      <Background :variant="BackgroundVariant.Dots" :gap="20" :size="1.5" />
+      <Background v-if="isMobile || settingsStore.boardShowGrid" :variant="BackgroundVariant.Dots" :gap="20" :size="1.5" />
       <template #zoom-pane>
         <StagePreview v-if="previewFrames.length && stageProposals"
           :frames="previewFrames" :branch-id="stageProposals.branchId" :items="stageProposals.items" />
@@ -114,17 +114,20 @@
 
       <template #node-branch-node="nodeProps">
         <BranchNode :data="nodeProps.data" :selected="isNodeSelected(nodeProps.id)"
+          :show-wheel="showNodeWheel(nodeProps.id)" :can-edit="canEditSharedBoard"
           @edit="openBranchEditor(nodeProps.data.branchId)"
           @add-stage="addMilestoneToSelectedBranch(nodeProps.data.branchId)" />
       </template>
       <template #node-milestone-node="nodeProps">
         <MilestoneNode :data="nodeProps.data" :selected="isNodeSelected(nodeProps.id)"
+          :show-wheel="showNodeWheel(nodeProps.id)"
           :preview="previewById.get(nodeProps.id)"
           :force-expanded="cameraTaskId === nodeProps.id"
           :is-anchor="previewFrames[0]?.id === nodeProps.id"
           :can-propose="canEditSharedBoard"
           :proposing="stageProposals?.loading && stageProposals.stageId === nodeProps.id"
-          @propose="proposeStageBundles" @edit="
+          @propose="proposeStageBundles" @add-stage="addMilestoneToSelectedBranch"
+          @edit="
           nodeProps.data.milestone &&
           openMilestoneEditor(nodeProps.data.milestone)
           " />
@@ -226,7 +229,7 @@ const searchMatchIndex = ref(0)
 const defaultEdgeOptions = computed(() => ({
   type: 'board-bezier',
   animated: false,
-  style: { stroke: 'var(--dim)', strokeWidth: 1.35 },
+  style: { stroke: 'var(--dim)', strokeWidth: 1.65 },
 }))
 
 const history = ref<{ branches: Branch[]; edges: Edge[]; createdTasks?: Task[] }[]>([])
@@ -492,10 +495,21 @@ watch(() => branchesStore.graphRevision, () => {
   warning(changedPlan)
 })
 
+function stageProposalError(error: unknown): string {
+  const request = error as { statusCode?: number; status?: number } | null
+  const status = request?.statusCode ?? request?.status
+  if (status === 503) return 'Тими не подключён: на сервере нет ключа модели.'
+  if (status === 429) return 'Слишком много запросов. Попробуйте позже.'
+  return 'Тими не удалось составить план. Попробуйте ещё раз'
+}
+
 async function proposeStageBundles(stageId: string) {
   dismissStageProposals()
   const context = stageContext(stageId)
-  if (!context) return
+  if (!context) {
+    warning('Предложить продолжение можно для активного этапа на редактируемой доске')
+    return
+  }
   const { branch, stage, path, version } = context
   if (path.blocked) {
     warning('У этапа несколько продолжений. Выберите нужный этап на доске')
@@ -551,10 +565,10 @@ async function proposeStageBundles(stageId: string) {
     const frames = placeContinuation(start, following, items.length, occupied)
     stageProposals.value = { ...pending, loading: false, items, frames }
     framePreview(frames)
-  } catch {
+  } catch (error) {
     if (stageProposals.value === pending) {
       stageProposals.value = {
-        ...pending, loading: false, error: 'Тими не удалось составить план. Попробуйте ещё раз',
+        ...pending, loading: false, error: stageProposalError(error),
       }
     }
   }
@@ -906,6 +920,10 @@ function setNodesSelected(ids: Iterable<string>) {
 function isNodeSelected(nodeId: string) {
   return selectedNodeIds.value.includes(nodeId)
 }
+function showNodeWheel(nodeId: string) {
+  return !isMobile.value && !cameraRunning.value && selectedNodeIds.value.length === 1 && isNodeSelected(nodeId)
+}
+
 const selectedControlType = computed<'branch' | 'milestone' | 'edge' | 'none'>(() => {
   if (selectedEdgeId.value) return 'edge'
   if (!selectedNodeId.value) return 'none'
@@ -1117,24 +1135,24 @@ function onConnect(connection: Connection) {
 }
 
 function onEdgeUpdate({ edge, connection }: { edge: Edge; connection: Connection }) {
+  // Dropping a handle without a valid target cancels the gesture, not the edge.
   if (!connection.source || !connection.target) {
-    branchesStore.disconnectEdge(edge)
-    saveToHistory()
-    flushActiveSharedBoard()
+    syncNodesAndEdges()
     return
   }
 
-  branchesStore.removeEdge(edge.id)
   const normalizedConnection = normalizeConnection(connection)
-  const result = branchesStore.connectNodes(
+  const result = branchesStore.reconnectEdge(
+    edge.id,
     normalizedConnection.source,
     normalizedConnection.target,
     normalizedConnection.sourceHandle,
     normalizedConnection.targetHandle
   )
   if (!result.ok) {
-    branchesStore.addEdge(edge)
+    syncNodesAndEdges()
     warning(result.reason || 'Связь недоступна')
+    return
   }
   saveToHistory()
   flushActiveSharedBoard()
@@ -2108,24 +2126,13 @@ watch(
 :deep(.vue-flow__edge-path),
 :deep(.vue-flow__connection-path) {
   stroke: var(--dim);
-  stroke-width: 1.35;
+  stroke-width: 1.65;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
 
-:deep(.vue-flow__node.selected .branch-node) {
-  border-width: 2px !important;
-  border-style: dashed !important;
-  border-color: color-mix(in srgb, var(--node-marker-color) 55%, var(--accent)) !important;
-}
-
-:deep(.vue-flow__node.selected .milestone-node) {
-  border-color: var(--accent) !important;
-}
-
-:deep(.vue-flow__node.dragging .branch-node) {
-  border-width: 2px !important;
-  border-style: dashed !important;
+:deep(.vue-flow__node.dragging .board-node-card) {
+  border-color: var(--color-text-muted);
 }
 
 .branch-flow-wrapper.is-auto-layouting :deep(.vue-flow__node) {

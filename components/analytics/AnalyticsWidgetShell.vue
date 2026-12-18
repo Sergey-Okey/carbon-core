@@ -26,46 +26,56 @@
     </template>
 
     <template #actions>
-      <button
+      <AppButton
         v-if="canMoveUp || canMoveDown"
-        type="button"
+        variant="ghost"
+        size="sm"
+        icon-only
         class="widget-shell__action widget-shell__move"
         :aria-label="moveUpLabel"
         :disabled="!canMoveUp"
         @click="$emit('moveUp')"
       >
         <ChevronUp :size="16" aria-hidden="true" />
-      </button>
-      <button
+      </AppButton>
+      <AppButton
         v-if="canMoveUp || canMoveDown"
-        type="button"
+        variant="ghost"
+        size="sm"
+        icon-only
         class="widget-shell__action widget-shell__move"
         :aria-label="moveDownLabel"
         :disabled="!canMoveDown"
         @click="$emit('moveDown')"
       >
         <ChevronDown :size="16" aria-hidden="true" />
-      </button>
-      <button
+      </AppButton>
+      <AppButton
         v-if="hideable"
-        type="button"
+        variant="ghost"
+        size="sm"
+        icon-only
         class="widget-shell__action widget-shell__hide"
         :aria-label="hideLabel"
+        :title="hideLabel"
         @click="$emit('hide')"
       >
         <EyeOff :size="14" aria-hidden="true" />
-      </button>
-      <button
+      </AppButton>
+      <AppButton
         v-if="draggable"
-        type="button"
+        variant="ghost"
+        size="sm"
+        icon-only
         class="widget-shell__action widget-shell__drag"
         draggable="true"
         :aria-label="dragLabel"
+        :title="dragLabel"
         @dragstart="$emit('dragstart', $event)"
         @dragend="$emit('dragend')"
       >
         <GripVertical :size="16" aria-hidden="true" />
-      </button>
+      </AppButton>
     </template>
 
     <slot />
@@ -231,7 +241,7 @@ defineEmits<{
 @keyframes widget-fade-up {
   from {
     opacity: 0;
-    transform: translateY(18px);
+    transform: translateY(6px);
   }
 
   to {

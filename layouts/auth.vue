@@ -1,5 +1,5 @@
 <template>
-  <div class="auth-layout">
+  <div class="auth-layout ui-brand-accent">
     <main class="auth-layout__content">
       <slot />
     </main>

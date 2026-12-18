@@ -29,7 +29,7 @@
           ref="popoverRef"
           @keydown.tab="cyclePickerFocus($event)"
           class="time-popover"
-          :class="popoverPlacement"
+          :class="[popoverPlacement, { 'is-field-width': matchFieldWidth }]"
           :style="popoverStyle"
           role="dialog"
           :aria-label="label"
@@ -96,6 +96,7 @@
 
 <script setup lang="ts">
 import { cyclePickerFocus } from './pickerFocus'
+import { placeFieldPopover } from './pickerPopover'
 import ChevronDown from 'lucide-vue-next/dist/esm/icons/chevron-down.js'
 import Clock3 from 'lucide-vue-next/dist/esm/icons/clock-3.js'
 
@@ -106,6 +107,7 @@ const props = withDefaults(
     label?: string
     placeholder?: string
     compact?: boolean
+    matchFieldWidth?: boolean
     invalid?: boolean
     clearable?: boolean
     size?: 'sm' | 'md' | 'lg'
@@ -115,6 +117,7 @@ const props = withDefaults(
     label: 'Выбор времени',
     placeholder: 'Выберите время',
     compact: false,
+    matchFieldWidth: false,
     invalid: false,
     clearable: false,
     size: 'lg',
@@ -173,6 +176,13 @@ function updatePopoverPosition() {
   }
 
   const rect = root.getBoundingClientRect()
+  if (props.matchFieldWidth) {
+    popoverPlacement.value = 'bottom'
+    popoverStyle.value = placeFieldPopover(
+      rect, { width: window.innerWidth, height: window.innerHeight }, (popoverRef.value?.scrollHeight || 242) + 2,
+    )
+    return
+  }
   const gap = 8
   const width = Math.min(292, window.innerWidth - 24)
   const estimatedHeight = Math.min(window.innerHeight - 24, 360)
@@ -196,6 +206,7 @@ function open() {
     hoursRef.value?.querySelector<HTMLButtonElement>('.active')?.focus({ preventScroll: true })
     scrollToSelected(hoursRef.value)
     scrollToSelected(minutesRef.value)
+    if (props.matchFieldWidth) requestAnimationFrame(updatePopoverPosition)
   })
 }
 
@@ -472,23 +483,36 @@ onBeforeUnmount(() => {
   cursor: pointer;
 }
 
-.time-pop-enter-active,
-.time-pop-leave-active {
-  transition:
-    opacity var(--transition-standard),
-    transform var(--transition-standard);
+@media (min-width: 768px) and (pointer: fine) {
+  .time-popover.is-field-width {
+    box-sizing: border-box;
+    border-radius: var(--radius-sm);
+    scrollbar-width: thin;
+
+    .time-preview {
+      min-height: var(--space-7);
+      border: 0;
+      background: transparent;
+      font-size: var(--text-md);
+    }
+
+    .time-columns { gap: var(--space-1); }
+    .time-options { height: calc(var(--space-16) + var(--space-16)); }
+    .time-option { min-height: var(--space-7); }
+
+    .done-button {
+      min-height: var(--space-8);
+      border-radius: var(--radius-xs);
+      font-size: var(--text-xs);
+    }
+  }
 }
 
-.time-pop-enter-from,
-.time-pop-leave-to {
-  opacity: 0;
-  transform: translateY(calc(var(--space-1) * -1));
+.time-pop.top {
+  --ui-motion-offset: 0 var(--motion-offset-popover);
 }
 
-.time-pop.top.time-pop-enter-from,
-.time-pop.top.time-pop-leave-to {
-  transform: translateY(calc(-100% + var(--space-1)));
-}
+@include ui-surface-motion(time-pop, 0 calc(-1 * var(--motion-offset-popover)));
 
 @media (pointer: coarse), (max-width: 767px) {
   .time-trigger,
