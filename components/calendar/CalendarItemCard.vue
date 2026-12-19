@@ -120,9 +120,21 @@ const emit = defineEmits<{
   font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
   inline-size: 4.5rem;
-  padding-block: var(--space-1);
-  margin-inline-end: var(--space-3);
-  border-inline-end: var(--space-1) solid var(--color-accent);
+  position: relative;
+  padding-inline-end: var(--space-3);
+  margin-inline-end: var(--space-2);
+
+  &::after {
+    position: absolute;
+    inset-inline-end: 0;
+    inset-block-start: 50%;
+    inline-size: var(--space-1);
+    block-size: var(--space-1);
+    border-radius: var(--radius-full);
+    background: var(--color-accent);
+    content: '';
+    transform: translateY(-50%);
+  }
 }
 
 .calendar-item-card__title {
@@ -147,7 +159,16 @@ const emit = defineEmits<{
   &:focus-visible { @include focus-ring; }
 }
 
-.calendar-item-card__title--button:hover { background: var(--color-surface-2); }
+.calendar-item-card__title--button {
+  font-weight: var(--weight-medium);
+
+  @media (hover: hover) and (pointer: fine) {
+    &:hover .calendar-item-card__title-text {
+      text-decoration: underline;
+      text-underline-offset: var(--space-1);
+    }
+  }
+}
 
 .calendar-item-card .calendar-item-card__toggle {
   display: grid;
@@ -186,7 +207,9 @@ const emit = defineEmits<{
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
-  padding-block: var(--space-2);
+  padding: var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-2);
 }
 
 .calendar-item-card__actions {

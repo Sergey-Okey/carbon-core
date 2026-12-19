@@ -534,7 +534,7 @@ onBeforeUnmount(() => {
     border-color: color-mix(in srgb, var(--color-accent) 42%, var(--ui-border-color));
   }
 
-  :deep(.timi-intro__input) {
+  :deep(.app-input.timi-intro__input) {
     flex: 1 1 0;
     min-inline-size: 0;
     padding-inline: var(--space-1);
@@ -542,6 +542,11 @@ onBeforeUnmount(() => {
     outline: none;
     background: transparent;
     box-shadow: none;
+
+    &:focus-visible {
+      background: transparent;
+      box-shadow: none;
+    }
   }
 }
 

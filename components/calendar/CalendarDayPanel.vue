@@ -5,13 +5,12 @@
       <span>{{ weekdayRuFull }}</span>
     </h3>
 
-    <section class="day-group" :aria-labelledby="`${panelId}-tasks`">
-      <div class="day-group__head">
-        <h4 :id="`${panelId}-tasks`">Задачи</h4>
+    <CalendarAgendaSection title="Задачи" heading="h4" default-open>
+      <template #action>
         <AppButton type="button" variant="ghost" icon-only aria-label="Добавить задачу" @click="emit('add-task', dateKey)">
           <Plus :size="20" aria-hidden="true" />
         </AppButton>
-      </div>
+      </template>
       <p v-if="!tasks.length" class="day-create__note">На этот день задач нет</p>
       <ul v-else class="day-list">
         <li v-for="task in tasks" :key="task.id" class="task-entry">
@@ -131,15 +130,14 @@
           Перенести на завтра
         </AppButton>
       </div>
-    </section>
+    </CalendarAgendaSection>
 
-    <section class="day-group" :aria-labelledby="`${panelId}-events`">
-      <div class="day-group__head">
-        <h4 :id="`${panelId}-events`">События</h4>
+    <CalendarAgendaSection title="События" heading="h4" default-open>
+      <template #action>
         <AppButton type="button" variant="ghost" icon-only aria-label="Добавить событие" @click="emit('add-event')">
           <Plus :size="20" aria-hidden="true" />
         </AppButton>
-      </div>
+      </template>
       <CalendarDayEvents
         v-if="events.length"
         :date-key="dateKey"
@@ -148,12 +146,9 @@
         @delete-event="emit('delete-event', $event)"
       />
       <p v-else class="day-create__note">Событий нет</p>
-    </section>
+    </CalendarAgendaSection>
 
-    <section v-if="habits.length" class="day-group" :aria-labelledby="`${panelId}-habits`">
-      <div class="day-group__head">
-        <h4 :id="`${panelId}-habits`">Привычки</h4>
-      </div>
+    <CalendarAgendaSection v-if="habits.length" title="Привычки" heading="h4" default-open>
       <p v-if="dateKey > todayKey" class="day-create__note">
         Отметить привычки можно, когда наступит этот день.
       </p>
@@ -178,7 +173,7 @@
           </button>
         </li>
       </ul>
-    </section>
+    </CalendarAgendaSection>
   </aside>
 </template>
 
@@ -304,23 +299,6 @@ function habitAria(habit: CalendarHabitEntry): string {
     font-size: var(--text-md);
     font-weight: var(--weight-normal);
     color: var(--color-text-secondary);
-  }
-}
-
-.day-group {
-  border-block-start: var(--ui-border);
-  padding-block: var(--space-2);
-}
-
-.day-group__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-block-size: var(--touch-target);
-
-  h4 {
-    @include heading-3;
-    margin: 0;
   }
 }
 

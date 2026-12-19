@@ -998,6 +998,7 @@ async function submit() {
 }
 
 .auth-card__form {
+  --control-height: var(--space-14);
   --inset: var(--space-6);
   --step-gap: var(--space-3);
   --heading-gap: var(--space-5);
@@ -1037,12 +1038,19 @@ async function submit() {
 }
 
 .auth-card__intro {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  justify-content: center;
+  min-block-size: var(--touch-target);
   margin-block-end: var(--heading-gap);
+  padding-inline: calc(var(--touch-target) + var(--space-1));
+  text-align: center;
 
   .back-action {
+    position: absolute;
+    inset-inline-start: 0;
+    inset-block-start: 0;
     inline-size: var(--touch-target);
     block-size: var(--touch-target);
     min-block-size: var(--touch-target);
@@ -1069,14 +1077,14 @@ async function submit() {
 }
 
 .auth-form__cta--login {
-  grid-template-columns: minmax(0, 1fr) var(--touch-target);
+  grid-template-columns: minmax(0, 1fr) var(--control-height);
   align-items: center;
   column-gap: var(--space-3);
 
   .forgot {
-    inline-size: var(--touch-target);
-    block-size: var(--touch-target);
-    min-block-size: var(--touch-target);
+    inline-size: var(--control-height);
+    block-size: var(--control-height);
+    min-block-size: var(--control-height);
   }
 }
 
@@ -1106,7 +1114,7 @@ async function submit() {
   .submit-btn {
     inline-size: 100%;
     min-block-size: var(--control-height);
-    padding-inline: var(--space-2);
+    padding-inline: var(--space-3);
     white-space: normal;
     line-height: var(--leading-tight);
   }
@@ -1119,6 +1127,7 @@ async function submit() {
   :deep(.app-input) {
     block-size: var(--control-height);
     min-inline-size: 0;
+    padding-inline-start: var(--space-4);
   }
 }
 
@@ -1265,7 +1274,7 @@ async function submit() {
 @media (max-width: 900px) {
   .auth-card {
     --auth-sheet-radius: var(--radius-xl);
-    --auth-art-min: min(52dvh, 26rem);
+    --auth-art-min: clamp(9rem, 40dvh, 26rem);
 
     position: relative;
     isolation: isolate;
@@ -1292,20 +1301,22 @@ async function submit() {
   }
 
   .auth-card__form-slot {
+    @include ui-matte-surface(var(--color-surface-1));
+    --ui-matte-opacity: 90%;
     position: relative;
     grid-row: 2;
+    border-block-start: var(--ui-border);
     border-start-start-radius: var(--auth-sheet-radius);
     border-start-end-radius: var(--auth-sheet-radius);
-    background: var(--color-bg);
   }
 
   .auth-card__form {
     --inset: var(--space-4);
     --step-gap: var(--space-2);
     --heading-gap: var(--space-2);
-    --links-gap: var(--space-1);
+    --links-gap: var(--space-2);
 
-    inline-size: min(100%, 22rem + 2 * var(--inset));
+    inline-size: min(100%, 24rem);
     block-size: auto;
     padding-block-start: var(--space-3);
     padding-block-end: max(var(--space-2), env(safe-area-inset-bottom, 0px));
@@ -1315,20 +1326,6 @@ async function submit() {
   .auth-card__form::before,
   .auth-card__form::after {
     display: none;
-  }
-
-  .auth-card__intro {
-    position: relative;
-    justify-content: center;
-    min-block-size: var(--touch-target);
-    padding-inline: var(--touch-target);
-    text-align: center;
-  }
-
-  .auth-card__intro .back-action {
-    position: absolute;
-    inset-inline-start: 0;
-    inset-block-start: 0;
   }
 
   .auth-card__intro h1 {
@@ -1356,10 +1353,6 @@ async function submit() {
     column-gap: var(--space-3);
   }
 
-  .auth-form .oauth-button,
-  .auth-form .submit-btn {
-    min-block-size: var(--touch-target);
-  }
 }
 
 @media (max-width: 900px) and (max-height: 600px) {

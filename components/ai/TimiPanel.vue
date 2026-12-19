@@ -7,6 +7,7 @@
       'is-menu-hidden': uiStore.mobileMenuHidden,
       'is-compact': isCompact,
       'is-empty': !messages.length,
+      'is-mobile-workspace': mobileWorkspace,
       'is-thinking': status === 'typing',
       'is-docked': docked,
       'has-choices': hasChoices && panelMode === 'ask',
@@ -20,6 +21,16 @@
     @touchstart.passive="onTouchStart"
     @touchend.passive="onTouchEnd"
   >
+    <button
+      v-if="mobileWorkspace && !keyboardOpen && panelMode === 'ask'"
+      type="button"
+      class="timi-panel__handle"
+      :aria-label="uiStore.mobileMenuHidden ? 'Показать навигацию' : 'Скрыть навигацию'"
+      :aria-pressed="uiStore.mobileMenuHidden"
+      @click.stop="toggleWorkspaceNavigation"
+    >
+      <span aria-hidden="true" />
+    </button>
     <Transition v-if="panelMode === 'ask'" name="timi-choice" mode="out-in">
       <TimiChoices
         v-if="hasChoices"
@@ -49,7 +60,7 @@
           aria-live="polite"
         >
           <span
-            v-if="!topic && !pendingCard"
+            v-if="!mobileWorkspace && !topic && !pendingCard"
             class="timi-panel__trail"
             :class="{ 'is-typing': status === 'typing' }"
             aria-hidden="true"
@@ -68,7 +79,7 @@
             <span class="timi-panel__word-text">{{ cardLabel }}</span>
             <X :size="16" aria-hidden="true" />
           </button>
-          <span v-else class="timi-panel__word" role="status">
+          <span v-else-if="!mobileWorkspace || status === 'error' || buildingPlan" class="timi-panel__word" role="status">
             <AlertCircle v-if="status === 'error'" :size="16" class="timi-panel__icon timi-panel__icon--error" aria-hidden="true" />
             <span class="timi-panel__word-text">{{ topic }}</span>
           </span>
@@ -214,7 +225,14 @@ const TIMI_ACTION_ICONS: Record<TimiActionReport['kind'], typeof Plus> = {
   warn: AlertCircle,
 }
 
-const props = defineProps<{ docked?: boolean; dockNotice?: string }>()
+const props = defineProps<{ docked?: boolean; dockNotice?: string; mobileWorkspace?: boolean }>()
+function toggleWorkspaceNavigation() {
+  if (swipeMoved) {
+    swipeMoved = false
+    return
+  }
+  uiStore.setMobileMenuHidden(!uiStore.mobileMenuHidden)
+}
 const emit = defineEmits<{ inset: [height: number]; closeDock: [] }>()
 const panelRoot = ref<HTMLElement | null>(null)
 let panelObserver: ResizeObserver | undefined
@@ -1182,6 +1200,79 @@ watch(activeChatId, detachCard)
   }
   .timi-panel { inline-size: calc(100% - var(--space-4)); }
   .timi-panel.is-keyboard-open { inset-block-end: var(--timi-keyboard-inset, 0px); }
+}
+
+@include mobile {
+  .timi-panel.is-mobile-workspace {
+    inline-size: min(
+      700px,
+      calc(100% - max(var(--space-2), env(safe-area-inset-left, 0px)) - max(var(--space-2), env(safe-area-inset-right, 0px)))
+    );
+    gap: 0;
+    padding: var(--space-2);
+    border-radius: var(--radius-xl);
+    background-color: var(--color-surface-1);
+    background-image: linear-gradient(
+      to top,
+      color-mix(in srgb, var(--base-accent) 24%, transparent),
+      transparent 72%
+    );
+
+    &:focus-within {
+      outline: var(--focus-ring-width) solid var(--focus-ring-color);
+      outline-offset: calc(-1 * var(--focus-ring-width));
+    }
+
+    &.is-menu-hidden:not(.is-header-anchored):not(.is-keyboard-open) {
+      inline-size: 100%;
+      padding-block-end: calc(var(--space-2) + env(safe-area-inset-bottom, 0px));
+      border-end-start-radius: 0;
+      border-end-end-radius: 0;
+    }
+
+    .timi-panel__top {
+      justify-content: space-between;
+      min-block-size: var(--touch-target);
+    }
+
+    .timi-panel__body {
+      padding: 0 var(--space-1) var(--space-1);
+      background: transparent;
+    }
+
+    .timi-panel__input {
+      padding-inline-start: var(--space-1);
+    }
+
+    .timi-panel__round {
+      border: var(--ui-border);
+      background: color-mix(in srgb, var(--color-surface-2) 85%, transparent);
+    }
+  }
+
+  .timi-panel__handle {
+    display: grid;
+    min-block-size: var(--touch-target);
+    min-inline-size: var(--touch-target);
+    align-self: center;
+    place-items: center;
+    margin-block-start: calc(-1 * var(--space-2));
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-full);
+    background: transparent;
+    cursor: pointer;
+
+    > span {
+      inline-size: var(--space-8);
+      block-size: var(--space-1);
+      border-radius: var(--radius-full);
+      background: var(--color-text-muted);
+      pointer-events: none;
+    }
+
+    &:focus-visible { @include input-focus; }
+  }
 }
 
 @include desktop {

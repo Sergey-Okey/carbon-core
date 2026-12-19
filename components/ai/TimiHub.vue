@@ -4,6 +4,7 @@
       class="timi-hub"
       :class="{
         'is-empty': !messages.length,
+        'is-mobile-workspace': isMobile && !props.attachedDock,
         'is-docked': docked,
         'is-attached nodrag nopan nowheel': props.attachedDock,
       }"
@@ -12,7 +13,7 @@
       @keydown.esc="onEscape"
     >
     <template v-if="!docked">
-    <div class="timi-hub__canvas" aria-hidden="true">
+    <div v-if="!isMobile" class="timi-hub__canvas" aria-hidden="true">
       <canvas
         v-if="!messages.length"
         ref="skyRef"
@@ -20,12 +21,6 @@
         aria-hidden="true"
         focusable="false"
       />
-    </div>
-
-    <div v-if="isMobile && (auth.isAuthenticated || access.isDemo) && branches.getActiveBoard()" class="timi-hub__mobile-actions">
-      <AppButton type="button" variant="ghost" size="sm" :disabled="status === 'typing' || !!pendingCard" @click="startBoard">
-        Новая доска
-      </AppButton>
     </div>
 
     <header v-if="!isMobile" class="timi-hub__bar">
@@ -40,7 +35,11 @@
       </button>
     </header>
 
-    <nav v-if="isMobile && chats.length > 1" class="timi-hub__chats" aria-label="Чаты Тими">
+    <details v-if="isMobile && (chats.length > 1 || canStartBoard)" class="timi-hub__workspace-menu">
+      <summary aria-label="Действия Тими"><Ellipsis :size="20" aria-hidden="true" /></summary>
+      <div class="timi-hub__workspace-options">
+        <AppButton v-if="canStartBoard" type="button" variant="ghost" size="sm" :disabled="status === 'typing' || !!pendingCard" @click="startBoard">Новая доска</AppButton>
+        <nav v-if="isMobile && chats.length > 1" class="timi-hub__chats" aria-label="Чаты Тими">
       <div
         v-for="chat in chats"
         :key="chat.id"
@@ -64,11 +63,17 @@
           <X :size="12" aria-hidden="true" />
         </button>
       </div>
-    </nav>
+        </nav>
+      </div>
+    </details>
 
     <header v-if="!messages.length" class="timi-hub__head">
-      <TimiAvatar v-if="isMobile && !pendingCard" :size="40" spin :thinking="status === 'typing'" />
-      <template v-if="!pendingCard">
+      <svg v-if="isMobile && !pendingCard" class="timi-hub__orb" :class="{ 'is-animated': settings.animationsEnabled }" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+        <g>
+          <circle v-for="([x, y, radius, opacity], index) in heroDots" :key="index" :cx="x" :cy="y" :r="radius * 0.3" :opacity="opacity" />
+        </g>
+      </svg>
+      <template v-else-if="!pendingCard">
         <h2 class="timi-hub__name">{{ phraseOfDay }}</h2>
         <div class="timi-starters">
           <AppButton variant="secondary" class="timi-starters__action" @click="composer?.startQuestion('С чего начать сегодня, чтобы приблизиться к цели?')">Выбрать главное на сегодня</AppButton>
@@ -128,6 +133,7 @@
     <TimiPanel
       ref="composer"
       :docked="docked"
+      :mobile-workspace="isMobile && !props.attachedDock"
       :dock-notice="dockNotice"
       @inset="setInset"
       @close-dock="closeDock"
@@ -137,6 +143,8 @@
 </template>
 
 <script setup lang="ts">
+import Ellipsis from 'lucide-vue-next/dist/esm/icons/ellipsis.js'
+import { makeTimiSphere } from '~/utils/timiAvatar'
 import X from 'lucide-vue-next/dist/esm/icons/x.js'
 import TimiDockStatus from './TimiDockStatus.vue'
 import { TIMI_DAY_PHRASES, timiDisciplineRedMix, timiPhraseOfDay } from '~/composables/useTimi'
@@ -158,10 +166,13 @@ function onCancelQueued(id: string) {
 
 const { isMobile } = useMobileLayout()
 const uiStore = useUIStore()
+const settings = useSettingsStore()
+const heroDots = makeTimiSphere(300)
 const auth = useAuthStore()
 const access = useAccessStore()
 const branches = useBranchesStore()
 const { warning } = useNotification()
+const canStartBoard = computed(() => (auth.isAuthenticated || access.isDemo) && !!branches.getActiveBoard())
 
 function startBoard() {
   if (!isMobile.value || !(auth.isAuthenticated || access.isDemo) || status.value === 'typing' || pendingCard.value) return
@@ -566,15 +577,6 @@ watch(
   background-color: var(--timi-canvas);
 }
 
-.timi-hub__mobile-actions {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  flex: 0 0 auto;
-  justify-content: flex-end;
-  padding: var(--space-2) var(--space-3);
-}
-
 .timi-hub__canvas {
   position: fixed;
   inset: 0;
@@ -812,6 +814,87 @@ watch(
   .timi-feed-enter-active,
   .timi-feed-leave-active {
     transition: none;
+  }
+}
+
+@include mobile {
+  .timi-hub.is-mobile-workspace {
+    --timi-reserved-dock: var(--composer-inset, calc(var(--space-16) + 2 * var(--touch-target)));
+    inline-size: 100%;
+
+    .timi-hub__head {
+      padding-block-end: var(--timi-reserved-dock);
+      padding-inline: var(--space-2);
+      overflow: hidden;
+    }
+
+    .timi-hub__orb {
+      display: block;
+      inline-size: min(100%, 440px);
+      max-block-size: 100%;
+      aspect-ratio: 1;
+      color: var(--timi-ink);
+      fill: currentColor;
+      user-select: none;
+    }
+
+    .timi-hub__orb.is-animated > g {
+      transform-origin: center;
+      animation: timi-workspace-orb 24s linear infinite;
+    }
+
+    .timi-hub__feed {
+      inline-size: min(100%, 700px);
+      align-self: center;
+      padding-inline: var(--space-2);
+      padding-block-end: calc(var(--timi-reserved-dock) + var(--space-2));
+    }
+
+    &.is-empty .timi-hub__feed {
+      padding: 0;
+    }
+  }
+
+  .timi-hub__workspace-menu {
+    position: absolute;
+    inset-block-start: var(--space-2);
+    inset-inline-end: max(var(--space-2), env(safe-area-inset-right, 0px));
+    z-index: 2;
+
+    > summary {
+      display: grid;
+      inline-size: var(--touch-target);
+      block-size: var(--touch-target);
+      margin-inline-start: auto;
+      place-items: center;
+      list-style: none;
+      color: var(--timi-ink-dim);
+      border-radius: var(--radius-full);
+      cursor: pointer;
+
+      &::-webkit-details-marker { display: none; }
+      &:focus-visible { @include input-focus; }
+    }
+  }
+
+  .timi-hub__workspace-options {
+    @include ui-matte-surface;
+    display: grid;
+    gap: var(--space-1);
+    inline-size: min(16rem, calc(100dvw - var(--space-4)));
+    padding: var(--space-2);
+    border: var(--ui-border);
+    border-radius: var(--radius-lg);
+  }
+}
+
+@keyframes timi-workspace-orb {
+  to { transform: rotate(1turn); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .timi-hub.is-mobile-workspace .timi-hub__orb.is-animated > g {
+    animation: none;
   }
 }
 
