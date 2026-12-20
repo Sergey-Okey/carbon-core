@@ -1,6 +1,9 @@
 <template>
   <section class="share" aria-label="Общий доступ" data-tour="friends-page">
-    <SubscriptionFog v-if="!canUse" feature="sharing" />
+    <div v-if="canUse && subscriptionPending" role="status" aria-label="Проверка подписки">
+      <AppSpinner size="sm" />
+    </div>
+    <SubscriptionFog v-else-if="!canUse || !sharingAllowed" feature="sharing" />
 
     <div v-else class="share-grid share-grid--catalog page-enter-stack">
       <div class="catalog-switches">
@@ -9,14 +12,8 @@
         <AppSearch v-if="catalogTab === 'boards' && sharingAllowed && sharedSummaries.length" v-model="boardQuery"
           class="catalog-search" size="sm" placeholder="Доска или владелец" aria-label="Поиск по общим доскам" />
       </div>
-      <template v-if="catalogTab === 'boards' && !sharingAllowed">
-        <div v-if="subscriptionPending" role="status" aria-label="Проверка подписки">
-          <AppSpinner size="sm" />
-        </div>
-        <SubscriptionFog v-else feature="sharing" />
-      </template>
       <AnalyticsWidgetShell
-        v-else-if="catalogTab === 'boards'"
+        v-if="catalogTab === 'boards'"
         title="Общие доски"
         :icon="LayoutGrid"
         :span="12"
@@ -698,7 +695,7 @@ onMounted(() => {
   window.addEventListener('scroll', updateMenuPosition, true)
 })
 
-watch(() => catalogTab.value === 'people' && friendsApi.canUseFriends(), (showPeople) => {
+watch(() => sharingAllowed.value && catalogTab.value === 'people' && friendsApi.canUseFriends(), (showPeople) => {
   if (showPeople) void friendsApi.refresh()
 }, { immediate: true })
 

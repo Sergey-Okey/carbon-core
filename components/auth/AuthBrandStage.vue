@@ -1,9 +1,9 @@
 <template>
-  <aside class="brand-stage" @pointermove="moveRipple" @pointerleave="leaveRipple" @pointercancel="leaveRipple">
-    <div class="brand-stage__visual" :class="{ 'is-live': live }" role="img"
-      aria-label="Пиксельный знак COF в волне">
-      <div ref="shaderRoot" class="brand-stage__shader" aria-hidden="true" />
-      <svg class="brand-stage__scene" viewBox="0 0 640 360" aria-hidden="true" focusable="false">
+  <aside class="brand-stage" :class="{ 'brand-stage--ambient': ambient }" :aria-hidden="ambient ? true : undefined" @pointermove="moveRipple" @pointerleave="leaveRipple" @pointercancel="leaveRipple">
+    <div class="brand-stage__visual" :class="{ 'is-live': live }" :role="ambient ? undefined : 'img'"
+      :aria-label="ambient ? undefined : 'Пиксельный знак COF в волне'">
+      <div ref="shaderRoot" class="brand-stage__shader" aria-hidden="true" @webglcontextlost.capture="disposeWave" />
+      <svg class="brand-stage__scene" viewBox="0 0 640 360" :preserveAspectRatio="ambient ? 'xMidYMid slice' : 'xMidYMid meet'" aria-hidden="true" focusable="false">
         <defs>
           <pattern :id="gridId" width="7" height="7" patternUnits="userSpaceOnUse">
             <rect width="3" height="3" rx="1.15" />
@@ -11,17 +11,19 @@
           <mask :id="pixelId" x="0" y="0" width="640" height="360" maskUnits="userSpaceOnUse" mask-type="alpha">
             <rect width="640" height="360" :fill="'url(#' + gridId + ')'" />
           </mask>
-          <g :id="markId">
+          <g v-if="!ambient" :id="markId">
             <rect v-for="pixel in markPixels" :key="pixel.key" :x="pixel.x" :y="pixel.y" width="9" height="9" rx="3.5" />
           </g>
         </defs>
 
         <g :mask="'url(#' + pixelId + ')'">
-          <path class="brand-stage__trace" :d="wave" stroke-width="92" />
-          <path class="brand-stage__trace brand-stage__trace--echo" :d="echo" stroke-width="29" />
+          <g class="brand-stage__folds">
+            <path class="brand-stage__trace" :d="wave" stroke-width="92" />
+            <path class="brand-stage__trace brand-stage__trace--echo" :d="echo" stroke-width="29" />
+          </g>
         </g>
 
-        <use class="brand-stage__word" :href="'#' + markId" />
+        <use v-if="!ambient" class="brand-stage__word" :href="'#' + markId" />
       </svg>
     </div>
   </aside>
@@ -30,6 +32,8 @@
 <script setup lang="ts">
 import type { ShaderMount } from '@paper-design/shaders'
 import { cofGlyphs, cofWaveShader } from './cofWaveShader'
+
+const props = defineProps<{ ambient?: boolean }>()
 
 const shaderRoot = ref<HTMLElement | null>(null)
 const live = ref(false)
@@ -111,19 +115,20 @@ async function syncWave() {
     renderer = new ShaderMount(root, cofWaveShader, {
       ...ink(),
       u_ripple: [0.5, 0.5, 0],
-    }, { alpha: true }, 1, 0, 1, 700_000)
+      u_showMark: props.ambient ? 0 : 1,
+    }, { alpha: true }, props.ambient ? 0.45 : 1, 0, 1, 700_000)
     live.value = true
     themeObserver = new MutationObserver(() => renderer?.setUniforms(ink()))
     themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style'] })
   } catch {
-    // WebGL can be unavailable: keep the static mark, not a blank panel.
+    // Keep the SVG scene when WebGL is unavailable.
     root.replaceChildren()
     disposeWave()
   }
 }
 
 onMounted(() => {
-  media = window.matchMedia('(width > 900px) and (prefers-reduced-motion: no-preference)')
+  media = window.matchMedia('(prefers-reduced-motion: no-preference)')
   media.addEventListener('change', syncWave)
   void syncWave()
 })
@@ -185,6 +190,19 @@ const markPixels = cofGlyphs.flatMap((glyph, letter) =>
   }
 }
 
+.brand-stage--ambient {
+  --scene-ink: var(--color-text-secondary);
+  --scene-wave: color-mix(in srgb, var(--scene-ink) 35%, transparent);
+
+  background: transparent;
+  border-radius: 0;
+  pointer-events: none;
+
+  .brand-stage__visual::after {
+    display: none;
+  }
+}
+
 .brand-stage__scene,
 .brand-stage__shader {
   position: absolute;
@@ -207,6 +225,32 @@ const markPixels = cofGlyphs.flatMap((glyph, letter) =>
 .brand-stage__trace--echo { opacity: 0.62; }
 .brand-stage__word { fill: var(--scene-muted); }
 
+@media (prefers-reduced-motion: no-preference) {
+  .brand-stage__visual:not(.is-live) .brand-stage__folds {
+    animation: auth-fallback-wave 10s ease-in-out infinite;
+  }
+
+  .brand-stage__visual:not(.is-live) .brand-stage__word {
+    animation: auth-fallback-mark 10s ease-in-out infinite;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .brand-stage--ambient .brand-stage__visual:not(.is-live) .brand-stage__folds {
+    animation-duration: 22s;
+  }
+}
+
+@keyframes auth-fallback-wave {
+  0%, 100% { transform: translateY(36px); }
+  50% { transform: translateY(-36px); }
+}
+
+@keyframes auth-fallback-mark {
+  0%, 50%, 100% { opacity: 0.38; }
+  25%, 75% { opacity: 1; }
+}
+
 @media (max-width: 900px) {
   .brand-stage {
     display: block;
@@ -214,6 +258,5 @@ const markPixels = cofGlyphs.flatMap((glyph, letter) =>
     border-radius: 0;
   }
 
-  .brand-stage__visual { display: none; }
 }
 </style>

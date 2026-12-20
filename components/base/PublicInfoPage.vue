@@ -1,6 +1,6 @@
 <template>
-  <main class="public-page">
-    <nav>
+  <main ref="page" class="public-page">
+    <nav class="public-nav">
       <NuxtLink class="brand" to="/">COF</NuxtLink>
       <div role="group" aria-label="Публичные страницы">
         <NuxtLink to="/roadmap">Roadmap</NuxtLink>
@@ -30,7 +30,39 @@
 </template>
 
 <script setup lang="ts">
+import { isNavigationFailure, NavigationFailureType } from 'vue-router'
+
 defineProps<{ eyebrow: string; title: string; lead: string }>()
+
+const page = ref<HTMLElement | null>(null)
+const route = useRoute()
+const router = useRouter()
+
+// Nuxt normally scrolls the window. These documents have their own scroll container.
+function showSection(hash: string) {
+  if (!hash) {
+    page.value?.scrollTo({ top: 0 })
+    return
+  }
+  const heading = document.getElementById(hash.slice(1))
+  if (!heading || !page.value?.contains(heading) || !heading.matches('h2')) return
+  heading.tabIndex = -1
+  heading.focus({ preventScroll: true })
+  heading.scrollIntoView({ block: 'start' })
+}
+
+let stopNavigation: (() => void) | undefined
+onMounted(() => {
+  showSection(route.hash)
+  // Selecting the same anchor again doesn't trigger the route watcher.
+  stopNavigation = router.afterEach((to, _from, failure) => {
+    if (to.hash && isNavigationFailure(failure, NavigationFailureType.duplicated)) {
+      showSection(to.hash)
+    }
+  })
+})
+onBeforeUnmount(() => stopNavigation?.())
+watch(() => route.hash, showSection, { flush: 'post' })
 </script>
 
 <style scoped lang="scss">
@@ -44,11 +76,12 @@ defineProps<{ eyebrow: string; title: string; lead: string }>()
   overflow-y: auto;
   overscroll-behavior-y: contain;
   scrollbar-gutter: stable;
+  overflow-wrap: anywhere;
   background: var(--bg);
   color: var(--text);
 }
 
-nav {
+.public-nav {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -64,7 +97,7 @@ nav {
     display: flex;
     flex-wrap: wrap;
     justify-content: flex-end;
-    gap: var(--space-3);
+    gap: var(--space-1) var(--space-4);
     color: var(--dim);
   }
 
@@ -95,44 +128,56 @@ article {
   max-width: 820px;
   margin-inline: auto;
   padding-block: clamp(var(--space-12), 8vw, var(--space-16));
+  font-size: var(--body-size);
+  line-height: var(--leading-relaxed);
 
   header {
-    padding-block-end: clamp(var(--space-8), 5vw, var(--space-14));
+    padding-block-end: var(--space-6);
     border-bottom: var(--ui-border);
   }
 
   :deep(h2) {
     @include heading-2;
     margin-block: var(--space-8) var(--space-3);
+    scroll-margin-block-start: var(--space-6);
     color: var(--text);
     font-family: 'Space Grotesk', sans-serif;
   }
 
-  :deep(p),
-  :deep(li) {
-    color: var(--dim);
-    font-size: var(--body-size);
-    line-height: var(--leading-relaxed);
+  :deep(h2:focus-visible) {
+    outline: var(--focus-ring-width) solid var(--focus-ring-color);
+    outline-offset: var(--space-1);
+    border-radius: var(--radius-xs);
+  }
+
+  :deep(p + p) {
+    margin-block-start: var(--space-3);
   }
 
   :deep(ul) {
     display: grid;
-    gap: var(--space-2);
+    gap: var(--space-3);
     margin-block: var(--space-2) var(--space-4);
     padding-inline-start: var(--space-5);
   }
 
   :deep(a) {
     @include inline-link;
+    font-weight: var(--weight-semibold);
   }
 
-  :deep(.document-note) {
-    margin-block-end: var(--space-6);
-    padding: var(--space-3) var(--space-4);
-    border: var(--ui-border);
-    border-radius: var(--border-radius-sm);
-    background: color-mix(in srgb, var(--surface) 72%, transparent);
-    color: var(--dim);
+  :deep(nav) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-5);
+    margin-block-end: var(--space-4);
+  }
+
+  :deep(nav a) {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: var(--touch-target);
+    line-height: var(--body-leading);
   }
 
   :deep(.document-actions) {
@@ -145,6 +190,7 @@ article {
 
   :deep(.document-actions a) {
     min-block-size: var(--touch-target);
+    max-inline-size: 100%;
     display: inline-flex;
     align-items: center;
     padding: var(--space-2) var(--space-4);
@@ -174,6 +220,7 @@ article {
 }
 
 .document-content {
+  max-inline-size: 72ch;
   padding-block-start: var(--space-3);
 }
 
@@ -186,9 +233,8 @@ article {
 }
 
 h1 {
-  max-width: 18ch;
   font-family: 'Space Grotesk', sans-serif;
-  font-size: var(--heading-hero);
+  font-size: var(--heading-display);
   font-weight: var(--weight-semibold);
   letter-spacing: var(--heading-display-tracking);
   line-height: var(--heading-display-leading);
@@ -226,6 +272,7 @@ footer {
 
 .doc-footer__tail {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-4);
 }
@@ -235,23 +282,21 @@ footer {
     padding-inline: max(var(--space-3), env(safe-area-inset-left, 0px)) max(var(--space-3), env(safe-area-inset-right, 0px));
   }
 
-  nav {
+  .public-nav {
     display: grid;
+    gap: var(--space-1);
+    padding-block-end: var(--space-3);
 
     div {
-      display: flex;
       justify-content: flex-start;
-      gap: var(--space-3);
-      overflow-x: auto;
-      white-space: nowrap;
     }
   }
 
   article {
     padding-block: var(--space-8) var(--space-14);
 
-    :deep(.document-note) {
-      margin-block-end: var(--space-4);
+    :deep(nav) {
+      column-gap: var(--space-4);
     }
 
     :deep(ul) {
@@ -272,6 +317,48 @@ footer {
 
   footer {
     display: grid;
+  }
+}
+
+@media print {
+  .public-page {
+    position: static;
+    min-block-size: auto;
+    overflow: visible;
+    padding: 0;
+    background: transparent;
+    color: initial;
+    color-scheme: light;
+  }
+
+  .public-nav,
+  footer,
+  article :deep(nav),
+  article :deep(button) {
+    display: none;
+  }
+
+  article {
+    padding: 0;
+  }
+
+  .document-content {
+    max-inline-size: none;
+  }
+
+  article :deep(ul) {
+    display: block;
+  }
+
+  article :deep(h2) {
+    break-after: avoid;
+  }
+
+  article :deep(a),
+  article :deep(h2),
+  .eyebrow {
+    color: inherit;
+    outline: none;
   }
 }
 </style>

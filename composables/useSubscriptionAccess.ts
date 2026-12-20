@@ -1,7 +1,7 @@
 import { computed, watch } from 'vue'
 import { useEventListener } from '@vueuse/core'
 
-type SubscriptionEntitlement = { active: boolean; expiresAt: string; permanent?: boolean }
+type SubscriptionEntitlement = { active: boolean; expiresAt: string; permanent?: boolean; checkoutAvailable?: boolean }
 type SubscriptionCheck = {
   account: string
   pending: boolean
@@ -58,5 +58,6 @@ export function useSubscriptionAccess() {
     useEventListener(window, 'focus', () => { void refresh() })
   }
 
-  return { hasAccess, pending, checkFailed, entitlement, refresh }
+  const checkoutAvailable = computed(() => !pending.value && !checkFailed.value && entitlement.value?.checkoutAvailable === true)
+  return { hasAccess, pending, checkFailed, entitlement, checkoutAvailable, refresh }
 }

@@ -28,6 +28,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
     '/privacy',
     '/terms',
     '/support',
+    '/subscription',
     '/roadmap',
     '/admin',
     '/errordocs/404',
@@ -39,6 +40,23 @@ export default defineNuxtRouteMiddleware(async (to) => {
     typeof to.query.resetToken === 'string' &&
     to.query.resetToken.trim().length > 0
   if (hasResetToken) return
+
+  const isAuthRoute = to.path === '/auth' || to.path === '/register'
+  try {
+    const key = 'cof:subscription-return'
+    if (isAuthRoute && to.query.intent === 'subscription') {
+      sessionStorage.setItem(key, String(Date.now()))
+    }
+    const saved = Number(sessionStorage.getItem(key) || 0)
+    if (isAuthenticated && (isAuthRoute || to.path === '/app') && saved > 0) {
+      sessionStorage.removeItem(key)
+      if (Date.now() - saved < 30 * 60 * 1000) {
+        return navigateTo('/subscription', { replace: true })
+      }
+    }
+  } catch {
+    // Браузер может отключить sessionStorage; обычный вход всё равно работает.
+  }
 
   if ((to.path === '/auth' || to.path === '/register') && isAuthenticated) {
     return navigateTo('/app', { replace: true })

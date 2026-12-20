@@ -1573,6 +1573,7 @@ onBeforeUnmount(() => {
                 <X :size="20" aria-hidden="true" />
               </button>
               <div class="nav__panel-actions">
+                <AppButton variant="ghost" href="/subscription">Тарифы</AppButton>
                 <AppButton
                   class="nav__panel-auth"
                   variant="secondary"
@@ -2325,6 +2326,7 @@ onBeforeUnmount(() => {
       <footer class="footer">
         <div class="shell footer__inner">
           <nav class="footer__nav" aria-label="Ссылки в подвале">
+            <NuxtLink to="/subscription">Тарифы</NuxtLink>
             <NuxtLink to="/support">Поддержка</NuxtLink>
             <NuxtLink to="/terms">Условия</NuxtLink>
             <NuxtLink to="/privacy">Конфиденциальность</NuxtLink>

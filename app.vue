@@ -52,13 +52,13 @@ const startupFailed = ref(false)
 const launchReady = computed(() =>
   !mobileStartupRequired.value || Boolean(fatalError.value) || (workspaceReady.value && mobilePageReady.value)
 )
-const isEntryRoute = computed(() => ['/', '/auth', '/register', '/roadmap', '/support', '/privacy', '/terms'].includes(route.path))
+const isEntryRoute = computed(() => ['/', '/auth', '/register', '/roadmap', '/support', '/privacy', '/terms', '/subscription'].includes(route.path))
 
 function retryStartup() {
   window.location.reload()
 }
 
-const PUBLIC_ROUTES = new Set(['/', '/roadmap', '/support', '/privacy', '/terms'])
+const PUBLIC_ROUTES = new Set(['/', '/roadmap', '/support', '/privacy', '/terms', '/subscription'])
 const SITE_URL = 'https://cof-board.com'
 
 useHead(() => ({

@@ -108,6 +108,7 @@ export default defineNuxtConfig({
     robokassaHashAlgorithm: process.env.ROBOKASSA_HASH_ALGORITHM || 'md5',
     subscriptionDays: Number(process.env.SUBSCRIPTION_DAYS || 31),
     subscriptionOwnerAccountId: '',
+    robokassaHostedEnabled: '',
     smtpHost: process.env.SMTP_HOST || '',
     smtpPort: Number(process.env.SMTP_PORT || 465),
     smtpUser: process.env.SMTP_USER || '',
@@ -151,6 +152,7 @@ export default defineNuxtConfig({
     '/support': { ssr: true, prerender: true },
     '/privacy': { ssr: true, prerender: true },
     '/terms': { ssr: true, prerender: true },
+    '/subscription': { ssr: true, prerender: true },
 
     '/app': { headers: appShellHeaders },
     '/promo-motion': { headers: appShellHeaders },

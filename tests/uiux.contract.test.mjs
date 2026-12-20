@@ -1119,7 +1119,7 @@ test('контраст ghost-кнопки и глифа типа тоста де
   }
 })
 
-test('auth shares a looped Paper shader and a motion-free COF fallback', async () => {
+test('auth shares a looped Paper shader across widths with a reduced-motion-safe COF fallback', async () => {
   const panel = await read('components/auth/AuthPanel.vue')
   const stage = await read('components/auth/AuthBrandStage.vue')
   const shader = await read('components/auth/cofWaveShader.ts')
@@ -1130,7 +1130,10 @@ test('auth shares a looped Paper shader and a motion-free COF fallback', async (
   assert.match(stage, /background:\s*var\(--auth-brand-surface\)/)
   assert.match(stage, /v-for="pixel in markPixels"/)
   assert.match(stage, /await import\('@paper-design\/shaders'\)/)
-  assert.match(stage, /matchMedia\('\(width > 900px\) and \(prefers-reduced-motion: no-preference\)'\)/)
+  assert.match(stage, /matchMedia\('\(prefers-reduced-motion: no-preference\)'\)/)
+  assert.doesNotMatch(stage, /\.brand-stage__visual\s*\{[^}]*display:\s*none/)
+  assert.match(stage, /@webglcontextlost\.capture="disposeWave"/)
+  assert.match(stage, /@media \(prefers-reduced-motion: no-preference\) \{\s*\.brand-stage__visual:not\(\.is-live\) \.brand-stage__folds \{\s*animation:/)
   assert.match(stage, /renderer\?\.dispose\(\)/)
   assert.match(stage, /onBeforeUnmount\([\s\S]*?disposeWave\(\)/)
   assert.doesNotMatch(stage, /brand-stage__top|brand-stage__mark|brand-stage__bottom|brand-stage__motion|brandSlogan/)

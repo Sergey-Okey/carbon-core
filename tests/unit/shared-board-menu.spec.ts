@@ -94,7 +94,7 @@ it('поиск, быстрый переход и разные действия �
   }
 })
 
-it('does not request or mount the shared catalog without a subscription, but keeps People available', async () => {
+it('locks the entire shared access page without a subscription', async () => {
   mocks.paid = false
   mocks.refreshBoards.mockClear()
   mocks.start.mockClear()
@@ -115,10 +115,10 @@ it('does not request or mount the shared catalog without a subscription, but kee
     expect(mocks.refreshBoards).not.toHaveBeenCalled()
     expect(mocks.start).not.toHaveBeenCalled()
     expect(mocks.refreshPeople).not.toHaveBeenCalled()
-    await wrapper.get('[aria-label="Раздел общего доступа"]').get('button[title="Люди"]').trigger('click')
-    expect(wrapper.get('.person-row').text()).toContain('Анна')
+    expect(wrapper.find('[aria-label="Раздел общего доступа"]').exists()).toBe(false)
+    expect(wrapper.find('.person-row').exists()).toBe(false)
     expect(wrapper.text()).not.toContain('Пригласить на доску')
-    expect(mocks.refreshPeople).toHaveBeenCalledOnce()
+    expect(mocks.refreshPeople).not.toHaveBeenCalled()
   } finally {
     wrapper.unmount()
     mocks.paid = true

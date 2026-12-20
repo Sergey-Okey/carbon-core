@@ -12,6 +12,7 @@ uniform mediump vec2 u_resolution;
 uniform float u_time;
 uniform vec4 u_ink;
 uniform vec3 u_ripple;
+uniform float u_showMark;
 out vec4 fragColor;
 
 const int letters[27] = int[27](${glyphRows.join(',')});
@@ -68,6 +69,7 @@ void main() {
   float nearCenter = 1.0 - smoothstep(0.04, 0.22, abs(crest(0.0, phase)));
   float reveal = nearCenter * (1.0 - smoothstep(0.06, 0.24, distanceToCrest));
   float mark = cof(id + 0.5) * reveal;
+  mark *= u_showMark;
   vec2 tile = mod(id, 4.0);
   float threshold = (bayer[int(tile.y) * 4 + int(tile.x)] + 0.5) / 16.0;
   float on = smoothstep(threshold - 0.095, threshold + 0.095, clamp(energy + mark * 0.60, 0.0, 1.0));

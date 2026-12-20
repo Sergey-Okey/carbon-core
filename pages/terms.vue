@@ -129,7 +129,7 @@
         принимаете сами, на основании данных, которые вносите в сервис.
       </p>
 
-      <h2>3. Услуги и тариф</h2>
+      <h2 id="offer">3. Услуги и тариф</h2>
       <p><strong>Тариф «Доступ к COF Board» — 250 ₽ за 1 месяц</strong> с
         момента предоставления доступа.</p>
       <p>В тариф входит:</p>
@@ -141,6 +141,7 @@
         <li>техническая поддержка по вопросам доступа, оплаты и работы сервиса.</li>
       </ul>
       <p>Цены указаны в рублях РФ и действуют на момент оформления заказа.</p>
+      <p>Для нового тарифа «Полный доступ» предусмотрена цена 250 ₽ за 31 день с момента оплаты до конца 31 декабря 2026 года по московскому времени. В него входят Тими, совместные доски и кастомизация. Личные доски, задачи и привычки, календарь и аналитика остаются бесплатными. Новые покупки временно недоступны до подтверждения условий автопродления. Для ранее оформленных подписок сохраняются принятые условия.</p>
 
       <h2>4. Оформление заказа</h2>
       <p>
@@ -328,6 +329,11 @@
         разделы 10–12.
       </p>
 
+      <h2 id="refund">Как отключить автопродление</h2>
+      <p>Отменить автопродление можно по ссылке из письма Robokassa. Если письма нет, напишите в поддержку, указав почту аккаунта и запрос на отмену будущих списаний.</p>
+      <div class="document-actions">
+        <a href="mailto:sergeyborisov_1@vk.ru?subject=Отказ%20от%20автопродления%20COF%20Board">Отказаться от автопродления</a>
+      </div>
       <h2>Что можно вернуть</h2>
       <ul>
         <li>
@@ -383,6 +389,21 @@ useSeoMeta({
 })
 
 const activeTab = ref<'terms' | 'offer' | 'refund'>('terms')
+const route = useRoute()
+async function selectLinkedTab() {
+  const hash = route.hash
+  if (hash !== '#offer' && hash !== '#refund') return
+  activeTab.value = hash === '#offer' ? 'offer' : 'refund'
+  await nextTick()
+  const heading = document.getElementById(hash.slice(1))
+  if (heading) {
+    heading.tabIndex = -1
+    heading.focus({ preventScroll: true })
+    heading.scrollIntoView({ block: 'start' })
+  }
+}
+onMounted(() => { void selectLinkedTab() })
+watch(() => route.hash, () => { if (import.meta.client) void selectLinkedTab() })
 </script>
 
 <style scoped lang="scss">

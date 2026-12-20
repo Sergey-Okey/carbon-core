@@ -8,22 +8,8 @@
       <span class="subscription-fog__icon" aria-hidden="true"><LockKeyhole :size="19" /></span>
       <h2 :id="titleId">{{ featureTitle }}</h2>
       <p>Доступно по подписке</p>
-      <AppButton type="button" variant="primary" @click="showOffer = true">Оформить подписку</AppButton>
+      <AppButton variant="primary" href="/subscription">Оформить подписку</AppButton>
     </div>
-    <AppModal v-if="showOffer" title="Подписка COF Board" size="sm" @close="showOffer = false">
-      <div class="subscription-fog__offer">
-        <p>Общие доски, оформление и Тими в одной подписке.</p>
-        <p>Оплата пока недоступна. Если подписка уже есть, войдите в аккаунт, на который она оформлена.</p>
-        <p v-if="statusMessage" role="status">{{ statusMessage }}</p>
-      </div>
-      <template #footer>
-        <AppButton v-if="!auth.isAuthenticated" variant="primary" href="/auth?mode=login">Войти в аккаунт</AppButton>
-        <AppButton v-else type="button" variant="primary" :loading="pending" @click="checkAccess">
-          Проверить подписку
-        </AppButton>
-      </template>
-    </AppModal>
-
   </section>
 </template>
 
@@ -34,21 +20,6 @@ const props = defineProps<{ feature: 'sharing' | 'appearance' | 'timi' }>()
 const titles = { sharing: 'Общие доски', appearance: 'Оформление', timi: 'Тими' }
 const featureTitle = computed(() => titles[props.feature])
 const titleId = useId()
-const auth = useAuthStore()
-const { pending, refresh, hasAccess, checkFailed } = useSubscriptionAccess()
-const showOffer = ref(false)
-const statusMessage = ref('')
-
-async function checkAccess() {
-  await refresh(true)
-  if (hasAccess.value) {
-    showOffer.value = false
-    return
-  }
-  statusMessage.value = checkFailed.value
-    ? 'Не удалось проверить подписку. Попробуйте ещё раз.'
-    : 'В этом аккаунте пока нет активной подписки.'
-}
 </script>
 
 <style scoped lang="scss">
@@ -117,7 +88,10 @@ async function checkAccess() {
     @include heading-2;
     margin: 0;
   }
-  p { margin: 0 0 var(--space-2); color: var(--color-text-secondary); }
+  p {
+    margin: 0 0 var(--space-2);
+    color: var(--color-text-secondary);
+  }
 }
 
 .subscription-fog__icon {
@@ -129,15 +103,6 @@ async function checkAccess() {
   border-radius: var(--radius-full);
   color: var(--color-text-secondary);
 }
-
-.subscription-fog__offer {
-  display: grid;
-  gap: var(--space-2);
-  text-align: start;
-
-  p { margin: 0; }
-}
-
 
 @keyframes subscription-fog-drift {
   from { transform: translate(-5%, -2%) scale(1.02); }

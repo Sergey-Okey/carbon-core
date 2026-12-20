@@ -72,6 +72,7 @@ const TOP_DIR_ALLOW = new Set([
   'public',
   'scripts',
   'server',
+  'shared',
   'stores',
   'test-results',
   'tests',
