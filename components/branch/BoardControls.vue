@@ -3,7 +3,7 @@
     <div class="board-controls-shell" :class="{ 'is-agent-open': drawerEngaged }">
       <Transition :css="false" @enter="enterDrawer" @leave="leaveDrawer" @after-leave="afterDrawerLeave">
         <div v-if="agentExpanded && !isMobile" class="board-controls-drawer">
-          <TimiHub attached-dock @close="requestDrawerClose" />
+          <TimiAccessGate mode="dock" @close="requestDrawerClose" />
         </div>
       </Transition>
       <div class="board-controls-surface">

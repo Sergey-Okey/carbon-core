@@ -1,3 +1,4 @@
+import { requireActorSubscription } from '../../utils/subscriptionEntitlement'
 import { createError, readBody } from 'h3'
 import { enforceRateLimit } from '../../utils/rateLimit'
 import { requireAuthSession, requireBoardDatabase } from '../../utils/boardAuth'
@@ -7,6 +8,7 @@ export default defineEventHandler(async (event) => {
   const session = requireAuthSession(event)
   requireBoardDatabase()
   await enforceRateLimit(event, `boards:join:${session.id}`, 20, 60_000)
+  await requireActorSubscription(session.id)
 
   const body = await readBody(event)
   const code = typeof body?.code === 'string' ? body.code : ''

@@ -1,3 +1,4 @@
+import { requireActorSubscription } from '../../../utils/subscriptionEntitlement'
 import { createError, getRouterParam } from 'h3'
 import { enforceRateLimit } from '../../../utils/rateLimit'
 import { requireAuthSession, requireBoardDatabase } from '../../../utils/boardAuth'
@@ -10,6 +11,7 @@ export default defineEventHandler(async (event) => {
   if (!id) throw createError({ statusCode: 400, statusMessage: 'Missing board id' })
 
   await enforceRateLimit(event, `boards:invite:${session.id}`, 20, 60_000)
+  await requireActorSubscription(session.id)
 
   try {
     const board = await regenerateInviteCode(session.id, id)

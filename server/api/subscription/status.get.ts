@@ -1,14 +1,9 @@
-import { getQuery } from 'h3'
-import { getActiveSubscription } from '../../utils/subscriptionStorage'
+import { requireAuthSession } from '../../utils/boardAuth'
 import { enforceRateLimit } from '../../utils/rateLimit'
+import { getActorSubscription } from '../../utils/subscriptionEntitlement'
 
 export default defineEventHandler(async (event) => {
-  enforceRateLimit(event, 'subscription-status', 30, 15 * 60 * 1000)
-  const query = getQuery(event)
-  const email = typeof query.email === 'string' ? query.email : ''
-  if (!email.includes('@')) {
-    throw createError({ statusCode: 400, statusMessage: 'Email is required' })
-  }
-
-  return getActiveSubscription(email)
+  const session = requireAuthSession(event)
+  await enforceRateLimit(event, `subscription-status:${session.id}`, 30, 15 * 60 * 1000)
+  return getActorSubscription(session.id)
 })

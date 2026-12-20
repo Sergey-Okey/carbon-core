@@ -1,12 +1,19 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
+import { ref } from 'vue'
 import { expect, it, vi } from 'vitest'
 import BoardTabs from '~/components/branch/BoardTabs.vue'
 import { useBranchesStore } from '~/stores/branches.store'
+import { useUIStore } from '~/stores/ui.store'
+
+const mocks = vi.hoisted(() => ({ shareBoard: vi.fn(), start: vi.fn(), stop: vi.fn() }))
+vi.mock('~/composables/useSubscriptionAccess', () => ({
+  useSubscriptionAccess: () => ({ hasAccess: ref(false), pending: ref(false) }),
+}))
 
 vi.mock('~/composables/useLaunchGate', () => ({ useLaunchGate: () => ({ launchReady: true }) }))
 vi.mock('~/composables/useSharedBoardSync', () => ({
-  useSharedBoardSync: () => ({ start() {} }),
+  useSharedBoardSync: () => mocks,
 }))
 
 it('left click only selects; right click and keyboard open the menu for the requested tab', async () => {
@@ -71,6 +78,16 @@ it('left click only selects; right click and keyboard open the menu for the requ
     editor.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
     await flushPromises()
     expect(store.boards.find(board => board.id === b.id)).toMatchObject({ icon, markerColor: '#57c785' })
+
+    await second.trigger('contextmenu', { button: 2 })
+    const share = Array.from(menu()?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? [])
+      .find(button => button.textContent?.trim() === 'Поделиться')
+    expect(share).toBeDefined()
+    share?.click()
+    await flushPromises()
+    expect(useUIStore(pinia).activeNav).toBe('friends')
+    expect(mocks.shareBoard).not.toHaveBeenCalled()
+    expect(mocks.start).not.toHaveBeenCalled()
   } finally {
     wrapper.unmount()
   }

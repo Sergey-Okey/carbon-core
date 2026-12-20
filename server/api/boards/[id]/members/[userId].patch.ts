@@ -1,3 +1,4 @@
+import { requireActorSubscription } from '../../../../utils/subscriptionEntitlement'
 import { createError, getRouterParam, readBody } from 'h3'
 import { enforceRateLimit } from '../../../../utils/rateLimit'
 import { requireAuthSession, requireBoardDatabase } from '../../../../utils/boardAuth'
@@ -20,6 +21,7 @@ export default defineEventHandler(async (event) => {
   }
 
   await enforceRateLimit(event, `boards:member-role:${session.id}`, 40, 60_000)
+  await requireActorSubscription(session.id)
   try {
     const result = await updateBoardMemberRole(session.id, boardId, memberId, role)
     publishBoardLive(boardId, {

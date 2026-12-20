@@ -1,5 +1,6 @@
 <template>
   <AppModal
+    v-if="sharingAllowed"
     title="Совместный доступ"
     size="sm"
     @close="emit('close')"
@@ -118,6 +119,8 @@ const emit = defineEmits<{
 }>()
 
 const sharedSync = useSharedBoardSync()
+const { hasAccess, pending: subscriptionPending } = useSubscriptionAccess()
+const sharingAllowed = computed(() => !subscriptionPending.value && hasAccess.value)
 const friendsApi = useFriends()
 const { confirm } = useConfirm()
 const { success, error: notifyError } = useNotification()
@@ -151,13 +154,14 @@ function initials(name: string) {
 }
 
 async function loadMembers() {
+  if (!sharingAllowed.value) return
   loading.value = true
   members.value = await sharedSync.listMembers(props.boardId)
   loading.value = false
 }
 
 async function copyCode() {
-  if (!props.inviteCode || !import.meta.client) return
+  if (!sharingAllowed.value || !props.inviteCode || !import.meta.client) return
   try {
     await navigator.clipboard.writeText(props.inviteCode)
     success('Код скопирован')
@@ -167,8 +171,9 @@ async function copyCode() {
 }
 
 async function revoke(member: SharedBoardMember) {
+  if (!sharingAllowed.value) return
   const ok = await confirm(`Закрыть доступ для ${member.name}?`, { confirmLabel: 'Закрыть доступ' })
-  if (!ok) return
+  if (!ok || !sharingAllowed.value) return
   busyId.value = member.userId
   const done = await sharedSync.removeMember(props.boardId, member.userId)
   busyId.value = ''
@@ -178,7 +183,7 @@ async function revoke(member: SharedBoardMember) {
 }
 
 async function changeRole(member: SharedBoardMember, role: string) {
-  if (member.role === 'owner') return
+  if (!sharingAllowed.value || member.role === 'owner') return
   if (role !== 'editor' && role !== 'viewer' && role !== 'copy') return
   if (role === member.role) return
   const previous = member.role
@@ -189,6 +194,7 @@ async function changeRole(member: SharedBoardMember, role: string) {
 }
 
 async function invite(userId: string) {
+  if (!sharingAllowed.value) return
   busyId.value = userId
   const ok = await friendsApi.inviteToBoard(props.boardId, userId)
   busyId.value = ''
@@ -198,10 +204,11 @@ async function invite(userId: string) {
 }
 
 async function closeAll() {
+  if (!sharingAllowed.value) return
   const ok = await confirm('Закрыть доступ всем участникам? Доска останется только у вас.', {
     confirmLabel: 'Закрыть доступ',
   })
-  if (!ok) return
+  if (!ok || !sharingAllowed.value) return
   const stopped = await sharedSync.stopSharing(props.boardId)
   if (!stopped) return
   emit('updated')
@@ -209,6 +216,7 @@ async function closeAll() {
 }
 
 onMounted(() => {
+  if (!sharingAllowed.value) return
   void loadMembers()
   if (friendsApi.canUseFriends() && !friendsApi.friends.value.length) {
     void friendsApi.refresh({ silent: true })

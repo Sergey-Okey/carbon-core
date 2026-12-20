@@ -1468,7 +1468,7 @@ test('desktop Timi unfolds from the toolbar without collapsing the search field'
   const hub = await read('components/ai/TimiHub.vue')
   const panel = await read('components/ai/TimiPanel.vue')
   const avatar = await read('components/ai/TimiAvatar.vue')
-  assert.match(toolbar, /<div v-if="agentExpanded && !isMobile" class="board-controls-drawer">[\s\S]*?<TimiHub attached-dock/)
+  assert.match(toolbar, /<div v-if="agentExpanded && !isMobile" class="board-controls-drawer">[\s\S]*?<TimiAccessGate mode="dock"/)
   assert.match(toolbar, /<AppSearch\s+class="board-search"/)
   assert.match(toolbar, /\.board-controls \{\s*position: relative;\s*display: flex;\s*flex: 1 1 auto;/)
   assert.match(toolbar, /\.board-search \{[^}]*flex: 1 1 auto;/)

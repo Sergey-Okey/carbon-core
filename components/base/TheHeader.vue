@@ -12,7 +12,7 @@
       <HeaderUserMenu ref="userMenu" :open="isProfileModalOpen" :avatar="headerAvatar" @toggle="toggleProfileMenu"
         @open-profile="openProfile" @logout="logout" />
     </HeaderQuickActions>
-    <LazyTimiHub v-if="uiStore.showAiAgent && !isMobile && (route.path !== '/app' || uiStore.activeNav !== 'board')" />
+    <LazyTimiAccessGate v-if="uiStore.showAiAgent && !isMobile && (route.path !== '/app' || uiStore.activeNav !== 'board')" mode="floating" @close="uiStore.closeAiAgent()" />
   </header>
 </template>
 

@@ -17,11 +17,15 @@
         :aria-hidden="uiStore.activeNav !== 'board'"
       >
         <template v-if="boardShellReady">
-          <LazyTimiHub v-if="isMobileViewport && !mobileStartCanvas" @ready="markMobilePageReady" />
+          <div v-if="sharedWorkspaceBlocked" class="shared-workspace-lock">
+            <p v-if="subscriptionPending" role="status">Проверяем подписку…</p>
+            <SubscriptionFog v-else feature="sharing" />
+          </div>
+          <LazyTimiAccessGate v-else-if="isMobileViewport && !mobileStartCanvas" @ready="markMobilePageReady" />
           <LazyBranchFlow v-else :hide-starter-tips="showBoardStart || declinedStarts.includes(boardStartKey)"
             :motion-board-id="motionBoardId" />
           <BoardStart
-            v-if="showBoardStart && uiStore.activeNav === 'board' && boardStartOwner && boardStartBoard"
+            v-if="!sharedWorkspaceBlocked && showBoardStart && uiStore.activeNav === 'board' && boardStartOwner && boardStartBoard"
             :key="boardStartKey"
             :board-id="boardStartBoard.id"
             :recording="motionBoardId === boardStartBoard.id"
@@ -41,7 +45,11 @@
         class="nav-view page-enter-stack"
         :class="{ 'nav-view--calendar': uiStore.activeNav === 'calendar' }"
       >
-      <div v-if="uiStore.activeNav === 'tasks'" class="tasks-dashboard">
+      <div v-if="uiStore.activeNav === 'tasks' && sharedWorkspaceBlocked" class="shared-workspace-lock">
+        <p v-if="subscriptionPending" role="status">Проверяем подписку…</p>
+        <SubscriptionFog v-else feature="sharing" />
+      </div>
+      <div v-else-if="uiStore.activeNav === 'tasks'" class="tasks-dashboard">
         <TaskToolbar
           v-model:search="taskSearch"
           v-model:selected-tag-id="selectedTagId"
@@ -166,6 +174,13 @@ const auth = useAuthStore()
 const access = useAccessStore()
 const { launchReady } = useLaunchGate()
 const firstBoard = computed(() => branchesStore.getActiveBoard())
+const { hasAccess: hasPaidAccess, pending: subscriptionPending } = useSubscriptionAccess()
+const sharedWorkspaceBlocked = computed(() => Boolean(firstBoard.value?.shared && !hasPaidAccess.value))
+watch([sharedWorkspaceBlocked, subscriptionPending], ([blocked, pending]) => {
+  if (!blocked || pending) return
+  const personal = branchesStore.boards.find(board => !board.shared)
+  if (personal) branchesStore.setActiveBoard(personal.id)
+}, { immediate: true })
 const route = useRoute()
 const motionOrigin = computed(() =>
   import.meta.dev && route.query.motion === 'origin' && access.isDemo && !auth.isAuthenticated
@@ -623,6 +638,15 @@ async function handleTaskSave(taskData: Partial<Task>) {
       }
     }
   }
+}
+
+.shared-workspace-lock {
+  display: grid;
+  align-content: center;
+  min-block-size: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  padding: var(--space-3);
 }
 
 .tasks-dashboard {

@@ -107,6 +107,7 @@ export default defineNuxtConfig({
     robokassaPassword2: process.env.ROBOKASSA_PASSWORD_2 || '',
     robokassaHashAlgorithm: process.env.ROBOKASSA_HASH_ALGORITHM || 'md5',
     subscriptionDays: Number(process.env.SUBSCRIPTION_DAYS || 31),
+    subscriptionOwnerAccountId: '',
     smtpHost: process.env.SMTP_HOST || '',
     smtpPort: Number(process.env.SMTP_PORT || 465),
     smtpUser: process.env.SMTP_USER || '',

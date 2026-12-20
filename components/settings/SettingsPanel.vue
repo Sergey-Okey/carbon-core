@@ -31,7 +31,9 @@
       <article id="settings-appearance" v-show="section === 'appearance'" class="settings-pane"
         aria-labelledby="settings-appearance-title">
         <h2 id="settings-appearance-title">Оформление</h2>
-        <div>
+        <p v-if="subscriptionPending" role="status">Проверяем подписку…</p>
+        <SubscriptionFog v-else-if="!hasAppearanceAccess" feature="appearance" />
+        <div v-else>
           <AppSettingsRow label="Тема" layout="stack"
             :hint="settingsStore.themeMode === 'schedule' ? 'По расписанию' : 'Применяется сразу'">
             <AppChoiceCards label="Тема интерфейса" :options="themeOptions" :model-value="settingsStore.themeMode"
@@ -73,7 +75,7 @@
           </AppSettingsRow>
         </div>
 
-        <footer class="settings-actions">
+        <footer v-if="hasAppearanceAccess && !subscriptionPending" class="settings-actions">
           <AppButton type="button" variant="secondary" @click="resetAppearance">
             <RotateCcw :size="16" aria-hidden="true" />
             Сбросить оформление
@@ -266,6 +268,7 @@ type PushChannel = {
 
 const timiAvatarOptions = [...TIMI_AVATAR_OPTIONS]
 const settingsStore = useSettingsStore()
+const { hasAccess: hasAppearanceAccess, pending: subscriptionPending, entitlement } = useSubscriptionAccess()
 const accessStore = useAccessStore()
 const authStore = useAuthStore()
 const userStore = useUserStore()
@@ -446,10 +449,12 @@ async function toggleNotifications(checked: boolean) {
 
 const accessMode = computed(() => {
   if (accessStore.isDemo) return 'Демо'
-  return accessStore.hasSubscription || authStore.subscription.active ? 'Подписка' : 'Гость'
+  if (subscriptionPending.value) return 'Проверяем подписку'
+  if (hasAppearanceAccess.value) return entitlement.value?.permanent ? 'Бессрочный доступ' : 'Подписка'
+  return authStore.isAuthenticated ? 'Без подписки' : 'Гость'
 })
 const accessExpiry = computed(() => {
-  const value = authStore.subscription.expiresAt || accessStore.expiresAt
+  const value = hasAppearanceAccess.value ? entitlement.value?.expiresAt : undefined
   if (!value) return undefined
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return undefined

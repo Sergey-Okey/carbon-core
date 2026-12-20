@@ -70,6 +70,8 @@ const GAP = 10
 const { launchReady } = useLaunchGate()
 const branchesStore = useBranchesStore()
 const sharedSync = useSharedBoardSync()
+const { hasAccess, pending: subscriptionPending } = useSubscriptionAccess()
+const sharingAllowed = computed(() => !subscriptionPending.value && hasAccess.value)
 
 const isOpen = ref(false)
 const animating = ref(false)
@@ -77,7 +79,7 @@ const headerBox = ref({ bottom: 0, centerX: 0, width: 0 })
 let closeTimer = 0
 let animTimer = 0
 
-const boards = computed(() => branchesStore.boards)
+const boards = computed(() => branchesStore.boards.filter((board) => !board.shared || sharingAllowed.value))
 const activeBoardId = computed(() => branchesStore.activeBoardId)
 const activeBoard = computed(
   () => boards.value.find((board) => board.id === activeBoardId.value) || null
@@ -184,7 +186,9 @@ async function onBoardClick(boardId: string) {
   }
 
   const board = boards.value.find((item) => item.id === boardId)
-  if (board?.shared) {
+  if (!board) return
+  if (board.shared) {
+    if (!sharingAllowed.value) return
     await sharedSync.openSharedBoard(boardId)
   } else {
     branchesStore.setActiveBoard(boardId)

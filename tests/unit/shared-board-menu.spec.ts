@@ -5,11 +5,19 @@ import { expect, it, vi } from 'vitest'
 import FriendsPanel from '~/components/friends/FriendsPanel.vue'
 import { useUIStore } from '~/stores/ui.store'
 
-const mocks = vi.hoisted(() => ({ open: vi.fn(async (_id: string) => true), stop: vi.fn() }))
+const mocks = vi.hoisted(() => ({
+  open: vi.fn(async (_id: string) => true), stop: vi.fn(), start: vi.fn(), paid: true,
+  refreshBoards: vi.fn(async () => {}), refreshPeople: vi.fn(async () => {}),
+}))
+
+vi.mock('~/composables/useSubscriptionAccess', () => ({
+  useSubscriptionAccess: () => ({ hasAccess: ref(mocks.paid), pending: ref(false) }),
+}))
 
 vi.mock('~/composables/useFriends', () => ({
   useFriends: () => ({
-    canUseFriends: () => false,
+    canUseFriends: () => true,
+    refresh: mocks.refreshPeople,
     friends: ref([{ id: 'friend', user: { id: 'person', name: 'Анна' } }]), pending: ref([]), searchResults: ref([]),
     loading: ref(false), searching: ref(false),
   }),
@@ -18,8 +26,9 @@ vi.mock('~/composables/useFriends', () => ({
 vi.mock('~/composables/useSharedBoardSync', () => ({
   useSharedBoardSync: () => ({
     canUseSharedBoards: () => true,
-    start() {},
-    refreshSharedSummaries: async () => {},
+    start: mocks.start,
+    stop() {},
+    refreshSharedSummaries: mocks.refreshBoards,
     openSharedBoard: mocks.open,
     stopSharing: mocks.stop,
     sharedSummaries: ref([
@@ -82,5 +91,36 @@ it('поиск, быстрый переход и разные действия �
     expect(mocks.stop).not.toHaveBeenCalled()
   } finally {
     wrapper.unmount()
+  }
+})
+
+it('does not request or mount the shared catalog without a subscription, but keeps People available', async () => {
+  mocks.paid = false
+  mocks.refreshBoards.mockClear()
+  mocks.start.mockClear()
+  mocks.refreshPeople.mockClear()
+  const wrapper = mount(FriendsPanel, {
+    global: {
+      plugins: [createPinia()],
+      stubs: {
+        AnalyticsWidgetShell: { template: '<div><slot name="aside" /><slot /></div>' },
+        SubscriptionFog: { template: '<div data-test="sharing-paywall" />' },
+      },
+    },
+  })
+  try {
+    expect(wrapper.find('[data-test="sharing-paywall"]').exists()).toBe(true)
+    expect(wrapper.text()).not.toContain('План запуска')
+    expect(wrapper.text()).not.toContain('Ввести код')
+    expect(mocks.refreshBoards).not.toHaveBeenCalled()
+    expect(mocks.start).not.toHaveBeenCalled()
+    expect(mocks.refreshPeople).not.toHaveBeenCalled()
+    await wrapper.get('[aria-label="Раздел общего доступа"]').get('button[title="Люди"]').trigger('click')
+    expect(wrapper.get('.person-row').text()).toContain('Анна')
+    expect(wrapper.text()).not.toContain('Пригласить на доску')
+    expect(mocks.refreshPeople).toHaveBeenCalledOnce()
+  } finally {
+    wrapper.unmount()
+    mocks.paid = true
   }
 })

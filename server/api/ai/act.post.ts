@@ -1,3 +1,4 @@
+import { requireActorSubscription } from '../../utils/subscriptionEntitlement'
 import { randomUUID } from 'node:crypto'
 import { createError, defineEventHandler, readBody } from 'h3'
 import { readOAuthSession } from '../../utils/oauth'
@@ -93,6 +94,7 @@ export default defineEventHandler(async (event) => {
   const guestLimit = envInt('AI_RATE_LIMIT_GUEST', 5)
   const userLimit = envInt('AI_RATE_LIMIT_USER', 20)
   enforceRateLimit(event, 'ai-act', session ? userLimit : guestLimit, 15 * 60 * 1000)
+  if (session) await requireActorSubscription(session.id)
 
   const config = readAiConfig()
   if (!config) {

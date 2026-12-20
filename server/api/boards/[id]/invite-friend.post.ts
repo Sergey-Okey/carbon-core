@@ -1,3 +1,4 @@
+import { requireActorSubscription } from '../../../utils/subscriptionEntitlement'
 import { createError, getRouterParam, readBody } from 'h3'
 import { enforceRateLimit } from '../../../utils/rateLimit'
 import { requireAuthSession, requireBoardDatabase } from '../../../utils/boardAuth'
@@ -12,6 +13,7 @@ export default defineEventHandler(async (event) => {
   requireBoardDatabase()
   const id = getRouterParam(event, 'id') || ''
   await enforceRateLimit(event, `boards:invite-friend:${session.id}`, 30, 60_000)
+  await requireActorSubscription(session.id)
 
   const body = await readBody(event)
   const friendUserId = body?.userId

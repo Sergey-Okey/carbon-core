@@ -108,7 +108,7 @@
         </template>
       </AppModal>
 
-      <BoardAccessModal v-if="shareBoardId" :board-id="shareBoardId" :invite-code="shareCode" :role="shareRole"
+      <BoardAccessModal v-if="sharingAllowed && shareBoardId" :board-id="shareBoardId" :invite-code="shareCode" :role="shareRole"
         @close="shareBoardId = null" />
     </div>
   </Panel>
@@ -127,9 +127,12 @@ import { boardIconComponent, boardIconWeight } from '~/utils/boardIcons'
 
 const { launchReady } = useLaunchGate()
 const branchesStore = useBranchesStore()
+const uiStore = useUIStore()
 const { confirm } = useConfirm()
 const { error: notifyError, success } = useNotification()
 const sharedSync = useSharedBoardSync()
+const { hasAccess, pending: subscriptionPending } = useSubscriptionAccess()
+const sharingAllowed = computed(() => !subscriptionPending.value && hasAccess.value)
 
 const rootRef = ref<HTMLElement | null>(null)
 const actionsRef = ref<HTMLElement | null>(null)
@@ -152,7 +155,7 @@ const boards = computed(() =>
   branchesStore.boards.filter((board) => {
     
     if (!board.shared) return true
-    return board.role === 'owner' || board.role === 'editor' || board.role === 'viewer' || board.role === 'copy'
+    return sharingAllowed.value && (board.role === 'owner' || board.role === 'editor' || board.role === 'viewer' || board.role === 'copy')
   })
 )
 const activeBoardId = computed(() => branchesStore.activeBoardId)
@@ -227,6 +230,7 @@ async function switchBoard(boardId: string) {
   const board = boards.value.find((item) => item.id === boardId)
   if (!board) return
   if (board.shared) {
+    if (!sharingAllowed.value) return
     await sharedSync.openSharedBoard(boardId)
     return
   }
@@ -293,6 +297,7 @@ async function removeBoard(boardId: string) {
   )
   if (!ok) return
   if (board.shared) {
+    if (!sharingAllowed.value) return
     const stopped = await sharedSync.stopSharing(boardId)
     if (!stopped) return
     if (board.role !== 'owner') {
@@ -313,6 +318,10 @@ async function removeFromMenu() {
 
 async function onShare(boardId: string) {
   closeActions(true)
+  if (!sharingAllowed.value) {
+    uiStore.setActiveNav('friends')
+    return
+  }
   const board = boards.value.find((item) => item.id === boardId)
   if (!board) return
   if (board.shared) {
@@ -326,7 +335,7 @@ async function onShare(boardId: string) {
     return
   }
   const shared = await sharedSync.shareBoard(boardId)
-  if (!shared) return
+  if (!shared || !sharingAllowed.value) return
   shareBoardId.value = boardId
   shareCode.value = shared.inviteCode || ''
   shareRole.value = 'owner'
@@ -369,8 +378,18 @@ onMounted(() => {
   document.addEventListener('keydown', handleKeydown)
   window.addEventListener('resize', updateActionsPosition)
   window.addEventListener('scroll', updateActionsPosition, true)
-  sharedSync.start()
 })
+
+watch(sharingAllowed, (allowed) => {
+  if (allowed) {
+    sharedSync.start()
+    return
+  }
+  shareBoardId.value = null
+  shareCode.value = ''
+  closeActions()
+  sharedSync.stop()
+}, { immediate: true })
 
 onBeforeUnmount(() => {
   closeActions()

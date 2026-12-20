@@ -1,56 +1,22 @@
 <template>
   <section class="share" aria-label="Общий доступ" data-tour="friends-page">
-    <div v-if="!canUse" class="share-grid share-grid--locked">
-      <AnalyticsWidgetShell
-        title="Общий доступ"
-        :icon="RadioTower"
-        :span="12"
-        enter="fade-up"
-        :draggable="false"
-        fluid
-        class="share-shell"
-      >
-        <div class="locked">
-          <EmptyState
-            size="sm"
-            title="Войдите для совместной работы"
-            :icon="RadioTower"
-          >
-            <template #action>
-              <AppButton type="button" variant="primary" @click="openAuth">Войти</AppButton>
-            </template>
-          </EmptyState>
-
-          <div class="locked-perks" aria-label="Что откроется после входа">
-            <GlassCard as="article" no-padding variant="surface" class="locked-card">
-              <span class="locked-card__icon"><LayoutGrid :size="20" aria-hidden="true" /></span>
-              <h3>Общие доски</h3>
-              <p>Ваши и доступные вам.</p>
-            </GlassCard>
-            <GlassCard as="article" no-padding variant="surface" class="locked-card">
-              <span class="locked-card__icon"><Users :size="20" aria-hidden="true" /></span>
-              <h3>Люди</h3>
-              <p>Друзья и запросы.</p>
-            </GlassCard>
-            <GlassCard as="article" no-padding variant="surface" class="locked-card">
-              <span class="locked-card__icon"><Cloud :size="20" aria-hidden="true" /></span>
-              <h3>Синхронизация</h3>
-              <p>На всех устройствах.</p>
-            </GlassCard>
-          </div>
-        </div>
-      </AnalyticsWidgetShell>
-    </div>
+    <SubscriptionFog v-if="!canUse" feature="sharing" />
 
     <div v-else class="share-grid share-grid--catalog page-enter-stack">
       <div class="catalog-switches">
         <AppSegmentedControl v-model="catalogTab" :options="catalogOptions" size="sm" label="Раздел общего доступа" />
-        <AppSegmentedControl v-model="catalogView" :options="viewOptions" size="sm" label="Вид каталога" />
-        <AppSearch v-if="catalogTab === 'boards' && sharedSummaries.length" v-model="boardQuery"
+        <AppSegmentedControl v-if="catalogTab === 'people' || sharingAllowed" v-model="catalogView" :options="viewOptions" size="sm" label="Вид каталога" />
+        <AppSearch v-if="catalogTab === 'boards' && sharingAllowed && sharedSummaries.length" v-model="boardQuery"
           class="catalog-search" size="sm" placeholder="Доска или владелец" aria-label="Поиск по общим доскам" />
       </div>
+      <template v-if="catalogTab === 'boards' && !sharingAllowed">
+        <div v-if="subscriptionPending" role="status" aria-label="Проверка подписки">
+          <AppSpinner size="sm" />
+        </div>
+        <SubscriptionFog v-else feature="sharing" />
+      </template>
       <AnalyticsWidgetShell
-        v-if="catalogTab === 'boards'"
+        v-else-if="catalogTab === 'boards'"
         title="Общие доски"
         :icon="LayoutGrid"
         :span="12"
@@ -282,6 +248,7 @@
               </div>
               <div class="person-actions">
                 <AppButton
+                  v-if="sharingAllowed"
                   type="button"
                   variant="secondary"
                   size="sm"
@@ -311,7 +278,7 @@
               </template>
             </EmptyState>
 
-            <p v-if="friends.length && !canInviteToBoard" class="people-hint">
+            <p v-if="sharingAllowed && friends.length && !canInviteToBoard" class="people-hint">
               Откройте доступ к доске, чтобы пригласить друга.
             </p>
           </template>
@@ -320,7 +287,7 @@
     </div>
 
     <AppModal
-      v-if="joinOpen"
+      v-if="sharingAllowed && joinOpen"
       title="Присоединиться"
       as-form
       editor
@@ -350,7 +317,7 @@
     </AppModal>
 
     <BoardAccessModal
-      v-if="shareBoardId"
+      v-if="sharingAllowed && shareBoardId"
       :board-id="shareBoardId"
       :invite-code="shareCode"
       :role="shareBoardRole"
@@ -361,7 +328,7 @@
     <Teleport to="body">
       <Transition name="board-menu-pop">
         <div
-          v-if="menuBoard"
+          v-if="sharingAllowed && menuBoard"
           :id="boardMenuId"
           ref="menuRef"
           class="board-tile-menu"
@@ -400,7 +367,6 @@ import { useFriends } from '~/composables/useFriends'
 import { useSharedBoardSync } from '~/composables/useSharedBoardSync'
 import { boardIconComponent, boardIconWeight } from '~/utils/boardIcons'
 import ChevronDown from 'lucide-vue-next/dist/esm/icons/chevron-down.js'
-import Cloud from 'lucide-vue-next/dist/esm/icons/cloud.js'
 import Ellipsis from 'lucide-vue-next/dist/esm/icons/ellipsis.js'
 import FolderOpen from 'lucide-vue-next/dist/esm/icons/folder-open.js'
 import Inbox from 'lucide-vue-next/dist/esm/icons/inbox.js'
@@ -417,7 +383,8 @@ const branchesStore = useBranchesStore()
 const uiStore = useUIStore()
 const friendsApi = useFriends()
 const sharedSync = useSharedBoardSync()
-const router = useRouter()
+const { hasAccess, pending: subscriptionPending } = useSubscriptionAccess()
+const sharingAllowed = computed(() => !subscriptionPending.value && hasAccess.value)
 const { confirm } = useConfirm()
 const { warning, error: notifyError } = useNotification()
 
@@ -461,7 +428,7 @@ const pending = friendsApi.pending
 const searchResults = friendsApi.searchResults
 const loading = friendsApi.loading
 const searching = friendsApi.searching
-const sharedSummaries = sharedSync.sharedSummaries
+const sharedSummaries = computed(() => sharingAllowed.value ? sharedSync.sharedSummaries.value : [])
 const activeBoardId = computed(() => branchesStore.activeBoardId)
 const boardSectionsOpen = reactive({ mine: true, friends: true })
 
@@ -488,7 +455,7 @@ const menuBoard = computed(
   () => sharedSummaries.value.find((board) => board.id === menuBoardId.value) || null
 )
 const canInviteToBoard = computed(() =>
-  branchesStore.boards.some((board) => board.shared && board.role === 'owner')
+  sharingAllowed.value && branchesStore.boards.some((board) => board.shared && board.role === 'owner')
 )
 
 const peopleAside = computed(() => {
@@ -521,15 +488,12 @@ function userCodeLabel(user: { id: string; code?: string }) {
   return raw ? raw.replace(/(\d{4})(?=\d)/g, '$1 ').trim() : '—'
 }
 
-function openAuth() {
-  void router.push('/auth')
-}
-
 function goToPeopleSearch() {
   peopleTab.value = 'search'
 }
 
 async function refreshBoards() {
+  if (!sharingAllowed.value) return
   boardsLoading.value = true
   try {
     await sharedSync.refreshSharedSummaries()
@@ -539,7 +503,7 @@ async function refreshBoards() {
 }
 
 async function openBoard(boardId: string) {
-  if (openingBoardId.value) return
+  if (!sharingAllowed.value || openingBoardId.value) return
   openingBoardId.value = boardId
   closeBoardMenu()
   try {
@@ -630,6 +594,7 @@ function handleMenuKeydown(event: KeyboardEvent) {
 }
 
 async function openShare(boardId: string) {
+  if (!sharingAllowed.value) return
   const board = sharedSummaries.value.find((item) => item.id === boardId)
   closeBoardMenu()
   if (!board || board.role !== 'owner') {
@@ -647,33 +612,36 @@ async function openShare(boardId: string) {
 }
 
 async function leaveOrClose(boardId: string) {
+  if (!sharingAllowed.value) return
   const board = sharedSummaries.value.find((item) => item.id === boardId)
   if (!board) return
   closeBoardMenu(true)
   if (board.role === 'owner') {
     const ok = await confirm(`Закрыть доступ к доске «${board.name}»?`, { confirmLabel: 'Закрыть доступ' })
-    if (!ok) return
+    if (!ok || !sharingAllowed.value) return
     const stopped = await sharedSync.stopSharing(boardId)
     if (stopped) await refreshBoards()
     return
   }
   const ok = await confirm(`Покинуть доску «${board.name}»?`, { confirmLabel: 'Покинуть' })
-  if (!ok) return
+  if (!ok || !sharingAllowed.value) return
   const stopped = await sharedSync.stopSharing(boardId)
   if (!stopped) return
   await refreshBoards()
 }
 
 function openJoin() {
+  if (!sharingAllowed.value) return
   joinCode.value = ''
   joinOpen.value = true
 }
 
 async function submitJoin() {
+  if (!sharingAllowed.value) return
   const code = joinCode.value.trim()
   if (!code) return
   const board = await sharedSync.joinBoard(code)
-  if (!board) return
+  if (!board || !sharingAllowed.value) return
   joinOpen.value = false
   joinCode.value = ''
   await refreshBoards()
@@ -709,7 +677,7 @@ function getOwnedInviteBoard() {
 }
 
 async function invite(userId: string) {
-  if (invitingUserId.value) return
+  if (!sharingAllowed.value || invitingUserId.value) return
   const board = getOwnedInviteBoard()
   if (!board) {
     warning('Сначала откройте доступ к доске')
@@ -728,11 +696,26 @@ onMounted(() => {
   document.addEventListener('pointerdown', handleMenuPointerDown)
   window.addEventListener('resize', updateMenuPosition)
   window.addEventListener('scroll', updateMenuPosition, true)
-  if (friendsApi.canUseFriends()) void friendsApi.refresh()
-  if (sharedSync.canUseSharedBoards()) {
-    sharedSync.start()
-    void refreshBoards()
-  }
+})
+
+watch(() => catalogTab.value === 'people' && friendsApi.canUseFriends(), (showPeople) => {
+  if (showPeople) void friendsApi.refresh()
+}, { immediate: true })
+
+watch(() => sharingAllowed.value && catalogTab.value === 'boards' && sharedSync.canUseSharedBoards(), (showBoards) => {
+  if (!showBoards) return
+  sharedSync.start()
+  void refreshBoards()
+}, { immediate: true })
+
+watch(sharingAllowed, (allowed) => {
+  if (allowed) return
+  joinOpen.value = false
+  joinCode.value = ''
+  shareBoardId.value = ''
+  shareCode.value = ''
+  closeBoardMenu()
+  sharedSync.stop()
 })
 
 onBeforeUnmount(() => {
@@ -765,72 +748,24 @@ onBeforeUnmount(() => {
   align-items: start;
   align-content: start;
 
-  &--locked {
-    grid-template-columns: minmax(0, 1fr);
-    grid-auto-rows: 1fr;
-  }
 }
 
 @media (max-width: 1100px) {
-  .share-grid:not(.share-grid--locked) {
+  .share-grid {
     grid-template-columns: repeat(6, minmax(0, 1fr));
     gap: var(--space-3);
   }
 }
 
 @media (max-width: 767px) {
-  .share-grid:not(.share-grid--locked) {
+  .share-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 }
 
-.share-shell,
 .share-grid :deep(.widget-shell.is-fluid) {
   height: auto;
   min-height: 0;
-}
-
-.locked {
-  display: grid;
-  gap: var(--space-4);
-  padding: clamp(var(--space-2), 3vw, var(--space-5));
-}
-
-.locked-perks {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
-  gap: var(--space-2);
-}
-
-.locked-perks .locked-card {
-  display: grid;
-  min-block-size: 9.5rem;
-  justify-items: center;
-  align-content: center;
-  gap: var(--space-2);
-  padding: var(--space-3);
-  border-radius: var(--radius-md);
-  text-align: center;
-
-  h3 {
-    margin: 0;
-    font-size: var(--text-sm);
-    font-weight: var(--weight-semibold);
-  }
-
-  p {
-    @include meta-text;
-    margin: 0;
-  }
-}
-
-.locked-card__icon {
-  display: grid;
-  place-items: center;
-  inline-size: var(--space-10);
-  block-size: var(--space-10);
-  border-radius: var(--radius-full);
-  background-color: color-mix(in srgb, var(--color-accent) 9%, transparent);
 }
 
 .widget-actions {

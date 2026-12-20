@@ -17,7 +17,7 @@ const hubFiles = [
 test('timi hub is wired into pages/app.vue mobile branch only', async () => {
   const index = await read('pages/app.vue')
 
-  assert.match(index, /<LazyTimiHub v-if="isMobileViewport && !mobileStartCanvas" @ready="markMobilePageReady" \/>/)
+  assert.match(index, /<LazyTimiAccessGate v-else-if="isMobileViewport && !mobileStartCanvas" @ready="markMobilePageReady" \/>/)
   assert.match(index, /<LazyBranchFlow v-else\b/)
   assert.match(index, /ref\(import\.meta\.client && window\.innerWidth < 768\)/)
   assert.match(index, /window\.innerWidth < 768/)
