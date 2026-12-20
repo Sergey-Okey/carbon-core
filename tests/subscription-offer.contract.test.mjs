@@ -15,7 +15,8 @@ test('the offer ends at midnight in Moscow, including the final second', () => {
   assert.equal(remainingOfferSeconds(cutoff + 1000), 0)
   assert.equal(isNewSubscriptionOfferAvailable(before, 250), true)
   assert.equal(isNewSubscriptionOfferAvailable(cutoff, 250), false)
-  assert.equal(isNewSubscriptionOfferAvailable(before, SUBSCRIPTION_RENEWAL_PRICE), false)
+  assert.equal(SUBSCRIPTION_RENEWAL_PRICE, 250)
+  assert.equal(isNewSubscriptionOfferAvailable(before, SUBSCRIPTION_RENEWAL_PRICE), true)
   for (const price of [null, 0, -1, NaN, Infinity]) assert.equal(isNewSubscriptionOfferAvailable(before, price), false)
 })
 

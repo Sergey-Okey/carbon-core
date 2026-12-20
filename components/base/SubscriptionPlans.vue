@@ -36,7 +36,7 @@
             <h2 id="premium-title" class="plan-badge"><Crown :size="16" aria-hidden="true" />Полный доступ</h2>
             <div v-if="showOffer && offerOpen" class="plan-price-line">
               <strong>{{ SUBSCRIPTION_PRICE }} ₽</strong>
-              <span title="31 день доступа с момента оплаты">в месяц</span>
+              <span title="Календарный месяц доступа с момента оплаты">в месяц</span>
             </div>
             <p v-else-if="showOffer && offerOpen === false" class="plan-state" role="status">Акция завершилась</p>
             <p v-else-if="hasAccess" class="plan-state" role="status">{{ activeLabel }}</p>
@@ -44,7 +44,7 @@
           <div class="plan-top-content">
             <div class="plan-actions">
               <p v-if="showOffer && offerOpen && renewalConfirmed" class="plan-note">
-                Автопродление — {{ SUBSCRIPTION_RENEWAL_PRICE }} ₽ раз в 31 день
+                Автопродление — {{ SUBSCRIPTION_RENEWAL_PRICE }} ₽ в месяц
               </p>
               <p v-if="pending" class="plan-note" role="status">Проверяем подписку…</p>
               <template v-else-if="checkFailed">

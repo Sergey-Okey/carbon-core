@@ -85,17 +85,21 @@ test('quiet digest is drained once per user through the budget helper', async ()
   assert.equal(directSends.length, 0, 'дайджест обязан идти через helper, а не мимо бюджета')
 })
 
-test('only the daily plan reads owner data and sends a separate push summary', async () => {
+test('daily plans and opted-in guide checks read only data for the account', async () => {
   const src = await scheduler()
   const imports = [...src.matchAll(/from '([^']+)'/g)].map((match) => match[1]).filter(Boolean)
   const allowed = new Set([
     '../utils/database',
+    '../utils/aiConfig',
+    '../utils/aiMemory',
     '../utils/runtimeMode',
     '../utils/notificationsStorage',
     '../utils/notificationPolicy',
     '../utils/pushSender',
     '../utils/syncStorage',
     '../utils/timiDailyPlan',
+    '../utils/timiGuideCheckIn',
+    '../utils/timiMomentum',
   ])
   for (const target of imports) {
     assert.ok(allowed.has(target), `планировщик тянет данные из чужого модуля: ${target}`)
@@ -104,6 +108,14 @@ test('only the daily plan reads owner data and sends a separate push summary', a
   assert.match(src, /fallbackCopy/)
   assert.match(src, /if \(rule\.kind === 'daily-plan'\) \{\s*try \{\s*plan = timiDailyPlan\(await readSyncState\(rule\.userId\), now, rule\.timezone\)\s*\} catch/)
   assert.match(src, /body: plan\?\.body \?\? copy\.body,\s*pushBody: plan\?\.pushBody,/)
+  assert.match(src, /async function fireGuide[\s\S]*?claimTimiCheckIn\(rule, now\)[\s\S]*?readSyncState\(rule\.userId\)/)
+  assert.match(src, /const guide = timiMomentum\(state, now, rule\)\s+if \(!guide\) return/)
+  assert.match(src, /dedupeKey: 'timi-guide:' \+ rule.id \+ ':' \+ guide.date/)
+  assert.match(src, /body = await generateTimiCheckIn\(config, guide\.context, style\)/)
+  assert.match(src, /if \(!body\) return[\s\S]*?await readTimiCheckIn\(rule\.userId\)/)
+  assert.match(src, /pushBody: 'Открой уведомления COF/)
+  assert.match(src, /slice\(0, GUIDE_PER_PASS\)/)
+  assert.doesNotMatch(src, /(?:pushBody|body): state\./)
   assert.doesNotMatch(src, /priority: 'critical'/)
 })
 

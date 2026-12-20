@@ -35,10 +35,9 @@
       </button>
     </header>
 
-    <details v-if="isMobile && (chats.length > 1 || canStartBoard)" class="timi-hub__workspace-menu">
+    <details v-if="isMobile && chats.length > 1" class="timi-hub__workspace-menu">
       <summary aria-label="Действия Тими"><Ellipsis :size="20" aria-hidden="true" /></summary>
       <div class="timi-hub__workspace-options">
-        <AppButton v-if="canStartBoard" type="button" variant="ghost" size="sm" :disabled="status === 'typing' || !!pendingCard" @click="startBoard">Новая доска</AppButton>
         <nav v-if="isMobile && chats.length > 1" class="timi-hub__chats" aria-label="Чаты Тими">
       <div
         v-for="chat in chats"
@@ -68,11 +67,11 @@
     </details>
 
     <header v-if="!messages.length" class="timi-hub__head">
-      <svg v-if="isMobile && !pendingCard" class="timi-hub__orb" :class="{ 'is-animated': settings.animationsEnabled }" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
-        <g>
-          <circle v-for="([x, y, radius, opacity], index) in heroDots" :key="index" :cx="x" :cy="y" :r="radius * 0.3" :opacity="opacity" />
-        </g>
-      </svg>
+      <div v-if="isMobile && !pendingCard" class="timi-hub__orb-stage">
+        <div ref="heroOrb" class="timi-hub__orb">
+          <TimiHeroOrb :animated="settings.animationsEnabled" />
+        </div>
+      </div>
       <template v-else-if="!pendingCard">
         <h2 class="timi-hub__name">{{ phraseOfDay }}</h2>
         <div class="timi-starters">
@@ -100,6 +99,7 @@
           v-for="(message, index) in messages"
           :key="message.id"
           :message="message"
+          :mobile-workspace="isMobile && !docked"
           :can-retry="message.role === 'agent' && index === messages.length - 1 && status !== 'typing'"
           :disabled="status === 'typing'"
           @edit="onEditMessage"
@@ -110,7 +110,17 @@
       </TransitionGroup>
 
       <div
-        v-if="status === 'typing'"
+        v-if="status === 'typing' && isMobile && !docked"
+        class="timi-hub__mobile-typing"
+        role="status"
+      >
+        <span ref="typingOrb" class="timi-hub__typing-avatar" :class="{ 'is-in-flight': orbInFlight }">
+          <TimiAvatar :size="26" spin thinking />
+        </span>
+        <span class="timi-hub__typing-chip">{{ buildingPlan ? result : 'Собираю ответ…' }}</span>
+      </div>
+      <div
+        v-else-if="status === 'typing'"
         class="timi-hub__typing"
         :aria-hidden="buildingPlan ? undefined : 'true'"
       >
@@ -136,6 +146,7 @@
       :mobile-workspace="isMobile && !props.attachedDock"
       :dock-notice="dockNotice"
       @inset="setInset"
+      @first-send="launchOrb"
       @close-dock="closeDock"
     />
   </section>
@@ -144,7 +155,7 @@
 
 <script setup lang="ts">
 import Ellipsis from 'lucide-vue-next/dist/esm/icons/ellipsis.js'
-import { makeTimiSphere } from '~/utils/timiAvatar'
+import TimiHeroOrb from './TimiHeroOrb.vue'
 import X from 'lucide-vue-next/dist/esm/icons/x.js'
 import TimiDockStatus from './TimiDockStatus.vue'
 import { TIMI_DAY_PHRASES, timiDisciplineRedMix, timiPhraseOfDay } from '~/composables/useTimi'
@@ -167,18 +178,58 @@ function onCancelQueued(id: string) {
 const { isMobile } = useMobileLayout()
 const uiStore = useUIStore()
 const settings = useSettingsStore()
-const heroDots = makeTimiSphere(300)
-const auth = useAuthStore()
-const access = useAccessStore()
-const branches = useBranchesStore()
-const { warning } = useNotification()
-const canStartBoard = computed(() => (auth.isAuthenticated || access.isDemo) && !!branches.getActiveBoard())
+const heroOrb = ref<HTMLElement>()
+const typingOrb = ref<HTMLElement>()
+const orbInFlight = ref(false)
+let finishOrbFlight: (() => void) | undefined
 
-function startBoard() {
-  if (!isMobile.value || !(auth.isAuthenticated || access.isDemo) || status.value === 'typing' || pendingCard.value) return
-  const created = branches.addBoard(undefined, { claimUnlinked: false })
-  if (!created) warning('Лимит досок исчерпан.')
+function launchOrb() {
+  const orb = heroOrb.value
+  const source = orb?.querySelector('canvas')
+  if (!orb || !source || !settings.animationsEnabled || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  const start = orb.getBoundingClientRect()
+  if (!start.width) return
+  finishOrbFlight?.()
+  const flying = document.createElement('canvas')
+  flying.width = source.width
+  flying.height = source.height
+  const context = flying.getContext('2d')
+  if (!context) return
+  context.drawImage(source, 0, 0)
+  flying.setAttribute('aria-hidden', 'true')
+  Object.assign(flying.style, {
+    position: 'fixed', inset: 'auto', top: start.top + 'px', left: start.left + 'px',
+    width: start.width + 'px', height: start.height + 'px', pointerEvents: 'none',
+    zIndex: 'var(--z-modal)', filter: getComputedStyle(source).filter,
+  })
+  let animation: Animation | undefined
+  orbInFlight.value = true
+  const finish = () => {
+    animation?.cancel()
+    flying.remove()
+    if (finishOrbFlight === finish) {
+      finishOrbFlight = undefined
+      orbInFlight.value = false
+    }
+  }
+  finishOrbFlight = finish
+  nextTick(() => {
+    if (finishOrbFlight !== finish) return
+    const target = typingOrb.value?.getBoundingClientRect()
+    if (!target?.width || typeof flying.animate !== 'function') { finish(); return }
+    const dx = target.x + target.width / 2 - start.x - start.width / 2
+    const dy = target.y + target.height / 2 - start.y - start.height / 2
+    const scale = target.width / start.width
+    document.body.append(flying)
+    animation = flying.animate([
+      { transform: 'translate(0, 0) scale(1)', opacity: 1 },
+      { transform: `translate(${dx / 2 + 18}px, ${dy / 2 - 18}px) scale(${(1 + scale) / 2})`, opacity: 1, offset: 0.5 },
+      { transform: `translate(${dx}px, ${dy}px) scale(${scale})`, opacity: 0 },
+    ], { duration: 450, easing: 'cubic-bezier(0.65, 0, 0.35, 1)' })
+    void animation.finished.then(finish, finish)
+  })
 }
+const auth = useAuthStore()
 
 const redMixPercent = ref(0)
 
@@ -521,6 +572,7 @@ onBeforeUnmount(() => {
     clearTimeout(midnightTimer)
     midnightTimer = null
   }
+  finishOrbFlight?.()
   stopSky()
   document.removeEventListener('visibilitychange', onVisibility)
   window.removeEventListener('resize', onResize)
@@ -535,9 +587,7 @@ watch(pendingCard, card => { if (!card) void loadHistory() })
 
 watch(status, (nextStatus) => {
   if (nextStatus !== 'typing') void loadHistory()
-  if (nextStatus === 'typing' && isMobile.value && uiStore.activeNav === 'board') {
-    uiStore.setMobileMenuHidden(true)
-  }
+
 })
 
 watch(
@@ -828,19 +878,43 @@ watch(
       overflow: hidden;
     }
 
-    .timi-hub__orb {
-      display: block;
-      inline-size: min(100%, 440px);
-      max-block-size: 100%;
-      aspect-ratio: 1;
-      color: var(--timi-ink);
-      fill: currentColor;
-      user-select: none;
+    .timi-hub__orb-stage {
+      display: grid;
+      flex: 1 1 0;
+      inline-size: 100%;
+      min-block-size: 0;
+      container-type: size;
+      place-items: center;
     }
 
-    .timi-hub__orb.is-animated > g {
-      transform-origin: center;
-      animation: timi-workspace-orb 24s linear infinite;
+    .timi-hub__orb {
+      inline-size: min(100cqw, 100cqh, 440px);
+      aspect-ratio: 1;
+    }
+
+    .timi-hub__mobile-typing {
+      display: grid;
+      gap: var(--space-1);
+      align-self: flex-start;
+    }
+
+    .timi-hub__typing-avatar {
+      display: grid;
+      inline-size: 26px;
+      block-size: 26px;
+      margin-inline-start: var(--space-1);
+      place-items: center;
+
+      &.is-in-flight { visibility: hidden; }
+    }
+
+    .timi-hub__typing-chip {
+      @include meta-text;
+      padding: var(--space-2) var(--space-3);
+      border: var(--ui-border);
+      border-radius: var(--radius-md);
+      background: var(--timi-surface);
+      color: var(--timi-ink-dim);
     }
 
     .timi-hub__feed {
@@ -888,15 +962,6 @@ watch(
   }
 }
 
-@keyframes timi-workspace-orb {
-  to { transform: rotate(1turn); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .timi-hub.is-mobile-workspace .timi-hub__orb.is-animated > g {
-    animation: none;
-  }
-}
 
 @include desktop {
   .timi-hub {

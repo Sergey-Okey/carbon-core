@@ -12,7 +12,7 @@ vi.mock('~/shared/subscriptionOffer', async (importOriginal) => {
   return {
     ...actual,
     get SUBSCRIPTION_RENEWAL_PRICE() {
-      return mocks.confirmedPrice ?? actual.SUBSCRIPTION_RENEWAL_PRICE
+      return mocks.confirmedPrice ?? null
     },
   }
 })
@@ -79,7 +79,7 @@ describe('subscription plans', () => {
     expect(cards[0].findAll('li')).toHaveLength(4)
     expect(cards[1].findAll('li')).toHaveLength(4)
     expect(cards[1].text()).toContain('в месяц')
-    expect(cards[1].get('[title="31 день доступа с момента оплаты"]').text()).toBe('в месяц')
+    expect(cards[1].get('[title="Календарный месяц доступа с момента оплаты"]').text()).toBe('в месяц')
     expect(w.find('.pricing-intro p').exists()).toBe(false)
     expect(w.find('.plan-description').exists()).toBe(false)
     expect(cards[0].findAll('li').map(li => li.text())).toEqual(['Личные доски', 'Задачи и привычки', 'Календарь', 'Аналитика'])

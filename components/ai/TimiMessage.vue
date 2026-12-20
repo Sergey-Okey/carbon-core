@@ -2,12 +2,12 @@
   <div
     class="timi-message"
     role="group"
-    :class="`timi-message--${message.role}`"
+    :class="[`timi-message--${message.role}`, { 'is-mobile-workspace': mobileWorkspace }]"
     :aria-label="message.role === 'agent' ? 'Ответ Тими' : 'Ваше сообщение'"
   >
     <span v-if="message.role === 'agent'" class="timi-message__sign">
-      <TimiAvatar :size="16" />
-      Тими
+      <TimiAvatar :size="mobileWorkspace ? 24 : 16" />
+      <span v-if="!mobileWorkspace">Тими</span>
     </span>
 
     <form v-if="editing" class="timi-message__edit" @submit.prevent="submitEdit">
@@ -83,6 +83,7 @@ import type { TimiMessage as TimiMessageModel, TimiWidgetActionKind } from '~/co
 
 const props = defineProps<{
   message: TimiMessageModel
+  mobileWorkspace?: boolean
   canRetry?: boolean
   disabled?: boolean
 }>()
@@ -289,6 +290,34 @@ function submitEdit() {
       opacity: 0.5;
       cursor: not-allowed;
     }
+  }
+}
+.timi-message.is-mobile-workspace {
+  &.timi-message--agent { max-inline-size: 87%; }
+  &.timi-message--user { max-inline-size: 83%; }
+
+  .timi-message__sign {
+    inline-size: 26px;
+    block-size: 26px;
+    margin-inline-start: var(--space-1);
+    margin-block-end: 2px;
+    justify-content: center;
+  }
+
+  .timi-message__bubble {
+    border: var(--ui-border);
+    border-radius: var(--radius-lg);
+    padding: var(--space-3);
+    background-color: var(--timi-surface);
+    line-height: 23px;
+  }
+
+  &.timi-message--agent .timi-message__bubble { border-start-start-radius: var(--space-1); }
+
+  &.timi-message--user .timi-message__bubble {
+    border-end-end-radius: var(--space-1);
+    border-color: color-mix(in srgb, var(--color-accent) 29%, var(--ui-border-color));
+    background-color: color-mix(in srgb, var(--color-accent) 23%, var(--timi-surface));
   }
 }
 </style>

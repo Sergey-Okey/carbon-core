@@ -3,6 +3,7 @@ import { enforceRateLimit } from '../../utils/rateLimit'
 import { isDatabaseConfigured } from '../../utils/database'
 import { readOAuthSession } from '../../utils/oauth'
 import { requireCloudRuntime } from '../../utils/runtimeMode'
+import { TIMI_CHECK_IN_KIND } from '../../utils/timiGuideCheckIn'
 import { upsertNotificationRules } from '../../utils/notificationsStorage'
 
 const RULES_MAX = 64
@@ -57,6 +58,7 @@ export default defineEventHandler(async (event) => {
     if (typeof rule.kind !== 'string' || !KIND_SHAPE.test(rule.kind.trim())) {
       throw createError({ statusCode: 400, statusMessage: 'Invalid rule kind' })
     }
+    if (rule.kind.trim() === TIMI_CHECK_IN_KIND) throw createError({ statusCode: 400, statusMessage: 'Manage Timi check-ins in the Timi chat' })
     if (typeof rule.atTime !== 'string' || !AT_TIME_SHAPE.test(rule.atTime.trim())) {
       throw createError({ statusCode: 400, statusMessage: 'Invalid rule time' })
     }

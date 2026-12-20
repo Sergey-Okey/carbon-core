@@ -235,13 +235,16 @@
               </div>
 
               <div v-if="isRegister" class="consent-block">
-                <AppCheckbox v-model="form.acceptedTerms" class="oauth-consent"
-                  :invalid="Boolean(fieldErrors.terms)" @update:model-value="onTermsChange">
-                  Принимаю
-                  <NuxtLink to="/terms">условия использования</NuxtLink>
-                  и
-                  <NuxtLink to="/privacy">политику конфиденциальности</NuxtLink>
-                </AppCheckbox>
+                <div class="oauth-consent">
+                  <AppCheckbox v-model="form.acceptedTerms"
+                    :invalid="Boolean(fieldErrors.terms)" @update:model-value="onTermsChange">
+                    Принимаю<span class="consent-label-tail"> условия использования</span>
+                  </AppCheckbox>
+                  <NuxtLink to="/terms" target="_blank" rel="noopener noreferrer">условия использования</NuxtLink>
+                  <NuxtLink class="consent-privacy" to="/privacy" target="_blank" rel="noopener noreferrer">
+                    Как мы обрабатываем данные
+                  </NuxtLink>
+                </div>
                 <p v-if="fieldErrors.terms" class="error-text" role="alert">
                   {{ fieldErrors.terms }}
                 </p>
@@ -298,9 +301,9 @@
 
           <footer class="auth-footer">
             <div class="legal-links">
-              <NuxtLink to="/support">Поддержка</NuxtLink>
-              <NuxtLink to="/terms">Условия</NuxtLink>
-              <NuxtLink to="/privacy">Конфиденциальность</NuxtLink>
+              <NuxtLink to="/support" target="_blank" rel="noopener noreferrer">Поддержка</NuxtLink>
+              <NuxtLink to="/terms" target="_blank" rel="noopener noreferrer">Условия</NuxtLink>
+              <NuxtLink to="/privacy" target="_blank" rel="noopener noreferrer">Конфиденциальность</NuxtLink>
             </div>
           </footer>
         </section>
@@ -323,6 +326,7 @@ import {
   getCaptchaErrorMessage,
 } from '~/utils/backend'
 import { markWelcomeRegistrationPending } from '~/utils/registrationWelcome'
+import { oauthTermsQuery } from '~/shared/legal'
 
 const props = defineProps<{ mode: 'login' | 'register' | 'auto' }>()
 const accessStore = useAccessStore()
@@ -567,7 +571,7 @@ function validateAuthForm() {
     )
     fieldErrors.password = validatePassword(form.password, { strict: true })
     if (!form.acceptedTerms) {
-      fieldErrors.terms = 'Примите условия использования'
+      fieldErrors.terms = 'Чтобы создать аккаунт, примите условия использования.'
     }
   } else {
     fieldErrors.password = validatePassword(form.password)
@@ -736,26 +740,19 @@ function startOAuth(provider: 'google' | 'yandex') {
   fieldErrors.terms = ''
 
   if (isRegister.value && !form.acceptedTerms) {
-    fieldErrors.terms =
-      'Перед регистрацией через Google или Яндекс примите условия использования'
+    fieldErrors.terms = 'Чтобы создать аккаунт, примите условия использования.'
     return
   }
 
   beginLoginHint(provider)
   isStartingOAuth.value = true
-  const params = new URLSearchParams({
-    acceptedTerms: 'true',
-    termsVersion: '2026-06-07',
-  })
-  window.location.assign(
-    getBackendUrl(`/api/auth/${provider}?${params.toString()}`)
-  )
+  const query = oauthTermsQuery(isRegister.value, form.acceptedTerms)
+  window.location.assign(getBackendUrl(`/api/auth/${provider}${query}`))
 }
 
 function getOAuthErrorMessage(reason: string) {
   const map: Record<string, string> = {
-    terms:
-      'Для регистрации через Google или Яндекс нужно принять условия использования.',
+    terms: 'Аккаунт не найден. Зарегистрируйтесь или выберите другой способ входа.',
     provider:
       'Не удалось получить данные аккаунта.\nПопробуйте другой способ входа.',
     invalid: 'Некорректный ответ авторизации. Попробуйте войти ещё раз.',
@@ -1187,24 +1184,43 @@ async function submit() {
 }
 
 .oauth-consent {
-  align-items: flex-start;
+  --checkbox-indent: calc(var(--control-glyph) + var(--space-2));
+  padding-inline-start: var(--checkbox-indent);
   color: var(--color-text-secondary);
   font-size: var(--body-size);
   font-weight: var(--weight-normal);
   line-height: var(--body-leading);
+  overflow-wrap: break-word;
+  word-break: normal;
+
+  :deep(.app-checkbox) {
+    margin-inline-start: calc(-1 * var(--checkbox-indent));
+    margin-inline-end: var(--space-1);
+    min-height: var(--space-6);
+    color: inherit;
+    vertical-align: baseline;
+  }
+
+  .consent-label-tail {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
 
   :deep(.app-checkbox__input:not(:checked, [data-invalid], [aria-invalid="true"]) + .app-checkbox__box) {
     border-color: var(--color-text-secondary);
   }
 
-  :deep(.app-checkbox__label) {
-    min-inline-size: 0;
-    overflow-wrap: break-word;
-    word-break: normal;
-  }
-
   :deep(a) {
     @include inline-link;
+  }
+
+  .consent-privacy {
+    display: block;
+    margin-block-start: var(--space-1);
+    width: fit-content;
   }
 }
 

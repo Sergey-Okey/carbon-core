@@ -2,7 +2,7 @@ import { getRequestURL, setResponseHeader } from 'h3'
 import { requireAdmin } from '../../utils/adminAuth'
 
 
-const ROUTES = ['/', '/roadmap', '/support', '/privacy', '/terms'] as const
+const ROUTES = ['/', '/roadmap', '/support', '/privacy', '/terms', '/subscription'] as const
 const FETCH_TIMEOUT_MS = 6000
 const MAX_BYTES = 400_000
 

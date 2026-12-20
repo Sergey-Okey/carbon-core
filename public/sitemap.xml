@@ -3,7 +3,7 @@
 
   <url>
     <loc>https://cof-board.com/</loc>
-    <lastmod>2026-12-08</lastmod>
+    <lastmod>2026-12-20</lastmod>
     <changefreq>monthly</changefreq>
     <priority>1.0</priority>
   </url>
@@ -16,22 +16,29 @@
   </url>
 
   <url>
+    <loc>https://cof-board.com/subscription</loc>
+    <lastmod>2026-12-20</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+
+  <url>
     <loc>https://cof-board.com/support</loc>
-    <lastmod>2026-12-02</lastmod>
+    <lastmod>2026-12-20</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
   </url>
 
   <url>
     <loc>https://cof-board.com/privacy</loc>
-    <lastmod>2026-12-02</lastmod>
+    <lastmod>2026-12-20</lastmod>
     <changefreq>yearly</changefreq>
     <priority>0.5</priority>
   </url>
 
   <url>
     <loc>https://cof-board.com/terms</loc>
-    <lastmod>2026-12-02</lastmod>
+    <lastmod>2026-12-20</lastmod>
     <changefreq>yearly</changefreq>
     <priority>0.5</priority>
   </url>

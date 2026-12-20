@@ -1,6 +1,6 @@
 export const SUBSCRIPTION_OFFER_END = '2027-01-01T00:00:00+03:00'
-// Leave unset until the recurring amount is confirmed in Robokassa.
-export const SUBSCRIPTION_RENEWAL_PRICE: number | null = null
+// Verified in the dedicated Robokassa monthly subscription plan.
+export const SUBSCRIPTION_RENEWAL_PRICE: number | null = 250
 
 const offerEndMs = Date.parse(SUBSCRIPTION_OFFER_END)
 

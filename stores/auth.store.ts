@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
+import { TERMS_VERSION } from '~/shared/legal'
 import { useAccessStore } from '~/stores/access.store'
 import { useUserStore } from '~/stores/user.store'
 import {
@@ -333,7 +334,7 @@ export const useAuthStore = defineStore(
         if (!acceptedTerms) {
           return {
             success: false,
-            error: 'Необходимо принять условия использования',
+            error: 'Чтобы создать аккаунт, примите условия использования.',
           }
         }
 
@@ -352,7 +353,7 @@ export const useAuthStore = defineStore(
                 name,
                 ...(phone ? { phone } : {}),
                 acceptedTerms,
-                termsVersion: '2026-06-07',
+                termsVersion: TERMS_VERSION,
                 turnstileToken,
               },
               ...getBackendFetchOptions(),
@@ -421,7 +422,7 @@ export const useAuthStore = defineStore(
           avatar: '',
           createdAt: new Date().toISOString(),
           consentAt: new Date().toISOString(),
-          termsVersion: '2026-06-07',
+          termsVersion: TERMS_VERSION,
         }
 
         users.push(newUser)

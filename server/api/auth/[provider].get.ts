@@ -1,4 +1,5 @@
 import { getQuery, getRouterParam, sendRedirect } from 'h3'
+import { TERMS_VERSION } from '../../../shared/legal'
 import { createAuthorizationUrl, isOAuthProvider } from '../../utils/oauth'
 
 export default defineEventHandler((event) => {
@@ -8,7 +9,7 @@ export default defineEventHandler((event) => {
   }
   const query = getQuery(event)
   const termsVersion =
-    query.acceptedTerms === 'true' && query.termsVersion === '2026-06-07'
+    query.acceptedTerms === 'true' && query.termsVersion === TERMS_VERSION
       ? query.termsVersion
       : ''
   const client = query.client === 'mobile' ? 'mobile' : 'web'

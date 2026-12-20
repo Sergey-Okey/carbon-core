@@ -253,11 +253,15 @@ function formatLocalStamp(value: number): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
 
-export function buildTimiSnapshot() {
+export function buildTimiSnapshot(activeBoardOnly = false) {
   const tasks = useTasksStore()
   const branches = useBranchesStore()
   const today = getLocalDateKey(new Date())
   const activeBoard = branches.boards.find((board) => board.id === branches.activeBoardId)
+  const taskIds = activeBoardOnly ? new Set(branches.getActiveBoardTaskIds()) : null
+  const planningTasks = taskIds
+    ? tasks.tasks.filter(task => task.type === 'HABIT' || taskIds.has(task.id))
+    : tasks.tasks
   const now = new Date()
   const pad = (value: number) => String(value).padStart(2, '0')
   const nowLocal = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`
@@ -270,6 +274,7 @@ export function buildTimiSnapshot() {
 
   return {
     activeBoard: activeBoard ? { id: activeBoard.id, name: activeBoard.name } : null,
+    ...(activeBoardOnly ? { activeBoardOnly: true as const } : {}),
     activeBoardBranches: (branches.branches || []).map((branch) => ({
       id: branch.id,
       name: branch.displayName.slice(0, 100),
@@ -278,7 +283,7 @@ export function buildTimiSnapshot() {
     timezone,
     readOnly: activeBoard?.role === 'viewer' || activeBoard?.role === 'copy',
     ...buildTimiPlanning(
-      tasks.tasks, branches.branches, branches.edges, useCalendarEventsStore().events, nowLocal,
+      planningTasks, branches.branches, branches.edges, useCalendarEventsStore().events, nowLocal,
     ),
     reminders: useNotificationsStore().reminders.slice(0, 10).map((reminder) => ({
       id: reminder.id,
@@ -287,7 +292,7 @@ export function buildTimiSnapshot() {
       ...(reminder.at <= now.getTime() ? { overdue: true } : {}),
     })),
     friends: [] as string[],
-    boards: (branches.boards || []).slice(0, 8).map((board) => ({
+    boards: (activeBoardOnly ? (activeBoard ? [activeBoard] : []) : branches.boards || []).slice(0, 8).map((board) => ({
       id: board.id,
       name: board.name,
       branches: board.branches?.length ?? 0,
@@ -342,12 +347,27 @@ async function refreshTaskReminder(task: Task, reports?: TimiReportDraft[]) {
   }
 }
 
-async function applyActions(actions: TimiAction[] | undefined): Promise<TimiActionReport[]> {
+const SCOPED_BOARD_CHANGES = new Set([
+  'createTask', 'completeTask', 'updateTask', 'deleteTask', 'deleteTasks',
+  'updateBoard', 'createBoardPlan', 'linkStages', 'advancePlan', 'addStageTasks',
+  'updateMilestone', 'moveMilestone', 'deleteMilestone', 'createMilestone',
+  'createBranch', 'decorateBranch', 'decorateBoard',
+])
+
+async function applyActions(
+  actions: TimiAction[] | undefined,
+  activeBoardOnly = false,
+): Promise<TimiActionReport[]> {
   undoRegistry.clear()
   if (!actions?.length) return []
   const tasks = useTasksStore()
   const branches = useBranchesStore()
   const applied: TimiReportDraft[] = []
+
+  // Reject the whole bundle: follow-up actions may depend on switching boards.
+  if (activeBoardOnly && actions.some(action => action.kind === 'createBoard' || action.kind === 'deleteBoard')) {
+    return [{ id: `timi-action-${actionSeq++}`, kind: 'warn', text: 'С телефона можно менять только текущую доску.' }]
+  }
 
   const controller = abortController
   const owner = currentOwner()
@@ -360,6 +380,16 @@ async function applyActions(actions: TimiAction[] | undefined): Promise<TimiActi
     }
     const before = applied.length
     const payload = action.payload || {}
+    const activeBoard = activeBoardOnly ? branches.getActiveBoard() : undefined
+    if (activeBoardOnly && SCOPED_BOARD_CHANGES.has(action.kind) &&
+      (!activeBoard || activeBoard.role === 'viewer' || activeBoard.role === 'copy')) {
+      pushReport(applied, 'warn', 'Выберите доску, которую можно редактировать.')
+      continue
+    }
+    const scopedIds = activeBoardOnly ? new Set(branches.getActiveBoardTaskIds()) : null
+    const actionTasks = scopedIds
+      ? tasks.tasks.filter(task => task.type === 'HABIT' || scopedIds.has(task.id))
+      : tasks.tasks
     if (action.kind === 'createTask' || action.kind === 'updateTask') {
       if ((payload.dueDate && !isReminderDateKey(payload.dueDate)) ||
           (payload.dueTime && !isReminderTime(payload.dueTime))) {
@@ -387,6 +417,7 @@ async function applyActions(actions: TimiAction[] | undefined): Promise<TimiActi
           archivedAt: archived ? Date.now() : undefined,
         })
         if (created) {
+          if (activeBoardOnly) branches.linkTaskToActiveBoard(created.id)
           pushReport(
             applied,
             archived ? 'archive' : 'add',
@@ -403,8 +434,8 @@ async function applyActions(actions: TimiAction[] | undefined): Promise<TimiActi
         const id = str(payload.id)
         const title = str(payload.title).toLowerCase()
         const task = id
-          ? tasks.tasks.find((item) => item.id === id)
-          : resolveTimiItem(tasks.tasks.filter(item => !item.done && !item.archivedAt), title, item => item.title)
+          ? actionTasks.find((item) => item.id === id)
+          : resolveTimiItem(actionTasks.filter(item => !item.done && !item.archivedAt), title, item => item.title)
         if (!task || task.done || task.archivedAt) {
           pushReport(applied, 'warn', 'Уточните открытую задачу. Не удалось однозначно выбрать её для завершения.')
           break
@@ -451,8 +482,8 @@ async function applyActions(actions: TimiAction[] | undefined): Promise<TimiActi
         const id = str(payload.id)
         const title = str(payload.title).toLowerCase()
         const task = id
-          ? tasks.tasks.find((item) => item.id === id)
-          : resolveTimiItem(tasks.tasks.filter(item => !item.done && !item.archivedAt), title, item => item.title)
+          ? actionTasks.find((item) => item.id === id)
+          : resolveTimiItem(actionTasks.filter(item => !item.done && !item.archivedAt), title, item => item.title)
         if (!task) {
           pushReport(applied, 'warn', 'Уточните задачу. Не удалось однозначно выбрать её для изменения.')
           break
@@ -492,7 +523,7 @@ async function applyActions(actions: TimiAction[] | undefined): Promise<TimiActi
       case 'updateBoard': {
         const id = str(payload.id)
         const name = str(payload.name)
-        if (!id || !name) break
+        if (!id || !name || (activeBoardOnly && id !== expectedBoard)) break
         const board = branches.boards.find((item) => item.id === id)
         if (!board) break
         if (board.role === 'viewer' || board.role === 'copy') {
@@ -514,7 +545,7 @@ async function applyActions(actions: TimiAction[] | undefined): Promise<TimiActi
         const name = str(payload.name)
         const description = str(payload.description)
         const taskIds = Array.isArray(payload.taskIds)
-          ? payload.taskIds.map((value) => str(value)).filter(Boolean)
+          ? payload.taskIds.map((value) => str(value)).filter(id => id && (!scopedIds || scopedIds.has(id)))
           : []
         const rawStatus = str(payload.status)
         const status = ['pending', 'active', 'completed'].includes(rawStatus)
@@ -605,7 +636,7 @@ async function applyActions(actions: TimiAction[] | undefined): Promise<TimiActi
       case 'deleteTask': {
         const id = str(payload.id)
         if (!id) break
-        const task = tasks.tasks.find((item) => item.id === id)
+        const task = actionTasks.find((item) => item.id === id)
         if (!task) break
         tasks.deleteTask(task.id)
         pushReport(applied, 'remove', `Удалил «${task.title}»`, { type: 'restoreTasks', ids: [task.id] })
@@ -624,7 +655,7 @@ async function applyActions(actions: TimiAction[] | undefined): Promise<TimiActi
         const excepted: Set<string> = except ?? new Set(['HABIT'])
         const includeArchived = payload.includeArchived === true
         const deletedIds: string[] = []
-        for (const task of [...tasks.tasks]) {
+        for (const task of [...actionTasks]) {
           if (task.done || excepted.has(task.type)) continue
           if (!includeArchived && isArchivedTask(task)) continue
           tasks.deleteTask(task.id)
@@ -640,7 +671,7 @@ async function applyActions(actions: TimiAction[] | undefined): Promise<TimiActi
         pushReport(
           applied,
           'remove',
-          except && except.size === 1 && except.has('HABIT')
+          !activeBoardOnly && except && except.size === 1 && except.has('HABIT')
             ? `Удалил всё, кроме привычек (${deletedIds.length} ${caption})`
             : `Удалил ${deletedIds.length} ${caption} — можно вернуть`,
           { type: 'restoreTasks', ids: [...deletedIds] },
@@ -947,7 +978,7 @@ async function applyActions(actions: TimiAction[] | undefined): Promise<TimiActi
         if (!planStages.length) break
 
         const boardName = str(payload.name)
-        if (boardName) {
+        if (boardName && !activeBoardOnly) {
           const createdBoard = branches.addBoard({ name: boardName })
           if (!createdBoard) {
             applied.push({ kind: 'warn', text: 'Не создаю план: уже максимум досок' })
@@ -955,10 +986,11 @@ async function applyActions(actions: TimiAction[] | undefined): Promise<TimiActi
           }
         }
         const activeBoard = branches.boards.find((item) => item.id === branches.activeBoardId)
-        let planBranch = branches.branches[0]
+        // A self-contained branch leaves the previous stages and graph intact.
+        let planBranch = activeBoardOnly ? undefined : branches.branches[0]
         if (!planBranch) {
           planBranch = branches.addBranch(
-            boardName || activeBoard?.name || 'Цель',
+            boardName || (activeBoardOnly ? planStages[0]?.title : activeBoard?.name) || 'Цель',
             'target',
           )
         }
@@ -1008,40 +1040,42 @@ async function applyActions(actions: TimiAction[] | undefined): Promise<TimiActi
           branches.updateMilestone(milestones[0].id, { status: 'active' })
         }
 
-        const layout = useAutoLayout()
-        const planNodes: Node[] = [
-          {
-            id: planBranch.id,
-            type: 'branch-node',
-            position: { ...(planBranch.position || { x: 100, y: 100 }) },
-            data: { type: 'branch', branchId: planBranch.id },
-          },
-          ...milestones.map((milestone) => ({
-            id: milestone.id,
-            type: 'milestone-node',
-            position: { ...milestone.position },
-            data: { type: 'milestone', branchId: planBranch.id },
-          })),
-        ]
-        const planIds = new Set(planNodes.map((node) => node.id))
-        const planEdges = (branches.edges as Edge[]).filter(
-          (edge) => planIds.has(edge.source) && planIds.has(edge.target),
-        )
-        const laidOut = layout.applyNetworkLayout(planNodes, planEdges, 'LR', {
-          nodeSep: 36,
-          edgeGap: 96,
-          componentGap: 56,
-          marginX: 40,
-          marginY: 40,
-          snapGrid: 4,
-        })
-        laidOut.nodes.forEach((node) => {
-          if (node.type === 'branch-node') branches.updateBranchPosition(node.id, node.position)
-          else branches.updateMilestonePosition(node.id, node.position)
-        })
-        branches.replaceEdges(laidOut.edges)
+        if (!activeBoardOnly) {
+          const layout = useAutoLayout()
+          const planNodes: Node[] = [
+            {
+              id: planBranch.id,
+              type: 'branch-node',
+              position: { ...(planBranch.position || { x: 100, y: 100 }) },
+              data: { type: 'branch', branchId: planBranch.id },
+            },
+            ...milestones.map((milestone) => ({
+              id: milestone.id,
+              type: 'milestone-node',
+              position: { ...milestone.position },
+              data: { type: 'milestone', branchId: planBranch.id },
+            })),
+          ]
+          const planIds = new Set(planNodes.map((node) => node.id))
+          const planEdges = (branches.edges as Edge[]).filter(
+            (edge) => planIds.has(edge.source) && planIds.has(edge.target),
+          )
+          const laidOut = layout.applyNetworkLayout(planNodes, planEdges, 'LR', {
+            nodeSep: 36,
+            edgeGap: 96,
+            componentGap: 56,
+            marginX: 40,
+            marginY: 40,
+            snapGrid: 4,
+          })
+          laidOut.nodes.forEach((node) => {
+            if (node.type === 'branch-node') branches.updateBranchPosition(node.id, node.position)
+            else branches.updateMilestonePosition(node.id, node.position)
+          })
+          branches.replaceEdges(laidOut.edges)
+        }
 
-        const boardLabel = boardName || activeBoard?.name || 'доска'
+        const boardLabel = (activeBoardOnly ? activeBoard?.name : boardName || activeBoard?.name) || 'доска'
         applied.push({
           kind: 'add',
           text: `Нарисовал план «${boardLabel}»: ${milestones.length} этапов${
@@ -1309,8 +1343,9 @@ export function useTimi() {
 
     const branches = useBranchesStore()
     const card = options.card
+    const activeBoardOnly = import.meta.client && window.innerWidth < 768
     const snapshot = {
-      ...buildTimiSnapshot(),
+      ...buildTimiSnapshot(activeBoardOnly),
       ...(card ? { selectedCard: card } : {}),
     }
     const chatId = activeChatId.value
@@ -1374,7 +1409,6 @@ export function useTimi() {
           text: trimmed,
           snapshot,
           history,
-          localMemory: memory.value,
         },
         signal: controller.signal,
       })
@@ -1397,7 +1431,7 @@ export function useTimi() {
       if (!response.reply.question && response.reply.actions?.length) phase.value = 'apply'
       const applied = response.reply?.question
         ? []
-        : await applyActions(response.reply?.actions)
+        : await applyActions(response.reply?.actions, activeBoardOnly)
       if (controller.signal.aborted || chatId !== activeChatId.value || currentOwner() !== memoryOwner) return
       appliedActions.value = applied
       const messageId = `timi-${nextId++}`

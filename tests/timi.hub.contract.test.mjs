@@ -17,7 +17,10 @@ const hubFiles = [
 test('timi hub is wired into pages/app.vue mobile branch only', async () => {
   const index = await read('pages/app.vue')
 
-  assert.match(index, /<LazyTimiAccessGate v-else-if="isMobileViewport && !mobileStartCanvas" @ready="markMobilePageReady" \/>/)
+  assert.match(index, /<LazyTimiAccessGate v-else-if="isMobileViewport" @ready="markMobilePageReady" \/>/)
+  assert.doesNotMatch(index, /mobileStartCanvas|mobileCanvasStart/)
+  assert.match(index, /const showBoardStart = computed\(\(\) => !isMobileViewport\.value/)
+  assert.doesNotMatch(await read(hubFiles[0]), /canStartBoard|Новая доска|\.addBoard\(/)
   assert.match(index, /<LazyBranchFlow v-else\b/)
   assert.match(index, /ref\(import\.meta\.client && window\.innerWidth < 768\)/)
   assert.match(index, /window\.innerWidth < 768/)
@@ -298,7 +301,7 @@ test('fix round 0016: the call-to-action hides once the talk starts, agent repli
 
   assert.match(
     message,
-    /<span v-if="message\.role === 'agent'" class="timi-message__sign">\s*<TimiAvatar :size="16" \/>\s*Тими\s*<\/span>/,
+    /<span v-if="message\.role === 'agent'" class="timi-message__sign">\s*<TimiAvatar :size="mobileWorkspace \? 24 : 16" \/>\s*<span v-if="!mobileWorkspace">Тими<\/span>\s*<\/span>/,
   )
   assert.doesNotMatch(message, /v-if="message\.role === 'user'"[\s\S]{0,120}__sign/)
 
@@ -331,7 +334,7 @@ test('fix round 0018: sides restored — user right, Timi left, signature above'
   assert.ok(signIdx < bubbleIdx, 'подпись «Тими» снова под пузырём — раунд 14 перенёс её наверх')
 })
 
-test('menu hides while the dialog runs, swipe on the card brings it back', async () => {
+test('mobile menu is controlled by the composer handle and vertical swipes, not by sending', async () => {
   const store = await read('stores/ui.store.ts')
   const nav = await read('components/base/TheNavbar.vue')
   const panel = await read(hubFiles[1])
@@ -342,10 +345,11 @@ test('menu hides while the dialog runs, swipe on the card brings it back', async
   assert.match(store, /omit: TRANSIENT_UI_KEYS/)
   assert.match(store, /TRANSIENT_UI_KEYS = \['showAiAgent', 'mobileMenuHidden', 'pendingNavTarget', 'sidebarHovered'\]/)
 
-  assert.match(hub, /watch\(status,[\s\S]*nextStatus === 'typing'/)
-  assert.doesNotMatch(hub, /len > 0 && prevLen === 0/)
-  assert.match(hub, /setMobileMenuHidden\(true\)/)
+  assert.doesNotMatch(hub, /setMobileMenuHidden\(true\)/)
   assert.match(hub, /setMobileMenuHidden\(false\)/)
+  assert.match(panel, /@click\.stop="toggleWorkspaceNavigation"/)
+  assert.match(panel, /return props\.mobileWorkspace \? 26 :/)
+  assert.match(panel, /props\.mobileWorkspace && keyboardOpen\.value\) return/)
 
   assert.match(nav, /'is-hidden': isMobile && uiStore\.mobileMenuHidden/)
   const hidden = nav.match(/&\.is-hidden \{([\s\S]*?)\n {4}\}/)
@@ -358,7 +362,7 @@ test('menu hides while the dialog runs, swipe on the card brings it back', async
   assert.doesNotMatch(nav, /transition:\s*all/)
 
   assert.match(panel, /@touchstart\.passive="onTouchStart"/)
-  assert.match(panel, /@touchend\.passive="onTouchEnd"/)
+  assert.match(panel, /@touchend="onTouchEnd"/)
   assert.match(panel, /getPropertyValue\('--space-12'\)/)
   assert.match(panel, /Math\.abs\(dx\) >= Math\.abs\(dy\)/)
 
@@ -470,12 +474,14 @@ test('timi hub paints with tokens only and keeps focus visible', async () => {
   assert.doesNotMatch(message, /gradient/)
 })
 
-test('only the typing indicator loops and reduced motion keeps a static indicator', async () => {
+test('mobile lens and desktop indicator only pulse while typing and respect reduced motion', async () => {
   const panel = await read(hubFiles[1])
   assert.doesNotMatch(panel, /radial-gradient|--card-halo|timi-card-(breath|drift)/)
   assert.match(panel, /'is-thinking': status === 'typing'/)
   assert.match(panel, /&\.is-thinking \{\s*border-color: var\(--base-accent\);\s*box-shadow:/)
-  assert.equal(panel.match(/animation:[^;]*infinite/g)?.length, 1)
+  assert.equal(panel.match(/animation:[^;]*infinite/g)?.length, 2)
+  assert.match(panel, /&\.is-thinking\.is-motion-enabled \.timi-panel__lens \{\s*animation: timi-lens-pulse [^;]*infinite/)
+  assert.match(panel, /\.timi-panel\.is-mobile-workspace\.is-thinking\.is-motion-enabled \.timi-panel__lens \{\s*animation: none/)
   assert.match(panel, /&\.is-typing \.timi-panel__runner \{\s*opacity: 1;\s*animation: timi-runner [^;]*infinite;/)
   for (const [, body] of panel.matchAll(/@keyframes [\w-]+ \{([\s\S]*?)\n\}/g)) {
     for (const [, property] of body.matchAll(/^\s*([\w-]+):/gm)) {
@@ -645,4 +651,19 @@ test('desktop Timi keeps the active dialogue without listing or creating named c
   assert.match(panel, /return isMobile\.value \? firstUserMessage\.value\?\.text \?\? '' : ''/)
   assert.match(hub, /void loadHistory\(\)/)
   assert.match(hub, /v-for="\(message, index\) in messages"/)
+})
+
+
+test('mobile hero is interactive and moves from the empty view to the reply avatar on first send', async () => {
+  const orb = await read('components/ai/TimiHeroOrb.vue')
+  const hub = await read(hubFiles[0])
+  const panel = await read(hubFiles[1])
+  assert.match(orb, /setPointerCapture\(event\.pointerId\)/)
+  assert.match(orb, /@pointercancel="release"/)
+  assert.match(orb, /!reduced\?\.matches && !document\.hidden/)
+  assert.match(orb, /cancelAnimationFrame\(frame\)/)
+  assert.match(hub, /<header v-if="!messages\.length" class="timi-hub__head">[\s\S]+?<TimiHeroOrb :animated="settings\.animationsEnabled"/)
+  assert.match(hub, /@first-send="launchOrb"/)
+  assert.match(hub, /const target = typingOrb\.value\?\.getBoundingClientRect\(\)/)
+  assert.match(panel, /if \(props\.mobileWorkspace && !messages\.value\.length\) emit\('firstSend'\)/)
 })

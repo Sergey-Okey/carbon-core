@@ -1,4 +1,5 @@
 import { createHash, randomBytes, randomInt, scryptSync, timingSafeEqual } from 'node:crypto'
+import { TERMS_VERSION } from '../../shared/legal'
 import { getDatabase } from './database'
 import { deleteAllAiData, ensureAiSchema } from './aiMemory'
 import type { OAuthProfile } from './oauth'
@@ -434,9 +435,16 @@ export async function bumpAccountSessionVersion(userId: string) {
   return Number(row?.session_version || 0)
 }
 
+function requireCurrentTerms(termsVersion: string) {
+  if (termsVersion !== TERMS_VERSION) {
+    throw createError({ statusCode: 403, statusMessage: 'Terms consent is required' })
+  }
+}
+
 export async function upsertOAuthAccount(profile: OAuthProfile, termsVersion = '') {
   const sql = getDatabase()
   if (!sql) {
+    requireCurrentTerms(termsVersion)
     return {
       user: {
         ...profile,
@@ -491,10 +499,7 @@ export async function upsertOAuthAccount(profile: OAuthProfile, termsVersion = '
     return { user: mapAccount(await ensureUserPublicCode(sql, rows[0] as Record<string, unknown>)), created: false }
   }
 
-  if (termsVersion !== '2026-06-07') {
-    throw createError({ statusCode: 403, statusMessage: 'Terms consent is required' })
-  }
-
+  requireCurrentTerms(termsVersion)
   const id = await allocateDigitCode(sql, LOCAL_ID_LENGTH, 'id')
   const publicCode = id
   const rows = await sql`

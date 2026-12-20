@@ -15,12 +15,14 @@
       'is-header-anchored': isHeaderAnchored,
       'is-offscreen': !boardVisible,
       'is-keyboard-open': keyboardOpen,
+      'is-motion-enabled': settings.animationsEnabled,
     }"
     :style="{ '--timi-keyboard-inset': `${keyboardInset}px` }"
     @transitionend.self="measurePanel"
     @touchstart.passive="onTouchStart"
-    @touchend.passive="onTouchEnd"
+    @touchend="onTouchEnd"
   >
+    <span v-if="mobileWorkspace" class="timi-panel__lens" aria-hidden="true" />
     <button
       v-if="mobileWorkspace && !keyboardOpen && panelMode === 'ask'"
       type="button"
@@ -233,7 +235,8 @@ function toggleWorkspaceNavigation() {
   }
   uiStore.setMobileMenuHidden(!uiStore.mobileMenuHidden)
 }
-const emit = defineEmits<{ inset: [height: number]; closeDock: [] }>()
+const emit = defineEmits<{ inset: [height: number]; closeDock: []; firstSend: [] }>()
+const settings = useSettingsStore()
 const panelRoot = ref<HTMLElement | null>(null)
 let panelObserver: ResizeObserver | undefined
 function measurePanel() {
@@ -288,7 +291,7 @@ let touchInScrollableField = false
 function swipeThreshold(): number {
   const raw = getComputedStyle(document.documentElement).getPropertyValue('--space-12')
   const px = Number.parseFloat(raw)
-  return Number.isFinite(px) && px > 0 ? px : 48
+  return props.mobileWorkspace ? 26 : Number.isFinite(px) && px > 0 ? px : 48
 }
 
 function onTouchStart(event: TouchEvent) {
@@ -324,7 +327,8 @@ function onTouchEnd(event: TouchEvent) {
     if (Math.abs(dy) > Math.abs(dx)) return
   }
 
-  if (Math.abs(dx) >= Math.abs(dy)) return
+  if (Math.abs(dy) < Math.abs(dx) * (props.mobileWorkspace ? 1.4 : 1)) return
+  if (props.mobileWorkspace && keyboardOpen.value) return
   if (Math.abs(dy) < threshold) return
 
   swipeMoved = true
@@ -486,7 +490,7 @@ function resizeField() {
   if (!el) return
   el.style.blockSize = 'auto'
   const lineHeight = Number.parseFloat(getComputedStyle(el).lineHeight) || 44
-  const max = lineHeight * MAX_INPUT_LINES
+  const max = props.mobileWorkspace ? 132 : lineHeight * MAX_INPUT_LINES
   el.style.blockSize = `${Math.min(el.scrollHeight, max)}px`
 }
 
@@ -513,6 +517,7 @@ function submit(event?: Event) {
     send(text, { card: pendingCard.value })
     detachCard()
   } else {
+    if (props.mobileWorkspace && !messages.value.length) emit('firstSend')
     send(text)
   }
   composerOrb.value?.playBurst()
@@ -1208,55 +1213,148 @@ watch(activeChatId, detachCard)
       700px,
       calc(100% - max(var(--space-2), env(safe-area-inset-left, 0px)) - max(var(--space-2), env(safe-area-inset-right, 0px)))
     );
-    gap: 0;
-    padding: var(--space-2);
-    border-radius: var(--radius-xl);
-    background-color: var(--color-surface-1);
-    background-image: linear-gradient(
-      to top,
-      color-mix(in srgb, var(--base-accent) 24%, transparent),
-      transparent 72%
-    );
+    --timi-lens-accent: var(--color-accent);
+    --timi-lens-radius: var(--space-10);
 
-    &:focus-within {
-      outline: var(--focus-ring-width) solid var(--focus-ring-color);
-      outline-offset: calc(-1 * var(--focus-ring-width));
+    gap: 0;
+    isolation: isolate;
+    padding-block-start: var(--space-3);
+    padding-block-end: 10px;
+    padding-inline: var(--space-2);
+    border-radius: var(--timi-lens-radius);
+    background: color-mix(in srgb, var(--color-surface-1) 28%, transparent);
+    backdrop-filter: blur(80px);
+    box-shadow: none;
+
+    @supports (color: hsl(from red h s l)) {
+      --timi-lens-accent: hsl(from var(--color-accent) h calc(min(100, s * 1000)) l);
+    }
+
+    &.is-motion-enabled:not(.is-keyboard-open) {
+      transition:
+        inset-block-end var(--duration-normal) var(--ease-emphasized),
+        inline-size var(--duration-normal) var(--ease-emphasized),
+        border-radius var(--duration-normal) var(--ease-emphasized),
+        padding-block-end var(--duration-normal) var(--ease-emphasized);
     }
 
     &.is-menu-hidden:not(.is-header-anchored):not(.is-keyboard-open) {
+      --timi-lens-radius: clamp(30px, calc(11.1vmin + env(safe-area-inset-bottom, 0px) * 0.6), 64px);
       inline-size: 100%;
-      padding-block-end: calc(var(--space-2) + env(safe-area-inset-bottom, 0px));
-      border-end-start-radius: 0;
-      border-end-end-radius: 0;
+      padding-block-end: max(var(--space-1), calc(env(safe-area-inset-bottom, 0px) - var(--space-2)));
+      border-end-start-radius: var(--timi-lens-radius);
+      border-end-end-radius: var(--timi-lens-radius);
+
+      .timi-panel__top {
+        padding-block-start: var(--space-1);
+        padding-inline: var(--space-2);
+      }
+
+      .timi-panel__body { padding-inline: var(--space-2); }
+    }
+
+    &.is-keyboard-open,
+    &.is-menu-hidden.is-keyboard-open:not(.is-header-anchored) {
+      inset-block-end: calc(var(--timi-keyboard-inset) + var(--space-1));
+    }
+
+    .timi-panel__lens {
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      border-radius: inherit;
+      background: linear-gradient(
+        135deg,
+        color-mix(in srgb, var(--timi-lens-accent) 26%, transparent),
+        color-mix(in srgb, var(--timi-lens-accent) 18%, transparent) 53%,
+        color-mix(in srgb, var(--timi-lens-accent) 24%, transparent)
+      );
+      box-shadow: inset 0 0 var(--space-8) 1px color-mix(in srgb, var(--timi-lens-accent) 58%, transparent);
+      opacity: 0.96;
+      pointer-events: none;
+    }
+
+    &:focus-within .timi-panel__lens { opacity: 0.98; }
+
+    &.is-thinking {
+      border-color: var(--ui-border-color);
+      box-shadow: none;
+    }
+
+    &.is-thinking.is-motion-enabled .timi-panel__lens {
+      animation: timi-lens-pulse 1.05s ease-in-out infinite alternate;
     }
 
     .timi-panel__top {
       justify-content: space-between;
-      min-block-size: var(--touch-target);
+      min-block-size: var(--space-11);
+      padding-inline: var(--space-1);
     }
 
     .timi-panel__body {
-      padding: 0 var(--space-1) var(--space-1);
+      padding-inline: var(--space-1);
       background: transparent;
     }
 
     .timi-panel__input {
-      padding-inline-start: var(--space-1);
+      min-block-size: calc(var(--space-16) + 2px);
+      max-block-size: 132px;
+      padding-block-start: 34px;
+      padding-block-end: var(--space-2);
+      padding-inline: var(--space-2);
+      line-height: 22px;
+      scrollbar-width: none;
+
+      &:focus-visible { @include input-focus; }
+    }
+
+    &.is-motion-enabled .timi-panel__input {
+      transition: block-size var(--transition-standard);
+    }
+
+    .timi-panel__round,
+    .timi-panel__send {
+      border: var(--ui-border);
+      background: color-mix(in srgb, var(--color-surface-1) 32%, transparent);
+      color: var(--color-text-primary);
     }
 
     .timi-panel__round {
-      border: var(--ui-border);
-      background: color-mix(in srgb, var(--color-surface-2) 85%, transparent);
+      inline-size: var(--space-11);
+      block-size: var(--space-11);
+    }
+
+    .timi-panel__icon:not(.timi-panel__icon--error) { color: currentColor; }
+
+    .timi-panel__send {
+      --timi-send-size: var(--space-12);
+
+      &:not(:disabled) {
+        border-color: var(--timi-lens-accent);
+        background: color-mix(in srgb, var(--timi-lens-accent) 22%, transparent);
+      }
+
+      &:disabled { opacity: 0.55; }
+    }
+
+    @media (prefers-reduced-transparency: reduce) {
+      background: var(--color-surface-1);
+      backdrop-filter: none;
     }
   }
 
   .timi-panel__handle {
+    position: absolute;
+    inset-block-start: var(--space-3);
+    inset-inline: 0;
+    z-index: 1;
     display: grid;
-    min-block-size: var(--touch-target);
-    min-inline-size: var(--touch-target);
-    align-self: center;
-    place-items: center;
-    margin-block-start: calc(-1 * var(--space-2));
+    inline-size: calc(var(--space-12) * 2 - var(--space-1));
+    block-size: var(--space-11);
+    justify-items: center;
+    align-items: start;
+    margin-inline: auto;
+    touch-action: none;
     padding: 0;
     border: 0;
     border-radius: var(--radius-full);
@@ -1264,10 +1362,12 @@ watch(activeChatId, detachCard)
     cursor: pointer;
 
     > span {
-      inline-size: var(--space-8);
-      block-size: var(--space-1);
+      inline-size: 27px;
+      block-size: 3px;
+      margin-block-start: 1px;
       border-radius: var(--radius-full);
-      background: var(--color-text-muted);
+      background: var(--color-text-secondary);
+      opacity: 0.5;
       pointer-events: none;
     }
 
@@ -1327,5 +1427,20 @@ watch(activeChatId, detachCard)
     flex: none;
   }
 
+}
+@keyframes timi-lens-pulse {
+  from { opacity: 0.74; }
+  to { opacity: 0.995; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .timi-panel.is-mobile-workspace.is-motion-enabled,
+  .timi-panel.is-mobile-workspace.is-motion-enabled .timi-panel__input {
+    transition: none;
+  }
+
+  .timi-panel.is-mobile-workspace.is-thinking.is-motion-enabled .timi-panel__lens {
+    animation: none;
+  }
 }
 </style>

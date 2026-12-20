@@ -187,6 +187,12 @@ const calendarEventItems = computed<CalendarEventItem[]>(() =>
 </script>
 
 <style scoped lang="scss">
+.side-cards {
+  display: grid;
+  gap: var(--space-3);
+  min-inline-size: 0;
+}
+
 .side-card__add { justify-self: start; }
 
 .side-card__empty, .holiday-error {

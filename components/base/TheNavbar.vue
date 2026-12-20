@@ -71,7 +71,7 @@ function unbindNavWheel() {
   navWheelBound = false
 }
 const navItems = computed(() => [
-  { id: 'board' as const, label: 'Доска', icon: LayoutGrid },
+  { id: 'board' as const, label: isMobile.value ? 'Тими' : 'Доска', icon: LayoutGrid },
   { id: 'tasks' as const, label: 'Задачи', icon: CheckSquare },
   { id: 'calendar' as const, label: 'Календарь', icon: CalendarDays },
   { id: 'friends' as const, label: 'Общий доступ', icon: RadioTower },

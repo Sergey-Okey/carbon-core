@@ -8,6 +8,17 @@ const events = [
 ] as const
 type FunnelEvent = typeof events[number]
 
+// app.vue reports a successful registration before removing the OAuth flags.
+// Keep it for that single route replacement, never persist or report the flags.
+let pendingRegistration: { account: string; today: string } | undefined
+
+export function flushRegistrationMilestone() {
+  const registration = pendingRegistration
+  pendingRegistration = undefined
+  if (!registration || location.pathname !== '/app' || location.search || location.hash) return
+  recordMilestone(registration.account, 'registration', registration.today)
+}
+
 export function trackFunnel(event: FunnelEvent): boolean {
   if (!import.meta.client || !events.includes(event) || readAnalyticsConsent() !== 'granted') return false
   if (!isYandexMetrikaInitialized() || typeof window.ym !== 'function') return false
@@ -25,6 +36,11 @@ export function recordMilestone(
   account: string, action: 'registration' | 'visit' | 'completion', today: string,
 ) {
   if (!import.meta.client || !account || readAnalyticsConsent() !== 'granted') return
+  if (action === 'registration' && location.pathname === '/app' &&
+    location.search === '?oauth=success&refresh=1&welcome=1' && !location.hash) {
+    pendingRegistration = { account, today }
+    return
+  }
   const key = 'cof-activation:' + account
   try {
     const stored = localStorage.getItem(key)

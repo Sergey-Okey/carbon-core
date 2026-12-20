@@ -36,7 +36,14 @@ const INDEXABLE_PAGES = {
     title: 'Поддержка',
     description: 'Помощь с COF Board, аккаунтом и запросами по данным.',
   },
+  'pages/subscription.vue': {
+    path: '/subscription',
+    title: 'Тарифы и подписка',
+    description: 'Бесплатный тариф и полный доступ COF Board.',
+  },
 }
+
+const publicRoutes = Object.values(INDEXABLE_PAGES).map((page) => page.path)
 
 const NOINDEX_PAGES = {
   'pages/app.vue': {
@@ -90,7 +97,7 @@ test('приложение отдаёт X-Robots-Tag, а публичные ст
   }
 
   const appShellBlock = config.slice(config.indexOf('appShellHeaders ='))
-  for (const route of ['/', '/roadmap', '/support', '/privacy', '/terms']) {
+  for (const route of publicRoutes) {
     assert.equal(
       appShellBlock.includes(`'${route}': { headers: appShellHeaders }`),
       false,
@@ -233,7 +240,7 @@ test('у публичных страниц есть canonical, у приложе
 
   assert.match(
     app,
-    /PUBLIC_ROUTES = new Set\(\['\/', '\/roadmap', '\/support', '\/privacy', '\/terms'\]\)/,
+    /PUBLIC_ROUTES = new Set\(\['\/', '\/roadmap', '\/support', '\/privacy', '\/terms', '\/subscription'\]\)/,
     'canonical выдаётся только публичным маршрутам'
   )
   assert.match(app, /rel: 'canonical'/, 'canonical присутствует в разметке')
@@ -244,17 +251,17 @@ test('у публичных страниц есть canonical, у приложе
   const listed = listMatch[1].split(',').map((item) => item.trim().replace(/^'|'$/g, ''))
   assert.deepEqual(
     listed.sort(),
-    ['/', '/privacy', '/roadmap', '/support', '/terms'].sort(),
-    'canonical должны получать ровно пять публичных маршрутов'
+    [...publicRoutes].sort(),
+    'canonical должны получать все публичные маршруты'
   )
 })
 
-test('the five public routes are SSR-rendered and prerendered, the app stays SPA', async () => {
+test('the public routes are SSR-rendered and prerendered, the app stays SPA', async () => {
   const config = await read('nuxt.config.ts')
   assert.match(config, /^\s*ssr:\s*true,\s*$/m)
   assert.match(config, /'\/\*\*':\s*\{\s*ssr:\s*false,/)
 
-  for (const route of ['/', '/roadmap', '/support', '/privacy', '/terms']) {
+  for (const route of publicRoutes) {
     const start = config.indexOf(`'${route}':`)
     const nextRule = config.indexOf("\n    '/", start + route.length + 4)
     const rule = config.slice(start, nextRule === -1 ? undefined : nextRule)
@@ -412,6 +419,7 @@ test('every top-level page declares useSeoMeta and errordocs stay noindex', asyn
       'pages/promo-motion.vue',
       'pages/register.vue',
       'pages/roadmap.vue',
+      'pages/subscription.vue',
       'pages/support.vue',
       'pages/terms.vue',
     ].sort()
@@ -451,7 +459,14 @@ test('sitemap paths are a subset of indexable page routes', async () => {
 
 test('middleware public allowlist covers SEO trust and auth entry routes', async () => {
   const middleware = await read('middleware/entry.global.ts')
-  for (const route of ['/', '/privacy', '/terms', '/support', '/auth', '/register']) {
+  for (const route of [...publicRoutes, '/auth', '/register']) {
     assert.match(middleware, new RegExp(escapeRegExp(route)))
   }
+})
+
+test('admin SEO report covers exactly the indexable routes', async () => {
+  const report = await read('server/api/admin/seo.get.ts')
+  const routes = report.match(/const ROUTES = \[([^\]]+)\] as const/)?.[1]
+  assert.ok(routes)
+  assert.deepEqual(routes.split(',').map((item) => item.trim().slice(1, -1)).sort(), [...publicRoutes].sort())
 })

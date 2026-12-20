@@ -1,4 +1,5 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
+import { TERMS_VERSION } from '../../shared/legal'
 import type { H3Event } from 'h3'
 import { deleteCookie, getCookie, getRequestHeader, getRequestURL, setCookie } from 'h3'
 import { upgradeAvatarUrl } from '~/utils/avatarUrl'
@@ -134,7 +135,7 @@ export function validateOAuthState(
     throw createError({ statusCode: 400, statusMessage: 'Invalid OAuth state' })
   }
   return {
-    termsVersion: termsVersion === '2026-06-07' ? termsVersion : '',
+    termsVersion: termsVersion === TERMS_VERSION ? termsVersion : '',
     client,
   }
 }

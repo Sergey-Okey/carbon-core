@@ -97,7 +97,7 @@ const emit = defineEmits<{
   min-height: var(--control-icon-size);
   padding: 0;
   border: none;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-full);
   background: transparent;
 
   &:hover,

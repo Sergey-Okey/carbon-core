@@ -286,6 +286,12 @@ function habitAria(habit: CalendarHabitEntry): string {
 </script>
 
 <style scoped lang="scss">
+.day-panel {
+  display: grid;
+  gap: var(--space-3);
+  min-inline-size: 0;
+}
+
 .day-panel__date {
   @include heading-1;
   display: flex;
@@ -293,7 +299,7 @@ function habitAria(habit: CalendarHabitEntry): string {
   flex-wrap: wrap;
   gap: var(--space-1) var(--space-2);
   margin: 0;
-  padding-block: var(--space-5);
+  padding: var(--space-2) var(--space-2) 0;
 
   span {
     font-size: var(--text-md);

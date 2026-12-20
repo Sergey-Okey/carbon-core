@@ -77,18 +77,18 @@ const emit = defineEmits<{ (e: 'update:modelValue', value: string): void }>()
   }
 
   &.is-active {
-    background: color-mix(in srgb, var(--admin-glow) 20%, transparent);
-    border-color: color-mix(in srgb, var(--admin-glow) 45%, transparent);
-    color: var(--admin-glow-ink);
-    box-shadow:
-      0 0 0 1px color-mix(in srgb, var(--admin-glow-strong) 22%, transparent) inset,
-      0 10px 26px -18px var(--admin-glow);
+    background: var(--color-accent);
+    color: var(--color-accent-ink, var(--color-bg));
   }
 
   &:focus-visible {
     outline: 2px solid var(--admin-glow-strong);
     outline-offset: 2px;
   }
+}
+
+@media (forced-colors: active) {
+  .admin-tabs__item.is-active { border-color: currentColor; }
 }
 
 .admin-tabs__icon {

@@ -18,6 +18,7 @@ const freshState = (account = ''): SubscriptionCheck => ({
 export function useSubscriptionAccess() {
   const auth = useAuthStore()
   const check = useState<SubscriptionCheck>('paid-feature-entitlement', freshState)
+  const publicOffer = useState('public-subscription-offer', () => ({ pending: false, checkedAt: 0, available: false }))
   const account = computed(() => auth.isAuthenticated ? auth.currentUser?.id ?? '' : '')
   const matches = computed(() => Boolean(account.value && check.value.account === account.value))
   const pending = computed(() => Boolean(account.value && (!matches.value || check.value.pending)))
@@ -31,6 +32,17 @@ export function useSubscriptionAccess() {
     const id = account.value
     if (!id) {
       if (check.value.account) check.value = freshState()
+      if (publicOffer.value.pending || (!force && Date.now() - publicOffer.value.checkedAt < CHECK_TTL)) return
+      publicOffer.value.pending = true
+      try {
+        const result = await $fetch<{ checkoutAvailable: boolean }>('/api/subscription/offer')
+        publicOffer.value.available = result.checkoutAvailable === true
+      } catch {
+        publicOffer.value.available = false
+      } finally {
+        publicOffer.value.pending = false
+        publicOffer.value.checkedAt = Date.now()
+      }
       return
     }
     if (!matches.value) check.value = freshState(id)
@@ -58,6 +70,6 @@ export function useSubscriptionAccess() {
     useEventListener(window, 'focus', () => { void refresh() })
   }
 
-  const checkoutAvailable = computed(() => !pending.value && !checkFailed.value && entitlement.value?.checkoutAvailable === true)
+  const checkoutAvailable = computed(() => account.value ? !pending.value && !checkFailed.value && entitlement.value?.checkoutAvailable === true : !publicOffer.value.pending && publicOffer.value.available)
   return { hasAccess, pending, checkFailed, entitlement, checkoutAvailable, refresh }
 }

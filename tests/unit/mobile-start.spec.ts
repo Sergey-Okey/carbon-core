@@ -292,19 +292,19 @@ describe('restored Timi history is not a new interaction', () => {
     })
   }
 
-  it('hides only for live typing and does not undo an explicit menu reveal on reply', async () => {
+  it('leaves navigation available while typing and preserves a manual hide on reply', async () => {
     mountHub()
     await flushPromises()
     const complete = deferReply()
     const request = useTimi().send('New message')
     await flushPromises()
     expect(useTimi().status.value).toBe('typing')
-    expect(useUIStore().mobileMenuHidden).toBe(true)
-    useUIStore().setMobileMenuHidden(false)
+    expect(useUIStore().mobileMenuHidden).toBe(false)
+    useUIStore().setMobileMenuHidden(true)
     complete()
     await request
     await nextTick()
-    expect(useUIStore().mobileMenuHidden).toBe(false)
+    expect(useUIStore().mobileMenuHidden).toBe(true)
   })
 
   it.each([['tasks', 390], ['board', 1440]] as const)(

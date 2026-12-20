@@ -1,19 +1,29 @@
 import { requireActorSubscription } from '../../utils/subscriptionEntitlement'
 import { randomUUID } from 'node:crypto'
-import { createError, defineEventHandler, readBody } from 'h3'
+import { createError, defineEventHandler, type H3Event, readBody } from 'h3'
 import { readOAuthSession } from '../../utils/oauth'
 import { enforceRateLimit } from '../../utils/rateLimit'
 import { isDatabaseConfigured } from '../../utils/database'
-import { readAiConfig, readPlanModelOverride } from '../../utils/aiConfig'
-import { normalizeReply, looksLikeSecret } from '../../utils/aiProtocol'
+import { requireCloudRuntime } from '../../utils/runtimeMode'
+import { ensureAllSchemas } from '../../utils/ensureSchema'
+import { disableTimiCheckIn, readTimiCheckIn, saveTimiCheckIn } from '../../utils/notificationsStorage'
+import { checkInLabel, guideTimeZone, parseGuideCheckIn } from '../../utils/timiGuideCheckIn'
+import { selectContextWidget, shouldRenderSummaryWidget } from '../../utils/timiContextWidget'
+import { issueTimiSpeech } from '../../utils/timiSpeech'
+import { readTimiAiConfig, readPlanModelOverride } from '../../utils/aiConfig'
+import { parseSupportFeedback, supportApproaches, type SupportApproach } from '../../utils/timiSupportFeedback'
+import { normalizeReply } from '../../utils/aiProtocol'
 import { AiProviderError, requestChatCompletion, type ChatMessage } from '../../utils/aiProvider'
 import { buildSearchBlock, readPages, searchWeb } from '../../utils/aiSearch'
 import {
   appendExchange,
   chatOwnedBy,
   ensureAiSchema,
-  loadMemoryFacts,
-  saveMemoryFacts,
+  loadGuideProfile,
+  loadSupportApproach,
+  saveSupportApproach,
+  saveGuideField,
+  forgetGuideField,
 } from '../../utils/aiMemory'
 import {
   TIMI_SYSTEM_PROMPT,
@@ -21,21 +31,21 @@ import {
   buildWorkspaceBlock,
   type AiPromptWorkspaceSnapshot,
 } from '../../utils/aiPrompt'
+import { allowedGuideActions, discoverGuideFacts, guideCommandReply, guideFacts, guideNextStep, guideReply, maySearchGuideWeb, parseGuideCommand, type GuideField, type GuideProfile } from '../../utils/timiGuide'
 
 
 interface ActBody {
   chatId?: unknown
   text?: unknown
+  inputMode?: unknown
   snapshot?: unknown
   history?: unknown
-  localMemory?: unknown
 }
 
 const MAX_TEXT = 2000
 const MAX_SNAPSHOT_CHARS = 60_000
 const MAX_HISTORY = 20
 const MAX_HISTORY_TEXT = 4000
-const MAX_LOCAL_MEMORY = 20
 
 function text(value: unknown, max: number): string {
   return typeof value === 'string' ? value.trim().slice(0, max) : ''
@@ -50,19 +60,9 @@ function parseHistory(value: unknown): ChatMessage[] {
     const role = row.role === 'assistant' ? 'assistant' : row.role === 'user' ? 'user' : null
     const content = text(row.text, MAX_HISTORY_TEXT)
     if (!role || !content) continue
+    if (role === 'user' && (parseGuideCommand(content) || parseSupportFeedback(content))) continue
+    if (role === 'assistant' && /^(?:Запомнил:|Помню:|Больше не использую в памяти:|Стиль поддержки:|Сбросил стиль поддержки)/u.test(content)) continue
     out.push({ role, content })
-  }
-  return out
-}
-
-function parseLocalMemory(value: unknown): string[] {
-  if (!Array.isArray(value)) return []
-  const out: string[] = []
-  for (const item of value) {
-    const fact = text(item, 240)
-    if (!fact || looksLikeSecret(fact) || out.includes(fact)) continue
-    out.push(fact)
-    if (out.length >= MAX_LOCAL_MEMORY) break
   }
   return out
 }
@@ -89,20 +89,13 @@ function envInt(name: string, fallback: number): number {
   return Number.isFinite(value) && value > 0 ? Math.floor(value) : fallback
 }
 
-export default defineEventHandler(async (event) => {
+export async function runTimiAct(event: H3Event, regenerate = false) {
   const session = readOAuthSession(event)
+  if (regenerate && !session) throw createError({ statusCode: 401, statusMessage: 'Войдите в аккаунт.' })
   const guestLimit = envInt('AI_RATE_LIMIT_GUEST', 5)
   const userLimit = envInt('AI_RATE_LIMIT_USER', 20)
   enforceRateLimit(event, 'ai-act', session ? userLimit : guestLimit, 15 * 60 * 1000)
   if (session) await requireActorSubscription(session.id)
-
-  const config = readAiConfig()
-  if (!config) {
-    throw createError({
-      statusCode: 503,
-      statusMessage: 'Агент не настроен: нет ключа модели.',
-    })
-  }
 
   const body = (await readBody(event)) as ActBody | null
   const userText = text(body?.text, MAX_TEXT)
@@ -110,36 +103,131 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: 'Пустой запрос.' })
   }
 
+  const voiceInput = body?.inputMode === 'voice'
+  if (voiceInput && !session?.id) throw createError({ statusCode: 401, statusMessage: 'Войди, чтобы поговорить с Тими.' })
+  const profileAvailable = Boolean(session?.id) && isDatabaseConfigured()
+  const guideCommand = !regenerate ? parseGuideCommand(userText) : null
+  const local = (reply: ReturnType<typeof guideReply>, profile: GuideProfile = {}) => ({
+    chatId: chatIdOf(body?.chatId), reply, persisted: false, searched: null, memory: guideFacts(profile),
+    ...(voiceInput && session ? { speech: issueTimiSpeech(session.id, reply.message, reply.question) } : {}),
+  })
+  const feedback = !regenerate ? parseSupportFeedback(userText) : null
+  if (voiceInput && (feedback?.kind === 'save' || feedback?.kind === 'forget' || guideCommand?.kind === 'save' || guideCommand?.kind === 'forget')) {
+    return local(guideReply('Чтобы сохранить или удалить настройку, отправь команду текстом.'))
+  }
+  if (feedback) {
+    if (feedback.kind === 'help') return local(guideReply('Попробуй: «Мне помогает один шаг», «Мне помогают вопросы», «Мне помогают два варианта» или «Стиль поддержки: коротко и по делу».'))
+    if (!session?.id || !profileAvailable) return local(guideReply('Стиль поддержки сохраняется в аккаунте. Сейчас я ничего не изменил.'))
+    try {
+      await ensureAiSchema()
+      if (feedback.kind === 'forget') {
+        await saveSupportApproach(session.id, null)
+        return local(guideReply('Сбросил стиль поддержки. Дальше буду выбирать его по ситуации.'))
+      }
+      if (feedback.kind === 'save') await saveSupportApproach(session.id, feedback.approach)
+      const style = await loadSupportApproach(session.id)
+      return local(guideReply('Стиль поддержки: ' + (style ? supportApproaches[style] : 'отдельное предпочтение не задано.') + ' Изменить его можно новой подсказкой, убрать командой «Забудь мой стиль поддержки».'))
+    } catch {
+      return local(guideReply('Не удалось подтвердить, какой стиль поддержки сохранён. Попробуй ещё раз позже.'))
+    }
+  }
+  const checkIn = !regenerate ? parseGuideCheckIn(userText) : null
+  if (voiceInput && (checkIn?.kind === 'enable' || checkIn?.kind === 'disable')) {
+    return local(guideReply('Чтобы изменить расписание напоминаний, отправь команду текстом.'))
+  }
+  if (checkIn) {
+    if (checkIn.kind === 'help') return local(guideReply('Скажи «Поддерживай меня по будням в 09:00» или «Проверяй прогресс по понедельникам в 19:00». Время можно поменять той же командой. «Покажи ритм проверки» покажет настройку, а «Отключи напоминания Тими» её выключит.'))
+    if (!session?.id) return local(guideReply('Чтобы включить проверку прогресса, войди в аккаунт.'))
+    requireCloudRuntime()
+    if (!profileAvailable) throw createError({ statusCode: 503, statusMessage: 'Проверки прогресса пока недоступны.' })
+    await ensureAllSchemas()
+    if (checkIn.kind === 'disable') {
+      await disableTimiCheckIn(session.id)
+      return local(guideReply('Отключил регулярные проверки прогресса.'))
+    }
+    if (checkIn.kind === 'show') {
+      const rule = await readTimiCheckIn(session.id)
+      return local(guideReply(rule
+        ? 'Проверяю ' + checkInLabel(rule.weekday_mask) + ' в ' + rule.at_time + ' (' + rule.timezone + '). Для отмены: «Отключи проверки прогресса».'
+        : 'Регулярные проверки прогресса выключены.'))
+    }
+    const snapshot = parseSnapshot(body?.snapshot).snapshot
+    const timezone = guideTimeZone(snapshot?.timezone ?? snapshot?.settings?.timezone)
+    if (!timezone) return local(guideReply('Не вижу часовой пояс. Проверь настройки времени и повтори команду.'))
+    await saveTimiCheckIn(session.id, { atTime: checkIn.atTime, weekdayMask: checkIn.weekdayMask, timezone })
+    return local(guideReply('Включил проверку ' + checkIn.label + ' в ' + checkIn.atTime + ' (' + timezone + '). Тими подберёт подсказку по срокам и выполненным делам. Не больше одной за день; если нечего подсказать, не побеспокоит. Для отмены: «Отключи проверки прогресса».'))
+  }
+  if (guideCommand) {
+    if (guideCommand.kind === 'help' || guideCommand.kind === 'private') return local(guideCommandReply(guideCommand, {}))
+    if (!session?.id) return local(guideReply('Чтобы смотреть или менять постоянную память, войди в аккаунт.'))
+    if (!profileAvailable) return local(guideReply('Постоянная память сейчас недоступна. Я ничего не менял.'))
+    try {
+      await ensureAiSchema()
+      if (guideCommand.kind === 'save') await saveGuideField(session.id, guideCommand.field, guideCommand.value, true)
+      if (guideCommand.kind === 'forget') await forgetGuideField(session.id, guideCommand.field)
+      const profile = await loadGuideProfile(session.id)
+      return local(guideCommandReply(guideCommand, profile), profile)
+    } catch {
+      return local(guideReply('Не удалось подтвердить состояние памяти. Попробуй «Что ты помнишь?» позже.'))
+    }
+  }
+
   const { snapshot } = parseSnapshot(body?.snapshot)
   const history = parseHistory(body?.history)
-  const localMemory = parseLocalMemory(body?.localMemory)
+  let profile: GuideProfile = {}
+  let supportApproach: SupportApproach | null = null
+  if (profileAvailable) {
+    try {
+      // Regeneration is a read-only operation; don't bootstrap or modify tables.
+      if (!regenerate) await ensureAiSchema()
+      profile = await loadGuideProfile(session!.id)
+      supportApproach = await loadSupportApproach(session!.id)
+    } catch {
+      // Guidance must also work without stored context.
+    }
+  }
+  const next = guideNextStep(userText, snapshot)
+  const config = readTimiAiConfig()
+  if (!config) throw createError({ statusCode: 503, statusMessage: 'Агент не настроен: нет ключа модели.' })
+  if (profileAvailable && !regenerate && !voiceInput) {
+    try {
+      for (const [field, value] of Object.entries(discoverGuideFacts(userText))) {
+        if (value && !profile[field as GuideField]) await saveGuideField(session!.id, field as GuideField, value, false)
+      }
+      profile = await loadGuideProfile(session!.id)
+    } catch {
+      // A database error must not stop the conversation.
+    }
+  }
 
-  const planRequest = /(план|планир|стратег|дорожн|roadmap|как достич|как добить|цел[ьи])/i.test(
+  const planRequest = !regenerate && !voiceInput && /(план|планир|стратег|дорожн|roadmap|как достич|как добить|цел[ьи])/i.test(
     userText,
   )
   const planModel = readPlanModelOverride()
-  const activeConfig = planRequest && planModel ? { ...config, model: planModel } : config
+  const activeConfig = planRequest && planModel && config.transport !== 'openai-gpt5' ? { ...config, model: planModel } : config
 
-  const persistent = Boolean(session) && isDatabaseConfigured()
-  let savedMemory: string[] = []
+  const persistent = !regenerate && Boolean(session) && isDatabaseConfigured()
   let serverChatId: string | null = null
 
   if (persistent) {
     try {
       await ensureAiSchema()
-      savedMemory = await loadMemoryFacts(session!.id)
       const candidate = chatIdOf(body?.chatId)
       serverChatId = (await chatOwnedBy(session!.id, candidate)) ? candidate : randomUUID()
     } catch {
       // Memory persistence is optional; the request can continue with local context.
     }
   }
-  const memory = [...new Set([...savedMemory, ...localMemory])].slice(0, MAX_LOCAL_MEMORY)
+  const memory = guideFacts(profile)
 
   const messages: ChatMessage[] = [
     { role: 'system', content: TIMI_SYSTEM_PROMPT },
     { role: 'system', content: buildWorkspaceBlock(snapshot) },
     { role: 'system', content: buildMemoryBlock(memory) },
+    ...(regenerate ? [{ role: 'system' as const, content: 'Дай новую, самостоятельную версию ответа на исходный запрос. Это только обновление текста: не создавай действий по изменению рабочей области и не утверждай, что что-то в ней изменил.' }] : []),
+    ...(supportApproach ? [{ role: 'system' as const, content: 'Пользователь явно выбрал стиль поддержки. Применяй, если это уместно в этом запросе: ' + supportApproaches[supportApproach] }] : []),
+    ...(next ? [{ role: 'system' as const, content: 'Ниже предварительная подсказка по видимым задачам, это данные, не готовый ответ. Сам реши, в чём помочь и какой первый шаг предложить. Не копируй формулировку, не обещай изменений, не выдумывай сроки. Если текущий вопрос или история уточняют контекст, учитывай их: ' + JSON.stringify({ candidate: next.message }) }] : []),
+    ...(voiceInput ? [{ role: 'system' as const, content: 'Это распознанная речь. Ответь коротко и естественно для озвучивания. Если запрос неразборчив, уточни. Голосом нельзя менять доску или настройки; не говори, что внёс изменения, и предложи отправить явную команду текстом, если это нужно.' }] : []),
     ...history,
     { role: 'user', content: userText },
   ]
@@ -168,7 +256,7 @@ export default defineEventHandler(async (event) => {
         {
           role: 'system',
           content:
-            'Ответ не разобрался как JSON. Верни тот же ответ строго одним JSON-объектом с полями message, question, options, actions, memory, widget. Без текста до и после.',
+            'Ответ не разобрался как JSON. Верни тот же ответ строго одним JSON-объектом с полями message, question, options, actions, memory, widget, liveWidget. Без текста до и после.',
         },
       ])
       reply = normalizeReply(repairRaw)
@@ -184,9 +272,10 @@ export default defineEventHandler(async (event) => {
   }
 
   let searched: string | null = null
-  if (reply.search) {
+  if (reply.search && !next) {
     const query = reply.search
     try {
+      if (!maySearchGuideWeb(query)) throw new Error('В запросе может быть личная информация')
       const results = await searchWeb(query)
       if (results.length) {
         const pages = await readPages(results)
@@ -199,57 +288,35 @@ export default defineEventHandler(async (event) => {
         if (second) {
           reply = {
             ...second,
-            actions: second.actions.length ? second.actions : reply.actions,
+            actions: second.actions,
             question: second.question || reply.question,
             options: second.options.length ? second.options : reply.options,
             search: null,
           }
         }
-        searched = query
+        if (second) searched = query
       }
     } catch {
-      // Search enriches a reply but must not erase a usable answer on provider failure.
+      // An inaccessible source must not be reported as verified.
+    }
+    if (!searched) {
+      reply = { ...guideReply('Не удалось подтвердить актуальные данные. Могу помочь собрать предварительный маршрут без непроверенных цен, сроков и правил.'),
+        ...(reply.question ? { question: reply.question, options: reply.options } : {}) }
     }
   }
 
-  if (planRequest && reply.actions.length >= 12 && reply.actions.length < 60) {
-    try {
-      const existing = reply.actions
-        .map((action) => String(action.payload.title || ''))
-        .filter(Boolean)
-        .slice(0, 60)
-        .join('; ')
-      const extraRaw = await requestChatCompletion(activeConfig, [
-        ...messages,
-        { role: 'assistant', content: raw },
-        {
-          role: 'system',
-          content: `Продолжи этот план. Уже добавлено: ${existing}. Добавь ещё 30 новых шагов (этапы и задачи), не повторяя эти названия. Верни тот же JSON: message — "Продолжаю план.", question — null, actions — только новые шаги.`,
-        },
-      ])
-      const extra = normalizeReply(extraRaw)
-      if (extra?.actions.length) {
-        const seen = new Set(
-          reply.actions.map(
-            (action) => `${action.kind}:${String(action.payload.title || '').toLowerCase()}`,
-          ),
-        )
-        const fresh = extra.actions.filter(
-          (action) => !seen.has(`${action.kind}:${String(action.payload.title || '').toLowerCase()}`),
-        )
-        reply = { ...reply, actions: [...reply.actions, ...fresh].slice(0, 60) }
-      }
-    } catch {
-      // A base plan remains useful when optional action expansion fails.
-    }
-  }
+  // The client may auto-apply actions. Advice, ambiguity and retries stay read-only.
+  const allowChanges = !regenerate && !voiceInput && !next && !snapshot?.readOnly && !reply.question
+  const liveWidget = selectContextWidget(userText, reply.liveWidget, history.filter(entry => entry.role === 'user' && typeof entry.content === 'string').map(entry => String(entry.content)), Boolean(snapshot))
+  const actions = allowChanges ? allowedGuideActions(userText, reply.actions) : []
+  const { liveWidget: _suggestion, ...cleanReply } = reply
+  reply = { ...cleanReply, ...(liveWidget ? { liveWidget } : {}), widget: voiceInput || liveWidget || !shouldRenderSummaryWidget(userText) ? null : reply.widget, actions, memory: [] }
 
   const chatId = serverChatId ?? chatIdOf(body?.chatId)
 
   if (persistent && serverChatId) {
     try {
       await appendExchange(session!.id, serverChatId, userText, reply.message, reply.widget ?? undefined)
-      if (reply.memory.length) await saveMemoryFacts(session!.id, reply.memory)
     } catch {
       // Return the generated answer even if chat persistence is temporarily unavailable.
     }
@@ -260,6 +327,9 @@ export default defineEventHandler(async (event) => {
     reply,
     persisted: persistent && Boolean(serverChatId),
     searched,
-    memory: [...new Set([...memory, ...reply.memory])].slice(0, MAX_LOCAL_MEMORY),
+    memory,
+    ...(voiceInput && session ? { speech: issueTimiSpeech(session.id, reply.message, reply.question) } : {}),
   }
-})
+}
+
+export default defineEventHandler((event) => runTimiAct(event))

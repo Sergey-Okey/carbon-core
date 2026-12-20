@@ -1,4 +1,5 @@
 import { readBody } from 'h3'
+import { TERMS_VERSION } from '../../../shared/legal'
 import { createPendingRegistration, isAuthDatabaseConfigured } from '../../utils/authStorage'
 import { enforceRateLimit } from '../../utils/rateLimit'
 import { isMailConfigured, sendMail } from '../../utils/smtp'
@@ -27,7 +28,7 @@ export default defineEventHandler(async (event) => {
   const name = typeof body?.name === 'string' ? body.name.trim() : ''
   const phone = typeof body?.phone === 'string' ? normalizePhone(body.phone) : ''
   const acceptedTerms = body?.acceptedTerms === true
-  const termsVersion = body?.termsVersion === '2026-06-07' ? body.termsVersion : ''
+  const termsVersion = body?.termsVersion === TERMS_VERSION ? body.termsVersion : ''
   const invalidPhone = phone ? validatePhone(phone) : ''
 
   if (

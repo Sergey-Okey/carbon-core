@@ -36,7 +36,7 @@ async function openDemoCalendar(page: Page): Promise<void> {
   await expect(page.locator('.calendar')).toBeVisible({ timeout: 15_000 })
   await expect(page.locator(GRID_CELL)).toHaveCount(42)
 
-  const decline = page.getByRole('button', { name: 'Без cookie' })
+  const decline = page.getByRole('button', { name: 'Без аналитики' })
   if (await decline.count()) await decline.click()
 }
 

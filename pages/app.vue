@@ -21,7 +21,7 @@
             <p v-if="subscriptionPending" role="status">Проверяем подписку…</p>
             <SubscriptionFog v-else feature="sharing" />
           </div>
-          <LazyTimiAccessGate v-else-if="isMobileViewport && !mobileStartCanvas" @ready="markMobilePageReady" />
+          <LazyTimiAccessGate v-else-if="isMobileViewport" @ready="markMobilePageReady" />
           <LazyBranchFlow v-else :hide-starter-tips="showBoardStart || declinedStarts.includes(boardStartKey)"
             :motion-board-id="motionBoardId" />
           <BoardStart
@@ -33,7 +33,6 @@
             :owner="boardStartOwner"
             :demo="access.isDemo"
             @skip="skipBoardStart"
-            @begin="beginBoardStart"
             @installed="finishBoardStart"
           />
         </template>
@@ -105,7 +104,7 @@
     </Teleport>
 
     <AppModal
-      v-if="firstStep && uiStore.activeNav !== 'board' && !showTaskForm && !access.isDemo && !guidedTour.isActive"
+      v-if="!isMobileViewport && firstStep && uiStore.activeNav !== 'board' && !showTaskForm && !access.isDemo && !guidedTour.isActive"
       :size="previewing ? 'lg' : 'md'"
       :title="previewing ? 'Ваш план' : 'С чего начнём?'"
       @close="dismissFirstStep"
@@ -168,6 +167,7 @@ const editingTask = ref<Task | undefined>(undefined)
 const calendarDefaultDate = ref<string | undefined>(undefined)
 const creatingIntoArchive = ref(false)
 const boardShellReady = ref(false)
+const isMobileViewport = ref(import.meta.client && window.innerWidth < 768)
 
 const branchesStore = useBranchesStore()
 const auth = useAuthStore()
@@ -183,7 +183,7 @@ watch([sharedWorkspaceBlocked, subscriptionPending], ([blocked, pending]) => {
 }, { immediate: true })
 const route = useRoute()
 const motionOrigin = computed(() =>
-  import.meta.dev && route.query.motion === 'origin' && access.isDemo && !auth.isAuthenticated
+  import.meta.dev && !isMobileViewport.value && route.query.motion === 'origin' && access.isDemo && !auth.isAuthenticated
 )
 const motionBoardId = ref('')
 const motionStarter = ref<{ playRecording: () => void }>()
@@ -221,21 +221,14 @@ const boardStartBoard = computed(() => firstBoard.value && targetStarterBoard(br
 const boardStartKey = computed(() => boardStartOwner.value && firstBoard.value
   ? JSON.stringify([boardStartOwner.value, firstBoard.value.id]) : '')
 const declinedStarts = ref<string[]>([])
-const mobileCanvasStart = ref('')
-const showBoardStart = computed(() => !!boardStartKey.value && !!boardStartBoard.value &&
+const showBoardStart = computed(() => !isMobileViewport.value && !!boardStartKey.value && !!boardStartBoard.value &&
   launchReady.value && !guidedTour.isActive && !showTaskForm.value &&
   (syncStatus.state.value === 'local' || syncStatus.state.value === 'synced') &&
   !declinedStarts.value.includes(boardStartKey.value))
-const mobileStartCanvas = computed(() => showBoardStart.value || !!boardStartKey.value &&
-  mobileCanvasStart.value === boardStartKey.value)
 
 function skipBoardStart() {
   declinedStarts.value = [...declinedStarts.value, boardStartKey.value]
-  mobileCanvasStart.value = boardStartKey.value
   if (firstStep.value) dismissFirstStep()
-}
-function beginBoardStart() {
-  mobileCanvasStart.value = boardStartKey.value
 }
 function finishBoardStart(boardId: string) {
   if (firstStep.value) dismissFirstStep()
@@ -326,9 +319,7 @@ onMounted(() => {
   }, { immediate: true })
 })
 
-const isMobileViewport = ref(import.meta.client && window.innerWidth < 768)
 const mobilePageReady = useState('mobile-launch-page-ready', () => false)
-watch(mobileStartCanvas, visible => { if (visible) markMobilePageReady() })
 
 function markMobilePageReady() {
   mobilePageReady.value = true
@@ -340,7 +331,7 @@ function checkViewport() {
 
 onMounted(() => {
   checkViewport()
-  if (!isMobileViewport.value || uiStore.activeNav !== 'board' || mobileStartCanvas.value) markMobilePageReady()
+  if (!isMobileViewport.value || uiStore.activeNav !== 'board') markMobilePageReady()
   window.addEventListener('resize', checkViewport)
 })
 

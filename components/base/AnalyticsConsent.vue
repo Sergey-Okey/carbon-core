@@ -6,16 +6,19 @@
           v-if="visible"
           ref="panelRef"
           class="consent__panel"
-          role="region"
-          aria-label="Согласие на использование файлов cookie"
+          aria-label="Аналитика сайта"
         >
           <div class="consent__copy">
-            <h2 class="consent__title">Файлы cookie</h2>
+            <h2 class="consent__title">Аналитика сайта</h2>
             <p class="consent__text">
-              Этот сайт использует куки. Подробности — в
-              <NuxtLink class="consent__link" to="/privacy">Политике конфиденциальности</NuxtLink>
-              и
-              <NuxtLink class="consent__link" to="/terms">Условиях</NuxtLink>.
+              С вашего разрешения Яндекс Метрика собирает сведения о посещениях и действиях в COF Board.
+              Обязательные cookie работают при любом выборе.
+              <NuxtLink
+                class="consent__link"
+                to="/privacy#analytics"
+                target="_blank"
+                rel="noopener noreferrer"
+              >Как работает аналитика</NuxtLink>
             </p>
           </div>
           <div class="consent__actions">
@@ -25,7 +28,7 @@
               size="md"
               @click="decline"
             >
-              Без cookie
+              Без аналитики
             </AppButton>
             <AppButton
               class="consent__button consent__button--accept"
@@ -33,7 +36,7 @@
               size="md"
               @click="accept"
             >
-              Разрешить
+              Разрешить аналитику
             </AppButton>
           </div>
         </section>
@@ -150,12 +153,12 @@ onBeforeUnmount(() => {
 
 function accept() {
   acceptConsent()
-  liveMessage.value = 'Cookie разрешены'
+  liveMessage.value = 'Аналитика включена'
 }
 
 function decline() {
   declineConsent()
-  liveMessage.value = 'Cookie не ставим'
+  liveMessage.value = 'Аналитика отключена'
 }
 </script>
 
@@ -185,6 +188,8 @@ function decline() {
   position: fixed;
   inset-inline: var(--space-3);
   inset-block-end: var(--consent-bottom);
+  max-block-size: calc(100dvh - var(--consent-bottom) - var(--space-3));
+  overflow-y: auto;
   z-index: calc(var(--z-sticky) + 50);
 
   background: color-mix(in srgb, var(--color-bg) 80%, transparent);
@@ -248,12 +253,14 @@ html:not(.light-theme) .consent__panel {
 
 .consent__actions {
   display: flex;
+  flex-direction: column;
   flex-shrink: 0;
-  align-items: center;
+  align-items: stretch;
   gap: var(--space-2);
 
   @include mobile {
-    align-items: stretch;
+    flex-direction: row;
+    flex-wrap: wrap;
   }
 }
 
@@ -261,7 +268,7 @@ html:not(.light-theme) .consent__panel {
   @include nest-item;
 
   @include mobile {
-    flex: 1;
+    flex: 1 0 auto;
     min-block-size: var(--touch-target);
   }
 }

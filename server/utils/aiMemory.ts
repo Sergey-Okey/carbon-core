@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { getDatabase, isDatabaseConfigured } from './database'
 import { ensureSchemaOnce } from './schemaOnce'
+import { isSupportApproach, type SupportApproach } from './timiSupportFeedback'
+import { GUIDE_FIELDS, safeGuideValue, type GuideField, type GuideProfile } from './timiGuide'
 
 
 export interface ChatSummary {
@@ -69,6 +71,23 @@ export async function ensureAiSchema(): Promise<void> {
       )
     `
     await sql`
+      CREATE TABLE IF NOT EXISTS cof_ai_guide_profile (
+        user_id TEXT NOT NULL,
+        field TEXT NOT NULL,
+        value TEXT NOT NULL,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        PRIMARY KEY (user_id, field),
+        CHECK (field IN ('city','time','budget','experience','preference'))
+      )
+    `
+    await sql`
+      CREATE TABLE IF NOT EXISTS cof_ai_support_feedback (
+        user_id TEXT PRIMARY KEY,
+        approach TEXT NOT NULL,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `
+    await sql`
       CREATE INDEX IF NOT EXISTS cof_ai_memory_user_idx
         ON cof_ai_memory (user_id, created_at DESC)
     `
@@ -112,6 +131,62 @@ export async function saveMemoryFacts(userId: string, facts: string[]): Promise<
       )
       ON CONFLICT (user_id, fact) DO NOTHING
     `
+  }
+}
+
+export async function loadGuideProfile(userId: string): Promise<GuideProfile> {
+  const sql = db()
+  if (!sql) return {}
+  const rows = (await sql`SELECT field, value FROM cof_ai_guide_profile WHERE user_id = ${userId}`) as Array<{ field: GuideField; value: string }>
+  const profile: GuideProfile = {}
+  for (const { field, value } of rows) {
+    if (!Object.hasOwn(GUIDE_FIELDS, field)) continue
+    const safe = safeGuideValue(field, value)
+    if (safe) profile[field] = safe
+  }
+  return profile
+}
+
+export async function saveGuideField(userId: string, field: GuideField, value: string, replace: boolean) {
+  const sql = db()
+  const safe = safeGuideValue(field, value)
+  if (!sql || !safe) throw new Error('Guide memory is unavailable or invalid')
+  if (replace) {
+    await sql`
+      INSERT INTO cof_ai_guide_profile (user_id, field, value)
+      VALUES (${userId}, ${field}, ${safe})
+      ON CONFLICT (user_id, field) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()
+    `
+  } else {
+    await sql`
+      INSERT INTO cof_ai_guide_profile (user_id, field, value)
+      VALUES (${userId}, ${field}, ${safe})
+      ON CONFLICT (user_id, field) DO NOTHING
+    `
+  }
+}
+
+export async function forgetGuideField(userId: string, field: GuideField) {
+  const sql = db()
+  if (!sql) throw new Error('Guide memory is unavailable')
+  await sql`DELETE FROM cof_ai_guide_profile WHERE user_id = ${userId} AND field = ${field}`
+}
+
+export async function loadSupportApproach(userId: string): Promise<SupportApproach | null> {
+  const sql = db()
+  if (!sql) return null
+  const rows = await sql`SELECT approach FROM cof_ai_support_feedback WHERE user_id = ${userId}`
+  return isSupportApproach(rows[0]?.approach) ? rows[0].approach : null
+}
+
+export async function saveSupportApproach(userId: string, approach: SupportApproach | null) {
+  const sql = db()
+  if (!sql) throw new Error('Support preferences unavailable')
+  if (approach === null) {
+    await sql`DELETE FROM cof_ai_support_feedback WHERE user_id = ${userId}`
+  } else {
+    await sql`INSERT INTO cof_ai_support_feedback (user_id, approach) VALUES (${userId}, ${approach})
+      ON CONFLICT (user_id) DO UPDATE SET approach = EXCLUDED.approach, updated_at = NOW()`
   }
 }
 
@@ -242,4 +317,11 @@ export async function deleteAllAiData(userId: string): Promise<void> {
   await sql`DELETE FROM cof_ai_messages WHERE user_id = ${userId}`
   await sql`DELETE FROM cof_ai_chats WHERE user_id = ${userId}`
   await sql`DELETE FROM cof_ai_memory WHERE user_id = ${userId}`
+  await sql`DELETE FROM cof_ai_guide_profile WHERE user_id = ${userId}`
+  await sql`DELETE FROM cof_ai_support_feedback WHERE user_id = ${userId}`
+  // The notification schema may be absent on installations that never enabled scheduling.
+  const tables = await sql`SELECT to_regclass('cof_notification_rules') AS available`
+  if (tables[0]?.available) {
+    await sql`DELETE FROM cof_notification_rules WHERE user_id = ${userId} AND kind = 'timi-guide-check-in'`
+  }
 }

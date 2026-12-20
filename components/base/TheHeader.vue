@@ -208,7 +208,7 @@ onBeforeUnmount(() => {
 
 .header__panel.header__actions {
   min-block-size: var(--header-panel-height);
-  padding-inline: var(--space-2);
+  padding: var(--space-1);
 }
 
 .section-title {

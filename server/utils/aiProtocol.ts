@@ -1,3 +1,4 @@
+import { parseContextWidget } from './timiContextWidget'
 
 export const TIMI_ACTION_KINDS = [
   'createTask',
@@ -54,6 +55,7 @@ export interface TimiWidget {
 }
 
 export interface TimiReply {
+  liveWidget?: import('./timiContextWidget').TimiContextWidget
   message: string
   question: string | null
   options: TimiOption[]
@@ -520,7 +522,8 @@ export function normalizeReply(raw: string): TimiReply | null {
   const search = str(source.search, LIMITS.search) || null
   const widget = parseWidget(source.widget)
 
-  const reply: TimiReply = { message, question, options, actions, memory, search, widget }
+  const liveWidget = parseContextWidget(source.liveWidget)
+  const reply: TimiReply = { message, question, options, actions, memory, search, widget, ...(liveWidget ? { liveWidget } : {}) }
   if (question && reply.actions.length) reply.actions = []
   return reply
 }

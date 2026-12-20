@@ -32,6 +32,10 @@
         aria-labelledby="settings-appearance-title">
         <h2 id="settings-appearance-title">Оформление</h2>
         <p v-if="subscriptionPending" role="status">Проверяем подписку…</p>
+        <template v-else-if="subscriptionFailed && !hasAppearanceAccess">
+          <p role="alert">Не удалось проверить подписку.</p>
+          <AppButton @click="refreshSubscription(true)">Повторить проверку</AppButton>
+        </template>
         <SubscriptionFog v-else-if="!hasAppearanceAccess" feature="appearance" />
         <div v-else>
           <AppSettingsRow label="Тема" layout="stack"
@@ -208,8 +212,20 @@
           </AppButton>
         </div>
 
-        <AppSettingsRow label="Доступ" :hint="accessExpiry">
-          <AppBadge>{{ accessMode }}</AppBadge>
+        <AppSettingsRow v-if="accessStore.isDemo || !authStore.isAuthenticated" label="Доступ">
+          <AppBadge>{{ accessStore.isDemo ? 'Демо' : 'Гость' }}</AppBadge>
+        </AppSettingsRow>
+        <AppSettingsRow v-else label="Доступ" :hint="accessMode" layout="responsive">
+          <AppButton v-if="subscriptionFailed && !subscriptionPending" @click="refreshSubscription(true)">
+            Повторить проверку
+          </AppButton>
+          <NuxtLink v-else-if="!subscriptionPending && hasAppearanceAccess && !entitlement?.permanent"
+            class="subscription-link" to="/terms#refund" target="_blank" rel="noopener noreferrer">
+            Как отключить автопродление
+          </NuxtLink>
+          <AppButton v-else-if="!subscriptionPending && !hasAppearanceAccess" href="/subscription">
+            Сравнить тарифы
+          </AppButton>
         </AppSettingsRow>
         <footer class="settings-reset">
           <AppSettingsRow label="Сброс данных" layout="responsive"
@@ -268,7 +284,13 @@ type PushChannel = {
 
 const timiAvatarOptions = [...TIMI_AVATAR_OPTIONS]
 const settingsStore = useSettingsStore()
-const { hasAccess: hasAppearanceAccess, pending: subscriptionPending, entitlement } = useSubscriptionAccess()
+const {
+  hasAccess: hasAppearanceAccess,
+  pending: subscriptionPending,
+  checkFailed: subscriptionFailed,
+  refresh: refreshSubscription,
+  entitlement,
+} = useSubscriptionAccess()
 const accessStore = useAccessStore()
 const authStore = useAuthStore()
 const userStore = useUserStore()
@@ -448,17 +470,13 @@ async function toggleNotifications(checked: boolean) {
 }
 
 const accessMode = computed(() => {
-  if (accessStore.isDemo) return 'Демо'
-  if (subscriptionPending.value) return 'Проверяем подписку'
-  if (hasAppearanceAccess.value) return entitlement.value?.permanent ? 'Бессрочный доступ' : 'Подписка'
-  return authStore.isAuthenticated ? 'Без подписки' : 'Гость'
-})
-const accessExpiry = computed(() => {
-  const value = hasAppearanceAccess.value ? entitlement.value?.expiresAt : undefined
-  if (!value) return undefined
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return undefined
-  return 'До ' + date.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })
+  if (subscriptionPending.value) return 'Проверяем подписку…'
+  if (subscriptionFailed.value) return 'Не удалось проверить подписку.'
+  if (!hasAppearanceAccess.value) return 'Базовый тариф'
+  if (entitlement.value?.permanent) return 'Бессрочный доступ'
+  const date = new Date(entitlement.value?.expiresAt ?? '')
+  if (Number.isNaN(date.getTime())) return 'Подписка активна'
+  return 'Подписка до ' + date.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })
 })
 
 const profileActionLabel = computed(() =>
@@ -1021,6 +1039,15 @@ async function resetAllData() {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-3);
+}
+
+.subscription-link {
+  @include inline-link;
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--touch-target);
+  justify-self: start;
+  overflow-wrap: anywhere;
 }
 
 .settings-reset {

@@ -585,7 +585,7 @@ export async function listDueRules(at: Date = new Date()): Promise<DueNotificati
         OR (r.last_fired_at AT TIME ZONE COALESCE(r.timezone, 'UTC'))::date
            < (${now}::timestamptz AT TIME ZONE COALESCE(r.timezone, 'UTC'))::date
       )
-    ORDER BY r.at_time
+    ORDER BY (r.kind = 'timi-guide-check-in'), r.at_time, r.id
     LIMIT ${DUE_RULES_PASS_LIMIT}
   `) as Array<Record<string, unknown>>
   return rows.map((row) => ({
@@ -636,4 +636,54 @@ export async function markRuleFired(ruleId: string): Promise<boolean> {
     RETURNING id
   `) as Array<{ id: string }>
   return rows.length > 0
+}
+
+export async function claimTimiCheckIn(rule: DueNotificationRule, now: Date) {
+  const sql = db()
+  if (!sql) return false
+  const rows = await sql`
+    UPDATE cof_notification_rules SET last_fired_at = ${now}::timestamptz
+    WHERE id = ${rule.id} AND user_id = ${rule.userId} AND kind = 'timi-guide-check-in'
+      AND enabled = TRUE AND at_time = ${rule.atTime} AND weekday_mask = ${rule.weekdayMask}
+      AND timezone IS NOT DISTINCT FROM ${rule.timezone}
+      AND (last_fired_at IS NULL OR (last_fired_at AT TIME ZONE COALESCE(timezone, 'UTC'))::date
+        < (${now}::timestamptz AT TIME ZONE COALESCE(timezone, 'UTC'))::date)
+    RETURNING id
+  `
+  return rows.length > 0
+}
+
+// One opt-in cadence per account; scheduler and cancel share the same private id.
+export async function saveTimiCheckIn(userId: string, input: { atTime: string; weekdayMask: number; timezone: string }) {
+  const sql = db()
+  if (!sql) throw new Error('Check-ins unavailable')
+  const rows = await sql`
+    INSERT INTO cof_notification_rules (id, user_id, kind, at_time, weekday_mask, timezone, last_fired_at, enabled)
+    VALUES (${randomUUID()}, ${userId}, 'timi-guide-check-in', ${input.atTime}, ${input.weekdayMask}, ${input.timezone},
+      CASE WHEN (NOW() AT TIME ZONE ${input.timezone})::time >= ${input.atTime}::time THEN NOW() ELSE NULL END, TRUE)
+    ON CONFLICT (user_id) WHERE kind = 'timi-guide-check-in' DO UPDATE SET at_time = EXCLUDED.at_time, weekday_mask = EXCLUDED.weekday_mask,
+      timezone = EXCLUDED.timezone,
+      last_fired_at = CASE WHEN cof_notification_rules.enabled AND cof_notification_rules.at_time = EXCLUDED.at_time
+        AND cof_notification_rules.timezone = EXCLUDED.timezone THEN cof_notification_rules.last_fired_at
+        ELSE EXCLUDED.last_fired_at END,
+      enabled = TRUE
+    WHERE cof_notification_rules.user_id = EXCLUDED.user_id AND cof_notification_rules.kind = 'timi-guide-check-in'
+    RETURNING id
+  `
+  if (!rows.length) throw new Error('Check-in rule not saved')
+}
+
+export async function disableTimiCheckIn(userId: string) {
+  const sql = db()
+  if (!sql) throw new Error('Check-ins unavailable')
+  await sql`UPDATE cof_notification_rules SET enabled = FALSE WHERE user_id = ${userId} AND kind = 'timi-guide-check-in'`
+}
+
+export async function readTimiCheckIn(userId: string) {
+  const sql = db()
+  if (!sql) throw new Error('Check-ins unavailable')
+  const rows = (await sql`SELECT at_time, weekday_mask, timezone FROM cof_notification_rules
+    WHERE user_id = ${userId} AND kind = 'timi-guide-check-in' AND enabled = TRUE
+  `) as Array<{ at_time: string; weekday_mask: number; timezone: string }>
+  return rows[0] ?? null
 }

@@ -76,8 +76,7 @@ export async function recordRobokassaPayment(payload: PaymentPayload) {
   if (!sql) throw createError({ statusCode: 503, statusMessage: 'Subscription database is not configured' })
   await ensureSubscriptionsTable(sql)
 
-  const config = useRuntimeConfig() as unknown as { subscriptionDays?: number }
-  const days = Math.max(1, Number(config.subscriptionDays) || 31)
+
   const normalizedEmail = normalizeSubscriptionEmail(payload.email)
   if (!normalizedEmail.includes('@')) {
     throw createError({ statusCode: 400, statusMessage: 'Payment email is required' })
@@ -95,7 +94,7 @@ export async function recordRobokassaPayment(payload: PaymentPayload) {
       ${payload.paymentMethod || null},
       'active',
       NOW(),
-      NOW() + (${days} || ' days')::interval,
+      NOW() + INTERVAL '1 month',
       ${payload.raw}
     )
     ON CONFLICT (invoice_id) DO NOTHING

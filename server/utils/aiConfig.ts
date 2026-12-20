@@ -4,6 +4,7 @@ export interface AiConfig {
   baseUrl: string
   timeoutMs: number
   fallback?: AiConfig
+  transport?: 'openai-gpt5'
 }
 
 const DEFAULT_BASE_URL = 'https://api.openai.com/v1'
@@ -52,6 +53,19 @@ export function readAiConfig(): AiConfig | null {
   }
 }
 
+export function readBrandedTimiAiConfig(): AiConfig | null {
+  const model = clean(process.env.TIMI_AI_MODEL) || 'gpt-5.4-mini'
+  if (!/^gpt-5\.4-mini(?:-\d{4}-\d{2}-\d{2})?$/.test(model)) return null
+  const apiKey = clean(process.env.TIMI_OPENAI_API_KEY) || (process.env.TIMI_AI_MODEL ? clean(process.env.OPENAI_API_KEY) : '')
+  if (!apiKey) return null
+  return { model, apiKey, baseUrl: 'https://api.openai.com/v1', timeoutMs: DEFAULT_TIMEOUT_MS, transport: 'openai-gpt5' }
+}
+
+export function readTimiAiConfig(): AiConfig | null {
+  if (clean(process.env.TIMI_AI_MODEL) || clean(process.env.TIMI_OPENAI_API_KEY)) return readBrandedTimiAiConfig()
+  return readAiConfig()
+}
+
 function readFallbackConfig(): AiConfig | undefined {
   const apiKey = clean(process.env.AI_FALLBACK_API_KEY)
   const model = clean(process.env.AI_FALLBACK_MODEL)
@@ -78,4 +92,18 @@ export function readPlanModelOverride(): string | null {
 
 export function isAiConfigured(): boolean {
   return readAiConfig() !== null
+}
+
+/** A vision model is explicitly configured; don't forward images to a text fallback. */
+export function readAiVisionConfig(): AiConfig | null {
+  const model = clean(process.env.AI_VISION_MODEL)
+  if (!model) return null
+  const primary = readAiConfig()
+  const explicitKey = clean(process.env.AI_VISION_API_KEY)
+  const endpoint = clean(process.env.AI_VISION_BASE_URL)
+  const baseUrl = endpoint ? parseAiEndpoint(endpoint) : primary?.baseUrl ?? DEFAULT_BASE_URL
+  if (!baseUrl || baseUrl.startsWith('https://api.deepseek.com')) return null
+  const apiKey = explicitKey || (primary?.baseUrl === baseUrl ? primary.apiKey : '')
+  if (!apiKey) return null
+  return { model, apiKey, baseUrl, timeoutMs: primary?.timeoutMs ?? DEFAULT_TIMEOUT_MS }
 }

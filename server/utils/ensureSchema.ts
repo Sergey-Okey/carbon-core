@@ -197,6 +197,11 @@ export async function ensureAllSchemas() {
     `
 
     await sql`
+      CREATE UNIQUE INDEX IF NOT EXISTS cof_timi_guide_checkin_owner_uidx
+      ON cof_notification_rules (user_id) WHERE kind = 'timi-guide-check-in'
+    `
+
+    await sql`
       CREATE TABLE IF NOT EXISTS cof_notification_preferences (
         user_id TEXT PRIMARY KEY,
         enabled BOOLEAN NOT NULL DEFAULT TRUE,

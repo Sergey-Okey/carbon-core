@@ -1,5 +1,5 @@
 import { createError, defineEventHandler, getHeader, readBody, setResponseHeader } from 'h3'
-import { readAiConfig } from '../../utils/aiConfig'
+import { readTimiAiConfig } from '../../utils/aiConfig'
 import { requestOnce } from '../../utils/aiProvider'
 import { humanizeText, looksLikeSecret } from '../../utils/aiProtocol'
 import { enforceRateLimit } from '../../utils/rateLimit'
@@ -30,7 +30,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: 'Invalid question' })
   }
 
-  const config = readAiConfig()
+  const config = readTimiAiConfig()
   if (!config) throw createError({ statusCode: 503, statusMessage: 'Timi unavailable' })
 
   const now = Date.now()

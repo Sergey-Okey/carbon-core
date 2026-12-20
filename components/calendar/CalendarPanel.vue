@@ -73,7 +73,7 @@
         @add-event="openCalendarEventForm"
       />
 
-      <div ref="agenda" class="calendar__side">
+      <div ref="agenda" class="calendar__side" role="region" aria-label="Сведения календаря" tabindex="0">
         <CalendarDayPanel
           :date-key="selectedKey"
           :date="selectedDate"
@@ -541,7 +541,7 @@ function openMonth(month: number) {
   }
 
   .calendar__nav {
-    justify-self: end;
+    justify-self: start;
   }
 }
 
@@ -557,14 +557,22 @@ function openMonth(month: number) {
 }
 
 .calendar__side {
-  @include surface-panel;
+  @include hide-scrollbar;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
   min-block-size: 0;
   min-inline-size: 0;
-  padding-inline: var(--panel-padding);
-  border-radius: var(--radius-lg);
+  contain: size;
   overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
+  overscroll-behavior-y: contain;
+
+  > * { flex: 0 0 auto; }
+
+  &:focus-visible {
+    outline: var(--focus-ring-width) solid var(--color-text-secondary);
+    outline-offset: var(--space-1);
+  }
 }
 
 @media (max-height: 720px), (min-width: 768px) and (max-width: 1023px) {
@@ -585,8 +593,9 @@ function openMonth(month: number) {
   }
 
   .calendar__side {
-    overflow-y: visible;
-    padding-block-end: 0;
+    contain: none;
+    overflow: visible;
+    overscroll-behavior-y: auto;
   }
 }
 
@@ -609,7 +618,11 @@ function openMonth(month: number) {
   }
 
   .calendar__nav {
-    justify-self: end;
+    justify-self: stretch;
+  }
+
+  .calendar__reset {
+    margin-inline-start: auto;
   }
 }
 </style>

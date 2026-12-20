@@ -13,7 +13,7 @@ export class AiProviderError extends Error {
 
 export interface ChatMessage {
   role: 'system' | 'user' | 'assistant'
-  content: string
+  content: string | ({ type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } })[]
 }
 
 const MAX_ATTEMPTS = 3
@@ -95,8 +95,9 @@ export async function requestOnce(
       body: JSON.stringify({
         model: config.model,
         messages,
-        temperature: 0.4,
-        max_tokens: maxTokens,
+        ...(config.transport === 'openai-gpt5'
+          ? { reasoning_effort: 'none', max_completion_tokens: maxTokens }
+          : { temperature: 0.4, max_tokens: maxTokens }),
         response_format: { type: 'json_object' },
       }),
       signal: controller.signal,

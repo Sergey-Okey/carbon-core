@@ -67,8 +67,31 @@ test('registration requires explicit legal consent', async () => {
   assert.match(authPanel, /word-break: normal/)
   const consent = authPanel.match(/<AppCheckbox\b[^>]*v-model="form\.acceptedTerms"[\s\S]*?<\/AppCheckbox>/)?.[0]
   assert.ok(consent, 'registration checkbox is explicitly bound to consent')
-  assert.match(consent, /to="\/terms"/)
-  assert.match(consent, /to="\/privacy"/)
+  assert.match(consent, /условия использования/)
+  assert.doesNotMatch(consent, /<NuxtLink|конфиденциальност/)
+  const links = authPanel.match(/class="consent-block"[\s\S]*?<\/AppCheckbox>([\s\S]*?)<\/div>/)?.[1]
+  assert.match(links, /to="\/terms" target="_blank" rel="noopener noreferrer"/)
+  assert.match(links, /to="\/privacy" target="_blank" rel="noopener noreferrer"/)
+})
+
+test('OAuth can only present terms acceptance on an explicit registration', async () => {
+  const { oauthTermsQuery, TERMS_VERSION } = await import('../shared/legal.ts')
+  assert.equal(oauthTermsQuery(false, false), '')
+  assert.equal(oauthTermsQuery(false, true), '')
+  assert.equal(oauthTermsQuery(true, false), '')
+  assert.deepEqual(Object.fromEntries(new URLSearchParams(oauthTermsQuery(true, true))), {
+    acceptedTerms: 'true',
+    termsVersion: TERMS_VERSION,
+  })
+  const panel = await read('components/auth/AuthPanel.vue')
+  assert.match(panel, /oauthTermsQuery\(isRegister\.value, form\.acceptedTerms\)/)
+  assert.match(await read('stores/auth.store.ts'), /termsVersion: TERMS_VERSION/)
+  assert.match(await read('server/api/auth/register.post.ts'), /termsVersion === TERMS_VERSION/)
+  assert.match(await read('server/api/auth/[provider].get.ts'), /termsVersion === TERMS_VERSION/)
+  assert.match(await read('server/utils/oauth.ts'), /termsVersion === TERMS_VERSION/)
+  const storage = (await read('server/utils/authStorage.ts')).split('function upsertOAuthAccount')[1]
+  assert.match(storage, /if \(!sql\) \{\s*requireCurrentTerms\(termsVersion\)/)
+  assert.match(storage, /if \(byEmail\.length\)[\s\S]*?created: false[\s\S]*?requireCurrentTerms\(termsVersion\)[\s\S]*?INSERT INTO cof_users/)
 })
 
 test('registration does not require a phone number', async () => {

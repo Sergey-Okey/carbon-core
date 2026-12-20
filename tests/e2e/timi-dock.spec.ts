@@ -17,7 +17,7 @@ test('запрос на доске проходит от ввода до отв�
   await page.goto('/', { waitUntil: 'domcontentloaded' })
   await page.locator('.hero__actions button').filter({ hasText: 'Попробовать демо' }).first().click()
   await page.waitForURL(/\/app$/)
-  const consent = page.getByRole('button', { name: 'Без cookie' })
+  const consent = page.getByRole('button', { name: 'Без аналитики' })
   if (await consent.isVisible()) await consent.click()
   const searchField = page.getByRole('combobox', { name: 'Поиск на доске' })
   await expect(searchField).toBeVisible()

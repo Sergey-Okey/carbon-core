@@ -19,6 +19,7 @@ const sql = async (strings, ...values) => {
   queries.push(statement)
   if (statement.includes('INSERT INTO cof_subscriptions')) {
     assert.match(statement, /ON CONFLICT \(invoice_id\) DO NOTHING/)
+    assert.match(statement, /INTERVAL '1 month'/)
     const [email, invoice, , amount] = values
     if (!records.has(invoice)) records.set(invoice, { email, amount, paid_at: Date.now() })
   } else if (statement.includes('SELECT email, amount')) {

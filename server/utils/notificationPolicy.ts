@@ -238,6 +238,7 @@ const PUSH_KIND_MAX = 64
 const PUSH_TAG_MAX = 48
 
 const pushCopy: Record<string, { title: string; body: string; staticOnly?: boolean }> = {
+  'timi-guide-check-in': { title: 'Тими · Поддержка', body: 'Открой Тими, чтобы решить, что дальше.' },
   'daily-plan': { title: 'План дня', body: 'Выберите главное дело на сегодня.' },
   'habit-check': { title: 'Привычки', body: 'Отметьте привычки за сегодня.' },
   'weekly-review': { title: 'Обзор недели', body: 'Посмотрите, что удалось за неделю.' },

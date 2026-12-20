@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
+import { runInNewContext } from 'node:vm'
+import ts from 'typescript'
+import * as vue from 'vue'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 
@@ -78,7 +81,7 @@ test('readAnalyticsConsent maps storage to granted/denied/pending without any co
   const body = functionBody(composable, 'readAnalyticsConsent')
 
   assert.match(body, /localStorage\.getItem\(ANALYTICS_CONSENT_KEY\)/)
-  assert.match(body, /'granted'/)
+  assert.match(body, /decodeConsent\(value\)/)
   assert.match(body, /'denied'/)
   assert.match(body, /'pending'/)
   assert.doesNotMatch(body, /posthog|capture|opt_in|opt_out|ym\(|metrika/i)
@@ -135,7 +138,15 @@ test('analyticsEnabled is a constant without a runtime-config key', async () => 
 })
 
 
-test('no product events survive: no ANALYTICS_EVENTS, no track, no reachGoal calls', async () => {
+test('only the onboarding funnel can send approved event names', async () => {
+  const funnel = await read('utils/onboardingFunnel.ts')
+  const body = functionBody(funnel, 'trackFunnel')
+  assertOrdered(body, [
+    '!events.includes(event)',
+    "readAnalyticsConsent() !== 'granted'",
+    '!isYandexMetrikaInitialized()',
+    "window.ym(YANDEX_METRIKA_ID, 'reachGoal', event)",
+  ], 'goal privacy guards')
   const composable = await read('composables/useAnalytics.ts')
   const loader = await read('utils/yandexMetrika.ts')
   const plugin = await read('plugins/metrika.client.ts')
@@ -163,7 +174,7 @@ test('Metrika loader inits exactly once: module flag guards script and init', as
   assertOrdered(
     body,
     [
-      'if (!import.meta.client || initialized) return',
+      'if (!isAnalyticsPage() || initialized) return',
       'initialized = true',
       "window.ym(YANDEX_METRIKA_ID, 'init'",
     ],
@@ -173,20 +184,104 @@ test('Metrika loader inits exactly once: module flag guards script and init', as
   assert.match(loader, /export function isYandexMetrikaInitialized/)
 })
 
-test('Metrika loader runs only when consent is granted', async () => {
-  const plugin = await read('plugins/metrika.client.ts')
+async function analyticsTab(stored = {}) {
+  const listeners = {}
+  const scripts = []
+  const cookies = new Map()
+  const globals = {
+    URL,
+    watch: vue.watch,
+    defineNuxtPlugin: (fn) => fn,
+    useRouter: () => ({ afterEach(fn) { listeners.navigate = fn } }),
+    location: new URL('https://cof-board.com/'),
+    window: { addEventListener(name, fn) { listeners[name] = fn } },
+    document: {
+      get cookie() { return Array.from(cookies, ([k, v]) => k + '=' + v).join('; ') },
+      set cookie(pair) {
+        const [k, v] = pair.split(';')[0].split('=')
+        if (pair.includes('max-age=0')) cookies.delete(k)
+        else cookies.set(k, v)
+      },
+      createElement: () => ({}),
+      querySelector: () => scripts[0],
+      head: { appendChild(script) { scripts.push(script) } },
+    },
+    localStorage: {
+      ...stored,
+      getItem(key) { return this[key] ?? null },
+      setItem(key, value) { this[key] = value },
+      removeItem(key) { Reflect.deleteProperty(this, key) },
+    },
+  }
+  async function load(path) {
+    const source = (await read(path)).replaceAll('import.meta.client', 'true')
+    const js = ts.transpile(source, { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 })
+    const exports = {}
+    runInNewContext(js, { ...globals, exports, require: (id) => id === 'vue' ? vue : globals })
+    Object.assign(globals, exports)
+  }
+  await load('composables/useAnalytics.ts')
+  await load('utils/yandexMetrika.ts')
+  await load('utils/onboardingFunnel.ts')
+  await load('plugins/metrika.client.ts')
+  globals.default()
+  return { ...globals, ...globals.useAnalytics(), scripts, cookies, listeners }
+}
 
-  assert.match(
-    plugin,
-    /if \(consentStatus\.value === 'granted'\) \{[\s\S]{0,80}initYandexMetrika\(\)/
-  )
-  assert.match(
-    plugin,
-    /watch\(consentStatus,[\s\S]*?if \(status !== 'granted'\) return[\s\S]*?initYandexMetrika\(\)/
-  )
-  const firstCall = indexOfOrFail(plugin, 'initYandexMetrika()', 'plugin call')
-  const loadGuard = indexOfOrFail(plugin, "consentStatus.value === 'granted'", 'plugin guard')
-  assert.ok(loadGuard < firstCall, 'plugin: load must sit behind the granted guard')
+test('renew the old opt-in and cancel queued goals when a second tab revokes consent', async () => {
+  const key = 'cof-analytics-consent'
+  const tab = await analyticsTab({ [key]: 'granted' })
+  assert.equal(tab.consentStatus.value, 'pending')
+  assert.equal(tab.scripts.length, 0)
+  tab.acceptConsent()
+  assert.equal(tab.scripts.length, 1)
+  assert.equal(tab.scripts[0].referrerPolicy, 'no-referrer')
+  assert.equal(tab.trackFunnel('goal_entered'), true)
+  assert.equal(tab.trackFunnel('arbitrary_event'), false)
+  assert.ok(tab.window.ym.a.length > 0)
+  tab.cookies.set('_ym_uid', 'id')
+  tab.cookies.set('_ym_custom', 'data')
+  tab.cookies.set('session', 'preserve')
+  tab.localStorage['cof-activation:example'] = '{}'
+  tab.localStorage[key] = 'denied'
+  tab.listeners.storage({ key })
+  assert.equal(tab.window.ym.a.length, 0)
+  assert.equal(tab.trackFunnel('goal_entered'), false)
+  assert.equal(tab.cookies.has('_ym_uid'), false)
+  assert.equal(tab.cookies.has('_ym_custom'), false)
+  assert.equal(tab.cookies.get('session'), 'preserve')
+  assert.equal(tab.localStorage['cof-activation:example'], undefined)
+})
+
+test('stop a loaded counter immediately, resume only on safe URLs and explicit permission', async () => {
+  const tab = await analyticsTab({ 'cof-analytics-consent': 'denied' })
+  assert.equal(tab.consentStatus.value, 'denied')
+  tab.location.search = '?token=private'
+  tab.acceptConsent()
+  assert.equal(tab.scripts.length, 0)
+  tab.location.href = 'https://cof-board.com/privacy#analytics'
+  tab.listeners.navigate()
+  assert.equal(tab.scripts.length, 1)
+  const calls = tab.window.ym.a
+  assert.equal(calls[1][2], 'https://cof-board.com/privacy')
+  tab.scripts[0].onload()
+  tab.declineConsent()
+  assert.equal(calls.at(-1)[1], 'destruct')
+  tab.listeners.navigate()
+  assert.equal(calls.at(-1)[1], 'destruct')
+  tab.acceptConsent()
+  assert.equal(calls.at(-1)[1], 'hit')
+  for (const url of ['/invite/private', '/app#token', '/?code=private']) {
+    tab.location.href = tab.location.origin + url
+    tab.listeners.navigate()
+    assert.equal(calls.at(-1)[1], 'destruct')
+    assert.equal(tab.trackFunnel('landing_view'), false)
+  }
+  tab.location.href = 'https://cof-board.com/'
+  tab.document.referrer = 'https://cof-board.com/?token=private'
+  tab.listeners.navigate()
+  assert.equal(calls.at(-1)[1], 'destruct')
+  assert.doesNotMatch(JSON.stringify(calls), /private/)
 })
 
 test('Metrika init carries only the owner-approved flags', async () => {
@@ -195,8 +290,61 @@ test('Metrika init carries only the owner-approved flags', async () => {
   assert.match(loader, /YANDEX_METRIKA_ID = '111913443'/)
   assert.match(loader, /https:\/\/mc\.yandex\.ru\/metrika\/tag\.js\?id=/)
   const initCall = sliceBetween(loader, "'init', {", '})', 'metrika init flags')
-  for (const flag of ['webvisor: true', 'clickmap: true', 'accurateTrackBounce: true', 'trackLinks: true']) {
+  for (const flag of ['webvisor: false', 'clickmap: false', 'defer: true', 'trackLinks: false', 'sendTitle: false']) {
     assert.ok(initCall.includes(flag), `init flags must include ${flag}`)
+  }
+})
+
+test('only known campaign labels admit a landing visit, no labels leave the app in hits or goals', async () => {
+  const tab = await analyticsTab()
+  const tags = '?utm_source=yandex&utm_medium=cpc&utm_campaign=launch&utm_content=banner&utm_term=tasks'
+  tab.location.search = tags
+  tab.listeners.navigate()
+  assert.equal(tab.scripts.length, 0)
+  tab.location.search = '?utm_source=vk&token=secret'
+  tab.acceptConsent()
+  for (const url of [
+    '/?utm_source=vk&token=secret', '/?utm_source=yandex&oauth=success',
+    '/?utm_source=vk&utm_source=yandex', '/?utm_source=yandex&utm_term=person%40example.org',
+    '/?utm_source=vk&utm_campaign=12345678', '/?utm_source=vk&utm_campaign=https://example.org',
+    '/?utm_source=yandex#secret', '/?utm_source=vk&yclid=123456', '/app?utm_source=vk',
+  ]) {
+    tab.location.href = tab.location.origin + url
+    tab.listeners.navigate()
+    assert.equal(tab.scripts.length, 0, url)
+  }
+  tab.location.href = tab.location.origin + '/' + tags
+  tab.listeners.navigate()
+  assert.equal(tab.scripts.length, 1)
+  assert.equal(tab.trackFunnel('landing_view'), true)
+  const calls = tab.window.ym.a
+  assert.equal(calls[1][2], 'https://cof-board.com/')
+  assert.equal(calls[2][2], 'landing_view')
+  assert.doesNotMatch(JSON.stringify(calls), /utm_|launch|banner|tasks|secret/)
+  tab.scripts[0].onload()
+  tab.location.href = tab.location.origin + '/auth?mode=register&form=open'
+  tab.listeners.navigate()
+  assert.equal(calls.at(-1)[1], 'destruct')
+  assert.equal(calls.filter((call) => call[1] === 'hit').length, 1)
+})
+
+test('only the existing registration event fires on a clean app route after email or OAuth signup', async () => {
+  for (const redirect of ['', '?oauth=success&refresh=1&welcome=1']) {
+    const tab = await analyticsTab()
+    tab.location.href = tab.location.origin + '/app' + redirect
+    tab.document.referrer = redirect ? '' : tab.location.origin + '/auth?mode=register&form=open'
+    tab.acceptConsent()
+    tab.recordMilestone('example-account', 'registration', '2026-12-20')
+    if (redirect) {
+      assert.equal(tab.scripts.length, 0)
+      assert.equal(tab.localStorage['cof-activation:example-account'], undefined)
+      tab.location.search = ''
+      tab.listeners.navigate()
+      tab.listeners.navigate()
+    }
+    const calls = tab.window.ym.a
+    assert.equal(calls.filter((call) => call[2] === 'registration_complete').length, 1)
+    assert.doesNotMatch(JSON.stringify(calls), /oauth|mode=register|example-account|welcome/)
   }
 })
 
@@ -242,28 +390,24 @@ test('banner is visible only when analytics is enabled and consent is pending', 
 test('banner offers decline/accept buttons and a /privacy link', async () => {
   const banner = await read('components/base/AnalyticsConsent.vue')
 
-  assert.match(banner, /@click="decline"[\s\S]{0,160}?Без cookie/)
-  assert.match(banner, /@click="accept"[\s\S]{0,160}?Разрешить/)
-  assert.match(banner, /to="\/privacy"/)
+  assert.match(banner, /@click="decline"[\s\S]{0,160}?Без аналитики/)
+  assert.match(banner, /@click="accept"[\s\S]{0,160}?Разрешить аналитику/)
+  assert.match(banner, /to="\/privacy#analytics"/)
 })
 
-test('banner repeats the dictated cookie wording', async () => {
+test('banner distinguishes essential cookies from optional analytics', async () => {
   const banner = await read('components/base/AnalyticsConsent.vue')
 
-  assert.match(banner, /Этот сайт использует куки\./)
-
-  const openers = banner.match(/Этот сайт использует куки\./g) ?? []
-  assert.equal(openers.length, 1, 'диктовка стоит один раз: длинный текст и его мобильная копия убраны')
-
-  assert.match(banner, /<NuxtLink class="consent__link" to="\/privacy">Политике конфиденциальности<\/NuxtLink>/)
-  assert.match(banner, /<NuxtLink class="consent__link" to="\/terms">Условиях<\/NuxtLink>/)
+  assert.match(banner, /Яндекс Метрика/)
+  assert.match(banner, /Обязательные cookie работают при любом выборе/)
+  assert.doesNotMatch(banner, /Без cookie|Cookie не ставим/)
 })
 
 test('banner exposes a named region and a live region', async () => {
   const banner = await read('components/base/AnalyticsConsent.vue')
 
-  assert.match(banner, /role="region"/)
-  assert.match(banner, /aria-label="Согласие на использование файлов cookie"/)
+  assert.match(banner, /<section\b[^>]*aria-label="Аналитика сайта"/)
+  assert.match(banner, /aria-label="Аналитика сайта"/)
   assert.match(banner, /aria-live="polite"/)
   assert.match(banner, /role="status"/)
 })
@@ -363,15 +507,22 @@ test('nuxt and nginx script-src stay mirrored on wasm-unsafe-eval and blob:', as
 })
 
 
-test('privacy policy names Yandex Metrika, consent-gated visits only', async () => {
+test('privacy policy names Yandex Metrika, events and a real withdrawal control', async () => {
   const privacy = await read('pages/privacy.vue')
 
   assert.match(privacy, /Яндекс Метрика/)
   assert.match(privacy, /mc\.yandex\.ru/)
   assert.match(privacy, /только после вашего согласия/)
-  assert.match(privacy, /Продуктовые события не собираются/)
+  assert.match(privacy, /Продуктовые события/)
+  assert.doesNotMatch(privacy, /Продуктовые события не собираются/)
   assert.doesNotMatch(privacy, /posthog/i)
-  assert.match(privacy, /cookies Метрики \(`_ym_\*`\)\s*удаляются/)
+  assert.match(privacy, /доступные сайту cookie Метрики/)
+  assert.match(privacy, /id="analytics"/)
+  assert.match(privacy, /<AnalyticsPreferences\s*\/>/)
+  const prefs = await read('components/base/AnalyticsPreferences.vue')
+  assert.match(prefs, /declineConsent\(\)/)
+  assert.match(prefs, /acceptConsent\(\)/)
+  assert.match(prefs, /Отключить аналитику/)
 })
 
 test('аспект безопасности держит согласие на аналитике привязанным к нашему ключу', async () => {

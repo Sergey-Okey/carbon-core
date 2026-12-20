@@ -1,9 +1,14 @@
 import { mount, flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { beforeEach, expect, it } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
+import { ref } from 'vue'
 import { useState } from '#app'
 import SettingsPanel from '~/components/settings/SettingsPanel.vue'
 import { useSettingsStore } from '~/stores/settings.store'
+
+vi.mock('~/composables/useSubscriptionAccess', () => ({
+  useSubscriptionAccess: () => ({ hasAccess: ref(true), pending: ref(false), checkFailed: ref(false) }),
+}))
 
 beforeEach(() => {
   useState('settings-section', () => 'appearance').value = 'appearance'

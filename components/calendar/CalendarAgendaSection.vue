@@ -47,9 +47,10 @@ const open = ref(props.defaultOpen)
 
 <style scoped lang="scss">
 .calendar-agenda-section {
+  @include surface-panel;
   min-inline-size: 0;
-  padding-block: var(--space-2);
-  border-block-start: var(--ui-border);
+  padding: var(--space-2);
+  border-radius: var(--radius-lg);
 }
 
 .calendar-agenda-section__header {

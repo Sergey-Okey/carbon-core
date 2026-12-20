@@ -1,19 +1,25 @@
-import { initYandexMetrika } from '~/utils/yandexMetrika'
-
-import { trackFunnel } from '~/utils/onboardingFunnel'
+import { initYandexMetrika, isAnalyticsPage, stopYandexMetrika } from '~/utils/yandexMetrika'
+import { flushRegistrationMilestone, trackFunnel } from '~/utils/onboardingFunnel'
 
 export default defineNuxtPlugin(() => {
   const { consentStatus } = useAnalytics()
 
-  if (consentStatus.value === 'granted') {
+  function syncCounter() {
+    if (consentStatus.value !== 'granted' || !isAnalyticsPage()) {
+      stopYandexMetrika()
+      return
+    }
     initYandexMetrika()
-    return
   }
 
-  const stop = watch(consentStatus, (status) => {
-    if (status !== 'granted') return
-    initYandexMetrika()
-    if (window.location.pathname === '/') trackFunnel('landing_view')
-    stop()
+  useRouter().afterEach((_to, _from, failure) => {
+    if (failure) return
+    syncCounter()
+    flushRegistrationMilestone()
   })
+  watch(consentStatus, (status, previous) => {
+    syncCounter()
+    if (status !== 'granted') flushRegistrationMilestone()
+    if (previous && status === 'granted' && location.pathname === '/') trackFunnel('landing_view')
+  }, { immediate: true, flush: 'sync' })
 })

@@ -367,8 +367,20 @@ onUnmounted(() => {
   }
 
   &.active {
-    color: var(--color-text-primary);
-    background: color-mix(in srgb, var(--color-accent) 16%, transparent);
+    background: var(--color-accent);
+    color: var(--color-accent-ink, var(--color-bg));
+
+    &:focus-visible {
+      outline: var(--focus-ring-width) solid currentColor;
+      outline-offset: calc(-1 * var(--focus-ring-width));
+    }
+  }
+}
+
+@media (forced-colors: active) {
+  .icon-picker__tab.active {
+    outline: var(--focus-ring-width) solid CanvasText;
+    outline-offset: calc(-1 * var(--focus-ring-width));
   }
 }
 

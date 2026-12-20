@@ -121,9 +121,7 @@ useResizeObserver([tray, track], revealSelection)
   inset-inline-start: 0;
   inline-size: calc((100% + var(--space-1)) / var(--count) - var(--space-1));
   transform: translateX(calc(var(--selected) * (100% + var(--space-1))));
-  background-color: var(--color-surface-1);
-  border: var(--ui-border);
-  border-color: color-mix(in srgb, var(--color-accent) 58%, transparent);
+  background-color: var(--color-accent);
   box-shadow: var(--shadow-xs);
   pointer-events: none;
 }
@@ -172,13 +170,13 @@ useResizeObserver([tray, track], revealSelection)
   }
 
   &.active {
-    color: var(--color-text-primary);
+    color: var(--color-accent-ink, var(--color-bg));
+
+    &:focus-visible { outline-color: currentColor; }
   }
 
-  &:disabled {
-    cursor: not-allowed;
-    color: var(--color-text-muted);
-  }
+  &:disabled { cursor: not-allowed; }
+  &:disabled:not(.active) { color: var(--color-text-muted); }
 }
 
 @media (forced-colors: active) {

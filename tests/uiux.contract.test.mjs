@@ -1205,7 +1205,7 @@ test('the shared control refresh keeps labels, native form semantics and keyboar
 test('auth keeps recovery beside submit and support below the flexible footer spacer', async () => {
   const panel = await read('components/auth/AuthPanel.vue')
   assert.match(panel, /<div class="auth-form__cta"[^>]+auth-form__cta--login[\s\S]+?<AppButton type="submit"[\s\S]+?class="forgot"/)
-  assert.match(panel, /\.auth-form__cta--login\s*\{[^}]*grid-template-columns: minmax\(0, 1fr\) var\(--touch-target\)/)
+  assert.match(panel, /\.auth-form__cta--login\s*\{[^}]*grid-template-columns: minmax\(0, 1fr\) var\(--control-height\)/)
   assert.match(panel, /icon-only class="forgot"\s+aria-label="Забыли пароль\?" title="Забыли пароль\?" @click="openResetMode"/)
   assert.match(panel, /<KeyRound :size="20" aria-hidden="true"\s*\/>/)
   assert.match(panel, /&::after \{ order: 1; \}/)
