@@ -64,11 +64,11 @@ describe('useTimi: недостающие типы отмены', () => {
     setActivePinia(createPinia())
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(NOW)
-    useTimi().newChat()
+    useTimi().clear()
   })
 
   afterEach(() => {
-    useTimi().newChat()
+    useTimi().clear()
     vi.mocked($fetch).mockReset()
     vi.useRealTimers()
   })

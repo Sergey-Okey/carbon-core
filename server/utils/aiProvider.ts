@@ -96,7 +96,7 @@ export async function requestOnce(
         model: config.model,
         messages,
         ...(config.transport === 'openai-gpt5'
-          ? { reasoning_effort: 'none', max_completion_tokens: maxTokens }
+          ? { reasoning_effort: config.reasoningEffort ?? 'none', max_completion_tokens: maxTokens }
           : { temperature: 0.4, max_tokens: maxTokens }),
         response_format: { type: 'json_object' },
       }),
@@ -129,7 +129,9 @@ export async function requestOnce(
     }
     const choice = payload.choices?.[0]
     const content = choice?.message?.content
-    if (typeof content !== 'string' || !content.trim()) {
+    // Even non-empty content can be truncated inside a JSON action. Never
+    // forward that fragment to the repair prompt as if it were complete.
+    if (choice?.finish_reason === 'length' || typeof content !== 'string' || !content.trim()) {
       const empty = new AiProviderError('Модель вернула пустой ответ.', 502)
       empty.retryWithMoreTokens = choice?.finish_reason === 'length'
       throw empty

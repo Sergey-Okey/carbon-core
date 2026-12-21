@@ -60,6 +60,8 @@ export function parseGuideCommand(input: string): GuideCommand | null {
   }
   const forget = line.match(/^(?:забудь|удали из памяти)\s+(?:мой |мое |моё |мои )?(город|обычное время|время|обычный бюджет|бюджет|опыт|предпочтения?)$/iu)
   if (forget) return { kind: 'forget', field: fields[forget[1]!.toLowerCase()]! }
+  // Reconsidering a suggestion is conversational, not a request to edit a profile.
+  if (/^забудь (?:об этом|это|предыдущий вариант|прошлый вариант|прошлый план|эту идею)(?:[\s\p{P}]|$)/iu.test(line)) return null
   return /^(?:запомни|забудь|удали из памяти)(?:\s|[:,]|$)/iu.test(line) ? { kind: 'help' } : null
 }
 
@@ -104,7 +106,7 @@ export function guideCommandReply(command: GuideCommand, profile: GuideProfile):
   return guideReply('Можно сохранять, менять и удалять город, обычное время, обычный бюджет, опыт и предпочтения. Примеры: «Запомни: город — Казань», «Обнови время: 20 минут вечером», «Забудь мой город».')
 }
 
-export function guideNextStep(input: string, snapshot: AiPromptWorkspaceSnapshot | null): TimiReply | null {
+export function guideNextStep(input: string, snapshot: AiPromptWorkspaceSnapshot | null) {
   const line = commandText(input)
   const support = /^(?:поддержи меня|помоги вернуться к цели|дай маленький шаг|я застрял[а]?)[ ]*$/iu.test(line)
   const review = /^(?:подведи итоги|что (?:у меня )?получилось)$/iu.test(line)
@@ -134,27 +136,22 @@ export function guideNextStep(input: string, snapshot: AiPromptWorkspaceSnapshot
       const activeLink = eligible.find(id => activeStages.has(id))
       return [{ task, stage: stages.find(s => s.id === (activeLink ?? eligible[0])), rank: overdue ? 0 : due === today ? 1 : activeLink ? 2 : 3, due }]
     }).sort((a, b) => a.rank - b.rank || a.due.localeCompare(b.due))
-  if (review && stages.length && !plan?.partial) {
-    const completed = stages.filter(s => done.has(s.id) && typeof s.title === 'string' && !looksLikeSecret(s.title))
-      .slice(0, 3).map(s => '«' + s.title.replace(/\s+/gu, ' ').slice(0, 90) + '»')
-    const result = 'На этой доске завершено ' + done.size + ' из ' + stages.length + ' этапов.'
-    return guideReply(result + (completed.length ? ' Среди них: ' + completed.join(', ') + '.' : ''),
-      done.size ? 'Какой из этих шагов помог продвинуть цель сильнее всего?' : 'Какой маленький результат помог бы сдвинуться с места?')
-  }
+  // Send facts, never a prewritten reply for the model to echo.
   const picked = tasks[0]
-  if (!picked) {
-    if (stages.length && done.size === stages.length && !plan?.partial) return guideReply('Все видимые этапы этой доски завершены. Самый простой следующий шаг: сравни итог с исходной целью и отметь, что ещё осталось.')
-    return guideReply('На этой доске не вижу подходящей открытой задачи, которую можно уверенно предложить сейчас.',
-      'Что сейчас мешает продвинуться или какой этап хочешь продолжить?')
+  return {
+    intent: review ? 'review' : support ? 'support' : 'next',
+    visibleStages: stages.length,
+    completedStages: done.size,
+    partial: Boolean(plan?.partial),
+    completed: review ? stages.filter(s => done.has(s.id) && typeof s.title === 'string' && !looksLikeSecret(s.title))
+      .slice(0, 3).map(s => s.title.slice(0, 90)) : undefined,
+    candidate: picked && !review ? {
+      title: picked.task.title.slice(0, 160),
+      stage: typeof picked.stage?.title === 'string' && !looksLikeSecret(picked.stage.title) ? picked.stage.title.slice(0, 120) : undefined,
+      due: picked.due || undefined,
+      overdue: picked.rank === 0,
+    } : null,
   }
-  const title = picked.task.title.replace(/\s+/g, ' ').slice(0, 160)
-  const progress = stages.length ? 'По видимым этапам: ' + done.size + ' из ' + stages.length + ' завершено. ' : ''
-  if (support) return guideReply(progress + 'Не нужно делать всё сразу. Возьми «' + title + '» и выбери один кусок, на который хватит 5–10 минут.',
-    'Что мешает начать: не хватает времени, ясности или чего-то ещё?')
-  const why = picked.rank === 0 ? 'У неё уже прошёл срок.' : picked.rank === 1 ? 'Она запланирована на сегодня.' :
-    'Она относится к текущей доске' + (picked.stage?.title && !looksLikeSecret(picked.stage.title) ? ' (этап «' + picked.stage.title.slice(0, 120) + '»)' : '') + '.'
-  return guideReply(progress + 'Начни с задачи «' + title + '». ' + why +
-    ' Если целиком не успеваешь, выдели 10 минут и сделай первый конкретный кусок.')
 }
 
 export function allowsGuideChanges(input: string) {

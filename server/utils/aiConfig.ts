@@ -5,6 +5,7 @@ export interface AiConfig {
   timeoutMs: number
   fallback?: AiConfig
   transport?: 'openai-gpt5'
+  reasoningEffort?: 'none' | 'low' | 'medium'
 }
 
 const DEFAULT_BASE_URL = 'https://api.openai.com/v1'

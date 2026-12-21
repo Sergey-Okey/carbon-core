@@ -35,37 +35,6 @@
       </button>
     </header>
 
-    <details v-if="isMobile && chats.length > 1" class="timi-hub__workspace-menu">
-      <summary aria-label="Действия Тими"><Ellipsis :size="20" aria-hidden="true" /></summary>
-      <div class="timi-hub__workspace-options">
-        <nav v-if="isMobile && chats.length > 1" class="timi-hub__chats" aria-label="Чаты Тими">
-      <div
-        v-for="chat in chats"
-        :key="chat.id"
-        class="timi-hub__chat"
-        :class="{ 'is-active': chat.id === activeChatId }"
-      >
-        <button
-          type="button"
-          class="timi-hub__chat-open"
-          :aria-current="chat.id === activeChatId ? 'true' : undefined"
-          @click="switchChat(chat.id)"
-        >
-          {{ chatTitle(chat) }}
-        </button>
-        <button
-          type="button"
-          class="timi-hub__chat-kill"
-          aria-label="Удалить чат"
-          @click.stop="deleteChat(chat.id)"
-        >
-          <X :size="12" aria-hidden="true" />
-        </button>
-      </div>
-        </nav>
-      </div>
-    </details>
-
     <header v-if="!messages.length" class="timi-hub__head">
       <div v-if="isMobile && !pendingCard" class="timi-hub__orb-stage">
         <div ref="heroOrb" class="timi-hub__orb">
@@ -137,6 +106,8 @@
     <TimiDockStatus
       v-else-if="showDockResult"
       :result="result"
+      :widget="lastDockMessage?.widget"
+      @widget-action="lastDockMessage && onWidgetAction(lastDockMessage.id, $event)"
       :busy="false"
       :failed="false"
     />
@@ -154,16 +125,14 @@
 </template>
 
 <script setup lang="ts">
-import Ellipsis from 'lucide-vue-next/dist/esm/icons/ellipsis.js'
 import TimiHeroOrb from './TimiHeroOrb.vue'
 import X from 'lucide-vue-next/dist/esm/icons/x.js'
 import TimiDockStatus from './TimiDockStatus.vue'
 import { TIMI_DAY_PHRASES, timiDisciplineRedMix, timiPhraseOfDay } from '~/composables/useTimi'
-import type { TimiChat } from '~/composables/useTimi'
 
 const props = defineProps<{ attachedDock?: boolean }>()
 const emit = defineEmits<{ ready: []; close: [] }>()
-const { phase, pendingCard, chats, activeChatId, messages, status, switchChat, deleteChat, loadHistory, buildingPlan, editUserMessage, retryLast, cancelQueued, applyWidgetAction } = useTimi()
+const { phase, pendingCard, activeChatId, messages, status, loadHistory, buildingPlan, editUserMessage, retryLast, cancelQueued, applyWidgetAction } = useTimi()
 function onWidgetAction(messageId: string, payload: { index: number; action: 'complete' | 'snooze' | 'remove' }) {
   void applyWidgetAction(messageId, payload.index, payload.action)
 }
@@ -238,6 +207,10 @@ const onBoard = computed(() => !!props.attachedDock)
 const docked = onBoard
 const showSummary = ref(status.value === 'typing' || !!messages.value.length)
 const hasRequest = computed(() => messages.value.some((message) => message.role === 'user' && !message.queued))
+const lastDockMessage = computed(() => {
+  const last = messages.value.at(-1)
+  return last?.role === 'agent' ? last : null
+})
 const result = computed(() => {
   if (status.value === 'typing') {
     if (phase.value === 'context') return 'Собираю контекст…'
@@ -246,7 +219,10 @@ const result = computed(() => {
   }
   const last = messages.value.at(-1)
   if (last?.role !== 'agent') return 'Ответ остановлен'
-  return last.text || last.question || 'План обновлён'
+  const answer = last.text || last.question || 'План обновлён'
+  return last.question && !last.options?.length && !answer.includes(last.question)
+    ? [answer, last.question].join('\n\n')
+    : answer
 })
 
 const hasDockFeedback = computed(() => docked.value && showSummary.value && hasRequest.value && !pendingCard.value)
@@ -293,10 +269,6 @@ const hubAccentStyle = computed(() => ({
 
 function refreshDisciplineMix() {
   redMixPercent.value = timiDisciplineRedMix()
-}
-
-function chatTitle(chat: TimiChat): string {
-  return chat.messages.find((message) => message.role === 'user')?.text ?? (chat.title || 'Новый чат')
 }
 
 const phraseOfDay = ref(timiPhraseOfDay())
@@ -688,81 +660,6 @@ watch(
   color: var(--timi-ink);
 }
 
-.timi-hub__chats {
-  @include hide-scrollbar;
-  position: relative;
-  z-index: 1;
-  flex: 0 0 auto;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  max-block-size: calc(var(--space-16) + var(--space-2));
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding-inline: var(--space-3);
-  padding-block: var(--space-2);
-}
-
-.timi-hub__chat {
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: var(--space-1);
-  min-inline-size: 0;
-  border-radius: var(--radius-full);
-  background: color-mix(in srgb, var(--timi-ink) 8%, transparent);
-  -webkit-backdrop-filter: var(--glass-filter);
-  backdrop-filter: var(--glass-filter);
-
-  &.is-active {
-    background: color-mix(in srgb, var(--timi-ink) 16%, transparent);
-  }
-}
-
-.timi-hub__chat-open {
-  @include meta-text;
-  @include text-ellipsis;
-  max-inline-size: calc(var(--space-16) * 2);
-  padding: var(--space-1) var(--space-3);
-  border: none;
-  background: none;
-  color: var(--timi-ink-dim);
-  cursor: pointer;
-  touch-action: manipulation;
-
-  .timi-hub__chat.is-active & {
-    color: var(--timi-ink);
-    font-weight: var(--weight-semibold);
-  }
-}
-
-.timi-hub__chat-kill {
-  display: none;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: center;
-  inline-size: var(--space-6);
-  block-size: var(--space-6);
-  margin-inline-end: var(--space-1);
-  padding: 0;
-  border: none;
-  border-radius: var(--radius-full);
-  background: none;
-  color: var(--timi-ink-dim);
-  cursor: pointer;
-  touch-action: manipulation;
-
-  .timi-hub__chat.is-active & {
-    display: inline-flex;
-  }
-
-  @media (hover: hover) and (pointer: fine) {
-    &:hover {
-      color: var(--color-error);
-    }
-  }
-}
-
 .timi-hub__feed {
   @include hide-scrollbar;
   position: relative;
@@ -929,37 +826,6 @@ watch(
     }
   }
 
-  .timi-hub__workspace-menu {
-    position: absolute;
-    inset-block-start: var(--space-2);
-    inset-inline-end: max(var(--space-2), env(safe-area-inset-right, 0px));
-    z-index: 2;
-
-    > summary {
-      display: grid;
-      inline-size: var(--touch-target);
-      block-size: var(--touch-target);
-      margin-inline-start: auto;
-      place-items: center;
-      list-style: none;
-      color: var(--timi-ink-dim);
-      border-radius: var(--radius-full);
-      cursor: pointer;
-
-      &::-webkit-details-marker { display: none; }
-      &:focus-visible { @include input-focus; }
-    }
-  }
-
-  .timi-hub__workspace-options {
-    @include ui-matte-surface;
-    display: grid;
-    gap: var(--space-1);
-    inline-size: min(16rem, calc(100dvw - var(--space-4)));
-    padding: var(--space-2);
-    border: var(--ui-border);
-    border-radius: var(--radius-lg);
-  }
 }
 
 

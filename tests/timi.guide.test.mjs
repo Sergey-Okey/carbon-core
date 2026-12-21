@@ -42,10 +42,12 @@ test('remembers explicit fields, rejects private identifiers and skips one-time 
 
 test('next step uses the board, deadlines, dependencies and calendar conflicts without mutating', () => {
   const reply = guideNextStep('Что дальше?', board)
-  assert.match(reply.message, /1 из 3/)
-  assert.match(reply.message, /Написать двум площадкам/)
-  assert.doesNotMatch(reply.message, /Чужая задача|Заказать меню|Поехать/)
-  assert.deepEqual(reply.actions, [])
+  assert.equal(reply.completedStages, 1)
+  assert.equal(reply.visibleStages, 3)
+  assert.equal(reply.candidate.title, 'Написать двум площадкам')
+  assert.doesNotMatch(JSON.stringify(reply), /Чужая задача|Заказать меню|Поехать/)
+  assert.equal(reply.message, undefined)
+  assert.equal(reply.actions, undefined)
   assert.equal(guideNextStep('Хочу спланировать поездку', board), null)
   assert.match(TIMI_SYSTEM_PROMPT, /покупатель и спрос/)
   assert.match(TIMI_SYSTEM_PROMPT, /Поездка/)

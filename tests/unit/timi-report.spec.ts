@@ -166,7 +166,7 @@ describe('useTimi: отмена действия', () => {
     stubAgent([{ kind: 'completeTask', payload: { id: habit!.id } }])
 
     const timi = useTimi()
-    timi.newChat()
+    timi.clear()
     await timi.send('отметь воду')
     await flushPromises()
 
@@ -200,7 +200,7 @@ describe('useTimi: отмена действия', () => {
     const habit = tasks.addTask({ title: 'Зарядка', type: 'HABIT', tagIds: [] })!
     stubAgent([{ kind: 'completeTask', payload: { id: habit.id } }])
     const timi = useTimi()
-    timi.newChat()
+    timi.clear()
     await timi.send('отметь зарядку')
     await flushPromises()
     const row = timi.appliedActions.value.find((item) => item.undoable)!
@@ -235,7 +235,7 @@ describe('useTimi: отмена действия', () => {
     const task = tasks.addTask({ title: 'Позвонить', type: 'TASK_DAY', tagIds: [] })!
     stubAgent([{ kind: 'completeTask', payload: { id: task.id } }])
     const timi = useTimi()
-    timi.newChat()
+    timi.clear()
     await timi.send('закрой задачу')
     await flushPromises()
     expect(tasks.tasks.find((item) => item.id === task.id)!.done).toBe(true)
@@ -260,7 +260,7 @@ describe('useTimi: отмена действия', () => {
     const task = tasks.addTask({ title: 'Старое имя', type: 'TASK_DAY', tagIds: [] })!
     stubAgent([{ kind: 'updateTask', payload: { id: task.id, newTitle: 'Новое имя' } }])
     const timi = useTimi()
-    timi.newChat()
+    timi.clear()
     await timi.send('переименуй')
     await flushPromises()
     expect(tasks.tasks.find((item) => item.id === task.id)!.title).toBe('Новое имя')
@@ -308,14 +308,14 @@ describe('TimiPanel: фокус при открытии и закрытии от
 
   beforeEach(() => {
     setActivePinia(createPinia())
-    useTimi().newChat()
+    useTimi().clear()
     setWidth(1440)
     window.innerHeight = 900
     vi.stubGlobal('visualViewport', Object.assign(new EventTarget(), { height: 900, offsetTop: 0 }))
   })
 
   afterEach(() => {
-    useTimi().newChat()
+    useTimi().clear()
     vi.mocked($fetch).mockReset()
     vi.unstubAllGlobals()
     window.innerHeight = originalHeight
@@ -365,7 +365,7 @@ describe('TimiPanel: фокус при открытии и закрытии от
     expect(document.activeElement).toBe(wrapper.get(CLOSE_REPORT).element)
   })
 
-  it.each(['крестик', 'Готово', 'Escape'])('на мобиле 4→3 и %s возвращает фокус на Новый чат без фокуса поля', async (via) => {
+  it.each(['крестик', 'Готово', 'Escape'])('на мобиле 4→3 и %s возвращает фокус на Очистить чат без фокуса поля', async (via) => {
     setWidth(390)
     stubAgent(four)
     const wrapper = mountPanel()
@@ -380,7 +380,7 @@ describe('TimiPanel: фокус при открытии и закрытии от
     await close(wrapper, via)
 
     expect(wrapper.findComponent(TimiReport).exists()).toBe(false)
-    expect(document.activeElement).toBe(wrapper.get(NEW_CHAT).element)
+    expect(document.activeElement).toBe(wrapper.get('[aria-label="Очистить чат"]').element)
     expect(fieldFocus).not.toHaveBeenCalled()
     expect(wrapper.classes()).not.toContain('is-keyboard-open')
   })
@@ -431,7 +431,7 @@ describe('TimiPanel: фокус при открытии и закрытии от
     expect(wrapper.findComponent(TimiReport).exists()).toBe(false)
     expect(wrapper.find(FIELD).exists()).toBe(true)
     if (width <= 767) {
-      expect(document.activeElement).toBe(wrapper.get(NEW_CHAT).element)
+      expect(document.activeElement).toBe(wrapper.get('[aria-label="Очистить чат"]').element)
       expect(fieldFocus).not.toHaveBeenCalled()
     } else {
       expect(wrapper.find(NEW_CHAT).exists()).toBe(false)

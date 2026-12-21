@@ -215,6 +215,32 @@ export const useTasksStore = defineStore(
       branchesStore.refreshMilestonesByTaskId(task.id)
     }
 
+    function undoTodayHabitCompletion(id: string): boolean {
+      const task = tasks.value.find(item => item.id === id)
+      const boards = useBranchesStore()
+      const board = boards.getActiveBoard()
+      if (!task || task.type !== 'HABIT' || isArchivedTask(task) ||
+        board?.role === 'viewer' || board?.role === 'copy') return false
+      const today = getLocalDateKey(new Date())
+      const log = completionLog.value
+      for (let i = log.length - 1; i >= 0; i--) {
+        const entry = log[i]
+        if (entry.taskId !== id || entry.type !== 'HABIT' || reminderCompletionDateKey(entry) !== today) continue
+        log.splice(i, 1)
+        const last = log.reduce((latest, item) =>
+          item.taskId === id && item.type === 'HABIT' ? Math.max(latest, item.at) : latest, 0)
+        task.lastCompletedAt = last || undefined
+        task.updatedAt = Date.now()
+        bumpHistory(today, -1)
+        const user = useUserStore()
+        user.decrementCompletedTasks()
+        user.reduceLeaguePoints(25 * Math.max(1, getTaskTags(task).length))
+        boards.refreshMilestonesByTaskId(id)
+        return true
+      }
+      return false
+    }
+
     function moveHabitCompletion(id: string, fromDateKey: string, toDateKey: string): boolean {
       if (!isReminderDateKey(fromDateKey) || !isReminderDateKey(toDateKey)) return false
 
@@ -627,6 +653,7 @@ export const useTasksStore = defineStore(
       getArchivedTasks,
       getHabits,
       canAddTask,
+      undoTodayHabitCompletion,
       moveHabitCompletion,
       pruneDeletedTasks,
       pruneCompletedTasks,

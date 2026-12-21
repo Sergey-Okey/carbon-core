@@ -1,4 +1,5 @@
-import { computed, ref, shallowRef, watch } from 'vue'
+import { computed, ref, shallowRef } from 'vue'
+import { timiAssistantText } from '~/shared/timiHistory'
 import type { Edge, Node } from '@vue-flow/core'
 import { useTasksStore } from '~/stores/tasks.store'
 import { useBranchesStore } from '~/stores/branches.store'
@@ -57,7 +58,52 @@ export interface TimiMessage {
   actions?: TimiActionReport[]
   searched?: string
   widget?: TimiWidget | null
+  liveWidget?: TimiLiveWidgetKind
+  card?: TimiCard
+  voice?: boolean
+  photo?: boolean
+  failed?: boolean
   queued?: boolean
+}
+
+const LIVE_WIDGETS = ['tasks', 'habits', 'calendar', 'stats', 'boards'] as const
+export type TimiLiveWidgetKind = typeof LIVE_WIDGETS[number]
+export type TimiVoiceGrant = { text: string; grant: string }
+type VoiceReply = (reply: TimiVoiceGrant | null) => void
+type SendOptions = { card?: TimiCard; voice?: boolean; onVoiceReply?: VoiceReply; existingId?: string }
+type ChatResponse = {
+  chatId?: string
+  reply: {
+    message: string
+    question?: string | null
+    options?: TimiOption[]
+    actions?: TimiAction[]
+    widget?: TimiWidget | null
+    liveWidget?: TimiLiveWidgetKind
+  }
+  persisted?: boolean
+  searched?: string | null
+  memory?: string[]
+  speech?: TimiVoiceGrant | null
+}
+
+function answerMessage(id: string, { reply, searched }: ChatResponse): TimiMessage {
+  if (!reply.message?.trim() && !reply.question?.trim()) throw new Error('Empty Timi response')
+  const liveWidget = reply.liveWidget && LIVE_WIDGETS.includes(reply.liveWidget) ? reply.liveWidget : undefined
+  return {
+    id, role: 'agent', text: reply.message, question: reply.question, options: reply.options ?? [],
+    searched: searched || undefined, widget: liveWidget ? null : reply.widget ?? null, liveWidget,
+  }
+}
+
+function conversationHistory(list: TimiMessage[], existingId?: string) {
+  return list.filter(message => !message.queued && !message.failed && message.id !== existingId)
+    .slice(-20).map(message => ({
+      role: message.role === 'agent' ? 'assistant' : 'user',
+      text: message.role === 'agent'
+        ? timiAssistantText(message.text, message.question, message.options)
+        : message.text.slice(0, 2000),
+    }))
 }
 
 export interface TimiChat {
@@ -103,7 +149,6 @@ export function timiPhraseOfDay(now: Date = new Date()): string {
 }
 
 const chats = ref<TimiChat[]>([{ id: 'chat-1', messages: [] }])
-let chatSeq = 2
 interface TimiCard {
   id: string
   kind: 'task' | 'milestone'
@@ -120,7 +165,9 @@ const draft = ref('')
 let historyState = { loading: false, loaded: false }
 
 const phase = ref<'context' | 'request' | 'apply'>('context')
-const queued = ref<Array<{ id: string; text: string; card?: TimiCard }>>([])
+const queued = ref<Array<{ id: string; text: string; boardId: string; card?: TimiCard }>>([])
+const regeneratingId = ref<string | null>(null)
+const regenerationError = ref<{ id: string; text: string } | null>(null)
 let abortController: AbortController | null = null
 
 const pendingChoices = ref<{ chatId: string; messageId: string; options: TimiOption[] } | null>(null)
@@ -183,8 +230,16 @@ function setActiveMessages(next: TimiMessage[]) {
 
 function pushMessage(role: TimiMessage['role'], text: string, extra: Partial<TimiMessage> = {}) {
   const id = `timi-${nextId++}`
-  setActiveMessages([...messages.value, { id, role, text, ...extra }])
+  appendMessage({ id, role, text, ...extra })
   return id
+}
+
+// Keep queued turns at the end so each answer follows its own question.
+function appendMessage(message: TimiMessage) {
+  const list = [...messages.value]
+  const index = message.queued ? -1 : list.findIndex(entry => entry.queued)
+  list.splice(index < 0 ? list.length : index, 0, message)
+  setActiveMessages(list)
 }
 
 const MEMORY_PREFIX = 'cof-timi-memory'
@@ -222,6 +277,8 @@ function persistMemory() {
 function bindOwner(owner: string) {
   if (owner === memoryOwner) return
   abortController?.abort()
+  regeneratingId.value = null
+  regenerationError.value = null
   queued.value = []
   pendingChoices.value = null
   undoRegistry.clear()
@@ -233,7 +290,6 @@ function bindOwner(owner: string) {
   draft.value = ''
   memory.value = readMemory(owner)
   chats.value = [{ id: 'chat-1', messages: [] }]
-  chatSeq = 2
   activeChatId.value = 'chat-1'
   buildingPlan.value = false
   status.value = 'idle'
@@ -292,7 +348,9 @@ export function buildTimiSnapshot(activeBoardOnly = false) {
       ...(reminder.at <= now.getTime() ? { overdue: true } : {}),
     })),
     friends: [] as string[],
-    boards: (activeBoardOnly ? (activeBoard ? [activeBoard] : []) : branches.boards || []).slice(0, 8).map((board) => ({
+    boards: (activeBoardOnly ? (activeBoard ? [activeBoard] : []) :
+      activeBoard ? [activeBoard, ...branches.boards.filter(board => board.id !== activeBoard.id)] : branches.boards || []
+    ).slice(0, 8).map((board) => ({
       id: board.id,
       name: board.name,
       branches: board.branches?.length ?? 0,
@@ -304,7 +362,7 @@ export function buildTimiSnapshot(activeBoardOnly = false) {
                   id: milestone.id,
                   title: milestone.name.slice(0, 120),
                   branch: branch.displayName.slice(0, 80),
-                  status: milestone.status,
+                  status: milestone.achieved ? 'completed' : milestone.status,
                   tasks: (milestone.taskIds || []).length,
                 })),
               )
@@ -1323,26 +1381,33 @@ export function useTimi() {
     else ui.openAiAgent()
   }
 
-  async function send(text: string, options: { appendUser?: boolean; card?: TimiCard } = {}) {
-    const trimmed = text.trim()
+  async function send(text: string, options: SendOptions = {}) {
+    const trimmed = text.trim().slice(0, 2000)
     if (!trimmed) {
       status.value = 'error'
       return
     }
 
-    appliedActions.value = []
-    undoRegistry.clear()
-
+    const branches = useBranchesStore()
     if (status.value === 'typing') {
-      const id = pushMessage('user', trimmed, { queued: true })
-      queued.value = [...queued.value, { id, text: trimmed, card: options.card }]
+      if (options.voice || options.existingId) return
+      const id = pushMessage('user', trimmed, { queued: true, card: options.card })
+      queued.value = [...queued.value, { id, text: trimmed, card: options.card, boardId: branches.activeBoardId }]
       return
     }
 
+    regenerationError.value = null
     pendingChoices.value = null
-
-    const branches = useBranchesStore()
-    const card = options.card
+    const previous = messages.value.filter(entry => !entry.queued && entry.id !== options.existingId)
+    const last = previous.at(-1)
+    // Keep an explicit card for the answer to a clarification, not for unrelated turns.
+    const followup = last?.role === 'agent' && (last.question || last.options?.length)
+      ? previous.at(-2)?.card : undefined
+    const card = options.card ?? (followup?.boardId === branches.activeBoardId ? followup : undefined)
+    if (card && card.boardId !== branches.activeBoardId) {
+      pushMessage('agent', 'Доска изменилась. Уточните, где продолжить работу.', { failed: true })
+      return
+    }
     const activeBoardOnly = import.meta.client && window.innerWidth < 768
     const snapshot = {
       ...buildTimiSnapshot(activeBoardOnly),
@@ -1350,12 +1415,12 @@ export function useTimi() {
     }
     const chatId = activeChatId.value
     const sourceChat = chats.value.find((chat) => chat.id === chatId)
-    const history = messages.value.filter(message => !message.queued).slice(-20).map((message) => ({
-      role: message.role === 'agent' ? ('assistant' as const) : ('user' as const),
-      text: message.text,
-    }))
-
-    if (options.appendUser !== false) pushMessage('user', trimmed)
+    const history = conversationHistory(previous)
+    if (!options.existingId) pushMessage('user', trimmed, { card, voice: options.voice })
+    else if (card) {
+      const source = messages.value.find(item => item.id === options.existingId)
+      if (source) source.card = card
+    }
     phase.value = 'context'
     status.value = 'typing'
     buildingPlan.value = PLAN_REQUEST_RE.test(trimmed)
@@ -1375,7 +1440,7 @@ export function useTimi() {
             at: formatLocalStamp(new Date(reminder.at).getTime()),
             ...(new Date(reminder.at).getTime() <= Date.now() ? { overdue: true } : {}),
           }))
-        }).catch(() => { snapshot.reminders = [] }),
+        }).catch(() => { /* Keep locally known reminders if the optional lookup fails. */ }),
         $fetch<{ friends: Array<{ user: { name: string } }> }>(
           '/api/friends', options,
         ).then(friends => {
@@ -1390,25 +1455,14 @@ export function useTimi() {
     try {
       if (controller.signal.aborted) return
       phase.value = 'request'
-      const response = await $fetch<{
-        chatId: string
-        reply: {
-          message: string
-          question: string | null
-          options: TimiOption[]
-          actions: TimiAction[]
-          widget?: TimiWidget | null
-        }
-        persisted: boolean
-        searched?: string | null
-        memory: string[]
-      }>('/api/ai/act', {
+      const response = await $fetch<ChatResponse>('/api/ai/act', {
         method: 'POST',
         body: {
           chatId: sourceChat?.serverId ?? chatId,
           text: trimmed,
           snapshot,
           history,
+          ...(options.voice ? { inputMode: 'voice' } : {}),
         },
         signal: controller.signal,
       })
@@ -1428,32 +1482,20 @@ export function useTimi() {
         pushMessage('agent', 'Доска изменилась. Уточните, где продолжить работу.')
         return
       }
-      if (!response.reply.question && response.reply.actions?.length) phase.value = 'apply'
-      const applied = response.reply?.question
-        ? []
-        : await applyActions(response.reply?.actions, activeBoardOnly)
+      const messageId = `timi-${nextId++}`
+      const answer = answerMessage(messageId, response)
+      const canApply = !options.voice && !response.reply.question && response.reply.actions?.length
+      if (canApply) phase.value = 'apply'
+      const applied = canApply ? await applyActions(response.reply.actions, activeBoardOnly) : []
       if (controller.signal.aborted || chatId !== activeChatId.value || currentOwner() !== memoryOwner) return
       appliedActions.value = applied
-      const messageId = `timi-${nextId++}`
-      target.messages = [
-        ...target.messages,
-        {
-          id: messageId,
-          role: 'agent',
-          text: response.reply.message,
-          question: response.reply.question,
-          options: response.reply.options,
-          actions: applied,
-          searched: response.searched || undefined,
-          widget: response.reply.widget ?? null,
-        },
-      ]
+      appendMessage({ ...answer, actions: applied })
 
-      if (response.reply.options.length && chatId === activeChatId.value) {
+      if (answer.options?.length && chatId === activeChatId.value) {
         pendingChoices.value = {
           chatId,
           messageId,
-          options: response.reply.options,
+          options: answer.options,
         }
       }
 
@@ -1463,9 +1505,12 @@ export function useTimi() {
       }
       buildingPlan.value = false
       status.value = 'idle'
+      if (options.voice) {
+        try { options.onVoiceReply?.(response.speech ?? null) } catch { /* Playback is optional. */ }
+      }
     } catch (error) {
-      if (!controller.signal.aborted) {
-        pushMessage('agent', errorText(error))
+      if (!controller.signal.aborted && chatId === activeChatId.value && currentOwner() === memoryOwner) {
+        pushMessage('agent', errorText(error), { failed: true })
         status.value = 'error'
       }
     } finally {
@@ -1489,11 +1534,17 @@ export function useTimi() {
         message.id === next.id ? { ...message, queued: false } : message,
       ),
     )
-    await send(next.text, { appendUser: false, card: next.card })
+    if (next.boardId !== useBranchesStore().activeBoardId) {
+      pushMessage('agent', 'Доска изменилась. Уточните, где продолжить работу.', { failed: true })
+      return
+    }
+    await send(next.text, { existingId: next.id, card: next.card })
   }
 
   function cancel() {
     abortController?.abort()
+    regeneratingId.value = null
+    regenerationError.value = null
     buildingPlan.value = false
     status.value = 'idle'
   }
@@ -1557,6 +1608,98 @@ export function useTimi() {
     )
   }
 
+  async function analyzePhoto(image: string, rawText = ''): Promise<string | null> {
+    if (currentOwner() === 'guest') return 'Для анализа фото войдите в аккаунт.'
+    if (status.value === 'typing') return 'Дождитесь текущего ответа.'
+    const text = rawText.trim().slice(0, 2000) || 'Проанализируй фото'
+    const chatId = activeChatId.value
+    const controller = new AbortController()
+    abortController = controller
+    const interrupted = () => controller.signal.aborted || chatId !== activeChatId.value || currentOwner() !== memoryOwner
+    status.value = 'typing'
+    phase.value = 'request'
+    try {
+      const request = { signal: controller.signal, retry: 0 }
+      const capability = await $fetch<{ available?: boolean }>('/api/ai/vision', request)
+      if (interrupted()) return 'Анализ остановлен.'
+      if (!capability.available) return 'Анализ фото ещё не подключён на сервере.'
+      const result = await $fetch<{ message: string }>('/api/ai/vision', {
+        ...request, method: 'POST', body: { image, text },
+      })
+      if (interrupted()) return 'Анализ остановлен.'
+      if (!result.message?.trim()) return 'Не удалось прочитать ответ Тими.'
+      pendingChoices.value = null
+      pushMessage('user', text + '\nФото', { photo: true })
+      pushMessage('agent', result.message.trim(), { photo: true })
+      return null
+    } catch {
+      return interrupted() ? 'Анализ остановлен.' : 'Не удалось проанализировать фото. Попробуйте ещё раз.'
+    } finally {
+      if (abortController === controller) {
+        abortController = null
+        status.value = 'idle'
+        void flushQueued()
+      }
+    }
+  }
+
+  async function regenerateReply(answerId: string) {
+    if (status.value === 'typing') return
+    const list = messages.value
+    const index = list.findIndex(entry => entry.id === answerId && entry.role === 'agent')
+    const prompt = list[index - 1]
+    if (index < 1 || prompt?.role !== 'user' || prompt.queued || prompt.photo || !prompt.text.trim()) return
+    const boardId = useBranchesStore().activeBoardId
+    if (prompt.card && prompt.card.boardId !== boardId) {
+      regenerationError.value = { id: answerId, text: 'Доска изменилась. Уточните, где продолжить работу.' }
+      return
+    }
+    const snapshot = {
+      ...buildTimiSnapshot(import.meta.client && window.innerWidth < 768),
+      ...(prompt.card ? { selectedCard: prompt.card } : {}),
+    }
+    const chatId = activeChatId.value
+    const controller = new AbortController()
+    abortController = controller
+    status.value = 'typing'
+    regeneratingId.value = answerId
+    regenerationError.value = null
+    phase.value = 'request'
+    try {
+      const response = await $fetch<ChatResponse>('/api/ai/regenerate', {
+        method: 'POST', signal: controller.signal,
+        body: { text: prompt.text.slice(0, 2000), snapshot, history: conversationHistory(list.slice(0, index - 1)) },
+      })
+      if (controller.signal.aborted || activeChatId.value !== chatId || currentOwner() !== memoryOwner) return
+      if (boardId !== useBranchesStore().activeBoardId) {
+        regenerationError.value = { id: answerId, text: 'Доска изменилась. Уточните, где продолжить работу.' }
+        return
+      }
+      // Only replace the requested answer. Existing action reports and all later turns survive.
+      const answer = answerMessage(answerId, response)
+      setActiveMessages(messages.value.map(entry => entry.id === answerId ? { ...answer, actions: entry.actions } : entry))
+      if (index === list.length - 1) {
+        pendingChoices.value = answer.options?.length
+          ? { chatId, messageId: answerId, options: answer.options } : null
+      }
+    } catch (error) {
+      if (controller.signal.aborted || activeChatId.value !== chatId || currentOwner() !== memoryOwner) return
+      const code = (error as { statusCode?: number })?.statusCode ?? (error as { status?: number })?.status
+      regenerationError.value = {
+        id: answerId,
+        text: code === 404 || code === 405
+          ? 'Обновление ответа пока недоступно.' : 'Не удалось обновить ответ. Прежний сохранён.',
+      }
+    } finally {
+      if (abortController === controller) {
+        abortController = null
+        regeneratingId.value = null
+        status.value = 'idle'
+        void flushQueued()
+      }
+    }
+  }
+
   async function editUserMessage(messageId: string, text: string) {
     const trimmed = text.trim()
     if (!trimmed || status.value === 'typing') return
@@ -1564,30 +1707,35 @@ export function useTimi() {
     const index = list.findIndex(
       (message) => message.id === messageId && message.role === 'user',
     )
-    if (index === -1) return
+    if (index === -1 || list[index].photo || list[index].queued) return
+    const { card, voice } = list[index]
+    if (card && card.boardId !== useBranchesStore().activeBoardId) return
 
+    queued.value = []
     setActiveMessages([
       ...list.slice(0, index),
       { ...list[index], text: trimmed },
     ])
-    await send(trimmed, { appendUser: false })
+    await send(trimmed, { existingId: messageId, card, voice })
   }
 
-  async function retryLast() {
+  async function retryLast(onVoiceReply?: VoiceReply) {
     if (status.value === 'typing') return
     const list = messages.value
+    const answer = list.filter(message => !message.queued).at(-1)
+    if (answer?.role === 'agent' && !answer.failed) return regenerateReply(answer.id)
     let index = -1
     for (let i = list.length - 1; i >= 0; i -= 1) {
-      if (list[i].role === 'user') {
+      if (list[i].role === 'user' && !list[i].queued) {
         index = i
         break
       }
     }
-    if (index === -1) return
+    if (index === -1 || list[index].photo) return
 
-    const text = list[index].text
-    setActiveMessages(list.slice(0, index + 1))
-    await send(text, { appendUser: false })
+    const { id, text, voice, card } = list[index]
+    setActiveMessages([...list.slice(0, index + 1), ...list.filter(message => message.queued)])
+    await send(text, { existingId: id, card, voice, onVoiceReply })
   }
 
   function stopChat() {
@@ -1611,54 +1759,6 @@ export function useTimi() {
     undoRegistry.clear()
   }
 
-  function newChat() {
-    stopChat()
-    const chat: TimiChat = { id: `chat-${chatSeq++}`, messages: [] }
-    chats.value = [...chats.value, chat]
-    activeChatId.value = chat.id
-    appliedActions.value = []
-    undoRegistry.clear()
-    pendingChoices.value = null
-    buildingPlan.value = false
-    status.value = 'idle'
-  }
-
-  function switchChat(id: string) {
-    if (id === activeChatId.value) return
-    if (!chats.value.some((chat) => chat.id === id)) return
-    stopChat()
-    activeChatId.value = id
-    buildingPlan.value = false
-    status.value = 'idle'
-    pendingChoices.value = null
-    const chat = chats.value.find((item) => item.id === id)
-    if (chat?.serverId && !chat.messages.length) void loadMessagesFor(id)
-  }
-
-  function deleteChat(id: string) {
-    const index = chats.value.findIndex((chat) => chat.id === id)
-    if (index === -1) return
-    if (activeChatId.value === id) stopChat()
-    const removed = chats.value[index]
-    if (removed.serverId) {
-      void $fetch(`/api/ai/chats/${removed.serverId}`, { method: 'DELETE' }).catch(() => {})
-    }
-    const rest = chats.value.filter((chat) => chat.id !== id)
-    chats.value = rest
-    pendingChoices.value = null
-    if (activeChatId.value !== id) return
-    const next = rest[Math.min(index, rest.length - 1)]
-    if (next) {
-      activeChatId.value = next.id
-    } else {
-      const fresh: TimiChat = { id: `chat-${chatSeq++}`, messages: [] }
-      chats.value = [fresh]
-      activeChatId.value = fresh.id
-    }
-    buildingPlan.value = false
-    status.value = 'idle'
-  }
-
   function historyBlocked() {
     return pendingCard.value !== null || status.value === 'typing'
   }
@@ -1675,8 +1775,6 @@ export function useTimi() {
 
     state.loading = true
     const initialChat = activeChat.value
-    let canRestore = initialChat.id === 'chat-1' && !initialChat.messages.length && !draft.value
-    const stopWatching = watch(draft, () => { canRestore = false }, { flush: 'sync' })
     try {
       const response = await $fetch<{
         chats: Array<{ id: string; title: string; updatedAt: string }>
@@ -1690,24 +1788,22 @@ export function useTimi() {
         return
       }
 
-      const known = new Set(chats.value.map(chat => chat.serverId ?? chat.id))
-      const serverChats: TimiChat[] = response.chats
-        .filter(chat => !known.has(chat.id))
-        .map(chat => ({ id: chat.id, serverId: chat.id, title: chat.title, messages: [] }))
+      const latest = response.chats[0]
       state.loaded = true
-      if (!serverChats.length) return
-      // Late results can populate the switcher, but must never take over a conversation.
-      if (!canRestore || draft.value || activeChat.value !== initialChat || messages.value.length || chats.value.length > 1) {
-        chats.value = [...chats.value, ...serverChats]
-        return
+      // Only the latest persisted conversation is shown. Historical records remain intact.
+      if (!latest || activeChat.value.serverId || activeChat.value !== initialChat || messages.value.length) return
+      if (draft.value) {
+        initialChat.serverId = latest.id
+        initialChat.title = latest.title
+      } else {
+        const restored: TimiChat = { id: latest.id, serverId: latest.id, title: latest.title, messages: [] }
+        chats.value = [restored]
+        activeChatId.value = restored.id
       }
-      chats.value = serverChats
-      activeChatId.value = serverChats[0].id
-      await loadMessagesFor(serverChats[0].id)
+      await loadMessagesFor(activeChatId.value)
     } catch {
-      // Keep the local chat list when remote history cannot be loaded.
+      // Keep the current conversation when remote history cannot be loaded.
     } finally {
-      stopWatching()
       state.loading = false
     }
   }
@@ -1722,6 +1818,7 @@ export function useTimi() {
           role: 'user' | 'assistant'
           text: string
           widget?: TimiWidget | null
+          liveWidget?: TimiLiveWidgetKind
         }>
       }>(`/api/ai/chats/${chat.serverId}`)
       if (chat.messages.length) return
@@ -1730,6 +1827,7 @@ export function useTimi() {
         role: row.role === 'assistant' ? 'agent' : 'user',
         text: row.text,
         widget: row.widget ?? null,
+        liveWidget: row.liveWidget && LIVE_WIDGETS.includes(row.liveWidget) ? row.liveWidget : undefined,
       }))
     } catch {
       chat.loadFailed = true
@@ -1756,6 +1854,10 @@ export function useTimi() {
         : [],
     ),
     send,
+    analyzePhoto,
+    regenerateReply,
+    regeneratingId,
+    regenerationError,
     editUserMessage,
     applyWidgetAction,
     retryLast,
@@ -1765,9 +1867,6 @@ export function useTimi() {
     askOption,
     clear,
     dismissAppliedActions,
-    newChat,
-    switchChat,
-    deleteChat,
     loadHistory,
   }
 }

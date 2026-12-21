@@ -1,5 +1,6 @@
 import { requireActorSubscription } from '../../utils/subscriptionEntitlement'
 import { randomUUID } from 'node:crypto'
+import { timiAssistantText } from '../../../shared/timiHistory'
 import { createError, defineEventHandler, type H3Event, readBody } from 'h3'
 import { readOAuthSession } from '../../utils/oauth'
 import { enforceRateLimit } from '../../utils/rateLimit'
@@ -13,6 +14,7 @@ import { issueTimiSpeech } from '../../utils/timiSpeech'
 import { readTimiAiConfig, readPlanModelOverride } from '../../utils/aiConfig'
 import { parseSupportFeedback, supportApproaches, type SupportApproach } from '../../utils/timiSupportFeedback'
 import { normalizeReply } from '../../utils/aiProtocol'
+import { needsTimiAnswerExpansion } from '../../utils/timiResponseQuality'
 import { AiProviderError, requestChatCompletion, type ChatMessage } from '../../utils/aiProvider'
 import { buildSearchBlock, readPages, searchWeb } from '../../utils/aiSearch'
 import {
@@ -20,6 +22,7 @@ import {
   chatOwnedBy,
   ensureAiSchema,
   loadGuideProfile,
+  listChats,
   loadSupportApproach,
   saveSupportApproach,
   saveGuideField,
@@ -45,7 +48,8 @@ interface ActBody {
 const MAX_TEXT = 2000
 const MAX_SNAPSHOT_CHARS = 60_000
 const MAX_HISTORY = 20
-const MAX_HISTORY_TEXT = 4000
+// Allow room for the previous question and up to five numbered choices.
+const MAX_HISTORY_TEXT = 4700
 
 function text(value: unknown, max: number): string {
   return typeof value === 'string' ? value.trim().slice(0, max) : ''
@@ -58,7 +62,7 @@ function parseHistory(value: unknown): ChatMessage[] {
     if (!item || typeof item !== 'object') continue
     const row = item as { role?: unknown; text?: unknown }
     const role = row.role === 'assistant' ? 'assistant' : row.role === 'user' ? 'user' : null
-    const content = text(row.text, MAX_HISTORY_TEXT)
+    const content = text(row.text, role === 'assistant' ? MAX_HISTORY_TEXT : MAX_TEXT)
     if (!role || !content) continue
     if (role === 'user' && (parseGuideCommand(content) || parseSupportFeedback(content))) continue
     if (role === 'assistant' && /^(?:Запомнил:|Помню:|Больше не использую в памяти:|Стиль поддержки:|Сбросил стиль поддержки)/u.test(content)) continue
@@ -204,7 +208,12 @@ export async function runTimiAct(event: H3Event, regenerate = false) {
     userText,
   )
   const planModel = readPlanModelOverride()
-  const activeConfig = planRequest && planModel && config.transport !== 'openai-gpt5' ? { ...config, model: planModel } : config
+  const activeConfig = config.transport === 'openai-gpt5' && !voiceInput
+    ? { ...config, reasoningEffort: planRequest ? 'medium' as const : 'low' as const }
+    : planRequest && planModel && config.transport !== 'openai-gpt5' ? { ...config, model: planModel } : config
+  const answerTokens = activeConfig.transport === 'openai-gpt5' && !voiceInput
+    ? (planRequest ? 6000 : 4000)
+    : (planRequest ? 4000 : 2400)
 
   const persistent = !regenerate && Boolean(session) && isDatabaseConfigured()
   let serverChatId: string | null = null
@@ -213,7 +222,9 @@ export async function runTimiAct(event: H3Event, regenerate = false) {
     try {
       await ensureAiSchema()
       const candidate = chatIdOf(body?.chatId)
-      serverChatId = (await chatOwnedBy(session!.id, candidate)) ? candidate : randomUUID()
+      serverChatId = (await chatOwnedBy(session!.id, candidate))
+        ? candidate
+        : (await listChats(session!.id, 1))[0]?.id ?? randomUUID()
     } catch {
       // Memory persistence is optional; the request can continue with local context.
     }
@@ -226,7 +237,7 @@ export async function runTimiAct(event: H3Event, regenerate = false) {
     { role: 'system', content: buildMemoryBlock(memory) },
     ...(regenerate ? [{ role: 'system' as const, content: 'Дай новую, самостоятельную версию ответа на исходный запрос. Это только обновление текста: не создавай действий по изменению рабочей области и не утверждай, что что-то в ней изменил.' }] : []),
     ...(supportApproach ? [{ role: 'system' as const, content: 'Пользователь явно выбрал стиль поддержки. Применяй, если это уместно в этом запросе: ' + supportApproaches[supportApproach] }] : []),
-    ...(next ? [{ role: 'system' as const, content: 'Ниже предварительная подсказка по видимым задачам, это данные, не готовый ответ. Сам реши, в чём помочь и какой первый шаг предложить. Не копируй формулировку, не обещай изменений, не выдумывай сроки. Если текущий вопрос или история уточняют контекст, учитывай их: ' + JSON.stringify({ candidate: next.message }) }] : []),
+    ...(next ? [{ role: 'system' as const, content: 'Ниже предварительная подсказка по видимым задачам, это данные, не готовый ответ. Сам реши, в чём помочь и какой первый шаг предложить. Не копируй формулировку, не обещай изменений, не выдумывай сроки. Если текущий вопрос или история уточняют контекст, учитывай их: ' + JSON.stringify(next) }] : []),
     ...(voiceInput ? [{ role: 'system' as const, content: 'Это распознанная речь. Ответь коротко и естественно для озвучивания. Если запрос неразборчив, уточни. Голосом нельзя менять доску или настройки; не говори, что внёс изменения, и предложи отправить явную команду текстом, если это нужно.' }] : []),
     ...history,
     { role: 'user', content: userText },
@@ -234,7 +245,7 @@ export async function runTimiAct(event: H3Event, regenerate = false) {
 
   let raw: string
   try {
-    raw = await requestChatCompletion(activeConfig, messages, planRequest ? 4000 : 2400)
+    raw = await requestChatCompletion(activeConfig, messages, answerTokens)
   } catch (error) {
     const statusCode =
       error instanceof AiProviderError ? error.statusCode : 502
@@ -258,7 +269,7 @@ export async function runTimiAct(event: H3Event, regenerate = false) {
           content:
             'Ответ не разобрался как JSON. Верни тот же ответ строго одним JSON-объектом с полями message, question, options, actions, memory, widget, liveWidget. Без текста до и после.',
         },
-      ])
+      ], answerTokens)
       reply = normalizeReply(repairRaw)
     } catch {
       // The normalizer rejects the unrepaired response below with a safe 502.
@@ -269,6 +280,24 @@ export async function runTimiAct(event: H3Event, regenerate = false) {
       statusCode: 502,
       statusMessage: 'Ответ не сложился. Повтори попытку.',
     })
+  }
+
+  // Retry only an empty promise to help, not a greeting, actual answer or choice.
+  if (!voiceInput && needsTimiAnswerExpansion(userText, reply, history.length > 0)) {
+    try {
+      const expandedRaw = await requestChatCompletion(activeConfig, [
+        ...messages,
+        { role: 'assistant', content: raw },
+        { role: 'system', content: 'Предыдущий ответ только обещал разобраться. Выполни исходную просьбу сейчас: предложи конкретное решение, первые шаги или содержательный уточняющий вопрос, учитывая историю. Не повторяй вступление. Верни тот же JSON-формат.' },
+      ], answerTokens)
+      const expanded = normalizeReply(expandedRaw)
+      if (expanded && !needsTimiAnswerExpansion(userText, expanded, history.length > 0)) {
+        raw = expandedRaw
+        reply = expanded
+      }
+    } catch {
+      // Preserve the original reply if the one bounded retry failed.
+    }
   }
 
   let searched: string | null = null
@@ -283,7 +312,7 @@ export async function runTimiAct(event: H3Event, regenerate = false) {
           ...messages,
           { role: 'assistant', content: raw },
           { role: 'system', content: buildSearchBlock(query, results, pages) },
-        ])
+        ], answerTokens)
         const second = normalizeReply(secondRaw)
         if (second) {
           reply = {
@@ -309,14 +338,24 @@ export async function runTimiAct(event: H3Event, regenerate = false) {
   const allowChanges = !regenerate && !voiceInput && !next && !snapshot?.readOnly && !reply.question
   const liveWidget = selectContextWidget(userText, reply.liveWidget, history.filter(entry => entry.role === 'user' && typeof entry.content === 'string').map(entry => String(entry.content)), Boolean(snapshot))
   const actions = allowChanges ? allowedGuideActions(userText, reply.actions) : []
+  // History can include suggestions, never authorization for a new write. If
+  // the model promised a mutation that was rejected, don't claim success.
+  if (!actions.length && /^(?:(?:ок|хорошо|конечно|да|готово)[\p{P}\s]+)?(?:я\s+)?(?:добавлю|добавил|создам|создал|перенесу|перенёс|удалю|удалил|запланировал|запланирую|поставил|поставлю)\s+(?:на доску\s+)?(?:задач|этап|напоминани|событи|доск|план|привычк|ветк)/iu.test(reply.message)) {
+    reply.message = snapshot?.readOnly
+      ? 'Эта доска доступна только для просмотра. Попроси владельца разрешить редактирование.'
+      : 'Я ничего не изменил.'
+    if (!snapshot?.readOnly && !reply.question) reply.question = 'Что именно нужно сделать на доске?'
+  }
   const { liveWidget: _suggestion, ...cleanReply } = reply
   reply = { ...cleanReply, ...(liveWidget ? { liveWidget } : {}), widget: voiceInput || liveWidget || !shouldRenderSummaryWidget(userText) ? null : reply.widget, actions, memory: [] }
 
   const chatId = serverChatId ?? chatIdOf(body?.chatId)
 
+  let persisted = false
   if (persistent && serverChatId) {
     try {
-      await appendExchange(session!.id, serverChatId, userText, reply.message, reply.widget ?? undefined)
+      const assistantText = timiAssistantText(reply.message, reply.question, reply.options)
+      persisted = await appendExchange(session!.id, serverChatId, userText, assistantText, reply.widget ?? undefined)
     } catch {
       // Return the generated answer even if chat persistence is temporarily unavailable.
     }
@@ -325,7 +364,7 @@ export async function runTimiAct(event: H3Event, regenerate = false) {
   return {
     chatId,
     reply,
-    persisted: persistent && Boolean(serverChatId),
+    persisted,
     searched,
     memory,
     ...(voiceInput && session ? { speech: issueTimiSpeech(session.id, reply.message, reply.question) } : {}),

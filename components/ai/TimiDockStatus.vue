@@ -4,12 +4,16 @@
       <i aria-hidden="true" />
       <span>{{ result }}</span>
     </div>
+    <TimiWidget v-if="widget" :widget="widget" @action="emit('widget-action', $event)" />
   </div>
 </template>
 
 <script setup lang="ts">
 
-defineProps<{ result: string; busy: boolean; failed: boolean }>()
+import type { TimiWidget, TimiWidgetActionKind } from '~/composables/useTimi'
+
+defineProps<{ result: string; busy: boolean; failed: boolean; widget?: TimiWidget | null }>()
+const emit = defineEmits<{ 'widget-action': [payload: { index: number; action: TimiWidgetActionKind }] }>()
 </script>
 
 <style scoped lang="scss">
@@ -22,6 +26,8 @@ defineProps<{ result: string; busy: boolean; failed: boolean }>()
   font-size: var(--text-md);
   line-height: var(--leading-normal);
   color: var(--color-text-primary);
+  max-block-size: min(45dvh, 360px);
+  overflow-y: auto;
 }
 
 .dock-status__result {

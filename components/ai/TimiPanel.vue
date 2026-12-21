@@ -43,19 +43,6 @@
       />
 
       <div v-else-if="!docked || pendingCard" key="top" class="timi-panel__top">
-        <button
-          v-if="isMobile && !docked"
-          ref="newChatEl"
-          type="button"
-          class="timi-panel__round"
-          aria-label="Новый чат"
-          @click.stop="handleRestart"
-          :disabled="isRestartDisabled"
-          :aria-disabled="isRestartDisabled"
-        >
-          <Plus :size="20" class="timi-panel__icon" aria-hidden="true" />
-        </button>
-
         <div
           class="timi-panel__status"
           :class="{ 'is-error': status === 'error' }"
@@ -89,6 +76,7 @@
 
         <button
           v-if="!docked"
+          ref="clearChatEl"
           type="button"
           class="timi-panel__round"
           aria-label="Очистить чат"
@@ -216,7 +204,7 @@ import X from 'lucide-vue-next/dist/esm/icons/x.js'
 import { TIMI_ERROR_TOPIC } from '~/composables/useTimi'
 import type { TimiActionReport } from '~/composables/useTimi'
 
-const { send, clear, newChat, messages, status, activeChatId, draft, pendingOptions, askOption, buildingPlan, appliedActions, cancel, undoAppliedAction, dismissAppliedActions, pendingCard, cardOpener } = useTimi()
+const { send, clear, messages, status, activeChatId, draft, pendingOptions, askOption, buildingPlan, appliedActions, cancel, undoAppliedAction, dismissAppliedActions, pendingCard, cardOpener } = useTimi()
 
 const TIMI_ACTION_ICONS: Record<TimiActionReport['kind'], typeof Plus> = {
   add: Plus,
@@ -254,7 +242,7 @@ function startQuestion(question: string) {
 defineExpose({ startQuestion, focus: refocus })
 const panelMode = ref<'ask' | 'report'>('ask')
 const moreEl = ref<HTMLButtonElement | null>(null)
-const newChatEl = ref<HTMLButtonElement | null>(null)
+const clearChatEl = ref<HTMLButtonElement | null>(null)
 const visibleActions = computed(() => appliedActions.value.slice(0, 3))
 const hiddenActionCount = computed(() => Math.max(0, appliedActions.value.length - 3))
 const pendingQuestion = computed(() => {
@@ -390,7 +378,7 @@ function openReport() {
 function closeReport() {
   panelMode.value = 'ask'
   nextTick(() => {
-    const anchor = moreEl.value ?? newChatEl.value
+    const anchor = moreEl.value ?? (isMobile.value ? clearChatEl.value : null)
     if (anchor) anchor.focus()
     else if (!isMobile.value) fieldEl.value?.focus()
   })
@@ -465,7 +453,6 @@ function choose(option: string) {
 }
 
 const isCompact = computed(() => narrowed.value || messages.value.length > 0)
-const isRestartDisabled = computed(() => messages.value.length === 0 && draft.value === '')
 const isClearDisabled = computed(() => messages.value.length === 0)
 const isSendDisabled = computed(() => !draft.value.trim())
 const composerOrb = ref<{ playBurst: () => void } | null>(null)
@@ -530,15 +517,6 @@ function handleClear() {
   narrowed.value = false
   clear()
   detachCard()
-  refocus()
-  nextTick(resizeField)
-}
-
-function handleRestart() {
-  if (!isMobile.value) return
-  draft.value = ''
-  narrowed.value = false
-  newChat()
   refocus()
   nextTick(resizeField)
 }

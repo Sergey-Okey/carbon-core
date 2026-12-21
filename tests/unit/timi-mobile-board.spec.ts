@@ -31,12 +31,12 @@ describe('mobile web Timi works on the current board', () => {
   beforeEach(() => {
     window.innerWidth = 390
     setActivePinia(createPinia())
-    useTimi().newChat()
+    useTimi().clear()
     useUIStore().setActiveNav('board')
   })
 
   afterEach(() => {
-    useTimi().newChat()
+    useTimi().clear()
     window.innerWidth = originalWidth
     vi.mocked($fetch).mockReset()
   })

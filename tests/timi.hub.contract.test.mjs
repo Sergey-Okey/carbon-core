@@ -114,16 +114,10 @@ test('card follows the menu: descends to the screen bottom when it hides', async
   assert.doesNotMatch(panel, /transition:\s*all/)
 })
 
-test('card top row wires plus to restart and eraser to clear, send sits at the field bottom', async () => {
+test('card top row keeps eraser to clear without a new chat action, send sits at the field bottom', async () => {
   const panel = await read(hubFiles[1])
 
-  assert.match(panel, /aria-label="Новый чат"/)
-  assert.match(panel, /aria-label="Новый чат"\s*\n\s*@click\.stop="handleRestart"/)
   assert.match(panel, /aria-label="Очистить чат"\s*\n\s*@click\.stop="handleClear"/)
-  assert.match(
-    panel,
-    /function handleRestart\(\) \{\s*if \(!isMobile\.value\) return\s*draft\.value = ''\s*narrowed\.value = false\s*newChat\(\)/,
-  )
   assert.match(
     panel,
     /function handleClear\(\) \{\s*draft\.value = ''\s*narrowed\.value = false\s*clear\(\)/,
@@ -183,14 +177,8 @@ test('fix round 0011: device taps, honest disabled, empty title, tap-focus', asy
   assert.ok(input, 'нет стилей поля')
   assert.match(input[1], /touch-action: manipulation/)
 
-  assert.match(panel, /:disabled="isRestartDisabled"/)
-  assert.match(panel, /:aria-disabled="isRestartDisabled"/)
   assert.match(panel, /:disabled="isClearDisabled"/)
   assert.match(panel, /:aria-disabled="isClearDisabled"/)
-  assert.match(
-    panel,
-    /const isRestartDisabled = computed\(\(\) => messages\.value\.length === 0 && draft\.value === ''\)/,
-  )
   assert.match(panel, /const isClearDisabled = computed\(\(\) => messages\.value\.length === 0\)/)
   assert.match(round[1], /&:disabled \{\s*opacity: 0\.35;\s*cursor: not-allowed;/)
 
@@ -491,44 +479,15 @@ test('mobile lens and desktop indicator only pulse while typing and respect redu
   assert.match(panel, /@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.timi-panel__trail\.is-typing \.timi-panel__runner \{\s*animation: none;\s*transform: none;\s*inline-size: 100%;/)
 })
 
-test('fix round 0013: chats in memory, switch and delete from the hub strip', async () => {
+test('one continuous chat: no switcher, creation or deletion controls', async () => {
   const hub = await read(hubFiles[0])
   const panel = await read(hubFiles[1])
   const composable = await read('composables/useTimi.ts')
-
-  assert.match(composable, /export interface TimiChat/)
-  assert.match(composable, /const chats = ref<TimiChat\[\]>/)
-  assert.match(composable, /const activeChatId = ref\(/)
-  assert.match(composable, /const messages = computed\(\(\) => activeChat\.value\.messages\)/)
-  assert.match(composable, /function setActiveMessages\(next: TimiMessage\[\]\)/)
-  assert.match(composable, /function newChat\(\)/)
-  assert.match(composable, /function switchChat\(id: string\)/)
-  assert.match(composable, /function deleteChat\(id: string\)/)
-  assert.match(composable, /const fresh: TimiChat = \{ id: `chat-\$\{chatSeq\+\+\}`, messages: \[\] \}/)
-
-  assert.match(hub, /v-if="isMobile && chats\.length > 1"/)
-  assert.match(hub, /aria-label="Чаты Тими"/)
-  assert.match(hub, /@click="switchChat\(chat\.id\)"/)
-  assert.match(hub, /aria-label="Удалить чат"/)
-  assert.match(hub, /@click\.stop="deleteChat\(chat\.id\)"/)
-  assert.match(hub, /function chatTitle\(chat: TimiChat\): string/)
-
-  assert.match(panel, /const \{ send, clear, newChat, messages, status, activeChatId[^}]*\} = useTimi\(\)/)
-  assert.match(panel, /watch\(activeChatId, \(\) => \{\s*draft\.value = ''\s*narrowed\.value = false\s*\}\)/)
-})
-
-test('fix round 0013: chat strip classes in template and styles agree', async () => {
-  const hub = await read(hubFiles[0])
-
-  for (const cls of [
-    'timi-hub__chats',
-    'timi-hub__chat',
-    'timi-hub__chat-open',
-    'timi-hub__chat-kill',
-  ]) {
-    assert.match(hub, new RegExp(`class="${cls}`), `в разметке нет .${cls}`)
-    assert.match(hub, new RegExp(`\\.${cls}[ ,{]`), `в стилях нет .${cls}`)
-  }
+  assert.doesNotMatch(hub, /Чаты Тими|switchChat|deleteChat|timi-hub__chat/)
+  assert.doesNotMatch(panel, /Новый чат|handleRestart|newChat/)
+  assert.doesNotMatch(composable, /function (newChat|switchChat|deleteChat)\(/)
+  assert.match(composable, /const latest = response.chats\[0\]/)
+  assert.match(composable, /chats.value = \[restored\]/)
 })
 
 test('fix round 0013: accent mixes red when discipline slips (hub-local only)', async () => {
@@ -575,7 +534,6 @@ test('timi hub uses Pero strings verbatim', async () => {
     'задача',
     'задачи',
     'задач',
-    'Новый чат',
     'Очистить чат',
     'Отправить',
   ]
@@ -597,10 +555,10 @@ test('useTimi talks to the agent endpoint and keeps durable memory', async () =>
   const source = await read('composables/useTimi.ts')
   const composable = source.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '')
 
-  assert.match(composable, /\$fetch<\{[\s\S]*?\}>\('\/api\/ai\/act'/)
+  assert.match(composable, /\$fetch<ChatResponse>\('\/api\/ai\/act'/)
   assert.match(
     composable,
-    /const snapshot = \{\s*\.\.\.buildTimiSnapshot\(\),\s*\.\.\.\(card \? \{ selectedCard: card \} : \{\}\)/,
+    /const snapshot = \{\s*\.\.\.buildTimiSnapshot\(activeBoardOnly\),\s*\.\.\.\(card \? \{ selectedCard: card \} : \{\}\)/,
     'снимок запроса включает контекст доски и выбранную карточку при наличии',
   )
   assert.match(
@@ -608,7 +566,7 @@ test('useTimi talks to the agent endpoint and keeps durable memory', async () =>
     /\n\s+snapshot,/,
     'построенный снимок обязан уходить полем snapshot в теле запроса на /api/ai/act',
   )
-  assert.match(composable, /localMemory: memory\.value/)
+  assert.doesNotMatch(composable, /localMemory: memory\.value/)
   assert.doesNotMatch(composable, /TIMI_DEMO_REPLIES|replyIndex/)
 
   assert.match(composable, /MEMORY_PREFIX = 'cof-timi-memory'/)
@@ -642,12 +600,9 @@ test('navbar mobile branch mirrors the header look', async () => {
   assert.match(mixins, /@mixin board-chrome-surface[^}]*@include ui-matte-surface\(var\(--board-toolbar-surface\)\)/)
 })
 
-test('desktop Timi keeps the active dialogue without listing or creating named chats', async () => {
+test('desktop and mobile Timi keep the same dialogue', async () => {
   const panel = await read('components/ai/TimiPanel.vue')
   const hub = await read('components/ai/TimiHub.vue')
-  assert.match(hub, /<nav v-if="isMobile && chats\.length > 1"[^>]+aria-label="Чаты Тими"/)
-  assert.match(panel, /v-if="isMobile && !docked"[\s\S]*?ref="newChatEl"[\s\S]*?aria-label="Новый чат"/)
-  assert.match(panel, /function handleRestart\(\) \{\s*if \(!isMobile\.value\) return/)
   assert.match(panel, /return isMobile\.value \? firstUserMessage\.value\?\.text \?\? '' : ''/)
   assert.match(hub, /void loadHistory\(\)/)
   assert.match(hub, /v-for="\(message, index\) in messages"/)

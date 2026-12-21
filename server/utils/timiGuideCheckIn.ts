@@ -23,7 +23,8 @@ export function parseGuideCheckIn(input: string): CheckInCommand | null {
     const weekday = weekdayForms[repeat!.slice(3)]
     if (weekday) return { kind: 'enable', atTime: atTime!, weekdayMask: 1 << weekday[0], label: weekday[1] }
   }
-  return /^(?:проверяй (?:мой )?прогресс|напоминай проверять прогресс|поддерживай меня)(?:\s|$)/u.test(phrase) ? { kind: 'help' } : null
+  // A request for emotional support is not necessarily a notification schedule.
+  return /^(?:(?:проверяй (?:мой )?прогресс|напоминай проверять прогресс)(?:\s|$)|поддерживай меня (?:кажд(?:ый|ую)|по будням|по выходным|по [а-яё]+ам|ежедневно|в \d))/u.test(phrase) ? { kind: 'help' } : null
 }
 
 export function guideTimeZone(value: unknown): string | null {

@@ -207,14 +207,14 @@ export async function appendExchange(
   userText: string,
   assistantText: string,
   widget?: unknown,
-): Promise<void> {
+): Promise<boolean> {
   const sql = db()
-  if (!sql) return
+  if (!sql) return false
 
   const owner = (await sql`
     SELECT user_id FROM cof_ai_chats WHERE id = ${chatId} LIMIT 1
   `) as Array<{ user_id: string }>
-  if (owner.length && owner[0].user_id !== userId) return
+  if (owner.length && owner[0].user_id !== userId) return false
 
   await sql`
     INSERT INTO cof_ai_chats (id, user_id, title)
@@ -234,6 +234,7 @@ export async function appendExchange(
       ${widget ? JSON.stringify(widget) : null}::jsonb
     )
   `
+  return true
 }
 
 export type AiSnapshot = {

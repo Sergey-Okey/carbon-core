@@ -1,5 +1,71 @@
 export const MAX_TIMI_VOICE_BYTES = 640_000
 export const MAX_TIMI_VOICE_BODY = Math.ceil(MAX_TIMI_VOICE_BYTES / 3) * 4 + 128
+const EBML = 0x1a45dfa3
+const SEGMENT = 0x18538067
+const TRACKS = 0x1654ae6b
+const CLUSTER = 0x1f43b675
+
+// Inspect the recorder's EBML headers, never its client-supplied MIME type.
+// Only Segment and Cluster may have an unknown size in a streaming recording.
+function element(data: Buffer, offset: number, limit: number) {
+  const width = Math.clz32(data[offset] ?? 0) - 23
+  if (width > 4 || offset + width >= limit) return null
+  const id = data.readUIntBE(offset, width)
+  offset += width
+  const bytes = Math.clz32(data[offset] ?? 0) - 23
+  if (bytes > 8 || offset + bytes > limit) return null
+  const mask = 0xff >> bytes
+  let size = data[offset]! & mask
+  let unknown = size === mask
+  for (let i = 1; i < bytes; i++) {
+    size = size * 256 + data[offset + i]!
+    unknown = unknown && data[offset + i] === 255
+  }
+  const start = offset + bytes
+  if (unknown && id !== SEGMENT && id !== CLUSTER) return null
+  const end = unknown ? limit : start + size
+  return end <= limit ? { id, start, end } : null
+}
+
+function isRecorderWebM(data: Buffer) {
+  const header = element(data, 0, data.length)
+  if (header?.id !== EBML || header.end > 4096) return false
+  let webm = false
+  for (let i = header.start; i < header.end;) {
+    const field = element(data, i, header.end)
+    if (!field) return false
+    if (field.id === 0x4282) webm = data.toString('latin1', field.start, field.end) === 'webm'
+    i = field.end
+  }
+  const segment = element(data, header.end, data.length)
+  if (!webm || segment?.id !== SEGMENT) return false
+  let opus = false
+  for (let i = segment.start; i < segment.end;) {
+    const child = element(data, i, segment.end)
+    if (!child) return false
+    if (child.id === CLUSTER) return opus && child.end - child.start > 5
+    if (child.id === TRACKS) {
+      for (let j = child.start; j < child.end;) {
+        const track = element(data, j, child.end)
+        if (!track) return false
+        j = track.end
+        if (track.id !== 0xae) continue
+        if (opus) return false
+        let audio = false
+        for (let k = track.start; k < track.end;) {
+          const field = element(data, k, track.end)
+          if (!field) return false
+          if (field.id === 0x83) audio = field.end - field.start === 1 && data[field.start] === 2
+          if (field.id === 0x86) opus = data.toString('latin1', field.start, field.end) === 'A_OPUS'
+          k = field.end
+        }
+        if (!audio || !opus) return false
+      }
+    }
+    i = child.end
+  }
+  return false
+}
 
 export function timiTranscriptionConfig() {
   const model = process.env.AI_TRANSCRIPTION_MODEL?.trim()
@@ -11,8 +77,10 @@ export function parseTimiVoice(value: unknown): Buffer | null {
   if (typeof value !== 'string' || value.length < 24 || value.length > MAX_TIMI_VOICE_BODY - 128 ||
     value.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/u.test(value)) return null
   const buffer = Buffer.from(value, 'base64')
-  if (buffer.length > MAX_TIMI_VOICE_BYTES || buffer.toString('ascii', 4, 8) !== 'ftyp') return null
-  const brand = buffer.toString('ascii', 8, 12)
+  if (buffer.length > MAX_TIMI_VOICE_BYTES) return null
+  if (buffer.readUInt32BE(0) === EBML) return isRecorderWebM(buffer) ? buffer : null
+  if (buffer.toString('latin1', 4, 8) !== 'ftyp') return null
+  const brand = buffer.toString('latin1', 8, 12)
   const size = buffer.readUInt32BE(0)
   return size >= 16 && size <= buffer.length && /^(?:M4A |isom|mp4[12]|iso2)$/u.test(brand) ? buffer : null
 }

@@ -30,6 +30,8 @@
 
     <p v-else-if="message.text" class="timi-message__bubble">{{ message.text }}</p>
 
+    <p v-if="!editing && message.question && !message.options?.length && !message.text.includes(message.question)" class="timi-message__bubble">{{ message.question }}</p>
+
     <TimiWidget
       v-if="message.widget"
       :widget="message.widget"

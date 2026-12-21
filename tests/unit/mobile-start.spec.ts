@@ -267,14 +267,14 @@ describe('restored Timi history is not a new interaction', () => {
     global: { stubs: { TimiPanel: true, TimiMessage: true } },
   })
 
-  it('keeps the menu visible for initial history and a subsequently loaded chat', async () => {
+  it('keeps navigation visible and does not offer older chats', async () => {
     mountHub()
     await flushPromises()
     const timi = useTimi()
     expect(timi.messages.value).toHaveLength(2)
     expect(useUIStore().mobileMenuHidden).toBe(false)
-    timi.switchChat('saved-two')
-    await flushPromises()
+    expect(timi.chats.value).toHaveLength(1)
+    expect(timi.chats.value[0].serverId).toBe('saved-one')
     expect(timi.messages.value).toHaveLength(2)
     expect(useUIStore().mobileMenuHidden).toBe(false)
   })
