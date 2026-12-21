@@ -871,7 +871,8 @@ watch(activeChatId, detachCard)
       var(--board-tabbar-height) + var(--space-1) - 1px +
         env(safe-area-inset-bottom, 0px)
     );
-    z-index: calc(var(--z-modal) - 1);
+    // Keep permission notices and modal sheets above the fixed mobile composer.
+    z-index: calc(var(--z-sticky) + 40);
     inline-size: min(100%, 720px);
     margin-inline: auto;
     margin-block-end: 0;
@@ -1530,7 +1531,7 @@ watch(activeChatId, detachCard)
     padding-block-end: 10px;
     padding-inline: var(--space-2);
     border-radius: var(--timi-lens-radius);
-    background: color-mix(in srgb, var(--color-surface-1) 28%, transparent);
+    background: color-mix(in srgb, var(--color-surface-1) 88%, transparent);
     backdrop-filter: blur(80px);
     box-shadow: none;
 
@@ -1598,11 +1599,11 @@ watch(activeChatId, detachCard)
       border-radius: inherit;
       background: linear-gradient(
         160deg,
-        color-mix(in srgb, var(--timi-lens-accent) 12%, transparent),
-        color-mix(in srgb, var(--timi-lens-accent) 20%, transparent) 42%,
-        color-mix(in srgb, var(--timi-lens-accent) 32%, transparent)
+        color-mix(in srgb, var(--timi-lens-accent) 6%, transparent),
+        color-mix(in srgb, var(--timi-lens-accent) 10%, transparent) 42%,
+        color-mix(in srgb, var(--timi-lens-accent) 16%, transparent)
       );
-      box-shadow: inset 0 0 var(--space-10) color-mix(in srgb, var(--timi-lens-accent) 35%, transparent);
+      box-shadow: inset 0 0 var(--space-10) color-mix(in srgb, var(--timi-lens-accent) 16%, transparent);
       opacity: 0.96;
       pointer-events: none;
     }
