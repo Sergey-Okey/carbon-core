@@ -4,6 +4,7 @@ import { flushPromises } from '@vue/test-utils'
 import { $fetch } from '#build/fetch'
 import { useTimi } from '~/composables/useTimi'
 import { useTaskFilters } from '~/composables/useTaskFilters'
+import { useAuthStore } from '~/stores/auth.store'
 import { useBranchesStore } from '~/stores/branches.store'
 import { useTasksStore } from '~/stores/tasks.store'
 import { useUIStore } from '~/stores/ui.store'
@@ -27,10 +28,18 @@ async function apply(actions: AgentAction[]) {
   return timi
 }
 
+function makeDeferred() {
+  let resolve!: (value: unknown) => void
+  const promise = new Promise(fulfill => { resolve = fulfill })
+  return { promise, resolve }
+}
+
 describe('mobile web Timi works on the current board', () => {
   beforeEach(() => {
     window.innerWidth = 390
     setActivePinia(createPinia())
+    Object.assign(useAuthStore(), { currentUser: { id: 'timi-unit-user' }, isAuthenticated: true })
+    useBranchesStore().ensureBoardsHydrated()
     useTimi().clear()
     useUIStore().setActiveNav('board')
   })
@@ -79,6 +88,37 @@ describe('mobile web Timi works on the current board', () => {
     expect(boards.edges.some(edge => edge.source === previous.id && edge.target === stage.id)).toBe(true)
     expect(next?.milestones[0].taskIds).toHaveLength(1)
     expect(useTaskFilters().visibleWeekTasks.value.map(task => task.title)).toContain('Проверить даты')
+  })
+
+  it('pins desktop requests to one of four boards and refuses a late write after switching', async () => {
+    window.innerWidth = 1440
+    const boards = useBranchesStore()
+    const tasks = useTasksStore()
+    const other = boards.addBoard({ name: 'Чужая задача' })!
+    const foreign = tasks.addTask({ title: 'Не менять', type: 'TASK_DAY', tagIds: [] })!
+    boards.linkTaskToActiveBoard(foreign.id)
+    boards.addBoard({ name: 'Другая доска' })
+    const target = boards.addBoard({ name: 'Текущая доска' })!
+
+    await apply([
+      { kind: 'archiveTask', payload: { id: foreign.id } },
+      { kind: 'createMilestone', payload: { title: 'Проверить погоду', tasks: ['Выбрать дату'] } },
+    ])
+    const stage = boards.branches.flatMap(item => item.milestones).find(item => item.name === 'Проверить погоду')!
+    expect(stage.taskIds).toEqual([tasks.tasks.find(item => item.title === 'Выбрать дату')?.id])
+    expect(tasks.tasks.find(item => item.id === foreign.id)?.archivedAt).toBeFalsy()
+    expect(boards.boards).toHaveLength(4)
+
+    const delayed = makeDeferred()
+    vi.mocked($fetch).mockReturnValueOnce(delayed.promise as never)
+    const request = useTimi().send('Добавь задачу для текущей доски')
+    boards.setActiveBoard(other.id)
+    delayed.resolve({ reply: { message: 'Ответ', question: null, options: [], actions: [
+      { kind: 'createTask', payload: { title: 'Опоздавшая задача' } },
+    ] }, persisted: false })
+    await request
+    expect(tasks.tasks.some(item => item.title === 'Опоздавшая задача')).toBe(false)
+    expect(boards.activeBoardId).not.toBe(target.id)
   })
 
   it('does not apply an action bundle that would create a different board', async () => {

@@ -337,9 +337,26 @@ function activityStyle(day: YearDay) {
     flex: 0 0 auto;
   }
 
+  .year-month {
+    padding: var(--space-2);
+  }
+
+  .year-month__head {
+    flex-wrap: wrap;
+  }
+
+  .year-month__weekdays,
+  .year-month__grid {
+    padding-inline: 0;
+  }
+
+  .mini-day__num {
+    font-size: var(--text-xs);
+  }
+
   .year-month__grid {
     flex: 0 0 auto;
-    grid-template-rows: repeat(6, var(--space-4));
+    grid-template-rows: repeat(6, var(--space-5));
   }
 }
 </style>

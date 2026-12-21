@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 const jiti = createJiti(import.meta.url, { alias: { '~': fileURLToPath(new URL('../', import.meta.url)), '@': fileURLToPath(new URL('../', import.meta.url)) } })
 const { TIMI_SYSTEM_PROMPT } = await jiti.import('../server/utils/aiPrompt.ts')
 const { normalizeReply } = await jiti.import('../server/utils/aiProtocol.ts')
-const { needsTimiAnswerExpansion } = await jiti.import('../server/utils/timiResponseQuality.ts')
+const { hasStageTaskBundle, needsStageTaskBundle, needsTimiAnswerExpansion } = await jiti.import('../server/utils/timiResponseQuality.ts')
 const opener = 'Хорошая идея! Теперь давай разберемся, как создать онлайн-опрос в Google Forms.'
 const useful = 'Начни с цели опроса: выбери одно решение, которое примешь по результатам. В форме добавь три вопроса: опыт, главная проблема и готовность попробовать решение. Затем проверь её на одном человеке.'
 
@@ -22,9 +22,20 @@ test('only a content-free promise requires expansion; actual advice, question an
   const r = (message, extra = {}) => normalizeReply(JSON.stringify({ message, ...extra }))
   assert.equal(needsTimiAnswerExpansion('Помоги создать опрос', r(opener)), true)
   assert.equal(needsTimiAnswerExpansion('Да', r(opener), true), true)
+  assert.equal(needsTimiAnswerExpansion('До 1000 ₽', r('Хорошая экономия!'), true), true)
   assert.equal(needsTimiAnswerExpansion('Помоги создать опрос', r(useful)), false)
   assert.equal(needsTimiAnswerExpansion('Помоги создать опрос', r(opener, { question: 'Для кого опрос?' })), false)
   assert.equal(needsTimiAnswerExpansion('Привет', r('Отлично!')), false)
+})
+
+test('a new stage and its tasks must survive normalization together', () => {
+  const request = 'Добавь только в текущую доску этап Проверить погоду с одной новой задачей Выбрать дату'
+  assert.equal(needsStageTaskBundle(request), true)
+  assert.equal(needsStageTaskBundle('Как добавить этап с одной задачей?'), false)
+  const actions = (kind, payload) => normalizeReply(JSON.stringify({ message: 'Ответ', actions: [{kind, payload}] })).actions
+  assert.equal(hasStageTaskBundle(actions('createTask', {title: 'Выбрать дату'})), false)
+  assert.equal(hasStageTaskBundle(actions('createMilestone', {title: 'Проверить погоду'})), false)
+  assert.equal(hasStageTaskBundle(actions('createMilestone', {title: 'Проверить погоду', tasks: ['Выбрать дату']})), true)
 })
 
 test('actual text route retries the empty opener once with history; uses bounded reasoning and no unwanted writes', async t => {

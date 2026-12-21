@@ -64,6 +64,7 @@
           v-for="tick in xTicks"
           :key="tick.key"
           :style="{ left: tick.left }"
+          :class="{ 'compact-hidden': !tick.compact }"
         >
           {{ tick.label }}
         </span>
@@ -117,6 +118,7 @@ const xTicks = computed(() => {
     return list.map((bar, index) => ({
       key: bar.key,
       label: bar.shortLabel,
+      compact: index === 0 || index === Math.floor(list.length / 2) || index === list.length - 1,
       left: `${((index + 0.5) / list.length) * 100}%`,
     }))
   }
@@ -124,6 +126,7 @@ const xTicks = computed(() => {
   return indexes.map((index) => ({
     key: list[index].key,
     label: list[index].shortLabel,
+    compact: true,
     left: `${((index + 0.5) / list.length) * 100}%`,
   }))
 })
@@ -263,7 +266,7 @@ const xTicks = computed(() => {
   position: relative;
   height: 100%;
   color: var(--color-text-muted);
-  font-size: var(--text-2xs);
+  font-size: var(--text-xs);
   font-weight: var(--weight-medium);
   font-variant-numeric: tabular-nums;
 
@@ -279,7 +282,7 @@ const xTicks = computed(() => {
   height: 1.1em;
   margin-right: var(--space-9);
   color: var(--color-text-muted);
-  font-size: var(--text-2xs);
+  font-size: var(--text-xs);
   font-weight: var(--weight-medium);
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -320,7 +323,7 @@ const xTicks = computed(() => {
   span {
     overflow: hidden;
     color: var(--color-text-muted);
-    font-size: var(--text-2xs);
+    font-size: var(--text-xs);
     text-overflow: ellipsis;
   }
 }
@@ -384,6 +387,18 @@ const xTicks = computed(() => {
 }
 
 @media (max-width: 420px) {
+  .bar-chart__x .compact-hidden {
+    display: none;
+  }
+
+  .bar-chart__x span:first-child {
+    transform: translateX(0);
+  }
+
+  .bar-chart__x span:last-child {
+    transform: translateX(-100%);
+  }
+
   .bar-chart__y span:nth-child(even) {
     display: none;
   }

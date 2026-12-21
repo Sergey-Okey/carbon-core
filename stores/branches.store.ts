@@ -808,7 +808,7 @@ export const useBranchesStore = defineStore(
     }
 
     
-    function getActiveBoardTaskIds(): string[] {
+    function getActiveBoardTaskIds(options?: { strict?: boolean }): string[] {
       graphRevision.value
       const board = getActiveBoard()
       if (!board) return []
@@ -829,7 +829,7 @@ export const useBranchesStore = defineStore(
         return [...new Set([...linked, ...snapIds])]
       }
 
-      if (linked.length > 0) return linked
+      if (linked.length > 0 || (options?.strict && boards.value.length > 1)) return linked
 
       
       const claimedElsewhere = new Set<string>()

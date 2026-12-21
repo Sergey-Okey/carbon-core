@@ -5,7 +5,13 @@
       <span>{{ emptyHint }}</span>
     </div>
     <template v-else>
-      <div class="hour-bars__chart" role="group" :aria-label="ariaLabel">
+      <div
+        ref="chart"
+        class="hour-bars__chart"
+        role="group"
+        :aria-label="ariaLabel"
+        :tabindex="hasOverflow ? 0 : undefined"
+      >
         <div
           v-for="(item, index) in items"
           :key="item.key"
@@ -24,12 +30,15 @@
           <span class="bar__label">{{ item.label }}</span>
         </div>
       </div>
+      <p v-if="hasOverflow" class="hour-bars__scroll-hint">Прокрутите график в сторону</p>
       <p class="hour-bars__hint">Пик активности: <strong>{{ topLabel }}</strong></p>
     </template>
   </div>
 </template>
 
 <script setup lang="ts">
+import { useResizeObserver } from '@vueuse/core'
+
 export type HourBarItem = {
   key: string
   label: string
@@ -54,6 +63,16 @@ const props = withDefaults(
 )
 
 const active = ref<string | null>(null)
+const chart = ref<HTMLElement | null>(null)
+const hasOverflow = ref(false)
+
+function syncOverflow() {
+  const element = chart.value
+  hasOverflow.value = Boolean(element && element.scrollWidth > element.clientWidth + 1)
+}
+
+useResizeObserver(chart, syncOverflow)
+watch([chart, () => props.items.length], syncOverflow, { flush: 'post', immediate: true })
 
 const topLabel = computed(() => {
   if (!props.items.length) return '—'
@@ -93,12 +112,19 @@ const topLabel = computed(() => {
 
 .hour-bars__chart {
   display: grid;
-  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-columns: minmax(var(--touch-target), var(--space-14));
+  justify-content: safe center;
   grid-auto-flow: column;
   align-items: end;
   gap: var(--space-2);
   flex: 1;
   min-height: calc(var(--space-16) * 2);
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-bottom: var(--space-1);
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-text-muted) transparent;
 }
 
 .bar {
@@ -113,15 +139,13 @@ const topLabel = computed(() => {
 
 .bar__value {
   color: var(--color-text-muted);
-  font-size: var(--text-2xs);
+  font-size: var(--text-xs);
   font-weight: var(--weight-semibold);
   font-variant-numeric: tabular-nums;
-  opacity: 0;
-  transition: opacity var(--transition-standard);
+  transition: color var(--transition-standard);
 }
 
 .bar.hot .bar__value {
-  opacity: 1;
   color: var(--color-text-primary);
 }
 
@@ -165,9 +189,15 @@ const topLabel = computed(() => {
 
 .bar__label {
   color: var(--color-text-muted);
-  font-size: var(--text-2xs);
+  font-size: var(--text-xs);
   font-weight: var(--weight-medium);
   white-space: nowrap;
+}
+
+.hour-bars__scroll-hint {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
 }
 
 .hour-bars__hint {
@@ -184,10 +214,6 @@ const topLabel = computed(() => {
 @media (max-width: 767px) {
   .hour-bars__chart {
     gap: var(--space-1);
-    overflow-x: auto;
-    overflow-y: hidden;
-    padding-bottom: var(--space-1);
-    grid-auto-columns: minmax(36px, 1fr);
   }
 
   .bar__value,
@@ -196,9 +222,4 @@ const topLabel = computed(() => {
   }
 }
 
-@media (max-width: 420px) {
-  .hour-bars__chart {
-    grid-auto-columns: minmax(var(--space-10), 1fr);
-  }
-}
 </style>

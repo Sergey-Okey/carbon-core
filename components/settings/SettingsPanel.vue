@@ -192,8 +192,13 @@
               @update:model-value="toggleAutoBackup" />
           </AppSettingsRow>
           <AppSettingsRow label="Последняя резервная копия" layout="responsive"
-            :hint="settingsStore.lastBackupDate ? lastBackupText : 'Резервная копия ещё не создавалась'">
-            <AppButton type="button" variant="secondary" :disabled="accessStore.isDemo || backupBusy"
+            :hint="lastBackupText">
+            <AppButton v-if="backupAvailability === 'error'" type="button" variant="secondary"
+              @click="refreshBackupAvailability">
+              Повторить проверку
+            </AppButton>
+            <AppButton v-else type="button" variant="secondary"
+              :disabled="accessStore.isDemo || backupBusy || backupAvailability !== 'ready'"
               :loading="busyAction === 'restore'" @click="restoreAutoBackup">
               <RotateCcw :size="16" aria-hidden="true" />
               Восстановить из копии
@@ -227,7 +232,7 @@
             Сравнить тарифы
           </AppButton>
         </AppSettingsRow>
-        <footer class="settings-reset">
+        <footer class="settings-reset"><h3>Опасные действия</h3>
           <AppSettingsRow label="Сброс данных" layout="responsive"
             hint="Удалит задачи, доски, теги и прогресс. Профиль сохранится.">
             <AppButton type="button" variant="danger" @click="resetAllData">
@@ -513,7 +518,8 @@ async function removeAccountProfile() {
 
 async function exitDemoToRegister() {
   const ok = await confirm(
-    'Завершить демо-режим и перейти к регистрации? Локальные демо-данные будут сброшены.'
+    'Завершить демо-режим и перейти к регистрации? Локальные демо-данные будут сброшены.',
+    { confirmLabel: 'Выйти из демо' }
   )
   if (!ok) return
   accessStore.leaveDemo()
@@ -547,9 +553,52 @@ const isCustomAccent = computed(
   () => !ACCENT_COLORS.some((color) => color.value === settingsStore.accentColor)
 )
 
+const backupAvailability = ref<'idle' | 'loading' | 'ready' | 'missing' | 'error'>('idle')
+const backupDate = ref('')
+let backupRequest = 0
+
+async function refreshBackupAvailability() {
+  const request = ++backupRequest
+  backupAvailability.value = 'loading'
+  backupDate.value = ''
+  if (accessStore.isDemo) {
+    backupAvailability.value = 'missing'
+    return
+  }
+  if (!canUseServerBackup.value) {
+    const local = readAutoBackup()
+    backupDate.value = local?.exportedAt || ''
+    backupAvailability.value = local ? 'ready' : 'missing'
+    return
+  }
+  const ownerId = authStore.currentUser?.id
+  try {
+    const metadata = await backendFetch<{ exportedAt: string }>(getBackendUrl('/api/backup'), {
+      ...getBackendFetchOptions(),
+      query: { metadata: '1' },
+      retry: 0,
+    })
+    if (request !== backupRequest || ownerId !== authStore.currentUser?.id) return
+    backupDate.value = metadata.exportedAt
+    backupAvailability.value = metadata.exportedAt ? 'ready' : 'missing'
+  } catch (error) {
+    if (request !== backupRequest || ownerId !== authStore.currentUser?.id) return
+    const status = (error as { statusCode?: number }).statusCode
+    backupAvailability.value = status === 404 ? 'missing' : 'error'
+  }
+}
+
+watch([section, canUseServerBackup, () => authStore.currentUser?.id], ([current]) => {
+  if (import.meta.client && current === 'data') void refreshBackupAvailability()
+}, { immediate: true })
+
 const lastBackupText = computed(() => {
-  if (!settingsStore.lastBackupDate) return ''
-  return new Date(settingsStore.lastBackupDate).toLocaleString('ru-RU')
+  if (backupAvailability.value === 'ready') {
+    return backupDate.value ? new Date(backupDate.value).toLocaleString('ru-RU') : 'Копия доступна'
+  }
+  if (backupAvailability.value === 'error') return 'Не удалось проверить наличие копии'
+  if (backupAvailability.value === 'loading' || backupAvailability.value === 'idle') return 'Проверяем наличие копии…'
+  return 'Резервная копия ещё не создавалась'
 })
 
 function selectTheme(mode: string) {
@@ -695,7 +744,13 @@ function importData() {
 }
 
 async function restoreAutoBackup() {
-  if (backupBusy.value) return
+  if (backupBusy.value || backupAvailability.value !== 'ready' || accessStore.isDemo) return
+  const ownerId = authStore.currentUser?.id
+  const confirmed = await confirm(
+    'Восстановить резервную копию? Текущие данные могут быть заменены данными из копии.',
+    { confirmLabel: 'Восстановить' }
+  )
+  if (!confirmed || ownerId !== authStore.currentUser?.id || backupBusy.value) return
   busyAction.value = 'restore'
   try {
     if (canUseServerBackup.value) {
@@ -1053,6 +1108,11 @@ async function resetAllData() {
 .settings-reset {
   border-block-start: var(--ui-border);
   padding-block-start: var(--space-3);
+
+  :deep(.variant-danger) {
+    background: color-mix(in srgb, var(--color-error) 10%, transparent);
+    color: var(--color-error);
+  }
 }
 
 @container settings-pane (max-width: 26rem) {

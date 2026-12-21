@@ -70,13 +70,15 @@ test('поддержка и итоги в чате используют факт
     tasks: [{ id: 'task', title: 'Подобрать три площадки', onBoard: true }],
   }
   const support = guideNextStep('Тими, я застрял', board)
-  assert.match(support.message, /Подобрать три площадки/)
-  assert.match(support.message, /5–10 минут/)
-  assert.deepEqual(support.actions, [])
+  assert.equal(support.intent, 'support')
+  assert.equal(support.candidate.title, 'Подобрать три площадки')
+  assert.equal(support.message, undefined)
+  assert.equal(support.actions, undefined)
   const review = guideNextStep('Подведи итоги', board)
-  assert.match(review.message, /1 из 1/)
-  assert.match(review.message, /Список гостей/)
-  assert.deepEqual(review.actions, [])
+  assert.equal(review.visibleStages, 1)
+  assert.equal(review.completedStages, 1)
+  assert.deepEqual(review.completed, ['Список гостей'])
+  assert.equal(review.actions, undefined)
 })
 
 test('планировщик использует ту же модель, передавая только признаки, и не подменяет её заготовкой', async (t) => {

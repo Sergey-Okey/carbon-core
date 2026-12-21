@@ -121,7 +121,7 @@
     <template #footer>
       <div class="modal-actions">
         <AppButton size="md" type="button" variant="secondary" @click="emit('close')">Отмена</AppButton>
-        <AppButton size="md" type="submit" variant="primary" data-tour="task-save">
+        <AppButton size="md" type="submit" variant="primary" :disabled="!form.title.trim()" data-tour="task-save">
           {{ editing ? 'Сохранить' : submitButtonText }}
         </AppButton>
       </div>
@@ -160,7 +160,7 @@
     <template #footer>
       <div class="modal-actions">
         <AppButton size="md" type="button" variant="secondary" @click="closeAddTagModal">Отмена</AppButton>
-        <AppButton size="md" type="submit" variant="primary">Создать</AppButton>
+        <AppButton size="md" type="submit" variant="primary" :disabled="!newTagName.trim()">Создать</AppButton>
       </div>
     </template>
   </AppModal>

@@ -43,7 +43,7 @@
           </header>
           <div class="plan-top-content">
             <div class="plan-actions">
-              <p v-if="showOffer && offerOpen && renewalConfirmed" class="plan-note">
+              <p v-if="showOffer && offerOpen && renewalConfirmed && checkoutAvailable" class="plan-note">
                 Автопродление — {{ SUBSCRIPTION_RENEWAL_PRICE }} ₽ в месяц
               </p>
               <p v-if="pending" class="plan-note" role="status">Проверяем подписку…</p>

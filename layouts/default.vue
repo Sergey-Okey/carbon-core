@@ -52,10 +52,7 @@ onBeforeUnmount(() => {
   --app-header-stack: calc(
     max(var(--space-3), env(safe-area-inset-top, 0px)) + var(--space-11) + var(--space-1)
   );
-  --app-main-pad-top: calc(
-    env(safe-area-inset-top, 0px) + var(--space-2) + var(--space-11) + var(--space-2) + 1px +
-      var(--panel-gap)
-  );
+  --app-main-pad-top: calc(var(--app-header-stack) + var(--panel-gap));
   --app-main-pad-inline-start: max(var(--space-3), env(safe-area-inset-left, 0px));
   --app-main-pad-inline-end: max(var(--space-3), env(safe-area-inset-right, 0px));
   
@@ -139,6 +136,11 @@ onBeforeUnmount(() => {
   }
 
   @include mobile {
+    :deep(.header) {
+      position: relative;
+      inset: auto;
+    }
+
     .layout-content {
       position: relative;
       z-index: 1;
@@ -150,10 +152,10 @@ onBeforeUnmount(() => {
     .main {
       display: flex;
       flex-direction: column;
-      padding-block-start: var(--app-main-pad-top);
+      padding-block-start: var(--panel-gap);
       padding-inline-start: var(--app-main-pad-inline-start);
       padding-inline-end: var(--app-main-pad-inline-end);
-      padding-block-end: var(--app-main-pad-bottom);
+      padding-block-end: 0;
       overflow-x: hidden;
       overflow-y: auto;
     }
@@ -199,10 +201,15 @@ onBeforeUnmount(() => {
   @include mobile {
     display: block;
     
-    padding-block-start: var(--app-main-pad-top);
+    padding-block-start: var(--panel-gap);
     padding-inline-start: var(--app-main-pad-inline-start);
     padding-inline-end: var(--app-main-pad-inline-end);
-    padding-block-end: var(--app-main-pad-bottom);
+    padding-block-end: max(var(--app-main-pad-bottom), var(--consent-clearance, 0px));
+
+    html.compact-ui & {
+      padding-block-start: var(--panel-gap);
+      padding-block-end: max(var(--app-main-pad-bottom), var(--consent-clearance, 0px));
+    }
   }
 }
 </style>

@@ -1412,8 +1412,8 @@ async function saveProfile() {
   }
 
   .avatar-upload {
-    inline-size: 100%;
-    aspect-ratio: 4 / 3;
+    inline-size: min(100%, 10rem);
+    aspect-ratio: 1;
     border-radius: var(--radius-md);
 
     img {

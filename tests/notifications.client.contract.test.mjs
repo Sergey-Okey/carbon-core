@@ -162,7 +162,7 @@ test('the panel pulls the feed on open and after state-changing actions', async 
   }
 })
 
-test('the panel renders a loading state without touching the mobile geometry', async () => {
+test('the panel renders a loading state while the mobile sheet opens from the top', async () => {
   const panel = await read('components/base/header/NotificationCenter.vue')
   assert.match(panel, /v-if="historyLoading && !totalCount"/)
   assert.match(panel, /class="panel-state panel-state--loading"/)
@@ -171,11 +171,9 @@ test('the panel renders a loading state without touching the mobile geometry', a
   assert.match(panel, /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?panel-state--loading :deep\(\.skeleton\) \{\s*animation: none;/)
   assert.match(panel, /v-else-if="totalCount"/)
   assert.match(panel, /<EmptyState\r?\n {12}v-else/)
-  assert.match(panel, /@include ui-overlay-sheet;/)
-  const mixins = await read('assets/styles/mixins.scss')
-  assert.match(mixins, /@mixin ui-overlay-sheet \{[^}]*border-radius: var\(--radius-lg\) var\(--radius-lg\) 0 0;/)
-  assert.match(panel, /inset-block-end: 0;/)
-  assert.match(panel, /padding-block-end: max\(var\(--space-2\), env\(safe-area-inset-bottom, 0px\)\)/)
+  assert.match(panel, /inset-block-start: 0;\s*inset-block-end: auto;\s*inset-inline: 0;/)
+  assert.match(panel, /padding-block-start: env\(safe-area-inset-top, 0px\)/)
+  assert.match(panel, /border-radius: 0 0 var\(--radius-lg\) var\(--radius-lg\);/)
   assert.match(panel, /:aria-modal="mobile \|\| undefined"/)
   assert.match(panel, /@keydown\.tab="keepMobileFocus"/)
   assert.match(panel, /@keydown\.esc\.stop\.prevent="closeAndRestoreFocus"/)

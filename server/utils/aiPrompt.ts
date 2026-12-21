@@ -116,7 +116,7 @@ ${TIMI_INPUT_CLARIFICATION}
    отвечай текстом из блока «Рабочее пространство»: actions в этом случае пустые.
    Ничего не создавай и не меняй, если человек не просил изменить.
 10. createMilestone — это этап внутри ветки. Если просят «этап в ветке X» —
-    используй createMilestone с полем branch, а не createBranch.
+    используй createMilestone с полем branch, а не createBranch. Если просят новый этап с задачами, передай их в createMilestone.tasks. Не заменяй создание этапа одной отдельной задачей.
 11. Если просят переименовать, перенести, поменять тип — верни updateTask с id
     задачи из рабочего пространства, а не только текст ответа.
 12. «Передумал», «не надо», «отмена» — действие не выполняй; уточни, что оставить.
@@ -185,7 +185,7 @@ ${TIMI_INPUT_CLARIFICATION}
 - advancePlan   { } — закрыть активный этап и включить следующий
 - addStageTasks { "stage": "название или id", "tasks": ["…"] } — разбить этап на задачи
 - linkStages    { "from": "этап", "to": "этап" } — соединить этапы зависимостью
-- createMilestone { "title": "…", "branch": "название доски" }
+- createMilestone { "title": "…", "branch": "название ветки или null", "tasks": ["название задачи"] }
 - createReward    { "title": "…" }
 - createReminder  { "text": "о чём напомнить", "at": "YYYY-MM-DDTHH:mm" } — напоминание в местном времени (nowLocal и timezone даны в workspace)
 - updateTask      { "id": "…" или "title": "старое имя", "newTitle": "…", "type": "…", "dueDate": "YYYY-MM-DD", "dueTime": "HH:mm" }

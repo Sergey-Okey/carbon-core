@@ -1,5 +1,5 @@
 <template>
-  <header ref="headerRoot" class="header">
+  <header ref="headerRoot" class="header" :class="{ 'has-notifications': activeSheet === 'notifications' }">
     <div class="header__panel header__identity">
       <HeaderBrand class="header__brand" />
       <div class="section-title" :title="currentSectionTitle" aria-live="polite">
@@ -37,7 +37,8 @@ watch(
 
 async function exitDemoToRegister() {
   const ok = await confirm(
-    'Завершить демо-режим и перейти к регистрации? Локальные демо-данные будут сброшены.'
+    'Завершить демо-режим и перейти к регистрации? Локальные демо-данные будут сброшены.',
+    { confirmLabel: 'Выйти из демо' }
   )
   if (!ok) return
   accessStore.leaveDemo()
@@ -174,13 +175,18 @@ onBeforeUnmount(() => {
   }
 
   @include mobile {
-    --header-panel-height: calc(var(--touch-target) + 2px);
+    --header-panel-height: calc(var(--touch-target) + var(--space-2) + 2px);
 
-    position: fixed;
+    position: relative;
+    flex: none;
     inset-inline: 0;
     margin: 0;
     padding-block: calc(env(safe-area-inset-top, 0px) + var(--space-2)) var(--space-2);
     padding-inline: max(var(--space-3), env(safe-area-inset-left, 0px)) max(var(--space-3), env(safe-area-inset-right, 0px));
+
+    &.has-notifications {
+      visibility: hidden;
+    }
   }
 }
 

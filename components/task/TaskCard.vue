@@ -11,7 +11,7 @@
     <div class="task-card__body">
       <div class="task-header">
         <div class="title-row">
-          <h4>{{ task.title }}</h4>
+          <h4 :title="task.title">{{ task.title }}</h4>
         </div>
         <div v-if="task.type !== 'HABIT'" class="task-status">
           <TimiAskButton v-if="restoreMode !== 'deleted'" :card="task" />
@@ -48,73 +48,67 @@
           class="task-info-trigger"
           aria-label="Информация о задаче"
           :aria-expanded="taskInfoOpen"
-          :aria-controls="taskInfoPanelId"
-          @click.stop="taskInfoOpen = !taskInfoOpen"
+          aria-haspopup="dialog"
+          @pointerdown.stop
+          @dragstart.stop.prevent
+          @click.stop="taskInfoOpen = true"
         >
           <Info :size="14" aria-hidden="true" />
         </button>
       </div>
 
-      <section
+      <AppModal
         v-if="taskInfoOpen"
-        :id="taskInfoPanelId"
-        class="task-info-panel"
-        :aria-label="`Информация о задаче «${task.title}»`"
+        :title="task.title"
+        size="sm"
+        close-title="Закрыть информацию о задаче"
+        @close="taskInfoOpen = false"
       >
-        <header class="task-info-panel__header">
-          <h5>Информация о задаче</h5>
-          <button
-            type="button"
-            class="task-info-panel__close"
-            aria-label="Закрыть информацию о задаче"
-            @click.stop="taskInfoOpen = false"
-          >
-            <X :size="16" aria-hidden="true" />
-          </button>
-        </header>
-        <AppNoteContent
-          v-if="hasDescription"
-          class="task-info-panel__description"
-          :source="task.description"
-        />
-        <p v-else class="task-info-panel__empty">Нет описания</p>
+        <section class="task-info-panel">
+          <AppNoteContent
+            v-if="hasDescription"
+            class="task-info-panel__description"
+            :source="task.description"
+          />
+          <p v-else class="task-info-panel__empty">Нет описания</p>
 
-        <dl class="task-info-panel__details">
-          <div class="task-info-panel__detail">
-            <dt>Статус</dt>
-            <dd>
-              {{
-                archived
-                  ? 'В архиве'
-                  : task.type === 'HABIT'
-                    ? (isHabitDoneToday ? 'Выполнена сегодня' : 'Активна')
-                    : (isVisuallyCompleted ? 'Выполнена' : 'Активна')
-              }}
-            </dd>
-          </div>
-          <div v-if="taskDateLabel" class="task-info-panel__detail">
-            <dt>Дата</dt>
-            <dd>{{ taskDateLabel }}</dd>
-          </div>
-          <div v-if="task.targetTime" class="task-info-panel__detail">
-            <dt>Время</dt>
-            <dd>{{ task.targetTime }}</dd>
-          </div>
-          <div v-if="taskTags.length" class="task-info-panel__detail">
-            <dt>Метки</dt>
-            <dd class="task-info-panel__tags">
-              <span
-                v-for="tag in taskTags"
-                :key="tag.id"
-                class="task-info-panel__tag"
-                :style="{ '--tag-color': tag.color || 'var(--color-accent)' }"
-              >
-                {{ tag.name }}
-              </span>
-            </dd>
-          </div>
-        </dl>
-      </section>
+          <dl class="task-info-panel__details">
+            <div class="task-info-panel__detail">
+              <dt>Статус</dt>
+              <dd>
+                {{
+                  archived
+                    ? 'В архиве'
+                    : task.type === 'HABIT'
+                      ? (isHabitDoneToday ? 'Выполнена сегодня' : 'Активна')
+                      : (isVisuallyCompleted ? 'Выполнена' : 'Активна')
+                }}
+              </dd>
+            </div>
+            <div v-if="taskDateLabel" class="task-info-panel__detail">
+              <dt>Дата</dt>
+              <dd>{{ taskDateLabel }}</dd>
+            </div>
+            <div v-if="task.targetTime" class="task-info-panel__detail">
+              <dt>Время</dt>
+              <dd>{{ task.targetTime }}</dd>
+            </div>
+            <div v-if="taskTags.length" class="task-info-panel__detail">
+              <dt>Метки</dt>
+              <dd class="task-info-panel__tags">
+                <span
+                  v-for="tag in taskTags"
+                  :key="tag.id"
+                  class="task-info-panel__tag"
+                  :style="{ '--tag-color': tag.color || 'var(--color-accent)' }"
+                >
+                  {{ tag.name }}
+                </span>
+              </dd>
+            </div>
+          </dl>
+        </section>
+      </AppModal>
 
       <div
         class="task-bottom"
@@ -363,7 +357,6 @@ import type { Task, TaskType } from '~/types/task.types'
   import Archive from 'lucide-vue-next/dist/esm/icons/archive.js'
   import Flame from 'lucide-vue-next/dist/esm/icons/flame.js'
   import Info from 'lucide-vue-next/dist/esm/icons/info.js'
-  import X from 'lucide-vue-next/dist/esm/icons/x.js'
 import { canArchiveTask, HORIZON_OPTIONS, isArchivedTask } from '~/utils/taskArchive'
 import { noteIsEmpty } from '~/utils/noteMarkup'
 import { computeHabitStat, habitDayCounts } from '~/utils/habitStats'
@@ -437,7 +430,6 @@ const descExpanded = ref(false)
 const descOverflow = ref(false)
 const descShellRef = ref<HTMLElement | null>(null)
 const taskInfoOpen = ref(false)
-const taskInfoPanelId = `task-info-panel-${useId().replace(/\W/g, '')}`
 
 const descNeedsHint = computed(() => {
   if (!hasDescription.value) return false
@@ -748,8 +740,9 @@ async function handleDelete() {
   }
 
   .title-row h4 {
-    @include text-ellipsis;
-    font-size: var(--text-xs);
+    @include text-clamp(2);
+    overflow-wrap: anywhere;
+    font-size: var(--text-sm);
     font-weight: var(--weight-semibold);
     line-height: var(--leading-tight);
   }
@@ -889,8 +882,8 @@ h4 {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  inline-size: var(--space-5);
-  block-size: var(--space-5);
+  inline-size: var(--space-6);
+  block-size: var(--space-6);
   padding: 0;
   border: none;
   border-radius: var(--radius-full);
@@ -898,72 +891,21 @@ h4 {
   color: var(--color-text-muted);
   cursor: pointer;
 
-  &::after {
-    content: '';
-    position: absolute;
-    inset: -12px;
+  @media (pointer: coarse), (max-width: 767px) {
+    inline-size: var(--touch-target);
+    block-size: var(--touch-target);
   }
 
   &:hover,
   &:focus-visible {
     color: var(--color-text-primary);
   }
-}
-
-.task-card--compact .task-info-trigger {
-  position: static;
-  inset: auto;
-  margin-block-start: 1px;
 }
 
 .task-info-panel {
   display: grid;
   gap: var(--space-4);
   min-inline-size: 0;
-  margin-block-start: var(--space-2);
-  padding: var(--space-3);
-  border: var(--ui-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface-2);
-}
-
-.task-info-panel__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-
-  h5 {
-    margin: 0;
-    color: var(--color-text-primary);
-    font-size: var(--text-sm);
-    font-weight: var(--weight-semibold);
-  }
-}
-
-.task-info-panel__close {
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: center;
-  inline-size: var(--control-icon-size);
-  block-size: var(--control-icon-size);
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-full);
-  background: transparent;
-  color: var(--color-text-muted);
-  cursor: pointer;
-
-  &:hover,
-  &:focus-visible {
-    color: var(--color-text-primary);
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--color-accent);
-    outline-offset: 2px;
-  }
 }
 
 .task-info-panel__description {
@@ -1155,7 +1097,15 @@ h4 {
 
   &.is-archive {
     align-items: center;
-    gap: var(--space-3);
+    flex-wrap: wrap;
+    gap: var(--space-2);
+
+    .actions {
+      flex: 1 1 100%;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      margin-inline-end: 0;
+    }
   }
 }
 
@@ -1536,7 +1486,7 @@ h4 {
     justify-content: flex-end;
     flex-shrink: 0;
     gap: var(--space-1);
-    margin-inline-end: calc((var(--space-10) - var(--space-4)) / -2);
+    margin-inline-end: 0;
   }
 
   .actions button {
@@ -1646,7 +1596,7 @@ h4 {
       align-items: center;
       justify-content: flex-end;
       width: auto;
-      margin-inline-end: calc((var(--space-10) - var(--space-4)) / -2);
+      margin-inline-end: 0;
       padding-top: 0;
     }
   }
@@ -1657,17 +1607,18 @@ h4 {
   .actions button {
     width: var(--touch-target);
     height: var(--touch-target);
-    margin: calc((var(--touch-target) - var(--space-10)) / -2);
+    margin: 0;
   }
 
-  .archive-move__dot {
-    position: relative;
+  .task-bottom.is-archive .archive-move {
+    flex: 1 0 100%;
+    justify-content: space-between;
+    margin-inline-start: 0;
 
-    &::after {
-      position: absolute;
-      
-      inset: calc((var(--touch-target) - 100%) / -2);
-      content: '';
+    .archive-move__dot {
+      flex: 0 0 var(--touch-target);
+      width: var(--touch-target);
+      height: var(--touch-target);
     }
   }
 
@@ -1689,7 +1640,7 @@ h4 {
 
 @media (pointer: coarse) and (min-width: 768px) {
   .actions button {
-    margin: calc((var(--touch-target) - var(--control-icon-size)) / -2);
+    margin: 0;
   }
 }
 

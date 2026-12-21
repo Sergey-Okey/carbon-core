@@ -329,7 +329,13 @@ strong {
   }
 
   .habit-mix__legend {
-    max-block-size: calc(var(--space-7) * 3);
+    max-block-size: none;
+    overflow: visible;
+  }
+
+  .habit-mix__legend .name {
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 }
 </style>

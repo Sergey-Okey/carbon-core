@@ -39,20 +39,24 @@
       </div>
 
       <ul class="nested-arcs__legend">
-        <li
-          v-for="arc in arcs"
-          :key="arc.key"
-          :class="{ active: active === arc.key }"
-          @pointerenter="active = arc.key"
-          @pointerleave="active = null"
-          @click="active = active === arc.key ? null : arc.key"
-        >
-          <span class="swatch" :style="{ background: arc.color || 'var(--accent)' }" />
-          <div class="legend-copy">
-            <strong>{{ arc.label }}</strong>
-            <span>{{ arc.done }}/{{ arc.total }}</span>
-          </div>
-          <span class="legend-value">{{ arc.percent }}%</span>
+        <li v-for="arc in arcs" :key="arc.key">
+          <button
+            type="button"
+            :class="{ active: active === arc.key }"
+            :aria-pressed="active === arc.key"
+            @pointerenter="active = arc.key"
+            @pointerleave="active = null"
+            @focus="active = arc.key"
+            @blur="active = null"
+            @click="active = arc.key"
+          >
+            <span class="swatch" :style="{ background: arc.color || 'var(--accent)' }" aria-hidden="true" />
+            <span class="legend-copy">
+              <strong>{{ arc.label }}</strong>
+              <span>{{ arc.done }}/{{ arc.total }}</span>
+            </span>
+            <span class="legend-value">{{ arc.percent }}%</span>
+          </button>
         </li>
       </ul>
     </template>
@@ -253,15 +257,25 @@ const rendered = computed(() => {
   overflow-y: auto;
   overflow-x: hidden;
 
-  li {
+  button {
     display: flex;
     align-items: center;
     gap: var(--space-2);
     min-width: 0;
+    width: 100%;
     padding: var(--space-1) var(--space-2);
+    border: 0;
+    background: transparent;
+    font: inherit;
+    text-align: start;
     border-radius: var(--radius-sm);
     cursor: pointer;
     transition: background var(--transition-standard);
+
+    &:focus-visible {
+      outline: 2px solid var(--color-accent);
+      outline-offset: -2px;
+    }
 
     &.active {
       background: color-mix(in srgb, var(--accent) 8%, transparent);
@@ -327,13 +341,20 @@ const rendered = computed(() => {
   }
 
   .legend-copy strong,
-  .legend-value {
+  .legend-value,
+  .legend-copy span {
     font-size: var(--text-xs);
+  }
+
+  .legend-copy strong {
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 }
 
 @media (max-width: 420px) {
-  .nested-arcs__legend li {
+  .nested-arcs__legend button {
+    min-height: var(--touch-target);
     padding: var(--space-1) var(--space-1);
   }
 }

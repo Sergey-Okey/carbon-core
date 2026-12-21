@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { installStarterPlan, targetStarterBoard } from '~/utils/installStarterPlan'
-import { localStarterPlan, previewFromReply, sensitiveInput, starterLimits } from '~/utils/starterPlan'
+import { localStarterPlan, previewFromReply, sensitiveInput, starterBoardRequest, starterLimits } from '~/utils/starterPlan'
 import { trackFunnel } from '~/utils/onboardingFunnel'
 
 const props = defineProps<{ boardId: string; owner: string; demo: boolean; recording?: boolean }>()
@@ -10,11 +10,10 @@ const access = useAccessStore()
 const boards = useBranchesStore()
 const tasks = useTasksStore()
 const goal = ref('')
-const input = ref<HTMLInputElement>()
+const input = ref<HTMLTextAreaElement>()
 const busy = ref(false)
 const usingTemplate = ref(false)
 const error = ref('')
-const attempted = ref(false)
 let request: AbortController | undefined
 let typing: { kill: () => void } | undefined
 let disposed = false
@@ -47,7 +46,12 @@ defineExpose({ playRecording })
 async function start(local = false) {
   if (busy.value) return
   const target = goal.value.trim()
-  if (!target || target.length > starterLimits.goal || sensitiveInput(target)) {
+  if (target.length > starterLimits.goal) {
+    error.value = 'Сократите цель до ' + starterLimits.goal + ' символов.'
+    input.value?.focus()
+    return
+  }
+  if (!target || sensitiveInput(target)) {
     error.value = 'Напишите цель одним предложением, без личных данных.'
     input.value?.focus()
     return
@@ -62,7 +66,6 @@ async function start(local = false) {
   request = controller
   usingTemplate.value = local || demo
   busy.value = true
-  attempted.value = true
   error.value = ''
   emit('begin')
   if (!demo) trackFunnel('goal_entered')
@@ -77,15 +80,13 @@ async function start(local = false) {
     }
     let plan = local || demo ? localStarterPlan(target) : null
     if (!plan) {
+      const board = targetStarterBoard(boards, boardId)
+      if (!board || !matches()) return
       const response = await $fetch('/api/ai/act', {
         method: 'POST',
-        body: { text: [
-          'Составь план для пустой доски сразу, без уточняющих вопросов. Верни одно действие createBoardPlan с тремя последовательными этапами.',
-          'Дай каждому этапу короткое название и одну конкретную задачу в tasks. Первая задача должна быть выполнима сегодня.',
-          'Цель пользователя: ' + target,
-        ].join('\n') },
+        body: starterBoardRequest(target, board),
         retry: 0,
-        timeout: 25000,
+        timeout: 60000,
         signal: controller.signal,
       })
       plan = previewFromReply(target, response)
@@ -123,15 +124,16 @@ async function start(local = false) {
       <form class="board-start__form" @submit.prevent="start()">
         <label for="board-start-goal">С какой цели начнём?</label>
         <div class="board-start__line">
-          <input id="board-start-goal" ref="input" v-model="goal" class="ym-disable-keys" type="text"
-            :maxlength="starterLimits.goal" autocomplete="off" placeholder="Например, запустить свой проект" />
+          <textarea id="board-start-goal" ref="input" v-model="goal" class="ym-disable-keys" rows="2"
+            autocomplete="off" :aria-invalid="goal.trim().length > starterLimits.goal || !!error" :aria-describedby="error ? 'board-start-limit board-start-error' : 'board-start-limit'" placeholder="Например, запустить свой проект" />
           <AppButton type="submit" variant="primary">Построить план</AppButton>
         </div>
+        <p id="board-start-limit" class="board-start__limit" :class="{ 'is-invalid': goal.trim().length > starterLimits.goal }">{{ goal.trim().length }} / {{ starterLimits.goal }}</p>
       </form>
-      <p v-if="error" role="alert">{{ error }}</p>
+      <p v-if="error" id="board-start-error" role="alert">{{ error }}</p>
       <p v-else>{{ recording && demo ? 'Запись с новой доски · локальный шаблон' : demo ? 'В демо используется готовый шаблон.' : 'Тими разложит цель на этапы и задачи.' }}</p>
       <div class="board-start__actions">
-        <button v-if="attempted && error && !demo" type="button" @click="start(true)">Использовать шаблон</button>
+        <button v-if="!demo && goal.trim()" type="button" @click="start(true)">Использовать шаблон</button>
         <button type="button" @click="emit('skip')">Начать с пустой доски</button>
       </div>
     </template>
@@ -185,14 +187,28 @@ async function start(local = false) {
     gap: var(--space-2);
   }
 
-  input {
+  textarea {
     flex: 1 1 13rem;
     min-inline-size: 0;
+    resize: vertical;
+    min-block-size: var(--control-height);
+    max-block-size: 10rem;
     padding: var(--space-2) var(--space-3);
     color: inherit;
     background: var(--color-bg);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-md);
+  }
+
+  &__limit {
+    margin: 0;
+    text-align: start;
+    color: var(--color-text-secondary);
+    font-size: var(--text-xs);
+
+    &.is-invalid {
+      color: var(--color-error);
+    }
   }
 
   p {

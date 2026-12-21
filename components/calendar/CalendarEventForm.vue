@@ -50,7 +50,7 @@
         <AppButton size="md" type="button" variant="secondary" @click="emit('close')">
           Отмена
         </AppButton>
-        <AppButton size="md" type="submit" variant="primary">Сохранить</AppButton>
+        <AppButton size="md" type="submit" variant="primary" :disabled="!title.trim() || !dateKey">Сохранить</AppButton>
       </div>
     </template>
   </AppModal>

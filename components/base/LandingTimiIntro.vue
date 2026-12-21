@@ -534,6 +534,13 @@ onBeforeUnmount(() => {
     border-color: color-mix(in srgb, var(--color-accent) 42%, var(--ui-border-color));
   }
 
+  @include mobile {
+    :deep(button[type='submit']) {
+      min-inline-size: var(--touch-target);
+      min-block-size: var(--touch-target);
+    }
+  }
+
   :deep(.app-input.timi-intro__input) {
     flex: 1 1 0;
     min-inline-size: 0;

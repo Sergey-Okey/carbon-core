@@ -39,6 +39,13 @@
         </text>
       </g>
     </svg>
+    <ul v-if="!empty && segments.length" class="category-chart__legend">
+      <li v-for="seg in segments" :key="seg.key">
+        <span class="legend-swatch" :style="{ background: seg.color }" aria-hidden="true" />
+        <span class="legend-label">{{ seg.label }}</span>
+        <strong>{{ seg.value }}</strong>
+      </li>
+    </ul>
     <p class="category-chart__summary">
       <template v-if="activeSeg">
         <strong>{{ activeSeg.label }}</strong>
@@ -286,6 +293,10 @@ const totalCount = computed(() =>
   }
 }
 
+.category-chart__legend {
+  display: none;
+}
+
 .segment__value {
   fill: var(--color-text-primary);
   font-size: var(--text-md);
@@ -306,12 +317,44 @@ const totalCount = computed(() =>
     max-width: 280px;
   }
 
-  .segment__value {
-    font-size: var(--text-sm);
+  .segment__value,
+  .segment__name {
+    display: none;
   }
 
-  .segment__name {
-    font-size: var(--text-2xs);
+  .category-chart__legend {
+    display: grid;
+    gap: var(--space-2);
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+
+    li {
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+      min-width: 0;
+    }
+
+    strong {
+      color: var(--color-text-primary);
+      font-variant-numeric: tabular-nums;
+    }
+  }
+
+  .legend-swatch {
+    flex: 0 0 var(--space-3);
+    height: var(--space-3);
+    border-radius: var(--radius-full);
+  }
+
+  .legend-label {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
 
   .category-chart__summary {

@@ -398,7 +398,8 @@ test('banner offers decline/accept buttons and a /privacy link', async () => {
 test('banner distinguishes essential cookies from optional analytics', async () => {
   const banner = await read('components/base/AnalyticsConsent.vue')
 
-  assert.match(banner, /Яндекс Метрика/)
+  assert.match(banner, /С вашего разрешения мы собираем сведения о посещениях и действиях/)
+  assert.doesNotMatch(banner, /Яндекс Метрика/)
   assert.match(banner, /Обязательные cookie работают при любом выборе/)
   assert.doesNotMatch(banner, /Без cookie|Cookie не ставим/)
 })

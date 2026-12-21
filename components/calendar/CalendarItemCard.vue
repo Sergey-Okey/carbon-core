@@ -119,7 +119,9 @@ const emit = defineEmits<{
   color: var(--color-text-secondary);
   font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
-  inline-size: 4.5rem;
+  inline-size: max-content;
+  min-inline-size: 4.5rem;
+  white-space: nowrap;
   position: relative;
   padding-inline-end: var(--space-3);
   margin-inline-end: var(--space-2);
@@ -164,8 +166,7 @@ const emit = defineEmits<{
 
   @media (hover: hover) and (pointer: fine) {
     &:hover .calendar-item-card__title-text {
-      text-decoration: underline;
-      text-underline-offset: var(--space-1);
+      color: var(--color-accent);
     }
   }
 }

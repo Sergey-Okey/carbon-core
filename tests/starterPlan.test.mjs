@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { localStarterPlan, previewFromReply, starterLimits } from '../utils/starterPlan.ts'
+import { localStarterPlan, previewFromReply, starterBoardRequest, starterLimits } from '../utils/starterPlan.ts'
 
 const stages = [
   { title: '  Первый   этап ', tasks: ['Начать\n работу', 'Лишняя задача'], id: 'foreign' },
@@ -120,4 +120,39 @@ test('board onboarding installs only into its original empty private board', asy
   assert.equal(installStarterPlan(plan, boards, tasks, { boardId: 'new' }), null)
   assert.equal(tasks.tasks.length, 4)
   assert.deepEqual(other.branches, [{ id: 'keep' }])
+})
+
+test('onboarding preserves long goals rather than silently truncating the request', () => {
+  const goal = 'Организовать вымышленный пикник для четырёх человек в городском парке, бюджет 1000 рублей. Составить только три простых этапа с задачами в этой тестовой доске.'
+  assert.ok(goal.length > 120 && goal.length < starterLimits.goal)
+  assert.equal(previewFromReply(goal, response(stages)).goal, goal)
+  assert.equal(localStarterPlan(goal).goal, goal)
+  const board = readFileSync(new URL('../components/guided/BoardStart.vue', import.meta.url), 'utf8')
+  assert.doesNotMatch(board, /:maxlength="starterLimits.goal"/)
+  assert.match(board, /target.length > starterLimits.goal/)
+})
+
+test('board canvas fits all nodes and persists only committed drag positions', () => {
+  const board = readFileSync(new URL('../components/branch/BranchFlow.vue', import.meta.url), 'utf8')
+  const fit = board.slice(board.indexOf('async function fitBoardView('), board.indexOf('async function exportBoardPng('))
+  assert.doesNotMatch(fit, /lastTouchedBranchId|branchesStore.branches/)
+  assert.match(board, /@fit-view="fitBoardView\(\)"/)
+  assert.match(board, /@node-drag-start="onNodeDragStart"/)
+  assert.doesNotMatch(board, /@node-drag="onNodeDrag"/)
+  assert.match(board, /dragBoardId !== branchesStore.activeBoardId/)
+  assert.match(board, /branchesStore.touchActiveBoard\(\)[\s\S]*?syncNodesAndEdges\(\)[\s\S]*?saveToHistory\(\)/)
+})
+
+test('onboarding only sends the original empty board and asks the planner for one allowed action', async () => {
+  const { createJiti } = await import('jiti')
+  const jiti = createJiti(import.meta.url)
+  const { classifyTimiIntent } = await jiti.import('../server/utils/timiIntent.ts')
+  const { allowedGuideActions } = await jiti.import('../server/utils/timiGuide.ts')
+  const request = starterBoardRequest('Подготовить пикник для четырёх человек', { id: 'target', name: 'Пикник' })
+  assert.equal(request.snapshot.activeBoardOnly, true)
+  assert.deepEqual(request.snapshot.boards, [{ id: 'target', name: 'Пикник', stages: [], branches: 0 }])
+  assert.deepEqual(request.snapshot.tasks, [])
+  assert.equal(classifyTimiIntent(request.text), 'planner')
+  assert.equal(allowedGuideActions(request.text, response(stages).reply.actions).some(action => action.kind === 'createBoardPlan'), true)
+  assert.match(request.text, /name=null/)
 })

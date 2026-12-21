@@ -221,6 +221,15 @@ export async function saveUserBackup(userId: string, backup: ServerBackupRecord)
   return { persisted: false as const, reason: 'write-conflict' as const }
 }
 
+/** Read availability without exposing the workspace or exporting AI chat history. */
+export async function readUserBackupMetadata(userId: string): Promise<{ exportedAt: string } | null> {
+  if (!isValidUserId(userId)) return null
+  const sql = getDatabase()
+  if (!sql) return null
+  const stored = await readStoredBackup(sql, userId)
+  return stored ? { exportedAt: stored.exportedAt } : null
+}
+
 export async function readUserBackup(userId: string): Promise<ServerBackupRecord | null> {
   if (!isValidUserId(userId)) return null
 

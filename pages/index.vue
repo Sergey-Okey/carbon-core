@@ -2606,6 +2606,8 @@ html:not(.light-theme) .nav {
 }
 
 .nav__actions .nav__login {
+  min-block-size: var(--touch-target);
+  block-size: var(--touch-target);
   padding-inline: var(--space-3);
 }
 
@@ -2635,7 +2637,7 @@ html:not(.light-theme) .nav {
   z-index: var(--z-modal);
   display: flex;
   flex-direction: column;
-  justify-content: flex-end;
+  justify-content: center;
   inline-size: 100%;
   padding-block: calc(env(safe-area-inset-top, 0px) + var(--space-6))
     calc(env(safe-area-inset-bottom, 0px) + var(--space-6));
@@ -2811,7 +2813,7 @@ html:not(.light-theme) .hero__lead {
   position: relative;
   z-index: 2;
   max-inline-size: 880px;
-  margin-block-start: clamp(var(--space-10), 13vh, calc(var(--space-16) * 1.8));
+  margin-block-start: clamp(var(--space-10), 8vh, calc(var(--space-16) * 1.25));
   margin-inline: auto;
 }
 

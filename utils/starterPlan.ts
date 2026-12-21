@@ -1,6 +1,6 @@
 export type StarterPlan = { goal: string; stages: { title: string; task: string }[] }
 
-export const starterLimits = { goal: 120, title: 80, task: 160, context: 160 } as const
+export const starterLimits = { goal: 500, title: 80, task: 160, context: 160 } as const
 
 function record(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -61,9 +61,28 @@ export function localStarterPlan(goal: string): StarterPlan {
             ['Пробный запуск', 'Показать прототип первым пользователям и записать их отзывы'],
           ]
         : [
-            ['Критерий успеха', 'Описать признак успеха для цели «' + goal + '»'],
+            ['Критерий успеха', 'Описать признак успеха для цели «' + (goal.length > 100 ? goal.slice(0, 100).trimEnd() + '…' : goal) + '»'],
             ['Первая попытка', 'Выделить 15 минут на самый простой шаг и записать результат'],
             ['Проверка', 'Сравнить результат с критерием успеха и выбрать следующий шаг'],
           ]
   return { goal, stages: steps.map(([title, task]) => ({ title, task })) }
+}
+
+/** Only the dedicated, verified empty board belongs in an onboarding request. */
+export function starterBoardRequest(goal: string, board: { id: string; name: string }) {
+  const activeBoard = { id: board.id, name: board.name }
+  return {
+    text: [
+      'Составь план для пустой доски и запиши его на текущую доску, без уточняющих вопросов. Верни одно действие createBoardPlan с name=null и тремя последовательными этапами.',
+      'Дай каждому этапу короткое название и одну конкретную задачу в tasks. Первая задача должна быть выполнима сегодня.',
+      'Цель пользователя: ' + goal,
+    ].join('\n'),
+    snapshot: {
+      activeBoard,
+      activeBoardOnly: true as const,
+      activeBoardBranches: [],
+      tasks: [],
+      boards: [{ ...activeBoard, stages: [], branches: 0 }],
+    },
+  }
 }

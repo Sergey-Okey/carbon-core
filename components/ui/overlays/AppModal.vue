@@ -203,6 +203,11 @@ function handleBackdrop() {
     max(var(--space-4), env(safe-area-inset-left, 0px));
   overflow: hidden;
   @include ui-overlay-scrim;
+
+  // Only the top dialog should dim the page; a nested dialog must not compound the scrim.
+  &:has(~ .app-modal-overlay) {
+    background: transparent;
+  }
 }
 
 .app-modal {

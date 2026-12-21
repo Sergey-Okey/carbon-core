@@ -67,8 +67,8 @@ test('registration requires explicit legal consent', async () => {
   assert.match(authPanel, /word-break: normal/)
   const consent = authPanel.match(/<AppCheckbox\b[^>]*v-model="form\.acceptedTerms"[\s\S]*?<\/AppCheckbox>/)?.[0]
   assert.ok(consent, 'registration checkbox is explicitly bound to consent')
-  assert.match(consent, /условия использования/)
-  assert.doesNotMatch(consent, /<NuxtLink|конфиденциальност/)
+  assert.match(consent, /Условия использования и Политику конфиденциальности/)
+  assert.doesNotMatch(consent, /<NuxtLink/)
   const links = authPanel.match(/class="consent-block"[\s\S]*?<\/AppCheckbox>([\s\S]*?)<\/div>/)?.[1]
   assert.match(links, /to="\/terms" target="_blank" rel="noopener noreferrer"/)
   assert.match(links, /to="\/privacy" target="_blank" rel="noopener noreferrer"/)

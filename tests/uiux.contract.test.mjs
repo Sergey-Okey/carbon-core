@@ -1202,12 +1202,14 @@ test('the shared control refresh keeps labels, native form semantics and keyboar
   for (const component of [input, select]) assert.match(component, /@include input-shell;/)
 })
 
-test('auth keeps recovery beside submit and support below the flexible footer spacer', async () => {
+test('auth labels password recovery, avoids duplicating validation and keeps support below the footer spacer', async () => {
   const panel = await read('components/auth/AuthPanel.vue')
-  assert.match(panel, /<div class="auth-form__cta"[^>]+auth-form__cta--login[\s\S]+?<AppButton type="submit"[\s\S]+?class="forgot"/)
-  assert.match(panel, /\.auth-form__cta--login\s*\{[^}]*grid-template-columns: minmax\(0, 1fr\) var\(--control-height\)/)
-  assert.match(panel, /icon-only class="forgot"\s+aria-label="Забыли пароль\?" title="Забыли пароль\?" @click="openResetMode"/)
-  assert.match(panel, /<KeyRound :size="20" aria-hidden="true"\s*\/>/)
+  assert.match(panel, /<div class="auth-form__cta">[\s\S]+?<AppButton type="submit"[\s\S]+?class="inline-action forgot" @click="openResetMode">\s+Забыли пароль\?/)
+  assert.match(panel, /to="\/terms"[^>]+>Условия использования<\/NuxtLink>/)
+  assert.match(panel, /to="\/privacy"[^>]+>Политику конфиденциальности<\/NuxtLink>/)
+  assert.doesNotMatch(panel, /Проверьте поля формы|Как мы обрабатываем данные/)
+  assert.match(panel, /<ThemeToggleButton class="auth-theme-toggle"\s*\/>/)
+  assert.match(panel, /\.auth-theme-toggle \{\s*position: absolute;/)
   assert.match(panel, /&::after \{ order: 1; \}/)
   assert.match(panel, /\.auth-footer \{\s*order: 2;/)
   assert.match(panel, /\.legal-links \{[\s\S]+?a \{[^}]*@include inline-link\(/)

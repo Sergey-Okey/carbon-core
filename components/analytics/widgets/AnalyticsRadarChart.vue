@@ -38,7 +38,7 @@
           />
         </g>
         <text
-          v-for="label in labels"
+          v-for="(label, index) in labels"
           :key="label.key"
           class="radar__label"
           :class="{ hot: active === label.key }"
@@ -49,7 +49,8 @@
           @pointerenter="active = label.key"
           @pointerleave="active = null"
         >
-          {{ label.text }}
+          <tspan class="radar__label-name">{{ label.text }}</tspan>
+          <tspan class="radar__label-index">{{ index + 1 }}</tspan>
         </text>
         <g v-if="activePoint" class="radar__tooltip">
           <rect
@@ -64,6 +65,12 @@
           </text>
         </g>
       </svg>
+      <ol class="radar__legend">
+        <li v-for="item in items" :key="item.key">
+          <span>{{ item.label }}</span>
+          <strong>{{ item.value }}%</strong>
+        </li>
+      </ol>
       <p class="radar__avg">Среднее: {{ average }}</p>
     </template>
   </div>
@@ -251,6 +258,11 @@ const labels = computed(() => {
   }
 }
 
+.radar__label-index,
+.radar__legend {
+  display: none;
+}
+
 .radar__tooltip {
   pointer-events: none;
 
@@ -262,7 +274,7 @@ const labels = computed(() => {
 
   text {
     fill: var(--accent);
-    font-size: var(--text-2xs);
+    font-size: var(--text-xs);
     font-weight: 700;
     text-anchor: middle;
     font-variant-numeric: tabular-nums;
@@ -279,11 +291,41 @@ const labels = computed(() => {
 
 @media (max-width: 767px) {
   .radar__svg {
-    max-width: 260px;
+    max-width: 280px;
   }
 
   .radar__label {
-    font-size: var(--text-xs);
+    font-size: var(--text-md);
+  }
+
+  .radar__label-name {
+    display: none;
+  }
+
+  .radar__label-index {
+    display: inline;
+  }
+
+  .radar__legend {
+    display: grid;
+    gap: var(--space-1);
+    width: 100%;
+    margin: 0;
+    padding-inline-start: var(--space-6);
+    font-size: var(--text-sm);
+    color: var(--color-text-secondary);
+
+    li {
+      padding-inline-start: var(--space-1);
+      overflow-wrap: anywhere;
+    }
+
+    strong {
+      float: inline-end;
+      margin-inline-start: var(--space-2);
+      color: var(--color-text-primary);
+      font-variant-numeric: tabular-nums;
+    }
   }
 
   .radar__avg {
@@ -291,13 +333,4 @@ const labels = computed(() => {
   }
 }
 
-@media (max-width: 420px) {
-  .radar__svg {
-    max-width: 220px;
-  }
-
-  .radar__label {
-    font-size: var(--text-2xs);
-  }
-}
 </style>

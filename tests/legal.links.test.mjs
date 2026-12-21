@@ -38,7 +38,8 @@ test('the published terms match the accepted revision and disclose the recurring
   assert.ok(docs.get('/terms').source.includes(revision), TERMS_VERSION)
   for (const [route, { source }] of docs) {
     assert.match(source, /Robokassa/, route)
-    assert.match(source, /250\s*₽\s+за\s+31\s+день/, route)
+    if (route !== '/privacy') assert.match(source, /250\s*₽\s+за\s+календарный\s+месяц/, route)
+    assert.doesNotMatch(source, /за\s+31\s+день|31\s+декабря\s+2026/, route)
     assert.match(source, /автопродлен/i, route)
   }
 })
@@ -60,7 +61,7 @@ test('legal links resolve to real routes and section anchors, external tabs are 
       const url = new URL(href, site)
       if (url.protocol === 'mailto:') continue
       if (url.origin === site) {
-        assert.ok([...routes, '/', '/roadmap'].includes(url.pathname), href)
+        assert.ok([...routes, '/', '/roadmap', '/subscription'].includes(url.pathname), href)
         if (url.hash) assert.ok(docs.get(url.pathname)?.ids.includes(url.hash.slice(1)), href)
       } else {
         assert.equal(url.protocol, 'https:', href)

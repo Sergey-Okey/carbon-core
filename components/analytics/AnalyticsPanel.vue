@@ -19,6 +19,8 @@
         aria-label="Добавить виджет"
         aria-haspopup="dialog"
         :aria-expanded="menuOpen"
+        :disabled="!hiddenWidgets.length"
+        :title="hiddenWidgets.length ? undefined : 'Все виджеты на месте'"
         @click="menuOpen = true"
       >
         <Plus :size="16" aria-hidden="true" />

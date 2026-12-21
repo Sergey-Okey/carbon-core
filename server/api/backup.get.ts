@@ -1,6 +1,6 @@
-import { createError } from 'h3'
+import { createError, getQuery, setHeader } from 'h3'
 import { isAuthDatabaseConfigured } from '../utils/authStorage'
-import { readUserBackup } from '../utils/backupStorage'
+import { readUserBackup, readUserBackupMetadata } from '../utils/backupStorage'
 import { readOAuthSession } from '../utils/oauth'
 
 export default defineEventHandler(async (event) => {
@@ -10,6 +10,13 @@ export default defineEventHandler(async (event) => {
   }
   if (!session?.id) {
     throw createError({ statusCode: 401, statusMessage: 'Authentication required' })
+  }
+
+  setHeader(event, 'Cache-Control', 'private, no-store')
+  if (getQuery(event).metadata === '1') {
+    const metadata = await readUserBackupMetadata(session.id)
+    if (!metadata) throw createError({ statusCode: 404, statusMessage: 'Backup not found' })
+    return { ok: true, ...metadata }
   }
 
   const backup = await readUserBackup(session.id)

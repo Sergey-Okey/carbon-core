@@ -64,7 +64,7 @@
         <span class="list-hint">{{ listHint }}</span>
       </div>
       <button
-        v-if="!hideAdd"
+        v-if="!hideAdd && (!showGhostSlot || isCollapsed)"
         type="button"
         class="add-btn"
         :class="{ limited: isAddLimited }"
@@ -116,20 +116,15 @@
             @move="handleMove"
           />
         </div>
-        <EmptyState
+        <div
           v-if="!isLoading && tasks.length === 0 && !showGhostSlot"
           key="empty-state"
-          size="sm"
-          :title="emptyTitle"
-          :description="emptyDescription"
-          :icon="emptyIcon"
+          class="empty-state"
+          role="status"
         >
-          <template v-if="!hideAdd" #action>
-            <AppButton type="button" variant="secondary" size="sm" @click="handleAddClick">
-              {{ emptyActionLabel }}
-            </AppButton>
-          </template>
-        </EmptyState>
+          <strong>{{ emptyTitle }}</strong>
+          <span>{{ emptyDescription }}</span>
+        </div>
         <button
           v-if="showGhostSlot"
           key="ghost-slot"
@@ -157,14 +152,9 @@
 </template>
 
 <script setup lang="ts">
-import Archive from 'lucide-vue-next/dist/esm/icons/archive.js'
-import CheckCircle2 from 'lucide-vue-next/dist/esm/icons/circle-check.js'
 import ChevronDown from 'lucide-vue-next/dist/esm/icons/chevron-down.js'
 import Info from 'lucide-vue-next/dist/esm/icons/info.js'
-import ListChecks from 'lucide-vue-next/dist/esm/icons/list-checks.js'
 import Plus from 'lucide-vue-next/dist/esm/icons/plus.js'
-import Repeat2 from 'lucide-vue-next/dist/esm/icons/repeat-2.js'
-import Trash2 from 'lucide-vue-next/dist/esm/icons/trash-2.js'
 import type { Task, TaskFormData, TaskType } from '~/types/task.types'
 
 const SKELETON_ROWS = 3
@@ -265,25 +255,11 @@ const emptyTitle = computed(() => {
 })
 
 const emptyDescription = computed(() => {
-  if (props.restoreMode === 'archived') return 'Перенесённые задачи вернутся сюда, их можно восстановить.'
+  if (props.restoreMode === 'archived') return 'Здесь будут задачи, которые вы перенесли в архив.'
   if (props.restoreMode === 'completed') return 'Закрытые задачи остаются здесь 30 дней.'
   if (props.restoreMode === 'deleted') return 'Удалённые задачи хранятся три дня, потом исчезают.'
   if (props.taskType === 'HABITS') return 'Привычка — повторяющееся действие. Начните с одной.'
   return 'На этот горизонт ещё ничего не запланировано.'
-})
-
-const emptyIcon = computed(() => {
-  if (props.restoreMode === 'archived') return Archive
-  if (props.restoreMode === 'completed') return CheckCircle2
-  if (props.restoreMode === 'deleted') return Trash2
-  if (props.taskType === 'HABITS') return Repeat2
-  return ListChecks
-})
-
-const emptyActionLabel = computed(() => {
-  if (isArchive.value) return 'Создать задачу'
-  if (isHabits.value) return 'Создать привычку'
-  return 'Добавить задачу'
 })
 
 const listHint = computed(() => {
@@ -674,6 +650,16 @@ function handleSave(taskData: TaskFormData) {
 
   .empty-state {
     grid-column: 1 / -1;
+    display: grid;
+    gap: var(--space-1);
+    padding: var(--space-3);
+    color: var(--color-text-secondary);
+    font-size: var(--text-xs);
+
+    strong {
+      color: var(--color-text-primary);
+      font-size: var(--text-sm);
+    }
   }
 
   .task-list-enter-active,

@@ -20,6 +20,17 @@
   --color-warning: #f59e0b;
   --color-error: #ff4d4d;
 
+  // The Timi mobile composer is a contrast surface even in light mode.
+  --timi-composer-surface: #1e1e1e;
+  --timi-composer-surface-raised: #252525;
+  --timi-composer-surface-high: #2c2c2c;
+  --timi-composer-text: #f5f5f5;
+  --timi-composer-text-secondary: #d6d6d6;
+  --timi-composer-text-muted: #adadad;
+  --timi-composer-text-inverse: #121212;
+  --timi-composer-error: #ff6b6b;
+  --timi-composer-success: #6eca9b;
+  --timi-composer-border: rgba(255, 255, 255, 0.16);
   --color-glow-soft: #6f9bff;
   --color-glow: #0a3dff;
   --color-glow-deep: #0a1a6e;

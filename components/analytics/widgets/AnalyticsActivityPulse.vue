@@ -430,9 +430,4 @@ watch(
   }
 }
 
-@media (max-width: 420px) {
-  .hologram__layers {
-    display: none;
-  }
-}
 </style>

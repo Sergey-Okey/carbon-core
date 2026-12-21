@@ -55,7 +55,8 @@ export function installStarterPlan(plan: StarterPlan, boards: Boards, tasks: Tas
   }))
   const branch: Branch = {
     id: uuid(),
-    displayName: plan.goal.trim(),
+    displayName: plan.goal.trim().length > 120 ? plan.goal.trim().slice(0, 119).trimEnd() + '…' : plan.goal.trim(),
+    ...(plan.goal.trim().length > 120 ? { description: plan.goal.trim() } : {}),
     order: 0,
     ...planBranchLook(),
     directTaskIds: [],

@@ -4,13 +4,12 @@
       <p>Нет привычек</p>
       <span>Лидеры появятся после первых отметок</span>
     </div>
-    <div v-else class="habit-top__chart" role="list">
+    <div v-else class="habit-top__chart" role="group" aria-label="Топ привычек">
       <button
         v-for="(item, index) in items.slice(0, 6)"
         :key="item.id"
         type="button"
         class="col"
-        role="listitem"
         :class="{ on: item.activeToday, hot: hoverId === item.id }"
         :title="item.title"
         :aria-label="`${item.title}: стрик ${item.streak || 0}`"
@@ -205,7 +204,7 @@ function iconOf(item: HabitTopItem): Component {
 
 .col__rank {
   color: var(--color-text-muted);
-  font-size: var(--text-2xs);
+  font-size: var(--text-xs);
   font-weight: var(--weight-semibold);
   font-variant-numeric: tabular-nums;
 }
@@ -214,11 +213,24 @@ function iconOf(item: HabitTopItem): Component {
   margin: 0;
   margin-top: auto;
   min-height: 1.2em;
-  overflow: hidden;
   color: var(--color-text-secondary);
   font-size: var(--text-xs);
   font-weight: var(--weight-medium);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 420px) {
+  .habit-top__chart {
+    grid-auto-flow: row;
+    grid-auto-columns: auto;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .col__stack {
+    min-height: calc(var(--space-16) * 2);
+  }
+
+  .col__streak {
+    overflow-wrap: anywhere;
+  }
 }
 </style>

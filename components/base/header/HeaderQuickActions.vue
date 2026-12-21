@@ -6,7 +6,7 @@
       v-if="isDemo"
       class="demo-access"
       type="button"
-      aria-label="Открыть демо-режим"
+      aria-label="Выйти из демо"
       @click="emit('demo')"
     >
       <span class="demo-dot" aria-hidden="true" />
@@ -76,7 +76,7 @@ const emit = defineEmits<{
   }
 
   @include mobile {
-    min-height: var(--space-8);
+    min-height: var(--touch-target);
     padding-inline: var(--space-2);
   }
 }

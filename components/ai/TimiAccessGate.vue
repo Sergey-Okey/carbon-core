@@ -38,6 +38,10 @@ watch(canOpen, open => { if (!open) emit('ready') })
   block-size: 100%;
   padding: var(--space-3);
 
+  @include mobile {
+    padding-block-end: max(var(--space-3), var(--app-main-pad-bottom));
+  }
+
   :deep(.subscription-fog) { min-block-size: 0; }
 }
 

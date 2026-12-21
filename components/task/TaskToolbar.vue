@@ -221,7 +221,7 @@ label,
 
   :deep(.app-input) {
     padding-inline-start: var(--space-9);
-    padding-inline-end: var(--space-9);
+    padding-inline-end: var(--touch-target);
     font-size: var(--text-sm);
   }
 }
@@ -267,9 +267,9 @@ label,
   }
 
   @media (pointer: coarse), (max-width: 767px) {
-    &::after {
-      inset: calc((var(--touch-target) - 100%) / -2);
-    }
+    inset-inline-end: 0;
+    width: var(--touch-target);
+    height: var(--touch-target);
   }
 }
 

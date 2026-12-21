@@ -18,7 +18,9 @@
       'is-motion-enabled': settings.animationsEnabled,
     }"
     :style="{ '--timi-keyboard-inset': `${keyboardInset}px` }"
+    @transitionrun.self="followPanelTransition"
     @transitionend.self="measurePanel"
+    @transitioncancel.self="measurePanel"
     @touchstart.passive="onTouchStart"
     @touchend="onTouchEnd"
   >
@@ -325,6 +327,20 @@ const emit = defineEmits<{
 const settings = useSettingsStore()
 const panelRoot = ref<HTMLElement | null>(null)
 let panelObserver: ResizeObserver | undefined
+let panelMeasureFrame = 0
+
+// ResizeObserver reports size changes, not translations. Keep the feed inset
+// synchronized during the navigation/composer position transition as well.
+function followPanelTransition(event: TransitionEvent) {
+  if (!props.mobileWorkspace || !/inset|bottom|padding|width|size/.test(event.propertyName)) return
+  cancelAnimationFrame(panelMeasureFrame)
+  const deadline = performance.now() + 700
+  function frame() {
+    measurePanel()
+    if (performance.now() < deadline) panelMeasureFrame = requestAnimationFrame(frame)
+  }
+  panelMeasureFrame = requestAnimationFrame(frame)
+}
 function measurePanel() {
   const box = panelRoot.value?.getBoundingClientRect()
   if (box && isMobile.value && box.height) emit('inset', window.innerHeight - box.top)
@@ -593,6 +609,7 @@ function onFieldBlur() {
 
 function onViewportChange() {
   syncKeyboardState()
+  nextTick(measurePanel)
 }
 
 function openReport() {
@@ -664,6 +681,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   panelObserver?.disconnect()
+  cancelAnimationFrame(panelMeasureFrame)
   const opener = cardOpener.value
   cardOpener.value = null
   detachCard()
@@ -710,9 +728,13 @@ function resizeField() {
   if (!el) return
   el.style.blockSize = 'auto'
   const lineHeight = Number.parseFloat(getComputedStyle(el).lineHeight) || 44
-  const max = props.mobileWorkspace ? 132 : lineHeight * MAX_INPUT_LINES
+  const style = getComputedStyle(el)
+  const padding = (Number.parseFloat(style.paddingBlockStart) || 0) + (Number.parseFloat(style.paddingBlockEnd) || 0)
+  const max = props.mobileWorkspace ? 132 : lineHeight * MAX_INPUT_LINES + padding
   el.style.blockSize = `${Math.min(el.scrollHeight, max)}px`
 }
+
+watch(inputText, () => nextTick(resizeField))
 
 function onInput() {
   narrowed.value = true
@@ -1512,6 +1534,31 @@ watch(activeChatId, detachCard)
     backdrop-filter: blur(80px);
     box-shadow: none;
 
+    // Keep this workspace composer dark in both themes. Scope the palette to
+    // the teleported panel so widgets, attachment controls and labels agree.
+    .light-theme & {
+      color-scheme: dark;
+      --color-surface-1: var(--timi-composer-surface);
+      --color-surface-2: var(--timi-composer-surface-raised);
+      --color-surface-3: var(--timi-composer-surface-high);
+      --color-text-primary: var(--timi-composer-text);
+      --color-text-secondary: var(--timi-composer-text-secondary);
+      --color-text-muted: var(--timi-composer-text-muted);
+      --color-text-inverse: var(--timi-composer-text-inverse);
+      --color-error: var(--timi-composer-error);
+      --color-success: var(--timi-composer-success);
+      --ui-border-color: var(--timi-composer-border);
+      --ui-border: 1px solid var(--ui-border-color);
+      --timi-ink: var(--color-text-primary);
+      --timi-accent: color-mix(in srgb, var(--color-accent) 48%, var(--color-text-primary));
+      --glass-surface: color-mix(in srgb, var(--color-surface-1) 78%, transparent);
+      --bg: var(--timi-composer-surface);
+      --surface: var(--timi-composer-surface-raised);
+      --text: var(--timi-composer-text);
+      --dim: var(--timi-composer-text-secondary);
+      background: color-mix(in srgb, var(--color-surface-1) 97%, transparent);
+    }
+
     @supports (color: hsl(from red h s l)) {
       --timi-lens-accent: hsl(from var(--color-accent) h calc(min(100, s * 1000)) l);
     }
@@ -1550,12 +1597,12 @@ watch(activeChatId, detachCard)
       z-index: -1;
       border-radius: inherit;
       background: linear-gradient(
-        135deg,
-        color-mix(in srgb, var(--timi-lens-accent) 26%, transparent),
-        color-mix(in srgb, var(--timi-lens-accent) 18%, transparent) 53%,
-        color-mix(in srgb, var(--timi-lens-accent) 24%, transparent)
+        160deg,
+        color-mix(in srgb, var(--timi-lens-accent) 12%, transparent),
+        color-mix(in srgb, var(--timi-lens-accent) 20%, transparent) 42%,
+        color-mix(in srgb, var(--timi-lens-accent) 32%, transparent)
       );
-      box-shadow: inset 0 0 var(--space-8) 1px color-mix(in srgb, var(--timi-lens-accent) 58%, transparent);
+      box-shadow: inset 0 0 var(--space-10) color-mix(in srgb, var(--timi-lens-accent) 35%, transparent);
       opacity: 0.96;
       pointer-events: none;
     }
@@ -1591,7 +1638,7 @@ watch(activeChatId, detachCard)
 
     .timi-panel__scroll {
       min-block-size: 0;
-      max-block-size: min(265px, 58dvh);
+      max-block-size: min(265px, max(0px, calc(60dvh - var(--space-16) - var(--space-16))));
       overflow-y: auto;
       overscroll-behavior: contain;
       @include hide-scrollbar;
@@ -1624,6 +1671,7 @@ watch(activeChatId, detachCard)
     }
 
     .timi-panel__body {
+      flex-shrink: 0;
       gap: var(--space-2);
       padding: 0 var(--space-1);
       background: transparent;
@@ -1662,8 +1710,8 @@ watch(activeChatId, detachCard)
     .timi-panel__fold {
       align-self: flex-end;
       margin-inline-end: var(--space-2);
-      inline-size: var(--space-9);
-      block-size: var(--space-9);
+      inline-size: var(--touch-target);
+      block-size: var(--touch-target);
     }
 
     .timi-panel__icon:not(.timi-panel__icon--error) { color: currentColor; }
@@ -1677,7 +1725,8 @@ watch(activeChatId, detachCard)
       &:not(:disabled, .timi-panel__mic),
       &[aria-pressed='true'] {
         border-color: var(--timi-lens-accent);
-        background: color-mix(in srgb, var(--timi-lens-accent) 22%, transparent);
+        background: var(--color-accent);
+        color: var(--color-accent-ink);
       }
 
       &:disabled { opacity: 0.55; }
@@ -1756,7 +1805,7 @@ watch(activeChatId, detachCard)
     backdrop-filter: none;
 
     .timi-panel__body {
-      align-items: center;
+      align-items: flex-end;
       gap: var(--space-1);
       padding-block: 0;
       padding-inline: var(--timi-dock-action-inset);
@@ -1768,6 +1817,11 @@ watch(activeChatId, detachCard)
       padding-block: var(--space-2);
       line-height: var(--space-7);
       &:focus { box-shadow: none; }
+    }
+
+    .dock-action,
+    .timi-panel__send {
+      margin-block-end: max(0px, calc((var(--touch-target) - var(--timi-dock-action-size)) / 2));
     }
 
     .timi-panel__top { padding-inline: var(--space-3); }

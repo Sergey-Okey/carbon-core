@@ -11,14 +11,14 @@
           <div class="consent__copy">
             <h2 class="consent__title">Аналитика сайта</h2>
             <p class="consent__text">
-              С вашего разрешения Яндекс Метрика собирает сведения о посещениях и действиях в COF Board.
+              С вашего разрешения мы собираем сведения о посещениях и действиях, чтобы улучшать COF Board.
               Обязательные cookie работают при любом выборе.
               <NuxtLink
                 class="consent__link"
                 to="/privacy#analytics"
                 target="_blank"
                 rel="noopener noreferrer"
-              >Как работает аналитика</NuxtLink>
+              >Подробнее об аналитике</NuxtLink>
             </p>
           </div>
           <div class="consent__actions">

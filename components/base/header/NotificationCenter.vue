@@ -31,7 +31,7 @@
         <section
           v-if="isOpen"
           ref="panel"
-          class="notification-panel"
+          class="notification-panel" :class="{ 'is-confirming': confirmingClear }"
           role="dialog"
           tabindex="-1"
           :aria-modal="mobile || undefined"
@@ -125,7 +125,7 @@
                       {{ formatRelativeRu(item.createdAt) }}
                     </time>
                   </span>
-                  <span v-if="item.title" class="history-message">{{ preview(item.message) }}</span>
+                  <span v-if="item.title && itemPreview(item)" class="history-message">{{ itemPreview(item) }}</span>
                 </button>
                 <div
                   v-if="item.actionKind === 'accept-friend' || item.actionKind === 'open-board'"
@@ -477,6 +477,12 @@ function preview(message: string) {
   return message.split('\n').find((line) => line.trim()) || message
 }
 
+function itemPreview(item: InboxNotification) {
+  const body = item.message.trim()
+  const placeholder = body === 'Откройте уведомления, чтобы увидеть детали.'
+  return placeholder ? (item.detail ? preview(item.detail) : '') : preview(body)
+}
+
 function openDetail(item: InboxNotification) {
   markRead(item.id)
   selected.value = item
@@ -637,6 +643,9 @@ onBeforeUnmount(() => {
   max-block-size: min(520px, calc(100dvh - var(--overlay-offset-block) - env(safe-area-inset-bottom, 0px)));
   overflow: hidden;
 
+  &.is-confirming {
+    z-index: calc(var(--z-modal) - 1);
+  }
 }
 
 .panel-head {
@@ -819,9 +828,10 @@ onBeforeUnmount(() => {
 }
 
 .history-meta {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: baseline;
-  gap: var(--space-2);
+  gap: var(--space-1);
   color: var(--color-text-secondary);
   font-size: var(--text-xs);
   line-height: var(--leading-tight);
@@ -833,10 +843,8 @@ onBeforeUnmount(() => {
   font-size: var(--text-sm);
   font-weight: var(--weight-semibold);
   line-height: var(--leading-tight);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .history-message {
@@ -850,8 +858,7 @@ onBeforeUnmount(() => {
 }
 
 .history-time {
-  flex: none;
-  margin-inline-start: auto;
+  grid-column: 1 / -1;
   white-space: nowrap;
   color: var(--color-text-secondary);
   font-size: var(--text-xs);
@@ -902,7 +909,7 @@ onBeforeUnmount(() => {
     display: block;
     position: fixed;
     inset: 0;
-    z-index: calc(var(--z-modal) - 1);
+    z-index: calc(var(--z-modal) - 2);
     margin: 0;
     padding: 0;
     border: none;
@@ -912,19 +919,22 @@ onBeforeUnmount(() => {
   }
 
   .notification-panel {
-    --ui-motion-offset: 0 var(--motion-offset-sheet);
+    --ui-motion-offset: 0 calc(-1 * var(--motion-offset-sheet));
 
-    inset-block-start: auto;
-    inset-block-end: 0;
+    inset-block-start: 0;
+    inset-block-end: auto;
     inset-inline: 0;
-    z-index: var(--z-modal);
+    z-index: calc(var(--z-modal) - 1);
     inline-size: auto;
     max-inline-size: none;
     max-block-size: min(78dvh, calc(100dvh - env(safe-area-inset-top, 0px)));
     box-sizing: border-box;
-    padding-block-end: max(var(--space-2), env(safe-area-inset-bottom, 0px));
+    padding-block-start: env(safe-area-inset-top, 0px);
+    padding-block-end: var(--space-2);
     padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
-    @include ui-overlay-sheet;
+    border-block-start: 0;
+    border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+    transform-origin: top center;
 
     :deep(button) {
       min-inline-size: var(--touch-target);

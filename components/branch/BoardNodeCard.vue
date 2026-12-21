@@ -1,9 +1,9 @@
 <template>
-  <GlassCard as="article" class="board-node-card" variant="surface" no-padding>
+  <GlassCard as="article" class="board-node-card nopan" variant="surface" no-padding>
     <div class="node-main">
       <header class="node-header">
         <span class="node-icon" aria-hidden="true"><slot name="icon" /></span>
-        <div class="node-title-row"><h4 ref="titleEl" class="node-title" :title="titleHint" @mouseenter="syncTitleHint"><slot name="title" /></h4></div>
+        <div class="node-title-row"><h4 ref="titleEl" class="node-title" :title="titleHint"><slot name="title" /></h4></div>
         <slot name="status" />
         <div class="node-edit-slot" :class="{ 'can-edit': editLabel }">
           <span class="node-marker" :class="{ 'is-square': markerShape === 'square' }" aria-hidden="true" />

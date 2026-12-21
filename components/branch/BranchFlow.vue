@@ -85,9 +85,9 @@
       :connection-radius="72" :node-drag-threshold="4" :nodes-connectable="canEditSharedBoard && !cameraRunning" :fit-view-on-init="false"
       :nodes-draggable="canEditSharedBoard && !cameraRunning" :edges-updatable="canEditSharedBoard && !cameraRunning" :nodes-focusable="false"
       :is-valid-connection="isValidConnection" @connect-start="onConnectStart" @connect-end="onConnectEnd"
-      @node-drag="onNodeDrag" @node-drag-stop="onNodeDragStop" @edges-change="onEdgesChange" @connect="onConnect"
+      @node-drag-start="onNodeDragStart" @node-drag-stop="onNodeDragStop" @edges-change="onEdgesChange" @connect="onConnect"
       @edge-update="onEdgeUpdate" @node-click="onNodeClick" @edge-click="onEdgeClick" @pane-click="onPaneClick"
-      @pane-dblclick="onPaneDblClick" @contextmenu.prevent>
+      @pane-dblclick="onPaneDblClick" @nodes-initialized="initializeBoardCamera" @viewport-change-end="rememberBoardCamera" @contextmenu.prevent>
       <Background v-if="isMobile || settingsStore.boardShowGrid" :variant="BackgroundVariant.Dots" :gap="20" :size="1.5" />
       <template #zoom-pane>
         <StagePreview v-if="previewFrames.length && stageProposals"
@@ -103,7 +103,7 @@
         :can-move-board="canMoveSelectedBranch"
         :move-board-options="moveBoardOptions"
         :has-clipboard="boardClipboard.hasClipboard()" :can-undo="canUndo" :can-redo="canRedo"
-        @fit-view="fitBoardView" @align-layout="alignLayoutSmart"
+        @fit-view="fitBoardView()" @align-layout="alignLayoutSmart"
         @update:search-query="onBoardSearch"
         @update:search-active-id="onBoardSearchActiveId" @select-search="onBoardSearchSelect"
         @search-next="onBoardSearchNext" @add-branch="openAddBranchModal" @add-milestone="addMilestoneToSelectedBranch"
@@ -223,6 +223,10 @@ const sharedSync = useSharedBoardSync()
 const boardClipboard = useBoardClipboard()
 const { confirm } = useConfirm()
 const { success, info, warning, error: notifyError } = useNotification()
+const boardCameras = useState<Record<string, ViewportTransform>>('cof-board-cameras', () => ({}))
+let cameraBoardId = ''
+let initialCameraPending = true
+let pendingCameraNode: string | undefined
 const boardSearchQuery = ref('')
 const boardSearchActiveId = ref<string | null>(null)
 const searchMatchIndex = ref(0)
@@ -985,11 +989,15 @@ function resetBoardHistory() {
   selectedNodeId.value = null
   selectedEdgeId.value = null
   selectedEdge.value = null
+  isNodeDragging = false
+  dragBoardId = ''
+  initialCameraPending = true
+  cameraBoardId = ''
+  pendingCameraNode = undefined
   flowRenderKey.value += 1
   nextTick(() => {
     syncNodesAndEdges()
     saveToHistory()
-    fitBoardView()
   })
 }
 
@@ -1592,6 +1600,7 @@ function handleCreateMilestone(data: Partial<Milestone>) {
   if (!newMilestone) return
 
   creatingMilestone.value = false
+  pendingCameraNode = newMilestone.id
   selectedNodeId.value = newMilestone.id
   setNodesSelected([newMilestone.id])
   guidedTour.handleAction('milestone-created')
@@ -1648,13 +1657,14 @@ function handleSaveBranch(data: any) {
       displayName: data.name,
     })
   } else {
-    branchesStore.addBranch(
+    const createdBranch = branchesStore.addBranch(
       data.name,
       data.icon,
       data.description,
       [],
       data.markerColor || data.backgroundColor
     )
+    if (createdBranch) pendingCameraNode = createdBranch.id
   }
   branchModal.value.visible = false
   if (isCreating) {
@@ -1869,6 +1879,7 @@ function changeEdgeType(edge: Edge, edgeType: 'sequence' | 'parallel' | 'depends
 }
 
 let isNodeDragging = false
+let dragBoardId = ''
 
 function applyDraggedPositions(moved: Node[]) {
   for (const item of moved) {
@@ -1881,17 +1892,12 @@ function applyDraggedPositions(moved: Node[]) {
   }
 }
 
-function onNodeDrag({
-  node,
-  nodes: draggedNodes,
-}: {
-  node: Node
-  nodes?: Node[]
-}) {
+function onNodeDragStart() {
+  // Vue Flow owns the transient movement; persisting per pointer move triggers
+  // reactive graph rebuilds and synchronization while the pointer is held.
   if (stageProposals.value) dismissStageProposals()
+  dragBoardId = branchesStore.activeBoardId
   isNodeDragging = true
-  const moved = draggedNodes?.length ? draggedNodes : [node]
-  applyDraggedPositions(moved)
 }
 
 function onNodeDragStop({
@@ -1901,38 +1907,54 @@ function onNodeDragStop({
   node: Node
   nodes?: Node[]
 }) {
+  if (!isNodeDragging || dragBoardId !== branchesStore.activeBoardId || !canEditSharedBoard.value) {
+    isNodeDragging = false
+    dragBoardId = ''
+    return
+  }
   const moved = draggedNodes?.length ? draggedNodes : [node]
-  applyDraggedPositions(moved)
+  applyDraggedPositions(moved.map(item => ({ ...item, position: { ...item.position } })))
   isNodeDragging = false
+  dragBoardId = ''
+  branchesStore.touchActiveBoard()
   syncNodesAndEdges()
   saveToHistory()
   const active = branchesStore.getActiveBoard()
-  if (active?.shared) {
-    branchesStore.touchActiveBoard()
-    sharedSync.flushPush(active.id)
-  }
+  if (active?.shared) sharedSync.flushPush(active.id)
 }
 
-async function fitBoardView() {
+function rememberBoardCamera(viewport: ViewportTransform) {
+  if (initialCameraPending || cameraBoardId !== branchesStore.activeBoardId || cameraRunning.value) return
+  boardCameras.value[cameraBoardId] = { ...viewport }
+}
+
+async function initializeBoardCamera() {
+  if (isMobile.value || !nodes.value.length) return
+  const boardId = branchesStore.activeBoardId
+  if (initialCameraPending) {
+    initialCameraPending = false
+    cameraBoardId = boardId
+    const saved = boardCameras.value[boardId]
+    if (saved) await setViewport(saved)
+    else await fitBoardView()
+  }
+  if (boardId !== branchesStore.activeBoardId) return
+  const nodeId = pendingCameraNode
+  pendingCameraNode = undefined
+  if (nodeId && findNode(nodeId)) await fitBoardView([nodeId])
+}
+
+// "Fit view" fits the entire board, not the most recently touched branch.
+// Explicit search/creation framing can still focus a single node.
+async function fitBoardView(nodeIds?: string[]) {
   if (previewFrames.value.length) return framePreview(previewFrames.value)
   if (isMobile.value) return
-
-  const branchId =
-    (branchesStore.lastTouchedBranchId &&
-      branchesStore.branches.some((branch) => branch.id === branchesStore.lastTouchedBranchId)
-      ? branchesStore.lastTouchedBranchId
-      : branchesStore.branches.at(-1)?.id) || ''
-  const branch = branchesStore.branches.find((item) => item.id === branchId)
-  const nodeIds = branch
-    ? [branch.id, ...branch.milestones.map((milestone) => milestone.id)]
-    : undefined
-
   await fitView({
-    nodes: nodeIds,
+    ...(nodeIds ? { nodes: nodeIds } : {}),
     padding: {
-      top: '24px',
-      right: '72px',
-      bottom: '92px',
+      top: '100px',
+      right: '92px',
+      bottom: '148px',
       left: '92px',
     },
     minZoom: 0.1,

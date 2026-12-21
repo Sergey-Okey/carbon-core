@@ -15,6 +15,10 @@
         <span>Выбрать фото<small>Отправить Тими на анализ</small></span>
       </button>
     </template>
+    <div v-if="loading" class="attachments__progress" role="status">
+      <span>Читаю файл…</span>
+      <progress aria-label="Чтение файла" />
+    </div>
   </div>
   <div v-if="attachment" class="attachments__selected">
     <template v-if="attachment.kind === 'photo'">
@@ -192,6 +196,20 @@ async function pick(event: Event, kind: 'photo' | 'file') {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+}
+
+.attachments__progress {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+
+  progress {
+    inline-size: 100%;
+    block-size: var(--space-2);
+    accent-color: var(--color-accent);
   }
 }
 

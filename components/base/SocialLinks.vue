@@ -144,4 +144,10 @@ const channels = computed(() =>
     outline-offset: 2px;
   }
 }
+@media (pointer: coarse), (max-width: 767px) {
+  .social-links .social-links__link {
+    min-inline-size: var(--touch-target);
+    min-block-size: var(--touch-target);
+  }
+}
 </style>

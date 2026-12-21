@@ -267,12 +267,10 @@ function onEnter(cell: HeatCell) {
 .heatmap__hint {
   flex: 1 1 auto;
   min-width: 0;
-  overflow: hidden;
   color: var(--color-text-secondary);
   font-size: var(--text-xs);
   line-height: var(--leading-tight);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 
   strong {
     color: var(--color-text-primary);
@@ -287,7 +285,7 @@ function onEnter(cell: HeatCell) {
   flex: 0 0 auto;
   gap: var(--space-1);
   color: var(--color-text-muted);
-  font-size: var(--text-2xs);
+  font-size: var(--text-xs);
 
   .cell {
     width: 10px;
@@ -319,7 +317,8 @@ function onEnter(cell: HeatCell) {
   }
 
   .heatmap__foot {
-    flex-wrap: nowrap;
+    align-items: flex-start;
+    flex-direction: column;
     gap: var(--space-2);
   }
 

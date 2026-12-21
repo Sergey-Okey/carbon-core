@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { flushPromises } from '@vue/test-utils'
 import { $fetch } from '#build/fetch'
 import { useTimi } from '~/composables/useTimi'
+import { useAuthStore } from '~/stores/auth.store'
 import { useBranchesStore } from '~/stores/branches.store'
 import { useTasksStore } from '~/stores/tasks.store'
 import { useUserStore } from '~/stores/user.store'
@@ -23,7 +24,7 @@ async function apply(actions: AgentAction[]) {
     memory: [],
   } as never)
   const timi = useTimi()
-  await timi.send('выполни действия')
+  await timi.send(actions.some(action => action.kind === 'deleteBoard') ? 'Удали доски из запроса' : 'выполни действия')
   await flushPromises()
   expect(timi.status.value).toBe('idle')
   expect(timi.appliedActions.value).toHaveLength(actions.length)
@@ -62,6 +63,8 @@ function completionState() {
 describe('useTimi: недостающие типы отмены', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
+    Object.assign(useAuthStore(), { currentUser: { id: 'timi-unit-user' }, isAuthenticated: true })
+    useBranchesStore().ensureBoardsHydrated()
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(NOW)
     useTimi().clear()
@@ -106,7 +109,7 @@ describe('useTimi: недостающие типы отмены', () => {
     const untouched = copy([habit, archived, done])
     const deleted = copy([first, second])
     const statsBefore = completionState()
-    const { undo } = await applyWithRemainder({ kind: 'deleteTasks', payload: {} })
+    const { undo } = await applyWithRemainder({ kind: 'deleteTasks', payload: { ids: [first.id, second.id] } })
     expect(tasks.deletedTasks.map((task) => task.id).sort()).toEqual([first.id, second.id].sort())
     expect(tasks.tasks.filter((task) => [first.id, second.id].includes(task.id))).toEqual([])
 

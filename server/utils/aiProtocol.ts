@@ -190,6 +190,8 @@ function normalizeAction(raw: unknown): TimiAction | null {
       clean.title = title
       const branch = str(payload.branch, 160)
       if (branch) clean.branch = branch
+      const tasks = Array.isArray(payload.tasks) ? [...new Set(payload.tasks.map(value => str(value, 160)).filter(Boolean))].slice(0, 8) : []
+      if (tasks.length) clean.tasks = tasks
       break
     }
     case 'createReminder': {

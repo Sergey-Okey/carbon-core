@@ -21,7 +21,7 @@ import type { TimiAction } from '../../utils/aiProtocol'
 import { bulkArchiveActions, CANCEL_ACTION, clearConfirmation, CONFIRM_ACTION, consumeConfirmation, isBulkArchiveRequest, needsActionConfirmation, prepareConfirmation, stageConfirmation } from '../../utils/timiConfirm'
 import { parseSupportFeedback, supportApproaches, type SupportApproach } from '../../utils/timiSupportFeedback'
 import { normalizeReply } from '../../utils/aiProtocol'
-import { needsTimiAnswerExpansion } from '../../utils/timiResponseQuality'
+import { hasStageTaskBundle, needsStageTaskBundle, needsTimiAnswerExpansion } from '../../utils/timiResponseQuality'
 import { AiProviderError, requestChatCompletion, type ChatMessage } from '../../utils/aiProvider'
 import { buildSearchBlock, readPages, searchWeb } from '../../utils/aiSearch'
 import {
@@ -299,6 +299,7 @@ async function respondToTimi(
     { role: 'user', content: userText },
   ]
 
+  const stageBundle = needsStageTaskBundle(userText)
   let raw: string
   let toolProposals: TimiAction[] = []
   try {
@@ -344,15 +345,19 @@ async function respondToTimi(
   }
 
   // Retry only an empty promise to help, not a greeting, actual answer or choice.
-  if (!voiceInput && needsTimiAnswerExpansion(userText, reply, history.length > 0)) {
+  const missingStageTasks = stageBundle && !reply.question && !hasStageTaskBundle(toolProposals.length ? toolProposals : reply.actions)
+  if (!voiceInput && (missingStageTasks || needsTimiAnswerExpansion(userText, reply, history.length > 0))) {
     try {
       const expandedRaw = await requestChatCompletion(activeConfig, [
         ...messages,
         { role: 'assistant', content: raw },
-        { role: 'system', content: 'Предыдущий ответ только обещал разобраться. Выполни исходную просьбу сейчас: предложи конкретное решение, первые шаги или содержательный уточняющий вопрос, учитывая историю. Не повторяй вступление. Верни тот же JSON-формат.' },
+        { role: 'system', content: missingStageTasks
+          ? 'Пользователь просит новый этап с задачами вместе. Верни одно действие createMilestone с title, branch при необходимости и массивом tasks. Если ветка неясна, задай один вопрос и не возвращай действий. Строго JSON.'
+          : 'Предыдущий ответ только обещал разобраться. Выполни исходную просьбу сейчас: предложи конкретное решение, первые шаги или содержательный уточняющий вопрос, учитывая историю. Не повторяй вступление. Верни тот же JSON-формат.' },
       ], answerTokens)
       const expanded = normalizeReply(expandedRaw)
-      if (expanded && !needsTimiAnswerExpansion(userText, expanded, history.length > 0)) {
+      if (expanded && (missingStageTasks ? (expanded.question || hasStageTaskBundle(expanded.actions)) : !needsTimiAnswerExpansion(userText, expanded, history.length > 0))) {
+        toolProposals = []
         raw = expandedRaw
         reply = expanded
       }
@@ -399,6 +404,13 @@ async function respondToTimi(
   const allowChanges = !regenerate && !voiceInput && !next && !snapshot?.readOnly && !reply.question
   const liveWidget = selectContextWidget(userText, reply.liveWidget, history.filter(entry => entry.role === 'user' && typeof entry.content === 'string').map(entry => String(entry.content)), Boolean(snapshot))
   const actions = allowChanges ? allowedGuideActions(userText, toolProposals.length ? toolProposals : reply.actions) : []
+  if (snapshot?.activeBoardOnly && actions.some(action => action.kind === 'createBoard' || action.kind === 'deleteBoard' ||
+    (action.kind === 'updateBoard' && action.payload.id !== snapshot.activeBoard?.id))) {
+    return local(guideReply('Ничего не изменил: запрос ограничен текущей доской.'))
+  }
+  if (allowChanges && stageBundle && !hasStageTaskBundle(actions)) {
+    return local(guideReply('Этап и задачи не добавлены. Уточните ветку или повторите запрос целиком.'))
+  }
   if (needsActionConfirmation(actions, userText)) {
     if (!profileAvailable || !session) return local(guideReply('Для массовых изменений нужно войти в аккаунт. Ничего не изменил.'))
     const prepared = prepareConfirmation(actions, snapshot)

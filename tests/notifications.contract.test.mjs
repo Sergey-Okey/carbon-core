@@ -209,6 +209,7 @@ test('push payload carries the notification copy and the service worker shows it
 test('every reminder channel resolves its own human title, body and tag', () => {
   const ownTitles = {
     'daily-plan': 'План дня',
+    'timi-guide-check-in': 'Тими · Поддержка',
     'habit-check': 'Привычки',
     'weekly-review': 'Обзор недели',
     'personal-reminder': 'Напоминание',

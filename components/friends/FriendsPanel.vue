@@ -987,9 +987,16 @@ onBeforeUnmount(() => {
 
 .search-bar {
   display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
   gap: var(--space-3);
   min-width: 0;
+  max-inline-size: 40rem;
   margin-block: var(--space-1) var(--space-2);
+
+  @include mobile {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .people-list {
@@ -1244,6 +1251,19 @@ onBeforeUnmount(() => {
   .share-grid :deep(.widget-shell.span-4),
   .share-grid :deep(.widget-shell.span-12) {
     grid-column: 1 / -1;
+  }
+
+  .share-grid :deep(.card-shell__head) {
+    flex-wrap: wrap;
+  }
+
+  .share-grid :deep(.card-shell__title) {
+    flex: 1 1 100%;
+  }
+
+  .share-grid :deep(.card-shell__meta) {
+    inline-size: 100%;
+    justify-content: flex-end;
   }
 
   .widget-actions {

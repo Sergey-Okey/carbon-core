@@ -61,9 +61,9 @@
           </button>
         </div>
 
-        <div class="date-actions">
-          <button v-if="!inline" type="button" @click="selectDate(todayValue)">Сегодня</button>
-          <button v-if="!inline" type="button" @click="clearDate">Очистить</button>
+        <div v-if="!inline" class="date-actions">
+          <button type="button" @click="selectDate(todayValue)">Сегодня</button>
+          <button type="button" @click="clearDate">Очистить</button>
         </div>
         </div>
       </Transition>
@@ -230,7 +230,7 @@ function updatePopoverPosition() {
     const group = rootEl.value.closest('[data-picker-width-anchor]')?.getBoundingClientRect()
     const anchor = group ? { left: group.left, width: group.width, top: rect.top, bottom: rect.bottom } : rect
     popoverStyle.value = placeFieldPopover(
-      anchor, { width: window.innerWidth, height: window.innerHeight }, (popoverEl.value?.scrollHeight || 320) + 2,
+      anchor, { width: window.innerWidth, height: window.innerHeight }, (popoverEl.value?.scrollHeight || 320) + 2, true,
     )
     return
   }
@@ -389,6 +389,7 @@ onUnmounted(() => {
   z-index: var(--z-dropdown);
   inline-size: min(284px, calc(100dvw - var(--space-6) - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)));
   max-height: min(332px, calc(100dvh - var(--space-6)));
+  @include hide-scrollbar;
   overflow-y: auto;
   overscroll-behavior: contain;
   border: var(--ui-border);
@@ -404,7 +405,6 @@ onUnmounted(() => {
     gap: var(--space-2);
     padding: var(--space-3);
     border-radius: var(--radius-sm);
-    scrollbar-width: thin;
 
     .weekdays { margin: 0; }
 
@@ -558,6 +558,10 @@ onUnmounted(() => {
 
 .date-actions {
   margin-top: 0;
+  position: sticky;
+  inset-block-end: 0;
+  background: var(--glass-surface);
+  border-radius: var(--radius-sm);
 }
 
 @media (pointer: coarse), (max-width: 767px) {

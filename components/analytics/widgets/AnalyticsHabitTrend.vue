@@ -164,7 +164,7 @@ const areaPath = computed(() => {
 const detail = computed(() => {
   if (hover.value >= 0) {
     const pt = points.value[hover.value]
-    return `${pt.label} · ${pt.count}`
+    if (pt) return `${pt.label} · ${pt.count}`
   }
   return `${props.series[0]?.shortLabel ?? ''} — ${props.series[props.series.length - 1]?.shortLabel ?? ''}`
 })
@@ -291,7 +291,7 @@ const detail = computed(() => {
   justify-content: space-between;
   gap: var(--space-2);
   color: var(--color-text-muted);
-  font-size: var(--text-2xs);
+  font-size: var(--text-xs);
   font-weight: var(--weight-medium);
 
   span {

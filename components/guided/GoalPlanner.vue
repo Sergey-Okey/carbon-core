@@ -50,6 +50,10 @@ async function generate() {
     input.value?.focus()
     return
   }
+  if (target.length > starterLimits.goal || context.value.trim().length > starterLimits.context) {
+    warning.value = 'Сократите цель до ' + starterLimits.goal + ' символов, условия до ' + starterLimits.context + '.'
+    return
+  }
   if (sensitiveInput(target + ' ' + context.value)) {
     warning.value = 'Уберите пароли, номера и контактные данные из описания.'
     return
@@ -67,7 +71,7 @@ async function generate() {
       context.value.trim() ? 'Условия: ' + context.value.trim() : '',
     ].join('\n')
     const response = await $fetch('/api/ai/act', {
-      method: 'POST', body: { text }, retry: 0, timeout: 25000, signal: controller.signal,
+      method: 'POST', body: { text }, retry: 0, timeout: 60000, signal: controller.signal,
     })
     preview = previewFromReply(target, response)
   } catch {
@@ -95,7 +99,7 @@ function accept() {
         <div class="goal-input">
           <TimiAvatar :size="28" />
           <input type="text" ref="input" v-model="goal" class="ym-disable-keys" aria-label="Ваша цель" autocomplete="off"
-            :disabled="loading" :maxlength="starterLimits.goal" placeholder="Чего хотите достичь?" />
+            :disabled="loading" placeholder="Чего хотите достичь?" />
         </div>
         <AppButton v-if="!loading" variant="primary" type="submit" :disabled="busy">Составить план</AppButton>
         <AppButton v-else variant="secondary" type="button" @click="request?.abort()">Отменить</AppButton>
@@ -103,7 +107,7 @@ function accept() {
       <div v-if="!goal && !loading" class="goal-examples">
         <button v-for="idea in ideas" :key="idea" type="button" @click="choose(idea)">{{ idea }}</button>
       </div>
-      <input v-else-if="!loading" type="text" v-model="context" class="goal-context ym-disable-keys" :maxlength="starterLimits.context"
+      <input v-else-if="!loading" type="text" v-model="context" class="goal-context ym-disable-keys"
         autocomplete="off" aria-label="Срок и условия" placeholder="Срок и условия, если важно" />
       <p v-if="loading" role="status">Тими подбирает этапы и первое дело на сегодня…</p>
       <p v-else-if="warning" role="alert">{{ warning }}</p>

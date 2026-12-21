@@ -246,3 +246,221 @@ watch(() => [props.kind, filter.value, day.value, branches.activeBoardId], () =>
   limit.value = pageSize
 })
 </script>
+
+<style scoped lang="scss">
+.live {
+  display: grid;
+  min-inline-size: 0;
+  gap: var(--space-2);
+  color: var(--timi-ink, var(--color-text-primary));
+
+  header {
+    display: grid;
+    grid-template-columns: var(--touch-target) minmax(0, 1fr) var(--touch-target);
+    gap: var(--space-1);
+    align-items: center;
+  }
+
+  h3 {
+    margin: 0;
+    font-size: var(--text-md);
+    line-height: var(--leading-tight);
+    overflow-wrap: anywhere;
+    text-align: center;
+  }
+
+  small {
+    color: var(--color-text-secondary);
+    font-size: var(--text-xs);
+    line-height: var(--leading-normal);
+  }
+
+  button {
+    min-block-size: var(--touch-target);
+    padding: var(--space-2);
+    border: var(--ui-border);
+    border-radius: var(--radius-md);
+    color: inherit;
+    background: color-mix(in srgb, var(--color-surface-2) 65%, transparent);
+    font: inherit;
+    cursor: pointer;
+    touch-action: manipulation;
+
+    &:focus-visible { @include input-focus; }
+
+    &:disabled {
+      cursor: not-allowed;
+      opacity: 0.6;
+    }
+
+    &[aria-pressed='true'] {
+      border-color: var(--timi-accent, var(--color-accent));
+      background: color-mix(in srgb, var(--timi-accent, var(--color-accent)) 22%, var(--color-surface-2));
+    }
+  }
+
+  .icon {
+    display: grid;
+    inline-size: var(--touch-target);
+    block-size: var(--touch-target);
+    place-items: center;
+    border-radius: var(--radius-full);
+  }
+
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    min-inline-size: 0;
+    gap: var(--space-1);
+
+    button {
+      flex: 1 1 auto;
+      max-inline-size: 100%;
+      padding-inline: var(--space-3);
+      overflow-wrap: anywhere;
+      font-size: var(--text-sm);
+    }
+  }
+
+  .week-heading {
+    display: grid;
+    grid-template-columns: var(--touch-target) minmax(0, 1fr) var(--touch-target);
+    gap: var(--space-1);
+    align-items: center;
+    text-align: center;
+    font-size: var(--text-sm);
+  }
+
+  .week {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: var(--space-1);
+
+    button {
+      display: grid;
+      gap: var(--space-1);
+      place-items: center;
+      min-inline-size: 0;
+      padding: var(--space-1) 0;
+      font-size: var(--text-sm);
+    }
+
+    .dot {
+      inline-size: var(--space-1);
+      block-size: var(--space-1);
+      border-radius: var(--radius-full);
+      background: transparent;
+
+      &.marked { background: var(--timi-accent, var(--color-accent)); }
+    }
+  }
+
+  .row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-inline-size: 0;
+    min-block-size: var(--touch-target);
+    padding: var(--space-2);
+    border-radius: var(--radius-md);
+    background: color-mix(in srgb, var(--color-surface-2) 65%, transparent);
+    text-align: start;
+
+    .copy {
+      display: grid;
+      flex: 1 1 auto;
+      min-inline-size: 0;
+      overflow-wrap: anywhere;
+      font-size: var(--text-sm);
+    }
+
+    .done {
+      text-decoration: line-through;
+      color: var(--color-text-muted);
+    }
+  }
+
+  .check {
+    display: grid;
+    flex: 0 0 var(--space-6);
+    block-size: var(--space-6);
+    place-items: center;
+    border: var(--ui-border);
+    border-radius: var(--radius-full);
+
+    &.checked {
+      border-color: var(--color-success);
+      color: var(--color-success);
+    }
+  }
+
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-1);
+  }
+
+  .metric {
+    display: grid;
+    min-inline-size: 0;
+    gap: var(--space-1);
+    padding: var(--space-2);
+    border: var(--ui-border);
+    border-radius: var(--radius-md);
+    background: color-mix(in srgb, var(--color-surface-2) 65%, transparent);
+    overflow-wrap: anywhere;
+
+    strong { font-size: var(--text-xl); }
+  }
+
+  .chart {
+    display: grid;
+    grid-auto-columns: minmax(var(--space-6), 1fr);
+    grid-auto-flow: column;
+    gap: var(--space-1);
+    align-items: end;
+    block-size: calc(var(--space-16) + var(--space-4));
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+
+    button {
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      block-size: 100%;
+      padding: var(--space-1);
+    }
+
+    span {
+      inline-size: 100%;
+      max-inline-size: var(--space-6);
+      min-block-size: var(--space-1);
+      border-radius: var(--radius-xs);
+      background: var(--timi-accent, var(--color-accent));
+
+      &.empty { background: var(--color-text-muted); }
+      &.faded { opacity: 0.4; }
+    }
+  }
+
+  .track {
+    display: block;
+    overflow: hidden;
+    block-size: var(--space-2);
+    border-radius: var(--radius-full);
+    background: var(--color-surface-3);
+
+    span {
+      display: block;
+      block-size: 100%;
+      border-radius: inherit;
+      background: var(--color-success);
+    }
+  }
+
+  .more {
+    inline-size: 100%;
+    font-size: var(--text-sm);
+  }
+}
+</style>

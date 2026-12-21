@@ -316,7 +316,7 @@ export function buildTimiSnapshot(activeBoardOnly = false) {
   const branches = useBranchesStore()
   const today = getLocalDateKey(new Date())
   const activeBoard = branches.boards.find((board) => board.id === branches.activeBoardId)
-  const taskIds = activeBoardOnly ? new Set(branches.getActiveBoardTaskIds()) : null
+  const taskIds = activeBoardOnly ? new Set(branches.getActiveBoardTaskIds({ strict: true })) : null
   const planningTasks = taskIds
     ? tasks.tasks.filter(task => task.type === 'HABIT' || taskIds.has(task.id))
     : tasks.tasks
@@ -416,7 +416,8 @@ const SCOPED_BOARD_CHANGES = new Set([
 
 async function applyActions(
   actions: TimiAction[] | undefined,
-  activeBoardOnly = false,
+  activeBoardOnly: boolean,
+  boardId: string,
 ): Promise<TimiActionReport[]> {
   undoRegistry.clear()
   if (!actions?.length) return []
@@ -426,12 +427,12 @@ async function applyActions(
 
   // Reject the whole bundle: follow-up actions may depend on switching boards.
   if (activeBoardOnly && actions.some(action => action.kind === 'createBoard' || action.kind === 'deleteBoard')) {
-    return [{ id: `timi-action-${actionSeq++}`, kind: 'warn', text: 'С телефона можно менять только текущую доску.' }]
+    return [{ id: `timi-action-${actionSeq++}`, kind: 'warn', text: 'В этом запросе можно менять только текущую доску.' }]
   }
 
   const controller = abortController
   const owner = currentOwner()
-  let expectedBoard = branches.activeBoardId
+  let expectedBoard = boardId
   for (const action of actions) {
     if (controller?.signal.aborted || owner !== currentOwner()) break
     if (expectedBoard !== branches.activeBoardId) {
@@ -446,7 +447,7 @@ async function applyActions(
       pushReport(applied, 'warn', 'Выберите доску, которую можно редактировать.')
       continue
     }
-    const scopedIds = activeBoardOnly ? new Set(branches.getActiveBoardTaskIds()) : null
+    const scopedIds = activeBoardOnly ? new Set(branches.getActiveBoardTaskIds({ strict: true })) : null
     const actionTasks = scopedIds
       ? tasks.tasks.filter(task => task.type === 'HABIT' || scopedIds.has(task.id))
       : tasks.tasks
@@ -477,7 +478,7 @@ async function applyActions(
           archivedAt: archived ? Date.now() : undefined,
         })
         if (created) {
-          if (activeBoardOnly) branches.linkTaskToActiveBoard(created.id)
+          branches.linkTaskToActiveBoard(created.id)
           pushReport(
             applied,
             archived ? 'archive' : 'add',
@@ -605,7 +606,7 @@ async function applyActions(
         const name = str(payload.name)
         const description = str(payload.description)
         const taskIds = Array.isArray(payload.taskIds)
-          ? payload.taskIds.map((value) => str(value)).filter(id => id && (!scopedIds || scopedIds.has(id)))
+          ? payload.taskIds.map((value) => str(value)).filter(id => id && actionTasks.some(task => task.id === id))
           : []
         const rawStatus = str(payload.status)
         const status = ['pending', 'active', 'completed'].includes(rawStatus)
@@ -1205,8 +1206,17 @@ async function applyActions(
           pushReport(applied, 'warn', 'Уточните ветку для нового этапа.')
           break
         }
-        branches.addMilestone(branch?.id ?? null, title)
-        applied.push({ kind: 'add', text: `Добавил этап «${title}»` })
+        const ownerBranch = branch ?? branches.addBranch('Этапы', 'target')
+        const stage = branches.addMilestone(ownerBranch.id, title)
+        const titles = Array.isArray(payload.tasks) ? [...new Set(payload.tasks.map(value => str(value)).filter(Boolean))].slice(0, 8) : []
+        const taskIds: string[] = []
+        for (const taskTitle of titles) {
+          const task = tasks.addTask({ title: taskTitle, type: 'TASK_WEEK', tagIds: [],
+            archivedAt: !tasks.canAddTask('TASK_WEEK') ? Date.now() : undefined })
+          if (task) taskIds.push(task.id)
+        }
+        if (taskIds.length) branches.updateMilestone(stage.id, { taskIds })
+        applied.push({ kind: 'add', text: `Добавил этап «${title}»${titles.length ? `, задач: ${taskIds.length} из ${titles.length}` : ''}` })
         break
       }
       case 'createReminder': {
@@ -1469,7 +1479,10 @@ export function useTimi() {
       pushMessage('agent', 'Доска изменилась. Уточните, где продолжить работу.', { failed: true })
       return
     }
-    const activeBoardOnly = import.meta.client && window.innerWidth < 768
+    const mobile = import.meta.client && window.innerWidth < 768
+    const explicitBoardManagement = /^(?:(?:пожалуйста|давай)[,\s]+)*(?:создай|удали|сделай)\s+(?:(?:новую|отдельную|личную|общую|совместную)\s+)?доск[уи](?=[\s\p{P}]|$)/iu.test(trimmed)
+    const activeBoardOnly = mobile || Boolean(card) || !explicitBoardManagement
+    const boardId = branches.activeBoardId
     const snapshot = {
       ...buildTimiSnapshot(activeBoardOnly),
       ...(card ? { selectedCard: card } : {}),
@@ -1549,7 +1562,7 @@ export function useTimi() {
       const answer = answerMessage(messageId, response)
       const canApply = !options.voice && !response.reply.question && response.reply.actions?.length
       if (canApply) phase.value = 'apply'
-      const applied = canApply ? await applyActions(response.reply.actions, activeBoardOnly) : []
+      const applied = canApply ? await applyActions(response.reply.actions, activeBoardOnly, boardId) : []
       if (controller.signal.aborted || chatId !== activeChatId.value || currentOwner() !== memoryOwner) return
       appliedActions.value = applied
       appendMessage({ ...answer, actions: applied })
@@ -1724,7 +1737,7 @@ export function useTimi() {
       return
     }
     const snapshot = {
-      ...buildTimiSnapshot(import.meta.client && window.innerWidth < 768),
+      ...buildTimiSnapshot(true),
       ...(prompt.card ? { selectedCard: prompt.card } : {}),
     }
     const chatId = activeChatId.value

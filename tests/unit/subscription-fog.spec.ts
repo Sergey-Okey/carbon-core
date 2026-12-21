@@ -148,6 +148,7 @@ describe('subscription plans', () => {
     const { w } = mountPlans()
     await nextTick()
     expect(w.text()).toContain('Оформление временно недоступно')
+    expect(w.text()).not.toContain('Автопродление —')
     expect(w.find(checkout).exists()).toBe(false)
   })
 

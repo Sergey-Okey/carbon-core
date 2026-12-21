@@ -407,8 +407,8 @@ function onCellKeydown(event: KeyboardEvent, day: CalendarDay) {
 
 .weekday {
   padding-block: var(--space-1);
-  color: var(--color-text-muted);
-  font-size: var(--text-2xs);
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
   font-weight: var(--weight-semibold);
   letter-spacing: 0.04em;
   text-align: center;
@@ -639,8 +639,8 @@ function onCellKeydown(event: KeyboardEvent, day: CalendarDay) {
   }
 
   .day-cell {
-    block-size: calc((100dvw - var(--space-6)) / 7);
-    min-block-size: 0;
+    block-size: max(var(--touch-target), calc((100dvw - var(--space-6)) / 7));
+    min-block-size: var(--touch-target);
     padding: var(--space-1);
     border-radius: var(--radius-xs);
   }
@@ -672,7 +672,7 @@ function onCellKeydown(event: KeyboardEvent, day: CalendarDay) {
   }
 
   .weekday {
-    font-size: var(--text-2xs);
+    font-size: var(--text-xs);
   }
 }
 </style>

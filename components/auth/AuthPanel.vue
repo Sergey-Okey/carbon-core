@@ -5,6 +5,8 @@
         <AuthBrandStage class="auth-card__brand" />
       </div>
 
+      <ThemeToggleButton class="auth-theme-toggle" />
+
       <div class="auth-card__form-slot">
         <section ref="authFormPanel" class="auth-card__form" aria-labelledby="auth-title">
           <header class="auth-card__intro">
@@ -238,12 +240,10 @@
                 <div class="oauth-consent">
                   <AppCheckbox v-model="form.acceptedTerms"
                     :invalid="Boolean(fieldErrors.terms)" @update:model-value="onTermsChange">
-                    Принимаю<span class="consent-label-tail"> условия использования</span>
+                    Принимаю<span class="consent-label-tail"> Условия использования и Политику конфиденциальности</span>
                   </AppCheckbox>
-                  <NuxtLink to="/terms" target="_blank" rel="noopener noreferrer">условия использования</NuxtLink>
-                  <NuxtLink class="consent-privacy" to="/privacy" target="_blank" rel="noopener noreferrer">
-                    Как мы обрабатываем данные
-                  </NuxtLink>
+                  <NuxtLink to="/terms" target="_blank" rel="noopener noreferrer">Условия использования</NuxtLink>
+                  и <NuxtLink to="/privacy" target="_blank" rel="noopener noreferrer">Политику конфиденциальности</NuxtLink>.
                 </div>
                 <p v-if="fieldErrors.terms" class="error-text" role="alert">
                   {{ fieldErrors.terms }}
@@ -255,7 +255,7 @@
                   <p v-if="error" class="error-text" role="alert">{{ error }}</p>
                   <AuthTurnstile v-if="captchaRequested" v-model="turnstileToken" />
                 </div>
-                <div class="auth-form__cta" :class="{ 'auth-form__cta--login': !isRegister }">
+                <div class="auth-form__cta">
                   <AppButton type="submit" variant="primary" class="submit-btn" :loading="authStore.isLoading"
                     :disabled="authStore.isLoading">
                     {{
@@ -266,9 +266,8 @@
                           : 'Войти'
                     }}
                   </AppButton>
-                  <AppButton v-if="!isRegister" type="button" variant="ghost" icon-only class="forgot"
-                    aria-label="Забыли пароль?" title="Забыли пароль?" @click="openResetMode">
-                    <KeyRound :size="20" aria-hidden="true" />
+                  <AppButton v-if="!isRegister" type="button" variant="link" class="inline-action forgot" @click="openResetMode">
+                    Забыли пароль?
                   </AppButton>
                 </div>
               </template>
@@ -319,7 +318,6 @@ import { beginLoginHint, finishLoginHint, lastLoginMethod, rememberLoginMethod, 
 import Mail from 'lucide-vue-next/dist/esm/icons/mail.js'
 import Eye from 'lucide-vue-next/dist/esm/icons/eye.js'
 import EyeOff from 'lucide-vue-next/dist/esm/icons/eye-off.js'
-import KeyRound from 'lucide-vue-next/dist/esm/icons/key-round.js'
 import {
   getBackendFetchOptions,
   getBackendUrl,
@@ -571,7 +569,7 @@ function validateAuthForm() {
     )
     fieldErrors.password = validatePassword(form.password, { strict: true })
     if (!form.acceptedTerms) {
-      fieldErrors.terms = 'Чтобы создать аккаунт, примите условия использования.'
+      fieldErrors.terms = 'Примите условия и политику конфиденциальности.'
     }
   } else {
     fieldErrors.password = validatePassword(form.password)
@@ -740,7 +738,7 @@ function startOAuth(provider: 'google' | 'yandex') {
   fieldErrors.terms = ''
 
   if (isRegister.value && !form.acceptedTerms) {
-    fieldErrors.terms = 'Чтобы создать аккаунт, примите условия использования.'
+    fieldErrors.terms = 'Примите условия и политику конфиденциальности.'
     return
   }
 
@@ -907,7 +905,8 @@ async function submit() {
   form.name = form.name.trim()
 
   if (!validateAuthForm()) {
-    error.value = 'Проверьте поля формы'
+    await nextTick()
+    authFormPanel.value?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
     return
   }
   if (await emailServiceUnavailable() || authStore.isLoading) return
@@ -971,10 +970,19 @@ async function submit() {
 }
 
 .auth-card {
+  position: relative;
+  --auth-brand-width: 65%;
   display: grid;
   grid-template-columns: minmax(0, 65fr) minmax(0, 35fr);
   grid-template-rows: minmax(0, 1fr);
   block-size: 100%;
+}
+
+.auth-theme-toggle {
+  position: absolute;
+  inset-block-start: max(var(--space-6), env(safe-area-inset-top, 0px));
+  inset-inline-start: calc(var(--auth-brand-width) - var(--touch-target) - var(--space-6));
+  z-index: 2;
 }
 
 .auth-card__brand-slot {
@@ -1071,18 +1079,6 @@ async function submit() {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--step-gap);
-}
-
-.auth-form__cta--login {
-  grid-template-columns: minmax(0, 1fr) var(--control-height);
-  align-items: center;
-  column-gap: var(--space-3);
-
-  .forgot {
-    inline-size: var(--control-height);
-    block-size: var(--control-height);
-    min-block-size: var(--control-height);
-  }
 }
 
 .auth-method,
@@ -1216,12 +1212,6 @@ async function submit() {
   :deep(a) {
     @include inline-link;
   }
-
-  .consent-privacy {
-    display: block;
-    margin-block-start: var(--space-1);
-    width: fit-content;
-  }
 }
 
 .error-text,
@@ -1283,6 +1273,7 @@ async function submit() {
 
 @media (900px < width < 1200px) {
   .auth-card {
+    --auth-brand-width: 60%;
     grid-template-columns: minmax(0, 60fr) minmax(0, 40fr);
   }
 }
@@ -1297,6 +1288,12 @@ async function submit() {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(var(--auth-art-min), 1fr) max-content;
     overflow-y: auto;
+  }
+
+  .auth-theme-toggle {
+    inset-inline-start: auto;
+    inset-inline-end: max(var(--space-3), env(safe-area-inset-right, 0px));
+    inset-block-start: max(var(--space-3), env(safe-area-inset-top, 0px));
   }
 
   .auth-card--long-form {
