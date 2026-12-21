@@ -17,6 +17,7 @@ import { buildTimiPlanning, resolveTimiItem, timiProgression } from '~/utils/tim
 import { isReminderDateKey, isReminderTime } from '~/utils/reminderSchedule'
 import { useCalendarEventsStore } from '~/stores/calendarEvents.store'
 import { useCalendarReminders } from '~/composables/useCalendarReminders'
+import { useTimiDemoQuota, type TimiDemoQuota } from '~/composables/useTimiDemoQuota'
 import type { Task, TaskType } from '~/types/task.types'
 import type { BoardDoc, Branch, Milestone } from '~/types/branch.types'
 
@@ -73,6 +74,7 @@ type VoiceReply = (reply: TimiVoiceGrant | null) => void
 type SendOptions = { card?: TimiCard; voice?: boolean; onVoiceReply?: VoiceReply; existingId?: string }
 type ChatResponse = {
   chatId?: string
+  demoQuota?: TimiDemoQuota
   reply: {
     message: string
     question?: string | null
@@ -406,7 +408,7 @@ async function refreshTaskReminder(task: Task, reports?: TimiReportDraft[]) {
 }
 
 const SCOPED_BOARD_CHANGES = new Set([
-  'createTask', 'completeTask', 'updateTask', 'deleteTask', 'deleteTasks',
+  'createTask', 'completeTask', 'archiveTask', 'updateTask', 'deleteTask', 'deleteTasks',
   'updateBoard', 'createBoardPlan', 'linkStages', 'advancePlan', 'addStageTasks',
   'updateMilestone', 'moveMilestone', 'deleteMilestone', 'createMilestone',
   'createBranch', 'decorateBranch', 'decorateBoard',
@@ -691,6 +693,19 @@ async function applyActions(
         applied.push({ kind: 'update', text: `Перенёс этап «${milestone.name}» в ветку «${target.displayName}»` })
         break
       }
+      case 'archiveTask': {
+        const id = str(payload.id)
+        const task = actionTasks.find(item => item.id === id)
+        if (!task || task.done || task.archivedAt || !task.type.startsWith('TASK_')) {
+          pushReport(applied, 'warn', 'Задача уже закрыта, в архиве или недоступна.')
+          break
+        }
+        tasks.archiveTask(task.id)
+        if (!task.archivedAt) break
+        pushReport(applied, 'archive', `Перенёс в архив «${task.title}»`, { type: 'updateTask', id, previous: { archivedAt: undefined } })
+        if (task.targetTime) await refreshTaskReminder(task, applied)
+        break
+      }
       case 'deleteTask': {
         const id = str(payload.id)
         if (!id) break
@@ -712,8 +727,11 @@ async function applyActions(
           : null
         const excepted: Set<string> = except ?? new Set(['HABIT'])
         const includeArchived = payload.includeArchived === true
+        const approvedIds = Array.isArray(payload.ids) ? new Set(payload.ids.filter(id => typeof id === 'string')) : null
+        if (!approvedIds?.size) break
         const deletedIds: string[] = []
         for (const task of [...actionTasks]) {
+          if (!approvedIds.has(task.id)) continue
           if (task.done || excepted.has(task.type)) continue
           if (!includeArchived && isArchivedTask(task)) continue
           tasks.deleteTask(task.id)
@@ -847,11 +865,29 @@ async function applyActions(
       case 'createBoard': {
         const name = str(payload.name)
         if (!name) break
-        if (!branches.addBoard({ name })) {
+        const createdBoard = branches.addBoard({ name })
+        if (!createdBoard) {
           pushReport(applied, 'warn', 'Достигнут лимит досок. Следующие действия не применены.')
           return applied.map(row => ({ ...row, id: row.id ?? `timi-action-${actionSeq++}` }))
         }
         applied.push({ kind: 'add', text: `Создал доску «${name}»` })
+        const collaborators = Array.isArray(payload.collaborators) ? payload.collaborators.filter((item): item is string => typeof item === 'string').slice(0, 5) : []
+        if (payload.shared === true || collaborators.length) {
+          const shared = await useSharedBoardSync().shareBoard(createdBoard.id, { silent: true })
+          if (!shared) { pushReport(applied, 'warn', 'Доска создана, но общий доступ не открыт.'); break }
+          pushReport(applied, 'update', 'Общий доступ открыт.')
+          if (collaborators.length) {
+            const api = useFriends()
+            await api.refresh({ silent: true })
+            for (const collaborator of collaborators) {
+              const matches = api.friends.value.filter(entry => entry.user.name.trim().toLowerCase() === collaborator.trim().toLowerCase())
+              if (matches.length !== 1) { pushReport(applied, 'warn', `Не удалось однозначно найти друга «${collaborator}».`); continue }
+              if (owner !== currentOwner() || controller?.signal.aborted) break
+              const ok = await api.inviteToBoard(createdBoard.id, matches[0]!.user.id)
+              pushReport(applied, ok ? 'add' : 'warn', ok ? `Приглашение отправлено: ${collaborator}` : `Не удалось пригласить: ${collaborator}`)
+            }
+          }
+        }
         break
       }
       case 'linkStages': {
@@ -900,7 +936,13 @@ async function applyActions(
         }
         const { current, next } = step
         if (current) branches.updateMilestone(current.id, { status: 'completed' })
-        if (next) branches.updateMilestone(next.id, { status: 'active' })
+        if (next) {
+          branches.updateMilestone(next.id, { status: 'active' })
+          for (const id of next.taskIds || []) {
+            const task = tasks.tasks.find(item => item.id === id)
+            if (task?.archivedAt && tasks.canAddTask(task.type)) tasks.unarchiveTask(task.id)
+          }
+        }
         applied.push({
           kind: 'update',
           text: current
@@ -939,7 +981,7 @@ async function applyActions(
         for (const title of tasksRaw) {
           if (known.has(title.toLowerCase())) continue
           known.add(title.toLowerCase())
-          const task = tasks.addTask({ title, type: 'TASK_WEEK' as TaskType, tagIds: [] })
+          const task = tasks.addTask({ title, type: 'TASK_WEEK' as TaskType, tagIds: [], archivedAt: target.status !== 'active' || !tasks.canAddTask('TASK_WEEK' as TaskType) ? Date.now() : undefined })
           if (task) createdIds.push(task.id)
         }
         if (!createdIds.length) {
@@ -1070,6 +1112,8 @@ async function applyActions(
         })
 
         let planTaskCount = 0
+        const horizon = str(payload.horizon).toUpperCase()
+        const planType = (['DAY', 'WEEK', 'MONTH', 'YEAR'].includes(horizon) ? 'TASK_' + horizon : 'TASK_WEEK') as TaskType
         milestones.forEach((milestone, index) => {
           const stage = planStages[index]
           const updates: Partial<Milestone> = {}
@@ -1082,8 +1126,9 @@ async function applyActions(
             for (const title of stage.tasks) {
               const task = tasks.addTask({
                 title,
-                type: 'TASK_WEEK' as TaskType,
+                type: planType,
                 tagIds: [],
+                archivedAt: index !== 0 || !tasks.canAddTask(planType) ? Date.now() : undefined,
               })
               if (task) {
                 taskIds.push(task.id)
@@ -1130,7 +1175,7 @@ async function applyActions(
             if (node.type === 'branch-node') branches.updateBranchPosition(node.id, node.position)
             else branches.updateMilestonePosition(node.id, node.position)
           })
-          branches.replaceEdges(laidOut.edges)
+          branches.replaceEdges([...branches.edges.filter(edge => !planIds.has(edge.source) || !planIds.has(edge.target)), ...laidOut.edges])
         }
 
         const boardLabel = (activeBoardOnly ? activeBoard?.name : boardName || activeBoard?.name) || 'доска'
@@ -1317,12 +1362,18 @@ function undoAppliedAction(id: string) {
       userStore.reduceLeaguePoints(record.gain)
       break
     }
-    case 'updateTask':
+    case 'updateTask': {
+      const task = tasks.tasks.find(item => item.id === record.id)
+      if (task?.archivedAt && Object.hasOwn(record.previous, 'archivedAt') && !record.previous.archivedAt && !tasks.canAddTask(task.type)) {
+        undoRegistry.set(id, record)
+        return
+      }
       tasks.updateTask(record.id, record.previous as never)
       for (const task of tasks.tasks) {
         if (task.id === record.id) void refreshTaskReminder(task)
       }
       break
+    }
     case 'updateBoard':
       branches.updateBoard(record.id, { name: record.name })
       break
@@ -1371,6 +1422,13 @@ export function useTimiThinking() {
 
 export function useTimi() {
   bindOwner(currentOwner())
+  const demo = useTimiDemoQuota()
+
+  function canSend() {
+    // Guests have no background queue: only the server knows whether a turn used the last request.
+    if (demo.isDemo.value) return !demo.exhausted.value && status.value !== 'typing'
+    return currentOwner() !== 'guest'
+  }
 
   function askAboutCard(card: TimiCard, opener: HTMLButtonElement) {
     const ui = useUIStore()
@@ -1382,6 +1440,8 @@ export function useTimi() {
   }
 
   async function send(text: string, options: SendOptions = {}) {
+    if (!canSend() || (demo.isDemo.value && options.voice)) return
+    const updateQuota = demo.captureSession()
     const trimmed = text.trim().slice(0, 2000)
     if (!trimmed) {
       status.value = 'error'
@@ -1398,6 +1458,7 @@ export function useTimi() {
 
     regenerationError.value = null
     pendingChoices.value = null
+    appliedActions.value = []
     const previous = messages.value.filter(entry => !entry.queued && entry.id !== options.existingId)
     const last = previous.at(-1)
     // Keep an explicit card for the answer to a clarification, not for unrelated turns.
@@ -1457,6 +1518,7 @@ export function useTimi() {
       phase.value = 'request'
       const response = await $fetch<ChatResponse>('/api/ai/act', {
         method: 'POST',
+        retry: 0,
         body: {
           chatId: sourceChat?.serverId ?? chatId,
           text: trimmed,
@@ -1469,6 +1531,7 @@ export function useTimi() {
 
       if (controller.signal.aborted) return
 
+      if (!updateQuota(response.demoQuota)) return
       const target = chats.value.find((chat) => chat.id === chatId)
       if (!target) {
         buildingPlan.value = false
@@ -1510,6 +1573,11 @@ export function useTimi() {
       }
     } catch (error) {
       if (!controller.signal.aborted && chatId === activeChatId.value && currentOwner() === memoryOwner) {
+        type ErrorPayload = { code?: string; demoQuota?: TimiDemoQuota }
+        const body = (error as { data?: ErrorPayload & { data?: ErrorPayload } })?.data
+        const detail = body?.data ?? body
+        if (!updateQuota(detail?.demoQuota)) return
+        if (demo.isDemo.value && detail?.code === 'TIMI_DEMO_LIMIT') return
         pushMessage('agent', errorText(error), { failed: true })
         status.value = 'error'
       }
@@ -1524,7 +1592,7 @@ export function useTimi() {
   }
 
   async function flushQueued() {
-    if (status.value === 'typing') return
+    if (status.value === 'typing' || demo.isDemo.value || !canSend()) return
     const next = queued.value[0]
     if (!next) return
 
@@ -1555,6 +1623,7 @@ export function useTimi() {
   }
 
   function askOption(option: string) {
+    if (!canSend()) return
     pendingChoices.value = null
     void send(option)
   }
@@ -1644,11 +1713,11 @@ export function useTimi() {
   }
 
   async function regenerateReply(answerId: string) {
-    if (status.value === 'typing') return
+    if (status.value === 'typing' || demo.isDemo.value || !canSend()) return
     const list = messages.value
     const index = list.findIndex(entry => entry.id === answerId && entry.role === 'agent')
     const prompt = list[index - 1]
-    if (index < 1 || prompt?.role !== 'user' || prompt.queued || prompt.photo || !prompt.text.trim()) return
+    if (index < 1 || list[index].failed || list[index].photo || prompt?.role !== 'user' || prompt.queued || prompt.photo || !prompt.text.trim()) return
     const boardId = useBranchesStore().activeBoardId
     if (prompt.card && prompt.card.boardId !== boardId) {
       regenerationError.value = { id: answerId, text: 'Доска изменилась. Уточните, где продолжить работу.' }
@@ -1702,7 +1771,7 @@ export function useTimi() {
 
   async function editUserMessage(messageId: string, text: string) {
     const trimmed = text.trim()
-    if (!trimmed || status.value === 'typing') return
+    if (!trimmed || status.value === 'typing' || !canSend()) return
     const list = messages.value
     const index = list.findIndex(
       (message) => message.id === messageId && message.role === 'user',
@@ -1720,7 +1789,7 @@ export function useTimi() {
   }
 
   async function retryLast(onVoiceReply?: VoiceReply) {
-    if (status.value === 'typing') return
+    if (status.value === 'typing' || !canSend()) return
     const list = messages.value
     const answer = list.filter(message => !message.queued).at(-1)
     if (answer?.role === 'agent' && !answer.failed) return regenerateReply(answer.id)
@@ -1766,6 +1835,7 @@ export function useTimi() {
   async function loadHistory() {
     if (!import.meta.client) return
     bindOwner(currentOwner())
+    if (demo.isDemo.value) return
     const state = historyState
     if (state.loading || historyBlocked()) return
     if (state.loaded) {
@@ -1849,7 +1919,7 @@ export function useTimi() {
     appliedActions: computed(() => appliedActions.value),
     undoAppliedAction,
     pendingOptions: computed(() =>
-      pendingChoices.value && pendingChoices.value.chatId === activeChatId.value
+      !demo.exhausted.value && pendingChoices.value && pendingChoices.value.chatId === activeChatId.value
         ? pendingChoices.value.options
         : [],
     ),

@@ -3,6 +3,7 @@ import { parseContextWidget } from './timiContextWidget'
 export const TIMI_ACTION_KINDS = [
   'createTask',
   'completeTask',
+  'archiveTask',
   'createHabit',
   'createBranch',
   'createBoard',
@@ -224,6 +225,7 @@ function normalizeAction(raw: unknown): TimiAction | null {
       if (due) clean.dueDate = due
       break
     }
+    case 'archiveTask':
     case 'deleteTask': {
       const id = str(payload.id, 80)
       if (!id) return null
@@ -256,6 +258,9 @@ function normalizeAction(raw: unknown): TimiAction | null {
       const name = str(payload.name, 160) || str(payload.title, 160)
       if (!name) return null
       clean.name = name
+      if (payload.shared === true) clean.shared = true
+      const collaborators = strArray(payload.collaborators, 5, 120)
+      if (collaborators.length) clean.collaborators = collaborators
       break
     }
     case 'createBoardPlan': {
@@ -277,7 +282,7 @@ function normalizeAction(raw: unknown): TimiAction | null {
           ? item.tasks
               .map((value) => str(value, 160))
               .filter(Boolean)
-              .slice(0, 6)
+              .slice(0, 3)
           : []
         const parent =
           typeof item.parent === 'number' && Number.isInteger(item.parent)
@@ -315,6 +320,8 @@ function normalizeAction(raw: unknown): TimiAction | null {
       })
       if (name) clean.name = name
       clean.stages = uniqueStages
+      const horizon = str(payload.horizon, 10)
+      if (['day', 'week', 'month', 'year'].includes(horizon)) clean.horizon = horizon
       break
     }
     case 'updateMilestone': {

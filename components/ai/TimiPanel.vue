@@ -10,7 +10,7 @@
       'is-mobile-workspace': mobileWorkspace,
       'is-thinking': status === 'typing',
       'is-docked': docked,
-      'has-choices': hasChoices && panelMode === 'ask',
+      'has-choices': !mobileWorkspace && hasChoices && panelMode === 'ask',
       'is-report': panelMode === 'report',
       'is-header-anchored': isHeaderAnchored,
       'is-offscreen': !boardVisible,
@@ -35,21 +35,30 @@
     </button>
     <Transition v-if="panelMode === 'ask'" name="timi-choice" mode="out-in">
       <TimiChoices
-        v-if="hasChoices"
+        v-if="hasChoices && !mobileWorkspace"
         key="choices"
         :question="pendingQuestion"
         :options="pendingOptions"
+        :disabled="demoExhausted"
         @choose="choose"
       />
 
-      <div v-else-if="!docked || pendingCard" key="top" class="timi-panel__top">
+      <div v-else-if="!docked || pendingCard || showQuota" key="top" class="timi-panel__top">
+        <button v-if="mobileWorkspace && !isTimiDemo" type="button" class="timi-panel__round"
+          :aria-label="tray ? 'Закрыть меню' : 'Добавить вложение'"
+          :aria-expanded="tray" :disabled="!!editing || demoExhausted || voicePending"
+          @click.stop="toggleTray">
+          <X v-if="tray" :size="21" aria-hidden="true" />
+          <Plus v-else :size="23" aria-hidden="true" />
+        </button>
+        <span v-else-if="mobileWorkspace" class="timi-panel__spacer" aria-hidden="true" />
         <div
           class="timi-panel__status"
           :class="{ 'is-error': status === 'error' }"
           aria-live="polite"
         >
           <span
-            v-if="!mobileWorkspace && !topic && !pendingCard"
+            v-if="!mobileWorkspace && !topic && !pendingCard && !showQuota"
             class="timi-panel__trail"
             :class="{ 'is-typing': status === 'typing' }"
             aria-hidden="true"
@@ -58,7 +67,7 @@
             <span class="timi-panel__runner" />
           </span>
           <button
-            v-if="pendingCard"
+            v-if="pendingCard && !demoExhausted"
             type="button"
             class="timi-panel__word timi-panel__context"
             :aria-label="pendingCard.kind === 'task' ? 'Убрать задачу из вопроса' : 'Убрать этап из вопроса'"
@@ -68,7 +77,11 @@
             <span class="timi-panel__word-text">{{ cardLabel }}</span>
             <X :size="16" aria-hidden="true" />
           </button>
-          <span v-else-if="!mobileWorkspace || status === 'error' || buildingPlan" class="timi-panel__word" role="status">
+          <span v-else-if="showQuota" class="timi-panel__quota" role="status">
+            <template v-if="demoExhausted">Запросы в демо закончились</template>
+            <template v-else>Демо · Осталось {{ demoRemaining }} из 3</template>
+          </span>
+          <span v-else-if="!mobileWorkspace" class="timi-panel__word" role="status">
             <AlertCircle v-if="status === 'error'" :size="16" class="timi-panel__icon timi-panel__icon--error" aria-hidden="true" />
             <span class="timi-panel__word-text">{{ topic }}</span>
           </span>
@@ -84,14 +97,49 @@
           :disabled="isClearDisabled"
           :aria-disabled="isClearDisabled"
         >
-          <Eraser :size="18" class="timi-panel__icon" aria-hidden="true" />
+          <Eraser :size="mobileWorkspace ? 19 : 18" class="timi-panel__icon" aria-hidden="true" />
         </button>
       </div>
     </Transition>
 
+    <template v-if="mobileWorkspace && panelMode === 'ask'">
+      <div v-if="editing" class="timi-panel__editing">
+        Редактирование сообщения
+        <button type="button" class="timi-panel__round" aria-label="Отменить редактирование" @click="cancelEdit">
+          <X :size="17" aria-hidden="true" />
+        </button>
+      </div>
+      <template v-else>
+        <button v-if="response && hasDetails && !tray" class="timi-panel__round timi-panel__fold" type="button"
+          :aria-label="collapsed ? 'Показать карточки' : 'Свернуть карточки'"
+          :aria-expanded="!collapsed" @click="foldedReply = collapsed ? null : response.id">
+          <ChevronUp v-if="collapsed" :size="17" aria-hidden="true" />
+          <ChevronDown v-else :size="17" aria-hidden="true" />
+        </button>
+        <div class="timi-panel__drawer" :class="{ 'is-expanded': showContent }" :inert="!showContent">
+          <div class="timi-panel__scroll">
+            <div class="timi-panel__content">
+              <TimiAttachments v-if="!isTimiDemo && (tray || attachment)" v-model="attachment" v-model:open="tray"
+                v-model:error="fileError" v-model:loading="loadingFile" :photos="allowMedia && !pendingCard" />
+              <span v-if="fileError" role="alert" class="timi-panel__file-error">{{ fileError }}</span>
+              <template v-if="!tray && response && (!collapsed || !attachment && !fileError)">
+                <TimiLiveWidgets v-if="response.liveWidget" :key="response.id" :kind="response.liveWidget"
+                  @close="foldedReply = response.id" />
+                <TimiWidget v-else-if="response.widget" :widget="response.widget"
+                  @action="emit('widgetAction', response.id, $event)" />
+                <TimiChoices v-if="hasChoices" mobile :question="response.question ?? ''" :options="pendingOptions"
+                  :disabled="demoExhausted || voicePending" @choose="choose" />
+              </template>
+            </div>
+          </div>
+        </div>
+        <span v-if="voiceError" role="status" class="timi-panel__feedback">{{ voiceError }}</span>
+      </template>
+    </template>
+
     <Transition name="timi-applied">
       <div
-        v-if="panelMode === 'ask' && appliedActions.length"
+        v-if="panelMode === 'ask' && appliedActions.length && (!mobileWorkspace || (!tray && !editing && !collapsed && status !== 'typing'))"
         class="timi-panel__applied"
         aria-live="polite"
       >
@@ -130,8 +178,15 @@
       </div>
     </Transition>
 
+    <div v-if="demoExhausted && status !== 'typing' && panelMode === 'ask'" class="timi-panel__limit">
+      <AppButton v-if="docked" variant="ghost" icon-only class="dock-action" type="button"
+        aria-label="Свернуть Тими" title="Свернуть Тими" @click.stop="emit('closeDock')">
+        <TimiAvatar :size="30" />
+      </AppButton>
+      <NuxtLink to="/subscription" class="timi-panel__plans">Посмотреть тарифы</NuxtLink>
+    </div>
     <!-- eslint-disable-next-line vuejs-accessibility/click-events-have-key-events, vuejs-accessibility/no-static-element-interactions -->
-    <div class="timi-panel__body" @click="focusField" v-if="panelMode === 'ask'">
+    <div class="timi-panel__body" @click="focusField" v-else-if="panelMode === 'ask'">
       <AppButton v-if="docked" variant="ghost" icon-only class="dock-action" type="button"
         aria-label="Свернуть Тими" title="Свернуть Тими" @click.stop="emit('closeDock')">
         <TimiAvatar ref="composerOrb" :size="30" spin burst-on-mount :thinking="status === 'typing'" />
@@ -139,12 +194,14 @@
       <div class="timi-panel__composer-field">
         <textarea
           ref="fieldEl"
-          v-model="draft"
+          v-model="inputText"
           class="timi-panel__input"
           :class="{ 'has-inline-notice': showDockNotice }"
           rows="1"
-          :placeholder="showDockNotice ? '' : 'Спросите Тими…'"
-          aria-label="Тими"
+          :placeholder="mobileWorkspace ? mobilePlaceholder : showDockNotice ? '' : 'Спросите Тими…'"
+          :aria-label="editing ? 'Редактировать сообщение' : mobileWorkspace ? 'Сообщение Тими' : 'Тими'"
+          :maxlength="mobileWorkspace ? 2000 : undefined"
+          :readonly="voicePending"
           @input="onInput"
           @focus="onFieldFocus"
           @blur="onFieldBlur"
@@ -155,6 +212,23 @@
           {{ showDockNotice ? dockNotice : '' }}
         </span>
       </div>
+      <button v-if="mobileWorkspace && showMic" type="button" class="timi-panel__send timi-panel__mic"
+        :aria-label="micLabel" :aria-pressed="voiceMode === 'listening'"
+        :aria-busy="voiceMode === 'thinking'" @pointerdown="startVoice" @pointermove="moveVoice"
+        @pointerup="releaseVoice" @pointercancel="cancelVoice" @contextmenu.prevent
+        @click.stop="activateVoice">
+        <span v-if="voiceMode === 'speaking'" class="timi-panel__stop" aria-hidden="true" />
+        <Mic v-else :size="19" aria-hidden="true" />
+      </button>
+      <button v-else-if="mobileWorkspace" type="button" class="timi-panel__send"
+        :aria-label="sendLabel" :disabled="mobileSendDisabled"
+        @click.stop="status === 'typing' ? cancel() : submit()">
+        <span v-if="status === 'typing'" class="timi-panel__stop" aria-hidden="true" />
+        <Check v-else-if="editing" :size="19" aria-hidden="true" />
+        <RotateCcw v-else-if="retry" :size="17" aria-hidden="true" />
+        <ArrowUp v-else :size="19" aria-hidden="true" />
+      </button>
+      <template v-else>
       <AppButton
         v-if="status === 'typing'"
         type="button" variant="ghost" icon-only
@@ -177,6 +251,7 @@
       >
         <ArrowUp :size="16" class="timi-panel__send-icon" aria-hidden="true" />
       </AppButton>
+      </template>
     </div>
 
     <TimiReport
@@ -194,17 +269,32 @@ import AlertCircle from 'lucide-vue-next/dist/esm/icons/circle-alert.js'
 import Archive from 'lucide-vue-next/dist/esm/icons/archive.js'
 import ArrowUp from 'lucide-vue-next/dist/esm/icons/arrow-up.js'
 import Check from 'lucide-vue-next/dist/esm/icons/check.js'
+import ChevronDown from 'lucide-vue-next/dist/esm/icons/chevron-down.js'
+import ChevronUp from 'lucide-vue-next/dist/esm/icons/chevron-up.js'
 import Eraser from 'lucide-vue-next/dist/esm/icons/eraser.js'
+import Mic from 'lucide-vue-next/dist/esm/icons/mic.js'
 import MoreHorizontal from 'lucide-vue-next/dist/esm/icons/ellipsis.js'
 import Pencil from 'lucide-vue-next/dist/esm/icons/pencil.js'
 import Plus from 'lucide-vue-next/dist/esm/icons/plus.js'
+import RotateCcw from 'lucide-vue-next/dist/esm/icons/rotate-ccw.js'
 import Trash2 from 'lucide-vue-next/dist/esm/icons/trash-2.js'
 import Undo2 from 'lucide-vue-next/dist/esm/icons/undo-2.js'
 import X from 'lucide-vue-next/dist/esm/icons/x.js'
 import { TIMI_ERROR_TOPIC } from '~/composables/useTimi'
-import type { TimiActionReport } from '~/composables/useTimi'
+import type { TimiActionReport, TimiWidgetActionKind } from '~/composables/useTimi'
+import { useTimiVoice } from '~/composables/useTimiVoice'
+import { useTimiDemoQuota } from '~/composables/useTimiDemoQuota'
+import { useAuthStore } from '~/stores/auth.store'
+import TimiAttachments, { type ComposerAttachment } from './TimiAttachments.vue'
+import TimiLiveWidgets from './TimiLiveWidgets.vue'
+import TimiWidget from './TimiWidget.vue'
 
-const { send, clear, messages, status, activeChatId, draft, pendingOptions, askOption, buildingPlan, appliedActions, cancel, undoAppliedAction, dismissAppliedActions, pendingCard, cardOpener } = useTimi()
+const {
+  send, clear, messages, status, activeChatId, draft, pendingOptions, askOption, buildingPlan, appliedActions,
+  cancel, undoAppliedAction, dismissAppliedActions, pendingCard, cardOpener, analyzePhoto, editUserMessage, retryLast,
+} = useTimi()
+const { isDemo: isTimiDemo, remaining: demoRemaining, exhausted: demoExhausted } = useTimiDemoQuota()
+const showQuota = computed(() => isTimiDemo.value && demoRemaining.value !== null && status.value !== 'typing')
 
 const TIMI_ACTION_ICONS: Record<TimiActionReport['kind'], typeof Plus> = {
   add: Plus,
@@ -223,7 +313,15 @@ function toggleWorkspaceNavigation() {
   }
   uiStore.setMobileMenuHidden(!uiStore.mobileMenuHidden)
 }
-const emit = defineEmits<{ inset: [height: number]; closeDock: []; firstSend: [] }>()
+type VoiceMode = 'idle' | 'listening' | 'thinking' | 'speaking'
+const emit = defineEmits<{
+  inset: [height: number]
+  closeDock: []
+  firstSend: []
+  voiceMode: [mode: VoiceMode]
+  speechBeat: [strength: number]
+  widgetAction: [messageId: string, payload: { index: number; action: TimiWidgetActionKind }]
+}>()
 const settings = useSettingsStore()
 const panelRoot = ref<HTMLElement | null>(null)
 let panelObserver: ResizeObserver | undefined
@@ -239,7 +337,7 @@ function startQuestion(question: string) {
     fieldEl.value?.focus()
   })
 }
-defineExpose({ startQuestion, focus: refocus })
+defineExpose({ startQuestion, startEdit, focus: refocus })
 const panelMode = ref<'ask' | 'report'>('ask')
 const moreEl = ref<HTMLButtonElement | null>(null)
 const clearChatEl = ref<HTMLButtonElement | null>(null)
@@ -259,7 +357,7 @@ watch(appliedActions, (list) => {
     prevAppliedCount = list.length
     return
   }
-  if (list.length > 3 && list.length > prevAppliedCount) openReport()
+  if (!props.mobileWorkspace && list.length > 3 && list.length > prevAppliedCount) openReport()
   else if (list.length === 0) {
     if (panelMode.value === 'report') closeReport()
     else panelMode.value = 'ask'
@@ -270,6 +368,133 @@ const uiStore = useUIStore()
 
 const fieldEl = ref<HTMLTextAreaElement | null>(null)
 const narrowed = ref(false)
+const editing = ref<{ id: string; text: string } | null>(null)
+const inputText = computed({
+  get: () => editing.value?.text ?? draft.value,
+  set: (text: string) => {
+    if (editing.value) editing.value.text = text
+    else draft.value = text
+  },
+})
+const tray = ref(false)
+const loadingFile = ref(false)
+const attachment = ref<ComposerAttachment | null>(null)
+const fileError = ref('')
+const foldedReply = ref<string | null>(null)
+const response = computed(() => {
+  const last = messages.value.at(-1)
+  return last?.role === 'agent' && status.value !== 'typing' ? last : null
+})
+const collapsed = computed(() => !!response.value && foldedReply.value === response.value.id)
+const hasCards = computed(() => !!(response.value?.widget || response.value?.liveWidget || hasChoices.value))
+const hasDetails = computed(() => hasCards.value || !!appliedActions.value.length)
+const showContent = computed(() => !!(tray.value || fileError.value || attachment.value ||
+  (response.value && hasCards.value && !collapsed.value)))
+const retry = computed(() => !editing.value && status.value === 'error' && !draft.value.trim() &&
+  !attachment.value && !isTimiDemo.value && !messages.value.findLast(message => message.role === 'user')?.photo)
+const sendLabel = computed(() => status.value === 'typing' ? 'Остановить ответ'
+  : editing.value ? 'Сохранить изменения' : retry.value ? 'Повторить запрос' : 'Отправить Тими')
+const mobileSendDisabled = computed(() => status.value !== 'typing' && (voicePending.value ||
+  (editing.value ? !editing.value.text.trim() : loadingFile.value || (!retry.value && !draft.value.trim() && !attachment.value))))
+
+function toggleTray() {
+  if (isTimiDemo.value) return
+  fieldEl.value?.blur()
+  fileError.value = ''
+  tray.value = !tray.value
+}
+
+function startEdit(id: string, text: string) {
+  if (!props.mobileWorkspace || demoExhausted.value || status.value === 'typing') return
+  voice.cancel()
+  voice.stopSpeech()
+  tray.value = false
+  panelMode.value = 'ask'
+  editing.value = { id, text }
+  nextTick(() => {
+    resizeField()
+    fieldEl.value?.focus()
+  })
+}
+
+function cancelEdit() {
+  editing.value = null
+  nextTick(resizeField)
+}
+
+const auth = useAuthStore()
+const allowMedia = computed(() => !!props.mobileWorkspace && !!auth.currentUser && auth.subscription.active && !isTimiDemo.value)
+const voice = useTimiVoice({
+  enabled: allowMedia,
+  onSpeechBeat: strength => emit('speechBeat', strength),
+  onTranscript(text) {
+    if (!allowMedia.value || status.value === 'typing' || editing.value || draft.value.trim() ||
+      attachment.value || !text.trim()) return
+    tray.value = false
+    fileError.value = ''
+    if (!messages.value.length) emit('firstSend')
+    void send(text, { voice: true, onVoiceReply: voice.replyHandler() })
+  },
+})
+const voiceError = voice.error
+const voiceMode = computed<VoiceMode>(() => status.value === 'typing' && messages.value.at(-1)?.voice
+  ? 'thinking' : voice.mode.value)
+watch(voiceMode, mode => emit('voiceMode', mode))
+const voicePending = computed(() => voice.mode.value === 'listening' || voice.mode.value === 'thinking')
+const showMic = computed(() => allowMedia.value && voice.available.value && !pendingCard.value && !editing.value &&
+  !retry.value && !draft.value && !loadingFile.value && !attachment.value && status.value !== 'typing')
+const micLabel = computed(() => voiceMode.value === 'speaking' ? 'Остановить озвучивание'
+  : voiceMode.value === 'listening' ? 'Закончить запись' : 'Сказать Тими')
+const mobilePlaceholder = computed(() => voice.preparing.value ? 'Включаю микрофон…' : voice.mode.value === 'listening' ? 'Говори…'
+  : voice.mode.value === 'thinking' ? 'Распознаю речь…' : status.value === 'typing' ? 'Собираю ответ…' : 'Написать Тими')
+let origin: { id: number; x: number; y: number } | null = null
+
+function startVoice(event: PointerEvent) {
+  if (!event.isPrimary || event.button !== 0 || !showMic.value) return
+  if (voiceMode.value === 'speaking') {
+    voice.stopSpeech()
+    return
+  }
+  if (voiceMode.value === 'thinking') return
+  fieldEl.value?.blur()
+  tray.value = false
+  origin = { id: event.pointerId, x: event.clientX, y: event.clientY }
+  const button = event.currentTarget as HTMLElement
+  button.setPointerCapture(event.pointerId)
+  void voice.begin()
+}
+
+function moveVoice(event: PointerEvent) {
+  if (origin && event.pointerId === origin.id && Math.hypot(event.clientX - origin.x, event.clientY - origin.y) >= 70) cancelVoice()
+}
+
+function cancelVoice() {
+  origin = null
+  voice.cancel()
+}
+
+function releaseVoice(event: PointerEvent) {
+  if (event.pointerId !== origin?.id) return
+  origin = null
+  voice.release()
+}
+
+function activateVoice(event: MouseEvent) {
+  if (event.detail || !showMic.value) return
+  if (voiceMode.value === 'speaking') voice.stopSpeech()
+  else if (voiceMode.value !== 'thinking') void voice.begin()
+}
+
+function resetMobileComposer() {
+  cancelVoice()
+  voice.stopSpeech()
+  voiceError.value = ''
+  editing.value = null
+  attachment.value = null
+  tray.value = false
+  fileError.value = ''
+  foldedReply.value = null
+}
 
 let swipeMoved = false
 let touchStartX = 0
@@ -317,6 +542,7 @@ function onTouchEnd(event: TouchEvent) {
 
   if (Math.abs(dy) < Math.abs(dx) * (props.mobileWorkspace ? 1.4 : 1)) return
   if (props.mobileWorkspace && keyboardOpen.value) return
+  if (props.mobileWorkspace && !(event.target as Element | null)?.closest('.timi-panel__handle')) return
   if (Math.abs(dy) < threshold) return
 
   swipeMoved = true
@@ -415,6 +641,10 @@ watch([pendingCard, boardVisible], ([card, visible]) => {
 }, { immediate: true, flush: 'post' })
 
 watch(() => branches.activeBoardId, detachCard)
+watch([() => branches.activeBoardId, () => auth.currentUser?.id, () => props.mobileWorkspace, activeChatId, isTimiDemo], resetMobileComposer)
+watch(allowMedia, enabled => {
+  if (!enabled && attachment.value?.kind === 'photo') attachment.value = null
+})
 watch(() => uiStore.activeNav, (section) => {
   if (isMobile.value && section !== 'board') {
     detachCard()
@@ -448,12 +678,15 @@ watch(hasChoices, (value) => {
 })
 
 function choose(option: string) {
+  if (demoExhausted.value || voicePending.value || (isTimiDemo.value && status.value === 'typing')) return
+  voice.stopSpeech()
   draft.value = ''
   askOption(option)
+  nextTick(resizeField)
 }
 
 const isCompact = computed(() => narrowed.value || messages.value.length > 0)
-const isClearDisabled = computed(() => messages.value.length === 0)
+const isClearDisabled = computed(() => messages.value.length === 0 || (props.mobileWorkspace && status.value === 'typing'))
 const isSendDisabled = computed(() => !draft.value.trim())
 const composerOrb = ref<{ playBurst: () => void } | null>(null)
 const showDockNotice = computed(() => !!props.docked && !!props.dockNotice && !draft.value)
@@ -483,6 +716,7 @@ function resizeField() {
 
 function onInput() {
   narrowed.value = true
+  fileError.value = ''
   resizeField()
 }
 
@@ -495,9 +729,48 @@ const topic = computed(() => {
   return isMobile.value ? firstUserMessage.value?.text ?? '' : ''
 })
 
-function submit(event?: Event) {
+async function submit(event?: Event) {
   if (event instanceof KeyboardEvent && event.isComposing) return
-  const text = draft.value.trim()
+  if (demoExhausted.value || voicePending.value || loadingFile.value) return
+  if ((props.mobileWorkspace || isTimiDemo.value) && status.value === 'typing') return
+  voice.stopSpeech()
+  if (editing.value) {
+    const { id, text } = editing.value
+    if (!text.trim()) return
+    cancelEdit()
+    void editUserMessage(id, text)
+    return
+  }
+  const file = attachment.value
+  if (file && isTimiDemo.value) return
+  if (file?.kind === 'photo') {
+    if (!allowMedia.value || pendingCard.value) return
+    fileError.value = ''
+    tray.value = false
+    const prompt = draft.value
+    if (!messages.value.length) emit('firstSend')
+    const error = await analyzePhoto(file.url.slice(file.url.indexOf(',') + 1), prompt)
+    if (attachment.value !== file) return
+    if (error) {
+      fileError.value = error
+      return
+    }
+    attachment.value = null
+    if (draft.value === prompt) draft.value = ''
+    nextTick(resizeField)
+    return
+  }
+  if (props.mobileWorkspace && retry.value) {
+    void retryLast(voice.replyHandler())
+    return
+  }
+  const text = file
+    ? [draft.value.trim(), '\nФайл «' + file.name + '»:\n' + file.text].join('\n').trim()
+    : draft.value.trim()
+  if (file && text.length > 2000) {
+    fileError.value = 'Сообщение с файлом должно быть не длиннее 2000 символов.'
+    return
+  }
   if (!text) return
   if (pendingCard.value) {
     if (status.value === 'typing' || pendingCard.value.boardId !== branches.activeBoardId) return
@@ -508,6 +781,9 @@ function submit(event?: Event) {
     send(text)
   }
   composerOrb.value?.playBurst()
+  attachment.value = null
+  fileError.value = ''
+  tray.value = false
   draft.value = ''
   nextTick(resizeField)
 }
@@ -516,6 +792,7 @@ function handleClear() {
   draft.value = ''
   narrowed.value = false
   clear()
+  resetMobileComposer()
   detachCard()
   refocus()
   nextTick(resizeField)
@@ -1097,6 +1374,37 @@ watch(activeChatId, detachCard)
 
 .timi-panel__send-icon { flex-shrink: 0; }
 
+.timi-panel__quota,
+.timi-panel__feedback,
+.timi-panel__editing,
+.timi-panel__file-error {
+  font-size: var(--text-xs);
+  color: var(--color-text-secondary);
+}
+
+.timi-panel__limit {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.timi-panel__plans {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  min-block-size: var(--touch-target);
+  padding-inline: var(--space-3);
+  background: var(--color-surface-2);
+  border-radius: var(--radius-full);
+  color: var(--color-text-primary);
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: none;
+    background: var(--color-surface-1);
+  }
+  &:focus-visible { @include input-focus; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .timi-panel {
     animation: none;
@@ -1269,8 +1577,55 @@ watch(activeChatId, detachCard)
       padding-inline: var(--space-1);
     }
 
+    .timi-panel__status:has(.timi-panel__context) { z-index: 2; }
+    .timi-panel__spacer { flex: 0 0 var(--space-11); }
+
+    .timi-panel__drawer {
+      display: grid;
+      grid-template-rows: 0fr;
+      min-block-size: 0;
+      flex-shrink: 1;
+      overflow: hidden;
+      &.is-expanded { grid-template-rows: 1fr; }
+    }
+
+    .timi-panel__scroll {
+      min-block-size: 0;
+      max-block-size: min(265px, 58dvh);
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      @include hide-scrollbar;
+    }
+
+    .timi-panel__content {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--space-2);
+      padding: 0 var(--space-1) var(--space-2);
+
+      .timi-panel__choices {
+        max-block-size: none;
+        overflow: visible;
+      }
+    }
+
+    .timi-panel__feedback,
+    .timi-panel__file-error {
+      padding: var(--space-1) var(--space-2) 0;
+      overflow-wrap: anywhere;
+    }
+    .timi-panel__file-error { color: var(--color-error); }
+
+    .timi-panel__editing {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-inline-start: var(--space-2);
+    }
+
     .timi-panel__body {
-      padding-inline: var(--space-1);
+      gap: var(--space-2);
+      padding: 0 var(--space-1);
       background: transparent;
     }
 
@@ -1286,8 +1641,9 @@ watch(activeChatId, detachCard)
       &:focus-visible { @include input-focus; }
     }
 
-    &.is-motion-enabled .timi-panel__input {
-      transition: block-size var(--transition-standard);
+    @media (prefers-reduced-motion: no-preference) {
+      &.is-motion-enabled .timi-panel__input { transition: block-size 230ms var(--ease-emphasized); }
+      &.is-motion-enabled .timi-panel__drawer { transition: grid-template-rows 230ms var(--ease-emphasized); }
     }
 
     .timi-panel__round,
@@ -1300,19 +1656,40 @@ watch(activeChatId, detachCard)
     .timi-panel__round {
       inline-size: var(--space-11);
       block-size: var(--space-11);
+      color: var(--color-text-secondary);
+    }
+
+    .timi-panel__fold {
+      align-self: flex-end;
+      margin-inline-end: var(--space-2);
+      inline-size: var(--space-9);
+      block-size: var(--space-9);
     }
 
     .timi-panel__icon:not(.timi-panel__icon--error) { color: currentColor; }
 
     .timi-panel__send {
       --timi-send-size: var(--space-12);
+      display: grid;
+      place-items: center;
+      cursor: pointer;
 
-      &:not(:disabled) {
+      &:not(:disabled, .timi-panel__mic),
+      &[aria-pressed='true'] {
         border-color: var(--timi-lens-accent);
         background: color-mix(in srgb, var(--timi-lens-accent) 22%, transparent);
       }
 
       &:disabled { opacity: 0.55; }
+      &:focus-visible { @include input-focus; }
+    }
+
+    .timi-panel__mic { touch-action: none; }
+    .timi-panel__stop {
+      inline-size: 13px;
+      block-size: 11px;
+      border-radius: 3px;
+      background: currentColor;
     }
 
     @media (prefers-reduced-transparency: reduce) {

@@ -26,7 +26,13 @@ function trim(now: number) {
   }
 }
 
-export function enforceRateLimit(event: H3Event, scope: string, limit: number, windowMs: number) {
+export function readRateLimit(event: H3Event, scope: string, limit: number) {
+  const bucket = buckets.get(`${scope}:${getClientIp(event)}`)
+  if (!bucket || bucket.resetAt <= Date.now()) return { limit, remaining: limit, resetAt: 0 }
+  return { limit, remaining: Math.max(0, limit - bucket.count), resetAt: bucket.resetAt }
+}
+
+function consume(event: H3Event, scope: string, limit: number, windowMs: number) {
   const now = Date.now()
   if (now >= nextSweepAt) {
     nextSweepAt = now + 60 * 1000
@@ -38,8 +44,9 @@ export function enforceRateLimit(event: H3Event, scope: string, limit: number, w
   const current = buckets.get(key)
 
   if (!current || current.resetAt <= now) {
-    buckets.set(key, { count: 1, resetAt: now + windowMs })
-    return
+    const bucket = { count: 1, resetAt: now + windowMs }
+    buckets.set(key, bucket)
+    return bucket
   }
 
   if (current.count >= limit) {
@@ -48,6 +55,26 @@ export function enforceRateLimit(event: H3Event, scope: string, limit: number, w
   }
 
   current.count += 1
+  return current
+}
+
+export function enforceRateLimit(event: H3Event, scope: string, limit: number, windowMs: number) {
+  consume(event, scope, limit, windowMs)
+}
+
+// Reserve before the first await. A late failure must never credit a newer window.
+export function reserveRateLimit(event: H3Event, scope: string, limit: number, windowMs: number) {
+  const bucket = consume(event, scope, limit, windowMs)
+  let released = false
+  return () => {
+    if (released) return
+    released = true
+    bucket.count -= 1
+    if (bucket.count === 0) {
+      const key = `${scope}:${getClientIp(event)}`
+      if (buckets.get(key) === bucket) buckets.delete(key)
+    }
+  }
 }
 
 export function resetRateLimits() {

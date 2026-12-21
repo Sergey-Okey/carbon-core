@@ -157,7 +157,7 @@ export function guideNextStep(input: string, snapshot: AiPromptWorkspaceSnapshot
 export function allowsGuideChanges(input: string) {
   const line = commandText(input)
   if (/^(?:не\s|почему|зачем|когда|можно ли|стоит ли|как )/iu.test(line)) return false
-  return /^(?:(?:да|хорошо|ок|пожалуйста|давай)[,\s]+){0,3}(?:создай|добавь|запиши|заведи|обнови|измени|переименуй|перенеси|отметь|закрой|удали|очисти|обнули|сбрось|оформи|соедини|свяжи|разбей\s+этап|разложи\s+этап|поставь|напомни|внеси|примени|запланируй|сделай\s+(?:доску|задачу|план\s+на\s+доске)|составь\s+план\s+для\s+(?:новой|пустой)\s+доски|этап\s+готов)(?:[\s\p{P}]|$)/iu.test(line)
+  return /^(?:(?:да|хорошо|ок|пожалуйста|давай)[,\s]+){0,3}(?:архивируй|заархивируй|отправь|убери|создай|добавь|запиши|заведи|обнови|измени|переименуй|перенеси|отметь|закрой|удали|очисти|обнули|сбрось|оформи|соедини|свяжи|разбей\s+этап|разложи\s+этап|поставь|напомни|внеси|примени|запланируй|сделай\s+(?:доску|задачу|план\s+на\s+доске)|составь\s+план\s+для\s+(?:новой|пустой)\s+доски|этап\s+готов)(?:[\s\p{P}]|$)/iu.test(line)
 }
 
 export function maySearchGuideWeb(query: string) {
@@ -170,6 +170,9 @@ export function allowedGuideActions(input: string, actions: TimiAction[]): TimiA
   const reminderOnly = /^(?:(?:да|хорошо|ок|пожалуйста|давай)[,\s]+)*(?:напомни|поставь\s+напоминание)/iu.test(line)
   return actions.filter(({ kind }) => {
     if (reminderOnly) return kind === 'createReminder'
+    const archive = /(?:архивируй|заархивируй|(?:перенеси|отправь|убери)\s+.+\s+в архив)/iu.test(line)
+    if (archive) return kind === 'archiveTask'
+    if (kind === 'archiveTask') return false
     if (kind === 'createReminder') return /(?:напомни|напоминани)/iu.test(line)
     if (kind === 'deleteTask' || kind === 'deleteTasks' || kind === 'deleteBoard' || kind === 'deleteMilestone')
       return /(?:^|\s)(?:удали|очисти)(?:\s|$)/iu.test(line) &&
@@ -179,5 +182,12 @@ export function allowedGuideActions(input: string, actions: TimiAction[]): TimiA
     if (kind === 'resetAnalytics') return /(?:обнули|сбрось|очисти)\s+(?:аналитику|статистику|историю выполнений)/iu.test(line)
     if (kind === 'createBoardPlan' || kind === 'createBoard') return /доск[ауи]|createBoardPlan/i.test(line)
     return true
+  }).map(action => {
+    if (action.kind !== 'createBoard') return action
+    const name = action.payload.name
+    const explicitShare = /(?:совместн|общую|общий доступ|пригласи|поделись)/iu.test(line)
+    const collaborators = explicitShare && Array.isArray(action.payload.collaborators)
+      ? action.payload.collaborators.filter((item): item is string => typeof item === 'string' && item.length > 1 && line.toLowerCase().includes(item.toLowerCase())) : []
+    return { kind: 'createBoard', payload: { name, ...(explicitShare && action.payload.shared === true ? { shared: true } : {}), ...(collaborators.length ? { collaborators } : {}) } }
   })
 }

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
@@ -13,8 +14,22 @@ const { parseTimiVoice, MAX_TIMI_VOICE_BODY } = await jiti.import('../server/uti
 const { issueTimiSpeech, verifyTimiSpeech, speechWordCues } = await jiti.import('../server/utils/timiSpeech.ts')
 const mp3 = Buffer.from('4944330000000000000000000000000001020304','hex').toString('base64')
 const m4a = Buffer.from('00000014667479704d344120000000004d344120', 'hex')
-test('разрешает только ограниченный по размеру M4A, а не произвольные файлы или URL', () => {
+const webm = Buffer.from('1a45dfa3874282847765626d18538067ff1654ae6b8dae8b8381028686415f4f5055531f43b67586010203040506', 'hex')
+
+test('заголовки разрешают микрофон своему источнику и воспроизведение ответов Тими через blob URL', () => {
+  const headers = readFileSync(new URL('../deploy/nginx/snippets/cof-security-headers.conf', import.meta.url), 'utf8')
+  const permissions = headers.match(/^add_header Permissions-Policy "([^"]+)" always;/m)?.[1]
+  assert.deepEqual(permissions?.split(/,\s*/).sort(), [
+    'camera=()', 'geolocation=()', 'microphone=(self)', 'payment=()', 'unload=()', 'usb=()',
+  ])
+  const csp = headers.match(/^add_header Content-Security-Policy "([^"]+)" always;/m)?.[1]
+  assert.deepEqual(csp?.split(/;\s*/).filter(rule => rule.startsWith('media-src ')), ["media-src 'self' blob:"])
+})
+
+test('принимает M4A и WebM с Opus, отклоняет произвольные файлы и URL', () => {
   assert.deepEqual(parseTimiVoice(m4a.toString('base64')), m4a)
+  assert.deepEqual(parseTimiVoice(webm.toString('base64')), webm)
+  assert.equal(parseTimiVoice(webm.subarray(0, -4).toString('base64')), null)
   assert.equal(parseTimiVoice('https://example.test/recording.m4a'), null)
   assert.equal(parseTimiVoice(Buffer.alloc(100).toString('base64')), null)
   assert.equal(parseTimiVoice(Buffer.alloc(650_000).toString('base64')), null)
@@ -61,15 +76,16 @@ test('голосовой маршрут защищён, отправляет т�
     Object.assign(process.env, prior)
   })
   let providersCalled = 0
+  let expectedAudio = m4a
   globalThis.fetch = async (target, options) => {
     providersCalled++
     assert.equal(options.redirect, 'error')
     if (String(target).endsWith('/audio/transcriptions')) {
       assert.equal(String(target), 'https://api.openai.com/v1/audio/transcriptions')
       assert.equal(options.body.get('model'), 'fixture-asr')
-      assert.equal(options.body.get('file').type, 'audio/mp4')
-      assert.equal(options.body.get('file').name, 'voice.m4a')
-      assert.deepEqual(Buffer.from(await options.body.get('file').arrayBuffer()), m4a)
+      assert.equal(options.body.get('file').type, expectedAudio === m4a ? 'audio/mp4' : 'audio/webm')
+      assert.equal(options.body.get('file').name, expectedAudio === m4a ? 'voice.m4a' : 'voice.webm')
+      assert.deepEqual(Buffer.from(await options.body.get('file').arrayBuffer()), expectedAudio)
       assert.equal([...options.body.keys()].sort().join(','), 'file,model,response_format')
       return Response.json({ text: 'Создай задачу купить молоко' })
     }
@@ -176,4 +192,7 @@ test('голосовой маршрут защищён, отправляет т�
   assert.equal(minimax.status, 200)
   assert.deepEqual(await minimax.json(), { audio: mp3, cues: [] })
   assert.equal(providersCalled, 4)
+  expectedAudio = webm
+  assert.equal((await send('/voice', { audio: webm.toString('base64') })).status, 200)
+  assert.equal(providersCalled, 5)
 })

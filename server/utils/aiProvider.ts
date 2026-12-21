@@ -97,7 +97,11 @@ export async function requestOnce(
         messages,
         ...(config.transport === 'openai-gpt5'
           ? { reasoning_effort: config.reasoningEffort ?? 'none', max_completion_tokens: maxTokens }
-          : { temperature: 0.4, max_tokens: maxTokens }),
+          : config.transport === 'polza' && config.model.startsWith('deepseek/')
+            ? { max_tokens: maxTokens, reasoning: { enabled: config.thinking === true } }
+            : config.transport === 'deepseek'
+              ? { max_tokens: maxTokens, thinking: { type: config.thinking === true ? 'enabled' : 'disabled' } }
+              : { temperature: 0.4, max_tokens: maxTokens }),
         response_format: { type: 'json_object' },
       }),
       signal: controller.signal,
@@ -108,6 +112,9 @@ export async function requestOnce(
       const status = response.status
       if (status === 401 || status === 403) {
         throw new AiProviderError('Агент не настроен на сервере.', 503)
+      }
+      if (status === 402) {
+        throw new AiProviderError('Лимит расходов модели исчерпан. Попробуй позже.', 503)
       }
       if (status === 429) {
         throw new AiProviderError('Модель перегружена, попробуй через минуту.', 429)

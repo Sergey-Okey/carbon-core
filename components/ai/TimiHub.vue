@@ -35,11 +35,14 @@
       </button>
     </header>
 
-    <header v-if="!messages.length" class="timi-hub__head">
-      <div v-if="isMobile && !pendingCard" class="timi-hub__orb-stage">
+    <header v-if="!messages.length || voiceActive" class="timi-hub__head">
+      <div v-if="isMobile && (!pendingCard || voiceActive)" class="timi-hub__orb-stage">
         <div ref="heroOrb" class="timi-hub__orb">
-          <TimiHeroOrb :animated="settings.animationsEnabled" />
+          <TimiHeroOrb ref="sphere" :animated="settings.animationsEnabled" :mode="voiceMode" />
         </div>
+        <span v-if="voiceActive" class="timi-hub__voice-label" role="status">
+          {{ voiceMode === 'listening' ? 'Слушаю' : voiceMode === 'thinking' ? 'Думаю' : 'Отвечаю' }}
+        </span>
       </div>
       <template v-else-if="!pendingCard">
         <h2 class="timi-hub__name">{{ phraseOfDay }}</h2>
@@ -52,6 +55,7 @@
     </header>
 
     <div
+      v-show="!voiceActive"
       ref="feedEl"
       class="timi-hub__feed"
       role="log"
@@ -69,27 +73,33 @@
           :key="message.id"
           :message="message"
           :mobile-workspace="isMobile && !docked"
-          :can-retry="message.role === 'agent' && index === messages.length - 1 && status !== 'typing'"
-          :disabled="status === 'typing'"
+          :latest="index === messages.length - 1"
+          :hide-widget="isMobile && !docked && index === messages.length - 1 && message.role === 'agent' && status !== 'typing'"
+          :can-retry="message.failed && index === messages.length - 1 && hasPrompt(index) && !demoBlocked"
+          :can-regenerate="!isDemo && !message.failed && (isMobile || index === messages.length - 1) && hasPrompt(index)"
+          :regenerating="regeneratingId === message.id"
+          :regeneration-error="regenerationError?.id === message.id ? regenerationError.text : undefined"
+          :disabled="status === 'typing' || demoBlocked"
           @edit="onEditMessage"
-          @retry="retryLast"
+          @retry="retryLast()"
+          @regenerate="regenerateReply(message.id)"
           @cancel-queued="onCancelQueued"
           @widget-action="onWidgetAction(message.id, $event)"
         />
       </TransitionGroup>
 
       <div
-        v-if="status === 'typing' && isMobile && !docked"
+        v-if="status === 'typing' && isMobile && !docked && !regeneratingId && !voiceActive"
         class="timi-hub__mobile-typing"
         role="status"
       >
         <span ref="typingOrb" class="timi-hub__typing-avatar" :class="{ 'is-in-flight': orbInFlight }">
-          <TimiAvatar :size="26" spin thinking />
+          <TimiAvatar :size="24" spin thinking />
         </span>
         <span class="timi-hub__typing-chip">{{ buildingPlan ? result : 'Собираю ответ…' }}</span>
       </div>
       <div
-        v-else-if="status === 'typing'"
+        v-else-if="status === 'typing' && !regeneratingId && !voiceActive"
         class="timi-hub__typing"
         :aria-hidden="buildingPlan ? undefined : 'true'"
       >
@@ -118,6 +128,9 @@
       :dock-notice="dockNotice"
       @inset="setInset"
       @first-send="launchOrb"
+      @voice-mode="voiceMode = $event"
+      @speech-beat="sphere?.speechBeat($event)"
+      @widget-action="onWidgetAction"
       @close-dock="closeDock"
     />
   </section>
@@ -129,14 +142,33 @@ import TimiHeroOrb from './TimiHeroOrb.vue'
 import X from 'lucide-vue-next/dist/esm/icons/x.js'
 import TimiDockStatus from './TimiDockStatus.vue'
 import { TIMI_DAY_PHRASES, timiDisciplineRedMix, timiPhraseOfDay } from '~/composables/useTimi'
+import { useTimiDemoQuota } from '~/composables/useTimiDemoQuota'
 
 const props = defineProps<{ attachedDock?: boolean }>()
 const emit = defineEmits<{ ready: []; close: [] }>()
-const { phase, pendingCard, activeChatId, messages, status, loadHistory, buildingPlan, editUserMessage, retryLast, cancelQueued, applyWidgetAction } = useTimi()
+const {
+  phase, pendingCard, activeChatId, messages, status, loadHistory, buildingPlan, editUserMessage,
+  retryLast, regenerateReply, regeneratingId, regenerationError, cancelQueued, applyWidgetAction,
+} = useTimi()
+const { isDemo, exhausted } = useTimiDemoQuota()
+const demoBlocked = computed(() => isDemo.value && exhausted.value)
+
+function hasPrompt(index: number) {
+  const answer = messages.value[index]
+  const prompt = messages.value[index - 1]
+  return answer?.role === 'agent' && !answer.photo && prompt?.role === 'user' &&
+    !prompt.photo && !prompt.queued && !!prompt.text.trim()
+}
+
 function onWidgetAction(messageId: string, payload: { index: number; action: 'complete' | 'snooze' | 'remove' }) {
   void applyWidgetAction(messageId, payload.index, payload.action)
 }
 function onEditMessage(id: string, text: string) {
+  if (demoBlocked.value) return
+  if (isMobile.value && !docked.value) {
+    composer.value?.startEdit(id, text)
+    return
+  }
   void editUserMessage(id, text)
 }
 
@@ -148,6 +180,9 @@ const { isMobile } = useMobileLayout()
 const uiStore = useUIStore()
 const settings = useSettingsStore()
 const heroOrb = ref<HTMLElement>()
+const sphere = ref<InstanceType<typeof TimiHeroOrb>>()
+const voiceMode = ref<'idle' | 'listening' | 'thinking' | 'speaking'>('idle')
+const voiceActive = computed(() => isMobile.value && !props.attachedDock && voiceMode.value !== 'idle')
 const typingOrb = ref<HTMLElement>()
 const orbInFlight = ref(false)
 let finishOrbFlight: (() => void) | undefined
@@ -157,7 +192,7 @@ function launchOrb() {
   const source = orb?.querySelector('canvas')
   if (!orb || !source || !settings.animationsEnabled || matchMedia('(prefers-reduced-motion: reduce)').matches) return
   const start = orb.getBoundingClientRect()
-  if (!start.width) return
+  if (start.width < 44 || voiceActive.value) return
   finishOrbFlight?.()
   const flying = document.createElement('canvas')
   flying.width = source.width
@@ -202,7 +237,11 @@ const auth = useAuthStore()
 
 const redMixPercent = ref(0)
 
-const composer = ref<{ startQuestion: (value: string) => void; focus: () => void } | null>(null)
+const composer = ref<{
+  startQuestion: (value: string) => void
+  startEdit: (id: string, text: string) => void
+  focus: () => void
+} | null>(null)
 const onBoard = computed(() => !!props.attachedDock)
 const docked = onBoard
 const showSummary = ref(status.value === 'typing' || !!messages.value.length)
@@ -225,7 +264,8 @@ const result = computed(() => {
     : answer
 })
 
-const hasDockFeedback = computed(() => docked.value && showSummary.value && hasRequest.value && !pendingCard.value)
+const hasDockFeedback = computed(() => docked.value && showSummary.value && hasRequest.value && !pendingCard.value &&
+  (!demoBlocked.value || lastDockMessage.value !== null))
 const dockNotice = computed(() => {
   if (!hasDockFeedback.value) return ''
   return status.value === 'typing' || status.value === 'error' || messages.value.at(-1)?.role !== 'agent'
@@ -255,10 +295,6 @@ watch(docked, compact => {
 const composerInset = ref(0)
 function setInset(height: number) {
   composerInset.value = height
-  nextTick(() => {
-    const feed = feedEl.value
-    if (feed && stickToBottom.value) feed.scrollTop = feed.scrollHeight
-  })
 }
 const hubAccentStyle = computed(() => ({
   '--composer-inset': composerInset.value ? composerInset.value + 'px' : undefined,
@@ -298,9 +334,18 @@ const stickToBottom = ref(true)
 
 function onFeedScroll() {
   const el = feedEl.value
-  if (!el) return
-  stickToBottom.value = el.scrollHeight - el.scrollTop - el.clientHeight < 24
+  if (!el || voiceActive.value || regeneratingId.value) return
+  stickToBottom.value = el.scrollHeight - el.scrollTop - el.clientHeight < (isMobile.value ? 50 : 24)
 }
+
+watch([composerInset, status, voiceActive, () => messages.value.length], () => {
+  if (voiceActive.value) {
+    finishOrbFlight?.()
+    return
+  }
+  const feed = feedEl.value
+  if (feed && stickToBottom.value && !regeneratingId.value) feed.scrollTop = feed.scrollHeight
+}, { flush: 'post' })
 
 const feedMuted = ref(false)
 const feedTransition = computed(() => (feedMuted.value ? 'timi-feed-instant' : 'timi-feed'))
@@ -574,10 +619,6 @@ watch(
       await nextTick()
       startSky()
     }
-    await nextTick()
-    if (!stickToBottom.value) return
-    const el = feedEl.value
-    if (el) el.scrollTop = el.scrollHeight
   },
 )
 </script>
@@ -776,6 +817,7 @@ watch(
     }
 
     .timi-hub__orb-stage {
+      position: relative;
       display: grid;
       flex: 1 1 0;
       inline-size: 100%;
@@ -787,6 +829,18 @@ watch(
     .timi-hub__orb {
       inline-size: min(100cqw, 100cqh, 440px);
       aspect-ratio: 1;
+    }
+
+    @container (width < 44px) or (height < 44px) {
+      .timi-hub__orb { display: none; }
+    }
+
+    .timi-hub__voice-label {
+      position: absolute;
+      inset-block-end: max(var(--space-1), (100cqh - min(100cqw, 100cqh, 440px)) / 2);
+      color: var(--color-text-secondary);
+      font-size: var(--text-sm);
+      pointer-events: none;
     }
 
     .timi-hub__mobile-typing {
@@ -815,13 +869,17 @@ watch(
     }
 
     .timi-hub__feed {
+      --timi-underlap: 18px;
       inline-size: min(100%, 700px);
       align-self: center;
-      padding-inline: var(--space-2);
-      padding-block-end: calc(var(--timi-reserved-dock) + var(--space-2));
+      gap: var(--space-3);
+      margin-block-end: max(0px, var(--timi-reserved-dock) - var(--timi-underlap));
+      padding-inline: var(--space-3);
+      padding-block-end: calc(var(--space-2) + var(--timi-underlap));
     }
 
     &.is-empty .timi-hub__feed {
+      margin: 0;
       padding: 0;
     }
   }

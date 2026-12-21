@@ -1,5 +1,5 @@
 <template>
-  <LazyTimiHub v-if="hasAccess" :attached-dock="mode === 'dock'" @ready="emit('ready')" @close="emit('close')" />
+  <LazyTimiHub v-if="canOpen" :attached-dock="mode === 'dock'" @ready="emit('ready')" @close="emit('close')" />
   <Teleport v-else to="body" :disabled="mode !== 'floating'">
     <section class="timi-access-gate" :class="'timi-access-gate--' + mode" aria-label="Тими">
       <AppButton v-if="mode !== 'page'" type="button" variant="ghost" size="sm"
@@ -7,6 +7,10 @@
         <X :size="18" aria-hidden="true" />
       </AppButton>
       <p v-if="pending" class="timi-access-gate__loading" role="status">Проверяем подписку…</p>
+      <div v-else-if="checkFailed" class="timi-access-gate__loading">
+        <p role="alert">Не удалось проверить подписку.</p>
+        <AppButton type="button" variant="secondary" @click="refresh(true)">Повторить проверку</AppButton>
+      </div>
       <SubscriptionFog v-else feature="timi" />
     </section>
   </Teleport>
@@ -17,9 +21,12 @@ import X from 'lucide-vue-next/dist/esm/icons/x.js'
 
 withDefaults(defineProps<{ mode?: 'page' | 'dock' | 'floating' }>(), { mode: 'page' })
 const emit = defineEmits<{ ready: []; close: [] }>()
-const { hasAccess, pending } = useSubscriptionAccess()
-onMounted(() => { if (!hasAccess.value) emit('ready') })
-watch(hasAccess, open => { if (!open) emit('ready') })
+const { hasAccess, pending, checkFailed, refresh } = useSubscriptionAccess()
+const auth = useAuthStore()
+const access = useAccessStore()
+const canOpen = computed(() => auth.isAuthenticated ? hasAccess.value : access.isDemo)
+onMounted(() => { if (!canOpen.value) emit('ready') })
+watch(canOpen, open => { if (!open) emit('ready') })
 </script>
 
 <style scoped lang="scss">
@@ -53,7 +60,12 @@ watch(hasAccess, open => { if (!open) emit('ready') })
   min-block-size: min(24rem, 55dvh);
   margin: 0;
   display: grid;
+  place-content: center;
   place-items: center;
+  gap: var(--space-3);
+  text-align: center;
   color: var(--color-text-secondary);
+
+  p { margin: 0; }
 }
 </style>

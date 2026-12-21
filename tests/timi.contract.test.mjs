@@ -190,7 +190,7 @@ test('action report rows are structured records, not bare strings', () => {
   assert.match(timiSource, /export interface TimiActionReport \{/)
   assert.match(timiSource, /kind: 'add' \| 'archive' \| 'remove' \| 'complete' \| 'update' \| 'warn'/)
   assert.match(timiSource, /const appliedActions = ref<TimiActionReport\[\]>\(\[\]\)/)
-  assert.match(timiSource, /async function applyActions\(actions: TimiAction\[\] \| undefined\): Promise<TimiActionReport\[\]>/)
+  assert.match(timiSource, /async function applyActions\([\s\S]*?actions: TimiAction\[\] \| undefined[\s\S]*?\): Promise<TimiActionReport\[\]>/)
   assert.match(timiSource, /actions\?: TimiActionReport\[\]/)
 })
 
@@ -299,7 +299,7 @@ test('action report is a centered glass plaque with library icons', () => {
 test('panel clears the previous action report as soon as a new message is sent', () => {
   assert.match(
     timiSource,
-    /async function send\(text: string[\s\S]{0,400}appliedActions\.value = \[\]\s*\n\s*undoRegistry\.clear\(\)/,
+    /async function send\(text: string[\s\S]{0,1200}appliedActions\.value = \[\]/,
   )
 })
 
@@ -468,10 +468,10 @@ test('cancelling an answer stays silent and drops the late reply', () => {
   assert.match(timiSource, /const controller = new AbortController\(\)/)
   assert.match(timiSource, /signal: controller\.signal,/)
   assert.match(timiSource, /if \(controller\.signal\.aborted\) return/)
-  assert.match(timiSource, /if \(!controller\.signal\.aborted\) \{/)
+  assert.match(timiSource, /if \(!controller\.signal\.aborted && chatId === activeChatId\.value && currentOwner\(\) === memoryOwner\) \{/)
   assert.match(
     timiSource,
-    /function cancel\(\) \{\s*\n\s*abortController\?\.abort\(\)\s*\n\s*buildingPlan\.value = false/,
+    /function cancel\(\) \{\s*\n\s*abortController\?\.abort\(\)[\s\S]{0,150}buildingPlan\.value = false/,
   )
   assert.doesNotMatch(timiSource, /function cancel\(\) \{[\s\S]{0,200}?\n\s*abortController = null/)
 })
@@ -563,7 +563,7 @@ test('board plan action creates a stage tree on the board', () => {
   assert.match(timiSource, /addMilestoneWithoutEdge/)
   assert.match(timiSource, /connectNodes\(parentId, milestone\.id\)/)
   assert.match(timiSource, /applyNetworkLayout\(planNodes, planEdges/)
-  assert.match(timiSource, /replaceEdges\(laidOut\.edges\)/)
+  assert.match(timiSource, /replaceEdges\(\[\.\.\.branches\.edges\.filter\([\s\S]*?\.\.\.laidOut\.edges\]\)/)
 })
 
 test('choices repeat the question and the action report can expand', () => {
@@ -574,7 +574,7 @@ test('choices repeat the question and the action report can expand', () => {
   assert.match(panelSource, /panelMode\.value = 'report'/)
   assert.match(
     panelSource,
-    /if \(list\.length > 3 && list\.length > prevAppliedCount\) openReport\(\)/,
+    /if \(!props\.mobileWorkspace && list\.length > 3 && list\.length > prevAppliedCount\) openReport\(\)/,
     'отчёт открывает только рост списка: отмена строки не гасит клавиатуру во время набора',
   )
   assert.match(panelSource, /<TimiReport[\s\S]*?v-if="panelMode === 'report'"/)
@@ -602,10 +602,10 @@ test('long choice labels keep intrinsic height inside the scrolling choice list'
 })
 
 test('report keeps focus after undo and warn rows carry a text marker', () => {
-  assert.match(panelSource, /ref="newChatEl"/, 'якорь возврата фокуса — кнопка «Новый чат»')
+  assert.match(panelSource, /ref="clearChatEl"/, 'один диалог: якорь возврата фокуса — очистка чата')
   assert.match(
     panelSource,
-    /const anchor = moreEl\.value \?\? newChatEl\.value[\s\S]*?else if \(!isMobile\.value\) fieldEl\.value\?\.focus\(\)/,
+    /const anchor = moreEl\.value \?\? \(isMobile\.value \? clearChatEl\.value : null\)[\s\S]*?else if \(!isMobile\.value\) fieldEl\.value\?\.focus\(\)/,
     'закрытие отчёта фокусирует не-текстовый якорь, поле только на десктопе',
   )
   assert.match(
@@ -692,13 +692,13 @@ test('a clarifying question never applies actions or creates boards', () => {
   assert.deepEqual(reply.actions, [])
   assert.equal(reply.options.length, 3)
   assert.match(TIMI_SYSTEM_PROMPT, /actions в этом ответе пустые/)
-  assert.match(timiSource, /response\.reply\?\.question/)
+  assert.match(timiSource, /!response\.reply\.question/)
 })
 
 test('clearing chat removes the action report and a left swipe dismisses it', () => {
   assert.match(timiSource, /function clear\(\) \{[\s\S]*?appliedActions\.value = \[\]/)
   assert.match(timiSource, /function dismissAppliedActions\(\) \{[\s\S]*?appliedActions\.value = \[\]/)
-  assert.match(timiSource, /function newChat\(\) \{[\s\S]*?appliedActions\.value = \[\]/)
+  assert.doesNotMatch(timiSource, /function newChat\(/, 'один постоянный диалог')
   assert.match(panelSource, /dismissAppliedActions/)
   assert.match(panelSource, /closest\('\.timi-panel__applied'\)/)
   assert.match(panelSource, /dx <= -threshold/)
@@ -757,7 +757,7 @@ test('Timi advances stages and breaks them into tasks without asking', () => {
   assert.match(timiSource, /case 'addStageTasks':/)
   assert.match(timiSource, /case 'linkStages':/)
   assert.match(timiSource, /case 'decorateBranch':/)
-  assert.match(timiSource, /status: milestone\.status/)
+  assert.match(timiSource, /status: milestone\.achieved \? 'completed' : milestone\.status/)
   assert.match(timiSource, /Следующий шаг/)
 })
 

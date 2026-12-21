@@ -56,6 +56,9 @@ export async function ensureAiSchema(): Promise<void> {
       )
     `
     await sql`
+      CREATE INDEX IF NOT EXISTS cof_ai_messages_user_idx ON cof_ai_messages (user_id, created_at DESC)
+    `
+    await sql`
       CREATE INDEX IF NOT EXISTS cof_ai_messages_chat_idx
         ON cof_ai_messages (chat_id, created_at)
     `
@@ -78,6 +81,35 @@ export async function ensureAiSchema(): Promise<void> {
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         PRIMARY KEY (user_id, field),
         CHECK (field IN ('city','time','budget','experience','preference'))
+      )
+    `
+    await sql`
+      CREATE TABLE IF NOT EXISTS cof_ai_pending_actions (
+        user_id TEXT PRIMARY KEY,
+        chat_id TEXT NOT NULL,
+        scope TEXT NOT NULL,
+        actions JSONB NOT NULL,
+        summary TEXT NOT NULL,
+        expires_at TIMESTAMPTZ NOT NULL
+      )
+    `
+    await sql`
+      CREATE TABLE IF NOT EXISTS cof_ai_life_consent (
+        user_id TEXT NOT NULL,
+        category TEXT NOT NULL CHECK (category IN ('wellbeing','finances')),
+        granted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        PRIMARY KEY (user_id, category)
+      )
+    `
+    await sql`
+      CREATE TABLE IF NOT EXISTS cof_ai_life_private (
+        user_id TEXT NOT NULL,
+        category TEXT NOT NULL,
+        field TEXT NOT NULL,
+        ciphertext TEXT NOT NULL,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        PRIMARY KEY (user_id, field),
+        FOREIGN KEY (user_id, category) REFERENCES cof_ai_life_consent(user_id, category) ON DELETE CASCADE
       )
     `
     await sql`
@@ -319,6 +351,8 @@ export async function deleteAllAiData(userId: string): Promise<void> {
   await sql`DELETE FROM cof_ai_chats WHERE user_id = ${userId}`
   await sql`DELETE FROM cof_ai_memory WHERE user_id = ${userId}`
   await sql`DELETE FROM cof_ai_guide_profile WHERE user_id = ${userId}`
+  await sql`DELETE FROM cof_ai_life_consent WHERE user_id = ${userId}`
+  await sql`DELETE FROM cof_ai_pending_actions WHERE user_id = ${userId}`
   await sql`DELETE FROM cof_ai_support_feedback WHERE user_id = ${userId}`
   // The notification schema may be absent on installations that never enabled scheduling.
   const tables = await sql`SELECT to_regclass('cof_notification_rules') AS available`

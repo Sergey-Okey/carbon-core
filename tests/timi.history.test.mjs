@@ -4,20 +4,34 @@ import test from 'node:test'
 import { runInNewContext } from 'node:vm'
 import ts from 'typescript'
 import * as vue from 'vue'
+import { createPinia, defineStore, storeToRefs } from 'pinia'
 import { timiAssistantText } from '../shared/timiHistory.ts'
 
-const source = await readFile(new URL('../composables/useTimi.ts', import.meta.url), 'utf8')
-const { outputText } = ts.transpileModule(source.replaceAll('import.meta.client', 'true'), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ESNext },
-})
+async function transpile(name) {
+  const source = await readFile(new URL('../composables/' + name + '.ts', import.meta.url), 'utf8')
+  return ts.transpileModule(source.replaceAll('import.meta.client', 'true'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ESNext },
+  }).outputText
+}
+const outputText = await transpile('useTimi')
+const quotaSource = await transpile('useTimiDemoQuota')
 
-function setup(width = 1280) {
-  const auth = { currentUser: { id: 'alice' } }
+function setup(width = 1280, demo = false) {
+  const auth = vue.reactive({ currentUser: demo ? null : { id: 'alice' }, get isAuthenticated() { return !!this.currentUser } })
+  const access = vue.reactive({ isDemo: demo })
+  const pinia = createPinia()
+  const timers = new Map()
   const branches = {
     boards: Array.from({ length: 10 }, (_, i) => ({ id: 'b' + i, name: 'Board ' + i })),
     activeBoardId: 'b9', branches: [], edges: [], getActiveBoardTaskIds: () => [],
   }
   const dependencies = {
+    defineStore(...args) {
+      const store = defineStore(...args)
+      return () => store(pinia)
+    },
+    storeToRefs,
+    useAccessStore: () => access,
     timiAssistantText,
     useAuthStore: () => auth,
     useTasksStore: () => ({ tasks: [], completionLog: [] }),
@@ -29,21 +43,97 @@ function setup(width = 1280) {
   }
   const calls = []
   const exports = {}
-  runInNewContext(outputText, {
-    exports, AbortController, window: { innerWidth: width },
+  const context = {
+    AbortController, window: { innerWidth: width },
+    setTimeout(callback, ms) { timers.set(callback, ms); return callback },
+    clearTimeout(id) { timers.delete(id) },
     require: name => name === 'vue' ? vue : dependencies,
     $fetch(url, options = {}) {
       const { promise, resolve, reject } = Promise.withResolvers()
       calls.push({ url, resolve, reject, body: options.body, signal: options.signal })
       return promise
     },
-  })
-  return { auth, branches, calls, timi: exports.useTimi(), reopen: exports.useTimi }
+  }
+  runInNewContext(quotaSource, { ...context, exports: dependencies })
+  runInNewContext(outputText, { ...context, exports })
+  return { auth, branches, calls, timers, timi: exports.useTimi(), reopen: exports.useTimi, quota: dependencies.useTimiDemoQuota() }
 }
 
 const reply = (message, extra = {}) => ({ reply: { message, ...extra } })
 const tick = () => new Promise(resolve => setImmediate(resolve))
 const card = { kind: 'task', id: 't1', boardId: 'b9', title: 'Доклад' }
+
+const quotaFor = remaining => ({ limit: 3, remaining, resetAt: remaining === 3 ? 0 : Date.now() + 100_000 })
+
+test('demo shares one quota check, ignores an older GET, and rechecks after reset', async () => {
+  const { calls, timi, quota, reopen, timers } = setup(390, true)
+  await reopen().loadHistory()
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].url, '/api/ai/demo-quota')
+  const first = timi.send('Привет')
+  await timi.send('В очередь')
+  assert.equal(timi.queued.value.length, 0)
+  calls[1].resolve({ ...reply('Привет!', { options: [{ label: 'Дальше' }] }), demoQuota: quotaFor(0) })
+  await first
+  calls[0].resolve(quotaFor(3))
+  await tick()
+  assert.equal(quota.remaining.value, 0)
+  assert.equal(timi.pendingOptions.value.length, 0)
+  await timi.send('Снова')
+  timi.askOption('Дальше')
+  await timi.editUserMessage(timi.messages.value[0].id, 'Новый вопрос')
+  await timi.retryLast()
+  assert.equal(calls.length, 2)
+  assert.equal(timi.messages.value.length, 2)
+  timi.clear()
+  assert.equal(timi.messages.value.length, 0)
+  assert.equal(quota.exhausted.value, true)
+  assert.equal(timers.size, 1)
+  const reset = timers.keys().next().value
+  const checking = reset()
+  calls[2].resolve(quotaFor(3))
+  await checking
+  assert.equal(quota.exhausted.value, false)
+  assert.equal(quota.remaining.value, 3)
+})
+
+test('demo retries only a failed turn and handles TIMI_DEMO_LIMIT without a minute message or extra POST', async () => {
+  const { calls, timi, quota } = setup(1280, true)
+  calls[0].resolve(quotaFor(2))
+  await tick()
+  await timi.send('Голос', { voice: true })
+  const first = timi.send('Вопрос')
+  calls[1].resolve({ ...reply('Ответ'), demoQuota: quotaFor(1) })
+  await first
+  await timi.regenerateReply(timi.messages.value[1].id)
+  await timi.retryLast()
+  const second = timi.send('Следующий вопрос')
+  calls[2].reject(new Error('offline'))
+  await second
+  const retry = timi.retryLast()
+  calls[3].reject({ statusCode: 429, data: { data: { code: 'TIMI_DEMO_LIMIT', demoQuota: quotaFor(0) } } })
+  await retry
+  await timi.retryLast()
+  assert.equal(quota.exhausted.value, true)
+  assert.equal(timi.status.value, 'idle')
+  assert.deepEqual(Array.from(timi.messages.value, row => row.text), ['Вопрос', 'Ответ', 'Следующий вопрос'])
+  assert.equal(calls.length, 4)
+})
+
+test('stale demo responses cannot change the next session even with the hub closed during sign-in and sign-out', async () => {
+  const { calls, timi, quota, auth } = setup(390, true)
+  const first = timi.send('Вопрос')
+  auth.currentUser = { id: 'alice' }
+  assert.equal(calls[0].signal.aborted, true)
+  auth.currentUser = null
+  calls[2].resolve(quotaFor(2))
+  await tick()
+  calls[0].resolve(quotaFor(0))
+  calls[1].resolve({ ...reply('Ответ'), demoQuota: quotaFor(0) })
+  await first
+  assert.equal(quota.remaining.value, 2)
+  assert.deepEqual(Array.from(timi.messages.value, row => row.text), ['Вопрос'])
+})
 
 test('a clarification includes the selected card, numbered choices and only the active board on mobile', async () => {
   const { calls, timi } = setup(390)

@@ -73,12 +73,16 @@ export function timiTranscriptionConfig() {
   return model && key ? { model, key } : null
 }
 
+export function timiVoiceContainer(buffer: Buffer) {
+  return buffer.readUInt32BE(0) === EBML ? 'webm' : 'm4a'
+}
+
 export function parseTimiVoice(value: unknown): Buffer | null {
   if (typeof value !== 'string' || value.length < 24 || value.length > MAX_TIMI_VOICE_BODY - 128 ||
     value.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/u.test(value)) return null
   const buffer = Buffer.from(value, 'base64')
   if (buffer.length > MAX_TIMI_VOICE_BYTES) return null
-  if (buffer.readUInt32BE(0) === EBML) return isRecorderWebM(buffer) ? buffer : null
+  if (timiVoiceContainer(buffer) === 'webm') return isRecorderWebM(buffer) ? buffer : null
   if (buffer.toString('latin1', 4, 8) !== 'ftyp') return null
   const brand = buffer.toString('latin1', 8, 12)
   const size = buffer.readUInt32BE(0)

@@ -179,7 +179,7 @@ test('fix round 0011: device taps, honest disabled, empty title, tap-focus', asy
 
   assert.match(panel, /:disabled="isClearDisabled"/)
   assert.match(panel, /:aria-disabled="isClearDisabled"/)
-  assert.match(panel, /const isClearDisabled = computed\(\(\) => messages\.value\.length === 0\)/)
+  assert.match(panel, /const isClearDisabled = computed\(\(\) => messages\.value\.length === 0 \|\| \(props\.mobileWorkspace && status\.value === 'typing'\)\)/)
   assert.match(round[1], /&:disabled \{\s*opacity: 0\.35;\s*cursor: not-allowed;/)
 
   const code = panel.replace(/\/\/.*$/gm, '').replace(/<!--[\s\S]*?-->/g, '')
@@ -285,11 +285,11 @@ test('fix round 0016: the call-to-action hides once the talk starts, agent repli
   const hub = await read(hubFiles[0])
   const message = await read(hubFiles[2])
 
-  assert.match(hub, /<header v-if="!messages\.length" class="timi-hub__head">/)
+  assert.match(hub, /<header v-if="!messages\.length \|\| voiceActive" class="timi-hub__head">/)
 
   assert.match(
     message,
-    /<span v-if="message\.role === 'agent'" class="timi-message__sign">\s*<TimiAvatar :size="mobileWorkspace \? 24 : 16" \/>\s*<span v-if="!mobileWorkspace">Тими<\/span>\s*<\/span>/,
+    /<span v-if="message\.role === 'agent'" class="timi-message__sign">\s*<TimiAvatar :size="mobileWorkspace \? 24 : 16" :spin="[^"]+" :thinking="regenerating" \/>\s*<span v-if="!mobileWorkspace">Тими<\/span>\s*<\/span>/,
   )
   assert.doesNotMatch(message, /v-if="message\.role === 'user'"[\s\S]{0,120}__sign/)
 
@@ -617,8 +617,29 @@ test('mobile hero is interactive and moves from the empty view to the reply avat
   assert.match(orb, /@pointercancel="release"/)
   assert.match(orb, /!reduced\?\.matches && !document\.hidden/)
   assert.match(orb, /cancelAnimationFrame\(frame\)/)
-  assert.match(hub, /<header v-if="!messages\.length" class="timi-hub__head">[\s\S]+?<TimiHeroOrb :animated="settings\.animationsEnabled"/)
+  assert.match(hub, /<header v-if="!messages\.length \|\| voiceActive" class="timi-hub__head">[\s\S]+?<TimiHeroOrb ref="sphere" :animated="settings\.animationsEnabled" :mode="voiceMode"/)
+  assert.match(hub, /v-show="!voiceActive"\s*ref="feedEl"/)
+  assert.match(hub, /@speech-beat="sphere\?\.speechBeat\(\$event\)"/)
   assert.match(hub, /@first-send="launchOrb"/)
   assert.match(hub, /const target = typingOrb\.value\?\.getBoundingClientRect\(\)/)
   assert.match(panel, /if \(props\.mobileWorkspace && !messages\.value\.length\) emit\('firstSend'\)/)
+})
+
+test('mobile Timi edits in the composer, copies either role and refreshes only the requested reply', async () => {
+  const hub = await read(hubFiles[0])
+  const message = await read(hubFiles[2])
+  assert.match(message, /navigator\.clipboard\.writeText\(props\.message\.text\)/)
+  assert.match(message, /role="alert">Не удалось скопировать/)
+  assert.match(message, /!props\.message\.photo && !props\.message\.queued/)
+  assert.match(hub, /composer\.value\?\.startEdit\(id, text\)/)
+  assert.match(hub, /@regenerate="regenerateReply\(message\.id\)"/)
+  assert.match(hub, /:can-regenerate="!isDemo && !message\.failed [^"]*hasPrompt\(index\)"/)
+  assert.match(hub, /:can-retry="message\.failed && index === messages\.length - 1 && hasPrompt\(index\) && !demoBlocked"/)
+  assert.match(hub, /!prompt\.photo && !prompt\.queued/)
+})
+
+test('demo and subscription checks do not unlock unpaid accounts on a failed check', async () => {
+  const gate = await read('components/ai/TimiAccessGate.vue')
+  assert.match(gate, /auth\.isAuthenticated \? hasAccess\.value : access\.isDemo/)
+  assert.match(gate, /v-else-if="checkFailed"[\s\S]*?@click="refresh\(true\)"[\s\S]*?<SubscriptionFog v-else/)
 })

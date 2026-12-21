@@ -1,6 +1,7 @@
 <template>
   <div
     class="timi-panel__choices"
+    :class="{ 'is-mobile': mobile }"
     role="group"
     aria-label="Варианты ответа"
   >
@@ -13,6 +14,7 @@
       :key="option.label"
       type="button"
       class="timi-panel__choice"
+      :disabled="disabled"
       @click.stop="emit('choose', option.label)"
     >
       <span class="timi-panel__choice-icon" aria-hidden="true">
@@ -27,7 +29,7 @@
 import { timiIcon } from '~/utils/timiIcons'
 import type { TimiOption } from '~/composables/useTimi'
 
-defineProps<{ question: string; options: TimiOption[] }>()
+defineProps<{ question: string; options: TimiOption[]; mobile?: boolean; disabled?: boolean }>()
 const emit = defineEmits<{ choose: [label: string] }>()
 </script>
 
@@ -81,6 +83,11 @@ const emit = defineEmits<{ choose: [label: string] }>()
     transform: scale(0.985);
   }
 
+  &:disabled {
+    cursor: default;
+    opacity: 0.6;
+  }
+
   &:focus-visible {
     outline: 2px solid var(--adaptive-icon-color);
     outline-offset: 2px;
@@ -109,6 +116,27 @@ const emit = defineEmits<{ choose: [label: string] }>()
 .timi-panel__choice-label {
   min-inline-size: 0;
   overflow-wrap: anywhere;
+}
+
+.is-mobile {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border: var(--ui-border);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--color-surface-1) 32%, transparent);
+
+  .timi-panel__choices-head { text-align: center; }
+  .timi-panel__choices-question { line-height: var(--space-5); }
+  .timi-panel__choices-hint {
+    font-size: var(--text-xs);
+    line-height: 1.25;
+  }
+  .timi-panel__choice {
+    min-block-size: var(--space-11);
+    border-radius: var(--space-4);
+    background: color-mix(in srgb, var(--color-surface-2) 56%, transparent);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

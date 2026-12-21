@@ -4,7 +4,8 @@ export interface AiConfig {
   baseUrl: string
   timeoutMs: number
   fallback?: AiConfig
-  transport?: 'openai-gpt5'
+  transport?: 'openai-gpt5' | 'polza' | 'deepseek'
+  thinking?: boolean
   reasoningEffort?: 'none' | 'low' | 'medium'
 }
 
@@ -15,6 +16,7 @@ const ALLOWED_AI_ORIGINS = [
   'https://api.deepseek.com',
   'https://api.cloudflare.com',
   'https://api.openai.com',
+  'https://polza.ai',
 ]
 
 function clean(value: string | undefined): string {
@@ -30,7 +32,8 @@ function parseAiEndpoint(raw: string): string | null {
     return null
   }
   if (url.protocol !== 'https:') return null
-  if (!ALLOWED_AI_ORIGINS.includes(url.origin)) return null
+  if (!ALLOWED_AI_ORIGINS.includes(url.origin) || url.username || url.password || url.search || url.hash) return null
+  if (url.origin === 'https://polza.ai' && url.pathname.replace(/\/+$/, '') !== '/api/v1') return null
   return `${url.origin}${url.pathname.replace(/\/+$/, '')}`
 }
 
@@ -51,6 +54,8 @@ export function readAiConfig(): AiConfig | null {
     baseUrl,
     timeoutMs: Number.isFinite(timeout) && timeout > 0 ? timeout : DEFAULT_TIMEOUT_MS,
     fallback: readFallbackConfig(),
+    ...(baseUrl === 'https://polza.ai/api/v1' ? { transport: 'polza' as const } : {}),
+    ...(baseUrl.startsWith('https://api.deepseek.com') ? { transport: 'deepseek' as const } : {}),
   }
 }
 
@@ -83,6 +88,8 @@ function readFallbackConfig(): AiConfig | undefined {
     apiKey,
     baseUrl,
     timeoutMs: Number.isFinite(timeout) && timeout > 0 ? timeout : DEFAULT_TIMEOUT_MS,
+    ...(baseUrl === 'https://polza.ai/api/v1' ? { transport: 'polza' as const } : {}),
+    ...(baseUrl.startsWith('https://api.deepseek.com') ? { transport: 'deepseek' as const } : {}),
   }
 }
 
