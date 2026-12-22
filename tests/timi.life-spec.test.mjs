@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { createJiti } from 'jiti'
 const jiti = createJiti(import.meta.url)
 const { classifyTimiIntent, selectTimiConfig, timiResultKind } = await jiti.import('../server/utils/timiIntent.ts')
+const { parseTimiResult } = await jiti.import('../server/utils/timiResult.ts')
 const { parseLifeCommand, normalizeLifeValue, encryptLifeValue, decryptLifeValue, containsPrivateLifeText } = await jiti.import('../server/utils/timiLifeProfile.ts')
 const { memoryQuery, relevantPublicContextQuery } = await jiti.import('../server/utils/timiContext.ts')
 const { normalizeReply } = await jiti.import('../server/utils/aiProtocol.ts')
@@ -134,4 +135,42 @@ test('делегированный ответ продолжает план то
   assert.equal(classifyTimiIntent('Ты мне скажи', history), 'planner')
   assert.equal(timiResultKind('Скажи сам', history), 'plan')
   assert.equal(timiResultKind('Ты мне скажи', [{ role: 'user', content: 'Составь план запуска бизнеса' }]), null)
+})
+
+test('planner result rejects duplicate tasks and keeps valid dependency order', () => {
+  const make = stages => JSON.stringify({
+    message: 'План готов.',
+    question: '',
+    options: [],
+    stages,
+    search: '',
+    write: 'none',
+    name: '',
+    branch: '',
+  })
+  const valid = [
+    { title: 'Проверить спрос', description: 'Подтверждён интерес покупателей.', tasks: ['Провести пять интервью'], parent: -1 },
+    { title: 'Подготовить MVP', description: 'Рабочая первая версия готова.', tasks: ['Собрать прототип'], parent: 0 },
+  ]
+  const parsed = parseTimiResult(make(valid), 'plan', false, true)
+  assert.ok(parsed)
+  assert.equal(JSON.parse(parsed).actions[0].kind, 'createBoardPlan')
+
+  const duplicateTasks = [
+    { title: 'Проверить спрос', description: '', tasks: ['Провести пять интервью'], parent: -1 },
+    { title: 'Подготовить MVP', description: '', tasks: ['Провести пять интервью'], parent: 0 },
+  ]
+  assert.equal(parseTimiResult(make(duplicateTasks), 'plan', false, true), null)
+
+  const duplicateStageNames = [
+    { title: 'Проверить спрос', description: '', tasks: ['Провести интервью'], parent: -1 },
+    { title: 'Проверить   спрос!', description: '', tasks: ['Собрать прототип'], parent: 0 },
+  ]
+  assert.equal(parseTimiResult(make(duplicateStageNames), 'plan', false, true), null)
+
+  const invalidDependency = [
+    { title: 'Первый этап', description: '', tasks: ['Провести интервью'], parent: -1 },
+    { title: 'Второй этап', description: '', tasks: ['Собрать прототип'], parent: 1 },
+  ]
+  assert.equal(parseTimiResult(make(invalidDependency), 'plan', false, true), null)
 })
