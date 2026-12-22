@@ -34,11 +34,28 @@ function explicitResult(text: string): ResultKind | null {
   return null
 }
 
+function delegatedPlannerContinuation(history: ChatMessage[]): ResultKind | null {
+  // A short hand-off such as "ты мне скажи" should inherit the plan only
+  // when it directly answers a question from the planner. Without that
+  // conversational evidence it remains a fresh, ordinary conversation.
+  const last = history.at(-1)
+  if (last?.role !== 'assistant' || typeof last.content !== 'string' || !/[?？]\s*$/.test(last.content.trim())) return null
+
+  for (const turn of history.slice(0, -1).reverse()) {
+    if (turn.role !== 'user' || typeof turn.content !== 'string') continue
+    const prior = explicitResult(turn.content.trim().replace(/\s+/g, ' '))
+    if (prior) return prior
+    if (!FOLLOW_UP.test(turn.content.trim())) return null
+  }
+  return null
+}
+
 export function timiResultKind(input: string, history: ChatMessage[] = []): ResultKind | null {
   const clean = input.trim().replace(/\s+/g, ' ')
   const kind = explicitResult(clean)
   const returning = RETURN.test(clean)
-  if (!returning && (CONVERSATION.test(clean) || DELEGATED.test(clean))) return kind
+  if (!returning && CONVERSATION.test(clean)) return kind
+  if (!returning && DELEGATED.test(clean)) return kind ?? delegatedPlannerContinuation(history)
   if (kind || (!returning && (clean.length > 200 || !FOLLOW_UP.test(clean)))) return kind
   // A new topic ends the previous planning thread unless the user asks to return.
   for (const turn of history.slice(-12).reverse()) {
