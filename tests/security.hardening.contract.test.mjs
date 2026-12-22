@@ -85,7 +85,11 @@ test('rate limit keys come from the hardened client ip resolver', async () => {
   const rateLimit = await read('server/utils/rateLimit.ts')
 
   assert.match(rateLimit, /import \{ getClientIp \} from '\.\/clientIp'/)
-  assert.match(rateLimit, /const key = `\$\{scope\}:\$\{getClientIp\(event\)\}`/)
+  assert.match(rateLimit, /actorId === undefined \? `\$\{scope\}:\$\{getClientIp\(event\)\}` : `\$\{scope\}:account:\$\{actorId\}`/)
+  assert.match(rateLimit, /const key = bucketKey\(event, scope, actorId\)/)
+  const act = await read('server/api/ai/act.post.ts')
+  assert.match(act, /const session = readOAuthSession\(event\)/)
+  assert.match(act, /withTimiDemoQuota\(event, respond, session\?\.id\)/)
   assert.doesNotMatch(rateLimit, /getRequestIP/)
   assert.doesNotMatch(rateLimit, /x-forwarded-for|xForwardedFor/i)
   assert.match(
