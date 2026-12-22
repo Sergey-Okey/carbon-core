@@ -71,7 +71,7 @@ it('selects a real local board using the right selector and excludes unpaid shar
     second!.click()
     await flushPromises()
     expect(store.activeBoardId).toBe(b.id)
-    expect(wrapper.get('button[aria-label="Активная доска: Вторая"]').exists()).toBe(true)
+    expect(wrapper.find('button[aria-label="Активная доска: Вторая"]').exists()).toBe(true)
     expect(mocks.openSharedBoard).not.toHaveBeenCalled()
   } finally {
     wrapper.unmount()
