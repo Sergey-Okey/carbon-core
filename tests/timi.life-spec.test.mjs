@@ -135,6 +135,20 @@ test('делегированный ответ продолжает план то
   assert.equal(classifyTimiIntent('Ты мне скажи', history), 'planner')
   assert.equal(timiResultKind('Скажи сам', history), 'plan')
   assert.equal(timiResultKind('Ты мне скажи', [{ role: 'user', content: 'Составь план запуска бизнеса' }]), null)
+  assert.equal(timiResultKind('Скажи сам', [{ role: 'user', content: 'Составь план запуска бизнеса' }, { role: 'assistant', content: 'Какой срок?' }]), 'plan')
+
+  const multiTurn = [
+    { role: 'user', content: 'Составь план запуска бизнеса' },
+    { role: 'assistant', content: 'Какой бюджет?' },
+    { role: 'user', content: '5000 рублей' },
+    { role: 'assistant', content: 'Какой срок запуска?' },
+  ]
+  assert.equal(timiResultKind('Ты мне скажи', multiTurn), 'plan')
+  assert.equal(timiResultKind('Ты мне скажи', [
+    ...multiTurn,
+    { role: 'user', content: 'Что такое ETF?' },
+    { role: 'assistant', content: 'Объяснить подробнее?' },
+  ]), null)
 })
 
 test('planner result rejects duplicate tasks and keeps valid dependency order', () => {
