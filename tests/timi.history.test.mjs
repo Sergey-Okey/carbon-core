@@ -44,8 +44,10 @@ function setup(width = 1280, demo = false, cloud = false, free = false) {
   }
   const calls = []
   const exports = {}
+  const document = Object.assign(new EventTarget(), { hidden: false })
+  const clock = { now: Date.now() }
   const context = {
-    AbortController, window: { innerWidth: width },
+    AbortController, window: { innerWidth: width }, document,
     setTimeout(callback, ms) { timers.set(callback, ms); return callback },
     clearTimeout(id) { timers.delete(id) },
     require: name => name === 'vue' ? vue : dependencies,
@@ -56,9 +58,9 @@ function setup(width = 1280, demo = false, cloud = false, free = false) {
       return promise
     },
   }
-  runInNewContext(quotaSource, { ...context, exports: dependencies })
+  runInNewContext(quotaSource, { ...context, Date: { now: () => clock.now }, exports: dependencies })
   runInNewContext(outputText, { ...context, exports })
-  return { auth, branches, calls, timers, timi: exports.useTimi(), reopen: exports.useTimi, quota: dependencies.useTimiDemoQuota() }
+  return { auth, branches, calls, timers, document, clock, timi: exports.useTimi(), reopen: exports.useTimi, quota: dependencies.useTimiDemoQuota() }
 }
 
 const reply = (message, extra = {}) => ({ reply: { message, ...extra } })
@@ -66,6 +68,82 @@ const tick = () => new Promise(resolve => setImmediate(resolve))
 const card = { kind: 'task', id: 't1', boardId: 'b9', title: 'Доклад' }
 
 const quotaFor = remaining => ({ limit: 3, remaining, resetAt: remaining === 3 ? 0 : Date.now() + 100_000 })
+
+test('countdown checks the deadline once after sleep and waits for confirmation before unlocking', async () => {
+  const { calls, timers, document, clock, quota } = setup(390, false, false, true)
+  const deadline = clock.now + 12_500
+  calls[0].resolve({ limit: 3, remaining: 0, resetAt: deadline })
+  await tick()
+  assert.equal(quota.resetAt.value, deadline)
+  assert.deepEqual([...timers.values()], [12_600])
+  const visibility = hidden => {
+    document.hidden = hidden
+    document.dispatchEvent(new Event('visibilitychange'))
+  }
+  visibility(true)
+  assert.equal(timers.size, 0)
+  clock.now += 3_000
+  visibility(false)
+  assert.deepEqual([...timers.values()], [9_600])
+  assert.equal(calls.length, 1)
+  visibility(true)
+  clock.now = deadline + 60_000
+  visibility(false)
+  visibility(false)
+  assert.equal(calls.length, 2)
+  assert.equal(quota.exhausted.value, true)
+  calls[1].resolve(quotaFor(3))
+  await tick()
+  assert.equal(quota.exhausted.value, false)
+  assert.equal(quota.resetAt.value, 0)
+  assert.deepEqual([...timers.values()], [60_000])
+})
+
+test('a late response cannot restore the countdown after switching accounts', async () => {
+  const { calls, auth, quota } = setup(390, false, false, true)
+  calls[0].resolve(quotaFor(0))
+  await tick()
+  const previous = quota.captureSession()
+  auth.currentUser = { id: 'bob' }
+  assert.equal(quota.resetAt.value, 0)
+  assert.equal(previous(quotaFor(0)), false)
+  calls[1].resolve({ limit: 3, remaining: null, resetAt: 0 })
+  await tick()
+  assert.equal(quota.limited.value, false)
+  assert.equal(quota.exhausted.value, false)
+})
+
+test('a failed 200 can be retried without repeating the prompt and cannot replace a good answer', async () => {
+  const { calls, timi } = setup()
+  const fallback = { ...reply('Повтори попытку.', { options: [{ label: 'Лишний вариант' }] }), failed: true }
+  const send = timi.send('Предложи план')
+  calls[0].resolve(fallback)
+  await send
+  assert.equal(timi.status.value, 'error')
+  assert.equal(timi.messages.value.at(-1).failed, true)
+  assert.equal(timi.messages.value.at(-1).text, fallback.reply.message)
+  assert.equal(timi.pendingOptions.value.length, 0)
+  const retry = timi.retryLast()
+  assert.equal(calls[1].url, '/api/ai/act')
+  assert.equal(calls[1].body.history.length, 0)
+  calls[1].resolve(reply('План готов'))
+  await retry
+  const id = timi.messages.value.at(-1).id
+  const regenerate = timi.regenerateReply(id)
+  calls[2].resolve(fallback)
+  await regenerate
+  assert.deepEqual(Array.from(timi.messages.value, row => row.text), ['Предложи план', 'План готов'])
+  assert.equal(timi.regenerationError.value.text, fallback.reply.message)
+})
+
+test('an unavailable search source yields a specific retryable message', async () => {
+  const { calls, timi } = setup()
+  const send = timi.send('Проверь данные')
+  calls[0].reject({ status: 502, data: { data: { code: 'TIMI_SEARCH_UNAVAILABLE' } } })
+  await send
+  assert.equal(timi.messages.value.at(-1).failed, true)
+  assert.match(timi.messages.value.at(-1).text, /проверить актуальные сведения/)
+})
 
 test('demo shares one quota check, ignores an older GET, and rechecks after reset', async () => {
   const { calls, timi, quota, reopen, timers } = setup(390, true)
@@ -312,6 +390,34 @@ test('slow history preserves the draft and restores only the existing dialogue',
   assert.equal(timi.chats.value.length, 1)
   assert.equal(timi.chats.value[0].serverId, 'saved')
   assert.equal(timi.messages.value[0].text, 'Предыдущий ответ')
+})
+
+test('only known user timestamps travel with restored and newly sent turns', async () => {
+  const { calls, timi } = setup()
+  const first = timi.loadHistory()
+  calls[0].resolve(history)
+  await tick()
+  const createdAt = '2026-03-19T13:14:30.000Z'
+  calls[1].resolve({ messages: [
+    { role: 'user', text: 'Раньше' },
+    { role: 'user', text: 'Без даты', createdAt: 'invalid' },
+    { role: 'user', text: 'Запланируем отпуск', createdAt },
+    { role: 'assistant', text: 'Какие даты?', createdAt },
+  ] })
+  await first
+  const next = timi.send('В июле')
+  const restored = calls[2].body.history
+  assert.equal(restored[2].createdAt, createdAt)
+  for (const index of [0, 1, 3]) assert.equal('createdAt' in restored[index], false)
+  calls[2].resolve(reply('Понял'))
+  await next
+  const local = timi.send('Давай вернёмся к отпуску')
+  const sent = calls[3].body.history.at(-2)
+  assert.equal(sent.text, 'В июле')
+  assert.equal(new Date(sent.createdAt).toISOString(), sent.createdAt)
+  assert.equal('createdAt' in calls[3].body.history.at(-1), false)
+  calls[3].resolve(reply('Продолжим'))
+  await local
 })
 
 test('reopening during generation keeps the local reply and allows history later', async () => {

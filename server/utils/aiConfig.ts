@@ -14,6 +14,12 @@ const DEFAULT_TIMEOUT_MS = 30_000
 
 export const TIMI_POLZA_BASE_URL = 'https://polza.ai/api/v1'
 export const TIMI_POLZA_MODEL = 'deepseek/deepseek-v4.1-flash-1214'
+export const TIMI_POLZA_LUNA = 'openai/gpt-6-luna'
+
+// Keep deployment overrides local to the same provider and approved models.
+export function timiPolzaChatModel(): string {
+  return clean(process.env.TIMI_POLZA_CHAT_MODEL) === TIMI_POLZA_MODEL ? TIMI_POLZA_MODEL : TIMI_POLZA_LUNA
+}
 
 const ALLOWED_AI_ORIGINS = [
   'https://api.deepseek.com',
@@ -83,7 +89,7 @@ export function readTimiAiConfig(): AiConfig | null {
     if (!apiKey) return null
     const timeout = Number(clean(process.env.AI_TIMEOUT_MS) || DEFAULT_TIMEOUT_MS)
     return {
-      model: TIMI_POLZA_MODEL,
+      model: timiPolzaChatModel(),
       apiKey,
       baseUrl: TIMI_POLZA_BASE_URL,
       timeoutMs: Number.isFinite(timeout) && timeout > 0 ? timeout : DEFAULT_TIMEOUT_MS,

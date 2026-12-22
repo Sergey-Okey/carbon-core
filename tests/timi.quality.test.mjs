@@ -75,12 +75,24 @@ test('actual text route retries the empty opener once with history; uses bounded
   Object.assign(process.env, { TIMI_AI_PROVIDER: '', TIMI_POLZA_API_KEY: '', POLZA_AI_API_KEY: '', AI_BASE_URL: '', OPENAI_BASE_URL: '', TIMI_AI_MODEL: 'gpt-5.4-mini', TIMI_OPENAI_API_KEY: 'test-fixture-not-a-real-key', AI_RATE_LIMIT_GUEST: '40' })
   const calls = []
   const short = 'За 15 минут успеешь отправить знакомому один вопрос о его последней покупке.'
+  const step = 'Опрос'
+  const withStep = text => text + '\n1. ' + step
   const responses = [opener, 'Хорошая ниша! Хорошо. ' + useful, useful, useful, short]
   globalThis.fetch = async (target, options) => {
     assert.equal(String(target), 'https://api.openai.com/v1/chat/completions')
     const request = JSON.parse(options.body)
     calls.push(request)
-    return Response.json({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ message: responses.shift(), actions: [] }) } }] })
+    const message = responses.shift()
+    if (request.tool_choice?.function?.name === 'submit_timi_result') {
+      const args = {
+        message, question: '', options: [], search: '', name: '', branch: '', write: 'none',
+        stages: [{ title: step, description: '', tasks: [], parent: -1 }],
+      }
+      return Response.json({ choices: [{ finish_reason: 'tool_calls', message: { tool_calls: [
+        { id: 'fixture', type: 'function', function: { name: 'submit_timi_result', arguments: JSON.stringify(args) } },
+      ] } }] })
+    }
+    return Response.json({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ message, actions: [] }) } }] })
   }
   t.after(() => {
     globalThis.fetch = originalFetch
@@ -111,9 +123,10 @@ test('actual text route retries the empty opener once with history; uses bounded
   assert.equal(calls.length, 3)
   assert.equal(calls[2].reasoning_effort, 'medium')
   assert.equal(calls[2].max_completion_tokens, 6000)
-  const updated = await send('У меня только 15 минут', useful)
+  const updated = await send('У меня только 15 минут', withStep(useful))
   assert.equal(calls.length, 5)
-  assert.equal(updated.reply.message, short)
+  assert.ok(calls.slice(2).every(call => call.tools[0].function.strict))
+  assert.equal(updated.reply.message, withStep(short))
   assert.deepEqual(updated.reply.actions, [])
   assert.equal(updated.demoQuota.remaining, 0)
 })

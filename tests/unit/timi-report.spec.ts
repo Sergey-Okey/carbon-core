@@ -3,6 +3,7 @@ import { defineComponent, h, nextTick, ref } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import { DOMWrapper, enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { useTimi } from '~/composables/useTimi'
+import { useTimiDemoQuota } from '~/composables/useTimiDemoQuota'
 import { useAuthStore } from '~/stores/auth.store'
 import { useBranchesStore } from '~/stores/branches.store'
 import { useTasksStore } from '~/stores/tasks.store'
@@ -340,6 +341,40 @@ describe('TimiPanel: фокус при открытии и закрытии от
     vi.unstubAllGlobals()
     window.innerHeight = originalHeight
     setWidth(originalWidth)
+  })
+
+  it.each([true, false])('таймер не перекрывается контекстом карточки и уступает место вводу после обновления, mobile=%s', async mobileWorkspace => {
+    setWidth(mobileWorkspace ? 320 : 1440)
+    vi.useFakeTimers()
+    try {
+      const wrapper = mount(TimiPanel, {
+        props: { mobileWorkspace, docked: !mobileWorkspace },
+        global: { stubs: { teleport: true, SubscriptionFog: true } },
+      })
+      const apply = useTimiDemoQuota().captureSession()
+      useTimi().pendingCard.value = { kind: 'task', id: 't1', title: 'Доклад', boardId: 'b1' }
+      apply({ limit: 3, remaining: 0, resetAt: Date.now() + 10_800_000 })
+      await nextTick()
+      const timer = wrapper.get('[role="timer"]')
+      expect(timer.text()).toContain('03:00:00')
+      expect(timer.attributes('aria-live')).toBe('off')
+      expect(wrapper.find('textarea').exists()).toBe(false)
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(timer.text()).toContain('02:59:59')
+      vi.setSystemTime(Date.now() + 10_797_000)
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(timer.text()).toContain('00:00:01')
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(wrapper.get('.timi-panel__quota').text()).toContain('Проверяю лимит')
+      expect(wrapper.find('textarea').exists()).toBe(false)
+      apply({ limit: 3, remaining: 3, resetAt: 0 })
+      await nextTick()
+      expect(wrapper.find('[role="timer"]').exists()).toBe(false)
+      expect(wrapper.find('textarea').exists()).toBe(true)
+    } finally {
+      useTimi().pendingCard.value = null
+      vi.useRealTimers()
+    }
   })
 
   it('на мобильном открывает вложения из команды без отправки в чат', async () => {

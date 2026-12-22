@@ -55,6 +55,7 @@ export interface TimiMessage {
   id: string
   role: 'agent' | 'user'
   text: string
+  createdAt?: string
   question?: string | null
   options?: TimiOption[]
   actions?: TimiActionReport[]
@@ -75,6 +76,7 @@ type VoiceReply = (reply: TimiVoiceGrant | null) => void
 type SendOptions = { card?: TimiCard; voice?: boolean; onVoiceReply?: VoiceReply; existingId?: string }
 type ChatResponse = {
   chatId?: string
+  failed?: boolean
   demoQuota?: TimiDemoQuota
   reply: {
     message: string
@@ -90,8 +92,9 @@ type ChatResponse = {
   speech?: TimiVoiceGrant | null
 }
 
-function answerMessage(id: string, { reply, searched }: ChatResponse): TimiMessage {
+function answerMessage(id: string, { reply, searched, failed }: ChatResponse): TimiMessage {
   if (!reply.message?.trim() && !reply.question?.trim()) throw new Error('Empty Timi response')
+  if (failed) return { id, role: 'agent', text: reply.message, failed: true }
   const liveWidget = reply.liveWidget && LIVE_WIDGETS.includes(reply.liveWidget) ? reply.liveWidget : undefined
   return {
     id, role: 'agent', text: reply.message, question: reply.question, options: reply.options ?? [],
@@ -103,6 +106,7 @@ function conversationHistory(list: TimiMessage[], existingId?: string) {
   return list.filter(message => !message.queued && !message.failed && message.id !== existingId)
     .slice(-20).map(message => ({
       role: message.role === 'agent' ? 'assistant' : 'user',
+      ...(message.role === 'user' && message.createdAt ? { createdAt: message.createdAt } : {}),
       text: message.role === 'agent'
         ? timiAssistantText(message.text, message.question, message.options)
         : message.text.slice(0, 2000),
@@ -265,7 +269,7 @@ function setActiveMessages(next: TimiMessage[]) {
 
 function pushMessage(role: TimiMessage['role'], text: string, extra: Partial<TimiMessage> = {}) {
   const id = `timi-${nextId++}`
-  appendMessage({ id, role, text, ...extra })
+  appendMessage({ id, role, text, createdAt: new Date().toISOString(), ...extra })
   return id
 }
 
@@ -1439,6 +1443,8 @@ export function timiErrorLine(): string { return TIMI_ERROR_TEXT }
 function errorText(error: unknown): string {
   const statusCode =
     (error as { statusCode?: number })?.statusCode ?? (error as { status?: number })?.status ?? 0
+  const body = (error as { data?: { code?: string; data?: { code?: string } } })?.data
+  if ((body?.data ?? body)?.code === 'TIMI_SEARCH_UNAVAILABLE') return 'Не удалось проверить актуальные сведения. Повтори попытку.'
   if (statusCode === 503) return TIMI_UNAVAILABLE_TEXT
   if (statusCode === 429) return 'Слишком часто. Подожди минуту и повтори.'
   return timiErrorLine()
@@ -1594,6 +1600,11 @@ export function useTimi() {
       }
       const messageId = `timi-${nextId++}`
       const answer = answerMessage(messageId, response)
+      if (answer.failed) {
+        appendMessage(answer)
+        status.value = 'error'
+        return
+      }
       const canApply = !options.voice && !response.reply.question && response.reply.actions?.length
       if (canApply) phase.value = 'apply'
       const applied = canApply ? await applyActions(response.reply.actions, activeBoardOnly, boardId) : []
@@ -1797,6 +1808,10 @@ export function useTimi() {
       if (!updateQuota(response.demoQuota)) return
       // Only replace the requested answer. Existing action reports and all later turns survive.
       const answer = answerMessage(answerId, response)
+      if (answer.failed) {
+        regenerationError.value = { id: answerId, text: answer.text }
+        return
+      }
       setActiveMessages(messages.value.map(entry => entry.id === answerId ? { ...answer, actions: entry.actions } : entry))
       if (index === list.length - 1) {
         pendingChoices.value = answer.options?.length
@@ -1836,7 +1851,7 @@ export function useTimi() {
     queued.value = []
     setActiveMessages([
       ...list.slice(0, index),
-      { ...list[index], text: trimmed },
+      { ...list[index], text: trimmed, createdAt: new Date().toISOString() },
     ])
     await send(trimmed, { existingId: messageId, card, voice })
   }
@@ -1940,6 +1955,7 @@ export function useTimi() {
         messages: Array<{
           role: 'user' | 'assistant'
           text: string
+          createdAt?: string
           widget?: TimiWidget | null
           liveWidget?: TimiLiveWidgetKind
         }>
@@ -1949,6 +1965,8 @@ export function useTimi() {
         id: `timi-${nextId++}`,
         role: row.role === 'assistant' ? 'agent' : 'user',
         text: row.text,
+        createdAt: row.createdAt && Number.isFinite(Date.parse(row.createdAt))
+          ? new Date(row.createdAt).toISOString() : undefined,
         widget: row.widget ?? null,
         liveWidget: row.liveWidget && LIVE_WIDGETS.includes(row.liveWidget) ? row.liveWidget : undefined,
       }))

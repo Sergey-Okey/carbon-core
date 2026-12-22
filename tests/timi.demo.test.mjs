@@ -28,7 +28,8 @@ test('демо Тими ограничено тремя ответами на IP
   })
   const db = t.mock.method(pg.Pool.prototype, 'query', async () => ({ rows: [] }))
   Object.assign(process.env, { TIMI_AI_MODEL: 'gpt-5.4-mini', TIMI_OPENAI_API_KEY: '', OPENAI_API_KEY: '', AI_RATE_LIMIT_GUEST: '40' })
-  const plan = '1. Определи аудиторию. 2. Проведи пять интервью. 3. Сравни ответы и выбери одну проблему для прототипа.'
+  const stages = ['Определи аудиторию.', 'Проведи пять интервью.', 'Сравни ответы и выбери одну проблему для прототипа.']
+  const plan = ['Проверка спроса', ...stages.map((title, index) => `${index + 1}. ${title}`)].join('\n')
   const calls = []
   let unavailable = true
   const pending = Promise.withResolvers()
@@ -39,7 +40,13 @@ test('демо Тими ограничено тремя ответами на IP
     calls.push(JSON.parse(options.body))
     if (calls.length === 3) ready.resolve()
     if (calls.length <= 3) await pending.promise
-    return Response.json({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ message: plan }) } }] })
+    const args = {
+      message: 'Проверка спроса', question: '', options: [], search: '', write: 'none', name: '', branch: '',
+      stages: stages.map(title => ({ title, description: '', tasks: [], parent: -1 })),
+    }
+    return Response.json({ choices: [{ finish_reason: 'tool_calls', message: { tool_calls: [
+      { type: 'function', id: 'plan', function: { name: 'submit_timi_result', arguments: JSON.stringify(args) } },
+    ] } }] })
   })
   const app = createApp()
   for (const endpoint of ['act.post', 'demo-quota.get', 'regenerate.post', 'vision.post', 'voice.post']) {
@@ -97,6 +104,7 @@ test('демо Тими ограничено тремя ответами на IP
   assert.equal((await send('new-chat')).status, 429)
   assert.equal(calls.length, 3)
   assert.ok(calls.every(request => request.reasoning_effort === 'medium'))
+  assert.ok(calls.every(request => request.tool_choice.function.name === 'submit_timi_result' && request.tools[0].function.strict))
   now = exhausted.resetAt
   assert.deepEqual(await quota(), start)
   assert.equal((await (await send('reset')).json()).demoQuota.remaining, 2)

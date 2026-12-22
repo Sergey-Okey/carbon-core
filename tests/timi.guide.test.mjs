@@ -138,6 +138,15 @@ test('actual Timi route: memory and learned style isolation, model-generated adv
     assert.equal(new URL(String(url)).hostname, 'api.openai.com')
     const request = JSON.parse(opts.body)
     providerBodies.push(request)
+    if (request.tool_choice?.function?.name === 'submit_timi_result') {
+      const result = {
+        message: 'Можно начать с проверки спроса.', question: '', options: [], search: '',
+        write: 'createBoardPlan', name: 'Пробный проект', branch: '',
+        stages: [{ title: 'Проверить спрос', description: '', tasks: ['Опросить покупателей'], parent: -1 }],
+      }
+      const call = { id: 'test', type: 'function', function: { name: 'submit_timi_result', arguments: JSON.stringify(result) } }
+      return Response.json({ choices: [{ finish_reason: 'tool_calls', message: { tool_calls: [call] } }] })
+    }
     return Response.json({ choices: [{ message: { content: JSON.stringify({
       message: 'Можно начать с проверки спроса.',
       actions: [{ kind: 'createTask', payload: { title: 'Тестовое действие' } }],
@@ -197,6 +206,8 @@ test('actual Timi route: memory and learned style isolation, model-generated adv
   assert.match((await send('Забудь мой стиль поддержки', 'a')).reply.message, /Сбросил/)
   assert.equal(styles.size, 0)
   const answered = await send('Я живу в Томске. Хочу открыть своё дело.', 'a')
+  assert.equal(providerBodies[2].tool_choice.function.name, 'submit_timi_result')
+  assert.match(answered.reply.message, /Проверить спрос/)
   assert.deepEqual(answered.reply.actions, [])
   assert.deepEqual(answered.memory, ['город: Пермь'])
   assert.match(providerBodies[2].messages[2].content, /Пермь/)

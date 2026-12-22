@@ -1,9 +1,10 @@
-import type { AiConfig } from './aiConfig'
+import { TIMI_POLZA_LUNA, type AiConfig } from './aiConfig'
 import { markTimiProgress } from './timiProgress'
 
 export class AiProviderError extends Error {
   statusCode: number
   retryWithMoreTokens = false
+  emptyResponse = false
 
   constructor(message: string, statusCode: number) {
     super(message)
@@ -78,6 +79,53 @@ export async function requestChatCompletion(
   }
 }
 
+export function timiCompletionParams(config: AiConfig, maxTokens: number) {
+  if (config.transport === 'openai-gpt5' || (config.transport === 'polza' && config.model === TIMI_POLZA_LUNA)) {
+    return { reasoning_effort: config.reasoningEffort ?? 'none', max_completion_tokens: maxTokens }
+  }
+  if (config.transport === 'polza' && config.model.startsWith('deepseek/')) {
+    return { max_tokens: maxTokens, reasoning: { enabled: config.thinking === true } }
+  }
+  if (config.transport === 'deepseek') {
+    return { max_tokens: maxTokens, thinking: { type: config.thinking ? 'enabled' : 'disabled' } }
+  }
+  return { temperature: 0.4, max_tokens: maxTokens }
+}
+
+const TIMI_BRIEF_INSTRUCTION = 'Подготовь краткую сводку по текущей цели. Верни только JSON {"constraints":[],"risks":[],"priority":""}. В constraints перечисли подтверждённые ограничения с учётом последних поправок, в risks — возможные препятствия, в priority — один рекомендуемый приоритет. Если данных нет, оставь поля пустыми. Не раскрывай ход рассуждений, не вызывай инструменты и ничего не изменяй.'
+
+function briefList(value: unknown): value is string[] {
+  return Array.isArray(value) && value.length <= 6 && value.every(item => typeof item === 'string' && item.length <= 240)
+}
+
+// This optional pass has its own token cap. Never pass reasoning_content, tools
+// or raw provider output to the final turn, to storage or to logs.
+export async function prepareTimiResult(config: AiConfig, messages: ChatMessage[], maxTokens: number): Promise<ChatMessage[]> {
+  if (config.transport !== 'deepseek' && config.transport !== 'polza') return messages
+  const user = messages.at(-1)
+  if (user?.role !== 'user') return messages
+  const context = messages.slice(0, -1)
+  try {
+    const raw = await requestOnce({ ...config, thinking: true, reasoningEffort: 'medium' }, [
+      ...context, { role: 'system', content: TIMI_BRIEF_INSTRUCTION }, user,
+    ], Math.min(maxTokens, 3200))
+    const brief = JSON.parse(raw)
+    if (!brief || !briefList(brief.constraints) || !briefList(brief.risks) ||
+      typeof brief.priority !== 'string' || brief.priority.length > 240 ||
+      (!brief.constraints.length && !brief.risks.length && !brief.priority.trim())) return messages
+    const { constraints, risks, priority } = brief
+    return [
+      ...context,
+      { role: 'assistant', content: JSON.stringify({ constraints, risks, priority }) },
+      user,
+    ]
+  } catch (error) {
+    // requestOnce maps authentication and billing failures to 503.
+    if (error instanceof AiProviderError && (error.statusCode === 503 || error.statusCode === 429)) throw error
+    return messages
+  }
+}
+
 export async function requestOnce(
   config: AiConfig,
   messages: ChatMessage[],
@@ -97,13 +145,7 @@ export async function requestOnce(
       body: JSON.stringify({
         model: config.model,
         messages,
-        ...(config.transport === 'openai-gpt5'
-          ? { reasoning_effort: config.reasoningEffort ?? 'none', max_completion_tokens: maxTokens }
-          : config.transport === 'polza' && config.model.startsWith('deepseek/')
-            ? { max_tokens: maxTokens, reasoning: { enabled: config.thinking === true } }
-            : config.transport === 'deepseek'
-              ? { max_tokens: maxTokens, thinking: { type: config.thinking === true ? 'enabled' : 'disabled' } }
-              : { temperature: 0.4, max_tokens: maxTokens }),
+        ...timiCompletionParams(config, maxTokens),
         response_format: { type: 'json_object' },
       }),
       signal: controller.signal,
@@ -125,6 +167,11 @@ export async function requestOnce(
     }
 
     const bodyText = await response.text()
+    if (!bodyText.trim()) {
+      const empty = new AiProviderError('Модель вернула пустой ответ.', 502)
+      empty.emptyResponse = true
+      throw empty
+    }
     if (bodyText.length > 200_000) {
       throw new AiProviderError('Модель вернула слишком большой ответ.', 502)
     }
@@ -142,6 +189,7 @@ export async function requestOnce(
     // forward that fragment to the repair prompt as if it were complete.
     if (choice?.finish_reason === 'length' || typeof content !== 'string' || !content.trim()) {
       const empty = new AiProviderError('Модель вернула пустой ответ.', 502)
+      empty.emptyResponse = true
       empty.retryWithMoreTokens = choice?.finish_reason === 'length'
       throw empty
     }

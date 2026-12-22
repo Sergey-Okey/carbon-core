@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createJiti } from 'jiti'
 const jiti = createJiti(import.meta.url)
-const { classifyTimiIntent, selectTimiConfig } = await jiti.import('../server/utils/timiIntent.ts')
+const { classifyTimiIntent, selectTimiConfig, timiResultKind } = await jiti.import('../server/utils/timiIntent.ts')
 const { parseLifeCommand, normalizeLifeValue, encryptLifeValue, decryptLifeValue, containsPrivateLifeText } = await jiti.import('../server/utils/timiLifeProfile.ts')
 const { memoryQuery, relevantPublicContextQuery } = await jiti.import('../server/utils/timiContext.ts')
 const { normalizeReply } = await jiti.import('../server/utils/aiProtocol.ts')
@@ -11,14 +11,48 @@ const { needsActionConfirmation, bulkArchiveActions, prepareConfirmation } = awa
 const { executeTimiTool, requestTimiTools } = await jiti.import('../server/utils/timiTools.ts')
 const cfg = { model:'deepseek/deepseek-v4.1-flash-1214', transport:'polza', baseUrl:'https://polza.ai/api/v1', apiKey:'fixture-not-real', timeoutMs:1000 }
 const scope = { activeBoard:{id:'b',name:'Цель'}, activeBoardOnly:true, tasks:[{id:'a',title:'Проверить спрос',type:'TASK_WEEK',onBoard:true},{id:'other',type:'TASK_WEEK',title:'Чужая задача',onBoard:false}], habits:[{id:'h', title:'Ходить'}], boards:[{id:'b',name:'Цель'}], planning:{partial:false} }
-test('Polza: одна модель Flash для команды, сложных целей и уточнений', () => {
+test('Polza: Flash для команд, Luna для диалога, целей и их уточнений', t => {
+  const previous = process.env.TIMI_POLZA_CHAT_MODEL
+  t.after(() => {
+    if (previous === undefined) delete process.env.TIMI_POLZA_CHAT_MODEL
+    else process.env.TIMI_POLZA_CHAT_MODEL = previous
+  })
+  delete process.env.TIMI_POLZA_CHAT_MODEL
   assert.equal(classifyTimiIntent('Создай задачу купить продукты'),'executor')
   assert.equal(classifyTimiIntent('Составь план запуска бизнеса'),'planner')
   assert.equal(classifyTimiIntent('Только на пятницу',[{role:'user',content:'Составь план запуска бизнеса'}]),'planner')
   assert.equal(selectTimiConfig(cfg,'executor',null).model,cfg.model)
-  assert.equal(selectTimiConfig(cfg,'planner','другая-модель').model,cfg.model)
+  assert.equal(selectTimiConfig(cfg,'planner','другая-модель').model,'openai/gpt-6-luna')
   assert.equal(selectTimiConfig(cfg,'planner',null).thinking,true)
-  assert.equal(selectTimiConfig(cfg,'planner',null,true).model,cfg.model)
+  assert.equal(selectTimiConfig(cfg,'planner',null,true).model,'openai/gpt-6-luna')
+  assert.equal(selectTimiConfig(cfg,'coach',null).model,'openai/gpt-6-luna')
+  process.env.TIMI_POLZA_CHAT_MODEL = 'deepseek/deepseek-v4-pro'
+  assert.equal(selectTimiConfig(cfg,'planner',null).model,'openai/gpt-6-luna')
+  process.env.TIMI_POLZA_CHAT_MODEL = cfg.model
+  assert.equal(selectTimiConfig(cfg,'planner',null).model,cfg.model)
+  const direct = {...cfg,transport:'deepseek',model:'deepseek-flash',baseUrl:'https://api.deepseek.com'}
+  assert.equal(selectTimiConfig(direct,'planner','deepseek-v4-pro').model,direct.model)
+})
+test('результат по текущей теме, контекст меняется после нового вопроса', () => {
+  for (const [kind, requests] of Object.entries({
+    plan: ['Хочу открыть кухню во дворе', 'Разбери цель', 'Составь план', 'Составь палн на неделю', 'Хачу начать бегать'],
+    options: ['Сравни две стратегии', 'Дай варианты', 'Какие есть альтернативы?', 'Как выбрать блюдо для теста кухни?'],
+    stages: ['Добавь этап с задачами', 'Разбей цель на этапы'],
+  })) {
+    for (const input of requests) {
+      assert.equal(timiResultKind(input),kind,input)
+      assert.equal(classifyTimiIntent(input),'planner',input)
+    }
+  }
+  for (const input of ['Хочу спать', 'Хочу просто выговориться', 'Я не хочу ничего планировать', 'Почему мой план не сработал?',
+    'Какой у меня план на сегодня?', 'Создай задачу составить план', 'Напомни сравнить варианты']) {
+    assert.equal(timiResultKind(input),null,input)
+  }
+  const history = [{role:'user',content:'Составь план запуска бизнеса'}]
+  assert.equal(timiResultKind('Бюджет 5000',history),'plan')
+  history.push({role:'user',content:'Какая погода в Москве?'})
+  assert.equal(timiResultKind('А если завтра?',history),null)
+  assert.equal(timiResultKind('Вернёмся к бизнесу',history),'plan')
 })
 test('чувствительные поля требуют точного ввода, шифр не читается другим аккаунтом', () => {
   assert.deepEqual(parseLifeCommand('Согласен на хранение и использование финансовых данных'), {kind:'consent',category:'finances'})

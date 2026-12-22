@@ -56,7 +56,7 @@
         <div
           class="timi-panel__status"
           :class="{ 'is-error': status === 'error' }"
-          aria-live="polite"
+          :aria-live="demoExhausted ? 'off' : 'polite'"
         >
           <span
             v-if="!mobileWorkspace && !topic && !pendingCard && !showQuota"
@@ -78,8 +78,11 @@
             <span class="timi-panel__word-text">{{ cardLabel }}</span>
             <X :size="16" aria-hidden="true" />
           </button>
+          <span v-else-if="showQuota && countdown" class="timi-panel__quota" role="timer" aria-live="off">
+            Новые запросы через <span class="timi-panel__countdown">{{ countdown }}</span>
+          </span>
           <span v-else-if="showQuota" class="timi-panel__quota" role="status">
-            <template v-if="demoExhausted">Бесплатные запросы закончились</template>
+            <template v-if="demoExhausted">{{ resetAt ? 'Проверяю лимит…' : 'Бесплатные запросы закончились' }}</template>
             <template v-else>Осталось {{ demoRemaining }} из 3 запросов</template>
           </span>
           <span v-else-if="!mobileWorkspace" class="timi-panel__word" role="status">
@@ -274,6 +277,7 @@
 </template>
 
 <script setup lang="ts">
+import { useDocumentVisibility } from '@vueuse/core'
 import AlertCircle from 'lucide-vue-next/dist/esm/icons/circle-alert.js'
 import Archive from 'lucide-vue-next/dist/esm/icons/archive.js'
 import ArrowUp from 'lucide-vue-next/dist/esm/icons/arrow-up.js'
@@ -303,8 +307,29 @@ const {
   send, clear, messages, status, activeChatId, draft, pendingOptions, askOption, progressLabel, appliedActions,
   cancel, undoAppliedAction, dismissAppliedActions, pendingCard, cardOpener, analyzePhoto, editUserMessage, retryLast,
 } = useTimi()
-const { isDemo: isTimiDemo, limited: timiLimited, remaining: demoRemaining, exhausted: demoExhausted } = useTimiDemoQuota()
+const { isDemo: isTimiDemo, limited: timiLimited, remaining: demoRemaining, exhausted: demoExhausted, resetAt } = useTimiDemoQuota()
 const showQuota = computed(() => timiLimited.value && demoRemaining.value !== null && status.value !== 'typing')
+const countdown = ref('')
+const visibility = useDocumentVisibility()
+// Tick only while the locked panel is visible. The shared store alone refreshes access.
+watch([demoExhausted, resetAt, visibility], ([locked, deadline, state], _, onCleanup) => {
+  countdown.value = ''
+  if (!locked || !deadline || state !== 'visible') return
+  let timer: ReturnType<typeof setTimeout>
+  function tick() {
+    const ms = deadline - Date.now()
+    if (ms <= 0) {
+      countdown.value = ''
+      return
+    }
+    const seconds = Math.ceil(ms / 1000)
+    countdown.value = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
+      .map(value => String(value).padStart(2, '0')).join(':')
+    timer = setTimeout(tick, ms % 1000 || 1000)
+  }
+  tick()
+  onCleanup(() => clearTimeout(timer))
+}, { immediate: true })
 
 const TIMI_ACTION_ICONS: Record<TimiActionReport['kind'], typeof Plus> = {
   add: Plus,
@@ -1481,6 +1506,17 @@ watch(activeChatId, detachCard)
 .timi-panel__file-error {
   font-size: var(--text-xs);
   color: var(--color-text-secondary);
+}
+
+.timi-panel__quota {
+  text-align: center;
+  text-wrap: balance;
+}
+
+.timi-panel__countdown {
+  color: var(--color-text-primary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .timi-panel__limit {

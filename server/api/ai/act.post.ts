@@ -5,7 +5,7 @@ import { timiAssistantText } from '../../../shared/timiHistory'
 import { createError, defineEventHandler, type H3Event, readBody } from 'h3'
 import { readOAuthSession } from '../../utils/oauth'
 import { enforceRateLimit } from '../../utils/rateLimit'
-import { assertTimiDemoAvailable, withTimiDemoQuota } from '../../utils/timiDemoQuota'
+import { assertTimiDemoAvailable, readTimiDemoQuota, withTimiDemoQuota } from '../../utils/timiDemoQuota'
 import { isDatabaseConfigured } from '../../utils/database'
 import { requireCloudRuntime } from '../../utils/runtimeMode'
 import { ensureAllSchemas } from '../../utils/ensureSchema'
@@ -14,16 +14,16 @@ import { checkInLabel, guideTimeZone, parseGuideCheckIn } from '../../utils/timi
 import { selectContextWidget, shouldRenderSummaryWidget } from '../../utils/timiContextWidget'
 import { issueTimiSpeech } from '../../utils/timiSpeech'
 import { readTimiAiConfig, readPlanModelOverride } from '../../utils/aiConfig'
-import { classifyTimiIntent, intentBlock, selectTimiConfig } from '../../utils/timiIntent'
+import { classifyTimiIntent, intentBlock, selectTimiConfig, timiResultKind } from '../../utils/timiIntent'
 import { containsPrivateLifeText, handleLifeCommand, parseLifeCommand, readLifeBrief } from '../../utils/timiLifeProfile'
 import { readPublicContext, readRelevantMemory } from '../../utils/timiContext'
-import { acceptsNativeTools, requestTimiTools } from '../../utils/timiTools'
+import { acceptsNativeTools, incompleteTimiResponse, requestTimiResult, requestTimiTools } from '../../utils/timiTools'
 import type { TimiAction, TimiReply } from '../../utils/aiProtocol'
 import { bulkArchiveActions, CANCEL_ACTION, clearConfirmation, CONFIRM_ACTION, consumeConfirmation, isBulkArchiveRequest, needsActionConfirmation, prepareConfirmation, stageConfirmation } from '../../utils/timiConfirm'
 import { parseSupportFeedback, supportApproaches, type SupportApproach } from '../../utils/timiSupportFeedback'
 import { normalizeReply } from '../../utils/aiProtocol'
 import { hasStageTaskBundle, needsStageTaskBundle, needsTimiAnswerExpansion, removeTimiPreamble } from '../../utils/timiResponseQuality'
-import { AiProviderError, requestChatCompletion, type ChatMessage } from '../../utils/aiProvider'
+import { AiProviderError, prepareTimiResult, requestChatCompletion, type ChatMessage } from '../../utils/aiProvider'
 import { buildSearchBlock, readPages, searchWeb } from '../../utils/aiSearch'
 import {
   appendExchange,
@@ -65,18 +65,26 @@ function text(value: unknown, max: number): string {
   return typeof value === 'string' ? value.trim().slice(0, max) : ''
 }
 
-function parseHistory(value: unknown): ChatMessage[] {
+type HistoryTime = { index: number; createdAt: string }
+
+function parseHistory(value: unknown, times: HistoryTime[]): ChatMessage[] {
   if (!Array.isArray(value)) return []
   const out: ChatMessage[] = []
   for (const item of value.slice(-MAX_HISTORY)) {
     if (!item || typeof item !== 'object') continue
-    const row = item as { role?: unknown; text?: unknown }
+    const row = item as { role?: unknown; text?: unknown; createdAt?: unknown }
     const role = row.role === 'assistant' ? 'assistant' : row.role === 'user' ? 'user' : null
     const content = text(row.text, role === 'assistant' ? MAX_HISTORY_TEXT : MAX_TEXT)
     if (!role || !content) continue
     if (role === 'user' && (parseGuideCommand(content) || parseSupportFeedback(content) || parseLifeCommand(content))) continue
     if (containsPrivateLifeText(content)) continue
     if (role === 'assistant' && /^(?:Запомнил:|Помню:|Больше не использую в памяти:|Стиль поддержки:|Сбросил стиль поддержки)/u.test(content)) continue
+    if (role === 'user' && typeof row.createdAt === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(row.createdAt)) {
+      const timestamp = Date.parse(row.createdAt)
+      if (timestamp <= Date.now() && new Date(timestamp).toISOString() === row.createdAt) {
+        times.push({ index: out.length, createdAt: row.createdAt })
+      }
+    }
     out.push({ role, content })
   }
   return out
@@ -105,6 +113,7 @@ function envInt(name: string, fallback: number): number {
 }
 
 export async function runTimiAct(event: H3Event, regenerate = false) {
+  const deadline = Date.now() + 80_000 // keep time for the response below the proxy's 90s timeout
   const session = readOAuthSession(event)
   if (regenerate && !session) throw createError({ statusCode: 401, statusMessage: 'Войдите в аккаунт.' })
   const guestLimit = envInt('AI_RATE_LIMIT_GUEST', 5)
@@ -122,8 +131,20 @@ export async function runTimiAct(event: H3Event, regenerate = false) {
   const voiceInput = body?.inputMode === 'voice'
   if (voiceInput && !session?.id) throw createError({ statusCode: 401, statusMessage: 'Войди, чтобы поговорить с Тими.' })
   if (voiceInput && !paid) throw createError({ statusCode: 403, data: { code: 'SUBSCRIPTION_REQUIRED' } })
-  const respond = () => withTimiProgress(event, session?.id, body?.requestId, () => respondToTimi(body, userText, voiceInput, session, regenerate))
-  return paid ? respond() : withTimiDemoQuota(event, respond, session?.id)
+  const respond = () => withTimiProgress(event, session?.id, body?.requestId, () => respondToTimi(body, userText, voiceInput, session, regenerate, deadline))
+  try {
+    return await (paid ? respond() : withTimiDemoQuota(event, respond, session?.id))
+  } catch (error) {
+    if (!(error instanceof AiProviderError && error.emptyResponse)) throw error
+    // Handle only after quota rollback. Never log the prompt, arguments,
+    // account, board, provider response or reasoning.
+    console.warn('[timi] incomplete_response', { voiceInput, regenerate })
+    return {
+      chatId: chatIdOf(body?.chatId), reply: guideReply(error.message),
+      failed: true, persisted: false, searched: null, memory: [],
+      ...(!paid ? { demoQuota: readTimiDemoQuota(event, session?.id) } : {}),
+    }
+  }
 }
 
 async function respondToTimi(
@@ -132,6 +153,7 @@ async function respondToTimi(
   voiceInput: boolean,
   session: ReturnType<typeof readOAuthSession>,
   regenerate: boolean,
+  deadline: number,
 ) {
   const profileAvailable = Boolean(session?.id) && isDatabaseConfigured()
   const guideCommand = !regenerate ? parseGuideCommand(userText) : null
@@ -230,7 +252,13 @@ async function respondToTimi(
   }
 
   const { snapshot } = parseSnapshot(body?.snapshot)
-  const history = parseHistory(body?.history)
+  const times: HistoryTime[] = []
+  const history = parseHistory(body?.history, times)
+  const now = new Date().toISOString()
+  const hasPause = times.some(({ createdAt }, index) => {
+    const next = times[index + 1]?.createdAt ?? now
+    return next > createdAt && (next.slice(0, 10) !== createdAt.slice(0, 10) || Date.parse(next) - Date.parse(createdAt) >= 3_600_000)
+  })
   let profile: GuideProfile = {}
   let supportApproach: SupportApproach | null = null
   if (profileAvailable) {
@@ -258,11 +286,12 @@ async function respondToTimi(
   }
 
   const intent = classifyTimiIntent(userText, history)
-  const planRequest = !voiceInput && intent === 'planner'
+  const resultKind = timiResultKind(userText, history)
+  const planRequest = intent === 'planner'
   const activeConfig = selectTimiConfig(config, intent, readPlanModelOverride(), voiceInput, userText)
   const answerTokens = activeConfig.transport === 'openai-gpt5' && !voiceInput
     ? (planRequest ? 6000 : 4000)
-    : (planRequest ? 4000 : activeConfig.thinking ? 3200 : 2400)
+    : (resultKind === 'options' ? 2400 : planRequest ? 4000 : activeConfig.thinking ? 3200 : 2400)
 
   const persistent = !regenerate && Boolean(session) && isDatabaseConfigured() && !containsPrivateLifeText(userText)
   let serverChatId: string | null = null
@@ -298,20 +327,41 @@ async function respondToTimi(
     ...(supportApproach ? [{ role: 'system' as const, content: 'Пользователь явно выбрал стиль поддержки. Применяй, если это уместно в этом запросе: ' + supportApproaches[supportApproach] }] : []),
     ...(next ? [{ role: 'system' as const, content: 'Ниже предварительная подсказка по видимым задачам, это данные, не готовый ответ. Сам реши, в чём помочь и какой первый шаг предложить. Не копируй формулировку, не обещай изменений, не выдумывай сроки. Если текущий вопрос или история уточняют контекст, учитывай их: ' + JSON.stringify(next) }] : []),
     ...(voiceInput ? [{ role: 'system' as const, content: 'Это распознанная речь. Ответь коротко и естественно для озвучивания. Если запрос неразборчив, уточни. Голосом нельзя менять доску или настройки; не говори, что внёс изменения, и предложи отправить явную команду текстом, если это нужно.' }] : []),
+    ...(hasPause ? [{ role: 'system' as const, content: JSON.stringify({ historyTimestampsUTC: times, nowUTC: now }) }] : []),
     ...history,
     { role: 'user', content: userText },
   ]
 
   const stageBundle = needsStageTaskBundle(userText)
+  let context = messages
+  function boundedConfig(cap = 80_000) {
+    const remaining = deadline - Date.now()
+    if (remaining < 1000) throw incompleteTimiResponse()
+    return { ...activeConfig, timeoutMs: Math.min(cap, activeConfig.timeoutMs, remaining) }
+  }
+  const complete = (input: ChatMessage[]) => resultKind
+    ? requestTimiResult(boundedConfig(), input, answerTokens, resultKind, voiceInput)
+    : requestChatCompletion(activeConfig, input, answerTokens)
   let raw: string
   let toolProposals: TimiAction[] = []
   try {
-    if (!voiceInput && !regenerate && acceptsNativeTools(activeConfig)) {
+    if (resultKind) {
+      const timeForBrief = Math.min(25_000, deadline - Date.now() - 15_000)
+      if (timeForBrief >= 1000) context = await prepareTimiResult(boundedConfig(timeForBrief), messages, 3200)
+      try {
+        raw = await complete(context)
+      } catch (error) {
+        if (!(error instanceof AiProviderError && error.emptyResponse) || deadline - Date.now() < 5000) throw error
+        // One new synthesis, never echo partially generated arguments.
+        raw = await complete(context)
+      }
+    } else if (!voiceInput && !regenerate && acceptsNativeTools(activeConfig)) {
       const result = await requestTimiTools(activeConfig, messages, answerTokens, { input: userText, snapshot, lifeProfile: [...memory, ...privateBrief], memory: relevantMemory, readOnly: !session || Boolean(snapshot?.readOnly) })
       raw = result.raw
       toolProposals = result.proposals
-    } else raw = await requestChatCompletion(activeConfig, messages, answerTokens)
+    } else raw = await complete(context)
   } catch (error) {
+    if (error instanceof AiProviderError && error.emptyResponse) throw incompleteTimiResponse()
     const statusCode =
       error instanceof AiProviderError ? error.statusCode : 502
     throw createError({
@@ -326,15 +376,15 @@ async function respondToTimi(
   let reply = normalizeReply(raw)
   if (!reply) {
     try {
-      const repairRaw = await requestChatCompletion(activeConfig, [
-        ...messages,
+      const repairRaw = await complete([
+        ...context,
         { role: 'assistant', content: raw.slice(0, 4000) },
         {
           role: 'system',
           content:
             'Ответ не разобрался как JSON. Верни тот же ответ строго одним JSON-объектом с полями message, question, options, actions, memory, widget, liveWidget. Без текста до и после.',
         },
-      ], answerTokens)
+      ])
       reply = normalizeReply(repairRaw)
       if (reply) raw = repairRaw
     } catch {
@@ -342,10 +392,7 @@ async function respondToTimi(
     }
   }
   if (!reply) {
-    throw createError({
-      statusCode: 502,
-      statusMessage: 'Ответ не сложился. Повтори попытку.',
-    })
+    throw incompleteTimiResponse()
   }
 
   // Reuse the same single retry for a missed correction or an empty promise.
@@ -369,13 +416,13 @@ async function respondToTimi(
   const missingStageTasks = !voiceInput && stageBundle && !reply.question && !hasStageTaskBundle(toolProposals.length ? toolProposals : reply.actions)
   if (missingStageTasks || (!toolProposals.length && needsExpansion(reply))) {
     try {
-      const expandedRaw = await requestChatCompletion(activeConfig, [
-        ...messages,
+      const expandedRaw = await complete([
+        ...context,
         { role: 'assistant', content: raw },
         { role: 'system', content: missingStageTasks
           ? 'Пользователь просит новый этап с задачами вместе. Верни одно действие createMilestone с title, branch при необходимости и массивом tasks. Если ветка неясна, задай один вопрос и не возвращай действий. Строго JSON.'
           : 'Выполни исходную просьбу сейчас. Сразу дай конкретный ответ или первые шаги без вступления и обещаний. Если пользователь изменил условия, учти новые ограничения и пересмотри только ту часть решения, на которую они влияют. Не выдумывай факты. Задай один точный вопрос, только если без уточнения нельзя продолжить. Верни тот же JSON-формат.' },
-      ], answerTokens)
+      ])
       const expanded = normalizeReply(expandedRaw)
       if (expanded && (missingStageTasks ? (expanded.question || hasStageTaskBundle(expanded.actions)) : !needsExpansion(expanded))) {
         toolProposals = []
@@ -389,6 +436,7 @@ async function respondToTimi(
   }
 
   let searched: string | null = publicContext?.query ?? null
+  if (resultKind && reply.search && (next || publicContext || deadline - Date.now() < 20_000)) throw incompleteTimiResponse()
   if (reply.search && !next && !publicContext) {
     const query = reply.search
     try {
@@ -396,13 +444,13 @@ async function respondToTimi(
       const results = await searchWeb(query)
       if (results.length) {
         const pages = await readPages(results)
-        const secondRaw = await requestChatCompletion(activeConfig, [
-          ...messages,
+        const secondRaw = await complete([
+          ...context,
           { role: 'assistant', content: raw },
           { role: 'system', content: buildSearchBlock(query, results, pages) },
-        ], answerTokens)
+        ])
         const second = normalizeReply(secondRaw)
-        if (second) {
+        if (second && !second.search) {
           reply = {
             ...second,
             actions: second.actions,
@@ -410,10 +458,11 @@ async function respondToTimi(
             options: second.options.length ? second.options : reply.options,
             search: null,
           }
+          searched = query
         }
-        if (second) searched = query
       }
-    } catch {
+    } catch (error) {
+      if (error instanceof AiProviderError && error.emptyResponse) throw incompleteTimiResponse()
       // An inaccessible source must not be reported as verified.
     }
     if (!searched) {
@@ -425,12 +474,24 @@ async function respondToTimi(
     }
   }
 
+  // An ordinary conversation may spontaneously offer buttons. Do not let
+  // those bypass the result schema, or give this formatting pass write access.
+  if (!resultKind && reply.question && reply.options.length) {
+    const original = reply
+    reply = { ...original, options: [] }
+    try {
+      const formatted = normalizeReply(await requestTimiResult(boundedConfig(), [
+        ...context, { role: 'assistant', content: JSON.stringify({ message: original.message, question: original.question, options: original.options }) },
+      ], 2400, 'options', voiceInput))
+      if (formatted?.question && !formatted.search && !formatted.actions.length && formatted.options.length) {
+        reply = { ...reply, question: formatted.question, options: formatted.options }
+      }
+    } catch {
+      // The original question can still be answered in the chat.
+    }
+  }
   if (!stageBundle && !toolProposals.length && needsExpansion(reply)) {
-    throw createError({
-      statusCode: 502,
-      statusMessage: 'Модель не ответила по существу. Попробуй ещё раз.',
-      data: { code: 'TIMI_ANSWER_INCOMPLETE' },
-    })
+    throw incompleteTimiResponse()
   }
   reply = removeTimiPreamble(userText, reply)
 

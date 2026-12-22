@@ -1,9 +1,10 @@
 import { markTimiProgress } from './timiProgress'
 import type { AiConfig } from './aiConfig'
 import type { ChatMessage } from './aiProvider'
-import { AiProviderError } from './aiProvider'
+import { AiProviderError, timiCompletionParams } from './aiProvider'
 import { normalizeReply, type TimiAction } from './aiProtocol'
-import type { AiPromptWorkspaceSnapshot } from './aiPrompt'
+import { TIMI_RESULT_INSTRUCTION, type AiPromptWorkspaceSnapshot } from './aiPrompt'
+import { parseTimiResult, timiResultTool, type ResultKind } from './timiResult'
 import { allowsGuideChanges, allowedGuideActions, safeGuideValue } from './timiGuide'
 import { buildSearchBlock, readPages, searchWeb } from './aiSearch'
 
@@ -105,31 +106,69 @@ export async function executeTimiTool(call: ModelCall, ctx: ToolContext): Promis
 }
 
 export function acceptsNativeTools(config: AiConfig) {
-  return process.env.AI_NATIVE_TOOLS === '1' && (config.transport === 'deepseek' || config.transport === 'polza' && config.model.startsWith('deepseek/'))
+  return process.env.AI_NATIVE_TOOLS === '1' && (config.transport === 'deepseek' ||
+    (config.transport === 'polza' && /^(deepseek|openai)\//.test(config.model)))
 }
 
-export async function requestTimiTools(config: AiConfig, messages: ChatMessage[], maxTokens: number, ctx: ToolContext) {
-  async function call(input: unknown[], useTools: boolean): Promise<AssistantToolMessage> {
-    markTimiProgress('model')
-    const response = await fetch(config.baseUrl + '/chat/completions', {
+export function incompleteTimiResponse() {
+  const error = new AiProviderError('Не удалось получить ответ целиком. Попробуй ещё раз.', 502)
+  error.emptyResponse = true
+  return error
+}
+
+async function call(config: AiConfig, input: unknown[], maxTokens: number, mode: 'auto' | 'none' | 'result'): Promise<AssistantToolMessage> {
+  markTimiProgress('model')
+  // Named tool_choice requires non-thinking mode on DeepSeek. The reasoning
+  // pass runs separately. Only the direct DeepSeek API uses the beta URL.
+  const strict = mode === 'result'
+  const baseUrl = strict && config.transport === 'deepseek' ? 'https://api.deepseek.com/beta' : config.baseUrl
+  const params = strict
+    ? { tools: [timiResultTool], tool_choice: { type: 'function', function: { name: timiResultTool.function.name } } }
+    : mode === 'auto' ? { tools: TIMI_TOOLS, tool_choice: 'auto' }
+      : { tools: TIMI_TOOLS, tool_choice: 'none', response_format: { type: 'json_object' } }
+  try {
+    const response = await fetch(baseUrl + '/chat/completions', {
       method: 'POST', headers: { authorization: 'Bearer ' + config.apiKey, 'content-type': 'application/json' },
       redirect: 'error', signal: AbortSignal.timeout(config.timeoutMs),
       body: JSON.stringify({
-        model: config.model, messages: input, max_tokens: Math.min(maxTokens, 8000),
-        ...(config.transport === 'polza' ? { reasoning: { enabled: config.thinking === true } } : { thinking: { type: config.thinking ? 'enabled' : 'disabled' } }),
-        ...(useTools ? { tools: TIMI_TOOLS, tool_choice: 'auto' } : { tools: TIMI_TOOLS, tool_choice: 'none', response_format: { type: 'json_object' } }),
+        model: config.model, messages: input,
+        ...timiCompletionParams(config, Math.min(maxTokens, 8000)),
+        ...params,
       }),
     })
+    if (response.status === 401 || response.status === 403) throw new AiProviderError('Агент не настроен на сервере.', 503)
+    if (response.status === 429) throw new AiProviderError('Модель перегружена, попробуй через минуту.', 429)
     if (!response.ok) throw new AiProviderError(response.status === 402 ? 'Лимит расходов модели исчерпан. Попробуй позже.' : 'Модель не ответила.', response.status === 402 ? 503 : 502)
     const raw = await response.text()
     if (raw.length > 200_000) throw new AiProviderError('Ответ модели слишком большой.', 502)
-    const choice = JSON.parse(raw).choices?.[0]
-    if (!choice?.message || choice.finish_reason === 'length') throw new AiProviderError('Ответ модели не завершён.', 502)
+    const choice = JSON.parse(raw)?.choices?.[0]
+    if (!choice?.message || choice.finish_reason === 'length' || (strict && choice.finish_reason !== 'tool_calls')) {
+      throw incompleteTimiResponse()
+    }
     return choice.message as AssistantToolMessage
+  } catch (error) {
+    if (error instanceof AiProviderError) throw error
+    if (error instanceof SyntaxError || (error instanceof Error && ['AbortError', 'TimeoutError'].includes(error.name))) throw incompleteTimiResponse()
+    throw new AiProviderError('Не удалось связаться с моделью.', 502)
   }
-  const first = await call(messages, true)
+}
+
+export async function requestTimiResult(config: AiConfig, messages: ChatMessage[], maxTokens: number, kind: ResultKind, voice: boolean) {
+  const finalConfig = config.transport === 'openai-gpt5' ? config : { ...config, thinking: false, reasoningEffort: 'none' as const }
+  const input = [...messages, { role: 'system', content: TIMI_RESULT_INSTRUCTION + '\nresult_kind=' + kind }]
+  const answer = await call(finalConfig, input, maxTokens, 'result')
+  const calls = answer.tool_calls
+  if (!Array.isArray(calls) || calls.length !== 1 || calls[0]?.type !== 'function' ||
+    calls[0]?.function?.name !== timiResultTool.function.name) throw incompleteTimiResponse()
+  const raw = parseTimiResult(calls[0].function.arguments, kind, voice)
+  if (!raw) throw incompleteTimiResponse()
+  return raw
+}
+
+export async function requestTimiTools(config: AiConfig, messages: ChatMessage[], maxTokens: number, ctx: ToolContext) {
+  const first = await call(config, messages, maxTokens, 'auto')
   if (!first.tool_calls?.length) {
-    if (typeof first.content !== 'string' || !first.content.trim()) throw new AiProviderError('Модель не ответила.', 502)
+    if (typeof first.content !== 'string' || !first.content.trim()) throw incompleteTimiResponse()
     return { raw: first.content, proposals: [] as TimiAction[] }
   }
   if (!Array.isArray(first.tool_calls) || first.tool_calls.length > 4 || first.tool_calls.some(call => call?.type !== 'function' || typeof call.id !== 'string' || typeof call.function?.name !== 'string')) throw new AiProviderError('Слишком много или некорректный формат инструментов.', 502)
@@ -143,7 +182,11 @@ export async function requestTimiTools(config: AiConfig, messages: ChatMessage[]
     if (result.action) proposals.push(result.action)
     outputs.push({ role: 'tool', tool_call_id: invocation.id, content: JSON.stringify(result.result).slice(0, 16_000) })
   }
-  const final = await call([...messages, { role: 'assistant', content: first.content ?? null, tool_calls: first.tool_calls, ...(typeof first.reasoning_content === 'string' ? { reasoning_content: first.reasoning_content } : {}) }, ...outputs, { role: 'system', content: 'Дай полезный окончательный ответ строго в исходном JSON-формате. Вызовы предложили действия, но ничего не применили.' }], false)
-  if (typeof final.content !== 'string' || !final.content.trim() || final.tool_calls?.length) throw new AiProviderError('Модель не завершила ответ.', 502)
+  const deepseek = config.transport === 'deepseek' || config.model.startsWith('deepseek/')
+  const final = await call(config, [...messages, {
+    role: 'assistant', content: first.content ?? null, tool_calls: first.tool_calls,
+    ...(deepseek && typeof first.reasoning_content === 'string' ? { reasoning_content: first.reasoning_content } : {}),
+  }, ...outputs, { role: 'system', content: 'Дай полезный окончательный ответ строго в исходном JSON-формате. Вызовы предложили действия, но ничего не применили.' }], maxTokens, 'none')
+  if (typeof final.content !== 'string' || !final.content.trim() || final.tool_calls?.length) throw incompleteTimiResponse()
   return { raw: final.content, proposals }
 }

@@ -1,0 +1,96 @@
+import { looksLikeSecret } from './aiProtocol'
+
+export type ResultKind = 'plan' | 'stages' | 'options'
+
+// Keep the schema within the shared DeepSeek / OpenAI strict subset.
+// DeepSeek does not accept minLength, maxLength, minItems or maxItems.
+const text = { type: 'string' }
+const strings = { type: 'array', items: text }
+function closed(properties: Record<string, unknown>) {
+  return { type: 'object', additionalProperties: false, properties, required: Object.keys(properties) }
+}
+const stage = closed({
+  title: text,
+  description: text,
+  tasks: strings,
+  parent: { type: 'integer', minimum: -1, maximum: 10 },
+})
+const writes = ['none', 'createBoardPlan', 'createMilestone']
+const parameters = closed({
+  message: text, question: text, options: strings,
+  stages: { type: 'array', items: stage },
+  search: text, write: { type: 'string', enum: writes }, name: text, branch: text,
+})
+
+export const timiResultTool = {
+  type: 'function',
+  function: { name: 'submit_timi_result', strict: true, parameters },
+}
+
+function isClosed(value: unknown, keys: string[]): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value) &&
+    Object.keys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key))
+}
+
+function line(value: unknown, limit: number): value is string {
+  return typeof value === 'string' && value.length <= limit
+}
+
+function items(value: unknown, maxCount: number, maxSize: number): value is string[] {
+  return Array.isArray(value) && value.length <= maxCount &&
+    value.every(item => line(item, maxSize) && item.trim() && !looksLikeSecret(item)) &&
+    new Set(value.map(item => item.trim().toLowerCase())).size === value.length
+}
+
+type Stage = { title: string; description: string; tasks: string[]; parent: number }
+function validStages(value: unknown): value is Stage[] {
+  if (!Array.isArray(value) || value.length > 12) return false
+  const titles = new Set<string>()
+  for (const [index, item] of value.entries()) {
+    if (!isClosed(item, stage.required) || !line(item.title, 160) || !item.title.trim() ||
+      looksLikeSecret(item.title) || !line(item.description, 400) || !items(item.tasks, 3, 160) ||
+      typeof item.parent !== 'number' || !Number.isInteger(item.parent) || item.parent < -1 || item.parent >= index) return false
+    const key = item.title.replace(/^\s*\d+[.)]?\s*/, '').trim().toLowerCase()
+    if (!key || titles.has(key)) return false
+    titles.add(key)
+  }
+  return true
+}
+
+// Never pass model-provided actions through the envelope. Derive only two
+// possible proposals from validated fields; act.post still checks permissions.
+export function parseTimiResult(raw: unknown, kind: ResultKind, voice: boolean): string | null {
+  if (typeof raw !== 'string' || raw.length > 24_000) return null
+  let result: unknown
+  try { result = JSON.parse(raw) } catch { return null }
+  if (!isClosed(result, parameters.required)) return null
+  const { message, question, options, stages, search, write, name, branch } = result
+  if (!line(message, 4000) || !message.trim() || !line(question, 240) || !line(search, 160) ||
+    !line(name, 160) || !line(branch, 160) || !items(options, 5, 80) || !validStages(stages) ||
+    typeof write !== 'string' || !writes.includes(write)) return null
+
+  const clarifying = !!question.trim()
+  const searching = !!search.trim()
+  if (options.length === 1 || (question.match(/\?/g)?.length ?? 0) > 1) return null
+  if (!clarifying && !searching && (kind === 'options' ? options.length < 2 : !stages.length)) return null
+  if (write !== 'none' && (clarifying || searching || !stages.length || kind === 'options')) return null
+  if (write === 'createMilestone' && stages.length !== 1) return null
+
+  const actions = []
+  if (write === 'createBoardPlan') actions.push({ kind: write, payload: { name, stages } })
+  if (write === 'createMilestone') {
+    const { title, tasks } = stages[0]
+    actions.push({ kind: write, payload: { branch, title, tasks } })
+  }
+
+  const buttons = clarifying && !voice
+  const lines = [message.trim()]
+  for (const [i, step] of stages.entries()) {
+    lines.push(`${i + 1}. ${step.title}` + (step.description ? ' — ' + step.description : ''))
+    for (const task of step.tasks) lines.push('• ' + task)
+  }
+  if (!buttons) options.forEach((option, index) => lines.push(`${index + 1}. ${option}`))
+  const rendered = lines.join('\n')
+  if (rendered.length > 4000) return null
+  return JSON.stringify({ message: rendered, question, options: buttons ? options : [], actions, search })
+}

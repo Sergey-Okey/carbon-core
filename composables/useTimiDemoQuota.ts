@@ -12,25 +12,40 @@ const useQuotaStore = defineStore('timi-demo-quota', () => {
   const isDemo = computed(() => !auth.isAuthenticated && access.isDemo)
   const active = computed(() => isDemo.value || auth.isAuthenticated)
   const remaining = ref<number | null>(null)
+  const resetAt = ref(0)
   const limited = computed(() => isDemo.value || (auth.isAuthenticated && remaining.value !== null))
   const exhausted = computed(() => limited.value && remaining.value === 0)
   let session = 0
   let revision = 0
   let timer: ReturnType<typeof setTimeout> | undefined
+  let nextCheckAt = 0
   let request: AbortController | undefined
+
+  function scheduleCheck(retry = false) {
+    clearTimeout(timer)
+    const now = Date.now()
+    // Keep checking subscription changes, but never wait a whole minute past reset.
+    // A stale deadline (e.g. device clock ahead) must not start a polling loop.
+    const reset = resetAt.value > now ? resetAt.value + 100 : Infinity
+    const poll = auth.isAuthenticated || retry || (resetAt.value > 0 && reset === Infinity)
+    nextCheckAt = Math.min(reset, poll ? now + 60_000 : Infinity)
+    if (Number.isFinite(nextCheckAt) && !document.hidden)
+      timer = setTimeout(refresh, Math.min(nextCheckAt - now, 2_147_483_647))
+  }
 
   function apply(quota: TimiDemoQuota) {
     revision++
-    clearTimeout(timer)
     remaining.value = quota.remaining
-    if (auth.isAuthenticated) {
-      // A purchase or expiration must refresh access without losing the chat.
-      timer = setTimeout(refresh, 60_000)
-    } else if (quota.resetAt > 0) {
-      // Recheck with the server, including when a device clock is ahead.
-      const delay = quota.resetAt - Date.now() + 100
-      timer = setTimeout(refresh, delay > 0 ? Math.min(delay, 2_147_483_647) : 60_000)
-    }
+    resetAt.value = quota.remaining === null ? 0 : quota.resetAt
+    scheduleCheck()
+  }
+
+  function onVisibilityChange() {
+    clearTimeout(timer)
+    if (document.hidden || !nextCheckAt || !Number.isFinite(nextCheckAt) || request) return
+    const delay = nextCheckAt - Date.now()
+    if (delay <= 0) void refresh()
+    else timer = setTimeout(refresh, Math.min(delay, 2_147_483_647))
   }
 
   async function refresh() {
@@ -43,7 +58,7 @@ const useQuotaStore = defineStore('timi-demo-quota', () => {
       if (!controller.signal.aborted && revision === snapshot) apply(quota)
     } catch {
       // An unknown quota is not a denial. The POST still enforces the limit.
-      if (!controller.signal.aborted && revision === snapshot) timer = setTimeout(refresh, 60_000)
+      if (!controller.signal.aborted && revision === snapshot) scheduleCheck(true)
     } finally {
       if (request === controller) request = undefined
     }
@@ -54,6 +69,8 @@ const useQuotaStore = defineStore('timi-demo-quota', () => {
     request?.abort()
     request = undefined
     clearTimeout(timer)
+    nextCheckAt = 0
+    resetAt.value = 0
     remaining.value = null
   }
 
@@ -64,19 +81,27 @@ const useQuotaStore = defineStore('timi-demo-quota', () => {
       reset()
       if (active) void refresh()
     }, { immediate: true, flush: 'sync' })
-    onScopeDispose(reset)
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    onScopeDispose(() => {
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+      reset()
+    })
   }
 
   function captureSession() {
     const owner = session
     return (quota?: TimiDemoQuota) => {
       if (owner !== session) return false
-      if (quota && active.value) apply(quota)
+      if (quota && active.value) {
+        request?.abort()
+        request = undefined
+        apply(quota)
+      }
       return true
     }
   }
 
-  return { isDemo, limited, remaining, exhausted, captureSession, refresh }
+  return { isDemo, limited, remaining, resetAt, exhausted, captureSession, refresh }
 })
 
 export function useTimiDemoQuota() {

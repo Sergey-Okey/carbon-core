@@ -26,7 +26,7 @@ test('every AI endpoint is rate limited', () => {
   assert.match(act, /envInt\('AI_RATE_LIMIT_GUEST', 5\)/)
   assert.match(act, /envInt\('AI_RATE_LIMIT_USER', 20\)/)
   assert.match(act, /enforceRateLimit\(event, session \? 'ai-act' : 'ai-act-guest', session \? userLimit : guestLimit, 15 \* 60 \* 1000\)/)
-  assert.match(act, /return paid \? respond\(\) : withTimiDemoQuota\(event, respond, session\?\.id\)/)
+  assert.match(act, /return await \(paid \? respond\(\) : withTimiDemoQuota\(event, respond, session\?\.id\)\)/)
   assert.match(read('server/api/ai/demo-quota.get.ts'), /enforceRateLimit\(event, 'ai-demo-quota', 60, 60_000\)/)
 
   for (const file of [
