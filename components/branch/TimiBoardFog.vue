@@ -32,8 +32,11 @@ const particles = Array.from({ length: 28 }, (_, index) => ({
 .timi-board-fog {
   position: absolute;
   inset: 0;
-  z-index: 3;
+  // Above the Vue Flow viewport and selection, below fixed board controls.
+  z-index: 10;
   overflow: hidden;
+  background-color: var(--color-bg);
+  opacity: 1;
   pointer-events: none;
   contain: paint;
 }
@@ -89,15 +92,10 @@ const particles = Array.from({ length: 28 }, (_, index) => ({
   }
 }
 
-.board-fog-enter-active {
-  transition: opacity 260ms ease-out;
-}
-
 .board-fog-leave-active {
   transition: opacity 620ms ease-out;
 }
 
-.board-fog-enter-from,
 .board-fog-leave-to {
   opacity: 0;
 }

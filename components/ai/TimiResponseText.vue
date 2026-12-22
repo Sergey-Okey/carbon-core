@@ -2,7 +2,7 @@
   <div class="timi-response-text">
     <template v-for="(block, index) in responseBlocks" :key="index">
       <aside v-if="block.kind === 'callout' && block.callout" class="timi-response__callout" :data-tone="block.callout">
-        <component :is="callouts[block.callout].icon" :size="18" aria-hidden="true" />
+        <span class="timi-response__callout-icon" aria-hidden="true"><component :is="callouts[block.callout].icon" :size="18" /></span>
         <div>
           <strong>{{ block.title || callouts[block.callout].label }}</strong>
           <p v-for="(line, i) in block.lines" :key="i"><TimiTextParts :parts="line" /></p>
@@ -49,40 +49,49 @@ const responseBlocks = computed(() => parseTimiResponse(props.text, props.source
   p { line-height: var(--leading-normal); }
 
   h3 {
-    font-size: var(--text-lg);
+    font-size: var(--text-md);
     font-weight: var(--weight-semibold);
-    line-height: var(--leading-tight);
+    line-height: var(--leading-normal);
     color: var(--color-text-primary);
 
-    &.is-minor { font-size: var(--text-md); }
+    &.is-minor { font-size: var(--text-sm); }
   }
 
   h3:not(:first-child) { margin-block-start: var(--space-2); }
 
   ul, ol { padding-inline-start: var(--space-5); }
   li + li { margin-block-start: var(--space-2); }
-  li::marker { color: var(--timi-accent, var(--color-accent)); }
+  li::marker { color: var(--color-text-secondary); }
 }
 
 .timi-response__callout {
-  --callout-tone: var(--timi-accent, var(--color-accent));
+  --callout-tone: var(--color-text-secondary);
+
+  @include card-surface-surface;
 
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   gap: var(--space-2);
   align-items: start;
-  border-inline-start: 2px solid var(--callout-tone);
-  background: color-mix(in srgb, var(--callout-tone) 10%, transparent);
   padding: var(--space-3);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   white-space: pre-wrap;
 
-  > svg { color: var(--callout-tone); }
+  &-icon {
+    @include card-head-icon;
+    color: var(--callout-tone);
+  }
   strong {
     display: block;
     color: var(--color-text-primary);
+    font-size: var(--text-md);
+    font-weight: var(--weight-semibold);
   }
-  p { margin-block-start: var(--space-1); }
+  p {
+    margin-block-start: var(--space-1);
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+  }
   &[data-tone="CAUTION"] { --callout-tone: var(--color-error); }
   &[data-tone="SUCCESS"] { --callout-tone: var(--color-success); }
   &[data-tone="NOTE"] { --callout-tone: var(--color-text-secondary); }

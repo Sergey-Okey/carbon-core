@@ -249,10 +249,13 @@ watch(() => [props.kind, filter.value, day.value, branches.activeBoardId], () =>
 
 <style scoped lang="scss">
 .live {
+  @include card-surface-surface;
   display: grid;
   min-inline-size: 0;
   gap: var(--space-2);
-  color: var(--timi-ink, var(--color-text-primary));
+  padding: var(--space-2);
+  border-radius: var(--radius-lg);
+  color: var(--color-text-primary);
 
   header {
     display: grid;
@@ -362,8 +365,8 @@ watch(() => [props.kind, filter.value, day.value, branches.activeBoardId], () =>
     min-inline-size: 0;
     min-block-size: var(--touch-target);
     padding: var(--space-2);
-    border-radius: var(--radius-md);
-    background: color-mix(in srgb, var(--color-surface-2) 65%, transparent);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface-1);
     text-align: start;
 
     .copy {
@@ -406,8 +409,7 @@ watch(() => [props.kind, filter.value, day.value, branches.activeBoardId], () =>
     gap: var(--space-1);
     padding: var(--space-2);
     border: var(--ui-border);
-    border-radius: var(--radius-md);
-    background: color-mix(in srgb, var(--color-surface-2) 65%, transparent);
+    border-radius: var(--radius-sm);
     overflow-wrap: anywhere;
 
     strong { font-size: var(--text-xl); }

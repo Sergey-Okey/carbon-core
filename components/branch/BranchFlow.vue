@@ -10,7 +10,7 @@
         {{ cameraRunning ? 'Остановить показ' : 'Запустить показ' }}
       </AppButton>
     </div>
-    <div v-if="showFirstSteps && !cameraAvailable" class="board-first-steps">
+    <div v-if="showFirstSteps && !cameraAvailable && !timiBoardFogVisible" class="board-first-steps">
       <div class="board-first-steps__shell">
         <header class="board-first-steps__head">
           <div class="board-first-steps__copy">
@@ -94,6 +94,8 @@
           :frames="previewFrames" :branch-id="stageProposals.branchId" :items="stageProposals.items" />
       </template>
 
+      <TimiBoardFog :active="timiBoardFogVisible" />
+
       <BoardTabs @export-png="exportBoardPng" />
 
       <BoardControls :can-add-branch="canAddBranch"
@@ -133,7 +135,6 @@
           " />
       </template>
     </VueFlow>
-    <TimiBoardFog :active="timiBoardFogVisible" />
 
     <NodeEditorModal v-if="editingMilestone" :milestone="editingMilestone" @close="editingMilestone = null"
       @save="handleSaveMilestone" @delete="handleDeleteMilestone" />

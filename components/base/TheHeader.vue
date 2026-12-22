@@ -1,7 +1,7 @@
 <template>
   <header ref="headerRoot" class="header" :class="{ 'has-notifications': activeSheet === 'notifications' }">
     <div class="header__panel header__identity">
-      <HeaderBrand class="header__brand" />
+      <HeaderBrand class="header__brand" :compact="isMobile" />
       <div class="section-title" :title="currentSectionTitle" aria-live="polite">
         {{ currentSectionTitle }}
       </div>
@@ -235,6 +235,9 @@ onBeforeUnmount(() => {
 }
 
 .header__brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
   flex: 0 0 auto;
   white-space: nowrap;
 }

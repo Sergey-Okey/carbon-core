@@ -1,12 +1,16 @@
 <template>
   <div class="header-brand">
-    <img class="header-brand__mark" src="/favicon.svg" alt="" aria-hidden="true" />
-    <div class="header-brand__text">
-      <span class="logo-text">COF Board</span>
-      <span class="logo-icon">COF</span>
-    </div>
+    <img class="header-brand__mark" src="/favicon.svg" width="32" height="32" alt="" aria-hidden="true" />
+    <span class="header-brand__text">{{ compactLabel ? 'COF' : 'COF Board' }}</span>
   </div>
 </template>
+
+<script setup lang="ts">
+import { MOBILE_VIEWPORT_MEDIA } from '~/utils/mobileViewport'
+const props = defineProps<{ compact?: boolean }>()
+const mobile = useMediaQuery(MOBILE_VIEWPORT_MEDIA)
+const compactLabel = computed(() => props.compact ?? mobile.value)
+</script>
 
 <style scoped lang="scss">
 .header-brand {
@@ -38,24 +42,10 @@
   font-weight: var(--weight-bold);
   letter-spacing: 0;
 
-  .logo-text {
-    display: inline;
-  }
-
-  .logo-icon {
-    display: none;
-  }
+  white-space: nowrap;
 
   @include mobile {
-    .logo-text {
-      display: none;
-    }
-
-    .logo-icon {
-      display: inline;
-      font-size: var(--text-sm);
-      font-weight: var(--weight-bold);
-    }
+    font-size: var(--text-sm);
   }
 }
 </style>

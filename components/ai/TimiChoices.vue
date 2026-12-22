@@ -38,17 +38,26 @@ const emit = defineEmits<{ choose: [label: string] }>()
 </script>
 
 <style scoped lang="scss">
+.timi-panel__choices {
+  @include card-surface-surface;
+  display: grid;
+  min-inline-size: 0;
+  gap: 0;
+  padding: var(--space-2);
+  border-radius: var(--radius-lg);
+}
+
 .timi-panel__choices-head {
   display: grid;
   gap: var(--space-1);
-  padding: 0 var(--space-1) var(--space-1);
+  padding: var(--space-1) var(--space-2) var(--space-3);
 }
 
 .timi-panel__choices-question {
   min-inline-size: 0;
   margin: 0;
   overflow-wrap: anywhere;
-  color: var(--input-text-ink);
+  color: var(--color-text-primary);
   font-size: var(--text-md);
   font-weight: var(--weight-semibold);
   line-height: var(--leading-tight);
@@ -60,34 +69,29 @@ const emit = defineEmits<{ choose: [label: string] }>()
 }
 
 .timi-panel__choice {
-  border: 0;
-  border-block-end: var(--ui-border);
   display: flex;
   flex-shrink: 0;
   align-items: center;
   gap: var(--space-2);
   inline-size: 100%;
   min-block-size: var(--touch-target);
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-xs);
+  padding: var(--space-2);
+  border: 0;
+  border-block-start: var(--ui-border);
+  border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--timi-ink, var(--color-text-primary));
+  color: var(--color-text-primary);
   font: inherit;
-  font-size: var(--text-sm);
+  font-size: var(--text-md);
   font-weight: var(--weight-medium);
   line-height: var(--leading-normal);
   text-align: start;
   white-space: normal;
   cursor: pointer;
   touch-action: manipulation;
-  transition:
-    background-color var(--duration-fast) var(--ease-standard),
-    border-color var(--duration-fast) var(--ease-standard),
-    transform var(--duration-fast) var(--ease-standard);
+  transition: background-color var(--transition-standard), transform var(--transition-standard);
 
-  &:active {
-    transform: scale(0.985);
-  }
+  &:active { transform: scale(0.985); }
 
   &:disabled {
     cursor: default;
@@ -95,24 +99,17 @@ const emit = defineEmits<{ choose: [label: string] }>()
   }
 
   &:focus-visible {
-    outline: 2px solid var(--adaptive-icon-color);
-    outline-offset: 2px;
+    outline: none;
+    box-shadow: inset 0 0 0 var(--focus-ring-width) var(--color-text-secondary);
   }
 
   @media (hover: hover) and (pointer: fine) {
-    &:hover {
-      background: var(--color-surface-2);
-    }
+    &:hover { background: var(--color-surface-2); }
   }
 }
 
 .timi-panel__choice-icon {
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: center;
-  inline-size: var(--space-6);
-  block-size: var(--space-6);
+  @include card-head-icon;
   color: var(--color-text-secondary);
 }
 
@@ -123,32 +120,12 @@ const emit = defineEmits<{ choose: [label: string] }>()
 }
 
 .timi-panel__choice-arrow {
-  flex: 0 0 auto;
+  flex: none;
   color: var(--color-text-secondary);
 }
 
-.timi-panel__choice:last-child {
-  border-block-end: 0;
-}
-
 .is-mobile {
-  display: grid;
-  gap: var(--space-2);
-  padding: var(--space-2);
-  border: var(--ui-border);
-  border-radius: var(--radius-lg);
-  background: color-mix(in srgb, var(--color-surface-1) 32%, transparent);
-
-  .timi-panel__choices-head { text-align: center; }
-  .timi-panel__choices-question { line-height: var(--space-5); }
-  .timi-panel__choices-hint {
-    font-size: var(--text-xs);
-    line-height: 1.25;
-  }
-  .timi-panel__choice {
-    min-block-size: var(--space-11);
-    border-radius: var(--radius-xs);
-  }
+  .timi-panel__choice { min-block-size: var(--space-11); }
 }
 
 @media (prefers-reduced-motion: reduce) {

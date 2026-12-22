@@ -81,29 +81,30 @@ function iconOf(item: { icon?: string }) {
 
 <style scoped lang="scss">
 .timi-widget {
-  @include glass;
+  @include card-surface-surface;
   display: grid;
+  min-inline-size: 0;
   gap: var(--space-2);
   padding: var(--space-3);
-  border-radius: var(--radius-md);
-  color: var(--timi-ink, var(--color-text-primary));
+  border-radius: var(--radius-lg);
+  color: var(--color-text-primary);
 
   &__head {
-    display: flex;
-    align-items: center;
+    @include card-head;
     gap: var(--space-2);
+    padding-block-end: var(--space-2);
   }
 
   &__title {
-    @include meta-text;
-    color: var(--timi-ink, var(--color-text-secondary));
-    opacity: 0.8;
+    font-size: var(--text-md);
+    font-weight: var(--weight-semibold);
+    color: var(--color-text-primary);
   }
 
   &__stats {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
-    gap: var(--space-2);
+    grid-template-columns: repeat(auto-fit, minmax(74px, 1fr));
+    gap: var(--space-1);
     margin: 0;
     padding: 0;
     list-style: none;
@@ -111,44 +112,49 @@ function iconOf(item: { icon?: string }) {
 
   &__stat {
     display: grid;
+    min-inline-size: 0;
     gap: var(--space-1);
     padding: var(--space-2);
     border-radius: var(--radius-sm);
-    background: color-mix(in srgb, var(--timi-accent, var(--color-accent)) 10%, transparent);
+    border: var(--ui-border);
   }
 
   &__stat-value {
-    font-size: var(--heading-3, var(--text-xl));
+    font-size: var(--text-xl);
     font-weight: var(--weight-semibold);
     line-height: var(--leading-tight);
+    overflow-wrap: anywhere;
   }
 
   &__stat-label {
     @include caption-text;
-    color: var(--timi-ink, var(--color-text-secondary));
+    color: var(--color-text-secondary);
+    overflow-wrap: anywhere;
   }
 
   &__list,
   &__cards {
     display: grid;
-    gap: var(--space-2);
+    gap: var(--space-1);
     margin: 0;
     padding: 0;
     list-style: none;
   }
 
-  &__cards {
-    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  }
+  &__cards { grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)); }
 
   &__row,
   &__card {
     display: grid;
+    min-inline-size: 0;
     gap: var(--space-1);
     padding: var(--space-2);
-    border: 1px solid color-mix(in srgb, var(--timi-ink, var(--color-text-primary)) 12%, transparent);
     border-radius: var(--radius-sm);
-    background: color-mix(in srgb, var(--glass-surface) 86%, transparent);
+  }
+
+  &__card {
+    border: var(--ui-border);
+    background-color: var(--color-surface-1);
   }
 
   &__row {
@@ -157,9 +163,12 @@ function iconOf(item: { icon?: string }) {
     gap: var(--space-2);
   }
 
+  &__row + &__row { border-block-start: var(--ui-border); }
+
   &__actions {
     display: inline-flex;
     align-items: center;
+    flex-wrap: wrap;
     gap: var(--space-1);
   }
 
@@ -167,40 +176,29 @@ function iconOf(item: { icon?: string }) {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    inline-size: var(--space-6);
-    block-size: var(--space-6);
+    inline-size: var(--space-8);
+    block-size: var(--space-8);
     padding: 0;
-    border: 1px solid color-mix(in srgb, var(--timi-ink, var(--color-text-primary)) 18%, transparent);
+    border: var(--ui-border);
     border-radius: var(--radius-full);
-    background: color-mix(in srgb, var(--glass-surface) 70%, transparent);
-    color: color-mix(in srgb, var(--timi-ink, var(--color-text-primary)) 80%, transparent);
+    background: var(--color-surface-1);
+    color: var(--color-text-secondary);
     cursor: pointer;
-    transition:
-      background-color var(--duration-fast) var(--ease-standard),
-      border-color var(--duration-fast) var(--ease-standard);
+    transition: background-color var(--transition-standard), border-color var(--transition-standard);
 
-    &:focus-visible {
-      outline: 2px solid var(--timi-accent, var(--color-accent));
-      outline-offset: 2px;
-    }
+    &:focus-visible { @include focus-ring; }
 
     @media (hover: hover) and (pointer: fine) {
       &:hover {
-        border-color: var(--timi-accent, var(--color-accent));
-        color: var(--timi-accent, var(--color-accent));
+        background: var(--color-surface-2);
+        color: var(--color-text-primary);
       }
     }
   }
 
   &__icon {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    inline-size: var(--space-6);
-    block-size: var(--space-6);
-    border-radius: var(--radius-full);
-    background: color-mix(in srgb, var(--timi-accent, var(--color-accent)) 16%, transparent);
-    color: var(--timi-accent, var(--color-accent));
+    @include card-head-icon;
+    color: var(--color-text-secondary);
   }
 
   &__copy {
@@ -212,20 +210,19 @@ function iconOf(item: { icon?: string }) {
   &__label {
     font-size: var(--text-sm);
     font-weight: var(--weight-medium);
-    overflow-wrap: break-word;
+    overflow-wrap: anywhere;
   }
 
   &__hint {
     @include caption-text;
-    color: var(--timi-ink, var(--color-text-secondary));
-    opacity: 0.85;
+    color: var(--color-text-secondary);
   }
 
   &__value {
     @include meta-text;
     font-weight: var(--weight-semibold);
-    color: var(--timi-accent, var(--color-accent));
-    white-space: nowrap;
+    color: var(--color-text-primary);
+    overflow-wrap: anywhere;
   }
 }
 </style>

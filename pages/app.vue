@@ -22,10 +22,11 @@
             <SubscriptionFog v-else feature="sharing" />
           </div>
           <LazyTimiAccessGate v-else-if="isMobileViewport" @ready="markMobilePageReady" />
-          <LazyBranchFlow v-else :hide-starter-tips="showBoardStart || declinedStarts.includes(boardStartKey)"
+          <LazyBranchFlow v-else :hide-starter-tips="showBoardStart || uiStore.showAiAgent || declinedStarts.includes(boardStartKey)"
             :motion-board-id="motionBoardId" />
           <BoardStart
             v-if="!sharedWorkspaceBlocked && showBoardStart && uiStore.activeNav === 'board' && boardStartOwner && boardStartBoard"
+            v-show="!uiStore.showAiAgent"
             :key="boardStartKey"
             :board-id="boardStartBoard.id"
             :recording="motionBoardId === boardStartBoard.id"

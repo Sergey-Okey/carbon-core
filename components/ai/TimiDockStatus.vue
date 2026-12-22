@@ -1,7 +1,7 @@
 <template>
   <div class="dock-status">
     <div class="dock-status__result" :class="{ 'is-busy': busy, 'is-error': failed }" role="status">
-      <i aria-hidden="true" />
+      <span class="dock-status__avatar" aria-hidden="true"><TimiAvatar :size="20" :thinking="busy" /></span>
       <div class="dock-status__text">
         <TimiResponseText :text="result" :sources="sources" />
         <TimiSources v-if="sources?.length" :items="sources" />
@@ -42,20 +42,18 @@ const emit = defineEmits<{ 'widget-action': [payload: { index: number; action: T
 }
 
 .dock-status__result {
-  display: flex;
-  align-items: center;
+  display: grid;
+  grid-template-columns: var(--space-6) minmax(0, 1fr);
+  align-items: start;
   padding-inline: var(--space-2);
-  gap: var(--space-3);
+  gap: var(--space-2);
   padding-block: var(--space-2);
-  align-items: flex-start;
 
-  i {
-    flex: none;
-    margin-block-start: var(--space-2);
-    inline-size: var(--space-2);
-    block-size: var(--space-2);
-    border-radius: var(--radius-full);
-    background: var(--color-agent-gradient-core);
+  .dock-status__avatar {
+    display: grid;
+    place-items: center;
+    inline-size: var(--space-6);
+    block-size: var(--space-6);
   }
 
   .dock-status__text {
@@ -66,6 +64,6 @@ const emit = defineEmits<{ 'widget-action': [payload: { index: number; action: T
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
-  &.is-error i { background: var(--color-error); }
+  &.is-error .dock-status__avatar { color: var(--color-error); }
 }
 </style>

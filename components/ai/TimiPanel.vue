@@ -1338,15 +1338,15 @@ watch(activeChatId, detachCard)
 }
 
 .timi-panel__applied {
+  @include card-surface-surface;
   display: flex;
   flex-direction: column;
   align-items: stretch;
   gap: var(--space-1);
   inline-size: 100%;
   flex-shrink: 0;
-  padding-inline: var(--space-3);
-  padding-block-start: var(--space-2);
-  border-block-start: var(--ui-border);
+  padding: var(--space-3);
+  border-radius: var(--radius-lg);
   text-align: start;
 }
 
@@ -1355,8 +1355,10 @@ watch(activeChatId, detachCard)
   align-items: baseline;
   justify-content: space-between;
   gap: var(--space-2);
-  color: var(--input-text-ink);
-  font-size: var(--text-sm);
+  color: var(--color-text-primary);
+  font-size: var(--text-md);
+  padding-block-end: var(--space-2);
+  border-block-end: var(--ui-border);
 
   span {
     color: var(--color-text-secondary);
@@ -1391,8 +1393,7 @@ watch(activeChatId, detachCard)
 }
 
 .timi-panel__applied-icon {
-  display: grid;
-  place-items: center;
+  @include card-head-icon;
   inline-size: var(--space-7);
   block-size: var(--space-7);
   color: var(--color-text-secondary);

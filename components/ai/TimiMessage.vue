@@ -187,7 +187,6 @@ function submitEdit() {
 .timi-message__sources {
   display: grid;
   gap: var(--space-1);
-  padding-inline-start: var(--space-4);
   overflow-wrap: anywhere;
 
   li a {
@@ -204,6 +203,15 @@ function submitEdit() {
 
   &--agent {
     align-self: flex-start;
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    align-items: start;
+    column-gap: var(--space-2);
+
+    > :not(.timi-message__sign) {
+      grid-column: 2;
+      min-inline-size: 0;
+    }
   }
 
   &--user {
@@ -262,7 +270,10 @@ function submitEdit() {
     display: inline-flex;
     align-items: center;
     gap: var(--space-1);
-    margin-block-end: var(--space-1);
+    grid-column: 1;
+    grid-row: 1;
+    min-block-size: var(--space-6);
+    margin: 0;
     color: var(--timi-ink, var(--color-text-secondary));
     font-weight: var(--weight-semibold);
   }
@@ -401,14 +412,13 @@ function submitEdit() {
   flex: 0 0 auto;
   min-inline-size: 0;
 
-  &.timi-message--agent { max-inline-size: 87%; }
+  &.timi-message--agent { max-inline-size: 100%; }
   &.timi-message--user { max-inline-size: 83%; }
 
   .timi-message__sign {
-    inline-size: 26px;
-    block-size: 26px;
-    margin-inline-start: var(--space-1);
-    margin-block-end: 2px;
+    inline-size: var(--space-6);
+    block-size: var(--space-6);
+    margin: 0;
     justify-content: center;
   }
 
@@ -422,7 +432,12 @@ function submitEdit() {
     &:not(.is-regenerating) { user-select: text; }
   }
 
-  &.timi-message--agent .timi-message__bubble { border-start-start-radius: var(--space-1); }
+  &.timi-message--agent .timi-message__bubble {
+    // Present the narrative directly, and reserve card surfaces for actual context.
+    border: 0;
+    background: transparent;
+    padding: 0;
+  }
 
   &.timi-message--user .timi-message__bubble {
     border-end-end-radius: var(--space-1);
