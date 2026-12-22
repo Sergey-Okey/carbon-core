@@ -124,3 +124,14 @@ test('function calling передаёт tool result и не раскрывает
   assert.equal(result.proposals[0].kind,'archiveTask')
   assert.doesNotMatch(result.raw,/fixture/)
 })
+
+test('делегированный ответ продолжает план только после вопроса Тими', () => {
+  const history = [
+    { role: 'user', content: 'Составь план запуска бизнеса' },
+    { role: 'assistant', content: 'Какой бюджет уже доступен?' },
+  ]
+  assert.equal(timiResultKind('Ты мне скажи', history), 'plan')
+  assert.equal(classifyTimiIntent('Ты мне скажи', history), 'planner')
+  assert.equal(timiResultKind('Скажи сам', history), 'plan')
+  assert.equal(timiResultKind('Ты мне скажи', [{ role: 'user', content: 'Составь план запуска бизнеса' }]), null)
+})
