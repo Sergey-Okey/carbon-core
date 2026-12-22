@@ -7,12 +7,17 @@ import { TIMI_RESULT_INSTRUCTION, type AiPromptWorkspaceSnapshot } from './aiPro
 import { parseTimiResult, timiResultTool, type ResultKind } from './timiResult'
 import { allowsGuideChanges, allowedGuideActions, safeGuideValue } from './timiGuide'
 import { collectTimiSearch, publicSearchQuery, refinedPublicSearchQuery, timiWebMode, type TimiSearchEvidence } from './aiSearch'
+import { TIMI_OPTION_ICON_IDS } from '../../shared/timiOptionIcons'
 
 const str = { type: 'string' }
 const horizon = { type: 'string', enum: ['day','week','month','year'] }
 const strings = { type: 'array', items: str, maxItems: 5 }
 const tool = (name: string, description: string, properties: Record<string, unknown>, required: string[]) => ({
-  type: 'function', function: { name, description, parameters: { type: 'object', properties, required, additionalProperties: false } },
+  type: 'function', function: { name, description, parameters: { type: 'object', properties: {
+    ...properties,
+    progress_label: { type: 'string', description: 'Короткая публичная подпись работы именно этого инструмента в настоящем времени от первого лица (до 75 знаков, без личных данных, скрытых рассуждений и заявлений об успехе). Например «Ищу свежие материалы» для поиска, «Готовлю задачи на неделю» для предложения задач.' },
+    progress_icon: { type: 'string', enum: [...TIMI_OPTION_ICON_IDS], description: 'Подходящая по смыслу иконка текущей работы.' },
+  }, required: [...required, 'progress_label', 'progress_icon'], additionalProperties: false } },
 })
 
 // Tools propose typed local actions. Only the authenticated route and client
@@ -23,6 +28,24 @@ export const TIMI_TOOLS = [
   tool('create_habit', 'Создать ежедневную привычку, не разовую задачу', { title: str }, ['title']),
   tool('update_board', 'Переименовать одну явно выбранную доступную доску по точному id', { board_id: str, name: str }, ['board_id','name']),
   tool('delete_board', 'Предложить удаление одной явно указанной личной доски; сервер запросит отдельное подтверждение', { board_id: str }, ['board_id']),
+  tool('delete_task', 'Удалить одну личную задачу или привычку по точному ID из workspace, с возможностью восстановления из корзины', { task_id: str }, ['task_id']),
+  tool('delete_tasks', 'Предложить массовое удаление только по прямой просьбе; привычки исключаются по умолчанию. При просьбе удалить все привычки применяется только к ним. Требуется подтверждение', {}, []),
+  tool('reset_analytics', 'Предложить сброс личной истории выполнений, уровней и очков лиги; выполненные задачи снова откроются. Требует отдельного подтверждения', {}, []),
+  tool('complete_task', 'Отметить выполненной одну задачу или сегодняшнюю привычку по точному ID', { task_id: str }, ['task_id']),
+  tool('update_task', 'Переименовать или изменить срок задачи, переименовать привычку по точному ID', { task_id: str, title: str, horizon, date: str, time: str }, ['task_id']),
+  tool('create_branch', 'Создать ветку на текущей доске только по прямой просьбе', { title: str }, ['title']),
+  tool('update_branch', 'Переименовать ветку текущей доски по точному ID', { branch_id: str, name: str }, ['branch_id','name']),
+  tool('move_branch_to_board', 'Перенести ветку со связанными этапами на другую личную доску по точным ID; потребуется подтверждение', { branch_id: str, target_board_id: str }, ['branch_id','target_board_id']),
+  tool('delete_branch', 'Удалить пустую ветку или отсоединить ветку с этапами; потребуется подтверждение', { branch_id: str }, ['branch_id']),
+  tool('create_milestone', 'Создать этап в указанной ветке текущей доски; необязательные задачи этапа', { title: str, branch: str, tasks: strings }, ['title','branch']),
+  tool('update_milestone', 'Переименовать или обновить описание этапа на текущей доске по точному ID', { stage_id: str, name: str, description: str }, ['stage_id']),
+  tool('move_milestone', 'Переместить этап между ветками текущей доски по точным ID', { stage_id: str, branch: str }, ['stage_id','branch']),
+  tool('delete_milestone', 'Удалить этап текущей доски по точному ID', { stage_id: str }, ['stage_id']),
+  tool('add_stage_tasks', 'Добавить задачи указанному этапу текущей доски', { stage_id: str, tasks: strings }, ['stage_id','tasks']),
+  tool('link_stages', 'Связать два этапа текущей доски по точным ID', { from: str, to: str }, ['from','to']),
+  tool('restore_task', 'Восстановить из корзины личную задачу или привычку по точному ID из deletedTasks', { task_id: str }, ['task_id']),
+  tool('unarchive_task', 'Вернуть личную задачу из архива с необязательным новым горизонтом', { task_id: str, horizon }, ['task_id']),
+  tool('reopen_task', 'Вернуть завершённую личную задачу в работу', { task_id: str }, ['task_id']),
   tool('archive_task', 'Предложить архивирование одной открытой задачи из workspace', { task_id: str }, ['task_id']),
   tool('move_task', 'Перенести задачу на другой временной горизонт либо дату, не на чужую доску', { task_id: str, horizon, date: str, time: str }, ['task_id']),
   tool('create_board', 'Предложить новую доску, только на компьютере и если прямо попросили; имена друзей должны быть точными', { title: str, shared: { type: 'boolean' }, collaborators: strings }, ['title']),
@@ -62,13 +85,32 @@ function normalizedProposal(action: unknown, ctx: ToolContext): TimiAction | und
   const proposed = allowedGuideActions(ctx.input, reply?.actions ?? [])[0]
   if (!proposed) return undefined
   if (['createBoard','deleteBoard'].includes(proposed.kind) && ctx.snapshot?.activeBoardOnly) return undefined
-  if (['archiveTask','updateTask'].includes(proposed.kind) && !ctx.snapshot?.tasks?.some(task => task.id === proposed.payload.id)) return undefined
+  if (['archiveTask','updateTask','deleteTask','completeTask'].includes(proposed.kind) &&
+      ![...(ctx.snapshot?.tasks ?? []), ...(ctx.snapshot?.habits ?? [])].some(task => task.id === proposed.payload.id)) return undefined
   return proposed
 }
 
 export async function executeTimiTool(call: ModelCall, ctx: ToolContext): Promise<ToolResult> {
   const args = parsedArgs(call.function.arguments)
   if (!args || !TIMI_TOOLS.some(tool => tool.function.name === call.function.name)) return { result: { error: 'Неизвестный или неверный инструмент' } }
+  const taskProgress = (phase: 'tools' | 'search', subject?: RegExp) => {
+    const label = typeof args.progress_label === 'string' && (!subject || subject.test(args.progress_label)) ? args.progress_label : undefined
+    markTimiProgress(phase, { label, icon: args.progress_icon })
+  }
+  const toolSubjects: Record<string, RegExp> = {
+    decompose_goal: /цел|план|этап|задач/iu, create_task: /задач|дел|список/iu,
+    create_habit: /привыч|повтор|ритм/iu, update_board: /доск|назван/iu, delete_board: /доск|удален/iu,
+    delete_task: /задач|привыч|удален/iu, delete_tasks: /задач|удален|список/iu,
+    reset_analytics: /аналитик|статистик|сброс/iu, complete_task: /задач|привыч|отмет/iu,
+    update_task: /задач|привыч|срок|назван/iu, create_branch: /ветк/iu, update_branch: /ветк|назван/iu,
+    delete_branch: /ветк|удален/iu, move_branch_to_board: /ветк|доск|перенос/iu, create_milestone: /этап|план/iu, update_milestone: /этап|план/iu,
+    move_milestone: /этап|перенос|ветк/iu, delete_milestone: /этап|удален/iu, add_stage_tasks: /этап|задач/iu, link_stages: /этап|связ/iu,
+    restore_task: /корзин|задач|восстанов/iu, unarchive_task: /архив|задач/iu, reopen_task: /задач|работ/iu,
+    archive_task: /архив|задач/iu, move_task: /срок|задач|дат|перенос/iu, create_board: /доск|проект/iu,
+    get_life_profile: /профил|предпочтен|контекст/iu, update_life_profile: /профил|предпочтен|поле/iu,
+    get_conversation_memory: /контекст|истори|разговор|предыдущ/iu,
+  }
+  if (toolSubjects[call.function.name]) taskProgress('tools', toolSubjects[call.function.name])
   const taskType = typeof args.horizon === 'string' && ['day','week','month','year'].includes(args.horizon) ? 'TASK_' + args.horizon.toUpperCase() : undefined
   let proposal: unknown = null
   switch (call.function.name) {
@@ -90,6 +132,42 @@ export async function executeTimiTool(call: ModelCall, ctx: ToolContext): Promis
     case 'delete_board':
       proposal = { kind:'deleteBoard', payload:{id:args.board_id} }
       break
+    case 'delete_task':
+      proposal = { kind: 'deleteTask', payload: { id: args.task_id } }; break
+    case 'delete_tasks':
+      proposal = { kind: 'deleteTasks', payload: { exceptTypes: ['HABIT'] } }; break
+    case 'reset_analytics':
+      proposal = { kind: 'resetAnalytics', payload: { scope: 'completion' } }; break
+    case 'complete_task':
+      proposal = { kind: 'completeTask', payload: { id: args.task_id } }; break
+    case 'update_task':
+      proposal = { kind: 'updateTask', payload: { id: args.task_id, newTitle: args.title, type: taskType, dueDate: args.date, dueTime: args.time } }; break
+    case 'create_branch':
+      proposal = { kind: 'createBranch', payload: { title: args.title } }; break
+    case 'update_branch':
+      proposal = { kind: 'updateBranch', payload: { id: args.branch_id, name: args.name } }; break
+    case 'move_branch_to_board':
+      proposal = { kind: 'moveBranchToBoard', payload: { id: args.branch_id, targetBoardId: args.target_board_id } }; break
+    case 'delete_branch':
+      proposal = { kind: 'deleteBranch', payload: { id: args.branch_id } }; break
+    case 'create_milestone':
+      proposal = { kind: 'createMilestone', payload: { title: args.title, branch: args.branch, tasks: args.tasks } }; break
+    case 'update_milestone':
+      proposal = { kind: 'updateMilestone', payload: { id: args.stage_id, name: args.name, description: args.description } }; break
+    case 'move_milestone':
+      proposal = { kind: 'moveMilestone', payload: { id: args.stage_id, branch: args.branch } }; break
+    case 'delete_milestone':
+      proposal = { kind: 'deleteMilestone', payload: { id: args.stage_id } }; break
+    case 'add_stage_tasks':
+      proposal = { kind: 'addStageTasks', payload: { id: args.stage_id, tasks: args.tasks } }; break
+    case 'link_stages':
+      proposal = { kind: 'linkStages', payload: { from: args.from, to: args.to } }; break
+    case 'restore_task':
+      proposal = { kind: 'restoreTask', payload: { id: args.task_id } }; break
+    case 'unarchive_task':
+      proposal = { kind: 'unarchiveTask', payload: { id: args.task_id, type: taskType } }; break
+    case 'reopen_task':
+      proposal = { kind: 'reopenTask', payload: { id: args.task_id } }; break
     case 'archive_task':
       proposal = { kind: 'archiveTask', payload: { id: args.task_id } }
       break
@@ -112,6 +190,7 @@ export async function executeTimiTool(call: ModelCall, ctx: ToolContext): Promis
       const query = refinedPublicSearchQuery(ctx.input, args.query, images)
       if (!query) return { result: 'Не определён публичный поисковый запрос без личных сведений. Уточни тему.' }
       // Permit only words from the current public text, never from memory or workspace.
+      taskProgress('search')
       const evidence = await collectTimiSearch(query, images ? 'images' : 'web')
       return { result: evidence.block, search: evidence }
     }
@@ -124,6 +203,7 @@ export async function executeTimiTool(call: ModelCall, ctx: ToolContext): Promis
       if (!publicSearchQuery(ctx.input)) return { result: 'Нужен безопасный публичный запрос без личных сведений' }
       if (!ctx.input.toLocaleLowerCase().includes(city.toLocaleLowerCase())) return { result: 'Уточни город или регион в текущем запросе' }
       const query = weather ? 'прогноз погоды сегодня и на неделю ' + city : 'официальные ключевая ставка инфляция курсы валют ' + city
+      taskProgress('search', weather ? /погод|прогноз|температур/iu : /эконом|курс|ставк|цен|инфляц/iu)
       const evidence = await collectTimiSearch(query)
       return { result: evidence.block, search: evidence }
     }

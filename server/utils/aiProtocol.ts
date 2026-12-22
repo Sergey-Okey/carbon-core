@@ -5,8 +5,14 @@ export const TIMI_ACTION_KINDS = [
   'createTask',
   'completeTask',
   'archiveTask',
+  'unarchiveTask',
+  'restoreTask',
+  'reopenTask',
   'createHabit',
   'createBranch',
+  'updateBranch',
+  'deleteBranch',
+  'moveBranchToBoard',
   'createBoard',
   'createBoardPlan',
   'decorateBoard',
@@ -186,6 +192,28 @@ function normalizeAction(raw: unknown): TimiAction | null {
       clean.title = title
       break
     }
+    case 'updateBranch': {
+      const id = str(payload.id, 80)
+      const name = str(payload.name, 160)
+      if (!id || !name) return null
+      clean.id = id
+      clean.name = name
+      break
+    }
+    case 'moveBranchToBoard': {
+      const id = str(payload.id, 80)
+      const targetBoardId = str(payload.targetBoardId, 80)
+      if (!id || !targetBoardId) return null
+      clean.id = id
+      clean.targetBoardId = targetBoardId
+      break
+    }
+    case 'deleteBranch': {
+      const id = str(payload.id, 80)
+      if (!id) return null
+      clean.id = id
+      break
+    }
     case 'createMilestone': {
       if (!title) return null
       clean.title = title
@@ -228,6 +256,16 @@ function normalizeAction(raw: unknown): TimiAction | null {
       if (due) clean.dueDate = due
       break
     }
+    case 'unarchiveTask': {
+      const id = str(payload.id, 80)
+      const type = str(payload.type, 20).toUpperCase()
+      if (!id || (type && !type.startsWith('TASK_')) || (type && !TASK_TYPES.has(type))) return null
+      clean.id = id
+      if (type) clean.type = type
+      break
+    }
+    case 'restoreTask':
+    case 'reopenTask':
     case 'archiveTask':
     case 'deleteTask': {
       const id = str(payload.id, 80)

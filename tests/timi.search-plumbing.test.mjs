@@ -6,7 +6,7 @@ import { createApp, toNodeListener } from 'h3'
 import pg from 'pg'
 import { createJiti } from 'jiti'
 const jiti = createJiti(import.meta.url, { alias: { '~': fileURLToPath(new URL('../', import.meta.url)), '@': fileURLToPath(new URL('../', import.meta.url)) } })
-const { timiWebMode, publicSearchQuery, safeSourceUrl, parseCommonsImages, keepVerifiedLinks, sourceLinks, parseNewsRss, parseWikipediaImages, collectTimiSearch } = await jiti.import('../server/utils/aiSearch.ts')
+const { timiWebMode, publicSearchQuery, safeSourceUrl, parseCommonsImages, keepVerifiedLinks, formatTimiAnswerLinks, wantsTimiInlineLinks, sourceLinks, parseNewsRss, parseWikipediaImages, collectTimiSearch } = await jiti.import('../server/utils/aiSearch.ts')
 
 test('public search recognizes factual inflections, blocks private context, and validates links', () => {
   for (const input of ['Погода в Москве', 'Новости сегодня', 'Актуальная цена подписки', 'Кто президент Франции?', 'экономика России на неделю', 'Кто такой Джон Сноу?', 'Найди название совы']) assert.equal(timiWebMode(input), 'web', input)
@@ -21,6 +21,11 @@ test('public search recognizes factual inflections, blocks private context, and 
   assert.deepEqual(sources, [{title:'Источник',url:'https://public.example.test/a'}])
   assert.equal(keepVerifiedLinks('[Ссылка](https://public.example.test/a) и [выдумка](https://bad.example.test/guess)', sources), '[Ссылка](https://public.example.test/a) и выдумка')
   assert.equal(keepVerifiedLinks('[твоя ссылка](https://public.example.test/a)', [], 'Повтори https://public.example.test/a'), 'твоя ссылка: https://public.example.test/a')
+  assert.equal(wantsTimiInlineLinks('Найди информацию про источники энергии'), false)
+  assert.equal(wantsTimiInlineLinks('Дай официальную ссылку'), true)
+  assert.equal(wantsTimiInlineLinks('Проверь сайт, но без ссылок'), false)
+  assert.equal(formatTimiAnswerLinks('Подтверждённое описание.\n\n## Источники\n- [Ссылка](https://public.example.test/a)', sources, 'Что это такое?'), 'Подтверждённое описание.')
+  assert.equal(formatTimiAnswerLinks('Вот подходящий сайт.', sources, 'Дай официальную ссылку'), 'Вот подходящий сайт.\n\n[Источник](https://public.example.test/a)')
   assert.equal(parseCommonsImages({query:{pages:[{ns:6,title:'File:fake.png',imageinfo:[{mime:'image/png',descriptionurl:'https://commons.wikimedia.org/wiki/File:fake.png',thumburl:'https://bad.example.test/fake.png'}]}]}}).length,0)
 })
 
@@ -87,6 +92,7 @@ test('Timi searches before the model and returns exact sources; Commons image UR
   assert.deepEqual(body.sources,[{title:'Тестовый источник',url:'https://public.example.test/fact'}])
   assert.equal(body.searched,'Кто такой Тестовый Факт?')
   assert.doesNotMatch(body.reply.message,/bad\.example/)
+  assert.doesNotMatch(body.reply.message,/public\.example/)
   mode='images'
   const second=await send('Найди фото совы в интернете')
   assert.equal(second.status,200)
@@ -95,6 +101,7 @@ test('Timi searches before the model and returns exact sources; Commons image UR
   assert.equal(image.sources[0].url,'https://commons.wikimedia.org/wiki/File:Fixture_owl.jpg')
   assert.match(image.sources[0].imageUrl,/upload\.wikimedia\.org/)
   assert.doesNotMatch(image.reply.message,/fake\.jpg/)
+  assert.match(image.reply.message,/\[Открыть изображение[^\]]*\]\(https:\/\/upload\.wikimedia\.org\//)
   mode='fail'
   const failed = await send('Новости сегодня')
   assert.equal(failed.status,502)

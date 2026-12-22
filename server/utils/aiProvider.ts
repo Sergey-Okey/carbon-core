@@ -1,5 +1,6 @@
 import { TIMI_POLZA_LUNA, type AiConfig } from './aiConfig'
 import { markTimiProgress } from './timiProgress'
+import { TIMI_OPTION_ICON_IDS } from '../../shared/timiOptionIcons'
 
 export class AiProviderError extends Error {
   statusCode: number
@@ -92,7 +93,7 @@ export function timiCompletionParams(config: AiConfig, maxTokens: number) {
   return { temperature: 0.4, max_tokens: maxTokens }
 }
 
-const TIMI_BRIEF_INSTRUCTION = 'Подготовь краткую сводку по текущей цели. Верни только JSON {"constraints":[],"risks":[],"priority":""}. В constraints перечисли подтверждённые ограничения с учётом последних поправок, в risks — возможные препятствия, в priority — один рекомендуемый приоритет. Если данных нет, оставь поля пустыми. Не раскрывай ход рассуждений, не вызывай инструменты и ничего не изменяй.'
+const TIMI_BRIEF_INSTRUCTION = 'Подготовь краткую сводку по текущей цели. Верни только JSON {"constraints":[],"risks":[],"priority":"","progress_label":"","progress_icon":""}. В constraints перечисли подтверждённые ограничения с учётом последних поправок, в risks — возможные препятствия, в priority — один рекомендуемый приоритет. Если данных нет, оставь поля пустыми. progress_label — короткая публичная подпись предстоящей работы над ответом (до 75 знаков, в настоящем времени от первого лица; например «Распределяю этапы по срокам»), без личных данных, скрытых рассуждений, утверждений о выполненных действиях и обещаний. Подбери progress_icon по смыслу из списка: ' + TIMI_OPTION_ICON_IDS.join(', ') + '. Не раскрывай ход рассуждений, не вызывай инструменты и ничего не изменяй.'
 
 function briefList(value: unknown): value is string[] {
   return Array.isArray(value) && value.length <= 6 && value.every(item => typeof item === 'string' && item.length <= 240)
@@ -100,7 +101,7 @@ function briefList(value: unknown): value is string[] {
 
 // This optional pass has its own token cap. Never pass reasoning_content, tools
 // or raw provider output to the final turn, to storage or to logs.
-export async function prepareTimiResult(config: AiConfig, messages: ChatMessage[], maxTokens: number): Promise<ChatMessage[]> {
+export async function prepareTimiResult(config: AiConfig, messages: ChatMessage[], maxTokens: number, phase: 'plan' | 'model' = 'plan'): Promise<ChatMessage[]> {
   if (config.transport !== 'deepseek' && config.transport !== 'polza') return messages
   const user = messages.at(-1)
   if (user?.role !== 'user') return messages
@@ -114,6 +115,7 @@ export async function prepareTimiResult(config: AiConfig, messages: ChatMessage[
       typeof brief.priority !== 'string' || brief.priority.length > 240 ||
       (!brief.constraints.length && !brief.risks.length && !brief.priority.trim())) return messages
     const { constraints, risks, priority } = brief
+    markTimiProgress(phase, { label: brief.progress_label, icon: brief.progress_icon })
     return [
       ...context,
       { role: 'assistant', content: JSON.stringify({ constraints, risks, priority }) },

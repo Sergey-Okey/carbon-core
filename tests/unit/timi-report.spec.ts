@@ -160,6 +160,10 @@ describe('TimiChoices', () => {
     expect(wrapper.findAll('.timi-panel__choice-icon').map(icon => icon.attributes('data-icon')))
       .toEqual(['wallet', 'list', 'search', 'calendar'])
     expect(wrapper.findAll('.timi-panel__choice')).toHaveLength(4)
+    for (const button of wrapper.findAll('.timi-panel__choice')) {
+      expect(button.findAll('svg')).toHaveLength(1)
+      expect(button.find('.timi-panel__choice-arrow').exists()).toBe(false)
+    }
     wrapper.unmount()
   })
 

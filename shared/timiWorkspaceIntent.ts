@@ -8,6 +8,13 @@ export function boardManagementIntent(input: string): BoardManagement | null {
   if (!verb || !noun.test(line.slice(verb[0].length))) return null
   return /удали|убери/iu.test(verb[1]) ? 'delete' : /переименуй|измени|обнови|отредактируй/iu.test(verb[1]) ? 'rename' : 'create'
 }
+export function branchTransferIntent(input: string) {
+  const line = input.trim().replace(commandStart, '')
+  return /^(?:перенеси|перемести)\s+(?:мне\s+)?ветк[уа]\s+.+?\s+(?:на|в)\s+(?:доску|другую доску)\s+.+/iu.test(line)
+}
+export function isBranchTransferConfirmation(input: string, previousUser = '', previousAssistant = '') {
+  return input.trim() === 'Подтверждаю действие' && branchTransferIntent(previousUser) && /подтверди|подтверждаю действие/iu.test(previousAssistant)
+}
 export function isBoardConfirmation(input: string, previousUser = '', previousAssistant = '') {
   return input.trim() === 'Подтверждаю действие' && (boardManagementIntent(previousUser) === 'delete' || /удалить доску/iu.test(previousAssistant)) && /подтверди|подтверждаю действие/iu.test(previousAssistant)
 }
@@ -15,11 +22,27 @@ export function isBoardClarification(input: string, previousUser = '', previousA
   return Boolean(boardManagementIntent(previousUser)) && /\?/u.test(previousAssistant) && !boardManagementIntent(input) &&
     input.trim().length <= 120 && !/^(?:почему|зачем|кто|что такое|как|расскажи|найди|покажи|создай|удали|добавь|отмена|отмени|не надо|нет)(?:\s|$)/iu.test(input.trim())
 }
+export type AccountWorkspaceIntent = 'task' | 'habit' | 'analytics'
+/** A named account operation may be requested even with no selected/editable board. */
+export function accountWorkspaceIntent(input: string, standaloneCreate = false): AccountWorkspaceIntent | null {
+  const line = input.trim().replace(commandStart, '')
+  if (/(?:на|в|с)\s+(?:(?:этой|текущей|активной|моей)\s+)?доск/iu.test(line)) return null
+  if (/^(?:обнули|сбрось|очисти)\s+(?:(?:всю|мою|все|всё|личную)\s+)?(?:аналитику|статистику|историю выполнений|уровни|прогресс)(?:[\s\p{P}]|$)/iu.test(line)) return 'analytics'
+  if (/^(?:создай|добавь|запиши|заведи|поставь)\s+/iu.test(line)) {
+    const target = requestedTaskObject(input)
+    return standaloneCreate || target === 'habit' ? target : null
+  }
+  if (!/^(?:переименуй|измени|обнови|отредактируй|перенеси|отметь|закрой|удали|убери|очисти|архивируй|заархивируй|верни|восстанови|переоткрой)\s+/iu.test(line)) return null
+  return requestedTaskObject(input)
+}
+export function isAccountWorkspaceConfirmation(input: string, previousUser = '', previousAssistant = '') {
+  return input.trim() === 'Подтверждаю действие' && Boolean(accountWorkspaceIntent(previousUser)) && /подтверди|подтверждаю действие/iu.test(previousAssistant)
+}
 export type TaskObject = 'task' | 'habit'
 export function requestedTaskObject(input: string): TaskObject | null {
   const line = input.trim().replace(commandStart, '')
-  if (!/^(?:создай|добавь|запиши|заведи|поставь|переименуй|измени|обнови|перенеси|отметь|закрой|удали|архивируй|заархивируй)(?:\s|$)/iu.test(line)) return null
-  const noun = /(?:^|\s)(задач[уаие]|привычк[уаие])(?=$|[\s\p{P}])/iu.exec(line)
+  if (!/^(?:создай|добавь|запиши|заведи|поставь|переименуй|измени|обнови|перенеси|отметь|закрой|удали|убери|очисти|отредактируй|архивируй|заархивируй|верни|восстанови|переоткрой)(?:\s|$)/iu.test(line)) return null
+  const noun = /(?:^|\s)(задач(?:[уаие]|и)?|привыч(?:к[уаие]|ек))(?=$|[\s\p{P}])/iu.exec(line)
   if (noun) return noun[1].toLowerCase().startsWith('привыч') ? 'habit' : 'task'
   if (/(?:каждый день|ежедневно|каждое утро|каждый вечер)/iu.test(line)) return 'habit'
   return null

@@ -481,13 +481,14 @@ export const useTasksStore = defineStore(
       pruneCompletionLog()
     }
 
-    function resetCompletionStats(): { tasks: number; habits: number } {
+    function resetCompletionStats(personalOnly = false): { tasks: number; habits: number } {
       const userStore = useUserStore()
       const now = Date.now()
       let tasksReset = 0
       let habitsReset = 0
 
       tasks.value.forEach((task) => {
+        if (personalOnly && task.sharedBoardIds?.length) return
         if (task.type === 'HABIT') {
           if (!task.lastCompletedAt) return
           delete task.lastCompletedAt

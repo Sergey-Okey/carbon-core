@@ -8,6 +8,7 @@ import * as vue from 'vue'
 import { createPinia, defineStore, storeToRefs } from 'pinia'
 import { timiAssistantText } from '../shared/timiHistory.ts'
 import * as workspaceIntent from '../shared/timiWorkspaceIntent.ts'
+import { normalizeTimiIconId } from '../shared/timiOptionIcons.ts'
 
 async function transpile(name) {
   const source = await readFile(new URL('../composables/' + name + '.ts', import.meta.url), 'utf8')
@@ -30,6 +31,7 @@ function setup(width = 1280, demo = false, cloud = false, free = false, withProg
   const branches = vue.reactive({
     boards: Array.from({ length: 10 }, (_, i) => ({ id: 'b' + i, name: 'Board ' + i })),
     activeBoardId: 'b9', branches: [], edges: [], getActiveBoardTaskIds: () => [],
+    getActiveBoard() { return this.boards.find(board => board.id === this.activeBoardId) },
   })
   const dependencies = {
     defineStore(...args) {
@@ -40,8 +42,9 @@ function setup(width = 1280, demo = false, cloud = false, free = false, withProg
     useAccessStore: () => access,
     timiAssistantText,
     ...workspaceIntent,
+    normalizeTimiIconId,
     useAuthStore: () => auth,
-    useTasksStore: () => ({ tasks: [], completionLog: [] }),
+    useTasksStore: () => ({ tasks: [], deletedTasks: [], completionLog: [] }),
     useBranchesStore: () => branches,
     useNotificationsStore: () => ({ reminders: [], isCloudMode: () => cloud }),
     getBackendFetchOptions: () => ({}),
@@ -509,15 +512,17 @@ test('regeneration displays genuine polled work phases and ignores late progress
   fire(700)
   assert.equal(calls[2].url, '/api/ai/progress')
   assert.equal(calls[2].query.requestId, calls[1].body.requestId)
-  calls[2].resolve({ phase: 'search' })
+  calls[2].resolve({ phase: 'search', label: 'Ищу материалы для проекта…', icon: 'book' })
   await tick()
   assert.equal(timi.phase.value, 'search')
-  assert.equal(timi.progressLabel.value, 'Ищу информацию…')
+  assert.equal(timi.progressLabel.value, 'Ищу материалы для проекта…')
+  assert.equal(timi.progressIconId.value, 'book')
   fire(1200)
   calls[3].resolve({ phase: 'sources' })
   await tick()
   assert.equal(timi.phase.value, 'sources')
   assert.equal(timi.progressLabel.value, 'Проверяю источники…')
+  assert.equal(timi.progressIconId.value, undefined)
   fire(1200)
   calls[1].resolve(reply('Новый самостоятельный ответ', { actions: [{ kind: 'createTask', payload: { title: 'Не создавать' } }] }))
   await repeat

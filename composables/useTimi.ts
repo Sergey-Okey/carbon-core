@@ -1,5 +1,6 @@
 import { isMobileViewportNow } from '~/utils/mobileViewport'
-import { boardManagementIntent, isBoardClarification, isBoardConfirmation } from '~/shared/timiWorkspaceIntent'
+import { boardManagementIntent, isBoardClarification, isBoardConfirmation, accountWorkspaceIntent, isAccountWorkspaceConfirmation, branchTransferIntent, isBranchTransferConfirmation } from '~/shared/timiWorkspaceIntent'
+import { normalizeTimiIconId, type TimiOptionIconId } from '~/shared/timiOptionIcons'
 import { computed, ref, shallowRef } from 'vue'
 import { timiAssistantText } from '~/shared/timiHistory'
 import type { Edge, Node } from '@vue-flow/core'
@@ -196,7 +197,9 @@ let historyState = { loading: false, loaded: false }
 
 type TimiPhase = 'context' | 'request' | 'model' | 'search' | 'sources' | 'plan' | 'tools' | 'apply'
 const phase = ref<TimiPhase>('context')
+const progressPresentation = shallowRef<{ phase: TimiPhase; label?: string; icon?: TimiOptionIconId } | null>(null)
 const progressLabel = computed(() => {
+  if (status.value === 'typing' && progressPresentation.value?.phase === phase.value && progressPresentation.value.label) return progressPresentation.value.label
   switch (phase.value) {
     case 'context': return 'Уточняю контекст…'
     case 'search': return 'Ищу информацию…'
@@ -208,25 +211,31 @@ const progressLabel = computed(() => {
     default: return 'Уточняю контекст…'
   }
 })
+const progressIconId = computed(() => status.value === 'typing' && progressPresentation.value?.phase === phase.value ? progressPresentation.value.icon : undefined)
 
 // The server exposes only actual work phases, never internal reasoning or prompt text.
 function trackProgress(controller: AbortController) {
+  progressPresentation.value = null
   const requestId = globalThis.crypto?.randomUUID?.()
   let stopped = false
   let timer: ReturnType<typeof setTimeout> | undefined
   async function poll() {
     if (stopped || controller.signal.aborted || abortController !== controller) return
     try {
-      const response = await $fetch<{ phase: TimiPhase | null }>('/api/ai/progress', {
+      const response = await $fetch<{ phase: TimiPhase | null; label?: string; icon?: string }>('/api/ai/progress', {
         query: { requestId }, retry: 0, timeout: 5000, signal: controller.signal,
       })
       if (!stopped && !controller.signal.aborted && abortController === controller && response.phase &&
-          ['context', 'model', 'search', 'sources', 'plan', 'tools'].includes(response.phase)) phase.value = response.phase
+          ['context', 'model', 'search', 'sources', 'plan', 'tools'].includes(response.phase)) {
+        phase.value = response.phase
+        const label = typeof response.label === 'string' && response.label.length <= 80 && /^[\p{L}][\p{L} ,\-–—…]{4,79}$/u.test(response.label) ? response.label : undefined
+        progressPresentation.value = { phase: response.phase, label, icon: label ? normalizeTimiIconId(response.icon) : undefined }
+      }
     } catch { /* The main reply is independent of progress polling. */ }
     if (!stopped && !controller.signal.aborted) timer = setTimeout(poll, 1200)
   }
   if (requestId && import.meta.client) timer = setTimeout(poll, 700)
-  return { requestId, stop() { stopped = true; clearTimeout(timer) } }
+  return { requestId, stop() { stopped = true; clearTimeout(timer); if (abortController === controller) progressPresentation.value = null } }
 }
 const queued = ref<Array<{ id: string; text: string; boardId: string; card?: TimiCard }>>([])
 const regeneratingId = ref<string | null>(null)
@@ -373,16 +382,19 @@ function formatLocalStamp(value: number): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
 
-export function buildTimiSnapshot(activeBoardOnly = false) {
+export function buildTimiSnapshot(activeBoardOnly = false, accountOnly = false) {
   const tasks = useTasksStore()
   const branches = useBranchesStore()
   const today = getLocalDateKey(new Date())
   const activeBoard = branches.boards.find((board) => board.id === branches.activeBoardId)
   const taskIds = activeBoardOnly ? new Set(branches.getActiveBoardTaskIds({ strict: true })) : null
+  const eligible = tasks.tasks.filter(task => !accountOnly || !task.sharedBoardIds?.length)
   const planningTasks = taskIds
-    ? tasks.tasks.filter(task => task.type === 'HABIT' || taskIds.has(task.id))
-    : tasks.tasks
+    ? eligible.filter(task => task.type === 'HABIT' || taskIds.has(task.id))
+    : eligible
   const now = new Date()
+  const personalTasks = accountOnly ? eligible.filter(task => task.type.startsWith('TASK_')) : []
+  const personalHabits = accountOnly ? eligible.filter(task => task.type === 'HABIT') : []
   const pad = (value: number) => String(value).padStart(2, '0')
   const nowLocal = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`
   let timezone: string | null
@@ -392,19 +404,28 @@ export function buildTimiSnapshot(activeBoardOnly = false) {
     timezone = null
   }
 
+  const planning = buildTimiPlanning(planningTasks, branches.branches, branches.edges, useCalendarEventsStore().events, nowLocal)
   return {
     activeBoard: activeBoard ? { id: activeBoard.id, name: activeBoard.name } : null,
     ...(activeBoardOnly ? { activeBoardOnly: true as const } : {}),
+    ...(accountOnly ? { accountOnly: true as const } : {}),
     activeBoardBranches: (branches.branches || []).map((branch) => ({
       id: branch.id,
       name: branch.displayName.slice(0, 100),
     })).slice(0, 40),
     nowLocal,
     timezone,
-    readOnly: activeBoard?.role === 'viewer' || activeBoard?.role === 'copy',
-    ...buildTimiPlanning(
-      planningTasks, branches.branches, branches.edges, useCalendarEventsStore().events, nowLocal,
-    ),
+    readOnly: !accountOnly && (activeBoard?.role === 'viewer' || activeBoard?.role === 'copy'),
+    ...planning,
+    ...(accountOnly ? {
+      tasks: personalTasks.slice(0, 40).map(task => ({
+        id: task.id, title: task.title.slice(0, 160), type: task.type, done: task.done,
+        archived: Boolean(task.archivedAt), due: task.targetDate, time: task.targetTime,
+      })),
+      habits: personalHabits.slice(0, 20).map(task => ({ id: task.id, title: task.title.slice(0, 120) })),
+      deletedTasks: tasks.deletedTasks.filter(task => !task.sharedBoardIds?.length && (task.type.startsWith('TASK_') || task.type === 'HABIT')).slice(0, 20).map(task => ({ id: task.id, title: task.title.slice(0, 160), type: task.type })),
+      planning: { ...planning.planning, partial: personalTasks.length > 40 || personalHabits.length > 20 },
+    } : {}),
     reminders: useNotificationsStore().reminders.slice(0, 10).map((reminder) => ({
       id: reminder.id,
       text: reminder.text,
@@ -412,7 +433,7 @@ export function buildTimiSnapshot(activeBoardOnly = false) {
       ...(reminder.at <= now.getTime() ? { overdue: true } : {}),
     })),
     friends: [] as string[],
-    boards: (activeBoardOnly ? (activeBoard ? [activeBoard] : []) :
+    boards: (activeBoardOnly || accountOnly ? (activeBoard ? [activeBoard] : []) :
       activeBoard ? [activeBoard, ...branches.boards.filter(board => board.id !== activeBoard.id)] : branches.boards || []
     ).slice(0, 30).map((board) => ({
       id: board.id,
@@ -475,11 +496,11 @@ const SCOPED_BOARD_CHANGES = new Set([
   'createTask', 'completeTask', 'archiveTask', 'updateTask', 'deleteTask', 'deleteTasks',
   'updateBoard', 'createBoardPlan', 'linkStages', 'advancePlan', 'addStageTasks',
   'updateMilestone', 'moveMilestone', 'deleteMilestone', 'createMilestone',
-  'createBranch', 'decorateBranch', 'decorateBoard',
+  'createBranch', 'updateBranch', 'deleteBranch', 'decorateBranch', 'decorateBoard',
 ])
 
 const VISIBLE_BOARD_CHANGES = new Set([
-  ...SCOPED_BOARD_CHANGES, 'createBoard', 'deleteBoard', 'updateBranch',
+  ...SCOPED_BOARD_CHANGES, 'createBoard', 'deleteBoard', 'updateBranch', 'moveBranchToBoard',
 ])
 
 /** Snapshot only the active canvas, not account history or a different board.
@@ -510,6 +531,7 @@ async function applyActions(
   actions: TimiAction[] | undefined,
   activeBoardOnly: boolean,
   boardId: string,
+  accountOnly = false,
 ): Promise<TimiActionReport[]> {
   undoRegistry.clear()
   if (!actions?.length) return []
@@ -542,10 +564,15 @@ async function applyActions(
       pushReport(applied, 'warn', 'Выберите доску, которую можно редактировать.')
       continue
     }
+    if (accountOnly && !['createTask', 'createHabit', 'updateTask', 'completeTask', 'archiveTask', 'deleteTask', 'deleteTasks', 'resetAnalytics', 'restoreTask', 'unarchiveTask', 'reopenTask'].includes(action.kind)) {
+      pushReport(applied, 'warn', 'Запрос касается личных данных, не доски.')
+      continue
+    }
     const scopedIds = activeBoardOnly ? new Set(branches.getActiveBoardTaskIds({ strict: true })) : null
+    const safeTasks = tasks.tasks.filter(task => !accountOnly || !task.sharedBoardIds?.length)
     const actionTasks = scopedIds
-      ? tasks.tasks.filter(task => task.type === 'HABIT' || scopedIds.has(task.id))
-      : tasks.tasks
+      ? safeTasks.filter(task => task.type === 'HABIT' || scopedIds.has(task.id))
+      : safeTasks
     if (action.kind === 'createTask' || action.kind === 'updateTask') {
       if ((payload.dueDate && !isReminderDateKey(payload.dueDate)) ||
           (payload.dueTime && !isReminderTime(payload.dueTime))) {
@@ -576,7 +603,7 @@ async function applyActions(
         if (created) {
           const period = {TASK_DAY:'день',TASK_WEEK:'неделю',TASK_MONTH:'месяц',TASK_YEAR:'год'}[type as 'TASK_DAY' | 'TASK_WEEK' | 'TASK_MONTH' | 'TASK_YEAR']
           const schedule = ` (на ${period}${created.targetDate ? `, до ${created.targetDate}` : ''}${created.targetTime ? ` в ${created.targetTime}` : ''})`
-          branches.linkTaskToActiveBoard(created.id)
+          if (!accountOnly) branches.linkTaskToActiveBoard(created.id)
           pushReport(
             applied,
             archived ? 'archive' : 'add',
@@ -794,6 +821,31 @@ async function applyActions(
         applied.push({ kind: 'update', text: `Перенёс этап «${milestone.name}» в ветку «${target.displayName}»` })
         break
       }
+      case 'restoreTask': {
+        const task = accountOnly && tasks.deletedTasks.find(item => item.id === str(payload.id) && !item.sharedBoardIds?.length)
+        if (!task) break
+        const restored=tasks.restoreTask(task.id)
+        if (restored) pushReport(applied, 'add', `Восстановил из корзины «${restored.title}»`)
+        else pushReport(applied, 'warn', 'Не удалось восстановить: лимит задач.')
+        break
+      }
+      case 'unarchiveTask': {
+        const task=accountOnly && actionTasks.find(item=>item.id===str(payload.id) && item.archivedAt)
+        if (!task) break
+        const type=str(payload.type) as TaskType
+        const restored=tasks.unarchiveTask(task.id, type || undefined)
+        if (restored) { pushReport(applied,'update',`Вернул из архива «${restored.title}»`); if (restored.targetTime) await refreshTaskReminder(restored,applied) }
+        else pushReport(applied,'warn','Не удалось вернуть из архива: лимит задач.')
+        break
+      }
+      case 'reopenTask': {
+        const task=accountOnly && actionTasks.find(item=>item.id===str(payload.id) && item.done)
+        if (!task) break
+        const restored=tasks.reopenTask(task.id)
+        if (restored) { pushReport(applied,'update',`Вернул в работу «${restored.title}»`); if (restored.targetTime) await refreshTaskReminder(restored,applied) }
+        else pushReport(applied,'warn','Не удалось вернуть задачу в работу: лимит.')
+        break
+      }
       case 'archiveTask': {
         const id = str(payload.id)
         const task = actionTasks.find(item => item.id === id)
@@ -813,6 +865,7 @@ async function applyActions(
         const task = actionTasks.find((item) => item.id === id)
         if (!task) break
         tasks.deleteTask(task.id)
+        if (tasks.tasks.some(item => item.id === task.id)) { pushReport(applied, 'warn', 'Не удалось удалить задачу или привычку.'); break }
         pushReport(applied, 'remove', `Удалил «${task.title}»`, { type: 'restoreTasks', ids: [task.id] })
         break
       }
@@ -888,6 +941,33 @@ async function applyActions(
         })
         break
       }
+      case 'updateBranch': {
+        const branch = branches.branches.find(item => item.id === str(payload.id) && !item.detached)
+        const name = str(payload.name)
+        if (!branch || !name || branches.getActiveBoard()?.role === 'viewer' || branches.getActiveBoard()?.role === 'copy') break
+        const previous = branch.displayName
+        branches.updateBranch(branch.id, { displayName: name })
+        if (branch.displayName === name && previous !== name) pushReport(applied, 'update', `Переименовал ветку «${previous}» в «${name}»`)
+        break
+      }
+      case 'moveBranchToBoard': {
+        const source = branches.getActiveBoard()
+        const target = branches.boards.find(item => item.id === str(payload.targetBoardId))
+        const branch = branches.branches.find(item => item.id === str(payload.id) && !item.detached)
+        if (activeBoardOnly || !source || !target || !branch || source.shared || target.shared ||
+          (source.role && source.role !== 'owner') || (target.role && target.role !== 'owner')) break
+        if (branches.moveBranchToBoard(branch.id, target.id)) pushReport(applied, 'update', `Перенёс ветку «${branch.displayName}» со связанными этапами на доску «${target.name}»`)
+        break
+      }
+      case 'deleteBranch': {
+        const branch = branches.branches.find(item => item.id === str(payload.id) && !item.detached)
+        if (!branch || branches.getActiveBoard()?.role === 'viewer' || branches.getActiveBoard()?.role === 'copy') break
+        const hasStages = branch.milestones.length > 0
+        branches.deleteBranch(branch.id)
+        if (!branches.branches.some(item => item.id === branch.id && !item.detached))
+          pushReport(applied, 'remove', hasStages ? `Отсоединил ветку «${branch.displayName}», этапы сохранены` : `Удалил ветку «${branch.displayName}»`)
+        break
+      }
       case 'deleteMilestone': {
         const id = str(payload.id)
         if (!id) break
@@ -947,7 +1027,8 @@ async function applyActions(
         break
       }
       case 'resetAnalytics': {
-        const reset = tasks.resetCompletionStats()
+        if (activeBoardOnly) { pushReport(applied, 'warn', 'Сброс аналитики требует отдельного запроса для аккаунта.'); break }
+        const reset = tasks.resetCompletionStats(true)
         const restarted = reset.tasks + reset.habits
         const caption = pluralRu(
           restarted,
@@ -1610,10 +1691,12 @@ export function useTimi() {
     const priorUser = last?.role === 'agent' ? previous.at(-2)?.text ?? '' : ''
     const priorAssistant = last?.role === 'agent' ? timiAssistantText(last.text, last.question, last.options) : ''
     const explicitBoardManagement = Boolean(boardManagementIntent(trimmed)) || isBoardConfirmation(trimmed, priorUser, priorAssistant) || isBoardClarification(trimmed, priorUser, priorAssistant)
-    const activeBoardOnly = mobile || Boolean(card) || !explicitBoardManagement
+    const accountOnly = !card && (Boolean(accountWorkspaceIntent(trimmed, !branches.getActiveBoard())) || isAccountWorkspaceConfirmation(trimmed, priorUser, priorAssistant))
+    const explicitBranchTransfer = branchTransferIntent(trimmed) || isBranchTransferConfirmation(trimmed, priorUser, priorAssistant)
+    const activeBoardOnly = !accountOnly && (mobile || Boolean(card) || (!explicitBoardManagement && !explicitBranchTransfer))
     const boardId = branches.activeBoardId
     const snapshot = {
-      ...buildTimiSnapshot(activeBoardOnly),
+      ...buildTimiSnapshot(activeBoardOnly, accountOnly),
       ...(card ? { selectedCard: card } : {}),
     }
     const chatId = activeChatId.value
@@ -1703,7 +1786,7 @@ export function useTimi() {
       }
       const canApply = !options.voice && !response.reply.question && response.reply.actions?.length
       if (canApply) phase.value = 'apply'
-      const applied = canApply ? await applyActions(response.reply.actions, activeBoardOnly, boardId) : []
+      const applied = canApply ? await applyActions(response.reply.actions, activeBoardOnly, boardId, accountOnly) : []
       if (canApply && !applied.some(row => row.kind !== 'warn')) {
         applied.push({ id: `timi-action-${actionSeq++}`, kind: 'warn', text: 'Изменения не применены. Доска не обновлена.' })
       }
@@ -2090,6 +2173,7 @@ export function useTimi() {
     status: computed(() => status.value),
     phase: computed(() => status.value === 'typing' ? phase.value : 'idle' as const),
     progressLabel,
+    progressIconId,
     memory: computed(() => memory.value),
     buildingPlan: computed(() => buildingPlan.value),
     appliedActions: computed(() => appliedActions.value),

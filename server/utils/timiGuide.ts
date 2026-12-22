@@ -157,7 +157,7 @@ export function guideNextStep(input: string, snapshot: AiPromptWorkspaceSnapshot
 export function allowsGuideChanges(input: string) {
   const line = commandText(input)
   if (/^(?:не\s|почему|зачем|когда|можно ли|стоит ли|как )/iu.test(line)) return false
-  return /^(?:(?:да|хорошо|ок|пожалуйста|давай)[,\s]+){0,3}(?:архивируй|заархивируй|отправь|убери|создай|добавь|запиши|заведи|обнови|измени|переименуй|перенеси|отметь|закрой|удали|очисти|обнули|сбрось|оформи|соедини|свяжи|разбей\s+этап|разложи\s+этап|поставь|напомни|внеси|примени|запланируй|сделай\s+(?:доску|задачу|план\s+на\s+доске)|составь\s+план\s+для\s+(?:новой|пустой)\s+доски|этап\s+готов)(?:[\s\p{P}]|$)/iu.test(line)
+  return /^(?:(?:да|хорошо|ок|пожалуйста|давай)[,\s]+){0,3}(?:архивируй|заархивируй|отправь|убери|создай|добавь|запиши|заведи|обнови|измени|переименуй|отредактируй|редактируй|верни|восстанови|переоткрой|перенеси|отметь|закрой|удали|очисти|обнули|сбрось|оформи|соедини|свяжи|разбей\s+этап|разложи\s+этап|поставь|напомни|внеси|примени|запланируй|сделай\s+(?:доску|задачу|план\s+на\s+доске)|составь\s+план\s+для\s+(?:новой|пустой)\s+доски|этап\s+готов)(?:[\s\p{P}]|$)/iu.test(line)
 }
 
 export function maySearchGuideWeb(query: string) {
@@ -226,13 +226,17 @@ export function allowedGuideActions(input: string, actions: TimiAction[], mode: 
     const archive = /(?:архивируй|заархивируй|(?:перенеси|отправь|убери)\s+.+\s+в архив)/iu.test(line)
     if (archive) return kind === 'archiveTask'
     if (kind === 'archiveTask') return false
+    if (kind === 'restoreTask') return /(?:верни|восстанови|перенеси).{0,80}(?:корзин|удалён|удален)/iu.test(line)
+    if (kind === 'unarchiveTask') return /(?:верни|восстанови|перенеси).{0,80}архив/iu.test(line)
+    if (kind === 'reopenTask') return /(?:верни|восстанови|переоткрой).{0,80}(?:в работу|заверш[её]н|задач)/iu.test(line)
     if (kind === 'createReminder') return /(?:напомни|напоминани)/iu.test(line)
-    if (kind === 'deleteTask' || kind === 'deleteTasks' || kind === 'deleteBoard' || kind === 'deleteMilestone')
-      return /(?:^|\s)(?:удали|очисти)(?:\s|$)/iu.test(line) &&
+    if (kind === 'deleteTask' || kind === 'deleteTasks' || kind === 'deleteBoard' || kind === 'deleteMilestone' || kind === 'deleteBranch')
+      return /(?:^|\s)(?:удали|убери|очисти)(?:\s|$)/iu.test(line) &&
         (kind !== 'deleteBoard' || /(?:доск[ауи]|досок)/iu.test(line)) &&
         (kind !== 'deleteMilestone' || /этап/iu.test(line)) &&
+        (kind !== 'deleteBranch' || /ветк/iu.test(line)) &&
         (kind !== 'deleteTasks' || /(?:все|всё|остальные)/iu.test(line))
-    if (kind === 'resetAnalytics') return /(?:обнули|сбрось|очисти)\s+(?:аналитику|статистику|историю выполнений)/iu.test(line)
+    if (kind === 'resetAnalytics') return /(?:обнули|сбрось|очисти)\s+(?:(?:всю|мою|все|всё|личную)\s+)?(?:аналитику|статистику|историю выполнений|уровни|прогресс)/iu.test(line)
     if (kind === 'createBoardPlan' || kind === 'createBoard') return /доск[ауи]|createBoardPlan/i.test(line)
     return true
   }).map(action => {

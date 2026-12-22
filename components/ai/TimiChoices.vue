@@ -21,7 +21,6 @@
         <component :is="timiIcon(resolvedIcons[index])" :size="16" />
       </span>
       <span class="timi-panel__choice-label">{{ option.label }}</span>
-      <ChevronRight class="timi-panel__choice-arrow" :size="16" aria-hidden="true" />
     </button>
   </div>
 </template>
@@ -29,7 +28,6 @@
 <script setup lang="ts">
 import { timiIcon } from '~/utils/timiIcons'
 import { resolveTimiChoiceIcons } from '~/shared/timiOptionIcons'
-import ChevronRight from 'lucide-vue-next/dist/esm/icons/chevron-right.js'
 import type { TimiOption } from '~/composables/useTimi'
 
 const props = defineProps<{ question: string; options: TimiOption[]; mobile?: boolean; disabled?: boolean }>()
@@ -117,11 +115,6 @@ const emit = defineEmits<{ choose: [label: string] }>()
   flex: 1;
   min-inline-size: 0;
   overflow-wrap: anywhere;
-}
-
-.timi-panel__choice-arrow {
-  flex: none;
-  color: var(--color-text-secondary);
 }
 
 .is-mobile {

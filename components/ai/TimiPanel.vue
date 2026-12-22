@@ -225,7 +225,7 @@
         <span v-if="docked" class="timi-panel__inline-notice" :class="{ 'is-error': status === 'error' }"
           :role="showDockNotice ? 'status' : undefined" aria-live="polite">
           <component :is="progressIcon" v-if="showDockNotice && status === 'typing' && progressIcon" :size="16" aria-hidden="true" />
-          {{ showDockNotice ? dockNotice : '' }}
+          <span>{{ showDockNotice ? dockNotice : '' }}</span>
         </span>
       </div>
       <button v-if="mobileWorkspace && showMic" type="button" class="timi-panel__send timi-panel__mic"
@@ -1486,18 +1486,23 @@ watch(activeChatId, detachCard)
 }
 
 .timi-panel__inline-notice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   min-inline-size: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   pointer-events: none;
   color: var(--color-text-secondary);
   font-size: var(--text-md);
   line-height: var(--leading-normal);
 
-  > svg {
-    margin-inline-end: var(--space-1);
-    vertical-align: middle;
+  > svg { flex: none; }
+
+  > span {
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   &.is-error { color: var(--color-error); }

@@ -56,8 +56,6 @@
       {{ mobileWorkspace ? 'Поиск:' : 'Искал в интернете —' }} {{ message.searched }}
     </p>
 
-    <TimiSources v-if="message.sources?.length && !regenerating" :items="message.sources" class="timi-message__sources" />
-
     <div v-if="!editing && (message.queued || canEdit || canCopy || canRetry || canRegenerate)" class="timi-message__tools">
       <span v-if="message.queued" class="timi-message__queued">В очереди</span>
       <button
@@ -108,7 +106,6 @@
 <script setup lang="ts">
 import type { Component } from 'vue'
 import TimiResponseText from './TimiResponseText.vue'
-import TimiSources from './TimiSources.vue'
 import Check from 'lucide-vue-next/dist/esm/icons/check.js'
 import Copy from 'lucide-vue-next/dist/esm/icons/copy.js'
 import Pencil from 'lucide-vue-next/dist/esm/icons/pencil.js'
@@ -189,17 +186,6 @@ function submitEdit() {
 </script>
 
 <style scoped lang="scss">
-.timi-message__sources {
-  display: grid;
-  gap: var(--space-1);
-  overflow-wrap: anywhere;
-
-  li a {
-    display: block;
-    text-decoration: none;
-    color: var(--color-text);
-  }
-}
 .timi-message {
   display: flex;
   flex-direction: column;
@@ -315,6 +301,7 @@ function submitEdit() {
     display: flex;
     align-items: center;
     gap: var(--space-2);
+    min-block-size: var(--space-6);
     color: var(--color-text-secondary);
     user-select: none;
 

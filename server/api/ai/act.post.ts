@@ -26,7 +26,7 @@ import { parseSupportFeedback, supportApproaches, type SupportApproach } from '.
 import { normalizeReply } from '../../utils/aiProtocol'
 import { hasStageTaskBundle, needsStageTaskBundle, needsTimiAnswerExpansion, removeTimiPreamble } from '../../utils/timiResponseQuality'
 import { AiProviderError, prepareTimiResult, requestChatCompletion, type ChatMessage } from '../../utils/aiProvider'
-import { collectTimiSearch, keepVerifiedLinks, publicSearchQuery, refinedPublicSearchQuery, requiresTimiWebSearch, timiWebMode, type TimiSearchEvidence } from '../../utils/aiSearch'
+import { collectTimiSearch, formatTimiAnswerLinks, wantsTimiInlineLinks, keepVerifiedLinks, publicSearchQuery, refinedPublicSearchQuery, requiresTimiWebSearch, timiWebMode, type TimiSearchEvidence } from '../../utils/aiSearch'
 import {
   appendExchange,
   chatOwnedBy,
@@ -387,7 +387,7 @@ async function respondToTimi(
   try {
     if (resultKind) {
       const timeForBrief = Math.min(25_000, deadline - Date.now() - 15_000)
-      if (timeForBrief >= 1000) context = await prepareTimiResult(boundedConfig(timeForBrief), messages, 3200)
+      if (timeForBrief >= 1000) context = await prepareTimiResult(boundedConfig(timeForBrief), messages, 3200, resultKind === 'options' ? 'model' : 'plan')
       try {
         raw = await complete(context)
       } catch (error) {
@@ -531,11 +531,13 @@ async function respondToTimi(
     throw incompleteTimiResponse()
   }
   reply = removeTimiPreamble(userText, reply)
-  // Only actual result links are returned as links; no guessed URLs or image HTML.
-  reply.message = keepVerifiedLinks(reply.message, sources, userText)
-  if (reply.question) reply.question = keepVerifiedLinks(reply.question, sources, userText) || null
-  reply.options = reply.options.map(option => ({ ...option, label: keepVerifiedLinks(option.label, sources) })).filter(option => option.label)
-  if (!reply.message.trim()) reply.message = sources.length ? 'Нашёл источники по запросу. Ссылки ниже.' : 'Проверить сведения не удалось.'
+  // Evidence stays internal. Only requested, verified URLs become inline links;
+  // never rely on a separate source card to fulfil a link or image request.
+  reply.message = formatTimiAnswerLinks(reply.message, sources, userText)
+  const inlineSources = wantsTimiInlineLinks(userText) ? sources : []
+  if (reply.question) reply.question = keepVerifiedLinks(reply.question, inlineSources, userText) || null
+  reply.options = reply.options.map(option => ({ ...option, label: keepVerifiedLinks(option.label, inlineSources) })).filter(option => option.label)
+  if (!reply.message.trim()) reply.message = sources.length ? 'Нашёл информацию, но не удалось сформировать полноценный ответ. Попробуй ещё раз.' : 'Проверить сведения не удалось.'
   if (webMode && !sources.length && !requiresTimiWebSearch(userText) && !/не удалось провер|источник.*не (?:найден|провер)/iu.test(reply.message)) {
     reply.message += ' Не удалось проверить источник в интернете.'
   }

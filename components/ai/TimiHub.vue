@@ -92,27 +92,24 @@
       </TransitionGroup>
 
       <div
-        v-if="status === 'typing' && isMobile && !docked && !regeneratingId && !voiceActive"
-        class="timi-hub__mobile-typing"
+        v-if="status === 'typing' && !regeneratingId && !voiceActive"
+        class="timi-hub__typing"
+        :class="{ 'timi-hub__mobile-typing': isMobile }"
         role="status"
       >
         <span ref="typingOrb" class="timi-hub__typing-avatar" :class="{ 'is-in-flight': orbInFlight }">
-          <TimiAvatar :size="24" spin thinking />
+          <TimiAvatar :size="isMobile ? 24 : 16" :spin="isMobile" thinking />
+          <span v-if="!isMobile">Тими</span>
         </span>
-        <span class="timi-hub__typing-chip"><component :is="progressIcon" :size="16" aria-hidden="true" />{{ progressLabel }}</span>
-      </div>
-      <div
-        v-else-if="status === 'typing' && !regeneratingId && !voiceActive"
-        class="timi-hub__typing"
-        role="status"
-      >
         <span class="timi-hub__typing-note">
           <component :is="progressIcon" :size="16" aria-hidden="true" />
-          {{ progressLabel }}
+          <span>{{ progressLabel }}</span>
+          <span v-if="!isMobile" class="timi-hub__typing-dots" aria-hidden="true">
+            <span class="timi-hub__dot" />
+            <span class="timi-hub__dot" />
+            <span class="timi-hub__dot" />
+          </span>
         </span>
-        <span class="timi-hub__dot" />
-        <span class="timi-hub__dot" />
-        <span class="timi-hub__dot" />
       </div>
     </div>
 
@@ -155,16 +152,17 @@ import MessageCircle from 'lucide-vue-next/dist/esm/icons/message-circle.js'
 import ClipboardCheck from 'lucide-vue-next/dist/esm/icons/clipboard-check.js'
 import Pencil from 'lucide-vue-next/dist/esm/icons/pencil.js'
 import TimiDockStatus from './TimiDockStatus.vue'
+import { timiIcon } from '~/utils/timiIcons'
 import { TIMI_DAY_PHRASES, timiDisciplineRedMix, timiPhraseOfDay } from '~/composables/useTimi'
 import { useTimiDemoQuota } from '~/composables/useTimiDemoQuota'
 
 const props = defineProps<{ attachedDock?: boolean }>()
 const emit = defineEmits<{ ready: []; close: [] }>()
 const {
-  progressLabel, phase, pendingCard, pendingOptions, activeChatId, messages, status, loadHistory, editUserMessage,
+  progressLabel, progressIconId, phase, pendingCard, pendingOptions, activeChatId, messages, status, loadHistory, editUserMessage,
   retryLast, regenerateReply, regeneratingId, regenerationError, cancelQueued, applyWidgetAction,
 } = useTimi()
-const progressIcon = computed(() => ({
+const progressIcon = computed(() => progressIconId.value ? timiIcon(progressIconId.value) : ({
   context: MessageCircle, request: MessageCircle, model: Brain, search: Search,
   sources: BookOpenCheck, plan: ListChecks, tools: ClipboardCheck, apply: Pencil, idle: Brain,
 })[phase.value])
@@ -858,23 +856,44 @@ watch(
 }
 
 .timi-hub__typing {
-  display: inline-flex;
-  align-items: center;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: start;
   align-self: flex-start;
-  gap: var(--space-1);
-  padding-block: var(--space-2);
-  padding-inline: var(--space-3);
-  border-radius: var(--radius-md);
-  background: var(--glass-surface);
+  column-gap: var(--space-2);
+  max-inline-size: 85%;
 }
 
-.timi-hub__typing-note {
+.timi-hub__typing-avatar {
   @include meta-text;
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  margin-inline-end: var(--space-1);
-  color: var(--timi-ink-dim, var(--color-text-muted));
+  min-block-size: var(--space-6);
+  color: var(--timi-ink, var(--color-text-secondary));
+  font-weight: var(--weight-semibold);
+
+  &.is-in-flight { visibility: hidden; }
+}
+
+.timi-hub__typing-note {
+  @include body-text;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  min-block-size: var(--space-6);
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
+
+  > svg { flex: none; }
+}
+
+.timi-hub__typing-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex: none;
 }
 
 .timi-hub__dot {
@@ -958,31 +977,13 @@ watch(
     }
 
     .timi-hub__mobile-typing {
-      display: grid;
-      gap: var(--space-1);
-      align-self: flex-start;
+      max-inline-size: 100%;
     }
 
     .timi-hub__typing-avatar {
-      display: grid;
-      inline-size: 26px;
-      block-size: 26px;
-      margin-inline-start: var(--space-1);
-      place-items: center;
-
-      &.is-in-flight { visibility: hidden; }
-    }
-
-    .timi-hub__typing-chip {
-      @include meta-text;
-      display: inline-flex;
-      align-items: center;
-      gap: var(--space-1);
-      padding: var(--space-2) var(--space-3);
-      border: var(--ui-border);
-      border-radius: var(--radius-md);
-      background: var(--timi-surface);
-      color: var(--timi-ink-dim);
+      inline-size: var(--space-6);
+      block-size: var(--space-6);
+      justify-content: center;
     }
 
     .timi-feed-enter-from { transform: translateY(7px); }

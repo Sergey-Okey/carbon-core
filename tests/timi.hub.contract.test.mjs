@@ -158,7 +158,7 @@ test('board composer shows errors and busy text inline, and only successful resu
   assert.match(panel, /\.timi-panel\.is-docked \.timi-panel__composer-field \{[^}]*display: grid;/)
   assert.match(panel, /showDockNotice = computed\(\(\) => !!props\.docked && !!props\.dockNotice && !draft\.value\)/)
   assert.match(panel, /timi-panel__inline-notice[\s\S]+?\{\{ showDockNotice \? dockNotice : '' \}\}/)
-  assert.match(panel, /\.timi-panel__inline-notice \{\s*min-inline-size: 0;\s*overflow: hidden;\s*text-overflow: ellipsis;\s*white-space: nowrap;/)
+  assert.match(panel, /\.timi-panel__inline-notice \{\s*display: flex;\s*align-items: center;[\s\S]*?> span \{\s*min-inline-size: 0;\s*overflow: hidden;\s*text-overflow: ellipsis;\s*white-space: nowrap;/)
 })
 
 test('fix round 0011: device taps, honest disabled, empty title, tap-focus', async () => {
@@ -558,7 +558,7 @@ test('useTimi talks to the agent endpoint and keeps durable memory', async () =>
   assert.match(composable, /\$fetch<ChatResponse>\('\/api\/ai\/act'/)
   assert.match(
     composable,
-    /const snapshot = \{\s*\.\.\.buildTimiSnapshot\(activeBoardOnly\),\s*\.\.\.\(card \? \{ selectedCard: card \} : \{\}\)/,
+    /const snapshot = \{\s*\.\.\.buildTimiSnapshot\(activeBoardOnly, accountOnly\),\s*\.\.\.\(card \? \{ selectedCard: card \} : \{\}\)/,
     'снимок запроса включает контекст доски и выбранную карточку при наличии',
   )
   assert.match(
@@ -718,7 +718,7 @@ test('mobile image attachments have no separate backing and are resized locally 
 test('new response growth and real work stages keep the latest chat message above its composer', async () => {
   const hub = await read('components/ai/TimiHub.vue')
   const state = await read('composables/useTimi.ts')
-  const message = await read('components/ai/TimiSources.vue')
+  const renderer = await read('components/ai/TimiResponseText.vue')
   assert.match(hub, /current\.scrollTop = current\.scrollHeight[\s\S]*?if \(feedPinFrame\) return/)
   assert.match(hub, /new MutationObserver\(\(\) => pinFeedBottom\(\)\)/)
   assert.match(hub, /messages\.value\.at\(-1\)\?\.text/)
@@ -727,24 +727,22 @@ test('new response growth and real work stages keep the latest chat message abov
   assert.match(state, /case 'plan': return 'Составляю план…'/)
   assert.doesNotMatch(state, /Жду ответ модели|Ищу ответ модели/u)
   assert.match(state, /url\.protocol === 'https:' && !url\.username && !url\.password/)
-  assert.match(message, /:href="source\.url" target="_blank" rel="noopener noreferrer"/)
-  assert.match(message, /:href="source\.imageUrl"/)
-  assert.doesNotMatch(message, /<img[^>]+source\.imageUrl/)
+  assert.match(renderer, /source\.url,[\s\S]*?source\.imageUrl/)
+  assert.doesNotMatch(renderer, /<img[^>]+source\.imageUrl/)
 })
 
-test('rich responsive response, source footnotes and contextual widgets use safe semantic components', async () => {
+test('rich responsive response, explicit verified links and contextual widgets use safe semantic components', async () => {
   const text = await read('components/ai/TimiResponseText.vue')
   const parts = await read('components/ai/TimiTextParts.vue')
   const message = await read('components/ai/TimiMessage.vue')
   const dock = await read('components/ai/TimiDockStatus.vue')
-  const source = await read('components/ai/TimiSources.vue')
   const hub = await read('components/ai/TimiHub.vue')
   const panel = await read('components/ai/TimiPanel.vue')
   assert.match(text, /NOTE: \{ icon: Info[\s\S]*?TIP: \{ icon: Lightbulb[\s\S]*?CAUTION: \{ icon: AlertTriangle/)
   assert.match(parts, /rel="noopener noreferrer"/)
-  assert.doesNotMatch([text, parts, source].join('\n'), /v-html|text-decoration:\s*underline/)
+  assert.doesNotMatch([text, parts].join('\n'), /v-html|text-decoration:\s*underline/)
   assert.match(message, /<TimiResponseText[^>]+:sources="message.sources"/)
-  assert.match(message, /<TimiSources[^>]+:items="message.sources"/)
+  assert.doesNotMatch([message, dock].join('\n'), /<TimiSources|timi-sources/)
   assert.match(dock, /<TimiResponseText[^>]+:sources="sources"/)
   assert.match(dock, /<TimiLiveWidgets v-if="liveWidget/)
   assert.match(hub, /:live-widget="lastDockMessage\?\.liveWidget"/)

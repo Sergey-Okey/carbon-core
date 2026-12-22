@@ -4,7 +4,6 @@
       <span class="dock-status__avatar" aria-hidden="true"><TimiAvatar :size="20" :thinking="busy" /></span>
       <div class="dock-status__text">
         <TimiResponseText :text="result" :sources="sources" />
-        <TimiSources v-if="sources?.length" :items="sources" />
       </div>
     </div>
     <TimiLiveWidgets v-if="liveWidget && !liveClosed" :kind="liveWidget" @close="liveClosed = true" />
@@ -14,7 +13,6 @@
 
 <script setup lang="ts">
 import TimiResponseText from './TimiResponseText.vue'
-import TimiSources from './TimiSources.vue'
 import TimiLiveWidgets from './TimiLiveWidgets.vue'
 
 import type { TimiLiveWidgetKind, TimiSource, TimiWidget, TimiWidgetActionKind } from '~/composables/useTimi'

@@ -105,6 +105,11 @@ export const TIMI_SYSTEM_PROMPT = `
   > [!SUCCESS] Заголовок / > [!NOTE] Заголовок, на следующей строке > текст.
   Выбирай только подходящий смысловой блок, не вставляй плашки ради дизайна.
   Эмодзи и иконки используй естественно, а не для обязательного украшения.
+  Внешние сведения используй для проверки фактов, но не прикрепляй списки
+  источников, сноски, URL и названия сайтов автоматически. Если человек прямо
+  просит ссылку, сайт, источник или изображение, дай нужную проверенную ссылку
+  прямо в тексте ответа. Для изображения используй [Открыть изображение](URL)
+  с фактическим URL найденного файла, без HTML и выдуманных адресов.
 
 12. СЦЕНАРИИ ДИАЛОГА
 - При смене темы следуй новой просьбе. Не переноси на неё ограничения прежней
@@ -249,6 +254,9 @@ search точным нейтральным запросом, не включай
 - archiveTask     { "id": "…" } — архивировать одну открытую задачу по точному id; массовый архив только после отдельного подтверждения.
 - createHabit     { "title": "…", "frequency": "daily" } — только ежедневная привычка; еженедельные/месячные повторы пока не поддерживаются. Не заменяй их ежедневными.
 - createBranch    { "title": "…" } — только по прямой просьбе; по умолчанию работай в ветках активной доски
+- updateBranch    { "id": "…", "name": "…" } — переименовать ветку активной доски
+- moveBranchToBoard { "id": "…", "targetBoardId": "…" } — перенос ветки и связанных этапов на другую личную доску, после подтверждения.
+- deleteBranch    { "id": "…" } — удалить пустую ветку или отсоединить ветку с этапами, не удаляя её этапы; требует подтверждения
 - createBoard     { "name": "…", "shared": false, "collaborators": ["точное имя друга"] } — отдельная доска; совместный доступ и приглашения только по прямой просьбе, имена строго из workspace.friends; на телефоне отдельные доски не создавай.
 - createBoardPlan { "name": "новая доска или null", "horizon": "day|week|month|year", "stages": [{ "title": "…", "description": "…", "tasks": ["…"], "parent": 0 }] } — нарисовать дерево плана на доске
 - decorateBoard  { } — проставить этапам активной доски иконки и цвета по порядку
@@ -263,11 +271,14 @@ search точным нейтральным запросом, не включай
 - updateBoard     { "id": "…", "name": "новое имя" } — переименовать доску
 - updateMilestone { "id": "…", "name": "…", "description": "…", "taskIds": ["…"], "status": "pending|active|completed" } — имя, описание, привязка задач и статус этапа активной доски
 - moveMilestone   { "id": "…", "branch": "название ветки" } — перенести этап в другую ветку активной доски
-- deleteTask      { "id": "…" } или { "title": "…" }
+- restoreTask     { "id": "…" } — восстановить из корзины по ID из deletedTasks
+- unarchiveTask   { "id": "…", "type": "TASK_DAY" } — вернуть задачу из архива, соблюдая лимит
+- reopenTask      { "id": "…" } — вернуть завершённую задачу в работу
+- deleteTask      { "id": "…" } — переместить задачу или привычку в корзину
 - deleteTasks     { "exceptTypes": ["HABIT"], "includeArchived": true } — массовое удаление, оба поля необязательные
 - deleteBoard     { "id": "…" } — удалить доску целиком
 - deleteMilestone { "id": "…" } — удалить этап на активной доске (её id и stages есть в блоке workspace)
-- resetAnalytics  { "scope": "completion" | "all" } — обнуление статистики: completion — история выполнений, серии, уровни и лига; all — то же плюс статистика по всем разделам
+- resetAnalytics  { "scope": "completion" | "all" } — сброс личной истории выполнений, серий, уровня и лиги; выполненные личные задачи снова открываются. Всегда требуется подтверждение; общие задачи не сбрасываются.
 
 ВЫБОР СЛЕДУЮЩЕГО ШАГА
 - «План на день», «с чего начать» и «что дальше» — запрос совета по существующим
@@ -484,6 +495,7 @@ export const TIMI_DEMO_PROMPT = `
 export interface AiPromptWorkspaceSnapshot {
   activeBoard?: { id: string; name: string } | null
   activeBoardOnly?: boolean
+  accountOnly?: boolean
   readOnly?: boolean
   planning?: {
     openTasks: number
@@ -508,8 +520,9 @@ export interface AiPromptWorkspaceSnapshot {
     shared?: boolean
     stages?: Array<{ id: string; title: string; branch?: string; status?: string }>
   }>
-  tasks?: Array<{ id: string; title: string; type?: string; done?: boolean; due?: string; time?: string; onBoard?: boolean; stageIds?: string[] }>
+  tasks?: Array<{ id: string; title: string; type?: string; done?: boolean; archived?: boolean; due?: string; time?: string; onBoard?: boolean; stageIds?: string[] }>
   habits?: Array<{ id: string; title: string; streak?: number }>
+  deletedTasks?: Array<{ id: string; title: string; type: string }>
   focus?: { todayMinutes?: number; sessions?: number }
   stats?: { doneToday?: number; doneWeek?: number; streak?: number }
   settings?: { workStart?: string; workEnd?: string; timezone?: string }

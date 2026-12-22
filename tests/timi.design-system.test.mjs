@@ -17,13 +17,12 @@ test('Timi response cards use the project surface and icon primitives rather tha
   assert.match(choices, /<button[\s\S]*?class="timi-panel__choice"/)
   assert.match(panel, /class="timi-panel__applied-item"[\s\S]*?role="listitem"/)
 })
-test('source citations are compact, wrapping footnotes rather than cards', async () => {
-  const sources = await read('components/ai/TimiSources.vue')
-  assert.match(sources, /font-size: var\(--text-xs\)/)
-  assert.match(sources, /flex-wrap: wrap/)
-  assert.match(sources, /overflow-wrap: anywhere/)
-  assert.match(sources, /@include focus-ring/)
-  assert.doesNotMatch(sources, /<h4|<svg|card-surface-surface|card-head-icon|border-radius:|background:|text-decoration:\s*underline/)
+test('source metadata is kept for safe explicit links without an automatic list', async () => {
+  const message = await read('components/ai/TimiMessage.vue')
+  const dock = await read('components/ai/TimiDockStatus.vue')
+  assert.match(message, /<TimiResponseText[^>]+:sources="message.sources"/)
+  assert.match(dock, /<TimiResponseText[^>]+:sources="sources"/)
+  assert.doesNotMatch([message, dock].join('\n'), /TimiSources|timi-sources|timi-message__sources/)
 })
 test('avatar and first response text align in one row and subsequent content stays in the text lane', async () => {
   const message = await read('components/ai/TimiMessage.vue')
@@ -58,4 +57,18 @@ test('repeat status renders the same current real-stage icon and long text uses 
   assert.match(response, /h3:not\(:first-child\) \{ margin-block-start: var\(--space-3\); \}/)
   assert.match(response, /li \+ li \{ margin-block-start: var\(--space-2\); \}/)
   assert.match(message, /&\.timi-message--agent \.timi-message__bubble \{[\s\S]*?background: transparent;/)
+})
+
+test('typing keeps the same avatar and text lane as answers, including regeneration and attached dock status', async () => {
+  const hub = await read('components/ai/TimiHub.vue')
+  const message = await read('components/ai/TimiMessage.vue')
+  const panel = await read('components/ai/TimiPanel.vue')
+  assert.match(hub, /ref="typingOrb" class="timi-hub__typing-avatar"[^>]+>\s*<TimiAvatar :size="isMobile \? 24 : 16"/)
+  assert.match(hub, /\.timi-hub__typing \{\s*display: grid;\s*grid-template-columns: max-content minmax\(0, 1fr\);\s*align-items: start;\s*align-self: flex-start;\s*column-gap: var\(--space-2\)/)
+  assert.match(hub, /\.timi-hub__typing-avatar \{\s*inline-size: var\(--space-6\);\s*block-size: var\(--space-6\);\s*justify-content: center;/)
+  assert.match(hub, /\.timi-hub__typing-note \{[\s\S]*?align-items: center;\s*gap: var\(--space-2\);\s*min-inline-size: 0;\s*min-block-size: var\(--space-6\)/)
+  assert.doesNotMatch(hub, /timi-hub__typing-chip/)
+  assert.match(hub, /progressIconId\.value \? timiIcon\(progressIconId\.value\) : \(\{/ )
+  assert.match(message, /&__bubble\.is-regenerating \{\s*display: flex;\s*align-items: center;\s*gap: var\(--space-2\);\s*min-block-size: var\(--space-6\)/)
+  assert.match(panel, /\.timi-panel__inline-notice \{\s*display: flex;\s*align-items: center;\s*gap: var\(--space-2\)/)
 })

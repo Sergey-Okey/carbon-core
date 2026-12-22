@@ -355,4 +355,55 @@ describe('useTimi: недостающие типы отмены', () => {
     expect(current()[0]).toEqual(before)
     expect(current()[1]).toEqual(neighbor)
   })
+  it('управляет личными задачами без активной доски и не включает общие задачи', async () => {
+    const tasks = useTasksStore()
+    const branches = useBranchesStore()
+    const target = tasks.addTask({ title: 'Отчёт завершён', type: 'TASK_DAY', tagIds: [] })!
+    tasks.completeTask(target.id)
+    const shared = tasks.addTask({ title: 'Общий отчёт', type: 'TASK_WEEK', tagIds: [] })!
+    shared.sharedBoardIds = ['shared-board']
+    branches.activeBoardId = ''
+    const timi = useTimi()
+    vi.mocked($fetch).mockResolvedValue({ reply: { message: 'Удаляю', question: null, options: [], actions: [{kind:'deleteTask',payload:{id:target.id}}] }, persisted:false, memory:[] } as never)
+    await timi.send('Удали задачу Отчёт завершён')
+    await flushPromises()
+    const request = vi.mocked($fetch).mock.calls.find(([url]) => url === '/api/ai/act')
+    const body = request?.[1]?.body as { snapshot: {accountOnly?:boolean; activeBoard: unknown; tasks: Array<{id:string;done:boolean}>} }
+    expect(body.snapshot.accountOnly).toBe(true)
+    expect(body.snapshot.activeBoard).toBeNull()
+    expect(body.snapshot.tasks).toContainEqual(expect.objectContaining({id:target.id,done:true}))
+    expect(body.snapshot.tasks.some(task => task.id===shared.id)).toBe(false)
+    expect(tasks.tasks.some(task => task.id===target.id)).toBe(false)
+    expect(tasks.deletedTasks.some(task => task.id===target.id)).toBe(true)
+    expect(tasks.tasks.some(task => task.id===shared.id)).toBe(true)
+  })
+
+  it('сброс личной истории выполняется только после подтверждения, общая задача остаётся завершённой', async () => {
+    const tasks=useTasksStore()
+    const branches=useBranchesStore()
+    const own=tasks.addTask({title:'Личная',type:'TASK_DAY',tagIds:[]})!
+    const shared=tasks.addTask({title:'Общая',type:'TASK_WEEK',tagIds:[]})!
+    const habit=tasks.addTask({title:'Привычка',type:'HABIT',tagIds:[]})!
+    shared.sharedBoardIds=['shared-board']
+    tasks.completeTask(own.id)
+    tasks.completeTask(shared.id)
+    tasks.completeTask(habit.id)
+    branches.activeBoardId=''
+    const timi=useTimi()
+    vi.mocked($fetch).mockResolvedValue({reply:{message:'Сбросить историю?',question:'Подтверди эти изменения?',options:[{label:'Подтверждаю действие'}],actions:[]},persisted:false,memory:[]} as never)
+    await timi.send('Обнули всю аналитику')
+    expect(tasks.tasks.find(task=>task.id===own.id)?.done).toBe(true)
+    expect(tasks.completionLog.length).toBeGreaterThan(0)
+    vi.mocked($fetch).mockResolvedValue({reply:{message:'Применяю',question:null,options:[],actions:[{kind:'resetAnalytics',payload:{}}]},persisted:false,memory:[]} as never)
+    await timi.send('Подтверждаю действие')
+    await flushPromises()
+    const requests=vi.mocked($fetch).mock.calls.filter(([url])=>url==='/api/ai/act')
+    for (const request of requests) expect((request[1]?.body as {snapshot:{accountOnly:boolean}}).snapshot.accountOnly).toBe(true)
+    expect(tasks.tasks.find(task=>task.id===own.id)?.done).toBe(false)
+    expect(tasks.tasks.find(task=>task.id===shared.id)?.done).toBe(true)
+    expect(tasks.tasks.find(task=>task.id===habit.id)?.lastCompletedAt).toBeUndefined()
+    expect(tasks.completionLog).toEqual([])
+    expect(useUserStore().leaguePoints).toBe(0)
+  })
+
 })
