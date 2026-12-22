@@ -52,6 +52,24 @@ export interface TimiActionReport {
   boardChange?: boolean
 }
 
+export type TimiSource = { title: string; url: string; imageUrl?: string }
+
+export function safeTimiSources(value: unknown): TimiSource[] {
+  if (!Array.isArray(value)) return []
+  const safeUrl = (raw: unknown) => {
+    if (typeof raw !== 'string' || raw.length > 2048) return undefined
+    try {
+      const url = new URL(raw)
+      return url.protocol === 'https:' && !url.username && !url.password ? url.href : undefined
+    } catch { return undefined }
+  }
+  return value.slice(0, 6).flatMap((source): TimiSource[] => {
+    const url = safeUrl(source?.url)
+    if (!url || typeof source?.title !== 'string' || !source.title.trim()) return []
+    return [{ title: source.title.trim().slice(0, 180), url, imageUrl: safeUrl(source.imageUrl) }]
+  })
+}
+
 export interface TimiMessage {
   id: string
   role: 'agent' | 'user'
@@ -61,6 +79,7 @@ export interface TimiMessage {
   options?: TimiOption[]
   actions?: TimiActionReport[]
   searched?: string
+  sources?: TimiSource[]
   widget?: TimiWidget | null
   liveWidget?: TimiLiveWidgetKind
   card?: TimiCard
@@ -89,17 +108,18 @@ type ChatResponse = {
   }
   persisted?: boolean
   searched?: string | null
+  sources?: TimiSource[]
   memory?: string[]
   speech?: TimiVoiceGrant | null
 }
 
-function answerMessage(id: string, { reply, searched, failed }: ChatResponse): TimiMessage {
+function answerMessage(id: string, { reply, searched, sources, failed }: ChatResponse): TimiMessage {
   if (!reply.message?.trim() && !reply.question?.trim()) throw new Error('Empty Timi response')
   if (failed) return { id, role: 'agent', text: reply.message, failed: true }
   const liveWidget = reply.liveWidget && LIVE_WIDGETS.includes(reply.liveWidget) ? reply.liveWidget : undefined
   return {
     id, role: 'agent', text: reply.message, question: reply.question, options: reply.options ?? [],
-    searched: searched || undefined, widget: liveWidget ? null : reply.widget ?? null, liveWidget,
+    searched: searched || undefined, sources: safeTimiSources(sources), widget: liveWidget ? null : reply.widget ?? null, liveWidget,
   }
 }
 
@@ -172,17 +192,18 @@ const status = ref<TimiStatus>('idle')
 const draft = ref('')
 let historyState = { loading: false, loaded: false }
 
-type TimiPhase = 'context' | 'request' | 'model' | 'search' | 'sources' | 'tools' | 'apply'
+type TimiPhase = 'context' | 'request' | 'model' | 'search' | 'sources' | 'plan' | 'tools' | 'apply'
 const phase = ref<TimiPhase>('context')
 const progressLabel = computed(() => {
   switch (phase.value) {
-    case 'context': return 'Собираю контекст…'
+    case 'context': return 'Уточняю контекст…'
     case 'search': return 'Ищу информацию…'
-    case 'sources': return 'Изучаю источники…'
-    case 'tools': return 'Проверяю данные и готовлю действия…'
+    case 'sources': return 'Проверяю источники…'
+    case 'plan': return 'Составляю план…'
+    case 'tools': return 'Проверяю данные…'
     case 'apply': return 'Вношу изменения…'
-    case 'model': return buildingPlan.value ? 'Продумываю план…' : 'Обдумываю запрос…'
-    default: return 'Жду ответ модели…'
+    case 'model': return 'Анализирую…'
+    default: return 'Уточняю контекст…'
   }
 })
 
@@ -198,7 +219,7 @@ function trackProgress(controller: AbortController) {
         query: { requestId }, retry: 0, timeout: 5000, signal: controller.signal,
       })
       if (!stopped && !controller.signal.aborted && abortController === controller && response.phase &&
-          ['context', 'model', 'search', 'sources', 'tools'].includes(response.phase)) phase.value = response.phase
+          ['context', 'model', 'search', 'sources', 'plan', 'tools'].includes(response.phase)) phase.value = response.phase
     } catch { /* The main reply is independent of progress polling. */ }
     if (!stopped && !controller.signal.aborted) timer = setTimeout(poll, 1200)
   }
@@ -1959,6 +1980,8 @@ export function useTimi() {
           createdAt?: string
           widget?: TimiWidget | null
           liveWidget?: TimiLiveWidgetKind
+          sources?: TimiSource[]
+          searched?: string
         }>
       }>(`/api/ai/chats/${chat.serverId}`)
       if (chat.messages.length) return
@@ -1969,6 +1992,8 @@ export function useTimi() {
         createdAt: row.createdAt && Number.isFinite(Date.parse(row.createdAt))
           ? new Date(row.createdAt).toISOString() : undefined,
         widget: row.widget ?? null,
+        sources: safeTimiSources(row.sources),
+        searched: row.searched,
         liveWidget: row.liveWidget && LIVE_WIDGETS.includes(row.liveWidget) ? row.liveWidget : undefined,
       }))
     } catch {

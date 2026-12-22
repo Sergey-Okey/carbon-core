@@ -6,6 +6,7 @@ export const MOBILE_VIEWPORT_MEDIA =
 
 export function isMobileViewportNow(): boolean {
   if (typeof window === 'undefined') return false
-  if (typeof window.matchMedia !== 'function') return window.innerWidth < 768
+  if (window.innerWidth < 768) return true
+  if (typeof window.matchMedia !== 'function') return false
   return window.matchMedia(MOBILE_VIEWPORT_MEDIA).matches
 }

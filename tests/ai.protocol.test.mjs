@@ -311,3 +311,27 @@ test('updateMilestone keeps only the three known statuses', () => {
     'известный статус проходит, мусор обрезается до пустого и не попадает в правку',
   )
 })
+
+test('structured result accepts curated unique icons and legacy text options', async () => {
+  const { parseTimiResult, timiResultTool } = await jiti.import('../server/utils/timiResult.ts')
+  const { resolveTimiChoiceIcons, TIMI_OPTION_ICON_IDS } = await jiti.import('../shared/timiOptionIcons.ts')
+  const args = {
+    message: 'Выбери вариант.', question: 'Что важнее?',
+    options: [
+      { label: 'Бюджет', icon: 'wallet' },
+      { label: 'Пошаговый список', icon: 'wallet' },
+      { label: 'Изучить рынок', icon: '<svg/onload=alert(1)>' },
+      'Завтра',
+    ],
+    stages: [], search: '', write: 'none', name: '', branch: '',
+  }
+  const normalized = normalizeReply(parseTimiResult(JSON.stringify(args), 'options', false))
+  assert.ok(normalized)
+  assert.deepEqual(normalized.options.map(option => option.icon), ['wallet', undefined, undefined, undefined])
+  assert.deepEqual(resolveTimiChoiceIcons(normalized.options), ['wallet', 'list', 'search', 'calendar'])
+  assert.deepEqual(timiResultTool.function.parameters.properties.options.items.properties.icon.enum, [...TIMI_OPTION_ICON_IDS])
+  assert.ok(!parseTimiResult(JSON.stringify({ ...args, options: [{ label: 'Выбрать', icon: 'wallet', html: '<svg>' }, 'Нет'] }), 'options', false))
+  const voiced = JSON.parse(parseTimiResult(JSON.stringify(args), 'options', true))
+  assert.ok(voiced.message.includes('1. Бюджет'))
+  assert.deepEqual(voiced.options, [])
+})

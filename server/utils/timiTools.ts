@@ -1,4 +1,4 @@
-import { markTimiProgress } from './timiProgress'
+import { markTimiProgress, type TimiWorkPhase } from './timiProgress'
 import type { AiConfig } from './aiConfig'
 import type { ChatMessage } from './aiProvider'
 import { AiProviderError, timiCompletionParams } from './aiProvider'
@@ -6,7 +6,7 @@ import { normalizeReply, type TimiAction } from './aiProtocol'
 import { TIMI_RESULT_INSTRUCTION, type AiPromptWorkspaceSnapshot } from './aiPrompt'
 import { parseTimiResult, timiResultTool, type ResultKind } from './timiResult'
 import { allowsGuideChanges, allowedGuideActions, safeGuideValue } from './timiGuide'
-import { buildSearchBlock, readPages, searchWeb } from './aiSearch'
+import { collectTimiSearch, publicSearchQuery, timiWebMode, type TimiSearchEvidence } from './aiSearch'
 
 const str = { type: 'string' }
 const horizon = { type: 'string', enum: ['day','week','month','year'] }
@@ -25,6 +25,8 @@ export const TIMI_TOOLS = [
   tool('create_board', 'Предложить новую доску, только на компьютере и если прямо попросили; имена друзей должны быть точными', { title: str, shared: { type: 'boolean' }, collaborators: strings }, ['title']),
   tool('get_life_profile', 'Получить только относящиеся к текущей просьбе разрешённые поля своего профиля', {}, []),
   tool('update_life_profile', 'Проверить возможность сохранения поля; изменение только по явной команде пользователя и с согласием', { field: str, value: str }, ['field','value']),
+  tool('search_web', 'Поиск публичных фактов и реальных страниц по текущему запросу до ответа. Не передавай личную информацию, историю или содержимое доски.', { query: str }, ['query']),
+  tool('search_images', 'Найти изображения и страницы файлов в Wikimedia Commons по текущей публичной просьбе пользователя.', { query: str }, ['query']),
   tool('get_weather', 'Получить открытые сведения о погоде, если нужны для текущей цели', { city: str }, ['city']),
   tool('get_economic_snapshot', 'Получить открытые актуальные сведения об экономике региона, если нужны для текущей цели', { region: str }, ['region']),
   tool('get_conversation_memory', 'Получить уже найденные релевантные фрагменты прошлого разговора этого аккаунта', { query: str }, ['query']),
@@ -36,11 +38,12 @@ interface ToolContext {
   lifeProfile: string[]
   memory: string[]
   readOnly: boolean
+  externalAlreadyUsed?: boolean
 }
 
 type ModelCall = { id: string; type: 'function'; function: { name: string; arguments: string } }
 type AssistantToolMessage = { content?: string | null; reasoning_content?: string | null; tool_calls?: ModelCall[] }
-type ToolResult = { result: unknown; action?: TimiAction }
+type ToolResult = { result: unknown; action?: TimiAction; search?: TimiSearchEvidence }
 
 function parsedArgs(raw: string): Record<string, unknown> | null {
   try {
@@ -90,15 +93,27 @@ export async function executeTimiTool(call: ModelCall, ctx: ToolContext): Promis
       return { result: ctx.memory }
     case 'update_life_profile':
       return { result: 'Модель не изменяет память. Пользователь управляет профилем отдельной текстовой командой; для чувствительных полей требуется отдельное согласие.' }
+    case 'search_web':
+    case 'search_images': {
+      const images = call.function.name === 'search_images'
+      if (images && timiWebMode(ctx.input) !== 'images') return { result: 'Пользователь не просил искать изображения. Не добавляй их автоматически.' }
+      const query = publicSearchQuery(ctx.input, images)
+      if (!query) return { result: 'Не определён публичный поисковый запрос без личных сведений. Уточни тему.' }
+      // Never forward the model's query: it has access to history and personal memory.
+      const evidence = await collectTimiSearch(query, images ? 'images' : 'web')
+      return { result: evidence.block, search: evidence }
+    }
     case 'get_weather':
     case 'get_economic_snapshot': {
       const weather = call.function.name === 'get_weather'
       if (!(weather ? /(?:погод|поезд|праздник|пикник|прогул|дожд|снег)/iu : /(?:эконом|инфляц|курс|ставк|бизнес|бюджет|рынок)/iu).test(ctx.input)) return { result: 'Внешний контекст не связан с запросом' }
       const city = safeGuideValue('city', String(weather ? args.city ?? '' : args.region ?? ''))
       if (!city) return { result: 'Нужен безопасный публичный город или регион' }
+      if (!publicSearchQuery(ctx.input)) return { result: 'Нужен безопасный публичный запрос без личных сведений' }
+      if (!ctx.input.toLocaleLowerCase().includes(city.toLocaleLowerCase())) return { result: 'Уточни город или регион в текущем запросе' }
       const query = weather ? 'прогноз погоды сегодня и на неделю ' + city : 'официальные ключевая ставка инфляция курсы валют ' + city
-      const results = await searchWeb(query).catch(() => [])
-      return { result: buildSearchBlock(query, results, await readPages(results).catch(() => [])) }
+      const evidence = await collectTimiSearch(query)
+      return { result: evidence.block, search: evidence }
     }
   }
   const action = normalizedProposal(proposal, ctx)
@@ -106,7 +121,7 @@ export async function executeTimiTool(call: ModelCall, ctx: ToolContext): Promis
 }
 
 export function acceptsNativeTools(config: AiConfig) {
-  return process.env.AI_NATIVE_TOOLS === '1' && (config.transport === 'deepseek' ||
+  return process.env.AI_NATIVE_TOOLS !== '0' && (config.transport === 'deepseek' ||
     (config.transport === 'polza' && /^(deepseek|openai)\//.test(config.model)))
 }
 
@@ -116,8 +131,8 @@ export function incompleteTimiResponse() {
   return error
 }
 
-async function call(config: AiConfig, input: unknown[], maxTokens: number, mode: 'auto' | 'none' | 'result'): Promise<AssistantToolMessage> {
-  markTimiProgress('model')
+async function call(config: AiConfig, input: unknown[], maxTokens: number, mode: 'auto' | 'none' | 'result', phase: TimiWorkPhase = 'model'): Promise<AssistantToolMessage> {
+  markTimiProgress(phase)
   // Named tool_choice requires non-thinking mode on DeepSeek. The reasoning
   // pass runs separately. Only the direct DeepSeek API uses the beta URL.
   const strict = mode === 'result'
@@ -156,7 +171,7 @@ async function call(config: AiConfig, input: unknown[], maxTokens: number, mode:
 export async function requestTimiResult(config: AiConfig, messages: ChatMessage[], maxTokens: number, kind: ResultKind, voice: boolean) {
   const finalConfig = config.transport === 'openai-gpt5' ? config : { ...config, thinking: false, reasoningEffort: 'none' as const }
   const input = [...messages, { role: 'system', content: TIMI_RESULT_INSTRUCTION + '\nresult_kind=' + kind }]
-  const answer = await call(finalConfig, input, maxTokens, 'result')
+  const answer = await call(finalConfig, input, maxTokens, 'result', kind === 'options' ? 'model' : 'plan')
   const calls = answer.tool_calls
   if (!Array.isArray(calls) || calls.length !== 1 || calls[0]?.type !== 'function' ||
     calls[0]?.function?.name !== timiResultTool.function.name) throw incompleteTimiResponse()
@@ -169,17 +184,19 @@ export async function requestTimiTools(config: AiConfig, messages: ChatMessage[]
   const first = await call(config, messages, maxTokens, 'auto')
   if (!first.tool_calls?.length) {
     if (typeof first.content !== 'string' || !first.content.trim()) throw incompleteTimiResponse()
-    return { raw: first.content, proposals: [] as TimiAction[] }
+    return { raw: first.content, proposals: [] as TimiAction[], search: null as TimiSearchEvidence | null }
   }
   if (!Array.isArray(first.tool_calls) || first.tool_calls.length > 4 || first.tool_calls.some(call => call?.type !== 'function' || typeof call.id !== 'string' || typeof call.function?.name !== 'string')) throw new AiProviderError('Слишком много или некорректный формат инструментов.', 502)
   const outputs: unknown[] = []
   const proposals: TimiAction[] = []
-  let external = 0
+  let external = ctx.externalAlreadyUsed ? 1 : 0
+  let search: TimiSearchEvidence | null = null
   for (const invocation of first.tool_calls) {
     markTimiProgress('tools')
-    const externalTool = ['get_weather','get_economic_snapshot'].includes(invocation.function.name)
+    const externalTool = ['get_weather','get_economic_snapshot','search_web','search_images'].includes(invocation.function.name)
     const result = externalTool && ++external > 1 ? { result: 'Лимит внешних запросов' } : await executeTimiTool(invocation, ctx)
     if (result.action) proposals.push(result.action)
+    if ('search' in result && result.search) search = result.search
     outputs.push({ role: 'tool', tool_call_id: invocation.id, content: JSON.stringify(result.result).slice(0, 16_000) })
   }
   const deepseek = config.transport === 'deepseek' || config.model.startsWith('deepseek/')
@@ -188,5 +205,5 @@ export async function requestTimiTools(config: AiConfig, messages: ChatMessage[]
     ...(deepseek && typeof first.reasoning_content === 'string' ? { reasoning_content: first.reasoning_content } : {}),
   }, ...outputs, { role: 'system', content: 'Дай полезный окончательный ответ строго в исходном JSON-формате. Вызовы предложили действия, но ничего не применили.' }], maxTokens, 'none')
   if (typeof final.content !== 'string' || !final.content.trim() || final.tool_calls?.length) throw incompleteTimiResponse()
-  return { raw: final.content, proposals }
+  return { raw: final.content, proposals, search }
 }

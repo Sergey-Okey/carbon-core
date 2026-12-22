@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { safeSourceUrl, publicSearchQuery, type TimiSource, type TimiSearchEvidence } from './aiSearch'
 import { getDatabase, isDatabaseConfigured } from './database'
 import { ensureSchemaOnce } from './schemaOnce'
 import { isSupportApproach, type SupportApproach } from './timiSupportFeedback'
@@ -14,6 +15,8 @@ export interface ChatSummary {
 
 export interface MessageRow {
   widget?: unknown
+  sources?: TimiSource[]
+  searched?: string
   role: 'user' | 'assistant'
   text: string
   createdAt: string
@@ -233,12 +236,39 @@ export async function chatOwnedBy(userId: string, chatId: string): Promise<boole
   return rows.length > 0
 }
 
+/** Versioned envelope in the existing JSONB widget field. Legacy widget rows are unchanged. */
+export function unpackMessageAttachment(raw: unknown): Pick<MessageRow, 'widget' | 'sources' | 'searched'> {
+  if (!raw || typeof raw !== 'object') return {}
+  const row = raw as { __cofTimiSearch?: unknown; widget?: unknown; sources?: unknown; searched?: unknown }
+  if (row.__cofTimiSearch !== 1) return { widget: raw }
+  const sources: TimiSource[] = []
+  if (Array.isArray(row.sources)) for (const item of row.sources.slice(0, 4)) {
+    if (!item || typeof item !== 'object' || typeof item.title !== 'string' || typeof item.url !== 'string') continue
+    const url = safeSourceUrl(item.url)
+    if (!url || sources.some(source => source.url === url)) continue
+    const imageUrl = typeof item.imageUrl === 'string' ? safeSourceUrl(item.imageUrl) : null
+    const verifiedImage = imageUrl && ['commons.wikimedia.org','ru.wikipedia.org','en.wikipedia.org'].includes(new URL(url).hostname) && new URL(imageUrl).hostname === 'upload.wikimedia.org'
+    sources.push({ title: item.title.slice(0, 120), url, ...(verifiedImage && imageUrl ? { imageUrl } : {}) })
+  }
+  return {
+    ...(row.widget && typeof row.widget === 'object' ? { widget: row.widget } : {}),
+    ...(sources.length ? { sources, ...(typeof row.searched === 'string' && publicSearchQuery(row.searched) ? { searched: row.searched.slice(0, 160) } : {}) } : {}),
+  }
+}
+
+export function packMessageAttachment(widget: unknown, evidence?: TimiSearchEvidence): unknown {
+  if (!evidence?.sources.length) return widget
+  const metadata = unpackMessageAttachment({ __cofTimiSearch: 1, widget, sources: evidence.sources, searched: evidence.query })
+  return metadata.sources?.length ? { __cofTimiSearch: 1, ...metadata } : widget
+}
+
 export async function appendExchange(
   userId: string,
   chatId: string,
   userText: string,
   assistantText: string,
   widget?: unknown,
+  evidence?: TimiSearchEvidence,
 ): Promise<boolean> {
   const sql = db()
   if (!sql) return false
@@ -259,18 +289,19 @@ export async function appendExchange(
     INSERT INTO cof_ai_messages (id, chat_id, user_id, role, text)
     VALUES (${randomUUID()}, ${chatId}, ${userId}, 'user', ${userText})
   `
+  const attachment = packMessageAttachment(widget, evidence)
   await sql`
     INSERT INTO cof_ai_messages (id, chat_id, user_id, role, text, widget)
     VALUES (
       ${randomUUID()}, ${chatId}, ${userId}, 'assistant', ${assistantText},
-      ${widget ? JSON.stringify(widget) : null}::jsonb
+      ${attachment ? JSON.stringify(attachment) : null}::jsonb
     )
   `
   return true
 }
 
 export type AiSnapshot = {
-  chats: Array<{ title: string; messages: Array<{ role: string; text: string }> }>
+  chats: Array<{ title: string; messages: Array<{ role: string; text: string; sources?: TimiSource[]; searched?: string }> }>
   memory: string[]
 }
 
@@ -288,7 +319,7 @@ export async function exportAiSnapshot(userId: string): Promise<AiSnapshot> {
     const messages = await loadMessages(userId, chat.id, 200)
     out.push({
       title: chat.title,
-      messages: messages.map((message) => ({ role: message.role, text: message.text })),
+      messages: messages.map((message) => ({ role: message.role, text: message.text, ...(message.sources ? { sources: message.sources } : {}), ...(message.searched ? { searched: message.searched } : {}) })),
     })
   }
 
@@ -328,7 +359,7 @@ export async function loadMessages(userId: string, chatId: string, limit = 60): 
     .map((row) => ({
       role: row.role as 'user' | 'assistant',
       text: row.text,
-      ...(row.widget && typeof row.widget === 'object' ? { widget: row.widget } : {}),
+      ...(row.role === 'assistant' ? unpackMessageAttachment(row.widget) : {}),
       createdAt: new Date(row.created_at).toISOString(),
     }))
 }

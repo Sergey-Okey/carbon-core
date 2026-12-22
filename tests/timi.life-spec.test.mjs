@@ -53,6 +53,20 @@ test('результат по текущей теме, контекст меня
   history.push({role:'user',content:'Какая погода в Москве?'})
   assert.equal(timiResultKind('А если завтра?',history),null)
   assert.equal(timiResultKind('Вернёмся к бизнесу',history),'plan')
+  const previousGoal = [{role:'user', content:'Составь план открытия кофейни'}]
+  for (const input of [
+    'Ты мне скажи', 'Скажи сам', 'Теперь расскажи, как зовут сову в мультфильме',
+    'Давай поговорим о совах', 'Давай найди, кто озвучивает персонажа',
+    'А кто такой Тими?', 'Как называется план подписки?', 'Как работает план развития?',
+    'Что значит стратегия?', 'Я сейчас на этапе подготовки', 'Хочу написать письмо клиенту',
+    'Напомни, как работает подписка', 'Теперь скажи мне название модели',
+  ]) {
+    assert.equal(timiResultKind(input, previousGoal), null, input)
+    assert.equal(classifyTimiIntent(input, previousGoal), 'coach', input)
+  }
+  assert.equal(timiResultKind('План на завтра', previousGoal),'plan')
+  assert.equal(timiResultKind('Бюджет 5000', previousGoal),'plan')
+  assert.equal(timiResultKind('А если без рекламы?', previousGoal),'plan')
 })
 test('чувствительные поля требуют точного ввода, шифр не читается другим аккаунтом', () => {
   assert.deepEqual(parseLifeCommand('Согласен на хранение и использование финансовых данных'), {kind:'consent',category:'finances'})

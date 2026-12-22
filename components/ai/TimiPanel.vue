@@ -150,39 +150,44 @@
       <div
         v-if="panelMode === 'ask' && appliedActions.length && (!mobileWorkspace || (!tray && !editing && !collapsed && status !== 'typing'))"
         class="timi-panel__applied"
-        aria-live="polite"
+        role="region" aria-label="Результат действий Тими" aria-live="polite"
       >
-        <span
-          v-for="item in visibleActions"
-          :key="item.id"
-          class="timi-panel__applied-item"
-          :class="{ 'is-warn': item.kind === 'warn' }"
-        >
-          <span class="timi-panel__applied-icon" aria-hidden="true">
-            <component :is="TIMI_ACTION_ICONS[item.kind]" :size="16" />
-          </span>
-          <span class="timi-panel__applied-text">{{ item.text }}</span>
-          <button
-            v-if="item.undoable"
-            type="button"
-            class="timi-panel__undo"
-            :aria-label="`Отменить: ${item.text}`"
-            @click.stop="undoAppliedAction(item.id)"
+        <header class="timi-panel__applied-head">
+          <strong>{{ appliedHeading }}</strong>
+          <span v-if="appliedActions.length > 1">Всего: {{ appliedActions.length }}</span>
+        </header>
+        <div class="timi-panel__applied-list" role="list">
+          <div
+            v-for="item in visibleActions"
+            :key="item.id"
+            class="timi-panel__applied-item"
+            :class="{ 'is-warn': item.kind === 'warn' }"
+            role="listitem"
           >
-            <Undo2 :size="14" class="timi-panel__undo-icon" aria-hidden="true" />
-          </button>
-        </span>
+            <span class="timi-panel__applied-icon" aria-hidden="true">
+              <component :is="TIMI_ACTION_ICONS[item.kind]" :size="16" />
+            </span>
+            <span class="timi-panel__applied-text">{{ item.text }}</span>
+            <button
+              v-if="item.undoable"
+              type="button"
+              class="timi-panel__undo"
+              :aria-label="`Отменить: ${item.text}`"
+              @click.stop="undoAppliedAction(item.id)"
+            >
+              <Undo2 :size="14" class="timi-panel__undo-icon" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
         <button
           v-if="hiddenActionCount"
           ref="moreEl"
           type="button"
-          class="timi-panel__applied-item timi-panel__applied-more"
+          class="timi-panel__applied-more"
           @click.stop="openReport"
         >
-          <span class="timi-panel__applied-icon" aria-hidden="true">
-            <MoreHorizontal :size="14" />
-          </span>
-          <span class="timi-panel__applied-text">+{{ hiddenActionCount }} ещё</span>
+          <MoreHorizontal :size="14" aria-hidden="true" />
+          Ещё {{ hiddenActionCount }}
         </button>
       </div>
     </Transition>
@@ -221,6 +226,7 @@
           @pointercancel="cancelComposerHold" @click.stop="tapComposer" @contextmenu.prevent />
         <span v-if="docked" class="timi-panel__inline-notice" :class="{ 'is-error': status === 'error' }"
           :role="showDockNotice ? 'status' : undefined" aria-live="polite">
+          <component :is="progressIcon" v-if="showDockNotice && status === 'typing' && progressIcon" :size="16" aria-hidden="true" />
           {{ showDockNotice ? dockNotice : '' }}
         </span>
       </div>
@@ -333,7 +339,7 @@ watch([demoExhausted, resetAt, visibility], ([locked, deadline, state], _, onCle
 }, { immediate: true })
 
 const TIMI_ACTION_ICONS: Record<TimiActionReport['kind'], typeof Plus> = {
-  add: Plus,
+  add: Check,
   archive: Archive,
   remove: Trash2,
   complete: Check,
@@ -341,7 +347,7 @@ const TIMI_ACTION_ICONS: Record<TimiActionReport['kind'], typeof Plus> = {
   warn: AlertCircle,
 }
 
-const props = defineProps<{ docked?: boolean; dockNotice?: string; mobileWorkspace?: boolean }>()
+const props = defineProps<{ docked?: boolean; dockNotice?: string; progressIcon?: import('vue').Component; mobileWorkspace?: boolean }>()
 function toggleWorkspaceNavigation() {
   if (swipeMoved) {
     swipeMoved = false
@@ -387,12 +393,17 @@ function startQuestion(question: string) {
     fieldEl.value?.focus()
   })
 }
-defineExpose({ startQuestion, startEdit, focus: refocus })
+defineExpose({ startQuestion, startEdit, focus: refocus, getPanelRect: () => panelRoot.value?.getBoundingClientRect() })
 const panelMode = ref<'ask' | 'report'>('ask')
 const moreEl = ref<HTMLButtonElement | null>(null)
 const clearChatEl = ref<HTMLButtonElement | null>(null)
 const visibleActions = computed(() => appliedActions.value.slice(0, 3))
 const hiddenActionCount = computed(() => Math.max(0, appliedActions.value.length - 3))
+const appliedHeading = computed(() => {
+  const successful = appliedActions.value.filter(item => item.kind !== 'warn')
+  if (!successful.length) return 'Не выполнено'
+  return successful.some(item => item.boardChange) ? 'На доске' : 'Готово'
+})
 const pendingQuestion = computed(() => messages.value.at(-1)?.question ?? '')
 let prevAppliedCount = 0
 watch(appliedActions, (list) => {
@@ -1332,31 +1343,54 @@ watch(activeChatId, detachCard)
 .timi-panel__applied {
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: stretch;
   gap: var(--space-1);
   inline-size: 100%;
   flex-shrink: 0;
   padding-inline: var(--space-3);
-  text-align: center;
+  padding-block-start: var(--space-2);
+  border-block-start: var(--ui-border);
+  text-align: start;
+}
+
+.timi-panel__applied-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  color: var(--input-text-ink);
+  font-size: var(--text-sm);
+
+  span {
+    color: var(--color-text-secondary);
+    font-size: var(--text-xs);
+  }
+}
+
+.timi-panel__applied-list {
+  display: grid;
+  min-inline-size: 0;
 }
 
 .timi-panel__applied-item {
-  @include glass;
-  @include meta-text;
   display: grid;
   grid-template-columns: var(--space-7) minmax(0, 1fr) var(--space-7);
   align-items: center;
   gap: var(--space-1);
   inline-size: 100%;
+  min-block-size: var(--space-9);
   padding-block: var(--space-1);
-  padding-inline: var(--space-3);
-  border-radius: var(--radius-full);
   color: var(--input-text-ink);
-  font-weight: var(--weight-semibold);
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
 
   &.is-warn {
     color: var(--color-warning);
   }
+}
+
+.timi-panel__applied-item + .timi-panel__applied-item {
+  border-block-start: var(--ui-border);
 }
 
 .timi-panel__applied-icon {
@@ -1364,6 +1398,7 @@ watch(activeChatId, detachCard)
   place-items: center;
   inline-size: var(--space-7);
   block-size: var(--space-7);
+  color: var(--color-text-secondary);
 }
 
 .timi-panel__applied-text {
@@ -1373,11 +1408,19 @@ watch(activeChatId, detachCard)
 }
 
 .timi-panel__applied-more {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: var(--space-1);
+  min-block-size: var(--touch-target);
+  padding: 0 var(--space-2);
   border: 0;
   background: transparent;
   font: inherit;
+  font-size: var(--text-xs);
+  text-decoration: underline;
   cursor: pointer;
-  color: color-mix(in srgb, var(--input-text-ink) 72%, transparent);
+  color: var(--color-text-secondary);
 }
 
 .timi-panel__undo {
@@ -1453,6 +1496,11 @@ watch(activeChatId, detachCard)
   color: var(--color-text-secondary);
   font-size: var(--text-md);
   line-height: var(--leading-normal);
+
+  > svg {
+    margin-inline-end: var(--space-1);
+    vertical-align: middle;
+  }
 
   &.is-error { color: var(--color-error); }
 }

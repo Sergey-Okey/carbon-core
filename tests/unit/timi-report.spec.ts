@@ -144,6 +144,25 @@ describe('TimiChoices', () => {
     expect(wrapper.get('.timi-panel__choice-label').text()).toBe(long)
   })
 
+  it('показывает разные безопасные иконки для старых и повреждённых вариантов', () => {
+    const wrapper = mount(TimiChoices, {
+      props: {
+        mobile: true,
+        question: 'Что важно?',
+        options: [
+          { label: 'Бюджет' },
+          { label: 'Список шагов', icon: 'wallet' },
+          { label: 'Поиск рынка', icon: '<svg>' },
+          { label: 'Завтра', icon: 'constructor' },
+        ],
+      },
+    })
+    expect(wrapper.findAll('.timi-panel__choice-icon').map(icon => icon.attributes('data-icon')))
+      .toEqual(['wallet', 'list', 'search', 'calendar'])
+    expect(wrapper.findAll('.timi-panel__choice')).toHaveLength(4)
+    wrapper.unmount()
+  })
+
   it('держит восемь вариантов без потери строк', () => {
     const eight = Array.from({ length: 8 }, (_, i) => ({ label: `Вариант ${i + 1}` }))
     const wrapper = mount(TimiChoices, { props: { question: '', options: eight } })
@@ -432,7 +451,7 @@ describe('TimiPanel: фокус при открытии и закрытии от
     expect(document.activeElement).toBe(wrapper.get(CLOSE_REPORT).element)
   })
 
-  it.each(['крестик', 'Готово', 'Escape'])('%s возвращает фокус на +N ещё и позволяет снова открыть отчёт', async (via) => {
+  it.each(['крестик', 'Готово', 'Escape'])('%s возвращает фокус на отдельную кнопку остальных действий и позволяет снова открыть отчёт', async (via) => {
     stubAgent(four)
     const wrapper = mountPanel()
     await useTimi().send('сделай четыре дела')
@@ -441,9 +460,11 @@ describe('TimiPanel: фокус при открытии и закрытии от
     await close(wrapper, via)
 
     expect(wrapper.findComponent(TimiReport).exists()).toBe(false)
-    expect(document.activeElement).toBe(buttonWithText(wrapper, '+1 ещё').element)
+    const more = wrapper.get('button.timi-panel__applied-more')
+    expect(more.text()).toContain('Ещё 1')
+    expect(document.activeElement).toBe(more.element)
     expect(document.activeElement).not.toBe(wrapper.get(FIELD).element)
-    await buttonWithText(wrapper, '+1 ещё').trigger('click')
+    await more.trigger('click')
     await flushPromises()
     expect(document.activeElement).toBe(wrapper.get(CLOSE_REPORT).element)
   })

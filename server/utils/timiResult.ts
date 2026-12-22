@@ -1,4 +1,5 @@
 import { looksLikeSecret } from './aiProtocol'
+import { TIMI_OPTION_ICON_IDS, normalizeTimiIconId } from '../../shared/timiOptionIcons'
 
 export type ResultKind = 'plan' | 'stages' | 'options'
 
@@ -9,6 +10,7 @@ const strings = { type: 'array', items: text }
 function closed(properties: Record<string, unknown>) {
   return { type: 'object', additionalProperties: false, properties, required: Object.keys(properties) }
 }
+const option = closed({ label: text, icon: { type: 'string', enum: [...TIMI_OPTION_ICON_IDS] } })
 const stage = closed({
   title: text,
   description: text,
@@ -17,7 +19,7 @@ const stage = closed({
 })
 const writes = ['none', 'createBoardPlan', 'createMilestone']
 const parameters = closed({
-  message: text, question: text, options: strings,
+  message: text, question: text, options: { type: 'array', items: option },
   stages: { type: 'array', items: stage },
   search: text, write: { type: 'string', enum: writes }, name: text, branch: text,
 })
@@ -42,6 +44,26 @@ function items(value: unknown, maxCount: number, maxSize: number): value is stri
     new Set(value.map(item => item.trim().toLowerCase())).size === value.length
 }
 
+function parseResultOptions(value: unknown): Array<{ label: string; icon?: string }> | null {
+  if (!Array.isArray(value) || value.length > 5) return null
+  const options: Array<{ label: string; icon?: string }> = []
+  const labels = new Set<string>()
+  const icons = new Set<string>()
+  for (const item of value) {
+    const row = typeof item === 'string' ? { label: item } : item
+    if (!row || (typeof item !== 'string' && (!isClosed(item, option.required) || typeof item.icon !== 'string'))) return null
+    if (!line(row.label, 80) || !row.label.trim() || looksLikeSecret(row.label)) return null
+    const key = row.label.trim().toLowerCase()
+    if (labels.has(key)) return null
+    labels.add(key)
+    const requested = normalizeTimiIconId(row.icon)
+    const icon = requested && !icons.has(requested) ? requested : undefined
+    if (icon) icons.add(icon)
+    options.push({ label: row.label.trim(), ...(icon ? { icon } : {}) })
+  }
+  return options
+}
+
 type Stage = { title: string; description: string; tasks: string[]; parent: number }
 function validStages(value: unknown): value is Stage[] {
   if (!Array.isArray(value) || value.length > 12) return false
@@ -64,9 +86,10 @@ export function parseTimiResult(raw: unknown, kind: ResultKind, voice: boolean):
   let result: unknown
   try { result = JSON.parse(raw) } catch { return null }
   if (!isClosed(result, parameters.required)) return null
-  const { message, question, options, stages, search, write, name, branch } = result
+  const { message, question, stages, search, write, name, branch } = result
+  const options = parseResultOptions(result.options)
   if (!line(message, 4000) || !message.trim() || !line(question, 240) || !line(search, 160) ||
-    !line(name, 160) || !line(branch, 160) || !items(options, 5, 80) || !validStages(stages) ||
+    !line(name, 160) || !line(branch, 160) || !options || !validStages(stages) ||
     typeof write !== 'string' || !writes.includes(write)) return null
 
   const clarifying = !!question.trim()
@@ -89,7 +112,7 @@ export function parseTimiResult(raw: unknown, kind: ResultKind, voice: boolean):
     lines.push(`${i + 1}. ${step.title}` + (step.description ? ' — ' + step.description : ''))
     for (const task of step.tasks) lines.push('• ' + task)
   }
-  if (!buttons) options.forEach((option, index) => lines.push(`${index + 1}. ${option}`))
+  if (!buttons) options.forEach((option, index) => lines.push(`${index + 1}. ${option.label}`))
   const rendered = lines.join('\n')
   if (rendered.length > 4000) return null
   return JSON.stringify({ message: rendered, question, options: buttons ? options : [], actions, search })

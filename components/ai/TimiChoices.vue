@@ -10,26 +10,30 @@
       <span class="timi-panel__choices-hint">Выберите вариант или напишите свой</span>
     </div>
     <button
-      v-for="option in options"
+      v-for="(option, index) in options"
       :key="option.label"
       type="button"
       class="timi-panel__choice"
       :disabled="disabled"
       @click.stop="emit('choose', option.label)"
     >
-      <span class="timi-panel__choice-icon" aria-hidden="true">
-        <component :is="timiIcon(option.icon)" :size="16" />
+      <span class="timi-panel__choice-icon" :data-icon="resolvedIcons[index]" aria-hidden="true">
+        <component :is="timiIcon(resolvedIcons[index])" :size="16" />
       </span>
       <span class="timi-panel__choice-label">{{ option.label }}</span>
+      <ChevronRight class="timi-panel__choice-arrow" :size="16" aria-hidden="true" />
     </button>
   </div>
 </template>
 
 <script setup lang="ts">
 import { timiIcon } from '~/utils/timiIcons'
+import { resolveTimiChoiceIcons } from '~/shared/timiOptionIcons'
+import ChevronRight from 'lucide-vue-next/dist/esm/icons/chevron-right.js'
 import type { TimiOption } from '~/composables/useTimi'
 
-defineProps<{ question: string; options: TimiOption[]; mobile?: boolean; disabled?: boolean }>()
+const props = defineProps<{ question: string; options: TimiOption[]; mobile?: boolean; disabled?: boolean }>()
+const resolvedIcons = computed(() => resolveTimiChoiceIcons(props.options))
 const emit = defineEmits<{ choose: [label: string] }>()
 </script>
 
@@ -56,7 +60,8 @@ const emit = defineEmits<{ choose: [label: string] }>()
 }
 
 .timi-panel__choice {
-  border: var(--ui-border);
+  border: 0;
+  border-block-end: var(--ui-border);
   display: flex;
   flex-shrink: 0;
   align-items: center;
@@ -64,12 +69,13 @@ const emit = defineEmits<{ choose: [label: string] }>()
   inline-size: 100%;
   min-block-size: var(--touch-target);
   padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-md);
-  background: var(--color-surface-2);
+  border-radius: var(--radius-xs);
+  background: transparent;
   color: var(--timi-ink, var(--color-text-primary));
   font: inherit;
   font-size: var(--text-sm);
-  line-height: var(--leading-tight);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-normal);
   text-align: start;
   white-space: normal;
   cursor: pointer;
@@ -95,8 +101,7 @@ const emit = defineEmits<{ choose: [label: string] }>()
 
   @media (hover: hover) and (pointer: fine) {
     &:hover {
-      border-color: var(--adaptive-icon-color);
-      background: color-mix(in srgb, var(--color-surface-2) 72%, var(--base-accent));
+      background: var(--color-surface-2);
     }
   }
 }
@@ -108,14 +113,22 @@ const emit = defineEmits<{ choose: [label: string] }>()
   justify-content: center;
   inline-size: var(--space-6);
   block-size: var(--space-6);
-  border-radius: var(--radius-full);
-  background: color-mix(in srgb, var(--timi-accent, var(--color-accent)) 18%, transparent);
-  color: var(--timi-accent, var(--color-accent));
+  color: var(--color-text-secondary);
 }
 
 .timi-panel__choice-label {
+  flex: 1;
   min-inline-size: 0;
   overflow-wrap: anywhere;
+}
+
+.timi-panel__choice-arrow {
+  flex: 0 0 auto;
+  color: var(--color-text-secondary);
+}
+
+.timi-panel__choice:last-child {
+  border-block-end: 0;
 }
 
 .is-mobile {
@@ -134,8 +147,7 @@ const emit = defineEmits<{ choose: [label: string] }>()
   }
   .timi-panel__choice {
     min-block-size: var(--space-11);
-    border-radius: var(--space-4);
-    background: color-mix(in srgb, var(--color-surface-2) 56%, transparent);
+    border-radius: var(--radius-xs);
   }
 }
 

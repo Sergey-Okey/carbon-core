@@ -99,7 +99,7 @@
         <span ref="typingOrb" class="timi-hub__typing-avatar" :class="{ 'is-in-flight': orbInFlight }">
           <TimiAvatar :size="24" spin thinking />
         </span>
-        <span class="timi-hub__typing-chip">{{ progressLabel }}</span>
+        <span class="timi-hub__typing-chip"><component :is="progressIcon" :size="16" aria-hidden="true" />{{ progressLabel }}</span>
       </div>
       <div
         v-else-if="status === 'typing' && !regeneratingId && !voiceActive"
@@ -107,6 +107,7 @@
         role="status"
       >
         <span class="timi-hub__typing-note">
+          <component :is="progressIcon" :size="16" aria-hidden="true" />
           {{ progressLabel }}
         </span>
         <span class="timi-hub__dot" />
@@ -120,6 +121,7 @@
       v-else-if="showDockResult"
       :result="result"
       :widget="lastDockMessage?.widget"
+      :sources="lastDockMessage?.sources"
       @widget-action="lastDockMessage && onWidgetAction(lastDockMessage.id, $event)"
       :busy="false"
       :failed="false"
@@ -129,6 +131,7 @@
       :docked="docked"
       :mobile-workspace="isMobile && !props.attachedDock"
       :dock-notice="dockNotice"
+      :progress-icon="progressIcon"
       @inset="setInset"
       @first-send="launchOrb"
       @voice-mode="voiceMode = $event"
@@ -143,6 +146,13 @@
 <script setup lang="ts">
 import TimiHeroOrb from './TimiHeroOrb.vue'
 import X from 'lucide-vue-next/dist/esm/icons/x.js'
+import Search from 'lucide-vue-next/dist/esm/icons/search.js'
+import BookOpenCheck from 'lucide-vue-next/dist/esm/icons/book-open-check.js'
+import ListChecks from 'lucide-vue-next/dist/esm/icons/list-checks.js'
+import Brain from 'lucide-vue-next/dist/esm/icons/brain.js'
+import MessageCircle from 'lucide-vue-next/dist/esm/icons/message-circle.js'
+import ClipboardCheck from 'lucide-vue-next/dist/esm/icons/clipboard-check.js'
+import Pencil from 'lucide-vue-next/dist/esm/icons/pencil.js'
 import TimiDockStatus from './TimiDockStatus.vue'
 import { TIMI_DAY_PHRASES, timiDisciplineRedMix, timiPhraseOfDay } from '~/composables/useTimi'
 import { useTimiDemoQuota } from '~/composables/useTimiDemoQuota'
@@ -150,9 +160,13 @@ import { useTimiDemoQuota } from '~/composables/useTimiDemoQuota'
 const props = defineProps<{ attachedDock?: boolean }>()
 const emit = defineEmits<{ ready: []; close: [] }>()
 const {
-  progressLabel, pendingCard, pendingOptions, activeChatId, messages, status, loadHistory, editUserMessage,
+  progressLabel, phase, pendingCard, pendingOptions, activeChatId, messages, status, loadHistory, editUserMessage,
   retryLast, regenerateReply, regeneratingId, regenerationError, cancelQueued, applyWidgetAction,
 } = useTimi()
+const progressIcon = computed(() => ({
+  context: MessageCircle, request: MessageCircle, model: Brain, search: Search,
+  sources: BookOpenCheck, plan: ListChecks, tools: ClipboardCheck, apply: Pencil, idle: Brain,
+})[phase.value])
 const { isDemo, exhausted } = useTimiDemoQuota()
 const demoBlocked = computed(() => exhausted.value)
 
@@ -244,6 +258,7 @@ const composer = ref<{
   startQuestion: (value: string) => void
   startEdit: (id: string, text: string) => void
   focus: () => void
+  getPanelRect: () => DOMRect | undefined
 } | null>(null)
 const onBoard = computed(() => !!props.attachedDock)
 const docked = onBoard
@@ -302,13 +317,32 @@ let composerTop: number | null = null
 // or bottom bar (the enclosing layout may already have resized).
 function refreshComposerInset() {
   const box = hubRoot.value?.getBoundingClientRect()
+  const panelBox = composer.value?.getPanelRect?.()
+  if (panelBox?.height) composerTop = panelBox.top
   if (!box || composerTop === null) return
-  composerInset.value = Math.max(0, Math.min(box.height, Math.ceil(box.bottom - composerTop)))
+  // Position changes (e.g. mobile browser UI or CSS inset transition) do not
+  // always resize the panel. Use the actual measured rect and a small gap.
+  composerInset.value = Math.max(0, Math.min(box.height, Math.ceil(box.bottom - composerTop) + 8))
 }
 
 function setInset(height: number) {
   composerTop = window.innerHeight - height
   refreshComposerInset()
+  trackComposerPosition()
+}
+let composerPositionFrame = 0
+let composerPositionUntil = 0
+function trackComposerPosition() {
+  if (!isMobile.value || typeof window === 'undefined') return
+  composerPositionUntil = performance.now() + 450
+  if (composerPositionFrame) return
+  const frame = () => {
+    refreshComposerInset()
+    pinFeedBottom()
+    if (performance.now() < composerPositionUntil) composerPositionFrame = requestAnimationFrame(frame)
+    else composerPositionFrame = 0
+  }
+  composerPositionFrame = requestAnimationFrame(frame)
 }
 const hubAccentStyle = computed(() => ({
   '--composer-inset': composerInset.value === null ? undefined : composerInset.value + 'px',
@@ -356,7 +390,13 @@ function rememberFeedGeometry(el: HTMLElement) {
 
 function pinFeedBottom() {
   if (voiceActive.value || regeneratingId.value || !stickToBottom.value) return
-  if (feedPinFrame) cancelAnimationFrame(feedPinFrame)
+  // Coalesce bursts while streaming or animating the input, rather than postponing the pin.
+  const current = feedEl.value
+  if (current) {
+    current.scrollTop = current.scrollHeight
+    rememberFeedGeometry(current)
+  }
+  if (feedPinFrame) return
   feedPinFrame = requestAnimationFrame(() => {
     feedPinFrame = 0
     const el = feedEl.value
@@ -379,12 +419,20 @@ function onFeedScroll() {
   stickToBottom.value = el.scrollHeight - el.scrollTop - el.clientHeight < (isMobile.value ? 50 : 24)
 }
 
-watch([composerInset, status, voiceActive, () => messages.value.length], () => {
+watch([status, () => messages.value.length, voiceActive], () => trackComposerPosition(), { flush: 'post' })
+watch([composerInset, status, voiceActive, () => messages.value.length, () => messages.value.at(-1)?.text, () => messages.value.at(-1)?.question, progressLabel], () => {
   if (voiceActive.value) {
     finishOrbFlight?.()
     return
   }
   pinFeedBottom()
+}, { flush: 'post' })
+// A newly sent message brings the reader back to the active conversation.
+watch(() => messages.value.at(-1)?.id, (id, previous) => {
+  if (id && id !== previous && messages.value.at(-1)?.role === 'user') {
+    stickToBottom.value = true
+    pinFeedBottom()
+  }
 }, { flush: 'post' })
 const feedMuted = ref(false)
 const feedTransition = computed(() => (feedMuted.value ? 'timi-feed-instant' : 'timi-feed'))
@@ -591,6 +639,7 @@ function onVisibility() {
 }
 
 function onResize() {
+  trackComposerPosition()
   refreshComposerInset()
   pinFeedBottom()
   sizeSky()
@@ -599,6 +648,7 @@ function onResize() {
 
 let accentObserver: MutationObserver | null = null
 let feedResizeObserver: ResizeObserver | null = null
+let feedMutationObserver: MutationObserver | null = null
 let hubResizeObserver: ResizeObserver | null = null
 
 onMounted(() => {
@@ -627,6 +677,10 @@ onMounted(() => {
     })
     feedResizeObserver.observe(feedEl.value)
   }
+  if (feedEl.value && 'MutationObserver' in window) {
+    feedMutationObserver = new MutationObserver(() => pinFeedBottom())
+    feedMutationObserver.observe(feedEl.value, { childList: true, subtree: true, characterData: true })
+  }
   if (hubRoot.value && 'ResizeObserver' in window) {
     hubResizeObserver = new ResizeObserver(refreshComposerInset)
     hubResizeObserver.observe(hubRoot.value)
@@ -647,9 +701,12 @@ onBeforeUnmount(() => {
   accentObserver = null
   feedResizeObserver?.disconnect()
   feedResizeObserver = null
+  feedMutationObserver?.disconnect()
+  feedMutationObserver = null
   hubResizeObserver?.disconnect()
   hubResizeObserver = null
   if (feedPinFrame) cancelAnimationFrame(feedPinFrame)
+  if (composerPositionFrame) cancelAnimationFrame(composerPositionFrame)
 })
 
 watch(() => auth.currentUser?.id, () => { void loadHistory() }, { flush: 'sync' })
@@ -812,6 +869,9 @@ watch(
 
 .timi-hub__typing-note {
   @include meta-text;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
   margin-inline-end: var(--space-1);
   color: var(--timi-ink-dim, var(--color-text-muted));
 }
@@ -914,6 +974,9 @@ watch(
 
     .timi-hub__typing-chip {
       @include meta-text;
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-1);
       padding: var(--space-2) var(--space-3);
       border: var(--ui-border);
       border-radius: var(--radius-md);
@@ -931,7 +994,8 @@ watch(
       gap: var(--space-3);
       margin-block-end: var(--timi-reserved-dock);
       padding-inline: var(--space-1);
-      padding-block-end: var(--space-2);
+      padding-block-end: var(--space-3);
+      scroll-padding-block-end: var(--space-3);
       overflow-anchor: none;
 
       :deep(.timi-message),

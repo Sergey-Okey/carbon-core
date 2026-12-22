@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import type { H3Event } from 'h3'
 import { getClientIp } from './clientIp'
 
-export type TimiWorkPhase = 'context' | 'model' | 'search' | 'sources' | 'tools'
+export type TimiWorkPhase = 'context' | 'model' | 'search' | 'sources' | 'tools' | 'plan'
 type Entry = { phase: TimiWorkPhase; expires: number }
 const ttl = 5 * 60_000
 const maxEntries = 1000

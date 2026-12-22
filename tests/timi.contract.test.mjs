@@ -199,7 +199,7 @@ test('panel renders lucide icons per kind instead of the literal check mark', ()
   for (const iconFile of ['circle-alert', 'archive', 'check', 'pencil', 'trash-2', 'undo-2']) {
     assert.match(panelSource, new RegExp(`from 'lucide-vue-next/dist/esm/icons/${iconFile}\\.js'`))
   }
-  assert.match(panelSource, /add: Plus,/)
+  assert.match(panelSource, /add: Check,/)
   assert.match(panelSource, /archive: Archive,/)
   assert.match(panelSource, /remove: Trash2,/)
   assert.match(panelSource, /complete: Check,/)
@@ -209,91 +209,24 @@ test('panel renders lucide icons per kind instead of the literal check mark', ()
   assert.match(panelSource, /aria-hidden="true"/)
 })
 
-test('report collapses to three rows with a plus-N tail', () => {
+test('report collapses to three read-only rows and a separate details action', () => {
   assert.match(panelSource, /appliedActions\.value\.slice\(0, 3\)/)
   assert.match(panelSource, /appliedActions\.value\.length - 3/)
-  assert.match(panelSource, /\{\{ hiddenActionCount \}\} ещё/)
+  assert.match(panelSource, /Ещё \{\{ hiddenActionCount \}\}/)
 })
 
-test('action report is a centered glass plaque with library icons', () => {
-  const itemBlock = panelSource.match(/\.timi-panel__applied-item \{([\s\S]*?)\n\}/)?.[1] ?? ''
-  const iconBlock = panelSource.match(/\.timi-panel__applied-icon \{([^}]*)\}/)?.[1] ?? ''
-  const undoBlock = panelSource.match(/\.timi-panel__undo \{([\s\S]*?)\n\}/)?.[1] ?? ''
-  assert.match(
-    panelSource,
-    /\.timi-panel__applied \{\s*\n\s*display: flex;\s*\n\s*flex-direction: column;\s*\n\s*align-items: center;/,
-  )
-  assert.match(panelSource, /text-align: center;/)
-  assert.match(panelSource, /\.timi-panel__applied-item \{[\s\S]*?@include glass;/)
-  assert.match(panelSource, /\.timi-panel__applied-item \{[\s\S]*?border-radius: var\(--radius-full\);/)
-  assert.match(
-    itemBlock,
-    /display: grid;/,
-    'владелец просил структуру строки: слот иконки, текст, слот возврата — три колонки, а не центрированная flex-строка',
-  )
-  assert.match(
-    itemBlock,
-    /grid-template-columns: var\(--space-7\) minmax\(0, 1fr\) var\(--space-7\);/,
-    'крайние колонки фиксированы токеном --space-7, поэтому левый край текста одинаков во всех чипах и не прыгает, когда возврата нет',
-  )
-  assert.match(
-    itemBlock,
-    /align-items: center;/,
-    'текст и иконка выравниваются по вертикали планки, а не по её верхней кромке',
-  )
-  assert.match(
-    itemBlock,
-    /inline-size: 100%;/,
-    'чипы отчёта равной ширины внутри панели — без рваных коротких строк',
-  )
-  assert.match(
-    itemBlock,
-    /color: var\(--input-text-ink\);/,
-    'чернила поля ввода дают читаемый на градиенте тон, как у заголовка темы',
-  )
-  assert.doesNotMatch(
-    itemBlock,
-    /--color-success/,
-    'зелёный текст отчёта убран прямым указанием владельца',
-  )
-  assert.match(
-    itemBlock,
-    /&\.is-warn \{\s*\n\s*color: var\(--color-warning\);/,
-    'is-warn остаётся состоянием, а не декоративным цветом',
-  )
-  assert.match(
-    iconBlock,
-    /display: grid;\s*\n\s*place-items: center;/,
-    'иконка центрируется внутри слота по обеим осям, слот задан сеткой',
-  )
-  assert.match(
-    iconBlock,
-    /inline-size: var\(--space-7\);\s*\n\s*block-size: var\(--space-7\);/,
-    'фиксированные ширина и высота слота иконки — указание владельца, размеры только из токенов отступа',
-  )
-  assert.match(panelSource, /\.timi-panel__applied-text \{[\s\S]*?overflow-wrap: break-word;/)
-  assert.match(
-    panelSource,
-    /\.timi-panel__applied-text \{[^}]*?text-align: start;/,
-    'многострочный текст отчёта прижат к левому краю своей колонки',
-  )
-  assert.match(
-    panelSource,
-    /\.timi-panel__undo \{[^}]*?align-items: center;[^}]*?justify-self: end;/,
-    'кнопка возврата стоит в правом слоте и центрирована по вертикали строки',
-  )
-  assert.match(
-    undoBlock,
-    /position: relative;/,
-    'зона нажатия 44px без изменения видимого размера кнопки: псевдоэлемент отсчитывается от самой кнопки',
-  )
-  assert.match(
-    undoBlock,
-    /&::before \{[\s\S]*?content: '';[\s\S]*?position: absolute;[\s\S]*?inset: calc\(\(var\(--space-6\) - var\(--touch-target\)\) \/ 2\);/,
-    'зона нажатия 44px без изменения видимого размера кнопки: невидимый отступ −10px с каждой стороны вокруг 24px кнопки',
-  )
-  assert.match(panelSource, /MoreHorizontal :size="14"/)
-  assert.match(panelSource, /add: Plus,/)
+test('action report is a distinct read-only summary with optional undo', () => {
+  const block = panelSource.match(/\.timi-panel__applied-item \{([\s\S]*?)\n\}/)?.[1] ?? ''
+  assert.match(panelSource, /class="timi-panel__applied-head"/)
+  assert.match(panelSource, /role="listitem"/)
+  assert.match(panelSource, /class="timi-panel__applied-more"/)
+  assert.match(block, /grid-template-columns: var\(--space-7\) minmax\(0, 1fr\) var\(--space-7\);/)
+  assert.match(block, /color: var\(--input-text-ink\);/)
+  assert.match(block, /\.is-warn \{[\s\S]*?color: var\(--color-warning\);/)
+  assert.doesNotMatch(block, /@include glass;|border-radius: var\(--radius-full\)|cursor: pointer/)
+  assert.match(panelSource, /class="timi-panel__undo"/)
+  assert.match(panelSource, /undoAppliedAction\(item.id\)/)
+  assert.match(panelSource, /return successful.some\(item => item.boardChange\) \? 'На доске' : 'Готово'/)
 })
 
 test('panel clears the previous action report as soon as a new message is sent', () => {
@@ -530,7 +463,7 @@ test('choices on mobile keep a free-text input and Timi has a living personality
   assert.match(panelSource, /\.timi-panel__choices \{\s*\n\s*max-block-size: 34dvh;/)
   assert.match(TIMI_SYSTEM_PROMPT, /ХАРАКТЕР/)
   assert.match(TIMI_SYSTEM_PROMPT, /пошутить/)
-  assert.match(TIMI_SYSTEM_PROMPT, /Эмоции выражай словами и эмодзи умеренно/)
+  assert.match(TIMI_SYSTEM_PROMPT, /Эмоции выражай словами и любыми уместными эмодзи/)
 })
 
 test('board plan action creates a stage tree on the board', () => {

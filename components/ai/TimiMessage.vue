@@ -29,6 +29,7 @@
     </form>
 
     <p v-else-if="regenerating" class="timi-message__bubble is-regenerating" role="status">{{ progressLabel || 'Обновляю ответ…' }}</p>
+    <TimiResponseText v-else-if="message.role === 'agent' && message.text" :text="message.text" class="timi-message__bubble" />
     <p v-else-if="message.text" class="timi-message__bubble">{{ message.text }}</p>
 
     <p v-if="!editing && !regenerating && message.question && !questionInPanel && !message.text.includes(message.question)" class="timi-message__bubble">{{ message.question }}</p>
@@ -51,6 +52,13 @@
     <p v-if="message.searched && !regenerating" class="timi-message__search">
       {{ mobileWorkspace ? 'Поиск:' : 'Искал в интернете —' }} {{ message.searched }}
     </p>
+
+    <ul v-if="message.sources?.length && !regenerating" class="timi-message__sources" aria-label="Источники">
+      <li v-for="source in message.sources" :key="source.url">
+        <a :href="source.url" target="_blank" rel="noopener noreferrer">{{ source.title }}</a>
+        <a v-if="source.imageUrl" :href="source.imageUrl" target="_blank" rel="noopener noreferrer">Изображение на источнике</a>
+      </li>
+    </ul>
 
     <div v-if="!editing && (message.queued || canEdit || canCopy || canRetry || canRegenerate)" class="timi-message__tools">
       <span v-if="message.queued" class="timi-message__queued">В очереди</span>
@@ -100,6 +108,7 @@
 </template>
 
 <script setup lang="ts">
+import TimiResponseText from './TimiResponseText.vue'
 import Check from 'lucide-vue-next/dist/esm/icons/check.js'
 import Copy from 'lucide-vue-next/dist/esm/icons/copy.js'
 import Pencil from 'lucide-vue-next/dist/esm/icons/pencil.js'
@@ -179,6 +188,18 @@ function submitEdit() {
 </script>
 
 <style scoped lang="scss">
+.timi-message__sources {
+  display: grid;
+  gap: var(--space-1);
+  padding-inline-start: var(--space-4);
+  overflow-wrap: anywhere;
+
+  li a {
+    display: block;
+    text-decoration: underline;
+    color: var(--color-text);
+  }
+}
 .timi-message {
   display: flex;
   flex-direction: column;

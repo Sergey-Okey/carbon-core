@@ -2,7 +2,7 @@ import { getDatabase } from './database'
 import { looksLikeSecret } from './aiProtocol'
 import { containsPrivateLifeText, parseLifeCommand } from './timiLifeProfile'
 import { parseGuideCommand, safeGuideValue, type GuideProfile } from './timiGuide'
-import { buildSearchBlock, readPages, searchWeb } from './aiSearch'
+import { collectTimiSearch, publicSearchQuery } from './aiSearch'
 
 const STOP_WORDS = new Set(['хочу','можно','нужно','надо','пожалуйста','помоги','сделай','теперь','почему','когда','который','которая','этого','этой','такое','просто','чтобы','тими','what','with','please','should','could','would','need','want','that','this','make','help'])
 
@@ -56,10 +56,8 @@ export function relevantPublicContextQuery(input: string, profile: GuideProfile,
 export async function readPublicContext(input: string, profile: GuideProfile, day?: string) {
   const query = relevantPublicContextQuery(input, profile, day)
   if (!query) return null
-  try {
-    const results = await searchWeb(query)
-    if (!results.length) return null
-    const pages = await readPages(results)
-    return { query, block: buildSearchBlock(query, results, pages) }
-  } catch { return null }
+  // A stored city may be used for a public local forecast only when the user
+  // explicitly asks about their own city. Never send profile/board contents.
+  if (!publicSearchQuery(input) || !/(?:в|для)\s+мо[её]м\s+городе|для\s+моего\s+города|погода\s+у\s+меня/iu.test(input)) return null
+  return collectTimiSearch(query).catch(() => null)
 }

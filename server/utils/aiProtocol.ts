@@ -1,4 +1,5 @@
 import { parseContextWidget } from './timiContextWidget'
+import { normalizeTimiIconId } from '../../shared/timiOptionIcons'
 
 export const TIMI_ACTION_KINDS = [
   'createTask',
@@ -435,27 +436,27 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 const WIDGET_KINDS = new Set(['cards', 'stats', 'list'])
 const WIDGET_ACTION_KINDS = new Set<TimiWidgetActionKind>(['complete', 'snooze', 'remove'])
-const WIDGET_ICONS = new Set([
-  'sparkles', 'target', 'flame', 'clock', 'check', 'chart', 'wallet',
-  'heart', 'star', 'list', 'calendar', 'zap', 'trophy', 'rocket', 'leaf',
-])
-
 function normalizeIcon(value: unknown): string | undefined {
-  const icon = str(value, LIMITS.widgetIcon).toLowerCase()
-  return icon && WIDGET_ICONS.has(icon) ? icon : undefined
+  return normalizeTimiIconId(value)
 }
 
 function parseOptions(value: unknown): TimiOption[] {
   if (!Array.isArray(value)) return []
   const options: TimiOption[] = []
+  const usedIcons = new Set<string>()
+  const usedLabels = new Set<string>()
   for (const item of value) {
     const label = typeof item === 'string'
       ? str(item, LIMITS.option)
       : isRecord(item)
         ? str(item.label, LIMITS.option)
         : ''
-    if (!label) continue
-    const icon = isRecord(item) ? normalizeIcon(item.icon) : undefined
+    const key = label.toLowerCase()
+    if (!label || usedLabels.has(key)) continue
+    usedLabels.add(key)
+    const requested = isRecord(item) ? normalizeIcon(item.icon) : undefined
+    const icon = requested && !usedIcons.has(requested) ? requested : undefined
+    if (icon) usedIcons.add(icon)
     options.push({ label, ...(icon ? { icon } : {}) })
     if (options.length >= LIMITS.options) break
   }
