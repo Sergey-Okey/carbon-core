@@ -944,7 +944,7 @@ test('chat swap replaces history without an enter-storm on every bubble', () => 
   )
   assert.match(
     hubMotionSource,
-    /watch\(activeChatId, \(\) => \{\s*\x0a\s*feedMuted\.value = true\s*\x0a\s*nextTick\(\(\) => \{\s*\x0a\s*feedMuted\.value = false\s*\x0a\s*\}\)/,
+    /watch\(activeChatId, \(\) => \{\s*\x0a\s*stickToBottom\.value = true\s*\x0a\s*feedMuted\.value = true\s*\x0a\s*nextTick\(\(\) => \{\s*\x0a\s*feedMuted\.value = false\s*\x0a\s*pinFeedBottom\(\)\s*\x0a\s*\}\)/,
     'watch срабатывает до перерисовки: весь список подменяется под instant-именем, анимация возвращается в следующем тике — переключение чатов не дёргает ленту',
   )
   assert.match(
