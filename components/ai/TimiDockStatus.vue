@@ -74,7 +74,7 @@ const emit = defineEmits<{ 'widget-action': [payload: { index: number; action: T
 
   li a {
     display: block;
-    text-decoration: underline;
+    text-decoration: none;
     color: var(--color-text-primary);
   }
 }

@@ -1418,7 +1418,7 @@ watch(activeChatId, detachCard)
   background: transparent;
   font: inherit;
   font-size: var(--text-xs);
-  text-decoration: underline;
+  text-decoration: none;
   cursor: pointer;
   color: var(--color-text-secondary);
 }

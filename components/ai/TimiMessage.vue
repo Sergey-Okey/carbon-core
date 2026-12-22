@@ -196,7 +196,7 @@ function submitEdit() {
 
   li a {
     display: block;
-    text-decoration: underline;
+    text-decoration: none;
     color: var(--color-text);
   }
 }
