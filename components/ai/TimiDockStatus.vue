@@ -1,5 +1,5 @@
 <template>
-  <div class="dock-status">
+  <div ref="scrollRoot" class="dock-status">
     <div class="dock-status__result" :class="{ 'is-busy': busy, 'is-error': failed }" role="status">
       <span class="dock-status__avatar" aria-hidden="true"><TimiAvatar :size="20" :thinking="busy" /></span>
       <div class="dock-status__text">
@@ -19,7 +19,12 @@ import type { TimiLiveWidgetKind, TimiSource, TimiWidget, TimiWidgetActionKind }
 
 const props = defineProps<{ result: string; busy: boolean; failed: boolean; widget?: TimiWidget | null; sources?: TimiSource[]; liveWidget?: TimiLiveWidgetKind }>()
 const liveClosed = ref(false)
-watch(() => props.result, () => { liveClosed.value = false })
+const scrollRoot = ref<HTMLElement>()
+watch(() => props.result, () => {
+  liveClosed.value = false
+  // Replacement answers begin at their opening, not the old scroll offset.
+  if (scrollRoot.value) scrollRoot.value.scrollTop = 0
+}, { flush: 'post' })
 const emit = defineEmits<{ 'widget-action': [payload: { index: number; action: TimiWidgetActionKind }] }>()
 </script>
 

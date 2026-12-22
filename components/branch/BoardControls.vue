@@ -626,7 +626,9 @@ onBeforeUnmount(() => {
 }
 
 .board-controls-drawer {
-  @include board-chrome-surface;
+  @include ui-clear-glass(var(--board-toolbar-surface));
+  background-clip: padding-box;
+  border: var(--ui-border);
   position: absolute;
   inset-block-end: calc(100% - var(--space-1));
   inset-inline-start: 50%;

@@ -113,6 +113,24 @@
   }
 }
 
+// Clear glass: remove the opaque tint where the surrounding workspace should
+// remain visible, while retaining a readable blur and accessibility fallback.
+@mixin ui-clear-glass($surface: var(--surface)) {
+  background-color: $surface;
+
+  @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+    background-color: transparent;
+    -webkit-backdrop-filter: var(--ui-matte-filter);
+    backdrop-filter: var(--ui-matte-filter);
+  }
+
+  @media (prefers-reduced-transparency: reduce) {
+    background-color: $surface;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
 @mixin ui-matte-inset($surface: var(--color-surface-2)) {
   background-color: color-mix(in srgb, $surface 35%, transparent);
 }

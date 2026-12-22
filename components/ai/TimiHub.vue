@@ -63,6 +63,8 @@
       aria-live="polite"
       aria-relevant="additions"
       @scroll.passive="onFeedScroll"
+      @wheel.passive="onFeedInteraction"
+      @touchmove.passive="onFeedInteraction"
     >
       <TransitionGroup
         tag="div"
@@ -72,6 +74,7 @@
         <TimiMessage
           v-for="(message, index) in messages"
           :key="message.id"
+          :data-timi-message-id="message.id"
           :message="message"
           :mobile-workspace="isMobile && !docked"
           :latest="index === messages.length - 1"
@@ -116,6 +119,7 @@
     </template>
     <TimiDockStatus
       v-else-if="showDockResult"
+      :key="lastDockMessage?.id"
       :result="result"
       :widget="lastDockMessage?.widget"
       :live-widget="lastDockMessage?.liveWidget"
@@ -381,6 +385,23 @@ const stickToBottom = ref(true)
 let lastFeedHeight = 0
 let lastScrollHeight = 0
 let feedPinFrame = 0
+let answerAnchorId: string | null = null
+let answerAnchorTop = 0
+let activeRequest: { chat: string; existingIds: Set<string>; regeneratedId: string | null; original?: object; manual: boolean } | null = null
+
+function clearAnswerAnchor() {
+  answerAnchorId = null
+  if (feedPinFrame) cancelAnimationFrame(feedPinFrame)
+  feedPinFrame = 0
+}
+
+function onFeedInteraction() {
+  // A real gesture always wins over a programmatic anchor or a pending reply.
+  if (!answerAnchorId && !activeRequest) return
+  clearAnswerAnchor()
+  stickToBottom.value = false
+  if (activeRequest) activeRequest.manual = true
+}
 
 function rememberFeedGeometry(el: HTMLElement) {
   lastFeedHeight = el.clientHeight
@@ -388,9 +409,27 @@ function rememberFeedGeometry(el: HTMLElement) {
 }
 
 function pinFeedBottom() {
-  if (voiceActive.value || regeneratingId.value || !stickToBottom.value) return
+  if (voiceActive.value || regeneratingId.value || (!stickToBottom.value && !answerAnchorId)) return
   // Coalesce bursts while streaming or animating the input, rather than postponing the pin.
   const current = feedEl.value
+  if (answerAnchorId) {
+    const alignAnswer = (el: HTMLElement) => {
+      const target = Array.from(el.querySelectorAll<HTMLElement>('[data-timi-message-id]')).find(row => row.dataset.timiMessageId === answerAnchorId)
+      if (!target || !el.clientHeight) return
+      // Use layout position, not the enter animation's temporary translation.
+      const top = target.offsetParent === el ? target.offsetTop : target.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop
+      const padding = Number.parseFloat(getComputedStyle(el).paddingTop) || 0
+      answerAnchorTop = Math.max(0, Math.min(top - padding, el.scrollHeight - el.clientHeight))
+      el.scrollTop = answerAnchorTop
+      rememberFeedGeometry(el)
+    }
+    if (current) alignAnswer(current)
+    if (!feedPinFrame) feedPinFrame = requestAnimationFrame(() => {
+      feedPinFrame = 0
+      if (answerAnchorId && feedEl.value && !voiceActive.value && !regeneratingId.value) alignAnswer(feedEl.value)
+    })
+    return
+  }
   if (current) {
     current.scrollTop = current.scrollHeight
     rememberFeedGeometry(current)
@@ -399,7 +438,7 @@ function pinFeedBottom() {
   feedPinFrame = requestAnimationFrame(() => {
     feedPinFrame = 0
     const el = feedEl.value
-    if (!el || !stickToBottom.value || voiceActive.value || regeneratingId.value) return
+    if (!el || !stickToBottom.value || answerAnchorId || voiceActive.value || regeneratingId.value) return
     el.scrollTop = el.scrollHeight
     rememberFeedGeometry(el)
   })
@@ -407,7 +446,7 @@ function pinFeedBottom() {
 
 function onFeedScroll() {
   const el = feedEl.value
-  if (!el || voiceActive.value || regeneratingId.value) return
+  if (!el || voiceActive.value) return
   const geometryChanged = el.clientHeight !== lastFeedHeight || el.scrollHeight !== lastScrollHeight
   rememberFeedGeometry(el)
   // Browser-generated scroll events on resize must not turn off bottom anchoring.
@@ -415,8 +454,42 @@ function onFeedScroll() {
     pinFeedBottom()
     return
   }
-  stickToBottom.value = el.scrollHeight - el.scrollTop - el.clientHeight < (isMobile.value ? 50 : 24)
+  if (answerAnchorId) {
+    if (Math.abs(el.scrollTop - answerAnchorTop) <= 2) return
+    onFeedInteraction()
+  }
+  const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < (isMobile.value ? 50 : 24)
+  if (activeRequest && (regeneratingId.value || !atBottom)) activeRequest.manual = true
+  stickToBottom.value = atBottom
 }
+
+// Capture the request before asynchronous mutations. Rehydrating history is
+// not a completion, and a regenerated earlier answer retains its original id.
+watch([status, regeneratingId], ([state, regenerated]) => {
+  if (state === 'typing') {
+    if (!activeRequest) {
+      clearAnswerAnchor()
+      activeRequest = { chat: activeChatId.value, existingIds: new Set(messages.value.map(row => row.id)), regeneratedId: null, manual: false }
+    }
+    if (regenerated && !activeRequest.regeneratedId) {
+      activeRequest.regeneratedId = regenerated
+      activeRequest.original = messages.value.find(row => row.id === regenerated)
+    }
+    return
+  }
+  const finished = activeRequest
+  activeRequest = null
+  if (!finished || finished.chat !== activeChatId.value || finished.manual || state !== 'idle' || docked.value) return
+  const target = finished.regeneratedId
+    ? messages.value.find(row => row.id === finished.regeneratedId && row !== finished.original && !row.failed && regenerationError.value?.id !== row.id)
+    : [...messages.value].reverse().find(row => row.role === 'agent' && !row.failed && !finished.existingIds.has(row.id))
+  if (!target) return
+  clearAnswerAnchor()
+  answerAnchorId = target.id
+  stickToBottom.value = false
+  void nextTick(pinFeedBottom)
+}, { flush: 'sync', immediate: true })
+watch(activeChatId, () => { activeRequest = null; clearAnswerAnchor() }, { flush: 'sync' })
 
 watch([status, () => messages.value.length, voiceActive], () => trackComposerPosition(), { flush: 'post' })
 watch([composerInset, status, voiceActive, () => messages.value.length, () => messages.value.at(-1)?.text, () => messages.value.at(-1)?.question, progressLabel], () => {
@@ -429,6 +502,7 @@ watch([composerInset, status, voiceActive, () => messages.value.length, () => me
 // A newly sent message brings the reader back to the active conversation.
 watch(() => messages.value.at(-1)?.id, (id, previous) => {
   if (id && id !== previous && messages.value.at(-1)?.role === 'user') {
+    clearAnswerAnchor()
     stickToBottom.value = true
     pinFeedBottom()
   }
@@ -1034,7 +1108,7 @@ watch(
     z-index: var(--z-dropdown);
     border: var(--ui-border);
     border-radius: calc(var(--radius-lg) + var(--space-2));
-    @include ui-matte-surface(var(--board-toolbar-surface));
+    @include ui-clear-glass(var(--board-toolbar-surface));
   }
 
   .timi-hub__bar {
@@ -1048,7 +1122,7 @@ watch(
     padding-block: var(--space-2);
     padding-inline: var(--space-3);
     border-block-end: 1px solid color-mix(in srgb, var(--timi-ink) 10%, transparent);
-    background-color: color-mix(in srgb, var(--timi-surface) 55%, transparent);
+    background-color: transparent;
   }
 
   .timi-hub__bar-close {

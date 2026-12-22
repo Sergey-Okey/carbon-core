@@ -455,7 +455,7 @@ test('timi hub paints with tokens only and keeps focus visible', async () => {
   const panelBlock = panel.match(/\.timi-panel \{([\s\S]*?)\n\}/)
   assert.ok(panelBlock)
   assert.match(panelBlock[1], /overflow: hidden/)
-  assert.match(panelBlock[1], /@include ui-matte-surface;/)
+  assert.match(panelBlock[1], /@include ui-clear-glass;/)
   assert.doesNotMatch(panel, /&:focus-within\s*\{\s*border-color:/)
   assert.match(panel, /\.timi-panel__input:focus-visible \{ box-shadow: none;/)
   assert.match(message, /var\(--glass-surface\)/)

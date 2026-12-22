@@ -170,6 +170,7 @@ onBeforeUnmount(() => {
   margin-inline-start: max(var(--space-3), env(safe-area-inset-left, 0px));
   margin-inline-end: max(var(--space-3), env(safe-area-inset-right, 0px));
   color: var(--color-text-primary);
+  background: transparent;
 
   :global(html.has-header-sheet) & {
     z-index: calc(var(--z-modal) + 2);
@@ -192,7 +193,7 @@ onBeforeUnmount(() => {
 }
 
 .header__panel {
-  @include ui-matte-surface;
+  @include ui-clear-glass;
   display: flex;
   align-items: center;
   min-block-size: var(--header-panel-height);

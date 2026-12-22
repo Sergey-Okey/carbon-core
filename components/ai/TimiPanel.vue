@@ -983,7 +983,7 @@ watch(activeChatId, detachCard)
   user-select: none;
   touch-action: manipulation;
   overflow: hidden;
-  @include ui-matte-surface;
+  @include ui-clear-glass;
   transition: inset-block-end var(--duration-normal) var(--ease-emphasized), block-size var(--duration-normal) var(--ease-emphasized);
   animation: timi-panel-in var(--duration-slow) var(--ease-emphasized);
 
@@ -1655,15 +1655,13 @@ watch(activeChatId, detachCard)
 }
 
 .timi-panel {
-  background: var(--color-surface-1);
   border: var(--ui-border);
   border-radius: var(--radius-xl);
-  &:focus-within { background: var(--color-surface-2); }
   .timi-panel__input:focus-visible { box-shadow: none; caret-color: var(--color-text-primary); }
   .timi-panel__body {
     align-items: flex-end;
     padding: var(--space-1);
-    background: var(--color-surface-2);
+    background: transparent;
     border-radius: var(--radius-lg);
   }
   .timi-panel__input::placeholder { color: var(--color-text-secondary); }

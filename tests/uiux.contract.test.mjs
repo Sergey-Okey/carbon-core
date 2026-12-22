@@ -1231,9 +1231,9 @@ test('text inputs and selects show focus using the field border, not an outer sh
 test('desktop Timi dock keeps the board blur, including with focus in the input', async () => {
   const hub = await read('components/ai/TimiHub.vue')
   const desktop = hub.split('@include desktop {').at(-1)
-  assert.match(desktop, /\.timi-hub \{[\s\S]*?@include ui-matte-surface\(var\(--board-toolbar-surface\)\)/)
+  assert.match(desktop, /\.timi-hub \{[\s\S]*?@include ui-clear-glass\(var\(--board-toolbar-surface\)\)/)
   const toolbar = await read('components/branch/BoardControls.vue')
-  assert.match(toolbar, /\.board-controls-drawer \{[^}]*@include board-chrome-surface/)
+  assert.match(toolbar, /\.board-controls-drawer \{[^}]*@include ui-clear-glass/)
   const docked = desktop.slice(desktop.indexOf('.timi-hub.is-docked {'), desktop.indexOf('.timi-hub.is-attached {'))
   assert.ok(docked.startsWith('.timi-hub.is-docked {'))
   assert.doesNotMatch(docked, /backdrop-filter:\s*none|&:focus-within\s*\{\s*background/)
@@ -1332,7 +1332,11 @@ test('compiled board, notification and dialog shells paint the same tinted backd
         rule.walkDecls((decl) => { props.set(decl.prop, decl.value) })
       })
       assert.equal(props.get('backdrop-filter'), 'var(--ui-matte-filter)', selector)
-      assert.match(props.get('background-color') ?? '', /var\(--ui-matte-opacity\), transparent\)/, selector)
+      if (['.header__panel', '.board-controls-drawer', '.timi-hub', '.timi-panel'].includes(selector)) {
+        assert.equal(props.get('background-color'), 'transparent', selector)
+      } else {
+        assert.match(props.get('background-color') ?? '', /var\(--ui-matte-opacity\), transparent\)/, selector)
+      }
     }
   }
 })
@@ -1439,7 +1443,7 @@ test('Timi uses the standard border and only spins where requested', async () =>
   const desktop = hub.split("@include desktop {").at(-1)
   assert.match(desktop, /\.timi-hub \{[\s\S]*?border: var\(--ui-border\)/)
   assert.doesNotMatch(desktop, /conic-gradient/)
-  assert.match(toolbarSource, /\.board-controls-drawer \{\s*@include board-chrome-surface;/)
+  assert.match(toolbarSource, /\.board-controls-drawer \{\s*@include ui-clear-glass\(var\(--board-toolbar-surface\)\);/)
   assert.match(toolbarSource, /class="board-controls-extra"[\s\S]*?:inert="!extraOpen"/)
   assert.match(avatar, /spin && settings\.animationsEnabled/)
   assert.match(avatar, /ref="twist" class="timi-avatar__twist"/)
