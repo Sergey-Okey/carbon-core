@@ -20,7 +20,7 @@ describe('COF consistent Timi and header layout', () => {
       props: { mobileWorkspace: true, message: { id: 'm', role: 'agent', text: '## Главное\nСделаем по шагам.' } },
       global: { stubs: { TimiAvatar: { template: '<span data-avatar="true" />' }, TimiWidget: true } },
     })
-    expect(message.get('.timi-message__sign [data-avatar]').exists()).toBe(true)
+    expect(message.find('.timi-message__sign [data-avatar]').exists()).toBe(true)
     expect(message.get('.timi-message__bubble h3').text()).toBe('Главное')
     expect(message.findAll('.timi-message__sign')).toHaveLength(1)
     message.unmount()
@@ -31,7 +31,7 @@ describe('COF consistent Timi and header layout', () => {
       props: { result: '## Следующий шаг', busy: false, failed: false },
       global: { stubs: { TimiAvatar: { template: '<span data-avatar="true" />' }, TimiWidget: true, TimiLiveWidgets: true } },
     })
-    expect(dock.get('.dock-status__avatar [data-avatar]').exists()).toBe(true)
+    expect(dock.find('.dock-status__avatar [data-avatar]').exists()).toBe(true)
     expect(dock.get('.dock-status__text h3').text()).toBe('Следующий шаг')
     expect(dock.find('.dock-status__result > i').exists()).toBe(false)
     dock.unmount()

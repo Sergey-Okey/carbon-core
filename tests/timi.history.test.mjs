@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import { runInNewContext } from 'node:vm'
@@ -20,7 +21,7 @@ const mobileSource = ts.transpileModule(await readFile(new URL('../utils/mobileV
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ESNext },
 }).outputText
 
-function setup(width = 1280, demo = false, cloud = false, free = false) {
+function setup(width = 1280, demo = false, cloud = false, free = false, withProgress = false) {
   const auth = vue.reactive({ currentUser: demo ? null : { id: 'alice' }, get isAuthenticated() { return !!this.currentUser } })
   const access = vue.reactive({ isDemo: demo })
   const pinia = createPinia()
@@ -51,14 +52,14 @@ function setup(width = 1280, demo = false, cloud = false, free = false) {
   const document = Object.assign(new EventTarget(), { hidden: false })
   const clock = { now: Date.now() }
   const context = {
-    AbortController, window: { innerWidth: width }, document,
+    AbortController, crypto: withProgress ? { randomUUID } : undefined, window: { innerWidth: width }, document,
     setTimeout(callback, ms) { timers.set(callback, ms); return callback },
     clearTimeout(id) { timers.delete(id) },
     require: name => name === 'vue' ? vue : dependencies,
     $fetch(url, options = {}) {
       if (url === '/api/ai/demo-quota' && auth.isAuthenticated && !free) return Promise.resolve({ limit: 3, remaining: null, resetAt: 0 })
       const { promise, resolve, reject } = Promise.withResolvers()
-      calls.push({ url, resolve, reject, body: options.body, signal: options.signal })
+      calls.push({ url, resolve, reject, body: options.body, query: options.query, signal: options.signal })
       return promise
     },
   }
@@ -483,4 +484,49 @@ test('a late context lookup cannot send a prompt into a different session or boa
     assert.equal(calls.length, 2)
     assert.equal(timi.status.value, 'idle')
   }
+})
+
+test('regeneration displays genuine polled work phases and ignores late progress without replaying prompt or actions', async () => {
+  const { calls, timi, timers } = setup(390, false, false, false, true)
+  const first = timi.send('Проверь сведения')
+  calls[0].resolve(reply('Первый ответ'))
+  await first
+  const answerId = timi.messages.value[1].id
+  const repeat = timi.regenerateReply(answerId)
+  assert.equal(calls[1].url, '/api/ai/regenerate')
+  assert.ok(calls[1].body.requestId)
+  assert.equal(timi.regeneratingId.value, answerId)
+  assert.equal(timi.phase.value, 'request')
+  assert.equal(timi.messages.value.length, 2)
+  const fire = ms => {
+    const entry = [...timers.entries()].find(([, delay]) => delay === ms)
+    assert.ok(entry, 'real request status timer exists')
+    timers.delete(entry[0])
+    void entry[0]()
+  }
+  fire(700)
+  assert.equal(calls[2].url, '/api/ai/progress')
+  assert.equal(calls[2].query.requestId, calls[1].body.requestId)
+  calls[2].resolve({ phase: 'search' })
+  await tick()
+  assert.equal(timi.phase.value, 'search')
+  assert.equal(timi.progressLabel.value, 'Ищу информацию…')
+  fire(1200)
+  calls[3].resolve({ phase: 'sources' })
+  await tick()
+  assert.equal(timi.phase.value, 'sources')
+  assert.equal(timi.progressLabel.value, 'Проверяю источники…')
+  fire(1200)
+  calls[1].resolve(reply('Новый самостоятельный ответ', { actions: [{ kind: 'createTask', payload: { title: 'Не создавать' } }] }))
+  await repeat
+  assert.equal(timi.messages.value.length, 2)
+  assert.equal(timi.messages.value[1].id, answerId)
+  assert.equal(timi.messages.value[1].text, 'Новый самостоятельный ответ')
+  assert.equal(timi.messages.value[1].actions.length, 0)
+  assert.equal(timi.phase.value, 'idle')
+  calls[4].resolve({ phase: 'plan' })
+  await tick()
+  assert.equal(timi.phase.value, 'idle')
+  assert.equal(timi.regeneratingId.value, null)
+  assert.equal([...timers.values()].includes(1200), false)
 })

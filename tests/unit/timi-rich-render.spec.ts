@@ -43,3 +43,36 @@ describe('Timi rich visual answers', () => {
     wrapper.unmount()
   })
 })
+
+import Search from 'lucide-vue-next/dist/esm/icons/search.js'
+import BookOpenCheck from 'lucide-vue-next/dist/esm/icons/book-open-check.js'
+import TimiMessage from '~/components/ai/TimiMessage.vue'
+
+describe('Timi regeneration and long response layout', () => {
+  it('updates the visible stage icon and status in the same assistant message, then replaces it once', async () => {
+    const wrapper = mount(TimiMessage, {
+      props: { mobileWorkspace: true, message: { id: 'm', role: 'agent', text: 'Прежний текст' }, regenerating: true, progressLabel: 'Ищу информацию…', progressIcon: Search },
+      global: { stubs: { TimiAvatar: true, TimiWidget: true } },
+    })
+    expect(wrapper.get('[role="status"]').text()).toBe('Ищу информацию…')
+    const first = wrapper.get('[role="status"] svg').html()
+    await wrapper.setProps({ progressLabel: 'Проверяю источники…', progressIcon: BookOpenCheck })
+    expect(wrapper.get('[role="status"]').text()).toBe('Проверяю источники…')
+    expect(wrapper.get('[role="status"] svg').html()).not.toBe(first)
+    await wrapper.setProps({ regenerating: false, message: { id: 'm', role: 'agent', text: 'Новый ответ' } })
+    expect(wrapper.find('[role="status"]').exists()).toBe(false)
+    expect(wrapper.findAll('.timi-message__bubble')).toHaveLength(1)
+    expect(wrapper.text()).toContain('Новый ответ')
+    expect(wrapper.text()).not.toContain('Прежний текст')
+    wrapper.unmount()
+  })
+
+  it('renders long unstructured text as separate readable paragraphs and safe code as preformatted text', () => {
+    const text = 'Это длинное содержательное предложение. Оно объясняет смысл задачи. Следующее действие зависит от результата. '.repeat(12).trim()
+    const wrapper = mount(TimiResponseText, { props: { text: text + '\n\n~~~html\n<img src=x>\n~~~' } })
+    expect(wrapper.findAll('p').length).toBeGreaterThan(2)
+    expect(wrapper.get('pre code').text()).toBe('<img src=x>')
+    expect(wrapper.find('img').exists()).toBe(false)
+    wrapper.unmount()
+  })
+})

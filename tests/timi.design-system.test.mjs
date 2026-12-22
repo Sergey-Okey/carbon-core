@@ -37,3 +37,17 @@ test('opening desktop Timi hides the empty-board starter without destroying its 
   assert.match(header, /width="32" height="32"/)
   assert.match(shell, /<HeaderBrand class="header__brand" :compact="isMobile"/)
 })
+
+test('repeat status renders the same current real-stage icon and long text uses readable COF typography', async () => {
+  const hub = await read('components/ai/TimiHub.vue')
+  const message = await read('components/ai/TimiMessage.vue')
+  const response = await read('components/ai/TimiResponseText.vue')
+  assert.match(hub, /:progress-label="progressLabel"\s+:progress-icon="progressIcon"/)
+  assert.match(message, /v-else-if="regenerating"[^>]+role="status"[\s\S]*?<component :is="progressIcon \|\| RotateCcw"/)
+  assert.match(message, /&__bubble\.is-regenerating \{\s*display: flex;\s*align-items: center;/)
+  assert.match(response, /inline-size: min\(100%, 72ch\)/)
+  assert.match(response, /line-height: var\(--leading-relaxed\)/)
+  assert.match(response, /h3:not\(:first-child\) \{ margin-block-start: var\(--space-3\); \}/)
+  assert.match(response, /li \+ li \{ margin-block-start: var\(--space-2\); \}/)
+  assert.match(message, /&\.timi-message--agent \.timi-message__bubble \{[\s\S]*?background: transparent;/)
+})

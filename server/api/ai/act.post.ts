@@ -1,4 +1,6 @@
 import { getActorSubscription } from '../../utils/subscriptionEntitlement'
+import { authorizeWorkspaceActions, workspaceBoardIntent } from '../../utils/timiWorkspaceActions'
+import { requestedTaskObject, unsupportedHabitFrequency } from '../../../shared/timiWorkspaceIntent'
 import { withTimiProgress } from '../../utils/timiProgress'
 import { randomUUID } from 'node:crypto'
 import { timiAssistantText } from '../../../shared/timiHistory'
@@ -285,16 +287,19 @@ async function respondToTimi(
     }
   }
 
-  const intent = classifyTimiIntent(userText, history)
-  const classifiedResult = timiResultKind(userText, history)
+  const boardRequest = workspaceBoardIntent(userText, history)
+  if (!regenerate && !voiceInput && requestedTaskObject(userText) === 'habit' && unsupportedHabitFrequency(userText)) return local(guideReply('Привычки пока поддерживают ежедневный повтор. Еженедельный или другой ритм не сохранён.', 'Создать разовую задачу на нужный срок или ежедневную привычку?'))
+  if (!regenerate && !voiceInput && boardRequest && snapshot?.activeBoardOnly && boardRequest.operation !== 'rename') return local(guideReply('На телефоне можно работать с текущей доской. Для создания или удаления отдельной доски открой компьютерную версию.'))
+  const intent = boardRequest ? 'executor' : classifyTimiIntent(userText, history)
+  const classifiedResult = boardRequest ? null : timiResultKind(userText, history)
   const boardHasStages = Boolean((Array.isArray(snapshot?.boards) ? snapshot.boards : []).find(board => board?.id === snapshot?.activeBoard?.id)?.stages?.length)
   const explicitNewBoard = /(?:создай|сделай|добавь|для новой)\s+(?:мне\s+)?(?:новую\s+)?доск/iu.test(userText)
-  const planMode: PlanWriteMode = !regenerate && !voiceInput && snapshot?.activeBoard?.id && !snapshot.readOnly && permitsImplicitPlan(userText) && !explicitNewBoard
+  const planMode: PlanWriteMode = !regenerate && !voiceInput && snapshot?.activeBoard?.id && !snapshot.readOnly && permitsImplicitPlan(userText) && !explicitNewBoard && !boardRequest
     ? isPlanRefinement(userText) || (boardHasStages && isPlanningFollowUp(userText, history)) ? 'refine'
       : classifiedResult === 'plan' || classifiedResult === 'stages' ? 'new' : null
     : null
   const resultKind = planMode === 'refine' ? null : classifiedResult
-  const authorizeActions = (candidate: TimiAction[]) => scopedPlanActions(allowedGuideActions(userText, candidate, planMode), snapshot, planMode, userText)
+  const authorizeActions = (candidate: TimiAction[]) => authorizeWorkspaceActions(userText, scopedPlanActions(boardRequest ? candidate : allowedGuideActions(userText, candidate, planMode), snapshot, planMode, userText), snapshot, boardRequest)
   const planRequest = intent === 'planner' || Boolean(planMode)
   const activeConfig = selectTimiConfig(config, planMode === 'refine' ? 'planner' : intent, readPlanModelOverride(), voiceInput, userText)
   const webMode = timiWebMode(userText)
@@ -340,6 +345,7 @@ async function respondToTimi(
   const messages: ChatMessage[] = [
     { role: 'system', content: TIMI_SYSTEM_PROMPT },
     { role: 'system', content: intentBlock(intent) },
+    ...(boardRequest ? [{role:'system' as const,content:'Пользователь просит управление доской: '+boardRequest.operation+'. Для создания верни createBoard, для переименования updateBoard с точным id, для удаления deleteBoard с точным id и без собственного подтверждения: сервер запросит подтверждение. Различай активную доску и другую явно названную. Если не выбрана однозначно — один вопрос. Нельзя менять чужую доску или утверждать, что операция выполнена.'}] : []),
     ...(planMode ? [{ role: 'system' as const, content: planMode === 'refine'
       ? 'Разговор о корректировке существующего плана на текущей доске. Верни конкретные actions updateMilestone, addStageTasks, updateTask, moveMilestone, linkStages, createMilestone с точными id из рабочего пространства. Не создавай второй план/доску, не меняй завершённое и не удаляй данные. Если менять нечего или непонятно что именно, объясни или уточни. Действия ещё не применены.'
       : 'Пользователь хочет конкретный исполнимый план. Если цель ясна, приложи createBoardPlan на текущую доску без name или createMilestone для одного этапа; не создавай новую доску. Действия ещё не применены.' }] : []),
@@ -382,8 +388,8 @@ async function respondToTimi(
         // One new synthesis, never echo partially generated arguments.
         raw = await complete(context)
       }
-    } else if (!voiceInput && !regenerate && acceptsNativeTools(activeConfig)) {
-      const result = await requestTimiTools(boundedConfig(), messages, answerTokens, { input: userText, snapshot, lifeProfile: [...memory, ...privateBrief], memory: relevantMemory, readOnly: !session || Boolean(snapshot?.readOnly), externalAlreadyUsed: Boolean(evidence) })
+    } else if (!voiceInput && !regenerate && !boardRequest && acceptsNativeTools(activeConfig)) {
+      const result = await requestTimiTools(boundedConfig(), messages, answerTokens, { input: userText, snapshot, lifeProfile: [...memory, ...privateBrief], memory: relevantMemory, readOnly: !session || Boolean(snapshot?.readOnly && (!boardRequest || snapshot.activeBoardOnly)), externalAlreadyUsed: Boolean(evidence) })
       if (result.search) {
         evidence = result.search
         context = [...messages, { role: 'system', content: result.search.block }]
@@ -440,7 +446,7 @@ async function respondToTimi(
     ...candidate,
     liveWidget: (voiceInput ? null : selectLiveWidget(candidate)) ?? undefined,
     search: !next && !evidence ? candidate.search : null,
-    actions: !regenerate && !voiceInput && !next && !snapshot?.readOnly && !candidate.question
+    actions: !regenerate && !voiceInput && !next && (!snapshot?.readOnly || Boolean(boardRequest && !snapshot.activeBoardOnly)) && !candidate.question
       ? authorizeActions(candidate.actions) : [],
     widget: !voiceInput && renderSummary ? candidate.widget : null,
   }, history.length > 0, previousAnswer)
@@ -528,7 +534,7 @@ async function respondToTimi(
   }
 
   // The client may auto-apply actions. Advice, ambiguity and retries stay read-only.
-  const allowChanges = !regenerate && !voiceInput && !next && !snapshot?.readOnly && !reply.question
+  const allowChanges = !regenerate && !voiceInput && !next && (!snapshot?.readOnly || Boolean(boardRequest && !snapshot.activeBoardOnly)) && !reply.question
   const liveWidget = voiceInput ? undefined : selectLiveWidget(reply)
   const proposed = planMode === 'refine' ? [...toolProposals, ...reply.actions] : toolProposals.length ? toolProposals : reply.actions
   const uniqueProposed = [...new Map(proposed.map(action => [JSON.stringify(action), action])).values()]
@@ -550,6 +556,9 @@ async function respondToTimi(
       return local(guideReply('Не удалось создать подтверждение. Ничего не изменил.'))
     }
   }
+  if (allowChanges && boardRequest && !actions.length && !reply.question) {
+    reply.message += '\n\nДоску не изменил: проверь название, права доступа и наличие другой доски.'
+  }
   if (allowChanges && planMode && !actions.length && !reply.question) {
     reply.message += '\n\nНа доске изменения не применены: потребуется уточнить, какие этапы или задачи добавить или изменить.'
   }
@@ -560,7 +569,7 @@ async function respondToTimi(
     reply.message = snapshot?.readOnly
       ? 'Эта доска доступна только для просмотра. Попроси владельца разрешить редактирование.'
       : 'Я ничего не изменил.'
-    if (!snapshot?.readOnly && !reply.question) reply.question = 'Что именно нужно сделать на доске?'
+    if ((!snapshot?.readOnly || Boolean(boardRequest && !snapshot.activeBoardOnly)) && !reply.question) reply.question = 'Что именно нужно сделать на доске?'
   }
   const { liveWidget: _suggestion, ...cleanReply } = reply
   reply = { ...cleanReply, ...(liveWidget ? { liveWidget } : {}), widget: voiceInput || liveWidget || !renderSummary ? null : reply.widget, actions, memory: [] }

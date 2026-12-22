@@ -35,3 +35,18 @@ test('unknown callout markers remain text and long replies are not truncated', (
   assert.equal(blocks.length, 101)
   assert.ok(blocks.at(-1).lines[0][0].text.includes('Раздел 109'))
 })
+
+test('long plain replies break on real sentence boundaries without losing words', () => {
+  const plain = 'Это содержательное предложение о целях проекта. В следующем абзаце можно объяснить причину. Дальше нужно оценить риски. '.repeat(12).trim()
+  const blocks = parseTimiResponse(plain)
+  assert.ok(blocks.length > 2)
+  assert.ok(blocks.every(block => block.kind === 'paragraph'))
+  assert.equal(blocks.flatMap(b => b.lines.flatMap(line => line.map(part => part.text))).join(' ').replace(/\s+/gu, ' '), plain)
+})
+test('formats bold section labels, ordered continuation and safe fenced code without visible markup', () => {
+  const blocks = parseTimiResponse('**Инструкция**\n\nТекст.\n\n4. Продолжение\n5. Проверка\n\n---\n\n~~~js\nconst x = "<img>";\n~~~')
+  assert.deepEqual(blocks.map(b => b.kind), ['heading', 'paragraph', 'ordered', 'separator', 'code'])
+  assert.equal(blocks[0].lines[0][0].text, 'Инструкция')
+  assert.equal(blocks[2].start, 4)
+  assert.equal(blocks[4].lines[0][0].text, 'const x = "<img>";')
+})

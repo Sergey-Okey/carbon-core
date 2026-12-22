@@ -1,4 +1,5 @@
 import { isMobileViewportNow } from '~/utils/mobileViewport'
+import { boardManagementIntent, isBoardClarification, isBoardConfirmation } from '~/shared/timiWorkspaceIntent'
 import { computed, ref, shallowRef } from 'vue'
 import { timiAssistantText } from '~/shared/timiHistory'
 import type { Edge, Node } from '@vue-flow/core'
@@ -413,10 +414,12 @@ export function buildTimiSnapshot(activeBoardOnly = false) {
     friends: [] as string[],
     boards: (activeBoardOnly ? (activeBoard ? [activeBoard] : []) :
       activeBoard ? [activeBoard, ...branches.boards.filter(board => board.id !== activeBoard.id)] : branches.boards || []
-    ).slice(0, 8).map((board) => ({
+    ).slice(0, 30).map((board) => ({
       id: board.id,
       name: board.name,
       branches: board.branches?.length ?? 0,
+      role: board.role ?? (board.shared ? undefined : 'owner'),
+      shared: Boolean(board.shared),
       stages:
         board.id === activeBoard?.id
           ? (branches.branches || [])
@@ -555,6 +558,7 @@ async function applyActions(
         const title = str(payload.title)
         if (!title) break
         const type = (str(payload.type) || 'TASK_DAY') as TaskType
+        if (!type.startsWith('TASK_')) { pushReport(applied, 'warn', 'Не добавил задачу: выбран неверный тип.'); break }
         const archived = payload.archived === true || !tasks.canAddTask(type)
         const dueTime = str(payload.dueTime)
         if (dueTime && (!payload.dueDate || type !== 'TASK_DAY')) {
@@ -570,13 +574,15 @@ async function applyActions(
           archivedAt: archived ? Date.now() : undefined,
         })
         if (created) {
+          const period = {TASK_DAY:'день',TASK_WEEK:'неделю',TASK_MONTH:'месяц',TASK_YEAR:'год'}[type as 'TASK_DAY' | 'TASK_WEEK' | 'TASK_MONTH' | 'TASK_YEAR']
+          const schedule = ` (на ${period}${created.targetDate ? `, до ${created.targetDate}` : ''}${created.targetTime ? ` в ${created.targetTime}` : ''})`
           branches.linkTaskToActiveBoard(created.id)
           pushReport(
             applied,
             archived ? 'archive' : 'add',
             archived
-              ? `Добавил в архив «${created.title}»`
-              : `Добавил задачу «${created.title}»`,
+              ? `Добавил в архив «${created.title}»${schedule}`
+              : `Добавил задачу «${created.title}»${schedule}`,
             { type: 'deleteTasks', ids: [created.id] },
           )
           if (dueTime && !archived) await refreshTaskReminder(created, applied)
@@ -626,8 +632,9 @@ async function applyActions(
       case 'createHabit': {
         const title = str(payload.title)
         if (!title) break
+        if (payload.frequency && payload.frequency !== 'daily') { pushReport(applied, 'warn', 'Пока доступны только ежедневные привычки.'); break }
         const habit = tasks.addTask({ title, type: 'HABIT', tagIds: [] })
-        if (habit) pushReport(applied, 'add', `Добавил привычку «${habit.title}»`, { type: 'deleteTasks', ids: [habit.id] })
+        if (habit) pushReport(applied, 'add', `Добавил ежедневную привычку «${habit.title}»`, { type: 'deleteTasks', ids: [habit.id] })
         else pushReport(applied, 'warn', `Не добавил привычку «${title}»: лимит`)
         break
       }
@@ -643,6 +650,7 @@ async function applyActions(
         }
         const newTitle = str(payload.newTitle)
         const type = str(payload.type).toUpperCase()
+        if (type && (task.type === 'HABIT' || !type.startsWith('TASK_'))) { pushReport(applied, 'warn', 'Не меняю привычку на задачу или наоборот.'); break }
         const dueDate = str(payload.dueDate)
         const dueTime = str(payload.dueTime)
         if (dueTime && (!(dueDate || task.targetDate) || (type || task.type) !== 'TASK_DAY')) {
@@ -679,7 +687,7 @@ async function applyActions(
         if (!id || !name || (activeBoardOnly && id !== expectedBoard)) break
         const board = branches.boards.find((item) => item.id === id)
         if (!board) break
-        if (board.role === 'viewer' || board.role === 'copy') {
+        if (board.role === 'viewer' || board.role === 'copy' || (board.shared && !['owner', 'editor'].includes(board.role ?? ''))) {
           applied.push({ kind: 'warn', text: `Доска «${board.name}» открыта только для просмотра` })
           break
         }
@@ -852,7 +860,7 @@ async function applyActions(
         if (!id) break
         const board = branches.boards.find((item) => item.id === id)
         if (!board) break
-        if (board.shared) {
+        if (board.shared || (board.role && board.role !== 'owner')) {
           applied.push({
             kind: 'warn',
             text: `Общую доску «${board.name}» не удаляю — это только вручную`,
@@ -958,7 +966,11 @@ async function applyActions(
       case 'createBoard': {
         const name = str(payload.name)
         if (!name) break
-        const createdBoard = branches.addBoard({ name })
+        if (branches.boards.some(board => board.name.toLocaleLowerCase() === name.trim().slice(0, 48).toLocaleLowerCase())) {
+          pushReport(applied, 'warn', `Доска «${name}» уже существует.`)
+          break
+        }
+        const createdBoard = branches.addBoard({ name }, { claimUnlinked: false })
         if (!createdBoard) {
           pushReport(applied, 'warn', 'Достигнут лимит досок. Следующие действия не применены.')
           return applied.map(row => ({ ...row, id: row.id ?? `timi-action-${actionSeq++}` }))
@@ -1177,7 +1189,7 @@ async function applyActions(
           break
         }
         if (boardName && !activeBoardOnly) {
-          const createdBoard = branches.addBoard({ name: boardName })
+          const createdBoard = branches.addBoard({ name: boardName }, { claimUnlinked: false })
           if (!createdBoard) {
             applied.push({ kind: 'warn', text: 'Не создаю план: уже максимум досок' })
             break
@@ -1591,7 +1603,9 @@ export function useTimi() {
       return
     }
     const mobile = import.meta.client && isMobileViewportNow()
-    const explicitBoardManagement = /^(?:(?:пожалуйста|давай)[,\s]+)*(?:создай|удали|сделай)\s+(?:(?:новую|отдельную|личную|общую|совместную)\s+)?доск[уи](?=[\s\p{P}]|$)/iu.test(trimmed)
+    const priorUser = last?.role === 'agent' ? previous.at(-2)?.text ?? '' : ''
+    const priorAssistant = last?.role === 'agent' ? timiAssistantText(last.text, last.question, last.options) : ''
+    const explicitBoardManagement = Boolean(boardManagementIntent(trimmed)) || isBoardConfirmation(trimmed, priorUser, priorAssistant) || isBoardClarification(trimmed, priorUser, priorAssistant)
     const activeBoardOnly = mobile || Boolean(card) || !explicitBoardManagement
     const boardId = branches.activeBoardId
     const snapshot = {

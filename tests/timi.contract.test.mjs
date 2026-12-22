@@ -360,7 +360,7 @@ test('reminder action rejects the past and schedules through notifications', () 
 test('deleteBoard and deleteMilestone handlers are guarded by id and ownership', () => {
   assert.match(timiSource, /case 'deleteBoard':/)
   assert.match(timiSource, /branches\.boards\.find\(\(item\) => item\.id === id\)/)
-  assert.match(timiSource, /if \(board\.shared\)/)
+  assert.match(timiSource, /if \(board\.shared \|\| \(board\.role && board\.role !== 'owner'\)\)/)
   assert.match(timiSource, /branches\.boards\.length <= 1/)
   assert.match(timiSource, /branches\.deleteBoard\(id\)/)
   assert.match(timiSource, /case 'deleteMilestone':/)
@@ -450,7 +450,7 @@ test('Timi can create a new board and does not grow branches without a request',
   assert.match(TIMI_SYSTEM_PROMPT, /Не создавай новые ветки/)
   assert.match(TIMI_SYSTEM_PROMPT, /workspace\.friends/)
   assert.match(timiSource, /case 'createBoard':/)
-  assert.match(timiSource, /branches\.addBoard\(\{ name \}\)/)
+  assert.match(timiSource, /branches\.addBoard\(\{ name \}, \{ claimUnlinked: false \}\)/)
   assert.match(timiSource, /snapshot\.friends/)
 })
 

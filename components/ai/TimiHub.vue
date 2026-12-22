@@ -80,6 +80,7 @@
           :can-regenerate="!isDemo && !message.failed && (isMobile || index === messages.length - 1) && hasPrompt(index)"
           :regenerating="regeneratingId === message.id"
           :progress-label="progressLabel"
+          :progress-icon="progressIcon"
           :regeneration-error="regenerationError?.id === message.id ? regenerationError.text : undefined"
           :disabled="status === 'typing' || demoBlocked"
           @edit="onEditMessage"

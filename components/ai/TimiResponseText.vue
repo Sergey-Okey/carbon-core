@@ -8,9 +8,11 @@
           <p v-for="(line, i) in block.lines" :key="i"><TimiTextParts :parts="line" /></p>
         </div>
       </aside>
-      <h3 v-else-if="block.kind === 'heading'" :class="{ 'is-minor': block.level === 3 }">{{ block.lines[0].map(part => part.text).join('') }}</h3>
+      <pre v-else-if="block.kind === 'code'" class="timi-response__code"><code>{{ block.lines[0][0].text }}</code></pre>
+      <hr v-else-if="block.kind === 'separator'" />
+      <h3 v-else-if="block.kind === 'heading'" :class="{ 'is-minor': (block.level ?? 0) >= 3 }">{{ block.lines[0].map(part => part.text).join('') }}</h3>
       <p v-else-if="block.kind === 'paragraph'"><TimiTextParts :parts="block.lines[0]" /></p>
-      <component :is="block.kind === 'ordered' ? 'ol' : 'ul'" v-else class="timi-response__list">
+      <component :is="block.kind === 'ordered' ? 'ol' : 'ul'" v-else class="timi-response__list" :start="block.kind === 'ordered' ? block.start : undefined">
         <li v-for="(line, lineIndex) in block.lines" :key="lineIndex"><TimiTextParts :parts="line" /></li>
       </component>
     </template>
@@ -42,26 +44,57 @@ const responseBlocks = computed(() => parseTimiResponse(props.text, props.source
 .timi-response-text {
   display: grid;
   min-inline-size: 0;
+  inline-size: min(100%, 72ch);
   gap: var(--space-3);
   overflow-wrap: anywhere;
+  font-size: var(--text-md);
+  line-height: var(--leading-relaxed);
 
   p, h3, ul, ol { margin: 0; }
-  p { line-height: var(--leading-normal); }
+  p { line-height: var(--leading-relaxed); }
 
   h3 {
-    font-size: var(--text-md);
+    font-size: var(--text-lg);
     font-weight: var(--weight-semibold);
-    line-height: var(--leading-normal);
+    line-height: var(--leading-tight);
     color: var(--color-text-primary);
 
-    &.is-minor { font-size: var(--text-sm); }
+    &.is-minor { font-size: var(--text-md); }
   }
 
-  h3:not(:first-child) { margin-block-start: var(--space-2); }
+  h3:not(:first-child) { margin-block-start: var(--space-3); }
+  h3 + p, h3 + ul, h3 + ol { margin-block-start: calc(-1 * var(--space-1)); }
 
-  ul, ol { padding-inline-start: var(--space-5); }
+  ul, ol {
+    padding-inline-start: var(--space-5);
+    line-height: var(--leading-relaxed);
+  }
+  li { padding-inline-start: var(--space-1); }
   li + li { margin-block-start: var(--space-2); }
   li::marker { color: var(--color-text-secondary); }
+
+  .timi-response__code {
+    margin: 0;
+    max-inline-size: 100%;
+    overflow-x: auto;
+    padding: var(--space-2) var(--space-3);
+    border: var(--ui-border);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface-1);
+    white-space: pre;
+    font-size: var(--text-sm);
+    line-height: var(--leading-normal);
+  }
+  hr {
+    margin: var(--space-1) 0;
+    border: 0;
+    border-block-start: var(--ui-border);
+  }
+
+  @include mobile {
+    inline-size: 100%;
+    line-height: var(--leading-relaxed);
+  }
 }
 
 .timi-response__callout {

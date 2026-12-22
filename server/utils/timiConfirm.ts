@@ -8,12 +8,12 @@ export const CONFIRM_ACTION = 'Подтверждаю действие'
 export const CANCEL_ACTION = 'Отменить действие'
 
 function scopeOf(snapshot: AiPromptWorkspaceSnapshot | null): string | null {
-  if (!snapshot?.activeBoard?.id || snapshot.readOnly) return null
+  if (!snapshot?.activeBoard?.id || (snapshot.readOnly && snapshot.activeBoardOnly)) return null
   const tasks = Array.isArray(snapshot.tasks) ? snapshot.tasks.filter(task => task && typeof task.id === 'string').map(task => [task.id, task.type, task.done, task.title]) : []
   const habits = Array.isArray(snapshot.habits) ? snapshot.habits.filter(task => task && typeof task.id === 'string').map(task => [task.id, 'HABIT', task.title]) : []
-  const boards = Array.isArray(snapshot.boards) ? snapshot.boards.filter(board => board && typeof board.id === 'string').map(board => [board.id, board.name]) : []
+  const boards = Array.isArray(snapshot.boards) ? snapshot.boards.filter(board => board && typeof board.id === 'string').map(board => [board.id, board.name, board.role ?? null, Boolean(board.shared)]) : []
   return createHash('sha256').update(JSON.stringify([
-    snapshot.activeBoard.id, snapshot.activeBoardOnly === true,
+    snapshot.activeBoard.id, snapshot.activeBoardOnly === true, Boolean(snapshot.readOnly),
     tasks.sort(), habits.sort(), boards.sort(), Boolean(snapshot.planning?.partial),
   ])).digest('hex')
 }
@@ -36,7 +36,9 @@ export function bulkArchiveActions(snapshot: AiPromptWorkspaceSnapshot | null): 
 
 export function prepareConfirmation(actions: TimiAction[], snapshot: AiPromptWorkspaceSnapshot | null): { actions: TimiAction[]; summary: string; scope: string } | null {
   const scope = scopeOf(snapshot)
-  if (!scope || !snapshot || !actions.length || snapshot.planning?.partial) return null
+  if (!scope || !snapshot || !actions.length || (snapshot.planning?.partial && actions.some(action => action.kind !== 'deleteBoard'))) return null
+  // On a desktop viewer board, only deleting one OTHER owned personal board may be confirmed.
+  if (snapshot.readOnly && (actions.length !== 1 || actions[0]?.kind !== 'deleteBoard')) return null
   const tasks = Array.isArray(snapshot.tasks) ? snapshot.tasks.filter(task => task && typeof task.id === 'string') : []
   const habits = Array.isArray(snapshot.habits) ? snapshot.habits.filter(task => task && typeof task.id === 'string').map(task => ({ ...task, type: 'HABIT', done: false, onBoard: true })) : []
   const visible = [...tasks, ...habits].filter(task => !snapshot.activeBoardOnly || task.onBoard)
@@ -61,7 +63,7 @@ export function prepareConfirmation(actions: TimiAction[], snapshot: AiPromptWor
       summary.push('Удалить ' + ids.length + ' открытых задач из видимого списка')
     } else if (action.kind === 'deleteBoard') {
       const board = boards.find(item => item && item.id === action.payload.id)
-      if (snapshot.activeBoardOnly || !board) return null
+      if (snapshot.activeBoardOnly || !board || board.shared || (board.role && board.role !== 'owner') || boards.length <= 1 || (snapshot.readOnly && board.id === snapshot.activeBoard?.id)) return null
       approved.push({ kind: 'deleteBoard', payload: { id: board.id } })
       summary.push('Удалить доску «' + board.name.slice(0, 100) + '»')
     } else if (action.kind === 'deleteMilestone') {
@@ -106,5 +108,12 @@ export async function consumeConfirmation(userId: string, chatId: string, snapsh
     RETURNING actions`
   const actions = rows[0]?.actions
   if (!Array.isArray(actions) || !actions.length || actions.length > 60) return guideReply('Подтверждение устарело или состав задач изменился. Повтори исходную просьбу.')
+  if (snapshot?.readOnly) {
+    // Revalidate the exception on consumption, never release other destructive operations.
+    const prepared = actions.length === 1 && actions[0]?.kind === 'deleteBoard' && actions[0]?.payload
+      ? prepareConfirmation(actions as TimiAction[], snapshot) : null
+    if (!prepared) return guideReply('Доска недоступна для изменения. Ничего не изменено.')
+    return { ...guideReply('Подтверждение принято. Применяю согласованные изменения.'), actions: prepared.actions }
+  }
   return { ...guideReply('Подтверждение принято. Применяю согласованные изменения.'), actions: actions as TimiAction[] }
 }

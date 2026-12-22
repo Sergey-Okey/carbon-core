@@ -20,6 +20,9 @@ const tool = (name: string, description: string, properties: Record<string, unkn
 export const TIMI_TOOLS = [
   tool('decompose_goal', 'Строит дерево цели. Передай черновик этапов, только запись на доску требует прямой команды.', { goal_text: str, horizon, stages: { type: 'array', maxItems: 12, items: { type: 'object', properties: { title: str, tasks: { type: 'array', items: str, maxItems: 3 }, description: str, parent: { type: 'integer' } }, required: ['title'] } } }, ['goal_text','horizon']),
   tool('create_task', 'Предложить конкретную задачу на текущей доске', { title: str, horizon, date: str, time: str }, ['title','horizon']),
+  tool('create_habit', 'Создать ежедневную привычку, не разовую задачу', { title: str }, ['title']),
+  tool('update_board', 'Переименовать одну явно выбранную доступную доску по точному id', { board_id: str, name: str }, ['board_id','name']),
+  tool('delete_board', 'Предложить удаление одной явно указанной личной доски; сервер запросит отдельное подтверждение', { board_id: str }, ['board_id']),
   tool('archive_task', 'Предложить архивирование одной открытой задачи из workspace', { task_id: str }, ['task_id']),
   tool('move_task', 'Перенести задачу на другой временной горизонт либо дату, не на чужую доску', { task_id: str, horizon, date: str, time: str }, ['task_id']),
   tool('create_board', 'Предложить новую доску, только на компьютере и если прямо попросили; имена друзей должны быть точными', { title: str, shared: { type: 'boolean' }, collaborators: strings }, ['title']),
@@ -58,7 +61,7 @@ function normalizedProposal(action: unknown, ctx: ToolContext): TimiAction | und
   const reply = normalizeReply(JSON.stringify({ message: 'Предложение', actions: [action] }))
   const proposed = allowedGuideActions(ctx.input, reply?.actions ?? [])[0]
   if (!proposed) return undefined
-  if (proposed.kind === 'createBoard' && ctx.snapshot?.activeBoardOnly) return undefined
+  if (['createBoard','deleteBoard'].includes(proposed.kind) && ctx.snapshot?.activeBoardOnly) return undefined
   if (['archiveTask','updateTask'].includes(proposed.kind) && !ctx.snapshot?.tasks?.some(task => task.id === proposed.payload.id)) return undefined
   return proposed
 }
@@ -77,6 +80,15 @@ export async function executeTimiTool(call: ModelCall, ctx: ToolContext): Promis
     case 'create_task':
       if (!taskType) return { result: { error: 'Укажи горизонт' } }
       proposal = { kind: 'createTask', payload: { title: args.title, type: taskType, dueDate: args.date, dueTime: args.time } }
+      break
+    case 'create_habit':
+      proposal = { kind: 'createHabit', payload: { title: args.title, frequency:'daily' } }
+      break
+    case 'update_board':
+      proposal = { kind:'updateBoard', payload:{id:args.board_id,name:args.name} }
+      break
+    case 'delete_board':
+      proposal = { kind:'deleteBoard', payload:{id:args.board_id} }
       break
     case 'archive_task':
       proposal = { kind: 'archiveTask', payload: { id: args.task_id } }

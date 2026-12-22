@@ -2,9 +2,10 @@
 export type TimiTextPart = { text: string; kind: 'text' | 'bold' | 'italic' | 'code' | 'link'; href?: string }
 export type TimiCalloutKind = 'NOTE' | 'TIP' | 'IMPORTANT' | 'CAUTION' | 'SUCCESS'
 export type TimiResponseBlock = {
-  kind: 'heading' | 'paragraph' | 'list' | 'ordered' | 'callout'
+  kind: 'heading' | 'paragraph' | 'list' | 'ordered' | 'callout' | 'code' | 'separator'
   lines: TimiTextPart[][]
   level?: number
+  start?: number
   callout?: TimiCalloutKind
   title?: string
 }
@@ -45,7 +46,25 @@ export function parseTimiResponse(text: string, sourceUrls: readonly string[] = 
   let paragraph: string[] = []
   const parts = (line: string) => timiTextParts(line, allowed)
   const flush = () => {
-    if (paragraph.length) blocks.push({ kind: 'paragraph', lines: [parts(paragraph.join('\n'))] })
+    if (!paragraph.length) return
+    // Models sometimes return a single very long wall of sentences. Give it
+    // readable paragraph rhythm without adding, rewriting or omitting words.
+    const value = paragraph.join('\n')
+    if (value.length < 420) blocks.push({ kind: 'paragraph', lines: [parts(value)] })
+    else {
+      const sentences = typeof Intl.Segmenter === 'function'
+        ? [...new Intl.Segmenter('ru', { granularity: 'sentence' }).segment(value)].map(item => item.segment)
+        : value.split(/(?<=[.!?…])\s+(?=[А-ЯЁA-Z«])/u).map((sentence, index) => index ? ' ' + sentence : sentence)
+      let chunk = ''
+      for (const sentence of sentences) {
+        if (chunk.trim().length >= 240 && chunk.length + sentence.length > 420) {
+          blocks.push({ kind: 'paragraph', lines: [parts(chunk.trim())] })
+          chunk = ''
+        }
+        chunk += sentence
+      }
+      if (chunk.trim()) blocks.push({ kind: 'paragraph', lines: [parts(chunk.trim())] })
+    }
     paragraph = []
   }
   const lines = text.split(/\r?\n/u)
@@ -58,6 +77,25 @@ export function parseTimiResponse(text: string, sourceUrls: readonly string[] = 
     }
     const line = lines[index].trim()
     if (!line) { flush(); continue }
+    // Fenced code remains inert text; fences never leak into the transcript.
+    const fence = line.match(/^(?:`{3,}|~{3,})(?:[a-z\d_+.-]+)?$/iu)
+    if (fence) {
+      flush()
+      const body: string[] = []
+      const marker = line[0]
+      while (index + 1 < lines.length) {
+        index++
+        if (lines[index].trim().match(marker === '`' ? /^`{3,}$/u : /^~{3,}$/u)) break
+        body.push(lines[index])
+      }
+      blocks.push({ kind: 'code', lines: [[{ kind: 'text', text: body.join('\n') }]] })
+      continue
+    }
+    if (/^(?:-{3,}|\*{3,}|_{3,})$/u.test(line)) {
+      flush()
+      blocks.push({ kind: 'separator', lines: [] })
+      continue
+    }
     const callout = line.match(/^>\s*\[!(NOTE|TIP|IMPORTANT|CAUTION|SUCCESS)\](?:\s+(.+))?$/u)
     if (callout) {
       flush()
@@ -72,15 +110,24 @@ export function parseTimiResponse(text: string, sourceUrls: readonly string[] = 
       })
       continue
     }
-    const heading = line.match(/^(#{1,3})\s+(.+)$/u)
+    const heading = line.match(/^(#{1,6})\s+(.+)$/u)
     if (heading) { flush(); blocks.push({ kind: 'heading', level: heading[1].length, lines: [parts(heading[2])] }); continue }
-    const list = line.match(/^(?:[-*•]\s+|\d+[.)]\s+)(.+)$/u)
+    // Bold-only short section labels are common in plain model replies.
+    const boldHeading = line.match(/^\*\*([^*\n]{1,90})\*\*$/u)
+    if (boldHeading && !/[.!?…]$/u.test(boldHeading[1]) && (index === 0 || !lines[index - 1].trim())) {
+      flush()
+      blocks.push({ kind: 'heading', level: 3, lines: [parts(boldHeading[1])] })
+      continue
+    }
+    const list = line.match(/^(?:[-*•]\s+|(\d+)[.)]\s+)(.+)$/u)
     if (list) {
       flush()
-      const kind = /^\d/u.test(line) ? 'ordered' : 'list'
+      const kind = list[1] ? 'ordered' : 'list'
+      const parsed = Number(list[1])
+      const start = kind === 'ordered' && Number.isSafeInteger(parsed) && parsed >= 0 && parsed <= 99999 ? parsed : undefined
       const last = blocks.at(-1)
-      if (last?.kind === kind) last.lines.push(parts(list[1]))
-      else blocks.push({ kind, lines: [parts(list[1])] })
+      if (last?.kind === kind && (kind === 'list' || start === (last.start ?? 1) + last.lines.length)) last.lines.push(parts(list[2]))
+      else blocks.push({ kind, start, lines: [parts(list[2])] })
       continue
     }
     paragraph.push(line)

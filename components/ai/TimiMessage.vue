@@ -28,7 +28,10 @@
       </div>
     </form>
 
-    <p v-else-if="regenerating" class="timi-message__bubble is-regenerating" role="status">{{ progressLabel || 'Обновляю ответ…' }}</p>
+    <p v-else-if="regenerating" class="timi-message__bubble is-regenerating" role="status">
+      <component :is="progressIcon || RotateCcw" :size="16" aria-hidden="true" />
+      <span>{{ progressLabel || 'Обновляю ответ…' }}</span>
+    </p>
     <TimiResponseText v-else-if="message.role === 'agent' && message.text"  :text="message.text" :sources="message.sources" class="timi-message__bubble" />
     <p v-else-if="message.text" class="timi-message__bubble">{{ message.text }}</p>
 
@@ -103,6 +106,7 @@
 </template>
 
 <script setup lang="ts">
+import type { Component } from 'vue'
 import TimiResponseText from './TimiResponseText.vue'
 import TimiSources from './TimiSources.vue'
 import Check from 'lucide-vue-next/dist/esm/icons/check.js'
@@ -122,6 +126,7 @@ const props = defineProps<{
   canRegenerate?: boolean
   regenerating?: boolean
   progressLabel?: string
+  progressIcon?: Component
   regenerationError?: string
   disabled?: boolean
 }>()
@@ -307,8 +312,13 @@ function submitEdit() {
   }
 
   &__bubble.is-regenerating {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
     color: var(--color-text-secondary);
     user-select: none;
+
+    > svg { flex: none; }
   }
 
   &__widget {
