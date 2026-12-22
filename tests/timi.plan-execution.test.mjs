@@ -30,6 +30,7 @@ test('actual route materializes concrete plan even write:none; updates existing 
   Object.assign(process.env,{AI_BASE_URL:'https://polza.ai/api/v1',AI_API_KEY:'fixture',TIMI_AI_PROVIDER:'polza',TIMI_POLZA_API_KEY:'fixture',AI_NATIVE_TOOLS:'0',AI_RATE_LIMIT_GUEST:'40'})
   globalThis.useRuntimeConfig=()=>({runtimeMode:'local',databaseUrl:'',authSessionSecret:'test-fixture-not-a-production-credential-for-signing'})
   const {default:handler}=await jiti.import('../server/api/ai/act.post.ts')
+  const {resetRateLimits}=await jiti.import('../server/utils/rateLimit.ts')
   const app=createApp(); app.use('/act',handler); const server=createServer(toNodeListener(app)); await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve)); t.after(()=>new Promise(resolve=>server.close(resolve)))
   const queue=[{constraints:[],risks:[],priority:'Проверка'}, {structured:{message:'Начни с проверки спроса.',question:'',options:[],stages:plan.payload.stages,search:'',write:'none',name:'План',branch:''}}, {message:'Уточняю этап по спросу и сохраняю имеющиеся задачи.',actions:[update,{kind:'updateMilestone',payload:{id:'otherstage',name:'Чужое'}}]}, {message:'Я Тими, помощник для твоих задач.',actions:[plan]}]
   globalThis.fetch=async (target,options)=>{
@@ -44,6 +45,38 @@ test('actual route materializes concrete plan even write:none; updates existing 
   assert.deepEqual(refined.reply.actions,[{kind:'updateMilestone',payload:{id:'stage',name:'Уточнить спрос'}}])
   const ordinary=await send('Кто ты?')
   assert.deepEqual(ordinary.reply.actions,[])
+  resetRateLimits()
+  // The model can accidentally return a write even when it has no destination.
+  // Preserve the actual plan, never the action, with either kind of missing scope.
+  for (const snapshot of [null,{activeBoard:null,activeBoardOnly:true,boards:[],readOnly:false}]) {
+    queue.push({constraints:[],risks:[],priority:'Проверка'}, {structured:{message:'Начни с проверки спроса.',question:'',options:[],stages:plan.payload.stages,search:'',write:'createBoardPlan',name:'Не создавать',branch:''}})
+    const response=await originalFetch('http://127.0.0.1:'+server.address().port+'/act',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({text:'Составь план запуска кухни',snapshot})})
+    assert.equal(response.status,200)
+    const {reply}=await response.json()
+    assert.deepEqual(reply.actions,[])
+    assert.match(reply.message,/Проверка/)
+    assert.match(reply.message,/Опросить покупателей/)
+    assert.match(reply.message,/активная доска не выбрана/)
+    assert.match(reply.message,/выбери|создай/)
+    if(snapshot?.activeBoardOnly)assert.match(reply.message,/компьютерной версии/)
+  }
+  queue.push({constraints:[],risks:[],priority:'Проверка'}, {structured:{message:'Этап для запуска.',question:'',options:[],stages:plan.payload.stages,search:'',write:'none',name:'',branch:''}})
+  const missingStage=await originalFetch('http://127.0.0.1:'+server.address().port+'/act',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({text:'Создай этап с задачами',snapshot:{activeBoard:null,readOnly:false}})})
+  assert.equal(missingStage.status,200)
+  const stageReply=(await missingStage.json()).reply
+  assert.deepEqual(stageReply.actions,[])
+  assert.match(stageReply.message,/Опросить покупателей/)
+  resetRateLimits()
+  queue.push({message:'Я Тими, помощник для твоих задач.',actions:[plan]})
+  const chatOnly=await originalFetch('http://127.0.0.1:'+server.address().port+'/act',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({text:'Кто ты?',snapshot:{activeBoard:null,readOnly:false}})})
+  // An ordinary question still should not prompt for a board.
+  assert.equal(chatOnly.status,200)
+  const chatReply=(await chatOnly.json()).reply
+  assert.deepEqual(chatReply.actions,[])
+  assert.doesNotMatch(chatReply.message,/активная доска не выбрана/)
+  queue.push({constraints:[],risks:[],priority:'Проверка'}, {structured:{message:'Переношу предложенный план.',question:'',options:[],stages:plan.payload.stages,search:'',write:'none',name:'',branch:''}})
+  const applyDraft=await send('Запиши этот план на активную доску')
+  assert.equal(applyDraft.reply.actions[0].kind,'createBoardPlan')
   assert.equal(queue.length,0)
 })
 test('second identical plan is skipped; refresh cannot apply and partial failures are reported',async()=>{

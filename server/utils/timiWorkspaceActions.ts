@@ -52,6 +52,9 @@ export function authorizeWorkspaceActions(input: string, actions: TimiAction[], 
   return actions.flatMap(action=>{
     const p=action.payload
     if (action.kind==='createBoard'||action.kind==='updateBoard'||action.kind==='deleteBoard') return []
+    // Implicit board mutations always need a selected destination. Standalone
+    // tasks, habits and reminders remain available independently of a board.
+    if (!snapshot?.activeBoard?.id && ['createBoardPlan','createBranch','updateBranch','createMilestone','updateMilestone','moveMilestone','deleteMilestone','linkStages','advancePlan','addStageTasks','decorateBranch','decorateBoard'].includes(action.kind)) return []
     if(action.kind==='createTask'||action.kind==='createHabit'){
       if(desired==='habit')return unsupportedHabitFrequency(input)||p.frequency && p.frequency!=='daily'?[]:[{kind:'createHabit' as const,payload:{title:p.title,frequency:'daily'}}]
       if(desired==='task' || action.kind==='createTask'){

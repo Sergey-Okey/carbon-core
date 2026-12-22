@@ -98,7 +98,9 @@ test('демо Тими ограничено тремя ответами на IP
     const result = await res.json()
     assert.deepEqual(result.demoQuota, exhausted)
     assert.equal(result.persisted, false)
-    assert.equal(result.reply.message, plan)
+    // The full plan is still delivered without an active board. The placement
+    // note is now part of the intentional product behavior, not a quota error.
+    assert.equal(result.reply.message, plan+'\n\nНа доску ничего не записано: активная доска не выбрана. Чтобы перенести план, выбери или создай доску и попроси записать план.')
     assert.deepEqual(result.reply.actions, [])
   }
   assert.equal((await send('new-chat')).status, 429)

@@ -2,6 +2,9 @@ import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 import TimiResponseText from '~/components/ai/TimiResponseText.vue'
 import TimiSources from '~/components/ai/TimiSources.vue'
+import Search from 'lucide-vue-next/dist/esm/icons/search.js'
+import BookOpenCheck from 'lucide-vue-next/dist/esm/icons/book-open-check.js'
+import TimiMessage from '~/components/ai/TimiMessage.vue'
 
 describe('Timi rich visual answers', () => {
   const sources = [{ title: 'Документ', url: 'https://example.test/article', imageUrl: 'https://example.test/image.png' }]
@@ -32,21 +35,25 @@ describe('Timi rich visual answers', () => {
     wrapper.unmount()
   })
 
-  it('shows verified source cards and image links without loading remote pictures', () => {
+  it('shows compact numbered source footnotes and image links without loading remote pictures', () => {
     const wrapper = mount(TimiSources, { props: { items: [
       ...sources, { title: 'Недопустимый адрес', url: 'javascript:alert(1)' },
+      { title: 'Небезопасный HTTP', url: 'http://example.test/a' },
+      { title: 'Адрес с паролем', url: 'https://user:pass@example.test/a' },
     ] } })
-    expect(wrapper.text()).toContain('example.test')
+    expect(wrapper.text()).toContain('[1] example.test')
+    expect(wrapper.get('section').attributes('aria-label')).toBe('Источники')
+    expect(wrapper.get('a').attributes('title')).toBe('Документ')
+    expect(wrapper.get('a').attributes('aria-label')).toContain('Документ')
+    expect(wrapper.get('a').attributes('rel')).toBe('noopener noreferrer')
+    expect(wrapper.find('h4').exists()).toBe(false)
+    expect(wrapper.find('svg').exists()).toBe(false)
     expect(wrapper.text()).not.toContain('Недопустимый адрес')
     expect(wrapper.findAll('a').map(link => link.attributes('href'))).toEqual([sources[0].url, sources[0].imageUrl])
     expect(wrapper.find('img').exists()).toBe(false)
     wrapper.unmount()
   })
 })
-
-import Search from 'lucide-vue-next/dist/esm/icons/search.js'
-import BookOpenCheck from 'lucide-vue-next/dist/esm/icons/book-open-check.js'
-import TimiMessage from '~/components/ai/TimiMessage.vue'
 
 describe('Timi regeneration and long response layout', () => {
   it('updates the visible stage icon and status in the same assistant message, then replaces it once', async () => {

@@ -732,7 +732,7 @@ test('new response growth and real work stages keep the latest chat message abov
   assert.doesNotMatch(message, /<img[^>]+source\.imageUrl/)
 })
 
-test('rich responsive response, source cards and contextual widgets use safe semantic components', async () => {
+test('rich responsive response, source footnotes and contextual widgets use safe semantic components', async () => {
   const text = await read('components/ai/TimiResponseText.vue')
   const parts = await read('components/ai/TimiTextParts.vue')
   const message = await read('components/ai/TimiMessage.vue')

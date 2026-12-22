@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 const read = async file => (await readFile(new URL('../' + file, import.meta.url), 'utf8')).replace(/\r\n/g, '\n')
 test('Timi response cards use the project surface and icon primitives rather than colored decorative backing', async () => {
-  for (const file of ['TimiResponseText.vue', 'TimiSources.vue', 'TimiChoices.vue', 'TimiWidget.vue', 'TimiLiveWidgets.vue', 'TimiPanel.vue']) {
+  for (const file of ['TimiResponseText.vue', 'TimiChoices.vue', 'TimiWidget.vue', 'TimiLiveWidgets.vue', 'TimiPanel.vue']) {
     const source = await read('components/ai/' + file)
     assert.match(source, /@include card-surface-surface;/, file)
     assert.match(source, /border-radius: var\(--radius-lg\);/, file)
@@ -16,6 +16,14 @@ test('Timi response cards use the project surface and icon primitives rather tha
   const panel = await read('components/ai/TimiPanel.vue')
   assert.match(choices, /<button[\s\S]*?class="timi-panel__choice"/)
   assert.match(panel, /class="timi-panel__applied-item"[\s\S]*?role="listitem"/)
+})
+test('source citations are compact, wrapping footnotes rather than cards', async () => {
+  const sources = await read('components/ai/TimiSources.vue')
+  assert.match(sources, /font-size: var\(--text-xs\)/)
+  assert.match(sources, /flex-wrap: wrap/)
+  assert.match(sources, /overflow-wrap: anywhere/)
+  assert.match(sources, /@include focus-ring/)
+  assert.doesNotMatch(sources, /<h4|<svg|card-surface-surface|card-head-icon|border-radius:|background:|text-decoration:\s*underline/)
 })
 test('avatar and first response text align in one row and subsequent content stays in the text lane', async () => {
   const message = await read('components/ai/TimiMessage.vue')

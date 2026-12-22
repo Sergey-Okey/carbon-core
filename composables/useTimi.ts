@@ -1183,6 +1183,10 @@ async function applyActions(
         if (!planStages.length) break
 
         const boardName = str(payload.name)
+        if (!boardName && !branches.boards.some(board => board.id === branches.activeBoardId)) {
+          pushReport(applied, 'warn', 'План остался в чате: выберите активную доску для записи.')
+          break
+        }
         const existingPlan = !boardName && hasExistingTimiPlan(branches.branches, planStages.map(stage => stage.title))
         if (existingPlan) {
           pushReport(applied, 'warn', 'Такой план уже есть на текущей доске. Повторно этапы не создаю.')

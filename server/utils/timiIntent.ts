@@ -24,6 +24,7 @@ const DELEGATED = /^(?:(?:ты\s+(?:мне\s+)?)?(?:сам\s+)?(?:скажи|р�
 function explicitResult(text: string): ResultKind | null {
   // An action can contain a title like “составить план”. It is still a single task.
   const command = text.replace(/^(?:(?:тими|да|пожалуйста|давай|ок)[,:\s]+)*/iu, '')
+  if (/^(?:запиши|добавь|перенеси|примени|нанеси)\s+(?:(?:этот|готовый|предыдущий|наш)\s+)?план\s+на\s+(?:(?:текущую|выбранную|активную|эту)\s+)?доску(?:[\s\p{P}]|$)/iu.test(command)) return 'plan'
   if (ROUTINE.test(command)) return null
   if (/^(?:(?:я\s+)?хочу\s+)?(?:напиш\p{L}*|напис\p{L}*|состав\p{L}*|подготов\p{L}*|созда\p{L}*)\s+(?:письмо|сообщение|текст|реплику|пост|ответ клиенту)(?=$|[\s\p{P}])/iu.test(command)) return null
   if (READ_OR_DISCUSS.test(command) || CONVERSATION.test(text)) return null
