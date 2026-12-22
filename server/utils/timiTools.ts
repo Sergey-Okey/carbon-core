@@ -58,7 +58,7 @@ function parsedArgs(raw: string): Record<string, unknown> | null {
 }
 
 function normalizedProposal(action: unknown, ctx: ToolContext, allowPlannerWrite = false): TimiAction | undefined {
-  if (ctx.readOnly || !allowsGuideChanges(ctx.input)) return undefined
+  if (ctx.readOnly || (!allowsGuideChanges(ctx.input) && !allowPlannerWrite)) return undefined
   const reply = normalizeReply(JSON.stringify({ message: 'Предложение', actions: [action] }))
   const proposed = allowedGuideActions(ctx.input, reply?.actions ?? [], allowPlannerWrite ? 'new' : null)[0]
   if (!proposed) return undefined
