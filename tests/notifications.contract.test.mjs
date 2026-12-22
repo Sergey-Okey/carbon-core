@@ -126,13 +126,17 @@ test('feed listing is capped and cursor based', async () => {
 })
 
 test('feed and unread total include personal reminders and daily plans exactly once per owner', async () => {
-  assert.deepEqual(TRANSIENT_REMINDER_KINDS, ['habit-check', 'weekly-review'])
+  assert.deepEqual(TRANSIENT_REMINDER_KINDS, ['habit-check', 'weekly-review', 'focus-checkin'])
   const storage = await read('server/utils/notificationsStorage.ts')
   for (const name of ['listNotifications', 'countUnread']) {
     const sql = funcBody(storage, name)
     assert.match(sql, /WHERE user_id = \$\{owner\}/)
     assert.match(sql, /NOT \(kind = ANY\(\$\{\[\.\.\.TRANSIENT_REMINDER_KINDS\]\}::text\[\]\)\)/)
-    assert.doesNotMatch(sql, /JOIN|UNION|daily-plan|personal-reminder/)
+    assert.match(sql, /kind <> 'daily-plan' OR \(body <> \$\{LEGACY_GENERIC_PLAN_BODY\}/)
+    assert.match(sql, /created_at >= NOW\(\) - INTERVAL '1 day'/)
+    assert.match(sql, /newer.user_id = cof_notifications.user_id/)
+    assert.match(sql, /\(newer.created_at, newer.id\) > \(cof_notifications.created_at, cof_notifications.id\)/)
+    assert.doesNotMatch(sql, /JOIN|UNION|personal-reminder/)
   }
   assert.match(funcBody(storage, 'listNotifications'), /\(read_at IS NULL OR NOT \$\{Boolean\(options\.unreadOnly\)\}\)/)
   assert.match(funcBody(storage, 'countUnread'), /AND read_at IS NULL/)
@@ -175,6 +179,9 @@ test('push budget is consumed in one helper: decide before send, record after', 
     'бюджет потребляется только после попытки отправки')
   assert.match(budget, /verdict\.action !== 'push'\) return \{ action: verdict\.action, sent: false \}/)
 
+  assert.match(budget, /if \(delivery.sent > 0\) recordPushSent/)
+  assert.match(budget, /sent: delivery.sent > 0/)
+
   assert.equal((storage.match(/decidePush\(/g) || []).length, 1,
     'decidePush вызывается только из sendBudgetedPush')
   assert.equal((storage.match(/recordPushSent\(/g) || []).length, 1,
@@ -208,7 +215,7 @@ test('push payload carries the notification copy and the service worker shows it
 
 test('every reminder channel resolves its own human title, body and tag', () => {
   const ownTitles = {
-    'daily-plan': 'План дня',
+    'daily-plan': 'План на сегодня',
     'timi-guide-check-in': 'Тими · Поддержка',
     'habit-check': 'Привычки',
     'weekly-review': 'Обзор недели',
@@ -235,35 +242,21 @@ test('every reminder channel resolves its own human title, body and tag', () => 
     'tag каналов различаются, иначе разные напоминания слипаются в одну стопку')
 })
 
-test('push copy repeats the scheduler ruleCopy verbatim', async () => {
+test('daily-plan is the only automatic contextual rule; generic rules cannot send', async () => {
   const src = await read('server/plugins/40-notification-scheduler.ts')
-  const entries = [...src.matchAll(/'([a-z-]+)': \{ title: '([^']+)', body: '([^']+)' \}/g)]
-  assert.equal(entries.length, 3, 'в планировщике три канала ruleCopy')
-
-  const seen = new Set()
-  for (const [, kind, title, body] of entries) {
-    seen.add(kind)
-    const presentation = pushPresentationFor(kind)
-    assert.equal(presentation.title, title, `заголовок ${kind} разошёлся с ruleCopy`)
-    assert.equal(presentation.body, body, `тело ${kind} разошлось с ruleCopy`)
-  }
-  for (const kind of ['daily-plan', 'habit-check', 'weekly-review']) {
-    assert.ok(seen.has(kind), `планировщик больше не знает канал ${kind}`)
-  }
-  assert.equal(seen.has('focus-checkin'), false, 'планировщик больше не знает focus-checkin')
+  assert.match(src, /if \(rule\.kind !== 'daily-plan'\) return/)
+  assert.match(src, /if \(!plan\) return/)
+  assert.match(src, /title: 'План на сегодня'/)
+  assert.match(src, /body: plan\.body/)
+  assert.doesNotMatch(src, /ruleCopy|fallbackCopy/)
 })
 
-test('personal reminder keeps only static copy in the push payload', async () => {
-  const src = await read('server/plugins/40-notification-scheduler.ts')
-  const fallback = src.match(/const fallbackCopy = \{ title: '([^']+)', body: '([^']+)' \}/)
-  assert.ok(fallback, 'у планировщика есть статический fallbackCopy для напоминаний')
-
+test('personal reminder keeps only descriptive static copy in the push payload', () => {
   const privateText = 'Позвонить врачу насчёт результатов анализа'
   const presentation = pushPresentationFor('personal-reminder', 'Напоминание', privateText)
-  assert.equal(presentation.title, fallback[1], 'заголовок напоминания берётся из статического блока')
-  assert.equal(presentation.body, fallback[2], 'тело напоминания берётся из статического блока')
-  assert.ok(!presentation.body.includes(privateText),
-    'текст личного напоминания не должен уходить в зашифрованный пейлоад на экран блокировки')
+  assert.equal(presentation.title, 'Напоминание')
+  assert.equal(presentation.body, 'Личное напоминание по расписанию.')
+  assert.ok(!presentation.body.includes(privateText))
 })
 
 test('unknown or client invented rule kind cannot forge a push tag', () => {
@@ -397,7 +390,8 @@ test('service worker stays local: no remote code, real icon files', async () => 
     assert.ok(!sw.includes(forbidden), `sw.js не должен тянуть ${forbidden}`)
   }
   assert.match(sw, /data: \{ url: FEED_URL, pushAction: signal\.action \}/)
-  assert.match(sw, /const FEED_URL = '\/'/)
+  assert.match(sw, /const FEED_URL = '\/app\?notifications=1'/)
+  assert.match(sw, /client.postMessage\(\{ type: 'cof:open-notifications' \}\)/)
 
   for (const asset of ['public/icon-192.png', 'public/icon-512.png', 'public/timi-192.png', 'public/timi-badge.png', 'public/sw.js']) {
     const bytes = await readBytes(asset)

@@ -131,16 +131,32 @@ export function isAiConfigured(): boolean {
   return readAiConfig() !== null
 }
 
-/** A vision model is explicitly configured; don't forward images to a text fallback. */
+/** Reuse the effective Polza credential only for its own trusted origin. */
+export function readTimiPolzaMediaConfig(): AiConfig | null {
+  const config = readTimiAiConfig()
+  return config?.transport === 'polza' && config.baseUrl === TIMI_POLZA_BASE_URL ? config : null
+}
+
+/** Luna accepts image input. Explicit vision overrides never fall back to another origin. */
 export function readAiVisionConfig(): AiConfig | null {
   const model = clean(process.env.AI_VISION_MODEL)
-  if (!model) return null
-  const primary = readAiConfig()
   const explicitKey = clean(process.env.AI_VISION_API_KEY)
   const endpoint = clean(process.env.AI_VISION_BASE_URL)
-  const baseUrl = endpoint ? parseAiEndpoint(endpoint) : primary?.baseUrl ?? DEFAULT_BASE_URL
+  const polza = readTimiPolzaMediaConfig()
+  if (!model && !explicitKey && !endpoint) {
+    return polza ? { model: TIMI_POLZA_LUNA, apiKey: polza.apiKey, baseUrl: TIMI_POLZA_BASE_URL,
+      timeoutMs: polza.timeoutMs, transport: 'polza', reasoningEffort: 'none' } : null
+  }
+  if (!model) return null
+  const primary = readAiConfig()
+  // An explicit legacy vision credential without an endpoint belongs to the direct OpenAI API.
+  // Never send that credential to Polza just because the chat provider has changed.
+  const baseUrl = endpoint ? parseAiEndpoint(endpoint) : explicitKey ? DEFAULT_BASE_URL : polza?.baseUrl ?? primary?.baseUrl ?? DEFAULT_BASE_URL
   if (!baseUrl || baseUrl.startsWith('https://api.deepseek.com')) return null
-  const apiKey = explicitKey || (primary?.baseUrl === baseUrl ? primary.apiKey : '')
-  if (!apiKey) return null
-  return { model, apiKey, baseUrl, timeoutMs: primary?.timeoutMs ?? DEFAULT_TIMEOUT_MS }
+  const apiKey = explicitKey || (baseUrl === TIMI_POLZA_BASE_URL && polza ? polza.apiKey : primary?.baseUrl === baseUrl ? primary.apiKey : '')
+  if (!apiKey || (baseUrl === TIMI_POLZA_BASE_URL ? !model.includes('/') : baseUrl === DEFAULT_BASE_URL && model.includes('/'))) return null
+  return {
+    model, apiKey, baseUrl, timeoutMs: polza?.timeoutMs ?? primary?.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+    ...(baseUrl === TIMI_POLZA_BASE_URL ? { transport: 'polza' as const, reasoningEffort: 'none' as const } : {}),
+  }
 }

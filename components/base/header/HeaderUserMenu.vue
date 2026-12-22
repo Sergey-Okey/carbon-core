@@ -57,6 +57,7 @@
 </template>
 
 <script setup lang="ts">
+import { isMobileViewportNow } from '~/utils/mobileViewport'
 import LogOut from 'lucide-vue-next/dist/esm/icons/log-out.js'
 import UserCircle from 'lucide-vue-next/dist/esm/icons/circle-user.js'
 
@@ -80,7 +81,7 @@ function closeAndRestoreFocus() {
 }
 
 function isMobileViewport() {
-  return import.meta.client && window.matchMedia('(max-width: 767px)').matches
+  return import.meta.client && isMobileViewportNow()
 }
 
 function syncBodyLock(locked: boolean) {

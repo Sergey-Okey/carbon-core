@@ -145,7 +145,7 @@ export function buildTimiDay(state: StoredSyncState, now: Date, zone?: string | 
   const note = scheduled ? `В плане на ${when}.` : !when ? '' : usual !== undefined
     ? `Попробуйте в ${when} — в этот час вы часто завершаете задачи.`
     : `Можно начать в ${when} — этот час свободен в календаре.`
-  const summary = count ? daySummary(count) : 'Тими выбрал следующий шаг.'
+  const summary = count ? daySummary(count) : 'Есть незавершённое дело.'
   return {
     body: `${first.reason}. «${first.title}». ${note}`.trim(),
     signals,
@@ -154,6 +154,7 @@ export function buildTimiDay(state: StoredSyncState, now: Date, zone?: string | 
 }
 
 export function timiDailyPlan(state: StoredSyncState, now: Date, zone?: string | null) {
-  const { body, pushBody } = buildTimiDay(state, now, zone)
-  return { body, pushBody }
+  const { body, pushBody, signals } = buildTimiDay(state, now, zone)
+  if (!signals.hasCandidate || !signals.today) return null
+  return { body, pushBody, day: signals.today }
 }

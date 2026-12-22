@@ -43,7 +43,7 @@ export default defineEventHandler(async (event) => {
   const stop = setTimeout(() => timer.abort(), 20_000)
   let result: unknown
   try {
-    const response = await fetch('https://api.openai.com/v1/audio/transcriptions', {
+    const response = await fetch(config.baseUrl + '/audio/transcriptions', {
       method: 'POST',
       headers: { authorization: 'Bearer ' + config.key },
       redirect: 'error',

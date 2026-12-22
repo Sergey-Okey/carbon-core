@@ -71,7 +71,7 @@ export default defineNuxtPlugin(() => {
     nuxtApp.hook('app:mounted', () => {
       consumePushAction()
     })
-    window.addEventListener('message', (event) => {
+    navigator.serviceWorker?.addEventListener('message', (event) => {
       const data = event.data as { type?: unknown; action?: unknown; id?: unknown } | null
       if (!data || data.type !== 'cof:push-action') return
       const action = typeof data.action === 'string' ? data.action : ''
@@ -186,13 +186,13 @@ export default defineNuxtPlugin(() => {
         }, SIGNAL_THROTTLE_MS - (now - lastDispatchAt))
       }
     }
-    if (typeof window === 'undefined') return () => {}
-    window.addEventListener('message', listener)
+    if (typeof navigator === 'undefined' || !navigator.serviceWorker) return () => {}
+    navigator.serviceWorker.addEventListener('message', listener)
     return () => {
       if (trailingTimer) clearTimeout(trailingTimer)
       trailingTimer = null
       pendingSignal = null
-      window.removeEventListener('message', listener)
+      navigator.serviceWorker.removeEventListener('message', listener)
     }
   }
 

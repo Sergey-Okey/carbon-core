@@ -152,9 +152,10 @@ test('the panel pulls the feed on open and after state-changing actions', async 
   const toggle = panelFunc(panel, 'togglePanel')
   const openIndex = toggle.indexOf('isOpen.value = next')
   const refreshIndex = toggle.indexOf('await refreshHistory()')
-  const readIndex = toggle.indexOf('markAllRead()')
   assert.ok(openIndex >= 0 && refreshIndex > openIndex, 'нет загрузки ленты при открытии')
-  assert.ok(readIndex > refreshIndex, 'markAllRead обязан идти после загрузки ленты')
+  assert.doesNotMatch(toggle, /markAllRead|markRead/, 'окно не помечает непросмотренное прочитанным')
+  assert.match(panel, /@click="markAllRead"/)
+  assert.match(panel, /groupInboxNotifications\(notificationHistory.value\)/)
 
   assert.match(panel, /@click\.stop="togglePanel"/)
   for (const name of ['acceptFromNotice', 'declineFromNotice', 'openBoardFromNotice']) {
@@ -232,16 +233,13 @@ test('the unread signal subscription is cloud-only and unsubscribes on unmount',
   assert.match(unmount[0], /stopPushSignal\?\.\(\)/, 'подписка не от unsubscribe при выгрузке')
 })
 
-test('the push signal refreshes the feed and shows the delivered copy', async () => {
+test('the push signal refreshes the feed without duplicating an OS notification', async () => {
   const panel = await read('components/base/header/NotificationCenter.vue')
   const handler = panelFunc(panel, 'handlePushSignal')
   assert.match(handler, /applyUnreadSignal\(signal\.unread\)/)
   assert.match(handler, /void refreshHistory\(\)/, 'лента обновляется и при закрытой панели')
   assert.doesNotMatch(handler, /if \(isOpen\.value\)/, 'обновление не зависит от открытой панели')
-  assert.match(handler, /pushNotification\(\{/)
-  assert.match(handler, /title: signal\.title \|\| 'Напоминание'/)
-  assert.match(handler, /message: signal\.body \|\| signal\.title/)
-  assert.match(handler, /toast: true/)
+  assert.doesNotMatch(handler, /pushNotification|toast\(/, 'системное уведомление не дублируется в ленту')
   assert.doesNotMatch(handler, /markRead|markAllRead/, 'сигнал не отмечает прочитанное')
 
   const store = await read('stores/notifications.store.ts')
@@ -296,9 +294,9 @@ test('the reminder seed mirrors the owner schedule into the rules endpoint', asy
   const schedule = store.match(/const reminderRuleSchedule = \[[\s\S]*?\n\]/)
   assert.ok(schedule, 'нет расписания правил напоминаний')
   assert.match(schedule[0], /'daily-plan', atTime: '09:00'/)
-  assert.match(schedule[0], /'habit-check', atTime: '20:00'/)
+  assert.match(schedule[0], /'habit-check', atTime: '20:00', enabled: false/)
   assert.doesNotMatch(schedule[0], /focus-checkin/, 'правило focus-checkin удалено из расписания')
-  assert.match(schedule[0], /'weekly-review', atTime: '18:00', weekdayMask: REMINDER_SUNDAY_MASK/)
+  assert.match(schedule[0], /'weekly-review', atTime: '18:00', weekdayMask: REMINDER_SUNDAY_MASK, enabled: false/)
   assert.doesNotMatch(store, /REMINDER_WEEKDAYS_MASK/, 'маска будних дней осталась без правила')
   assert.match(store, /const REMINDER_SUNDAY_MASK = 1/)
 
@@ -315,11 +313,11 @@ test('the reminder seed mirrors the owner schedule into the rules endpoint', asy
 test('the seed fires once per user and never rewrites itself on renders', async () => {
   const store = await read('stores/notifications.store.ts')
   const seed = storeFunc(store, 'seedReminderRules')
-  assert.match(seed, /if \(rulesSeededFor\.value === userId \|\| rulesSeeding\) return/)
+  assert.match(seed, /if \(rulesSeededFor\.value === seedKey \|\| rulesSeeding\) return/)
   assert.match(seed, /rulesSeeding = true/)
   assert.match(seed, /rulesSeeding = false/)
   const fetchAt = seed.indexOf('await $fetch')
-  const flagAt = seed.indexOf('rulesSeededFor.value = userId')
+  const flagAt = seed.indexOf('rulesSeededFor.value = seedKey')
   assert.ok(flagAt > fetchAt, 'флаг ставится только после успешного запроса')
   assert.doesNotMatch(seed, /setInterval/)
 })
@@ -379,7 +377,7 @@ test('the mute and the seed share one mutex and the flag cycle closes', async ()
   assert.ok(fetchAt >= 0 && resetAt > fetchAt, 'флаг сида сбрасывается только после успешного запроса')
 
   const seed = storeFunc(store, 'seedReminderRules')
-  assert.match(seed, /if \(rulesSeededFor\.value === userId \|\| rulesSeeding\) return/)
+  assert.match(seed, /if \(rulesSeededFor\.value === seedKey \|\| rulesSeeding\) return/)
   assert.doesNotMatch(seed, /rulesSeededFor\.value = ''/, 'сид флаг не сбрасывает, а проставляет')
 
   assert.match(store, /pick: \['inbox', 'rulesSeededFor', 'reminders'\]/)
@@ -745,14 +743,7 @@ test('a pushed notice shows its title over the real body, reminders included', a
 
   const panel = await read('components/base/header/NotificationCenter.vue')
   const handler = panelFunc(panel, 'handlePushSignal')
-  assert.match(handler, /title: signal\.title \|\| 'Напоминание'/)
-  assert.match(handler, /message: signal\.body \|\| signal\.title/)
-  assert.match(handler, /toast: true/)
-  assert.doesNotMatch(
-    handler,
-    /delivered\./,
-    'ручная доводка доставленного тоста убрана: стор сам несёт заголовок и тело',
-  )
+  assert.doesNotMatch(handler, /pushNotification|toast\(/, 'push-сигнал обновляет только ленту')
 })
 
 
@@ -796,4 +787,15 @@ test('clearance снимает только тот экземпляр, чьё з
     publish.indexOf('clearClearance()') < publish.indexOf('const bottomGap'),
     'невидимая плашка снимает клиренс до измерения',
   )
+})
+
+test('actual service worker messages reach inbox and open the correct screen on tap', async () => {
+  const plugin = await read('plugins/push.client.ts')
+  const panel = await read('components/base/header/NotificationCenter.vue')
+  assert.match(plugin, /navigator\.serviceWorker\.addEventListener\('message', listener\)/)
+  assert.match(plugin, /navigator\.serviceWorker\.removeEventListener\('message', listener\)/)
+  assert.doesNotMatch(plugin, /window\.addEventListener\('message', listener\)/)
+  assert.match(panel, /navigator\.serviceWorker\?\.addEventListener\('message', handlePushOpen\)/)
+  assert.match(panel, /event\.data\?\.type === 'cof:open-notifications'/)
+  assert.match(panel, /route\.query\.notifications !== '1'/)
 })

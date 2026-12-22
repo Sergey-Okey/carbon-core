@@ -82,7 +82,7 @@ textarea {
   appearance: none;
 }
 
-@media (max-width: 767px) {
+@media (max-width: 767px), (max-width: 1100px) and (pointer: coarse) and (max-device-width: 500px), (max-width: 1100px) and (pointer: coarse) and (max-device-height: 500px) {
   input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='button']):not(
       [type='submit']
     ):not([type='reset']):not([type='hidden']):not([type='file']):not([type='image']):not(

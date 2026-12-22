@@ -9,8 +9,8 @@
         Выйти из демо
       </AppButton>
     </div>
-    <GlassCard variant="surface" no-padding class="settings-shell">
-      <aside class="settings-sidebar">
+    <GlassCard variant="surface" no-padding class="settings-shell" :class="{ 'settings-shell--overview': isMobileSettings && !mobileDetail }">
+      <aside v-if="!isMobileSettings" class="settings-sidebar">
         <nav class="settings-nav" aria-label="Разделы настроек">
           <div v-for="group in settingsGroups" :key="group.id" class="settings-nav__group">
             <AppButton v-for="item in group.items" :key="item.id" type="button" variant="ghost"
@@ -23,14 +23,39 @@
         </nav>
       </aside>
 
-      <div ref="mobileNav" class="settings-mobile-nav">
+      <div v-if="!isMobileSettings" ref="compactNav" class="settings-compact-nav">
         <AppSelect :model-value="section" :options="sectionOptions" aria-label="Раздел настроек"
           @update:model-value="selectSection($event, true)" />
       </div>
 
-      <article id="settings-appearance" v-show="section === 'appearance'" class="settings-pane"
+      <nav v-if="isMobileSettings && !mobileDetail" ref="mobileOverview" class="settings-mobile-overview"
+        aria-label="Настройки для телефона">
+        <h2>Настройки</h2>
+        <section v-for="group in mobileGroups" :key="group.id" class="settings-mobile-group"
+          :aria-labelledby="'mobile-settings-' + group.id">
+          <h3 :id="'mobile-settings-' + group.id">{{ group.label }}</h3>
+          <GlassCard variant="surface" no-padding class="settings-mobile-list">
+            <AppButton v-for="item in group.items" :key="item.id" type="button" variant="ghost"
+              class="settings-mobile-item" :aria-controls="'settings-' + item.id"
+              @click="selectSection(item.id)">
+              <span class="settings-mobile-item__icon"><component :is="item.icon" :size="18" aria-hidden="true" /></span>
+              <span class="settings-mobile-item__title">{{ item.label }}</span>
+              <ChevronRight class="settings-mobile-item__chevron" :size="18" aria-hidden="true" />
+            </AppButton>
+          </GlassCard>
+        </section>
+      </nav>
+
+      <div v-if="isMobileSettings && mobileDetail" class="settings-mobile-back">
+        <AppButton type="button" variant="ghost" size="sm" @click="showMobileOverview">
+          <ChevronLeft :size="18" aria-hidden="true" />
+          Настройки
+        </AppButton>
+      </div>
+
+      <article id="settings-appearance" v-show="showPane('appearance')" class="settings-pane"
         aria-labelledby="settings-appearance-title">
-        <h2 id="settings-appearance-title">Оформление</h2>
+        <h2 id="settings-appearance-title" tabindex="-1">Оформление</h2>
         <p v-if="subscriptionPending" role="status">Проверяем подписку…</p>
         <template v-else-if="subscriptionFailed && !hasAppearanceAccess">
           <p role="alert">Не удалось проверить подписку.</p>
@@ -87,7 +112,7 @@
         </footer>
       </article>
 
-      <article id="settings-board" v-show="section === 'board'" class="settings-pane"
+      <article v-if="!isMobileSettings" id="settings-board" v-show="showPane('board')" class="settings-pane"
         aria-labelledby="settings-board-title">
         <h2 id="settings-board-title">Доска</h2>
         <section aria-labelledby="settings-board-display">
@@ -116,17 +141,17 @@
         </section>
       </article>
 
-      <article id="settings-tags" v-show="section === 'tags'" class="settings-pane"
+      <article id="settings-tags" v-show="showPane('tags')" class="settings-pane"
         aria-labelledby="settings-tags-title">
         <TagManager>
           <template #heading>
-            <h2 id="settings-tags-title">Теги</h2>
+            <h2 id="settings-tags-title" tabindex="-1">Теги</h2>
             <AppBadge v-if="tagsAsideLabel" size="sm">{{ tagsAsideLabel }}</AppBadge>
           </template>
         </TagManager>
       </article>
 
-      <article id="settings-notifications" v-show="section === 'notifications'" class="settings-pane"
+      <article id="settings-notifications" v-show="showPane('notifications')" class="settings-pane"
         aria-labelledby="settings-notifications-title">
         <h2 id="settings-notifications-title">Уведомления</h2>
         <section ref="notificationGroup" class="notification-group" tabindex="-1" aria-label="Настройки уведомлений">
@@ -141,17 +166,13 @@
         </section>
         <section v-if="cloudMode" aria-labelledby="timi-schedule">
           <h3 id="timi-schedule">Напоминания Тими</h3>
-          <dl class="timi-schedule">
-            <div><dt>План на сегодня</dt><dd>09:00</dd></div>
-            <div><dt>Привычки</dt><dd>20:00</dd></div>
-            <div><dt>Итоги недели</dt><dd>Вс, 18:00</dd></div>
-          </dl>
+          <p class="timi-schedule-note">Только важные события и личные напоминания. План дня — если есть открытые задачи. Поддержку Тими можно настроить в чате.</p>
         </section>
       </article>
 
-      <article id="settings-prefs" v-show="section === 'prefs'" class="settings-pane"
+      <article id="settings-prefs" v-show="showPane('prefs')" class="settings-pane"
         aria-labelledby="settings-prefs-title">
-        <h2 id="settings-prefs-title">Поведение</h2>
+        <h2 id="settings-prefs-title" tabindex="-1">Поведение</h2>
         <section aria-labelledby="settings-group-feedback">
           <h3 id="settings-group-feedback">Интерфейс и отклик</h3>
           <AppSettingsRow label="Анимации">
@@ -177,9 +198,9 @@
         </section>
       </article>
 
-      <article id="settings-data" v-show="section === 'data'" class="settings-pane"
+      <article id="settings-data" v-show="showPane('data')" class="settings-pane"
         aria-labelledby="settings-data-title">
-        <h2 id="settings-data-title">Данные</h2>
+        <h2 id="settings-data-title" tabindex="-1">Данные</h2>
         <ul class="settings-stats" aria-label="Сводка по данным">
           <li><strong>{{ workspaceStats.tasks }}</strong> задач</li>
           <li><strong>{{ workspaceStats.habits }}</strong> привычек</li>
@@ -254,6 +275,10 @@
 
 <script setup lang="ts">
 import BellRing from 'lucide-vue-next/dist/esm/icons/bell-ring.js'
+import ChevronLeft from 'lucide-vue-next/dist/esm/icons/chevron-left.js'
+import ChevronRight from 'lucide-vue-next/dist/esm/icons/chevron-right.js'
+import { useMediaQuery } from '@vueuse/core'
+import { MOBILE_VIEWPORT_MEDIA } from '~/utils/mobileViewport'
 import FileJson from 'lucide-vue-next/dist/esm/icons/file-braces.js'
 import HardDrive from 'lucide-vue-next/dist/esm/icons/hard-drive.js'
 import LayoutGrid from 'lucide-vue-next/dist/esm/icons/layout-grid.js'
@@ -319,19 +344,61 @@ const settingsGroups = [
   ] },
 ] as const
 const sectionOptions = settingsGroups.flatMap(group => group.items.map(item => ({ value: item.id, label: item.label })))
-const section = useState<(typeof sectionOptions)[number]['value']>('settings-section', () => 'appearance')
-const mobileNav = ref<HTMLElement | null>(null)
-function selectSection(value: string, mobile = false) {
+type SettingsSection = (typeof sectionOptions)[number]['value']
+const section = useState<SettingsSection>('settings-section', () => 'appearance')
+const isMobileSettings = useMediaQuery(MOBILE_VIEWPORT_MEDIA)
+const mobileGroups = [
+  { id: 'application', label: 'Приложение', items: [
+    { id: 'appearance', label: 'Оформление', icon: Palette },
+    { id: 'notifications', label: 'Уведомления', icon: BellRing },
+    { id: 'prefs', label: 'Поведение', icon: SlidersHorizontal },
+  ] },
+  { id: 'workspace', label: 'Рабочее пространство', items: [
+    { id: 'tags', label: 'Теги', icon: Tags },
+  ] },
+  { id: 'storage', label: 'Данные и доступ', items: [
+    { id: 'data', label: 'Данные', icon: HardDrive },
+  ] },
+] as const
+const mobileDetail = ref(section.value === 'notifications')
+const mobileOverview = ref<HTMLElement | null>(null)
+const compactNav = ref<HTMLElement | null>(null)
+
+function showPane(id: SettingsSection) {
+  return section.value === id && (!isMobileSettings.value || (mobileDetail.value && id !== 'board'))
+}
+
+function showMobileOverview() {
+  mobileDetail.value = false
+  void nextTick(() => {
+    const target = mobileOverview.value?.querySelector<HTMLButtonElement>(`[aria-controls="settings-${section.value}"]`)
+    target?.focus({ preventScroll: true })
+    mobileOverview.value?.scrollIntoView?.({ block: 'start' })
+  })
+}
+
+function selectSection(value: string, compact = false) {
   const match = sectionOptions.find(option => option.value === value)
-  if (!match) return
+  if (!match || (isMobileSettings.value && match.value === 'board')) return
   const reselected = section.value === match.value
+  if (isMobileSettings.value) mobileDetail.value = true
   section.value = match.value
   if (match.value === 'notifications') {
     if (reselected) void revealNotificationSettings()
-  } else if (mobile) {
-    void nextTick(() => mobileNav.value?.querySelector('button')?.focus({ preventScroll: true }))
+  } else if (isMobileSettings.value) {
+    void nextTick(() => {
+      const title = document.getElementById('settings-' + match.value + '-title')
+      title?.focus({ preventScroll: true })
+      title?.scrollIntoView?.({ block: 'start' })
+    })
+  } else if (compact) {
+    void nextTick(() => compactNav.value?.querySelector('button')?.focus({ preventScroll: true }))
   }
 }
+
+watch(isMobileSettings, (mobile) => {
+  if (mobile) mobileDetail.value = false
+})
 const layoutOptions = [
   { value: 'compact', label: 'Компактно' },
   { value: 'normal', label: 'Обычно' },
@@ -353,11 +420,14 @@ const notificationGroup = ref<HTMLElement | null>(null)
 async function revealNotificationSettings() {
   await nextTick()
   const group = notificationGroup.value
-  if (section.value !== 'notifications' || !group) return
+  if (!showPane('notifications') || !group) return
   group.focus({ preventScroll: true })
   group.scrollIntoView({ block: 'nearest' })
 }
-watch(section, revealNotificationSettings)
+watch(section, (value) => {
+  if (isMobileSettings.value) mobileDetail.value = value !== 'board'
+  void revealNotificationSettings()
+})
 const notificationStatus = computed(() => {
   if (pushBusy.value) return 'Обновляем настройки…'
   if (!cloudMode.value || !pushChannel?.supported) return 'Только в приложении'
@@ -899,7 +969,7 @@ async function resetAllData() {
   }
 }
 
-.settings-mobile-nav { display: none; }
+.settings-compact-nav { display: none; }
 
 .settings-pane {
   container: settings-pane / inline-size;
@@ -934,25 +1004,11 @@ async function resetAllData() {
   &:focus-visible { @include focus-ring; }
 }
 
-.timi-schedule {
+.timi-schedule-note {
   margin: 0;
-  font-size: var(--text-md);
-
-  div {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    gap: var(--space-3);
-    padding-block: var(--space-3);
-  }
-
-  div + div { border-block-start: var(--ui-border); }
-
-  dd {
-    margin: 0;
-    font-variant-numeric: tabular-nums;
-    color: var(--color-text-secondary);
-  }
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
 }
 
 .theme-preview {
@@ -1128,7 +1184,7 @@ async function resetAllData() {
   .settings-shell { grid-template-columns: minmax(0, 1fr); }
   .settings-sidebar { display: none; }
 
-  .settings-mobile-nav {
+  .settings-compact-nav {
     display: block;
     padding: var(--space-3);
     border-block-end: var(--ui-border);
@@ -1148,6 +1204,139 @@ async function resetAllData() {
 }
 
 @include mobile {
+  .settings-shell {
+    grid-template-columns: minmax(0, 1fr);
+
+    &.settings-shell--overview {
+      background: transparent;
+      border: 0;
+      box-shadow: none;
+      backdrop-filter: none;
+    }
+  }
+
+  .settings-mobile-overview {
+    display: grid;
+    gap: var(--space-4);
+    min-inline-size: 0;
+
+    > h2 {
+      @include heading-2;
+      margin: 0;
+      padding-inline: var(--space-2);
+    }
+  }
+
+  .settings-mobile-group {
+    display: grid;
+    gap: var(--space-2);
+    min-inline-size: 0;
+
+    > h3 {
+      margin: 0;
+      padding-inline: var(--space-3);
+      color: var(--color-text-secondary);
+      font-size: var(--text-sm);
+      font-weight: var(--weight-medium);
+    }
+  }
+
+  .settings-mobile-list {
+    display: grid;
+    gap: 0;
+    min-inline-size: 0;
+  }
+
+  .settings-mobile-item {
+    inline-size: 100%;
+    min-block-size: calc(var(--touch-target) + var(--space-2));
+    padding: var(--space-2) var(--space-3);
+    color: var(--color-text-primary);
+    text-align: start;
+    white-space: normal;
+
+    + .settings-mobile-item {
+      border-block-start: var(--ui-border);
+    }
+
+    :deep(.label) {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      gap: var(--space-3);
+      inline-size: 100%;
+      align-items: center;
+      justify-content: stretch;
+    }
+  }
+
+  .settings-mobile-item__icon {
+    display: grid;
+    place-items: center;
+    inline-size: var(--space-8);
+    block-size: var(--space-8);
+    border-radius: var(--radius-xs);
+    background-color: var(--color-surface-2);
+    color: var(--color-text-primary);
+  }
+
+  .settings-mobile-item__title {
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+    line-height: var(--leading-normal);
+  }
+
+  .settings-mobile-item__chevron {
+    flex-shrink: 0;
+    color: var(--color-text-secondary);
+  }
+
+  .settings-mobile-back {
+    padding: var(--space-2) var(--space-3) 0;
+    min-inline-size: 0;
+
+    :deep(.app-button) {
+      min-block-size: var(--touch-target);
+      color: var(--color-text-primary);
+    }
+  }
+
+  .settings-pane {
+    gap: var(--space-2);
+    padding: var(--space-3);
+
+    h2 {
+      position: static;
+      inline-size: auto;
+      block-size: auto;
+      min-block-size: auto;
+      min-inline-size: 0;
+      overflow: visible;
+      clip-path: none;
+      white-space: normal;
+    }
+
+    :deep(.app-settings-row__body.is-responsive),
+    :deep(.app-settings-row__body.is-stack) {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    :deep(.app-settings-row__body.is-responsive .app-button),
+    .settings-actions :deep(.app-button),
+    .settings-files :deep(.app-button) {
+      inline-size: 100%;
+      min-block-size: var(--touch-target);
+      white-space: normal;
+      text-wrap: balance;
+    }
+  }
+
+  .theme-preview__window {
+    grid-template-columns: 1fr;
+    grid-template-rows: var(--space-3) 1fr;
+  }
+
+  .theme-preview__rail { display: none; }
+
   .demo-note {
     flex-wrap: wrap;
     align-items: stretch;

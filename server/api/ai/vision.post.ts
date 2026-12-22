@@ -4,9 +4,9 @@ import { readAiVisionConfig } from '../../utils/aiConfig'
 import { AiProviderError, requestOnce } from '../../utils/aiProvider'
 import { readOAuthSession } from '../../utils/oauth'
 import { enforceRateLimit } from '../../utils/rateLimit'
-import { MAX_VISION_BASE64, timiImageMime } from '../../utils/timiVision'
+import { MAX_TIMI_VISION_BODY, timiImageMime } from '../../utils/timiVision'
 
-const MAX_BODY_BYTES = MAX_VISION_BASE64 + 12_000
+const MAX_BODY_BYTES = MAX_TIMI_VISION_BODY
 
 export default defineEventHandler(async (event) => {
   setResponseHeader(event, 'Cache-Control', 'no-store')

@@ -15,9 +15,10 @@
       'is-header-anchored': isHeaderAnchored,
       'is-offscreen': !boardVisible,
       'is-keyboard-open': keyboardOpen,
+      'is-keyboard-compact': keyboardOpen && visualHeight < 320,
       'is-motion-enabled': settings.animationsEnabled,
     }"
-    :style="{ '--timi-keyboard-inset': `${keyboardInset}px` }"
+    :style="{ '--timi-keyboard-inset': `${keyboardInset}px`, '--timi-visual-height': visualHeight ? `${visualHeight}px` : undefined }"
     @transitionrun.self="followPanelTransition"
     @transitionend.self="measurePanel"
     @transitioncancel.self="measurePanel"
@@ -680,40 +681,54 @@ const boardVisible = computed(
 
 const keyboardOpen = ref(false)
 const keyboardInset = ref(0)
+const visualHeight = ref(0)
 let focusViewportHeight = 0
+let viewportMeasureFrame = 0
 
 function syncKeyboardState() {
   const viewport = window.visualViewport
-  const inset = viewport
-    ? Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop)
-    : 0
-  keyboardInset.value = Math.round(inset)
+  const layoutHeight = document.documentElement.clientHeight || window.innerHeight
+  const height = viewport?.height ?? window.innerHeight
+  visualHeight.value = Math.round(height)
   const focused = document.activeElement === fieldEl.value
-  keyboardOpen.value =
-    isMobile.value &&
-    focused &&
-    (inset > 80 || window.innerHeight < focusViewportHeight - 80)
+  // offsetTop is important when Safari pans to the focused input.
+  const inset = viewport ? Math.max(0, layoutHeight - height - viewport.offsetTop) : 0
+  const visualLoss = Math.max(0, layoutHeight - height)
+  const layoutResized = focused && focusViewportHeight - window.innerHeight > 80
+  keyboardOpen.value = isMobile.value && (
+    ((focused || keyboardOpen.value) && (visualLoss > 80 || inset > 80)) || layoutResized
+  )
+  keyboardInset.value = keyboardOpen.value ? Math.round(inset) : 0
 }
 
 function onFieldFocus() {
   fieldFocused.value = true
   focusViewportHeight = window.innerHeight
-  syncKeyboardState()
+  onViewportChange()
 }
 
 function onFieldBlur() {
   fieldFocused.value = false
-  keyboardOpen.value = false
+  // Keep the composer above the keyboard during the closing animation.
+  onViewportChange()
 }
 
 function onViewportChange() {
   syncKeyboardState()
-  nextTick(measurePanel)
+  nextTick(() => {
+    measurePanel()
+    cancelAnimationFrame(viewportMeasureFrame)
+    viewportMeasureFrame = requestAnimationFrame(measurePanel)
+  })
 }
 
+function onOrientationChange() {
+  // A new orientation is not a keyboard-driven layout-height reduction.
+  focusViewportHeight = 0
+  onViewportChange()
+}
 function openReport() {
   fieldEl.value?.blur()
-  keyboardOpen.value = false
   panelMode.value = 'report'
 }
 
@@ -774,6 +789,8 @@ onMounted(() => {
     panelObserver.observe(panelRoot.value)
   }
   window.addEventListener('resize', onViewportChange)
+  window.addEventListener('orientationchange', onOrientationChange)
+  onViewportChange()
   window.visualViewport?.addEventListener('resize', onViewportChange)
   window.visualViewport?.addEventListener('scroll', onViewportChange)
 })
@@ -782,18 +799,18 @@ onBeforeUnmount(() => {
   panelObserver?.disconnect()
   cancelComposerHold()
   cancelAnimationFrame(panelMeasureFrame)
+  cancelAnimationFrame(viewportMeasureFrame)
   const opener = cardOpener.value
   cardOpener.value = null
   detachCard()
   if (opener?.isConnected) nextTick(() => opener.focus({ preventScroll: true }))
   window.removeEventListener('resize', onViewportChange)
+  window.removeEventListener('orientationchange', onOrientationChange)
   window.visualViewport?.removeEventListener('resize', onViewportChange)
   window.visualViewport?.removeEventListener('scroll', onViewportChange)
 })
 
-watch(hasChoices, (value) => {
-  if (value) keyboardOpen.value = false
-})
+watch(hasChoices, () => nextTick(onViewportChange))
 
 function choose(option: string) {
   if (demoExhausted.value || voicePending.value || (timiLimited.value && status.value === 'typing')) return
@@ -1605,7 +1622,7 @@ watch(activeChatId, detachCard)
   .timi-panel:not(.is-report):not(.has-choices) {
     block-size: auto;
     min-block-size: 0;
-    max-block-size: min(60dvh, calc(100dvh - var(--timi-keyboard-inset, 0px) - var(--space-16)));
+    max-block-size: min(60dvh, max(var(--space-16), calc(var(--timi-visual-height, 100dvh) - var(--space-16))));
     overflow-y: auto;
   }
   .timi-panel { inline-size: calc(100% - var(--space-4)); }
@@ -1662,6 +1679,18 @@ watch(activeChatId, detachCard)
     &.is-keyboard-open,
     &.is-menu-hidden.is-keyboard-open:not(.is-header-anchored) {
       inset-block-end: calc(var(--timi-keyboard-inset) + var(--space-1));
+      max-block-size: max(var(--space-16), calc(var(--timi-visual-height, 100dvh) - var(--touch-target)));
+      padding-block-start: var(--space-1);
+
+      .timi-panel__input {
+        min-block-size: var(--touch-target);
+        max-block-size: 88px;
+        padding-block-start: var(--space-2);
+      }
+    }
+
+    &.is-keyboard-compact {
+      .timi-panel__top:not(:has(.timi-panel__context, .timi-panel__quota)) { display: none; }
     }
 
     .timi-panel__lens {

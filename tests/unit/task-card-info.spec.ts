@@ -16,7 +16,7 @@ const task: Task = {
   updatedAt: 0,
 }
 describe('task card independent controls', () => {
-  it('archives a described task without opening information and only opens details on the explicit trigger', async () => {
+  it('keeps editing and archiving available without a redundant details modal', async () => {
     const wrapper = mount(TaskCard, {
       props: { task, compact: true },
       attachTo: document.body,
@@ -27,13 +27,11 @@ describe('task card independent controls', () => {
       await wrapper.get('button[aria-label="Перенести в архив"]').trigger('click')
       expect(wrapper.emitted('archive')).toEqual([[task.id]])
       expect(document.querySelector('.task-info-panel')).toBeNull()
-      await wrapper.get('button[aria-label="Информация о задаче"]').trigger('click')
-      expect(wrapper.find('.task-info-panel').exists()).toBe(false)
-      expect(document.querySelector('.task-info-panel')?.textContent).toContain(task.description)
-      const close = document.querySelector<HTMLButtonElement>('button[aria-label="Закрыть информацию о задаче"]')
-      expect(close).not.toBeNull()
-      close?.click()
-      expect(wrapper.get('button[aria-label="Информация о задаче"]').attributes('aria-haspopup')).toBe('dialog')
+      expect(wrapper.find('button[aria-label="Информация о задаче"]').exists()).toBe(false)
+      expect(wrapper.find('.task-desc__plain').text()).toContain(task.description)
+      await wrapper.get('button[aria-label="Редактировать"]').trigger('click')
+      expect(wrapper.emitted('edit')).toEqual([[task]])
+      expect(document.querySelector('.task-info-panel')).toBeNull()
     } finally {
       wrapper.unmount()
     }

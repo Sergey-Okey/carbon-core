@@ -1,3 +1,4 @@
+import { isMobileViewportNow } from '~/utils/mobileViewport'
 import { computed, ref, shallowRef } from 'vue'
 import { timiAssistantText } from '~/shared/timiHistory'
 import type { Edge, Node } from '@vue-flow/core'
@@ -1478,7 +1479,7 @@ export function useTimi() {
     pendingCard.value = card
     cardOpener.value = opener
     pendingChoices.value = null
-    if (window.innerWidth < 768) ui.setActiveNav('board')
+    if (isMobileViewportNow()) ui.setActiveNav('board')
     else ui.openAiAgent()
   }
 
@@ -1512,7 +1513,7 @@ export function useTimi() {
       pushMessage('agent', 'Доска изменилась. Уточните, где продолжить работу.', { failed: true })
       return
     }
-    const mobile = import.meta.client && window.innerWidth < 768
+    const mobile = import.meta.client && isMobileViewportNow()
     const explicitBoardManagement = /^(?:(?:пожалуйста|давай)[,\s]+)*(?:создай|удали|сделай)\s+(?:(?:новую|отдельную|личную|общую|совместную)\s+)?доск[уи](?=[\s\p{P}]|$)/iu.test(trimmed)
     const activeBoardOnly = mobile || Boolean(card) || !explicitBoardManagement
     const boardId = branches.activeBoardId

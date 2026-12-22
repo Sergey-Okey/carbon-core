@@ -19,6 +19,9 @@ type Recording = {
 const MAX_BYTES = 640_000 // server/utils/timiVoice.ts
 const HOLD_MS = 320
 const RECORD_ERROR = 'Не удалось обработать запись. Попробуй ещё раз.'
+// A short silent PCM sample, played only on a user-initiated voice action to unlock
+// the same audio element for Safari's later asynchronous speech response.
+const SILENT_AUDIO = 'data:audio/wav;base64,UklGRsQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YaAAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA'
 
 function audioBase64(blob: Blob) {
   return new Promise<string>((resolve, reject) => {
@@ -42,6 +45,7 @@ export function useTimiVoice({ enabled, onTranscript, onSpeechBeat }: VoiceOptio
   let active: Recording | null = null
   let playback: AbortController | null = null
   let player: HTMLAudioElement | null = null
+  let primedPlayer: HTMLAudioElement | null = null
   let frame = 0
   let epoch = 0
 
@@ -75,6 +79,21 @@ export function useTimiVoice({ enabled, onTranscript, onSpeechBeat }: VoiceOptio
     onSpeechBeat?.(0)
   }
 
+  function primeSpeech() {
+    if (primedPlayer || typeof Audio === 'undefined') return
+    const audio = new Audio()
+    primedPlayer = audio
+    audio.src = SILENT_AUDIO
+    try {
+      void audio.play().then(() => {
+        if (audio.src === SILENT_AUDIO) {
+          audio.pause()
+          audio.removeAttribute('src')
+        }
+      }).catch(() => undefined)
+    } catch { /* Playback permission may not be available yet. */ }
+  }
+
   function reset() {
     cancel()
     stopSpeech()
@@ -88,7 +107,7 @@ export function useTimiVoice({ enabled, onTranscript, onSpeechBeat }: VoiceOptio
   watch(enabled, reset, { flush: 'sync' })
   onMounted(() => {
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') return
-    mimeType = ['audio/webm;codecs=opus', 'audio/mp4'].find(type => MediaRecorder.isTypeSupported(type)) ?? ''
+    mimeType = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/mp4;codecs=mp4a.40.2'].find(type => MediaRecorder.isTypeSupported(type)) ?? ''
     available.value = !!mimeType
     document.addEventListener('visibilitychange', handleVisibility)
     window.addEventListener('pagehide', reset)
@@ -96,6 +115,9 @@ export function useTimiVoice({ enabled, onTranscript, onSpeechBeat }: VoiceOptio
   onBeforeUnmount(() => {
     available.value = false
     reset()
+    primedPlayer?.pause()
+    primedPlayer?.removeAttribute('src')
+    primedPlayer = null
     document.removeEventListener('visibilitychange', handleVisibility)
     window.removeEventListener('pagehide', reset)
   })
@@ -143,6 +165,7 @@ export function useTimiVoice({ enabled, onTranscript, onSpeechBeat }: VoiceOptio
       return
     }
     stopSpeech()
+    primeSpeech()
     error.value = ''
     const session: Recording = { pressedAt: performance.now(), controller: new AbortController() }
     active = session
@@ -200,7 +223,7 @@ export function useTimiVoice({ enabled, onTranscript, onSpeechBeat }: VoiceOptio
       })
       if (playback !== controller) return
       const bytes = Uint8Array.from(atob(audio), char => char.charCodeAt(0))
-      const element = new Audio()
+      const element = primedPlayer ?? new Audio()
       player = element
       element.onended = stopSpeech
       element.onerror = unavailable

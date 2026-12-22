@@ -1,22 +1,22 @@
 <template>
   <div class="tasks-toolbar" :class="{ collapsed: isCollapsed }">
-    <button
-      type="button"
-      class="toolbar-toggle"
-      :aria-expanded="!isCollapsed"
-      @click="isCollapsed = !isCollapsed"
-    >
-      <span class="toolbar-toggle__copy">
-        <strong>Поиск и фильтры</strong>
-        <span v-if="collapsedSummary" class="toolbar-toggle__summary">{{ collapsedSummary }}</span>
-      </span>
-      <span class="toolbar-toggle__icon">
-        <ChevronDown v-if="isCollapsed" :size="18" />
-        <ChevronUp v-else :size="18" />
-      </span>
-    </button>
+    <div v-if="mobile" class="toolbar-mobile-row">
+      <button
+        type="button"
+        class="toolbar-toggle"
+        :class="{ 'is-filtered': Boolean(collapsedSummary) }"
+        :aria-expanded="!isCollapsed"
+        aria-controls="tasks-filter-controls"
+        :aria-label="collapsedSummary ? 'Поиск и фильтры: ' + collapsedSummary : 'Поиск и фильтры'"
+        title="Поиск и фильтры"
+        @click="isCollapsed = !isCollapsed"
+      >
+        <Search :size="19" aria-hidden="true" />
+      </button>
+      <TasksBoardSelect />
+    </div>
 
-    <div class="toolbar-body">
+    <div id="tasks-filter-controls" class="toolbar-body">
       <div class="search-field">
         <label for="task-search">Поиск</label>
         <div class="control-wrapper">
@@ -69,20 +69,20 @@
 </template>
 
 <script setup lang="ts">
-import ChevronDown from 'lucide-vue-next/dist/esm/icons/chevron-down.js'
-import ChevronUp from 'lucide-vue-next/dist/esm/icons/chevron-up.js'
 import Search from 'lucide-vue-next/dist/esm/icons/search.js'
 import Tags from 'lucide-vue-next/dist/esm/icons/tags.js'
 import X from 'lucide-vue-next/dist/esm/icons/x.js'
 import type { AppSelectOption } from '~/types/ui.types'
+import TasksBoardSelect from './TasksBoardSelect.vue'
 
 type TaskView = 'active' | 'all' | 'completed' | 'archive'
 
 const COLLAPSE_STORAGE_KEY = 'cof-tasks-toolbar-collapsed'
 
-const isCollapsed = ref(false)
+const isCollapsed = ref(true)
 
 const props = defineProps<{
+  mobile?: boolean
   search: string
   selectedTagId: string
   view: TaskView
@@ -151,7 +151,6 @@ onMounted(() => {
     isCollapsed.value = saved === 'true'
     return
   }
-  isCollapsed.value = window.matchMedia('(max-width: 767px)').matches
 })
 
 watch(isCollapsed, (value) => {
@@ -166,11 +165,11 @@ watch(isCollapsed, (value) => {
   @include collapse-panel(var(--space-4));
 
   @include mobile {
-    --nest-pad: var(--space-3);
+    --nest-pad: var(--space-2);
     padding: var(--nest-pad);
 
     &.collapsed {
-      @include collapse-panel-compact;
+      gap: 0;
 
       .toolbar-body {
         display: none;
@@ -274,24 +273,48 @@ label,
 }
 
 @include mobile {
+  .toolbar-mobile-row {
+    display: grid;
+    grid-template-columns: var(--touch-target) minmax(0, 1fr);
+    gap: var(--space-2);
+    align-items: center;
+    min-inline-size: 0;
+  }
+
   .toolbar-toggle {
-    @include collapse-toggle;
-  }
+    position: relative;
+    display: grid;
+    place-items: center;
+    inline-size: var(--touch-target);
+    block-size: var(--touch-target);
+    padding: 0;
+    border: var(--ui-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface-2);
+    color: var(--color-text-secondary);
+    cursor: pointer;
 
-  .toolbar-toggle__copy {
-    @include collapse-toggle-copy;
-  }
+    &[aria-expanded='true'],
+    &.is-filtered {
+      color: var(--color-accent);
+      border-color: color-mix(in srgb, var(--color-accent) 45%, var(--ui-border-color));
+    }
 
-  .tasks-toolbar.collapsed .toolbar-toggle__copy {
-    gap: 0;
-  }
+    &.is-filtered::after {
+      position: absolute;
+      inset-inline-end: var(--space-1);
+      inset-block-start: var(--space-1);
+      inline-size: var(--space-2);
+      block-size: var(--space-2);
+      border-radius: var(--radius-full);
+      background: var(--color-accent);
+      content: '';
+    }
 
-  .toolbar-toggle__summary {
-    @include collapse-toggle-summary;
-  }
-
-  .toolbar-toggle__icon {
-    @include collapse-toggle-icon;
+    &:focus-visible {
+      outline: 2px solid var(--color-accent);
+      outline-offset: 2px;
+    }
   }
 
   .view-switch {

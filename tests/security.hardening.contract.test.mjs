@@ -333,7 +333,7 @@ test('nginx site config caps request bodies at 8m only for the snapshot endpoint
 
   assert.ok(directives.length > 0, 'the site config must pin the body cap')
   assert.deepEqual(
-    [...new Set(directives)].filter((value) => !['1m', '8m'].includes(value)),
+    [...new Set(directives)].filter((value) => !['1m', '2m', '8m'].includes(value)),
     [],
     'body caps may only be 1m or 8m'
   )
@@ -348,6 +348,9 @@ test('nginx site config caps request bodies at 8m only for the snapshot endpoint
   }
 
   
+  const imageLocation = chunks.filter((chunk) => /client_max_body_size\s+2m;/.test(chunk))
+  assert.equal(imageLocation.length, 1, 'only image analysis may use a 2m cap')
+  assert.match(imageLocation[0], /^\s*=\s+\/api\/ai\/vision\s*\{/)
   assert.match(document, /client_max_body_size 1m/)
 })
 

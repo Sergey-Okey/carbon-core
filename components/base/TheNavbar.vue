@@ -37,6 +37,7 @@ import LayoutGrid from 'lucide-vue-next/dist/esm/icons/layout-grid.js'
 import RadioTower from 'lucide-vue-next/dist/esm/icons/radio-tower.js'
 import Settings from 'lucide-vue-next/dist/esm/icons/settings.js'
 import type { NavSection } from '~/stores/ui.store'
+import { isMobileViewportNow } from '~/utils/mobileViewport'
 
 const uiStore = useUIStore()
 const guidedTour = useGuidedTourStore()
@@ -44,7 +45,7 @@ const route = useRoute()
 const router = useRouter()
 const { launchReady } = useLaunchGate()
 
-const isMobile = ref(import.meta.client ? window.innerWidth < 768 : true)
+const isMobile = ref(import.meta.client ? isMobileViewportNow() : true)
 const navEl = ref<HTMLElement | null>(null)
 let navWheelBound = false
 
@@ -80,7 +81,7 @@ const navItems = computed(() => [
 ])
 
 function checkMobile() {
-  isMobile.value = window.innerWidth < 768
+  isMobile.value = isMobileViewportNow()
   uiStore.setSidebarHovered(false)
 }
 

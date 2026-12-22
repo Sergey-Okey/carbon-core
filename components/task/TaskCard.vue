@@ -28,10 +28,9 @@
         class="task-desc"
         :class="{
           'task-desc--placeholder': !hasDescription,
-          'is-expanded': descExpanded,
         }"
       >
-        <div ref="descShellRef" class="task-desc__shell">
+        <div class="task-desc__shell">
           <p v-if="compact && hasDescription" class="task-desc__plain">
             {{ descriptionText }}
           </p>
@@ -42,73 +41,7 @@
           />
           <p v-else class="task-desc__empty">Нет описания</p>
         </div>
-        <button
-          v-if="descNeedsHint && task.type !== 'HABIT'"
-          type="button"
-          class="task-info-trigger"
-          aria-label="Информация о задаче"
-          :aria-expanded="taskInfoOpen"
-          aria-haspopup="dialog"
-          @pointerdown.stop
-          @dragstart.stop.prevent
-          @click.stop="taskInfoOpen = true"
-        >
-          <Info :size="14" aria-hidden="true" />
-        </button>
       </div>
-
-      <AppModal
-        v-if="taskInfoOpen"
-        :title="task.title"
-        size="sm"
-        close-title="Закрыть информацию о задаче"
-        @close="taskInfoOpen = false"
-      >
-        <section class="task-info-panel">
-          <AppNoteContent
-            v-if="hasDescription"
-            class="task-info-panel__description"
-            :source="task.description"
-          />
-          <p v-else class="task-info-panel__empty">Нет описания</p>
-
-          <dl class="task-info-panel__details">
-            <div class="task-info-panel__detail">
-              <dt>Статус</dt>
-              <dd>
-                {{
-                  archived
-                    ? 'В архиве'
-                    : task.type === 'HABIT'
-                      ? (isHabitDoneToday ? 'Выполнена сегодня' : 'Активна')
-                      : (isVisuallyCompleted ? 'Выполнена' : 'Активна')
-                }}
-              </dd>
-            </div>
-            <div v-if="taskDateLabel" class="task-info-panel__detail">
-              <dt>Дата</dt>
-              <dd>{{ taskDateLabel }}</dd>
-            </div>
-            <div v-if="task.targetTime" class="task-info-panel__detail">
-              <dt>Время</dt>
-              <dd>{{ task.targetTime }}</dd>
-            </div>
-            <div v-if="taskTags.length" class="task-info-panel__detail">
-              <dt>Метки</dt>
-              <dd class="task-info-panel__tags">
-                <span
-                  v-for="tag in taskTags"
-                  :key="tag.id"
-                  class="task-info-panel__tag"
-                  :style="{ '--tag-color': tag.color || 'var(--color-accent)' }"
-                >
-                  {{ tag.name }}
-                </span>
-              </dd>
-            </div>
-          </dl>
-        </section>
-      </AppModal>
 
       <div
         class="task-bottom"
@@ -357,7 +290,6 @@ import type { Task, TaskType } from '~/types/task.types'
   import RotateCcw from 'lucide-vue-next/dist/esm/icons/rotate-ccw.js'
   import Minus from 'lucide-vue-next/dist/esm/icons/minus.js'
   import Flame from 'lucide-vue-next/dist/esm/icons/flame.js'
-  import Info from 'lucide-vue-next/dist/esm/icons/info.js'
 import { canArchiveTask, HORIZON_OPTIONS, isArchivedTask } from '~/utils/taskArchive'
 import { noteIsEmpty } from '~/utils/noteMarkup'
 import { computeHabitStat, habitDayCounts } from '~/utils/habitStats'
@@ -427,59 +359,17 @@ const hasDescription = computed(() => !noteIsEmpty(props.task.description || '')
 const descriptionText = computed(() =>
   (props.task.description || '').replace(/\s+/g, ' ').trim(),
 )
-const descExpanded = ref(false)
-const descOverflow = ref(false)
-const descShellRef = ref<HTMLElement | null>(null)
-const taskInfoOpen = ref(false)
-
-const descNeedsHint = computed(() => {
-  if (!hasDescription.value) return false
-  const text = props.task.description || ''
-  return descOverflow.value || text.length > 28 || text.includes('\n')
-})
-
-function measureDescOverflow() {
-  const el = descShellRef.value
-  if (!el || !hasDescription.value) {
-    descOverflow.value = false
-    return
-  }
-  if (descExpanded.value) {
-    
-    return
-  }
-  descOverflow.value = el.scrollHeight > el.clientHeight + 1
-}
-
 watch(taskTags, () => {
   nextTick(updateTagShadows)
 })
 
-watch(
-  () => props.task.description,
-  () => {
-    descExpanded.value = false
-    nextTick(measureDescOverflow)
-  }
-)
-
-watch(
-  () => descExpanded.value,
-  () => nextTick(measureDescOverflow)
-)
-
 onMounted(() => {
-  nextTick(() => {
-    updateTagShadows()
-    measureDescOverflow()
-  })
+  nextTick(updateTagShadows)
   window.addEventListener('resize', updateTagShadows)
-  window.addEventListener('resize', measureDescOverflow)
 })
 
 onUnmounted(() => {
   window.removeEventListener('resize', updateTagShadows)
-  window.removeEventListener('resize', measureDescOverflow)
 })
 
 const typeLabel = computed(() => {
@@ -516,18 +406,6 @@ const scheduleValue = computed(() => {
   if (!props.task.targetDate) return ''
   const d = new Date(props.task.targetDate)
   return d.toLocaleDateString('ru', { day: 'numeric', month: 'short' })
-})
-
-const taskDateLabel = computed(() => {
-  if (!props.task.targetDate) return ''
-  const date = new Date(`${props.task.targetDate}T12:00:00`)
-  return Number.isNaN(date.getTime())
-    ? props.task.targetDate
-    : date.toLocaleDateString('ru-RU', {
-        day: 'numeric',
-        month: 'long',
-        year: 'numeric',
-      })
 })
 
 const isCompleted = computed(() => !!props.task.done)
@@ -754,7 +632,7 @@ async function handleDelete() {
     font-size: var(--text-2xs);
   }
 
-  .task-desc:not(.is-expanded) .task-desc__shell {
+  .task-desc__shell {
     -webkit-line-clamp: 1;
   }
 
@@ -831,15 +709,8 @@ h4 {
   overflow-wrap: break-word;
 }
 
-.task-desc:not(.is-expanded) .task-desc__shell {
+.task-desc__shell {
   max-height: calc(1em * var(--leading-normal) * 2.35);
-}
-
-.task-desc.is-expanded .task-desc__shell {
-  max-height: 12rem;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding-right: var(--space-1);
 }
 
 .task-desc__content {
@@ -874,86 +745,6 @@ h4 {
     flex: 1 1 auto;
     min-inline-size: 0;
   }
-}
-
-.task-info-trigger {
-  position: relative;
-  inset: auto;
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  inline-size: var(--space-6);
-  block-size: var(--space-6);
-  padding: 0;
-  border: none;
-  border-radius: var(--radius-full);
-  background: color-mix(in srgb, var(--color-surface-3) 80%, transparent);
-  color: var(--color-text-muted);
-  cursor: pointer;
-
-  @media (pointer: coarse), (max-width: 767px) {
-    inline-size: var(--touch-target);
-    block-size: var(--touch-target);
-  }
-
-  &:hover,
-  &:focus-visible {
-    color: var(--color-text-primary);
-  }
-}
-
-.task-info-panel {
-  display: grid;
-  gap: var(--space-4);
-  min-inline-size: 0;
-}
-
-.task-info-panel__description {
-  color: var(--color-text-secondary);
-  font-size: var(--text-sm);
-  line-height: var(--leading-normal);
-}
-
-.task-info-panel__empty {
-  margin: 0;
-  color: var(--color-text-muted);
-  font-style: italic;
-}
-
-.task-info-panel__details {
-  display: grid;
-  gap: var(--space-3);
-  margin: 0;
-}
-
-.task-info-panel__detail {
-  display: grid;
-  grid-template-columns: minmax(0, 0.35fr) minmax(0, 1fr);
-  gap: var(--space-3);
-  align-items: start;
-}
-
-.task-info-panel__detail dt {
-  color: var(--color-text-muted);
-  font-size: var(--text-xs);
-}
-
-.task-info-panel__detail dd {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  min-inline-size: 0;
-  margin: 0;
-  color: var(--color-text-primary);
-}
-
-.task-info-panel__tag {
-  padding: var(--space-1) var(--space-2);
-  border: var(--ui-border);
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--tag-color) 12%, var(--color-surface-1));
-  color: var(--tag-color);
 }
 
 .habit-complete {
@@ -1058,24 +849,6 @@ h4 {
   .habit-calendar-leave-active,
   .habit-date-option {
     transition: none;
-  }
-}
-
-.task-desc__toggle {
-  align-self: flex-start;
-  margin: 0;
-  padding: 0;
-  border: none;
-  background: transparent;
-  color: var(--color-text-secondary);
-  font-size: var(--text-2xs);
-  font-weight: var(--weight-semibold);
-  line-height: var(--leading-tight);
-  letter-spacing: 0.02em;
-  cursor: pointer;
-
-  &:hover {
-    color: var(--color-text-primary);
   }
 }
 
@@ -1631,13 +1404,7 @@ h4 {
     }
   }
 
-  
-  .task-desc__toggle {
-    padding-block: var(--space-4);
-    margin-block: calc(var(--space-4) / -1);
-  }
 }
-
 
 @media (pointer: coarse) and (min-width: 768px) {
   .actions button {

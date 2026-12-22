@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
+import { readTimiPolzaMediaConfig, TIMI_POLZA_BASE_URL } from './aiConfig'
 
 export const MAX_TIMI_SPEECH_TEXT = 1600
 export const MAX_TIMI_SPEECH_AUDIO = 2_500_000
@@ -6,12 +7,21 @@ const maxPayload = MAX_TIMI_SPEECH_AUDIO * 1.5 + 320_000
 const grantTtlMs = 180_000
 
 export function readTimiSpeechConfig() {
-  const provider = process.env.TIMI_TTS_PROVIDER?.trim() || 'minimax'
+  const requested = process.env.TIMI_TTS_PROVIDER?.trim()
+  const customKey = process.env.TIMI_MINIMAX_API_KEY?.trim() || process.env.MINIMAX_API_KEY?.trim()
+  const customVoice = process.env.TIMI_MINIMAX_VOICE_ID?.trim()
+  const polza = readTimiPolzaMediaConfig()
+  const provider = requested || (customKey || customVoice ? 'minimax' : polza ? 'polza' : 'minimax')
   if (provider === 'minimax') {
-    const key = process.env.TIMI_MINIMAX_API_KEY?.trim() || process.env.MINIMAX_API_KEY?.trim()
-    const voiceId = process.env.TIMI_MINIMAX_VOICE_ID?.trim()
-    if (!key || !voiceId || !/^[a-zA-Z0-9_-]{8,100}$/u.test(voiceId)) return null
-    return { provider, key, voiceId, model: 'speech-2.8-turbo' } as const
+    if (!customKey || !customVoice || !/^[a-zA-Z0-9_-]{8,100}$/u.test(customVoice)) return null
+    return { provider, key: customKey, voiceId: customVoice, model: 'speech-2.8-turbo' } as const
+  }
+  if (provider === 'polza') {
+    // A fixed synthetic voice and speaking style, not a cloned or exclusive voice.
+    const voiceId = process.env.TIMI_POLZA_VOICE?.trim() || 'alloy'
+    const key = process.env.TIMI_POLZA_TTS_API_KEY?.trim() || polza?.apiKey
+    if (!key || !['alloy', 'ash', 'ballad', 'coral', 'echo', 'fable', 'nova', 'onyx', 'sage', 'shimmer', 'verse', 'marin', 'cedar'].includes(voiceId)) return null
+    return { provider, key, voiceId, model: 'openai/gpt-4o-mini-tts' } as const
   }
   if (provider !== 'elevenlabs') return null
   const key = process.env.TIMI_ELEVENLABS_API_KEY?.trim() || process.env.ELEVENLABS_API_KEY?.trim()
@@ -117,6 +127,7 @@ async function boundedResponse(response: Response) {
 
 export async function synthesizeTimiSpeech(config: NonNullable<ReturnType<typeof readTimiSpeechConfig>>, text: string) {
   if (config.provider === 'minimax') return synthesizeMiniMax(config, text)
+  if (config.provider === 'polza') return synthesizePolza(config, text)
   const url = new URL('https://api.elevenlabs.io/v1/text-to-speech/' + encodeURIComponent(config.voiceId) + '/with-timestamps')
   url.searchParams.set('output_format', 'mp3_22050_64')
   if (config.zeroRetention) url.searchParams.set('enable_logging', 'false')
@@ -131,6 +142,39 @@ export async function synthesizeTimiSpeech(config: NonNullable<ReturnType<typeof
     const data = await boundedResponse(response)
     if (!data || !audioIsMp3(data.audio_base64)) throw new Error('Invalid audio')
     return { audio: data.audio_base64, cues: speechWordCues(data.normalized_alignment ?? data.alignment) }
+  } finally { clearTimeout(timeout) }
+}
+
+async function synthesizePolza(config: Extract<NonNullable<ReturnType<typeof readTimiSpeechConfig>>, { provider: 'polza' }>, text: string) {
+  const abort = new AbortController()
+  const timeout = setTimeout(() => abort.abort(), 20_000)
+  const maxBytes = Math.floor(MAX_TIMI_SPEECH_AUDIO * 3 / 4)
+  try {
+    const response = await fetch(TIMI_POLZA_BASE_URL + '/audio/speech', {
+      method: 'POST', redirect: 'error', signal: abort.signal,
+      headers: { authorization: 'Bearer ' + config.key, 'content-type': 'application/json', accept: 'audio/mpeg' },
+      body: JSON.stringify({
+        model: config.model, input: text, voice: config.voiceId, response_format: 'mp3',
+        instructions: 'Speak in the language of the input. Sound warm, attentive and calm, like a helpful personal guide. Use a conversational pace and natural pauses, not an exaggerated advertising voice.',
+      }),
+    })
+    if (!response.ok || Number(response.headers.get('content-length') ?? 0) > maxBytes) throw new Error('Voice unavailable')
+    const reader = response.body?.getReader()
+    if (!reader) throw new Error('Audio unavailable')
+    const chunks: Buffer[] = []
+    let size = 0
+    try {
+      for (;;) {
+        const row = await reader.read()
+        if (row.done) break
+        size += row.value.byteLength
+        if (size > maxBytes) { void reader.cancel().catch(() => undefined); throw new Error('Audio limit exceeded') }
+        chunks.push(Buffer.from(row.value))
+      }
+    } finally { reader.releaseLock() }
+    const audio = Buffer.concat(chunks).toString('base64')
+    if (!audioIsMp3(audio)) throw new Error('Invalid Polza audio')
+    return { audio, cues: [] }
   } finally { clearTimeout(timeout) }
 }
 

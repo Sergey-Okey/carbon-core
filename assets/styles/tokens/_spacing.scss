@@ -58,7 +58,7 @@
   }
 }
 
-@media (max-width: 767px) {
+@media (max-width: 767px), (max-width: 1100px) and (pointer: coarse) and (max-device-width: 500px), (max-width: 1100px) and (pointer: coarse) and (max-device-height: 500px) {
   :root {
     --tile-h: auto;
     --island-count: 6;

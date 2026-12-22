@@ -669,3 +669,13 @@ test('mobile strip compresses vertical rhythm with tokens, not px', async () => 
   assert.doesNotMatch(mobile, /padding:\s*\d+px/, 'никакого px-хардкода отступов на мобильном')
   assert.doesNotMatch(mobile, /gap:\s*\d+px/, 'никакого px-хардкода зазоров на мобильном')
 })
+
+test('app analytics consent shares the body stacking context with the teleported Timi composer', async () => {
+  const banner = await read('components/base/AnalyticsConsent.vue')
+  const composer = await read('components/ai/TimiPanel.vue')
+  assert.match(banner, /<Teleport to="body" :disabled="placement === 'landing'">/)
+  assert.match(banner, /z-index: calc\(var\(--z-sticky\) \+ 50\)/)
+  assert.match(composer, /z-index: calc\(var\(--z-sticky\) \+ 40\)/)
+  assert.match(banner, /<\/Teleport>\s*<\/ClientOnly>/)
+  assert.match(banner, /props\.placement !== 'landing'/)
+})

@@ -9,7 +9,7 @@
       <span>Выбрать текстовый файл<small>TXT, MD, CSV, JSON · до 1600 символов</small></span>
     </button>
     <input v-if="photos" ref="photoInput" type="file" hidden aria-label="Выбрать фото"
-      accept="image/jpeg,image/png" @change="pick($event, 'photo')">
+      accept="image/jpeg,image/png,image/webp,image/heic,image/heif,image/avif,.heic,.heif" @change="pick($event, 'photo')">
     <button type="button" class="attachments__pick" :disabled="loading || !photos" @click="photoInput?.click()">
       <ImageIcon :size="18" aria-hidden="true" />
       <span>Выбрать фото<small>{{ photos ? 'Отправить Тими на анализ' : photoReason }}</small></span>
@@ -54,7 +54,7 @@ const loading = defineModel<boolean>('loading', { required: true })
 const fileInput = ref<HTMLInputElement>()
 const photoInput = ref<HTMLInputElement>()
 
-function readPhoto(file: File) {
+function readPhoto(file: Blob) {
   return new Promise<string>((resolve, reject) => {
     const reader = new FileReader()
     reader.onload = () => resolve(String(reader.result))
@@ -63,6 +63,48 @@ function readPhoto(file: File) {
   })
 }
 
+// JSON/base64 expands by roughly 4/3. Keep the final image below the existing
+// 1 MiB edge request limit, even with a long question and JSON overhead.
+const MAX_PHOTO_BYTES = 740_000
+const MAX_SOURCE_BYTES = 20 * 1024 * 1024
+
+function imageBlob(canvas: HTMLCanvasElement, quality: number) {
+  return new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', quality))
+}
+
+async function preparePhoto(file: File) {
+  if (file.size <= MAX_PHOTO_BYTES && ['image/jpeg', 'image/png'].includes(file.type)) return readPhoto(file)
+
+  const localUrl = URL.createObjectURL(file)
+  const image = new Image()
+  try {
+    await new Promise<void>((resolve, reject) => {
+      image.onload = () => resolve()
+      image.onerror = reject
+      image.src = localUrl
+    })
+    if (!image.naturalWidth || !image.naturalHeight) throw new Error('Empty image')
+    const canvas = document.createElement('canvas')
+    const context = canvas.getContext('2d')
+    if (!context) throw new Error('Canvas unavailable')
+    let scale = Math.min(1, 1500 / Math.max(image.naturalWidth, image.naturalHeight))
+    for (let attempt = 0; attempt < 4; attempt++) {
+      canvas.width = Math.max(1, Math.round(image.naturalWidth * scale))
+      canvas.height = Math.max(1, Math.round(image.naturalHeight * scale))
+      context.fillStyle = '#fff'
+      context.fillRect(0, 0, canvas.width, canvas.height)
+      context.drawImage(image, 0, 0, canvas.width, canvas.height)
+      for (const quality of [0.88, 0.72, 0.56]) {
+        const blob = await imageBlob(canvas, quality)
+        if (blob?.size && blob.size <= MAX_PHOTO_BYTES) return readPhoto(blob)
+      }
+      scale *= 0.72
+    }
+    throw new Error('Could not compress image')
+  } finally {
+    URL.revokeObjectURL(localUrl)
+  }
+}
 let generation = 0
 function invalidate() {
   if (props.previewOnly) return
@@ -83,15 +125,17 @@ async function pick(event: Event, kind: 'photo' | 'file') {
   try {
     if (kind === 'photo') {
       if (!props.photos) return
-      if (!file.size || !['image/png', 'image/jpeg'].includes(file.type)) {
-        error.value = 'Не удалось открыть фото.'
+      const raster = /^image\/(?:png|jpeg|webp|heic|heif|avif)$/i.test(file.type) ||
+        (!file.type && /\.(?:png|jpe?g|webp|heic|heif|avif)$/i.test(file.name))
+      if (!file.size || !raster) {
+        error.value = 'Выберите фотографию или изображение (JPEG, PNG, WebP, HEIC).'
         return
       }
-      if (file.size > 1_500_000) {
-        error.value = 'Фото слишком большое. Попробуйте снимок до 1,5 МБ.'
+      if (file.size > MAX_SOURCE_BYTES) {
+        error.value = 'Фото больше 20 МБ. Выберите снимок поменьше.'
         return
       }
-      const url = await readPhoto(file)
+      const url = await preparePhoto(file)
       if (generation !== current || !props.photos) return
       if (!/^data:image\/(?:png;base64,iVBORw0KGgo|jpeg;base64,\/9j\/)/.test(url)) {
         error.value = 'Не удалось открыть фото.'
@@ -122,7 +166,7 @@ async function pick(event: Event, kind: 'photo' | 'file') {
     open.value = false
   } catch {
     if (generation === current) {
-      error.value = kind === 'file' ? 'Не удалось прочитать файл.' : 'Не удалось выбрать фото.'
+      error.value = kind === 'file' ? 'Не удалось прочитать файл.' : 'Не удалось обработать фото. Выберите JPEG или PNG.'
     }
   } finally {
     if (generation === current) loading.value = false
@@ -134,9 +178,8 @@ async function pick(event: Event, kind: 'photo' | 'file') {
 .attachments {
   display: grid;
   gap: var(--space-1);
-  padding: var(--space-2);
-  border: var(--ui-border);
-  border-radius: var(--radius-lg);
+  padding: 0;
+  border: 0;
   background: transparent;
 }
 
@@ -147,7 +190,7 @@ async function pick(event: Event, kind: 'photo' | 'file') {
 .attachments__pick,
 .attachments__remove {
   border-radius: var(--radius-md);
-  border: var(--ui-border);
+  border: 0;
   background: transparent;
   cursor: pointer;
   touch-action: manipulation;

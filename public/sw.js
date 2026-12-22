@@ -1,4 +1,4 @@
-const FEED_URL = '/'
+const FEED_URL = '/app?notifications=1'
 const NOTIFY_TAG = 'cof-notifications'
 const UNREAD_MAX = 999_999
 const TAG_SHAPE = /^cof-[a-z0-9-]{1,40}$/
@@ -13,10 +13,7 @@ const ACTION_TITLES = {
   'move-task-tomorrow': 'Перенести на завтра',
 }
 const TIMI_TITLES = {
-  'cof-daily-plan': 'Тими · План на сегодня',
-  'cof-habit-check': 'Тими · Привычки',
-  'cof-weekly-review': 'Тими · Итоги недели',
-  'cof-personal-reminder': 'Тими · Напоминание',
+  'cof-timi-guide-check-in': 'Тими · Поддержка',
 }
 
 function readSignal(raw) {
@@ -103,13 +100,16 @@ self.addEventListener('notificationclick', (event) => {
       : (data.url || FEED_URL)
     const clientList = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
     for (const client of clientList) {
-      if ('focus' in client) {
+      const pathname = new URL(client.url).pathname
+      if ('focus' in client && (pathname === '/app' || pathname === '/profile')) {
         if (pushAction) {
           client.postMessage({
             type: 'cof:push-action',
             action: pushAction.kind,
             id: pushAction.id,
           })
+        } else {
+          client.postMessage({ type: 'cof:open-notifications' })
         }
         await client.focus()
         return

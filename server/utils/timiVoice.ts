@@ -1,3 +1,5 @@
+import { readTimiPolzaMediaConfig, TIMI_POLZA_BASE_URL } from './aiConfig'
+
 export const MAX_TIMI_VOICE_BYTES = 640_000
 export const MAX_TIMI_VOICE_BODY = Math.ceil(MAX_TIMI_VOICE_BYTES / 3) * 4 + 128
 const EBML = 0x1a45dfa3
@@ -69,8 +71,19 @@ function isRecorderWebM(data: Buffer) {
 
 export function timiTranscriptionConfig() {
   const model = process.env.AI_TRANSCRIPTION_MODEL?.trim()
-  const key = process.env.AI_TRANSCRIPTION_API_KEY?.trim() || process.env.TIMI_OPENAI_API_KEY?.trim() || process.env.OPENAI_API_KEY?.trim()
-  return model && key ? { model, key } : null
+  const explicitKey = process.env.AI_TRANSCRIPTION_API_KEY?.trim()
+  const endpoint = process.env.AI_TRANSCRIPTION_BASE_URL?.trim().replace(/\/+$/, '')
+  const polza = readTimiPolzaMediaConfig()
+  if ((!model && !explicitKey && !endpoint && polza) || endpoint === TIMI_POLZA_BASE_URL) {
+    const key = explicitKey || polza?.apiKey
+    const chosen = model || 'openai/whisper-large-v3-turbo'
+    if (!key || !['openai/whisper-large-v3-turbo', 'openai/whisper-large-v3', 'openai/gpt-4o-mini-transcribe', 'openai/gpt-4o-transcribe'].includes(chosen)) return null
+    return { model: chosen, key, baseUrl: TIMI_POLZA_BASE_URL }
+  }
+  // Existing direct OpenAI transcription settings stay on their original endpoint.
+  if (endpoint && endpoint !== 'https://api.openai.com/v1') return null
+  const key = explicitKey || process.env.TIMI_OPENAI_API_KEY?.trim() || process.env.OPENAI_API_KEY?.trim()
+  return model && key && !model.includes('/') ? { model, key, baseUrl: 'https://api.openai.com/v1' } : null
 }
 
 export function timiVoiceContainer(buffer: Buffer) {

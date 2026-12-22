@@ -40,21 +40,22 @@ function weekly(mask: number) {
 type Signals = NonNullable<ReturnType<typeof timiMomentum>>['context']
 
 export async function generateTimiCheckIn(config: AiConfig, signals: Signals, style: SupportApproach | null) {
-  const raw = await requestOnce({ ...config, timeoutMs: Math.min(config.timeoutMs, 6500) }, [
+  const raw = await requestOnce({ ...config, timeoutMs: Math.min(config.timeoutMs, 15_000), reasoningEffort: 'none', thinking: false }, [
     { role: 'system', content: [
       'Ты Тими, личный помощник по целям. Напиши одно полезное напоминание на русском по фактам, а не случайный мотивационный совет.',
       'Сам реши, что полезнее сейчас: разобрать срок, уменьшить шаг, предложить один приоритет, отметить результат или задать вопрос. Можно выбрать другой подход.',
       'Если nextTaskType известен, привяжи подсказку к типу работы: предложи действие, уместное именно для этого типа. Не выдумывай название задачи, расписание, настроение, людей или выполненные действия.',
       'observedCompletionPeriod — наблюдение по реальным отметкам, не график и не вывод о причинах. Упоминай только если это поможет.',
-      'Опирайся на факты, не ругай за просрочки. Один конкретный следующий ход. Не повторяй все цифры из входа.',
+      'Опирайся на факты, не ругай за просрочки. Один конкретный следующий ход. Не повторяй все цифры из входа. Приветствия и общие похвалы без полезного действия не отправляй.',
       'Только JSON {"message":"до 220 символов, без ссылок или разметки"} или {"message":null}, если новой полезной подсказки нет.',
       style ? 'Что помогает пользователю: ' + supportApproaches[style] : '',
     ].join('\n') },
     { role: 'user', content: JSON.stringify(signals) },
-  ], 320)
+  ], 720)
   const payload = JSON.parse(raw) as { message?: unknown; actions?: unknown }
   if (!payload || Object.hasOwn(payload, 'actions') || typeof payload.message !== 'string') return null
   const message = payload.message.replace(/\s+/gu, ' ').trim()
   if (message.length < 12 || message.length > 220 || /https?:|www\.|[\w.%+-]+@[\w.-]+\.[a-z]{2,}|[<>]/iu.test(message) || looksLikeSecret(message)) return null
+  if (/^(?:ты молодец|отличная работа|всё получится|продолжай в том же духе|хорошая идея|удачи)[.!\s]*$/iu.test(message)) return null
   return message
 }

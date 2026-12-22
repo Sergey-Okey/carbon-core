@@ -1,10 +1,11 @@
 import { computed, ref } from 'vue'
 import { useSettingsStore } from '~/stores/settings.store'
+import { isMobileViewportNow } from '~/utils/mobileViewport'
 
-const windowWidth = ref(import.meta.client ? window.innerWidth : 0)
+const mobileViewport = ref(import.meta.client ? isMobileViewportNow() : true)
 
 function updateWindowWidth() {
-  windowWidth.value = window.innerWidth
+  mobileViewport.value = isMobileViewportNow()
 }
 
 if (import.meta.client) {
@@ -14,7 +15,7 @@ if (import.meta.client) {
 export function useMobileLayout() {
   const settingsStore = useSettingsStore()
 
-  const isMobile = computed(() => windowWidth.value < 768)
+  const isMobile = computed(() => mobileViewport.value)
 
   const boardLayoutDensity = computed(() => {
     return isMobile.value && settingsStore.boardAutoMobileLayout

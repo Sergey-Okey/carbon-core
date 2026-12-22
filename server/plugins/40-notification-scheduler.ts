@@ -18,7 +18,6 @@ import {
   type DueNotificationRule,
 } from '../utils/notificationsStorage'
 import {
-  buildDedupeKey,
   inQuietHours,
   takeQuietDigest,
 } from '../utils/notificationPolicy'
@@ -28,33 +27,21 @@ const RULE_PRIORITY = 'normal'
 const GUIDE_CONCURRENCY = 4
 const GUIDE_PER_PASS = 16
 
-const ruleCopy: Record<string, { title: string; body: string }> = {
-  'daily-plan': { title: 'План дня', body: 'Выберите главное дело на сегодня.' },
-  'habit-check': { title: 'Привычки', body: 'Отметьте привычки за сегодня.' },
-  'weekly-review': { title: 'Обзор недели', body: 'Посмотрите, что удалось за неделю.' },
-}
-
-const fallbackCopy = { title: 'Напоминание', body: 'Откройте уведомления, чтобы увидеть детали.' }
-
 const digestWatch = new Map<string, string | null>()
 
 async function fireRule(rule: DueNotificationRule, now: Date) {
-  const copy = ruleCopy[rule.kind] ?? fallbackCopy
-  let plan: ReturnType<typeof timiDailyPlan> | undefined
-  if (rule.kind === 'daily-plan') {
-    try {
-      plan = timiDailyPlan(await readSyncState(rule.userId), now, rule.timezone)
-    } catch {
-      console.warn('[cof] daily plan unavailable, using scheduled reminder')
-    }
-  }
-  const dedupeKey = rule.dedupeKey ?? buildDedupeKey(`rule:${rule.id}`, now)
+  // Legacy generic reminders have no useful context; retire their delivery
+  // without deleting user rules or existing records.
+  if (rule.kind !== 'daily-plan') return
+  const plan = timiDailyPlan(await readSyncState(rule.userId), now, rule.timezone)
+  if (!plan) return
+  const dedupeKey = 'daily-plan:' + plan.day
   const outcome = await notifyWithPush({
     userId: rule.userId,
     kind: rule.kind,
-    title: copy.title,
-    body: plan?.body ?? copy.body,
-    pushBody: plan?.pushBody,
+    title: 'План на сегодня',
+    body: plan.body,
+    pushBody: plan.pushBody,
     dedupeKey,
     priority: RULE_PRIORITY,
     timeZone: rule.timezone,
@@ -81,7 +68,7 @@ async function fireGuide(rule: DueNotificationRule, now: Date) {
     kind: TIMI_CHECK_IN_KIND,
     title: 'Тими · Поддержка',
     body,
-    pushBody: 'Открой уведомления COF, чтобы прочитать подсказку.',
+    pushBody: 'Личная подсказка по твоей цели.',
     dedupeKey: 'timi-guide:' + rule.id + ':' + guide.date,
     priority: RULE_PRIORITY,
     timeZone: rule.timezone,

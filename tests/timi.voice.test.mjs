@@ -24,6 +24,8 @@ test('заголовки разрешают микрофон своему ист
   ])
   const csp = headers.match(/^add_header Content-Security-Policy "([^"]+)" always;/m)?.[1]
   assert.deepEqual(csp?.split(/;\s*/).filter(rule => rule.startsWith('media-src ')), ["media-src 'self' blob:"])
+  const nuxt = readFileSync(new URL('../nuxt.config.ts', import.meta.url), 'utf8')
+  assert.match(nuxt, /"media-src 'self' blob:"/)
 })
 
 test('принимает M4A и WebM с Opus, отклоняет произвольные файлы и URL', () => {
@@ -59,7 +61,7 @@ test('голосовой маршрут защищён, отправляет т�
     }
     return { rows: [] }
   }
-  for (const key of ['AI_TRANSCRIPTION_MODEL', 'TIMI_AI_MODEL', 'TIMI_OPENAI_API_KEY', 'TIMI_ELEVENLABS_API_KEY', 'TIMI_ELEVENLABS_VOICE_ID', 'TIMI_TTS_PROVIDER']) delete process.env[key]
+  for (const key of ['AI_TRANSCRIPTION_MODEL', 'AI_TRANSCRIPTION_BASE_URL', 'TIMI_AI_MODEL', 'TIMI_OPENAI_API_KEY', 'TIMI_ELEVENLABS_API_KEY', 'TIMI_ELEVENLABS_VOICE_ID', 'TIMI_TTS_PROVIDER', 'TIMI_MINIMAX_API_KEY', 'MINIMAX_API_KEY', 'TIMI_MINIMAX_VOICE_ID', 'TIMI_AI_PROVIDER', 'TIMI_POLZA_API_KEY', 'POLZA_AI_API_KEY', 'TIMI_POLZA_CHAT_MODEL', 'TIMI_POLZA_TTS_API_KEY', 'TIMI_POLZA_VOICE', 'AI_VISION_MODEL', 'AI_VISION_API_KEY', 'AI_VISION_BASE_URL']) delete process.env[key]
   process.env.AI_TRANSCRIPTION_API_KEY = 'test-fixture-voice-key'
   process.env.AI_API_KEY = 'test-fixture-chat-key'
   process.env.AI_MODEL = 'same-timi'
@@ -80,6 +82,36 @@ test('голосовой маршрут защищён, отправляет т�
   globalThis.fetch = async (target, options) => {
     providersCalled++
     assert.equal(options.redirect, 'error')
+    if (String(target).startsWith('https://polza.ai/api/v1/')) {
+      assert.equal(options.headers.authorization, 'Bearer fixture-polza-key')
+      if (String(target).endsWith('/audio/transcriptions')) {
+        assert.equal(options.body.get('model'), 'openai/whisper-large-v3-turbo')
+        assert.deepEqual(Buffer.from(await options.body.get('file').arrayBuffer()), webm)
+        assert.deepEqual([...options.body.keys()].sort(), ['file', 'model', 'response_format'])
+        return Response.json({ text: 'Привет, Тими!' })
+      }
+      const payload = JSON.parse(options.body)
+      if (String(target).endsWith('/audio/speech')) {
+        assert.equal(payload.model, 'openai/gpt-4o-mini-tts')
+        assert.equal(payload.voice, 'alloy')
+        assert.equal(payload.response_format, 'mp3')
+        assert.equal(payload.input, 'Привет! Чем помочь?')
+        assert.equal(typeof payload.instructions, 'string')
+        return new Response(Buffer.from(mp3, 'base64'), { headers: { 'content-type': 'audio/mpeg' } })
+      }
+      assert.equal(String(target), 'https://polza.ai/api/v1/chat/completions')
+      assert.equal(payload.model, 'openai/gpt-6-luna')
+      assert.equal(payload.reasoning_effort, 'none')
+      assert.equal(typeof payload.max_completion_tokens, 'number')
+      if (Array.isArray(payload.messages[1]?.content)) {
+        const content = payload.messages[1].content
+        assert.equal(content[0].text, 'Что на фото?')
+        assert.match(content[1].image_url.url, /^data:image\/png;base64,/)
+        return Response.json({ choices: [{ message: { content: JSON.stringify({ message: 'На фото список задач.' }) } }] })
+      }
+      assert.match(JSON.stringify(payload.messages), /распознанная речь/)
+      return Response.json({ choices: [{ message: { content: JSON.stringify({ message: 'Привет! Чем помочь?' }) } }] })
+    }
     if (String(target).endsWith('/audio/transcriptions')) {
       assert.equal(String(target), 'https://api.openai.com/v1/audio/transcriptions')
       assert.equal(options.body.get('model'), 'fixture-asr')
@@ -118,11 +150,15 @@ test('голосовой маршрут защищён, отправляет т�
   const { default: status } = await jiti.import('../server/api/ai/voice.get.ts')
   const { default: voice } = await jiti.import('../server/api/ai/voice.post.ts')
   const { default: speech } = await jiti.import('../server/api/ai/speech.post.ts')
+  const { default: vision } = await jiti.import('../server/api/ai/vision.post.ts')
+  const { default: visionStatus } = await jiti.import('../server/api/ai/vision.get.ts')
   const { default: act } = await jiti.import('../server/api/ai/act.post.ts')
   const app = createApp()
   app.use('/status', status)
   app.use('/voice', voice)
   app.use('/speech', speech)
+  app.use('/vision-status', visionStatus)
+  app.use('/vision', vision)
   app.use('/act', act)
   const server = createServer(toNodeListener(app))
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
@@ -195,4 +231,35 @@ test('голосовой маршрут защищён, отправляет т�
   expectedAudio = webm
   assert.equal((await send('/voice', { audio: webm.toString('base64') })).status, 200)
   assert.equal(providersCalled, 5)
+
+  // Existing Polza key alone enables supported premium media. The legacy key
+  // is deliberately still present: it must never be sent to Polza.
+  for (const key of ['AI_TRANSCRIPTION_MODEL', 'AI_TRANSCRIPTION_API_KEY', 'TIMI_MINIMAX_API_KEY', 'TIMI_MINIMAX_VOICE_ID', 'TIMI_TTS_PROVIDER']) delete process.env[key]
+  Object.assign(process.env, { TIMI_AI_PROVIDER: 'polza', TIMI_POLZA_API_KEY: 'fixture-polza-key' })
+  assert.deepEqual(await (await fetchReal(base + '/status', { headers })).json(), { available: true })
+  assert.deepEqual(await (await fetchReal(base + '/vision-status', { headers })).json(), { available: true })
+  const nonPremium = { ...headers, authorization: unpaid }
+  assert.deepEqual(await (await fetchReal(base + '/status', { headers: nonPremium })).json(), { available: false })
+  assert.deepEqual(await (await fetchReal(base + '/vision-status', { headers: nonPremium })).json(), { available: false })
+  const png = Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]), Buffer.alloc(24)]).toString('base64')
+  assert.equal((await send('/vision', { image: png }, nonPremium)).status, 403)
+  assert.equal((await send('/voice', { audio: webm.toString('base64') }, nonPremium)).status, 403)
+  assert.equal(providersCalled, 5)
+  const polzaHeard = await send('/voice', { audio: webm.toString('base64') })
+  assert.equal(polzaHeard.status, 200)
+  const polzaReply = await send('/act', { ...(await polzaHeard.json()), inputMode: 'voice' })
+  assert.equal(polzaReply.status, 200)
+  const updated = await polzaReply.json()
+  assert.equal(updated.reply.message, 'Привет! Чем помочь?')
+  assert.deepEqual(updated.reply.actions, [])
+  const speechResponse = await send('/speech', updated.speech)
+  assert.equal(speechResponse.status, 200)
+  assert.deepEqual(await speechResponse.json(), { audio: mp3, cues: [] })
+  const polzaVision = await send('/vision', { image: png, text: 'Что на фото?' })
+  assert.equal(polzaVision.status, 200)
+  assert.deepEqual(await polzaVision.json(), { message: 'На фото список задач.' })
+  assert.equal(providersCalled, 9)
+  process.env.TIMI_TTS_PROVIDER = 'minimax'
+  assert.deepEqual(await (await fetchReal(base + '/status', { headers })).json(), { available: false })
+  assert.equal(providersCalled, 9, 'explicit unavailable custom voice must not fall through')
 })

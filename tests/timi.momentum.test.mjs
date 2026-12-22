@@ -102,6 +102,8 @@ test('планировщик использует ту же модель, пер
   assert.doesNotMatch(JSON.stringify(request[0].messages), /Марине|555-23-21|Назвать нельзя/)
   const push = pushPresentationFor('timi-guide-check-in', 'Тими · Поддержка', 'Открой уведомления COF, чтобы прочитать подсказку.')
   assert.doesNotMatch(push.body, /Перед звонком/)
+  modelAnswer = { message: 'Продолжай в том же духе!' }
+  assert.equal(await generateTimiCheckIn(config, guide.context, null), null)
   modelAnswer = { message: null }
   assert.equal(await generateTimiCheckIn(config, guide.context, null), null)
   modelAnswer = { message: 'Эту ссылку нельзя доставлять: https://example.test' }

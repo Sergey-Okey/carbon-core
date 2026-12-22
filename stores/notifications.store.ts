@@ -22,6 +22,7 @@ const TOAST_LIMIT = 4
 const DEDUPE_MS = 5000
 const TOAST_RESUME_MIN_MS = 800
 const REMINDER_SUNDAY_MASK = 1
+const REMINDER_RULES_VERSION = 'v2'
 const REMINDER_TICK_MS = 30_000
 
 type Reminder = {
@@ -38,8 +39,8 @@ type ToastBudget = {
 
 const reminderRuleSchedule = [
   { kind: 'daily-plan', atTime: '09:00' },
-  { kind: 'habit-check', atTime: '20:00' },
-  { kind: 'weekly-review', atTime: '18:00', weekdayMask: REMINDER_SUNDAY_MASK },
+  { kind: 'habit-check', atTime: '20:00', enabled: false },
+  { kind: 'weekly-review', atTime: '18:00', weekdayMask: REMINDER_SUNDAY_MASK, enabled: false },
 ]
 
 function resolvedTimezone(): string | null {
@@ -90,10 +91,11 @@ function fromServerEntry(entry: ServerNotificationEntry): InboxNotification {
 }
 
 const reminderTitles = new Map([
-  ['daily-plan', 'Тими · План на сегодня'],
-  ['habit-check', 'Тими · Привычки'],
-  ['weekly-review', 'Тими · Итоги недели'],
-  ['personal-reminder', 'Тими · Напоминание'],
+  ['daily-plan', 'План на сегодня'],
+  ['habit-check', 'Привычки'],
+  ['weekly-review', 'Итоги недели'],
+  ['personal-reminder', 'Напоминание'],
+  ['timi-guide-check-in', 'Тими · Поддержка'],
 ])
 
 function createId() {
@@ -285,6 +287,12 @@ export const useNotificationsStore = defineStore(
       const title = options.title?.trim() || undefined
       const detail = options.detail?.trim() || undefined
 
+      const actionId = options.actionId?.trim()
+      if (options.actionKind && actionId) {
+        const existing = inbox.value.find((item) => item.actionKind === options.actionKind && item.actionId === actionId)
+        if (existing) return existing.id
+      }
+
       inbox.value.unshift({
         id,
         type,
@@ -393,7 +401,8 @@ export const useNotificationsStore = defineStore(
       const auth = useAuthStore()
       const userId = auth.currentUser?.id
       if (!userId) return
-      if (rulesSeededFor.value === userId || rulesSeeding) return
+      const seedKey = userId + ':' + REMINDER_RULES_VERSION
+      if (rulesSeededFor.value === seedKey || rulesSeeding) return
       rulesSeeding = true
       try {
         await $fetch('/api/notifications/rules', {
@@ -406,7 +415,7 @@ export const useNotificationsStore = defineStore(
           },
           ...getBackendFetchOptions(),
         })
-        rulesSeededFor.value = userId
+        rulesSeededFor.value = seedKey
       } catch (error) {
         browserLog.warn('notifications', 'Не удалось сохранить правила напоминаний', {
           message: error instanceof Error ? error.message : String(error),

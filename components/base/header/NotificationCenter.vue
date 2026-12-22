@@ -46,6 +46,16 @@
               <span v-if="totalCount" class="panel-count">{{ totalCount }}</span>
             </div>
             <AppButton
+              v-if="unreadCount"
+              variant="ghost"
+              icon-only
+              aria-label="Прочитать всё"
+              title="Прочитать всё"
+              @click="markAllRead"
+            >
+              <CheckCheck :size="18" aria-hidden="true" />
+            </AppButton>
+            <AppButton
               variant="ghost"
               icon-only
               aria-label="Очистить уведомления"
@@ -98,19 +108,22 @@
           <div
             v-else-if="totalCount"
             class="history-list"
-            role="list"
             :aria-busy="historyLoading"
           >
-            <article
-              v-for="item in sortedHistory"
+            <section v-for="group in historyGroups" :key="group.key" class="history-group" role="list" :aria-label="group.label">
+              <h4 class="history-group__heading">{{ group.label }}</h4>
+              <article
+                v-for="item in group.items"
               :key="item.id"
               class="history-item"
-              :class="[item.type, { unread: wasUnread(item) }]"
+              :class="[item.type, { unread: !item.read }]"
               role="listitem"
             >
               <span class="history-icon" aria-hidden="true">
                 <TimiAvatar v-if="item.title?.startsWith('Тими · ')" :size="22" />
-                <Bell v-else :size="17" />
+                <UserRoundPlus v-else-if="item.actionKind === 'accept-friend'" :size="17" />
+                <Layers v-else-if="item.actionKind === 'open-board'" :size="17" />
+                <CalendarClock v-else :size="17" />
               </span>
               <div class="history-copy">
                 <button
@@ -119,8 +132,10 @@
                   @click="openDetail(item)"
                 >
                   <span class="history-meta">
-                    <span class="history-title">{{ item.title || preview(item.message) }}</span>
-                    <span v-if="wasUnread(item)" class="indicator" aria-hidden="true" />
+                    <span class="history-heading">
+                      <span v-if="!item.read" class="indicator" aria-hidden="true" />
+                      <span class="history-title">{{ item.title || preview(item.message) }}</span>
+                    </span>
                     <time class="history-time" :datetime="item.createdAt">
                       {{ formatRelativeRu(item.createdAt) }}
                     </time>
@@ -169,9 +184,10 @@
                 aria-label="Удалить уведомление"
                 @click.stop="removeHistoryItem(item.id)"
               >
-                <Trash2 :size="16" />
+                <X :size="15" aria-hidden="true" />
               </AppButton>
-            </article>
+              </article>
+            </section>
           </div>
 
           <EmptyState
@@ -252,13 +268,18 @@ import AlertTriangle from 'lucide-vue-next/dist/esm/icons/triangle-alert.js'
 import Bell from 'lucide-vue-next/dist/esm/icons/bell.js'
 import BellOff from 'lucide-vue-next/dist/esm/icons/bell-off.js'
 import { PhBroom } from '@phosphor-icons/vue'
-import Trash2 from 'lucide-vue-next/dist/esm/icons/trash-2.js'
+import CalendarClock from 'lucide-vue-next/dist/esm/icons/calendar-clock.js'
+import CheckCheck from 'lucide-vue-next/dist/esm/icons/check-check.js'
+import Layers from 'lucide-vue-next/dist/esm/icons/layers.js'
+import UserRoundPlus from 'lucide-vue-next/dist/esm/icons/user-round-plus.js'
 import X from 'lucide-vue-next/dist/esm/icons/x.js'
 import { useMediaQuery } from '@vueuse/core'
 import {
   useNotification,
 } from '~/composables/useNotification'
 import { formatNotificationCountRu } from '~/utils/pluralRu'
+import { groupInboxNotifications } from '~/utils/notificationGroups'
+import { MOBILE_VIEWPORT_MEDIA, isMobileViewportNow } from '~/utils/mobileViewport'
 import type {
   InboxNotification,
   NotificationCategory,
@@ -285,28 +306,16 @@ const {
   markRead,
   isCloudMode,
   applyUnreadSignal,
-  push: pushNotification,
 } = useNotification()
 const friendsApi = useFriends()
 const sharedSync = useSharedBoardSync()
 const uiStore = useUIStore()
-const mobile = useMediaQuery('(max-width: 767px)')
+const route = useRoute()
+const router = useRouter()
+const mobile = useMediaQuery(MOBILE_VIEWPORT_MEDIA)
 const { confirm } = useConfirm()
 const confirmingClear = ref(false)
-const unreadAtOpen = ref(new Set<string>())
-
-function wasUnread(item: InboxNotification) {
-  return item.read === false || unreadAtOpen.value.has(item.id)
-}
-
-function priority(item: InboxNotification) {
-  const pending = item.actionKind === 'accept-friend' || item.actionKind === 'open-board'
-  return Number(pending) * 2 + Number(wasUnread(item))
-}
-
-const sortedHistory = computed(() =>
-  [...notificationHistory.value].sort((a, b) => priority(b) - priority(a))
-)
+const historyGroups = computed(() => groupInboxNotifications(notificationHistory.value))
 
 function keepMobileFocus(event: KeyboardEvent) {
   if (!mobile.value || !panel.value) return
@@ -330,7 +339,6 @@ async function confirmClearHistory() {
     const approved = await confirm('Очистить историю уведомлений?', { confirmLabel: 'Очистить' })
     if (!approved) return
     clearInbox()
-    friendsApi.forgetSeenFriendRequests()
   } finally {
     confirmingClear.value = false
     nextTick(() => panel.value?.querySelector<HTMLButtonElement>(
@@ -432,7 +440,7 @@ function pluralMin(n: number) {
 }
 
 function isMobileViewport() {
-  return import.meta.client && window.matchMedia('(max-width: 767px)').matches
+  return import.meta.client && isMobileViewportNow()
 }
 
 function syncBodyLock(locked: boolean) {
@@ -447,9 +455,7 @@ async function togglePanel() {
   historyError.value = false
   const ok = await refreshHistory()
   historyError.value = ok === false
-  if (ok === false || !isOpen.value) return
-  unreadAtOpen.value = new Set(notificationHistory.value.filter(item => !item.read).map(item => item.id))
-  markAllRead()
+
 }
 
 async function retryHistory() {
@@ -457,9 +463,7 @@ async function retryHistory() {
   historyError.value = false
   const ok = await refreshHistory()
   historyError.value = ok === false
-  if (ok === false || !isOpen.value) return
-  unreadAtOpen.value = new Set(notificationHistory.value.filter(item => !item.read).map(item => item.id))
-  markAllRead()
+
 }
 
 function closePanel() {
@@ -557,23 +561,29 @@ function handleKeydown(event: KeyboardEvent) {
 watch([isOpen, mobile], ([open]) => {
   syncBodyLock(open)
   if (open) nextTick(() => panel.value?.focus({ preventScroll: true }))
-  else unreadAtOpen.value.clear()
 })
 
 let stopPushSignal: (() => void) | null = null
+let refreshTimer: ReturnType<typeof setInterval> | null = null
+
+function handlePushOpen(event: MessageEvent) {
+  if (event.data?.type === 'cof:open-notifications' && !isOpen.value) void togglePanel()
+}
+
+function consumePushOpen() {
+  if (route.query.notifications !== '1') return
+  const { notifications: _notifications, ...query } = route.query
+  void router.replace({ query })
+  if (!isOpen.value) void togglePanel()
+}
+
+function refreshVisibleInbox() {
+  if (!document.hidden && isCloudMode()) void refreshHistory()
+}
 
 function handlePushSignal(signal: PushNotificationSignal) {
   applyUnreadSignal(signal.unread)
   void refreshHistory()
-  if (!signal.title && !signal.body) return
-  pushNotification({
-    type: 'info',
-    title: signal.title || 'Напоминание',
-    message: signal.body || signal.title || 'Новое уведомление',
-    toast: true,
-    important: true,
-    category: 'system',
-  })
 }
 
 function startPushSignal() {
@@ -586,6 +596,10 @@ onMounted(() => {
   document.addEventListener('keydown', handleKeydown)
   startPushSignal()
   if (isCloudMode()) void refreshHistory()
+  document.addEventListener('visibilitychange', refreshVisibleInbox)
+  navigator.serviceWorker?.addEventListener('message', handlePushOpen)
+  consumePushOpen()
+  refreshTimer = setInterval(refreshVisibleInbox, 60_000)
   void seedReminderRules()
 })
 
@@ -593,6 +607,9 @@ onBeforeUnmount(() => {
   syncBodyLock(false)
   document.removeEventListener('click', handleDocumentClick)
   document.removeEventListener('keydown', handleKeydown)
+  document.removeEventListener('visibilitychange', refreshVisibleInbox)
+  navigator.serviceWorker?.removeEventListener('message', handlePushOpen)
+  if (refreshTimer) clearInterval(refreshTimer)
   stopPushSignal?.()
   stopPushSignal = null
 })
@@ -745,10 +762,25 @@ onBeforeUnmount(() => {
   display: grid;
   align-content: start;
   min-block-size: 0;
-  padding: var(--space-1) var(--space-2);
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3) var(--space-4);
   overflow-y: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
+}
+
+.history-group {
+  display: grid;
+  gap: var(--space-2);
+  min-inline-size: 0;
+}
+
+.history-group__heading {
+  margin: 0;
+  padding-inline: var(--space-1);
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
 }
 
 .history-item {
@@ -757,9 +789,9 @@ onBeforeUnmount(() => {
   align-items: start;
   gap: var(--space-2);
   padding: var(--space-3);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-1);
 
-  & + & { margin-block-start: var(--space-1); }
   &.unread { background: var(--color-surface-2); }
 
   @media (hover: hover) and (pointer: fine) {
@@ -837,6 +869,13 @@ onBeforeUnmount(() => {
   line-height: var(--leading-tight);
 }
 
+.history-heading {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1);
+  min-inline-size: 0;
+}
+
 .history-title {
   margin: 0;
   color: var(--color-text-primary);
@@ -854,11 +893,10 @@ onBeforeUnmount(() => {
   line-height: var(--leading-normal);
   overflow-wrap: anywhere;
   min-width: 0;
-  @include text-clamp(2);
+  @include text-clamp(4);
 }
 
 .history-time {
-  grid-column: 1 / -1;
   white-space: nowrap;
   color: var(--color-text-secondary);
   font-size: var(--text-xs);
@@ -944,11 +982,23 @@ onBeforeUnmount(() => {
 
   .panel-head {
     min-height: var(--space-12);
+    padding-inline: var(--space-3);
+
+    h3 { font-size: var(--text-lg); }
   }
 
   .history-list {
     max-block-size: none;
     min-block-size: 0;
+  }
+
+  .history-item {
+    gap: var(--space-2);
+    padding: var(--space-3);
+  }
+
+  .history-meta {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

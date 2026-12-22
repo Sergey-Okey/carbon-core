@@ -54,6 +54,7 @@
           v-model:selected-tag-id="selectedTagId"
           v-model:view="taskView"
           :tag-options="tagOptions"
+          :mobile="isMobileViewport"
         />
 
         <TaskSections
@@ -74,7 +75,7 @@
           @edit="openTaskEditor"
         />
 
-        <TasksBoardIsland v-if="!showTaskForm" />
+        <TasksBoardIsland v-if="!showTaskForm && !isMobileViewport" />
       </div>
 
       <div v-if="uiStore.activeNav === 'calendar'">
@@ -140,6 +141,7 @@ import { installStarterPlan, targetStarterBoard } from '~/utils/installStarterPl
 import type { StarterPlan } from '~/utils/starterPlan'
 import { trackFunnel } from '~/utils/onboardingFunnel'
 import { getLocalDateKey } from '~/utils/analyticsMath'
+import { isMobileViewportNow } from '~/utils/mobileViewport'
 import { v4 as uuidv4 } from 'uuid'
 import type { Task, TaskType } from '~/types/task.types'
 
@@ -167,7 +169,7 @@ const editingTask = ref<Task | undefined>(undefined)
 const calendarDefaultDate = ref<string | undefined>(undefined)
 const creatingIntoArchive = ref(false)
 const boardShellReady = ref(false)
-const isMobileViewport = ref(import.meta.client && window.innerWidth < 768)
+const isMobileViewport = ref(import.meta.client && isMobileViewportNow())
 
 const branchesStore = useBranchesStore()
 const auth = useAuthStore()
@@ -326,7 +328,7 @@ function markMobilePageReady() {
 }
 
 function checkViewport() {
-  isMobileViewport.value = window.innerWidth < 768
+  isMobileViewport.value = isMobileViewportNow()
 }
 
 onMounted(() => {

@@ -1,3 +1,5 @@
+import { MAX_TIMI_VISION_BODY } from './timiVision'
+
 export type LimitFamily = 'realtime' | 'auth' | 'api' | 'shell'
 
 
@@ -44,6 +46,8 @@ export const BODY_LIMITS = {
 
 
 export function bodyLimitFor(pathname: string) {
+  // 1.5 MB image + base64 expansion, only on the authenticated image endpoint.
+  if (pathname === '/api/ai/vision') return Math.min(BODY_LIMITS.large, MAX_TIMI_VISION_BODY)
   const isLarge = /^\/api\/backup(\/|$)/.test(pathname) || pathname === '/api/sync'
   return isLarge ? BODY_LIMITS.large : BODY_LIMITS.default
 }

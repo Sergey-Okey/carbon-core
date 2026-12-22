@@ -1,4 +1,5 @@
 export const MAX_VISION_BASE64 = 2_000_000
+export const MAX_TIMI_VISION_BODY = MAX_VISION_BASE64 + 12_000
 
 export function timiImageMime(value: unknown): 'image/jpeg' | 'image/png' | null {
   if (typeof value !== 'string' || value.length < 24 || value.length > MAX_VISION_BASE64 ||

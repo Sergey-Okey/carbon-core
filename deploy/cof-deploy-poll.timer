@@ -1,0 +1,11 @@
+[Unit]
+Description=Check COF Board stable build
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=3min
+AccuracySec=30s
+Unit=cof-deploy-poll.service
+
+[Install]
+WantedBy=timers.target

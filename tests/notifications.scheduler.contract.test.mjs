@@ -66,8 +66,8 @@ test('due rules come from storage with weekday mask and timezone', async () => {
 test('rule firing goes through the notify helper, budget stays in one place', async () => {
   const src = await scheduler()
   assert.match(src, /notifyWithPush\(\{[\s\S]*?kind: rule\.kind/)
-  assert.match(src, /dedupeKey[\s\S]*?buildDedupeKey\(`rule:\$\{rule\.id\}`/)
-  assert.match(src, /rule\.dedupeKey \?\? buildDedupeKey/)
+  assert.match(src, /const dedupeKey = 'daily-plan:' \+ plan\.day/)
+  assert.match(src, /if \(!plan\) return/)
   assert.match(src, /timeZone: rule\.timezone,/)
   assert.match(src, /outcome\.action === 'digest'[\s\S]*?digestWatch\.set\(rule\.userId/)
   for (const forbidden of ['emitNotification(', 'decidePush(', 'recordPushSent(', 'sendPushSignal(']) {
@@ -104,16 +104,16 @@ test('daily plans and opted-in guide checks read only data for the account', asy
   for (const target of imports) {
     assert.ok(allowed.has(target), `планировщик тянет данные из чужого модуля: ${target}`)
   }
-  assert.match(src, /const ruleCopy: Record<string, \{ title: string; body: string \}> = \{/)
-  assert.match(src, /fallbackCopy/)
-  assert.match(src, /if \(rule\.kind === 'daily-plan'\) \{\s*try \{\s*plan = timiDailyPlan\(await readSyncState\(rule\.userId\), now, rule\.timezone\)\s*\} catch/)
-  assert.match(src, /body: plan\?\.body \?\? copy\.body,\s*pushBody: plan\?\.pushBody,/)
+  assert.match(src, /if \(rule\.kind !== 'daily-plan'\) return/)
+  assert.match(src, /timiDailyPlan\(await readSyncState\(rule\.userId\), now, rule\.timezone\)/)
+  assert.match(src, /if \(!plan\) return/)
+  assert.match(src, /body: plan\.body,\s*pushBody: plan\.pushBody,/)
   assert.match(src, /async function fireGuide[\s\S]*?claimTimiCheckIn\(rule, now\)[\s\S]*?readSyncState\(rule\.userId\)/)
   assert.match(src, /const guide = timiMomentum\(state, now, rule\)\s+if \(!guide\) return/)
   assert.match(src, /dedupeKey: 'timi-guide:' \+ rule.id \+ ':' \+ guide.date/)
   assert.match(src, /body = await generateTimiCheckIn\(config, guide\.context, style\)/)
   assert.match(src, /if \(!body\) return[\s\S]*?await readTimiCheckIn\(rule\.userId\)/)
-  assert.match(src, /pushBody: 'Открой уведомления COF/)
+  assert.match(src, /pushBody: 'Личная подсказка по твоей цели\.'/)
   assert.match(src, /slice\(0, GUIDE_PER_PASS\)/)
   assert.doesNotMatch(src, /(?:pushBody|body): state\./)
   assert.doesNotMatch(src, /priority: 'critical'/)

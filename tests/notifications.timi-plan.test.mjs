@@ -35,7 +35,7 @@ test('active milestone wins, calendar and shared task times block hours, only a 
     clients: { matchAll: async () => [] },
   }
   runInNewContext(await readFile(new URL('../public/sw.js', import.meta.url), 'utf8'), { self })
-  const payload = pushPresentationFor('daily-plan', 'План дня', pushBody)
+  const payload = pushPresentationFor('daily-plan', 'План на сегодня', pushBody)
   let delivered
   handlers.push({
     data: { text: () => JSON.stringify({ type: 'notifications', unread: 1, ...payload }) },
@@ -44,10 +44,10 @@ test('active milestone wins, calendar and shared task times block hours, only a 
   await delivered
   assert.equal(shown.length, 1)
   const [{ title, options }] = shown
-  assert.equal(title, 'Тими · План на сегодня')
+  assert.equal(title, 'План на сегодня')
   assert.equal(options.body, pushBody)
-  assert.equal(options.icon, '/timi-192.png')
-  assert.equal(options.badge, '/timi-badge.png')
+  assert.equal(options.icon, '/icon-192.png')
+  assert.equal(options.badge, '/icon-192.png')
   assert.equal(options.actions, undefined)
   assert.doesNotMatch(JSON.stringify(shown), /Личная|Чужая|Общее дело|Другое дело/)
 })
@@ -70,7 +70,7 @@ test('local date, exclusion of hidden and shared items, deduplication and Russia
     task('done', { done: true }), task('shared', { sharedBoardIds: ['board'] }),
     task('future', { targetDate: '2026-12-16' }),
   ] } }
-  assert.deepEqual(plan(state), { body: 'Выберите главное дело на сегодня.', pushBody: 'Выберите главное дело на сегодня.' })
+  assert.equal(plan(state), null)
   const midnight = new Date('2026-12-14T21:05:00Z')
   for (const [count, phrase] of [[1, 'осталась 1 задача.'], [2, 'осталось 2 задачи.'], [11, 'осталось 11 задач.'], [21, 'осталась 21 задача.']]) {
     const tasks = Array.from({ length: count }, (_, i) => task(String(i)))

@@ -4,6 +4,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 import { useState } from '#app'
 import SettingsPanel from '~/components/settings/SettingsPanel.vue'
+import { MOBILE_VIEWPORT_MEDIA } from '~/utils/mobileViewport'
 import { useSettingsStore } from '~/stores/settings.store'
 
 vi.mock('~/composables/useSubscriptionAccess', () => ({
@@ -149,6 +150,99 @@ it('preserves the notification link from the header and focuses the visible sett
     expect(wrapper.get('#settings-notifications').isVisible()).toBe(true)
     expect(wrapper.get('#settings-prefs').isVisible()).toBe(false)
     expect(document.activeElement).toBe(wrapper.get('[aria-label="Настройки уведомлений"]').element)
+  } finally {
+    wrapper.unmount()
+  }
+})
+
+function mockSettingsViewport(mobile: boolean) {
+  const matchMedia = window.matchMedia.bind(window)
+  const query = MOBILE_VIEWPORT_MEDIA
+  const media = Object.assign(new EventTarget(), { matches: mobile, media: query })
+  vi.spyOn(window, 'matchMedia').mockImplementation(value =>
+    value === query ? media as unknown as MediaQueryList : matchMedia(value)
+  )
+  return async (next: boolean) => {
+    media.matches = next
+    media.dispatchEvent(Object.assign(new Event('change'), { matches: next }))
+    await flushPromises()
+  }
+}
+
+it('opens a grouped mobile overview with five useful settings and no desktop board controls', async () => {
+  mockSettingsViewport(true)
+  const { wrapper, settings } = renderSettings()
+  const originalMotion = settings.animationsEnabled
+  try {
+    await flushPromises()
+    const overview = wrapper.get('.settings-mobile-overview')
+    expect(overview.findAll('.settings-mobile-group')).toHaveLength(3)
+    expect(overview.findAll('button[aria-controls]').map(button => button.text())).toEqual([
+      'Оформление', 'Уведомления', 'Поведение', 'Теги', 'Данные',
+    ])
+    expect(wrapper.find('#settings-board').exists()).toBe(false)
+    expect(wrapper.find('button[aria-label="Сетка на десктопе"]').exists()).toBe(false)
+    expect(wrapper.find('button[aria-label="Плотность авторасстановки"]').exists()).toBe(false)
+    expect(wrapper.find('button[aria-label="Подтверждать удаление связи"]').exists()).toBe(false)
+    expect(wrapper.find('button[aria-label="Раздел настроек"]').exists()).toBe(false)
+    expect(wrapper.get('#settings-prefs').isVisible()).toBe(false)
+
+    for (const id of ['appearance', 'notifications', 'prefs', 'tags', 'data']) {
+      const row = wrapper.get(`.settings-mobile-overview button[aria-controls="settings-${id}"]`)
+      await row.trigger('click')
+      expect(wrapper.find('.settings-mobile-overview').exists()).toBe(false)
+      expect(wrapper.get(`#settings-${id}`).isVisible()).toBe(true)
+      if (id === 'prefs') await wrapper.get('button[aria-label="Анимации"]').trigger('click')
+      if (id === 'data') expect(wrapper.get('#settings-data').text()).toContain('Опасные действия')
+      await wrapper.get('.settings-mobile-back button').trigger('click')
+      expect(wrapper.get('.settings-mobile-overview').isVisible()).toBe(true)
+      expect(wrapper.get(`#settings-${id}`).isVisible()).toBe(false)
+    }
+    expect(settings.animationsEnabled).toBe(!originalMotion)
+  } finally {
+    settings.setAnimationsEnabled(originalMotion)
+    wrapper.unmount()
+  }
+})
+
+it('removing the board pane on phone does not reset desktop preferences and works on resize', async () => {
+  const setMobile = mockSettingsViewport(false)
+  const { wrapper, settings } = renderSettings()
+  try {
+    await wrapper.get('.settings-sidebar button[aria-controls="settings-board"]').trigger('click')
+    settings.setBoardShowGrid(false)
+    settings.setBoardLayoutDensity('wide')
+    expect(wrapper.get('#settings-board').isVisible()).toBe(true)
+
+    await setMobile(true)
+    expect(wrapper.find('#settings-board').exists()).toBe(false)
+    expect(wrapper.get('.settings-mobile-overview').isVisible()).toBe(true)
+    expect(settings.boardShowGrid).toBe(false)
+    expect(settings.boardLayoutDensity).toBe('wide')
+
+    await setMobile(false)
+    expect(wrapper.find('.settings-mobile-overview').exists()).toBe(false)
+    expect(wrapper.get('#settings-board').isVisible()).toBe(true)
+    expect(wrapper.get('[aria-label="Сетка на десктопе"]').attributes('aria-checked')).toBe('false')
+    expect(wrapper.get('[aria-label="Плотность авторасстановки"]').text()).toBe('Просторно')
+  } finally {
+    settings.setBoardShowGrid(true)
+    settings.setBoardLayoutDensity('compact')
+    wrapper.unmount()
+  }
+})
+
+it('opens notification settings directly from the shared state on phone', async () => {
+  mockSettingsViewport(true)
+  const { wrapper } = renderSettings()
+  try {
+    useState('settings-section').value = 'notifications'
+    await flushPromises()
+    expect(wrapper.get('#settings-notifications').isVisible()).toBe(true)
+    expect(wrapper.find('.settings-mobile-overview').exists()).toBe(false)
+    expect(document.activeElement).toBe(wrapper.get('[aria-label="Настройки уведомлений"]').element)
+    await wrapper.get('.settings-mobile-back button').trigger('click')
+    expect(wrapper.get('.settings-mobile-overview').isVisible()).toBe(true)
   } finally {
     wrapper.unmount()
   }

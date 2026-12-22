@@ -1,5 +1,6 @@
 <template>
   <ClientOnly>
+    <Teleport to="body" :disabled="placement === 'landing'">
     <div class="consent" :class="`consent--${placement}`">
       <Transition name="consent" @after-leave="dropReserve">
         <section
@@ -49,6 +50,7 @@
       />
       <p class="consent__live" role="status" aria-live="polite">{{ liveMessage }}</p>
     </div>
+    </Teleport>
   </ClientOnly>
 </template>
 

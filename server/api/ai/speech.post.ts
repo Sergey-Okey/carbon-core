@@ -8,10 +8,10 @@ export default defineEventHandler(async event => {
   setResponseHeader(event, 'Cache-Control', 'no-store')
   const session = readOAuthSession(event)
   if (!session) throw createError({ statusCode: 401, message: 'Войди, чтобы услышать Тими.' })
-  const settings = readTimiSpeechConfig()
-  if (!settings) throw createError({ statusCode: 503, message: 'Фирменный голос Тими ещё не подключён.' })
   enforceRateLimit(event, 'timi-speech:' + session.id, 12, 15 * 60 * 1000)
   await requireActorSubscription(session.id)
+  const settings = readTimiSpeechConfig()
+  if (!settings) throw createError({ statusCode: 503, message: 'Голос Тими ещё не подключён.' })
   const maxBytes = 10_000
   const tooLarge = () => createError({ statusCode: 413, message: 'Ответ слишком длинный для озвучивания.' })
   if (Number(getHeader(event, 'content-length') ?? 0) > maxBytes) throw tooLarge()

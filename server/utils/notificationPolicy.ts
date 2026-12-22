@@ -238,11 +238,11 @@ const PUSH_KIND_MAX = 64
 const PUSH_TAG_MAX = 48
 
 const pushCopy: Record<string, { title: string; body: string; staticOnly?: boolean }> = {
-  'timi-guide-check-in': { title: 'Тими · Поддержка', body: 'Открой Тими, чтобы решить, что дальше.' },
-  'daily-plan': { title: 'План дня', body: 'Выберите главное дело на сегодня.' },
+  'timi-guide-check-in': { title: 'Тими · Поддержка', body: 'Личная подсказка по твоей цели.' },
+  'daily-plan': { title: 'План на сегодня', body: 'Есть незавершённые дела.' },
   'habit-check': { title: 'Привычки', body: 'Отметьте привычки за сегодня.' },
   'weekly-review': { title: 'Обзор недели', body: 'Посмотрите, что удалось за неделю.' },
-  'personal-reminder': { title: 'Напоминание', body: 'Откройте уведомления, чтобы увидеть детали.', staticOnly: true },
+  'personal-reminder': { title: 'Напоминание', body: 'Личное напоминание по расписанию.', staticOnly: true },
   'board_invite': { title: 'Приглашение на доску', body: 'Тебя приглашают на общую доску.' },
   'board_member_joined': { title: 'Новый участник доски', body: 'На общую доску пришёл новый участник.' },
   'friend_request': { title: 'Запрос дружбы', body: 'Тебя хотят добавить в друзья.' },
@@ -291,9 +291,12 @@ export function pushPresentationFor(
 
 export const PUSH_TAG_KINDS = Object.keys(pushCopy)
 
+export const LEGACY_GENERIC_PLAN_BODY = 'Выберите главное дело на сегодня.'
+
 export const TRANSIENT_REMINDER_KINDS = [
   'habit-check',
   'weekly-review',
+  'focus-checkin',
 ] as const
 
 export function resetNotificationPolicyState(): void {

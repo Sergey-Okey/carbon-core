@@ -15,6 +15,9 @@ async function transpile(name) {
 }
 const outputText = await transpile('useTimi')
 const quotaSource = await transpile('useTimiDemoQuota')
+const mobileSource = ts.transpileModule(await readFile(new URL('../utils/mobileViewport.ts', import.meta.url), 'utf8'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ESNext },
+}).outputText
 
 function setup(width = 1280, demo = false, cloud = false, free = false) {
   const auth = vue.reactive({ currentUser: demo ? null : { id: 'alice' }, get isAuthenticated() { return !!this.currentUser } })
@@ -58,6 +61,7 @@ function setup(width = 1280, demo = false, cloud = false, free = false) {
       return promise
     },
   }
+  runInNewContext(mobileSource, { ...context, exports: dependencies })
   runInNewContext(quotaSource, { ...context, Date: { now: () => clock.now }, exports: dependencies })
   runInNewContext(outputText, { ...context, exports })
   return { auth, branches, calls, timers, document, clock, timi: exports.useTimi(), reopen: exports.useTimi, quota: dependencies.useTimiDemoQuota() }

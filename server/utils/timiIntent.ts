@@ -57,7 +57,7 @@ export function selectTimiConfig(config: AiConfig, intent: TimiIntent, planOverr
   if (config.transport === 'polza') {
     const coaching = !voice && intent === 'coach' && (input.trim().length > 24 || /(?:как|почему|объясни|сравни|помоги|посоветуй|выбрать)/iu.test(input))
     return {
-      ...config, model: intent === 'executor' ? TIMI_POLZA_MODEL : timiPolzaChatModel(),
+      ...config, model: intent === 'executor' && !voice ? TIMI_POLZA_MODEL : timiPolzaChatModel(),
       fallback: undefined, thinking: complex || coaching,
       reasoningEffort: complex ? 'medium' : coaching ? 'low' : 'none',
     }

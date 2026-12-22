@@ -17,6 +17,7 @@
 </template>
 
 <script setup lang="ts">
+import { isMobileViewportNow } from '~/utils/mobileViewport'
 import type { NavSection } from '~/stores/ui.store'
 import { upgradeAvatarUrl } from '~/utils/avatarUrl'
 
@@ -115,7 +116,7 @@ function logout() {
 }
 
 function handleDocumentClick(event: MouseEvent) {
-  if (import.meta.client && window.matchMedia('(max-width: 767px)').matches) {
+  if (import.meta.client && isMobileViewportNow()) {
     return
   }
   if (activeSheet.value === 'none' || activeSheet.value === 'notifications') {

@@ -643,20 +643,25 @@
   min-width: 0;
 }
 
+// Match the same narrow physical-phone criteria as MOBILE_VIEWPORT_MEDIA.
+// Desktop/Tablet are the complementary media ranges; keyboard height alone
+// must never turn a touch tablet into a phone.
 @mixin desktop {
-  @media (min-width: 768px) {
+  @media (min-width: 768px) and (not ((max-width: 1100px) and (pointer: coarse) and ((max-device-width: 500px) or (max-device-height: 500px)))) {
     @content;
   }
 }
 
 @mixin tablet {
-  @media (min-width: 768px) and (max-width: 1100px) {
-    @content;
+  @include desktop {
+    @media (max-width: 1100px) {
+      @content;
+    }
   }
 }
 
 @mixin mobile {
-  @media (max-width: 767px) {
+  @media (max-width: 767px), (max-width: 1100px) and (pointer: coarse) and (max-device-width: 500px), (max-width: 1100px) and (pointer: coarse) and (max-device-height: 500px) {
     @content;
   }
 }

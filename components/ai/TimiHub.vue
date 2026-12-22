@@ -1,6 +1,7 @@
 <template>
   <Teleport to="body" :disabled="isMobile || props.attachedDock">
     <section
+      ref="hubRoot"
       class="timi-hub"
       :class="{
         'is-empty': !messages.length,
@@ -292,12 +293,25 @@ watch(docked, compact => {
   if (compact) stopSky()
   else nextTick(startSky)
 })
-const composerInset = ref(0)
+const hubRoot = ref<HTMLElement | null>(null)
+const composerInset = ref<number | null>(null)
+let composerTop: number | null = null
+
+// The composer is teleported to the fixed layout viewport. Reserve only the
+// portion actually overlapping this hub, not the height of the whole keyboard
+// or bottom bar (the enclosing layout may already have resized).
+function refreshComposerInset() {
+  const box = hubRoot.value?.getBoundingClientRect()
+  if (!box || composerTop === null) return
+  composerInset.value = Math.max(0, Math.min(box.height, Math.ceil(box.bottom - composerTop)))
+}
+
 function setInset(height: number) {
-  composerInset.value = height
+  composerTop = window.innerHeight - height
+  refreshComposerInset()
 }
 const hubAccentStyle = computed(() => ({
-  '--composer-inset': composerInset.value ? composerInset.value + 'px' : undefined,
+  '--composer-inset': composerInset.value === null ? undefined : composerInset.value + 'px',
   '--timi-accent': `color-mix(in srgb, var(--color-accent) ${
     100 - redMixPercent.value
   }%, var(--color-error) ${redMixPercent.value}%)`,
@@ -331,10 +345,37 @@ const feedEl = ref<HTMLElement | null>(null)
 const skyRef = ref<HTMLCanvasElement | null>(null)
 
 const stickToBottom = ref(true)
+let lastFeedHeight = 0
+let lastScrollHeight = 0
+let feedPinFrame = 0
+
+function rememberFeedGeometry(el: HTMLElement) {
+  lastFeedHeight = el.clientHeight
+  lastScrollHeight = el.scrollHeight
+}
+
+function pinFeedBottom() {
+  if (voiceActive.value || regeneratingId.value || !stickToBottom.value) return
+  if (feedPinFrame) cancelAnimationFrame(feedPinFrame)
+  feedPinFrame = requestAnimationFrame(() => {
+    feedPinFrame = 0
+    const el = feedEl.value
+    if (!el || !stickToBottom.value || voiceActive.value || regeneratingId.value) return
+    el.scrollTop = el.scrollHeight
+    rememberFeedGeometry(el)
+  })
+}
 
 function onFeedScroll() {
   const el = feedEl.value
   if (!el || voiceActive.value || regeneratingId.value) return
+  const geometryChanged = el.clientHeight !== lastFeedHeight || el.scrollHeight !== lastScrollHeight
+  rememberFeedGeometry(el)
+  // Browser-generated scroll events on resize must not turn off bottom anchoring.
+  if (geometryChanged) {
+    pinFeedBottom()
+    return
+  }
   stickToBottom.value = el.scrollHeight - el.scrollTop - el.clientHeight < (isMobile.value ? 50 : 24)
 }
 
@@ -343,17 +384,17 @@ watch([composerInset, status, voiceActive, () => messages.value.length], () => {
     finishOrbFlight?.()
     return
   }
-  const feed = feedEl.value
-  if (feed && stickToBottom.value && !regeneratingId.value) feed.scrollTop = feed.scrollHeight
+  pinFeedBottom()
 }, { flush: 'post' })
-
 const feedMuted = ref(false)
 const feedTransition = computed(() => (feedMuted.value ? 'timi-feed-instant' : 'timi-feed'))
 
 watch(activeChatId, () => {
+  stickToBottom.value = true
   feedMuted.value = true
   nextTick(() => {
     feedMuted.value = false
+    pinFeedBottom()
   })
 })
 
@@ -550,12 +591,15 @@ function onVisibility() {
 }
 
 function onResize() {
+  refreshComposerInset()
+  pinFeedBottom()
   sizeSky()
   if (!looping) drawSky(REDUCED_FRAME)
 }
 
 let accentObserver: MutationObserver | null = null
 let feedResizeObserver: ResizeObserver | null = null
+let hubResizeObserver: ResizeObserver | null = null
 
 onMounted(() => {
   emit('ready')
@@ -577,11 +621,17 @@ onMounted(() => {
   })
   if (feedEl.value && 'ResizeObserver' in window) {
     feedResizeObserver = new ResizeObserver(() => {
+      pinFeedBottom()
       sizeSky()
       if (!looping) drawSky(REDUCED_FRAME)
     })
     feedResizeObserver.observe(feedEl.value)
   }
+  if (hubRoot.value && 'ResizeObserver' in window) {
+    hubResizeObserver = new ResizeObserver(refreshComposerInset)
+    hubResizeObserver.observe(hubRoot.value)
+  }
+  pinFeedBottom()
 })
 
 onBeforeUnmount(() => {
@@ -597,6 +647,9 @@ onBeforeUnmount(() => {
   accentObserver = null
   feedResizeObserver?.disconnect()
   feedResizeObserver = null
+  hubResizeObserver?.disconnect()
+  hubResizeObserver = null
+  if (feedPinFrame) cancelAnimationFrame(feedPinFrame)
 })
 
 watch(() => auth.currentUser?.id, () => { void loadHistory() }, { flush: 'sync' })
@@ -873,13 +926,16 @@ watch(
     .timi-feed-enter-active { transition-duration: 235ms; }
 
     .timi-hub__feed {
-      --timi-underlap: 18px;
       inline-size: min(100%, 700px);
       align-self: center;
       gap: var(--space-3);
-      margin-block-end: max(0px, var(--timi-reserved-dock) - var(--timi-underlap));
+      margin-block-end: var(--timi-reserved-dock);
       padding-inline: var(--space-1);
-      padding-block-end: calc(var(--space-2) + var(--timi-underlap));
+      padding-block-end: var(--space-2);
+      overflow-anchor: none;
+
+      :deep(.timi-message),
+      .timi-hub__mobile-typing { flex-shrink: 0; }
     }
 
     &.is-empty .timi-hub__feed {

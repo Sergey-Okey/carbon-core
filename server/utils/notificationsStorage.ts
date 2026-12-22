@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { getDatabase } from './database'
-import { decidePush, recordPushSent, TRANSIENT_REMINDER_KINDS, type PolicyAction } from './notificationPolicy'
+import { decidePush, recordPushSent, LEGACY_GENERIC_PLAN_BODY, TRANSIENT_REMINDER_KINDS, type PolicyAction } from './notificationPolicy'
 
 export type NotificationPriority = 'low' | 'normal' | 'high' | 'critical'
 
@@ -213,7 +213,7 @@ export async function sendBudgetedPush(
 
   const unread = await countUnread(owner)
   const { sendPushSignal } = await import('./pushSender')
-  await sendPushSignal(
+  const delivery = await sendPushSignal(
     owner,
     unread,
     {
@@ -227,8 +227,8 @@ export async function sendBudgetedPush(
       sentAt: now.getTime(),
     },
   )
-  recordPushSent(owner, input.priority, now)
-  return { action: 'push', sent: true }
+  if (delivery.sent > 0) recordPushSent(owner, input.priority, now)
+  return { action: 'push', sent: delivery.sent > 0 }
 }
 
 export async function notifyWithPush(
@@ -269,6 +269,15 @@ export async function listNotifications(
     FROM cof_notifications
     WHERE user_id = ${owner}
       AND NOT (kind = ANY(${[...TRANSIENT_REMINDER_KINDS]}::text[]))
+      AND (kind <> 'daily-plan' OR (body <> ${LEGACY_GENERIC_PLAN_BODY}
+        AND created_at >= NOW() - INTERVAL '1 day'
+        AND NOT EXISTS (
+          SELECT 1 FROM cof_notifications newer
+          WHERE newer.user_id = cof_notifications.user_id
+            AND newer.kind = 'daily-plan'
+            AND newer.body <> ${LEGACY_GENERIC_PLAN_BODY}
+            AND (newer.created_at, newer.id) > (cof_notifications.created_at, cof_notifications.id)
+        )))
       AND (${before}::timestamptz IS NULL OR created_at < ${before}::timestamptz)
       AND (read_at IS NULL OR NOT ${Boolean(options.unreadOnly)})
     ORDER BY created_at DESC
@@ -339,6 +348,15 @@ export async function countUnread(userId: string): Promise<number> {
     FROM cof_notifications
     WHERE user_id = ${owner} AND read_at IS NULL
       AND NOT (kind = ANY(${[...TRANSIENT_REMINDER_KINDS]}::text[]))
+      AND (kind <> 'daily-plan' OR (body <> ${LEGACY_GENERIC_PLAN_BODY}
+        AND created_at >= NOW() - INTERVAL '1 day'
+        AND NOT EXISTS (
+          SELECT 1 FROM cof_notifications newer
+          WHERE newer.user_id = cof_notifications.user_id
+            AND newer.kind = 'daily-plan'
+            AND newer.body <> ${LEGACY_GENERIC_PLAN_BODY}
+            AND (newer.created_at, newer.id) > (cof_notifications.created_at, cof_notifications.id)
+        )))
   `) as Array<{ total: number }>
   return Number(rows[0]?.total ?? 0)
 }
