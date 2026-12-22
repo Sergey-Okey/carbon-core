@@ -614,13 +614,19 @@ export function sourceLinks(results: WebResult[], pages: WebPage[]): TimiSource[
   return sources
 }
 
+function jsonRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
 /** Exact file-page and image URLs returned by the Commons API, not guessed URLs. */
 export function parseCommonsImages(payload: unknown): TimiSource[] {
-  const pages = (payload as { query?: { pages?: unknown[] } })?.query?.pages
+  const pages = jsonRecord(payload) && jsonRecord(payload.query) ? payload.query.pages : null
   if (!Array.isArray(pages)) return []
   const out: TimiSource[] = []
   for (const page of pages) {
-    const info = page?.imageinfo?.[0]
+    if (!jsonRecord(page) || !Array.isArray(page.imageinfo)) continue
+    const info: unknown = page.imageinfo[0]
+    if (!jsonRecord(info) || typeof info.mime !== 'string') continue
     if (page?.ns !== 6 || typeof page.title !== 'string' || !['image/jpeg','image/png','image/webp'].includes(info?.mime)) continue
     const url = typeof info.descriptionurl === 'string' ? safeSourceUrl(info.descriptionurl) : null
     const imageUrl = typeof info.thumburl === 'string' ? safeSourceUrl(info.thumburl) : null
@@ -646,11 +652,11 @@ async function searchCommonsImages(query: string) {
 }
 
 export function parseWikipediaImages(payload: unknown): TimiSource[] {
-  const pages = (payload as {query?: {pages?: unknown[]}})?.query?.pages
+  const pages = jsonRecord(payload) && jsonRecord(payload.query) ? payload.query.pages : null
   if (!Array.isArray(pages)) return []
   const out: TimiSource[] = []
   for (const page of pages) {
-    if (page?.ns !== 0 || typeof page.title !== 'string' || typeof page.fullurl !== 'string' || typeof page.thumbnail?.source !== 'string') continue
+    if (!jsonRecord(page) || page.ns !== 0 || typeof page.title !== 'string' || typeof page.fullurl !== 'string' || !jsonRecord(page.thumbnail) || typeof page.thumbnail.source !== 'string') continue
     const url = safeSourceUrl(page.fullurl)
     const imageUrl = safeSourceUrl(page.thumbnail.source)
     if (!url || !imageUrl || !['ru.wikipedia.org','en.wikipedia.org'].includes(new URL(url).hostname) || new URL(imageUrl).hostname !== 'upload.wikimedia.org') continue
