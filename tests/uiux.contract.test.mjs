@@ -1533,6 +1533,18 @@ test('mobile profile centers the identity and gives all widgets one shared surfa
   assert.equal(desktop.get('display'), 'contents')
   assert.equal(mobile.get('display'), 'flex')
   assert.equal(mobile.get('border-radius'), 'var(--radius-xl)')
+  const mobileRules = new Map()
+  root.walkRules((rule) => {
+    if (rule.parent.type !== 'atrule' || rule.parent.name !== 'media' || !rule.parent.params.includes('767px')) return
+    const declarations = mobileRules.get(rule.selector) ?? new Map()
+    rule.walkDecls((decl) => declarations.set(decl.prop, decl.value))
+    mobileRules.set(rule.selector, declarations)
+  })
+  assert.equal(mobileRules.get('.identity-photo')?.get('align-self'), 'center')
+  assert.equal(mobileRules.get('.tile--identity:not(.is-editing) [data-profile-edit]')?.get('inline-size'), '100%')
+  assert.equal(mobileRules.get('.badge-grid')?.get('grid-template-columns'), 'repeat(auto-fit, minmax(min(100%, 8rem), 1fr))')
+  assert.equal(mobileRules.get('.badge__copy strong')?.get('white-space'), 'normal')
+  assert.equal(mobileRules.get('.tile-head')?.get('flex-wrap'), 'wrap')
   assert.match(profile, /class="mobile-profile-intro">\s*<h1>\{\{ displayName \}\}<\/h1>/)
   assert.match(profile, /class="profile-widgets"[\s\S]+?tile--heatmap[\s\S]+?tile--badges/)
 })

@@ -1506,7 +1506,8 @@ async function saveProfile() {
       'avatar'
       'identity'
       'widgets';
-    gap: var(--space-2);
+    gap: var(--space-3);
+    min-inline-size: 0;
   }
 
   .tile--avatar,
@@ -1522,6 +1523,11 @@ async function saveProfile() {
     padding-block-start: var(--space-4);
   }
 
+  .identity-photo {
+    align-self: center;
+    max-inline-size: 100%;
+  }
+
   .avatar-upload {
     inline-size: calc(var(--space-16) + var(--space-6));
     border-radius: var(--radius-full);
@@ -1531,7 +1537,8 @@ async function saveProfile() {
     display: grid;
     justify-items: center;
     gap: var(--space-1);
-    max-inline-size: 30rem;
+    inline-size: min(100%, 30rem);
+    min-inline-size: 0;
     padding-inline: var(--space-3);
     text-align: center;
     overflow-wrap: anywhere;
@@ -1558,7 +1565,12 @@ async function saveProfile() {
 
   .tile--identity:not(.is-editing) {
     .identity-heading {
-      justify-content: center;
+      justify-content: stretch;
+    }
+
+    [data-profile-edit] {
+      inline-size: 100%;
+      min-block-size: var(--touch-target);
     }
 
     .identity-heading h2,
@@ -1583,7 +1595,7 @@ async function saveProfile() {
     flex-direction: column;
     gap: var(--space-4);
     min-inline-size: 0;
-    margin-block-start: var(--space-3);
+    margin-block-start: 0;
     padding: var(--space-4) var(--space-3);
     border: var(--ui-border);
     border-radius: var(--radius-xl);
@@ -1601,6 +1613,61 @@ async function saveProfile() {
       border-block-start: var(--ui-border);
       border-radius: 0;
     }
+  }
+
+  .tile-head {
+    flex-wrap: wrap;
+  }
+
+  .tile-head__title {
+    flex: 1 1 100%;
+  }
+
+  .tile-head__aside {
+    max-inline-size: 100%;
+    margin-inline-start: auto;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .badge-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+    gap: var(--space-2);
+  }
+
+  .badge {
+    inline-size: 100%;
+    min-block-size: calc(var(--touch-target) + var(--space-8));
+    padding: var(--space-3) var(--space-2);
+
+    :deep(.label) {
+      flex-direction: column;
+      justify-content: center;
+      gap: var(--space-2);
+      white-space: normal;
+      text-align: center;
+    }
+  }
+
+  .badge__copy {
+    justify-items: center;
+    max-inline-size: 100%;
+
+    strong {
+      max-inline-size: 100%;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      text-align: center;
+    }
+
+    .badge__status {
+      justify-self: center;
+    }
+  }
+
+  .heatmap-legend {
+    justify-content: center;
+    flex-wrap: wrap;
   }
 
   .pair {
