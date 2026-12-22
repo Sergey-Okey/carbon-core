@@ -65,16 +65,36 @@ function parseResultOptions(value: unknown): Array<{ label: string; icon?: strin
 }
 
 type Stage = { title: string; description: string; tasks: string[]; parent: number }
+
+function normalizedPlanText(value: string): string {
+  return value
+    .trim()
+    .replace(/^[-•*\\s]+/u, '')
+    .replace(/^\\d+[.)]\\s*/u, '')
+    .toLocaleLowerCase('ru')
+    .replace(/ё/g, 'е')
+    .replace(/[^\\p{L}\\p{N}]+/gu, ' ')
+    .trim()
+}
+
 function validStages(value: unknown): value is Stage[] {
   if (!Array.isArray(value) || value.length > 12) return false
   const titles = new Set<string>()
+  const tasks = new Set<string>()
   for (const [index, item] of value.entries()) {
     if (!isClosed(item, stage.required) || !line(item.title, 160) || !item.title.trim() ||
       looksLikeSecret(item.title) || !line(item.description, 400) || !items(item.tasks, 3, 160) ||
       typeof item.parent !== 'number' || !Number.isInteger(item.parent) || item.parent < -1 || item.parent >= index) return false
-    const key = item.title.replace(/^\s*\d+[.)]?\s*/, '').trim().toLowerCase()
-    if (!key || titles.has(key)) return false
-    titles.add(key)
+
+    const titleKey = normalizedPlanText(item.title)
+    if (!titleKey || titles.has(titleKey)) return false
+    titles.add(titleKey)
+
+    for (const task of item.tasks) {
+      const taskKey = normalizedPlanText(task)
+      if (!taskKey || tasks.has(taskKey)) return false
+      tasks.add(taskKey)
+    }
   }
   return true
 }
