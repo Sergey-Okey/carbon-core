@@ -110,6 +110,31 @@ test('неизвестные инструменты и операции без �
   assert.equal((await executeTimiTool(call,{...ctx,input:'Архивируй задачу'})).action.kind,'archiveTask')
   assert.equal((await executeTimiTool({...call,function:{name:'get_life_profile',arguments:'{"user_id":"victim"}'}},ctx)).result.length,0)
 })
+
+test('явная декомпозиция цели может записать план на активную доску без слова «доска»', async () => {
+  const call = {
+    id: 'plan',
+    type: 'function',
+    function: {
+      name: 'decompose_goal',
+      arguments: JSON.stringify({
+        goal_text: 'Запустить небольшой бизнес',
+        horizon: 'month',
+        stages: [{ title: 'Проверить спрос', tasks: ['Провести пять интервью'] }],
+      }),
+    },
+  }
+  const ctx = { input: 'Составь план запуска бизнеса', snapshot: scope, lifeProfile: [], memory: [], readOnly: false }
+  const proposed = await executeTimiTool(call, ctx)
+  assert.equal(proposed.action?.kind, 'createBoardPlan')
+  assert.equal(proposed.result.applied, false)
+
+  const noBoard = await executeTimiTool(call, { ...ctx, snapshot: { ...scope, activeBoard: null } })
+  assert.equal(noBoard.action, undefined)
+
+  const hypothetical = await executeTimiTool(call, { ...ctx, input: 'Как составить план запуска бизнеса?' })
+  assert.equal(hypothetical.action, undefined)
+})
 test('function calling передаёт tool result и не раскрывает reasoning в ответе', async t => {
   const original=globalThis.fetch
   t.after(()=>{globalThis.fetch=original})
