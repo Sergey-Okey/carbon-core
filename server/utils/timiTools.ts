@@ -6,6 +6,7 @@ import { normalizeReply, type TimiAction } from './aiProtocol'
 import { TIMI_RESULT_INSTRUCTION, type AiPromptWorkspaceSnapshot } from './aiPrompt'
 import { parseTimiResult, timiResultTool, type ResultKind } from './timiResult'
 import { allowsGuideChanges, allowedGuideActions, safeGuideValue } from './timiGuide'
+import { timiResultKind } from './timiIntent'
 import { collectTimiSearch, publicSearchQuery, refinedPublicSearchQuery, timiWebMode, type TimiSearchEvidence } from './aiSearch'
 
 const str = { type: 'string' }
@@ -56,10 +57,10 @@ function parsedArgs(raw: string): Record<string, unknown> | null {
   } catch { return null }
 }
 
-function normalizedProposal(action: unknown, ctx: ToolContext): TimiAction | undefined {
+function normalizedProposal(action: unknown, ctx: ToolContext, allowPlannerWrite = false): TimiAction | undefined {
   if (ctx.readOnly || !allowsGuideChanges(ctx.input)) return undefined
   const reply = normalizeReply(JSON.stringify({ message: 'Предложение', actions: [action] }))
-  const proposed = allowedGuideActions(ctx.input, reply?.actions ?? [])[0]
+  const proposed = allowedGuideActions(ctx.input, reply?.actions ?? [], allowPlannerWrite ? 'new' : null)[0]
   if (!proposed) return undefined
   if (['createBoard','deleteBoard'].includes(proposed.kind) && ctx.snapshot?.activeBoardOnly) return undefined
   if (['archiveTask','updateTask'].includes(proposed.kind) && !ctx.snapshot?.tasks?.some(task => task.id === proposed.payload.id)) return undefined
@@ -128,7 +129,8 @@ export async function executeTimiTool(call: ModelCall, ctx: ToolContext): Promis
       return { result: evidence.block, search: evidence }
     }
   }
-  const action = normalizedProposal(proposal, ctx)
+  const explicitPlan = call.function.name === 'decompose_goal' && timiResultKind(ctx.input) === 'plan' && Boolean(ctx.snapshot?.activeBoard?.id)
+  const action = normalizedProposal(proposal, ctx, explicitPlan)
   return action ? { result: { proposed: action, applied: false }, action } : { result: { error: 'Нет прямого разрешения, данных или доступного действия. Ничего не изменено.' } }
 }
 
