@@ -41,7 +41,7 @@
           <TimiHeroOrb ref="sphere" :animated="settings.animationsEnabled" :mode="voiceMode" />
         </div>
         <span v-if="voiceActive" class="timi-hub__voice-label" role="status">
-          {{ voiceMode === 'listening' ? 'Слушаю' : voiceMode === 'thinking' ? 'Думаю' : 'Отвечаю' }}
+          {{ voiceMode === 'listening' ? 'Слушаю' : voiceMode === 'thinking' ? (status === 'typing' ? progressLabel : 'Распознаю речь…') : 'Отвечаю' }}
         </span>
       </div>
       <template v-else-if="!pendingCard">
@@ -74,10 +74,12 @@
           :message="message"
           :mobile-workspace="isMobile && !docked"
           :latest="index === messages.length - 1"
+          :question-in-panel="index === messages.length - 1 && pendingOptions.length > 0"
           :hide-widget="isMobile && !docked && index === messages.length - 1 && message.role === 'agent' && status !== 'typing'"
           :can-retry="message.failed && index === messages.length - 1 && hasPrompt(index) && !demoBlocked"
           :can-regenerate="!isDemo && !message.failed && (isMobile || index === messages.length - 1) && hasPrompt(index)"
           :regenerating="regeneratingId === message.id"
+          :progress-label="progressLabel"
           :regeneration-error="regenerationError?.id === message.id ? regenerationError.text : undefined"
           :disabled="status === 'typing' || demoBlocked"
           @edit="onEditMessage"
@@ -96,15 +98,15 @@
         <span ref="typingOrb" class="timi-hub__typing-avatar" :class="{ 'is-in-flight': orbInFlight }">
           <TimiAvatar :size="24" spin thinking />
         </span>
-        <span class="timi-hub__typing-chip">{{ buildingPlan ? result : 'Собираю ответ…' }}</span>
+        <span class="timi-hub__typing-chip">{{ progressLabel }}</span>
       </div>
       <div
         v-else-if="status === 'typing' && !regeneratingId && !voiceActive"
         class="timi-hub__typing"
-        :aria-hidden="buildingPlan ? undefined : 'true'"
+        role="status"
       >
-        <span v-if="buildingPlan" class="timi-hub__typing-note" role="status">
-          Составляю план…
+        <span class="timi-hub__typing-note">
+          {{ progressLabel }}
         </span>
         <span class="timi-hub__dot" />
         <span class="timi-hub__dot" />
@@ -147,11 +149,11 @@ import { useTimiDemoQuota } from '~/composables/useTimiDemoQuota'
 const props = defineProps<{ attachedDock?: boolean }>()
 const emit = defineEmits<{ ready: []; close: [] }>()
 const {
-  phase, pendingCard, activeChatId, messages, status, loadHistory, buildingPlan, editUserMessage,
+  progressLabel, pendingCard, pendingOptions, activeChatId, messages, status, loadHistory, editUserMessage,
   retryLast, regenerateReply, regeneratingId, regenerationError, cancelQueued, applyWidgetAction,
 } = useTimi()
 const { isDemo, exhausted } = useTimiDemoQuota()
-const demoBlocked = computed(() => isDemo.value && exhausted.value)
+const demoBlocked = computed(() => exhausted.value)
 
 function hasPrompt(index: number) {
   const answer = messages.value[index]
@@ -252,14 +254,12 @@ const lastDockMessage = computed(() => {
 })
 const result = computed(() => {
   if (status.value === 'typing') {
-    if (phase.value === 'context') return 'Собираю контекст…'
-    if (phase.value === 'apply') return 'Применяю изменения…'
-    return buildingPlan.value ? 'Составляю план…' : 'Готовлю ответ…'
+    return progressLabel.value
   }
   const last = messages.value.at(-1)
   if (last?.role !== 'agent') return 'Ответ остановлен'
-  const answer = last.text || last.question || 'План обновлён'
-  return last.question && !last.options?.length && !answer.includes(last.question)
+  const answer = last.text || last.question || 'Ответ завершён'
+  return last.question && !pendingOptions.value.length && !answer.includes(last.question)
     ? [answer, last.question].join('\n\n')
     : answer
 })
@@ -868,13 +868,17 @@ watch(
       color: var(--timi-ink-dim);
     }
 
+    .timi-feed-enter-from { transform: translateY(7px); }
+
+    .timi-feed-enter-active { transition-duration: 235ms; }
+
     .timi-hub__feed {
       --timi-underlap: 18px;
       inline-size: min(100%, 700px);
       align-self: center;
       gap: var(--space-3);
       margin-block-end: max(0px, var(--timi-reserved-dock) - var(--timi-underlap));
-      padding-inline: var(--space-3);
+      padding-inline: var(--space-1);
       padding-block-end: calc(var(--space-2) + var(--timi-underlap));
     }
 

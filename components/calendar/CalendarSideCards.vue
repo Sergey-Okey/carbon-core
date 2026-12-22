@@ -33,68 +33,12 @@
       </p>
     </CalendarAgendaSection>
 
-    <CalendarAgendaSection title="События за месяц" class="side-card" trigger-class="side-card__toggle" body-class="side-card__body">
-      <template #title><span class="side-card__title">События</span> за месяц</template>
-      <ul v-if="calendarEventItems.length" class="side-card__timeline">
-        <li
-          v-for="event in calendarEventItems"
-          :key="`${event.key}-${event.id}`"
-          class="side-card__timeline-item"
-        >
-          <CalendarItemCard
-            :time="event.time"
-            :title="event.title"
-            kind="event"
-            title-action
-            :title-action-label="`Изменить событие «${event.title}»`"
-            @open="emit('edit-event', event.id)"
-            :details-id="`${cardId}-event-${event.id}-details`"
-            :expanded="expandedEventId === event.id"
-            :toggle-label="`${expandedEventId === event.id ? 'Свернуть' : 'Показать'} сведения о событии «${event.title}»`"
-            @toggle-details="toggleEventDetails(event.id)"
-          >
-            <template #meta>
-              <span class="side-card__timeline-date">{{ event.dateLabel }}</span>
-            </template>
-            <template #actions>
-              <AppButton type="button" size="md" variant="ghost" @click="emit('edit-event', event.id)">
-                <Pencil :size="16" aria-hidden="true" />
-                Изменить
-              </AppButton>
-              <AppButton
-                type="button"
-                size="md"
-                variant="ghost"
-                class="calendar-item-card__danger-action"
-                @click="emit('delete-event', event.id)"
-              >
-                <Trash2 :size="16" aria-hidden="true" />
-                Удалить событие
-              </AppButton>
-            </template>
-          </CalendarItemCard>
-        </li>
-      </ul>
-      <p v-else class="side-card__empty">В {{ prepositionalMonthLabel(props.monthKey) }} событий не запланировано.</p>
-      <AppButton
-        type="button"
-        size="md"
-        class="side-card__add"
-        variant="secondary"
-        @click="emit('add-event')"
-      >
-        Добавить событие
-      </AppButton>
-    </CalendarAgendaSection>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import Pencil from 'lucide-vue-next/dist/esm/icons/pencil.js'
-import Trash2 from 'lucide-vue-next/dist/esm/icons/trash-2.js'
-import type { CalendarEvent } from '~/types/calendarEvent.types'
-import { dateFromKey, MONTHS_GENITIVE, prepositionalMonthLabel } from '~/utils/calendarMath'
+import { computed } from 'vue'
+import { MONTHS_GENITIVE, prepositionalMonthLabel } from '~/utils/calendarMath'
 import {
   groupHolidayRanges,
   holidaysInMonth,
@@ -104,8 +48,6 @@ import { pluralRu } from '~/utils/pluralRu'
 
 const props = defineProps<{
   monthKey: string
-  monthTitle: string
-  calendarEvents: CalendarEvent[]
   holidays: CalendarHoliday[]
   nextYearHolidays: CalendarHoliday[]
   holidaysLoading: boolean
@@ -113,18 +55,8 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  'add-event': []
-  'edit-event': [id: string]
-  'delete-event': [id: string]
   'holidays-retry': []
 }>()
-
-const cardId = useId()
-const expandedEventId = ref<string | null>(null)
-
-function toggleEventDetails(eventId: string): void {
-  expandedEventId.value = expandedEventId.value === eventId ? null : eventId
-}
 
 const WEEKDAYS_SHORT = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб']
 
@@ -160,30 +92,6 @@ const holidayRanges = computed(() =>
   })
 )
 
-type CalendarEventItem = {
-  id: string
-  key: string
-  dateLabel: string
-  time: string
-  title: string
-}
-
-const calendarEventItems = computed<CalendarEventItem[]>(() =>
-  props.calendarEvents
-    .filter((event) => event.dateKey.slice(0, 7) === props.monthKey)
-    .map((event) => {
-      const date = dateFromKey(event.dateKey)
-      return {
-        id: event.id,
-        key: event.dateKey,
-        dateLabel: `${date.getDate()} ${MONTHS_GENITIVE[date.getMonth()] ?? ''}, ${WEEKDAYS_SHORT[date.getDay()] ?? ''}`,
-        time: event.time ?? '',
-        title: event.title,
-      }
-    })
-    .sort((a, b) => a.key.localeCompare(b.key) || (a.time || '24:00').localeCompare(b.time || '24:00'))
-)
-
 </script>
 
 <style scoped lang="scss">
@@ -192,8 +100,6 @@ const calendarEventItems = computed<CalendarEventItem[]>(() =>
   gap: var(--space-3);
   min-inline-size: 0;
 }
-
-.side-card__add { justify-self: start; }
 
 .side-card__empty, .holiday-error {
   margin: 0;
@@ -211,7 +117,7 @@ const calendarEventItems = computed<CalendarEventItem[]>(() =>
   cursor: pointer;
 }
 
-.holiday-list, .side-card__timeline {
+.holiday-list {
   padding: 0;
   margin: 0;
   list-style: none;

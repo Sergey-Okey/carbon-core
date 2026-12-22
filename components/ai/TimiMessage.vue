@@ -28,10 +28,10 @@
       </div>
     </form>
 
-    <p v-else-if="regenerating" class="timi-message__bubble is-regenerating" role="status">Обновляю ответ…</p>
+    <p v-else-if="regenerating" class="timi-message__bubble is-regenerating" role="status">{{ progressLabel || 'Обновляю ответ…' }}</p>
     <p v-else-if="message.text" class="timi-message__bubble">{{ message.text }}</p>
 
-    <p v-if="!editing && !regenerating && message.question && (!message.options?.length || (mobileWorkspace && !latest)) && !message.text.includes(message.question)" class="timi-message__bubble">{{ message.question }}</p>
+    <p v-if="!editing && !regenerating && message.question && !questionInPanel && !message.text.includes(message.question)" class="timi-message__bubble">{{ message.question }}</p>
 
     <TimiWidget
       v-if="message.widget && !hideWidget && !regenerating"
@@ -39,6 +39,14 @@
       class="timi-message__widget"
       @action="emit('widget-action', $event)"
     />
+
+    <div v-if="mobileWorkspace && message.actions?.length && !regenerating" class="timi-message__action-summary">
+      <p>{{ message.actions.some(action => action.kind !== 'warn') ? 'Что изменилось' : 'Изменения не внесены' }}</p>
+      <ul>
+        <li v-for="action in message.actions" :key="action.id" :class="{ 'is-warning': action.kind === 'warn' }">{{ action.text }}</li>
+      </ul>
+      <p v-if="message.actions.some(action => action.boardChange && action.kind !== 'warn')">Откройте доску на компьютере, чтобы увидеть изменения.</p>
+    </div>
 
     <p v-if="message.searched && !regenerating" class="timi-message__search">
       {{ mobileWorkspace ? 'Поиск:' : 'Искал в интернете —' }} {{ message.searched }}
@@ -103,10 +111,12 @@ const props = defineProps<{
   message: TimiMessageModel
   mobileWorkspace?: boolean
   latest?: boolean
+  questionInPanel?: boolean
   hideWidget?: boolean
   canRetry?: boolean
   canRegenerate?: boolean
   regenerating?: boolean
+  progressLabel?: string
   regenerationError?: string
   disabled?: boolean
 }>()
@@ -182,6 +192,19 @@ function submitEdit() {
   &--user {
     align-self: flex-end;
     align-items: flex-end;
+  }
+
+  &__action-summary {
+    display: grid;
+    gap: var(--space-1);
+    padding: var(--space-2) var(--space-3);
+    border-inline-start: var(--focus-ring-width) solid var(--color-accent);
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+
+    p, ul { margin: 0; }
+    ul { padding-inline-start: var(--space-4); }
+    .is-warning { color: var(--color-error); }
   }
 
   &__bubble {
@@ -396,8 +419,8 @@ function submitEdit() {
 
   .timi-message__tools {
     align-items: center;
-    gap: calc(var(--touch-target) - var(--space-8));
-    padding: 0 calc((var(--touch-target) - var(--space-8)) / 2);
+    gap: var(--space-1);
+    padding: 0;
     opacity: 1;
   }
 
@@ -410,7 +433,8 @@ function submitEdit() {
     &::before {
       content: '';
       position: absolute;
-      inset: calc((var(--space-8) - var(--touch-target)) / 2);
+      inset-block: calc((var(--space-8) - var(--touch-target)) / 2);
+      inset-inline: -2px;
     }
     &:active { opacity: 0.4; }
   }

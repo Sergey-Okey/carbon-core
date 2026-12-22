@@ -26,7 +26,7 @@ test('every AI endpoint is rate limited', () => {
   assert.match(act, /envInt\('AI_RATE_LIMIT_GUEST', 5\)/)
   assert.match(act, /envInt\('AI_RATE_LIMIT_USER', 20\)/)
   assert.match(act, /enforceRateLimit\(event, session \? 'ai-act' : 'ai-act-guest', session \? userLimit : guestLimit, 15 \* 60 \* 1000\)/)
-  assert.match(act, /return session \? respond\(\) : withTimiDemoQuota\(event, respond\)/)
+  assert.match(act, /return paid \? respond\(\) : withTimiDemoQuota\(event, respond, session\?\.id\)/)
   assert.match(read('server/api/ai/demo-quota.get.ts'), /enforceRateLimit\(event, 'ai-demo-quota', 60, 60_000\)/)
 
   for (const file of [
@@ -69,30 +69,28 @@ test('provider errors map to HTTP status and follow no redirects', () => {
   assert.match(provider, /redirect: 'error'/)
 })
 
-test('agent errors speak in ten rotating human lines', () => {
+test('agent errors report the real failure instead of random canned replies', () => {
   const composable = read('composables/useTimi.ts')
-  const block = composable.match(/export const TIMI_ERROR_LINES = \[([\s\S]*?)\] as const/)
-  assert.ok(block, 'нет массива фраз об ошибке')
-  const lines = block[1].match(/'[^']+'/g) || []
-  assert.equal(lines.length, 10)
-  for (const line of lines) {
-    assert.ok(line.length > 12, line)
-  }
-  assert.match(composable, /export const TIMI_ERROR_TOPIC = '[^']+'/)
-  assert.match(composable, /if \(index === lastErrorPick\) index = \(index \+ 1\) % TIMI_ERROR_LINES\.length/)
+  assert.doesNotMatch(composable, /TIMI_ERROR_LINES|Тими приболел|Тими спит/)
+  assert.match(composable, /timiErrorLine\(\): string \{ return TIMI_ERROR_TEXT \}/)
 })
 
-test('long plans show a building indicator instead of silence', () => {
+test('all requests show actual work phases and only confirmed actions', () => {
   const hub = read('components/ai/TimiHub.vue')
   const panel = read('components/ai/TimiPanel.vue')
-  const composable = read('composables/useTimi.ts')
-
-  assert.match(hub, /v-if="buildingPlan" class="timi-hub__typing-note" role="status">\s*Составляю план…/)
-  assert.match(hub, /:aria-hidden="buildingPlan \? undefined : 'true'"/)
-  assert.match(panel, /Строю план…/)
-  assert.match(composable, /const buildingPlan = ref\(false\)/)
-  assert.match(composable, /PLAN_REQUEST_RE/)
-  assert.match(composable, /buildingPlan: computed/)
+  const message = read('components/ai/TimiMessage.vue')
+  const client = read('composables/useTimi.ts')
+  assert.match(hub, /timi-hub__typing-note[\s\S]*?progressLabel/)
+  assert.match(panel, /status\.value === 'typing'\) return progressLabel\.value/)
+  assert.match(client, /\/api\/ai\/progress/)
+  assert.match(client, /\.finally\(progress.stop\)/)
+  assert.match(client, /appendMessage\(\{ \.\.\.answer, actions: applied \}\)/)
+  assert.match(message, /message\.actions\.some\(action => action\.boardChange && action\.kind !== 'warn'\)/)
+  assert.match(message, /Откройте доску на компьютере/)
+  const progress = read('server/api/ai/progress.get.ts')
+  assert.match(progress, /enforceRateLimit/)
+  assert.match(progress, /readOAuthSession\(event\)\?\.id/)
+  assert.match(progress, /no-store/)
 })
 
 test('every protocol action has a client handler', async () => {

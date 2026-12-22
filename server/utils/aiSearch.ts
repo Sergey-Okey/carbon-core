@@ -1,3 +1,4 @@
+import { markTimiProgress } from './timiProgress'
 import { Buffer } from 'node:buffer'
 import type { LookupAddress } from 'node:dns'
 import { lookup } from 'node:dns/promises'
@@ -233,6 +234,7 @@ export async function searchWeb(query: string, limit = MAX_RESULTS): Promise<Web
   const cached = cache.get(q)
   if (cached && Date.now() - cached.at < CACHE_TTL_MS) return cached.results.slice(0, limit)
 
+  markTimiProgress('search')
   let results = await fetchDuckDuckGo(q).catch(() => [] as WebResult[])
   if (!results.length) results = await fetchBing(q).catch(() => [] as WebResult[])
   if (!results.length) results = await fetchWikipedia(q).catch(() => [] as WebResult[])
@@ -455,6 +457,7 @@ export async function readPage(rawUrl: string): Promise<WebPage | null> {
 
 export async function readPages(results: WebResult[]): Promise<WebPage[]> {
   const targets = results.slice(0, MAX_PAGES).map((row) => row.url)
+  if (targets.length) markTimiProgress('sources')
   const pages = await Promise.all(targets.map((url) => readPage(url).catch(() => null)))
   return pages.filter((page): page is WebPage => Boolean(page))
 }

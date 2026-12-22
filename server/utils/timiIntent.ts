@@ -1,4 +1,4 @@
-import type { AiConfig } from './aiConfig'
+import { TIMI_POLZA_MODEL, type AiConfig } from './aiConfig'
 import type { ChatMessage } from './aiProvider'
 
 export type TimiIntent = 'executor' | 'coach' | 'planner'
@@ -16,15 +16,14 @@ export function classifyTimiIntent(input: string, history: ChatMessage[] = []): 
   return 'coach'
 }
 
-export function selectTimiConfig(config: AiConfig, intent: TimiIntent, planOverride: string | null, voice = false): AiConfig {
+export function selectTimiConfig(config: AiConfig, intent: TimiIntent, planOverride: string | null, voice = false, input = ''): AiConfig {
   const complex = !voice && intent === 'planner'
   if (config.transport === 'openai-gpt5') return { ...config, reasoningEffort: voice ? 'none' : complex ? 'medium' : 'low' }
-  if (config.transport === 'polza' && config.model.startsWith('deepseek/')) {
-    return {
-      ...config,
-      model: complex ? (planOverride || 'deepseek/deepseek-v4-pro-0813') : config.model,
-      thinking: complex,
-    }
+  if (config.transport === 'polza') {
+    // Give substantive coaching the same reasoning mode as a plan, without
+    // paying for thinking on simple greetings, direct actions or voice.
+    const coaching = !voice && intent === 'coach' && (input.trim().length > 24 || /(?:как|почему|объясни|сравни|помоги|посоветуй|выбрать)/iu.test(input))
+    return { ...config, model: TIMI_POLZA_MODEL, fallback: undefined, thinking: complex || coaching }
   }
   if (config.transport === 'deepseek') {
     return { ...config, model: complex ? (planOverride || 'deepseek-v4-pro') : config.model, thinking: complex }

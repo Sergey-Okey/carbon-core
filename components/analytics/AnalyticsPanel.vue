@@ -16,11 +16,9 @@
       />
       <AppButton
         class="analytics__add"
-        aria-label="Добавить виджет"
+        aria-label="Управление виджетами"
         aria-haspopup="dialog"
         :aria-expanded="menuOpen"
-        :disabled="!hiddenWidgets.length"
-        :title="hiddenWidgets.length ? undefined : 'Все виджеты на месте'"
         @click="menuOpen = true"
       >
         <Plus :size="16" aria-hidden="true" />
@@ -28,19 +26,16 @@
       </AppButton>
     </div>
 
-    <AppModal v-if="menuOpen" title="Добавить виджет" size="sm" editor :editor-icon="LayoutGrid" @close="menuOpen = false">
-      <p v-if="!hiddenWidgets.length" class="analytics__menu-empty">
-        <Check :size="16" aria-hidden="true" />
-        Все виджеты на месте
-      </p>
-      <div v-else class="analytics__menu" role="group" aria-label="Скрытые виджеты">
+    <AppModal v-if="menuOpen" title="Виджеты" size="sm" editor :editor-icon="LayoutGrid" @close="menuOpen = false">
+      <div class="analytics__menu" role="group" aria-label="Видимость виджетов">
         <AppButton
-          v-for="widget in hiddenWidgets"
+          v-for="widget in WIDGETS"
           :key="widget.id"
           variant="ghost"
           size="sm"
           class="analytics__menu-item"
-          @click="restoreWidget(widget.id)"
+          :aria-label="getWidgetVisibilityLabel(widget.id)"
+          @click="toggleWidget(widget.id)"
         >
           <span class="analytics__menu-icon" aria-hidden="true">
             <component :is="widget.icon" :size="16" />
@@ -49,7 +44,7 @@
             <span>{{ widget.title }}</span>
             <small>{{ widget.description }}</small>
           </span>
-          <Plus :size="16" class="analytics__menu-plus" aria-hidden="true" />
+          <component :is="settings.hiddenWidgets.includes(widget.id) ? Plus : Minus" :size="16" class="analytics__menu-action" aria-hidden="true" />
         </AppButton>
       </div>
     </AppModal>
@@ -397,7 +392,7 @@
 import Activity from 'lucide-vue-next/dist/esm/icons/activity.js'
 import CalendarDays from 'lucide-vue-next/dist/esm/icons/calendar-days.js'
 import CalendarRange from 'lucide-vue-next/dist/esm/icons/calendar-range.js'
-import Check from 'lucide-vue-next/dist/esm/icons/check.js'
+import Minus from 'lucide-vue-next/dist/esm/icons/minus.js'
 import CheckCircle2 from 'lucide-vue-next/dist/esm/icons/circle-check.js'
 import Clock from 'lucide-vue-next/dist/esm/icons/clock.js'
 import Crown from 'lucide-vue-next/dist/esm/icons/crown.js'
@@ -480,10 +475,6 @@ function showAllWidgets() {
   menuOpen.value = true
 }
 
-const hiddenWidgets = computed(() =>
-  WIDGETS.filter((widget) => settings.hiddenWidgets.includes(widget.id)),
-)
-
 const mobileLimit = 3
 const expanded = ref(false)
 const availableWidgets = computed(() =>
@@ -504,13 +495,21 @@ function isWidgetVisible(id: string) {
   return WIDGETS.find((widget) => widget.id === id)?.category === activeFilter.value
 }
 
-function restoreWidget(id: AnalyticsWidgetId) {
+function getWidgetVisibilityLabel(id: AnalyticsWidgetId) {
+  const action = settings.hiddenWidgets.includes(id) ? 'Показать' : 'Скрыть'
+  return `${action} виджет «${widgetLabel(id)}»`
+}
+
+function toggleWidget(id: AnalyticsWidgetId) {
+  if (!settings.hiddenWidgets.includes(id)) {
+    settings.hideWidget(id)
+    return
+  }
   settings.showWidget(id)
   if (activeFilter.value !== 'all' && widgetMeta(id)?.category !== activeFilter.value) {
     activeFilter.value = 'all'
   }
   if (extraWidgets.value && !isWidgetVisible(id)) expanded.value = true
-  menuOpen.value = false
 }
 const rangeDays = computed({
   get: () => uiStore.analyticsRangeDays,
@@ -821,7 +820,7 @@ function onTileDragEnd() {
 }
 
 .analytics__menu-icon,
-.analytics__menu-plus {
+.analytics__menu-action {
   flex: 0 0 auto;
   color: var(--color-text-secondary);
 }
@@ -833,16 +832,8 @@ function onTileDragEnd() {
   block-size: var(--space-6);
 }
 
-.analytics__menu-plus {
+.analytics__menu-action {
   margin-inline: var(--space-1);
-}
-
-.analytics__menu-empty {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  margin: 0;
-  color: var(--color-text-secondary);
 }
 
 .analytics-grid {

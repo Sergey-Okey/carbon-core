@@ -39,6 +39,7 @@ const TOP_DIR_ALLOW = new Set([
   '.agents',
   '.build-temp',
   '.git',
+  '.github',
   '.githooks',
   '.idea',
   '.mimosa',

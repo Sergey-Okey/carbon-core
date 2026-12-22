@@ -9,14 +9,15 @@ const { normalizeReply } = await jiti.import('../server/utils/aiProtocol.ts')
 const { allowedGuideActions } = await jiti.import('../server/utils/timiGuide.ts')
 const { needsActionConfirmation, bulkArchiveActions, prepareConfirmation } = await jiti.import('../server/utils/timiConfirm.ts')
 const { executeTimiTool, requestTimiTools } = await jiti.import('../server/utils/timiTools.ts')
-const cfg = { model:'deepseek/deepseek-v4-flash-0731', transport:'polza', baseUrl:'https://polza.ai/api/v1', apiKey:'fixture-not-real', timeoutMs:1000 }
+const cfg = { model:'deepseek/deepseek-v4.1-flash-1214', transport:'polza', baseUrl:'https://polza.ai/api/v1', apiKey:'fixture-not-real', timeoutMs:1000 }
 const scope = { activeBoard:{id:'b',name:'Цель'}, activeBoardOnly:true, tasks:[{id:'a',title:'Проверить спрос',type:'TASK_WEEK',onBoard:true},{id:'other',type:'TASK_WEEK',title:'Чужая задача',onBoard:false}], habits:[{id:'h', title:'Ходить'}], boards:[{id:'b',name:'Цель'}], planning:{partial:false} }
-test('маршрутизация Flash для команды, Pro для сложных целей и уточнений', () => {
+test('Polza: одна модель Flash для команды, сложных целей и уточнений', () => {
   assert.equal(classifyTimiIntent('Создай задачу купить продукты'),'executor')
   assert.equal(classifyTimiIntent('Составь план запуска бизнеса'),'planner')
   assert.equal(classifyTimiIntent('Только на пятницу',[{role:'user',content:'Составь план запуска бизнеса'}]),'planner')
   assert.equal(selectTimiConfig(cfg,'executor',null).model,cfg.model)
-  assert.equal(selectTimiConfig(cfg,'planner',null).model,'deepseek/deepseek-v4-pro-0813')
+  assert.equal(selectTimiConfig(cfg,'planner','другая-модель').model,cfg.model)
+  assert.equal(selectTimiConfig(cfg,'planner',null).thinking,true)
   assert.equal(selectTimiConfig(cfg,'planner',null,true).model,cfg.model)
 })
 test('чувствительные поля требуют точного ввода, шифр не читается другим аккаунтом', () => {

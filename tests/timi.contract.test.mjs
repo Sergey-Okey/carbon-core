@@ -444,7 +444,7 @@ test('workspace snapshot lists stages of the active board with ids', () => {
   assert.match(timiSource, /milestone\.name/)
 })
 
-test('collapsed mobile panel sits flush with the safe area moved inside', () => {
+test('collapsed mobile panel sits flush with the safe area moved inside', async () => {
   assert.doesNotMatch(panelSource, /inset-block-end: env\(safe-area-inset-bottom/)
   assert.match(
     panelSource,
@@ -452,11 +452,14 @@ test('collapsed mobile panel sits flush with the safe area moved inside', () => 
   )
   assert.match(panelSource, /&\.is-compact:has\(\.timi-panel__applied\) \{/)
   assert.match(panelSource, /&\.has-choices \.timi-panel__applied \{\s*\n\s*order: -1;/)
-  assert.match(
-    panelSource,
-    /@include mobile \{[\s\S]*?z-index: calc\(var\(--z-modal\) - 1\)/,
-    'панель ввода не перекрывает модальные окна',
-  )
+  const tokens = await readFile(new URL('../assets/styles/tokens/_z-index.scss', import.meta.url), 'utf8')
+  const consent = await readFile(new URL('../components/base/AnalyticsConsent.vue', import.meta.url), 'utf8')
+  const sticky = Number(tokens.match(/--z-sticky:\s*(\d+)/)?.[1])
+  const modal = Number(tokens.match(/--z-modal:\s*(\d+)/)?.[1])
+  const stickyLayer = source => sticky + Number(source.match(/z-index: calc\(var\(--z-sticky\) \+ (\d+)\)/)?.[1])
+  const panel = stickyLayer(panelSource.slice(panelSource.indexOf('@include mobile {')))
+  assert.ok(panel < stickyLayer(consent), 'панель ввода не перекрывает запрос согласия')
+  assert.ok(panel < modal, 'панель ввода не перекрывает модальные окна')
 })
 
 const messageSource = await readFile(

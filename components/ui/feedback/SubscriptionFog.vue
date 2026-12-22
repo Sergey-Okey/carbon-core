@@ -1,13 +1,13 @@
 <template>
-  <section class="subscription-fog" :aria-labelledby="titleId">
+  <section class="subscription-fog" :class="{ 'is-compact': compact }" :aria-labelledby="titleId">
     <div class="subscription-fog__preview" aria-hidden="true">
       <span v-for="row in 6" :key="row" class="subscription-fog__placeholder" />
     </div>
     <div class="subscription-fog__mist" aria-hidden="true" />
     <div class="subscription-fog__message">
-      <span class="subscription-fog__icon" aria-hidden="true"><LockKeyhole :size="19" /></span>
-      <h2 :id="titleId">{{ featureTitle }}</h2>
-      <p>Доступно по подписке</p>
+      <span v-if="!compact" class="subscription-fog__icon" aria-hidden="true"><LockKeyhole :size="19" /></span>
+      <h2 :id="titleId">{{ compact ? 'Лимит запросов исчерпан' : featureTitle }}</h2>
+      <p v-if="!compact">Доступно по подписке</p>
       <AppButton variant="primary" href="/subscription">Оформить подписку</AppButton>
     </div>
   </section>
@@ -16,7 +16,7 @@
 <script setup lang="ts">
 import LockKeyhole from 'lucide-vue-next/dist/esm/icons/lock-keyhole.js'
 
-const props = defineProps<{ feature: 'sharing' | 'appearance' | 'timi' }>()
+const props = defineProps<{ feature: 'sharing' | 'appearance' | 'timi'; compact?: boolean }>()
 const titles = { sharing: 'Общие доски', appearance: 'Оформление', timi: 'Тими' }
 const featureTitle = computed(() => titles[props.feature])
 const titleId = useId()
@@ -36,6 +36,21 @@ const titleId = useId()
   background: var(--color-surface-1);
   color: var(--color-text-primary);
   text-align: center;
+}
+
+.subscription-fog.is-compact {
+  min-block-size: 0;
+  flex: 1;
+  border: 0;
+  background: transparent;
+
+  .subscription-fog__message {
+    margin: 0;
+    padding: var(--space-3);
+    background: transparent;
+  }
+
+  h2 { font-size: var(--text-sm); }
 }
 
 .subscription-fog__preview {

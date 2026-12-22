@@ -120,7 +120,7 @@ test.describe('календарь в приложении', () => {
     await expect(panelDate).not.toHaveText(beforeDate ?? '')
   })
 
-  test('кнопки листания на телефоне прижаты к правому краю', async ({ page }) => {
+  test('кнопки листания на телефоне равномерно заполняют строку', async ({ page }) => {
     await openDemoCalendar(page)
 
     await page.setViewportSize({ width: 390, height: 844 })
@@ -131,7 +131,10 @@ test.describe('календарь в приложении', () => {
     const toolbar = await page.locator('.calendar__toolbar').boundingBox()
     expect(period && mode && arrows && toolbar).toBeTruthy()
 
-    // Узкая раскладка (≤420px): три строки period/mode/nav; nav прижата к правому краю тулбара.
+    // Мобильная раскладка: три строки, кнопки заполняют ширину.
+    expect(Math.abs(arrows!.x - toolbar!.x)).toBeLessThan(2)
+    const widths = await page.locator('.calendar__nav button').evaluateAll(buttons => buttons.map(button => button.getBoundingClientRect().width))
+    expect(Math.max(...widths) - Math.min(...widths)).toBeLessThan(2)
     expect(Math.abs(arrows!.x + arrows!.width - (toolbar!.x + toolbar!.width))).toBeLessThan(2)
     expect(arrows!.y).toBeGreaterThan(mode!.y)
     expect(mode!.y).toBeGreaterThan(period!.y)
@@ -290,20 +293,19 @@ test.describe('календарь в приложении', () => {
     }
   })
 
-  test('справа карточки праздников и событий в системном стиле', async ({ page }) => {
+  test('справа праздники и один блок событий выбранного дня', async ({ page }) => {
     await openDemoCalendar(page)
 
     const cards = page.locator('.side-card')
-    await expect(cards).toHaveCount(2)
+    await expect(cards).toHaveCount(1)
     await expect(cards.nth(0).locator('.side-card__title')).toHaveText('Праздники')
-    await expect(cards.nth(1).locator('.side-card__title')).toHaveText('События')
     await expect(page.locator('.side-card--tim')).toHaveCount(0)
 
     const holidays = cards.nth(0)
-    const events = cards.nth(1)
     const dayPanel = page.locator('.day-panel')
     const holidaysToggle = holidays.locator('.side-card__toggle')
-    const eventsToggle = events.locator('.side-card__toggle')
+    const eventsToggle = dayPanel.getByRole('button', { name: 'События', exact: true })
+    await expect(page.getByRole('button', { name: 'События за месяц', exact: true })).toHaveCount(0)
     await expect(holidaysToggle).toHaveAttribute('aria-expanded', 'false')
     await expect(eventsToggle).toHaveAttribute('aria-expanded', 'false')
     await expect(dayPanel.locator('.day-panel__date')).toBeVisible()
@@ -374,6 +376,7 @@ test.describe('календарь в приложении', () => {
     await page.locator('#task-title').fill('Календарная задача')
     await page.locator('[data-tour="task-save"]').click()
 
+    await page.locator('.day-panel').getByRole('button', { name: 'Задачи', exact: true }).click()
     const task = page.locator('.task-entry').filter({ hasText: 'Календарная задача' })
     await expect(task).toBeVisible()
 
@@ -390,11 +393,11 @@ test.describe('календарь в приложении', () => {
     await expect(task).toHaveCount(0)
   })
 
-  test('событие можно раскрыть и удалить из списка месяца', async ({ page }) => {
+  test('событие можно раскрыть и удалить из списка выбранного дня', async ({ page }) => {
     await openDemoCalendar(page)
 
-    const eventsCard = page.locator('.side-card').nth(1)
-    await eventsCard.locator('.side-card__toggle').click()
+    const eventsCard = page.locator('.day-panel').getByRole('region', { name: 'События' })
+    await eventsCard.getByRole('button', { name: 'События', exact: true }).click()
     await eventsCard.getByRole('button', { name: 'Добавить событие' }).click()
     const eventDialog = page.getByRole('dialog', { name: 'Новое событие' })
     await eventDialog.getByLabel('Название').fill('Планирование календаря')
@@ -436,6 +439,10 @@ test.describe('календарь в приложении', () => {
     await expect(tasks.getByRole('button', { name: 'Добавить событие' })).toHaveCount(0)
     await expect(events.getByRole('button', { name: 'Добавить событие' })).toBeVisible()
 
+    await expect(tasks.getByRole('button', { name: 'Задачи', exact: true })).toHaveAttribute('aria-expanded', 'false')
+    await expect(events.getByRole('button', { name: 'События', exact: true })).toHaveAttribute('aria-expanded', 'false')
+    await panel.getByRole('button', { name: 'Привычки', exact: true }).click()
+    await events.getByRole('button', { name: 'События', exact: true }).click()
     const habit = panel.locator('.habit-row').first()
     await expect(habit).toBeVisible()
     const box = await habit.boundingBox()

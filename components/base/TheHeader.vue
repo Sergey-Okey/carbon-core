@@ -195,7 +195,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   min-block-size: var(--header-panel-height);
-  padding-inline: var(--space-3);
+  padding: var(--space-1) var(--space-3);
   border: var(--ui-border);
   border-radius: var(--radius-full);
   background-clip: padding-box;
@@ -214,7 +214,6 @@ onBeforeUnmount(() => {
 
 .header__panel.header__actions {
   min-block-size: var(--header-panel-height);
-  padding: var(--space-1);
 }
 
 .section-title {

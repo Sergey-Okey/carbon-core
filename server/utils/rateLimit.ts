@@ -26,13 +26,17 @@ function trim(now: number) {
   }
 }
 
-export function readRateLimit(event: H3Event, scope: string, limit: number) {
-  const bucket = buckets.get(`${scope}:${getClientIp(event)}`)
+export function readRateLimit(event: H3Event, scope: string, limit: number, actorId?: string) {
+  const bucket = buckets.get(bucketKey(event, scope, actorId))
   if (!bucket || bucket.resetAt <= Date.now()) return { limit, remaining: limit, resetAt: 0 }
   return { limit, remaining: Math.max(0, limit - bucket.count), resetAt: bucket.resetAt }
 }
 
-function consume(event: H3Event, scope: string, limit: number, windowMs: number) {
+function bucketKey(event: H3Event, scope: string, actorId?: string) {
+  return actorId === undefined ? `${scope}:${getClientIp(event)}` : `${scope}:account:${actorId}`
+}
+
+function consume(event: H3Event, scope: string, limit: number, windowMs: number, actorId?: string) {
   const now = Date.now()
   if (now >= nextSweepAt) {
     nextSweepAt = now + 60 * 1000
@@ -40,7 +44,7 @@ function consume(event: H3Event, scope: string, limit: number, windowMs: number)
   }
   trim(now)
 
-  const key = `${scope}:${getClientIp(event)}`
+  const key = bucketKey(event, scope, actorId)
   const current = buckets.get(key)
 
   if (!current || current.resetAt <= now) {
@@ -63,15 +67,15 @@ export function enforceRateLimit(event: H3Event, scope: string, limit: number, w
 }
 
 // Reserve before the first await. A late failure must never credit a newer window.
-export function reserveRateLimit(event: H3Event, scope: string, limit: number, windowMs: number) {
-  const bucket = consume(event, scope, limit, windowMs)
+export function reserveRateLimit(event: H3Event, scope: string, limit: number, windowMs: number, actorId?: string) {
+  const bucket = consume(event, scope, limit, windowMs, actorId)
   let released = false
   return () => {
     if (released) return
     released = true
     bucket.count -= 1
     if (bucket.count === 0) {
-      const key = `${scope}:${getClientIp(event)}`
+      const key = bucketKey(event, scope, actorId)
       if (buckets.get(key) === bucket) buckets.delete(key)
     }
   }

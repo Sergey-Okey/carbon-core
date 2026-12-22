@@ -1,4 +1,5 @@
 import type { AiConfig } from './aiConfig'
+import { markTimiProgress } from './timiProgress'
 
 export class AiProviderError extends Error {
   statusCode: number
@@ -82,6 +83,7 @@ export async function requestOnce(
   messages: ChatMessage[],
   maxTokens: number,
 ): Promise<string> {
+  markTimiProgress('model')
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), config.timeoutMs)
 

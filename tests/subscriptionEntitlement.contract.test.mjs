@@ -25,9 +25,11 @@ test('all collaborative access grant entry points require premium; readers and r
   }
 })
 
-test('Timi checkout gate preserves the anonymous guest and public landing', async () => {
+test('Timi free usage is scoped to the authenticated actor; media stays premium', async () => {
   const app = await read('server/api/ai/act.post.ts')
-  assert.match(app, /if \(session\) await requireActorSubscription\(session\.id\)/)
+  assert.match(app, /const paid = session \? \(await getActorSubscription\(session\.id\)\)\.active : false/)
+  assert.match(app, /withTimiDemoQuota\(event, respond, session\?\.id\)/)
+  assert.match(app, /if \(voiceInput && !paid\) throw createError/)
   assert.doesNotMatch(await read('server/api/ai/landing.post.ts'), /requireActorSubscription/)
 })
 

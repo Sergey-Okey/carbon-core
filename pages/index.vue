@@ -2460,6 +2460,18 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped lang="scss">
+.landing,
+.nav__panel {
+  --landing-gutter: clamp(var(--space-4), 4vw, var(--space-8));
+  --landing-nav-height: var(--space-16);
+  --landing-nav-top: env(safe-area-inset-top, 0px);
+  --landing-nav-edge: max(var(--landing-gutter), env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+
+  @media (max-width: 767px) {
+    --landing-nav-height: var(--space-14);
+  }
+}
+
 .landing {
   --content-max: 1200px;
 
@@ -2468,14 +2480,10 @@ onBeforeUnmount(() => {
 
   position: relative;
   min-block-size: 100vh;
-  padding-block-start: var(--space-14);
+  padding-block-start: calc(var(--landing-nav-height) + var(--landing-nav-top));
   background: var(--color-bg);
   color: var(--color-text-primary);
   font-family: var(--font-sans);
-
-  @media (min-width: 768px) {
-    padding-block-start: var(--space-16);
-  }
 
   img {
     -webkit-user-drag: none;
@@ -2484,7 +2492,7 @@ onBeforeUnmount(() => {
 
 .shell {
   inline-size: min(
-    calc(100% - 2 * clamp(var(--space-4), 4vw, var(--space-8))),
+    calc(100% - 2 * var(--landing-gutter)),
     var(--content-max)
   );
   margin-inline: auto;
@@ -2536,6 +2544,7 @@ onBeforeUnmount(() => {
   inset-block-start: 0;
   inset-inline: 0;
   z-index: var(--z-sticky);
+  padding-block-start: var(--landing-nav-top);
   border-block-end: 1px solid transparent;
   --nav-glass-filter: var(--glass-filter);
   background: color-mix(in srgb, var(--color-bg) 22%, transparent);
@@ -2565,7 +2574,8 @@ html:not(.light-theme) .nav {
   display: flex;
   align-items: center;
   gap: var(--space-4);
-  min-block-size: var(--space-16);
+  inline-size: min(calc(100% - 2 * var(--landing-nav-edge)), var(--content-max));
+  min-block-size: var(--landing-nav-height);
 }
 
 .nav__brand {
@@ -2597,10 +2607,31 @@ html:not(.light-theme) .nav {
   margin-inline-start: auto;
 }
 
-.nav__theme.nav__theme {
-  width: var(--touch-target);
-  height: var(--touch-target);
+.nav__actions .nav__theme,
+.nav__burger,
+.nav__panel-close {
+  flex: 0 0 var(--touch-target);
+  align-items: center;
+  justify-content: center;
+  inline-size: var(--touch-target);
+  block-size: var(--touch-target);
+  padding: 0;
   border-radius: var(--radius-full);
+  cursor: pointer;
+
+  :deep(svg) {
+    display: block;
+    inline-size: var(--control-glyph);
+    block-size: var(--control-glyph);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+}
+
+.nav__actions .nav__theme {
   box-shadow: none;
   color: var(--color-text-secondary);
 }
@@ -2613,21 +2644,9 @@ html:not(.light-theme) .nav {
 
 .nav__burger {
   display: none;
-  align-items: center;
-  justify-content: center;
-  inline-size: var(--touch-target);
-  block-size: var(--touch-target);
-  padding: 0;
   border: var(--ui-border);
-  border-radius: var(--radius-full);
   background: transparent;
   color: var(--color-text-secondary);
-  cursor: pointer;
-
-  &:focus-visible {
-    outline: 2px solid var(--color-accent);
-    outline-offset: 2px;
-  }
 }
 
 .nav__panel {
@@ -2650,24 +2669,12 @@ html:not(.light-theme) .nav {
 
 .nav__panel-close {
   position: absolute;
-  inset-block-start: calc(env(safe-area-inset-top, 0px) + var(--space-3));
-  inset-inline-end: max(var(--space-3), env(safe-area-inset-right, 0px));
+  inset-block-start: calc(var(--landing-nav-top) + (var(--landing-nav-height) - var(--touch-target)) / 2);
+  inset-inline-end: var(--landing-nav-edge);
   display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  inline-size: var(--touch-target);
-  block-size: var(--touch-target);
-  padding: 0;
   border: var(--ui-border);
-  border-radius: var(--radius-full);
   background: transparent;
   color: var(--color-accent);
-  cursor: pointer;
-
-  &:focus-visible {
-    outline: 2px solid var(--color-accent);
-    outline-offset: 2px;
-  }
 }
 
 .nav__panel-actions {
@@ -4527,13 +4534,18 @@ html:not(.light-theme) .hero__lead {
   }
 }
 
+.footer {
+  padding-block-end: env(safe-area-inset-bottom, 0px);
+}
+
 .footer__inner {
   display: flex;
   flex-wrap: wrap;
+  justify-content: space-between;
   align-items: center;
-  gap: var(--space-2) var(--space-5);
+  gap: var(--space-3) var(--space-5);
   min-block-size: var(--space-16);
-  padding-block: var(--space-2);
+  padding-block: var(--space-4);
 }
 
 .footer__nav {
@@ -4546,6 +4558,7 @@ html:not(.light-theme) .hero__lead {
   .footer__donate {
     display: inline-flex;
     align-items: center;
+    min-inline-size: 0;
     min-block-size: var(--touch-target);
     padding: 0;
     border: none;
@@ -4554,6 +4567,8 @@ html:not(.light-theme) .hero__lead {
     font: inherit;
     font-size: var(--text-sm);
     font-weight: var(--weight-medium);
+    text-align: start;
+    overflow-wrap: anywhere;
     text-decoration: none;
     cursor: pointer;
     transition: color var(--transition-standard);
@@ -4581,13 +4596,34 @@ html:not(.light-theme) .hero__lead {
   display: flex;
   align-items: center;
   gap: var(--space-4);
-  margin-inline-start: auto;
 }
 
 .footer__copy {
   margin: 0;
   color: var(--color-text-secondary);
   font-size: var(--text-sm);
+  text-align: end;
+}
+
+@media (max-width: 1100px) {
+  .footer__inner {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .footer__nav,
+  .footer__tail {
+    justify-content: space-between;
+    gap: var(--space-2);
+  }
+
+  .footer__tail {
+    flex-wrap: wrap;
+  }
+
+  .footer__copy {
+    margin-inline-start: auto;
+  }
 }
 
 @media (max-width: 1023px) {
@@ -4649,7 +4685,6 @@ html:not(.light-theme) .hero__lead {
 
 @media (max-width: 767px) {
   .nav__inner {
-    min-block-size: var(--space-14);
     gap: var(--space-2);
   }
 
@@ -4669,24 +4704,16 @@ html:not(.light-theme) .hero__lead {
     max-inline-size: 360px;
     margin-block-start: clamp(var(--space-10), 9vh, var(--space-14));
   }
-  .footer__inner {
-    flex-direction: column;
-    align-items: stretch;
-    gap: var(--space-3);
-    padding-block: var(--space-4);
-    min-block-size: var(--space-14);
-  }
-
-  .footer__copy {
-    margin-inline-start: 0;
-  }
-
-  .footer__tail {
-    flex-wrap: wrap;
+  .footer__nav {
+    display: grid;
+    grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+    gap: 0 var(--space-5);
     justify-content: space-between;
-    gap: var(--space-2);
-    margin-inline-start: 0;
-    inline-size: 100%;
+    justify-items: start;
+  }
+
+  .footer__nav .footer__donate {
+    grid-column: 1 / -1;
   }
 
   .flow {

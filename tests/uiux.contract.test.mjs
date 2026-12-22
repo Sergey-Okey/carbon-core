@@ -50,9 +50,9 @@ test('analytics widgets expose img roles and panel labeling', async () => {
 
 test('analytics widget catalog uses the shared modal and accessible trigger', async () => {
   const panel = await read('components/analytics/AnalyticsPanel.vue')
-  assert.match(panel, /<AppModal v-if="menuOpen" title="Добавить виджет" size="sm"/)
-  assert.match(panel, /<AppButton\s+class="analytics__add"\s+aria-label="Добавить виджет"\s+aria-haspopup="dialog"/)
-  assert.match(panel, /@click="restoreWidget\(widget.id\)"/)
+  assert.match(panel, /<AppModal v-if="menuOpen" title="Виджеты" size="sm"/)
+  assert.match(panel, /<AppButton\s+class="analytics__add"\s+aria-label="Управление виджетами"\s+aria-haspopup="dialog"/)
+  assert.match(panel, /@click="toggleWidget\(widget.id\)"/)
   assert.doesNotMatch(panel, /role="menu"|<Teleport/)
 })
 
@@ -1410,6 +1410,10 @@ test('board wheel actions run outside the canvas hit layer before the menu close
   assert.match(wheel, /@click\.stop="select\(action\.id\)"/)
   assert.match(wheel, /function select[\s\S]+?emit\('action', id, opener\)\s*open\.value = false/)
   assert.match(wheel, /\.node-wheel \{[^}]*position: fixed;/)
+  const fanButton = wheel.match(/\.node-wheel \.node-wheel__action \{\s*\/\*[\s\S]+?&\[data-slot=/)?.[0]
+  assert.ok(fanButton, 'action must have wheel-scoped positioning')
+  assert.match(fanButton, /position: absolute;[\s\S]+inset:\s*calc\(var\(--fan-step\) \* var\(--fan-y\)\)/)
+  assert.doesNotMatch(fanButton, /transform:\s*translate\(/, 'press scaling must not move the button to the orb')
   assert.match(stage, /const \{ askAboutCard \} = useTimi\(\)/)
   assert.doesNotMatch(stage, /useTimi\(\)\.askAboutCard/)
 })

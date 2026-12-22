@@ -164,8 +164,19 @@ test('actual Timi route: memory and learned style isolation, model-generated adv
     assert.equal(response.status, expectedStatus, JSON.stringify(body))
     return body
   }
-  const unpaid = await send('Посоветуй первый шаг для поездки.', 'unpaid', {}, 403)
-  assert.equal(unpaid.data.code, 'SUBSCRIPTION_REQUIRED')
+  // Free signed-in usage is metered independently of paid accounts.
+  app.use('/demo-quota', (await jiti.import('../server/api/ai/demo-quota.get.ts')).default)
+  const quota = async id => (await originalFetch('http://127.0.0.1:' + server.address().port + '/demo-quota', { headers: { authorization: 'Bearer ' + token(id) } })).json()
+  assert.equal((await quota('unpaid')).remaining, 3)
+  assert.equal((await quota('a')).remaining, null)
+  for (const remaining of [2, 1, 0]) {
+    const unpaid = await send('Что ты помнишь?', 'unpaid')
+    assert.equal(unpaid.demoQuota.remaining, remaining)
+  }
+  const blocked = await send('Посоветуй первый шаг для поездки.', 'unpaid', {}, 429)
+  assert.equal(blocked.data.code, 'TIMI_DEMO_LIMIT')
+  assert.equal((await quota('unpaid')).remaining, 0)
+  assert.equal((await quota('a')).remaining, null)
   assert.equal(providerBodies.length, 0)
   assert.match((await send('Запомни: город — Казань', 'a')).reply.message, /Казань/)
   assert.match((await send('Что ты помнишь?', 'b')).reply.message, /ничего/)

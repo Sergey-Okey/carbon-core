@@ -3,12 +3,15 @@ import { defineComponent, h, nextTick, ref } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import { DOMWrapper, enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { useTimi } from '~/composables/useTimi'
+import { useAuthStore } from '~/stores/auth.store'
+import { useBranchesStore } from '~/stores/branches.store'
 import { useTasksStore } from '~/stores/tasks.store'
 import { useUserStore } from '~/stores/user.store'
 import { $fetch } from '#build/fetch'
 
 import TimiReport from '~/components/ai/TimiReport.vue'
 import TimiChoices from '~/components/ai/TimiChoices.vue'
+import TimiMessage from '~/components/ai/TimiMessage.vue'
 import TimiPanel from '~/components/ai/TimiPanel.vue'
 import type { TimiActionReport, TimiOption } from '~/composables/useTimi'
 
@@ -106,6 +109,19 @@ describe('TimiChoices', () => {
     { label: 'Разбить на шаги', icon: 'list' },
   ]
 
+  it('оставляет вопрос в переписке, когда панель вариантов больше недоступна', async () => {
+    const message = { id: 'm1', role: 'agent' as const, text: 'Уточню.', question: 'С чего начать?', options }
+    const wrapper = mount(TimiMessage, {
+      props: { message, mobileWorkspace: true, latest: true, questionInPanel: true },
+      global: { stubs: { TimiAvatar: true } },
+    })
+    expect(wrapper.text()).not.toContain(message.question)
+    await wrapper.setProps({ questionInPanel: false })
+    expect(wrapper.text()).toContain(message.question)
+    await wrapper.setProps({ message: { ...message, text: message.question } })
+    expect(wrapper.findAll('.timi-message__bubble')).toHaveLength(1)
+  })
+
   it('повторяет вопрос и подсказку', () => {
     const wrapper = mount(TimiChoices, { props: { question: 'С чего начать?', options } })
     expect(wrapper.get('.timi-panel__choices-question').text()).toBe('С чего начать?')
@@ -146,10 +162,14 @@ function stubAgent(
   } as never)
 }
 
+function setupTimiAccount() {
+  setActivePinia(createPinia())
+  Object.assign(useAuthStore(), { currentUser: { id: 'timi-unit-user' }, isAuthenticated: true })
+  useBranchesStore().ensureBoardsHydrated()
+}
+
 describe('useTimi: отмена действия', () => {
-  beforeEach(() => {
-    setActivePinia(createPinia())
-  })
+  beforeEach(setupTimiAccount)
 
   afterEach(() => {
     vi.mocked($fetch).mockReset()
@@ -307,7 +327,7 @@ describe('TimiPanel: фокус при открытии и закрытии от
   const originalHeight = window.innerHeight
 
   beforeEach(() => {
-    setActivePinia(createPinia())
+    setupTimiAccount()
     useTimi().clear()
     setWidth(1440)
     window.innerHeight = 900
@@ -320,6 +340,34 @@ describe('TimiPanel: фокус при открытии и закрытии от
     vi.unstubAllGlobals()
     window.innerHeight = originalHeight
     setWidth(originalWidth)
+  })
+
+  it('на мобильном открывает вложения из команды без отправки в чат', async () => {
+    setWidth(390)
+    const wrapper = mount(TimiPanel, { props: { mobileWorkspace: true }, global: { stubs: { teleport: true } } })
+    const input = wrapper.get<HTMLTextAreaElement>('textarea')
+    await input.setValue('Тими, открой вложения!')
+    await input.trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    expect(wrapper.find('[aria-label="Выбрать текстовый файл"]').exists()).toBe(true)
+    expect(useTimi().draft.value).toBe('')
+    expect(wrapper.get<HTMLTextAreaElement>('textarea').element.value).toBe('')
+    expect(useTimi().messages.value).toHaveLength(0)
+    expect(vi.mocked($fetch).mock.calls.some(([url]) => url === '/api/ai/act')).toBe(false)
+  })
+
+  it('выбор подсказки не стирает набранный текст', async () => {
+    setWidth(390)
+    const wrapper = mount(TimiPanel, { props: { mobileWorkspace: true }, global: { stubs: { teleport: true } } })
+    stubAgent([], [{ label: 'Продолжить' }])
+    await useTimi().send('С чего начать?')
+    await flushPromises()
+    const input = wrapper.get<HTMLTextAreaElement>('textarea')
+    await input.setValue('Черновик')
+    await wrapper.get('.timi-panel__choice').trigger('click')
+    await flushPromises()
+    expect(useTimi().messages.value.at(-2)?.text).toBe('Продолжить')
+    expect(input.element.value).toBe('Черновик')
   })
 
   it('открытие отчёта вызывает blur до удаления поля и гасит открытую клавиатуру', async () => {

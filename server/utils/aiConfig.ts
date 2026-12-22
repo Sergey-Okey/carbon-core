@@ -12,6 +12,9 @@ export interface AiConfig {
 const DEFAULT_BASE_URL = 'https://api.openai.com/v1'
 const DEFAULT_TIMEOUT_MS = 30_000
 
+export const TIMI_POLZA_BASE_URL = 'https://polza.ai/api/v1'
+export const TIMI_POLZA_MODEL = 'deepseek/deepseek-v4.1-flash-1214'
+
 const ALLOWED_AI_ORIGINS = [
   'https://api.deepseek.com',
   'https://api.cloudflare.com',
@@ -68,6 +71,26 @@ export function readBrandedTimiAiConfig(): AiConfig | null {
 }
 
 export function readTimiAiConfig(): AiConfig | null {
+  const provider = clean(process.env.TIMI_AI_PROVIDER).toLowerCase()
+  if (provider && provider !== 'polza') return null
+
+  const polzaKey = clean(process.env.TIMI_POLZA_API_KEY) || clean(process.env.POLZA_AI_API_KEY)
+  // Never transmit a generic credential unless its own endpoint is Polza.
+  const genericEndpoint = parseAiEndpoint(clean(process.env.AI_BASE_URL) || clean(process.env.OPENAI_BASE_URL))
+  const genericPolza = genericEndpoint === TIMI_POLZA_BASE_URL
+  if (provider === 'polza' || polzaKey || genericPolza) {
+    const apiKey = polzaKey || (genericPolza ? clean(process.env.AI_API_KEY) : '')
+    if (!apiKey) return null
+    const timeout = Number(clean(process.env.AI_TIMEOUT_MS) || DEFAULT_TIMEOUT_MS)
+    return {
+      model: TIMI_POLZA_MODEL,
+      apiKey,
+      baseUrl: TIMI_POLZA_BASE_URL,
+      timeoutMs: Number.isFinite(timeout) && timeout > 0 ? timeout : DEFAULT_TIMEOUT_MS,
+      transport: 'polza',
+    }
+  }
+
   if (clean(process.env.TIMI_AI_MODEL) || clean(process.env.TIMI_OPENAI_API_KEY)) return readBrandedTimiAiConfig()
   return readAiConfig()
 }

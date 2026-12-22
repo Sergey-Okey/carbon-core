@@ -1,0 +1,95 @@
+name: Deploy stable to COF Board
+
+on:
+  push:
+    branches: [stable]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  quality:
+    if: github.repository == 'Sergey-Okey/carbon-core' && github.ref == 'refs/heads/stable'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    env:
+      DATABASE_DISABLED: '1'
+      NUXT_PUBLIC_WEB_APP_URL: https://cof-board.com
+    steps:
+      - name: Check out the exact commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22.22.3'
+          package-manager-cache: false
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Prepare generated Nuxt types
+        run: npm exec -- nuxt prepare
+      - name: Check types
+        run: npm run typecheck
+      - name: Module and contract tests
+        run: npm test
+      - name: Security contracts
+        run: npm run test:security
+      - name: Component and behavior tests
+        run: npm run test:unit
+      - name: Build production bundle
+        run: npm run build
+
+  deploy:
+    needs: quality
+    concurrency:
+      group: cof-board-production
+      cancel-in-progress: false
+    if: github.repository == 'Sergey-Okey/carbon-core' && github.ref == 'refs/heads/stable' && vars.COF_AUTO_DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 30
+    steps:
+      - name: Deploy exact stable commit
+        shell: bash
+        env:
+          COF_DEPLOY_SSH_KEY: ${{ secrets.COF_DEPLOY_SSH_KEY }}
+          COF_DEPLOY_KNOWN_HOSTS: ${{ secrets.COF_DEPLOY_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
+          if [[ -z "$COF_DEPLOY_SSH_KEY" || -z "$COF_DEPLOY_KNOWN_HOSTS" ]]; then
+            echo "Production deployment is missing SSH configuration." >&2
+            exit 1
+          fi
+          umask 077
+          ssh_dir=$(mktemp -d)
+          trap 'rm -rf -- "$ssh_dir"' EXIT
+          printf '%s\n' "$COF_DEPLOY_SSH_KEY" > "$ssh_dir/key"
+          printf '%s\n' "$COF_DEPLOY_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
+          unset COF_DEPLOY_SSH_KEY COF_DEPLOY_KNOWN_HOSTS
+          ssh -T -i "$ssh_dir/key" \
+            -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=15 \
+            -o ServerAliveInterval=30 -o ServerAliveCountMax=6 \
+            -o StrictHostKeyChecking=yes -o GlobalKnownHostsFile=/dev/null \
+            -o UserKnownHostsFile="$ssh_dir/known_hosts" \
+            cofdeploy@195.208.124.103 "deploy $GITHUB_SHA"
+
+      - name: Verify the public site
+        shell: bash
+        run: |
+          set -euo pipefail
+          current_sha=$(git ls-remote --exit-code https://github.com/Sergey-Okey/carbon-core.git refs/heads/stable | cut -f1)
+          if [[ "$current_sha" != "$GITHUB_SHA" ]]; then
+            echo "A newer stable push superseded this release."
+            exit 0
+          fi
+          actual_sha=$(curl --fail --silent --show-error --max-time 15 --retry 4 -H 'Cache-Control: no-cache' "https://cof-board.com/cof-release-sha.txt?release=$GITHUB_SHA")
+          [[ "$actual_sha" == "$GITHUB_SHA" ]]
+          curl --fail --silent --show-error --max-time 15 --retry 4 \
+            -H 'Cache-Control: no-cache' "https://cof-board.com/api/health?release=$GITHUB_SHA" |
+            jq -e '.status == "ok" and .runtime == "production" and
+              .database.reachable == true and .schema.ok == true' >/dev/null

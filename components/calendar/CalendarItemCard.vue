@@ -221,5 +221,14 @@ const emit = defineEmits<{
   gap: var(--space-1);
 
   :deep(.calendar-item-card__danger-action) { color: var(--color-error); }
+
+  @include mobile {
+    :deep(.app-button) {
+      flex: 1 1 0;
+      min-inline-size: 0;
+      padding-inline: var(--space-2);
+      white-space: normal;
+    }
+  }
 }
 </style>

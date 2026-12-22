@@ -5,7 +5,7 @@
       <span>{{ weekdayRuFull }}</span>
     </h3>
 
-    <CalendarAgendaSection title="Задачи" heading="h4" default-open>
+    <CalendarAgendaSection title="Задачи" heading="h4">
       <template #action>
         <AppButton type="button" variant="ghost" icon-only aria-label="Добавить задачу" @click="emit('add-task', dateKey)">
           <Plus :size="20" aria-hidden="true" />
@@ -132,7 +132,7 @@
       </div>
     </CalendarAgendaSection>
 
-    <CalendarAgendaSection title="События" heading="h4" default-open>
+    <CalendarAgendaSection title="События" heading="h4">
       <template #action>
         <AppButton type="button" variant="ghost" icon-only aria-label="Добавить событие" @click="emit('add-event')">
           <Plus :size="20" aria-hidden="true" />
@@ -148,7 +148,7 @@
       <p v-else class="day-create__note">Событий нет</p>
     </CalendarAgendaSection>
 
-    <CalendarAgendaSection v-if="habits.length" title="Привычки" heading="h4" default-open>
+    <CalendarAgendaSection v-if="habits.length" title="Привычки" heading="h4">
       <p v-if="dateKey > todayKey" class="day-create__note">
         Отметить привычки можно, когда наступит этот день.
       </p>
@@ -410,6 +410,17 @@ function habitAria(habit: CalendarHabitEntry): string {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
+}
+
+@include mobile {
+  .task-move, .day-hint {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .task-move > :deep(.app-button), .day-hint > :deep(.app-button) {
+    inline-size: 100%;
+  }
 }
 
 .calendar-item-card__meta-item--overdue { color: var(--color-error); }

@@ -60,7 +60,7 @@
         :title="hideLabel"
         @click="$emit('hide')"
       >
-        <EyeOff :size="14" aria-hidden="true" />
+        <Minus :size="16" aria-hidden="true" />
       </AppButton>
       <AppButton
         v-if="draggable"
@@ -90,7 +90,7 @@
 import type { Component } from 'vue'
 import ChevronDown from 'lucide-vue-next/dist/esm/icons/chevron-down.js'
 import ChevronUp from 'lucide-vue-next/dist/esm/icons/chevron-up.js'
-import EyeOff from 'lucide-vue-next/dist/esm/icons/eye-off.js'
+import Minus from 'lucide-vue-next/dist/esm/icons/minus.js'
 import GripVertical from 'lucide-vue-next/dist/esm/icons/grip-vertical.js'
 import { springHover } from '~/utils/motionPresets'
 
@@ -464,8 +464,8 @@ defineEmits<{
   }
 
   .widget-shell__hide {
-    width: var(--space-7);
-    height: var(--space-7);
+    width: var(--touch-target);
+    height: var(--touch-target);
   }
 }
 

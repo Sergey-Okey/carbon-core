@@ -98,16 +98,11 @@
 
         <CalendarSideCards
           :month-key="monthKey"
-          :month-title="monthTitle"
-          :calendar-events="calendarEvents"
           :holidays="holidays"
           :next-year-holidays="nextYearHolidays"
           :holidays-loading="holidaysLoading"
           :holidays-error="holidaysError"
           @holidays-retry="holidaysRetry"
-          @add-event="openSelectedDateEventForm"
-          @edit-event="editCalendarEvent"
-          @delete-event="deleteCalendarEvent"
         />
       </div>
     </div>
@@ -600,13 +595,6 @@ function openMonth(month: number) {
 }
 
 @media (max-width: 767px) {
-  .calendar__body {
-    gap: var(--space-3);
-  }
-
-}
-
-@include narrow {
   .calendar__toolbar {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas: 'period' 'mode' 'nav';
@@ -618,11 +606,24 @@ function openMonth(month: number) {
   }
 
   .calendar__nav {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     justify-self: stretch;
+    gap: var(--space-2);
   }
 
-  .calendar__reset {
-    margin-inline-start: auto;
+  .calendar__nav :deep(.calendar__arrow-button),
+  .calendar__nav :deep(.calendar__reset) {
+    inline-size: 100%;
+    min-block-size: var(--touch-target);
+    margin-inline-start: 0;
+    border-radius: var(--radius-sm);
   }
+
+  .calendar__body {
+    gap: var(--space-3);
+  }
+
 }
+
 </style>

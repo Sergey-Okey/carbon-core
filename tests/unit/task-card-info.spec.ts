@@ -2,6 +2,7 @@ import { mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { describe, expect, it } from 'vitest'
 import TaskCard from '~/components/task/TaskCard.vue'
+import TaskList from '~/components/task/TaskList.vue'
 import type { Task } from '~/types/task.types'
 
 const task: Task = {
@@ -37,4 +38,18 @@ describe('task card independent controls', () => {
       wrapper.unmount()
     }
   })
+})
+it('offers one visible plus in the header of an empty task list', async () => {
+  const wrapper = mount(TaskList, {
+    props: { title: 'Сегодня', taskType: 'TASK_DAY', tasksOverride: [], externalForm: true },
+    global: { plugins: [createPinia()] },
+  })
+  try {
+    expect(wrapper.findAll('.list-header .add-btn')).toHaveLength(1)
+    expect(wrapper.find('.tasks-ghost').exists()).toBe(false)
+    await wrapper.get('.list-header .add-btn').trigger('click')
+    expect(wrapper.emitted('add')).toEqual([['TASK_DAY']])
+  } finally {
+    wrapper.unmount()
+  }
 })

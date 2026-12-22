@@ -327,9 +327,10 @@
               type="button"
               class="archive-btn"
               aria-label="Перенести в архив"
+              title="Перенести в архив"
               @click.stop="emit('archive', task.id)"
             >
-              <Archive :size="16" />
+              <Minus :size="16" aria-hidden="true" />
             </button>
             <button type="button" class="edit-btn" aria-label="Редактировать" @click.stop="emit('edit', task)">
               <Edit :size="16" />
@@ -354,7 +355,7 @@ import type { Task, TaskType } from '~/types/task.types'
   import ChevronLeft from 'lucide-vue-next/dist/esm/icons/chevron-left.js'
   import ChevronRight from 'lucide-vue-next/dist/esm/icons/chevron-right.js'
   import RotateCcw from 'lucide-vue-next/dist/esm/icons/rotate-ccw.js'
-  import Archive from 'lucide-vue-next/dist/esm/icons/archive.js'
+  import Minus from 'lucide-vue-next/dist/esm/icons/minus.js'
   import Flame from 'lucide-vue-next/dist/esm/icons/flame.js'
   import Info from 'lucide-vue-next/dist/esm/icons/info.js'
 import { canArchiveTask, HORIZON_OPTIONS, isArchivedTask } from '~/utils/taskArchive'

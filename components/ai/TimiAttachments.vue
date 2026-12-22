@@ -1,26 +1,22 @@
 <template>
-  <div v-if="open" class="attachments">
+  <div v-if="open && !previewOnly" class="attachments" @keydown.esc.stop="emit('dismiss')">
     <span class="attachments__heading">Вложения</span>
     <input ref="fileInput" type="file" hidden aria-label="Выбрать текстовый файл"
       accept=".txt,.md,.csv,.json" @change="pick($event, 'file')">
     <button type="button" class="attachments__pick" :disabled="loading" @click="fileInput?.click()">
-      <Paperclip :size="17" aria-hidden="true" />
+      <LoaderCircle v-if="loading" :size="17" class="attachments__spinner" aria-hidden="true" />
+      <Paperclip v-else :size="17" aria-hidden="true" />
       <span>Выбрать текстовый файл<small>TXT, MD, CSV, JSON · до 1600 символов</small></span>
     </button>
-    <template v-if="photos">
-      <input ref="photoInput" type="file" hidden aria-label="Выбрать фото"
-        accept="image/jpeg,image/png" @change="pick($event, 'photo')">
-      <button type="button" class="attachments__pick" :disabled="loading" @click="photoInput?.click()">
-        <ImageIcon :size="18" aria-hidden="true" />
-        <span>Выбрать фото<small>Отправить Тими на анализ</small></span>
-      </button>
-    </template>
-    <div v-if="loading" class="attachments__progress" role="status">
-      <span>Читаю файл…</span>
-      <progress aria-label="Чтение файла" />
-    </div>
+    <input v-if="photos" ref="photoInput" type="file" hidden aria-label="Выбрать фото"
+      accept="image/jpeg,image/png" @change="pick($event, 'photo')">
+    <button type="button" class="attachments__pick" :disabled="loading || !photos" @click="photoInput?.click()">
+      <ImageIcon :size="18" aria-hidden="true" />
+      <span>Выбрать фото<small>{{ photos ? 'Отправить Тими на анализ' : photoReason }}</small></span>
+    </button>
+    <span v-if="loading" class="sr-only" role="status">Читаю файл…</span>
   </div>
-  <div v-if="attachment" class="attachments__selected">
+  <div v-if="previewOnly && attachment" class="attachments__selected">
     <template v-if="attachment.kind === 'photo'">
       <img :src="attachment.url" alt="">
       <span>Фото<small>Готово к отправке</small></span>
@@ -40,6 +36,7 @@
 <script lang="ts">
 import ImageIcon from 'lucide-vue-next/dist/esm/icons/image.js'
 import Paperclip from 'lucide-vue-next/dist/esm/icons/paperclip.js'
+import LoaderCircle from 'lucide-vue-next/dist/esm/icons/loader-circle.js'
 import X from 'lucide-vue-next/dist/esm/icons/x.js'
 
 export type ComposerAttachment =
@@ -48,7 +45,8 @@ export type ComposerAttachment =
 </script>
 
 <script setup lang="ts">
-const props = defineProps<{ photos: boolean }>()
+const props = defineProps<{ photos: boolean; previewOnly?: boolean; photoReason?: string }>()
+const emit = defineEmits<{ dismiss: [] }>()
 const attachment = defineModel<ComposerAttachment | null>({ required: true })
 const open = defineModel<boolean>('open', { required: true })
 const error = defineModel<string>('error', { required: true })
@@ -67,6 +65,7 @@ function readPhoto(file: File) {
 
 let generation = 0
 function invalidate() {
+  if (props.previewOnly) return
   generation++
   loading.value = false
 }
@@ -138,7 +137,7 @@ async function pick(event: Event, kind: 'photo' | 'file') {
   padding: var(--space-2);
   border: var(--ui-border);
   border-radius: var(--radius-lg);
-  background: color-mix(in srgb, var(--color-surface-1) 32%, transparent);
+  background: transparent;
 }
 
 .attachments__heading {
@@ -149,7 +148,7 @@ async function pick(event: Event, kind: 'photo' | 'file') {
 .attachments__remove {
   border-radius: var(--radius-md);
   border: var(--ui-border);
-  background: color-mix(in srgb, var(--color-surface-2) 56%, transparent);
+  background: transparent;
   cursor: pointer;
   touch-action: manipulation;
 
@@ -199,18 +198,17 @@ async function pick(event: Event, kind: 'photo' | 'file') {
   }
 }
 
-.attachments__progress {
-  display: grid;
-  gap: var(--space-1);
-  padding: var(--space-1) var(--space-2);
+.attachments__spinner {
+  flex: 0 0 auto;
   color: var(--color-text-secondary);
-  font-size: var(--text-xs);
 
-  progress {
-    inline-size: 100%;
-    block-size: var(--space-2);
-    accent-color: var(--color-accent);
+  @media (prefers-reduced-motion: no-preference) {
+    animation: timi-attachment-read 0.75s linear infinite;
   }
+}
+
+@keyframes timi-attachment-read {
+  to { transform: rotate(1turn); }
 }
 
 .attachments__remove {

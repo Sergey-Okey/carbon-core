@@ -64,7 +64,7 @@
         <span class="list-hint">{{ listHint }}</span>
       </div>
       <button
-        v-if="!hideAdd && (!showGhostSlot || isCollapsed)"
+        v-if="!hideAdd"
         type="button"
         class="add-btn"
         :class="{ limited: isAddLimited }"
@@ -117,7 +117,7 @@
           />
         </div>
         <div
-          v-if="!isLoading && tasks.length === 0 && !showGhostSlot"
+          v-if="!isLoading && tasks.length === 0"
           key="empty-state"
           class="empty-state"
           role="status"
@@ -125,17 +125,6 @@
           <strong>{{ emptyTitle }}</strong>
           <span>{{ emptyDescription }}</span>
         </div>
-        <button
-          v-if="showGhostSlot"
-          key="ghost-slot"
-          type="button"
-          class="tasks-ghost cof-slot"
-          :aria-label="addButtonTitle"
-          :data-tour="tourTarget"
-          @click="handleAddClick"
-        >
-          <Plus :size="16" aria-hidden="true" />
-        </button>
       </TransitionGroup>
     </div>
 
@@ -293,9 +282,9 @@ const isAddLimited = computed(() => {
 })
 
 const addButtonTitle = computed(() => {
-  if (isArchive.value) return 'Создать задачу'
+  if (isArchive.value) return 'Добавить задачу в архив'
   if (isHabits.value) return 'Создать привычку'
-  return isAddLimited.value ? 'Завершите одну задачу, чтобы добавить новую' : 'Добавить'
+  return isAddLimited.value ? 'Добавить задачу в архив' : `Добавить задачу · ${props.title}`
 })
 
 const tourTarget = computed(() => {
@@ -311,17 +300,6 @@ const ruleTooltipStyle = computed(() => ({
 
 const showSlots = computed(
   () => !isHabits.value && !isArchive.value && props.taskType.startsWith('TASK_'),
-)
-
-const showGhostSlot = computed(
-  () => {
-    if (props.hideAdd || isArchive.value) return false
-    if (isLoading.value && tasks.value.length === 0) return false
-    return (
-      (showSlots.value && tasks.value.length < 3) ||
-      (isHabits.value && tasks.value.length === 0)
-    )
-  },
 )
 
 function showRuleTooltip(event: MouseEvent | FocusEvent) {
@@ -622,30 +600,6 @@ function handleSave(taskData: TaskFormData) {
 
   &.slot-tone--year .task-slot {
     color: color-mix(in srgb, var(--color-text-secondary) 28%, transparent);
-  }
-
-  .tasks-ghost {
-    place-items: center;
-    padding: 0;
-    color: var(--color-text-muted);
-    line-height: 0;
-    cursor: pointer;
-    transition:
-      border-color var(--transition-standard),
-      color var(--transition-standard);
-
-    &:focus-visible {
-      outline: 2px solid var(--color-accent);
-      outline-offset: 2px;
-      color: var(--color-text-primary);
-    }
-
-    @media (hover: hover) and (pointer: fine) {
-      &:hover {
-        border-color: color-mix(in srgb, var(--color-accent) 40%, transparent);
-        color: var(--color-text-primary);
-      }
-    }
   }
 
   .empty-state {

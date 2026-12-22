@@ -72,8 +72,7 @@
 
 <script setup lang="ts">
 import BoardNodeCard from '~/components/branch/BoardNodeCard.vue'
-import { ScrollTrigger } from 'gsap/ScrollTrigger'
-import { onClickOutside, useEventListener } from '@vueuse/core'
+import { onClickOutside, useEventListener, useIntersectionObserver, useResizeObserver } from '@vueuse/core'
 import Flag from 'lucide-vue-next/dist/esm/icons/flag.js'
 import LayoutTemplate from 'lucide-vue-next/dist/esm/icons/layout-template.js'
 import PenLine from 'lucide-vue-next/dist/esm/icons/pen-line.js'
@@ -159,154 +158,91 @@ function syncRopes() {
   }
 }
 
-let scene: { cleanup: () => void; register: () => void } | null = null
-let registerScheduled = false
-let ropeObserver: ResizeObserver | undefined
+const visible = ref(false)
+useIntersectionObserver(boardRef, ([entry]) => {
+  visible.value = !!entry?.isIntersecting
+}, { rootMargin: '-8% 0px' })
+
+let stopScene: (() => void) | undefined
+let updateTargets: (() => void) | undefined
+
+const boardElements = computed(() => {
+  const board = boardRef.value
+  return board ? [board, ...board.querySelectorAll<HTMLElement>('[data-node]')] : []
+})
+
+useResizeObserver(boardElements, () => {
+  updateTargets?.()
+  syncRopes()
+})
 
 onMounted(() => {
   const board = boardRef.value
-  scene = initScene(board)
-  if (board) {
-    syncRopes()
-    ropeObserver = new ResizeObserver(syncRopes)
-    ropeObserver.observe(board)
-    board.querySelectorAll<HTMLElement>('[data-node]').forEach(card => ropeObserver?.observe(card))
-  }
-  scheduleRegister()
-})
+  if (!board) return
+  syncRopes()
+  const nodes = Array.from(board.querySelectorAll<HTMLElement>('[data-node]'))
+  const [, content, design, release] = nodes
+  const [anya, maks, dima] = board.querySelectorAll<HTMLElement>('.collab-board__cursor')
+  if (!content || !design || !release || !anya || !maks || !dima) return
 
-function scheduleRegister(): void {
-  if (registerScheduled) return
-  registerScheduled = true
-  const afterReady = () => {
-    requestAnimationFrame(() => requestAnimationFrame(() => scene?.register()))
-  }
-  const nuxtApp = useNuxtApp()
-  if (nuxtApp.isHydrating) nuxtApp.hooks.hookOnce('app:suspense:resolve', afterReady)
-  else afterReady()
-  if (document.readyState !== 'complete') {
-    window.addEventListener('load', () => scene?.register(), { once: true })
-  }
-}
-
-onBeforeUnmount(() => {
-  ropeObserver?.disconnect()
-  scene?.cleanup()
-  scene = null
-})
-
-function initScene(board: HTMLElement | null): { cleanup: () => void; register: () => void } | null {
-  if (!board) return null
-
-  const nodeEls = new Map<string, HTMLElement>()
-  board.querySelectorAll<HTMLElement>('[data-node]').forEach((el) => {
-    nodeEls.set(el.dataset.node as string, el)
-  })
-  const cursorEls = new Map<string, HTMLElement>()
-  board
-    .querySelectorAll<HTMLElement>('.collab-board__cursor')
-    .forEach((el, index) => cursorEls.set(participants[index].key, el))
-
-  const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  const nodeB = nodeEls.get('b')
-  const nodeD = nodeEls.get('d')
-  const anya = cursorEls.get('anya')
-  const maks = cursorEls.get('maks')
-  const dima = cursorEls.get('dima')
-  const ready = !!nodeB && !!anya && !!maks && !!dima
-
-  if (!prefersReduced && ready) {
-    const gsap = useGSAP()
+  const gsap = useGSAP()
+  const media = gsap.matchMedia()
+  media.add('(prefers-reduced-motion: no-preference)', () => {
     gsap.set([maks, dima], { opacity: 0 })
-  }
+    const tl = gsap.timeline({
+      paused: true,
+      repeat: -1,
+      repeatDelay: 1.2,
+      onRepeat: () => { stageComplete.value = false },
+      defaults: { ease: 'power2.inOut' },
+    })
 
-  let revertAnim: (() => void) | null = null
-  let registered = false
-  const cleanup = () => {
-    revertAnim?.()
-  }
-  if (prefersReduced || !ready) return { cleanup, register: () => {} }
+    nodes.forEach((el, index) => {
+      tl.to(el, { y: 3, duration: 0.6, ease: 'sine.inOut', yoyo: true, repeat: 1, onUpdate: syncRopes }, index * 0.15)
+    })
 
-  const register = () => {
-    if (registered) return
-    registered = true
-    if (!nodeB || !anya || !maks || !dima) return
-    const gsap = useGSAP()
-    gsap.registerPlugin(ScrollTrigger)
-    const matchMedia = gsap.matchMedia()
-    matchMedia.add(
-      '(prefers-reduced-motion: no-preference)',
-      () => {
-      const tl = gsap.timeline({
-        repeat: -1,
-        repeatDelay: 1.2,
-        onRepeat: () => { stageComplete.value = false },
-        defaults: { ease: 'power2.inOut' },
-        scrollTrigger: {
-          trigger: board,
-          start: 'top 85%',
-          end: 'bottom 15%',
-          toggleActions: 'play pause resume pause',
-          invalidateOnRefresh: true,
-        },
-      })
-
-      const breath = [nodeEls.get('a'), nodeEls.get('b'), nodeEls.get('c'), nodeEls.get('d')]
-      breath.forEach((el, index) => {
-        if (!el) return
-        tl.to(el, { y: '+=3', duration: 0.6, ease: 'sine.inOut', yoyo: true, repeat: 1, onUpdate: syncRopes }, index * 0.15)
-      })
-
-      const anyX = () => nodeB.offsetLeft + nodeB.offsetWidth * 0.60 - anya.offsetLeft
-      const anyY = () => nodeB.offsetTop + nodeB.offsetHeight * 0.4 - anya.offsetTop
-      tl.to(anya, { x: anyX, y: anyY, duration: 1.0 }, 0.65)
-      tl.to(anya, { scale: 0.86, duration: 0.12, yoyo: true, repeat: 1 }, 1.7)
-      tl.to(anya, { x: 0, y: 0, opacity: 0, duration: 0.8 }, 4.65)
-
-      const nodeC = nodeEls.get('c')
-      if (!nodeC) return
-      tl.to(maks, { opacity: 1, duration: 0.4 }, 2.0)
-      tl.to(
-        maks,
-        {
-          x: () => nodeC.offsetLeft + nodeC.offsetWidth * 0.95 - maks.offsetLeft,
-          y: () => nodeC.offsetTop + nodeC.offsetHeight * 0.5 - maks.offsetTop,
-          duration: 1.0,
-        },
-        2.0,
-      )
-      tl.to(maks, { scale: 0.85, duration: 0.15 }, 3.03)
-      tl.to(maks, { scale: 1, duration: 0.15 }, 3.18)
-
-      tl.call(() => { stageComplete.value = true }, [], 3.25)
-
-      tl.to(dima, { opacity: 1, duration: 0.6 }, 3.9)
-      tl.to(
-        dima,
-        {
-          x: () => (nodeD?.offsetWidth ? nodeD : nodeC).offsetLeft + (nodeD?.offsetWidth ? nodeD : nodeC).offsetWidth * 0.2 - dima.offsetLeft,
-          y: () => (nodeD ?? nodeEls.get('c'))!.offsetTop + (nodeD ?? nodeEls.get('c'))!.offsetHeight * 0.5 - dima.offsetTop,
-          duration: 0.8,
-        },
-        3.9,
-      )
-
-      tl.to(dima, { scale: 0.86, duration: 0.12, yoyo: true, repeat: 1 }, 4.75)
-      tl.to(maks, { x: 0, y: 0, opacity: 0, duration: 0.85 }, 5.05)
-      tl.to(dima, { x: 0, y: 0, opacity: 0, duration: 0.85 }, 5.55)
-
-      return () => {
-      }
-    },
-    )
-
-    revertAnim = () => {
-      matchMedia.revert()
+    // In the narrow layout the release card is hidden. Use the same visible card
+    // for both axes and leave room for the participant's entire name tag.
+    const moveTo = (cursor: HTMLElement, node: HTMLElement, x: number, y: number, start: number, duration: number) => {
+      const target = () => node.offsetWidth ? node : design
+      tl.to(cursor, {
+        x: () => Math.min(target().offsetLeft + target().offsetWidth * x, board.clientWidth - cursor.offsetWidth) - cursor.offsetLeft,
+        y: () => Math.min(target().offsetTop + target().offsetHeight * y, board.clientHeight - cursor.offsetHeight) - cursor.offsetTop,
+        duration,
+      }, start)
     }
-  }
 
-  return { cleanup, register }
-}
+    moveTo(anya, content, 0.60, 0.4, 0.65, 1)
+    tl.to(anya, { scale: 0.86, duration: 0.12, yoyo: true, repeat: 1 }, 1.7)
+    tl.to(anya, { x: 0, y: 0, opacity: 0, duration: 0.8 }, 4.65)
+
+    tl.to(maks, { opacity: 1, duration: 0.4 }, 2)
+    moveTo(maks, design, 0.95, 0.5, 2, 1)
+    tl.to(maks, { scale: 0.85, duration: 0.15, yoyo: true, repeat: 1 }, 3.03)
+    tl.call(() => { stageComplete.value = true }, [], 3.25)
+
+    tl.to(dima, { opacity: 1, duration: 0.6 }, 3.9)
+    moveTo(dima, release, 0.2, 0.5, 3.9, 0.8)
+    tl.to(dima, { scale: 0.86, duration: 0.12, yoyo: true, repeat: 1 }, 4.75)
+    tl.to(maks, { x: 0, y: 0, opacity: 0, duration: 0.85 }, 5.05)
+    tl.to(dima, { x: 0, y: 0, opacity: 0, duration: 0.85 }, 5.55)
+
+    updateTargets = () => {
+      const elapsed = tl.totalTime()
+      tl.totalTime(0, true).invalidate().totalTime(elapsed, true)
+    }
+    const stop = watch(visible, active => { tl.paused(!active) }, { immediate: true })
+    return () => {
+      stop()
+      updateTargets = undefined
+      stageComplete.value = false
+      syncRopes()
+    }
+  })
+  stopScene = () => media.revert()
+})
+
+onBeforeUnmount(() => stopScene?.())
 </script>
 
 <style scoped lang="scss">
@@ -328,7 +264,10 @@ function initScene(board: HTMLElement | null): { cleanup: () => void; register: 
   }
 
   @media (max-width: 767px) {
-    min-block-size: 320px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-6);
+    min-block-size: 0;
   }
 }
 
@@ -399,19 +338,22 @@ function initScene(board: HTMLElement | null): { cleanup: () => void; register: 
   }
 
   @media (max-width: 767px) {
+    position: relative;
+    inline-size: min(100%, 190px);
+
     &[data-node='a'] {
-      left: 4%;
-      top: 6%;
+      inset: auto;
+      justify-self: start;
     }
 
     &[data-node='b'] {
-      left: 28%;
-      top: 40%;
+      inset: auto;
+      justify-self: center;
     }
 
     &[data-node='c'] {
-      left: 54%;
-      top: 72%;
+      inset: auto;
+      justify-self: end;
     }
 
     &[data-node='d'] {
@@ -479,6 +421,7 @@ function initScene(board: HTMLElement | null): { cleanup: () => void; register: 
 .collab-board__cursor {
   position: absolute;
   z-index: 5;
+  pointer-events: none;
   display: flex;
   flex-direction: column;
   align-items: flex-start;

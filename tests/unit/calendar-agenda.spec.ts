@@ -30,12 +30,14 @@ describe('calendar agenda', () => {
       expect(wrapper.findAll('section h4').map(group => group.text())).toEqual(['Задачи', 'События', 'Привычки'])
       const [tasksToggle, dayEventsToggle, habitsToggle] = wrapper.findAll('section h4 button')
       const body = (toggle: typeof tasksToggle) => wrapper.get('[id="' + toggle.attributes('aria-controls') + '"]')
-      expect([tasksToggle, dayEventsToggle, habitsToggle].map(toggle => toggle.attributes('aria-expanded'))).toEqual(['true', 'true', 'true'])
+      expect([tasksToggle, dayEventsToggle, habitsToggle].map(toggle => toggle.attributes('aria-expanded'))).toEqual(['false', 'false', 'false'])
+      await tasksToggle.trigger('click')
+      expect(tasksToggle.attributes('aria-expanded')).toBe('true')
       await tasksToggle.trigger('click')
       expect(tasksToggle.attributes('aria-expanded')).toBe('false')
       expect((body(tasksToggle).element as HTMLElement).style.display).toBe('none')
-      expect((body(dayEventsToggle).element as HTMLElement).style.display).not.toBe('none')
-      expect((body(habitsToggle).element as HTMLElement).style.display).not.toBe('none')
+      expect((body(dayEventsToggle).element as HTMLElement).style.display).toBe('none')
+      expect((body(habitsToggle).element as HTMLElement).style.display).toBe('none')
       await wrapper.get('button[aria-label="Добавить задачу"]').trigger('click')
       expect(tasksToggle.attributes('aria-expanded')).toBe('false')
       await tasksToggle.trigger('click')
@@ -43,6 +45,8 @@ describe('calendar agenda', () => {
       await wrapper.get('button[aria-label="Выполнить задачу «Проверить макет»"]').trigger('click')
       await wrapper.get('button[aria-label^="Показать сведения о задаче"]').trigger('click')
       expect(wrapper.get('.task-entry .calendar-item-card__details').text()).toContain('Сверить отступы')
+      await dayEventsToggle.trigger('click')
+      await habitsToggle.trigger('click')
       await wrapper.get('button[aria-label="Изменить событие «Созвон»"]').trigger('click')
       await wrapper.get('button[aria-label^="Отметить привычку"]').trigger('click')
       expect(wrapper.emitted('add-task')).toEqual([[day]])
@@ -54,21 +58,22 @@ describe('calendar agenda', () => {
     }
   })
 
-  it('keeps month sections collapsed until requested, then shows the month event', async () => {
+  it('keeps only holidays in the month sidebar, without duplicate events', async () => {
     const wrapper = mount(CalendarSideCards, {
       props: {
-        monthKey: '2026-12', monthTitle: 'Декабрь 2026', calendarEvents: [event],
+        monthKey: '2026-12',
         holidays: [], nextYearHolidays: [], holidaysLoading: false, holidaysError: false,
       },
     })
     try {
-      const [holidays, events] = wrapper.findAll('button.side-card__toggle')
-      expect(holidays?.attributes('aria-expanded')).toBe('false')
-      expect(events?.attributes('aria-expanded')).toBe('false')
-      await events?.trigger('click')
-      expect(events?.attributes('aria-expanded')).toBe('true')
-      expect(holidays?.attributes('aria-expanded')).toBe('false')
-      expect(wrapper.get('.side-card__timeline').text()).toContain('Созвон')
+      const sections = wrapper.findAll('button.side-card__toggle')
+      expect(sections).toHaveLength(1)
+      const holidays = sections[0]!
+      expect(holidays.text()).toContain('Праздники')
+      expect(holidays.attributes('aria-expanded')).toBe('false')
+      await holidays.trigger('click')
+      expect(holidays.attributes('aria-expanded')).toBe('true')
+      expect(wrapper.find('.side-card__timeline').exists()).toBe(false)
     } finally {
       wrapper.unmount()
     }

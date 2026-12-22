@@ -1,3 +1,4 @@
+import { markTimiProgress } from './timiProgress'
 import type { AiConfig } from './aiConfig'
 import type { ChatMessage } from './aiProvider'
 import { AiProviderError } from './aiProvider'
@@ -109,6 +110,7 @@ export function acceptsNativeTools(config: AiConfig) {
 
 export async function requestTimiTools(config: AiConfig, messages: ChatMessage[], maxTokens: number, ctx: ToolContext) {
   async function call(input: unknown[], useTools: boolean): Promise<AssistantToolMessage> {
+    markTimiProgress('model')
     const response = await fetch(config.baseUrl + '/chat/completions', {
       method: 'POST', headers: { authorization: 'Bearer ' + config.apiKey, 'content-type': 'application/json' },
       redirect: 'error', signal: AbortSignal.timeout(config.timeoutMs),
@@ -135,6 +137,7 @@ export async function requestTimiTools(config: AiConfig, messages: ChatMessage[]
   const proposals: TimiAction[] = []
   let external = 0
   for (const invocation of first.tool_calls) {
+    markTimiProgress('tools')
     const externalTool = ['get_weather','get_economic_snapshot'].includes(invocation.function.name)
     const result = externalTool && ++external > 1 ? { result: 'Лимит внешних запросов' } : await executeTimiTool(invocation, ctx)
     if (result.action) proposals.push(result.action)

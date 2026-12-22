@@ -48,6 +48,7 @@ export interface TimiActionReport {
   kind: 'add' | 'archive' | 'remove' | 'complete' | 'update' | 'warn'
   text: string
   undoable?: boolean
+  boardChange?: boolean
 }
 
 export interface TimiMessage {
@@ -119,7 +120,7 @@ export interface TimiChat {
 export type TimiStatus = 'idle' | 'typing' | 'error'
 
 export const TIMI_ERROR_TEXT = 'Ответ не сложился. Повторите попытку или напишите позже.'
-export const TIMI_UNAVAILABLE_TEXT = 'Агент пока не подключён: на сервере нет ключа модели.'
+export const TIMI_UNAVAILABLE_TEXT = 'Модель сейчас недоступна. Повторите запрос позже.'
 
 export const TIMI_TASK_CAPTION = {
   one: 'задача',
@@ -166,13 +167,45 @@ const status = ref<TimiStatus>('idle')
 const draft = ref('')
 let historyState = { loading: false, loaded: false }
 
-const phase = ref<'context' | 'request' | 'apply'>('context')
+type TimiPhase = 'context' | 'request' | 'model' | 'search' | 'sources' | 'tools' | 'apply'
+const phase = ref<TimiPhase>('context')
+const progressLabel = computed(() => {
+  switch (phase.value) {
+    case 'context': return 'Собираю контекст…'
+    case 'search': return 'Ищу информацию…'
+    case 'sources': return 'Изучаю источники…'
+    case 'tools': return 'Проверяю данные и готовлю действия…'
+    case 'apply': return 'Вношу изменения…'
+    case 'model': return buildingPlan.value ? 'Продумываю план…' : 'Обдумываю запрос…'
+    default: return 'Жду ответ модели…'
+  }
+})
+
+// The server exposes only actual work phases, never internal reasoning or prompt text.
+function trackProgress(controller: AbortController) {
+  const requestId = globalThis.crypto?.randomUUID?.()
+  let stopped = false
+  let timer: ReturnType<typeof setTimeout> | undefined
+  async function poll() {
+    if (stopped || controller.signal.aborted || abortController !== controller) return
+    try {
+      const response = await $fetch<{ phase: TimiPhase | null }>('/api/ai/progress', {
+        query: { requestId }, retry: 0, timeout: 5000, signal: controller.signal,
+      })
+      if (!stopped && !controller.signal.aborted && abortController === controller && response.phase &&
+          ['context', 'model', 'search', 'sources', 'tools'].includes(response.phase)) phase.value = response.phase
+    } catch { /* The main reply is independent of progress polling. */ }
+    if (!stopped && !controller.signal.aborted) timer = setTimeout(poll, 1200)
+  }
+  if (requestId && import.meta.client) timer = setTimeout(poll, 700)
+  return { requestId, stop() { stopped = true; clearTimeout(timer) } }
+}
 const queued = ref<Array<{ id: string; text: string; boardId: string; card?: TimiCard }>>([])
 const regeneratingId = ref<string | null>(null)
 const regenerationError = ref<{ id: string; text: string } | null>(null)
 let abortController: AbortController | null = null
 
-const pendingChoices = ref<{ chatId: string; messageId: string; options: TimiOption[] } | null>(null)
+const pendingChoices = ref<{ chatId: string; messageId: string; boardId: string } | null>(null)
 
 const buildingPlan = ref(false)
 const appliedActions = ref<TimiActionReport[]>([])
@@ -1277,6 +1310,9 @@ async function applyActions(
     if (action.kind === 'createBoard' || action.kind === 'createBoardPlan' || action.kind === 'deleteBoard') {
       expectedBoard = branches.activeBoardId
     }
+    if (['createBoardPlan', 'createBoard', 'createBranch', 'createMilestone', 'linkStages', 'advancePlan', 'addStageTasks', 'updateMilestone', 'updateBoard', 'updateBranch'].includes(action.kind)) {
+      for (const row of applied.slice(before)) if (row.kind !== 'warn') row.boardChange = true
+    }
     if (applied.length === before) {
       pushReport(applied, 'warn', 'Изменение не применено. Проверьте выбранную карточку и параметры.')
     }
@@ -1392,31 +1428,13 @@ function undoAppliedAction(id: string) {
       break
   }
   appliedActions.value = appliedActions.value.filter((row) => row.id !== id)
+  setActiveMessages(messages.value.map(message => message.actions?.some(row => row.id === id)
+    ? { ...message, actions: message.actions.filter(row => row.id !== id) } : message))
 }
 
-export const TIMI_ERROR_LINES = [
-  'Простите, Тими приболел. Полечит горло и вернётся.',
-  'Тими спит. Мы попробуем его разбудить.',
-  'Тими убежал за кофе. Обещал вернуться.',
-  'Тими задумался и потерял мысль. Повторите, пожалуйста.',
-  'Тими уронил идею. Сейчас поднимет.',
-  'Тими чихнул и растерял слова. Ещё раз?',
-  'Тими медитирует. Ответ придёт после вдоха.',
-  'Тими застрял в пробке на пути к ответу.',
-  'Тими перегрелся от умных мыслей. Минуту.',
-  'Тими ушёл искать вдохновение. Скоро вернётся.',
-] as const
+export const TIMI_ERROR_TOPIC = 'Не удалось получить ответ'
 
-export const TIMI_ERROR_TOPIC = 'Тими приболел'
-
-let lastErrorPick = -1
-
-export function timiErrorLine(): string {
-  let index = Math.floor(Math.random() * TIMI_ERROR_LINES.length)
-  if (index === lastErrorPick) index = (index + 1) % TIMI_ERROR_LINES.length
-  lastErrorPick = index
-  return TIMI_ERROR_LINES[index]
-}
+export function timiErrorLine(): string { return TIMI_ERROR_TEXT }
 
 function errorText(error: unknown): string {
   const statusCode =
@@ -1433,10 +1451,19 @@ export function useTimiThinking() {
 export function useTimi() {
   bindOwner(currentOwner())
   const demo = useTimiDemoQuota()
+  const pendingOptions = computed(() => {
+    const source = pendingChoices.value
+    const last = messages.value.at(-1)
+    if (!source || !last || demo.exhausted.value || status.value === 'typing' || pendingCard.value ||
+        source.chatId !== activeChatId.value || source.messageId !== last.id ||
+        source.boardId !== useBranchesStore().activeBoardId) return []
+    return last.options ?? []
+  })
 
   function canSend() {
     // Guests have no background queue: only the server knows whether a turn used the last request.
-    if (demo.isDemo.value) return !demo.exhausted.value && status.value !== 'typing'
+    if (demo.exhausted.value) return false
+    if (demo.limited.value) return status.value !== 'typing'
     return currentOwner() !== 'guest'
   }
 
@@ -1450,7 +1477,7 @@ export function useTimi() {
   }
 
   async function send(text: string, options: SendOptions = {}) {
-    if (!canSend() || (demo.isDemo.value && options.voice)) return
+    if (!canSend() || (demo.limited.value && options.voice)) return
     const updateQuota = demo.captureSession()
     const trimmed = text.trim().slice(0, 2000)
     if (!trimmed) {
@@ -1527,20 +1554,27 @@ export function useTimi() {
     }
 
     try {
-      if (controller.signal.aborted) return
+      // Optional context lookups can outlive a session or change of board.
+      if (controller.signal.aborted || currentOwner() !== memoryOwner || !updateQuota()) return
+      if (boardId !== branches.activeBoardId) {
+        pushMessage('agent', 'Доска изменилась. Уточните, где продолжить работу.')
+        return
+      }
       phase.value = 'request'
+      const progress = trackProgress(controller)
       const response = await $fetch<ChatResponse>('/api/ai/act', {
         method: 'POST',
         retry: 0,
         body: {
           chatId: sourceChat?.serverId ?? chatId,
+          requestId: progress.requestId,
           text: trimmed,
           snapshot,
           history,
           ...(options.voice ? { inputMode: 'voice' } : {}),
         },
         signal: controller.signal,
-      })
+      }).finally(progress.stop)
 
       if (controller.signal.aborted) return
 
@@ -1571,7 +1605,7 @@ export function useTimi() {
         pendingChoices.value = {
           chatId,
           messageId,
-          options: answer.options,
+          boardId,
         }
       }
 
@@ -1590,7 +1624,7 @@ export function useTimi() {
         const body = (error as { data?: ErrorPayload & { data?: ErrorPayload } })?.data
         const detail = body?.data ?? body
         if (!updateQuota(detail?.demoQuota)) return
-        if (demo.isDemo.value && detail?.code === 'TIMI_DEMO_LIMIT') return
+        if (detail?.code === 'TIMI_DEMO_LIMIT') return
         pushMessage('agent', errorText(error), { failed: true })
         status.value = 'error'
       }
@@ -1636,7 +1670,7 @@ export function useTimi() {
   }
 
   function askOption(option: string) {
-    if (!canSend()) return
+    if (!canSend() || !pendingOptions.value.some(choice => choice.label === option)) return
     pendingChoices.value = null
     void send(option)
   }
@@ -1692,6 +1726,7 @@ export function useTimi() {
 
   async function analyzePhoto(image: string, rawText = ''): Promise<string | null> {
     if (currentOwner() === 'guest') return 'Для анализа фото войдите в аккаунт.'
+    if (demo.limited.value) return 'Анализ фото доступен по подписке.'
     if (status.value === 'typing') return 'Дождитесь текущего ответа.'
     const text = rawText.trim().slice(0, 2000) || 'Проанализируй фото'
     const chatId = activeChatId.value
@@ -1744,28 +1779,33 @@ export function useTimi() {
     const controller = new AbortController()
     abortController = controller
     status.value = 'typing'
+    const updateQuota = demo.captureSession()
+    const progress = trackProgress(controller)
     regeneratingId.value = answerId
     regenerationError.value = null
     phase.value = 'request'
     try {
       const response = await $fetch<ChatResponse>('/api/ai/regenerate', {
         method: 'POST', signal: controller.signal,
-        body: { text: prompt.text.slice(0, 2000), snapshot, history: conversationHistory(list.slice(0, index - 1)) },
-      })
+        body: { requestId: progress.requestId, text: prompt.text.slice(0, 2000), snapshot, history: conversationHistory(list.slice(0, index - 1)) },
+      }).finally(progress.stop)
       if (controller.signal.aborted || activeChatId.value !== chatId || currentOwner() !== memoryOwner) return
       if (boardId !== useBranchesStore().activeBoardId) {
         regenerationError.value = { id: answerId, text: 'Доска изменилась. Уточните, где продолжить работу.' }
         return
       }
+      if (!updateQuota(response.demoQuota)) return
       // Only replace the requested answer. Existing action reports and all later turns survive.
       const answer = answerMessage(answerId, response)
       setActiveMessages(messages.value.map(entry => entry.id === answerId ? { ...answer, actions: entry.actions } : entry))
       if (index === list.length - 1) {
         pendingChoices.value = answer.options?.length
-          ? { chatId, messageId: answerId, options: answer.options } : null
+          ? { chatId, messageId: answerId, boardId } : null
       }
     } catch (error) {
       if (controller.signal.aborted || activeChatId.value !== chatId || currentOwner() !== memoryOwner) return
+      const payload = (error as { data?: { data?: { code?: string; demoQuota?: TimiDemoQuota } } })?.data?.data
+      if (!updateQuota(payload?.demoQuota) || payload?.code === 'TIMI_DEMO_LIMIT') return
       const code = (error as { statusCode?: number })?.statusCode ?? (error as { status?: number })?.status
       regenerationError.value = {
         id: answerId,
@@ -1927,15 +1967,12 @@ export function useTimi() {
     messages,
     status: computed(() => status.value),
     phase: computed(() => status.value === 'typing' ? phase.value : 'idle' as const),
+    progressLabel,
     memory: computed(() => memory.value),
     buildingPlan: computed(() => buildingPlan.value),
     appliedActions: computed(() => appliedActions.value),
     undoAppliedAction,
-    pendingOptions: computed(() =>
-      !demo.exhausted.value && pendingChoices.value && pendingChoices.value.chatId === activeChatId.value
-        ? pendingChoices.value.options
-        : [],
-    ),
+    pendingOptions,
     send,
     analyzePhoto,
     regenerateReply,

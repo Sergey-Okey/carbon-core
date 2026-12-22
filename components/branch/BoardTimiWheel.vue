@@ -230,17 +230,19 @@ onBeforeUnmount(() => {
   block-size: 0;
 }
 
-.node-wheel__action {
+.node-wheel .node-wheel__action {
+  /* AppButton scales with transform on :active. Keep its hit area anchored
+     between pointerdown and pointerup by positioning the fan independently. */
   position: absolute;
-  inset: 0 auto auto 0;
+  inset:
+    calc(var(--fan-step) * var(--fan-y))
+    auto
+    auto
+    calc(var(--fan-step) * var(--fan-x) * var(--fan-side));
   inline-size: var(--context-action-size);
   block-size: var(--context-action-size);
   min-block-size: var(--context-action-size);
   translate: -50% -50%;
-  transform: translate(
-    calc(var(--fan-step) * var(--fan-x) * var(--fan-side)),
-    calc(var(--fan-step) * var(--fan-y))
-  );
 
   &[data-slot='0'] { --fan-x: -2; --fan-y: -4; }
   &[data-slot='1'] { --fan-x: 2.5; --fan-y: -3; }

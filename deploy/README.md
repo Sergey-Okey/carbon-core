@@ -1,5 +1,7 @@
 # Deploy cof-board.com
 
+> Текущий VPS: [настройка production-автодеплоя](PRODUCTION-AUTODEPLOY.md). Ниже архивная инструкция для прежнего сервера; её команды установки не применять на текущем VPS.
+
 VPS: `ubuntuuser@195.209.213.16`  
 App path: `/var/www/cof-board/app`  
 Service: `cof-board.service`  

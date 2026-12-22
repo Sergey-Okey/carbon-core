@@ -16,15 +16,15 @@ async function transpile(name) {
 const outputText = await transpile('useTimi')
 const quotaSource = await transpile('useTimiDemoQuota')
 
-function setup(width = 1280, demo = false) {
+function setup(width = 1280, demo = false, cloud = false, free = false) {
   const auth = vue.reactive({ currentUser: demo ? null : { id: 'alice' }, get isAuthenticated() { return !!this.currentUser } })
   const access = vue.reactive({ isDemo: demo })
   const pinia = createPinia()
   const timers = new Map()
-  const branches = {
+  const branches = vue.reactive({
     boards: Array.from({ length: 10 }, (_, i) => ({ id: 'b' + i, name: 'Board ' + i })),
     activeBoardId: 'b9', branches: [], edges: [], getActiveBoardTaskIds: () => [],
-  }
+  })
   const dependencies = {
     defineStore(...args) {
       const store = defineStore(...args)
@@ -36,7 +36,8 @@ function setup(width = 1280, demo = false) {
     useAuthStore: () => auth,
     useTasksStore: () => ({ tasks: [], completionLog: [] }),
     useBranchesStore: () => branches,
-    useNotificationsStore: () => ({ reminders: [], isCloudMode: () => false }),
+    useNotificationsStore: () => ({ reminders: [], isCloudMode: () => cloud }),
+    getBackendFetchOptions: () => ({}),
     useCalendarEventsStore: () => ({ events: [] }),
     getLocalDateKey: () => '2026-01-01',
     buildTimiPlanning: () => ({}),
@@ -49,6 +50,7 @@ function setup(width = 1280, demo = false) {
     clearTimeout(id) { timers.delete(id) },
     require: name => name === 'vue' ? vue : dependencies,
     $fetch(url, options = {}) {
+      if (url === '/api/ai/demo-quota' && auth.isAuthenticated && !free) return Promise.resolve({ limit: 3, remaining: null, resetAt: 0 })
       const { promise, resolve, reject } = Promise.withResolvers()
       calls.push({ url, resolve, reject, body: options.body, signal: options.signal })
       return promise
@@ -135,6 +137,26 @@ test('stale demo responses cannot change the next session even with the hub clos
   assert.deepEqual(Array.from(timi.messages.value, row => row.text), ['Вопрос'])
 })
 
+test('signed-in free chat keeps history and blocks only new turns after the third request', async () => {
+  const { calls, timi, quota } = setup(390, false, false, true)
+  calls[0].resolve(quotaFor(1))
+  await tick()
+  const turn = timi.send('Последний бесплатный запрос')
+  calls[1].resolve({ ...reply('Ответ'), demoQuota: quotaFor(0) })
+  await turn
+  assert.equal(quota.exhausted.value, true)
+  assert.equal(quota.isDemo.value, false)
+  await timi.send('Четвёртый')
+  await timi.regenerateReply(timi.messages.value[1].id)
+  assert.deepEqual(Array.from(timi.messages.value, row => row.text), ['Последний бесплатный запрос', 'Ответ'])
+  assert.equal(calls.length, 2)
+  const refresh = quota.refresh()
+  calls[2].resolve({ limit: 3, remaining: null, resetAt: 0 })
+  await refresh
+  assert.equal(quota.exhausted.value, false)
+  assert.equal(timi.messages.value.length, 2)
+})
+
 test('a clarification includes the selected card, numbered choices and only the active board on mobile', async () => {
   const { calls, timi } = setup(390)
   const first = timi.send('Перенеси', { card })
@@ -152,6 +174,35 @@ test('a clarification includes the selected card, numbered choices and only the 
   calls[2].resolve(reply('Задачи', { liveWidget: 'tasks' }))
   await next
   assert.equal(timi.messages.value.at(-1).liveWidget, 'tasks')
+})
+
+test('only the current answer on its original board accepts a choice, including after regeneration', async () => {
+  const { calls, timi, branches } = setup(390)
+  const first = timi.send('Перенеси', { card })
+  calls[0].resolve(reply('Уточню.', { question: 'Когда?', options: [{ label: 'Сегодня' }] }))
+  await first
+  assert.equal(timi.pendingOptions.value[0].label, 'Сегодня')
+  branches.activeBoardId = 'b1'
+  assert.equal(timi.pendingOptions.value.length, 0)
+  timi.askOption('Сегодня')
+  assert.equal(calls.length, 1)
+  branches.activeBoardId = 'b9'
+  const regen = timi.regenerateReply(timi.messages.value.at(-1).id)
+  assert.equal(timi.pendingOptions.value.length, 0)
+  timi.askOption('Сегодня')
+  assert.equal(timi.queued.value.length, 0)
+  calls[1].resolve(reply('Уточню.', { question: 'Перенести на завтра?', options: [{ label: 'Завтра' }] }))
+  await regen
+  timi.askOption('Сегодня')
+  assert.equal(calls.length, 2)
+  assert.equal(timi.pendingOptions.value[0].label, 'Завтра')
+  timi.askOption('Завтра')
+  timi.askOption('Завтра')
+  assert.equal(timi.queued.value.length, 0)
+  assert.equal(calls[2].body.snapshot.selectedCard.id, card.id)
+  calls[2].resolve(reply('Готово'))
+  await tick()
+  assert.equal(timi.pendingOptions.value.length, 0)
 })
 
 test('queued messages keep answers and the server chat id in turn order without repeating a prompt', async () => {
@@ -304,4 +355,20 @@ test('switching accounts discards stale results and resets history and draft per
   calls[4].resolve({ messages: [{ role: 'user', text: 'План' }] })
   await retry
   assert.equal(timi.messages.value[0].text, 'План')
+})
+
+test('a late context lookup cannot send a prompt into a different session or board', async () => {
+  for (const change of ['switch', 'return', 'board']) {
+    const { calls, auth, branches, timi } = setup(390, false, true)
+    const pending = timi.send('Перенеси', { card })
+    assert.deepEqual(calls.map(call => call.url), ['/api/reminders', '/api/friends'])
+    if (change === 'board') branches.activeBoardId = 'b1'
+    else auth.currentUser = { id: 'bob' }
+    if (change === 'return') auth.currentUser = { id: 'alice' }
+    calls[0].resolve({ reminders: [] })
+    calls[1].resolve({ friends: [] })
+    await pending
+    assert.equal(calls.length, 2)
+    assert.equal(timi.status.value, 'idle')
+  }
 })
