@@ -69,11 +69,11 @@ type Stage = { title: string; description: string; tasks: string[]; parent: numb
 function normalizedPlanText(value: string): string {
   return value
     .trim()
-    .replace(/^[-•*\\s]+/u, '')
-    .replace(/^\\d+[.)]\\s*/u, '')
+    .replace(/^[-•*\s]+/u, '')
+    .replace(/^\d+[.)]\s*/u, '')
     .toLocaleLowerCase('ru')
     .replace(/ё/g, 'е')
-    .replace(/[^\\p{L}\\p{N}]+/gu, ' ')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim()
 }
 
