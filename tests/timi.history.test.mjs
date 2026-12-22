@@ -7,6 +7,7 @@ import ts from 'typescript'
 import * as vue from 'vue'
 import { createPinia, defineStore, storeToRefs } from 'pinia'
 import { timiAssistantText } from '../shared/timiHistory.ts'
+import * as workspaceIntent from '../shared/timiWorkspaceIntent.ts'
 
 async function transpile(name) {
   const source = await readFile(new URL('../composables/' + name + '.ts', import.meta.url), 'utf8')
@@ -38,6 +39,7 @@ function setup(width = 1280, demo = false, cloud = false, free = false, withProg
     storeToRefs,
     useAccessStore: () => access,
     timiAssistantText,
+    ...workspaceIntent,
     useAuthStore: () => auth,
     useTasksStore: () => ({ tasks: [], completionLog: [] }),
     useBranchesStore: () => branches,
