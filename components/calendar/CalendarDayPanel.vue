@@ -149,8 +149,11 @@
     </CalendarAgendaSection>
 
     <CalendarAgendaSection v-if="habits.length" title="Привычки" heading="h4">
+      <p class="habit-date">
+        <time :datetime="dateKey">{{ weekdayRuFull }}, {{ date.getDate() }} {{ monthGenitiveRu }}</time>
+      </p>
       <p v-if="dateKey > todayKey" class="day-create__note">
-        Отметить привычки можно, когда наступит этот день.
+        Отметить привычки можно в выбранный день.
       </p>
       <ul :id="`${panelId}-habits-list`" class="day-list">
         <li v-for="habit in habits" :key="habit.id">
@@ -354,6 +357,16 @@ function habitAria(habit: CalendarHabitEntry): string {
   margin-inline: calc((var(--touch-target) - 1em) / 2);
   font-size: var(--text-xl);
   flex: none;
+}
+
+.habit-date {
+  margin: 0;
+  padding: var(--space-2);
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+
+  &::first-letter { text-transform: uppercase; }
 }
 
 .habit-title {

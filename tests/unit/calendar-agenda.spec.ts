@@ -58,6 +58,31 @@ describe('calendar agenda', () => {
     }
   })
 
+
+  it('shows selected habit date for future days and exposes the full long task title', async () => {
+    const future = '2026-12-19'
+    const longTitle = 'Очень длинное название задачи, которая не должна расширять карточку на несколько строк'
+    const wrapper = mount(CalendarDayPanel, {
+      props: {
+        date: new Date(2026, 11, 19), dateKey: future, todayKey: day, isToday: false,
+        tasks: [{ ...task, title: longTitle, done: true }], events: [],
+        overdueCount: 0, globalOverdueCount: 0,
+        habits: [{ id: 'habit-1', title: 'Чтение', done: false, streak: 3 }],
+      },
+      global: { plugins: [createPinia()], stubs: { AppDatePicker: true } },
+    })
+    try {
+      const title = wrapper.get('.calendar-item-card__title--button')
+      expect(title.attributes('data-tooltip')).toContain(longTitle)
+      expect(title.get('.calendar-item-card__title-text').attributes('data-tooltip')).toBe(longTitle)
+      expect(title.attributes('aria-label')).toContain(longTitle)
+      expect(wrapper.get('.habit-date time').attributes('datetime')).toBe(future)
+      expect(wrapper.get('.habit-date time').text()).toContain('19 декабря')
+      expect(wrapper.get('button.habit-row').attributes('disabled')).toBeDefined()
+      await wrapper.get('button.habit-row').trigger('click')
+      expect(wrapper.emitted('toggle-habit')).toBeUndefined()
+    } finally { wrapper.unmount() }
+  })
   it('keeps only holidays in the month sidebar, without duplicate events', async () => {
     const wrapper = mount(CalendarSideCards, {
       props: {

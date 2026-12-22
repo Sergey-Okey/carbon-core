@@ -61,7 +61,8 @@
             {{ scheduleValue }}
           </div>
 
-          <div class="tags-wrapper" v-if="taskTags.length">
+          <HabitTagMarkers v-if="task.type === 'HABIT' && taskTags.length" :tags="taskTags" />
+          <div v-else-if="taskTags.length" class="tags-wrapper">
             <button
               v-if="hasTagOverflow"
               type="button"

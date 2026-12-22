@@ -24,13 +24,14 @@
             v-if="titleAction"
             type="button"
             class="calendar-item-card__title calendar-item-card__title--button"
-            :aria-label="titleActionLabel"
+            :aria-label="titleActionLabel || title"
+            :data-tooltip="titleActionLabel || title"
             @click="emit('open')"
           >
-            <span class="calendar-item-card__title-text">{{ title }}</span>
+            <span class="calendar-item-card__title-text" :data-tooltip="title">{{ title }}</span>
           </button>
-          <span v-else class="calendar-item-card__title">
-            <span class="calendar-item-card__title-text">{{ title }}</span>
+          <span v-else class="calendar-item-card__title" :data-tooltip="title">
+            <span class="calendar-item-card__title-text" :data-tooltip="title">{{ title }}</span>
           </span>
           <slot name="marker" />
         </div>
@@ -139,12 +140,29 @@ const emit = defineEmits<{
   }
 }
 
+.calendar-item-card__content, .calendar-item-card__headline {
+  min-inline-size: 0;
+}
+
+.calendar-item-card__headline {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
 .calendar-item-card__title {
+  flex: 1 1 0;
+  min-inline-size: 0;
   display: block;
   color: var(--color-text-primary);
   font-weight: var(--weight-medium);
   line-height: var(--body-leading);
   overflow-wrap: anywhere;
+}
+
+.is-task .calendar-item-card__title-text {
+  display: block;
+  @include text-ellipsis;
 }
 
 .calendar-item-card__title--button, .calendar-item-card__toggle {
@@ -173,7 +191,8 @@ const emit = defineEmits<{
 
 .calendar-item-card .calendar-item-card__toggle {
   display: grid;
-  inline-size: 100%;
+  inline-size: var(--touch-target);
+  min-inline-size: var(--touch-target);
   min-block-size: var(--touch-target);
   block-size: var(--touch-target);
   border-radius: var(--radius-sm);
