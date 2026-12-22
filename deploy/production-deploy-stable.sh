@@ -139,9 +139,13 @@ run_build git clone --single-branch --branch stable --depth 1 "$repo" "$candidat
   run_build env NODE_ENV=production DATABASE_DISABLED=1 NODE_OPTIONS=--max-old-space-size=1536 \
     NUXT_PUBLIC_WEB_APP_URL=https://cof-board.com npm ci --include=dev --no-audit --no-fund
   run_build env DATABASE_DISABLED=1 npm run test:security
+  # Nitro enumerates public assets at build time, not after compilation.
+  [[ -d public && ! -L public && ! -e public/cof-release-sha.txt && ! -L public/cof-release-sha.txt ]]
+  run_build bash -c 'printf "%s\n" "$1" > public/cof-release-sha.txt' _ "$sha"
   run_build env NODE_ENV=production DATABASE_DISABLED=1 NODE_OPTIONS=--max-old-space-size=1536 \
     NUXT_PUBLIC_WEB_APP_URL=https://cof-board.com npm run build
   [[ -s .output/server/index.mjs && -d .output/public ]]
+  [[ -f .output/public/cof-release-sha.txt && ! -L .output/public/cof-release-sha.txt && "$(cat .output/public/cof-release-sha.txt)" == "$sha" ]]
   [[ "$(run_build git rev-parse HEAD)" == "$sha" ]]
   run_build rm -rf -- "$candidate/node_modules" "$candidate/.nuxt"
 )
@@ -157,8 +161,6 @@ chown -hR -- root:root "$candidate"
 chmod -R go-w -- "$candidate"
 runuser -u "$runtime_user" -- test -r "$candidate/.output/server/index.mjs"
 printf '%s\n' "$sha" > "$stage_root/release-sha"
-[[ ! -e "$candidate/.output/public/cof-release-sha.txt" && ! -L "$candidate/.output/public/cof-release-sha.txt" ]]
-install -m 0644 "$stage_root/release-sha" "$candidate/.output/public/cof-release-sha.txt"
 mv -T -- "$stage_root/release-sha" "$candidate/.cof-release-sha"
 
 head=$(stable_head)
@@ -177,11 +179,15 @@ systemctl stop "$service"
 mv -T -- "$live" "$rollback"
 mv -T -- "$candidate" "$live"
 systemctl start "$service"
-wait_health
+if ! wait_health; then echo 'New service failed its production health check.' >&2; exit 1; fi
 pid=$(systemctl show "$service" --property=MainPID --value)
-[[ "$pid" =~ ^[1-9][0-9]*$ && "$(readlink -f "/proc/$pid/cwd")" == "$live" ]]
-[[ "$(cat "$live/.cof-release-sha")" == "$sha" ]]
-[[ "$(curl --fail --silent --show-error --max-time 5 http://127.0.0.1:3000/cof-release-sha.txt)" == "$sha" ]]
+if [[ ! "$pid" =~ ^[1-9][0-9]*$ ]] || [[ "$(readlink -f "/proc/$pid/cwd")" != "$live" ]]; then
+  echo 'New service is not running from the expected release tree.' >&2; exit 1
+fi
+if [[ "$(cat "$live/.cof-release-sha")" != "$sha" ]]; then echo 'Local release marker mismatch.' >&2; exit 1; fi
+if ! actual_sha=$(curl --fail --silent --show-error --max-time 5 http://127.0.0.1:3000/cof-release-sha.txt) || [[ "$actual_sha" != "$sha" ]]; then
+  echo 'New Nitro service did not serve the expected public release marker.' >&2; exit 1
+fi
 if [[ "$(checkout_state)" != "$offer_before" ]]; then
   echo 'Checkout availability changed unexpectedly; rolling back.' >&2
   exit 1

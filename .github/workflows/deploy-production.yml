@@ -41,7 +41,17 @@ jobs:
       - name: Component and behavior tests
         run: npm run test:unit
       - name: Build production bundle
-        run: npm run build
+        run: |
+          printf '%s\n' "$GITHUB_SHA" > public/cof-release-sha.txt
+          npm run build
+      - name: Verify the built release marker over HTTP
+        run: |
+          set -euo pipefail
+          NITRO_HOST=127.0.0.1 NITRO_PORT=3077 node .output/server/index.mjs > /tmp/cof-ci-preview.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          actual=$(curl --fail --silent --show-error --retry 20 --retry-connrefused --retry-delay 1 --max-time 5 http://127.0.0.1:3077/cof-release-sha.txt)
+          [[ "$actual" == "$GITHUB_SHA" ]]
 
   deploy:
     needs: quality
