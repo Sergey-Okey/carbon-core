@@ -54,8 +54,10 @@ export function timiResultKind(input: string, history: ChatMessage[] = []): Resu
   const clean = input.trim().replace(/\s+/g, ' ')
   const kind = explicitResult(clean)
   const returning = RETURN.test(clean)
-  if (!returning && CONVERSATION.test(clean)) return kind
+  // Delegation is a narrower conversational form: resolve it first so
+  // phrases like "ты мне скажи" can inherit a planner question when appropriate.
   if (!returning && DELEGATED.test(clean)) return kind ?? delegatedPlannerContinuation(history)
+  if (!returning && CONVERSATION.test(clean)) return kind
   if (kind || (!returning && (clean.length > 200 || !FOLLOW_UP.test(clean)))) return kind
   // A new topic ends the previous planning thread unless the user asks to return.
   for (const turn of history.slice(-12).reverse()) {
