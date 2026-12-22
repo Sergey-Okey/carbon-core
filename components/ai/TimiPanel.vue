@@ -132,8 +132,6 @@
               <template v-if="!tray && response && (!collapsed || !attachment && !fileError)">
                 <TimiLiveWidgets v-if="response.liveWidget" :key="response.id" :kind="response.liveWidget"
                   @close="foldedReply = response.id" />
-                <TimiWidget v-else-if="response.widget" :widget="response.widget"
-                  @action="emit('widgetAction', response.id, $event)" />
                 <TimiChoices v-if="hasChoices" mobile :question="response.question ?? ''" :options="pendingOptions"
                   :disabled="demoExhausted || voicePending" @choose="choose" />
               </template>
@@ -308,7 +306,6 @@ import { useTimiDemoQuota } from '~/composables/useTimiDemoQuota'
 import { useAuthStore } from '~/stores/auth.store'
 import TimiAttachments, { type ComposerAttachment } from './TimiAttachments.vue'
 import TimiLiveWidgets from './TimiLiveWidgets.vue'
-import TimiWidget from './TimiWidget.vue'
 
 const {
   send, clear, messages, status, activeChatId, draft, pendingOptions, askOption, progressLabel, appliedActions,
@@ -442,7 +439,7 @@ const response = computed(() => {
   return last?.role === 'agent' && status.value !== 'typing' ? last : null
 })
 const collapsed = computed(() => !!response.value && foldedReply.value === response.value.id)
-const hasCards = computed(() => !!(response.value?.widget || response.value?.liveWidget || hasChoices.value))
+const hasCards = computed(() => !!(response.value?.liveWidget || hasChoices.value))
 const hasDetails = computed(() => hasCards.value || !!appliedActions.value.length)
 const showContent = computed(() => !!(tray.value || fileError.value ||
   (response.value && hasCards.value && !collapsed.value)))

@@ -405,11 +405,11 @@ test('cancelling an answer stays silent and drops the late reply', () => {
   assert.match(timiSource, /signal: controller\.signal,/)
   assert.match(timiSource, /if \(controller\.signal\.aborted\) return/)
   assert.match(timiSource, /if \(!controller\.signal\.aborted && chatId === activeChatId\.value && currentOwner\(\) === memoryOwner\) \{/)
-  assert.match(
-    timiSource,
-    /function cancel\(\) \{\s*\n\s*abortController\?\.abort\(\)[\s\S]{0,150}buildingPlan\.value = false/,
-  )
-  assert.doesNotMatch(timiSource, /function cancel\(\) \{[\s\S]{0,200}?\n\s*abortController = null/)
+  const cancelBody = timiSource.match(/function cancel\(\) \{([\s\S]*?)\n\s*\}/)?.[1]
+  assert.ok(cancelBody, 'cancel function must exist')
+  assert.match(cancelBody, /abortController\?\.abort\(\)[\s\S]*buildingPlan\.value = false[\s\S]*status\.value = 'idle'/)
+  assert.match(cancelBody, /useTimiBoardActivity\(\)\.clear\(\)/)
+  assert.doesNotMatch(cancelBody, /abortController = null/)
 })
 
 test('message bubbles use a token surface for the user and transparent agent replies', () => {

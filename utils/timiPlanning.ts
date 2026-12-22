@@ -109,3 +109,13 @@ export function buildTimiPlanning(
     },
   }
 }
+
+/** Retrying an identical/subset plan must not create another branch of the same stages. */
+export function hasExistingTimiPlan(branches: readonly { milestones: readonly { name: string }[] }[], titles: readonly string[]): boolean {
+  const key = (name: string) => name.replace(/^\s*\d+[.)]?\s*/, '').trim().toLowerCase().replace(/\s+/g, ' ')
+  const wanted = titles.map(key).filter(Boolean)
+  return wanted.length > 0 && branches.some(branch => {
+    const existing = new Set(branch.milestones.map(stage => key(stage.name)))
+    return wanted.every(title => existing.has(title))
+  })
+}

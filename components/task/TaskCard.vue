@@ -280,6 +280,7 @@
 </template>
 
 <script setup lang="ts">
+import HabitTagMarkers from './HabitTagMarkers.vue'
 import type { Task, TaskType } from '~/types/task.types'
   import Circle from 'lucide-vue-next/dist/esm/icons/circle.js'
   import CircleCheck from 'lucide-vue-next/dist/esm/icons/circle-check.js'

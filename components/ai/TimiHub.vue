@@ -76,7 +76,6 @@
           :mobile-workspace="isMobile && !docked"
           :latest="index === messages.length - 1"
           :question-in-panel="index === messages.length - 1 && pendingOptions.length > 0"
-          :hide-widget="isMobile && !docked && index === messages.length - 1 && message.role === 'agent' && status !== 'typing'"
           :can-retry="message.failed && index === messages.length - 1 && hasPrompt(index) && !demoBlocked"
           :can-regenerate="!isDemo && !message.failed && (isMobile || index === messages.length - 1) && hasPrompt(index)"
           :regenerating="regeneratingId === message.id"
@@ -121,6 +120,7 @@
       v-else-if="showDockResult"
       :result="result"
       :widget="lastDockMessage?.widget"
+      :live-widget="lastDockMessage?.liveWidget"
       :sources="lastDockMessage?.sources"
       @widget-action="lastDockMessage && onWidgetAction(lastDockMessage.id, $event)"
       :busy="false"
@@ -1098,6 +1098,7 @@ watch(
     box-shadow: none;
 
     > * { flex-shrink: 0; }
+    > :deep(.dock-status) { flex-shrink: 1; }
   }
 
   .timi-hub.is-attached {

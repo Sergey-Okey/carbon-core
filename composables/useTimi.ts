@@ -14,11 +14,12 @@ import { useAutoLayout } from '~/composables/useAutoLayout'
 import { planBranchLook, planStageLook, isBoardIcon, isHexColor } from '~/utils/planLook'
 import { pluralRu } from '~/utils/pluralRu'
 import { isArchivedTask } from '~/utils/taskArchive'
-import { buildTimiPlanning, resolveTimiItem, timiProgression } from '~/utils/timiPlanning'
+import { buildTimiPlanning, hasExistingTimiPlan, resolveTimiItem, timiProgression } from '~/utils/timiPlanning'
 import { isReminderDateKey, isReminderTime } from '~/utils/reminderSchedule'
 import { useCalendarEventsStore } from '~/stores/calendarEvents.store'
 import { useCalendarReminders } from '~/composables/useCalendarReminders'
 import { useTimiDemoQuota, type TimiDemoQuota } from '~/composables/useTimiDemoQuota'
+import { useTimiBoardActivity } from '~/composables/useTimiBoardActivity'
 import type { Task, TaskType } from '~/types/task.types'
 import type { BoardDoc, Branch, Milestone } from '~/types/branch.types'
 
@@ -337,6 +338,7 @@ function persistMemory() {
 
 function bindOwner(owner: string) {
   if (owner === memoryOwner) return
+  useTimiBoardActivity().clear()
   abortController?.abort()
   regeneratingId.value = null
   regenerationError.value = null
@@ -473,6 +475,34 @@ const SCOPED_BOARD_CHANGES = new Set([
   'createBranch', 'decorateBranch', 'decorateBoard',
 ])
 
+const VISIBLE_BOARD_CHANGES = new Set([
+  ...SCOPED_BOARD_CHANGES, 'createBoard', 'deleteBoard', 'updateBranch',
+])
+
+/** Snapshot only the active canvas, not account history or a different board.
+ * Compare visual data rather than request text or a model's claimed status. */
+function activeBoardFingerprint(branches: ReturnType<typeof useBranchesStore>, tasks: ReturnType<typeof useTasksStore>): string | null {
+  try {
+    const board = branches.getActiveBoard()
+    if (!board) return ''
+    const linked = new Set<string>()
+    for (const branch of branches.branches) {
+      for (const id of [...branch.taskIds, ...(branch.directTaskIds || [])]) linked.add(id)
+      for (const stage of branch.milestones) for (const id of stage.taskIds) linked.add(id)
+    }
+    return JSON.stringify([
+      board.id, board.name, board.icon, board.markerColor,
+      branches.branches,
+      branches.edges.map(edge => [edge.id, edge.source, edge.target, edge.sourceHandle, edge.targetHandle, edge.type, edge.data]),
+      tasks.tasks.filter(task => linked.has(task.id)).map(task =>
+        [task.id, task.title, task.done, task.type, task.archivedAt, task.targetDate, task.targetTime]),
+    ])
+  } catch {
+    // Unexpected graph data must never prevent an authorised action.
+    return null
+  }
+}
+
 async function applyActions(
   actions: TimiAction[] | undefined,
   activeBoardOnly: boolean,
@@ -492,6 +522,8 @@ async function applyActions(
   const controller = abortController
   const owner = currentOwner()
   let expectedBoard = boardId
+  const boardActivity = useTimiBoardActivity().begin(controller?.signal)
+  try {
   for (const action of actions) {
     if (controller?.signal.aborted || owner !== currentOwner()) break
     if (expectedBoard !== branches.activeBoardId) {
@@ -499,6 +531,7 @@ async function applyActions(
       break
     }
     const before = applied.length
+    const visualBefore = VISIBLE_BOARD_CHANGES.has(action.kind) ? activeBoardFingerprint(branches, tasks) : null
     const payload = action.payload || {}
     const activeBoard = activeBoardOnly ? branches.getActiveBoard() : undefined
     if (activeBoardOnly && SCOPED_BOARD_CHANGES.has(action.kind) &&
@@ -1138,6 +1171,11 @@ async function applyActions(
         if (!planStages.length) break
 
         const boardName = str(payload.name)
+        const existingPlan = !boardName && hasExistingTimiPlan(branches.branches, planStages.map(stage => stage.title))
+        if (existingPlan) {
+          pushReport(applied, 'warn', 'Такой план уже есть на текущей доске. Повторно этапы не создаю.')
+          break
+        }
         if (boardName && !activeBoardOnly) {
           const createdBoard = branches.addBoard({ name: boardName })
           if (!createdBoard) {
@@ -1147,13 +1185,11 @@ async function applyActions(
         }
         const activeBoard = branches.boards.find((item) => item.id === branches.activeBoardId)
         // A self-contained branch leaves the previous stages and graph intact.
-        let planBranch = activeBoardOnly ? undefined : branches.branches[0]
-        if (!planBranch) {
-          planBranch = branches.addBranch(
-            boardName || (activeBoardOnly ? planStages[0]?.title : activeBoard?.name) || 'Цель',
-            'target',
-          )
-        }
+        const existingBottom = Math.max(0, ...branches.branches.flatMap(branch => [
+          branch.position?.y ?? 0, ...branch.milestones.map(stage => stage.position?.y ?? 0),
+        ]))
+        const hadExistingNodes = branches.branches.length > 0
+        const planBranch = branches.addBranch(boardName || str(payload.planLabel) || planStages[0]?.title || activeBoard?.name || 'Цель', 'target')
         const branchIndex = Math.max(0, branches.branches.indexOf(planBranch))
         const branchLook = planBranchLook(branchIndex)
         branches.updateBranch(planBranch.id, {
@@ -1164,11 +1200,12 @@ async function applyActions(
         const milestones = planStages.map((stage) =>
           branches.addMilestoneWithoutEdge(planBranch.id, stage.title),
         )
+        let missingLinks = 0
         milestones.forEach((milestone, index) => {
           const parent = planStages[index].parent
           const parentId =
             parent !== null && parent < index ? milestones[parent].id : planBranch.id
-          branches.connectNodes(parentId, milestone.id)
+          if (!branches.connectNodes(parentId, milestone.id).ok) missingLinks += 1
         })
 
         let planTaskCount = 0
@@ -1203,7 +1240,7 @@ async function applyActions(
           branches.updateMilestone(milestones[0].id, { status: 'active' })
         }
 
-        if (!activeBoardOnly) {
+        {
           const layout = useAutoLayout()
           const planNodes: Node[] = [
             {
@@ -1231,9 +1268,11 @@ async function applyActions(
             marginY: 40,
             snapGrid: 4,
           })
+          const offsetY = hadExistingNodes ? existingBottom + 420 : 0
           laidOut.nodes.forEach((node) => {
-            if (node.type === 'branch-node') branches.updateBranchPosition(node.id, node.position)
-            else branches.updateMilestonePosition(node.id, node.position)
+            const position = { x: node.position.x, y: node.position.y + offsetY }
+            if (node.type === 'branch-node') branches.updateBranchPosition(node.id, position)
+            else branches.updateMilestonePosition(node.id, position)
           })
           branches.replaceEdges([...branches.edges.filter(edge => !planIds.has(edge.source) || !planIds.has(edge.target)), ...laidOut.edges])
         }
@@ -1245,6 +1284,9 @@ async function applyActions(
             planTaskCount ? `, ${planTaskCount} задач` : ''
           }`,
         })
+        const requestedTasks = planStages.reduce((total, stage) => total + stage.tasks.length, 0)
+        if (planTaskCount < requestedTasks) pushReport(applied, 'warn', `Не добавлено задач: ${requestedTasks - planTaskCount}. Проверьте лимиты и архив.`)
+        if (missingLinks) pushReport(applied, 'warn', `Не созданы связи между этапами: ${missingLinks}.`)
         break
       }
       case 'createBranch': {
@@ -1339,6 +1381,13 @@ async function applyActions(
     if (['createBoardPlan', 'createBoard', 'createBranch', 'createMilestone', 'linkStages', 'advancePlan', 'addStageTasks', 'updateMilestone', 'updateBoard', 'updateBranch'].includes(action.kind)) {
       for (const row of applied.slice(before)) if (row.kind !== 'warn') row.boardChange = true
     }
+    if (visualBefore !== null && applied.slice(before).some(row => row.kind !== 'warn') &&
+        !controller?.signal.aborted && owner === currentOwner()) {
+      const visualAfter = activeBoardFingerprint(branches, tasks)
+      if (visualAfter !== null && visualBefore !== visualAfter) {
+        boardActivity.markApplied(branches.activeBoardId)
+      }
+    }
     if (applied.length === before) {
       pushReport(applied, 'warn', 'Изменение не применено. Проверьте выбранную карточку и параметры.')
     }
@@ -1348,6 +1397,12 @@ async function applyActions(
     ...row,
     id: row.id ?? `timi-action-${actionSeq++}`,
   }))
+  } catch (error) {
+    boardActivity.cancel()
+    throw error
+  } finally {
+    boardActivity.finish()
+  }
 }
 
 function undoAppliedAction(id: string) {
@@ -1521,6 +1576,7 @@ export function useTimi() {
       return
     }
 
+    useTimiBoardActivity().clear()
     regenerationError.value = null
     pendingChoices.value = null
     appliedActions.value = []
@@ -1630,6 +1686,9 @@ export function useTimi() {
       const canApply = !options.voice && !response.reply.question && response.reply.actions?.length
       if (canApply) phase.value = 'apply'
       const applied = canApply ? await applyActions(response.reply.actions, activeBoardOnly, boardId) : []
+      if (canApply && !applied.some(row => row.kind !== 'warn')) {
+        applied.push({ id: `timi-action-${actionSeq++}`, kind: 'warn', text: 'Изменения не применены. Доска не обновлена.' })
+      }
       if (controller.signal.aborted || chatId !== activeChatId.value || currentOwner() !== memoryOwner) return
       appliedActions.value = applied
       appendMessage({ ...answer, actions: applied })
@@ -1690,6 +1749,7 @@ export function useTimi() {
   }
 
   function cancel() {
+    useTimiBoardActivity().clear()
     abortController?.abort()
     regeneratingId.value = null
     regenerationError.value = null

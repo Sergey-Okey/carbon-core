@@ -63,6 +63,18 @@ export function publicSearchQuery(input: string, image = false): string | null {
   return query.length >= 3 && !/^(?:это|его|её|их|да|нет|привет|здравствуй|спасибо|найди|поищи|фото|изображения|картинки)[.!?]*$/iu.test(query) ? query : null
 }
 
+/** Model may reorder/remove public words, but cannot introduce information from memory/workspace. */
+export function refinedPublicSearchQuery(current: string, proposal: unknown, images = false): string | null {
+  const fallback = publicSearchQuery(current, images)
+  if (!fallback || typeof proposal !== 'string') return fallback
+  const candidate = publicSearchQuery(proposal, images)
+  if (!candidate) return fallback
+  const words = (value: string) => value.toLocaleLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []
+  const allowed = new Set(words(current))
+  const proposed = words(candidate)
+  // Require useful specificity; a model cannot add even harmless-looking words from hidden context.
+  return proposed.length >= 2 && proposed.every(word => allowed.has(word)) ? candidate : fallback
+}
 export function safeSourceUrl(raw: string): string | null {
   try {
     if (raw.length > 1500 || /[\u0000-\u0020\u007f]/u.test(raw)) return null

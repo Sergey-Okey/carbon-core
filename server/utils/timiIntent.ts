@@ -51,6 +51,8 @@ export function timiResultKind(input: string, history: ChatMessage[] = []): Resu
   return null
 }
 
+export function isPlanningFollowUp(input: string, history: ChatMessage[]) { return !explicitResult(input) && timiResultKind(input, history) === 'plan' && FOLLOW_UP.test(input.trim()) }
+
 export function classifyTimiIntent(input: string, history: ChatMessage[] = []): TimiIntent {
   const clean = input.trim()
   if (timiResultKind(clean, history)) return 'planner'
@@ -77,7 +79,7 @@ export function selectTimiConfig(config: AiConfig, intent: TimiIntent, planOverr
 
 export function intentBlock(intent: TimiIntent): string {
   const labels = {
-    planner: 'Планировщик: только если человек сейчас просит план или явно продолжает его, выстрой цель → этапы → задачи. Предлагай до трёх активных действий на горизонт; по новой теме отвечай напрямую.',
+    planner: 'Планировщик: если человек сейчас обсуждает конкретную цель или план, выстрой цель → этапы → задачи и предложи их на текущей доске. Предлагай до трёх активных действий на горизонт; по новой теме отвечай напрямую.',
     coach: 'Собеседник: отвечай прямо по текущему вопросу. Если это совет, сопоставь варианты; если неизвестен факт или пользователь просит поиск, сначала используй инструменты проверки. Не навязывай цель, старую тему или анкету.',
     executor: 'Исполнитель: однозначную прямую просьбу превращай в точное действие из доступного протокола. Не выполняй массовые необратимые изменения без подтверждения.',
   }

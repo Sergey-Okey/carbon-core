@@ -6,7 +6,7 @@ import { normalizeReply, type TimiAction } from './aiProtocol'
 import { TIMI_RESULT_INSTRUCTION, type AiPromptWorkspaceSnapshot } from './aiPrompt'
 import { parseTimiResult, timiResultTool, type ResultKind } from './timiResult'
 import { allowsGuideChanges, allowedGuideActions, safeGuideValue } from './timiGuide'
-import { collectTimiSearch, publicSearchQuery, timiWebMode, type TimiSearchEvidence } from './aiSearch'
+import { collectTimiSearch, publicSearchQuery, refinedPublicSearchQuery, timiWebMode, type TimiSearchEvidence } from './aiSearch'
 
 const str = { type: 'string' }
 const horizon = { type: 'string', enum: ['day','week','month','year'] }
@@ -97,9 +97,9 @@ export async function executeTimiTool(call: ModelCall, ctx: ToolContext): Promis
     case 'search_images': {
       const images = call.function.name === 'search_images'
       if (images && timiWebMode(ctx.input) !== 'images') return { result: 'Пользователь не просил искать изображения. Не добавляй их автоматически.' }
-      const query = publicSearchQuery(ctx.input, images)
+      const query = refinedPublicSearchQuery(ctx.input, args.query, images)
       if (!query) return { result: 'Не определён публичный поисковый запрос без личных сведений. Уточни тему.' }
-      // Never forward the model's query: it has access to history and personal memory.
+      // Permit only words from the current public text, never from memory or workspace.
       const evidence = await collectTimiSearch(query, images ? 'images' : 'web')
       return { result: evidence.block, search: evidence }
     }
@@ -168,14 +168,14 @@ async function call(config: AiConfig, input: unknown[], maxTokens: number, mode:
   }
 }
 
-export async function requestTimiResult(config: AiConfig, messages: ChatMessage[], maxTokens: number, kind: ResultKind, voice: boolean) {
+export async function requestTimiResult(config: AiConfig, messages: ChatMessage[], maxTokens: number, kind: ResultKind, voice: boolean, materialize = false) {
   const finalConfig = config.transport === 'openai-gpt5' ? config : { ...config, thinking: false, reasoningEffort: 'none' as const }
   const input = [...messages, { role: 'system', content: TIMI_RESULT_INSTRUCTION + '\nresult_kind=' + kind }]
   const answer = await call(finalConfig, input, maxTokens, 'result', kind === 'options' ? 'model' : 'plan')
   const calls = answer.tool_calls
   if (!Array.isArray(calls) || calls.length !== 1 || calls[0]?.type !== 'function' ||
     calls[0]?.function?.name !== timiResultTool.function.name) throw incompleteTimiResponse()
-  const raw = parseTimiResult(calls[0].function.arguments, kind, voice)
+  const raw = parseTimiResult(calls[0].function.arguments, kind, voice, materialize)
   if (!raw) throw incompleteTimiResponse()
   return raw
 }

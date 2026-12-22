@@ -29,7 +29,7 @@
     </form>
 
     <p v-else-if="regenerating" class="timi-message__bubble is-regenerating" role="status">{{ progressLabel || 'Обновляю ответ…' }}</p>
-    <TimiResponseText v-else-if="message.role === 'agent' && message.text" :text="message.text" class="timi-message__bubble" />
+    <TimiResponseText v-else-if="message.role === 'agent' && message.text"  :text="message.text" :sources="message.sources" class="timi-message__bubble" />
     <p v-else-if="message.text" class="timi-message__bubble">{{ message.text }}</p>
 
     <p v-if="!editing && !regenerating && message.question && !questionInPanel && !message.text.includes(message.question)" class="timi-message__bubble">{{ message.question }}</p>
@@ -53,12 +53,7 @@
       {{ mobileWorkspace ? 'Поиск:' : 'Искал в интернете —' }} {{ message.searched }}
     </p>
 
-    <ul v-if="message.sources?.length && !regenerating" class="timi-message__sources" aria-label="Источники">
-      <li v-for="source in message.sources" :key="source.url">
-        <a :href="source.url" target="_blank" rel="noopener noreferrer">{{ source.title }}</a>
-        <a v-if="source.imageUrl" :href="source.imageUrl" target="_blank" rel="noopener noreferrer">Изображение на источнике</a>
-      </li>
-    </ul>
+    <TimiSources v-if="message.sources?.length && !regenerating" :items="message.sources" class="timi-message__sources" />
 
     <div v-if="!editing && (message.queued || canEdit || canCopy || canRetry || canRegenerate)" class="timi-message__tools">
       <span v-if="message.queued" class="timi-message__queued">В очереди</span>
@@ -109,6 +104,7 @@
 
 <script setup lang="ts">
 import TimiResponseText from './TimiResponseText.vue'
+import TimiSources from './TimiSources.vue'
 import Check from 'lucide-vue-next/dist/esm/icons/check.js'
 import Copy from 'lucide-vue-next/dist/esm/icons/copy.js'
 import Pencil from 'lucide-vue-next/dist/esm/icons/pencil.js'

@@ -164,7 +164,60 @@ export function maySearchGuideWeb(query: string) {
   return !looksLikeSecret(query) && !CONTACT.test(query)
 }
 
-export function allowedGuideActions(input: string, actions: TimiAction[]): TimiAction[] {
+export type PlanWriteMode = 'new' | 'refine' | null
+
+/** Implicit writes are scoped to a user's concrete goal, never generic examples. */
+export function isPlanRefinement(input: string) {
+  const line = commandText(input)
+  return /^(?:(?:да|хорошо|ок|пожалуйста|давай)[,\s]+)*(?:переделай|переработай|перестрой|исправь|улучш\p{L}*|редактируй|отредактируй|переставь|скорректируй|дополни|пересмотри|сократи)(?:[\s\p{P}]|$)/iu.test(line) && /(?:план|этап|ветк|доск|задач|структур)/iu.test(line)
+}
+
+export function permitsImplicitPlan(input: string) {
+  return !/(?:гипотетическ|условный пример|для примера|в качестве примера|просто пример|пример плана|как составить план|не (?:создавай|записывай|меняй|добавляй)|без записи|только (?:текст|в чате)|не на доске|для вымышленн)/iu.test(input)
+}
+
+export function scopedPlanActions(actions: TimiAction[], snapshot: AiPromptWorkspaceSnapshot | null, mode: PlanWriteMode, input = ''): TimiAction[] {
+  if (!mode) return actions
+  if (!snapshot?.activeBoard?.id || snapshot.readOnly) return []
+  const stages = (Array.isArray(snapshot.boards) ? snapshot.boards : []).find(board => board?.id === snapshot.activeBoard?.id)?.stages ?? []
+  const stageRows = Array.isArray(stages) ? stages.filter(stage => stage && typeof stage.id === 'string') : []
+  const stageIds = new Set(stageRows.map(stage => stage.id))
+  const branchIds = new Set((Array.isArray(snapshot.activeBoardBranches) ? snapshot.activeBoardBranches : []).filter(branch => branch && typeof branch.id === 'string').map(branch => branch.id))
+  const tasks = (Array.isArray(snapshot.tasks) ? snapshot.tasks : []).filter(task => task && (task.onBoard || (Array.isArray(task.stageIds) && task.stageIds.some(id => stageIds.has(id)))))
+  const taskIds = new Set(tasks.map(task => task.id))
+  return actions.flatMap(action => {
+    const p = action.payload
+    const id = typeof p.id === 'string' ? p.id : ''
+    if (action.kind === 'createBoardPlan') {
+      if (mode === 'refine') return []
+      const { name: _name, ...payload } = p
+      return [{ ...action, payload }]
+    }
+    if (action.kind === 'createBranch' || action.kind === 'createTask') return mode === 'new' ? [action] : []
+    if (action.kind === 'createMilestone') return (typeof p.branch === 'string' && branchIds.has(p.branch)) || (!p.branch && branchIds.size <= 1) ? [action] : []
+    if (mode !== 'refine') return []
+    // Explicit deletion/archiving is separate from automatic refinement. Exact targets only.
+    if (/удали|архивируй|заархивируй/iu.test(input)) {
+      if (action.kind === 'archiveTask' && /архив/iu.test(input) && taskIds.has(id) && !tasks.find(task => task.id === id)?.done) return [action]
+      if (action.kind === 'deleteTask' && /удали/iu.test(input) && taskIds.has(id) && !tasks.find(task => task.id === id)?.done) return [action]
+      if (action.kind === 'deleteMilestone' && /удали.{0,30}этап/iu.test(input) && stageIds.has(id)) return [action]
+    }
+    if (action.kind === 'updateTask') return taskIds.has(id) && !tasks.find(task => task.id === id)?.done ? [action] : []
+    if (action.kind === 'updateMilestone') {
+      if (!stageIds.has(id) || stageRows.find(stage => stage.id === id)?.status === 'completed') return []
+      // Do not replace/remove existing task links or mark work done on inference.
+      const { taskIds: _links, status: _status, ...payload } = p
+      return payload.name || payload.description ? [{ ...action, payload }] : []
+    }
+    if (action.kind === 'moveMilestone') return stageIds.has(id) && typeof p.branch === 'string' && branchIds.has(p.branch) ? [action] : []
+    if (action.kind === 'addStageTasks') return stageIds.has(id || String(p.stage ?? '')) ? [action] : []
+    if (action.kind === 'linkStages') return stageIds.has(String(p.from)) && stageIds.has(String(p.to)) ? [action] : []
+    return []
+  })
+}
+
+export function allowedGuideActions(input: string, actions: TimiAction[], mode: PlanWriteMode = null): TimiAction[] {
+  if (mode) return actions
   if (!allowsGuideChanges(input)) return []
   const line = commandText(input)
   const reminderOnly = /^(?:(?:да|хорошо|ок|пожалуйста|давай)[,\s]+)*(?:напомни|поставь\s+напоминание)/iu.test(line)

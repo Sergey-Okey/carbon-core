@@ -1,67 +1,90 @@
 <template>
-<div class="timi-response-text">
-      <template v-for="(block, index) in responseBlocks" :key="index">
-        <component :is="block.kind === 'heading' ? 'h3' : 'p'" v-if="block.kind === 'heading' || block.kind === 'paragraph'">
-          <template v-for="(part, partIndex) in block.lines[0]" :key="partIndex"><strong v-if="part.bold">{{ part.text }}</strong><template v-else>{{ part.text }}</template></template>
-        </component>
-        <component :is="block.kind === 'ordered' ? 'ol' : 'ul'" v-else>
-          <li v-for="(line, lineIndex) in block.lines" :key="lineIndex">
-            <template v-for="(part, partIndex) in line" :key="partIndex"><strong v-if="part.bold">{{ part.text }}</strong><template v-else>{{ part.text }}</template></template>
-          </li>
-        </component>
-      </template>
-    </div>
+  <div class="timi-response-text">
+    <template v-for="(block, index) in responseBlocks" :key="index">
+      <aside v-if="block.kind === 'callout' && block.callout" class="timi-response__callout" :data-tone="block.callout">
+        <component :is="callouts[block.callout].icon" :size="18" aria-hidden="true" />
+        <div>
+          <strong>{{ block.title || callouts[block.callout].label }}</strong>
+          <p v-for="(line, i) in block.lines" :key="i"><TimiTextParts :parts="line" /></p>
+        </div>
+      </aside>
+      <h3 v-else-if="block.kind === 'heading'" :class="{ 'is-minor': block.level === 3 }">{{ block.lines[0].map(part => part.text).join('') }}</h3>
+      <p v-else-if="block.kind === 'paragraph'"><TimiTextParts :parts="block.lines[0]" /></p>
+      <component :is="block.kind === 'ordered' ? 'ol' : 'ul'" v-else class="timi-response__list">
+        <li v-for="(line, lineIndex) in block.lines" :key="lineIndex"><TimiTextParts :parts="line" /></li>
+      </component>
+    </template>
+  </div>
 </template>
 
 <script setup lang="ts">
-const props = defineProps<{ text: string }>()
-type ResponsePart = { text: string; bold: boolean }
-type ResponseBlock = { kind: 'heading' | 'paragraph' | 'list' | 'ordered'; lines: ResponsePart[][] }
-const splitEmphasis = (text: string): ResponsePart[] => text.split(/(\*\*[^*\n]+\*\*)/u).filter(Boolean).map(part => ({
-  text: part.startsWith('**') && part.endsWith('**') && part.length > 4 ? part.slice(2, -2) : part,
-  bold: part.startsWith('**') && part.endsWith('**') && part.length > 4,
-}))
-const responseBlocks = computed<ResponseBlock[]>(() => {
-  const blocks: ResponseBlock[] = []
-  let paragraph: string[] = []
-  const flush = () => {
-    if (paragraph.length) blocks.push({ kind: 'paragraph', lines: [splitEmphasis(paragraph.join('\n'))] })
-    paragraph = []
-  }
-  for (const raw of props.text.split(/\r?\n/u)) {
-    const line = raw.trim()
-    if (!line) { flush(); continue }
-    const heading = line.match(/^#{1,3}\s+(.+)$/u)
-    if (heading) { flush(); blocks.push({ kind: 'heading', lines: [splitEmphasis(heading[1])] }); continue }
-    const list = line.match(/^(?:[-*•]\s+|\d+[.)]\s+)(.+)$/u)
-    if (list) {
-      flush()
-      const kind = /^\d/u.test(line) ? 'ordered' : 'list'
-      const last = blocks.at(-1)
-      if (last?.kind === kind) last.lines.push(splitEmphasis(list[1]))
-      else blocks.push({ kind, lines: [splitEmphasis(list[1])] })
-      continue
-    }
-    paragraph.push(line)
-  }
-  flush()
-  return blocks
-})
+import Info from 'lucide-vue-next/dist/esm/icons/info.js'
+import Lightbulb from 'lucide-vue-next/dist/esm/icons/lightbulb.js'
+import Target from 'lucide-vue-next/dist/esm/icons/target.js'
+import AlertTriangle from 'lucide-vue-next/dist/esm/icons/triangle-alert.js'
+import CheckCircle from 'lucide-vue-next/dist/esm/icons/circle-check.js'
+import TimiTextParts from './TimiTextParts.vue'
+import { parseTimiResponse } from '~/utils/timiResponseFormat'
+import type { TimiSource } from '~/composables/useTimi'
 
+const props = defineProps<{ text: string; sources?: TimiSource[] }>()
+const callouts = {
+  NOTE: { icon: Info, label: 'Контекст' },
+  TIP: { icon: Lightbulb, label: 'Совет' },
+  IMPORTANT: { icon: Target, label: 'Главное' },
+  CAUTION: { icon: AlertTriangle, label: 'Обрати внимание' },
+  SUCCESS: { icon: CheckCircle, label: 'Результат' },
+}
+const responseBlocks = computed(() => parseTimiResponse(props.text, props.sources?.flatMap(source => [source.url, ...(source.imageUrl ? [source.imageUrl] : [])])))
 </script>
 
 <style scoped lang="scss">
 .timi-response-text {
   display: grid;
-  gap: var(--space-2);
+  min-inline-size: 0;
+  gap: var(--space-3);
+  overflow-wrap: anywhere;
 
   p, h3, ul, ol { margin: 0; }
+  p { line-height: var(--leading-normal); }
+
   h3 {
-    font-size: 1.08em;
-    font-weight: 650;
+    font-size: var(--text-lg);
+    font-weight: var(--weight-semibold);
+    line-height: var(--leading-tight);
+    color: var(--color-text-primary);
+
+    &.is-minor { font-size: var(--text-md); }
   }
-  ul, ol { padding-inline-start: var(--space-4); }
-  li + li { margin-block-start: var(--space-1); }
+
+  h3:not(:first-child) { margin-block-start: var(--space-2); }
+
+  ul, ol { padding-inline-start: var(--space-5); }
+  li + li { margin-block-start: var(--space-2); }
+  li::marker { color: var(--timi-accent, var(--color-accent)); }
 }
 
+.timi-response__callout {
+  --callout-tone: var(--timi-accent, var(--color-accent));
+
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-2);
+  align-items: start;
+  border-inline-start: 2px solid var(--callout-tone);
+  background: color-mix(in srgb, var(--callout-tone) 10%, transparent);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  white-space: pre-wrap;
+
+  > svg { color: var(--callout-tone); }
+  strong {
+    display: block;
+    color: var(--color-text-primary);
+  }
+  p { margin-block-start: var(--space-1); }
+  &[data-tone="CAUTION"] { --callout-tone: var(--color-error); }
+  &[data-tone="SUCCESS"] { --callout-tone: var(--color-success); }
+  &[data-tone="NOTE"] { --callout-tone: var(--color-text-secondary); }
+}
 </style>

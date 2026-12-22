@@ -133,6 +133,7 @@
           " />
       </template>
     </VueFlow>
+    <TimiBoardFog :active="timiBoardFogVisible" />
 
     <NodeEditorModal v-if="editingMilestone" :milestone="editingMilestone" @close="editingMilestone = null"
       @save="handleSaveMilestone" @delete="handleDeleteMilestone" />
@@ -186,6 +187,9 @@ import {
   type ViewportTransform,
 } from '@vue-flow/core'
 import { markRaw } from 'vue'
+import { useDocumentVisibility } from '@vueuse/core'
+import { useTimiBoardActivity } from '~/composables/useTimiBoardActivity'
+import TimiBoardFog from './TimiBoardFog.vue'
 import type { gsap as Gsap } from 'gsap'
 import { frameMotionShot } from '~/utils/boardMotionCamera'
 import GitBranch from 'lucide-vue-next/dist/esm/icons/git-branch.js'
@@ -219,6 +223,13 @@ const { fitView, fitBounds, findNode, getSelectedNodes, connectionStartHandle, s
   useVueFlow()
 const { applyNetworkLayout } = useAutoLayout()
 const { isMobile, boardLayoutDensity } = useMobileLayout()
+const timiActivity = useTimiBoardActivity()
+const boardVisibility = useDocumentVisibility()
+const timiBoardFogVisible = computed(() =>
+  !isMobile.value && uiStore.activeNav === 'board' && settingsStore.animationsEnabled &&
+  boardVisibility.value === 'visible' && !cameraRunning.value &&
+  timiActivity.activeBoardId.value === branchesStore.activeBoardId,
+)
 const sharedSync = useSharedBoardSync()
 const boardClipboard = useBoardClipboard()
 const { confirm } = useConfirm()

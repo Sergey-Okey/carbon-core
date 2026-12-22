@@ -81,7 +81,7 @@ function validStages(value: unknown): value is Stage[] {
 
 // Never pass model-provided actions through the envelope. Derive only two
 // possible proposals from validated fields; act.post still checks permissions.
-export function parseTimiResult(raw: unknown, kind: ResultKind, voice: boolean): string | null {
+export function parseTimiResult(raw: unknown, kind: ResultKind, voice: boolean, materialize = false): string | null {
   if (typeof raw !== 'string' || raw.length > 24_000) return null
   let result: unknown
   try { result = JSON.parse(raw) } catch { return null }
@@ -99,8 +99,9 @@ export function parseTimiResult(raw: unknown, kind: ResultKind, voice: boolean):
   if (write !== 'none' && (clarifying || searching || !stages.length || kind === 'options')) return null
   if (write === 'createMilestone' && stages.length !== 1) return null
 
+  if (materialize && kind === 'plan' && !clarifying && !searching && stages.some(stage => !stage.tasks.length)) return null
   const actions = []
-  if (write === 'createBoardPlan') actions.push({ kind: write, payload: { name, stages } })
+  if (write === 'createBoardPlan' || (materialize && kind === 'plan' && !clarifying && !searching && stages.length && write === 'none')) actions.push({ kind: 'createBoardPlan', payload: { name, stages } })
   if (write === 'createMilestone') {
     const { title, tasks } = stages[0]
     actions.push({ kind: write, payload: { branch, title, tasks } })
