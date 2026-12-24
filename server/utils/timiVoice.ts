@@ -101,3 +101,33 @@ export function parseTimiVoice(value: unknown): Buffer | null {
   const size = buffer.readUInt32BE(0)
   return size >= 16 && size <= buffer.length && /^(?:M4A |isom|mp4[12]|iso2)$/u.test(brand) ? buffer : null
 }
+
+
+// The only automatic failover is between the approved Polza Whisper models.
+// Do not retry ambiguous network timeouts or account/billing/invalid-audio errors.
+export async function transcribeTimiAudio(
+  config: NonNullable<ReturnType<typeof timiTranscriptionConfig>>,
+  audio: Buffer, signal: AbortSignal, fetcher: typeof fetch = fetch,
+): Promise<unknown> {
+  const models = config.baseUrl === TIMI_POLZA_BASE_URL && config.model === 'openai/whisper-large-v3-turbo'
+    ? [config.model, 'openai/whisper-large-v3'] : [config.model]
+  const container = timiVoiceContainer(audio)
+  const type = container === 'webm' ? 'audio/webm' : 'audio/mp4'
+  for (const [index, model] of models.entries()) {
+    signal.throwIfAborted()
+    const form = new FormData()
+    form.set('model', model)
+    form.set('file', new Blob([Uint8Array.from(audio)], { type }), `voice.${container}`)
+    form.set('response_format', 'json')
+    const response = await fetcher(config.baseUrl + '/audio/transcriptions', {
+      method: 'POST', headers: { authorization: 'Bearer ' + config.key },
+      redirect: 'error', signal, body: form,
+    })
+    if (response.ok) return await response.json()
+    // Record status only. Provider bodies may contain private content or credentials.
+    console.warn('[timi voice] upstream error', { model, status: response.status })
+    await response.body?.cancel().catch(() => undefined)
+    if (index + 1 >= models.length || ![502, 503, 504].includes(response.status)) break
+  }
+  throw new Error('Transcription unavailable')
+}

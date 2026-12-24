@@ -9,7 +9,7 @@ import pg from 'pg'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const jiti = createJiti(import.meta.url, { alias: { '~': root, '@': root } })
-const { parseTimiVoice, MAX_TIMI_VOICE_BODY } = await jiti.import('../server/utils/timiVoice.ts')
+const { parseTimiVoice, MAX_TIMI_VOICE_BODY, transcribeTimiAudio } = await jiti.import('../server/utils/timiVoice.ts')
 
 const { issueTimiSpeech, verifyTimiSpeech, speechWordCues } = await jiti.import('../server/utils/timiSpeech.ts')
 const mp3 = Buffer.from('4944330000000000000000000000000001020304','hex').toString('base64')
@@ -262,4 +262,38 @@ test('голосовой маршрут защищён, отправляет т�
   process.env.TIMI_TTS_PROVIDER = 'minimax'
   assert.deepEqual(await (await fetchReal(base + '/status', { headers })).json(), { available: false })
   assert.equal(providersCalled, 9, 'explicit unavailable custom voice must not fall through')
+})
+
+
+test('Whisper failover preserves original bytes and uses one bounded same-provider fallback', async () => {
+  const config={baseUrl:'https://polza.ai/api/v1',model:'openai/whisper-large-v3-turbo',key:'fixture-voice'}
+  const calls=[]
+  const signal=new AbortController().signal
+  const result=await transcribeTimiAudio(config,m4a,signal,async(url,options)=>{
+    assert.equal(url,'https://polza.ai/api/v1/audio/transcriptions')
+    assert.equal(options.signal,signal)
+    assert.equal(options.redirect,'error')
+    assert.equal(options.headers.authorization,'Bearer fixture-voice')
+    assert.deepEqual(Buffer.from(await options.body.get('file').arrayBuffer()),m4a)
+    calls.push(options.body.get('model'))
+    return calls.length===1 ? new Response(null,{status:503}) : Response.json({text:'fixture'})
+  })
+  assert.deepEqual(calls,['openai/whisper-large-v3-turbo','openai/whisper-large-v3'])
+  assert.deepEqual(result,{text:'fixture'})
+})
+
+test('Whisper avoids repeat charges for success, auth, billing, rate limit, invalid audio, timeout and other origins',async()=>{
+  const config={baseUrl:'https://polza.ai/api/v1',model:'openai/whisper-large-v3-turbo',key:'fixture-voice'}
+  for(const status of [200,400,401,402,403,413,422,429,503]){
+    let calls=0
+    const go=transcribeTimiAudio(config,m4a,new AbortController().signal,async()=>{calls++;return status===200?Response.json({text:'fixture'}):new Response(null,{status})})
+    if(status===200)await go;else await assert.rejects(go)
+    assert.equal(calls,status===503?2:1)
+  }
+  let calls=0
+  await assert.rejects(transcribeTimiAudio({...config,baseUrl:'https://api.openai.com/v1'},m4a,new AbortController().signal,async()=>{calls++;return new Response(null,{status:503})}))
+  assert.equal(calls,1)
+  calls=0;await assert.rejects(transcribeTimiAudio(config,m4a,new AbortController().signal,async()=>{calls++;throw new Error('timeout')}));assert.equal(calls,1)
+  const abort=new AbortController();abort.abort();calls=0
+  await assert.rejects(transcribeTimiAudio(config,m4a,abort.signal,async()=>{calls++;return Response.json({text:'fixture'})}));assert.equal(calls,0)
 })
