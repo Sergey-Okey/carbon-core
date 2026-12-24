@@ -1,3 +1,4 @@
+import { normalizeTimiInfoWidgets,type TimiInfoWidget } from '../../shared/timiNativeInfo'
 import { parseContextWidget } from './timiContextWidget'
 import { normalizeTimiIconId } from '../../shared/timiOptionIcons'
 
@@ -71,6 +72,7 @@ export interface TimiReply {
   memory: string[]
   search: string | null
   widget: TimiWidget | null
+  infoWidgets?:TimiInfoWidget[]
 }
 
 const LIMITS = {
@@ -571,7 +573,8 @@ export function normalizeReply(raw: string): TimiReply | null {
   const widget = parseWidget(source.widget)
 
   const liveWidget = parseContextWidget(source.liveWidget)
-  const reply: TimiReply = { message, question, options, actions, memory, search, widget, ...(liveWidget ? { liveWidget } : {}) }
+  const infoWidgets=normalizeTimiInfoWidgets(source.infoWidgets)
+  const reply: TimiReply = { message, question, options, actions, memory, search, widget, ...(infoWidgets.length?{infoWidgets}:{}), ...(liveWidget ? { liveWidget } : {}) }
   if (question && reply.actions.length) reply.actions = []
   return reply
 }

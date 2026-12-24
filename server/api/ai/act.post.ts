@@ -13,7 +13,8 @@ import { requireCloudRuntime } from '../../utils/runtimeMode'
 import { ensureAllSchemas } from '../../utils/ensureSchema'
 import { disableTimiCheckIn, readTimiCheckIn, saveTimiCheckIn } from '../../utils/notificationsStorage'
 import { checkInLabel, guideTimeZone, parseGuideCheckIn } from '../../utils/timiGuideCheckIn'
-import { selectContextWidget, shouldRenderSummaryWidget } from '../../utils/timiContextWidget'
+import { TIMI_NATIVE_PRESENTATION_PROMPT,nativeVideoRequested } from '../../utils/timiNativePresentation'
+import { selectContextWidget, shouldRenderSummaryWidget,wantsNoTimiWidget } from '../../utils/timiContextWidget'
 import { issueTimiSpeech } from '../../utils/timiSpeech'
 import { readTimiAiConfig, readPlanModelOverride } from '../../utils/aiConfig'
 import { classifyTimiIntent, intentBlock, selectTimiConfig, timiResultKind, isPlanningFollowUp } from '../../utils/timiIntent'
@@ -49,6 +50,7 @@ import { allowedGuideActions, scopedPlanActions, isPlanRefinement, permitsImplic
 
 
 interface ActBody {
+  presentation?:unknown
   requestId?: unknown
   chatId?: unknown
   text?: unknown
@@ -157,6 +159,7 @@ async function respondToTimi(
   regenerate: boolean,
   deadline: number,
 ) {
+  const nativePresentation=body?.presentation==='cof-native-v1'
   const profileAvailable = Boolean(session?.id) && isDatabaseConfigured()
   const guideCommand = !regenerate ? parseGuideCommand(userText) : null
   const local = (reply: ReturnType<typeof guideReply>, profile: GuideProfile = {}) => ({
@@ -308,7 +311,7 @@ async function respondToTimi(
   const authorizeActions = (candidate: TimiAction[]) => planWithoutBoard ? [] : authorizeWorkspaceActions(userText, scopedPlanActions(boardRequest ? candidate : allowedGuideActions(userText, candidate, planMode), snapshot, planMode, userText), snapshot, boardRequest)
   const planRequest = intent === 'planner' || Boolean(planMode)
   const activeConfig = selectTimiConfig(config, planMode === 'refine' ? 'planner' : intent, readPlanModelOverride(), voiceInput, userText)
-  const webMode = timiWebMode(userText)
+  const webMode = nativePresentation&&nativeVideoRequested(userText)&&publicSearchQuery(userText)?'videos':timiWebMode(userText)
   const explicitPublicQuery = webMode ? publicSearchQuery(userText, webMode === 'images') : null
   const answerTokens = activeConfig.transport === 'openai-gpt5' && !voiceInput
     ? (planRequest ? 6000 : 4000)
@@ -332,7 +335,7 @@ async function respondToTimi(
   const [privateBrief, relevantMemory, publicContext] = await Promise.all([
     profileAvailable && !voiceInput ? readLifeBrief(session!.id, userText).catch(() => []) : Promise.resolve([]),
     profileAvailable ? readRelevantMemory(session!.id, userText, history.flatMap(row => typeof row.content === 'string' ? [row.content] : [])).catch(() => []) : Promise.resolve([]),
-    !regenerate && webMode !== 'images' && (!next || Boolean(webMode))
+    !regenerate && webMode !== 'images' && webMode !== 'videos' && (!next || Boolean(webMode))
       ? readPublicContext(userText, profile, snapshot?.nowLocal) : Promise.resolve(null),
   ])
 
@@ -342,7 +345,7 @@ async function respondToTimi(
   if (!evidence && webMode && explicitPublicQuery) {
     evidence = await collectTimiSearch(explicitPublicQuery, webMode).catch(() => null)
   }
-  if (webMode && requiresTimiWebSearch(userText) && !evidence?.sources.length) {
+  if (webMode && webMode!=='videos' && requiresTimiWebSearch(userText) && !evidence?.sources.length) {
     throw createError({ statusCode: 502, statusMessage: webMode === 'images'
       ? 'Не удалось найти проверенные изображения. Уточни тему или попробуй позже.'
       : 'Не удалось проверить актуальные сведения. Повтори попытку.', data: { code: 'TIMI_SEARCH_UNAVAILABLE' } })
@@ -350,6 +353,7 @@ async function respondToTimi(
 
   const messages: ChatMessage[] = [
     { role: 'system', content: TIMI_SYSTEM_PROMPT },
+    ...(nativePresentation?[{role:'system' as const,content:TIMI_NATIVE_PRESENTATION_PROMPT}]:[]),
     { role: 'system', content: intentBlock(intent) },
     ...(boardRequest ? [{role:'system' as const,content:'Пользователь просит управление доской: '+boardRequest.operation+'. Для создания верни createBoard, для переименования updateBoard с точным id, для удаления deleteBoard с точным id и без собственного подтверждения: сервер запросит подтверждение. Различай активную доску и другую явно названную. Если не выбрана однозначно — один вопрос. Нельзя менять чужую доску или утверждать, что операция выполнена.'}] : []),
     ...(planMode ? [{ role: 'system' as const, content: planMode === 'refine'
@@ -591,8 +595,8 @@ async function respondToTimi(
       : 'Чтобы перенести план, выбери или создай доску и попроси записать план.'
     reply.message = [reply.message, 'На доску ничего не записано: активная доска не выбрана. ' + placement].filter(Boolean).join('\n\n')
   }
-  const { liveWidget: _suggestion, ...cleanReply } = reply
-  reply = { ...cleanReply, ...(liveWidget ? { liveWidget } : {}), widget: voiceInput || liveWidget || !renderSummary ? null : reply.widget, actions, memory: [] }
+  const { liveWidget: _suggestion, infoWidgets, ...cleanReply } = reply
+  reply = { ...cleanReply, ...(nativePresentation&&!wantsNoTimiWidget(userText)&&infoWidgets?.length?{infoWidgets}:{}), ...(liveWidget ? { liveWidget } : {}), widget: voiceInput || liveWidget || !renderSummary ? null : reply.widget, actions, memory: [] }
 
   const chatId = serverChatId ?? chatIdOf(body?.chatId)
 

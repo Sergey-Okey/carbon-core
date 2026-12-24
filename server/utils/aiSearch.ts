@@ -23,9 +23,10 @@ export interface TimiSource {
   title: string
   url: string
   imageUrl?: string
+  videoUrl?:string
 }
 
-export type TimiWebMode = 'web' | 'images'
+export type TimiWebMode = 'web' | 'images' | 'videos'
 export interface TimiSearchEvidence {
   query: string
   sources: TimiSource[]
@@ -699,9 +700,50 @@ async function searchWikipediaImages(query: string) {
   } catch { return [] }
 }
 
+/** Commons file metadata only; no guessed player/embed URLs and no video download on server. */
+export function parseCommonsVideos(payload:unknown):TimiSource[]{
+ const pages=jsonRecord(payload)&&jsonRecord(payload.query)?payload.query.pages:null
+ if(!Array.isArray(pages))return []
+ const out:TimiSource[]=[]
+ for(const page of pages){
+  if(!jsonRecord(page)||page.ns!==6||typeof page.title!=='string'||!Array.isArray(page.imageinfo))continue
+  const info:unknown=page.imageinfo[0]
+  if(!jsonRecord(info)||typeof info.mime!=='string'||!['video/mp4','video/webm','video/ogg','video/quicktime'].includes(info.mime))continue
+  // Only free-license files with explicit metadata; do not use arbitrary uploads.
+  const meta=jsonRecord(info.extmetadata)?info.extmetadata:null
+  const lic=meta&&jsonRecord(meta.LicenseShortName)?meta.LicenseShortName.value:null
+  if(typeof lic!=='string'||!/(?:^CC(?:0| BY(?:-SA)?)(?:\s|$)|^Public domain$)/i.test(lic))continue
+  if(typeof info.size!=='number'||!Number.isFinite(info.size)||info.size<1||info.size>100*1024*1024)continue
+  const url=typeof info.descriptionurl==='string'?safeSourceUrl(info.descriptionurl):null
+  const videoUrl=typeof info.url==='string'?safeSourceUrl(info.url):null
+  const imageUrl=typeof info.thumburl==='string'?safeSourceUrl(info.thumburl):null
+  if(!url||!videoUrl||new URL(url).hostname!=='commons.wikimedia.org'||new URL(videoUrl).hostname!=='upload.wikimedia.org'||! /\.(?:mp4|webm|ogv|m4v|mov)$/i.test(new URL(videoUrl).pathname))continue
+  out.push({title:strip(page.title.replace(/^File:/i,''),120),url,videoUrl,...(imageUrl&&new URL(imageUrl).hostname==='upload.wikimedia.org'?{imageUrl}:{})})
+  if(out.length>=MAX_RESULTS)break
+ }
+ return out
+}
+async function searchCommonsVideos(query:string){
+ markTimiProgress('search')
+ const clean=query.replace(/^(?:видео(?:урок)?|ролик|video)\s+(?:о\s+|про\s+|как\s+|about\s+)?/iu,'').trim()
+ const args=new URLSearchParams({action:'query',generator:'search',gsrnamespace:'6',gsrsearch:clean+' filetype:video',gsrlimit:'8',prop:'imageinfo',iiprop:'url|mime|size|extmetadata',iiextmetadatafilter:'LicenseShortName',iiurlwidth:'640',format:'json',formatversion:'2'})
+ try{
+  const response=await fetch('https://commons.wikimedia.org/w/api.php?'+args,{headers:{'user-agent':'COF Board Timi/1.0 (https://cof-board.com)',accept:'application/json'},redirect:'error',signal:AbortSignal.timeout(SEARCH_TIMEOUT_MS)})
+  if(!response.ok||Number(response.headers.get('content-length')??0)>400_000)return []
+  const raw=await boundedSearchResponse(response)
+  return raw?parseCommonsVideos(JSON.parse(raw)):[]
+ }catch{return []}
+}
+
 export async function collectTimiSearch(query: string, mode: TimiWebMode = 'web'): Promise<TimiSearchEvidence> {
   const q = publicSearchQuery(query, mode === 'images')
   if (!q) return { query: '', sources: [], block: 'Публичный поисковый запрос не определён или содержит личные сведения. Уточни тему без личных данных.' }
+  if(mode==='videos'){
+    const sources=await searchCommonsVideos(q)
+    return {query:q,sources,block:sources.length
+      ? 'Проверенные видео Wikimedia Commons со свободными лицензиями:\n'+sources.map((row,index)=>`${index+1}. ${row.title}: ${row.url} (видео: ${row.videoUrl})`).join('\n')+'\nКратко опиши, что найдено. Нативное приложение покажет эти файлы с собственным плеером. Не выдумывай содержание, не добавляй других URL.'
+      : 'Подходящего проверенного видео со свободной лицензией не найдено. Скажи об этом прямо и предложи полезное текстовое объяснение. Не выдумывай ссылки.'}
+  }
   if (mode === 'images') {
     let sources = await searchCommonsImages(q)
     if (!sources.length) sources = await searchWikipediaImages(q)
@@ -719,7 +761,7 @@ export async function collectTimiSearch(query: string, mode: TimiWebMode = 'web'
 }
 
 export function keepVerifiedLinks(text: string, sources: TimiSource[], userInput = ''): string {
-  const allowed = new Set(sources.flatMap(row => [row.url, row.imageUrl].filter(Boolean)))
+  const allowed = new Set(sources.flatMap(row => [row.url, row.imageUrl,row.videoUrl].filter(Boolean)))
   // A user-supplied public URL may be repeated as plain text, never promoted
   // to a found source. Sensitive/signed URLs are not preserved.
   const supplied = new Set((userInput.match(/https?:\/\/[^\s<>\])]+/gu) ?? []).map(raw => safeSourceUrl(raw.replace(/[.,!?;:]+$/u, ''))).filter(Boolean))
