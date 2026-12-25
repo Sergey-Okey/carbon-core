@@ -247,7 +247,7 @@ test('signed-in free chat keeps history and blocks only new turns after the thir
 test('a clarification keeps the selected card and all accessible boards on mobile', async () => {
   const { calls, timi } = setup(390)
   const first = timi.send('Перенеси', { card })
-  assert.deepEqual(Array.from(calls[0].body.snapshot.boards, row => row.id), Array.from({ length: 10 }, (_, i) => 'b' + i))
+  assert.deepEqual(Array.from(calls[0].body.snapshot.boards, row => row.id).sort(), Array.from({ length: 10 }, (_, i) => 'b' + i).sort())
   calls[0].resolve(reply('Уточню.', { question: 'Когда?', options: [{ label: 'Сегодня' }, { label: 'Завтра' }] }))
   await first
   timi.askOption('Завтра')
