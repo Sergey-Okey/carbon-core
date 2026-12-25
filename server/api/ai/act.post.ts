@@ -194,14 +194,16 @@ async function respondToTimi(
       if (userMemoryCommand.kind === 'save') {
         await saveTimiUserFact(session.id, userMemoryCommand.field, userMemoryCommand.value, 'explicit')
         if (userMemoryCommand.field === 'city') await saveGuideField(session.id, 'city', userMemoryCommand.value, true)
+        if (userMemoryCommand.field === 'preference') await saveGuideField(session.id, 'preference', userMemoryCommand.value, true)
       }
       if (userMemoryCommand.kind === 'forget') {
         await forgetTimiUserFact(session.id, userMemoryCommand.field)
         if (userMemoryCommand.field === 'city') await forgetGuideField(session.id, 'city')
+        if (userMemoryCommand.field === 'preference') await forgetGuideField(session.id, 'preference')
       }
       const facts = await loadTimiUserFacts(session.id)
       const legacyProfile = await loadGuideProfile(session.id)
-      const summary = [...guideFacts({ ...legacyProfile, budget: undefined }), ...formatTimiUserFacts(facts.filter(fact => fact.field !== 'city'))]
+      const summary = [...guideFacts({ ...legacyProfile, budget: undefined }), ...formatTimiUserFacts(facts.filter(fact => fact.field !== 'city' && fact.field !== 'preference'))]
       const response = userMemoryCommand.kind === 'show'
         ? summary.length ? 'Постоянная память: ' + summary.join('; ') + '. Изменить: «Запомни: город — Казань». Удалить: «Забудь город».'
           : 'Пока ничего не сохранено в постоянной памяти. Можешь сказать: «Запомни: имя — Сергей».'
