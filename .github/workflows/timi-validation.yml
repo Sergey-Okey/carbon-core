@@ -79,3 +79,5 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: PostgreSQL memory and history integration tests
         run: node --experimental-strip-types --test tests/timi.postgres-memory.test.mjs
+      - name: Realistic authenticated coffee shop workflow (isolated PostgreSQL)
+        run: node --experimental-strip-types --test tests/timi.real-workflow.test.mjs
