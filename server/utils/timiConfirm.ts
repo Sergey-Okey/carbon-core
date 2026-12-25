@@ -73,7 +73,7 @@ export function prepareConfirmation(actions: TimiAction[], snapshot: AiPromptWor
     if (action.kind === 'archiveTask' || action.kind === 'deleteTask') {
       const row = visible.find(item => item.id === action.payload.id)
       if (!row || !row.type?.startsWith('TASK_') ||
-          (action.kind === 'archiveTask' && (row.done || row.archived)) || seen.has(row.id)) return null
+          (action.kind === 'archiveTask' && (row.done || Boolean((row as { archived?: boolean }).archived))) || seen.has(row.id)) return null
       const board = boardForTask(row, action.payload.boardId)
       if (!board) return null
       seen.add(row.id)
