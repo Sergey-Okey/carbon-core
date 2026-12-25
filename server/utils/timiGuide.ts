@@ -144,8 +144,8 @@ export function guideNextStep(input: string, snapshot: AiPromptWorkspaceSnapshot
     return acc
   }, { completed: 0, open: 0, overdue: 0, dueToday: 0, unscheduled: 0 })
   const dueInfo = (task: (typeof boardTasks)[number]) => {
-    const due = typeof task.due === 'string' && /^\\d{4}-\\d{2}-\\d{2}$/u.test(task.due) ? task.due : ''
-    const time = typeof task.time === 'string' && /^([01]\\d|2[0-3]):[0-5]\\d$/u.test(task.time) ? task.time : ''
+    const due = typeof task.due === 'string' && /^\d{4}-\d{2}-\d{2}$/u.test(task.due) ? task.due : ''
+    const time = typeof task.time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/u.test(task.time) ? task.time : ''
     return { due, time }
   }
   const overdueItems = boardTasks.filter(task => {
