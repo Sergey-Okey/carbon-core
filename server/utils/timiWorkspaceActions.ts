@@ -85,7 +85,7 @@ export function authorizeWorkspaceActions(
       (board.stages || []).some(stage => (stage.taskIds || []).includes(task.id)),
     ).map(board => board.id)
     if (inferred.length) return inferred
-    return task.onBoard && snapshot.activeBoard?.id ? [snapshot.activeBoard.id] : []
+    return task.onBoard && activeId ? [activeId] : []
   }
   const chooseBoard = (candidateIds: string[], explicitId?: unknown) => {
     const allowed = [...new Set(candidateIds)].map(id => getBoard(id)).filter((board): board is typeof boards[number] => Boolean(board))
