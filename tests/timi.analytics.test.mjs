@@ -14,7 +14,7 @@ const { guideNextStep } = await jiti.import('../server/utils/timiGuide.ts')
 const snapshot = {
   activeBoard: { id: 'board-1', name: 'Проект' },
   nowLocal: '2026-12-25T14:00:00',
-  planning: { openTasks: 3, overdueTasks: 1, activeStages: ['stage-active'], dependencies: [], events: [], conflicts: [], partial: false },
+  planning: { openTasks: 99, overdueTasks: 50, activeStages: ['stage-active'], dependencies: [], events: [], conflicts: [], partial: false },
   boards: [{
     id: 'board-1',
     name: 'Проект',
