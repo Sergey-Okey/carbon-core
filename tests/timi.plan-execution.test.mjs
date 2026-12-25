@@ -11,12 +11,15 @@ const { refinedPublicSearchQuery } = await jiti.import('../server/utils/aiSearch
 const scope={activeBoard:{id:'b',name:'Цель'},activeBoardOnly:true,activeBoardBranches:[{id:'branch',name:'Запуск'}],boards:[{id:'b',name:'Цель',stages:[{id:'stage',title:'Проверка',status:'active'},{id:'completed',title:'Готово',status:'completed'}]},{id:'other',name:'Другая',stages:[{id:'otherstage',title:'Чужой этап'}]}],tasks:[{id:'task',title:'Задача',onBoard:true,stageIds:['stage']},{id:'other',title:'Другая',onBoard:false}]}
 const plan={kind:'createBoardPlan',payload:{name:'Новая доска',stages:[{title:'Проверка',description:'Исследовать спрос',tasks:['Опросить покупателей'],parent:-1}]}}
 const update={kind:'updateMilestone',payload:{id:'stage',name:'Уточнить спрос',taskIds:['other'],status:'completed'}}
-test('current-board plan permissions protect unrelated and completed data, no implicit deletion',()=>{
+test('plan refinement can edit completed stages without crossing board boundaries',()=>{
   assert.equal(isPlanRefinement('Переделай текущий план'),true)
   assert.equal(permitsImplicitPlan('Дай пример плана только в чате'),false)
   assert.deepEqual(scopedPlanActions([plan],scope,'new'),[{kind:'createBoardPlan',payload:{stages:plan.payload.stages,boardId:'b'}}])
   assert.deepEqual(scopedPlanActions([plan],scope,'refine'),[])
-  assert.deepEqual(scopedPlanActions([update,{...update,payload:{id:'completed',name:'Плохой'}},{...update,payload:{id:'otherstage',name:'Плохой'}},{kind:'deleteTask',payload:{id:'task'}}],scope,'refine'),[{kind:'updateMilestone',payload:{id:'stage',name:'Уточнить спрос',boardId:'b'}}])
+  assert.deepEqual(scopedPlanActions([update,{...update,payload:{id:'completed',name:'Переименован'}},{...update,payload:{id:'otherstage',name:'Плохой'}},{kind:'deleteTask',payload:{id:'task'}}],scope,'refine'),[
+    {kind:'updateMilestone',payload:{id:'stage',name:'Уточнить спрос',boardId:'b'}},
+    {kind:'updateMilestone',payload:{id:'completed',name:'Переименован',boardId:'b'}},
+  ])
   assert.deepEqual(scopedPlanActions([update],{...scope,readOnly:true},'refine'),[])
   const crossBoardScope={
     ...scope,
@@ -35,6 +38,16 @@ test('current-board plan permissions protect unrelated and completed data, no im
   assert.deepEqual(
     scopedPlanActions([{kind:'updateTask',payload:{id:'other-task',newTitle:'Обновлено'}}],crossBoardScope,'refine','Обнови план на доске Другая'),
     [{kind:'updateTask',payload:{id:'other-task',newTitle:'Обновлено',boardId:'other'}}],
+  )
+  const completedTaskScope={...crossBoardScope,tasks:[{id:'other-task',title:'Завершённая',type:'TASK_WEEK',done:true,boardIds:['other']}]}
+  assert.deepEqual(
+    scopedPlanActions([{kind:'updateTask',payload:{id:'other-task',newTitle:'Переименована'}}],completedTaskScope,'refine','Обнови план на доске Другая'),
+    [{kind:'updateTask',payload:{id:'other-task',newTitle:'Переименована',boardId:'other'}}],
+  )
+  const partialStageScope={...crossBoardScope,boards:crossBoardScope.boards.map(board=>board.id==='other'?{...board,stagesPartial:true}:board)}
+  assert.deepEqual(
+    scopedPlanActions([{kind:'addStageTasks',payload:{id:'Чужой этап',tasks:['Новая задача']}}],partialStageScope,'refine','Добавь задачи к этапу на доске Другая'),
+    [],
   )
   assert.deepEqual(scopedPlanActions([update],null,'refine'),[])
   assert.equal(refinedPublicSearchQuery('Найди цены на кофе в Москве','кофе Москва'),'цены на кофе в Москве')
