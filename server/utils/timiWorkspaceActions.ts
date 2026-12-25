@@ -89,9 +89,15 @@ export function authorizeWorkspaceActions(
     const allowed = [...new Set(candidateIds)].map(id => getBoard(id)).filter((board): board is typeof boards[number] => Boolean(board))
     if (explicitId) {
       const requestedId = String(explicitId)
-      if (explicitBoard ? explicitBoard.id !== requestedId : requestedId !== activeId) return undefined
+      if (explicitBoard && explicitBoard.id !== requestedId) return undefined
       const selected = allowed.find(board => board.id === requestedId)
-      return selected && canEdit(selected) ? selected : undefined
+      if (!selected || !canEdit(selected)) return undefined
+      if (!explicitBoard) {
+        const active = allowed.find(board => board.id === activeId)
+        if (active) return requestedId === activeId ? selected : undefined
+        if (allowed.length !== 1) return undefined
+      }
+      return selected
     }
     if (explicitBoard && allowed.some(board => board.id === explicitBoard.id)) {
       return canEdit(explicitBoard) ? explicitBoard : undefined
