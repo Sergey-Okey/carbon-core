@@ -399,13 +399,16 @@ export function buildTimiSnapshot(activeBoardOnly = false) {
     : activeBoard
       ? [activeBoard, ...branches.boards.filter(board => board.id !== activeBoard.id)]
       : branches.boards || []).slice(0, 30)
-  const boardGraphs = visibleBoards.map((board) => ({
+  const allBoardGraphs = (branches.boards || []).map((board) => ({
     board,
     branches: board.id === activeBoard?.id ? branches.branches : (board.branches || []),
     edges: board.id === activeBoard?.id ? branches.edges : ((board.edges || []) as Edge[]),
   }))
+  const boardGraphs = visibleBoards.map(board => allBoardGraphs.find(graph => graph.board.id === board.id)).filter(
+    (graph): graph is NonNullable<typeof graph> => Boolean(graph),
+  )
   const boardIdsByTask = new Map<string, string[]>()
-  for (const graph of boardGraphs) {
+  for (const graph of allBoardGraphs) {
     const ids = new Set<string>((graph.board.tasks || []).filter(task => task.type !== 'HABIT').map(task => task.id))
     for (const branch of graph.branches) {
       for (const id of [...(branch.taskIds || []), ...(branch.directTaskIds || [])]) ids.add(id)
@@ -446,7 +449,9 @@ export function buildTimiSnapshot(activeBoardOnly = false) {
     }
   }
   const workspaceTasks = tasks.tasks
-    .filter(task => task.type.startsWith('TASK_') && !task.done && !task.archivedAt && boardIdsByTask.has(task.id))
+    .filter(task => task.type.startsWith('TASK_') && !task.done && !task.archivedAt &&
+      boardIdsByTask.has(task.id) &&
+      (!activeBoardOnly || (boardIdsByTask.get(task.id) || []).includes(activeBoard?.id || '')))
     .slice(0, 200)
     .map(task => ({
       id: task.id,
