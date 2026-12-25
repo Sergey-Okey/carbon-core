@@ -298,6 +298,25 @@ export const useBranchesStore = defineStore(
       normalizeBoard()
     }
 
+    /**
+     * Execute a synchronous mutation against another board, then restore the
+     * user's original board. Both graphs are flushed before switching back.
+     */
+    function withBoardContext<T>(boardId: string, operation: () => T): T | null {
+      const originalBoardId = activeBoardId.value
+      const target = boards.value.find((board) => board.id === boardId)
+      if (!target || target.role === 'viewer' || target.role === 'copy') return null
+      if (boardId !== originalBoardId) setActiveBoard(boardId)
+      try {
+        return operation()
+      } finally {
+        flushActiveBoard({ touch: true })
+        if (originalBoardId && originalBoardId !== activeBoardId.value) {
+          setActiveBoard(originalBoardId)
+        }
+      }
+    }
+
     function addBoard(
       partial?: Partial<Pick<BoardDoc, 'name' | 'icon' | 'markerColor'>>,
       options: { claimUnlinked?: boolean } = {}
@@ -1513,6 +1532,7 @@ export const useBranchesStore = defineStore(
       lastTouchedBranchId,
       canAddBoard,
       setActiveBoard,
+      withBoardContext,
       addBoard,
       replaceBoardsFromSync,
       updateBoard,
