@@ -1507,7 +1507,7 @@ async function applyActions(
         !controller?.signal.aborted && owner === currentOwner()) {
       const visualAfter = activeBoardFingerprint(branches, tasks)
       if (visualAfter !== null && visualBefore !== visualAfter) {
-        boardActivity.markApplied(actionBoardId)
+        boardActivity.markApplied(branches.activeBoardId)
       }
     }
     if (applied.length === before) {
