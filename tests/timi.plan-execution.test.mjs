@@ -14,9 +14,9 @@ const update={kind:'updateMilestone',payload:{id:'stage',name:'Уточнить 
 test('current-board plan permissions protect unrelated and completed data, no implicit deletion',()=>{
   assert.equal(isPlanRefinement('Переделай текущий план'),true)
   assert.equal(permitsImplicitPlan('Дай пример плана только в чате'),false)
-  assert.deepEqual(scopedPlanActions([plan],scope,'new'),[{kind:'createBoardPlan',payload:{stages:plan.payload.stages}}])
+  assert.deepEqual(scopedPlanActions([plan],scope,'new'),[{kind:'createBoardPlan',payload:{stages:plan.payload.stages,boardId:'b'}}])
   assert.deepEqual(scopedPlanActions([plan],scope,'refine'),[])
-  assert.deepEqual(scopedPlanActions([update,{...update,payload:{id:'completed',name:'Плохой'}},{...update,payload:{id:'otherstage',name:'Плохой'}},{kind:'deleteTask',payload:{id:'task'}}],scope,'refine'),[{kind:'updateMilestone',payload:{id:'stage',name:'Уточнить спрос'}}])
+  assert.deepEqual(scopedPlanActions([update,{...update,payload:{id:'completed',name:'Плохой'}},{...update,payload:{id:'otherstage',name:'Плохой'}},{kind:'deleteTask',payload:{id:'task'}}],scope,'refine'),[{kind:'updateMilestone',payload:{id:'stage',name:'Уточнить спрос',boardId:'b'}}])
   assert.deepEqual(scopedPlanActions([update],{...scope,readOnly:true},'refine'),[])
   assert.deepEqual(scopedPlanActions([update],null,'refine'),[])
   assert.equal(refinedPublicSearchQuery('Найди цены на кофе в Москве','кофе Москва'),'цены на кофе в Москве')
