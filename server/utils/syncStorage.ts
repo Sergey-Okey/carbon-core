@@ -5,8 +5,9 @@ import {
   type SyncPayload,
 } from './syncPayload'
 import { saveUserBackup } from './backupStorage'
+import { writeGuardedTimiSync } from './timiSyncGuard'
 
-export type StoredSyncState = Omit<SyncPayload, 'userId' | 'intent'>
+export type StoredSyncState = Omit<SyncPayload, 'userId' | 'intent' | 'timiRequestId' | 'timiBaseFingerprint'>
 
 export type BlockedSyncWrite = {
   persisted: false
@@ -17,8 +18,8 @@ export type BlockedSyncWrite = {
 export type SyncWriteResult =
   | { persisted: false; mode: 'local' }
   | BlockedSyncWrite
-  | { persisted: false; reason: 'write-conflict' }
-  | { persisted: true; mode: 'database' }
+  | { persisted: false; reason: 'write-conflict' | 'timi-write-conflict' }
+  | { persisted: true; mode: 'database'; timiRequestId?: string; alreadyApplied?: true }
 
 
 const SYNC_WRITE_ATTEMPTS = 4
@@ -71,11 +72,16 @@ export async function writeSyncState(payload: SyncPayload): Promise<SyncWriteRes
   const sql = getDatabase()
   if (!sql) return { persisted: false as const, mode: 'local' as const }
 
-  const { userId, intent: requestedIntent, ...state } = payload
+  const { userId, intent: requestedIntent, timiRequestId, timiBaseFingerprint, ...state } = payload
   const intent = parseSyncIntent(requestedIntent)
   const explicitReset = intent === 'reset'
   const safeJson = JSON.stringify(state).replaceAll('\\u0000', '')
   try {
+    if (timiRequestId !== undefined) {
+      if (explicitReset || !/^[a-zA-Z0-9_-]{1,128}$/.test(timiRequestId) || !timiBaseFingerprint || !/^[a-f0-9]{64}$/.test(timiBaseFingerprint)) return {persisted:false,reason:'timi-write-conflict'}
+      const previous = await readStoredState(sql,userId)
+      return await writeGuardedTimiSync(sql,userId,timiRequestId,timiBaseFingerprint,previous,safeJson)
+    }
     for (let attempt = 0; attempt < SYNC_WRITE_ATTEMPTS; attempt += 1) {
       const previous = await readStoredState(sql, userId)
       const incomingEmpty = isEmptySyncState(state)

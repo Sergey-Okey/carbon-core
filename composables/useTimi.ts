@@ -3,6 +3,7 @@ import { accountWorkspaceIntent, isAccountWorkspaceConfirmation } from '~/shared
 import { normalizeTimiIconId, type TimiOptionIconId } from '~/shared/timiOptionIcons'
 import { computed, ref, shallowRef } from 'vue'
 import { timiAssistantText } from '~/shared/timiHistory'
+import { timiSyncGate, revertTimiDelta, type TimiSyncResult } from '~/shared/timiSyncGuard'
 import { normalizeTimiInfoWidgets, type TimiInfoWidget } from '~/shared/timiNativeInfo'
 import type { Edge, Node } from '@vue-flow/core'
 import { useTasksStore } from '~/stores/tasks.store'
@@ -12,6 +13,7 @@ import { useNotificationsStore } from '~/stores/notifications.store'
 import { useAuthStore } from '~/stores/auth.store'
 import { useUserStore } from '~/stores/user.store'
 import { getLocalDateKey } from '~/utils/analyticsMath'
+import { buildWorkspaceSnapshot } from '~/utils/backup'
 import { getBackendFetchOptions } from '~/utils/backend'
 import { useAutoLayout } from '~/composables/useAutoLayout'
 import { planBranchLook, planStageLook, isBoardIcon, isHexColor } from '~/utils/planLook'
@@ -376,6 +378,35 @@ function pushReport(
 
 function cloneJson(value: unknown): unknown {
   return JSON.parse(JSON.stringify(value))
+}
+
+function captureActionWorkspace() {
+  const boards = useBranchesStore()
+  const tasks = useTasksStore()
+  const user = useUserStore()
+  const rewards = useRewardsStore()
+  boards.flushActiveBoard()
+  return {
+    boards: cloneJson(boards.$state) as typeof boards.$state,
+    tasks: cloneJson(tasks.$state) as typeof tasks.$state,
+    user: cloneJson(user.$state) as typeof user.$state,
+    rewards: cloneJson(rewards.$state) as typeof rewards.$state,
+  }
+}
+function rollbackRejectedTimiWrite(before: ReturnType<typeof captureActionWorkspace>, after: ReturnType<typeof captureActionWorkspace>) {
+  const current = captureActionWorkspace()
+  const next = revertTimiDelta(before, after, current)
+  const selected = next.boards.boards.find(board => board.id === next.boards.activeBoardId) ?? next.boards.boards[0]
+  if (selected) {
+    next.boards.activeBoardId = selected.id
+    next.boards.branches = selected.branches
+    next.boards.edges = selected.edges as typeof next.boards.edges
+  }
+  useBranchesStore().$patch(state => Object.assign(state, next.boards))
+  useTasksStore().$patch(state => Object.assign(state, next.tasks))
+  useUserStore().$patch(state => Object.assign(state, next.user))
+  useRewardsStore().$patch(state => Object.assign(state, next.rewards))
+  clearUndo()
 }
 
 const PLAN_REQUEST_RE = /(план|планир|стратег|дорожн|roadmap|как достич|как добить|цел[ьи])/i
@@ -796,6 +827,7 @@ async function applyActions(
   boardId: string,
   accountOnly = false,
   activeBoardOnly = false,
+  reminderEffects?: Task[],
 ): Promise<TimiActionReport[]> {
   clearUndo()
   if (!actions?.length) return []
@@ -1906,7 +1938,8 @@ async function applyActions(
     boardActivity.cancel()
     return [{ id: `timi-action-${actionSeq++}`, kind: 'warn', text: 'Пакет отменён: не удалось выполнить все действия. Изменения не применены.' }, ...applied.filter(row => row.kind === 'warn').map(row => ({ ...row, id: row.id ?? `timi-action-${actionSeq++}` }))]
   }
-  for (const task of deferredReminders) void refreshTaskReminder(task)
+  if (reminderEffects) reminderEffects.push(...deferredReminders)
+  else for (const task of deferredReminders) void refreshTaskReminder(task)
   return applied.map((row) => ({
     ...row,
     id: row.id ?? `timi-action-${actionSeq++}`,
@@ -2360,30 +2393,110 @@ export function useTimi() {
         handledRequests.add(key)
         if (handledRequests.size > 256) handledRequests.delete(handledRequests.values().next().value!)
       }
-      const applied: TimiActionReport[] = canApply && !replay && !stale
-        ? await applyActions(response.reply.actions, mobileWorkspace, boardId, accountOnly, activeBoardOnly)
-        : canApply && (replay || stale)
-          ? [{ id: `timi-action-${actionSeq++}`, kind: 'warn', text: stale ? 'Данные изменились во время запроса. Повторите действие.' : 'Этот запрос уже обработан.' }]
-          : []
-      if (canApply && !applied.some(row => row.kind !== 'warn')) {
-        applied.push({ id: `timi-action-${actionSeq++}`, kind: 'warn', text: 'Изменения не применены. Доска не обновлена.' })
+      const actionOwner = currentOwner()
+      const receiptRequestId = response.actionReceipt?.status === 'pending' &&
+        response.actionReceipt.requestId === progress.requestId ? response.actionReceipt.requestId : undefined
+      const cloudAccount = useAuthStore().authMode === 'cloud'
+      const external = response.reply.actions?.some(action => action.kind === 'createReminder' ||
+        action.kind === 'createBoard' && (action.payload?.shared === true ||
+          Array.isArray(action.payload?.collaborators) && action.payload.collaborators.length > 0))
+      const sharedMutation = receiptRequestId && response.reply.actions?.some(action => {
+        const payload = action.payload ?? {}
+        const sharedBoard = (id: string) => branches.boards.some(board => board.id === id && board.shared)
+        const target = str(payload.boardId) || (['updateBoard','deleteBoard'].includes(action.kind) ? str(payload.id) : '') || boardId
+        if (!accountOnly && (SCOPED_BOARD_CHANGES.has(action.kind) || action.kind === 'deleteBoard') && sharedBoard(target)) return true
+        if (action.kind === 'moveBranchToBoard' && sharedBoard(str(payload.targetBoardId))) return true
+        const ids = ['updateTask','completeTask','archiveTask','deleteTask','unarchiveTask','reopenTask','restoreTask'].includes(action.kind)
+          ? [str(payload.id)] : action.kind === 'deleteTasks' && Array.isArray(payload.ids)
+            ? payload.ids.filter((id): id is string => typeof id === 'string') : []
+        return ids.some(id => useTasksStore().tasks.some(task => task.id === id && task.sharedBoardIds?.length) ||
+          useTasksStore().deletedTasks.some(task => task.id === id && task.sharedBoardIds?.length) || branches.getTaskBoardIds(id).some(sharedBoard))
+      })
+      const syncBlocked = Boolean(canApply && (timiSyncGate.active(actionOwner) ||
+        (cloudAccount && !receiptRequestId) || (receiptRequestId && (external || sharedMutation))))
+      const tagged = Boolean(canApply && !replay && !stale && !syncBlocked && receiptRequestId &&
+        timiSyncGate.begin(actionOwner, receiptRequestId))
+      const allowed = Boolean(canApply && !replay && !stale && !syncBlocked && (!receiptRequestId || tagged))
+      const localBefore = tagged ? captureActionWorkspace() : null
+      const reminderEffects: Task[] = []
+      let applied: TimiActionReport[] = []
+      let syncResult: TimiSyncResult | undefined
+      let baseFingerprint: string | undefined
+      let mutationStarted = false
+      try {
+        if (tagged && receiptRequestId && localBefore) {
+          baseFingerprint = await timiSyncGate.prepare(actionOwner, receiptRequestId)
+          if (!baseFingerprint || timiSyncGate.requestId(actionOwner) !== receiptRequestId || controller.signal.aborted || currentOwner() !== actionOwner ||
+              JSON.stringify(localBefore) !== JSON.stringify(captureActionWorkspace())) {
+            timiSyncGate.cancel(actionOwner, receiptRequestId)
+            applied = [{ id: `timi-action-${actionSeq++}`, kind: 'warn', text: 'Не удалось зафиксировать актуальное состояние перед изменением. Повторите запрос.' }]
+          }
+        }
+        if (allowed && (!tagged || (baseFingerprint && !applied.length))) {
+          mutationStarted = true
+          applied = await applyActions(response.reply.actions, mobileWorkspace, boardId, accountOnly, activeBoardOnly, tagged ? reminderEffects : undefined)
+        }
+        else if (canApply && !applied.length) applied = [{ id: `timi-action-${actionSeq++}`, kind: 'warn',
+          text: stale ? 'Данные изменились во время запроса. Повторите действие.' : replay ? 'Этот запрос уже обработан.' :
+            'Облачное изменение не разрешено: сначала завершите синхронизацию.' }]
+      } catch (error) {
+        if (tagged && receiptRequestId && localBefore && currentOwner() === actionOwner) {
+          if (mutationStarted) rollbackRejectedTimiWrite(localBefore, captureActionWorkspace())
+          timiSyncGate.cancel(actionOwner, receiptRequestId)
+        }
+        throw error
       }
-      if (controller.signal.aborted || chatId !== activeChatId.value || currentOwner() !== memoryOwner) return
-      const localApplied = applied.some(row => row.kind !== 'warn')
+      let localApplied = applied.some(row => row.kind !== 'warn')
       let receiptStatus: ReceiptStatus | undefined
-      if (canApply && localApplied && response.actionReceipt?.status === 'pending' &&
-          response.actionReceipt.requestId === progress.requestId) {
-        receiptStatus = await verifyActionReceipt(response.actionReceipt.requestId, controller, memoryOwner, chatId)
+      if (tagged && receiptRequestId && localBefore && baseFingerprint && timiSyncGate.active(actionOwner)) {
+        if (currentOwner() === actionOwner) {
+          const localAfter = captureActionWorkspace()
+          if (!localApplied || controller.signal.aborted) {
+            rollbackRejectedTimiWrite(localBefore, localAfter)
+            timiSyncGate.cancel(actionOwner, receiptRequestId)
+            localApplied = false
+          } else {
+            syncResult = await timiSyncGate.publish(actionOwner, receiptRequestId, baseFingerprint)
+            if (syncResult === 'conflict' && currentOwner() === actionOwner) {
+              rollbackRejectedTimiWrite(localBefore, localAfter)
+              localApplied = false
+              applied = [{ id: `timi-action-${actionSeq++}`, kind: 'warn',
+                text: 'Конфликт синхронизации: безопасные изменения Тими отменены; более новые правки сохранены в локальном черновике. Синхронизация приостановлена.' }]
+            } else if (syncResult === 'persisted' || syncResult === 'persisted-paused') {
+              if (currentOwner() === actionOwner) {
+                for (const task of reminderEffects) void refreshTaskReminder(task)
+                receiptStatus = await verifyActionReceipt(receiptRequestId, controller, actionOwner, chatId)
+              }
+            } else receiptStatus = 'pending'
+            if (syncResult !== 'persisted' && currentOwner() === actionOwner) {
+              // Preserve local-only conflict drafts across an account switch as
+              // well as in Pinia. Never include sign-in data or account records.
+              try {
+                const backup = JSON.stringify({ version: 1, exportedAt: new Date().toISOString(), data: {}, workspace: buildWorkspaceSnapshot() })
+                localStorage.setItem('cof-timi-conflict-backup:' + actionOwner + ':' + receiptRequestId, backup)
+              } catch { /* The guarded in-memory workspace remains available. */ }
+            }
+          }
+        } else timiSyncGate.block(actionOwner, receiptRequestId)
+      }
+      if (canApply && !localApplied && !applied.some(row => row.kind === 'warn')) {
+        applied.push({ id: `timi-action-${actionSeq++}`, kind: 'warn', text: 'Изменения не применены. Доска не изменилась.' })
       }
       if (controller.signal.aborted || chatId !== activeChatId.value || currentOwner() !== memoryOwner) return
       const resultAnswer = canApply ? {
         ...answer,
         receiptStatus,
-        text: localApplied
-          ? receiptStatus === 'verified'
-            ? 'Изменения сохранены и проверены на сервере.'
-            : 'Изменения применены на этом устройстве. Сохранение на сервере пока не подтверждено.'
-          : 'Действия не выполнены.',
+        text: syncResult === 'conflict'
+          ? 'Конфликт синхронизации. Действия Тими не сохранены; локальные правки сохранены для сверки.'
+          : syncResult === 'persisted-paused'
+            ? 'Запрос сохранён, но требуется сверка с облаком перед продолжением синхронизации.'
+            : localApplied
+              ? receiptStatus === 'verified'
+                ? 'Изменения сохранены и проверены на сервере.'
+                : syncResult === 'unavailable'
+                  ? 'Сохранение на сервере не подтверждено. Локальный черновик сохранён, синхронизация приостановлена.'
+                  : 'Изменения применены на этом устройстве. Сохранение на сервере пока не подтверждено.'
+              : 'Действия не выполнены.',
       } : answer
       appliedActions.value = applied
       appendMessage({ ...resultAnswer, actions: applied })

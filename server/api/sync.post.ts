@@ -6,6 +6,7 @@ import { readOAuthSession } from '../utils/oauth'
 import { enforceRateLimit } from '../utils/rateLimit'
 import { ensureAllSchemas } from '../utils/ensureSchema'
 import { isDatabaseConfigured } from '../utils/database'
+import { ensureTimiReceiptSchema } from '../utils/timiActionReceipt'
 
 export default defineEventHandler(async (event) => {
   const session = readOAuthSession(event)
@@ -31,10 +32,13 @@ export default defineEventHandler(async (event) => {
   if (session && payload.userId !== session.id) {
     throw createError({ statusCode: 409, statusMessage: 'Sync session changed' })
   }
+  if (payload.timiRequestId && !session) throw createError({statusCode:401,statusMessage:'Authentication required'})
   if (session) payload.userId = session.id
   try {
+    if (payload.timiRequestId && isDatabaseConfigured()) await ensureTimiReceiptSchema()
     const result = await writeSyncState(payload)
     if (!result.persisted) {
+      if ('reason' in result && result.reason === 'timi-write-conflict') throw createError({statusCode:409,statusMessage:'Timi sync conflict',data:{reason:result.reason}})
       if ('reason' in result && result.reason === 'blocked-empty-overwrite') {
         
         return result

@@ -103,6 +103,15 @@ test('account-scoped unique reservation rejects concurrent replay; receipt check
   assert.equal(historyUpdates[0][2],'owner-a')
   assert.equal(historyUpdates[0][3],createHash('sha256').update(JSON.stringify(['owner-a','chat-a','request-a','assistant'])).digest('hex'))
   assert.doesNotMatch(JSON.stringify([...receipts.values()]),/PRIVATE_TITLE/)
+  const {workspaceFingerprint}=await jiti.import('../server/utils/timiSyncGuard.ts')
+  const before=workspaceFingerprint(states.get('owner-b'))
+  assert.equal(await reserveTimiProposal('owner-b','chat-b','guarded-request',[newTask],snapshot,before),true)
+  addTask(states.get('owner-b'))
+  // Mere matching sync data (for example a separate manual edit) cannot certify a guarded proposal.
+  assert.equal((await readTimiReceipt('owner-b','guarded-request')).status,'pending')
+  const guarded=receipts.get('owner-b:'+createHash('sha256').update('guarded-request').digest('hex'))
+  guarded.plan.syncApplied=workspaceFingerprint(states.get('owner-b'))
+  assert.equal((await readTimiReceipt('owner-b','guarded-request')).status,'verified')
 })
 test('receipt endpoint requires an authenticated session before reading account state',async t=>{
   const old=globalThis.useRuntimeConfig

@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { flushPromises } from '@vue/test-utils'
 import { $fetch } from '#build/fetch'
 import { buildTimiSnapshot, useTimi } from '~/composables/useTimi'
+import { timiSyncGate } from '~/shared/timiSyncGuard'
 import { useTaskFilters } from '~/composables/useTaskFilters'
 import { useAuthStore } from '~/stores/auth.store'
 import { useBranchesStore } from '~/stores/branches.store'
@@ -38,7 +39,7 @@ describe('mobile web Timi works on the current board', () => {
   beforeEach(() => {
     window.innerWidth = 390
     setActivePinia(createPinia())
-    Object.assign(useAuthStore(), { currentUser: { id: 'timi-unit-user' }, isAuthenticated: true })
+    Object.assign(useAuthStore(), { currentUser: { id: 'timi-unit-user' }, isAuthenticated: true, authMode: 'local' })
     useBranchesStore().ensureBoardsHydrated()
     useTimi().clear()
     useUIStore().setActiveNav('board')
@@ -245,6 +246,8 @@ describe('mobile web Timi works on the current board', () => {
   })
 
   it('only reports cloud persistence after the server verifies the specific receipt', async () => {
+    const publish = vi.fn(async () => 'persisted' as const)
+    const unregister = timiSyncGate.register(publish, async () => 'a'.repeat(64))
     vi.mocked($fetch).mockImplementation((async (request: unknown, options?: { body?: { requestId?: string } }) => {
       if (String(request) === '/api/ai/act') return {
         reply: { message: 'Model assertion', actions: [{ kind: 'createTask', payload: { title: 'Verified task' } }] },
@@ -259,6 +262,40 @@ describe('mobile web Timi works on the current board', () => {
     expect(answer?.receiptStatus).toBe('verified')
     expect(answer?.text).toBe('Изменения сохранены и проверены на сервере.')
     expect(vi.mocked($fetch).mock.calls.filter(row => row[0] === '/api/ai/receipt')).toHaveLength(1)
+    expect(publish).toHaveBeenCalledWith('timi-unit-user', expect.any(String), 'a'.repeat(64))
+    unregister()
+  })
+
+  it('preserves a newer manual edit after tagged cloud conflict and blocks ordinary sync', async () => {
+    const tasks = useTasksStore()
+    const original = tasks.addTask({ title: 'Initial', type: 'TASK_DAY', tagIds: [] })!
+    useBranchesStore().linkTaskToActiveBoard(original.id)
+    const publish = vi.fn(async () => {
+      // The tagged body has been frozen when a later manual edit takes place.
+      tasks.updateTask(original.id, { description: 'Manual edit' })
+      return 'conflict' as const
+    })
+    const unregister = timiSyncGate.register(publish, async () => 'b'.repeat(64))
+    vi.mocked($fetch).mockImplementation((async (request: unknown, options?: { body?: { requestId?: string } }) => {
+      if (String(request) === '/api/ai/act') return {
+        reply: { message: 'Model assertion', actions: [{ kind: 'updateTask', payload: { id: original.id, newTitle: 'Rejected Timi' } }] },
+        persisted: true, actionReceipt: { requestId: options?.body?.requestId, status: 'pending' },
+      }
+      return {}
+    }) as unknown as typeof $fetch)
+    const timi = useTimi()
+    try {
+      await timi.send('Change task title')
+      expect(tasks.tasks.find(row => row.id === original.id)?.title).toBe('Initial')
+      expect(tasks.tasks.find(row => row.id === original.id)?.description).toBe('Manual edit')
+      expect(timi.appliedActions.value.every(row => row.kind === 'warn')).toBe(true)
+      expect(timiSyncGate.blocked('timi-unit-user')).toBe(true)
+      expect(vi.mocked($fetch).mock.calls.filter(row => row[0] === '/api/ai/receipt')).toHaveLength(0)
+    } finally {
+      const requestId = timiSyncGate.requestId('timi-unit-user')
+      if (requestId) timiSyncGate.recover('timi-unit-user', requestId)
+      unregister()
+    }
   })
 
 })

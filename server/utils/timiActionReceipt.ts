@@ -5,12 +5,13 @@ import { readSyncStateStrict, type StoredSyncState } from './syncStorage'
 import type { AiPromptWorkspaceSnapshot } from './aiPrompt'
 import type { TimiAction } from './aiProtocol'
 import { throwIfTimiBudgetExhausted } from './timiBudget'
+import { workspaceFingerprint } from './timiSyncGuard'
 
 type Row = Record<string, unknown>
 type Entity = 'task' | 'board' | 'branch' | 'stage'
 type PlanStage = { name:string; description?:string; tasks:string[]; parent:number|null }
 type Criterion = { entity: Entity; operation: 'create' | 'update' | 'delete' | 'restore'; target?: string; board?: string; parent?: string; fields: Record<string,string>; before?: string[]; taskTitles?: string[]; planStages?:PlanStage[]; newBoardName?:string; beforeBoards?:string[]; beforeTasks?:string[] }
-type ReceiptPlan = { salt: string; checks: (Criterion|null)[] }
+type ReceiptPlan = { salt: string; checks: (Criterion|null)[]; syncBaseline?: string; syncApplied?: string }
 export type TimiReceipt = { status: 'verified'|'pending'|'unverifiable'|'expired'; verifiedCount:number; total:number }
 const row = (value:unknown):Row|null => value && typeof value==='object' && !Array.isArray(value)?value as Row:null
 const rows = (value:unknown):Row[] => Array.isArray(value)?value.map(row).filter((value):value is Row=>value!==null):[]
@@ -224,7 +225,7 @@ export function evaluateTimiReceipt(plan:ReceiptPlan,state:StoredSyncState):Timi
 
 /** Atomically claim this account/request ID, including across simultaneous
  * HTTP retries. Never reissue a batch already reserved, even after expiry. */
-export async function reserveTimiProposal(userId:string,chatId:string|null,requestId:string,actions:TimiAction[],snapshot:AiPromptWorkspaceSnapshot|null):Promise<boolean>{
+export async function reserveTimiProposal(userId:string,chatId:string|null,requestId:string,actions:TimiAction[],snapshot:AiPromptWorkspaceSnapshot|null,expectedFingerprint?:string):Promise<boolean>{
   if(!validId(requestId)||!actions.length||actions.length>MAX_ACTIONS)return false
   try{
     throwIfTimiBudgetExhausted()
@@ -232,11 +233,13 @@ export async function reserveTimiProposal(userId:string,chatId:string|null,reque
     if(!sql)return false
     await ensureTimiReceiptSchema()
     const state=await readSyncStateStrict(userId)
-    const plan=buildTimiReceiptPlan(actions,state,snapshot)
+    const syncBaseline=workspaceFingerprint(state)
+    if(expectedFingerprint!==undefined && syncBaseline!==expectedFingerprint)return false
+    const plan={...buildTimiReceiptPlan(actions,state,snapshot),...(expectedFingerprint!==undefined?{syncBaseline}:{})}
     if(JSON.stringify(plan).length>100_000)return false
     throwIfTimiBudgetExhausted()
     // Expired rows keep only idempotency tombstone, not expected fingerprints.
-    await sql`UPDATE cof_ai_action_receipts SET plan='{}'::jsonb,status='expired' WHERE user_id=${userId} AND expires_at<=NOW() AND status='pending'`
+    await sql`UPDATE cof_ai_action_receipts SET plan=CASE WHEN plan ? 'syncApplied' THEN jsonb_build_object('syncBaseline',plan->'syncBaseline','syncApplied',plan->'syncApplied') ELSE '{}'::jsonb END,status='expired' WHERE user_id=${userId} AND expires_at<=NOW() AND status='pending'`
     throwIfTimiBudgetExhausted()
     const inserted=await sql`INSERT INTO cof_ai_action_receipts(user_id,request_hash,assistant_message_id,plan,total) VALUES (${userId},${hash(requestId)},${hash(JSON.stringify([userId,chatId,requestId,'assistant']))},${JSON.stringify(plan)}::jsonb,${actions.length}) ON CONFLICT(user_id,request_hash) DO NOTHING RETURNING request_hash`
     return inserted.length===1
@@ -263,14 +266,15 @@ export async function readTimiReceipt(userId:string,requestId:string):Promise<Ti
   if(stored.status==='verified'){await updateHistory(verifiedCount);return{status:'verified',verifiedCount,total}}
   if(stored.status==='unverifiable'||stored.status==='expired')return{status:stored.status,verifiedCount,total}
   if(stored.expired===true){
-    await sql`UPDATE cof_ai_action_receipts SET status='expired',plan='{}'::jsonb WHERE user_id=${userId} AND request_hash=${key} AND status='pending'`
+    await sql`UPDATE cof_ai_action_receipts SET status='expired',plan=CASE WHEN plan ? 'syncApplied' THEN jsonb_build_object('syncBaseline',plan->'syncBaseline','syncApplied',plan->'syncApplied') ELSE '{}'::jsonb END WHERE user_id=${userId} AND request_hash=${key} AND status='pending'`
     return{status:'expired',verifiedCount,total}
   }
   const plan=stored.plan as ReceiptPlan
   if(!plan||typeof plan.salt!=='string'||!Array.isArray(plan.checks)||plan.checks.length!==total)throw Error('Invalid receipt state')
+  if(plan.syncBaseline && !plan.syncApplied) return {status:'pending',verifiedCount:0,total}
   const result=evaluateTimiReceipt(plan,await readSyncStateStrict(userId))
   if(result.status==='verified'||result.status==='unverifiable'){
-    const changed=await sql`UPDATE cof_ai_action_receipts SET status=${result.status},verified_count=${result.verifiedCount},plan='{}'::jsonb WHERE user_id=${userId} AND request_hash=${key} AND status='pending' AND expires_at>NOW() RETURNING status`
+    const changed=await sql`UPDATE cof_ai_action_receipts SET status=${result.status},verified_count=${result.verifiedCount},plan=CASE WHEN plan ? 'syncApplied' THEN jsonb_build_object('syncBaseline',plan->'syncBaseline','syncApplied',plan->'syncApplied') ELSE '{}'::jsonb END WHERE user_id=${userId} AND request_hash=${key} AND status='pending' AND expires_at>NOW() RETURNING status`
     if(!changed.length)return readTimiReceipt(userId,requestId)
     if(result.status==='verified')await updateHistory(result.verifiedCount)
   }

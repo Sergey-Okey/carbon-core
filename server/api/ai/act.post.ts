@@ -3,7 +3,7 @@ import { authorizeWorkspaceActions, workspaceBoardIntent } from '../../utils/tim
 import { requestedTaskObject, unsupportedHabitFrequency } from '../../../shared/timiWorkspaceIntent'
 import { withTimiProgress } from '../../utils/timiProgress'
 import { withTimiBudget, throwIfTimiBudgetExhausted, TimiBudgetError } from '../../utils/timiBudget'
-import { verifyTimiActionsForAccount } from '../../utils/timiAuthority'
+import { inspectTimiActionsForAccount } from '../../utils/timiAuthority'
 import { reserveTimiProposal } from '../../utils/timiActionReceipt'
 import { voiceWorkspaceKinds, voiceNeedsConfirmation } from '../../utils/timiVoiceActions'
 import { draftPlacement, requestsDraftPlacement, draftPlanFromHistory } from '../../utils/timiDraftPlan'
@@ -185,10 +185,10 @@ async function respondToTimi(
   const canWrite = !regenerate && (!voiceInput || voiceWrite)
   const profileAvailable = Boolean(session?.id) && isDatabaseConfigured()
   const requestId = text(body?.requestId,128)
-  const reserve = async (chatId:string, actions:TimiAction[], snapshot:AiPromptWorkspaceSnapshot|null) => {
+  const reserve = async (chatId:string, actions:TimiAction[], snapshot:AiPromptWorkspaceSnapshot|null,expectedFingerprint?:string) => {
     if (!profileAvailable || !session || !actions.length) return null
     throwIfTimiBudgetExhausted()
-    if (!await reserveTimiProposal(session.id,chatId,requestId,actions,snapshot)) return false as const
+    if (!await reserveTimiProposal(session.id,chatId,requestId,actions,snapshot,expectedFingerprint)) return false as const
     return {requestId,status:'pending' as const}
   }
   const guideCommand = !regenerate ? parseGuideCommand(userText) : null
@@ -204,9 +204,11 @@ async function respondToTimi(
       if (userText === CONFIRM_ACTION) {
         const snapshot = parseSnapshot(body?.snapshot).snapshot
         const confirmed = await consumeConfirmation(session!.id, chatId, snapshot)
-        if (confirmed.actions.length && !await verifyTimiActionsForAccount(session!.id, confirmed.actions, snapshot))
+        const authority = confirmed.actions.length ? await inspectTimiActionsForAccount(session!.id, confirmed.actions, snapshot) : {ok:true,fingerprint:undefined,sharedMutation:false}
+        if (authority.sharedMutation) return local(guideReply('Изменения общих досок через Тими пока недоступны: их сохранение нельзя выполнить атомарно вместе с личным рабочим пространством. Ничего не изменено.'))
+        if (!authority.ok)
           return local(guideReply('Данные или права изменились. Подтверждённое действие не применено. Обнови доску и повтори просьбу.'))
-        const receipt = await reserve(chatId,confirmed.actions,snapshot)
+        const receipt = await reserve(chatId,confirmed.actions,snapshot,authority.fingerprint)
         if (receipt === false) return local(guideReply("Не удалось зарегистрировать действие или запрос уже был обработан. Ничего повторно не применяю."))
         let persisted = false
         if (receipt) {
@@ -222,7 +224,9 @@ async function respondToTimi(
       if (isBulkArchiveRequest(userText)) {
         const snapshot = parseSnapshot(body?.snapshot).snapshot
         const bulk = bulkArchiveActions(snapshot,userText)
-        const prepared = await verifyTimiActionsForAccount(session!.id, bulk, snapshot) ? prepareConfirmation(bulk, snapshot) : null
+        const authority = await inspectTimiActionsForAccount(session!.id, bulk, snapshot)
+        if (authority.sharedMutation) return local(guideReply('Массовое действие затрагивает общую доску. Через Тими доступны только атомарные изменения личных досок. Ничего не изменено.'))
+        const prepared = authority.ok ? prepareConfirmation(bulk, snapshot) : null
         return local(prepared ? await stageConfirmation(session!.id, chatId, prepared) : guideReply('Не вижу полный список доступных задач. Ничего не изменил.'))
       }
     } catch {
@@ -669,7 +673,9 @@ async function respondToTimi(
   const uniqueProposed = [...new Map(proposed.map(action => [JSON.stringify(action), action])).values()]
   throwIfTimiBudgetExhausted()
   const actions = allowChanges ? authorizeActions(uniqueProposed) : []
-  if (actions.length && profileAvailable && session && !await verifyTimiActionsForAccount(session.id, actions, snapshot)) {
+  const actionAuthority = actions.length && profileAvailable && session ? await inspectTimiActionsForAccount(session.id,actions,snapshot) : {ok:true,fingerprint:undefined,sharedMutation:false}
+  if (actionAuthority.sharedMutation) return local(guideReply('Изменения общих досок через Тими пока недоступны: их сохранение нельзя выполнить атомарно вместе с личным рабочим пространством. Ничего не изменено.'))
+  if (!actionAuthority.ok) {
     return local(guideReply('Права или данные доски не удалось подтвердить. Ничего не изменил. Обнови данные и повтори запрос.'))
   }
   throwIfTimiBudgetExhausted()
@@ -725,7 +731,7 @@ async function respondToTimi(
   reply = { ...cleanReply, ...(richPresentation&&!wantsNoTimiWidget(userText)&&infoWidgets?.length?{infoWidgets}:{}), ...(liveWidget ? { liveWidget } : {}), widget: voiceInput || liveWidget || !renderSummary ? null : reply.widget, actions, memory: [] }
 
   const chatId = serverChatId ?? chatIdOf(body?.chatId)
-  const actionReceipt = await reserve(chatId, actions, snapshot)
+  const actionReceipt = await reserve(chatId, actions, snapshot,actionAuthority.fingerprint)
   if (actionReceipt === false) return local(guideReply("Не удалось зарегистрировать действие или запрос уже был обработан. Ничего повторно не применяю."))
 
   let persisted = false

@@ -1,18 +1,9 @@
-const storeKeys = [
-  'user',
-  'tasks',
-  'calendarEvents',
-  'branches',
-  'rewards',
-  'tags',
-  'ui',
-  'settings',
-] as const
+import { timiSyncStateKeys as storeKeys } from '../../shared/timiSyncFingerprint.ts'
 
 type StoreKey = (typeof storeKeys)[number]
 type StoreState = Record<string, unknown>
 export type SyncIntent = 'sync' | 'reset'
-export type SyncPayload = { userId: string; intent?: SyncIntent } & Partial<
+export type SyncPayload = { userId: string; intent?: SyncIntent; timiRequestId?: string; timiBaseFingerprint?: string } & Partial<
   Record<StoreKey, StoreState>
 >
 
@@ -74,6 +65,13 @@ export function parseSyncPayload(value: unknown): SyncPayload {
 
   const payload: SyncPayload = { userId: value.userId }
   if (typeof value.intent === 'string') payload.intent = parseSyncIntent(value.intent)
+  if (value.timiRequestId !== undefined) {
+    if (typeof value.timiRequestId !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(value.timiRequestId) || payload.intent === 'reset') throw new TypeError('Invalid Timi sync request')
+    if (typeof value.timiBaseFingerprint !== 'string' || !/^[a-f0-9]{64}$/.test(value.timiBaseFingerprint)) throw new TypeError('Invalid Timi sync fingerprint')
+    payload.timiRequestId = value.timiRequestId
+    payload.timiBaseFingerprint = value.timiBaseFingerprint
+  }
+  else if (value.timiBaseFingerprint !== undefined) throw new TypeError('Missing Timi sync request')
   storeKeys.forEach((key) => {
     const state = value[key]
     if (state !== undefined) {

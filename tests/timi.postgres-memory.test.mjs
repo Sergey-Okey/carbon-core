@@ -21,6 +21,8 @@ test('isolated PostgreSQL: memory survives pool restart, conflict, forget, cross
   const { readRelevantMemory } = await jiti.import('../server/utils/timiContext.ts')
   const a = 'test-' + randomUUID(), b = 'test-' + randomUUID(), chat = randomUUID()
   const sharedBoard = randomUUID()
+  const guardOwner = 'test-' + randomUUID()
+  let guardReady = false
   let authorityReady = false
   let aiSchemaReady = false
   try {
@@ -123,11 +125,59 @@ test('isolated PostgreSQL: memory survives pool restart, conflict, forget, cross
     assert.equal(await verifyTimiActionsForAccount(b,sharedRequest,forgedClient),true)
     await sql`UPDATE cof_shared_board_members SET invite_status='pending' WHERE board_id=${sharedBoard} AND user_id=${b}`
     assert.equal(await verifyTimiActionsForAccount(b,sharedRequest,forgedClient),false)
+    const { workspaceFingerprint, writeGuardedTimiSync } = await jiti.import('../server/utils/timiSyncGuard.ts')
+    const { reserveTimiProposal, readTimiReceipt } = await jiti.import('../server/utils/timiActionReceipt.ts')
+    const { inspectTimiActionsForAccount } = await jiti.import('../server/utils/timiAuthority.ts')
+    await sql`INSERT INTO cof_users(id,email,name,provider) VALUES (${guardOwner},${guardOwner+'@example.invalid'},'Isolated CAS fixture','local')`
+    guardReady=true
+    const base={tasks:{tasks:[{id:'one',title:'Original',type:'TASK_DAY'}]}}
+    const remote={tasks:{tasks:[{id:'one',title:'Concurrent',type:'TASK_DAY'}]}}
+    const intended={tasks:{tasks:[{id:'one',title:'Intended',type:'TASK_DAY'}]}}
+    const divergent={tasks:{tasks:[{id:'one',title:'Other packet',type:'TASK_DAY'}]}}
+    await sql`INSERT INTO cof_sync_state(user_id,payload) VALUES (${guardOwner},${JSON.stringify(base)}::jsonb)`
+    const proposal=[{kind:'updateTask',payload:{id:'one',newTitle:'Intended'}}]
+    const originalSnapshot={accountOnly:true,tasks:base.tasks.tasks,habits:[],boards:[]}
+    const authority=await inspectTimiActionsForAccount(guardOwner,proposal,originalSnapshot)
+    assert.equal(authority.ok,true)
+    assert.equal(authority.fingerprint,workspaceFingerprint(base))
+    const raceRequest=randomUUID()
+    assert.equal(await reserveTimiProposal(guardOwner,chat,raceRequest,proposal,originalSnapshot,authority.fingerprint),true)
+    const race=await writeGuardedTimiSync(sql,guardOwner,raceRequest,workspaceFingerprint(base),base,JSON.stringify(intended),async()=>{
+      await sql`UPDATE cof_sync_state SET payload=${JSON.stringify(remote)}::jsonb WHERE user_id=${guardOwner}`
+    })
+    assert.deepEqual(race,{persisted:false,reason:'timi-write-conflict'})
+    assert.deepEqual(await readSyncStateStrict(guardOwner),remote)
+    assert.equal((await readTimiReceipt(guardOwner,raceRequest)).status,'pending')
+    // A changed cloud state must also invalidate the authority/reservation gap.
+    assert.equal(await reserveTimiProposal(guardOwner,chat,randomUUID(),proposal,originalSnapshot,authority.fingerprint),false)
+    const newSnapshot={...originalSnapshot,tasks:remote.tasks.tasks}
+    const newAuthority=await inspectTimiActionsForAccount(guardOwner,proposal,newSnapshot)
+    const requestId=randomUUID()
+    assert.equal(await reserveTimiProposal(guardOwner,chat,requestId,proposal,newSnapshot,newAuthority.fingerprint),true)
+    const noBackup=async()=>{}
+    const successes=await Promise.all([
+      writeGuardedTimiSync(sql,guardOwner,requestId,newAuthority.fingerprint,remote,JSON.stringify(intended),noBackup),
+      writeGuardedTimiSync(sql,guardOwner,requestId,newAuthority.fingerprint,remote,JSON.stringify(intended),noBackup),
+    ])
+    assert.ok(successes.every(item=>item.persisted))
+    assert.equal(successes.filter(item=>item.alreadyApplied).length,1)
+    assert.equal((await readTimiReceipt(guardOwner,requestId)).status,'verified')
+    assert.deepEqual(await readSyncStateStrict(guardOwner),intended)
+    await sql`UPDATE cof_sync_state SET payload=${JSON.stringify(divergent)}::jsonb WHERE user_id=${guardOwner}`
+    // Verification has cleared criteria, but the applied hash persists for retries.
+    assert.equal((await writeGuardedTimiSync(sql,guardOwner,requestId,newAuthority.fingerprint,divergent,JSON.stringify(intended),noBackup)).alreadyApplied,true)
+    assert.deepEqual(await readSyncStateStrict(guardOwner),divergent)
+    assert.deepEqual(await writeGuardedTimiSync(sql,guardOwner,requestId,newAuthority.fingerprint,divergent,JSON.stringify(remote),noBackup),{persisted:false,reason:'timi-write-conflict'})
     databaseUrl = ''
     assert.equal(await memory.saveTimiUserFact(a, 'name', 'Анна', 'explicit'), false)
     await assert.rejects(memory.loadTimiUserFacts(a), /unavailable/)
   } finally {
     databaseUrl = url
+    if (guardReady) {
+      const sql=db.getDatabase()
+      await sql`DELETE FROM cof_sync_state WHERE user_id=${guardOwner}`
+      await sql`DELETE FROM cof_users WHERE id=${guardOwner}`
+    }
     if (authorityReady) {
       const sql = db.getDatabase()
       await sql`DELETE FROM cof_shared_boards WHERE id = ${sharedBoard} AND owner_id = ${a}`

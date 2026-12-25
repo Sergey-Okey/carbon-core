@@ -1,6 +1,7 @@
 import type { AiPromptWorkspaceSnapshot } from './aiPrompt'
 import type { TimiAction } from './aiProtocol'
 import { readSyncStateStrict } from './syncStorage'
+import { workspaceFingerprint } from './timiSyncGuard'
 import { getSharedBoardForUser, listSharedBoardsForUser } from './boardStorage'
 
 type Row = Record<string, unknown>
@@ -120,14 +121,47 @@ export function verifyTimiWorkspaceBatch(actions:TimiAction[], snapshot:AiPrompt
 
 /** Fetch persisted account state and accepted shared board records. Failure is
  * treated as refusal, not as permission inferred from a client-supplied role. */
-export async function verifyTimiActionsForAccount(userId:string,actions:TimiAction[],snapshot:AiPromptWorkspaceSnapshot|null):Promise<boolean>{
-  if(!actions.length)return true
+
+export function timiTouchesSharedWorkspace(actions:TimiAction[],state:Row,shared:Row[],snapshot:AiPromptWorkspaceSnapshot|null):boolean {
+  const sharedIds=new Set(shared.map(board=>id(board.id)))
+  const sharedTasks=new Set(shared.flatMap(board=>[...boardTasks(board)]))
+  const taskSlice=row(state.tasks)
+  for(const task of rows(taskSlice?.tasks)) if(strings(task.sharedBoardIds).length) sharedTasks.add(id(task.id))
+  const personalBoards=rows(row(state.branches)?.boards)
+  return actions.some(action=>{
+    const p=action.payload, kind=action.kind
+    if(p.shared===true || (Array.isArray(p.collaborators)&&p.collaborators.length))return true
+    if(sharedIds.has(id(p.boardId)) || sharedIds.has(id(p.targetBoardId)))return true
+    if(['updateBoard','deleteBoard'].includes(kind)&&sharedIds.has(id(p.id)))return true
+    if((actionTaskKinds.has(kind)||kind==='restoreTask')&&sharedTasks.has(id(p.id)))return true
+    if(kind==='deleteTasks'&&strings(p.ids).some(taskId=>sharedTasks.has(taskId)))return true
+    if(kind==='restoreTask'&&rows(taskSlice?.deletedTasks).some(trash=>{
+      const task=row(trash.task)||trash
+      return id(task.id)===id(p.id)&&strings(task.sharedBoardIds).length>0
+    }))return true
+    if(boardKinds.has(kind) && !(kind==='createBoardPlan' && typeof p.name==='string' && !p.boardId)){
+      const target=['updateBoard','deleteBoard'].includes(kind)?id(p.id):id(p.boardId)||id(snapshot?.activeBoard?.id)
+      if(sharedIds.has(target))return true
+      const board=personalBoards.find(item=>id(item.id)===target)
+      if(!['createBoardPlan','createBranch','createMilestone'].includes(kind)&&board&&[...boardTasks(board)].some(taskId=>sharedTasks.has(taskId)))return true
+    }
+    return false
+  })
+}
+export async function inspectTimiActionsForAccount(userId:string,actions:TimiAction[],snapshot:AiPromptWorkspaceSnapshot|null):Promise<{ok:boolean;fingerprint?:string;sharedMutation?:boolean}>{
+  if(!actions.length)return {ok:true}
   try {
     const [state, summaries]=await Promise.all([readSyncStateStrict(userId),listSharedBoardsForUser(userId)])
     const accepted=summaries.filter(board=>board.inviteStatus!=='pending')
-    if(accepted.length>30)return false
-    const shared = await Promise.all(accepted.map(board=>getSharedBoardForUser(board.id,userId)))
-    if(shared.some(doc=>!doc))return false
-    return verifyTimiWorkspaceBatch(actions,snapshot,{state:state as Row,shared:shared.filter((doc):doc is NonNullable<typeof doc>=>Boolean(doc)) as unknown as Row[]})
-  }catch{return false}
+    if(accepted.length>30)return {ok:false}
+    const documents = await Promise.all(accepted.map(board=>getSharedBoardForUser(board.id,userId)))
+    if(documents.some(doc=>!doc))return {ok:false}
+    const shared=documents.filter((doc):doc is NonNullable<typeof doc>=>Boolean(doc)) as unknown as Row[]
+    const authority={state:state as Row,shared}
+    const ok=verifyTimiWorkspaceBatch(actions,snapshot,authority)
+    return {ok,fingerprint:ok?workspaceFingerprint(state):undefined,sharedMutation:ok&&timiTouchesSharedWorkspace(actions,state as Row,shared,snapshot)}
+  }catch{return {ok:false}}
+}
+export async function verifyTimiActionsForAccount(userId:string,actions:TimiAction[],snapshot:AiPromptWorkspaceSnapshot|null):Promise<boolean>{
+  return (await inspectTimiActionsForAccount(userId,actions,snapshot)).ok
 }

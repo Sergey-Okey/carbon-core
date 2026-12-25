@@ -10,9 +10,12 @@
 
 <script setup lang="ts">
 import { useDebounceFn } from "@vueuse/core";
+import { timiSyncGate, type TimiSyncResult } from "~/shared/timiSyncGuard";
+import { timiSyncFingerprintInput } from "~/shared/timiSyncFingerprint";
 import { getBackendFetchOptions, getBackendUrl } from "~/utils/backend";
 import {
   buildCloudWorkspaceSnapshot,
+  buildWorkspaceSnapshot,
   consumeBackupImportFlag,
   migrateLegacyCalendarEvents,
   saveAutoBackup,
@@ -102,6 +105,7 @@ if (import.meta.client) {
 }
 
 const syncStatus = useSyncStatus();
+const { confirm } = useConfirm();
 const friendsApi = useFriends();
 const sharedSync = useSharedBoardSync();
 const syncEndpoint = getBackendUrl("/api/sync");
@@ -448,8 +452,10 @@ async function initializeApplication() {
 
   if (!navigator.onLine) syncStatus.setState("offline");
 
+  const guardedOwner = authStore.currentUser?.id;
+  const timiSyncPaused = Boolean(guardedOwner && timiSyncGate.active(guardedOwner));
   const workspaceReset =
-    import.meta.client &&
+    !timiSyncPaused && import.meta.client &&
     sessionStorage.getItem("cof-workspace-reset") === "1";
   if (workspaceReset) {
     sessionStorage.removeItem("cof-workspace-reset");
@@ -469,6 +475,10 @@ async function initializeApplication() {
     stripDemoWorkspaceIfPresent();
     syncStatus.setState("local");
     browserLog.info("sync", "Cloud sync idle: local or signed-out session");
+  } else if (timiSyncPaused) {
+    // Never automatically pull over a local conflict draft on restart.
+    syncStatus.setState("error");
+    notifyTimiSyncConflict();
   } else if (consumeBackupImportFlag()) {
     
     stripDemoWorkspaceIfPresent();
@@ -528,7 +538,11 @@ async function initializeApplication() {
   tasksStore.reconcileCompletionStats();
   uiStore.resolveInitialNavigation(initialPath, route.fullPath, initialMobileAppRoute && window.innerWidth < 768);
   workspaceReady.value = true;
-  syncStatus.setRetry(() => void pushToCloud());
+  syncStatus.setRetry(() => {
+    const owner = authStore.currentUser?.id;
+    if (owner && timiSyncGate.blocked(owner)) void recoverTimiSyncConflict();
+    else void pushToCloud();
+  });
   window.addEventListener("online", handleOnline);
   window.addEventListener("offline", handleOffline);
   scheduleNextReset();
@@ -643,6 +657,8 @@ async function pushToCloud(
 ): Promise<boolean> {
   const intent = options.intent ?? "sync";
   const attempt = options.attempt ?? 0;
+  const guardOwner = authStore.currentUser?.id;
+  if (guardOwner && timiSyncGate.active(guardOwner)) return false;
   if (accessStore.isDemo) {
     syncStatus.setState("local");
     browserLog.info("sync", "Skip sync: demo mode");
@@ -695,6 +711,9 @@ async function pushToCloud(
       return false;
     }
 
+    // A proposal can arrive during session verification; the pending gate
+    // must block this already queued untagged request too.
+    if (timiSyncGate.active(requestUserId)) return false;
     syncStatus.setState("syncing");
     browserLog.info("sync", "Sending cloud sync payload", { intent });
     const collapsedTo = countWorkspace();
@@ -709,6 +728,9 @@ async function pushToCloud(
         intent,
       },
     });
+    // An older ordinary response must not restore a full workspace over an
+    // optimistic tagged mutation that started while it was in flight.
+    if (authStore.currentUser?.id !== requestUserId || timiSyncGate.active(requestUserId)) return false;
     if (result && result.persisted === false) {
       if (
         result.reason === "blocked-empty-overwrite" &&
@@ -745,6 +767,7 @@ async function pushToCloud(
     if (collapsed) notifyWorkspaceCollapse(collapsedTo);
     return true;
   } catch (error) {
+    if (timiSyncGate.active(requestUserId)) return false;
     if (attempt < 1 && navigator.onLine) {
       browserLog.warn("sync", "Cloud sync retrying once");
       await new Promise((resolve) => setTimeout(resolve, 1200));
@@ -769,9 +792,130 @@ async function pushToCloud(
   }
 }
 
+// Dedicated Timi publisher. Its exact workspace body is frozen before waiting
+// for an older ordinary request, and transport retry never changes it.
+async function captureTimiBaseline(owner: string, requestId: string): Promise<string | undefined> {
+  const valid = () => authStore.currentUser?.id === owner && timiSyncGate.requestId(owner) === requestId;
+  if (!valid() || !workspaceReady.value || !canSyncToCloud() || !globalThis.crypto?.subtle) return undefined;
+  branchesStore.flushActiveBoard();
+  const canonical = timiSyncFingerprintInput(buildCloudWorkspaceSnapshot());
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(canonical));
+  // No pre-sync to force a match; the server checks the frozen local baseline
+  // against the pre-proposal canonical cloud state. Reject any local drift too.
+  branchesStore.flushActiveBoard();
+  if (!valid() || canonical !== timiSyncFingerprintInput(buildCloudWorkspaceSnapshot())) return undefined;
+  return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
+async function publishTimiWorkspace(owner: string, requestId: string, baseFingerprint: string): Promise<TimiSyncResult> {
+  const valid = () => authStore.currentUser?.id === owner && timiSyncGate.requestId(owner) === requestId;
+  if (!valid() || !canSyncToCloud() || !navigator.onLine) return 'unavailable';
+  branchesStore.flushActiveBoard();
+  const frozen = JSON.parse(JSON.stringify(buildCloudWorkspaceSnapshot())) as ReturnType<typeof buildCloudWorkspaceSnapshot>;
+  const fingerprint = workspaceFingerprint(frozen);
+  const body = { userId: owner, ...frozen, intent: 'sync', timiRequestId: requestId, timiBaseFingerprint: baseFingerprint };
+  const waitUntil = Date.now() + 10_000;
+  while (syncInFlight && valid() && Date.now() < waitUntil) await new Promise(resolve => setTimeout(resolve, 50));
+  if (syncInFlight || !valid()) return 'unavailable';
+  syncInFlight = true;
+  try {
+    if (!(await authStore.verifySessionIdentity(owner)) || !valid()) return 'unavailable';
+    syncStatus.setState('syncing');
+    for (let attempt = 0; attempt < 2 && valid(); attempt++) {
+      try {
+        const response = await backendFetch<SyncPushResult & { timiRequestId?: string; alreadyApplied?: boolean }>(syncEndpoint, {
+          ...getBackendFetchOptions(), method: 'POST', retry: 0, timeout: 15_000, body,
+        });
+        if (!valid()) return 'unavailable';
+        if (response?.persisted !== true || response.timiRequestId !== requestId) return 'unavailable';
+        if (response.alreadyApplied) {
+          // A replay can be successful even after another device changed state.
+          // Keep the gate paused until the user safely reconciles cloud data.
+          syncStatus.setState('error');
+          notifyTimiSyncConflict();
+          return 'persisted-paused';
+        }
+        lastSyncedFingerprint = fingerprint;
+        syncBackoffUntil = 0;
+        syncStatus.setState('synced');
+        return 'persisted';
+      } catch (error) {
+        if (getSyncErrorStatus(error) === 409) {
+          syncStatus.setState('error');
+          notifyTimiSyncConflict();
+          return 'conflict';
+        }
+        if (attempt || !valid() || !navigator.onLine) break;
+        // Ambiguous transport result: retry the exact same tagged payload.
+        await new Promise(resolve => setTimeout(resolve, 500));
+      }
+    }
+    syncStatus.setState('error');
+    notifyTimiSyncConflict();
+    return 'unavailable';
+  } finally { syncInFlight = false; }
+}
+
+let recoveringTimiSync = false;
+function notifyTimiSyncConflict() {
+  try {
+    const { toast } = useNotification();
+    toast({ type: 'warning', duration: 10000,
+      message: 'Синхронизация приостановлена: данные могли измениться на другом устройстве.',
+      action: { label: 'Сверить с облаком', handler: () => void recoverTimiSyncConflict() },
+    });
+  } catch { /* The guard is independent of notification presentation. */ }
+}
+
+async function recoverTimiSyncConflict() {
+  const owner = authStore.currentUser?.id;
+  if (!owner || !timiSyncGate.blocked(owner) || recoveringTimiSync) return;
+  const requestId = timiSyncGate.requestId(owner)!;
+  recoveringTimiSync = true;
+  try {
+    if (!await confirm('Сначала сохраним локальную резервную копию. Затем загрузим актуальные данные из облака вместо локального состояния. Продолжить?', { confirmLabel: 'Сохранить копию и загрузить' })) return;
+    if (authStore.currentUser?.id !== owner || timiSyncGate.requestId(owner) !== requestId) return;
+    branchesStore.flushActiveBoard();
+    // Only workspace data; no account or credential records in this backup.
+    const workspace = buildWorkspaceSnapshot();
+    const fingerprint = workspaceFingerprint(workspace);
+    const backup = JSON.stringify({ version: 1, exportedAt: new Date().toISOString(), data: {}, workspace });
+    const backupKey = 'cof-timi-conflict-backup:' + owner + ':' + requestId + ':recovery:' + Date.now();
+    localStorage.setItem(backupKey, backup);
+    if (localStorage.getItem(backupKey) !== backup) throw new Error('Conflict backup could not be verified');
+    const data = await backendFetch<SyncResponse>(syncEndpoint, {
+      query: { userId: owner }, ...getBackendFetchOptions(), retry: 0, timeout: 15000,
+    });
+    branchesStore.flushActiveBoard();
+    if (authStore.currentUser?.id !== owner || timiSyncGate.requestId(owner) !== requestId ||
+        workspaceFingerprint(buildWorkspaceSnapshot()) !== fingerprint ||
+        !(await authStore.verifySessionIdentity(owner))) throw new Error('Workspace changed during reconciliation');
+    // Identity verification itself is asynchronous; recapture before replacing.
+    branchesStore.flushActiveBoard();
+    if (authStore.currentUser?.id !== owner || workspaceFingerprint(buildWorkspaceSnapshot()) !== fingerprint ||
+        !data || !data.tasks || !data.branches) throw new Error('Cloud workspace incomplete or local data changed');
+    if (!applyCloudWorkspace(data, owner)) throw new Error('Cloud workspace was not loaded');
+    persistWorkspaceStores();
+    rememberCloudBaseline();
+    lastSyncedFingerprint = workspaceFingerprint(buildCloudWorkspaceSnapshot());
+    if (!timiSyncGate.recover(owner, requestId)) throw new Error('Conflict marker changed');
+    syncStatus.setState('synced');
+    // Give the user a portable recovery copy as well as an owner-scoped local backup.
+    const link = document.createElement('a');
+    const url = URL.createObjectURL(new Blob([backup], { type: 'application/json' }));
+    link.href = url; link.download = 'cof-conflict-backup.json'; link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch {
+    syncStatus.setState('error');
+    notifyTimiSyncConflict();
+  } finally { recoveringTimiSync = false; }
+}
+
+const unregisterTimiPublisher = timiSyncGate.register(publishTimiWorkspace, captureTimiBaseline);
 const syncToCloud = useDebounceFn(() => void pushToCloud(), 2000);
 
 onUnmounted(() => {
+  unregisterTimiPublisher();
   window.removeEventListener("pagehide", autoBackupOnPageHide);
   window.removeEventListener("online", handleOnline);
   window.removeEventListener("offline", handleOffline);

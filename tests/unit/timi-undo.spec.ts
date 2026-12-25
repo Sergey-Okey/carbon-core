@@ -63,7 +63,7 @@ function completionState() {
 describe('useTimi: недостающие типы отмены', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
-    Object.assign(useAuthStore(), { currentUser: { id: 'timi-unit-user' }, isAuthenticated: true })
+    Object.assign(useAuthStore(), { currentUser: { id: 'timi-unit-user' }, isAuthenticated: true, authMode: 'local' })
     useBranchesStore().ensureBoardsHydrated()
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(NOW)
