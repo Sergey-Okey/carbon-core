@@ -152,8 +152,8 @@ export function guideNextStep(input: string, snapshot: AiPromptWorkspaceSnapshot
       return acc
     }
     acc.open += 1
-    const due = typeof task.due === 'string' && /^\\d{4}-\\d{2}-\\d{2}$/u.test(task.due) ? task.due : ''
-    const time = typeof task.time === 'string' && /^([01]\\d|2[0-3]):[0-5]\\d$/u.test(task.time) ? task.time : ''
+    const due = typeof task.due === 'string' && /^\d{4}-\d{2}-\d{2}$/u.test(task.due) ? task.due : ''
+    const time = typeof task.time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/u.test(task.time) ? task.time : ''
     if (due && today && (due < today || (due === today && time && nowLocal && due + 'T' + time < nowLocal))) acc.overdue += 1
     if (due && today && due === today) acc.dueToday += 1
     if (!due) acc.unscheduled += 1
@@ -164,8 +164,8 @@ export function guideNextStep(input: string, snapshot: AiPromptWorkspaceSnapshot
   const overdueTasks = Number.isFinite(board.overdueTasks) ? board.overdueTasks! : taskStats.overdue
   const totalTasks = Number.isFinite(board.totalTasks) ? board.totalTasks! : openTasks + completedTasks
   const dueInfo = (task: (typeof boardTasks)[number]) => {
-    const due = typeof task.due === 'string' && /^\\d{4}-\\d{2}-\\d{2}$/u.test(task.due) ? task.due : ''
-    const time = typeof task.time === 'string' && /^([01]\\d|2[0-3]):[0-5]\\d$/u.test(task.time) ? task.time : ''
+    const due = typeof task.due === 'string' && /^\d{4}-\d{2}-\d{2}$/u.test(task.due) ? task.due : ''
+    const time = typeof task.time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/u.test(task.time) ? task.time : ''
     return { due, time }
   }
   const overdueItems = boardTasks.filter(task => {
@@ -205,7 +205,7 @@ export function guideNextStep(input: string, snapshot: AiPromptWorkspaceSnapshot
     const stageIds = Array.isArray(task.stageIds) ? task.stageIds : []
     const eligible = stageIds.filter(id => linked.has(id) && !dependencies.some(([from, to]) => to === id && !done.has(from!)))
     if (!(task.onBoard || stageIds.some(id => linked.has(id))) || (stageIds.length && !eligible.length)) return []
-    const due = typeof task.due === 'string' && /^\\d{4}-\\d{2}-\\d{2}$/u.test(task.due) ? task.due : ''
+    const due = typeof task.due === 'string' && /^\d{4}-\d{2}-\d{2}$/u.test(task.due) ? task.due : ''
     const time = typeof task.time === 'string' ? task.time : ''
     const conflict = due && time && conflicts.includes(due + 'T' + time)
     const overdue = due && today && (due < today || (due === today && time && due + 'T' + time < nowLocal))
