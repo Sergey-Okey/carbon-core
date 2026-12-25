@@ -771,11 +771,16 @@ export const useBranchesStore = defineStore(
     function refreshMilestonesByTaskId(taskId: string) {
       for (const board of boards.value) {
         const graphBranches = board.id === activeBoardId.value ? branches.value : (board.branches || [])
+        let changed = false
         graphBranches.forEach((branch) => {
-          if (branch.milestones.some((milestone) => milestone.taskIds.includes(taskId))) {
-            updateBranchStatus(branch)
-          }
+          if (!branch.milestones.some((milestone) => milestone.taskIds.includes(taskId))) return
+          updateBranchStatus(branch)
+          changed = true
         })
+        if (changed) {
+          board.updatedAt = new Date().toISOString()
+          if (board.id === activeBoardId.value) flushActiveBoard({ touch: true })
+        }
       }
     }
 
@@ -799,11 +804,11 @@ export const useBranchesStore = defineStore(
           })
           if (changed) updateBranchStatus(branch)
         })
-        if (changed && board.id !== activeBoardId.value) {
+        if (changed) {
           board.updatedAt = new Date().toISOString()
+          if (board.id === activeBoardId.value) flushActiveBoard({ touch: true })
         }
       }
-      flushActiveBoard({ touch: true })
     }
 
     function getBranchHorizonTasks(branchId: string) {
