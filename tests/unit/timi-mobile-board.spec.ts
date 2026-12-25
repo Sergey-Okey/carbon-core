@@ -74,8 +74,10 @@ describe('mobile web Timi works on the current board', () => {
     const tasks = useTasksStore()
     const target = boards.addBoard({ name: 'Целевая доска' })!
     const task = tasks.addTask({ title: 'Старая задача', type: 'TASK_DAY', tagIds: [] })!
-    const branch = boards.withBoardContext(target.id, () => boards.addBranch('Цель', 'target'))!
-    const stage = boards.withBoardContext(target.id, () => boards.addMilestone(branch.id, 'Старый этап'))!
+    const branch = boards.withBoardContext(target.id, () => boards.addBranch('Цель', 'target'))
+    if (!branch) throw new Error('Could not create target board branch')
+    const stage = boards.withBoardContext(target.id, () => boards.addMilestone(branch.id, 'Старый этап'))
+    if (!stage) throw new Error('Could not create target board stage')
     boards.withBoardContext(target.id, () => boards.linkTaskToActiveBoard(task.id))
     const other = boards.addBoard({ name: 'Текущая доска' })!
     expect(boards.activeBoardId).toBe(other.id)
