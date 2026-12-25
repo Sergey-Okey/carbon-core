@@ -51,7 +51,7 @@ export function authorizeWorkspaceActions(input: string, actions: TimiAction[], 
   const habits=Array.isArray(snapshot?.habits)?snapshot.habits:[]
   const activeBoard=boards.find(board=>board.id===snapshot?.activeBoard?.id)
   const activeStageIds=new Set((activeBoard?.stages??[]).map(stage=>stage.id))
-  const activeTaskIds=new Set(rows.filter(row=>row && (row.onBoard || (row.stageIds??[]).some(id=>activeStageIds.has(id)))).map(row=>row.id))
+  const activeTaskIds=new Set(rows.filter(row=>row && row.type?.startsWith('TASK_') && (row.onBoard || (row.stageIds??[]).some(id=>activeStageIds.has(id)))).map(row=>row.id))
   const habitIds=new Set(habits.map(row=>row.id))
   const branchRows=Array.isArray(snapshot?.activeBoardBranches)?snapshot.activeBoardBranches:[]
   const branchNames=new Set(branchRows.flatMap(branch=>[branch.id,branch.name]))
