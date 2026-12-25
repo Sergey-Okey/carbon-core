@@ -224,7 +224,7 @@ export function guideNextStep(input: string, snapshot: AiPromptWorkspaceSnapshot
     partial,
     completed: review ? stages.filter(stage => done.has(stage.id) && typeof stage.title === 'string' && !looksLikeSecret(stage.title))
       .slice(0, 3).map(stage => stage.title.slice(0, 90)) : undefined,
-    candidate: picked && !review && !analyticsRequest ? {
+    candidate: picked && !review && (!analyticsRequest || nextRequest) ? {
       title: picked.task.title.slice(0, 160),
       stage: typeof picked.stage?.title === 'string' && !looksLikeSecret(picked.stage.title) ? picked.stage.title.slice(0, 120) : undefined,
       due: picked.due || undefined,
