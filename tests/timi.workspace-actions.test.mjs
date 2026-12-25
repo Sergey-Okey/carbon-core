@@ -93,6 +93,13 @@ test('all-board metadata authorizes explicit mutations on a non-active board',()
     [action('updateTask',{id:'foreign-task',newTitle:'Обновлено',boardId:'test'})],
   )
   assert.deepEqual(
+    authorizeWorkspaceActions('Измени задачу на доске Основная',[
+      action('updateTask',{id:'foreign-task',newTitle:'Не та доска'}),
+    ],allBoardsSnapshot,null),
+    [],
+    'an explicit board that does not contain the task must not be silently ignored',
+  )
+  assert.deepEqual(
     authorizeWorkspaceActions('Обнови этап',[
       action('updateMilestone',{id:'foreign-stage',name:'Обновлённый этап'}),
     ],allBoardsSnapshot,null),
