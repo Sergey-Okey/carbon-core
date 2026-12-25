@@ -93,7 +93,7 @@ export function parseTimiUserMemoryCommand(input: string):
     const field = aliases[forget[1]!.toLocaleLowerCase('ru-RU')]
     return field ? { kind: 'forget', field } : null
   }
-  if (/^(?:запомни|забудь|удали из памяти)(?:\s|[:,]|$)/iu.test(line)) return { kind: 'invalid' }
+  if (/^(?:запомни|обнови|измени)(?:\s|[:,]|$)/iu.test(line)) return { kind: 'invalid' }
   return null
 }
 
