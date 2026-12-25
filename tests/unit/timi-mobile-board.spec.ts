@@ -69,6 +69,29 @@ describe('mobile web Timi works on the current board', () => {
     expect(boards.getActiveBoardTaskIds()).not.toContain(created.id)
   })
 
+  it('updates tasks and stages on a non-active board without changing the selected board', async () => {
+    const boards = useBranchesStore()
+    const tasks = useTasksStore()
+    const target = boards.addBoard({ name: 'Целевая доска' })!
+    const task = tasks.addTask({ title: 'Старая задача', type: 'TASK_DAY', tagIds: [] })!
+    const branch = boards.withBoardContext(target.id, () => boards.addBranch('Цель', 'target'))!
+    const stage = boards.withBoardContext(target.id, () => boards.addMilestone(branch.id, 'Старый этап'))!
+    boards.withBoardContext(target.id, () => boards.linkTaskToActiveBoard(task.id))
+    const other = boards.addBoard({ name: 'Текущая доска' })!
+    expect(boards.activeBoardId).toBe(other.id)
+
+    const timi = await apply([
+      { kind: 'updateTask', payload: { id: task.id, boardId: target.id, newTitle: 'Новая задача' } },
+      { kind: 'updateMilestone', payload: { id: stage.id, boardId: target.id, name: 'Новый этап' } },
+    ])
+
+    expect(tasks.tasks.find(item => item.id === task.id)?.title).toBe('Новая задача')
+    expect(boards.withBoardContext(target.id, () => boards.branches.flatMap(item => item.milestones).find(item => item.id === stage.id)?.name))
+      .toBe('Новый этап')
+    expect(boards.activeBoardId).toBe(other.id)
+    expect(timi.appliedActions).toHaveLength(2)
+  })
+
   it('adds a generated named plan to the current board while preserving the original graph', async () => {
     const boards = useBranchesStore()
     const id = boards.activeBoardId
