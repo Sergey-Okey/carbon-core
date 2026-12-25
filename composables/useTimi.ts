@@ -874,9 +874,11 @@ async function applyActions(
           }
         }
         if (!milestone) break
-        const target = branches.branches.find((item) => item.displayName === branchName)
+        const target = branches.branches.find((item) =>
+          item.id === branchName || item.displayName.toLocaleLowerCase() === branchName.toLocaleLowerCase(),
+        )
         if (!target) {
-          applied.push({ kind: 'warn', text: `Не нашёл ветку «${branchName}» на активной доске` })
+          applied.push({ kind: 'warn', text: `Не нашёл ветку «${branchName}» на выбранной доске` })
           break
         }
         const currentBranch = branches.branches.find((item) =>
@@ -1131,7 +1133,7 @@ async function applyActions(
         }
         const stages: Milestone[] = branches.branches.flatMap((branch) => branch.milestones)
         if (!stages.length) {
-          applied.push({ kind: 'warn', text: 'На активной доске пока нет этапов' })
+          applied.push({ kind: 'warn', text: 'На выбранной доске пока нет этапов' })
           break
         }
         const step = timiProgression(branches.branches, branches.edges)
