@@ -97,6 +97,13 @@ export function authorizeWorkspaceActions(
     if (allowed.length === 1 && canEdit(allowed[0])) return allowed[0]
     return undefined
   }
+  const chooseTaskBoard = (task: NonNullable<typeof taskRows[number]>, explicitId?: unknown) => {
+    const ids = taskBoardIds(task)
+    const memberships = ids.map(id => getBoard(id)).filter((board): board is typeof boards[number] => Boolean(board))
+    // Task records are global. A mutation must not affect a board the user cannot edit.
+    if (!memberships.length || memberships.some(board => !canEdit(board))) return undefined
+    return chooseBoard(ids, explicitId)
+  }
   const boardForStage = (query: string, explicitId?: unknown) => {
     const matches = boards.filter(board => (board.stages || []).some(stage =>
       stage.id === query || stage.title.toLocaleLowerCase() === query.toLocaleLowerCase(),
@@ -124,7 +131,7 @@ export function authorizeWorkspaceActions(
       }
       if (desired === 'habit' && !habit) continue
       if (!task || (desired === 'habit' && action.kind !== 'completeTask')) continue
-      const board = chooseBoard(taskBoardIds(task), p.boardId)
+      const board = chooseTaskBoard(task, p.boardId)
       if (!board) continue
       if (action.kind === 'updateTask' && desired === 'habit') continue
       out.push({ ...action, payload: { ...p, boardId: board.id } })
