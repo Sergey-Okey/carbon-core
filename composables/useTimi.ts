@@ -521,13 +521,14 @@ export function buildTimiSnapshot(activeBoardOnly = false) {
         archivedTasks: boardTasks.filter(task => Boolean(task.archivedAt)).length,
         branchesPartial: graphBranches.length > 40,
         stagesPartial: totalStages > 40,
-        partial: graphBranches.length > 40 || totalStages > 40 ||
+        partial: graphBranches.length > 40 || totalStages > 40 || graphEdges.length > 80 ||
           graphBranches.some(branch => (branch.milestones || []).some(stage => (stage.taskIds || []).length > 40)) ||
           [...boardIdsByTask.values()].filter(ids => ids.includes(board.id)).length > 40,
         dependencies: graphEdges
           .filter(edge => stages.some(stage => stage.id === edge.source) && stages.some(stage => stage.id === edge.target))
           .map(edge => [edge.source, edge.target] as [string, string])
           .slice(0, 80),
+        dependenciesPartial: graphEdges.length > 80,
         stages,
       }
     }),
@@ -554,18 +555,22 @@ export function buildTimiSnapshot(activeBoardOnly = false) {
         const stageRows = board.stages || []
         const branchRows = board.branchNodes || []
         const boardTaskIds = board.taskIds || []
+        const dependencyRows = board.dependencies || []
         const nextStages = stageRows.length > 8 ? Math.max(8, Math.floor(stageRows.length * 0.75)) : stageRows.length
         const nextBranches = branchRows.length > 8 ? Math.max(8, Math.floor(branchRows.length * 0.75)) : branchRows.length
         const nextTaskIds = boardTaskIds.length > 10 ? Math.max(10, Math.floor(boardTaskIds.length * 0.75)) : boardTaskIds.length
-        if (nextStages < stageRows.length || nextBranches < branchRows.length || nextTaskIds < boardTaskIds.length) changed = true
+        const nextDependencies = dependencyRows.length > 10 ? Math.max(10, Math.floor(dependencyRows.length * 0.75)) : dependencyRows.length
+        if (nextStages < stageRows.length || nextBranches < branchRows.length || nextTaskIds < boardTaskIds.length || nextDependencies < dependencyRows.length) changed = true
         return {
           ...board,
           stages: stageRows.slice(0, nextStages),
           branchNodes: branchRows.slice(0, nextBranches),
           taskIds: boardTaskIds.slice(0, nextTaskIds),
+          dependencies: dependencyRows.slice(0, nextDependencies),
           stagesPartial: Boolean(board.stagesPartial || nextStages < stageRows.length),
           branchesPartial: Boolean(board.branchesPartial || nextBranches < branchRows.length),
-          partial: Boolean(board.partial || nextStages < stageRows.length || nextBranches < branchRows.length || nextTaskIds < boardTaskIds.length),
+          dependenciesPartial: Boolean(board.dependenciesPartial || nextDependencies < dependencyRows.length),
+          partial: Boolean(board.partial || nextStages < stageRows.length || nextBranches < branchRows.length || nextTaskIds < boardTaskIds.length || nextDependencies < dependencyRows.length),
         }
       })
       if (!changed && taskRows.length > 10) {
