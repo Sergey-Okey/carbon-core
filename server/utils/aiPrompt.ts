@@ -192,7 +192,8 @@ ${TIMI_INPUT_CLARIFICATION}
     TASK_YEAR) не больше трёх. Всё, что дальше по плану, создавай с
     "archived": true — такие задачи лежат в архиве и не занимают активные слоты.
     Если человек прямо просит «в архив» — createTask с "archived": true.
-15. Управляй любой доступной доской аккаунта, не только активной. Перед изменением
+15. Для аналитики нескольких досок используй счётчики внутри workspace.boards; поля planning.openTasks и planning.overdueTasks относятся только к активной доске. Задачи фильтруй по boardIds.
+    Управляй любой доступной доской аккаунта, не только активной. Перед изменением
     найди целевую доску в workspace.boards и передай её точный boardId в payload.
     Для существующих задач и этапов boardId должен соответствовать их доске.
     Если доска не названа, используй активную. Если объект встречается на нескольких
@@ -561,6 +562,11 @@ export interface AiPromptWorkspaceSnapshot {
     branches?: number
     branchNodes?: Array<{ id: string; name: string }>
     taskIds?: string[]
+    totalTasks?: number
+    openTasks?: number
+    overdueTasks?: number
+    completedTasks?: number
+    archivedTasks?: number
     role?: 'owner' | 'member' | 'editor' | 'viewer' | 'copy'
     shared?: boolean
     stages?: Array<{ id: string; title: string; branch?: string; branchId?: string; status?: string; taskIds?: string[] }>
