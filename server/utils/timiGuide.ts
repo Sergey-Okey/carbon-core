@@ -163,8 +163,10 @@ export function guideNextStep(input: string, snapshot: AiPromptWorkspaceSnapshot
   const analytics = {
     visibleTasks: boardTasks.length,
     completedTasks: taskStats.completed,
-    openTasks: Number.isFinite(plan?.openTasks) ? plan!.openTasks : taskStats.open,
-    overdueTasks: Number.isFinite(plan?.overdueTasks) ? plan!.overdueTasks : taskStats.overdue,
+    // planning counts can cover the whole account on desktop; analytics here
+    // must stay scoped to tasks actually present on the active board snapshot.
+    openTasks: taskStats.open,
+    overdueTasks: taskStats.overdue,
     dueToday: taskStats.dueToday,
     unscheduledTasks: taskStats.unscheduled,
     overdueItems,
