@@ -253,20 +253,20 @@ test('workspace authorization rejects identifiers outside the available boards',
     boards: [{ id: 'b', name: 'Цель', stages: [{ id: 'stage-1', title: 'Локальный этап' }] }],
     tasks: [{ id: 'task-1', title: 'Локальная задача', type: 'TASK_WEEK', onBoard: true }],
   }, lifeProfile: [], memory: [], readOnly: false }
-  const invoke = (name, args) => executeTimiTool({
+  const invoke = (name, args, input = ctx.input) => executeTimiTool({
     id: name, type: 'function',
     function: { name, arguments: JSON.stringify(args) },
-  }, ctx)
+  }, { ...ctx, input })
   const proposed = await invoke('update_milestone', { milestone_id: 'foreign-stage', title: 'Подмена' })
   assert.equal(proposed.action?.kind, 'updateMilestone')
   assert.deepEqual(authorizeWorkspaceActions(ctx.input, [proposed.action], ctx.snapshot, null), [])
-  const complete = await invoke('complete_task', { task_id: 'foreign-task' })
+  const complete = await invoke('complete_task', { task_id: 'foreign-task' }, 'Отметь задачу')
   assert.equal(complete.action?.kind, 'completeTask')
   assert.deepEqual(authorizeWorkspaceActions('Отметь задачу', [complete.action], ctx.snapshot, null), [])
-  const link = await invoke('link_stages', { from: 'stage-1', to: 'foreign-stage' })
+  const link = await invoke('link_stages', { from: 'stage-1', to: 'foreign-stage' }, 'Свяжи этапы')
   assert.equal(link.action?.kind, 'linkStages')
   assert.deepEqual(authorizeWorkspaceActions('Свяжи этапы', [link.action], ctx.snapshot, null), [])
-  const move = await invoke('move_milestone', { milestone_id: 'stage-1', branch: 'foreign-branch' })
+  const move = await invoke('move_milestone', { milestone_id: 'stage-1', branch: 'foreign-branch' }, 'Перенеси этап')
   assert.equal(move.action?.kind, 'moveMilestone')
   assert.deepEqual(authorizeWorkspaceActions('Перенеси этап', [move.action], ctx.snapshot, null), [])
 })
