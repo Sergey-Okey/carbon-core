@@ -295,11 +295,11 @@ test('undo restores exactly the stored id package and resets it', () => {
   assert.ok(restoreMilestone, 'нет восстановления отдельного этапа')
   assert.match(
     restoreMilestone,
-    /const branch = branches\.branches\.find\(\(item\) => item\.id === record\.branchId\)/,
+    /const restored = branches\.withBoardContext\(record\.boardId, \(\) => \{[\s\S]*?const branch = branches\.branches\.find\(\(item\) => item\.id === record\.branchId\)/,
   )
   assert.match(
     restoreMilestone,
-    /if \(!branch\) \{\s*undoRegistry\.set\(id, record\)\s*return/,
+    /if \(!branch \|\| branch\.milestones\.some\(\(item\) => item\.id === record\.milestone\.id\)\) return false[\s\S]*?if \(!restored\) \{\s*undoRegistry\.set\(id, record\)\s*return/,
     'отсутствующая ветка не расходует отмену',
   )
   assert.match(
