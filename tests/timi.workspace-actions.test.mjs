@@ -218,6 +218,8 @@ test('partial workspace snapshots fail closed for ambiguous mutations and bulk a
   }
   assert.deepEqual(authorizeWorkspaceActions('Переименуй этап Чужой этап',[action('updateMilestone',{id:'Чужой этап',name:'Новое'})],partialStages,null),[])
   assert.equal(authorizeWorkspaceActions('Переименуй этап',[action('updateMilestone',{id:'foreign-stage',name:'Новое'})],partialStages,null)[0].payload.boardId,'test')
+  const partialDependencies={...scope,boards:[{...scope.boards[0],stages:[{id:'one',title:'Один'},{id:'two',title:'Два'}],dependenciesPartial:true}]}
+  assert.deepEqual(authorizeWorkspaceActions('Свяжи этапы',[action('linkStages',{from:'one',to:'two'})],partialDependencies,null),[])
 })
 
 test('single task and milestone deletion require confirmation, including completed tasks',()=>{
