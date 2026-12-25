@@ -238,7 +238,7 @@ const buildingPlan = ref(false)
 const appliedActions = ref<TimiActionReport[]>([])
 
 type TimiUndoRecord =
-  | { type: 'restoreTasks'; ids: string[] }
+  | { type: 'restoreTasks'; boardId: string; ids: string[] }
   | { type: 'restoreBoard'; board: BoardDoc; index: number; wasActive: boolean; fallbackBoardId: string }
   | { type: 'restoreMilestone'; boardId: string; branchId: string; milestone: Milestone; index: number; orderIds: string[]; edges: Edge[] }
   | { type: 'deleteTasks'; ids: string[] }
@@ -883,7 +883,7 @@ async function applyActions(
         const task = actionTasks.find((item) => item.id === id)
         if (!task) break
         tasks.deleteTask(task.id)
-        pushReport(applied, 'remove', `Удалил «${task.title}»`, { type: 'restoreTasks', ids: [task.id] })
+        pushReport(applied, 'remove', `Удалил «${task.title}»`, { type: 'restoreTasks', boardId: branches.activeBoardId, ids: [task.id] })
         break
       }
       case 'deleteTasks': {
@@ -1500,9 +1500,17 @@ function undoAppliedAction(id: string) {
   const tasks = useTasksStore()
   const branches = useBranchesStore()
   switch (record.type) {
-    case 'restoreTasks':
-      for (const taskId of record.ids) tasks.restoreTask(taskId)
+    case 'restoreTasks': {
+      const restored = branches.withBoardContext(record.boardId, () => {
+        for (const taskId of record.ids) tasks.restoreTask(taskId)
+        return true
+      })
+      if (!restored) {
+        undoRegistry.set(id, record)
+        return
+      }
       break
+    }
     case 'restoreBoard': {
       if (branches.boards.some((board) => board.id === record.board.id)) break
       if (!branches.canAddBoard()) {
