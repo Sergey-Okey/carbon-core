@@ -12,7 +12,7 @@ test('coffee shop: logged-in HTTP workflow, plan, stage, task, conflict, memory 
   assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(dbUrl.hostname))
   assert.match(dbUrl.pathname, /^\/cof_(?:timi_)?test(?:_[a-z0-9]+)?$/)
   const originals = { fetch: globalThis.fetch, cfg: globalThis.useRuntimeConfig, handler: globalThis.defineEventHandler, error: globalThis.createError, env: { ...process.env } }
-  const runtime = { runtimeMode: 'production', databaseUrl: url, authSessionSecret: randomBytes(48).toString('hex'), subscriptionOwnerAccountId: '', public: {} }
+  const runtime = { runtimeMode: 'production', databaseUrl: url, authSessionSecret: randomBytes(48).toString('hex'), subscriptionOwnerAccountId: '', public: { webAppUrl: 'http://127.0.0.1' } }
   Object.assign(globalThis, { useRuntimeConfig: () => runtime, defineEventHandler, createError })
   Object.assign(process.env, { TIMI_AI_PROVIDER: 'polza', TIMI_POLZA_API_KEY: 'synthetic-e2e-no-external-call', AI_NATIVE_TOOLS: '0', AI_RATE_LIMIT_USER: '50', TURNSTILE_SECRET_KEY: '', NUXT_PUBLIC_TURNSTILE_SITE_KEY: '' })
   const jiti = createJiti(import.meta.url, { alias: { '~': fileURLToPath(new URL('../', import.meta.url)), '@': fileURLToPath(new URL('../', import.meta.url)) } })
