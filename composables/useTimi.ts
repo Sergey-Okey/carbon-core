@@ -731,7 +731,12 @@ async function applyActions(
       task.id === targetTaskId && standaloneTaskAction || bulkTaskIds.has(task.id))
     const taskEditableAcrossBoards = (taskId: string, allowStandalone = false, requireTargetBoard = true) => {
       const memberships = branches.getTaskBoardIds(taskId)
-      if (!memberships.length) return allowStandalone && tasks.tasks.some(task => task.id === taskId)
+      if (!memberships.length) {
+        const legacySingleBoardTask = branches.boards.length === 1 &&
+          actionBoardId === branches.activeBoardId &&
+          branches.getActiveBoardTaskIds({ strict: true }).includes(taskId)
+        return (allowStandalone || legacySingleBoardTask) && tasks.tasks.some(task => task.id === taskId)
+      }
       return (!requireTargetBoard || memberships.includes(actionBoardId)) && memberships.every(boardId => {
         const board = branches.boards.find(item => item.id === boardId)
         return Boolean(board) && board!.role !== 'viewer' && board!.role !== 'copy' &&
