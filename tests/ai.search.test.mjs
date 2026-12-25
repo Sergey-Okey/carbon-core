@@ -107,7 +107,7 @@ test('readPage refuses localhost, private IPs and file scheme', async () => {
 
 
 test('search recovery creates a bounded focused variant from public query words only', () => {
-  const variants = timiSearchQueryVariants('Найди мне пожалуйста информацию COF Board сегодня')
+  const variants = timiSearchQueryVariants('Пожалуйста найди мне информацию COF Board сегодня')
   assert.equal(variants.length, 2)
   assert.equal(variants[0], 'информацию COF Board сегодня')
   assert.equal(variants[1], 'COF Board сегодня')
