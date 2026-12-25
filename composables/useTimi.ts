@@ -480,7 +480,7 @@ export function buildTimiSnapshot(activeBoardOnly = false) {
     ...planning,
     tasks: workspaceTasks.length
       ? workspaceTasks
-      : planning.tasks.map(task => ({ ...task, boardIds: (boardIdsByTask.get(task.id) || []).slice(0, 5) })),
+      : (Array.isArray(planning.tasks) ? planning.tasks : []).map(task => ({ ...task, boardIds: (boardIdsByTask.get(task.id) || []).slice(0, 5) })),
     reminders: useNotificationsStore().reminders.slice(0, 10).map((reminder) => ({
       id: reminder.id,
       text: reminder.text,
