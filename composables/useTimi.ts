@@ -449,23 +449,35 @@ export function buildTimiSnapshot(activeBoardOnly = false) {
       }
     }
   }
-  const workspaceTasks = tasks.tasks
-    .filter(task => task.type.startsWith('TASK_') &&
-      boardIdsByTask.has(task.id) &&
-      (!activeBoardOnly || (boardIdsByTask.get(task.id) || []).includes(activeBoard?.id || '')))
+  const relevantTaskRecords = tasks.tasks.filter(task =>
+    task.type.startsWith('TASK_') && (
+      !activeBoardOnly ||
+      (boardIdsByTask.get(task.id) || []).includes(activeBoard?.id || '') ||
+      (branches.boards.length === 1 && !boardIdsByTask.has(task.id))
+    ),
+  )
+  const workspaceTasks = relevantTaskRecords
     .slice(0, 200)
-    .map(task => ({
-      id: task.id,
-      title: task.title.slice(0, 160),
-      type: task.type,
-      done: Boolean(task.done),
-      archived: Boolean(task.archivedAt),
-      due: task.targetDate || undefined,
-      time: task.targetTime || undefined,
-      onBoard: true,
-      boardIds: (boardIdsByTask.get(task.id) || []).slice(0, 30),
-      stageIds: (stageIdsByTask.get(task.id) || []).slice(0, 10),
-    }))
+    .map(task => {
+      const linkedBoardIds = boardIdsByTask.get(task.id) || []
+      const legacyBoardIds = linkedBoardIds.length
+        ? linkedBoardIds
+        : branches.boards.length === 1 && activeBoard
+          ? [activeBoard.id]
+          : []
+      return {
+        id: task.id,
+        title: task.title.slice(0, 160),
+        type: task.type,
+        done: Boolean(task.done),
+        archived: Boolean(task.archivedAt),
+        due: task.targetDate || undefined,
+        time: task.targetTime || undefined,
+        onBoard: legacyBoardIds.length > 0,
+        boardIds: legacyBoardIds.slice(0, 30),
+        stageIds: (stageIdsByTask.get(task.id) || []).slice(0, 10),
+      }
+    })
   const snapshot = {
     activeBoard: activeBoard ? { id: activeBoard.id, name: activeBoard.name } : null,
     ...(activeBoardOnly ? { activeBoardOnly: true as const } : {}),
@@ -532,7 +544,7 @@ export function buildTimiSnapshot(activeBoardOnly = false) {
         stages,
       }
     }),
-    tasksPartial: tasks.tasks.filter(task => task.type.startsWith('TASK_') && boardIdsByTask.has(task.id)).length > 200,
+    tasksPartial: relevantTaskRecords.length > 200,
     stats: {
       doneToday: tasks.completionLog.filter(
         (entry) => getLocalDateKey(new Date(entry.at)) === today,
