@@ -488,7 +488,7 @@ export function buildTimiSnapshot(activeBoardOnly = false) {
       ...(reminder.at <= now.getTime() ? { overdue: true } : {}),
     })),
     friends: [] as string[],
-    boards: boardGraphs.map(({ board, branches: graphBranches }) => {
+    boards: boardGraphs.map(({ board, branches: graphBranches, edges: graphEdges }) => {
       const branchNodes = graphBranches.map(branch => ({
         id: branch.id,
         name: branch.displayName.slice(0, 100),
@@ -526,7 +526,7 @@ export function buildTimiSnapshot(activeBoardOnly = false) {
         partial: graphBranches.length > 40 || totalStages > 40 ||
           graphBranches.some(branch => (branch.milestones || []).some(stage => (stage.taskIds || []).length > 40)) ||
           [...boardIdsByTask.values()].filter(ids => ids.includes(board.id)).length > 80,
-        dependencies: graph.edges
+        dependencies: graphEdges
           .filter(edge => stages.some(stage => stage.id === edge.source) && stages.some(stage => stage.id === edge.target))
           .map(edge => [edge.source, edge.target] as [string, string])
           .slice(0, 80),
