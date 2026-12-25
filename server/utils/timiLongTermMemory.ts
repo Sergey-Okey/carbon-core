@@ -74,7 +74,7 @@ export function parseTimiUserMemoryCommand(input: string):
   | null {
   const line = clean(input.replace(/^тими[,: \s]+/iu, ''))
   if (/^(?:что ты (?:обо мне )?помнишь(?: обо мне)?|покажи (?:мою )?память|покажи что ты обо мне знаешь|мои данные для тими)$/iu.test(line)) return { kind: 'show' }
-  const save = line.match(new RegExp('^(?:запомни|обнови|измени)\\s*[:,]?\\s*(?:мой |моя |мои )?(' + labels + ')\\s*[:=—-]\\s*(.+)
+  const save = line.match(new RegExp('^(?:запомни|обнови|измени)\\s*[:,]?\\s*(?:мой |моя |мои )?(' + labels + ')\\s*[:=—-]\\s*(.+)$', 'iu'))
   if (save) {
     const field = aliases[save[1]!.toLocaleLowerCase('ru-RU')]
     const value = field ? safeTimiUserFact(field, save[2] ?? '') : null
