@@ -521,6 +521,8 @@ export function buildTimiSnapshot(activeBoardOnly = false) {
         overdueTasks: boardTasks.filter(task => !task.done && !task.archivedAt && Boolean(task.targetDate && task.targetDate < today)).length,
         completedTasks: boardTasks.filter(task => task.done).length,
         archivedTasks: boardTasks.filter(task => Boolean(task.archivedAt)).length,
+        branchesPartial: graphBranches.length > 40,
+        stagesPartial: totalStages > 40,
         partial: graphBranches.length > 40 || totalStages > 40 ||
           graphBranches.some(branch => (branch.milestones || []).some(stage => (stage.taskIds || []).length > 40)) ||
           [...boardIdsByTask.values()].filter(ids => ids.includes(board.id)).length > 80,
@@ -531,6 +533,7 @@ export function buildTimiSnapshot(activeBoardOnly = false) {
         stages,
       }
     }),
+    tasksPartial: tasks.tasks.filter(task => task.type.startsWith('TASK_') && boardIdsByTask.has(task.id)).length > 200,
     stats: {
       doneToday: tasks.completionLog.filter(
         (entry) => getLocalDateKey(new Date(entry.at)) === today,
