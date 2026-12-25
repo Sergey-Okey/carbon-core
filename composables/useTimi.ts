@@ -1600,11 +1600,15 @@ function undoAppliedAction(id: string) {
       break
     }
     case 'deleteCreatedBoard': {
+      const board = branches.boards.find(item => item.id === record.boardId)
+      if (board && (board.shared || branches.boards.length <= 1)) {
+        undoRegistry.set(id, record)
+        return
+      }
       for (const taskId of record.taskIds) {
         if (tasks.tasks.some(task => task.id === taskId)) tasks.deleteTask(taskId)
       }
-      const board = branches.boards.find(item => item.id === record.boardId)
-      if (board && (board.shared || branches.boards.length <= 1 || !branches.deleteBoard(record.boardId))) {
+      if (board && !branches.deleteBoard(record.boardId)) {
         undoRegistry.set(id, record)
         return
       }
