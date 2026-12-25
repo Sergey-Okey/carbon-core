@@ -276,9 +276,10 @@ export function scopedPlanActions(actions: TimiAction[], snapshot: AiPromptWorks
       return mode === 'new' ? [{ ...action, payload: withBoard(p) }] : []
     }
     if (action.kind === 'createMilestone') {
-      const branch = typeof p.branch === 'string'
-        ? branchRows.find(row => row.id === p.branch || row.name.toLocaleLowerCase() === p.branch.toLocaleLowerCase())
-        : undefined
+      const branchMatches = typeof p.branch === 'string'
+        ? branchRows.filter(row => row.id === p.branch || row.name.toLocaleLowerCase() === p.branch.toLocaleLowerCase())
+        : []
+      const branch = branchMatches.length === 1 ? branchMatches[0] : undefined
       return (branch || (!p.branch && branchIds.size <= 1))
         ? [{ ...action, payload: withBoard(p) }]
         : []
@@ -299,14 +300,16 @@ export function scopedPlanActions(actions: TimiAction[], snapshot: AiPromptWorks
       return payload.name || payload.description ? [{ ...action, payload: withBoard(payload) }] : []
     }
     if (action.kind === 'moveMilestone') {
-      const branch = typeof p.branch === 'string'
-        ? branchRows.find(row => row.id === p.branch || row.name.toLocaleLowerCase() === p.branch.toLocaleLowerCase())
-        : undefined
+      const branchMatches = typeof p.branch === 'string'
+        ? branchRows.filter(row => row.id === p.branch || row.name.toLocaleLowerCase() === p.branch.toLocaleLowerCase())
+        : []
+      const branch = branchMatches.length === 1 ? branchMatches[0] : undefined
       return stageIds.has(id) && branch ? [{ ...action, payload: withBoard(p) }] : []
     }
     if (action.kind === 'addStageTasks') {
       const query = id || String(p.stage ?? '')
-      const stage = stageRows.find(row => row.id === query || row.title.toLocaleLowerCase() === query.toLocaleLowerCase())
+      const stageMatches = stageRows.filter(row => row.id === query || row.title.toLocaleLowerCase() === query.toLocaleLowerCase())
+      const stage = stageMatches.length === 1 ? stageMatches[0] : undefined
       return stage ? [{ ...action, payload: withBoard({ ...p, id: stage.id }) }] : []
     }
     if (action.kind === 'linkStages') return stageIds.has(String(p.from)) && stageIds.has(String(p.to)) && p.from !== p.to
