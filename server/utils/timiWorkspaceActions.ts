@@ -156,7 +156,7 @@ export function authorizeWorkspaceActions(
       }
       const task = matchingTasks.length === 1 ? matchingTasks[0] : undefined
       const resolvedId = task?.id || id
-      if (snapshot?.tasksPartial && resolvedId && snapshot.selectedCard?.id !== resolvedId && !input.includes(resolvedId)) continue
+      if (task && snapshot?.tasksPartial && resolvedId && snapshot.selectedCard?.id !== resolvedId && !input.includes(resolvedId)) continue
       if (task && resolvedId && snapshot?.selectedCard?.id !== resolvedId && !input.includes(resolvedId)) {
         const taskTitle = task.title.trim().toLocaleLowerCase()
         const preferredBoardId = explicitBoard?.id ?? (taskBoardIds(task).includes(activeId) ? activeId : undefined)
