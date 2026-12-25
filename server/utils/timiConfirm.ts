@@ -58,7 +58,7 @@ export function prepareConfirmation(actions: TimiAction[], snapshot: AiPromptWor
   const boardForTask = (task: typeof visible[number], requested?: unknown) => {
     const ids = Array.isArray((task as { boardIds?: string[] }).boardIds) ? (task as { boardIds?: string[] }).boardIds! : []
     const candidates = boards.filter(board => ids.includes(board.id))
-    if (!candidates.length || candidates.some(board => !canEdit(board))) return undefined
+    if (!candidates.length || candidates.length !== ids.length || candidates.some(board => !canEdit(board))) return undefined
     if (requested) return candidates.find(board => board.id === String(requested) && canEdit(board))
     const active = candidates.find(board => board.id === snapshot.activeBoard?.id)
     if (active && canEdit(active)) return active
