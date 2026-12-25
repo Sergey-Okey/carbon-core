@@ -745,7 +745,7 @@ export function keepVerifiedLinks(text: string, sources: TimiSource[], userInput
   // to a found source. Sensitive/signed URLs are not preserved.
   const supplied = new Set((userInput.match(/https?:\/\/[^\s<>\])]+/gu) ?? []).map(raw => safeSourceUrl(raw.replace(/[.,!?;:]+$/u, ''))).filter(Boolean))
   return text.replace(/!?\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/gu, (_all, label: string, url: string) =>
-    allowed.has(safeSourceUrl(url) ?? '') ? `[\${label}](\${url})` : supplied.has(safeSourceUrl(url) ?? '') ? `\${label}: \${url}` : label)
+    allowed.has(safeSourceUrl(url) ?? '') ? `[${label}](${url})` : supplied.has(safeSourceUrl(url) ?? '') ? `${label}: ${url}` : label)
     .replace(/https?:\/\/[^\s<>\])]+/gu, raw => {
       const match = raw.match(/^(.*?)([.,!?;:]*)$/u)
       const url = match?.[1] ?? raw
