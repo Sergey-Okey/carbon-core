@@ -491,6 +491,9 @@ export function buildTimiSnapshot(activeBoardOnly = false) {
         id: branch.id,
         name: branch.displayName.slice(0, 100),
       })).slice(0, 40)
+      const boardTasks = tasks.tasks.filter(task =>
+        task.type.startsWith('TASK_') && (boardIdsByTask.get(task.id) || []).includes(board.id),
+      )
       const stages = graphBranches.flatMap(branch =>
         (branch.milestones || []).map(milestone => ({
           id: milestone.id,
@@ -510,6 +513,11 @@ export function buildTimiSnapshot(activeBoardOnly = false) {
         role: board.role ?? (board.shared ? undefined : 'owner'),
         shared: Boolean(board.shared),
         taskIds: [...boardIdsByTask.entries()].filter(([, ids]) => ids.includes(board.id)).map(([id]) => id).slice(0, 80),
+        totalTasks: boardTasks.length,
+        openTasks: boardTasks.filter(task => !task.done && !task.archivedAt).length,
+        overdueTasks: boardTasks.filter(task => !task.done && !task.archivedAt && Boolean(task.targetDate && task.targetDate < today)).length,
+        completedTasks: boardTasks.filter(task => task.done).length,
+        archivedTasks: boardTasks.filter(task => Boolean(task.archivedAt)).length,
         stages,
       }
     }),
