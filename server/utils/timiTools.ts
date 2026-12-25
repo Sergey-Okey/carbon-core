@@ -19,7 +19,7 @@ const tool = (name: string, description: string, properties: Record<string, unkn
 // Tools propose typed local actions. Only the authenticated route and client
 // may authorize/apply them; read tools never accept arbitrary user IDs.
 export const TIMI_TOOLS = [
-  tool('decompose_goal', 'Строит дерево цели. Передай черновик этапов, только запись на доску требует прямой команды.', { goal_text: str, horizon, stages: { type: 'array', maxItems: 12, items: { type: 'object', properties: { title: str, tasks: { type: 'array', items: str, maxItems: 3 }, description: str, parent: { type: 'integer' } }, required: ['title'] } } }, ['goal_text','horizon']),
+  tool('decompose_goal', 'Строит дерево цели на выбранной доступной доске. Передай черновик этапов, только запись на доску требует прямой команды.', { goal_text: str, horizon, board_id: str, stages: { type: 'array', maxItems: 12, items: { type: 'object', properties: { title: str, tasks: { type: 'array', items: str, maxItems: 3 }, description: str, parent: { type: 'integer' } }, required: ['title'] } } }, ['goal_text','horizon']),
   tool('create_task', 'Создать задачу на выбранной доступной доске; board_id укажи, если пользователь назвал доску', { title: str, horizon, date: str, time: str, board_id: str }, ['title','horizon']),
   tool('update_task', 'Изменить задачу на любой доступной доске; передай board_id, если доска явно выбрана', { task_id: str, new_title: str, horizon, date: str, time: str, board_id: str }, ['task_id']),
   tool('complete_task', 'Отметить выполненной задачу на любой доступной доске', { task_id: str, board_id: str }, ['task_id']),
