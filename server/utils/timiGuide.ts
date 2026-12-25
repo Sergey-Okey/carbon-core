@@ -236,40 +236,75 @@ export function permitsImplicitPlan(input: string) {
 
 export function scopedPlanActions(actions: TimiAction[], snapshot: AiPromptWorkspaceSnapshot | null, mode: PlanWriteMode, input = ''): TimiAction[] {
   if (!mode) return actions
-  if (!snapshot?.activeBoard?.id || snapshot.readOnly) return []
-  const stages = (Array.isArray(snapshot.boards) ? snapshot.boards : []).find(board => board?.id === snapshot.activeBoard?.id)?.stages ?? []
-  const stageRows = Array.isArray(stages) ? stages.filter(stage => stage && typeof stage.id === 'string') : []
-  const stageIds = new Set(stageRows.map(stage => stage.id))
-  const branchIds = new Set((Array.isArray(snapshot.activeBoardBranches) ? snapshot.activeBoardBranches : []).filter(branch => branch && typeof branch.id === 'string').map(branch => branch.id))
-  const tasks = (Array.isArray(snapshot.tasks) ? snapshot.tasks : []).filter(task => task && (task.onBoard || (Array.isArray(task.stageIds) && task.stageIds.some(id => stageIds.has(id)))))
-  const taskIds = new Set(tasks.map(task => task.id))
+  if (!snapshot?.activeBoard?.id) return []
+  const boards = Array.isArray(snapshot.boards) ? snapshot.boards : []
+  const line = input.toLocaleLowerCase()
+  const mentioned = boards.filter(board => {
+    const name = board.name.trim().toLocaleLowerCase()
+    return name && (line.includes('«' + name + '»') || line.includes('"' + name + '"') ||
+      line.split(/[^\p{L}\p{N}]+/u).includes(name) || (name.includes(' ') && line.includes(name)))
+  })
+  const explicitBoard = mentioned.length === 1 ? mentioned[0] : undefined
   return actions.flatMap(action => {
     const p = action.payload
     const id = typeof p.id === 'string' ? p.id : ''
+    const boardId = typeof p.boardId === 'string' ? p.boardId : explicitBoard?.id || snapshot.activeBoard?.id
+    const board = boards.find(item => item.id === boardId)
+    if (!board || board.role === 'viewer' || board.role === 'copy' ||
+        (board.shared && !['owner', 'editor', 'member'].includes(board.role ?? ''))) return []
+    const stageRows = Array.isArray(board.stages) ? board.stages.filter(stage => stage && typeof stage.id === 'string') : []
+    const stageIds = new Set(stageRows.map(stage => stage.id))
+    const branchRows = Array.isArray(board.branchNodes) ? board.branchNodes : []
+    const branchIds = new Set(branchRows.filter(branch => branch && typeof branch.id === 'string').map(branch => branch.id))
+    const tasks = (Array.isArray(snapshot.tasks) ? snapshot.tasks : []).filter(task =>
+      task && task.type?.startsWith('TASK_') &&
+      (Array.isArray(task.boardIds) ? task.boardIds.includes(board.id) : board.id === snapshot.activeBoard?.id && (task.onBoard || (task.stageIds || []).some(stageId => stageIds.has(stageId)))),
+    )
+    const taskIds = new Set(tasks.map(task => task.id))
+    const withBoard = (payload: Record<string, unknown>) => ({ ...payload, boardId: board.id })
     if (action.kind === 'createBoardPlan') {
-      if (mode === 'refine') return []
-      const { name: _name, ...payload } = p
-      return [{ ...action, payload }]
+      if (mode === 'refine' || typeof p.name === 'string') return []
+      return [{ ...action, payload: withBoard(p) }]
     }
-    if (action.kind === 'createBranch' || action.kind === 'createTask') return mode === 'new' ? [action] : []
-    if (action.kind === 'createMilestone') return (typeof p.branch === 'string' && branchIds.has(p.branch)) || (!p.branch && branchIds.size <= 1) ? [action] : []
+    if (action.kind === 'createBranch' || action.kind === 'createTask') {
+      return mode === 'new' ? [{ ...action, payload: withBoard(p) }] : []
+    }
+    if (action.kind === 'createMilestone') {
+      const branch = typeof p.branch === 'string'
+        ? branchRows.find(row => row.id === p.branch || row.name.toLocaleLowerCase() === p.branch.toLocaleLowerCase())
+        : undefined
+      return (branch || (!p.branch && branchIds.size <= 1))
+        ? [{ ...action, payload: withBoard(p) }]
+        : []
+    }
     if (mode !== 'refine') return []
     // Explicit deletion/archiving is separate from automatic refinement. Exact targets only.
     if (/удали|архивируй|заархивируй/iu.test(input)) {
-      if (action.kind === 'archiveTask' && /архив/iu.test(input) && taskIds.has(id) && !tasks.find(task => task.id === id)?.done) return [action]
-      if (action.kind === 'deleteTask' && /удали/iu.test(input) && taskIds.has(id) && !tasks.find(task => task.id === id)?.done) return [action]
-      if (action.kind === 'deleteMilestone' && /удали.{0,30}этап/iu.test(input) && stageIds.has(id)) return [action]
+      if (action.kind === 'archiveTask' && /архив/iu.test(input) && taskIds.has(id) && !tasks.find(task => task.id === id)?.done) return [{ ...action, payload: withBoard(p) }]
+      if (action.kind === 'deleteTask' && /удали/iu.test(input) && taskIds.has(id) && !tasks.find(task => task.id === id)?.done) return [{ ...action, payload: withBoard(p) }]
+      if (action.kind === 'deleteMilestone' && /удали.{0,30}этап/iu.test(input) && stageIds.has(id)) return [{ ...action, payload: withBoard(p) }]
     }
-    if (action.kind === 'updateTask') return taskIds.has(id) && !tasks.find(task => task.id === id)?.done ? [action] : []
+    if (action.kind === 'updateTask') return taskIds.has(id) && !tasks.find(task => task.id === id)?.done
+      ? [{ ...action, payload: withBoard(p) }] : []
     if (action.kind === 'updateMilestone') {
       if (!stageIds.has(id) || stageRows.find(stage => stage.id === id)?.status === 'completed') return []
       // Do not replace/remove existing task links or mark work done on inference.
       const { taskIds: _links, status: _status, ...payload } = p
-      return payload.name || payload.description ? [{ ...action, payload }] : []
+      return payload.name || payload.description ? [{ ...action, payload: withBoard(payload) }] : []
     }
-    if (action.kind === 'moveMilestone') return stageIds.has(id) && typeof p.branch === 'string' && branchIds.has(p.branch) ? [action] : []
-    if (action.kind === 'addStageTasks') return stageIds.has(id || String(p.stage ?? '')) ? [action] : []
-    if (action.kind === 'linkStages') return stageIds.has(String(p.from)) && stageIds.has(String(p.to)) ? [action] : []
+    if (action.kind === 'moveMilestone') {
+      const branch = typeof p.branch === 'string'
+        ? branchRows.find(row => row.id === p.branch || row.name.toLocaleLowerCase() === p.branch.toLocaleLowerCase())
+        : undefined
+      return stageIds.has(id) && branch ? [{ ...action, payload: withBoard(p) }] : []
+    }
+    if (action.kind === 'addStageTasks') {
+      const query = id || String(p.stage ?? '')
+      const stage = stageRows.find(row => row.id === query || row.title.toLocaleLowerCase() === query.toLocaleLowerCase())
+      return stage ? [{ ...action, payload: withBoard({ ...p, id: stage.id }) }] : []
+    }
+    if (action.kind === 'linkStages') return stageIds.has(String(p.from)) && stageIds.has(String(p.to)) && p.from !== p.to
+      ? [{ ...action, payload: withBoard(p) }] : []
     return []
   })
 }
