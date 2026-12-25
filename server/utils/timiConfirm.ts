@@ -9,7 +9,7 @@ export const CANCEL_ACTION = 'Отменить действие'
 
 function scopeOf(snapshot: AiPromptWorkspaceSnapshot | null): string | null {
   if (!snapshot?.activeBoard?.id || (snapshot.readOnly && snapshot.activeBoardOnly)) return null
-  const tasks = Array.isArray(snapshot.tasks) ? snapshot.tasks.filter(task => task && typeof task.id === 'string').map(task => [task.id, task.type, task.done, task.title]) : []
+  const tasks = Array.isArray(snapshot.tasks) ? snapshot.tasks.filter(task => task && typeof task.id === 'string').map(task => [task.id, task.type, task.done, task.title, (task as { boardIds?: string[] }).boardIds || []]) : []
   const habits = Array.isArray(snapshot.habits) ? snapshot.habits.filter(task => task && typeof task.id === 'string').map(task => [task.id, 'HABIT', task.title]) : []
   const boards = Array.isArray(snapshot.boards) ? snapshot.boards.filter(board => board && typeof board.id === 'string').map(board => [board.id, board.name, board.role ?? null, Boolean(board.shared)]) : []
   return createHash('sha256').update(JSON.stringify([
@@ -40,7 +40,7 @@ export function bulkArchiveActions(snapshot: AiPromptWorkspaceSnapshot | null): 
       const boardIds = Array.isArray(task.boardIds) ? task.boardIds : []
       const boardId = boardIds.includes(snapshot.activeBoard?.id || '')
         ? snapshot.activeBoard?.id
-        : boardIds.length === 1 ? boardIds[0] : undefined
+        : boardIds[0]
       return { kind: 'archiveTask', payload: { id: task.id, ...(boardId ? { boardId } : {}) } }
     })
 }
@@ -83,7 +83,9 @@ export function prepareConfirmation(actions: TimiAction[], snapshot: AiPromptWor
       const rows = visible.filter(task => !task.done && !except.has(task.type))
       if (!rows.length || rows.some(task => seen.has(task.id))) return null
       const expanded = rows.map(task => {
-        const board = boardForTask(task)
+        const ids = (task as { boardIds?: string[] }).boardIds || []
+        const preferred = ids.includes(snapshot.activeBoard?.id || '') ? snapshot.activeBoard?.id : ids[0]
+        const board = boardForTask(task, preferred)
         return board ? { kind: 'deleteTask' as const, payload: { id: task.id, boardId: board.id } } : null
       })
       if (expanded.some(action => !action)) return null
@@ -92,7 +94,7 @@ export function prepareConfirmation(actions: TimiAction[], snapshot: AiPromptWor
       summary.push('Удалить ' + rows.length + ' открытых задач из выбранных досок')
     } else if (action.kind === 'deleteBoard') {
       const board = boards.find(item => item && item.id === action.payload.id)
-      if (snapshot.activeBoardOnly || !board || board.shared || (board.role && board.role !== 'owner') || boards.length <= 1 || (snapshot.readOnly && board.id === snapshot.activeBoard?.id)) return null
+      if (snapshot.mobile || snapshot.activeBoardOnly || !board || board.shared || (board.role && board.role !== 'owner') || boards.length <= 1 || (snapshot.readOnly && board.id === snapshot.activeBoard?.id)) return null
       approved.push({ kind: 'deleteBoard', payload: { id: board.id } })
       summary.push('Удалить доску «' + board.name.slice(0, 100) + '»')
     } else if (action.kind === 'deleteMilestone') {
