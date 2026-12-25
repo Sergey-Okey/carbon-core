@@ -410,7 +410,7 @@ export function buildTimiSnapshot(activeBoardOnly = false) {
   )
   const boardIdsByTask = new Map<string, string[]>()
   for (const graph of allBoardGraphs) {
-    const ids = new Set<string>((graph.board.tasks || []).filter(task => task.type !== 'HABIT').map(task => task.id))
+    const ids = new Set<string>((graph.board.shared ? graph.board.tasks || [] : []).filter(task => task.type !== 'HABIT').map(task => task.id))
     for (const branch of graph.branches) {
       for (const id of [...(branch.taskIds || []), ...(branch.directTaskIds || [])]) ids.add(id)
       for (const stage of branch.milestones || []) for (const id of stage.taskIds || []) ids.add(id)
