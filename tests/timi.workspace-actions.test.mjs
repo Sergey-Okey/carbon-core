@@ -191,6 +191,27 @@ test('all-board metadata authorizes explicit mutations on a non-active board',()
   )
 })
 
+test('standalone account tasks remain manageable without a board membership',()=>{
+  const standalone={...scope,tasks:[{id:'standalone',title:'Личная задача',type:'TASK_WEEK',onBoard:false,boardIds:[],stageIds:[]}]}
+  assert.deepEqual(
+    authorizeWorkspaceActions('Переименуй задачу Личная задача',[action('updateTask',{id:'standalone',newTitle:'Новое'})],standalone,null),
+    [action('updateTask',{id:'standalone',newTitle:'Новое'})],
+  )
+  assert.deepEqual(
+    authorizeWorkspaceActions('Удали задачу Личная задача',[action('deleteTask',{id:'standalone'})],standalone,null),
+    [action('deleteTask',{id:'standalone'})],
+  )
+  assert.deepEqual(bulkArchiveActions(standalone),[action('archiveTask',{id:'standalone'})])
+  assert.deepEqual(
+    prepareConfirmation([action('deleteTask',{id:'standalone'})],standalone)?.actions,
+    [action('deleteTask',{id:'standalone'})],
+  )
+  assert.deepEqual(
+    prepareConfirmation([action('deleteTasks',{ids:['standalone']})],standalone)?.actions,
+    [action('deleteTask',{id:'standalone'})],
+  )
+})
+
 test('habit records cannot pass through ordinary task mutation authorization',()=>{
   const withHabitOnBoard={
     ...scope,
