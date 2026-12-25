@@ -49,6 +49,16 @@ test('board management scope and task type/horizon are precise',()=>{
     [action('updateTask',{id:'foreign-task',newTitle:'Разрешено',boardId:'test'})],
     'a read-only active board does not block another editable board',
   )
+  const duplicateTitles={...editableOtherBoard,tasks:[...editableOtherBoard.tasks,
+    {id:'foreign-duplicate',title:'Повторяется',type:'TASK_WEEK',boardIds:['test']},
+    {id:'shared-duplicate',title:'Повторяется',type:'TASK_WEEK',boardIds:['shared']},
+  ]}
+  assert.deepEqual(authorizeWorkspaceActions('Переименуй задачу Повторяется',[
+    action('updateTask',{id:'foreign-duplicate',newTitle:'Новое'}),
+  ],duplicateTitles,null),[])
+  assert.equal(authorizeWorkspaceActions('Переименуй задачу Повторяется на доске Тестовая',[
+    action('updateTask',{id:'foreign-duplicate',newTitle:'Новое'}),
+  ],duplicateTitles,null)[0].payload.boardId,'test')
   assert.deepEqual(
     authorizeWorkspaceActions('Измени задачу',[
       action('updateTask',{id:'shared-task',newTitle:'Нельзя'}),
