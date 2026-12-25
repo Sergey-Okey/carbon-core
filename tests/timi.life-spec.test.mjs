@@ -213,3 +213,51 @@ test('planner result rejects duplicate tasks and keeps valid dependency order', 
   ]
   assert.equal(parseTimiResult(make(invalidDependency), 'plan', false, true), null)
 })
+
+
+test('workspace tools expose scoped task and stage operations', async () => {
+  const ctx = { input: 'Переименуй этап и добавь к нему задачи', snapshot: {
+    ...scope,
+    activeBoardOnly: false,
+    activeBoardBranches: [{ id: 'branch-1', name: 'Основная цель' }],
+    boards: [{ id: 'b', name: 'Цель', stages: [
+      { id: 'stage-1', title: 'Проверка спроса', status: 'active' },
+      { id: 'stage-2', title: 'Запуск', status: 'pending' },
+    ] }],
+    tasks: [{ id: 'task-1', title: 'Интервью', type: 'TASK_WEEK', onBoard: true, stageIds: ['stage-1'] }],
+  }, lifeProfile: [], memory: [], readOnly: false }
+  const invoke = async (name, args, input = ctx.input) => executeTimiTool({
+    id: name, type: 'function',
+    function: { name, arguments: JSON.stringify(args) },
+  }, { ...ctx, input })
+
+  assert.equal((await invoke('update_task', { task_id: 'task-1', new_title: 'Пять интервью' })).action?.kind, 'updateTask')
+  assert.equal((await invoke('complete_task', { task_id: 'task-1' })).action?.kind, 'completeTask')
+  assert.equal((await invoke('delete_task', { task_id: 'task-1' }, 'Удали задачу Интервью')).action?.kind, 'deleteTask')
+  assert.equal((await invoke('create_branch', { title: 'Продажи' }, 'Создай ветку Продажи')).action?.kind, 'createBranch')
+  assert.equal((await invoke('create_milestone', { title: 'Проверить канал', branch: 'branch-1', tasks: ['Найти клиентов'] }, 'Создай этап Проверить канал')).action?.kind, 'createMilestone')
+  assert.equal((await invoke('update_milestone', { milestone_id: 'stage-1', title: 'Проверить спрос', description: 'Проверить гипотезу' })).action?.kind, 'updateMilestone')
+  assert.equal((await invoke('delete_milestone', { milestone_id: 'stage-1' }, 'Удали этап Проверка спроса')).action?.kind, 'deleteMilestone')
+  assert.equal((await invoke('move_milestone', { milestone_id: 'stage-1', branch: 'branch-1' }, 'Перемести этап Проверка спроса')).action?.kind, 'moveMilestone')
+  assert.equal((await invoke('add_stage_tasks', { milestone_id: 'stage-1', tasks: ['Позвонить клиентам'] }, 'Добавь задачи к этапу Проверка спроса')).action?.kind, 'addStageTasks')
+  assert.equal((await invoke('link_stages', { from: 'stage-1', to: 'stage-2' }, 'Свяжи этапы Проверка спроса и Запуск')).action?.kind, 'linkStages')
+  assert.equal((await invoke('advance_plan', {}, 'Продвинь план на следующий этап')).action?.kind, 'advancePlan')
+})
+
+test('workspace tools reject identifiers outside the active board', async () => {
+  const ctx = { input: 'Переименуй этап', snapshot: {
+    ...scope,
+    activeBoardOnly: false,
+    activeBoardBranches: [{ id: 'branch-1', name: 'Основная цель' }],
+    boards: [{ id: 'b', name: 'Цель', stages: [{ id: 'stage-1', title: 'Локальный этап' }] }],
+    tasks: [{ id: 'task-1', title: 'Локальная задача', type: 'TASK_WEEK', onBoard: true }],
+  }, lifeProfile: [], memory: [], readOnly: false }
+  const invoke = (name, args) => executeTimiTool({
+    id: name, type: 'function',
+    function: { name, arguments: JSON.stringify(args) },
+  }, ctx)
+  assert.equal((await invoke('update_milestone', { milestone_id: 'foreign-stage', title: 'Подмена' })).action, undefined)
+  assert.equal((await invoke('complete_task', { task_id: 'foreign-task' })).action, undefined)
+  assert.equal((await invoke('link_stages', { from: 'stage-1', to: 'foreign-stage' })).action, undefined)
+  assert.equal((await invoke('move_milestone', { milestone_id: 'stage-1', branch: 'foreign-branch' })).action, undefined)
+})
