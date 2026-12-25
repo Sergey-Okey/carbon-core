@@ -268,7 +268,7 @@ search точным нейтральным запросом, не включай
 - updateBoard     { "id": "…", "name": "новое имя" } — переименовать доску
 - updateMilestone { "id": "…", "boardId": "id доски", "name": "…", "description": "…", "taskIds": ["…"], "status": "pending|active|completed" } — изменить этап выбранной доски
 - moveMilestone   { "id": "…", "boardId": "id доски", "branch": "название ветки" } — перенести этап в ветку той же доски
-- deleteTask      { "id": "…" } или { "title": "…" }
+- deleteTask      { "id": "…", "boardId": "id доски" } — только точный id из workspace
 - deleteTasks     { "exceptTypes": ["HABIT"], "includeArchived": true } — массовое удаление, оба поля необязательные
 - deleteBoard     { "id": "…" } — удалить доску целиком
 - deleteMilestone { "id": "…", "boardId": "id доски" } — удалить этап выбранной доски
