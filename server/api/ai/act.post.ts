@@ -186,7 +186,7 @@ async function respondToTimi(
   const userMemoryCommand = parseTimiUserMemoryCommand(userText)
   if (userMemoryCommand) {
     if (userMemoryCommand.kind === 'invalid') return local(guideReply('Не удалось распознать поле. Можно сохранять имя, возраст, город, профессию, навыки, долгосрочную цель и предпочтения.'))
-    if (regenerate || voiceInput) return local(guideReply('Управление постоянной памятью доступно текстовой командой.'))
+    if (regenerate || voiceInput) return local(guideReply('Настройку постоянной памяти можно выполнить текстовой командой.'))
     if (!session?.id || !profileAvailable) return local(guideReply('Войди в аккаунт с подключённой базой, чтобы пользоваться постоянной памятью. Ничего не изменил.'))
     try {
       await ensureAiSchema()
