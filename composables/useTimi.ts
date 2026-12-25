@@ -610,6 +610,7 @@ async function applyActions(
     const visualBefore = VISIBLE_BOARD_CHANGES.has(action.kind) ? activeBoardFingerprint(branches, tasks) : null
     const activeBoard = branches.getActiveBoard()
     if (SCOPED_BOARD_CHANGES.has(action.kind) && !accountHabitAction &&
+      !(action.kind === 'createBoardPlan' && str(payload.name)) &&
       (!activeBoard || activeBoard.role === 'viewer' || activeBoard.role === 'copy')) {
       pushReport(applied, 'warn', 'У выбранной доски нет прав на изменение.')
       continue
