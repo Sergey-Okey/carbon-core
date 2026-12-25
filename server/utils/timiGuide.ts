@@ -112,9 +112,9 @@ export function guideNextStep(input: string, snapshot: AiPromptWorkspaceSnapshot
   const boardSuffix = '(?:\s+(?:по\s+всем\s+доск\p{L}*|на\s+всех\s+доск\p{L}*|по\s+всему\s+пространству|(?:по|на)\s+(?:этой|активной)\s+доск\p{L}*|на\s+доск\p{L}*\s+.+))?'
   const allBoardsRequest = /(?:по\s+всем\s+доск\p{L}*|на\s+всех\s+доск\p{L}*|по\s+всему\s+пространству|общ(?:ая|ую)\s+(?:статистик|аналитик|отч[её]т)|сводк[аеи]\s+по\s+доск)/iu.test(line)
   const review = new RegExp('^(?:подведи итоги|что (?:у меня )?получилось)' + boardSuffix + '$', 'iu').test(line)
-  const analyticsRequest = new RegExp('^(?:(?:покажи|дай|сделай|проведи|подведи|проанализируй|оцени|проверь)\s+)?(?:(?:какая|какие|сколько)\s+)?(?:подробн\p{L}*\s+)?(?:статистик\p{L}*|аналитик\p{L}*|отч[её]т\p{L}*|продуктивност\p{L}*|нагрузк\p{L}*|просроченн\p{L}* задач\p{L}*|прогресс|задач\p{L}*\s+просрочен\p{L}*|что\s+просрочен\p{L}*)' + boardSuffix + '$', 'iu').test(line) || allBoardsRequest
+  const analyticsRequest = new RegExp('^(?:(?:покажи|дай|сделай|проведи|подведи|проанализируй|оцени|проверь)\s+)?(?:(?:какая|какие|сколько)\s+)?(?:подробн\p{L}*\s+)?(?:статистик\p{L}*|аналитик\p{L}*|отч[её]т\p{L}*|продуктивност\p{L}*|нагрузк\p{L}*|просроченн\p{L}* задач\p{L}*|прогресс|задач\p{L}*\s+просрочен\p{L}*|что\s+просрочен\p{L}*)' + boardSuffix + '$', 'iu').test(line)
   const nextRequest = new RegExp('^(?:что дальше|с чего начать|следующий шаг|покажи следующий шаг|какой следующий шаг|как продвигается цель|проверь прогресс)' + boardSuffix + '$', 'iu').test(line)
-  if (!support && !review && !analyticsRequest && !nextRequest) return null
+  if (!support && !review && !analyticsRequest && !nextRequest && !allBoardsRequest) return null
   if (!snapshot) return null
   const active = snapshot.activeBoard
   if (!active?.id) return null
@@ -128,7 +128,7 @@ export function guideNextStep(input: string, snapshot: AiPromptWorkspaceSnapshot
   const longestMention = Math.max(0, ...mentioned.map(board => board.name.length))
   const explicitMatches = mentioned.filter(board => board.name.length === longestMention)
   if (explicitMatches.length > 1) return null
-  if (allBoardsRequest && !explicitMatches.length && (analyticsRequest || review)) {
+  if (allBoardsRequest && !explicitMatches.length) {
     const boardIds = new Set(boards.map(item => item.id))
     const allBoardTasks = [...new Map((Array.isArray(snapshot.tasks) ? snapshot.tasks : [])
       .filter(task => {
@@ -174,9 +174,9 @@ export function guideNextStep(input: string, snapshot: AiPromptWorkspaceSnapshot
       overdueTasks,
       dueToday: openTasks.filter(task => dueInfo(task).due === today).length,
       unscheduledTasks: openTasks.filter(task => !dueInfo(task).due).length,
-      overdueItems: analyticsRequest && !nextRequest ? overdueItems : [],
-      dueTodayItems: analyticsRequest && !nextRequest ? dueTodayItems : [],
-      unscheduledItems: analyticsRequest && !nextRequest ? unscheduledItems : [],
+      overdueItems: (analyticsRequest || (allBoardsRequest && !review)) && !nextRequest ? overdueItems : [],
+      dueTodayItems: (analyticsRequest || (allBoardsRequest && !review)) && !nextRequest ? dueTodayItems : [],
+      unscheduledItems: (analyticsRequest || (allBoardsRequest && !review)) && !nextRequest ? unscheduledItems : [],
       completedToday: Number.isFinite(snapshot.stats?.doneToday) ? snapshot.stats!.doneToday : undefined,
       completedThisWeek: Number.isFinite(snapshot.stats?.doneWeek) ? snapshot.stats!.doneWeek : undefined,
       streak: Number.isFinite(snapshot.stats?.streak) ? snapshot.stats!.streak : undefined,
@@ -190,7 +190,7 @@ export function guideNextStep(input: string, snapshot: AiPromptWorkspaceSnapshot
       partial,
     }
     return {
-      intent: analyticsRequest ? 'analytics' : 'review',
+      intent: review && !analyticsRequest ? 'review' : 'analytics',
       boardName: 'Все доски',
       analytics,
       visibleStages: allStages.length,
