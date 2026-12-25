@@ -200,6 +200,7 @@ test('habit records cannot pass through ordinary task mutation authorization',()
   )
   const archived = { ...withHabitOnBoard, tasks: [...withHabitOnBoard.tasks, { id:'archived-task', title:'В архиве', type:'TASK_WEEK', boardIds:['b'], archived:true }] }
   assert.deepEqual(authorizeWorkspaceActions('Архивируй задачу',[action('archiveTask',{id:'archived-task'})],archived,null),[])
+  assert.deepEqual(authorizeWorkspaceActions('Заверши задачу',[action('completeTask',{id:'archived-task'})],archived,null),[])
   const completed = { ...withHabitOnBoard, tasks: [...withHabitOnBoard.tasks, { id:'completed-task', title:'Готово', type:'TASK_WEEK', boardIds:['b'], done:true }] }
   assert.deepEqual(authorizeWorkspaceActions('Заверши задачу',[action('completeTask',{id:'completed-task'})],completed,null),[])
 })
