@@ -18,6 +18,23 @@ test('current-board plan permissions protect unrelated and completed data, no im
   assert.deepEqual(scopedPlanActions([plan],scope,'refine'),[])
   assert.deepEqual(scopedPlanActions([update,{...update,payload:{id:'completed',name:'Плохой'}},{...update,payload:{id:'otherstage',name:'Плохой'}},{kind:'deleteTask',payload:{id:'task'}}],scope,'refine'),[{kind:'updateMilestone',payload:{id:'stage',name:'Уточнить спрос',boardId:'b'}}])
   assert.deepEqual(scopedPlanActions([update],{...scope,readOnly:true},'refine'),[])
+  const crossBoardScope={
+    ...scope,
+    readOnly:true,
+    boards:[
+      {...scope.boards[0],role:'viewer'},
+      {...scope.boards[1],role:'owner',branchNodes:[{id:'other-branch',name:'Другая ветка'}],stages:[{id:'otherstage',title:'Чужой этап',status:'active'}]},
+    ],
+    tasks:[{id:'other-task',title:'Задача другой доски',type:'TASK_WEEK',boardIds:['other']}],
+  }
+  assert.deepEqual(
+    scopedPlanActions([{kind:'createBoardPlan',payload:{name:'Черновик',stages:plan.payload.stages}}],crossBoardScope,'new','Составь план на доске Другая'),
+    [{kind:'createBoardPlan',payload:{stages:plan.payload.stages,boardId:'other'}}],
+  )
+  assert.deepEqual(
+    scopedPlanActions([{kind:'updateTask',payload:{id:'other-task',newTitle:'Обновлено'}}],crossBoardScope,'refine','Обнови план на доске Другая'),
+    [{kind:'updateTask',payload:{id:'other-task',newTitle:'Обновлено',boardId:'other'}}],
+  )
   assert.deepEqual(scopedPlanActions([update],null,'refine'),[])
   assert.equal(refinedPublicSearchQuery('Найди цены на кофе в Москве','кофе Москва'),'цены на кофе в Москве')
   assert.equal(refinedPublicSearchQuery('Найди цены на кофе в Москве','цены кофе Москвы'), 'цены на кофе в Москве')
@@ -41,7 +58,7 @@ test('actual route materializes concrete plan even write:none; updates existing 
   const newPlan=await send('Составь план запуска кухни')
   assert.equal(newPlan.reply.actions[0].kind,'createBoardPlan');assert.equal(newPlan.reply.actions[0].payload.name,undefined)
   const refined=await send('Переделай текущий план')
-  assert.deepEqual(refined.reply.actions,[{kind:'updateMilestone',payload:{id:'stage',name:'Уточнить спрос'}}])
+  assert.deepEqual(refined.reply.actions,[{kind:'updateMilestone',payload:{id:'stage',name:'Уточнить спрос',boardId:'b'}}])
   const ordinary=await send('Кто ты?')
   assert.deepEqual(ordinary.reply.actions,[])
   assert.equal(queue.length,0)
