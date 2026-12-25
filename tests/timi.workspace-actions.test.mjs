@@ -217,9 +217,16 @@ test('partial workspace snapshots fail closed for ambiguous mutations and bulk a
     ],
   }
   assert.deepEqual(authorizeWorkspaceActions('Переименуй этап Чужой этап',[action('updateMilestone',{id:'Чужой этап',name:'Новое'})],partialStages,null),[])
-  assert.equal(authorizeWorkspaceActions('Переименуй этап',[action('updateMilestone',{id:'foreign-stage',name:'Новое'})],partialStages,null)[0].payload.boardId,'test')
+  assert.deepEqual(authorizeWorkspaceActions('Переименуй этап',[action('updateMilestone',{id:'foreign-stage',name:'Новое'})],partialStages,null),[])
+  assert.equal(authorizeWorkspaceActions('Переименуй этап foreign-stage',[action('updateMilestone',{id:'foreign-stage',name:'Новое'})],partialStages,null)[0].payload.boardId,'test')
   const partialDependencies={...scope,boards:[{...scope.boards[0],stages:[{id:'one',title:'Один'},{id:'two',title:'Два'}],dependenciesPartial:true}]}
   assert.deepEqual(authorizeWorkspaceActions('Свяжи этапы',[action('linkStages',{from:'one',to:'two'})],partialDependencies,null),[])
+  const partialTasks={...scope,tasksPartial:true}
+  assert.deepEqual(authorizeWorkspaceActions('Переименуй задачу',[action('updateTask',{id:'t',newTitle:'Новое'})],partialTasks,null),[])
+  assert.equal(authorizeWorkspaceActions('Переименуй задачу t',[action('updateTask',{id:'t',newTitle:'Новое'})],partialTasks,null)[0].payload.boardId,'b')
+  const partialBranches={...scope,boards:[{...scope.boards[0],branchesPartial:true,branchNodes:[{id:'branch-id',name:'Ветка'}],stages:[{id:'stage-id',title:'Этап'}]}]}
+  assert.deepEqual(authorizeWorkspaceActions('Перемести этап на ветку',[action('moveMilestone',{id:'stage-id',branch:'branch-id'})],partialBranches,null),[])
+  assert.equal(authorizeWorkspaceActions('Перемести этап на ветку branch-id',[action('moveMilestone',{id:'stage-id',branch:'branch-id'})],partialBranches,null)[0].payload.boardId,'b')
 })
 
 test('single task and milestone deletion require confirmation, including completed tasks',()=>{
