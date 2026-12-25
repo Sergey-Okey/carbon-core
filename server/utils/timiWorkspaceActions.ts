@@ -119,6 +119,12 @@ export function authorizeWorkspaceActions(
     if (ids.length === 1) return explicitId && String(explicitId) !== ids[0] ? undefined : chooseBoard(ids)
     return chooseBoard(ids, explicitId)
   }
+  const stageForQuery = (board: typeof boards[number], query: string) => {
+    const matches = (board.stages || []).filter(stage =>
+      stage.id === query || stage.title.toLocaleLowerCase() === query.toLocaleLowerCase(),
+    )
+    return matches.length === 1 ? matches[0] : undefined
+  }
   const boardForBranch = (query: string, board?: typeof boards[number]) => {
     const candidates = board ? [board] : boards
     const matches = candidates.filter(item => (item.branchNodes || []).some(branch => branch.id === query || branch.name.toLocaleLowerCase() === query.toLocaleLowerCase()))
@@ -176,9 +182,10 @@ export function authorizeWorkspaceActions(
     if (['updateMilestone', 'deleteMilestone', 'moveMilestone', 'addStageTasks'].includes(action.kind)) {
       const stageQuery = id || String(p.stage ?? '')
       const board = boardForStage(stageQuery, p.boardId)
-      if (!board || !canEdit(board)) continue
+      const stage = board ? stageForQuery(board, stageQuery) : undefined
+      if (!board || !canEdit(board) || !stage) continue
       if (action.kind === 'moveMilestone' && !boardForBranch(String(p.branch ?? ''), board)) continue
-      out.push({ ...action, payload: { ...p, id: id || stageQuery, boardId: board.id } })
+      out.push({ ...action, payload: { ...p, id: stage.id, boardId: board.id } })
       continue
     }
 
@@ -194,8 +201,10 @@ export function authorizeWorkspaceActions(
         : commonIds.length === 1
           ? (p.boardId && String(p.boardId) !== commonIds[0] ? undefined : chooseBoard(commonIds))
           : chooseBoard(commonIds, p.boardId)
-      if (!board || from === to) continue
-      out.push({ ...action, payload: { ...p, boardId: board.id } })
+      const fromStage = board ? stageForQuery(board, from) : undefined
+      const toStage = board ? stageForQuery(board, to) : undefined
+      if (!board || !fromStage || !toStage || fromStage.id === toStage.id) continue
+      out.push({ ...action, payload: { ...p, from: fromStage.id, to: toStage.id, boardId: board.id } })
       continue
     }
 
