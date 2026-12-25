@@ -605,7 +605,7 @@ async function applyActions(
         pushReport(applied, 'warn', 'Не удалось выбрать доску или у вас нет прав на её изменение.')
         continue
       }
-      if (actionBoardId !== branches.activeBoardId) branches.setActiveBoard(actionBoardId)
+      if (actionBoardId !== branches.activeBoardId) branches.setActiveBoard(actionBoardId, { claimLegacy: false })
     }
     const visualBefore = VISIBLE_BOARD_CHANGES.has(action.kind) ? activeBoardFingerprint(branches, tasks) : null
     const activeBoard = branches.getActiveBoard()
@@ -1477,7 +1477,7 @@ async function applyActions(
     }
     } finally {
       if (boardScopedAction && originalActionBoardId && branches.activeBoardId !== originalActionBoardId) {
-        branches.setActiveBoard(originalActionBoardId)
+        branches.setActiveBoard(originalActionBoardId, { claimLegacy: false })
       }
     }
   }
