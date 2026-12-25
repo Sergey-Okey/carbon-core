@@ -254,7 +254,9 @@ export function scopedPlanActions(actions: TimiAction[], snapshot: AiPromptWorks
         (board.shared && !['owner', 'editor', 'member'].includes(board.role ?? ''))) return []
     const stageRows = Array.isArray(board.stages) ? board.stages.filter(stage => stage && typeof stage.id === 'string') : []
     const stageIds = new Set(stageRows.map(stage => stage.id))
-    const branchRows = Array.isArray(board.branchNodes) ? board.branchNodes : []
+    const branchRows = Array.isArray(board.branchNodes)
+      ? board.branchNodes
+      : board.id === snapshot.activeBoard?.id ? (snapshot.activeBoardBranches || []) : []
     const branchIds = new Set(branchRows.filter(branch => branch && typeof branch.id === 'string').map(branch => branch.id))
     const tasks = (Array.isArray(snapshot.tasks) ? snapshot.tasks : []).filter(task =>
       task && task.type?.startsWith('TASK_') &&
@@ -263,8 +265,9 @@ export function scopedPlanActions(actions: TimiAction[], snapshot: AiPromptWorks
     const taskIds = new Set(tasks.map(task => task.id))
     const withBoard = (payload: Record<string, unknown>) => ({ ...payload, boardId: board.id })
     if (action.kind === 'createBoardPlan') {
-      if (mode === 'refine' || typeof p.name === 'string') return []
-      return [{ ...action, payload: withBoard(p) }]
+      if (mode === 'refine') return []
+      const { name: _name, ...payload } = p
+      return [{ ...action, payload: withBoard(payload) }]
     }
     if (action.kind === 'createBranch' || action.kind === 'createTask') {
       return mode === 'new' ? [{ ...action, payload: withBoard(p) }] : []
