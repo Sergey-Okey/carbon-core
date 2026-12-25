@@ -187,9 +187,9 @@ export function guideNextStep(input: string, snapshot: AiPromptWorkspaceSnapshot
     overdueTasks,
     dueToday: taskStats.dueToday,
     unscheduledTasks: taskStats.unscheduled,
-    overdueItems,
-    dueTodayItems,
-    unscheduledItems,
+    overdueItems: analyticsRequest && !nextRequest ? overdueItems : [],
+    dueTodayItems: analyticsRequest && !nextRequest ? dueTodayItems : [],
+    unscheduledItems: analyticsRequest && !nextRequest ? unscheduledItems : [],
     completedToday: Number.isFinite(snapshot.stats?.doneToday) ? snapshot.stats!.doneToday : undefined,
     completedThisWeek: Number.isFinite(snapshot.stats?.doneWeek) ? snapshot.stats!.doneWeek : undefined,
     streak: Number.isFinite(snapshot.stats?.streak) ? snapshot.stats!.streak : undefined,
@@ -216,7 +216,7 @@ export function guideNextStep(input: string, snapshot: AiPromptWorkspaceSnapshot
   }).sort((a, b) => a.rank - b.rank || a.due.localeCompare(b.due))
   const picked = eligibleTasks[0]
   return {
-    intent: analyticsRequest ? 'analytics' : review ? 'review' : support ? 'support' : 'next',
+    intent: nextRequest ? 'next' : analyticsRequest ? 'analytics' : review ? 'review' : support ? 'support' : 'next',
     boardName: board.name,
     analytics,
     visibleStages: stages.length,
