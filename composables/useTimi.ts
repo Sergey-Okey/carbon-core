@@ -549,8 +549,9 @@ async function applyActions(
   const applied: TimiReportDraft[] = []
 
   // Reject the whole bundle: follow-up actions may depend on switching boards.
-  if (activeBoardOnly && actions.some(action => action.kind === 'createBoard' || action.kind === 'deleteBoard')) {
-    return [{ id: `timi-action-${actionSeq++}`, kind: 'warn', text: 'В этом запросе можно менять только текущую доску.' }]
+  if ((activeBoardOnly || import.meta.client && isMobileViewportNow()) &&
+      actions.some(action => action.kind === 'createBoard' || action.kind === 'deleteBoard')) {
+    return [{ id: `timi-action-${actionSeq++}`, kind: 'warn', text: 'Создание и удаление досок доступно только на компьютере.' }]
   }
 
   const controller = abortController
@@ -565,18 +566,30 @@ async function applyActions(
       break
     }
     const before = applied.length
-    const visualBefore = VISIBLE_BOARD_CHANGES.has(action.kind) ? activeBoardFingerprint(branches, tasks) : null
     const payload = action.payload || {}
-    const activeBoard = activeBoardOnly ? branches.getActiveBoard() : undefined
-    if (activeBoardOnly && SCOPED_BOARD_CHANGES.has(action.kind) &&
+    const originalActionBoardId = branches.activeBoardId
+    const actionBoardId = str(payload.boardId) || expectedBoard
+    const boardScopedAction = SCOPED_BOARD_CHANGES.has(action.kind) &&
+      action.kind !== 'createBoard' && action.kind !== 'deleteBoard' &&
+      !(action.kind === 'createBoardPlan' && str(payload.name))
+    if (boardScopedAction) {
+      const targetBoard = branches.boards.find(item => item.id === actionBoardId)
+      if (!targetBoard || targetBoard.role === 'viewer' || targetBoard.role === 'copy' ||
+          (targetBoard.shared && !['owner', 'editor', 'member'].includes(targetBoard.role ?? ''))) {
+        pushReport(applied, 'warn', 'Не удалось выбрать доску или у вас нет прав на её изменение.')
+        continue
+      }
+      if (actionBoardId !== branches.activeBoardId) branches.setActiveBoard(actionBoardId)
+    }
+    const visualBefore = VISIBLE_BOARD_CHANGES.has(action.kind) ? activeBoardFingerprint(branches, tasks) : null
+    const activeBoard = branches.getActiveBoard()
+    if (SCOPED_BOARD_CHANGES.has(action.kind) &&
       (!activeBoard || activeBoard.role === 'viewer' || activeBoard.role === 'copy')) {
-      pushReport(applied, 'warn', 'Выберите доску, которую можно редактировать.')
+      pushReport(applied, 'warn', 'У выбранной доски нет прав на изменение.')
       continue
     }
-    const scopedIds = activeBoardOnly ? new Set(branches.getActiveBoardTaskIds({ strict: true })) : null
-    const actionTasks = scopedIds
-      ? tasks.tasks.filter(task => task.type === 'HABIT' || scopedIds.has(task.id))
-      : tasks.tasks
+    const scopedIds = new Set(branches.getActiveBoardTaskIds({ strict: true }))
+    const actionTasks = tasks.tasks.filter(task => task.type === 'HABIT' || scopedIds.has(task.id))
     if (action.kind === 'createTask' || action.kind === 'updateTask') {
       if ((payload.dueDate && !isReminderDateKey(payload.dueDate)) ||
           (payload.dueTime && !isReminderTime(payload.dueTime))) {
@@ -584,6 +597,7 @@ async function applyActions(
         continue
       }
     }
+    try {
     switch (action.kind) {
       case 'createTask': {
         const title = str(payload.title)
@@ -616,7 +630,7 @@ async function applyActions(
               : `Добавил задачу «${created.title}»${schedule}`,
             { type: 'deleteTasks', ids: [created.id] },
           )
-          if (dueTime && !archived) await refreshTaskReminder(created, applied)
+          if (dueTime && !archived) void refreshTaskReminder(created, applied)
         } else pushReport(applied, 'warn', `Не добавил «${title}»: лимит задач на период`)
         break
       }
@@ -657,7 +671,7 @@ async function applyActions(
           break
         }
         pushReport(applied, 'complete', `Отметил «${task.title}»`, undo)
-        if (task.targetTime) await refreshTaskReminder(task, applied)
+        if (task.targetTime) void refreshTaskReminder(task, applied)
         break
       }
       case 'createHabit': {
@@ -709,7 +723,7 @@ async function applyActions(
           id: task.id,
           previous,
         })
-        if (task.targetTime || previous.targetTime) await refreshTaskReminder(task, applied)
+        if (task.targetTime || previous.targetTime) void refreshTaskReminder(task, applied)
         break
       }
       case 'updateBoard': {
@@ -1428,11 +1442,16 @@ async function applyActions(
         !controller?.signal.aborted && owner === currentOwner()) {
       const visualAfter = activeBoardFingerprint(branches, tasks)
       if (visualAfter !== null && visualBefore !== visualAfter) {
-        boardActivity.markApplied(branches.activeBoardId)
+        boardActivity.markApplied(actionBoardId)
       }
     }
     if (applied.length === before) {
       pushReport(applied, 'warn', 'Изменение не применено. Проверьте выбранную карточку и параметры.')
+    }
+    } finally {
+      if (boardScopedAction && originalActionBoardId && branches.activeBoardId !== originalActionBoardId) {
+        branches.setActiveBoard(originalActionBoardId)
+      }
     }
   }
 
@@ -1637,7 +1656,7 @@ export function useTimi() {
     const priorUser = last?.role === 'agent' ? previous.at(-2)?.text ?? '' : ''
     const priorAssistant = last?.role === 'agent' ? timiAssistantText(last.text, last.question, last.options) : ''
     const explicitBoardManagement = Boolean(boardManagementIntent(trimmed)) || isBoardConfirmation(trimmed, priorUser, priorAssistant) || isBoardClarification(trimmed, priorUser, priorAssistant)
-    const activeBoardOnly = mobile || Boolean(card) || !explicitBoardManagement
+    const activeBoardOnly = Boolean(card)
     const boardId = branches.activeBoardId
     const snapshot = {
       ...buildTimiSnapshot(activeBoardOnly),
