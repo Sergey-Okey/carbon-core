@@ -1,22 +1,24 @@
 <script setup lang="ts">
 import { installStarterPlan, targetStarterBoard } from '~/utils/installStarterPlan'
-import { localStarterPlan, previewFromReply, sensitiveInput, starterBoardRequest, starterLimits } from '~/utils/starterPlan'
+import { localStarterPlan, sensitiveInput, starterLimits } from '~/utils/starterPlan'
 import { trackFunnel } from '~/utils/onboardingFunnel'
 import TimiHeroOrb from '~/components/ai/TimiHeroOrb.vue'
 import ArrowUp from 'lucide-vue-next/dist/esm/icons/arrow-up.js'
 
 const props = defineProps<{ boardId: string; owner: string; demo: boolean; recording?: boolean }>()
-const emit = defineEmits<{ skip: []; begin: []; installed: [boardId: string] }>()
+const emit = defineEmits<{ skip: []; begin: []; end: [boardId: string, owner: string]; installed: [boardId: string] }>()
 const auth = useAuthStore()
 const access = useAccessStore()
 const boards = useBranchesStore()
 const tasks = useTasksStore()
 const settings = useSettingsStore()
 const ui = useUIStore()
+const timi = useTimi()
 const goal = ref('')
 const input = ref<HTMLTextAreaElement>()
 const busy = ref(false)
 const usingTemplate = ref(false)
+const finishing = computed(() => busy.value && !usingTemplate.value && timi.phase.value === 'apply')
 const error = ref('')
 const inputFocused = ref(false)
 const goalLength = computed(() => goal.value.trim().length)
@@ -27,9 +29,8 @@ let typing: { kill: () => void } | undefined
 let disposed = false
 
 function cancel() {
+  if (finishing.value && !disposed) return
   request?.abort()
-  request = undefined
-  busy.value = false
 }
 onBeforeUnmount(() => {
   disposed = true
@@ -50,6 +51,12 @@ async function playRecording() {
   })
 }
 defineExpose({ playRecording })
+
+function composerKeydown(event: KeyboardEvent) {
+  if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return
+  event.preventDefault()
+  if (goalLength.value) void start()
+}
 
 async function start(local = false) {
   if (busy.value) return
@@ -86,22 +93,14 @@ async function start(local = false) {
       })
       if (controller.signal.aborted || !matches()) return
     }
-    let plan = local || demo ? localStarterPlan(target) : null
-    if (!plan) {
-      const board = targetStarterBoard(boards, boardId)
-      if (!board || !matches()) return
-      const response = await $fetch('/api/ai/act', {
-        method: 'POST',
-        body: starterBoardRequest(target, board),
-        retry: 0,
-        timeout: 60000,
-        signal: controller.signal,
-      })
-      plan = previewFromReply(target, response)
-    }
-    if (controller.signal.aborted || !matches()) return
-    if (!plan || !installStarterPlan(plan, boards, tasks, { boardId })) {
-      error.value = 'План не удалось построить. Повторите попытку или выберите шаблон.'
+    if (!matches() || controller.signal.aborted) return
+    const saved = local || demo
+      ? Boolean(installStarterPlan(localStarterPlan(target), boards, tasks, { boardId }))
+      : await timi.sendStarterPlan(target, boardId, controller.signal)
+    if (controller.signal.aborted || boards.activeBoardId !== boardId ||
+        (!demo && auth.currentUser?.id !== owner)) return
+    if (!saved) {
+      error.value = 'Тими не подтвердил сохранение плана. Проверьте ответ в чате и повторите попытку.'
       return
     }
     if (!demo) trackFunnel('plan_accepted')
@@ -111,7 +110,8 @@ async function start(local = false) {
       error.value = 'Тими сейчас недоступен. Повторите попытку или выберите шаблон.'
     }
   } finally {
-    if (request === controller) cancel()
+    if (request === controller) { request = undefined; busy.value = false }
+    emit('end', boardId, owner)
   }
 }
 </script>
@@ -120,38 +120,40 @@ async function start(local = false) {
   <section class="board-start ym-hide-content ui-brand-accent" :class="{ 'board-start--busy': busy }"
     aria-labelledby="board-start-title">
     <div class="board-start__composition">
-      <div class="board-start__orb">
-        <TimiHeroOrb :animated="animateOrb" :mode="busy ? 'thinking' : 'idle'" />
+      <div class="board-start__orb-stage">
+        <div class="board-start__orb">
+          <TimiHeroOrb :animated="animateOrb" :mode="busy ? 'thinking' : 'idle'" />
+        </div>
       </div>
+      <div class="board-start__lower">
       <template v-if="busy">
         <h2 id="board-start-title" class="board-start__title" role="status">{{ usingTemplate ? 'Собираю план по шаблону' : 'Тими составляет план' }}</h2>
         <p class="board-start__caption">Подбираем этапы и задачи для вашей цели.</p>
-        <AppButton type="button" variant="ghost" @click="cancel">Отменить</AppButton>
+        <AppButton type="button" variant="ghost" :disabled="finishing" @click="cancel">{{ finishing ? 'Сохраняю план…' : 'Отменить' }}</AppButton>
       </template>
       <template v-else>
-        <h2 id="board-start-title" class="board-start__title"><label for="board-start-goal">Чего хотите достичь?</label></h2>
-        <p class="board-start__caption">{{ recording && demo ? 'Соберите первую доску из готового шаблона.' : demo ? 'Опишите цель — соберём пример доски.' : 'Опишите цель, а Тими поможет разложить её на этапы.' }}</p>
+        <h2 id="board-start-title" class="board-start__title board-start__title--sr"><label for="board-start-goal">Чего вы хотите? Опишите цель для Тими.</label></h2>
         <form class="board-start__form" @submit.prevent="start()">
           <div class="board-start__composer" :class="{ 'is-invalid': goalLength > starterLimits.goal || !!error }">
-            <textarea id="board-start-goal" ref="input" v-model="goal" class="ym-disable-keys" rows="2"
+            <textarea id="board-start-goal" ref="input" v-model="goal" class="ym-disable-keys" rows="1"
               autocomplete="off" :aria-invalid="goalLength > starterLimits.goal || !!error"
               :aria-describedby="error ? 'board-start-limit board-start-error' : 'board-start-limit'"
-              placeholder="Например, запустить свой проект" @focus="inputFocused = true" @blur="inputFocused = false" />
+              placeholder="Опишите цель для новой доски…" @focus="inputFocused = true" @blur="inputFocused = false" @keydown="composerKeydown" />
             <div class="board-start__composer-footer">
               <p id="board-start-limit" class="board-start__limit" :class="{ 'is-visible': showLimit, 'is-invalid': goalLength > starterLimits.goal }">{{ goalLength }} / {{ starterLimits.goal }}</p>
-              <AppButton type="submit" variant="primary" class="board-start__submit" :disabled="!goalLength">
-                <ArrowUp :size="18" aria-hidden="true" />
-                Построить план
+              <AppButton type="submit" variant="primary" icon-only aria-label="Построить план с Тими" class="board-start__submit" :disabled="!goalLength">
+                <ArrowUp :size="20" aria-hidden="true" />
               </AppButton>
             </div>
           </div>
           <p v-if="error" id="board-start-error" class="board-start__error" role="alert">{{ error }}</p>
         </form>
         <div class="board-start__actions">
-          <AppButton v-if="!demo && goalLength" type="button" variant="ghost" @click="start(true)">Выбрать шаблон</AppButton>
+          <AppButton v-if="!demo && goalLength" type="button" variant="ghost" @click="start(true)">Шаблон без ИИ</AppButton>
           <AppButton type="button" variant="ghost" @click="emit('skip')">Начать без плана</AppButton>
         </div>
       </template>
+      </div>
     </div>
   </section>
 </template>
@@ -160,10 +162,11 @@ async function start(local = false) {
 .board-start {
   position: absolute;
   z-index: 4;
-  inset-block: var(--space-16) calc(var(--board-island-height) + var(--space-4));
-  inset-inline: max(var(--space-4), calc((100% - 34rem) / 2));
+  inset-block: var(--space-16) var(--space-4);
+  inset-inline: max(var(--space-4), calc((100% - 44rem) / 2));
   display: grid;
-  overflow: auto;
+  min-block-size: 0;
+  overflow: visible;
   color: var(--color-text-primary);
   text-align: center;
   pointer-events: none;
@@ -171,23 +174,62 @@ async function start(local = false) {
   &__composition {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    min-block-size: 0;
     justify-items: center;
-    align-content: center;
-    gap: var(--space-3);
-    margin-block: auto;
-    pointer-events: auto;
+    align-items: stretch;
+    gap: var(--space-2);
+    pointer-events: none;
+  }
+
+  // The actual mobile particle renderer, sized by the space left above the composer.
+  &__orb-stage {
+    display: grid;
+    inline-size: 100%;
+    min-block-size: 0;
+    container-type: size;
+    place-items: center;
   }
 
   &__orb {
-    inline-size: 7rem;
-    block-size: 7rem;
+    inline-size: min(100cqw, 100cqh, 520px);
+    block-size: min(100cqw, 100cqh, 520px);
+    aspect-ratio: 1;
+    pointer-events: auto;
+  }
+
+  @container (width < 44px) or (height < 44px) {
+    &__orb { display: none; }
+  }
+
+  &__lower {
+    display: grid;
+    inline-size: min(100%, 36rem);
+    min-block-size: 6rem;
+    align-content: end;
+    justify-items: stretch;
+    gap: var(--space-2);
+    padding-block-end: var(--space-2);
+    pointer-events: auto;
   }
 
   &__title {
     margin: 0;
-    font-size: var(--text-3xl);
-    font-weight: var(--weight-semibold);
+    font-size: var(--text-md);
+    font-weight: var(--weight-medium);
     line-height: var(--leading-tight);
+  }
+
+  &__title--sr {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
   }
 
   &__caption {
@@ -201,16 +243,20 @@ async function start(local = false) {
     display: grid;
     inline-size: 100%;
     gap: var(--space-2);
-    margin-block-start: var(--space-2);
+    margin-block-start: 0;
   }
 
   &__composer {
     display: grid;
-    gap: var(--space-1);
-    padding: var(--space-3);
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    gap: var(--space-2);
+    padding: var(--space-2);
     border: var(--ui-border);
-    border-radius: var(--radius-lg);
-    background: var(--color-surface-1);
+    border-radius: var(--radius-xl);
+    background-color: var(--glass-surface);
+    -webkit-backdrop-filter: var(--glass-filter);
+    backdrop-filter: var(--glass-filter);
 
     &:focus-within {
       border-color: var(--color-text-muted);
@@ -224,10 +270,12 @@ async function start(local = false) {
   textarea {
     inline-size: 100%;
     min-inline-size: 0;
-    min-block-size: var(--space-14);
-    max-block-size: 10rem;
+    min-block-size: var(--space-10);
+    max-block-size: 8rem;
     box-sizing: border-box;
-    resize: vertical;
+    resize: none;
+    field-sizing: content;
+    @include hide-scrollbar;
     padding: var(--space-2);
     color: inherit;
     font: inherit;
@@ -246,23 +294,23 @@ async function start(local = false) {
   &__composer-footer {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: var(--space-2);
+    justify-content: flex-end;
+    gap: var(--space-1);
   }
 
   &__limit {
     margin: 0;
-    opacity: 0;
+    display: none;
     color: var(--color-text-secondary);
     font-size: var(--text-xs);
     text-align: start;
 
     &.is-visible {
-      opacity: 1;
+      display: block;
     }
 
     &.is-invalid {
-      opacity: 1;
+      display: block;
       color: var(--color-error);
     }
   }
@@ -292,12 +340,8 @@ async function start(local = false) {
     inset-block: var(--space-4) var(--board-island-height);
 
     &__orb {
-      inline-size: 5rem;
-      block-size: 5rem;
-    }
-
-    &__title {
-      font-size: var(--text-2xl);
+      inline-size: min(100cqw, 100cqh, 440px);
+      block-size: min(100cqw, 100cqh, 440px);
     }
   }
 }

@@ -53,6 +53,30 @@ describe('mobile web Timi works on the current board', () => {
     vi.mocked($fetch).mockReset()
   })
 
+  it('extends the selected milestone with a tree and preserves the existing descendants', async () => {
+    const boards = useBranchesStore()
+    const tasks = useTasksStore()
+    const branch = boards.addBranch('Anchor path', 'target')!
+    const anchor = boards.addMilestone(branch.id, 'A')
+    const existing = boards.addMilestone(branch.id, 'B')
+    const priorPosition = { ...existing.position }
+    const originalEdges = boards.edges.map(edge => edge.id)
+    const branchCount = boards.branches.length
+    const timi = await apply([{kind:'createBoardPlan',payload:{sourceStageId:anchor.id,boardId:boards.activeBoardId,stages:[
+      {title:'New root C',tasks:['First task']},
+      {title:'New root D',tasks:['Second task']},
+      {title:'New child E',tasks:['Third task'],parent:0},
+    ]}}])
+    const current = boards.branches.find(item=>item.id===branch.id)!
+    const [c,d,e] = current.milestones.slice(-3)
+    expect(boards.branches.length).toBe(branchCount)
+    expect(current.milestones.find(stage=>stage.id===existing.id)?.position).toEqual(priorPosition)
+    expect(boards.edges.map(edge=>edge.id)).toEqual(expect.arrayContaining(originalEdges))
+    expect(boards.edges.map(edge=>[edge.source,edge.target])).toEqual(expect.arrayContaining([[anchor.id,c.id],[anchor.id,d.id],[c.id,e.id]]))
+    expect(new Set(current.milestones.map(stage=>stage.position.x+':'+stage.position.y)).size).toBe(current.milestones.length)
+    expect(tasks.tasks.filter(task=>[...c.taskIds,...d.taskIds,...e.taskIds].includes(task.id))).toHaveLength(3)
+    expect(timi.appliedActions.value.some(item=>item.kind==='warn')).toBe(false)
+  })
   it('includes standalone task records alongside board-linked tasks in the all-board snapshot', () => {
     const boards = useBranchesStore()
     const tasks = useTasksStore()

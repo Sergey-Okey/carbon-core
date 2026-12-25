@@ -73,7 +73,7 @@
             v-if="pendingCard && !demoExhausted"
             type="button"
             class="timi-panel__word timi-panel__context"
-            :aria-label="pendingCard.kind === 'task' ? 'Убрать задачу из вопроса' : 'Убрать этап из вопроса'"
+            :aria-label="pendingCard.kind === 'task' ? 'Убрать задачу из вопроса' : pendingCard.kind === 'branch' ? 'Убрать ветку из вопроса' : 'Убрать этап из вопроса'"
             :title="cardLabel"
             @click.stop="detachCard"
           >
@@ -754,7 +754,7 @@ const branches = useBranchesStore()
 const cardLabel = computed(() => {
   const card = pendingCard.value
   if (!card) return ''
-  return card.kind === 'task' ? `Задача «${card.title}»` : `Этап «${card.title}»`
+  return card.kind === 'task' ? `Задача «${card.title}»` : card.kind === 'branch' ? `Ветка «${card.title}»` : `Этап «${card.title}»`
 })
 
 let suggestedQuestion = ''
@@ -771,7 +771,7 @@ watch([pendingCard, boardVisible], ([card, visible]) => {
   panelMode.value = 'ask'
   const question = card.kind === 'task'
     ? `С чего начать задачу «${card.title}»?`
-    : `Как разбить этап «${card.title}» на задачи?`
+    : card.kind === 'branch' ? `Какие следующие шаги в ветке «${card.title}»?` : `Как разбить этап «${card.title}» на задачи?`
   if (!draft.value.trim() || draft.value === suggestedQuestion) draft.value = question
   suggestedQuestion = question
   nextTick(() => {

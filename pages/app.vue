@@ -23,7 +23,7 @@
           </div>
           <LazyTimiAccessGate v-else-if="isMobileViewport" @ready="markMobilePageReady" />
           <LazyBranchFlow v-else :hide-starter-tips="showBoardStart || uiStore.showAiAgent || declinedStarts.includes(boardStartKey)"
-            :motion-board-id="motionBoardId" />
+            :motion-board-id="motionBoardId" :hide-controls="showBoardStart && !uiStore.showAiAgent" />
           <BoardStart
             v-if="!sharedWorkspaceBlocked && showBoardStart && uiStore.activeNav === 'board' && boardStartOwner && boardStartBoard"
             v-show="!uiStore.showAiAgent"
@@ -34,6 +34,8 @@
             :owner="boardStartOwner"
             :demo="access.isDemo"
             @skip="skipBoardStart"
+            @begin="beginBoardStart"
+            @end="endBoardStart"
             @installed="finishBoardStart"
           />
         </template>
@@ -220,14 +222,25 @@ const firstKey = computed(() => auth.isAuthenticated && auth.currentUser?.id && 
   ? `cof-first-task:${auth.currentUser.id}` : '')
 
 const boardStartOwner = computed(() => access.isDemo ? 'demo' : auth.isAuthenticated ? auth.currentUser?.id : undefined)
-const boardStartBoard = computed(() => firstBoard.value && targetStarterBoard(branchesStore, firstBoard.value.id))
 const boardStartKey = computed(() => boardStartOwner.value && firstBoard.value
   ? JSON.stringify([boardStartOwner.value, firstBoard.value.id]) : '')
+const boardStartInFlight = ref('')
+const boardStartBusy = computed(() => !!boardStartKey.value && boardStartInFlight.value === boardStartKey.value)
+const boardStartBoard = computed(() => firstBoard.value && (boardStartBusy.value
+  ? firstBoard.value : targetStarterBoard(branchesStore, firstBoard.value.id)))
 const declinedStarts = ref<string[]>([])
 const showBoardStart = computed(() => !isMobileViewport.value && !!boardStartKey.value && !!boardStartBoard.value &&
-  launchReady.value && !guidedTour.isActive && !showTaskForm.value &&
-  (syncStatus.state.value === 'local' || syncStatus.state.value === 'synced') &&
-  !declinedStarts.value.includes(boardStartKey.value))
+  (boardStartBusy.value || (launchReady.value && !guidedTour.isActive && !showTaskForm.value &&
+    (syncStatus.state.value === 'local' || syncStatus.state.value === 'synced') &&
+    !declinedStarts.value.includes(boardStartKey.value))))
+
+watch([boardStartKey, () => uiStore.activeNav], ([key, nav]) => {
+  if (boardStartInFlight.value && (boardStartInFlight.value !== key || nav !== 'board')) boardStartInFlight.value = ''
+})
+function beginBoardStart() { boardStartInFlight.value = boardStartKey.value }
+function endBoardStart(boardId: string, owner: string) {
+  if (boardStartInFlight.value === JSON.stringify([owner, boardId])) boardStartInFlight.value = ''
+}
 
 function skipBoardStart() {
   declinedStarts.value = [...declinedStarts.value, boardStartKey.value]

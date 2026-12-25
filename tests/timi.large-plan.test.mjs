@@ -88,3 +88,11 @@ test('full 40-stage receipt verifies every required task and dependency, refuses
  state.tasks.tasks.pop()
  assert.equal(evaluateTimiReceipt(plan,state).status,'pending')
 })
+
+test('small explicit trees also reject a sequential chain and a flat list',()=>{
+ const small=stagesOf(6)
+ assert.equal(hasTimiPlanBranching(normalizeTimiPlanStages(small.map((stage,index)=>({...stage,parent:index-1})))),false)
+ assert.equal(hasTimiPlanBranching(normalizeTimiPlanStages(small.map(stage=>({...stage,parent:-1})))),false)
+ const parents=[-1,0,0,-1,3,3]
+ assert.equal(hasTimiPlanBranching(normalizeTimiPlanStages(small.map((stage,index)=>({...stage,parent:parents[index]})))),true)
+})

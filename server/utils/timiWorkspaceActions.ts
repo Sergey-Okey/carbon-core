@@ -1,6 +1,7 @@
 import { accountWorkspaceIntent, branchTransferIntent, boardManagementIntent, isBoardClarification, requestedTaskObject, requestedTaskHorizon, relativeTaskDate, unsupportedHabitFrequency, type BoardManagement } from '../../shared/timiWorkspaceIntent'
 import type { ChatMessage } from './aiProvider'
 import type { AiPromptWorkspaceSnapshot } from './aiPrompt'
+import { resolveCardAnchor } from './timiCardAnchor'
 import type { TimiAction } from './aiProtocol'
 import { allowedGuideActions, isStarterBoardPlanRequest, type PlanWriteMode } from './timiGuide'
 
@@ -288,6 +289,18 @@ export function authorizeWorkspaceActions(
         if (board.stagesPartial || snapshot?.tasksPartial) continue
         const linkedTasks = taskRows.filter(task => taskBoardIds(task).includes(board.id))
         if (linkedTasks.some(task => !chooseTaskBoard(task, board.id))) continue
+      }
+      if (action.kind === 'createMilestone' || action.kind === 'createBoardPlan') {
+        if (board.shared || !ownBoard(board)) continue
+        if (snapshot.selectedCard) {
+          const anchor = resolveCardAnchor(snapshot, board)
+          if (!anchor) continue
+          // The card, not the model, identifies the continuation target.
+          const { name: _name, branch: _branch, sourceStageId: _source, sourceBranchId: _root, ...rest } = p
+          out.push({ ...action, payload: { ...rest, ...anchor, boardId: board.id } })
+          continue
+        }
+        if (p.sourceStageId || p.sourceBranchId) continue
       }
       if (action.kind === 'createMilestone' && p.branch && !boardForBranch(String(p.branch), board)) continue
       if (action.kind === 'decorateBranch' && !boardForBranch(String(p.branch ?? ''), board)) continue

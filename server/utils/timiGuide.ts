@@ -1,5 +1,7 @@
+import { normalizeTimiPlanStages } from '../../shared/timiPlanLimits'
 import { looksLikeSecret, type TimiReply, type TimiAction } from './aiProtocol'
 import type { AiPromptWorkspaceSnapshot } from './aiPrompt'
+import { resolveCardAnchor } from './timiCardAnchor'
 
 export const GUIDE_FIELDS = {
   city: 'город',
@@ -333,8 +335,13 @@ export function isPlanRefinement(input: string) {
   return /^(?:(?:да|хорошо|ок|пожалуйста|давай)[,\s]+)*(?:переделай|переработай|перестрой|исправь|улучш\p{L}*|редактируй|отредактируй|переставь|скорректируй|дополни|пересмотри|сократи)(?:[\s\p{P}]|$)/iu.test(line) && /(?:план|этап|ветк|доск|задач|структур)/iu.test(line)
 }
 
+// A constraint against a NEW board/branch is not a request for a read-only draft.
+export function planningConstraintText(input: string) {
+  if (!/^(?:(?:да|хорошо|ок|пожалуйста|давай)[,\s]+)*(?:составь|построй|продолжи|развивай|дополни|создай|добавь|запиши)(?:\s|$)/iu.test(input.trim())) return input
+  return input.replace(/не\s+(?:создавай|делай|добавляй)\s+(?:новую|отдельную|ещ[её]\s+одну)\s+(?:доску|ветку)/giu, ' ')
+}
 export function permitsImplicitPlan(input: string) {
-  return !/(?:гипотетическ|условный пример|для примера|в качестве примера|просто пример|пример плана|как составить план|не (?:создавай|записывай|меняй|добавляй)|без записи|только (?:текст|в чате)|не на доске|для вымышленн)/iu.test(input)
+  return !/(?:(?:^|\s)(?:посоветуй|дай совет|нужен совет)(?:\s|$)|(?:просто|только)\s+(?:обсуди|посоветуй|расскажи|объясни|предложи варианты)|гипотетическ|условный пример|для примера|в качестве примера|просто пример|пример плана|как составить план|не (?:создавай|записывай|меняй|добавляй)|без записи|только (?:текст|в чате)|не на доске|для вымышленн)/iu.test(planningConstraintText(input))
 }
 
 export function scopedPlanActions(actions: TimiAction[], snapshot: AiPromptWorkspaceSnapshot | null, mode: PlanWriteMode, input = ''): TimiAction[] {
@@ -371,7 +378,7 @@ export function scopedPlanActions(actions: TimiAction[], snapshot: AiPromptWorks
     const taskIds = new Set(tasks.map(task => task.id))
     const withBoard = (payload: Record<string, unknown>) => ({ ...payload, boardId: board.id })
     if (action.kind === 'createBoardPlan') {
-      if (mode === 'refine') return []
+      if (mode === 'refine' && !(snapshot.selectedCard && resolveCardAnchor(snapshot, board) !== null && /продолж|дополни|добавь/iu.test(input))) return []
       const { name: _name, ...payload } = p
       return [{ ...action, payload: withBoard(payload) }]
     }
@@ -379,6 +386,7 @@ export function scopedPlanActions(actions: TimiAction[], snapshot: AiPromptWorks
       return mode === 'new' ? [{ ...action, payload: withBoard(p) }] : []
     }
     if (action.kind === 'createMilestone') {
+      if (snapshot.selectedCard && resolveCardAnchor(snapshot, board) !== null) return [{ ...action, payload: withBoard(p) }]
       const branchQuery = typeof p.branch === 'string' ? p.branch : ''
       const branchMatches = branchQuery
         ? branchRows.filter(row => row.id === branchQuery || row.name.toLocaleLowerCase() === branchQuery.toLocaleLowerCase())
@@ -427,17 +435,15 @@ export function scopedPlanActions(actions: TimiAction[], snapshot: AiPromptWorks
 
 
 export function isStarterBoardPlanRequest(input: string): boolean {
-  return input.startsWith('Составь план для пустой доски и запиши его на текущую доску, без уточняющих вопросов. Верни одно действие createBoardPlan с name=null и тремя последовательными этапами.\nДай каждому этапу короткое название и одну конкретную задачу в tasks. Первая задача должна быть выполнима сегодня.\nЦель пользователя: ')
+  return input.startsWith('Составь план для пустой доски и запиши его на текущую доску, без уточняющих вопросов. Верни одно действие createBoardPlan с name=null') && input.includes('\nЦель пользователя: ')
 }
 export function allowedGuideActions(input: string, actions: TimiAction[], mode: PlanWriteMode = null): TimiAction[] {
   if (isStarterBoardPlanRequest(input)) {
-    const plan = actions.find(action => action.kind === 'createBoardPlan')
-    if (!plan || !Array.isArray(plan.payload.stages) || plan.payload.stages.length !== 3) return []
-    // This onboarding contract can only populate the already selected empty board.
-    return [{kind:'createBoardPlan',payload:{stages:plan.payload.stages.map((value,index)=>{
-      const stage=value as Record<string,unknown>
-      return {title:stage.title,description:stage.description,tasks:Array.isArray(stage.tasks)?stage.tasks.slice(0,1):[],parent:index-1}
-    })}}]
+    const plans = actions.filter(action => action.kind === 'createBoardPlan')
+    const stages = plans.length === 1 ? normalizeTimiPlanStages(plans[0]!.payload.stages) : null
+    if (!stages) return []
+    // Preserve all validated tasks and dependencies; the workspace guard binds the empty board.
+    return [{kind:'createBoardPlan',payload:{stages}}]
   }
   if (mode) return actions
 

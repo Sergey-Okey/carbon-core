@@ -178,3 +178,35 @@ test('receipt speech is authenticated, status-bound, strict and signed without c
   const expired=await (await send({requestId:'request-a',speak:true})).json()
   assert.match(expired.speech.text,/Срок проверки истёк/)
 })
+
+test('continuation receipt proves new descendants and the exact selected stage edge',()=>{
+  const prior=structuredClone(base)
+  const branch=prior.branches.boards[0].branches[0]
+  branch.milestones.push({id:'selected',name:'Selected',taskIds:[]},{id:'before',name:'First',taskIds:[]})
+  const action={kind:'createBoardPlan',payload:{boardId:'board-a',sourceStageId:'selected',stages:[{title:'First',tasks:['Required']},{title:'Second',tasks:['Next'],parent:0}]}}
+  const plan=buildTimiReceiptPlan([action],prior,snapshot)
+  assert.equal(evaluateTimiReceipt(plan,prior).status,'pending')
+  const state=structuredClone(prior), board=state.branches.boards[0]
+  board.branches[0].milestones.push({id:'s1',name:'First',taskIds:['t1']},{id:'s2',name:'Second',taskIds:['t2']})
+  state.tasks.tasks.push({id:'t1',title:'Required',type:'TASK_WEEK'},{id:'t2',title:'Next',type:'TASK_WEEK'})
+  board.edges=[{source:'before',target:'s1'},{source:'s1',target:'s2'}]
+  assert.equal(evaluateTimiReceipt(plan,state).status,'pending')
+  board.edges[0].source='selected'
+  assert.equal(evaluateTimiReceipt(plan,state).status,'verified')
+})
+
+test('existing branch continuation receipt requires new roots linked to exact branch, not another stage',()=>{
+  const prior=structuredClone(base)
+  const branch=prior.branches.boards[0].branches[0]
+  branch.milestones.push({id:'s-old',name:'Existing',taskIds:[]})
+  const action={kind:'createBoardPlan',payload:{boardId:'board-a',sourceBranchId:'branch-a',stages:[{title:'New root',tasks:['Required']}]}}
+  const plan=buildTimiReceiptPlan([action],prior,snapshot)
+  assert.equal(evaluateTimiReceipt(plan,prior).status,'pending')
+  const state=structuredClone(prior), board=state.branches.boards[0]
+  board.branches[0].milestones.push({id:'s-new',name:'New root',taskIds:['t-new']})
+  state.tasks.tasks.push({id:'t-new',title:'Required',type:'TASK_WEEK'})
+  board.edges=[{source:'s-old',target:'s-new'}]
+  assert.equal(evaluateTimiReceipt(plan,state).status,'pending')
+  board.edges[0].source='branch-a'
+  assert.equal(evaluateTimiReceipt(plan,state).status,'verified')
+})

@@ -71,7 +71,7 @@ export function wantsTimiPlanTree(input:string):boolean {
     !/(?:строго\s+последовательно|линейн\p{L}*|в\s+одну\s+цепочк)/iu.test(input)
 }
 export function hasTimiPlanBranching(stages:readonly TimiPlanStage[]):boolean {
-  if(stages.length<8)return true
+  if(stages.length<2)return false
   const children=new Map<number,number>()
   let roots=0
   for(const stage of stages) {
@@ -79,5 +79,6 @@ export function hasTimiPlanBranching(stages:readonly TimiPlanStage[]):boolean {
     children.set(stage.parent,(children.get(stage.parent)||0)+1)
   }
   const edges=stages.length-roots
+  if(stages.length<8)return (stages.length===2||edges>0) && (roots>=2||[...children.values()].some(count=>count>=2))
   return edges>=Math.floor(stages.length/3) && (roots>=3||[...children.values()].filter(count=>count>=2).length>=2||[...children.values()].some(count=>count>=3))
 }

@@ -110,7 +110,7 @@ export function parseTimiResult(raw: unknown, kind: ResultKind, voice: boolean, 
   const { message, question, stages, search, write, name, branch } = result
   const options = parseResultOptions(result.options)
   if (!line(message, 4000) || !message.trim() || !line(question, 240) || !line(search, 160) ||
-    !line(name, 160) || !line(branch, 160) || !options || !validStages(stages, write === 'createBoardPlan' || (materialize && kind === 'plan')) ||
+    !line(name, 160) || !line(branch, 160) || !options || !validStages(stages, write === 'createBoardPlan' || (materialize && (kind === 'plan' || kind === 'stages'))) ||
     typeof write !== 'string' || !writes.includes(write)) return null
 
   const clarifying = !!question.trim()
@@ -120,9 +120,9 @@ export function parseTimiResult(raw: unknown, kind: ResultKind, voice: boolean, 
   if (write !== 'none' && (clarifying || searching || !stages.length || kind === 'options')) return null
   if (write === 'createMilestone' && stages.length !== 1) return null
 
-  if (materialize && kind === 'plan' && !clarifying && !searching && stages.some(stage => !stage.tasks.length)) return null
+  if (materialize && (kind === 'plan' || kind === 'stages') && !clarifying && !searching && stages.some(stage => !stage.tasks.length)) return null
   const actions = []
-  if (write === 'createBoardPlan' || (materialize && kind === 'plan' && !clarifying && !searching && stages.length && write === 'none')) {
+  if (write === 'createBoardPlan' || (materialize && (kind === 'plan' || kind === 'stages') && !clarifying && !searching && stages.length && write === 'none')) {
     if (!normalizeTimiPlanStages(stages,looksLikeSecret)) return null
     actions.push({ kind: 'createBoardPlan', payload: { name, stages } })
   }
