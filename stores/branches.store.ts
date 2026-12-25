@@ -840,7 +840,7 @@ export const useBranchesStore = defineStore(
 
     function getTaskBoardIds(taskId: string): string[] {
       return boards.value.filter(board => {
-        if (board.tasks?.some(task => task.id === taskId)) return true
+        if (board.shared && board.tasks?.some(task => task.id === taskId)) return true
         const graphBranches = board.id === activeBoardId.value ? branches.value : (board.branches || [])
         return graphBranches.some(branch =>
           branch.taskIds.includes(taskId) ||
