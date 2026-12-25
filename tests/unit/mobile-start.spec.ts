@@ -264,7 +264,7 @@ describe('restored Timi history is not a new interaction', () => {
   })
 
   const mountHub = () => mount(TimiHub, {
-    global: { stubs: { TimiPanel: true, TimiMessage: true } },
+    global: { stubs: { TimiPanel: { template: '<div />', methods: { hasVisibleChoices: () => false } }, TimiMessage: true } },
   })
 
   it('keeps navigation visible and does not offer older chats', async () => {
