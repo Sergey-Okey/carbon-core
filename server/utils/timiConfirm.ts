@@ -107,7 +107,12 @@ export function prepareConfirmation(actions: TimiAction[], snapshot: AiPromptWor
       if (snapshot.tasksPartial) return null // the full target set is not available.
       const except = new Set(Array.isArray(action.payload.exceptTypes) ? action.payload.exceptTypes : ['HABIT'])
       const includeArchived = action.payload.includeArchived === true
+      const requestedIds = Array.isArray(action.payload.ids)
+        ? new Set(action.payload.ids.filter((id): id is string => typeof id === 'string'))
+        : null
+      if (requestedIds && !requestedIds.size) return null
       const rows = visible.filter(task => {
+        if (requestedIds && !requestedIds.has(task.id)) return false
         if (!task.type?.startsWith('TASK_')) return false
         const archived = Boolean((task as { archived?: boolean }).archived)
         const boardIds = Array.isArray((task as { boardIds?: string[] }).boardIds) ? (task as { boardIds?: string[] }).boardIds! : []
