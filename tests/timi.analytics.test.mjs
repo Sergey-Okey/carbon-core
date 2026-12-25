@@ -28,6 +28,7 @@ const snapshot = {
     { id: 'late', title: 'Просроченная задача', done: false, due: '2026-12-24', onBoard: true },
     { id: 'today', title: 'Задача на сегодня', done: false, due: '2026-12-25', time: '15:00', onBoard: true },
     { id: 'unscheduled', title: 'Задача без срока', done: false, onBoard: true },
+    { id: 'archived', title: 'Архивная просроченная', done: false, archived: true, due: '2026-12-01', onBoard: true },
     { id: 'habit', title: 'Привычка', done: false, type: 'HABIT', onBoard: true },
     { id: 'foreign', title: 'Чужая задача', done: false, stageIds: ['foreign-stage'] },
   ],
