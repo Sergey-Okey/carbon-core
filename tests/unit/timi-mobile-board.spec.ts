@@ -102,13 +102,15 @@ describe('mobile web Timi works on the current board', () => {
     const timi = await apply([
       { kind: 'updateTask', payload: { id: task.id, boardId: target.id, newTitle: 'Новая задача' } },
       { kind: 'updateMilestone', payload: { id: stage.id, boardId: target.id, name: 'Новый этап' } },
+      { kind: 'updateBoard', payload: { id: target.id, boardId: target.id, name: 'Переименованная доска' } },
     ])
 
     expect(tasks.tasks.find(item => item.id === task.id)?.title).toBe('Новая задача')
+    expect(boards.boards.find(item => item.id === target.id)?.name).toBe('Переименованная доска')
     expect(boards.withBoardContext(target.id, () => boards.branches.flatMap(item => item.milestones).find(item => item.id === stage.id)?.name))
       .toBe('Новый этап')
     expect(boards.activeBoardId).toBe(other.id)
-    expect(timi.appliedActions).toHaveLength(2)
+    expect(timi.appliedActions).toHaveLength(3)
   })
 
   it('adds a generated named plan to the current board while preserving the original graph', async () => {
