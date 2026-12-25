@@ -170,7 +170,7 @@ export function authorizeWorkspaceActions(
       const board = chooseTaskBoard(task, p.boardId)
       if (!board) continue
       if (action.kind === 'updateTask' && desired === 'habit') continue
-      out.push({ ...action, payload: { ...p, id: resolvedId, boardId: board.id } })
+      out.push({ ...action, payload: { ...p, id: resolvedId, boardId: board.id, ...(due ? { dueDate: due } : {}) } })
       continue
     }
 
