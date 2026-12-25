@@ -102,8 +102,8 @@ export function authorizeWorkspaceActions(
   const chooseTaskBoard = (task: NonNullable<typeof taskRows[number]>, explicitId?: unknown) => {
     const ids = taskBoardIds(task)
     const memberships = ids.map(id => getBoard(id)).filter((board): board is typeof boards[number] => Boolean(board))
-    // Task records are global. A mutation must not affect a board the user cannot edit.
-    if (!memberships.length || memberships.some(board => !canEdit(board))) return undefined
+    // Task records are global. A mutation must not affect an unlisted or read-only board.
+    if (!memberships.length || memberships.length !== ids.length || memberships.some(board => !canEdit(board))) return undefined
     return chooseBoard(ids, ids.length === 1 ? undefined : explicitId)
   }
   const boardForStage = (query: string, explicitId?: unknown) => {
