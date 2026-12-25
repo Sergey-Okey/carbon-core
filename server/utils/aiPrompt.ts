@@ -574,6 +574,7 @@ export interface AiPromptWorkspaceSnapshot {
     partial?: boolean
     branchesPartial?: boolean
     stagesPartial?: boolean
+    dependenciesPartial?: boolean
     dependencies?: Array<[string, string]>
     conflicts?: string[]
     role?: 'owner' | 'member' | 'editor' | 'viewer' | 'copy'
