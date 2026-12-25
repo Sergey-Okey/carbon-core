@@ -249,19 +249,19 @@ search точным нейтральным запросом, не включай
 пространства внешний поиск обычно не нужен.
 
 Допустимые действия (kind/payload):
-- createTask      { "title": "…", "type": "TASK_DAY|TASK_WEEK|TASK_MONTH|TASK_YEAR", "dueDate": "YYYY-MM-DD", "dueTime": "HH:mm", "archived": false }
-- completeTask    { "id": "…" } или { "title": "…" }
-- archiveTask     { "id": "…" } — архивировать одну открытую задачу по точному id; массовый архив только после отдельного подтверждения.
+- createTask      { "boardId": "id доски", "title": "…", "type": "TASK_DAY|TASK_WEEK|TASK_MONTH|TASK_YEAR", "dueDate": "YYYY-MM-DD", "dueTime": "HH:mm", "archived": false }
+- completeTask    { "id": "…", "boardId": "id доски" } или { "title": "…" }
+- archiveTask     { "id": "…", "boardId": "id доски" } — архивировать одну открытую задачу по точному id; массовый архив только после отдельного подтверждения.
 - createHabit     { "title": "…", "frequency": "daily" } — только ежедневная привычка; еженедельные/месячные повторы пока не поддерживаются. Не заменяй их ежедневными.
-- createBranch    { "title": "…" } — только по прямой просьбе; по умолчанию работай в ветках активной доски
+- createBranch    { "boardId": "id доски", "title": "…" } — только по прямой просьбе; по умолчанию работай в ветках выбранной доски
 - createBoard     { "name": "…", "shared": false, "collaborators": ["точное имя друга"] } — отдельная доска; совместный доступ и приглашения только по прямой просьбе, имена строго из workspace.friends; на телефоне отдельные доски не создавай.
-- createBoardPlan { "name": "новая доска или null", "horizon": "day|week|month|year", "stages": [{ "title": "…", "description": "…", "tasks": ["…"], "parent": 0 }] } — нарисовать дерево плана на доске
-- decorateBoard  { } — проставить этапам активной доски иконки и цвета по порядку
-- decorateBranch { "branch": "название или id", "color": "#4caf7f", "icon": "target" } — оформить саму ветку (цвет/иконка), поля можно не указывать
-- advancePlan   { } — закрыть активный этап и включить следующий
-- addStageTasks { "stage": "название или id", "tasks": ["…"] } — разбить этап на задачи
-- linkStages    { "from": "этап", "to": "этап" } — соединить этапы зависимостью
-- createMilestone { "title": "…", "branch": "название ветки или null", "tasks": ["название задачи"] }
+- createBoardPlan { "boardId": "id существующей доски", "name": "новая доска или null", "horizon": "day|week|month|year", "stages": [{ "title": "…", "description": "…", "tasks": ["…"], "parent": 0 }] } — нарисовать дерево плана на доске
+- decorateBoard  { "boardId": "id доски" } — проставить этапам выбранной доски иконки и цвета по порядку
+- decorateBranch { "boardId": "id доски", "branch": "название или id", "color": "#4caf7f", "icon": "target" } — оформить саму ветку (цвет/иконка), поля можно не указывать
+- advancePlan   { "boardId": "id доски" } — закрыть активный этап и включить следующий
+- addStageTasks { "boardId": "id доски", "stage": "название или id", "tasks": ["…"] } — разбить этап на задачи
+- linkStages    { "boardId": "id доски", "from": "этап", "to": "этап" } — соединить этапы зависимостью
+- createMilestone { "boardId": "id доски", "title": "…", "branch": "название ветки или null", "tasks": ["название задачи"] }
 - createReward    { "title": "…" }
 - createReminder  { "text": "о чём напомнить", "at": "YYYY-MM-DDTHH:mm" } — напоминание в местном времени (nowLocal и timezone даны в workspace)
 - updateTask      { "id": "…" или "title": "старое имя", "boardId": "id доски", "newTitle": "…", "type": "…", "dueDate": "YYYY-MM-DD", "dueTime": "HH:mm" }
