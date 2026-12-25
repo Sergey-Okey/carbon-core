@@ -155,19 +155,6 @@ export async function forgetTimiUserFact(userId: string, field: TimiUserMemoryFi
 export function formatTimiUserFacts(facts: TimiUserFact[]): string[] {
   return facts.map(fact => TIMI_USER_MEMORY_FIELDS[fact.field] + ': ' + fact.value + (fact.field === 'age' ? ' (сообщено ' + fact.observedAt.slice(0, 10) + ')' : ''))
 }
-  if (save) {
-    const field = aliases[save[1]!.toLocaleLowerCase('ru-RU')]
-    const value = field ? safeTimiUserFact(field, save[2] ?? '') : null
-    return field && value ? { kind: 'save', field, value } : { kind: 'invalid' }
-  }
-  const forget = line.match(new RegExp('^(?:забудь|удали из памяти)\\s+(?:мой |моя |мои )?(' + labels + ')$', 'iu'))
-  if (forget) {
-    const field = aliases[forget[1]!.toLocaleLowerCase('ru-RU')]
-    return field ? { kind: 'forget', field } : null
-  }
-  if (/^(?:запомни|обнови|измени)(?:\s|[:,]|$)/iu.test(line)) return { kind: 'invalid' }
-  return null
-}
 
 export async function ensureTimiUserMemorySchema(): Promise<void> {
   const sql = getDatabase()
