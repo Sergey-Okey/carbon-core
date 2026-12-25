@@ -240,6 +240,24 @@ describe('useTimi: недостающие типы отмены', () => {
     expect(timi.appliedActions.value).toEqual([])
   })
 
+  it('keeps board rename undo pending after edit permission is revoked', async () => {
+    const branches = useBranchesStore()
+    const board = branches.addBoard({ name: 'Исходная' })!
+    const timi = await apply([{
+      kind: 'updateBoard',
+      payload: { id: board.id, boardId: board.id, name: 'Новое название' },
+    }])
+    const report = timi.appliedActions.value[0]
+    expect(board.name).toBe('Новое название')
+
+    branches.updateBoard(board.id, { shared: true, role: 'viewer' })
+    timi.undoAppliedAction(report.id)
+    await flushPromises()
+
+    expect(board.name).toBe('Новое название')
+    expect(timi.appliedActions.value).toContain(report)
+  })
+
   it('keeps task undo pending when any linked board becomes read-only', async () => {
     const branches = useBranchesStore()
     const tasks = useTasksStore()
