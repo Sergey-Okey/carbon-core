@@ -290,12 +290,12 @@ async function respondToTimi(
 
   const boardRequest = workspaceBoardIntent(userText, history)
   if (!regenerate && !voiceInput && requestedTaskObject(userText) === 'habit' && unsupportedHabitFrequency(userText)) return local(guideReply('Привычки пока поддерживают ежедневный повтор. Еженедельный или другой ритм не сохранён.', 'Создать разовую задачу на нужный срок или ежедневную привычку?'))
-  if (!regenerate && !voiceInput && boardRequest && snapshot?.activeBoardOnly && boardRequest.operation !== 'rename') return local(guideReply('На телефоне можно работать с текущей доской. Для создания или удаления отдельной доски открой компьютерную версию.'))
+  if (!regenerate && !voiceInput && boardRequest && snapshot?.mobile && boardRequest.operation !== 'rename') return local(guideReply('На телефоне можно работать с текущей доской. Для создания или удаления отдельной доски открой компьютерную версию.'))
   const intent = boardRequest ? 'executor' : classifyTimiIntent(userText, history)
   const classifiedResult = boardRequest ? null : timiResultKind(userText, history)
   const boardHasStages = Boolean((Array.isArray(snapshot?.boards) ? snapshot.boards : []).find(board => board?.id === snapshot?.activeBoard?.id)?.stages?.length)
   const explicitNewBoard = /(?:создай|сделай|добавь|для новой)\s+(?:мне\s+)?(?:новую\s+)?доск/iu.test(userText)
-  const planMode: PlanWriteMode = !regenerate && !voiceInput && snapshot?.activeBoard?.id && !snapshot.readOnly && permitsImplicitPlan(userText) && !explicitNewBoard && !boardRequest
+  const planMode: PlanWriteMode = !regenerate && !voiceInput && snapshot?.activeBoard?.id && permitsImplicitPlan(userText) && !explicitNewBoard && !boardRequest
     ? isPlanRefinement(userText) || (boardHasStages && isPlanningFollowUp(userText, history)) ? 'refine'
       : classifiedResult === 'plan' || classifiedResult === 'stages' ? 'new' : null
     : null
@@ -393,7 +393,7 @@ async function respondToTimi(
         raw = await complete(context)
       }
     } else if (!voiceInput && !regenerate && !boardRequest && acceptsNativeTools(activeConfig)) {
-      const result = await requestTimiTools(boundedConfig(), messages, answerTokens, { input: userText, snapshot, lifeProfile: [...memory, ...privateBrief], memory: relevantMemory, readOnly: !session || Boolean(snapshot?.readOnly && (!boardRequest || snapshot.activeBoardOnly)), externalAlreadyUsed: Boolean(evidence) })
+      const result = await requestTimiTools(boundedConfig(), messages, answerTokens, { input: userText, snapshot, lifeProfile: [...memory, ...privateBrief], memory: relevantMemory, readOnly: !session, externalAlreadyUsed: Boolean(evidence) })
       if (result.search) {
         evidence = result.search
         context = [...messages, { role: 'system', content: result.search.block }]
@@ -450,7 +450,7 @@ async function respondToTimi(
     ...candidate,
     liveWidget: (voiceInput ? null : selectLiveWidget(candidate)) ?? undefined,
     search: !next && !evidence ? candidate.search : null,
-    actions: !regenerate && !voiceInput && !next && (!snapshot?.readOnly || Boolean(boardRequest && !snapshot.activeBoardOnly)) && !candidate.question
+    actions: !regenerate && !voiceInput && !next && (!snapshot?.readOnly || Boolean(snapshot && !snapshot.activeBoardOnly)) && !candidate.question
       ? authorizeActions(candidate.actions) : [],
     widget: !voiceInput && renderSummary ? candidate.widget : null,
   }, history.length > 0, previousAnswer)
@@ -570,10 +570,10 @@ async function respondToTimi(
   // History can include suggestions, never authorization for a new write. If
   // the model promised a mutation that was rejected, don't claim success.
   if (!actions.length && /^(?:(?:ок|хорошо|конечно|да|готово)[\p{P}\s]+)?(?:я\s+)?(?:добавлю|добавил|создам|создал|перенесу|перенёс|удалю|удалил|запланировал|запланирую|поставил|поставлю)\s+(?:на доску\s+)?(?:задач|этап|напоминани|событи|доск|план|привычк|ветк)/iu.test(reply.message)) {
-    reply.message = snapshot?.readOnly
+    reply.message = snapshot?.readOnly && snapshot.activeBoardOnly
       ? 'Эта доска доступна только для просмотра. Попроси владельца разрешить редактирование.'
-      : 'Я ничего не изменил.'
-    if ((!snapshot?.readOnly || Boolean(boardRequest && !snapshot.activeBoardOnly)) && !reply.question) reply.question = 'Что именно нужно сделать на доске?'
+      : 'Не удалось определить целевую доску или подтвердить права. Я ничего не изменил.'
+    if ((!snapshot?.readOnly || Boolean(snapshot && !snapshot.activeBoardOnly)) && !reply.question) reply.question = 'Что именно нужно сделать на доске?'
   }
   const { liveWidget: _suggestion, ...cleanReply } = reply
   reply = { ...cleanReply, ...(liveWidget ? { liveWidget } : {}), widget: voiceInput || liveWidget || !renderSummary ? null : reply.widget, actions, memory: [] }
