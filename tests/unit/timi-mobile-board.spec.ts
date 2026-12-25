@@ -63,7 +63,7 @@ describe('mobile web Timi works on the current board', () => {
     const linkedRow = snapshot.tasks.find(task => task.id === linked.id)
     const standaloneRow = snapshot.tasks.find(task => task.id === standalone.id)
 
-    expect(linkedRow?.boardIds).toContain(boards.activeBoardId)
+    expect(linkedRow?.boardIds).toContain(linkedBoardId)
     expect(standaloneRow).toMatchObject({ onBoard: false, boardIds: [], stageIds: [] })
   })
 
