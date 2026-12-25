@@ -237,8 +237,16 @@ const pendingChoices = ref<{ chatId: string; messageId: string; boardId: string 
 const buildingPlan = ref(false)
 const appliedActions = ref<TimiActionReport[]>([])
 
+type TimiTaskBoardLink = {
+  taskId: string
+  boardId: string
+  branchId: string
+  direct: boolean
+  milestoneIds: string[]
+}
+
 type TimiUndoRecord =
-  | { type: 'restoreTasks'; boardId: string; ids: string[] }
+  | { type: 'restoreTasks'; boardId: string; ids: string[]; links: TimiTaskBoardLink[] }
   | { type: 'restoreBoard'; board: BoardDoc; index: number; wasActive: boolean; fallbackBoardId: string }
   | { type: 'restoreMilestone'; boardId: string; branchId: string; milestone: Milestone; index: number; orderIds: string[]; edges: Edge[] }
   | { type: 'deleteTasks'; ids: string[] }
@@ -883,8 +891,11 @@ async function applyActions(
         if (!id) break
         const task = actionTasks.find((item) => item.id === id)
         if (!task) break
+        const links = branches.getTaskBoardLinks(task.id).map(link => ({ ...link, taskId: task.id }))
         tasks.deleteTask(task.id)
-        pushReport(applied, 'remove', `Удалил «${task.title}»`, { type: 'restoreTasks', boardId: branches.activeBoardId, ids: [task.id] })
+        pushReport(applied, 'remove', `Удалил «${task.title}»`, {
+          type: 'restoreTasks', boardId: branches.activeBoardId, ids: [task.id], links,
+        })
         break
       }
       case 'deleteTasks': {
@@ -1503,13 +1514,18 @@ function undoAppliedAction(id: string) {
   const branches = useBranchesStore()
   switch (record.type) {
     case 'restoreTasks': {
-      const restored = branches.withBoardContext(record.boardId, () => {
-        for (const taskId of record.ids) tasks.restoreTask(taskId)
-        return true
-      })
-      if (!restored) {
-        undoRegistry.set(id, record)
-        return
+      for (const taskId of record.ids) {
+        if (!tasks.tasks.some(task => task.id === taskId) && !tasks.restoreTask(taskId)) {
+          undoRegistry.set(id, record)
+          return
+        }
+        const links = record.links
+          .filter(link => link.taskId === taskId)
+          .map(({ taskId: _taskId, ...link }) => link)
+        if (!branches.restoreTaskBoardLinks(taskId, links)) {
+          undoRegistry.set(id, record)
+          return
+        }
       }
       break
     }
