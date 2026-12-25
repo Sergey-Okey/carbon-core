@@ -36,6 +36,41 @@ test('board management scope and task type/horizon are precise',()=>{
   assert.equal(authorizeWorkspaceActions('Перенеси задачу на завтра',[action('updateTask',{id:'t',type:'TASK_YEAR',dueDate:'2026-12-24'})],scope,null)[0].payload.dueDate,'2026-12-23')
   assert.deepEqual(authorizeWorkspaceActions('Отметь привычку зарядка',[action('completeTask',{id:'t'})],scope,null),[])
 })
+test('all-board metadata does not grant task mutation outside the active board',()=>{
+  const allBoardsSnapshot={
+    ...scope,
+    activeBoardOnly:false,
+    boards:[
+      {...scope.boards[0],stages:[{id:'active-stage',title:'Текущий этап',status:'active'}]},
+      {...scope.boards[1],stages:[{id:'foreign-stage',title:'Чужой этап',status:'active'}]},
+      scope.boards[2],
+    ],
+    tasks:[
+      ...scope.tasks,
+      {id:'foreign-task',title:'Чужая задача',type:'TASK_WEEK',onBoard:false,stageIds:['foreign-stage']},
+    ],
+  }
+  const rename=workspaceBoardIntent('Переименуй доску Тестовая в Проект',[])
+  assert.deepEqual(
+    authorizeWorkspaceActions('Переименуй доску Тестовая в Проект',[
+      action('updateBoard',{id:'test',name:'Проект'}),
+      action('updateTask',{id:'foreign-task',newTitle:'Не менять'}),
+      action('deleteMilestone',{id:'foreign-stage'}),
+    ],allBoardsSnapshot,rename),
+    [action('updateBoard',{id:'test',name:'Проект'})],
+  )
+  for(const candidate of [
+    action('updateTask',{id:'foreign-task',newTitle:'Не менять'}),
+    action('completeTask',{id:'foreign-task'}),
+    action('deleteTask',{id:'foreign-task'}),
+    action('archiveTask',{id:'foreign-task'}),
+    action('updateMilestone',{id:'foreign-stage',name:'Не менять'}),
+    action('deleteMilestone',{id:'foreign-stage'}),
+  ]) {
+    assert.deepEqual(authorizeWorkspaceActions('Измени объект', [candidate], allBoardsSnapshot, null), [], candidate.kind)
+  }
+})
+
 test('habit records cannot pass through ordinary task mutation authorization',()=>{
   const withHabitOnBoard={
     ...scope,
