@@ -192,6 +192,10 @@ export function authorizeWorkspaceActions(
       if (action.kind === 'createBoardPlan' && typeof p.name === 'string') continue
       const board = chooseBoard(boards.map(item => item.id), p.boardId)
       if (!board) continue
+      if (action.kind === 'advancePlan') {
+        const linkedTasks = taskRows.filter(task => taskBoardIds(task).includes(board.id))
+        if (linkedTasks.some(task => !chooseTaskBoard(task, board.id))) continue
+      }
       if (action.kind === 'createMilestone' && p.branch && !boardForBranch(String(p.branch), board)) continue
       if (action.kind === 'decorateBranch' && !boardForBranch(String(p.branch ?? ''), board)) continue
       if (action.kind === 'createTask') {
