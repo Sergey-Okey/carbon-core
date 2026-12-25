@@ -27,7 +27,8 @@ test('board management scope and task type/horizon are precise',()=>{
   const viewerScope={...scope,activeBoard:{id:'shared',name:'Общая'},readOnly:true}
   assert.ok(prepareConfirmation([action('deleteBoard',{id:'test'})],viewerScope))
   for(const kind of ['archiveTask','deleteTask'])assert.ok(prepareConfirmation([action(kind,{id:'t',boardId:'b'})],viewerScope),kind)
-  for(const kind of ['deleteMilestone','resetAnalytics'])assert.equal(prepareConfirmation([action(kind,{id:'t'})],viewerScope),null,kind)
+  assert.equal(prepareConfirmation([action('deleteMilestone',{id:'t'})],viewerScope),null,'deleteMilestone')
+  assert.ok(prepareConfirmation([action('resetAnalytics',{})],viewerScope),'resetAnalytics')
   assert.equal(prepareConfirmation([action('deleteBoard',{id:'shared'})],viewerScope),null)
   assert.equal(prepareConfirmation([action('deleteBoard',{id:'test'}),action('deleteBoard',{id:'b'})],viewerScope),null)
   assert.deepEqual(bulkArchiveActions(viewerScope),[action('archiveTask',{id:'t',boardId:'b'})])
