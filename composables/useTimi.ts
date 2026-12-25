@@ -450,7 +450,7 @@ export function buildTimiSnapshot(activeBoardOnly = false) {
     }
   }
   const workspaceTasks = tasks.tasks
-    .filter(task => task.type.startsWith('TASK_') && !task.done && !task.archivedAt &&
+    .filter(task => task.type.startsWith('TASK_') &&
       boardIdsByTask.has(task.id) &&
       (!activeBoardOnly || (boardIdsByTask.get(task.id) || []).includes(activeBoard?.id || '')))
     .slice(0, 200)
@@ -459,10 +459,11 @@ export function buildTimiSnapshot(activeBoardOnly = false) {
       title: task.title.slice(0, 160),
       type: task.type,
       done: Boolean(task.done),
+      archived: Boolean(task.archivedAt),
       due: task.targetDate || undefined,
       time: task.targetTime || undefined,
       onBoard: true,
-      boardIds: (boardIdsByTask.get(task.id) || []).slice(0, 5),
+      boardIds: (boardIdsByTask.get(task.id) || []).slice(0, 30),
       stageIds: (stageIdsByTask.get(task.id) || []).slice(0, 10),
     }))
   return {
@@ -521,6 +522,7 @@ export function buildTimiSnapshot(activeBoardOnly = false) {
         completedTasks: boardTasks.filter(task => task.done).length,
         archivedTasks: boardTasks.filter(task => Boolean(task.archivedAt)).length,
         partial: graphBranches.length > 40 || totalStages > 40 ||
+          graphBranches.some(branch => (branch.milestones || []).some(stage => (stage.taskIds || []).length > 40)) ||
           [...boardIdsByTask.values()].filter(ids => ids.includes(board.id)).length > 80,
         dependencies: graph.edges
           .filter(edge => stages.some(stage => stage.id === edge.source) && stages.some(stage => stage.id === edge.target))
@@ -1870,7 +1872,8 @@ export function useTimi() {
       pushMessage('agent', 'Доска изменилась. Уточните, где продолжить работу.', { failed: true })
       return
     }
-    const activeBoardOnly = Boolean(card)
+    // Always include every accessible board. A selected card is context, not a workspace permission boundary.
+    const activeBoardOnly = false
     const boardId = branches.activeBoardId
     const snapshot = {
       ...buildTimiSnapshot(activeBoardOnly),
