@@ -32,6 +32,18 @@ test('board management scope and task type/horizon are precise',()=>{
     tasks:[...scope.tasks,{id:'shared-task',title:'Чужая задача',type:'TASK_WEEK',boardIds:['shared']}],
   }
   assert.ok(prepareConfirmation([action('deleteBoard',{id:'test'})],viewerScope))
+  const editableOtherBoard={
+    ...viewerScope,
+    boards:viewerScope.boards.map(board => board.id === 'test' ? {...board,taskIds:['foreign-task']} : board),
+    tasks:[...viewerScope.tasks,{id:'foreign-task',title:'Задача другой доски',type:'TASK_WEEK',boardIds:['test']}],
+  }
+  assert.deepEqual(
+    authorizeWorkspaceActions('Измени задачу на доске Тестовая',[
+      action('updateTask',{id:'foreign-task',newTitle:'Разрешено'}),
+    ],editableOtherBoard,null),
+    [action('updateTask',{id:'foreign-task',newTitle:'Разрешено',boardId:'test'})],
+    'a read-only active board does not block another editable board',
+  )
   assert.deepEqual(
     authorizeWorkspaceActions('Измени задачу',[
       action('updateTask',{id:'shared-task',newTitle:'Нельзя'}),
