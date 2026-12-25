@@ -22,8 +22,28 @@ test('isolated PostgreSQL: memory survives pool restart, conflict, forget, cross
   const a = 'test-' + randomUUID(), b = 'test-' + randomUUID(), chat = randomUUID()
   const sharedBoard = randomUUID()
   let authorityReady = false
+  let aiSchemaReady = false
   try {
+    // Bootstrap the old released schema if the dedicated test database is new;
+    // ensureAiSchema must migrate it without losing a pending proposal.
+    const migrationSql = db.getDatabase()
+    await migrationSql`CREATE TABLE IF NOT EXISTS cof_ai_pending_actions (
+      user_id TEXT PRIMARY KEY, chat_id TEXT NOT NULL, scope TEXT NOT NULL,
+      actions JSONB NOT NULL, summary TEXT NOT NULL, expires_at TIMESTAMPTZ NOT NULL
+    )`
+    await migrationSql`INSERT INTO cof_ai_pending_actions(user_id,chat_id,scope,actions,summary,expires_at)
+      VALUES (${a},${chat},'legacy-scope','[]'::jsonb,'legacy fixture',NOW() + INTERVAL '5 minutes')`
     await storage.ensureAiSchema()
+    aiSchemaReady = true
+    const keys = await migrationSql`SELECT pg_get_constraintdef(oid) AS definition FROM pg_constraint
+      WHERE conrelid='cof_ai_pending_actions'::regclass AND contype='p'`
+    assert.deepEqual(keys.map(row=>row.definition), ['PRIMARY KEY (user_id, chat_id)'])
+    const legacy = await migrationSql`SELECT summary FROM cof_ai_pending_actions WHERE user_id=${a} AND chat_id=${chat}`
+    assert.equal(legacy[0]?.summary, 'legacy fixture')
+    const life = await migrationSql`SELECT to_regclass('cof_ai_life_consent') IS NOT NULL AS available`
+    assert.equal(life[0]?.available,true)
+    await migrationSql`DELETE FROM cof_ai_pending_actions WHERE user_id=${a} AND chat_id=${chat}`
+
     assert.equal(await memory.saveTimiUserFact(a, 'name', 'Алексей', 'automatic'), true)
     assert.equal(await memory.saveTimiUserFact(a, 'name', 'Дмитрий', 'automatic'), false)
     assert.equal(await memory.saveTimiUserFact(a, 'name', 'Дмитрий', 'explicit'), true)
@@ -113,8 +133,14 @@ test('isolated PostgreSQL: memory survives pool restart, conflict, forget, cross
       await sql`DELETE FROM cof_shared_boards WHERE id = ${sharedBoard} AND owner_id = ${a}`
       await sql`DELETE FROM cof_sync_state WHERE user_id IN (${a}, ${b})`
     }
-    await storage.deleteAllAiData(a)
-    await storage.deleteAllAiData(b)
+    if (aiSchemaReady) {
+      await storage.deleteAllAiData(a)
+      await storage.deleteAllAiData(b)
+    } else {
+      const sql = db.getDatabase()
+      const tables = await sql`SELECT to_regclass('cof_ai_pending_actions') IS NOT NULL AS available`
+      if (tables[0]?.available) await sql`DELETE FROM cof_ai_pending_actions WHERE user_id=${a} AND chat_id=${chat}`
+    }
     db.resetDatabasePool()
   }
 })

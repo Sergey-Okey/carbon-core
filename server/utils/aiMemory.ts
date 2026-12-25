@@ -103,14 +103,14 @@ export async function ensureAiSchema(): Promise<void> {
         PRIMARY KEY (user_id, chat_id)
       )
     `
-    await sql`DO $ BEGIN
+    await sql`DO $cof_pending_actions$ BEGIN
       LOCK TABLE cof_ai_pending_actions IN ACCESS EXCLUSIVE MODE;
       IF EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'cof_ai_pending_actions'::regclass
         AND conname = 'cof_ai_pending_actions_pkey' AND pg_get_constraintdef(oid) = 'PRIMARY KEY (user_id)') THEN
         ALTER TABLE cof_ai_pending_actions DROP CONSTRAINT cof_ai_pending_actions_pkey;
         ALTER TABLE cof_ai_pending_actions ADD PRIMARY KEY (user_id, chat_id);
       END IF;
-    END $`
+    END; $cof_pending_actions$`
     await sql`
       CREATE TABLE IF NOT EXISTS cof_ai_life_consent (
         user_id TEXT NOT NULL,
