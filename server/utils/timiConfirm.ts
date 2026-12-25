@@ -46,7 +46,7 @@ export function bulkArchiveActions(snapshot: AiPromptWorkspaceSnapshot | null): 
       (board.stages || []).some(stage => (stage.taskIds || []).includes(task.id))).map(board => board.id)
     const ids = inferredIds.length ? inferredIds : task.onBoard && snapshot.activeBoard?.id ? [snapshot.activeBoard.id] : []
     const standalone = ids.length === 0 && task.onBoard !== true && !(task.stageIds?.length)
-    if (snapshot.activeBoardOnly && !ids.includes(snapshot.activeBoard?.id || '') && !standalone) return false
+    if (snapshot.activeBoardOnly && !ids.includes(snapshot.activeBoard?.id || '')) return false
     const memberships = ids.map(id => boards.find(board => board.id === id))
     return standalone || (ids.length > 0 && memberships.length === ids.length && memberships.every(canEdit))
   }).map(task => {
@@ -119,7 +119,7 @@ export function prepareConfirmation(actions: TimiAction[], snapshot: AiPromptWor
         const boardIds = Array.isArray((task as { boardIds?: string[] }).boardIds) ? (task as { boardIds?: string[] }).boardIds! : []
         const onActiveBoard = Boolean(task.onBoard || boardIds.includes(snapshot.activeBoard?.id || ''))
         const standalone = isStandaloneTask(task)
-        return !except.has(task.type) && (!snapshot.activeBoardOnly || onActiveBoard || standalone) &&
+        return !except.has(task.type) && (!snapshot.activeBoardOnly || onActiveBoard) &&
           (includeArchived ? (!task.done || archived) : (!task.done && !archived))
       })
       if (!rows.length || rows.some(task => seen.has(task.id))) return null
