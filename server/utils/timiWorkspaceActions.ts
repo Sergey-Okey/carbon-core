@@ -169,6 +169,7 @@ export function authorizeWorkspaceActions(
         action.kind === 'createTask' || action.kind === 'createBoardPlan' ||
         action.kind === 'advancePlan' || action.kind === 'decorateBoard' ||
         action.kind === 'decorateBranch') {
+      if (action.kind === 'createBoardPlan' && typeof p.name === 'string') continue
       const board = chooseBoard(boards.map(item => item.id), p.boardId)
       if (!board) continue
       if (action.kind === 'createMilestone' && p.branch && !boardForBranch(String(p.branch), board)) continue
