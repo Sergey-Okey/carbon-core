@@ -187,7 +187,7 @@ async function respondToTimi(
   if (userMemoryCommand) {
     if (userMemoryCommand.kind === 'invalid') return local(guideReply('Не удалось распознать поле. Можно сохранять имя, возраст, город, профессию, навыки, долгосрочную цель и предпочтения.'))
     if (regenerate || voiceInput) return local(guideReply('Управление постоянной памятью доступно текстовой командой.'))
-    if (!session?.id || !profileAvailable) return local(guideReply('Для постоянной памяти нужен аккаунт с подключённой базой. Ничего не изменил.'))
+    if (!session?.id || !profileAvailable) return local(guideReply('Войди в аккаунт с подключённой базой, чтобы пользоваться постоянной памятью. Ничего не изменил.'))
     try {
       await ensureAiSchema()
       await ensureTimiUserMemorySchema()
@@ -204,7 +204,7 @@ async function respondToTimi(
       const summary = [...guideFacts({ ...legacyProfile, budget: undefined }), ...formatTimiUserFacts(facts.filter(fact => fact.field !== 'city'))]
       const response = userMemoryCommand.kind === 'show'
         ? summary.length ? 'Постоянная память: ' + summary.join('; ') + '. Изменить: «Запомни: город — Казань». Удалить: «Забудь город».'
-          : 'Пока постоянная память пуста. Можешь сказать: «Запомни: имя — Сергей».'
+          : 'Пока ничего не сохранено в постоянной памяти. Можешь сказать: «Запомни: имя — Сергей».'
         : userMemoryCommand.kind === 'save'
           ? 'Сохранил в постоянную память: ' + TIMI_USER_MEMORY_FIELDS[userMemoryCommand.field] + ' — ' + userMemoryCommand.value + '.'
           : 'Удалил поле «' + TIMI_USER_MEMORY_FIELDS[userMemoryCommand.field] + '» из постоянной памяти.'
