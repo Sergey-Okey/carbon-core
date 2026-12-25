@@ -21,9 +21,12 @@
         </table>
       </div>
       <p v-else-if="block.kind === 'paragraph'"><TimiTextParts :parts="block.lines[0]" /></p>
-      <component :is="block.kind === 'ordered' ? 'ol' : 'ul'" v-else class="timi-response__list" :start="block.kind === 'ordered' ? block.start : undefined">
+      <ol v-else-if="block.kind === 'ordered'" class="timi-response__list" :start="block.start">
         <li v-for="(line, lineIndex) in block.lines" :key="lineIndex"><TimiTextParts :parts="line" /></li>
-      </component>
+      </ol>
+      <ul v-else class="timi-response__list">
+        <li v-for="(line, lineIndex) in block.lines" :key="lineIndex"><TimiTextParts :parts="line" /></li>
+      </ul>
     </template>
   </div>
 </template>
