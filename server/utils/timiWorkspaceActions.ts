@@ -139,7 +139,7 @@ export function authorizeWorkspaceActions(
     }
 
     if (action.kind === 'deleteTasks') {
-      if (snapshot?.mobile || snapshot?.readOnly) continue
+      if (snapshot?.mobile || snapshot?.activeBoardOnly) continue
       out.push(action)
       continue
     }
