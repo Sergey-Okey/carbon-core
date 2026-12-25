@@ -240,6 +240,51 @@ describe('useTimi: недостающие типы отмены', () => {
     expect(timi.appliedActions.value).toEqual([])
   })
 
+  it('keeps task undo pending when any linked board becomes read-only', async () => {
+    const branches = useBranchesStore()
+    const tasks = useTasksStore()
+    const task = tasks.addTask({ title: 'Старая задача', type: 'TASK_DAY', tagIds: [] })!
+    const firstBoardId = branches.activeBoardId
+    branches.linkTaskToActiveBoard(task.id)
+    const second = branches.addBoard({ name: 'Вторая доска' })!
+    branches.withBoardContext(second.id, () => branches.linkTaskToActiveBoard(task.id))
+
+    const timi = await apply([{
+      kind: 'updateTask',
+      payload: { id: task.id, boardId: firstBoardId, newTitle: 'Новое название' },
+    }])
+    const report = timi.appliedActions.value[0]
+    expect(task.title).toBe('Новое название')
+
+    branches.updateBoard(second.id, { shared: true, role: 'viewer' })
+    timi.undoAppliedAction(report.id)
+    await flushPromises()
+
+    expect(task.title).toBe('Новое название')
+    expect(timi.appliedActions.value).toContain(report)
+  })
+
+  it('keeps completion undo pending when any linked board becomes read-only', async () => {
+    const branches = useBranchesStore()
+    const tasks = useTasksStore()
+    const task = tasks.addTask({ title: 'Задача', type: 'TASK_DAY', tagIds: [] })!
+    const firstBoardId = branches.activeBoardId
+    branches.linkTaskToActiveBoard(task.id)
+    const second = branches.addBoard({ name: 'Вторая доска' })!
+    branches.withBoardContext(second.id, () => branches.linkTaskToActiveBoard(task.id))
+
+    const timi = await apply([{ kind: 'completeTask', payload: { id: task.id, boardId: firstBoardId } }])
+    const report = timi.appliedActions.value[0]
+    expect(task.done).toBe(true)
+
+    branches.updateBoard(second.id, { shared: true, role: 'viewer' })
+    timi.undoAppliedAction(report.id)
+    await flushPromises()
+
+    expect(task.done).toBe(true)
+    expect(timi.appliedActions.value).toContain(report)
+  })
+
   it('undoes a milestone on its original board while preserving the currently selected board', async () => {
     const branches = useBranchesStore()
     const boardId = branches.activeBoardId
