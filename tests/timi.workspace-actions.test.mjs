@@ -231,7 +231,6 @@ test('partial workspace snapshots fail closed for ambiguous mutations and bulk a
   assert.equal(authorizeWorkspaceActions('Переименуй этап foreign-stage',[action('updateMilestone',{id:'foreign-stage',name:'Новое'})],partialStages,null)[0].payload.boardId,'test')
   const partialDependencies={...scope,boards:[{...scope.boards[0],stages:[{id:'one',title:'Один'},{id:'two',title:'Два'}],dependenciesPartial:true}]}
   assert.deepEqual(authorizeWorkspaceActions('Свяжи этапы',[action('linkStages',{from:'one',to:'two'})],partialDependencies,null),[])
-  const partialTasks={...scope,tasksPartial:true}
   assert.deepEqual(authorizeWorkspaceActions('Переименуй задачу',[action('updateTask',{id:'t',newTitle:'Новое'})],partialTasks,null),[])
   assert.equal(authorizeWorkspaceActions('Переименуй задачу t',[action('updateTask',{id:'t',newTitle:'Новое'})],partialTasks,null)[0].payload.boardId,'b')
   assert.deepEqual(authorizeWorkspaceActions('Отметь привычку зарядка',[action('completeTask',{id:'h'})],{...partialTasks,habits:[{id:'h',title:'Зарядка'}]},null),[action('completeTask',{id:'h'})])
