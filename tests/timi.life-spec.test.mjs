@@ -10,6 +10,7 @@ const { normalizeReply } = await jiti.import('../server/utils/aiProtocol.ts')
 const { allowedGuideActions } = await jiti.import('../server/utils/timiGuide.ts')
 const { needsActionConfirmation, bulkArchiveActions, prepareConfirmation } = await jiti.import('../server/utils/timiConfirm.ts')
 const { executeTimiTool, requestTimiTools } = await jiti.import('../server/utils/timiTools.ts')
+const { authorizeWorkspaceActions } = await jiti.import('../server/utils/timiWorkspaceActions.ts')
 const cfg = { model:'deepseek/deepseek-v4.1-flash-1214', transport:'polza', baseUrl:'https://polza.ai/api/v1', apiKey:'fixture-not-real', timeoutMs:1000 }
 const scope = { activeBoard:{id:'b',name:'Цель'}, activeBoardOnly:true, tasks:[{id:'a',title:'Проверить спрос',type:'TASK_WEEK',onBoard:true},{id:'other',type:'TASK_WEEK',title:'Чужая задача',onBoard:false}], habits:[{id:'h', title:'Ходить'}], boards:[{id:'b',name:'Цель'}], planning:{partial:false} }
 test('Polza: Flash для команд, Luna для диалога, целей и их уточнений', t => {
@@ -244,7 +245,7 @@ test('workspace tools expose scoped task and stage operations', async () => {
   assert.equal((await invoke('advance_plan', {}, 'Продвинь план на следующий этап')).action?.kind, 'advancePlan')
 })
 
-test('workspace tools reject identifiers outside the active board', async () => {
+test('workspace authorization rejects identifiers outside the available boards', async () => {
   const ctx = { input: 'Переименуй этап', snapshot: {
     ...scope,
     activeBoardOnly: false,
@@ -256,7 +257,9 @@ test('workspace tools reject identifiers outside the active board', async () => 
     id: name, type: 'function',
     function: { name, arguments: JSON.stringify(args) },
   }, ctx)
-  assert.equal((await invoke('update_milestone', { milestone_id: 'foreign-stage', title: 'Подмена' })).action, undefined)
+  const proposed = await invoke('update_milestone', { milestone_id: 'foreign-stage', title: 'Подмена' })
+  assert.equal(proposed.action?.kind, 'updateMilestone')
+  assert.deepEqual(authorizeWorkspaceActions(ctx.input, [proposed.action], ctx.snapshot, null), [])
   assert.equal((await invoke('complete_task', { task_id: 'foreign-task' })).action, undefined)
   assert.equal((await invoke('link_stages', { from: 'stage-1', to: 'foreign-stage' })).action, undefined)
   assert.equal((await invoke('move_milestone', { milestone_id: 'stage-1', branch: 'foreign-branch' })).action, undefined)
