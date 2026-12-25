@@ -538,7 +538,7 @@ async function respondToTimi(
   }
 
   // The client may auto-apply actions. Advice, ambiguity and retries stay read-only.
-  const allowChanges = !regenerate && !voiceInput && !next && (!snapshot?.readOnly || Boolean(boardRequest && !snapshot.activeBoardOnly)) && !reply.question
+  const allowChanges = !regenerate && !voiceInput && !next && (!snapshot?.readOnly || Boolean(snapshot && !snapshot.activeBoardOnly)) && !reply.question
   const liveWidget = voiceInput ? undefined : selectLiveWidget(reply)
   const proposed = planMode === 'refine' ? [...toolProposals, ...reply.actions] : toolProposals.length ? toolProposals : reply.actions
   const uniqueProposed = [...new Map(proposed.map(action => [JSON.stringify(action), action])).values()]
