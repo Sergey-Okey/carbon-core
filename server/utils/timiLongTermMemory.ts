@@ -50,7 +50,7 @@ export function extractStableUserFacts(input: string): Partial<Record<TimiUserMe
   const found: Partial<Record<TimiUserMemoryField, string>> = {}
   const patterns: Array<[TimiUserMemoryField, RegExp, (match: RegExpMatchArray) => string]> = [
     ['name', /(?:^|[.!?;\n]\s*)меня зовут\s+([^.!?;\n,]{2,60})/iu, m => m[1] ?? ''],
-    ['age', /(?:^|[.!?;\n]\s*)мне\s+(\d{1,3})\s+лет(?:\b|$)/iu, m => m[1] ?? ''],
+    ['age', /(?:^|[.!?;\n]\s*)мне\s+(\d{1,3})\s+лет(?=$|[\s.,!?;])/iu, m => m[1] ?? ''],
     ['city', /(?:^|[.!?;\n]\s*)я (?:постоянно )?живу в\s+([^.!?;\n,:]{2,70})/iu, m => m[1] ?? ''],
     ['profession', /(?:^|[.!?;\n]\s*)(?:моя профессия|по профессии я|я работаю)\s*(?:это|—|:)?\s*([^.!?;\n]{2,100})/iu, m => m[1] ?? ''],
     ['skills', /(?:^|[.!?;\n]\s*)мои навыки\s*[:—-]\s*([^.!?;\n]{2,150})/iu, m => m[1] ?? ''],
