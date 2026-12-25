@@ -838,7 +838,7 @@ export const useBranchesStore = defineStore(
             .filter(milestone => milestone.taskIds.includes(taskId))
             .map(milestone => milestone.id)
           const direct = (branch.directTaskIds || []).includes(taskId) ||
-            (!branch.directTaskIds && branch.taskIds.includes(taskId) && milestoneIds.length === 0)
+            (!(branch.directTaskIds?.length) && branch.taskIds.includes(taskId) && milestoneIds.length === 0)
           if (direct || milestoneIds.length) {
             links.push({ boardId: board.id, branchId: branch.id, direct, milestoneIds })
           }
