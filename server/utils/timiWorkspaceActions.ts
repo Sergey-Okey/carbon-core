@@ -21,74 +21,165 @@ function directBoardReference(input: string, board: { id: string; name: string }
   return line.includes('«'+name+'»') || line.includes('"'+name+'"') || line.split(/[^\p{L}\p{N}]+/u).includes(name) || (name.includes(' ') && line.includes(name))
 }
 
-export function authorizeWorkspaceActions(input: string, actions: TimiAction[], snapshot: AiPromptWorkspaceSnapshot | null, boardRequest: ReturnType<typeof workspaceBoardIntent>): TimiAction[] {
-  const boards=Array.isArray(snapshot?.boards)?snapshot.boards.filter(row=>row && typeof row.id==='string' && typeof row.name==='string'):[]
+export function authorizeWorkspaceActions(
+  input: string,
+  actions: TimiAction[],
+  snapshot: AiPromptWorkspaceSnapshot | null,
+  boardRequest: ReturnType<typeof workspaceBoardIntent>,
+): TimiAction[] {
+  const boards = Array.isArray(snapshot?.boards)
+    ? snapshot.boards.filter(row => row && typeof row.id === 'string' && typeof row.name === 'string')
+    : []
+  const activeId = snapshot?.activeBoard?.id || ''
+  const canEdit = (board: typeof boards[number] | undefined) =>
+    Boolean(board) && board!.role !== 'viewer' && board!.role !== 'copy' &&
+    (!board!.shared || board!.role === 'owner' || board!.role === 'editor' || board!.role === 'member')
+  const mentioned = boards.filter(board => directBoardReference(input, board, activeId))
+  const explicitBoard = mentioned.length === 1 ? mentioned[0] : undefined
+  const getBoard = (id: unknown) => boards.find(board => board.id === String(id || ''))
+  const taskRows = Array.isArray(snapshot?.tasks) ? snapshot.tasks : []
+  const habitRows = Array.isArray(snapshot?.habits) ? snapshot.habits : []
+  const desired = requestedTaskObject(input)
+  const horizon = requestedTaskHorizon(input)
+  const due = relativeTaskDate(input, snapshot?.nowLocal)
+
   if (boardRequest) {
-    const {operation,context}=boardRequest
+    const { operation, context } = boardRequest
+    if (snapshot?.mobile && operation !== 'rename') return []
     if (snapshot?.activeBoardOnly && operation !== 'rename') return []
-    const targetContext = (operation === 'rename' ? context.replace(/\s+(?:в|на)\s+[^\n]+$/iu, '') : context)
-    const referenced=boards.filter(board=>directBoardReference(targetContext,board,snapshot?.activeBoard?.id))
-    const longest=Math.max(0,...referenced.map(board=>board.name.length))
-    const matching=referenced.filter(board=>board.name.length===longest)
+    const targetContext = operation === 'rename'
+      ? context.replace(/\s+(?:в|на)\s+[^\n]+$/iu, '')
+      : context
+    const referenced = boards.filter(board => directBoardReference(targetContext, board, activeId))
+    const longest = Math.max(0, ...referenced.map(board => board.name.length))
+    const matching = referenced.filter(board => board.name.length === longest)
     if (operation === 'rename' && !matching.length && /переименуй\s+(?:мне\s+)?доску\s+(?:в|на)\s+/iu.test(context)) {
-      const active=boards.find(board=>board.id===snapshot?.activeBoard?.id)
-      if(active) matching.push(active)
+      const active = getBoard(activeId)
+      if (active) matching.push(active)
     }
-    return actions.filter(action=>{
-      if(operation==='create') return (action.kind==='createBoard'||action.kind==='createBoardPlan') && typeof action.payload.name==='string' && !boards.some(board=>board.name.toLocaleLowerCase()===String(action.payload.name).trim().slice(0,48).toLocaleLowerCase())
-      if(action.kind!==(operation==='rename'?'updateBoard':'deleteBoard'))return false
-      const board=boards.find(row=>row.id===action.payload.id)
-      if(!board || (snapshot?.activeBoardOnly && board.id!==snapshot.activeBoard?.id))return false
-      if(matching.length!==1 || matching[0].id!==board.id)return false
-      if(operation==='delete')return ownBoard(board)&&boards.length>1
-      return ownBoard(board)||(board.shared&&(board.role==='owner'||board.role==='editor'))
-    }).slice(0,1)
-  }
-  const desired=requestedTaskObject(input)
-  const horizon=requestedTaskHorizon(input)
-  const due=relativeTaskDate(input,snapshot?.nowLocal)
-  const rows=Array.isArray(snapshot?.tasks)?snapshot.tasks:[]
-  const habits=Array.isArray(snapshot?.habits)?snapshot.habits:[]
-  const activeBoard=boards.find(board=>board.id===snapshot?.activeBoard?.id)
-  const activeStageIds=new Set((activeBoard?.stages??[]).map(stage=>stage.id))
-  const activeTaskIds=new Set(rows.filter(row=>row && row.type?.startsWith('TASK_') && (row.onBoard || (row.stageIds??[]).some(id=>activeStageIds.has(id)))).map(row=>row.id))
-  const habitIds=new Set(habits.map(row=>row.id))
-  const branchRows=Array.isArray(snapshot?.activeBoardBranches)?snapshot.activeBoardBranches:[]
-  const branchNames=new Set(branchRows.flatMap(branch=>[branch.id,branch.name]))
-  return actions.flatMap(action=>{
-    const p=action.payload
-    const id=String(p.id??'')
-    // Fail closed for every ID-targeted mutation, even when the intent parser
-    // could not classify the user's wording as a task or stage request.
-    if(action.kind==='updateTask' && !activeTaskIds.has(id) && !(desired==='habit' && habitIds.has(id)))return []
-    if((action.kind==='deleteTask'||action.kind==='archiveTask')&&!activeTaskIds.has(id))return []
-    if(action.kind==='completeTask' && !(desired==='habit'?habitIds.has(id):activeTaskIds.has(id)))return []
-    if(['updateMilestone','deleteMilestone','moveMilestone','addStageTasks'].includes(action.kind)&&!activeStageIds.has(id))return []
-    if(action.kind==='linkStages' && (!activeStageIds.has(String(p.from??''))||!activeStageIds.has(String(p.to??''))||p.from===p.to))return []
-    if(action.kind==='createMilestone' && (typeof p.branch==='string'?!branchNames.has(p.branch):branchRows.length>1))return []
-    if(action.kind==='moveMilestone' && !branchNames.has(String(p.branch??'')))return []
-    if(['createBoardPlan','createBranch','createTask','createMilestone','advancePlan','decorateBoard'].includes(action.kind)&&(!activeBoard||snapshot?.readOnly))return []
-    if(action.kind==='decorateBranch' && (!activeBoard||snapshot?.readOnly||!branchNames.has(String(p.branch??''))))return []
-    if (action.kind==='createBoard'||action.kind==='updateBoard'||action.kind==='deleteBoard') return []
-    if(action.kind==='createTask'||action.kind==='createHabit'){
-      if(desired==='habit')return unsupportedHabitFrequency(input)||p.frequency && p.frequency!=='daily'?[]:[{kind:'createHabit' as const,payload:{title:p.title,frequency:'daily'}}]
-      if(desired==='task' || action.kind==='createTask'){
-        if(!desired && p.type==='HABIT')return []
-        const type=horizon || (typeof p.type==='string'&&p.type.startsWith('TASK_')?p.type:'TASK_DAY')
-        if(p.dueTime&&type!=='TASK_DAY')return []
-        const payload={...p,type,...(due?{dueDate:due}:{})}
-        return [{kind:'createTask' as const,payload}]
+    return actions.filter(action => {
+      if (operation === 'create') {
+        return (action.kind === 'createBoard' || action.kind === 'createBoardPlan') &&
+          typeof action.payload.name === 'string' &&
+          !boards.some(board => board.name.toLocaleLowerCase() === String(action.payload.name).trim().slice(0, 48).toLocaleLowerCase())
       }
-      if(unsupportedHabitFrequency(input)||p.frequency&&p.frequency!=='daily')return []
-      return [action]
+      if (action.kind !== (operation === 'rename' ? 'updateBoard' : 'deleteBoard')) return false
+      const board = getBoard(action.payload.id)
+      if (!board || (snapshot?.activeBoardOnly && board.id !== activeId)) return false
+      if (matching.length !== 1 || matching[0].id !== board.id) return false
+      if (operation === 'delete') return ownBoard(board) && boards.length > 1
+      return ownBoard(board) || (board.shared && (board.role === 'owner' || board.role === 'editor'))
+    }).slice(0, 1)
+  }
+
+  const taskBoardIds = (task: NonNullable<typeof taskRows[number]>): string[] => {
+    const declared = Array.isArray(task.boardIds) ? task.boardIds.filter(id => typeof id === 'string') : []
+    if (declared.length) return [...new Set(declared)]
+    return boards.filter(board =>
+      (board.taskIds || []).includes(task.id) ||
+      (board.stages || []).some(stage => (stage.taskIds || []).includes(task.id)),
+    ).map(board => board.id)
+  }
+  const chooseBoard = (candidateIds: string[], explicitId?: unknown) => {
+    const allowed = [...new Set(candidateIds)].map(id => getBoard(id)).filter((board): board is typeof boards[number] => Boolean(board))
+    if (explicitId) {
+      const selected = allowed.find(board => board.id === String(explicitId))
+      return selected && canEdit(selected) ? selected : undefined
     }
-    if(['updateTask','completeTask','deleteTask','archiveTask'].includes(action.kind)&&desired){
-      const target=String(p.id??'')
-      const list=desired==='habit'?habits:rows.filter(row=>row?.type?.startsWith('TASK_'))
-      if(!target||!list.some(row=>row?.id===target))return []
-      if(desired==='habit' && (action.kind==='archiveTask'||(action.kind==='updateTask'&&(p.type||p.dueDate||p.dueTime))))return []
-      if(action.kind==='updateTask'&&desired==='task')return [{...action,payload:{...p,...(horizon?{type:horizon}:{}),...(due?{dueDate:due}:{})}}]
+    if (explicitBoard && allowed.some(board => board.id === explicitBoard.id)) {
+      return canEdit(explicitBoard) ? explicitBoard : undefined
     }
-    return [action]
-  })
+    const active = allowed.find(board => board.id === activeId)
+    if (active) return canEdit(active) ? active : undefined
+    if (allowed.length === 1 && canEdit(allowed[0])) return allowed[0]
+    return undefined
+  }
+  const boardForStage = (id: string) => {
+    const matches = boards.filter(board => (board.stages || []).some(stage => stage.id === id))
+    return chooseBoard(matches.map(board => board.id))
+  }
+  const boardForBranch = (query: string, board?: typeof boards[number]) => {
+    const candidates = board ? [board] : boards
+    const matches = candidates.filter(item => (item.branchNodes || []).some(branch => branch.id === query || branch.name.toLocaleLowerCase() === query.toLocaleLowerCase()))
+    return matches.length === 1 ? matches[0] : undefined
+  }
+  const out: TimiAction[] = []
+
+  for (const action of actions) {
+    const p = action.payload || {}
+    const id = String(p.id ?? '')
+    if (['createBoard', 'updateBoard', 'deleteBoard'].includes(action.kind)) continue
+
+    if (['updateTask', 'completeTask', 'deleteTask', 'archiveTask'].includes(action.kind)) {
+      const task = taskRows.find(row => row?.id === id && row.type?.startsWith('TASK_'))
+      const habit = habitRows.find(row => row?.id === id)
+      if (action.kind === 'completeTask' && desired === 'habit' && habit) {
+        out.push(action)
+        continue
+      }
+      if (!task || (desired === 'habit' && action.kind !== 'completeTask')) continue
+      const board = chooseBoard(taskBoardIds(task), p.boardId)
+      if (!board) continue
+      if (action.kind === 'updateTask' && desired === 'habit') continue
+      out.push({ ...action, payload: { ...p, boardId: board.id } })
+      continue
+    }
+
+    if (action.kind === 'deleteTasks') {
+      if (snapshot?.mobile || snapshot?.readOnly) continue
+      out.push(action)
+      continue
+    }
+
+    if (['updateMilestone', 'deleteMilestone', 'moveMilestone', 'addStageTasks'].includes(action.kind)) {
+      const board = boardForStage(id)
+      const selected = p.boardId ? getBoard(p.boardId) : board
+      if (!board || !selected || board.id !== selected.id || !canEdit(board)) continue
+      if (action.kind === 'moveMilestone' && !boardForBranch(String(p.branch ?? ''), board)) continue
+      out.push({ ...action, payload: { ...p, boardId: board.id } })
+      continue
+    }
+
+    if (action.kind === 'linkStages') {
+      const from = String(p.from ?? '')
+      const to = String(p.to ?? '')
+      const fromBoards = boards.filter(board => (board.stages || []).some(stage => stage.id === from || stage.title.toLocaleLowerCase() === from.toLocaleLowerCase()))
+      const toBoards = boards.filter(board => (board.stages || []).some(stage => stage.id === to || stage.title.toLocaleLowerCase() === to.toLocaleLowerCase()))
+      const common = fromBoards.filter(board => toBoards.some(other => other.id === board.id))
+      const board = chooseBoard(common.map(item => item.id), p.boardId)
+      if (!board || from === to) continue
+      out.push({ ...action, payload: { ...p, boardId: board.id } })
+      continue
+    }
+
+    if (action.kind === 'createMilestone' || action.kind === 'createBranch' ||
+        action.kind === 'createTask' || action.kind === 'createBoardPlan' ||
+        action.kind === 'advancePlan' || action.kind === 'decorateBoard' ||
+        action.kind === 'decorateBranch') {
+      const board = chooseBoard(boards.map(item => item.id), p.boardId)
+      if (!board) continue
+      if (action.kind === 'createMilestone' && p.branch && !boardForBranch(String(p.branch), board)) continue
+      if (action.kind === 'decorateBranch' && !boardForBranch(String(p.branch ?? ''), board)) continue
+      if (action.kind === 'createTask') {
+        if (desired === 'habit' || p.type === 'HABIT') continue
+        const type = horizon || (typeof p.type === 'string' && p.type.startsWith('TASK_') ? p.type : 'TASK_DAY')
+        if (p.dueTime && type !== 'TASK_DAY') continue
+        out.push({ ...action, payload: { ...p, type, boardId: board.id, ...(due ? { dueDate: due } : {}) } })
+        continue
+      }
+      out.push({ ...action, payload: { ...p, boardId: board.id } })
+      continue
+    }
+
+    if (action.kind === 'createHabit') {
+      if (desired !== 'habit' || unsupportedHabitFrequency(input) || (p.frequency && p.frequency !== 'daily')) continue
+      out.push({ kind: 'createHabit', payload: { title: p.title, frequency: 'daily' } })
+      continue
+    }
+
+    if (action.kind === 'completeTask' && desired === 'habit') continue
+    out.push(action)
+  }
+
+  return out
 }
