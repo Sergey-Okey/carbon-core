@@ -82,7 +82,7 @@ export async function executeTimiTool(call: ModelCall, ctx: ToolContext): Promis
   switch (call.function.name) {
     case 'decompose_goal':
       if (!Array.isArray(args.stages)) return { result: 'Планируй через GROW: цель, этапы, проверяемые задачи. До трёх активных на горизонт.' }
-      proposal = { kind: 'createBoardPlan', payload: { horizon: args.horizon, stages: args.stages } }
+      proposal = { kind: 'createBoardPlan', payload: { horizon: args.horizon, stages: args.stages, boardId: args.board_id } }
       if (!allowsGuideChanges(ctx.input)) return { result: { draft: args.stages.slice(0, 12), note: 'Текстовый черновик. Не записан на доску.' } }
       break
     case 'create_task':
