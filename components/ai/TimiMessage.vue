@@ -49,7 +49,7 @@
       <ul>
         <li v-for="action in message.actions" :key="action.id" :class="{ 'is-warning': action.kind === 'warn' }">{{ action.text }}</li>
       </ul>
-      <p v-if="message.actions.some(action => action.boardChange && action.kind !== 'warn')">Откройте доску на компьютере, чтобы увидеть изменения.</p>
+      <p v-if="message.actions.some(action => action.boardChange && action.kind !== 'warn')">Откройте нужную доску, чтобы увидеть изменения.</p>
     </div>
 
     <p v-if="message.searched && !regenerating" class="timi-message__search">

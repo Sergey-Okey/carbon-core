@@ -9,18 +9,24 @@ export const CANCEL_ACTION = 'Отменить действие'
 
 function scopeOf(snapshot: AiPromptWorkspaceSnapshot | null): string | null {
   if (!snapshot?.activeBoard?.id || (snapshot.readOnly && snapshot.activeBoardOnly)) return null
-  const tasks = Array.isArray(snapshot.tasks) ? snapshot.tasks.filter(task => task && typeof task.id === 'string').map(task => [task.id, task.type, task.done, task.title]) : []
+  const tasks = Array.isArray(snapshot.tasks) ? snapshot.tasks.filter(task => task && typeof task.id === 'string').map(task => [task.id, task.type, task.done, task.title, Boolean((task as { archived?: boolean }).archived), Boolean(task.onBoard), (task as { boardIds?: string[] }).boardIds || [], task.stageIds || []]) : []
   const habits = Array.isArray(snapshot.habits) ? snapshot.habits.filter(task => task && typeof task.id === 'string').map(task => [task.id, 'HABIT', task.title]) : []
-  const boards = Array.isArray(snapshot.boards) ? snapshot.boards.filter(board => board && typeof board.id === 'string').map(board => [board.id, board.name, board.role ?? null, Boolean(board.shared)]) : []
+  const boards = Array.isArray(snapshot.boards) ? snapshot.boards.filter(board => board && typeof board.id === 'string') : []
   return createHash('sha256').update(JSON.stringify([
-    snapshot.activeBoard.id, snapshot.activeBoardOnly === true, Boolean(snapshot.readOnly),
-    tasks.sort(), habits.sort(), boards.sort(), Boolean(snapshot.planning?.partial),
+    snapshot.activeBoard.id, snapshot.activeBoardOnly === true, Boolean(snapshot.readOnly), Boolean(snapshot.tasksPartial),
+    tasks.sort(), habits.sort(),
+    boards.map(board => [board.id, board.name, board.role ?? null, Boolean(board.shared),
+      Boolean(board.branchesPartial), Boolean(board.stagesPartial),
+      (board.taskIds || []).slice().sort(),
+      (board.stages || []).map(stage => [stage.id, stage.title, (stage.taskIds || []).slice().sort()]).sort(),
+    ]).sort(),
+    Boolean(snapshot.mobile), Boolean(snapshot.planning?.partial),
   ])).digest('hex')
 }
 
 export function needsActionConfirmation(actions: TimiAction[], input: string): boolean {
   const count = actions.filter(action => action.kind === 'archiveTask' || action.kind === 'deleteTask' || action.kind === 'deleteMilestone').length
-  return count > 1 || actions.some(action => ['deleteTasks','deleteBoard','resetAnalytics'].includes(action.kind))
+  return count > 1 || actions.some(action => ['deleteTask','deleteMilestone','deleteTasks','deleteBoard','resetAnalytics'].includes(action.kind))
     || (actions.some(action => action.kind === 'archiveTask') && /(?:все|всё|всю|каждую|весь)/iu.test(input))
 }
 
@@ -29,47 +35,115 @@ export function isBulkArchiveRequest(input: string): boolean {
 }
 
 export function bulkArchiveActions(snapshot: AiPromptWorkspaceSnapshot | null): TimiAction[] {
-  if (!snapshot || snapshot.readOnly || snapshot.planning?.partial || !Array.isArray(snapshot.tasks)) return []
-  return snapshot.tasks.filter(task => task && typeof task.id === 'string' && !task.done && task.type?.startsWith('TASK_') && (!snapshot.activeBoardOnly || task.onBoard))
-    .map(task => ({ kind: 'archiveTask', payload: { id: task.id } }))
+  if (!snapshot || snapshot.mobile || snapshot.tasksPartial || snapshot.planning?.partial || !Array.isArray(snapshot.tasks)) return []
+  const boards = Array.isArray(snapshot.boards) ? snapshot.boards : []
+  const canEdit = (board: typeof boards[number] | undefined) => Boolean(board) && board!.role !== 'viewer' && board!.role !== 'copy' &&
+    (!board!.shared || ['owner', 'editor', 'member'].includes(board!.role ?? ''))
+  return snapshot.tasks.filter(task => {
+    if (!task || typeof task.id !== 'string' || task.done || (task as { archived?: boolean }).archived || !task.type?.startsWith('TASK_')) return false
+    const declaredIds = Array.isArray(task.boardIds) && task.boardIds.length ? task.boardIds : []
+    const inferredIds = declaredIds.length ? declaredIds : boards.filter(board => (board.taskIds || []).includes(task.id) ||
+      (board.stages || []).some(stage => (stage.taskIds || []).includes(task.id))).map(board => board.id)
+    const ids = inferredIds.length ? inferredIds : task.onBoard && snapshot.activeBoard?.id ? [snapshot.activeBoard.id] : []
+    const standalone = ids.length === 0 && task.onBoard !== true && !(task.stageIds?.length)
+    if (snapshot.activeBoardOnly && !ids.includes(snapshot.activeBoard?.id || '')) return false
+    const memberships = ids.map(id => boards.find(board => board.id === id))
+    return standalone || (ids.length > 0 && memberships.length === ids.length && memberships.every(canEdit))
+  }).map(task => {
+    const declaredIds = Array.isArray(task.boardIds) && task.boardIds.length ? task.boardIds : []
+    const boardIds = declaredIds.length ? declaredIds : boards.filter(board => (board.taskIds || []).includes(task.id) ||
+      (board.stages || []).some(stage => (stage.taskIds || []).includes(task.id))).map(board => board.id)
+    const fallbackIds = boardIds.length ? boardIds : task.onBoard && snapshot.activeBoard?.id ? [snapshot.activeBoard.id] : []
+    const boardId = fallbackIds.includes(snapshot.activeBoard?.id || '') ? snapshot.activeBoard?.id : fallbackIds[0]
+    return { kind: 'archiveTask', payload: { id: task.id, ...(boardId ? { boardId } : {}) } }
+  })
 }
 
 export function prepareConfirmation(actions: TimiAction[], snapshot: AiPromptWorkspaceSnapshot | null): { actions: TimiAction[]; summary: string; scope: string } | null {
   const scope = scopeOf(snapshot)
   if (!scope || !snapshot || !actions.length || (snapshot.planning?.partial && actions.some(action => action.kind !== 'deleteBoard'))) return null
-  // On a desktop viewer board, only deleting one OTHER owned personal board may be confirmed.
-  if (snapshot.readOnly && (actions.length !== 1 || actions[0]?.kind !== 'deleteBoard')) return null
   const tasks = Array.isArray(snapshot.tasks) ? snapshot.tasks.filter(task => task && typeof task.id === 'string') : []
   const habits = Array.isArray(snapshot.habits) ? snapshot.habits.filter(task => task && typeof task.id === 'string').map(task => ({ ...task, type: 'HABIT', done: false, onBoard: true })) : []
-  const visible = [...tasks, ...habits].filter(task => !snapshot.activeBoardOnly || task.onBoard)
+  const visible = [...tasks, ...habits]
   const boards = Array.isArray(snapshot.boards) ? snapshot.boards : []
+  const canEdit = (board: NonNullable<typeof boards[number]> | undefined) =>
+    Boolean(board) && board!.role !== 'viewer' && board!.role !== 'copy' &&
+    (!board!.shared || board!.role === 'owner' || board!.role === 'editor' || board!.role === 'member')
+  const taskBoardIds = (task: typeof visible[number]) => {
+    const declaredIds = Array.isArray((task as { boardIds?: string[] }).boardIds) ? (task as { boardIds?: string[] }).boardIds! : []
+    if (declaredIds.length) return declaredIds
+    const inferredIds = boards.filter(board => (board.taskIds || []).includes(task.id) ||
+      (board.stages || []).some(stage => (stage.taskIds || []).includes(task.id))).map(board => board.id)
+    if (inferredIds.length) return inferredIds
+    return task.onBoard && snapshot.activeBoard?.id ? [snapshot.activeBoard.id] : []
+  }
+  const isStandaloneTask = (task: typeof visible[number], requested?: unknown) =>
+    !snapshot.activeBoardOnly && !requested && taskBoardIds(task).length === 0 && task.onBoard !== true &&
+    !((task as { stageIds?: string[] }).stageIds?.length)
+  const boardForTask = (task: typeof visible[number], requested?: unknown) => {
+    const ids = taskBoardIds(task)
+    const candidates = boards.filter(board => ids.includes(board.id))
+    if (!candidates.length || candidates.length !== ids.length || candidates.some(board => !canEdit(board))) return undefined
+    if (requested) return candidates.find(board => board.id === String(requested) && canEdit(board))
+    const active = candidates.find(board => board.id === snapshot.activeBoard?.id)
+    if (active && canEdit(active)) return active
+    return candidates.length === 1 && canEdit(candidates[0]) ? candidates[0] : undefined
+  }
+  if (actions.filter(action => action.kind === 'deleteBoard').length > 1) return null
   const approved: TimiAction[] = []
   const summary: string[] = []
   const seen = new Set<string>()
   for (const action of actions) {
     if (action.kind === 'archiveTask' || action.kind === 'deleteTask') {
       const row = visible.find(item => item.id === action.payload.id)
-      if (!row || row.done || (action.kind === 'archiveTask' && !row.type?.startsWith('TASK_')) || seen.has(row.id)) return null
+      if (!row || !row.type?.startsWith('TASK_') ||
+          (action.kind === 'archiveTask' && (row.done || Boolean((row as { archived?: boolean }).archived))) || seen.has(row.id)) return null
+      const board = boardForTask(row, action.payload.boardId)
+      const standalone = isStandaloneTask(row, action.payload.boardId)
+      if (!board && !standalone) return null
       seen.add(row.id)
-      approved.push({ kind: action.kind, payload: { id: row.id } })
+      approved.push({ kind: action.kind, payload: { id: row.id, ...(board ? { boardId: board.id } : {}) } })
       summary.push((action.kind === 'archiveTask' ? 'Архивировать: ' : 'Удалить: ') + row.title.slice(0, 100))
     } else if (action.kind === 'deleteTasks') {
-      if (action.payload.includeArchived === true) return null // archived task IDs aren't in the visible snapshot.
+      if (snapshot.tasksPartial) return null // the full target set is not available.
       const except = new Set(Array.isArray(action.payload.exceptTypes) ? action.payload.exceptTypes : ['HABIT'])
-      const ids = visible.filter(task => !task.done && !except.has(task.type)).map(task => task.id)
-      if (!ids.length || ids.some(id => seen.has(id))) return null
-      ids.forEach(id => seen.add(id))
-      approved.push({ kind: 'deleteTasks', payload: { exceptTypes: [...except], ids } })
-      summary.push('Удалить ' + ids.length + ' открытых задач из видимого списка')
+      const includeArchived = action.payload.includeArchived === true
+      const requestedIds = Array.isArray(action.payload.ids)
+        ? new Set(action.payload.ids.filter((id): id is string => typeof id === 'string'))
+        : null
+      if (requestedIds && !requestedIds.size) return null
+      const rows = visible.filter(task => {
+        if (requestedIds && !requestedIds.has(task.id)) return false
+        if (!task.type?.startsWith('TASK_')) return false
+        const archived = Boolean((task as { archived?: boolean }).archived)
+        const boardIds = Array.isArray((task as { boardIds?: string[] }).boardIds) ? (task as { boardIds?: string[] }).boardIds! : []
+        const onActiveBoard = Boolean(task.onBoard || boardIds.includes(snapshot.activeBoard?.id || ''))
+        const standalone = isStandaloneTask(task)
+        return !except.has(task.type) && (!snapshot.activeBoardOnly || onActiveBoard) &&
+          (includeArchived ? (!task.done || archived) : (!task.done && !archived))
+      })
+      if (!rows.length || rows.some(task => seen.has(task.id))) return null
+      const expanded = rows.map(task => {
+        const ids = taskBoardIds(task)
+        const preferred = ids.includes(snapshot.activeBoard?.id || '') ? snapshot.activeBoard?.id : ids[0]
+        const board = boardForTask(task, preferred)
+        if (board) return { kind: 'deleteTask' as const, payload: { id: task.id, boardId: board.id } }
+        return isStandaloneTask(task) ? { kind: 'deleteTask' as const, payload: { id: task.id } } : null
+      })
+      if (expanded.some(action => !action)) return null
+      rows.forEach(task => seen.add(task.id))
+      approved.push(...expanded as TimiAction[])
+      summary.push('Удалить ' + rows.length + ' открытых задач из выбранных досок')
     } else if (action.kind === 'deleteBoard') {
       const board = boards.find(item => item && item.id === action.payload.id)
-      if (snapshot.activeBoardOnly || !board || board.shared || (board.role && board.role !== 'owner') || boards.length <= 1 || (snapshot.readOnly && board.id === snapshot.activeBoard?.id)) return null
+      if (snapshot.mobile || snapshot.activeBoardOnly || !board || board.shared || (board.role && board.role !== 'owner') || boards.length <= 1 || (snapshot.readOnly && board.id === snapshot.activeBoard?.id)) return null
       approved.push({ kind: 'deleteBoard', payload: { id: board.id } })
       summary.push('Удалить доску «' + board.name.slice(0, 100) + '»')
     } else if (action.kind === 'deleteMilestone') {
-      const stage = boards.find(item => item && item.id === snapshot.activeBoard?.id)?.stages?.find(item => item.id === action.payload.id)
-      if (!stage) return null
-      approved.push({ kind: 'deleteMilestone', payload: { id: stage.id } })
+      const board = boards.find(item => item && item.id === action.payload.boardId)
+      const stage = board?.stages?.find(item => item.id === action.payload.id)
+      if (!board || !canEdit(board) || !stage) return null
+      approved.push({ kind: 'deleteMilestone', payload: { id: stage.id, boardId: board.id } })
       summary.push('Удалить этап «' + stage.title.slice(0, 100) + '»')
     } else if (action.kind === 'resetAnalytics') {
       if (snapshot.activeBoardOnly) return null
@@ -108,12 +182,7 @@ export async function consumeConfirmation(userId: string, chatId: string, snapsh
     RETURNING actions`
   const actions = rows[0]?.actions
   if (!Array.isArray(actions) || !actions.length || actions.length > 60) return guideReply('Подтверждение устарело или состав задач изменился. Повтори исходную просьбу.')
-  if (snapshot?.readOnly) {
-    // Revalidate the exception on consumption, never release other destructive operations.
-    const prepared = actions.length === 1 && actions[0]?.kind === 'deleteBoard' && actions[0]?.payload
-      ? prepareConfirmation(actions as TimiAction[], snapshot) : null
-    if (!prepared) return guideReply('Доска недоступна для изменения. Ничего не изменено.')
-    return { ...guideReply('Подтверждение принято. Применяю согласованные изменения.'), actions: prepared.actions }
-  }
-  return { ...guideReply('Подтверждение принято. Применяю согласованные изменения.'), actions: actions as TimiAction[] }
+  const prepared = prepareConfirmation(actions as TimiAction[], snapshot)
+  if (!prepared) return guideReply('Доска или один из объектов недоступны для изменения. Ничего не изменено.')
+  return { ...guideReply('Подтверждение принято. Применяю согласованные изменения.'), actions: prepared.actions }
 }

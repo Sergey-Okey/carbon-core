@@ -357,6 +357,7 @@ export const useTasksStore = defineStore(
       }
       delete (restoredTask as Partial<DeletedTask>).deletedAt
       tasks.value.push(restoredTask)
+      useBranchesStore().refreshMilestonesByTaskId(id)
       return restoredTask
     }
 

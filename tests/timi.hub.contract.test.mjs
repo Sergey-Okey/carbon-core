@@ -558,7 +558,7 @@ test('useTimi talks to the agent endpoint and keeps durable memory', async () =>
   assert.match(composable, /\$fetch<ChatResponse>\('\/api\/ai\/act'/)
   assert.match(
     composable,
-    /const snapshot = \{\s*\.\.\.buildTimiSnapshot\(activeBoardOnly\),\s*\.\.\.\(card \? \{ selectedCard: card \} : \{\}\)/,
+    /const snapshot = \{\s*\.\.\.buildTimiSnapshot\(false\),\s*\.\.\.\(card \? \{ selectedCard: card \} : \{\}\)/,
     'снимок запроса включает контекст доски и выбранную карточку при наличии',
   )
   assert.match(

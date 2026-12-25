@@ -240,7 +240,92 @@ describe('useTimi: недостающие типы отмены', () => {
     expect(timi.appliedActions.value).toEqual([])
   })
 
-  it('preserves milestone undo while its board is inactive and restores it after returning', async () => {
+  it('keeps board rename undo pending after edit permission is revoked', async () => {
+    const branches = useBranchesStore()
+    const board = branches.addBoard({ name: 'Исходная' })!
+    const timi = await apply([{
+      kind: 'updateBoard',
+      payload: { id: board.id, boardId: board.id, name: 'Новое название' },
+    }])
+    const report = timi.appliedActions.value[0]
+    expect(board.name).toBe('Новое название')
+
+    branches.updateBoard(board.id, { shared: true, role: 'viewer' })
+    timi.undoAppliedAction(report.id)
+    await flushPromises()
+
+    expect(board.name).toBe('Новое название')
+    expect(timi.appliedActions.value).toContain(report)
+  })
+
+  it('keeps created-task undo pending when any linked board becomes read-only', async () => {
+    const branches = useBranchesStore()
+    const tasks = useTasksStore()
+    const firstBoardId = branches.activeBoardId
+    const timi = await apply([{
+      kind: 'createTask',
+      payload: { title: 'Созданная задача', type: 'TASK_DAY', boardId: firstBoardId },
+    }])
+    const created = tasks.tasks.find(task => task.title === 'Созданная задача')!
+    const report = timi.appliedActions.value[0]
+    expect(created).toBeTruthy()
+
+    const second = branches.addBoard({ name: 'Вторая доска' })!
+    branches.withBoardContext(second.id, () => branches.linkTaskToActiveBoard(created.id))
+    branches.updateBoard(second.id, { shared: true, role: 'viewer' })
+    timi.undoAppliedAction(report.id)
+    await flushPromises()
+
+    expect(tasks.tasks.some(task => task.id === created.id)).toBe(true)
+    expect(timi.appliedActions.value).toContain(report)
+  })
+
+  it('keeps task undo pending when any linked board becomes read-only', async () => {
+    const branches = useBranchesStore()
+    const tasks = useTasksStore()
+    const task = tasks.addTask({ title: 'Старая задача', type: 'TASK_DAY', tagIds: [] })!
+    const firstBoardId = branches.activeBoardId
+    branches.linkTaskToActiveBoard(task.id)
+    const second = branches.addBoard({ name: 'Вторая доска' })!
+    branches.withBoardContext(second.id, () => branches.linkTaskToActiveBoard(task.id))
+
+    const timi = await apply([{
+      kind: 'updateTask',
+      payload: { id: task.id, boardId: firstBoardId, newTitle: 'Новое название' },
+    }])
+    const report = timi.appliedActions.value[0]
+    expect(task.title).toBe('Новое название')
+
+    branches.updateBoard(second.id, { shared: true, role: 'viewer' })
+    timi.undoAppliedAction(report.id)
+    await flushPromises()
+
+    expect(task.title).toBe('Новое название')
+    expect(timi.appliedActions.value).toContain(report)
+  })
+
+  it('keeps completion undo pending when any linked board becomes read-only', async () => {
+    const branches = useBranchesStore()
+    const tasks = useTasksStore()
+    const task = tasks.addTask({ title: 'Задача', type: 'TASK_DAY', tagIds: [] })!
+    const firstBoardId = branches.activeBoardId
+    branches.linkTaskToActiveBoard(task.id)
+    const second = branches.addBoard({ name: 'Вторая доска' })!
+    branches.withBoardContext(second.id, () => branches.linkTaskToActiveBoard(task.id))
+
+    const timi = await apply([{ kind: 'completeTask', payload: { id: task.id, boardId: firstBoardId } }])
+    const report = timi.appliedActions.value[0]
+    expect(task.done).toBe(true)
+
+    branches.updateBoard(second.id, { shared: true, role: 'viewer' })
+    timi.undoAppliedAction(report.id)
+    await flushPromises()
+
+    expect(task.done).toBe(true)
+    expect(timi.appliedActions.value).toContain(report)
+  })
+
+  it('undoes a milestone on its original board while preserving the currently selected board', async () => {
     const branches = useBranchesStore()
     const boardId = branches.activeBoardId
     const branch = branches.addBranch('Goal', 'target')
@@ -251,16 +336,14 @@ describe('useTimi: недостающие типы отмены', () => {
 
     timi.undoAppliedAction(report.id)
     await flushPromises()
-    expect(branches.activeBoardId).toBe(other.id)
-    expect(timi.appliedActions.value).toEqual([report])
-    expect(branches.branches).toEqual([])
 
+    expect(branches.activeBoardId).toBe(other.id)
+    expect(timi.appliedActions.value).toEqual([])
     branches.setActiveBoard(boardId)
-    timi.undoAppliedAction(report.id)
-    await flushPromises()
     expect(branches.branches[0].milestones.map((item) => item.id)).toEqual([milestone.id])
     expect(branches.edges.some((edge) => edge.target === milestone.id)).toBe(true)
-    expect(timi.appliedActions.value).toEqual([])
+    branches.setActiveBoard(other.id)
+    expect(branches.activeBoardId).toBe(other.id)
   })
 
   it.each([

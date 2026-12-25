@@ -19,14 +19,25 @@ const tool = (name: string, description: string, properties: Record<string, unkn
 // Tools propose typed local actions. Only the authenticated route and client
 // may authorize/apply them; read tools never accept arbitrary user IDs.
 export const TIMI_TOOLS = [
-  tool('decompose_goal', 'Строит дерево цели. Передай черновик этапов, только запись на доску требует прямой команды.', { goal_text: str, horizon, stages: { type: 'array', maxItems: 12, items: { type: 'object', properties: { title: str, tasks: { type: 'array', items: str, maxItems: 3 }, description: str, parent: { type: 'integer' } }, required: ['title'] } } }, ['goal_text','horizon']),
-  tool('create_task', 'Предложить конкретную задачу на текущей доске', { title: str, horizon, date: str, time: str }, ['title','horizon']),
+  tool('decompose_goal', 'Строит дерево цели на выбранной доступной доске. Передай черновик этапов, только запись на доску требует прямой команды.', { goal_text: str, horizon, board_id: str, stages: { type: 'array', maxItems: 12, items: { type: 'object', properties: { title: str, tasks: { type: 'array', items: str, maxItems: 3 }, description: str, parent: { type: 'integer' } }, required: ['title'] } } }, ['goal_text','horizon']),
+  tool('create_task', 'Создать задачу на выбранной доступной доске; board_id укажи, если пользователь назвал доску', { title: str, horizon, date: str, time: str, board_id: str }, ['title','horizon']),
+  tool('update_task', 'Изменить задачу на любой доступной доске; передай board_id, если доска явно выбрана', { task_id: str, new_title: str, horizon, date: str, time: str, board_id: str }, ['task_id']),
+  tool('complete_task', 'Отметить выполненной задачу на любой доступной доске', { task_id: str, board_id: str }, ['task_id']),
+  tool('delete_task', 'Предложить удаление одной точно указанной задачи на любой доступной доске', { task_id: str, board_id: str }, ['task_id']),
   tool('create_habit', 'Создать ежедневную привычку, не разовую задачу', { title: str }, ['title']),
   tool('update_board', 'Переименовать одну явно выбранную доступную доску по точному id', { board_id: str, name: str }, ['board_id','name']),
   tool('delete_board', 'Предложить удаление одной явно указанной личной доски; сервер запросит отдельное подтверждение', { board_id: str }, ['board_id']),
-  tool('archive_task', 'Предложить архивирование одной открытой задачи из workspace', { task_id: str }, ['task_id']),
-  tool('move_task', 'Перенести задачу на другой временной горизонт либо дату, не на чужую доску', { task_id: str, horizon, date: str, time: str }, ['task_id']),
+  tool('archive_task', 'Архивировать одну открытую задачу на любой доступной доске', { task_id: str, board_id: str }, ['task_id']),
+  tool('move_task', 'Изменить горизонт или срок задачи на любой доступной доске', { task_id: str, horizon, date: str, time: str, board_id: str }, ['task_id']),
   tool('create_board', 'Предложить новую доску, только на компьютере и если прямо попросили; имена друзей должны быть точными', { title: str, shared: { type: 'boolean' }, collaborators: strings }, ['title']),
+  tool('create_branch', 'Создать ветку на выбранной доступной доске', { title: str, board_id: str }, ['title']),
+  tool('create_milestone', 'Создать этап в ветке выбранной доступной доски, при необходимости сразу с задачами', { title: str, branch: str, tasks: { type: 'array', items: str, maxItems: 8 }, board_id: str }, ['title']),
+  tool('update_milestone', 'Изменить этап на любой доступной доске', { milestone_id: str, title: str, description: str, board_id: str }, ['milestone_id']),
+  tool('delete_milestone', 'Предложить удаление точно указанного этапа на любой доступной доске', { milestone_id: str, board_id: str }, ['milestone_id']),
+  tool('move_milestone', 'Переместить этап в другую ветку той же доступной доски', { milestone_id: str, branch: str, board_id: str }, ['milestone_id','branch']),
+  tool('add_stage_tasks', 'Добавить задачи к этапу на любой доступной доске', { milestone_id: str, tasks: { type: 'array', items: str, maxItems: 8 }, board_id: str }, ['milestone_id','tasks']),
+  tool('link_stages', 'Создать зависимость между этапами одной доступной доски', { from: str, to: str, board_id: str }, ['from','to']),
+  tool('advance_plan', 'Закрыть текущий этап и активировать следующий на выбранной доступной доске', { board_id: str }, []),
   tool('get_life_profile', 'Получить только относящиеся к текущей просьбе разрешённые поля своего профиля', {}, []),
   tool('update_life_profile', 'Проверить возможность сохранения поля; изменение только по явной команде пользователя и с согласием', { field: str, value: str }, ['field','value']),
   tool('search_web', 'Поиск публичных фактов и реальных страниц по текущему запросу до ответа. Не передавай личную информацию, историю или содержимое доски.', { query: str }, ['query']),
@@ -60,11 +71,7 @@ function parsedArgs(raw: string): Record<string, unknown> | null {
 function normalizedProposal(action: unknown, ctx: ToolContext, allowPlannerWrite = false): TimiAction | undefined {
   if (ctx.readOnly || (!allowsGuideChanges(ctx.input) && !allowPlannerWrite)) return undefined
   const reply = normalizeReply(JSON.stringify({ message: 'Предложение', actions: [action] }))
-  const proposed = allowedGuideActions(ctx.input, reply?.actions ?? [], allowPlannerWrite ? 'new' : null)[0]
-  if (!proposed) return undefined
-  if (['createBoard','deleteBoard'].includes(proposed.kind) && ctx.snapshot?.activeBoardOnly) return undefined
-  if (['archiveTask','updateTask'].includes(proposed.kind) && !ctx.snapshot?.tasks?.some(task => task.id === proposed.payload.id)) return undefined
-  return proposed
+  return allowedGuideActions(ctx.input, reply?.actions ?? [], allowPlannerWrite ? 'new' : null)[0]
 }
 
 export async function executeTimiTool(call: ModelCall, ctx: ToolContext): Promise<ToolResult> {
@@ -75,15 +82,55 @@ export async function executeTimiTool(call: ModelCall, ctx: ToolContext): Promis
   switch (call.function.name) {
     case 'decompose_goal':
       if (!Array.isArray(args.stages)) return { result: 'Планируй через GROW: цель, этапы, проверяемые задачи. До трёх активных на горизонт.' }
-      proposal = { kind: 'createBoardPlan', payload: { horizon: args.horizon, stages: args.stages } }
-      if (!allowsGuideChanges(ctx.input)) return { result: { draft: args.stages.slice(0, 12), note: 'Текстовый черновик. Не записан на доску.' } }
+      proposal = { kind: 'createBoardPlan', payload: { horizon: args.horizon, stages: args.stages, boardId: args.board_id } }
+      if (!allowsGuideChanges(ctx.input) && !(timiResultKind(ctx.input) === 'plan' && Boolean(ctx.snapshot?.activeBoard?.id))) return { result: { draft: args.stages.slice(0, 12), note: 'Текстовый черновик. Не записан на доску.' } }
       break
     case 'create_task':
       if (!taskType) return { result: { error: 'Укажи горизонт' } }
-      proposal = { kind: 'createTask', payload: { title: args.title, type: taskType, dueDate: args.date, dueTime: args.time } }
+      proposal = { kind: 'createTask', payload: { title: args.title, type: taskType, dueDate: args.date, dueTime: args.time, boardId: args.board_id } }
+      break
+    case 'update_task':
+      proposal = { kind: 'updateTask', payload: {
+        id: args.task_id,
+        boardId: args.board_id,
+        ...(typeof args.new_title === 'string' && args.new_title.trim() ? { newTitle: args.new_title } : {}),
+        ...(taskType ? { type: taskType } : {}),
+        ...(typeof args.date === 'string' && args.date.trim() ? { dueDate: args.date } : {}),
+        ...(typeof args.time === 'string' && args.time.trim() ? { dueTime: args.time } : {}),
+      } }
+      break
+    case 'complete_task':
+      proposal = { kind: 'completeTask', payload: { id: args.task_id, boardId: args.board_id } }
+      break
+    case 'delete_task':
+      proposal = { kind: 'deleteTask', payload: { id: args.task_id, boardId: args.board_id } }
       break
     case 'create_habit':
       proposal = { kind: 'createHabit', payload: { title: args.title, frequency:'daily' } }
+      break
+    case 'create_branch':
+      proposal = { kind: 'createBranch', payload: { title: args.title, boardId: args.board_id } }
+      break
+    case 'create_milestone':
+      proposal = { kind: 'createMilestone', payload: { title: args.title, branch: args.branch, tasks: args.tasks, boardId: args.board_id } }
+      break
+    case 'update_milestone':
+      proposal = { kind: 'updateMilestone', payload: { id: args.milestone_id, name: args.title, description: args.description, boardId: args.board_id } }
+      break
+    case 'delete_milestone':
+      proposal = { kind: 'deleteMilestone', payload: { id: args.milestone_id, boardId: args.board_id } }
+      break
+    case 'move_milestone':
+      proposal = { kind: 'moveMilestone', payload: { id: args.milestone_id, branch: args.branch, boardId: args.board_id } }
+      break
+    case 'add_stage_tasks':
+      proposal = { kind: 'addStageTasks', payload: { id: args.milestone_id, tasks: args.tasks, boardId: args.board_id } }
+      break
+    case 'link_stages':
+      proposal = { kind: 'linkStages', payload: { from: args.from, to: args.to, boardId: args.board_id } }
+      break
+    case 'advance_plan':
+      proposal = { kind: 'advancePlan', payload: { scope: 'active', boardId: args.board_id } }
       break
     case 'update_board':
       proposal = { kind:'updateBoard', payload:{id:args.board_id,name:args.name} }
@@ -92,10 +139,10 @@ export async function executeTimiTool(call: ModelCall, ctx: ToolContext): Promis
       proposal = { kind:'deleteBoard', payload:{id:args.board_id} }
       break
     case 'archive_task':
-      proposal = { kind: 'archiveTask', payload: { id: args.task_id } }
+      proposal = { kind: 'archiveTask', payload: { id: args.task_id, boardId: args.board_id } }
       break
     case 'move_task':
-      proposal = { kind: 'updateTask', payload: { id: args.task_id, type: taskType, dueDate: args.date, dueTime: args.time } }
+      proposal = { kind: 'updateTask', payload: { id: args.task_id, type: taskType, dueDate: args.date, dueTime: args.time, boardId: args.board_id } }
       break
     case 'create_board':
       proposal = { kind: 'createBoard', payload: { name: args.title, shared: args.shared, collaborators: args.collaborators } }

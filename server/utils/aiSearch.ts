@@ -692,10 +692,32 @@ async function searchWikipediaImages(query: string) {
   } catch { return [] }
 }
 
+const SEARCH_STOP_WORDS = new Set([
+  'найти', 'найди', 'поищи', 'покажи', 'проверь', 'подбери', 'пришли',
+  'мне', 'пожалуйста', 'информация', 'информацию', 'сведения', 'данные',
+  'что', 'это', 'как', 'где', 'какой', 'какая', 'какие', 'сейчас',
+])
+
+/** Bounded deterministic recovery. Every variant is derived only from the public query. */
+export function timiSearchQueryVariants(query: string, mode: TimiWebMode = 'web'): string[] {
+  const base = publicSearchQuery(query, mode === 'images')
+  if (!base) return []
+  if (mode === 'images') return [base]
+  const words = base.match(/[\p{L}\p{N}]+/gu) ?? []
+  const focused = words.filter(word => !SEARCH_STOP_WORDS.has(word.toLocaleLowerCase('ru')))
+  const variants = [base]
+  if (focused.length >= 2) {
+    const candidate = focused.join(' ')
+    if (candidate.toLocaleLowerCase('ru') !== base.toLocaleLowerCase('ru')) variants.push(candidate)
+  }
+  return [...new Set(variants)].slice(0, 2)
+}
+
 export async function collectTimiSearch(query: string, mode: TimiWebMode = 'web'): Promise<TimiSearchEvidence> {
-  const q = publicSearchQuery(query, mode === 'images')
-  if (!q) return { query: '', sources: [], block: 'Публичный поисковый запрос не определён или содержит личные сведения. Уточни тему без личных данных.' }
+  const variants = timiSearchQueryVariants(query, mode)
+  if (!variants.length) return { query: '', sources: [], block: 'Публичный поисковый запрос не определён или содержит личные сведения. Уточни тему без личных данных.' }
   if (mode === 'images') {
+    const q = variants[0]!
     let sources = await searchCommonsImages(q)
     if (!sources.length) sources = await searchWikipediaImages(q)
     return {
@@ -706,7 +728,13 @@ export async function collectTimiSearch(query: string, mode: TimiWebMode = 'web'
         : 'Поиск изображений Wikimedia Commons и Wikipedia не дал результатов. Честно сообщи, что изображения не найдены; не придумывай ссылки.',
     }
   }
-  const results = await searchWeb(q).catch(() => [])
+  let q = variants[0]!
+  let results: WebResult[] = []
+  for (const candidate of variants) {
+    q = candidate
+    results = await searchWeb(candidate).catch(() => [])
+    if (results.length) break
+  }
   const pages = await readPages(results).catch(() => [])
   return { query: q, sources: sourceLinks(results, pages), block: buildSearchBlock(q, results, pages) }
 }

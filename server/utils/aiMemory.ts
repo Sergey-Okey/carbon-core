@@ -87,6 +87,22 @@ export async function ensureAiSchema(): Promise<void> {
       )
     `
     await sql`
+      CREATE TABLE IF NOT EXISTS cof_ai_user_facts (
+        user_id TEXT NOT NULL,
+        field TEXT NOT NULL CHECK (field IN ('name','age','city','profession','skills','goal','preference')),
+        value TEXT NOT NULL,
+        source TEXT NOT NULL CHECK (source IN ('explicit','automatic')),
+        confidence REAL NOT NULL DEFAULT 1,
+        observed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        PRIMARY KEY (user_id, field)
+      )
+    `
+    await sql`
+      CREATE INDEX IF NOT EXISTS cof_ai_user_facts_updated_idx
+        ON cof_ai_user_facts (user_id, updated_at DESC)
+    `
+    await sql`
       CREATE TABLE IF NOT EXISTS cof_ai_pending_actions (
         user_id TEXT PRIMARY KEY,
         chat_id TEXT NOT NULL,
@@ -381,6 +397,7 @@ export async function deleteAllAiData(userId: string): Promise<void> {
   await sql`DELETE FROM cof_ai_messages WHERE user_id = ${userId}`
   await sql`DELETE FROM cof_ai_chats WHERE user_id = ${userId}`
   await sql`DELETE FROM cof_ai_memory WHERE user_id = ${userId}`
+  await sql`DELETE FROM cof_ai_user_facts WHERE user_id = ${userId}`
   await sql`DELETE FROM cof_ai_guide_profile WHERE user_id = ${userId}`
   await sql`DELETE FROM cof_ai_life_consent WHERE user_id = ${userId}`
   await sql`DELETE FROM cof_ai_pending_actions WHERE user_id = ${userId}`

@@ -198,7 +198,7 @@ test('голосовой маршрут защищён, отправляет т�
   const opted = await (await send('/act', { text: 'Поддерживай меня по будням в 09:00', inputMode: 'voice' })).json()
   assert.match(opted.reply.message, /расписание.*текстом/)
   const memory = await (await send('/act', { text: 'Запомни: город — Казань', inputMode: 'voice' })).json()
-  assert.match(memory.reply.message, /настройку.*текстом/)
+  assert.match(memory.reply.message, /настройку.*текстом/i)
   assert.equal(providersCalled, 2)
   assert.equal((await send('/speech', grant, {})).status, 401)
   assert.equal((await send('/speech', { ...grant, text: 'Чужой текст' })).status, 403)

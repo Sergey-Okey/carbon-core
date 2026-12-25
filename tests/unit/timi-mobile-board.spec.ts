@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { flushPromises } from '@vue/test-utils'
 import { $fetch } from '#build/fetch'
-import { useTimi } from '~/composables/useTimi'
+import { buildTimiSnapshot, useTimi } from '~/composables/useTimi'
 import { useTaskFilters } from '~/composables/useTaskFilters'
 import { useAuthStore } from '~/stores/auth.store'
 import { useBranchesStore } from '~/stores/branches.store'
@@ -50,6 +50,23 @@ describe('mobile web Timi works on the current board', () => {
     vi.mocked($fetch).mockReset()
   })
 
+  it('includes standalone task records alongside board-linked tasks in the all-board snapshot', () => {
+    const boards = useBranchesStore()
+    const tasks = useTasksStore()
+    const linkedBoardId = boards.activeBoardId
+    const linked = tasks.addTask({ title: 'Связанная задача', type: 'TASK_DAY', tagIds: [] })!
+    boards.linkTaskToActiveBoard(linked.id)
+    boards.addBoard({ name: 'Вторая доска' })
+    const standalone = tasks.addTask({ title: 'Личная задача', type: 'TASK_WEEK', tagIds: [] })!
+
+    const snapshot = buildTimiSnapshot(false)
+    const linkedRow = snapshot.tasks.find(task => task.id === linked.id)
+    const standaloneRow = snapshot.tasks.find(task => task.id === standalone.id)
+
+    expect(linkedRow?.boardIds).toContain(linkedBoardId)
+    expect(standaloneRow).toMatchObject({ onBoard: false, boardIds: [], stageIds: [] })
+  })
+
   it('links a standalone task to an already populated board so it appears in Tasks and remains undoable', async () => {
     const boards = useBranchesStore()
     const tasks = useTasksStore()
@@ -67,6 +84,47 @@ describe('mobile web Timi works on the current board', () => {
     timi.undoAppliedAction(timi.appliedActions.value[0].id)
     await flushPromises()
     expect(boards.getActiveBoardTaskIds()).not.toContain(created.id)
+  })
+
+  it('updates a legacy task on the only board when the action carries its board id', async () => {
+    const boards = useBranchesStore()
+    const tasks = useTasksStore()
+    const task = tasks.addTask({ title: 'Старая задача', type: 'TASK_DAY', tagIds: [] })!
+
+    const timi = await apply([{
+      kind: 'updateTask',
+      payload: { id: task.id, boardId: boards.activeBoardId, newTitle: 'Новое название' },
+    }])
+
+    expect(tasks.tasks.find(item => item.id === task.id)?.title).toBe('Новое название')
+    expect(timi.appliedActions.value).toHaveLength(1)
+  })
+
+  it('updates tasks and stages on a non-active board without changing the selected board', async () => {
+    const boards = useBranchesStore()
+    const tasks = useTasksStore()
+    const target = boards.addBoard({ name: 'Целевая доска' })!
+    const task = tasks.addTask({ title: 'Старая задача', type: 'TASK_DAY', tagIds: [] })!
+    const branch = boards.withBoardContext(target.id, () => boards.addBranch('Цель', 'target'))
+    if (!branch) throw new Error('Could not create target board branch')
+    const stage = boards.withBoardContext(target.id, () => boards.addMilestone(branch.id, 'Старый этап'))
+    if (!stage) throw new Error('Could not create target board stage')
+    boards.withBoardContext(target.id, () => boards.linkTaskToActiveBoard(task.id))
+    const other = boards.addBoard({ name: 'Текущая доска' })!
+    expect(boards.activeBoardId).toBe(other.id)
+
+    const timi = await apply([
+      { kind: 'updateTask', payload: { id: task.id, boardId: target.id, newTitle: 'Новая задача' } },
+      { kind: 'updateMilestone', payload: { id: stage.id, boardId: target.id, name: 'Новый этап' } },
+      { kind: 'updateBoard', payload: { id: target.id, boardId: target.id, name: 'Переименованная доска' } },
+    ])
+
+    expect(tasks.tasks.find(item => item.id === task.id)?.title).toBe('Новая задача')
+    expect(boards.boards.find(item => item.id === target.id)?.name).toBe('Переименованная доска')
+    expect(boards.withBoardContext(target.id, () => boards.branches.flatMap(item => item.milestones).find(item => item.id === stage.id)?.name))
+      .toBe('Новый этап')
+    expect(boards.activeBoardId).toBe(other.id)
+    expect(timi.appliedActions.value).toHaveLength(3)
   })
 
   it('adds a generated named plan to the current board while preserving the original graph', async () => {
@@ -90,7 +148,7 @@ describe('mobile web Timi works on the current board', () => {
     expect(useTaskFilters().visibleWeekTasks.value.map(task => task.title)).toContain('Проверить даты')
   })
 
-  it('pins desktop requests to one of four boards and refuses a late write after switching', async () => {
+  it('applies a late write to its original target board and preserves the current selection', async () => {
     window.innerWidth = 1440
     const boards = useBranchesStore()
     const tasks = useTasksStore()
@@ -110,15 +168,29 @@ describe('mobile web Timi works on the current board', () => {
     expect(boards.boards).toHaveLength(4)
 
     const delayed = makeDeferred()
-    vi.mocked($fetch).mockReturnValueOnce(delayed.promise as never)
+    let markRequestStarted!: () => void
+    const requestStarted = new Promise<void>(resolve => { markRequestStarted = resolve })
+    vi.mocked($fetch).mockImplementation((async (request: unknown) => {
+      const url = String(request)
+      if (url === '/api/reminders') return { reminders: [] } as never
+      if (url === '/api/friends') return { friends: [] } as never
+      if (url === '/api/ai/act') {
+        markRequestStarted()
+        return delayed.promise as never
+      }
+      return {} as never
+    }) as unknown as typeof $fetch)
     const request = useTimi().send('Добавь задачу для текущей доски')
+    await requestStarted
     boards.setActiveBoard(other.id)
     delayed.resolve({ reply: { message: 'Ответ', question: null, options: [], actions: [
       { kind: 'createTask', payload: { title: 'Опоздавшая задача' } },
     ] }, persisted: false })
     await request
-    expect(tasks.tasks.some(item => item.title === 'Опоздавшая задача')).toBe(false)
-    expect(boards.activeBoardId).not.toBe(target.id)
+    const lateTask = tasks.tasks.find(item => item.title === 'Опоздавшая задача')!
+    expect(lateTask).toBeTruthy()
+    expect(boards.getTaskBoardIds(lateTask.id)).toContain(target.id)
+    expect(boards.activeBoardId).toBe(other.id)
   })
 
   it('does not apply an action bundle that would create a different board', async () => {
