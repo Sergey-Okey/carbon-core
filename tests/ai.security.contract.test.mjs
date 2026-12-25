@@ -86,7 +86,7 @@ test('all requests show actual work phases and only confirmed actions', () => {
   assert.match(client, /\.finally\(progress.stop\)/)
   assert.match(client, /appendMessage\(\{ \.\.\.answer, actions: applied \}\)/)
   assert.match(message, /message\.actions\.some\(action => action\.boardChange && action\.kind !== 'warn'\)/)
-  assert.match(message, /Откройте доску на компьютере/)
+  assert.match(message, /Откройте нужную доску/)
   const progress = read('server/api/ai/progress.get.ts')
   assert.match(progress, /enforceRateLimit/)
   assert.match(progress, /readOAuthSession\(event\)\?\.id/)
