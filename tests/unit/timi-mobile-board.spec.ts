@@ -97,7 +97,7 @@ describe('mobile web Timi works on the current board', () => {
     }])
 
     expect(tasks.tasks.find(item => item.id === task.id)?.title).toBe('Новое название')
-    expect(timi.appliedActions).toHaveLength(1)
+    expect(timi.appliedActions.value).toHaveLength(1)
   })
 
   it('updates tasks and stages on a non-active board without changing the selected board', async () => {
@@ -124,7 +124,7 @@ describe('mobile web Timi works on the current board', () => {
     expect(boards.withBoardContext(target.id, () => boards.branches.flatMap(item => item.milestones).find(item => item.id === stage.id)?.name))
       .toBe('Новый этап')
     expect(boards.activeBoardId).toBe(other.id)
-    expect(timi.appliedActions).toHaveLength(3)
+    expect(timi.appliedActions.value).toHaveLength(3)
   })
 
   it('adds a generated named plan to the current board while preserving the original graph', async () => {
@@ -168,8 +168,20 @@ describe('mobile web Timi works on the current board', () => {
     expect(boards.boards).toHaveLength(4)
 
     const delayed = makeDeferred()
-    vi.mocked($fetch).mockReturnValueOnce(delayed.promise as never)
+    let markRequestStarted!: () => void
+    const requestStarted = new Promise<void>(resolve => { markRequestStarted = resolve })
+    vi.mocked($fetch).mockImplementation((async (request: unknown) => {
+      const url = String(request)
+      if (url === '/api/reminders') return { reminders: [] } as never
+      if (url === '/api/friends') return { friends: [] } as never
+      if (url === '/api/ai/act') {
+        markRequestStarted()
+        return delayed.promise as never
+      }
+      return {} as never
+    }) as typeof $fetch)
     const request = useTimi().send('Добавь задачу для текущей доски')
+    await requestStarted
     boards.setActiveBoard(other.id)
     delayed.resolve({ reply: { message: 'Ответ', question: null, options: [], actions: [
       { kind: 'createTask', payload: { title: 'Опоздавшая задача' } },
