@@ -157,6 +157,13 @@ export function authorizeWorkspaceActions(
       const task = matchingTasks.length === 1 ? matchingTasks[0] : undefined
       const resolvedId = task?.id || id
       if (snapshot?.tasksPartial && resolvedId && snapshot.selectedCard?.id !== resolvedId && !input.includes(resolvedId)) continue
+      if (task && resolvedId && snapshot?.selectedCard?.id !== resolvedId && !input.includes(resolvedId)) {
+        const taskTitle = task.title.trim().toLocaleLowerCase()
+        const preferredBoardId = explicitBoard?.id ?? (taskBoardIds(task).includes(activeId) ? activeId : undefined)
+        const sameTitle = taskRows.filter(row => row?.type?.startsWith('TASK_') && row.title.trim().toLocaleLowerCase() === taskTitle &&
+          (!preferredBoardId || taskBoardIds(row).includes(preferredBoardId)))
+        if (sameTitle.length > 1) continue
+      }
       const matchingHabits = id
         ? habitRows.filter(row => row?.id === id)
         : titleQuery ? habitRows.filter(row => row?.title?.trim().toLocaleLowerCase() === titleQuery) : []
