@@ -105,6 +105,13 @@ test('all-board analytics aggregates unique tasks and stages across writable and
   assert.equal(result.analytics.activeStages, 2)
   assert.equal(result.analytics.partial, false)
   assert.equal(result.analytics.completionRate, 33)
+  const generic = guideNextStep('Общая статистика', workspace)
+  assert.equal(generic.intent, 'analytics')
+  assert.equal(generic.analytics.overdueItems.length, 1)
+  const review = guideNextStep('Подведи итоги по всем доскам', workspace)
+  assert.equal(review.intent, 'review')
+  assert.equal(review.analytics.boardName, 'Все доски')
+  assert.deepEqual(review.analytics.overdueItems, [])
 })
 
 test('partial analytics never reports a misleading completion percentage', () => {
