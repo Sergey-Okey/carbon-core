@@ -592,12 +592,12 @@ async function applyActions(
     }
     const before = applied.length
     const payload = action.payload || {}
-    try {
     const originalActionBoardId = branches.activeBoardId
     const actionBoardId = str(payload.boardId) || expectedBoard
     const boardScopedAction = SCOPED_BOARD_CHANGES.has(action.kind) &&
       action.kind !== 'createBoard' && action.kind !== 'deleteBoard' &&
       !(action.kind === 'createBoardPlan' && str(payload.name))
+    try {
     if (boardScopedAction) {
       const targetBoard = branches.boards.find(item => item.id === actionBoardId)
       if (!targetBoard || targetBoard.role === 'viewer' || targetBoard.role === 'copy' ||
