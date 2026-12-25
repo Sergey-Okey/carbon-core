@@ -913,10 +913,12 @@ async function applyActions(
         const approvedIds = Array.isArray(payload.ids) ? new Set(payload.ids.filter(id => typeof id === 'string')) : null
         if (!approvedIds?.size) break
         const deletedIds: string[] = []
+        const deletedLinks: TimiTaskBoardLink[] = []
         for (const task of [...actionTasks]) {
           if (!approvedIds.has(task.id)) continue
           if (task.done || excepted.has(task.type)) continue
           if (!includeArchived && isArchivedTask(task)) continue
+          deletedLinks.push(...branches.getTaskBoardLinks(task.id).map(link => ({ ...link, taskId: task.id })))
           tasks.deleteTask(task.id)
           deletedIds.push(task.id)
         }
@@ -933,7 +935,7 @@ async function applyActions(
           !activeBoardOnly && except && except.size === 1 && except.has('HABIT')
             ? `Удалил всё, кроме привычек (${deletedIds.length} ${caption})`
             : `Удалил ${deletedIds.length} ${caption} — можно вернуть`,
-          { type: 'restoreTasks', ids: [...deletedIds] },
+          { type: 'restoreTasks', boardId: branches.activeBoardId, ids: [...deletedIds], links: deletedLinks },
         )
         break
       }
