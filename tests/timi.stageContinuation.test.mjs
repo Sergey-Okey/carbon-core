@@ -179,3 +179,49 @@ test('discard late responses and reject stale proposals before any write', async
     assert.equal(snapshot(), before)
   }
 })
+
+test('typed stage proposal survives summary filtering and cannot execute changes', async () => {
+  const b = board()
+  await b.proposeStageBundles('a')
+  const { shouldRenderSummaryWidget } = await jiti.import('../server/utils/timiContextWidget.ts')
+  assert.equal(b.request.body.purpose, 'stage-continuation-preview')
+  assert.equal(shouldRenderSummaryWidget(b.request.body.text), true)
+  const act = await readFile(new URL('../server/api/ai/act.post.ts', import.meta.url), 'utf8')
+  assert.match(act, /const canWrite = !stagePreview/)
+  assert.match(act, /renderSummary = stagePreview \|\|/)
+  assert.match(act, /candidate: TimiReply\) => stagePreview \? null/)
+})
+
+test('card-scoped mutations always bind to selected stage, not model branch', async () => {
+  const { authorizeWorkspaceActions } = await jiti.import('../server/utils/timiWorkspaceActions.ts')
+  const snapshot = {
+    activeBoard: {id:'board', name:'Тест'}, activeBoardOnly:true,
+    selectedCard:{id:'a',kind:'milestone',boardId:'board'},
+    boards:[{id:'board',name:'Тест',stages:[{id:'a',title:'A'}],branchNodes:[{id:'x',name:'X'},{id:'y',name:'Y'}]}],
+  }
+  const plan = {kind:'createBoardPlan',payload:{boardId:'board',sourceStageId:'other',stages:[{title:'C',tasks:['t']},{title:'D',tasks:['u'],parent:0}]}}
+  const create = {kind:'createMilestone',payload:{boardId:'board',branch:'Y',title:'Новый',tasks:['дело']}}
+  const actions = authorizeWorkspaceActions('Составь план продолжения этого этапа',[plan,create],snapshot,null,'new')
+  assert.equal(actions.length,2)
+  assert.ok(actions.every(action=>action.payload.sourceStageId==='a'&&!action.payload.branch))
+  assert.equal(authorizeWorkspaceActions('Составь план продолжения этого этапа',[plan],{...snapshot,selectedCard:{...snapshot.selectedCard,id:'missing'}},null,'new').length,0)
+})
+
+test('a branching card can suggest and accept an additional path without replacing existing siblings',async()=>{
+ const b=board()
+ const branch=b.branchesStore.branches[0]
+ branch.milestones.push({id:'c',name:'Existing sibling',status:'pending',taskIds:[]})
+ b.branchesStore.edges.push(edge('a','c'))
+ const before=JSON.stringify(branch.milestones)
+ const edges=JSON.stringify(b.branchesStore.edges)
+ await b.proposeStageBundles('a')
+ assert.equal(b.stageProposals.value.error,'')
+ assert.equal(b.request.body.snapshot.followingStages.length,0)
+ assert.equal(b.stageProposals.value.items[0].previous,undefined)
+ assert.equal(JSON.stringify(branch.milestones),before)
+ b.acceptStageProposal(b.stageProposals.value.items)
+ assert.equal(JSON.stringify(branch.milestones.slice(0,3)),before)
+ assert.equal(JSON.stringify(b.branchesStore.edges.slice(0,2)),edges)
+ assert.equal(b.branchesStore.edges[2].source,'a')
+ assert.equal(b.branchesStore.edges[2].target,branch.milestones[3].id)
+})

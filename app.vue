@@ -12,6 +12,7 @@
 import { useDebounceFn } from "@vueuse/core";
 import { timiSyncGate, type TimiSyncResult } from "~/shared/timiSyncGuard";
 import { timiSyncFingerprintInput } from "~/shared/timiSyncFingerprint";
+import { createWorkspaceCollapseGuard, workspaceBranchKey, type WorkspaceCollapse } from "~/utils/workspaceCollapseGuard";
 import { getBackendFetchOptions, getBackendUrl } from "~/utils/backend";
 import {
   buildCloudWorkspaceSnapshot,
@@ -122,12 +123,7 @@ let syncQueued = false;
 let syncInterval: number | null = null;
 let cloudRestoreAttempted = false;
 
-let cloudBaselineCounts: {
-  tasks: number;
-  events: number;
-  branches: number;
-} | null = null;
-let cloudCollapseWarned = false;
+const workspaceCollapseGuard = createWorkspaceCollapseGuard();
 const CLOUD_SYNC_INTERVAL_MS = 1_000;
 
 type SyncResponse = {
@@ -270,11 +266,12 @@ function restoreCloudStateAfterBlock(
   const sentFingerprintLength = workspaceFingerprint(
     buildCloudWorkspaceSnapshot(),
   ).length;
+  const cloudBeforeApply = JSON.parse(JSON.stringify(state));
   if (!applyCloudWorkspace(state, expectedUserId)) return false;
   persistWorkspaceStores();
   const restoredFingerprint = workspaceFingerprint(buildCloudWorkspaceSnapshot());
   if (restoredFingerprint) lastSyncedFingerprint = restoredFingerprint;
-  rememberCloudBaseline();
+  rememberCloudBaseline(cloudBeforeApply, expectedUserId);
   browserLog.warn("sync", "Empty workspace blocked by cloud, restored cloud state", {
     tasks: tasksStore.tasks.length,
     tasksBefore,
@@ -292,36 +289,8 @@ function restoreCloudStateAfterBlock(
 }
 
 
-function rememberCloudBaseline() {
-  cloudBaselineCounts = {
-    tasks: tasksStore.tasks.length,
-    events: calendarEventsStore.events.length,
-    branches: branchesStore.branches.length,
-  };
-  cloudCollapseWarned = false;
-}
-
-function countWorkspace(): { tasks: number; events: number; branches: number } {
-  return {
-    tasks: tasksStore.tasks.length,
-    events: calendarEventsStore.events.length,
-    branches: branchesStore.branches.length,
-  };
-}
-
-
-function isWorkspaceCollapsed(
-  current: { tasks: number; events: number; branches: number },
-): boolean {
-  if (!cloudBaselineCounts || cloudCollapseWarned) return false;
-  const lostTasks =
-    cloudBaselineCounts.tasks >= 2 && current.tasks * 2 < cloudBaselineCounts.tasks;
-  const lostEvents =
-    cloudBaselineCounts.events >= 2 && current.events * 2 < cloudBaselineCounts.events;
-  const lostBranches =
-    cloudBaselineCounts.branches >= 2 &&
-    current.branches * 2 < cloudBaselineCounts.branches;
-  return lostTasks || lostEvents || lostBranches;
+function rememberCloudBaseline(workspace: unknown, owner: string) {
+  workspaceCollapseGuard.reset(owner, workspace);
 }
 
 async function handleCollapseRestore() {
@@ -346,11 +315,12 @@ async function handleCollapseRestore() {
     if (!(await authStore.verifySessionIdentity(restoreUserId))) {
       throw new Error("Cloud session changed during backup restore");
     }
+    const cloudBeforeApply = JSON.parse(JSON.stringify(result.workspace));
     if (!applyCloudWorkspace(result.workspace, restoreUserId)) {
       throw new Error("Cloud account changed during backup restore");
     }
     persistWorkspaceStores();
-    rememberCloudBaseline();
+    rememberCloudBaseline(cloudBeforeApply, restoreUserId);
     const restoredFingerprint = workspaceFingerprint(buildCloudWorkspaceSnapshot());
     if (restoredFingerprint) lastSyncedFingerprint = restoredFingerprint;
     browserLog.info("sync", "Collapsed workspace restored from server backup", {
@@ -378,28 +348,12 @@ async function handleCollapseRestore() {
   }
 }
 
-function notifyWorkspaceCollapse(
-  current: { tasks: number; events: number; branches: number },
-) {
-  cloudCollapseWarned = true;
-  const before = cloudBaselineCounts ?? current;
-  const losses = [
-    {
-      delta: before.tasks - current.tasks,
-      message: `Задач стало ${current.tasks} вместо ${before.tasks}.`,
-    },
-    {
-      delta: before.events - current.events,
-      message: `Событий стало ${current.events} вместо ${before.events}.`,
-    },
-    {
-      delta: before.branches - current.branches,
-      message: `Веток стало ${current.branches} вместо ${before.branches}.`,
-    },
-  ];
-  const message = losses.reduce((largest, loss) =>
-    loss.delta > largest.delta ? loss : largest,
-  ).message;
+function notifyWorkspaceCollapse({ before, current, kind }: WorkspaceCollapse) {
+  const message = {
+    tasks: `Задач стало ${current.tasks} вместо ${before.tasks}.`,
+    events: `Событий стало ${current.events} вместо ${before.events}.`,
+    branches: `Веток стало ${current.branches} вместо ${before.branches}.`,
+  }[kind];
   const detail =
     "Облачная копия схлопнулась вместе с локальной. Если это не задумано, верните данные из последней копии.";
   browserLog.warn("sync", "Workspace collapsed before push", {
@@ -511,10 +465,11 @@ async function initializeApplication() {
         if (!(await authStore.verifySessionIdentity(initialSyncUserId))) {
           throw new Error("Cloud session changed during initial sync");
         }
+        const cloudBeforeApply = JSON.parse(JSON.stringify(data));
         if (!applyCloudWorkspace(data, initialSyncUserId)) {
           throw new Error("Cloud account changed during initial sync");
         }
-        rememberCloudBaseline();
+        rememberCloudBaseline(cloudBeforeApply, initialSyncUserId);
         const initialSyncPersisted = await pushToCloud();
         if (initialSyncPersisted) {
           browserLog.info("sync", "Initial sync completed", {
@@ -574,6 +529,32 @@ async function initializeApplication() {
     void pushToCloud();
   }, CLOUD_SYNC_INTERVAL_MS);
 
+
+  // Only an executed deletion of the exact selected record is intentional.
+  // Never authorize loss from passive hydration or a board switch.
+  syncUnsubscribers.push(branchesStore.$onAction(({name,args,after}) => {
+    if(name!=='deleteBoard' && name!=='deleteBranch')return
+    const owner=authStore.currentUser?.id
+    const id=typeof args[0]==='string'?args[0]:''
+    if(!owner||!id||accessStore.isDemo)return
+    const boardId=name==='deleteBoard'?id:branchesStore.activeBoardId
+    const board=branchesStore.boards.find(item=>item.id===boardId)
+    if(!board||board.shared)return
+    const graph=boardId===branchesStore.activeBoardId?branchesStore.branches:board.branches
+    const keys=(name==='deleteBoard'?graph:graph.filter(branch=>branch.id===id)).map(branch=>workspaceBranchKey(boardId,branch.id))
+    after(result=>{
+      if(authStore.currentUser?.id===owner && result!==false)workspaceCollapseGuard.markRemoval(owner,'branches',keys)
+    })
+  }));
+  syncUnsubscribers.push(calendarEventsStore.$onAction(({name,args,after})=>{
+    if(name!=='removeCalendarEvent')return
+    const owner=authStore.currentUser?.id
+    const id=typeof args[0]==='string'?args[0]:''
+    if(!owner||!id||accessStore.isDemo||!calendarEventsStore.events.some(event=>event.id===id))return
+    after(()=>{
+      if(authStore.currentUser?.id===owner && !calendarEventsStore.events.some(event=>event.id===id))workspaceCollapseGuard.markRemoval(owner,'events',[id])
+    })
+  }));
   showWelcomeRegistrationIfNeeded();
   syncUnsubscribers.push(tasksStore.$onAction(({ name, args, after }) => {
     if (name !== 'completeTask' || accessStore.isDemo || !authStore.isAuthenticated) return
@@ -690,7 +671,8 @@ async function pushToCloud(
   }
 
   branchesStore.flushActiveBoard();
-  const workspace = buildCloudWorkspaceSnapshot();
+  // Freeze the same state for both the warning and the actual cloud request.
+  const workspace = JSON.parse(JSON.stringify(buildCloudWorkspaceSnapshot())) as ReturnType<typeof buildCloudWorkspaceSnapshot>;
   if (authStore.currentUser?.id !== requestUserId) return false;
   const fingerprint = workspaceFingerprint(workspace);
   if (
@@ -701,6 +683,7 @@ async function pushToCloud(
     return true;
   }
 
+  const collapseAssessment = workspaceCollapseGuard.assess(requestUserId, workspace);
   syncInFlight = true;
   try {
     if (
@@ -716,8 +699,6 @@ async function pushToCloud(
     if (timiSyncGate.active(requestUserId)) return false;
     syncStatus.setState("syncing");
     browserLog.info("sync", "Sending cloud sync payload", { intent });
-    const collapsedTo = countWorkspace();
-    const collapsed = intent !== "reset" && isWorkspaceCollapsed(collapsedTo);
     const result = await backendFetch<SyncPushResult>(syncEndpoint, {
       method: "POST",
       ...getBackendFetchOptions(),
@@ -764,7 +745,11 @@ async function pushToCloud(
     browserLog.info("sync", "Cloud sync completed");
     
     
-    if (collapsed) notifyWorkspaceCollapse(collapsedTo);
+    if (intent === "reset") rememberCloudBaseline(workspace, requestUserId);
+    else {
+      const collapse = workspaceCollapseGuard.accept(collapseAssessment);
+      if (collapse) notifyWorkspaceCollapse(collapse);
+    }
     return true;
   } catch (error) {
     if (timiSyncGate.active(requestUserId)) return false;
@@ -813,6 +798,7 @@ async function publishTimiWorkspace(owner: string, requestId: string, baseFinger
   branchesStore.flushActiveBoard();
   const frozen = JSON.parse(JSON.stringify(buildCloudWorkspaceSnapshot())) as ReturnType<typeof buildCloudWorkspaceSnapshot>;
   const fingerprint = workspaceFingerprint(frozen);
+  const collapseAssessment = workspaceCollapseGuard.assess(owner, frozen);
   const body = { userId: owner, ...frozen, intent: 'sync', timiRequestId: requestId, timiBaseFingerprint: baseFingerprint };
   const waitUntil = Date.now() + 10_000;
   while (syncInFlight && valid() && Date.now() < waitUntil) await new Promise(resolve => setTimeout(resolve, 50));
@@ -838,6 +824,8 @@ async function publishTimiWorkspace(owner: string, requestId: string, baseFinger
         lastSyncedFingerprint = fingerprint;
         syncBackoffUntil = 0;
         syncStatus.setState('synced');
+        const collapse = workspaceCollapseGuard.accept(collapseAssessment);
+        if (collapse) notifyWorkspaceCollapse(collapse);
         return 'persisted';
       } catch (error) {
         if (getSyncErrorStatus(error) === 409) {
@@ -894,9 +882,10 @@ async function recoverTimiSyncConflict() {
     branchesStore.flushActiveBoard();
     if (authStore.currentUser?.id !== owner || workspaceFingerprint(buildWorkspaceSnapshot()) !== fingerprint ||
         !data || !data.tasks || !data.branches) throw new Error('Cloud workspace incomplete or local data changed');
+    const cloudBeforeApply = JSON.parse(JSON.stringify(data));
     if (!applyCloudWorkspace(data, owner)) throw new Error('Cloud workspace was not loaded');
     persistWorkspaceStores();
-    rememberCloudBaseline();
+    rememberCloudBaseline(cloudBeforeApply, owner);
     lastSyncedFingerprint = workspaceFingerprint(buildCloudWorkspaceSnapshot());
     if (!timiSyncGate.recover(owner, requestId)) throw new Error('Conflict marker changed');
     syncStatus.setState('synced');

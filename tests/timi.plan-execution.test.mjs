@@ -108,6 +108,37 @@ test('actual route materializes concrete plan even write:none; updates existing 
   queue.push({constraints:[],risks:[],priority:'Проверка'}, {structured:{message:'Переношу предложенный план.',question:'',options:[],stages:plan.payload.stages,search:'',write:'none',name:'',branch:''}})
   const applyDraft=await send('Запиши этот план на активную доску')
   assert.equal(applyDraft.reply.actions[0].kind,'createBoardPlan')
+  // Reproduce the actual empty-board and selected-stage live requests at the HTTP route.
+  const {starterBoardRequest}=await jiti.import('../utils/starterPlan.ts')
+  const starter=starterBoardRequest('Открытие кофейни: 30 этапов и 60 задач, дерево. Не создавай новую доску.',{id:'empty',name:'QA'})
+  const deep=Array.from({length:30},(_,i)=>({title:'Stage '+i,description:'Outcome '+i,tasks:['Task '+i+' A','Task '+i+' B'],parent:i<3?-1:Math.floor((i-3)/2)}))
+  queue.push({constraints:[],risks:[],priority:'Кофейня'},{structured:{message:'Дерево кофейни',question:'',options:[],stages:deep,search:'',write:'createBoardPlan',name:'',branch:''}})
+  const post=async body=>{
+    resetRateLimits()
+    const response=await originalFetch('http://127.0.0.1:'+server.address().port+'/act',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)})
+    const payload=await response.json()
+    assert.equal(response.status,200,JSON.stringify(payload))
+    return payload.reply
+  }
+  const starterReply=await post(starter)
+  assert.equal(starterReply.actions[0].kind,'createBoardPlan')
+  assert.equal(starterReply.actions[0].payload.boardId,'empty')
+  assert.equal(starterReply.actions[0].payload.stages.length,30)
+  assert.equal(starterReply.actions[0].payload.stages.flatMap(stage=>stage.tasks).length,60)
+  assert.deepEqual(starterReply.actions[0].payload.stages.map(stage=>stage.parent??-1),deep.map(stage=>stage.parent))
+
+  const child=deep.slice(0,3).map((stage,i)=>({...stage,parent:i===2?0:-1}))
+  queue.push({constraints:[],risks:[],priority:'Следующие шаги'},{structured:{message:'Продолжение',question:'',options:[],stages:child,search:'',write:'createBoardPlan',name:'Новая ветка',branch:''}})
+  const selected={...scope,boards:[scope.boards[0]],tasks:[scope.tasks[0]],selectedCard:{id:'stage',kind:'milestone',boardId:'b',title:'Проверка'}}
+  const anchored=await post({text:'Продолжи именно выбранный этап: создай 3 дочерних этапа и 6 задач. Свяжи с выбранной карточкой, не создавай новую ветку отдельно снизу.',snapshot:selected})
+  assert.equal(anchored.actions[0].payload.sourceStageId,'stage')
+  assert.deepEqual(anchored.actions[0].payload.stages.map(stage=>stage.parent??-1),[-1,-1,0])
+
+  queue.push({message:'Следующие шаги',question:null,options:[],actions:[plan],widget:{kind:'list',title:'Продолжение',items:[{label:'Оценить поток',hint:'Замерить утром'},{label:'Проверить спрос',hint:'Опросить покупателей'}]}})
+  const preview=await post({purpose:'stage-continuation-preview',text:'Предложи продолжение от selectedStage и верни три последовательных этапа. Ничего не создавай. Верни список продолжений: actions: [], widget kind list, liveWidget:null.',snapshot:selected})
+  assert.deepEqual(preview.actions,[])
+  assert.equal(preview.widget.kind,'list')
+  assert.equal(preview.widget.items.length,2)
   assert.equal(queue.length,0)
 })
 test('second identical plan is skipped; refresh cannot apply and partial failures are reported',async()=>{

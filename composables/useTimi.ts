@@ -1,4 +1,6 @@
 import { isMobileViewportNow } from '~/utils/mobileViewport'
+import { targetStarterBoard } from '~/utils/installStarterPlan'
+import { starterBoardRequest } from '~/utils/starterPlan'
 import { accountWorkspaceIntent, isAccountWorkspaceConfirmation } from '~/shared/timiWorkspaceIntent'
 import { normalizeTimiIconId, type TimiOptionIconId } from '~/shared/timiOptionIcons'
 import { computed, ref, shallowRef } from 'vue'
@@ -18,6 +20,7 @@ import { buildWorkspaceSnapshot } from '~/utils/backup'
 import { getBackendFetchOptions } from '~/utils/backend'
 import { useAutoLayout } from '~/composables/useAutoLayout'
 import { planBranchLook, planStageLook, isBoardIcon, isHexColor } from '~/utils/planLook'
+import { avoidStageOverlap, type StageFrame } from '~/utils/stageContinuation'
 import { pluralRu } from '~/utils/pluralRu'
 import { isArchivedTask } from '~/utils/taskArchive'
 import { buildTimiPlanning, hasExistingTimiPlan, resolveTimiItem, timiProgression } from '~/utils/timiPlanning'
@@ -105,7 +108,8 @@ const LIVE_WIDGETS = ['tasks', 'habits', 'calendar', 'stats', 'boards'] as const
 export type TimiLiveWidgetKind = typeof LIVE_WIDGETS[number]
 export type TimiVoiceGrant = { text: string; grant: string }
 type VoiceReply = (reply: TimiVoiceGrant | null) => void
-type SendOptions = { card?: TimiCard; voice?: boolean; onVoiceReply?: VoiceReply; existingId?: string }
+type StarterSend = { boardId: string; signal?: AbortSignal; result: (saved: boolean) => void }
+type SendOptions = { card?: TimiCard; voice?: boolean; onVoiceReply?: VoiceReply; existingId?: string; starter?: StarterSend }
 type ChatResponse = {
   chatId?: string
   failed?: boolean
@@ -1649,12 +1653,23 @@ async function applyActions(
           break
         }
 
-        const boardName = str(payload.name)
+        const sourceStageId = str(payload.sourceStageId)
+        const sourceBranch = sourceStageId ? branches.branches.find(branch => branch.milestones.some(stage => stage.id === sourceStageId)) : undefined
+        const sourceStage = sourceBranch?.milestones.find(stage => stage.id === sourceStageId)
+        if (sourceStageId && !sourceStage) {
+          pushReport(applied, 'warn', 'Исходный этап больше недоступен. План не изменён.')
+          break
+        }
+        const occupied: StageFrame[] = sourceStage ? branches.branches.flatMap(branch => [
+          ...(branch.detached ? [] : [{ id: branch.id, ...(branch.position ?? { x: 100, y: 100 }), width: 240, height: 142 }]),
+          ...branch.milestones.map(stage => ({ id: stage.id, ...stage.position, width: 220, height: 142 })),
+        ]) : []
+        const boardName = sourceStage ? '' : str(payload.name)
         if (!boardName && !branches.boards.some(board => board.id === branches.activeBoardId)) {
           pushReport(applied, 'warn', 'План остался в чате: выберите активную доску для записи.')
           break
         }
-        const existingPlan = !boardName && hasExistingTimiPlan(branches.branches, planStages.map(stage => stage.title))
+        const existingPlan = !sourceStage && !boardName && hasExistingTimiPlan(branches.branches, planStages.map(stage => stage.title))
         if (existingPlan) {
           pushReport(applied, 'warn', 'Такой план уже есть на текущей доске. Повторно этапы не создаю.')
           break
@@ -1672,10 +1687,10 @@ async function applyActions(
           branch.position?.y ?? 0, ...branch.milestones.map(stage => stage.position?.y ?? 0),
         ]))
         const hadExistingNodes = branches.branches.length > 0
-        const planBranch = branches.addBranch(boardName || str(payload.planLabel) || planStages[0]?.title || activeBoard?.name || 'Цель', 'target')
+        const planBranch = sourceBranch ?? branches.addBranch(boardName || str(payload.planLabel) || planStages[0]?.title || activeBoard?.name || 'Цель', 'target')
         const branchIndex = Math.max(0, branches.branches.indexOf(planBranch))
         const branchLook = planBranchLook(branchIndex)
-        branches.updateBranch(planBranch.id, {
+        if (!sourceStage) branches.updateBranch(planBranch.id, {
           icon: branchLook.icon,
           markerColor: branchLook.markerColor,
         })
@@ -1688,7 +1703,7 @@ async function applyActions(
         milestones.forEach((milestone, index) => {
           const parent = planStages[index].parent
           const parentId =
-            parent !== undefined ? milestones[parent].id : planBranch.id
+            parent !== undefined ? milestones[parent].id : (sourceStage?.id || planBranch.id)
           expectedLinks.add(parentId + ':' + milestone.id)
           if (!branches.connectNodes(parentId, milestone.id).ok) missingLinks += 1
         })
@@ -1731,10 +1746,10 @@ async function applyActions(
           const layout = useAutoLayout()
           const planNodes: Node[] = [
             {
-              id: planBranch.id,
-              type: 'branch-node',
-              position: { ...(planBranch.position || { x: 100, y: 100 }) },
-              data: { type: 'branch', branchId: planBranch.id },
+              id: sourceStage?.id || planBranch.id,
+              type: sourceStage ? 'milestone-node' : 'branch-node',
+              position: { ...(sourceStage?.position || planBranch.position || { x: 100, y: 100 }) },
+              data: { type: sourceStage ? 'milestone' : 'branch', branchId: planBranch.id },
             },
             ...milestones.map((milestone) => ({
               id: milestone.id,
@@ -1756,8 +1771,19 @@ async function applyActions(
             snapGrid: 4,
           })
           const offsetY = hadExistingNodes ? existingBottom + 420 : 0
+          const rootPosition = laidOut.nodes.find(node => node.id === sourceStage?.id)?.position
           laidOut.nodes.forEach((node) => {
-            const position = { x: node.position.x, y: node.position.y + offsetY }
+            if (sourceStage && node.id === sourceStage.id) return
+            let position = { x: node.position.x, y: node.position.y + offsetY }
+            if (sourceStage && rootPosition) {
+              const frame = avoidStageOverlap({
+                id: node.id, x: sourceStage.position.x + node.position.x - rootPosition.x,
+                y: sourceStage.position.y + node.position.y - rootPosition.y,
+                width: 220, height: 142,
+              }, occupied)
+              occupied.push(frame)
+              position = { x: frame.x, y: frame.y }
+            }
             if (node.type === 'branch-node') branches.updateBranchPosition(node.id, position)
             else branches.updateMilestonePosition(node.id, position)
           })
@@ -1768,11 +1794,11 @@ async function applyActions(
         // Any omitted edge/task/stage or malformed layout rejects the whole
         // transactional plan, preserving the previous board without partial rows.
         const actualBranch = branches.branches.find(branch => branch.id === planBranch.id)
-        const actualStages = actualBranch?.milestones ?? []
-        const actualIds = new Set([planBranch.id, ...milestones.map(stage => stage.id)])
+        const actualStages = actualBranch?.milestones.filter(stage => milestones.some(item => item.id === stage.id)) ?? []
+        const actualIds = new Set([sourceStage?.id || planBranch.id, ...milestones.map(stage => stage.id)])
         const actualLinks = branches.edges.filter(edge => actualIds.has(edge.source) && actualIds.has(edge.target))
           .map(edge => edge.source + ':' + edge.target)
-        const actualPositions = [actualBranch?.position, ...actualStages.map(stage => stage.position)]
+        const actualPositions = [sourceStage?.position || actualBranch?.position, ...actualStages.map(stage => stage.position)]
         const positionsOK = actualPositions.every(position => position && Number.isFinite(position.x) && Number.isFinite(position.y)) &&
           new Set(actualPositions.map(position => position && position.x + ':' + position.y)).size === milestones.length + 1
         const tasksOK = actualStages.every((stage, index) => {
@@ -1810,15 +1836,25 @@ async function applyActions(
         const title = str(payload.title)
         if (!title) break
         const branchName = str(payload.branch)
-        const branch = branchName
+        const sourceStageId = str(payload.sourceStageId)
+        const sourceBranch = sourceStageId ? branches.branches.find(item => item.milestones.some(stage => stage.id === sourceStageId)) : undefined
+        const anchor = sourceBranch?.milestones.find(stage => stage.id === sourceStageId)
+        if (sourceStageId && !anchor) { pushReport(applied, 'warn', 'Исходный этап больше недоступен.'); break }
+        const branch = sourceBranch ?? (branchName
           ? resolveTimiItem(branches.branches, branchName, item => item.displayName)
-          : branches.branches.length === 1 ? branches.branches[0] : undefined
+          : branches.branches.length === 1 ? branches.branches[0] : undefined)
         if (!branch && (branchName || branches.branches.length > 1)) {
           pushReport(applied, 'warn', 'Уточните ветку для нового этапа.')
           break
         }
         const ownerBranch = branch ?? branches.addBranch('Этапы', 'target')
-        const stage = branches.addMilestone(ownerBranch.id, title)
+        const position = anchor ? avoidStageOverlap({ x: anchor.position.x + 300, y: anchor.position.y, width: 220, height: 142 },
+          branches.branches.flatMap(item => [
+            ...(item.detached ? [] : [{ ...(item.position ?? { x: 100, y: 100 }), width: 240, height: 142 }]),
+            ...item.milestones.map(stage => ({ ...stage.position, width: 220, height: 142 })),
+          ])) : undefined
+        const stage = anchor ? branches.createMilestoneFromSource(anchor.id, { name: title, position: position && { x: position.x, y: position.y } }) : branches.addMilestone(ownerBranch.id, title)
+        if (!stage) { pushReport(applied, 'warn', 'Новый этап не создан.'); break }
         const titles = Array.isArray(payload.tasks) ? [...new Set(payload.tasks.map(value => str(value)).filter(Boolean))].slice(0, 8) : []
         const taskIds: string[] = []
         for (const taskTitle of titles) {
@@ -2262,8 +2298,11 @@ export function useTimi() {
     }
 
     const branches = useBranchesStore()
+    const starter = options.starter
+    const starterMatches = () => !starter || (!!targetStarterBoard(branches, starter.boardId) && !starter.signal?.aborted)
+    if (!starterMatches()) return
     if (status.value === 'typing') {
-      if (options.voice || options.existingId) return
+      if (options.voice || options.existingId || starter) return
       const id = pushMessage('user', trimmed, { queued: true, card: options.card })
       queued.value = [...queued.value, { id, text: trimmed, card: options.card, boardId: branches.activeBoardId }]
       return
@@ -2273,7 +2312,7 @@ export function useTimi() {
     regenerationError.value = null
     pendingChoices.value = null
     appliedActions.value = []
-    const previous = messages.value.filter(entry => !entry.queued && entry.id !== options.existingId)
+    const previous = starter ? [] : messages.value.filter(entry => !entry.queued && entry.id !== options.existingId)
     const last = previous.at(-1)
     // Keep an explicit card for the answer to a clarification, not for unrelated turns.
     const followup = last?.role === 'agent' && (last.question || last.options?.length)
@@ -2286,8 +2325,8 @@ export function useTimi() {
     const mobileWorkspace = import.meta.client && isMobileViewportNow()
     const priorUser = last?.role === 'agent' ? previous.at(-2)?.text ?? '' : ''
     const priorAssistant = last?.role === 'agent' ? timiAssistantText(last.text, last.question, last.options) : ''
-    const accountOnly = !card && (Boolean(accountWorkspaceIntent(trimmed, !branches.getActiveBoard())) || isAccountWorkspaceConfirmation(trimmed, priorUser, priorAssistant))
-    const activeBoardOnly = !accountOnly && Boolean(card)
+    const accountOnly = !starter && !card && (Boolean(accountWorkspaceIntent(trimmed, !branches.getActiveBoard())) || isAccountWorkspaceConfirmation(trimmed, priorUser, priorAssistant))
+    const activeBoardOnly = !accountOnly && Boolean(card || starter)
     const boardId = branches.activeBoardId
     const requestBoards = new Map(branches.boards.map(board => [board.id, JSON.stringify([board.role, board.shared, board.name, board.id === branches.activeBoardId ? branches.branches : board.branches, board.id === branches.activeBoardId ? branches.edges : board.edges])]))
     const requestTasks = new Map(useTasksStore().tasks.map(task => [task.id, JSON.stringify(task)]))
@@ -2309,7 +2348,11 @@ export function useTimi() {
 
     const controller = new AbortController()
     abortController = controller
-    if (useNotificationsStore().isCloudMode()) {
+    let starterApplying = false
+    const cancelStarter = () => { if (!starterApplying) controller.abort() }
+    starter?.signal?.addEventListener('abort', cancelStarter, { once: true })
+    if (starter?.signal?.aborted) cancelStarter()
+    if (!starter && useNotificationsStore().isCloudMode()) {
       // These optional lookups must not serially delay a response or outlive a cancellation.
       const options = { ...getBackendFetchOptions(), signal: controller.signal, timeout: 5000, retry: 0 }
       await Promise.all([
@@ -2336,7 +2379,7 @@ export function useTimi() {
 
     try {
       // Optional context lookups can outlive a session or change of board.
-      if (controller.signal.aborted || currentOwner() !== memoryOwner || !updateQuota()) return
+      if (controller.signal.aborted || currentOwner() !== memoryOwner || !updateQuota() || !starterMatches()) return
       phase.value = 'request'
       const progress = trackProgress(controller)
       const response = await $fetch<ChatResponse>('/api/ai/act', {
@@ -2376,7 +2419,11 @@ export function useTimi() {
         status.value = 'error'
         return
       }
-      const canApply = (!options.voice || response.voiceActionsAuthorized === true) && !response.reply.question && response.reply.actions?.length
+      const starterAction = response.reply.actions?.[0]
+      const validStarterReply = !starter || (starterMatches() && response.reply.actions?.length === 1 &&
+        starterAction?.kind === 'createBoardPlan' && starterAction.payload.boardId === starter.boardId &&
+        !starterAction.payload.name && !starterAction.payload.sourceStageId)
+      const canApply = validStarterReply && (!options.voice || response.voiceActionsAuthorized === true) && !response.reply.question && response.reply.actions?.length
       if (canApply) phase.value = 'apply'
       // The response may arrive after a user manually edits a target. Refuse
       // stale writes without redirecting them to the currently selected board.
@@ -2445,7 +2492,8 @@ export function useTimi() {
             applied = [{ id: `timi-action-${actionSeq++}`, kind: 'warn', text: 'Не удалось зафиксировать актуальное состояние перед изменением. Повторите запрос.' }]
           }
         }
-        if (allowed && (!tagged || (baseFingerprint && !applied.length))) {
+        if (allowed && starterMatches() && (!tagged || (baseFingerprint && !applied.length))) {
+          starterApplying = true
           mutationStarted = true
           applied = await applyActions(response.reply.actions, mobileWorkspace, boardId, accountOnly, activeBoardOnly, tagged ? reminderEffects : undefined)
         }
@@ -2528,6 +2576,7 @@ export function useTimi() {
       }
       buildingPlan.value = false
       status.value = 'idle'
+      starter?.result(Boolean(localApplied && (!cloudAccount || receiptStatus === 'verified')))
       if (options.voice) {
         // The model's pre-application speech grant cannot confirm real writes.
         try { options.onVoiceReply?.(canApply ? null : response.speech ?? null) } catch { /* Playback is optional. */ }
@@ -2543,6 +2592,7 @@ export function useTimi() {
         status.value = 'error'
       }
     } finally {
+      starter?.signal?.removeEventListener('abort', cancelStarter)
       if (abortController === controller) {
         abortController = null
         buildingPlan.value = false
@@ -2550,6 +2600,15 @@ export function useTimi() {
         if (status.value !== 'error') void flushQueued()
       }
     }
+  }
+
+  // An empty-board goal uses the same validated, receipt-backed graph write as chat.
+  async function sendStarterPlan(goal: string, boardId: string, signal?: AbortSignal): Promise<boolean> {
+    const board = targetStarterBoard(useBranchesStore(), boardId)
+    if (!board || signal?.aborted) return false
+    let saved = false
+    await send(starterBoardRequest(goal, board).text, { starter: { boardId, signal, result: value => { saved = value } } })
+    return saved
   }
 
   async function flushQueued() {
@@ -2910,6 +2969,7 @@ export function useTimi() {
     undoAppliedAction,
     pendingOptions,
     send,
+    sendStarterPlan,
     analyzePhoto,
     regenerateReply,
     regeneratingId,

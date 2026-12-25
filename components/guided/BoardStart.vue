@@ -1,22 +1,24 @@
 <script setup lang="ts">
 import { installStarterPlan, targetStarterBoard } from '~/utils/installStarterPlan'
-import { localStarterPlan, previewFromReply, sensitiveInput, starterBoardRequest, starterLimits } from '~/utils/starterPlan'
+import { localStarterPlan, sensitiveInput, starterLimits } from '~/utils/starterPlan'
 import { trackFunnel } from '~/utils/onboardingFunnel'
 import TimiHeroOrb from '~/components/ai/TimiHeroOrb.vue'
 import ArrowUp from 'lucide-vue-next/dist/esm/icons/arrow-up.js'
 
 const props = defineProps<{ boardId: string; owner: string; demo: boolean; recording?: boolean }>()
-const emit = defineEmits<{ skip: []; begin: []; installed: [boardId: string] }>()
+const emit = defineEmits<{ skip: []; begin: []; end: [boardId: string, owner: string]; installed: [boardId: string] }>()
 const auth = useAuthStore()
 const access = useAccessStore()
 const boards = useBranchesStore()
 const tasks = useTasksStore()
 const settings = useSettingsStore()
 const ui = useUIStore()
+const timi = useTimi()
 const goal = ref('')
 const input = ref<HTMLTextAreaElement>()
 const busy = ref(false)
 const usingTemplate = ref(false)
+const finishing = computed(() => busy.value && !usingTemplate.value && timi.phase.value === 'apply')
 const error = ref('')
 const inputFocused = ref(false)
 const goalLength = computed(() => goal.value.trim().length)
@@ -27,9 +29,8 @@ let typing: { kill: () => void } | undefined
 let disposed = false
 
 function cancel() {
+  if (finishing.value && !disposed) return
   request?.abort()
-  request = undefined
-  busy.value = false
 }
 onBeforeUnmount(() => {
   disposed = true
@@ -86,22 +87,14 @@ async function start(local = false) {
       })
       if (controller.signal.aborted || !matches()) return
     }
-    let plan = local || demo ? localStarterPlan(target) : null
-    if (!plan) {
-      const board = targetStarterBoard(boards, boardId)
-      if (!board || !matches()) return
-      const response = await $fetch('/api/ai/act', {
-        method: 'POST',
-        body: starterBoardRequest(target, board),
-        retry: 0,
-        timeout: 60000,
-        signal: controller.signal,
-      })
-      plan = previewFromReply(target, response)
-    }
-    if (controller.signal.aborted || !matches()) return
-    if (!plan || !installStarterPlan(plan, boards, tasks, { boardId })) {
-      error.value = 'План не удалось построить. Повторите попытку или выберите шаблон.'
+    if (!matches() || controller.signal.aborted) return
+    const saved = local || demo
+      ? Boolean(installStarterPlan(localStarterPlan(target), boards, tasks, { boardId }))
+      : await timi.sendStarterPlan(target, boardId, controller.signal)
+    if (controller.signal.aborted || boards.activeBoardId !== boardId ||
+        (!demo && auth.currentUser?.id !== owner)) return
+    if (!saved) {
+      error.value = 'Тими не подтвердил сохранение плана. Проверьте ответ в чате и повторите попытку.'
       return
     }
     if (!demo) trackFunnel('plan_accepted')
@@ -111,7 +104,8 @@ async function start(local = false) {
       error.value = 'Тими сейчас недоступен. Повторите попытку или выберите шаблон.'
     }
   } finally {
-    if (request === controller) cancel()
+    if (request === controller) { request = undefined; busy.value = false }
+    emit('end', boardId, owner)
   }
 }
 </script>
@@ -126,7 +120,7 @@ async function start(local = false) {
       <template v-if="busy">
         <h2 id="board-start-title" class="board-start__title" role="status">{{ usingTemplate ? 'Собираю план по шаблону' : 'Тими составляет план' }}</h2>
         <p class="board-start__caption">Подбираем этапы и задачи для вашей цели.</p>
-        <AppButton type="button" variant="ghost" @click="cancel">Отменить</AppButton>
+        <AppButton type="button" variant="ghost" :disabled="finishing" @click="cancel">{{ finishing ? 'Сохраняю план…' : 'Отменить' }}</AppButton>
       </template>
       <template v-else>
         <h2 id="board-start-title" class="board-start__title"><label for="board-start-goal">Чего хотите достичь?</label></h2>

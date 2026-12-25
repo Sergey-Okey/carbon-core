@@ -16,6 +16,18 @@ export type StageFrame = {
   height: number
 }
 
+/** Keep the requested x coordinate and shift down only to avoid occupied cards. */
+export function avoidStageOverlap(frame: StageFrame, occupied: StageFrame[]): StageFrame {
+  const candidate = { ...frame }
+  for (const other of [...occupied].sort((a, b) => a.y - b.y)) {
+    if (candidate.x < other.x + other.width + 24 && candidate.x + candidate.width + 24 > other.x &&
+        candidate.y < other.y + other.height + 24 && candidate.y + candidate.height + 24 > other.y) {
+      candidate.y = other.y + other.height + 24
+    }
+  }
+  return candidate
+}
+
 // Keep preview geometry separate from the graph and reuse it when committing.
 export function placeContinuation(
   anchor: StageFrame, following: StageFrame[], count: number, occupied: StageFrame[],

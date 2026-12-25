@@ -495,10 +495,12 @@ function stageContext(stageId: string) {
   const branch = getBranchByNodeId(stageId)
   const stage = branch?.milestones.find(item => item.id === stageId)
   if (!branch || !stage || stage.status !== 'active') return
-  const path = continuationPath(branch, stage, branchesStore.edges)
+  const existingPath = continuationPath(branch, stage, branchesStore.edges)
+  // When the graph diverges, propose a new attached route instead of rewriting one of its existing branches.
+  const path = existingPath.blocked ? { following: [], edgeIds: new Set(branchesStore.edges.filter(edge => edge.target === stage.id).map(edge => edge.id)), blocked: false } : existingPath
   const linked = tasksStore.tasks.filter(task => branch.taskIds.includes(task.id))
   const version = JSON.stringify([branchesStore.activeBoardId, branch, branchesStore.edges, linked])
-  return { branch, stage, path, version }
+  return { branch, stage, path, version, additive: existingPath.blocked }
 }
 
 const changedPlan = 'План изменился. Запросите новое предложение'
@@ -526,11 +528,7 @@ async function proposeStageBundles(stageId: string) {
     warning('Предложить продолжение можно для активного этапа на редактируемой доске')
     return
   }
-  const { branch, stage, path, version } = context
-  if (path.blocked) {
-    warning('У этапа несколько продолжений. Выберите нужный этап на доске')
-    return
-  }
+  const { branch, stage, path, version, additive } = context
   const pending: Proposal = {
     stageId, boardId: branchesStore.activeBoardId, branchId: branch.id,
     stageName: stage.name, loading: true, items: [], error: '', version, edgeIds: path.edgeIds,
@@ -546,11 +544,13 @@ async function proposeStageBundles(stageId: string) {
       signal: controller.signal,
       timeout: 45000,
       body: {
+        purpose: 'stage-continuation-preview',
         text: 'Предложи продолжение от selectedStage в виде трёх последовательных этапов. ' +
-          'Первыми предложи новые названия следующих этапов followingStages по порядку, сохраняя смысл их задач. ' +
-          'Ничего не создавай. Верни actions: [], widget kind list. В каждом item label — название этапа, hint — одна конкретная задача на неделю.',
+          (additive ? 'У этапа уже есть несколько путей. Предложи отдельное дополнительное продолжение от selectedStage; все существующие этапы и связи останутся без изменений. ' : 'Первыми предложи новые названия следующих этапов followingStages по порядку, сохраняя смысл их задач. ') +
+          'Ничего не создавай. Верни список продолжений: actions: [], widget kind list, liveWidget: null. В каждом item label — название этапа, hint — одна конкретная задача на неделю.',
         snapshot: {
-          ...buildTimiSnapshot(),
+          ...buildTimiSnapshot(true),
+          selectedCard: { id: stage.id, kind: 'milestone', boardId: branchesStore.activeBoardId, title: stage.name },
           selectedStage: { ...stage, branchId: branch.id, branchName: branch.displayName },
           followingStages: path.following,
         },
@@ -652,6 +652,7 @@ const layoutVariant = ref(-1)
 const isConnectingHandles = ref(false)
 const editingMilestone = ref<Milestone | null>(null)
 const creatingMilestone = ref(false)
+let milestoneCreation: { boardId: string; source: string | null; position?: { x: number; y: number } } | null = null
 const placingMilestone = ref(false)
 const branchModal = ref<{ visible: boolean; branch: Branch | null }>({
   visible: false,
@@ -1564,13 +1565,14 @@ function openMilestoneEditor(milestone: Milestone) {
   editingMilestone.value = milestone
 }
 
-function openMilestoneCreator() {
+function openMilestoneCreator(position?: { x: number; y: number }) {
   const sourceBranch = branchesStore.branches.find(
     (branch) =>
       branch.id === selectedNodeId.value ||
       branch.milestones.some((milestone) => milestone.id === selectedNodeId.value)
   )
   emptyMilestone.markerColor = sourceBranch?.markerColor || sourceBranch?.backgroundColor || '#d6d6d6'
+  milestoneCreation = { boardId: branchesStore.activeBoardId, source: sourceBranch ? selectedNodeId.value : null, position }
   creatingMilestone.value = true
   guidedTour.handleAction('milestone-modal-open')
 }
@@ -1600,15 +1602,23 @@ function addMilestoneToSelectedBranch(sourceNodeId?: string, options?: { place?:
 }
 
 function handleCreateMilestone(data: Partial<Milestone>) {
-  const selection =
-    selectedControlType.value === 'branch' || selectedControlType.value === 'milestone'
-      ? selectedNodeId.value
-      : branchesStore.lastTouchedBranchId || null
-
-  const newMilestone = selection
-    ? branchesStore.createMilestoneFromSource(selection, data)
-    : branchesStore.createStandaloneMilestone(data)
-
+  const creation = milestoneCreation
+  if (!creation || creation.boardId !== branchesStore.activeBoardId || !canEditSharedBoard.value) {
+    warning('Доска изменилась. Выберите этап заново.')
+    creatingMilestone.value = false
+    return
+  }
+  const anchor = creation.source ? nodes.value.find(node => node.id === creation.source) : undefined
+  if (creation.source && !anchor) {
+    warning('Исходный этап больше недоступен.')
+    creatingMilestone.value = false
+    return
+  }
+  const position = creation.position || (anchor ? placeContinuation(frameOf(anchor), [], 1, nodes.value.map(frameOf))[1] : undefined)
+  const update = { ...data, ...(position ? { position: { x: position.x, y: position.y } } : {}) }
+  const newMilestone = creation.source
+    ? branchesStore.createMilestoneFromSource(creation.source, update)
+    : branchesStore.createStandaloneMilestone(update)
   if (!newMilestone) return
 
   creatingMilestone.value = false
@@ -1770,14 +1780,7 @@ function onPaneClick(event: MouseEvent | TouchEvent) {
   if (placingMilestone.value) {
     placingMilestone.value = false
     const point = screenToFlowCoordinate({ x: mouseEvent.clientX, y: mouseEvent.clientY })
-    emptyMilestone.position = point
-    const sourceBranch = branchesStore.branches.find(
-      (branch) =>
-        branch.id === selectedNodeId.value ||
-        branch.milestones.some((milestone) => milestone.id === selectedNodeId.value)
-    )
-    emptyMilestone.markerColor = sourceBranch?.markerColor || sourceBranch?.backgroundColor || '#d6d6d6'
-    creatingMilestone.value = true
+    openMilestoneCreator(point)
     return
   }
 

@@ -164,3 +164,23 @@ test('onboarding only sends the original empty board and asks the planner for on
   assert.deepEqual(authorizeWorkspaceActions(request.text,permitted,{...request.snapshot,tasks:[{id:'one',title:'Already exists'}]},null,'new'),[])
   assert.match(request.text, /name=null/)
 })
+
+test('starter preserves complete branches and constraints against a new board do not imply read-only', async () => {
+ const { createJiti } = await import('jiti')
+ const jiti = createJiti(import.meta.url)
+ const { allowedGuideActions, permitsImplicitPlan, isStarterBoardPlanRequest } = await jiti.import('../server/utils/timiGuide.ts')
+ const { authorizeWorkspaceActions } = await jiti.import('../server/utils/timiWorkspaceActions.ts')
+ const request = starterBoardRequest('Кофейня: 6 этапов и 12 задач, две независимые ветви. Не создавай новую доску.', { id:'b',name:'QA' })
+ assert.equal(isStarterBoardPlanRequest(request.text),true)
+ assert.equal(permitsImplicitPlan(request.text),true)
+ const parents=[-1,0,0,-1,3,3]
+ const full=parents.map((parent,i)=>({title:'Stage '+i,tasks:['Task '+i+' A','Task '+i+' B'],parent}))
+ const filtered=allowedGuideActions(request.text,[{kind:'createBoardPlan',payload:{name:'wrong',stages:full}}],'new')
+ assert.equal(filtered.length,1)
+ assert.equal(filtered[0].payload.stages.flatMap(stage=>stage.tasks).length,12)
+ assert.deepEqual(filtered[0].payload.stages.map(stage=>stage.parent??-1),parents)
+ assert.equal(authorizeWorkspaceActions(request.text,filtered,request.snapshot,null,'new')[0].payload.boardId,'b')
+ assert.equal(permitsImplicitPlan('Продолжи выбранный этап, не создавай новую ветку отдельно снизу'),true)
+ assert.equal(permitsImplicitPlan('Составь план, но не записывай его на доску'),false)
+ assert.equal(permitsImplicitPlan('Не создавай новую ветку'),false)
+})

@@ -11,7 +11,7 @@ import { MAX_TIMI_PLAN_STAGES, normalizeTimiPlanStages } from '../../shared/timi
 type Row = Record<string, unknown>
 type Entity = 'task' | 'board' | 'branch' | 'stage'
 type PlanStage = { name:string; description?:string; tasks:string[]; parent:number|null }
-type Criterion = { entity: Entity; operation: 'create' | 'update' | 'delete' | 'restore'; target?: string; board?: string; parent?: string; fields: Record<string,string>; before?: string[]; taskTitles?: string[]; planStages?:PlanStage[]; newBoardName?:string; beforeBoards?:string[]; beforeTasks?:string[] }
+type Criterion = { entity: Entity; operation: 'create' | 'update' | 'delete' | 'restore'; target?: string; board?: string; parent?: string; fields: Record<string,string>; before?: string[]; taskTitles?: string[]; planStages?:PlanStage[]; newBoardName?:string; beforeBoards?:string[]; beforeTasks?:string[]; sourceStage?:string; beforeStages?:string[] }
 type ReceiptPlan = { salt: string; checks: (Criterion|null)[]; syncBaseline?: string; syncApplied?: string }
 export type TimiReceipt = { status: 'verified'|'pending'|'unverifiable'|'expired'; verifiedCount:number; total:number }
 const row = (value:unknown):Row|null => value && typeof value==='object' && !Array.isArray(value)?value as Row:null
@@ -86,7 +86,7 @@ function matches(item:Item,check:Criterion,state:StoredSyncState,salt:string):bo
   if(Object.entries(check.fields).some(([key,value])=>digest(salt,field(item.record,key))!==value))return false
   if(check.newBoardName && (!item.board || digest(salt,item.board.name)!==check.newBoardName || check.beforeBoards?.includes(digest(salt,txt(item.board.id)))))return false
   if(check.planStages?.length){
-    const stages=rows(item.record.milestones)
+    const stages=rows(item.record.milestones).filter(stage=>!check.beforeStages?.includes(digest(salt,txt(stage.id))))
     const used=new Set<string>()
     const matched:Row[]=[]
     for(const expected of check.planStages){
@@ -99,8 +99,10 @@ function matches(item:Item,check:Criterion,state:StoredSyncState,salt:string):bo
       for(const title of expected.tasks){const index=titles.indexOf(title);if(index<0)return false;titles.splice(index,1)}
     }
     const edges=rows(item.board?.edges)
-    if(check.planStages.some((expected,index)=>!edges.some(edge=>edge.source===(expected.parent!==null?matched[expected.parent]?.id:item.record.id)&&edge.target===matched[index]?.id)))return false
+    const source=check.sourceStage ? rows(item.record.milestones).find(stage=>digest(salt,txt(stage.id))===check.sourceStage)?.id : item.record.id
+    if(!source || check.planStages.some((expected,index)=>!edges.some(edge=>edge.source===(expected.parent!==null?matched[expected.parent]?.id:source)&&edge.target===matched[index]?.id)))return false
   }
+  if(check.sourceStage && check.entity==='stage' && !rows(item.board?.edges).some(edge=>digest(salt,txt(edge.source))===check.sourceStage&&edge.target===item.record.id))return false
   if(check.taskTitles?.length){
     const taskIds=new Set(strings(item.record.taskIds))
     const found=items(state,'task').filter(task=>taskIds.has(txt(task.record.id))).map(task=>digest(salt,field(task.record,'title')))
@@ -118,7 +120,7 @@ export function buildTimiReceiptPlan(actions:TimiAction[],state:StoredSyncState,
   const checks=actions.map(action=>{
     const p=action.payload, kind=action.kind
     let entity:Entity='task', operation:Criterion['operation']='update', target=txt(p.id), board='', parent=''
-    let expected:Record<string,unknown>={}, taskTitles:string[]|undefined, planStages:PlanStage[]|undefined, newBoardName:string|undefined, beforeBoards:string[]|undefined, beforeTasks:string[]|undefined
+    let expected:Record<string,unknown>={}, taskTitles:string[]|undefined, planStages:PlanStage[]|undefined, newBoardName:string|undefined, beforeBoards:string[]|undefined, beforeTasks:string[]|undefined, sourceStage:string|undefined, beforeStages:string[]|undefined
     const taskBoard=txt(p.boardId)
     const boardTarget=txt(p.boardId)||txt(snapshot?.activeBoard?.id)
     const localBoard=(key:string)=>items(state,'board').find(item=>txt(item.record.id)===key)
@@ -151,6 +153,14 @@ export function buildTimiReceiptPlan(actions:TimiAction[],state:StoredSyncState,
     }else if(kind==='createBoardPlan'){
       entity='branch';operation='create';board=txt(p.boardId)||(!p.name?boardTarget:'')
       if(!board){if(snapshot?.mobile||!txt(p.name))return null;newBoardName=digest(salt,p.name);beforeBoards=items(state,'board').map(item=>digest(salt,txt(item.record.id)));if(beforeBoards.length>MAX_MATCHES)return null}
+      if(p.sourceStageId){
+        const anchors=items(state,'stage').filter(item=>txt(item.board?.id)===board&&txt(item.record.id)===p.sourceStageId)
+        const anchor=anchors[0]
+        if(anchors.length!==1||!anchor?.parent)return null
+        operation='update';target=txt(anchor.parent.id);sourceStage=digest(salt,p.sourceStageId)
+        beforeStages=rows(anchor.parent.milestones).map(stage=>digest(salt,txt(stage.id)))
+        if(beforeStages.length>512)return null
+      }
       const stages=normalizeTimiPlanStages(p.stages)
       if(!stages||stages.length>MAX_TIMI_PLAN_STAGES)return null
       planStages=stages.map((stage,index)=>({name:digest(salt,stage.title),...(txt(stage.description)?{description:digest(salt,stage.description)}:{}),tasks:strings(stage.tasks).map(title=>digest(salt,title)),parent:typeof stage.parent==='number'&&Number.isInteger(stage.parent)&&stage.parent>=0&&stage.parent<index?stage.parent:null}))
@@ -165,7 +175,11 @@ export function buildTimiReceiptPlan(actions:TimiAction[],state:StoredSyncState,
       entity='stage';board=boardTarget
       if(kind==='createMilestone'){
         operation='create';expected.name=p.title
-        if(p.branch){
+        if(p.sourceStageId){
+          const anchors=items(state,'stage').filter(item=>txt(item.board?.id)===board&&txt(item.record.id)===p.sourceStageId)
+          if(anchors.length!==1||!anchors[0]?.parent)return null
+          parent=txt(anchors[0].parent.id);sourceStage=digest(salt,p.sourceStageId)
+        }else if(p.branch){
           const branch=items(state,'branch').filter(item=>txt(item.board?.id)===board&&(txt(item.record.id)===p.branch||txt(item.record.displayName)===p.branch))
           if(branch.length!==1)return null
           parent=txt(branch[0]!.record.id)
@@ -177,9 +191,9 @@ export function buildTimiReceiptPlan(actions:TimiAction[],state:StoredSyncState,
     }else return null
     if(board&&!localBoard(board))return null
     if((entity==='branch'||entity==='stage')&&!board&&!newBoardName)return null
-    if(operation==='update'&&!Object.keys(expected).length)return null
+    if(operation==='update'&&!Object.keys(expected).length&&!planStages?.length)return null
     if(operation==='create'&&Object.values(expected).some(value=>value===''||value===undefined))return null
-    const check:Criterion={entity,operation,...(target?{target:digest(salt,target)}:{}),...(board?{board:digest(salt,board)}:{}),...(parent?{parent:digest(salt,parent)}:{}),fields:Object.fromEntries(Object.entries(expected).map(([key,value])=>[key,digest(salt,value)])),...(taskTitles?.length?{taskTitles}:{}),...(planStages?{planStages,beforeTasks}:{}),...(newBoardName?{newBoardName,beforeBoards}:{})}
+    const check:Criterion={entity,operation,...(target?{target:digest(salt,target)}:{}),...(board?{board:digest(salt,board)}:{}),...(parent?{parent:digest(salt,parent)}:{}),fields:Object.fromEntries(Object.entries(expected).map(([key,value])=>[key,digest(salt,value)])),...(taskTitles?.length?{taskTitles}:{}),...(planStages?{planStages,beforeTasks}:{}),...(sourceStage?{sourceStage,beforeStages}:{}),...(newBoardName?{newBoardName,beforeBoards}:{})}
     if(operation==='create'){
       // Existing *all* matching IDs cannot demonstrate new work. Save bounded hashes only.
       const prior=items(state,entity).filter(item=>scope(item,check,state,salt)).map(item=>digest(salt,txt(item.record.id)))

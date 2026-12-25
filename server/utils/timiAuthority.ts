@@ -111,6 +111,7 @@ export function verifyTimiWorkspaceBatch(actions:TimiAction[], snapshot:AiPrompt
     const board=boards.get(boardId)!
     if(kind==='deleteBoard' && (board.shared||snapshot?.mobile||boards.size<=1))return false
     if(stageKinds.has(kind)&&!stageRecord(board,taskId))return false
+    if(p.sourceStageId && (!(kind==='createMilestone'||kind==='createBoardPlan') || snapshot?.selectedCard?.kind!=='milestone' || snapshot.selectedCard.boardId!==boardId || snapshot.selectedCard.id!==p.sourceStageId || !stageRecord(board,id(p.sourceStageId))))return false
     if((kind==='moveMilestone'||kind==='createMilestone') && p.branch && !branchRecord(board,id(p.branch)))return false
     if(branchKinds.has(kind)&&!branchRecord(board,taskId||id(p.branch)))return false
     if(kind==='moveBranchToBoard'&&!checkBoard(id(p.targetBoardId),true))return false
