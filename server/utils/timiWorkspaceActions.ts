@@ -200,6 +200,7 @@ export function authorizeWorkspaceActions(
       const from = String(p.from ?? '')
       const to = String(p.to ?? '')
       const scopedStageBoards = explicitBoard ? [explicitBoard] : p.boardId ? [getBoard(p.boardId)].filter((board): board is typeof boards[number] => Boolean(board)) : boards
+      if (scopedStageBoards.some(board => board.dependenciesPartial)) continue
       if (scopedStageBoards.some(board => board.stagesPartial) &&
           (!scopedStageBoards.some(board => (board.stages || []).some(stage => stage.id === from)) ||
            !scopedStageBoards.some(board => (board.stages || []).some(stage => stage.id === to)))) continue
