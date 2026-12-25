@@ -80,10 +80,12 @@ export function authorizeWorkspaceActions(
   const taskBoardIds = (task: NonNullable<typeof taskRows[number]>): string[] => {
     const declared = Array.isArray(task.boardIds) ? task.boardIds.filter(id => typeof id === 'string') : []
     if (declared.length) return [...new Set(declared)]
-    return boards.filter(board =>
+    const inferred = boards.filter(board =>
       (board.taskIds || []).includes(task.id) ||
       (board.stages || []).some(stage => (stage.taskIds || []).includes(task.id)),
     ).map(board => board.id)
+    if (inferred.length) return inferred
+    return task.onBoard && snapshot.activeBoard?.id ? [snapshot.activeBoard.id] : []
   }
   const chooseBoard = (candidateIds: string[], explicitId?: unknown) => {
     const allowed = [...new Set(candidateIds)].map(id => getBoard(id)).filter((board): board is typeof boards[number] => Boolean(board))
