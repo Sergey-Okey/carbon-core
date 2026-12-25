@@ -161,6 +161,8 @@ export function authorizeWorkspaceActions(
       }
       if (desired === 'habit' && !habit) continue
       if (!task || (desired === 'habit' && action.kind !== 'completeTask')) continue
+      if ((action.kind === 'completeTask' && task.done) ||
+          (action.kind === 'archiveTask' && (task.done || task.archived))) continue
       const board = chooseTaskBoard(task, p.boardId)
       if (!board) continue
       if (action.kind === 'updateTask' && desired === 'habit') continue
