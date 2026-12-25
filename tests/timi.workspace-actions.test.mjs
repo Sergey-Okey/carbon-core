@@ -24,7 +24,13 @@ test('board management scope and task type/horizon are precise',()=>{
   assert.deepEqual(authorizeWorkspaceActions('',[action('deleteBoard',{id:'shared'})],scope,del),[])
   assert.equal(prepareConfirmation([action('deleteBoard',{id:'shared'})],scope),null)
   assert.equal(prepareConfirmation([action('deleteBoard',{id:'test'})],{...scope,activeBoardOnly:true}),null)
-  const viewerScope={...scope,activeBoard:{id:'shared',name:'Общая'},readOnly:true}
+  const viewerScope={
+    ...scope,
+    activeBoard:{id:'shared',name:'Общая'},
+    readOnly:true,
+    boards:scope.boards.map(board => board.id === 'shared' ? {...board,taskIds:['shared-task']} : board),
+    tasks:[...scope.tasks,{id:'shared-task',title:'Чужая задача',type:'TASK_WEEK',boardIds:['shared']}],
+  }
   assert.ok(prepareConfirmation([action('deleteBoard',{id:'test'})],viewerScope))
   for(const kind of ['archiveTask','deleteTask'])assert.ok(prepareConfirmation([action(kind,{id:'t',boardId:'b'})],viewerScope),kind)
   assert.equal(prepareConfirmation([action('deleteMilestone',{id:'t'})],viewerScope),null,'deleteMilestone')
@@ -192,7 +198,7 @@ test('authenticated H3 mocked provider and DB: real board action, confirmation b
   assert.equal((await send('Подтверждаю действие',viewerScope)).actions[0].payload.id,'test')
   queue.push(action('deleteBoard',{id:'test'}))
   assert.ok((await send('Удали доску Тестовая',viewerScope)).question)
-  pending.actions=[action('archiveTask',{id:'t'})] // tampered stored record must never pass the viewer exception
+  pending.actions=[action('archiveTask',{id:'shared-task',boardId:'shared'})] // a viewer role cannot mutate its shared board
   assert.deepEqual((await send('Подтверждаю действие',viewerScope)).actions,[])
   assert.equal(queue.length,0)
 })
