@@ -133,9 +133,12 @@ export function authorizeWorkspaceActions(
         : titleQuery ? taskRows.filter(row => row?.title?.trim().toLocaleLowerCase() === titleQuery && row.type?.startsWith('TASK_')) : []
       const task = matchingTasks.length === 1 ? matchingTasks[0] : undefined
       const resolvedId = task?.id || id
-      const habit = habitRows.find(row => row?.id === resolvedId)
+      const matchingHabits = id
+        ? habitRows.filter(row => row?.id === id)
+        : titleQuery ? habitRows.filter(row => row?.title?.trim().toLocaleLowerCase() === titleQuery) : []
+      const habit = matchingHabits.length === 1 ? matchingHabits[0] : undefined
       if (action.kind === 'completeTask' && desired === 'habit' && habit) {
-        out.push(action)
+        out.push({ ...action, payload: { ...p, id: habit.id } })
         continue
       }
       if (desired === 'habit' && !habit) continue
