@@ -87,11 +87,12 @@ export async function executeTimiTool(call: ModelCall, ctx: ToolContext): Promis
       break
     case 'create_task':
       if (!taskType) return { result: { error: 'Укажи горизонт' } }
-      proposal = { kind: 'createTask', payload: { title: args.title, type: taskType, dueDate: args.date, dueTime: args.time } }
+      proposal = { kind: 'createTask', payload: { title: args.title, type: taskType, dueDate: args.date, dueTime: args.time, boardId: args.board_id } }
       break
     case 'update_task':
       proposal = { kind: 'updateTask', payload: {
         id: args.task_id,
+        boardId: args.board_id,
         ...(typeof args.new_title === 'string' && args.new_title.trim() ? { newTitle: args.new_title } : {}),
         ...(taskType ? { type: taskType } : {}),
         ...(typeof args.date === 'string' && args.date.trim() ? { dueDate: args.date } : {}),
@@ -99,37 +100,37 @@ export async function executeTimiTool(call: ModelCall, ctx: ToolContext): Promis
       } }
       break
     case 'complete_task':
-      proposal = { kind: 'completeTask', payload: { id: args.task_id } }
+      proposal = { kind: 'completeTask', payload: { id: args.task_id, boardId: args.board_id } }
       break
     case 'delete_task':
-      proposal = { kind: 'deleteTask', payload: { id: args.task_id } }
+      proposal = { kind: 'deleteTask', payload: { id: args.task_id, boardId: args.board_id } }
       break
     case 'create_habit':
       proposal = { kind: 'createHabit', payload: { title: args.title, frequency:'daily' } }
       break
     case 'create_branch':
-      proposal = { kind: 'createBranch', payload: { title: args.title } }
+      proposal = { kind: 'createBranch', payload: { title: args.title, boardId: args.board_id } }
       break
     case 'create_milestone':
-      proposal = { kind: 'createMilestone', payload: { title: args.title, branch: args.branch, tasks: args.tasks } }
+      proposal = { kind: 'createMilestone', payload: { title: args.title, branch: args.branch, tasks: args.tasks, boardId: args.board_id } }
       break
     case 'update_milestone':
-      proposal = { kind: 'updateMilestone', payload: { id: args.milestone_id, name: args.title, description: args.description } }
+      proposal = { kind: 'updateMilestone', payload: { id: args.milestone_id, name: args.title, description: args.description, boardId: args.board_id } }
       break
     case 'delete_milestone':
-      proposal = { kind: 'deleteMilestone', payload: { id: args.milestone_id } }
+      proposal = { kind: 'deleteMilestone', payload: { id: args.milestone_id, boardId: args.board_id } }
       break
     case 'move_milestone':
-      proposal = { kind: 'moveMilestone', payload: { id: args.milestone_id, branch: args.branch } }
+      proposal = { kind: 'moveMilestone', payload: { id: args.milestone_id, branch: args.branch, boardId: args.board_id } }
       break
     case 'add_stage_tasks':
-      proposal = { kind: 'addStageTasks', payload: { id: args.milestone_id, tasks: args.tasks } }
+      proposal = { kind: 'addStageTasks', payload: { id: args.milestone_id, tasks: args.tasks, boardId: args.board_id } }
       break
     case 'link_stages':
-      proposal = { kind: 'linkStages', payload: { from: args.from, to: args.to } }
+      proposal = { kind: 'linkStages', payload: { from: args.from, to: args.to, boardId: args.board_id } }
       break
     case 'advance_plan':
-      proposal = { kind: 'advancePlan', payload: { scope: 'active' } }
+      proposal = { kind: 'advancePlan', payload: { scope: 'active', boardId: args.board_id } }
       break
     case 'update_board':
       proposal = { kind:'updateBoard', payload:{id:args.board_id,name:args.name} }
@@ -138,10 +139,10 @@ export async function executeTimiTool(call: ModelCall, ctx: ToolContext): Promis
       proposal = { kind:'deleteBoard', payload:{id:args.board_id} }
       break
     case 'archive_task':
-      proposal = { kind: 'archiveTask', payload: { id: args.task_id } }
+      proposal = { kind: 'archiveTask', payload: { id: args.task_id, boardId: args.board_id } }
       break
     case 'move_task':
-      proposal = { kind: 'updateTask', payload: { id: args.task_id, type: taskType, dueDate: args.date, dueTime: args.time } }
+      proposal = { kind: 'updateTask', payload: { id: args.task_id, type: taskType, dueDate: args.date, dueTime: args.time, boardId: args.board_id } }
       break
     case 'create_board':
       proposal = { kind: 'createBoard', payload: { name: args.title, shared: args.shared, collaborators: args.collaborators } }
