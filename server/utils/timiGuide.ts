@@ -143,7 +143,7 @@ export function guideNextStep(input: string, snapshot: AiPromptWorkspaceSnapshot
     const today = typeof snapshot.nowLocal === 'string' ? snapshot.nowLocal.slice(0, 10) : ''
     const dueInfo = (task: (typeof allBoardTasks)[number]) => {
       const due = typeof task.due === 'string' && /^\d{4}-\d{2}-\d{2}$/u.test(task.due) ? task.due : ''
-      const time = typeof task.time === 'string' && /^([01]\d|2[0-3]):[0-5]\\d$/u.test(task.time) ? task.time : ''
+      const time = typeof task.time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/u.test(task.time) ? task.time : ''
       return { due, time }
     }
     const activeTasks = allBoardTasks.filter(task => !task.archived)
