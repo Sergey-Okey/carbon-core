@@ -1798,6 +1798,10 @@ function undoAppliedAction(id: string) {
       break
     }
     case 'deleteTasks':
+      if (record.ids.some(taskId => !canMutateTaskAcrossBoards(taskId))) {
+        undoRegistry.set(id, record)
+        return
+      }
       for (const taskId of record.ids) {
         tasks.deleteTask(taskId)
         void useCalendarReminders().cancelTaskReminders(taskId).catch(() => {})
