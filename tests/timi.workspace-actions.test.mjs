@@ -135,6 +135,13 @@ test('all-board metadata authorizes explicit mutations on a non-active board',()
   )
   assert.deepEqual(
     authorizeWorkspaceActions('Измени задачу на доске Тестовая',[
+      action('updateTask',{id:'multi-task',newTitle:'Не та доска',boardId:'b'}),
+    ],multiSnapshot,null),
+    [],
+    'model-supplied active board ID cannot override an explicit target board',
+  )
+  assert.deepEqual(
+    authorizeWorkspaceActions('Измени задачу на доске Тестовая',[
       action('updateTask',{id:'multi-task',newTitle:'Обновлено'}),
     ],multiSnapshot,null),
     [action('updateTask',{id:'multi-task',newTitle:'Обновлено',boardId:'test'})],
