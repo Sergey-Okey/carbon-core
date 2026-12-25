@@ -285,11 +285,11 @@ export const useBranchesStore = defineStore(
       return boards.value.length < MAX_BOARDS
     }
 
-    function setActiveBoard(boardId: string) {
+    function setActiveBoard(boardId: string, opts: { claimLegacy?: boolean } = {}) {
       if (!boardId || boardId === activeBoardId.value) return
       const next = boards.value.find((board) => board.id === boardId)
       if (!next) return
-      ensureLegacyTasksClaimed()
+      if (opts.claimLegacy !== false) ensureLegacyTasksClaimed()
       flushActiveBoard()
       bindBoard(next)
       if (next.tasks?.length) {
@@ -306,13 +306,13 @@ export const useBranchesStore = defineStore(
       const originalBoardId = activeBoardId.value
       const target = boards.value.find((board) => board.id === boardId)
       if (!target || target.role === 'viewer' || target.role === 'copy') return null
-      if (boardId !== originalBoardId) setActiveBoard(boardId)
+      if (boardId !== originalBoardId) setActiveBoard(boardId, { claimLegacy: false })
       try {
         return operation()
       } finally {
         flushActiveBoard({ touch: true })
         if (originalBoardId && originalBoardId !== activeBoardId.value) {
-          setActiveBoard(originalBoardId)
+          setActiveBoard(originalBoardId, { claimLegacy: false })
         }
       }
     }
