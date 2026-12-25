@@ -839,11 +839,12 @@ export const useBranchesStore = defineStore(
 
     function getTaskBoardLinks(taskId: string): Array<{
       boardId: string
-      branchId: string
-      direct: boolean
-      milestoneIds: string[]
+      branchId?: string
+      direct?: boolean
+      milestoneIds?: string[]
+      snapshotOnly?: boolean
     }> {
-      const links: Array<{ boardId: string; branchId: string; direct: boolean; milestoneIds: string[] }> = []
+      const links: Array<{ boardId: string; branchId?: string; direct?: boolean; milestoneIds?: string[]; snapshotOnly?: boolean }> = []
       for (const board of boards.value) {
         const graphBranches = board.id === activeBoardId.value ? branches.value : (board.branches || [])
         for (const branch of graphBranches) {
@@ -856,13 +857,16 @@ export const useBranchesStore = defineStore(
             links.push({ boardId: board.id, branchId: branch.id, direct, milestoneIds })
           }
         }
+        if (board.shared && board.tasks?.some(task => task.id === taskId) && !links.some(link => link.boardId === board.id)) {
+          links.push({ boardId: board.id, snapshotOnly: true })
+        }
       }
       return links
     }
 
     function restoreTaskBoardLinks(
       taskId: string,
-      links: Array<{ boardId: string; branchId: string; direct: boolean; milestoneIds: string[] }>,
+      links: Array<{ boardId: string; branchId?: string; direct?: boolean; milestoneIds?: string[]; snapshotOnly?: boolean }>,
     ): boolean {
       const grouped = new Map<string, typeof links>()
       for (const link of links) {
@@ -873,12 +877,19 @@ export const useBranchesStore = defineStore(
       for (const [boardId, boardLinks] of grouped) {
         const restored = withBoardContext(boardId, () => {
           for (const link of boardLinks) {
+            if (link.snapshotOnly) {
+              const board = boards.value.find(item => item.id === boardId)
+              const task = useTasksStore().tasks.find(item => item.id === taskId)
+              if (!board || !task) return false
+              if (!board.tasks?.some(item => item.id === taskId)) board.tasks = [...(board.tasks || []), task]
+              continue
+            }
             const branch = branches.value.find(item => item.id === link.branchId)
             if (!branch) return false
             if (link.direct) {
               branch.directTaskIds = [...new Set([...(branch.directTaskIds || []), taskId])]
             }
-            for (const milestoneId of link.milestoneIds) {
+            for (const milestoneId of link.milestoneIds || []) {
               const milestone = branch.milestones.find(item => item.id === milestoneId)
               if (!milestone) return false
               if (!milestone.taskIds.includes(taskId)) milestone.taskIds = [...milestone.taskIds, taskId]
