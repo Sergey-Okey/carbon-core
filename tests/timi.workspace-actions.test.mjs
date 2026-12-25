@@ -38,6 +38,11 @@ test('board management scope and task type/horizon are precise',()=>{
     tasks:[...viewerScope.tasks,{id:'foreign-task',title:'Задача другой доски',type:'TASK_WEEK',boardIds:['test']}],
   }
   assert.deepEqual(
+    authorizeWorkspaceActions('Измени задачу',[action('updateTask',{id:'foreign-task',boardId:'test',newTitle:'Обновлено'})],allBoardsSnapshot,null),
+    [action('updateTask',{id:'foreign-task',boardId:'test',newTitle:'Обновлено'})],
+    'an exact board_id may select a unique non-active task board',
+  )
+  assert.deepEqual(
     authorizeWorkspaceActions('Измени задачу на доске Тестовая',[
       action('updateTask',{id:'foreign-task',newTitle:'Разрешено'}),
     ],editableOtherBoard,null),
@@ -193,6 +198,10 @@ test('habit records cannot pass through ordinary task mutation authorization',()
     authorizeWorkspaceActions('Отметь привычку растяжка',[action('completeTask',{id:'habit-on-board'})],withHabitOnBoard,null),
     [action('completeTask',{id:'habit-on-board'})],
   )
+  const archived = { ...withHabitOnBoard, tasks: [...withHabitOnBoard.tasks, { id:'archived-task', title:'В архиве', type:'TASK_WEEK', boardIds:['b'], archived:true }] }
+  assert.deepEqual(authorizeWorkspaceActions('Архивируй задачу',[action('archiveTask',{id:'archived-task'})],archived,null),[])
+  const completed = { ...withHabitOnBoard, tasks: [...withHabitOnBoard.tasks, { id:'completed-task', title:'Готово', type:'TASK_WEEK', boardIds:['b'], done:true }] }
+  assert.deepEqual(authorizeWorkspaceActions('Заверши задачу',[action('completeTask',{id:'completed-task'})],completed,null),[])
 })
 
 test('Timi actions are scoped to the selected board and reject cross-board graph links',()=>{
