@@ -250,7 +250,8 @@ export function scopedPlanActions(actions: TimiAction[], snapshot: AiPromptWorks
     const id = typeof p.id === 'string' ? p.id : ''
     const boardId = typeof p.boardId === 'string' ? p.boardId : explicitBoard?.id || snapshot.activeBoard?.id
     const board = boards.find(item => item.id === boardId)
-    if (!board || board.role === 'viewer' || board.role === 'copy' ||
+    if (!board || (board.id === snapshot.activeBoard?.id && snapshot.readOnly) ||
+        board.role === 'viewer' || board.role === 'copy' ||
         (board.shared && !['owner', 'editor', 'member'].includes(board.role ?? ''))) return []
     const stageRows = Array.isArray(board.stages) ? board.stages.filter(stage => stage && typeof stage.id === 'string') : []
     const stageIds = new Set(stageRows.map(stage => stage.id))
