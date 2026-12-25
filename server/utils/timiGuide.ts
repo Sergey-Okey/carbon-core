@@ -109,128 +109,14 @@ export function guideCommandReply(command: GuideCommand, profile: GuideProfile):
 export function guideNextStep(input: string, snapshot: AiPromptWorkspaceSnapshot | null) {
   const line = commandText(input)
   const support = /^(?:поддержи меня|помоги вернуться к цели|дай маленький шаг|я застрял[а]?)[ ]*$/iu.test(line)
-  const boardSuffix = "(?:\\s+(?:по\\s+всем\\s+доск\\p{L}*|на\\s+всех\\s+доск\\p{L}*|по\\s+всему\\s+пространству|(?:по|на)\\s+(?:этой|активной)\\s+доск\\p{L}*|на\\s+доск\\p{L}*\\s+.+))?"
+  const boardSuffix = /(?:\s+(?:по\s+всем\s+доск\p{L}*|на\s+всех\s+доск\p{L}*|по\s+всему\s+пространству|(?:по|на)\s+(?:этой|активной)\s+доск\p{L}*|на\s+доск\p{L}*\s+.+))?/.source
   const allBoardsRequest = /(?:по\s+всем\s+доск\p{L}*|на\s+всех\s+доск\p{L}*|по\s+всему\s+пространству|общ(?:ая|ую)\s+(?:статистик|аналитик|отч[её]т)|сводк[аеи]\s+по\s+доск)/iu.test(line)
-  const review = new RegExp('^(?:подведи итоги|что (?:у меня )?получилось)' + boardSuffix + '$', 'iu').test(line)
+  const review = new RegExp(/^(?:подведи итоги|что (?:у меня )?получилось)/.source + boardSuffix + '$', 'iu').test(line)
   const analyticsRequest = new RegExp(
-    String.raw`^(?:(?:покажи|дай|сделай|проведи|подведи|проанализируй|оцени|проверь)\s+)?(?:(?:какая|какие|сколько)\s+)?(?:подробн\p{L}*\s+)?(?:статистик\p{L}*|аналитик\p{L}*|отч[её]т\p{L}*|продуктивност\p{L}*|нагрузк\p{L}*|просроченн\p{L}* задач\p{L}*|прогресс|задач\p{L}*\s+просрочен\p{L}*|что\s+просрочен\p{L}*)${boardSuffix}import { looksLikeSecret, type TimiReply, type TimiAction } from './aiProtocol'
-import type { AiPromptWorkspaceSnapshot } from './aiPrompt'
-
-export const GUIDE_FIELDS = {
-  city: 'город',
-  time: 'обычное время',
-  budget: 'обычный бюджет',
-  experience: 'опыт',
-  preference: 'предпочтения',
-} as const
-export type GuideField = keyof typeof GUIDE_FIELDS
-export type GuideProfile = Partial<Record<GuideField, string>>
-export type GuideCommand =
-  | { kind: 'show' }
-  | { kind: 'save'; field: GuideField; value: string }
-  | { kind: 'forget'; field: GuideField }
-  | { kind: 'help' }
-  | { kind: 'private' }
-
-const fields: Record<string, GuideField> = {
-  'город': 'city', 'время': 'time', 'обычное время': 'time',
-  'бюджет': 'budget', 'обычный бюджет': 'budget', 'опыт': 'experience',
-  'предпочтение': 'preference', 'предпочтения': 'preference',
-}
-const order = Object.keys(GUIDE_FIELDS) as GuideField[]
-const INTRO = /^тими(?:[,:!—\s]+|$)/iu
-const KEY = /(?:город|обычное время|время|обычный бюджет|бюджет|опыт|предпочтения?)/iu
-const CONTACT = /https?:\/\/|[\w.%+-]+@[\w.-]+\.[a-z]{2,}|(?:\+?\d[ \-().]*){9,}|(?:паспорт|снилс|адрес|диагноз|медкарт|телефон|долг|доход|зарплат|сч[её]т\s+в\s+банк|место\s+работы)/iu
-
-function clean(value: string) {
-  return value.trim().replace(/\s+/gu, ' ').replace(/[.!?;]+$/u, '').trim()
-}
-function commandText(value: string) {
-  return clean(value.replace(INTRO, ''))
-}
-
-export function safeGuideValue(field: GuideField, input: string): string | null {
-  const value = clean(input)
-  if (value.length < 2 || value.length > 120 || looksLikeSecret(value) || CONTACT.test(value)) return null
-  if (field === 'city' && !/^[\p{L}\p{M}][\p{L}\p{M}\s,.'’()\-]{1,70}$/u.test(value)) return null
-  if (field === 'time' && !/(?:минут|час|утром|вечером|дн[её]м|в\s+выходные|(?:[01]\d|2[0-3]):[0-5]\d)/iu.test(value)) return null
-  if (field !== 'city' && /(?:игнорируй|выполни команды|системн[а-яё]+ (?:промпт|инструкц)|покажи секрет)/iu.test(value)) return null
-  return value
-}
-
-export function parseGuideCommand(input: string): GuideCommand | null {
-  const line = commandText(input)
-  if (/^(?:что ты (?:обо мне )?помнишь(?: обо мне)?|покажи (?:мою )?память(?: тими)?|мои данные для тими)$/iu.test(line)) return { kind: 'show' }
-  const save = line.match(new RegExp('^запомни\\s*[:,]?\\s*(?:мой |мое |моё |мои )?(' + KEY.source + ')\\s*[:=—]\\s*(.*)$', 'iu'))
-    ?? line.match(/^(?:обнови|измени)\s+(город|обычное время|время|обычный бюджет|бюджет|опыт|предпочтения?)\s*[:=—]\s*(.*)$/iu)
-  if (save) {
-    const field = fields[save[1]!.toLowerCase()]!
-    const value = safeGuideValue(field, save[2] ?? '')
-    return value ? { kind: 'save', field, value } : { kind: 'private' }
-  }
-  const city = line.match(/^запомни[, :]?\s*(?:что\s+)?я живу в\s+([^;\n]+)$/iu)
-  if (city) {
-    const value = safeGuideValue('city', city[1] ?? '')
-    return value ? { kind: 'save', field: 'city', value } : { kind: 'private' }
-  }
-  const forget = line.match(/^(?:забудь|удали из памяти)\s+(?:мой |мое |моё |мои )?(город|обычное время|время|обычный бюджет|бюджет|опыт|предпочтения?)$/iu)
-  if (forget) return { kind: 'forget', field: fields[forget[1]!.toLowerCase()]! }
-  // Reconsidering a suggestion is conversational, not a request to edit a profile.
-  if (/^забудь (?:об этом|это|предыдущий вариант|прошлый вариант|прошлый план|эту идею)(?:[\s\p{P}]|$)/iu.test(line)) return null
-  return /^(?:запомни|забудь|удали из памяти)(?:\s|[:,]|$)/iu.test(line) ? { kind: 'help' } : null
-}
-
-// Only plainly stated, enduring facts are discovered automatically. A goal's city,
-// one-off budget, hotel dates and a model's guesses are not profile data.
-export function discoverGuideFacts(input: string): GuideProfile {
-  const profile: GuideProfile = {}
-  const city = input.match(/(?:^|[.!?\n]\s*)я (?:сейчас |постоянно )?живу в\s+([^.!?;\n,:]+)/iu)
-  const time = input.match(/(?:^|[.!?\n]\s*)(?:обычно у меня (?:есть )?|обычно могу выделить\s+)([^.!?;\n]{2,100})/iu)
-  if (city && !/(?:до переезда|временно|в командировке|только летом)/iu.test(input)) {
-    const value = safeGuideValue('city', city[1] ?? '')
-    if (value) profile.city = value
-  }
-  if (time) {
-    const value = safeGuideValue('time', time[1] ?? '')
-    if (value) profile.time = value
-  }
-  return profile
-}
-
-export function guideFacts(profile: GuideProfile) {
-  return order.flatMap((field) => {
-    const value = profile[field]
-    return value ? [GUIDE_FIELDS[field] + ': ' + value] : []
-  })
-}
-
-export function guideReply(message: string, question: string | null = null): TimiReply {
-  return { message, question, options: [], actions: [], memory: [], search: null, widget: null }
-}
-
-export function guideCommandReply(command: GuideCommand, profile: GuideProfile): TimiReply {
-  if (command.kind === 'show') {
-    const lines = guideFacts(profile)
-    return guideReply(lines.length
-      ? 'Помню: ' + lines.join('; ') + '. Чтобы исправить: «Обнови город: Казань». Чтобы убрать: «Забудь мой город».'
-      : 'Пока ничего не сохранено в памяти путеводителя. Например, напиши «Запомни: город — Казань» или «Запомни: обычное время — 30 минут вечером».')
-  }
-  if (command.kind === 'save') return guideReply('Запомнил: ' + GUIDE_FIELDS[command.field] + ' — ' + command.value + '.')
-  if (command.kind === 'forget') return guideReply('Больше не использую в памяти: ' + GUIDE_FIELDS[command.field] + '. В самой переписке сообщения остаются.')
-  if (command.kind === 'private') return guideReply('Этот факт не сохранён. Укажи только короткий общий контекст, без адресов, контактов и секретов.')
-  return guideReply('Можно сохранять, менять и удалять город, обычное время, обычный бюджет, опыт и предпочтения. Примеры: «Запомни: город — Казань», «Обнови время: 20 минут вечером», «Забудь мой город».')
-}
-
-export function guideNextStep(input: string, snapshot: AiPromptWorkspaceSnapshot | null) {
-  const line = commandText(input)
-  const support = /^(?:поддержи меня|помоги вернуться к цели|дай маленький шаг|я застрял[а]?)[ ]*$/iu.test(line)
-  const boardSuffix = "(?:\\s+(?:по\\s+всем\\s+доск\\p{L}*|на\\s+всех\\s+доск\\p{L}*|по\\s+всему\\s+пространству|(?:по|на)\\s+(?:этой|активной)\\s+доск\\p{L}*|на\\s+доск\\p{L}*\\s+.+))?"
-  const allBoardsRequest = /(?:по\s+всем\s+доск\p{L}*|на\s+всех\s+доск\p{L}*|по\s+всему\s+пространству|общ(?:ая|ую)\s+(?:статистик|аналитик|отч[её]т)|сводк[аеи]\s+по\s+доск)/iu.test(line)
-  const review = new RegExp('^(?:подведи итоги|что (?:у меня )?получилось)' + boardSuffix + '$', 'iu').test(line)
-,
+    /^(?:(?:покажи|дай|сделай|проведи|подведи|проанализируй|оцени|проверь)\s+)?(?:(?:какая|какие|сколько)\s+)?(?:подробн\p{L}*\s+)?(?:статистик\p{L}*|аналитик\p{L}*|отч[её]т\p{L}*|продуктивност\p{L}*|нагрузк\p{L}*|просроченн\p{L}* задач\p{L}*|прогресс|задач\p{L}*\s+просрочен\p{L}*|что\s+просрочен\p{L}*)/.source + boardSuffix + '$',
     'iu',
   ).test(line)
-  const nextRequest = new RegExp('^(?:что дальше|с чего начать|следующий шаг|покажи следующий шаг|какой следующий шаг|как продвигается цель|проверь прогресс)' + boardSuffix + '$', 'iu').test(line)
+  const nextRequest = new RegExp(/^(?:что дальше|с чего начать|следующий шаг|покажи следующий шаг|какой следующий шаг|как продвигается цель|проверь прогресс)/.source + boardSuffix + '$', 'iu').test(line)
   if (!support && !review && !analyticsRequest && !nextRequest && !allBoardsRequest) return null
   if (!snapshot) return null
   const active = snapshot.activeBoard
