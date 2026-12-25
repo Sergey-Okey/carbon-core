@@ -346,7 +346,7 @@ async function respondToTimi(
   const messages: ChatMessage[] = [
     { role: 'system', content: TIMI_SYSTEM_PROMPT },
     { role: 'system', content: intentBlock(intent) },
-    ...(planRequest ? [{ role: 'system' as const, content: TIMI_PLANNER_ENGINE_INSTRUCTION }] : []),
+    ...(planRequest ? [{ role: 'system' as const, content: TIMI_PLANNER_ENGINE_INSTRUCTION + (memory.length ? '\n\nПроверенный контекст профиля: ' + memory.join('; ') : '') }] : []),
     ...(boardRequest ? [{role:'system' as const,content:'Пользователь просит управление доской: '+boardRequest.operation+'. Для создания верни createBoard, для переименования updateBoard с точным id, для удаления deleteBoard с точным id и без собственного подтверждения: сервер запросит подтверждение. Различай активную доску и другую явно названную. Если не выбрана однозначно — один вопрос. Нельзя менять чужую доску или утверждать, что операция выполнена.'}] : []),
     ...(planMode ? [{ role: 'system' as const, content: planMode === 'refine'
       ? 'Разговор о корректировке существующего плана на текущей доске. Верни конкретные actions updateMilestone, addStageTasks, updateTask, moveMilestone, linkStages, createMilestone с точными id из рабочего пространства. Не создавай второй план/доску, не меняй завершённое и не удаляй данные. Если менять нечего или непонятно что именно, объясни или уточни. Действия ещё не применены.'
