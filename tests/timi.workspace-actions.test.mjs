@@ -115,7 +115,7 @@ test('all-board metadata authorizes explicit mutations on a non-active board',()
     authorizeWorkspaceActions('Добавь задачи к этапу',[
       action('addStageTasks',{id:'Чужой этап',tasks:['Новая задача']}),
     ],allBoardsSnapshot,null),
-    [action('addStageTasks',{id:'Чужой этап',tasks:['Новая задача'],boardId:'test'})],
+    [action('addStageTasks',{id:'foreign-stage',tasks:['Новая задача'],boardId:'test'})],
   )
   assert.deepEqual(
     authorizeWorkspaceActions('Соедини этапы',[
