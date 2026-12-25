@@ -94,9 +94,11 @@ export function authorizeWorkspaceActions(
     if (allowed.length === 1 && canEdit(allowed[0])) return allowed[0]
     return undefined
   }
-  const boardForStage = (id: string) => {
-    const matches = boards.filter(board => (board.stages || []).some(stage => stage.id === id))
-    return chooseBoard(matches.map(board => board.id))
+  const boardForStage = (query: string, explicitId?: unknown) => {
+    const matches = boards.filter(board => (board.stages || []).some(stage =>
+      stage.id === query || stage.title.toLocaleLowerCase() === query.toLocaleLowerCase(),
+    ))
+    return chooseBoard(matches.map(board => board.id), explicitId)
   }
   const boardForBranch = (query: string, board?: typeof boards[number]) => {
     const candidates = board ? [board] : boards
@@ -132,11 +134,11 @@ export function authorizeWorkspaceActions(
     }
 
     if (['updateMilestone', 'deleteMilestone', 'moveMilestone', 'addStageTasks'].includes(action.kind)) {
-      const board = boardForStage(id)
-      const selected = p.boardId ? getBoard(p.boardId) : board
-      if (!board || !selected || board.id !== selected.id || !canEdit(board)) continue
+      const stageQuery = id || String(p.stage ?? '')
+      const board = boardForStage(stageQuery, p.boardId)
+      if (!board || !canEdit(board)) continue
       if (action.kind === 'moveMilestone' && !boardForBranch(String(p.branch ?? ''), board)) continue
-      out.push({ ...action, payload: { ...p, boardId: board.id } })
+      out.push({ ...action, payload: { ...p, id: id || stageQuery, boardId: board.id } })
       continue
     }
 
@@ -161,7 +163,10 @@ export function authorizeWorkspaceActions(
       if (action.kind === 'createMilestone' && p.branch && !boardForBranch(String(p.branch), board)) continue
       if (action.kind === 'decorateBranch' && !boardForBranch(String(p.branch ?? ''), board)) continue
       if (action.kind === 'createTask') {
-        if (desired === 'habit' || p.type === 'HABIT') continue
+        if (desired === 'habit' || p.type === 'HABIT') {
+          out.push({ kind: 'createHabit', payload: { title: p.title, frequency: 'daily' } })
+          continue
+        }
         const type = horizon || (typeof p.type === 'string' && p.type.startsWith('TASK_') ? p.type : 'TASK_DAY')
         if (p.dueTime && type !== 'TASK_DAY') continue
         out.push({ ...action, payload: { ...p, type, boardId: board.id, ...(due ? { dueDate: due } : {}) } })
@@ -172,7 +177,15 @@ export function authorizeWorkspaceActions(
     }
 
     if (action.kind === 'createHabit') {
-      if (desired !== 'habit' || unsupportedHabitFrequency(input) || (p.frequency && p.frequency !== 'daily')) continue
+      if (desired === 'task') {
+        const board = chooseBoard(boards.map(item => item.id), p.boardId)
+        if (!board) continue
+        const type = horizon || 'TASK_DAY'
+        out.push({ kind: 'createTask', payload: { title: p.title, type, boardId: board.id, ...(due ? { dueDate: due } : {}) } })
+        continue
+      }
+      if (desired === 'habit' && unsupportedHabitFrequency(input)) continue
+      if (p.frequency && p.frequency !== 'daily') continue
       out.push({ kind: 'createHabit', payload: { title: p.title, frequency: 'daily' } })
       continue
     }
