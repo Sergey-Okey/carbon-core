@@ -1672,12 +1672,18 @@ function undoAppliedAction(id: string) {
   undoRegistry.delete(id)
   const tasks = useTasksStore()
   const branches = useBranchesStore()
+  const canEditBoard = (boardId: string) => {
+    const board = branches.boards.find(item => item.id === boardId)
+    return Boolean(board) && board!.role !== 'viewer' && board!.role !== 'copy' &&
+      (!board!.shared || ['owner', 'editor', 'member'].includes(board!.role ?? ''))
+  }
+  const canRenameBoard = (boardId: string) => {
+    const board = branches.boards.find(item => item.id === boardId)
+    return Boolean(board) && board!.role !== 'viewer' && board!.role !== 'copy' &&
+      (!board!.shared || ['owner', 'editor'].includes(board!.role ?? ''))
+  }
   const canMutateTaskAcrossBoards = (taskId: string) =>
-    branches.getTaskBoardLinks(taskId).every(link => {
-      const board = branches.boards.find(item => item.id === link.boardId)
-      return Boolean(board) && board!.role !== 'viewer' && board!.role !== 'copy' &&
-        (!board!.shared || ['owner', 'editor', 'member'].includes(board!.role ?? ''))
-    })
+    branches.getTaskBoardLinks(taskId).every(link => canEditBoard(link.boardId))
   switch (record.type) {
     case 'restoreTasks': {
       const linksEditable = record.links.every(link => {
@@ -1721,7 +1727,7 @@ function undoAppliedAction(id: string) {
     }
     case 'deleteCreatedBoard': {
       const board = branches.boards.find(item => item.id === record.boardId)
-      if (board && (board.shared || branches.boards.length <= 1)) {
+      if (board && (!canEditBoard(board.id) || board.shared || branches.boards.length <= 1)) {
         undoRegistry.set(id, record)
         return
       }
@@ -1740,7 +1746,7 @@ function undoAppliedAction(id: string) {
     }
     case 'restoreBoardGraph': {
       const targetBoard = branches.boards.find(board => board.id === record.boardId)
-      if (!targetBoard || targetBoard.role === 'viewer' || targetBoard.role === 'copy') {
+      if (!targetBoard || !canEditBoard(targetBoard.id)) {
         undoRegistry.set(id, record)
         return
       }
@@ -1840,6 +1846,10 @@ function undoAppliedAction(id: string) {
       break
     }
     case 'updateBoard':
+      if (!canRenameBoard(record.id)) {
+        undoRegistry.set(id, record)
+        return
+      }
       branches.updateBoard(record.id, { name: record.name })
       break
     case 'updateMilestone':
