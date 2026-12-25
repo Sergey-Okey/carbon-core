@@ -47,6 +47,7 @@ import {
   type AiPromptWorkspaceSnapshot,
 } from '../../utils/aiPrompt'
 import { allowedGuideActions, scopedPlanActions, isPlanRefinement, permitsImplicitPlan, type PlanWriteMode, discoverGuideFacts, guideCommandReply, guideFacts, guideNextStep, guideReply, parseGuideCommand, type GuideField, type GuideProfile } from '../../utils/timiGuide'
+import { ensureTimiUserMemorySchema, extractStableUserFacts, formatTimiUserFacts, loadTimiUserFacts, parseTimiUserMemoryCommand, saveTimiUserFact, forgetTimiUserFact } from '../../utils/timiLongTermMemory'
 
 
 interface ActBody {
@@ -182,6 +183,30 @@ async function respondToTimi(
   }
   if (userText === CONFIRM_ACTION || userText === CANCEL_ACTION || isBulkArchiveRequest(userText)) return local(guideReply('Для подтверждения массового действия нужен аккаунт и доступная база. Ничего не изменил.'))
   if (/(?:sk-[a-zA-Z0-9_-]{16,}|pza_[a-zA-Z0-9_-]{15,}|-----BEGIN [A-Z ]*PRIVATE KEY)/u.test(userText)) return local(guideReply('Не отправляй ключи и пароли в чат. Я ничего не сохранил и не передал модели.'))
+  const userMemoryCommand = parseTimiUserMemoryCommand(userText)
+  if (userMemoryCommand) {
+    if (userMemoryCommand.kind === 'invalid') return local(guideReply('Не удалось распознать поле. Можно сохранять имя, возраст, город, профессию, навыки, долгосрочную цель и предпочтения.'))
+    if (regenerate || voiceInput) return local(guideReply('Управление постоянной памятью доступно текстовой командой.'))
+    if (!session?.id || !profileAvailable) return local(guideReply('Для постоянной памяти нужен аккаунт с подключённой базой. Ничего не изменил.'))
+    try {
+      await ensureAiSchema()
+      await ensureTimiUserMemorySchema()
+      if (userMemoryCommand.kind === 'save') await saveTimiUserFact(session.id, userMemoryCommand.field, userMemoryCommand.value, 'explicit')
+      if (userMemoryCommand.kind === 'forget') await forgetTimiUserFact(session.id, userMemoryCommand.field)
+      const facts = await loadTimiUserFacts(session.id)
+      const summary = formatTimiUserFacts(facts)
+      const response = userMemoryCommand.kind === 'show'
+        ? summary.length ? 'Постоянная память: ' + summary.join('; ') + '. Изменить: «Запомни: город — Казань». Удалить: «Забудь город».'
+          : 'Пока постоянная память пуста. Можешь сказать: «Запомни: имя — Сергей».'
+        : userMemoryCommand.kind === 'save'
+          ? 'Сохранил в постоянную память: ' + summary.find(item => item.startsWith((userMemoryCommand.field === 'name' ? 'имя' : userMemoryCommand.field === 'age' ? 'возраст' : userMemoryCommand.field === 'city' ? 'город проживания' : userMemoryCommand.field === 'profession' ? 'профессия' : userMemoryCommand.field === 'skills' ? 'навыки' : userMemoryCommand.field === 'goal' ? 'долгосрочная цель' : 'устойчивые предпочтения') + ':') )
+          : 'Удалил это поле из постоянной памяти.'
+      return local(guideReply(response || 'Сведения сохранены.' ))
+    } catch {
+      return local(guideReply('Не удалось подтвердить состояние постоянной памяти. Ничего не изменил.'))
+    }
+  }
+
   const lifeCommand = parseLifeCommand(userText)
   if (lifeCommand) {
     if (regenerate || voiceInput) return local(guideReply('Для управления личным профилем отправь явную команду текстом.'))
@@ -263,12 +288,15 @@ async function respondToTimi(
     return next > createdAt && (next.slice(0, 10) !== createdAt.slice(0, 10) || Date.parse(next) - Date.parse(createdAt) >= 3_600_000)
   })
   let profile: GuideProfile = {}
+  let userFacts = [] as Awaited<ReturnType<typeof loadTimiUserFacts>>
   let supportApproach: SupportApproach | null = null
   if (profileAvailable) {
     try {
       // Regeneration is a read-only operation; don't bootstrap or modify tables.
       if (!regenerate) await ensureAiSchema()
       profile = await loadGuideProfile(session!.id)
+      await ensureTimiUserMemorySchema()
+      userFacts = await loadTimiUserFacts(session!.id)
       supportApproach = await loadSupportApproach(session!.id)
     } catch {
       // Guidance must also work without stored context.
@@ -282,7 +310,11 @@ async function respondToTimi(
       for (const [field, value] of Object.entries(discoverGuideFacts(userText))) {
         if (value && !profile[field as GuideField]) await saveGuideField(session!.id, field as GuideField, value, false)
       }
+      for (const [field, value] of Object.entries(extractStableUserFacts(userText))) {
+        if (value && !userFacts.some(fact => fact.field === field)) await saveTimiUserFact(session!.id, field as keyof typeof import('../../utils/timiLongTermMemory').TIMI_USER_MEMORY_FIELDS, value, 'automatic')
+      }
       profile = await loadGuideProfile(session!.id)
+      userFacts = await loadTimiUserFacts(session!.id)
     } catch {
       // A database error must not stop the conversation.
     }
@@ -323,7 +355,7 @@ async function respondToTimi(
       // Memory persistence is optional; the request can continue with local context.
     }
   }
-  const memory = guideFacts({ ...profile, budget: undefined })
+  const memory = [...guideFacts({ ...profile, budget: undefined }), ...formatTimiUserFacts(userFacts)]
   const [privateBrief, relevantMemory, publicContext] = await Promise.all([
     profileAvailable && !voiceInput ? readLifeBrief(session!.id, userText).catch(() => []) : Promise.resolve([]),
     profileAvailable ? readRelevantMemory(session!.id, userText, history.flatMap(row => typeof row.content === 'string' ? [row.content] : [])).catch(() => []) : Promise.resolve([]),
