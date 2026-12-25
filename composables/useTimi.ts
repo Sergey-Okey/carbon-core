@@ -1512,7 +1512,7 @@ async function applyActions(
         (action.kind === 'createBoardPlan' && !boardScopedAction)) {
       expectedBoard = branches.activeBoardId
     }
-    if (['createBoardPlan', 'createBoard', 'createBranch', 'createMilestone', 'linkStages', 'advancePlan', 'addStageTasks', 'updateMilestone', 'updateBoard', 'updateBranch'].includes(action.kind)) {
+    if (['createBoardPlan', 'createBoard', 'deleteBoard', 'createBranch', 'createMilestone', 'deleteMilestone', 'moveMilestone', 'linkStages', 'advancePlan', 'addStageTasks', 'updateMilestone', 'decorateBoard', 'decorateBranch', 'updateBoard', 'updateBranch'].includes(action.kind)) {
       for (const row of applied.slice(before)) if (row.kind !== 'warn') row.boardChange = true
     }
     if (visualBefore !== null && applied.slice(before).some(row => row.kind !== 'warn') &&
