@@ -523,8 +523,6 @@ export function buildTimiSnapshot(activeBoardOnly = false) {
         archivedTasks: boardTasks.filter(task => Boolean(task.archivedAt)).length,
         branchesPartial: graphBranches.length > 40,
         stagesPartial: totalStages > 40,
-        branchesPartial: graphBranches.length > 40,
-        stagesPartial: totalStages > 40,
         partial: graphBranches.length > 40 || totalStages > 40 ||
           graphBranches.some(branch => (branch.milestones || []).some(stage => (stage.taskIds || []).length > 40)) ||
           [...boardIdsByTask.values()].filter(ids => ids.includes(board.id)).length > 80,
@@ -535,7 +533,6 @@ export function buildTimiSnapshot(activeBoardOnly = false) {
         stages,
       }
     }),
-    tasksPartial: tasks.tasks.filter(task => task.type.startsWith('TASK_') && boardIdsByTask.has(task.id)).length > 200,
     tasksPartial: tasks.tasks.filter(task => task.type.startsWith('TASK_') && boardIdsByTask.has(task.id)).length > 200,
     stats: {
       doneToday: tasks.completionLog.filter(
