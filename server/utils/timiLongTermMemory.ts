@@ -80,7 +80,7 @@ export function parseTimiUserMemoryCommand(input: string):
     const value = field ? safeTimiUserFact(field, save[2] ?? '') : null
     return field && value ? { kind: 'save', field, value } : { kind: 'invalid' }
   }
-  const natural = line.match(/^(?:запомни|обнови|измени)(?:[, :] +|\\s+)(?:что +)?(.+)$/iu)
+  const natural = line.match(/^(?:запомни|обнови|измени)[, :]+(?:что +)?(.+)$/iu)
   if (natural) {
     const entries = Object.entries(extractStableUserFacts(natural[1] ?? ''))
     if (entries.length === 1) {
