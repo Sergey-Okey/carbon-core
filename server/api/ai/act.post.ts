@@ -47,7 +47,7 @@ import {
   type AiPromptWorkspaceSnapshot,
 } from '../../utils/aiPrompt'
 import { allowedGuideActions, scopedPlanActions, isPlanRefinement, permitsImplicitPlan, type PlanWriteMode, discoverGuideFacts, guideCommandReply, guideFacts, guideNextStep, guideReply, parseGuideCommand, type GuideField, type GuideProfile } from '../../utils/timiGuide'
-import { ensureTimiUserMemorySchema, extractStableUserFacts, formatTimiUserFacts, loadTimiUserFacts, parseTimiUserMemoryCommand, saveTimiUserFact, forgetTimiUserFact } from '../../utils/timiLongTermMemory'
+import { ensureTimiUserMemorySchema, extractStableUserFacts, formatTimiUserFacts, loadTimiUserFacts, parseTimiUserMemoryCommand, saveTimiUserFact, forgetTimiUserFact, TIMI_USER_MEMORY_FIELDS, type TimiUserMemoryField } from '../../utils/timiLongTermMemory'
 
 
 interface ActBody {
@@ -199,8 +199,8 @@ async function respondToTimi(
         ? summary.length ? 'Постоянная память: ' + summary.join('; ') + '. Изменить: «Запомни: город — Казань». Удалить: «Забудь город».'
           : 'Пока постоянная память пуста. Можешь сказать: «Запомни: имя — Сергей».'
         : userMemoryCommand.kind === 'save'
-          ? 'Сохранил в постоянную память: ' + summary.find(item => item.startsWith((userMemoryCommand.field === 'name' ? 'имя' : userMemoryCommand.field === 'age' ? 'возраст' : userMemoryCommand.field === 'city' ? 'город проживания' : userMemoryCommand.field === 'profession' ? 'профессия' : userMemoryCommand.field === 'skills' ? 'навыки' : userMemoryCommand.field === 'goal' ? 'долгосрочная цель' : 'устойчивые предпочтения') + ':') )
-          : 'Удалил это поле из постоянной памяти.'
+          ? 'Сохранил в постоянную память: ' + TIMI_USER_MEMORY_FIELDS[userMemoryCommand.field] + ' — ' + userMemoryCommand.value + '.'
+          : 'Удалил поле «' + TIMI_USER_MEMORY_FIELDS[userMemoryCommand.field] + '» из постоянной памяти.'
       return local(guideReply(response || 'Сведения сохранены.' ))
     } catch {
       return local(guideReply('Не удалось подтвердить состояние постоянной памяти. Ничего не изменил.'))
@@ -311,7 +311,7 @@ async function respondToTimi(
         if (value && !profile[field as GuideField]) await saveGuideField(session!.id, field as GuideField, value, false)
       }
       for (const [field, value] of Object.entries(extractStableUserFacts(userText))) {
-        if (value && !userFacts.some(fact => fact.field === field)) await saveTimiUserFact(session!.id, field as keyof typeof import('../../utils/timiLongTermMemory').TIMI_USER_MEMORY_FIELDS, value, 'automatic')
+        if (value && !userFacts.some(fact => fact.field === field)) await saveTimiUserFact(session!.id, field as TimiUserMemoryField, value, 'automatic')
       }
       profile = await loadGuideProfile(session!.id)
       userFacts = await loadTimiUserFacts(session!.id)
