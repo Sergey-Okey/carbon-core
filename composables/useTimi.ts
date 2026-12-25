@@ -514,7 +514,7 @@ export function buildTimiSnapshot(activeBoardOnly = false) {
         role: board.role ?? (board.shared ? undefined : 'owner'),
         shared: Boolean(board.shared),
         taskIds: [...boardIdsByTask.entries()].filter(([, ids]) => ids.includes(board.id)).map(([id]) => id).slice(0, 40),
-        totalTasks: boardTasks.length,
+        totalTasks: boardTasks.filter(task => !task.archivedAt).length,
         openTasks: boardTasks.filter(task => !task.done && !task.archivedAt).length,
         overdueTasks: boardTasks.filter(task => !task.done && !task.archivedAt && Boolean(task.targetDate && task.targetDate < today)).length,
         completedTasks: boardTasks.filter(task => task.done && !task.archivedAt).length,
