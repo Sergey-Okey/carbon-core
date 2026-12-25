@@ -305,7 +305,8 @@ export const useBranchesStore = defineStore(
     function withBoardContext<T>(boardId: string, operation: () => T): T | null {
       const originalBoardId = activeBoardId.value
       const target = boards.value.find((board) => board.id === boardId)
-      if (!target || target.role === 'viewer' || target.role === 'copy') return null
+      if (!target || target.role === 'viewer' || target.role === 'copy' ||
+          (target.shared && !['owner', 'editor', 'member'].includes(target.role ?? ''))) return null
       if (boardId !== originalBoardId) setActiveBoard(boardId, { claimLegacy: false })
       try {
         return operation()
