@@ -109,11 +109,11 @@ export function guideCommandReply(command: GuideCommand, profile: GuideProfile):
 export function guideNextStep(input: string, snapshot: AiPromptWorkspaceSnapshot | null) {
   const line = commandText(input)
   const support = /^(?:поддержи меня|помоги вернуться к цели|дай маленький шаг|я застрял[а]?)[ ]*$/iu.test(line)
-  const boardSuffix = /(?:\s+(?:по\s+всем\s+доск\p{L}*|на\s+всех\s+доск\p{L}*|по\s+всему\s+пространству|(?:по|на)\s+(?:этой|активной)\s+доск\p{L}*|на\s+доск\p{L}*\s+.+))?/.source
+  const boardSuffix = /(?:\s+(?:по\s+всем\s+доск\p{L}*|на\s+всех\s+доск\p{L}*|по\s+всему\s+пространству|(?:по|на)\s+(?:этой|активной)\s+доск\p{L}*|на\s+доск\p{L}*\s+.+))?/iu.source
   const allBoardsRequest = /(?:по\s+всем\s+доск\p{L}*|на\s+всех\s+доск\p{L}*|по\s+всему\s+пространству|общ(?:ая|ую)\s+(?:статистик|аналитик|отч[её]т)|сводк[аеи]\s+по\s+доск)/iu.test(line)
   const review = new RegExp(/^(?:подведи итоги|что (?:у меня )?получилось)/.source + boardSuffix + '$', 'iu').test(line)
   const analyticsRequest = new RegExp(
-    /^(?:(?:покажи|дай|сделай|проведи|подведи|проанализируй|оцени|проверь)\s+)?(?:(?:какая|какие|сколько)\s+)?(?:подробн\p{L}*\s+)?(?:статистик\p{L}*|аналитик\p{L}*|отч[её]т\p{L}*|продуктивност\p{L}*|нагрузк\p{L}*|просроченн\p{L}* задач\p{L}*|прогресс|задач\p{L}*\s+просрочен\p{L}*|что\s+просрочен\p{L}*)/.source + boardSuffix + '$',
+    /^(?:(?:покажи|дай|сделай|проведи|подведи|проанализируй|оцени|проверь)\s+)?(?:(?:какая|какие|сколько)\s+)?(?:подробн\p{L}*\s+)?(?:статистик\p{L}*|аналитик\p{L}*|отч[её]т\p{L}*|продуктивност\p{L}*|нагрузк\p{L}*|просроченн\p{L}* задач\p{L}*|прогресс|задач\p{L}*\s+просрочен\p{L}*|что\s+просрочен\p{L}*)/iu.source + boardSuffix + '$',
     'iu',
   ).test(line)
   const nextRequest = new RegExp(/^(?:что дальше|с чего начать|следующий шаг|покажи следующий шаг|какой следующий шаг|как продвигается цель|проверь прогресс)/.source + boardSuffix + '$', 'iu').test(line)
