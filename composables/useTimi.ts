@@ -659,6 +659,24 @@ async function applyActions(
       ...(activeBoard?.tasks || []).map(task => task.id),
     ])
     const actionTasks = tasks.tasks.filter(task => task.type === 'HABIT' || scopedIds.has(task.id))
+    const taskEditableAcrossBoards = (taskId: string) => {
+      const memberships = branches.getTaskBoardIds(taskId)
+      return memberships.length > 0 && memberships.includes(actionBoardId) && memberships.every(boardId => {
+        const board = branches.boards.find(item => item.id === boardId)
+        return Boolean(board) && board!.role !== 'viewer' && board!.role !== 'copy' &&
+          (!board!.shared || ['owner', 'editor', 'member'].includes(board!.role ?? ''))
+      })
+    }
+    if (['updateTask', 'completeTask', 'deleteTask', 'archiveTask'].includes(action.kind) &&
+        !accountHabitAction && !taskEditableAcrossBoards(str(payload.id))) {
+      pushReport(applied, 'warn', 'Задача больше не доступна для изменения на всех связанных досках.')
+      continue
+    }
+    if (action.kind === 'advancePlan' &&
+        actionTasks.some(task => task.type.startsWith('TASK_') && scopedIds.has(task.id) && !taskEditableAcrossBoards(task.id))) {
+      pushReport(applied, 'warn', 'Этап содержит задачи на досках, где нет прав на изменение.')
+      continue
+    }
     if (action.kind === 'createTask' || action.kind === 'updateTask') {
       if ((payload.dueDate && !isReminderDateKey(payload.dueDate)) ||
           (payload.dueTime && !isReminderTime(payload.dueTime))) {
@@ -954,6 +972,7 @@ async function applyActions(
           if (!approvedIds.has(task.id)) continue
           if (task.done || excepted.has(task.type)) continue
           if (!includeArchived && isArchivedTask(task)) continue
+          if (!taskEditableAcrossBoards(task.id)) continue
           deletedLinks.push(...branches.getTaskBoardLinks(task.id).map(link => ({ ...link, taskId: task.id })))
           tasks.deleteTask(task.id)
           deletedIds.push(task.id)
