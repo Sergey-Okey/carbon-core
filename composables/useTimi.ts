@@ -241,7 +241,7 @@ const appliedActions = ref<TimiActionReport[]>([])
 type TimiUndoRecord =
   | { type: 'restoreTasks'; ids: string[] }
   | { type: 'restoreBoard'; board: BoardDoc; index: number; wasActive: boolean; fallbackBoardId: string }
-  | { type: 'restoreMilestone'; branchId: string; milestone: Milestone; index: number; orderIds: string[]; edges: Edge[] }
+  | { type: 'restoreMilestone'; boardId: string; branchId: string; milestone: Milestone; index: number; orderIds: string[]; edges: Edge[] }
   | { type: 'deleteTasks'; ids: string[] }
   | { type: 'reopenTask'; id: string; gain: number }
   | {
@@ -254,7 +254,7 @@ type TimiUndoRecord =
     }
   | { type: 'updateTask'; id: string; previous: Record<string, unknown> }
   | { type: 'updateBoard'; id: string; name: string }
-  | { type: 'updateMilestone'; id: string; previous: Partial<Milestone> }
+  | { type: 'updateMilestone'; boardId: string; id: string; previous: Partial<Milestone> }
 
 let actionSeq = 1
 const undoRegistry = new Map<string, TimiUndoRecord>()
@@ -811,7 +811,7 @@ async function applyActions(
         if (taskIds.length) previousFields.taskIds = [...(current.taskIds || [])]
         if (status) previousFields.status = current.status
         branches.updateMilestone(id, updates)
-        const undo: TimiUndoRecord = { type: 'updateMilestone', id, previous: previousFields }
+        const undo: TimiUndoRecord = { type: 'updateMilestone', boardId: branches.activeBoardId, id, previous: previousFields }
         if (name && name !== previous) {
           pushReport(applied, 'update', `Переименовал этап «${previous}» в «${name}»`, undo)
         } else if (description) {
@@ -1008,6 +1008,7 @@ async function applyActions(
         branches.deleteMilestone(id)
         pushReport(applied, 'remove', `Удалил этап «${milestoneName}» — можно вернуть`, {
           type: 'restoreMilestone',
+          boardId: branches.activeBoardId,
           branchId: branchForUndo.id,
           milestone: previousMilestone,
           index: orderIds.indexOf(id),
@@ -1518,25 +1519,28 @@ function undoAppliedAction(id: string) {
       break
     }
     case 'restoreMilestone': {
-      const branch = branches.branches.find((item) => item.id === record.branchId)
-      if (!branch) {
+      const restored = branches.withBoardContext(record.boardId, () => {
+        const branch = branches.branches.find((item) => item.id === record.branchId)
+        if (!branch || branch.milestones.some((item) => item.id === record.milestone.id)) return false
+        const milestones = [...branch.milestones]
+        const nextId = record.orderIds.slice(record.index + 1)
+          .find((nodeId) => milestones.some((item) => item.id === nodeId))
+        const previousId = record.orderIds.slice(0, record.index).reverse()
+          .find((nodeId) => milestones.some((item) => item.id === nodeId))
+        const restoreIndex = nextId
+          ? milestones.findIndex((item) => item.id === nextId)
+          : previousId
+            ? milestones.findIndex((item) => item.id === previousId) + 1
+            : Math.min(record.index, milestones.length)
+        milestones.splice(restoreIndex, 0, cloneJson(record.milestone) as Milestone)
+        branches.updateBranch(record.branchId, { milestones })
+        for (const edge of record.edges) branches.addEdge(cloneJson(edge) as Edge)
+        return true
+      })
+      if (!restored) {
         undoRegistry.set(id, record)
         return
       }
-      if (branch.milestones.some((item) => item.id === record.milestone.id)) break
-      const milestones = [...branch.milestones]
-      const nextId = record.orderIds.slice(record.index + 1)
-        .find((nodeId) => milestones.some((item) => item.id === nodeId))
-      const previousId = record.orderIds.slice(0, record.index).reverse()
-        .find((nodeId) => milestones.some((item) => item.id === nodeId))
-      const restoreIndex = nextId
-        ? milestones.findIndex((item) => item.id === nextId)
-        : previousId
-          ? milestones.findIndex((item) => item.id === previousId) + 1
-          : Math.min(record.index, milestones.length)
-      milestones.splice(restoreIndex, 0, cloneJson(record.milestone) as Milestone)
-      branches.updateBranch(record.branchId, { milestones })
-      for (const edge of record.edges) branches.addEdge(cloneJson(edge) as Edge)
       break
     }
     case 'deleteTasks':
@@ -1592,7 +1596,10 @@ function undoAppliedAction(id: string) {
       branches.updateBoard(record.id, { name: record.name })
       break
     case 'updateMilestone':
-      branches.updateMilestone(record.id, record.previous)
+      if (!branches.withBoardContext(record.boardId, () => branches.updateMilestone(record.id, record.previous))) {
+        undoRegistry.set(id, record)
+        return
+      }
       break
   }
   appliedActions.value = appliedActions.value.filter((row) => row.id !== id)
