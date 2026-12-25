@@ -824,6 +824,19 @@ export const useBranchesStore = defineStore(
       }
     }
 
+    function restoreBoardGraph(
+      boardId: string,
+      graph: { branches: Branch[]; edges: Edge[] },
+    ): boolean {
+      return Boolean(withBoardContext(boardId, () => {
+        branches.value = JSON.parse(JSON.stringify(graph.branches)) as Branch[]
+        edges.value = JSON.parse(JSON.stringify(graph.edges)) as Edge[]
+        normalizeBoard()
+        flushActiveBoard({ touch: true })
+        return true
+      }))
+    }
+
     function getTaskBoardLinks(taskId: string): Array<{
       boardId: string
       branchId: string
@@ -1646,6 +1659,7 @@ export const useBranchesStore = defineStore(
       getBranchTaskIds,
       getTaskBoardLinks,
       restoreTaskBoardLinks,
+      restoreBoardGraph,
       getActiveBoardTaskIds,
       linkTaskToActiveBoard,
       ensureLegacyTasksClaimed,
