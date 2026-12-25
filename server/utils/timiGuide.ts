@@ -143,6 +143,22 @@ export function guideNextStep(input: string, snapshot: AiPromptWorkspaceSnapshot
     if (!due) acc.unscheduled += 1
     return acc
   }, { completed: 0, open: 0, overdue: 0, dueToday: 0, unscheduled: 0 })
+  const dueInfo = (task: (typeof boardTasks)[number]) => {
+    const due = typeof task.due === 'string' && /^\\d{4}-\\d{2}-\\d{2}$/u.test(task.due) ? task.due : ''
+    const time = typeof task.time === 'string' && /^([01]\\d|2[0-3]):[0-5]\\d$/u.test(task.time) ? task.time : ''
+    return { due, time }
+  }
+  const overdueItems = boardTasks.filter(task => {
+    if (task.done || !today) return false
+    const { due, time } = dueInfo(task)
+    return Boolean(due && (due < today || (due === today && time && nowLocal && due + 'T' + time < nowLocal)))
+  }).slice(0, 5).map(task => ({ title: task.title.slice(0, 120), ...dueInfo(task) }))
+  const dueTodayItems = boardTasks.filter(task => {
+    if (task.done || !today) return false
+    return dueInfo(task).due === today
+  }).slice(0, 5).map(task => ({ title: task.title.slice(0, 120), ...dueInfo(task) }))
+  const unscheduledItems = boardTasks.filter(task => !task.done && !dueInfo(task).due)
+    .slice(0, 5).map(task => ({ title: task.title.slice(0, 120) }))
   const partial = Boolean(plan?.partial)
   const analytics = {
     visibleTasks: boardTasks.length,
@@ -151,6 +167,9 @@ export function guideNextStep(input: string, snapshot: AiPromptWorkspaceSnapshot
     overdueTasks: Number.isFinite(plan?.overdueTasks) ? plan!.overdueTasks : taskStats.overdue,
     dueToday: taskStats.dueToday,
     unscheduledTasks: taskStats.unscheduled,
+    overdueItems,
+    dueTodayItems,
+    unscheduledItems,
     completedToday: Number.isFinite(snapshot.stats?.doneToday) ? snapshot.stats!.doneToday : undefined,
     completedThisWeek: Number.isFinite(snapshot.stats?.doneWeek) ? snapshot.stats!.doneWeek : undefined,
     streak: Number.isFinite(snapshot.stats?.streak) ? snapshot.stats!.streak : undefined,
