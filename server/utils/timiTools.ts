@@ -75,8 +75,9 @@ function normalizedProposal(action: unknown, ctx: ToolContext, allowPlannerWrite
   if (!proposed) return undefined
   if (['createBoard','deleteBoard'].includes(proposed.kind) && ctx.snapshot?.activeBoardOnly) return undefined
   const tasks = Array.isArray(ctx.snapshot?.tasks) ? ctx.snapshot.tasks : []
-  const activeBoard = ctx.snapshot?.activeBoard?.id
-    ? ctx.snapshot?.boards?.find(board => board.id === activeBoard)
+  const activeBoardId = ctx.snapshot?.activeBoard?.id
+  const activeBoard = activeBoardId
+    ? ctx.snapshot?.boards?.find(board => board.id === activeBoardId)
     : undefined
   const stageIds = new Set((activeBoard?.stages ?? []).map(stage => stage.id))
   const branchRows = ctx.snapshot?.activeBoardBranches ?? []
