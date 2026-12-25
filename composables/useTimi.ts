@@ -249,6 +249,7 @@ type TimiUndoRecord =
   | { type: 'restoreTasks'; boardId: string; ids: string[]; links: TimiTaskBoardLink[] }
   | { type: 'restoreBoard'; board: BoardDoc; index: number; wasActive: boolean; fallbackBoardId: string }
   | { type: 'restoreMilestone'; boardId: string; branchId: string; milestone: Milestone; index: number; orderIds: string[]; edges: Edge[] }
+  | { type: 'deleteCreatedBoard'; boardId: string; taskIds: string[] }
   | {
       type: 'restoreBoardGraph'
       boardId: string
@@ -606,6 +607,8 @@ async function applyActions(
     }
     const before = applied.length
     const payload = action.payload || {}
+    const boardIdsBeforeAction = new Set(branches.boards.map(board => board.id))
+    const taskIdsBeforeAction = new Set(tasks.tasks.map(task => task.id))
     const originalActionBoardId = branches.activeBoardId
     const actionBoardId = str(payload.boardId) || expectedBoard
     const accountHabitAction = action.kind === 'completeTask' &&
@@ -1523,6 +1526,22 @@ async function applyActions(
         report.undoable = true
       }
     }
+    if ((action.kind === 'createBoard' || action.kind === 'createBoardPlan') && !boardScopedAction) {
+      const createdBoard = branches.boards.find(board => !boardIdsBeforeAction.has(board.id))
+      const collaborators = Array.isArray(payload.collaborators) ? payload.collaborators : []
+      const sharedCreation = action.kind === 'createBoard' && (payload.shared === true || collaborators.length > 0)
+      const report = applied.slice(before).reverse().find(row => row.kind !== 'warn')
+      if (createdBoard && !sharedCreation && report && (!report.id || !undoRegistry.has(report.id))) {
+        const undoId = report.id || `timi-action-${actionSeq++}`
+        report.id = undoId
+        undoRegistry.set(undoId, {
+          type: 'deleteCreatedBoard',
+          boardId: createdBoard.id,
+          taskIds: tasks.tasks.filter(task => !taskIdsBeforeAction.has(task.id)).map(task => task.id),
+        })
+        report.undoable = true
+      }
+    }
     } finally {
       if (boardScopedAction && originalActionBoardId && branches.activeBoardId !== originalActionBoardId) {
         branches.setActiveBoard(originalActionBoardId, { claimLegacy: false })
@@ -1577,6 +1596,17 @@ function undoAppliedAction(id: string) {
       branches.replaceBoardsFromSync(boards)
       if (record.wasActive && branches.activeBoardId === record.fallbackBoardId) {
         branches.setActiveBoard(record.board.id)
+      }
+      break
+    }
+    case 'deleteCreatedBoard': {
+      for (const taskId of record.taskIds) {
+        if (tasks.tasks.some(task => task.id === taskId)) tasks.deleteTask(taskId)
+      }
+      const board = branches.boards.find(item => item.id === record.boardId)
+      if (board && (board.shared || branches.boards.length <= 1 || !branches.deleteBoard(record.boardId))) {
+        undoRegistry.set(id, record)
+        return
       }
       break
     }
