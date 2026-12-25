@@ -155,7 +155,6 @@ export async function forgetTimiUserFact(userId: string, field: TimiUserMemoryFi
 export function formatTimiUserFacts(facts: TimiUserFact[]): string[] {
   return facts.map(fact => TIMI_USER_MEMORY_FIELDS[fact.field] + ': ' + fact.value + (fact.field === 'age' ? ' (сообщено ' + fact.observedAt.slice(0, 10) + ')' : ''))
 }
-, 'iu'))
   if (save) {
     const field = aliases[save[1]!.toLocaleLowerCase('ru-RU')]
     const value = field ? safeTimiUserFact(field, save[2] ?? '') : null
@@ -166,7 +165,7 @@ export function formatTimiUserFacts(facts: TimiUserFact[]): string[] {
     const field = aliases[forget[1]!.toLocaleLowerCase('ru-RU')]
     return field ? { kind: 'forget', field } : null
   }
-  if (/^(?:запомни|забудь|удали из памяти)(?:\s|[:,]|$)/iu.test(line)) return { kind: 'invalid' }
+  if (/^(?:запомни|обнови|измени)(?:\s|[:,]|$)/iu.test(line)) return { kind: 'invalid' }
   return null
 }
 
