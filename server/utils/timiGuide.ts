@@ -134,9 +134,9 @@ export function guideNextStep(input: string, snapshot: AiPromptWorkspaceSnapshot
         const ids = Array.isArray(task.boardIds) ? task.boardIds : []
         return ids.some(id => boardIds.has(id)) || Boolean(task.onBoard && boardIds.has(active.id))
       })
-      .map(task => [task.id, task])).values()]
+      .map(task => [task.id, task] as const)).values()]
     const allStages = [...new Map(boards.flatMap(item => item.stages || [])
-      .filter(stage => stage?.id).map(stage => [stage.id, stage])).values()]
+      .filter(stage => stage?.id).map(stage => [stage.id, stage] as const)).values()]
     const today = typeof snapshot.nowLocal === 'string' ? snapshot.nowLocal.slice(0, 10) : ''
     const dueInfo = (task: (typeof allBoardTasks)[number]) => {
       const due = typeof task.due === 'string' && /^\\d{4}-\\d{2}-\\d{2}$/u.test(task.due) ? task.due : ''
