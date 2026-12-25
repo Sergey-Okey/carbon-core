@@ -184,3 +184,15 @@ test('starter preserves complete branches and constraints against a new board do
  assert.equal(permitsImplicitPlan('Составь план, но не записывай его на доску'),false)
  assert.equal(permitsImplicitPlan('Не создавай новую ветку'),false)
 })
+
+test('empty board reuses the full-size mobile Timi renderer above the compact composer', async () => {
+  const board = readFileSync(new URL('../components/guided/BoardStart.vue', import.meta.url), 'utf8')
+  assert.match(board, /<TimiHeroOrb\s+:animated="animateOrb"/)
+  assert.match(board, /&__orb-stage\s*\{[\s\S]*?container-type: size;[\s\S]*?place-items: center;/)
+  assert.match(board, /&__orb\s*\{\s*inline-size: min\(100cqw, 100cqh, 520px\)/)
+  assert.match(board, /&__composition\s*\{[\s\S]*?grid-template-rows: minmax\(0, 1fr\) auto;/)
+  assert.match(board, /&__lower\s*\{[\s\S]*?pointer-events: auto;/)
+  assert.match(board, /backdrop-filter: var\(--glass-filter\)/)
+  assert.match(board, /@include hide-scrollbar/)
+  assert.doesNotMatch(board, /inline-size: 7rem|inline-size: 5rem/)
+})

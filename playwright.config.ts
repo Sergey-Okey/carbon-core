@@ -25,6 +25,7 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   reporter: [['list']],
   use: {
+    channel: process.env.COF_E2E_CHROME_CHANNEL === 'chrome' ? 'chrome' : undefined,
     baseURL: BASE_URL,
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',

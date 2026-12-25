@@ -23,7 +23,7 @@
           </div>
           <LazyTimiAccessGate v-else-if="isMobileViewport" @ready="markMobilePageReady" />
           <LazyBranchFlow v-else :hide-starter-tips="showBoardStart || uiStore.showAiAgent || declinedStarts.includes(boardStartKey)"
-            :motion-board-id="motionBoardId" />
+            :motion-board-id="motionBoardId" :hide-controls="showBoardStart && !uiStore.showAiAgent" />
           <BoardStart
             v-if="!sharedWorkspaceBlocked && showBoardStart && uiStore.activeNav === 'board' && boardStartOwner && boardStartBoard"
             v-show="!uiStore.showAiAgent"

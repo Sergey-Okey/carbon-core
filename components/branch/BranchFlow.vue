@@ -98,7 +98,7 @@
 
       <BoardTabs @export-png="exportBoardPng" />
 
-      <BoardControls :can-add-branch="canAddBranch"
+      <BoardControls v-if="!props.hideControls" :can-add-branch="canAddBranch"
         :can-add-milestone="canAddMilestone" :layout-tooltip="layoutTooltip"
         :has-selection="selectedNodeIds.length > 0 || !!selectedEdgeId" :selection-type="selectedControlType"
         :search-query="boardSearchQuery" :search-results="boardSearchResults" :search-active-id="boardSearchActiveId"
@@ -296,7 +296,7 @@ if (import.meta.client) {
   }
 }
 
-const props = defineProps<{ hideStarterTips?: boolean; motionBoardId?: string }>()
+const props = defineProps<{ hideStarterTips?: boolean; motionBoardId?: string; hideControls?: boolean }>()
 const showFirstSteps = computed(
   () => !props.hideStarterTips && !hideFirstSteps.value && branchesStore.branches.length === 0
 )
