@@ -1818,6 +1818,7 @@ function undoAppliedAction(id: string) {
       break
     case 'updateMilestone':
       if (!branches.withBoardContext(record.boardId, () => {
+        if (!branches.branches.some(branch => branch.milestones.some(item => item.id === record.id))) return false
         branches.updateMilestone(record.id, record.previous)
         return true
       })) {
