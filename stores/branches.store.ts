@@ -769,6 +769,7 @@ export const useBranchesStore = defineStore(
     }
 
     function refreshMilestonesByTaskId(taskId: string) {
+      const taskRecord = useTasksStore().tasks.find(task => task.id === taskId)
       for (const board of boards.value) {
         const graphBranches = board.id === activeBoardId.value ? branches.value : (board.branches || [])
         let changed = false
@@ -777,6 +778,10 @@ export const useBranchesStore = defineStore(
           updateBranchStatus(branch)
           changed = true
         })
+        if (board.shared && taskRecord && board.tasks?.some(task => task.id === taskId)) {
+          board.tasks = board.tasks.map(task => task.id === taskId ? { ...task, ...taskRecord } : task)
+          changed = true
+        }
         if (changed) {
           board.updatedAt = new Date().toISOString()
           if (board.id === activeBoardId.value) flushActiveBoard({ touch: true })
@@ -808,6 +813,10 @@ export const useBranchesStore = defineStore(
             updateBranchStatus(branch)
           }
         })
+        if (board.tasks?.some(task => task.id === taskId)) {
+          board.tasks = board.tasks.filter(task => task.id !== taskId)
+          changed = true
+        }
         if (changed) {
           board.updatedAt = new Date().toISOString()
           if (board.id === activeBoardId.value) flushActiveBoard({ touch: true })
