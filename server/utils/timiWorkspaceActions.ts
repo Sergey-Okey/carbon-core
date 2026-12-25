@@ -86,7 +86,9 @@ export function authorizeWorkspaceActions(
   const chooseBoard = (candidateIds: string[], explicitId?: unknown) => {
     const allowed = [...new Set(candidateIds)].map(id => getBoard(id)).filter((board): board is typeof boards[number] => Boolean(board))
     if (explicitId) {
-      const selected = allowed.find(board => board.id === String(explicitId))
+      const requestedId = String(explicitId)
+      if (requestedId !== activeId && explicitBoard?.id !== requestedId) return undefined
+      const selected = allowed.find(board => board.id === requestedId)
       return selected && canEdit(selected) ? selected : undefined
     }
     if (explicitBoard && allowed.some(board => board.id === explicitBoard.id)) {
@@ -102,13 +104,15 @@ export function authorizeWorkspaceActions(
     const memberships = ids.map(id => getBoard(id)).filter((board): board is typeof boards[number] => Boolean(board))
     // Task records are global. A mutation must not affect a board the user cannot edit.
     if (!memberships.length || memberships.some(board => !canEdit(board))) return undefined
-    return chooseBoard(ids, explicitId)
+    return chooseBoard(ids, ids.length === 1 ? undefined : explicitId)
   }
   const boardForStage = (query: string, explicitId?: unknown) => {
     const matches = boards.filter(board => (board.stages || []).some(stage =>
       stage.id === query || stage.title.toLocaleLowerCase() === query.toLocaleLowerCase(),
     ))
-    return chooseBoard(matches.map(board => board.id), explicitId)
+    const ids = matches.map(board => board.id)
+    if (ids.length === 1) return explicitId && String(explicitId) !== ids[0] ? undefined : chooseBoard(ids)
+    return chooseBoard(ids, explicitId)
   }
   const boardForBranch = (query: string, board?: typeof boards[number]) => {
     const candidates = board ? [board] : boards
@@ -159,7 +163,10 @@ export function authorizeWorkspaceActions(
       const fromBoards = boards.filter(board => (board.stages || []).some(stage => stage.id === from || stage.title.toLocaleLowerCase() === from.toLocaleLowerCase()))
       const toBoards = boards.filter(board => (board.stages || []).some(stage => stage.id === to || stage.title.toLocaleLowerCase() === to.toLocaleLowerCase()))
       const common = fromBoards.filter(board => toBoards.some(other => other.id === board.id))
-      const board = chooseBoard(common.map(item => item.id), p.boardId)
+      const commonIds = common.map(item => item.id)
+      const board = commonIds.length === 1
+        ? (p.boardId && String(p.boardId) !== commonIds[0] ? undefined : chooseBoard(commonIds))
+        : chooseBoard(commonIds, p.boardId)
       if (!board || from === to) continue
       out.push({ ...action, payload: { ...p, boardId: board.id } })
       continue
