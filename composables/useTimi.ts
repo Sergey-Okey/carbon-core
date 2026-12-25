@@ -495,6 +495,7 @@ export function buildTimiSnapshot(activeBoardOnly = false) {
       const boardTasks = tasks.tasks.filter(task =>
         task.type.startsWith('TASK_') && (boardIdsByTask.get(task.id) || []).includes(board.id),
       )
+      const totalStages = graphBranches.reduce((sum, branch) => sum + (branch.milestones || []).length, 0)
       const stages = graphBranches.flatMap(branch =>
         (branch.milestones || []).map(milestone => ({
           id: milestone.id,
@@ -519,6 +520,12 @@ export function buildTimiSnapshot(activeBoardOnly = false) {
         overdueTasks: boardTasks.filter(task => !task.done && !task.archivedAt && Boolean(task.targetDate && task.targetDate < today)).length,
         completedTasks: boardTasks.filter(task => task.done).length,
         archivedTasks: boardTasks.filter(task => Boolean(task.archivedAt)).length,
+        partial: graphBranches.length > 40 || totalStages > 40 ||
+          [...boardIdsByTask.values()].filter(ids => ids.includes(board.id)).length > 80,
+        dependencies: graph.edges
+          .filter(edge => stages.some(stage => stage.id === edge.source) && stages.some(stage => stage.id === edge.target))
+          .map(edge => [edge.source, edge.target] as [string, string])
+          .slice(0, 80),
         stages,
       }
     }),
