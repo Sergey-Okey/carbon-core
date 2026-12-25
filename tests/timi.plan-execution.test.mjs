@@ -122,7 +122,7 @@ test('second identical plan is skipped; refresh cannot apply and partial failure
   assert.match(client,/if \(existingPlan\) \{[\s\S]{0,250}break/)
   assert.match(client,/planTaskCount < requestedTasks/)
   assert.match(client,/if \(missingLinks\) pushReport/)
-  assert.match(client,/Изменения не применены. Доска не обновлена/)
+  assert.match(client,/Изменения не применены. Доска не изменилась/)
   assert.match(client,/const mobileWorkspace = (?:import\.meta\.client && )?isMobileViewportNow\(\)/)
   assert.match(client,/buildTimiSnapshot\(false\)/)
   assert.match(client,/const actionBoardId = str\(payload\.boardId\) \|\| (?:[^\n]*\|\| )?expectedBoard/)
