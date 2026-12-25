@@ -63,6 +63,7 @@ export function prepareConfirmation(actions: TimiAction[], snapshot: AiPromptWor
     if (active && canEdit(active)) return active
     return candidates.length === 1 && canEdit(candidates[0]) ? candidates[0] : undefined
   }
+  if (actions.filter(action => action.kind === 'deleteBoard').length > 1) return null
   const approved: TimiAction[] = []
   const summary: string[] = []
   const seen = new Set<string>()
