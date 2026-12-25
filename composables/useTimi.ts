@@ -647,7 +647,7 @@ function activeBoardFingerprint(branches: ReturnType<typeof useBranchesStore>, t
 
 async function applyActions(
   actions: TimiAction[] | undefined,
-  activeBoardOnly: boolean,
+  mobileWorkspace: boolean,
   boardId: string,
 ): Promise<TimiActionReport[]> {
   undoRegistry.clear()
@@ -657,8 +657,7 @@ async function applyActions(
   const applied: TimiReportDraft[] = []
 
   // Reject the whole bundle: follow-up actions may depend on switching boards.
-  if ((activeBoardOnly || import.meta.client && isMobileViewportNow()) &&
-      actions.some(action => action.kind === 'createBoard' || action.kind === 'deleteBoard')) {
+  if (mobileWorkspace && actions.some(action => action.kind === 'createBoard' || action.kind === 'deleteBoard')) {
     return [{ id: `timi-action-${actionSeq++}`, kind: 'warn', text: 'Создание и удаление досок доступно только на компьютере.' }]
   }
 
@@ -675,11 +674,17 @@ async function applyActions(
     const taskIdsBeforeAction = new Set(tasks.tasks.map(task => task.id))
     const originalActionBoardId = branches.activeBoardId
     const actionBoardId = str(payload.boardId) || expectedBoard
+    const targetTaskId = str(payload.id)
     const accountHabitAction = action.kind === 'completeTask' &&
-      tasks.tasks.some(task => task.id === str(payload.id) && task.type === 'HABIT')
+      tasks.tasks.some(task => task.id === targetTaskId && task.type === 'HABIT')
+    const standaloneTaskAction = ['updateTask', 'completeTask', 'deleteTask', 'archiveTask'].includes(action.kind) &&
+      !accountHabitAction && !str(payload.boardId) &&
+      tasks.tasks.some(task => task.id === targetTaskId && task.type.startsWith('TASK_')) &&
+      branches.getTaskBoardIds(targetTaskId).length === 0
+    const namedBoardPlan = action.kind === 'createBoardPlan' && str(payload.name) && !str(payload.boardId) && !mobileWorkspace
     const boardScopedAction = SCOPED_BOARD_CHANGES.has(action.kind) &&
-      !accountHabitAction && action.kind !== 'createBoard' && action.kind !== 'deleteBoard' &&
-      !(action.kind === 'createBoardPlan' && str(payload.name))
+      !accountHabitAction && !standaloneTaskAction && action.kind !== 'deleteTasks' &&
+      action.kind !== 'createBoard' && action.kind !== 'deleteBoard' && !namedBoardPlan
     try {
     if (boardScopedAction) {
       const targetBoard = branches.boards.find(item => item.id === actionBoardId)
@@ -698,8 +703,7 @@ async function applyActions(
       : null
     const visualBefore = VISIBLE_BOARD_CHANGES.has(action.kind) ? activeBoardFingerprint(branches, tasks) : null
     const activeBoard = branches.getActiveBoard()
-    if (SCOPED_BOARD_CHANGES.has(action.kind) && !accountHabitAction &&
-      !(action.kind === 'createBoardPlan' && str(payload.name)) &&
+    if (boardScopedAction &&
       (!activeBoard || activeBoard.role === 'viewer' || activeBoard.role === 'copy')) {
       pushReport(applied, 'warn', 'У выбранной доски нет прав на изменение.')
       continue
@@ -708,17 +712,22 @@ async function applyActions(
       ...branches.getActiveBoardTaskIds({ strict: true }),
       ...(activeBoard?.tasks || []).map(task => task.id),
     ])
-    const actionTasks = tasks.tasks.filter(task => task.type === 'HABIT' || scopedIds.has(task.id))
-    const taskEditableAcrossBoards = (taskId: string) => {
+    const bulkTaskIds = action.kind === 'deleteTasks' && Array.isArray(payload.ids)
+      ? new Set(payload.ids.filter((id): id is string => typeof id === 'string'))
+      : new Set<string>()
+    const actionTasks = tasks.tasks.filter(task => task.type === 'HABIT' || scopedIds.has(task.id) ||
+      task.id === targetTaskId && standaloneTaskAction || bulkTaskIds.has(task.id))
+    const taskEditableAcrossBoards = (taskId: string, allowStandalone = false, requireTargetBoard = true) => {
       const memberships = branches.getTaskBoardIds(taskId)
-      return memberships.length > 0 && memberships.includes(actionBoardId) && memberships.every(boardId => {
+      if (!memberships.length) return allowStandalone && tasks.tasks.some(task => task.id === taskId)
+      return (!requireTargetBoard || memberships.includes(actionBoardId)) && memberships.every(boardId => {
         const board = branches.boards.find(item => item.id === boardId)
         return Boolean(board) && board!.role !== 'viewer' && board!.role !== 'copy' &&
           (!board!.shared || ['owner', 'editor', 'member'].includes(board!.role ?? ''))
       })
     }
     if (['updateTask', 'completeTask', 'deleteTask', 'archiveTask'].includes(action.kind) &&
-        !accountHabitAction && !taskEditableAcrossBoards(str(payload.id))) {
+        !accountHabitAction && !taskEditableAcrossBoards(str(payload.id), standaloneTaskAction)) {
       pushReport(applied, 'warn', 'Задача больше не доступна для изменения на всех связанных досках.')
       continue
     }
@@ -1022,7 +1031,7 @@ async function applyActions(
           if (!approvedIds.has(task.id)) continue
           if (task.done || excepted.has(task.type)) continue
           if (!includeArchived && isArchivedTask(task)) continue
-          if (!taskEditableAcrossBoards(task.id)) continue
+          if (!taskEditableAcrossBoards(task.id, true, false)) continue
           deletedLinks.push(...branches.getTaskBoardLinks(task.id).map(link => ({ ...link, taskId: task.id })))
           tasks.deleteTask(task.id)
           deletedIds.push(task.id)
@@ -1037,7 +1046,7 @@ async function applyActions(
         pushReport(
           applied,
           'remove',
-          !activeBoardOnly && except && except.size === 1 && except.has('HABIT')
+          !mobileWorkspace && except && except.size === 1 && except.has('HABIT')
             ? `Удалил всё, кроме привычек (${deletedIds.length} ${caption})`
             : `Удалил ${deletedIds.length} ${caption} — можно вернуть`,
           { type: 'restoreTasks', boardId: branches.activeBoardId, ids: [...deletedIds], links: deletedLinks },
@@ -1378,7 +1387,7 @@ async function applyActions(
           pushReport(applied, 'warn', 'Такой план уже есть на текущей доске. Повторно этапы не создаю.')
           break
         }
-        if (boardName && !activeBoardOnly) {
+        if (boardName && !str(payload.boardId) && !mobileWorkspace) {
           const createdBoard = branches.addBoard({ name: boardName }, { claimUnlinked: false })
           if (!createdBoard) {
             applied.push({ kind: 'warn', text: 'Не создаю план: уже максимум досок' })
@@ -1911,10 +1920,10 @@ export function useTimi() {
       return
     }
     // Always include every accessible board. A selected card is context, not a workspace permission boundary.
-    const activeBoardOnly = false
+    const mobileWorkspace = import.meta.client && isMobileViewportNow()
     const boardId = branches.activeBoardId
     const snapshot = {
-      ...buildTimiSnapshot(activeBoardOnly),
+      ...buildTimiSnapshot(false),
       ...(card ? { selectedCard: card } : {}),
     }
     const chatId = activeChatId.value
@@ -1999,7 +2008,7 @@ export function useTimi() {
       }
       const canApply = !options.voice && !response.reply.question && response.reply.actions?.length
       if (canApply) phase.value = 'apply'
-      const applied = canApply ? await applyActions(response.reply.actions, activeBoardOnly, boardId) : []
+      const applied = canApply ? await applyActions(response.reply.actions, mobileWorkspace, boardId) : []
       if (canApply && !applied.some(row => row.kind !== 'warn')) {
         applied.push({ id: `timi-action-${actionSeq++}`, kind: 'warn', text: 'Изменения не применены. Доска не обновлена.' })
       }
