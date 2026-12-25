@@ -769,36 +769,41 @@ export const useBranchesStore = defineStore(
     }
 
     function refreshMilestonesByTaskId(taskId: string) {
-      branches.value.forEach((branch) => {
-        if (
-          branch.milestones.some((milestone) =>
-            milestone.taskIds.includes(taskId)
-          )
-        ) {
-          updateBranchStatus(branch)
-        }
-      })
+      for (const board of boards.value) {
+        const graphBranches = board.id === activeBoardId.value ? branches.value : (board.branches || [])
+        graphBranches.forEach((branch) => {
+          if (branch.milestones.some((milestone) => milestone.taskIds.includes(taskId))) {
+            updateBranchStatus(branch)
+          }
+        })
+      }
     }
 
     function removeTaskFromMilestones(taskId: string) {
-      let changed = false
-
-      branches.value.forEach((branch) => {
-        const nextDirectTaskIds = (branch.directTaskIds || []).filter((id) => id !== taskId)
-        if (nextDirectTaskIds.length !== (branch.directTaskIds || []).length) {
-          branch.directTaskIds = nextDirectTaskIds
-          changed = true
-        }
-        branch.milestones.forEach((milestone) => {
-          const nextTaskIds = milestone.taskIds.filter((id) => id !== taskId)
-          if (nextTaskIds.length !== milestone.taskIds.length) {
-            milestone.taskIds = nextTaskIds
+      for (const board of boards.value) {
+        const graphBranches = board.id === activeBoardId.value ? branches.value : (board.branches || [])
+        let changed = false
+        graphBranches.forEach((branch) => {
+          const previousDirectIds = branch.directTaskIds || []
+          const nextDirectTaskIds = previousDirectIds.filter((id) => id !== taskId)
+          if (nextDirectTaskIds.length !== previousDirectIds.length) {
+            branch.directTaskIds = nextDirectTaskIds
             changed = true
           }
+          branch.milestones.forEach((milestone) => {
+            const nextTaskIds = milestone.taskIds.filter((id) => id !== taskId)
+            if (nextTaskIds.length !== milestone.taskIds.length) {
+              milestone.taskIds = nextTaskIds
+              changed = true
+            }
+          })
+          if (changed) updateBranchStatus(branch)
         })
-      })
-
-      if (changed) refreshAllBranches()
+        if (changed && board.id !== activeBoardId.value) {
+          board.updatedAt = new Date().toISOString()
+        }
+      }
+      flushActiveBoard({ touch: true })
     }
 
     function getBranchHorizonTasks(branchId: string) {
