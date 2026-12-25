@@ -381,6 +381,7 @@ export async function deleteAllAiData(userId: string): Promise<void> {
   await sql`DELETE FROM cof_ai_messages WHERE user_id = ${userId}`
   await sql`DELETE FROM cof_ai_chats WHERE user_id = ${userId}`
   await sql`DELETE FROM cof_ai_memory WHERE user_id = ${userId}`
+  await sql`DELETE FROM cof_ai_user_facts WHERE user_id = ${userId}`
   await sql`DELETE FROM cof_ai_guide_profile WHERE user_id = ${userId}`
   await sql`DELETE FROM cof_ai_life_consent WHERE user_id = ${userId}`
   await sql`DELETE FROM cof_ai_pending_actions WHERE user_id = ${userId}`
