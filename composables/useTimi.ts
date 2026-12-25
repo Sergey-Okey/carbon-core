@@ -592,6 +592,7 @@ async function applyActions(
     }
     const before = applied.length
     const payload = action.payload || {}
+    try {
     const originalActionBoardId = branches.activeBoardId
     const actionBoardId = str(payload.boardId) || expectedBoard
     const boardScopedAction = SCOPED_BOARD_CHANGES.has(action.kind) &&
@@ -622,7 +623,6 @@ async function applyActions(
         continue
       }
     }
-    try {
     switch (action.kind) {
       case 'createTask': {
         const title = str(payload.title)
