@@ -34,7 +34,7 @@ export function isBulkArchiveRequest(input: string): boolean {
 }
 
 export function bulkArchiveActions(snapshot: AiPromptWorkspaceSnapshot | null): TimiAction[] {
-  if (!snapshot || snapshot.readOnly || snapshot.mobile || snapshot.planning?.partial || !Array.isArray(snapshot.tasks)) return []
+  if (!snapshot || snapshot.mobile || snapshot.planning?.partial || !Array.isArray(snapshot.tasks)) return []
   return snapshot.tasks.filter(task => task && typeof task.id === 'string' && !task.done && task.type?.startsWith('TASK_'))
     .map(task => {
       const boardIds = Array.isArray(task.boardIds) ? task.boardIds : []
@@ -48,8 +48,6 @@ export function bulkArchiveActions(snapshot: AiPromptWorkspaceSnapshot | null): 
 export function prepareConfirmation(actions: TimiAction[], snapshot: AiPromptWorkspaceSnapshot | null): { actions: TimiAction[]; summary: string; scope: string } | null {
   const scope = scopeOf(snapshot)
   if (!scope || !snapshot || !actions.length || (snapshot.planning?.partial && actions.some(action => action.kind !== 'deleteBoard'))) return null
-  // On a desktop viewer board, only deleting one OTHER owned personal board may be confirmed.
-  if (snapshot.readOnly && (actions.length !== 1 || actions[0]?.kind !== 'deleteBoard')) return null
   const tasks = Array.isArray(snapshot.tasks) ? snapshot.tasks.filter(task => task && typeof task.id === 'string') : []
   const habits = Array.isArray(snapshot.habits) ? snapshot.habits.filter(task => task && typeof task.id === 'string').map(task => ({ ...task, type: 'HABIT', done: false, onBoard: true })) : []
   const visible = [...tasks, ...habits]
