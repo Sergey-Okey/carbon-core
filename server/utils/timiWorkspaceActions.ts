@@ -49,8 +49,26 @@ export function authorizeWorkspaceActions(input: string, actions: TimiAction[], 
   const due=relativeTaskDate(input,snapshot?.nowLocal)
   const rows=Array.isArray(snapshot?.tasks)?snapshot.tasks:[]
   const habits=Array.isArray(snapshot?.habits)?snapshot.habits:[]
+  const activeBoard=boards.find(board=>board.id===snapshot?.activeBoard?.id)
+  const activeStageIds=new Set((activeBoard?.stages??[]).map(stage=>stage.id))
+  const activeTaskIds=new Set(rows.filter(row=>row && (row.onBoard || (row.stageIds??[]).some(id=>activeStageIds.has(id)))).map(row=>row.id))
+  const habitIds=new Set(habits.map(row=>row.id))
+  const branchRows=Array.isArray(snapshot?.activeBoardBranches)?snapshot.activeBoardBranches:[]
+  const branchNames=new Set(branchRows.flatMap(branch=>[branch.id,branch.name]))
   return actions.flatMap(action=>{
     const p=action.payload
+    const id=String(p.id??'')
+    // Fail closed for every ID-targeted mutation, even when the intent parser
+    // could not classify the user's wording as a task or stage request.
+    if(action.kind==='updateTask' && !activeTaskIds.has(id) && !(desired==='habit' && habitIds.has(id)))return []
+    if((action.kind==='deleteTask'||action.kind==='archiveTask')&&!activeTaskIds.has(id))return []
+    if(action.kind==='completeTask' && !(desired==='habit'?habitIds.has(id):activeTaskIds.has(id)))return []
+    if(['updateMilestone','deleteMilestone','moveMilestone','addStageTasks'].includes(action.kind)&&!activeStageIds.has(id))return []
+    if(action.kind==='linkStages' && (!activeStageIds.has(String(p.from??''))||!activeStageIds.has(String(p.to??''))||p.from===p.to))return []
+    if(action.kind==='createMilestone' && (typeof p.branch==='string'?!branchNames.has(p.branch):branchRows.length>1))return []
+    if(action.kind==='moveMilestone' && !branchNames.has(String(p.branch??'')))return []
+    if(['createBoardPlan','createBranch','advancePlan','decorateBoard'].includes(action.kind)&&(!activeBoard||snapshot?.readOnly))return []
+    if(action.kind==='decorateBranch' && (!activeBoard||snapshot?.readOnly||!branchNames.has(String(p.branch??''))))return []
     if (action.kind==='createBoard'||action.kind==='updateBoard'||action.kind==='deleteBoard') return []
     if(action.kind==='createTask'||action.kind==='createHabit'){
       if(desired==='habit')return unsupportedHabitFrequency(input)||p.frequency && p.frequency!=='daily'?[]:[{kind:'createHabit' as const,payload:{title:p.title,frequency:'daily'}}]
