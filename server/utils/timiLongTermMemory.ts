@@ -102,15 +102,15 @@ export async function ensureTimiUserMemorySchema(): Promise<void> {
       observed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       PRIMARY KEY (user_id, field)
-    )\`
-    await sql`CREATE INDEX IF NOT EXISTS cof_ai_user_facts_updated_idx ON cof_ai_user_facts (user_id, updated_at DESC)\`
+    )`
+    await sql`CREATE INDEX IF NOT EXISTS cof_ai_user_facts_updated_idx ON cof_ai_user_facts (user_id, updated_at DESC)`
   })
 }
 
 export async function loadTimiUserFacts(userId: string): Promise<TimiUserFact[]> {
   const sql = getDatabase()
   if (!sql) return []
-  const rows = await sql`SELECT field, value, source, confidence, observed_at FROM cof_ai_user_facts WHERE user_id = ${userId} ORDER BY updated_at DESC\`
+  const rows = await sql`SELECT field, value, source, confidence, observed_at FROM cof_ai_user_facts WHERE user_id = ${userId} ORDER BY updated_at DESC`
   return rows.flatMap(row => {
     if (typeof row.field !== 'string' || !Object.hasOwn(TIMI_USER_MEMORY_FIELDS, row.field) || typeof row.value !== 'string') return []
     const field = row.field as TimiUserMemoryField
@@ -128,20 +128,20 @@ export async function saveTimiUserFact(userId: string, field: TimiUserMemoryFiel
   if (source === 'automatic') {
     const rows = await sql`INSERT INTO cof_ai_user_facts (user_id, field, value, source, confidence)
       VALUES (${userId}, ${field}, ${value}, 'automatic', 0.9)
-      ON CONFLICT (user_id, field) DO NOTHING RETURNING field\`
+      ON CONFLICT (user_id, field) DO NOTHING RETURNING field`
     return rows.length > 0
   }
   await sql`INSERT INTO cof_ai_user_facts (user_id, field, value, source, confidence)
     VALUES (${userId}, ${field}, ${value}, 'explicit', 1)
     ON CONFLICT (user_id, field) DO UPDATE SET value = EXCLUDED.value, source = 'explicit',
-      confidence = 1, observed_at = NOW(), updated_at = NOW()\`
+      confidence = 1, observed_at = NOW(), updated_at = NOW()`
   return true
 }
 
 export async function forgetTimiUserFact(userId: string, field: TimiUserMemoryField): Promise<void> {
   const sql = getDatabase()
   if (!sql) throw new Error('User memory is unavailable')
-  await sql`DELETE FROM cof_ai_user_facts WHERE user_id = ${userId} AND field = ${field}\`
+  await sql`DELETE FROM cof_ai_user_facts WHERE user_id = ${userId} AND field = ${field}`
 }
 
 export function formatTimiUserFacts(facts: TimiUserFact[]): string[] {
