@@ -1,5 +1,4 @@
 import { isMobileViewportNow } from '~/utils/mobileViewport'
-import { boardManagementIntent, isBoardClarification, isBoardConfirmation } from '~/shared/timiWorkspaceIntent'
 import { computed, ref, shallowRef } from 'vue'
 import { timiAssistantText } from '~/shared/timiHistory'
 import type { Edge, Node } from '@vue-flow/core'
@@ -1688,9 +1687,6 @@ export function useTimi() {
       return
     }
     const mobile = import.meta.client && isMobileViewportNow()
-    const priorUser = last?.role === 'agent' ? previous.at(-2)?.text ?? '' : ''
-    const priorAssistant = last?.role === 'agent' ? timiAssistantText(last.text, last.question, last.options) : ''
-    const explicitBoardManagement = Boolean(boardManagementIntent(trimmed)) || isBoardConfirmation(trimmed, priorUser, priorAssistant) || isBoardClarification(trimmed, priorUser, priorAssistant)
     const activeBoardOnly = Boolean(card)
     const boardId = branches.activeBoardId
     const snapshot = {
