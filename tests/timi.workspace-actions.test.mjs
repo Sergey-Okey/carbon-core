@@ -234,6 +234,7 @@ test('partial workspace snapshots fail closed for ambiguous mutations and bulk a
   const partialTasks={...scope,tasksPartial:true}
   assert.deepEqual(authorizeWorkspaceActions('Переименуй задачу',[action('updateTask',{id:'t',newTitle:'Новое'})],partialTasks,null),[])
   assert.equal(authorizeWorkspaceActions('Переименуй задачу t',[action('updateTask',{id:'t',newTitle:'Новое'})],partialTasks,null)[0].payload.boardId,'b')
+  assert.deepEqual(authorizeWorkspaceActions('Отметь привычку зарядка',[action('completeTask',{id:'h'})],{...partialTasks,habits:[{id:'h',title:'Зарядка'}]},null),[action('completeTask',{id:'h'})])
   const selectedPartialTask={...partialTasks,selectedCard:{id:'t',boardId:'b'}}
   assert.equal(authorizeWorkspaceActions('Переименуй задачу',[action('updateTask',{id:'t',newTitle:'Новое'})],selectedPartialTask,null)[0].payload.boardId,'b')
   const partialBranches={...scope,boards:[{...scope.boards[0],branchesPartial:true,branchNodes:[{id:'branch-id',name:'Ветка'}],stages:[{id:'stage-id',title:'Этап'}]}]}
