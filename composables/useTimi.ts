@@ -874,7 +874,7 @@ async function applyActions(
       case 'updateBoard': {
         const id = str(payload.id)
         const name = str(payload.name)
-        if (!id || !name || (activeBoardOnly && id !== expectedBoard)) break
+        if (!id || !name) break
         const board = branches.boards.find((item) => item.id === id)
         if (!board) break
         if (board.role === 'viewer' || board.role === 'copy' || (board.shared && !['owner', 'editor'].includes(board.role ?? ''))) {
@@ -1488,7 +1488,7 @@ async function applyActions(
           branches.replaceEdges([...branches.edges.filter(edge => !planIds.has(edge.source) || !planIds.has(edge.target)), ...laidOut.edges])
         }
 
-        const boardLabel = (activeBoardOnly ? activeBoard?.name : boardName || activeBoard?.name) || 'доска'
+        const boardLabel = (mobileWorkspace ? activeBoard?.name : boardName || activeBoard?.name) || 'доска'
         applied.push({
           kind: 'add',
           text: `Нарисовал план «${boardLabel}»: ${milestones.length} этапов${
