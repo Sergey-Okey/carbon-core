@@ -378,6 +378,29 @@ export function buildTimiSnapshot(activeBoardOnly = false) {
   const branches = useBranchesStore()
   const today = getLocalDateKey(new Date())
   const activeBoard = branches.boards.find((board) => board.id === branches.activeBoardId)
+  const visibleBoards = (activeBoardOnly
+    ? (activeBoard ? [activeBoard] : [])
+    : activeBoard
+      ? [activeBoard, ...branches.boards.filter(board => board.id !== activeBoard.id)]
+      : branches.boards || []).slice(0, 30)
+  const boardGraphs = visibleBoards.map((board) => ({
+    board,
+    branches: board.id === activeBoard?.id ? branches.branches : (board.branches || []),
+    edges: board.id === activeBoard?.id ? branches.edges : ((board.edges || []) as Edge[]),
+  }))
+  const boardIdsByTask = new Map<string, string[]>()
+  for (const graph of boardGraphs) {
+    const ids = new Set<string>((graph.board.tasks || []).filter(task => task.type !== 'HABIT').map(task => task.id))
+    for (const branch of graph.branches) {
+      for (const id of [...(branch.taskIds || []), ...(branch.directTaskIds || [])]) ids.add(id)
+      for (const stage of branch.milestones || []) for (const id of stage.taskIds || []) ids.add(id)
+    }
+    for (const id of ids) {
+      const current = boardIdsByTask.get(id) || []
+      current.push(graph.board.id)
+      boardIdsByTask.set(id, current)
+    }
+  }
   const taskIds = activeBoardOnly ? new Set(branches.getActiveBoardTaskIds({ strict: true })) : null
   const planningTasks = taskIds
     ? tasks.tasks.filter(task => task.type === 'HABIT' || taskIds.has(task.id))
@@ -391,10 +414,13 @@ export function buildTimiSnapshot(activeBoardOnly = false) {
   } catch {
     timezone = null
   }
-
+  const planning = buildTimiPlanning(
+    planningTasks, branches.branches, branches.edges, useCalendarEventsStore().events, nowLocal,
+  )
   return {
     activeBoard: activeBoard ? { id: activeBoard.id, name: activeBoard.name } : null,
     ...(activeBoardOnly ? { activeBoardOnly: true as const } : {}),
+    mobile: import.meta.client && isMobileViewportNow(),
     activeBoardBranches: (branches.branches || []).map((branch) => ({
       id: branch.id,
       name: branch.displayName.slice(0, 100),
@@ -402,9 +428,11 @@ export function buildTimiSnapshot(activeBoardOnly = false) {
     nowLocal,
     timezone,
     readOnly: activeBoard?.role === 'viewer' || activeBoard?.role === 'copy',
-    ...buildTimiPlanning(
-      planningTasks, branches.branches, branches.edges, useCalendarEventsStore().events, nowLocal,
-    ),
+    ...planning,
+    tasks: planning.tasks.map(task => ({
+      ...task,
+      boardIds: (boardIdsByTask.get(task.id) || []).slice(0, 5),
+    })),
     reminders: useNotificationsStore().reminders.slice(0, 10).map((reminder) => ({
       id: reminder.id,
       text: reminder.text,
@@ -412,30 +440,33 @@ export function buildTimiSnapshot(activeBoardOnly = false) {
       ...(reminder.at <= now.getTime() ? { overdue: true } : {}),
     })),
     friends: [] as string[],
-    boards: (activeBoardOnly ? (activeBoard ? [activeBoard] : []) :
-      activeBoard ? [activeBoard, ...branches.boards.filter(board => board.id !== activeBoard.id)] : branches.boards || []
-    ).slice(0, 30).map((board) => ({
-      id: board.id,
-      name: board.name,
-      branches: board.branches?.length ?? 0,
-      role: board.role ?? (board.shared ? undefined : 'owner'),
-      shared: Boolean(board.shared),
-      stages:
-        board.id === activeBoard?.id
-          ? (branches.branches || [])
-              .flatMap((branch) =>
-                (branch.milestones || []).map((milestone) => ({
-                  id: milestone.id,
-                  title: milestone.name.slice(0, 120),
-                  branch: branch.displayName.slice(0, 80),
-                  status: milestone.achieved ? 'completed' : milestone.status,
-                  tasks: (milestone.taskIds || []).length,
-                })),
-              )
-              .sort((a, b) => Number(b.status === 'active') - Number(a.status === 'active'))
-              .slice(0, 40)
-          : [],
-    })),
+    boards: boardGraphs.map(({ board, branches: graphBranches }) => {
+      const branchNodes = graphBranches.map(branch => ({
+        id: branch.id,
+        name: branch.displayName.slice(0, 100),
+      })).slice(0, 40)
+      const stages = graphBranches.flatMap(branch =>
+        (branch.milestones || []).map(milestone => ({
+          id: milestone.id,
+          title: milestone.name.slice(0, 120),
+          branch: branch.displayName.slice(0, 80),
+          branchId: branch.id,
+          status: milestone.achieved ? 'completed' : milestone.status,
+          tasks: (milestone.taskIds || []).length,
+          taskIds: (milestone.taskIds || []).slice(0, 40),
+        })),
+      ).sort((a, b) => Number(b.status === 'active') - Number(a.status === 'active')).slice(0, 40)
+      return {
+        id: board.id,
+        name: board.name,
+        branches: branchNodes.length,
+        branchNodes,
+        role: board.role ?? (board.shared ? undefined : 'owner'),
+        shared: Boolean(board.shared),
+        taskIds: [...boardIdsByTask.entries()].filter(([, ids]) => ids.includes(board.id)).map(([id]) => id).slice(0, 80),
+        stages,
+      }
+    }),
     stats: {
       doneToday: tasks.completionLog.filter(
         (entry) => getLocalDateKey(new Date(entry.at)) === today,
