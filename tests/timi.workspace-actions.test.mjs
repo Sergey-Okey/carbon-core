@@ -69,6 +69,8 @@ test('generic model actions cannot mutate foreign task, milestone, or branch IDs
   }
   assert.deepEqual(authorizeWorkspaceActions('Обнови задачу',[action('updateTask',{id:'t',newTitle:'Новое имя'})],extended,null),[action('updateTask',{id:'t',newTitle:'Новое имя'})])
   assert.deepEqual(authorizeWorkspaceActions('Добавь задачи к этапу',[action('addStageTasks',{id:'active-stage',tasks:['Проверить результат']})],extended,null),[action('addStageTasks',{id:'active-stage',tasks:['Проверить результат']})])
+  assert.deepEqual(authorizeWorkspaceActions('Создай задачу',[action('createTask',{title:'Без доски',type:'TASK_DAY'})],null,null),[])
+  assert.deepEqual(authorizeWorkspaceActions('Создай этап',[action('createMilestone',{title:'Без доски'})],null,null),[])
 })
 
 test('authenticated H3 mocked provider and DB: real board action, confirmation bound to scope and no replay',async t=>{
