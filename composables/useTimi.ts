@@ -249,6 +249,14 @@ type TimiUndoRecord =
   | { type: 'restoreTasks'; boardId: string; ids: string[]; links: TimiTaskBoardLink[] }
   | { type: 'restoreBoard'; board: BoardDoc; index: number; wasActive: boolean; fallbackBoardId: string }
   | { type: 'restoreMilestone'; boardId: string; branchId: string; milestone: Milestone; index: number; orderIds: string[]; edges: Edge[] }
+  | {
+      type: 'restoreBoardGraph'
+      boardId: string
+      branches: Branch[]
+      edges: Edge[]
+      createdTaskIds: string[]
+      taskUpdates: Array<{ id: string; previous: Task }>
+    }
   | { type: 'deleteTasks'; ids: string[] }
   | { type: 'reopenTask'; id: string; gain: number }
   | {
@@ -615,6 +623,12 @@ async function applyActions(
       }
       if (actionBoardId !== branches.activeBoardId) branches.setActiveBoard(actionBoardId, { claimLegacy: false })
     }
+    const graphBefore = boardScopedAction
+      ? { branches: cloneJson(branches.branches) as Branch[], edges: cloneJson(branches.edges) as Edge[] }
+      : null
+    const tasksBefore = boardScopedAction
+      ? new Map(tasks.tasks.map(task => [task.id, cloneJson(task) as Task]))
+      : null
     const visualBefore = VISIBLE_BOARD_CHANGES.has(action.kind) ? activeBoardFingerprint(branches, tasks) : null
     const activeBoard = branches.getActiveBoard()
     if (SCOPED_BOARD_CHANGES.has(action.kind) && !accountHabitAction &&
@@ -1489,6 +1503,26 @@ async function applyActions(
     if (applied.length === before) {
       pushReport(applied, 'warn', 'Изменение не применено. Проверьте выбранную карточку и параметры.')
     }
+    if (graphBefore && tasksBefore && applied.length > before) {
+      const report = applied.slice(before).reverse().find(row => row.kind !== 'warn')
+      if (report && (!report.id || !undoRegistry.has(report.id))) {
+        const undoId = report.id || `timi-action-${actionSeq++}`
+        report.id = undoId
+        const createdTaskIds = tasks.tasks.filter(task => !tasksBefore.has(task.id)).map(task => task.id)
+        const taskUpdates = tasks.tasks
+          .filter(task => tasksBefore.has(task.id) && JSON.stringify(tasksBefore.get(task.id)) !== JSON.stringify(task))
+          .map(task => ({ id: task.id, previous: tasksBefore.get(task.id)! }))
+        undoRegistry.set(undoId, {
+          type: 'restoreBoardGraph',
+          boardId: actionBoardId,
+          branches: graphBefore.branches,
+          edges: graphBefore.edges,
+          createdTaskIds,
+          taskUpdates,
+        })
+        report.undoable = true
+      }
+    }
     } finally {
       if (boardScopedAction && originalActionBoardId && branches.activeBoardId !== originalActionBoardId) {
         branches.setActiveBoard(originalActionBoardId, { claimLegacy: false })
@@ -1543,6 +1577,19 @@ function undoAppliedAction(id: string) {
       branches.replaceBoardsFromSync(boards)
       if (record.wasActive && branches.activeBoardId === record.fallbackBoardId) {
         branches.setActiveBoard(record.board.id)
+      }
+      break
+    }
+    case 'restoreBoardGraph': {
+      for (const taskId of record.createdTaskIds) {
+        if (tasks.tasks.some(task => task.id === taskId)) tasks.deleteTask(taskId)
+      }
+      for (const update of record.taskUpdates) {
+        if (tasks.tasks.some(task => task.id === update.id)) tasks.updateTask(update.id, update.previous)
+      }
+      if (!branches.restoreBoardGraph(record.boardId, { branches: record.branches, edges: record.edges })) {
+        undoRegistry.set(id, record)
+        return
       }
       break
     }
