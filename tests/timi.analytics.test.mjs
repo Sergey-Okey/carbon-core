@@ -39,6 +39,7 @@ test('analytics request returns board-scoped metrics and excludes habits/foreign
   const result = guideNextStep('Покажи статистику', snapshot)
   assert.equal(result.intent, 'analytics')
   assert.deepEqual(result.analytics, {
+    boardName: 'Проект',
     visibleTasks: 4,
     completedTasks: 1,
     openTasks: 3,
