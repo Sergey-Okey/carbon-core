@@ -295,11 +295,12 @@ export function scopedPlanActions(actions: TimiAction[], snapshot: AiPromptWorks
       return mode === 'new' ? [{ ...action, payload: withBoard(p) }] : []
     }
     if (action.kind === 'createMilestone') {
-      const branchMatches = typeof p.branch === 'string'
-        ? branchRows.filter(row => row.id === p.branch || row.name.toLocaleLowerCase() === p.branch.toLocaleLowerCase())
+      const branchQuery = typeof p.branch === 'string' ? p.branch : ''
+      const branchMatches = branchQuery
+        ? branchRows.filter(row => row.id === branchQuery || row.name.toLocaleLowerCase() === branchQuery.toLocaleLowerCase())
         : []
       const branch = branchMatches.length === 1 ? branchMatches[0] : undefined
-      return (branch || (!p.branch && branchIds.size <= 1))
+      return (branch || (!branchQuery && branchIds.size <= 1))
         ? [{ ...action, payload: withBoard(p) }]
         : []
     }
@@ -319,8 +320,9 @@ export function scopedPlanActions(actions: TimiAction[], snapshot: AiPromptWorks
       return payload.name || payload.description ? [{ ...action, payload: withBoard(payload) }] : []
     }
     if (action.kind === 'moveMilestone') {
-      const branchMatches = typeof p.branch === 'string'
-        ? branchRows.filter(row => row.id === p.branch || row.name.toLocaleLowerCase() === p.branch.toLocaleLowerCase())
+      const branchQuery = typeof p.branch === 'string' ? p.branch : ''
+      const branchMatches = branchQuery
+        ? branchRows.filter(row => row.id === branchQuery || row.name.toLocaleLowerCase() === branchQuery.toLocaleLowerCase())
         : []
       const branch = branchMatches.length === 1 ? branchMatches[0] : undefined
       return stageIds.has(id) && branch ? [{ ...action, payload: withBoard(p) }] : []
