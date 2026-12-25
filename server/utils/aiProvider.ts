@@ -1,3 +1,4 @@
+import { awaitTimiSignal, timiBudgetSignal, timiRetryDelay, readTimiResponseText, recordTimiTokenUsage, throwIfTimiBudgetExhausted, TimiBudgetError } from './timiBudget'
 import { TIMI_POLZA_LUNA, type AiConfig } from './aiConfig'
 import { markTimiProgress } from './timiProgress'
 import { TIMI_OPTION_ICON_IDS } from '../../shared/timiOptionIcons'
@@ -23,9 +24,6 @@ const MAX_ATTEMPTS = 3
 const RETRY_BASE_MS = 400
 const MAX_TOKENS_CAP = 8000
 
-function wait(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms))
-}
 
 function isRetryable(error: unknown): boolean {
   return (
@@ -45,6 +43,8 @@ async function requestWithRetry(
     try {
       return await requestOnce(config, messages, budget)
     } catch (error) {
+      if (error instanceof TimiBudgetError) throw error
+      throwIfTimiBudgetExhausted()
       lastError = error
       if (
         error instanceof AiProviderError &&
@@ -53,11 +53,11 @@ async function requestWithRetry(
         budget < MAX_TOKENS_CAP
       ) {
         budget = Math.min(MAX_TOKENS_CAP, budget * 2)
-        await wait(200)
+        await timiRetryDelay(200)
         continue
       }
       if (!isRetryable(error) || attempt === MAX_ATTEMPTS) throw error
-      await wait(RETRY_BASE_MS * attempt + Math.floor(Math.random() * 150))
+      await timiRetryDelay(RETRY_BASE_MS * attempt + Math.floor(Math.random() * 150))
     }
   }
   throw lastError instanceof Error ? lastError : new AiProviderError('Модель не ответила.', 502)
@@ -71,10 +71,14 @@ export async function requestChatCompletion(
   try {
     return await requestWithRetry(config, messages, maxTokens)
   } catch (error) {
+    if (error instanceof TimiBudgetError) throw error
+    throwIfTimiBudgetExhausted()
     if (!config.fallback) throw error
     try {
       return await requestWithRetry(config.fallback, messages, maxTokens)
-    } catch {
+    } catch (fallbackError) {
+      if (fallbackError instanceof TimiBudgetError) throw fallbackError
+      throwIfTimiBudgetExhausted()
       throw error
     }
   }
@@ -122,6 +126,8 @@ export async function prepareTimiResult(config: AiConfig, messages: ChatMessage[
       user,
     ]
   } catch (error) {
+    if (error instanceof TimiBudgetError) throw error
+    throwIfTimiBudgetExhausted()
     // requestOnce maps authentication and billing failures to 503.
     if (error instanceof AiProviderError && (error.statusCode === 503 || error.statusCode === 429)) throw error
     return messages
@@ -134,11 +140,11 @@ export async function requestOnce(
   maxTokens: number,
 ): Promise<string> {
   markTimiProgress('model')
-  const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), config.timeoutMs)
+  maxTokens = Math.max(1, Math.min(MAX_TOKENS_CAP, Math.floor(maxTokens)))
+  const signal = timiBudgetSignal(config.timeoutMs, 'model', maxTokens)
 
   try {
-    const response = await fetch(`${config.baseUrl}/chat/completions`, {
+    const response = await awaitTimiSignal(signal, () => fetch(`${config.baseUrl}/chat/completions`, {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
@@ -150,9 +156,9 @@ export async function requestOnce(
         ...timiCompletionParams(config, maxTokens),
         response_format: { type: 'json_object' },
       }),
-      signal: controller.signal,
+      signal,
       redirect: 'error',
-    })
+    }))
 
     if (!response.ok) {
       const status = response.status
@@ -168,7 +174,7 @@ export async function requestOnce(
       throw new AiProviderError('Модель не ответила.', 502)
     }
 
-    const bodyText = await response.text()
+    const bodyText = await readTimiResponseText(response, signal)
     if (!bodyText.trim()) {
       const empty = new AiProviderError('Модель вернула пустой ответ.', 502)
       empty.emptyResponse = true
@@ -178,6 +184,7 @@ export async function requestOnce(
       throw new AiProviderError('Модель вернула слишком большой ответ.', 502)
     }
     let payload: {
+      usage?: unknown
       choices?: Array<{ finish_reason?: unknown; message?: { content?: unknown } }>
     }
     try {
@@ -185,6 +192,7 @@ export async function requestOnce(
     } catch {
       throw new AiProviderError('Модель вернула не JSON.', 502)
     }
+    recordTimiTokenUsage(payload.usage)
     const choice = payload.choices?.[0]
     const content = choice?.message?.content
     // Even non-empty content can be truncated inside a JSON action. Never
@@ -197,12 +205,12 @@ export async function requestOnce(
     }
     return content
   } catch (error) {
+    if (error instanceof TimiBudgetError) throw error
+    throwIfTimiBudgetExhausted()
     if (error instanceof AiProviderError) throw error
-    if (error instanceof Error && error.name === 'AbortError') {
+    if (signal.aborted || (error instanceof Error && ['AbortError', 'TimeoutError'].includes(error.name))) {
       throw new AiProviderError('Модель думала слишком долго.', 504)
     }
     throw new AiProviderError('Не удалось связаться с моделью.', 502)
-  } finally {
-    clearTimeout(timer)
   }
 }

@@ -285,17 +285,37 @@ export const useBranchesStore = defineStore(
       return boards.value.length < MAX_BOARDS
     }
 
-    function setActiveBoard(boardId: string) {
+    function setActiveBoard(boardId: string, opts: { claimLegacy?: boolean } = {}) {
       if (!boardId || boardId === activeBoardId.value) return
       const next = boards.value.find((board) => board.id === boardId)
       if (!next) return
-      ensureLegacyTasksClaimed()
+      if (opts.claimLegacy !== false) ensureLegacyTasksClaimed()
       flushActiveBoard()
       bindBoard(next)
       if (next.tasks?.length) {
         useTasksStore().upsertSharedTasks(next.tasks, next.id)
       }
       normalizeBoard()
+    }
+
+    /**
+     * Execute a synchronous mutation against another board, then restore the
+     * user's original board. Both graphs are flushed before switching back.
+     */
+    function withBoardContext<T>(boardId: string, operation: () => T): T | null {
+      const originalBoardId = activeBoardId.value
+      const target = boards.value.find((board) => board.id === boardId)
+      if (!target || target.role === 'viewer' || target.role === 'copy' ||
+          (target.shared && !['owner', 'editor', 'member'].includes(target.role ?? ''))) return null
+      if (boardId !== originalBoardId) setActiveBoard(boardId, { claimLegacy: false })
+      try {
+        return operation()
+      } finally {
+        flushActiveBoard({ touch: true })
+        if (originalBoardId && originalBoardId !== activeBoardId.value) {
+          setActiveBoard(originalBoardId, { claimLegacy: false })
+        }
+      }
     }
 
     function addBoard(
@@ -750,36 +770,153 @@ export const useBranchesStore = defineStore(
     }
 
     function refreshMilestonesByTaskId(taskId: string) {
-      branches.value.forEach((branch) => {
-        if (
-          branch.milestones.some((milestone) =>
-            milestone.taskIds.includes(taskId)
-          )
-        ) {
+      const taskRecord = useTasksStore().tasks.find(task => task.id === taskId)
+      for (const board of boards.value) {
+        const graphBranches = board.id === activeBoardId.value ? branches.value : (board.branches || [])
+        let changed = false
+        graphBranches.forEach((branch) => {
+          if (!branch.milestones.some((milestone) => milestone.taskIds.includes(taskId))) return
           updateBranchStatus(branch)
+          changed = true
+        })
+        if (board.shared && taskRecord && board.tasks?.some(task => task.id === taskId)) {
+          board.tasks = board.tasks.map(task => task.id === taskId ? { ...task, ...taskRecord } : task)
+          changed = true
         }
-      })
+        if (changed) {
+          board.updatedAt = new Date().toISOString()
+          if (board.id === activeBoardId.value) flushActiveBoard({ touch: true })
+        }
+      }
     }
 
     function removeTaskFromMilestones(taskId: string) {
-      let changed = false
-
-      branches.value.forEach((branch) => {
-        const nextDirectTaskIds = (branch.directTaskIds || []).filter((id) => id !== taskId)
-        if (nextDirectTaskIds.length !== (branch.directTaskIds || []).length) {
-          branch.directTaskIds = nextDirectTaskIds
-          changed = true
-        }
-        branch.milestones.forEach((milestone) => {
-          const nextTaskIds = milestone.taskIds.filter((id) => id !== taskId)
-          if (nextTaskIds.length !== milestone.taskIds.length) {
-            milestone.taskIds = nextTaskIds
+      for (const board of boards.value) {
+        const graphBranches = board.id === activeBoardId.value ? branches.value : (board.branches || [])
+        let changed = false
+        graphBranches.forEach((branch) => {
+          let branchChanged = false
+          const previousDirectIds = branch.directTaskIds || []
+          const nextDirectTaskIds = previousDirectIds.filter((id) => id !== taskId)
+          if (nextDirectTaskIds.length !== previousDirectIds.length) {
+            branch.directTaskIds = nextDirectTaskIds
+            branchChanged = true
+          }
+          branch.milestones.forEach((milestone) => {
+            const nextTaskIds = milestone.taskIds.filter((id) => id !== taskId)
+            if (nextTaskIds.length !== milestone.taskIds.length) {
+              milestone.taskIds = nextTaskIds
+              branchChanged = true
+            }
+          })
+          if (branchChanged) {
             changed = true
+            updateBranchStatus(branch)
           }
         })
-      })
+        if (board.tasks?.some(task => task.id === taskId)) {
+          board.tasks = board.tasks.filter(task => task.id !== taskId)
+          changed = true
+        }
+        if (changed) {
+          board.updatedAt = new Date().toISOString()
+          if (board.id === activeBoardId.value) flushActiveBoard({ touch: true })
+        }
+      }
+    }
 
-      if (changed) refreshAllBranches()
+    function restoreBoardGraph(
+      boardId: string,
+      graph: { branches: Branch[]; edges: Edge[] },
+    ): boolean {
+      return Boolean(withBoardContext(boardId, () => {
+        branches.value = JSON.parse(JSON.stringify(graph.branches)) as Branch[]
+        edges.value = JSON.parse(JSON.stringify(graph.edges)) as Edge[]
+        normalizeBoard()
+        flushActiveBoard({ touch: true })
+        return true
+      }))
+    }
+
+    function getTaskBoardIds(taskId: string): string[] {
+      return boards.value.filter(board => {
+        if (board.shared && board.tasks?.some(task => task.id === taskId)) return true
+        const graphBranches = board.id === activeBoardId.value ? branches.value : (board.branches || [])
+        return graphBranches.some(branch =>
+          branch.taskIds.includes(taskId) ||
+          (branch.directTaskIds || []).includes(taskId) ||
+          branch.milestones.some(milestone => milestone.taskIds.includes(taskId)),
+        )
+      }).map(board => board.id)
+    }
+
+    function getTaskBoardLinks(taskId: string): Array<{
+      boardId: string
+      branchId?: string
+      direct?: boolean
+      milestoneIds?: string[]
+      snapshotOnly?: boolean
+    }> {
+      const links: Array<{ boardId: string; branchId?: string; direct?: boolean; milestoneIds?: string[]; snapshotOnly?: boolean }> = []
+      for (const board of boards.value) {
+        const graphBranches = board.id === activeBoardId.value ? branches.value : (board.branches || [])
+        for (const branch of graphBranches) {
+          const milestoneIds = branch.milestones
+            .filter(milestone => milestone.taskIds.includes(taskId))
+            .map(milestone => milestone.id)
+          const direct = (branch.directTaskIds || []).includes(taskId) ||
+            (!(branch.directTaskIds?.length) && branch.taskIds.includes(taskId) && milestoneIds.length === 0)
+          if (direct || milestoneIds.length) {
+            links.push({ boardId: board.id, branchId: branch.id, direct, milestoneIds })
+          }
+        }
+        if (board.shared && board.tasks?.some(task => task.id === taskId) && !links.some(link => link.boardId === board.id)) {
+          links.push({ boardId: board.id, snapshotOnly: true })
+        }
+      }
+      return links
+    }
+
+    function restoreTaskBoardLinks(
+      taskId: string,
+      links: Array<{ boardId: string; branchId?: string; direct?: boolean; milestoneIds?: string[]; snapshotOnly?: boolean }>,
+    ): boolean {
+      const grouped = new Map<string, typeof links>()
+      for (const link of links) {
+        const current = grouped.get(link.boardId) || []
+        current.push(link)
+        grouped.set(link.boardId, current)
+      }
+      for (const [boardId, boardLinks] of grouped) {
+        const restored = withBoardContext(boardId, () => {
+          for (const link of boardLinks) {
+            if (link.snapshotOnly) {
+              const board = boards.value.find(item => item.id === boardId)
+              const task = useTasksStore().tasks.find(item => item.id === taskId)
+              if (!board || !task) return false
+              if (!board.tasks?.some(item => item.id === taskId)) board.tasks = [...(board.tasks || []), task]
+              continue
+            }
+            const branch = branches.value.find(item => item.id === link.branchId)
+            if (!branch) return false
+            if (link.direct) {
+              branch.directTaskIds = [...new Set([...(branch.directTaskIds || []), taskId])]
+            }
+            for (const milestoneId of link.milestoneIds || []) {
+              const milestone = branch.milestones.find(item => item.id === milestoneId)
+              if (!milestone) return false
+              if (!milestone.taskIds.includes(taskId)) milestone.taskIds = [...milestone.taskIds, taskId]
+            }
+            syncBranchTaskIds(branch)
+            updateBranchStatus(branch)
+            touchBranch(branch.id)
+          }
+          normalizeBoard()
+          return true
+        })
+        if (!restored) return false
+      }
+      return true
     }
 
     function getBranchHorizonTasks(branchId: string) {
@@ -1513,6 +1650,7 @@ export const useBranchesStore = defineStore(
       lastTouchedBranchId,
       canAddBoard,
       setActiveBoard,
+      withBoardContext,
       addBoard,
       replaceBoardsFromSync,
       updateBoard,
@@ -1543,6 +1681,10 @@ export const useBranchesStore = defineStore(
       updateMilestonePosition,
       resetManualPositions,
       getBranchTaskIds,
+      getTaskBoardIds,
+      getTaskBoardLinks,
+      restoreTaskBoardLinks,
+      restoreBoardGraph,
       getActiveBoardTaskIds,
       linkTaskToActiveBoard,
       ensureLegacyTasksClaimed,

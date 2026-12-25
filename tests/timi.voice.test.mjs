@@ -25,7 +25,7 @@ test('заголовки разрешают микрофон своему ист
   const csp = headers.match(/^add_header Content-Security-Policy "([^"]+)" always;/m)?.[1]
   assert.deepEqual(csp?.split(/;\s*/).filter(rule => rule.startsWith('media-src ')), ["media-src 'self' blob:"])
   const nuxt = readFileSync(new URL('../nuxt.config.ts', import.meta.url), 'utf8')
-  assert.match(nuxt, /"media-src 'self' blob:"/)
+  assert.match(nuxt, /"media-src 'self' blob: https:\/\/upload\.wikimedia\.org"/)
 })
 
 test('принимает M4A и WebM с Opus, отклоняет произвольные файлы и URL', () => {
@@ -198,7 +198,7 @@ test('голосовой маршрут защищён, отправляет т�
   const opted = await (await send('/act', { text: 'Поддерживай меня по будням в 09:00', inputMode: 'voice' })).json()
   assert.match(opted.reply.message, /расписание.*текстом/)
   const memory = await (await send('/act', { text: 'Запомни: город — Казань', inputMode: 'voice' })).json()
-  assert.match(memory.reply.message, /настройку.*текстом/)
+  assert.match(memory.reply.message, /настройку.*текстом/i)
   assert.equal(providersCalled, 2)
   assert.equal((await send('/speech', grant, {})).status, 401)
   assert.equal((await send('/speech', { ...grant, text: 'Чужой текст' })).status, 403)

@@ -1,0 +1,120 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { createJiti } from 'jiti'
+import { createError } from 'h3'
+import { fileURLToPath } from 'node:url'
+
+const url = process.env.COF_TEST_POSTGRES_URL
+test('isolated PostgreSQL: memory survives pool restart, conflict, forget, cross-account chat and replay', { skip: !url }, async () => {
+  const parsed = new URL(url)
+  assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(parsed.hostname), 'test DB must be loopback')
+  assert.match(parsed.pathname, /^\/cof_(?:timi_)?test(?:_[a-z0-9]+)?$/, 'test DB must have dedicated test name')
+  let databaseUrl = url
+  globalThis.useRuntimeConfig = () => ({ databaseUrl })
+  globalThis.createError = createError
+  const jiti = createJiti(import.meta.url, { alias: { '~': fileURLToPath(new URL('../', import.meta.url)), '@': fileURLToPath(new URL('../', import.meta.url)) } })
+  const storage = await jiti.import('../server/utils/aiMemory.ts')
+  const memory = await jiti.import('../server/utils/timiLongTermMemory.ts')
+  const db = await jiti.import('../server/utils/database.ts')
+  const schema = await jiti.import('../server/utils/schemaOnce.ts')
+  const { readRelevantMemory } = await jiti.import('../server/utils/timiContext.ts')
+  const a = 'test-' + randomUUID(), b = 'test-' + randomUUID(), chat = randomUUID()
+  const sharedBoard = randomUUID()
+  let authorityReady = false
+  try {
+    await storage.ensureAiSchema()
+    assert.equal(await memory.saveTimiUserFact(a, 'name', 'Алексей', 'automatic'), true)
+    assert.equal(await memory.saveTimiUserFact(a, 'name', 'Дмитрий', 'automatic'), false)
+    assert.equal(await memory.saveTimiUserFact(a, 'name', 'Дмитрий', 'explicit'), true)
+    assert.equal(await memory.saveTimiUserFact(b, 'name', 'Мария', 'explicit'), true)
+    await storage.saveGuideField(a, 'city', 'Москва', true)
+    assert.equal((await storage.loadGuideProfile(a)).city, 'Москва')
+    assert.equal(await storage.appendExchange(a, chat, 'Планирование путешествия', 'Готово', undefined, undefined, undefined, 'req-1'), true)
+    assert.equal(await storage.appendExchange(a, chat, 'Планирование путешествия', 'Готово', undefined, undefined, undefined, 'req-1'), true)
+    assert.equal(await storage.appendExchange(a, chat, 'Планирование путешествия', 'Другой ответ', undefined, undefined, undefined, 'req-1'), false)
+    assert.equal(await storage.appendExchange(b, chat, 'Чужой чат', 'Нет'), false)
+    assert.equal((await storage.loadMessages(a, chat)).length, 2)
+    assert.equal((await storage.loadMessages(b, chat)).length, 0)
+    assert.deepEqual(await readRelevantMemory(a, 'Планирование путешествия', []), ['Планирование путешествия'])
+    db.resetDatabasePool(); schema.resetSchemaOnceCache()
+    await storage.ensureAiSchema()
+    assert.equal((await memory.loadTimiUserFacts(a)).find(f => f.field === 'name').value, 'Дмитрий')
+    assert.equal((await memory.loadTimiUserFacts(b)).find(f => f.field === 'name').value, 'Мария')
+    assert.ok((await storage.exportAiSnapshot(a)).facts.some(f => f.field === 'city'))
+    assert.equal(await memory.forgetTimiUserFact(a, 'city'), true)
+    assert.equal(await memory.saveTimiUserFact(a, 'city', 'Москва', 'automatic'), false)
+    assert.equal((await storage.loadGuideProfile(a)).city, undefined)
+    assert.ok(await memory.loadTimiMemoryPrivacyCutoff(a))
+    assert.deepEqual(await readRelevantMemory(a, 'Планирование путешествия', []), [])
+    await storage.saveGuideField(b, 'time', 'вечером', true)
+    assert.equal((await storage.loadGuideProfile(b)).time, 'вечером')
+    await storage.forgetGuideField(b, 'time')
+    await storage.saveGuideField(b, 'time', 'утром', false)
+    assert.equal((await storage.loadGuideProfile(b)).time, undefined)
+    assert.ok(await memory.loadTimiMemoryPrivacyCutoff(b))
+    await storage.saveGuideField(b, 'time', 'утром', true)
+    assert.equal((await storage.loadGuideProfile(b)).time, 'утром')
+    const confirmation = await jiti.import('../server/utils/timiConfirm.ts')
+    const snapshot = { accountOnly: true, tasks: [], habits: [], boards: [] }
+    const prepared = confirmation.prepareConfirmation([{ kind: 'resetAnalytics', payload: {} }], snapshot)
+    assert.ok(prepared)
+    const chat2 = randomUUID()
+    await confirmation.stageConfirmation(a, chat, prepared)
+    await confirmation.stageConfirmation(a, chat2, prepared)
+    assert.deepEqual((await confirmation.consumeConfirmation(b, chat, snapshot)).actions, [])
+    const results = await Promise.all([
+      confirmation.consumeConfirmation(a, chat, snapshot),
+      confirmation.consumeConfirmation(a, chat, snapshot),
+    ])
+    assert.equal(results.filter(result => result.actions.length === 1).length, 1)
+    assert.equal((await confirmation.consumeConfirmation(a, chat2, snapshot)).actions.length, 1)
+    await confirmation.stageConfirmation(a, chat2, prepared)
+    await confirmation.clearConfirmation(a, chat2)
+    assert.deepEqual((await confirmation.consumeConfirmation(a, chat2, snapshot)).actions, [])
+    const { readSyncStateStrict } = await jiti.import('../server/utils/syncStorage.ts')
+    const { getAccountById } = await jiti.import('../server/utils/authStorage.ts')
+    const { listSharedBoardsForUser } = await jiti.import('../server/utils/boardStorage.ts')
+    const { verifyTimiActionsForAccount } = await jiti.import('../server/utils/timiAuthority.ts')
+    // Bootstrap the real schemas without creating a real user.
+    await assert.rejects(getAccountById(a), error => error.statusCode === 404)
+    await readSyncStateStrict(a)
+    await listSharedBoardsForUser(a)
+    authorityReady = true
+    const sql = db.getDatabase()
+    const privateBoard = randomUUID(), otherBoard = randomUUID()
+    const persistedA = { branches: { boards: [{ id: privateBoard, name: 'Private A', revision: 3, branches: [] }] }, tasks: { tasks: [] } }
+    const persistedB = { branches: { boards: [{ id: otherBoard, name: 'Private B', revision: 1, branches: [] }] }, tasks: { tasks: [] } }
+    await sql`INSERT INTO cof_sync_state (user_id,payload) VALUES (${a},${JSON.stringify(persistedA)}::jsonb),(${b},${JSON.stringify(persistedB)}::jsonb)`
+    assert.deepEqual(await readSyncStateStrict(a), persistedA)
+    assert.deepEqual(await readSyncStateStrict(b), persistedB)
+    const request = [{ kind: 'updateBoard', payload: { id: privateBoard, name: 'New name' } }]
+    const client = { activeBoard: { id: privateBoard }, boards: [{ id: privateBoard, name: 'Private A', revision: 3, role: 'owner' }], tasks: [], habits: [] }
+    assert.equal(await verifyTimiActionsForAccount(a,request,client),true)
+    assert.equal(await verifyTimiActionsForAccount(b,request,client),false)
+    assert.equal(await verifyTimiActionsForAccount(a,request,{...client,boards:[{...client.boards[0],revision:2}]}),false)
+    await sql`INSERT INTO cof_shared_boards(id,owner_id,invite_code,name,revision) VALUES (${sharedBoard},${a},${sharedBoard},'Shared',4)`
+    await sql`INSERT INTO cof_shared_board_members(board_id,user_id,role,invite_status) VALUES (${sharedBoard},${a},'owner','accepted'),(${sharedBoard},${b},'viewer','accepted')`
+    const sharedRequest = [{ kind: 'updateBoard', payload: { id: sharedBoard, name: 'Shared rename' } }]
+    const forgedClient = { ...client, activeBoard:{id:sharedBoard},boards:[{id:sharedBoard,name:'Shared',revision:4,shared:true,role:'owner'}] }
+    assert.equal(await verifyTimiActionsForAccount(a,sharedRequest,forgedClient),true)
+    assert.equal(await verifyTimiActionsForAccount(b,sharedRequest,forgedClient),false)
+    await sql`UPDATE cof_shared_board_members SET role='editor' WHERE board_id=${sharedBoard} AND user_id=${b}`
+    assert.equal(await verifyTimiActionsForAccount(b,sharedRequest,forgedClient),true)
+    await sql`UPDATE cof_shared_board_members SET invite_status='pending' WHERE board_id=${sharedBoard} AND user_id=${b}`
+    assert.equal(await verifyTimiActionsForAccount(b,sharedRequest,forgedClient),false)
+    databaseUrl = ''
+    assert.equal(await memory.saveTimiUserFact(a, 'name', 'Анна', 'explicit'), false)
+    await assert.rejects(memory.loadTimiUserFacts(a), /unavailable/)
+  } finally {
+    databaseUrl = url
+    if (authorityReady) {
+      const sql = db.getDatabase()
+      await sql`DELETE FROM cof_shared_boards WHERE id = ${sharedBoard} AND owner_id = ${a}`
+      await sql`DELETE FROM cof_sync_state WHERE user_id IN (${a}, ${b})`
+    }
+    await storage.deleteAllAiData(a)
+    await storage.deleteAllAiData(b)
+    db.resetDatabasePool()
+  }
+})

@@ -31,7 +31,9 @@ test('avatar and first response text align in one row and subsequent content sta
   assert.match(message, /> :not\(\.timi-message__sign\) \{\s*grid-column: 2;/)
   assert.match(message, /&__sign \{[\s\S]*?grid-column: 1;\s*grid-row: 1;/)
   assert.match(dock, /class="dock-status__avatar"[^>]*><TimiAvatar :size="20"/)
-  assert.match(dock, /\.dock-status__result \{\s*display: grid;\s*grid-template-columns: var\(--space-6\) minmax\(0, 1fr\);/)
+  assert.match(dock, /\.dock-status__result \{\s*(?:\/\/[^\n]*\n\s*)?position: relative;\s*z-index: 1;\s*display: grid;\s*grid-template-columns: var\(--space-6\) minmax\(0, 1fr\);/)
+  assert.match(message, /&--agent &__bubble \{\s*(?:\/\/[^\n]*\n\s*)?position: relative;\s*z-index: 1;\s*padding: 0;\s*background: transparent;/)
+  assert.match(message, /&__sign \{\s*@include meta-text;\s*position: relative;\s*z-index: 1;/)
 })
 test('opening desktop Timi hides the empty-board starter without destroying its draft and header has only one name', async () => {
   const app = await read('pages/app.vue')

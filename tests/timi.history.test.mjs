@@ -9,6 +9,7 @@ import { createPinia, defineStore, storeToRefs } from 'pinia'
 import { timiAssistantText } from '../shared/timiHistory.ts'
 import * as workspaceIntent from '../shared/timiWorkspaceIntent.ts'
 import { normalizeTimiIconId } from '../shared/timiOptionIcons.ts'
+import { normalizeTimiInfoWidgets } from '../shared/timiNativeInfo.ts'
 
 async function transpile(name) {
   const source = await readFile(new URL('../composables/' + name + '.ts', import.meta.url), 'utf8')
@@ -43,6 +44,7 @@ function setup(width = 1280, demo = false, cloud = false, free = false, withProg
     timiAssistantText,
     ...workspaceIntent,
     normalizeTimiIconId,
+    normalizeTimiInfoWidgets,
     useAuthStore: () => auth,
     useTasksStore: () => ({ tasks: [], deletedTasks: [], completionLog: [] }),
     useBranchesStore: () => branches,
@@ -247,7 +249,7 @@ test('signed-in free chat keeps history and blocks only new turns after the thir
   assert.equal(timi.messages.value.length, 2)
 })
 
-test('a clarification includes the selected card, numbered choices and only the active board on mobile', async () => {
+test('a clarification keeps the selected card and discloses only its own board on mobile', async () => {
   const { calls, timi } = setup(390)
   const first = timi.send('Перенеси', { card })
   assert.deepEqual(Array.from(calls[0].body.snapshot.boards, row => row.id), ['b9'])
@@ -255,12 +257,14 @@ test('a clarification includes the selected card, numbered choices and only the 
   await first
   timi.askOption('Завтра')
   assert.equal(calls[1].body.snapshot.selectedCard.id, 't1')
+  assert.deepEqual(Array.from(calls[1].body.snapshot.boards, row => row.id), ['b9'])
   assert.equal(calls[1].body.history[1].text, 'Уточню.\nКогда?\n1. Сегодня\n2. Завтра')
   assert.equal(calls[1].body.text, 'Завтра')
   calls[1].resolve(reply('Готово'))
   await tick()
   const next = timi.send('Покажи задачи')
   assert.equal(calls[2].body.snapshot.selectedCard, undefined)
+  assert.deepEqual(Array.from(calls[2].body.snapshot.boards, row => row.id).sort(), Array.from({ length: 10 }, (_, i) => 'b' + i).sort())
   calls[2].resolve(reply('Задачи', { liveWidget: 'tasks' }))
   await next
   assert.equal(timi.messages.value.at(-1).liveWidget, 'tasks')
@@ -298,7 +302,8 @@ test('only the current answer on its original board accepts a choice, including 
 test('queued messages keep answers and the server chat id in turn order without repeating a prompt', async () => {
   const { calls, timi } = setup()
   const first = timi.send('A')
-  assert.equal(calls[0].body.snapshot.boards[0].id, 'b9')
+  assert.ok(calls[0].body.snapshot.boards.some(board => board.id === 'b9'))
+  assert.equal(calls[0].body.snapshot.boards.length, 10)
   await timi.send('B')
   await timi.send('C')
   calls[0].resolve({ ...reply('A1'), persisted: true, chatId: 'saved' })
@@ -475,7 +480,7 @@ test('switching accounts discards stale results and resets history and draft per
   assert.equal(timi.messages.value[0].text, 'План')
 })
 
-test('a late context lookup cannot send a prompt into a different session or board', async () => {
+test('late context lookup cancels account changes but keeps target-board work after UI navigation', async () => {
   for (const change of ['switch', 'return', 'board']) {
     const { calls, auth, branches, timi } = setup(390, false, true)
     const pending = timi.send('Перенеси', { card })
@@ -485,8 +490,17 @@ test('a late context lookup cannot send a prompt into a different session or boa
     if (change === 'return') auth.currentUser = { id: 'alice' }
     calls[0].resolve({ reminders: [] })
     calls[1].resolve({ friends: [] })
+    if (change === 'board') {
+      await tick()
+      assert.equal(calls.length, 3)
+      calls[2].resolve(reply('Ответ'))
+    }
     await pending
-    assert.equal(calls.length, 2)
+    assert.equal(calls.length, change === 'board' ? 3 : 2)
+    if (change === 'board') {
+      assert.equal(calls[2].url, '/api/ai/act')
+      assert.equal(calls[2].body.snapshot.activeBoard.id, 'b9')
+    }
     assert.equal(timi.status.value, 'idle')
   }
 })

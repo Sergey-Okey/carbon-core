@@ -10,7 +10,7 @@
       'is-mobile-workspace': mobileWorkspace,
       'is-thinking': status === 'typing',
       'is-docked': docked,
-      'has-choices': !mobileWorkspace && hasChoices && panelMode === 'ask',
+      'has-choices': !docked && !mobileWorkspace && hasChoices && panelMode === 'ask',
       'is-report': panelMode === 'report',
       'is-header-anchored': isHeaderAnchored,
       'is-offscreen': !boardVisible,
@@ -38,11 +38,12 @@
     </button>
     <Transition v-if="panelMode === 'ask'" name="timi-choice" mode="out-in">
       <TimiChoices
-        v-if="hasChoices && !mobileWorkspace"
+        v-if="hasChoices && !mobileWorkspace && !docked"
         key="choices"
+        flat
         :question="pendingQuestion"
         :options="pendingOptions"
-        :disabled="demoExhausted"
+        :disabled="demoExhausted || status === 'typing'"
         @choose="choose"
       />
 
@@ -132,8 +133,8 @@
               <template v-if="!tray && response && (!collapsed || !attachment && !fileError)">
                 <TimiLiveWidgets v-if="response.liveWidget" :key="response.id" :kind="response.liveWidget"
                   @close="foldedReply = response.id" />
-                <TimiChoices v-if="hasChoices" mobile :question="response.question ?? ''" :options="pendingOptions"
-                  :disabled="demoExhausted || voicePending" @choose="choose" />
+                <TimiChoices v-if="hasChoices" mobile flat :question="response.question ?? ''" :options="pendingOptions"
+                  :disabled="demoExhausted || voicePending || status === 'typing'" @choose="choose" />
               </template>
             </div>
           </div>
@@ -390,8 +391,8 @@ function startQuestion(question: string) {
     fieldEl.value?.focus()
   })
 }
-defineExpose({ startQuestion, startEdit, focus: refocus, getPanelRect: () => panelRoot.value?.getBoundingClientRect() })
 const panelMode = ref<'ask' | 'report'>('ask')
+defineExpose({ startQuestion, startEdit, choose, hasVisibleChoices, isAsking: computed(() => panelMode.value === 'ask'), focus: refocus, getPanelRect: () => panelRoot.value?.getBoundingClientRect() })
 const moreEl = ref<HTMLButtonElement | null>(null)
 const clearChatEl = ref<HTMLButtonElement | null>(null)
 const visibleActions = computed(() => appliedActions.value.slice(0, 3))
@@ -819,6 +820,14 @@ onBeforeUnmount(() => {
 })
 
 watch(hasChoices, () => nextTick(onViewportChange))
+
+// Report actual visibility: a folded mobile drawer or attachment tray must not suppress
+// the sole copy of a question in the chat feed.
+function hasVisibleChoices() {
+  if (props.docked || panelMode.value !== 'ask' || !hasChoices.value) return false
+  if (!props.mobileWorkspace) return true
+  return !!response.value && !collapsed.value && !tray.value && !editing.value && showContent.value
+}
 
 function choose(option: string) {
   if (demoExhausted.value || voicePending.value || (timiLimited.value && status.value === 'typing')) return
@@ -1657,7 +1666,10 @@ watch(activeChatId, detachCard)
 .timi-panel {
   border: var(--ui-border);
   border-radius: var(--radius-xl);
-  .timi-panel__input:focus-visible { box-shadow: none; caret-color: var(--color-text-primary); }
+  .timi-panel__input:focus-visible {
+    box-shadow: none;
+    caret-color: var(--color-text-primary);
+  }
   .timi-panel__body {
     align-items: flex-end;
     padding: var(--space-1);
@@ -1972,12 +1984,21 @@ watch(activeChatId, detachCard)
       block-size: var(--timi-dock-action-size);
       min-block-size: var(--timi-dock-action-size);
     }
+    position: relative;
+    inset: auto;
+    inline-size: 100%;
+    block-size: auto;
+    min-block-size: 0;
+    max-block-size: none;
     flex-shrink: 0;
-    padding: var(--space-1);
+    padding: var(--space-1) var(--space-2) var(--space-2);
     gap: var(--space-1);
     border: 0;
     border-radius: 0;
     background: transparent;
+    box-shadow: none;
+    overflow: visible;
+    animation: none;
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
 
@@ -1999,6 +2020,22 @@ watch(activeChatId, detachCard)
     .dock-action,
     .timi-panel__send {
       margin-block-end: max(0px, calc((var(--touch-target) - var(--timi-dock-action-size)) / 2));
+    }
+
+    .timi-panel__applied {
+      padding: var(--space-2);
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+      box-shadow: none;
+    }
+
+    .timi-panel__applied-head { border: 0; }
+
+    .timi-panel__applied-icon {
+      border: 0;
+      background: transparent;
+      box-shadow: none;
     }
 
     .timi-panel__top { padding-inline: var(--space-3); }

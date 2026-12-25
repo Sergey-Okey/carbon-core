@@ -10,7 +10,7 @@ test('native prompt requests read-only info content while retaining existing per
  assert.match(TIMI_NATIVE_PRESENTATION_PROMPT,/infoWidgets/);assert.match(TIMI_NATIVE_PRESENTATION_PROMPT,/progress/)
  const act=readFileSync(new URL('../server/api/ai/act.post.ts',import.meta.url),'utf8')
  assert.match(act,/body\?\.presentation==='cof-native-v1'/)
- assert.match(act,/nativePresentation&&!wantsNoTimiWidget\(userText\)/)
+ assert.match(act,/richPresentation&&!wantsNoTimiWidget\(userText\)/)
  assert.equal(nativeVideoRequested('Покажи видео про океан'),true)
  assert.equal(nativeVideoRequested('Не показывай видео'),false)
  const normalized=normalizeReply(JSON.stringify({message:'Answer',actions:[],infoWidgets:[{kind:'progress',title:'Actual',items:[{label:'Done',number:2,total:5,actions:['remove']}]}]}))

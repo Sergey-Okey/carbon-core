@@ -3,12 +3,14 @@ import assert from 'node:assert/strict'
 import { createJiti } from 'jiti'
 const jiti = createJiti(import.meta.url)
 const { classifyTimiIntent, selectTimiConfig, timiResultKind } = await jiti.import('../server/utils/timiIntent.ts')
+const { parseTimiResult } = await jiti.import('../server/utils/timiResult.ts')
 const { parseLifeCommand, normalizeLifeValue, encryptLifeValue, decryptLifeValue, containsPrivateLifeText } = await jiti.import('../server/utils/timiLifeProfile.ts')
 const { memoryQuery, relevantPublicContextQuery } = await jiti.import('../server/utils/timiContext.ts')
 const { normalizeReply } = await jiti.import('../server/utils/aiProtocol.ts')
 const { allowedGuideActions } = await jiti.import('../server/utils/timiGuide.ts')
 const { needsActionConfirmation, bulkArchiveActions, prepareConfirmation } = await jiti.import('../server/utils/timiConfirm.ts')
 const { executeTimiTool, requestTimiTools } = await jiti.import('../server/utils/timiTools.ts')
+const { authorizeWorkspaceActions } = await jiti.import('../server/utils/timiWorkspaceActions.ts')
 const cfg = { model:'deepseek/deepseek-v4.1-flash-1214', transport:'polza', baseUrl:'https://polza.ai/api/v1', apiKey:'fixture-not-real', timeoutMs:1000 }
 const scope = { activeBoard:{id:'b',name:'Цель'}, activeBoardOnly:true, tasks:[{id:'a',title:'Проверить спрос',type:'TASK_WEEK',onBoard:true},{id:'other',type:'TASK_WEEK',title:'Чужая задача',onBoard:false}], habits:[{id:'h', title:'Ходить'}], boards:[{id:'b',name:'Цель'}], planning:{partial:false} }
 test('Polza: Flash для команд, Luna для диалога, целей и их уточнений', t => {
@@ -93,8 +95,8 @@ test('архивирование и массовые изменения огра
   assert.deepEqual(bulkArchiveActions(scope).map(x=>x.payload.id),['a'])
   const del={kind:'deleteTasks',payload:{}}
   assert.equal(needsActionConfirmation([del],'удали все задачи'),true)
-  assert.deepEqual(prepareConfirmation([del],scope).actions[0].payload.ids,['a'])
-  assert.equal(prepareConfirmation([{kind:'deleteTasks',payload:{includeArchived:true}}],scope),null)
+  assert.deepEqual(prepareConfirmation([del],scope).actions[0].payload,{id:'a',boardId:'b'})
+  assert.deepEqual(prepareConfirmation([{kind:'deleteTasks',payload:{includeArchived:true}}],scope).actions[0].payload,{id:'a',boardId:'b'})
   assert.equal(prepareConfirmation([{kind:'deleteBoard',payload:{id:'b'}}],scope),null)
   assert.equal(prepareConfirmation([del],{...scope,readOnly:true}),null)
   assert.equal(prepareConfirmation([del],{...scope,planning:{partial:true}}),null)
@@ -108,6 +110,31 @@ test('неизвестные инструменты и операции без �
   assert.equal((await executeTimiTool(call,ctx)).action,undefined)
   assert.equal((await executeTimiTool(call,{...ctx,input:'Архивируй задачу'})).action.kind,'archiveTask')
   assert.equal((await executeTimiTool({...call,function:{name:'get_life_profile',arguments:'{"user_id":"victim"}'}},ctx)).result.length,0)
+})
+
+test('явная декомпозиция цели может записать план на активную доску без слова «доска»', async () => {
+  const call = {
+    id: 'plan',
+    type: 'function',
+    function: {
+      name: 'decompose_goal',
+      arguments: JSON.stringify({
+        goal_text: 'Запустить небольшой бизнес',
+        horizon: 'month',
+        stages: [{ title: 'Проверить спрос', tasks: ['Провести пять интервью'] }],
+      }),
+    },
+  }
+  const ctx = { input: 'Составь план запуска бизнеса', snapshot: scope, lifeProfile: [], memory: [], readOnly: false }
+  const proposed = await executeTimiTool(call, ctx)
+  assert.equal(proposed.action?.kind, 'createBoardPlan')
+  assert.equal(proposed.result.applied, false)
+
+  const noBoard = await executeTimiTool(call, { ...ctx, snapshot: { ...scope, activeBoard: null } })
+  assert.equal(noBoard.action, undefined)
+
+  const hypothetical = await executeTimiTool(call, { ...ctx, input: 'Как составить план запуска бизнеса?' })
+  assert.equal(hypothetical.action, undefined)
 })
 test('function calling передаёт tool result и не раскрывает reasoning в ответе', async t => {
   const original=globalThis.fetch
@@ -123,4 +150,123 @@ test('function calling передаёт tool result и не раскрывает
   assert.equal(requests[1].messages.find(x=>x.role==='tool').tool_call_id,'c')
   assert.equal(result.proposals[0].kind,'archiveTask')
   assert.doesNotMatch(result.raw,/fixture/)
+})
+
+test('делегированный ответ продолжает план только после вопроса Тими', () => {
+  const history = [
+    { role: 'user', content: 'Составь план запуска бизнеса' },
+    { role: 'assistant', content: 'Какой бюджет уже доступен?' },
+  ]
+  assert.equal(timiResultKind('Ты мне скажи', history), 'plan')
+  assert.equal(classifyTimiIntent('Ты мне скажи', history), 'planner')
+  assert.equal(timiResultKind('Скажи сам', history), 'plan')
+  assert.equal(timiResultKind('Ты мне скажи', [{ role: 'user', content: 'Составь план запуска бизнеса' }]), null)
+  assert.equal(timiResultKind('Скажи сам', [{ role: 'user', content: 'Составь план запуска бизнеса' }, { role: 'assistant', content: 'Какой срок?' }]), 'plan')
+
+  const multiTurn = [
+    { role: 'user', content: 'Составь план запуска бизнеса' },
+    { role: 'assistant', content: 'Какой бюджет?' },
+    { role: 'user', content: '5000 рублей' },
+    { role: 'assistant', content: 'Какой срок запуска?' },
+  ]
+  assert.equal(timiResultKind('Ты мне скажи', multiTurn), 'plan')
+  assert.equal(timiResultKind('Ты мне скажи', [
+    ...multiTurn,
+    { role: 'user', content: 'Что такое ETF?' },
+    { role: 'assistant', content: 'Объяснить подробнее?' },
+  ]), null)
+})
+
+test('planner result rejects duplicate tasks and keeps valid dependency order', () => {
+  const make = stages => JSON.stringify({
+    message: 'План готов.',
+    question: '',
+    options: [],
+    stages,
+    search: '',
+    write: 'none',
+    name: '',
+    branch: '',
+  })
+  const valid = [
+    { title: 'Проверить спрос', description: 'Подтверждён интерес покупателей.', tasks: ['Провести пять интервью'], parent: -1 },
+    { title: 'Подготовить MVP', description: 'Рабочая первая версия готова.', tasks: ['Собрать прототип'], parent: 0 },
+  ]
+  const parsed = parseTimiResult(make(valid), 'plan', false, true)
+  assert.ok(parsed)
+  assert.equal(JSON.parse(parsed).actions[0].kind, 'createBoardPlan')
+
+  const duplicateTasks = [
+    { title: 'Проверить спрос', description: '', tasks: ['Провести пять интервью'], parent: -1 },
+    { title: 'Подготовить MVP', description: '', tasks: ['Провести пять интервью'], parent: 0 },
+  ]
+  assert.equal(parseTimiResult(make(duplicateTasks), 'plan', false, true), null)
+
+  const duplicateStageNames = [
+    { title: 'Проверить спрос', description: '', tasks: ['Провести интервью'], parent: -1 },
+    { title: 'Проверить   спрос!', description: '', tasks: ['Собрать прототип'], parent: 0 },
+  ]
+  assert.equal(parseTimiResult(make(duplicateStageNames), 'plan', false, true), null)
+
+  const invalidDependency = [
+    { title: 'Первый этап', description: '', tasks: ['Провести интервью'], parent: -1 },
+    { title: 'Второй этап', description: '', tasks: ['Собрать прототип'], parent: 1 },
+  ]
+  assert.equal(parseTimiResult(make(invalidDependency), 'plan', false, true), null)
+})
+
+
+test('workspace tools expose scoped task and stage operations', async () => {
+  const ctx = { input: 'Переименуй этап и добавь к нему задачи', snapshot: {
+    ...scope,
+    activeBoardOnly: false,
+    activeBoardBranches: [{ id: 'branch-1', name: 'Основная цель' }],
+    boards: [{ id: 'b', name: 'Цель', stages: [
+      { id: 'stage-1', title: 'Проверка спроса', status: 'active' },
+      { id: 'stage-2', title: 'Запуск', status: 'pending' },
+    ] }],
+    tasks: [{ id: 'task-1', title: 'Интервью', type: 'TASK_WEEK', onBoard: true, stageIds: ['stage-1'] }],
+  }, lifeProfile: [], memory: [], readOnly: false }
+  const invoke = async (name, args, input = ctx.input) => executeTimiTool({
+    id: name, type: 'function',
+    function: { name, arguments: JSON.stringify(args) },
+  }, { ...ctx, input })
+
+  assert.equal((await invoke('update_task', { task_id: 'task-1', new_title: 'Пять интервью' }, 'Переименуй задачу Интервью в Пять интервью')).action?.kind, 'updateTask')
+  assert.equal((await invoke('complete_task', { task_id: 'task-1' }, 'Отметь задачу Интервью выполненной')).action?.kind, 'completeTask')
+  assert.equal((await invoke('delete_task', { task_id: 'task-1' }, 'Удали задачу Интервью')).action?.kind, 'deleteTask')
+  assert.equal((await invoke('create_branch', { title: 'Продажи' }, 'Создай ветку Продажи')).action?.kind, 'createBranch')
+  assert.equal((await invoke('create_milestone', { title: 'Проверить канал', branch: 'branch-1', tasks: ['Найти клиентов'] }, 'Создай этап Проверить канал')).action?.kind, 'createMilestone')
+  assert.equal((await invoke('update_milestone', { milestone_id: 'stage-1', title: 'Проверить спрос', description: 'Проверить гипотезу' }, 'Переименуй этап Проверка спроса в Проверить спрос')).action?.kind, 'updateMilestone')
+  assert.equal((await invoke('delete_milestone', { milestone_id: 'stage-1' }, 'Удали этап Проверка спроса')).action?.kind, 'deleteMilestone')
+  assert.equal((await invoke('move_milestone', { milestone_id: 'stage-1', branch: 'branch-1' }, 'Перемести этап Проверка спроса на ветку Основная цель')).action?.kind, 'moveMilestone')
+  assert.equal((await invoke('add_stage_tasks', { milestone_id: 'stage-1', tasks: ['Позвонить клиентам'] }, 'Добавь задачи к этапу Проверка спроса')).action?.kind, 'addStageTasks')
+  assert.equal((await invoke('link_stages', { from: 'stage-1', to: 'stage-2' }, 'Свяжи этапы Проверка спроса и Запуск')).action?.kind, 'linkStages')
+  assert.equal((await invoke('advance_plan', {}, 'Продвинь план на следующий этап')).action?.kind, 'advancePlan')
+})
+
+test('workspace authorization rejects identifiers outside the available boards', async () => {
+  const ctx = { input: 'Переименуй этап', snapshot: {
+    ...scope,
+    activeBoardOnly: false,
+    activeBoardBranches: [{ id: 'branch-1', name: 'Основная цель' }],
+    boards: [{ id: 'b', name: 'Цель', stages: [{ id: 'stage-1', title: 'Локальный этап' }] }],
+    tasks: [{ id: 'task-1', title: 'Локальная задача', type: 'TASK_WEEK', onBoard: true }],
+  }, lifeProfile: [], memory: [], readOnly: false }
+  const invoke = (name, args, input = ctx.input) => executeTimiTool({
+    id: name, type: 'function',
+    function: { name, arguments: JSON.stringify(args) },
+  }, { ...ctx, input })
+  const proposed = await invoke('update_milestone', { milestone_id: 'foreign-stage', title: 'Подмена' })
+  assert.equal(proposed.action?.kind, 'updateMilestone')
+  assert.deepEqual(authorizeWorkspaceActions(ctx.input, [proposed.action], ctx.snapshot, null), [])
+  const complete = await invoke('complete_task', { task_id: 'foreign-task' }, 'Отметь задачу')
+  assert.equal(complete.action, undefined)
+  assert.deepEqual(authorizeWorkspaceActions('Отметь задачу', [{kind:'completeTask',payload:{id:'foreign-task'}}], ctx.snapshot, null), [])
+  const link = await invoke('link_stages', { from: 'stage-1', to: 'foreign-stage' }, 'Свяжи этапы')
+  assert.equal(link.action?.kind, 'linkStages')
+  assert.deepEqual(authorizeWorkspaceActions('Свяжи этапы', [link.action], ctx.snapshot, null), [])
+  const move = await invoke('move_milestone', { milestone_id: 'stage-1', branch: 'foreign-branch' }, 'Перенеси этап')
+  assert.equal(move.action?.kind, 'moveMilestone')
+  assert.deepEqual(authorizeWorkspaceActions('Перенеси этап', [move.action], ctx.snapshot, null), [])
 })

@@ -1,11 +1,15 @@
 <template>
   <div ref="scrollRoot" class="dock-status">
-    <div class="dock-status__result" :class="{ 'is-busy': busy, 'is-error': failed }" role="status">
+    <div v-if="result" class="dock-status__result" :class="{ 'is-busy': busy, 'is-error': failed }" role="status">
       <span class="dock-status__avatar" aria-hidden="true"><TimiAvatar :size="20" :thinking="busy" /></span>
       <div class="dock-status__text">
-        <TimiResponseText :text="result" :sources="sources" />
+        <TimiResponseText :text="result" :sources="sources" compact />
       </div>
     </div>
+    <TimiInfoWidgets :widgets="infoWidgets" />
+    <TimiAnswerMedia :sources="sources" />
+    <TimiWidget v-if="planWidget" :widget="planWidget" />
+    <TimiActionSummary v-if="actions?.length" :actions="actions" />
     <TimiLiveWidgets v-if="liveWidget && !liveClosed" :kind="liveWidget" @close="liveClosed = true" />
     <TimiWidget v-else-if="widget" :widget="widget" @action="emit('widget-action', $event)" />
   </div>
@@ -13,11 +17,14 @@
 
 <script setup lang="ts">
 import TimiResponseText from './TimiResponseText.vue'
+import TimiInfoWidgets from './TimiInfoWidgets.vue'
+import TimiAnswerMedia from './TimiAnswerMedia.vue'
+import TimiActionSummary from './TimiActionSummary.vue'
 import TimiLiveWidgets from './TimiLiveWidgets.vue'
 
-import type { TimiLiveWidgetKind, TimiSource, TimiWidget, TimiWidgetActionKind } from '~/composables/useTimi'
+import type { TimiActionReport, TimiLiveWidgetKind, TimiSource, TimiWidget, TimiWidgetActionKind } from '~/composables/useTimi'
 
-const props = defineProps<{ result: string; busy: boolean; failed: boolean; widget?: TimiWidget | null; sources?: TimiSource[]; liveWidget?: TimiLiveWidgetKind }>()
+const props = defineProps<{ result: string; busy: boolean; failed: boolean; widget?: TimiWidget | null; planWidget?: TimiWidget | null; infoWidgets?: unknown; actions?: TimiActionReport[]; sources?: TimiSource[]; liveWidget?: TimiLiveWidgetKind }>()
 const liveClosed = ref(false)
 const scrollRoot = ref<HTMLElement>()
 watch(() => props.result, () => {
@@ -30,25 +37,28 @@ const emit = defineEmits<{ 'widget-action': [payload: { index: number; action: T
 
 <style scoped lang="scss">
 .dock-status {
+  @include hide-scrollbar;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-1);
-  padding: var(--space-2);
-  border-block-end: var(--ui-border);
-  font-size: var(--text-md);
+  padding: 0;
+  border: 0;
+  font-size: var(--text-sm);
   line-height: var(--leading-normal);
   color: var(--color-text-primary);
   min-block-size: 0;
-  max-block-size: min(36dvh, 360px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  max-block-size: none;
+  overflow: visible;
 }
 
 .dock-status__result {
+  // Matte card compositor must not overwrite the transparent narrative above it.
+  position: relative;
+  z-index: 1;
   display: grid;
   grid-template-columns: var(--space-6) minmax(0, 1fr);
   align-items: start;
-  padding-inline: var(--space-2);
+  padding-inline: 0;
   gap: var(--space-2);
   padding-block: var(--space-2);
 

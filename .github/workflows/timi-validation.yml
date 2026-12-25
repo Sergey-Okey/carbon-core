@@ -1,0 +1,81 @@
+name: Timi feature validation
+
+on:
+  push:
+    branches: [feat/timi-2-core, integration/timi-2-audit-20261225]
+  pull_request:
+    branches: [feat/timi-3-agent-foundation, stable]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: timi-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DATABASE_DISABLED: '1'
+      NUXT_PUBLIC_WEB_APP_URL: https://cof-board.com
+    steps:
+      - name: Check out the exact commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22.22.3'
+          package-manager-cache: false
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Prepare generated Nuxt types
+        run: npm exec -- nuxt prepare
+      - name: Type check
+        run: npm run typecheck
+      - name: Contract and unit tests
+        run: npm test
+      - name: Security contract tests
+        run: npm run test:security
+      - name: Component and behavior tests
+        run: npm run test:unit
+      - name: Production build
+        run: npm run build
+  postgres-memory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: cof_timi_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d cof_timi_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      COF_TEST_POSTGRES_URL: postgresql://postgres:postgres@127.0.0.1:5432/cof_timi_test
+    steps:
+      - name: Check out the exact commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22.22.3'
+          package-manager-cache: false
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: PostgreSQL memory and history integration tests
+        run: node --experimental-strip-types --test tests/timi.postgres-memory.test.mjs

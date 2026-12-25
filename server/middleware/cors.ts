@@ -20,7 +20,11 @@ export default defineEventHandler((event) => {
   setHeader(event, 'access-control-allow-origin', origin)
   setHeader(event, 'access-control-allow-credentials', 'true')
   setHeader(event, 'access-control-allow-methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS')
-  setHeader(event, 'access-control-allow-headers', 'content-type,authorization')
+  if (/^\/api\/ai\/attachments\/[a-f0-9-]{36}$/i.test(event.path.split('?')[0] ?? '')) {
+    setHeader(event, 'access-control-allow-headers', 'content-type,authorization,x-attachment-offset')
+  } else {
+    setHeader(event, 'access-control-allow-headers', 'content-type,authorization')
+  }
   setHeader(event, 'vary', 'origin')
 
   if (event.method === 'OPTIONS') {

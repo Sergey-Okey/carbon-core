@@ -32,10 +32,14 @@
       <component :is="progressIcon || RotateCcw" :size="16" aria-hidden="true" />
       <span>{{ progressLabel || 'Обновляю ответ…' }}</span>
     </p>
-    <TimiResponseText v-else-if="message.role === 'agent' && message.text"  :text="message.text" :sources="message.sources" class="timi-message__bubble" />
-    <p v-else-if="message.text" class="timi-message__bubble">{{ message.text }}</p>
+    <TimiResponseText v-else-if="message.role === 'agent' && visibleAnswerText" :text="visibleAnswerText" :sources="message.sources" :compact="!mobileWorkspace" class="timi-message__bubble" />
+    <p v-else-if="message.role === 'user' && message.text" class="timi-message__bubble">{{ message.text }}</p>
 
-    <p v-if="!editing && !regenerating && message.question && !questionInPanel && !message.text.includes(message.question)" class="timi-message__bubble">{{ message.question }}</p>
+    <p v-if="!editing && !regenerating && message.question && !questionInPanel" class="timi-message__bubble">{{ message.question }}</p>
+
+    <TimiInfoWidgets v-if="message.role === 'agent' && !regenerating" :widgets="message.infoWidgets" />
+    <TimiAnswerMedia v-if="message.role === 'agent' && !regenerating" :sources="message.sources" />
+    <TimiWidget v-if="message.planWidget && !hideWidget && !regenerating" :widget="message.planWidget" class="timi-message__widget" />
 
     <TimiWidget
       v-if="message.widget && !hideWidget && !regenerating"
@@ -44,13 +48,7 @@
       @action="emit('widget-action', $event)"
     />
 
-    <div v-if="mobileWorkspace && message.actions?.length && !regenerating" class="timi-message__action-summary">
-      <p>{{ message.actions.some(action => action.kind !== 'warn') ? 'Что изменилось' : 'Изменения не внесены' }}</p>
-      <ul>
-        <li v-for="action in message.actions" :key="action.id" :class="{ 'is-warning': action.kind === 'warn' }">{{ action.text }}</li>
-      </ul>
-      <p v-if="message.actions.some(action => action.boardChange && action.kind !== 'warn')">Откройте доску на компьютере, чтобы увидеть изменения.</p>
-    </div>
+    <TimiActionSummary v-if="message.actions?.length && !regenerating" :actions="message.actions" :mobile-workspace="mobileWorkspace" class="timi-message__action-summary" />
 
     <p v-if="message.searched && !regenerating" class="timi-message__search">
       {{ mobileWorkspace ? 'Поиск:' : 'Искал в интернете —' }} {{ message.searched }}
@@ -106,6 +104,10 @@
 <script setup lang="ts">
 import type { Component } from 'vue'
 import TimiResponseText from './TimiResponseText.vue'
+import TimiInfoWidgets from './TimiInfoWidgets.vue'
+import TimiAnswerMedia from './TimiAnswerMedia.vue'
+import TimiActionSummary from './TimiActionSummary.vue'
+import { timiChoiceContext } from '~/utils/timiResponseFormat'
 import Check from 'lucide-vue-next/dist/esm/icons/check.js'
 import Copy from 'lucide-vue-next/dist/esm/icons/copy.js'
 import Pencil from 'lucide-vue-next/dist/esm/icons/pencil.js'
@@ -135,10 +137,13 @@ const emit = defineEmits<{
   (event: 'widget-action', payload: { index: number; action: TimiWidgetActionKind }): void
 }>()
 
+// The structured question owns the question line whether it is rendered in the feed or composer.
+const visibleAnswerText = computed(() => props.message.role === 'agent' && props.message.question
+  ? timiChoiceContext(props.message.text, props.message.question) : props.message.text)
 const editing = ref(false)
 const draft = ref('')
 const canEdit = computed(() => props.message.role === 'user' && !props.message.photo && !props.message.queued)
-const canCopy = computed(() => props.mobileWorkspace && !props.regenerating && !props.message.queued && !!props.message.text.trim())
+const canCopy = computed(() => !props.regenerating && !props.message.queued && !!props.message.text.trim())
 const copyState = ref<'idle' | 'copied' | 'error'>('idle')
 let copyTimer: ReturnType<typeof setTimeout> | undefined
 let copyVersion = 0
@@ -198,6 +203,8 @@ function submitEdit() {
     grid-template-columns: max-content minmax(0, 1fr);
     align-items: start;
     column-gap: var(--space-2);
+    inline-size: min(100%, 720px);
+    max-inline-size: 100%;
 
     > :not(.timi-message__sign) {
       grid-column: 2;
@@ -211,16 +218,8 @@ function submitEdit() {
   }
 
   &__action-summary {
-    display: grid;
-    gap: var(--space-1);
-    padding: var(--space-2) var(--space-3);
-    border-inline-start: var(--focus-ring-width) solid var(--color-accent);
-    color: var(--color-text-secondary);
-    font-size: var(--text-sm);
-
-    p, ul { margin: 0; }
-    ul { padding-inline-start: var(--space-4); }
-    .is-warning { color: var(--color-error); }
+    inline-size: 100%;
+    max-inline-size: 100%;
   }
 
   &__bubble {
@@ -237,6 +236,9 @@ function submitEdit() {
   }
 
   &--agent &__bubble {
+    // Keep transparent narrative above the compositing layer of adjacent matte cards.
+    position: relative;
+    z-index: 1;
     padding: 0;
     background: transparent;
     line-height: var(--leading-normal);
@@ -258,6 +260,8 @@ function submitEdit() {
 
   &__sign {
     @include meta-text;
+    position: relative;
+    z-index: 1;
     display: inline-flex;
     align-items: center;
     gap: var(--space-1);

@@ -1,5 +1,6 @@
 import { getDatabase } from './database'
 import { exportAiSnapshot, type AiSnapshot } from './aiMemory'
+import { TIMI_USER_MEMORY_FIELDS, safeTimiUserFact, type TimiUserMemoryField } from './timiLongTermMemory'
 import { isValidUserId, type SyncPayload } from './syncPayload'
 
 export type WorkspaceSnapshot = Omit<SyncPayload, 'userId'>
@@ -60,8 +61,20 @@ function parseAiSnapshot(value: unknown): AiSnapshot | undefined {
   const memory = Array.isArray(value.memory)
     ? value.memory.filter((fact): fact is string => typeof fact === 'string' && fact.length > 0)
     : []
-  if (!chats.length && !memory.length) return undefined
-  return { chats, memory }
+  const factRows = Array.isArray(value.facts) ? value.facts.filter(isRecord) : []
+  const facts: AiSnapshot['facts'] = []
+  for (const raw of factRows.slice(0, 7)) {
+    if (typeof raw.field !== 'string' || !Object.hasOwn(TIMI_USER_MEMORY_FIELDS, raw.field) ||
+        typeof raw.value !== 'string' || !['explicit', 'automatic'].includes(String(raw.source)) ||
+        typeof raw.confidence !== 'number' || !Number.isFinite(raw.confidence) || raw.confidence < 0 || raw.confidence > 1 ||
+        typeof raw.observedAt !== 'string' || !Number.isFinite(Date.parse(raw.observedAt))) continue
+    const field = raw.field as TimiUserMemoryField
+    const fact = safeTimiUserFact(field, raw.value)
+    if (!fact || facts.some(existing => existing.field === field)) continue
+    facts.push({ field, value: fact, source: raw.source as 'explicit' | 'automatic', confidence: raw.confidence, observedAt: new Date(raw.observedAt).toISOString() })
+  }
+  if (!chats.length && !memory.length && !facts.length) return undefined
+  return { chats, memory, facts }
 }
 
 export function parseServerBackup(value: unknown): ServerBackupRecord {
@@ -240,6 +253,7 @@ export async function readUserBackup(userId: string): Promise<ServerBackupRecord
   if (!stored) return null
 
   const ai = await exportAiSnapshot(userId)
-  if (!ai.chats.length && !ai.memory.length) return stored
-  return { ...stored, version: 2, ai }
+  const { ai: _outdatedAi, ...workspaceBackup } = stored
+  if (!ai.chats.length && !ai.memory.length && !ai.facts.length) return { ...workspaceBackup, version: 1 }
+  return { ...workspaceBackup, version: 2, ai }
 }

@@ -2,12 +2,14 @@
 export type TimiTextPart = { text: string; kind: 'text' | 'bold' | 'italic' | 'code' | 'link'; href?: string }
 export type TimiCalloutKind = 'NOTE' | 'TIP' | 'IMPORTANT' | 'CAUTION' | 'SUCCESS'
 export type TimiResponseBlock = {
-  kind: 'heading' | 'paragraph' | 'list' | 'ordered' | 'callout' | 'code' | 'separator'
+  kind: 'heading' | 'paragraph' | 'list' | 'ordered' | 'callout' | 'code' | 'separator' | 'table'
   lines: TimiTextPart[][]
   level?: number
   start?: number
   callout?: TimiCalloutKind
   title?: string
+  columns?: TimiTextPart[][]
+  rows?: TimiTextPart[][][]
 }
 
 export function verifiedTimiUrl(raw: string, allowed: ReadonlySet<string>): string | undefined {
@@ -36,6 +38,28 @@ export function timiTextParts(value: string, allowed: ReadonlySet<string>): Timi
   }
   if (cursor < value.length) parts.push({ kind: 'text', text: value.slice(cursor) })
   return parts
+}
+
+function tableCells(raw: string): string[] {
+  const line = raw.trim()
+  if (!line.includes('|')) return []
+  return line.replace(/^\|/u, '').replace(/(?<!\\)\|$/u, '').split(/(?<!\\)\|/u).map(cell => cell.trim().replace(/\\\|/gu, '|'))
+}
+
+// Icons are semantic, not generated markup. Leave unknown or emoji headings alone.
+export function timiHeadingIcon(text: string): string | undefined {
+  if (/\p{Extended_Pictographic}/u.test(text)) return undefined
+  const meanings: [RegExp, string][] = [
+    [/погод|температур|weather/iu, 'cloud'],
+    [/бюджет|стоимост|финанс|доход|расход|budget/iu, 'wallet'],
+    [/риск|опасност|предупреждени|risk/iu, 'shield'],
+    [/сравнен|аналитик|статистик|прогресс|comparison/iu, 'chart'],
+    [/следующ.*шаг|порядок|план|steps/iu, 'list'],
+    [/время|срок|расписан|календар|schedule/iu, 'calendar'],
+    [/итог|вывод|результат|conclusion/iu, 'check'],
+    [/цель|приоритет|goal/iu, 'target'],
+  ]
+  return meanings.find(([pattern]) => pattern.test(text))?.[1]
 }
 
 export function parseTimiResponse(text: string, sourceUrls: readonly string[] = []): TimiResponseBlock[] {
@@ -91,6 +115,21 @@ export function parseTimiResponse(text: string, sourceUrls: readonly string[] = 
       blocks.push({ kind: 'code', lines: [[{ kind: 'text', text: body.join('\n') }]] })
       continue
     }
+    const columns = tableCells(line)
+    const underline = tableCells(lines[index + 1] ?? '')
+    if (columns.length >= 2 && columns.length <= 6 && underline.length === columns.length && underline.every(cell => /^:?-{3,}:?$/u.test(cell))) {
+      flush()
+      const rows: TimiTextPart[][][] = []
+      index++
+      while (index + 1 < lines.length) {
+        const row = tableCells(lines[index + 1])
+        if (row.length !== columns.length || rows.length >= 50) break
+        rows.push(row.map(parts))
+        index++
+      }
+      blocks.push({ kind: 'table', lines: [], columns: columns.map(parts), rows })
+      continue
+    }
     if (/^(?:-{3,}|\*{3,}|_{3,})$/u.test(line)) {
       flush()
       blocks.push({ kind: 'separator', lines: [] })
@@ -134,4 +173,24 @@ export function parseTimiResponse(text: string, sourceUrls: readonly string[] = 
   }
   flush()
   return blocks
+}
+
+
+// The structured question in a choice list is the canonical question.
+// Keep warnings, context, links and other substantive answer text intact.
+export function timiChoiceContext(text: string, question: string | null | undefined): string {
+  if (!question?.trim() || !text.trim()) return text
+  const normalize = (value: string) => value.toLocaleLowerCase('ru')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+  const canonical = normalize(question)
+  if (!canonical) return text
+  const segments = typeof Intl.Segmenter === 'function'
+    ? [...new Intl.Segmenter('ru', { granularity: 'sentence' }).segment(text)].map(item => item.segment)
+    : text.split(/(?<=[.!?…])(?=\s)/u)
+  return segments.filter(segment => {
+    const normalized = normalize(segment)
+    const withoutLeadIn = normalized.replace(/^(?:уточни|уточните|скажи|скажите|подскажи|подскажите)(?: пожалуйста)? /u, '')
+    if (withoutLeadIn === canonical || normalized === canonical) return false
+    return !/^(?:можно |вы можете )?выб(?:рать|ерите) (?:один из )?вариант(?:а|ов)?(?: ниже)?(?: или напи(?:сать|шите) свой(?: вариант)?)?$/u.test(normalized)
+  }).join('').trim()
 }

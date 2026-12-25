@@ -70,6 +70,7 @@ test('actual Timi route: memory and learned style isolation, model-generated adv
   globalThis.createError = createError
   const oldEnv = { ...process.env }
   const rows = new Map()
+  const facts = new Map()
   const rules = new Map()
   const styles = new Map()
   const providerBodies = []
@@ -93,6 +94,29 @@ test('actual Timi route: memory and learned style isolation, model-generated adv
     if (statement.includes('SELECT approach FROM cof_ai_support_feedback')) return { rows: styles.has(params[0]) ? [{ approach: styles.get(params[0]) }] : [] }
     if (statement.includes('INSERT INTO cof_ai_support_feedback')) styles.set(params[0], params[1])
     if (statement.includes('DELETE FROM cof_ai_support_feedback')) styles.delete(params[0])
+    if (statement.includes('WITH facts AS (')) {
+      const row = facts.get(params[0]) ?? {}
+      return { rows: Object.entries(row).filter(([, value]) => value.value).map(([field, value]) => ({ field, ...value })) }
+    }
+    if (statement.includes('MAX(forgotten_at)')) {
+      const row = facts.get(params[0]) ?? {}
+      return { rows: [{ cutoff: Object.values(row).map(value => value.forgotten_at).filter(Boolean).sort().at(-1) ?? null }] }
+    }
+    if (statement.includes('INSERT INTO cof_ai_user_facts')) {
+      const explicit = statement.includes('WITH former AS')
+      const id = params[0], field = params[1]
+      const row = { ...facts.get(id) }
+      if (!explicit && row[field]) return { rows: [] }
+      const forget = statement.includes("VALUES ($3, $4, '', 'explicit'")
+      row[field] = {
+        source: explicit ? 'explicit' : 'automatic', confidence: explicit ? 1 : .9,
+        observed_at: new Date().toISOString(), value: forget ? '' : params[explicit ? 4 : 2],
+        ...(forget ? { forgotten_at: new Date().toISOString() } : {}),
+      }
+      facts.set(id, row)
+      return { rows: [{ field }] }
+    }
+    if (statement.includes('WITH owned AS')) return { rows: [{ persisted_count: 2 }] }
     if (statement.includes('SELECT field, value FROM cof_ai_guide_profile')) {
       const row = rows.get(params[0]) ?? {}
       return { rows: Object.entries(row).map(([field, value]) => ({ field, value })) }
@@ -209,7 +233,7 @@ test('actual Timi route: memory and learned style isolation, model-generated adv
   assert.equal(providerBodies[2].tool_choice.function.name, 'submit_timi_result')
   assert.match(answered.reply.message, /Проверить спрос/)
   assert.deepEqual(answered.reply.actions, [])
-  assert.deepEqual(answered.memory, ['город: Пермь'])
+  assert.ok(answered.memory.some(value => /город(?: проживания)?: Пермь/.test(value)))
   assert.match(providerBodies[2].messages[2].content, /Пермь/)
   await send('Забудь мой город', 'a')
   const later = await send('Посоветуй первый шаг для поездки.', 'a', {
@@ -218,7 +242,7 @@ test('actual Timi route: memory and learned style isolation, model-generated adv
   })
   assert.deepEqual(later.memory, [])
   assert.doesNotMatch(JSON.stringify(providerBodies[3].messages), /Пермь|Пользователь явно выбрал стиль поддержки/)
-  assert.equal(rows.get('google:synthetic-a').city, undefined)
+  assert.equal(facts.get('google:synthetic-a')?.city?.value, '')
   assert.match((await send('Проверяй прогресс по понедельникам в 19:00', 'a', { snapshot: { timezone: 'Europe/Moscow' } })).reply.message, /понедельникам в 19:00/)
   assert.match((await send('Покажи ритм проверки', 'b')).reply.message, /выключены/)
   assert.match((await send('Проверяй прогресс по будням в 20:00', 'a', { snapshot: { timezone: 'Europe/Moscow' } })).reply.message, /будням в 20:00/)

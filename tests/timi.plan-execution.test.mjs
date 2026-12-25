@@ -11,13 +11,44 @@ const { refinedPublicSearchQuery } = await jiti.import('../server/utils/aiSearch
 const scope={activeBoard:{id:'b',name:'Цель'},activeBoardOnly:true,activeBoardBranches:[{id:'branch',name:'Запуск'}],boards:[{id:'b',name:'Цель',stages:[{id:'stage',title:'Проверка',status:'active'},{id:'completed',title:'Готово',status:'completed'}]},{id:'other',name:'Другая',stages:[{id:'otherstage',title:'Чужой этап'}]}],tasks:[{id:'task',title:'Задача',onBoard:true,stageIds:['stage']},{id:'other',title:'Другая',onBoard:false}]}
 const plan={kind:'createBoardPlan',payload:{name:'Новая доска',stages:[{title:'Проверка',description:'Исследовать спрос',tasks:['Опросить покупателей'],parent:-1}]}}
 const update={kind:'updateMilestone',payload:{id:'stage',name:'Уточнить спрос',taskIds:['other'],status:'completed'}}
-test('current-board plan permissions protect unrelated and completed data, no implicit deletion',()=>{
+test('plan refinement can edit completed stages without crossing board boundaries',()=>{
   assert.equal(isPlanRefinement('Переделай текущий план'),true)
   assert.equal(permitsImplicitPlan('Дай пример плана только в чате'),false)
-  assert.deepEqual(scopedPlanActions([plan],scope,'new'),[{kind:'createBoardPlan',payload:{stages:plan.payload.stages}}])
+  assert.deepEqual(scopedPlanActions([plan],scope,'new'),[{kind:'createBoardPlan',payload:{stages:plan.payload.stages,boardId:'b'}}])
   assert.deepEqual(scopedPlanActions([plan],scope,'refine'),[])
-  assert.deepEqual(scopedPlanActions([update,{...update,payload:{id:'completed',name:'Плохой'}},{...update,payload:{id:'otherstage',name:'Плохой'}},{kind:'deleteTask',payload:{id:'task'}}],scope,'refine'),[{kind:'updateMilestone',payload:{id:'stage',name:'Уточнить спрос'}}])
+  assert.deepEqual(scopedPlanActions([update,{...update,payload:{id:'completed',name:'Переименован'}},{...update,payload:{id:'otherstage',name:'Плохой'}},{kind:'deleteTask',payload:{id:'task'}}],scope,'refine'),[
+    {kind:'updateMilestone',payload:{id:'stage',name:'Уточнить спрос',boardId:'b'}},
+    {kind:'updateMilestone',payload:{id:'completed',name:'Переименован',boardId:'b'}},
+  ])
   assert.deepEqual(scopedPlanActions([update],{...scope,readOnly:true},'refine'),[])
+  const crossBoardScope={
+    ...scope,
+    activeBoardOnly:false,
+    readOnly:true,
+    boards:[
+      {...scope.boards[0],role:'viewer'},
+      {...scope.boards[1],role:'owner',branchNodes:[{id:'other-branch',name:'Другая ветка'}],stages:[{id:'otherstage',title:'Чужой этап',status:'active'}]},
+    ],
+    tasks:[{id:'other-task',title:'Задача другой доски',type:'TASK_WEEK',boardIds:['other']}],
+  }
+  assert.deepEqual(
+    scopedPlanActions([{kind:'createBoardPlan',payload:{name:'Черновик',stages:plan.payload.stages}}],crossBoardScope,'new','Составь план на доске Другая'),
+    [{kind:'createBoardPlan',payload:{stages:plan.payload.stages,boardId:'other'}}],
+  )
+  assert.deepEqual(
+    scopedPlanActions([{kind:'updateTask',payload:{id:'other-task',newTitle:'Обновлено'}}],crossBoardScope,'refine','Обнови план на доске Другая'),
+    [{kind:'updateTask',payload:{id:'other-task',newTitle:'Обновлено',boardId:'other'}}],
+  )
+  const completedTaskScope={...crossBoardScope,tasks:[{id:'other-task',title:'Завершённая',type:'TASK_WEEK',done:true,boardIds:['other']}]}
+  assert.deepEqual(
+    scopedPlanActions([{kind:'updateTask',payload:{id:'other-task',newTitle:'Переименована'}}],completedTaskScope,'refine','Обнови план на доске Другая'),
+    [{kind:'updateTask',payload:{id:'other-task',newTitle:'Переименована',boardId:'other'}}],
+  )
+  const partialStageScope={...crossBoardScope,boards:crossBoardScope.boards.map(board=>board.id==='other'?{...board,stagesPartial:true}:board)}
+  assert.deepEqual(
+    scopedPlanActions([{kind:'addStageTasks',payload:{id:'Чужой этап',tasks:['Новая задача']}}],partialStageScope,'refine','Добавь задачи к этапу на доске Другая'),
+    [],
+  )
   assert.deepEqual(scopedPlanActions([update],null,'refine'),[])
   assert.equal(refinedPublicSearchQuery('Найди цены на кофе в Москве','кофе Москва'),'цены на кофе в Москве')
   assert.equal(refinedPublicSearchQuery('Найди цены на кофе в Москве','цены кофе Москвы'), 'цены на кофе в Москве')
@@ -42,7 +73,7 @@ test('actual route materializes concrete plan even write:none; updates existing 
   const newPlan=await send('Составь план запуска кухни')
   assert.equal(newPlan.reply.actions[0].kind,'createBoardPlan');assert.equal(newPlan.reply.actions[0].payload.name,undefined)
   const refined=await send('Переделай текущий план')
-  assert.deepEqual(refined.reply.actions,[{kind:'updateMilestone',payload:{id:'stage',name:'Уточнить спрос'}}])
+  assert.deepEqual(refined.reply.actions,[{kind:'updateMilestone',payload:{id:'stage',name:'Уточнить спрос',boardId:'b'}}])
   const ordinary=await send('Кто ты?')
   assert.deepEqual(ordinary.reply.actions,[])
   resetRateLimits()
@@ -86,9 +117,17 @@ test('second identical plan is skipped; refresh cannot apply and partial failure
   assert.equal(hasExistingTimiPlan([branch],['Дизайн','Продвижение']),false)
   const route=await readFile(new URL('../server/api/ai/act.post.ts',import.meta.url),'utf8')
   const client=await readFile(new URL('../composables/useTimi.ts',import.meta.url),'utf8')
-  assert.match(route,/const allowChanges = !regenerate/)
+  assert.match(route,/const canWrite = [^\n]*!regenerate/)
+  assert.match(route,/const allowChanges = canWrite/)
   assert.match(client,/if \(existingPlan\) \{[\s\S]{0,250}break/)
   assert.match(client,/planTaskCount < requestedTasks/)
   assert.match(client,/if \(missingLinks\) pushReport/)
   assert.match(client,/Изменения не применены. Доска не обновлена/)
+  assert.match(client,/const mobileWorkspace = (?:import\.meta\.client && )?isMobileViewportNow\(\)/)
+  assert.match(client,/buildTimiSnapshot\(false\)/)
+  assert.match(client,/const actionBoardId = str\(payload\.boardId\) \|\| (?:[^\n]*\|\| )?expectedBoard/)
+  assert.match(client,/branches\.setActiveBoard\(actionBoardId, \{ claimLegacy: false \}\)/)
+  assert.match(client,/branches\.setActiveBoard\(originalActionBoardId, \{ claimLegacy: false \}\)/)
+  assert.doesNotMatch(client,/if \(expectedBoard !== branches\.activeBoardId\)/)
+  assert.doesNotMatch(client,/if \(boardId !== branches\.activeBoardId\) \{\s*pushMessage/)
 })

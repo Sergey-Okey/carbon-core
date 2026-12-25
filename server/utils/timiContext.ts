@@ -1,4 +1,5 @@
 import { getDatabase } from './database'
+import { isTimiMemoryUtterance } from './timiLongTermMemory'
 import { looksLikeSecret } from './aiProtocol'
 import { containsPrivateLifeText, parseLifeCommand } from './timiLifeProfile'
 import { parseGuideCommand, safeGuideValue, type GuideProfile } from './timiGuide'
@@ -20,6 +21,7 @@ export async function readRelevantMemory(userId: string, input: string, recent: 
   const rows = await sql`
     SELECT text FROM cof_ai_messages
     WHERE user_id = ${userId} AND role = 'user'
+      AND created_at > COALESCE(GREATEST((SELECT MAX(forgotten_at) FROM cof_ai_user_facts WHERE user_id = ${userId}), (SELECT MAX(forgotten_at) FROM cof_ai_memory_privacy WHERE user_id = ${userId})), '-infinity'::timestamptz)
       AND to_tsvector('russian', left(text, 4000)) @@ to_tsquery('russian', ${query})
     ORDER BY ts_rank(to_tsvector('russian', left(text, 4000)), to_tsquery('russian', ${query})) DESC, created_at DESC
     LIMIT 16
@@ -29,7 +31,7 @@ export async function readRelevantMemory(userId: string, input: string, recent: 
   for (const row of rows) {
     if (typeof row.text !== 'string') continue
     const text = row.text.trim()
-    if (!text || seen.has(text) || containsPrivateLifeText(text) || looksLikeSecret(text) || parseGuideCommand(text) || parseLifeCommand(text)) continue
+    if (!text || seen.has(text) || containsPrivateLifeText(text) || looksLikeSecret(text) || parseGuideCommand(text) || parseLifeCommand(text) || isTimiMemoryUtterance(text)) continue
     seen.add(text)
     out.push(text.slice(0, 380))
     if (out.length === 4) break

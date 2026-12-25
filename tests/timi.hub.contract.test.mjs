@@ -148,12 +148,16 @@ test('fix round 0010: send button icon is ArrowUp from lucide-vue-next', async (
   assert.match(body[1], /v-if="status === 'typing'"[\s\S]+?aria-label="Отменить ответ"[\s\S]+?@click\.stop="cancel"[\s\S]+?<rect x="2" y="3" width="12" height="10" rx="2"/)
 })
 
-test('board composer shows errors and busy text inline, and only successful results above it', async () => {
+test('board composer preserves inline errors and shows actual busy phases in its scrolling content', async () => {
   const panel = await read(hubFiles[1])
   const hub = await read(hubFiles[0])
 
-  assert.match(hub, /<TimiDockStatus\s+v-else-if="showDockResult"/)
-  assert.match(hub, /status\.value === 'typing' \|\| status\.value === 'error' \|\| messages\.value\.at\(-1\)\?\.role !== 'agent'/)
+  assert.match(hub, /<TimiDockStatus\s+v-else-if="showDockResult/)
+  assert.match(hub, /status\.value !== 'typing' && \(status\.value === 'error' \|\| messages\.value\.at\(-1\)\?\.role !== 'agent'\)/)
+  assert.match(hub, /<TimiDockProgress\s+v-if="showDockProgress"[\s\S]*?:phase="phase"[\s\S]*?:label="progressLabel"/)
+  assert.match(hub, /<TimiChoices\s+v-if="showDockChoices"\s+flat/)
+  assert.match(hub, /@choose="composer\?\.choose\(\$event\)"/)
+  assert.match(hub, /\.timi-hub__dock-content \{[\s\S]*?overflow-y: auto;/)
   assert.match(hub, /:dock-notice="dockNotice"/)
   assert.match(panel, /\.timi-panel\.is-docked \.timi-panel__composer-field \{[^}]*display: grid;/)
   assert.match(panel, /showDockNotice = computed\(\(\) => !!props\.docked && !!props\.dockNotice && !draft\.value\)/)
@@ -457,7 +461,7 @@ test('timi hub paints with tokens only and keeps focus visible', async () => {
   assert.match(panelBlock[1], /overflow: hidden/)
   assert.match(panelBlock[1], /@include ui-clear-glass;/)
   assert.doesNotMatch(panel, /&:focus-within\s*\{\s*border-color:/)
-  assert.match(panel, /\.timi-panel__input:focus-visible \{ box-shadow: none;/)
+  assert.match(panel, /\.timi-panel__input:focus-visible \{\s*box-shadow: none;/)
   assert.match(message, /var\(--glass-surface\)/)
   assert.doesNotMatch(message, /gradient/)
 })

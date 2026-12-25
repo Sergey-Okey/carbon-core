@@ -80,8 +80,32 @@ test('short new answer clamps to the reachable bottom and history hydration is n
   assert.equal(f.feed.scrollTop,1410,'short response fits; no blank padding is invented')
 })
 
-test('attached result viewport resets on completed replacement', async () => {
+test('attached result viewport has one scroll root and retains actual reply payloads', async () => {
   const dock=await readFile(new URL('../components/ai/TimiDockStatus.vue',import.meta.url),'utf8')
-  assert.match(hub, /<TimiDockStatus\s+v-else-if="showDockResult"\s+:key="lastDockMessage\?\.id"/)
-  assert.match(dock,/watch\(\(\) => props\.result,[\s\S]*?scrollRoot\.value\.scrollTop = 0/)
+  assert.match(hub, /<div v-else-if="showDockContent" ref="dockContentEl" class="timi-hub__dock-content">/)
+  assert.match(hub, /<TimiDockStatus\s+v-else-if="showDockResult && \(dockResultText \|\| lastDockMessage\?\.widget \|\| lastDockMessage\?\.planWidget \|\| lastDockMessage\?\.infoWidgets\?\.length \|\| lastDockMessage\?\.actions\?\.length \|\| lastDockMessage\?\.liveWidget \|\| lastDockMessage\?\.sources\?\.length\)"\s+:key="lastDockMessage\?\.id"/)
+  const outer=hub.match(/\.timi-hub__dock-content \{([^}]+)\}/)?.[1]
+  const inner=dock.match(/\.dock-status \{([^}]+)\}/)?.[1]
+  assert.ok(outer && inner)
+  assert.match(outer, /@include hide-scrollbar;/)
+  assert.match(outer, /min-block-size: 0;/)
+  assert.match(outer, /overflow-y: auto;/)
+  assert.match(inner, /max-block-size: none;\s*overflow: visible;/)
+  assert.doesNotMatch(inner, /overflow(?:-y)?: (?:auto|scroll|hidden|clip);/)
+})
+
+test('attached result viewport resets on completed replacement but not an update to the same reply', async () => {
+  const code=hub.slice(hub.indexOf('const dockContentEl = ref<'),hub.indexOf('const hubRoot = ref<'))
+  const output=ts.transpileModule(code+'\nObject.assign(out,{dockContentEl})', {compilerOptions:{target:ts.ScriptTarget.ESNext,module:ts.ModuleKind.CommonJS}}).outputText
+  const out={}, lastDockMessage=ref({id:'old',text:'Original'}),showDockProgress=ref(false)
+  runInNewContext(output,{out,ref,watch,lastDockMessage,showDockProgress})
+  out.dockContentEl.value={scrollTop:300}
+  lastDockMessage.value={id:'old',text:'More context'}; await nextTick()
+  assert.equal(out.dockContentEl.value.scrollTop,300,'same reply update must not reset reading position')
+  lastDockMessage.value={id:'new',text:'Completed'}; await nextTick()
+  assert.equal(out.dockContentEl.value.scrollTop,0,'replacement opens at first line')
+  out.dockContentEl.value.scrollTop=120; showDockProgress.value=true; await nextTick()
+  assert.equal(out.dockContentEl.value.scrollTop,0,'new progress opens at first stage')
+  out.dockContentEl.value.scrollTop=120; showDockProgress.value=false; await nextTick()
+  assert.equal(out.dockContentEl.value.scrollTop,0,'completed regeneration opens at first line even if id is unchanged')
 })

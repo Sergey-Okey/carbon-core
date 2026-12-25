@@ -124,10 +124,12 @@ test('actual history repository round-trips the sources next to the correct assi
   const rows = []
   pg.Pool.prototype.query = async function (sql, params = []) {
     const statement = sql.replace(/\s+/g,' ')
-    if (statement.includes('SELECT user_id FROM cof_ai_chats')) return {rows:[]}
-    if (statement.includes('INSERT INTO cof_ai_messages')) {
-      const assistant = statement.includes("'assistant'")
-      rows.push({owner:params[2],chat:params[1],role:assistant?'assistant':'user',text:params[3],widget:assistant&&params[4]?JSON.parse(params[4]):null,created_at:new Date().toISOString()})
+    if (statement.includes('WITH owned AS')) {
+      const [chat,owner,,userId,userText,assistantId,assistantText,widget]=params
+      if (rows.some(row=>row.chat===chat&&row.owner!==owner)) return {rows:[{persisted_count:0}]}
+      rows.push({id:userId,owner,chat,role:'user',text:userText,widget:null,created_at:new Date().toISOString()})
+      rows.push({id:assistantId,owner,chat,role:'assistant',text:assistantText,widget:widget?JSON.parse(widget):null,created_at:new Date().toISOString()})
+      return {rows:[{persisted_count:2}]}
     }
     if (statement.includes('FROM cof_ai_messages') && statement.includes('SELECT role')) return {rows:rows.filter(row=>row.owner===params[0]&&row.chat===params[1]).reverse()}
     return {rows:[]}

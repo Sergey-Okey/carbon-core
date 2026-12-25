@@ -1,17 +1,26 @@
 <template>
-  <section class="timi-widget" :class="`timi-widget--${widget.kind}`" :aria-label="widget.title || 'Ответ Тими'">
+  <TimiInfoWidgets v-if="legacy" :widgets="[legacy]" />
+  <section v-else class="timi-widget" :class="`timi-widget--${widget.kind}`" :aria-label="widget.title || 'Ответ Тими'">
     <header v-if="widget.title" class="timi-widget__head">
       <span class="timi-widget__title">{{ widget.title }}</span>
     </header>
 
-    <ul v-if="widget.kind === 'stats'" class="timi-widget__stats">
+    <ol v-if="widget.presentation === 'sequence'" class="timi-widget__sequence" tabindex="0" aria-label="Этапы предложенного плана">
+      <li v-for="(item, index) in widget.items" :key="index" class="timi-widget__card">
+        <span class="timi-widget__sequence-index">Этап {{ index + 1 }}</span>
+        <span class="timi-widget__label">{{ item.label }}</span>
+        <span v-if="item.hint" class="timi-widget__hint">{{ item.hint }}</span>
+      </li>
+    </ol>
+
+    <ul v-else-if="widget.kind === 'stats' && !hasActions" class="timi-widget__stats">
       <li v-for="(item, index) in widget.items" :key="index" class="timi-widget__stat">
         <span class="timi-widget__stat-value">{{ item.value || item.label }}</span>
         <span class="timi-widget__stat-label">{{ item.value ? item.label : item.hint }}</span>
       </li>
     </ul>
 
-    <ul v-else-if="widget.kind === 'list'" class="timi-widget__list">
+    <ul v-else-if="widget.kind === 'list' || hasActions" class="timi-widget__list">
       <li v-for="(item, index) in widget.items" :key="index" class="timi-widget__row">
         <span class="timi-widget__icon" aria-hidden="true">
           <component :is="iconOf(item)" :size="16" />
@@ -20,15 +29,15 @@
           <span class="timi-widget__label">{{ item.label }}</span>
           <span v-if="item.hint" class="timi-widget__hint">{{ item.hint }}</span>
         </span>
-        <span v-if="item.value" class="timi-widget__value">{{ item.value }}</span>
+        <span v-if="item.value && !item.actions?.length" class="timi-widget__value">{{ item.value }}</span>
         <span v-if="item.actions?.length" class="timi-widget__actions">
           <button
             v-for="action in item.actions"
             :key="action"
             type="button"
             class="timi-widget__action"
-            :aria-label="actionLabels[action]"
-            @click="emit('action', { index, action })"
+            :aria-label="actionLabels[action] + ': ' + item.label"
+            @click="chooseAction(index, action)"
           >
             <component :is="actionMeta[action]" :size="14" aria-hidden="true" />
           </button>
@@ -55,8 +64,13 @@ import Clock from 'lucide-vue-next/dist/esm/icons/clock.js'
 import Trash2 from 'lucide-vue-next/dist/esm/icons/trash-2.js'
 import type { TimiWidget, TimiWidgetActionKind } from '~/composables/useTimi'
 import { timiIcon } from '~/utils/timiIcons'
+import { legacyInfoWidget } from '~/shared/timiNativeInfo'
+import TimiInfoWidgets from './TimiInfoWidgets.vue'
+import { useConfirm } from '~/composables/useConfirm'
 
-defineProps<{ widget: TimiWidget }>()
+const props = defineProps<{ widget: TimiWidget }>()
+const hasActions = computed(() => props.widget.items.some(item => item.actions?.length))
+const legacy = computed(() => props.widget.presentation === 'sequence' ? null : legacyInfoWidget(props.widget))
 
 const emit = defineEmits<{
   (event: 'action', payload: { index: number; action: TimiWidgetActionKind }): void
@@ -72,6 +86,16 @@ const actionLabels: Record<TimiWidgetActionKind, string> = {
   complete: 'Выполнить',
   snooze: 'Отложить',
   remove: 'Удалить',
+}
+
+const { confirm } = useConfirm()
+async function chooseAction(index: number, action: TimiWidgetActionKind) {
+  const item = props.widget.items[index]
+  if (!item?.actions?.includes(action)) return
+  if (action === 'remove' && !await confirm('Удалить напоминание «' + item.label + '»?')) return
+  // The widget could have been replaced while a confirmation was visible.
+  if (props.widget.items[index] !== item || !item.actions?.includes(action)) return
+  emit('action', { index, action })
 }
 
 function iconOf(item: { icon?: string }) {
@@ -131,6 +155,24 @@ function iconOf(item: { icon?: string }) {
     color: var(--color-text-secondary);
     overflow-wrap: anywhere;
   }
+
+  &__sequence {
+    @include hide-scrollbar;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(min(88%, 180px), 1fr);
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+    min-inline-size: 0;
+    overflow-x: auto;
+    scroll-snap-type: inline mandatory;
+    list-style: none;
+    &:focus-visible { @include focus-ring; }
+    .timi-widget__card { scroll-snap-align: start; align-content: start; }
+    .timi-widget__hint { white-space: pre-line; overflow-wrap: anywhere; }
+  }
+  &__sequence-index { font-size: var(--text-xs); font-weight: var(--weight-semibold); color: var(--timi-accent, var(--color-accent)); }
 
   &__list,
   &__cards {

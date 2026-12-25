@@ -78,7 +78,7 @@
           :message="message"
           :mobile-workspace="isMobile && !docked"
           :latest="index === messages.length - 1"
-          :question-in-panel="index === messages.length - 1 && pendingOptions.length > 0"
+          :question-in-panel="index === messages.length - 1 && composer?.hasVisibleChoices() === true"
           :can-retry="message.failed && index === messages.length - 1 && hasPrompt(index) && !demoBlocked"
           :can-regenerate="!isDemo && !message.failed && (isMobile || index === messages.length - 1) && hasPrompt(index)"
           :regenerating="regeneratingId === message.id"
@@ -117,17 +117,37 @@
     </div>
 
     </template>
-    <TimiDockStatus
-      v-else-if="showDockResult"
-      :key="lastDockMessage?.id"
-      :result="result"
-      :widget="lastDockMessage?.widget"
-      :live-widget="lastDockMessage?.liveWidget"
-      :sources="lastDockMessage?.sources"
-      @widget-action="lastDockMessage && onWidgetAction(lastDockMessage.id, $event)"
-      :busy="false"
-      :failed="false"
-    />
+    <div v-else-if="showDockContent" ref="dockContentEl" class="timi-hub__dock-content">
+      <TimiDockProgress
+        v-if="showDockProgress"
+        :phase="phase"
+        :label="progressLabel"
+        :icon="progressIcon"
+        :animated="settings.animationsEnabled"
+      />
+      <TimiDockStatus
+        v-else-if="showDockResult && (dockResultText || lastDockMessage?.widget || lastDockMessage?.planWidget || lastDockMessage?.infoWidgets?.length || lastDockMessage?.actions?.length || lastDockMessage?.liveWidget || lastDockMessage?.sources?.length)"
+        :key="lastDockMessage?.id"
+        :result="dockResultText"
+        :widget="lastDockMessage?.widget"
+        :plan-widget="lastDockMessage?.planWidget"
+        :info-widgets="lastDockMessage?.infoWidgets"
+        :actions="appliedActions.length ? undefined : lastDockMessage?.actions"
+        :live-widget="lastDockMessage?.liveWidget"
+        :sources="lastDockMessage?.sources"
+        @widget-action="lastDockMessage && onWidgetAction(lastDockMessage.id, $event)"
+        :busy="false"
+        :failed="false"
+      />
+      <TimiChoices
+        v-if="showDockChoices"
+        flat
+        :question="lastDockMessage?.question ?? ''"
+        :options="pendingOptions"
+        :disabled="demoBlocked"
+        @choose="composer?.choose($event)"
+      />
+    </div>
     <TimiPanel
       ref="composer"
       :docked="docked"
@@ -156,7 +176,10 @@ import MessageCircle from 'lucide-vue-next/dist/esm/icons/message-circle.js'
 import ClipboardCheck from 'lucide-vue-next/dist/esm/icons/clipboard-check.js'
 import Pencil from 'lucide-vue-next/dist/esm/icons/pencil.js'
 import TimiDockStatus from './TimiDockStatus.vue'
+import TimiDockProgress from './TimiDockProgress.vue'
+import TimiChoices from './TimiChoices.vue'
 import { timiIcon } from '~/utils/timiIcons'
+import { timiChoiceContext } from '~/utils/timiResponseFormat'
 import { TIMI_DAY_PHRASES, timiDisciplineRedMix, timiPhraseOfDay } from '~/composables/useTimi'
 import { useTimiDemoQuota } from '~/composables/useTimiDemoQuota'
 
@@ -164,7 +187,7 @@ const props = defineProps<{ attachedDock?: boolean }>()
 const emit = defineEmits<{ ready: []; close: [] }>()
 const {
   progressLabel, progressIconId, phase, pendingCard, pendingOptions, activeChatId, messages, status, loadHistory, editUserMessage,
-  retryLast, regenerateReply, regeneratingId, regenerationError, cancelQueued, applyWidgetAction,
+  retryLast, regenerateReply, regeneratingId, regenerationError, cancelQueued, applyWidgetAction, appliedActions,
 } = useTimi()
 const progressIcon = computed(() => progressIconId.value ? timiIcon(progressIconId.value) : ({
   context: MessageCircle, request: MessageCircle, model: Brain, search: Search,
@@ -260,6 +283,9 @@ const redMixPercent = ref(0)
 const composer = ref<{
   startQuestion: (value: string) => void
   startEdit: (id: string, text: string) => void
+  choose: (option: string) => void
+  isAsking: boolean
+  hasVisibleChoices: () => boolean
   focus: () => void
   getPanelRect: () => DOMRect | undefined
 } | null>(null)
@@ -287,11 +313,15 @@ const hasDockFeedback = computed(() => docked.value && showSummary.value && hasR
   (!demoBlocked.value || lastDockMessage.value !== null))
 const dockNotice = computed(() => {
   if (!hasDockFeedback.value) return ''
-  return status.value === 'typing' || status.value === 'error' || messages.value.at(-1)?.role !== 'agent'
+  return status.value !== 'typing' && (status.value === 'error' || messages.value.at(-1)?.role !== 'agent')
     ? result.value
     : ''
 })
-const showDockResult = computed(() => hasDockFeedback.value && !dockNotice.value)
+const showDockProgress = computed(() => hasDockFeedback.value && status.value === 'typing')
+const showDockResult = computed(() => hasDockFeedback.value && status.value !== 'typing' && !dockNotice.value)
+const showDockChoices = computed(() => docked.value && !pendingCard.value && status.value !== 'typing' && pendingOptions.value.length > 0)
+const showDockContent = computed(() => composer.value?.isAsking !== false && (showDockProgress.value || showDockResult.value || showDockChoices.value))
+const dockResultText = computed(() => showDockChoices.value ? timiChoiceContext(result.value, lastDockMessage.value?.question) : result.value)
 
 function closeDock() {
   emit('close')
@@ -311,6 +341,11 @@ watch(docked, compact => {
   if (compact) stopSky()
   else nextTick(startSky)
 })
+const dockContentEl = ref<HTMLElement | null>(null)
+// Reset only when a new answer replaces the progress/result, not as its content changes.
+watch([() => lastDockMessage.value?.id, showDockProgress], () => {
+  if (dockContentEl.value) dockContentEl.value.scrollTop = 0
+}, { flush: 'post' })
 const hubRoot = ref<HTMLElement | null>(null)
 const composerInset = ref<number | null>(null)
 let composerTop: number | null = null
@@ -1168,13 +1203,23 @@ watch(
 
   .timi-hub.is-docked {
     block-size: auto;
-    max-block-size: min(44dvh, calc(100dvh - var(--app-header-stack, var(--space-16)) - var(--space-16)));
+    max-block-size: min(54dvh, calc(100dvh - var(--app-header-stack, var(--space-16)) - var(--space-16)));
+    overflow: hidden;
+    box-shadow: none;
+  }
+
+  .timi-hub__dock-content {
+    @include hide-scrollbar;
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: var(--space-2);
+    min-block-size: 0;
+    padding: var(--space-3) var(--space-3) var(--space-2);
     overflow-y: auto;
     overscroll-behavior: contain;
-    box-shadow: none;
 
     > * { flex-shrink: 0; }
-    > :deep(.dock-status) { flex-shrink: 1; }
   }
 
   .timi-hub.is-attached {

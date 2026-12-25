@@ -1,3 +1,4 @@
+import { awaitTimiSignal, timiBudgetSignal, readTimiResponseText, recordTimiTokenUsage, throwIfTimiBudgetExhausted, TimiBudgetError } from './timiBudget'
 import { markTimiProgress, type TimiWorkPhase } from './timiProgress'
 import type { AiConfig } from './aiConfig'
 import type { ChatMessage } from './aiProvider'
@@ -6,6 +7,7 @@ import { normalizeReply, type TimiAction } from './aiProtocol'
 import { TIMI_RESULT_INSTRUCTION, type AiPromptWorkspaceSnapshot } from './aiPrompt'
 import { parseTimiResult, timiResultTool, type ResultKind } from './timiResult'
 import { allowsGuideChanges, allowedGuideActions, safeGuideValue } from './timiGuide'
+import { timiResultKind } from './timiIntent'
 import { collectTimiSearch, publicSearchQuery, refinedPublicSearchQuery, timiWebMode, type TimiSearchEvidence } from './aiSearch'
 import { TIMI_OPTION_ICON_IDS } from '../../shared/timiOptionIcons'
 
@@ -23,32 +25,33 @@ const tool = (name: string, description: string, properties: Record<string, unkn
 // Tools propose typed local actions. Only the authenticated route and client
 // may authorize/apply them; read tools never accept arbitrary user IDs.
 export const TIMI_TOOLS = [
-  tool('decompose_goal', 'Строит дерево цели. Передай черновик этапов, только запись на доску требует прямой команды.', { goal_text: str, horizon, stages: { type: 'array', maxItems: 12, items: { type: 'object', properties: { title: str, tasks: { type: 'array', items: str, maxItems: 3 }, description: str, parent: { type: 'integer' } }, required: ['title'] } } }, ['goal_text','horizon']),
-  tool('create_task', 'Предложить конкретную задачу на текущей доске', { title: str, horizon, date: str, time: str }, ['title','horizon']),
+  tool('decompose_goal', 'Строит дерево цели на выбранной доступной доске. Передай черновик этапов, только запись на доску требует прямой команды.', { goal_text: str, horizon, board_id: str, stages: { type: 'array', maxItems: 12, items: { type: 'object', properties: { title: str, tasks: { type: 'array', items: str, maxItems: 3 }, description: str, parent: { type: 'integer' } }, required: ['title'] } } }, ['goal_text','horizon']),
+  tool('create_task', 'Создать задачу на выбранной доступной доске; board_id укажи, если пользователь назвал доску', { title: str, horizon, date: str, time: str, board_id: str }, ['title','horizon']),
+  tool('update_task', 'Изменить задачу на любой доступной доске; передай board_id, если доска явно выбрана', { task_id: str, new_title: str, horizon, date: str, time: str, board_id: str }, ['task_id']),
+  tool('complete_task', 'Отметить выполненной задачу на любой доступной доске', { task_id: str, board_id: str }, ['task_id']),
+  tool('delete_task', 'Предложить удаление одной точно указанной задачи на любой доступной доске', { task_id: str, board_id: str }, ['task_id']),
   tool('create_habit', 'Создать ежедневную привычку, не разовую задачу', { title: str }, ['title']),
   tool('update_board', 'Переименовать одну явно выбранную доступную доску по точному id', { board_id: str, name: str }, ['board_id','name']),
   tool('delete_board', 'Предложить удаление одной явно указанной личной доски; сервер запросит отдельное подтверждение', { board_id: str }, ['board_id']),
-  tool('delete_task', 'Удалить одну личную задачу или привычку по точному ID из workspace, с возможностью восстановления из корзины', { task_id: str }, ['task_id']),
   tool('delete_tasks', 'Предложить массовое удаление только по прямой просьбе; привычки исключаются по умолчанию. При просьбе удалить все привычки применяется только к ним. Требуется подтверждение', {}, []),
   tool('reset_analytics', 'Предложить сброс личной истории выполнений, уровней и очков лиги; выполненные задачи снова откроются. Требует отдельного подтверждения', {}, []),
-  tool('complete_task', 'Отметить выполненной одну задачу или сегодняшнюю привычку по точному ID', { task_id: str }, ['task_id']),
-  tool('update_task', 'Переименовать или изменить срок задачи, переименовать привычку по точному ID', { task_id: str, title: str, horizon, date: str, time: str }, ['task_id']),
-  tool('create_branch', 'Создать ветку на текущей доске только по прямой просьбе', { title: str }, ['title']),
   tool('update_branch', 'Переименовать ветку текущей доски по точному ID', { branch_id: str, name: str }, ['branch_id','name']),
   tool('move_branch_to_board', 'Перенести ветку со связанными этапами на другую личную доску по точным ID; потребуется подтверждение', { branch_id: str, target_board_id: str }, ['branch_id','target_board_id']),
   tool('delete_branch', 'Удалить пустую ветку или отсоединить ветку с этапами; потребуется подтверждение', { branch_id: str }, ['branch_id']),
-  tool('create_milestone', 'Создать этап в указанной ветке текущей доски; необязательные задачи этапа', { title: str, branch: str, tasks: strings }, ['title','branch']),
-  tool('update_milestone', 'Переименовать или обновить описание этапа на текущей доске по точному ID', { stage_id: str, name: str, description: str }, ['stage_id']),
-  tool('move_milestone', 'Переместить этап между ветками текущей доски по точным ID', { stage_id: str, branch: str }, ['stage_id','branch']),
-  tool('delete_milestone', 'Удалить этап текущей доски по точному ID', { stage_id: str }, ['stage_id']),
-  tool('add_stage_tasks', 'Добавить задачи указанному этапу текущей доски', { stage_id: str, tasks: strings }, ['stage_id','tasks']),
-  tool('link_stages', 'Связать два этапа текущей доски по точным ID', { from: str, to: str }, ['from','to']),
   tool('restore_task', 'Восстановить из корзины личную задачу или привычку по точному ID из deletedTasks', { task_id: str }, ['task_id']),
   tool('unarchive_task', 'Вернуть личную задачу из архива с необязательным новым горизонтом', { task_id: str, horizon }, ['task_id']),
   tool('reopen_task', 'Вернуть завершённую личную задачу в работу', { task_id: str }, ['task_id']),
-  tool('archive_task', 'Предложить архивирование одной открытой задачи из workspace', { task_id: str }, ['task_id']),
-  tool('move_task', 'Перенести задачу на другой временной горизонт либо дату, не на чужую доску', { task_id: str, horizon, date: str, time: str }, ['task_id']),
+  tool('archive_task', 'Архивировать одну открытую задачу на любой доступной доске', { task_id: str, board_id: str }, ['task_id']),
+  tool('move_task', 'Изменить горизонт или срок задачи на любой доступной доске', { task_id: str, horizon, date: str, time: str, board_id: str }, ['task_id']),
   tool('create_board', 'Предложить новую доску, только на компьютере и если прямо попросили; имена друзей должны быть точными', { title: str, shared: { type: 'boolean' }, collaborators: strings }, ['title']),
+  tool('create_branch', 'Создать ветку на выбранной доступной доске', { title: str, board_id: str }, ['title']),
+  tool('create_milestone', 'Создать этап в ветке выбранной доступной доски, при необходимости сразу с задачами', { title: str, branch: str, tasks: { type: 'array', items: str, maxItems: 8 }, board_id: str }, ['title']),
+  tool('update_milestone', 'Изменить этап на любой доступной доске', { milestone_id: str, title: str, description: str, board_id: str }, ['milestone_id']),
+  tool('delete_milestone', 'Предложить удаление точно указанного этапа на любой доступной доске', { milestone_id: str, board_id: str }, ['milestone_id']),
+  tool('move_milestone', 'Переместить этап в другую ветку той же доступной доски', { milestone_id: str, branch: str, board_id: str }, ['milestone_id','branch']),
+  tool('add_stage_tasks', 'Добавить задачи к этапу на любой доступной доске', { milestone_id: str, tasks: { type: 'array', items: str, maxItems: 8 }, board_id: str }, ['milestone_id','tasks']),
+  tool('link_stages', 'Создать зависимость между этапами одной доступной доски', { from: str, to: str, board_id: str }, ['from','to']),
+  tool('advance_plan', 'Закрыть текущий этап и активировать следующий на выбранной доступной доске', { board_id: str }, []),
   tool('get_life_profile', 'Получить только относящиеся к текущей просьбе разрешённые поля своего профиля', {}, []),
   tool('update_life_profile', 'Проверить возможность сохранения поля; изменение только по явной команде пользователя и с согласием', { field: str, value: str }, ['field','value']),
   tool('search_web', 'Поиск публичных фактов и реальных страниц по текущему запросу до ответа. Не передавай личную информацию, историю или содержимое доски.', { query: str }, ['query']),
@@ -79,10 +82,10 @@ function parsedArgs(raw: string): Record<string, unknown> | null {
   } catch { return null }
 }
 
-function normalizedProposal(action: unknown, ctx: ToolContext): TimiAction | undefined {
-  if (ctx.readOnly || !allowsGuideChanges(ctx.input)) return undefined
+function normalizedProposal(action: unknown, ctx: ToolContext, allowPlannerWrite = false): TimiAction | undefined {
+  if (ctx.readOnly || (!allowsGuideChanges(ctx.input) && !allowPlannerWrite)) return undefined
   const reply = normalizeReply(JSON.stringify({ message: 'Предложение', actions: [action] }))
-  const proposed = allowedGuideActions(ctx.input, reply?.actions ?? [])[0]
+  const proposed = allowedGuideActions(ctx.input, reply?.actions ?? [], allowPlannerWrite ? 'new' : null)[0]
   if (!proposed) return undefined
   if (['createBoard','deleteBoard'].includes(proposed.kind) && ctx.snapshot?.activeBoardOnly) return undefined
   if (['archiveTask','updateTask','deleteTask','completeTask'].includes(proposed.kind) &&
@@ -91,6 +94,7 @@ function normalizedProposal(action: unknown, ctx: ToolContext): TimiAction | und
 }
 
 export async function executeTimiTool(call: ModelCall, ctx: ToolContext): Promise<ToolResult> {
+  throwIfTimiBudgetExhausted()
   const args = parsedArgs(call.function.arguments)
   if (!args || !TIMI_TOOLS.some(tool => tool.function.name === call.function.name)) return { result: { error: 'Неизвестный или неверный инструмент' } }
   const taskProgress = (phase: 'tools' | 'search', subject?: RegExp) => {
@@ -116,15 +120,55 @@ export async function executeTimiTool(call: ModelCall, ctx: ToolContext): Promis
   switch (call.function.name) {
     case 'decompose_goal':
       if (!Array.isArray(args.stages)) return { result: 'Планируй через GROW: цель, этапы, проверяемые задачи. До трёх активных на горизонт.' }
-      proposal = { kind: 'createBoardPlan', payload: { horizon: args.horizon, stages: args.stages } }
-      if (!allowsGuideChanges(ctx.input)) return { result: { draft: args.stages.slice(0, 12), note: 'Текстовый черновик. Не записан на доску.' } }
+      proposal = { kind: 'createBoardPlan', payload: { horizon: args.horizon, stages: args.stages, boardId: args.board_id } }
+      if (!allowsGuideChanges(ctx.input) && !(timiResultKind(ctx.input) === 'plan' && Boolean(ctx.snapshot?.activeBoard?.id))) return { result: { draft: args.stages.slice(0, 12), note: 'Текстовый черновик. Не записан на доску.' } }
       break
     case 'create_task':
       if (!taskType) return { result: { error: 'Укажи горизонт' } }
-      proposal = { kind: 'createTask', payload: { title: args.title, type: taskType, dueDate: args.date, dueTime: args.time } }
+      proposal = { kind: 'createTask', payload: { title: args.title, type: taskType, dueDate: args.date, dueTime: args.time, boardId: args.board_id } }
+      break
+    case 'update_task':
+      proposal = { kind: 'updateTask', payload: {
+        id: args.task_id,
+        boardId: args.board_id,
+        ...(typeof args.new_title === 'string' && args.new_title.trim() ? { newTitle: args.new_title } : {}),
+        ...(taskType ? { type: taskType } : {}),
+        ...(typeof args.date === 'string' && args.date.trim() ? { dueDate: args.date } : {}),
+        ...(typeof args.time === 'string' && args.time.trim() ? { dueTime: args.time } : {}),
+      } }
+      break
+    case 'complete_task':
+      proposal = { kind: 'completeTask', payload: { id: args.task_id, boardId: args.board_id } }
+      break
+    case 'delete_task':
+      proposal = { kind: 'deleteTask', payload: { id: args.task_id, boardId: args.board_id } }
       break
     case 'create_habit':
       proposal = { kind: 'createHabit', payload: { title: args.title, frequency:'daily' } }
+      break
+    case 'create_branch':
+      proposal = { kind: 'createBranch', payload: { title: args.title, boardId: args.board_id } }
+      break
+    case 'create_milestone':
+      proposal = { kind: 'createMilestone', payload: { title: args.title, branch: args.branch, tasks: args.tasks, boardId: args.board_id } }
+      break
+    case 'update_milestone':
+      proposal = { kind: 'updateMilestone', payload: { id: args.milestone_id, name: args.title, description: args.description, boardId: args.board_id } }
+      break
+    case 'delete_milestone':
+      proposal = { kind: 'deleteMilestone', payload: { id: args.milestone_id, boardId: args.board_id } }
+      break
+    case 'move_milestone':
+      proposal = { kind: 'moveMilestone', payload: { id: args.milestone_id, branch: args.branch, boardId: args.board_id } }
+      break
+    case 'add_stage_tasks':
+      proposal = { kind: 'addStageTasks', payload: { id: args.milestone_id, tasks: args.tasks, boardId: args.board_id } }
+      break
+    case 'link_stages':
+      proposal = { kind: 'linkStages', payload: { from: args.from, to: args.to, boardId: args.board_id } }
+      break
+    case 'advance_plan':
+      proposal = { kind: 'advancePlan', payload: { scope: 'active', boardId: args.board_id } }
       break
     case 'update_board':
       proposal = { kind:'updateBoard', payload:{id:args.board_id,name:args.name} }
@@ -132,36 +176,16 @@ export async function executeTimiTool(call: ModelCall, ctx: ToolContext): Promis
     case 'delete_board':
       proposal = { kind:'deleteBoard', payload:{id:args.board_id} }
       break
-    case 'delete_task':
-      proposal = { kind: 'deleteTask', payload: { id: args.task_id } }; break
     case 'delete_tasks':
       proposal = { kind: 'deleteTasks', payload: { exceptTypes: ['HABIT'] } }; break
     case 'reset_analytics':
       proposal = { kind: 'resetAnalytics', payload: { scope: 'completion' } }; break
-    case 'complete_task':
-      proposal = { kind: 'completeTask', payload: { id: args.task_id } }; break
-    case 'update_task':
-      proposal = { kind: 'updateTask', payload: { id: args.task_id, newTitle: args.title, type: taskType, dueDate: args.date, dueTime: args.time } }; break
-    case 'create_branch':
-      proposal = { kind: 'createBranch', payload: { title: args.title } }; break
     case 'update_branch':
       proposal = { kind: 'updateBranch', payload: { id: args.branch_id, name: args.name } }; break
     case 'move_branch_to_board':
       proposal = { kind: 'moveBranchToBoard', payload: { id: args.branch_id, targetBoardId: args.target_board_id } }; break
     case 'delete_branch':
       proposal = { kind: 'deleteBranch', payload: { id: args.branch_id } }; break
-    case 'create_milestone':
-      proposal = { kind: 'createMilestone', payload: { title: args.title, branch: args.branch, tasks: args.tasks } }; break
-    case 'update_milestone':
-      proposal = { kind: 'updateMilestone', payload: { id: args.stage_id, name: args.name, description: args.description } }; break
-    case 'move_milestone':
-      proposal = { kind: 'moveMilestone', payload: { id: args.stage_id, branch: args.branch } }; break
-    case 'delete_milestone':
-      proposal = { kind: 'deleteMilestone', payload: { id: args.stage_id } }; break
-    case 'add_stage_tasks':
-      proposal = { kind: 'addStageTasks', payload: { id: args.stage_id, tasks: args.tasks } }; break
-    case 'link_stages':
-      proposal = { kind: 'linkStages', payload: { from: args.from, to: args.to } }; break
     case 'restore_task':
       proposal = { kind: 'restoreTask', payload: { id: args.task_id } }; break
     case 'unarchive_task':
@@ -169,10 +193,10 @@ export async function executeTimiTool(call: ModelCall, ctx: ToolContext): Promis
     case 'reopen_task':
       proposal = { kind: 'reopenTask', payload: { id: args.task_id } }; break
     case 'archive_task':
-      proposal = { kind: 'archiveTask', payload: { id: args.task_id } }
+      proposal = { kind: 'archiveTask', payload: { id: args.task_id, boardId: args.board_id } }
       break
     case 'move_task':
-      proposal = { kind: 'updateTask', payload: { id: args.task_id, type: taskType, dueDate: args.date, dueTime: args.time } }
+      proposal = { kind: 'updateTask', payload: { id: args.task_id, type: taskType, dueDate: args.date, dueTime: args.time, boardId: args.board_id } }
       break
     case 'create_board':
       proposal = { kind: 'createBoard', payload: { name: args.title, shared: args.shared, collaborators: args.collaborators } }
@@ -186,7 +210,7 @@ export async function executeTimiTool(call: ModelCall, ctx: ToolContext): Promis
     case 'search_web':
     case 'search_images': {
       const images = call.function.name === 'search_images'
-      if (images && timiWebMode(ctx.input) !== 'images') return { result: 'Пользователь не просил искать изображения. Не добавляй их автоматически.' }
+      if (timiWebMode(ctx.input) !== (images ? 'images' : 'web')) return { result: 'Пользователь не просил искать изображения. Не добавляй их автоматически.' }
       const query = refinedPublicSearchQuery(ctx.input, args.query, images)
       if (!query) return { result: 'Не определён публичный поисковый запрос без личных сведений. Уточни тему.' }
       // Permit only words from the current public text, never from memory or workspace.
@@ -208,7 +232,8 @@ export async function executeTimiTool(call: ModelCall, ctx: ToolContext): Promis
       return { result: evidence.block, search: evidence }
     }
   }
-  const action = normalizedProposal(proposal, ctx)
+  const explicitPlan = call.function.name === 'decompose_goal' && timiResultKind(ctx.input) === 'plan' && Boolean(ctx.snapshot?.activeBoard?.id)
+  const action = normalizedProposal(proposal, ctx, explicitPlan)
   return action ? { result: { proposed: action, applied: false }, action } : { result: { error: 'Нет прямого разрешения, данных или доступного действия. Ничего не изменено.' } }
 }
 
@@ -233,27 +258,32 @@ async function call(config: AiConfig, input: unknown[], maxTokens: number, mode:
     ? { tools: [timiResultTool], tool_choice: { type: 'function', function: { name: timiResultTool.function.name } } }
     : mode === 'auto' ? { tools: TIMI_TOOLS, tool_choice: 'auto' }
       : { tools: TIMI_TOOLS, tool_choice: 'none', response_format: { type: 'json_object' } }
+  const signal = timiBudgetSignal(config.timeoutMs, 'model', Math.min(maxTokens, 8000))
   try {
-    const response = await fetch(baseUrl + '/chat/completions', {
+    const response = await awaitTimiSignal(signal, () => fetch(baseUrl + '/chat/completions', {
       method: 'POST', headers: { authorization: 'Bearer ' + config.apiKey, 'content-type': 'application/json' },
-      redirect: 'error', signal: AbortSignal.timeout(config.timeoutMs),
+      redirect: 'error', signal,
       body: JSON.stringify({
         model: config.model, messages: input,
         ...timiCompletionParams(config, Math.min(maxTokens, 8000)),
         ...params,
       }),
-    })
+    }))
     if (response.status === 401 || response.status === 403) throw new AiProviderError('Агент не настроен на сервере.', 503)
     if (response.status === 429) throw new AiProviderError('Модель перегружена, попробуй через минуту.', 429)
     if (!response.ok) throw new AiProviderError(response.status === 402 ? 'Лимит расходов модели исчерпан. Попробуй позже.' : 'Модель не ответила.', response.status === 402 ? 503 : 502)
-    const raw = await response.text()
+    const raw = await readTimiResponseText(response, signal)
     if (raw.length > 200_000) throw new AiProviderError('Ответ модели слишком большой.', 502)
-    const choice = JSON.parse(raw)?.choices?.[0]
+    const payload = JSON.parse(raw)
+    recordTimiTokenUsage(payload?.usage)
+    const choice = payload?.choices?.[0]
     if (!choice?.message || choice.finish_reason === 'length' || (strict && choice.finish_reason !== 'tool_calls')) {
       throw incompleteTimiResponse()
     }
     return choice.message as AssistantToolMessage
   } catch (error) {
+    if (error instanceof TimiBudgetError) throw error
+    throwIfTimiBudgetExhausted()
     if (error instanceof AiProviderError) throw error
     if (error instanceof SyntaxError || (error instanceof Error && ['AbortError', 'TimeoutError'].includes(error.name))) throw incompleteTimiResponse()
     throw new AiProviderError('Не удалось связаться с моделью.', 502)
@@ -284,6 +314,7 @@ export async function requestTimiTools(config: AiConfig, messages: ChatMessage[]
   let external = ctx.externalAlreadyUsed ? 1 : 0
   let search: TimiSearchEvidence | null = null
   for (const invocation of first.tool_calls) {
+    throwIfTimiBudgetExhausted()
     markTimiProgress('tools')
     const externalTool = ['get_weather','get_economic_snapshot','search_web','search_images'].includes(invocation.function.name)
     const result = externalTool && ++external > 1 ? { result: 'Лимит внешних запросов' } : await executeTimiTool(invocation, ctx)

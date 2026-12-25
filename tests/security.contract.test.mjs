@@ -41,6 +41,7 @@ test('CORS allowlist is limited to local origins', async () => {
   assert.match(cors, /access-control-allow-credentials',\s*'true'/)
   assert.match(cors, /access-control-allow-methods',\s*'GET,POST,PUT,PATCH,DELETE,OPTIONS'/)
   assert.match(cors, /access-control-allow-headers',\s*'content-type,authorization'/)
+  assert.match(cors, /access-control-allow-headers',\s*'content-type,authorization,x-attachment-offset'/)
   assert.match(cors, /event\.method === 'OPTIONS'/)
   assert.match(cors, /setResponseStatus\(event, 204\)/)
   assert.doesNotMatch(cors, /\*/)

@@ -49,6 +49,12 @@ async function readStoredState(
   return (rows[0]?.payload as StoredSyncState | undefined) ?? {}
 }
 
+export async function readSyncStateStrict(userId: string): Promise<StoredSyncState> {
+  const sql = getDatabase()
+  if (!sql) throw new Error("Sync storage unavailable")
+  return readStoredState(sql, userId)
+}
+
 export async function readSyncState(userId: string): Promise<StoredSyncState> {
   try {
     const sql = getDatabase()

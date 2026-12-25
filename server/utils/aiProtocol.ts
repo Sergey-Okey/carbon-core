@@ -441,6 +441,8 @@ function normalizeAction(raw: unknown): TimiAction | null {
     }
   }
 
+  const boardId = str(payload.boardId, 80)
+  if (boardId && !['createBoard', 'updateBoard', 'deleteBoard', 'createHabit'].includes(kind)) clean.boardId = boardId
   return { kind, payload: clean }
 }
 

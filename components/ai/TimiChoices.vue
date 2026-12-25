@@ -1,7 +1,7 @@
 <template>
   <div
     class="timi-panel__choices"
-    :class="{ 'is-mobile': mobile }"
+    :class="{ 'is-mobile': mobile, 'is-flat': flat }"
     role="group"
     aria-label="Варианты ответа"
   >
@@ -30,7 +30,7 @@ import { timiIcon } from '~/utils/timiIcons'
 import { resolveTimiChoiceIcons } from '~/shared/timiOptionIcons'
 import type { TimiOption } from '~/composables/useTimi'
 
-const props = defineProps<{ question: string; options: TimiOption[]; mobile?: boolean; disabled?: boolean }>()
+const props = defineProps<{ question: string; options: TimiOption[]; mobile?: boolean; flat?: boolean; disabled?: boolean }>()
 const resolvedIcons = computed(() => resolveTimiChoiceIcons(props.options))
 const emit = defineEmits<{ choose: [label: string] }>()
 </script>
@@ -119,6 +119,48 @@ const emit = defineEmits<{ choose: [label: string] }>()
 
 .is-mobile {
   .timi-panel__choice { min-block-size: var(--space-11); }
+}
+
+
+.timi-panel__choices.is-flat {
+  display: grid;
+  flex: 0 0 auto;
+  max-block-size: none;
+  overflow: visible;
+  gap: var(--space-1);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+
+  .timi-panel__choices-head {
+    padding: var(--space-1) var(--space-2) var(--space-2);
+  }
+
+  .timi-panel__choices-question {
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semibold);
+  }
+
+  .timi-panel__choice {
+    min-block-size: var(--touch-target);
+    padding: var(--space-2);
+    gap: var(--space-3);
+    border: 0;
+    border-radius: var(--radius-sm);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+  }
+
+  .timi-panel__choice-icon {
+    inline-size: var(--space-6);
+    block-size: var(--space-6);
+    border-radius: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
