@@ -110,7 +110,9 @@ export function guideNextStep(input: string, snapshot: AiPromptWorkspaceSnapshot
   const line = commandText(input)
   const support = /^(?:поддержи меня|помоги вернуться к цели|дай маленький шаг|я застрял[а]?)[ ]*$/iu.test(line)
   const review = /^(?:подведи итоги|что (?:у меня )?получилось)$/iu.test(line)
-  if (!support && !review && !/^(?:что дальше|с чего начать|следующий шаг|покажи следующий шаг|какой следующий шаг|как продвигается цель|проверь прогресс)(?: на (?:этой |активной )?доске)?$/iu.test(line)) return null
+  const analyticsRequest = /^(?:(?:покажи|дай|сделай|проведи|подведи|проанализируй|оцени|проверь)\s+)?(?:подробн\p{L}*\s+)?(?:статистик\p{L}*|аналитик\p{L}*|отч[её]т\p{L}*|продуктивност\p{L}*|нагрузк\p{L}*|просроченн\p{L}* задач\p{L}*|прогресс)(?:\s+(?:по|на)\s+(?:этой|активной)\s+доск\p{L}*)?$/iu.test(line)
+  const nextRequest = /^(?:что дальше|с чего начать|следующий шаг|покажи следующий шаг|какой следующий шаг|как продвигается цель|проверь прогресс)(?: на (?:этой |активной )?доске)?$/iu.test(line)
+  if (!support && !review && !analyticsRequest && !nextRequest) return null
   if (!snapshot) return null
   const active = snapshot.activeBoard
   if (!active?.id) return null
@@ -121,31 +123,67 @@ export function guideNextStep(input: string, snapshot: AiPromptWorkspaceSnapshot
   const done = new Set(stages.filter(s => s.status === 'completed').map(s => s.id))
   const dependencies = Array.isArray(plan?.dependencies) ? plan.dependencies.filter(link => Array.isArray(link) && link.length === 2) : []
   const linked = new Set(stages.filter(s => !done.has(s.id)).map(s => s.id))
-  const today = typeof snapshot.nowLocal === 'string' ? snapshot.nowLocal.slice(0, 10) : ''
-  const tasks = (Array.isArray(snapshot.tasks) ? snapshot.tasks : []).filter(task => task && !task.done &&
-    task.type !== 'HABIT' && task.type !== 'PURCHASE' && typeof task.title === 'string' && !looksLikeSecret(task.title))
-    .flatMap(task => {
-      const stageIds = Array.isArray(task.stageIds) ? task.stageIds : []
-      const eligible = stageIds.filter(id => linked.has(id) && !dependencies.some(([from, to]) => to === id && !done.has(from!)))
-      if (!(task.onBoard || stageIds.some(id => linked.has(id))) || (stageIds.length && !eligible.length)) return []
-      const due = typeof task.due === 'string' && /^\d{4}-\d{2}-\d{2}$/u.test(task.due) ? task.due : ''
-      const time = typeof task.time === 'string' ? task.time : ''
-      const conflict = due && time && Array.isArray(plan?.conflicts) && plan.conflicts.includes(due + 'T' + time)
-      const overdue = due && today && (due < today || (due === today && time && due + 'T' + time < (snapshot.nowLocal ?? '')))
-      if (conflict || (due && today && due > today)) return []
-      const activeLink = eligible.find(id => activeStages.has(id))
-      return [{ task, stage: stages.find(s => s.id === (activeLink ?? eligible[0])), rank: overdue ? 0 : due === today ? 1 : activeLink ? 2 : 3, due }]
-    }).sort((a, b) => a.rank - b.rank || a.due.localeCompare(b.due))
-  // Send facts, never a prewritten reply for the model to echo.
-  const picked = tasks[0]
+  const nowLocal = typeof snapshot.nowLocal === 'string' ? snapshot.nowLocal : ''
+  const today = nowLocal.slice(0, 10)
+  const boardTasks = (Array.isArray(snapshot.tasks) ? snapshot.tasks : []).filter(task => {
+    if (!task || task.type === 'HABIT' || task.type === 'PURCHASE' || typeof task.title !== 'string' || looksLikeSecret(task.title)) return false
+    const stageIds = Array.isArray(task.stageIds) ? task.stageIds : []
+    return Boolean(task.onBoard || stageIds.some(id => stages.some(stage => stage.id === id)))
+  })
+  const taskStats = boardTasks.reduce((acc, task) => {
+    if (task.done) {
+      acc.completed += 1
+      return acc
+    }
+    acc.open += 1
+    const due = typeof task.due === 'string' && /^\d{4}-\d{2}-\d{2}$/u.test(task.due) ? task.due : ''
+    const time = typeof task.time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/u.test(task.time) ? task.time : ''
+    if (due && today && (due < today || (due === today && time && nowLocal && due + 'T' + time < nowLocal))) acc.overdue += 1
+    if (due && today && due === today) acc.dueToday += 1
+    if (!due) acc.unscheduled += 1
+    return acc
+  }, { completed: 0, open: 0, overdue: 0, dueToday: 0, unscheduled: 0 })
+  const partial = Boolean(plan?.partial)
+  const analytics = {
+    visibleTasks: boardTasks.length,
+    completedTasks: taskStats.completed,
+    openTasks: Number.isFinite(plan?.openTasks) ? plan!.openTasks : taskStats.open,
+    overdueTasks: Number.isFinite(plan?.overdueTasks) ? plan!.overdueTasks : taskStats.overdue,
+    dueToday: taskStats.dueToday,
+    unscheduledTasks: taskStats.unscheduled,
+    completedToday: Number.isFinite(snapshot.stats?.doneToday) ? snapshot.stats!.doneToday : undefined,
+    completedThisWeek: Number.isFinite(snapshot.stats?.doneWeek) ? snapshot.stats!.doneWeek : undefined,
+    streak: Number.isFinite(snapshot.stats?.streak) ? snapshot.stats!.streak : undefined,
+    focusMinutesToday: Number.isFinite(snapshot.focus?.todayMinutes) ? snapshot.focus!.todayMinutes : undefined,
+    focusSessionsToday: Number.isFinite(snapshot.focus?.sessions) ? snapshot.focus!.sessions : undefined,
+    totalStages: stages.length,
+    completedStages: done.size,
+    activeStages: activeStages.size,
+    completionRate: !partial && boardTasks.length ? Math.round(taskStats.completed / boardTasks.length * 100) : undefined,
+    partial,
+  }
+  const eligibleTasks = boardTasks.filter(task => !task.done).flatMap(task => {
+    const stageIds = Array.isArray(task.stageIds) ? task.stageIds : []
+    const eligible = stageIds.filter(id => linked.has(id) && !dependencies.some(([from, to]) => to === id && !done.has(from!)))
+    if (!(task.onBoard || stageIds.some(id => linked.has(id))) || (stageIds.length && !eligible.length)) return []
+    const due = typeof task.due === 'string' && /^\d{4}-\d{2}-\d{2}$/u.test(task.due) ? task.due : ''
+    const time = typeof task.time === 'string' ? task.time : ''
+    const conflict = due && time && Array.isArray(plan?.conflicts) && plan.conflicts.includes(due + 'T' + time)
+    const overdue = due && today && (due < today || (due === today && time && due + 'T' + time < nowLocal))
+    if (conflict || (due && today && due > today)) return []
+    const activeLink = eligible.find(id => activeStages.has(id))
+    return [{ task, stage: stages.find(s => s.id === (activeLink ?? eligible[0])), rank: overdue ? 0 : due === today ? 1 : activeLink ? 2 : 3, due }]
+  }).sort((a, b) => a.rank - b.rank || a.due.localeCompare(b.due))
+  const picked = eligibleTasks[0]
   return {
-    intent: review ? 'review' : support ? 'support' : 'next',
+    intent: analyticsRequest ? 'analytics' : review ? 'review' : support ? 'support' : 'next',
+    analytics,
     visibleStages: stages.length,
     completedStages: done.size,
-    partial: Boolean(plan?.partial),
+    partial,
     completed: review ? stages.filter(s => done.has(s.id) && typeof s.title === 'string' && !looksLikeSecret(s.title))
       .slice(0, 3).map(s => s.title.slice(0, 90)) : undefined,
-    candidate: picked && !review ? {
+    candidate: picked && !review && !analyticsRequest ? {
       title: picked.task.title.slice(0, 160),
       stage: typeof picked.stage?.title === 'string' && !looksLikeSecret(picked.stage.title) ? picked.stage.title.slice(0, 120) : undefined,
       due: picked.due || undefined,
@@ -153,7 +191,6 @@ export function guideNextStep(input: string, snapshot: AiPromptWorkspaceSnapshot
     } : null,
   }
 }
-
 export function allowsGuideChanges(input: string) {
   const line = commandText(input)
   if (/^(?:не\s|почему|зачем|когда|можно ли|стоит ли|как )/iu.test(line)) return false
