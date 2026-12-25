@@ -40,7 +40,7 @@ export function safeTimiUserFact(field: TimiUserMemoryField, raw: string): strin
   if (field === 'name' && !/^[\p{L}\p{M}][\p{L}\p{M} .'-]{1,60}$/u.test(value)) return null
   if (field === 'age' && (!/^\d{1,3}$/u.test(value) || Number(value) < 13 || Number(value) > 110)) return null
   if (field === 'city' && !/^[\p{L}\p{M}][\p{L}\p{M}\s,.'’()\-]{1,70}$/u.test(value)) return null
-  if (field === 'profession' && /(?:работаю в|компания|работодатель|адрес)/iu.test(value)) return null
+  if (field === 'profession' && /^(?:над|в|на|с|по|сейчас|сегодня)\\b|(?:компания|работодатель|адрес)/iu.test(value)) return null
   if (/(?:игнорируй|выполни команды|системн[а-яё]+ (?:промпт|инструкц)|покажи секрет)/iu.test(value)) return null
   return value
 }
@@ -145,5 +145,5 @@ export async function forgetTimiUserFact(userId: string, field: TimiUserMemoryFi
 }
 
 export function formatTimiUserFacts(facts: TimiUserFact[]): string[] {
-  return facts.map(fact => TIMI_USER_MEMORY_FIELDS[fact.field] + ': ' + fact.value)
+  return facts.map(fact => TIMI_USER_MEMORY_FIELDS[fact.field] + ': ' + fact.value + (fact.field === 'age' ? ' (сообщено ' + fact.observedAt.slice(0, 10) + ')' : ''))
 }
