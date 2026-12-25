@@ -258,6 +258,28 @@ describe('useTimi: недостающие типы отмены', () => {
     expect(timi.appliedActions.value).toContain(report)
   })
 
+  it('keeps created-task undo pending when any linked board becomes read-only', async () => {
+    const branches = useBranchesStore()
+    const tasks = useTasksStore()
+    const firstBoardId = branches.activeBoardId
+    const timi = await apply([{
+      kind: 'createTask',
+      payload: { title: 'Созданная задача', type: 'TASK_DAY', boardId: firstBoardId },
+    }])
+    const created = tasks.tasks.find(task => task.title === 'Созданная задача')!
+    const report = timi.appliedActions.value[0]
+    expect(created).toBeTruthy()
+
+    const second = branches.addBoard({ name: 'Вторая доска' })!
+    branches.withBoardContext(second.id, () => branches.linkTaskToActiveBoard(created.id))
+    branches.updateBoard(second.id, { shared: true, role: 'viewer' })
+    timi.undoAppliedAction(report.id)
+    await flushPromises()
+
+    expect(tasks.tasks.some(task => task.id === created.id)).toBe(true)
+    expect(timi.appliedActions.value).toContain(report)
+  })
+
   it('keeps task undo pending when any linked board becomes read-only', async () => {
     const branches = useBranchesStore()
     const tasks = useTasksStore()
