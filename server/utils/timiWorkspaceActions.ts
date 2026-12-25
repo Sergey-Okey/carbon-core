@@ -106,6 +106,8 @@ export function authorizeWorkspaceActions(
     const memberships = ids.map(id => getBoard(id)).filter((board): board is typeof boards[number] => Boolean(board))
     // Task records are global. A mutation must not affect an unlisted or read-only board.
     if (!memberships.length || memberships.length !== ids.length || memberships.some(board => !canEdit(board))) return undefined
+    if (explicitBoard && !ids.includes(explicitBoard.id)) return undefined
+    if (ids.length === 1 && explicitId && String(explicitId) !== ids[0]) return undefined
     return chooseBoard(ids, ids.length === 1 ? undefined : explicitId)
   }
   const boardForStage = (query: string, explicitId?: unknown) => {
@@ -113,6 +115,7 @@ export function authorizeWorkspaceActions(
       stage.id === query || stage.title.toLocaleLowerCase() === query.toLocaleLowerCase(),
     ))
     const ids = matches.map(board => board.id)
+    if (explicitBoard && !ids.includes(explicitBoard.id)) return undefined
     if (ids.length === 1) return explicitId && String(explicitId) !== ids[0] ? undefined : chooseBoard(ids)
     return chooseBoard(ids, explicitId)
   }
@@ -179,9 +182,11 @@ export function authorizeWorkspaceActions(
       const toBoards = boards.filter(board => (board.stages || []).some(stage => stage.id === to || stage.title.toLocaleLowerCase() === to.toLocaleLowerCase()))
       const common = fromBoards.filter(board => toBoards.some(other => other.id === board.id))
       const commonIds = common.map(item => item.id)
-      const board = commonIds.length === 1
-        ? (p.boardId && String(p.boardId) !== commonIds[0] ? undefined : chooseBoard(commonIds))
-        : chooseBoard(commonIds, p.boardId)
+      const board = explicitBoard && !commonIds.includes(explicitBoard.id)
+        ? undefined
+        : commonIds.length === 1
+          ? (p.boardId && String(p.boardId) !== commonIds[0] ? undefined : chooseBoard(commonIds))
+          : chooseBoard(commonIds, p.boardId)
       if (!board || from === to) continue
       out.push({ ...action, payload: { ...p, boardId: board.id } })
       continue
