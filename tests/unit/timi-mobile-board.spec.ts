@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { flushPromises } from '@vue/test-utils'
 import { $fetch } from '#build/fetch'
-import { useTimi } from '~/composables/useTimi'
+import { buildTimiSnapshot, useTimi } from '~/composables/useTimi'
 import { useTaskFilters } from '~/composables/useTaskFilters'
 import { useAuthStore } from '~/stores/auth.store'
 import { useBranchesStore } from '~/stores/branches.store'
@@ -48,6 +48,21 @@ describe('mobile web Timi works on the current board', () => {
     useTimi().clear()
     window.innerWidth = originalWidth
     vi.mocked($fetch).mockReset()
+  })
+
+  it('includes standalone task records alongside board-linked tasks in the all-board snapshot', () => {
+    const boards = useBranchesStore()
+    const tasks = useTasksStore()
+    const linked = tasks.addTask({ title: 'Связанная задача', type: 'TASK_DAY', tagIds: [] })!
+    boards.linkTaskToActiveBoard(linked.id)
+    const standalone = tasks.addTask({ title: 'Личная задача', type: 'TASK_WEEK', tagIds: [] })!
+
+    const snapshot = buildTimiSnapshot(false)
+    const linkedRow = snapshot.tasks.find(task => task.id === linked.id)
+    const standaloneRow = snapshot.tasks.find(task => task.id === standalone.id)
+
+    expect(linkedRow?.boardIds).toContain(boards.activeBoardId)
+    expect(standaloneRow).toMatchObject({ onBoard: false, boardIds: [], stageIds: [] })
   })
 
   it('links a standalone task to an already populated board so it appears in Tasks and remains undoable', async () => {
