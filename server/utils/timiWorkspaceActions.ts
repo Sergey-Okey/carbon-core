@@ -133,9 +133,16 @@ export function authorizeWorkspaceActions(
 
     if (['updateTask', 'completeTask', 'deleteTask', 'archiveTask'].includes(action.kind)) {
       const titleQuery = String(p.title ?? '').trim().toLocaleLowerCase()
-      const matchingTasks = id
+      let matchingTasks = id
         ? taskRows.filter(row => row?.id === id && row.type?.startsWith('TASK_'))
         : titleQuery ? taskRows.filter(row => row?.title?.trim().toLocaleLowerCase() === titleQuery && row.type?.startsWith('TASK_')) : []
+      if (!id && titleQuery) {
+        if (explicitBoard) matchingTasks = matchingTasks.filter(row => taskBoardIds(row).includes(explicitBoard.id))
+        else {
+          const activeMatches = matchingTasks.filter(row => taskBoardIds(row).includes(activeId))
+          if (activeMatches.length) matchingTasks = activeMatches
+        }
+      }
       const task = matchingTasks.length === 1 ? matchingTasks[0] : undefined
       const resolvedId = task?.id || id
       const matchingHabits = id
