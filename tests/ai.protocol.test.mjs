@@ -282,6 +282,14 @@ test('agent protocol watches for secret-like strings', () => {
   assert.equal(looksLikeSecret('мой пароль 1234'), true)
   assert.equal(looksLikeSecret('sk-abcdef0123456789'), true)
   assert.equal(looksLikeSecret('люблю утренние задачи'), false)
+  assert.equal(looksLikeSecret('Уточнить сервис, гарантию и требования к подключению'), false)
+  assert.equal(looksLikeSecret('Подключение и включение оборудования'), false)
+  assert.equal(looksLikeSecret('ключевой этап проверки'), false)
+  assert.equal(looksLikeSecret('ключ доступа'), true)
+  assert.equal(looksLikeSecret('API_ключ'), true)
+  assert.equal(looksLikeSecret('APIключ'), true)
+  assert.equal(looksLikeSecret('Список ключей доступа'), true)
+  assert.equal(looksLikeSecret('ключ12345'), true)
 })
 
 test('updateMilestone keeps only the three known statuses', () => {

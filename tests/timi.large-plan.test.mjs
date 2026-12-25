@@ -16,7 +16,9 @@ function structured(stages,write='createBoardPlan'){
  return JSON.stringify({message:'Подробный план открытия предприятия.',question:'',options:[],stages,search:'',write,name:'',branch:''})
 }
 test('30-stage 60-task structured result is preserved exactly, including all parent indices and full text',()=>{
- const stages=stagesOf(30),raw=parseTimiResult(structured(stages),'plan',false,true)
+ const stages=stagesOf(30)
+ stages[17].tasks[1]='Уточнить сервис, гарантию и требования к подключению'
+ const raw=parseTimiResult(structured(stages),'plan',false,true)
  assert.ok(raw)
  assert.equal(timiResultTool.function.parameters.properties.stages.items.properties.parent.maximum,MAX_TIMI_PLAN_STAGES-2)
  const reply=normalizeReply(raw)
@@ -45,6 +47,8 @@ test('40-stage 120-task cap rejects overflow, duplicate, malformed and forward d
  assert.equal(normalizeTimiPlanStages(duplicate),null)
  const tooMany=structuredClone(full);tooMany[39].tasks.push('Additional task')
  assert.equal(normalizeTimiPlanStages(tooMany),null)
+ const secret=structuredClone(full);secret[39].tasks[2]='Внести API_ключ доступа'
+ assert.equal(parseTimiResult(structured(secret),'plan',false,true),null)
  const incomplete=structuredClone(full);incomplete[39].tasks=[]
  assert.equal(normalizeTimiPlanStages(incomplete),null)
 })

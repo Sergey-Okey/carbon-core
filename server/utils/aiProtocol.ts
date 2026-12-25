@@ -100,7 +100,7 @@ const TASK_TYPES = new Set(['TASK_DAY', 'TASK_WEEK', 'TASK_MONTH', 'TASK_YEAR', 
 const BULK_KINDS = new Set<TimiActionKind>(['deleteTasks', 'resetAnalytics'])
 
 const SECRET_PATTERN =
-  /(api[_-]?key|secret|password|passwd|token|парол|секрет|токен|ключ|пин|\bpin\b|\b\d{16}\b|sk-[a-z0-9]{10,}|-----begin)/i
+  /(api[_-]?key|secret|password|passwd|token|парол|секрет|токен|(?<!\p{L})(?:api[_\s-]?)?ключ(?:ами|ом|ей|ам|ах|а|у|е|и)?(?!\p{L})|пин|\bpin\b|\b\d{16}\b|sk-[a-z0-9]{10,}|-----begin)/iu
 
 export function looksLikeSecret(value: string): boolean {
   return SECRET_PATTERN.test(value)
