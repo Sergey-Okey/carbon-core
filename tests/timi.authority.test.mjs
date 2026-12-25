@@ -28,3 +28,19 @@ test('no target board from a different account and no partial acceptance',()=>{
   const action={kind:'updateTask',payload:{id:'t',boardId:'a'}}
   assert.equal(verifyTimiWorkspaceBatch([action,{kind:'deleteBoard',payload:{id:'unknown'}}],snapshot,authority),false)
 })
+
+test('persisted card anchor permits exact branch and unique task stage only',()=>{
+  const stage={id:'stage',name:'Stage',taskIds:['linked']}
+  const root={id:'branch',displayName:'Root',milestones:[stage]}
+  const state={branches:{boards:[{id:'a',branches:[root]}]},tasks:{tasks:[{id:'linked',type:'TASK_WEEK'},{id:'free',type:'TASK_WEEK'}]}}
+  const authority={state,shared:[]}, snapshot={activeBoard:{id:'a'},boards:[{id:'a',name:'Test'}]}
+  const allowed=(card,payload)=>verifyTimiWorkspaceBatch([{kind:'createBoardPlan',payload:{boardId:'a',...payload}}],{...snapshot,selectedCard:{...card,boardId:'a'}},authority)
+  assert.equal(allowed({id:'branch',kind:'branch'},{sourceBranchId:'branch'}),true)
+  assert.equal(allowed({id:'branch',kind:'branch'},{sourceStageId:'stage'}),false)
+  assert.equal(allowed({id:'linked',kind:'task'},{sourceStageId:'stage'}),true)
+  assert.equal(allowed({id:'linked',kind:'task'},{}),false)
+  assert.equal(allowed({id:'free',kind:'task'},{}),true)
+  assert.equal(allowed({id:'free',kind:'task'},{sourceStageId:'stage'}),false)
+  root.milestones.push({id:'second',taskIds:['linked']})
+  assert.equal(allowed({id:'linked',kind:'task'},{sourceStageId:'stage'}),false)
+})

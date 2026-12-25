@@ -117,8 +117,7 @@
       <template #node-branch-node="nodeProps">
         <BranchNode :data="nodeProps.data" :selected="isNodeSelected(nodeProps.id)"
           :show-wheel="showNodeWheel(nodeProps.id)" :can-edit="canEditSharedBoard"
-          @edit="openBranchEditor(nodeProps.data.branchId)"
-          @add-stage="addMilestoneToSelectedBranch(nodeProps.data.branchId)" />
+          @edit="openBranchEditor(nodeProps.data.branchId)" />
       </template>
       <template #node-milestone-node="nodeProps">
         <MilestoneNode :data="nodeProps.data" :selected="isNodeSelected(nodeProps.id)"
@@ -128,7 +127,6 @@
           :is-anchor="previewFrames[0]?.id === nodeProps.id"
           :can-propose="canEditSharedBoard"
           :proposing="stageProposals?.loading && stageProposals.stageId === nodeProps.id"
-          @propose="proposeStageBundles" @add-stage="addMilestoneToSelectedBranch"
           @edit="
           nodeProps.data.milestone &&
           openMilestoneEditor(nodeProps.data.milestone)

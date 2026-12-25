@@ -134,6 +134,23 @@ test('actual route materializes concrete plan even write:none; updates existing 
   assert.equal(anchored.actions[0].payload.sourceStageId,'stage')
   assert.deepEqual(anchored.actions[0].payload.stages.map(stage=>stage.parent??-1),[-1,-1,0])
 
+  // Branch and task card continuations go straight to an action and cannot use model-provided anchors.
+  const scopedBoard={...scope.boards[0],branchNodes:[{id:'branch-root',name:'Root'}],
+    stages:[{id:'stage',title:'Проверка',branchId:'branch-root',taskIds:['task-linked']}]}
+  const scopedTasks=[{id:'task-linked',title:'Linked',type:'TASK_WEEK',stageIds:['stage'],boardIds:['b']},{id:'free',title:'Standalone',type:'TASK_WEEK',stageIds:[],boardIds:[]}]
+  for(const [card, key, expected] of [
+    [{id:'branch-root',kind:'branch',boardId:'b'},'sourceBranchId','branch-root'],
+    [{id:'task-linked',kind:'task',boardId:'b'},'sourceStageId','stage'],
+    [{id:'free',kind:'task',boardId:'b'},'sourceStageId',undefined],
+  ]){
+    queue.push({constraints:[],risks:[],priority:'Следующие шаги'},{structured:{message:'Продолжение',question:'',options:[],stages:child,search:'',write:'none',name:'',branch:''}})
+    const result=await post({text:'Продолжи эту карточку: 3 этапа и 6 задач',snapshot:{...selected,boards:[scopedBoard],tasks:scopedTasks,selectedCard:card}})
+    assert.equal(result.actions[0].kind,'createBoardPlan')
+    assert.equal(result.actions[0].payload[key],expected)
+  }
+  queue.push({constraints:[],risks:[],priority:'Только совет'},{structured:{message:'План в тексте',question:'',options:[],stages:child,search:'',write:'createBoardPlan',name:'',branch:''}})
+  const advice=await post({text:'Составь план продолжения, только текст, не создавай ничего',snapshot:{...selected,boards:[scopedBoard],tasks:scopedTasks}})
+  assert.deepEqual(advice.actions,[])
   queue.push({message:'Следующие шаги',question:null,options:[],actions:[plan],widget:{kind:'list',title:'Продолжение',items:[{label:'Оценить поток',hint:'Замерить утром'},{label:'Проверить спрос',hint:'Опросить покупателей'}]}})
   const preview=await post({purpose:'stage-continuation-preview',text:'Предложи продолжение от selectedStage и верни три последовательных этапа. Ничего не создавай. Верни список продолжений: actions: [], widget kind list, liveWidget:null.',snapshot:selected})
   assert.deepEqual(preview.actions,[])

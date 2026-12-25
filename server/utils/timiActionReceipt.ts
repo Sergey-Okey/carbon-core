@@ -161,6 +161,13 @@ export function buildTimiReceiptPlan(actions:TimiAction[],state:StoredSyncState,
         beforeStages=rows(anchor.parent.milestones).map(stage=>digest(salt,txt(stage.id)))
         if(beforeStages.length>512)return null
       }
+      if(p.sourceBranchId){
+        const anchors=items(state,'branch').filter(item=>txt(item.board?.id)===board&&txt(item.record.id)===p.sourceBranchId)
+        if(anchors.length!==1||p.sourceStageId)return null
+        operation='update';target=txt(anchors[0]!.record.id)
+        beforeStages=rows(anchors[0]!.record.milestones).map(stage=>digest(salt,txt(stage.id)))
+        if(beforeStages.length>512)return null
+      }
       const stages=normalizeTimiPlanStages(p.stages)
       if(!stages||stages.length>MAX_TIMI_PLAN_STAGES)return null
       planStages=stages.map((stage,index)=>({name:digest(salt,stage.title),...(txt(stage.description)?{description:digest(salt,stage.description)}:{}),tasks:strings(stage.tasks).map(title=>digest(salt,title)),parent:typeof stage.parent==='number'&&Number.isInteger(stage.parent)&&stage.parent>=0&&stage.parent<index?stage.parent:null}))
@@ -179,6 +186,10 @@ export function buildTimiReceiptPlan(actions:TimiAction[],state:StoredSyncState,
           const anchors=items(state,'stage').filter(item=>txt(item.board?.id)===board&&txt(item.record.id)===p.sourceStageId)
           if(anchors.length!==1||!anchors[0]?.parent)return null
           parent=txt(anchors[0].parent.id);sourceStage=digest(salt,p.sourceStageId)
+        }else if(p.sourceBranchId){
+          const roots=items(state,'branch').filter(item=>txt(item.board?.id)===board&&txt(item.record.id)===p.sourceBranchId)
+          if(roots.length!==1)return null
+          parent=txt(roots[0]!.record.id);sourceStage=digest(salt,p.sourceBranchId)
         }else if(p.branch){
           const branch=items(state,'branch').filter(item=>txt(item.board?.id)===board&&(txt(item.record.id)===p.branch||txt(item.record.displayName)===p.branch))
           if(branch.length!==1)return null

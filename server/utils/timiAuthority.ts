@@ -111,7 +111,23 @@ export function verifyTimiWorkspaceBatch(actions:TimiAction[], snapshot:AiPrompt
     const board=boards.get(boardId)!
     if(kind==='deleteBoard' && (board.shared||snapshot?.mobile||boards.size<=1))return false
     if(stageKinds.has(kind)&&!stageRecord(board,taskId))return false
-    if(p.sourceStageId && (!(kind==='createMilestone'||kind==='createBoardPlan') || snapshot?.selectedCard?.kind!=='milestone' || snapshot.selectedCard.boardId!==boardId || snapshot.selectedCard.id!==p.sourceStageId || !stageRecord(board,id(p.sourceStageId))))return false
+    if (kind==='createMilestone'||kind==='createBoardPlan') {
+      if (board.shared || p.sourceStageId && p.sourceBranchId) return false
+      const card=snapshot?.selectedCard
+      if (card) {
+        if(card.boardId!==boardId)return false
+        if(card.kind==='milestone'){
+          if(p.sourceStageId!==card.id||!stageRecord(board,card.id)||p.sourceBranchId)return false
+        }else if(card.kind==='branch'){
+          if(p.sourceBranchId!==card.id||id(branchRecord(board,card.id)?.id)!==card.id||p.sourceStageId)return false
+        }else if(card.kind==='task'){
+          const task=tasks.get(card.id)
+          if(!task||!id(task.type).startsWith('TASK_')||p.sourceBranchId||memberships(card.id).some(id=>id!==boardId))return false
+          const linked=rows(board.doc.branches).flatMap(branch=>rows(branch.milestones)).filter(stage=>strings(stage.taskIds).includes(card.id))
+          if(linked.length>1||linked.length===1&&p.sourceStageId!==id(linked[0]?.id)||linked.length===0&&p.sourceStageId)return false
+        }else return false
+      }else if(p.sourceStageId||p.sourceBranchId)return false
+    }else if(p.sourceStageId||p.sourceBranchId)return false
     if((kind==='moveMilestone'||kind==='createMilestone') && p.branch && !branchRecord(board,id(p.branch)))return false
     if(branchKinds.has(kind)&&!branchRecord(board,taskId||id(p.branch)))return false
     if(kind==='moveBranchToBoard'&&!checkBoard(id(p.targetBoardId),true))return false

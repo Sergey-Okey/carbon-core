@@ -72,9 +72,7 @@
 import { Handle, Position } from '@vue-flow/core'
 import BoardNodeCard from './BoardNodeCard.vue'
 import MessageCircle from 'lucide-vue-next/dist/esm/icons/message-circle.js'
-import Sparkles from 'lucide-vue-next/dist/esm/icons/sparkles.js'
 import BoardTimiWheel, { type BoardWheelAction } from './BoardTimiWheel.vue'
-import PenSquare from 'lucide-vue-next/dist/esm/icons/square-pen.js'
 import PlusCircle from 'lucide-vue-next/dist/esm/icons/circle-plus.js'
 import type { BranchNodeData, Milestone } from '~/types/branch.types'
 import type { Task } from '~/types/task.types'
@@ -97,35 +95,25 @@ const props = defineProps<{
   ghost?: boolean
   isAnchor?: boolean
 }>()
-const emit = defineEmits<{ edit: [milestone: Milestone]; propose: [id: string]; 'add-stage': [source: string] }>()
+const emit = defineEmits<{ edit: [milestone: Milestone] }>()
 
 const tasksStore = useTasksStore()
-const { askAboutCard } = useTimi()
+const { askAboutCard, continueCardPlan, status } = useTimi()
 const branchesStore = useBranchesStore()
 const milestone = computed(() => props.data.milestone!)
 
+const canTimiWrite = computed(() => props.canPropose && !branchesStore.getActiveBoard()?.shared)
 const wheelActions = computed<BoardWheelAction[]>(() => [
-  ...(props.canPropose && milestone.value.status === "active" ? [
-    { id: "propose", label: "Предложить продолжение", icon: Sparkles, disabled: props.proposing },
-  ] : []),
-  { id: "ask", label: "Спросить Тими об этапе", icon: MessageCircle },
-  ...(props.canPropose ? [
-    { id: "add", label: "Продолжить самому: добавить этап", icon: PlusCircle },
-  ] : []),
+  { id: 'ask', label: 'Спросить Тими об этапе', icon: MessageCircle },
+  ...(canTimiWrite.value ? [{ id: 'continue', label: 'Продолжить этап с Тими', icon: PlusCircle, disabled: status.value === 'typing' }] : []),
 ])
 
 function onWheelAction(id: string, opener: HTMLButtonElement) {
-  if (id === "ask") {
-    const stage = milestone.value
-    askAboutCard({
-      id: stage.id, kind: "milestone", title: stage.name,
-      description: stage.description?.trim().slice(0, 1000),
-      boardId: branchesStore.activeBoardId,
-    }, opener)
-  }
-  if (!props.canPropose) return
-  if (id === "propose" && !props.proposing && milestone.value.status === "active") emit("propose", milestone.value.id)
-  if (id === "add") emit("add-stage", milestone.value.id)
+  const stage = milestone.value
+  const card = { id: stage.id, kind: 'milestone' as const, title: stage.name,
+    description: stage.description?.trim().slice(0, 1000), boardId: branchesStore.activeBoardId }
+  if (id === 'ask') askAboutCard(card, opener)
+  if (id === 'continue' && canTimiWrite.value) void continueCardPlan(card)
 }
 
 // Угасание: этап без обновлений и выполненных задач приглушается —

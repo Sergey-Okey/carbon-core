@@ -57,9 +57,8 @@
 import { Handle, Position } from '@vue-flow/core'
 import BoardNodeCard from './BoardNodeCard.vue'
 import PlusCircle from 'lucide-vue-next/dist/esm/icons/circle-plus.js'
-import ListChecks from 'lucide-vue-next/dist/esm/icons/list-checks.js'
+import MessageCircle from 'lucide-vue-next/dist/esm/icons/message-circle.js'
 import BoardTimiWheel, { type BoardWheelAction } from './BoardTimiWheel.vue'
-import PenSquare from 'lucide-vue-next/dist/esm/icons/square-pen.js'
 import type { BranchNodeData } from '~/types/branch.types'
 import { boardIconComponent, boardIconWeight } from '~/utils/boardIcons'
 import { portHandleId, type HandleSide } from '~/utils/boardPorts'
@@ -75,26 +74,25 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   (e: 'edit', branchId: string): void
-  (e: 'add-stage'): void
 }>()
 
 const tasksStore = useTasksStore()
 const branchesStore = useBranchesStore()
 
+const { askAboutCard, continueCardPlan, status } = useTimi()
+const canTimiWrite = computed(() => props.canEdit && !branchesStore.getActiveBoard()?.shared)
 const wheelActions = computed<BoardWheelAction[]>(() => [
-  ...(props.canEdit ? [{ id: "add", label: "Добавить этап", icon: PlusCircle }] : []),
-  { id: "tasks", label: "Задачи ветки", icon: ListChecks },
-  ...(props.canEdit ? [{ id: "edit", label: "Изменить ветку", icon: PenSquare }] : []),
+  { id: 'ask', label: 'Спросить Тими о ветке', icon: MessageCircle },
+  ...(canTimiWrite.value ? [{ id: 'continue', label: 'Продолжить ветку с Тими', icon: PlusCircle, disabled: status.value === 'typing' }] : []),
 ])
 
-function onWheelAction(id: string) {
-  if (id === "tasks") {
-    togglePinned()
-    return
-  }
-  if (!props.canEdit) return
-  if (id === "add") emit("add-stage")
-  if (id === "edit") emit("edit", props.data.branchId)
+function onWheelAction(id: string, opener: HTMLButtonElement) {
+  const branch = branchesStore.branches.find(item => item.id === props.data.branchId)
+  if (!branch) return
+  const card = { id: branch.id, kind: 'branch' as const, title: branch.displayName,
+    description: branch.description?.trim().slice(0, 1000), boardId: branchesStore.activeBoardId }
+  if (id === 'ask') askAboutCard(card, opener)
+  if (id === 'continue' && canTimiWrite.value) void continueCardPlan(card)
 }
 
 const isExpanded = ref(false)

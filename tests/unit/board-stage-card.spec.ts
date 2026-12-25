@@ -8,6 +8,10 @@ import { useTasksStore } from '~/stores/tasks.store'
 import { useUIStore } from '~/stores/ui.store'
 import { useSettingsStore } from '~/stores/settings.store'
 import { useTimi } from '~/composables/useTimi'
+import { useAuthStore } from '~/stores/auth.store'
+import { $fetch } from '#build/fetch'
+
+vi.mock('#build/fetch', () => ({ $fetch: vi.fn() }))
 
 describe('Карточка этапа на доске', () => {
   it('передаёт все три действия через вынесенное меню этапа', async () => {
@@ -15,11 +19,16 @@ describe('Карточка этапа на доске', () => {
     setActivePinia(pinia)
     const board = useBranchesStore()
     const ui = useUIStore()
+    Object.assign(useAuthStore(), { currentUser: { id: 'card-qa' }, isAuthenticated: true, authMode: 'local' })
+    board.ensureBoardsHydrated()
+    useTimi().clear()
+    ui.closeAiAgent()
     useSettingsStore().animationsEnabled = false
     const { pendingCard } = useTimi()
     const branch = board.addBranch('Ветка', 'target')
     const stage = board.addMilestone(branch.id, 'Проверяемый этап')
     board.updateMilestone(stage.id, { status: 'active' })
+    vi.mocked($fetch).mockResolvedValue({ reply: { message:'Prepared', question:null, options:[], actions:[{kind:'createBoardPlan',payload:{boardId:board.activeBoardId,sourceStageId:stage.id,stages:[{title:'New stage',tasks:['New task']}]}}] }, persisted:false } as never)
 
     const canvas = document.createElement('div')
     canvas.className = 'vue-flow'
@@ -52,10 +61,16 @@ describe('Карточка этапа на доске', () => {
         await nextTick()
         expect(trigger.getAttribute('aria-expanded')).toBe('false')
       }
-      await choose('Предложить продолжение')
-      expect(wrapper.emitted('propose')).toEqual([[stage.id]])
-      await choose('Продолжить самому: добавить этап')
-      expect(wrapper.emitted('add-stage')).toEqual([[stage.id]])
+      await choose('Продолжить этап с Тими')
+      await flushPromises()
+      expect(wrapper.emitted('propose')).toBeUndefined()
+      expect(wrapper.emitted('add-stage')).toBeUndefined()
+      expect(ui.showAiAgent).toBe(false)
+      const request=vi.mocked($fetch).mock.calls.find(row=>row[0]==='/api/ai/act')?.[1]?.body as {snapshot:{selectedCard:{id:string,kind:string}}}
+      expect(request.snapshot.selectedCard).toMatchObject({id:stage.id,kind:'milestone'})
+      const next=board.branches[0]!.milestones.find(row=>row.name==='New stage')!
+      expect(next).toBeTruthy()
+      expect(board.edges.some(edge=>edge.source===stage.id&&edge.target===next.id)).toBe(true)
       await choose('Спросить Тими об этапе')
       expect(ui.showAiAgent).toBe(true)
       expect(pendingCard.value).toMatchObject({ id: stage.id, kind: 'milestone', title: 'Проверяемый этап' })
@@ -65,6 +80,8 @@ describe('Карточка этапа на доске', () => {
       canvas.remove()
       ui.closeAiAgent()
       pendingCard.value = null
+      useTimi().clear()
+      vi.mocked($fetch).mockReset()
     }
   })
 

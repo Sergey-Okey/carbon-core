@@ -230,10 +230,10 @@ test('action report is a distinct read-only summary with optional undo', () => {
 })
 
 test('panel clears the previous action report as soon as a new message is sent', () => {
-  assert.match(
-    timiSource,
-    /async function send\(text: string[\s\S]{0,1200}appliedActions\.value = \[\]/,
-  )
+  const start = timiSource.indexOf('async function send(text: string')
+  const history = timiSource.indexOf('const previous =', start)
+  assert.ok(start >= 0 && history > start)
+  assert.match(timiSource.slice(start, history), /appliedActions\.value = \[\]/)
 })
 
 test('keyboard keeps the compact card above the keyboard instead of squeezing it', () => {

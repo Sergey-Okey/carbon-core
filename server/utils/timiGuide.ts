@@ -1,6 +1,7 @@
 import { normalizeTimiPlanStages } from '../../shared/timiPlanLimits'
 import { looksLikeSecret, type TimiReply, type TimiAction } from './aiProtocol'
 import type { AiPromptWorkspaceSnapshot } from './aiPrompt'
+import { resolveCardAnchor } from './timiCardAnchor'
 
 export const GUIDE_FIELDS = {
   city: 'город',
@@ -340,7 +341,7 @@ export function planningConstraintText(input: string) {
   return input.replace(/не\s+(?:создавай|делай|добавляй)\s+(?:новую|отдельную|ещ[её]\s+одну)\s+(?:доску|ветку)/giu, ' ')
 }
 export function permitsImplicitPlan(input: string) {
-  return !/(?:гипотетическ|условный пример|для примера|в качестве примера|просто пример|пример плана|как составить план|не (?:создавай|записывай|меняй|добавляй)|без записи|только (?:текст|в чате)|не на доске|для вымышленн)/iu.test(planningConstraintText(input))
+  return !/(?:(?:^|\s)(?:посоветуй|дай совет|нужен совет)(?:\s|$)|(?:просто|только)\s+(?:обсуди|посоветуй|расскажи|объясни|предложи варианты)|гипотетическ|условный пример|для примера|в качестве примера|просто пример|пример плана|как составить план|не (?:создавай|записывай|меняй|добавляй)|без записи|только (?:текст|в чате)|не на доске|для вымышленн)/iu.test(planningConstraintText(input))
 }
 
 export function scopedPlanActions(actions: TimiAction[], snapshot: AiPromptWorkspaceSnapshot | null, mode: PlanWriteMode, input = ''): TimiAction[] {
@@ -377,7 +378,7 @@ export function scopedPlanActions(actions: TimiAction[], snapshot: AiPromptWorks
     const taskIds = new Set(tasks.map(task => task.id))
     const withBoard = (payload: Record<string, unknown>) => ({ ...payload, boardId: board.id })
     if (action.kind === 'createBoardPlan') {
-      if (mode === 'refine' && !(snapshot.selectedCard?.kind === 'milestone' && snapshot.selectedCard.boardId === board.id && stageIds.has(snapshot.selectedCard.id) && /продолж|дополни|добавь/iu.test(input))) return []
+      if (mode === 'refine' && !(snapshot.selectedCard && resolveCardAnchor(snapshot, board) !== null && /продолж|дополни|добавь/iu.test(input))) return []
       const { name: _name, ...payload } = p
       return [{ ...action, payload: withBoard(payload) }]
     }
@@ -385,7 +386,7 @@ export function scopedPlanActions(actions: TimiAction[], snapshot: AiPromptWorks
       return mode === 'new' ? [{ ...action, payload: withBoard(p) }] : []
     }
     if (action.kind === 'createMilestone') {
-      if (snapshot.selectedCard?.kind === 'milestone' && snapshot.selectedCard.boardId === board.id && stageIds.has(snapshot.selectedCard.id)) return [{ ...action, payload: withBoard(p) }]
+      if (snapshot.selectedCard && resolveCardAnchor(snapshot, board) !== null) return [{ ...action, payload: withBoard(p) }]
       const branchQuery = typeof p.branch === 'string' ? p.branch : ''
       const branchMatches = branchQuery
         ? branchRows.filter(row => row.id === branchQuery || row.name.toLocaleLowerCase() === branchQuery.toLocaleLowerCase())
