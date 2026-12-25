@@ -1596,7 +1596,10 @@ function undoAppliedAction(id: string) {
       branches.updateBoard(record.id, { name: record.name })
       break
     case 'updateMilestone':
-      if (!branches.withBoardContext(record.boardId, () => branches.updateMilestone(record.id, record.previous))) {
+      if (!branches.withBoardContext(record.boardId, () => {
+        branches.updateMilestone(record.id, record.previous)
+        return true
+      })) {
         undoRegistry.set(id, record)
         return
       }
