@@ -3,7 +3,7 @@ import test from 'node:test'
 import { createJiti } from 'jiti'
 
 const jiti = createJiti(import.meta.url)
-const { parseBingHtml, unwrapBingLink, buildSearchBlock, extractPage, isAiSearchPrivateAddress, readPage, parseDdgHtml, unwrapDdgLink } =
+const { parseBingHtml, unwrapBingLink, buildSearchBlock, extractPage, isAiSearchPrivateAddress, readPage, parseDdgHtml, unwrapDdgLink, timiSearchQueryVariants } =
   await jiti.import('../server/utils/aiSearch.ts')
 
 const BING_HTML = `
@@ -103,4 +103,14 @@ test('readPage refuses localhost, private IPs and file scheme', async () => {
   assert.equal(await readPage('http://169.254.169.254/latest/meta-data'), null)
   assert.equal(await readPage('file:///etc/passwd'), null)
   assert.equal(await readPage('http://localhost:3005/api/health'), null)
+})
+
+
+test('search recovery creates a bounded focused variant from public query words only', () => {
+  const variants = timiSearchQueryVariants('Найди мне пожалуйста информацию COF Board сегодня')
+  assert.equal(variants.length, 2)
+  assert.equal(variants[0], 'информацию COF Board сегодня')
+  assert.equal(variants[1], 'COF Board сегодня')
+  assert.deepEqual(timiSearchQueryVariants('Фотографии северного сияния', 'images'), ['северного сияния'])
+  assert.deepEqual(timiSearchQueryVariants('мой пароль и личные данные'), [])
 })
