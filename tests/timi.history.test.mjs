@@ -483,6 +483,11 @@ test('late context lookup cancels account changes but keeps target-board work af
     if (change === 'return') auth.currentUser = { id: 'alice' }
     calls[0].resolve({ reminders: [] })
     calls[1].resolve({ friends: [] })
+    if (change === 'board') {
+      await tick()
+      assert.equal(calls.length, 3)
+      calls[2].resolve(reply('Ответ'))
+    }
     await pending
     assert.equal(calls.length, change === 'board' ? 3 : 2)
     if (change === 'board') {
