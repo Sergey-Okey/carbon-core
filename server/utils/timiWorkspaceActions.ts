@@ -167,10 +167,11 @@ export function authorizeWorkspaceActions(
       if (action.kind === 'createMilestone' && p.branch && !boardForBranch(String(p.branch), board)) continue
       if (action.kind === 'decorateBranch' && !boardForBranch(String(p.branch ?? ''), board)) continue
       if (action.kind === 'createTask') {
-        if (desired === 'habit' || p.type === 'HABIT') {
+        if (desired === 'habit') {
           out.push({ kind: 'createHabit', payload: { title: p.title, frequency: 'daily' } })
           continue
         }
+        if (p.type === 'HABIT') continue
         const type = horizon || (typeof p.type === 'string' && p.type.startsWith('TASK_') ? p.type : 'TASK_DAY')
         if (p.dueTime && type !== 'TASK_DAY') continue
         out.push({ ...action, payload: { ...p, type, boardId: board.id, ...(due ? { dueDate: due } : {}) } })
