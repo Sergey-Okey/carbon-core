@@ -111,6 +111,8 @@ export function authorizeWorkspaceActions(
     return chooseBoard(ids, ids.length === 1 ? undefined : explicitId)
   }
   const boardForStage = (query: string, explicitId?: unknown) => {
+    const exactIdExists = boards.some(board => (board.stages || []).some(stage => stage.id === query))
+    if (boards.some(board => board.stagesPartial) && !exactIdExists) return undefined
     const matches = boards.filter(board => (board.stages || []).some(stage =>
       stage.id === query || stage.title.toLocaleLowerCase() === query.toLocaleLowerCase(),
     ))
@@ -126,6 +128,7 @@ export function authorizeWorkspaceActions(
     return matches.length === 1 ? matches[0] : undefined
   }
   const boardForBranch = (query: string, board?: typeof boards[number]) => {
+    if (board?.branchesPartial && !(board.branchNodes || []).some(branch => branch.id === query)) return undefined
     const candidates = board ? [board] : boards
     const matches = candidates.filter(item => (item.branchNodes || []).some(branch => branch.id === query || branch.name.toLocaleLowerCase() === query.toLocaleLowerCase()))
     return matches.length === 1 ? matches[0] : undefined
@@ -138,6 +141,7 @@ export function authorizeWorkspaceActions(
     if (['createBoard', 'updateBoard', 'deleteBoard'].includes(action.kind)) continue
 
     if (['updateTask', 'completeTask', 'deleteTask', 'archiveTask'].includes(action.kind)) {
+      if (!id && snapshot?.tasksPartial) continue
       const titleQuery = String(p.title ?? '').trim().toLocaleLowerCase()
       let matchingTasks = id
         ? taskRows.filter(row => row?.id === id && row.type?.startsWith('TASK_'))
@@ -176,7 +180,7 @@ export function authorizeWorkspaceActions(
     }
 
     if (action.kind === 'deleteTasks') {
-      if (snapshot?.mobile || snapshot?.activeBoardOnly) continue
+      if (snapshot?.mobile || snapshot?.activeBoardOnly || snapshot?.tasksPartial) continue
       out.push(action)
       continue
     }
@@ -194,6 +198,9 @@ export function authorizeWorkspaceActions(
     if (action.kind === 'linkStages') {
       const from = String(p.from ?? '')
       const to = String(p.to ?? '')
+      if (boards.some(board => board.stagesPartial) &&
+          (!boards.some(board => (board.stages || []).some(stage => stage.id === from)) ||
+           !boards.some(board => (board.stages || []).some(stage => stage.id === to)))) continue
       const fromBoards = boards.filter(board => (board.stages || []).some(stage => stage.id === from || stage.title.toLocaleLowerCase() === from.toLocaleLowerCase()))
       const toBoards = boards.filter(board => (board.stages || []).some(stage => stage.id === to || stage.title.toLocaleLowerCase() === to.toLocaleLowerCase()))
       const common = fromBoards.filter(board => toBoards.some(other => other.id === board.id))
@@ -218,6 +225,7 @@ export function authorizeWorkspaceActions(
       const board = chooseBoard(boards.map(item => item.id), p.boardId)
       if (!board) continue
       if (action.kind === 'advancePlan') {
+        if (board.stagesPartial || snapshot?.tasksPartial) continue
         const linkedTasks = taskRows.filter(task => taskBoardIds(task).includes(board.id))
         if (linkedTasks.some(task => !chooseTaskBoard(task, board.id))) continue
       }
