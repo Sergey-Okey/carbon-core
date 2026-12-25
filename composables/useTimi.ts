@@ -545,13 +545,8 @@ export function buildTimiSnapshot(activeBoardOnly = false) {
   let trimPass = 0
   while (snapshotSize() > 52_000 && trimPass < 16) {
     const taskRows = snapshot.tasks || []
-    if (taskRows.length > 40) {
-      const nextLength = Math.max(40, Math.floor(taskRows.length * 0.75))
-      snapshot.tasks = taskRows.slice(0, nextLength)
-      snapshot.tasksPartial = true
-    } else {
-      let changed = false
-      snapshot.boards = snapshot.boards.map(board => {
+    let changed = false
+    snapshot.boards = snapshot.boards.map(board => {
         const stageRows = board.stages || []
         const branchRows = board.branchNodes || []
         const boardTaskIds = board.taskIds || []
@@ -573,11 +568,17 @@ export function buildTimiSnapshot(activeBoardOnly = false) {
           partial: Boolean(board.partial || nextStages < stageRows.length || nextBranches < branchRows.length || nextTaskIds < boardTaskIds.length || nextDependencies < dependencyRows.length),
         }
       })
-      if (!changed && taskRows.length > 10) {
-        snapshot.tasks = taskRows.slice(0, Math.max(10, Math.floor(taskRows.length * 0.5)))
-        snapshot.tasksPartial = true
-      } else if (!changed) break
+    if (!changed && taskRows.length > 40) {
+      const nextLength = Math.max(40, Math.floor(taskRows.length * 0.75))
+      snapshot.tasks = taskRows.slice(0, nextLength)
+      snapshot.tasksPartial = true
+      changed = true
+    } else if (!changed && taskRows.length > 10) {
+      snapshot.tasks = taskRows.slice(0, Math.max(10, Math.floor(taskRows.length * 0.5)))
+      snapshot.tasksPartial = true
+      changed = true
     }
+    if (!changed) break
     trimPass += 1
   }
   return snapshot
