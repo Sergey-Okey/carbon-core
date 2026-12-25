@@ -240,9 +240,10 @@ const appliedActions = ref<TimiActionReport[]>([])
 type TimiTaskBoardLink = {
   taskId: string
   boardId: string
-  branchId: string
-  direct: boolean
-  milestoneIds: string[]
+  branchId?: string
+  direct?: boolean
+  milestoneIds?: string[]
+  snapshotOnly?: boolean
 }
 
 type TimiUndoRecord =
