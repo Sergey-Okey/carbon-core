@@ -121,7 +121,7 @@ export function guideNextStep(input: string, snapshot: AiPromptWorkspaceSnapshot
   const mentioned = boards.filter(board => {
     const name = board.name.trim().toLocaleLowerCase()
     return name && (line.includes('«' + name + '»') || line.includes('"' + name + '"') ||
-      line.split(/[^\\p{L}\\p{N}]+/u).includes(name) || (name.includes(' ') && line.includes(name)))
+      line.split(/[^\p{L}\p{N}]+/u).includes(name) || (name.includes(' ') && line.includes(name)))
   })
   const longestMention = Math.max(0, ...mentioned.map(board => board.name.length))
   const explicitMatches = mentioned.filter(board => board.name.length === longestMention)
