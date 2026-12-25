@@ -80,9 +80,13 @@ export function prepareConfirmation(actions: TimiAction[], snapshot: AiPromptWor
       approved.push({ kind: action.kind, payload: { id: row.id, boardId: board.id } })
       summary.push((action.kind === 'archiveTask' ? 'Архивировать: ' : 'Удалить: ') + row.title.slice(0, 100))
     } else if (action.kind === 'deleteTasks') {
-      if (snapshot.tasksPartial || action.payload.includeArchived === true) return null // the full target set is not available.
+      if (snapshot.tasksPartial) return null // the full target set is not available.
       const except = new Set(Array.isArray(action.payload.exceptTypes) ? action.payload.exceptTypes : ['HABIT'])
-      const rows = visible.filter(task => !task.done && !(task as { archived?: boolean }).archived && !except.has(task.type))
+      const includeArchived = action.payload.includeArchived === true
+      const rows = visible.filter(task => {
+        const archived = Boolean((task as { archived?: boolean }).archived)
+        return !except.has(task.type) && (includeArchived ? (!task.done || archived) : (!task.done && !archived))
+      })
       if (!rows.length || rows.some(task => seen.has(task.id))) return null
       const expanded = rows.map(task => {
         const ids = (task as { boardIds?: string[] }).boardIds || []
