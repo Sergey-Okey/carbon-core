@@ -57,6 +57,9 @@ test('analytics request returns board-scoped metrics and excludes habits/foreign
     partial: false,
   })
   assert.equal(result.candidate, null)
+  assert.equal(guideNextStep('Какая статистика?', snapshot).intent, 'analytics')
+  assert.equal(guideNextStep('Что просрочено?', snapshot).intent, 'analytics')
+  assert.equal(guideNextStep('Сколько задач просрочено?', snapshot).intent, 'analytics')
 })
 
 test('partial analytics never reports a misleading completion percentage', () => {
