@@ -654,7 +654,10 @@ async function applyActions(
       pushReport(applied, 'warn', 'У выбранной доски нет прав на изменение.')
       continue
     }
-    const scopedIds = new Set(branches.getActiveBoardTaskIds({ strict: true }))
+    const scopedIds = new Set([
+      ...branches.getActiveBoardTaskIds({ strict: true }),
+      ...(activeBoard?.tasks || []).map(task => task.id),
+    ])
     const actionTasks = tasks.tasks.filter(task => task.type === 'HABIT' || scopedIds.has(task.id))
     if (action.kind === 'createTask' || action.kind === 'updateTask') {
       if ((payload.dueDate && !isReminderDateKey(payload.dueDate)) ||
