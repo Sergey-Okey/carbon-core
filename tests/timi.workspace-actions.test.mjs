@@ -106,6 +106,12 @@ test('all-board metadata authorizes explicit mutations on a non-active board',()
     [action('updateMilestone',{id:'foreign-stage',name:'Обновлённый этап',boardId:'test'})],
   )
   assert.deepEqual(
+    authorizeWorkspaceActions('Переименуй задачу «Чужая задача» на доске Тестовая',[
+      action('updateTask',{title:'Чужая задача',newTitle:'Новое название'}),
+    ],allBoardsSnapshot,null),
+    [action('updateTask',{title:'Чужая задача',newTitle:'Новое название',id:'foreign-task',boardId:'test'})],
+  )
+  assert.deepEqual(
     authorizeWorkspaceActions('Добавь задачи к этапу',[
       action('addStageTasks',{id:'Чужой этап',tasks:['Новая задача']}),
     ],allBoardsSnapshot,null),
