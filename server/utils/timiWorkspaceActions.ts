@@ -113,7 +113,7 @@ export function authorizeWorkspaceActions(
   const boardForStage = (query: string, explicitId?: unknown) => {
     const scopedBoards = explicitBoard ? [explicitBoard] : explicitId ? [getBoard(explicitId)].filter((board): board is typeof boards[number] => Boolean(board)) : boards
     const exactIdExists = scopedBoards.some(board => (board.stages || []).some(stage => stage.id === query))
-    if (scopedBoards.some(board => board.stagesPartial) && !exactIdExists) return undefined
+    if (scopedBoards.some(board => board.stagesPartial) && (!exactIdExists || !input.includes(query))) return undefined
     const matches = boards.filter(board => (board.stages || []).some(stage =>
       stage.id === query || stage.title.toLocaleLowerCase() === query.toLocaleLowerCase(),
     ))
@@ -129,7 +129,7 @@ export function authorizeWorkspaceActions(
     return matches.length === 1 ? matches[0] : undefined
   }
   const boardForBranch = (query: string, board?: typeof boards[number]) => {
-    if (board?.branchesPartial && !(board.branchNodes || []).some(branch => branch.id === query)) return undefined
+    if (board?.branchesPartial && (!(board.branchNodes || []).some(branch => branch.id === query) || !input.includes(query))) return undefined
     const candidates = board ? [board] : boards
     const matches = candidates.filter(item => (item.branchNodes || []).some(branch => branch.id === query || branch.name.toLocaleLowerCase() === query.toLocaleLowerCase()))
     return matches.length === 1 ? matches[0] : undefined
@@ -156,6 +156,7 @@ export function authorizeWorkspaceActions(
       }
       const task = matchingTasks.length === 1 ? matchingTasks[0] : undefined
       const resolvedId = task?.id || id
+      if (snapshot?.tasksPartial && resolvedId && snapshot.selectedCard?.id !== resolvedId && !input.includes(resolvedId)) continue
       const matchingHabits = id
         ? habitRows.filter(row => row?.id === id)
         : titleQuery ? habitRows.filter(row => row?.title?.trim().toLocaleLowerCase() === titleQuery) : []
@@ -203,7 +204,8 @@ export function authorizeWorkspaceActions(
       if (scopedStageBoards.some(board => board.dependenciesPartial)) continue
       if (scopedStageBoards.some(board => board.stagesPartial) &&
           (!scopedStageBoards.some(board => (board.stages || []).some(stage => stage.id === from)) ||
-           !scopedStageBoards.some(board => (board.stages || []).some(stage => stage.id === to)))) continue
+           !scopedStageBoards.some(board => (board.stages || []).some(stage => stage.id === to)) ||
+           !input.includes(from) || !input.includes(to))) continue
       const fromBoards = boards.filter(board => (board.stages || []).some(stage => stage.id === from || stage.title.toLocaleLowerCase() === from.toLocaleLowerCase()))
       const toBoards = boards.filter(board => (board.stages || []).some(stage => stage.id === to || stage.title.toLocaleLowerCase() === to.toLocaleLowerCase()))
       const common = fromBoards.filter(board => toBoards.some(other => other.id === board.id))
