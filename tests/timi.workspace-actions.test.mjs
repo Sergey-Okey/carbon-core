@@ -38,7 +38,7 @@ test('board management scope and task type/horizon are precise',()=>{
     tasks:[...viewerScope.tasks,{id:'foreign-task',title:'Задача другой доски',type:'TASK_WEEK',boardIds:['test']}],
   }
   assert.deepEqual(
-    authorizeWorkspaceActions('Измени задачу',[action('updateTask',{id:'foreign-task',boardId:'test',newTitle:'Обновлено'})],allBoardsSnapshot,null),
+    authorizeWorkspaceActions('Измени задачу',[action('updateTask',{id:'foreign-task',boardId:'test',newTitle:'Обновлено'})],editableOtherBoard,null),
     [action('updateTask',{id:'foreign-task',boardId:'test',newTitle:'Обновлено'})],
     'an exact board_id may select a unique non-active task board',
   )
@@ -298,7 +298,7 @@ test('authenticated H3 mocked provider and DB: real board action, confirmation b
   const {default:handler}=await jiti.import('../server/api/ai/act.post.ts');const {sessionTokenFor}=await jiti.import('../server/utils/oauth.ts');const {resetDatabasePool}=await jiti.import('../server/utils/database.ts');t.after(resetDatabasePool)
   const token=sessionTokenFor({id:'google:test',email:'test@example.test',name:'Test',avatar:'',provider:'google'})
   const app=createApp();app.use('/act',handler);const server=createServer(toNodeListener(app));await new Promise(r=>server.listen(0,'127.0.0.1',r));t.after(()=>new Promise(r=>server.close(r)))
-  const queue=[action('createBoard',{name:'Работа'}),action('updateBoard',{id:'test',name:'Проект'}),action('deleteBoard',{id:'test'}),action('deleteBoard',{id:'shared'}),action('createTask',{title:'Зарядка',type:'HABIT'}),action('createHabit',{title:'Отчёт'})]
+  const queue=[action('createBoard',{name:'Работа'}),action('updateBoard',{id:'test',name:'Проект'}),action('deleteBoard',{id:'test'}),action('deleteBoard',{id:'shared'}),action('createTask',{title:'Зарядка',type:'HABIT'}),action('createHabit',{title:'Зарядка'}),action('createTask',{title:'Отчёт',type:'TASK_MONTH'}),action('createHabit',{title:'Еженедельная'})]
   globalThis.fetch=async (target,options)=>{assert.equal(new URL(String(target)).hostname,'api.openai.com');const result=queue.shift();assert.ok(result,'unexpected model call');return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify({message:'Предлагаю указанное изменение.',actions:[result]})}}]})}
   const send=async (text,snapshot=scope)=>{const response=await oldFetch('http://127.0.0.1:'+server.address().port+'/act',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token},body:JSON.stringify({text,snapshot,chatId:'workspace-test'})});const value=await response.json();assert.equal(response.status,200,JSON.stringify(value));return value.reply}
   assert.equal((await send('Создай доску Работа')).actions[0].kind,'createBoard')
