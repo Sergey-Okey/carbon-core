@@ -67,6 +67,46 @@ test('analytics request returns board-scoped metrics and excludes habits/foreign
   assert.equal(guideNextStep('Сколько задач просрочено?', snapshot).intent, 'analytics')
 })
 
+test('all-board analytics aggregates unique tasks and stages across writable and read-only boards', () => {
+  const workspace = {
+    ...snapshot,
+    boards: [
+      {
+        id: 'board-1', name: 'Проект', totalTasks: 2, openTasks: 1, completedTasks: 1, overdueTasks: 1,
+        stages: [
+          { id: 'stage-done', title: 'Исследование', status: 'completed' },
+          { id: 'stage-active', title: 'Запуск', status: 'active' },
+        ],
+      },
+      {
+        id: 'board-2', name: 'Работа', role: 'viewer', shared: true,
+        totalTasks: 2, openTasks: 1, completedTasks: 1, overdueTasks: 0,
+        stages: [{ id: 'stage-review', title: 'Проверка', status: 'active' }],
+      },
+    ],
+    tasks: [
+      { id: 'one', title: 'Просроченная', type: 'TASK_DAY', due: '2026-12-24', boardIds: ['board-1'], stageIds: ['stage-active'] },
+      { id: 'shared', title: 'Общая задача', type: 'TASK_WEEK', done: true, boardIds: ['board-1', 'board-2'] },
+      { id: 'two', title: 'На сегодня', type: 'TASK_DAY', due: '2026-12-25', boardIds: ['board-2'], stageIds: ['stage-review'] },
+      { id: 'archived', title: 'Архивная', type: 'TASK_DAY', archived: true, boardIds: ['board-2'] },
+      { id: 'habit', title: 'Привычка', type: 'HABIT', boardIds: ['board-1'] },
+    ],
+  }
+  const result = guideNextStep('Покажи статистику по всем доскам', workspace)
+  assert.equal(result.intent, 'analytics')
+  assert.equal(result.analytics.boardName, 'Все доски')
+  assert.equal(result.analytics.visibleTasks, 3)
+  assert.equal(result.analytics.completedTasks, 1)
+  assert.equal(result.analytics.openTasks, 2)
+  assert.equal(result.analytics.overdueTasks, 1)
+  assert.equal(result.analytics.dueToday, 1)
+  assert.equal(result.analytics.totalStages, 3)
+  assert.equal(result.analytics.completedStages, 1)
+  assert.equal(result.analytics.activeStages, 2)
+  assert.equal(result.analytics.partial, false)
+  assert.equal(result.analytics.completionRate, 33)
+})
+
 test('partial analytics never reports a misleading completion percentage', () => {
   const result = guideNextStep('Проанализируй прогресс', {
     ...snapshot,
