@@ -1586,6 +1586,12 @@ function undoAppliedAction(id: string) {
   undoRegistry.delete(id)
   const tasks = useTasksStore()
   const branches = useBranchesStore()
+  const canMutateTaskAcrossBoards = (taskId: string) =>
+    branches.getTaskBoardLinks(taskId).every(link => {
+      const board = branches.boards.find(item => item.id === link.boardId)
+      return Boolean(board) && board!.role !== 'viewer' && board!.role !== 'copy' &&
+        (!board!.shared || ['owner', 'editor', 'member'].includes(board!.role ?? ''))
+    })
   switch (record.type) {
     case 'restoreTasks': {
       for (const taskId of record.ids) {
@@ -1624,6 +1630,10 @@ function undoAppliedAction(id: string) {
         undoRegistry.set(id, record)
         return
       }
+      if (record.taskIds.some(taskId => !canMutateTaskAcrossBoards(taskId))) {
+        undoRegistry.set(id, record)
+        return
+      }
       for (const taskId of record.taskIds) {
         if (tasks.tasks.some(task => task.id === taskId)) tasks.deleteTask(taskId)
       }
@@ -1636,6 +1646,11 @@ function undoAppliedAction(id: string) {
     case 'restoreBoardGraph': {
       const targetBoard = branches.boards.find(board => board.id === record.boardId)
       if (!targetBoard || targetBoard.role === 'viewer' || targetBoard.role === 'copy') {
+        undoRegistry.set(id, record)
+        return
+      }
+      if ([...record.createdTaskIds, ...record.taskUpdates.map(update => update.id)]
+        .some(taskId => !canMutateTaskAcrossBoards(taskId))) {
         undoRegistry.set(id, record)
         return
       }
