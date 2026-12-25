@@ -481,7 +481,7 @@ export function buildTimiSnapshot(activeBoardOnly = false) {
   const snapshot = {
     activeBoard: activeBoard ? { id: activeBoard.id, name: activeBoard.name } : null,
     ...(activeBoardOnly ? { activeBoardOnly: true as const } : {}),
-    mobile: import.meta.client && isMobileViewportNow(),
+    mobile: isMobileViewportNow(),
     activeBoardBranches: (branches.branches || []).map((branch) => ({
       id: branch.id,
       name: branch.displayName.slice(0, 100),
@@ -1936,7 +1936,7 @@ export function useTimi() {
       return
     }
     // Always include every accessible board. A selected card is context, not a workspace permission boundary.
-    const mobileWorkspace = import.meta.client && isMobileViewportNow()
+    const mobileWorkspace = isMobileViewportNow()
     const boardId = branches.activeBoardId
     const snapshot = {
       ...buildTimiSnapshot(false),
