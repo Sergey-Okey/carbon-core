@@ -89,4 +89,7 @@ test('second identical plan is skipped; refresh cannot apply and partial failure
   assert.match(client,/planTaskCount < requestedTasks/)
   assert.match(client,/if \(missingLinks\) pushReport/)
   assert.match(client,/Изменения не применены. Доска не обновлена/)
+  assert.match(client,/const activeBoardOnly = false/)
+  assert.doesNotMatch(client,/if \(expectedBoard !== branches\.activeBoardId\)/)
+  assert.doesNotMatch(client,/if \(boardId !== branches\.activeBoardId\) \{\s*pushMessage/)
 })
