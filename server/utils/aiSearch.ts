@@ -703,7 +703,7 @@ export function timiSearchQueryVariants(query: string, mode: TimiWebMode = 'web'
   const base = publicSearchQuery(query, mode === 'images')
   if (!base) return []
   if (mode === 'images') return [base]
-  const words = base.match(/[\\p{L}\\p{N}]+/gu) ?? []
+  const words = base.match(/[\p{L}\p{N}]+/gu) ?? []
   const focused = words.filter(word => !SEARCH_STOP_WORDS.has(word.toLocaleLowerCase('ru')))
   const variants = [base]
   if (focused.length >= 2) {
