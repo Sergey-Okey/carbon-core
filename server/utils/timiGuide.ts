@@ -119,6 +119,7 @@ export function guideNextStep(input: string, snapshot: AiPromptWorkspaceSnapshot
   if (!active?.id) return null
   const boards = Array.isArray(snapshot.boards) ? snapshot.boards : []
   const mentioned = boards.filter(board => {
+    if (!board || typeof board.name !== 'string') return false
     const name = board.name.trim().toLocaleLowerCase()
     return name && (line.includes('«' + name + '»') || line.includes('"' + name + '"') ||
       line.split(/[^\p{L}\p{N}]+/u).includes(name) || (name.includes(' ') && line.includes(name)))
