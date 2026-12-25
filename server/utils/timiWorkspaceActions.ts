@@ -67,7 +67,7 @@ export function authorizeWorkspaceActions(input: string, actions: TimiAction[], 
     if(action.kind==='linkStages' && (!activeStageIds.has(String(p.from??''))||!activeStageIds.has(String(p.to??''))||p.from===p.to))return []
     if(action.kind==='createMilestone' && (typeof p.branch==='string'?!branchNames.has(p.branch):branchRows.length>1))return []
     if(action.kind==='moveMilestone' && !branchNames.has(String(p.branch??'')))return []
-    if(['createBoardPlan','createBranch','advancePlan','decorateBoard'].includes(action.kind)&&(!activeBoard||snapshot?.readOnly))return []
+    if(['createBoardPlan','createBranch','createTask','createMilestone','advancePlan','decorateBoard'].includes(action.kind)&&(!activeBoard||snapshot?.readOnly))return []
     if(action.kind==='decorateBranch' && (!activeBoard||snapshot?.readOnly||!branchNames.has(String(p.branch??''))))return []
     if (action.kind==='createBoard'||action.kind==='updateBoard'||action.kind==='deleteBoard') return []
     if(action.kind==='createTask'||action.kind==='createHabit'){
