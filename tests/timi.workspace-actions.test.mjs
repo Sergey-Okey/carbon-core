@@ -31,10 +31,10 @@ test('board management scope and task type/horizon are precise',()=>{
   assert.equal(prepareConfirmation([action('deleteBoard',{id:'shared'})],viewerScope),null)
   assert.equal(prepareConfirmation([action('deleteBoard',{id:'test'}),action('deleteBoard',{id:'b'})],viewerScope),null)
   assert.deepEqual(bulkArchiveActions(viewerScope),[action('archiveTask',{id:'t',boardId:'b'})])
-  assert.deepEqual(authorizeWorkspaceActions('Добавь задачу на неделю зарядка',[action('createHabit',{title:'Зарядка'})],scope,null),[action('createTask',{title:'Зарядка',type:'TASK_WEEK'})])
+  assert.deepEqual(authorizeWorkspaceActions('Добавь задачу на неделю зарядка',[action('createHabit',{title:'Зарядка'})],scope,null),[action('createTask',{title:'Зарядка',type:'TASK_WEEK',boardId:'b'})])
   assert.deepEqual(authorizeWorkspaceActions('Создай привычку зарядка ежедневно',[action('createTask',{title:'Зарядка',type:'HABIT'})],scope,null),[action('createHabit',{title:'Зарядка',frequency:'daily'})])
   assert.deepEqual(authorizeWorkspaceActions('Создай привычку зарядка еженедельно',[action('createHabit',{title:'Зарядка'})],scope,null),[])
-  assert.equal(authorizeWorkspaceActions('Перенеси задачу на завтра',[action('updateTask',{id:'t',type:'TASK_YEAR',dueDate:'2026-12-24'})],scope,null)[0].payload.dueDate,'2026-12-23')
+  assert.deepEqual(authorizeWorkspaceActions('Перенеси задачу на завтра',[action('updateTask',{id:'t',type:'TASK_YEAR',dueDate:'2026-12-24'})],scope,null)[0].payload,{id:'t',type:'TASK_YEAR',dueDate:'2026-12-23',boardId:'b'})
   assert.deepEqual(authorizeWorkspaceActions('Отметь привычку зарядка',[action('completeTask',{id:'t'})],scope,null),[])
 })
 test('all-board metadata authorizes explicit mutations on a non-active board',()=>{
