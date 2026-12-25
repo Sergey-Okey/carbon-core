@@ -1594,6 +1594,15 @@ function undoAppliedAction(id: string) {
     })
   switch (record.type) {
     case 'restoreTasks': {
+      const linksEditable = record.links.every(link => {
+        const board = branches.boards.find(item => item.id === link.boardId)
+        return Boolean(board) && board!.role !== 'viewer' && board!.role !== 'copy' &&
+          (!board!.shared || ['owner', 'editor', 'member'].includes(board!.role ?? ''))
+      })
+      if (!linksEditable) {
+        undoRegistry.set(id, record)
+        return
+      }
       for (const taskId of record.ids) {
         if (!tasks.tasks.some(task => task.id === taskId) && !tasks.restoreTask(taskId)) {
           undoRegistry.set(id, record)
