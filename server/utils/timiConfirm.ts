@@ -9,7 +9,7 @@ export const CANCEL_ACTION = 'Отменить действие'
 
 function scopeOf(snapshot: AiPromptWorkspaceSnapshot | null): string | null {
   if (!snapshot?.activeBoard?.id || (snapshot.readOnly && snapshot.activeBoardOnly)) return null
-  const tasks = Array.isArray(snapshot.tasks) ? snapshot.tasks.filter(task => task && typeof task.id === 'string').map(task => [task.id, task.type, task.done, task.title, Boolean((task as { archived?: boolean }).archived), (task as { boardIds?: string[] }).boardIds || []]) : []
+  const tasks = Array.isArray(snapshot.tasks) ? snapshot.tasks.filter(task => task && typeof task.id === 'string').map(task => [task.id, task.type, task.done, task.title, Boolean((task as { archived?: boolean }).archived), Boolean(task.onBoard), (task as { boardIds?: string[] }).boardIds || []]) : []
   const habits = Array.isArray(snapshot.habits) ? snapshot.habits.filter(task => task && typeof task.id === 'string').map(task => [task.id, 'HABIT', task.title]) : []
   const boards = Array.isArray(snapshot.boards) ? snapshot.boards.filter(board => board && typeof board.id === 'string') : []
   return createHash('sha256').update(JSON.stringify([
@@ -36,14 +36,20 @@ export function isBulkArchiveRequest(input: string): boolean {
 
 export function bulkArchiveActions(snapshot: AiPromptWorkspaceSnapshot | null): TimiAction[] {
   if (!snapshot || snapshot.mobile || snapshot.tasksPartial || snapshot.planning?.partial || !Array.isArray(snapshot.tasks)) return []
-  return snapshot.tasks.filter(task => task && typeof task.id === 'string' && !task.done && !(task as { archived?: boolean }).archived && task.type?.startsWith('TASK_'))
-    .map(task => {
-      const boardIds = Array.isArray(task.boardIds) ? task.boardIds : []
-      const boardId = boardIds.includes(snapshot.activeBoard?.id || '')
-        ? snapshot.activeBoard?.id
-        : boardIds[0]
-      return { kind: 'archiveTask', payload: { id: task.id, ...(boardId ? { boardId } : {}) } }
-    })
+  const boards = Array.isArray(snapshot.boards) ? snapshot.boards : []
+  const canEdit = (board: typeof boards[number] | undefined) => Boolean(board) && board!.role !== 'viewer' && board!.role !== 'copy' &&
+    (!board!.shared || ['owner', 'editor', 'member'].includes(board!.role ?? ''))
+  return snapshot.tasks.filter(task => {
+    if (!task || typeof task.id !== 'string' || task.done || (task as { archived?: boolean }).archived || !task.type?.startsWith('TASK_')) return false
+    const ids = Array.isArray(task.boardIds) && task.boardIds.length ? task.boardIds : task.onBoard && snapshot.activeBoard?.id ? [snapshot.activeBoard.id] : []
+    if (snapshot.activeBoardOnly && !ids.includes(snapshot.activeBoard?.id || '')) return false
+    const memberships = ids.map(id => boards.find(board => board.id === id))
+    return ids.length > 0 && memberships.length === ids.length && memberships.every(canEdit)
+  }).map(task => {
+    const boardIds = Array.isArray(task.boardIds) && task.boardIds.length ? task.boardIds : [snapshot.activeBoard!.id]
+    const boardId = boardIds.includes(snapshot.activeBoard?.id || '') ? snapshot.activeBoard?.id : boardIds[0]
+    return { kind: 'archiveTask', payload: { id: task.id, ...(boardId ? { boardId } : {}) } }
+  })
 }
 
 export function prepareConfirmation(actions: TimiAction[], snapshot: AiPromptWorkspaceSnapshot | null): { actions: TimiAction[]; summary: string; scope: string } | null {
@@ -57,7 +63,8 @@ export function prepareConfirmation(actions: TimiAction[], snapshot: AiPromptWor
     Boolean(board) && board!.role !== 'viewer' && board!.role !== 'copy' &&
     (!board!.shared || board!.role === 'owner' || board!.role === 'editor' || board!.role === 'member')
   const boardForTask = (task: typeof visible[number], requested?: unknown) => {
-    const ids = Array.isArray((task as { boardIds?: string[] }).boardIds) ? (task as { boardIds?: string[] }).boardIds! : []
+    const declaredIds = Array.isArray((task as { boardIds?: string[] }).boardIds) ? (task as { boardIds?: string[] }).boardIds! : []
+    const ids = declaredIds.length ? declaredIds : task.onBoard && snapshot.activeBoard?.id ? [snapshot.activeBoard.id] : []
     const candidates = boards.filter(board => ids.includes(board.id))
     if (!candidates.length || candidates.length !== ids.length || candidates.some(board => !canEdit(board))) return undefined
     if (requested) return candidates.find(board => board.id === String(requested) && canEdit(board))
@@ -84,8 +91,12 @@ export function prepareConfirmation(actions: TimiAction[], snapshot: AiPromptWor
       const except = new Set(Array.isArray(action.payload.exceptTypes) ? action.payload.exceptTypes : ['HABIT'])
       const includeArchived = action.payload.includeArchived === true
       const rows = visible.filter(task => {
+        if (!task.type?.startsWith('TASK_')) return false
         const archived = Boolean((task as { archived?: boolean }).archived)
-        return !except.has(task.type) && (includeArchived ? (!task.done || archived) : (!task.done && !archived))
+        const boardIds = Array.isArray((task as { boardIds?: string[] }).boardIds) ? (task as { boardIds?: string[] }).boardIds! : []
+        const onActiveBoard = Boolean(task.onBoard || boardIds.includes(snapshot.activeBoard?.id || ''))
+        return !except.has(task.type) && (!snapshot.activeBoardOnly || onActiveBoard) &&
+          (includeArchived ? (!task.done || archived) : (!task.done && !archived))
       })
       if (!rows.length || rows.some(task => seen.has(task.id))) return null
       const expanded = rows.map(task => {
