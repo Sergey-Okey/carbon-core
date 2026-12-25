@@ -69,7 +69,10 @@ export function authorizeWorkspaceActions(
       if (matching.length !== 1 || matching[0].id !== board.id) return false
       if (operation === 'delete') return ownBoard(board) && boards.length > 1
       return ownBoard(board) || (board.shared && (board.role === 'owner' || board.role === 'editor'))
-    }).slice(0, 1)
+    }).slice(0, 1).map(action => {
+      const board = getBoard(action.payload.id)
+      return board ? { ...action, payload: { ...action.payload, boardId: board.id } } : action
+    })
   }
 
   const taskBoardIds = (task: NonNullable<typeof taskRows[number]>): string[] => {
