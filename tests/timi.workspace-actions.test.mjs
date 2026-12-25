@@ -32,6 +32,13 @@ test('board management scope and task type/horizon are precise',()=>{
     tasks:[...scope.tasks,{id:'shared-task',title:'Чужая задача',type:'TASK_WEEK',boardIds:['shared']}],
   }
   assert.ok(prepareConfirmation([action('deleteBoard',{id:'test'})],viewerScope))
+  assert.deepEqual(
+    authorizeWorkspaceActions('Измени задачу',[
+      action('updateTask',{id:'shared-task',newTitle:'Нельзя'}),
+    ],viewerScope,null),
+    [],
+    'viewer role blocks task mutations on that shared board',
+  )
   for(const kind of ['archiveTask','deleteTask'])assert.ok(prepareConfirmation([action(kind,{id:'t',boardId:'b'})],viewerScope),kind)
   assert.equal(prepareConfirmation([action('deleteMilestone',{id:'t'})],viewerScope),null,'deleteMilestone')
   assert.ok(prepareConfirmation([action('resetAnalytics',{})],viewerScope),'resetAnalytics')
