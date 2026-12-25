@@ -230,6 +230,16 @@ test('single task and milestone deletion require confirmation, including complet
   assert.ok(prepareConfirmation([action('deleteTask',{id:'done-task',boardId:'b'})],snapshot))
   const archived={...snapshot,tasks:[{id:'done-task',title:'Задача в архиве',type:'TASK_WEEK',archived:true,boardIds:['b']}]}
   assert.equal(prepareConfirmation([action('archiveTask',{id:'done-task',boardId:'b'})],archived),null)
+  const bulkSnapshot={
+    ...snapshot,
+    boards:[{id:'b',name:'Основная',role:'owner',shared:false,taskIds:['open-task','archived-task']}],
+    tasks:[
+      {id:'open-task',title:'Открытая',type:'TASK_WEEK',boardIds:['b']},
+      {id:'archived-task',title:'Архивная',type:'TASK_WEEK',archived:true,boardIds:['b']},
+    ],
+  }
+  const bulk=prepareConfirmation([action('deleteTasks',{exceptTypes:['HABIT'],includeArchived:true})],bulkSnapshot)
+  assert.equal(bulk.actions.length,2)
 })
 
 test('Timi actions are scoped to the selected board and reject cross-board graph links',()=>{
