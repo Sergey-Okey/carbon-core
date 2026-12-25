@@ -838,6 +838,18 @@ export const useBranchesStore = defineStore(
       }))
     }
 
+    function getTaskBoardIds(taskId: string): string[] {
+      return boards.value.filter(board => {
+        if (board.tasks?.some(task => task.id === taskId)) return true
+        const graphBranches = board.id === activeBoardId.value ? branches.value : (board.branches || [])
+        return graphBranches.some(branch =>
+          branch.taskIds.includes(taskId) ||
+          (branch.directTaskIds || []).includes(taskId) ||
+          branch.milestones.some(milestone => milestone.taskIds.includes(taskId)),
+        )
+      }).map(board => board.id)
+    }
+
     function getTaskBoardLinks(taskId: string): Array<{
       boardId: string
       branchId?: string
@@ -1669,6 +1681,7 @@ export const useBranchesStore = defineStore(
       updateMilestonePosition,
       resetManualPositions,
       getBranchTaskIds,
+      getTaskBoardIds,
       getTaskBoardLinks,
       restoreTaskBoardLinks,
       restoreBoardGraph,
