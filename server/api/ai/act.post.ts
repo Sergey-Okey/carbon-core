@@ -318,7 +318,7 @@ async function respondToTimi(
         if (value && !profile[field as GuideField]) await saveGuideField(session!.id, field as GuideField, value, false)
       }
       for (const [field, value] of Object.entries(extractStableUserFacts(userText))) {
-        if (value && !userFacts.some(fact => fact.field === field)) await saveTimiUserFact(session!.id, field as TimiUserMemoryField, value, 'automatic')
+        if (value && field !== 'city' && !userFacts.some(fact => fact.field === field)) await saveTimiUserFact(session!.id, field as TimiUserMemoryField, value, 'automatic')
       }
       profile = await loadGuideProfile(session!.id)
       userFacts = await loadTimiUserFacts(session!.id)
