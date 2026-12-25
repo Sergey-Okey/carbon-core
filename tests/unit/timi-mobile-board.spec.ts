@@ -90,7 +90,7 @@ describe('mobile web Timi works on the current board', () => {
     expect(useTaskFilters().visibleWeekTasks.value.map(task => task.title)).toContain('Проверить даты')
   })
 
-  it('pins desktop requests to one of four boards and refuses a late write after switching', async () => {
+  it('applies a late write to its original target board and preserves the current selection', async () => {
     window.innerWidth = 1440
     const boards = useBranchesStore()
     const tasks = useTasksStore()
@@ -117,8 +117,10 @@ describe('mobile web Timi works on the current board', () => {
       { kind: 'createTask', payload: { title: 'Опоздавшая задача' } },
     ] }, persisted: false })
     await request
-    expect(tasks.tasks.some(item => item.title === 'Опоздавшая задача')).toBe(false)
-    expect(boards.activeBoardId).not.toBe(target.id)
+    const lateTask = tasks.tasks.find(item => item.title === 'Опоздавшая задача')!
+    expect(lateTask).toBeTruthy()
+    expect(boards.getTaskBoardIds(lateTask.id)).toContain(target.id)
+    expect(boards.activeBoardId).toBe(other.id)
   })
 
   it('does not apply an action bundle that would create a different board', async () => {
