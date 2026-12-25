@@ -1622,6 +1622,11 @@ function undoAppliedAction(id: string) {
       break
     }
     case 'restoreBoardGraph': {
+      const targetBoard = branches.boards.find(board => board.id === record.boardId)
+      if (!targetBoard || targetBoard.role === 'viewer' || targetBoard.role === 'copy') {
+        undoRegistry.set(id, record)
+        return
+      }
       for (const taskId of record.createdTaskIds) {
         if (tasks.tasks.some(task => task.id === taskId)) tasks.deleteTask(taskId)
       }
