@@ -824,6 +824,64 @@ export const useBranchesStore = defineStore(
       }
     }
 
+    function getTaskBoardLinks(taskId: string): Array<{
+      boardId: string
+      branchId: string
+      direct: boolean
+      milestoneIds: string[]
+    }> {
+      const links: Array<{ boardId: string; branchId: string; direct: boolean; milestoneIds: string[] }> = []
+      for (const board of boards.value) {
+        const graphBranches = board.id === activeBoardId.value ? branches.value : (board.branches || [])
+        for (const branch of graphBranches) {
+          const milestoneIds = branch.milestones
+            .filter(milestone => milestone.taskIds.includes(taskId))
+            .map(milestone => milestone.id)
+          const direct = (branch.directTaskIds || []).includes(taskId) ||
+            (!branch.directTaskIds && branch.taskIds.includes(taskId) && milestoneIds.length === 0)
+          if (direct || milestoneIds.length) {
+            links.push({ boardId: board.id, branchId: branch.id, direct, milestoneIds })
+          }
+        }
+      }
+      return links
+    }
+
+    function restoreTaskBoardLinks(
+      taskId: string,
+      links: Array<{ boardId: string; branchId: string; direct: boolean; milestoneIds: string[] }>,
+    ): boolean {
+      const grouped = new Map<string, typeof links>()
+      for (const link of links) {
+        const current = grouped.get(link.boardId) || []
+        current.push(link)
+        grouped.set(link.boardId, current)
+      }
+      for (const [boardId, boardLinks] of grouped) {
+        const restored = withBoardContext(boardId, () => {
+          for (const link of boardLinks) {
+            const branch = branches.value.find(item => item.id === link.branchId)
+            if (!branch) return false
+            if (link.direct) {
+              branch.directTaskIds = [...new Set([...(branch.directTaskIds || []), taskId])]
+            }
+            for (const milestoneId of link.milestoneIds) {
+              const milestone = branch.milestones.find(item => item.id === milestoneId)
+              if (!milestone) return false
+              if (!milestone.taskIds.includes(taskId)) milestone.taskIds = [...milestone.taskIds, taskId]
+            }
+            syncBranchTaskIds(branch)
+            updateBranchStatus(branch)
+            touchBranch(branch.id)
+          }
+          normalizeBoard()
+          return true
+        })
+        if (!restored) return false
+      }
+      return true
+    }
+
     function getBranchHorizonTasks(branchId: string) {
       const tasksStore = useTasksStore()
       const branch = branches.value.find((item) => item.id === branchId)
@@ -1586,6 +1644,8 @@ export const useBranchesStore = defineStore(
       updateMilestonePosition,
       resetManualPositions,
       getBranchTaskIds,
+      getTaskBoardLinks,
+      restoreTaskBoardLinks,
       getActiveBoardTaskIds,
       linkTaskToActiveBoard,
       ensureLegacyTasksClaimed,
