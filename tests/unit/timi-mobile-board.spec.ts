@@ -179,7 +179,7 @@ describe('mobile web Timi works on the current board', () => {
         return delayed.promise as never
       }
       return {} as never
-    }) as typeof $fetch)
+    }) as unknown as typeof $fetch)
     const request = useTimi().send('Добавь задачу для текущей доски')
     await requestStarted
     boards.setActiveBoard(other.id)
