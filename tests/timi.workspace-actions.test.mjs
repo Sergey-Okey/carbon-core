@@ -92,6 +92,49 @@ test('all-board metadata authorizes explicit mutations on a non-active board',()
     [],
     'cross-board stage links must be rejected',
   )
+  const multiBoardTask={id:'multi-task',title:'Общий проект',type:'TASK_WEEK',boardIds:['b','test']}
+  const multiSnapshot={
+    ...allBoardsSnapshot,
+    boards:allBoardsSnapshot.boards.map(board => ['b','test'].includes(board.id)
+      ? {...board,taskIds:[...(board.taskIds || []),'multi-task']}
+      : board),
+    tasks:[...allBoardsSnapshot.tasks,multiBoardTask],
+  }
+  assert.deepEqual(
+    authorizeWorkspaceActions('Измени задачу',[
+      action('updateTask',{id:'multi-task',newTitle:'Обновлено'}),
+    ],multiSnapshot,null),
+    [action('updateTask',{id:'multi-task',newTitle:'Обновлено',boardId:'b'})],
+    'ambiguous task uses the active board by default',
+  )
+  assert.deepEqual(
+    authorizeWorkspaceActions('Измени задачу на доске Тестовая',[
+      action('updateTask',{id:'multi-task',newTitle:'Обновлено'}),
+    ],multiSnapshot,null),
+    [action('updateTask',{id:'multi-task',newTitle:'Обновлено',boardId:'test'})],
+    'an explicit board reference overrides the active board',
+  )
+  assert.deepEqual(
+    authorizeWorkspaceActions('Измени задачу',[
+      action('updateTask',{id:'multi-task',newTitle:'Обновлено',boardId:'test'}),
+    ],multiSnapshot,null),
+    [],
+    'model-supplied board IDs cannot override user intent',
+  )
+  const mobileSnapshot={...allBoardsSnapshot,mobile:true}
+  assert.deepEqual(
+    authorizeWorkspaceActions('Измени задачу на доске Тестовая',[
+      action('updateTask',{id:'foreign-task',newTitle:'Мобильное изменение'}),
+    ],mobileSnapshot,null),
+    [action('updateTask',{id:'foreign-task',newTitle:'Мобильное изменение',boardId:'test'})],
+    'mobile requests can still target other accessible boards',
+  )
+  const createRequest=workspaceBoardIntent('Создай доску Работа',[])
+  assert.deepEqual(
+    authorizeWorkspaceActions('Создай доску Работа',[action('createBoard',{name:'Работа'})],mobileSnapshot,createRequest),
+    [],
+    'creating boards remains desktop-only',
+  )
 })
 
 test('habit records cannot pass through ordinary task mutation authorization',()=>{
