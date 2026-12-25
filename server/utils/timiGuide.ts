@@ -331,7 +331,7 @@ export function scopedPlanActions(actions: TimiAction[], snapshot: AiPromptWorks
     }
     if (action.kind === 'addStageTasks') {
       const query = id || String(p.stage ?? '')
-      if (board.stagesPartial && !stageRows.some(row => row.id === query)) return []
+      if (board.stagesPartial && (!stageRows.some(row => row.id === query) || !input.includes(query))) return []
       const stageMatches = stageRows.filter(row => row.id === query || row.title.toLocaleLowerCase() === query.toLocaleLowerCase())
       const stage = stageMatches.length === 1 ? stageMatches[0] : undefined
       return stage ? [{ ...action, payload: withBoard({ ...p, id: stage.id }) }] : []
