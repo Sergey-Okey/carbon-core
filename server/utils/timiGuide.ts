@@ -307,13 +307,13 @@ export function scopedPlanActions(actions: TimiAction[], snapshot: AiPromptWorks
     // Explicit deletion/archiving is separate from automatic refinement. Exact targets only.
     if (/удали|архивируй|заархивируй/iu.test(input)) {
       if (action.kind === 'archiveTask' && /архив/iu.test(input) && taskIds.has(id) && !tasks.find(task => task.id === id)?.done) return [{ ...action, payload: withBoard(p) }]
-      if (action.kind === 'deleteTask' && /удали/iu.test(input) && taskIds.has(id) && !tasks.find(task => task.id === id)?.done) return [{ ...action, payload: withBoard(p) }]
+      if (action.kind === 'deleteTask' && /удали/iu.test(input) && taskIds.has(id)) return [{ ...action, payload: withBoard(p) }]
       if (action.kind === 'deleteMilestone' && /удали.{0,30}этап/iu.test(input) && stageIds.has(id)) return [{ ...action, payload: withBoard(p) }]
     }
-    if (action.kind === 'updateTask') return taskIds.has(id) && !tasks.find(task => task.id === id)?.done
+    if (action.kind === 'updateTask') return taskIds.has(id)
       ? [{ ...action, payload: withBoard(p) }] : []
     if (action.kind === 'updateMilestone') {
-      if (!stageIds.has(id) || stageRows.find(stage => stage.id === id)?.status === 'completed') return []
+      if (!stageIds.has(id)) return []
       // Do not replace/remove existing task links or mark work done on inference.
       const { taskIds: _links, status: _status, ...payload } = p
       return payload.name || payload.description ? [{ ...action, payload: withBoard(payload) }] : []
@@ -327,6 +327,7 @@ export function scopedPlanActions(actions: TimiAction[], snapshot: AiPromptWorks
     }
     if (action.kind === 'addStageTasks') {
       const query = id || String(p.stage ?? '')
+      if (board.stagesPartial && !stageRows.some(row => row.id === query)) return []
       const stageMatches = stageRows.filter(row => row.id === query || row.title.toLocaleLowerCase() === query.toLocaleLowerCase())
       const stage = stageMatches.length === 1 ? stageMatches[0] : undefined
       return stage ? [{ ...action, payload: withBoard({ ...p, id: stage.id }) }] : []
