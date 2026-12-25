@@ -27,10 +27,10 @@ const aliases: Record<string, TimiUserMemoryField> = {
   'долгосрочная цель': 'goal', 'цель': 'goal', 'предпочтения': 'preference',
   'предпочтение': 'preference',
 }
-const labels = Object.keys(aliases).sort((a,b) => b.length-a.length).join('|')
+const labels = Object.keys(aliases).sort((a, b) => b.length - a.length).join('|')
 
 function clean(value: string): string {
-  return value.trim().replace(/\\s+/gu, ' ').replace(/[.!?;]+$/u, '').trim()
+  return value.trim().replace(/\s+/gu, ' ').replace(/[.!?;]+$/u, '').trim()
 }
 
 export function safeTimiUserFact(field: TimiUserMemoryField, raw: string): string | null {
@@ -49,13 +49,13 @@ export function safeTimiUserFact(field: TimiUserMemoryField, raw: string): strin
 export function extractStableUserFacts(input: string): Partial<Record<TimiUserMemoryField, string>> {
   const found: Partial<Record<TimiUserMemoryField, string>> = {}
   const patterns: Array<[TimiUserMemoryField, RegExp, (match: RegExpMatchArray) => string]> = [
-    ['name', /(?:^|[.!?;\\n]\\s*)меня зовут\\s+([^.!?;\\n,]{2,60})/iu, m => m[1] ?? ''],
-    ['age', /(?:^|[.!?;\\n]\\s*)мне\\s+(\\d{1,3})\\s+лет(?:\\b|$)/iu, m => m[1] ?? ''],
-    ['city', /(?:^|[.!?;\\n]\\s*)я (?:постоянно )?живу в\\s+([^.!?;\\n,:]{2,70})/iu, m => m[1] ?? ''],
-    ['profession', /(?:^|[.!?;\\n]\\s*)(?:моя профессия|по профессии я|я работаю)\\s*(?:это|—|:)?\\s*([^.!?;\\n]{2,100})/iu, m => m[1] ?? ''],
-    ['skills', /(?:^|[.!?;\\n]\\s*)мои навыки\\s*[:—-]\\s*([^.!?;\\n]{2,150})/iu, m => m[1] ?? ''],
-    ['goal', /(?:^|[.!?;\\n]\\s*)моя долгосрочная цель\\s*[:—-]\\s*([^.!?;\\n]{2,150})/iu, m => m[1] ?? ''],
-    ['preference', /(?:^|[.!?;\\n]\\s*)я предпочитаю\\s+([^.!?;\\n]{2,150})/iu, m => m[1] ?? ''],
+    ['name', /(?:^|[.!?;\n]\s*)меня зовут\s+([^.!?;\n,]{2,60})/iu, m => m[1] ?? ''],
+    ['age', /(?:^|[.!?;\n]\s*)мне\s+(\d{1,3})\s+лет(?:\b|$)/iu, m => m[1] ?? ''],
+    ['city', /(?:^|[.!?;\n]\s*)я (?:постоянно )?живу в\s+([^.!?;\n,:]{2,70})/iu, m => m[1] ?? ''],
+    ['profession', /(?:^|[.!?;\n]\s*)(?:моя профессия|по профессии я|я работаю)\s*(?:это|—|:)?\s*([^.!?;\n]{2,100})/iu, m => m[1] ?? ''],
+    ['skills', /(?:^|[.!?;\n]\s*)мои навыки\s*[:—-]\s*([^.!?;\n]{2,150})/iu, m => m[1] ?? ''],
+    ['goal', /(?:^|[.!?;\n]\s*)моя долгосрочная цель\s*[:—-]\s*([^.!?;\n]{2,150})/iu, m => m[1] ?? ''],
+    ['preference', /(?:^|[.!?;\n]\s*)я предпочитаю\s+([^.!?;\n]{2,150})/iu, m => m[1] ?? ''],
   ]
   for (const [field, pattern, read] of patterns) {
     const match = input.match(pattern)
@@ -72,20 +72,20 @@ export function parseTimiUserMemoryCommand(input: string):
   | { kind: 'forget'; field: TimiUserMemoryField }
   | { kind: 'invalid' }
   | null {
-  const line = clean(input.replace(/^тими[,:\\s]+/iu, ''))
+  const line = clean(input.replace(/^тими[,: \s]+/iu, ''))
   if (/^(?:что ты (?:обо мне )?помнишь(?: обо мне)?|покажи (?:мою )?память|покажи что ты обо мне знаешь|мои данные для тими)$/iu.test(line)) return { kind: 'show' }
-  const save = line.match(new RegExp('^запомни\\\\s*[:,]?\\\\s*(?:мой |моя |мои )?(' + labels + ')\\\\s*[:=—-]\\\\s*(.+)$', 'iu'))
+  const save = line.match(new RegExp('^запомни\\s*[:,]?\\s*(?:мой |моя |мои )?(' + labels + ')\\s*[:=—-]\\s*(.+)$', 'iu'))
   if (save) {
     const field = aliases[save[1]!.toLocaleLowerCase('ru-RU')]
     const value = field ? safeTimiUserFact(field, save[2] ?? '') : null
     return field && value ? { kind: 'save', field, value } : { kind: 'invalid' }
   }
-  const forget = line.match(new RegExp('^(?:забудь|удали из памяти)\\\\s+(?:мой |моя |мои )?(' + labels + ')$', 'iu'))
+  const forget = line.match(new RegExp('^(?:забудь|удали из памяти)\\s+(?:мой |моя |мои )?(' + labels + ')$', 'iu'))
   if (forget) {
     const field = aliases[forget[1]!.toLocaleLowerCase('ru-RU')]
     return field ? { kind: 'forget', field } : null
   }
-  if (/^(?:запомни|забудь|удали из памяти)(?:\\s|[:,]|$)/iu.test(line)) return { kind: 'invalid' }
+  if (/^(?:запомни|забудь|удали из памяти)(?:\s|[:,]|$)/iu.test(line)) return { kind: 'invalid' }
   return null
 }
 
@@ -93,7 +93,7 @@ export async function ensureTimiUserMemorySchema(): Promise<void> {
   const sql = getDatabase()
   if (!sql) return
   await ensureSchemaOnce('timi-user-memory', async () => {
-    await sql`CREATE TABLE IF NOT EXISTS cof_ai_user_facts (
+    await sql\`CREATE TABLE IF NOT EXISTS cof_ai_user_facts (
       user_id TEXT NOT NULL,
       field TEXT NOT NULL CHECK (field IN ('name','age','city','profession','skills','goal','preference')),
       value TEXT NOT NULL,
@@ -102,15 +102,15 @@ export async function ensureTimiUserMemorySchema(): Promise<void> {
       observed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       PRIMARY KEY (user_id, field)
-    )`
-    await sql`CREATE INDEX IF NOT EXISTS cof_ai_user_facts_updated_idx ON cof_ai_user_facts (user_id, updated_at DESC)`
+    )\`
+    await sql\`CREATE INDEX IF NOT EXISTS cof_ai_user_facts_updated_idx ON cof_ai_user_facts (user_id, updated_at DESC)\`
   })
 }
 
 export async function loadTimiUserFacts(userId: string): Promise<TimiUserFact[]> {
   const sql = getDatabase()
   if (!sql) return []
-  const rows = await sql`SELECT field, value, source, confidence, observed_at FROM cof_ai_user_facts WHERE user_id = ${userId} ORDER BY updated_at DESC`
+  const rows = await sql\`SELECT field, value, source, confidence, observed_at FROM cof_ai_user_facts WHERE user_id = \${userId} ORDER BY updated_at DESC\`
   return rows.flatMap(row => {
     if (typeof row.field !== 'string' || !Object.hasOwn(TIMI_USER_MEMORY_FIELDS, row.field) || typeof row.value !== 'string') return []
     const field = row.field as TimiUserMemoryField
@@ -126,22 +126,22 @@ export async function saveTimiUserFact(userId: string, field: TimiUserMemoryFiel
   const value = safeTimiUserFact(field, raw)
   if (!sql || !value) return false
   if (source === 'automatic') {
-    const rows = await sql`INSERT INTO cof_ai_user_facts (user_id, field, value, source, confidence)
-      VALUES (${userId}, ${field}, ${value}, 'automatic', 0.9)
-      ON CONFLICT (user_id, field) DO NOTHING RETURNING field`
+    const rows = await sql\`INSERT INTO cof_ai_user_facts (user_id, field, value, source, confidence)
+      VALUES (\${userId}, \${field}, \${value}, 'automatic', 0.9)
+      ON CONFLICT (user_id, field) DO NOTHING RETURNING field\`
     return rows.length > 0
   }
-  await sql`INSERT INTO cof_ai_user_facts (user_id, field, value, source, confidence)
-    VALUES (${userId}, ${field}, ${value}, 'explicit', 1)
+  await sql\`INSERT INTO cof_ai_user_facts (user_id, field, value, source, confidence)
+    VALUES (\${userId}, \${field}, \${value}, 'explicit', 1)
     ON CONFLICT (user_id, field) DO UPDATE SET value = EXCLUDED.value, source = 'explicit',
-      confidence = 1, observed_at = NOW(), updated_at = NOW()`
+      confidence = 1, observed_at = NOW(), updated_at = NOW()\`
   return true
 }
 
 export async function forgetTimiUserFact(userId: string, field: TimiUserMemoryField): Promise<void> {
   const sql = getDatabase()
   if (!sql) throw new Error('User memory is unavailable')
-  await sql`DELETE FROM cof_ai_user_facts WHERE user_id = ${userId} AND field = ${field}`
+  await sql\`DELETE FROM cof_ai_user_facts WHERE user_id = \${userId} AND field = \${field}\`
 }
 
 export function formatTimiUserFacts(facts: TimiUserFact[]): string[] {
