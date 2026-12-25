@@ -577,7 +577,7 @@ export interface AiPromptWorkspaceSnapshot {
     shared?: boolean
     stages?: Array<{ id: string; title: string; branch?: string; branchId?: string; status?: string; taskIds?: string[] }>
   }>
-  tasks?: Array<{ id: string; title: string; type?: string; done?: boolean; due?: string; time?: string; onBoard?: boolean; stageIds?: string[]; boardIds?: string[] }>
+  tasks?: Array<{ id: string; title: string; type?: string; done?: boolean; archived?: boolean; due?: string; time?: string; onBoard?: boolean; stageIds?: string[]; boardIds?: string[] }>
   habits?: Array<{ id: string; title: string; streak?: number }>
   focus?: { todayMinutes?: number; sessions?: number }
   stats?: { doneToday?: number; doneWeek?: number; streak?: number }
