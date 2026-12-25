@@ -36,6 +36,25 @@ test('board management scope and task type/horizon are precise',()=>{
   assert.equal(authorizeWorkspaceActions('Перенеси задачу на завтра',[action('updateTask',{id:'t',type:'TASK_YEAR',dueDate:'2026-12-24'})],scope,null)[0].payload.dueDate,'2026-12-23')
   assert.deepEqual(authorizeWorkspaceActions('Отметь привычку зарядка',[action('completeTask',{id:'t'})],scope,null),[])
 })
+test('habit records cannot pass through ordinary task mutation authorization',()=>{
+  const withHabitOnBoard={
+    ...scope,
+    tasks:[...scope.tasks,{id:'habit-on-board',title:'Растяжка',type:'HABIT',onBoard:true}],
+    habits:[...scope.habits,{id:'habit-on-board',title:'Растяжка'}],
+  }
+  for(const kind of ['updateTask','completeTask','deleteTask','archiveTask']) {
+    assert.deepEqual(
+      authorizeWorkspaceActions('Выполни действие без точного указания объекта',[action(kind,{id:'habit-on-board'})],withHabitOnBoard,null),
+      [],
+      kind,
+    )
+  }
+  assert.deepEqual(
+    authorizeWorkspaceActions('Отметь привычку растяжка',[action('completeTask',{id:'habit-on-board'})],withHabitOnBoard,null),
+    [action('completeTask',{id:'habit-on-board'})],
+  )
+})
+
 test('generic model actions cannot mutate foreign task, milestone, or branch IDs',()=>{
   const extended={
     ...scope,
