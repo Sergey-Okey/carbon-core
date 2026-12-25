@@ -570,6 +570,9 @@ export interface AiPromptWorkspaceSnapshot {
     overdueTasks?: number
     completedTasks?: number
     archivedTasks?: number
+    partial?: boolean
+    dependencies?: Array<[string, string]>
+    conflicts?: string[]
     role?: 'owner' | 'member' | 'editor' | 'viewer' | 'copy'
     shared?: boolean
     stages?: Array<{ id: string; title: string; branch?: string; branchId?: string; status?: string; taskIds?: string[] }>
