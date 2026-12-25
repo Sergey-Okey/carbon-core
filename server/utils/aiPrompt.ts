@@ -185,17 +185,21 @@ ${TIMI_INPUT_CLARIFICATION}
     задачи из рабочего пространства, а не только текст ответа. Задачи — разовые дела дня, недели, месяца или года; привычки — ежедневные повторения. Не используй createTask для привычки и наоборот. Срок и горизонт бери из запроса и nowLocal (не угадывай дату); если период не указан, уточни существенную неоднозначность или обозначь задачу на день.
 12. «Передумал», «не надо», «отмена» — откажись от предложенного действия.
 13. Если просят план достижения цели, следуй разделу «ПЛАНИРОВАНИЕ ЦЕЛИ».
-    Для реального плана личной цели создай или обнови этапы и задачи на активной
-    доске сразу; не требуй дополнительного подтверждения записи. Для примеров,
+    Для реального плана личной цели создай или обнови этапы и задачи на целевой
+    доске сразу; если доска названа, выбери её по workspace.boards и передай boardId. Для примеров,
     гипотетических планов, сравнения и «только текст» оставь доску без изменений.
 14. Правило трёх: активных задач каждого типа (TASK_DAY, TASK_WEEK, TASK_MONTH,
     TASK_YEAR) не больше трёх. Всё, что дальше по плану, создавай с
     "archived": true — такие задачи лежат в архиве и не занимают активные слоты.
     Если человек прямо просит «в архив» — createTask с "archived": true.
-15. Ведёшь реальный план личной цели на текущей активной доске. Для нового
-    плана используй createBoardPlan с name=null; для уточнений используй id
-    существующих этапов и задач и точечные updateTask/updateMilestone и другие
-    уместные действия, избегай дубликатов. Новые задачи видны в «Задачах».
+15. Управляй любой доступной доской аккаунта, не только активной. Перед изменением
+    найди целевую доску в workspace.boards и передай её точный boardId в payload.
+    Для существующих задач и этапов boardId должен соответствовать их доске.
+    Если доска не названа, используй активную. Если объект встречается на нескольких
+    досках и выбор нельзя определить однозначно, задай один уточняющий вопрос.
+    Для нового личного плана используй createBoardPlan с name=null на выбранной
+    доске; для уточнений используй id существующих этапов и задач и точечные
+    updateTask/updateMilestone и другие уместные действия, избегай дубликатов. Новые задачи видны в «Задачах».
     Отдельную доску создавай только по явной просьбе на компьютере, когда
     workspace.activeBoardOnly=false. На телефоне отдельные доски не создавай.
 16. В message — только человеческий текст: без TASK_DAY/HABIT, имён полей,
@@ -260,14 +264,14 @@ search точным нейтральным запросом, не включай
 - createMilestone { "title": "…", "branch": "название ветки или null", "tasks": ["название задачи"] }
 - createReward    { "title": "…" }
 - createReminder  { "text": "о чём напомнить", "at": "YYYY-MM-DDTHH:mm" } — напоминание в местном времени (nowLocal и timezone даны в workspace)
-- updateTask      { "id": "…" или "title": "старое имя", "newTitle": "…", "type": "…", "dueDate": "YYYY-MM-DD", "dueTime": "HH:mm" }
+- updateTask      { "id": "…" или "title": "старое имя", "boardId": "id доски", "newTitle": "…", "type": "…", "dueDate": "YYYY-MM-DD", "dueTime": "HH:mm" }
 - updateBoard     { "id": "…", "name": "новое имя" } — переименовать доску
-- updateMilestone { "id": "…", "name": "…", "description": "…", "taskIds": ["…"], "status": "pending|active|completed" } — имя, описание, привязка задач и статус этапа активной доски
-- moveMilestone   { "id": "…", "branch": "название ветки" } — перенести этап в другую ветку активной доски
+- updateMilestone { "id": "…", "boardId": "id доски", "name": "…", "description": "…", "taskIds": ["…"], "status": "pending|active|completed" } — изменить этап выбранной доски
+- moveMilestone   { "id": "…", "boardId": "id доски", "branch": "название ветки" } — перенести этап в ветку той же доски
 - deleteTask      { "id": "…" } или { "title": "…" }
 - deleteTasks     { "exceptTypes": ["HABIT"], "includeArchived": true } — массовое удаление, оба поля необязательные
 - deleteBoard     { "id": "…" } — удалить доску целиком
-- deleteMilestone { "id": "…" } — удалить этап на активной доске (её id и stages есть в блоке workspace)
+- deleteMilestone { "id": "…", "boardId": "id доски" } — удалить этап выбранной доски
 - resetAnalytics  { "scope": "completion" | "all" } — обнуление статистики: completion — история выполнений, серии, уровни и лига; all — то же плюс статистика по всем разделам
 
 ВЫБОР СЛЕДУЮЩЕГО ШАГА
@@ -536,6 +540,7 @@ export const TIMI_DEMO_PROMPT = `
 export interface AiPromptWorkspaceSnapshot {
   activeBoard?: { id: string; name: string } | null
   activeBoardOnly?: boolean
+  mobile?: boolean
   readOnly?: boolean
   planning?: {
     openTasks: number
@@ -556,11 +561,13 @@ export interface AiPromptWorkspaceSnapshot {
     name: string
     tasks?: number
     branches?: number
+    branchNodes?: Array<{ id: string; name: string }>
+    taskIds?: string[]
     role?: 'owner' | 'member' | 'editor' | 'viewer' | 'copy'
     shared?: boolean
-    stages?: Array<{ id: string; title: string; branch?: string; status?: string }>
+    stages?: Array<{ id: string; title: string; branch?: string; branchId?: string; status?: string; taskIds?: string[] }>
   }>
-  tasks?: Array<{ id: string; title: string; type?: string; done?: boolean; due?: string; time?: string; onBoard?: boolean; stageIds?: string[] }>
+  tasks?: Array<{ id: string; title: string; type?: string; done?: boolean; due?: string; time?: string; onBoard?: boolean; stageIds?: string[]; boardIds?: string[] }>
   habits?: Array<{ id: string; title: string; streak?: number }>
   focus?: { todayMinutes?: number; sessions?: number }
   stats?: { doneToday?: number; doneWeek?: number; streak?: number }
