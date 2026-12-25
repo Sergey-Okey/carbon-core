@@ -111,8 +111,9 @@ export function authorizeWorkspaceActions(
     return chooseBoard(ids, ids.length === 1 ? undefined : explicitId)
   }
   const boardForStage = (query: string, explicitId?: unknown) => {
-    const exactIdExists = boards.some(board => (board.stages || []).some(stage => stage.id === query))
-    if (boards.some(board => board.stagesPartial) && !exactIdExists) return undefined
+    const scopedBoards = explicitBoard ? [explicitBoard] : explicitId ? [getBoard(explicitId)].filter((board): board is typeof boards[number] => Boolean(board)) : boards
+    const exactIdExists = scopedBoards.some(board => (board.stages || []).some(stage => stage.id === query))
+    if (scopedBoards.some(board => board.stagesPartial) && !exactIdExists) return undefined
     const matches = boards.filter(board => (board.stages || []).some(stage =>
       stage.id === query || stage.title.toLocaleLowerCase() === query.toLocaleLowerCase(),
     ))
@@ -198,9 +199,10 @@ export function authorizeWorkspaceActions(
     if (action.kind === 'linkStages') {
       const from = String(p.from ?? '')
       const to = String(p.to ?? '')
-      if (boards.some(board => board.stagesPartial) &&
-          (!boards.some(board => (board.stages || []).some(stage => stage.id === from)) ||
-           !boards.some(board => (board.stages || []).some(stage => stage.id === to)))) continue
+      const scopedStageBoards = explicitBoard ? [explicitBoard] : p.boardId ? [getBoard(p.boardId)].filter((board): board is typeof boards[number] => Boolean(board)) : boards
+      if (scopedStageBoards.some(board => board.stagesPartial) &&
+          (!scopedStageBoards.some(board => (board.stages || []).some(stage => stage.id === from)) ||
+           !scopedStageBoards.some(board => (board.stages || []).some(stage => stage.id === to)))) continue
       const fromBoards = boards.filter(board => (board.stages || []).some(stage => stage.id === from || stage.title.toLocaleLowerCase() === from.toLocaleLowerCase()))
       const toBoards = boards.filter(board => (board.stages || []).some(stage => stage.id === to || stage.title.toLocaleLowerCase() === to.toLocaleLowerCase()))
       const common = fromBoards.filter(board => toBoards.some(other => other.id === board.id))
