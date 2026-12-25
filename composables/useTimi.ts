@@ -417,6 +417,32 @@ export function buildTimiSnapshot(activeBoardOnly = false) {
   const planning = buildTimiPlanning(
     planningTasks, branches.branches, branches.edges, useCalendarEventsStore().events, nowLocal,
   )
+  const stageIdsByTask = new Map<string, string[]>()
+  for (const graph of boardGraphs) {
+    for (const branch of graph.branches) {
+      for (const stage of branch.milestones || []) {
+        for (const taskId of stage.taskIds || []) {
+          const ids = stageIdsByTask.get(taskId) || []
+          ids.push(stage.id)
+          stageIdsByTask.set(taskId, ids)
+        }
+      }
+    }
+  }
+  const workspaceTasks = tasks.tasks
+    .filter(task => task.type.startsWith('TASK_') && !task.done && !task.archivedAt && boardIdsByTask.has(task.id))
+    .slice(0, 200)
+    .map(task => ({
+      id: task.id,
+      title: task.title.slice(0, 160),
+      type: task.type,
+      done: Boolean(task.done),
+      due: task.targetDate || undefined,
+      time: task.targetTime || undefined,
+      onBoard: true,
+      boardIds: (boardIdsByTask.get(task.id) || []).slice(0, 5),
+      stageIds: (stageIdsByTask.get(task.id) || []).slice(0, 10),
+    }))
   return {
     activeBoard: activeBoard ? { id: activeBoard.id, name: activeBoard.name } : null,
     ...(activeBoardOnly ? { activeBoardOnly: true as const } : {}),
@@ -429,10 +455,9 @@ export function buildTimiSnapshot(activeBoardOnly = false) {
     timezone,
     readOnly: activeBoard?.role === 'viewer' || activeBoard?.role === 'copy',
     ...planning,
-    tasks: planning.tasks.map(task => ({
-      ...task,
-      boardIds: (boardIdsByTask.get(task.id) || []).slice(0, 5),
-    })),
+    tasks: workspaceTasks.length
+      ? workspaceTasks
+      : planning.tasks.map(task => ({ ...task, boardIds: (boardIdsByTask.get(task.id) || []).slice(0, 5) })),
     reminders: useNotificationsStore().reminders.slice(0, 10).map((reminder) => ({
       id: reminder.id,
       text: reminder.text,
