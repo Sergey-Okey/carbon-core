@@ -41,13 +41,20 @@ export function bulkArchiveActions(snapshot: AiPromptWorkspaceSnapshot | null): 
     (!board!.shared || ['owner', 'editor', 'member'].includes(board!.role ?? ''))
   return snapshot.tasks.filter(task => {
     if (!task || typeof task.id !== 'string' || task.done || (task as { archived?: boolean }).archived || !task.type?.startsWith('TASK_')) return false
-    const ids = Array.isArray(task.boardIds) && task.boardIds.length ? task.boardIds : task.onBoard && snapshot.activeBoard?.id ? [snapshot.activeBoard.id] : []
-    if (snapshot.activeBoardOnly && !ids.includes(snapshot.activeBoard?.id || '')) return false
+    const declaredIds = Array.isArray(task.boardIds) && task.boardIds.length ? task.boardIds : []
+    const inferredIds = declaredIds.length ? declaredIds : boards.filter(board => (board.taskIds || []).includes(task.id) ||
+      (board.stages || []).some(stage => (stage.taskIds || []).includes(task.id))).map(board => board.id)
+    const ids = inferredIds.length ? inferredIds : task.onBoard && snapshot.activeBoard?.id ? [snapshot.activeBoard.id] : []
+    const standalone = ids.length === 0 && task.onBoard !== true && !(task.stageIds?.length)
+    if (snapshot.activeBoardOnly && !ids.includes(snapshot.activeBoard?.id || '') && !standalone) return false
     const memberships = ids.map(id => boards.find(board => board.id === id))
-    return ids.length > 0 && memberships.length === ids.length && memberships.every(canEdit)
+    return standalone || (ids.length > 0 && memberships.length === ids.length && memberships.every(canEdit))
   }).map(task => {
-    const boardIds = Array.isArray(task.boardIds) && task.boardIds.length ? task.boardIds : [snapshot.activeBoard!.id]
-    const boardId = boardIds.includes(snapshot.activeBoard?.id || '') ? snapshot.activeBoard?.id : boardIds[0]
+    const declaredIds = Array.isArray(task.boardIds) && task.boardIds.length ? task.boardIds : []
+    const boardIds = declaredIds.length ? declaredIds : boards.filter(board => (board.taskIds || []).includes(task.id) ||
+      (board.stages || []).some(stage => (stage.taskIds || []).includes(task.id))).map(board => board.id)
+    const fallbackIds = boardIds.length ? boardIds : task.onBoard && snapshot.activeBoard?.id ? [snapshot.activeBoard.id] : []
+    const boardId = fallbackIds.includes(snapshot.activeBoard?.id || '') ? snapshot.activeBoard?.id : fallbackIds[0]
     return { kind: 'archiveTask', payload: { id: task.id, ...(boardId ? { boardId } : {}) } }
   })
 }
