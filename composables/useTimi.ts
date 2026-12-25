@@ -1458,7 +1458,8 @@ async function applyActions(
       default:
         break
     }
-    if (action.kind === 'createBoard' || action.kind === 'createBoardPlan' || action.kind === 'deleteBoard') {
+    if (action.kind === 'createBoard' || action.kind === 'deleteBoard' ||
+        (action.kind === 'createBoardPlan' && !boardScopedAction)) {
       expectedBoard = branches.activeBoardId
     }
     if (['createBoardPlan', 'createBoard', 'createBranch', 'createMilestone', 'linkStages', 'advancePlan', 'addStageTasks', 'updateMilestone', 'updateBoard', 'updateBranch'].includes(action.kind)) {
