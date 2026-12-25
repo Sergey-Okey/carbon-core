@@ -571,12 +571,15 @@ export interface AiPromptWorkspaceSnapshot {
     completedTasks?: number
     archivedTasks?: number
     partial?: boolean
+    branchesPartial?: boolean
+    stagesPartial?: boolean
     dependencies?: Array<[string, string]>
     conflicts?: string[]
     role?: 'owner' | 'member' | 'editor' | 'viewer' | 'copy'
     shared?: boolean
     stages?: Array<{ id: string; title: string; branch?: string; branchId?: string; status?: string; taskIds?: string[] }>
   }>
+  tasksPartial?: boolean
   tasks?: Array<{ id: string; title: string; type?: string; done?: boolean; archived?: boolean; due?: string; time?: string; onBoard?: boolean; stageIds?: string[]; boardIds?: string[] }>
   habits?: Array<{ id: string; title: string; streak?: number }>
   focus?: { todayMinutes?: number; sessions?: number }
