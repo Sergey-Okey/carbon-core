@@ -58,7 +58,7 @@ export function prepareConfirmation(actions: TimiAction[], snapshot: AiPromptWor
     Boolean(board) && board!.role !== 'viewer' && board!.role !== 'copy' &&
     (!board!.shared || board!.role === 'owner' || board!.role === 'editor' || board!.role === 'member')
   const boardForTask = (task: typeof visible[number], requested?: unknown) => {
-    const ids = Array.isArray(task.boardIds) ? task.boardIds : []
+    const ids = Array.isArray((task as { boardIds?: string[] }).boardIds) ? (task as { boardIds?: string[] }).boardIds! : []
     const candidates = boards.filter(board => ids.includes(board.id))
     if (requested) return candidates.find(board => board.id === String(requested) && canEdit(board))
     const active = candidates.find(board => board.id === snapshot.activeBoard?.id)
@@ -81,11 +81,15 @@ export function prepareConfirmation(actions: TimiAction[], snapshot: AiPromptWor
       if (action.payload.includeArchived === true) return null // archived task IDs aren't in the visible snapshot.
       const except = new Set(Array.isArray(action.payload.exceptTypes) ? action.payload.exceptTypes : ['HABIT'])
       const rows = visible.filter(task => !task.done && !except.has(task.type))
-      const ids = rows.map(task => task.id)
-      if (!ids.length || ids.some(id => seen.has(id)) || rows.some(task => !boardForTask(task))) return null
-      ids.forEach(id => seen.add(id))
-      approved.push({ kind: 'deleteTasks', payload: { exceptTypes: [...except], ids } })
-      summary.push('Удалить ' + ids.length + ' открытых задач из видимого списка')
+      if (!rows.length || rows.some(task => seen.has(task.id))) return null
+      const expanded = rows.map(task => {
+        const board = boardForTask(task)
+        return board ? { kind: 'deleteTask' as const, payload: { id: task.id, boardId: board.id } } : null
+      })
+      if (expanded.some(action => !action)) return null
+      rows.forEach(task => seen.add(task.id))
+      approved.push(...expanded as TimiAction[])
+      summary.push('Удалить ' + rows.length + ' открытых задач из выбранных досок')
     } else if (action.kind === 'deleteBoard') {
       const board = boards.find(item => item && item.id === action.payload.id)
       if (snapshot.activeBoardOnly || !board || board.shared || (board.role && board.role !== 'owner') || boards.length <= 1 || (snapshot.readOnly && board.id === snapshot.activeBoard?.id)) return null
