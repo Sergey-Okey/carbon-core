@@ -1,4 +1,5 @@
-import { awaitTimiSignal, timiBudgetSignal, readTimiResponseText, recordTimiTokenUsage, throwIfTimiBudgetExhausted, TimiBudgetError } from './timiBudget'
+import { MAX_TIMI_PLAN_STAGES, MAX_TIMI_STAGE_TASKS, MAX_TIMI_PLAN_JSON, normalizeTimiPlanStages } from '../../shared/timiPlanLimits'
+import { awaitTimiSignal, timiBudgetSignal, readTimiResponseText, recordTimiTokenUsage, throwIfTimiBudgetExhausted, TimiBudgetError, timiCompletionTokenLimit, timiProviderResponseLimit } from './timiBudget'
 import { markTimiProgress, type TimiWorkPhase } from './timiProgress'
 import type { AiConfig } from './aiConfig'
 import type { ChatMessage } from './aiProvider'
@@ -25,7 +26,7 @@ const tool = (name: string, description: string, properties: Record<string, unkn
 // Tools propose typed local actions. Only the authenticated route and client
 // may authorize/apply them; read tools never accept arbitrary user IDs.
 export const TIMI_TOOLS = [
-  tool('decompose_goal', 'Строит дерево цели на выбранной доступной доске. Передай черновик этапов, только запись на доску требует прямой команды.', { goal_text: str, horizon, board_id: str, stages: { type: 'array', maxItems: 12, items: { type: 'object', properties: { title: str, tasks: { type: 'array', items: str, maxItems: 3 }, description: str, parent: { type: 'integer' } }, required: ['title'] } } }, ['goal_text','horizon']),
+  tool('decompose_goal', 'Строит дерево цели на выбранной доступной доске. Передай черновик этапов, только запись на доску требует прямой команды.', { goal_text: str, horizon, board_id: str, stages: { type: 'array', maxItems: MAX_TIMI_PLAN_STAGES, items: { type: 'object', properties: { title: str, tasks: { type: 'array', items: str, maxItems: MAX_TIMI_STAGE_TASKS }, description: str, parent: { type: 'integer' } }, required: ['title'] } } }, ['goal_text','horizon']),
   tool('create_task', 'Создать задачу на выбранной доступной доске; board_id укажи, если пользователь назвал доску', { title: str, horizon, date: str, time: str, board_id: str }, ['title','horizon']),
   tool('update_task', 'Изменить задачу на любой доступной доске; передай board_id, если доска явно выбрана', { task_id: str, new_title: str, horizon, date: str, time: str, board_id: str }, ['task_id']),
   tool('complete_task', 'Отметить выполненной задачу на любой доступной доске', { task_id: str, board_id: str }, ['task_id']),
@@ -76,7 +77,7 @@ type ToolResult = { result: unknown; action?: TimiAction; search?: TimiSearchEvi
 
 function parsedArgs(raw: string): Record<string, unknown> | null {
   try {
-    if (typeof raw !== 'string' || raw.length > 12_000) return null
+    if (typeof raw !== 'string' || raw.length > MAX_TIMI_PLAN_JSON) return null
     const object = JSON.parse(raw)
     return object && typeof object === 'object' && !Array.isArray(object) ? object : null
   } catch { return null }
@@ -120,8 +121,10 @@ export async function executeTimiTool(call: ModelCall, ctx: ToolContext): Promis
   switch (call.function.name) {
     case 'decompose_goal':
       if (!Array.isArray(args.stages)) return { result: 'Планируй через GROW: цель, этапы, проверяемые задачи. До трёх активных на горизонт.' }
-      proposal = { kind: 'createBoardPlan', payload: { horizon: args.horizon, stages: args.stages, boardId: args.board_id } }
-      if (!allowsGuideChanges(ctx.input) && !(timiResultKind(ctx.input) === 'plan' && Boolean(ctx.snapshot?.activeBoard?.id))) return { result: { draft: args.stages.slice(0, 12), note: 'Текстовый черновик. Не записан на доску.' } }
+      const normalizedStages=normalizeTimiPlanStages(args.stages)
+      if(!normalizedStages)return {result:{error:'Неполный или некорректный план. Сформируй весь план заново без пропусков.'}}
+      proposal = { kind: 'createBoardPlan', payload: { horizon: args.horizon, stages: normalizedStages, boardId: args.board_id } }
+      if (!allowsGuideChanges(ctx.input) && !(timiResultKind(ctx.input) === 'plan' && Boolean(ctx.snapshot?.activeBoard?.id))) return { result: { draft: normalizedStages, note: 'Текстовый черновик. Не записан на доску.' } }
       break
     case 'create_task':
       if (!taskType) return { result: { error: 'Укажи горизонт' } }
@@ -258,22 +261,24 @@ async function call(config: AiConfig, input: unknown[], maxTokens: number, mode:
     ? { tools: [timiResultTool], tool_choice: { type: 'function', function: { name: timiResultTool.function.name } } }
     : mode === 'auto' ? { tools: TIMI_TOOLS, tool_choice: 'auto' }
       : { tools: TIMI_TOOLS, tool_choice: 'none', response_format: { type: 'json_object' } }
-  const signal = timiBudgetSignal(config.timeoutMs, 'model', Math.min(maxTokens, 8000))
+  const tokens=timiCompletionTokenLimit(maxTokens)
+  const signal = timiBudgetSignal(config.timeoutMs, 'model', tokens)
   try {
     const response = await awaitTimiSignal(signal, () => fetch(baseUrl + '/chat/completions', {
       method: 'POST', headers: { authorization: 'Bearer ' + config.apiKey, 'content-type': 'application/json' },
       redirect: 'error', signal,
       body: JSON.stringify({
         model: config.model, messages: input,
-        ...timiCompletionParams(config, Math.min(maxTokens, 8000)),
+        ...timiCompletionParams(config, tokens),
         ...params,
       }),
     }))
     if (response.status === 401 || response.status === 403) throw new AiProviderError('Агент не настроен на сервере.', 503)
     if (response.status === 429) throw new AiProviderError('Модель перегружена, попробуй через минуту.', 429)
+    if ([400,413,422].includes(response.status)) throw new AiProviderError('Модель не приняла параметры ответа. Попробуй разделить большой план или повторить позже.', 422)
     if (!response.ok) throw new AiProviderError(response.status === 402 ? 'Лимит расходов модели исчерпан. Попробуй позже.' : 'Модель не ответила.', response.status === 402 ? 503 : 502)
-    const raw = await readTimiResponseText(response, signal)
-    if (raw.length > 200_000) throw new AiProviderError('Ответ модели слишком большой.', 502)
+    const raw = await readTimiResponseText(response, signal, timiProviderResponseLimit())
+    if (raw.length > timiProviderResponseLimit()) throw new AiProviderError('Ответ модели слишком большой.', 502)
     const payload = JSON.parse(raw)
     recordTimiTokenUsage(payload?.usage)
     const choice = payload?.choices?.[0]

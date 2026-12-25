@@ -6,6 +6,7 @@ import type { AiPromptWorkspaceSnapshot } from './aiPrompt'
 import type { TimiAction } from './aiProtocol'
 import { throwIfTimiBudgetExhausted } from './timiBudget'
 import { workspaceFingerprint } from './timiSyncGuard'
+import { MAX_TIMI_PLAN_STAGES, normalizeTimiPlanStages } from '../../shared/timiPlanLimits'
 
 type Row = Record<string, unknown>
 type Entity = 'task' | 'board' | 'branch' | 'stage'
@@ -150,11 +151,11 @@ export function buildTimiReceiptPlan(actions:TimiAction[],state:StoredSyncState,
     }else if(kind==='createBoardPlan'){
       entity='branch';operation='create';board=txt(p.boardId)||(!p.name?boardTarget:'')
       if(!board){if(snapshot?.mobile||!txt(p.name))return null;newBoardName=digest(salt,p.name);beforeBoards=items(state,'board').map(item=>digest(salt,txt(item.record.id)));if(beforeBoards.length>MAX_MATCHES)return null}
-      const stages=rows(p.stages)
-      if(!stages.length||stages.length>12||stages.some(stage=>!txt(stage.title)))return null
+      const stages=normalizeTimiPlanStages(p.stages)
+      if(!stages||stages.length>MAX_TIMI_PLAN_STAGES)return null
       planStages=stages.map((stage,index)=>({name:digest(salt,stage.title),...(txt(stage.description)?{description:digest(salt,stage.description)}:{}),tasks:strings(stage.tasks).map(title=>digest(salt,title)),parent:typeof stage.parent==='number'&&Number.isInteger(stage.parent)&&stage.parent>=0&&stage.parent<index?stage.parent:null}))
       beforeTasks=items(state,'task').map(item=>digest(salt,txt(item.record.id)))
-      if(beforeTasks.length>MAX_MATCHES)return null
+      if(beforeTasks.length>512)return null
     }else if(kind==='createBranch'||kind==='updateBranch'||kind==='deleteBranch'){
       entity='branch';board=boardTarget
       if(kind==='createBranch'){operation='create';expected.displayName=p.title}

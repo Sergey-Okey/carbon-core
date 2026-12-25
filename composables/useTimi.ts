@@ -3,6 +3,7 @@ import { accountWorkspaceIntent, isAccountWorkspaceConfirmation } from '~/shared
 import { normalizeTimiIconId, type TimiOptionIconId } from '~/shared/timiOptionIcons'
 import { computed, ref, shallowRef } from 'vue'
 import { timiAssistantText } from '~/shared/timiHistory'
+import { MAX_TIMI_PLAN_STAGES, MAX_TIMI_PLAN_TASKS, MAX_TIMI_STAGE_TITLE, normalizeTimiPlanStages } from '~/shared/timiPlanLimits'
 import { timiSyncGate, revertTimiDelta, type TimiSyncResult } from '~/shared/timiSyncGuard'
 import { normalizeTimiInfoWidgets, type TimiInfoWidget } from '~/shared/timiNativeInfo'
 import type { Edge, Node } from '@vue-flow/core'
@@ -42,11 +43,12 @@ export interface TimiWidgetItem {
   value?: string
   hint?: string
   actions?: TimiWidgetActionKind[]
+  parent?: number
 }
 
 export interface TimiWidget {
   kind: 'cards' | 'stats' | 'list'
-  presentation?: 'sequence'
+  presentation?: 'sequence' | 'tree'
   title?: string
   items: TimiWidgetItem[]
 }
@@ -128,16 +130,18 @@ type ChatResponse = {
 
 function planWidgetFromActions(actions: readonly TimiAction[]): TimiWidget | null {
   const plan = actions.find(action => action.kind === 'createBoardPlan')?.payload
-  if (!Array.isArray(plan?.stages)) return null
-  const items = plan.stages.slice(0, 12).flatMap((raw: unknown): TimiWidgetItem[] => {
-    if (!raw || typeof raw !== 'object') return []
-    const stage = raw as { title?: unknown; tasks?: unknown; icon?: unknown }
-    if (typeof stage.title !== 'string' || !stage.title.trim()) return []
-    const hint = Array.isArray(stage.tasks) ? stage.tasks.filter((item): item is string => typeof item === 'string' && !!item.trim()).slice(0, 3).map(item => '• ' + item.trim().slice(0, 160)).join('\n') : ''
-    return [{ label: stage.title.trim().slice(0, 160), icon: typeof stage.icon === 'string' ? normalizeTimiIconId(stage.icon) ?? undefined : undefined, hint: hint || undefined }]
-  })
-  // This is a read-only outline, never an assertion that the plan was applied.
-  return items.length ? { kind: 'cards', presentation: 'sequence', title: 'Этапы плана', items } : null
+  if (!plan) return null
+  const stages = normalizeTimiPlanStages(plan.stages)
+  if (!stages) return null
+  const rawStages = plan.stages as Array<{ icon?: unknown }>
+  const items = stages.map((stage, index): TimiWidgetItem => ({
+    label: stage.title,
+    icon: typeof rawStages[index]?.icon === 'string' ? normalizeTimiIconId(rawStages[index].icon) ?? undefined : undefined,
+    parent: stage.parent,
+    hint: [stage.description, ...stage.tasks.map(task => '• ' + task)].filter(Boolean).join('\n'),
+  }))
+  // Read-only, fully retained outline; not an assertion that the plan was applied.
+  return { kind: 'cards', presentation: 'tree', title: 'Этапы плана (' + items.length + ')', items }
 }
 
 function answerMessage(id: string, { reply, searched, sources, failed }: ChatResponse): TimiMessage {
@@ -642,7 +646,7 @@ export function buildTimiSnapshot(activeBoardOnly = false, accountOnly = false) 
       const stages = graphBranches.flatMap(branch =>
         (branch.milestones || []).map(milestone => ({
           id: milestone.id,
-          title: milestone.name.slice(0, 120),
+          title: milestone.name.slice(0, MAX_TIMI_STAGE_TITLE),
           branchId: branch.id,
           branch: branch.displayName.slice(0, 80),
           taskIds: (milestone.taskIds || []).slice(0, 40),
@@ -658,7 +662,7 @@ export function buildTimiSnapshot(activeBoardOnly = false, accountOnly = false) 
         branchNodes,
         role: board.role ?? (board.shared ? undefined : 'owner'),
         shared: Boolean(board.shared),
-        taskIds: [...boardIdsByTask.entries()].filter(([, ids]) => ids.includes(board.id)).map(([id]) => id).slice(0, 40),
+        taskIds: [...boardIdsByTask.entries()].filter(([, ids]) => ids.includes(board.id)).map(([id]) => id).slice(0, MAX_TIMI_PLAN_TASKS),
         totalTasks: boardTasks.filter(task => !task.archivedAt).length,
         openTasks: boardTasks.filter(task => !task.done && !task.archivedAt).length,
         overdueTasks: boardTasks.filter(task => !task.done && !task.archivedAt && Boolean(task.targetDate && task.targetDate < today)).length,
@@ -668,7 +672,7 @@ export function buildTimiSnapshot(activeBoardOnly = false, accountOnly = false) 
         stagesPartial: totalStages > 40,
         partial: graphBranches.length > 40 || totalStages > 40 || graphEdges.length > 80 ||
           graphBranches.some(branch => (branch.milestones || []).some(stage => (stage.taskIds || []).length > 40)) ||
-          [...boardIdsByTask.values()].filter(ids => ids.includes(board.id)).length > 40,
+          [...boardIdsByTask.values()].filter(ids => ids.includes(board.id)).length > MAX_TIMI_PLAN_TASKS,
         dependencies: graphEdges
           .filter(edge => stages.some(stage => stage.id === edge.source) && stages.some(stage => stage.id === edge.target))
           .map(edge => [edge.source, edge.target] as [string, string])
@@ -685,7 +689,7 @@ export function buildTimiSnapshot(activeBoardOnly = false, accountOnly = false) 
       ).length,
     },
   }
-  // Keep the all-board context below the server's 60 KB request limit. When trimming,
+  // Keep the all-board context below the server's bounded 100k-character limit. When trimming,
   // mark the affected collections partial so the server refuses ambiguous name-based writes.
   const snapshotSize = () => {
     let bytes = 0
@@ -696,7 +700,7 @@ export function buildTimiSnapshot(activeBoardOnly = false, accountOnly = false) 
     return bytes
   }
   let trimPass = 0
-  while (snapshotSize() > 52_000 && trimPass < 16) {
+  while (snapshotSize() > 86_000 && trimPass < 16) {
     const taskRows = snapshot.tasks || []
     let changed = false
     snapshot.boards = snapshot.boards.map(board => {
@@ -1639,29 +1643,11 @@ async function applyActions(
         break
       }
       case 'createBoardPlan': {
-        const rawStages = Array.isArray(payload.stages) ? payload.stages : []
-        const planStages: Array<{
-          title: string
-          description: string
-          tasks: string[]
-          parent: number | null
-        }> = []
-        for (const raw of rawStages) {
-          if (!raw || typeof raw !== 'object') continue
-          const item = raw as Record<string, unknown>
-          const title = str(item.title)
-          if (!title) continue
-          const description = str(item.description)
-          const tasksRaw = Array.isArray(item.tasks) ? item.tasks : []
-          const stageTasks = tasksRaw.map((value) => str(value)).filter(Boolean).slice(0, 6)
-          const parent =
-            typeof item.parent === 'number' && Number.isInteger(item.parent) && item.parent >= 0
-              ? item.parent
-              : null
-          planStages.push({ title, description, tasks: stageTasks, parent })
-          if (planStages.length >= 12) break
+        const planStages = normalizeTimiPlanStages(payload.stages)
+        if (!planStages) {
+          pushReport(applied, 'warn', 'План не применён: ожидается корректное дерево из 1–' + MAX_TIMI_PLAN_STAGES + ' этапов с задачами и связями.')
+          break
         }
-        if (!planStages.length) break
 
         const boardName = str(payload.name)
         if (!boardName && !branches.boards.some(board => board.id === branches.activeBoardId)) {
@@ -1697,15 +1683,18 @@ async function applyActions(
         const milestones = planStages.map((stage) =>
           branches.addMilestoneWithoutEdge(planBranch.id, stage.title),
         )
+        const expectedLinks = new Set<string>()
         let missingLinks = 0
         milestones.forEach((milestone, index) => {
           const parent = planStages[index].parent
           const parentId =
-            parent !== null && parent < index ? milestones[parent].id : planBranch.id
+            parent !== undefined ? milestones[parent].id : planBranch.id
+          expectedLinks.add(parentId + ':' + milestone.id)
           if (!branches.connectNodes(parentId, milestone.id).ok) missingLinks += 1
         })
 
         let planTaskCount = 0
+        const expectedTaskIds = new Map<string, string[]>()
         const horizon = str(payload.horizon).toUpperCase()
         const planType = (['DAY', 'WEEK', 'MONTH', 'YEAR'].includes(horizon) ? 'TASK_' + horizon : 'TASK_WEEK') as TaskType
         milestones.forEach((milestone, index) => {
@@ -1729,6 +1718,7 @@ async function applyActions(
                 planTaskCount += 1
               }
             }
+            expectedTaskIds.set(milestone.id, taskIds)
             if (taskIds.length) updates.taskIds = taskIds
           }
           if (Object.keys(updates).length) branches.updateMilestone(milestone.id, updates)
@@ -1774,6 +1764,29 @@ async function applyActions(
           branches.replaceEdges([...branches.edges.filter(edge => !planIds.has(edge.source) || !planIds.has(edge.target)), ...laidOut.edges])
         }
 
+        // Verify materialized graph, not just return values from add helpers.
+        // Any omitted edge/task/stage or malformed layout rejects the whole
+        // transactional plan, preserving the previous board without partial rows.
+        const actualBranch = branches.branches.find(branch => branch.id === planBranch.id)
+        const actualStages = actualBranch?.milestones ?? []
+        const actualIds = new Set([planBranch.id, ...milestones.map(stage => stage.id)])
+        const actualLinks = branches.edges.filter(edge => actualIds.has(edge.source) && actualIds.has(edge.target))
+          .map(edge => edge.source + ':' + edge.target)
+        const actualPositions = [actualBranch?.position, ...actualStages.map(stage => stage.position)]
+        const positionsOK = actualPositions.every(position => position && Number.isFinite(position.x) && Number.isFinite(position.y)) &&
+          new Set(actualPositions.map(position => position && position.x + ':' + position.y)).size === milestones.length + 1
+        const tasksOK = actualStages.every((stage, index) => {
+          const expected = expectedTaskIds.get(stage.id)
+          return !!expected && expected.length === stage.taskIds.length && expected.every((id, taskIndex) =>
+            stage.taskIds.includes(id) && tasks.tasks.some(task => task.id === id && task.title === planStages[index]?.tasks[taskIndex]))
+        })
+        if (!actualBranch || actualStages.length !== planStages.length ||
+            actualStages.some((stage, index) => stage.id !== milestones[index]?.id || stage.name !== planStages[index]?.title || stage.description !== (planStages[index]?.description ?? '')) ||
+            actualLinks.length !== expectedLinks.size || new Set(actualLinks).size !== expectedLinks.size ||
+            !actualLinks.every(link => expectedLinks.has(link)) || !positionsOK || !tasksOK) {
+          pushReport(applied, 'warn', 'Не удалось сохранить полную структуру плана. Изменения отменены.')
+          break
+        }
         const boardLabel = (mobileWorkspace ? activeBoard?.name : boardName || activeBoard?.name) || 'доска'
         applied.push({
           kind: 'add',

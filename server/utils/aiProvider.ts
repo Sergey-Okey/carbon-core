@@ -1,4 +1,4 @@
-import { awaitTimiSignal, timiBudgetSignal, timiRetryDelay, readTimiResponseText, recordTimiTokenUsage, throwIfTimiBudgetExhausted, TimiBudgetError } from './timiBudget'
+import { awaitTimiSignal, timiBudgetSignal, timiRetryDelay, readTimiResponseText, recordTimiTokenUsage, throwIfTimiBudgetExhausted, TimiBudgetError, timiCompletionTokenLimit, timiProviderResponseLimit } from './timiBudget'
 import { TIMI_POLZA_LUNA, type AiConfig } from './aiConfig'
 import { markTimiProgress } from './timiProgress'
 import { TIMI_OPTION_ICON_IDS } from '../../shared/timiOptionIcons'
@@ -22,7 +22,6 @@ export interface ChatMessage {
 
 const MAX_ATTEMPTS = 3
 const RETRY_BASE_MS = 400
-const MAX_TOKENS_CAP = 8000
 
 
 function isRetryable(error: unknown): boolean {
@@ -38,7 +37,7 @@ async function requestWithRetry(
   maxTokens: number,
 ): Promise<string> {
   let lastError: unknown
-  let budget = maxTokens
+  let budget = timiCompletionTokenLimit(maxTokens)
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
     try {
       return await requestOnce(config, messages, budget)
@@ -50,12 +49,13 @@ async function requestWithRetry(
         error instanceof AiProviderError &&
         error.retryWithMoreTokens &&
         attempt < MAX_ATTEMPTS &&
-        budget < MAX_TOKENS_CAP
+        budget < timiCompletionTokenLimit(Number.MAX_SAFE_INTEGER)
       ) {
-        budget = Math.min(MAX_TOKENS_CAP, budget * 2)
+        budget = timiCompletionTokenLimit(budget * 2)
         await timiRetryDelay(200)
         continue
       }
+      if (error instanceof AiProviderError && error.retryWithMoreTokens) throw error
       if (!isRetryable(error) || attempt === MAX_ATTEMPTS) throw error
       await timiRetryDelay(RETRY_BASE_MS * attempt + Math.floor(Math.random() * 150))
     }
@@ -73,7 +73,7 @@ export async function requestChatCompletion(
   } catch (error) {
     if (error instanceof TimiBudgetError) throw error
     throwIfTimiBudgetExhausted()
-    if (!config.fallback) throw error
+    if (!config.fallback || (error instanceof AiProviderError && error.statusCode === 422)) throw error
     try {
       return await requestWithRetry(config.fallback, messages, maxTokens)
     } catch (fallbackError) {
@@ -113,7 +113,7 @@ export async function prepareTimiResult(config: AiConfig, messages: ChatMessage[
   try {
     const raw = await requestOnce({ ...config, thinking: true, reasoningEffort: 'medium' }, [
       ...context, { role: 'system', content: TIMI_BRIEF_INSTRUCTION }, user,
-    ], Math.min(maxTokens, 3200))
+    ], timiCompletionTokenLimit(maxTokens))
     const brief = JSON.parse(raw)
     if (!brief || !briefList(brief.constraints) || !briefList(brief.risks) ||
       typeof brief.priority !== 'string' || brief.priority.length > 240 ||
@@ -129,7 +129,7 @@ export async function prepareTimiResult(config: AiConfig, messages: ChatMessage[
     if (error instanceof TimiBudgetError) throw error
     throwIfTimiBudgetExhausted()
     // requestOnce maps authentication and billing failures to 503.
-    if (error instanceof AiProviderError && (error.statusCode === 503 || error.statusCode === 429)) throw error
+    if (error instanceof AiProviderError && (error.statusCode === 503 || error.statusCode === 429 || error.statusCode === 422)) throw error
     return messages
   }
 }
@@ -140,7 +140,7 @@ export async function requestOnce(
   maxTokens: number,
 ): Promise<string> {
   markTimiProgress('model')
-  maxTokens = Math.max(1, Math.min(MAX_TOKENS_CAP, Math.floor(maxTokens)))
+  maxTokens = timiCompletionTokenLimit(maxTokens)
   const signal = timiBudgetSignal(config.timeoutMs, 'model', maxTokens)
 
   try {
@@ -162,6 +162,9 @@ export async function requestOnce(
 
     if (!response.ok) {
       const status = response.status
+      // A provider rejecting an input/parameter budget is not transient.
+      // Never repeatedly retry the same oversized or unsupported request.
+      if ([400,413,422].includes(status)) throw new AiProviderError('Модель не приняла параметры ответа. Попробуй разделить большой план или повторить позже.', 422)
       if (status === 401 || status === 403) {
         throw new AiProviderError('Агент не настроен на сервере.', 503)
       }
@@ -174,13 +177,13 @@ export async function requestOnce(
       throw new AiProviderError('Модель не ответила.', 502)
     }
 
-    const bodyText = await readTimiResponseText(response, signal)
+    const bodyText = await readTimiResponseText(response, signal, timiProviderResponseLimit())
     if (!bodyText.trim()) {
       const empty = new AiProviderError('Модель вернула пустой ответ.', 502)
       empty.emptyResponse = true
       throw empty
     }
-    if (bodyText.length > 200_000) {
+    if (bodyText.length > timiProviderResponseLimit()) {
       throw new AiProviderError('Модель вернула слишком большой ответ.', 502)
     }
     let payload: {

@@ -76,7 +76,7 @@ test('демо Тими ограничено тремя ответами на IP
   for (const path of ['/regenerate', '/voice', '/vision']) assert.equal((await send('a', {}, path)).status, 401)
   assert.equal((await send('a', { inputMode: 'voice' })).status, 401)
   assert.equal((await send('a', { text: '' })).status, 400)
-  assert.equal((await send('a', { snapshot: { text: 'x'.repeat(60_001) } })).status, 413)
+  assert.equal((await send('a', { snapshot: { text: 'x'.repeat(100_001) } })).status, 413)
   assert.equal((await send('a')).status, 503)
   process.env.TIMI_OPENAI_API_KEY = 'test-fixture-not-a-real-key'
   assert.equal((await send('a')).status, 503)

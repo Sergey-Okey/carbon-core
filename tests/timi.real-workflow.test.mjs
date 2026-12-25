@@ -130,15 +130,298 @@ test('coffee shop: logged-in HTTP workflow, plan, stage, task, conflict, memory 
     current = observed
   }
   const stages = [
-    { title: 'Проверка помещения', description: 'Оценка аренды', tasks: ['Осмотреть помещение'], parent: -1 },
-    { title: 'Запуск продаж', description: 'Подготовка открытия', tasks: ['Составить меню'], parent: 0 }
+    {
+      "title": "Концепция и исследование",
+      "description": "Определить нишу кофейни и проверить спрос.",
+      "tasks": [
+        "Описать целевую аудиторию и формат",
+        "Сформулировать критерии успеха и ограничения"
+      ],
+      "parent": -1
+    },
+    {
+      "title": "Исследование спроса",
+      "description": "Проверить спрос в выбранной зоне.",
+      "tasks": [
+        "Провести наблюдения за пешеходным трафиком",
+        "Опросить потенциальных гостей и записать потребности"
+      ],
+      "parent": 0
+    },
+    {
+      "title": "Анализ конкурентов",
+      "description": "Выявить сильные стороны и свободную нишу.",
+      "tasks": [
+        "Сравнить меню, цены и отзывы конкурентов",
+        "Составить карту конкурентных преимуществ"
+      ],
+      "parent": 1
+    },
+    {
+      "title": "Позиционирование и ассортимент",
+      "description": "Сформировать понятное предложение для гостя.",
+      "tasks": [
+        "Выбрать концепцию и основные категории меню",
+        "Согласовать ценностное предложение и стиль"
+      ],
+      "parent": 2
+    },
+    {
+      "title": "Проверка гипотезы",
+      "description": "Проверить концепцию до крупных расходов.",
+      "tasks": [
+        "Провести тестовую дегустацию",
+        "Собрать обратную связь и уточнить предложение"
+      ],
+      "parent": 3
+    },
+    {
+      "title": "Финансы и оформление",
+      "description": "Сформировать инвестиционный план и проверить обязательства.",
+      "tasks": [
+        "Определить доступный капитал и резерв",
+        "Назначить ответственных за финансы и документы"
+      ],
+      "parent": -1
+    },
+    {
+      "title": "Финансовая модель",
+      "description": "Оценить жизнеспособность проекта.",
+      "tasks": [
+        "Рассчитать стартовые и ежемесячные расходы",
+        "Посчитать точку безубыточности и сценарии выручки"
+      ],
+      "parent": 5
+    },
+    {
+      "title": "Финансирование и резерв",
+      "description": "Определить допустимый объём вложений.",
+      "tasks": [
+        "Сравнить источники финансирования",
+        "Зафиксировать лимиты расходов и резерв оборотных средств"
+      ],
+      "parent": 6
+    },
+    {
+      "title": "Юридическое оформление",
+      "description": "Проверить и оформить необходимые документы для выбранного региона.",
+      "tasks": [
+        "Проверить требования к регистрации и разрешениям",
+        "Согласовать перечень документов со специалистом"
+      ],
+      "parent": 5
+    },
+    {
+      "title": "Учёт и касса",
+      "description": "Настроить контроль денежных потоков.",
+      "tasks": [
+        "Выбрать систему кассы и учёта",
+        "Согласовать порядок закрытия смены и сверки выручки"
+      ],
+      "parent": 8
+    },
+    {
+      "title": "Помещение и проектирование",
+      "description": "Подготовить подходящее помещение к работе.",
+      "tasks": [
+        "Определить критерии локации и площади",
+        "Установить лимит ремонта и арендной нагрузки"
+      ],
+      "parent": -1
+    },
+    {
+      "title": "Проверка помещения",
+      "description": "Оценить аренду, инженерные возможности и трафик.",
+      "tasks": [
+        "Осмотреть помещение и коммуникации",
+        "Сопоставить предложения по аренде и условия договора"
+      ],
+      "parent": 10
+    },
+    {
+      "title": "Согласование аренды",
+      "description": "Проверить договор до подписания.",
+      "tasks": [
+        "Согласовать права на ремонт и вывеску",
+        "Проверить сроки, депозит, платежи и условия выхода"
+      ],
+      "parent": 11
+    },
+    {
+      "title": "Планировка и дизайн",
+      "description": "Спроектировать удобное пространство.",
+      "tasks": [
+        "Спроектировать рабочую зону и маршрут гостя",
+        "Подготовить план мебели, освещения и отделки"
+      ],
+      "parent": 11
+    },
+    {
+      "title": "Ремонт и инженерия",
+      "description": "Подготовить помещение по согласованному проекту.",
+      "tasks": [
+        "Согласовать смету и график ремонта",
+        "Принять работы и проверить электрику, воду и вентиляцию"
+      ],
+      "parent": 13
+    },
+    {
+      "title": "Оборудование и поставки",
+      "description": "Обеспечить необходимый инвентарь и устойчивое снабжение.",
+      "tasks": [
+        "Составить перечень оборудования по меню",
+        "Установить требования к качеству и срокам поставок"
+      ],
+      "parent": -1
+    },
+    {
+      "title": "Выбор кофейного оборудования",
+      "description": "Сопоставить производительность и стоимость владения.",
+      "tasks": [
+        "Сравнить кофемашины и кофемолки",
+        "Уточнить сервис, гарантию и требования к подключению"
+      ],
+      "parent": 15
+    },
+    {
+      "title": "Закупка вспомогательного оборудования",
+      "description": "Подготовить остальные рабочие зоны.",
+      "tasks": [
+        "Составить список холодильников, фильтров и посуды",
+        "Согласовать сроки поставки и монтаж"
+      ],
+      "parent": 16
+    },
+    {
+      "title": "Поставщики и ингредиенты",
+      "description": "Создать надежную цепочку закупок.",
+      "tasks": [
+        "Отобрать поставщиков зерна, молока и продуктов",
+        "Проверить образцы, условия поставки и запасной вариант"
+      ],
+      "parent": 15
+    },
+    {
+      "title": "Запасы и калькуляции",
+      "description": "Настроить нормы списания и себестоимость.",
+      "tasks": [
+        "Рассчитать себестоимость каждой позиции",
+        "Задать минимальные остатки и график пополнения"
+      ],
+      "parent": 18
+    },
+    {
+      "title": "Команда и операционная система",
+      "description": "Подготовить людей и стандарты работы.",
+      "tasks": [
+        "Определить роли, смены и бюджет персонала",
+        "Согласовать требования к качеству обслуживания"
+      ],
+      "parent": -1
+    },
+    {
+      "title": "Найм команды",
+      "description": "Набрать сотрудников на стартовую загрузку.",
+      "tasks": [
+        "Опубликовать вакансии и провести интервью",
+        "Согласовать график и оформить сотрудников"
+      ],
+      "parent": 20
+    },
+    {
+      "title": "Обучение и стандарты",
+      "description": "Обеспечить одинаковое качество напитков и сервиса.",
+      "tasks": [
+        "Подготовить техкарты и чек-листы смены",
+        "Провести обучение бариста и пробные смены"
+      ],
+      "parent": 21
+    },
+    {
+      "title": "Меню и тестовые рецептуры",
+      "description": "Проверить меню на оборудовании и по себестоимости.",
+      "tasks": [
+        "Настроить рецептуры и стандарты порций",
+        "Проверить время приготовления и потери сырья"
+      ],
+      "parent": 20
+    },
+    {
+      "title": "Безопасность и контроль качества",
+      "description": "Проверить готовность операционных процедур.",
+      "tasks": [
+        "Подготовить чек-листы санитарии и технического обслуживания",
+        "Провести тренировку открытия, закрытия и решения жалоб"
+      ],
+      "parent": 22
+    },
+    {
+      "title": "Маркетинг и открытие",
+      "description": "Подготовить поток гостей и управляемый запуск.",
+      "tasks": [
+        "Составить календарь продвижения",
+        "Определить метрики первых 30 дней"
+      ],
+      "parent": -1
+    },
+    {
+      "title": "Айдентика и цифровые каналы",
+      "description": "Создать узнаваемое присутствие.",
+      "tasks": [
+        "Подготовить название, визуальные материалы и вывеску",
+        "Настроить профили, карточки на картах и контакты"
+      ],
+      "parent": 25
+    },
+    {
+      "title": "Предстартовое продвижение",
+      "description": "Привлечь первых гостей до открытия.",
+      "tasks": [
+        "Запланировать публикации и партнерства",
+        "Подготовить приглашения и предложение для открытия"
+      ],
+      "parent": 26
+    },
+    {
+      "title": "Мягкое открытие",
+      "description": "Проверить работу кофейни до массового запуска.",
+      "tasks": [
+        "Проверить готовность помещения, команды, поставок и кассы",
+        "Провести ограниченный запуск и собрать замечания"
+      ],
+      "parent": 27
+    },
+    {
+      "title": "Официальный запуск и первые 30 дней",
+      "description": "Открыться после устранения замечаний и контролировать результат.",
+      "tasks": [
+        "Провести открытие и отслеживать выручку, посещаемость и качество",
+        "Проанализировать первые 30 дней и скорректировать меню и расходы"
+      ],
+      "parent": 28
+    }
   ]
-  const plan = await propose('Создай доску Кофейня с планом открытия', [{ kind: 'createBoardPlan', payload: { name: 'Кофейня', stages } }])
+  // The actual user request is exact: neither a short answer nor a long linear chain is a valid tree.
+  const goal = 'Создай доску Кофейня с подробным деревом плана открытия из 30 этапов и 60 задач'
+  for (const invalid of [stages.slice(0, 2), stages.map((s, i)=>({...s,parent:i-1}))]) {
+    proposed = [{ kind: 'createBoardPlan', payload: { name: 'Кофейня', stages: invalid } }]
+    const requestId = randomUUID()
+    const rejected = await call('/api/ai/act', { cookie, body: { text: goal, snapshot: snapshot(), chatId, requestId } })
+    proposed = []
+    assert.deepEqual(rejected.data.reply.actions, [], 'invalid plan must not reach client application')
+    assert.equal(rejected.data.actionReceipt, undefined)
+    assert.deepEqual((await call('/api/sync', { cookie })).data, current, 'no partial board on short or linear reply')
+  }
+  const plan = await propose(goal, [{ kind: 'createBoardPlan', payload: { name: 'Кофейня', stages } }])
   assert.equal(plan.actions[0].kind, 'createBoardPlan')
   assert.equal(plan.actions[0].payload.name, 'Кофейня')
   const ready = structuredClone(current)
   const boardId = randomUUID(), rootId = randomUUID()
   const returnedStages = plan.actions[0].payload.stages
+  assert.equal(returnedStages.length, 30)
+  assert.equal(returnedStages.reduce((sum, item) => sum + item.tasks.length, 0), 60)
+  assert.deepEqual(returnedStages.map(s => Number.isInteger(s.parent) && s.parent >= 0 ? s.parent : -1), stages.map(s => s.parent))
+  assert.equal(returnedStages.filter(s => !Number.isInteger(s.parent) || s.parent < 0).length, 6)
   const stageRows = returnedStages.map(s => ({ id: randomUUID(), name: s.title, description: s.description, status: 'active', taskIds: s.tasks.map(title => {
     const item = { id: randomUUID(), title, type: 'TASK_WEEK', done: false }
     ready.tasks.tasks.push(item)
@@ -147,14 +430,19 @@ test('coffee shop: logged-in HTTP workflow, plan, stage, task, conflict, memory 
   ready.branches.boards.push({ id: boardId, name: 'Кофейня', revision: 1, branches: [{ id: rootId, displayName: 'Кофейня', milestones: stageRows, directTaskIds: [] }],
     edges: stageRows.map((s, i) => ({ id: randomUUID(), source: Number.isInteger(returnedStages[i].parent) && returnedStages[i].parent >= 0 ? stageRows[returnedStages[i].parent].id : rootId, target: s.id })) })
   await apply(plan, ready)
+  const savedPlan = current.branches.boards.find(b=>b.id===boardId)
+  assert.equal(savedPlan.branches[0].milestones.length, 30)
+  assert.equal(savedPlan.edges.length, 30)
+  assert.equal(savedPlan.edges.filter(e=>e.source===rootId).length, 6)
+  assert.equal(current.tasks.tasks.length, 60)
   activeId = boardId
   assert.equal((await receipt(plan.requestId, stranger, 404)).statusCode, 404)
   assert.equal((await call('/api/sync', { cookie: stranger })).data.branches, undefined)
-  const stage = stageRows[0]
+  const stage = stageRows.find(s=>s.name==="Проверка помещения")
   const update = await propose('Переименуй этап Проверка помещения в Проверка договора аренды', [{ kind: 'updateMilestone', payload: { id: stage.id, boardId, name:'Проверка договора аренды' } }])
   assert.equal(update.actions[0].kind, 'updateMilestone')
   const edited = structuredClone(current)
-  edited.branches.boards.find(b=>b.id===boardId).branches[0].milestones[0].name='Проверка договора аренды'
+  edited.branches.boards.find(b=>b.id===boardId).branches[0].milestones.find(s=>s.id===stage.id).name='Проверка договора аренды'
   await apply(update, edited)
   const task = await propose('Добавь задачу Позвонить арендодателю на доску Кофейня', [{ kind:'createTask', payload:{title:'Позвонить арендодателю',boardId,type:'TASK_DAY'} }])
   const newer = structuredClone(current)
@@ -171,6 +459,7 @@ test('coffee shop: logged-in HTTP workflow, plan, stage, task, conflict, memory 
   after.tasks.tasks.push({id:randomUUID(),title:'Позвонить арендодателю',type:retry.actions[0].payload.type||'TASK_DAY',done:false})
   after.branches.boards.find(b=>b.id===boardId).branches[0].directTaskIds.push(after.tasks.tasks.at(-1).id)
   await apply(retry,after)
+  assert.equal(current.tasks.tasks.length, 61)
   const memory=await call('/api/ai/act',{cookie,body:{text:'Запомни: имя: Ирина',chatId,requestId:randomUUID(),snapshot:snapshot()}})
   assert.match(memory.data.reply.message,/Ирина/)
   cookie=await login(owner)
@@ -182,5 +471,5 @@ test('coffee shop: logged-in HTTP workflow, plan, stage, task, conflict, memory 
   const alienHistory=await call('/api/ai/chats/'+chatId,{cookie:stranger})
   assert.deepEqual(alienHistory.data.messages,[])
   assert.ok(modelCalls >= 4)
-  t.diagnostic('Verified: real login, 2 stages, 3 tasks, plan receipt, rename, 409 conflict preserving external edit, retry, new login, saved memory and owner isolation. Only model responses were deterministic fixtures; no paid calls.')
+  t.diagnostic('Verified: real login, 30 stages, 6 parallel roots, 61 tasks, 30 graph edges, rejected two-stage and linear responses, plan receipt, rename, 409 conflict preserving external edit, retry, new login, saved memory and owner isolation. Only model responses were deterministic fixtures; no paid calls.')
 })

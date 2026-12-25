@@ -1,4 +1,5 @@
 import { looksLikeSecret } from './aiProtocol'
+import { MAX_TIMI_PLAN_STAGES, MAX_TIMI_PLAN_TEXT, MAX_TIMI_PLAN_JSON, normalizeTimiPlanStages } from '../../shared/timiPlanLimits'
 import { TIMI_OPTION_ICON_IDS, normalizeTimiIconId } from '../../shared/timiOptionIcons'
 
 export type ResultKind = 'plan' | 'stages' | 'options'
@@ -15,7 +16,7 @@ const stage = closed({
   title: text,
   description: text,
   tasks: strings,
-  parent: { type: 'integer', minimum: -1, maximum: 10 },
+  parent: { type: 'integer', minimum: -1, maximum: MAX_TIMI_PLAN_STAGES - 2 },
 })
 const writes = ['none', 'createBoardPlan', 'createMilestone']
 const parameters = closed({
@@ -77,13 +78,13 @@ function normalizedPlanText(value: string): string {
     .trim()
 }
 
-function validStages(value: unknown): value is Stage[] {
-  if (!Array.isArray(value) || value.length > 12) return false
+function validStages(value: unknown, requireTasks: boolean): value is Stage[] {
+  if (!Array.isArray(value) || value.length > MAX_TIMI_PLAN_STAGES) return false
   const titles = new Set<string>()
   const tasks = new Set<string>()
   for (const [index, item] of value.entries()) {
     if (!isClosed(item, stage.required) || !line(item.title, 160) || !item.title.trim() ||
-      looksLikeSecret(item.title) || !line(item.description, 400) || !items(item.tasks, 3, 160) ||
+      looksLikeSecret(item.title) || !line(item.description, 400) || looksLikeSecret(item.description) || !items(item.tasks, 3, 160) || (requireTasks && !item.tasks.length) ||
       typeof item.parent !== 'number' || !Number.isInteger(item.parent) || item.parent < -1 || item.parent >= index) return false
 
     const titleKey = normalizedPlanText(item.title)
@@ -102,14 +103,14 @@ function validStages(value: unknown): value is Stage[] {
 // Never pass model-provided actions through the envelope. Derive only two
 // possible proposals from validated fields; act.post still checks permissions.
 export function parseTimiResult(raw: unknown, kind: ResultKind, voice: boolean, materialize = false): string | null {
-  if (typeof raw !== 'string' || raw.length > 24_000) return null
+  if (typeof raw !== 'string' || raw.length > MAX_TIMI_PLAN_JSON) return null
   let result: unknown
   try { result = JSON.parse(raw) } catch { return null }
   if (!isClosed(result, parameters.required)) return null
   const { message, question, stages, search, write, name, branch } = result
   const options = parseResultOptions(result.options)
   if (!line(message, 4000) || !message.trim() || !line(question, 240) || !line(search, 160) ||
-    !line(name, 160) || !line(branch, 160) || !options || !validStages(stages) ||
+    !line(name, 160) || !line(branch, 160) || !options || !validStages(stages, write === 'createBoardPlan' || (materialize && kind === 'plan')) ||
     typeof write !== 'string' || !writes.includes(write)) return null
 
   const clarifying = !!question.trim()
@@ -121,7 +122,10 @@ export function parseTimiResult(raw: unknown, kind: ResultKind, voice: boolean, 
 
   if (materialize && kind === 'plan' && !clarifying && !searching && stages.some(stage => !stage.tasks.length)) return null
   const actions = []
-  if (write === 'createBoardPlan' || (materialize && kind === 'plan' && !clarifying && !searching && stages.length && write === 'none')) actions.push({ kind: 'createBoardPlan', payload: { name, stages } })
+  if (write === 'createBoardPlan' || (materialize && kind === 'plan' && !clarifying && !searching && stages.length && write === 'none')) {
+    if (!normalizeTimiPlanStages(stages,looksLikeSecret)) return null
+    actions.push({ kind: 'createBoardPlan', payload: { name, stages } })
+  }
   if (write === 'createMilestone') {
     const { title, tasks } = stages[0]
     actions.push({ kind: write, payload: { branch, title, tasks } })
@@ -131,10 +135,12 @@ export function parseTimiResult(raw: unknown, kind: ResultKind, voice: boolean, 
   const lines = [message.trim()]
   for (const [i, step] of stages.entries()) {
     lines.push(`${i + 1}. ${step.title}` + (step.description ? ' — ' + step.description : ''))
+    if(step.parent>=0) lines.push('↳ После этапа '+(step.parent+1))
     for (const task of step.tasks) lines.push('• ' + task)
   }
   if (!buttons) options.forEach((option, index) => lines.push(`${index + 1}. ${option.label}`))
   const rendered = lines.join('\n')
-  if (rendered.length > 4000) return null
-  return JSON.stringify({ message: rendered, question, options: buttons ? options : [], actions, search })
+  const planText = stages.length > 0
+  if (rendered.length > (planText ? MAX_TIMI_PLAN_TEXT : 4000)) return null
+  return JSON.stringify({ message: rendered, question, options: buttons ? options : [], actions, search, ...(planText ? {planText:true} : {}) })
 }

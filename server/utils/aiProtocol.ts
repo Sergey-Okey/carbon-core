@@ -1,6 +1,7 @@
 import { normalizeTimiInfoWidgets,type TimiInfoWidget } from '../../shared/timiNativeInfo'
 import { parseContextWidget } from './timiContextWidget'
 import { normalizeTimiIconId } from '../../shared/timiOptionIcons'
+import { MAX_TIMI_PLAN_TEXT, MAX_TIMI_PLAN_JSON, normalizeTimiPlanStages } from '../../shared/timiPlanLimits'
 
 export const TIMI_ACTION_KINDS = [
   'createTask',
@@ -308,61 +309,11 @@ function normalizeAction(raw: unknown): TimiAction | null {
     }
     case 'createBoardPlan': {
       const name = str(payload.name, 160)
-      const stagesRaw = Array.isArray(payload.stages) ? payload.stages : []
-      const stages: Array<{
-        title: string
-        description?: string
-        tasks?: string[]
-        parent?: number
-      }> = []
-      for (const item of stagesRaw) {
-        if (!isRecord(item)) continue
-        const rawTitle = str(item.title, 160)
-        const title = rawTitle.replace(/^\s*\d+[.)]?\s*/, '').trim() || rawTitle
-        if (!title || looksLikeSecret(title)) continue
-        const description = str(item.description, 400)
-        const tasks = Array.isArray(item.tasks)
-          ? item.tasks
-              .map((value) => str(value, 160))
-              .filter(Boolean)
-              .slice(0, 3)
-          : []
-        const parent =
-          typeof item.parent === 'number' && Number.isInteger(item.parent)
-            ? item.parent
-            : undefined
-        stages.push({
-          title,
-          ...(description ? { description } : {}),
-          ...(tasks.length ? { tasks } : {}),
-          ...(parent !== undefined && parent >= 0 ? { parent } : {}),
-        })
-        if (stages.length >= 12) break
-      }
-      if (!stages.length) return null
-      const seenTitles = new Set<string>()
-      const uniqueStages: typeof stages = []
-      const indexMap = new Map<number, number>()
-      stages.forEach((stage, index) => {
-        const key = stage.title
-          .toLowerCase()
-          .replace(/ё/g, 'е')
-          .replace(/^\s*\d+[.)]?\s*/, '')
-          .replace(/\s+/g, ' ')
-          .trim()
-        if (seenTitles.has(key)) return
-        seenTitles.add(key)
-        indexMap.set(index, uniqueStages.length)
-        uniqueStages.push(stage)
-      })
-      uniqueStages.forEach((stage, index) => {
-        if (stage.parent === undefined) return
-        const mapped = indexMap.get(stage.parent)
-        if (mapped === undefined || mapped >= index) delete stage.parent
-        else stage.parent = mapped
-      })
+      if (name && looksLikeSecret(name)) return null
+      const stages = normalizeTimiPlanStages(payload.stages, looksLikeSecret)
+      if (!stages) return null
       if (name) clean.name = name
-      clean.stages = uniqueStages
+      clean.stages = stages
       const horizon = str(payload.horizon, 10)
       if (['day', 'week', 'month', 'year'].includes(horizon)) clean.horizon = horizon
       break
@@ -547,11 +498,14 @@ function parseWidget(value: unknown): TimiWidget | null {
 }
 
 export function normalizeReply(raw: string): TimiReply | null {
+  if (typeof raw !== 'string' || raw.length > 2 * MAX_TIMI_PLAN_JSON) return null
   const parsed = extractJson(raw)
   if (!parsed || typeof parsed !== 'object') return null
 
   const source = parsed as Record<string, unknown>
-  const message = humanizeText(str(source.message, LIMITS.message))
+  const longPlan = source.planText === true || Array.isArray(source.actions) && source.actions.some(action=>isRecord(action) && action.kind==='createBoardPlan')
+  if(longPlan && typeof source.message==='string' && source.message.length>MAX_TIMI_PLAN_TEXT)return null
+  const message = humanizeText(str(source.message, longPlan ? MAX_TIMI_PLAN_TEXT : LIMITS.message))
   if (!message) return null
 
   const question = str(source.question, LIMITS.question) || null
@@ -561,7 +515,7 @@ export function normalizeReply(raw: string): TimiReply | null {
   if (Array.isArray(source.actions)) {
     for (const item of source.actions) {
       const action = normalizeAction(item)
-      if (!action) continue
+      if (!action) { if(isRecord(item) && item.kind==='createBoardPlan')return null; continue }
       if (BULK_KINDS.has(action.kind)) {
         if (seenBulk.has(action.kind)) continue
         seenBulk.add(action.kind)

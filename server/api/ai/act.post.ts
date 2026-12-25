@@ -1,12 +1,13 @@
+import { MAX_TIMI_PLAN_STAGES, MAX_TIMI_PLAN_TASKS, MAX_TIMI_STAGE_TASKS, MAX_TIMI_PLAN_TEXT, normalizeTimiPlanStages, requestedTimiPlanCounts, timiPlanMeetsCounts, wantsTimiPlanTree, hasTimiPlanBranching } from '../../../shared/timiPlanLimits'
 import { getActorSubscription } from '../../utils/subscriptionEntitlement'
 import { authorizeWorkspaceActions, workspaceBoardIntent } from '../../utils/timiWorkspaceActions'
 import { requestedTaskObject, unsupportedHabitFrequency } from '../../../shared/timiWorkspaceIntent'
 import { withTimiProgress } from '../../utils/timiProgress'
-import { withTimiBudget, throwIfTimiBudgetExhausted, TimiBudgetError } from '../../utils/timiBudget'
+import { withTimiBudget, throwIfTimiBudgetExhausted, TimiBudgetError, configureTimiPlanningBudget } from '../../utils/timiBudget'
 import { inspectTimiActionsForAccount } from '../../utils/timiAuthority'
 import { reserveTimiProposal } from '../../utils/timiActionReceipt'
 import { voiceWorkspaceKinds, voiceNeedsConfirmation } from '../../utils/timiVoiceActions'
-import { draftPlacement, requestsDraftPlacement, draftPlanFromHistory } from '../../utils/timiDraftPlan'
+import { draftPlacement, requestsDraftPlacement, draftPlanFromHistory, parseRenderedTimiPlan } from '../../utils/timiDraftPlan'
 import { randomUUID } from 'node:crypto'
 import { timiAssistantText } from '../../../shared/timiHistory'
 import { createError, defineEventHandler, type H3Event, readBody } from 'h3'
@@ -67,7 +68,7 @@ interface ActBody {
 }
 
 const MAX_TEXT = 2000
-const MAX_SNAPSHOT_CHARS = 60_000
+const MAX_SNAPSHOT_CHARS = 100_000
 const MAX_HISTORY = 20
 // Allow room for the previous question and up to five numbered choices.
 const MAX_HISTORY_TEXT = 4700
@@ -81,11 +82,17 @@ type HistoryTime = { index: number; createdAt: string }
 function parseHistory(value: unknown, times: HistoryTime[]): ChatMessage[] {
   if (!Array.isArray(value)) return []
   const out: ChatMessage[] = []
-  for (const item of value.slice(-MAX_HISTORY)) {
+  let remainingPlanText = 2 * (MAX_TIMI_PLAN_TEXT + 1000)
+  const recent = value.slice(-MAX_HISTORY)
+  const longPlans = new Set(recent.filter(item=>item && typeof item==='object' && item.role==='assistant' && typeof item.text==='string' && /(?:^|\n)\d{1,2}\.\s+[^\n]+\n(?:↳ После этапа \d+\n)?•\s+/u.test(item.text)).slice(-2))
+  for (const item of recent) {
     if (!item || typeof item !== 'object') continue
     const row = item as { role?: unknown; text?: unknown; createdAt?: unknown }
     const role = row.role === 'assistant' ? 'assistant' : row.role === 'user' ? 'user' : null
-    const content = text(row.text, role === 'assistant' ? MAX_HISTORY_TEXT : MAX_TEXT)
+    const isLongPlan = role==='assistant' && typeof row.text==='string' && /(?:^|\n)\d{1,2}\.\s+[^\n]+\n(?:↳ После этапа \d+\n)?•\s+/u.test(row.text) && row.text.length>MAX_HISTORY_TEXT
+    if (isLongPlan && (!longPlans.has(item) || typeof row.text!=='string' || row.text.length>MAX_TIMI_PLAN_TEXT+1000 || row.text.length>remainingPlanText)) continue
+    const content = text(row.text, isLongPlan ? MAX_TIMI_PLAN_TEXT+1000 : role === 'assistant' ? MAX_HISTORY_TEXT : MAX_TEXT)
+    if(isLongPlan)remainingPlanText-=content.length
     if (!role || !content) continue
     if (role === 'user' && (parseGuideCommand(content) || parseSupportFeedback(content) || parseLifeCommand(content))) continue
     if (containsPrivateLifeText(content)) continue
@@ -417,13 +424,18 @@ async function respondToTimi(
   const transferDraft = canWrite && planMode === 'new' && requestsDraftPlacement(userText) ? draftPlanFromHistory(history) : null
   const resultKind = planMode === 'refine' ? null : classifiedResult ?? (planWithoutBoard ? 'plan' : null)
   const authorizeActions = (candidate: TimiAction[]) => planWithoutBoard ? [] : authorizeWorkspaceActions(userText, scopedPlanActions(boardRequest ? candidate : allowedGuideActions(userText, candidate, planMode), snapshot, planMode, userText), snapshot, boardRequest, planMode).filter(action => !voiceInput || (voiceKinds.includes(action.kind) && action.payload.shared !== true && !(Array.isArray(action.payload.collaborators) && action.payload.collaborators.length)))
-  const planRequest = intent === 'planner' || Boolean(planMode)
-  const activeConfig = selectTimiConfig(config, planMode === 'refine' ? 'planner' : intent, readPlanModelOverride(), voiceInput, userText)
+  const explicitCounts=requestedTimiPlanCounts(userText)
+  const explicitTree=wantsTimiPlanTree(userText)
+  const explicitPlanDemand=Boolean((explicitCounts.stages||explicitTree) && (intent==='planner'||planMode||resultKind==='plan'||boardRequest?.operation==='create'))
+  const planRequest = intent === 'planner' || Boolean(planMode) || explicitPlanDemand
+  if(planRequest && ((explicitCounts.stages||0)>MAX_TIMI_PLAN_STAGES || (explicitCounts.tasks||0)>MAX_TIMI_PLAN_TASKS || (explicitCounts.tasksPerStage||0)>MAX_TIMI_STAGE_TASKS || (explicitCounts.stages&&explicitCounts.tasks&&(explicitCounts.tasks<explicitCounts.stages||explicitCounts.tasks>explicitCounts.stages*MAX_TIMI_STAGE_TASKS)))) return local(guideReply('Такой объём нельзя безопасно записать одной операцией. Раздели проект на связанные поддеревья: до '+MAX_TIMI_PLAN_STAGES+' этапов и до '+MAX_TIMI_STAGE_TASKS+' задач на этап. Ничего не изменено.'))
+  const planningBudget = !voiceInput && (resultKind==='plan'||resultKind==='stages'||planMode==='refine'||explicitPlanDemand) ? configureTimiPlanningBudget(explicitCounts.stages ?? (resultKind==='stages'?1:undefined)) : null
+  const activeConfig = selectTimiConfig(config, planMode === 'refine' || explicitPlanDemand ? 'planner' : intent, readPlanModelOverride(), voiceInput, userText)
   const webMode = voiceWrite || voiceActionAttempt ? null : richPresentation&&nativeVideoRequested(userText)&&publicSearchQuery(userText)?'videos':timiWebMode(userText)
   const explicitPublicQuery = webMode ? publicSearchQuery(userText, webMode === 'images') : null
-  const answerTokens = activeConfig.transport === 'openai-gpt5' && !voiceInput
+  const answerTokens = planningBudget?.answerTokens ?? (activeConfig.transport === 'openai-gpt5' && !voiceInput
     ? (planRequest ? 6000 : 4000)
-    : (resultKind === 'options' ? 2400 : planRequest ? 4000 : activeConfig.thinking ? 3200 : 2400)
+    : (resultKind === 'options' ? 2400 : planRequest ? 4000 : activeConfig.thinking ? 3200 : 2400))
 
   const persistent = !regenerate && Boolean(session) && isDatabaseConfigured() && !containsPrivateLifeText(userText)
   let serverChatId: string | null = null
@@ -463,6 +475,7 @@ async function respondToTimi(
     { role: 'system', content: TIMI_SYSTEM_PROMPT },
     ...(richPresentation?[{role:'system' as const,content:webPresentation?TIMI_WEB_PRESENTATION_PROMPT:TIMI_NATIVE_PRESENTATION_PROMPT}]:[]),
     { role: 'system', content: intentBlock(intent) },
+    ...(explicitPlanDemand ? [{role:'system' as const,content:'Соблюдай явно запрошенные числа без обрезания: '+JSON.stringify(explicitCounts)+'. Для дерева нужны несколько функциональных направлений, реальные зависимости и параллельные корни; не выстраивай искусственную цепочку. Не записывай частичный план.'}] : []),
     ...(planRequest ? [{ role: 'system' as const, content: TIMI_PLANNER_ENGINE_INSTRUCTION + (memory.length ? '\n\nПроверенный контекст профиля: ' + memory.join('; ') : '') }] : []),
     ...(boardRequest ? [{role:'system' as const,content:'Пользователь просит управление доской: '+boardRequest.operation+'. Для создания верни createBoard, для переименования updateBoard с точным id, для удаления deleteBoard с точным id и без собственного подтверждения: сервер запросит подтверждение. Различай активную доску и другую явно названную. Если не выбрана однозначно — один вопрос. Нельзя менять чужую доску или утверждать, что операция выполнена.'}] : []),
     ...(planMode ? [{ role: 'system' as const, content: planMode === 'refine'
@@ -492,7 +505,7 @@ async function respondToTimi(
   function boundedConfig(cap = 80_000) {
     const remaining = deadline - Date.now()
     if (remaining < 1000) throw incompleteTimiResponse()
-    return { ...activeConfig, timeoutMs: Math.min(cap, activeConfig.timeoutMs, remaining) }
+    return { ...activeConfig, timeoutMs: Math.min(cap, Math.max(activeConfig.timeoutMs,planningBudget?.modelTimeoutMs ?? 0), remaining) }
   }
   const complete = (input: ChatMessage[]) => resultKind
     ? requestTimiResult(boundedConfig(), input, answerTokens, resultKind, voiceInput, planMode === 'new')
@@ -503,8 +516,8 @@ async function respondToTimi(
     if (transferDraft) {
       raw = JSON.stringify({ message: 'Подготовил этапы и задачи из согласованного черновика.', actions: [transferDraft] })
     } else if (resultKind) {
-      const timeForBrief = Math.min(25_000, deadline - Date.now() - 15_000)
-      if (timeForBrief >= 1000) context = await prepareTimiResult(boundedConfig(timeForBrief), messages, 3200, resultKind === 'options' ? 'model' : 'plan')
+      const timeForBrief = Math.min(planningBudget?.briefTimeoutMs ?? 25_000, deadline - Date.now() - (planningBudget?35_000:15_000))
+      if (timeForBrief >= 1000) context = await prepareTimiResult(boundedConfig(timeForBrief), messages, planningBudget?.briefTokens ?? 3200, resultKind === 'options' ? 'model' : 'plan')
       try {
         raw = await complete(context)
       } catch (error) {
@@ -540,7 +553,7 @@ async function respondToTimi(
     try {
       const repairRaw = await complete([
         ...context,
-        { role: 'assistant', content: raw.slice(0, 4000) },
+        ...(planRequest ? [] : [{ role: 'assistant' as const, content: raw.slice(0, 4000) }]),
         {
           role: 'system',
           content:
@@ -625,6 +638,23 @@ async function respondToTimi(
     if (!evidence?.sources.length) {
       throw createError({ statusCode: 502, statusMessage: 'Не удалось проверить актуальные сведения. Повтори попытку.', data: { code: 'TIMI_SEARCH_UNAVAILABLE' } })
     }
+  }
+  // Count and topology are checked against the actual candidate, not its prose.
+  const planShapeIssue = (candidate:TimiReply, candidates:TimiAction[]) => {
+    if(!explicitPlanDemand || candidate.question)return false
+    const plans=candidates.filter(action=>action.kind==='createBoardPlan')
+    if(plans.length>1)return true
+    const stages=plans.length===1 ? normalizeTimiPlanStages(plans[0]!.payload.stages) : planWithoutBoard ? parseRenderedTimiPlan(candidate.message) : null
+    return !stages || !timiPlanMeetsCounts(stages,explicitCounts) || (explicitTree&&!hasTimiPlanBranching(stages))
+  }
+  let shapeCandidates=toolProposals.length?toolProposals:reply.actions
+  if(planShapeIssue(reply,shapeCandidates)) {
+    if(deadline-Date.now()>10_000)try {
+      const retriedRaw=await complete([...context,{role:'system',content:'Предыдущий план не соответствует запросу. Сформируй заново один полный createBoardPlan или полноценный черновик, строго '+JSON.stringify(explicitCounts)+'. Сохрани реальные ветвления, несколько независимых направлений и проверяемые задачи. Никаких пропусков.'}])
+      const retried=normalizeReply(retriedRaw)
+      if(retried&&!retried.search&&!planShapeIssue(retried,retried.actions)){reply=retried;raw=retriedRaw;toolProposals=[];shapeCandidates=retried.actions}
+    } catch { /* Fail closed; do not write an incomplete plan. */ }
+    if(planShapeIssue(reply,shapeCandidates))return local(guideReply('Не удалось получить полный план с запрошенным количеством этапов, задач и корректными зависимостями. Частичный план на доску не записан. Повтори просьбу либо раздели проект на связанные направления.'))
   }
   if (evidence) reply = { ...reply, search: null }
   if (webMode === "web" && isTimiCurrentQuestion(userText) && !hasTimiCurrentEvidence(evidence)) {

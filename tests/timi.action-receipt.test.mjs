@@ -52,13 +52,13 @@ test('delete receipt requires active target absent and matching trash record; em
   assert.equal(evaluateTimiReceipt(plan,state).status,'verified')
 })
 test('concrete plan verifies every new stage, task and dependency, not just branch title',()=>{
-  const action={kind:'createBoardPlan',payload:{boardId:'board-a',stages:[{title:'First',tasks:['Required']},{title:'Second',description:'Description',parent:0}]}}
+  const action={kind:'createBoardPlan',payload:{boardId:'board-a',stages:[{title:'First',tasks:['Required']},{title:'Second',description:'Description',tasks:['Next'],parent:0}]}}
   const plan=buildTimiReceiptPlan([action],base,snapshot)
   assert.equal(evaluateTimiReceipt(plan,base).status,'pending')
   const state=structuredClone(base)
   const board=state.branches.boards[0]
-  board.branches.push({id:'new-branch',displayName:'First',milestones:[{id:'s1',name:'First',taskIds:['t1']},{id:'s2',name:'Second',description:'Description',taskIds:[]}]})
-  state.tasks.tasks.push({id:'t1',title:'Required',type:'TASK_WEEK'})
+  board.branches.push({id:'new-branch',displayName:'First',milestones:[{id:'s1',name:'First',taskIds:['t1']},{id:'s2',name:'Second',description:'Description',taskIds:['t2']}]})
+  state.tasks.tasks.push({id:'t1',title:'Required',type:'TASK_WEEK'},{id:'t2',title:'Next',type:'TASK_WEEK'})
   assert.equal(evaluateTimiReceipt(plan,state).status,'pending')
   board.edges=[{source:'new-branch',target:'s1'},{source:'s1',target:'s2'}]
   assert.equal(evaluateTimiReceipt(plan,state).status,'verified')

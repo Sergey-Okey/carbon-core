@@ -5,7 +5,18 @@
       <span class="timi-widget__title">{{ widget.title }}</span>
     </header>
 
-    <ol v-if="widget.presentation === 'sequence'" class="timi-widget__sequence" tabindex="0" aria-label="Этапы предложенного плана">
+    <ol v-if="widget.presentation === 'tree'" class="timi-widget__tree" aria-label="Дерево этапов плана">
+      <li v-for="node in treeNodes" :key="node.index" class="timi-widget__tree-node"
+        :data-stage="node.index + 1" :data-depth="node.depth" :style="{ '--tree-depth': Math.min(node.depth, 6) }">
+        <div class="timi-widget__card">
+          <span class="timi-widget__sequence-index">Этап {{ node.index + 1 }} · {{ node.parent === undefined ? 'Начальный этап' : 'После этапа ' + (node.parent + 1) }}</span>
+          <span class="timi-widget__label">{{ node.item.label }}</span>
+          <span v-if="node.item.hint" class="timi-widget__hint">{{ node.item.hint }}</span>
+        </div>
+      </li>
+    </ol>
+
+    <ol v-else-if="widget.presentation === 'sequence'" class="timi-widget__sequence" tabindex="0" aria-label="Этапы предложенного плана">
       <li v-for="(item, index) in widget.items" :key="index" class="timi-widget__card">
         <span class="timi-widget__sequence-index">Этап {{ index + 1 }}</span>
         <span class="timi-widget__label">{{ item.label }}</span>
@@ -70,7 +81,28 @@ import { useConfirm } from '~/composables/useConfirm'
 
 const props = defineProps<{ widget: TimiWidget }>()
 const hasActions = computed(() => props.widget.items.some(item => item.actions?.length))
-const legacy = computed(() => props.widget.presentation === 'sequence' ? null : legacyInfoWidget(props.widget))
+const legacy = computed(() => props.widget.presentation ? null : legacyInfoWidget(props.widget))
+const treeNodes = computed(() => {
+  const items = props.widget.items
+  const children = new Map<number | undefined, number[]>()
+  function parentOf(index: number) {
+    const parent = items[index].parent
+    return typeof parent === 'number' && Number.isInteger(parent) && parent >= 0 && parent < index ? parent : undefined
+  }
+  for (const [index] of items.entries()) {
+    const parent = parentOf(index)
+    const group = children.get(parent) ?? []
+    group.push(index)
+    children.set(parent, group)
+  }
+  const result: Array<{ index: number; depth: number; parent?: number; item: TimiWidget['items'][number] }> = []
+  function visit(index: number, depth: number) {
+    result.push({ index, depth, parent: parentOf(index), item: items[index] })
+    for (const child of children.get(index) ?? []) visit(child, depth + 1)
+  }
+  for (const root of children.get(undefined) ?? []) visit(root, 0)
+  return result
+})
 
 const emit = defineEmits<{
   (event: 'action', payload: { index: number; action: TimiWidgetActionKind }): void
@@ -154,6 +186,24 @@ function iconOf(item: { icon?: string }) {
     @include caption-text;
     color: var(--color-text-secondary);
     overflow-wrap: anywhere;
+  }
+
+  &__tree {
+    display: grid;
+    gap: var(--space-1);
+    min-inline-size: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    .timi-widget__hint { white-space: pre-line; overflow-wrap: anywhere; }
+  }
+  &__tree-node {
+    min-inline-size: 0;
+    margin-inline-start: calc(var(--tree-depth) * var(--space-2));
+    &[data-depth]:not([data-depth='0']) {
+      border-inline-start: var(--ui-border);
+      padding-inline-start: var(--space-1);
+    }
   }
 
   &__sequence {

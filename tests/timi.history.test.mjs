@@ -10,6 +10,7 @@ import { timiAssistantText } from '../shared/timiHistory.ts'
 import * as workspaceIntent from '../shared/timiWorkspaceIntent.ts'
 import { normalizeTimiIconId } from '../shared/timiOptionIcons.ts'
 import { normalizeTimiInfoWidgets } from '../shared/timiNativeInfo.ts'
+import * as planLimits from '../shared/timiPlanLimits.ts'
 
 async function transpile(name) {
   const source = await readFile(new URL('../composables/' + name + '.ts', import.meta.url), 'utf8')
@@ -45,6 +46,7 @@ function setup(width = 1280, demo = false, cloud = false, free = false, withProg
     ...workspaceIntent,
     normalizeTimiIconId,
     normalizeTimiInfoWidgets,
+    ...planLimits,
     useAuthStore: () => auth,
     useTasksStore: () => ({ tasks: [], deletedTasks: [], completionLog: [] }),
     useBranchesStore: () => branches,

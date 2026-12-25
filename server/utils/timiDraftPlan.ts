@@ -1,6 +1,7 @@
 import type { ChatMessage } from './aiProvider'
 import type { TimiAction } from './aiProtocol'
 import { looksLikeSecret } from './aiProtocol'
+import { MAX_TIMI_PLAN_STAGES, MAX_TIMI_STAGE_TASKS, normalizeTimiPlanStages } from '../../shared/timiPlanLimits'
 
 // Only an explicit placement instruction authorizes using a preceding draft.
 export function draftPlacement(input: string): { name: string | null } | null {
@@ -29,12 +30,20 @@ export function draftPlanFromHistory(history: ChatMessage[]): TimiAction | null 
     const chatOnly = previous?.role === 'user' && typeof previous.content === 'string' &&
       /(?:план|этап)/iu.test(previous.content) && /(?:черновик|без записи|только (?:текст|в чате)|не на доске|не записывай|не создавай)/iu.test(previous.content)
     if (marker === -1 && !chatOnly) continue
+    const stages=parseRenderedTimiPlan(marker===-1?turn.content:turn.content.slice(0,marker))
+    if(stages)return {kind:'createBoardPlan',payload:{stages}}
+    return null
+  }
+  return null
+}
+
+export function parseRenderedTimiPlan(content:string) {
     const stages: Array<{ title: string; description: string; tasks: string[]; parent: number }> = []
     let current: typeof stages[number] | undefined
-    for (const line of (marker === -1 ? turn.content : turn.content.slice(0, marker)).split('\n')) {
+    for (const line of content.split('\n')) {
       const match = /^(\d{1,2})\.\s+(.+?)(?: — (.+))?$/u.exec(line.trim())
       if (match) {
-        if (Number(match[1]) !== stages.length + 1 || stages.length >= 12) return null
+        if (Number(match[1]) !== stages.length + 1 || stages.length >= MAX_TIMI_PLAN_STAGES) return null
         const title = match[2]!.trim(), description = (match[3] ?? '').trim()
         if (!title || title.length > 160 || description.length > 400 || looksLikeSecret(title) || looksLikeSecret(description)) return null
         if (stages.some(row => row.title.toLocaleLowerCase() === title.toLocaleLowerCase())) return null
@@ -43,14 +52,15 @@ export function draftPlanFromHistory(history: ChatMessage[]): TimiAction | null 
         continue
       }
       const task = /^•\s+(.+)$/u.exec(line.trim())?.[1]?.trim()
+      const dependency = /^↳ После этапа (\d{1,2})$/u.exec(line.trim())
+      if (dependency && current) {const parent=Number(dependency[1])-1;if(current.parent!==-1 || parent<0 || parent>=stages.length-1)return null;current.parent=parent;continue}
       if (task && current) {
-        if (task.length > 160 || looksLikeSecret(task) || current.tasks.length >= 3 || current.tasks.includes(task)) return null
+        if (task.length > 160 || looksLikeSecret(task) || current.tasks.length >= MAX_TIMI_STAGE_TASKS || current.tasks.includes(task)) return null
         current.tasks.push(task)
       } else if (current && line.trim()) return null
     }
-    if (stages.length === 0 || stages.some(stage => !stage.tasks.length)) return null
-    // Dependencies not present in the rendered draft are left independent.
-    return { kind: 'createBoardPlan', payload: { stages } }
-  }
-  return null
+    const validated=normalizeTimiPlanStages(stages,looksLikeSecret)
+    if(!validated)return null
+    return validated
+
 }

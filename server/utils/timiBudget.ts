@@ -22,10 +22,41 @@ type BudgetState = TimiBudgetOptions & {
   started: number
   signal: AbortSignal
   requestSignal?: AbortSignal
+  planning: boolean
 }
 const state = new AsyncLocalStorage<BudgetState>()
 const MAX_CALLS: Record<Kind, number> = { model: 6, search: 12, source: 6, dns: 6 }
 const MAX_REQUESTED_TOKENS = 32_000
+const MAX_PLANNING_REQUESTED_TOKENS = 65_536
+export const MAX_TIMI_PLAN_COMPLETION_TOKENS = 24_576
+const MAX_ORDINARY_COMPLETION_TOKENS = 8_000
+const MAX_ORDINARY_RESPONSE_BYTES = 200_000
+const MAX_PLAN_RESPONSE_BYTES = 512_000
+
+/** Escalation is only by server-classified planner intent, never a body flag.
+ * The route still stays below the existing proxy deadline. Larger output is
+ * particularly important because reasoning tokens and JSON tree share a cap. */
+export function configureTimiPlanningBudget(stageCount?:number) {
+  const budget=state.getStore()
+  if(budget)budget.planning=true
+  const count=typeof stageCount==='number'&&Number.isSafeInteger(stageCount)&&stageCount>0?stageCount:undefined
+  const large=count===undefined||count>=16
+  return {
+    answerTokens: large?MAX_TIMI_PLAN_COMPLETION_TOKENS:count!<=6?8_000:16_384,
+    briefTokens: large?6_144:4_096,
+    modelTimeoutMs: large?75_000:60_000,
+    briefTimeoutMs: large?12_000:10_000,
+  }
+}
+
+export function timiCompletionTokenLimit(requested:number):number {
+  const max=state.getStore()?.planning?MAX_TIMI_PLAN_COMPLETION_TOKENS:MAX_ORDINARY_COMPLETION_TOKENS
+  return Number.isFinite(requested)?Math.max(1,Math.min(max,Math.floor(requested))):max
+}
+
+export function timiProviderResponseLimit():number {
+  return state.getStore()?.planning?MAX_PLAN_RESPONSE_BYTES:MAX_ORDINARY_RESPONSE_BYTES
+}
 
 /** One request's absolute deadline and cancellation cover all nested provider,
  * search, read-page and retry attempts, not just individual fetches. */
@@ -36,7 +67,7 @@ export async function withTimiBudget<T>(options: TimiBudgetOptions, task: () => 
   const deadline = Number.isFinite(options.deadline) ? Math.min(options.deadline, started + 80_000) : started
   const expiry = AbortSignal.timeout(Math.max(0, Math.ceil(deadline - started)))
   const signal = options.signal ? AbortSignal.any([options.signal, expiry]) : expiry
-  const budget: BudgetState = { deadline, signal, requestSignal: options.signal, started, counts: { model: 0, search: 0, source: 0, dns: 0 }, requestedTokens: 0, actualTokens: 0 }
+  const budget: BudgetState = { deadline, signal, requestSignal: options.signal, started, counts: { model: 0, search: 0, source: 0, dns: 0 }, requestedTokens: 0, actualTokens: 0, planning: false }
   return state.run(budget, async () => {
     let outcome: 'success' | 'error' = 'error'
     try {
@@ -71,7 +102,9 @@ export function timiBudgetSignal(timeoutMs: number, kind?: Kind, tokens = 0): Ab
   const cap = Number.isFinite(timeoutMs) ? Math.max(1, Math.ceil(timeoutMs)) : 5_000
   if (!budget) return AbortSignal.timeout(Math.min(cap, 80_000))
   if (kind) {
-    if (budget.counts[kind] >= MAX_CALLS[kind] || (kind === 'model' && budget.requestedTokens + tokens > MAX_REQUESTED_TOKENS)) throw new TimiBudgetError('limit')
+    const maxRequested=budget.planning?MAX_PLANNING_REQUESTED_TOKENS:MAX_REQUESTED_TOKENS
+    const maxActual=budget.planning?240_000:160_000
+    if (budget.counts[kind] >= MAX_CALLS[kind] || (kind === 'model' && (budget.requestedTokens + tokens > maxRequested || budget.actualTokens >= maxActual))) throw new TimiBudgetError('limit')
     budget.counts[kind]++
     if (kind === 'model') budget.requestedTokens += Math.max(0, Math.floor(tokens))
   }

@@ -122,7 +122,7 @@ test('actual text route retries the empty opener once with history; uses bounded
   await send('Составь план исследования спроса')
   assert.equal(calls.length, 3)
   assert.equal(calls[2].reasoning_effort, 'medium')
-  assert.equal(calls[2].max_completion_tokens, 6000)
+  assert.equal(calls[2].max_completion_tokens, 24_576)
   const updated = await send('У меня только 15 минут', withStep(useful))
   assert.equal(calls.length, 5)
   assert.ok(calls.slice(2).every(call => call.tools[0].function.strict))

@@ -102,7 +102,7 @@ test('архивирование и массовые изменения огра
   assert.equal(prepareConfirmation([del],{...scope,planning:{partial:true}}),null)
   assert.equal(allowedGuideActions('Как архивировать задачу?',[{kind:'archiveTask',payload:{id:'a'}}]).length,0)
   assert.equal(allowedGuideActions('Архивируй задачу',[{kind:'archiveTask',payload:{id:'a'}}]).length,1)
-  assert.equal(normalizeReply(JSON.stringify({message:'План',actions:[{kind:'createBoardPlan',payload:{horizon:'month',stages:[{title:'Этап',tasks:['1','2','3','4']}]}}]})).actions[0].payload.stages[0].tasks.length,3)
+  assert.equal(normalizeReply(JSON.stringify({message:'План',actions:[{kind:'createBoardPlan',payload:{horizon:'month',stages:[{title:'Этап',tasks:['1','2','3','4']}]}}]})),null)
 })
 test('неизвестные инструменты и операции без команды не выполняются', async () => {
   const ctx={input:'Как архивировать задачу?',snapshot:scope,lifeProfile:[],memory:[],readOnly:false}

@@ -581,35 +581,12 @@ test('report keeps focus after undo and warn rows carry a text marker', () => {
   )
 })
 
-test('board plan drops duplicate stages, strips numbering and remaps parents', () => {
-  const reply = normalizeReply(JSON.stringify({
-    message: 'План.',
-    question: null,
-    options: [],
-    actions: [{
-      kind: 'createBoardPlan',
-      payload: {
-        stages: [
-          { title: '01 Концепция и меню' },
-          { title: 'Концепция и меню' },
-          { title: '02 Экономика' },
-          { title: '03 Помещение', parent: 2 },
-          { title: '03 Помещение', parent: 0 },
-        ],
-      },
-    }],
-    memory: [],
-  }))
-  assert.deepEqual(reply.actions, [{
-    kind: 'createBoardPlan',
-    payload: {
-      stages: [
-        { title: 'Концепция и меню' },
-        { title: 'Экономика' },
-        { title: 'Помещение', parent: 1 },
-      ],
-    },
-  }])
+test('board plan refuses duplicate stages and broken topology without remapping', () => {
+  const stage=(title,tasks,parent)=>({title,tasks,...(parent!==undefined?{parent}:{})})
+  const reply=stages=>normalizeReply(JSON.stringify({message:'План.',actions:[{kind:'createBoardPlan',payload:{stages}}]}))
+  assert.equal(reply([stage('Концепция',['Проверить спрос']),stage('Концепция',['Составить меню'])]),null)
+  assert.equal(reply([stage('Экономика',['Посчитать расходы'],1),stage('Помещение',['Выбрать район'])]),null)
+  assert.deepEqual(reply([stage('01. Концепция',['Проверить спрос']),stage('Экономика',['Посчитать расходы']),stage('Помещение',['Выбрать район'],1)]).actions[0].payload.stages,[stage('Концепция',['Проверить спрос']),stage('Экономика',['Посчитать расходы']),stage('Помещение',['Выбрать район'],1)])
   assert.match(TIMI_SYSTEM_PROMPT, /ПЛАНИРОВАНИЕ ЦЕЛИ/)
   assert.match(TIMI_SYSTEM_PROMPT, /Максимум 3 вопроса/)
   assert.match(TIMI_SYSTEM_PROMPT, /срок/)

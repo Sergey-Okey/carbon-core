@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
-import { flushPromises } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
+import TimiWidget from '~/components/ai/TimiWidget.vue'
 import { $fetch } from '#build/fetch'
 import { buildTimiSnapshot, useTimi } from '~/composables/useTimi'
 import { timiSyncGate } from '~/shared/timiSyncGuard'
+import { MAX_TIMI_PLAN_STAGES, MAX_TIMI_STAGE_TASKS } from '~/shared/timiPlanLimits'
 import { useTaskFilters } from '~/composables/useTaskFilters'
 import { useAuthStore } from '~/stores/auth.store'
 import { useBranchesStore } from '~/stores/branches.store'
@@ -296,6 +298,115 @@ describe('mobile web Timi works on the current board', () => {
       if (requestId) timiSyncGate.recover('timi-unit-user', requestId)
       unregister()
     }
+  })
+
+  it('creates a complete 30-stage tree with 60 tasks, full preview, and separated sibling/root layout', async () => {
+    const boards = useBranchesStore()
+    const tasks = useTasksStore()
+    const originalBoard = boards.activeBoardId
+    const stages = Array.from({ length: 30 }, (_, index) => ({
+      title: 'Stage ' + (index + 1),
+      description: 'Outcome and purpose of stage ' + (index + 1),
+      tasks: ['Deliverable ' + (index + 1) + ' A', 'Deliverable ' + (index + 1) + ' B'],
+      parent: index < 3 ? -1 : Math.floor((index - 3) / 2),
+    }))
+    const timi = await apply([{ kind: 'createBoardPlan', payload: { planLabel: '30-stage project', stages } }])
+    const plan = boards.branches.find(branch => branch.displayName === '30-stage project')!
+    expect(plan).toBeTruthy()
+    expect(boards.activeBoardId).toBe(originalBoard)
+    expect(plan.milestones).toHaveLength(30)
+    expect(plan.milestones.map(stage => stage.name)).toEqual(stages.map(stage => stage.title))
+    expect(plan.milestones.map(stage => stage.description)).toEqual(stages.map(stage => stage.description))
+    const taskIds = plan.milestones.flatMap(stage => stage.taskIds)
+    expect(taskIds).toHaveLength(60)
+    expect(new Set(taskIds).size).toBe(60)
+    expect(taskIds.every(id => tasks.tasks.some(task => task.id === id))).toBe(true)
+    for (const [index, stage] of plan.milestones.entries()) {
+      expect(stage.taskIds.map(id => tasks.tasks.find(task => task.id === id)?.title)).toEqual(stages[index].tasks)
+      const parent = stages[index].parent
+      const predecessor = parent === -1 ? plan : plan.milestones[parent]
+      expect(boards.edges.some(edge => edge.source === predecessor.id && edge.target === stage.id)).toBe(true)
+      expect(stage.position.x).toBeGreaterThan(predecessor.position!.x)
+      expect(Number.isFinite(stage.position.y)).toBe(true)
+    }
+    const ids = new Set([plan.id, ...plan.milestones.map(stage => stage.id)])
+    expect(boards.edges.filter(edge => ids.has(edge.source) && ids.has(edge.target))).toHaveLength(30)
+    const roots = plan.milestones.slice(0, 3)
+    expect(new Set(roots.map(stage => stage.position.x)).size).toBe(1)
+    expect(new Set(roots.map(stage => stage.position.y)).size).toBe(3)
+    const siblings = plan.milestones.slice(3, 5)
+    expect(siblings[0].position.x).toBe(siblings[1].position.x)
+    expect(Math.abs(siblings[0].position.y - siblings[1].position.y)).toBeGreaterThanOrEqual(92)
+    const positions = plan.milestones.map(stage => stage.position)
+    expect(new Set(positions.map(point => point.x + ':' + point.y)).size).toBe(30)
+    for (const [index, point] of positions.entries()) for (const other of positions.slice(index + 1)) {
+      expect(Math.abs(point.x - other.x) >= 220 || Math.abs(point.y - other.y) >= 92).toBe(true)
+    }
+    expect(timi.appliedActions.value.some(row => row.kind === 'warn')).toBe(false)
+    expect(timi.messages.value.at(-1)?.planWidget?.items).toHaveLength(30)
+    expect(timi.messages.value.at(-1)?.planWidget?.items[29].hint).toContain(stages[29].tasks[1])
+    const preview = mount(TimiWidget, { props: { widget: timi.messages.value.at(-1)!.planWidget! } })
+    expect(preview.findAll('.timi-widget__tree-node')).toHaveLength(30)
+    expect(preview.findAll('[data-depth="0"]')).toHaveLength(3)
+    expect(preview.get('[data-stage="4"]').text()).toContain('После этапа 1')
+    expect(preview.get('[data-stage="5"]').attributes('data-depth')).toBe('1')
+    expect(preview.get('[data-stage="30"]').text()).toContain(stages[29].tasks[1])
+    preview.unmount()
+    const snapshot = buildTimiSnapshot(false)
+    const board = snapshot.boards.find(item => item.id === originalBoard)!
+    expect(board.stages).toHaveLength(30)
+    expect(board.taskIds).toHaveLength(60)
+    expect(board.partial).toBe(false)
+    expect(snapshot.tasks.filter(task => taskIds.includes(task.id))).toHaveLength(60)
+  })
+
+  it('rejects a plan above the technical stage cap before any mutation instead of silently truncating', async () => {
+    const boards = useBranchesStore(), tasks = useTasksStore()
+    const previous = JSON.stringify({ branches: boards.branches, edges: boards.edges, tasks: tasks.tasks })
+    const stages = Array.from({ length: MAX_TIMI_PLAN_STAGES + 1 }, (_, index) => ({
+      title: 'Stage ' + index, tasks: ['Deliverable ' + index], parent: index - 1,
+    }))
+    const timi = await apply([{ kind: 'createBoardPlan', payload: { stages } }])
+    expect(JSON.stringify({ branches: boards.branches, edges: boards.edges, tasks: tasks.tasks })).toBe(previous)
+    expect(timi.appliedActions.value.every(row => row.kind === 'warn')).toBe(true)
+    expect(timi.messages.value.at(-1)?.planWidget).toBeNull()
+  })
+
+  it('rolls back every stage and task if one link in a 30-stage plan cannot be created', async () => {
+    const boards = useBranchesStore(), tasks = useTasksStore()
+    const existing = boards.addBranch('Existing', 'target')
+    boards.addMilestone(existing.id, 'Existing stage')
+    const previous = JSON.stringify({ branches: boards.branches, edges: boards.edges, tasks: tasks.tasks })
+    const stages = Array.from({ length: 30 }, (_, index) => ({
+      title: 'Stage ' + index, tasks: ['Deliverable ' + index], parent: index - 1,
+    }))
+    const connect = boards.connectNodes.bind(boards)
+    let count = 0
+    const spy = vi.spyOn(boards, 'connectNodes').mockImplementation((...args) => ++count === 18
+      ? { ok: false, reason: 'Injected connection failure' } : connect(...args))
+    try {
+      const timi = await apply([{ kind: 'createBoardPlan', payload: { stages } }])
+      expect(count).toBe(30)
+      expect(JSON.stringify({ branches: boards.branches, edges: boards.edges, tasks: tasks.tasks })).toBe(previous)
+      expect(timi.appliedActions.value.every(row => row.kind === 'warn')).toBe(true)
+    } finally { spy.mockRestore() }
+  })
+
+  it('materializes the entire technical-limit plan without cutting tasks or preview', async () => {
+    const boards = useBranchesStore(), tasks = useTasksStore()
+    const stages = Array.from({ length: MAX_TIMI_PLAN_STAGES }, (_, index) => ({
+      title: 'Limit stage ' + index,
+      description: 'Verifiable outcome ' + index,
+      parent: index === 0 ? -1 : Math.floor((index - 1) / 3),
+      tasks: Array.from({ length: MAX_TIMI_STAGE_TASKS }, (_, task) => 'Task ' + index + '-' + task),
+    }))
+    const timi = await apply([{ kind: 'createBoardPlan', payload: { planLabel: 'Full project', stages } }])
+    const plan = boards.branches.find(branch => branch.displayName === 'Full project')!
+    expect(plan.milestones).toHaveLength(MAX_TIMI_PLAN_STAGES)
+    expect(plan.milestones.flatMap(stage => stage.taskIds)).toHaveLength(MAX_TIMI_PLAN_STAGES * MAX_TIMI_STAGE_TASKS)
+    expect(tasks.tasks).toHaveLength(MAX_TIMI_PLAN_STAGES * MAX_TIMI_STAGE_TASKS)
+    expect(timi.messages.value.at(-1)?.planWidget?.items).toHaveLength(MAX_TIMI_PLAN_STAGES)
+    expect(timi.appliedActions.value.some(row => row.kind === 'warn')).toBe(false)
   })
 
 })
