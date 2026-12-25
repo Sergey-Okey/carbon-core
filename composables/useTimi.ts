@@ -2149,7 +2149,7 @@ export function useTimi() {
       return
     }
     const snapshot = {
-      ...buildTimiSnapshot(true),
+      ...buildTimiSnapshot(false),
       ...(prompt.card ? { selectedCard: prompt.card } : {}),
     }
     const chatId = activeChatId.value
