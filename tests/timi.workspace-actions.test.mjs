@@ -9,7 +9,7 @@ const jiti=createJiti(import.meta.url,{alias:{'~':fileURLToPath(new URL('../',im
 const {boardManagementIntent,isBoardConfirmation,requestedTaskObject}=await jiti.import('../shared/timiWorkspaceIntent.ts')
 const {authorizeWorkspaceActions,workspaceBoardIntent}=await jiti.import('../server/utils/timiWorkspaceActions.ts')
 const {prepareConfirmation,bulkArchiveActions}=await jiti.import('../server/utils/timiConfirm.ts')
-const scope={activeBoard:{id:'b',name:'Основная'},nowLocal:'2026-12-22T23:59',activeBoardOnly:false,boards:[{id:'b',name:'Основная',role:'owner',shared:false},{id:'test',name:'Тестовая',role:'owner',shared:false},{id:'shared',name:'Общая',role:'viewer',shared:true}],tasks:[{id:'t',title:'Зарядка',type:'TASK_WEEK',onBoard:true}],habits:[{id:'h',title:'Зарядка'}]}
+const scope={activeBoard:{id:'b',name:'Основная'},nowLocal:'2026-12-22T23:59',activeBoardOnly:false,boards:[{id:'b',name:'Основная',role:'owner',shared:false,taskIds:['t']},{id:'test',name:'Тестовая',role:'owner',shared:false},{id:'shared',name:'Общая',role:'viewer',shared:true}],tasks:[{id:'t',title:'Зарядка',type:'TASK_WEEK',onBoard:true,boardIds:['b']}],habits:[{id:'h',title:'Зарядка'}]}
 const action=(kind,payload)=>({kind,payload})
 test('board management scope and task type/horizon are precise',()=>{
   assert.equal(boardManagementIntent('Тими, создай мне новую доску «Работа»'),'create')
@@ -18,7 +18,7 @@ test('board management scope and task type/horizon are precise',()=>{
   assert.equal(isBoardConfirmation('Подтверждаю действие','Удали доску Тестовая','Удалить доску «Тестовая». Подтверди?'),true)
   assert.equal(requestedTaskObject('Создай привычку зарядка'),'habit')
   const rename=workspaceBoardIntent('Переименуй доску Тестовая в Проект',[])
-  assert.deepEqual(authorizeWorkspaceActions('',[action('updateBoard',{id:'test',name:'Проект'})],scope,rename),[action('updateBoard',{id:'test',name:'Проект'})])
+  assert.deepEqual(authorizeWorkspaceActions('',[action('updateBoard',{id:'test',name:'Проект'})],scope,rename),[action('updateBoard',{id:'test',name:'Проект',boardId:'test'})])
   assert.deepEqual(authorizeWorkspaceActions('',[action('updateBoard',{id:'b',name:'Проект'})],scope,rename),[])
   const del=workspaceBoardIntent('Удали доску Общая',[])
   assert.deepEqual(authorizeWorkspaceActions('',[action('deleteBoard',{id:'shared'})],scope,del),[])
@@ -26,28 +26,29 @@ test('board management scope and task type/horizon are precise',()=>{
   assert.equal(prepareConfirmation([action('deleteBoard',{id:'test'})],{...scope,activeBoardOnly:true}),null)
   const viewerScope={...scope,activeBoard:{id:'shared',name:'Общая'},readOnly:true}
   assert.ok(prepareConfirmation([action('deleteBoard',{id:'test'})],viewerScope))
-  for(const kind of ['archiveTask','deleteTask','deleteTasks','deleteMilestone','resetAnalytics'])assert.equal(prepareConfirmation([action(kind,{id:'t'})],viewerScope),null,kind)
+  for(const kind of ['archiveTask','deleteTask'])assert.ok(prepareConfirmation([action(kind,{id:'t',boardId:'b'})],viewerScope),kind)
+  for(const kind of ['deleteMilestone','resetAnalytics'])assert.equal(prepareConfirmation([action(kind,{id:'t'})],viewerScope),null,kind)
   assert.equal(prepareConfirmation([action('deleteBoard',{id:'shared'})],viewerScope),null)
   assert.equal(prepareConfirmation([action('deleteBoard',{id:'test'}),action('deleteBoard',{id:'b'})],viewerScope),null)
-  assert.deepEqual(bulkArchiveActions(viewerScope),[])
+  assert.deepEqual(bulkArchiveActions(viewerScope),[action('archiveTask',{id:'t',boardId:'b'})])
   assert.deepEqual(authorizeWorkspaceActions('Добавь задачу на неделю зарядка',[action('createHabit',{title:'Зарядка'})],scope,null),[action('createTask',{title:'Зарядка',type:'TASK_WEEK'})])
   assert.deepEqual(authorizeWorkspaceActions('Создай привычку зарядка ежедневно',[action('createTask',{title:'Зарядка',type:'HABIT'})],scope,null),[action('createHabit',{title:'Зарядка',frequency:'daily'})])
   assert.deepEqual(authorizeWorkspaceActions('Создай привычку зарядка еженедельно',[action('createHabit',{title:'Зарядка'})],scope,null),[])
   assert.equal(authorizeWorkspaceActions('Перенеси задачу на завтра',[action('updateTask',{id:'t',type:'TASK_YEAR',dueDate:'2026-12-24'})],scope,null)[0].payload.dueDate,'2026-12-23')
   assert.deepEqual(authorizeWorkspaceActions('Отметь привычку зарядка',[action('completeTask',{id:'t'})],scope,null),[])
 })
-test('all-board metadata does not grant task mutation outside the active board',()=>{
+test('all-board metadata authorizes explicit mutations on a non-active board',()=>{
   const allBoardsSnapshot={
     ...scope,
     activeBoardOnly:false,
     boards:[
-      {...scope.boards[0],stages:[{id:'active-stage',title:'Текущий этап',status:'active'}]},
-      {...scope.boards[1],stages:[{id:'foreign-stage',title:'Чужой этап',status:'active'}]},
+      {...scope.boards[0],branchNodes:[{id:'active-branch',name:'Основная ветка'}],stages:[{id:'active-stage',title:'Текущий этап',status:'active',taskIds:['t']}]},
+      {...scope.boards[1],taskIds:['foreign-task'],branchNodes:[{id:'foreign-branch',name:'Чужая ветка'}],stages:[{id:'foreign-stage',title:'Чужой этап',branch:'Чужая ветка',branchId:'foreign-branch',status:'active',taskIds:['foreign-task']}]},
       scope.boards[2],
     ],
     tasks:[
       ...scope.tasks,
-      {id:'foreign-task',title:'Чужая задача',type:'TASK_WEEK',onBoard:false,stageIds:['foreign-stage']},
+      {id:'foreign-task',title:'Чужая задача',type:'TASK_WEEK',onBoard:true,stageIds:['foreign-stage'],boardIds:['test']},
     ],
   }
   const rename=workspaceBoardIntent('Переименуй доску Тестовая в Проект',[])
@@ -57,18 +58,33 @@ test('all-board metadata does not grant task mutation outside the active board',
       action('updateTask',{id:'foreign-task',newTitle:'Не менять'}),
       action('deleteMilestone',{id:'foreign-stage'}),
     ],allBoardsSnapshot,rename),
-    [action('updateBoard',{id:'test',name:'Проект'})],
+    [action('updateBoard',{id:'test',name:'Проект',boardId:'test'})],
   )
-  for(const candidate of [
-    action('updateTask',{id:'foreign-task',newTitle:'Не менять'}),
-    action('completeTask',{id:'foreign-task'}),
-    action('deleteTask',{id:'foreign-task'}),
-    action('archiveTask',{id:'foreign-task'}),
-    action('updateMilestone',{id:'foreign-stage',name:'Не менять'}),
-    action('deleteMilestone',{id:'foreign-stage'}),
-  ]) {
-    assert.deepEqual(authorizeWorkspaceActions('Измени объект', [candidate], allBoardsSnapshot, null), [], candidate.kind)
-  }
+  assert.deepEqual(
+    authorizeWorkspaceActions('Измени задачу на доске Тестовая',[
+      action('updateTask',{id:'foreign-task',newTitle:'Обновлено'}),
+    ],allBoardsSnapshot,null),
+    [action('updateTask',{id:'foreign-task',newTitle:'Обновлено',boardId:'test'})],
+  )
+  assert.deepEqual(
+    authorizeWorkspaceActions('Обнови этап',[
+      action('updateMilestone',{id:'foreign-stage',name:'Обновлённый этап'}),
+    ],allBoardsSnapshot,null),
+    [action('updateMilestone',{id:'foreign-stage',name:'Обновлённый этап',boardId:'test'})],
+  )
+  assert.deepEqual(
+    authorizeWorkspaceActions('Добавь задачи к этапу',[
+      action('addStageTasks',{id:'Чужой этап',tasks:['Новая задача']}),
+    ],allBoardsSnapshot,null),
+    [action('addStageTasks',{id:'Чужой этап',tasks:['Новая задача'],boardId:'test'})],
+  )
+  assert.deepEqual(
+    authorizeWorkspaceActions('Соедини этапы',[
+      action('linkStages',{from:'active-stage',to:'foreign-stage'}),
+    ],allBoardsSnapshot,null),
+    [],
+    'cross-board stage links must be rejected',
+  )
 })
 
 test('habit records cannot pass through ordinary task mutation authorization',()=>{
@@ -90,39 +106,51 @@ test('habit records cannot pass through ordinary task mutation authorization',()
   )
 })
 
-test('generic model actions cannot mutate foreign task, milestone, or branch IDs',()=>{
+test('Timi actions are scoped to the selected board and reject cross-board graph links',()=>{
   const extended={
     ...scope,
     boards:[
-      {...scope.boards[0],stages:[{id:'active-stage',title:'Текущий этап',status:'active'}]},
-      {...scope.boards[1],stages:[{id:'foreign-stage',title:'Чужой этап',status:'active'}]},
+      {...scope.boards[0],branchNodes:[{id:'active-branch',name:'Основная ветка'}],stages:[{id:'active-stage',title:'Текущий этап',status:'active',taskIds:['t']}]},
+      {...scope.boards[1],taskIds:['foreign-task'],branchNodes:[{id:'foreign-branch',name:'Чужая ветка'}],stages:[{id:'foreign-stage',title:'Чужой этап',branch:'Чужая ветка',branchId:'foreign-branch',status:'active',taskIds:['foreign-task']}]},
       scope.boards[2],
     ],
     tasks:[
       ...scope.tasks,
-      {id:'foreign-task',title:'Чужая задача',type:'TASK_WEEK',onBoard:false,stageIds:['foreign-stage']},
+      {id:'foreign-task',title:'Чужая задача',type:'TASK_WEEK',onBoard:false,stageIds:['foreign-stage'],boardIds:['test']},
     ],
     activeBoardBranches:[{id:'active-branch',name:'Основная ветка'}],
   }
-  const rejected=[
+  const accepted=[
     action('updateTask',{id:'foreign-task',newTitle:'Изменено'}),
     action('completeTask',{id:'foreign-task'}),
     action('deleteTask',{id:'foreign-task'}),
     action('archiveTask',{id:'foreign-task'}),
     action('updateMilestone',{id:'foreign-stage',name:'Изменено'}),
     action('deleteMilestone',{id:'foreign-stage'}),
-    action('moveMilestone',{id:'foreign-stage',branch:'active-branch'}),
+    action('moveMilestone',{id:'foreign-stage',branch:'foreign-branch'}),
     action('addStageTasks',{id:'foreign-stage',tasks:['Новая задача']}),
-    action('linkStages',{from:'active-stage',to:'foreign-stage'}),
-    action('createMilestone',{title:'Этап',branch:'foreign-branch'}),
-    action('moveMilestone',{id:'active-stage',branch:'foreign-branch'}),
-    action('decorateBranch',{branch:'foreign-branch',color:'#4caf7f'}),
   ]
-  for(const candidate of rejected) {
-    assert.deepEqual(authorizeWorkspaceActions('Выполни действие без точного указания объекта',[candidate],extended,null),[],candidate.kind)
+  for(const candidate of accepted) {
+    const authorized=authorizeWorkspaceActions('Выполни действие без точного указания объекта',[candidate],extended,null)
+    assert.equal(authorized.length,1,candidate.kind)
+    assert.equal(authorized[0].payload.boardId,'test',candidate.kind)
   }
-  assert.deepEqual(authorizeWorkspaceActions('Обнови задачу',[action('updateTask',{id:'t',newTitle:'Новое имя'})],extended,null),[action('updateTask',{id:'t',newTitle:'Новое имя'})])
-  assert.deepEqual(authorizeWorkspaceActions('Добавь задачи к этапу',[action('addStageTasks',{id:'active-stage',tasks:['Проверить результат']})],extended,null),[action('addStageTasks',{id:'active-stage',tasks:['Проверить результат']})])
+  assert.deepEqual(authorizeWorkspaceActions('Соедини этапы',[
+    action('linkStages',{from:'active-stage',to:'foreign-stage'}),
+  ],extended,null),[])
+  assert.deepEqual(authorizeWorkspaceActions('Перенеси этап на другую ветку',[
+    action('moveMilestone',{id:'active-stage',branch:'foreign-branch'}),
+  ],extended,null),[])
+  assert.deepEqual(authorizeWorkspaceActions('Создай задачу на доске Тестовая',[
+    action('createTask',{title:'Новая задача',type:'TASK_DAY'}),
+  ],extended,null),[
+    action('createTask',{title:'Новая задача',type:'TASK_DAY',boardId:'test'}),
+  ])
+  assert.deepEqual(authorizeWorkspaceActions('Создай этап в ветке Чужая ветка на доске Тестовая',[
+    action('createMilestone',{title:'Этап',branch:'Чужая ветка'}),
+  ],extended,null),[
+    action('createMilestone',{title:'Этап',branch:'Чужая ветка',boardId:'test'}),
+  ])
   assert.deepEqual(authorizeWorkspaceActions('Создай задачу',[action('createTask',{title:'Без доски',type:'TASK_DAY'})],null,null),[])
   assert.deepEqual(authorizeWorkspaceActions('Создай этап',[action('createMilestone',{title:'Без доски'})],null,null),[])
 })
