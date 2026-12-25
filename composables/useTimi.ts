@@ -466,7 +466,7 @@ export function buildTimiSnapshot(activeBoardOnly = false) {
       boardIds: (boardIdsByTask.get(task.id) || []).slice(0, 30),
       stageIds: (stageIdsByTask.get(task.id) || []).slice(0, 10),
     }))
-  return {
+  const snapshot = {
     activeBoard: activeBoard ? { id: activeBoard.id, name: activeBoard.name } : null,
     ...(activeBoardOnly ? { activeBoardOnly: true as const } : {}),
     mobile: import.meta.client && isMobileViewportNow(),
@@ -501,21 +501,19 @@ export function buildTimiSnapshot(activeBoardOnly = false) {
         (branch.milestones || []).map(milestone => ({
           id: milestone.id,
           title: milestone.name.slice(0, 120),
-          branch: branch.displayName.slice(0, 80),
           branchId: branch.id,
           status: milestone.achieved ? 'completed' : milestone.status,
           tasks: (milestone.taskIds || []).length,
-          taskIds: (milestone.taskIds || []).slice(0, 40),
         })),
       ).sort((a, b) => Number(b.status === 'active') - Number(a.status === 'active')).slice(0, 40)
       return {
         id: board.id,
         name: board.name,
-        branches: branchNodes.length,
+        branches: graphBranches.length,
         branchNodes,
         role: board.role ?? (board.shared ? undefined : 'owner'),
         shared: Boolean(board.shared),
-        taskIds: [...boardIdsByTask.entries()].filter(([, ids]) => ids.includes(board.id)).map(([id]) => id).slice(0, 80),
+        taskIds: [...boardIdsByTask.entries()].filter(([, ids]) => ids.includes(board.id)).map(([id]) => id).slice(0, 40),
         totalTasks: boardTasks.length,
         openTasks: boardTasks.filter(task => !task.done && !task.archivedAt).length,
         overdueTasks: boardTasks.filter(task => !task.done && !task.archivedAt && Boolean(task.targetDate && task.targetDate < today)).length,
@@ -525,7 +523,7 @@ export function buildTimiSnapshot(activeBoardOnly = false) {
         stagesPartial: totalStages > 40,
         partial: graphBranches.length > 40 || totalStages > 40 ||
           graphBranches.some(branch => (branch.milestones || []).some(stage => (stage.taskIds || []).length > 40)) ||
-          [...boardIdsByTask.values()].filter(ids => ids.includes(board.id)).length > 80,
+          [...boardIdsByTask.values()].filter(ids => ids.includes(board.id)).length > 40,
         dependencies: graphEdges
           .filter(edge => stages.some(stage => stage.id === edge.source) && stages.some(stage => stage.id === edge.target))
           .map(edge => [edge.source, edge.target] as [string, string])
@@ -540,6 +538,44 @@ export function buildTimiSnapshot(activeBoardOnly = false) {
       ).length,
     },
   }
+  // Keep the all-board context below the server's 60 KB request limit. When trimming,
+  // mark the affected collections partial so the server refuses ambiguous name-based writes.
+  const snapshotSize = () => JSON.stringify(snapshot).length
+  let trimPass = 0
+  while (snapshotSize() > 52_000 && trimPass < 16) {
+    const taskRows = snapshot.tasks || []
+    if (taskRows.length > 40) {
+      const nextLength = Math.max(40, Math.floor(taskRows.length * 0.75))
+      snapshot.tasks = taskRows.slice(0, nextLength)
+      snapshot.tasksPartial = true
+    } else {
+      let changed = false
+      snapshot.boards = snapshot.boards.map(board => {
+        const stageRows = board.stages || []
+        const branchRows = board.branchNodes || []
+        const boardTaskIds = board.taskIds || []
+        const nextStages = stageRows.length > 8 ? Math.max(8, Math.floor(stageRows.length * 0.75)) : stageRows.length
+        const nextBranches = branchRows.length > 8 ? Math.max(8, Math.floor(branchRows.length * 0.75)) : branchRows.length
+        const nextTaskIds = boardTaskIds.length > 10 ? Math.max(10, Math.floor(boardTaskIds.length * 0.75)) : boardTaskIds.length
+        if (nextStages < stageRows.length || nextBranches < branchRows.length || nextTaskIds < boardTaskIds.length) changed = true
+        return {
+          ...board,
+          stages: stageRows.slice(0, nextStages),
+          branchNodes: branchRows.slice(0, nextBranches),
+          taskIds: boardTaskIds.slice(0, nextTaskIds),
+          stagesPartial: Boolean(board.stagesPartial || nextStages < stageRows.length),
+          branchesPartial: Boolean(board.branchesPartial || nextBranches < branchRows.length),
+          partial: Boolean(board.partial || nextStages < stageRows.length || nextBranches < branchRows.length || nextTaskIds < boardTaskIds.length),
+        }
+      })
+      if (!changed && taskRows.length > 10) {
+        snapshot.tasks = taskRows.slice(0, Math.max(10, Math.floor(taskRows.length * 0.5)))
+        snapshot.tasksPartial = true
+      } else if (!changed) break
+    }
+    trimPass += 1
+  }
+  return snapshot
 }
 
 interface TimiAction {
