@@ -127,8 +127,13 @@ export function authorizeWorkspaceActions(
     if (['createBoard', 'updateBoard', 'deleteBoard'].includes(action.kind)) continue
 
     if (['updateTask', 'completeTask', 'deleteTask', 'archiveTask'].includes(action.kind)) {
-      const task = taskRows.find(row => row?.id === id && row.type?.startsWith('TASK_'))
-      const habit = habitRows.find(row => row?.id === id)
+      const titleQuery = String(p.title ?? '').trim().toLocaleLowerCase()
+      const matchingTasks = id
+        ? taskRows.filter(row => row?.id === id && row.type?.startsWith('TASK_'))
+        : titleQuery ? taskRows.filter(row => row?.title?.trim().toLocaleLowerCase() === titleQuery && row.type?.startsWith('TASK_')) : []
+      const task = matchingTasks.length === 1 ? matchingTasks[0] : undefined
+      const resolvedId = task?.id || id
+      const habit = habitRows.find(row => row?.id === resolvedId)
       if (action.kind === 'completeTask' && desired === 'habit' && habit) {
         out.push(action)
         continue
@@ -138,7 +143,7 @@ export function authorizeWorkspaceActions(
       const board = chooseTaskBoard(task, p.boardId)
       if (!board) continue
       if (action.kind === 'updateTask' && desired === 'habit') continue
-      out.push({ ...action, payload: { ...p, boardId: board.id } })
+      out.push({ ...action, payload: { ...p, id: resolvedId, boardId: board.id } })
       continue
     }
 
