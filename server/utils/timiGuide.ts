@@ -148,6 +148,7 @@ export function guideNextStep(input: string, snapshot: AiPromptWorkspaceSnapshot
     return boardIds.length ? boardIds.includes(board.id) : Boolean(task.onBoard || stageIds.some(id => stages.some(stage => stage.id === id)))
   })
   const taskStats = boardTasks.reduce((acc, task) => {
+    if (task.archived) return acc
     if (task.done) {
       acc.completed += 1
       return acc
@@ -170,13 +171,13 @@ export function guideNextStep(input: string, snapshot: AiPromptWorkspaceSnapshot
     return { due, time }
   }
   const overdueItems = boardTasks.filter(task => {
-    if (task.done || !today) return false
+    if (task.done || task.archived || !today) return false
     const { due, time } = dueInfo(task)
     return Boolean(due && (due < today || (due === today && time && nowLocal && due + 'T' + time < nowLocal)))
   }).slice(0, 5).map(task => ({ title: task.title.slice(0, 120), ...dueInfo(task) }))
-  const dueTodayItems = boardTasks.filter(task => !task.done && dueInfo(task).due === today)
+  const dueTodayItems = boardTasks.filter(task => !task.done && !task.archived && dueInfo(task).due === today)
     .slice(0, 5).map(task => ({ title: task.title.slice(0, 120), ...dueInfo(task) }))
-  const unscheduledItems = boardTasks.filter(task => !task.done && !dueInfo(task).due)
+  const unscheduledItems = boardTasks.filter(task => !task.done && !task.archived && !dueInfo(task).due)
     .slice(0, 5).map(task => ({ title: task.title.slice(0, 120) }))
   const partial = typeof board.partial === 'boolean' ? board.partial : Boolean(plan?.partial)
   const analytics = {
@@ -202,7 +203,7 @@ export function guideNextStep(input: string, snapshot: AiPromptWorkspaceSnapshot
       ? Math.round(completedTasks / (completedTasks + openTasks) * 100) : undefined,
     partial,
   }
-  const eligibleTasks = boardTasks.filter(task => !task.done).flatMap(task => {
+  const eligibleTasks = boardTasks.filter(task => !task.done && !task.archived).flatMap(task => {
     const stageIds = Array.isArray(task.stageIds) ? task.stageIds : []
     const eligible = stageIds.filter(id => linked.has(id) && !dependencies.some(([from, to]) => to === id && !done.has(from!)))
     if (!(task.onBoard || stageIds.some(id => linked.has(id))) || (stageIds.length && !eligible.length)) return []
