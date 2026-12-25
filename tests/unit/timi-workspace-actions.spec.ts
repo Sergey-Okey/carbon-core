@@ -14,7 +14,7 @@ function stub(actions: ReturnType<typeof action>[], question:string|null=null, o
 describe('Timi actual workspace store actions',()=>{
   beforeEach(()=>{
     setActivePinia(createPinia())
-    Object.assign(useAuthStore(),{currentUser:{id:'workspace-unit-user'},isAuthenticated:true})
+    Object.assign(useAuthStore(),{currentUser:{id:'workspace-unit-user'},isAuthenticated:true,authMode:'local'})
     Object.defineProperty(window,'innerWidth',{configurable:true,value:1440})
     useBranchesStore().ensureBoardsHydrated()
     useTimi().clear()
@@ -45,4 +45,16 @@ describe('Timi actual workspace store actions',()=>{
     expect(tasks.tasks.find(t=>t.title==='Отчёт')?.type).toBe('TASK_MONTH')
     expect(timi.appliedActions.value.some(row=>row.text.includes('месяц'))).toBe(true)
   })
+  it('refuses cloud-account mutations with no authenticated action receipt',async()=>{
+    useAuthStore().authMode='cloud'
+    const boards=useBranchesStore(),tasks=useTasksStore(),timi=useTimi()
+    const before=JSON.stringify({boards:boards.boards,tasks:tasks.tasks})
+    stub([action('createTask',{title:'Unverified cloud write'})])
+    await timi.send('Create task')
+    expect(JSON.stringify({boards:boards.boards,tasks:tasks.tasks})).toBe(before)
+    expect(timi.appliedActions.value.length).toBeGreaterThan(0)
+    expect(timi.appliedActions.value.every(row=>row.kind==='warn')).toBe(true)
+    expect(timi.messages.value.at(-1)?.text).toBe('Действия не выполнены.')
+  })
+
 })

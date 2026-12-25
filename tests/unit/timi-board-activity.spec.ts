@@ -80,7 +80,7 @@ describe('Timi board effect lifecycle', () => {
 
 it('only starts from successful applied board changes, not text or a rejected action', async () => {
   setActivePinia(createPinia())
-  Object.assign(useAuthStore(), { currentUser: { id: 'timi-fog-unit-user' }, isAuthenticated: true })
+  Object.assign(useAuthStore(), { currentUser: { id: 'timi-fog-unit-user' }, isAuthenticated: true, authMode: 'local' })
   const board = useBranchesStore()
   board.ensureBoardsHydrated()
   const timi = useTimi()

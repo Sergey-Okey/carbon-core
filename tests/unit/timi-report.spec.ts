@@ -188,7 +188,7 @@ function stubAgent(
 
 function setupTimiAccount() {
   setActivePinia(createPinia())
-  Object.assign(useAuthStore(), { currentUser: { id: 'timi-unit-user' }, isAuthenticated: true })
+  Object.assign(useAuthStore(), { currentUser: { id: 'timi-unit-user' }, isAuthenticated: true, authMode: 'local' })
   useBranchesStore().ensureBoardsHydrated()
 }
 
