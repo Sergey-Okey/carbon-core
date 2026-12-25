@@ -622,15 +622,11 @@ async function applyActions(
 
   const controller = abortController
   const owner = currentOwner()
-  let expectedBoard = boardId
+  const expectedBoard = boardId
   const boardActivity = useTimiBoardActivity().begin(controller?.signal)
   try {
   for (const action of actions) {
     if (controller?.signal.aborted || owner !== currentOwner()) break
-    if (expectedBoard !== branches.activeBoardId) {
-      pushReport(applied, 'warn', 'Доска изменилась. Остальные действия пропущены.')
-      break
-    }
     const before = applied.length
     const payload = action.payload || {}
     const boardIdsBeforeAction = new Set(branches.boards.map(board => board.id))
@@ -1539,10 +1535,6 @@ async function applyActions(
       default:
         break
     }
-    if (action.kind === 'createBoard' || action.kind === 'deleteBoard' ||
-        (action.kind === 'createBoardPlan' && !boardScopedAction)) {
-      expectedBoard = branches.activeBoardId
-    }
     if (['createBoardPlan', 'createBoard', 'deleteBoard', 'createBranch', 'createMilestone', 'deleteMilestone', 'moveMilestone', 'linkStages', 'advancePlan', 'addStageTasks', 'updateMilestone', 'decorateBoard', 'decorateBranch', 'updateBoard', 'updateBranch'].includes(action.kind)) {
       for (const row of applied.slice(before)) if (row.kind !== 'warn') row.boardChange = true
     }
@@ -1924,10 +1916,6 @@ export function useTimi() {
     try {
       // Optional context lookups can outlive a session or change of board.
       if (controller.signal.aborted || currentOwner() !== memoryOwner || !updateQuota()) return
-      if (boardId !== branches.activeBoardId) {
-        pushMessage('agent', 'Доска изменилась. Уточните, где продолжить работу.')
-        return
-      }
       phase.value = 'request'
       const progress = trackProgress(controller)
       const response = await $fetch<ChatResponse>('/api/ai/act', {
@@ -1955,9 +1943,8 @@ export function useTimi() {
       }
       if (response.persisted && response.chatId) target.serverId = response.chatId
       if (chatId !== activeChatId.value || currentOwner() !== memoryOwner) return
-      if ((card && branches.activeBoardId !== card.boardId) ||
-          (response.reply.actions?.length && branches.activeBoardId !== (snapshot.activeBoard?.id ?? ''))) {
-        pushMessage('agent', 'Доска изменилась. Уточните, где продолжить работу.')
+      if (card && !branches.boards.some(board => board.id === card.boardId)) {
+        pushMessage('agent', 'Карточка больше не принадлежит доступной доске. Выберите объект заново.')
         return
       }
       const messageId = `timi-${nextId++}`
