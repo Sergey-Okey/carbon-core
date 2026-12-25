@@ -35,7 +35,9 @@ export function authorizeWorkspaceActions(
     Boolean(board) && board!.role !== 'viewer' && board!.role !== 'copy' &&
     (!board!.shared || board!.role === 'owner' || board!.role === 'editor' || board!.role === 'member')
   const mentioned = boards.filter(board => directBoardReference(input, board, activeId))
-  const explicitBoard = mentioned.length === 1 ? mentioned[0] : undefined
+  const longestMention = Math.max(0, ...mentioned.map(board => board.name.length))
+  const explicitMatches = mentioned.filter(board => board.name.length === longestMention)
+  const explicitBoard = explicitMatches.length === 1 ? explicitMatches[0] : undefined
   const getBoard = (id: unknown) => boards.find(board => board.id === String(id || ''))
   const taskRows = Array.isArray(snapshot?.tasks) ? snapshot.tasks : []
   const habitRows = Array.isArray(snapshot?.habits) ? snapshot.habits : []
