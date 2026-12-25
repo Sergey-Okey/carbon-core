@@ -537,8 +537,7 @@ const VISIBLE_BOARD_CHANGES = new Set([
   ...SCOPED_BOARD_CHANGES, 'createBoard', 'deleteBoard', 'updateBranch',
 ])
 
-/** Snapshot only the active canvas, not account history or a different board.
- * Compare visual data rather than request text or a model's claimed status. */
+/** Fingerprint the currently bound board graph before and after a scoped mutation. */
 function activeBoardFingerprint(branches: ReturnType<typeof useBranchesStore>, tasks: ReturnType<typeof useTasksStore>): string | null {
   try {
     const board = branches.getActiveBoard()
@@ -593,8 +592,10 @@ async function applyActions(
     const payload = action.payload || {}
     const originalActionBoardId = branches.activeBoardId
     const actionBoardId = str(payload.boardId) || expectedBoard
+    const accountHabitAction = action.kind === 'completeTask' &&
+      tasks.tasks.some(task => task.id === str(payload.id) && task.type === 'HABIT')
     const boardScopedAction = SCOPED_BOARD_CHANGES.has(action.kind) &&
-      action.kind !== 'createBoard' && action.kind !== 'deleteBoard' &&
+      !accountHabitAction && action.kind !== 'createBoard' && action.kind !== 'deleteBoard' &&
       !(action.kind === 'createBoardPlan' && str(payload.name))
     try {
     if (boardScopedAction) {
@@ -608,7 +609,7 @@ async function applyActions(
     }
     const visualBefore = VISIBLE_BOARD_CHANGES.has(action.kind) ? activeBoardFingerprint(branches, tasks) : null
     const activeBoard = branches.getActiveBoard()
-    if (SCOPED_BOARD_CHANGES.has(action.kind) &&
+    if (SCOPED_BOARD_CHANGES.has(action.kind) && !accountHabitAction &&
       (!activeBoard || activeBoard.role === 'viewer' || activeBoard.role === 'copy')) {
       pushReport(applied, 'warn', 'У выбранной доски нет прав на изменение.')
       continue
@@ -1686,7 +1687,6 @@ export function useTimi() {
       pushMessage('agent', 'Доска изменилась. Уточните, где продолжить работу.', { failed: true })
       return
     }
-    const mobile = import.meta.client && isMobileViewportNow()
     const activeBoardOnly = Boolean(card)
     const boardId = branches.activeBoardId
     const snapshot = {
