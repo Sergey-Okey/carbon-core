@@ -36,6 +36,41 @@ test('board management scope and task type/horizon are precise',()=>{
   assert.equal(authorizeWorkspaceActions('Перенеси задачу на завтра',[action('updateTask',{id:'t',type:'TASK_YEAR',dueDate:'2026-12-24'})],scope,null)[0].payload.dueDate,'2026-12-23')
   assert.deepEqual(authorizeWorkspaceActions('Отметь привычку зарядка',[action('completeTask',{id:'t'})],scope,null),[])
 })
+test('generic model actions cannot mutate foreign task, milestone, or branch IDs',()=>{
+  const extended={
+    ...scope,
+    boards:[
+      {...scope.boards[0],stages:[{id:'active-stage',title:'Текущий этап',status:'active'}]},
+      {...scope.boards[1],stages:[{id:'foreign-stage',title:'Чужой этап',status:'active'}]},
+      scope.boards[2],
+    ],
+    tasks:[
+      ...scope.tasks,
+      {id:'foreign-task',title:'Чужая задача',type:'TASK_WEEK',onBoard:false,stageIds:['foreign-stage']},
+    ],
+    activeBoardBranches:[{id:'active-branch',name:'Основная ветка'}],
+  }
+  const rejected=[
+    action('updateTask',{id:'foreign-task',newTitle:'Изменено'}),
+    action('completeTask',{id:'foreign-task'}),
+    action('deleteTask',{id:'foreign-task'}),
+    action('archiveTask',{id:'foreign-task'}),
+    action('updateMilestone',{id:'foreign-stage',name:'Изменено'}),
+    action('deleteMilestone',{id:'foreign-stage'}),
+    action('moveMilestone',{id:'foreign-stage',branch:'active-branch'}),
+    action('addStageTasks',{id:'foreign-stage',tasks:['Новая задача']}),
+    action('linkStages',{from:'active-stage',to:'foreign-stage'}),
+    action('createMilestone',{title:'Этап',branch:'foreign-branch'}),
+    action('moveMilestone',{id:'active-stage',branch:'foreign-branch'}),
+    action('decorateBranch',{branch:'foreign-branch',color:'#4caf7f'}),
+  ]
+  for(const candidate of rejected) {
+    assert.deepEqual(authorizeWorkspaceActions('Выполни действие без точного указания объекта',[candidate],extended,null),[],candidate.kind)
+  }
+  assert.deepEqual(authorizeWorkspaceActions('Обнови задачу',[action('updateTask',{id:'t',newTitle:'Новое имя'})],extended,null),[action('updateTask',{id:'t',newTitle:'Новое имя'})])
+  assert.deepEqual(authorizeWorkspaceActions('Добавь задачи к этапу',[action('addStageTasks',{id:'active-stage',tasks:['Проверить результат']})],extended,null),[action('addStageTasks',{id:'active-stage',tasks:['Проверить результат']})])
+})
+
 test('authenticated H3 mocked provider and DB: real board action, confirmation bound to scope and no replay',async t=>{
   const oldEnv={...process.env}, oldFetch=globalThis.fetch, oldConfig=globalThis.useRuntimeConfig, oldError=globalThis.createError, oldQuery=pg.Pool.prototype.query
   t.after(()=>{globalThis.fetch=oldFetch;globalThis.useRuntimeConfig=oldConfig;globalThis.createError=oldError;pg.Pool.prototype.query=oldQuery;for(const k of Object.keys(process.env))if(!(k in oldEnv))delete process.env[k];Object.assign(process.env,oldEnv)})
