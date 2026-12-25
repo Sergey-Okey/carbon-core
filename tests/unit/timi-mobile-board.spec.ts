@@ -53,8 +53,10 @@ describe('mobile web Timi works on the current board', () => {
   it('includes standalone task records alongside board-linked tasks in the all-board snapshot', () => {
     const boards = useBranchesStore()
     const tasks = useTasksStore()
+    const linkedBoardId = boards.activeBoardId
     const linked = tasks.addTask({ title: 'Связанная задача', type: 'TASK_DAY', tagIds: [] })!
     boards.linkTaskToActiveBoard(linked.id)
+    boards.addBoard({ name: 'Вторая доска' })
     const standalone = tasks.addTask({ title: 'Личная задача', type: 'TASK_WEEK', tagIds: [] })!
 
     const snapshot = buildTimiSnapshot(false)
