@@ -78,7 +78,7 @@ export function prepareConfirmation(actions: TimiAction[], snapshot: AiPromptWor
     return task.onBoard && snapshot.activeBoard?.id ? [snapshot.activeBoard.id] : []
   }
   const isStandaloneTask = (task: typeof visible[number], requested?: unknown) =>
-    !requested && taskBoardIds(task).length === 0 && task.onBoard !== true &&
+    !snapshot.activeBoardOnly && !requested && taskBoardIds(task).length === 0 && task.onBoard !== true &&
     !((task as { stageIds?: string[] }).stageIds?.length)
   const boardForTask = (task: typeof visible[number], requested?: unknown) => {
     const ids = taskBoardIds(task)
