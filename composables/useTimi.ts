@@ -875,7 +875,7 @@ async function applyActions(
         tasks.archiveTask(task.id)
         if (!task.archivedAt) break
         pushReport(applied, 'archive', `Перенёс в архив «${task.title}»`, { type: 'updateTask', id, previous: { archivedAt: undefined } })
-        if (task.targetTime) await refreshTaskReminder(task, applied)
+        if (task.targetTime) void refreshTaskReminder(task, applied)
         break
       }
       case 'deleteTask': {
