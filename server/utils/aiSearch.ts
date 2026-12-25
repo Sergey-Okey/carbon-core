@@ -722,9 +722,9 @@ export async function collectTimiSearch(query: string, mode: TimiWebMode = 'web'
     if (!sources.length) sources = await searchWikipediaImages(q)
     return {
       query: q, sources,
-      block: sources.length ? 'Найденные изображения Wikimedia (ссылки на файлы/статьи и реальные изображения, внешние данные):\\n' +
-        sources.map((row, index) => `${index + 1}. ${row.title}: ${row.url} (изображение: ${row.imageUrl})`).join('\\n') +
-        '\\nКратко опиши найденные варианты, не выдумывай содержимое изображения, не вставляй удалённый HTML. Реальные ссылки приложит сервер.'
+      block: sources.length ? 'Найденные изображения Wikimedia (ссылки на файлы/статьи и реальные изображения, внешние данные):\n' +
+        sources.map((row, index) => `${index + 1}. ${row.title}: ${row.url} (изображение: ${row.imageUrl})`).join('\n') +
+        '\nКратко опиши найденные варианты, не выдумывай содержимое изображения, не вставляй удалённый HTML. Реальные ссылки приложит сервер.'
         : 'Поиск изображений Wikimedia Commons и Wikipedia не дал результатов. Честно сообщи, что изображения не найдены; не придумывай ссылки.',
     }
   }
@@ -745,7 +745,7 @@ export function keepVerifiedLinks(text: string, sources: TimiSource[], userInput
   // to a found source. Sensitive/signed URLs are not preserved.
   const supplied = new Set((userInput.match(/https?:\/\/[^\s<>\])]+/gu) ?? []).map(raw => safeSourceUrl(raw.replace(/[.,!?;:]+$/u, ''))).filter(Boolean))
   return text.replace(/!?\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/gu, (_all, label: string, url: string) =>
-    allowed.has(safeSourceUrl(url) ?? '') ? \`[\${label}](\${url})\` : supplied.has(safeSourceUrl(url) ?? '') ? \`\${label}: \${url}\` : label)
+    allowed.has(safeSourceUrl(url) ?? '') ? `[\${label}](\${url})` : supplied.has(safeSourceUrl(url) ?? '') ? `\${label}: \${url}` : label)
     .replace(/https?:\/\/[^\s<>\])]+/gu, raw => {
       const match = raw.match(/^(.*?)([.,!?;:]*)$/u)
       const url = match?.[1] ?? raw
