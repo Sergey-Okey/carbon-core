@@ -86,6 +86,20 @@ describe('mobile web Timi works on the current board', () => {
     expect(boards.getActiveBoardTaskIds()).not.toContain(created.id)
   })
 
+  it('updates a legacy task on the only board when the action carries its board id', async () => {
+    const boards = useBranchesStore()
+    const tasks = useTasksStore()
+    const task = tasks.addTask({ title: 'Старая задача', type: 'TASK_DAY', tagIds: [] })!
+
+    const timi = await apply([{
+      kind: 'updateTask',
+      payload: { id: task.id, boardId: boards.activeBoardId, newTitle: 'Новое название' },
+    }])
+
+    expect(tasks.tasks.find(item => item.id === task.id)?.title).toBe('Новое название')
+    expect(timi.appliedActions).toHaveLength(1)
+  })
+
   it('updates tasks and stages on a non-active board without changing the selected board', async () => {
     const boards = useBranchesStore()
     const tasks = useTasksStore()
