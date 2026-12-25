@@ -20,6 +20,7 @@ test('current-board plan permissions protect unrelated and completed data, no im
   assert.deepEqual(scopedPlanActions([update],{...scope,readOnly:true},'refine'),[])
   const crossBoardScope={
     ...scope,
+    activeBoardOnly:false,
     readOnly:true,
     boards:[
       {...scope.boards[0],role:'viewer'},
