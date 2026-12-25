@@ -737,9 +737,15 @@ export async function collectTimiSearch(query: string, mode: TimiWebMode = 'web'
   }
   const pages = await readPages(results).catch(() => [])
   return { query: q, sources: sourceLinks(results, pages), block: buildSearchBlock(q, results, pages) }
-}urceUrl(raw.replace(/[.,!?;:]+$/u, ''))).filter(Boolean))
+}
+
+export function keepVerifiedLinks(text: string, sources: TimiSource[], userInput = ''): string {
+  const allowed = new Set(sources.flatMap(row => [row.url, row.imageUrl].filter(Boolean)))
+  // A user-supplied public URL may be repeated as plain text, never promoted
+  // to a found source. Sensitive/signed URLs are not preserved.
+  const supplied = new Set((userInput.match(/https?:\/\/[^\s<>\])]+/gu) ?? []).map(raw => safeSourceUrl(raw.replace(/[.,!?;:]+$/u, ''))).filter(Boolean))
   return text.replace(/!?\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/gu, (_all, label: string, url: string) =>
-    allowed.has(safeSourceUrl(url) ?? '') ? `[${label}](${url})` : supplied.has(safeSourceUrl(url) ?? '') ? `${label}: ${url}` : label)
+    allowed.has(safeSourceUrl(url) ?? '') ? \`[\${label}](\${url})\` : supplied.has(safeSourceUrl(url) ?? '') ? \`\${label}: \${url}\` : label)
     .replace(/https?:\/\/[^\s<>\])]+/gu, raw => {
       const match = raw.match(/^(.*?)([.,!?;:]*)$/u)
       const url = match?.[1] ?? raw
