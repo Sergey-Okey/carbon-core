@@ -517,7 +517,7 @@ export function buildTimiSnapshot(activeBoardOnly = false) {
         totalTasks: boardTasks.length,
         openTasks: boardTasks.filter(task => !task.done && !task.archivedAt).length,
         overdueTasks: boardTasks.filter(task => !task.done && !task.archivedAt && Boolean(task.targetDate && task.targetDate < today)).length,
-        completedTasks: boardTasks.filter(task => task.done).length,
+        completedTasks: boardTasks.filter(task => task.done && !task.archivedAt).length,
         archivedTasks: boardTasks.filter(task => Boolean(task.archivedAt)).length,
         branchesPartial: graphBranches.length > 40,
         stagesPartial: totalStages > 40,
