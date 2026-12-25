@@ -25,6 +25,7 @@ test('explicit commands can inspect, save, update and forget supported fields', 
   assert.deepEqual(parseTimiUserMemoryCommand('Обнови: мне 26 лет'), { kind: 'save', field: 'age', value: '26' })
   assert.deepEqual(parseTimiUserMemoryCommand('Забудь мой город'), { kind: 'forget', field: 'city' })
   assert.equal(parseTimiUserMemoryCommand('Запомни: пароль — secret').kind, 'invalid')
+  assert.equal(parseTimiUserMemoryCommand('Забудь мой стиль поддержки'), null)
 })
 
 test('rejects secrets, sensitive personal details and invalid ages', () => {
