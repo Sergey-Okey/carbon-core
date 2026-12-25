@@ -1793,7 +1793,7 @@ function undoAppliedAction(id: string) {
       }
       break
     case 'reopenTask':
-      if (!tasks.reopenTask(record.id)) {
+      if (!canMutateTaskAcrossBoards(record.id) || !tasks.reopenTask(record.id)) {
         undoRegistry.set(id, record)
         return
       }
@@ -1825,7 +1825,11 @@ function undoAppliedAction(id: string) {
     }
     case 'updateTask': {
       const task = tasks.tasks.find(item => item.id === record.id)
-      if (task?.archivedAt && Object.hasOwn(record.previous, 'archivedAt') && !record.previous.archivedAt && !tasks.canAddTask(task.type)) {
+      if (!task || !canMutateTaskAcrossBoards(record.id)) {
+        undoRegistry.set(id, record)
+        return
+      }
+      if (task.archivedAt && Object.hasOwn(record.previous, 'archivedAt') && !record.previous.archivedAt && !tasks.canAddTask(task.type)) {
         undoRegistry.set(id, record)
         return
       }
