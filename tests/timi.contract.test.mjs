@@ -251,7 +251,7 @@ test('deleteTasks handler excludes habits by default and trusts nothing', () => 
   assert.match(timiSource, /payload\.includeArchived === true/)
   assert.match(timiSource, /if \(task\.done \|\| excepted\.has\(task\.type\)\) continue/)
   assert.match(timiSource, /tasks\.deleteTask\(task\.id\)/)
-  assert.match(timiSource, /\{ type: 'restoreTasks', ids: \[\.\.\.deletedIds\] \}/)
+  assert.match(timiSource, /\{ type: 'restoreTasks', boardId: branches\.activeBoardId, ids: \[\.\.\.deletedIds\], links: deletedLinks \}/)
   assert.match(timiSource, /Удалил \$\{deletedIds\.length\} \$\{caption\} — можно вернуть/)
   assert.match(timiSource, /Удалил всё, кроме привычек/)
 })
@@ -269,7 +269,7 @@ test('undo restores exactly the stored id package and resets it', () => {
   assert.match(timiSource, /undoRegistry\.clear\(\)[\s\S]*?if \(!actions\?\.length\) return \[\]/)
   assert.match(timiSource, /const record = undoRegistry\.get\(id\)/)
   assert.match(timiSource, /undoRegistry\.delete\(id\)/)
-  assert.match(timiSource, /for \(const taskId of record\.ids\) tasks\.restoreTask\(taskId\)/)
+  assert.match(timiSource, /for \(const taskId of record\.ids\) \{[\s\S]*?tasks\.restoreTask\(taskId\)[\s\S]*?branches\.restoreTaskBoardLinks\(taskId, links\)/)
   const undo = timiSource.match(/function undoAppliedAction\(id: string\) \{([\s\S]*?)\n\}/)?.[1]
   assert.ok(undo, 'нет обработчика отмены строки')
   const restoreBoard = undo.match(/case 'restoreBoard': \{([\s\S]*?)\x0a {4}\}/)?.[1]
