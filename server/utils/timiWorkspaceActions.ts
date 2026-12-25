@@ -182,10 +182,12 @@ export function authorizeWorkspaceActions(
       if (!task || (desired === 'habit' && action.kind !== 'completeTask')) continue
       if ((action.kind === 'completeTask' && (task.done || task.archived)) ||
           (action.kind === 'archiveTask' && (task.done || task.archived))) continue
-      const board = chooseTaskBoard(task, p.boardId)
-      if (!board) continue
+      const memberships = taskBoardIds(task)
+      const standalone = !p.boardId && memberships.length === 0 && task.onBoard !== true && !(task.stageIds?.length)
+      const board = standalone ? undefined : chooseTaskBoard(task, p.boardId)
+      if (!standalone && !board) continue
       if (action.kind === 'updateTask' && desired === 'habit') continue
-      out.push({ ...action, payload: { ...p, id: resolvedId, boardId: board.id, ...(due ? { dueDate: due } : {}) } })
+      out.push({ ...action, payload: { ...p, id: resolvedId, ...(board ? { boardId: board.id } : {}), ...(due ? { dueDate: due } : {}) } })
       continue
     }
 
