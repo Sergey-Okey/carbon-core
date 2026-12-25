@@ -8,7 +8,7 @@ import pg from 'pg'
 const jiti=createJiti(import.meta.url,{alias:{'~':fileURLToPath(new URL('../',import.meta.url)),'@':fileURLToPath(new URL('../',import.meta.url))}})
 const {boardManagementIntent,isBoardConfirmation,requestedTaskObject}=await jiti.import('../shared/timiWorkspaceIntent.ts')
 const {authorizeWorkspaceActions,workspaceBoardIntent}=await jiti.import('../server/utils/timiWorkspaceActions.ts')
-const {prepareConfirmation,bulkArchiveActions}=await jiti.import('../server/utils/timiConfirm.ts')
+const {prepareConfirmation,bulkArchiveActions,needsActionConfirmation}=await jiti.import('../server/utils/timiConfirm.ts')
 const scope={activeBoard:{id:'b',name:'Основная'},nowLocal:'2026-12-22T23:59',activeBoardOnly:false,boards:[{id:'b',name:'Основная',role:'owner',shared:false,taskIds:['t']},{id:'test',name:'Тестовая',role:'owner',shared:false},{id:'shared',name:'Общая',role:'viewer',shared:true}],tasks:[{id:'t',title:'Зарядка',type:'TASK_WEEK',onBoard:true,boardIds:['b']}],habits:[{id:'h',title:'Зарядка'}]}
 const action=(kind,payload)=>({kind,payload})
 test('board management scope and task type/horizon are precise',()=>{
@@ -202,6 +202,34 @@ test('habit records cannot pass through ordinary task mutation authorization',()
   assert.deepEqual(authorizeWorkspaceActions('Архивируй задачу',[action('archiveTask',{id:'archived-task'})],archived,null),[])
   const completed = { ...withHabitOnBoard, tasks: [...withHabitOnBoard.tasks, { id:'completed-task', title:'Готово', type:'TASK_WEEK', boardIds:['b'], done:true }] }
   assert.deepEqual(authorizeWorkspaceActions('Заверши задачу',[action('completeTask',{id:'completed-task'})],completed,null),[])
+})
+
+test('partial workspace snapshots fail closed for ambiguous mutations and bulk actions',()=>{
+  const partialTasks={...scope,tasksPartial:true}
+  assert.deepEqual(authorizeWorkspaceActions('Измени задачу по названию',[action('updateTask',{title:'Зарядка',newTitle:'Новое'})],partialTasks,null),[])
+  assert.deepEqual(bulkArchiveActions(partialTasks),[])
+  const partialStages={
+    ...scope,
+    boards:[
+      {...scope.boards[0],stages:[{id:'active-stage',title:'Текущий этап',status:'active'}]},
+      {...scope.boards[1],stagesPartial:true,stages:[{id:'foreign-stage',title:'Чужой этап',status:'active'}]},
+    ],
+  }
+  assert.deepEqual(authorizeWorkspaceActions('Переименуй этап Чужой этап',[action('updateMilestone',{id:'Чужой этап',name:'Новое'})],partialStages,null),[])
+  assert.equal(authorizeWorkspaceActions('Переименуй этап',[action('updateMilestone',{id:'foreign-stage',name:'Новое'})],partialStages,null)[0].payload.boardId,'test')
+})
+
+test('single task and milestone deletion require confirmation, including completed tasks',()=>{
+  assert.equal(needsActionConfirmation([action('deleteTask',{id:'t'})],'Удали задачу'),true)
+  assert.equal(needsActionConfirmation([action('deleteMilestone',{id:'stage'})],'Удали этап'),true)
+  const snapshot={
+    ...scope,
+    boards:[{id:'b',name:'Основная',role:'owner',shared:false,taskIds:['done-task']}],
+    tasks:[{id:'done-task',title:'Завершённая задача',type:'TASK_WEEK',done:true,boardIds:['b']}],
+  }
+  assert.ok(prepareConfirmation([action('deleteTask',{id:'done-task',boardId:'b'})],snapshot))
+  const archived={...snapshot,tasks:[{id:'done-task',title:'Задача в архиве',type:'TASK_WEEK',archived:true,boardIds:['b']}]}
+  assert.equal(prepareConfirmation([action('archiveTask',{id:'done-task',boardId:'b'})],archived),null)
 })
 
 test('Timi actions are scoped to the selected board and reject cross-board graph links',()=>{
