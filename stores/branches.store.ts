@@ -789,20 +789,24 @@ export const useBranchesStore = defineStore(
         const graphBranches = board.id === activeBoardId.value ? branches.value : (board.branches || [])
         let changed = false
         graphBranches.forEach((branch) => {
+          let branchChanged = false
           const previousDirectIds = branch.directTaskIds || []
           const nextDirectTaskIds = previousDirectIds.filter((id) => id !== taskId)
           if (nextDirectTaskIds.length !== previousDirectIds.length) {
             branch.directTaskIds = nextDirectTaskIds
-            changed = true
+            branchChanged = true
           }
           branch.milestones.forEach((milestone) => {
             const nextTaskIds = milestone.taskIds.filter((id) => id !== taskId)
             if (nextTaskIds.length !== milestone.taskIds.length) {
               milestone.taskIds = nextTaskIds
-              changed = true
+              branchChanged = true
             }
           })
-          if (changed) updateBranchStatus(branch)
+          if (branchChanged) {
+            changed = true
+            updateBranchStatus(branch)
+          }
         })
         if (changed) {
           board.updatedAt = new Date().toISOString()
