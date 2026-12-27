@@ -97,7 +97,7 @@ function headingIcon(block: TimiResponseBlock) {
   .timi-response__heading-icon {
     color: var(--timi-accent, var(--color-accent));
     flex: none;
-    margin-block-start: 2px;
+    margin-block-start: var(--inline-glyph-optical-offset);
   }
   .timi-response__table-wrap {
     @include hide-scrollbar;

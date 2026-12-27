@@ -1,3 +1,4 @@
+import { timiPlanTextKey } from '../shared/timiPlanLimits'
 import type { Branch, Milestone } from '../types/branch.types'
 import type { Task } from '../types/task.types'
 import type { CalendarEvent } from '../types/calendarEvent.types'
@@ -118,4 +119,16 @@ export function hasExistingTimiPlan(branches: readonly { milestones: readonly { 
     const existing = new Set(branch.milestones.map(stage => key(stage.name)))
     return wanted.every(title => existing.has(title))
   })
+}
+
+/** A continued subtree belongs to its exact anchor, not every stage in the
+ * branch. A duplicate direct child means the entire new proposal conflicts;
+ * otherwise a phase with the same title under another parent is independent. */
+export function hasTimiChildTitleConflict(
+  branches: readonly { milestones: readonly { id: string; name: string }[] }[],
+  edges: readonly Link[], anchorId: string, rootTitles: readonly string[],
+): boolean {
+  const childIds = new Set(edges.filter(edge => edge.source === anchorId).map(edge => edge.target))
+  const titleKeys = new Set(rootTitles.map(timiPlanTextKey).filter(Boolean))
+  return branches.some(branch => branch.milestones.some(stage => childIds.has(stage.id) && titleKeys.has(timiPlanTextKey(stage.name))))
 }

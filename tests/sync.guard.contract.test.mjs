@@ -108,7 +108,7 @@ test('server: перед перезаписью непустого состоя�
 
   assert.match(
     write,
-    /if \(previousFilled\) \{\s*await saveUserBackup\(userId, \{[\s\S]{0,200}workspace: previous,/
+    /if \(previousFilled\) \{\s*const backup = await saveUserBackup\(userId, \{[\s\S]{0,200}workspace: previous,/
   )
   const backupIndex = write.indexOf('await saveUserBackup(userId, {')
   const insertIndex = write.indexOf('INSERT INTO cof_sync_state')
@@ -121,6 +121,8 @@ test('server: пустое состояние попадает в БД толь�
   const write = block(storage, 'export async function writeSyncState(')
 
   assert.equal(hits(storage, /INSERT INTO cof_sync_state/g), 1, 'путь записи состояния должен быть один')
+  assert.match(write, /SELECT id FROM cof_users WHERE id = \$\{userId\} FOR KEY SHARE/)
+  assert.match(write, /SELECT id, \$\{safeJson\}::jsonb, NOW\(\) FROM active_owner/)
   assert.match(write, /ON CONFLICT \(user_id\)\s*DO UPDATE SET payload = EXCLUDED\.payload/)
 
   const authStorage = await read('server/utils/authStorage.ts')
@@ -151,7 +153,11 @@ test('settings backup restore remains bound to the requesting account', async ()
   const restore = await read('server/api/backup/restore.post.ts')
 
   assert.equal(hits(settings, /const expectedUserId = await verifyBackupUserId\(\)/g), 2)
-  assert.equal(hits(settings, /userId:\s*expectedUserId/g), 2)
+  const request = block(settings, 'async function restoreServerWorkspace(')
+  assert.equal(hits(settings, /await restoreServerWorkspace\(expectedUserId/g), 2)
+  assert.match(request, /body: \{ \.\.\.body, userId: owner, baseFingerprint: context\.baseFingerprint \}/)
+  assert.match(request, /context\.journal\.block\(owner\)/)
+  assert.match(restore, /reason === 'personal-write-conflict'/)
   assert.match(applyRestore, /verifySessionIdentity\(expectedUserId\)/)
   assert.match(applyRestore, /hydrateStoresFromWorkspace\(workspace, expectedUserId\)/)
   assert.match(hydrate, /useAuthStore\(\)\.currentUser\?\.id !== expectedUserId/)
@@ -196,74 +202,53 @@ test('API sync отдаёт актуальное состояние вместо
   )
 })
 
-test('app.vue: ответ blocked-empty-overwrite возвращает облачное состояние в сторы', async () => {
+test('app.vue: blocked-empty-overwrite and CAS errors preserve local state until explicit reconciliation', async () => {
   const app = await read('app.vue')
   const apply = block(app, 'function applyCloudWorkspace(')
-  const restore = block(app, 'function restoreCloudStateAfterBlock(')
+  const recovery = block(app, 'async function recoverPersonalSyncConflict(')
   const push = block(app, 'async function pushToCloud(')
-
-
-
-  assert.match(
-    app,
-    /import\s*\{[\s\S]{0,120}?\bemptyWorkspaceStores\b[\s\S]{0,120}?\bpersistWorkspaceStores\b[\s\S]{0,120}?\}\s*from\s*["']~\/utils\/emptyWorkspace["']/
-  )
   assert.match(apply, /tasksStore\.sanitizeLoadedTasks\(\)/)
   assert.match(apply, /branchesStore\.hydrateBoardsAfterSync\(\)/)
-
-  assert.match(restore, /applyCloudWorkspace\(state, expectedUserId\)/)
   assert.match(apply, /authStore\.currentUser\?\.id !== expectedUserId/)
-  assert.match(restore, /persistWorkspaceStores\(\)/)
-  assert.match(restore, /lastSyncedFingerprint = restoredFingerprint/)
-
-  assert.match(push, /result\.persisted === false/)
-  assert.match(push, /result\.reason === "blocked-empty-overwrite"/)
-  assert.match(push, /restoreCloudStateAfterBlock\(\s*result\.state\b/)
-  assert.match(push, /syncStatus\.setState\("synced"\)/)
-
-  const blockedIndex = push.indexOf('blocked-empty-overwrite')
-  const throwIndex = push.indexOf('throw new Error("Sync not persisted")')
-  assert.ok(blockedIndex !== -1 && throwIndex !== -1 && blockedIndex < throwIndex)
+  assert.match(push, /result\.reason === "blocked-empty-overwrite"[\s\S]{0,80}freezePersonalSync\(requestUserId\)/)
+  assert.match(push, /getSyncErrorStatus\(error\) === 409[\s\S]{0,80}freezePersonalSync\(requestUserId\)/)
+  assert.doesNotMatch(push, /applyCloudWorkspace\(/)
+  assert.match(recovery, /await confirm\(/)
+  assert.match(recovery, /localStorage\.getItem\(key\) !== backup/)
+  assert.match(recovery, /await authStore\.verifySessionIdentity\(owner\)/)
+  assert.match(recovery, /workspaceFingerprint\(buildWorkspaceSnapshot\(\{ persist: false \}\)\) !== fingerprint/)
+  assert.match(recovery, /applyCloudWorkspace\(data\.state, owner\)/)
+  assert.ok(recovery.indexOf('localStorage.getItem(key) !== backup') < recovery.indexOf('applyCloudWorkspace(data.state, owner)'))
 })
 
-test('app.vue: intent reset уходит ровно из двух веток', async () => {
+test('app.vue: explicit reset remains bound to its acknowledged baseline and survives reload', async () => {
   const app = await read('app.vue')
-
-  assert.equal(
-    hits(app, /intent: "reset"/g),
-    2,
-    'сброс облака разрешён только импорту бэкапа и сбросу из настроек'
-  )
-  assert.match(app, /sessionStorage\.getItem\("cof-workspace-reset"\) === "1"/)
-  assert.match(
-    app,
-    /consumeBackupImportFlag\(\)\) \{[\s\S]{0,300}await pushToCloud\(\{ intent: "reset" \}\)/,
-    'импорт бэкапа обязан объявлять reset'
-  )
-  assert.match(
-    app,
-    /if \(workspaceReset\) \{\s*await pushToCloud\(\{ intent: "reset" \}\)/,
-    'сброс из настроек обязан объявлять reset'
-  )
+  const start = block(app, 'async function initializeApplication(')
+  const push = block(app, 'async function pushToCloud(')
+  const settings = await read('components/settings/SettingsPanel.vue')
+  assert.match(start, /sessionStorage\.getItem\("cof-workspace-reset"\) === "1"/)
+  assert.match(start, /consumeBackupImportFlag\(\)\) personalJournal\(\)\.markReset\(initialSyncUserId\)/)
+  assert.match(settings, /journal\.preserveBackup\(owner, workspace\)[\s\S]{0,200}journal\.markReset\(owner\)/)
+  assert.match(push, /resetPending\(requestUserId\) \? "reset" : intent/)
+  assert.match(push, /resetBaseline\(requestUserId\) !== baseline/)
+  assert.match(push, /if \(intent === "reset"\) personalJournal\(\)\.clearReset\(requestUserId\)/)
 })
 
-test('app.vue: push после опустошения воркспейса идёт только с intent или после облака', async () => {
+test('app.vue: startup and push require a verified protocol baseline before sending edits', async () => {
   const app = await read('app.vue')
-  const calls = [...app.matchAll(/pushToCloud\(/g)].map((match) => match.index)
-  let guarded = 0
-
-  for (const index of calls) {
-    const before = app.slice(Math.max(0, index - 1000), index)
-    if (!before.includes('emptyWorkspaceStores(')) continue
-    if (app.slice(index, index + 120).includes('intent: "reset"')) continue
-    guarded += 1
-    assert.ok(
-      before.includes('applyCloudWorkspace('),
-      'push после опустошения обязан быть reset или идти после применения облачного состояния'
-    )
-  }
-
-  assert.ok(guarded >= 1, 'проверка не нашла push после опустошения — тест потерял смысл')
+  const start = block(app, 'async function initializeApplication(')
+  const establish = block(app, 'async function establishPersonalSync(')
+  const readCloud = block(app, 'async function readPersonalCloud(')
+  const push = block(app, 'async function pushToCloud(')
+  assert.match(start, /if \(await establishPersonalSync\(initialSyncUserId, freshWorkspace\)\) \{\s*await pushToCloud\(\)/)
+  assert.match(readCloud, /protocol: "2"/)
+  assert.match(readCloud, /await personalSyncFingerprint\(result.state\) !== result.baseFingerprint/)
+  assert.match(establish, /decidePersonalSync\(/)
+  assert.match(establish, /if \(decision === "conflict"\) \{ freezePersonalSync\(owner\)/)
+  assert.match(push, /personalReadyOwner !== requestUserId/)
+  assert.match(push, /baseFingerprint: baseline/)
+  assert.match(push, /result\.baseFingerprint !== outgoingHash/)
+  assert.match(push, /acknowledgePersonalSync\(requestUserId, outgoingHash, outgoingHash\)/)
 })
 
 test('focus sync state убран из облака и бэкапа', async () => {
@@ -288,6 +273,26 @@ test('app.vue: авто-бэкап висит на pagehide и не пишетс
 
   const handler = block(app, 'function autoBackupOnPageHide(')
   assert.match(handler, /if \(event\.persisted\) return/)
-  assert.match(handler, /accessStore\.isDemo \|\| !settingsStore\.autoBackup/)
+  assert.match(handler, /!accessStore\.isDemo && settingsStore\.autoBackup/)
   assert.match(handler, /saveAutoBackup\(\)/)
+})
+
+test('personal restores and reset pause shared sync before replacing graphs and release it after reconciliation', async () => {
+  const app = await read('app.vue')
+  const settings = await read('components/settings/SettingsPanel.vue')
+  const cases = [
+    [block(app, 'async function establishPersonalSync('), 'emptyWorkspaceStores('],
+    [block(app, 'async function recoverPersonalSyncConflict('), 'emptyWorkspaceStores('],
+    [block(app, 'async function handleCollapseRestore('), 'applyCloudWorkspace(result.workspace'],
+    [block(app, 'async function recoverTimiSyncConflict('), 'applyCloudWorkspace(data, owner)'],
+    [block(settings, 'async function applyRestoredWorkspace('), 'hydrateStoresFromWorkspace('],
+    [block(settings, 'function restoreLocalBackupAndReload('), 'restoreBackupPayload('],
+    [block(settings, 'async function resetAllData('), 'accessStore.wipeLocalWorkspace('],
+  ]
+  for (const [source, replacement] of cases) {
+    const pause = source.indexOf('sharedSync.pauseForWorkspaceReplacement()')
+    const replace = source.indexOf(replacement)
+    assert.ok(pause >= 0 && replace > pause, replacement + ' must preserve shared drafts first')
+    assert.match(source, /finally \{.*resumeShared/)
+  }
 })

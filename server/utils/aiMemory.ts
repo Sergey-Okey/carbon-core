@@ -1,9 +1,9 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { ensureTimiUserMemorySchema, loadTimiUserFacts, formatTimiUserFacts, saveTimiUserFact, forgetTimiUserFact, type TimiUserFact } from './timiLongTermMemory'
+import { ensureTimiUserMemorySchema, loadTimiMemoryPrivacyCutoff, loadTimiUserFacts, formatTimiUserFacts, saveTimiUserFact, forgetTimiUserFact, type TimiUserFact } from './timiLongTermMemory'
 import { normalizeTimiInfoWidgets, type TimiInfoWidget } from '../../shared/timiNativeInfo'
 import { parseContextWidget, type TimiContextWidget } from './timiContextWidget'
 import { safeSourceUrl, publicSearchQuery, type TimiSource, type TimiSearchEvidence } from './aiSearch'
-import { getDatabase, isDatabaseConfigured } from './database'
+import { getDatabase, isDatabaseConfigured, withDatabaseTransaction, type SqlClient } from './database'
 import { ensureSchemaOnce } from './schemaOnce'
 import { isSupportApproach, type SupportApproach } from './timiSupportFeedback'
 import { GUIDE_FIELDS, safeGuideValue, type GuideField, type GuideProfile } from './timiGuide'
@@ -175,10 +175,11 @@ export async function saveMemoryFacts(userId: string, facts: string[]): Promise<
     await sql`
       INSERT INTO cof_ai_memory (id, user_id, fact)
       SELECT ${randomUUID()}, ${userId}, ${fact}
-      WHERE NOT EXISTS (
+      FROM cof_users WHERE id = ${userId}
+      AND NOT EXISTS (
         SELECT 1 FROM cof_ai_memory
         WHERE user_id = ${userId} AND fact = ${fact}
-      )
+      ) FOR KEY SHARE
       ON CONFLICT (user_id, fact) DO NOTHING
     `
   }
@@ -208,18 +209,27 @@ export async function saveGuideField(userId: string, field: GuideField, value: s
   }
   if (!sql || !safe) throw new Error('Guide memory is unavailable or invalid')
   if (replace) {
-    await sql`
+    const rows = await sql`
       INSERT INTO cof_ai_guide_profile (user_id, field, value)
-      VALUES (${userId}, ${field}, ${safe})
-      ON CONFLICT (user_id, field) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()
+      SELECT ${userId}, ${field}, ${safe} FROM cof_users WHERE id = ${userId} FOR KEY SHARE
+      ON CONFLICT (user_id, field) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW() RETURNING field
     `
+    if (!rows.length) throw new Error('Guide memory write failed')
   } else {
-    await sql`
-      INSERT INTO cof_ai_guide_profile (user_id, field, value)
-      SELECT ${userId}, ${field}, ${safe}
-      WHERE NOT EXISTS (SELECT 1 FROM cof_ai_memory_privacy WHERE user_id = ${userId} AND field = ${field})
-      ON CONFLICT (user_id, field) DO NOTHING
-    `
+    // The legacy guide table has no tombstone in its own unique key. Wait for
+    // concurrent forget to commit before the separate privacy-table check.
+    await withDatabaseTransaction(async tx => {
+      await tx`SET TRANSACTION ISOLATION LEVEL READ COMMITTED`
+      const owner = await tx`SELECT id FROM cof_users WHERE id = ${userId} FOR UPDATE`
+      if (!owner.length) return
+      await tx`
+        INSERT INTO cof_ai_guide_profile (user_id, field, value)
+        SELECT ${userId}, ${field}, ${safe}
+        FROM cof_users WHERE id = ${userId}
+        AND NOT EXISTS (SELECT 1 FROM cof_ai_memory_privacy WHERE user_id = ${userId} AND field = ${field}) FOR KEY SHARE
+        ON CONFLICT (user_id, field) DO NOTHING
+      `
+    })
   }
 }
 
@@ -230,9 +240,11 @@ export async function forgetGuideField(userId: string, field: GuideField) {
     if (!await forgetTimiUserFact(userId, field)) throw new Error('Memory deletion failed')
     return
   }
-  await sql`WITH forgotten AS (DELETE FROM cof_ai_guide_profile WHERE user_id = ${userId} AND field = ${field} RETURNING field)
-    INSERT INTO cof_ai_memory_privacy (user_id, field, forgotten_at) VALUES (${userId}, ${field}, NOW())
-    ON CONFLICT (user_id, field) DO UPDATE SET forgotten_at = NOW()`
+  const rows = await sql`WITH active_owner AS MATERIALIZED (SELECT id FROM cof_users WHERE id = ${userId} FOR UPDATE),
+    forgotten AS (DELETE FROM cof_ai_guide_profile WHERE user_id IN (SELECT id FROM active_owner) AND field = ${field} RETURNING field)
+    INSERT INTO cof_ai_memory_privacy (user_id, field, forgotten_at) SELECT id, ${field}, clock_timestamp() FROM active_owner
+    ON CONFLICT (user_id, field) DO UPDATE SET forgotten_at = clock_timestamp() RETURNING field`
+  if (!rows.length) throw new Error('Memory deletion failed')
 }
 
 export async function loadSupportApproach(userId: string): Promise<SupportApproach | null> {
@@ -248,8 +260,10 @@ export async function saveSupportApproach(userId: string, approach: SupportAppro
   if (approach === null) {
     await sql`DELETE FROM cof_ai_support_feedback WHERE user_id = ${userId}`
   } else {
-    await sql`INSERT INTO cof_ai_support_feedback (user_id, approach) VALUES (${userId}, ${approach})
-      ON CONFLICT (user_id) DO UPDATE SET approach = EXCLUDED.approach, updated_at = NOW()`
+    const rows = await sql`INSERT INTO cof_ai_support_feedback (user_id, approach)
+      SELECT ${userId}, ${approach} FROM cof_users WHERE id = ${userId} FOR KEY SHARE
+      ON CONFLICT (user_id) DO UPDATE SET approach = EXCLUDED.approach, updated_at = NOW() RETURNING user_id`
+    if (!rows.length) throw new Error('Support preferences unavailable')
   }
 }
 
@@ -306,6 +320,7 @@ export async function appendExchange(
   evidence?: TimiSearchEvidence,
   rich?: RichMessageAttachment,
   requestId?: string,
+  expectedMemoryCutoff?: string | null,
 ): Promise<boolean> {
   const sql = db()
   if (!sql) return false
@@ -316,38 +331,57 @@ export async function appendExchange(
   const u = messageId('user'), a = messageId('assistant')
   const attachment = packMessageAttachment(widget, evidence, rich)
   const json = attachment ? JSON.stringify(attachment) : null
-  try {
-    const rows = await sql`
-      WITH owned AS (
-        INSERT INTO cof_ai_chats (id, user_id, title)
-        VALUES (${chatId}, ${userId}, ${userText.slice(0, 80)})
-        ON CONFLICT (id) DO UPDATE SET updated_at = NOW()
-          WHERE cof_ai_chats.user_id = EXCLUDED.user_id
-        RETURNING id, user_id
-      ), inserted AS (
-        INSERT INTO cof_ai_messages (id, chat_id, user_id, role, text, widget, created_at)
-        SELECT input.id, owned.id, owned.user_id, input.role, input.text, input.widget,
-          NOW() + CASE WHEN input.role = 'assistant' THEN INTERVAL '1 microsecond' ELSE INTERVAL '0' END
-        FROM owned CROSS JOIN (VALUES
-          (${u}::text, 'user', ${userText}::text, NULL::jsonb),
-          (${a}::text, 'assistant', ${assistantText}::text, ${json}::jsonb)
-        ) AS input(id, role, text, widget)
-        RETURNING id
-      ) SELECT count(*)::int AS persisted_count FROM inserted
-    `
-    return Number(rows[0]?.persisted_count) === 2
-  } catch (error) {
-    if (!retryKey || (error as { code?: string }).code !== '23505') throw error
-    const rows = await sql`
-      SELECT count(*)::int AS persisted_count FROM cof_ai_messages
-      WHERE user_id = ${userId} AND chat_id = ${chatId} AND (
-        (id = ${u} AND role = 'user' AND text = ${userText} AND widget IS NULL) OR
-        (id = ${a} AND role = 'assistant' AND text = ${assistantText}
-          AND widget IS NOT DISTINCT FROM ${json}::jsonb)
-      )
-    `
-    return Number(rows[0]?.persisted_count) === 2
+  const append = async (target: SqlClient, transactional = false) => {
+    if (transactional) await target`SAVEPOINT timi_history_append`
+    try {
+      const rows = await target`
+        WITH owned AS (
+          INSERT INTO cof_ai_chats (id, user_id, title)
+          SELECT ${chatId}, ${userId}, ${userText.slice(0, 80)}
+          FROM cof_users WHERE id = ${userId} FOR KEY SHARE
+          ON CONFLICT (id) DO UPDATE SET updated_at = NOW()
+            WHERE cof_ai_chats.user_id = EXCLUDED.user_id
+          RETURNING id, user_id
+        ), inserted AS (
+          INSERT INTO cof_ai_messages (id, chat_id, user_id, role, text, widget, created_at)
+          SELECT input.id, owned.id, owned.user_id, input.role, input.text, input.widget,
+            NOW() + CASE WHEN input.role = 'assistant' THEN INTERVAL '1 microsecond' ELSE INTERVAL '0' END
+          FROM owned CROSS JOIN (VALUES
+            (${u}::text, 'user', ${userText}::text, NULL::jsonb),
+            (${a}::text, 'assistant', ${assistantText}::text, ${json}::jsonb)
+          ) AS input(id, role, text, widget)
+          RETURNING id
+        ) SELECT count(*)::int AS persisted_count FROM inserted
+      `
+      if (transactional) await target`RELEASE SAVEPOINT timi_history_append`
+      return Number(rows[0]?.persisted_count) === 2
+    } catch (error) {
+      if (!retryKey || (error as { code?: string }).code !== '23505') throw error
+      if (transactional) {
+        await target`ROLLBACK TO SAVEPOINT timi_history_append`
+        await target`RELEASE SAVEPOINT timi_history_append`
+      }
+      const rows = await target`
+        SELECT count(*)::int AS persisted_count FROM cof_ai_messages
+        WHERE user_id = ${userId} AND chat_id = ${chatId} AND (
+          (id = ${u} AND role = 'user' AND text = ${userText} AND widget IS NULL) OR
+          (id = ${a} AND role = 'assistant' AND text = ${assistantText}
+            AND widget IS NOT DISTINCT FROM ${json}::jsonb)
+        )
+      `
+      return Number(rows[0]?.persisted_count) === 2
+    }
   }
+  if (expectedMemoryCutoff === undefined) return append(sql)
+  return withDatabaseTransaction(async tx => {
+    // Forget and account deletion acquire this owner lock before their writes.
+    // Read the cutoff in a *separate* READ COMMITTED statement, after waiting,
+    // so an uncommitted forget cannot leave us with an old SQL snapshot.
+    await tx`SET TRANSACTION ISOLATION LEVEL READ COMMITTED`
+    const owner = await tx`SELECT id FROM cof_users WHERE id = ${userId} FOR UPDATE`
+    if (!owner.length || await loadTimiMemoryPrivacyCutoff(userId, tx) !== expectedMemoryCutoff) return false
+    return append(tx, true)
+  })
 }
 
 export type AiSnapshot = {
@@ -427,9 +461,14 @@ export async function deleteChat(userId: string, chatId: string): Promise<boolea
   return rows.length > 0
 }
 
-export async function deleteAllAiData(userId: string): Promise<void> {
-  const sql = db()
-  if (!sql) return
+// Optional tx allows account deletion to commit AI and workspace changes together.
+export async function deleteAllAiData(userId: string, tx?: SqlClient): Promise<void> {
+  if (tx) return deleteAiRows(tx, userId)
+  if (!db()) return
+  await withDatabaseTransaction(sql => deleteAiRows(sql, userId))
+}
+
+async function deleteAiRows(sql: SqlClient, userId: string): Promise<void> {
   await sql`DELETE FROM cof_ai_messages WHERE user_id = ${userId}`
   await sql`DELETE FROM cof_ai_chats WHERE user_id = ${userId}`
   await sql`DELETE FROM cof_ai_memory WHERE user_id = ${userId}`
@@ -439,9 +478,13 @@ export async function deleteAllAiData(userId: string): Promise<void> {
   await sql`DELETE FROM cof_ai_life_consent WHERE user_id = ${userId}`
   await sql`DELETE FROM cof_ai_pending_actions WHERE user_id = ${userId}`
   await sql`DELETE FROM cof_ai_support_feedback WHERE user_id = ${userId}`
-  // The notification schema may be absent on installations that never enabled scheduling.
-  const tables = await sql`SELECT to_regclass('cof_notification_rules') AS available`
+  // Optional schemas may be absent on installations not using these features.
+  const tables = await sql`SELECT to_regclass('cof_notification_rules') AS available,
+    to_regclass('cof_ai_action_receipts') AS receipts`
   if (tables[0]?.available) {
     await sql`DELETE FROM cof_notification_rules WHERE user_id = ${userId} AND kind = 'timi-guide-check-in'`
+  }
+  if (tables[0]?.receipts) {
+    await sql`DELETE FROM cof_ai_action_receipts WHERE user_id = ${userId}`
   }
 }

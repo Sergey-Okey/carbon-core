@@ -119,13 +119,14 @@ export async function executeTimiTool(call: ModelCall, ctx: ToolContext): Promis
   const taskType = typeof args.horizon === 'string' && ['day','week','month','year'].includes(args.horizon) ? 'TASK_' + args.horizon.toUpperCase() : undefined
   let proposal: unknown = null
   switch (call.function.name) {
-    case 'decompose_goal':
+    case 'decompose_goal': {
       if (!Array.isArray(args.stages)) return { result: 'Планируй через GROW: цель, этапы, проверяемые задачи. До трёх активных на горизонт.' }
       const normalizedStages=normalizeTimiPlanStages(args.stages)
       if(!normalizedStages)return {result:{error:'Неполный или некорректный план. Сформируй весь план заново без пропусков.'}}
       proposal = { kind: 'createBoardPlan', payload: { horizon: args.horizon, stages: normalizedStages, boardId: args.board_id } }
       if (!allowsGuideChanges(ctx.input) && !(timiResultKind(ctx.input) === 'plan' && Boolean(ctx.snapshot?.activeBoard?.id))) return { result: { draft: normalizedStages, note: 'Текстовый черновик. Не записан на доску.' } }
       break
+    }
     case 'create_task':
       if (!taskType) return { result: { error: 'Укажи горизонт' } }
       proposal = { kind: 'createTask', payload: { title: args.title, type: taskType, dueDate: args.date, dueTime: args.time, boardId: args.board_id } }
@@ -282,6 +283,10 @@ async function call(config: AiConfig, input: unknown[], maxTokens: number, mode:
     const payload = JSON.parse(raw)
     recordTimiTokenUsage(payload?.usage)
     const choice = payload?.choices?.[0]
+    if (choice?.finish_reason === 'content_filter' || choice?.message?.refusal) {
+      // Refused/filtered fragments cannot authorize tools or actions.
+      throw new AiProviderError('Модель не смогла безопасно завершить ответ.', 422)
+    }
     if (!choice?.message || choice.finish_reason === 'length' || (strict && choice.finish_reason !== 'tool_calls')) {
       throw incompleteTimiResponse()
     }

@@ -188,7 +188,7 @@ export async function requestOnce(
     }
     let payload: {
       usage?: unknown
-      choices?: Array<{ finish_reason?: unknown; message?: { content?: unknown } }>
+      choices?: Array<{ finish_reason?: unknown; message?: { content?: unknown; refusal?: unknown } }>
     }
     try {
       payload = JSON.parse(bodyText)
@@ -197,6 +197,11 @@ export async function requestOnce(
     }
     recordTimiTokenUsage(payload.usage)
     const choice = payload.choices?.[0]
+    if (choice?.finish_reason === 'content_filter' || choice?.message?.refusal) {
+      // A refused/filtered reply may contain valid-looking partial JSON. Do
+      // not pass it to the action layer or bypass the refusal through retry/fallback.
+      throw new AiProviderError('Модель не смогла безопасно завершить ответ.', 422)
+    }
     const content = choice?.message?.content
     // Even non-empty content can be truncated inside a JSON action. Never
     // forward that fragment to the repair prompt as if it were complete.

@@ -96,7 +96,7 @@
 
 <script setup lang="ts">
 import { cyclePickerFocus } from './pickerFocus'
-import { placeFieldPopover } from './pickerPopover'
+import { placeFieldPopover, placeMobilePopover } from './pickerPopover'
 import ChevronDown from 'lucide-vue-next/dist/esm/icons/chevron-down.js'
 import Clock3 from 'lucide-vue-next/dist/esm/icons/clock-3.js'
 
@@ -164,14 +164,7 @@ function updatePopoverPosition() {
 
   if (window.matchMedia('(pointer: coarse), (max-width: 767px)').matches) {
     popoverPlacement.value = 'sheet'
-    popoverStyle.value = {
-      left: '12px',
-      right: '12px',
-      bottom: '12px',
-      width: 'auto',
-      top: 'auto',
-      maxHeight: 'min(72dvh, 420px)',
-    }
+    popoverStyle.value = placeMobilePopover(window.innerHeight, window.visualViewport, 'min(72dvh, 420px)')
     return
   }
 
@@ -263,6 +256,8 @@ onMounted(() => {
   document.addEventListener('pointerdown', handleDocumentPointerDown)
   document.addEventListener('keydown', handleDocumentKeydown)
   window.addEventListener('resize', updatePopoverPosition)
+  window.visualViewport?.addEventListener('resize', updatePopoverPosition)
+  window.visualViewport?.addEventListener('scroll', updatePopoverPosition)
   window.addEventListener('scroll', updatePopoverPosition, true)
 })
 
@@ -270,6 +265,8 @@ onBeforeUnmount(() => {
   document.removeEventListener('pointerdown', handleDocumentPointerDown)
   document.removeEventListener('keydown', handleDocumentKeydown)
   window.removeEventListener('resize', updatePopoverPosition)
+  window.visualViewport?.removeEventListener('resize', updatePopoverPosition)
+  window.visualViewport?.removeEventListener('scroll', updatePopoverPosition)
   window.removeEventListener('scroll', updatePopoverPosition, true)
 })
 </script>
@@ -448,7 +445,7 @@ onBeforeUnmount(() => {
 
   &.active {
     background: var(--color-accent);
-    color: var(--color-bg);
+    color: var(--color-accent-ink, var(--color-bg));
     font-weight: var(--weight-bold);
   }
 }
@@ -476,7 +473,7 @@ onBeforeUnmount(() => {
   border: none;
   border-radius: var(--radius-md);
   background: var(--color-accent);
-  color: var(--color-bg);
+  color: var(--color-accent-ink, var(--color-bg));
   font: inherit;
   font-size: var(--text-sm);
   font-weight: var(--weight-bold);
@@ -487,7 +484,7 @@ onBeforeUnmount(() => {
   .time-popover.is-field-width {
     box-sizing: border-box;
     border-radius: var(--radius-sm);
-    scrollbar-width: thin;
+    @include hide-scrollbar;
 
     .time-preview {
       min-height: var(--space-7);
@@ -546,12 +543,6 @@ onBeforeUnmount(() => {
 }
 
 @include narrow {
-  .time-popover.sheet {
-    left: var(--space-2) !important;
-    right: var(--space-2) !important;
-    bottom: var(--space-2) !important;
-  }
-
   .time-columns {
     grid-template-columns: minmax(0, 1fr) var(--control-glyph) minmax(0, 1fr);
     gap: var(--space-2);

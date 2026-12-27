@@ -163,20 +163,23 @@ export async function readReminderSource(userId: string, input: ReminderSource):
 
 export async function getNotificationPreferences(userId: string): Promise<NotificationPreferences> {
   const sql = await database()
-  const current = await sql`SELECT enabled, revision FROM cof_notification_preferences WHERE user_id = ${userId}`
+  const current = await sql`SELECT enabled, revision FROM cof_notification_preferences WHERE user_id = ${userId}
+    AND EXISTS (SELECT 1 FROM cof_users WHERE id = cof_notification_preferences.user_id)`
   if (current[0]) return { enabled: current[0].enabled === true, revision: Number(current[0].revision) }
   const inserted = await sql`
     INSERT INTO cof_notification_preferences (user_id, enabled)
-    SELECT ${userId}, COALESCE((
+    SELECT u.id, COALESCE((
       SELECT CASE WHEN jsonb_typeof(payload #> '{settings,notificationsEnabled}') = 'boolean'
         THEN (payload #>> '{settings,notificationsEnabled}')::boolean ELSE TRUE END
-      FROM cof_sync_state WHERE user_id = ${userId}
+      FROM cof_sync_state WHERE user_id = u.id
     ), TRUE)
+    FROM cof_users u WHERE u.id = ${userId} FOR KEY SHARE OF u
     ON CONFLICT (user_id) DO NOTHING
     RETURNING enabled, revision
   `
   const row = inserted[0] ?? (await sql`
     SELECT enabled, revision FROM cof_notification_preferences WHERE user_id = ${userId}
+      AND EXISTS (SELECT 1 FROM cof_users WHERE id = cof_notification_preferences.user_id)
   `)[0]
   if (!row) conflict()
   return { enabled: row.enabled === true, revision: Number(row.revision) }
@@ -187,7 +190,8 @@ export async function putNotificationPreferences(userId: string, input: Notifica
   const sql = await database()
   const rows = expectedRevision === 0
     ? await sql`
-      INSERT INTO cof_notification_preferences (user_id, enabled) VALUES (${userId}, ${enabled})
+      INSERT INTO cof_notification_preferences (user_id, enabled)
+      SELECT id, ${enabled} FROM cof_users WHERE id = ${userId} FOR KEY SHARE
       ON CONFLICT (user_id) DO NOTHING RETURNING enabled, revision
     `
     : await sql`
@@ -222,7 +226,9 @@ export async function listReminderSchedulerSubscriptions(afterId = '', limit = 2
   const size = Number.isSafeInteger(limit) ? Math.max(1, Math.min(500, limit)) : 200
   const rows = await sql`
     SELECT *, membership_joined_at::text AS membership_joined_at FROM cof_reminder_subscriptions
-    WHERE enabled = TRUE AND id > ${afterId} ORDER BY id LIMIT ${size}
+    WHERE enabled = TRUE AND id > ${afterId}
+      AND EXISTS (SELECT 1 FROM cof_users WHERE id = cof_reminder_subscriptions.user_id)
+    ORDER BY id LIMIT ${size}
   `
   return rows.map(subscriptionFromRow)
 }
@@ -257,14 +263,17 @@ export async function putReminderSubscription(userId: string, input: ReminderSub
   const fingerprint = authoritative.schedule ? reminderScheduleFingerprint(authoritative.schedule) : null
   const snapshot = JSON.stringify(authoritative.snapshot)
   const rows = await sql`
-    WITH personal_source AS MATERIALIZED (
-      SELECT user_id FROM cof_sync_state
-      WHERE ${source.scope} = 'personal' AND user_id = ${userId} AND payload = ${snapshot}::jsonb
-      FOR SHARE
+    WITH active_owner AS MATERIALIZED (
+      SELECT id FROM cof_users WHERE id = ${userId} FOR KEY SHARE
+    ), personal_source AS MATERIALIZED (
+      SELECT s.user_id FROM cof_sync_state s INNER JOIN active_owner u ON u.id = s.user_id
+      WHERE ${source.scope} = 'personal' AND s.payload = ${snapshot}::jsonb
+      FOR SHARE OF s
     ), shared_source AS MATERIALIZED (
       SELECT b.id FROM cof_shared_boards b
       INNER JOIN cof_shared_board_members m ON m.board_id = b.id
-        AND m.user_id = ${userId} AND m.invite_status = 'accepted'
+        AND m.invite_status = 'accepted'
+      INNER JOIN active_owner u ON u.id = m.user_id
       WHERE ${source.scope} = 'shared' AND b.id = ${boardId} AND b.payload = ${snapshot}::jsonb
         AND m.joined_at = ${authoritative.membershipJoinedAt}::timestamptz
       FOR SHARE OF b, m

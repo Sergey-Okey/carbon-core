@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { placeFieldPopover } from '../components/ui/forms/pickerPopover.ts'
+import { placeFieldPopover, placeMobilePopover } from '../components/ui/forms/pickerPopover.ts'
 
 test('picker uses the field width and opens below when there is room', () => {
   assert.deepEqual(placeFieldPopover(
@@ -39,4 +39,23 @@ test('date picker constrains content to tiny viewport and keeps it within edges'
   )
   assert.equal(pos.maxHeight, '256px')
   assert.equal(pos.top, '12px')
+})
+
+test('mobile picker uses both hardware insets and visible keyboard viewport', () => {
+  const style = placeMobilePopover(844, { height: 490, offsetTop: 10 })
+  assert.equal(style.left, 'var(--popover-safe-left)')
+  assert.equal(style.right, 'var(--popover-safe-right)')
+  assert.match(style.bottom, /344px/)
+  assert.match(style.maxHeight, /490px/)
+  assert.match(style.maxHeight, /popover-safe-top.*popover-safe-bottom/)
+  const time = placeMobilePopover(844, null, 'min(72dvh, 420px)')
+  assert.match(time.maxHeight, /72dvh, 420px/)
+  assert.match(time.bottom, /0px/)
+})
+
+test('narrow time picker does not override the shared safe-area and keyboard offsets', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const source = await readFile(new URL('../components/ui/forms/AppTimePicker.vue', import.meta.url), 'utf8')
+  assert.doesNotMatch(source, /@include narrow\s*\{\s*\.time-popover\.sheet\s*\{[\s\S]*?(?:left|right|bottom):[^;]+!important/)
+  assert.match(source, /placeMobilePopover\(window\.innerHeight, window\.visualViewport/)
 })

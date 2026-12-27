@@ -28,10 +28,11 @@
 ```bash
 npm run agents:dsh:presets       # пересобрать docs/agents/dsh/presets.patch.yml из registry.json
 npm run agents:dsh:bundle        # перенести патч в bundle
-npm run agents:dsh:bundle:check  # проверить, что bundle не разошёлся с реестром
+npm run agents:dsh:presets:check # сравнить реестр/генератор с патчем в репозитории
+npm run agents:dsh:bundle:check  # сравнить патч с bundle
 ```
 
-Установка и обновление: **Plugins → Add plugin** → каталог `tools/dsh-carbon-core-agents`. Профильный `cordis.patch.yml` руками не правь: bundle и профильный патч объявляют одни и те же `preset-<id>`, дубль ломает загрузку деклараций. По той же причине `agents:dsh:presets:write` для этого профиля не используется. Bundle ссылается на каталог в рабочей копии, поэтому при переносе проекта его нужно переустановить.
+Установка и обновление: **Plugins → Add plugin** → каталог `tools/dsh-carbon-core-agents`. Профильный `cordis.patch.yml` руками не правь: bundle и профильный патч объявляют одни и те же `preset-<id>`, дубль ломает загрузку деклараций. По той же причине `agents:dsh:presets:write` остановится без изменения профиля; проверка `presets:check` работает без глобального профиля DSH. Bundle ссылается на каталог в рабочей копии, поэтому при переносе проекта его нужно переустановить.
 
 ## Проверка карточек
 
@@ -40,3 +41,9 @@ npm run agents:cards
 npm run agents:cards:write
 npm run agents:cards:check
 ```
+
+## Состав и внешние навыки
+
+Четыре объединённых/исключённых тела ролей в `bodies/` и старые записи scoreboard — исторические материалы, не действующие агенты. Истину о составе определяет реестр; проверка карточек выявляет любые лишние сгенерированные `.md`. `agents:roster` анализирует только разрешённые локальные записи проекта; недостаточная выборка не означает плохую работу. `--archive` не меняет файлы автоматически: миграция состава требует отдельного согласования и синхронного обновления AGENTS, registry, bodies, generated cards, presets и bundle.
+
+Сопоставление проверенных имён навыков ECC с действующими ролями: [ecc-skills-map.md](ecc-skills-map.md). Это справочная карта, не установка или изменение прав.

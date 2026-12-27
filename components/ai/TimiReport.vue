@@ -2,7 +2,7 @@
   <div class="timi-report">
     <header class="timi-report__head">
       <div class="timi-report__heading">
-        <h2 class="timi-report__title">Что изменил Тими</h2>
+        <h2 class="timi-report__title">{{ presentation.heading }}</h2>
         <span class="timi-report__count" role="status" aria-live="polite">{{ countLabel }}</span>
       </div>
       <button
@@ -24,7 +24,7 @@
         :class="{ 'is-warn': item.kind === 'warn' }"
       >
         <span class="timi-report__icon" aria-hidden="true">
-          <component :is="TIMI_ACTION_ICONS[item.kind]" :size="16" />
+          <component :is="item.kind !== 'warn' && !presentation.serverVerified ? Clock3 : TIMI_ACTION_ICONS[item.kind]" :size="16" />
         </span>
         <span class="timi-report__text">
           <span v-if="item.kind === 'warn'" class="timi-report__warn">Не выполнено</span>
@@ -49,6 +49,8 @@
 </template>
 
 <script setup lang="ts">
+import Clock3 from 'lucide-vue-next/dist/esm/icons/clock-3.js'
+import { timiActionPresentation, type TimiActionReceiptStatus } from '~/utils/timiActionStatus'
 import AlertCircle from 'lucide-vue-next/dist/esm/icons/circle-alert.js'
 import Archive from 'lucide-vue-next/dist/esm/icons/archive.js'
 import Check from 'lucide-vue-next/dist/esm/icons/check.js'
@@ -60,7 +62,8 @@ import X from 'lucide-vue-next/dist/esm/icons/x.js'
 import { pluralRu } from '~/utils/pluralRu'
 import type { TimiActionReport } from '~/composables/useTimi'
 
-const props = defineProps<{ actions: TimiActionReport[] }>()
+const props = defineProps<{ actions: TimiActionReport[]; receiptStatus?: TimiActionReceiptStatus }>()
+const presentation = computed(() => timiActionPresentation(props.actions, props.receiptStatus))
 const emit = defineEmits<{ close: []; undo: [id: string] }>()
 
 const TIMI_ACTION_ICONS: Record<TimiActionReport['kind'], typeof Plus> = {

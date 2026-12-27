@@ -3,7 +3,7 @@
     class="task-card"
     variant="surface"
     no-padding
-    draggable="true"
+    :draggable="!readOnly"
     @dragstart="onDragStart"
     @dragend="isDragging = false"
     :class="[task.type, { completed: isVisuallyCompleted, 'habit-checked': isHabitDoneToday, overdue: isOverdue, 'is-task': task.type !== 'HABIT', 'is-archived': archived, 'task-card--compact': compact, 'is-dragging': isDragging }]"
@@ -110,7 +110,7 @@
             v-if="task.type === 'HABIT'"
             class="habit-stat"
             role="group"
-            :aria-label="`Привычка: ${habitStat.completions} выполнений, серия ${habitStat.streak}`"
+            :aria-label="`Привычка: ${habitStat.completions} ${pluralRu(habitStat.completions, 'выполнение', 'выполнения', 'выполнений')}, серия ${habitStat.streak} ${pluralRu(habitStat.streak, 'день', 'дня', 'дней')}`"
           >
             <span class="habit-stat__metric">{{ habitStat.completions }}</span>
             <span
@@ -124,7 +124,8 @@
           <p v-else-if="archived || !taskTags.length" class="meta-placeholder">Нет тегов</p>
         </div>
 
-        <div class="actions" @pointerdown.stop @dragstart.stop.prevent>
+        <span v-if="readOnly" class="meta-placeholder" role="note">Только просмотр</span>
+        <div v-else class="actions" @pointerdown.stop @dragstart.stop.prevent>
           <button
             v-if="restoreMode === 'deleted' || restoreMode === 'completed'"
             type="button"
@@ -296,8 +297,9 @@ import { canArchiveTask, HORIZON_OPTIONS, isArchivedTask } from '~/utils/taskArc
 import { noteIsEmpty } from '~/utils/noteMarkup'
 import { computeHabitStat, habitDayCounts } from '~/utils/habitStats'
 import { getLocalDateKey } from '~/utils/analyticsMath'
+import { pluralRu } from '~/utils/pluralRu'
 
-const props = defineProps<{ task: Task; disableToggle?: boolean; compact?: boolean; restoreMode?: 'completed' | 'deleted' | 'archived' }>()
+const props = defineProps<{ task: Task; readOnly?: boolean; disableToggle?: boolean; compact?: boolean; restoreMode?: 'completed' | 'deleted' | 'archived' }>()
 const emit = defineEmits<{
   (e: 'toggle', id: string, completionDate?: Date): void
   (e: 'move-habit-completion', id: string, fromDateKey: string, toDateKey: string): void
@@ -310,13 +312,13 @@ const emit = defineEmits<{
 
 const tagsStore = useTagsStore()
 const tasksStore = useTasksStore()
-const { success, warning, info } = useNotification()
+const { warning } = useNotification()
 const { confirm } = useConfirm()
 
 const isDragging = ref(false)
 
 function onDragStart(event: DragEvent) {
-  if (!event.dataTransfer) return
+  if (props.readOnly || !event.dataTransfer) { event.preventDefault(); return }
   event.dataTransfer.setData('text/task-id', props.task.id)
   event.dataTransfer.effectAllowed = 'move'
   isDragging.value = true
@@ -499,7 +501,7 @@ function openHabitDate() {
 }
 
 function handleHabitComplete() {
-  if (props.disableToggle || archived.value) return
+  if (props.readOnly || props.disableToggle || archived.value) return
   openHabitDate()
 }
 
@@ -518,6 +520,7 @@ const habitDateDescription = computed(() =>
 )
 
 function selectHabitDate(value: string) {
+  if (props.readOnly) { closeHabitDate(); return }
   if (!value || isDateAlreadyCompleted(value)) {
     warning('На эту дату привычка уже отмечена')
     return
@@ -531,10 +534,8 @@ function selectHabitDate(value: string) {
 
   if (value !== dayKey.value) {
     const [year, month, day] = value.split('-').map(Number)
-    success(`Привычка «${props.task.title}» выполнена`)
     emit('toggle', props.task.id, new Date(year, month - 1, day, 12))
   } else if (!isHabitDoneToday.value) {
-    success(`Привычка «${props.task.title}» выполнена`)
     emit('toggle', props.task.id)
   }
   selectedHabitDate.value = value
@@ -542,17 +543,15 @@ function selectHabitDate(value: string) {
 }
 
 function handleToggle() {
-  if (props.disableToggle || archived.value || isCompleted.value) return
+  if (props.readOnly || props.disableToggle || archived.value || isCompleted.value) return
 
-  success(`Задача «${props.task.title}» выполнена`)
   emit('toggle', props.task.id)
 }
 
 async function handleDelete() {
+  if (props.readOnly) return
   const ok = await confirm(`Удалить задачу «${props.task.title}»?`)
-  if (!ok) return
-
-  info(`«${props.task.title}» удалено`)
+  if (!ok || props.readOnly) return
 
   emit('delete', props.task.id)
 }

@@ -26,7 +26,7 @@
             <form v-if="pendingVerification.active" class="auth-form" @submit.prevent="confirmEmailVerification">
               <div class="auth-form__fields">
                 <div class="verification-card">
-                  <span>Код отправлен на</span>
+                  <span>Код для адреса</span>
                   <strong>{{ pendingVerification.email }}</strong>
                   <p>Введите шестизначный код. Он действует 15 минут.</p>
                 </div>
@@ -806,7 +806,7 @@ async function resendEmailVerification() {
 
   isResendingVerification.value = true
   try {
-    const response = await backendFetch<{ ok: boolean; sent: boolean }>(
+    await backendFetch<{ ok: boolean; accepted?: boolean }>(
       getBackendUrl('/api/auth/email-verification/resend'),
       {
         method: 'POST',
@@ -814,9 +814,7 @@ async function resendEmailVerification() {
         ...getBackendFetchOptions(),
       }
     )
-    resetMessage.value = response.sent
-      ? 'Новый код отправлен. Проверьте почту.'
-      : 'Код уже подтверждён или письмо сейчас не уходит. Попробуйте позже или напишите в поддержку.'
+    resetMessage.value = 'Запрос принят. Проверьте почту и папку «Спам» через несколько минут.'
   } catch (requestError) {
     error.value =
       getCaptchaErrorMessage(requestError) ||
@@ -842,7 +840,7 @@ async function requestPasswordReset() {
   const request = new AbortController()
   resetRequest.value = request
   try {
-    const response = await backendFetch<{ ok: boolean; sent?: boolean }>(
+    await backendFetch<{ ok: boolean; accepted?: boolean }>(
       getBackendUrl('/api/auth/password-reset/request'),
       {
         method: 'POST',
@@ -852,9 +850,7 @@ async function requestPasswordReset() {
       }
     )
     if (request.signal.aborted) return
-    resetMessage.value = response.sent
-      ? 'Если профиль найден, письмо для восстановления уже отправлено.'
-      : 'Если письмо не придёт в течение нескольких минут, напишите в поддержку.'
+    resetMessage.value = 'Запрос принят. Если аккаунт существует, письмо должно прийти в течение нескольких минут. Проверьте также папку «Спам».'
   } catch (requestError) {
     if (request.signal.aborted) return
     error.value =
@@ -892,7 +888,7 @@ async function confirmPasswordReset() {
     resetMessage.value = 'Пароль обновлён. Теперь можно войти.'
     void nextTick(focusFirstMethod)
   } catch {
-    error.value = 'Ссылка устарела или уже использована'
+    error.value = 'Не удалось изменить пароль. Если ссылка устарела, запросите новую.'
   } finally {
     isConfirmingReset.value = false
   }
@@ -951,7 +947,7 @@ async function submit() {
     pendingVerification.email = result.email || form.email.trim().toLowerCase()
     pendingVerification.code = ''
     resetMode.value = false
-    resetMessage.value = 'Мы отправили код подтверждения на вашу почту.'
+    resetMessage.value = 'Проверьте почту и папку «Спам». Если кода нет, запросите новый.'
     return
   }
   accessStore.wipeLocalWorkspace()

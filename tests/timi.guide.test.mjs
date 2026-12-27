@@ -92,7 +92,7 @@ test('actual Timi route: memory and learned style isolation, model-generated adv
       return { rows: paid ? [{ expires_at: new Date(Date.now() + 86400000) }] : [] }
     }
     if (statement.includes('SELECT approach FROM cof_ai_support_feedback')) return { rows: styles.has(params[0]) ? [{ approach: styles.get(params[0]) }] : [] }
-    if (statement.includes('INSERT INTO cof_ai_support_feedback')) styles.set(params[0], params[1])
+    if (statement.includes('INSERT INTO cof_ai_support_feedback')) { styles.set(params[0], params[1]); return { rows: [{ user_id: params[0] }] } }
     if (statement.includes('DELETE FROM cof_ai_support_feedback')) styles.delete(params[0])
     if (statement.includes('WITH facts AS (')) {
       const row = facts.get(params[0]) ?? {}
@@ -103,14 +103,14 @@ test('actual Timi route: memory and learned style isolation, model-generated adv
       return { rows: [{ cutoff: Object.values(row).map(value => value.forgotten_at).filter(Boolean).sort().at(-1) ?? null }] }
     }
     if (statement.includes('INSERT INTO cof_ai_user_facts')) {
-      const explicit = statement.includes('WITH former AS')
+      const explicit = statement.includes('former AS (')
       const id = params[0], field = params[1]
       const row = { ...facts.get(id) }
       if (!explicit && row[field]) return { rows: [] }
-      const forget = statement.includes("VALUES ($3, $4, '', 'explicit'")
+      const forget = statement.includes("SELECT id, $3, '', 'explicit'")
       row[field] = {
         source: explicit ? 'explicit' : 'automatic', confidence: explicit ? 1 : .9,
-        observed_at: new Date().toISOString(), value: forget ? '' : params[explicit ? 4 : 2],
+        observed_at: new Date().toISOString(), value: forget ? '' : params[explicit ? 3 : 2],
         ...(forget ? { forgotten_at: new Date().toISOString() } : {}),
       }
       facts.set(id, row)
@@ -125,14 +125,16 @@ test('actual Timi route: memory and learned style isolation, model-generated adv
       const row = { ...rows.get(params[0]) }
       if (!row[params[1]] || statement.includes('DO UPDATE')) row[params[1]] = params[2]
       rows.set(params[0], row)
+      return { rows: [{ field: params[1] }] }
     }
     if (statement.includes('DELETE FROM cof_ai_guide_profile WHERE user_id')) {
       const row = { ...rows.get(params[0]) }
       delete row[params[1]]
       rows.set(params[0], row)
+      return { rows: [{ field: params[1] }] }
     }
     if (statement.includes("INSERT INTO cof_notification_rules") && statement.includes("'timi-guide-check-in'")) {
-      rules.set(params[1], { at_time: params[2], weekday_mask: params[3], timezone: params[4], enabled: true })
+      rules.set(params[6], { at_time: params[1], weekday_mask: params[2], timezone: params[3], enabled: true })
       return { rows: [{ id: params[0] }] }
     }
     if (statement.includes("UPDATE cof_notification_rules SET enabled = FALSE") && params[0]) {
@@ -158,10 +160,18 @@ test('actual Timi route: memory and learned style isolation, model-generated adv
     for (const k of Object.keys(process.env)) if (!(k in oldEnv)) delete process.env[k]
     Object.assign(process.env, oldEnv)
   })
+  let forgetDuringReply = false
   globalThis.fetch = async (url, opts = {}) => {
     assert.equal(new URL(String(url)).hostname, 'api.openai.com')
     const request = JSON.parse(opts.body)
     providerBodies.push(request)
+    if (forgetDuringReply) {
+      forgetDuringReply = false
+      assert.match(JSON.stringify(request.messages), /Ирина/)
+      const forgotten = await send('Забудь имя', 'b')
+      assert.match(forgotten.reply.message, /Удалил поле/)
+      return Response.json({ choices: [{message:{content:JSON.stringify({message:'Ирина, вот ответ из старой памяти.',actions:[]})}}] })
+    }
     if (request.tool_choice?.function?.name === 'submit_timi_result') {
       const result = {
         message: 'Можно начать с проверки спроса.', question: '', options: [], search: '',
@@ -250,6 +260,16 @@ test('actual Timi route: memory and learned style isolation, model-generated adv
   await send('Отключи проверки прогресса', 'a')
   assert.match((await send('Покажи ритм проверки', 'a')).reply.message, /выключены/)
   assert.equal(providerBodies.length, 4)
+  // Two independent authenticated turns: a forget committed while the model
+  // is responding prevents old private context and widgets from being delivered.
+  await send('Запомни: имя — Ирина', 'b')
+  forgetDuringReply = true
+  const outdated = await send('Посоветуй первый шаг для проекта.', 'b')
+  assert.match(outdated.reply.message, /Постоянная память изменилась/)
+  assert.doesNotMatch(JSON.stringify(outdated), /Ирина/)
+  assert.equal(outdated.persisted,false)
+  assert.deepEqual(outdated.reply.actions,[])
+  assert.equal(providerBodies.length,5)
 })
 test('cadence requires opt-in and a named time, with valid timezone', () => {
   assert.equal(parseGuideCheckIn('Расскажи о способах отслеживать прогресс'), null)

@@ -23,7 +23,7 @@ import { planBranchLook, planStageLook, isBoardIcon, isHexColor } from '~/utils/
 import { avoidStageOverlap, type StageFrame } from '~/utils/stageContinuation'
 import { pluralRu } from '~/utils/pluralRu'
 import { isArchivedTask } from '~/utils/taskArchive'
-import { buildTimiPlanning, hasExistingTimiPlan, resolveTimiItem, timiProgression } from '~/utils/timiPlanning'
+import { buildTimiPlanning, hasExistingTimiPlan, hasTimiChildTitleConflict, resolveTimiItem, timiProgression } from '~/utils/timiPlanning'
 import { isReminderDateKey, isReminderTime } from '~/utils/reminderSchedule'
 import { useCalendarEventsStore } from '~/stores/calendarEvents.store'
 import { useCalendarReminders } from '~/composables/useCalendarReminders'
@@ -276,6 +276,7 @@ const regenerationError = ref<{ id: string; text: string } | null>(null)
 let abortController: AbortController | null = null
 
 const pendingChoices = ref<{ chatId: string; messageId: string; boardId: string } | null>(null)
+const pendingWidgetReminders = new Set<string>()
 
 const buildingPlan = ref(false)
 const appliedActions = ref<TimiActionReport[]>([])
@@ -304,7 +305,7 @@ type TimiUndoRecord =
     }
   | { type: 'restoreBoardPair'; graph: Array<{ boardId: string; branches: Branch[]; edges: Edge[] }> }
   | { type: 'deleteTasks'; ids: string[] }
-  | { type: 'reopenTask'; id: string; gain: number }
+  | { type: 'reopenTask'; id: string }
   | {
       type: 'undoHabit'
       id: string
@@ -515,11 +516,13 @@ function formatLocalStamp(value: number): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
 
-export function buildTimiSnapshot(activeBoardOnly = false, accountOnly = false, selectedTaskId?: string) {
+export function buildTimiSnapshot(activeBoardOnly = false, accountOnly = false, selectedTaskId?: string, selectedCard?: Pick<TimiCard, 'id' | 'kind' | 'boardId'>) {
   const tasks = useTasksStore()
   const branches = useBranchesStore()
   const today = getLocalDateKey(new Date())
   const activeBoard = branches.boards.find((board) => board.id === branches.activeBoardId)
+  const selectedFirst = (boardId: string | undefined, kind: 'branch' | 'milestone', id: string) =>
+    Number(Boolean(selectedCard && selectedCard.boardId === boardId && selectedCard.kind === kind && selectedCard.id === id))
   const visibleBoards = (activeBoardOnly || accountOnly
     ? (activeBoard ? [activeBoard] : [])
     : activeBoard
@@ -618,7 +621,7 @@ export function buildTimiSnapshot(activeBoardOnly = false, accountOnly = false, 
     activeBoardBranches: (branches.branches || []).map((branch) => ({
       id: branch.id,
       name: branch.displayName.slice(0, 100),
-    })).slice(0, 40),
+    })).sort((a, b) => selectedFirst(activeBoard?.id, 'branch', b.id) - selectedFirst(activeBoard?.id, 'branch', a.id)).slice(0, 40),
     nowLocal,
     timezone,
     readOnly: !accountOnly && (activeBoard?.role === 'viewer' || activeBoard?.role === 'copy'),
@@ -645,7 +648,7 @@ export function buildTimiSnapshot(activeBoardOnly = false, accountOnly = false, 
       const branchNodes = graphBranches.map(branch => ({
         id: branch.id,
         name: branch.displayName.slice(0, 100),
-      })).slice(0, 40)
+      })).sort((a, b) => selectedFirst(board.id, 'branch', b.id) - selectedFirst(board.id, 'branch', a.id)).slice(0, 40)
       const boardTasks = tasks.tasks.filter(task =>
         task.type.startsWith('TASK_') && (boardIdsByTask.get(task.id) || []).includes(board.id),
       )
@@ -660,7 +663,8 @@ export function buildTimiSnapshot(activeBoardOnly = false, accountOnly = false, 
           status: milestone.achieved ? 'completed' : milestone.status,
           tasks: (milestone.taskIds || []).length,
         })),
-      ).sort((a, b) => Number(b.status === 'active') - Number(a.status === 'active')).slice(0, 40)
+      ).sort((a, b) => selectedFirst(board.id, 'milestone', b.id) - selectedFirst(board.id, 'milestone', a.id) ||
+        Number(b.status === 'active') - Number(a.status === 'active')).slice(0, 40)
       return {
         id: board.id,
         revision: board.revision, updatedAt: board.updatedAt,
@@ -765,16 +769,9 @@ function str(value: unknown): string {
 const BULK_DELETABLE_TYPES: TaskType[] = ['TASK_DAY', 'TASK_WEEK', 'TASK_MONTH', 'TASK_YEAR', 'HABIT']
 
 async function refreshTaskReminder(task: Task, reports?: TimiReportDraft[]) {
-  const { scheduleCalendarReminder, cancelTaskReminders } = useCalendarReminders()
+  const { syncTaskReminder } = useCalendarReminders()
   try {
-    if (task.done || task.archivedAt || task.type !== 'TASK_DAY' || !task.targetTime || !task.targetDate) {
-      await cancelTaskReminders(task.id)
-      return
-    }
-    await scheduleCalendarReminder({
-      kind: 'task', taskId: task.id, title: task.title,
-      time: task.targetTime, dateKey: task.targetDate,
-    })
+    await syncTaskReminder(task.id)
   } catch {
     if (reports) pushReport(reports, 'warn', 'Не удалось обновить напоминание. Проверьте время в календаре.')
   }
@@ -815,7 +812,7 @@ function activeBoardFingerprint(branches: ReturnType<typeof useBranchesStore>, t
 }
 
 type ReceiptStatus = NonNullable<TimiMessage['receiptStatus']>
-async function verifyActionReceipt(requestId: string, controller: AbortController, owner: string, chatId: string): Promise<ReceiptStatus> {
+async function verifyActionReceipt(requestId: string, controller: AbortController, owner: string, chatId: string, expectedCount: number): Promise<ReceiptStatus> {
   const valid = () => !controller.signal.aborted && currentOwner() === owner && activeChatId.value === chatId
   for (let attempt = 0; attempt < 3 && valid(); attempt++) {
     // The existing application sync is asynchronous. Do not retry the write,
@@ -823,10 +820,11 @@ async function verifyActionReceipt(requestId: string, controller: AbortControlle
     if (attempt) await new Promise(resolve => setTimeout(resolve, 700))
     if (!valid()) break
     try {
-      const result = await $fetch<{ status?: ReceiptStatus }>('/api/ai/receipt', {
+      const result = await $fetch<{ status?: ReceiptStatus; verifiedCount?: number; total?: number }>('/api/ai/receipt', {
         method: 'POST', body: { requestId }, signal: controller.signal, retry: 0, timeout: 5000,
       })
-      if (valid() && result.status && ['verified','unverifiable','expired'].includes(result.status)) return result.status
+      if (valid() && result.status === 'verified') return result.total === expectedCount && result.verifiedCount === expectedCount && expectedCount > 0 ? 'verified' : 'unverifiable'
+      if (valid() && result.status && ['unverifiable','expired'].includes(result.status)) return result.status
     } catch { /* No server confirmation: the local action remains local only. */ }
   }
   return 'pending'
@@ -943,6 +941,7 @@ async function applyActions(
     const actionTasks = tasks.tasks.filter(task => (!accountOnly || !task.sharedBoardIds?.length) && (accountOnly || task.type === 'HABIT' || scopedIds.has(task.id) ||
       task.id === targetTaskId && standaloneTaskAction || bulkTaskIds.has(task.id)))
     const taskEditableAcrossBoards = (taskId: string, allowStandalone = false, requireTargetBoard = true) => {
+      if (!tasks.canEditTask(taskId)) return false
       const memberships = branches.getTaskBoardIds(taskId)
       if (!memberships.length) {
         const legacySingleBoardTask = branches.boards.length === 1 &&
@@ -1043,14 +1042,14 @@ async function applyActions(
             }
           }
         } else if (!wasDone && task.done) {
-          undo = { type: 'reopenTask', id: task.id, gain: userStore.leaguePoints - pointsBefore }
+          undo = { type: 'reopenTask', id: task.id }
         }
         if (!undo) {
           pushReport(applied, 'warn', 'Статус задачи не изменился.')
           break
         }
         pushReport(applied, 'complete', `Отметил «${task.title}»`, undo)
-        if (task.targetTime) deferredReminders.push(task)
+        if (task.type !== 'HABIT') deferredReminders.push(task)
         break
       }
       case 'createHabit': {
@@ -1081,7 +1080,7 @@ async function applyActions(
           pushReport(applied, 'warn', 'Для точного времени укажите дату задачи на день.')
           break
         }
-        if (type && type !== task.type && !task.archivedAt && !tasks.canAddTask(type as TaskType)) {
+        if (type && type !== task.type && !tasks.canChangeTaskType(task.id, type as TaskType)) {
           pushReport(applied, 'warn', 'В этом периоде уже нет свободных мест для задачи.')
           break
         }
@@ -1096,7 +1095,10 @@ async function applyActions(
         for (const key of Object.keys(updates)) {
           previous[key] = (task as unknown as Record<string, unknown>)[key]
         }
-        tasks.updateTask(task.id, updates as never)
+        if (!tasks.updateTask(task.id, updates as never)) {
+          pushReport(applied, 'warn', 'Задача больше недоступна для изменения.')
+          break
+        }
         pushReport(applied, 'update', `Обновил «${newTitle || task.title}»`, {
           type: 'updateTask',
           id: task.id,
@@ -1224,7 +1226,10 @@ async function applyActions(
         const task = accountOnly && tasks.deletedTasks.find(item => item.id === str(payload.id) && !item.sharedBoardIds?.length)
         if (!task) break
         const restored=tasks.restoreTask(task.id)
-        if (restored) pushReport(applied, 'add', `Восстановил из корзины «${restored.title}»`)
+        if (restored) {
+          pushReport(applied, 'add', `Восстановил из корзины «${restored.title}»`)
+          deferredReminders.push(restored)
+        }
         else pushReport(applied, 'warn', 'Не удалось восстановить: лимит задач.')
         break
       }
@@ -1233,7 +1238,7 @@ async function applyActions(
         if (!task) break
         const type=str(payload.type) as TaskType
         const restored=tasks.unarchiveTask(task.id, type || undefined)
-        if (restored) { pushReport(applied,'update',`Вернул из архива «${restored.title}»`); if (restored.targetTime) deferredReminders.push(restored) }
+        if (restored) { pushReport(applied,'update',`Вернул из архива «${restored.title}»`); deferredReminders.push(restored) }
         else pushReport(applied,'warn','Не удалось вернуть из архива: лимит задач.')
         break
       }
@@ -1241,7 +1246,7 @@ async function applyActions(
         const task=accountOnly && actionTasks.find(item=>item.id===str(payload.id) && item.done)
         if (!task) break
         const restored=tasks.reopenTask(task.id)
-        if (restored) { pushReport(applied,'update',`Вернул в работу «${restored.title}»`); if (restored.targetTime) deferredReminders.push(restored) }
+        if (restored) { pushReport(applied,'update',`Вернул в работу «${restored.title}»`); deferredReminders.push(restored) }
         else pushReport(applied,'warn','Не удалось вернуть задачу в работу: лимит.')
         break
       }
@@ -1255,7 +1260,7 @@ async function applyActions(
         tasks.archiveTask(task.id)
         if (!task.archivedAt) break
         pushReport(applied, 'archive', `Перенёс в архив «${task.title}»`, { type: 'updateTask', id, previous: { archivedAt: undefined } })
-        if (task.targetTime) deferredReminders.push(task)
+        deferredReminders.push(task)
         break
       }
       case 'deleteTask': {
@@ -1266,6 +1271,7 @@ async function applyActions(
         const links = branches.getTaskBoardLinks(task.id).map(link => ({ ...link, taskId: task.id }))
         tasks.deleteTask(task.id)
         if (tasks.tasks.some(item => item.id === task.id)) { pushReport(applied, 'warn', 'Не удалось удалить задачу или привычку.'); break }
+        deferredReminders.push(task)
         pushReport(applied, 'remove', `Удалил «${task.title}»`, {
           type: 'restoreTasks', boardId: branches.activeBoardId, ids: [task.id], links,
         })
@@ -1292,8 +1298,10 @@ async function applyActions(
           if (task.done || excepted.has(task.type)) continue
           if (!includeArchived && isArchivedTask(task)) continue
           if (!taskEditableAcrossBoards(task.id, true, false)) continue
-          deletedLinks.push(...branches.getTaskBoardLinks(task.id).map(link => ({ ...link, taskId: task.id })))
-          tasks.deleteTask(task.id)
+          const links = branches.getTaskBoardLinks(task.id).map(link => ({ ...link, taskId: task.id }))
+          if (!tasks.deleteTask(task.id)) continue
+          deferredReminders.push(task)
+          deletedLinks.push(...links)
           deletedIds.push(task.id)
         }
         if (deletedIds.length !== approvedIds.size) { pushReport(applied, 'warn', 'Часть выбранных задач недоступна.'); break }
@@ -1676,9 +1684,11 @@ async function applyActions(
           pushReport(applied, 'warn', 'План остался в чате: выберите активную доску для записи.')
           break
         }
-        const existingPlan = !boardName && hasExistingTimiPlan(sourceBranch ? [sourceBranch] : branches.branches, planStages.map(stage => stage.title))
+        const existingPlan = !boardName && (anchorId
+          ? hasTimiChildTitleConflict(branches.branches, branches.edges, anchorId, planStages.filter(stage => stage.parent === undefined).map(stage => stage.title))
+          : hasExistingTimiPlan(branches.branches, planStages.map(stage => stage.title)))
         if (existingPlan) {
-          pushReport(applied, 'warn', 'Такой план уже есть на текущей доске. Повторно этапы не создаю.')
+          pushReport(applied, 'warn', anchorId ? 'У выбранной карточки уже есть такой этап. План не применён: риск дубликатов.' : 'Такой план уже есть на текущей доске. Повторно этапы не создаю.')
           break
         }
         if (boardName && !str(payload.boardId) && !mobileWorkspace) {
@@ -1851,6 +1861,10 @@ async function applyActions(
         if ((sourceStageId && sourceBranchId) || (sourceStageId && !anchor) || (sourceBranchId && !sourceBranch)) { pushReport(applied, 'warn', 'Исходная карточка больше недоступна.'); break }
         const sourceId = anchor?.id || sourceBranch?.id
         const sourcePosition = anchor?.position || sourceBranch?.position
+        if (sourceId && hasTimiChildTitleConflict(branches.branches, branches.edges, sourceId, [title])) {
+          pushReport(applied, 'warn', 'У выбранной карточки уже есть дочерний этап с таким названием. Повторно этап не создаю.')
+          break
+        }
         const branch = sourceBranch ?? (branchName
           ? resolveTimiItem(branches.branches, branchName, item => item.displayName)
           : branches.branches.length === 1 ? branches.branches[0] : undefined)
@@ -2046,7 +2060,7 @@ function undoAppliedAction(id: string) {
       (!board!.shared || ['owner', 'editor'].includes(board!.role ?? ''))
   }
   const canMutateTaskAcrossBoards = (taskId: string) =>
-    branches.getTaskBoardLinks(taskId).every(link => canEditBoard(link.boardId))
+    tasks.canEditTask(taskId) && branches.getTaskBoardLinks(taskId).every(link => canEditBoard(link.boardId))
   switch (record.type) {
     case 'restoreTasks': {
       const linksEditable = record.links.every(link => {
@@ -2054,12 +2068,12 @@ function undoAppliedAction(id: string) {
         return Boolean(board) && board!.role !== 'viewer' && board!.role !== 'copy' &&
           (!board!.shared || ['owner', 'editor', 'member'].includes(board!.role ?? ''))
       })
-      if (!linksEditable) {
+      if (!linksEditable || !branches.canRestoreTaskBoardLinks(record.links)) {
         undoRegistry.set(id, record)
         return
       }
       for (const taskId of record.ids) {
-        if (!tasks.tasks.some(task => task.id === taskId) && !tasks.restoreTask(taskId)) {
+        if (!tasks.tasks.some(task => task.id === taskId) && !tasks.restoreTask(taskId, { restoreLinks: false })) {
           undoRegistry.set(id, record)
           return
         }
@@ -2070,6 +2084,8 @@ function undoAppliedAction(id: string) {
           undoRegistry.set(id, record)
           return
         }
+        const task = tasks.tasks.find(item => item.id === taskId)
+        if (task) void refreshTaskReminder(task)
       }
       break
     }
@@ -2186,7 +2202,6 @@ function undoAppliedAction(id: string) {
         undoRegistry.set(id, record)
         return
       }
-      useUserStore().reduceLeaguePoints(record.gain)
       for (const task of tasks.tasks) {
         if (task.id === record.id && task.targetTime) void refreshTaskReminder(task)
       }
@@ -2327,7 +2342,12 @@ export function useTimi() {
     const directMatches = () => {
       if (!options.directCardPlan) return true
       const board = branches.getActiveBoard()
-      return Boolean(options.card && board?.id === options.card.boardId && !board.shared && (!board.role || board.role === 'owner'))
+      const selected = options.card
+      if (!selected || !board || board.id !== selected.boardId || board.shared || (board.role && board.role !== 'owner')) return false
+      if (selected.kind === 'task') return useTasksStore().tasks.some(task => task.id === selected.id && task.type.startsWith('TASK_') && !task.sharedBoardIds?.length) &&
+        branches.getTaskBoardIds(selected.id).every(id => id === selected.boardId)
+      return selected.kind === 'branch' ? branches.branches.some(branch => branch.id === selected.id && !branch.detached)
+        : branches.branches.some(branch => branch.milestones.some(stage => stage.id === selected.id))
     }
     const directActionMatches = (actions: TimiAction[]) => {
       if (!options.directCardPlan) return true
@@ -2376,16 +2396,20 @@ export function useTimi() {
     const requestBoards = new Map(branches.boards.map(board => [board.id, JSON.stringify([board.role, board.shared, board.name, board.id === branches.activeBoardId ? branches.branches : board.branches, board.id === branches.activeBoardId ? branches.edges : board.edges])]))
     const requestTasks = new Map(useTasksStore().tasks.map(task => [task.id, JSON.stringify(task)]))
     const snapshot = {
-      ...buildTimiSnapshot(activeBoardOnly, accountOnly, card?.kind === 'task' ? card.id : undefined),
+      ...buildTimiSnapshot(activeBoardOnly, accountOnly, card?.kind === 'task' ? card.id : undefined, card),
       ...(card ? { selectedCard: card } : {}),
     }
     const chatId = activeChatId.value
     const sourceChat = chats.value.find((chat) => chat.id === chatId)
     const history = conversationHistory(previous)
     if (!options.existingId) pushMessage('user', trimmed, { card, voice: options.voice })
-    else if (card) {
+    else {
       const source = messages.value.find(item => item.id === options.existingId)
-      if (source) source.card = card
+      if (source) {
+        if (card) source.card = card
+        // Explicit retry/edit can resubmit a turn that was skipped in the queue.
+        if (source.failed) source.failed = false
+      }
     }
     phase.value = 'context'
     status.value = 'typing'
@@ -2472,7 +2496,8 @@ export function useTimi() {
       if (canApply) phase.value = 'apply'
       // The response may arrive after a user manually edits a target. Refuse
       // stale writes without redirecting them to the currently selected board.
-      const stale = response.reply.actions?.some(action => {
+      const selectedTaskChanged = card?.kind === 'task' && requestTasks.get(card.id) !== JSON.stringify(useTasksStore().tasks.find(task => task.id === card.id))
+      const stale = selectedTaskChanged || response.reply.actions?.some(action => {
         const payload = action.payload ?? {}
         const targetId = str(payload.boardId) || (['updateBoard','deleteBoard'].includes(action.kind) ? str(payload.id) : '') || boardId
         const current = branches.boards.find(board => board.id === targetId)
@@ -2571,7 +2596,7 @@ export function useTimi() {
             } else if (syncResult === 'persisted' || syncResult === 'persisted-paused') {
               if (currentOwner() === actionOwner) {
                 for (const task of reminderEffects) void refreshTaskReminder(task)
-                receiptStatus = await verifyActionReceipt(receiptRequestId, controller, actionOwner, chatId)
+                receiptStatus = await verifyActionReceipt(receiptRequestId, controller, actionOwner, chatId, response.reply.actions?.length ?? 0)
               }
             } else receiptStatus = 'pending'
             if (syncResult !== 'persisted' && currentOwner() === actionOwner) {
@@ -2584,6 +2609,10 @@ export function useTimi() {
             }
           }
         } else timiSyncGate.block(actionOwner, receiptRequestId)
+      }
+      const rejectedCardPlan = !canApply && Boolean((starter || options.directCardPlan) && response.reply.actions?.length)
+      if (rejectedCardPlan && !applied.length) {
+        applied = [{ id: `timi-action-${actionSeq++}`, kind: 'warn', text: 'Выбранная карточка изменилась или ответ вышел за пределы запроса. Ничего не изменено.' }]
       }
       if (canApply && !localApplied && !applied.some(row => row.kind === 'warn')) {
         applied.push({ id: `timi-action-${actionSeq++}`, kind: 'warn', text: 'Изменения не применены. Доска не изменилась.' })
@@ -2603,7 +2632,7 @@ export function useTimi() {
                   ? 'Сохранение на сервере не подтверждено. Локальный черновик сохранён, синхронизация приостановлена.'
                   : 'Изменения применены на этом устройстве. Сохранение на сервере пока не подтверждено.'
               : 'Действия не выполнены.',
-      } : answer
+      } : rejectedCardPlan ? { ...answer, text: 'Действия не выполнены. Проверьте выбранную карточку и повторите запрос.' } : answer
       appliedActions.value = applied
       appendMessage({ ...resultAnswer, actions: applied })
 
@@ -2658,20 +2687,24 @@ export function useTimi() {
 
   async function flushQueued() {
     if (status.value === 'typing' || demo.isDemo.value || !canSend()) return
-    const next = queued.value[0]
-    if (!next) return
-
-    queued.value = queued.value.slice(1)
-    setActiveMessages(
-      messages.value.map((message) =>
-        message.id === next.id ? { ...message, queued: false } : message,
-      ),
-    )
-    if (next.boardId !== useBranchesStore().activeBoardId) {
-      pushMessage('agent', 'Доска изменилась. Уточните, где продолжить работу.', { failed: true })
+    // Reject each stale queued turn without blocking the remaining queue. A
+    // prompt that was never sent must not become context for a different board.
+    while (queued.value.length) {
+      const next = queued.value[0]
+      queued.value = queued.value.slice(1)
+      const boardChanged = next.boardId !== useBranchesStore().activeBoardId
+      setActiveMessages(
+        messages.value.map((message) =>
+          message.id === next.id ? { ...message, queued: false, ...(boardChanged ? { failed: true } : {}) } : message,
+        ),
+      )
+      if (boardChanged) {
+        pushMessage('agent', 'Доска изменилась. Уточните, где продолжить работу.', { failed: true })
+        continue
+      }
+      await send(next.text, { existingId: next.id, card: next.card })
       return
     }
-    await send(next.text, { existingId: next.id, card: next.card })
   }
 
   function cancel() {
@@ -2700,47 +2733,65 @@ export function useTimi() {
     action: TimiWidgetActionKind,
   ) {
     const message = messages.value.find((item) => item.id === messageId)
-    const item = message?.widget?.items[index]
-    if (!message?.widget || !item?.value || !item.actions?.includes(action)) return
+    const widget = message?.widget
+    const item = widget?.items[index]
+    if (!message || !widget || !item?.value || !item.actions?.includes(action)) return
     const reminderId = item.value
+    const owner = currentOwner()
+    const chatId = activeChatId.value
+    const requestKey = JSON.stringify([owner, reminderId])
+    if (pendingWidgetReminders.has(requestKey)) return
+    pendingWidgetReminders.add(requestKey)
     const notifications = useNotificationsStore()
+    const stillCurrent = () => currentOwner() === owner && activeChatId.value === chatId &&
+      messages.value.find(entry => entry.id === messageId) === message && message.widget === widget
 
-    if (notifications.isCloudMode()) {
-      try {
-        await $fetch('/api/reminders/action', {
-          method: 'POST',
-          body: { id: reminderId, action },
-          ...getBackendFetchOptions(),
-        })
-      } catch {
-        notifications.warning('Не получилось обновить напоминание')
-        return
+    try {
+      if (notifications.isCloudMode()) {
+        try {
+          await $fetch('/api/reminders/action', {
+            method: 'POST',
+            body: { id: reminderId, action },
+            ...getBackendFetchOptions(),
+            retry: 0,
+          })
+        } catch {
+          if (stillCurrent()) notifications.warning('Не получилось обновить напоминание')
+          return
+        }
+      } else {
+        const reminder = notifications.reminders.find((entry) => entry.id === reminderId)
+        if (!reminder) {
+          notifications.warning('Напоминание уже неактивно')
+          return
+        }
+        notifications.cancelReminder(reminder.id)
+        if (action === 'snooze') {
+          notifications.scheduleReminder({
+            text: reminder.text,
+            at: Date.now() + 10 * 60_000,
+          })
+        }
       }
-    } else {
-      const reminder = notifications.reminders.find((entry) => entry.id === reminderId)
-      if (!reminder) {
-        notifications.warning('Напоминание уже неактивно')
-        return
-      }
-      notifications.cancelReminder(reminder.id)
+
+      // Another reminder can finish first and shift indices. Only change the
+      // exact original row, in the same conversation and account.
+      if (!stillCurrent()) return
+      const currentIndex = widget.items.indexOf(item)
+      if (currentIndex < 0) return
       if (action === 'snooze') {
-        notifications.scheduleReminder({
-          text: reminder.text,
-          at: Date.now() + 10 * 60_000,
-        })
+        item.hint = 'Отложено на 10 минут'
+        notifications.info(`Отложил «${item.label}» на 10 минут`)
+        return
       }
+      widget.items.splice(currentIndex, 1)
+      if (!widget.items.length) message.widget = null
+      notifications.success(
+        action === 'complete' ? `Отметил «${item.label}»` : `Удалил «${item.label}»`,
+      )
+    } finally {
+      pendingWidgetReminders.delete(requestKey)
     }
-
-    if (action === 'snooze') {
-      item.hint = 'Отложено на 10 минут'
-      notifications.info(`Отложил «${item.label}» на 10 минут`)
-      return
-    }
-    message.widget.items.splice(index, 1)
-    if (!message.widget.items.length) message.widget = null
-    notifications.success(
-      action === 'complete' ? `Отметил «${item.label}»` : `Удалил «${item.label}»`,
-    )
   }
 
   async function analyzePhoto(image: string, rawText = ''): Promise<string | null> {
@@ -2791,7 +2842,9 @@ export function useTimi() {
       return
     }
     const snapshot = {
-      ...buildTimiSnapshot(false),
+      // Preserve the original card request's one-board/task scope. A read-only
+      // refresh is not a request for information from every other board.
+      ...buildTimiSnapshot(Boolean(prompt.card), false, prompt.card?.kind === 'task' ? prompt.card.id : undefined, prompt.card),
       ...(prompt.card ? { selectedCard: prompt.card } : {}),
     }
     const chatId = activeChatId.value
@@ -2814,13 +2867,22 @@ export function useTimi() {
         return
       }
       if (!updateQuota(response.demoQuota)) return
-      // Only replace the requested answer. Existing action reports and all later turns survive.
-      const answer = answerMessage(answerId, response)
+      // Only replace the requested answer. Regeneration is a read-only
+      // request, never evidence of new actions, and must not overwrite an
+      // earlier receipt or its historical outline with speculative prose.
+      const answer = answerMessage(answerId, { ...response, reply: { ...response.reply, actions: [] } })
       if (answer.failed) {
         regenerationError.value = { id: answerId, text: answer.text }
         return
       }
-      setActiveMessages(messages.value.map(entry => entry.id === answerId ? { ...answer, actions: entry.actions, planWidget: answer.planWidget ?? entry.planWidget } : entry))
+      setActiveMessages(messages.value.map(entry => entry.id === answerId ? {
+        ...answer,
+        createdAt: entry.createdAt,
+        text: entry.actions?.length || entry.receiptStatus ? entry.text : answer.text,
+        actions: entry.actions,
+        receiptStatus: entry.receiptStatus,
+        planWidget: entry.planWidget,
+      } : entry))
       if (index === list.length - 1) {
         pendingChoices.value = answer.options?.length
           ? { chatId, messageId: answerId, boardId } : null

@@ -230,7 +230,7 @@ const detail = computed(() => {
     color: var(--color-text-primary);
     font-size: clamp(1.25rem, 3vw, 1.75rem);
     font-weight: var(--weight-bold);
-    line-height: 1;
+    line-height: var(--metric-leading);
     font-variant-numeric: tabular-nums;
   }
 

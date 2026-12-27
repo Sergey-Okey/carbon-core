@@ -150,3 +150,45 @@ test('mergeCompletionEvents unions log entries with task timestamps', () => {
   assert.equal(events.some((item) => item.taskId === 't1'), true)
   assert.equal(events.filter((item) => item.taskId === 'log-1').length, 1)
 })
+
+test('activity union includes disjoint events, excludes duplicates and purchases, preserves legacy floor', () => {
+  const at = new Date(2026, 8, 1, 12).getTime()
+  const day = getLocalDateKey(new Date(at))
+  const log = [
+    { id: 'one', at, taskId: 'done' },
+    { id: 'one', at: at + 1000, taskId: 'done' },
+    { id: 'legacy-duplicate', at, taskId: 'done' },
+    { at, taskId: 'buy', type: 'PURCHASE' },
+    { at: Infinity, taskId: 'invalid' },
+  ]
+  const tasks = [
+    { id: 'done', done: true, completedAt: at },
+    { id: 'another', done: true, completedAt: at + 10000 },
+  ]
+  assert.equal(mergeActivityCounts({ log, tasks }).get(day), 2)
+  assert.equal(mergeActivityCounts({ log, tasks, history: [{ date: day, count: 6 }] }).get(day), 6)
+  assert.deepEqual(mergeCompletionEvents({ log, tasks }).map(e => e.taskId), ['another', 'done'])
+})
+
+test('habit daily events retain stored calendar day, merge fallback habits and deduplicate one habit/day', () => {
+  const at = new Date(2026, 8, 1, 12).getTime()
+  const log = [
+    { id: 'h1', at, dateKey: '2026-08-31', taskId: 'habit', type: 'HABIT' },
+    { id: 'h2', at: at + 100, dateKey: '2026-08-31', taskId: 'habit', type: 'HABIT' },
+  ]
+  const tasks = [
+    { id: 'habit', type: 'HABIT', lastCompletedAt: at },
+    { id: 'other', type: 'HABIT', lastCompletedAt: at },
+    { id: 'other2', type: 'HABIT', lastCompletedAt: at },
+  ]
+  const merged = mergeActivityCounts({ log, tasks })
+  assert.equal(merged.get('2026-08-31'), 1)
+  assert.equal(merged.get('2026-09-01'), 2)
+  assert.equal(mergeCompletionEvents({ log, tasks }).length, 3)
+})
+
+test('future activity is excluded from current and longest streak', () => {
+  assert.deepEqual(computeStreak(new Map([
+    ['2026-09-01', 1], ['2026-09-03', 1], ['2026-09-04', 1], ['2026-09-05', 1],
+  ]), '2026-09-01'), { current: 1, longest: 1 })
+})

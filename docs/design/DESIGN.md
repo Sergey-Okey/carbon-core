@@ -1,5 +1,5 @@
 ---
-version: alpha
+version: 1.1
 name: Core of Life
 description: >-
   Дизайн-система carbon-core: тёмная графитовая база, стеклянные поверхности,
@@ -143,6 +143,7 @@ typography:
     lineHeight: 1
     letterSpacing: -0.04em
 rounded:
+  xs: 10px
   sm: 14px
   md: 20px
   lg: 28px
@@ -164,9 +165,9 @@ spacing:
   space-12: 48px
   space-14: 56px
   space-16: 64px
-  control-height-sm: 36px
-  control-height-md: 40px
-  control-height-lg: 56px
+  control-height-sm: 40px
+  control-height-md: 48px
+  control-height-lg: 48px
   control-icon-size: 36px
   touch-target: 44px
   panel-padding: 20px
@@ -451,6 +452,8 @@ components:
 ---
 
 # Design System: Core of Life
+
+Эта спецификация описывает намерение, примеры и мотивацию. Текущие числа и responsive/theme contexts проверять по [сгенерированным токенам](design-tokens.json) и SCSS; YAML выше — краткое описание, не второй runtime источник. [Карта системы](README.md).
 
 ## 1. Visual Theme & Atmosphere
 

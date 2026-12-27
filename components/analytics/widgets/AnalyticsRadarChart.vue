@@ -249,7 +249,7 @@ const labels = computed(() => {
 .radar__label {
   fill: var(--color-text-muted);
   font-size: var(--text-xs);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
   cursor: pointer;
   transition: fill var(--transition-standard);
 
@@ -275,7 +275,7 @@ const labels = computed(() => {
   text {
     fill: var(--accent);
     font-size: var(--text-xs);
-    font-weight: 700;
+    font-weight: var(--weight-bold);
     text-anchor: middle;
     font-variant-numeric: tabular-nums;
   }

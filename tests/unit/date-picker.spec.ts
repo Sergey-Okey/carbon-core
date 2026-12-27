@@ -23,6 +23,24 @@ describe('AppDatePicker', () => {
     expect(trigger.text()).toContain('Выберите дату')
   })
 
+  it('встроенный календарь не запирает Tab, а всплывающий сохраняет цикл', async () => {
+    for (const inline of [true, false]) {
+      const wrapper = mount(AppDatePicker, {
+        props: { inline, modelValue: '2026-11-10' },
+        attachTo: document.body,
+      })
+      if (!inline) await wrapper.get('.date-trigger').trigger('click')
+      const controls = document.body.querySelectorAll<HTMLButtonElement>('.date-popover button:not(:disabled)')
+      const last = controls[controls.length - 1]
+      last.focus()
+      const event = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })
+      last.dispatchEvent(event)
+      expect(event.defaultPrevented).toBe(!inline)
+      if (!inline) expect(document.activeElement).toBe(controls[0])
+      wrapper.unmount()
+    }
+  })
+
   it('дни позже maxDate неактивны', async () => {
     const wrapper = mount(AppDatePicker, {
       props: { modelValue: '2026-11-10', maxDate: '2026-11-15', label: 'Дата' },

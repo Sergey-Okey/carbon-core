@@ -266,7 +266,7 @@ onBeforeUnmount(() => {
 .roadmap-nav__brand {
   flex: 0 0 auto;
   color: var(--text);
-  font-family: 'Space Grotesk', var(--font-sans);
+  font-family: var(--font-display);
   font-size: var(--text-md);
   font-weight: var(--weight-semibold);
   text-decoration: none;
@@ -318,7 +318,7 @@ onBeforeUnmount(() => {
 .roadmap-hero__title {
   margin: 0;
   max-width: 12ch;
-  font-family: 'Space Grotesk', var(--font-sans);
+  font-family: var(--font-display);
   font-size: var(--heading-hero);
   font-weight: var(--weight-semibold);
   letter-spacing: var(--heading-display-tracking);

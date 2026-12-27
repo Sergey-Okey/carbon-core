@@ -9,7 +9,7 @@ import {
   mergeActivityCounts,
   mergeCompletionEvents,
 } from '~/utils/analyticsMath'
-import { useBranchesStore } from './branches.store'
+import { collectBoardLinkedTaskIds, useBranchesStore, type TaskBoardLink } from './branches.store'
 import { useRewardsStore } from './rewards.store'
 import { useTagsStore } from './tags.store'
 import { useUserStore } from './user.store'
@@ -24,7 +24,11 @@ type NewTaskData = Omit<Task, 'id' | 'createdAt' | 'done'> & {
   id?: string
   createdAt?: number
 }
-export type DeletedTask = Task & { deletedAt: number }
+export type DeletedTask = Task & {
+  deletedAt: number
+  deletedBoardLinks?: TaskBoardLink[]
+  deletedBoardId?: string
+}
 
 export type CompletionLogEntry = {
   id: string
@@ -33,6 +37,7 @@ export type CompletionLogEntry = {
   taskId: string
   type: TaskType
   title: string
+  pointsAwarded?: number
 }
 
 const COMPLETION_LOG_MAX_DAYS = 90
@@ -91,6 +96,37 @@ export const useTasksStore = defineStore(
       return getActiveTasksByType(type).length < 3
     }
 
+    function boardHorizonCount(boardId: string, type: TaskType, exceptIds: string[] = []): number {
+      const boards = useBranchesStore()
+      const board = boards.boards.find(item => item.id === boardId)
+      if (!board) return 0
+      const ids = new Set(
+        boardId === boards.activeBoardId
+          ? boards.getActiveBoardTaskIds()
+          : [...collectBoardLinkedTaskIds(board), ...(board.shared ? (board.tasks || []).map(task => task.id) : [])],
+      )
+      return tasks.value.filter(task => task.type === type && !task.done && !isArchivedTask(task)
+        && ids.has(task.id) && !exceptIds.includes(task.id)).length
+    }
+
+    /** Existing tasks can belong to a different board from the active calendar view. */
+    function fitsTaskHorizon(id: string, type: TaskType, swapId?: string): boolean {
+      if (!canEditTask(id)) return false
+      if (!type.startsWith('TASK_')) return true
+      const boards = useBranchesStore()
+      const ids = boards.getTaskBoardIds(id)
+      if (!ids.length && boards.getActiveBoardTaskIds().includes(id)) ids.push(boards.activeBoardId)
+      return ids.every(boardId => editableBoard(boardId) &&
+        boardHorizonCount(boardId, type, [id, ...(swapId ? [swapId] : [])]) < 3)
+    }
+
+    function canChangeTaskType(id: string, type: TaskType, swapId?: string): boolean {
+      const task = tasks.value.find(item => item.id === id)
+      if (!task || !canEditTask(id)) return false
+      if (type === task.type || task.done || isArchivedTask(task)) return true
+      return fitsTaskHorizon(id, type, swapId)
+    }
+
     function pruneHistory() {
       const cutoff = new Date()
       cutoff.setHours(0, 0, 0, 0)
@@ -132,6 +168,8 @@ export const useTasksStore = defineStore(
         taskId: entry.taskId,
         type: entry.type,
         title: entry.title,
+        ...(typeof entry.pointsAwarded === 'number' && Number.isFinite(entry.pointsAwarded) && entry.pointsAwarded >= 0
+          ? { pointsAwarded: entry.pointsAwarded } : {}),
       })
       pruneCompletionLog()
     }
@@ -154,7 +192,7 @@ export const useTasksStore = defineStore(
       return newTask
     }
 
-    function recordCompletion(task: Task, at = Date.now()) {
+    function recordCompletion(task: Task, at = Date.now(), pointsAwarded?: number) {
       const userStore = useUserStore()
       const dateKey = getLocalDateKey(new Date(at))
 
@@ -166,6 +204,7 @@ export const useTasksStore = defineStore(
         taskId: task.id,
         type: task.type,
         title: task.title,
+        pointsAwarded,
       })
     }
 
@@ -177,7 +216,7 @@ export const useTasksStore = defineStore(
 
     function completeTask(id: string, completionDate?: Date) {
       const task = tasks.value.find((item) => item.id === id)
-      if (!task || isArchivedTask(task)) return
+      if (!task || isArchivedTask(task) || !canEditTask(id)) return
 
       const userStore = useUserStore()
       const branchesStore = useBranchesStore()
@@ -192,8 +231,9 @@ export const useTasksStore = defineStore(
         if (alreadyDoneOnDate) return
         if (!task.lastCompletedAt || at >= task.lastCompletedAt) task.lastCompletedAt = at
         task.updatedAt = Date.now()
-        userStore.addLeaguePoints(25 * Math.max(1, tags.length))
-        recordCompletion(task, at)
+        const pointsAwarded = 25 * Math.max(1, tags.length)
+        userStore.addLeaguePoints(pointsAwarded)
+        recordCompletion(task, at, pointsAwarded)
         branchesStore.refreshMilestonesByTaskId(task.id)
         return
       }
@@ -204,9 +244,9 @@ export const useTasksStore = defineStore(
       task.completedAt = at
       task.updatedAt = at
 
-      const leagueGain = task.type === 'PURCHASE' ? 250 : 50
-      userStore.addLeaguePoints(leagueGain * Math.max(1, tags.length))
-      if (task.type !== 'PURCHASE') recordCompletion(task, at)
+      const pointsAwarded = (task.type === 'PURCHASE' ? 250 : 50) * Math.max(1, tags.length)
+      userStore.addLeaguePoints(pointsAwarded)
+      if (task.type !== 'PURCHASE') recordCompletion(task, at, pointsAwarded)
 
       if (task.type === 'PURCHASE' && task.purchaseRewardId) {
         rewardsStore.confirmPurchase(task.purchaseRewardId)
@@ -215,12 +255,17 @@ export const useTasksStore = defineStore(
       branchesStore.refreshMilestonesByTaskId(task.id)
     }
 
+    function completionPoints(entry: CompletionLogEntry, legacyMinimum: number): number {
+      // Old logs did not retain the multiplier. Revert only the guaranteed base
+      // rather than deducting unrelated points based on tags changed afterwards.
+      return typeof entry.pointsAwarded === 'number' && Number.isFinite(entry.pointsAwarded) && entry.pointsAwarded >= 0
+        ? entry.pointsAwarded : legacyMinimum
+    }
+
     function undoTodayHabitCompletion(id: string): boolean {
       const task = tasks.value.find(item => item.id === id)
       const boards = useBranchesStore()
-      const board = boards.getActiveBoard()
-      if (!task || task.type !== 'HABIT' || isArchivedTask(task) ||
-        board?.role === 'viewer' || board?.role === 'copy') return false
+      if (!task || task.type !== 'HABIT' || isArchivedTask(task) || !canEditTask(id)) return false
       const today = getLocalDateKey(new Date())
       const log = completionLog.value
       for (let i = log.length - 1; i >= 0; i--) {
@@ -234,7 +279,7 @@ export const useTasksStore = defineStore(
         bumpHistory(today, -1)
         const user = useUserStore()
         user.decrementCompletedTasks()
-        user.reduceLeaguePoints(25 * Math.max(1, getTaskTags(task).length))
+        user.reduceLeaguePoints(completionPoints(entry, 25))
         boards.refreshMilestonesByTaskId(id)
         return true
       }
@@ -245,7 +290,7 @@ export const useTasksStore = defineStore(
       if (!isReminderDateKey(fromDateKey) || !isReminderDateKey(toDateKey)) return false
 
       const task = tasks.value.find((item) => item.id === id)
-      if (!task || task.type !== 'HABIT' || isArchivedTask(task)) return false
+      if (!task || task.type !== 'HABIT' || isArchivedTask(task) || !canEditTask(id)) return false
       if (fromDateKey === toDateKey) return true
 
       const sourceIndex = completionLog.value.findIndex(
@@ -329,41 +374,119 @@ export const useTasksStore = defineStore(
       pruneExpiredTasks()
     }
 
-    function deleteTask(id: string) {
-      const index = tasks.value.findIndex((task) => task.id === id)
-      if (index === -1) return
-
-      const [deletedTask] = tasks.value.splice(index, 1)
-      deletedTasks.value.unshift({
-        ...deletedTask,
-        deletedAt: Date.now(),
-      })
-      pruneExpiredTasks()
-      const branchesStore = useBranchesStore()
-      branchesStore.removeTaskFromMilestones(id)
+    function editableBoard(id: string): boolean {
+      const board = useBranchesStore().boards.find(item => item.id === id)
+      return Boolean(board) && board!.role !== 'viewer' && board!.role !== 'copy' &&
+        (!board!.shared || ['owner', 'editor', 'member'].includes(board!.role ?? ''))
     }
 
-    function restoreTask(id: string): Task | null {
-      const index = deletedTasks.value.findIndex((task) => task.id === id)
-      if (index === -1) return null
+    /** A local UI guard; the server still authorizes each shared-board write. */
+    function canEditTask(id: string): boolean {
+      const task = tasks.value.find(item => item.id === id)
+      if (!task) return false
+      const boards = useBranchesStore()
+      const memberships = boards.getTaskBoardIds(id)
+      if (memberships.some(boardId => !editableBoard(boardId))) return false
+      if (task.sharedBoardIds !== undefined && !Array.isArray(task.sharedBoardIds)) return false
+      // An imported orphan is not personal just because its shared board was
+      // revoked. A remaining explicit personal link is independent evidence.
+      if (task.sharedBoardIds?.length && !memberships.length) return false
+      if (!memberships.length && task.type !== 'HABIT' &&
+          boards.getActiveBoardTaskIds().includes(id) && !editableBoard(boards.activeBoardId)) return false
+      return true
+    }
 
-      const task = deletedTasks.value[index]
-      if (!isArchivedTask(task) && !canAddTask(task.type)) return null
+    function canCreateTaskOnActiveBoard(type: TaskType, personalOnly = false): boolean {
+      const board = useBranchesStore().getActiveBoard()
+      return type === 'HABIT' || !board || personalOnly || editableBoard(board.id)
+    }
 
-      deletedTasks.value.splice(index, 1)
-      const restoredTask: Task = {
+    function deleteTask(id: string): boolean {
+      const index = tasks.value.findIndex(task => task.id === id)
+      if (index === -1 || !canEditTask(id)) return false
+      const task = tasks.value[index]
+      const boards = useBranchesStore()
+      const links = boards.getTaskBoardLinks(id)
+      if (links.some(link => !editableBoard(link.boardId))) return false
+      const fallbackBoardId = !links.length && task.type !== 'HABIT' &&
+        boards.getActiveBoardTaskIds().includes(id) ? boards.activeBoardId : undefined
+      if (fallbackBoardId && !editableBoard(fallbackBoardId)) return false
+      const sharedIds = [...new Set([...(task.sharedBoardIds || []),
+        ...links.filter(link => boards.boards.some(board => board.id === link.boardId && board.shared)).map(link => link.boardId)])]
+      tasks.value.splice(index, 1)
+      deletedTasks.value.unshift({
         ...task,
-        updatedAt: Date.now(),
-      }
-      delete (restoredTask as Partial<DeletedTask>).deletedAt
+        ...(sharedIds.length ? { sharedBoardIds: sharedIds } : {}),
+        deletedAt: Date.now(),
+        deletedBoardLinks: links,
+        ...(fallbackBoardId ? { deletedBoardId: fallbackBoardId } : {}),
+      })
+      pruneExpiredTasks()
+      boards.removeTaskFromMilestones(id)
+      return true
+    }
+
+    function deletedTaskVisibleOnActiveBoard(task: DeletedTask): boolean {
+      const boards = useBranchesStore()
+      const board = boards.getActiveBoard()
+      if (!board) return false
+      const links = Array.isArray(task.deletedBoardLinks) ? task.deletedBoardLinks : []
+      const origins = new Set([...links.filter(link => link && typeof link.boardId === 'string').map(link => link.boardId),
+        ...(task.deletedBoardId ? [task.deletedBoardId] : [])])
+      if (origins.size) return origins.has(board.id) && editableBoard(board.id)
+      // Older local backups did not retain the origin. They remain recoverable
+      // in personal workspaces, never as a new membership on a shared board.
+      return !board.shared && !task.sharedBoardIds?.length && editableBoard(board.id)
+    }
+
+    function restoreTask(id: string, options: { restoreLinks?: boolean } = {}): Task | null {
+      const index = deletedTasks.value.findIndex(task => task.id === id)
+      if (index === -1 || tasks.value.some(task => task.id === id)) return null
+      const deleted = deletedTasks.value[index]
+      const boards = useBranchesStore()
+      if (deleted.deletedBoardLinks !== undefined && !Array.isArray(deleted.deletedBoardLinks)) return null
+      const links = deleted.deletedBoardLinks || []
+      if (links.some(link => !link || typeof link.boardId !== 'string')) return null
+      const originIds = [...new Set(links.map(link => link.boardId))]
+      const active = boards.getActiveBoard()
+      const fallbackId = !originIds.length && deleted.type !== 'HABIT'
+        ? deleted.deletedBoardId || (active && !active.shared ? active.id : undefined)
+        : undefined
+      const targetIds = originIds.length ? originIds : fallbackId ? [fallbackId] : []
+
+      if (targetIds.some(boardId => !editableBoard(boardId))) return null
+      if (deleted.sharedBoardIds !== undefined && !Array.isArray(deleted.sharedBoardIds)) return null
+      if (deleted.sharedBoardIds?.length && (!originIds.length ||
+          deleted.sharedBoardIds.some(boardId => !originIds.includes(boardId) ||
+            !boards.boards.some(board => board.id === boardId && board.shared && editableBoard(boardId))))) return null
+      if (options.restoreLinks !== false && !boards.canRestoreTaskBoardLinks(links)) return null
+      if (!deleted.done && !isArchivedTask(deleted) && deleted.type.startsWith('TASK_') &&
+          targetIds.some(boardId => boardHorizonCount(boardId, deleted.type) >= 3)) return null
+
+      const { deletedAt: _deletedAt, deletedBoardLinks: _boardLinks, deletedBoardId: _boardId, ...task } = deleted
+      const restoredTask: Task = { ...task, updatedAt: Date.now() }
       tasks.value.push(restoredTask)
-      useBranchesStore().refreshMilestonesByTaskId(id)
+      if (options.restoreLinks !== false) {
+        const linked = links.length
+          ? boards.restoreTaskBoardLinks(id, links)
+          : fallbackId ? Boolean(boards.withBoardContext(fallbackId, () => {
+            boards.linkTaskToActiveBoard(id)
+            return true
+          })) : true
+        if (!linked) {
+          tasks.value = tasks.value.filter(item => item.id !== id)
+          boards.removeTaskFromMilestones(id)
+          return null
+        }
+      }
+      deletedTasks.value.splice(index, 1)
+      boards.refreshMilestonesByTaskId(id)
       return restoredTask
     }
 
     function archiveTask(id: string) {
       const task = tasks.value.find((item) => item.id === id)
-      if (!task || task.done || !task.type.startsWith('TASK_') || isArchivedTask(task)) {
+      if (!task || task.done || !task.type.startsWith('TASK_') || isArchivedTask(task) || !canEditTask(id)) {
         return
       }
 
@@ -379,7 +502,7 @@ export const useTasksStore = defineStore(
 
       const nextType =
         type && type.startsWith('TASK_') ? type : task.type
-      if (!canAddTask(nextType)) return null
+      if (!fitsTaskHorizon(id, nextType)) return null
 
       task.type = nextType
       if (nextType === 'TASK_DAY') {
@@ -402,14 +525,14 @@ export const useTasksStore = defineStore(
     function reopenTask(id: string): Task | null {
       const task = tasks.value.find((item) => item.id === id)
       if (!task || !task.done) return null
-      if (!canAddTask(task.type)) return null
+      if (!fitsTaskHorizon(id, task.type)) return null
 
       const completedAt = task.completedAt
       task.done = false
       delete task.completedAt
       task.updatedAt = Date.now()
 
-      if (completedAt) {
+      if (completedAt && task.type !== 'PURCHASE') {
         const userStore = useUserStore()
         const dateKey = getLocalDateKey(new Date(completedAt))
         bumpHistory(dateKey, -1)
@@ -420,6 +543,8 @@ export const useTasksStore = defineStore(
           .findIndex((entry) => entry.taskId === id && entry.at === completedAt)
         if (logIndex !== -1) {
           const realIndex = completionLog.value.length - 1 - logIndex
+          const entry = completionLog.value[realIndex]
+          userStore.reduceLeaguePoints(completionPoints(entry, 50))
           completionLog.value.splice(realIndex, 1)
         }
       }
@@ -433,13 +558,14 @@ export const useTasksStore = defineStore(
       deletedTasks.value = []
     }
 
-    function updateTask(id: string, updates: Partial<Task>) {
+    function updateTask(id: string, updates: Partial<Task>): boolean {
       const task = tasks.value.find((item) => item.id === id)
-      if (!task) return
+      if (!task || !canEditTask(id)) return false
 
       Object.assign(task, { ...updates, updatedAt: Date.now() })
       const branchesStore = useBranchesStore()
       branchesStore.refreshMilestonesByTaskId(id)
+      return true
     }
 
     function resetDailyTasks() {
@@ -448,6 +574,8 @@ export const useTasksStore = defineStore(
 
       tasks.value.forEach((task) => {
         if (task.type !== 'TASK_DAY' || isArchivedTask(task) || task.done) return
+        if (task.targetDate && task.targetDate >= today) return
+        if (!canEditTask(task.id)) return
 
         if (task.targetDate && task.targetDate < today) {
           userStore.reduceLeaguePoints(50)
@@ -487,9 +615,12 @@ export const useTasksStore = defineStore(
       const now = Date.now()
       let tasksReset = 0
       let habitsReset = 0
+      const boards = useBranchesStore()
+      const sharedIds = new Set(boards.boards.filter(board => board.shared).map(board => board.id))
 
       tasks.value.forEach((task) => {
-        if (personalOnly && task.sharedBoardIds?.length) return
+        if (!canEditTask(task.id)) return
+        if (personalOnly && (task.sharedBoardIds?.length || boards.getTaskBoardIds(task.id).some(id => sharedIds.has(id)))) return
         if (task.type === 'HABIT') {
           if (!task.lastCompletedAt) return
           delete task.lastCompletedAt
@@ -561,16 +692,18 @@ export const useTasksStore = defineStore(
           createdAt: typeof snap.createdAt === 'number' ? snap.createdAt : Date.now(),
           updatedAt: snap.updatedAt,
           archivedAt: snap.archivedAt,
-          sharedBoardIds: [
-            ...new Set([
-              ...(snap.sharedBoardIds || []),
-              ...(boardId ? [boardId] : []),
-            ]),
-          ],
+          // Membership metadata is local and tied to the source board; a
+          // sender cannot assign another user's task memberships.
+          sharedBoardIds: boardId ? [boardId] : [],
         }
         const idx = tasks.value.findIndex((task) => task.id === normalized.id)
         if (idx >= 0) {
           const local = tasks.value[idx]
+          const memberships = [...new Set([...(Array.isArray(local.sharedBoardIds) ? local.sharedBoardIds : []), ...(normalized.sharedBoardIds || [])])]
+          normalized.sharedBoardIds = memberships
+          if (memberships.length !== (local.sharedBoardIds || []).length) {
+            local.sharedBoardIds = memberships
+          }
           const localStamp = taskMergeStamp(local)
           const remoteStamp = taskMergeStamp(normalized)
           
@@ -643,6 +776,7 @@ export const useTasksStore = defineStore(
       completeTask,
       deleteTask,
       restoreTask,
+      deletedTaskVisibleOnActiveBoard,
       reopenTask,
       archiveTask,
       unarchiveTask,
@@ -655,6 +789,9 @@ export const useTasksStore = defineStore(
       getArchivedTasks,
       getHabits,
       canAddTask,
+      canEditTask,
+      canCreateTaskOnActiveBoard,
+      canChangeTaskType,
       undoTodayHabitCompletion,
       moveHabitCompletion,
       pruneDeletedTasks,

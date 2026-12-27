@@ -995,7 +995,7 @@ async function saveProfile() {
   padding: 0;
   overflow: hidden;
   border: none;
-  border-radius: calc(var(--radius-lg) - 4px);
+  border-radius: calc(var(--radius-lg) - var(--space-1));
   background: var(--color-surface-2);
   color: var(--color-text-secondary);
   cursor: pointer;

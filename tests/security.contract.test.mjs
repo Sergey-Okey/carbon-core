@@ -34,9 +34,12 @@ test('API responses disable caching and sniffing', async () => {
   assert.match(config, /'x-content-type-options': 'nosniff'/)
 })
 
-test('CORS allowlist is limited to local origins', async () => {
+test('CORS allowlist is restricted by configured origins and environment', async () => {
   const cors = await read('server/middleware/cors.ts')
-  assert.match(cors, /http:\/\/localhost/)
+  const originPolicy = await read('server/utils/webOriginPolicy.ts')
+  assert.match(originPolicy, /http:\/\/localhost/)
+  assert.match(cors, /allowedWebOrigins/)
+  assert.match(cors, /process\.env\.NODE_ENV === 'production'/)
   assert.doesNotMatch(cors, /capacitor:\/\//)
   assert.match(cors, /access-control-allow-credentials',\s*'true'/)
   assert.match(cors, /access-control-allow-methods',\s*'GET,POST,PUT,PATCH,DELETE,OPTIONS'/)
@@ -53,7 +56,7 @@ test('oauth session cookies are httpOnly with lax sameSite and signed HMAC', asy
   assert.match(oauth, /sameSite:\s*'lax'/)
   assert.match(oauth, /secure/)
   assert.match(oauth, /timingSafeEqual/)
-  assert.match(oauth, /authSessionSecret\.trim\(\)\.length < 32/)
+  assert.match(oauth, /assertStrongSessionSecret\(useRuntimeConfig\(\)\.authSessionSecret\)/)
   assert.match(oauth, /createHmac\('sha256'/)
   assert.match(oauth, /cof_auth_session|sessionCookie/)
 })
@@ -66,10 +69,10 @@ test('cloud sync requires a session and ignores client-spoofed userId', async ()
   const boardsGet = await read('server/api/boards/index.get.ts')
   const boardsJoin = await read('server/api/boards/join.post.ts')
 
-  assert.match(syncGet, /isAuthDatabaseConfigured\(\) && !session/)
+  assert.match(syncGet, /isDatabaseConfigured\(\) && !session/)
   assert.match(syncGet, /statusCode: 401/)
   assert.match(syncGet, /readOAuthSession/)
-  assert.match(syncPost, /isAuthDatabaseConfigured\(\) && !session/)
+  assert.match(syncPost, /isDatabaseConfigured\(\) && !session/)
   assert.match(syncPost, /statusCode: 401/)
   assert.match(syncPost, /payload\.userId !== session\.id/)
   assert.match(syncPost, /payload\.userId = session\.id/)
@@ -224,4 +227,15 @@ test('middleware allows demo mode and protects private routes', async () => {
   for (const route of ['/privacy', '/terms', '/support', '/auth', '/register', '/onboarding']) {
     assert.match(middleware, new RegExp(route.replace('/', '\\/')))
   }
+})
+
+test('shared board expected-account binding is a scoped consistency check and CORS allows only its header', async () => {
+  const auth = await read('server/utils/boardAuth.ts')
+  const cors = await read('server/middleware/cors.ts')
+  assert.match(auth, /isSharedBoardApiPath\(event.path\)/)
+  assert.match(auth, /expected !== undefined && expected !== session.id/)
+  assert.match(auth, /statusCode: 409[\s\S]{0,100}SHARED_ACCOUNT_MISMATCH/)
+  assert.match(auth, /headerCount > 1/)
+  assert.match(auth, /isSharedBoardLivePath\(event.path\)/)
+  assert.match(cors, /isSharedBoardApiPath\(event.path\)[\s\S]{0,150}SHARED_EXPECTED_ACCOUNT_HEADER/)
 })

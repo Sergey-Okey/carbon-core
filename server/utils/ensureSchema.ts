@@ -40,9 +40,11 @@ export async function ensureAllSchemas() {
         icon TEXT NOT NULL DEFAULT 'folder-kanban',
         marker_color TEXT NOT NULL DEFAULT '#d6d6d6',
         payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+        revision BIGINT NOT NULL DEFAULT 0,
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       )
     `
+    await sql`ALTER TABLE cof_shared_boards ADD COLUMN IF NOT EXISTS revision BIGINT NOT NULL DEFAULT 0`
 
     await sql`
       CREATE TABLE IF NOT EXISTS cof_shared_board_members (

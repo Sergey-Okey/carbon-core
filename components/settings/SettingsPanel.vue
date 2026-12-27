@@ -173,6 +173,9 @@
       <article id="settings-prefs" v-show="showPane('prefs')" class="settings-pane"
         aria-labelledby="settings-prefs-title">
         <h2 id="settings-prefs-title" tabindex="-1">Поведение</h2>
+        <AppSettingsRow v-if="courseEnabled" label="Обучение" hint="Бесплатный интерактивный курс в учебном пространстве">
+          <AppButton type="button" variant="secondary" data-testid="platform-course-entry" @click="platformCourse.open()">{{ platformCourse.settingsLabel }}</AppButton>
+        </AppSettingsRow>
         <section aria-labelledby="settings-group-feedback">
           <h3 id="settings-group-feedback">Интерфейс и отклик</h3>
           <AppSettingsRow label="Анимации">
@@ -255,7 +258,7 @@
         </AppSettingsRow>
         <footer class="settings-reset"><h3>Опасные действия</h3>
           <AppSettingsRow label="Сброс данных" layout="responsive"
-            hint="Удалит задачи, доски, теги и прогресс. Профиль сохранится.">
+            hint="Удалит задачи, доски, события календаря, теги, награды, уведомления и прогресс. Сбросит настройки. Профиль сохранится.">
             <AppButton type="button" variant="danger" @click="resetAllData">
               <Trash2 :size="16" aria-hidden="true" />
               Сбросить данные
@@ -274,6 +277,7 @@
 </template>
 
 <script setup lang="ts">
+import { usePlatformCourseStore } from '~/stores/platformCourse.store'
 import BellRing from 'lucide-vue-next/dist/esm/icons/bell-ring.js'
 import ChevronLeft from 'lucide-vue-next/dist/esm/icons/chevron-left.js'
 import ChevronRight from 'lucide-vue-next/dist/esm/icons/chevron-right.js'
@@ -288,20 +292,21 @@ import SlidersHorizontal from 'lucide-vue-next/dist/esm/icons/sliders-horizontal
 import Tags from 'lucide-vue-next/dist/esm/icons/tags.js'
 import Trash2 from 'lucide-vue-next/dist/esm/icons/trash-2.js'
 import Upload from 'lucide-vue-next/dist/esm/icons/upload.js'
+import { browserPersonalSyncJournal, isSyncFingerprint, personalSyncFingerprint } from '~/shared/personalSyncPolicy'
 import { markDemoWorkspaceCleared } from '~/utils/accessStorage'
 import { persistWorkspaceStores } from '~/utils/emptyWorkspace'
 import { ACCENT_COLORS } from '~/utils/accentColors'
 import { DEFAULT_TIMI_AVATAR, TIMI_AVATAR_OPTIONS } from '~/utils/timiAvatar'
 import {
   buildBackupPayload,
+  buildCloudWorkspaceSnapshot,
+  buildWorkspaceSnapshot,
   hydrateStoresFromWorkspace,
-  markBackupImportPending,
   readAutoBackup,
   restoreBackupPayload,
   saveAutoBackup,
   workspaceFromBackupPayload,
   type BackupPayload,
-  type buildWorkspaceSnapshot,
 } from '~/utils/backup'
 import { getBackendFetchOptions, getBackendUrl } from '~/utils/backend'
 import type { PushChannelResult } from '~/plugins/push.client'
@@ -314,6 +319,8 @@ type PushChannel = {
 
 const timiAvatarOptions = [...TIMI_AVATAR_OPTIONS]
 const settingsStore = useSettingsStore()
+const platformCourse = usePlatformCourseStore()
+const courseEnabled = String(useRuntimeConfig().public.platformCourseEnabled) === '1'
 const {
   hasAccess: hasAppearanceAccess,
   pending: subscriptionPending,
@@ -323,6 +330,7 @@ const {
 } = useSubscriptionAccess()
 const accessStore = useAccessStore()
 const authStore = useAuthStore()
+const sharedSync = useSharedBoardSync()
 const userStore = useUserStore()
 const tagsStore = useTagsStore()
 const tasksStore = useTasksStore()
@@ -571,9 +579,11 @@ async function removeAccountProfile() {
       return
     }
 
+    const expectedId = authStore.currentUser?.id
+    if (!expectedId) return
     const ok = await confirm('Удалить аккаунт безвозвратно?')
     if (!ok) return
-    const result = await authStore.deleteAccount()
+    const result = await authStore.deleteAccount(expectedId)
     if (!result.success) {
       notifyError(result.error || 'Не удалось удалить аккаунт')
       return
@@ -727,22 +737,73 @@ function exportData() {
   }
 }
 
+type RestoreContext = {
+  owner: string
+  baseFingerprint: string
+  local: string
+  journal: ReturnType<typeof browserPersonalSyncJournal>
+}
+
+function prepareRestore(owner: string): RestoreContext {
+  const journal = browserPersonalSyncJournal()
+  const base = journal.tab(owner)
+  if (!base || journal.owner() !== owner || journal.blocked(owner) || journal.restoring(owner)) throw new Error('Workspace must be synchronized first')
+  const workspace = buildWorkspaceSnapshot()
+  journal.preserveBackup(owner, workspace)
+  journal.saveDraft(owner, workspace)
+  journal.markRestore(owner)
+  return { owner, baseFingerprint: base.cloud, local: JSON.stringify(workspace), journal }
+}
+
 async function applyRestoredWorkspace(
   workspace: ReturnType<typeof buildWorkspaceSnapshot>,
   expectedUserId: string,
-  exportedAt?: string
+  exportedAt: string | undefined,
+  baseFingerprint: string | undefined,
+  context: RestoreContext
 ) {
   if (
+    !isSyncFingerprint(baseFingerprint) ||
+    await personalSyncFingerprint(workspace) !== baseFingerprint ||
     !(await authStore.verifySessionIdentity(expectedUserId)) ||
-    !hydrateStoresFromWorkspace(workspace, expectedUserId)
+    JSON.stringify(buildWorkspaceSnapshot()) !== context.local
   ) {
-    throw new Error('Session identity changed during backup restore')
+    throw new Error('Session or workspace changed during backup restore')
   }
-  saveAutoBackup()
-  if (exportedAt) settingsStore.recordBackup()
-  markBackupImportPending()
-  success('Данные восстановлены. Перезагружаем страницу…')
-  window.location.reload()
+  const resumeShared = sharedSync.pauseForWorkspaceReplacement()
+  try {
+    if (!hydrateStoresFromWorkspace(workspace, expectedUserId)) throw new Error('Session changed during backup restore')
+    saveAutoBackup()
+    if (exportedAt) settingsStore.recordBackup()
+    const normalized = buildCloudWorkspaceSnapshot()
+    const raw = JSON.stringify(normalized)
+    const local = await personalSyncFingerprint(normalized)
+    if (authStore.currentUser?.id !== expectedUserId || raw !== JSON.stringify(buildCloudWorkspaceSnapshot())) throw new Error('Workspace changed during backup restore')
+    context.journal.acknowledge(expectedUserId, { cloud: baseFingerprint, local })
+    context.journal.clearDraft(expectedUserId)
+    context.journal.clearRestore(expectedUserId)
+    success('Данные восстановлены. Перезагружаем страницу…')
+    window.location.reload()
+  } finally { resumeShared() }
+}
+async function restoreServerWorkspace(owner: string, body: Record<string, unknown> = {}) {
+  const context = prepareRestore(owner)
+  try {
+    const result = await backendFetch<{
+      workspace: ReturnType<typeof buildWorkspaceSnapshot>
+      exportedAt: string
+      baseFingerprint: string
+    }>(getBackendUrl('/api/backup/restore'), {
+      method: 'POST',
+      ...getBackendFetchOptions(), retry: 0,
+      body: { ...body, userId: owner, baseFingerprint: context.baseFingerprint },
+    })
+    await applyRestoredWorkspace(result.workspace, owner, result.exportedAt, result.baseFingerprint, context)
+  } catch (error) {
+    // Outcome may be ambiguous. Do not send an unguarded overwrite afterward.
+    context.journal.block(owner)
+    throw error
+  }
 }
 
 async function verifyBackupUserId() {
@@ -751,6 +812,15 @@ async function verifyBackupUserId() {
     throw new Error('Unable to verify backup account')
   }
   return expectedUserId
+}
+
+function restoreLocalBackupAndReload(payload: unknown, message: string) {
+  const resumeShared = sharedSync.pauseForWorkspaceReplacement()
+  try {
+    if (!restoreBackupPayload(payload)) throw new Error('Restore failed')
+    success(message)
+    window.location.reload()
+  } finally { resumeShared() }
 }
 
 function importData() {
@@ -769,40 +839,25 @@ function importData() {
         (parsed as { workspace?: ReturnType<typeof buildWorkspaceSnapshot> }).workspace
 
       if (!workspace) {
-        const restored = restoreBackupPayload(parsed)
-        if (!restored) throw new Error('Restore failed')
-        success('Данные импортированы. Перезагружаем страницу…')
-        window.location.reload()
+        restoreLocalBackupAndReload(parsed, 'Данные импортированы. Перезагружаем страницу…')
         return
       }
 
       if (canUseServerBackup.value) {
         const expectedUserId = await verifyBackupUserId()
-        const result = await backendFetch<{
-          workspace: ReturnType<typeof buildWorkspaceSnapshot>
-          exportedAt: string
-        }>(getBackendUrl('/api/backup/restore'), {
-          method: 'POST',
-          ...getBackendFetchOptions(),
-          body: {
-            userId: expectedUserId,
-            exportedAt: parsed.exportedAt || new Date().toISOString(),
-            workspace,
-          },
+        await restoreServerWorkspace(expectedUserId, {
+          exportedAt: parsed.exportedAt || new Date().toISOString(),
+          workspace,
         })
-        await applyRestoredWorkspace(result.workspace, expectedUserId, result.exportedAt)
         return
       }
 
-      const restored = restoreBackupPayload({
+      restoreLocalBackupAndReload({
         version: 1,
         exportedAt: parsed.exportedAt || new Date().toISOString(),
         data: parsed.data || {},
         workspace,
-      })
-      if (!restored) throw new Error('Restore failed')
-      success('Данные импортированы. Перезагружаем страницу…')
-      window.location.reload()
+      }, 'Данные импортированы. Перезагружаем страницу…')
     } catch (err) {
       console.error(err)
       notifyError('Не получилось открыть этот файл')
@@ -825,15 +880,7 @@ async function restoreAutoBackup() {
   try {
     if (canUseServerBackup.value) {
       const expectedUserId = await verifyBackupUserId()
-      const result = await backendFetch<{
-        workspace: ReturnType<typeof buildWorkspaceSnapshot>
-        exportedAt: string
-      }>(getBackendUrl('/api/backup/restore'), {
-        method: 'POST',
-        ...getBackendFetchOptions(),
-        body: { userId: expectedUserId },
-      })
-      await applyRestoredWorkspace(result.workspace, expectedUserId, result.exportedAt)
+      await restoreServerWorkspace(expectedUserId)
       return
     }
 
@@ -842,10 +889,7 @@ async function restoreAutoBackup() {
       warning('Нет сохранённой копии')
       return
     }
-    const restored = restoreBackupPayload(backup)
-    if (!restored) throw new Error('Restore failed')
-    success('Данные восстановлены. Перезагружаем страницу…')
-    window.location.reload()
+    restoreLocalBackupAndReload(backup, 'Данные восстановлены. Перезагружаем страницу…')
   } catch (err) {
     console.error(err)
     const status = Number((err as { statusCode?: number })?.statusCode || 0)
@@ -861,23 +905,38 @@ async function restoreAutoBackup() {
 
 async function resetAllData() {
   const confirmed = await confirm(
-    'Удалить задачи, доску, теги и прогресс? Профиль и вход сохранятся.'
+    'Удалить задачи, доски, события календаря, теги, награды, уведомления и прогресс и сбросить настройки? Профиль и вход сохранятся.'
   )
   if (!confirmed) return
 
-  const wasDemo = accessStore.isDemo
-  accessStore.wipeLocalWorkspace({
-    markFresh: false,
-    includePrefs: true,
-    discardDemo: false,
-  })
-  if (wasDemo) {
-    markDemoWorkspaceCleared()
-  } else {
-    sessionStorage.setItem('cof-workspace-reset', '1')
-  }
-  persistWorkspaceStores()
-  window.location.reload()
+  let resumeShared: (() => void) | undefined
+  try {
+    resumeShared = sharedSync.pauseForWorkspaceReplacement()
+    const wasDemo = accessStore.isDemo
+    const owner = authStore.currentUser?.id
+    if (!wasDemo && owner && authStore.authMode !== 'local') {
+      const journal = browserPersonalSyncJournal()
+      if (!journal.tab(owner) || journal.owner() !== owner || journal.blocked(owner) || journal.restoring(owner)) throw new Error('Sync requires reconciliation')
+      const workspace = buildWorkspaceSnapshot()
+      journal.preserveBackup(owner, workspace)
+      journal.saveDraft(owner, workspace)
+      journal.markReset(owner)
+    }
+    accessStore.wipeLocalWorkspace({
+      markFresh: false,
+      includePrefs: true,
+      discardDemo: false,
+    })
+    if (wasDemo) {
+      markDemoWorkspaceCleared()
+    } else {
+      sessionStorage.setItem('cof-workspace-reset', '1')
+    }
+    persistWorkspaceStores()
+    window.location.reload()
+  } catch {
+    notifyError('Сначала завершите синхронизацию, чтобы сброс не затронул более новые данные')
+  } finally { resumeShared?.() }
 }
 </script>
 

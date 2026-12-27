@@ -33,7 +33,7 @@
 
     <AdminPanel
       class="admin-span-5"
-      title="Прогон тестов"
+      title="Тесты и инвентарь"
       :subtitle="statusNote"
       :tone="status.tone"
     >
@@ -49,10 +49,10 @@
           {{ status.text }}
         </p>
         <p v-if="runLine" class="admin-testrun__line">{{ runLine }}</p>
-        <p class="admin-testrun__line">Файлов {{ totalFiles }} · случаев {{ totalCases }}</p>
+        <p class="admin-testrun__line">Инвентарь: файлов {{ totalFiles }} · найдено объявлений тестов {{ totalCases }}</p>
 
         <div class="admin-testrun__block">
-          <p class="admin-subhead">Зоны</p>
+          <p class="admin-subhead">Зоны инвентаря</p>
           <AdminRowList :items="zoneItems" />
         </div>
 
@@ -112,7 +112,7 @@ const zoneItems = computed(() =>
   props.zones.map((zone) => ({
     id: zone.id,
     label: zone.label,
-    value: `${zone.files} / ${zone.cases}`,
+    value: `${zone.files} файлов / ${zone.cases} объявлений`,
   }))
 )
 
@@ -125,8 +125,8 @@ const fileItems = computed(() =>
 )
 
 const statusNote = computed(() => {
-  if (props.testsState === 'empty') return 'история этой машины'
-  return 'последний прогон'
+  if (props.testsState === 'empty') return 'история Node-прогонов этой машины'
+  return 'последний Node-прогон · отдельно от инвентаря'
 })
 </script>
 

@@ -132,7 +132,7 @@ test('голосовой маршрут защищён, отправляет т�
     if (String(target).startsWith('https://api.elevenlabs.io/')) {
       assert.match(String(target), /voice-fixture-id\/with-timestamps/)
       assert.equal(options.headers['xi-api-key'], 'fixture-eleven-key')
-      assert.deepEqual(request, { model_id: 'eleven_v4', text: 'Отправь команду текстом, чтобы создать задачу.', language_code: 'ru' })
+      assert.deepEqual(request, { model_id: 'eleven_v4', text: 'Голосовая команда не применена. Ничего не изменил. Отправь команду текстом.', language_code: 'ru' })
       return Response.json({ audio_base64: mp3, alignment: { characters: ['Д','а',' ','Н','е','т'], character_start_times_seconds: [0,.07,.15,.25,.3,.35] } })
     }
     assert.equal(request.model, 'gpt-5.4-mini')
@@ -192,7 +192,7 @@ test('голосовой маршрут защищён, отправляет т�
   const replyResponse = await send('/act', { text, inputMode: 'voice' })
   assert.equal(replyResponse.status, 200)
   const { reply, speech: grant } = await replyResponse.json()
-  assert.match(reply.message, /текстом/)
+  assert.equal(reply.message, 'Голосовая команда не применена. Ничего не изменил. Отправь команду текстом.')
   assert.deepEqual(reply.actions, [])
   assert.equal((await send('/act', { text, inputMode: 'voice' }, { 'content-type': 'application/json' })).status, 401)
   const opted = await (await send('/act', { text: 'Поддерживай меня по будням в 09:00', inputMode: 'voice' })).json()

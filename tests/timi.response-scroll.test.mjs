@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import { runInNewContext } from 'node:vm'
 import ts from 'typescript'
-import { ref, shallowRef, watch, nextTick } from 'vue'
+import { computed, ref, shallowRef, watch, nextTick } from 'vue'
 
 // Test the actual hub watcher code with deterministic viewport geometry and
 // animation frames; no duplicate scroll implementation, no live AI calls.
@@ -108,4 +108,31 @@ test('attached result viewport resets on completed replacement but not an update
   assert.equal(out.dockContentEl.value.scrollTop,0,'new progress opens at first stage')
   out.dockContentEl.value.scrollTop=120; showDockProgress.value=false; await nextTick()
   assert.equal(out.dockContentEl.value.scrollTop,0,'completed regeneration opens at first line even if id is unchanged')
+})
+
+
+test('a folded mobile response reopens only when its answer object is successfully replaced', async () => {
+  const panel = await readFile(new URL('../components/ai/TimiPanel.vue', import.meta.url), 'utf8')
+  const segment = panel.slice(panel.indexOf('const foldedReply = '), panel.indexOf('const hasCards = '))
+  const out = {}
+  const messages = ref([user('u0'), agent('a0', 'Первый ответ')])
+  const status = ref('idle')
+  runInNewContext(ts.transpileModule(segment+'\nObject.assign(out,{foldedReply,response,collapsed})', {
+    compilerOptions: { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.CommonJS },
+  }).outputText, { out, messages, status, computed, ref, shallowRef })
+  const { response, collapsed, foldedReply } = out
+  // Execute the current toggle semantics, not an assumed object-vs-id implementation.
+  const closeValue = panel.includes('@click="foldedReply = collapsed ? null : response.id"') ? response.value.id : response.value
+  foldedReply.value = closeValue
+  assert.equal(collapsed.value, true)
+  status.value = 'typing'
+  assert.equal(response.value, null)
+  status.value = 'idle'
+  assert.equal(collapsed.value, true, 'failed or cancelled regeneration does not reopen old cards')
+  status.value = 'typing'
+  messages.value[1] = agent('a0', 'Новый ответ с тем же message ID')
+  status.value = 'idle'
+  assert.equal(collapsed.value, false, 'successful regeneration reopens the replacement cards')
+  assert.match(panel, /@click="foldedReply = collapsed \? null : response"/)
+  assert.match(panel, /@close="foldedReply = response"/)
 })

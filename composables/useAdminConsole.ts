@@ -656,7 +656,7 @@ export function useAdminConsole() {
   const testRunLine = computed(() => {
     const run = testRun.value
     if (!run) return ''
-    return `пройдено ${run.pass} из ${run.tests} · ${(run.durationMs / 1000).toFixed(1)} с`
+    return `пройдено ${run.pass} из ${run.tests} · ошибок ${run.fail} · пропущено ${run.skipped} · ${(run.durationMs / 1000).toFixed(1)} с`
   })
 
   async function loadStats() {

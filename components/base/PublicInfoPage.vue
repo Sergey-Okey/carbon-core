@@ -119,7 +119,7 @@ watch(() => route.hash, showSection, { flush: 'post' })
 
   .brand {
     color: var(--text);
-    font-family: 'Space Grotesk', sans-serif;
+    font-family: var(--font-display);
     font-size: var(--text-md);
   }
 }
@@ -141,7 +141,7 @@ article {
     margin-block: var(--space-8) var(--space-3);
     scroll-margin-block-start: var(--space-6);
     color: var(--text);
-    font-family: 'Space Grotesk', sans-serif;
+    font-family: var(--font-display);
   }
 
   :deep(h2:focus-visible) {
@@ -233,7 +233,7 @@ article {
 }
 
 h1 {
-  font-family: 'Space Grotesk', sans-serif;
+  font-family: var(--font-display);
   font-size: var(--heading-display);
   font-weight: var(--weight-semibold);
   letter-spacing: var(--heading-display-tracking);

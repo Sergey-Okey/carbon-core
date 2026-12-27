@@ -475,7 +475,7 @@ onUnmounted(() => {
   }
 
   &.active {
-    color: var(--color-bg);
+    color: var(--color-accent-ink, var(--color-bg));
     background: var(--color-accent);
   }
 }

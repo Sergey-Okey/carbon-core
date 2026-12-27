@@ -34,7 +34,7 @@ test('segmented control and color picker keep radiogroup semantics', async () =>
   assert.match(tooltip, /visible === text/)
 })
 
-test('analytics widgets expose img roles and panel labeling', async () => {
+test('analytics widgets preserve interactive controls and panel labeling', async () => {
   const panel = await read('components/analytics/AnalyticsPanel.vue')
   const radar = await read('components/analytics/widgets/AnalyticsRadarChart.vue')
   const heatmap = await read('components/analytics/widgets/AnalyticsHeatmap.vue')
@@ -42,8 +42,12 @@ test('analytics widgets expose img roles and panel labeling', async () => {
   const line = await read('components/analytics/widgets/AnalyticsLineChart.vue')
 
   assert.match(panel, /aria-label="Аналитика"/)
-  for (const source of [radar, heatmap, hourBars, line]) {
+  for (const source of [radar, hourBars]) {
     assert.match(source, /role="img"/)
+    assert.match(source, /aria-label/)
+  }
+  for (const source of [heatmap, line]) {
+    assert.match(source, /role="group"/)
     assert.match(source, /aria-label/)
   }
 })
@@ -687,8 +691,8 @@ test('подтверждение компактно, размеры пикеро
   assert.match(tileBlock, /border-radius: var\(--radius-md\);/, 'плитка иконки не квадратная по --radius-md')
   assert.match(
     icons,
-    /&\.active \{\s*color: var\(--color-bg\);\s*background: var\(--color-accent\);\s*\}/,
-    'выбранная плитка не стала акцентной плашкой с глифом --color-bg',
+    /&\.active \{\s*color: var\(--color-accent-ink, var\(--color-bg\)\);\s*background: var\(--color-accent\);\s*\}/,
+    'выбранная плитка не стала акцентной плашкой с глифом --color-accent-ink',
   )
 })
 
@@ -919,7 +923,7 @@ test('подслои окон сами глушат Escape, когда откр�
     assert.match(source, /handleRootEsc[\s\S]*?stopPropagation\(\)/, `${name}: открытый поповер не глушит Escape — окно закроется вместе с подслоем`)
   }
 
-  assert.match(select, /@keydown\.esc\.stop="close"/, 'список AppSelect не слушает Escape у фокуса внутри меню')
+  assert.match(select, /@keydown\.esc\.stop\.prevent="closeAndRestoreFocus"/, 'список AppSelect не слушает Escape у фокуса внутри меню')
   for (const [name, source] of [['AppTimePicker', time], ['AppDatePicker', date], ['AppIconPicker', icons]]) {
     assert.match(source, /handleDocumentKeydown|handleKeydown/, `${name}: фокус внутри поповера остался без Escape-обработчика`)
     assert.match(
@@ -1520,7 +1524,7 @@ test('the existing profile groups identity and uses native form actions', async 
   assert.match(profile, /v-for="badge in primaryBadges"/)
   const settings = await read('components/settings/SettingsPanel.vue')
   assert.match(settings, /@click="removeAccountProfile"/)
-  assert.match(settings, /await confirm\([\s\S]+?await authStore\.deleteAccount\(\)/)
+  assert.match(settings, /await confirm\([\s\S]+?await authStore\.deleteAccount\(expectedId\)/)
 })
 
 test('mobile profile centers the identity and gives all widgets one shared surface', async () => {

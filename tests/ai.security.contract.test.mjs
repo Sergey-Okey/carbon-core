@@ -42,7 +42,7 @@ test('account deletion removes AI history and memory', () => {
   const auth = read('server/utils/authStorage.ts')
   const memory = read('server/utils/aiMemory.ts')
   assert.match(auth, /ensureAiSchema\(\)/)
-  assert.match(auth, /deleteAllAiData\(id\)/)
+  assert.match(auth, /withDatabaseTransaction\(async \(tx\) => \{[\s\S]*?deleteAllAiData\(id, tx\)/)
   assert.match(memory, /DELETE FROM cof_ai_messages WHERE user_id = \$\{userId\}/)
   assert.match(memory, /DELETE FROM cof_ai_chats WHERE user_id = \$\{userId\}/)
   assert.match(memory, /DELETE FROM cof_ai_memory WHERE user_id = \$\{userId\}/)

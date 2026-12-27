@@ -103,16 +103,21 @@ export async function handleLifeCommand(userId: string, command: LifeCommand) {
   const secret = key()
   if (!secret) return guideReply('Защищённое хранилище личного профиля пока не настроено. Ничего не сохранил.')
   if (command.kind === 'consent') {
-    await sql`INSERT INTO cof_ai_life_consent (user_id, category) VALUES (${userId}, ${command.category}) ON CONFLICT DO NOTHING`
+    const rows = await sql`WITH active_owner AS MATERIALIZED (SELECT id FROM cof_users WHERE id = ${userId} FOR KEY SHARE),
+      inserted AS (INSERT INTO cof_ai_life_consent (user_id, category) SELECT id, ${command.category} FROM active_owner ON CONFLICT DO NOTHING RETURNING user_id)
+      SELECT id FROM active_owner`
+    if (!rows.length) return guideReply('Аккаунт недоступен. Ничего не сохранил.')
     return guideReply('Согласие сохранено. Теперь можешь явно добавить нужное поле. Я не буду собирать эти сведения автоматически.')
   }
   if (command.kind === 'save') {
     const category = LIFE_FIELD[command.field].category
     const encrypted = encryptLifeValue(secret, userId, command.field, command.value)
     const result = await sql`
+      WITH active_owner AS MATERIALIZED (SELECT id FROM cof_users WHERE id = ${userId} FOR KEY SHARE)
       INSERT INTO cof_ai_life_private (user_id, category, field, ciphertext)
-      SELECT user_id, category, ${command.field}, ${encrypted} FROM cof_ai_life_consent
-      WHERE user_id = ${userId} AND category = ${category}
+      SELECT c.user_id, c.category, ${command.field}, ${encrypted} FROM active_owner
+      JOIN cof_ai_life_consent c ON c.user_id = active_owner.id
+      WHERE c.category = ${category}
       ON CONFLICT (user_id, field) DO UPDATE SET ciphertext = EXCLUDED.ciphertext, updated_at = NOW()
       RETURNING field
     `

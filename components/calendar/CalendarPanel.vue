@@ -32,7 +32,7 @@
           variant="secondary"
           icon-only
           class="calendar__arrow-button"
-          :aria-label="nextLabel"
+          :aria-label="nextLabel" data-tour="course-calendar-next"
           @click="step(1)"
         >
           <ChevronRight :size="16" aria-hidden="true" />
@@ -161,7 +161,7 @@ const tasksStore = useTasksStore()
 const { warning, info, success } = useNotification()
 const { confirm } = useConfirm()
 const { scheduleCalendarReminder, cancelEventReminders } = useCalendarReminders()
-const { toggleTask } = useTaskActions()
+const { toggleTask, removeTask } = useTaskActions()
 const eventDateKey = ref('')
 const editingEvent = ref<CalendarEvent>()
 const calendarEvents = computed(() => calendarEventsStore.events)
@@ -329,9 +329,8 @@ async function rescheduleTasks(ids: string[], dateKey: string) {
   if (!isDateKey(dateKey)) return
   const moved = tasksStore.tasks.filter(task =>
     ids.includes(task.id) && !task.done && canEditTask(task.id) && task.targetDate !== dateKey
-  )
+  ).filter(task => tasksStore.updateTask(task.id, { targetDate: dateKey }))
   if (!moved.length) return
-  for (const task of moved) tasksStore.updateTask(task.id, { targetDate: dateKey })
   handleSelect(dateKey)
   if (moved.length === 1) {
     success(`Задача перенесена на ${dateFromKey(dateKey).toLocaleDateString('ru-RU')}.`)
@@ -383,7 +382,6 @@ function completeCalendarTask(id: string) {
   if (!task || task.done || !canEditTask(id)) return
 
   toggleTask(id)
-  success(`Задача «${task.title}» выполнена`)
 }
 
 async function deleteCalendarTask(id: string) {
@@ -393,8 +391,7 @@ async function deleteCalendarTask(id: string) {
   const ok = await confirm(`Удалить задачу «${task.title}»?`)
   if (!ok || !canEditTask(id) || !selectedTasks.value.some(item => item.id === id)) return
 
-  tasksStore.deleteTask(id)
-  info(`«${task.title}» удалено`)
+  removeTask(id)
 }
 
 async function deleteCalendarEvent(id: string) {

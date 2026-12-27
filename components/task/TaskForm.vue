@@ -120,7 +120,7 @@
 
     <template #footer>
       <div class="modal-actions">
-        <AppButton size="md" type="button" variant="secondary" @click="emit('close')">Отмена</AppButton>
+        <AppButton size="md" type="button" variant="secondary" data-tour="course-task-cancel" @click="emit('close')">Отмена</AppButton>
         <AppButton size="md" type="submit" variant="primary" :disabled="!form.title.trim()" data-tour="task-save">
           {{ editing ? 'Сохранить' : submitButtonText }}
         </AppButton>

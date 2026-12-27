@@ -22,6 +22,15 @@ export default defineEventHandler(async (event) => {
         boardName: current.name || 'Доска',
       })
     }
+    if (current && !result.deleted) {
+      // All of this member's open tabs must stop receiving board events.
+      publishBoardLive(id, {
+        type: 'revoked',
+        userId: session.id,
+        boardId: id,
+        boardName: current.name || 'Доска',
+      })
+    }
     return result
   } catch (error) {
     const message = error instanceof Error ? error.message : ''

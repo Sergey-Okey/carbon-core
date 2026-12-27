@@ -40,12 +40,13 @@ describe('subscription fog', () => {
       expect(w.get('h2').text()).toBe(title)
       expect(w.get('.subscription-fog__preview').attributes('aria-hidden')).toBe('true')
       expect(w.get('a').attributes('href')).toBe('/subscription')
+      expect(w.get('a').text()).toBe('Сравнить тарифы')
     })
   }
 })
 function mountPlans({
   signedIn = true, enabled = false, paid = false, permanent = false,
-  expiresAt = '', pending = false, failed = false,
+  expiresAt = '', pending = false, failed = false, checkoutUrl = 'https://auth.robokassa.ru/RecurringSubscriptionPage/Subscription/Subscribe?SubscriptionId=a1234567-89ab-cdef-0123-456789abcdef',
 } = {}) {
   const refresh = vi.fn()
   mocks.auth.mockReturnValue({
@@ -54,7 +55,7 @@ function mountPlans({
   })
   mocks.access.mockReturnValue({
     pending: ref(pending), checkFailed: ref(failed), hasAccess: ref(paid),
-    entitlement: ref({ active: paid, permanent, expiresAt }),
+    entitlement: ref({ active: paid, permanent, expiresAt, checkoutUrl }),
     checkoutAvailable: ref(enabled && !pending && !failed), refresh,
   })
   return { w: mount(SubscriptionPlans, { global: { stubs } }), refresh }
@@ -76,15 +77,15 @@ describe('subscription plans', () => {
     expect(cards).toHaveLength(2)
     expect(cards[0].get('strong').text()).toBe('0 ₽')
     expect(cards[1].get('strong').text()).toBe('250 ₽')
-    expect(cards[0].findAll('li')).toHaveLength(4)
+    expect(cards[0].findAll('li')).toHaveLength(5)
     expect(cards[1].findAll('li')).toHaveLength(4)
     expect(cards[1].text()).toContain('в месяц')
     expect(cards[1].get('[title="Календарный месяц доступа с момента оплаты"]').text()).toBe('в месяц')
     expect(w.find('.pricing-intro p').exists()).toBe(false)
     expect(w.find('.plan-description').exists()).toBe(false)
-    expect(cards[0].findAll('li').map(li => li.text())).toEqual(['Личные доски', 'Задачи и привычки', 'Календарь', 'Аналитика'])
-    expect(cards[1].findAll('li').map(li => li.text())).toEqual(['Личный помощник Тими', 'Совместные доски', 'Кастомизация', 'Экспорт досок в PNG'])
-    expect(w.findAll('.plan-feature-icon')).toHaveLength(8)
+    expect(cards[0].findAll('li').map(li => li.text())).toEqual(['Личные доски', 'Задачи и привычки', 'Календарь', 'Аналитика', 'Тими: до 3 запросов за 3 часа'])
+    expect(cards[1].findAll('li').map(li => li.text())).toEqual(['Тими: голос и фото, без базового лимита', 'Совместные доски', 'Кастомизация', 'Экспорт досок в PNG'])
+    expect(w.findAll('.plan-feature-icon')).toHaveLength(9)
     expect(cards[1].text()).toContain('Тими')
     expect(cards[1].get('.plan-price-line').findAll('strong, span').map(el => el.text())).toEqual(['250 ₽', 'в месяц'])
     expect(w.find('del, [role="timer"]').exists()).toBe(false)
@@ -141,6 +142,13 @@ describe('subscription plans', () => {
     for (const href of ['/terms#offer', '/terms#refund', '/support#payment']) {
       expect(w.get(`a[href="${href}"]`).text()).toBeTruthy()
     }
+  })
+
+  it('never falls back to the obsolete link when status lacks a verified checkout URL', async () => {
+    mocks.confirmedPrice = 250
+    const {w} = mountPlans({enabled:true,checkoutUrl:''})
+    await nextTick()
+    expect(w.find(checkout).exists()).toBe(false)
   })
 
   it('does not expose payment when server configuration is unavailable', async () => {

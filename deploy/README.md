@@ -228,9 +228,7 @@ Cloudflare перед сайтом включается по шагам из `de
 `deploy/nginx/conf.d/cof-cloudflare-realip.conf` и добавить в `.env` строку
 `TRUSTED_PROXY=cloudflare` с последующим `sudo systemctl restart cof-board`. Без realip
 `$remote_addr` станет адресом Cloudflare, и лимиты nginx начнут считать всех посетителей
-одним IP. Приложение определяет клиента само (`server/utils/clientIp.ts`: `CF-Connecting-IP`
-в режиме `cloudflare`, иначе `X-Real-IP`, иначе последний хоп `X-Forwarded-For`, и только
-для локального пира), так что подделать адрес заголовком снаружи нельзя. Не пропускай в
+одним IP. Приложение определяет клиента из `X-Real-IP` или последнего хопа `X-Forwarded-For` (`server/utils/clientIp.ts`), и только для локального/приватного пира. Сырой `CF-Connecting-IP` не используется Nitro: Cloudflare realip и очистка заголовков в nginx обязательны. Не пропускай в
 инструкции раздел «Как не сломать определение IP».
 
 ## Журналирование и доступ к PostgreSQL
@@ -471,3 +469,52 @@ sudo rclone config create gdrive drive scope=drive token '<токен>'
 к папке бэкапов, и токен лежит на сервере. Если это не устраивает — нужен свой OAuth-клиент
 в Google Cloud с областью `drive.file`, тогда rclone видит лишь созданные им файлы.
 Отдельный аккаунт или общий диск под бэкапы снижают цену ошибки.
+
+### Retirement of unversioned workspace writes (mobile rollout)
+
+Full snapshots without a client-acknowledged baseline cannot distinguish a
+legitimate edit from an offline client's stale overwrite, even with an SQL
+compare-and-swap against the row just read by the server. Never infer freshness
+from the client's version, timestamp, user agent, or an earlier GET on another
+request.
+
+The default cloud write policy is **protocol 2 required**. `GET /api/sync`
+continues to return the bare workspace for legacy read compatibility;
+`GET /api/sync?protocol=2` returns `{ state, baseFingerprint }`. An ordinary
+`POST /api/sync` (including `intent: 'reset'`) and `POST /api/backup/restore`
+require the exact server-acknowledged 64-character SHA-256 `baseFingerprint`.
+The existing Timi receipt protocol (`timiRequestId`, `timiBaseFingerprint`)
+remains independently verified and is not an unversioned write. The signed
+session identity still has to match the requested account. A missing baseline
+or valid receipt protocol is rejected before mutation with HTTP 426 and
+`data: { reason: 'sync-update-required', requiredProtocol: 2 }` (a malformed
+proof returns 400, an outdated valid proof returns 409). Legacy reads, local
+mode and the current v2 web client remain unchanged.
+
+Staged rollout (requires release owner approval; no production setting is
+changed by this source patch):
+
+1. Ship/test the compatible mobile v2 client first against local/staging and
+   verify owner-bound GET + CAS writes, reset/import/restore, offline reconnect,
+   exact verified acknowledgment and conflict handling. A 426, 409, timeout
+   or storage failure must retain the user's local draft, never report saved,
+   never retry via a legacy snapshot, and never fetch a new baseline just to
+   overwrite with the same stale snapshot.
+2. If a staged server deployment must briefly support old writes, set
+   `SYNC_ALLOW_LEGACY_WRITES=1` **explicitly** for that transition only. This
+   re-enables the acknowledged legacy sequential-overwrite risk, including
+   resets/restores; it is not a mitigation. Set a release owner/cutover date and
+   tell users to update. Do not mark the risk resolved while this flag is on.
+   No value other than exact `1` enables the exception; unset is safe.
+3. After compatible native adoption is verified, leave the flag unset (or `0`),
+   restart/redeploy all app instances using the approved release workflow, and
+   verify staging/production configuration separately. Old clients retain
+   read access but cannot write; local edits must be recovered from their
+   retained/exported copy using the updated client and explicit reconciliation.
+   Monitor aggregate 426 and storage error counts without logging snapshots or
+   account identities. Validate current web/Timi/native v2 flows and stale
+   legacy rejection before claiming the protection active.
+4. If rollback is necessary, prefer reverting to a fixed compatible client
+   while keeping the server guard. Enabling the exception or deploying an
+   older unguarded server reopens the data-loss risk and requires explicit
+   operator approval. Do not automatically restore historical snapshots.

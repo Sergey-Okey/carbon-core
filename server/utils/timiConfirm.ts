@@ -178,11 +178,14 @@ export async function clearConfirmation(userId: string, chatId: string): Promise
 export async function stageConfirmation(userId: string, chatId: string, prepared: NonNullable<ReturnType<typeof prepareConfirmation>>) {
   const sql = getDatabase()
   if (!sql || prepared.actions.length > MAX_CONFIRMED_ACTIONS) return guideReply('Не могу безопасно подтвердить изменения. Ничего не изменил.')
-  await sql`
+  const saved = await sql`
     INSERT INTO cof_ai_pending_actions (user_id, chat_id, scope, actions, summary, expires_at)
-    VALUES (${userId}, ${chatId}, ${prepared.scope}, ${JSON.stringify(prepared.actions)}::jsonb, ${prepared.summary}, NOW() + INTERVAL '5 minutes')
+    SELECT ${userId}, ${chatId}, ${prepared.scope}, ${JSON.stringify(prepared.actions)}::jsonb, ${prepared.summary}, NOW() + INTERVAL '5 minutes'
+    FROM cof_users WHERE id = ${userId} FOR KEY SHARE
     ON CONFLICT (user_id, chat_id) DO UPDATE SET chat_id = EXCLUDED.chat_id, scope = EXCLUDED.scope, actions = EXCLUDED.actions, summary = EXCLUDED.summary, expires_at = EXCLUDED.expires_at
+    RETURNING user_id
   `
+  if (!saved.length) return guideReply('Аккаунт недоступен. Ничего не изменил.')
   return {
     ...guideReply(prepared.summary + '. Ничего пока не изменено.', 'Подтверди эти изменения?'),
     options: [{ label: CONFIRM_ACTION, icon: 'check' }, { label: CANCEL_ACTION }],

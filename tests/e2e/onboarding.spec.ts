@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+import { timiSyncFingerprintInput } from '../../shared/timiSyncFingerprint'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
@@ -848,16 +850,20 @@ test.describe('cold mobile startup', () => {
         } })
       }
       if (path === '/api/sync') {
-        if (route.request().method() === 'POST') return route.fulfill({ json: { persisted: true } })
+        const fingerprint = (state: Record<string, unknown>) => createHash('sha256').update(timiSyncFingerprintInput(state)).digest('hex')
+        if (route.request().method() === 'POST') return route.fulfill({
+          json: { persisted: true, baseFingerprint: fingerprint(route.request().postDataJSON()) },
+        })
         restores += 1
         await options.workspaceGate
         if (options.failFirstRestore && restores === 1) {
           return route.fulfill({ status: 503, json: { message: 'Temporary startup failure' } })
         }
-        return route.fulfill({ json: {
+        const state = {
           ui: { activeNav: 'tasks', mobileMenuHidden: true, showAiAgent: true,
             pendingNavTarget: { kind: 'task', id: 'legacy-target' } },
-        } })
+        }
+        return route.fulfill({ json: { state, baseFingerprint: fingerprint(state) } })
       }
       if (path === '/api/ai/chats') {
         return route.fulfill({ json: { persisted: true, chats: [{ id: 'saved-chat', title: 'Saved chat' }] } })

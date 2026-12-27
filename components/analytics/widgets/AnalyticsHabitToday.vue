@@ -146,10 +146,10 @@ function iconOf(item: HabitTodayItem): Component {
 
   strong {
     color: var(--color-text-primary);
-    font-size: clamp(1.75rem, 3.5vw, 2.5rem);
+    font-size: var(--metric-habit-size);
     font-weight: var(--weight-bold);
-    line-height: 1;
-    letter-spacing: -0.04em;
+    line-height: var(--metric-leading);
+    letter-spacing: var(--metric-tracking);
     font-variant-numeric: tabular-nums;
   }
 

@@ -226,7 +226,8 @@ test('action report is a distinct read-only summary with optional undo', () => {
   assert.doesNotMatch(block, /@include glass;|border-radius: var\(--radius-full\)|cursor: pointer/)
   assert.match(panelSource, /class="timi-panel__undo"/)
   assert.match(panelSource, /undoAppliedAction\(item.id\)/)
-  assert.match(panelSource, /return successful.some\(item => item.boardChange\) \? 'На доске' : 'Готово'/)
+  assert.match(panelSource, /timiActionPresentation\(appliedActions.value, appliedReceiptStatus.value\)/)
+  assert.match(panelSource, /:receipt-status="appliedReceiptStatus"/)
 })
 
 test('panel clears the previous action report as soon as a new message is sent', () => {
@@ -269,7 +270,7 @@ test('undo restores exactly the stored id package and resets it', () => {
   assert.match(timiSource, /undoRegistry\.clear\(\)[\s\S]*?if \(!actions\?\.length\) return \[\]/)
   assert.match(timiSource, /const record = undoRegistry\.get\(id\)/)
   assert.match(timiSource, /undoRegistry\.delete\(id\)/)
-  assert.match(timiSource, /for \(const taskId of record\.ids\) \{[\s\S]*?tasks\.restoreTask\(taskId\)[\s\S]*?branches\.restoreTaskBoardLinks\(taskId, links\)/)
+  assert.match(timiSource, /for \(const taskId of record\.ids\) \{[\s\S]*?tasks\.restoreTask\(taskId, \{ restoreLinks: false \}\)[\s\S]*?branches\.restoreTaskBoardLinks\(taskId, links\)/)
   const undo = timiSource.match(/function undoAppliedAction\(id: string\) \{([\s\S]*?)\n\}/)?.[1]
   assert.ok(undo, 'нет обработчика отмены строки')
   const restoreBoard = undo.match(/case 'restoreBoard': \{([\s\S]*?)\x0a {4}\}/)?.[1]

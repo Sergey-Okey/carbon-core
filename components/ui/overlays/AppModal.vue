@@ -114,7 +114,8 @@ const FOCUSABLE =
 
 function focusableInside(root: HTMLElement): HTMLElement[] {
   return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
-    (el) => !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length)
+    (el) => el.tabIndex >= 0 && !el.closest('[inert]') &&
+      !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length)
   )
 }
 
@@ -367,13 +368,15 @@ function handleBackdrop() {
 @include mobile {
   .app-modal-overlay {
     align-items: flex-end;
-    padding: max(var(--space-2), env(safe-area-inset-top, 0px)) 0 0;
+    padding: max(var(--space-2), env(safe-area-inset-top, 0px))
+      env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px);
     overflow-y: auto;
     overscroll-behavior: contain;
   }
 
   .app-modal {
-    --ui-motion-offset: 0 var(--motion-offset-sheet);
+    // The shared transition animates the individual translate property.
+    --ui-motion-offset: 0 100%;
     --control-height-md: var(--touch-target);
     --control-icon-size: var(--touch-target);
 
@@ -424,19 +427,6 @@ function handleBackdrop() {
     max-block-size: min(92dvh, 760px);
   }
 
-  .app-modal.modal-panel-enter-from,
-  .app-modal.modal-panel-leave-to {
-    transform: translateY(100%);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  @include mobile {
-    .app-modal.modal-panel-enter-from,
-    .app-modal.modal-panel-leave-to {
-      transform: none;
-    }
-  }
 }
 
 .app-modal-overlay.editor-overlay {

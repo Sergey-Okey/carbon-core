@@ -1,7 +1,7 @@
 import { requireAuthSession } from '../../utils/boardAuth'
 import { enforceRateLimit } from '../../utils/rateLimit'
 import { getActorSubscription } from '../../utils/subscriptionEntitlement'
-import { isHostedCheckoutAvailable } from '../../utils/subscriptionStorage'
+import { checkHostedCheckoutReadiness } from '../../utils/subscriptionStorage'
 import { isNewSubscriptionOfferAvailable, SUBSCRIPTION_RENEWAL_PRICE } from '../../../shared/subscriptionOffer'
 
 export default defineEventHandler(async (event) => {
@@ -9,7 +9,8 @@ export default defineEventHandler(async (event) => {
   await enforceRateLimit(event, `subscription-status:${session.id}`, 30, 15 * 60 * 1000)
   const entitlement = await getActorSubscription(session.id)
   // Closing the new offer must not disable verified callbacks for existing subscriptions.
-  const checkoutAvailable = !entitlement.active &&
-    isNewSubscriptionOfferAvailable(Date.now(), SUBSCRIPTION_RENEWAL_PRICE) && isHostedCheckoutAvailable()
-  return { ...entitlement, checkoutAvailable }
+  const checkout = !entitlement.active && isNewSubscriptionOfferAvailable(Date.now(), SUBSCRIPTION_RENEWAL_PRICE)
+    ? await checkHostedCheckoutReadiness(session.id)
+    : { available: false, requiresVerifiedEmail: false, checkoutUrl: '' }
+  return { ...entitlement, checkoutAvailable: checkout.available, checkoutRequiresVerifiedEmail: checkout.requiresVerifiedEmail, checkoutUrl: checkout.available ? checkout.checkoutUrl : '' }
 })

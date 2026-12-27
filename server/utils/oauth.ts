@@ -1,8 +1,11 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { TERMS_VERSION } from '../../shared/legal'
 import type { H3Event } from 'h3'
+import { authLinkOrigin } from './authLinkOrigin'
 import { deleteCookie, getCookie, getRequestHeader, getRequestURL, setCookie } from 'h3'
 import { upgradeAvatarUrl } from '~/utils/avatarUrl'
+import { SESSION_PURPOSE, validSessionClaims, validSessionProfile } from './sessionTokenPolicy'
+import { assertStrongSessionSecret } from './authStorage'
 
 export type OAuthProvider = 'google' | 'yandex'
 export type AuthProvider = OAuthProvider | 'local'
@@ -46,9 +49,18 @@ export function isOAuthProvider(value: unknown): value is OAuthProvider {
   return value === 'google' || value === 'yandex'
 }
 
+function hasStrongSessionSecret() {
+  try {
+    assertStrongSessionSecret(useRuntimeConfig().authSessionSecret)
+    return true
+  } catch {
+    return false
+  }
+}
+
 export function getOAuthProviders() {
   const config = useRuntimeConfig()
-  const hasSessionSecret = config.authSessionSecret.trim().length >= 32
+  const hasSessionSecret = hasStrongSessionSecret()
   return {
     google: hasSessionSecret && Boolean(config.googleClientId && config.googleClientSecret),
     yandex: hasSessionSecret && Boolean(config.yandexClientId && config.yandexClientSecret),
@@ -56,8 +68,7 @@ export function getOAuthProviders() {
 }
 
 function getCallbackUrl(event: H3Event, provider: OAuthProvider) {
-  const configuredOrigin = useRuntimeConfig().public.webAppUrl.trim().replace(/\/$/, '')
-  const origin = configuredOrigin || getRequestURL(event).origin
+  const origin = authLinkOrigin(event)
   return `${origin}/api/auth/${provider}/callback`
 }
 
@@ -72,6 +83,7 @@ export function createAuthorizationUrl(
     throw createError({ statusCode: 503, statusMessage: 'OAuth provider is not configured' })
   }
 
+  const callbackUrl = getCallbackUrl(event, provider)
   const state = randomBytes(32).toString('hex')
   setCookie(
     event,
@@ -79,7 +91,6 @@ export function createAuthorizationUrl(
     `${provider}:${state}:${termsVersion}:${client}`,
     cookieOptions(event, 600)
   )
-  const callbackUrl = getCallbackUrl(event, provider)
 
   if (provider === 'google') {
     return `https://accounts.google.com/o/oauth2/v2/auth?${new URLSearchParams({
@@ -172,8 +183,12 @@ export async function exchangeOAuthCode(
     const profile = (await response.json()) as {
       sub?: string
       email?: string
+      email_verified?: boolean
       name?: string
       picture?: string
+    }
+    if (!response.ok || profile.email_verified !== true) {
+      throw createError({ statusCode: 401, statusMessage: 'OAuth email must be verified' })
     }
     return normalizeProfile(
       provider,
@@ -230,7 +245,11 @@ function createSessionToken(profile: OAuthProfile, sessionVersion = 0): string {
     avatar: profile.avatar.length <= 1024 ? profile.avatar : '',
     sv: Math.max(0, Math.floor(sessionVersion)),
   }
-  const payload = Buffer.from(JSON.stringify(sessionProfile)).toString('base64url')
+  const payload = Buffer.from(JSON.stringify({
+    ...sessionProfile,
+    purpose: SESSION_PURPOSE,
+    expiresAt: Math.floor(Date.now() / 1000) + sessionMaxAgeSeconds,
+  })).toString('base64url')
   return `${payload}.${sign(payload)}`
 }
 
@@ -258,8 +277,9 @@ export function createMobileHandoffToken(
 }
 
 export function readMobileHandoffToken(token: string): SessionProfile | null {
-  const [payload, signature] = String(token || '').split('.')
-  if (!payload || !signature) return null
+  if (!hasStrongSessionSecret()) return null
+  const [payload, signature, extra] = String(token || '').split('.')
+  if (!payload || !signature || extra !== undefined) return null
   if (!safeEqual(signature, sign(payload))) return null
   try {
     const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as {
@@ -267,8 +287,8 @@ export function readMobileHandoffToken(token: string): SessionProfile | null {
       expiresAt?: number
       profile?: SessionProfile
     }
-    if (parsed.purpose !== handoffPurpose || !parsed.profile) return null
-    if (typeof parsed.expiresAt !== 'number' || parsed.expiresAt * 1000 < Date.now()) return null
+    if (parsed.purpose !== handoffPurpose || !parsed.profile || !validSessionProfile(parsed.profile)) return null
+    if (typeof parsed.expiresAt !== 'number' || !Number.isSafeInteger(parsed.expiresAt) || parsed.expiresAt * 1000 <= Date.now()) return null
     return parsed.profile
   } catch {
     return null
@@ -285,17 +305,18 @@ export function setOAuthSession(event: H3Event, profile: OAuthProfile, sessionVe
 }
 
 export function readOAuthSession(event: H3Event): SessionProfile | null {
-  if (useRuntimeConfig().authSessionSecret.trim().length < 32) return null
+  if (!hasStrongSessionSecret()) return null
   const authorization = String(getRequestHeader(event, 'authorization') || '')
   const bearer = authorization.toLowerCase().startsWith('bearer ')
     ? authorization.slice(7).trim()
     : ''
   const raw = bearer || getCookie(event, sessionCookie)
   if (!raw) return null
-  const [payload, signature] = raw.split('.')
-  if (!payload || !signature || !safeEqual(signature, sign(payload))) return null
+  const [payload, signature, extra] = raw.split('.')
+  if (!payload || !signature || extra !== undefined || !safeEqual(signature, sign(payload))) return null
   try {
-    return JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as OAuthProfile
+    const parsed: unknown = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'))
+    return validSessionClaims(parsed) ? parsed as SessionProfile : null
   } catch {
     return null
   }
@@ -306,10 +327,7 @@ export function clearOAuthSession(event: H3Event) {
 }
 
 function sign(payload: string) {
-  const secret = useRuntimeConfig().authSessionSecret.trim()
-  if (secret.length < 32) {
-    throw createError({ statusCode: 503, statusMessage: 'Session secret is not configured' })
-  }
+  const secret = assertStrongSessionSecret(useRuntimeConfig().authSessionSecret)
   return createHmac('sha256', secret).update(payload).digest('base64url')
 }
 

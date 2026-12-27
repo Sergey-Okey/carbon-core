@@ -9,7 +9,7 @@
     <TimiInfoWidgets :widgets="infoWidgets" />
     <TimiAnswerMedia :sources="sources" />
     <TimiWidget v-if="planWidget" :widget="planWidget" />
-    <TimiActionSummary v-if="actions?.length" :actions="actions" />
+    <TimiActionSummary v-if="actions?.length" :actions="actions" :receipt-status="receiptStatus" />
     <TimiLiveWidgets v-if="liveWidget && !liveClosed" :kind="liveWidget" @close="liveClosed = true" />
     <TimiWidget v-else-if="widget" :widget="widget" @action="emit('widget-action', $event)" />
   </div>
@@ -22,9 +22,10 @@ import TimiAnswerMedia from './TimiAnswerMedia.vue'
 import TimiActionSummary from './TimiActionSummary.vue'
 import TimiLiveWidgets from './TimiLiveWidgets.vue'
 
+import type { TimiActionReceiptStatus } from '~/utils/timiActionStatus'
 import type { TimiActionReport, TimiLiveWidgetKind, TimiSource, TimiWidget, TimiWidgetActionKind } from '~/composables/useTimi'
 
-const props = defineProps<{ result: string; busy: boolean; failed: boolean; widget?: TimiWidget | null; planWidget?: TimiWidget | null; infoWidgets?: unknown; actions?: TimiActionReport[]; sources?: TimiSource[]; liveWidget?: TimiLiveWidgetKind }>()
+const props = defineProps<{ result: string; busy: boolean; failed: boolean; widget?: TimiWidget | null; planWidget?: TimiWidget | null; infoWidgets?: unknown; actions?: TimiActionReport[]; receiptStatus?: TimiActionReceiptStatus; sources?: TimiSource[]; liveWidget?: TimiLiveWidgetKind }>()
 const liveClosed = ref(false)
 const scrollRoot = ref<HTMLElement>()
 watch(() => props.result, () => {

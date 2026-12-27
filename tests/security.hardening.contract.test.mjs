@@ -38,17 +38,11 @@ test('client ip reads the forwarded chain from the last hop', async () => {
   assert.match(clientIp, /normalizeIp\(chain\[index\]\)/)
 })
 
-test('client ip prefers cloudflare, then real ip, then the chain', async () => {
+test('client ip trusts only a private peer and nginx-sanitized real ip before chain', async () => {
   const clientIp = await read('server/utils/clientIp.ts')
-  const body = clientIp.slice(clientIp.indexOf("mode === 'cloudflare'"))
-
-  const cloudflare = body.indexOf('cf-connecting-ip')
-  const realIp = body.indexOf('x-real-ip')
-  const chain = body.indexOf('x-forwarded-for')
-
-  assert.ok(cloudflare > -1, 'CF-Connecting-IP must be read in cloudflare mode')
-  assert.ok(realIp > cloudflare, 'X-Real-IP must be read after CF-Connecting-IP')
-  assert.ok(chain > realIp, 'X-Forwarded-For must be the last resort')
+  assert.match(clientIp, /const mayTrustHeaders = isPrivateAddress\(peer\)/)
+  assert.doesNotMatch(clientIp, /getHeader\(event, 'cf-connecting-ip'\)/i)
+  assert.ok(clientIp.indexOf("getHeader(event, 'x-real-ip')") < clientIp.indexOf("getHeader(event, 'x-forwarded-for')"))
 })
 
 test('trusted proxy mode is configurable and defaults to auto', async () => {
@@ -110,11 +104,11 @@ test('rate limit answers 429 with a retry-after header', async () => {
 test('rate limit counter table stays bounded under rotating addresses', async () => {
   const rateLimit = await read('server/utils/rateLimit.ts')
 
-  assert.match(rateLimit, /const maxBuckets = Number\(process\.env\.RATE_LIMIT_MAX_KEYS \|\|/)
+  assert.match(rateLimit, /const requestedMaxBuckets = Number\(process\.env\.RATE_LIMIT_MAX_KEYS \|\|/)
   assert.match(rateLimit, /function sweep\(/)
   assert.match(rateLimit, /if \(value\.resetAt <= now\) buckets\.delete\(key\)/)
   assert.match(rateLimit, /function trim\(/)
-  assert.match(rateLimit, /if \(buckets\.size <= maxBuckets\) return/)
+  assert.match(rateLimit, /if \(buckets\.size < maxBuckets\) return/)
   assert.match(rateLimit, /buckets\.delete\(ordered\[index\]\[0\]\)/)
   assert.match(rateLimit, /trim\(now\)/)
 })
@@ -204,14 +198,16 @@ test('global rate limit middleware guards api calls and html documents', async (
 test('body limit middleware caps mutating api requests with 413', async () => {
   const middleware = await read('server/middleware/02-body-limit.ts')
 
-  assert.match(middleware, /new Set\(\['POST', 'PUT', 'PATCH'\]\)/)
+  assert.match(middleware, /new Set\(\['POST', 'PUT', 'PATCH', 'DELETE'\]\)/)
   assert.match(middleware, /if \(!MUTATING\.has\(event\.method\)\) return/)
   assert.match(middleware, /event\.path\.split\('\?'\)\[0\]/)
   assert.match(middleware, /if \(!pathname\.startsWith\('\/api\/'\)\) return/)
   assert.match(middleware, /getHeader\(event, 'content-length'\)/)
   assert.match(middleware, /bodyLimitFor\(pathname\)/)
   assert.match(middleware, /statusCode:\s*413/)
-  assert.doesNotMatch(middleware, /'GET'|'DELETE'/)
+  assert.doesNotMatch(middleware, /'GET'/)
+  assert.match(middleware, /transfer-encoding/)
+  assert.match(middleware, /length > limit/)
 })
 
 test('origin guard rejects foreign origins and lets header-less callbacks pass', async () => {
@@ -220,12 +216,12 @@ test('origin guard rejects foreign origins and lets header-less callbacks pass',
   assert.match(guard, /new Set\(\['POST', 'PUT', 'PATCH', 'DELETE'\]\)/)
   assert.match(guard, /getHeader\(event, 'origin'\)/)
   assert.match(guard, /getHeader\(event, 'referer'\)/)
-  assert.match(guard, /if \(!origin\) return/)
-  assert.match(guard, /getHeader\(event, 'host'\)/)
-  assert.match(guard, /origin\.endsWith\(`\/\/\$\{host\}`\)/)
+  assert.match(guard, /permitsWebWrite/)
+  assert.match(guard, /getRequestURL\(event\)\.origin/)
+  assert.match(guard, /hasCookie:/)
   assert.match(guard, /SECURITY_ALLOWED_ORIGINS/)
   assert.match(guard, /NUXT_PUBLIC_WEB_APP_URL/)
-  assert.match(guard, /allowedOrigins\(\)\.has\(origin\)/)
+  assert.match(guard, /allowedWebOrigins\(/)
   assert.match(guard, /statusCode:\s*403/)
 })
 
@@ -290,7 +286,7 @@ test('api route rules keep no-store and nosniff, and public config holds no secr
       .matchAll(/^\s+([A-Za-z][A-Za-z0-9]*):/gm),
   ].map((match) => match[1])
 
-  assert.deepEqual(keys, ['webAppUrl', 'turnstileSiteKey'])
+  assert.deepEqual(keys, ['platformCourseEnabled', 'webAppUrl', 'turnstileSiteKey'])
   assert.doesNotMatch(publicBlock, /Secret|Password|databaseUrl|apiKey/i)
 })
 

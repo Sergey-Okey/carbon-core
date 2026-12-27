@@ -1,7 +1,7 @@
 <template>
   <div ref="root" class="notification-center">
     <AppButton
-      class="notification-trigger"
+      class="notification-trigger" data-tour="header-notifications"
       variant="ghost"
       icon-only
       :aria-label="triggerTitle"
@@ -65,7 +65,7 @@
             >
               <PhBroom :size="18" aria-hidden="true" />
             </AppButton>
-            <AppButton variant="ghost" icon-only aria-label="Закрыть" @click="closeAndRestoreFocus">
+            <AppButton variant="ghost" icon-only aria-label="Закрыть" data-tour="notification-close" @click="closeAndRestoreFocus">
               <X :size="18" aria-hidden="true" />
             </AppButton>
           </header>
@@ -120,15 +120,20 @@
               role="listitem"
             >
               <span class="history-icon" aria-hidden="true">
-                <TimiAvatar v-if="item.title?.startsWith('Тими · ')" :size="22" />
-                <UserRoundPlus v-else-if="item.actionKind === 'accept-friend'" :size="17" />
-                <Layers v-else-if="item.actionKind === 'open-board'" :size="17" />
-                <CalendarClock v-else :size="17" />
+                <TimiAvatar v-if="item.title?.startsWith('Тими · ')" :size="24" />
+                <PhUserPlus v-else-if="item.actionKind === 'accept-friend'" :size="22" weight="fill" />
+                <PhStack v-else-if="item.actionKind === 'open-board'" :size="22" weight="fill" />
+                <PhCheckCircle v-else-if="item.type === 'success'" :size="22" weight="fill" />
+                <PhWarningCircle v-else-if="item.type === 'warning'" :size="22" weight="fill" />
+                <PhXCircle v-else-if="item.type === 'error'" :size="22" weight="fill" />
+                <PhBellRinging v-else-if="item.important" :size="22" weight="fill" />
+                <PhInfo v-else :size="22" weight="fill" />
               </span>
               <div class="history-copy">
                 <button
                   type="button"
                   class="history-open"
+                  :aria-label="[item.read ? 'Прочитано' : 'Непрочитано', item.important ? 'Важное' : '', item.title || preview(item.message), item.title ? itemPreview(item) : '', formatRelativeRu(item.createdAt)].filter(Boolean).join('. ')"
                   @click="openDetail(item)"
                 >
                   <span class="history-meta">
@@ -182,9 +187,9 @@
                 variant="ghost"
                 icon-only
                 aria-label="Удалить уведомление"
-                @click.stop="removeHistoryItem(item.id)"
+                @click.stop="removeFromHistory(item.id)"
               >
-                <X :size="15" aria-hidden="true" />
+                <PhTrash :size="18" weight="fill" aria-hidden="true" />
               </AppButton>
               </article>
             </section>
@@ -197,6 +202,11 @@
             :icon="BellOff"
             title="Уведомлений нет"
           />
+          <footer class="notification-footer">
+            <AppButton variant="ghost" size="sm" type="button" @click="emit('open-settings')">
+              <PhGearSix :size="18" weight="fill" aria-hidden="true" /> Настройки уведомлений
+            </AppButton>
+          </footer>
         </section>
       </Transition>
     </Teleport>
@@ -206,7 +216,7 @@
       :title="selected.title || typeLabel(selected.type)"
       :kicker="categoryLabel(selected.category)"
       size="sm"
-      @close="selected = null"
+      @close="closeDetail"
     >
       <div class="notice-detail">
         <p class="notice-detail__body">{{ selected.detail || selected.message }}</p>
@@ -254,7 +264,7 @@
           >
             {{ selected.actionLabel || 'Открыть' }}
           </AppButton>
-          <AppButton v-else size="md" type="button" variant="primary" @click="selected = null">
+          <AppButton v-else size="md" type="button" variant="primary" @click="closeDetail">
             Понятно
           </AppButton>
         </div>
@@ -267,11 +277,8 @@
 import AlertTriangle from 'lucide-vue-next/dist/esm/icons/triangle-alert.js'
 import Bell from 'lucide-vue-next/dist/esm/icons/bell.js'
 import BellOff from 'lucide-vue-next/dist/esm/icons/bell-off.js'
-import { PhBroom } from '@phosphor-icons/vue'
-import CalendarClock from 'lucide-vue-next/dist/esm/icons/calendar-clock.js'
+import { PhBellRinging, PhBroom, PhCheckCircle, PhGearSix, PhInfo, PhStack, PhTrash, PhUserPlus, PhWarningCircle, PhXCircle } from '@phosphor-icons/vue'
 import CheckCheck from 'lucide-vue-next/dist/esm/icons/check-check.js'
-import Layers from 'lucide-vue-next/dist/esm/icons/layers.js'
-import UserRoundPlus from 'lucide-vue-next/dist/esm/icons/user-round-plus.js'
 import X from 'lucide-vue-next/dist/esm/icons/x.js'
 import { useMediaQuery } from '@vueuse/core'
 import {
@@ -302,7 +309,7 @@ const {
   clearNotificationHistory: clearInbox,
   refreshHistory,
   seedReminderRules,
-  markAllRead,
+  markAllRead: markAllReadHistory,
   markRead,
   isCloudMode,
   applyUnreadSignal,
@@ -353,6 +360,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: 'update:open', value: boolean): void
+  (e: 'open-settings'): void
 }>()
 
 const isOpen = computed({
@@ -443,11 +451,6 @@ function isMobileViewport() {
   return import.meta.client && isMobileViewportNow()
 }
 
-function syncBodyLock(locked: boolean) {
-  if (!import.meta.client) return
-  document.body.style.overflow = locked && isMobileViewport() ? 'hidden' : ''
-}
-
 async function togglePanel() {
   const next = !isOpen.value
   isOpen.value = next
@@ -472,11 +475,24 @@ function closePanel() {
 
 function closeAndRestoreFocus() {
   closePanel()
-  nextTick(() => {
-    root.value?.querySelector<HTMLElement>('.notification-trigger')?.focus()
-  })
+  restoreTriggerFocus()
 }
 
+function restoreTriggerFocus() {
+  nextTick(() => root.value?.querySelector<HTMLElement>('.notification-trigger')?.focus({ preventScroll: true }))
+}
+function markAllRead() {
+  markAllReadHistory()
+  nextTick(() => panel.value?.querySelector<HTMLElement>('[aria-label="Закрыть"]')?.focus({ preventScroll: true }))
+}
+function removeFromHistory(id: string) {
+  removeHistoryItem(id)
+  nextTick(() => (panel.value?.querySelector<HTMLElement>('.history-open') ?? panel.value?.querySelector<HTMLElement>('[aria-label="Закрыть"]'))?.focus({ preventScroll: true }))
+}
+function closeDetail() {
+  selected.value = null
+  restoreTriggerFocus()
+}
 function preview(message: string) {
   return message.split('\n').find((line) => line.trim()) || message
 }
@@ -496,7 +512,7 @@ function openDetail(item: InboxNotification) {
 function dismissSelected() {
   if (!selected.value) return
   removeHistoryItem(selected.value.id)
-  selected.value = null
+  closeDetail()
 }
 
 async function acceptFromNotice(item: InboxNotification) {
@@ -508,7 +524,7 @@ async function acceptFromNotice(item: InboxNotification) {
     if (!ok) return
     removeHistoryItem(item.id)
     await refreshHistory()
-    if (selected.value?.id === item.id) selected.value = null
+    if (selected.value?.id === item.id) closeDetail()
   } finally {
     busyId.value = ''
   }
@@ -523,7 +539,7 @@ async function declineFromNotice(item: InboxNotification) {
     if (!ok) return
     removeHistoryItem(item.id)
     await refreshHistory()
-    if (selected.value?.id === item.id) selected.value = null
+    if (selected.value?.id === item.id) closeDetail()
   } finally {
     busyId.value = ''
   }
@@ -559,7 +575,6 @@ function handleKeydown(event: KeyboardEvent) {
 }
 
 watch([isOpen, mobile], ([open]) => {
-  syncBodyLock(open)
   if (open) nextTick(() => panel.value?.focus({ preventScroll: true }))
 })
 
@@ -604,7 +619,6 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
-  syncBodyLock(false)
   document.removeEventListener('click', handleDocumentClick)
   document.removeEventListener('keydown', handleKeydown)
   document.removeEventListener('visibilitychange', refreshVisibleInbox)
@@ -638,7 +652,7 @@ onBeforeUnmount(() => {
   border: var(--ui-border);
   border-radius: var(--radius-full);
   background: var(--color-accent);
-  color: var(--color-bg, var(--bg));
+  color: var(--color-accent-ink, var(--color-bg, var(--bg)));
   font-size: var(--text-2xs);
   font-weight: var(--weight-bold);
   line-height: 1;
@@ -650,14 +664,15 @@ onBeforeUnmount(() => {
 
 .notification-panel {
   @include ui-overlay-surface;
+  --ui-matte-filter: var(--header-sheet-filter);
   position: fixed;
-  inset-block-start: calc(var(--overlay-offset-top) + env(safe-area-inset-top, 0px));
-  inset-inline-end: max(var(--space-3), env(safe-area-inset-right, 0px));
+  inset-block-start: var(--header-sheet-offset);
+  inset-inline-end: var(--popover-safe-right);
   z-index: var(--z-dropdown);
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
-  inline-size: min(360px, calc(100dvw - var(--space-6) - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)));
-  max-block-size: min(520px, calc(100dvh - var(--overlay-offset-block) - env(safe-area-inset-bottom, 0px)));
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  inline-size: min(360px, calc(100dvw - var(--popover-safe-left) - var(--popover-safe-right)));
+  max-block-size: min(520px, max(0px, calc(100dvh - var(--header-sheet-offset) - var(--popover-safe-bottom))));
   overflow: hidden;
 
   &.is-confirming {
@@ -683,6 +698,12 @@ onBeforeUnmount(() => {
   gap: var(--space-2);
   margin-inline-end: auto;
   min-inline-size: 0;
+}
+
+.notification-footer {
+  padding: var(--space-2) var(--space-3);
+  border-block-start: var(--ui-border);
+  :deep(.app-button) { width: 100%; justify-content: flex-start; }
 }
 
 .panel-count {
@@ -767,6 +788,7 @@ onBeforeUnmount(() => {
   overflow-y: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
+  @include hide-scrollbar;
 }
 
 .history-group {
@@ -822,12 +844,13 @@ onBeforeUnmount(() => {
 .history-icon {
   display: grid;
   place-items: center;
-  color: var(--color-text-secondary);
-  inline-size: var(--space-8);
-  block-size: var(--space-8);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface-2);
+  color: var(--color-accent);
+  inline-size: var(--space-9);
+  block-size: var(--space-9);
 }
+.success .history-icon { color: var(--color-success); }
+.warning .history-icon { color: var(--color-warning); }
+.error .history-icon { color: var(--color-error); }
 
 .indicator {
   flex: none;
@@ -893,7 +916,7 @@ onBeforeUnmount(() => {
   line-height: var(--leading-normal);
   overflow-wrap: anywhere;
   min-width: 0;
-  @include text-clamp(4);
+  @include text-clamp(2);
 }
 
 .history-time {
@@ -947,11 +970,11 @@ onBeforeUnmount(() => {
     display: block;
     position: fixed;
     inset: 0;
-    z-index: calc(var(--z-modal) - 2);
+    z-index: calc(var(--z-modal) - 1);
     margin: 0;
     padding: 0;
     border: none;
-    @include ui-overlay-scrim;
+    background: var(--header-sheet-scrim);
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
   }
@@ -959,19 +982,16 @@ onBeforeUnmount(() => {
   .notification-panel {
     --ui-motion-offset: 0 calc(-1 * var(--motion-offset-sheet));
 
-    inset-block-start: 0;
+    inset-block-start: var(--header-sheet-offset);
     inset-block-end: auto;
-    inset-inline: 0;
-    z-index: calc(var(--z-modal) - 1);
+    inset-inline: var(--popover-safe-left) var(--popover-safe-right);
+    z-index: var(--z-modal);
     inline-size: auto;
     max-inline-size: none;
-    max-block-size: min(78dvh, calc(100dvh - env(safe-area-inset-top, 0px)));
+    max-block-size: min(78dvh, max(0px, calc(100dvh - var(--header-sheet-offset) - var(--popover-safe-bottom))));
     box-sizing: border-box;
-    padding-block-start: env(safe-area-inset-top, 0px);
-    padding-block-end: var(--space-2);
-    padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
-    border-block-start: 0;
-    border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+    padding: 0;
+    border-radius: var(--radius-lg);
     transform-origin: top center;
 
     :deep(button) {
@@ -1002,4 +1022,8 @@ onBeforeUnmount(() => {
   }
 }
 
+@media (max-width: 360px) {
+  .notification-panel .panel-head h3 { font-size: var(--text-md); }
+  .notification-panel .panel-count { display: none; }
+}
 </style>

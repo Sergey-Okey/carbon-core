@@ -24,7 +24,7 @@
         <div
           v-if="isOpen || inline"
           ref="popoverEl"
-          @keydown.tab="cyclePickerFocus($event)"
+          @keydown.tab="!inline && cyclePickerFocus($event)"
           class="date-popover"
           :class="{ 'date-popover--inline': inline, 'is-field-width': matchFieldWidth && !inline }"
           :role="inline ? 'group' : 'dialog'"
@@ -73,7 +73,7 @@
 
 <script setup lang="ts">
 import { cyclePickerFocus } from './pickerFocus'
-import { placeFieldPopover } from './pickerPopover'
+import { placeFieldPopover, placeMobilePopover } from './pickerPopover'
 import Calendar from 'lucide-vue-next/dist/esm/icons/calendar.js'
 import ChevronLeft from 'lucide-vue-next/dist/esm/icons/chevron-left.js'
 import ChevronRight from 'lucide-vue-next/dist/esm/icons/chevron-right.js'
@@ -214,14 +214,7 @@ function updatePopoverPosition() {
   const isMobilePopover = window.matchMedia('(pointer: coarse), (max-width: 767px)').matches
 
   if (isMobilePopover) {
-    popoverStyle.value = {
-      top: 'auto',
-      left: `${viewportPadding}px`,
-      right: `${viewportPadding}px`,
-      bottom: `${Math.max(10, viewportPadding)}px`,
-      width: 'auto',
-      maxHeight: `${window.innerHeight - viewportPadding * 2}px`,
-    }
+    popoverStyle.value = placeMobilePopover(window.innerHeight, window.visualViewport)
     return
   }
 
@@ -307,6 +300,8 @@ onMounted(() => {
   document.addEventListener('mousedown', handleClickOutside)
   document.addEventListener('keydown', handleDocumentKeydown)
   window.addEventListener('resize', updatePopoverPosition)
+  window.visualViewport?.addEventListener('resize', updatePopoverPosition)
+  window.visualViewport?.addEventListener('scroll', updatePopoverPosition)
   window.addEventListener('scroll', updatePopoverPosition, true)
   if (props.autoOpen) {
     isOpen.value = true
@@ -320,6 +315,8 @@ onUnmounted(() => {
   document.removeEventListener('mousedown', handleClickOutside)
   document.removeEventListener('keydown', handleDocumentKeydown)
   window.removeEventListener('resize', updatePopoverPosition)
+  window.visualViewport?.removeEventListener('resize', updatePopoverPosition)
+  window.visualViewport?.removeEventListener('scroll', updatePopoverPosition)
   window.removeEventListener('scroll', updatePopoverPosition, true)
 })
 </script>
@@ -526,8 +523,7 @@ onUnmounted(() => {
   font-size: var(--text-xs);
 
   &.muted {
-    color: var(--color-text-muted);
-    opacity: 0.5;
+    color: var(--color-text-secondary);
   }
 
   &.today {
@@ -538,13 +534,13 @@ onUnmounted(() => {
   &:hover {
     border-color: var(--color-accent);
     background: var(--color-accent);
-    color: var(--color-bg);
+    color: var(--color-accent-ink, var(--color-bg));
   }
 
   &.active:hover {
     border-color: var(--color-accent);
     background: var(--color-accent);
-    color: var(--color-bg);
+    color: var(--color-accent-ink, var(--color-bg));
   }
 
   &:disabled {
@@ -571,14 +567,8 @@ onUnmounted(() => {
     min-height: var(--space-11);
   }
 
-  .date-popover {
-    inset-block-start: auto !important;
-    inset-block-end: max(var(--space-2), env(safe-area-inset-bottom, 0px));
-    inset-inline: max(var(--space-2), env(safe-area-inset-left, 0px)) max(var(--space-2), env(safe-area-inset-right, 0px));
-    left: max(var(--space-2), env(safe-area-inset-left, 0px)) !important;
-    right: max(var(--space-2), env(safe-area-inset-right, 0px)) !important;
-    width: auto !important;
-    max-height: calc(100dvh - var(--space-5) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)) !important;
+  .date-popover:not(.date-popover--inline) {
+    inset-block-start: auto;
     padding: var(--space-3);
     border-radius: var(--radius-md);
   }

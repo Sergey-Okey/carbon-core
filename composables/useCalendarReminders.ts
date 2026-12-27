@@ -2,6 +2,8 @@ import { useAuthStore } from '~/stores/auth.store'
 import { useAccessStore } from '~/stores/access.store'
 import { useNotificationsStore } from '~/stores/notifications.store'
 import { useSettingsStore } from '~/stores/settings.store'
+import { useTasksStore } from '~/stores/tasks.store'
+import { isArchivedTask } from '~/utils/taskArchive'
 import { getBackendFetchOptions } from '~/utils/backend'
 import { resolveReminderWallTime } from '~/utils/reminderSchedule'
 
@@ -68,6 +70,21 @@ export function useCalendarReminders() {
         await replaceTaskLinks(owner, key, [], [])
       }
       await schedule(input, owner)
+    })
+  }
+
+  /** Refresh only calendar-created, one-off reminders from the latest task state. */
+  async function syncTaskReminder(taskId: string) {
+    const task = useTasksStore().tasks.find(item => item.id === taskId)
+    // Daily habit recurrence belongs to its separate reminder rule, not this
+    // calendar link table. Completing one habit day must not cancel recurrence.
+    if (task?.type === 'HABIT') return
+    if (!task || task.done || isArchivedTask(task) || task.type !== 'TASK_DAY' ||
+        !task.targetTime || !task.targetDate) {
+      return cancelTaskReminders(taskId)
+    }
+    return scheduleCalendarReminder({
+      kind: 'task', taskId, title: task.title, dateKey: task.targetDate, time: task.targetTime,
     })
   }
 
@@ -198,5 +215,5 @@ export function useCalendarReminders() {
     }
   }
 
-  return { scheduleCalendarReminder, cancelTaskReminders, cancelEventReminders }
+  return { scheduleCalendarReminder, cancelTaskReminders, cancelEventReminders, syncTaskReminder }
 }

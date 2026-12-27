@@ -1,7 +1,8 @@
-import { computeStreak, getLocalDateKey } from '~/utils/analyticsMath'
+import { computeStreak, getLocalDateKey, completionDateKey } from '~/utils/analyticsMath'
 
 export type HabitCompletionEntry = {
   at: number
+  dateKey?: string
   taskId: string
 }
 
@@ -18,7 +19,7 @@ export function habitDayCounts(
   const days = new Map<string, number>()
   for (const entry of log) {
     if (entry.taskId !== taskId) continue
-    const key = getLocalDateKey(new Date(entry.at))
+    const key = completionDateKey(entry)
     days.set(key, (days.get(key) || 0) + 1)
   }
   return days

@@ -467,9 +467,10 @@ describe('useTimi: недостающие типы отмены', () => {
     const own=tasks.addTask({title:'Личная',type:'TASK_DAY',tagIds:[]})!
     const shared=tasks.addTask({title:'Общая',type:'TASK_WEEK',tagIds:[]})!
     const habit=tasks.addTask({title:'Привычка',type:'HABIT',tagIds:[]})!
-    shared.sharedBoardIds=['shared-board']
     tasks.completeTask(own.id)
     tasks.completeTask(shared.id)
+    // Represents an already-completed shared record imported before access was lost.
+    shared.sharedBoardIds=['shared-board']
     tasks.completeTask(habit.id)
     branches.activeBoardId=''
     const timi=useTimi()

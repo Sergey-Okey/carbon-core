@@ -1,5 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { getDatabase } from './database'
+import { getDatabase, withDatabaseTransaction } from './database'
+import { ensureSchemaOnce } from './schemaOnce'
+import { createError } from 'h3'
 import { hashPassword, isAuthDatabaseConfigured, verifyPassword } from './authStorage'
 
 export type AdminRecord = {
@@ -14,7 +16,8 @@ function db() {
 }
 
 async function ensureAdminsTable(sql: NonNullable<ReturnType<typeof getDatabase>>) {
-  await sql`
+  await ensureSchemaOnce('cof_admins', async () => {
+    await sql`
     CREATE TABLE IF NOT EXISTS cof_admins (
       id TEXT PRIMARY KEY,
       login TEXT UNIQUE NOT NULL,
@@ -22,7 +25,8 @@ async function ensureAdminsTable(sql: NonNullable<ReturnType<typeof getDatabase>
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       last_login_at TIMESTAMPTZ
     )
-  `
+    `
+  })
 }
 
 export async function countAdmins(): Promise<number> {
@@ -37,11 +41,21 @@ export async function createAdmin(login: string, password: string): Promise<Admi
   const sql = db()
   if (!sql) return null
   await ensureAdminsTable(sql)
-  const rows = (await sql`
-    INSERT INTO cof_admins (id, login, password_hash)
-    VALUES (${randomUUID()}, ${login}, ${hashPassword(password)})
-    RETURNING id, login, created_at, last_login_at
-  `) as Array<Record<string, unknown>>
+  const passwordHash = hashPassword(password)
+  const rows = await withDatabaseTransaction(async (tx) => {
+    // Serialize bootstrap across processes. Lock and recheck in separate SQL
+    // statements so READ COMMITTED observes the first transaction's commit.
+    await tx`SELECT pg_advisory_xact_lock(18372649, 1)`
+    const existing = await tx`SELECT 1 FROM cof_admins LIMIT 1`
+    if (existing.length) {
+      throw createError({ statusCode: 409, statusMessage: 'Admin already exists' })
+    }
+    return await tx`
+      INSERT INTO cof_admins (id, login, password_hash)
+      VALUES (${randomUUID()}, ${login}, ${passwordHash})
+      RETURNING id, login, created_at, last_login_at
+    `
+  })
   const row = rows[0]
   if (!row) return null
   return {

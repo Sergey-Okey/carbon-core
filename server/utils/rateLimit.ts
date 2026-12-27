@@ -5,7 +5,8 @@ import { getClientIp } from './clientIp'
 type Bucket = { count: number; resetAt: number }
 
 const buckets = new Map<string, Bucket>()
-const maxBuckets = Number(process.env.RATE_LIMIT_MAX_KEYS || 20_000)
+const requestedMaxBuckets = Number(process.env.RATE_LIMIT_MAX_KEYS || 20_000)
+const maxBuckets = Number.isSafeInteger(requestedMaxBuckets) && requestedMaxBuckets > 0 ? requestedMaxBuckets : 20_000
 const trimTarget = Math.floor(maxBuckets * 0.8)
 let nextSweepAt = 0
 
@@ -17,11 +18,12 @@ function sweep(now: number) {
 
 
 function trim(now: number) {
-  if (buckets.size <= maxBuckets) return
+  if (buckets.size < maxBuckets) return
   sweep(now)
-  if (buckets.size <= maxBuckets) return
+  if (buckets.size < maxBuckets) return
   const ordered = [...buckets.entries()].sort((left, right) => left[1].resetAt - right[1].resetAt)
-  for (let index = 0; index < buckets.size - trimTarget; index += 1) {
+  const toRemove = buckets.size - trimTarget
+  for (let index = 0; index < toRemove; index += 1) {
     buckets.delete(ordered[index][0])
   }
 }
@@ -42,12 +44,12 @@ function consume(event: H3Event, scope: string, limit: number, windowMs: number,
     nextSweepAt = now + 60 * 1000
     sweep(now)
   }
-  trim(now)
-
   const key = bucketKey(event, scope, actorId)
   const current = buckets.get(key)
 
   if (!current || current.resetAt <= now) {
+    // Existing keys are never evicted simply by incrementing their own bucket.
+    if (!current) trim(now)
     const bucket = { count: 1, resetAt: now + windowMs }
     buckets.set(key, bucket)
     return bucket

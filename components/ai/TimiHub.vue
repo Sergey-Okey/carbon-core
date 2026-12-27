@@ -133,6 +133,7 @@
         :plan-widget="lastDockMessage?.planWidget"
         :info-widgets="lastDockMessage?.infoWidgets"
         :actions="appliedActions.length ? undefined : lastDockMessage?.actions"
+        :receipt-status="lastDockMessage?.receiptStatus"
         :live-widget="lastDockMessage?.liveWidget"
         :sources="lastDockMessage?.sources"
         @widget-action="lastDockMessage && onWidgetAction(lastDockMessage.id, $event)"
@@ -179,6 +180,7 @@ import TimiDockStatus from './TimiDockStatus.vue'
 import TimiDockProgress from './TimiDockProgress.vue'
 import TimiChoices from './TimiChoices.vue'
 import { timiIcon } from '~/utils/timiIcons'
+import { contrastInk } from '~/utils/contrastColor'
 import { timiChoiceContext } from '~/utils/timiResponseFormat'
 import { TIMI_DAY_PHRASES, timiDisciplineRedMix, timiPhraseOfDay } from '~/composables/useTimi'
 import { useTimiDemoQuota } from '~/composables/useTimiDemoQuota'
@@ -279,6 +281,7 @@ function launchOrb() {
 const auth = useAuthStore()
 
 const redMixPercent = ref(0)
+const timiAccentInk = ref<string>()
 
 const composer = ref<{
   startQuestion: (value: string) => void
@@ -321,7 +324,7 @@ const showDockProgress = computed(() => hasDockFeedback.value && status.value ==
 const showDockResult = computed(() => hasDockFeedback.value && status.value !== 'typing' && !dockNotice.value)
 const showDockChoices = computed(() => docked.value && !pendingCard.value && status.value !== 'typing' && pendingOptions.value.length > 0)
 const showDockContent = computed(() => composer.value?.isAsking !== false && (showDockProgress.value || showDockResult.value || showDockChoices.value))
-const dockResultText = computed(() => showDockChoices.value ? timiChoiceContext(result.value, lastDockMessage.value?.question) : result.value)
+const dockResultText = computed(() => showDockChoices.value ? timiChoiceContext(result.value, lastDockMessage.value?.question, pendingOptions.value) : result.value)
 
 function closeDock() {
   emit('close')
@@ -383,6 +386,7 @@ function trackComposerPosition() {
   composerPositionFrame = requestAnimationFrame(frame)
 }
 const hubAccentStyle = computed(() => ({
+  '--timi-accent-ink': timiAccentInk.value,
   '--composer-inset': composerInset.value === null ? undefined : composerInset.value + 'px',
   '--timi-accent': `color-mix(in srgb, var(--color-accent) ${
     100 - redMixPercent.value
@@ -391,6 +395,7 @@ const hubAccentStyle = computed(() => ({
 
 function refreshDisciplineMix() {
   redMixPercent.value = timiDisciplineRedMix()
+  if (import.meta.client) readAccentRgb()
 }
 
 const phraseOfDay = ref(timiPhraseOfDay())
@@ -626,6 +631,7 @@ function readAccentRgb() {
     rgb = rgb.map((c, i) => Math.round(c * (1 - mix) + errRgb[i] * mix))
   }
   accentRgb = rgb.join(', ')
+  timiAccentInk.value = contrastInk(`rgb(${accentRgb})`)
 }
 
 function parseRgbOrHex(value: string): number[] | null {
@@ -767,6 +773,7 @@ onMounted(() => {
   rollPhrase()
   scheduleMidnightPhrase()
   startSky()
+  readAccentRgb()
   document.addEventListener('visibilitychange', onVisibility)
   window.addEventListener('resize', onResize)
   accentObserver = new MutationObserver(() => {
@@ -1095,9 +1102,9 @@ watch(
       justify-content: center;
     }
 
-    .timi-feed-enter-from { transform: translateY(7px); }
+    .timi-feed-enter-from { transform: translateY(var(--motion-offset-timi-message)); }
 
-    .timi-feed-enter-active { transition-duration: 235ms; }
+    .timi-feed-enter-active { transition-duration: var(--duration-timi-conversation); }
 
     .timi-hub__feed {
       inline-size: min(100%, 700px);

@@ -1,5 +1,6 @@
 import type { H3Event } from 'h3'
 import { getHeader, getRequestIP } from 'h3'
+import { isIP } from 'node:net'
 
 export type TrustedProxy = 'auto' | 'none' | 'nginx' | 'cloudflare'
 
@@ -18,8 +19,8 @@ function normalizeIp(value: unknown) {
   if (candidate.startsWith('::ffff:')) candidate = candidate.slice(7)
   const withPort = candidate.match(/^(\d{1,3}(?:\.\d{1,3}){3}):\d+$/)
   if (withPort) candidate = withPort[1]
-  if (IPV4.test(candidate)) return candidate
-  if (candidate.includes(':') && IPV6.test(candidate)) return candidate.toLowerCase()
+  if (IPV4.test(candidate) && isIP(candidate) === 4) return candidate
+  if (candidate.includes(':') && IPV6.test(candidate) && isIP(candidate) === 6) return candidate.toLowerCase()
   return ''
 }
 
@@ -52,15 +53,12 @@ export function getClientIp(event: H3Event) {
   const mode = resolveTrustedProxy()
   if (mode === 'none') return peer || 'unknown'
 
-  const mayTrustHeaders = mode === 'nginx' || mode === 'cloudflare' || isPrivateAddress(peer)
+  // Explicit mode does not turn a directly connected public peer into a proxy.
+  const mayTrustHeaders = isPrivateAddress(peer)
   if (!mayTrustHeaders) return peer || 'unknown'
 
-  if (mode === 'cloudflare') {
-    const cloudflareIp = normalizeIp(getHeader(event, 'cf-connecting-ip'))
-    if (cloudflareIp) return cloudflareIp
-  }
-
-  
+  // Cloudflare's public header is not trusted by Nitro: nginx realip must
+  // authenticate Cloudflare peers and overwrite X-Real-IP/X-Forwarded-For.
   const realIp = normalizeIp(getHeader(event, 'x-real-ip'))
   if (realIp) return realIp
 

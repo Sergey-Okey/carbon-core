@@ -132,4 +132,29 @@ describe('empty board uses real Timi action executor', () => {
     expect(boards.branches[0]?.milestones).toHaveLength(30)
     wrapper.unmount()
   })
+  it('does not trust an internally inconsistent verified ACK and regeneration cannot repeat the plan', async () => {
+    Object.assign(useAuthStore(), {authMode:'cloud'})
+    const boards=useBranchesStore(), timi=useTimi(), boardId=boards.activeBoardId
+    const publish=vi.fn(async()=> 'persisted' as const)
+    const unregister=timiSyncGate.register(publish,async()=> 'a'.repeat(64))
+    try {
+      vi.mocked($fetch).mockImplementation((async (request:unknown,options?:{body?:{requestId?:string,regenerate?:boolean}})=>{
+        if(String(request)==='/api/ai/act')return response(boardId,options?.body?.requestId)
+        if(String(request)==='/api/ai/receipt')return {status:'verified',verifiedCount:0,total:1}
+        return {}
+      }) as unknown as typeof $fetch)
+      expect(await timi.sendStarterPlan('Build a plan',boardId)).toBe(false)
+      expect(boards.branches[0]?.milestones).toHaveLength(30)
+      expect(useTasksStore().tasks).toHaveLength(60)
+      const answer=timi.messages.value.at(-1)!
+      expect(answer.receiptStatus).not.toBe('verified')
+      expect(answer.text).not.toBe('Изменения сохранены и проверены на сервере.')
+      const graph=JSON.stringify([boards.branches,boards.edges,useTasksStore().tasks])
+      await timi.regenerateReply(answer.id)
+      expect(JSON.stringify([boards.branches,boards.edges,useTasksStore().tasks])).toBe(graph)
+      expect(timi.messages.value.at(-1)?.receiptStatus).toBe(answer.receiptStatus)
+      expect(publish).toHaveBeenCalledTimes(1)
+    } finally { unregister() }
+  })
+
 })

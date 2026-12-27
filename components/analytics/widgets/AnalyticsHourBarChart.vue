@@ -123,8 +123,7 @@ const topLabel = computed(() => {
   overflow-x: auto;
   overflow-y: hidden;
   padding-bottom: var(--space-1);
-  scrollbar-width: thin;
-  scrollbar-color: var(--color-text-muted) transparent;
+  @include hide-scrollbar;
 }
 
 .bar {
@@ -168,7 +167,7 @@ const topLabel = computed(() => {
   background: color-mix(in srgb, var(--accent) 55%, transparent);
   transform-origin: bottom center;
   transition:
-    height 0.55s cubic-bezier(0.16, 1, 0.3, 1),
+    height var(--transition-chart-reveal),
     background var(--transition-standard);
   animation: hour-bar-rise 0.7s cubic-bezier(0.16, 1, 0.3, 1) both;
   animation-delay: calc(var(--i, 0) * 45ms);

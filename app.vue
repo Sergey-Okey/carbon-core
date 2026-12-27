@@ -11,6 +11,7 @@
 <script setup lang="ts">
 import { useDebounceFn } from "@vueuse/core";
 import { timiSyncGate, type TimiSyncResult } from "~/shared/timiSyncGuard";
+import { browserPersonalSyncJournal, decidePersonalSync, isSyncFingerprint, personalSyncFingerprint, type PersonalSyncBase } from "~/shared/personalSyncPolicy";
 import { timiSyncFingerprintInput } from "~/shared/timiSyncFingerprint";
 import { createWorkspaceCollapseGuard, workspaceBranchKey, type WorkspaceCollapse } from "~/utils/workspaceCollapseGuard";
 import { getBackendFetchOptions, getBackendUrl } from "~/utils/backend";
@@ -36,13 +37,14 @@ import {
 import { recordMilestone } from "~/utils/onboardingFunnel";
 import { getLocalDateKey } from "~/utils/analyticsMath";
 import { LEGACY_APP_QUERY_KEYS } from "~/utils/appRoute";
+import { isMobileViewportNow } from "~/utils/mobileViewport";
 
 const fatalError = useError()
 const route = useRoute()
 const initialPath = import.meta.client
   ? window.location.pathname + window.location.search + window.location.hash
   : ''
-const initialMobileAppRoute = import.meta.client && window.innerWidth < 768 && (
+const initialMobileAppRoute = import.meta.client && isMobileViewportNow() && (
   window.location.pathname === '/app' ||
   (window.location.pathname === '/' &&
     LEGACY_APP_QUERY_KEYS.some((key) =>
@@ -121,7 +123,11 @@ let syncBackoffUntil = 0;
 let syncInFlight = false;
 let syncQueued = false;
 let syncInterval: number | null = null;
-let cloudRestoreAttempted = false;
+const personalBlocked = new Set<string>();
+let personalReadyOwner: string | undefined;
+let personalBase: PersonalSyncBase | undefined;
+let recoveringPersonalSync = false;
+const personalJournal = browserPersonalSyncJournal;
 
 const workspaceCollapseGuard = createWorkspaceCollapseGuard();
 const CLOUD_SYNC_INTERVAL_MS = 1_000;
@@ -147,6 +153,7 @@ type SyncPushResult = {
   persisted?: boolean;
   reason?: string;
   state?: SyncResponse;
+  baseFingerprint?: string;
 };
 
 function canSyncToCloud() {
@@ -241,59 +248,210 @@ function applyCloudWorkspace(data: SyncResponse, expectedUserId: string): boolea
   return true;
 }
 
-function notifyCloudStateRestored() {
-  try {
-    const { toast } = useNotification();
-    toast({
-      type: "info",
-      message: "Локальных данных не было — подтянули состояние из облака.",
-      duration: 7000,
-    });
-  } catch (error) {
-    browserLog.warn("sync", "Cloud restore toast failed", {
-      error: String(error),
-    });
-  }
-}
+type PersonalCloudRead = { state: SyncResponse; baseFingerprint: string };
 
-
-function restoreCloudStateAfterBlock(
-  state: SyncResponse,
-  expectedUserId: string,
-): boolean {
-  const tasksBefore = tasksStore.tasks.length;
-  const eventsBefore = calendarEventsStore.events.length;
-  const sentFingerprintLength = workspaceFingerprint(
-    buildCloudWorkspaceSnapshot(),
-  ).length;
-  const cloudBeforeApply = JSON.parse(JSON.stringify(state));
-  if (!applyCloudWorkspace(state, expectedUserId)) return false;
-  persistWorkspaceStores();
-  const restoredFingerprint = workspaceFingerprint(buildCloudWorkspaceSnapshot());
-  if (restoredFingerprint) lastSyncedFingerprint = restoredFingerprint;
-  rememberCloudBaseline(cloudBeforeApply, expectedUserId);
-  browserLog.warn("sync", "Empty workspace blocked by cloud, restored cloud state", {
-    tasks: tasksStore.tasks.length,
-    tasksBefore,
-    events: calendarEventsStore.events.length,
-    eventsBefore,
-    tags: tagsStore.tags.length,
-    branches: branchesStore.branches.length,
-    sentFingerprintLength,
-    restoredFingerprintLength: restoredFingerprint.length,
-    stateIsEmpty:
-      !state.tasks && !state.calendarEvents && !state.branches && !state.tags,
+async function readPersonalCloud(owner: string): Promise<PersonalCloudRead> {
+  const result = await backendFetch<PersonalCloudRead>(syncEndpoint, {
+    query: { userId: owner, protocol: "2" }, ...getBackendFetchOptions(), retry: 0, timeout: 15_000,
   });
-  notifyCloudStateRestored();
-  return true;
+  if (!result?.state || !isSyncFingerprint(result.baseFingerprint) ||
+      await personalSyncFingerprint(result.state) !== result.baseFingerprint) {
+    throw new Error("Unverified cloud baseline");
+  }
+  return result;
 }
 
+function freezePersonalSync(owner: string) {
+  const newlyBlocked = !personalBlocked.has(owner);
+  personalBlocked.add(owner);
+  try {
+    const journal = personalJournal();
+    journal.block(owner);
+    if (newlyBlocked && (!journal.owner() || journal.owner() === owner) && !journal.readDraft(owner)) {
+      journal.saveDraft(owner, buildWorkspaceSnapshot({ persist: false }));
+    }
+  } catch { /* runtime guard still blocks writes; recovery cannot replace without verified backup */ }
+  syncStatus.setState("error");
+  if (newlyBlocked) notifyPersonalSyncConflict();
+}
+
+function isPersonalBlocked(owner: string) {
+  if (personalBlocked.has(owner)) return true;
+  try { return personalJournal().blocked(owner); } catch { return true; }
+}
+
+function notifyPersonalSyncConflict() {
+  try {
+    useNotification().toast({
+      type: "warning", duration: 10000,
+      message: (() => {
+        try {
+          const owner = personalJournal().owner();
+          if (owner && owner !== authStore.currentUser?.id) return "В браузере остались локальные данные другого аккаунта. Сохраним их отдельно перед переключением.";
+        } catch { /* use generic conflict text */ }
+        return "Локальные данные не совпадают с облаком. Синхронизация приостановлена, чтобы ничего не потерять.";
+      })(),
+      action: { label: "Сверить с облаком", handler: () => void recoverPersonalSyncConflict() },
+    });
+  } catch { /* the guard is independent of notification presentation */ }
+}
+
+function acknowledgePersonalSync(owner: string, cloud: string, local: string) {
+  const base = { cloud, local };
+  personalJournal().acknowledge(owner, base);
+  personalBase = base;
+  personalReadyOwner = owner;
+  if (workspaceReady.value && sharedSync.canTrackSharedBoards()) sharedSync.start();
+}
+
+function localWorkspaceIsFresh() {
+  return !tasksStore.tasks.length && !tasksStore.deletedTasks.length &&
+    !tasksStore.completedTasksHistory.length && !tasksStore.completionLog.length &&
+    !calendarEventsStore.events.length && !tagsStore.tags.length && !rewardsStore.rewards.length &&
+    branchesStore.boards.length <= 1 && branchesStore.boards.every(board =>
+      board.name === "Доска" && !board.shared && !board.branches.length && !board.edges.length) &&
+    !branchesStore.branches.length;
+}
+
+async function establishPersonalSync(owner: string, fresh = false) {
+  const journal = personalJournal();
+  if (isPersonalBlocked(owner) || journal.restoring(owner) || journal.archives(owner).length > 0) { freezePersonalSync(owner); return false; }
+  stripDemoWorkspaceIfPresent();
+  const pendingDraft = journal.readDraft(owner, true);
+  if (!journal.resetPending(owner) && pendingDraft && timiSyncFingerprintInput(pendingDraft) !== timiSyncFingerprintInput(buildWorkspaceSnapshot({ persist: false }))) {
+    freezePersonalSync(owner);
+    return false;
+  }
+  const local = buildCloudWorkspaceSnapshot({ persist: false });
+  const localRaw = workspaceFingerprint(local);
+  const localHash = await personalSyncFingerprint(local);
+  const data = await readPersonalCloud(owner);
+  if (!(await authStore.verifySessionIdentity(owner)) || authStore.currentUser?.id !== owner ||
+      workspaceFingerprint(buildCloudWorkspaceSnapshot({ persist: false })) !== localRaw || timiSyncGate.active(owner)) return false;
+  const previousOwner = journal.owner();
+  // Shared browser storage may still contain another account's data.
+  if (previousOwner && previousOwner !== owner && !fresh && !localWorkspaceIsFresh()) {
+    freezePersonalSync(owner);
+    return false;
+  }
+  const decision = decidePersonalSync({
+    remote: data.baseFingerprint, local: localHash, tab: journal.tab(owner),
+    acknowledged: journal.acknowledged(owner), fresh: fresh || localWorkspaceIsFresh() && !journal.tab(owner) && !journal.acknowledged(owner),
+    reset: journal.resetPending(owner), resetBaseline: journal.resetBaseline(owner), blocked: isPersonalBlocked(owner),
+  });
+  if (decision === "conflict") { freezePersonalSync(owner); return false; }
+  if (decision === "push") {
+    // The local snapshot descends from the exact remote baseline read by this tab.
+    personalBase = journal.tab(owner);
+    personalReadyOwner = owner;
+    lastSyncedFingerprint = "";
+    return true;
+  }
+  const resumeShared = decision === "pull" ? sharedSync.pauseForWorkspaceReplacement() : undefined;
+  try {
+    if (decision === "pull") {
+      // Missing slices in a legacy/empty snapshot must not silently preserve
+      // old personal records and upload them against the newer cloud version.
+      emptyWorkspaceStores({ keepInbox: true });
+      if (!applyCloudWorkspace(data.state, owner)) return false;
+    }
+    persistWorkspaceStores();
+    rememberCloudBaseline(data.state, owner);
+    const normalized = buildCloudWorkspaceSnapshot({ persist: false });
+    const normalizedRaw = workspaceFingerprint(normalized);
+    const normalizedHash = await personalSyncFingerprint(normalized);
+    if (authStore.currentUser?.id !== owner || workspaceFingerprint(buildCloudWorkspaceSnapshot({ persist: false })) !== normalizedRaw) return false;
+    acknowledgePersonalSync(owner, data.baseFingerprint, normalizedHash);
+    lastSyncedFingerprint = normalizedHash === data.baseFingerprint ? normalizedRaw : "";
+    syncStatus.setState("synced");
+    return true;
+  } finally { resumeShared?.(); }
+}
+
+async function recoverPersonalSyncConflict() {
+  const owner = authStore.currentUser?.id;
+  if (!owner || !isPersonalBlocked(owner) || recoveringPersonalSync || timiSyncGate.active(owner)) return;
+  recoveringPersonalSync = true;
+  let resumeShared: (() => void) | undefined;
+  try {
+    const journal = personalJournal();
+    const previousOwner = journal.owner();
+    const foreign = Boolean(previousOwner && previousOwner !== owner);
+    if (!await confirm(foreign
+      ? "Сохраним локальные данные предыдущего аккаунта в его отдельной резервной копии и загрузим текущий аккаунт. Продолжить?"
+      : "Сохраним локальную резервную копию и загрузим актуальное состояние из облака. Автоматически объединять конфликтующие изменения небезопасно. Продолжить?",
+      { confirmLabel: "Сохранить копию и загрузить" })) return;
+    if (authStore.currentUser?.id !== owner || journal.owner() !== previousOwner) return;
+    const workspace = buildWorkspaceSnapshot();
+    const fingerprint = workspaceFingerprint(workspace);
+    const downloads: string[] = [];
+    // Only the authenticated owner receives the portable backup. Preserve
+    // foreign local data under its original owner without downloading it.
+    if (foreign) journal.quarantine(previousOwner!, workspace);
+    else {
+      const backup = JSON.stringify({ version: 1, exportedAt: new Date().toISOString(), data: {}, workspace });
+      const key = "cof-personal-conflict-backup:" + owner + ":" + Date.now();
+      localStorage.setItem(key, backup);
+      if (localStorage.getItem(key) !== backup) throw new Error("Conflict backup could not be verified");
+      downloads.push(backup);
+    }
+    const archived = journal.archives(owner);
+    const seen = new Set(foreign ? [] : [fingerprint]);
+    for (const entry of archived) {
+      const record = JSON.parse(entry.backup) as { workspace: Record<string, unknown> };
+      const archivedFingerprint = workspaceFingerprint(record.workspace);
+      if (seen.has(archivedFingerprint)) continue;
+      seen.add(archivedFingerprint);
+      // A pending marker is not a permanent archive until verified here.
+      downloads.push(entry.pending ? journal.preserveBackup(owner, record.workspace) : entry.backup);
+    }
+    const drafts = [journal.readDraft(owner), journal.readDraft(owner, true)];
+    for (const frozenDraft of drafts) {
+      if (!frozenDraft || seen.has(workspaceFingerprint(frozenDraft))) continue;
+      seen.add(workspaceFingerprint(frozenDraft));
+      downloads.push(journal.preserveBackup(owner, frozenDraft));
+    }
+    const data = await readPersonalCloud(owner);
+    if (!(await authStore.verifySessionIdentity(owner)) || authStore.currentUser?.id !== owner ||
+        timiSyncGate.active(owner) || workspaceFingerprint(buildWorkspaceSnapshot({ persist: false })) !== fingerprint) throw new Error("Workspace changed during reconciliation");
+    if (journal.owner() !== previousOwner) throw new Error("Local workspace owner changed during reconciliation");
+    for (const [index, backup] of downloads.entries()) {
+      const url = URL.createObjectURL(new Blob([backup], { type: "application/json" }));
+      const link = document.createElement("a");
+      link.href = url; link.download = `cof-conflict-backup-${index + 1}.json`; link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+    resumeShared = sharedSync.pauseForWorkspaceReplacement();
+    emptyWorkspaceStores({ keepInbox: true });
+    if (!applyCloudWorkspace(data.state, owner)) throw new Error("Cloud workspace could not be loaded");
+    persistWorkspaceStores();
+    rememberCloudBaseline(data.state, owner);
+    const normalized = buildCloudWorkspaceSnapshot({ persist: false });
+    const raw = workspaceFingerprint(normalized);
+    const hash = await personalSyncFingerprint(normalized);
+    if (authStore.currentUser?.id !== owner || raw !== workspaceFingerprint(buildCloudWorkspaceSnapshot({ persist: false }))) throw new Error("Workspace changed during recovery");
+    acknowledgePersonalSync(owner, data.baseFingerprint, hash);
+    journal.clearReset(owner);
+    journal.clearDraft(owner);
+    journal.clearArchives(owner, archived);
+    journal.clearRestore(owner);
+    journal.unblock(owner);
+    personalBlocked.delete(owner);
+    lastSyncedFingerprint = raw;
+    syncBackoffUntil = 0;
+    syncStatus.setState("synced");
+  } catch {
+    syncStatus.setState("error");
+    notifyPersonalSyncConflict();
+  } finally { recoveringPersonalSync = false; resumeShared?.(); }
+}
 
 function rememberCloudBaseline(workspace: unknown, owner: string) {
   workspaceCollapseGuard.reset(owner, workspace);
 }
 
 async function handleCollapseRestore() {
+  let resumeShared: (() => void) | undefined;
   try {
     const restoreUserId = authStore.currentUser?.id
     if (
@@ -303,26 +461,44 @@ async function handleCollapseRestore() {
       return
     }
 
+    const journal = personalJournal();
+    if (isPersonalBlocked(restoreUserId) || !personalBase || personalReadyOwner !== restoreUserId || syncInFlight) return;
+    journal.markRestore(restoreUserId);
+    const beforeRestore = buildWorkspaceSnapshot({ persist: false });
+    const beforeRestoreFingerprint = workspaceFingerprint(beforeRestore);
+    journal.preserveBackup(restoreUserId, beforeRestore);
+    journal.saveDraft(restoreUserId, beforeRestore);
     const result = await backendFetch<{
       workspace: SyncResponse;
+      baseFingerprint: string;
       exportedAt?: string;
     }>(getBackendUrl("/api/backup/restore"), {
       method: "POST",
       ...getBackendFetchOptions(),
-      body: {},
+      body: { userId: restoreUserId, baseFingerprint: personalBase.cloud },
     });
-    if (!result?.workspace) throw new Error("Backup restore returned no workspace");
-    if (!(await authStore.verifySessionIdentity(restoreUserId))) {
-      throw new Error("Cloud session changed during backup restore");
+    if (!result?.workspace || !isSyncFingerprint(result.baseFingerprint) ||
+        await personalSyncFingerprint(result.workspace) !== result.baseFingerprint) throw new Error("Backup restore returned an unverified workspace");
+    if (!(await authStore.verifySessionIdentity(restoreUserId)) ||
+        authStore.currentUser?.id !== restoreUserId ||
+        workspaceFingerprint(buildWorkspaceSnapshot({ persist: false })) !== beforeRestoreFingerprint) {
+      throw new Error("Cloud session or local workspace changed during backup restore");
     }
+    resumeShared = sharedSync.pauseForWorkspaceReplacement();
     const cloudBeforeApply = JSON.parse(JSON.stringify(result.workspace));
     if (!applyCloudWorkspace(result.workspace, restoreUserId)) {
       throw new Error("Cloud account changed during backup restore");
     }
     persistWorkspaceStores();
     rememberCloudBaseline(cloudBeforeApply, restoreUserId);
-    const restoredFingerprint = workspaceFingerprint(buildCloudWorkspaceSnapshot());
-    if (restoredFingerprint) lastSyncedFingerprint = restoredFingerprint;
+    const restoredWorkspace = buildCloudWorkspaceSnapshot({ persist: false });
+    const restoredFingerprint = workspaceFingerprint(restoredWorkspace);
+    const restoredHash = await personalSyncFingerprint(restoredWorkspace);
+    if (authStore.currentUser?.id !== restoreUserId || restoredFingerprint !== workspaceFingerprint(buildCloudWorkspaceSnapshot({ persist: false }))) throw new Error("Workspace changed during restore");
+    acknowledgePersonalSync(restoreUserId, result.baseFingerprint, restoredHash);
+    journal.clearRestore(restoreUserId);
+    journal.clearDraft(restoreUserId);
+    lastSyncedFingerprint = restoredFingerprint;
     browserLog.info("sync", "Collapsed workspace restored from server backup", {
       tasks: tasksStore.tasks.length,
     });
@@ -330,6 +506,8 @@ async function handleCollapseRestore() {
     
     window.location.reload();
   } catch (error) {
+    const owner = authStore.currentUser?.id;
+    if (owner && personalJournal().restoring(owner)) freezePersonalSync(owner);
     browserLog.error("sync", "Collapsed workspace restore failed", {
       error: String(error),
     });
@@ -345,7 +523,7 @@ async function handleCollapseRestore() {
         error: String(notifyError),
       });
     }
-  }
+  } finally { resumeShared?.(); }
 }
 
 function notifyWorkspaceCollapse({ before, current, kind }: WorkspaceCollapse) {
@@ -412,6 +590,9 @@ async function initializeApplication() {
     !timiSyncPaused && import.meta.client &&
     sessionStorage.getItem("cof-workspace-reset") === "1";
   if (workspaceReset) {
+    if (guardedOwner && canSyncToCloud()) {
+      try { personalJournal().markReset(guardedOwner); } catch { freezePersonalSync(guardedOwner); }
+    }
     sessionStorage.removeItem("cof-workspace-reset");
     emptyWorkspaceStores({ includePrefs: true });
   }
@@ -433,51 +614,19 @@ async function initializeApplication() {
     // Never automatically pull over a local conflict draft on restart.
     syncStatus.setState("error");
     notifyTimiSyncConflict();
-  } else if (consumeBackupImportFlag()) {
-    
-    stripDemoWorkspaceIfPresent();
-    await pushToCloud({ intent: "reset" });
-    browserLog.info("sync", "Backup import pushed to cloud");
   } else {
     try {
       const initialSyncUserId = authStore.currentUser?.id;
       if (!initialSyncUserId) throw new Error("Cloud session has no user identity");
-
-      const freshWorkspace =
-        import.meta.client &&
-        sessionStorage.getItem("cof-workspace-fresh") === "1";
-      if (workspaceReset) {
-        await pushToCloud({ intent: "reset" });
-        browserLog.info("sync", "Workspace reset pushed empty state");
-      } else {
-        if (freshWorkspace) {
-          sessionStorage.removeItem("cof-workspace-fresh");
-          emptyWorkspaceStores();
-        }
-
-        syncStatus.setState("syncing");
-        browserLog.info("sync", "Requesting initial sync");
-        const data = await backendFetch<SyncResponse>(syncEndpoint, {
-          query: { userId: initialSyncUserId },
-          ...getBackendFetchOptions(),
-          ...(mobileStartupRequired.value ? { timeout: 15_000, retry: 0 } : {}),
-        });
-        if (!(await authStore.verifySessionIdentity(initialSyncUserId))) {
-          throw new Error("Cloud session changed during initial sync");
-        }
-        const cloudBeforeApply = JSON.parse(JSON.stringify(data));
-        if (!applyCloudWorkspace(data, initialSyncUserId)) {
-          throw new Error("Cloud account changed during initial sync");
-        }
-        rememberCloudBaseline(cloudBeforeApply, initialSyncUserId);
-        const initialSyncPersisted = await pushToCloud();
-        if (initialSyncPersisted) {
-          browserLog.info("sync", "Initial sync completed", {
-            mode: authStore.authMode,
-          });
-        } else {
-          browserLog.warn("sync", "Initial sync loaded but cloud save failed");
-        }
+      if (consumeBackupImportFlag()) personalJournal().markReset(initialSyncUserId);
+      const freshWorkspace = sessionStorage.getItem("cof-workspace-fresh") === "1";
+      if (freshWorkspace) {
+        sessionStorage.removeItem("cof-workspace-fresh");
+        emptyWorkspaceStores();
+      }
+      syncStatus.setState("syncing");
+      if (await establishPersonalSync(initialSyncUserId, freshWorkspace)) {
+        await pushToCloud();
       }
     } catch (error) {
       stripDemoWorkspaceIfPresent();
@@ -491,11 +640,12 @@ async function initializeApplication() {
   pruneExpiredTaskRecords();
   tagsStore.normalizeTags(tasksStore.tasks);
   tasksStore.reconcileCompletionStats();
-  uiStore.resolveInitialNavigation(initialPath, route.fullPath, initialMobileAppRoute && window.innerWidth < 768);
+  uiStore.resolveInitialNavigation(initialPath, route.fullPath, initialMobileAppRoute && isMobileViewportNow());
   workspaceReady.value = true;
   syncStatus.setRetry(() => {
     const owner = authStore.currentUser?.id;
     if (owner && timiSyncGate.blocked(owner)) void recoverTimiSyncConflict();
+    else if (owner && isPersonalBlocked(owner)) void recoverPersonalSyncConflict();
     else void pushToCloud();
   });
   window.addEventListener("online", handleOnline);
@@ -526,7 +676,7 @@ async function initializeApplication() {
     );
   });
   syncInterval = window.setInterval(() => {
-    void pushToCloud();
+    void pollCloudSync();
   }, CLOUD_SYNC_INTERVAL_MS);
 
 
@@ -568,13 +718,13 @@ async function initializeApplication() {
     })
   }));
   if (friendsApi.canUseFriends()) friendsApi.start();
-  if (sharedSync.canUseSharedBoards()) sharedSync.start();
+  if (sharedSync.canTrackSharedBoards()) sharedSync.start();
   watch(
-    () => [authStore.isAuthenticated, accessStore.isDemo, authStore.authMode] as const,
+    () => [authStore.isAuthenticated, accessStore.isDemo, authStore.authMode, authStore.currentUser?.id] as const,
     () => {
       if (friendsApi.canUseFriends()) friendsApi.start();
       else friendsApi.stop();
-      if (sharedSync.canUseSharedBoards()) sharedSync.start();
+      if (sharedSync.canTrackSharedBoards()) sharedSync.start();
       else sharedSync.stop();
     },
   );
@@ -633,13 +783,19 @@ function getSyncErrorStatus(error: unknown): number | null {
   return typeof status === "number" && Number.isInteger(status) ? status : null;
 }
 
+async function pollCloudSync(): Promise<boolean> {
+  // Signed-out and demo sessions do not need a background retry. Keep the
+  // authenticated watchdog even when clean: not every persisted field emits
+  // a subscribed mutation (e.g. settings and shallow graph edges).
+  return canSyncToCloud() ? pushToCloud() : false;
+}
+
 async function pushToCloud(
-  options: { intent?: "sync" | "reset"; attempt?: number } = {},
+  options: { intent?: "sync" | "reset" } = {},
 ): Promise<boolean> {
-  const intent = options.intent ?? "sync";
-  const attempt = options.attempt ?? 0;
+  let intent = options.intent ?? "sync";
   const guardOwner = authStore.currentUser?.id;
-  if (guardOwner && timiSyncGate.active(guardOwner)) return false;
+  if (guardOwner && (timiSyncGate.active(guardOwner) || recoveringPersonalSync)) return false;
   if (accessStore.isDemo) {
     syncStatus.setState("local");
     browserLog.info("sync", "Skip sync: demo mode");
@@ -651,6 +807,7 @@ async function pushToCloud(
     return false;
   }
   if (!navigator.onLine) {
+    if (guardOwner && personalReadyOwner === guardOwner) rememberPendingPersonalDraft(guardOwner);
     syncStatus.setState("offline");
     browserLog.warn("sync", "Skip sync: offline");
     return false;
@@ -670,19 +827,45 @@ async function pushToCloud(
     return false;
   }
 
+  if (isPersonalBlocked(requestUserId)) { freezePersonalSync(requestUserId); return false; }
+  if (personalJournal().restoring(requestUserId)) return false;
+  if (personalReadyOwner !== requestUserId || !personalBase) {
+    if (syncInFlight) return false;
+    syncInFlight = true;
+    try {
+      if (!await establishPersonalSync(requestUserId)) return false;
+    } catch {
+      syncBackoffUntil = Date.now() + 30_000;
+      syncStatus.setState("error");
+      return false;
+    } finally { syncInFlight = false; }
+  }
+  if (!personalBase || personalReadyOwner !== requestUserId) return false;
+  intent = personalJournal().resetPending(requestUserId) ? "reset" : intent;
+  const baseline = personalBase.cloud;
+  if (intent === "reset" && personalJournal().resetBaseline(requestUserId) !== baseline) {
+    freezePersonalSync(requestUserId);
+    return false;
+  }
+
   branchesStore.flushActiveBoard();
-  // Freeze the same state for both the warning and the actual cloud request.
-  const workspace = JSON.parse(JSON.stringify(buildCloudWorkspaceSnapshot())) as ReturnType<typeof buildCloudWorkspaceSnapshot>;
+  // Capture the serialized state once. A clean watchdog tick need not parse
+  // the full workspace and then serialize it again merely to compare it.
+  const fingerprint = JSON.stringify(buildCloudWorkspaceSnapshot({ persist: false }));
   if (authStore.currentUser?.id !== requestUserId) return false;
-  const fingerprint = workspaceFingerprint(workspace);
   if (
-    fingerprint &&
+    intent === "sync" && fingerprint &&
     fingerprint === lastSyncedFingerprint &&
     syncStatus.state.value === "synced"
   ) {
     return true;
   }
 
+  // Freeze exactly the captured state for both the warning and the request.
+  const workspace = JSON.parse(fingerprint) as ReturnType<typeof buildCloudWorkspaceSnapshot>;
+  // Journal a tab's unsent changes before transport. Another tab may update
+  // shared localStorage while this tab is offline or waiting for the server.
+  rememberPendingPersonalDraft(requestUserId);
   const collapseAssessment = workspaceCollapseGuard.assess(requestUserId, workspace);
   syncInFlight = true;
   try {
@@ -697,48 +880,42 @@ async function pushToCloud(
     // A proposal can arrive during session verification; the pending gate
     // must block this already queued untagged request too.
     if (timiSyncGate.active(requestUserId)) return false;
+    const outgoingHash = await personalSyncFingerprint(workspace);
+    if (authStore.currentUser?.id !== requestUserId || personalReadyOwner !== requestUserId ||
+        personalBase?.cloud !== baseline || timiSyncGate.active(requestUserId) || isPersonalBlocked(requestUserId)) return false;
     syncStatus.setState("syncing");
     browserLog.info("sync", "Sending cloud sync payload", { intent });
-    const result = await backendFetch<SyncPushResult>(syncEndpoint, {
-      method: "POST",
-      ...getBackendFetchOptions(),
-      ...(mobileStartupRequired.value && !workspaceReady.value ? { timeout: 15_000, retry: 0 } : {}),
-      body: {
-        userId: requestUserId,
-        ...workspace,
-        intent,
-      },
-    });
+    const body = { userId: requestUserId, ...workspace, intent, baseFingerprint: baseline };
+    let result: SyncPushResult | undefined;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        result = await backendFetch<SyncPushResult>(syncEndpoint, {
+          method: "POST", ...getBackendFetchOptions(), retry: 0, timeout: 15_000, body,
+        });
+        break;
+      } catch (error) {
+        if (attempt || getSyncErrorStatus(error) === 409 || !navigator.onLine ||
+            authStore.currentUser?.id !== requestUserId || timiSyncGate.active(requestUserId)) throw error;
+        await new Promise(resolve => setTimeout(resolve, 1200));
+        if (authStore.currentUser?.id !== requestUserId || timiSyncGate.active(requestUserId) ||
+            isPersonalBlocked(requestUserId)) return false;
+      }
+    }
     // An older ordinary response must not restore a full workspace over an
     // optimistic tagged mutation that started while it was in flight.
     if (authStore.currentUser?.id !== requestUserId || timiSyncGate.active(requestUserId)) return false;
-    if (result && result.persisted === false) {
-      if (
-        result.reason === "blocked-empty-overwrite" &&
-        result.state &&
-        !cloudRestoreAttempted
-      ) {
-        
-        
-        
-        
-        cloudRestoreAttempted = true;
-        if (restoreCloudStateAfterBlock(result.state, requestUserId)) {
-          syncBackoffUntil = 0;
-          syncStatus.setState("synced");
-          return true;
-        }
-      }
-      if (result.reason === "blocked-empty-overwrite") {
-        
-        
-        browserLog.error("sync", "Cloud state restore did not stop empty overwrite", {
-          restoreAttempted: cloudRestoreAttempted,
-        });
-      }
-      throw new Error("Sync not persisted");
+    if (result?.persisted === false && result.reason === "blocked-empty-overwrite") {
+      freezePersonalSync(requestUserId);
+      return false;
     }
-    cloudRestoreAttempted = false;
+    // A legacy server that ignores the baseline cannot acknowledge protocol v2.
+    if (result?.persisted !== true || result.baseFingerprint !== outgoingHash) {
+      freezePersonalSync(requestUserId);
+      return false;
+    }
+    acknowledgePersonalSync(requestUserId, outgoingHash, outgoingHash);
+    if (intent === "reset") personalJournal().clearReset(requestUserId);
+    if (workspaceFingerprint(buildCloudWorkspaceSnapshot({ persist: false })) === fingerprint) personalJournal().clearDraft(requestUserId);
     lastSyncedFingerprint = fingerprint;
     syncBackoffUntil = 0;
     syncStatus.setState("synced");
@@ -752,13 +929,8 @@ async function pushToCloud(
     }
     return true;
   } catch (error) {
-    if (timiSyncGate.active(requestUserId)) return false;
-    if (attempt < 1 && navigator.onLine) {
-      browserLog.warn("sync", "Cloud sync retrying once");
-      await new Promise((resolve) => setTimeout(resolve, 1200));
-      syncInFlight = false;
-      return pushToCloud({ intent, attempt: attempt + 1 });
-    }
+    if (authStore.currentUser?.id !== requestUserId || timiSyncGate.active(requestUserId)) return false;
+    if (getSyncErrorStatus(error) === 409) { freezePersonalSync(requestUserId); return false; }
     syncBackoffUntil = Date.now() + (navigator.onLine ? 30_000 : 5_000);
     syncStatus.setState(navigator.onLine ? "error" : "offline");
     browserLog.error("sync", "Cloud sync failed", {
@@ -781,14 +953,14 @@ async function pushToCloud(
 // for an older ordinary request, and transport retry never changes it.
 async function captureTimiBaseline(owner: string, requestId: string): Promise<string | undefined> {
   const valid = () => authStore.currentUser?.id === owner && timiSyncGate.requestId(owner) === requestId;
-  if (!valid() || !workspaceReady.value || !canSyncToCloud() || !globalThis.crypto?.subtle) return undefined;
+  if (!valid() || !workspaceReady.value || !canSyncToCloud() || !globalThis.crypto?.subtle || isPersonalBlocked(owner) || personalJournal().restoring(owner) || personalReadyOwner !== owner) return undefined;
   branchesStore.flushActiveBoard();
-  const canonical = timiSyncFingerprintInput(buildCloudWorkspaceSnapshot());
+  const canonical = timiSyncFingerprintInput(buildCloudWorkspaceSnapshot({ persist: false }));
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(canonical));
   // No pre-sync to force a match; the server checks the frozen local baseline
   // against the pre-proposal canonical cloud state. Reject any local drift too.
   branchesStore.flushActiveBoard();
-  if (!valid() || canonical !== timiSyncFingerprintInput(buildCloudWorkspaceSnapshot())) return undefined;
+  if (!valid() || canonical !== timiSyncFingerprintInput(buildCloudWorkspaceSnapshot({ persist: false }))) return undefined;
   return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
@@ -796,7 +968,7 @@ async function publishTimiWorkspace(owner: string, requestId: string, baseFinger
   const valid = () => authStore.currentUser?.id === owner && timiSyncGate.requestId(owner) === requestId;
   if (!valid() || !canSyncToCloud() || !navigator.onLine) return 'unavailable';
   branchesStore.flushActiveBoard();
-  const frozen = JSON.parse(JSON.stringify(buildCloudWorkspaceSnapshot())) as ReturnType<typeof buildCloudWorkspaceSnapshot>;
+  const frozen = JSON.parse(JSON.stringify(buildCloudWorkspaceSnapshot({ persist: false }))) as ReturnType<typeof buildCloudWorkspaceSnapshot>;
   const fingerprint = workspaceFingerprint(frozen);
   const collapseAssessment = workspaceCollapseGuard.assess(owner, frozen);
   const body = { userId: owner, ...frozen, intent: 'sync', timiRequestId: requestId, timiBaseFingerprint: baseFingerprint };
@@ -821,6 +993,10 @@ async function publishTimiWorkspace(owner: string, requestId: string, baseFinger
           notifyTimiSyncConflict();
           return 'persisted-paused';
         }
+        const outgoingHash = await personalSyncFingerprint(frozen);
+        if (!valid()) return 'unavailable';
+        acknowledgePersonalSync(owner, outgoingHash, outgoingHash);
+        if (workspaceFingerprint(buildCloudWorkspaceSnapshot({ persist: false })) === fingerprint) personalJournal().clearDraft(owner);
         lastSyncedFingerprint = fingerprint;
         syncBackoffUntil = 0;
         syncStatus.setState('synced');
@@ -860,6 +1036,7 @@ async function recoverTimiSyncConflict() {
   if (!owner || !timiSyncGate.blocked(owner) || recoveringTimiSync) return;
   const requestId = timiSyncGate.requestId(owner)!;
   recoveringTimiSync = true;
+  let resumeShared: (() => void) | undefined;
   try {
     if (!await confirm('Сначала сохраним локальную резервную копию. Затем загрузим актуальные данные из облака вместо локального состояния. Продолжить?', { confirmLabel: 'Сохранить копию и загрузить' })) return;
     if (authStore.currentUser?.id !== owner || timiSyncGate.requestId(owner) !== requestId) return;
@@ -871,22 +1048,27 @@ async function recoverTimiSyncConflict() {
     const backupKey = 'cof-timi-conflict-backup:' + owner + ':' + requestId + ':recovery:' + Date.now();
     localStorage.setItem(backupKey, backup);
     if (localStorage.getItem(backupKey) !== backup) throw new Error('Conflict backup could not be verified');
-    const data = await backendFetch<SyncResponse>(syncEndpoint, {
-      query: { userId: owner }, ...getBackendFetchOptions(), retry: 0, timeout: 15000,
-    });
+    const cloud = await readPersonalCloud(owner);
+    const data = cloud.state;
     branchesStore.flushActiveBoard();
     if (authStore.currentUser?.id !== owner || timiSyncGate.requestId(owner) !== requestId ||
-        workspaceFingerprint(buildWorkspaceSnapshot()) !== fingerprint ||
+        workspaceFingerprint(buildWorkspaceSnapshot({ persist: false })) !== fingerprint ||
         !(await authStore.verifySessionIdentity(owner))) throw new Error('Workspace changed during reconciliation');
     // Identity verification itself is asynchronous; recapture before replacing.
     branchesStore.flushActiveBoard();
-    if (authStore.currentUser?.id !== owner || workspaceFingerprint(buildWorkspaceSnapshot()) !== fingerprint ||
+    if (authStore.currentUser?.id !== owner || workspaceFingerprint(buildWorkspaceSnapshot({ persist: false })) !== fingerprint ||
         !data || !data.tasks || !data.branches) throw new Error('Cloud workspace incomplete or local data changed');
+    resumeShared = sharedSync.pauseForWorkspaceReplacement();
     const cloudBeforeApply = JSON.parse(JSON.stringify(data));
     if (!applyCloudWorkspace(data, owner)) throw new Error('Cloud workspace was not loaded');
     persistWorkspaceStores();
     rememberCloudBaseline(cloudBeforeApply, owner);
-    lastSyncedFingerprint = workspaceFingerprint(buildCloudWorkspaceSnapshot());
+    const normalized = buildCloudWorkspaceSnapshot({ persist: false });
+    const normalizedRaw = workspaceFingerprint(normalized);
+    const normalizedHash = await personalSyncFingerprint(normalized);
+    if (authStore.currentUser?.id !== owner || workspaceFingerprint(buildCloudWorkspaceSnapshot({ persist: false })) !== normalizedRaw) throw new Error('Workspace changed during reconciliation');
+    acknowledgePersonalSync(owner, cloud.baseFingerprint, normalizedHash);
+    lastSyncedFingerprint = normalizedRaw;
     if (!timiSyncGate.recover(owner, requestId)) throw new Error('Conflict marker changed');
     syncStatus.setState('synced');
     // Give the user a portable recovery copy as well as an owner-scoped local backup.
@@ -897,7 +1079,7 @@ async function recoverTimiSyncConflict() {
   } catch {
     syncStatus.setState('error');
     notifyTimiSyncConflict();
-  } finally { recoveringTimiSync = false; }
+  } finally { recoveringTimiSync = false; resumeShared?.(); }
 }
 
 const unregisterTimiPublisher = timiSyncGate.register(publishTimiWorkspace, captureTimiBaseline);
@@ -957,10 +1139,26 @@ function scheduleNextReset() {
 }
 
 
+function rememberPendingPersonalDraft(owner: string) {
+  try {
+    const journal = personalJournal();
+    if (journal.owner() !== owner || isPersonalBlocked(owner) && personalReadyOwner !== owner) return;
+    if (workspaceFingerprint(buildCloudWorkspaceSnapshot({ persist: false })) !== lastSyncedFingerprint) {
+      journal.saveDraft(owner, buildWorkspaceSnapshot({ persist: false }));
+    }
+  } catch {
+    // Do not falsely acknowledge a failed local journal. The live stores
+    // retain the edit and server CAS still prevents a stale overwrite.
+    browserLog.warn("sync", "Could not preserve a tab's pending draft");
+  }
+}
+
 function autoBackupOnPageHide(event: PageTransitionEvent) {
   if (event.persisted) return;
-  if (accessStore.isDemo || !settingsStore.autoBackup) return;
-  saveAutoBackup();
-  settingsStore.recordBackup();
+  const owner = authStore.currentUser?.id;
+  if (!accessStore.isDemo && settingsStore.autoBackup) {
+    try { saveAutoBackup(); settingsStore.recordBackup(); } catch { /* local journal still gets a chance */ }
+  }
+  if (owner && canSyncToCloud()) rememberPendingPersonalDraft(owner);
 }
 </script>

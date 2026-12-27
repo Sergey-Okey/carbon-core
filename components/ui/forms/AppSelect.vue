@@ -11,12 +11,14 @@
     @keydown.esc="handleRootEsc"
   >
     <button
+      ref="triggerRef"
       :id="id"
       type="button"
       class="select-trigger"
       :disabled="disabled"
       :aria-label="ariaLabel"
       :aria-expanded="isOpen"
+      :aria-controls="isOpen ? menuId : undefined"
       :aria-invalid="invalid || undefined"
       :data-invalid="invalid ? '' : undefined"
       aria-haspopup="listbox"
@@ -38,13 +40,22 @@
       <Transition name="select-pop">
         <div
           v-if="isOpen"
+          :id="menuId"
           ref="menuRef"
           class="select-menu"
           :class="menuPlacement"
           :style="menuStyle"
           role="listbox"
+          :aria-label="ariaLabel || placeholder"
           tabindex="-1"
-          @keydown.esc.stop="close"
+          @keydown.esc.stop.prevent="closeAndRestoreFocus"
+          @keydown.down.stop.prevent="moveHighlight(1)"
+          @keydown.up.stop.prevent="moveHighlight(-1)"
+          @keydown.home.stop.prevent="focusEdge(false)"
+          @keydown.end.stop.prevent="focusEdge(true)"
+          @keydown.enter.stop.prevent="selectHighlighted"
+          @keydown.space.stop.prevent="selectHighlighted"
+          @keydown.tab.stop="handleMenuTab"
         >
           <button
             v-for="(option, index) in options"
@@ -57,9 +68,10 @@
             }"
             :style="{ '--option-color': option.color || 'var(--color-accent)' }"
             :disabled="option.disabled"
+            tabindex="-1"
             role="option"
             :aria-selected="option.value === modelValue"
-            @mouseenter="highlightedIndex = index"
+            @focus="highlightedIndex = index"
             @click="selectOption(option)"
           >
             <span class="option-copy">
@@ -103,6 +115,8 @@ const emit = defineEmits<{
 }>()
 
 const rootRef = ref<HTMLElement | null>(null)
+const triggerRef = ref<HTMLButtonElement | null>(null)
+const menuId = useId()
 const menuRef = ref<HTMLElement | null>(null)
 const isOpen = ref(false)
 const highlightedIndex = ref(-1)
@@ -115,25 +129,69 @@ const selectedOption = computed(() =>
 
 function open() {
   if (props.disabled) return
-  const selectedIndex = props.options.findIndex((option) => option.value === props.modelValue)
+  const selectedIndex = props.options.findIndex((option) => option.value === props.modelValue && !option.disabled)
   highlightedIndex.value = selectedIndex === -1 ? firstEnabledIndex() : selectedIndex
   isOpen.value = true
-  nextTick(updateMenuPosition)
+  nextTick(() => {
+    updateMenuPosition()
+    focusHighlighted()
+  })
 }
 
 function close() {
   isOpen.value = false
 }
 
+function closeAndRestoreFocus() {
+  close()
+  triggerRef.value?.focus({ preventScroll: true })
+}
+
+function focusHighlighted() {
+  if (!isOpen.value || !menuRef.value) return
+  const option = menuRef.value.querySelectorAll<HTMLButtonElement>('[role="option"]')[highlightedIndex.value]
+  if (option && !option.disabled) {
+    option.focus({ preventScroll: true })
+    option.scrollIntoView?.({ block: 'nearest' })
+  } else menuRef.value.focus({ preventScroll: true })
+}
+
+function focusEdge(last: boolean) {
+  if (last) {
+    let index = props.options.length - 1
+    while (index >= 0 && props.options[index].disabled) index -= 1
+    highlightedIndex.value = index
+  } else highlightedIndex.value = firstEnabledIndex()
+  focusHighlighted()
+}
+
+function handleMenuTab(event: KeyboardEvent) {
+  // The listbox is teleported out of its modal. Continue tab navigation
+  // relative to the trigger instead of the listbox's position in the body.
+  const trigger = triggerRef.value
+  closeAndRestoreFocus()
+  const modal = trigger?.closest('.app-modal')
+  if (!modal || !trigger) return
+  const controls = Array.from(modal.querySelectorAll<HTMLElement>(
+    'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [contenteditable="true"], [tabindex]:not([tabindex="-1"])'
+  )).filter((el) => el.tabIndex >= 0 && !el.closest('[inert]') &&
+    !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length))
+  const index = controls.indexOf(trigger)
+  if (index < 0 || !controls.length) return
+  event.preventDefault()
+  const next = (index + (event.shiftKey ? -1 : 1) + controls.length) % controls.length
+  controls[next]?.focus()
+}
+
 function handleRootEsc(event: KeyboardEvent) {
   if (!isOpen.value) return
   event.preventDefault()
   event.stopPropagation()
-  close()
+  closeAndRestoreFocus()
 }
 
 function toggle() {
-  if (isOpen.value) close()
+  if (isOpen.value) closeAndRestoreFocus()
   else open()
 }
 
@@ -191,11 +249,12 @@ function moveHighlight(direction: 1 | -1) {
 
   if (!props.options.length) return
 
-  let nextIndex = highlightedIndex.value
+  let nextIndex = highlightedIndex.value < 0 && direction < 0 ? 0 : highlightedIndex.value
   for (let index = 0; index < props.options.length; index += 1) {
     nextIndex = (nextIndex + direction + props.options.length) % props.options.length
     if (!props.options[nextIndex].disabled) {
       highlightedIndex.value = nextIndex
+      focusHighlighted()
       return
     }
   }
@@ -214,7 +273,7 @@ function selectHighlighted() {
 function selectOption(option: AppSelectOption) {
   if (option.disabled) return
   emit('update:modelValue', option.value)
-  close()
+  closeAndRestoreFocus()
 }
 
 function handleDocumentPointerDown(event: PointerEvent) {

@@ -90,6 +90,7 @@ export function computeStreak(
   let run = 0
   let prevDate: string | null = null
   for (const [date, count] of sortedDates) {
+    if (date > todayKey) break
     if (count > 0) {
       if (prevDate) {
         const prev = new Date(`${prevDate}T12:00:00`)
@@ -113,6 +114,8 @@ export type AnalyticsHistoryEntry = { date: string; count: number }
 
 export type AnalyticsLogLike = {
   at: number
+  id?: string
+  dateKey?: string
   taskId: string
   type?: string
   title?: string
@@ -129,6 +132,7 @@ export type AnalyticsTaskLike = {
 
 export type AnalyticsCompletionEvent = {
   at: number
+  dateKey?: string
   taskId: string
   type: string
   title: string
@@ -136,6 +140,16 @@ export type AnalyticsCompletionEvent = {
 
 function isPurchase(type?: string) {
   return type === 'PURCHASE'
+}
+
+function validTimestamp(at: number | undefined): at is number {
+  return typeof at === 'number' && at > 0 && Number.isFinite(new Date(at).getTime())
+}
+
+export function completionDateKey(event: { at: number; dateKey?: string }): string {
+  const key = event.dateKey
+  if (key && /^\d{4}-\d{2}-\d{2}$/.test(key) && getLocalDateKey(new Date(`${key}T12:00:00`)) === key) return key
+  return getLocalDateKey(new Date(event.at))
 }
 
 function bumpCount(map: Map<string, number>, date: string, delta = 1) {
@@ -150,7 +164,7 @@ export function collectTaskCompletionEvents(
   const seen = new Set<string>()
 
   function push(task: AnalyticsTaskLike, at: number | undefined) {
-    if (!task.id || !at) return
+    if (!task.id || !validTimestamp(at)) return
     const key = `${task.id}:${at}`
     if (seen.has(key)) return
     seen.add(key)
@@ -183,24 +197,16 @@ export function mergeActivityCounts(input: {
     historyMap.set(item.date, Math.max(historyMap.get(item.date) || 0, item.count || 0))
   }
 
-  const logMap = new Map<string, number>()
-  for (const entry of input.log || []) {
-    if (!entry?.at) continue
-    bumpCount(logMap, getLocalDateKey(new Date(entry.at)))
+  // The log and task timestamps are partially overlapping event sources.
+  // The legacy day totals have no event IDs; treat them as a floor, not another source to sum.
+  const eventMap = new Map<string, number>()
+  for (const event of mergeCompletionEvents(input)) {
+    bumpCount(eventMap, completionDateKey(event))
   }
 
-  const taskMap = new Map<string, number>()
-  for (const event of collectTaskCompletionEvents(input.tasks || [])) {
-    bumpCount(taskMap, getLocalDateKey(new Date(event.at)))
-  }
-
-  const merged = new Map<string, number>()
-  const dates = new Set([...historyMap.keys(), ...logMap.keys(), ...taskMap.keys()])
-  for (const date of dates) {
-    merged.set(
-      date,
-      Math.max(historyMap.get(date) || 0, logMap.get(date) || 0, taskMap.get(date) || 0)
-    )
+  const merged = new Map(historyMap)
+  for (const [date, count] of eventMap) {
+    merged.set(date, Math.max(merged.get(date) || 0, count))
   }
   return merged
 }
@@ -209,23 +215,35 @@ export function mergeCompletionEvents(input: {
   log?: AnalyticsLogLike[]
   tasks?: AnalyticsTaskLike[]
 }): AnalyticsCompletionEvent[] {
-  const fromLog: AnalyticsCompletionEvent[] = []
+  const events: AnalyticsCompletionEvent[] = []
   const seen = new Set<string>()
-  for (const entry of input.log || []) {
-    if (!entry?.at || !entry.taskId) continue
-    const key = `${entry.taskId}:${entry.at}`
-    if (seen.has(key)) continue
+  const seenIds = new Set<string>()
+  const seenHabitDays = new Set<string>()
+
+  function push(event: AnalyticsCompletionEvent) {
+    const key = `${event.taskId}:${event.at}`
+    if (seen.has(key)) return
     seen.add(key)
-    fromLog.push({
+    if (event.type === 'HABIT') {
+      const dayKey = `${event.taskId}:${completionDateKey(event)}`
+      if (seenHabitDays.has(dayKey)) return
+      seenHabitDays.add(dayKey)
+    }
+    events.push(event)
+  }
+
+  for (const entry of input.log || []) {
+    if (!entry || !validTimestamp(entry.at) || !entry.taskId || isPurchase(entry.type)) continue
+    if (entry.id && seenIds.has(entry.id)) continue
+    if (entry.id) seenIds.add(entry.id)
+    push({
       at: entry.at,
+      ...(entry.dateKey ? { dateKey: entry.dateKey } : {}),
       taskId: entry.taskId,
       type: entry.type || 'TASK_DAY',
       title: entry.title || 'Задача',
     })
   }
-
-  const extra = collectTaskCompletionEvents(input.tasks || []).filter(
-    (event) => !seen.has(`${event.taskId}:${event.at}`)
-  )
-  return [...fromLog, ...extra].sort((a, b) => b.at - a.at)
+  for (const event of collectTaskCompletionEvents(input.tasks || [])) push(event)
+  return events.sort((a, b) => b.at - a.at)
 }

@@ -78,7 +78,7 @@ const barRatio = (widget: TimiInfoWidget, index: number) => barKinds.has(widget.
   &__glyph {
     flex: 0 0 auto;
     color: var(--timi-accent, var(--color-accent));
-    margin-block-start: 2px;
+    margin-block-start: var(--inline-glyph-optical-offset);
   }
   h3 {
     margin: 0;

@@ -26,9 +26,13 @@ function explicitResult(text: string): ResultKind | null {
   const command = text.replace(/^(?:(?:тими|да|пожалуйста|давай|ок)[,:\s]+)*/iu, '')
   if (/^(?:запиши|добавь|перенеси|примени|нанеси)\s+(?:(?:этот|готовый|предыдущий|наш)\s+)?план\s+на\s+(?:(?:текущую|выбранную|активную|эту)\s+)?доску(?:[\s\p{P}]|$)/iu.test(command)) return 'plan'
   if (ROUTINE.test(command)) return null
+  if (/^(?:создай|добавь)\s+(?:мне\s+)?\d+\s+задач\p{L}*(?:[\s\p{P}]|$)/iu.test(command)) return null
   if (/^(?:(?:я\s+)?хочу\s+)?(?:напиш\p{L}*|напис\p{L}*|состав\p{L}*|подготов\p{L}*|созда\p{L}*)\s+(?:письмо|сообщение|текст|реплику|пост|ответ клиенту)(?=$|[\s\p{P}])/iu.test(command)) return null
   if (READ_OR_DISCUSS.test(command) || CONVERSATION.test(text)) return null
   if (OPTIONS.test(text)) return 'options'
+  // Counted stage requests (including plus, range and bounds) are planners
+  // even without the word «план». Do not promote numeric task titles or edits.
+  if (/^(?:добавь|создай|предложи|придумай|разбей|распиши|составь|построй|сделай|подготовь)\s+(?:мне\s+)?(?:(?:подробное\s+)?(?:дерево|древо)\s+(?:из\s+)?)?(?:(?:не\s+(?:меньше|менее|более|больше)|как\s+минимум|хотя\s+бы|минимум|максимум|примерно|около|приблизительно|ориентировочно|более|больше|менее|меньше|от|до)\s+)?\d+(?:\s*(?:[-–—]|до)\s*\d+)?\s*(?:\+|и\s+(?:более|больше|выше))?\s+этап\p{L}*/iu.test(command)) return 'stages'
   if (/^(?:добавь|создай|предложи|придумай|разбей|распиши)(?:\s+[\p{L}\d]+){0,4}\s+(?:этап|вех)/iu.test(command)) return 'stages'
   if (COMPLEX.test(command) || PLAN.test(command) || ASPIRATION.test(command) || /^составь\s+плн/iu.test(command)) return 'plan'
   if (STAGES.test(text)) return 'stages'

@@ -22,14 +22,14 @@ test('the offer ends at midnight in Moscow, including the final second', () => {
 
 const source = await readFile(new URL('../server/api/subscription/status.get.ts', import.meta.url), 'utf8')
 const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } })
-function statusHandler({ now, renewalPrice, configured = true, entitlement }) {
+function statusHandler({ now, renewalPrice, configured = true, verified = true, entitlement }) {
   const exports = {}
   runInNewContext(outputText, {
     exports, Date: { now: () => now }, defineEventHandler: fn => fn,
     require: () => ({
       requireAuthSession: () => ({ id: 'fixture' }), enforceRateLimit: async () => {},
       getActorSubscription: async () => entitlement,
-      isHostedCheckoutAvailable: () => configured,
+      checkHostedCheckoutReadiness: async () => ({available:configured&&verified,requiresVerifiedEmail:configured&&!verified,checkoutUrl:configured&&verified?'https://auth.robokassa.ru/RecurringSubscriptionPage/Subscription/Subscribe?SubscriptionId=a1234567-89ab-cdef-0123-456789abcdef':''}),
       isNewSubscriptionOfferAvailable, SUBSCRIPTION_RENEWAL_PRICE: renewalPrice,
     }),
   })
@@ -54,4 +54,8 @@ test('expired promotion does not change paid or permanent entitlement', async ()
     assert.equal(result.permanent, entitlement.permanent)
     assert.equal(result.checkoutAvailable, false)
   }
+})
+ test('unverified payer cannot start checkout',async()=>{
+ const result=await statusHandler({now:before,renewalPrice:250,verified:false,entitlement:{active:false,expiresAt:''}})
+ assert.equal(result.checkoutAvailable,false);assert.equal(result.checkoutRequiresVerifiedEmail,true)
 })

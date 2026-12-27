@@ -123,7 +123,7 @@ onBeforeUnmount(() => viewer.value?.close())
     block-size: var(--touch-target);
     border-radius: var(--radius-full);
     background-color: var(--timi-accent, var(--color-accent));
-    color: var(--color-text-inverse);
+    color: var(--timi-accent-ink, var(--color-accent-ink, var(--color-text-inverse)));
   }
   &__placeholder { color: var(--color-text-secondary); }
   &__fallback {

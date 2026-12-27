@@ -18,24 +18,29 @@ export default defineEventHandler(async (event) => {
   const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : ''
   if (!email.includes('@')) throw createError({ statusCode: 400, statusMessage: 'Email is required' })
 
-  const verification = await createEmailVerificationCode(email)
-  if (!verification) return { ok: true, sent: false }
+  // Respond identically before account lookup or mail delivery completes.
+  event.waitUntil(Promise.resolve().then(async () => {
+    const verification = await createEmailVerificationCode(email)
+    if (!verification) return
 
-  const sent = await sendMail({
-    to: verification.email,
-    subject: 'Новый код подтверждения Core of Life',
-    text: [
-      `${verification.name}, здравствуйте.`,
-      '',
-      'Ваш новый код подтверждения email:',
-      '',
-      verification.code,
-      '',
-      'Код действует 15 минут.',
-      '',
-      'Core of Life',
-    ].join('\n'),
-  })
+    await sendMail({
+      to: verification.email,
+      subject: 'Новый код подтверждения Core of Life',
+      text: [
+        `${verification.name}, здравствуйте.`,
+        '',
+        'Ваш новый код подтверждения email:',
+        '',
+        verification.code,
+        '',
+        'Код действует 15 минут.',
+        '',
+        'Core of Life',
+      ].join('\n'),
+    })
+  }).catch(() => {
+    console.error('[auth] verification resend job failed')
+  }))
 
-  return { ok: true, sent }
+  return { ok: true, accepted: true }
 })

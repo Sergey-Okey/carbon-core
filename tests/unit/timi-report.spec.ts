@@ -38,7 +38,7 @@ describe('TimiReport', () => {
     const wrapper = mount(TimiReport, {
       props: { actions: [row(), row({ id: 'timi-action-2' })] },
     })
-    expect(wrapper.get('.timi-report__title').text()).toBe('Что изменил Тими')
+    expect(wrapper.get('.timi-report__title').text()).toBe('Локальные изменения')
     expect(wrapper.get('.timi-report__count').text()).toBe('2 строки')
     expect(wrapper.get('.timi-report__close').attributes('aria-label')).toBe('Закрыть отчёт')
     wrapper.unmount()
@@ -398,6 +398,19 @@ describe('TimiPanel: фокус при открытии и закрытии от
       useTimi().pendingCard.value = null
       vi.useRealTimers()
     }
+  })
+
+  it('Enter во время IME не отменяет композицию и не отправляет сообщение', async () => {
+    const wrapper = mount(TimiPanel, { props: { mobileWorkspace: true }, global: { stubs: { teleport: true } } })
+    const input = wrapper.get<HTMLTextAreaElement>('textarea')
+    await input.setValue('文字')
+    const event = new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true, cancelable: true })
+    input.element.dispatchEvent(event)
+    await flushPromises()
+    expect(event.defaultPrevented).toBe(false)
+    expect(input.element.value).toBe('文字')
+    expect(useTimi().messages.value).toHaveLength(0)
+    expect(vi.mocked($fetch).mock.calls.some(([url]) => url === '/api/ai/act')).toBe(false)
   })
 
   it('на мобильном открывает вложения из команды без отправки в чат', async () => {

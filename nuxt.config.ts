@@ -110,6 +110,7 @@ export default defineNuxtConfig({
     subscriptionDays: Number(process.env.SUBSCRIPTION_DAYS || 31),
     subscriptionOwnerAccountId: '',
     robokassaHostedEnabled: '',
+    robokassaHostedCheckoutUrl: '',
     smtpHost: process.env.SMTP_HOST || '',
     smtpPort: Number(process.env.SMTP_PORT || 465),
     smtpUser: process.env.SMTP_USER || '',
@@ -119,6 +120,7 @@ export default defineNuxtConfig({
     smtpApiUrl: process.env.SMTP_API_URL || 'https://api.smtp.bz/v1/smtp/send',
     turnstileSecretKey: process.env.TURNSTILE_SECRET_KEY || '',
     public: {
+      platformCourseEnabled: '1', // Approved onboarding; set NUXT_PUBLIC_PLATFORM_COURSE_ENABLED=0 to pause new onboarding.
       webAppUrl: process.env.NUXT_PUBLIC_WEB_APP_URL || '',
       turnstileSiteKey: process.env.NUXT_PUBLIC_TURNSTILE_SITE_KEY || '',
     },

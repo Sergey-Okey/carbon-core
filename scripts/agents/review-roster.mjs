@@ -2,17 +2,15 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { execFileSync, spawnSync } from 'node:child_process'
+import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const REGISTRY = path.join(ROOT, 'docs', 'agents', 'registry.json')
-const BODIES = path.join(ROOT, 'docs', 'agents', 'bodies')
-const ARCHIVE = path.join(ROOT, 'docs', 'agents', 'archive')
 const SCOREBOARD = path.join(ROOT, 'docs', 'agents', 'scoreboard.json')
 const SESSIONS = path.join(os.homedir(), '.dsh', 'sessions')
 
-const CORE = new Set(['shef', 'quality', 'hr', 'revizor'])
+const CORE = new Set(['shef', 'hound', 'hr'])
 const MIN_SESSIONS = 3
 const MIN_RELIABILITY = 0.9
 const MIN_COMPLETION = 0.8
@@ -136,20 +134,7 @@ function archiveRole(id) {
   if (CORE.has(id)) throw new Error(`${id}: ядро команды не архивируется`)
   const registry = JSON.parse(fs.readFileSync(REGISTRY, 'utf8'))
   if (!registry[id]) throw new Error(`${id}: нет в реестре`)
-  fs.mkdirSync(ARCHIVE, { recursive: true })
-  const from = path.join(BODIES, `${id}.md`)
-  const to = path.join(ARCHIVE, `${id}.md`)
-  if (fs.existsSync(from)) fs.renameSync(from, to)
-  delete registry[id]
-  fs.writeFileSync(REGISTRY, `${JSON.stringify(registry, null, 2)}\n`, 'utf8')
-
-  for (const script of ['rebuild-cards.mjs', 'dsh-presets.mjs']) {
-    const args = script === 'rebuild-cards.mjs' ? ['--write'] : ['--write']
-    const result = spawnSync('node', [path.join(ROOT, 'scripts', 'agents', script), ...args], { cwd: ROOT, encoding: 'utf8' })
-    if (result.status !== 0) console.warn(`пересборка ${script}: ${result.stderr.trim() || 'ошибка'}`)
-  }
-  console.log(`${id}: карточка в docs/agents/archive/${id}.md, запись в реестре удалена, пересборка запущена`)
-  console.log('Откат: git checkout -- docs/agents/registry.json agents/bodies agents/dsh')
+  throw new Error(`${id}: архивирование не выполнено. Требуется отдельное согласованное изменение AGENTS.md, реестра, тела, карточки и bundle с проверкой состава команды.`)
 }
 
 const args = process.argv.slice(2)

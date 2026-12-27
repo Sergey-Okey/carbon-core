@@ -214,19 +214,19 @@ defineEmits<{
   }
 
   &.enter-spin-soft {
-    animation: widget-spin-soft 650ms var(--ease-emphasized) both;
+    animation: widget-spin-soft var(--duration-widget-reveal) var(--ease-emphasized) both;
   }
 
   &.enter-expand-blur {
-    animation: widget-expand-blur 700ms var(--ease-emphasized) both;
+    animation: widget-expand-blur var(--duration-widget-expressive) var(--ease-emphasized) both;
   }
 
   &.enter-bounce-in {
-    animation: widget-bounce-in 700ms cubic-bezier(0.34, 1.45, 0.64, 1) both;
+    animation: widget-bounce-in var(--duration-widget-expressive) var(--ease-widget-bounce) both;
   }
 
   &.enter-wipe-up {
-    animation: widget-wipe-up 650ms var(--ease-emphasized) both;
+    animation: widget-wipe-up var(--duration-widget-reveal) var(--ease-emphasized) both;
   }
 
   &.enter-slide-right {

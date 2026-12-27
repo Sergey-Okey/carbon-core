@@ -68,7 +68,8 @@
         type="button"
         class="add-btn"
         :class="{ limited: isAddLimited }"
-        :aria-label="addButtonTitle"
+        :aria-label="canCreate ? addButtonTitle : 'Доска доступна только для просмотра'"
+        :disabled="!canCreate"
         :data-tour="tourTarget"
         @click="handleAddClick"
       >
@@ -106,6 +107,7 @@
             :task="task"
             compact
             :disable-toggle="disableToggle"
+            :read-only="cardReadOnly(task)"
             :restore-mode="restoreMode"
             @toggle="handleToggle"
             @move-habit-completion="handleMoveHabitCompletion"
@@ -145,6 +147,7 @@ import ChevronDown from 'lucide-vue-next/dist/esm/icons/chevron-down.js'
 import Info from 'lucide-vue-next/dist/esm/icons/info.js'
 import Plus from 'lucide-vue-next/dist/esm/icons/plus.js'
 import type { Task, TaskFormData, TaskType } from '~/types/task.types'
+import { pluralRu } from '~/utils/pluralRu'
 
 const SKELETON_ROWS = 3
 const HABITS_COLLAPSE_KEY = 'cof-habits-collapsed'
@@ -157,6 +160,7 @@ const props = defineProps<{
   title: string
   defaultType?: TaskType
   tasksOverride?: Task[]
+  filterActive?: boolean
   hideAdd?: boolean
   hideRuleHint?: boolean
   externalForm?: boolean
@@ -174,7 +178,7 @@ const emit = defineEmits<{
 
 const tasksStore = useTasksStore()
 const { warning, success } = useNotification()
-const { saveTask, toggleTask, moveHabitCompletion, removeTask, archiveTask } = useTaskActions()
+const { saveTask, toggleTask, moveHabitCompletion, removeTask, archiveTask, refreshReminder } = useTaskActions()
 const showForm = ref(false)
 const editingTask = ref<Task | undefined>(undefined)
 const isRuleTooltipVisible = ref(false)
@@ -236,6 +240,7 @@ const isLoading = computed(() => Boolean(props.loading))
 const isInitialLoading = computed(() => isLoading.value && tasks.value.length === 0)
 
 const emptyTitle = computed(() => {
+  if (props.filterActive) return 'Ничего не найдено'
   if (props.restoreMode === 'archived') return 'Архив пуст'
   if (props.restoreMode === 'completed') return 'Завершённых задач нет'
   if (props.restoreMode === 'deleted') return 'Удалённых задач нет'
@@ -244,6 +249,7 @@ const emptyTitle = computed(() => {
 })
 
 const emptyDescription = computed(() => {
+  if (props.filterActive) return 'Измените запрос или выберите другой тег.'
   if (props.restoreMode === 'archived') return 'Здесь будут задачи, которые вы перенесли в архив.'
   if (props.restoreMode === 'completed') return 'Закрытые задачи остаются здесь 30 дней.'
   if (props.restoreMode === 'deleted') return 'Удалённые задачи хранятся три дня, потом исчезают.'
@@ -269,14 +275,25 @@ const listHint = computed(() => {
   }
 
   if (props.taskType === 'HABITS') {
-    return tasks.value.length === 1 ? '1 привычка' : `${tasks.value.length} привычек`
+    return `${tasks.value.length} ${pluralRu(tasks.value.length, 'привычка', 'привычки', 'привычек')}`
   }
 
-  return `${tasks.value.length} из 3 активных`
+  const type = props.defaultType || (props.taskType as TaskType)
+  return `${tasksStore.getTasksByType(type).length} из 3 активных`
 })
 
+const canCreate = computed(() => tasksStore.canCreateTaskOnActiveBoard(
+  isHabits.value ? 'HABIT' : props.defaultType || (props.taskType as TaskType),
+))
+
+function cardReadOnly(task: Task) {
+  if (props.restoreMode !== 'deleted') return !tasksStore.canEditTask(task.id)
+  const deleted = tasksStore.deletedTasks.find(item => item.id === task.id)
+  return !deleted || !tasksStore.deletedTaskVisibleOnActiveBoard(deleted)
+}
+
 const isAddLimited = computed(() => {
-  if (isArchive.value || isHabits.value) return false
+  if (!canCreate.value || isArchive.value || isHabits.value) return false
   const type = props.defaultType || (props.taskType as TaskType)
   return !tasksStore.canAddTask(type)
 })
@@ -324,6 +341,7 @@ function hideRuleTooltip() {
 }
 
 function handleAddClick() {
+  if (!canCreate.value) return
   const type = props.defaultType || (props.taskType as TaskType)
 
   if (props.taskType === 'HABITS' || isArchive.value) {
@@ -354,6 +372,7 @@ function handleAddClick() {
 }
 
 function handleEdit(task: Task) {
+  if (!tasksStore.canEditTask(task.id)) return
   if (props.externalForm) {
     emit('edit', task)
     return
@@ -388,19 +407,23 @@ function handleRestore(taskId: string) {
         : tasksStore.reopenTask(taskId)
 
   if (restored) {
+    refreshReminder(restored.id)
     success(
       props.restoreMode === 'archived'
         ? 'Задача возвращена в горизонт'
         : 'Задача восстановлена'
     )
   } else {
-    warning('Сначала освободите место: на этот горизонт уже есть 3 задачи.')
+    warning(props.restoreMode === 'deleted'
+      ? 'Не удалось восстановить: проверьте доступ к доске, этапы и свободное место.'
+      : 'Сначала освободите место: на этот горизонт уже есть 3 задачи.')
   }
 }
 
 function handleMove(taskId: string, type: TaskType) {
   const moved = tasksStore.unarchiveTask(taskId, type)
   if (moved) {
+    refreshReminder(moved.id)
     const labels: Record<string, string> = {
       TASK_DAY: 'день',
       TASK_WEEK: 'неделю',
@@ -420,8 +443,8 @@ function handleMove(taskId: string, type: TaskType) {
 }
 
 function handleArchive(taskId: string) {
-  archiveTask(taskId)
-  success('Задача перенесена в архив')
+  if (archiveTask(taskId)) success('Задача перенесена в архив')
+  else warning('Не удалось перенести задачу в архив.')
 }
 
 function closeForm() {

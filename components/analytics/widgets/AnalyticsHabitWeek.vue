@@ -2,18 +2,18 @@
   <div class="habit-week">
     <div v-if="empty" class="habit-week__empty">
       <p>Нет данных за неделю</p>
-      <span>Отмечайте привычки — стрик появится здесь</span>
+      <span>Отмечайте привычки — серия появится здесь</span>
     </div>
     <template v-else>
       <div class="habit-week__value">
         <strong>{{ streak }}</strong>
-        <span>дней стрик</span>
+        <span>{{ dayWord(streak) }} подряд</span>
       </div>
 
       <div
         class="habit-week__heat"
         role="list"
-        :aria-label="`Стрик ${streak}`"
+        :aria-label="`${streak} ${dayWord(streak)} подряд`"
       >
         <button
           v-for="day in days"
@@ -46,7 +46,7 @@
       <div class="habit-week__metrics">
         <span class="metric">
           <strong>{{ doneDays }}</strong>
-          дней
+          {{ dayWord(doneDays) }}
         </span>
         <span v-if="best" class="metric">
           <strong>{{ best }}</strong>
@@ -58,6 +58,7 @@
 </template>
 
 <script setup lang="ts">
+import { pluralRu } from '~/utils/pluralRu'
 export type HabitWeekDay = {
   key: string
   label: string
@@ -82,12 +83,13 @@ const props = withDefaults(
   }
 )
 
+const dayWord = (count: number) => pluralRu(count, 'день', 'дня', 'дней')
 const hoverKey = ref('')
 const doneDays = computed(() => props.days.filter((day) => day.done).length)
 
 const detail = computed(() => {
   const day = props.days.find((entry) => entry.key === hoverKey.value)
-  if (!day) return `${doneDays.value} закрытых дней · стрик ${props.streak}`
+  if (!day) return `Дни с отметками: ${doneDays.value} · серия ${props.streak} ${dayWord(props.streak)}`
   return `${day.shortLabel}: ${day.count}/${day.total}`
 })
 
@@ -145,10 +147,10 @@ function fillWidth(day: HabitWeekDay) {
 
   strong {
     color: var(--color-text-primary);
-    font-size: clamp(1.75rem, 3.5vw, 2.5rem);
+    font-size: var(--metric-habit-size);
     font-weight: var(--weight-bold);
-    line-height: 1;
-    letter-spacing: -0.04em;
+    line-height: var(--metric-leading);
+    letter-spacing: var(--metric-tracking);
     font-variant-numeric: tabular-nums;
   }
 
@@ -228,7 +230,7 @@ function fillWidth(day: HabitWeekDay) {
   min-width: var(--space-2);
   border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--color-text-primary) 18%, transparent);
-  transition: width 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: width var(--transition-chart-grow);
 
   &.level-1 {
     background: color-mix(in srgb, var(--accent) 22%, transparent);

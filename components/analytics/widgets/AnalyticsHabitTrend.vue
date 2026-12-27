@@ -225,8 +225,8 @@ const detail = computed(() => {
     color: var(--color-text-primary);
     font-size: clamp(1.5rem, 3vw, 2.25rem);
     font-weight: var(--weight-bold);
-    line-height: 1;
-    letter-spacing: -0.04em;
+    line-height: var(--metric-leading);
+    letter-spacing: var(--metric-tracking);
     font-variant-numeric: tabular-nums;
   }
 

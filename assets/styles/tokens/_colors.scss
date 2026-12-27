@@ -88,6 +88,10 @@
 
   
   --glass-strong-filter: blur(30px) saturate(1.8);
+  // The mobile Timi lens is an intentional distinct material role.
+  --glass-agent-filter: blur(80px);
+  --header-sheet-filter: var(--glass-strong-filter);
+  --header-sheet-scrim: color-mix(in srgb, var(--color-bg) 36%, transparent);
   --glass-strong-border: rgba(255, 255, 255, 0.22);
   --glass-strong-shadow: none;
   --frosted-surface: color-mix(in srgb, var(--surface) 78%, transparent);

@@ -8,7 +8,15 @@ export async function getActorSubscription(actorId: string) {
   if (ownerId && account.id === actorId && actorId === ownerId) {
     return { active: true, expiresAt: '', permanent: true as const }
   }
-  return getActiveSubscription(account.email)
+  try {
+    return await getActiveSubscription(account.email)
+  } catch {
+    throw createError({
+      statusCode: 503,
+      statusMessage: 'Subscription check temporarily unavailable',
+      data: { code: 'SUBSCRIPTION_UNAVAILABLE' },
+    })
+  }
 }
 
 export async function requireActorSubscription(actorId: string) {

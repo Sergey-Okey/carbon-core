@@ -30,6 +30,8 @@
 
 <script setup lang="ts">
 import type { ActivityDayPoint } from '~/composables/useAnalyticsMetrics'
+import { createAnimationFrameLoop } from '~/utils/animationFrameLoop'
+import { useSettingsStore } from '~/stores/settings.store'
 
 export type HologramMetric = {
   key: string
@@ -139,7 +141,10 @@ function refreshColorCache() {
   })
 }
 
-let rafId = 0
+const settings = useSettingsStore()
+let mounted = false
+let visible = true
+let frameLoop: ReturnType<typeof createAnimationFrameLoop> | undefined
 let phase = 0
 let lastTs = 0
 let reducedMotion = false
@@ -167,13 +172,13 @@ function waveformAt(t: number, layerIndex: number, energy: number) {
 function draw(ts: number) {
   const canvas = canvasRef.value
   const stage = stageRef.value
-  if (!canvas || !stage) return
+  if (!canvas || !stage || !canDraw()) return
   const ctx = canvas.getContext('2d')
   if (!ctx) return
 
   const dt = lastTs ? Math.min(0.05, (ts - lastTs) / 1000) : 0
   lastTs = ts
-  if (!reducedMotion) phase += dt * (0.7 + layers.value.reduce((s, l) => s + l.energy, 0) * 0.35)
+  if (!reducedMotion && settings.animationsEnabled) phase += dt * (0.7 + layers.value.reduce((s, l) => s + l.energy, 0) * 0.35)
 
   const width = stage.clientWidth
   const height = stage.clientHeight
@@ -249,7 +254,6 @@ function draw(ts: number) {
   ctx.setLineDash([])
   ctx.globalAlpha = 1
 
-  rafId = window.requestAnimationFrame(draw)
 }
 
 function onPointer(event: PointerEvent) {
@@ -272,43 +276,94 @@ function onPointer(event: PointerEvent) {
   hoverLayer.value = bestDist < rect.height * 0.2 ? best : -1
 }
 
-function start() {
-  readTheme()
-  refreshColorCache()
-  if (rafId) window.cancelAnimationFrame(rafId)
-  lastTs = 0
-  rafId = window.requestAnimationFrame(draw)
+function canDraw() {
+  return mounted && visible && !document.hidden && !props.empty && !!canvasRef.value && !!stageRef.value
 }
 
-function stop() {
-  if (rafId) window.cancelAnimationFrame(rafId)
-  rafId = 0
+function syncFrame() {
+  if (!canDraw()) {
+    frameLoop?.stop()
+    lastTs = 0
+    return
+  }
+  frameLoop?.redraw()
+}
+
+function updateMotionPreference() {
+  reducedMotion = motionQuery?.matches ?? false
+  lastTs = 0
+  syncFrame()
 }
 
 let resizeObserver: ResizeObserver | null = null
+let intersectionObserver: IntersectionObserver | null = null
+let motionQuery: MediaQueryList | undefined
+
+function observeStage() {
+  if (!mounted) return
+  resizeObserver?.disconnect()
+  intersectionObserver?.disconnect()
+  visible = true
+  const stage = stageRef.value
+  if (stage) {
+    resizeObserver?.observe(stage)
+    intersectionObserver?.observe(stage)
+    readTheme()
+    refreshColorCache()
+  }
+  lastTs = 0
+  syncFrame()
+}
 
 onMounted(() => {
-  reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  mounted = true
+  motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
+  motionQuery.addEventListener?.('change', updateMotionPreference)
+  reducedMotion = motionQuery.matches
+  frameLoop = createAnimationFrameLoop(
+    (callback) => window.requestAnimationFrame(callback),
+    (id) => window.cancelAnimationFrame(id),
+    draw,
+    () => canDraw() && !reducedMotion && settings.animationsEnabled,
+  )
   dpr = Math.min(window.devicePixelRatio || 1, 2)
-  start()
-  if (stageRef.value && typeof ResizeObserver !== 'undefined') {
+  if (typeof ResizeObserver !== 'undefined') {
     resizeObserver = new ResizeObserver(() => {
-
+      dpr = Math.min(window.devicePixelRatio || 1, 2)
+      syncFrame()
     })
-    resizeObserver.observe(stageRef.value)
   }
+  if (typeof IntersectionObserver !== 'undefined') {
+    intersectionObserver = new IntersectionObserver((entries) => {
+      const current = entries.find((entry) => entry.target === stageRef.value)
+      if (!current) return
+      visible = current.isIntersecting
+      syncFrame()
+    })
+  }
+  document.addEventListener('visibilitychange', syncFrame)
+  observeStage()
 })
 
 onUnmounted(() => {
-  stop()
+  mounted = false
+  frameLoop?.stop()
   resizeObserver?.disconnect()
+  intersectionObserver?.disconnect()
+  document.removeEventListener('visibilitychange', syncFrame)
+  motionQuery?.removeEventListener?.('change', updateMotionPreference)
 })
 
+// v-if can remove the initial canvas and recreate it when data arrives.
+watch([stageRef, canvasRef], observeStage, { flush: 'post' })
+watch(() => settings.animationsEnabled, updateMotionPreference)
+watch(hoverLayer, syncFrame)
 watch(
   () => [props.series, props.metrics],
   () => {
     hoverLayer.value = -1
-    refreshColorCache()
+    if (mounted) refreshColorCache()
+    syncFrame()
   },
   { deep: true }
 )

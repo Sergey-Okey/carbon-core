@@ -346,8 +346,23 @@ export function permitsImplicitPlan(input: string) {
 
 export function scopedPlanActions(actions: TimiAction[], snapshot: AiPromptWorkspaceSnapshot | null, mode: PlanWriteMode, input = ''): TimiAction[] {
   if (!mode) return actions
-  if (!snapshot?.activeBoard?.id || snapshot.accountOnly || snapshot.boardsPartial || snapshot.planning?.partial || snapshot.tasksPartial) return []
+  if (!snapshot?.activeBoard?.id || snapshot.accountOnly || snapshot.boardsPartial || snapshot.tasksPartial) return []
   const boards = Array.isArray(snapshot.boards) ? snapshot.boards : []
+  const active = boards.find(board => board.id === snapshot.activeBoard?.id)
+  const partial = Boolean(snapshot.planning?.partial || active?.partial || active?.stagesPartial || active?.branchesPartial || active?.dependenciesPartial)
+  if (partial) {
+    // Ranked planning context is capped at 40 open tasks; a full 30-stage
+    // project already exceeds it. Only a single additive continuation with
+    // a concrete selected anchor can proceed. Persisted authority and CAS
+    // still independently verify board ownership, anchor and current state.
+    const card = snapshot.selectedCard
+    const anchor = active && card ? resolveCardAnchor(snapshot, active) : null
+    if (mode !== 'new' || !snapshot.activeBoardOnly || snapshot.readOnly ||
+        !active || active.shared || (active.role && active.role !== 'owner') ||
+        !anchor || !(anchor.sourceStageId || anchor.sourceBranchId) ||
+        !/^(?:продолжи|развивай|дополни|дальше продолжи)(?:\s|$)/iu.test(input.trim()) ||
+        actions.length !== 1 || !['createBoardPlan', 'createMilestone'].includes(actions[0]!.kind)) return []
+  }
   const line = input.toLocaleLowerCase()
   const mentioned = boards.filter(board => {
     const name = board.name.trim().toLocaleLowerCase()

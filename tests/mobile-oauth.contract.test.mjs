@@ -26,7 +26,7 @@ test('mobile oauth hands a short-lived token back to the app', async () => {
   assert.match(oauth, /export function createMobileHandoffToken/)
   assert.match(oauth, /export function readMobileHandoffToken/)
   assert.match(oauth, /parsed\.purpose !== handoffPurpose/)
-  assert.match(oauth, /parsed\.expiresAt \* 1000 < Date\.now\(\)/)
+  assert.match(oauth, /parsed\.expiresAt \* 1000 <= Date\.now\(\)/)
 
   const callback = await flat('server/api/auth/[provider]/callback.get.ts')
   assert.match(callback, /if \(authorizedClient === 'mobile'\) \{/)
@@ -45,7 +45,8 @@ test('handoff exchange issues a bearer session with the current version', async 
   assert.match(endpoint, /enforceRateLimit\(event, 'mobile-oauth'/)
   assert.match(endpoint, /readMobileHandoffToken\(handoff\)/)
   assert.match(endpoint, /getAccountById\(session\.id\)/)
-  assert.match(endpoint, /const version = \(await getAccountSessionVersion\(user\.id\)\) \?\? 0/)
+  assert.match(endpoint, /const version = await getAccountSessionVersion\(user\.id\)/)
+  assert.match(endpoint, /matchesSessionVersion\(session\.sv, version\)/)
   assert.match(endpoint, /session: sessionTokenFor\(user, version\)/)
   assert.match(endpoint, /statusCode: 401/)
 })

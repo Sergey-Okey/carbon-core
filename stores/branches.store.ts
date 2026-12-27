@@ -32,6 +32,14 @@ function createEmptyBoard(partial?: Partial<BoardDoc>): BoardDoc {
   }
 }
 
+export type TaskBoardLink = {
+  boardId: string
+  branchId?: string
+  direct?: boolean
+  milestoneIds?: string[]
+  snapshotOnly?: boolean
+}
+
 export function collectBoardLinkedTaskIds(board: BoardDoc): string[] {
   const ids = new Set<string>()
   for (const branch of board.branches || []) {
@@ -185,7 +193,7 @@ export const useBranchesStore = defineStore(
       if (board.shared) {
         const tasksStore = useTasksStore()
         const linked = new Set(collectBoardLinkedTaskIds(board))
-        board.tasks = tasksStore.tasks
+        const snapshotTasks = tasksStore.tasks
           .filter((task) => linked.has(task.id) && task.type !== 'HABIT')
           .map((task) => ({
             id: task.id,
@@ -197,6 +205,7 @@ export const useBranchesStore = defineStore(
             completedAt: task.completedAt,
             targetDate: task.targetDate,
             targetTime: task.targetTime,
+            scheduleTimezone: task.scheduleTimezone,
             lastCompletedAt: task.lastCompletedAt,
             purchaseRewardId: task.purchaseRewardId,
             xpReward: task.xpReward,
@@ -204,6 +213,7 @@ export const useBranchesStore = defineStore(
             updatedAt: task.updatedAt,
             archivedAt: task.archivedAt,
           }))
+        if (JSON.stringify(board.tasks || []) !== JSON.stringify(snapshotTasks)) board.tasks = snapshotTasks
       }
       
       
@@ -447,7 +457,7 @@ export const useBranchesStore = defineStore(
           icon: doc.icon,
           markerColor: doc.markerColor,
           shared: true,
-          inviteCode: doc.inviteCode || local.inviteCode,
+          inviteCode: doc.role === 'owner' ? (doc.inviteCode || local.inviteCode) : '',
           role: doc.role || local.role,
           updatedAt: doc.updatedAt,
           revision: doc.revision,
@@ -796,7 +806,8 @@ export const useBranchesStore = defineStore(
         let changed = false
         graphBranches.forEach((branch) => {
           let branchChanged = false
-          const previousDirectIds = branch.directTaskIds || []
+          const milestoneIds = new Set(branch.milestones.flatMap(item => item.taskIds))
+          const previousDirectIds = branch.directTaskIds ?? branch.taskIds.filter(id => !milestoneIds.has(id))
           const nextDirectTaskIds = previousDirectIds.filter((id) => id !== taskId)
           if (nextDirectTaskIds.length !== previousDirectIds.length) {
             branch.directTaskIds = nextDirectTaskIds
@@ -850,14 +861,8 @@ export const useBranchesStore = defineStore(
       }).map(board => board.id)
     }
 
-    function getTaskBoardLinks(taskId: string): Array<{
-      boardId: string
-      branchId?: string
-      direct?: boolean
-      milestoneIds?: string[]
-      snapshotOnly?: boolean
-    }> {
-      const links: Array<{ boardId: string; branchId?: string; direct?: boolean; milestoneIds?: string[]; snapshotOnly?: boolean }> = []
+    function getTaskBoardLinks(taskId: string): TaskBoardLink[] {
+      const links: TaskBoardLink[] = []
       for (const board of boards.value) {
         const graphBranches = board.id === activeBoardId.value ? branches.value : (board.branches || [])
         for (const branch of graphBranches) {
@@ -877,10 +882,27 @@ export const useBranchesStore = defineStore(
       return links
     }
 
+    function canRestoreTaskBoardLinks(links: TaskBoardLink[]): boolean {
+      return links.every(link => {
+        if (!link || typeof link.boardId !== 'string') return false
+        const board = boards.value.find(item => item.id === link.boardId)
+        if (!board || board.role === 'viewer' || board.role === 'copy' ||
+            (board.shared && !['owner', 'editor', 'member'].includes(board.role ?? ''))) return false
+        if (link.snapshotOnly) return Boolean(board.shared)
+        const graph = board.id === activeBoardId.value ? branches.value : (board.branches || [])
+        const branch = graph.find(item => item.id === link.branchId)
+        return Boolean(branch) && (!link.milestoneIds || Array.isArray(link.milestoneIds)) &&
+          (link.milestoneIds || []).every(id => branch!.milestones.some(item => item.id === id))
+      })
+    }
+
     function restoreTaskBoardLinks(
       taskId: string,
-      links: Array<{ boardId: string; branchId?: string; direct?: boolean; milestoneIds?: string[]; snapshotOnly?: boolean }>,
+      links: TaskBoardLink[],
     ): boolean {
+      // Validate every destination before touching any graph. Missing stages or
+      // revoked access must not produce a partly restored task.
+      if (!canRestoreTaskBoardLinks(links)) return false
       const grouped = new Map<string, typeof links>()
       for (const link of links) {
         const current = grouped.get(link.boardId) || []
@@ -975,7 +997,7 @@ export const useBranchesStore = defineStore(
         for (const id of collectBoardLinkedTaskIds(other)) claimedElsewhere.add(id)
       }
       return tasksStore.tasks
-        .filter((task) => task.type !== 'HABIT' && !claimedElsewhere.has(task.id))
+        .filter((task) => task.type !== 'HABIT' && !task.sharedBoardIds?.length && !claimedElsewhere.has(task.id))
         .map((task) => task.id)
     }
 
@@ -988,7 +1010,7 @@ export const useBranchesStore = defineStore(
         for (const id of collectBoardLinkedTaskIds(other)) claimed.add(id)
       }
       const unlinked = useTasksStore()
-        .tasks.filter((task) => task.type !== 'HABIT' && !claimed.has(task.id))
+        .tasks.filter((task) => task.type !== 'HABIT' && !task.sharedBoardIds?.length && !claimed.has(task.id))
         .map((task) => task.id)
       if (!unlinked.length) return
       for (const taskId of unlinked) linkTaskToActiveBoard(taskId)
@@ -1018,9 +1040,10 @@ export const useBranchesStore = defineStore(
       if (!taskId) return
       const task = useTasksStore().tasks.find((item) => item.id === taskId)
       
-      if (task?.type === 'HABIT') return
+      if (!task || task.type === 'HABIT' || !useTasksStore().canEditTask(taskId)) return
       const board = getActiveBoard()
-      if (!board) return
+      if (!board || board.role === 'viewer' || board.role === 'copy' ||
+          (board.shared && !['owner', 'editor', 'member'].includes(board.role ?? ''))) return
       let branch =
         branches.value.find((item) => item.id === lastTouchedBranchId.value) ||
         branches.value[0]
@@ -1684,6 +1707,7 @@ export const useBranchesStore = defineStore(
       getTaskBoardIds,
       getTaskBoardLinks,
       restoreTaskBoardLinks,
+      canRestoreTaskBoardLinks,
       restoreBoardGraph,
       getActiveBoardTaskIds,
       linkTaskToActiveBoard,

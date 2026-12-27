@@ -93,7 +93,12 @@ test('coffee shop: logged-in HTTP workflow, plan, stage, task, conflict, memory 
   assert.deepEqual((await call('/api/sync', { cookie: stranger })).data, {})
   let current = { branches: { boards: [{ id: 'inbox-' + randomUUID(), name: 'Входящие', revision: 1, branches: [], edges: [] }] }, tasks: { tasks: [] } }
   let activeId = current.branches.boards[0].id
-  const sync = async (state, tag = {}, status = 200) => call('/api/sync', { cookie, status, body: { userId: owner.id, ...state, ...tag } })
+  let acknowledged = workspaceFingerprint({})
+  const sync = async (state, tag = {}, status = 200) => {
+    const result = await call('/api/sync', { cookie, status, body: { userId: owner.id, ...state, ...(tag.timiRequestId ? {} : { baseFingerprint: acknowledged }), ...tag } })
+    if (result.data.persisted === true) acknowledged = workspaceFingerprint(state)
+    return result
+  }
   assert.equal((await sync(current)).data.persisted, true)
   let chatId = randomUUID()
   const snapshot = () => ({

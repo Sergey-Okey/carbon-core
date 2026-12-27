@@ -76,3 +76,117 @@ test('only the configured actor receives the permanent grant; other actors use p
   owner = ''
   await assert.rejects(() => exports.requireActorSubscription('owner-fixture'), { statusCode: 403 })
 })
+test('the mobile web attachment and microphone controls use the verified billing entitlement, not account access mode', async () => {
+  const panel = await read('components/ai/TimiPanel.vue')
+  assert.match(panel, /const\s+\{[^}]*hasAccess:\s*hasMediaAccess[^}]*\}\s*=\s*useSubscriptionAccess\(\)/)
+  assert.match(panel, /const allowMedia = computed\(\(\) =>[^\n]*hasMediaAccess\.value/)
+  assert.doesNotMatch(panel, /auth\.subscription\.active/)
+})
+
+async function setupSubscriptionAccess({ initial }) {
+  const { runInNewContext } = await import('node:vm')
+  const ts = (await import('typescript')).default
+  const vue = await import('vue')
+  const source = (await read('composables/useSubscriptionAccess.ts')).replaceAll('import.meta.client', 'true')
+  const { outputText } = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  })
+  let now = Date.parse('2026-12-27T00:00:00Z')
+  let answer = () => Promise.resolve(initial)
+  const fetchCalls = []
+  const timers = new Map()
+  let counter = 0
+  const auth = vue.reactive({ isAuthenticated: true, currentUser: { id: 'fixture' } })
+  const states = new Map()
+  const exports = {}
+  const modules = {
+    vue,
+    '@vueuse/core': { useEventListener: () => undefined },
+  }
+  runInNewContext(outputText, {
+    exports, require: name => modules[name],
+    useAuthStore: () => auth,
+    useState: (id, init) => {
+      if (!states.has(id)) states.set(id, vue.ref(init()))
+      return states.get(id)
+    },
+    Date: { now: () => now, parse: Date.parse },
+    window: {
+      setTimeout: (callback, delay) => (timers.set(++counter, { callback, at: now + delay }), counter),
+      clearTimeout: id => timers.delete(id),
+    },
+    document: { hidden: false },
+    $fetch: (url, options) => { fetchCalls.push({ url, options }); return answer() },
+  })
+  const scope = vue.effectScope()
+  const access = scope.run(() => exports.useSubscriptionAccess())
+  async function flush() { await Promise.resolve(); await vue.nextTick(); await Promise.resolve(); await vue.nextTick() }
+  await flush()
+  return {
+    access, auth, flush, fetchCalls, stop: () => scope.stop(),
+    respond: next => { answer = next },
+    advance: async ms => {
+      now += ms
+      for (const [id, timer] of [...timers]) {
+        if (timer.at <= now) { timers.delete(id); timer.callback() }
+      }
+      await flush()
+    },
+  }
+}
+
+test('premium access expires in an open tab without requiring navigation or focus', async () => {
+  const fixture = await setupSubscriptionAccess({ initial: { active: true, expiresAt: '2026-12-27T00:00:10Z' } })
+  try {
+    assert.equal(fixture.access.hasAccess.value, true)
+    // The renewal check may still be pending; access must not stay true meanwhile.
+    fixture.respond(() => new Promise(() => {}))
+    await fixture.advance(10_001)
+    assert.equal(fixture.access.hasAccess.value, false)
+  } finally { fixture.stop() }
+})
+
+test('a failed entitlement recheck does not continue granting paid controls from stale data', async () => {
+  const fixture = await setupSubscriptionAccess({ initial: { active: true, permanent: true, expiresAt: '' } })
+  try {
+    assert.equal(fixture.access.hasAccess.value, true)
+    fixture.respond(() => Promise.reject(new Error('database unavailable')))
+    await fixture.access.refresh(true)
+    assert.equal(fixture.access.checkFailed.value, true)
+    assert.equal(fixture.access.hasAccess.value, false)
+    fixture.respond(() => Promise.resolve({ active: true, permanent: true, expiresAt: '' }))
+    await fixture.access.refresh(true)
+    assert.equal(fixture.access.hasAccess.value, true)
+  } finally { fixture.stop() }
+})
+
+
+test('a late billing status for an old account cannot grant access to the new account', async () => {
+  const fixture = await setupSubscriptionAccess({ initial: { active: false, expiresAt: '' } })
+  try {
+    let finishOld
+    fixture.respond(() => new Promise(resolve => { finishOld = resolve }))
+    const oldRequest = fixture.access.refresh(true)
+    fixture.respond(() => Promise.resolve({ active: false, expiresAt: '' }))
+    fixture.auth.currentUser = { id: 'other-fixture' }
+    await fixture.flush()
+    finishOld({ active: true, permanent: true, expiresAt: '' })
+    await oldRequest
+    await fixture.flush()
+    assert.equal(fixture.access.hasAccess.value, false)
+  } finally { fixture.stop() }
+})
+
+test('billing availability and entitlement checks have a bounded network wait', async () => {
+  const fixture = await setupSubscriptionAccess({ initial: { active: false, expiresAt: '' } })
+  try {
+    const status = fixture.fetchCalls.find(call => call.url === '/api/subscription/status')
+    assert.ok(status?.options?.timeout > 0 && status.options.timeout <= 15_000)
+    assert.equal(status.options.retry, 0)
+    fixture.auth.isAuthenticated = false
+    await fixture.flush()
+    const offer = fixture.fetchCalls.find(call => call.url === '/api/subscription/offer')
+    assert.ok(offer?.options?.timeout > 0 && offer.options.timeout <= 15_000)
+    assert.equal(offer.options.retry, 0)
+  } finally { fixture.stop() }
+})

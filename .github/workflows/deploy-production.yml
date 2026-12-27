@@ -34,6 +34,8 @@ jobs:
         run: npm exec -- nuxt prepare
       - name: Check types
         run: npm run typecheck
+      - name: Design system contracts
+        run: npm run design:check
       - name: Module and contract tests
         run: npm test
       - name: Security contracts
@@ -52,9 +54,60 @@ jobs:
           trap 'kill "$pid" 2>/dev/null || true' EXIT
           actual=$(curl --fail --silent --show-error --retry 20 --retry-connrefused --retry-delay 1 --max-time 5 http://127.0.0.1:3077/cof-release-sha.txt)
           [[ "$actual" == "$GITHUB_SHA" ]]
+          COF_SECURITY_TARGET=http://127.0.0.1:3077 COF_SECURITY_ALLOW_TARGET=0 node --experimental-strip-types --test --test-reporter=spec tests/security.attack.test.mjs | tee /tmp/cof-http-security.log
+          grep -Fx 'ℹ skipped 0' /tmp/cof-http-security.log
+
+
+      - name: Install Chromium for local browser checks
+        run: npm exec -- playwright install --with-deps chromium
+      - name: Browser navigation and platform course
+        env:
+          COF_E2E_BASE_URL: http://127.0.0.1:3005
+          COF_E2E_ALLOW_TARGET: '0'
+          NUXT_PUBLIC_WEB_APP_URL: http://127.0.0.1:3005
+          NUXT_PUBLIC_PLATFORM_COURSE_ENABLED: '1'
+        run: npm exec -- playwright test tests/e2e/header-navigation.spec.ts tests/e2e/platform-course.spec.ts --project=desktop --project=mobile --retries=0
+
+  postgres:
+    if: github.repository == 'Sergey-Okey/carbon-core' && github.ref == 'refs/heads/stable'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: cof_timi_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d cof_timi_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      COF_TEST_POSTGRES_URL: postgresql://postgres:postgres@127.0.0.1:5432/cof_timi_test
+    steps:
+      - name: Check out the exact commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22.22.3'
+          package-manager-cache: false
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: All isolated PostgreSQL integration tests (no skips)
+        run: node scripts/postgres-check.mjs
 
   deploy:
-    needs: quality
+    needs: [quality, postgres]
     concurrency:
       group: cof-board-production
       cancel-in-progress: false

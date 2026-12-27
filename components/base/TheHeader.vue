@@ -1,5 +1,5 @@
 <template>
-  <header ref="headerRoot" class="header" :class="{ 'has-notifications': activeSheet === 'notifications' }">
+  <header ref="headerRoot" class="header" :class="{ 'has-active-sheet': anySheetOpen }">
     <div class="header__panel header__identity">
       <HeaderBrand class="header__brand" :compact="isMobile" />
       <div class="section-title" :title="currentSectionTitle" aria-live="polite">
@@ -8,9 +8,11 @@
     </div>
 
     <HeaderQuickActions class="header__panel header__actions" :is-demo="accessStore.isDemo" @demo="exitDemoToRegister">
-      <NotificationCenter :open="activeSheet === 'notifications'" @update:open="setNotificationsOpen" />
+      <NotificationCenter :open="activeSheet === 'notifications'" @update:open="setNotificationsOpen" @open-settings="openNotificationSettings" />
       <HeaderUserMenu ref="userMenu" :open="isProfileModalOpen" :avatar="headerAvatar" @toggle="toggleProfileMenu"
-        @open-profile="openProfile" @logout="logout" />
+        :name="headerDisplayName" :profile-active="route.path === '/profile'"
+        :settings-active="route.path === '/app' && uiStore.activeNav === 'settings'"
+        @open-profile="openProfile" @open-timi="openTimi" @open-settings="openSettings" @logout="logout" />
     </HeaderQuickActions>
     <LazyTimiAccessGate v-if="uiStore.showAiAgent && !isMobile && (route.path !== '/app' || uiStore.activeNav !== 'board')" mode="floating" @close="uiStore.closeAiAgent()" />
   </header>
@@ -24,6 +26,8 @@ import { upgradeAvatarUrl } from '~/utils/avatarUrl'
 const authStore = useAuthStore()
 const userStore = useUserStore()
 const uiStore = useUIStore()
+const guidedTour = useGuidedTourStore()
+const settingsSection = useState<string>('settings-section', () => 'appearance')
 const accessStore = useAccessStore()
 const branchesStore = useBranchesStore()
 const route = useRoute()
@@ -64,7 +68,6 @@ const sectionTitles: Record<NavSection, string> = {
   settings: 'Настройки',
 }
 
-const isMobileHeader = useMediaQuery('(max-width: 767px)')
 const { isMobile } = useMobileLayout()
 
 watch(isMobile, (mobile) => {
@@ -75,7 +78,7 @@ const currentSectionTitle = computed(() => {
   if (route.path === '/profile') return 'Профиль'
 
   if (
-    !isMobileHeader.value &&
+    !isMobile.value &&
     (uiStore.activeNav === 'board' || uiStore.activeNav === 'tasks')
   ) {
     const boardName = branchesStore.getActiveBoard()?.name?.trim()
@@ -88,6 +91,32 @@ const currentSectionTitle = computed(() => {
 const headerAvatar = computed(() =>
   upgradeAvatarUrl(authStore.currentUser?.avatar || userStore.profile.avatar || '')
 )
+
+const headerDisplayName = computed(() => authStore.currentUser?.name || userStore.displayName || 'COF')
+
+async function openSettings() {
+  activeSheet.value = 'none'
+  uiStore.closeAiAgent()
+  uiStore.setActiveNav('settings')
+  uiStore.setMobileMenuHidden(false)
+  guidedTour.handleAction('nav:settings')
+  if (route.path !== '/app') await navigateTo('/app')
+}
+
+async function openNotificationSettings() {
+  settingsSection.value = 'notifications'
+  await openSettings()
+}
+async function openTimi() {
+  activeSheet.value = 'none'
+  if (isMobile.value) {
+    uiStore.setActiveNav('board')
+    uiStore.setMobileMenuHidden(false)
+    if (route.path !== '/app') await navigateTo('/app')
+  } else {
+    uiStore.openAiAgent()
+  }
+}
 
 function openProfile() {
   activeSheet.value = 'none'
@@ -157,8 +186,6 @@ onBeforeUnmount(() => {
 
 <style scoped lang="scss">
 .header {
-  --header-panel-height: calc(var(--space-9) + var(--space-4));
-
   position: sticky;
   top: 0;
   z-index: var(--z-sticky);
@@ -172,13 +199,7 @@ onBeforeUnmount(() => {
   color: var(--color-text-primary);
   background: transparent;
 
-  :global(html.has-header-sheet) & {
-    z-index: calc(var(--z-modal) + 2);
-  }
-
   @include mobile {
-    --header-panel-height: calc(var(--touch-target) + var(--space-2) + 2px);
-
     position: relative;
     flex: none;
     inset-inline: 0;
@@ -186,9 +207,8 @@ onBeforeUnmount(() => {
     padding-block: calc(env(safe-area-inset-top, 0px) + var(--space-2)) var(--space-2);
     padding-inline: max(var(--space-3), env(safe-area-inset-left, 0px)) max(var(--space-3), env(safe-area-inset-right, 0px));
 
-    &.has-notifications {
-      visibility: hidden;
-    }
+    &.has-active-sheet { z-index: calc(var(--z-modal) + 2); }
+    :global(html:has(.notification-panel.is-confirming)) & { z-index: var(--z-sticky); }
   }
 }
 

@@ -200,9 +200,9 @@ const activeItem = computed(() => items.value.find((item) => item.id === active.
   background: color-mix(in srgb, var(--bar-color, var(--accent)) 70%, transparent);
   transform-origin: left center;
   transition:
-    width 0.45s cubic-bezier(0.16, 1, 0.3, 1),
-    background 180ms ease,
-    filter 180ms ease;
+    width var(--transition-chart-grow),
+    background var(--duration-chart-highlight) ease,
+    filter var(--duration-chart-highlight) ease;
   animation: bar-grow 0.65s cubic-bezier(0.16, 1, 0.3, 1) both;
   animation-delay: calc(var(--i, 0) * 55ms);
 }

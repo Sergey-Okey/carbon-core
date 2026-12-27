@@ -68,8 +68,8 @@ export default defineEventHandler(async (event) => {
           'Core of Life',
         ].join('\n'),
       })
-    } catch (error) {
-      console.error('[auth] verification mail failed', error)
+    } catch {
+      console.error('[auth] verification mail failed')
       sent = false
     }
 

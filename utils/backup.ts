@@ -7,6 +7,7 @@ import {
   accessAwareStorage,
 } from '~/utils/accessStorage'
 import { persistWorkspaceStores } from '~/utils/emptyWorkspace'
+import { shouldPersistPersonalTask } from '~/shared/sharedBoardSyncPolicy'
 
 export const AUTO_BACKUP_KEY = 'carbon-autobackup-latest'
 
@@ -107,13 +108,13 @@ function isBackupPayload(value: unknown): value is BackupPayload {
 }
 
 
-export function buildWorkspaceSnapshot(): WorkspaceSnapshot {
+export function buildWorkspaceSnapshot(options: { persist?: boolean } = {}): WorkspaceSnapshot {
   if (!import.meta.client) return {}
 
   migrateLegacyCalendarEvents()
   const branchesStore = useBranchesStore()
   branchesStore.flushActiveBoard()
-  persistWorkspaceStores()
+  if (options.persist !== false) persistWorkspaceStores()
 
   const tasksState = useTasksStore().$state
 
@@ -146,17 +147,18 @@ export function migrateLegacyCalendarEvents() {
   tasksStore.$patch({ calendarEvents: [] })
 }
 
-export function buildCloudWorkspaceSnapshot(): WorkspaceSnapshot {
-  const workspace = buildWorkspaceSnapshot()
+export function buildCloudWorkspaceSnapshot(options: { persist?: boolean } = {}): WorkspaceSnapshot {
+  const workspace = buildWorkspaceSnapshot(options)
   const branches = useBranchesStore()
   const sharedTaskIds = new Set<string>()
+  const personalTaskIds = new Set<string>()
   for (const board of branches.boards) {
-    if (!board.shared) continue
+    const linkedIds = board.shared ? sharedTaskIds : personalTaskIds
     for (const branch of board.branches || []) {
-      for (const taskId of branch.directTaskIds || []) sharedTaskIds.add(taskId)
-      for (const taskId of branch.taskIds || []) sharedTaskIds.add(taskId)
+      for (const taskId of branch.directTaskIds || []) linkedIds.add(taskId)
+      for (const taskId of branch.taskIds || []) linkedIds.add(taskId)
       for (const milestone of branch.milestones || []) {
-        for (const taskId of milestone.taskIds || []) sharedTaskIds.add(taskId)
+        for (const taskId of milestone.taskIds || []) linkedIds.add(taskId)
       }
     }
   }
@@ -165,10 +167,10 @@ export function buildCloudWorkspaceSnapshot(): WorkspaceSnapshot {
     workspace.tasks = {
       ...tasks,
       tasks: Array.isArray(tasks.tasks)
-        ? tasks.tasks.filter((task) => !sharedTaskIds.has(String((task as { id?: string }).id || '')))
+        ? tasks.tasks.filter(task => shouldPersistPersonalTask(task, sharedTaskIds, personalTaskIds))
         : [],
       deletedTasks: Array.isArray(tasks.deletedTasks)
-        ? tasks.deletedTasks.filter((task) => !sharedTaskIds.has(String((task as { id?: string }).id || '')))
+        ? tasks.deletedTasks.filter(task => shouldPersistPersonalTask(task, sharedTaskIds, personalTaskIds))
         : [],
     }
   }
