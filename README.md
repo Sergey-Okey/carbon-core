@@ -5,7 +5,8 @@ rewards, and progress analytics.
 
 ## Stack
 
-- Nuxt 3 and Vue 3
+- Nuxt 4 and Vue 3 (exact installed versions are pinned in `package-lock.json`)
+- Node.js 22.22.3 or later (see `package.json` and `.nvmrc`)
 - Pinia with persisted client state
 - Vue Flow for the goal board
 - SCSS design tokens and reusable glass surfaces
@@ -13,25 +14,34 @@ rewards, and progress analytics.
 
 ## Local Development
 
-```bash
-npm ci
-copy .env.example .env
-npm run dev:local
-```
+Install dependencies with `npm ci`. If no local `.env` exists, create it from
+`.env.example`:
 
-The local application is available at `http://127.0.0.1:3005`.
-Set `DATABASE_URL` when testing cloud accounts, subscriptions, and sync.
+- PowerShell: `if (!(Test-Path .env)) { Copy-Item .env.example .env }`
+- Bash: `test -f .env || cp .env.example .env`
+
+Run `npm run dev:local` and open `http://127.0.0.1:3005`. Local development
+runs without PostgreSQL by default. To test server-backed accounts and sync,
+configure a **dedicated local** PostgreSQL database (`npm run db:up` can start
+one with Docker), set `DATABASE_URL` and `COF_LOCAL_DB=1`. Set
+`AUTH_SESSION_SECRET` to a separate local secret for session authentication.
+Never point local development or tests at a production database.
 
 ## Quality Checks
 
 ```bash
-npm run typecheck
-npm run build
+# Prepare generated Nuxt types in a fresh checkout:
+node node_modules/nuxt/bin/nuxt.mjs prepare
+npm test
+npm run test:unit
+npm run lint
 npm run check
 ```
 
 `npm run check` is the required pre-commit verification command. It runs the
-strict TypeScript check followed by a production build.
+TypeScript check followed by a production build. It does not replace contract,
+unit, security or browser checks. Run `npm run test:e2e` against a local test
+server for affected user flows; browser previews are not physical-phone tests.
 
 ## Production
 
@@ -46,11 +56,19 @@ npm start
 The production server listens on `http://localhost:3000` by default. Verify
 readiness with `GET /api/health`.
 
-Production runs as a Node process on the VPS. See `deploy/README.md`.
-The agent uses an OpenAI-compatible chat API when `AI_API_KEY` is set.
-Production runs on Cloudflare Workers AI (`@cf/qwen/qwen3-30b-a3b-fp8`).
-See `deploy/README.md`.
-Without a key the API returns 503.
+The Node VPS deployment and verification procedure is documented in
+[deploy/PRODUCTION-AUTODEPLOY.md](deploy/PRODUCTION-AUTODEPLOY.md).
+[deploy/README.md](deploy/README.md) is historical reference, not the current
+release procedure. Changes to deployment settings or production require
+separate approval and verification.
+
+The effective Timi provider is selected server-side by
+[server/utils/aiConfig.ts](server/utils/aiConfig.ts): Polza when configured,
+then the explicit branded OpenAI profile, otherwise the generic AI configuration.
+A missing or invalid effective configuration can make model-dependent requests
+unavailable. The source does not establish which provider or exact model is
+running on production; verify the deployed configuration separately without
+exposing credentials. See [docs/timi-guide.md](docs/timi-guide.md).
 
 ## Project Structure
 
@@ -63,7 +81,7 @@ Without a key the API returns 503.
 - `composables`: reusable actions, algorithms, and route-domain data such as
   the public roadmap model
 - `pages`: route-level composition and route metadata
-- `server/api`: health, auth, subscription, payment, and cloud-sync endpoints
+- `server/api`: health, auth, subscription, payment, cloud-sync, boards, Timi and reminder endpoints
 - `server/middleware`: rate limiting, body limits, origin guard, and session revocation
 - `server/utils`: security utilities (`clientIp`, `rateLimit`, `sessionGuard`) and domain logic
 - `assets/styles`: global tokens, mixins, reset, and shared styles
@@ -91,20 +109,20 @@ Start at [docs/README.md](docs/README.md) — the map of all project docs:
 ## Rendering And SEO
 
 The authenticated product is a client-rendered application and is marked
-`noindex`. The public onboarding route is the indexable product introduction.
+`noindex`. The public landing page and selected public routes such as the
+roadmap, support and subscription pages are SSR/prerendered. The old
+`/onboarding` URL redirects to `/`; it is not the indexable product page.
 Global metadata, route metadata, `robots.txt`, and the web app manifest live in
-the Nuxt configuration, route files, and `public` directory.
-
-If public organic acquisition becomes a primary goal, the next architectural
-step is moving the public onboarding experience to an SSR or prerendered route
-while keeping authenticated application routes client-only.
+[nuxt.config.ts](nuxt.config.ts), route files, and the `public` directory.
 
 ## Environment
 
 Runtime secrets belong in `.env` and must never be committed. Copy
 `.env.example` to `.env`. `DATABASE_URL` must be a PostgreSQL connection
-string with permission to create and update the `cof_users`,
-`cof_subscriptions`, and `cof_sync_state` tables.
+string with the permissions required by the server's schema initialization and
+data operations. The schema includes more than the account, subscription and
+sync tables; see [server/utils/ensureSchema.ts](server/utils/ensureSchema.ts)
+for the current migrations. Use a separate database for development and tests.
 
 ## Security
 
@@ -114,18 +132,19 @@ string with permission to create and update the `cof_users`,
 - **CSP & edge headers**: CSP is configured in `nuxt.config.ts` (report-only by default, switch with `NUXT_SECURITY_CSP_ENFORCE=1`). HSTS, X-Frame-Options, and other edge headers are managed in `deploy/nginx/snippets/cof-security-headers.conf`.
 - **Nginx hardening**: `deploy/harden-server.sh` installs `limit_req`/`limit_conn`, tight `client_max_body_size`, and SSE-safe timeouts. Cloudflare real-IP is available via `deploy/nginx/conf.d/cof-cloudflare-realip.conf` when proxied.
 - **Database**: PostgreSQL is locked down and logged via `deploy/postgres/harden-postgres.sh` (see guide in `deploy/postgres/README.md`).
-- **Backups**: Daily compressed dumps to `/var/backups/cof`, optional upload to Yandex.Disk / Google Drive (`deploy/install-db-backup.sh` → `/usr/local/bin/cof-db-backup`, see section in `deploy/README.md`). Compressed dump + roles file.
+- **Backups**: Daily compressed dumps to `/var/backups/cof`, optional upload to Yandex.Disk / Google Drive (`deploy/install-db-backup.sh` → `/usr/local/bin/cof-db-backup`, see the historical backup notes in `deploy/README.md`). Compressed dump + roles file. Before relying on this recovery path, verify the archive can be read by the intended restore account and that the restored ownership and permissions are correct in an isolated database.
 
 ## Verification
 
 ```bash
 npm run test:security      # static contract checks for all security layers
 npm run test:attack        # runtime smoke tests (needs a local server)
-npm run load:check         # basic load check
+npm run load:check         # basic load check (local test target only)
 ```
 
-Demo mode is local and temporary. Paid accounts use the server session and
-PostgreSQL-backed storage for profile, subscription state, and sync.
+Demo workspace data is local and temporary. Authenticated accounts use the
+server session and PostgreSQL-backed storage for profile, subscription state,
+and sync; paid feature access is checked separately.
 
 Email/password accounts are stored in PostgreSQL with `scrypt` password
 hashing. Sync endpoints require an authenticated session whenever the database

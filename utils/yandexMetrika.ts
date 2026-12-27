@@ -16,6 +16,7 @@ declare global {
 }
 
 let initialized = false
+let lastPagePath: string | undefined
 let pendingQueue: YmQueue | undefined
 
 // Never load on invitations, auth callbacks or URLs carrying arbitrary values.
@@ -101,7 +102,22 @@ export function initYandexMetrika(): void {
     trackLinks: false,
     sendTitle: false,
   })
+  lastPagePath = location.pathname
   window.ym(YANDEX_METRIKA_ID, 'hit', location.origin + location.pathname, {
+    referer: location.origin,
+    title: 'COF Board',
+  })
+}
+
+// Only public, allowlisted SPA transitions are counted. The existing app
+// initialization/registration policy is untouched; no new private page hits.
+export function trackPublicMetrikaPage(): void {
+  if (!isYandexMetrikaInitialized() || !window.ym) return
+  const path = location.pathname
+  if (path === lastPagePath) return
+  lastPagePath = path
+  if (path === '/app') return
+  window.ym(YANDEX_METRIKA_ID, 'hit', location.origin + path, {
     referer: location.origin,
     title: 'COF Board',
   })
@@ -110,6 +126,7 @@ export function initYandexMetrika(): void {
 export function stopYandexMetrika(): void {
   if (!initialized) return
   initialized = false
+  lastPagePath = undefined
   if (pendingQueue) {
     // Revocation during a slow download must cancel the queued init, hit and goals.
     pendingQueue.a.length = 0

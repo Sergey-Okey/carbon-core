@@ -61,7 +61,14 @@ export function requiresTimiWebSearch(input: string): boolean {
   return mode !== null && (mode !== 'web' || explicitLookup.test(input) || genericLookup.test(input) || isTimiCurrentQuestion(input))
 }
 
+// Recognize the narrow local forecast intent without ever forwarding the raw
+// first-person sentence to a provider. The stored city is resolved separately.
+export function isExplicitOwnCityWeather(input: string): boolean {
+  return /^(?:тими[,:!\s]+)?(?:(?:какая\s+)?погода|прогноз\s+погоды)\s+(?:(?:сегодня|завтра)\s+)?(?:в\s+мо[её]м\s+городе|для\s+моего\s+города|у\s+меня)(?:\s+(?:сегодня|завтра))?[.!?]*$/iu.test(input.trim())
+}
+
 export function timiWebMode(input: string): TimiWebMode | null {
+  if (isExplicitOwnCityWeather(input)) return 'web'
   if (!safePublicInput(input)) return null
   if (videoRequest.test(input)) return 'videos'
   if (imageRequest.test(input)) return 'images'
@@ -204,19 +211,16 @@ export function unwrapBingLink(raw: string): string {
 
 export function parseBingHtml(html: string, limit = MAX_RESULTS): WebResult[] {
   const links = [...html.matchAll(/<h2[^>]*>\s*<a[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>\s*<\/h2>/g)]
-  const snippets = [...html.matchAll(/<p class="b_lineclamp[^"]*"[^>]*>([\s\S]*?)<\/p>/g)]
   const results: WebResult[] = []
 
   for (const [index, link] of links.entries()) {
     const url = unwrapBingLink(link[1])
-    if (!/^https?:\/\//i.test(url)) continue
+    if (!/^https?:\/\//i.test(url) || url.length > 1500) continue
     const title = strip(link[2], 120)
     if (!title) continue
-    results.push({
-      title,
-      url: url.slice(0, 300),
-      snippet: snippets[index] ? strip(snippets[index][1]) : '',
-    })
+    const following = html.slice(link.index + link[0].length, links[index + 1]?.index ?? html.length)
+    const snippet = following.split(/<\/li>/i, 1)[0].match(/<p class="b_lineclamp[^"]*"[^>]*>([\s\S]*?)<\/p>/)
+    results.push({ title, url, snippet: snippet ? strip(snippet[1]) : '' })
     if (results.length >= limit) break
   }
   return results
@@ -277,7 +281,7 @@ export function unwrapDdgLink(raw: string): string {
     const url = href.startsWith('//') ? new URL(`https:${href}`) : new URL(href, 'https://duckduckgo.com')
     if (!/(^|\.)duckduckgo\.com$/.test(url.hostname)) return href
     const target = url.searchParams.get('uddg')
-    return target ? decodeURIComponent(target) : href
+    return target || href
   } catch {
     return raw
   }
@@ -285,21 +289,18 @@ export function unwrapDdgLink(raw: string): string {
 
 export function parseDdgHtml(html: string, limit = MAX_RESULTS): WebResult[] {
   const anchors = [...html.matchAll(/<a[^>]*class="result__a"[^>]*>([\s\S]*?)<\/a>/g)]
-  const snippets = [...html.matchAll(/<a[^>]*class="result__snippet"[^>]*>([\s\S]*?)<\/a>/g)]
   const results: WebResult[] = []
 
   for (const [index, anchor] of anchors.entries()) {
     const href = anchor[0].match(/href="([^"]+)"/)
     if (!href) continue
     const url = unwrapDdgLink(href[1])
-    if (!/^https?:\/\//i.test(url)) continue
+    if (!/^https?:\/\//i.test(url) || url.length > 1500) continue
     const title = strip(anchor[1], 120)
     if (!title) continue
-    results.push({
-      title,
-      url: url.slice(0, 300),
-      snippet: snippets[index] ? strip(snippets[index][1]) : '',
-    })
+    const following = html.slice(anchor.index + anchor[0].length, anchors[index + 1]?.index ?? html.length)
+    const snippet = following.match(/<a[^>]*class="result__snippet"[^>]*>([\s\S]*?)<\/a>/)
+    results.push({ title, url, snippet: snippet ? strip(snippet[1]) : '' })
     if (results.length >= limit) break
   }
   return results
@@ -345,7 +346,7 @@ async function fetchWikipedia(query: string): Promise<WebResult[]> {
       .filter((row) => row.title)
       .map((row) => ({
         title: strip(row.title || '', 120),
-        url: `https://ru.wikipedia.org/wiki/${encodeURIComponent(row.title || '')}`.slice(0, 300),
+        url: `https://ru.wikipedia.org/wiki/${encodeURIComponent(row.title || '')}`,
         snippet: strip(row.snippet || ''),
       }))
   } catch (error) { return searchFailure(error, []) }
@@ -394,6 +395,16 @@ async function fetchNewsRss(query: string): Promise<WebResult[]> {
   return []
 }
 
+function filterPublicSearchResults(results: WebResult[]): WebResult[] {
+  const seen = new Set<string>()
+  return results.flatMap(row => {
+    const url = safeSourceUrl(row.url)
+    if (!url || seen.has(url)) return []
+    seen.add(url)
+    return [{ ...row, url }]
+  })
+}
+
 export async function searchWeb(query: string, limit = MAX_RESULTS): Promise<WebResult[]> {
   throwIfTimiBudgetExhausted()
   const q = publicSearchQuery(query)
@@ -404,20 +415,13 @@ export async function searchWeb(query: string, limit = MAX_RESULTS): Promise<Web
 
   markTimiProgress('search')
   // News RSS provides dated current evidence instead of an encyclopedia result.
-  let results = newsLookup.test(q) ? await fetchNewsRss(q).catch(error => searchFailure(error, [] as WebResult[])) : []
-  if (!results.length) results = await fetchDuckDuckGo(q).catch(error => searchFailure(error, [] as WebResult[]))
-  if (!results.length) results = await fetchBing(q).catch(error => searchFailure(error, [] as WebResult[]))
+  let results = newsLookup.test(q) ? filterPublicSearchResults(await fetchNewsRss(q).catch(error => searchFailure(error, [] as WebResult[]))) : []
+  if (!results.length) results = filterPublicSearchResults(await fetchDuckDuckGo(q).catch(error => searchFailure(error, [] as WebResult[])))
+  if (!results.length) results = filterPublicSearchResults(await fetchBing(q).catch(error => searchFailure(error, [] as WebResult[])))
   // Encyclopedia search is useful for definitions and people, not proof of
   // a current weather forecast, price, election result or today’s news.
-  if (!results.length && !isTimiCurrentQuestion(q)) results = await fetchWikipedia(q).catch(error => searchFailure(error, [] as WebResult[]))
+  if (!results.length && !isTimiCurrentQuestion(q)) results = filterPublicSearchResults(await fetchWikipedia(q).catch(error => searchFailure(error, [] as WebResult[])))
 
-  const seen = new Set<string>()
-  results = results.flatMap(row => {
-    const url = safeSourceUrl(row.url)
-    if (!url || seen.has(url)) return []
-    seen.add(url)
-    return [{ ...row, url }]
-  })
   if (results.length) cache.set(q, { at: Date.now(), results })
   if (cache.size > CACHE_MAX) {
     const oldest = cache.keys().next().value

@@ -22,7 +22,7 @@
             <SubscriptionFog v-else feature="sharing" />
           </div>
           <LazyTimiAccessGate v-else-if="isMobileViewport" @ready="markMobilePageReady" />
-          <LazyBranchFlow v-else :hide-starter-tips="showBoardStart || uiStore.showAiAgent || declinedStarts.includes(boardStartKey)"
+          <LazyBranchFlow v-else :hide-starter-tips="showBoardStart || uiStore.showAiAgent || declinedStarts.includes(boardStartKey) || platformCourse.isOpen"
             :motion-board-id="motionBoardId" :hide-controls="showBoardStart && !uiStore.showAiAgent" />
           <BoardStart
             v-if="!sharedWorkspaceBlocked && showBoardStart && uiStore.activeNav === 'board' && boardStartOwner && boardStartBoard"
@@ -62,6 +62,7 @@
 
         <TaskSections
           :show-active-sections="showActiveSections"
+          :filter-active="taskSearch.trim() !== '' || selectedTagId !== 'all'"
           :show-completed-section="showCompletedSection"
           :show-archive-section="showArchiveSection"
           :show-deleted-section="showDeletedSection"
@@ -108,7 +109,7 @@
     </Teleport>
 
     <AppModal
-      v-if="!isMobileViewport && firstStep && uiStore.activeNav !== 'board' && !showTaskForm && !access.isDemo && !guidedTour.isActive"
+      v-if="!isMobileViewport && firstStep && uiStore.activeNav !== 'board' && !showTaskForm && !access.isDemo && !guidedTour.isActive && !platformCourse.isOpen"
       :size="previewing ? 'lg' : 'md'"
       :title="previewing ? 'Ваш план' : 'С чего начнём?'"
       @close="dismissFirstStep"
@@ -131,13 +132,15 @@
         </div>
       </template>
     </AppModal>
-    <ReturnToPlan v-else-if="launchReady && firstKey && !showBoardStart && !showTaskForm && !guidedTour.isActive &&
+    <ReturnToPlan v-else-if="launchReady && firstKey && !showBoardStart && !showTaskForm && !guidedTour.isActive && !platformCourse.isOpen &&
       (syncStatus.state.value === 'local' || syncStatus.state.value === 'synced')" :key="firstKey" />
-    <LazyGuidedTourOverlay />
+    <LazyGuidedTourOverlay v-if="!platformCourse.isOpen" />
+    <LazyPlatformCourse v-if="courseEnabled && platformCourse.isOpen" />
   </div>
 </template>
 
 <script setup lang="ts">
+import { usePlatformCourseStore } from '~/stores/platformCourse.store'
 import BoardStart from '~/components/guided/BoardStart.vue'
 import ReturnToPlan from '~/components/guided/ReturnToPlan.vue'
 import { installStarterPlan, targetStarterBoard } from '~/utils/installStarterPlan'
@@ -163,6 +166,8 @@ const tasksLoading = computed(
   () => syncStatus.state.value === 'syncing' && tasksStore.tasks.length === 0
 )
 const guidedTour = useGuidedTourStore()
+const platformCourse = usePlatformCourseStore()
+const courseEnabled = String(useRuntimeConfig().public.platformCourseEnabled) === '1'
 const { warning } = useNotification()
 const { saveTask, toggleTask } = useTaskActions()
 const { scheduleCalendarReminder, cancelTaskReminders } = useCalendarReminders()
@@ -179,6 +184,19 @@ const auth = useAuthStore()
 const access = useAccessStore()
 const { launchReady } = useLaunchGate()
 const firstBoard = computed(() => branchesStore.getActiveBoard())
+const courseOwner = computed(() => access.isDemo ? 'demo' : auth.isAuthenticated ? auth.currentUser?.id || '' : '')
+onBeforeUnmount(() => { if (platformCourse.isOpen) platformCourse.pause() })
+onMounted(() => {
+  if (!courseEnabled) return
+  watch(courseOwner, owner => platformCourse.bindOwner(owner), { immediate: true, flush: 'sync' })
+  let offeredOwner = ''
+  watch([launchReady, courseOwner, syncStatus.state], ([ready, owner, state]) => {
+    if (!ready || !owner || access.isDemo || (state !== 'local' && state !== 'synced') || offeredOwner === owner) return
+    offeredOwner = owner
+    const emptyWorkspace = !tasksStore.tasks.length && !tasksStore.completionLog.length && branchesStore.boards.length <= 1 && !firstBoard.value?.shared && !branchesStore.branches.length
+    platformCourse.offer(auth.currentUser?.createdAt, emptyWorkspace)
+  }, { immediate: true })
+})
 const { hasAccess: hasPaidAccess, pending: subscriptionPending } = useSubscriptionAccess()
 const sharedWorkspaceBlocked = computed(() => Boolean(firstBoard.value?.shared && !hasPaidAccess.value))
 watch([sharedWorkspaceBlocked, subscriptionPending], ([blocked, pending]) => {
@@ -213,6 +231,7 @@ watch(motionStarter, (starter) => {
       !window.matchMedia('(prefers-reduced-motion: reduce)').matches) starter.playRecording()
 }, { flush: 'post' })
 const firstStep = ref(false)
+watch(() => platformCourse.isOpen, open => { if (open) { firstStep.value = false; uiStore.setMobileMenuHidden(false) } })
 const settings = useSettingsStore()
 const previewing = ref(false)
 const installing = ref(false)
@@ -230,7 +249,7 @@ const boardStartBoard = computed(() => firstBoard.value && (boardStartBusy.value
   ? firstBoard.value : targetStarterBoard(branchesStore, firstBoard.value.id)))
 const declinedStarts = ref<string[]>([])
 const showBoardStart = computed(() => !isMobileViewport.value && !!boardStartKey.value && !!boardStartBoard.value &&
-  (boardStartBusy.value || (launchReady.value && !guidedTour.isActive && !showTaskForm.value &&
+  (boardStartBusy.value || (launchReady.value && !guidedTour.isActive && !platformCourse.isOpen && !showTaskForm.value &&
     (syncStatus.state.value === 'local' || syncStatus.state.value === 'synced') &&
     !declinedStarts.value.includes(boardStartKey.value))))
 
@@ -324,7 +343,7 @@ onMounted(() => {
     }
     if (!ready || !key || checked === key || (state !== 'local' && state !== 'synced')) return
     checked = key
-    if (guidedTour.hasStarted || guidedTour.isCompleted || tasksStore.tasks.length ||
+    if (platformCourse.isOpen || platformCourse.progress.status !== 'new' || guidedTour.hasStarted || guidedTour.isCompleted || tasksStore.tasks.length ||
       tasksStore.completionLog.length || branchesStore.boards.length > 1 ||
       firstBoard.value?.shared || branchesStore.branches.length || showTaskForm.value) return
     try {

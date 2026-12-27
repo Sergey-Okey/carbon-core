@@ -1,4 +1,4 @@
-import { initYandexMetrika, isAnalyticsPage, stopYandexMetrika } from '~/utils/yandexMetrika'
+import { initYandexMetrika, isAnalyticsPage, stopYandexMetrika, trackPublicMetrikaPage } from '~/utils/yandexMetrika'
 import { flushRegistrationMilestone, trackFunnel } from '~/utils/onboardingFunnel'
 
 export default defineNuxtPlugin(() => {
@@ -10,6 +10,7 @@ export default defineNuxtPlugin(() => {
       return
     }
     initYandexMetrika()
+    trackPublicMetrikaPage()
   }
 
   useRouter().afterEach((_to, _from, failure) => {

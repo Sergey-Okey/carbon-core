@@ -4,6 +4,8 @@ import type { SqlClient } from './database'
 import type { StoredSyncState, SyncWriteResult } from './syncStorage'
 import { isEmptySyncState } from './syncPayload'
 import { saveUserBackup } from './backupStorage'
+import { isConfirmedLastTaskDeletion } from './timiLastTaskDeletion'
+import { preservesUnrelatedTimiEntities } from './timiRemovalGuard'
 
 /** PostgreSQL JSONB does not preserve insertion order. Canonicalize maps, never arrays. */
 export function workspaceFingerprint(value: unknown): string {
@@ -17,9 +19,9 @@ const success = (timiRequestId: string, alreadyApplied = false): SyncWriteResult
 type Guard = { syncBaseline?: unknown; syncApplied?: unknown }
 
 async function readGuard(sql: SqlClient, userId: string, key: string) {
-  const found = await sql`SELECT plan,status,expires_at<=NOW() AS expired FROM cof_ai_action_receipts WHERE user_id=${userId} AND request_hash=${key} LIMIT 1`
+  const found = await sql`SELECT plan,status,expires_at<=NOW() AS expired,EXTRACT(EPOCH FROM created_at)*1000 AS created_ms FROM cof_ai_action_receipts WHERE user_id=${userId} AND request_hash=${key} LIMIT 1`
   const current = found[0]
-  return current ? { status: current.status, expired: current.expired === true, guard: current.plan as Guard | null } : null
+  return current ? { status: current.status, expired: current.expired === true, createdMs: Number(current.created_ms), guard: current.plan as Guard | null } : null
 }
 
 /** A guarded push never retries against a newer baseline. Receipt claim and
@@ -44,18 +46,28 @@ export async function writeGuardedTimiSync(
   }
   if (!current || current.status !== 'pending' || current.expired ||
     typeof current.guard?.syncBaseline !== 'string' || current.guard.syncBaseline !== workspaceFingerprint(previous)) return conflict()
-  if (isEmptySyncState(incoming) && !isEmptySyncState(previous)) return conflict()
+  const removesLast = isEmptySyncState(incoming) && !isEmptySyncState(previous)
+  if (removesLast) {
+    if (!isConfirmedLastTaskDeletion(current.guard, previous, incoming, current.createdMs)) return conflict()
+  } else if (!preservesUnrelatedTimiEntities(current.guard, previous, incoming)) return conflict()
 
-  if (!isEmptySyncState(previous)) await backup(userId, {
-    version: 1, exportedAt: new Date().toISOString(), workspace: previous,
-  })
+  if (!isEmptySyncState(previous)) {
+    const saved = await backup(userId, {
+      version: 1, exportedAt: new Date().toISOString(), workspace: previous,
+    })
+    if (!saved?.persisted) return conflict()
+  }
 
   const written = await sql`
-    WITH locked_receipt AS (
-      SELECT user_id, request_hash FROM cof_ai_action_receipts
-      WHERE user_id=${userId} AND request_hash=${key} AND status='pending' AND expires_at>NOW()
+    WITH active_owner AS MATERIALIZED (
+      SELECT id FROM cof_users WHERE id=${userId} FOR KEY SHARE
+    ), locked_receipt AS (
+      SELECT receipt.user_id, receipt.request_hash FROM cof_ai_action_receipts AS receipt
+      JOIN active_owner ON active_owner.id=receipt.user_id
+      WHERE receipt.user_id=${userId} AND request_hash=${key} AND status='pending' AND expires_at>NOW()
         AND plan->>'syncBaseline'=${current.guard.syncBaseline} AND NOT (plan ? 'syncApplied')
-      FOR UPDATE
+        AND receipt.plan=${JSON.stringify(current.guard)}::jsonb
+      FOR UPDATE OF receipt
     ), changed_workspace AS (
       INSERT INTO cof_sync_state (user_id,payload,updated_at)
       SELECT user_id,${safeJson}::jsonb,NOW() FROM locked_receipt WHERE true

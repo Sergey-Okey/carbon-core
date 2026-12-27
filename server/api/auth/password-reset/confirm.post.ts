@@ -1,4 +1,5 @@
-import { getRequestURL, readBody } from 'h3'
+import { readBody } from 'h3'
+import { authLinkOrigin } from '../../../utils/authLinkOrigin'
 import { isAuthDatabaseConfigured, resetAccountPassword } from '../../../utils/authStorage'
 import { enforceRateLimit } from '../../../utils/rateLimit'
 import { isMailConfigured, sendMail } from '../../../utils/smtp'
@@ -20,8 +21,8 @@ export default defineEventHandler(async (event) => {
   const account = await resetAccountPassword(token, password)
 
   if (isMailConfigured()) {
-    const origin = useRuntimeConfig().public.webAppUrl.trim().replace(/\/$/, '')
-    const supportUrl = `${origin || getRequestURL(event).origin}/support`
+    let supportUrl = ''
+    try { supportUrl = `${authLinkOrigin(event)}/support` } catch { /* Do not turn a completed reset into an error. */ }
     void sendMail({
       to: account.email,
       subject: 'Пароль Core of Life изменён',
@@ -31,11 +32,11 @@ export default defineEventHandler(async (event) => {
         'Пароль от аккаунта Core of Life только что изменён.',
         'Все прежние сессии завершены — на других устройствах нужно войти заново.',
         '',
-        `Если это были не вы, восстановите доступ и напишите в поддержку: ${supportUrl}`,
+        supportUrl ? `Если это были не вы, восстановите доступ и напишите в поддержку: ${supportUrl}` : 'Если это были не вы, восстановите доступ через официальный сайт Core of Life.',
       ].join('\n'),
-      html: passwordChangedLetter({ name: account.name, supportUrl }),
-    }).catch((error) => {
-      console.error('[auth] password changed mail failed', error)
+      ...(supportUrl ? { html: passwordChangedLetter({ name: account.name, supportUrl }) } : {}),
+    }).catch(() => {
+      console.error('[auth] password changed mail failed')
       return false
     })
   }

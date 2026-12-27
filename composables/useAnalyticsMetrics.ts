@@ -8,6 +8,7 @@ import {
   branchProgressPercent,
   computeActivityTrend,
   computeStreak,
+  completionDateKey,
   getLocalDateKey,
   mergeActivityCounts,
   mergeCompletionEvents,
@@ -171,16 +172,21 @@ export function useAnalyticsMetrics(rangeDays?: Ref<AnalyticsRangeDays>) {
   const currentLevelProgress = computed(() => userStore.currentProgress)
   const tasksForNextLevel = computed(() => userStore.tasksForNextLevel)
 
+  const allCompletionEvents = computed(() => mergeCompletionEvents({
+    log: tasksStore.completionLog,
+    tasks: analyticsTasks.value,
+  }))
+
   const completionEvents = computed(() => {
     const range = createDateRange(days.value)
     const startKey = range[0]?.key
     const titles = new Map(analyticsTasks.value.map((task) => [task.id, task.title]))
 
-    return mergeCompletionEvents({
-      log: tasksStore.completionLog,
-      tasks: analyticsTasks.value,
-    })
-      .filter((entry) => !startKey || getLocalDateKey(new Date(entry.at)) >= startKey)
+    return allCompletionEvents.value
+      .filter((entry) => {
+        const key = completionDateKey(entry)
+        return (!startKey || key >= startKey) && key <= todayKey.value
+      })
       .map((entry) => ({
         at: entry.at,
         title: entry.title || titles.get(entry.taskId) || 'Задача',
@@ -235,15 +241,22 @@ export function useAnalyticsMetrics(rangeDays?: Ref<AnalyticsRangeDays>) {
     })
   })
 
-  const branchStats = computed(() =>
-    branchesStore.branches.map((branch) => {
+  const branchStats = computed(() => {
+    if (!branchesStore.branches.length) return []
+    // Resolve links once rather than scan the reactive task array for every link.
+    const taskById = new Map<string, Task>()
+    for (const task of tasksStore.tasks) {
+      // Preserve the previous find() behavior for malformed duplicate IDs.
+      if (!taskById.has(task.id)) taskById.set(task.id, task)
+    }
+    return branchesStore.branches.map((branch) => {
       const milestones = branch.milestones ?? []
       const totalMilestones = milestones.length
 
       if (totalMilestones > 0) {
         const weights = milestones.map((milestone) => {
           const linked = (milestone.taskIds ?? [])
-            .map((id) => tasksStore.tasks.find((task) => task.id === id))
+            .map((id) => taskById.get(id))
             .filter(Boolean)
           return milestoneProgressWeight({
             linkedDone: linked.filter((task) => task?.done).length,
@@ -266,7 +279,7 @@ export function useAnalyticsMetrics(rangeDays?: Ref<AnalyticsRangeDays>) {
 
       const linked = branchesStore
         .getBranchTaskIds(branch.id)
-        .map((id) => tasksStore.tasks.find((task) => task.id === id))
+        .map((id) => taskById.get(id))
         .filter((task): task is (typeof tasksStore.tasks)[number] =>
           Boolean(task && task.type !== 'PURCHASE')
         )
@@ -283,7 +296,7 @@ export function useAnalyticsMetrics(rangeDays?: Ref<AnalyticsRangeDays>) {
         progress: total ? Math.round((done / total) * 100) : 0,
       }
     })
-  )
+  })
 
   const branchesProgressScore = computed(() => weightedBranchesScore(branchStats.value))
 
@@ -294,16 +307,28 @@ export function useAnalyticsMetrics(rangeDays?: Ref<AnalyticsRangeDays>) {
       .slice(0, 6)
   )
 
-  const habitStats = computed(() =>
-    analyticsTasks.value
-      .filter((task) => task.type === 'HABIT')
-      .map((habit) => {
+  const habitEvents = computed(() => allCompletionEvents.value.filter((entry) =>
+    entry.type === 'HABIT' && completionDateKey(entry) <= todayKey.value
+  ))
+
+  const habitStats = computed(() => {
+    const habits = analyticsTasks.value.filter(task => task.type === 'HABIT')
+    if (!habits.length) return []
+    // A habit only needs its own records, not another full log scan.
+    const entriesByHabit = new Map<string, typeof habitEvents.value>()
+    for (const entry of habitEvents.value) {
+      const entries = entriesByHabit.get(entry.taskId)
+      if (entries) entries.push(entry)
+      else entriesByHabit.set(entry.taskId, [entry])
+    }
+    return habits.map((habit) => {
+        const entries = entriesByHabit.get(habit.id) ?? []
         const detail = computeHabitStat(
-          tasksStore.completionLog,
+          entries,
           habit.id,
           todayKey.value
         )
-        const activeToday = isSameLocalDay(habit.lastCompletedAt, todayKey.value)
+        const activeToday = entries.some((entry) => completionDateKey(entry) === todayKey.value)
         return {
           id: habit.id,
           title: habit.title,
@@ -316,7 +341,7 @@ export function useAnalyticsMetrics(rangeDays?: Ref<AnalyticsRangeDays>) {
           longest: detail.longest,
         }
       })
-  )
+  })
 
   const activeHabitsToday = computed(
     () => habitStats.value.filter((habit) => habit.activeToday).length
@@ -324,15 +349,9 @@ export function useAnalyticsMetrics(rangeDays?: Ref<AnalyticsRangeDays>) {
 
   const habitActivityByDate = computed(() => {
     const daysMap = new Map<string, number>()
-    for (const entry of tasksStore.completionLog) {
-      if (entry.type !== 'HABIT') continue
-      const key = getLocalDateKey(new Date(entry.at))
+    for (const entry of habitEvents.value) {
+      const key = completionDateKey(entry)
       daysMap.set(key, (daysMap.get(key) || 0) + 1)
-    }
-    for (const habit of analyticsTasks.value) {
-      if (habit.type !== 'HABIT' || !habit.lastCompletedAt) continue
-      const key = getLocalDateKey(new Date(habit.lastCompletedAt))
-      if (!daysMap.has(key)) daysMap.set(key, 1)
     }
     return daysMap
   })
@@ -340,22 +359,7 @@ export function useAnalyticsMetrics(rangeDays?: Ref<AnalyticsRangeDays>) {
   const habitWeekDays = computed(() => {
     const range = createDateRange(7)
     return range.map((date) => {
-      const doneIds = new Set<string>()
-      for (const entry of tasksStore.completionLog) {
-        if (entry.type !== 'HABIT') continue
-        if (getLocalDateKey(new Date(entry.at)) !== date.key) continue
-        doneIds.add(entry.taskId)
-      }
-      for (const habit of habitStats.value) {
-        const task = analyticsTasks.value.find((item) => item.id === habit.id)
-        if (
-          task?.lastCompletedAt &&
-          getLocalDateKey(new Date(task.lastCompletedAt)) === date.key
-        ) {
-          doneIds.add(habit.id)
-        }
-        if (date.key === todayKey.value && habit.activeToday) doneIds.add(habit.id)
-      }
+      const count = habitActivityByDate.value.get(date.key) || 0
       const weekday = new Date(`${date.key}T12:00:00`).toLocaleDateString('ru-RU', {
         weekday: 'short',
       })
@@ -363,9 +367,9 @@ export function useAnalyticsMetrics(rangeDays?: Ref<AnalyticsRangeDays>) {
         key: date.key,
         label: weekday.replace('.', ''),
         shortLabel: date.shortLabel,
-        count: doneIds.size,
+        count,
         total: Math.max(habitsCount.value, 1),
-        done: doneIds.size > 0,
+        done: count > 0,
         isToday: date.key === todayKey.value,
       }
     })
@@ -386,16 +390,9 @@ export function useAnalyticsMetrics(rangeDays?: Ref<AnalyticsRangeDays>) {
     const range = createDateRange(days.value)
     const rangeStart = range[0]?.key
     const counts = new Map<string, number>()
-    for (const entry of tasksStore.completionLog) {
-      if (entry.type !== 'HABIT') continue
-      const key = getLocalDateKey(new Date(entry.at))
-      if (rangeStart && key < rangeStart) continue
+    for (const entry of habitEvents.value) {
+      if (rangeStart && completionDateKey(entry) < rangeStart) continue
       counts.set(entry.taskId, (counts.get(entry.taskId) || 0) + 1)
-    }
-    for (const habit of habitStats.value) {
-      if (!counts.has(habit.id) && habit.completions > 0) {
-        counts.set(habit.id, habit.completions)
-      }
     }
     const ranked = habitStats.value
       .map((habit) => ({
@@ -513,15 +510,23 @@ export function useAnalyticsMetrics(rangeDays?: Ref<AnalyticsRangeDays>) {
   })
 
   const tagStats = computed(() => {
+    if (!tagsStore.tags.length) return []
+    const counts = new Map<string, { total: number; done: number }>()
+    for (const task of analyticsTasks.value) {
+      if (!task.tagIds.length) continue
+      const done = task.done ||
+        (task.type === 'HABIT' && isSameLocalDay(task.lastCompletedAt, todayKey.value))
+      // A repeated tag ID counted once with the prior includes() predicate.
+      for (const id of new Set(task.tagIds)) {
+        const count = counts.get(id) ?? { total: 0, done: 0 }
+        count.total++
+        if (done) count.done++
+        counts.set(id, count)
+      }
+    }
     const tagged = tagsStore.tags
       .map((tag) => {
-        const tasks = analyticsTasks.value.filter((task) => task.tagIds.includes(tag.id))
-        const total = tasks.length
-        const done = tasks.filter(
-          (task) =>
-            task.done ||
-            (task.type === 'HABIT' && isSameLocalDay(task.lastCompletedAt, todayKey.value))
-        ).length
+        const { total, done } = counts.get(tag.id) ?? { total: 0, done: 0 }
         const percent = total ? Math.round((done / total) * 100) : 0
         return {
           id: tag.id,

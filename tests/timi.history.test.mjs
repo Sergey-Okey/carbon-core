@@ -30,6 +30,12 @@ function setup(width = 1280, demo = false, cloud = false, free = false, withProg
   const access = vue.reactive({ isDemo: demo })
   const pinia = createPinia()
   const timers = new Map()
+  const notificationEvents = []
+  const notifications = { reminders: [], isCloudMode: () => cloud,
+    warning: message => notificationEvents.push(['warning', message]),
+    info: message => notificationEvents.push(['info', message]),
+    success: message => notificationEvents.push(['success', message]),
+  }
   const branches = vue.reactive({
     boards: Array.from({ length: 10 }, (_, i) => ({ id: 'b' + i, name: 'Board ' + i })),
     activeBoardId: 'b9', branches: [], edges: [], getActiveBoardTaskIds: () => [],
@@ -50,7 +56,7 @@ function setup(width = 1280, demo = false, cloud = false, free = false, withProg
     useAuthStore: () => auth,
     useTasksStore: () => ({ tasks: [], deletedTasks: [], completionLog: [] }),
     useBranchesStore: () => branches,
-    useNotificationsStore: () => ({ reminders: [], isCloudMode: () => cloud }),
+    useNotificationsStore: () => notifications,
     getBackendFetchOptions: () => ({}),
     useCalendarEventsStore: () => ({ events: [] }),
     getLocalDateKey: () => '2026-01-01',
@@ -76,7 +82,7 @@ function setup(width = 1280, demo = false, cloud = false, free = false, withProg
   runInNewContext(quotaSource, { ...context, Date: { now: () => clock.now }, exports: dependencies })
   runInNewContext(activitySource, { ...context, Date: { now: () => clock.now }, exports: dependencies })
   runInNewContext(outputText, { ...context, exports })
-  return { auth, branches, calls, timers, document, clock, timi: exports.useTimi(), reopen: exports.useTimi, quota: dependencies.useTimiDemoQuota() }
+  return { auth, branches, calls, timers, document, clock, notifications, notificationEvents, timi: exports.useTimi(), reopen: exports.useTimi, quota: dependencies.useTimiDemoQuota() }
 }
 
 const reply = (message, extra = {}) => ({ reply: { message, ...extra } })
@@ -333,6 +339,8 @@ test('regeneration is read-only, scoped to the original prompt, and preserves la
   assert.equal(calls[2].url, '/api/ai/regenerate')
   assert.equal(calls[2].body.text, 'A')
   assert.equal(calls[2].body.snapshot.selectedCard.id, 't1')
+  assert.equal(calls[2].body.snapshot.activeBoardOnly, true)
+  assert.deepEqual(Array.from(calls[2].body.snapshot.boards, row => row.id), ['b9'])
   assert.equal(calls[2].body.history.length, 0)
   calls[2].resolve(reply('A2', { actions: [{ kind: 'createTask', payload: {} }], liveWidget: 'stats' }))
   await regen
@@ -344,6 +352,96 @@ test('regeneration is read-only, scoped to the original prompt, and preserves la
   await failed
   assert.equal(timi.regenerationError.value.id, timi.messages.value[3].id)
   assert.deepEqual(Array.from(timi.messages.value, row => row.text), ['A', 'A2', 'B', 'B1'])
+})
+
+test('regenerating an action result preserves its verified receipt and original plan', async () => {
+  const { calls, timi } = setup()
+  const send = timi.send('Создай план')
+  calls[0].resolve(reply('Изменения сохранены и проверены на сервере.'))
+  await send
+  const original = timi.messages.value.at(-1)
+  original.receiptStatus = 'verified'
+  original.actions = [{ id: 'report', kind: 'add', text: 'Этап сохранён' }]
+  original.planWidget = { kind: 'cards', presentation: 'tree', title: 'План', items: [{ label: 'Первый этап' }] }
+  const regenerate = timi.regenerateReply(original.id)
+  calls[1].resolve(reply('Я ничего не изменил.', {
+    actions: [{ kind: 'createBoardPlan', payload: { stages: [{ title: 'Новый неподтверждённый этап', tasks: ['Разобрать'] }] } }],
+    liveWidget: 'stats',
+  }))
+  await regenerate
+  const replaced = timi.messages.value.at(-1)
+  assert.equal(replaced.receiptStatus, 'verified')
+  assert.equal(replaced.text, original.text)
+  assert.equal(replaced.planWidget.items[0].label, 'Первый этап')
+  assert.equal(replaced.actions[0].id, 'report')
+  assert.equal(replaced.liveWidget, 'stats')
+})
+
+test('queued turns from a previous board are rejected in order without blocking later valid turns', async () => {
+  const { calls, timi, branches } = setup()
+  const first = timi.send('A')
+  await timi.send('B — старая доска')
+  await timi.send('C — старая доска')
+  branches.activeBoardId = 'b1'
+  await timi.send('D')
+  calls[0].resolve(reply('A1'))
+  await first
+  assert.equal(calls.length, 2)
+  assert.equal(calls[1].body.text, 'D')
+  assert.equal(calls[1].body.snapshot.activeBoard.id, 'b1')
+  assert.deepEqual(Array.from(calls[1].body.history, row => row.text), ['A', 'A1'])
+  calls[1].resolve(reply('D1'))
+  await tick()
+  assert.equal(timi.queued.value.length, 0)
+  assert.deepEqual(Array.from(timi.messages.value, row => row.text), [
+    'A', 'A1', 'B — старая доска', 'Доска изменилась. Уточните, где продолжить работу.',
+    'C — старая доска', 'Доска изменилась. Уточните, где продолжить работу.', 'D', 'D1',
+  ])
+})
+
+test('concurrent reminder widget actions remove their own rows despite response order', async () => {
+  const { calls, timi, notifications } = setup()
+  const send = timi.send('Покажи напоминания')
+  calls[0].resolve(reply('Напоминания', { widget: { kind: 'list', items: [
+    { label: 'A', value: 'r-a', actions: ['remove'] },
+    { label: 'B', value: 'r-b', actions: ['remove'] },
+    { label: 'C', value: 'r-c', actions: ['remove'] },
+  ] } }))
+  await send
+  notifications.isCloudMode = () => true
+  const id = timi.messages.value.at(-1).id
+  const first = timi.applyWidgetAction(id, 0, 'remove')
+  const second = timi.applyWidgetAction(id, 1, 'remove')
+  assert.equal(calls[1].body.id, 'r-a')
+  assert.equal(calls[2].body.id, 'r-b')
+  calls[1].resolve({})
+  await first
+  calls[2].resolve({})
+  await second
+  assert.deepEqual(Array.from(timi.messages.value.at(-1).widget.items, row => row.value), ['r-c'])
+})
+
+test('duplicate reminder actions are not resent and late completions never notify a different account', async () => {
+  const { auth, calls, timi, notifications, notificationEvents, reopen } = setup()
+  const send = timi.send('Покажи напоминание')
+  calls[0].resolve(reply('Напоминание', { widget: { kind: 'list', items: [
+    { label: 'A', value: 'r-a', actions: ['remove'] },
+  ] } }))
+  await send
+  notifications.isCloudMode = () => true
+  const id = timi.messages.value.at(-1).id
+  const first = timi.applyWidgetAction(id, 0, 'remove')
+  const duplicate = timi.applyWidgetAction(id, 0, 'remove')
+  // Do not await the duplicate on the faulty implementation: it may have issued a network request.
+  if (calls.length > 2) calls[2].resolve({})
+  await duplicate
+  assert.equal(calls.length, 2)
+  auth.currentUser = { id: 'bob' }
+  reopen()
+  calls[1].resolve({})
+  await first
+  assert.equal(timi.messages.value.length, 0)
+  assert.deepEqual(notificationEvents, [])
 })
 
 test('editing and retrying an unanswered request keeps the card without replaying the prompt in history', async () => {

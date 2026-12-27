@@ -103,4 +103,22 @@ describe('calendar agenda', () => {
       wrapper.unmount()
     }
   })
+  it('labels the January preview explicitly when December has no holidays', async () => {
+    const wrapper = mount(CalendarSideCards, {
+      props: {
+        monthKey: '2026-12', holidays: [],
+        nextYearHolidays: [{ month: 0, day: 1, title: 'Новый год' }],
+        holidaysLoading: false, holidaysError: false,
+      },
+    })
+    try {
+      const toggle = wrapper.get('button.side-card__toggle')
+      expect(toggle.text()).toContain('Праздники января 2027')
+      await toggle.trigger('click')
+      expect(wrapper.text()).toContain('Новый год')
+      await wrapper.setProps({ monthKey: '2027-01', holidays: [{ month: 0, day: 1, title: 'Новый год' }], nextYearHolidays: [] })
+      expect(toggle.text()).toBe('Праздники')
+    } finally { wrapper.unmount() }
+  })
+
 })

@@ -6,7 +6,8 @@ import {
 } from '../../utils/authStorage'
 import { readMobileHandoffToken, sessionTokenFor } from '../../utils/oauth'
 import { enforceRateLimit } from '../../utils/rateLimit'
-import { getActiveSubscription } from '../../utils/subscriptionStorage'
+import { getWorkspaceAccessSnapshot } from '../../utils/subscriptionStorage'
+import { matchesSessionVersion } from '../../utils/sessionTokenPolicy'
 
 export default defineEventHandler(async (event) => {
   enforceRateLimit(event, 'mobile-oauth', 20, 15 * 60 * 1000)
@@ -29,11 +30,14 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, statusMessage: 'Account not found' })
   }
 
-  const paid = await getActiveSubscription(user.email)
-  const version = (await getAccountSessionVersion(user.id)) ?? 0
+  const subscription = await getWorkspaceAccessSnapshot(user.email)
+  const version = await getAccountSessionVersion(user.id)
+  if (!matchesSessionVersion(session.sv, version)) {
+    throw createError({ statusCode: 401, statusMessage: 'Handoff token is invalid or expired' })
+  }
   return {
     user,
-    subscription: { active: true, expiresAt: paid.expiresAt || '' },
+    subscription,
     session: sessionTokenFor(user, version),
   }
 })

@@ -250,7 +250,7 @@ const totalCount = computed(() =>
 .segment {
   cursor: pointer;
   transition: opacity var(--duration-fast) var(--ease-standard);
-  animation: petal-in 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: petal-in var(--transition-chart-reveal) both;
   transform-box: fill-box;
   transform-origin: center;
 
@@ -278,8 +278,8 @@ const totalCount = computed(() =>
 .segment__fill {
   transform-origin: center;
   transition:
-    filter 180ms ease,
-    transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
+    filter var(--duration-chart-highlight) ease,
+    transform var(--duration-chart-hover-scale) var(--ease-emphasized);
 }
 
 @keyframes petal-in {
@@ -300,7 +300,7 @@ const totalCount = computed(() =>
 .segment__value {
   fill: var(--color-text-primary);
   font-size: var(--text-md);
-  font-weight: 700;
+  font-weight: var(--weight-bold);
   font-variant-numeric: tabular-nums;
   pointer-events: none;
 }
@@ -308,7 +308,7 @@ const totalCount = computed(() =>
 .segment__name {
   fill: var(--color-text-muted);
   font-size: var(--text-xs);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
   pointer-events: none;
 }
 

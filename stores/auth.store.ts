@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { TERMS_VERSION } from '~/shared/legal'
+import { SHARED_EXPECTED_ACCOUNT_HEADER } from '~/shared/sharedAccountBinding'
 import { useAccessStore } from '~/stores/access.store'
 import { useUserStore } from '~/stores/user.store'
 import {
@@ -640,9 +641,11 @@ export const useAuthStore = defineStore(
             subscription?: SubscriptionSnapshot
           }>(getBackendUrl('/api/auth/account'), {
             method: 'PATCH',
+            headers: { [SHARED_EXPECTED_ACCOUNT_HEADER]: previousUser.id },
             body: updates,
             ...getBackendFetchOptions(),
           })
+          if (currentUser.value?.id !== previousUser.id || response.user.id !== previousUser.id) return { success: false, error: 'Аккаунт изменился. Обновите страницу.' }
           applyServerUser(
             {
               ...response.user,
@@ -667,6 +670,7 @@ export const useAuthStore = defineStore(
         browserLog.info('auth', 'Профиль обновлен', { mode: 'local' })
         return { success: true }
       } catch (error) {
+        if (currentUser.value?.id !== previousUser.id) return { success: false, error: 'Аккаунт изменился. Обновите страницу.' }
         currentUser.value = previousUser
         syncUserProfile(previousUser)
         persistSession()
@@ -677,16 +681,17 @@ export const useAuthStore = defineStore(
       }
     }
 
-    async function deleteAccount(): Promise<{
+    async function deleteAccount(expectedId: string): Promise<{
       success: boolean
       error?: string
     }> {
-      if (!currentUser.value) return { success: false }
+      if (!currentUser.value || currentUser.value.id !== expectedId) return { success: false, error: 'Аккаунт изменился. Обновите страницу.' }
 
       if (authMode.value === 'cloud') {
         try {
           await fetchBackend(getBackendUrl('/api/auth/account'), {
             method: 'DELETE',
+            headers: { [SHARED_EXPECTED_ACCOUNT_HEADER]: expectedId },
             ...getBackendFetchOptions(),
           })
         } catch {
@@ -698,9 +703,10 @@ export const useAuthStore = defineStore(
       }
 
       const users = getUsers().filter(
-        (user) => user.id !== currentUser.value?.id
+        (user) => user.id !== expectedId
       )
       saveUsers(users)
+      if (currentUser.value?.id !== expectedId) return { success: false, error: 'Аккаунт изменился. Обновите страницу.' }
       logout()
       return { success: true }
     }

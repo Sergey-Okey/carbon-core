@@ -3,6 +3,7 @@ import { useBranchesStore } from '~/stores/branches.store'
 import { useNotification } from '~/composables/useNotification'
 import { useGuidedTourStore } from '~/stores/guidedTour.store'
 import { useFeedback } from '~/composables/useFeedback'
+import { useCalendarReminders } from '~/composables/useCalendarReminders'
 import type { Task, TaskFormData, TaskType } from '~/types/task.types'
 
 type SaveTaskOptions = {
@@ -19,17 +20,38 @@ export function useTaskActions() {
   const { success, warning } = useNotification()
   const { trigger } = useFeedback()
 
+  function refreshReminder(taskId: string) {
+    void useCalendarReminders().syncTaskReminder(taskId).catch(() => warning('Не удалось обновить напоминание. Проверьте уведомления.'))
+  }
+
   function saveTask(taskData: TaskFormData, options: SaveTaskOptions = {}): boolean {
     if (options.editingTask) {
-      tasksStore.updateTask(options.editingTask.id, taskData)
+      const current = tasksStore.tasks.find(task => task.id === options.editingTask!.id)
+      if (!current || !tasksStore.canEditTask(current.id)) {
+        warning('Задача больше недоступна для изменения')
+        return false
+      }
+      if (taskData.type && !tasksStore.canChangeTaskType(current.id, taskData.type)) {
+        warning('Лимит задач на этот период исчерпан')
+        return false
+      }
+      if (!tasksStore.updateTask(current.id, taskData)) {
+        warning('Задача больше недоступна для изменения')
+        return false
+      }
       success('Задача обновлена')
       return true
     }
 
+    const type = (taskData.type as TaskType) || options.fallbackType || 'TASK_DAY'
+    if (!tasksStore.canCreateTaskOnActiveBoard(type, options.personalOnly)) {
+      warning('Доска доступна только для просмотра')
+      return false
+    }
     const result = tasksStore.addTask(
       {
         ...taskData,
-        type: (taskData.type as TaskType) || options.fallbackType || 'TASK_DAY',
+        type,
         tagIds: taskData.tagIds || [],
         tags: taskData.tags || [],
       } as Omit<Task, 'id' | 'createdAt' | 'done'>,
@@ -42,7 +64,8 @@ export function useTaskActions() {
     }
 
     const activeBoard = branchesStore.getActiveBoard()
-    if (!activeBoard?.shared || !options.personalOnly) {
+    const keepPrivate = options.personalOnly && (activeBoard?.shared || !tasksStore.canCreateTaskOnActiveBoard(type))
+    if (result.type !== 'HABIT' && !keepPrivate) {
       branchesStore.linkTaskToActiveBoard(result.id)
       if (activeBoard?.shared) useSharedBoardSync().flushPush(activeBoard.id)
     }
@@ -57,6 +80,10 @@ export function useTaskActions() {
 
   function toggleTask(taskId: string, completionDate?: Date) {
     const taskBefore = tasksStore.tasks.find((task) => task.id === taskId)
+    if (!taskBefore || !tasksStore.canEditTask(taskId)) {
+      warning('Задача больше недоступна для изменения')
+      return false
+    }
     const wasDone = taskBefore?.done === true
     const wasHabit = taskBefore?.type === 'HABIT'
     const logTailBefore = tasksStore.completionLog[tasksStore.completionLog.length - 1]?.id
@@ -67,10 +94,16 @@ export function useTaskActions() {
     const taskAfter = tasksStore.tasks.find((task) => task.id === taskId)
     if (!wasHabit && !wasDone && taskAfter?.done) {
       guidedTour.handleAction('task-completed')
+      refreshReminder(taskId)
+      success(`Задача «${taskAfter.title}» выполнена`)
       void trigger('success')
+      return true
     } else if (wasHabit && logTailAfter !== logTailBefore) {
+      success(`Привычка «${taskBefore.title}» выполнена`)
       void trigger('success')
+      return true
     }
+    return false
   }
 
   function moveHabitCompletion(taskId: string, fromDateKey: string, toDateKey: string) {
@@ -78,11 +111,25 @@ export function useTaskActions() {
   }
 
   function removeTask(taskId: string) {
-    tasksStore.deleteTask(taskId)
+    const task = tasksStore.tasks.find(item => item.id === taskId)
+    if (!task || !tasksStore.deleteTask(taskId)) {
+      warning('Не удалось удалить: задача недоступна или нет прав на изменение доски.')
+      return false
+    }
+    // Remove only this task's persisted calendar links, not recurring rules or
+    // other task/event reminders. The owner-scoped queue handles in-flight saves.
+    void useCalendarReminders().cancelTaskReminders(taskId).catch(() => warning('Не удалось отменить напоминание.'))
+    success(`«${task.title}» удалено`)
+    return true
   }
 
   function archiveTask(taskId: string) {
+    const before = tasksStore.tasks.find(task => task.id === taskId)
+    if (!before || before.archivedAt) return false
     tasksStore.archiveTask(taskId)
+    if (!tasksStore.tasks.find(task => task.id === taskId)?.archivedAt) return false
+    refreshReminder(taskId)
+    return true
   }
 
   return {
@@ -91,5 +138,6 @@ export function useTaskActions() {
     moveHabitCompletion,
     removeTask,
     archiveTask,
+    refreshReminder,
   }
 }

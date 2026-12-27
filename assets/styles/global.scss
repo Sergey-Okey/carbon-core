@@ -21,6 +21,10 @@ body {
   @include hide-scrollbar;
 }
 
+@include mobile {
+  html.has-header-sheet body { overflow: hidden; }
+}
+
 .fade-enter-active,
 .fade-leave-active {
   transition: opacity var(--transition-standard);
@@ -310,6 +314,7 @@ html[data-background-mode='glass'] body {
 html[data-background-mode='glass'],
 html[data-background-mode='image'] {
   --glass-filter: blur(50px) saturate(1.75);
+  --header-sheet-filter: var(--glass-filter);
   --glass-surface: color-mix(in srgb, var(--surface) 38%, transparent);
   --glass-border: var(--ui-border-color);
   --glass-highlight: color-mix(in srgb, var(--accent) 14%, transparent);

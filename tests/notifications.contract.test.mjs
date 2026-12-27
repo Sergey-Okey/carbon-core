@@ -102,7 +102,7 @@ test('user scoped readers and mutators filter by user id', async () => {
 
   assert.match(funcBody(storage, 'removePushSubscription'), /WHERE user_id = \$\{owner\} AND endpoint/)
   assert.match(funcBody(storage, 'addPushSubscription'), /\(id, user_id, endpoint, p256dh, auth, user_agent\)/)
-  assert.match(funcBody(storage, 'upsertNotificationRules'), /VALUES \(\$\{randomUUID\(\)\}, \$\{owner\}/)
+  assert.match(funcBody(storage, 'upsertNotificationRules'), /SELECT \$\{randomUUID\(\)\}, id,[\s\S]*?FROM cof_users WHERE id = \$\{owner\} FOR KEY SHARE/)
 })
 
 test('queries stay parameterized without string building', async () => {
@@ -399,12 +399,13 @@ test('service worker stays local: no remote code, real icon files', async () => 
   }
 })
 
-test('stale push endpoints are dropped by endpoint for 404 and 410', async () => {
+test('stale push endpoints are dropped by owner and endpoint for 404 and 410', async () => {
   const storage = await read('server/utils/notificationsStorage.ts')
   assert.match(
-    funcBody(storage, 'dropPushSubscriptionByEndpoint'),
-    /DELETE FROM cof_push_subscriptions\s+WHERE endpoint = \$\{target\}/,
+    funcBody(storage, 'removePushSubscription'),
+    /DELETE FROM cof_push_subscriptions\s+WHERE user_id = \$\{owner\} AND endpoint = \$\{target\}/,
   )
   assert.match(funcBody(storage, 'addPushSubscription'), /ON CONFLICT \(endpoint\) DO UPDATE SET/)
   assert.match(funcBody(storage, 'addPushSubscription'), /last_error_at = NULL/)
+  assert.match(funcBody(storage, 'addPushSubscription'), /WHERE cof_push_subscriptions\.user_id = EXCLUDED\.user_id\s+OR \(cof_push_subscriptions\.p256dh = EXCLUDED\.p256dh AND cof_push_subscriptions\.auth = EXCLUDED\.auth\)/)
 })

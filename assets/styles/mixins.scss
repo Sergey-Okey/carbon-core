@@ -81,8 +81,16 @@
   @supports not (
     (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))
   ) {
-    background-color: var(--glass-surface-strong, rgba(14, 18, 26, 0.86));
+    // Accessibility fallback must win later consumer background/filter declarations.
+    background-color: var(--surface) !important;
     box-shadow: var(--glass-shadow, 0 16px 32px rgba(0, 0, 0, 0.2));
+  }
+
+  @media (prefers-reduced-transparency: reduce) {
+    // Accessibility fallback must win later consumer background/filter declarations.
+    background-color: var(--surface) !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
   }
 }
 

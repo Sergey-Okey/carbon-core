@@ -2502,7 +2502,7 @@ onBeforeUnmount(() => {
   margin: 0;
   max-inline-size: 100%;
   color: var(--color-text-primary);
-  font-family: 'Space Grotesk', var(--font-sans);
+  font-family: var(--font-display);
   font-size: var(--heading-display);
   font-weight: var(--weight-bold);
   letter-spacing: -0.01em;
@@ -2758,7 +2758,7 @@ html:not(.light-theme) .nav {
 .hero__title {
   margin: 0 auto;
   max-inline-size: 940px;
-  font-family: 'Space Grotesk', var(--font-sans);
+  font-family: var(--font-display);
   font-size: var(--heading-hero);
   font-weight: var(--weight-bold);
   letter-spacing: -0.01em;
@@ -3862,7 +3862,7 @@ html:not(.light-theme) .hero__lead {
   }
 
   strong {
-    font-family: 'Space Grotesk', var(--font-sans);
+    font-family: var(--font-display);
     font-size: clamp(1.5rem, 2.4vw, 2rem);
     font-variant-numeric: tabular-nums;
     font-weight: var(--weight-bold);
@@ -5006,7 +5006,7 @@ html:not(.light-theme) .hero__lead {
 
 .donate-hero__title {
   margin: 0;
-  font-family: 'Space Grotesk', var(--font-sans);
+  font-family: var(--font-display);
   font-size: var(--heading-display);
   font-weight: var(--weight-bold);
   letter-spacing: normal;

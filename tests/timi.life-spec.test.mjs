@@ -5,7 +5,8 @@ const jiti = createJiti(import.meta.url)
 const { classifyTimiIntent, selectTimiConfig, timiResultKind } = await jiti.import('../server/utils/timiIntent.ts')
 const { parseTimiResult } = await jiti.import('../server/utils/timiResult.ts')
 const { parseLifeCommand, normalizeLifeValue, encryptLifeValue, decryptLifeValue, containsPrivateLifeText } = await jiti.import('../server/utils/timiLifeProfile.ts')
-const { memoryQuery, relevantPublicContextQuery } = await jiti.import('../server/utils/timiContext.ts')
+const { memoryQuery, relevantPublicContextQuery, readPublicContext } = await jiti.import('../server/utils/timiContext.ts')
+const { timiWebMode, publicSearchQuery, requiresTimiWebSearch } = await jiti.import('../server/utils/aiSearch.ts')
 const { normalizeReply } = await jiti.import('../server/utils/aiProtocol.ts')
 const { allowedGuideActions } = await jiti.import('../server/utils/timiGuide.ts')
 const { needsActionConfirmation, bulkArchiveActions, prepareConfirmation } = await jiti.import('../server/utils/timiConfirm.ts')
@@ -269,4 +270,27 @@ test('workspace authorization rejects identifiers outside the available boards',
   const move = await invoke('move_milestone', { milestone_id: 'stage-1', branch: 'foreign-branch' }, 'Перенеси этап')
   assert.equal(move.action?.kind, 'moveMilestone')
   assert.deepEqual(authorizeWorkspaceActions('Перенеси этап', [move.action], ctx.snapshot, null), [])
+})
+
+test('own-city weather searches only the stored city and never raw private sentences', async t => {
+  const request = 'Какая погода в моём городе завтра?'
+  const profile = {city:'Казань', budget:'секретный бюджет', experience:'персональная история'}
+  assert.equal(timiWebMode(request),'web')
+  assert.equal(publicSearchQuery(request),null)
+  assert.equal(requiresTimiWebSearch(request),true)
+  assert.equal(relevantPublicContextQuery(request,profile,'2026-12-21'),'погода прогноз Казань завтра')
+  const original = globalThis.fetch
+  t.after(() => { globalThis.fetch = original })
+  const queries = []
+  globalThis.fetch = async (target, options) => {
+    queries.push(new URLSearchParams(options.body).get('q'))
+    return new Response('<a class="result__a" href="https://public.example.test/weather">Погода в Казани</a><a class="result__snippet">Прогноз</a>')
+  }
+  const evidence = await readPublicContext(request,profile,'2026-12-21')
+  assert.ok(evidence?.sources.length)
+  assert.deepEqual(queries,['погода прогноз Казань завтра'])
+  assert.equal(await readPublicContext('Погода в моём городе и моя зарплата',profile),null)
+  assert.equal(await readPublicContext('Погода в Москве',profile),null)
+  assert.equal(await readPublicContext(request,{}),null)
+  assert.equal(queries.length,1)
 })

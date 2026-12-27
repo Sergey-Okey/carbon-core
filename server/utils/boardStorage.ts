@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { getDatabase } from './database'
+import { sharedBoardContentFingerprint } from '../../shared/sharedBoardSyncPolicy.ts'
 import type { BoardDoc } from '~/types/branch.types'
 
 export type SharedBoardRole = 'owner' | 'editor' | 'viewer' | 'copy' | 'member'
@@ -160,7 +161,7 @@ function rowToRecord(
 
 export async function listSharedBoardsForUser(userId: string): Promise<SharedBoardSummary[]> {
   const sql = getDatabase()
-  if (!sql) return []
+  if (!sql) throw new Error('Database unavailable')
 
   await ensureBoardTables(sql)
   const rows = await sql`
@@ -325,29 +326,29 @@ export async function createSharedBoard(
     tasks: board.tasks || [],
   })
   const inserted = await sql`
-    INSERT INTO cof_shared_boards (
-      id, owner_id, invite_code, name, icon, marker_color, payload, updated_at
+    WITH created AS (
+      INSERT INTO cof_shared_boards (
+        id, owner_id, invite_code, name, icon, marker_color, payload, updated_at
+      )
+      VALUES (
+        ${board.id},
+        ${userId},
+        ${inviteCode},
+        ${board.name},
+        ${board.icon},
+        ${board.markerColor || '#d6d6d6'},
+        ${payload}::jsonb,
+        NOW()
+      )
+      ON CONFLICT (id) DO NOTHING
+      RETURNING id
     )
-    VALUES (
-      ${board.id},
-      ${userId},
-      ${inviteCode},
-      ${board.name},
-      ${board.icon},
-      ${board.markerColor || '#d6d6d6'},
-      ${payload}::jsonb,
-      NOW()
-    )
-    ON CONFLICT (id) DO NOTHING
-    RETURNING id
+    INSERT INTO cof_shared_board_members (board_id, user_id, role)
+    SELECT id, ${userId}, 'owner' FROM created
+    RETURNING board_id
   `
 
   if (inserted[0]) {
-    await sql`
-      INSERT INTO cof_shared_board_members (board_id, user_id, role)
-      VALUES (${board.id}, ${userId}, 'owner')
-      ON CONFLICT (board_id, user_id) DO NOTHING
-    `
     const created = await getSharedBoardForUser(board.id, userId)
     if (!created) throw new Error('Failed to create shared board')
     return { ...created, inviteCode }
@@ -355,7 +356,10 @@ export async function createSharedBoard(
 
   
   const existing = await sql`
-    SELECT owner_id, invite_code
+    SELECT owner_id, invite_code,
+      (name = ${board.name} AND icon = ${board.icon}
+        AND marker_color = ${board.markerColor || '#d6d6d6'}
+        AND payload = ${payload}::jsonb) AS matches
     FROM cof_shared_boards
     WHERE id = ${board.id}
     LIMIT 1
@@ -364,17 +368,8 @@ export async function createSharedBoard(
     throw new Error('Forbidden')
   }
 
-  await sql`
-    UPDATE cof_shared_boards
-    SET
-      name = ${board.name},
-      icon = ${board.icon},
-      marker_color = ${board.markerColor || '#d6d6d6'},
-      payload = ${payload}::jsonb,
-      revision = revision + 1,
-      updated_at = NOW()
-    WHERE id = ${board.id} AND owner_id = ${userId}
-  `
+  // Creation retries must be idempotent and never replace a newer graph.
+  if (existing[0].matches !== true) throw new Error('Conflict')
 
   const current = await getSharedBoardForUser(board.id, userId)
   if (!current || current.role !== 'owner') throw new Error('Forbidden')
@@ -397,10 +392,19 @@ export async function updateSharedBoardLww(
     throw new Error('Forbidden')
   }
 
-  const expectedRevision = Number.isInteger(board.revision)
-    ? Number(board.revision)
-    : current.revision
+  const expectedRevision = board.revision
+  // A client that did not supply the revision has not established a baseline.
+  if (!Number.isSafeInteger(expectedRevision) || expectedRevision! < 0) {
+    return { ok: false, board: current }
+  }
   if (expectedRevision !== current.revision) {
+    // A previous response may have been lost. Treat a replay of the exact
+    // already-saved snapshot at the next revision as an acknowledgment,
+    // not another write or a blind rebase.
+    if (expectedRevision! + 1 === current.revision &&
+        sharedBoardContentFingerprint(board) === sharedBoardContentFingerprint(current)) {
+      return { ok: true, board: current }
+    }
     return { ok: false, board: current }
   }
 
@@ -419,18 +423,26 @@ export async function updateSharedBoardLww(
       revision = revision + 1,
       updated_at = NOW()
     WHERE id = ${board.id} AND revision = ${expectedRevision}
-    RETURNING id
+      AND EXISTS (
+        SELECT 1 FROM cof_shared_board_members m
+        WHERE m.board_id = cof_shared_boards.id
+          AND m.user_id = ${userId}
+          AND m.invite_status = 'accepted'
+          AND m.role IN ('owner', 'editor', 'member')
+        FOR SHARE
+      )
+    RETURNING cof_shared_boards.*
   `
 
   if (!updated[0]) {
     const latest = await getSharedBoardForUser(board.id, userId)
-    if (!latest) throw new Error('Board missing after conflict')
+    if (!latest || latest.role === 'viewer' || latest.role === 'copy') throw new Error('Forbidden')
     return { ok: false, board: latest }
   }
 
-  const next = await getSharedBoardForUser(board.id, userId)
-  if (!next) throw new Error('Board missing after update')
-  return { ok: true, board: next }
+  // A second SELECT can observe a different writer's revision after our
+  // successful update. Acknowledge only the exact row returned by our CAS.
+  return { ok: true, board: rowToRecord(updated[0], current.role) }
 }
 
 export async function joinSharedBoardByCode(
@@ -444,25 +456,23 @@ export async function joinSharedBoardByCode(
   if (!inviteCode || inviteCode.length > 40) throw new TypeError('Invalid invite code')
 
   await ensureBoardTables(sql)
+  // Lock the matching invite until the membership write commits; rotation and
+  // joining cannot use a code checked in a separate, stale statement.
+  // An existing member's owner-assigned role must never be upgraded by rejoining.
   const rows = await sql`
-    SELECT *
-    FROM cof_shared_boards
-    WHERE invite_code = ${inviteCode}
-    LIMIT 1
+    WITH valid_invite AS MATERIALIZED (
+      SELECT id FROM cof_shared_boards
+      WHERE invite_code = ${inviteCode}
+      FOR SHARE
+    )
+    INSERT INTO cof_shared_board_members (board_id, user_id, role)
+    SELECT id, ${userId}, 'member' FROM valid_invite WHERE true
+    ON CONFLICT (board_id, user_id) DO UPDATE
+    SET invite_status = 'accepted'
+    RETURNING board_id
   `
   if (!rows[0]) throw new Error('Not found')
-
-  const boardId = String(rows[0].id)
-  await sql`
-    INSERT INTO cof_shared_board_members (board_id, user_id, role)
-    VALUES (${boardId}, ${userId}, 'member')
-    ON CONFLICT (board_id, user_id) DO UPDATE
-    SET invite_status = 'accepted',
-        role = CASE
-          WHEN cof_shared_board_members.role = 'owner' THEN 'owner'
-          ELSE 'editor'
-        END
-  `
+  const boardId = String(rows[0].board_id)
 
   const joined = await getSharedBoardForUser(boardId, userId)
   if (!joined) throw new Error('Join failed')

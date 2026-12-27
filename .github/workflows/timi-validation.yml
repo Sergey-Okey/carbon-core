@@ -37,6 +37,8 @@ jobs:
         run: npm exec -- nuxt prepare
       - name: Type check
         run: npm run typecheck
+      - name: Design system contracts
+        run: npm run design:check
       - name: Contract and unit tests
         run: npm test
       - name: Security contract tests
@@ -45,6 +47,24 @@ jobs:
         run: npm run test:unit
       - name: Production build
         run: npm run build
+      - name: Isolated HTTP security tests (no skips)
+        run: |
+          set -euo pipefail
+          NITRO_HOST=127.0.0.1 NITRO_PORT=3077 node .output/server/index.mjs > /tmp/cof-pr-preview.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 20 --retry-connrefused --retry-delay 1 --max-time 5 http://127.0.0.1:3077/api/health >/dev/null
+          COF_SECURITY_TARGET=http://127.0.0.1:3077 COF_SECURITY_ALLOW_TARGET=0 node --experimental-strip-types --test --test-reporter=spec tests/security.attack.test.mjs | tee /tmp/cof-http-security.log
+          grep -Fx 'ℹ skipped 0' /tmp/cof-http-security.log
+      - name: Install Chromium for local browser checks
+        run: npm exec -- playwright install --with-deps chromium
+      - name: Browser navigation and platform course
+        env:
+          COF_E2E_BASE_URL: http://127.0.0.1:3005
+          COF_E2E_ALLOW_TARGET: '0'
+          NUXT_PUBLIC_WEB_APP_URL: http://127.0.0.1:3005
+          NUXT_PUBLIC_PLATFORM_COURSE_ENABLED: '1'
+        run: npm exec -- playwright test tests/e2e/header-navigation.spec.ts tests/e2e/platform-course.spec.ts --project=desktop --project=mobile --retries=0
   postgres-memory:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -77,7 +97,5 @@ jobs:
           package-manager-cache: false
       - name: Install locked dependencies
         run: npm ci --no-audit --no-fund
-      - name: PostgreSQL memory and history integration tests
-        run: node --experimental-strip-types --test tests/timi.postgres-memory.test.mjs
-      - name: Realistic authenticated coffee shop workflow (isolated PostgreSQL)
-        run: node --experimental-strip-types --test tests/timi.real-workflow.test.mjs
+      - name: All isolated PostgreSQL integration tests (no skips)
+        run: node scripts/postgres-check.mjs

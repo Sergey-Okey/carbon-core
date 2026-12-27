@@ -50,3 +50,15 @@ test('choice question is shown once while warnings and factual context remain', 
   assert.equal(timiChoiceContext('Не удаляйте задачи без резервной копии.', question), 'Не удаляйте задачи без резервной копии.')
   assert.equal(timiChoiceContext('Текст без выбора.', null), 'Текст без выбора.')
 })
+
+test('visible structured choices replace only a complete duplicate menu, keeping advice and old closed menus', () => {
+  const question = 'Что именно очистить?'
+  const choices = [{label:'Только задачи'},{label:'Задачи и привычки'}]
+  const text = 'Удаление необратимо.\nЧто именно очистить?\n1. Только задачи\n2. Задачи и привычки\nСначала сохраните важное.'
+  assert.equal(timiChoiceContext(text, question, choices), 'Удаление необратимо.\nСначала сохраните важное.')
+  assert.match(timiChoiceContext(text, question), /1\. Только задачи/)
+  const advice = 'Сначала сделайте копию.\n1. Только задачи с истекшим сроком\n2. Задачи и привычки\nЧто именно очистить?'
+  assert.match(timiChoiceContext(advice, question, choices), /1\. Только задачи с истекшим сроком/)
+  const fenced = 'Пример текста:\n~~~\n1. Только задачи\n2. Задачи и привычки\n~~~\nЧто именно очистить?'
+  assert.match(timiChoiceContext(fenced, question, choices), /1\. Только задачи/)
+})

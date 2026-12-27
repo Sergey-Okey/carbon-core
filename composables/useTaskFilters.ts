@@ -130,8 +130,8 @@ export function useTaskFilters() {
   )
   const visibleDeletedTasks = computed(() =>
     tasksStore.deletedTasks
-      .filter((task) => task.type !== 'HABIT')
-      .filter((task) => matchesTaskFilters(task))
+      .filter((task) => task.type !== 'HABIT' && tasksStore.deletedTaskVisibleOnActiveBoard(task))
+      .filter((task) => matchesTaskFilters(task, false))
       .sort((a, b) => (b.deletedAt || 0) - (a.deletedAt || 0))
   )
 
@@ -142,8 +142,8 @@ export function useTaskFilters() {
       .filter((task) => matchesTaskFilters(task))
   }
 
-  function matchesTaskFilters(task: Task): boolean {
-    if (!activeBoardTaskIds.value.has(task.id)) return false
+  function matchesTaskFilters(task: Task, requireActiveBoard = true): boolean {
+    if (requireActiveBoard && !activeBoardTaskIds.value.has(task.id)) return false
 
     if (
       selectedTagId.value !== 'all' &&

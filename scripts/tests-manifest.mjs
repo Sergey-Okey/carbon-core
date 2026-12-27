@@ -67,4 +67,4 @@ const manifest = {
 const target = join(root, 'tests', 'manifest.json')
 await mkdir(dirname(target), { recursive: true })
 await writeFile(target, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8')
-console.log(`манифест: ${manifest.totalFiles} файлов, ${manifest.totalCases} случаев → tests/manifest.json`)
+console.log(`манифест: ${manifest.totalFiles} файлов, ${manifest.totalCases} найденных объявлений тестов → tests/manifest.json`)

@@ -28,6 +28,8 @@ const ALLOWED_AI_ORIGINS = [
   'https://polza.ai',
 ]
 
+const GPT54_MINI = /^gpt-5\.4-mini(?:-\d{4}-\d{2}-\d{2})?$/
+
 function clean(value: string | undefined): string {
   return (value || '').trim()
 }
@@ -63,6 +65,7 @@ export function readAiConfig(): AiConfig | null {
     baseUrl,
     timeoutMs: Number.isFinite(timeout) && timeout > 0 ? timeout : DEFAULT_TIMEOUT_MS,
     fallback: readFallbackConfig(),
+    ...(baseUrl === DEFAULT_BASE_URL && GPT54_MINI.test(model) ? { transport: 'openai-gpt5' as const } : {}),
     ...(baseUrl === 'https://polza.ai/api/v1' ? { transport: 'polza' as const } : {}),
     ...(baseUrl.startsWith('https://api.deepseek.com') ? { transport: 'deepseek' as const } : {}),
   }
@@ -70,7 +73,7 @@ export function readAiConfig(): AiConfig | null {
 
 export function readBrandedTimiAiConfig(): AiConfig | null {
   const model = clean(process.env.TIMI_AI_MODEL) || 'gpt-5.4-mini'
-  if (!/^gpt-5\.4-mini(?:-\d{4}-\d{2}-\d{2})?$/.test(model)) return null
+  if (!GPT54_MINI.test(model)) return null
   const apiKey = clean(process.env.TIMI_OPENAI_API_KEY) || (process.env.TIMI_AI_MODEL ? clean(process.env.OPENAI_API_KEY) : '')
   if (!apiKey) return null
   return { model, apiKey, baseUrl: 'https://api.openai.com/v1', timeoutMs: DEFAULT_TIMEOUT_MS, transport: 'openai-gpt5' }
@@ -117,6 +120,7 @@ function readFallbackConfig(): AiConfig | undefined {
     apiKey,
     baseUrl,
     timeoutMs: Number.isFinite(timeout) && timeout > 0 ? timeout : DEFAULT_TIMEOUT_MS,
+    ...(baseUrl === DEFAULT_BASE_URL && GPT54_MINI.test(model) ? { transport: 'openai-gpt5' as const } : {}),
     ...(baseUrl === 'https://polza.ai/api/v1' ? { transport: 'polza' as const } : {}),
     ...(baseUrl.startsWith('https://api.deepseek.com') ? { transport: 'deepseek' as const } : {}),
   }

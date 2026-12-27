@@ -63,7 +63,7 @@ test('TRUSTED_PROXY=none ignores every proxy header', () => {
   assert.equal(ip, '127.0.0.1')
 })
 
-test('cloudflare mode prefers CF-Connecting-IP', () => {
+test('cloudflare mode uses nginx-sanitized X-Real-IP, not raw CF-Connecting-IP', () => {
   process.env.TRUSTED_PROXY = 'cloudflare'
   const ip = getClientIp(
     fakeEvent({
@@ -71,7 +71,7 @@ test('cloudflare mode prefers CF-Connecting-IP', () => {
       headers: { 'cf-connecting-ip': '198.51.100.20', 'x-real-ip': '172.16.0.1' },
     })
   )
-  assert.equal(ip, '198.51.100.20')
+  assert.equal(ip, '172.16.0.1')
 })
 
 test('mapped IPv4 and ports are normalised', () => {
@@ -113,5 +113,13 @@ test('private and loopback ranges are recognised', () => {
   }
   for (const ip of ['203.0.113.10', '8.8.8.8', '172.32.0.1', '192.169.1.1']) {
     assert.equal(isPrivateAddress(ip), false, `${ip} should be public`)
+  }
+})
+
+test('explicit proxy modes never trust a public direct peer or malformed IP', () => {
+  for (const mode of ['nginx', 'cloudflare']) {
+    process.env.TRUSTED_PROXY = mode
+    assert.equal(getClientIp(fakeEvent({headers: {'cf-connecting-ip': '198.51.100.9', 'x-real-ip': '198.51.100.99'}})), '203.0.113.10')
+    assert.equal(getClientIp(fakeEvent({peer:'127.0.0.1',headers:{'x-real-ip':'999.999.999.999','cf-connecting-ip':'198.51.100.9'}})), '127.0.0.1')
   }
 })

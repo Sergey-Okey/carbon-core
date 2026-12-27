@@ -6,6 +6,7 @@
       title="Привычки"
       default-type="HABIT"
       external-form
+      :filter-active="filterActive"
       :tasks-override="habits"
       :loading="loading"
       @add="onAdd"
@@ -26,6 +27,7 @@
         slot-tone="day"
         external-form
         :drop-active="dropType === 'TASK_DAY'"
+        :filter-active="filterActive"
         :tasks-override="dayTasks"
         :loading="loading"
         @add="onAdd"
@@ -38,6 +40,7 @@
         slot-tone="week"
         external-form
         :drop-active="dropType === 'TASK_WEEK'"
+        :filter-active="filterActive"
         :tasks-override="weekTasks"
         :loading="loading"
         @add="onAdd"
@@ -50,6 +53,7 @@
         slot-tone="month"
         external-form
         :drop-active="dropType === 'TASK_MONTH'"
+        :filter-active="filterActive"
         :tasks-override="monthTasks"
         :loading="loading"
         @add="onAdd"
@@ -62,6 +66,7 @@
         slot-tone="year"
         external-form
         :drop-active="dropType === 'TASK_YEAR'"
+        :filter-active="filterActive"
         :tasks-override="yearTasks"
         :loading="loading"
         @add="onAdd"
@@ -79,6 +84,7 @@
     hide-rule-hint
     disable-toggle
     restore-mode="archived"
+    :filter-active="filterActive"
     :tasks-override="archivedTasks"
     :loading="loading"
     @add="(type) => emit('add', type, true)"
@@ -94,6 +100,7 @@
     hide-rule-hint
     disable-toggle
     restore-mode="completed"
+    :filter-active="filterActive"
     :tasks-override="completedTasks"
     :loading="loading"
     @edit="emit('edit', $event)"
@@ -108,6 +115,7 @@
     hide-rule-hint
     disable-toggle
     restore-mode="deleted"
+    :filter-active="filterActive"
     :tasks-override="deletedTasks"
     :loading="loading"
     @edit="emit('edit', $event)"
@@ -125,6 +133,7 @@ defineProps<{
   showArchiveSection: boolean
   showDeletedSection: boolean
   loading?: boolean
+  filterActive?: boolean
   habits: Task[]
   dayTasks: Task[]
   weekTasks: Task[]
@@ -141,9 +150,11 @@ const emit = defineEmits<{
 }>()
 
 const tasksStore = useTasksStore()
+const branchesStore = useBranchesStore()
 const dropType = ref('')
 const gridEl = ref<HTMLElement | null>(null)
 const { success, warning } = useNotification()
+const { refreshReminder } = useTaskActions()
 
 function onAdd(type: TaskType, archived?: boolean) {
   emit('add', type, archived)
@@ -166,27 +177,35 @@ function onDrop(event: DragEvent) {
   const type = list?.dataset.taskType as TaskType | undefined
   if (!type || !type.startsWith('TASK_')) return
   const task = tasksStore.tasks.find((item) => item.id === id)
-  if (!task || task.done || task.type === type) return
+  if (!task || task.done || isArchivedTask(task) || !task.type.startsWith('TASK_') ||
+      task.type === type || !tasksStore.canEditTask(task.id) || !branchesStore.getActiveBoardTaskIds().includes(task.id)) return
 
-  if (!tasksStore.canAddTask(type)) {
-    const counterpart = tasksStore.tasks.find(
-      (item) =>
-        item.type === type &&
-        !item.done &&
-        !isArchivedTask(item) &&
-        item.id !== task.id,
+  function move(item: Task, nextType: TaskType) {
+    tasksStore.updateTask(item.id, {
+      type: nextType,
+      ...(nextType !== 'TASK_DAY' ? { targetTime: '' } : {}),
+    })
+    refreshReminder(item.id)
+  }
+
+  if (!tasksStore.canChangeTaskType(task.id, type)) {
+    const counterpart = tasksStore.getTasksByType(type).find(
+      item => item.id !== task.id &&
+        tasksStore.canChangeTaskType(task.id, type, item.id) &&
+        tasksStore.canChangeTaskType(item.id, task.type, task.id),
     )
     if (!counterpart) {
       warning('В этом горизонте уже три активные задачи')
       return
     }
-    tasksStore.updateTask(counterpart.id, { type: task.type })
-    tasksStore.updateTask(id, { type })
+    const previousType = task.type
+    move(counterpart, previousType)
+    move(task, type)
     success('Задачи поменялись местами')
     return
   }
 
-  tasksStore.updateTask(id, { type })
+  move(task, type)
   success('Задача перенесена')
 }
 </script>

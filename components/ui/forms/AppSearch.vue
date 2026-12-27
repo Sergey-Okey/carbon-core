@@ -427,7 +427,7 @@ defineExpose({
     -webkit-appearance: none;
 
     @include mobile {
-      font-size: 16px;
+      font-size: var(--text-md);
     }
 
     &::placeholder {
@@ -452,9 +452,9 @@ defineExpose({
     flex: 0 0 auto;
     color: var(--color-text-muted);
     font-size: var(--text-2xs);
-    font-weight: 600;
+    font-weight: var(--weight-semibold);
     font-variant-numeric: tabular-nums;
-    line-height: 1;
+    line-height: var(--leading-none);
   }
 
   .clear {
@@ -520,12 +520,12 @@ defineExpose({
   box-shadow: var(--shadow-md, var(--shadow-sm));
 
   .variant-default & {
-    top: calc(100% + 6px);
+    top: calc(100% + var(--popover-gap));
   }
 
   .variant-compact & {
     right: auto;
-    bottom: calc(100% + 8px);
+    bottom: calc(100% + var(--popover-gap));
     width: max(220px, 100%);
   }
 }
@@ -567,7 +567,7 @@ defineExpose({
      border-radius: var(--radius-sm);
     background: color-mix(in srgb, var(--color-accent) 28%, transparent);
     color: inherit;
-    font-weight: 700;
+    font-weight: var(--weight-bold);
   }
 }
 
@@ -575,7 +575,7 @@ defineExpose({
   flex: 0 0 auto;
   color: var(--color-text-muted);
   font-size: var(--text-2xs);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }

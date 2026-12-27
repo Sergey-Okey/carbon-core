@@ -7,7 +7,7 @@
     <template v-else>
       <div
         class="heatmap__grid"
-        role="img"
+        role="group"
         aria-label="Тепловая карта активности за 30 дней"
       >
         <button
@@ -27,7 +27,7 @@
           :style="{ '--i': index }"
           :disabled="cell.placeholder"
           :aria-label="
-            cell.placeholder ? undefined : `${cell.label}: ${cell.count} выполнений`
+            cell.placeholder ? undefined : `${cell.label}: ${cell.count} ${pluralRu(cell.count, 'выполнение', 'выполнения', 'выполнений')}`
           "
           @pointerenter="onEnter(cell)"
           @pointerleave="active = null"
@@ -47,7 +47,7 @@
             · {{ activeCell.label }}
           </template>
           <template v-else>
-            <strong>{{ activeDays }}</strong> активных дней из 30
+            <strong>{{ activeDays }}</strong> {{ pluralRu(activeDays, 'активный день', 'активных дня', 'активных дней') }} из 30
           </template>
         </span>
         <div class="heatmap__scale" aria-hidden="true">
@@ -66,6 +66,7 @@
 
 <script setup lang="ts">
 import type { ActivityDayPoint } from '~/composables/useAnalyticsMetrics'
+import { pluralRu } from '~/utils/pluralRu'
 
 const props = withDefaults(
   defineProps<{
@@ -192,7 +193,7 @@ function onEnter(cell: HeatCell) {
   background: color-mix(in srgb, var(--color-text-primary) 7%, transparent);
   color: var(--color-text-inverse);
   cursor: default;
-  animation: heat-cell-in 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: heat-cell-in var(--transition-chart-grow) both;
   animation-delay: calc(var(--i, 0) * 12ms);
   transition:
     transform var(--transition-standard),

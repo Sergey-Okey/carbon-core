@@ -5,10 +5,16 @@
 
 ## Что читать
 
+Содержимое `repowiki/` — сгенерированный снимок исходников, а не гарантия
+актуальности текущей ветки. Для запуска используйте
+[корневой README](../../README.md), для версий — `package-lock.json`, для
+маршрутов и конфигурации — текущие `nuxt.config.ts` и `server/api/`.
+При расхождениях приоритет у исходников; машинный снимок нужно перегенерировать.
+
 | Документ | О чём | Когда открывать |
 |---|---|---|
 | [repowiki/content/Architecture Overview.md](repowiki/content/Architecture%20Overview.md) | общая архитектура: слои, потоки данных, маршруты | первый заход в незнакомую часть проекта |
-| [repowiki/content/Getting Started.md](repowiki/content/Getting%20Started.md) | локальный запуск, база, окружение | поднять проект с нуля |
+| [repowiki/content/Getting Started.md](repowiki/content/Getting%20Started.md) | локальный запуск, база, окружение | историческая справка; актуальные команды — в корневом README |
 | [repowiki/content/Frontend%20Architecture/Frontend%20Architecture.md](repowiki/content/Frontend%20Architecture/Frontend%20Architecture.md) | app shell, роутинг, сторы, поверхности | правка фронтенда вне знакомой зоны |
 | [mobile.md](mobile.md) | мобильный клиент COF (Expo/React Native) и ссылка на его вики | задача про мобильную версию |
 | [nuxt-dev-rules/README.md](nuxt-dev-rules/README.md) | исторический свод правил Nuxt (state, async, performance, БД) | нужен аспект, которого ещё нет в каноне |

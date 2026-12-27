@@ -125,7 +125,8 @@ test('actual history repository round-trips the sources next to the correct assi
   pg.Pool.prototype.query = async function (sql, params = []) {
     const statement = sql.replace(/\s+/g,' ')
     if (statement.includes('WITH owned AS')) {
-      const [chat,owner,,userId,userText,assistantId,assistantText,widget]=params
+      const [chat,owner,,activeOwner,userId,userText,assistantId,assistantText,widget]=params
+      assert.equal(activeOwner,owner)
       if (rows.some(row=>row.chat===chat&&row.owner!==owner)) return {rows:[{persisted_count:0}]}
       rows.push({id:userId,owner,chat,role:'user',text:userText,widget:null,created_at:new Date().toISOString()})
       rows.push({id:assistantId,owner,chat,role:'assistant',text:assistantText,widget:widget?JSON.parse(widget):null,created_at:new Date().toISOString()})

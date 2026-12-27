@@ -2,11 +2,11 @@
   <section v-if="actions.length" class="timi-action-summary" :aria-label="heading">
     <header>
       <h3>{{ heading }}</h3>
-      <p>{{ [confirmed ? 'Подтверждено: ' + confirmed : '', warnings ? 'Предупреждения: ' + warnings : ''].filter(Boolean).join(' · ') }}</p>
+      <p>{{ [presentation.confirmed ? 'Подтверждено: ' + presentation.confirmed : '', presentation.local ? 'Локально: ' + presentation.local : '', presentation.warnings ? 'Предупреждения: ' + presentation.warnings : ''].filter(Boolean).join(' · ') }}</p>
     </header>
     <ul>
       <li v-for="action in actions" :key="action.id" :class="{ 'is-warning': action.kind === 'warn' }">
-        <component :is="action.kind === 'warn' ? ShieldAlert : CheckCircle" :size="17" aria-hidden="true" />
+        <component :is="action.kind === 'warn' ? ShieldAlert : presentation.serverVerified ? CheckCircle : Clock3" :size="17" aria-hidden="true" />
         <span>{{ action.text }}</span>
       </li>
     </ul>
@@ -16,11 +16,12 @@
 <script setup lang="ts">
 import ShieldAlert from 'lucide-vue-next/dist/esm/icons/shield-alert.js'
 import CheckCircle from 'lucide-vue-next/dist/esm/icons/circle-check.js'
+import Clock3 from 'lucide-vue-next/dist/esm/icons/clock-3.js'
+import { timiActionPresentation, type TimiActionReceiptStatus } from '~/utils/timiActionStatus'
 import type { TimiActionReport } from '~/composables/useTimi'
-const props = defineProps<{ actions: TimiActionReport[]; mobileWorkspace?: boolean }>()
-const warnings = computed(() => props.actions.filter(action => action.kind === 'warn').length)
-const confirmed = computed(() => props.actions.length - warnings.value)
-const heading = computed(() => confirmed.value && warnings.value ? 'Изменения внесены частично' : confirmed.value ? 'Изменения внесены' : 'Изменения не внесены')
+const props = defineProps<{ actions: TimiActionReport[]; mobileWorkspace?: boolean; receiptStatus?: TimiActionReceiptStatus }>()
+const presentation = computed(() => timiActionPresentation(props.actions, props.receiptStatus))
+const heading = computed(() => presentation.value.heading)
 </script>
 <style scoped lang="scss">
 .timi-action-summary {

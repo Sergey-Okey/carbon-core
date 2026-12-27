@@ -74,19 +74,19 @@ test('session guard caches the lookup so realtime traffic does not hit the datab
 
   assert.match(guard, /const CACHE_TTL_MS = 60_000/)
   assert.match(guard, /if \(current === null\) return false/)
-  assert.match(guard, /return Number\(session\.sv\) === current/)
+  assert.match(guard, /return matchesSessionVersion\(session\.sv, current\)/)
   assert.match(guard, /export function forgetSessionVersion/)
   assert.match(guard, /versions\.delete\(userId\)/)
 })
 
-test('middleware rejects stale cookies but never blocks login or an outage', async () => {
+test('middleware rejects stale cookies, fails closed on outage, leaves login routes available', async () => {
   const middleware = await flat('server/middleware/04-session-guard.ts')
 
   assert.match(middleware, /function needsSessionCheck\(pathname: string\)/)
   assert.match(middleware, /if \(!pathname\.startsWith\('\/api\/auth\/'\)\) return true/)
   assert.match(
     middleware,
-    /return pathname === '\/api\/auth\/session' \|\| pathname\.startsWith\('\/api\/auth\/account'\)/
+    /return pathname === '\/api\/auth\/session' \|\| pathname === '\/api\/auth\/logout-all' \|\| pathname\.startsWith\('\/api\/auth\/account'\)/
   )
   assert.match(middleware, /if \(!needsSessionCheck\(pathname\)\) return/)
   assert.match(middleware, /if \(!isAuthDatabaseConfigured\(\)\) return/)
@@ -94,13 +94,13 @@ test('middleware rejects stale cookies but never blocks login or an outage', asy
   assert.match(middleware, /clearOAuthSession\(event\)/)
   assert.match(middleware, /statusCode: 401/)
   
-  assert.match(middleware, /catch \(error\) \{[\s\S]*?console\.warn\('\[session\] version check skipped'[\s\S]*?return/)
+  assert.match(middleware, /catch \{[\s\S]*?throw createError\(\{ statusCode: 503/)
 })
 
 test('sign out everywhere endpoint bumps the version and clears the cookie', async () => {
   const endpoint = await flat('server/api/auth/logout-all.post.ts')
 
-  assert.match(endpoint, /bumpAccountSessionVersion\(session\.id\)/)
+  assert.match(endpoint, /bumpAccountSessionVersion\(session\.id, session\.sv\)/)
   assert.match(endpoint, /forgetSessionVersion\(session\.id\)/)
   assert.match(endpoint, /clearOAuthSession\(event\)/)
   assert.match(endpoint, /statusCode: 401/)
@@ -108,8 +108,6 @@ test('sign out everywhere endpoint bumps the version and clears the cookie', asy
 
 test('every place that issues a session passes the current version', async () => {
   for (const path of [
-    'server/api/auth/login.post.ts',
-    'server/api/auth/account.patch.ts',
     'server/api/auth/email-verification/verify.post.ts',
     'server/api/auth/[provider]/callback.get.ts',
   ]) {
@@ -121,9 +119,15 @@ test('every place that issues a session passes the current version', async () =>
     )
   }
 
+  const login = await flat('server/api/auth/login.post.ts')
+  assert.match(login, /setOAuthSession\(event, user, sessionVersion\)/)
+  const account = await flat('server/api/auth/account.patch.ts')
+  assert.match(account, /matchesSessionVersion\(session\.sv, version\)/)
+  assert.match(account, /setOAuthSession\(event, user, version\)/)
   const session = await flat('server/api/auth/session.get.ts')
-  assert.match(session, /const version = await getAccountSessionVersion\(user\.id\)\.catch\(\(\) => null\)/)
-  assert.match(session, /if \(version !== null\) setOAuthSession\(event, user, version\)/)
+  assert.match(session, /const version = await getAccountSessionVersion\(user\.id\)/)
+  assert.match(session, /matchesSessionVersion\(session\.sv, version\)/)
+  assert.match(session, /setOAuthSession\(event, user, version\)/)
 })
 
 test('mobile login returns a signed token accepted as a bearer session', async () => {

@@ -6,18 +6,21 @@
     </label>
     <div class="field-body">
       <div class="field-control">
-        <slot />
+        <slot :described-by="fieldAccessibility.describedBy" :invalid="fieldAccessibility.invalid" />
       </div>
-      <p v-if="error" class="field-message is-error" role="alert">
+      <p v-if="error" :id="messageId" class="field-message is-error" role="alert">
         {{ error }}
       </p>
-      <p v-else-if="hint" class="field-message">{{ hint }}</p>
+      <p v-else-if="hint" :id="messageId" class="field-message">{{ hint }}</p>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-defineProps<{
+import { computed, provide, useId } from 'vue'
+import { formFieldContext } from './formFieldContext'
+
+const props = defineProps<{
   label?: string
   forId?: string
   hint?: string
@@ -25,6 +28,14 @@ defineProps<{
   required?: boolean
   hideLabel?: boolean
 }>()
+
+const messageId = `cof-field-message-${useId()}`
+const fieldAccessibility = computed(() => ({
+  controlId: props.forId,
+  describedBy: props.error || props.hint ? messageId : undefined,
+  invalid: Boolean(props.error),
+}))
+provide(formFieldContext, fieldAccessibility)
 </script>
 
 <style scoped lang="scss">

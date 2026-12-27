@@ -3,7 +3,7 @@ import { timiSyncStateKeys as storeKeys } from '../../shared/timiSyncFingerprint
 type StoreKey = (typeof storeKeys)[number]
 type StoreState = Record<string, unknown>
 export type SyncIntent = 'sync' | 'reset'
-export type SyncPayload = { userId: string; intent?: SyncIntent; timiRequestId?: string; timiBaseFingerprint?: string } & Partial<
+export type SyncPayload = { userId: string; intent?: SyncIntent; baseFingerprint?: string; timiRequestId?: string; timiBaseFingerprint?: string } & Partial<
   Record<StoreKey, StoreState>
 >
 
@@ -65,6 +65,10 @@ export function parseSyncPayload(value: unknown): SyncPayload {
 
   const payload: SyncPayload = { userId: value.userId }
   if (typeof value.intent === 'string') payload.intent = parseSyncIntent(value.intent)
+  if (value.baseFingerprint !== undefined) {
+    if (typeof value.baseFingerprint !== 'string' || !/^[a-f0-9]{64}$/.test(value.baseFingerprint) || value.timiRequestId !== undefined) throw new TypeError('Invalid sync baseline')
+    payload.baseFingerprint = value.baseFingerprint
+  }
   if (value.timiRequestId !== undefined) {
     if (typeof value.timiRequestId !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(value.timiRequestId) || payload.intent === 'reset') throw new TypeError('Invalid Timi sync request')
     if (typeof value.timiBaseFingerprint !== 'string' || !/^[a-f0-9]{64}$/.test(value.timiBaseFingerprint)) throw new TypeError('Invalid Timi sync fingerprint')

@@ -22,24 +22,27 @@ function fixture({race=false,expired=false,baseline=workspaceFingerprint(initial
      const item=receipts.get(args[0]+':'+args[1])
      return item?[structuredClone(item)]:[]
    }
-   if(q.includes('WITH locked_receipt')) {
+   if(q.includes('locked_receipt AS')) {
      attempts++
      // emulate a concurrent independent writer after the optimistic read;
      // the SQL equality predicate must refuse the stale incoming packet.
      if(race)state=structuredClone(external)
-     const [owner,key,expected,json,prior,digest,finalKey]=args
+     const [activeOwner,owner,key,expected,receiptPlan,json,prior,digest,finalKey]=args
+     assert.equal(activeOwner,owner)
+     assert.match(q,/FOR KEY SHARE/)
      const item=receipts.get(owner+':'+key)
      assert.equal(key,finalKey)
      assert.match(q,/FOR UPDATE/)
      assert.match(q,/WHERE cof_sync_state.payload=/)
      if(!item||item.status!=='pending'||item.expired||item.plan.syncApplied||item.plan.syncBaseline!==expected||
+       workspaceFingerprint(JSON.parse(receiptPlan))!==workspaceFingerprint(item.plan)||
        workspaceFingerprint(JSON.parse(prior))!==workspaceFingerprint(state))return []
      state=JSON.parse(json);item.plan.syncApplied=digest;writes++
      return [{request_hash:key}]
    }
    throw Error('unexpected SQL '+q)
  }
- const backup=async()=>{}
+ const backup=async()=>({persisted:true})
  return {sql,backup,receipts,get state(){return state},set state(v){state=v},get writes(){return writes},get attempts(){return attempts}}
 }
 const apply=(fixture,previous=initial,incoming=changed,owner=userId,id=requestId)=>writeGuardedTimiSync(fixture.sql,owner,id,workspaceFingerprint(initial),previous,JSON.stringify(incoming),fixture.backup)

@@ -123,7 +123,7 @@ test('card top row keeps eraser to clear without a new chat action, send sits at
     /function handleClear\(\) \{\s*draft\.value = ''\s*narrowed\.value = false\s*clear\(\)/,
   )
 
-  assert.match(panel, /@keydown\.enter\.exact\.prevent="submit"/)
+  assert.match(panel, /@keydown\.enter\.exact="handleComposerEnter"/)
   assert.match(panel, /aria-label="Отправить"/)
   const body = panel.match(/<div class="timi-panel__body"[^>]*>([\s\S]*?)\n {4}<\/div>/)
   assert.ok(body, 'нет тела панели .timi-panel__body')
@@ -562,7 +562,7 @@ test('useTimi talks to the agent endpoint and keeps durable memory', async () =>
   assert.match(composable, /\$fetch<ChatResponse>\('\/api\/ai\/act'/)
   assert.match(
     composable,
-    /const snapshot = \{\s*\.\.\.buildTimiSnapshot\(activeBoardOnly, accountOnly, card\?\.kind === 'task' \? card\.id : undefined\),\s*\.\.\.\(card \? \{ selectedCard: card \} : \{\}\)/,
+    /const snapshot = \{\s*\.\.\.buildTimiSnapshot\(activeBoardOnly, accountOnly, card\?\.kind === 'task' \? card\.id : undefined, card\),\s*\.\.\.\(card \? \{ selectedCard: card \} : \{\}\)/,
     'снимок запроса включает контекст доски и выбранную карточку при наличии',
   )
   assert.match(
@@ -665,7 +665,8 @@ test('mobile web composer and attachment tray follow Expo without bypassing the 
   assert.match(attachments, /:disabled="loading \|\| !photos"[\s\S]*?<span>Выбрать фото/)
   assert.match(attachments, /v-if="loading" class="sr-only" role="status"/)
   assert.match(attachments, /previewOnly && attachment/)
-  assert.match(panel, /background: transparent;\s*-webkit-backdrop-filter: blur\(80px\);/)
+  assert.match(panel, /background: transparent;\s*-webkit-backdrop-filter: var\(--glass-agent-filter\);/)
+  assert.match(await read('assets/styles/tokens/_colors.scss'), /--glass-agent-filter: blur\(80px\);/)
   assert.match(panel, /var\(--timi-lens-accent\) 26%, transparent\),[\s\S]*?18%, transparent\) 53%,[\s\S]*?24%, transparent\)/)
   assert.match(panel, /border-color: var\(--color-accent\);\s*background: transparent;/)
   assert.match(panel, /@transitionrun.self="followPanelTransition"/)

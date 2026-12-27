@@ -3,7 +3,7 @@ import { sendWelcomeRegistrationMail } from '../../../utils/authMail'
 import { getAccountSessionVersion, isAuthDatabaseConfigured, verifyEmailCode } from '../../../utils/authStorage'
 import { sessionTokenFor, setOAuthSession } from '../../../utils/oauth'
 import { enforceRateLimit } from '../../../utils/rateLimit'
-import { getActiveSubscription } from '../../../utils/subscriptionStorage'
+import { getWorkspaceAccessSnapshot } from '../../../utils/subscriptionStorage'
 
 export default defineEventHandler(async (event) => {
   enforceRateLimit(event, 'email-verification-verify', 10, 15 * 60 * 1000)
@@ -19,8 +19,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const user = await verifyEmailCode(email, code)
-  const paid = await getActiveSubscription(user.email)
-  const subscription = { active: true, expiresAt: paid.expiresAt || '' }
+  const subscription = await getWorkspaceAccessSnapshot(user.email)
   setOAuthSession(event, user, (await getAccountSessionVersion(user.id)) ?? 0)
   void sendWelcomeRegistrationMail({ name: user.name, email: user.email })
   return {

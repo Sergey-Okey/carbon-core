@@ -118,7 +118,7 @@
       <template v-else>
         <button v-if="response && hasDetails && !tray" class="timi-panel__round timi-panel__fold" type="button"
           :aria-label="collapsed ? 'Показать карточки' : 'Свернуть карточки'"
-          :aria-expanded="!collapsed" @click="foldedReply = collapsed ? null : response.id">
+          :aria-expanded="!collapsed" @click="foldedReply = collapsed ? null : response">
           <ChevronUp v-if="collapsed" :size="17" aria-hidden="true" />
           <ChevronDown v-else :size="17" aria-hidden="true" />
         </button>
@@ -132,7 +132,7 @@
               <span v-if="fileError" role="alert" class="timi-panel__file-error">{{ fileError }}</span>
               <template v-if="!tray && response && (!collapsed || !attachment && !fileError)">
                 <TimiLiveWidgets v-if="response.liveWidget" :key="response.id" :kind="response.liveWidget"
-                  @close="foldedReply = response.id" />
+                  @close="foldedReply = response" />
                 <TimiChoices v-if="hasChoices" mobile flat :question="response.question ?? ''" :options="pendingOptions"
                   :disabled="demoExhausted || voicePending || status === 'typing'" @choose="choose" />
               </template>
@@ -164,7 +164,7 @@
             role="listitem"
           >
             <span class="timi-panel__applied-icon" aria-hidden="true">
-              <component :is="TIMI_ACTION_ICONS[item.kind]" :size="16" />
+              <component :is="item.kind !== 'warn' && !appliedPresentation.serverVerified ? Clock3 : TIMI_ACTION_ICONS[item.kind]" :size="16" />
             </span>
             <span class="timi-panel__applied-text">{{ item.text }}</span>
             <button
@@ -218,7 +218,7 @@
           @input="onInput"
           @focus="onFieldFocus"
           @blur="onFieldBlur"
-          @keydown.enter.exact.prevent="submit"
+          @keydown.enter.exact="handleComposerEnter"
         />
         <button v-if="mobileWorkspace && showMic && !fieldFocused" class="timi-panel__voice-hold" type="button" tabindex="-1" aria-hidden="true"
           @pointerdown="holdComposer" @pointermove="moveComposerHold" @pointerup="releaseComposerHold"
@@ -275,6 +275,7 @@
     <TimiReport
       v-if="panelMode === 'report'"
       :actions="appliedActions"
+      :receipt-status="appliedReceiptStatus"
       @close="closeReport"
       @undo="undoAppliedAction"
     />
@@ -284,6 +285,8 @@
 
 <script setup lang="ts">
 import { useDocumentVisibility } from '@vueuse/core'
+import Clock3 from 'lucide-vue-next/dist/esm/icons/clock-3.js'
+import { timiActionPresentation } from '~/utils/timiActionStatus'
 import AlertCircle from 'lucide-vue-next/dist/esm/icons/circle-alert.js'
 import Archive from 'lucide-vue-next/dist/esm/icons/archive.js'
 import ArrowUp from 'lucide-vue-next/dist/esm/icons/arrow-up.js'
@@ -301,7 +304,7 @@ import Undo2 from 'lucide-vue-next/dist/esm/icons/undo-2.js'
 import Volume2 from 'lucide-vue-next/dist/esm/icons/volume-2.js'
 import X from 'lucide-vue-next/dist/esm/icons/x.js'
 import { TIMI_ERROR_TOPIC } from '~/composables/useTimi'
-import type { TimiActionReport, TimiWidgetActionKind } from '~/composables/useTimi'
+import type { TimiActionReport, TimiMessage, TimiWidgetActionKind } from '~/composables/useTimi'
 import { useTimiVoice } from '~/composables/useTimiVoice'
 import { useTimiDemoQuota } from '~/composables/useTimiDemoQuota'
 import { useAuthStore } from '~/stores/auth.store'
@@ -397,11 +400,12 @@ const moreEl = ref<HTMLButtonElement | null>(null)
 const clearChatEl = ref<HTMLButtonElement | null>(null)
 const visibleActions = computed(() => appliedActions.value.slice(0, 3))
 const hiddenActionCount = computed(() => Math.max(0, appliedActions.value.length - 3))
-const appliedHeading = computed(() => {
-  const successful = appliedActions.value.filter(item => item.kind !== 'warn')
-  if (!successful.length) return 'Не выполнено'
-  return successful.some(item => item.boardChange) ? 'На доске' : 'Готово'
+const appliedReceiptStatus = computed(() => {
+  const ids = new Set(appliedActions.value.map(action => action.id))
+  return messages.value.findLast(message => message.actions?.some(action => ids.has(action.id)))?.receiptStatus
 })
+const appliedPresentation = computed(() => timiActionPresentation(appliedActions.value, appliedReceiptStatus.value))
+const appliedHeading = computed(() => appliedPresentation.value.compactHeading)
 const pendingQuestion = computed(() => messages.value.at(-1)?.question ?? '')
 let prevAppliedCount = 0
 watch(appliedActions, (list) => {
@@ -434,12 +438,14 @@ const addAttachmentEl = ref<HTMLButtonElement | null>(null)
 const loadingFile = ref(false)
 const attachment = ref<ComposerAttachment | null>(null)
 const fileError = ref('')
-const foldedReply = ref<string | null>(null)
+// Regeneration replaces the answer object but retains its ID. Remember the
+// folded revision, not the ID, so a newly generated widget opens again.
+const foldedReply = shallowRef<TimiMessage | null>(null)
 const response = computed(() => {
   const last = messages.value.at(-1)
   return last?.role === 'agent' && status.value !== 'typing' ? last : null
 })
-const collapsed = computed(() => !!response.value && foldedReply.value === response.value.id)
+const collapsed = computed(() => !!response.value && foldedReply.value === response.value)
 const hasCards = computed(() => !!(response.value?.liveWidget || hasChoices.value))
 const hasDetails = computed(() => hasCards.value || !!appliedActions.value.length)
 const showContent = computed(() => !!(tray.value || fileError.value ||
@@ -494,7 +500,8 @@ function cancelEdit() {
 }
 
 const auth = useAuthStore()
-const allowMedia = computed(() => !!props.mobileWorkspace && !!auth.currentUser && auth.subscription.active && !timiLimited.value)
+const { hasAccess: hasMediaAccess } = useSubscriptionAccess()
+const allowMedia = computed(() => !!props.mobileWorkspace && !!auth.currentUser && hasMediaAccess.value)
 const voice = useTimiVoice({
   enabled: allowMedia,
   onSpeechBeat: strength => emit('speechBeat', strength),
@@ -884,6 +891,12 @@ const topic = computed(() => {
   if (status.value === 'typing') return progressLabel.value
   return isMobile.value ? firstUserMessage.value?.text ?? '' : ''
 })
+
+function handleComposerEnter(event: KeyboardEvent) {
+  if (event.isComposing || event.keyCode === 229) return
+  event.preventDefault()
+  void submit(event)
+}
 
 async function submit(event?: Event) {
   if (event instanceof KeyboardEvent && event.isComposing) return
@@ -1702,12 +1715,12 @@ watch(activeChatId, detachCard)
     gap: 0;
     isolation: isolate;
     padding-block-start: var(--space-3);
-    padding-block-end: 10px;
+    padding-block-end: var(--timi-composer-bottom-inset);
     padding-inline: var(--space-2);
     border-radius: var(--timi-lens-radius);
     background: transparent;
-    -webkit-backdrop-filter: blur(80px);
-    backdrop-filter: blur(80px);
+    -webkit-backdrop-filter: var(--glass-agent-filter);
+    backdrop-filter: var(--glass-agent-filter);
     box-shadow: none;
 
     @supports (color: hsl(from red h s l)) {
@@ -1858,18 +1871,18 @@ watch(activeChatId, detachCard)
       inline-size: 100%;
       min-block-size: calc(var(--space-16) + 2px);
       max-block-size: 132px;
-      padding-block-start: 34px;
+      padding-block-start: var(--timi-composer-toolbar-inset);
       padding-block-end: var(--space-2);
       padding-inline: var(--space-2);
-      line-height: 22px;
+      line-height: var(--timi-conversation-leading);
       scrollbar-width: none;
 
       &:focus-visible { @include input-focus; }
     }
 
     @media (prefers-reduced-motion: no-preference) {
-      &.is-motion-enabled .timi-panel__input { transition: block-size 230ms var(--ease-emphasized); }
-      &.is-motion-enabled .timi-panel__drawer { transition: grid-template-rows 230ms var(--ease-emphasized); }
+      &.is-motion-enabled .timi-panel__input { transition: block-size var(--duration-timi-conversation) var(--ease-emphasized); }
+      &.is-motion-enabled .timi-panel__drawer { transition: grid-template-rows var(--duration-timi-conversation) var(--ease-emphasized); }
     }
 
     .timi-panel__round,

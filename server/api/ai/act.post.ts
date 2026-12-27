@@ -1,4 +1,4 @@
-import { MAX_TIMI_PLAN_STAGES, MAX_TIMI_PLAN_TASKS, MAX_TIMI_STAGE_TASKS, MAX_TIMI_PLAN_TEXT, normalizeTimiPlanStages, requestedTimiPlanCounts, timiPlanMeetsCounts, wantsTimiPlanTree, hasTimiPlanBranching } from '../../../shared/timiPlanLimits'
+import { MAX_TIMI_PLAN_STAGES, MAX_TIMI_STAGE_TASKS, MAX_TIMI_PLAN_TEXT, normalizeTimiPlanStages, requestedTimiPlanCounts, timiPlanCountsPossible, timiPlanMeetsCounts, wantsTimiPlanTree, hasTimiPlanBranching } from '../../../shared/timiPlanLimits'
 import { getActorSubscription } from '../../utils/subscriptionEntitlement'
 import { authorizeWorkspaceActions, workspaceBoardIntent } from '../../utils/timiWorkspaceActions'
 import { requestedTaskObject, unsupportedHabitFrequency } from '../../../shared/timiWorkspaceIntent'
@@ -195,10 +195,10 @@ async function respondToTimi(
   const canWrite = !stagePreview && !regenerate && (!voiceInput || voiceWrite)
   const profileAvailable = Boolean(session?.id) && isDatabaseConfigured()
   const requestId = text(body?.requestId,128)
-  const reserve = async (chatId:string, actions:TimiAction[], snapshot:AiPromptWorkspaceSnapshot|null,expectedFingerprint?:string) => {
+  const reserve = async (chatId:string, actions:TimiAction[], snapshot:AiPromptWorkspaceSnapshot|null,expectedFingerprint?:string,consumedTypedConfirmation=false) => {
     if (!profileAvailable || !session || !actions.length) return null
     throwIfTimiBudgetExhausted()
-    if (!await reserveTimiProposal(session.id,chatId,requestId,actions,snapshot,expectedFingerprint)) return false as const
+    if (!await reserveTimiProposal(session.id,chatId,requestId,actions,snapshot,expectedFingerprint,consumedTypedConfirmation)) return false as const
     return {requestId,status:'pending' as const}
   }
   const guideCommand = !regenerate ? parseGuideCommand(userText) : null
@@ -218,7 +218,7 @@ async function respondToTimi(
         if (authority.sharedMutation) return local(guideReply('Изменения общих досок через Тими пока недоступны: их сохранение нельзя выполнить атомарно вместе с личным рабочим пространством. Ничего не изменено.'))
         if (!authority.ok)
           return local(guideReply('Данные или права изменились. Подтверждённое действие не применено. Обнови доску и повтори просьбу.'))
-        const receipt = await reserve(chatId,confirmed.actions,snapshot,authority.fingerprint)
+        const receipt = await reserve(chatId,confirmed.actions,snapshot,authority.fingerprint,true)
         if (receipt === false) return local(guideReply("Не удалось зарегистрировать действие или запрос уже был обработан. Ничего повторно не применяю."))
         let persisted = false
         if (receipt) {
@@ -352,20 +352,29 @@ async function respondToTimi(
   let userFacts = [] as Awaited<ReturnType<typeof loadTimiUserFacts>>
   let supportApproach: SupportApproach | null = null
   let privacyCutoff: string | null = null
+  let privacyEpochVerified = false
   if (profileAvailable) {
     try {
       // Regeneration is a read-only operation; don't bootstrap or modify tables.
       if (!regenerate) await ensureAiSchema()
-      profile = await loadGuideProfile(session!.id)
+      // Read the epoch before any stored profile fields. A forget during
+      // the model turn must invalidate the entire derived context.
       privacyCutoff = await loadTimiMemoryPrivacyCutoff(session!.id)
+      profile = await loadGuideProfile(session!.id)
       userFacts = await loadTimiUserFacts(session!.id)
       supportApproach = await loadSupportApproach(session!.id)
+      privacyEpochVerified = true
     } catch {
       // If the cutoff cannot be verified, do not resurrect old private memory.
       privacyCutoff = now
       profile = {}
       userFacts = []
     }
+  }
+  const privacyStillCurrent = async () => {
+    if (!profileAvailable || !privacyEpochVerified) return !profileAvailable
+    try { return await loadTimiMemoryPrivacyCutoff(session!.id) === privacyCutoff }
+    catch { return false }
   }
   if (privacyCutoff && session && profileAvailable) {
     // Client-supplied timestamps cannot bypass a server-side forget cutoff.
@@ -432,10 +441,15 @@ async function respondToTimi(
   const authorizeActions = (candidate: TimiAction[]) => planWithoutBoard || (!permitsImplicitPlan(userText) && (classifiedResult === 'plan' || classifiedResult === 'stages' || stageContinuation)) ? [] : authorizeWorkspaceActions(userText, scopedPlanActions(boardRequest ? candidate : allowedGuideActions(userText, candidate, planMode), snapshot, planMode, userText), snapshot, boardRequest, planMode).filter(action => !voiceInput || (voiceKinds.includes(action.kind) && action.payload.shared !== true && !(Array.isArray(action.payload.collaborators) && action.payload.collaborators.length)))
   const explicitCounts=requestedTimiPlanCounts(userText)
   const explicitTree=wantsTimiPlanTree(planningConstraintText(userText))
-  const explicitPlanDemand=Boolean(!stagePreview && (explicitCounts.stages||explicitTree) && (intent==='planner'||planMode||resultKind==='plan'||boardRequest?.operation==='create'))
+  // Task counts in a new structured plan are exact too. A refinement can
+  // instead be a request to add tasks to an existing stage; do not mistake
+  // that unrelated action for creation of a new tree.
+  const countedNewPlan = Boolean((explicitCounts.tasks !== undefined || explicitCounts.minTasks !== undefined || explicitCounts.maxTasks !== undefined || explicitCounts.tasksPerStage !== undefined) &&
+    (resultKind === 'plan' || resultKind === 'stages' || planMode === 'new' || boardRequest?.operation === 'create'))
+  const explicitPlanDemand=Boolean(!stagePreview && (explicitCounts.stages !== undefined || explicitCounts.minStages !== undefined || explicitCounts.maxStages !== undefined || countedNewPlan || explicitTree) && (intent==='planner'||planMode||resultKind==='plan'||boardRequest?.operation==='create'))
   const planRequest = !stagePreview && (intent === 'planner' || Boolean(planMode) || explicitPlanDemand)
-  if(planRequest && ((explicitCounts.stages||0)>MAX_TIMI_PLAN_STAGES || (explicitCounts.tasks||0)>MAX_TIMI_PLAN_TASKS || (explicitCounts.tasksPerStage||0)>MAX_TIMI_STAGE_TASKS || (explicitCounts.stages&&explicitCounts.tasks&&(explicitCounts.tasks<explicitCounts.stages||explicitCounts.tasks>explicitCounts.stages*MAX_TIMI_STAGE_TASKS)))) return local(guideReply('Такой объём нельзя безопасно записать одной операцией. Раздели проект на связанные поддеревья: до '+MAX_TIMI_PLAN_STAGES+' этапов и до '+MAX_TIMI_STAGE_TASKS+' задач на этап. Ничего не изменено.'))
-  const planningBudget = !voiceInput && (resultKind==='plan'||resultKind==='stages'||planMode==='refine'||explicitPlanDemand) ? configureTimiPlanningBudget(explicitCounts.stages ?? (resultKind==='stages'?1:undefined)) : null
+  if(planRequest && !timiPlanCountsPossible(explicitCounts)) return local(guideReply('Такой объём нельзя безопасно записать одной операцией. Раздели проект на связанные поддеревья: до '+MAX_TIMI_PLAN_STAGES+' этапов и до '+MAX_TIMI_STAGE_TASKS+' задач на этап. Ничего не изменено.'))
+  const planningBudget = !voiceInput && (resultKind==='plan'||resultKind==='stages'||planMode==='refine'||explicitPlanDemand) ? configureTimiPlanningBudget(explicitCounts.stages ?? explicitCounts.maxStages ?? explicitCounts.minStages ?? (resultKind==='stages'?1:undefined)) : null
   const activeConfig = selectTimiConfig(config, planMode === 'refine' || explicitPlanDemand ? 'planner' : intent, readPlanModelOverride(), voiceInput, userText)
   const webMode = voiceWrite || voiceActionAttempt ? null : richPresentation&&nativeVideoRequested(userText)&&publicSearchQuery(userText)?'videos':timiWebMode(userText)
   const explicitPublicQuery = webMode ? publicSearchQuery(userText, webMode === 'images') : null
@@ -457,10 +471,13 @@ async function respondToTimi(
       // Memory persistence is optional; the request can continue with local context.
     }
   }
+  if (privacyEpochVerified && !await privacyStillCurrent()) {
+    return local(guideReply('Постоянная память изменилась во время запроса. Ответ не сохранён. Повтори просьбу.'))
+  }
   const memory = [...guideFacts({ ...profile, city: undefined, preference: undefined, budget: undefined }), ...formatTimiUserFacts(userFacts)]
   const [privateBrief, relevantMemory, publicContext] = await Promise.all([
     profileAvailable && !voiceInput ? readLifeBrief(session!.id, userText).catch(() => []) : Promise.resolve([]),
-    profileAvailable ? readRelevantMemory(session!.id, userText, history.flatMap(row => typeof row.content === 'string' ? [row.content] : [])).catch(() => []) : Promise.resolve([]),
+    profileAvailable && privacyEpochVerified ? readRelevantMemory(session!.id, userText, history.flatMap(row => typeof row.content === 'string' ? [row.content] : [])).catch(() => []) : Promise.resolve([]),
     !voiceWrite && !voiceActionAttempt && !regenerate && webMode !== 'images' && webMode !== 'videos' && (!next || Boolean(webMode))
       ? readPublicContext(userText, profile, snapshot?.nowLocal) : Promise.resolve(null),
   ])
@@ -651,8 +668,15 @@ async function respondToTimi(
   const planShapeIssue = (candidate:TimiReply, candidates:TimiAction[]) => {
     if(!explicitPlanDemand || candidate.question)return false
     const plans=candidates.filter(action=>action.kind==='createBoardPlan')
-    if(plans.length>1)return true
-    const stages=plans.length===1 ? normalizeTimiPlanStages(plans[0]!.payload.stages) : planWithoutBoard ? parseRenderedTimiPlan(candidate.message) : null
+    const milestones=candidates.filter(action=>action.kind==='createMilestone')
+    // A read-only answer (including regeneration with an active board) has
+    // rendered stages, not write authority. Count its actual visible plan.
+    const readOnlyPlan = !canWrite || planWithoutBoard || !permitsImplicitPlan(userText)
+    const stages = readOnlyPlan ? parseRenderedTimiPlan(candidate.message)
+      : plans.length === 1 && !milestones.length ? normalizeTimiPlanStages(plans[0]!.payload.stages)
+        : !plans.length && milestones.length ? normalizeTimiPlanStages(milestones.map(action => ({
+          title: action.payload.title, tasks: action.payload.tasks,
+        }))) : null
     return !stages || !timiPlanMeetsCounts(stages,explicitCounts) || (explicitTree&&!hasTimiPlanBranching(stages))
   }
   let shapeCandidates=toolProposals.length?toolProposals:reply.actions
@@ -704,13 +728,29 @@ async function respondToTimi(
     reply.message += ' Не удалось проверить источник в интернете.'
   }
 
+  // A concurrent explicit forget invalidates this generation before any
+  // action proposal or stale response can be returned. The guarded database
+  // append separately serializes the final write against forget operations.
+  if (privacyEpochVerified && !await privacyStillCurrent()) {
+    return local(guideReply('Постоянная память изменилась во время запроса. Ответ не сохранён. Повтори просьбу.'))
+  }
   // The client may auto-apply actions. Advice, ambiguity and retries stay read-only.
   const allowChanges = canWrite && !next && !planWithoutBoard && (!snapshot?.readOnly || Boolean(snapshot && !snapshot.activeBoardOnly)) && !reply.question
-  const liveWidget = voiceInput ? undefined : selectLiveWidget(reply)
   const proposed = planMode === 'refine' ? [...toolProposals, ...reply.actions] : toolProposals.length ? toolProposals : reply.actions
   const uniqueProposed = [...new Map(proposed.map(action => [JSON.stringify(action), action])).values()]
   throwIfTimiBudgetExhausted()
   const actions = allowChanges ? authorizeActions(uniqueProposed) : []
+  if (allowChanges && stageContinuation && !actions.length &&
+      uniqueProposed.some(action => action.kind === 'createBoardPlan' || action.kind === 'createMilestone') &&
+      (snapshot?.planning?.partial || snapshot?.tasksPartial || snapshot?.boardsPartial ||
+        snapshot?.boards?.some(board => board.id === snapshot.activeBoard?.id && (board.partial || board.stagesPartial || board.branchesPartial || board.dependenciesPartial)))) {
+    return local(guideReply('Контекст доски неполный: не удалось подтвердить точную выбранную карточку для продолжения. Ничего не изменено. Обнови доску и выбери конкретный существующий этап или ветку.'))
+  }
+  // Scope/authority filtering may remove one of several proposed stages. Do
+  // not persist the remaining partial result as an exact-count plan.
+  if (allowChanges && actions.length && planShapeIssue(reply, actions)) {
+    return local(guideReply('После проверки области действия план получился неполным. Ничего не изменено. Уточни доску и этапы.'))
+  }
   const actionAuthority = actions.length && profileAvailable && session ? await inspectTimiActionsForAccount(session.id,actions,snapshot) : {ok:true,fingerprint:undefined,sharedMutation:false}
   if (actionAuthority.sharedMutation) return local(guideReply('Изменения общих досок через Тими пока недоступны: их сохранение нельзя выполнить атомарно вместе с личным рабочим пространством. Ничего не изменено.'))
   if (!actionAuthority.ok) {
@@ -763,10 +803,30 @@ async function respondToTimi(
       : 'Чтобы перенести план, выбери или создай доску и попроси записать план.'
     reply.message = [reply.message, 'На доску ничего не записано: активная доска не выбрана. ' + placement].filter(Boolean).join('\n\n')
   }
+  // A direct, explicitly scoped mutation cannot be reported as completed
+  // if the model returned no accepted action. Reuse the conservative command
+  // recognizer for detection only, never for granting write permission.
+  // Read-only drafts, previews, regeneration and ordinary advice are excluded.
+  const explicitNoOp = !actions.length && !stagePreview && !regenerate && !planWithoutBoard &&
+    permitsImplicitPlan(userText) && Boolean(boardRequest || voiceWorkspaceKinds(userText).length ||
+      (planMode && (explicitDraft || stageContinuation)))
+  if (explicitNoOp) {
+    // Preserve a genuine clarification, but do not render model-generated
+    // status, result widgets or progress claims without an accepted action.
+    reply = {
+      ...guideReply(voiceInput && !voiceWrite
+        ? 'Голосовая команда не применена. Ничего не изменил. Отправь команду текстом.'
+        : reply.question
+          ? 'Ничего не изменил. Нужно уточнить детали.'
+          : 'Запрошенное изменение не применено. Ничего не изменил. Уточни действие или повтори запрос.', reply.question),
+      options: reply.options,
+    }
+  }
+  const liveWidget = explicitNoOp || voiceInput || actions.length ? undefined : selectLiveWidget(reply)
   // A proposal is not evidence that a board write happened. The client renders the actual result and receipt.
   if (actions.length) reply.message = 'Подготовил ' + actions.length + ' действий. Изменения ещё не подтверждены сохранением.'
   const { liveWidget: _suggestion, infoWidgets, ...cleanReply } = reply
-  reply = { ...cleanReply, ...(richPresentation&&!wantsNoTimiWidget(userText)&&infoWidgets?.length?{infoWidgets}:{}), ...(liveWidget ? { liveWidget } : {}), widget: voiceInput || liveWidget || !renderSummary ? null : reply.widget, actions, memory: [] }
+  reply = { ...cleanReply, ...(!actions.length&&richPresentation&&!wantsNoTimiWidget(userText)&&infoWidgets?.length?{infoWidgets}:{}), ...(liveWidget ? { liveWidget } : {}), widget: actions.length || voiceInput || liveWidget || !renderSummary ? null : reply.widget, actions, memory: [] }
 
   const chatId = serverChatId ?? chatIdOf(body?.chatId)
   const actionReceipt = await reserve(chatId, actions, snapshot,actionAuthority.fingerprint)
@@ -774,10 +834,11 @@ async function respondToTimi(
 
   let persisted = false
   throwIfTimiBudgetExhausted()
-  if (persistent && serverChatId && !privateBrief.length && !containsPrivateLifeText(reply.message)) {
+  if (persistent && serverChatId && privacyEpochVerified && !privateBrief.length && !containsPrivateLifeText(reply.message)) {
     try {
       const assistantText = timiAssistantText(actions.length ? "Подготовил " + actions.length + " действий. Сохранение на доске ещё не подтверждено." : reply.message, reply.question, reply.options)
-      persisted = await appendExchange(session!.id, serverChatId, userText, assistantText, reply.widget ?? undefined, evidence ?? undefined, { infoWidgets: reply.infoWidgets, liveWidget: reply.liveWidget }, text(body?.requestId,128) || undefined)
+      persisted = await appendExchange(session!.id, serverChatId, userText, assistantText, reply.widget ?? undefined, evidence ?? undefined, { infoWidgets: reply.infoWidgets, liveWidget: reply.liveWidget }, text(body?.requestId,128) || undefined, privacyCutoff)
+      if (!persisted && !await privacyStillCurrent()) return local(guideReply('Постоянная память изменилась во время запроса. Ответ не сохранён. Повтори просьбу.'))
     } catch {
       // Return the generated answer even if chat persistence is temporarily unavailable.
     }

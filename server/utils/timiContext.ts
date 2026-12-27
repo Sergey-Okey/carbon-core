@@ -3,7 +3,7 @@ import { isTimiMemoryUtterance } from './timiLongTermMemory'
 import { looksLikeSecret } from './aiProtocol'
 import { containsPrivateLifeText, parseLifeCommand } from './timiLifeProfile'
 import { parseGuideCommand, safeGuideValue, type GuideProfile } from './timiGuide'
-import { collectTimiSearch, publicSearchQuery } from './aiSearch'
+import { collectTimiSearch, isExplicitOwnCityWeather } from './aiSearch'
 
 const STOP_WORDS = new Set(['хочу','можно','нужно','надо','пожалуйста','помоги','сделай','теперь','почему','когда','который','которая','этого','этой','такое','просто','чтобы','тими','what','with','please','should','could','would','need','want','that','this','make','help'])
 
@@ -43,6 +43,10 @@ export function relevantPublicContextQuery(input: string, profile: GuideProfile,
   const city = safeGuideValue('city', profile.city || '')
   if (!city) return null
   const date = typeof day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(day.slice(0, 10)) ? day.slice(0, 10) : ''
+  if (isExplicitOwnCityWeather(input)) {
+    const forecastDay = /завтра/iu.test(input) ? 'завтра' : date || 'сегодня'
+    return ['погода прогноз', city, forecastDay].join(' ')
+  }
   if (/(?:погод|прогноз дожд|температур[аыуе] на|снегопад|дождь|ветер)/iu.test(input)) {
     // Don't override a place or trip explicitly supplied in the current request.
     if (/(?:погод\p{L}*|прогноз\p{L}*)\s+(?:в|для)\s+\p{L}/iu.test(input)) return null
@@ -60,6 +64,6 @@ export async function readPublicContext(input: string, profile: GuideProfile, da
   if (!query) return null
   // A stored city may be used for a public local forecast only when the user
   // explicitly asks about their own city. Never send profile/board contents.
-  if (!publicSearchQuery(input) || !/(?:в|для)\s+мо[её]м\s+городе|для\s+моего\s+города|погода\s+у\s+меня/iu.test(input)) return null
+  if (!isExplicitOwnCityWeather(input)) return null
   return collectTimiSearch(query).catch(() => null)
 }

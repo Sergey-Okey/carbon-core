@@ -106,5 +106,32 @@ export function isLightColor(color: string): boolean {
 
 
 export function contrastInk(color: string): string {
-  return isLightColor(color) ? DARK_INK : LIGHT_INK
+  const rgb = parseColorToRgb(resolveCssColor(color))
+  if (!rgb) return DARK_INK
+
+  const background = luminanceFromRgb(rgb)
+  const preferred = background > INK_CROSSOVER ? DARK_INK : LIGHT_INK
+  const foreground = relativeLuminance(preferred)
+  const ratio = (Math.max(background, foreground) + 0.05) /
+    (Math.min(background, foreground) + 0.05)
+  // Preserve brand ink where it passes AA; midtones require full black or white.
+  if (ratio >= 4.5) return preferred
+  return (background + 0.05) / 0.05 >= 1.05 / (background + 0.05)
+    ? '#000000'
+    : '#ffffff'
+}
+
+/** Use the custom accent for focus only when it is visible on the actual theme surfaces. */
+export function focusRingInk(accent: string, surfaces: readonly string[], fallback: string): string {
+  const rgb = parseColorToRgb(accent)
+  if (!rgb || !surfaces.length) return fallback
+  const luminance = luminanceFromRgb(rgb)
+  for (const surface of surfaces) {
+    const background = parseColorToRgb(surface)
+    if (!background) return fallback
+    const bg = luminanceFromRgb(background)
+    const ratio = (Math.max(bg, luminance) + 0.05) / (Math.min(bg, luminance) + 0.05)
+    if (ratio < 3) return fallback
+  }
+  return accent
 }

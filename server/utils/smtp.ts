@@ -2,6 +2,9 @@ import net from 'node:net'
 import tls from 'node:tls'
 import { randomUUID } from 'node:crypto'
 
+const MAIL_TIMEOUT_MS = 20_000
+const MAX_SMTP_REPLY_CHARS = 65_536
+
 type MailPayload = {
   to: string
   subject: string
@@ -52,14 +55,19 @@ export function isMailConfigured() {
 export async function sendMail(payload: MailPayload) {
   const config = getMailConfig()
   if (!config.from) return false
-
-  
-  if (hasApiCredentials()) {
-    return await sendMailViaApi(payload, config)
+  // SMTP envelopes must be a single mailbox, never contain command delimiters.
+  const mailbox = /^[^\s<>@,;]+@[^\s<>@,;]+$/
+  if (!mailbox.test(payload.to) || !mailbox.test(extractEmail(config.from)) || /[\r\n]/.test(config.from)) {
+    throw new Error('Invalid mail envelope')
   }
-
-  if (!hasSmtpCredentials()) return false
-  return await sendMailViaSmtp(payload, config)
+  try {
+    if (hasApiCredentials()) return await sendMailViaApi(payload, config)
+    if (!hasSmtpCredentials()) return false
+    return await sendMailViaSmtp(payload, config)
+  } catch {
+    // Do not leak provider response text, addresses or connection details.
+    throw new Error('Mail transport failed')
+  }
 }
 
 async function sendMailViaApi(
@@ -76,21 +84,24 @@ async function sendMailViaApi(
   form.set('text', payload.text)
   form.set('html', payload.html ?? textToHtml(payload.text))
 
-  const response = await fetch(config.apiUrl, {
-    method: 'POST',
-    headers: {
-      Authorization: config.apiKey,
-      accept: 'application/json',
-    },
-    body: form,
-  })
-
-  if (!response.ok) {
-    const detail = await response.text().catch(() => '')
-    throw new Error(`SMTP API error ${response.status}${detail ? `: ${detail.slice(0, 200)}` : ''}`)
+  const controller = new AbortController()
+  const timeout = setTimeout(() => controller.abort(), MAIL_TIMEOUT_MS)
+  try {
+    const response = await fetch(config.apiUrl, {
+      method: 'POST',
+      headers: { Authorization: config.apiKey, accept: 'application/json' },
+      body: form,
+      signal: controller.signal,
+      redirect: 'error',
+    })
+    // Status is sufficient; do not read unbounded or sensitive provider bodies.
+    void response.body?.cancel().catch(() => undefined)
+    if (!response.ok) throw new Error(`SMTP API error ${response.status}`)
+    return true
+  } finally {
+    clearTimeout(timeout)
   }
 
-  return true
 }
 
 async function sendMailViaSmtp(
@@ -102,19 +113,23 @@ async function sendMailViaSmtp(
   let client: net.Socket | tls.TLSSocket =
     port === 465 ? tls.connect({ host, port, servername: host }) : net.connect({ host, port })
   client.setEncoding('utf8')
+  // Absolute deadline, including connection, TLS handshake and all replies.
+  const timeout = setTimeout(() => client.destroy(), MAIL_TIMEOUT_MS)
 
   let buffer = ''
   const waitFor = (expected: number[]) =>
     new Promise<string>((resolve, reject) => {
+      const socket = client
       const onData = (chunk: string) => {
         buffer += chunk
+        if (buffer.length > MAX_SMTP_REPLY_CHARS) { cleanup(); reject(new Error('SMTP reply too large')); return }
         const lines = buffer.split(/\r?\n/)
-        const last = [...lines].reverse().find((line) => /^\d{3} /.test(line))
+        const last = lines.slice(0, -1).reverse().find((line) => /^\d{3} /.test(line))
         if (!last) return
         const code = Number(last.slice(0, 3))
         if (!expected.includes(code)) {
           cleanup()
-          reject(new Error(`SMTP error ${last}`))
+          reject(new Error(`SMTP error ${code}`))
           return
         }
         const response = buffer
@@ -126,12 +141,16 @@ async function sendMailViaSmtp(
         cleanup()
         reject(error)
       }
+      const onClose = () => { cleanup(); reject(new Error('SMTP connection closed')) }
       const cleanup = () => {
-        client.off('data', onData)
-        client.off('error', onError)
+        socket.off('data', onData)
+        socket.off('error', onError)
+        socket.off('close', onClose)
       }
-      client.on('data', onData)
-      client.on('error', onError)
+      socket.on('data', onData)
+      socket.on('error', onError)
+      socket.once('close', onClose)
+      if (socket.destroyed) onClose()
     })
 
   const command = async (line: string, expected: number[]) => {
@@ -161,7 +180,8 @@ async function sendMailViaSmtp(
     await command('QUIT', [221])
     return true
   } finally {
-    client.end()
+    clearTimeout(timeout)
+    client.destroy()
   }
 }
 
@@ -194,17 +214,22 @@ function waitForSecureConnect(client: tls.TLSSocket) {
       cleanup()
       reject(error)
     }
+    const onClose = () => { cleanup(); reject(new Error('SMTP TLS connection closed')) }
     const cleanup = () => {
       client.off('secureConnect', onSecure)
       client.off('error', onError)
+      client.off('close', onClose)
     }
     client.once('secureConnect', onSecure)
     client.once('error', onError)
+    client.once('close', onClose)
+    if (client.destroyed) onClose()
   })
 }
 
 function formatMessage(payload: MailPayload & { from: string }) {
-  const tail = (body: string) => `${body}\r\n.\r\n`
+  // RFC 5321 transparency: dot-stuff every line, normalize CR/LF before the terminator.
+  const tail = (body: string) => `${body.replace(/\r\n|\r|\n/g, '\r\n').replace(/^\./gm, '..')}\r\n.\r\n`
   if (!payload.html) {
     const headers = [
       `From: ${payload.from}`,

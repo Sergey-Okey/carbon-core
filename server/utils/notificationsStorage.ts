@@ -161,12 +161,11 @@ export async function emitNotification(
   const dedupeKey = optionalText(input.dedupeKey, DEDUPE_MAX)
   const rows = (await sql`
     INSERT INTO cof_notifications (id, user_id, kind, title, body, action_kind, action_id, dedupe_key, priority)
-    VALUES (
-      ${randomUUID()}, ${userId}, ${kind},
+    SELECT ${randomUUID()}, id, ${kind},
       ${clampText(input.title, TITLE_MAX)}, ${clampText(input.body, BODY_MAX)},
       ${optionalText(input.actionKind, KIND_MAX)}, ${optionalText(input.actionId, ACTION_ID_MAX)},
       ${dedupeKey}, ${normalizePriority(input.priority)}
-    )
+    FROM cof_users WHERE id = ${userId} FOR KEY SHARE
     ON CONFLICT (user_id, dedupe_key) WHERE dedupe_key IS NOT NULL
     DO NOTHING
     RETURNING id
@@ -374,13 +373,16 @@ export async function addPushSubscription(
 
   const rows = (await sql`
     INSERT INTO cof_push_subscriptions (id, user_id, endpoint, p256dh, auth, user_agent)
-    VALUES (${randomUUID()}, ${owner}, ${endpoint}, ${p256dh}, ${auth}, ${optionalText(subscription.userAgent, AGENT_MAX)})
+    SELECT ${randomUUID()}, id, ${endpoint}, ${p256dh}, ${auth}, ${optionalText(subscription.userAgent, AGENT_MAX)}
+    FROM cof_users WHERE id = ${owner} FOR KEY SHARE
     ON CONFLICT (endpoint) DO UPDATE SET
       user_id = EXCLUDED.user_id,
       p256dh = EXCLUDED.p256dh,
       auth = EXCLUDED.auth,
       user_agent = EXCLUDED.user_agent,
       last_error_at = NULL
+    WHERE cof_push_subscriptions.user_id = EXCLUDED.user_id
+       OR (cof_push_subscriptions.p256dh = EXCLUDED.p256dh AND cof_push_subscriptions.auth = EXCLUDED.auth)
     RETURNING id
   `) as Array<{ id: string }>
   return rows.length ? String(rows[0].id) : null
@@ -399,18 +401,6 @@ export async function removePushSubscription(userId: string, endpoint: string): 
   return rows.length > 0
 }
 
-export async function dropPushSubscriptionByEndpoint(endpoint: string): Promise<boolean> {
-  const sql = db()
-  const target = clampText(endpoint, ENDPOINT_MAX)
-  if (!sql || !target) return false
-  const rows = (await sql`
-    DELETE FROM cof_push_subscriptions
-    WHERE endpoint = ${target}
-    RETURNING id
-  `) as Array<{ id: string }>
-  return rows.length > 0
-}
-
 export async function listPushSubscriptions(userId: string): Promise<PushSubscriptionRecord[]> {
   const sql = db()
   const owner = clampText(userId, 64)
@@ -419,6 +409,7 @@ export async function listPushSubscriptions(userId: string): Promise<PushSubscri
     SELECT id, endpoint, p256dh, auth, user_agent, created_at
     FROM cof_push_subscriptions
     WHERE user_id = ${owner}
+      AND EXISTS (SELECT 1 FROM cof_users WHERE id = cof_push_subscriptions.user_id)
     ORDER BY created_at
   `) as Array<Record<string, unknown>>
   return rows.map((row) => ({
@@ -504,7 +495,8 @@ export async function createReminder(
   if (!sql || !owner || !body || !at) return null
   const rows = (await sql`
     INSERT INTO cof_reminders (id, user_id, body, fire_at)
-    VALUES (${randomUUID()}, ${owner}, ${body}, ${at})
+    SELECT ${randomUUID()}, id, ${body}, ${at}
+    FROM cof_users WHERE id = ${owner} FOR KEY SHARE
     RETURNING id
   `) as Array<{ id: string }>
   return rows.length ? String(rows[0].id) : null
@@ -518,6 +510,7 @@ export async function listDueReminders(at: Date = new Date()): Promise<DueRemind
     SELECT id, user_id, body, fire_at
     FROM cof_reminders
     WHERE delivered_at IS NULL AND fire_at <= ${now}::timestamptz
+      AND EXISTS (SELECT 1 FROM cof_users WHERE id = cof_reminders.user_id)
     ORDER BY fire_at
     LIMIT 100
   `) as Array<Record<string, unknown>>
@@ -574,16 +567,18 @@ export async function upsertNotificationRules(
     const dedupeKey = optionalText(rule?.dedupeKey, DEDUPE_MAX)
     const enabled = rule?.enabled === false ? false : true
 
-    await sql`
+    const written = await sql`
       INSERT INTO cof_notification_rules (id, user_id, kind, at_time, weekday_mask, timezone, dedupe_key, enabled)
-      VALUES (${randomUUID()}, ${owner}, ${kind}, ${atTime}, ${weekdayMask}, ${timezone}, ${dedupeKey}, ${enabled})
+      SELECT ${randomUUID()}, id, ${kind}, ${atTime}, ${weekdayMask}, ${timezone}, ${dedupeKey}, ${enabled}
+      FROM cof_users WHERE id = ${owner} FOR KEY SHARE
       ON CONFLICT (user_id, kind, at_time) DO UPDATE SET
         weekday_mask = EXCLUDED.weekday_mask,
         timezone = EXCLUDED.timezone,
         dedupe_key = EXCLUDED.dedupe_key,
         enabled = EXCLUDED.enabled
+      RETURNING id
     `
-    stored += 1
+    if (written.length) stored += 1
   }
   return stored
 }
@@ -596,6 +591,7 @@ export async function listDueRules(at: Date = new Date()): Promise<DueNotificati
     SELECT id, user_id, kind, at_time, weekday_mask, timezone, dedupe_key
     FROM cof_notification_rules r
     WHERE r.enabled = TRUE
+      AND EXISTS (SELECT 1 FROM cof_users WHERE id = r.user_id)
       AND ((r.weekday_mask >> (EXTRACT(DOW FROM (${now}::timestamptz AT TIME ZONE COALESCE(r.timezone, 'UTC')))::int)) & 1) = 1
       AND r.at_time::time <= (${now}::timestamptz AT TIME ZONE COALESCE(r.timezone, 'UTC'))::time
       AND (
@@ -630,14 +626,15 @@ export async function markPushSent(notificationId: string): Promise<boolean> {
   return rows.length > 0
 }
 
-export async function markSubscriptionError(endpoint: string): Promise<boolean> {
+export async function markSubscriptionError(userId: string, endpoint: string): Promise<boolean> {
   const sql = db()
+  const owner = clampText(userId, 64)
   const target = clampText(endpoint, ENDPOINT_MAX)
-  if (!sql || !target) return false
+  if (!sql || !owner || !target) return false
   const rows = (await sql`
     UPDATE cof_push_subscriptions
     SET last_error_at = NOW()
-    WHERE endpoint = ${target}
+    WHERE user_id = ${owner} AND endpoint = ${target}
     RETURNING id
   `) as Array<{ id: string }>
   return rows.length > 0
@@ -677,8 +674,9 @@ export async function saveTimiCheckIn(userId: string, input: { atTime: string; w
   if (!sql) throw new Error('Check-ins unavailable')
   const rows = await sql`
     INSERT INTO cof_notification_rules (id, user_id, kind, at_time, weekday_mask, timezone, last_fired_at, enabled)
-    VALUES (${randomUUID()}, ${userId}, 'timi-guide-check-in', ${input.atTime}, ${input.weekdayMask}, ${input.timezone},
-      CASE WHEN (NOW() AT TIME ZONE ${input.timezone})::time >= ${input.atTime}::time THEN NOW() ELSE NULL END, TRUE)
+    SELECT ${randomUUID()}, id, 'timi-guide-check-in', ${input.atTime}, ${input.weekdayMask}, ${input.timezone},
+      CASE WHEN (NOW() AT TIME ZONE ${input.timezone})::time >= ${input.atTime}::time THEN NOW() ELSE NULL END, TRUE
+    FROM cof_users WHERE id = ${userId} FOR KEY SHARE
     ON CONFLICT (user_id) WHERE kind = 'timi-guide-check-in' DO UPDATE SET at_time = EXCLUDED.at_time, weekday_mask = EXCLUDED.weekday_mask,
       timezone = EXCLUDED.timezone,
       last_fired_at = CASE WHEN cof_notification_rules.enabled AND cof_notification_rules.at_time = EXCLUDED.at_time

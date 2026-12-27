@@ -33,6 +33,7 @@ const mocks = vi.hoisted(() => ({
   body: vi.fn(),
   routerParam: vi.fn(),
   header: vi.fn(),
+  taskBoardIds: vi.fn<(taskId: string) => string[]>(),
   user: { incrementCompletedTasks: vi.fn(), addLeaguePoints: vi.fn() },
 }))
 vi.mock('../../server/utils/database', () => ({ getDatabase: mocks.database }))
@@ -45,7 +46,9 @@ vi.mock('h3', async (importOriginal) => ({
   readBody: mocks.body, getRouterParam: mocks.routerParam, setResponseHeader: mocks.header,
 }))
 vi.mock('../../stores/branches.store', () => ({ useBranchesStore: () => ({
-  getActiveBoardTaskIds: () => [], refreshMilestonesByTaskId: vi.fn(),
+  boards: [{ id: 'board-a', shared: true, role: 'editor' }],
+  getActiveBoardTaskIds: () => [], getTaskBoardIds: mocks.taskBoardIds,
+  refreshMilestonesByTaskId: vi.fn(),
 }) }))
 vi.mock('../../stores/user.store', () => ({ useUserStore: () => mocks.user }))
 vi.mock('../../stores/rewards.store', () => ({ useRewardsStore: () => ({ confirmPurchase: vi.fn() }) }))
@@ -85,6 +88,7 @@ beforeEach(() => {
   mocks.session.mockReturnValue({ id: USER })
   mocks.sql.mockResolvedValue([])
   mocks.routerParam.mockReturnValue(ID)
+  mocks.taskBoardIds.mockReturnValue([])
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date(AT))
   setActivePinia(createPinia())
@@ -205,6 +209,12 @@ describe('task store compatibility', () => {
     expect(store.tasks[0].scheduleTimezone).toBe('Europe/Berlin')
     store.upsertSharedTasks([{ ...item, scheduleTimezone: 'Asia/Tokyo', updatedAt: Date.now() + 1 }], 'board-a')
     expect(store.tasks[0].scheduleTimezone).toBe('Asia/Tokyo')
+    // An imported orphan may not be changed before its editable board is linked.
+    expect(store.canEditTask(item.id)).toBe(false)
+    store.completeTask(item.id)
+    expect(store.completionLog).toHaveLength(0)
+    mocks.taskBoardIds.mockImplementation(id => id === item.id ? ['board-a'] : [])
+    expect(store.canEditTask(item.id)).toBe(true)
     store.completeTask(item.id)
     expect(store.completionLog[0].dateKey).toBeUndefined()
   })

@@ -2,7 +2,7 @@
 
 
 import { spawn } from 'node:child_process'
-import { appendFile, writeFile } from 'node:fs/promises'
+import { appendFile, readdir, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -10,10 +10,18 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const historyPath = join(root, 'tests', 'runs.jsonl')
 const MAX_RUNS = 40
 
-function runSuite() {
+async function runSuite() {
+  // Match npm test's top-level Node suite on all supported platforms.
+  // Passing a directory to node --test can be interpreted as a module path.
+  const files = (await readdir(join(root, 'tests'), { withFileTypes: true }))
+    .filter((entry) => entry.isFile() && entry.name.endsWith('.test.mjs'))
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((entry) => join('tests', entry.name))
+  if (!files.length) throw new Error('В tests нет файлов *.test.mjs')
+
   return new Promise((resolve) => {
     const started = Date.now()
-    const child = spawn(process.execPath, ['--experimental-strip-types', '--test', 'tests'], {
+    const child = spawn(process.execPath, ['--experimental-strip-types', '--test', '--test-reporter=spec', ...files], {
       cwd: root,
     })
     let output = ''

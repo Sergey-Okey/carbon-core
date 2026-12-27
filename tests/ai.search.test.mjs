@@ -3,7 +3,7 @@ import test from 'node:test'
 import { createJiti } from 'jiti'
 
 const jiti = createJiti(import.meta.url)
-const { parseBingHtml, unwrapBingLink, buildSearchBlock, extractPage, isAiSearchPrivateAddress, readPage, parseDdgHtml, unwrapDdgLink, timiSearchQueryVariants } =
+const { parseBingHtml, unwrapBingLink, buildSearchBlock, extractPage, isAiSearchPrivateAddress, readPage, parseDdgHtml, unwrapDdgLink, timiSearchQueryVariants, searchWeb } =
   await jiti.import('../server/utils/aiSearch.ts')
 
 const BING_HTML = `
@@ -113,4 +113,35 @@ test('search recovery creates a bounded focused variant from public query words 
   assert.equal(variants[1], 'COF Board сегодня')
   assert.deepEqual(timiSearchQueryVariants('Фотографии северного сияния', 'images'), ['северного сияния'])
   assert.deepEqual(timiSearchQueryVariants('мой пароль и личные данные'), [])
+})
+
+test('missing snippets cannot move another result’s evidence to the wrong URL', () => {
+  const ddg = '<a class="result__a" href="https://first.example.org/a">First</a><a class="result__a" href="https://second.example.org/b">Second</a><a class="result__snippet">Second only</a>'
+  const bing = '<h2><a href="https://first.example.org/a">First</a></h2><h2><a href="https://second.example.org/b">Second</a></h2><p class="b_lineclamp2">Second only</p>'
+  for (const [parser, html] of [[parseDdgHtml, ddg], [parseBingHtml, bing]]) {
+    assert.deepEqual(parser(html).map(row => row.snippet), ['', 'Second only'])
+  }
+})
+
+test('links preserve percent encoding and reject oversize rather than clipping', () => {
+  const exact = 'https://example.com/a%2Fb?ref=%2520&long=' + 'x'.repeat(500)
+  const relay = '//duckduckgo.com/l/?uddg=' + encodeURIComponent(exact)
+  assert.equal(unwrapDdgLink(relay), exact)
+  assert.equal(parseDdgHtml('<a class="result__a" href="' + relay + '">Exact</a>')[0].url, exact)
+  assert.equal(parseBingHtml('<h2><a href="' + exact + '">Exact</a></h2>')[0].url, exact)
+  assert.deepEqual(parseDdgHtml('<a class="result__a" href="https://example.com/' + 'x'.repeat(1600) + '">Oversize</a>'), [])
+})
+
+test('unsafe-only search results do not suppress a safe fallback', async t => {
+  const original = globalThis.fetch
+  t.after(() => { globalThis.fetch = original })
+  const calls = []
+  globalThis.fetch = async target => {
+    const host = new URL(target).hostname
+    calls.push(host)
+    if(host==='html.duckduckgo.com') return new Response('<a class="result__a" href="http://example.org/a">Unsafe</a>')
+    return new Response('<h2><a href="https://example.org/article">Safe fallback</a></h2><p class="b_lineclamp2">Evidence</p>')
+  }
+  assert.deepEqual((await searchWeb('поиск уникального публичного тестового термина')).map(row=>row.url), ['https://example.org/article'])
+  assert.deepEqual(calls, ['html.duckduckgo.com','www.bing.com'])
 })

@@ -8,7 +8,7 @@
       <span v-if="!compact" class="subscription-fog__icon" aria-hidden="true"><LockKeyhole :size="19" /></span>
       <h2 :id="titleId">{{ compact ? 'Лимит запросов исчерпан' : featureTitle }}</h2>
       <p v-if="!compact">Доступно по подписке</p>
-      <AppButton variant="primary" href="/subscription">Оформить подписку</AppButton>
+      <AppButton variant="primary" href="/subscription">Сравнить тарифы</AppButton>
     </div>
   </section>
 </template>

@@ -13,11 +13,11 @@
         :key="item.id"
         type="button"
         class="nav-item"
-        :class="{ active: uiStore.activeNav === item.id }"
+        :class="{ active: route.path === '/app' && uiStore.activeNav === item.id }"
         :aria-label="item.label"
         :data-tooltip="isMobile ? undefined : item.label"
         data-tooltip-position="right"
-        :aria-current="uiStore.activeNav === item.id ? 'page' : undefined"
+        :aria-current="route.path === '/app' && uiStore.activeNav === item.id ? 'page' : undefined"
         :data-tour="`nav-${item.id}`"
         @click="handleNavClick(item.id)"
       >
@@ -35,7 +35,6 @@ import CalendarDays from 'lucide-vue-next/dist/esm/icons/calendar-days.js'
 import CheckSquare from 'lucide-vue-next/dist/esm/icons/square-check-big.js'
 import LayoutGrid from 'lucide-vue-next/dist/esm/icons/layout-grid.js'
 import RadioTower from 'lucide-vue-next/dist/esm/icons/radio-tower.js'
-import Settings from 'lucide-vue-next/dist/esm/icons/settings.js'
 import type { NavSection } from '~/stores/ui.store'
 import { isMobileViewportNow } from '~/utils/mobileViewport'
 
@@ -77,7 +76,6 @@ const navItems = computed(() => [
   { id: 'calendar' as const, label: 'Календарь', icon: CalendarDays },
   { id: 'friends' as const, label: 'Общий доступ', icon: RadioTower },
   { id: 'analytics' as const, label: 'Аналитика', icon: BarChart2 },
-  { id: 'settings' as const, label: 'Настройки', icon: Settings },
 ])
 
 function checkMobile() {

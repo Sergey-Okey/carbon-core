@@ -1231,8 +1231,8 @@ onBeforeUnmount(() => {
 
 .board-menu-pop-leave-active {
   transition:
-    opacity 150ms var(--ease-standard),
-    transform 150ms var(--ease-standard);
+    opacity var(--duration-fast) var(--ease-standard),
+    transform var(--duration-fast) var(--ease-standard);
 }
 
 .board-menu-pop-enter-from,

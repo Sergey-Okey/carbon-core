@@ -60,7 +60,7 @@
           <Trash2 :size="18" aria-hidden="true" />
           Удалить
         </AppButton>
-        <AppButton size="md" type="button" variant="secondary" @click="emit('close')">Отмена</AppButton>
+        <AppButton size="md" type="button" variant="secondary" data-tour="course-branch-cancel" @click="emit('close')">Отмена</AppButton>
         <AppButton
           size="md"
           type="submit"

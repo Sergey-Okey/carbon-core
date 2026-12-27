@@ -679,3 +679,28 @@ test('app analytics consent shares the body stacking context with the teleported
   assert.match(banner, /<\/Teleport>\s*<\/ClientOnly>/)
   assert.match(banner, /props\.placement !== 'landing'/)
 })
+
+test('consented SPA public navigation records one sanitized hit per route and no new private app hit', async () => {
+  const tab = await analyticsTab()
+  tab.acceptConsent()
+  const calls = tab.window.ym.a
+  const navigate = (path) => {
+    tab.location.href = tab.location.origin + path
+    tab.listeners.navigate()
+  }
+  navigate('/privacy#analytics')
+  navigate('/privacy')
+  navigate('/terms')
+  navigate('/app')
+  navigate('/')
+  assert.deepEqual(Array.from(calls.filter(call => call[1] === 'hit'), call => call[2]), [
+    'https://cof-board.com/',
+    'https://cof-board.com/privacy',
+    'https://cof-board.com/terms',
+    'https://cof-board.com/',
+  ])
+  assert.doesNotMatch(JSON.stringify(calls), /#analytics|\/app/)
+  tab.declineConsent()
+  navigate('/roadmap')
+  assert.equal(calls.length, 0)
+})

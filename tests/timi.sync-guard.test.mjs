@@ -56,9 +56,9 @@ test('three-way rollback restores rejected fields and deletions without removing
 
 test('web publisher uses canonical baseline and one immutable tagged body; ordinary sync cannot bypass marker', async () => {
   const app = await readFile(new URL('../app.vue', import.meta.url), 'utf8')
-  assert.ok(app.includes("timiSyncFingerprintInput(buildCloudWorkspaceSnapshot())"))
+  assert.ok(app.includes("timiSyncFingerprintInput(buildCloudWorkspaceSnapshot({ persist: false }))"))
   assert.ok(app.includes("timiRequestId: requestId, timiBaseFingerprint: baseFingerprint"))
-  assert.ok(app.includes("if (guardOwner && timiSyncGate.active(guardOwner)) return false"))
+  assert.ok(app.includes("if (guardOwner && (timiSyncGate.active(guardOwner) || recoveringPersonalSync)) return false"))
   assert.ok(app.includes("if (timiSyncGate.active(requestUserId)) return false"))
   assert.ok(app.includes("if (getSyncErrorStatus(error) === 409)"))
   assert.ok(app.includes("retry: 0, timeout: 15_000, body"))

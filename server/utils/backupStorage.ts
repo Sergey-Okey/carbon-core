@@ -1,4 +1,5 @@
 import { getDatabase } from './database'
+import { ensureSchemaOnce } from './schemaOnce'
 import { exportAiSnapshot, type AiSnapshot } from './aiMemory'
 import { TIMI_USER_MEMORY_FIELDS, safeTimiUserFact, type TimiUserMemoryField } from './timiLongTermMemory'
 import { isValidUserId, type SyncPayload } from './syncPayload'
@@ -93,14 +94,16 @@ export function parseServerBackup(value: unknown): ServerBackupRecord {
 }
 
 async function ensureBackupTable(sql: NonNullable<ReturnType<typeof getDatabase>>) {
-  await sql`
-    CREATE TABLE IF NOT EXISTS cof_user_backups (
-      user_id TEXT PRIMARY KEY,
-      payload JSONB NOT NULL DEFAULT '{}'::jsonb,
-      exported_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    )
-  `
+  await ensureSchemaOnce('cof_user_backups', async () => {
+    await sql`
+      CREATE TABLE IF NOT EXISTS cof_user_backups (
+        user_id TEXT PRIMARY KEY,
+        payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+        exported_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `
+  })
 }
 
 function countList(value: unknown): number {
@@ -172,6 +175,7 @@ async function readStoredBackup(
     SELECT payload
     FROM cof_user_backups
     WHERE user_id = ${userId}
+      AND EXISTS (SELECT 1 FROM cof_users WHERE id = cof_user_backups.user_id)
     LIMIT 1
   `
 
@@ -210,12 +214,8 @@ export async function saveUserBackup(userId: string, backup: ServerBackupRecord)
     
     const written = await sql`
       INSERT INTO cof_user_backups (user_id, payload, exported_at, updated_at)
-      VALUES (
-        ${userId},
-        ${JSON.stringify(backup)}::jsonb,
-        ${backup.exportedAt}::timestamptz,
-        NOW()
-      )
+      SELECT id, ${JSON.stringify(backup)}::jsonb, ${backup.exportedAt}::timestamptz, NOW()
+      FROM cof_users WHERE id = ${userId} FOR KEY SHARE
       ON CONFLICT (user_id)
       DO UPDATE SET
         payload = EXCLUDED.payload,

@@ -178,8 +178,43 @@ export function parseTimiResponse(text: string, sourceUrls: readonly string[] = 
 
 // The structured question in a choice list is the canonical question.
 // Keep warnings, context, links and other substantive answer text intact.
-export function timiChoiceContext(text: string, question: string | null | undefined): string {
+export function timiChoiceContext(
+  text: string,
+  question: string | null | undefined,
+  visibleOptions?: readonly { label: string }[],
+): string {
   if (!question?.trim() || !text.trim()) return text
+  // Only strip a complete, exact duplicate of the visible menu. Preserve
+  // numbered advice, incomplete matches, code examples and past/closed menus.
+  const optionText = (value: string) => value.trim().replace(/^\*\*(.+)\*\*$/u, '$1')
+    .replace(/\s+/gu, ' ').toLocaleLowerCase('ru')
+  const labels = visibleOptions?.map(option => optionText(option.label)) ?? []
+  if (labels.length >= 2 && labels.every(Boolean)) {
+    const lines = text.split(/\r?\n/u)
+    const preserved: string[] = []
+    let fence = ''
+    for (let index = 0; index < lines.length; index++) {
+      const marker = lines[index]!.trim().match(/^(`{3,}|~{3,})/u)?.[1]?.[0]
+      if (marker) {
+        if (!fence) fence = marker
+        else if (fence === marker) fence = ''
+        preserved.push(lines[index]!)
+        continue
+      }
+      const numbered = /^\s*1[.)]\s+/u.test(lines[index]!)
+      const duplicate = !fence && labels.every((label, offset) => {
+        const next = lines[index + offset]
+        if (next === undefined) return false
+        const item = numbered
+          ? next.match(/^\s*(\d{1,2})[.)]\s+(.+)$/u)
+          : next.match(/^\s*([-*•])\s+(.+)$/u)
+        return !!item && (!numbered || Number(item[1]) === offset + 1) && optionText(item[2]!) === label
+      })
+      if (duplicate) index += labels.length - 1
+      else preserved.push(lines[index]!)
+    }
+    text = preserved.join('\n')
+  }
   const normalize = (value: string) => value.toLocaleLowerCase('ru')
     .replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
   const canonical = normalize(question)

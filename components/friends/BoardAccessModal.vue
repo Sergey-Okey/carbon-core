@@ -38,7 +38,7 @@
               :model-value="member.role"
               size="md"
               :options="roleOptions"
-              aria-label="Права участника"
+              :aria-label="`Права участника: ${member.name}`"
               @update:model-value="changeRole(member, String($event))"
             />
             <AppButton
@@ -46,6 +46,7 @@
               type="button"
               variant="ghost"
               :disabled="busyId === member.userId"
+              :aria-label="`Закрыть доступ: ${member.name}`"
               @click="revoke(member)"
             >
               Закрыть доступ
@@ -74,6 +75,7 @@
               type="button"
               variant="secondary"
               :disabled="busyId === friend.user.id"
+              :aria-label="`Пригласить: ${friend.user.name}`"
               @click="invite(friend.user.id)"
             >
               Пригласить

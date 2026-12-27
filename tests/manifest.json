@@ -1,407 +1,1175 @@
 {
-  "generatedAt": "2026-12-13T16:51:11.594Z",
-  "totalFiles": 62,
-  "totalCases": 705,
-  "oldest": "2026-11-25",
-  "newest": "2026-12-13",
+  "generatedAt": "2026-12-27T09:18:02.666Z",
+  "totalFiles": 190,
+  "totalCases": 1322,
+  "oldest": "2026-12-27",
+  "newest": "2026-12-27",
   "zones": [
     {
       "id": "unit",
       "label": "Юнит",
-      "files": 16,
-      "cases": 169
+      "files": 55,
+      "cases": 326
     },
     {
       "id": "e2e",
       "label": "E2E",
-      "files": 6,
-      "cases": 47
+      "files": 8,
+      "cases": 50
     },
     {
       "id": "security",
       "label": "Безопасность",
-      "files": 8,
-      "cases": 97
+      "files": 19,
+      "cases": 126
     },
     {
       "id": "contract",
       "label": "Контракты",
-      "files": 32,
-      "cases": 392
+      "files": 108,
+      "cases": 820
     }
   ],
   "files": [
     {
       "path": "tests/accessStorage.test.mjs",
       "cases": 3,
-      "bytes": 1094,
-      "updated": "2026-12-08"
+      "bytes": 1057,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/account-deletion.postgres.test.mjs",
+      "cases": 4,
+      "bytes": 21810,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/admin-test-inventory.contract.test.mjs",
+      "cases": 1,
+      "bytes": 1196,
+      "updated": "2026-12-27"
     },
     {
       "path": "tests/agents.contract.test.mjs",
       "cases": 9,
-      "bytes": 6962,
-      "updated": "2026-12-04"
+      "bytes": 6920,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/agents.dsh.contract.test.mjs",
+      "cases": 4,
+      "bytes": 3751,
+      "updated": "2026-12-27"
     },
     {
       "path": "tests/ai.config.test.mjs",
-      "cases": 9,
-      "bytes": 4713,
-      "updated": "2026-12-01"
+      "cases": 10,
+      "bytes": 4988,
+      "updated": "2026-12-27"
     },
     {
       "path": "tests/ai.protocol.test.mjs",
-      "cases": 13,
-      "bytes": 12184,
-      "updated": "2026-11-25"
+      "cases": 14,
+      "bytes": 14020,
+      "updated": "2026-12-27"
     },
     {
       "path": "tests/ai.provider.contract.test.mjs",
-      "cases": 6,
-      "bytes": 3829,
-      "updated": "2026-11-25"
+      "cases": 8,
+      "bytes": 5729,
+      "updated": "2026-12-27"
     },
     {
       "path": "tests/ai.search.test.mjs",
-      "cases": 7,
-      "bytes": 4599,
-      "updated": "2026-12-08"
+      "cases": 11,
+      "bytes": 7184,
+      "updated": "2026-12-27"
     },
     {
       "path": "tests/ai.security.contract.test.mjs",
-      "cases": 10,
-      "bytes": 5288,
-      "updated": "2026-12-01"
+      "cases": 11,
+      "bytes": 8734,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/analytics.animation-loop.test.mjs",
+      "cases": 3,
+      "bytes": 2301,
+      "updated": "2026-12-27"
     },
     {
       "path": "tests/analytics.consent.contract.test.mjs",
-      "cases": 34,
-      "bytes": 21379,
-      "updated": "2026-12-07"
+      "cases": 39,
+      "bytes": 28877,
+      "updated": "2026-12-27"
     },
     {
       "path": "tests/analytics.integrity.test.mjs",
-      "cases": 3,
-      "bytes": 1764,
-      "updated": "2026-11-25"
+      "cases": 4,
+      "bytes": 2350,
+      "updated": "2026-12-27"
     },
     {
       "path": "tests/analyticsMath.test.mjs",
-      "cases": 8,
-      "bytes": 4420,
-      "updated": "2026-11-25"
+      "cases": 11,
+      "bytes": 6121,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/auth.method.test.mjs",
+      "cases": 3,
+      "bytes": 2856,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/auth.postgres-concurrency.test.mjs",
+      "cases": 4,
+      "bytes": 12506,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/auth.profile-access-postgres.test.mjs",
+      "cases": 1,
+      "bytes": 6567,
+      "updated": "2026-12-27"
     },
     {
       "path": "tests/autolayout.flow.contract.test.mjs",
       "cases": 4,
-      "bytes": 5830,
-      "updated": "2026-11-25"
+      "bytes": 5680,
+      "updated": "2026-12-27"
     },
     {
       "path": "tests/autoLayout.test.mjs",
       "cases": 19,
-      "bytes": 22808,
-      "updated": "2026-12-01"
+      "bytes": 22117,
+      "updated": "2026-12-27"
     },
     {
       "path": "tests/boardIcons.contract.test.mjs",
       "cases": 2,
-      "bytes": 936,
-      "updated": "2026-11-25"
+      "bytes": 1054,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/boardMotionCamera.test.mjs",
+      "cases": 2,
+      "bytes": 1768,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/calendar.personal.test.mjs",
+      "cases": 2,
+      "bytes": 3143,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/database.schema-once.test.mjs",
+      "cases": 2,
+      "bytes": 1497,
+      "updated": "2026-12-27"
     },
     {
       "path": "tests/demo.rule.test.mjs",
       "cases": 2,
-      "bytes": 813,
-      "updated": "2026-11-25"
+      "bytes": 795,
+      "updated": "2026-12-27"
     },
     {
       "path": "tests/deploy.contract.test.mjs",
-      "cases": 4,
-      "bytes": 2078,
-      "updated": "2026-12-08"
+      "cases": 5,
+      "bytes": 4150,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/e2e-target.test.mjs",
+      "cases": 3,
+      "bytes": 1194,
+      "updated": "2026-12-27"
     },
     {
       "path": "tests/e2e.contract.test.mjs",
       "cases": 3,
-      "bytes": 1467,
-      "updated": "2026-12-07"
+      "bytes": 1428,
+      "updated": "2026-12-27"
     },
     {
       "path": "tests/e2e/admin-console.spec.ts",
       "cases": 5,
       "bytes": 10962,
-      "updated": "2026-12-12"
+      "updated": "2026-12-27"
     },
     {
       "path": "tests/e2e/auth-layout.spec.ts",
-      "cases": 4,
-      "bytes": 12833,
-      "updated": "2026-12-12"
+      "cases": 5,
+      "bytes": 14277,
+      "updated": "2026-12-27"
     },
     {
       "path": "tests/e2e/calendar.spec.ts",
       "cases": 13,
-      "bytes": 23217,
-      "updated": "2026-12-13"
+      "bytes": 23338,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/e2e/empty-board-sphere.spec.ts",
+      "cases": 1,
+      "bytes": 3782,
+      "updated": "2026-12-27"
     },
     {
       "path": "tests/e2e/error-page.spec.ts",
       "cases": 1,
-      "bytes": 1637,
-      "updated": "2026-12-08"
+      "bytes": 1602,
+      "updated": "2026-12-27"
     },
     {
       "path": "tests/e2e/onboarding.spec.ts",
       "cases": 23,
-      "bytes": 40366,
-      "updated": "2026-12-12"
+      "bytes": 40043,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/e2e/timi-dock.spec.ts",
+      "cases": 1,
+      "bytes": 7182,
+      "updated": "2026-12-27"
     },
     {
       "path": "tests/e2e/visual.spec.ts",
       "cases": 1,
-      "bytes": 1827,
-      "updated": "2026-12-12"
+      "bytes": 1781,
+      "updated": "2026-12-27"
     },
     {
       "path": "tests/friends.collab.contract.test.mjs",
       "cases": 1,
-      "bytes": 6579,
-      "updated": "2026-11-25"
+      "bytes": 6461,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/health.readiness.test.mjs",
+      "cases": 6,
+      "bytes": 5447,
+      "updated": "2026-12-27"
     },
     {
       "path": "tests/hygiene.contract.test.mjs",
       "cases": 5,
-      "bytes": 5038,
-      "updated": "2026-12-01"
+      "bytes": 4929,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/interactionStyles.test.mjs",
+      "cases": 1,
+      "bytes": 1093,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/legal.links.test.mjs",
+      "cases": 5,
+      "bytes": 5173,
+      "updated": "2026-12-27"
     },
     {
       "path": "tests/levelCalculator.test.mjs",
       "cases": 2,
-      "bytes": 781,
-      "updated": "2026-11-25"
+      "bytes": 760,
+      "updated": "2026-12-27"
     },
     {
       "path": "tests/mobile-oauth.contract.test.mjs",
       "cases": 4,
-      "bytes": 3029,
-      "updated": "2026-12-02"
+      "bytes": 3036,
+      "updated": "2026-12-27"
     },
     {
       "path": "tests/noteMarkup.test.mjs",
       "cases": 5,
-      "bytes": 1771,
-      "updated": "2026-11-25"
+      "bytes": 1722,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/notification-groups.test.mjs",
+      "cases": 1,
+      "bytes": 1209,
+      "updated": "2026-12-27"
     },
     {
       "path": "tests/notifications.client.contract.test.mjs",
-      "cases": 33,
-      "bytes": 45327,
-      "updated": "2026-12-12"
+      "cases": 34,
+      "bytes": 44799,
+      "updated": "2026-12-27"
     },
     {
       "path": "tests/notifications.contract.test.mjs",
       "cases": 23,
-      "bytes": 23846,
-      "updated": "2026-12-05"
+      "bytes": 23157,
+      "updated": "2026-12-27"
     },
     {
       "path": "tests/notifications.scheduler.contract.test.mjs",
       "cases": 14,
-      "bytes": 9261,
-      "updated": "2026-11-25"
+      "bytes": 10036,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/notifications.timi-plan.test.mjs",
+      "cases": 3,
+      "bytes": 4458,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/personal-sync-app.test.mjs",
+      "cases": 12,
+      "bytes": 17190,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/personal-sync-postgres.test.mjs",
+      "cases": 2,
+      "bytes": 12722,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/personal-sync.test.mjs",
+      "cases": 6,
+      "bytes": 5911,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/picker-popover.test.mjs",
+      "cases": 5,
+      "bytes": 1702,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/release-check.test.mjs",
+      "cases": 2,
+      "bytes": 1565,
+      "updated": "2026-12-27"
     },
     {
       "path": "tests/release.test.mjs",
-      "cases": 18,
-      "bytes": 11340,
-      "updated": "2026-12-09"
+      "cases": 19,
+      "bytes": 13408,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/robokassa.restore.contract.test.mjs",
+      "cases": 8,
+      "bytes": 8184,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/security.admin-bootstrap-postgres.test.mjs",
+      "cases": 1,
+      "bytes": 1446,
+      "updated": "2026-12-27"
     },
     {
       "path": "tests/security.admin-session.contract.test.mjs",
       "cases": 7,
       "bytes": 4500,
-      "updated": "2026-12-05"
+      "updated": "2026-12-27"
     },
     {
       "path": "tests/security.attack.test.mjs",
       "cases": 9,
-      "bytes": 11811,
-      "updated": "2026-12-12"
+      "bytes": 12648,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/security.auth-postgres.test.mjs",
+      "cases": 1,
+      "bytes": 2433,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/security.body-limit.test.mjs",
+      "cases": 1,
+      "bytes": 2360,
+      "updated": "2026-12-27"
     },
     {
       "path": "tests/security.clientIp.test.mjs",
-      "cases": 10,
-      "bytes": 3930,
-      "updated": "2026-11-25"
+      "cases": 11,
+      "bytes": 4305,
+      "updated": "2026-12-27"
     },
     {
       "path": "tests/security.contract.test.mjs",
-      "cases": 12,
-      "bytes": 9736,
-      "updated": "2026-12-04"
+      "cases": 13,
+      "bytes": 10791,
+      "updated": "2026-12-27"
     },
     {
       "path": "tests/security.dbops.contract.test.mjs",
       "cases": 5,
-      "bytes": 5086,
-      "updated": "2026-11-25"
+      "bytes": 4973,
+      "updated": "2026-12-27"
     },
     {
       "path": "tests/security.hardening.contract.test.mjs",
       "cases": 32,
-      "bytes": 22147,
-      "updated": "2026-11-25"
+      "bytes": 22069,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/security.login-password.test.mjs",
+      "cases": 2,
+      "bytes": 1265,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/security.origin-policy.test.mjs",
+      "cases": 2,
+      "bytes": 1584,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/security.push-endpoint.test.mjs",
+      "cases": 4,
+      "bytes": 5609,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/security.push-postgres.test.mjs",
+      "cases": 1,
+      "bytes": 3046,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/security.rate-bucket.test.mjs",
+      "cases": 1,
+      "bytes": 1032,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/security.session-behavior.test.mjs",
+      "cases": 9,
+      "bytes": 14073,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/security.smtp-transport.test.mjs",
+      "cases": 2,
+      "bytes": 2777,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/security.style-parser.test.mjs",
+      "cases": 2,
+      "bytes": 1779,
+      "updated": "2026-12-27"
     },
     {
       "path": "tests/seo.test.mjs",
-      "cases": 19,
-      "bytes": 18152,
-      "updated": "2026-12-12"
+      "cases": 21,
+      "bytes": 19621,
+      "updated": "2026-12-27"
     },
     {
       "path": "tests/session.revocation.contract.test.mjs",
       "cases": 12,
-      "bytes": 8583,
-      "updated": "2026-12-01"
+      "bytes": 8732,
+      "updated": "2026-12-27"
     },
     {
       "path": "tests/settings.accent.test.mjs",
       "cases": 2,
-      "bytes": 596,
-      "updated": "2026-11-25"
+      "bytes": 582,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/shared-account-postgres.test.mjs",
+      "cases": 1,
+      "bytes": 8888,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/shared-board-postgres.test.mjs",
+      "cases": 1,
+      "bytes": 3663,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/shared-board-realtime.test.mjs",
+      "cases": 26,
+      "bytes": 29204,
+      "updated": "2026-12-27"
     },
     {
       "path": "tests/social.contract.test.mjs",
       "cases": 4,
-      "bytes": 2228,
-      "updated": "2026-12-13"
+      "bytes": 2295,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/starterPlan.test.mjs",
+      "cases": 10,
+      "bytes": 11488,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/subscription-offer.contract.test.mjs",
+      "cases": 3,
+      "bytes": 2884,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/subscription.lifecycle-postgres.test.mjs",
+      "cases": 1,
+      "bytes": 11737,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/subscriptionEntitlement.contract.test.mjs",
+      "cases": 10,
+      "bytes": 9320,
+      "updated": "2026-12-27"
     },
     {
       "path": "tests/sync.guard.contract.test.mjs",
-      "cases": 13,
-      "bytes": 15438,
-      "updated": "2026-12-08"
+      "cases": 14,
+      "bytes": 17090,
+      "updated": "2026-12-27"
     },
     {
       "path": "tests/syncStorage.test.mjs",
       "cases": 4,
-      "bytes": 1679,
-      "updated": "2026-12-05"
+      "bytes": 1631,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/test-runner.contract.test.mjs",
+      "cases": 1,
+      "bytes": 1861,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/timi.action-receipt.test.mjs",
+      "cases": 12,
+      "bytes": 16488,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/timi.adaptive-budget.test.mjs",
+      "cases": 7,
+      "bytes": 6645,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/timi.analytics.test.mjs",
+      "cases": 5,
+      "bytes": 7196,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/timi.attachments.test.mjs",
+      "cases": 12,
+      "bytes": 13666,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/timi.authority.test.mjs",
+      "cases": 4,
+      "bytes": 3630,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/timi.budget-search.test.mjs",
+      "cases": 7,
+      "bytes": 7387,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/timi.context-widget.test.mjs",
+      "cases": 1,
+      "bytes": 1598,
+      "updated": "2026-12-27"
     },
     {
       "path": "tests/timi.contract.test.mjs",
       "cases": 49,
-      "bytes": 50244,
-      "updated": "2026-12-12"
+      "bytes": 48164,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/timi.demo.test.mjs",
+      "cases": 1,
+      "bytes": 6231,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/timi.design-system.test.mjs",
+      "cases": 7,
+      "bytes": 7142,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/timi.fog.contract.test.mjs",
+      "cases": 2,
+      "bytes": 2020,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/timi.guide.test.mjs",
+      "cases": 5,
+      "bytes": 18169,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/timi.history.test.mjs",
+      "cases": 24,
+      "bytes": 29798,
+      "updated": "2026-12-27"
     },
     {
       "path": "tests/timi.hub.contract.test.mjs",
-      "cases": 26,
-      "bytes": 33502,
-      "updated": "2026-12-07"
+      "cases": 36,
+      "bytes": 40078,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/timi.input-clarification.test.mjs",
+      "cases": 1,
+      "bytes": 850,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/timi.large-continuation.test.mjs",
+      "cases": 3,
+      "bytes": 5212,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/timi.large-plan.test.mjs",
+      "cases": 6,
+      "bytes": 7760,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/timi.life-spec.test.mjs",
+      "cases": 13,
+      "bytes": 22107,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/timi.long-term-memory.test.mjs",
+      "cases": 6,
+      "bytes": 5261,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/timi.media-config.test.mjs",
+      "cases": 2,
+      "bytes": 4394,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/timi.media-entitlement.test.mjs",
+      "cases": 2,
+      "bytes": 1133,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/timi.momentum.test.mjs",
+      "cases": 7,
+      "bytes": 8744,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/timi.native-presentation.test.mjs",
+      "cases": 2,
+      "bytes": 2344,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/timi.no-op-receipt.test.mjs",
+      "cases": 1,
+      "bytes": 3904,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/timi.plan-bounds.test.mjs",
+      "cases": 4,
+      "bytes": 4526,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/timi.plan-execution.test.mjs",
+      "cases": 3,
+      "bytes": 24329,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/timi.planning.test.mjs",
+      "cases": 5,
+      "bytes": 4178,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/timi.polza-contract.test.mjs",
+      "cases": 1,
+      "bytes": 6730,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/timi.postgres-memory.test.mjs",
+      "cases": 1,
+      "bytes": 21618,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/timi.progress.test.mjs",
+      "cases": 4,
+      "bytes": 11072,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/timi.quality.test.mjs",
+      "cases": 8,
+      "bytes": 12786,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/timi.real-workflow.test.mjs",
+      "cases": 1,
+      "bytes": 27410,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/timi.response-scroll.test.mjs",
+      "cases": 7,
+      "bytes": 9118,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/timi.rich-response.test.mjs",
+      "cases": 5,
+      "bytes": 3658,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/timi.search-plumbing.test.mjs",
+      "cases": 4,
+      "bytes": 14008,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/timi.stageContinuation.test.mjs",
+      "cases": 9,
+      "bytes": 10925,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/timi.sync-cas.test.mjs",
+      "cases": 5,
+      "bytes": 6227,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/timi.sync-guard.test.mjs",
+      "cases": 4,
+      "bytes": 3980,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/timi.vision.test.mjs",
+      "cases": 0,
+      "bytes": 3032,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/timi.voice-actions.test.mjs",
+      "cases": 1,
+      "bytes": 2493,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/timi.voice.test.mjs",
+      "cases": 5,
+      "bytes": 20702,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/timi.web-presentation.test.mjs",
+      "cases": 1,
+      "bytes": 1743,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/timi.web-rich-presentation.test.mjs",
+      "cases": 5,
+      "bytes": 5397,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/timi.workspace-actions.test.mjs",
+      "cases": 12,
+      "bytes": 41071,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/timiAvatar.test.mjs",
+      "cases": 4,
+      "bytes": 3630,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/timiDockMotion.test.mjs",
+      "cases": 2,
+      "bytes": 976,
+      "updated": "2026-12-27"
     },
     {
       "path": "tests/uiux.contract.test.mjs",
-      "cases": 44,
-      "bytes": 67651,
-      "updated": "2026-12-12"
+      "cases": 75,
+      "bytes": 95251,
+      "updated": "2026-12-27"
     },
     {
       "path": "tests/unit/admin-stats-strip.spec.ts",
       "cases": 7,
       "bytes": 3538,
-      "updated": "2026-12-05"
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/unit/analytics-indexes.spec.ts",
+      "cases": 2,
+      "bytes": 5164,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/unit/analytics-widget-controls.spec.ts",
+      "cases": 1,
+      "bytes": 1552,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/unit/analytics-widget-readability.spec.ts",
+      "cases": 5,
+      "bytes": 4181,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/unit/app-select-keyboard.spec.ts",
+      "cases": 3,
+      "bytes": 4112,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/unit/board-access-labels.spec.ts",
+      "cases": 1,
+      "bytes": 2066,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/unit/board-connections.spec.ts",
+      "cases": 4,
+      "bytes": 4496,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/unit/board-stage-card.spec.ts",
+      "cases": 2,
+      "bytes": 6314,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/unit/board-starter-layout.spec.ts",
+      "cases": 1,
+      "bytes": 2423,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/unit/board-tabs-context.spec.ts",
+      "cases": 1,
+      "bytes": 4725,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/unit/board-task-picker.spec.ts",
+      "cases": 1,
+      "bytes": 2356,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/unit/calendar-agenda.spec.ts",
+      "cases": 4,
+      "bytes": 6650,
+      "updated": "2026-12-27"
     },
     {
       "path": "tests/unit/calendar-holiday-api.spec.ts",
       "cases": 5,
-      "bytes": 2325,
-      "updated": "2026-12-07"
+      "bytes": 2269,
+      "updated": "2026-12-27"
     },
     {
       "path": "tests/unit/calendar-holidays.spec.ts",
       "cases": 7,
-      "bytes": 3393,
-      "updated": "2026-12-07"
+      "bytes": 3356,
+      "updated": "2026-12-27"
     },
     {
       "path": "tests/unit/calendar-math.spec.ts",
       "cases": 18,
       "bytes": 8314,
-      "updated": "2026-12-12"
+      "updated": "2026-12-27"
     },
     {
       "path": "tests/unit/card-shell.spec.ts",
       "cases": 7,
-      "bytes": 3530,
-      "updated": "2026-12-03"
+      "bytes": 3452,
+      "updated": "2026-12-27"
     },
     {
       "path": "tests/unit/color-picker.spec.ts",
       "cases": 6,
-      "bytes": 3251,
-      "updated": "2026-11-25"
+      "bytes": 3163,
+      "updated": "2026-12-27"
     },
     {
       "path": "tests/unit/contrast-color.spec.ts",
-      "cases": 12,
-      "bytes": 4087,
-      "updated": "2026-11-25"
+      "cases": 14,
+      "bytes": 5555,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/unit/custom-color-picker.spec.ts",
+      "cases": 1,
+      "bytes": 1723,
+      "updated": "2026-12-27"
     },
     {
       "path": "tests/unit/date-picker.spec.ts",
-      "cases": 3,
-      "bytes": 1713,
-      "updated": "2026-11-25"
+      "cases": 4,
+      "bytes": 2532,
+      "updated": "2026-12-27"
     },
     {
       "path": "tests/unit/day-key.spec.ts",
       "cases": 2,
-      "bytes": 1374,
-      "updated": "2026-11-25"
+      "bytes": 1669,
+      "updated": "2026-12-27"
     },
     {
       "path": "tests/unit/habit-backdate.spec.ts",
       "cases": 6,
-      "bytes": 4275,
-      "updated": "2026-12-01"
+      "bytes": 4168,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/unit/habit-tag-markers.spec.ts",
+      "cases": 1,
+      "bytes": 1171,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/unit/header-user-menu.spec.ts",
+      "cases": 1,
+      "bytes": 1121,
+      "updated": "2026-12-27"
     },
     {
       "path": "tests/unit/mobile-start.spec.ts",
       "cases": 13,
-      "bytes": 12346,
-      "updated": "2026-12-09"
+      "bytes": 12415,
+      "updated": "2026-12-27"
     },
     {
       "path": "tests/unit/notification-toast-pause.spec.ts",
       "cases": 5,
-      "bytes": 3287,
-      "updated": "2026-12-12"
+      "bytes": 3194,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/unit/password-reset-mail.spec.ts",
+      "cases": 5,
+      "bytes": 8012,
+      "updated": "2026-12-27"
     },
     {
       "path": "tests/unit/reminder-foundation.spec.ts",
       "cases": 39,
-      "bytes": 29903,
-      "updated": "2026-12-12"
+      "bytes": 30006,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/unit/settings-access-hydration.spec.ts",
+      "cases": 2,
+      "bytes": 3790,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/unit/settings-controls.spec.ts",
+      "cases": 4,
+      "bytes": 5265,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/unit/settings-navigation.spec.ts",
+      "cases": 7,
+      "bytes": 11703,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/unit/settings-tags.spec.ts",
+      "cases": 1,
+      "bytes": 1984,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/unit/shared-board-menu.spec.ts",
+      "cases": 2,
+      "bytes": 6096,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/unit/shared-task-ui-permissions.spec.ts",
+      "cases": 6,
+      "bytes": 8658,
+      "updated": "2026-12-27"
     },
     {
       "path": "tests/unit/social-links.spec.ts",
       "cases": 8,
-      "bytes": 3131,
-      "updated": "2026-12-04"
+      "bytes": 3056,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/unit/subscription-fog.spec.ts",
+      "cases": 12,
+      "bytes": 10697,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/unit/task-card-info.spec.ts",
+      "cases": 2,
+      "bytes": 2250,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/unit/task-completion-points.spec.ts",
+      "cases": 2,
+      "bytes": 1771,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/unit/task-horizon-invariants.spec.ts",
+      "cases": 3,
+      "bytes": 4427,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/unit/task-list-filters.spec.ts",
+      "cases": 1,
+      "bytes": 2179,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/unit/task-reminder-lifecycle.spec.ts",
+      "cases": 3,
+      "bytes": 5549,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/unit/task-trash-links.spec.ts",
+      "cases": 4,
+      "bytes": 4991,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/unit/tasks-mobile-toolbar.spec.ts",
+      "cases": 2,
+      "bytes": 3628,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/unit/timi-action-receipt-presentation.spec.ts",
+      "cases": 3,
+      "bytes": 3425,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/unit/timi-answer-completeness.spec.ts",
+      "cases": 2,
+      "bytes": 1868,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/unit/timi-board-activity.spec.ts",
+      "cases": 5,
+      "bytes": 4556,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/unit/timi-card-actions.spec.ts",
+      "cases": 10,
+      "bytes": 17623,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/unit/timi-design-system.spec.ts",
+      "cases": 3,
+      "bytes": 2027,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/unit/timi-mobile-board.spec.ts",
+      "cases": 16,
+      "bytes": 24278,
+      "updated": "2026-12-27"
     },
     {
       "path": "tests/unit/timi-report.spec.ts",
-      "cases": 22,
-      "bytes": 24288,
-      "updated": "2026-12-12"
+      "cases": 27,
+      "bytes": 30455,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/unit/timi-rich-render.spec.ts",
+      "cases": 5,
+      "bytes": 5908,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/unit/timi-starter-execution.spec.ts",
+      "cases": 6,
+      "bytes": 8465,
+      "updated": "2026-12-27"
     },
     {
       "path": "tests/unit/timi-undo.spec.ts",
-      "cases": 9,
-      "bytes": 17306,
-      "updated": "2026-11-25"
+      "cases": 18,
+      "bytes": 26966,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/unit/timi-web-voice.spec.ts",
+      "cases": 3,
+      "bytes": 4208,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/unit/timi-workspace-actions.spec.ts",
+      "cases": 3,
+      "bytes": 4681,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/ux-copy.contract.test.mjs",
+      "cases": 3,
+      "bytes": 3001,
+      "updated": "2026-12-27"
+    },
+    {
+      "path": "tests/workspace-collapse-guard.test.mjs",
+      "cases": 7,
+      "bytes": 6184,
+      "updated": "2026-12-27"
     }
   ]
 }

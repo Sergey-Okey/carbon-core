@@ -23,7 +23,7 @@
 
         <div
           class="bar-chart__bars"
-          role="img"
+          role="group"
           :aria-label="`Столбчатый график выполнений за ${days} дней`"
         >
           <button
@@ -247,10 +247,10 @@ const xTicks = computed(() => {
   border-radius: var(--radius-sm) var(--radius-sm) 0 0;
   background: color-mix(in srgb, var(--accent) 55%, transparent);
   transform-origin: bottom center;
-  animation: bar-rise 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: bar-rise var(--transition-chart-reveal) both;
   animation-delay: calc(var(--i, 0) * 18ms);
   transition:
-    height 0.45s cubic-bezier(0.16, 1, 0.3, 1),
+    height var(--transition-chart-grow),
     background var(--transition-standard);
 }
 
@@ -285,7 +285,7 @@ const xTicks = computed(() => {
   font-size: var(--text-xs);
   font-weight: var(--weight-medium);
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: var(--metric-label-tracking);
 
   span {
     position: absolute;

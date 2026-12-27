@@ -25,9 +25,15 @@ export default defineEventHandler(async (event) => {
     if (isDatabaseConfigured() && database.reachable) {
       schema = await ensureAllSchemas()
     }
+    const runtime = getRuntimeMode()
+    // Local mode can intentionally run without a database. Whenever cloud
+    // storage is configured, readiness includes both connectivity and schema.
+    const ready = database.configured
+      ? database.reachable && schema.ok
+      : runtime === 'local'
     payload = {
-      status: !database.configured || database.reachable ? 'ok' : 'degraded',
-      runtime: getRuntimeMode(),
+      status: ready ? 'ok' : 'degraded',
+      runtime,
       mode: database.configured ? 'database' : 'local',
       database,
       schema,

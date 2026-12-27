@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import YAML from 'yaml'
 import { fileURLToPath } from 'node:url'
@@ -9,7 +8,6 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 const REGISTRY = path.join(ROOT, 'docs', 'agents', 'registry.json')
 const BASE = path.join(ROOT, 'docs', 'agents', 'dsh', 'standard-composition.yml')
 const OUT = path.join(ROOT, 'docs', 'agents', 'dsh', 'presets.patch.yml')
-const PROFILE = path.join(os.homedir(), '.dsh', 'profiles', 'desktop', 'cordis.patch.yml')
 const MARKER = '# --- presets carbon-core (генерируется scripts/agents/dsh-presets.mjs) ---'
 const END = '# --- конец пресетов carbon-core ---'
 
@@ -152,7 +150,7 @@ export function persona(id, role) {
     rubric,
     '',
     `Твои файлы правил: ${ruleFiles(id).join(', ')}.`,
-    'Читаешь их до первой правки. Приоритет: код и контрактные тесты, затем AGENTS.md, затем файл аспекта.',
+    'Читаешь их до первой правки. Следуй AGENTS.md, включая §6, затем файлам аспекта; расхождения кода и контрактов проверяй, а не игнорируй.',
     '',
     `Связка: ${clean(role.calls)}`,
     '',
@@ -243,76 +241,53 @@ function presetsOf(patchText) {
     .filter((e) => e.name === '@deepseek-ai/dsh-agent-preset')
 }
 
-function stable(value) {
-  if (Array.isArray(value)) return value.map(stable)
-  if (value && typeof value === 'object') {
-    return Object.fromEntries(Object.keys(value).sort().map((key) => [key, stable(value[key])]))
-  }
-  return value
-}
-
-function blockRegion(patchText) {
-  const start = patchText.indexOf(MARKER)
-  if (start === -1) return ''
-  const end = patchText.indexOf(END, start)
-  return end === -1 ? patchText.slice(start) : patchText.slice(start, end + END.length)
-}
-
-function validate(patchText, expected) {
+export function validatePresets(patchText, registry) {
   const presets = presetsOf(patchText)
-  if (presets.length !== expected) throw new Error(`пресетов ${presets.length}, ожидалось ${expected}`)
-  const plugins = (presets[0].config.plugins || []).length
-  const counts = new Set()
+  const expected = Object.keys(registry)
+  if (presets.length !== expected.length) throw new Error(`пресетов ${presets.length}, ожидалось ${expected.length}`)
+  const seen = new Set()
+  const counts = []
   for (const p of presets) {
+    const id = p.config.id
+    if (!Object.hasOwn(registry, id) || seen.has(id)) throw new Error(`${id}: неизвестный или повторный preset id`)
+    if (p.id !== `preset-${id}`) throw new Error(`${id}: неверный внешний id`)
+    seen.add(id)
     const ids = (p.config.plugins || []).map((x) => x.id)
-    for (const need of ['persona', 'tool-fs', 'tool-fs-search', 'tool-bash', 'delegation', 'compaction']) {
-      if (!ids.includes(need)) throw new Error(`${p.config.id}: нет плагина ${need}`)
+    const allowed = allowedPlugins(id, registry[id])
+    if (new Set(ids).size !== ids.length) throw new Error(`${id}: повтор плагина`)
+    if (ids.length !== allowed.size || ids.some((plugin) => !allowed.has(plugin))) {
+      throw new Error(`${id}: набор плагинов не соответствует реестру`)
     }
-    if (new Set(ids).size !== ids.length) throw new Error(`${p.config.id}: повтор плагина`)
     const prefix = p.config.plugins.find((x) => x.id === 'persona')?.config?.prefix || ''
-    if (prefix.length < 200) throw new Error(`${p.config.id}: короткая персона`)
-    if (!/docs\/rules\/\d\d-/.test(prefix)) throw new Error(`${p.config.id}: персона не ссылается на файлы правил`)
-    counts.add(ids.length)
+    if (prefix.length < 200) throw new Error(`${id}: короткая персона`)
+    if (!/docs\/rules\/\d\d-/.test(prefix)) throw new Error(`${id}: персона не ссылается на файлы правил`)
+    counts.push(ids.length)
   }
-  if (counts.size < 3) throw new Error(`наборы плагинов не различаются: ${[...counts].join(', ')}`)
-  return { presets: presets.length, plugins, counts: `${Math.min(...counts)}–${Math.max(...counts)}` }
+  return { presets: presets.length, counts: `${Math.min(...counts)}–${Math.max(...counts)}` }
 }
 
-const args = process.argv.slice(2)
-const registry = JSON.parse(fs.readFileSync(REGISTRY, 'utf8'))
-const block = buildBlock(registry)
-const count = Object.keys(registry).length
+function main() {
+  const args = process.argv.slice(2)
+  const registry = JSON.parse(fs.readFileSync(REGISTRY, 'utf8'))
+  const block = buildBlock(registry)
+  const stats = validatePresets(block, registry)
 
-if (args.includes('--check')) {
-  if (!fs.existsSync(PROFILE)) {
-    console.log(`профиль не найден: ${PROFILE}`)
-    process.exit(1)
+  if (args.includes('--check')) {
+    const current = fs.existsSync(OUT) ? fs.readFileSync(OUT, 'utf8').replace(/\r\n/g, '\n') : ''
+    if (current !== block) {
+      console.error('Пресеты репозитория расходятся с текущим генератором. Почини: npm run agents:dsh:presets')
+      process.exitCode = 1
+      return
+    }
+    console.log(`пресеты репозитория в порядке: ${stats.presets}, плагинов на роль ${stats.counts}`)
+    return
   }
-  const current = fs.readFileSync(PROFILE, 'utf8').replace(/\r\n/g, '\n')
-  const same = JSON.stringify(stable(presetsOf(blockRegion(current)))) === JSON.stringify(stable(presetsOf(block)))
-  if (!same) {
-    console.error('профиль DSH расходится с docs/agents/registry.json')
-    console.error('Почини: npm run agents:dsh:presets')
-    process.exit(1)
+
+  if (args.includes('--write')) {
+    throw new Error('Профиль не изменён: текущая установка использует bundle. Пересобери agents:dsh:presets и agents:dsh:bundle.')
   }
-  const stats = validate(block, count)
-  console.log(`профиль в порядке: пресетов ${stats.presets}, плагинов на роль ${stats.counts}`)
-  process.exit(0)
+  fs.writeFileSync(OUT, block, 'utf8')
+  console.log(`собрано: ${OUT} (${stats.presets} ролей)`)
 }
 
-fs.writeFileSync(OUT, block, 'utf8')
-console.log(`собрано: ${OUT} (${count} ролей)`)
-
-if (args.includes('--write')) {
-  const current = fs.readFileSync(PROFILE, 'utf8').replace(/\r\n/g, '\n')
-  const { head, tail } = splitGenerated(current)
-  const next = assemblePatch(head, block, tail)
-  const stats = validate(block, count)
-  const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
-  const backup = `${PROFILE}.bak-${stamp}`
-  fs.copyFileSync(PROFILE, backup)
-  fs.writeFileSync(PROFILE, next, 'utf8')
-  console.log(`установлено в профиль: пресетов ${stats.presets}, плагинов на роль ${stats.counts}`)
-  console.log(`бэкап: ${backup}`)
-  console.log('Дальше: перезапустить DeepSeek Harness — пресеты читаются при старте.')
-}
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main()

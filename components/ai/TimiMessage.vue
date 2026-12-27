@@ -48,7 +48,7 @@
       @action="emit('widget-action', $event)"
     />
 
-    <TimiActionSummary v-if="message.actions?.length && !regenerating" :actions="message.actions" :mobile-workspace="mobileWorkspace" class="timi-message__action-summary" />
+    <TimiActionSummary v-if="message.actions?.length && !regenerating" :actions="message.actions" :receipt-status="message.receiptStatus" :mobile-workspace="mobileWorkspace" class="timi-message__action-summary" />
 
     <p v-if="message.searched && !regenerating" class="timi-message__search">
       {{ mobileWorkspace ? 'Поиск:' : 'Искал в интернете —' }} {{ message.searched }}
@@ -139,7 +139,7 @@ const emit = defineEmits<{
 
 // The structured question owns the question line whether it is rendered in the feed or composer.
 const visibleAnswerText = computed(() => props.message.role === 'agent' && props.message.question
-  ? timiChoiceContext(props.message.text, props.message.question) : props.message.text)
+  ? timiChoiceContext(props.message.text, props.message.question, props.questionInPanel ? props.message.options : undefined) : props.message.text)
 const editing = ref(false)
 const draft = ref('')
 const canEdit = computed(() => props.message.role === 'user' && !props.message.photo && !props.message.queued)
@@ -401,7 +401,7 @@ function submitEdit() {
   &__edit-save {
     border: none;
     background: var(--timi-accent, var(--color-accent));
-    color: var(--color-text-inverse);
+    color: var(--timi-accent-ink, var(--color-accent-ink, var(--color-text-inverse)));
 
     &:disabled {
       opacity: 0.5;
@@ -429,7 +429,7 @@ function submitEdit() {
     padding: calc(var(--space-3) - 1px) var(--space-3);
     background-color: var(--timi-surface);
     font-size: var(--text-md);
-    line-height: 23px;
+    line-height: var(--timi-conversation-leading);
     &:not(.is-regenerating) { user-select: text; }
   }
 

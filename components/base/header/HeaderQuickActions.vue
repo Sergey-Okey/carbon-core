@@ -35,7 +35,7 @@ const emit = defineEmits<{
   justify-self: end;
   gap: var(--space-2);
   min-width: 0;
-  min-height: var(--space-9);
+  min-height: var(--header-control-size);
   flex-wrap: nowrap;
   color: var(--header-icon, var(--color-text-primary));
 
@@ -49,7 +49,7 @@ const emit = defineEmits<{
   align-items: center;
   justify-content: center;
   gap: var(--space-1);
-  min-height: var(--space-9);
+  min-height: var(--header-control-size);
   padding-inline: var(--space-2);
   border: var(--ui-border);
   border-radius: var(--radius-full);
@@ -92,9 +92,9 @@ const emit = defineEmits<{
 .header-quick-actions :deep(.notification-trigger),
 .header-quick-actions :deep(.header-agent-trigger),
 .header-quick-actions :deep(.profile-btn) {
-  width: var(--control-icon-size);
-  height: var(--control-icon-size);
-  min-height: var(--control-icon-size);
+  width: var(--header-control-size);
+  height: var(--header-control-size);
+  min-height: var(--header-control-size);
   padding: 0;
   border: none;
   border-radius: var(--radius-full);
@@ -121,34 +121,9 @@ const emit = defineEmits<{
   &:focus-visible {
     color: var(--header-icon, var(--color-text-primary));
   }
+
+  &[aria-expanded="true"] { color: var(--color-accent); }
 }
 
 
-@media (pointer: coarse), (max-width: 767px) {
-  .demo-access {
-    position: relative;
-
-    &::after {
-      position: absolute;
-      
-      inset: calc((var(--touch-target) - 100%) / -2);
-      content: '';
-    }
-  }
-}
-
-
-@media (pointer: coarse) and (min-width: 768px) {
-  .header-quick-actions :deep(.notification-trigger),
-  .header-quick-actions :deep(.header-agent-trigger),
-  .header-quick-actions :deep(.profile-btn) {
-    position: relative;
-
-    &::after {
-      position: absolute;
-      inset: calc((var(--touch-target) - 100%) / -2);
-      content: '';
-    }
-  }
-}
 </style>

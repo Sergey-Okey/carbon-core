@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   contrastInk,
+  focusRingInk,
   isLightColor,
   luminanceFromRgb,
   parseColorToRgb,
@@ -67,6 +68,20 @@ describe('выбор иконки', () => {
     expect(isLightColor('#4caf7f')).toBe(true)
   })
 
+  it('сохраняет контраст AA на произвольных непрозрачных акцентах', () => {
+    const samples = ['#757575', '#777777', '#808080']
+    for (let r = 0; r <= 255; r += 17) {
+      for (let g = 0; g <= 255; g += 17) {
+        for (let b = 0; b <= 255; b += 17) samples.push(`rgb(${r}, ${g}, ${b})`)
+      }
+    }
+    for (const color of samples) {
+      const bg = relativeLuminance(color)
+      const ink = relativeLuminance(contrastInk(color))
+      expect((Math.max(bg, ink) + 0.05) / (Math.min(bg, ink) + 0.05)).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+
   it('незнакомый формат считает светлым: иконка не теряется', () => {
     expect(isLightColor('oklch(0.7 0.1 200)')).toBe(true)
     expect(contrastInk('oklch(0.7 0.1 200)')).toBe(DARK_INK)
@@ -102,5 +117,26 @@ describe('токены темы', () => {
     expect(contrastInk('var(--color-warning)')).toBe(DARK_INK)
 
     vi.unstubAllGlobals()
+  })
+})
+
+describe('Клавиатурный фокус', () => {
+  it('сохраняет читаемый акцент и использует контрастный брендовый резерв в обеих темах', () => {
+    const dark = ['#121212', '#1e1e1e', '#252525', '#2c2c2c']
+    const light = ['#f5f5f5', '#fff', '#f0f0f0', '#e8e8e8']
+    for (const [surfaces, fallback, accent] of [
+      [dark, '#fff', '#74d6a0'],
+      [light, '#2b2b2b', '#2563eb'],
+    ] as const) {
+      expect(focusRingInk(accent, surfaces, fallback)).toBe(accent)
+      for (const color of ['#000', '#fff', '#777', '#2c2c2c', '#f0f0f0']) {
+        const ring = focusRingInk(color, surfaces, fallback)
+        for (const surface of surfaces) {
+          const fg = relativeLuminance(ring)
+          const bg = relativeLuminance(surface)
+          expect((Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05)).toBeGreaterThanOrEqual(3)
+        }
+      }
+    }
   })
 })

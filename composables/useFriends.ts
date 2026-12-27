@@ -49,6 +49,7 @@ function getErrorMessage(error: unknown, fallback: string) {
 export function useFriends() {
   const accessStore = useAccessStore()
   const authStore = useAuthStore()
+  const sharedSync = useSharedBoardSync()
   const { success, error: notifyError, warning, push, notificationHistory, removeHistoryItem } =
     useNotification()
 
@@ -250,15 +251,11 @@ export function useFriends() {
       warning('Войдите в аккаунт')
       return false
     }
+    const owner = authStore.currentUser?.id
+    if (!owner) return false
     try {
-      const data = await backendFetch<{ board?: { name?: string } }>(
-        getBackendUrl(`/api/boards/${boardId}/invite-friend`),
-        {
-          method: 'POST',
-          ...getBackendFetchOptions(),
-          body: { userId },
-        }
-      )
+      const data = await sharedSync.inviteFriendToBoard(boardId, userId, owner)
+      if (authStore.currentUser?.id !== owner) return false
       const name = String(data?.board?.name || '').trim()
       success(name ? `Друг приглашен на доску "${name}"` : 'Друг приглашен на доску')
       return true

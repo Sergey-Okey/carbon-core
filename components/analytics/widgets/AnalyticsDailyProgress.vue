@@ -142,10 +142,10 @@ const hoverDetail = computed(() => {
 
   strong {
     color: var(--color-text-primary);
-    font-size: clamp(2rem, 4vw, 2.75rem);
+    font-size: var(--metric-progress-size);
     font-weight: var(--weight-bold);
-    line-height: 1;
-    letter-spacing: -0.04em;
+    line-height: var(--metric-leading);
+    letter-spacing: var(--metric-tracking);
     font-variant-numeric: tabular-nums;
   }
 

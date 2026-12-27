@@ -1,4 +1,4 @@
-import { getDatabase } from './database'
+import { getDatabase, type SqlClient } from './database'
 import { ensureSchemaOnce } from './schemaOnce'
 import { looksLikeSecret } from './aiProtocol'
 
@@ -194,15 +194,17 @@ export async function loadTimiUserFacts(userId: string): Promise<TimiUserFact[]>
   })
 }
 
-export async function loadTimiMemoryPrivacyCutoff(userId: string): Promise<string | null> {
-  const sql = getDatabase()
+export async function loadTimiMemoryPrivacyCutoff(userId: string, sql: SqlClient | null = getDatabase()): Promise<string | null> {
   if (!sql) throw new Error('User memory is unavailable')
-  const rows = await sql`SELECT GREATEST((SELECT MAX(forgotten_at) FROM cof_ai_user_facts WHERE user_id = ${userId}),
-    (SELECT MAX(forgotten_at) FROM cof_ai_memory_privacy WHERE user_id = ${userId})) AS cutoff`
+  // Preserve PostgreSQL microseconds for the epoch comparison. JS Date would
+  // collapse two separate forget operations in the same millisecond.
+  const rows = await sql`SELECT to_char(GREATEST((SELECT MAX(forgotten_at) FROM cof_ai_user_facts WHERE user_id = ${userId}),
+    (SELECT MAX(forgotten_at) FROM cof_ai_memory_privacy WHERE user_id = ${userId})) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cutoff`
   const raw = rows[0]?.cutoff
   if (!raw) return null
   const cutoff = raw instanceof Date ? raw : new Date(String(raw))
-  return Number.isFinite(cutoff.getTime()) ? cutoff.toISOString() : null
+  if (!Number.isFinite(cutoff.getTime())) throw new Error('Invalid memory privacy cutoff')
+  return typeof raw === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/.test(raw) ? raw : cutoff.toISOString()
 }
 
 export async function saveTimiUserFact(userId: string, field: TimiUserMemoryField, raw: string, source: 'explicit' | 'automatic'): Promise<boolean> {
@@ -213,17 +215,18 @@ export async function saveTimiUserFact(userId: string, field: TimiUserMemoryFiel
     // Conflict includes a tombstone. Old legacy city/preference also blocks overwrite.
     const rows = await sql`INSERT INTO cof_ai_user_facts (user_id, field, value, source, confidence)
       SELECT ${userId}, ${field}, ${value}, 'automatic', 0.9
-      WHERE NOT EXISTS (SELECT 1 FROM cof_ai_guide_profile p WHERE p.user_id = ${userId}
-        AND p.field = ${field} AND p.field IN ('city','preference'))
+      FROM cof_users WHERE id = ${userId}
+      AND NOT EXISTS (SELECT 1 FROM cof_ai_guide_profile p WHERE p.user_id = ${userId}
+        AND p.field = ${field} AND p.field IN ('city','preference')) FOR KEY SHARE
       ON CONFLICT (user_id, field) DO NOTHING RETURNING field`
     return rows.length === 1
   }
   // Clean up the former copy in the same statement so failure cannot leave half a mutation.
-  const rows = await sql`WITH former AS (
-      DELETE FROM cof_ai_guide_profile WHERE user_id = ${userId} AND field = ${field}
+  const rows = await sql`WITH active_owner AS MATERIALIZED (SELECT id FROM cof_users WHERE id = ${userId} FOR KEY SHARE), former AS (
+      DELETE FROM cof_ai_guide_profile WHERE user_id IN (SELECT id FROM active_owner) AND field = ${field}
         AND field IN ('city','preference') RETURNING field
     ) INSERT INTO cof_ai_user_facts (user_id, field, value, source, confidence)
-      VALUES (${userId}, ${field}, ${value}, 'explicit', 1)
+      SELECT id, ${field}, ${value}, 'explicit', 1 FROM active_owner
       ON CONFLICT (user_id, field) DO UPDATE SET value = EXCLUDED.value, source = 'explicit',
       confidence = 1, observed_at = NOW(), updated_at = NOW() RETURNING field`
   return rows.length === 1
@@ -233,13 +236,13 @@ export async function forgetTimiUserFact(userId: string, field: TimiUserMemoryFi
   const sql = getDatabase()
   if (!sql) return false
   // Don't retain the removed value; retain only the user's instruction not to infer the field.
-  const rows = await sql`WITH former AS (
-      DELETE FROM cof_ai_guide_profile WHERE user_id = ${userId} AND field = ${field}
+  const rows = await sql`WITH active_owner AS MATERIALIZED (SELECT id FROM cof_users WHERE id = ${userId} FOR UPDATE), former AS (
+      DELETE FROM cof_ai_guide_profile WHERE user_id IN (SELECT id FROM active_owner) AND field = ${field}
         AND field IN ('city','preference') RETURNING field
     ) INSERT INTO cof_ai_user_facts (user_id, field, value, source, confidence, forgotten_at)
-      VALUES (${userId}, ${field}, '', 'explicit', 1, NOW())
+      SELECT id, ${field}, '', 'explicit', 1, clock_timestamp() FROM active_owner
       ON CONFLICT (user_id, field) DO UPDATE SET value = '', source = 'explicit',
-      confidence = 1, forgotten_at = NOW(), observed_at = NOW(), updated_at = NOW()
+      confidence = 1, forgotten_at = clock_timestamp(), observed_at = NOW(), updated_at = NOW()
       RETURNING field`
   return rows.length === 1
 }

@@ -6,9 +6,9 @@
 
 `--space-1` 4, `--space-2` 8, `--space-3` 12, `--space-4` 16, `--space-5` 20, `--space-6` 24, `--space-7` 28, `--space-8` 32, `--space-9` 36, `--space-10` 40, `--space-11` 44, `--space-12` 48, `--space-14` 56, `--space-16` 64.
 
-Пишутся токенами: `gap: var(--space-4)`, `padding: var(--space-3) var(--space-6)`. Число вместо токена в `padding`, `gap`, `margin`, `radius` запрещено (исключение — `0` и `1px` для границ). Следит `stylelint.config.mjs`.
+Пишутся токенами: `gap: var(--space-4)`, `padding: var(--space-3) var(--space-6)`. Число вместо токена в `padding`, `gap`, `margin`, `radius` запрещено (исключение — `0` и `1px` для границ). Первичный lint — `stylelint.config.mjs`, контроль новых raw CSS — `npm run design:check`.
 
-Системные привязки: `--panel-padding` 16, `--panel-gap` 12, `--touch-target` 44, `--control-height-sm|md|lg` 36/40/56.
+Системные привязки: `--panel-padding` desktop 20/mobile 16, `--panel-gap` desktop 16/mobile 12, `--touch-target` 44, `--control-height-sm|md|lg` 40/48/48; sm coarse/mobile 44. Смотри действующие SCSS-контексты.
 
 ## Расхождение со внешней шкалой
 

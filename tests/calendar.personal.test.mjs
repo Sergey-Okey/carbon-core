@@ -49,7 +49,7 @@ test('личный календарь исключает общие задачи
 test('на общей доске календарь не публикует личную задачу, обычное создание сохраняет поведение', async () => {
   const writes = []
   const actions = await composable('useTaskActions', {
-    useTasksStore: () => ({ addTask: input => input }),
+    useTasksStore: () => ({ addTask: input => input, canCreateTaskOnActiveBoard: () => true }),
     useBranchesStore: () => ({
       getActiveBoard: () => ({ id: 'team', shared: true }),
       linkTaskToActiveBoard: id => writes.push(id),

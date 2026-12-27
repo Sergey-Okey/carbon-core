@@ -3,15 +3,16 @@
     :is="multiline ? 'textarea' : 'input'"
     :id="id"
     class="app-input"
-    :class="[`size-${size}`, { invalid }]"
+    :class="[`size-${size}`, { invalid: isInvalid }]"
     :type="multiline ? undefined : type"
     :value="modelValue"
     :placeholder="placeholder"
     :required="required"
     :disabled="disabled"
-    :aria-invalid="invalid || undefined"
+    :aria-invalid="isInvalid || undefined"
+    :aria-describedby="describedBy"
     :data-disabled="disabled ? '' : undefined"
-    :data-invalid="invalid ? '' : undefined"
+    :data-invalid="isInvalid ? '' : undefined"
     :min="min"
     :maxlength="maxlength"
     :autocomplete="autocomplete"
@@ -22,6 +23,8 @@
 </template>
 
 <script setup lang="ts">
+import { computed, inject } from 'vue'
+import { formFieldContext } from '../forms/formFieldContext'
 const props = withDefaults(
   defineProps<{
     modelValue?: string | number
@@ -31,6 +34,7 @@ const props = withDefaults(
     required?: boolean
     disabled?: boolean
     invalid?: boolean
+    ariaDescribedby?: string
     size?: 'sm' | 'md' | 'lg'
     min?: string | number
     maxlength?: string | number
@@ -47,6 +51,7 @@ const props = withDefaults(
     required: false,
     disabled: false,
     invalid: false,
+    ariaDescribedby: undefined,
     size: 'md',
     min: undefined,
     maxlength: undefined,
@@ -56,6 +61,14 @@ const props = withDefaults(
     rows: 3,
   }
 )
+
+const fieldContext = inject(formFieldContext, undefined)
+const matchingField = computed(() => props.id && fieldContext?.value.controlId === props.id ? fieldContext.value : undefined)
+const isInvalid = computed(() => props.invalid || Boolean(matchingField.value?.invalid))
+const describedBy = computed(() => {
+  const ids = [props.ariaDescribedby, matchingField.value?.describedBy].filter(Boolean).join(' ').split(/\s+/).filter(Boolean)
+  return [...new Set(ids)].join(' ') || undefined
+})
 
 const emit = defineEmits<{
   (e: 'update:modelValue', value: string | number | undefined): void

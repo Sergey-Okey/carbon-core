@@ -1,16 +1,17 @@
 import { getAccountSessionVersion } from './authStorage'
 import type { SessionProfile } from './oauth'
+import { matchesSessionVersion } from './sessionTokenPolicy'
 
 const CACHE_TTL_MS = 60_000
 const versions = new Map<string, { value: number | null; at: number }>()
 
 
-export async function isSessionCurrent(session: SessionProfile) {
+export async function isSessionCurrent(session: SessionProfile, fresh = false) {
   const now = Date.now()
   const cached = versions.get(session.id)
   let current: number | null
 
-  if (cached && now - cached.at < CACHE_TTL_MS) {
+  if (!fresh && cached && now - cached.at < CACHE_TTL_MS) {
     current = cached.value
   } else {
     current = await getAccountSessionVersion(session.id)
@@ -19,7 +20,7 @@ export async function isSessionCurrent(session: SessionProfile) {
 
   
   if (current === null) return false
-  return Number(session.sv) === current
+  return matchesSessionVersion(session.sv, current)
 }
 
 export function forgetSessionVersion(userId: string) {

@@ -6,13 +6,14 @@ import type { AiPromptWorkspaceSnapshot } from './aiPrompt'
 import type { TimiAction } from './aiProtocol'
 import { throwIfTimiBudgetExhausted } from './timiBudget'
 import { workspaceFingerprint } from './timiSyncGuard'
+import { buildTimiRemovalAllowance, type TimiRemovalAllowance } from './timiRemovalGuard'
 import { MAX_TIMI_PLAN_STAGES, normalizeTimiPlanStages } from '../../shared/timiPlanLimits'
 
 type Row = Record<string, unknown>
 type Entity = 'task' | 'board' | 'branch' | 'stage'
 type PlanStage = { name:string; description?:string; tasks:string[]; parent:number|null }
 type Criterion = { entity: Entity; operation: 'create' | 'update' | 'delete' | 'restore'; target?: string; board?: string; parent?: string; fields: Record<string,string>; before?: string[]; taskTitles?: string[]; planStages?:PlanStage[]; newBoardName?:string; beforeBoards?:string[]; beforeTasks?:string[]; sourceStage?:string; beforeStages?:string[] }
-type ReceiptPlan = { salt: string; checks: (Criterion|null)[]; syncBaseline?: string; syncApplied?: string }
+type ReceiptPlan = { salt: string; checks: (Criterion|null)[]; syncBaseline?: string; syncApplied?: string; confirmedSingleTaskDeletion?: true; removals?: TimiRemovalAllowance }
 export type TimiReceipt = { status: 'verified'|'pending'|'unverifiable'|'expired'; verifiedCount:number; total:number }
 const row = (value:unknown):Row|null => value && typeof value==='object' && !Array.isArray(value)?value as Row:null
 const rows = (value:unknown):Row[] => Array.isArray(value)?value.map(row).filter((value):value is Row=>value!==null):[]
@@ -105,8 +106,8 @@ function matches(item:Item,check:Criterion,state:StoredSyncState,salt:string):bo
   if(check.sourceStage && check.entity==='stage' && !rows(item.board?.edges).some(edge=>digest(salt,txt(edge.source))===check.sourceStage&&edge.target===item.record.id))return false
   if(check.taskTitles?.length){
     const taskIds=new Set(strings(item.record.taskIds))
-    const found=items(state,'task').filter(task=>taskIds.has(txt(task.record.id))).map(task=>digest(salt,field(task.record,'title')))
-    if(!check.taskTitles.every(title=>found.includes(title)))return false
+    const found=items(state,'task').filter(task=>taskIds.has(txt(task.record.id))&&!check.beforeTasks?.includes(digest(salt,txt(task.record.id)))).map(task=>digest(salt,field(task.record,'title')))
+    for(const title of check.taskTitles){const index=found.indexOf(title);if(index<0)return false;found.splice(index,1)}
   }
   return true
 }
@@ -196,6 +197,7 @@ export function buildTimiReceiptPlan(actions:TimiAction[],state:StoredSyncState,
           parent=txt(branch[0]!.record.id)
         }
         taskTitles=strings(p.tasks).map(title=>digest(salt,title))
+        if(taskTitles.length){beforeTasks=items(state,'task').map(item=>digest(salt,txt(item.record.id)));if(beforeTasks.length>512)return null}
       }else if(kind==='updateMilestone'){
         for(const key of ['name','description','status'])if(p[key]!==undefined)expected[key]=p[key]
       }else operation='delete'
@@ -204,7 +206,7 @@ export function buildTimiReceiptPlan(actions:TimiAction[],state:StoredSyncState,
     if((entity==='branch'||entity==='stage')&&!board&&!newBoardName)return null
     if(operation==='update'&&!Object.keys(expected).length&&!planStages?.length)return null
     if(operation==='create'&&Object.values(expected).some(value=>value===''||value===undefined))return null
-    const check:Criterion={entity,operation,...(target?{target:digest(salt,target)}:{}),...(board?{board:digest(salt,board)}:{}),...(parent?{parent:digest(salt,parent)}:{}),fields:Object.fromEntries(Object.entries(expected).map(([key,value])=>[key,digest(salt,value)])),...(taskTitles?.length?{taskTitles}:{}),...(planStages?{planStages,beforeTasks}:{}),...(sourceStage?{sourceStage,beforeStages}:{}),...(newBoardName?{newBoardName,beforeBoards}:{})}
+    const check:Criterion={entity,operation,...(target?{target:digest(salt,target)}:{}),...(board?{board:digest(salt,board)}:{}),...(parent?{parent:digest(salt,parent)}:{}),fields:Object.fromEntries(Object.entries(expected).map(([key,value])=>[key,digest(salt,value)])),...(taskTitles?.length?{taskTitles}:{}),...(planStages?{planStages}:{}),...(beforeTasks?{beforeTasks}:{}),...(sourceStage?{sourceStage}:{}),...(beforeStages?{beforeStages}:{}),...(newBoardName?{newBoardName,beforeBoards}:{})}
     if(operation==='create'){
       // Existing *all* matching IDs cannot demonstrate new work. Save bounded hashes only.
       const prior=items(state,entity).filter(item=>scope(item,check,state,salt)).map(item=>digest(salt,txt(item.record.id)))
@@ -251,7 +253,7 @@ export function evaluateTimiReceipt(plan:ReceiptPlan,state:StoredSyncState):Timi
 
 /** Atomically claim this account/request ID, including across simultaneous
  * HTTP retries. Never reissue a batch already reserved, even after expiry. */
-export async function reserveTimiProposal(userId:string,chatId:string|null,requestId:string,actions:TimiAction[],snapshot:AiPromptWorkspaceSnapshot|null,expectedFingerprint?:string):Promise<boolean>{
+export async function reserveTimiProposal(userId:string,chatId:string|null,requestId:string,actions:TimiAction[],snapshot:AiPromptWorkspaceSnapshot|null,expectedFingerprint?:string,consumedTypedConfirmation=false):Promise<boolean>{
   if(!validId(requestId)||!actions.length||actions.length>MAX_ACTIONS)return false
   try{
     throwIfTimiBudgetExhausted()
@@ -261,13 +263,23 @@ export async function reserveTimiProposal(userId:string,chatId:string|null,reque
     const state=await readSyncStateStrict(userId)
     const syncBaseline=workspaceFingerprint(state)
     if(expectedFingerprint!==undefined && syncBaseline!==expectedFingerprint)return false
-    const plan={...buildTimiReceiptPlan(actions,state,snapshot),...(expectedFingerprint!==undefined?{syncBaseline}:{})}
+    const plan: ReceiptPlan={...buildTimiReceiptPlan(actions,state,snapshot),...(expectedFingerprint!==undefined?{syncBaseline}:{})}
+    if(expectedFingerprint!==undefined) {
+      // These actions require typed confirmation before any destructive delta.
+      const permitted=consumedTypedConfirmation?actions:actions.filter(action=>!['deleteTask','deleteTasks','deleteBoard','deleteBranch','deleteMilestone','moveBranchToBoard','resetAnalytics'].includes(action.kind))
+      plan.removals=buildTimiRemovalAllowance(permitted,state,txt(snapshot?.activeBoard?.id),plan.salt)
+    }
+    const check = plan.checks[0]
+    if (consumedTypedConfirmation && expectedFingerprint !== undefined && actions.length === 1 &&
+      actions[0]?.kind === 'deleteTask' && check?.entity === 'task' && check.operation === 'delete' && !check.board) {
+      plan.confirmedSingleTaskDeletion = true
+    }
     if(JSON.stringify(plan).length>100_000)return false
     throwIfTimiBudgetExhausted()
     // Expired rows keep only idempotency tombstone, not expected fingerprints.
     await sql`UPDATE cof_ai_action_receipts SET plan=CASE WHEN plan ? 'syncApplied' THEN jsonb_build_object('syncBaseline',plan->'syncBaseline','syncApplied',plan->'syncApplied') ELSE '{}'::jsonb END,status='expired' WHERE user_id=${userId} AND expires_at<=NOW() AND status='pending'`
     throwIfTimiBudgetExhausted()
-    const inserted=await sql`INSERT INTO cof_ai_action_receipts(user_id,request_hash,assistant_message_id,plan,total) VALUES (${userId},${hash(requestId)},${hash(JSON.stringify([userId,chatId,requestId,'assistant']))},${JSON.stringify(plan)}::jsonb,${actions.length}) ON CONFLICT(user_id,request_hash) DO NOTHING RETURNING request_hash`
+    const inserted=await sql`INSERT INTO cof_ai_action_receipts(user_id,request_hash,assistant_message_id,plan,total) SELECT ${userId},${hash(requestId)},${hash(JSON.stringify([userId,chatId,requestId,'assistant']))},${JSON.stringify(plan)}::jsonb,${actions.length} FROM cof_users WHERE id=${userId} FOR KEY SHARE ON CONFLICT(user_id,request_hash) DO NOTHING RETURNING request_hash`
     return inserted.length===1
   }catch{return false}
 }

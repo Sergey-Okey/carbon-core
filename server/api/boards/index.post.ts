@@ -31,6 +31,9 @@ export default defineEventHandler(async (event) => {
     if (error instanceof Error && error.message === 'Forbidden') {
       throw createError({ statusCode: 403, statusMessage: 'Forbidden' })
     }
+    if (error instanceof Error && error.message === 'Conflict') {
+      throw createError({ statusCode: 409, statusMessage: 'Board already exists with newer data' })
+    }
     throw createError({
       statusCode: 503,
       statusMessage: 'Could not create shared board',

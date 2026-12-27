@@ -208,9 +208,10 @@ export async function touchBoardPresence(
   const cursorY =
     typeof cursor?.y === 'number' && Number.isFinite(cursor.y) ? cursor.y : null
 
-  await sql`
+  const written = await sql`
     INSERT INTO cof_board_presence (board_id, user_id, name, avatar, cursor_x, cursor_y, accent_color, last_seen)
-    VALUES (${boardId}, ${userId}, ${safeName}, ${safeAvatar}, ${cursorX}, ${cursorY}, ${safeAccent}, NOW())
+    SELECT ${boardId}, id, ${safeName}, ${safeAvatar}, ${cursorX}, ${cursorY}, ${safeAccent}, NOW()
+    FROM cof_users WHERE id = ${userId} FOR KEY SHARE
     ON CONFLICT (board_id, user_id)
     DO UPDATE SET
       name = EXCLUDED.name,
@@ -222,9 +223,10 @@ export async function touchBoardPresence(
         ELSE cof_board_presence.accent_color
       END,
       last_seen = NOW()
+    RETURNING user_id
   `
+  if (!written.length) throw new Error('Forbidden')
 
-  
   await sql`
     DELETE FROM cof_board_presence
     WHERE board_id = ${boardId}

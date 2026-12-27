@@ -9,7 +9,7 @@ export const MAX_TIMI_PLAN_TEXT = 48_000
 export const MAX_TIMI_PLAN_JSON = 64_000
 
 export type TimiPlanStage = { title: string; description?: string; tasks: string[]; parent?: number }
-function key(value:string):string {
+export function timiPlanTextKey(value:string):string {
   return value.trim().replace(/^\d+[.)]\s*/u,'').toLocaleLowerCase('ru').replace(/ё/gu,'е')
     .replace(/[^\p{L}\p{N}]+/gu,' ').trim()
 }
@@ -24,7 +24,7 @@ export function normalizeTimiPlanStages(value: unknown, rejectText: (text: strin
     const stage = raw as Record<string, unknown>
     if (typeof stage.title !== 'string' || stage.title.length > MAX_TIMI_STAGE_TITLE || rejectText(stage.title)) return null
     const title = stage.title.trim().replace(/^\d+[.)]\s*/u,'').trim()
-    const titleKey = key(title)
+    const titleKey = timiPlanTextKey(title)
     if (!titleKey || titles.has(titleKey)) return null
     titles.add(titleKey)
     if (stage.description !== undefined && stage.description !== null &&
@@ -34,7 +34,7 @@ export function normalizeTimiPlanStages(value: unknown, rejectText: (text: strin
     const stageTasks: string[] = []
     for (const item of stage.tasks) {
       if (typeof item !== 'string' || item.length > MAX_TIMI_TASK_TITLE || rejectText(item)) return null
-      const task = item.trim(), taskKey = key(task)
+      const task = item.trim(), taskKey = timiPlanTextKey(task)
       if (!taskKey || tasks.has(taskKey)) return null
       tasks.add(taskKey)
       stageTasks.push(task)
@@ -46,25 +46,65 @@ export function normalizeTimiPlanStages(value: unknown, rejectText: (text: strin
   return out.length <= MAX_TIMI_PLAN_STAGES && tasks.size <= MAX_TIMI_PLAN_TASKS ? out : null
 }
 
-export type TimiPlanCounts = { stages?: number; tasks?: number; tasksPerStage?: number }
-/** A user's explicit numeric request is a contract, not a suggestion to trim. */
+export type TimiPlanCounts = {
+  stages?: number; tasks?: number; tasksPerStage?: number
+  minStages?: number; maxStages?: number; minTasks?: number; maxTasks?: number
+}
+type CountBounds = { exact?: number; min?: number; max?: number }
+
+/** A user's explicit numeric request is a contract, not a suggestion to trim.
+ * Approximate quantities remain recommendations; an explicit range or lower
+ * bound still has a minimum that cannot be silently ignored. */
 export function requestedTimiPlanCounts(input:string):TimiPlanCounts {
-  const count = (noun:RegExp):number|undefined => {
-    const match=noun.exec(input)
-    if(!match)return undefined
-    const prefix=input.slice(Math.max(0,match.index-18),match.index)
-    if(/(?:от\s+\d+\s+до|\d+\s*[-–—]|до|не\s+более|не\s+меньше|минимум|максимум|примерно|около|по)\s*$/iu.test(prefix))return undefined
-    return Number(match[1])
+  const numberOf = (value:string) => Math.min(Number(value), Number.MAX_SAFE_INTEGER)
+  const count = (noun:string):CountBounds => {
+    const match = new RegExp(String.raw`(?<![\d])([0-9]+)(?:\s*(?:[-–—]|до)\s*([0-9]+))?\s*(\+|и\s+(?:более|больше|выше))?\s*${noun}`, 'iu').exec(input)
+    if (!match) return {}
+    const prefix = input.slice(Math.max(0,match.index-28),match.index)
+    if (/(?:примерно|около|приблизительно|ориентировочно|по)\s*$/iu.test(prefix)) return {}
+    const first = numberOf(match[1]!)
+    if (match[2]) return { min:first, max:numberOf(match[2]) }
+    if (match[3] || /(?:не\s+(?:меньше|менее)|минимум|как\s+минимум|хотя\s+бы|от)\s*$/iu.test(prefix)) return { min:first }
+    if (/(?:не\s+(?:более|больше)|максимум|до)\s*$/iu.test(prefix)) return { max:first }
+    // Strict inequalities are distinct from inclusive bounds.
+    if (/(?:более|больше)\s*$/iu.test(prefix)) return { min:first+1 }
+    if (/(?:менее|меньше)\s*$/iu.test(prefix)) return { max:first-1 }
+    return { exact:first }
   }
-  const stages=count(/(?<![\d])([1-9]\d{0,2})\s+этап\p{L}*/iu)
-  const perStage=/(?:по\s+)([1-9]\d{0,2})\s+задач\p{L}*(?:\s+на\s+этап)?/iu.exec(input)
-  const tasks=perStage?undefined:count(/(?<![\d])([1-9]\d{0,2})\s+задач\p{L}*/iu)
-  return {...(stages?{stages}:{}),...(tasks?{tasks}:{}),...(perStage?{tasksPerStage:Number(perStage[1])}:{})}
+  const stages = count('этап\\p{L}*')
+  const perStage = /(?:по\s+)([0-9]+)\s+задач\p{L}*(?:\s+на\s+этап)?/iu.exec(input)
+  const tasks = perStage ? {} : count('задач\\p{L}*')
+  return {
+    ...(stages.exact !== undefined ? { stages:stages.exact } : {}),
+    ...(stages.min !== undefined ? { minStages:stages.min } : {}),
+    ...(stages.max !== undefined ? { maxStages:stages.max } : {}),
+    ...(tasks.exact !== undefined ? { tasks:tasks.exact } : {}),
+    ...(tasks.min !== undefined ? { minTasks:tasks.min } : {}),
+    ...(tasks.max !== undefined ? { maxTasks:tasks.max } : {}),
+    ...(perStage ? { tasksPerStage:numberOf(perStage[1]!) } : {}),
+  }
+}
+function countInBounds(value:number, exact:number|undefined, min:number|undefined, max:number|undefined):boolean {
+  return (exact===undefined || value===exact) && (min===undefined || value>=min) && (max===undefined || value<=max)
 }
 export function timiPlanMeetsCounts(stages:readonly TimiPlanStage[],counts:TimiPlanCounts):boolean {
-  return (counts.stages===undefined||stages.length===counts.stages)&&
-    (counts.tasks===undefined||stages.reduce((sum,stage)=>sum+stage.tasks.length,0)===counts.tasks)&&
+  return countInBounds(stages.length, counts.stages, counts.minStages, counts.maxStages) &&
+    countInBounds(stages.reduce((sum,stage)=>sum+stage.tasks.length,0), counts.tasks, counts.minTasks, counts.maxTasks) &&
     (counts.tasksPerStage===undefined||stages.every(stage=>stage.tasks.length===counts.tasksPerStage))
+}
+/** An atomic plan has at least one task per stage. Check feasibility against
+ * existing hard resource limits, without materializing the plan or calling AI. */
+export function timiPlanCountsPossible(counts:TimiPlanCounts):boolean {
+  const perStage=counts.tasksPerStage
+  if(perStage!==undefined && (!Number.isInteger(perStage)||perStage<1||perStage>MAX_TIMI_STAGE_TASKS))return false
+  for(let stages=1;stages<=MAX_TIMI_PLAN_STAGES;stages++) {
+    if(!countInBounds(stages,counts.stages,counts.minStages,counts.maxStages))continue
+    const minTasks=stages*(perStage??1), maxTasks=Math.min(MAX_TIMI_PLAN_TASKS,stages*(perStage??MAX_TIMI_STAGE_TASKS))
+    for(let tasks=minTasks;tasks<=maxTasks;tasks++) {
+      if(countInBounds(tasks,counts.tasks,counts.minTasks,counts.maxTasks))return true
+    }
+  }
+  return false
 }
 export function wantsTimiPlanTree(input:string):boolean {
   return /(?:дерев\p{L}*|древ\p{L}*|ветв\p{L}*|параллельн\p{L}*)/iu.test(input) &&

@@ -156,6 +156,75 @@ test('actual route materializes concrete plan even write:none; updates existing 
   assert.deepEqual(preview.actions,[])
   assert.equal(preview.widget.kind,'list')
   assert.equal(preview.widget.items.length,2)
+  // Exact task counts alone must not silently materialize the partial plan.
+  const short = {message:'План',question:'',options:[],stages:plan.payload.stages,search:'',write:'createBoardPlan',name:'',branch:''}
+  const complete = {...short,stages:child.slice(0,2)}
+  queue.push({constraints:[],risks:[],priority:'Четыре задачи'},{structured:short},{structured:complete})
+  const counted = await post({text:'Составь план с 4 задачами',snapshot:scope})
+  assert.equal(counted.actions[0].payload.stages.flatMap(stage=>stage.tasks).length,4)
+  queue.push({constraints:[],risks:[],priority:'По две задачи'},{structured:short},{structured:complete})
+  const perStage = await post({text:'Составь план по 2 задачи на этап',snapshot:scope})
+  assert.ok(perStage.actions[0].payload.stages.every(stage=>stage.tasks.length===2))
+
+  // Task counts in a refinement don't require inventing a new stage.
+  queue.push({message:'Добавлю задачи к выбранному этапу.',actions:[{kind:'addStageTasks',payload:{id:'stage',tasks:['Опросить клиентов','Сверить цены']}}]})
+  const taskRefinement = await post({text:'Дополни этап Проверка 2 задачами',snapshot:scope})
+  assert.equal(taskRefinement.actions[0].kind,'addStageTasks')
+  assert.equal(taskRefinement.actions[0].payload.tasks.length,2)
+
+  // A single-stage proposal is a valid exact plan, not an incomplete tree.
+  queue.push({constraints:[],risks:[],priority:'Один этап'},{structured:{...short,stages:child.slice(0,1),write:'createMilestone',branch:'Запуск'}})
+  const single = await post({text:'Создай 1 этап и 2 задачи',snapshot:scope})
+  assert.equal(single.actions[0].kind,'createMilestone')
+  assert.equal(single.actions[0].payload.tasks.length,2)
+
+  // Read-only structured plan still honours its exact counts in rendered text.
+  queue.push({constraints:[],risks:[],priority:'Только текст'},{structured:{...short,stages:child,write:'none'}})
+  const textPlan = await post({text:'Составь план из 3 этапов и 6 задач только в чате',snapshot:scope})
+  assert.deepEqual(textPlan.actions,[])
+  assert.match(textPlan.message,/3\. Stage 2/)
+  assert.match(textPlan.message,/Task 2 B/)
+  // Lower bounds and inclusive ranges must be enforced at the real route,
+  // not merely validated by a helper. All provider responses are deterministic.
+  for (const text of ['Составь 30+ этапов и 60 задач, дерево', 'Составь минимум 30 этапов и 60 задач, дерево', 'Составь от 30 до 40 этапов и 60 задач, дерево']) {
+    queue.push({constraints:[],risks:[],priority:'Полный объём'},{structured:short},{structured:{...short,stages:deep}})
+    const bounded = await post({text,snapshot:scope})
+    assert.equal(bounded.actions[0]?.payload.stages.length,30, `${text}: ${bounded.message.slice(0,200)}`)
+    assert.deepEqual(bounded.actions[0].payload.stages.map(stage=>stage.parent??-1),deep.map(stage=>stage.parent))
+  }
+  queue.push({constraints:[],risks:[],priority:'Полный объём'},{structured:short},{structured:short})
+  const incomplete = await post({text:'Составь не меньше 30 этапов',snapshot:scope})
+  assert.deepEqual(incomplete.actions,[])
+  assert.match(incomplete.message,/Частичный план на доску не записан/)
+  const maxTree = Array.from({length:40},(_,i)=>({title:'Stage max '+i,description:'Outcome '+i,tasks:['Task '+i+' A','Task '+i+' B','Task '+i+' C'],parent:i<3?-1:Math.floor((i-3)/2)}))
+  queue.push({constraints:[],risks:[],priority:'40/120'},{structured:{...short,stages:maxTree}})
+  const maximum = await post({text:'Составь дерево из 40 этапов и 120 задач',snapshot:scope})
+  assert.equal(maximum.actions[0].payload.stages.length,40)
+  assert.equal(maximum.actions[0].payload.stages.flatMap(stage=>stage.tasks).length,120)
+  // No mock response is queued: any provider invocation is a test failure.
+  for(const text of ['Составь 60 этапов', 'Составь 100 этапов', 'Составь минимум 60 этапов', 'Составь 60+ этапов', 'Составь от 60 до 100 этапов']) {
+    const oversized=await post({text,snapshot:scope})
+    assert.deepEqual(oversized.actions,[],text)
+    assert.match(oversized.message,/до 40 этапов/,text)
+    assert.match(oversized.message,/Ничего не изменено/,text)
+  }
+  // Real H3 route: a 30-stage / 60-open-task board has a truncated ranked
+  // planning summary. Exact selected-card scope still permits one additive tree.
+  const { buildTimiPlanning } = await jiti.import('../utils/timiPlanning.ts')
+  const manyTasks = Array.from({length:60},(_,i)=>({id:`open${i}`,title:`Open ${i}`,type:'TASK_DAY',done:false,boardIds:['b']}))
+  const largeMilestones = Array.from({length:30},(_,i)=>({id:`old${i}`,name:`Old ${i}`,taskIds:[`open${i*2}`,`open${i*2+1}`],status:'pending'}))
+  const ranked = buildTimiPlanning(manyTasks,[{milestones:largeMilestones,taskIds:manyTasks.map(task=>task.id)}],[],[],'2026-12-27T10:00')
+  assert.equal(ranked.planning.partial,true)
+  const largeScope = {...selected,...ranked,tasks:manyTasks,boards:[{...scopedBoard,stages:largeMilestones.map(stage=>({id:stage.id,title:stage.name,taskIds:stage.taskIds,branchId:'branch-root',status:'pending'}))}],selectedCard:{id:'old29',kind:'milestone',title:'Old 29',boardId:'b'}}
+  const continuationText='Продолжи выбранный этап: создай 3 этапа и 6 задач'
+  queue.push({constraints:[],risks:[],priority:'Продолжение'},{structured:{...short,stages:child}})
+  const largeContinuation=await post({text:continuationText,snapshot:largeScope})
+  assert.equal(largeContinuation.actions[0].payload.sourceStageId,'old29')
+  assert.equal(largeContinuation.actions[0].payload.stages.length,3)
+  queue.push({constraints:[],risks:[],priority:'Продолжение'},{structured:{...short,stages:child}})
+  const missingAnchor=await post({text:continuationText,snapshot:{...largeScope,selectedCard:{...largeScope.selectedCard,id:'unknown'}}})
+  assert.deepEqual(missingAnchor.actions,[])
+  assert.match(missingAnchor.message,/Контекст доски неполный/)
   assert.equal(queue.length,0)
 })
 test('second identical plan is skipped; refresh cannot apply and partial failures are reported',async()=>{
@@ -172,7 +241,7 @@ test('second identical plan is skipped; refresh cannot apply and partial failure
   assert.match(client,/if \(missingLinks\) pushReport/)
   assert.match(client,/Изменения не применены. Доска не изменилась/)
   assert.match(client,/const mobileWorkspace = (?:import\.meta\.client && )?isMobileViewportNow\(\)/)
-  assert.match(client,/buildTimiSnapshot\(false\)/)
+  assert.match(client,/buildTimiSnapshot\(Boolean\(prompt\.card\), false, prompt\.card\?\.kind === 'task' \? prompt\.card\.id : undefined, prompt\.card\)/)
   assert.match(client,/const actionBoardId = str\(payload\.boardId\) \|\| (?:[^\n]*\|\| )?expectedBoard/)
   assert.match(client,/branches\.setActiveBoard\(actionBoardId, \{ claimLegacy: false \}\)/)
   assert.match(client,/branches\.setActiveBoard\(originalActionBoardId, \{ claimLegacy: false \}\)/)

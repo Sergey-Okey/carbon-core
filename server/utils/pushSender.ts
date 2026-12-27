@@ -1,12 +1,13 @@
 import { createHash } from 'node:crypto'
 import { WebPushError, sendNotification, setVapidDetails } from 'web-push'
 import {
-  dropPushSubscriptionByEndpoint,
+  removePushSubscription,
   listPushSubscriptions,
   markPushSent,
   markSubscriptionError,
 } from './notificationsStorage'
 import { pushPresentationFor } from './notificationPolicy'
+import { createPinnedPushAgent, validPushKeys } from './pushEndpointPolicy'
 
 export interface PushSendSummary {
   sent: number
@@ -155,14 +156,17 @@ export async function sendPushSignal(
 
   await Promise.all(subscriptions.map(async (subscription) => {
     await acquire()
+    let agent: Awaited<ReturnType<typeof createPinnedPushAgent>> | undefined
     try {
+      if (!validPushKeys(subscription.p256dh, subscription.auth)) throw Error('Invalid push keys')
+      agent = await createPinnedPushAgent(subscription.endpoint)
       await sendNotification(
         {
           endpoint: subscription.endpoint,
           keys: { p256dh: subscription.p256dh, auth: subscription.auth },
         },
         payload,
-        { TTL: ttlSeconds, urgency, timeout: sendTimeoutMs },
+        { TTL: ttlSeconds, urgency, timeout: sendTimeoutMs, agent },
       )
       summary.sent += 1
       if (!markedSent && options.notificationId) {
@@ -172,13 +176,14 @@ export async function sendPushSignal(
     } catch (error) {
       const statusCode = error instanceof WebPushError ? error.statusCode : 0
       if (statusCode === 404 || statusCode === 410) {
-        await dropPushSubscriptionByEndpoint(subscription.endpoint)
+        await removePushSubscription(owner, subscription.endpoint)
         summary.dropped += 1
       } else {
-        await markSubscriptionError(subscription.endpoint)
+        await markSubscriptionError(owner, subscription.endpoint)
         summary.failed += 1
       }
     } finally {
+      agent?.destroy()
       release()
     }
   }))

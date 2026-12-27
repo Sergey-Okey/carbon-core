@@ -57,16 +57,19 @@
               </template>
               <template v-else>
                 <AppButton v-if="canCheckout && !auth.isAuthenticated" class="plan-action" variant="primary" size="lg" href="/auth?mode=login&intent=subscription">Войти для оформления</AppButton>
-                <template v-else-if="canCheckout">
+                <template v-else-if="canCheckout && checkoutUrl">
                   <p class="plan-note">При оплате укажите почту аккаунта — <strong>{{ auth.currentUser?.email }}</strong></p>
-                  <AppButton class="plan-action" variant="primary" size="lg" :href="SUBSCRIPTION_PAYMENT_URL"
+                  <AppButton class="plan-action" variant="primary" size="lg" :href="checkoutUrl"
                     target="_blank" rel="noopener noreferrer" @click="guardCheckout" @auxclick="guardCheckout">
                     Оформить подписку
                   </AppButton>
                 </template>
-                <AppButton v-else class="plan-action plan-unavailable" variant="secondary" size="lg" disabled>
-                  Оформление временно недоступно
-                </AppButton>
+                <template v-else>
+                  <p v-if="entitlement?.checkoutRequiresVerifiedEmail" class="plan-note" role="status">Перед оплатой подтвердите почту аккаунта. Если нужна помощь, обратитесь в поддержку.</p>
+                  <AppButton class="plan-action plan-unavailable" variant="secondary" size="lg" disabled>
+                    Оформление временно недоступно
+                  </AppButton>
+                </template>
                 <p v-if="auth.isAuthenticated && paymentMissing" class="plan-note" role="status">Оплата пока не найдена.</p>
                 <AppButton v-if="auth.isAuthenticated" class="plan-check" variant="ghost" @click="checkAccess">
                   {{ paymentMissing ? 'Проверить ещё раз' : 'Проверить оплату' }}
@@ -105,12 +108,13 @@ import RadioTower from 'lucide-vue-next/dist/esm/icons/radio-tower.js'
 import Palette from 'lucide-vue-next/dist/esm/icons/palette.js'
 import ImageDown from 'lucide-vue-next/dist/esm/icons/image-down.js'
 import TimiAvatar from '~/components/ai/TimiAvatar.vue'
-import { SUBSCRIPTION_PAYMENT_URL, SUBSCRIPTION_PRICE } from '~/stores/access.store'
+import { SUBSCRIPTION_PRICE } from '~/stores/access.store'
 import { SUBSCRIPTION_OFFER_END, SUBSCRIPTION_RENEWAL_PRICE, hasConfirmedRenewalPrice, remainingOfferSeconds } from '~/shared/subscriptionOffer'
 
 const auth = useAuthStore()
 const { pending, hasAccess, checkFailed, checkoutAvailable, entitlement, refresh } = useSubscriptionAccess()
 const paymentMissing = ref(false)
+const checkoutUrl = computed(() => entitlement.value?.checkoutUrl || '')
 const showOffer = computed(() => !pending.value && !checkFailed.value && !hasAccess.value)
 const renewalConfirmed = hasConfirmedRenewalPrice(SUBSCRIPTION_RENEWAL_PRICE)
 const offerOpen = ref<boolean | null>(null)
@@ -142,7 +146,7 @@ onMounted(() => {
 
 function guardCheckout(event: MouseEvent) {
   if (!remainingOfferSeconds(Date.now())) offerOpen.value = false
-  if (!canCheckout.value || !auth.isAuthenticated) event.preventDefault()
+  if (!canCheckout.value || !checkoutUrl.value || !auth.isAuthenticated) event.preventDefault()
 }
 
 const freeFeatures = [
@@ -150,9 +154,10 @@ const freeFeatures = [
   { label: 'Задачи и привычки', icon: CheckSquare },
   { label: 'Календарь', icon: CalendarDays },
   { label: 'Аналитика', icon: BarChart2 },
+  { label: 'Тими: до 3 запросов за 3 часа', icon: TimiAvatar },
 ]
 const premiumFeatures = [
-  { label: 'Личный помощник Тими', icon: TimiAvatar },
+  { label: 'Тими: голос и фото, без базового лимита', icon: TimiAvatar },
   { label: 'Совместные доски', icon: RadioTower },
   { label: 'Кастомизация', icon: Palette },
   { label: 'Экспорт досок в PNG', icon: ImageDown },

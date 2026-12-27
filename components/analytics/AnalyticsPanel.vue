@@ -524,12 +524,9 @@ function selectPeriod(value: string) {
 const {
   activitySeries,
   heatmapDays,
-  periodAverage,
   activityTrend,
   hasActivityData,
   hasHeatmapData,
-  currentStreak,
-  longestStreak,
   hourBarStats,
   taskTypeStats,
   habitsCount,
@@ -610,27 +607,6 @@ const habitsSubtitle = computed(
   () => `${activeHabitsToday.value} из ${habitsCount.value} сегодня`
 )
 
-const habitMetrics = computed(() => [
-  {
-    key: 'avg',
-    label: '/день',
-    value: periodAverage.value,
-    icon: Zap,
-  },
-  {
-    key: 'streak',
-    label: 'стрик',
-    value: currentStreak.value,
-    icon: Flame,
-  },
-  {
-    key: 'best',
-    label: 'рекорд',
-    value: longestStreak.value,
-    icon: Crown,
-  },
-])
-
 const habitBestStreak = computed(() => {
   let current = 0
   let longest = 0
@@ -640,6 +616,28 @@ const habitBestStreak = computed(() => {
   }
   return { current, longest }
 })
+
+const habitMetrics = computed(() => [
+  {
+    key: 'avg',
+    label: '/день',
+    value: (habitTrendSeries.value.reduce((sum, day) => sum + day.count, 0) /
+      Math.max(habitTrendSeries.value.length, 1)).toFixed(1),
+    icon: Zap,
+  },
+  {
+    key: 'streak',
+    label: 'стрик',
+    value: habitBestStreak.value.current,
+    icon: Flame,
+  },
+  {
+    key: 'best',
+    label: 'рекорд',
+    value: habitBestStreak.value.longest,
+    icon: Crown,
+  },
+])
 
 const activityMetrics = computed(() =>
   focusMetrics.value.slice(0, 4).map((metric) => ({

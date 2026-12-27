@@ -210,3 +210,37 @@ test('existing branch continuation receipt requires new roots linked to exact br
   board.edges[0].source='branch-a'
   assert.equal(evaluateTimiReceipt(plan,state).status,'verified')
 })
+
+test('anchored branch receipt cannot reuse an old matching stage with a newly linked task',()=>{
+  const prior=structuredClone(base)
+  const board=prior.branches.boards[0]
+  board.branches[0].milestones.push({id:'s-old',name:'Existing root',taskIds:[]})
+  board.edges=[{source:'branch-a',target:'s-old'}]
+  const action={kind:'createBoardPlan',payload:{boardId:'board-a',sourceBranchId:'branch-a',stages:[{title:'Existing root',tasks:['Required']}]}}
+  const plan=buildTimiReceiptPlan([action],prior,snapshot)
+  const wrong=structuredClone(prior)
+  wrong.tasks.tasks.push({id:'t-new',title:'Required',type:'TASK_WEEK'})
+  wrong.branches.boards[0].branches[0].milestones[0].taskIds=['t-new']
+  assert.equal(evaluateTimiReceipt(plan,wrong).status,'pending')
+  const correct=structuredClone(prior)
+  correct.tasks.tasks.push({id:'t-new',title:'Required',type:'TASK_WEEK'})
+  correct.branches.boards[0].branches[0].milestones.push({id:'s-new',name:'Existing root',taskIds:['t-new']})
+  correct.branches.boards[0].edges.push({source:'branch-a',target:'s-new'})
+  assert.equal(evaluateTimiReceipt(plan,correct).status,'verified')
+})
+
+test('new stage receipt proves new linked task IDs, not matching tasks that predated authorization',()=>{
+  const prior=structuredClone(base)
+  const board=prior.branches.boards[0]
+  board.branches[0].milestones.push({id:'selected',name:'Selected',taskIds:[]})
+  const action={kind:'createMilestone',payload:{boardId:'board-a',sourceStageId:'selected',title:'New stage',tasks:['PRIVATE_TITLE']}}
+  const plan=buildTimiReceiptPlan([action],prior,snapshot)
+  const state=structuredClone(prior)
+  const target=state.branches.boards[0]
+  target.branches[0].milestones.push({id:'new-stage',name:'New stage',taskIds:['existing']})
+  target.edges=[{source:'selected',target:'new-stage'}]
+  assert.equal(evaluateTimiReceipt(plan,state).status,'pending')
+  state.tasks.tasks.push({id:'new-task',title:'PRIVATE_TITLE',type:'TASK_WEEK'})
+  target.branches[0].milestones.at(-1).taskIds=['new-task']
+  assert.equal(evaluateTimiReceipt(plan,state).status,'verified')
+})

@@ -35,8 +35,8 @@ export async function sendWelcomeRegistrationMail(input: WelcomeMailInput) {
 
   try {
     return await sendMail(buildWelcomeRegistrationMail(input))
-  } catch (error) {
-    console.error('[auth] welcome registration mail failed', error)
+  } catch {
+    console.error('[auth] welcome registration mail failed')
     return false
   }
 }

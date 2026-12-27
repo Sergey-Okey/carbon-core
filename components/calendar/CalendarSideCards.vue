@@ -1,7 +1,7 @@
 <template>
   <div class="side-cards">
-    <CalendarAgendaSection title="Праздники" class="side-card" trigger-class="side-card__toggle" body-class="side-card__body">
-      <template #title><span class="side-card__title">Праздники</span></template>
+    <CalendarAgendaSection :title="holidaysTitle" class="side-card" trigger-class="side-card__toggle" body-class="side-card__body">
+      <template #title><span class="side-card__title">{{ holidaysTitle }}</span></template>
       <p v-if="holidaysLoading" class="side-card__empty" role="status" aria-live="polite">
         Загружаем официальные праздники…
       </p>
@@ -68,6 +68,7 @@ const januaryPreview = computed(() => holidaysInMonth(props.nextYearHolidays, 0)
 const isUpcomingPreview = computed(
   () => !monthHolidays.value.length && januaryPreview.value.length > 0,
 )
+const holidaysTitle = computed(() => isUpcomingPreview.value ? `Праздники января ${holidayYear.value + 1}` : 'Праздники')
 const holidayItems = computed(() =>
   isUpcomingPreview.value ? januaryPreview.value : monthHolidays.value,
 )

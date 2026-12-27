@@ -357,7 +357,7 @@ test('authenticated H3 mocked provider and DB: real board action, confirmation b
     if(q.includes('FROM cof_shared_board_members m')&&q.includes("m.invite_status = 'accepted'")) return {rows:[{id:'shared',role:'viewer',owner_id:'other',name:'Общая'}]}
     if(q.includes('FROM cof_shared_boards b')&&q.includes('WHERE b.id =')) return {rows:[{id:'shared',role:'viewer',owner_id:'other',name:'Общая',payload:{branches:[],edges:[],tasks:[]}}]}
     if(q.includes('SELECT expires_at FROM cof_subscriptions'))return {rows:[{expires_at:new Date(Date.now()+86400000)}]}
-    if(q.includes('INSERT INTO cof_ai_pending_actions'))pending={id:params[0],chat:params[1],scope:params[2],actions:JSON.parse(params[3])}
+    if(q.includes('INSERT INTO cof_ai_pending_actions')){pending={id:params[0],chat:params[1],scope:params[2],actions:JSON.parse(params[3])};return {rows:[{user_id:params[0]}]}}
     if(q.includes('SELECT actions FROM cof_ai_pending_actions'))return {rows:pending&&pending.id===params[0]&&pending.chat===params[1]&&pending.scope===params[2]?[{actions:pending.actions}]:[]}
     if(q.includes('DELETE FROM cof_ai_pending_actions') && q.includes('RETURNING actions')){if(!pending||pending.id!==params[0]||pending.chat!==params[1]||pending.scope!==params[2])return {rows:[]};const actions=pending.actions;pending=null;return {rows:[{actions}]}}
     if(q.includes('DELETE FROM cof_ai_pending_actions')&&!q.includes('RETURNING actions'))pending=null
@@ -380,8 +380,8 @@ test('authenticated H3 mocked provider and DB: real board action, confirmation b
   ])
   let currentText='', requestSequence=0
   const modelCalls=[]
-  globalThis.fetch=async (target,options)=>{assert.equal(new URL(String(target)).hostname,'api.openai.com');const result=byInput.get(currentText);assert.ok(result,'unexpected model call: '+currentText);modelCalls.push(currentText);return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify({message:'Предлагаю указанное изменение.',actions:[result]})}}]})}
-  const send=async (text,snapshot=scope)=>{currentText=text;const response=await oldFetch('http://127.0.0.1:'+server.address().port+'/act',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token},body:JSON.stringify({text,snapshot,chatId:'workspace-test',requestId:'00000000-0000-4000-8000-'+String(++requestSequence).padStart(12,'0')})});const value=await response.json();assert.equal(response.status,200,JSON.stringify(value));return value.reply}
+  globalThis.fetch=async (target,options)=>{assert.equal(new URL(String(target)).hostname,'api.openai.com');const result=byInput.get(currentText);assert.ok(result,'unexpected model call: '+currentText);modelCalls.push(currentText);return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify({message:'Предлагаю указанное изменение.',actions:[result],...(currentText==='Создай задачу отчёт на месяц'?{widget:{kind:'list',title:'Готово',items:[{label:'Задача создана'}]},liveWidget:'stats',infoWidgets:[{kind:'progress',title:'Задача создана',items:[{label:'Готово',number:1,total:1}]}]}:{})})}}]})}
+  const send=async (text,snapshot=scope)=>{currentText=text;const response=await oldFetch('http://127.0.0.1:'+server.address().port+'/act',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token},body:JSON.stringify({text,snapshot,...(text==='Создай задачу отчёт на месяц'?{presentation:'cof-web-v1'}:{}),chatId:'workspace-test',requestId:'00000000-0000-4000-8000-'+String(++requestSequence).padStart(12,'0')})});const value=await response.json();assert.equal(response.status,200,JSON.stringify(value));return value.reply}
   assert.equal((await send('Создай доску Работа')).actions[0].kind,'createBoard')
   assert.equal((await send('Переименуй доску Тестовая в Проект')).actions[0].kind,'updateBoard')
   const proposed=await send('Удали доску Тестовая');assert.equal(proposed.actions.length,0);assert.ok(proposed.question);assert.ok(pending)
@@ -390,7 +390,12 @@ test('authenticated H3 mocked provider and DB: real board action, confirmation b
   assert.deepEqual((await send('Удали доску Общая')).actions,[])
   assert.deepEqual((await send('Создай доску Работа',{...scope,activeBoardOnly:true})).actions,[])
   assert.equal((await send('Создай привычку зарядка ежедневно')).actions[0].kind,'createHabit')
-  assert.equal((await send('Создай задачу отчёт на месяц')).actions[0].payload.type,'TASK_MONTH')
+  const pendingTask = await send('Создай задачу отчёт на месяц')
+  assert.equal(pendingTask.actions[0].payload.type,'TASK_MONTH')
+  assert.match(pendingTask.message,/ещё не подтверждены/)
+  assert.equal(pendingTask.widget,null)
+  assert.equal(pendingTask.infoWidgets,undefined)
+  assert.equal(pendingTask.liveWidget,undefined)
   assert.deepEqual((await send('Создай привычку зарядка еженедельно')).actions,[])
   const viewerScope={...scope,activeBoard:{id:'shared',name:'Общая'},readOnly:true}
   assert.ok((await send('Удали доску Тестовая',viewerScope)).question)

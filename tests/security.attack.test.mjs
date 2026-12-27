@@ -1,6 +1,8 @@
 
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { request as httpRequest } from 'node:http'
+import { request as httpsRequest } from 'node:https'
 
 const target = process.env.COF_SECURITY_TARGET || 'http://127.0.0.1:3005'
 const targetUrl = new URL(target)
@@ -208,32 +210,48 @@ test('login rate limit also trips a caller without proxy headers', async (t) => 
 test('oversized JSON body is rejected with 413', async (t) => {
   if (!(await ready(t))) return
 
-  const body = JSON.stringify({ request: 'x'.repeat(LARGE_BODY_BYTES) })
-  let response
-  try {
-    response = await send(
-      '/api/reviews',
-      {
-        method: 'POST',
-        headers: clientHeaders({ 'content-type': 'application/json' }),
-        body,
-      },
-      LARGE_BODY_TIMEOUT_MS
-    )
-  } catch (error) {
-    t.skip(`oversized request died at the transport level: ${describeError(error)}`)
-    return
-  }
-
-  if (response.status === 429) {
-    t.skip('rate limit already exhausted — the body check was never reached')
-    return
-  }
-
+  // The declared-length limiter must reject before any of the body is read.
+  // Fetch's eager upload can lose the response when the server closes early;
+  // flush headers only and wait for an actual HTTP response instead.
+  const pathname = '/api/reviews'
+  const request = targetUrl.protocol === 'https:' ? httpsRequest : httpRequest
+  const response = await new Promise((resolve, reject) => {
+    const req = request(new URL(pathname, targetUrl), {
+      method: 'POST',
+      headers: clientHeaders({
+        'content-type': 'application/json',
+        'content-length': String(LARGE_BODY_BYTES),
+        connection: 'close',
+      }),
+      signal: AbortSignal.timeout(LARGE_BODY_TIMEOUT_MS),
+    }, (res) => {
+      const chunks = []
+      res.on('data', chunk => chunks.push(chunk))
+      res.on('error', reject)
+      res.on('end', () => {
+        const headers = new Headers()
+        for (const [name, value] of Object.entries(res.headers)) {
+          for (const item of Array.isArray(value) ? value : value === undefined ? [] : [value]) headers.append(name, String(item))
+        }
+        const entry = {
+          pathname,
+          status: res.statusCode,
+          headers,
+          text: Buffer.concat(chunks).toString('utf8'),
+          contentType: (headers.get('content-type') || '').toLowerCase(),
+        }
+        ANSWERS.push(entry)
+        resolve(entry)
+        req.destroy()
+      })
+    })
+    req.on('error', reject)
+    req.flushHeaders()
+  })
   assert.equal(
     response.status,
     413,
-    `${LARGE_BODY_BYTES} byte body on /api/reviews answered ${response.status}, expected 413 (limit is 1 MiB)`
+    `declared ${LARGE_BODY_BYTES} byte body on /api/reviews answered ${response.status}, expected 413 (limit is 1 MiB)`
   )
 })
 

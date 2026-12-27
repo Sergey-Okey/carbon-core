@@ -37,3 +37,13 @@ test('reopening a task rolls back history, log, and user counters', async () => 
   assert.match(tasksStore, /bumpHistory\([^,]+,\s*-1\)|bumpHistory\(.*-1/)
   assert.match(tasksStore, /reconcileCompletionStats/)
 })
+
+test('habit card average and streaks are based on habits, not total task activity', async () => {
+  const panel = await read('components/analytics/AnalyticsPanel.vue')
+  const metrics = panel.slice(panel.indexOf('const habitMetrics ='), panel.indexOf('const activityMetrics ='))
+  assert.match(metrics, /habitTrendSeries\.value\.reduce/)
+  assert.match(metrics, /Math\.max\(habitTrendSeries\.value\.length, 1\)/)
+  assert.match(metrics, /value: habitBestStreak\.value\.current/)
+  assert.match(metrics, /value: habitBestStreak\.value\.longest/)
+  assert.doesNotMatch(metrics, /periodAverage|currentStreak|longestStreak/)
+})

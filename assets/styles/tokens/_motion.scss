@@ -24,6 +24,15 @@
   --transition-surface-out: var(--duration-surface-out) var(--ease-standard);
   --motion-offset-popover: var(--space-1);
   --motion-offset-sheet: var(--space-3);
+  --duration-timi-conversation: 230ms;
+  --motion-offset-timi-message: var(--space-2);
+  --transition-chart-grow: var(--duration-slow) var(--ease-emphasized);
+  --transition-chart-reveal: var(--duration-emphasized) var(--ease-emphasized);
+  --duration-widget-reveal: 650ms;
+  --duration-widget-expressive: 700ms;
+  --ease-widget-bounce: cubic-bezier(0.34, 1.45, 0.64, 1);
+  --duration-chart-highlight: 180ms;
+  --duration-chart-hover-scale: 220ms;
 
   --transition-standard: var(--duration-normal) var(--ease-standard);
   --transition-emphasized: var(--duration-emphasized) var(--ease-emphasized);

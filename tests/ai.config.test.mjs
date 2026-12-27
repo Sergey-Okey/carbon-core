@@ -5,7 +5,7 @@ import { createJiti } from 'jiti'
 const jiti = createJiti(import.meta.url)
 const { readAiConfig } = await jiti.import('../server/utils/aiConfig.ts')
 
-const KEYS = ['AI_MODEL', 'AI_API_KEY', 'AI_BASE_URL', 'AI_TIMEOUT_MS', 'OPENAI_API_KEY', 'OPENAI_MODEL', 'OPENAI_BASE_URL']
+const KEYS = ['AI_MODEL', 'AI_API_KEY', 'AI_BASE_URL', 'AI_TIMEOUT_MS', 'AI_FALLBACK_MODEL', 'AI_FALLBACK_API_KEY', 'AI_FALLBACK_BASE_URL', 'OPENAI_API_KEY', 'OPENAI_MODEL', 'OPENAI_BASE_URL']
 
 function withEnv(values, fn) {
   const saved = {}
@@ -172,4 +172,12 @@ test('agent config treats the OPENAI alias like AI_*', () => {
       assert.equal(config.baseUrl, 'https://api.deepseek.com/v1')
     },
   )
+})
+
+test('GPT-5.4 mini uses completion tokens on generic primary and fallback OpenAI routes', () => {
+  withEnv({OPENAI_MODEL:'gpt-5.4-mini',OPENAI_API_KEY:'fixture',AI_FALLBACK_MODEL:'gpt-5.4-mini-2026-03-17',AI_FALLBACK_API_KEY:'fixture'},()=>{
+    const cfg=readAiConfig()
+    assert.equal(cfg.transport,'openai-gpt5')
+    assert.equal(cfg.fallback.transport,'openai-gpt5')
+  })
 })

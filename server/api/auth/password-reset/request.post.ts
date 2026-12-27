@@ -1,4 +1,5 @@
-import { getRequestURL, readBody } from 'h3'
+import { readBody } from 'h3'
+import { authLinkOrigin } from '../../../utils/authLinkOrigin'
 import { createPasswordResetToken, isAuthDatabaseConfigured } from '../../../utils/authStorage'
 import { enforceRateLimit } from '../../../utils/rateLimit'
 import { isMailConfigured, sendMail } from '../../../utils/smtp'
@@ -21,32 +22,34 @@ export default defineEventHandler(async (event) => {
   const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : ''
   if (!email.includes('@')) throw createError({ statusCode: 400, statusMessage: 'Email is required' })
 
-  const reset = await createPasswordResetToken(email)
-  if (!reset) return { ok: true, sent: false }
+  const origin = authLinkOrigin(event)
+  // Respond identically before account lookup or mail delivery completes.
+  event.waitUntil(Promise.resolve().then(async () => {
+    const reset = await createPasswordResetToken(email)
+    if (!reset) return
 
-  const origin = useRuntimeConfig().public.webAppUrl.trim().replace(/\/$/, '')
-  const resetUrl = `${origin || getRequestURL(event).origin}/auth?resetToken=${encodeURIComponent(reset.token)}`
-  const minutes = RESET_TTL_MINUTES
-  const sent = await sendMail({
-    to: reset.email,
-    subject: 'Восстановление пароля Core of Life',
-    text: [
-      `${reset.name}, здравствуйте.`,
-      '',
-      'Вы запросили восстановление пароля в Core of Life.',
-      `Задать новый пароль: ${resetUrl}`,
-      '',
-      `Ссылка действует ${minutes} минут и срабатывает один раз.`,
-      'Если это были не вы, просто проигнорируйте письмо.',
-      '',
-      'Берегите фокус и свой ритм.',
-      'Core of Life',
-    ].join('\n'),
-    html: passwordResetLetter({ name: reset.name, url: resetUrl, minutes }),
-  }).catch((error) => {
-    console.error('[auth] password reset mail failed', error)
-    return false
-  })
+    const resetUrl = `${origin}/auth?resetToken=${encodeURIComponent(reset.token)}`
+    const minutes = RESET_TTL_MINUTES
+    await sendMail({
+      to: reset.email,
+      subject: 'Восстановление пароля Core of Life',
+      text: [
+        `${reset.name}, здравствуйте.`,
+        '',
+        'Вы запросили восстановление пароля в Core of Life.',
+        `Задать новый пароль: ${resetUrl}`,
+        '',
+        `Ссылка действует ${minutes} минут и срабатывает один раз.`,
+        'Если это были не вы, просто проигнорируйте письмо.',
+        '',
+        'Берегите фокус и свой ритм.',
+        'Core of Life',
+      ].join('\n'),
+      html: passwordResetLetter({ name: reset.name, url: resetUrl, minutes }),
+    })
+  }).catch(() => {
+    console.error('[auth] password reset job failed')
+  }))
 
-  return { ok: true, sent }
+  return { ok: true, accepted: true }
 })

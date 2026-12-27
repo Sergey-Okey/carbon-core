@@ -6,7 +6,7 @@ import {
     resolveAccentColor,
 } from '~/utils/accentColors'
 import { accessAwareStorage } from '~/utils/accessStorage'
-import { contrastInk } from '~/utils/contrastColor'
+import { contrastInk, focusRingInk } from '~/utils/contrastColor'
 
 import { DEFAULT_TIMI_AVATAR, normalizeTimiAvatar, type TimiAvatarStyle } from '~/utils/timiAvatar'
 
@@ -136,6 +136,14 @@ function setThemeSchedule(lightFrom: string, darkFrom: string) {
         document.documentElement.style.setProperty('--accent', finalColor)
         document.documentElement.style.setProperty('--color-accent', finalColor)
         document.documentElement.style.setProperty('--color-accent-ink', contrastInk(finalColor))
+        const themePalette = getComputedStyle(document.documentElement)
+        const surfaces = ['--color-bg', '--color-surface-1', '--color-surface-2', '--color-surface-3']
+          .map((token) => themePalette.getPropertyValue(token))
+        const fallbackFocus = resolveAccentColor(ACCENT_COLORS[0].value, isLight())
+        document.documentElement.style.setProperty(
+          '--focus-ring-color',
+          focusRingInk(finalColor, surfaces, fallbackFocus),
+        )
         const hex = finalColor.replace('#', '')
         const r = parseInt(hex.slice(0, 2), 16)
         const g = parseInt(hex.slice(2, 4), 16)
@@ -321,7 +329,7 @@ function setThemeSchedule(lightFrom: string, darkFrom: string) {
       if (!import.meta.client) return
       applyDeviceAppearance(readDeviceAppearance())
       try {
-        const raw = localStorage.getItem('carbon-settings')
+        const raw = accessAwareStorage.getItem('carbon-settings')
         if (!raw) return
         const saved = JSON.parse(raw)
         if (saved.theme === 'dark' || saved.theme === 'light') theme.value = saved.theme
