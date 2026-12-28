@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash, webcrypto } from 'node:crypto'
-import { createPersonalSyncJournal, decidePersonalSync, personalSyncFingerprint } from '../shared/personalSyncPolicy.ts'
+import { createPersonalSyncJournal, decidePersonalSync, equivalentLegacyWorkspace, personalSyncFingerprint } from '../shared/personalSyncPolicy.ts'
 import { parseSyncPayload } from '../server/utils/syncPayload.ts'
 
 const hash = value => createHash('sha256').update(value).digest('hex')
@@ -100,4 +100,29 @@ test('distinct browsing contexts cannot overwrite pending drafts even if opener 
   B.clearDraft('owner')
   assert.equal(B.archives('owner').length,1)
   assert.equal(A.archives('owner').length,0)
+})
+
+test('legacy equivalence ignores only valid graph paint counter and backup date', () => {
+  const a = { branches: { graphRevision: 1, boards: [{ id: 'b', revision: 1, branches: [{ id: 'x', title: 'plan' }] }] }, settings: { theme: 'dark', lastBackupDate: null }, tasks: { tasks: [{ id: 't', title: 'test' }] } }
+  const b = structuredClone(a)
+  b.branches.graphRevision = 8
+  b.settings.lastBackupDate = '2026-12-28T01:00:00.000Z'
+  assert.equal(equivalentLegacyWorkspace(a, b), true)
+  const valid = structuredClone(b)
+  for (const change of [
+    v => v.branches.boards[0].revision = 2,
+    v => v.branches.boards[0].branches[0].title = 'other',
+    v => v.tasks.tasks[0].title = 'other',
+    v => v.settings.theme = 'light',
+    v => v.settings.other = true,
+    v => v.branches.graphRevision = -1,
+    v => v.branches.graphRevision = '8',
+    v => v.settings.lastBackupDate = 'not-a-date',
+  ]) {
+    const edited = structuredClone(valid)
+    change(edited)
+    assert.equal(equivalentLegacyWorkspace(a, edited), false)
+  }
+  assert.equal(a.branches.graphRevision, 1)
+  assert.equal(a.settings.lastBackupDate, null)
 })

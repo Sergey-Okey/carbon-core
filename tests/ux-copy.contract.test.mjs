@@ -23,7 +23,7 @@ test('public auth email copy acknowledges the request without asserting an accou
   assert.match(panel, /Если кода нет, запросите новый/)
 })
 
-test('plans distinguish limited free Timi from paid media without promising unavailable checkout', async () => {
+test('plans describe Timi only in premium copy without changing free quota', async () => {
   const [plans, fog, quota, endpoint] = await Promise.all([
     read('components/base/SubscriptionPlans.vue'), read('components/ui/feedback/SubscriptionFog.vue'),
     read('server/utils/timiDemoQuota.ts'), read('server/api/ai/demo-quota.get.ts')
@@ -33,8 +33,9 @@ test('plans distinguish limited free Timi from paid media without promising unav
   assert.match(quota, /const limit = 3\b/)
   assert.match(quota, /const windowMs = 3 \* 60 \* 60 \* 1000/)
   assert.match(endpoint, /remaining: null/)
-  assert.match(free, /Тими: до 3 запросов за 3 часа/)
-  assert.match(paid, /Тими: голос и фото, без базового лимита/)
+  assert.doesNotMatch(free, /Тими/)
+  assert.match(paid, /Умный ассистент Тими/)
+  assert.doesNotMatch(paid, /голос и фото|без базового лимита/)
   assert.match(fog, /href="\/subscription">Сравнить тарифы</)
 })
 

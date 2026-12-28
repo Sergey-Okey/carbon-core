@@ -8,6 +8,28 @@ export type PersonalSyncDecision = 'pull' | 'push' | 'keep' | 'conflict'
 export const isSyncFingerprint = (value: unknown): value is string =>
   typeof value === 'string' && /^[a-f0-9]{64}$/.test(value)
 
+/** Only two proven client-generated fields are non-semantic on the initial v1→v2 migration. Never use this projection as a CAS fingerprint. */
+export function equivalentLegacyWorkspace(a: Record<string, unknown>, b: Record<string, unknown>): boolean {
+  function normalized(input: Record<string, unknown>): string | undefined {
+    const value = JSON.parse(timiSyncFingerprintInput(input)) as Record<string, unknown>
+    const record = (item: unknown): item is Record<string, unknown> => !!item && typeof item === 'object' && !Array.isArray(item)
+    if (value.branches !== undefined) {
+      if (!record(value.branches)) return undefined
+      const revision = value.branches.graphRevision
+      if (revision !== undefined && (typeof revision !== 'number' || !Number.isSafeInteger(revision) || revision < 0)) return undefined
+      delete value.branches.graphRevision
+    }
+    if (value.settings !== undefined) {
+      if (!record(value.settings)) return undefined
+      const date = value.settings.lastBackupDate
+      if (date !== undefined && date !== null && !(typeof date === 'string' && Number.isFinite(Date.parse(date)) && new Date(date).toISOString() === date)) return undefined
+      delete value.settings.lastBackupDate
+    }
+    return timiSyncFingerprintInput(value)
+  }
+  try { const left = normalized(a); return left !== undefined && left === normalized(b) } catch { return false }
+}
+
 export async function personalSyncFingerprint(workspace: Record<string, unknown>): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(timiSyncFingerprintInput(workspace)))
   return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
@@ -104,6 +126,11 @@ export function createPersonalSyncJournal(tab: Disk, global: Disk, browsingConte
     tab: (owner: string) => read(tab, key(owner)),
     acknowledged: (owner: string) => read(global, key(owner)),
     owner: () => global.getItem(PERSONAL_WORKSPACE_OWNER_KEY),
+    // A pre-v2 cached identity is only a negative ownership signal, never lineage or shared-write authorization.
+    legacyOwnerHint: () => global.getItem(prefix + 'legacy-owner-hint'),
+    noteLegacyOwner(owner: string) {
+      if (/^[a-zA-Z0-9_.:-]{1,128}$/.test(owner) && !global.getItem(PERSONAL_WORKSPACE_OWNER_KEY) && !global.getItem(prefix + 'legacy-owner-hint')) verifyWrite(global, prefix + 'legacy-owner-hint', owner)
+    },
     acknowledge(owner: string, base: PersonalSyncBase) {
       // Persist per-tab baseline first; global ack never authorizes dirty writes.
       const raw = JSON.stringify(base)
