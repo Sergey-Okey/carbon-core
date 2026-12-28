@@ -308,7 +308,7 @@ onUnmounted(() => {
 
 .icon-picker__popover {
   @include glass;
-  @include nest-shell(var(--radius-lg), var(--space-2));
+  @include nest-shell(var(--radius-lg), var(--space-2), var(--ui-border-width));
   position: fixed;
   z-index: var(--z-dropdown);
   display: flex;
@@ -324,7 +324,7 @@ onUnmounted(() => {
 .icon-picker__popover.is-in-flow {
   position: static;
   z-index: auto;
-  border-radius: var(--radius-xs);
+  @include nest-shell(var(--radius-xs), var(--space-2), var(--ui-border-width));
   background: var(--color-surface-1);
   box-shadow: none;
   backdrop-filter: none;
@@ -335,7 +335,7 @@ onUnmounted(() => {
 }
 
 .icon-picker__tabs {
-  @include nest-shell(var(--radius-md), var(--space-1));
+  @include nest-shell(var(--radius-md), var(--space-1), var(--ui-border-width));
   display: flex;
   flex-wrap: nowrap;
   flex: 0 0 auto;

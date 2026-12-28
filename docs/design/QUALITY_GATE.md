@@ -2,6 +2,8 @@
 
 ## Автоматический слой
 
+- Контракт вложенных скруглений: при равном inset проверять формулу `R_inner = max(0, R_outer − padding − stroke)`. Тесты сверяют токены, миксины и реальные потребители; в UI проверять внешнюю границу, фактическое расстояние и радиус вложенного контура в обеих темах. Нулевой радиус допустим только когда inset не меньше внешнего радиуса. Не применять к независимым кругам/капсулам.
+
 - `npm run design:generate` — JSON и standalone HTML из реального SCSS.
 - `npm run design:check` — сравнивает generated artifacts с текущими токенами и проверяет raw style debt (Vue `<style>`, SCSS/CSS каталоги app/components/pages/layouts/assets/styles). Отрицательные и дробные значения, logical property, `calc()`, литеральные размеры шрифта, line-height/weight и transition/animation time учитываются. Проверка не эквивалентна полному CSS type checker: не разрешает значения произвольных локальных custom properties, не анализирует TS/inline-стили, динамическую геометрию или визуальные дефекты.
 - `npm run design:prune` — только уменьшение исходного долга; не допускает добавления новых fingerprint. Baseline фиксирует путь, style block, selector/at-rule, property, value и число совпадений, а не номера строк. Значения из baseline — старый долг, не whitelist на новые применения.

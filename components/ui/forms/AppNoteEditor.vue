@@ -443,7 +443,7 @@ defineExpose({ flush })
 
 <style scoped lang="scss">
 .note-editor {
-  @include nest-shell(var(--radius-md), var(--space-1));
+  @include nest-shell(var(--radius-md), var(--space-1), var(--ui-border-width));
   display: flex;
   flex-direction: column;
   min-width: 0;

@@ -64,14 +64,15 @@ test('nested radius tokens and mixins stay concentric', async () => {
   const radius = await read('assets/styles/tokens/_radius.scss')
   const mixins = await read('assets/styles/mixins.scss')
 
-  assert.match(radius, /--radius-nested:\s*max\(0px,\s*calc\(var\(--nest-radius\) - var\(--nest-pad\)\)\)/)
+  assert.match(radius, /--radius-nested:\s*max\(0px,\s*calc\(var\(--nest-radius\) - var\(--nest-pad\) - var\(--nest-stroke\)\)\)/)
   assert.match(mixins, /@mixin nest-shell/)
   assert.match(mixins, /@mixin nest-item/)
+  assert.match(mixins, /@include nest-geometry\(\$radius, \$pad, \$stroke\)/)
   assert.match(mixins, /@mixin island-shell/)
   assert.match(mixins, /@mixin island-control/)
   assert.match(
     mixins,
-    /@mixin nest-shell\([\s\S]*?--radius-nested:\s*max\(0px,\s*calc\(var\(--nest-radius\) - var\(--nest-pad\)\)\)/
+    /@mixin nest-geometry\([\s\S]*?--radius-nested:\s*max\(0px,\s*calc\(var\(--nest-radius\) - var\(--nest-pad\) - var\(--nest-stroke\)\)\)/
   )
   assert.match(mixins, /@mixin island-shell \{[\s\S]*?@include nest-shell\(var\(--radius-full\)/)
   assert.match(mixins, /@mixin collapse-panel/)
@@ -81,6 +82,44 @@ test('nested radius tokens and mixins stay concentric', async () => {
   assert.match(mixins, /@mixin narrow/)
   assert.match(mixins, /min-width:\s*768px/)
   assert.match(mixins, /max-width:\s*767px/)
+})
+
+test('compiled inset surfaces bind radius to the real padding and stroke', async () => {
+  const { compileString } = await import('sass')
+  const { parse } = await import('postcss')
+  const mixins = await read('assets/styles/mixins.scss')
+  const pairs = [
+    ['components/base/SubscriptionPlans.vue', '.pricing-grid > .plan', '.plan-hero', '--radius-xl', '--space-2'],
+    ['components/base/header/HeaderUserMenu.vue', '.profile-panel', '.panel-actions :deep(.app-button)', '--radius-lg', '--space-3'],
+    ['components/base/header/NotificationCenter.vue', '.notification-panel', '.history-item', '--radius-lg', '--space-3'],
+    ['components/ui/forms/AppChoiceCards.vue', '.choice-card', '.choice-card__preview', '--radius-md', '--space-1'],
+    ['components/task/TasksBoardIsland.vue', '.tasks-board-island__rail', '.tasks-board-island__icon', '--radius-lg', '--space-1'],
+    ['components/ui/navigation/AppSegmentedControl.vue', '.app-segmented', '.segment-indicator', '--radius-md', '--space-1'],
+  ]
+  for (const [file, shell, item, radius, pad] of pairs) {
+    const source = (await read(file)).match(/<style[^>]*>([\s\S]*?)<\/style>/)?.[1]
+    assert.ok(source, file)
+    const ast = parse(compileString(mixins + '\n' + source).css)
+    function values(selector) {
+      const out = {}
+      ast.walkRules(rule => {
+        if (rule.selector.split(',').map(value => value.trim()).includes(selector) && rule.parent.type === 'root') {
+          rule.walkDecls(declaration => { out[declaration.prop] = declaration.value })
+        }
+      })
+      return out
+    }
+    const outer = values(shell)
+    assert.equal(outer['--nest-radius'], 'var(' + radius + ')', file)
+    assert.equal(outer['--nest-pad'], 'var(' + pad + ')', file)
+    assert.equal(outer['--nest-stroke'], 'var(--ui-border-width)', file)
+    assert.equal(outer['--radius-nested'], 'max(0px, calc(var(--nest-radius) - var(--nest-pad) - var(--nest-stroke)))', file)
+    if (file !== 'components/base/header/NotificationCenter.vue') assert.equal(outer.padding, 'var(--nest-pad)', file)
+    assert.equal(values(item)['border-radius'], 'var(--radius-nested)', file)
+  }
+  const tokens = await read('assets/styles/tokens/_colors.scss')
+  assert.match(tokens, /--ui-border-width: 1px;/)
+  assert.match(tokens, /--ui-border: var\(--ui-border-width\) solid var\(--ui-border-color\)/)
 })
 
 test('board nodes keep equal padding via shared --node-pad', async () => {

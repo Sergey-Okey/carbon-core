@@ -332,9 +332,7 @@ onUnmounted(() => {
 }
 
 .tasks-board-island__rail {
-  --nest-radius: var(--radius-lg);
-  --nest-pad: var(--space-2);
-  --radius-nested: max(0px, calc(var(--nest-radius) - var(--nest-pad)));
+  @include nest-shell(var(--radius-lg), var(--space-1), var(--ui-border-width));
   box-sizing: border-box;
   display: flex;
   flex-direction: row;
@@ -344,11 +342,9 @@ onUnmounted(() => {
   width: max-content;
   max-width: min(92vw, 420px);
   min-height: calc(var(--space-10) + var(--space-3));
-  padding: var(--space-1);
   overflow-x: auto;
   overflow-y: hidden;
   border: var(--ui-border);
-  border-radius: var(--radius-lg);
   background: var(--glass-surface);
   -webkit-backdrop-filter: var(--glass-filter);
   backdrop-filter: var(--glass-filter);

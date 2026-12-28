@@ -45,9 +45,9 @@ const name = useId()
   grid-template-rows: auto 1fr;
   gap: var(--space-2);
   min-inline-size: 0;
-  padding: var(--space-1) var(--space-1) var(--space-2);
+  @include nest-shell(var(--radius-md), var(--space-1), var(--ui-border-width));
+  padding-block-end: var(--space-2);
   border: var(--ui-border);
-  border-radius: var(--radius-md);
   color: var(--color-text-secondary);
   cursor: pointer;
 
@@ -84,7 +84,7 @@ const name = useId()
 .choice-card__preview {
   position: relative;
   min-inline-size: 0;
-  border-radius: max(0px, calc(var(--radius-md) - var(--space-1)));
+  @include nest-item;
   overflow: hidden;
 }
 

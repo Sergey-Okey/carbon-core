@@ -213,7 +213,7 @@ defineExpose({ panelRef })
   z-index: var(--z-dropdown);
   inline-size: min(280px, calc(100dvw - var(--popover-safe-left) - var(--popover-safe-right)));
   max-block-size: max(0px, calc(100dvh - var(--header-sheet-offset) - var(--popover-safe-bottom)));
-  padding: var(--space-3);
+  @include nest-shell(var(--radius-lg), var(--space-3), var(--ui-border-width));
   overflow-y: auto;
   overscroll-behavior: contain;
   @include hide-scrollbar;
@@ -249,6 +249,7 @@ defineExpose({ panelRef })
   gap: var(--space-1);
   width: 100%;
   :deep(.app-button) {
+    @include nest-item;
     justify-content: flex-start;
     width: 100%;
     min-height: var(--control-height-sm);

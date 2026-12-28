@@ -20,5 +20,6 @@
 
   --nest-radius: var(--radius-md);
   --nest-pad: var(--space-1);
-  --radius-nested: max(0px, calc(var(--nest-radius) - var(--nest-pad)));
+  --nest-stroke: 0px;
+  --radius-nested: max(0px, calc(var(--nest-radius) - var(--nest-pad) - var(--nest-stroke)));
 }
