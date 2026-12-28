@@ -173,13 +173,20 @@
   @include ui-matte-inset;
 }
 
-@mixin nest-shell(
-  $radius: var(--radius-md),
-  $pad: var(--space-1)
-) {
+// Concentric surfaces: the distance is padding plus the outer border thickness.
+@mixin nest-geometry($radius, $pad, $stroke: 0px) {
   --nest-radius: #{$radius};
   --nest-pad: #{$pad};
-  --radius-nested: max(0px, calc(var(--nest-radius) - var(--nest-pad)));
+  --nest-stroke: #{$stroke};
+  --radius-nested: max(0px, calc(var(--nest-radius) - var(--nest-pad) - var(--nest-stroke)));
+}
+
+@mixin nest-shell(
+  $radius: var(--radius-md),
+  $pad: var(--space-1),
+  $stroke: 0px
+) {
+  @include nest-geometry($radius, $pad, $stroke);
   padding: var(--nest-pad);
   border-radius: var(--nest-radius);
 }
@@ -226,7 +233,7 @@
 
 @mixin board-menu-surface {
   @include surface-panel;
-  @include nest-shell(var(--radius-md), var(--space-1));
+  @include nest-shell(var(--radius-md), var(--space-1), var(--ui-border-width));
   display: grid;
   gap: var(--space-1);
   overflow-y: auto;
@@ -311,7 +318,7 @@
 
 @mixin collapse-panel($pad: var(--space-2)) {
   @include surface-panel;
-  @include nest-shell(var(--radius-lg), $pad);
+  @include nest-shell(var(--radius-lg), $pad, var(--ui-border-width));
   display: flex;
   flex-direction: column;
   gap: var(--space-3);

@@ -249,9 +249,8 @@ async function checkAccess() {
   flex-direction: column;
   gap: var(--space-5);
   min-width: 0;
-  padding: var(--space-2);
+  @include nest-shell(var(--radius-xl), var(--space-2), var(--ui-border-width));
   background: var(--color-surface-1);
-  border-radius: var(--radius-xl);
   box-shadow: none;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
@@ -270,7 +269,7 @@ async function checkAccess() {
   gap: var(--space-5);
   min-block-size: 7rem;
   padding: var(--space-4);
-  border-radius: var(--radius-md);
+  @include nest-item;
   background: var(--color-surface-3);
 }
 

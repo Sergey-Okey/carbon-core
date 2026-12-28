@@ -671,6 +671,8 @@ onBeforeUnmount(() => {
 
 .notification-panel {
   @include ui-overlay-surface;
+  // Rows occupy the list inset; the shell itself remains unpadded for its scrollport.
+  @include nest-geometry(var(--radius-lg), var(--space-3), var(--ui-border-width));
   --ui-matte-filter: var(--header-sheet-filter);
   position: fixed;
   inset-block-start: var(--header-sheet-offset);
@@ -818,7 +820,7 @@ onBeforeUnmount(() => {
   align-items: start;
   gap: var(--space-2);
   padding: var(--space-3);
-  border-radius: var(--radius-lg);
+  @include nest-item;
   background: var(--color-surface-1);
 
   &.unread { background: var(--color-surface-2); }

@@ -405,7 +405,7 @@ onBeforeUnmount(() => {
 }
 
 .select-menu {
-  @include nest-shell(var(--radius-sm), var(--space-1));
+  @include nest-shell(var(--radius-sm), var(--space-1), var(--ui-border-width));
   background: var(--color-surface-2);
   position: fixed;
   overflow-y: auto;

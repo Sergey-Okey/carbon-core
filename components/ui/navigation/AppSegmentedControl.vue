@@ -85,7 +85,7 @@ useResizeObserver([tray, track], revealSelection)
 
 <style scoped lang="scss">
 .app-segmented {
-  @include nest-shell(var(--radius-md), var(--space-1));
+  @include nest-shell(var(--radius-md), var(--space-1), var(--ui-border-width));
   container-type: inline-size;
   display: grid;
   grid-template-columns: minmax(0, 1fr);

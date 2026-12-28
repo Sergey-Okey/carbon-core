@@ -379,7 +379,7 @@ onUnmounted(() => {
 
 .date-popover {
   @include glass;
-  @include nest-shell(var(--radius-md), var(--space-2));
+  @include nest-shell(var(--radius-md), var(--space-2), var(--ui-border-width));
   position: fixed;
   display: grid;
   gap: var(--space-3);
@@ -400,8 +400,7 @@ onUnmounted(() => {
   .date-popover.is-field-width {
     box-sizing: border-box;
     gap: var(--space-2);
-    padding: var(--space-3);
-    border-radius: var(--radius-sm);
+    @include nest-shell(var(--radius-sm), var(--space-3), var(--ui-border-width));
 
     .weekdays { margin: 0; }
 
@@ -413,6 +412,7 @@ onUnmounted(() => {
     }
 
     .date-head button {
+      border-radius: var(--radius-xs);
       flex-basis: var(--space-8);
       min-width: var(--space-8);
     }
@@ -430,10 +430,11 @@ onUnmounted(() => {
   inline-size: 100%;
   max-height: none;
   overflow: visible;
-  padding: 0;
+  @include nest-shell(0px, 0px);
   border: 0;
-  border-radius: 0;
   background: transparent;
+
+  .date-head button { border-radius: var(--radius-xs); }
   box-shadow: none;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;

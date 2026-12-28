@@ -305,6 +305,8 @@ watch(isPinned, (pinned, _previous, onCleanup) => {
       align-items: center;
       min-width: 0;
       margin: 0;
+      // Independent task rows keep their own control radius, not the outer board contour.
+      --node-inset-radius: var(--radius-xs);
       @include board-node-inset(var(--space-1) var(--space-2));
 
       &.done {

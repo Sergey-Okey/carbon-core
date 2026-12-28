@@ -84,7 +84,8 @@ watch(() => props.titleText, syncTitleHint, { flush: 'post' })
   --node-pad: var(--space-3);
   --node-action-size: var(--space-7);
   --node-radius: var(--radius-md);
-  --node-inset-radius: var(--radius-xs);
+  @include nest-geometry(var(--node-radius), var(--node-pad), var(--ui-border-width));
+  --node-inset-radius: var(--radius-nested);
   --node-tone: var(--node-marker-color, var(--color-accent));
   display: flex;
   flex-direction: column;

@@ -12,6 +12,7 @@
   --color-surface-2: #252525;
   --color-surface-3: #2c2c2c;
   --color-border: #2a2a2a;
+  --ui-border-width: 1px;
   --color-text-primary: #d6d6d6;
   --color-text-secondary: #adadad;
   --color-text-muted: #9a9a9a;
@@ -81,7 +82,7 @@
   --glass-surface-strong: color-mix(in srgb, var(--surface) 78%, transparent);
   --glass-shadow: none;
   --ui-border-color: rgba(255, 255, 255, 0.08);
-  --ui-border: 1px solid var(--ui-border-color);
+  --ui-border: var(--ui-border-width) solid var(--ui-border-color);
   --glass-border: var(--ui-border-color);
   --glass-highlight: transparent;
   --glass-strong-filter: blur(30px) saturate(1.8);
@@ -133,7 +134,7 @@
   --glass-surface: color-mix(in srgb, var(--surface) var(--ui-matte-opacity), transparent);
   --glass-surface-strong: color-mix(in srgb, var(--surface) 92%, transparent);
   --ui-border-color: rgba(0, 0, 0, 0.12);
-  --ui-border: 1px solid var(--ui-border-color);
+  --ui-border: var(--ui-border-width) solid var(--ui-border-color);
   --glass-border: var(--ui-border-color);
   --glass-highlight: transparent;
   --glass-shadow: none;
@@ -249,7 +250,8 @@
   --radius-agent: var(--border-radius-agent);
   --nest-radius: var(--radius-md);
   --nest-pad: var(--space-1);
-  --radius-nested: max(0px, calc(var(--nest-radius) - var(--nest-pad)));
+  --nest-stroke: 0px;
+  --radius-nested: max(0px, calc(var(--nest-radius) - var(--nest-pad) - var(--nest-stroke)));
 }
 
 :root {
@@ -383,6 +385,16 @@
   --z-toast: 10000;
 }
 *{box-sizing:border-box} html{font-family:var(--font-sans);background:var(--bg);color:var(--text);line-height:var(--leading-normal)} body{margin:0} main{max-width:70rem;margin:auto;padding:var(--space-6)} header{display:flex;align-items:center;justify-content:space-between;gap:var(--space-3);flex-wrap:wrap} h1{font-size:var(--heading-display);line-height:var(--heading-display-leading);margin:0} h2{font-size:var(--heading-2-size);margin:0 0 var(--space-3)} h3{font-size:var(--heading-3-size);margin:0} p{margin:0}.muted{color:var(--color-text-secondary)} section{margin-block:var(--space-8)} .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:var(--panel-gap)} .card{background:var(--surface);border:var(--ui-border);border-radius:var(--radius-lg);padding:var(--panel-padding);display:grid;align-content:start;gap:var(--space-3)} .swatch{min-height:var(--space-12);border:var(--ui-border);border-radius:var(--radius-sm);display:grid;place-items:center;overflow-wrap:anywhere;padding:var(--space-2)} .row{display:flex;align-items:center;gap:var(--space-2);flex-wrap:wrap}.stack{display:grid;gap:var(--space-2)} .button,input,select{font:inherit;min-height:var(--control-height-md);padding:var(--space-2) var(--control-inset-md);border:var(--ui-border);border-radius:var(--radius-sm);background:var(--surface);color:var(--text);max-width:100%} .button{cursor:pointer;transition:background var(--transition-standard),color var(--transition-standard)}.button:hover{background:var(--color-surface-3)}.primary{background:var(--accent);color:var(--accent-ink);border-color:transparent}.primary:hover{background:var(--color-surface-3);color:var(--text)} .button:disabled{opacity:.5;cursor:default} :focus-visible{outline:var(--focus-ring-width) solid var(--focus-ring-color);outline-offset:var(--space-1)} label{display:grid;gap:var(--form-label-gap)} [aria-invalid="true"]{border-color:var(--error)} .error{color:var(--error);font-size:var(--caption-size)} .demo-bg{background:repeating-linear-gradient(45deg,var(--color-surface-3),var(--color-surface-3) var(--space-3),var(--surface) var(--space-3),var(--surface) var(--space-6));padding:var(--space-4);border-radius:var(--radius-lg)} .glass{background:var(--glass-surface);backdrop-filter:var(--glass-filter);border:var(--ui-border);padding:var(--panel-padding);border-radius:var(--radius-md)} .bar{height:var(--space-2);background:var(--accent);border-radius:var(--radius-full)} .bar-label{display:grid;grid-template-columns:5rem 1fr;align-items:center;gap:var(--space-2)} .motion-sample{height:var(--space-11);width:var(--space-11);background:var(--accent);border-radius:var(--radius-sm);transition:translate var(--transition-standard)} .motion-sample.moved{translate:var(--space-16) 0}.scroll{max-block-size:12rem;overflow:auto;scrollbar-width:none;overscroll-behavior:contain}.scroll::-webkit-scrollbar{display:none}.scroll p{padding:var(--space-3);border-bottom:var(--ui-border)} @supports not (backdrop-filter:blur(1px)){.glass{background:var(--surface)}} @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
+
+.corner-demo {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-4)}
+.corner-demo__frame {--nest-radius:var(--radius-lg);--nest-pad:var(--space-2);--nest-stroke:0px;--radius-nested:max(0px,calc(var(--nest-radius) - var(--nest-pad) - var(--nest-stroke)));border-radius:var(--nest-radius);padding:var(--nest-pad);background:var(--color-surface-3);min-block-size:var(--space-16);display:grid}
+.corner-demo__inset {min-block-size:calc(var(--space-16) + var(--space-6));background:var(--color-surface-1);display:grid;place-items:center;text-align:center;padding:var(--space-3)}
+.corner-demo__bad .corner-demo__inset {border-radius:var(--nest-radius)}
+.corner-demo__good .corner-demo__inset {border-radius:var(--radius-nested)}
+.corner-demo__label {font-weight:var(--weight-semibold);margin-block-end:var(--space-2)}
+.corner-demo__bad .corner-demo__label {color:var(--color-error)}
+.corner-demo__good .corner-demo__label {color:var(--color-success)}
+@media (max-width:480px){.corner-demo{grid-template-columns:1fr}}
 </style>
 </head>
 <body><main>
@@ -391,6 +403,7 @@
 <div class="swatch" style="background:var(--bg)">Фон</div><div class="swatch" style="background:var(--surface)">Поверхность 1</div><div class="swatch" style="background:var(--color-surface-2)">Поверхность 2</div><div class="swatch" style="background:var(--color-surface-3)">Поверхность 3</div><div class="swatch" style="background:var(--accent);color:var(--accent-ink)">Акцент / текст на акценте</div><div class="swatch" style="color:var(--success)">Успех</div><div class="swatch" style="color:var(--warning)">Предупреждение</div><div class="swatch" style="color:var(--error)">Ошибка</div></div></section>
 <section><h2>Иерархия текста</h2><div class="card"><p style="font-size:var(--heading-display);line-height:var(--heading-display-leading)">Управляй жизнью осознанно</p><p style="font-size:var(--heading-1-size);font-weight:var(--heading-1-weight)">Заголовок страницы</p><p style="font-size:var(--heading-2-size);font-weight:var(--heading-2-weight)">Заголовок секции</p><h3>Заголовок карточки</h3><p style="font-size:var(--body-size);line-height:var(--body-leading)">Основной текст на русском и English. Длинные строки естественно переносятся.</p><p class="muted" style="font-size:var(--caption-size)">Подпись и вспомогательная информация</p></div></section>
 <section><h2>Ритм отступов</h2><div class="card" id="spacing"></div></section>
+<section><h2>Концентрические скругления</h2><p class="muted">R внутренний = R внешний − отступ − толщина внешней рамки. Здесь намеренно без рамки: 28 − 8 = 20 px, все размеры из шкалы COF.</p><div class="corner-demo" style="margin-block-start:var(--space-4)"><div class="corner-demo__bad"><p class="corner-demo__label">Неправильно · 28 / 28</p><div class="corner-demo__frame"><div class="corner-demo__inset">Радиусы одинаковы</div></div></div><div class="corner-demo__good"><p class="corner-demo__label">Правильно · 28 / 20</p><div class="corner-demo__frame"><div class="corner-demo__inset">Равномерный зазор</div></div></div></div></section>
 <section><h2>Компонентные роли и состояния</h2><div class="grid"><div class="card"><h3>Действия</h3><div class="row"><button class="button primary">Основное</button><button class="button">Вторичное</button><button class="button" disabled>Недоступно</button></div><p class="muted">Tab — видимый фокус. Hover не изменяет геометрию.</p></div><div class="card"><h3>Поле</h3><label>Название<input placeholder="Введите название"></label><label>Ошибка<input aria-invalid="true" aria-describedby="preview-error" value=""><span class="error" id="preview-error">Введите название.</span></label></div><div class="card"><h3>Стекло: внешний слой</h3><div class="demo-bg"><div class="glass">Панель над содержимым без чёрной подложки.</div></div></div><div class="card"><h3>Прокрутка</h3><div class="scroll" tabindex="0" aria-label="Пример прокручиваемого списка"><p>Пункт 1</p><p>Пункт 2</p><p>Пункт 3</p><p>Пункт 4</p><p>Пункт 5</p></div><p class="muted">Полосы скрыты, прокрутка сохранена.</p></div><div class="card"><h3>Движение</h3><button class="button" id="move">Проверить переход</button><div class="motion-sample" id="sample" aria-hidden="true"></div><p class="muted">Системное reduced motion учитывается.</p></div></div></section>
 </main><script>
 const toggle=document.querySelector('#theme');toggle.addEventListener('click',()=>{const light=document.documentElement.classList.toggle('light-theme');toggle.setAttribute('aria-pressed',String(light));toggle.textContent=light?'Тёмная тема':'Светлая тема'}); const spacing=document.querySelector('#spacing');for(const n of [1,2,3,4,5,6,7,8,9,10,11,12,14,16]){const row=document.createElement('div');row.className='bar-label';const label=document.createElement('span');label.textContent=`${n*4}px`;const bar=document.createElement('span');bar.className='bar';bar.style.inlineSize=`var(--space-${n})`;row.append(label,bar);spacing.append(row)}document.querySelector('#move').addEventListener('click',()=>document.querySelector('#sample').classList.toggle('moved'));
