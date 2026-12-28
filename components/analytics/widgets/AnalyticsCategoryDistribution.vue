@@ -21,22 +21,6 @@
       >
         <path class="segment__track" :d="seg.trackPath" />
         <path class="segment__fill" :d="seg.fillPath" :fill="seg.color" />
-        <text
-          class="segment__value"
-          :x="seg.labelX"
-          :y="seg.labelY - 7"
-          text-anchor="middle"
-        >
-          {{ seg.value }}
-        </text>
-        <text
-          class="segment__name"
-          :x="seg.labelX"
-          :y="seg.labelY + 9"
-          text-anchor="middle"
-        >
-          {{ seg.shortLabel }}
-        </text>
       </g>
     </svg>
     <ul v-if="!empty && segments.length" class="category-chart__legend">
@@ -165,23 +149,16 @@ const segments = computed(() => {
   return list.map((item, index) => {
     const a0 = index * step + gapDeg / 2
     const a1 = (index + 1) * step - gapDeg / 2
-    const mid = (a0 + a1) / 2
     const ratio = Math.max(0.12, item.value / maxVal)
     const fillOuter = innerR + (outerR - innerR) * ratio
-    const labelPos = polar(Math.max(innerR + 28, fillOuter * 0.72), mid)
-    const shortLabel =
-      item.label.length > 10 ? `${item.label.slice(0, 9)}…` : item.label
 
     return {
       key: item.key,
       label: item.label,
-      shortLabel,
       value: item.value,
       color: item.color || palette[index % palette.length],
       trackPath: roundedWedge(innerR, outerR, a0, a1, cornerR),
       fillPath: roundedWedge(innerR, fillOuter, a0, a1, Math.min(cornerR, 10 + ratio * 4)),
-      labelX: labelPos.x,
-      labelY: labelPos.y,
     }
   })
 })
@@ -293,73 +270,41 @@ const totalCount = computed(() =>
   }
 }
 
+// Counts never sit on variable accent fills. The neutral legend is available
+// on every viewport, including keyboard/screen-reader use.
 .category-chart__legend {
-  display: none;
-}
-
-.segment__value {
-  fill: var(--color-text-primary);
-  font-size: var(--text-md);
-  font-weight: var(--weight-bold);
-  font-variant-numeric: tabular-nums;
-  pointer-events: none;
-}
-
-.segment__name {
-  fill: var(--color-text-muted);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-semibold);
-  pointer-events: none;
-}
-
-@media (max-width: 767px) {
-  .category-chart__svg {
-    max-width: 280px;
-  }
-
-  .segment__value,
-  .segment__name {
-    display: none;
-  }
-
-  .category-chart__legend {
-    display: grid;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: var(--space-1) var(--space-3);
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+  li {
+    display: flex;
+    align-items: center;
     gap: var(--space-2);
-    width: 100%;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    color: var(--color-text-secondary);
-    font-size: var(--text-sm);
-
-    li {
-      display: flex;
-      align-items: center;
-      gap: var(--space-2);
-      min-width: 0;
-    }
-
-    strong {
-      color: var(--color-text-primary);
-      font-variant-numeric: tabular-nums;
-    }
-  }
-
-  .legend-swatch {
-    flex: 0 0 var(--space-3);
-    height: var(--space-3);
-    border-radius: var(--radius-full);
-  }
-
-  .legend-label {
-    flex: 1;
     min-width: 0;
-    overflow-wrap: anywhere;
   }
-
-  .category-chart__summary {
-    font-size: var(--text-xs);
+  strong {
+    color: var(--color-text-primary);
+    font-variant-numeric: tabular-nums;
   }
+}
+.legend-swatch {
+  flex: 0 0 var(--space-3);
+  height: var(--space-3);
+  border-radius: var(--radius-full);
+}
+.legend-label {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@include mobile {
+  .category-chart__svg { max-width: 280px; }
 }
 
 @media (max-width: 420px) {

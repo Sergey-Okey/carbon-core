@@ -51,8 +51,8 @@
 | `--panel-padding` | `--space-5` (20px), mobile `--space-4` (16px) |
 | `--panel-gap` | `--space-4` (16px), mobile `--space-3` (12px) |
 | `--control-height-sm` | 40px; coarse/mobile 44px |
-| `--control-height-md` | 48px (mobile modal 44px) |
-| `--control-height-lg` | 48px |
+| `--control-height-md` | 48px; локально в AppModal 40px desktop / 44px mobile |
+| `--control-height-lg` | 48px; в AppModal наследует md; auth задаёт своим контролам 56px |
 | `--touch-target` | 44px |
 
 ### 2.2 Закон близости (самое важное правило)
@@ -125,13 +125,15 @@
 
 | Элемент | min-height | padding-block | padding-inline |
 |---------|------------|---------------|----------------|
-| Поле md / кнопка md | `--control-height-md` (40) | `--space-2` | `--space-4` |
-| Поле / кнопка lg (auth) | `--control-height-lg` (56) | `--space-3` | `--space-5` |
-| Кнопка-иконка | `--control-icon-size` (36) | 0 | 0 |
-| Чип / бейдж | — | `--space-1` | `--space-2` / `--space-3` |
+| Поле sm | `--control-height-sm` (40px, coarse/mobile 44px) | `--control-pad-block-sm` (8px) | `--control-inset-sm` (12px) |
+| Поле md | `--control-height-md` (48px) | `--control-pad-block-md` (8px) | `--control-inset-md` (16px) |
+| Поле lg | `--control-height-lg` (48px) | `--control-pad-block-lg` (8px) | `--control-inset-lg` (20px) |
+| AppButton sm / md / lg | 40 / 48 / 48px по соответствующим токенам | Задаёт сам компонент | 12 / 16 / 24px |
+| AppButton icon | `--control-icon-size` (36px, coarse/mobile 44px) | 0 | 0 |
+| Чип / бейдж | Зависит от роли | `--space-1` | `--space-2` / `--space-3` |
 
-Миксин `form-control` сейчас использует `padding-block: var(--space-3)`.  
-При правках auth и форм сверяйся с этой таблицей.
+`form-control` использует токены `_form.scss`, не локальные числа. AppModal уменьшает свои md/lg-контролы до 40px desktop и 44px mobile; AuthPanel задаёт локальную высоту `--control-height: var(--space-14)` (56px) и выравнивает собственные поля и кнопки по ней. Не переносить эти исключения в базовый размер.
+Текстовые AppButton и обычные AppInput используют `--radius-sm` (14px), AppInput lg — `--radius-md` (20px), кнопка-иконка — `--radius-full`.
 
 ### Общие компоненты по референсам AffectUI
 
@@ -316,7 +318,7 @@
 
 ## 7. Как проверять работу
 
-1. Открыть `/gallery` — витрина всех базовых компонентов.
+1. Открыть [design-preview.html](design-preview.html) — локальный каталог ролей токенов; реальные компоненты проверять на соответствующих страницах приложения.
 2. Сверить с живым экраном-аналогом.
 3. Проверить токены и миксины.
 4. Пройти чек-лист:

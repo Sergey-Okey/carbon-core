@@ -29,14 +29,16 @@
         <div v-if="open || alwaysOpen" :id="panelId" ref="panelEl" class="icon-picker__popover"
           :class="{ 'is-in-flow': embedded }" :role="embedded ? 'region' : 'dialog'" aria-label="Все иконки"
           :style="embedded ? undefined : popoverStyle">
-          <div ref="tabsEl" class="icon-picker__tabs" role="tablist" aria-label="Категории иконок" @wheel="onTabsWheel">
+          <div ref="tabsEl" class="icon-picker__tabs" role="tablist" aria-label="Категории иконок" @keydown="handleTabKeydown" @wheel="onTabsWheel">
             <button v-for="group in BOARD_ICON_GROUPS" :key="group.id" type="button" class="icon-picker__tab" role="tab"
+              :id="panelId + '-tab-' + group.id" :aria-controls="panelId + '-content'"
+              :tabindex="activeGroupId === group.id ? 0 : -1"
               :aria-selected="activeGroupId === group.id" :class="{ active: activeGroupId === group.id }"
               @click="activeGroupId = group.id">
               {{ group.label }}
             </button>
           </div>
-          <div class="icons-grid icons-grid--panel" role="tabpanel" :aria-label="activeGroup.label" @wheel.stop>
+          <div :id="panelId + '-content'" class="icons-grid icons-grid--panel" role="tabpanel" :aria-labelledby="panelId + '-tab-' + activeGroup.id" @wheel.stop>
             <button v-for="icon in activeGroup.icons" :key="icon" type="button" class="icon-option"
               :class="{ active: modelValue === icon }" :aria-label="icon" :aria-pressed="modelValue === icon"
               :disabled="disabled" @click="selectIcon(icon)">
@@ -202,6 +204,23 @@ function close() {
 function selectIcon(icon: string) {
   emit('update:modelValue', icon)
   if (!props.alwaysOpen) close()
+}
+
+function handleTabKeydown(event: KeyboardEvent) {
+  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+  const groups = BOARD_ICON_GROUPS
+  const index = Math.max(0, groups.findIndex(group => group.id === activeGroupId.value))
+  const next = event.key === 'Home' ? 0 : event.key === 'End' ? groups.length - 1
+    : (index + (event.key === 'ArrowRight' ? 1 : -1) + groups.length) % groups.length
+  const group = groups[next]
+  if (!group) return
+  event.preventDefault()
+  activeGroupId.value = group.id
+  nextTick(() => {
+    const tab = tabsEl.value?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]
+    tab?.focus({ preventScroll: true })
+    tab?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  })
 }
 
 function onTabsWheel(event: WheelEvent) {

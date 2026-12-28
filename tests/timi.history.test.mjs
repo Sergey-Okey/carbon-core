@@ -11,6 +11,11 @@ import * as workspaceIntent from '../shared/timiWorkspaceIntent.ts'
 import { normalizeTimiIconId } from '../shared/timiOptionIcons.ts'
 import { normalizeTimiInfoWidgets } from '../shared/timiNativeInfo.ts'
 import * as planLimits from '../shared/timiPlanLimits.ts'
+import { createJiti } from 'jiti'
+import { SHARED_EXPECTED_ACCOUNT_HEADER } from '../shared/sharedAccountBinding.ts'
+
+const jiti = createJiti(import.meta.url)
+const { isTimiTaskOverdue, timiLocalMinute } = await jiti.import('../utils/timiTaskDue.ts')
 
 async function transpile(name) {
   const source = await readFile(new URL('../composables/' + name + '.ts', import.meta.url), 'utf8')
@@ -26,7 +31,7 @@ const mobileSource = ts.transpileModule(await readFile(new URL('../utils/mobileV
 }).outputText
 
 function setup(width = 1280, demo = false, cloud = false, free = false, withProgress = false) {
-  const auth = vue.reactive({ currentUser: demo ? null : { id: 'alice' }, get isAuthenticated() { return !!this.currentUser } })
+  const auth = vue.reactive({ currentUser: demo ? null : { id: 'alice' }, authMode: cloud ? 'cloud' : 'local', cloudSessionStatus: cloud ? 'verified' : 'local', get isAuthenticated() { return !!this.currentUser } })
   const access = vue.reactive({ isDemo: demo })
   const pinia = createPinia()
   const timers = new Map()
@@ -53,6 +58,9 @@ function setup(width = 1280, demo = false, cloud = false, free = false, withProg
     normalizeTimiIconId,
     normalizeTimiInfoWidgets,
     ...planLimits,
+    isTimiTaskOverdue,
+    timiLocalMinute,
+    SHARED_EXPECTED_ACCOUNT_HEADER,
     useAuthStore: () => auth,
     useTasksStore: () => ({ tasks: [], deletedTasks: [], completionLog: [] }),
     useBranchesStore: () => branches,
@@ -74,7 +82,7 @@ function setup(width = 1280, demo = false, cloud = false, free = false, withProg
     $fetch(url, options = {}) {
       if (url === '/api/ai/demo-quota' && auth.isAuthenticated && !free) return Promise.resolve({ limit: 3, remaining: null, resetAt: 0 })
       const { promise, resolve, reject } = Promise.withResolvers()
-      calls.push({ url, resolve, reject, body: options.body, query: options.query, signal: options.signal })
+      calls.push({ url, resolve, reject, body: options.body, query: options.query, headers: options.headers, signal: options.signal })
       return promise
     },
   }
@@ -86,6 +94,49 @@ function setup(width = 1280, demo = false, cloud = false, free = false, withProg
 }
 
 const reply = (message, extra = {}) => ({ reply: { message, ...extra } })
+
+test('cloud Timi does not send context, history, photo or writes while identity is unverified', async () => {
+  const { auth, calls, timi, notificationEvents } = setup(390, false, true)
+  auth.cloudSessionStatus = 'unverified'
+  await timi.send('Личное сообщение')
+  await timi.loadHistory()
+  assert.match(await timi.analyzePhoto('fixture'), /подтвердить аккаунт/u)
+  assert.equal(calls.length, 0)
+  assert.equal(timi.messages.value.length, 0)
+  assert.match(notificationEvents.at(-1)[1], /подтвердить аккаунт/u)
+  auth.cloudSessionStatus = 'verified'
+  const turn = timi.send('Личное сообщение')
+  assert.deepEqual(calls.map(c => c.url), ['/api/reminders','/api/friends'])
+  for (const call of calls) assert.equal(call.headers[SHARED_EXPECTED_ACCOUNT_HEADER], 'alice')
+  calls[0].resolve({ reminders: [] }); calls[1].resolve({ friends: [] })
+  await tick()
+  const act = calls[2]
+  assert.equal(act.url, '/api/ai/act')
+  assert.equal(act.headers[SHARED_EXPECTED_ACCOUNT_HEADER], 'alice')
+  act.reject({ status: 409, data: { data: { reason: 'account-mismatch' } } })
+  await turn
+  assert.equal(timi.messages.value.at(-1).failed, true)
+  assert.match(timi.messages.value.at(-1).text, /подтвердить аккаунт/u)
+})
+
+test('a stale mounted Timi instance cannot send another owner\'s prior chat', async () => {
+  const { auth, calls, timi, notificationEvents } = setup(390, false, true)
+  auth.currentUser = { id: 'bob' }
+  await timi.send('Новое сообщение')
+  assert.equal(calls.length, 0)
+  assert.match(notificationEvents.at(-1)[1], /подтвердить аккаунт/u)
+})
+
+test('temporary verification loss during context lookup suppresses the act request and retains a retryable turn', async () => {
+  const { auth, calls, timi } = setup(1280, false, true)
+  const turn = timi.send('Контекст')
+  auth.cloudSessionStatus = 'unverified'
+  calls[0].resolve({ reminders: [] }); calls[1].resolve({ friends: [] })
+  await turn
+  assert.equal(calls.length, 2)
+  assert.equal(timi.messages.value.at(-1).failed, true)
+  assert.match(timi.messages.value.at(-1).text, /подтвердить аккаунт/u)
+})
 const tick = () => new Promise(resolve => setImmediate(resolve))
 const card = { kind: 'task', id: 't1', boardId: 'b9', title: 'Доклад' }
 

@@ -404,7 +404,7 @@ const messageSource = await readFile(
 test('cancelling an answer stays silent and drops the late reply', () => {
   assert.match(timiSource, /const controller = new AbortController\(\)/)
   assert.match(timiSource, /signal: controller\.signal,/)
-  assert.match(timiSource, /if \(controller\.signal\.aborted\) return/)
+  assert.match(timiSource, /if \(controller\.signal\.aborted \|\| currentOwner\(\) !== owner\) return/)
   assert.match(timiSource, /if \(!controller\.signal\.aborted && chatId === activeChatId\.value && currentOwner\(\) === memoryOwner\) \{/)
   const cancelBody = timiSource.match(/function cancel\(\) \{([\s\S]*?)\n\s*\}/)?.[1]
   assert.ok(cancelBody, 'cancel function must exist')

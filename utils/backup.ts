@@ -8,6 +8,7 @@ import {
 } from '~/utils/accessStorage'
 import { persistWorkspaceStores } from '~/utils/emptyWorkspace'
 import { shouldPersistPersonalTask } from '~/shared/sharedBoardSyncPolicy'
+import { browserPersonalSyncJournal } from '~/shared/personalSyncPolicy'
 
 export const AUTO_BACKUP_KEY = 'carbon-autobackup-latest'
 
@@ -33,11 +34,9 @@ export type WorkspaceSnapshot = {
 }
 
 
-export const ACCOUNT_BACKUP_KEYS = [
-  'carbon-users',
-  'carbon-auth',
-  'carbon-onboarding',
-] as const
+// Workspace backups must never carry login records, password hashes, or
+// cached authenticated identities. Keep non-credential onboarding data.
+export const ACCOUNT_BACKUP_KEYS = ['carbon-onboarding'] as const
 
 
 export const WORKSPACE_BACKUP_KEYS = [...ACCESS_DATA_KEYS] as const
@@ -178,6 +177,28 @@ export function buildCloudWorkspaceSnapshot(options: { persist?: boolean } = {})
 }
 
 
+/** The old unscoped key is retained for explicit future recovery only.
+ * Never overwrite it or manufacture ownership from an old auth cache. */
+function scopedAutoBackupKey(expectedOwner?: string): string | null {
+  const auth = useAuthStore()
+  const owner = auth.isAuthenticated ? auth.currentUser?.id : undefined
+  if (!owner || (expectedOwner !== undefined && owner !== expectedOwner)) return null
+  const journal = browserPersonalSyncJournal()
+  if (journal.owner() !== owner || !journal.tab(owner) || journal.blocked(owner) || journal.restoring(owner)) return null
+  return AUTO_BACKUP_KEY + ':v2:' + encodeURIComponent(owner)
+}
+
+function assertBackupExportOwner() {
+  const auth = useAuthStore()
+  const owner = auth.isAuthenticated ? auth.currentUser?.id : undefined
+  const journal = browserPersonalSyncJournal()
+  const observed = journal.owner() || journal.legacyOwnerHint()
+  if ((observed && observed !== owner) ||
+      (owner && auth.authMode !== 'local' && (journal.owner() !== owner || !journal.tab(owner)))) {
+    throw new Error('Сначала подтвердите владельца рабочего пространства или сохраните конфликтующую копию через сверку.')
+  }
+}
+
 export function buildBackupPayload(): BackupPayload {
   if (!import.meta.client) {
     return {
@@ -188,6 +209,7 @@ export function buildBackupPayload(): BackupPayload {
     }
   }
 
+  assertBackupExportOwner()
   const workspace = buildWorkspaceSnapshot()
   const data = Object.fromEntries(
     STORAGE_KEYS.map((key) => [key, readStoredValue(key)])
@@ -201,16 +223,24 @@ export function buildBackupPayload(): BackupPayload {
   }
 }
 
-export function saveAutoBackup() {
+export function saveAutoBackup(expectedOwner?: string) {
   if (!import.meta.client) return null
+  const key = scopedAutoBackupKey(expectedOwner)
+  if (!key) return null
   const payload = buildBackupPayload()
-  localStorage.setItem(AUTO_BACKUP_KEY, JSON.stringify(payload))
+  // The key must still match after building the serialized workspace.
+  if (scopedAutoBackupKey(expectedOwner) !== key) return null
+  const raw = JSON.stringify(payload)
+  localStorage.setItem(key, raw)
+  if (localStorage.getItem(key) !== raw) throw new Error('Не удалось проверить сохранение резервной копии')
   return payload
 }
 
 export function readAutoBackup(): BackupPayload | null {
   if (!import.meta.client) return null
-  const parsed = safeParse(localStorage.getItem(AUTO_BACKUP_KEY), null)
+  const key = scopedAutoBackupKey()
+  if (!key) return null
+  const parsed = safeParse(localStorage.getItem(key), null)
   return isBackupPayload(parsed) ? parsed : null
 }
 
@@ -412,11 +442,20 @@ export function consumeBackupImportFlag() {
 
 
 export function workspaceFromBackupPayload(payload: BackupPayload): WorkspaceSnapshot | null {
-  if (payload.workspace && Object.keys(payload.workspace).length) {
-    return {
-      ...payload.workspace,
-      ...(payload.workspace.ui ? { ui: persistentUIState(payload.workspace.ui) } : {}),
+  if (payload.workspace !== undefined) {
+    const source = asRecord(payload.workspace)
+    if (!source) return null
+    const workspace: WorkspaceSnapshot = {}
+    const keys = ['user', 'tasks', 'calendarEvents', 'branches', 'rewards', 'tags', 'ui', 'settings'] as const
+    for (const key of keys) {
+      if (!Object.hasOwn(source, key)) continue
+      const state = asRecord(source[key])
+      if (!state) return null
+      workspace[key] = key === 'ui' ? persistentUIState(state) : state
     }
+    // A malformed or unrelated file must not be interpreted as a cloud reset.
+    if (Object.keys(workspace).length) return workspace
+    if (Object.keys(source).length) return null
   }
 
   if (!payload.data) return null
@@ -424,6 +463,7 @@ export function workspaceFromBackupPayload(payload: BackupPayload): WorkspaceSna
   const workspace: WorkspaceSnapshot = {}
   const user = asRecord(payload.data['carbon-user'])
   const tasks = asRecord(payload.data['carbon-tasks'])
+  const calendarEvents = asRecord(payload.data['carbon-calendar-events'])
   const branches = asRecord(payload.data['carbon-branches'])
   const rewards = asRecord(payload.data['carbon-rewards'])
   const tags = asRecord(payload.data['carbon-tags'])
@@ -432,6 +472,7 @@ export function workspaceFromBackupPayload(payload: BackupPayload): WorkspaceSna
 
   if (user) workspace.user = user
   if (tasks) workspace.tasks = tasks
+  if (calendarEvents) workspace.calendarEvents = calendarEvents
   if (branches) workspace.branches = branches
   if (rewards) workspace.rewards = rewards
   if (tags) workspace.tags = tags

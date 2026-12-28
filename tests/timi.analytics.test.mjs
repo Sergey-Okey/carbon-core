@@ -141,3 +141,41 @@ test('named board case-insensitive scope does not include unrelated active tasks
   assert.equal(guideNextStep('Удали задачи по всем доскам',workspace),null)
   assert.equal(guideNextStep('Общая статистика',{...workspace,boardsPartial:true}).analytics.partial,true)
 })
+
+test('analytics scope is explicit, never inferred from generic words that happen to name a board', () => {
+  const workspace = {
+    activeBoard: { id: 'b', name: 'Other' },
+    boards: [{ id: 'a', name: 'Прогресс', taskIds: ['x'] }, { id: 'b', name: 'Other', taskIds: ['y'] }, { id: 'c', name: 'Общая статистика', taskIds: ['z'] }],
+    tasks: [{ id: 'x', title: 'X', boardIds: ['a'] }, { id: 'y', title: 'Y', boardIds: ['b'] }, { id: 'z', title: 'Z', boardIds: ['c'] }],
+    nowLocal: '2026-12-28T08:00',
+  }
+  for (const [query, name, count] of [
+    ['Покажи прогресс по всем доскам', 'Все доски', 3],
+    ['Покажи прогресс', 'Other', 1],
+    ['Покажи статистику по доске Other', 'Other', 1],
+    ['Покажи статистику по доске «Общая статистика»', 'Общая статистика', 1],
+    ['Покажи статистику на этой доске', 'Other', 1],
+  ]) {
+    const actual = guideNextStep(query, workspace)
+    assert.equal(actual.analytics.boardName, name, query)
+    assert.equal(actual.analytics.visibleTasks, count, query)
+  }
+  assert.equal(guideNextStep('Покажи прогресс по всем доскам', { ...workspace, activeBoard: null }).analytics.visibleTasks, 3)
+  assert.equal(guideNextStep('Покажи статистику по доске Other', { ...workspace, activeBoard: null }).analytics.boardName, 'Other')
+  assert.equal(guideNextStep('Покажи статистику по доске Unknown', workspace), null)
+  assert.equal(guideNextStep('Покажи статистику по доске Other', { ...workspace, boards: [...workspace.boards, { id: 'd',name:'Other' }] }), null)
+  assert.equal(guideNextStep('Покажи прогресс по всем доскам', { ...workspace, activeBoardOnly: true }).analytics.partial, true)
+})
+
+test('all-board next-step request stays a next-step request; missing date does not label unscheduled tasks as today', () => {
+  assert.equal(guideNextStep('Что дальше по всем доскам', snapshot).intent, 'next')
+  assert.equal(guideNextStep('Проверь прогресс по всем доскам', snapshot).intent, 'next')
+  for (const q of ['Покажи статистику', 'Покажи статистику по всем доскам']) {
+    const noDate = guideNextStep(q, { ...snapshot, nowLocal: undefined }).analytics
+    assert.equal(noDate.dueToday, 0)
+    assert.deepEqual(noDate.dueTodayItems, [])
+    assert.equal(noDate.unscheduledTasks, 1)
+    const validDate = guideNextStep(q, { ...snapshot, nowLocal: '2026-12-25T15:01:00' }).analytics
+    assert.equal(validDate.overdueTasks, 2)
+  }
+})

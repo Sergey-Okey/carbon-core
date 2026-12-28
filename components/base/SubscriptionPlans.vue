@@ -36,9 +36,9 @@
             <h2 id="premium-title" class="plan-badge"><Crown :size="16" aria-hidden="true" />Полный доступ</h2>
             <div v-if="showOffer && offerOpen" class="plan-price-line">
               <strong>{{ SUBSCRIPTION_PRICE }} ₽</strong>
-              <span title="Календарный месяц доступа с момента оплаты">в месяц</span>
+              <span>в месяц</span>
             </div>
-            <p v-else-if="showOffer && offerOpen === false" class="plan-state" role="status">Акция завершилась</p>
+            <p v-else-if="showOffer && offerOpen === false" class="plan-state" role="status">Оформление подписки недоступно</p>
             <p v-else-if="hasAccess" class="plan-state" role="status">{{ activeLabel }}</p>
           </header>
           <div class="plan-top-content">
@@ -46,9 +46,9 @@
               <p v-if="showOffer && offerOpen && renewalConfirmed && checkoutAvailable" class="plan-note">
                 Автопродление — {{ SUBSCRIPTION_RENEWAL_PRICE }} ₽ в месяц
               </p>
-              <p v-if="pending" class="plan-note" role="status">Проверяем подписку…</p>
-              <template v-else-if="checkFailed">
-                <p class="plan-note" role="alert">Не удалось проверить подписку.</p>
+              <p v-if="pending || offerPending" class="plan-note" role="status">{{ pending ? 'Проверяем подписку…' : 'Проверяем доступность оплаты…' }}</p>
+              <template v-else-if="checkFailed || offerFailed">
+                <p class="plan-note" role="alert">{{ checkFailed ? 'Не удалось проверить подписку.' : 'Не удалось проверить доступность оплаты.' }}</p>
                 <AppButton class="plan-action" variant="primary" size="lg" @click="refresh(true)">Повторить проверку</AppButton>
               </template>
               <template v-else-if="hasAccess">
@@ -60,7 +60,7 @@
                 <template v-else-if="canCheckout && checkoutUrl">
                   <p class="plan-note">При оплате укажите почту аккаунта — <strong>{{ auth.currentUser?.email }}</strong></p>
                   <AppButton class="plan-action" variant="primary" size="lg" :href="checkoutUrl"
-                    target="_blank" rel="noopener noreferrer" @click="guardCheckout" @auxclick="guardCheckout">
+                    target="_blank" rel="noopener noreferrer" aria-label="Оформить подписку (откроется в новой вкладке)" @click="guardCheckout" @auxclick="guardCheckout">
                     Оформить подписку
                   </AppButton>
                 </template>
@@ -112,8 +112,11 @@ import { SUBSCRIPTION_PRICE } from '~/stores/access.store'
 import { SUBSCRIPTION_OFFER_END, SUBSCRIPTION_RENEWAL_PRICE, hasConfirmedRenewalPrice, remainingOfferSeconds } from '~/shared/subscriptionOffer'
 
 const auth = useAuthStore()
-const { pending, hasAccess, checkFailed, checkoutAvailable, entitlement, refresh } = useSubscriptionAccess()
+const { pending, hasAccess, checkFailed, offerPending, offerFailed, checkoutAvailable, entitlement, refresh } = useSubscriptionAccess()
 const paymentMissing = ref(false)
+let checkoutReturnOwner = ''
+let checkoutOpenedAt = 0
+let checkoutCheckedAt = 0
 const checkoutUrl = computed(() => entitlement.value?.checkoutUrl || '')
 const showOffer = computed(() => !pending.value && !checkFailed.value && !hasAccess.value)
 const renewalConfirmed = hasConfirmedRenewalPrice(SUBSCRIPTION_RENEWAL_PRICE)
@@ -123,6 +126,9 @@ const canCheckout = computed(() => showOffer.value && offerOpen.value === true &
 
 // Keep expiring values out of the prerendered HTML and the hydration pass.
 onMounted(() => {
+  window.addEventListener('focus', refreshOnPaymentReturn)
+  window.addEventListener('pageshow', refreshOnPaymentReturn)
+  document.addEventListener('visibilitychange', refreshOnVisible)
   watch(showOffer, (visible, _, onCleanup) => {
     offerOpen.value = null
     if (!visible) return
@@ -144,9 +150,38 @@ onMounted(() => {
   }, { immediate: true })
 })
 
+onBeforeUnmount(() => {
+  window.removeEventListener('focus', refreshOnPaymentReturn)
+  window.removeEventListener('pageshow', refreshOnPaymentReturn)
+  document.removeEventListener('visibilitychange', refreshOnVisible)
+})
+
 function guardCheckout(event: MouseEvent) {
   if (!remainingOfferSeconds(Date.now())) offerOpen.value = false
-  if (!canCheckout.value || !checkoutUrl.value || !auth.isAuthenticated) event.preventDefault()
+  if (!canCheckout.value || !checkoutUrl.value || !auth.isAuthenticated) {
+    event.preventDefault()
+    return
+  }
+  checkoutReturnOwner = auth.currentUser?.id || ''
+  checkoutOpenedAt = Date.now()
+  checkoutCheckedAt = 0
+}
+
+// Returning from hosted checkout is a reason to bypass the normal one-minute cache.
+// This never assumes the payment succeeded and only rechecks the same account.
+function refreshOnPaymentReturn() {
+  const now = Date.now()
+  if (!checkoutReturnOwner || !auth.isAuthenticated || auth.currentUser?.id !== checkoutReturnOwner || hasAccess.value || now - checkoutOpenedAt > 30 * 60_000) {
+    checkoutReturnOwner = ''
+    return
+  }
+  if (pending.value || now - checkoutCheckedAt < 5_000) return
+  checkoutCheckedAt = now
+  paymentMissing.value = false
+  void refresh(true)
+}
+function refreshOnVisible() {
+  if (document.visibilityState === 'visible') refreshOnPaymentReturn()
 }
 
 const freeFeatures = [
@@ -171,7 +206,7 @@ const activeLabel = computed(() => {
 async function checkAccess() {
   paymentMissing.value = false
   await refresh(true)
-  paymentMissing.value = !checkFailed.value && !hasAccess.value
+  paymentMissing.value = !pending.value && !checkFailed.value && !hasAccess.value
 }
 </script>
 

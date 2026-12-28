@@ -1,14 +1,17 @@
 import { onBeforeUnmount, onMounted, ref, watch, type ComputedRef } from 'vue'
 import type { TimiVoiceGrant } from './useTimi'
+import { SHARED_EXPECTED_ACCOUNT_HEADER } from '~/shared/sharedAccountBinding'
 
 type VoiceOptions = {
   enabled: ComputedRef<boolean>
+  account?: ComputedRef<string | undefined>
   onTranscript: (text: string) => void
   onSpeechBeat?: (strength: number) => void
 }
 type AudioReply = { audio: string; cues?: { at: number; strength: number }[] }
 type Recording = {
   controller: AbortController
+  owner?: string
   pressedAt: number
   startedAt?: number
   timer?: ReturnType<typeof setTimeout>
@@ -36,7 +39,8 @@ function stopTracks(stream?: MediaStream) {
   stream?.getTracks().forEach(track => track.stop())
 }
 
-export function useTimiVoice({ enabled, onTranscript, onSpeechBeat }: VoiceOptions) {
+export function useTimiVoice({ enabled, account, onTranscript, onSpeechBeat }: VoiceOptions) {
+  const headers = (owner?: string) => owner ? { [SHARED_EXPECTED_ACCOUNT_HEADER]: owner } : undefined
   const available = ref(false)
   const mode = ref<'idle' | 'listening' | 'thinking' | 'speaking'>('idle')
   const error = ref('')
@@ -105,6 +109,7 @@ export function useTimiVoice({ enabled, onTranscript, onSpeechBeat }: VoiceOptio
   }
 
   watch(enabled, reset, { flush: 'sync' })
+  if (account) watch(account, reset, { flush: 'sync' })
   onMounted(() => {
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') return
     mimeType = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/mp4;codecs=mp4a.40.2'].find(type => MediaRecorder.isTypeSupported(type)) ?? ''
@@ -136,7 +141,7 @@ export function useTimiVoice({ enabled, onTranscript, onSpeechBeat }: VoiceOptio
       const base64 = await audioBase64(audio)
       if (active !== session) return
       const result = await $fetch<{ text: string }>('/api/ai/voice', {
-        method: 'POST', signal: session.controller.signal, retry: 0, timeout: 25_000,
+        method: 'POST', headers: headers(session.owner), signal: session.controller.signal, retry: 0, timeout: 25_000,
         body: { audio: base64 },
       })
       if (active !== session) return
@@ -167,13 +172,13 @@ export function useTimiVoice({ enabled, onTranscript, onSpeechBeat }: VoiceOptio
     stopSpeech()
     primeSpeech()
     error.value = ''
-    const session: Recording = { pressedAt: performance.now(), controller: new AbortController() }
+    const session: Recording = { owner: account?.value, pressedAt: performance.now(), controller: new AbortController() }
     active = session
     preparing.value = true
     mode.value = 'listening'
     try {
       const capability = await $fetch<{ available: boolean }>('/api/ai/voice', {
-        signal: session.controller.signal, retry: 0, timeout: 7000,
+        headers: headers(session.owner), signal: session.controller.signal, retry: 0, timeout: 7000,
       })
       if (session !== active) return
       if (!capability.available) return fail(session, 'Голосовой режим ещё не подключён на сервере.')
@@ -219,7 +224,7 @@ export function useTimiVoice({ enabled, onTranscript, onSpeechBeat }: VoiceOptio
     }
     try {
       const { audio, cues = [] } = await $fetch<AudioReply>('/api/ai/speech', {
-        method: 'POST', body: reply, signal: controller.signal, retry: 0, timeout: 25_000,
+        method: 'POST', headers: headers(account?.value), body: reply, signal: controller.signal, retry: 0, timeout: 25_000,
       })
       if (playback !== controller) return
       const bytes = Uint8Array.from(atob(audio), char => char.charCodeAt(0))

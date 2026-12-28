@@ -1,3 +1,5 @@
+import { isTimiTaskOverdue } from '../../utils/timiTaskDue'
+import { isReminderDateKey } from '../../utils/reminderSchedule'
 import { normalizeTimiPlanStages } from '../../shared/timiPlanLimits'
 import { looksLikeSecret, type TimiReply, type TimiAction } from './aiProtocol'
 import type { AiPromptWorkspaceSnapshot } from './aiPrompt'
@@ -120,37 +122,32 @@ export function guideNextStep(input
 : string, snapshot: AiPromptWorkspaceSnapshot | null) {
   const line = commandText(input).toLocaleLowerCase()
   const support = /^(?:поддержи меня|помоги вернуться к цели|дай маленький шаг|я застрял[а]?)[ ]*$/iu.test(line)
-  const allBoardsRequest = /(?:по\s+всем\s+доск\p{L}*|на\s+всех\s+доск\p{L}*|по\s+всему\s+пространству|общ(?:ая|ую)\s+(?:статистик|аналитик|отч[её]т)|сводк[аеи]\s+по\s+доск)/iu.test(line)
+  const namedScope = line.match(/(?:^|\s)(?:на|по)\s+доск\p{L}*\s+(.+)$/iu)?.[1]?.trim().replace(/^[«"']|[»"']$/gu, '').trim()
+  const allBoardsRequest = !namedScope && /(?:по\s+всем\s+доск\p{L}*|на\s+всех\s+доск\p{L}*|по\s+всему\s+пространству|общ(?:ая|ую)\s+(?:статистик|аналитик|отч[её]т)|сводк[аеи]\s+по\s+доск)/iu.test(line)
   const review = /^(?:подведи итоги|что (?:у меня )?получилось)(?:\s+(?:по\s+всем\s+доск\p{L}*|на\s+всех\s+доск\p{L}*|по\s+всему\s+пространству|(?:по|на)\s+(?:этой|активной)\s+доск\p{L}*|(?:на|по)\s+доск\p{L}*\s+.+))?$/iu.test(line)
   const analyticsRequest = /^(?:(?:покажи|дай|сделай|проведи|подведи|проанализируй|оцени|проверь)\s+)?(?:(?:какая|какие|сколько)\s+)?(?:подробн\p{L}*\s+)?(?:статистик\p{L}*|аналитик\p{L}*|отч[её]т\p{L}*|продуктивност\p{L}*|нагрузк\p{L}*|просроченн\p{L}* задач\p{L}*|прогресс|задач\p{L}*\s+просрочен\p{L}*|что\s+просрочен\p{L}*)(?:\s+(?:по\s+всем\s+доск\p{L}*|на\s+всех\s+доск\p{L}*|по\s+всему\s+пространству|(?:по|на)\s+(?:этой|активной)\s+доск\p{L}*|(?:на|по)\s+доск\p{L}*\s+.+))?$/iu.test(line)
   const nextRequest = /^(?:что дальше|с чего начать|следующий шаг|покажи следующий шаг|какой следующий шаг|как продвигается цель|проверь прогресс)(?:\s+(?:по\s+всем\s+доск\p{L}*|на\s+всех\s+доск\p{L}*|по\s+всему\s+пространству|(?:по|на)\s+(?:этой|активной)\s+доск\p{L}*|(?:на|по)\s+доск\p{L}*\s+.+))?$/iu.test(line)
   if (!support && !review && !analyticsRequest && !nextRequest && !(allBoardsRequest && /^(?:общ(?:ая|ую)\s+(?:статистик|аналитик|отч[её]т)|сводк[аеи]\s+по\s+доск)/iu.test(line))) return null
   if (!snapshot) return null
   const active = snapshot.activeBoard
-  if (!active?.id) return null
   const boards = Array.isArray(snapshot.boards) ? snapshot.boards : []
-  const mentioned = boards.filter(board => {
-    if (!board || typeof board.name !== 'string') return false
-    const name = board.name.trim().toLocaleLowerCase()
-    return name && (line.includes('«' + name + '»') || line.includes('"' + name + '"') ||
-      line.split(/[^\p{L}\p{N}]+/u).includes(name) || (name.includes(' ') && line.includes(name)))
-  })
-  const longestMention = Math.max(0, ...mentioned.map(board => board.name.length))
-  const explicitMatches = mentioned.filter(board => board.name.length === longestMention)
-  if (explicitMatches.length > 1 || (!explicitMatches.length && !allBoardsRequest && /(?:на|по)\s+доск\p{L}*\s+.+/iu.test(line))) return null
-  if (allBoardsRequest && !explicitMatches.length) {
+  const explicitMatches = namedScope ? boards.filter(board => board && typeof board.name === 'string' && board.name.trim().toLocaleLowerCase() === namedScope) : []
+  if (namedScope && explicitMatches.length !== 1) return null
+  if (!allBoardsRequest && !namedScope && !active?.id) return null
+  if (allBoardsRequest) {
     const boardIds = new Set(boards.map(item => item.id))
     const allBoardTasks = [...new Map((Array.isArray(snapshot.tasks) ? snapshot.tasks : [])
       .filter(task => {
         if (!task || task.type === 'HABIT' || task.type === 'PURCHASE' ||
             typeof task.title !== 'string' || looksLikeSecret(task.title)) return false
         const ids = Array.isArray(task.boardIds) ? task.boardIds : []
-        return ids.length ? ids.some(id => boardIds.has(id)) : boards.some(board => (board.taskIds || []).includes(task.id) || (board.stages || []).some(stage => (stage.taskIds || []).includes(task.id) || (task.stageIds || []).includes(stage.id))) || Boolean(task.onBoard && boardIds.has(active.id))
+        return ids.length ? ids.some(id => boardIds.has(id)) : boards.some(board => (board.taskIds || []).includes(task.id) || (board.stages || []).some(stage => (stage.taskIds || []).includes(task.id) || (task.stageIds || []).includes(stage.id))) || Boolean(task.onBoard && active?.id && boardIds.has(active.id))
       })
       .map(task => [task.id, task] as const)).values()]
     const allStages = [...new Map(boards.flatMap(item => item.stages || [])
       .filter(stage => stage?.id).map(stage => [stage.id, stage] as const)).values()]
-    const today = typeof snapshot.nowLocal === 'string' ? snapshot.nowLocal.slice(0, 10) : ''
+    const day = typeof snapshot.nowLocal === 'string' ? snapshot.nowLocal.slice(0, 10) : ''
+    const today = isReminderDateKey(day) ? day : ''
     const dueInfo = (task: (typeof allBoardTasks)[number]) => {
       const due = typeof task.due === 'string' && /^\d{4}-\d{2}-\d{2}$/u.test(task.due) ? task.due : ''
       const time = typeof task.time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/u.test(task.time) ? task.time : ''
@@ -161,19 +158,17 @@ export function guideNextStep(input
     const openTasks = activeTasks.filter(task => !task.done)
     const overdueItems = openTasks.filter(task => {
       const { due, time } = dueInfo(task)
-      return Boolean(today && due && (due < today ||
-        (due === today && time && snapshot.nowLocal && due + 'T' + time < snapshot.nowLocal)))
+      return isTimiTaskOverdue(due, time, snapshot.nowLocal)
     }).slice(0, 5).map(task => ({ title: task.title.slice(0, 120), ...dueInfo(task) }))
-    const dueTodayItems = openTasks.filter(task => dueInfo(task).due === today)
+    const dueTodayItems = openTasks.filter(task => Boolean(today) && dueInfo(task).due === today)
       .slice(0, 5).map(task => ({ title: task.title.slice(0, 120), ...dueInfo(task) }))
     const unscheduledItems = openTasks.filter(task => !dueInfo(task).due)
       .slice(0, 5).map(task => ({ title: task.title.slice(0, 120) }))
     const overdueTasks = openTasks.filter(task => {
       const { due, time } = dueInfo(task)
-      return Boolean(today && due && (due < today ||
-        (due === today && time && snapshot.nowLocal && due + 'T' + time < snapshot.nowLocal)))
+      return isTimiTaskOverdue(due, time, snapshot.nowLocal)
     }).length
-    const partial = Boolean(snapshot.tasksPartial || snapshot.boardsPartial || snapshot.planning?.partial ||
+    const partial = Boolean(snapshot.activeBoardOnly || snapshot.tasksPartial || snapshot.boardsPartial || snapshot.planning?.partial ||
       boards.some(item => item.partial || item.branchesPartial || item.stagesPartial || item.dependenciesPartial))
     const completedStages = allStages.filter(stage => stage.status === 'completed').length
     const analytics = {
@@ -182,7 +177,7 @@ export function guideNextStep(input
       completedTasks,
       openTasks: openTasks.length,
       overdueTasks,
-      dueToday: openTasks.filter(task => dueInfo(task).due === today).length,
+      dueToday: openTasks.filter(task => Boolean(today) && dueInfo(task).due === today).length,
       unscheduledTasks: openTasks.filter(task => !dueInfo(task).due).length,
       overdueItems: (analyticsRequest || (allBoardsRequest && !review)) && !nextRequest ? overdueItems : [],
       dueTodayItems: (analyticsRequest || (allBoardsRequest && !review)) && !nextRequest ? dueTodayItems : [],
@@ -200,7 +195,7 @@ export function guideNextStep(input
       partial,
     }
     return {
-      intent: review && !analyticsRequest ? 'review' : 'analytics',
+      intent: nextRequest ? 'next' : review && !analyticsRequest ? 'review' : 'analytics',
       boardName: 'Все доски',
       analytics,
       visibleStages: allStages.length,
@@ -211,9 +206,9 @@ export function guideNextStep(input
       candidate: null,
     }
   }
-  const board = explicitMatches[0] || boards.find(item => item.id === active.id)
+  const board = explicitMatches[0] || boards.find(item => item.id === active?.id)
   if (!board?.id) return null
-  const activeBoardRequest = board.id === active.id
+  const activeBoardRequest = board.id === active?.id
   const plan = activeBoardRequest ? snapshot.planning : undefined
   const stages = Array.isArray(board.stages) ? board.stages.filter(stage => stage?.id) : []
   const activeStages = new Set(stages.filter(stage => stage.status === 'active').map(stage => stage.id))
@@ -224,7 +219,8 @@ export function guideNextStep(input
   const conflicts = Array.isArray(board.conflicts) ? board.conflicts : Array.isArray(plan?.conflicts) ? plan.conflicts : []
   const linked = new Set(stages.filter(stage => !done.has(stage.id)).map(stage => stage.id))
   const nowLocal = typeof snapshot.nowLocal === 'string' ? snapshot.nowLocal : ''
-  const today = nowLocal.slice(0, 10)
+  const day = nowLocal.slice(0, 10)
+  const today = isReminderDateKey(day) ? day : ''
   const boardTasks = (Array.isArray(snapshot.tasks) ? snapshot.tasks : []).filter(task => {
     if (!task || task.type === 'HABIT' || task.type === 'PURCHASE' || typeof task.title !== 'string' || looksLikeSecret(task.title)) return false
     const stageIds = Array.isArray(task.stageIds) ? task.stageIds : []
@@ -240,7 +236,7 @@ export function guideNextStep(input
     acc.open += 1
     const due = typeof task.due === 'string' && /^\d{4}-\d{2}-\d{2}$/u.test(task.due) ? task.due : ''
     const time = typeof task.time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/u.test(task.time) ? task.time : ''
-    if (due && today && (due < today || (due === today && time && nowLocal && due + 'T' + time < nowLocal))) acc.overdue += 1
+    if (isTimiTaskOverdue(due, time, nowLocal)) acc.overdue += 1
     if (due && today && due === today) acc.dueToday += 1
     if (!due) acc.unscheduled += 1
     return acc
@@ -257,9 +253,9 @@ export function guideNextStep(input
   const overdueItems = boardTasks.filter(task => {
     if (task.done || task.archived || !today) return false
     const { due, time } = dueInfo(task)
-    return Boolean(due && (due < today || (due === today && time && nowLocal && due + 'T' + time < nowLocal)))
+    return isTimiTaskOverdue(due, time, nowLocal)
   }).slice(0, 5).map(task => ({ title: task.title.slice(0, 120), ...dueInfo(task) }))
-  const dueTodayItems = boardTasks.filter(task => !task.done && !task.archived && dueInfo(task).due === today)
+  const dueTodayItems = boardTasks.filter(task => !task.done && !task.archived && Boolean(today) && dueInfo(task).due === today)
     .slice(0, 5).map(task => ({ title: task.title.slice(0, 120), ...dueInfo(task) }))
   const unscheduledItems = boardTasks.filter(task => !task.done && !task.archived && !dueInfo(task).due)
     .slice(0, 5).map(task => ({ title: task.title.slice(0, 120) }))
@@ -294,7 +290,7 @@ export function guideNextStep(input
     const due = typeof task.due === 'string' && /^\d{4}-\d{2}-\d{2}$/u.test(task.due) ? task.due : ''
     const time = typeof task.time === 'string' ? task.time : ''
     const conflict = due && time && conflicts.includes(due + 'T' + time)
-    const overdue = due && today && (due < today || (due === today && time && due + 'T' + time < nowLocal))
+    const overdue = isTimiTaskOverdue(due, time, nowLocal)
     if (conflict || (due && today && due > today)) return []
     const activeLink = eligible.find(id => activeStages.has(id))
     return [{ task, stage: stages.find(stage => stage.id === (activeLink ?? eligible[0])), rank: overdue ? 0 : due === today ? 1 : activeLink ? 2 : 3, due }]

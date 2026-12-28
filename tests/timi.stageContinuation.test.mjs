@@ -4,6 +4,7 @@ import test from 'node:test'
 import { runInNewContext } from 'node:vm'
 import { createJiti } from 'jiti'
 import ts from 'typescript'
+import { SHARED_EXPECTED_ACCOUNT_HEADER } from '../shared/sharedAccountBinding.ts'
 
 const jiti = createJiti(import.meta.url)
 const { continuationItems, continuationPath, placeContinuation } = await jiti.import('../utils/stageContinuation.ts')
@@ -60,7 +61,8 @@ function board() {
   const history = []
   const tasks = [{ id: 'original', title: 'Original' }]
   const state = {
-    AbortController, continuationItems, continuationPath, placeContinuation,
+    AbortController, continuationItems, continuationPath, placeContinuation, SHARED_EXPECTED_ACCOUNT_HEADER,
+    auth: { currentUser: { id: 'alice' }, authMode: 'cloud', cloudSessionStatus: 'verified' },
     uiStore: { activeNav: 'board' }, canEditSharedBoard: { value: true },
     stageProposals: { value: null }, weekCapacity: { value: 2 },
     branchesStore: {
@@ -92,8 +94,8 @@ function board() {
     buildTimiSnapshot: () => ({}), planStageLook: () => ({}),
     watch() {}, onBeforeUnmount() {}, nextTick() {}, framePreview() {}, syncNodesAndEdges() {},
     warning(message) { state.warningMessage = message },
-    async $fetch(url, { body }) {
-      state.request = { url, body }
+    async $fetch(url, { body, headers }) {
+      state.request = { url, body, headers }
       return { reply: { widget: { items: [
         { label: 'B2', hint: 'First' }, { label: 'C', hint: 'Second' }, { label: 'D' },
       ] } } }
@@ -103,6 +105,17 @@ function board() {
   return state
 }
 
+test('stage proposal stops when cloud identity is unverified and binds a verified owner', async () => {
+  const b = board()
+  b.auth.cloudSessionStatus = 'unverified'
+  await b.proposeStageBundles('a')
+  assert.equal(b.request, undefined)
+  assert.match(b.warningMessage, /аккаунт/u)
+  b.auth.cloudSessionStatus = 'verified'
+  await b.proposeStageBundles('a')
+  assert.equal(b.request.headers[SHARED_EXPECTED_ACCOUNT_HEADER], 'alice')
+  assert.ok(b.stageProposals.value)
+})
 test('continuation gives a useful error when the model is unavailable or rate-limited', async () => {
   for (const [statusCode, expected] of [[503, /нет ключа модели/], [429, /Слишком много запросов/]]) {
     const b = board()

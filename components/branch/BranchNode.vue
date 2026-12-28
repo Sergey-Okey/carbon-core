@@ -192,6 +192,7 @@ watch(
   { immediate: true }
 )
 function handleClickOutside(event: MouseEvent) {
+  if (!isPinned.value) return
   const el = document.getElementById(`node-${props.data.branchId}`)
   if (el && !el.contains(event.target as Node)) {
     isPinned.value = false
@@ -199,8 +200,12 @@ function handleClickOutside(event: MouseEvent) {
   }
 }
 
-onMounted(() => document.addEventListener('click', handleClickOutside))
-onUnmounted(() => document.removeEventListener('click', handleClickOutside))
+// Only pinned cards need an outside-click listener; unpinned graph nodes do not.
+watch(isPinned, (pinned, _previous, onCleanup) => {
+  if (!pinned || !import.meta.client) return
+  document.addEventListener('click', handleClickOutside)
+  onCleanup(() => document.removeEventListener('click', handleClickOutside))
+})
 </script>
 
 <style scoped lang="scss">

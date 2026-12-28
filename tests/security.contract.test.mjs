@@ -44,7 +44,7 @@ test('CORS allowlist is restricted by configured origins and environment', async
   assert.match(cors, /access-control-allow-credentials',\s*'true'/)
   assert.match(cors, /access-control-allow-methods',\s*'GET,POST,PUT,PATCH,DELETE,OPTIONS'/)
   assert.match(cors, /access-control-allow-headers',\s*'content-type,authorization'/)
-  assert.match(cors, /access-control-allow-headers',\s*'content-type,authorization,x-attachment-offset'/)
+  assert.match(cors, /access-control-allow-headers',\s*'content-type,authorization,x-attachment-offset,' \+ SHARED_EXPECTED_ACCOUNT_HEADER/)
   assert.match(cors, /event\.method === 'OPTIONS'/)
   assert.match(cors, /setResponseStatus\(event, 204\)/)
   assert.doesNotMatch(cors, /\*/)
@@ -237,5 +237,12 @@ test('shared board expected-account binding is a scoped consistency check and CO
   assert.match(auth, /statusCode: 409[\s\S]{0,100}SHARED_ACCOUNT_MISMATCH/)
   assert.match(auth, /headerCount > 1/)
   assert.match(auth, /isSharedBoardLivePath\(event.path\)/)
-  assert.match(cors, /isSharedBoardApiPath\(event.path\)[\s\S]{0,150}SHARED_EXPECTED_ACCOUNT_HEADER/)
+  const scopedBranch = cors.match(/else if \(isTimiAccountBindingPath\(event\.path\) \|\| isSharedBoardApiPath\(event\.path\) \|\| \[([^\]]+)\]\.includes\(event\.path\.split\('\?'\)\[0\] \|\| ''\)\) \{\s*setHeader\(event, 'access-control-allow-headers', 'content-type,authorization,' \+ SHARED_EXPECTED_ACCOUNT_HEADER\)\s*\} else \{\s*setHeader\(event, 'access-control-allow-headers', 'content-type,authorization'\)/)
+  assert.ok(scopedBranch, 'expected-account header must use exact path membership and not be in the default branch')
+  const paths = scopedBranch[1].split(',').map(path => path.trim())
+  for (const route of ['/api/auth/account', '/api/backup', '/api/backup/restore', '/api/reminders', '/api/reminders/action', '/api/notifications', '/api/notifications/read', '/api/notifications/rules']) {
+    assert.ok(paths.includes("'" + route + "'"), 'missing exact scoped path: ' + route)
+  }
+  assert.ok(paths.every(path => /^'\/api\/[a-z/-]+'$/.test(path)), 'scope must contain only explicit API paths')
+  assert.match(cors, /'\/api\/backup', '\/api\/backup\/restore'/)
 })

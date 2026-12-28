@@ -36,6 +36,8 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger'
 
 import { trackFunnel } from '~/utils/onboardingFunnel'
 import { seedDemoWorkspaceIfNeeded } from '~/utils/demoSeed'
+import { getLocalDateKey } from '~/utils/analyticsMath'
+import { landingShowcaseTicks } from '~/utils/landingShowcaseDates'
 import CollabMotionBoard from '~/components/base/CollabMotionBoard.vue'
 import LandingTimiIntro from '~/components/base/LandingTimiIntro.vue'
 
@@ -46,7 +48,7 @@ definePageMeta({
 useSeoMeta({
   title: 'COF Board — цели и задачи на доске',
   description:
-    'Опишите цель одной фразой — COF Board разложит её на этапы и задачи. Доска, привычки, календарь и аналитика. Демо без регистрации.',
+    'Собирайте цели, этапы и задачи на одной доске. Привычки, календарь и аналитика. Демо без регистрации.',
   ogTitle: 'COF Board — от цели до плана',
   ogDescription:
     'Собирайте цель, этапы и задачи на доске. Привычки, календарь и аналитика. Демо без регистрации.',
@@ -95,7 +97,9 @@ const rootRef = ref<HTMLElement | null>(null)
 const flowRailRef = ref<HTMLElement | null>(null)
 const scrolled = ref(false)
 const menuOpen = ref(false)
-const year = new Date().getFullYear()
+// The prerender payload and hydration must use the exact same calendar day.
+const showcaseDate = useState('landing-showcase-date', () => getLocalDateKey(new Date()))
+const year = computed(() => Number(showcaseDate.value.slice(0, 4)))
 
 let matchMediaController: ReturnType<
   ReturnType<typeof useGSAP>['matchMedia']
@@ -485,18 +489,7 @@ const showcaseYTicks = (() => {
     pct: ((steps - index) / steps) * 100,
   }))
 })()
-const showcaseXTicks = (() => {
-  const today = new Date()
-  today.setHours(12, 0, 0, 0)
-  return [0, Math.floor(showcaseDays.length / 2), showcaseDays.length - 1].map((index) => {
-    const date = new Date(today)
-    date.setDate(date.getDate() - (showcaseDays.length - 1 - index))
-    return {
-      label: date.toLocaleDateString('ru-RU', { day: '2-digit', month: 'short' }),
-      left: `${((index + 0.5) / showcaseDays.length) * 100}%`,
-    }
-  })
-})()
+const showcaseXTicks = computed(() => landingShowcaseTicks(showcaseDate.value, showcaseDays.length))
 
 const showcaseHours = (() => {
   const labels = [7, 8, 9, 10, 11, 12, 14, 15, 16, 17, 18, 19, 20, 21, 22]
@@ -761,6 +754,8 @@ async function startDemo(): Promise<void> {
 }
 
 onMounted(() => {
+  // Refresh only after hydration, including visits to yesterday's prerender.
+  showcaseDate.value = getLocalDateKey(new Date())
   document.documentElement.classList.add('is-onboarding')
 
   settingsStore.hydratePersistedSettings()
@@ -1680,8 +1675,6 @@ onBeforeUnmount(() => {
                 class="fnode fnode--branch"
                 :class="{ 'is-expanded': flowPinned[flowGoal.id] }"
                 data-flow-card="goal"
-                aria-hidden="true"
-                inert
               >
                 <div class="fnode__main">
                   <div class="fnode__head">
@@ -1697,6 +1690,7 @@ onBeforeUnmount(() => {
                       class="fnode__chev"
                       :aria-expanded="Boolean(flowPinned[flowGoal.id])"
                       aria-label="Подробности цели"
+                      aria-controls="flow-goal-description"
                       @click="toggleFlowNode(flowGoal.id)"
                     >
                       <ChevronDown :size="16" aria-hidden="true" />
@@ -1714,7 +1708,7 @@ onBeforeUnmount(() => {
                   </div>
                 </div>
 
-                <div class="fnode__details">
+                <div id="flow-goal-description" class="fnode__details">
                   <section class="fnode__detail">
                     <h4 class="fnode__detail-label">Описание</h4>
                     <p class="fnode__detail-text">{{ flowGoal.description }}</p>
@@ -2249,7 +2243,10 @@ onBeforeUnmount(() => {
 
         <section id="collab" class="collab" aria-labelledby="collab-title">
           <div class="shell collab__inner">
-            <h2 id="collab-title" class="collab__title section-title" data-collab-reveal>Планируйте вместе на одной доске</h2>
+            <div class="collab__head" data-collab-reveal>
+              <h2 id="collab-title" class="collab__title section-title">Планируйте вместе на одной доске</h2>
+              <p class="collab__note">Совместные доски доступны по подписке.</p>
+            </div>
             <CollabMotionBoard class="collab__board" />
           </div>
         </section>
@@ -2380,6 +2377,7 @@ onBeforeUnmount(() => {
                     Если вам нравится COF и вы хотите поддержать его развитие,
                     буду благодарен за любой донат. Даже небольшая сумма поможет
                     оплачивать серверы, развивать проект и делать его лучше.
+                    Поддержка не оформляет и не продлевает подписку.
                   </p>
                 </div>
               </div>
@@ -5413,6 +5411,20 @@ html.light-theme .drow--windows .drow__icon {
   display: grid;
   gap: var(--space-8);
   align-content: center;
+}
+
+.collab__head {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+}
+
+.collab__note {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+  text-align: center;
 }
 
 .cross-device {

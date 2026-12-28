@@ -174,6 +174,11 @@ for (const mode of ['register', 'login'] as const) {
     await expect(formPanel.locator('input[type=tel]')).toHaveCount(0)
     await expect(formPanel.locator('header')).not.toContainText(/телефон/i)
     await expect(form.getByLabel('Электронная почта', { exact: true })).toHaveAttribute('autocomplete', 'username')
+    await expect(form.getByLabel('Электронная почта', { exact: true })).toHaveAttribute('inputmode', 'email')
+    for (const input of await form.locator('input[autocomplete]').all()) {
+      await expect(input).toHaveAttribute('aria-required', 'true')
+      expect(await input.evaluate(el => (el as HTMLInputElement).required)).toBe(false)
+    }
     await expect(form.getByLabel('Пароль', { exact: true })).toHaveAttribute('autocomplete',
       mode === 'register' ? 'new-password' : 'current-password')
     await expect(form.locator('input[type=password]')).toHaveCount(mode === 'register' ? 2 : 1)
@@ -253,8 +258,16 @@ test('returning users can recover access from email login without losing their a
   const recovery = page.getByRole('region', { name: 'Сброс пароля' })
   await expect(recovery.locator('input[type=password]')).toHaveCount(0)
   await expect(recovery.getByLabel('Электронная почта', { exact: true })).toHaveValue('name@example.org')
+  await expect(recovery.getByLabel('Электронная почта', { exact: true })).toHaveAttribute('inputmode', 'email')
+  await expect(recovery.getByLabel('Электронная почта', { exact: true })).toHaveAttribute('aria-required', 'true')
+  expect(await recovery.getByLabel('Электронная почта', { exact: true }).evaluate(el => (el as HTMLInputElement).required)).toBe(false)
   await expect(recovery.getByLabel('Электронная почта', { exact: true })).toBeFocused()
   await expect(recovery.getByRole('button', { name: 'Отправить письмо' })).toBeVisible()
+  await recovery.getByLabel('Электронная почта', { exact: true }).fill('invalid-address')
+  await recovery.getByRole('button', { name: 'Отправить письмо' }).click()
+  // Custom validation announces the error before any password reset request.
+  await expect(recovery.getByLabel('Электронная почта', { exact: true })).toHaveAttribute('aria-invalid', 'true')
+  await recovery.getByLabel('Электронная почта', { exact: true }).fill('name@example.org')
   await recovery.getByRole('button', { name: 'Вернуться ко входу' }).click()
   await expect(page.getByRole('heading', { name: 'Вход по почте' })).toBeVisible()
   await expect(address).toHaveValue('name@example.org')

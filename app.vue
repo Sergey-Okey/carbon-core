@@ -10,6 +10,7 @@
 
 <script setup lang="ts">
 import { useDebounceFn } from "@vueuse/core";
+import { SHARED_EXPECTED_ACCOUNT_HEADER } from "~/shared/sharedAccountBinding";
 import { timiSyncGate, type TimiSyncResult } from "~/shared/timiSyncGuard";
 import { browserPersonalSyncJournal, decidePersonalSync, equivalentLegacyWorkspace, isSyncFingerprint, personalSyncFingerprint, type PersonalSyncBase } from "~/shared/personalSyncPolicy";
 import { timiSyncFingerprintInput } from "~/shared/timiSyncFingerprint";
@@ -38,6 +39,7 @@ import { recordMilestone } from "~/utils/onboardingFunnel";
 import { getLocalDateKey } from "~/utils/analyticsMath";
 import { LEGACY_APP_QUERY_KEYS } from "~/utils/appRoute";
 import { isMobileViewportNow } from "~/utils/mobileViewport";
+import { millisecondsUntilDailyReset } from "~/utils/dailyReset";
 
 const fatalError = useError()
 const route = useRoute()
@@ -312,12 +314,15 @@ function acknowledgePersonalSync(owner: string, cloud: string, local: string, st
 }
 
 function localWorkspaceIsFresh() {
-  return !tasksStore.tasks.length && !tasksStore.deletedTasks.length &&
-    !tasksStore.completedTasksHistory.length && !tasksStore.completionLog.length &&
-    !calendarEventsStore.events.length && !tagsStore.tags.length && !rewardsStore.rewards.length &&
+  // An empty task list is not proof of an empty business workspace.
+  return userStore.leaguePoints === 0 && userStore.completedTasksCount === 0 &&
+    !tasksStore.tasks.length && !tasksStore.deletedTasks.length &&
+    !tasksStore.completedTasksHistory.length && !tasksStore.completionLog.length && !tasksStore.purgedTaskIds.length &&
+    !calendarEventsStore.events.length && !calendarEventsStore.calendarReminderLinks.length &&
+    !tagsStore.tags.length && !rewardsStore.rewards.length &&
     branchesStore.boards.length <= 1 && branchesStore.boards.every(board =>
-      board.name === "Доска" && !board.shared && !board.branches.length && !board.edges.length) &&
-    !branchesStore.branches.length;
+      board.name === "Доска" && !board.shared && !board.branches.length && !board.edges.length && !board.tasks?.length) &&
+    !branchesStore.branches.length && !branchesStore.edges.length;
 }
 
 async function establishPersonalSync(owner: string, fresh = false) {
@@ -325,6 +330,8 @@ async function establishPersonalSync(owner: string, fresh = false) {
   const blocked = isPersonalBlocked(owner);
   if (journal.restoring(owner) || journal.archives(owner).length > 0) { freezePersonalSync(owner); return false; }
   if (!blocked) stripDemoWorkspaceIfPresent();
+  // A stale caller/UI marker cannot bypass the current business-state proof.
+  fresh = fresh && localWorkspaceIsFresh();
   const ownerAtStart = observedWorkspaceOwner(journal);
   const draft = journal.readDraft(owner);
   const pendingDraft = journal.readDraft(owner, true);
@@ -456,7 +463,7 @@ async function recoverPersonalSyncConflict() {
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
     resumeShared = sharedSync.pauseForWorkspaceReplacement();
-    emptyWorkspaceStores({ keepInbox: true });
+    emptyWorkspaceStores({ keepInbox: true, foreignWorkspace: foreign });
     if (!applyCloudWorkspace(data.state, owner)) throw new Error("Cloud workspace could not be loaded");
     persistWorkspaceStores();
     rememberCloudBaseline(data.state, owner);
@@ -508,6 +515,7 @@ async function handleCollapseRestore() {
       exportedAt?: string;
     }>(getBackendUrl("/api/backup/restore"), {
       method: "POST",
+      headers: { [SHARED_EXPECTED_ACCOUNT_HEADER]: restoreUserId },
       ...getBackendFetchOptions(),
       body: { userId: restoreUserId, baseFingerprint: personalBase.cloud },
     });
@@ -624,15 +632,11 @@ async function initializeApplication() {
 
   const guardedOwner = authStore.currentUser?.id;
   const timiSyncPaused = Boolean(guardedOwner && timiSyncGate.active(guardedOwner));
-  const workspaceReset =
-    !timiSyncPaused && import.meta.client &&
-    sessionStorage.getItem("cof-workspace-reset") === "1";
-  if (workspaceReset) {
-    if (guardedOwner && canSyncToCloud()) {
-      try { personalJournal().markReset(guardedOwner); } catch { freezePersonalSync(guardedOwner); }
-    }
+  // Legacy ownerless flags are not authorization to erase this account.
+  // An explicit cloud reset already saved an owner-scoped journal/CAS intent.
+  if (import.meta.client) {
     sessionStorage.removeItem("cof-workspace-reset");
-    emptyWorkspaceStores({ includePrefs: true });
+    consumeBackupImportFlag();
   }
 
   migrateLegacyCalendarEvents();
@@ -656,7 +660,6 @@ async function initializeApplication() {
     try {
       const initialSyncUserId = authStore.currentUser?.id;
       if (!initialSyncUserId) throw new Error("Cloud session has no user identity");
-      if (consumeBackupImportFlag()) personalJournal().markReset(initialSyncUserId);
       const freshMarker = sessionStorage.getItem("cof-workspace-fresh") === "1";
       if (freshMarker) { sessionStorage.removeItem("cof-workspace-fresh"); stripDemoWorkspaceIfPresent(); }
       // A stale demo-exit marker is not authority to empty a real workspace.
@@ -1168,16 +1171,11 @@ function pruneExpiredTaskRecords() {
 }
 
 function scheduleNextReset() {
-  const now = new Date();
-  const next4AM = new Date(now);
-  next4AM.setDate(now.getDate() + 1);
-  next4AM.setHours(4, 0, 0, 0);
-
   dailyResetTimer = window.setTimeout(() => {
     tasksStore.resetDailyTasks();
     pruneExpiredTaskRecords();
     scheduleNextReset();
-  }, next4AM.getTime() - now.getTime());
+  }, millisecondsUntilDailyReset());
 }
 
 
@@ -1198,8 +1196,8 @@ function rememberPendingPersonalDraft(owner: string) {
 function autoBackupOnPageHide(event: PageTransitionEvent) {
   if (event.persisted) return;
   const owner = authStore.currentUser?.id;
-  if (!accessStore.isDemo && settingsStore.autoBackup) {
-    try { saveAutoBackup(); settingsStore.recordBackup(); } catch { /* local journal still gets a chance */ }
+  if (!accessStore.isDemo && settingsStore.autoBackup && owner && personalReadyOwner === owner && !timiSyncGate.active(owner)) {
+    try { if (saveAutoBackup(owner)) settingsStore.recordBackup(); } catch { /* local journal still gets a chance */ }
   }
   if (owner && canSyncToCloud()) rememberPendingPersonalDraft(owner);
 }

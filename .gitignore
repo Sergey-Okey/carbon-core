@@ -81,3 +81,6 @@ agents/templates/*.png
 
 # История прогонов тестов: машинная, её пишет npm run tests:run на месте.
 tests/runs.jsonl
+
+# Machine-local Codex MCP connections
+.codex/config.toml

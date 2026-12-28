@@ -93,7 +93,8 @@ test('all requests show actual work phases and only confirmed actions', () => {
   assert.match(summary, /Откройте нужную доску/)
   const progress = read('server/api/ai/progress.get.ts')
   assert.match(progress, /enforceRateLimit/)
-  assert.match(progress, /readOAuthSession\(event\)\?\.id/)
+  assert.match(progress, /const session = readOAuthSession\(event\)/)
+  assert.match(progress, /requireOptionalAccountBinding\(event, session\?\.id\)[\s\S]*enforceRateLimit\(event[\s\S]*readTimiProgressState\(event, session\?\.id,/)
   assert.match(progress, /no-store/)
 })
 

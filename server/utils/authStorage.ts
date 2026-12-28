@@ -482,18 +482,33 @@ export async function upsertOAuthAccount(profile: OAuthProfile, termsVersion = '
   `
 
   if (byProvider.length) {
-    const rows = await sql`
-      UPDATE cof_users
-      SET
-        email = ${email},
-        name = ${profile.name},
-        avatar = CASE WHEN avatar_customized THEN avatar ELSE ${profile.avatar} END,
-        email_verified_at = COALESCE(email_verified_at, NOW()),
-        updated_at = NOW()
-      WHERE id = ${String(byProvider[0].id)}
-      RETURNING id, email, name, avatar, bio, provider, public_code, created_at
-    `
-    return { user: mapAccount(await ensureUserPublicCode(sql, rows[0] as Record<string, unknown>)), created: false }
+    // Email is verified by the provider. Rotate its authority under the same
+    // account lock used for issuing/redeeming password-reset links. A link
+    // sent to an old address must not survive the verified address change.
+    await ensurePasswordResetTable(sql)
+    const accountId = String(byProvider[0].id)
+    const updated = await withDatabaseTransaction(async tx => {
+      const current = (await tx`SELECT id, email FROM cof_users WHERE id = ${accountId} FOR UPDATE`)[0]
+      if (!current) throw createError({ statusCode: 409, statusMessage: 'Account identity changed. Sign in again.' })
+      const emailChanged = String(current.email).trim().toLowerCase() !== email
+      const rows = await tx`
+        UPDATE cof_users
+        SET
+          email = ${email},
+          name = ${profile.name},
+          avatar = CASE WHEN avatar_customized THEN avatar ELSE ${profile.avatar} END,
+          email_verified_at = CASE WHEN ${emailChanged} THEN NOW() ELSE COALESCE(email_verified_at, NOW()) END,
+          updated_at = NOW()
+        WHERE id = ${accountId}
+        RETURNING id, email, name, avatar, bio, provider, public_code, created_at
+      `
+      if (emailChanged) await tx`
+        UPDATE cof_password_reset_tokens SET used_at = NOW()
+        WHERE user_id = ${accountId} AND used_at IS NULL
+      `
+      return rows[0]
+    })
+    return { user: mapAccount(await ensureUserPublicCode(sql, updated)), created: false }
   }
 
   
@@ -508,9 +523,10 @@ export async function upsertOAuthAccount(profile: OAuthProfile, termsVersion = '
         avatar = CASE WHEN avatar_customized THEN avatar ELSE COALESCE(NULLIF(${profile.avatar}, ''), avatar) END,
         email_verified_at = COALESCE(email_verified_at, NOW()),
         updated_at = NOW()
-      WHERE id = ${String(byEmail[0].id)}
+      WHERE id = ${String(byEmail[0].id)} AND email = ${email}
       RETURNING id, email, name, avatar, bio, provider, public_code, created_at
     `
+    if (!rows[0]) throw createError({ statusCode: 409, statusMessage: 'Account identity changed. Sign in again.' })
     return { user: mapAccount(await ensureUserPublicCode(sql, rows[0] as Record<string, unknown>)), created: false }
   }
 

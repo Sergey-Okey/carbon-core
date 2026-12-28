@@ -26,9 +26,7 @@
 | Визуальные эталоны | `npm run test:visual` | локально, если доступны; не заменяют ручную проверку UI |
 | Безопасность | `npm run test:security` | трогал `server/`, auth, лимиты |
 | Атаки и нагрузка | `npm run test:attack`, `npm run load:check` | только Цербер, локально |
-| Карточки ролей | `npm run agents:cards:check` | менял `docs/agents/**` или AGENTS.md |
-| Пресеты DSH | `npm run agents:dsh:presets:check`, `npm run agents:dsh:bundle:check` | менял `docs/agents/registry.json`, тела карточек или `docs/agents/dsh/**` |
-| Счёт ролей | `npm run agents:roster` | HR анализирует только разрешённую проектную выборку; архивирование требует отдельной согласованной миграции состава |
+| Роли и навыки Codex | `npm run agents:check` | менял `docs/agents/**`, `.codex/agents/` или AGENTS.md |
 | Чистота репозитория | `npm run clean:repo` | перед сдачей |
 | Релиз | `npm run release:check` | перед выкладкой: отдельная loopback PostgreSQL, локальный HTTP-стенд без БД, ни одного пропуска |
 

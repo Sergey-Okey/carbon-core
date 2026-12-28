@@ -35,4 +35,4 @@
 
 ## Что здесь не описано
 
-Продукт и его история — [README.md](../../README.md) и `docs/design/**`. Устройство проекта, onboarding и модульная карта — [docs/wiki/README.md](../wiki/README.md). Карточки ролей — `docs/agents/registry.json` и `docs/agents/bodies/`, проверка `npm run agents:cards:check`. Известные ловушки — [traps.md](../agents/traps.md). Агентская инфраструктура DSH — `docs/agents/dsh/`.
+Продукт и его история — [README.md](../../README.md) и `docs/design/**`. Устройство проекта, onboarding и модульная карта — [docs/wiki/README.md](../wiki/README.md). Карточки ролей — `docs/agents/registry.json` и `docs/agents/bodies/`, проверка `npm run agents:check`. Известные ловушки — [traps.md](../agents/traps.md). Агентская среда — Codex.

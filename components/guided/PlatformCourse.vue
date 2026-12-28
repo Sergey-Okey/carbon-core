@@ -67,6 +67,8 @@ const cardHeight=ref(192)
 const groups=computed(()=>[...new Set(course.steps.map(step=>step.group))])
 const icons={board:LayoutGrid,tasks:CircleCheck,calendar:CalendarDays,timi:MessageCircle,analytics:ChartNoAxesColumn,sharing:Users,profile:UserRound}
 const done=computed(()=>!course.welcome&&!course.step)
+const completedCount=computed(()=>course.steps.filter(step=>course.progress.completed.includes(step.id)).length)
+const skippedCount=computed(()=>course.steps.filter(step=>course.progress.skipped.includes(step.id)).length)
 const currentIcon=computed(()=>done.value?CircleCheck:icons[course.step?.group??'board'])
 const stepNumber=computed(()=>Math.min(course.steps.length,course.welcome?0:course.progress.step+1))
 const isRead=computed(()=>alternative.value||course.step?.mode==='read')
@@ -74,8 +76,8 @@ const cancelStep=computed(()=>!!course.step?.id.endsWith('-cancel'))
 const cardWidth=computed(()=>Math.min(308,Math.max(0,viewport.value.width-24-(viewport.value.safe?.left??0)-(viewport.value.safe?.right??0))))
 const placement=computed(()=>box.value&&!missing.value?placeCoachmark(box.value,viewport.value,cardWidth.value,cardHeight.value):null)
 const tooSmall=computed(()=>!!box.value&&!placement.value&&!missing.value)
-const title=computed(()=>course.welcome?'Попробуйте COF':done.value?(course.progress.skipped.length?'Обучение завершено частично':'Вы освоили основы'):missing.value?'Элемент недоступен':tooSmall.value?'Мало места':course.step?.title)
-const description=computed(()=>course.welcome?'Нажимайте выделенные кнопки. Бесплатно, без изменения данных.':done.value?'Пройдено '+course.progress.completed.length+' из '+course.steps.length+' шагов. Пропущено: '+course.progress.skipped.length+'.':tooSmall.value?'Закройте клавиатуру или увеличьте окно.':missing.value?(formOpen.value?'Закройте пример после паузы и продолжите обучение.':'Вернитесь к разделу или пропустите этот шаг.'):pending.value?'Проверяем результат действия…':!target.value?'Открываем раздел…':actionFailed.value?'Действие не завершилось. Повторите на выделенном элементе.':alternative.value?course.step?.alternativeText:course.step?.text)
+const title=computed(()=>course.welcome?'Попробуйте COF':done.value?(skippedCount.value?'Обучение завершено частично':'Вы освоили основы'):missing.value?'Элемент недоступен':tooSmall.value?'Мало места':course.step?.title)
+const description=computed(()=>course.welcome?'Нажимайте выделенные кнопки. Бесплатно, без изменения данных.':done.value?'Пройдено '+completedCount.value+' из '+course.steps.length+' шагов. Пропущено: '+skippedCount.value+'.':tooSmall.value?'Закройте клавиатуру или увеличьте окно.':missing.value?(formOpen.value?'Закройте пример после паузы и продолжите обучение.':'Вернитесь к разделу или пропустите этот шаг.'):pending.value?'Проверяем результат действия…':!target.value?'Открываем раздел…':actionFailed.value?'Действие не завершилось. Повторите на выделенном элементе.':alternative.value?course.step?.alternativeText:course.step?.text)
 function groupComplete(group:CourseLessonId){const rows=course.steps.filter(step=>step.group===group);return rows.length>0&&rows.every(step=>course.progress.completed.includes(step.id))}
 const cardStyle=computed(()=>{
   const p=placement.value,v=viewport.value,safe=v.safe??{top:0,right:0,bottom:0,left:0}
@@ -149,6 +151,7 @@ function actionVerified(p:Pending){
 function later(ms:number){window.clearTimeout(wake);wake=window.setTimeout(schedule,Math.max(20,ms))}
 function refresh(){
   if(!course.isOpen)return
+  if(course.syncViewport()&&formOpen.value){course.pause();return}
   window.clearTimeout(wake)
   const v=viewportNow(),x=v.left??0,y=v.top??0
   if(JSON.stringify(v)!==JSON.stringify(viewport.value)){viewport.value=v;focusPending=true}

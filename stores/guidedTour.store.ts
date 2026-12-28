@@ -1,5 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
+import { useMediaQuery } from '@vueuse/core'
+import { MOBILE_VIEWPORT_MEDIA } from '~/utils/mobileViewport'
 
 export type GuidedTourStep = {
   id: string
@@ -72,12 +74,18 @@ export const useGuidedTourStore = defineStore('guided-tour', () => {
     const actionProgress = ref<Record<string, number>>({})
     const isHydrated = ref(false)
 
+    const mobile = useMediaQuery(MOBILE_VIEWPORT_MEDIA)
     const steps = computed(() => {
-      if (!import.meta.client || window.innerWidth >= 768) return STEPS
+      if (!mobile.value) return STEPS
       return [
         ...STEPS.slice(0, 3),
         { id: 'complete', title: 'Задача сохранена', text: 'Откройте календарь, чтобы посмотреть план на день, или спросите Тими, с чего начать.' },
       ] as GuidedTourStep[]
+    })
+    watch(steps, (next, previous) => {
+      const id = previous[currentStepIndex.value]?.id
+      const nextIndex = next.findIndex(step => step.id === id)
+      currentStepIndex.value = nextIndex >= 0 ? nextIndex : Math.min(currentStepIndex.value, next.length - 1)
     })
     const currentStep = computed(() => steps.value[currentStepIndex.value] || steps.value[0])
     const isFinishStep = computed(() => currentStep.value?.id === 'complete')
@@ -127,7 +135,7 @@ export const useGuidedTourStore = defineStore('guided-tour', () => {
 
     function handleAction(action: string) {
 
-      if (!hasStarted.value || isCompleted.value) return
+      if (!isActive.value || !hasStarted.value || isCompleted.value) return
       const step = currentStep.value
       if (step.action !== action) return
 

@@ -36,7 +36,7 @@ const labels = Object.keys(aliases).sort((a, b) => b.length - a.length).join('|'
 const legacyLabels = /^(?:время|обычное время|бюджет|обычный бюджет|бюджет на цель|опыт|сон|энергия|самочувствие|долг|сбережения)(?=$|\s*[:=—-])/iu
 const contact = /(?:https?:\/\/|www\.|[^\s@]+@[^\s@]+\.[^\s@]+|(?:\+?\d[ \-().]*){9,}|(?:^|\s)\p{L}{2,}\s+\d+\s*(?:кв\.|корпус|подъезд)|(?:телефон|e-?mail|электронн\p{L}* почт|адрес|место работы))/iu
 const privateValue = /(?:парол|токен|api[_ -]?key|паспорт|снилс|номер карты|диагноз|медкарт|состояние здоровья|депресси|диабет|вич(?:[\s\p{P}]|$)|инвалидност|лечусь|принимаю (?:лекарства|таблетки)|долг(?:ов|и|а|у|ом)?(?=$|[\s\p{P}])|зарплат|доход|сбережени|сч[её]т в банк|кредит|ипотек|финансов\p{L}* (?:данн|сведени)|бюджет\p{L}*[^.!?]{0,20}\d)/iu
-const nonFactual = /(?:[«»"“”`]|(?:^|[\s\p{P}])(?:пример\p{L}*|выдум\p{L}*|вымышлен\p{L}*|цитир\p{L}*|цитат\p{L}*|персонаж\p{L}*|представь\p{L}*|допустим|гипотетическ\p{L}*|как будто|если|играю роль|временно|в командировке|в отпуске|до переезда|на этой неделе|сегодня|завтра|сейчас|раньше|больше не|не правда)(?=$|[\s\p{P}]))/iu
+const nonFactual = /(?:[«»"“”`]|(?:^|[\s\p{P}])(?:например|пример\p{L}*|выдум\p{L}*|вымышлен\p{L}*|цитир\p{L}*|цитат\p{L}*|персонаж\p{L}*|представь\p{L}*|допустим|гипотетическ\p{L}*|как будто|если|играю роль|временно|в командировке|в отпуске|до переезда|на этой неделе|сегодня|завтра|сейчас|раньше|больше не|не правда)(?=$|[\s\p{P}]))/iu
 
 function clean(value: string): string {
   return value.trim().replace(/\s+/gu, ' ').replace(/[.!?;]+$/u, '').trim()
@@ -53,9 +53,16 @@ export function safeTimiUserFact(field: TimiUserMemoryField, raw: string): strin
   return value
 }
 
+function splitMemoryClauses(value: string): string {
+  // A comma/conjunction separates facts only when another first-person clause follows.
+  // Never run this before the original hypothetical/private-text checks.
+  return value.replace(/(?:,\s*|\s+и\s+)(?=(?:меня\s+зовут|мне\s+\d{1,3}\s+лет|я\s+|мой\s+|моя\s+|мои\s+))/giu, '. ')
+}
+
 /** Conservative extraction: don't treat quotes, fiction, examples, temporary or hypothetical statements as facts. */
 export function extractStableUserFacts(input: string): Partial<Record<TimiUserMemoryField, string>> {
   if (nonFactual.test(input) || contact.test(input) || privateValue.test(input)) return {}
+  const clauses = splitMemoryClauses(input)
   const found: Partial<Record<TimiUserMemoryField, string>> = {}
   const patterns: Array<[TimiUserMemoryField, RegExp]> = [
     ['name', /(?:^|[.!?;\n]\s*)меня зовут\s+([^.!?;\n,]{2,60})/iu],
@@ -67,7 +74,7 @@ export function extractStableUserFacts(input: string): Partial<Record<TimiUserMe
     ['preference', /(?:^|[.!?;\n]\s*)я предпочитаю\s+([^.!?;\n]{2,150})/iu],
   ]
   for (const [field, pattern] of patterns) {
-    const match = input.match(pattern)
+    const match = clauses.match(pattern)
     if (!match) continue
     const value = safeTimiUserFact(field, match[1] ?? '')
     if (value) found[field] = value
@@ -81,7 +88,9 @@ export function parseTimiUserMemoryCommand(input: string): TimiUserMemoryCommand
   const save = line.match(new RegExp('^(?:запомни|обнови|измени)\\s*[:,]?\\s*(?:мой |моя |мои )?(' + labels + ')\\s*[:=—-]\\s*(.*)$', 'iu'))
   if (save) {
     const field = aliases[save[1]!.toLocaleLowerCase('ru-RU')]
-    const value = field ? safeTimiUserFact(field, save[2] ?? '') : null
+    const raw = save[2] ?? ''
+    const multiple = Object.keys(extractStableUserFacts(raw)).some(key => key !== field) || new RegExp('(?:[,;.!?]\\s*|\\n\\s*)(?:мой |мое |моё |мои )?(?:' + labels + ')\\s*[:=—-]', 'iu').test(raw)
+    const value = field && !multiple ? safeTimiUserFact(field, raw) : null
     return field && value ? { kind: 'save', field, value } : { kind: 'invalid' }
   }
   const natural = line.match(/^(?:запомни|обнови|измени)[, :]+(?:что +)?(.+)$/iu)

@@ -127,7 +127,7 @@
             <div class="timi-panel__content">
               <TimiAttachments v-if="tray" v-model="attachment" v-model:open="tray"
                 v-model:error="fileError" v-model:loading="loadingFile" :photos="allowMedia && !pendingCard"
-                :photo-reason="pendingCard ? 'Убери контекст карточки, чтобы отправить фото' : 'Анализ фото доступен по подписке'"
+                :photo-reason="photoReason"
                 @dismiss="closeAttachmentTray" />
               <span v-if="fileError" role="alert" class="timi-panel__file-error">{{ fileError }}</span>
               <template v-if="!tray && response && (!collapsed || !attachment && !fileError)">
@@ -315,7 +315,7 @@ const {
   send, clear, messages, status, activeChatId, draft, pendingOptions, askOption, progressLabel, appliedActions,
   cancel, undoAppliedAction, dismissAppliedActions, pendingCard, cardOpener, analyzePhoto, editUserMessage, retryLast,
 } = useTimi()
-const { isDemo: isTimiDemo, limited: timiLimited, remaining: demoRemaining, exhausted: demoExhausted, resetAt } = useTimiDemoQuota()
+const { isDemo: isTimiDemo, limited: timiLimited, remaining: demoRemaining, exhausted: demoExhausted, resetAt, refresh: refreshQuota } = useTimiDemoQuota()
 const showQuota = computed(() => timiLimited.value && demoRemaining.value !== null && status.value !== 'typing')
 const countdown = ref('')
 const visibility = useDocumentVisibility()
@@ -500,10 +500,16 @@ function cancelEdit() {
 }
 
 const auth = useAuthStore()
-const { hasAccess: hasMediaAccess } = useSubscriptionAccess()
+const { hasAccess: hasMediaAccess, pending: mediaAccessPending, checkFailed: mediaAccessFailed } = useSubscriptionAccess()
+// A newly confirmed paid entitlement triggers a server quota refresh; never infer unlimited usage locally.
+watch(hasMediaAccess, paid => {
+  if (paid && timiLimited.value) void refreshQuota(true)
+}, { immediate: true })
 const allowMedia = computed(() => !!props.mobileWorkspace && !!auth.currentUser && hasMediaAccess.value)
+const photoReason = computed(() => pendingCard.value ? 'Убери контекст карточки, чтобы отправить фото' : mediaAccessPending.value ? 'Проверяем подписку…' : mediaAccessFailed.value ? 'Не удалось проверить подписку' : 'Анализ фото доступен по подписке')
 const voice = useTimiVoice({
-  enabled: allowMedia,
+  enabled: computed(() => allowMedia.value && (auth.authMode !== 'cloud' || auth.cloudSessionStatus === 'verified')),
+  account: computed(() => auth.authMode === 'cloud' ? auth.currentUser?.id : undefined),
   onSpeechBeat: strength => emit('speechBeat', strength),
   onTranscript(text) {
     if (!allowMedia.value || status.value === 'typing' || editing.value || draft.value.trim() ||
@@ -688,8 +694,9 @@ function onTouchEnd(event: TouchEvent) {
 const hasChoices = computed(() => !pendingCard.value && pendingOptions.value.length > 0)
 
 const route = useRoute()
-const isHeaderAnchored = computed(() => route.path !== '/app')
 const { isMobile } = useMobileLayout()
+// Desktop floating chat owns its composer even on the profile route.
+const isHeaderAnchored = computed(() => isMobile.value && route.path !== '/app')
 const { launchReady } = useLaunchGate()
 const boardVisible = computed(
   () => launchReady.value && (isHeaderAnchored.value || uiStore.activeNav === 'board' || (!isMobile.value && uiStore.showAiAgent)),
@@ -900,6 +907,10 @@ function handleComposerEnter(event: KeyboardEvent) {
 
 async function submit(event?: Event) {
   if (event instanceof KeyboardEvent && event.isComposing) return
+  if (auth.authMode === 'cloud' && auth.currentUser && auth.cloudSessionStatus !== 'verified') {
+    fileError.value = 'Не удалось подтвердить аккаунт. Обновите страницу для сверки с облаком и повторите запрос.'
+    return
+  }
   if (demoExhausted.value || voicePending.value || loadingFile.value) return
   if ((props.mobileWorkspace || timiLimited.value) && status.value === 'typing') return
   voice.stopSpeech()

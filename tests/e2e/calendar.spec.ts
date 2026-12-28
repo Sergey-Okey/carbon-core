@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
+import type { CalendarHoliday } from '../../utils/calendarHolidays'
 
 test.use({ serviceWorkers: 'block' })
 
@@ -11,6 +12,26 @@ function addDays(key: string, days: number): string {
   const [year, month, day] = key.split('-').map(Number)
   const date = new Date(Date.UTC(year!, month! - 1, day! + days))
   return date.toISOString().slice(0, 10)
+}
+
+// Synthetic holiday years keep the UI assertions independent of the host date
+// and country/provider data. The real calendar API and grouping logic have separate unit coverage.
+async function mockHolidayYears(page: Page, fixture: 'month-title' | 'january-preview'): Promise<void> {
+  // Keep the browser clock real for demo launch; the requested years determine
+  // the fixture response and the visible calendar determines weekday assertions.
+  const january: CalendarHoliday[] = [
+    { month: 0, day: 1, title: 'Новый год' },
+    ...[2, 3, 4, 5, 6].map(day => ({ month: 0, day, title: 'Новогодние каникулы' })),
+    { month: 0, day: 7, title: 'Рождество Христово' },
+    { month: 0, day: 8, title: 'Новогодние каникулы' },
+  ]
+  const holidays = fixture === 'month-title'
+    ? Array.from({ length: 12 }, (_, month) => ({ month, day: 1, title: 'Тестовый праздник' }))
+    : january
+  await page.route('**/api/calendar/holidays?*', route => {
+    const year = Number(new URL(route.request().url()).searchParams.get('year'))
+    return route.fulfill({ json: { year, country: 'RU', countries: ['RU'], holidays } })
+  })
 }
 
 async function openDemoCalendar(page: Page): Promise<void> {
@@ -70,6 +91,8 @@ async function yearGridColumnsAlign(page: Page): Promise<boolean> {
           markerLeft + markerWidth <= gridBox.right &&
           markerTop >= gridBox.top &&
           markerTop + markerHeight <= gridBox.bottom &&
+          (!(window.innerWidth >= 768 && window.innerWidth <= 1023) ||
+            (markerWidth <= cellBox.width + 0.1 && markerHeight <= cellBox.height + 0.1)) &&
           Math.abs(center - weekdayCenters[column]!) < 1
         )
       })
@@ -236,6 +259,12 @@ test.describe('календарь в приложении', () => {
         Math.min(...row.map((month) => month.daysY))).toBeLessThan(1)
     }
     expect(await yearGridColumnsAlign(page)).toBe(true)
+    if (viewportWidth <= 767) {
+      const weekdayOffsets = monthBoxes.map(month => month.weekdaysY - month.y)
+      const dayOffsets = monthBoxes.map(month => month.daysY - month.y)
+      expect(Math.max(...weekdayOffsets) - Math.min(...weekdayOffsets)).toBeLessThan(1)
+      expect(Math.max(...dayOffsets) - Math.min(...dayOffsets)).toBeLessThan(1)
+    }
 
     if (page.viewportSize()!.width >= 1100) {
       const gridBox = await page.locator('.year-grid').boundingBox()
@@ -276,7 +305,7 @@ test.describe('календарь в приложении', () => {
   }, testInfo) => {
     await openDemoCalendar(page)
 
-    await expect(page.locator('.header__brand')).toHaveText('COF Board')
+    await expect(page.locator('.header__brand')).toHaveText(testInfo.project.name === 'mobile' ? 'COF' : 'COF Board')
     await expect(page.locator('.nav-item[aria-label="Календарь"]')).toHaveCount(1)
     await expect(page.locator('.nav-item[aria-label="Фокус"]')).toHaveCount(0)
 
@@ -294,6 +323,7 @@ test.describe('календарь в приложении', () => {
   })
 
   test('справа праздники и один блок событий выбранного дня', async ({ page }) => {
+    await mockHolidayYears(page, 'month-title')
     await openDemoCalendar(page)
 
     const cards = page.locator('.side-card')
@@ -324,6 +354,7 @@ test.describe('календарь в приложении', () => {
   })
 
   test('праздники раскрываются плашками с датой, диапазоны склеены', async ({ page }) => {
+    await mockHolidayYears(page, 'january-preview')
     await openDemoCalendar(page)
 
     const holidaysCard = page.locator('.side-card').first()
@@ -339,6 +370,12 @@ test.describe('календарь в приложении', () => {
       await nextMonth.click()
     }
     await expect(month).toHaveText(/Декабрь/)
+    const decemberYear = Number((await month.textContent())?.match(/\d{4}/)?.[0])
+    expect(Number.isInteger(decemberYear)).toBe(true)
+    const previewYear = decemberYear + 1
+    const weekdays = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб']
+    const previewWeekday = weekdays[new Date(Date.UTC(previewYear, 0, 1)).getUTCDay()]
+    await expect(holidaysCard.locator('.side-card__title')).toHaveText(`Праздники января ${previewYear}`)
     const rows = holidaysCard.locator('.holiday-row')
     await expect(
       holidaysCard.locator(
@@ -346,20 +383,22 @@ test.describe('календарь в приложении', () => {
       )
     ).toHaveCount(0)
     await expect(rows.first().locator('.holiday-row__title')).toHaveText('Новый год')
+    await expect(rows.first().locator('.holiday-row__meta')).toHaveText(`января, ${previewWeekday}`)
 
     await nextMonth.click()
-    await expect(month).toHaveText(/Январь/)
+    await expect(month).toHaveText(`Январь ${previewYear}`)
+    await expect(holidaysCard.locator('.side-card__title')).toHaveText('Праздники')
 
-    await expect(rows).toHaveCount(4)
+    await expect(rows).toHaveCount(2)
     await expect(rows.nth(0).locator('.holiday-row__title')).toHaveText('Новый год')
     await expect(rows.nth(1).locator('.holiday-row__title')).toHaveText('Новогодние каникулы')
-    await expect(rows.nth(1).locator('.holiday-row__day')).toHaveText('2–6')
-    await expect(rows.nth(1).locator('.holiday-row__meta')).toHaveText(/января, 5 дней/)
+    await expect(rows.nth(1).locator('.holiday-row__day')).toHaveText('2–8')
+    await expect(rows.nth(1).locator('.holiday-row__meta')).toHaveText(/января, 7 дней/)
 
     const displayedYear = (await month.textContent())?.match(/\d{4}/)?.[0] ?? ''
     expect(displayedYear).not.toBe('')
     const year = Number(displayedYear)
-    const weekdays = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб']
+    expect(year).toBe(previewYear)
     const weekday = weekdays[new Date(Date.UTC(year, 0, 1)).getUTCDay()] ?? ''
     await expect(rows.nth(0).locator('.holiday-row__meta')).toHaveText(`января, ${weekday}`)
 
@@ -387,7 +426,7 @@ test.describe('календарь в приложении', () => {
     await expect(task.locator('.calendar-item-card__details')).toContainText('Удалить задачу')
 
     await task.getByRole('button', { name: 'Удалить задачу' }).click()
-    const confirmDialog = page.getByRole('dialog', { name: 'Подтверждение' })
+    const confirmDialog = page.getByRole('alertdialog', { name: 'Подтверждение' })
     await expect(confirmDialog).toContainText('Удалить задачу «Календарная задача»?')
     await confirmDialog.getByRole('button', { name: 'Удалить', exact: true }).click()
     await expect(task).toHaveCount(0)
@@ -397,12 +436,14 @@ test.describe('календарь в приложении', () => {
     await openDemoCalendar(page)
 
     const eventsCard = page.locator('.day-panel').getByRole('region', { name: 'События' })
-    await eventsCard.getByRole('button', { name: 'События', exact: true }).click()
+    const eventsToggle = eventsCard.getByRole('button', { name: 'События', exact: true })
+    await expect(eventsToggle).toHaveAttribute('aria-expanded', 'false')
     await eventsCard.getByRole('button', { name: 'Добавить событие' }).click()
     const eventDialog = page.getByRole('dialog', { name: 'Новое событие' })
     await eventDialog.getByLabel('Название').fill('Планирование календаря')
     await eventDialog.getByRole('button', { name: 'Сохранить', exact: true }).click()
 
+    await expect(eventsToggle).toHaveAttribute('aria-expanded', 'true')
     const event = eventsCard.locator('.calendar-item-card').filter({ hasText: 'Планирование календаря' })
     await expect(event).toBeVisible()
     const detailsToggle = event.locator('.calendar-item-card__toggle')
@@ -411,7 +452,7 @@ test.describe('календарь в приложении', () => {
     await expect(event.locator('.calendar-item-card__details')).toContainText('Удалить событие')
 
     await event.getByRole('button', { name: 'Удалить событие' }).click()
-    const confirmDialog = page.getByRole('dialog', { name: 'Подтверждение' })
+    const confirmDialog = page.getByRole('alertdialog', { name: 'Подтверждение' })
     await expect(confirmDialog).toContainText('Удалить событие «Планирование календаря»?')
     await confirmDialog.getByRole('button', { name: 'Удалить', exact: true }).click()
     await expect(event).toHaveCount(0)

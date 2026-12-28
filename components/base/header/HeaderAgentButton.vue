@@ -5,6 +5,7 @@
       variant="ghost"
       icon-only
       aria-label="Тими"
+      data-tour="board-timi"
       :aria-expanded="expanded"
       :title="expanded ? 'Закрыть Тими' : 'Спросить Тими'"
       @click.stop="emit('toggle')"

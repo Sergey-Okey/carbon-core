@@ -1,3 +1,4 @@
+import { isTimiTaskOverdue } from './timiTaskDue'
 import { timiPlanTextKey } from '../shared/timiPlanLimits'
 import type { Branch, Milestone } from '../types/branch.types'
 import type { Task } from '../types/task.types'
@@ -68,8 +69,7 @@ export function buildTimiPlanning(
     const stageIds = links.get(task.id) || []
     const inProgress = stageIds.some(id => active.has(id))
     const due = task.targetDate || undefined
-    const overdue = due && (due < today || (due === today && task.targetTime &&
-      due + 'T' + task.targetTime < nowLocal))
+    const overdue = isTimiTaskOverdue(due, task.targetTime, nowLocal)
     const priority = overdue ? 0 : due === today ? 1 : inProgress && !due ? 2 :
       due ? 3 : onBoard.has(task.id) ? 4 : 5
     return {

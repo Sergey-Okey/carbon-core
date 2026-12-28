@@ -167,7 +167,7 @@ test('webhook returns no success acknowledgement before the payment is durably r
 })
 
 test('new hosted checkout fails closed on storage outage or unverified actor',async()=>{
- config.robokassaHostedEnabled='1';config.robokassaPassword2='synthetic-only';config.robokassaHostedCheckoutUrl=newPlanUrl
+ config.robokassaHostedEnabled='1';config.robokassaPassword2='synthetic-only';config.robokassaHostedCheckoutUrl=newPlanUrl;config.robokassaHostedKnownPlanIds=newPlanId
  assert.equal((await exports.checkHostedCheckoutReadiness()).available,true)
  assert.equal((await exports.checkHostedCheckoutReadiness()).checkoutUrl,'')
  assert.equal((await exports.checkHostedCheckoutReadiness('fixture')).available,true)
@@ -192,7 +192,12 @@ test('new hosted plan uses only exact administrator-configured valid link; exist
   assert.equal((await exports.checkHostedCheckoutReadiness('fixture')).available,false)
  }
  config.robokassaHostedCheckoutUrl=newPlanUrl
+ config.robokassaHostedKnownPlanIds=''
  assert.equal(exports.getConfiguredHostedCheckoutLink().planId,newPlanId)
+ assert.equal((await exports.checkHostedCheckoutReadiness('fixture')).available,false)
+ assert.throws(()=>exports.parseHostedRobokassaPayment(ip,{...signed(),SubscriptionId:newPlanId}),{statusCode:400})
+ config.robokassaHostedKnownPlanIds=newPlanId
+ assert.equal((await exports.checkHostedCheckoutReadiness('fixture')).available,true)
  const old='f1624c7a-3c92-4c9f-a3a7-0b705f3d37a8'
  for(const id of [old,newPlanId]){
    const params=signed();params.Shp_subscriptionid=id
@@ -203,4 +208,14 @@ test('new hosted plan uses only exact administrator-configured valid link; exist
  }
  config.robokassaHostedCheckoutUrl=''
  assert.equal(exports.parseHostedRobokassaPayment(ip,{...signed(),SubscriptionId:old}).subscriptionId,old)
+ assert.equal(exports.parseHostedRobokassaPayment(ip,{...signed(),SubscriptionId:newPlanId}).subscriptionId,newPlanId)
+ assert.equal((await exports.checkHostedCheckoutReadiness('fixture')).available,false)
+ // A malformed list must block sales but not discard valid already reviewed IDs.
+ config.robokassaHostedCheckoutUrl=newPlanUrl;config.robokassaHostedKnownPlanIds=newPlanId+',bad'
+ assert.equal((await exports.checkHostedCheckoutReadiness('fixture')).available,false)
+ assert.equal(exports.parseHostedRobokassaPayment(ip,{...signed(),SubscriptionId:newPlanId}).subscriptionId,newPlanId)
+ config.robokassaHostedKnownPlanIds=''
+ config.robokassaHostedCheckoutUrl=base+old
+ assert.equal((await exports.checkHostedCheckoutReadiness('fixture')).available,true)
+ config.robokassaHostedCheckoutUrl=''
 })

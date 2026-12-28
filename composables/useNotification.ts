@@ -107,7 +107,7 @@ export function useNotification() {
     seedReminderRules: store.seedReminderRules,
     muteReminderRules: store.muteReminderRules,
     isCloudMode: store.isCloudMode,
-    applyUnreadSignal: store.applyUnreadSignal,
+    notificationOwnerKey: store.notificationOwnerKey,
     addNotification,
     removeNotification: store.removeToast,
     removeHistoryItem: store.removeInboxItem,

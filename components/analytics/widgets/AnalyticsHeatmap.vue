@@ -246,14 +246,21 @@ function onEnter(cell: HeatCell) {
 
 .cell__value {
   position: absolute;
-  inset: 0;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
   display: grid;
   place-items: center;
-  font-size: clamp(0.55rem, 1.6vw, 0.72rem);
+  padding-inline: var(--space-1);
+  border-radius: var(--radius-full);
+  background: var(--color-bg);
+  color: var(--color-text-primary);
+  font-size: var(--text-xs);
+  line-height: var(--leading-tight);
   font-weight: var(--weight-bold);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
   pointer-events: none;
-  text-shadow: 0 1px 2px color-mix(in srgb, var(--color-bg) 55%, transparent);
 }
 
 .heatmap__foot {

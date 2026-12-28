@@ -46,7 +46,11 @@ describe('Timi actual workspace store actions',()=>{
     expect(timi.appliedActions.value.some(row=>row.text.includes('месяц'))).toBe(true)
   })
   it('refuses cloud-account mutations with no authenticated action receipt',async()=>{
-    useAuthStore().authMode='cloud'
+    const auth = useAuthStore()
+    auth.authMode = 'cloud'
+    vi.mocked($fetch).mockResolvedValueOnce({user: {id: 'workspace-unit-user', email: 'fixture@example.invalid', name: 'Fixture', bio: '', avatar: '', createdAt: '2026-01-01T00:00:00.000Z'}, subscription: {active: true, expiresAt: ''}} as never)
+    expect(await auth.refreshSession()).toEqual({success: true})
+    expect(auth.cloudSessionStatus).toBe('verified')
     const boards=useBranchesStore(),tasks=useTasksStore(),timi=useTimi()
     const before=JSON.stringify({boards:boards.boards,tasks:tasks.tasks})
     stub([action('createTask',{title:'Unverified cloud write'})])

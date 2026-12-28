@@ -31,8 +31,12 @@ export default defineNuxtRouteMiddleware(async (to) => {
     '/subscription',
     '/roadmap',
     '/admin',
+    '/errordocs/401',
+    '/errordocs/403',
     '/errordocs/404',
+    '/errordocs/429',
     '/errordocs/500',
+    '/errordocs/503',
   ].includes(to.path)
 
   const hasResetToken =

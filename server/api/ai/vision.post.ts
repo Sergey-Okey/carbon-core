@@ -1,3 +1,4 @@
+import { requireOptionalAccountBinding } from '../../utils/accountMutationBinding'
 import { requireActorSubscription } from '../../utils/subscriptionEntitlement'
 import { createError, defineEventHandler, getHeader, getRequestWebStream, setResponseHeader } from 'h3'
 import { readAiVisionConfig } from '../../utils/aiConfig'
@@ -11,6 +12,7 @@ const MAX_BODY_BYTES = MAX_TIMI_VISION_BODY
 export default defineEventHandler(async (event) => {
   setResponseHeader(event, 'Cache-Control', 'no-store')
   const session = readOAuthSession(event)
+  requireOptionalAccountBinding(event, session?.id)
   if (!session) throw createError({ statusCode: 401, statusMessage: 'Войдите, чтобы отправить фото.' })
   enforceRateLimit(event, 'ai-vision', 8, 15 * 60 * 1000)
   await requireActorSubscription(session.id)

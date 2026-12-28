@@ -19,6 +19,11 @@
         <template v-if="boardShellReady">
           <div v-if="sharedWorkspaceBlocked" class="shared-workspace-lock">
             <p v-if="subscriptionPending" role="status">Проверяем подписку…</p>
+            <template v-else-if="subscriptionFailed">
+              <p role="alert">Не удалось проверить подписку.</p>
+              <AppButton @click="refreshSubscription(true)">Повторить проверку</AppButton>
+              <AppButton v-if="personalWorkspace" variant="secondary" @click="openPersonalWorkspace">Открыть личную доску</AppButton>
+            </template>
             <SubscriptionFog v-else feature="sharing" />
           </div>
           <LazyTimiAccessGate v-else-if="isMobileViewport" @ready="markMobilePageReady" />
@@ -49,6 +54,11 @@
       >
       <div v-if="uiStore.activeNav === 'tasks' && sharedWorkspaceBlocked" class="shared-workspace-lock">
         <p v-if="subscriptionPending" role="status">Проверяем подписку…</p>
+        <template v-else-if="subscriptionFailed">
+          <p role="alert">Не удалось проверить подписку.</p>
+          <AppButton @click="refreshSubscription(true)">Повторить проверку</AppButton>
+          <AppButton v-if="personalWorkspace" variant="secondary" @click="openPersonalWorkspace">Открыть личную доску</AppButton>
+        </template>
         <SubscriptionFog v-else feature="sharing" />
       </div>
       <div v-else-if="uiStore.activeNav === 'tasks'" class="tasks-dashboard">
@@ -197,12 +207,15 @@ onMounted(() => {
     platformCourse.offer(auth.currentUser?.createdAt, emptyWorkspace)
   }, { immediate: true })
 })
-const { hasAccess: hasPaidAccess, pending: subscriptionPending } = useSubscriptionAccess()
+const { hasAccess: hasPaidAccess, pending: subscriptionPending, checkFailed: subscriptionFailed, refresh: refreshSubscription } = useSubscriptionAccess()
 const sharedWorkspaceBlocked = computed(() => Boolean(firstBoard.value?.shared && !hasPaidAccess.value))
-watch([sharedWorkspaceBlocked, subscriptionPending], ([blocked, pending]) => {
-  if (!blocked || pending) return
-  const personal = branchesStore.boards.find(board => !board.shared)
-  if (personal) branchesStore.setActiveBoard(personal.id)
+const personalWorkspace = computed(() => branchesStore.boards.find(board => !board.shared))
+function openPersonalWorkspace() {
+  if (personalWorkspace.value) branchesStore.setActiveBoard(personalWorkspace.value.id)
+}
+watch([sharedWorkspaceBlocked, subscriptionPending, subscriptionFailed], ([blocked, pending, failed]) => {
+  if (!blocked || pending || failed) return
+  openPersonalWorkspace()
 }, { immediate: true })
 const route = useRoute()
 const motionOrigin = computed(() =>
@@ -669,6 +682,7 @@ async function handleTaskSave(taskData: Partial<Task>) {
 .shared-workspace-lock {
   display: grid;
   align-content: center;
+  gap: var(--space-3);
   min-block-size: 0;
   inline-size: 100%;
   block-size: 100%;

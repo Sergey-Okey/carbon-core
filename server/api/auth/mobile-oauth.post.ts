@@ -25,13 +25,18 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 401, statusMessage: 'Handoff token is invalid or expired' })
   }
 
-  const user = await getAccountById(session.id).catch(() => null)
+  const user = await getAccountById(session.id).catch((error: unknown) => {
+    if (typeof error === 'object' && error !== null && 'statusCode' in error && error.statusCode === 404) return null
+    throw createError({ statusCode: 503, statusMessage: 'Account session is temporarily unavailable' })
+  })
   if (!user) {
     throw createError({ statusCode: 404, statusMessage: 'Account not found' })
   }
 
   const subscription = await getWorkspaceAccessSnapshot(user.email)
-  const version = await getAccountSessionVersion(user.id)
+  const version = await getAccountSessionVersion(user.id).catch(() => {
+    throw createError({ statusCode: 503, statusMessage: 'Session verification is temporarily unavailable' })
+  })
   if (!matchesSessionVersion(session.sv, version)) {
     throw createError({ statusCode: 401, statusMessage: 'Handoff token is invalid or expired' })
   }

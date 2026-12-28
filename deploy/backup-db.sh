@@ -11,9 +11,11 @@
 #      в BACKUP_DIR/cof-<YYYY-mm-dd-HHMMSS>.dump (владелец root, права 600);
 #   4. pg_dumpall --globals-only → globals-<таймстамп>.sql — роли и их пароли.
 #      Без этого файла восстановление на чистом сервере неполное;
-#   5. проверка целостности через pg_restore --list; не прошла — файл удаляется;
+#   5. проверка TOC и полная декомпрессия архива без подключения к БД;
+#      при ошибке файл удаляется;
 #   6. выгрузка наружу, если задан BACKUP_UPLOAD_CMD;
-#   7. ротация по возрасту (BACKUP_KEEP_DAYS) и потолок объёма каталога
+#   7. только после полного успешного бэкапа (и настроенной выгрузки):
+#      ротация по возрасту (BACKUP_KEEP_DAYS) и потолок объёма каталога
 #      (BACKUP_MAX_TOTAL_MB).
 #
 # Коды выхода:
@@ -48,6 +50,8 @@
 grep -q $'\r' "$0" 2>/dev/null && { COF_T="$(mktemp)"; sed 's/\r$//' "$0" >"$COF_T"; echo "В $0 нашлись CRLF — перезапускаю нормализованную копию $COF_T"; exec bash "$COF_T" "$@" ; } # CRLF-страховка
 
 set -euo pipefail
+# Protect new dump/roles/temp files from the moment of creation.
+umask 077
 
 if [[ "${EUID}" -ne 0 ]]; then
   echo "Запусти от root: sudo $0" >&2
@@ -232,16 +236,25 @@ if [[ ! -s "$DUMP" ]]; then
 fi
 
 # ── Проверка целостности ──────────────────────────────────────────────────────
-# pg_restore --list только читает архив, к серверу не ходит. Поэтому запускаем
-# его от root: файл лежит с правами 600 и роль postgres его не прочитает.
-if "$PG_RESTORE" --list "$DUMP" >/dev/null 2>&1; then
+# Listing validates the archive TOC only. Generate the complete SQL output to
+# /dev/null to read every archived data section. No --dbname: never execute SQL
+# or connect to a server in this integrity check. Treat it as decoding, not a
+# substitute for periodic isolated restore drills and off-site checksums.
+verify_dump() {
+  if ! "$PG_RESTORE" --list "$DUMP" >/dev/null 2>&1; then
+    fail "Проверка pg_restore --list не прошла: дамп битый. Удаляю $DUMP"
+    rm -f "$DUMP"
+    return 1
+  fi
+  if ! "$PG_RESTORE" --exit-on-error --file=/dev/null "$DUMP" >/dev/null 2>&1; then
+    fail "Полная проверка чтения pg_restore не прошла. Удаляю $DUMP"
+    rm -f "$DUMP"
+    return 1
+  fi
   DUMP_OK=1
-  log "Проверка pg_restore --list: OK"
-else
-  fail "Проверка pg_restore --list не прошла: дамп битый. Удаляю $DUMP"
-  rm -f "$DUMP"
-  exit 1
-fi
+  log "Проверка TOC и полного чтения pg_restore: OK"
+}
+verify_dump || exit 1
 
 DUMP_BYTES="$(stat -c %s "$DUMP")"
 DUMP_SECS=$(( $(date '+%s') - DUMP_START ))
@@ -273,8 +286,8 @@ else
 fi
 
 # ── Выгрузка наружу ───────────────────────────────────────────────────────────
-if [[ -n "$BACKUP_UPLOAD_CMD" ]]; then
-  log "Выгрузка наружу: $BACKUP_UPLOAD_CMD"
+if [[ -n "$BACKUP_UPLOAD_CMD" && "$GLOBALS_OK" -eq 1 ]]; then
+  log "Выгрузка полного комплекта наружу"
   UPLOAD_RC=0
   if [[ "$LOG_READY" -eq 1 ]]; then
     bash -c "$BACKUP_UPLOAD_CMD" cof-db-backup "$DUMP" "$GLOBALS" >>"$BACKUP_LOG" 2>&1 || UPLOAD_RC=$?
@@ -289,12 +302,21 @@ if [[ -n "$BACKUP_UPLOAD_CMD" ]]; then
       RC=2
     fi
   fi
+elif [[ -n "$BACKUP_UPLOAD_CMD" ]]; then
+  warn "Выгрузка пропущена: комплект копии неполный"
 else
   log "BACKUP_UPLOAD_CMD не задан: выгрузки наружу нет, бэкап лежит только на этом же диске."
   log "Чтобы копия уезжала на другой хост, впиши команду в $DEFAULTS_FILE (примеры — в deploy/README.md)."
 fi
 
 # ── Ротация ───────────────────────────────────────────────────────────────────
+# Do not sacrifice a previously complete recovery point for a partial new
+# backup or a failed configured upload. The free-space gate on the next run
+# prevents unbounded growth; investigate reported failures before pruning.
+can_rotate() {
+  [[ "$DUMP_OK" -eq 1 && "$GLOBALS_OK" -eq 1 && "$RC" -eq 0 ]]
+}
+if can_rotate; then
 # Сначала по возрасту: старше BACKUP_KEEP_DAYS дней — на удаление.
 OLD_FILES="$(find "$BACKUP_DIR" -maxdepth 1 -type f \( -name 'cof-*.dump' -o -name 'globals-*.sql' \) -mtime "+${BACKUP_KEEP_DAYS}" 2>/dev/null || true)"
 if [[ -n "$OLD_FILES" ]]; then
@@ -345,6 +367,9 @@ prune_by_size() {
   done
 }
 prune_by_size "$BACKUP_MAX_TOTAL_MB"
+else
+  warn "Ротация пропущена: новый комплект не подтверждён полностью"
+fi
 
 # ── Итог ──────────────────────────────────────────────────────────────────────
 FILE_COUNT="$(find "$BACKUP_DIR" -maxdepth 1 -type f \( -name 'cof-*.dump' -o -name 'globals-*.sql' \) 2>/dev/null | wc -l)"

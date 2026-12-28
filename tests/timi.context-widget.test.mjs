@@ -17,3 +17,21 @@ test('контекстные виджеты появляются по прось
   assert.equal(shouldRenderSummaryWidget('Спасибо!'), false)
   assert.equal(shouldRenderSummaryWidget('Покажи мои напоминания'), true)
 })
+
+test('generic live widget cannot silently replace an explicitly different scope', () => {
+  for (const [q, proposal, history] of [
+    ['Покажи задачи на завтра', null, []], ['Покажи просроченные задачи', null, []],
+    ['Покажи открытые задачи', null, []], ['Покажи задачи на доске Бизнес', 'tasks', []],
+    ['А на завтра', 'tasks', ['Покажи задачи']], ['Покажи календарь на завтра', 'calendar', []],
+    ['Покажи статистику по доске Бизнес', 'stats', []], ['Покажи это', 'tasks', ['Покажи задачи на завтра']],
+    ['Покажи задачи по всем доскам', 'tasks', []], ['Покажи статистику за 30 дней', 'stats', []],
+    ['Покажи статистику за 5 дней', 'stats', []],
+  ]) assert.equal(widget(q, proposal, history, true), null, q)
+  for (const [q, proposal, history, expected] of [
+    ['Покажи задачи', 'tasks', [], 'tasks'], ['Покажи задачи на сегодня', null, [], 'tasks'],
+    ['Покажи календарь', null, [], 'calendar'], ['Покажи календарь на сегодня', 'calendar', [], 'calendar'],
+    ['А можно подробнее?', 'habits', ['Мне нужны привычки на неделю'], 'habits'],
+    ['Покажи это', 'tasks', ['Покажи календарь', 'Что сделать сегодня первым?'], 'tasks'],
+    ['Покажи статистику за 7 дней', 'stats', [], 'stats'],
+  ]) assert.equal(widget(q, proposal, history, true), expected, q)
+})

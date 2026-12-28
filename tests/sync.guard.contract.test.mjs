@@ -95,8 +95,8 @@ test('server: пустое входящее состояние не переза
 
   assert.doesNotMatch(outgoing, /catch/, 'readStoredState обязан пропускать ошибку БД наверх')
   assert.match(incoming, /catch \{[\s\S]{0,80}return \{\}/, 'ленивым остаётся только readSyncState')
-  assert.equal(hits(write, /\bcatch\b/g), 1, 'в пути записи ровно один catch — тот, что перебрасывает ошибку')
-  assert.match(write, /catch \(error\) \{\s*resetDatabasePool\(\)\s*throw error\s*\}/)
+  assert.doesNotMatch(write, /\bcatch\b/, 'storage errors must propagate to the API')
+  assert.doesNotMatch(storage, /resetDatabasePool/, 'only database.ts can retire the captured current pool')
   assert.doesNotMatch(write, /catch[^{]*\{[^}]*return/, 'ветка отказа не должна подменять ошибку успехом')
 
   assert.match(storage, /reason: 'blocked-empty-overwrite'/, 'тип ответа потерял причину отказа')
@@ -152,7 +152,7 @@ test('settings backup restore remains bound to the requesting account', async ()
   const hydrate = block(backup, 'export function hydrateStoresFromWorkspace(')
   const restore = await read('server/api/backup/restore.post.ts')
 
-  assert.equal(hits(settings, /const expectedUserId = await verifyBackupUserId\(\)/g), 2)
+  assert.equal(hits(settings, /const expectedUserId = await verifyBackupUserId\(context\.owner, context\)/g), 2)
   const request = block(settings, 'async function restoreServerWorkspace(')
   assert.equal(hits(settings, /await restoreServerWorkspace\(expectedUserId/g), 2)
   assert.match(request, /body: \{ \.\.\.body, userId: owner, baseFingerprint: context\.baseFingerprint \}/)
@@ -226,8 +226,10 @@ test('app.vue: explicit reset remains bound to its acknowledged baseline and sur
   const start = block(app, 'async function initializeApplication(')
   const push = block(app, 'async function pushToCloud(')
   const settings = await read('components/settings/SettingsPanel.vue')
-  assert.match(start, /sessionStorage\.getItem\("cof-workspace-reset"\) === "1"/)
-  assert.match(start, /consumeBackupImportFlag\(\)\) personalJournal\(\)\.markReset\(initialSyncUserId\)/)
+  assert.match(start, /sessionStorage\.removeItem\("cof-workspace-reset"\)/)
+  assert.match(start, /consumeBackupImportFlag\(\)/)
+  assert.doesNotMatch(start, /\.markReset\(/)
+  assert.doesNotMatch(settings, /sessionStorage\.setItem\('cof-workspace-reset'/)
   assert.match(settings, /journal\.preserveBackup\(owner, workspace\)[\s\S]{0,200}journal\.markReset\(owner\)/)
   assert.match(push, /resetPending\(requestUserId\) \? "reset" : intent/)
   assert.match(push, /resetBaseline\(requestUserId\) !== baseline/)
@@ -278,7 +280,8 @@ test('app.vue: авто-бэкап висит на pagehide и не пишетс
   const handler = block(app, 'function autoBackupOnPageHide(')
   assert.match(handler, /if \(event\.persisted\) return/)
   assert.match(handler, /!accessStore\.isDemo && settingsStore\.autoBackup/)
-  assert.match(handler, /saveAutoBackup\(\)/)
+  assert.match(handler, /personalReadyOwner === owner/)
+  assert.match(handler, /if \(saveAutoBackup\(owner\)\) settingsStore\.recordBackup\(\)/)
 })
 
 test('personal restores and reset pause shared sync before replacing graphs and release it after reconciliation', async () => {

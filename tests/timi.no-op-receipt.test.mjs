@@ -27,12 +27,14 @@ test('explicit mutation with no action or receipt cannot claim success in prose 
     return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify(modelReply)}}]})
   }
   const {default:handler}=await jiti.import('../server/api/ai/act.post.ts')
+  const { resetRateLimits } = await jiti.import('../server/utils/rateLimit.ts')
   const app=createApp()
   app.use('/act',handler)
   const server=createServer(toNodeListener(app))
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
   t.after(()=>new Promise(resolve=>server.close(resolve)))
   const send = async (text, reply) => {
+    resetRateLimits()
     modelReply=reply
     const response=await realFetch('http://127.0.0.1:'+server.address().port+'/act',{
       method:'POST',headers:{'content-type':'application/json'},
@@ -60,6 +62,16 @@ test('explicit mutation with no action or receipt cannot claim success in prose 
   assert.match(clarification.reply.message,/не изменил|не применено/iu)
   assert.equal(clarification.reply.question,'Какое новое название задачи?')
   assert.equal(clarification.reply.infoWidgets,undefined)
+  for (const text of ['Обнули аналитику', 'Очисти все задачи', 'Перемести ветку Продажи на доску Бизнес']) {
+    const omitted = await send(text, claimed)
+    assert.match(omitted.reply.message, /не изменил|не применено/iu)
+    assert.doesNotMatch(omitted.reply.message, /Готово|выполнено|добавлена/iu)
+    assert.deepEqual(omitted.reply.actions, [])
+    assert.equal(omitted.actionReceipt, undefined)
+    assert.equal(omitted.reply.infoWidgets, undefined)
+  }
+  const advice = await send('Можно обнулить аналитику?', {message:'Можно. Для сброса понадобится подтверждение.',actions:[]})
+  assert.equal(advice.reply.message, 'Можно. Для сброса понадобится подтверждение.')
   const ordinary=await send('Как правильно создать задачу?',{message:'Открой список задач и нажми кнопку добавления.',actions:[]})
   assert.equal(ordinary.reply.message,'Открой список задач и нажми кнопку добавления.')
 })

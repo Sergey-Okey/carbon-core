@@ -1,3 +1,4 @@
+import { requireOptionalAccountBinding } from '../../utils/accountMutationBinding'
 import { createError } from 'h3'
 import { enforceRateLimit } from '../../utils/rateLimit'
 import { requireAuthSession, requireBoardDatabase } from '../../utils/boardAuth'
@@ -5,6 +6,7 @@ import { listFriendships } from '../../utils/friendStorage'
 
 export default defineEventHandler(async (event) => {
   const session = requireAuthSession(event)
+  requireOptionalAccountBinding(event, session.id)
   requireBoardDatabase()
   await enforceRateLimit(event, `friends:list:${session.id}`, 60, 60_000)
 

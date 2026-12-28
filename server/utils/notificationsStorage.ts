@@ -640,13 +640,13 @@ export async function markSubscriptionError(userId: string, endpoint: string): P
   return rows.length > 0
 }
 
-export async function markRuleFired(ruleId: string): Promise<boolean> {
+export async function markRuleFired(ruleId: string, scheduledAt: Date): Promise<boolean> {
   const sql = db()
   const target = clampText(ruleId, 64)
-  if (!sql || !target) return false
+  if (!sql || !target || !(scheduledAt instanceof Date) || !Number.isFinite(scheduledAt.getTime())) return false
   const rows = (await sql`
     UPDATE cof_notification_rules
-    SET last_fired_at = NOW()
+    SET last_fired_at = GREATEST(COALESCE(last_fired_at, ${scheduledAt}::timestamptz), ${scheduledAt}::timestamptz)
     WHERE id = ${target}
     RETURNING id
   `) as Array<{ id: string }>

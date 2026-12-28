@@ -72,9 +72,10 @@ function app(server, initial, session=storage(), disk=storage()) {
     }},
     applyCloudWorkspace: data=>{assert.equal(sharedPaused,true,'shared writes paused throughout personal replacement');applyCount++;local=structuredClone(data);return true},
     emptyWorkspaceStores:()=>{assert.equal(sharedPaused,true);local={}},rememberCloudBaseline:()=>{},
-    tasksStore:{get tasks(){return local.tasks?.tasks||[]},deletedTasks:[],completedTasksHistory:[],completionLog:[]},
-    calendarEventsStore:{events:[]},tagsStore:{tags:[]},rewardsStore:{rewards:[]},
-    branchesStore:{get boards(){return local.branches?.boards||[]},branches:[],flushActiveBoard:()=>{}},
+    userStore:{get leaguePoints(){return local.user?.leaguePoints??0},get completedTasksCount(){return local.user?.completedTasksCount??0}},
+    tasksStore:{get tasks(){return local.tasks?.tasks||[]},get deletedTasks(){return local.tasks?.deletedTasks||[]},get completedTasksHistory(){return local.tasks?.completedTasksHistory||[]},get completionLog(){return local.tasks?.completionLog||[]},get purgedTaskIds(){return local.tasks?.purgedTaskIds||[]}},
+    calendarEventsStore:{get events(){return local.calendarEvents?.events||[]},get calendarReminderLinks(){return local.calendarEvents?.calendarReminderLinks||[]}},tagsStore:{get tags(){return local.tags?.tags||[]}},rewardsStore:{get rewards(){return local.rewards?.rewards||[]}},
+    branchesStore:{get boards(){return local.branches?.boards||[]},get branches(){return local.branches?.branches||[]},get edges(){return local.branches?.edges||[]},flushActiveBoard:()=>{}},
     syncStatus:{get state(){return{value:status}},setState:value=>{status=value}},
     navigator:{get onLine(){return online}}, mobileStartupRequired:{value:false},workspaceReady:{value:true},
     browserLog:{info:()=>{},warn:()=>{},error:()=>{}},workspaceCollapseGuard:{assess:()=>null,accept:()=>null},
@@ -457,4 +458,38 @@ test('Timi receives raw verified remote baseline only for exact unchanged migrat
   assert.equal(await client.captureTimiBaseline(owner, 'timi-fixture'), await personalSyncFingerprint(changed))
   assert.notEqual(await client.captureTimiBaseline(owner, 'timi-fixture'), baseline)
   assert.equal(await client.captureTimiBaseline('foreign-owner', 'timi-fixture'), undefined)
+})
+
+const emptyBusinessWorkspace = () => ({
+  user:{leaguePoints:0,completedTasksCount:0},
+  tasks:{tasks:[],deletedTasks:[],completedTasksHistory:[],completionLog:[],purgedTaskIds:[]},
+  calendarEvents:{events:[],calendarReminderLinks:[]},
+  branches:{boards:[{id:'empty',name:'Доска',branches:[],edges:[]}],branches:[],edges:[]},
+  tags:{tags:[]},rewards:{rewards:[]},settings:{theme:'dark'},
+})
+test('fresh proof preserves metadata-only business workspace with or without a stale fresh marker', async()=>{
+  const cases = [
+    w=>{w.user.leaguePoints=42},
+    w=>{w.user.completedTasksCount=1},
+    w=>{w.tasks.purgedTaskIds=['fixture-task']},
+    w=>{w.calendarEvents.calendarReminderLinks=[{taskId:'fixture-task',reminderId:'fixture-reminder'}]},
+    w=>{w.branches.edges=[{source:'fixture-1',target:'fixture-2'}]},
+    w=>{w.branches.boards[0].tasks=[{id:'fixture-task',title:'Fixture'}]},
+  ]
+  for (const change of cases) for(const marker of [false,true]) {
+    const local=emptyBusinessWorkspace(); change(local)
+    const server=cloud(snapshot('remote business')), client=app(server,local)
+    assert.equal(await client.establishPersonalSync(owner,marker),false)
+    assert.equal(client.isPersonalBlocked(owner),true)
+    assert.deepEqual(client.local,local)
+    assert.equal(client.applyCount,0)
+    assert.equal(server.posts,0)
+  }
+})
+test('fresh proof still allows genuinely empty workspace bootstrap', async()=>{
+  const remote=snapshot('remote business'), server=cloud(remote), client=app(server,emptyBusinessWorkspace())
+  assert.equal(await client.establishPersonalSync(owner,true),true)
+  assert.equal(client.applyCount,1)
+  assert.deepEqual(client.local,remote)
+  assert.equal(server.posts,0)
 })

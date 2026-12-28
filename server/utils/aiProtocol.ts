@@ -106,17 +106,50 @@ export function looksLikeSecret(value: string): boolean {
   return SECRET_PATTERN.test(value)
 }
 
-export function humanizeText(value: string): string {
+export function requestsTimiCode(input: string): boolean {
+  const request = /(?:^|[\s\p{P}])(?:напиши|покажи|приведи|сгенерируй|составь|подготовь|пример|write|show|generate|example)(?=$|[\s\p{P}])/iu.test(input)
+  const code = /(?:^|[\s\p{P}])(?:код[ауеом]?|скрипт\p{L}*|функци\p{L}*|программу|сниппет\p{L}*|code|script|function|snippet|python|javascript|typescript|sql|json|html|css)(?=$|[\s\p{P}])/iu.test(input)
+  return request && code && !/код\s+(?:подтверждения|доступа|операции)/iu.test(input)
+}
+
+function internalTimiEnvelope(code: string): boolean {
+  try {
+    const value = JSON.parse(code)
+    const isAction = (row: unknown) => isRecord(row) && TIMI_ACTION_KINDS.includes(row.kind as TimiActionKind) && isRecord(row.payload)
+    return Array.isArray(value) ? value.some(isAction)
+      : isRecord(value) && (isAction(value) || (Object.hasOwn(value, 'actions') &&
+        ['message','question','options','widget','liveWidget','memory'].some(key => Object.hasOwn(value,key))))
+  } catch { return false }
+}
+
+function humanizeProse(value: string) {
   return value
-    .replace(/\r\n?/g, '\n')
-    .replace(/```[\s\S]*?```/g, ' ')
     .replace(/[ \t]*\((?:TASK_[A-Z]+|HABIT|[A-Z]{2,}_[A-Z]+)\)/g, '')
     .replace(/\b(?:TASK_DAY|TASK_WEEK|TASK_MONTH|TASK_YEAR|HABIT)\b/g, '')
-    // Keep paragraphs, indentation and Markdown hierarchy. Only tidy horizontal gaps.
     .replace(/(?<=\S)[ \t]{2,}(?=\S)/g, ' ')
     .replace(/[ \t]+([,.!?;:])/g, '$1')
     .replace(/\n{3,}/g, '\n\n')
-    .trim()
+}
+
+/** Complete fenced examples remain literal only for a user-facing code request. */
+export function humanizeText(value: string, requestedCode = false): string {
+  const text = value.replace(/\r\n?/g, '\n')
+  if (internalTimiEnvelope(text.trim())) return ''
+  if (!requestedCode) return humanizeProse(text.replace(/```[\s\S]*?```|~~~[\s\S]*?~~~/g, ' ')).trim()
+  const fence = /^[ \t]*(`{3,}|~{3,})(?:[a-z\d_+.-]+)?[ \t]*\n([\s\S]*?)^[ \t]*\1[ \t]*(?=\n|$)/gmiu
+  let cursor = 0
+  let out = ''
+  for (const match of text.matchAll(fence)) {
+    const index = match.index!
+    out += humanizeProse(text.slice(cursor, index))
+    if (!internalTimiEnvelope(match[2] ?? '')) out += match[0]
+    cursor = index + match[0].length
+  }
+  const tail = text.slice(cursor)
+  // A truncated fenced example is not a complete deliverable; ask the existing repair pass.
+  if (/^[ \t]*(?:`{3,}|~{3,})(?:[a-z\d_+.-]+)?[ \t]*$/miu.test(tail)) return ''
+  out += humanizeProse(tail)
+  return out.trim()
 }
 
 function str(value: unknown, max: number): string {
@@ -500,7 +533,7 @@ function parseWidget(value: unknown): TimiWidget | null {
   }
 }
 
-export function normalizeReply(raw: string): TimiReply | null {
+export function normalizeReply(raw: string, requestedCode = false): TimiReply | null {
   if (typeof raw !== 'string' || raw.length > 2 * MAX_TIMI_PLAN_JSON) return null
   const parsed = extractJson(raw)
   if (!parsed || typeof parsed !== 'object') return null
@@ -508,7 +541,8 @@ export function normalizeReply(raw: string): TimiReply | null {
   const source = parsed as Record<string, unknown>
   const longPlan = source.planText === true || Array.isArray(source.actions) && source.actions.some(action=>isRecord(action) && action.kind==='createBoardPlan')
   if(longPlan && typeof source.message==='string' && source.message.length>MAX_TIMI_PLAN_TEXT)return null
-  const message = humanizeText(str(source.message, longPlan ? MAX_TIMI_PLAN_TEXT : LIMITS.message))
+  if (requestedCode && !longPlan && typeof source.message === 'string' && source.message.length > LIMITS.message) return null
+  const message = humanizeText(str(source.message, longPlan ? MAX_TIMI_PLAN_TEXT : LIMITS.message), requestedCode)
   if (!message) return null
 
   const question = str(source.question, LIMITS.question) || null

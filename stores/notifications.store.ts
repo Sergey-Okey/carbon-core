@@ -1,8 +1,9 @@
 import { defineStore } from 'pinia'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { accessAwareStorage } from '~/utils/accessStorage'
 import { browserLog } from '~/utils/browserLog'
 import { getBackendFetchOptions } from '~/utils/backend'
+import { SHARED_EXPECTED_ACCOUNT_HEADER } from '~/shared/sharedAccountBinding'
 import { useAuthStore } from '~/stores/auth.store'
 import { useAccessStore } from '~/stores/access.store'
 import { useSettingsStore } from '~/stores/settings.store'
@@ -114,6 +115,8 @@ export const useNotificationsStore = defineStore(
     const serverUnread = ref(0)
     const rulesSeededFor = ref('')
     let rulesSeeding = false
+    let ownerEpoch = 0
+    let feedEpoch = 0
     const toastTimers = new Map<string, number>()
     const toastBudgets = new Map<string, ToastBudget>()
     const pausedToasts = ref(new Set<string>())
@@ -126,8 +129,30 @@ export const useNotificationsStore = defineStore(
       return (
         import.meta.client &&
         auth.isAuthenticated &&
-        auth.authMode !== 'local'
+        auth.authMode !== 'local' && !useAccessStore().isDemo
       )
+    }
+
+    function notificationOwnerKey() {
+      const auth = useAuthStore(), access = useAccessStore()
+      if (access.isDemo) return 'demo:' + access.activatedAt
+      return auth.isAuthenticated && auth.currentUser?.id ? auth.authMode + ':' + auth.currentUser.id : 'guest'
+    }
+
+    function cloudOwner() {
+      return isCloudMode() ? useAuthStore().currentUser?.id || null : null
+    }
+
+    function ownerHeaders(owner: string) {
+      return { [SHARED_EXPECTED_ACCOUNT_HEADER]: owner }
+    }
+
+    function invalidateCloudFeed() {
+      feedEpoch++
+      feed.value = []
+      serverUnread.value = 0
+      feedLoaded.value = false
+      feedLoading.value = false
     }
 
     function unreadCountIn(list: InboxNotification[]) {
@@ -370,13 +395,18 @@ export const useNotificationsStore = defineStore(
 
     async function refreshInbox(): Promise<boolean> {
       if (!isCloudMode()) return true
+      const owner = cloudOwner()
+      if (!owner) return false
       if (feedLoading.value) return true
+      const epoch = feedEpoch
+      const current = () => cloudOwner() === owner && feedEpoch === epoch
       feedLoading.value = true
       try {
         const response = await $fetch<{ items?: ServerNotificationEntry[]; unread?: number }>(
           '/api/notifications',
-          { method: 'GET', ...getBackendFetchOptions() }
+          { method: 'GET', ...getBackendFetchOptions(), headers: ownerHeaders(owner) }
         )
+        if (!current()) return false
         feed.value = (Array.isArray(response.items) ? response.items : [])
           .slice(0, INBOX_LIMIT)
           .map(fromServerEntry)
@@ -390,7 +420,7 @@ export const useNotificationsStore = defineStore(
         })
         return false
       } finally {
-        feedLoading.value = false
+        if (current()) feedLoading.value = false
       }
     }
 
@@ -398,9 +428,10 @@ export const useNotificationsStore = defineStore(
       if (!isCloudMode()) return
       if (!isEnabled()) return
       if (useAccessStore().isDemo) return
-      const auth = useAuthStore()
-      const userId = auth.currentUser?.id
+      const userId = cloudOwner()
       if (!userId) return
+      const epoch = ownerEpoch
+      const current = () => cloudOwner() === userId && ownerEpoch === epoch
       const seedKey = userId + ':' + REMINDER_RULES_VERSION
       if (rulesSeededFor.value === seedKey || rulesSeeding) return
       rulesSeeding = true
@@ -414,23 +445,25 @@ export const useNotificationsStore = defineStore(
             })),
           },
           ...getBackendFetchOptions(),
+          headers: ownerHeaders(userId),
         })
-        rulesSeededFor.value = seedKey
+        if (current()) rulesSeededFor.value = seedKey
       } catch (error) {
         browserLog.warn('notifications', 'Не удалось сохранить правила напоминаний', {
           message: error instanceof Error ? error.message : String(error),
         })
       } finally {
-        rulesSeeding = false
+        if (current()) rulesSeeding = false
       }
     }
 
     async function muteReminderRules() {
       if (!isCloudMode()) return
       if (useAccessStore().isDemo) return
-      const auth = useAuthStore()
-      const userId = auth.currentUser?.id
+      const userId = cloudOwner()
       if (!userId) return
+      const epoch = ownerEpoch
+      const current = () => cloudOwner() === userId && ownerEpoch === epoch
       if (rulesSeeding) return
       rulesSeeding = true
       try {
@@ -444,14 +477,15 @@ export const useNotificationsStore = defineStore(
             })),
           },
           ...getBackendFetchOptions(),
+          headers: ownerHeaders(userId),
         })
-        rulesSeededFor.value = ''
+        if (current()) rulesSeededFor.value = ''
       } catch (error) {
         browserLog.warn('notifications', 'Не удалось заглушить правила напоминаний', {
           message: error instanceof Error ? error.message : String(error),
         })
       } finally {
-        rulesSeeding = false
+        if (current()) rulesSeeding = false
       }
     }
 
@@ -504,19 +538,16 @@ export const useNotificationsStore = defineStore(
       }
     }
 
-    function applyUnreadSignal(value: number) {
-      const unread = Math.trunc(Number(value))
-      if (!Number.isFinite(unread) || unread < 0) return
-      serverUnread.value = unread
-    }
-
     async function postRead(body: { ids?: string[]; all?: boolean }) {
       if (!isCloudMode()) return
+      const owner = cloudOwner()
+      if (!owner) return
       try {
         await $fetch('/api/notifications/read', {
           method: 'POST',
           body,
           ...getBackendFetchOptions(),
+          headers: ownerHeaders(owner),
         })
       } catch (error) {
         browserLog.warn('notifications', 'Не удалось отметить прочитанное', {
@@ -527,11 +558,14 @@ export const useNotificationsStore = defineStore(
 
     async function deleteFeedItem(id: string) {
       if (!isCloudMode()) return
+      const owner = cloudOwner()
+      if (!owner) return
       try {
         await $fetch('/api/notifications', {
           method: 'DELETE',
           query: { id },
           ...getBackendFetchOptions(),
+          headers: ownerHeaders(owner),
         })
       } catch (error) {
         browserLog.warn('notifications', 'Не удалось удалить уведомление', {
@@ -542,10 +576,13 @@ export const useNotificationsStore = defineStore(
 
     async function deleteFeedAll() {
       if (!isCloudMode()) return
+      const owner = cloudOwner()
+      if (!owner) return
       try {
         await $fetch('/api/notifications', {
           method: 'DELETE',
           ...getBackendFetchOptions(),
+          headers: ownerHeaders(owner),
         })
       } catch (error) {
         browserLog.warn('notifications', 'Не удалось очистить серверную ленту', {
@@ -590,12 +627,25 @@ export const useNotificationsStore = defineStore(
       }
     }
 
-    function clearInbox() {
+    function clearLocalInbox() {
       inbox.value = []
-      feed.value = []
-      serverUnread.value = 0
+      invalidateCloudFeed()
+    }
+
+    function clearInbox() {
+      clearLocalInbox()
+      // Only an explicit user action clears server history, never local workspace housekeeping.
       void deleteFeedAll()
     }
+
+    if (import.meta.client) watch(notificationOwnerKey, () => {
+      ownerEpoch++
+      invalidateCloudFeed()
+      rulesSeeding = false
+      for (const toast of [...toasts.value]) removeToast(toast.id)
+      lastDedupeKey = ''
+      lastDedupeAt = 0
+    }, { flush: 'sync' })
 
     return {
       toasts,
@@ -631,8 +681,9 @@ export const useNotificationsStore = defineStore(
       markAllRead,
       removeInboxItem,
       clearInbox,
+      clearLocalInbox,
       isCloudMode,
-      applyUnreadSignal,
+      notificationOwnerKey,
     }
   },
   {

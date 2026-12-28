@@ -35,8 +35,7 @@ const STEPS: LiveCourseStep[] = [
   click('analytics','analytics',nav('analytics'),'Аналитика','Откройте статистику активности.'),
   click('analytics-period','analytics','[aria-label="Период аналитики"] [role="radio"]:last-child','Период','Нажмите, чтобы изменить период статистики.',{recovery:'analytics'}),
   click('timi-board','timi',nav('board'),'Тими','Вернитесь на доску к помощнику.',{desktop:true}),
-  click('timi-menu','timi',button('header-profile')+'[aria-expanded="false"]','Меню Тими','Откройте меню профиля.',{desktop:true,recovery:'timi-board',alternative:button('header-timi'),alternativeText:'Меню уже открыто.'}),
-  click('timi-open','timi',button('header-timi'),'Помощник Тими','Нажмите Тими, чтобы открыть чат.',{desktop:true,recovery:'timi-menu',alternative:'.timi-panel__input',alternativeText:'Тими уже открыт.'}),
+  click('timi-open','timi',button('board-timi'),'Помощник Тими','Нажмите кнопку Тими на доске, чтобы открыть чат.',{desktop:true,recovery:'timi-board',alternative:'.timi-panel__input, .timi-panel__limit',alternativeText:'Тими уже открыт.'}),
   click('timi-mobile','timi',nav('board'),'Тими','Откройте помощника.',{mobile:true}),
   read('timi-input','timi','.timi-panel__input','Спросите Тими','Здесь задают цель или вопрос. Запрос не отправляем.',{recovery:'timi-board',alternative:'.timi-panel__limit',alternativeText:'Лимит Тими исчерпан. Для новых запросов нужен подходящий тариф.'}),
   click('sharing','sharing',nav('friends'),'Общий доступ','Откройте раздел совместной работы.'),
@@ -50,6 +49,35 @@ const STEPS: LiveCourseStep[] = [
 export function liveCourseSteps(mobile: boolean): LiveCourseStep[] {
   return STEPS.filter(step => mobile ? !step.desktop : !step.mobile)
 }
+export type PlatformCourseProgress = { version:3; status:'new'|'started'|'finished'|'skipped'; step:number; completed:string[]; skipped:string[]; mobile:boolean }
+
+/** Keep completed lessons and terminal status when the learner changes viewport. */
+export function reconcileCourseProgress(saved: Partial<PlatformCourseProgress> | null, mobile: boolean): PlatformCourseProgress {
+  const base: PlatformCourseProgress = {version:3,status:'new',step:0,completed:[],skipped:[],mobile}
+  if (!saved || !['new','started','finished','skipped'].includes(saved.status || '')) return base
+  const allIds = STEPS.map(item => item.id)
+  const valid = liveCourseSteps(mobile).map(item => item.id)
+  base.completed = Array.isArray(saved.completed) ? allIds.filter(id=>saved.completed!.includes(id)) : []
+  base.skipped = Array.isArray(saved.skipped) ? allIds.filter(id=>saved.skipped!.includes(id) && !base.completed.includes(id)) : []
+  const missing = valid.findIndex(id => !base.completed.includes(id) && !base.skipped.includes(id))
+  if (saved.status === 'new') return base
+  if (saved.status === 'skipped') { base.status='skipped'; return base }
+  if (saved.status === 'finished') { base.status='finished'; base.step=valid.length; return base }
+  base.status='started'
+  if (saved.mobile === mobile) {
+    // The old desktop track had an extra profile-menu step before opening Timi.
+    const legacyStep = Math.trunc(Number(saved.step) || 0)
+    const removedIndex = valid.indexOf('timi-open')
+    const migratedStep = saved.version !== 3 && !mobile && legacyStep > removedIndex ? legacyStep - 1 : legacyStep
+    const stored = Math.max(0, Math.min(valid.length, migratedStep))
+    base.step = stored < valid.length ? stored : missing < 0 ? valid.length : missing
+  } else {
+    base.step = missing < 0 ? valid.length : missing
+  }
+  if (base.step === valid.length) base.status='finished'
+  return base
+}
+
 export type CoachRect = { left:number; top:number; right:number; bottom:number; width:number; height:number }
 export type CoachViewport = { width:number; height:number; left?:number; top?:number; safe?:{top:number;right:number;bottom:number;left:number} }
 export type CoachPlacement = { x:number; y:number; side:'right'|'left'|'top'|'bottom'; maxHeight:number; width:number }
@@ -69,7 +97,7 @@ export function placeCoachmark(rect:CoachRect,viewport:CoachViewport,cardWidth:n
   return {side:chosen,maxHeight,width:w,x:clamp(chosen==='right'?rect.right+gap:chosen==='left'?rect.left-gap-w:x-w/2,left,right-w),y:clamp(chosen==='top'?rect.top-gap-maxHeight:chosen==='bottom'?rect.bottom+gap:y-maxHeight/2,top,bottom-maxHeight)}
 }
 export function skipCourseSteps(steps:LiveCourseStep[],current:number):number {
-  const depend:Record<string,string[]>={branch:['branch-name','branch-cancel'],'task-add':['task-name','task-cancel'],'habit-add':['habit-cancel'],profile:['profile-menu','settings'],notifications:['notifications-close'],'timi-menu':['timi-open','timi-input']}
+  const depend:Record<string,string[]>={branch:['branch-name','branch-cancel'],'task-add':['task-name','task-cancel'],'habit-add':['habit-cancel'],profile:['profile-menu','settings'],notifications:['notifications-close'],'timi-open':['timi-input']}
   let next=current+1
   while(next<steps.length&&depend[steps[current]?.id??'']?.includes(steps[next]!.id))next++
   return next
@@ -95,7 +123,7 @@ export function courseActionVerified(id:string,seen:CourseObservation):boolean {
     case 'timi-open':return seen.timiVisible
     case 'notifications':return seen.notificationsOpen
     case 'notifications-close':return !seen.notificationsOpen
-    case 'profile':case 'timi-menu':return seen.profileExpanded&&seen.profileActionVisible
+    case 'profile':return seen.profileExpanded&&seen.profileActionVisible
     default:return false
   }
 }

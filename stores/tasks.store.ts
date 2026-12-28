@@ -426,7 +426,18 @@ export const useTasksStore = defineStore(
       return true
     }
 
+    function isPersonalHabitTrash(task: DeletedTask): boolean {
+      if (task.type !== 'HABIT' || task.deletedBoardId !== undefined ||
+          task.sharedBoardIds !== undefined && (!Array.isArray(task.sharedBoardIds) || task.sharedBoardIds.length)) return false
+      if (task.deletedBoardLinks === undefined) return true
+      if (!Array.isArray(task.deletedBoardLinks)) return false
+      const boards = useBranchesStore()
+      return task.deletedBoardLinks.every(link => !!link && typeof link.boardId === 'string' &&
+        boards.boards.some(board => board.id === link.boardId && !board.shared && editableBoard(board.id)))
+    }
+
     function deletedTaskVisibleOnActiveBoard(task: DeletedTask): boolean {
+      if (task.type === 'HABIT') return isPersonalHabitTrash(task)
       const boards = useBranchesStore()
       const board = boards.getActiveBoard()
       if (!board) return false
@@ -443,6 +454,7 @@ export const useTasksStore = defineStore(
       const index = deletedTasks.value.findIndex(task => task.id === id)
       if (index === -1 || tasks.value.some(task => task.id === id)) return null
       const deleted = deletedTasks.value[index]
+      if (deleted.type === 'HABIT' && !isPersonalHabitTrash(deleted)) return null
       const boards = useBranchesStore()
       if (deleted.deletedBoardLinks !== undefined && !Array.isArray(deleted.deletedBoardLinks)) return null
       const links = deleted.deletedBoardLinks || []

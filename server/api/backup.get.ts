@@ -1,4 +1,5 @@
 import { createError, getQuery, setHeader } from 'h3'
+import { requireAccountMutationBinding } from '../utils/accountMutationBinding'
 import { isAuthDatabaseConfigured } from '../utils/authStorage'
 import { readUserBackup, readUserBackupMetadata } from '../utils/backupStorage'
 import { readOAuthSession } from '../utils/oauth'
@@ -12,8 +13,13 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 401, statusMessage: 'Authentication required' })
   }
 
+  requireAccountMutationBinding(event, session.id)
+  const query = getQuery(event)
+  if (query.userId !== undefined && query.userId !== session.id) {
+    throw createError({ statusCode: 409, statusMessage: 'Session identity mismatch' })
+  }
   setHeader(event, 'Cache-Control', 'private, no-store')
-  if (getQuery(event).metadata === '1') {
+  if (query.metadata === '1') {
     const metadata = await readUserBackupMetadata(session.id)
     if (!metadata) throw createError({ statusCode: 404, statusMessage: 'Backup not found' })
     return { ok: true, ...metadata }

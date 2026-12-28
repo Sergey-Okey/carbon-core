@@ -1,4 +1,5 @@
 import { createError, readBody } from 'h3'
+import { requireAccountMutationBinding } from '../../utils/accountMutationBinding'
 import { isAuthDatabaseConfigured } from '../../utils/authStorage'
 import {
   parseServerBackup,
@@ -12,6 +13,7 @@ import { readOAuthSession } from '../../utils/oauth'
 import { writeSyncState } from '../../utils/syncStorage'
 import { isDatabaseConfigured } from '../../utils/database'
 import { requiresSyncUpdate, syncUpdateRequiredError } from '../../utils/syncWritePolicy'
+import { timiSyncStateKeys } from '../../../shared/timiSyncFingerprint'
 
 export default defineEventHandler(async (event) => {
   const session = readOAuthSession(event)
@@ -22,12 +24,18 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 401, statusMessage: 'Authentication required' })
   }
 
+  requireAccountMutationBinding(event, session.id)
   let backup: ServerBackupRecord | null = null
   const body = await readBody(event).catch(() => {
     throw createError({ statusCode: 400, statusMessage: 'Invalid backup payload' })
   })
+  if (body != null && (typeof body !== 'object' || Array.isArray(body))) {
+    throw createError({ statusCode: 400, statusMessage: 'Invalid backup payload' })
+  }
   const requestedUserId = body?.userId
-  const hasIncomingWorkspace = Boolean(body?.workspace || body?.tasks || body?.branches || body?.user)
+  const hasWorkspaceEnvelope = body != null && Object.hasOwn(body, 'workspace')
+  const hasLegacySlices = body != null && timiSyncStateKeys.some(key => Object.hasOwn(body, key))
+  const hasIncomingWorkspace = hasWorkspaceEnvelope || hasLegacySlices
   if (
     (requestedUserId !== undefined && requestedUserId !== session.id) ||
     (hasIncomingWorkspace && requestedUserId !== session.id)
@@ -43,7 +51,7 @@ export default defineEventHandler(async (event) => {
   if (isDatabaseConfigured() && requiresSyncUpdate({ baseFingerprint })) throw syncUpdateRequiredError()
 
   try {
-    if (body?.workspace) {
+    if (hasWorkspaceEnvelope) {
       backup = parseServerBackup({
         version: 1,
         exportedAt:
@@ -52,7 +60,7 @@ export default defineEventHandler(async (event) => {
             : new Date().toISOString(),
         workspace: body.workspace,
       })
-    } else if (body && typeof body === 'object' && (body.tasks || body.branches || body.user)) {
+    } else if (hasLegacySlices) {
       backup = {
         version: 1,
         exportedAt: new Date().toISOString(),
@@ -67,6 +75,9 @@ export default defineEventHandler(async (event) => {
 
   if (!backup) {
     throw createError({ statusCode: 404, statusMessage: 'Backup not found' })
+  }
+  if (hasIncomingWorkspace && !Object.keys(backup.workspace).length) {
+    throw createError({ statusCode: 400, statusMessage: 'Backup does not contain a supported workspace' })
   }
 
   const workspace: WorkspaceSnapshot = backup.workspace

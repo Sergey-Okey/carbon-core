@@ -1,3 +1,4 @@
+import { requireOptionalAccountBinding } from '../../utils/accountMutationBinding'
 import { requireActorSubscription } from '../../utils/subscriptionEntitlement'
 import { createError, defineEventHandler, getHeader, setResponseHeader } from 'h3'
 import { readOAuthSession } from '../../utils/oauth'
@@ -7,6 +8,7 @@ import { MAX_TIMI_VOICE_BODY, parseTimiVoice, timiTranscriptionConfig, transcrib
 export default defineEventHandler(async (event) => {
   setResponseHeader(event, 'Cache-Control', 'no-store')
   const session = readOAuthSession(event)
+  requireOptionalAccountBinding(event, session?.id)
   if (!session) throw createError({ statusCode: 401, statusMessage: 'Войди, чтобы поговорить с Тими.' })
   enforceRateLimit(event, 'ai-voice:' + session.id, 12, 15 * 60 * 1000)
   await requireActorSubscription(session.id)

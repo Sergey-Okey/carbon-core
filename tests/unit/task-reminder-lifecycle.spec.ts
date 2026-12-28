@@ -97,7 +97,8 @@ describe('Task one-off reminder lifecycle', () => {
     const first=new Promise<{id:string}>(resolve=>{release=resolve})
     const deleted: string[]=[]
     let creations=0
-    vi.mocked($fetch).mockImplementation((async (url:string, options:{body:{id:string}})=>{
+    vi.mocked($fetch).mockImplementation((async (url:string, options:{body:{id:string};headers?:Record<string,string>})=>{
+      if (url === '/api/reminders' || url === '/api/reminders/action') expect(options.headers?.['x-cof-expected-account']).toBe('local-owner')
       if(url==='/api/reminders') return ++creations===1 ? first : {id:'second'}
       if(url==='/api/reminders/action') {
         deleted.push(options.body.id)

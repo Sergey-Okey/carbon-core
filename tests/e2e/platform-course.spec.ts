@@ -17,7 +17,7 @@ async function mockAccount(page:Page,paid:boolean,fresh:boolean){
     const request=route.request(),path=new URL(request.url()).pathname
     if(!['GET','HEAD','OPTIONS'].includes(request.method()))mutations.push({path,body:request.postData()||''})
     if(path==='/api/auth/session')return route.fulfill({json:{user:{id,name:'Участник теста',email:'course@example.test',avatar:'',bio:'',createdAt,provider:'local'},subscription:{active:true,expiresAt:paid?'2099-01-01T00:00:00Z':''}}})
-    if(path==='/api/subscription/status')return route.fulfill({json:{active:paid,expiresAt:paid?'2099-01-01T00:00:00Z':'',permanent:paid,checkoutAvailable:false}})
+    if(path==='/api/subscription/status')return route.fulfill({json:{accountId:id,active:paid,expiresAt:paid?'2099-01-01T00:00:00Z':'',permanent:paid,checkoutAvailable:false}})
     if(path==='/api/sync'){
       if(request.method()==='POST'){
         const data=request.postDataJSON() as Record<string,unknown>
@@ -109,8 +109,7 @@ for(const paid of [false,true])test(`fresh ${paid?'paid':'free'} account can fol
   if(mobile)await actual('[data-tour="nav-board"]','Тими')
   else {
     await actual('[data-tour="nav-board"]','Тими')
-    await actual('[data-tour="header-profile"]','Меню Тими')
-    await actual('[data-tour="header-timi"]','Помощник Тими')
+    await actual('[data-tour="board-timi"]','Помощник Тими')
   }
   await read('Спросите Тими')
   await actual('[data-tour="nav-friends"]','Общий доступ')

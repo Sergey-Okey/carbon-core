@@ -44,6 +44,7 @@
             type="button"
             :class="{ active: active === arc.key }"
             :aria-pressed="active === arc.key"
+            :aria-label="arc.countKind === 'score' ? `${arc.label}: оценка ${arc.percent}%` : `${arc.label}. ${arc.done} из ${arc.total} завершено. Прогресс ${arc.percent}%`"
             @pointerenter="active = arc.key"
             @pointerleave="active = null"
             @focus="active = arc.key"
@@ -53,9 +54,9 @@
             <span class="swatch" :style="{ background: arc.color || 'var(--accent)' }" aria-hidden="true" />
             <span class="legend-copy">
               <strong>{{ arc.label }}</strong>
-              <span>{{ arc.done }}/{{ arc.total }}</span>
+              <span v-if="arc.countKind !== 'score'">{{ arc.done }}/{{ arc.total }} завершено</span>
             </span>
-            <span class="legend-value">{{ arc.percent }}%</span>
+            <span class="legend-value">{{ arc.percent }}% <small>{{ arc.countKind === 'score' ? 'оценка' : 'прогресс' }}</small></span>
           </button>
         </li>
       </ul>
@@ -71,6 +72,7 @@ export type NestedArcItem = {
   done: number
   total: number
   color?: string
+  countKind?: 'completion' | 'score'
 }
 
 const props = withDefaults(
@@ -297,9 +299,8 @@ const rendered = computed(() => {
 }
 
 .legend-copy {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-1);
+  display: grid;
+  gap: 0;
   min-width: 0;
   flex: 1 1 auto;
 
@@ -315,16 +316,23 @@ const rendered = computed(() => {
   span {
     flex: 0 0 auto;
     color: var(--color-text-muted);
-    font-size: var(--text-2xs);
+    font-size: var(--text-xs);
   }
 }
 
 .legend-value {
+  display: grid;
+  text-align: end;
   flex: 0 0 auto;
   color: var(--color-text-primary);
   font-size: var(--text-xs);
   font-weight: var(--weight-semibold);
   font-variant-numeric: tabular-nums;
+  small {
+    font-size: var(--text-xs);
+    color: var(--color-text-muted);
+    font-weight: var(--weight-normal);
+  }
 }
 
 @media (max-width: 767px) {

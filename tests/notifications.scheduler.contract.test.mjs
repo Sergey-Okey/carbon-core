@@ -52,15 +52,14 @@ test('due personal reminders go through the helper and are marked delivered', as
   assert.match(src, /listDueReminders\(now\)/)
   assert.match(src, /kind: 'personal-reminder'/)
   assert.match(src, /dedupeKey: `reminder:\$\{reminder\.id\}`/)
-  assert.match(src, /finally\s*\{[\s\S]*?markReminderDelivered\(reminder\.id\)/)
+  assert.match(src, /if \(outcome\.id\) await markReminderDelivered\(reminder\.id\)/)
 })
 
 test('due rules come from storage with weekday mask and timezone', async () => {
   const src = await scheduler()
   assert.match(src, /listDueRules\(now\)/)
   assert.match(src, /timeZone: rule\.timezone/)
-  assert.match(src, /finally\s*\{[\s\S]*?markRuleFired\(rule\.id\)/,
-    'правило помечается снятым даже при ошибке обработки')
+  assert.match(src, /if \(await fireRule\(rule, now\)\) await markRuleFired\(rule\.id, now\)/)
 })
 
 test('rule firing goes through the notify helper, budget stays in one place', async () => {
@@ -105,7 +104,7 @@ test('daily plans and opted-in guide checks read only data for the account', asy
     assert.ok(allowed.has(target), `планировщик тянет данные из чужого модуля: ${target}`)
   }
   assert.match(src, /if \(rule\.kind !== 'daily-plan'\) return/)
-  assert.match(src, /timiDailyPlan\(await readSyncState\(rule\.userId\), now, rule\.timezone\)/)
+  assert.match(src, /timiDailyPlan\(await readSyncStateStrict\(rule\.userId\), now, rule\.timezone\)/)
   assert.match(src, /if \(!plan\) return/)
   assert.match(src, /body: plan\.body,\s*pushBody: plan\.pushBody,/)
   assert.match(src, /async function fireGuide[\s\S]*?claimTimiCheckIn\(rule, now\)[\s\S]*?readSyncState\(rule\.userId\)/)

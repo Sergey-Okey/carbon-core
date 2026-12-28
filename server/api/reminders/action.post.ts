@@ -3,6 +3,7 @@ import { enforceRateLimit } from '../../utils/rateLimit'
 import { isDatabaseConfigured } from '../../utils/database'
 import { readOAuthSession } from '../../utils/oauth'
 import { requireCloudRuntime } from '../../utils/runtimeMode'
+import { requireAccountMutationBinding } from '../../utils/accountMutationBinding'
 import { deleteUserReminder, snoozeUserReminder } from '../../utils/notificationsStorage'
 
 const ACTIONS = new Set(['complete', 'remove', 'snooze'])
@@ -14,6 +15,8 @@ export default defineEventHandler(async (event) => {
   if (!session?.id) {
     throw createError({ statusCode: 401, statusMessage: 'Authentication required' })
   }
+  // Older clients may omit the consistency header; a supplied owner must match the signed session.
+  requireAccountMutationBinding(event, session.id, false)
   if (!isDatabaseConfigured()) {
     throw createError({ statusCode: 503, statusMessage: 'Database unavailable for reminders' })
   }

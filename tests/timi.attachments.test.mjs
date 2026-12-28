@@ -62,6 +62,20 @@ test('bounded sampling reports incomplete large texts and rejects hidden binary'
  assert.equal(result.tail.length,12000)
  assert.equal(result.chars,2097152)
 })
+test('intermediate-size text is transmitted once in full, with correct coverage at both sample boundaries', () => {
+ for (const size of [12000,12001,13000,24000,24001]) {
+  const input='a'.repeat(Math.min(size,12000))+'b'.repeat(Math.max(0,size-12000))
+  const sample=textAttachmentSample()
+  sample.add(new TextEncoder().encode(input.slice(0,10101)))
+  sample.add(new TextEncoder().encode(input.slice(10101)))
+  const result=sample.finish()
+  assert.equal(result.chars,size)
+  assert.equal(result.complete,size<=24000)
+  if (result.complete) { assert.equal(result.head,input); assert.equal(result.tail,'') }
+  else { assert.equal(result.head.length,12000); assert.equal(result.tail.length,12000) }
+ }
+})
+
 test('all endpoints authenticate subscription before processing',async()=>{
  for(const route of ['attachments.get.ts','attachments/analyze.post.ts','attachments/[id].delete.ts','attachments/init.post.ts','attachments/[id].patch.ts','attachments/[id].get.ts','attachments/[id]/finalize.post.ts']){
  const source=await readFile(new URL('../server/api/ai/'+route,import.meta.url),'utf8')
@@ -185,7 +199,14 @@ test('actual H3 JSON/init, chunk PATCH, owner GET, finalize, analysis and unauth
  let modelCalls=0
  globalThis.fetch=async (url,options)=>{
   assert.equal(new URL(String(url)).hostname,'api.openai.com')
-  assert.match(JSON.stringify(JSON.parse(options.body).messages),/abcdef/)
+  const messages=JSON.parse(options.body).messages
+  assert.match(JSON.stringify(messages),/abcdef/)
+  if(modelCalls===1){
+   const content=JSON.parse(messages.at(-1).content)
+   assert.equal(content.coverage.complete,true)
+   assert.equal(content.head,'abcdef'+'x'.repeat(12994))
+   assert.equal(content.tail,'')
+  }
   modelCalls++
   return Response.json({choices:[{message:{content:JSON.stringify({message:'fixture summary'})}}]})
  }
@@ -239,4 +260,15 @@ test('actual H3 JSON/init, chunk PATCH, owner GET, finalize, analysis and unauth
  assert.equal((await request('/attachments/analyze',{method:'POST',json:{id:init.id,text:'Summarize'}})).coverage.complete,true)
  assert.equal(modelCalls,1)
  await request(path,{},404)
+ const medium='abcdef'+'x'.repeat(12994)
+ const second=await request('/attachments/init',{method:'POST',json:{name:'medium.txt',size:medium.length,mimeType:'text/plain'}})
+ const mediumPath='/attachments/'+second.id
+ await request(mediumPath,{method:'PATCH',body:medium,headers:{'content-type':'application/octet-stream','x-attachment-offset':'0'}})
+ await request(mediumPath+'/finalize',{method:'POST'})
+ const coverage=(await request('/attachments/analyze',{method:'POST',json:{id:second.id,text:'Summarize'}})).coverage
+ assert.equal(coverage.complete,true)
+ assert.equal(coverage.characters,medium.length)
+ assert.equal(coverage.method,'full')
+ assert.equal(modelCalls,2)
+ await request(mediumPath,{},404)
 })

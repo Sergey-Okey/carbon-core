@@ -15,7 +15,7 @@ export function useCalendarHolidays(
   const nextYearHolidays = ref<CalendarHoliday[]>([])
   const loading = ref(true)
   const error = ref(false)
-  const initialized = ref(false)
+  let mounted = false
   let requestId = 0
 
   async function requestHolidays(requestedYear: number, requestedCountry?: string) {
@@ -80,7 +80,6 @@ export function useCalendarHolidays(
     } finally {
       if (currentRequest === requestId) {
         loading.value = false
-        initialized.value = true
       }
     }
   }
@@ -117,12 +116,13 @@ export function useCalendarHolidays(
   }
 
   onMounted(() => {
+    mounted = true
     locale.value = navigator.language || locale.value
     void initialize()
   })
 
   watch([year, includeNextYear], ([nextYear]) => {
-    if (!initialized.value) return
+    if (!mounted) return
     if (countries.value.length) void loadYear(nextYear)
     else void initialize()
   })

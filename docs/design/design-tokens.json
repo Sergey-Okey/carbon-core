@@ -192,6 +192,7 @@
         "--popover-safe-left": "max(var(--popover-edge), env(safe-area-inset-left, 0px))",
         "--overlay-offset-top": "calc(var(--space-16) + var(--space-2))",
         "--overlay-offset-block": "calc(var(--space-16) + var(--space-6))",
+        "--analytics-empty-tile-height": "calc(var(--space-16) * 3)",
         "--tile-h": "500px",
         "--tile-h-tablet": "380px",
         "--island-item": "var(--space-12)",

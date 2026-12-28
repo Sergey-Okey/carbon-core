@@ -33,3 +33,13 @@ test('страница ошибки центрирует код и текст и
   expect(presentation!.background).toContain('radial-gradient')
   expect(presentation!.mask).toContain('linear-gradient')
 })
+
+test('guest error pages remain visible and 401 primary action opens sign-in', async ({ page }) => {
+  await page.goto('/errordocs/401')
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  await page.getByRole('button', { name: 'Войти', exact: true }).click()
+  await expect(page).toHaveURL(/\/auth\?mode=login$/)
+  await page.goto('/errordocs/503')
+  await expect(page.getByRole('heading', { name: 'Сервис временно недоступен' })).toBeVisible()
+  await expect(page.getByText('Временная недоступность', { exact: true })).toBeVisible()
+})

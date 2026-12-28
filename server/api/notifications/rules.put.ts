@@ -3,6 +3,7 @@ import { enforceRateLimit } from '../../utils/rateLimit'
 import { isDatabaseConfigured } from '../../utils/database'
 import { readOAuthSession } from '../../utils/oauth'
 import { requireCloudRuntime } from '../../utils/runtimeMode'
+import { requireAccountMutationBinding } from '../../utils/accountMutationBinding'
 import { TIMI_CHECK_IN_KIND } from '../../utils/timiGuideCheckIn'
 import { upsertNotificationRules } from '../../utils/notificationsStorage'
 
@@ -25,6 +26,7 @@ export default defineEventHandler(async (event) => {
   if (!session?.id) {
     throw createError({ statusCode: 401, statusMessage: 'Authentication required' })
   }
+  requireAccountMutationBinding(event, session.id, false)
   if (!isDatabaseConfigured()) {
     throw createError({ statusCode: 503, statusMessage: 'Database unavailable for notifications' })
   }

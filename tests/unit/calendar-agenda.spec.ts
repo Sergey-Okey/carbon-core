@@ -122,3 +122,24 @@ describe('calendar agenda', () => {
   })
 
 })
+
+
+it('reveals saved events on explicit open request but preserves deliberate collapse between saves', async () => {
+  const wrapper = mount(CalendarDayPanel, {
+    props: { date: new Date(2026, 11, 18), dateKey: day, todayKey: day, isToday: true,
+      tasks: [], events: [], habits: [], overdueCount: 0, globalOverdueCount: 0, eventOpenRequest: 0 },
+    global: { plugins: [createPinia()], stubs: { AppDatePicker: true } },
+  })
+  try {
+    const group = wrapper.findAll('section h4 button').find(button => button.text().includes('События'))!
+    expect(group.attributes('aria-expanded')).toBe('false')
+    await wrapper.setProps({ events: [event], eventOpenRequest: 1 })
+    expect(group.attributes('aria-expanded')).toBe('true')
+    await group.trigger('click')
+    expect(group.attributes('aria-expanded')).toBe('false')
+    await wrapper.setProps({ events: [{ ...event, title: 'Updated' }] })
+    expect(group.attributes('aria-expanded')).toBe('false')
+    await wrapper.setProps({ eventOpenRequest: 2 })
+    expect(group.attributes('aria-expanded')).toBe('true')
+  } finally { wrapper.unmount() }
+})

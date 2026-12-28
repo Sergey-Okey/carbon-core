@@ -92,6 +92,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { isTimiTaskOverdue, timiLocalMinute } from '~/utils/timiTaskDue'
 import { useNow } from '@vueuse/core'
 import BarChart2 from 'lucide-vue-next/dist/esm/icons/chart-no-axes-column.js'
 import CalendarDays from 'lucide-vue-next/dist/esm/icons/calendar-days.js'
@@ -139,6 +140,7 @@ const calendar = useCalendarEventsStore()
 const { toggleTask } = useTaskActions()
 const now = useNow({ scheduler: callback => useIntervalFn(callback, 60_000) })
 const today = computed(() => getDateKey(now.value))
+const nowLocal = computed(() => timiLocalMinute(now.value))
 const selected = ref<string | null>(null)
 const day = computed(() => selected.value ?? today.value)
 const filter = ref<typeof filters[number]['id']>('today')
@@ -178,7 +180,7 @@ const rows = computed(() => {
     if (!activeIds.value.has(task.id)) return false
     if (filter.value === 'today') return task.targetDate === today.value
     if (filter.value === 'done') return task.done
-    return !task.done && (filter.value === 'open' || Boolean(task.targetDate && task.targetDate < today.value))
+    return !task.done && (filter.value === 'open' || isTimiTaskOverdue(task.targetDate, task.targetTime, nowLocal.value))
   }).sort((a, b) => Number(a.done) - Number(b.done)
     || (a.targetDate || '9999').localeCompare(b.targetDate || '9999')
     || (a.targetTime || '99:99').localeCompare(b.targetTime || '99:99')

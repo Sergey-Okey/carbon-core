@@ -151,7 +151,7 @@ test('due rules are evaluated by weekday mask, local time and fired date', async
   assert.match(due, /r\.at_time::time <=/)
   assert.match(due, /last_fired_at[\s\S]*?::date\s*<[\s\S]*?::date/)
 
-  assert.match(funcBody(storage, 'markRuleFired'), /UPDATE cof_notification_rules\s+SET last_fired_at = NOW\(\)/)
+  assert.match(funcBody(storage, 'markRuleFired'), /UPDATE cof_notification_rules\s+SET last_fired_at = GREATEST\(COALESCE\(last_fired_at, \$\{scheduledAt\}::timestamptz\), \$\{scheduledAt\}::timestamptz\)/)
   assert.match(
     funcBody(storage, 'upsertNotificationRules'),
     /ON CONFLICT \(user_id, kind, at_time\) DO UPDATE SET/,

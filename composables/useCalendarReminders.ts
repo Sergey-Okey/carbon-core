@@ -5,6 +5,7 @@ import { useSettingsStore } from '~/stores/settings.store'
 import { useTasksStore } from '~/stores/tasks.store'
 import { isArchivedTask } from '~/utils/taskArchive'
 import { getBackendFetchOptions } from '~/utils/backend'
+import { SHARED_EXPECTED_ACCOUNT_HEADER } from '~/shared/sharedAccountBinding'
 import { resolveReminderWallTime } from '~/utils/reminderSchedule'
 
 type CalendarReminderInput = {
@@ -149,7 +150,7 @@ export function useCalendarReminders() {
     for (const link of old) {
       if (owner !== ownerKey()) return
       if (cloud) {
-        await removeCloudReminder(link.id)
+        await removeCloudReminder(link.id, owner)
       } else {
         notifications.cancelReminder(link.id)
       }
@@ -173,11 +174,18 @@ export function useCalendarReminders() {
     return scheduledIds
   }
 
-  function removeCloudReminder(id: string) {
+  function reminderAccountHeaders(owner: string) {
+    const [cloud, user] = JSON.parse(owner) as [boolean, string | null]
+    if (!cloud || !user || owner !== ownerKey()) throw new Error('Calendar reminder account changed')
+    return { [SHARED_EXPECTED_ACCOUNT_HEADER]: user }
+  }
+
+  function removeCloudReminder(id: string, owner: string) {
     return $fetch('/api/reminders/action', {
       method: 'POST',
       body: { id, action: 'remove' },
       ...getBackendFetchOptions(),
+      headers: reminderAccountHeaders(owner),
     })
   }
 
@@ -193,6 +201,7 @@ export function useCalendarReminders() {
             at: new Date(reminder.at).toISOString(),
           },
           ...getBackendFetchOptions(),
+          headers: reminderAccountHeaders(owner),
         })
         if (!result.id) throw new Error('Reminder response did not contain an id')
         createdIds.push(result.id)
@@ -200,7 +209,7 @@ export function useCalendarReminders() {
       return createdIds
     } catch (error) {
       if (owner !== ownerKey()) throw error
-      const rollback = await Promise.allSettled(createdIds.map(removeCloudReminder))
+      const rollback = await Promise.allSettled(createdIds.map(id => removeCloudReminder(id, owner)))
       const rollbackErrors = rollback.flatMap((result) =>
         result.status === 'rejected' ? [result.reason] : []
       )

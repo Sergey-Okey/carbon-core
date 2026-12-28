@@ -29,14 +29,15 @@ class MockRecorder {
 
 function setup() {
   const enabled = ref(true)
+  const account = ref<string | undefined>('alice')
   let voice!: ReturnType<typeof useTimiVoice>
   const wrapper = mount(defineComponent({
     setup() {
-      voice = useTimiVoice({ enabled: computed(() => enabled.value), onTranscript })
+      voice = useTimiVoice({ enabled: computed(() => enabled.value), account: computed(() => account.value), onTranscript })
       return () => h('div')
     },
   }))
-  return { voice, enabled, wrapper }
+  return { voice, enabled, account, wrapper }
 }
 
 beforeEach(() => {
@@ -81,7 +82,7 @@ describe('Мобильная запись Тими', () => {
     await vi.waitFor(() => expect(onTranscript).toHaveBeenCalledWith('Привет'))
     expect(onTranscript).toHaveBeenCalledTimes(1)
     expect(request).toHaveBeenLastCalledWith('/api/ai/voice', expect.objectContaining({
-      method: 'POST', body: { audio: btoa('recording') },
+      method: 'POST', body: { audio: btoa('recording') }, headers: { 'x-cof-expected-account': 'alice' },
     }))
     expect(voice.mode.value).toBe('idle')
     expect(trackStop).toHaveBeenCalled()
@@ -98,6 +99,18 @@ describe('Мобильная запись Тими', () => {
     await pending
     expect(trackStop).toHaveBeenCalledOnce()
     expect(request).toHaveBeenCalledTimes(1)
+    expect(onTranscript).not.toHaveBeenCalled()
+  })
+
+  it('привязывает запрос к аккаунту и отменяет запись при смене аккаунта', async () => {
+    const { voice, account } = setup()
+    await voice.begin()
+    expect(request).toHaveBeenLastCalledWith('/api/ai/voice', expect.objectContaining({ headers: { 'x-cof-expected-account': 'alice' } }))
+    account.value = 'bob'
+    now = 1000
+    voice.release()
+    expect(request).toHaveBeenCalledTimes(1)
+    expect(voice.mode.value).toBe('idle')
     expect(onTranscript).not.toHaveBeenCalled()
   })
 

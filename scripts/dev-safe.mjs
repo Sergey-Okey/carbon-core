@@ -1,27 +1,8 @@
-import { existsSync, rmSync } from 'node:fs'
-import { join } from 'node:path'
 import { spawn } from 'node:child_process'
-import os from 'node:os'
+import { resolveDevOptions } from './dev-options.mjs'
 
-const args = process.argv.slice(2)
-const portArg = args.find((arg) => /^\d+$/.test(arg))
-const port = portArg || '3000'
-const forceClean = args.includes('--clean') || process.env.COF_CLEAN === '1'
-const tempDir = os.tmpdir()
-const socketCandidates = [
-  join(tempDir, 'nuxt-vite-node.sock'),
-  join(tempDir, `nuxt-vite-node-${process.env.USER || 'user'}.sock`),
-]
-
-for (const file of socketCandidates) {
-  if (existsSync(file)) {
-    try {
-      rmSync(file, { force: true })
-    } catch {
-      // A stale socket is optional; Nuxt will report a bind failure if it still matters.
-    }
-  }
-}
+// Current Nuxt chooses a private socket/pipe per process. Never delete a
+// guessed shared temp socket: another development workspace may own it.
 
 function runNuxtCleanup() {
   return new Promise((resolve, reject) => {
@@ -42,6 +23,7 @@ function runNuxtCleanup() {
 }
 
 async function startDev() {
+  const { port, host, forceClean } = resolveDevOptions(process.argv.slice(2), process.env)
   if (forceClean) {
     console.info('[cof] очищаю .nuxt и кэши Vite (--clean / COF_CLEAN=1)')
     await runNuxtCleanup()
@@ -59,7 +41,7 @@ async function startDev() {
       'node_modules/nuxt/bin/nuxt.mjs',
       'dev',
       '--host',
-      '127.0.0.1',
+      host,
       '--port',
       port,
     ],

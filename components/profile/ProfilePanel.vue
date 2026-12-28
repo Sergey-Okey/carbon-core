@@ -118,6 +118,7 @@
             <AppButton size="md" variant="secondary" :disabled="isSaving" @click="cancelEditing">Отмена</AppButton>
             <AppButton size="md" type="submit" form="profile-form" variant="primary" :loading="isSaving">Сохранить</AppButton>
           </div>
+          <p v-if="authStore.cloudSessionStatus === 'unverified'" class="form-error" role="status">Облачная сессия временно не подтверждена. Показана локальная копия профиля.</p>
           <p v-if="formError" class="form-error" role="alert">{{ formError }}</p>
         </div>
       </GlassCard>
@@ -275,7 +276,8 @@ import Target from 'lucide-vue-next/dist/esm/icons/target.js'
 import Trophy from 'lucide-vue-next/dist/esm/icons/trophy.js'
 import UserCircle2 from 'lucide-vue-next/dist/esm/icons/circle-user-round.js'
 import Zap from 'lucide-vue-next/dist/esm/icons/zap.js'
-import { getLocalDateKey, mergeActivityCounts } from '~/utils/analyticsMath'
+import { mergeActivityCounts } from '~/utils/analyticsMath'
+import { isHabitCompletedForOccurrence } from '~/utils/reminderSchedule'
 import { upgradeAvatarUrl } from '~/utils/avatarUrl'
 
 const MAX_AVATAR_DIMENSION = 250
@@ -559,10 +561,9 @@ const activityStreak = computed(() => {
 const habitCount = computed(() => tasksStore.getHabits().length)
 const dayKey = useDayKey()
 const habitsDoneToday = computed(() => {
-  return tasksStore.getHabits().filter((habit) => {
-    if (!habit.lastCompletedAt) return false
-    return getLocalDateKey(new Date(habit.lastCompletedAt)) === dayKey.value
-  }).length
+  return tasksStore.getHabits().filter(habit =>
+    isHabitCompletedForOccurrence(habit, tasksStore.completionLog, dayKey.value)
+  ).length
 })
 const branchCount = computed(() => branchesStore.branches.length)
 const completedMilestones = computed(

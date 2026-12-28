@@ -2,10 +2,13 @@
   <Teleport v-if="launchReady" to="body">
     <button
       type="button"
+      ref="dropButton"
       class="tasks-board-drop"
       :class="{ 'is-open': isOpen }"
       :style="dropStyle"
       :aria-expanded="isOpen"
+      :aria-controls="islandId"
+      @keydown.esc="onEscape"
       :aria-label="handleLabel"
       @click="toggle"
     >
@@ -21,10 +24,14 @@
 
     <aside
       v-show="isOpen || animating"
+      :id="islandId"
+      ref="island"
+      :inert="!isOpen"
       class="tasks-board-island"
       :class="{ 'is-open': isOpen }"
       :style="islandStyle"
       @focusout="onIslandFocusOut"
+      @keydown.esc="onEscape"
     >
       <div class="tasks-board-island__rail" role="tablist" aria-label="Доски задач">
         <button
@@ -35,6 +42,9 @@
           :class="{ active: board.id === activeBoardId, shared: board.shared }"
           role="tab"
           :aria-selected="board.id === activeBoardId"
+          :tabindex="board.id === tabStopId ? 0 : -1"
+          @focus="focusedBoardId = board.id"
+          @keydown="onBoardKeydown"
           :aria-label="board.name"
           :data-tooltip="board.name"
           data-tooltip-position="bottom"
@@ -73,6 +83,10 @@ const sharedSync = useSharedBoardSync()
 const { hasAccess, pending: subscriptionPending } = useSubscriptionAccess()
 const sharingAllowed = computed(() => !subscriptionPending.value && hasAccess.value)
 
+const islandId = useId()
+const dropButton = ref<HTMLButtonElement | null>(null)
+const island = ref<HTMLElement | null>(null)
+const focusedBoardId = ref<string | null>(null)
 const isOpen = ref(false)
 const animating = ref(false)
 const headerBox = ref({ bottom: 0, centerX: 0, width: 0 })
@@ -84,6 +98,8 @@ const activeBoardId = computed(() => branchesStore.activeBoardId)
 const activeBoard = computed(
   () => boards.value.find((board) => board.id === activeBoardId.value) || null
 )
+const tabStopId = computed(() => boards.value.find(board => board.id === focusedBoardId.value)?.id
+  ?? activeBoard.value?.id ?? boards.value[0]?.id)
 const handleLabel = computed(() =>
   isOpen.value
     ? `Свернуть доски (${activeBoard.value?.name || 'доска'})`
@@ -136,6 +152,7 @@ function open() {
     closeTimer = 0
   }
   syncHeaderBox()
+  focusedBoardId.value = activeBoard.value?.id ?? boards.value[0]?.id ?? null
   animating.value = true
   isOpen.value = true
   if (animTimer) window.clearTimeout(animTimer)
@@ -144,38 +161,65 @@ function open() {
   }, 580)
 }
 
+function closeImmediately(restoreFocus = false) {
+  if (closeTimer) window.clearTimeout(closeTimer)
+  closeTimer = 0
+  if (!isOpen.value) return
+  if (restoreFocus && island.value?.contains(document.activeElement)) {
+    dropButton.value?.focus({ preventScroll: true })
+  }
+  isOpen.value = false
+  animating.value = true
+  if (animTimer) window.clearTimeout(animTimer)
+  animTimer = window.setTimeout(() => {
+    animating.value = false
+  }, 580)
+}
+
 function close() {
   if (closeTimer) window.clearTimeout(closeTimer)
-  closeTimer = window.setTimeout(() => {
-    isOpen.value = false
-    animating.value = true
-    if (animTimer) window.clearTimeout(animTimer)
-    animTimer = window.setTimeout(() => {
-      animating.value = false
-    }, 580)
-  }, 100)
+  closeTimer = window.setTimeout(() => closeImmediately(), 100)
 }
 
 function toggle() {
   if (isOpen.value) {
-    if (closeTimer) window.clearTimeout(closeTimer)
-    isOpen.value = false
-    animating.value = true
-    if (animTimer) window.clearTimeout(animTimer)
-    animTimer = window.setTimeout(() => {
-      animating.value = false
-    }, 580)
+    closeImmediately(true)
     return
   }
   open()
+}
+
+function onEscape(event: KeyboardEvent) {
+  if (!isOpen.value) return
+  event.preventDefault()
+  event.stopPropagation()
+  closeImmediately(true)
+}
+
+function onBoardKeydown(event: KeyboardEvent) {
+  const tabs = Array.from(island.value?.querySelectorAll<HTMLButtonElement>('[role="tab"]') ?? [])
+  const index = tabs.indexOf(event.currentTarget as HTMLButtonElement)
+  if (index < 0 || !tabs.length) return
+  let nextIndex: number
+  switch (event.key) {
+    case 'ArrowLeft': nextIndex = (index - 1 + tabs.length) % tabs.length; break
+    case 'ArrowRight': nextIndex = (index + 1) % tabs.length; break
+    case 'Home': nextIndex = 0; break
+    case 'End': nextIndex = tabs.length - 1; break
+    default: return
+  }
+  event.preventDefault()
+  event.stopPropagation()
+  const next = tabs[nextIndex]!
+  next.focus({ preventScroll: true })
+  next.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
 }
 
 function onIslandFocusOut(event: FocusEvent) {
   const root = event.currentTarget as HTMLElement | null
   const next = event.relatedTarget as Node | null
   if (root && next && root.contains(next)) return
-  const drop = document.querySelector('.tasks-board-drop')
-  if (drop && next && drop.contains(next)) return
+  if (dropButton.value && next && dropButton.value.contains(next)) return
   close()
 }
 
@@ -193,8 +237,7 @@ async function onBoardClick(boardId: string) {
   } else {
     branchesStore.setActiveBoard(boardId)
   }
-  if (closeTimer) window.clearTimeout(closeTimer)
-  isOpen.value = false
+  closeImmediately(true)
 }
 
 onMounted(() => {

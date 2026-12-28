@@ -3,7 +3,7 @@
     <TheHeader />
     <div class="layout-content">
       <TheNavbar />
-      <main class="main">
+      <main ref="mainScroll" class="main">
         <slot />
       </main>
     </div>
@@ -20,6 +20,14 @@ const isBoardLayout = computed(
 )
 
 const layoutRoot = ref<HTMLElement | null>(null)
+const mainScroll = ref<HTMLElement | null>(null)
+const mainView = computed(() => route.path === '/app' ? `/app:${uiStore.activeNav}` : route.path)
+
+// The layout survives navigation. Reset its shared scroll before the next view
+// mounts so in-section focus/scroll (e.g. settings notifications) can still run.
+watch(mainView, () => {
+  mainScroll.value?.scrollTo({ top: 0, left: 0, behavior: 'instant' })
+}, { flush: 'sync' })
 let headerResizeObserver: ResizeObserver | null = null
 
 function syncHeaderStack() {
@@ -76,7 +84,7 @@ onBeforeUnmount(() => {
 
   @include mobile {
     --app-main-pad-bottom: calc(
-      var(--board-island-height) + var(--board-island-end) + var(--space-3)
+      var(--board-tabbar-height) + env(safe-area-inset-bottom, 0px) + var(--panel-gap)
     );
   }
 }

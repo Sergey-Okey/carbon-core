@@ -1,4 +1,6 @@
 import type { Edge } from '@vue-flow/core'
+import { h, render } from 'vue'
+import { boardIconComponent, boardIconWeight } from '~/utils/boardIcons'
 import type { Branch } from '~/types/branch.types'
 import type { Task } from '~/types/task.types'
 import { noteToPlain } from '~/utils/noteMarkup'
@@ -9,11 +11,12 @@ const CARD_PAD = 12
 const DETAIL_GAP = 10
 const DETAIL_PAD = 12
 const LINE = 16
-const MAX_DETAIL_H = 260
 const PACK_GAP = 28
 const CANVAS_PAD = 56
 const PIXEL_RATIO = 2
-const DOT_GAP = 20
+const MAX_CANVAS_SIDE = 8192
+const MAX_CANVAS_PIXELS = 32_000_000
+export const BOARD_EXPORT_TOO_LARGE = 'canvas-too-large'
 const FONT = "600 14px Inter, 'Segoe UI', system-ui, sans-serif"
 const FONT_META = "500 12px Inter, 'Segoe UI', system-ui, sans-serif"
 const FONT_LABEL = "700 11px Inter, 'Segoe UI', system-ui, sans-serif"
@@ -32,6 +35,7 @@ type ExportNode = {
   h: number
   baseH: number
   title: string
+  icon: string
   color: string
   description: string
   tasks: ExportTask[]
@@ -49,7 +53,6 @@ type ThemeColors = {
   dim: string
   accent: string
   success: string
-  dot: string
 }
 
 function cssVar(name: string, fallback: string): string {
@@ -78,7 +81,6 @@ function readTheme(): ThemeColors {
     dim: cssVar('--dim', '#888888'),
     accent: cssVar('--accent', '#d6d6d6'),
     success: cssVar('--success', '#4caf7f'),
-    dot: border,
   }
 }
 
@@ -113,6 +115,30 @@ function wrapText(
         : `${last.slice(0, Math.max(1, last.length - 1))}…`
   }
 
+  return lines
+}
+
+// Unlike the compact title, export details must retain every word. Break a
+// single very long word into measured pieces so it cannot leave the card.
+function wrapDetailText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
+  const lines: string[] = []
+  let current = ''
+  for (const word of text.trim().split(/\s+/).filter(Boolean)) {
+    const next = current ? `${current} ${word}` : word
+    if (ctx.measureText(next).width <= maxWidth) {
+      current = next
+      continue
+    }
+    if (current) { lines.push(current); current = '' }
+    for (const char of word) {
+      if (current && ctx.measureText(current + char).width > maxWidth) {
+        lines.push(current)
+        current = ''
+      }
+      current += char
+    }
+  }
+  if (current) lines.push(current)
   return lines
 }
 
@@ -173,6 +199,7 @@ function packNodes(nodes: ExportNode[]): ExportNode[] {
         moved = true
       }
     }
+    if (placed.some(other => overlaps(box, other))) throw new Error(BOARD_EXPORT_TOO_LARGE)
     placed.push(box)
   }
   return placed
@@ -194,29 +221,6 @@ function roundRectPath(
   ctx.arcTo(x, y + h, x, y, radius)
   ctx.arcTo(x, y, x + w, y, radius)
   ctx.closePath()
-}
-
-function drawDotGrid(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  color: string
-) {
-  ctx.save()
-  ctx.fillStyle = color
-  ctx.globalAlpha = 0.55
-  const startX = Math.floor(x / DOT_GAP) * DOT_GAP
-  const startY = Math.floor(y / DOT_GAP) * DOT_GAP
-  for (let px = startX; px <= x + w; px += DOT_GAP) {
-    for (let py = startY; py <= y + h; py += DOT_GAP) {
-      ctx.beginPath()
-      ctx.arc(px, py, 1.1, 0, Math.PI * 2)
-      ctx.fill()
-    }
-  }
-  ctx.restore()
 }
 
 function drawProgressDashes(
@@ -262,32 +266,41 @@ function drawMarker(
   ctx.globalAlpha = 1
 }
 
-function drawIconStroke(
+type ExportIconCache = Map<string, Path2D[]>
+
+function drawBoardIcon(
   ctx: CanvasRenderingContext2D,
+  node: ExportNode,
   x: number,
   y: number,
   size: number,
-  color: string
+  color: string,
+  cache: ExportIconCache
 ) {
+  const weight = boardIconWeight(node.isCompleted)
+  const key = `${node.icon}:${weight}`
+  let paths = cache.get(key)
+  if (!paths) {
+    // The existing Phosphor registry renders ordinary 256×256 filled SVG paths
+    // for the regular/bold weights used by BoardNodeCard. No image loading or
+    // arbitrary user-provided SVG is needed to preserve the same glyph in PNG.
+    const host = document.createElement('div')
+    try {
+      render(h(boardIconComponent(node.icon), { size, weight, color }), host)
+      paths = Array.from(host.querySelectorAll('svg path'))
+        .map(element => element.getAttribute('d'))
+        .filter((d): d is string => Boolean(d))
+        .map(d => new Path2D(d))
+      cache.set(key, paths)
+    } finally {
+      render(null, host)
+    }
+  }
   ctx.save()
-  ctx.strokeStyle = color
+  ctx.translate(x, y)
+  ctx.scale(size / 256, size / 256)
   ctx.fillStyle = color
-  ctx.lineWidth = 1.6
-  ctx.lineCap = 'round'
-  ctx.lineJoin = 'round'
-  const cx = x + size / 2
-  const cy = y + size / 2
-  const r = size * 0.28
-  ctx.beginPath()
-  ctx.moveTo(cx, y + 1)
-  ctx.lineTo(cx + r, cy + r * 0.15)
-  ctx.lineTo(cx, y + size - 1)
-  ctx.lineTo(cx - r, cy + r * 0.15)
-  ctx.closePath()
-  ctx.stroke()
-  ctx.beginPath()
-  ctx.arc(cx, cy + 1, 1.4, 0, Math.PI * 2)
-  ctx.fill()
+  for (const path of paths) ctx.fill(path)
   ctx.restore()
 }
 
@@ -324,7 +337,7 @@ function measureDetailHeight(
   height += LINE
   ctx.font = FONT_BODY
   const descLines = description
-    ? wrapText(ctx, description, contentWidth, 6)
+    ? wrapDetailText(ctx, description, contentWidth)
     : ['Нет описания']
   height += descLines.length * LINE + 10
 
@@ -334,15 +347,15 @@ function measureDetailHeight(
   if (!tasks.length) {
     height += LINE
   } else {
-    const visible = Math.min(tasks.length, 10)
-    height += visible * LINE
-    if (tasks.length > 10) height += LINE
+    height += tasks.reduce((sum, task, index) =>
+      sum + wrapDetailText(ctx, `${index + 1}. ${task.title}`, contentWidth).length * LINE, 0)
   }
 
-  return Math.min(MAX_DETAIL_H, height)
+  if (height * PIXEL_RATIO > MAX_CANVAS_SIDE) throw new Error(BOARD_EXPORT_TOO_LARGE)
+  return height
 }
 
-function drawCard(ctx: CanvasRenderingContext2D, node: ExportNode, theme: ThemeColors) {
+function drawCard(ctx: CanvasRenderingContext2D, node: ExportNode, theme: ThemeColors, iconCache: ExportIconCache) {
   const radius = 14
   const marker = node.color || theme.accent
 
@@ -369,7 +382,7 @@ function drawCard(ctx: CanvasRenderingContext2D, node: ExportNode, theme: ThemeC
   const contentW = node.w - CARD_PAD * 2
   let cy = node.y + CARD_PAD
 
-  drawIconStroke(ctx, contentX, cy, 18, marker)
+  drawBoardIcon(ctx, node, contentX, cy, 18, node.isCompleted ? theme.success : marker, iconCache)
   drawMarker(ctx, node.x + node.w - CARD_PAD - 8, cy + 5, marker, node.kind)
   cy += 20 + 8
 
@@ -423,7 +436,6 @@ function drawCard(ctx: CanvasRenderingContext2D, node: ExportNode, theme: ThemeC
   const dx = node.x + DETAIL_PAD
   const dw = node.w - DETAIL_PAD * 2
   let dy = detailY + DETAIL_PAD
-  const bottom = detailY + detailH - DETAIL_PAD
 
   ctx.fillStyle = theme.dim
   ctx.font = FONT_LABEL
@@ -433,14 +445,12 @@ function drawCard(ctx: CanvasRenderingContext2D, node: ExportNode, theme: ThemeC
   ctx.fillStyle = node.description ? theme.text : theme.dim
   ctx.font = FONT_BODY
   const desc = node.description || 'Нет описания'
-  for (const line of wrapText(ctx, desc, dw, 6)) {
-    if (dy + LINE > bottom) return
+  for (const line of wrapDetailText(ctx, desc, dw)) {
     ctx.fillText(line, dx, dy + 10)
     dy += LINE
   }
 
   dy += 8
-  if (dy + LINE > bottom) return
   ctx.fillStyle = theme.dim
   ctx.font = FONT_LABEL
   const taskHeader =
@@ -457,20 +467,14 @@ function drawCard(ctx: CanvasRenderingContext2D, node: ExportNode, theme: ThemeC
     return
   }
 
-  const visible = node.tasks.slice(0, 10)
-  visible.forEach((task, index) => {
-    if (dy + LINE > bottom) return
+  node.tasks.forEach((task, index) => {
     ctx.fillStyle = task.done ? theme.dim : theme.text
     const label = `${index + 1}. ${task.title}`
-    const [line] = wrapText(ctx, label, dw, 1)
-    ctx.fillText(line, dx, dy + 10)
-    dy += LINE
+    for (const line of wrapDetailText(ctx, label, dw)) {
+      ctx.fillText(line, dx, dy + 10)
+      dy += LINE
+    }
   })
-
-  if (node.tasks.length > 10 && dy + LINE <= bottom) {
-    ctx.fillStyle = theme.dim
-    ctx.fillText(`+ ещё ${node.tasks.length - 10}`, dx, dy + 10)
-  }
 }
 
 function drawSmoothEdge(
@@ -490,12 +494,14 @@ function drawSmoothEdge(
     handleToSide(typeof edge.targetHandle === 'string' ? edge.targetHandle : null) ||
     (Math.abs(dx) >= Math.abs(dy) ? (dx >= 0 ? 'left' : 'right') : dy >= 0 ? 'top' : 'bottom')
 
+  // Bottom handles belong to the full expanded node. Otherwise its own
+  // description card would paint over the outgoing/incoming edge.
   const from = portPoint(
-    { x: source.x, y: source.y, w: source.w, h: source.baseH },
+    { x: source.x, y: source.y, w: source.w, h: sourceSide === 'bottom' ? source.h : source.baseH },
     sourceSide
   )
   const to = portPoint(
-    { x: target.x, y: target.y, w: target.w, h: target.baseH },
+    { x: target.x, y: target.y, w: target.w, h: targetSide === 'bottom' ? target.h : target.baseH },
     targetSide
   )
   const length = Math.hypot(to.x - from.x, to.y - from.y)
@@ -606,6 +612,7 @@ function buildExportNodes(
         h: baseH + DETAIL_GAP + detailH,
         baseH,
         title,
+        icon: branch.icon || 'help-circle',
         color,
         description,
         tasks: branchTasks,
@@ -645,6 +652,7 @@ function buildExportNodes(
         h: mBaseH + DETAIL_GAP + mDetailH,
         baseH: mBaseH,
         title: mTitle,
+        icon: milestone.icon || 'help-circle',
         color: milestoneColor,
         description: mDescription,
         tasks: milestoneTasks,
@@ -695,16 +703,21 @@ export async function exportBoardImage(input: ExportBoardImageInput): Promise<vo
   const width = Math.ceil(maxX - minX + CANVAS_PAD * 2)
   const height = Math.ceil(maxY - minY + CANVAS_PAD * 2)
 
+  const pixelWidth = Math.round(width * PIXEL_RATIO)
+  const pixelHeight = Math.round(height * PIXEL_RATIO)
+  if (!Number.isSafeInteger(pixelWidth) || !Number.isSafeInteger(pixelHeight) ||
+    pixelWidth < 1 || pixelHeight < 1 || pixelWidth > MAX_CANVAS_SIDE || pixelHeight > MAX_CANVAS_SIDE ||
+    pixelWidth * pixelHeight > MAX_CANVAS_PIXELS) throw new Error(BOARD_EXPORT_TOO_LARGE)
+
   const canvas = document.createElement('canvas')
-  canvas.width = Math.max(1, Math.round(width * PIXEL_RATIO))
-  canvas.height = Math.max(1, Math.round(height * PIXEL_RATIO))
+  canvas.width = pixelWidth
+  canvas.height = pixelHeight
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('canvas')
 
   ctx.scale(PIXEL_RATIO, PIXEL_RATIO)
   ctx.fillStyle = theme.bg
   ctx.fillRect(0, 0, width, height)
-  drawDotGrid(ctx, 0, 0, width, height, theme.dot)
   ctx.translate(CANVAS_PAD - minX, CANVAS_PAD - minY)
 
   for (const edge of edges) {
@@ -714,11 +727,13 @@ export async function exportBoardImage(input: ExportBoardImageInput): Promise<vo
     drawSmoothEdge(ctx, source, target, edge, theme.dim, edges)
   }
 
+  const iconCache: ExportIconCache = new Map()
   for (const node of nodes) {
-    drawCard(ctx, node, theme)
+    drawCard(ctx, node, theme, iconCache)
   }
 
   const dataUrl = canvas.toDataURL('image/png')
+  if (!dataUrl.startsWith('data:image/png')) throw new Error(BOARD_EXPORT_TOO_LARGE)
   const link = document.createElement('a')
   link.download =
     input.filename || `carbon-board-${new Date().toISOString().slice(0, 10)}.png`

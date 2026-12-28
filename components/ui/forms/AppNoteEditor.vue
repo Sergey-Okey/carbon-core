@@ -1,24 +1,24 @@
 <template>
   <div class="note-editor" :class="{ 'is-empty': isEmpty, 'is-focused': isFocused }" :style="{ minHeight: minHeight }">
     <div class="note-editor__toolbar" role="toolbar" aria-label="Форматирование описания">
-      <button type="button" class="note-editor__btn" :class="{ active: states.bold }" aria-label="Жирный"
+      <button type="button" class="note-editor__btn" :class="{ active: states.bold }" :aria-pressed="states.bold" aria-label="Жирный"
         @mousedown.prevent="onToolbarPointer" @click="run('bold')">
         <Bold :size="15" />
       </button>
-      <button type="button" class="note-editor__btn" :class="{ active: states.italic }" aria-label="Курсив"
+      <button type="button" class="note-editor__btn" :class="{ active: states.italic }" :aria-pressed="states.italic" aria-label="Курсив"
         @mousedown.prevent="onToolbarPointer" @click="run('italic')">
         <Italic :size="15" />
       </button>
       <span class="note-editor__rule" />
-      <button type="button" class="note-editor__btn" :class="{ active: states.ul }" aria-label="Маркированный список"
+      <button type="button" class="note-editor__btn" :class="{ active: states.ul }" :aria-pressed="states.ul" aria-label="Маркированный список"
         @mousedown.prevent="onToolbarPointer" @click="run('ul')">
         <List :size="15" />
       </button>
-      <button type="button" class="note-editor__btn" :class="{ active: states.ol }" aria-label="Нумерованный список"
+      <button type="button" class="note-editor__btn" :class="{ active: states.ol }" :aria-pressed="states.ol" aria-label="Нумерованный список"
         @mousedown.prevent="onToolbarPointer" @click="run('ol')">
         <ListOrdered :size="15" />
       </button>
-      <button type="button" class="note-editor__btn" :class="{ active: states.check }" aria-label="Чек-лист"
+      <button type="button" class="note-editor__btn" :class="{ active: states.check }" :aria-pressed="states.check" aria-label="Чек-лист"
         @mousedown.prevent="onToolbarPointer" @click="toggleChecklist">
         <ListTodo :size="15" />
       </button>

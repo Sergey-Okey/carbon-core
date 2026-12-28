@@ -3,6 +3,7 @@ import { enforceRateLimit } from '../../utils/rateLimit'
 import { isDatabaseConfigured } from '../../utils/database'
 import { readOAuthSession } from '../../utils/oauth'
 import { requireCloudRuntime } from '../../utils/runtimeMode'
+import { requireAccountMutationBinding } from '../../utils/accountMutationBinding'
 import { markAllRead, markRead } from '../../utils/notificationsStorage'
 
 const IDS_MAX = 200
@@ -14,6 +15,7 @@ export default defineEventHandler(async (event) => {
   if (!session?.id) {
     throw createError({ statusCode: 401, statusMessage: 'Authentication required' })
   }
+  requireAccountMutationBinding(event, session.id, false)
   if (!isDatabaseConfigured()) {
     throw createError({ statusCode: 503, statusMessage: 'Database unavailable for notifications' })
   }

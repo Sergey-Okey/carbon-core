@@ -9,6 +9,7 @@
         'is-dragging': dragging,
         'is-drop-target': dropTarget,
         'is-fluid': fluid,
+        'is-compact-empty': compactEmpty,
       },
     ]"
     variant="surface"
@@ -123,6 +124,7 @@ withDefaults(
     span?: 4 | 6 | 8 | 12 | 1
     enter?: WidgetEnterMotion
     fluid?: boolean
+    compactEmpty?: boolean
   }>(),
   {
     subtitle: undefined,
@@ -141,6 +143,7 @@ withDefaults(
     span: 6,
     enter: undefined,
     fluid: false,
+    compactEmpty: false,
   }
 )
 
@@ -343,6 +346,21 @@ defineEmits<{
   }
 }
 
+// Long widget names stay readable without shrinking icons or touch targets.
+.widget-shell :deep(.card-shell__copy h2) {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: break-word;
+}
+@include desktop {
+  .widget-shell.is-compact-empty:not(.is-fluid) {
+    height: auto;
+    min-block-size: var(--analytics-empty-tile-height);
+    align-self: stretch;
+  }
+}
+
 .widget-shell__move {
   width: var(--space-6);
   height: var(--space-6);
@@ -443,7 +461,7 @@ defineEmits<{
   }
 }
 
-@media (max-width: 767px) {
+@include mobile {
   .widget-shell,
   .widget-shell.span-12,
   .widget-shell.span-8,

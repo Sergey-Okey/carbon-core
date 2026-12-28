@@ -34,7 +34,7 @@ export default defineEventHandler(async (event) => {
       to: reset.email,
       subject: 'Восстановление пароля Core of Life',
       text: [
-        `${reset.name}, здравствуйте.`,
+        reset.name.trim() ? `${reset.name.trim()}, здравствуйте.` : 'Здравствуйте.',
         '',
         'Вы запросили восстановление пароля в Core of Life.',
         `Задать новый пароль: ${resetUrl}`,

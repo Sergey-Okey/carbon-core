@@ -2,6 +2,7 @@
 import Pencil from 'lucide-vue-next/dist/esm/icons/pencil.js'
 import { localStarterPlan, previewFromReply, sensitiveInput, starterLimits, type StarterPlan } from '~/utils/starterPlan'
 import { trackFunnel } from '~/utils/onboardingFunnel'
+import { SHARED_EXPECTED_ACCOUNT_HEADER } from '~/shared/sharedAccountBinding'
 import { planStageLook } from '~/utils/planLook'
 import StagePulse from '~/components/branch/StagePulse.vue'
 
@@ -43,6 +44,10 @@ function edit(index: number) {
 }
 async function generate() {
   if (loading.value || props.busy || !auth.isAuthenticated || access.isDemo) return
+  const owner = auth.currentUser?.id
+  const cloud = auth.authMode === 'cloud' && !!owner
+  const validOwner = () => auth.currentUser?.id === owner && (!cloud || auth.cloudSessionStatus === 'verified')
+  if (!validOwner()) { warning.value = 'Подтвердите аккаунт и повторите запрос.'; return }
   warning.value = ''
   const target = goal.value.trim()
   if (!target) {
@@ -71,15 +76,21 @@ async function generate() {
       context.value.trim() ? 'Условия: ' + context.value.trim() : '',
     ].join('\n')
     const response = await $fetch('/api/ai/act', {
-      method: 'POST', body: { text }, retry: 0, timeout: 60000, signal: controller.signal,
+      method: 'POST', headers: cloud && owner ? { [SHARED_EXPECTED_ACCOUNT_HEADER]: owner } : undefined, body: { text }, retry: 0, timeout: 60000, signal: controller.signal,
     })
     preview = previewFromReply(target, response)
-  } catch {
+  } catch (error) {
+    const issue = error as { statusCode?: number; status?: number; data?: { reason?: string; data?: { reason?: string } } }
+    if ((issue?.statusCode ?? issue?.status) === 401 || (issue?.data?.data ?? issue?.data)?.reason === 'account-mismatch') {
+      warning.value = 'Подтвердите аккаунт и повторите запрос.'
+      return
+    }
     // Fall back to the local template if the provider is offline or rate limited.
   } finally {
     loading.value = false
   }
   if (controller.signal.aborted) return
+  if (!validOwner()) { warning.value = 'Подтвердите аккаунт и повторите запрос.'; return }
   fallback.value = !preview
   plan.value = preview || localStarterPlan(target)
   editing.value = -1

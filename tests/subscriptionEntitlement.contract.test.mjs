@@ -83,7 +83,7 @@ test('the mobile web attachment and microphone controls use the verified billing
   assert.doesNotMatch(panel, /auth\.subscription\.active/)
 })
 
-async function setupSubscriptionAccess({ initial }) {
+async function setupSubscriptionAccess({ initial, signedIn = true }) {
   const { runInNewContext } = await import('node:vm')
   const ts = (await import('typescript')).default
   const vue = await import('vue')
@@ -96,7 +96,7 @@ async function setupSubscriptionAccess({ initial }) {
   const fetchCalls = []
   const timers = new Map()
   let counter = 0
-  const auth = vue.reactive({ isAuthenticated: true, currentUser: { id: 'fixture' } })
+  const auth = vue.reactive({ isAuthenticated: signedIn, currentUser: signedIn ? { id: 'fixture' } : null })
   const states = new Map()
   const exports = {}
   const modules = {
@@ -116,7 +116,12 @@ async function setupSubscriptionAccess({ initial }) {
       clearTimeout: id => timers.delete(id),
     },
     document: { hidden: false },
-    $fetch: (url, options) => { fetchCalls.push({ url, options }); return answer() },
+    $fetch: (url, options) => {
+      fetchCalls.push({ url, options })
+      const requestAccount = auth.currentUser?.id
+      return Promise.resolve(answer()).then(result => url === '/api/subscription/status' && result && typeof result === 'object'
+        ? { accountId: requestAccount, ...result } : result)
+    },
   })
   const scope = vue.effectScope()
   const access = scope.run(() => exports.useSubscriptionAccess())
@@ -188,5 +193,50 @@ test('billing availability and entitlement checks have a bounded network wait', 
     const offer = fixture.fetchCalls.find(call => call.url === '/api/subscription/offer')
     assert.ok(offer?.options?.timeout > 0 && offer.options.timeout <= 15_000)
     assert.equal(offer.options.retry, 0)
+  } finally { fixture.stop() }
+})
+
+test('guest offer distinguishes loading, network failure, malformed data and confirmed closure', async () => {
+  const fixture = await setupSubscriptionAccess({ initial: { checkoutAvailable: false }, signedIn: false })
+  try {
+    assert.equal(fixture.access.offerPending.value, false)
+    assert.equal(fixture.access.offerFailed.value, false)
+    assert.equal(fixture.access.checkoutAvailable.value, false)
+    let reject
+    fixture.respond(() => new Promise((_resolve, fail) => { reject = fail }))
+    const request = fixture.access.refresh(true)
+    assert.equal(fixture.access.offerPending.value, true)
+    reject(new Error('fixture outage'))
+    await request
+    assert.equal(fixture.access.offerPending.value, false)
+    assert.equal(fixture.access.offerFailed.value, true)
+    assert.equal(fixture.access.checkoutAvailable.value, false)
+    fixture.respond(() => Promise.resolve({}))
+    await fixture.access.refresh(true)
+    assert.equal(fixture.access.offerFailed.value, true)
+    fixture.respond(() => Promise.resolve({ checkoutAvailable: true }))
+    await fixture.access.refresh(true)
+    assert.equal(fixture.access.offerFailed.value, false)
+    assert.equal(fixture.access.checkoutAvailable.value, true)
+  } finally { fixture.stop() }
+})
+
+test('malformed or another-account status is unknown, never a basic or paid entitlement', async () => {
+  const fixture = await setupSubscriptionAccess({ initial: { active: true, permanent: true, expiresAt: '' } })
+  try {
+    assert.equal(fixture.access.hasAccess.value, true)
+    for (const invalid of [null, {}, { active: true, expiresAt: '' }, { active: false, expiresAt: 'bad' },
+      { accountId: 'other-fixture', active: true, permanent: true, expiresAt: '' },
+      { active: false, expiresAt: '', permanent: true }]) {
+      fixture.respond(() => Promise.resolve(invalid))
+      await fixture.access.refresh(true)
+      assert.equal(fixture.access.checkFailed.value, true)
+      assert.equal(fixture.access.hasAccess.value, false)
+      assert.equal(fixture.access.checkoutAvailable.value, false)
+    }
+    fixture.respond(() => Promise.resolve({ active: false, expiresAt: '' }))
+    await fixture.access.refresh(true)
+    assert.equal(fixture.access.checkFailed.value, false)
+    assert.equal(fixture.access.hasAccess.value, false)
   } finally { fixture.stop() }
 })

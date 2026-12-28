@@ -8,13 +8,18 @@ description: Evidence-led product design and art direction for COF Board. Use fo
 ## Mission
 Design interfaces that make the user's next action obvious, reduce cognitive load, and feel deliberately crafted. Visual polish is not a substitute for product clarity.
 
-## Required sequence
+## Owner references
+Start with `docs/design/references/README.md` after identifying the task. For UI, inspect the relevant original image and name the specific hierarchy, spacing or control pattern that helps the user. Keep COF tokens and validate interactions against real products. A still image alone cannot confirm behavior.
+
+For Instagram carousels use `docs/design/references/instagram/infographics.md` to plan the cover, slide sequence and closing action. For Shorts and Reels use `docs/design/references/instagram/video.md` to select the framing, caption rhythm and product demonstration. Cite the chosen example and the adaptation. Keep campaign styling separate from the product UI.
+
+## Required sequence for UI
 1. Identify the user, trigger, task, desired outcome, and failure points. If the task is unclear, inspect the current product and ask only for a decision that cannot be inferred.
 2. Audit the existing screen and nearby flows. Record what works, what fails, and what must remain unchanged.
-3. Research 2–3 relevant products or established patterns. Record URLs and access date. Do not copy their branding or blindly transplant layouts.
+3. Use `docs/skills/cof-agent-sources/SKILL.md` for the relevant workflow. Compare 2–3 real products for significant UI changes. Select 21ar/open-ui for interactions, Affect UI for component states and Open WebUI for Timi chat flows. Record URLs, access date and the observation behind each decision.
 4. Form a design hypothesis. For meaningful concept work, sketch two distinct directions and select one using user value, clarity, feasibility, consistency, and distinctiveness. For a small fix, go directly to the best solution.
 5. Specify hierarchy, layout, responsive behavior, content, components, interaction states, accessibility, and acceptance criteria.
-6. Review the implemented screen in a real browser. Reject attractive mockups that fail with real content or interactions.
+6. Review real content and interactions via Browser Use in an open tab following `docs/skills/live-browser-check.md`. Record untested scenarios.
 
 ## Visual quality rubric
 Score each dimension 0–5 and explain any score below 4:

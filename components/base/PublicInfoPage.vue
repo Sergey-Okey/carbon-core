@@ -1,8 +1,11 @@
 <template>
   <main ref="page" class="public-page">
-    <nav class="public-nav">
-      <NuxtLink class="brand" to="/">COF</NuxtLink>
-      <div role="group" aria-label="Публичные страницы">
+    <nav class="public-nav" aria-label="Публичная навигация">
+      <div class="public-nav__identity">
+        <NuxtLink class="brand" to="/">COF</NuxtLink>
+        <ThemeToggleButton />
+      </div>
+      <div class="public-nav__links" role="group" aria-label="Публичные страницы">
         <NuxtLink to="/roadmap">Roadmap</NuxtLink>
         <NuxtLink to="/privacy" active-class="active">Конфиденциальность</NuxtLink>
         <NuxtLink to="/terms" active-class="active">Условия</NuxtLink>
@@ -93,10 +96,19 @@ watch(() => route.hash, showSection, { flush: 'post' })
   font-size: var(--text-sm);
   font-weight: var(--weight-semibold);
 
-  div {
+  .public-nav__identity {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    flex: none;
+  }
+
+  .public-nav__links {
     display: flex;
     flex-wrap: wrap;
     justify-content: flex-end;
+    min-inline-size: 0;
     gap: var(--space-1) var(--space-4);
     color: var(--dim);
   }
@@ -284,10 +296,12 @@ footer {
 
   .public-nav {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-content: stretch;
     gap: var(--space-1);
     padding-block-end: var(--space-3);
 
-    div {
+    .public-nav__links {
       justify-content: flex-start;
     }
   }

@@ -1,3 +1,4 @@
+import { requireOptionalAccountBinding } from './accountMutationBinding'
 import { createError, getRequestWebStream, setResponseHeader, type H3Event } from 'h3'
 import { readOAuthSession } from './oauth'
 import { requireActorSubscription } from './subscriptionEntitlement'
@@ -6,6 +7,7 @@ import { AttachmentError } from './timiAttachmentStore'
 export async function attachmentActor(event: H3Event) {
   setResponseHeader(event, 'Cache-Control', 'no-store')
   const session = readOAuthSession(event)
+  requireOptionalAccountBinding(event, session?.id)
   if (!session) throw createError({ statusCode: 401, statusMessage: 'Sign in required' })
   await requireActorSubscription(session.id)
   return session.id

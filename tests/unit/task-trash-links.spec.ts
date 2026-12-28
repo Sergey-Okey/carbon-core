@@ -104,3 +104,39 @@ it('does not recreate a removed stage or consume trash when the old destination 
   expect(tasks.tasks.some(task=>task.id===item.id)).toBe(false)
   expect(boards.branches.flatMap(item=>item.milestones).some(item=>item.id===milestone.id)).toBe(false)
 })
+
+
+it.each([false, true])('restores personal habit trash with exact board links (linked=%s)', (linked) => {
+  setActivePinia(createPinia())
+  const boards = useBranchesStore(), tasks = useTasksStore()
+  const board = boards.addBoard({ name: 'Личная' }, { claimUnlinked: false })!
+  boards.setActiveBoard(board.id)
+  const habit = tasks.addTask({ title: 'Чтение', type: 'HABIT', tagIds: [] })!
+  if (linked) {
+    const branch = boards.addBranch('Раздел', 'target')
+    const milestone = boards.addMilestone(branch.id, 'Этап')
+    boards.updateMilestone(milestone.id, { taskIds: [habit.id] })
+  }
+  const original = boards.getTaskBoardLinks(habit.id)
+  expect(original).toHaveLength(linked ? 1 : 0)
+  const filters = useTaskFilters()
+  filters.taskView.value = 'all'
+  expect(tasks.deleteTask(habit.id)).toBe(true)
+  expect(filters.visibleHabits.value).toHaveLength(0)
+  expect(filters.visibleDeletedTasks.value.map(x => x.id)).toContain(habit.id)
+  const other = boards.addBoard({ name: 'Общая' }, { claimUnlinked: false })!
+  other.shared = true; other.role = 'viewer'
+  boards.setActiveBoard(other.id)
+  expect(filters.visibleDeletedTasks.value.map(x => x.id)).toContain(habit.id)
+  expect(tasks.restoreTask(habit.id)?.id).toBe(habit.id)
+  expect(filters.visibleDeletedTasks.value).toHaveLength(0)
+  expect(filters.visibleHabits.value.map(x => x.id)).toContain(habit.id)
+  expect(boards.getTaskBoardLinks(habit.id)).toEqual(original)
+  expect(boards.activeBoardId).toBe(other.id)
+  tasks.deleteTask(habit.id)
+  const deleted = tasks.deletedTasks.find(x => x.id === habit.id)!
+  deleted.deletedBoardId = other.id
+  expect(filters.visibleDeletedTasks.value).toHaveLength(0)
+  expect(tasks.restoreTask(habit.id)).toBeNull()
+  expect(tasks.deletedTasks.map(x => x.id)).toContain(habit.id)
+})

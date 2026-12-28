@@ -22,12 +22,13 @@ test('the offer ends at midnight in Moscow, including the final second', () => {
 
 const source = await readFile(new URL('../server/api/subscription/status.get.ts', import.meta.url), 'utf8')
 const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } })
-function statusHandler({ now, renewalPrice, configured = true, verified = true, entitlement }) {
+function statusHandler({ now, renewalPrice, configured = true, verified = true, entitlement, headers = [] }) {
   const exports = {}
   runInNewContext(outputText, {
     exports, Date: { now: () => now }, defineEventHandler: fn => fn,
     require: () => ({
       requireAuthSession: () => ({ id: 'fixture' }), enforceRateLimit: async () => {},
+      setResponseHeader: (_event, key, value) => headers.push([key,value]),
       getActorSubscription: async () => entitlement,
       checkHostedCheckoutReadiness: async () => ({available:configured&&verified,requiresVerifiedEmail:configured&&!verified,checkoutUrl:configured&&verified?'https://auth.robokassa.ru/RecurringSubscriptionPage/Subscription/Subscribe?SubscriptionId=a1234567-89ab-cdef-0123-456789abcdef':''}),
       isNewSubscriptionOfferAvailable, SUBSCRIPTION_RENEWAL_PRICE: renewalPrice,
@@ -43,6 +44,7 @@ test('server does not offer a new purchase without confirmed renewal or after ex
   ]) {
     const result = await statusHandler({ now, renewalPrice, configured, entitlement: { active: false, expiresAt: '' } })
     assert.equal(result.checkoutAvailable, expected)
+    assert.equal(result.accountId, 'fixture')
   }
 })
 
@@ -58,4 +60,18 @@ test('expired promotion does not change paid or permanent entitlement', async ()
  test('unverified payer cannot start checkout',async()=>{
  const result=await statusHandler({now:before,renewalPrice:250,verified:false,entitlement:{active:false,expiresAt:''}})
  assert.equal(result.checkoutAvailable,false);assert.equal(result.checkoutRequiresVerifiedEmail,true)
+})
+
+test('authenticated status and volatile public offer are never cached', async () => {
+ const headers=[]
+ await statusHandler({now:before,renewalPrice:250,entitlement:{active:false,expiresAt:''},headers})
+ assert.deepEqual(headers,[['Cache-Control','no-store']])
+ const publicSource=await readFile(new URL('../server/api/subscription/offer.get.ts',import.meta.url),'utf8')
+ const {outputText}=ts.transpileModule(publicSource,{compilerOptions:{module:ts.ModuleKind.CommonJS}})
+ const exports={},publicHeaders=[]
+ runInNewContext(outputText,{exports,Date:{now:()=>before},defineEventHandler:fn=>fn,
+  require:()=>({setResponseHeader:(_event,key,value)=>publicHeaders.push([key,value]),enforceRateLimit:async()=>{},
+   checkHostedCheckoutReadiness:async()=>({available:true}),isNewSubscriptionOfferAvailable,SUBSCRIPTION_RENEWAL_PRICE:250})})
+ assert.equal((await exports.default({})).checkoutAvailable,true)
+ assert.deepEqual(publicHeaders,[['Cache-Control','no-store']])
 })

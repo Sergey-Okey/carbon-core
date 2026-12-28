@@ -69,6 +69,7 @@
     >
       <AnalyticsWidgetShell
         :title="widgetLabel('activity')"
+        :compact-empty="!hasActivityData"
         :subtitle="widgetHint('activity')"
         :icon="Activity"
         :span="8"
@@ -94,6 +95,7 @@
 
       <AnalyticsWidgetShell
         :title="widgetLabel('hours')"
+        :compact-empty="!hourBarStats.length"
         :subtitle="widgetHint('hours')"
         :icon="Clock"
         :span="4"
@@ -112,6 +114,7 @@
 
       <AnalyticsWidgetShell
         :title="widgetLabel('focus')"
+        :compact-empty="!directionArcs.length"
         :subtitle="widgetHint('focus')"
         :icon="Target"
         :span="4"
@@ -136,6 +139,7 @@
 
       <AnalyticsWidgetShell
         :title="widgetLabel('categories')"
+        :compact-empty="!analyticsTasks.length"
         :subtitle="widgetHint('categories')"
         :icon="LayoutGrid"
         :aside="`${analyticsTasks.length}`"
@@ -160,6 +164,7 @@
 
       <AnalyticsWidgetShell
         :title="widgetLabel('radar')"
+        :compact-empty="focusScore === 0 && !analyticsTasks.length"
         :subtitle="widgetHint('radar')"
         :icon="Radar"
         :span="4"
@@ -236,6 +241,7 @@
 
       <AnalyticsWidgetShell
         :title="widgetLabel('habitToday')"
+        :compact-empty="!habitsCount"
         :subtitle="widgetHint('habitToday')"
         :icon="CheckCircle2"
         :span="4"
@@ -254,6 +260,7 @@
 
       <AnalyticsWidgetShell
         :title="widgetLabel('habitWeek')"
+        :compact-empty="!habitsCount"
         :subtitle="widgetHint('habitWeek')"
         :icon="CalendarRange"
         :span="4"
@@ -277,6 +284,7 @@
 
       <AnalyticsWidgetShell
         :title="widgetLabel('habitMix')"
+        :compact-empty="!habitMixItems.length"
         :subtitle="widgetHint('habitMix')"
         :icon="PieChart"
         :span="4"
@@ -295,6 +303,7 @@
 
       <AnalyticsWidgetShell
         :title="widgetLabel('habitTrend')"
+        :compact-empty="!habitTrendSeries.some((day) => day.count > 0)"
         :subtitle="widgetHint('habitTrend')"
         :icon="TrendingUp"
         :span="8"
@@ -316,6 +325,7 @@
 
       <AnalyticsWidgetShell
         :title="widgetLabel('habitTop')"
+        :compact-empty="!habitTopList.length"
         :subtitle="widgetHint('habitTop')"
         :icon="ListOrdered"
         :span="4"
@@ -334,6 +344,7 @@
 
       <AnalyticsWidgetShell
         :title="widgetLabel('heatmap')"
+        :compact-empty="!hasHeatmapData"
         :subtitle="widgetHint('heatmap')"
         :icon="CalendarDays"
         :span="4"
@@ -352,6 +363,7 @@
 
       <AnalyticsWidgetShell
         :title="widgetLabel('tags')"
+        :compact-empty="!tagStats.length"
         :subtitle="widgetHint('tags')"
         :icon="Tags"
         :span="4"
@@ -408,13 +420,14 @@ import Target from 'lucide-vue-next/dist/esm/icons/target.js'
 import TrendingUp from 'lucide-vue-next/dist/esm/icons/trending-up.js'
 import Zap from 'lucide-vue-next/dist/esm/icons/zap.js'
 import { useMediaQuery } from '@vueuse/core'
+import { MOBILE_VIEWPORT_MEDIA } from '~/utils/mobileViewport'
 import type { AnalyticsWidgetId } from '~/stores/ui.store'
 
 const uiStore = useUIStore()
 
 const settings = useSettingsStore()
 
-const isMobileSheet = useMediaQuery('(max-width: 767px)')
+const isMobileSheet = useMediaQuery(MOBILE_VIEWPORT_MEDIA)
 
 const WIDGETS = [
   { id: 'activity', title: 'Выполнения', description: 'Сколько задач закрыто по дням', icon: Activity , category: 'tasks' },
@@ -566,6 +579,7 @@ const directionArcs = computed(() => {
     percent: metric.value,
     done: metric.value,
     total: 100,
+    countKind: 'score' as const,
     color: 'var(--accent)',
   }))
 })
@@ -744,6 +758,7 @@ function onTileDragEnd() {
 
 <style scoped lang="scss">
 .analytics {
+  container: analytics / inline-size;
   display: grid;
   gap: var(--panel-gap);
   width: 100%;
@@ -912,7 +927,25 @@ function onTileDragEnd() {
   }
 }
 
+// The shared segment track is intrinsic-width. Wrap at the available content
+// width (not the screen width) so fine-pointer tablets/short windows don't
+// hide the rightmost category behind an invisible horizontal scroll.
+@container analytics (max-width: 60rem) {
+  .analytics__toolbar { flex-wrap: wrap; }
+  .analytics__filters { flex-basis: 100%; }
+}
+
 @include mobile {
+  .analytics-grid {
+    grid-template-columns: 1fr;
+    gap: var(--panel-gap);
+  }
+  .analytics-stack {
+    grid-column: span 1;
+    height: auto;
+    min-height: 0;
+    gap: var(--panel-gap);
+  }
   .analytics__toolbar {
     flex-wrap: wrap;
   }
