@@ -5,6 +5,7 @@ import { mockNuxtImport } from '@nuxt/test-utils/runtime'
 import requestReset from '../../server/api/auth/password-reset/request.post'
 import resendVerification from '../../server/api/auth/email-verification/resend.post'
 import confirmReset from '../../server/api/auth/password-reset/confirm.post'
+import { buildWelcomeRegistrationMail } from '../../server/utils/authMail'
 
 const mocks = await vi.hoisted(async () => {
   const { createError, defineEventHandler } = await import('h3')
@@ -72,6 +73,23 @@ afterEach(async () => {
 })
 
 describe('password reset and transactional mail', () => {
+  it('uses a neutral welcome when the name is absent and COF stage terminology', () => {
+    const welcome = buildWelcomeRegistrationMail({ name: '  ', email })
+    expect(welcome.text).toMatch(/^Здравствуйте\./)
+    expect(welcome.text).toContain('цель и этапы')
+    expect(welcome.text).not.toContain('вехи')
+    expect(buildWelcomeRegistrationMail({ name: 'Demo', email }).text).toMatch(/^Demo, здравствуйте\./)
+  })
+
+  it('uses a neutral greeting for password recovery without a name', async () => {
+    mocks.readBody.mockResolvedValue({ email })
+    mocks.issue.mockResolvedValue({ ...account, name: '  ', token: 'fixture-token' })
+    await expect(requestReset(event)).resolves.toEqual({ ok: true, accepted: true })
+    await Promise.all(pending)
+    const fields = mocks.fetch.mock.calls[0]![1].body as FormData
+    expect(fields.get('text')).toMatch(/^Здравствуйте\./)
+    expect(fields.get('html')).toContain('Здравствуйте.')
+  })
   it('uses the public web origin and passes a single synthetic message to the mail API', async () => {
     mocks.readBody.mockResolvedValue({ email: ' DEMO@example.invalid ', turnstileToken: 'challenge-fixture' })
     mocks.issue.mockResolvedValue({ ...account, token: 'fixture-token' })

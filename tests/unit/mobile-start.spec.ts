@@ -243,9 +243,9 @@ describe('launch readiness and recovery', () => {
 describe('restored Timi history is not a new interaction', () => {
   let ownerSequence = 0
 
-  beforeEach(() => {
+  beforeEach(async () => {
     useMobileLayout().updateWindowWidth()
-    useAuthStore().currentUser = {
+    const user = {
       id: 'timi-owner-' + ++ownerSequence,
       email: 'timi@example.test',
       password: '',
@@ -256,11 +256,18 @@ describe('restored Timi history is not a new interaction', () => {
     }
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
     vi.mocked($fetch).mockImplementation(async (request) => {
+      if (String(request) === '/api/auth/session') {
+        return { user, subscription: { active: true, expiresAt: '' } } as never
+      }
+      if (String(request) === '/api/ai/demo-quota') return { limit: 3, remaining: null, resetAt: 0 } as never
       if (String(request) === '/api/ai/chats') {
         return { persisted: true, chats: [{ id: 'saved-one' }, { id: 'saved-two' }] } as never
       }
       return { messages: [{ role: 'user', text: 'Saved message' }, { role: 'assistant', text: 'Saved reply' }] } as never
     })
+    const auth = useAuthStore()
+    expect(await auth.refreshSession()).toEqual({ success: true })
+    expect(auth.cloudSessionStatus).toBe('verified')
   })
 
   const mountHub = () => mount(TimiHub, {

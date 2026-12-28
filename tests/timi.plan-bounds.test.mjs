@@ -54,3 +54,22 @@ test('direct counted-stage language is classified as planning, never numeric tas
     assert.equal(timiResultKind(text), null, text)
   }
 })
+
+test('separately stated task total and per-stage count are both mandatory in either order', () => {
+  for (const text of [
+    'Создай 30 этапов по 3 задачи на этап, всего 80 задач',
+    'Создай 30 этапов, всего 80 задач, по 3 задачи на этап',
+  ]) {
+    const counts = requestedTimiPlanCounts(text)
+    assert.deepEqual(counts, {stages:30,tasks:80,tasksPerStage:3}, text)
+    assert.equal(timiPlanCountsPossible(counts), false, text)
+  }
+  const exact = requestedTimiPlanCounts('Создай 30 этапов по 3 задачи на этап, всего 90 задач')
+  assert.deepEqual(exact, {stages:30,tasks:90,tasksPerStage:3})
+  assert.equal(timiPlanCountsPossible(exact), true)
+  assert.equal(timiPlanMeetsCounts(normalizeTimiPlanStages(stagesOf(30,3)), exact), true)
+  const bounded = requestedTimiPlanCounts('Создай 30 этапов по 2 задачи, от 70 до 90 задач всего')
+  assert.deepEqual(bounded, {stages:30,minTasks:70,maxTasks:90,tasksPerStage:2})
+  assert.equal(timiPlanCountsPossible(bounded), false)
+  assert.deepEqual(requestedTimiPlanCounts('Создай 30 этапов по 2 задачи, примерно 60 задач всего'), {stages:30,tasksPerStage:2})
+})

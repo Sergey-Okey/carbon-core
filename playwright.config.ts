@@ -1,10 +1,11 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { defineConfig, devices } from '@playwright/test'
-import { resolveE2ETarget } from './tests/support/e2e-target.mjs'
+import { resolveE2ETarget, resolveE2EWebServer } from './tests/support/e2e-target.mjs'
 
 
 const BASE_URL = resolveE2ETarget(process.env.COF_E2E_BASE_URL, process.env.COF_E2E_ALLOW_TARGET)
+const localServer = resolveE2EWebServer(BASE_URL, process.env)
 const localTemp = join(process.cwd(), '.build-temp')
 mkdirSync(localTemp, { recursive: true })
 
@@ -38,11 +39,10 @@ export default defineConfig({
     { name: 'tablet', use: { ...devices['Desktop Chrome'], viewport: viewports.tablet } },
     { name: 'mobile', use: { ...devices['Pixel 7'], viewport: viewports.mobile } },
   ],
-  webServer: {
-    command: 'npm run dev:local',
+  webServer: localServer ? {
+    ...localServer,
     url: BASE_URL,
-    reuseExistingServer: true,
     timeout: 240_000,
     env: { TEMP: localTemp, TMP: localTemp },
-  },
+  } : undefined,
 })

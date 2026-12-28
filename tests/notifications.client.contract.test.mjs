@@ -236,17 +236,16 @@ test('the unread signal subscription is cloud-only and unsubscribes on unmount',
 test('the push signal refreshes the feed without duplicating an OS notification', async () => {
   const panel = await read('components/base/header/NotificationCenter.vue')
   const handler = panelFunc(panel, 'handlePushSignal')
-  assert.match(handler, /applyUnreadSignal\(signal\.unread\)/)
+  assert.doesNotMatch(handler, /applyUnreadSignal|signal\.unread/, 'непривязанный push не меняет счётчик чужого аккаунта')
   assert.match(handler, /void refreshHistory\(\)/, 'лента обновляется и при закрытой панели')
   assert.doesNotMatch(handler, /if \(isOpen\.value\)/, 'обновление не зависит от открытой панели')
   assert.doesNotMatch(handler, /pushNotification|toast\(/, 'системное уведомление не дублируется в ленту')
   assert.doesNotMatch(handler, /markRead|markAllRead/, 'сигнал не отмечает прочитанное')
 
   const store = await read('stores/notifications.store.ts')
-  const apply = storeFunc(store, 'applyUnreadSignal')
-  assert.match(apply, /serverUnread\.value = unread/)
-  assert.doesNotMatch(apply, /markRead|postRead|feed\.value/, 'signal-обработчик стора трогает только число')
-  assert.doesNotMatch(apply, /\$fetch\(/)
+  const refresh = storeFunc(store, 'refreshInbox')
+  assert.match(refresh, /headers: ownerHeaders\(owner\)/)
+  assert.match(refresh, /if \(!current\(\)\) return false/)
 })
 
 test('the live counter never opens or closes the push channel anywhere', async () => {
@@ -370,7 +369,9 @@ test('the mute and the seed share one mutex and the flag cycle closes', async ()
   assert.match(mute, /if \(rulesSeeding\) return/)
   assert.match(mute, /rulesSeeding = true/)
   assert.match(mute, /rulesSeeding = false/)
-  assert.match(mute, /auth\.currentUser\?\.id/)
+  assert.match(mute, /cloudOwner\(\)/)
+  assert.match(storeFunc(store, 'cloudOwner'), /useAuthStore\(\)\.currentUser\?\.id/)
+  assert.match(mute, /headers: ownerHeaders\(userId\)/)
 
   const fetchAt = mute.indexOf('await $fetch')
   const resetAt = mute.indexOf("rulesSeededFor.value = ''")

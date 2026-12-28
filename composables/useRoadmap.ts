@@ -28,7 +28,7 @@ const roadmapItems: RoadmapItem[] = [
     phase: 'ритм',
     title: 'Привычки',
     points: [
-      'горизонты: день, неделя, месяц и год',
+      'ежедневные привычки; задачи на день, неделю, месяц и год',
       'streak, архив и привязки к этапам',
       'задачи и привычки в общем workspace',
     ],
@@ -156,10 +156,18 @@ export function useRoadmap() {
     return ''
   }
 
+  function statusLabel(item: RoadmapItem) {
+    if (item.goal || item.status === 'goal') return 'цель'
+    if (item.status === 'done') return 'готово'
+    if (item.status === 'progress') return 'в работе'
+    return 'запланировано'
+  }
+
   return {
     currentId,
     items,
     progress,
     flag,
+    statusLabel,
   }
 }

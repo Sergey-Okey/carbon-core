@@ -57,10 +57,10 @@ type CountBounds = { exact?: number; min?: number; max?: number }
  * bound still has a minimum that cannot be silently ignored. */
 export function requestedTimiPlanCounts(input:string):TimiPlanCounts {
   const numberOf = (value:string) => Math.min(Number(value), Number.MAX_SAFE_INTEGER)
-  const count = (noun:string):CountBounds => {
-    const match = new RegExp(String.raw`(?<![\d])([0-9]+)(?:\s*(?:[-–—]|до)\s*([0-9]+))?\s*(\+|и\s+(?:более|больше|выше))?\s*${noun}`, 'iu').exec(input)
+  const count = (noun:string, source=input):CountBounds => {
+    const match = new RegExp(String.raw`(?<![\d])([0-9]+)(?:\s*(?:[-–—]|до)\s*([0-9]+))?\s*(\+|и\s+(?:более|больше|выше))?\s*${noun}`, 'iu').exec(source)
     if (!match) return {}
-    const prefix = input.slice(Math.max(0,match.index-28),match.index)
+    const prefix = source.slice(Math.max(0,match.index-28),match.index)
     if (/(?:примерно|около|приблизительно|ориентировочно|по)\s*$/iu.test(prefix)) return {}
     const first = numberOf(match[1]!)
     if (match[2]) return { min:first, max:numberOf(match[2]) }
@@ -73,7 +73,9 @@ export function requestedTimiPlanCounts(input:string):TimiPlanCounts {
   }
   const stages = count('этап\\p{L}*')
   const perStage = /(?:по\s+)([0-9]+)\s+задач\p{L}*(?:\s+на\s+этап)?/iu.exec(input)
-  const tasks = perStage ? {} : count('задач\\p{L}*')
+  // The per-stage requirement does not erase a separately stated total.
+  const totalTaskText = perStage ? input.slice(0,perStage.index) + ' ' + input.slice(perStage.index + perStage[0].length) : input
+  const tasks = count('задач\\p{L}*', totalTaskText)
   return {
     ...(stages.exact !== undefined ? { stages:stages.exact } : {}),
     ...(stages.min !== undefined ? { minStages:stages.min } : {}),

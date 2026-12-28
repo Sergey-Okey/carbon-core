@@ -2,8 +2,18 @@ import { computed, onScopeDispose, ref, watch } from 'vue'
 import { defineStore, storeToRefs } from 'pinia'
 import { useAuthStore } from '~/stores/auth.store'
 import { useAccessStore } from '~/stores/access.store'
+import { SHARED_EXPECTED_ACCOUNT_HEADER } from '~/shared/sharedAccountBinding'
 
 export type TimiDemoQuota = { limit: 3; remaining: number | null; resetAt: number }
+
+const QUOTA_REQUEST_TIMEOUT_MS = 8_000
+
+function validQuota(value: unknown): value is TimiDemoQuota {
+  if (!value || typeof value !== 'object') return false
+  const quota = value as Partial<TimiDemoQuota>
+  return quota.limit === 3 && typeof quota.resetAt === 'number' && Number.isFinite(quota.resetAt) && quota.resetAt >= 0 &&
+    (quota.remaining === null ? quota.resetAt === 0 : typeof quota.remaining === 'number' && Number.isInteger(quota.remaining) && quota.remaining >= 0 && quota.remaining <= 3)
+}
 
 // One request and one reset timer per app, even with multiple card buttons and an open hub.
 const useQuotaStore = defineStore('timi-demo-quota', () => {
@@ -48,18 +58,34 @@ const useQuotaStore = defineStore('timi-demo-quota', () => {
     else timer = setTimeout(refresh, Math.min(delay, 2_147_483_647))
   }
 
-  async function refresh() {
-    if (!active.value || request) return
+  async function refresh(force = false) {
+    if (!active.value || (auth.authMode === 'cloud' && auth.isAuthenticated && auth.cloudSessionStatus !== 'verified')) return
+    const owner = auth.authMode === 'cloud' ? auth.currentUser?.id : undefined
+    if (request) {
+      if (!force) return
+      request.abort()
+      request = undefined
+    }
     const snapshot = revision
     const controller = new AbortController()
     request = controller
+    // ofetch's timeout is not applied when a caller-supplied signal exists.
+    // Bound the request slot independently, even if an abort takes time to settle.
+    const deadline = setTimeout(() => {
+      if (request !== controller) return
+      request = undefined
+      controller.abort()
+      if (active.value && revision === snapshot) scheduleCheck(true)
+    }, QUOTA_REQUEST_TIMEOUT_MS)
     try {
-      const quota = await $fetch<TimiDemoQuota>('/api/ai/demo-quota', { signal: controller.signal, retry: 0 })
-      if (!controller.signal.aborted && revision === snapshot) apply(quota)
+      const quota = await $fetch<TimiDemoQuota>('/api/ai/demo-quota', { headers: owner ? { [SHARED_EXPECTED_ACCOUNT_HEADER]: owner } : undefined, signal: controller.signal, retry: 0 })
+      if (!validQuota(quota)) throw new Error('Invalid quota response')
+      if (!controller.signal.aborted && revision === snapshot && (!owner || (auth.currentUser?.id === owner && auth.cloudSessionStatus === 'verified'))) apply(quota)
     } catch {
       // An unknown quota is not a denial. The POST still enforces the limit.
       if (!controller.signal.aborted && revision === snapshot) scheduleCheck(true)
     } finally {
+      clearTimeout(deadline)
       if (request === controller) request = undefined
     }
   }
@@ -92,7 +118,7 @@ const useQuotaStore = defineStore('timi-demo-quota', () => {
     const owner = session
     return (quota?: TimiDemoQuota) => {
       if (owner !== session) return false
-      if (quota && active.value) {
+      if (validQuota(quota) && active.value) {
         request?.abort()
         request = undefined
         apply(quota)

@@ -130,7 +130,7 @@ export function useTaskFilters() {
   )
   const visibleDeletedTasks = computed(() =>
     tasksStore.deletedTasks
-      .filter((task) => task.type !== 'HABIT' && tasksStore.deletedTaskVisibleOnActiveBoard(task))
+      .filter((task) => tasksStore.deletedTaskVisibleOnActiveBoard(task))
       .filter((task) => matchesTaskFilters(task, false))
       .sort((a, b) => (b.deletedAt || 0) - (a.deletedAt || 0))
   )

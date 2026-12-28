@@ -83,22 +83,6 @@
       "verdict": "нет выборки"
     },
     {
-      "role": "copywriter",
-      "sessions": 0,
-      "turns": 0,
-      "completed": 0,
-      "toolCalls": 0,
-      "toolErrors": 0,
-      "changes": 0,
-      "delivered": 0,
-      "lastAt": 0,
-      "name": "Перо",
-      "reliability": 1,
-      "completion": 0,
-      "value": 0,
-      "verdict": "нет выборки"
-    },
-    {
       "role": "eho",
       "sessions": 0,
       "turns": 0,

@@ -25,9 +25,9 @@
               <component v-else :is="timiInfoIcon(item.icon || TIMI_INFO_GLYPH[widget.kind])" :size="17" />
             </span>
             <div class="timi-info-card__copy">
-              <span v-if="largeValue(widget.kind) && itemValue(item)" class="timi-info-card__big">{{ itemValue(item) }}</span>
+              <span v-if="largeValue(widget.kind) && infoDisplayValue(widget, row)" class="timi-info-card__big">{{ infoDisplayValue(widget, row) }}</span>
               <span class="timi-info-card__label">{{ item.label }}</span>
-              <span v-if="!largeValue(widget.kind) && itemValue(item)" class="timi-info-card__value">{{ itemValue(item) }}</span>
+              <span v-if="!largeValue(widget.kind) && infoDisplayValue(widget, row)" class="timi-info-card__value">{{ infoDisplayValue(widget, row) }}</span>
               <span v-if="item.detail" class="timi-info-card__detail">{{ item.detail }}</span>
             </div>
           </div>
@@ -40,18 +40,16 @@
   </div>
 </template>
 <script setup lang="ts">
-import { infoRatio, infoComparable, normalizeTimiInfoWidgets, type TimiInfoItem, type TimiInfoKind, type TimiInfoWidget } from '~/shared/timiNativeInfo'
+import { infoRatio, infoBarRatios, infoDisplayValue, normalizeTimiInfoWidgets, type TimiInfoItem, type TimiInfoKind, type TimiInfoWidget } from '~/shared/timiNativeInfo'
 import { TIMI_INFO_GLYPH, timiInfoIcon } from '~/utils/timiInfoIcons'
 
 const props = defineProps<{ widgets?: unknown }>()
 const cards = computed(() => normalizeTimiInfoWidgets(props.widgets))
 const gridKinds = new Set<TimiInfoKind>(['metric', 'weather', 'facts', 'nutrition', 'conversion', 'countdown'])
 const timelineKinds = new Set<TimiInfoKind>(['timeline', 'schedule', 'recipe'])
-const barKinds = new Set<TimiInfoKind>(['comparison', 'ranking', 'chart', 'budget'])
 const largeValue = (kind: TimiInfoKind) => gridKinds.has(kind)
-const itemValue = (item: TimiInfoItem) => item.value ?? (item.number === undefined ? '' : String(item.number) + (item.unit ? ' ' + item.unit : ''))
 const percent = (item: TimiInfoItem) => Math.round((infoRatio(item) ?? 0) * 100)
-const barRatio = (widget: TimiInfoWidget, index: number) => barKinds.has(widget.kind) ? infoComparable(widget.items)?.[index] ?? null : null
+const barRatio = (widget: TimiInfoWidget, index: number) => infoBarRatios(widget)?.[index] ?? null
 </script>
 <style scoped lang="scss">
 .timi-info-widgets {

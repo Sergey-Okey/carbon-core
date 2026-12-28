@@ -29,7 +29,7 @@ function persistableStores(): PersistableStore[] {
 
 
 export function emptyWorkspaceStores(
-  options: { includePrefs?: boolean; keepInbox?: boolean } = {},
+  options: { includePrefs?: boolean; keepInbox?: boolean; foreignWorkspace?: boolean } = {},
 ) {
   if (!import.meta.client) return
 
@@ -39,8 +39,11 @@ export function emptyWorkspaceStores(
     deletedTasks: [],
     completedTasksHistory: [],
     completionLog: [],
+    ...(options.foreignWorkspace ? { purgedTaskIds: [] } : {}),
   })
-  useCalendarEventsStore().$patch({ events: [] })
+  // Only after verified foreign-workspace recovery: identifiers and local reminder
+  // links from the archived account must not become metadata of the current account.
+  useCalendarEventsStore().$patch({ events: [], ...(options.foreignWorkspace ? { calendarReminderLinks: [] } : {}) })
   useRewardsStore().$patch({ rewards: [] })
   useTagsStore().$patch({ tags: [] })
 
@@ -60,7 +63,7 @@ export function emptyWorkspaceStores(
   branchesStore.resetBoards()
   branchesStore.replaceEdges([])
 
-  if (!options.keepInbox) useNotificationsStore().clearInbox()
+  if (!options.keepInbox) useNotificationsStore().clearLocalInbox()
 
   if (options.includePrefs) {
     useUIStore().$patch({

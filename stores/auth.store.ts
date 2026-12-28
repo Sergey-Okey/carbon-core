@@ -100,6 +100,21 @@ export const useAuthStore = defineStore(
     const initialized = ref(false)
     const usersCount = ref(0)
     const authMode = ref<AuthMode>('cloud')
+    // Runtime-only verification state and generation: neither is hydrated
+    // from a cached browser profile or persisted as proof of authentication.
+    const cloudVerified = ref(false)
+    let authGeneration = 0
+    const cloudSessionStatus = computed<'none' | 'local' | 'verified' | 'unverified'>(() =>
+      !isAuthenticated.value ? 'none' : authMode.value === 'local' ? 'local' : cloudVerified.value ? 'verified' : 'unverified'
+    )
+    function captureAuthContext() {
+      return { generation: authGeneration, id: currentUser.value?.id, mode: authMode.value, authenticated: isAuthenticated.value }
+    }
+    function sameAuthContext(context: ReturnType<typeof captureAuthContext>) {
+      const current = captureAuthContext()
+      return current.generation === context.generation && current.id === context.id &&
+        current.mode === context.mode && current.authenticated === context.authenticated
+    }
     const subscription = ref<SubscriptionSnapshot>({
       active: false,
       expiresAt: '',
@@ -161,8 +176,10 @@ export const useAuthStore = defineStore(
 
     function applyServerUser(
       user: ServerUser,
-      serverSubscription?: SubscriptionSnapshot
+      serverSubscription?: SubscriptionSnapshot,
+      newSession = false
     ) {
+      if (newSession || currentUser.value?.id !== user.id || !isAuthenticated.value || authMode.value !== 'cloud') authGeneration++
       const accessStore = useAccessStore()
       const nextSubscription = serverSubscription || {
         active: true,
@@ -171,12 +188,16 @@ export const useAuthStore = defineStore(
       subscription.value = nextSubscription
       accessStore.syncSubscription(nextSubscription)
       currentUser.value = { ...user, password: '', bio: user.bio || '' }
+      authMode.value = 'cloud'
       isAuthenticated.value = true
+      cloudVerified.value = true
       syncUserProfile(currentUser.value)
       persistSession()
     }
 
     function clearCloudSession() {
+      authGeneration++
+      cloudVerified.value = false
       const accessStore = useAccessStore()
       subscription.value = { active: false, expiresAt: '' }
       accessStore.syncSubscription(subscription.value)
@@ -199,58 +220,57 @@ export const useAuthStore = defineStore(
       }
 
       const returningFromOAuth = options.force && new URLSearchParams(window.location.search).get('oauth') === 'success'
+      const context = captureAuthContext()
       try {
         const session = await fetchBackend<SessionResponse>(
           getBackendUrl('/api/auth/session'),
           getBackendFetchOptions()
         )
+        if (!sameAuthContext(context)) return
         if (session.user) {
           applyServerUser(session.user, session.subscription)
           if (returningFromOAuth) finishLoginHint(true)
           browserLog.info('auth', 'Восстановлена облачная сессия', {
             provider: session.user.provider,
           })
-        } else if (
-          options.force ||
-          (authMode.value === 'cloud' && isAuthenticated.value)
-        ) {
+        } else if (authMode.value === 'cloud' && (options.force || isAuthenticated.value)) {
           if (returningFromOAuth) finishLoginHint(false)
           clearCloudSession()
         }
       } catch (error) {
+        if (!sameAuthContext(context)) return
         if (returningFromOAuth) finishLoginHint(false)
-        if (isUnauthorizedError(error)) {
+        if (isUnauthorizedError(error) && authMode.value === 'cloud') {
           clearCloudSession()
           browserLog.info('auth', 'Сессия отозвана, нужен повторный вход')
         } else if (authMode.value === 'cloud' && isAuthenticated.value) {
-          clearCloudSession()
-          browserLog.warn(
-            'auth',
-            'Не удалось проверить облачную сессию; сохранённая идентичность очищена'
-          )
+          cloudVerified.value = false
+          browserLog.warn('auth', 'Облачная сессия временно не подтверждена; локальная копия сохранена')
+
         } else {
           browserLog.warn(
             'auth',
             'Облачная сессия недоступна, используется локальный режим'
           )
         }
+      } finally {
+        initialized.value = true
       }
-
-      initialized.value = true
     }
 
     async function refreshSession(): Promise<{
       success: boolean
       error?: string
     }> {
+      const context = captureAuthContext()
       try {
         const session = await fetchBackend<SessionResponse>(
           getBackendUrl('/api/auth/session'),
           getBackendFetchOptions()
         )
+        if (!sameAuthContext(context)) return { success: false, error: 'Аккаунт изменился' }
         if (!session.user) {
-          if (authMode.value === 'cloud' || currentUser.value?.provider)
-            clearCloudSession()
+          if (authMode.value === 'cloud') clearCloudSession()
           return { success: false, error: 'Сессия не найдена' }
         }
 
@@ -258,10 +278,12 @@ export const useAuthStore = defineStore(
         authMode.value = 'cloud'
         return { success: true }
       } catch (error) {
-        if (isUnauthorizedError(error)) {
+        if (!sameAuthContext(context)) return { success: false, error: 'Аккаунт изменился' }
+        if (isUnauthorizedError(error) && authMode.value === 'cloud') {
           clearCloudSession()
           return { success: false, error: 'Сессия истекла — войдите заново' }
         }
+        if (authMode.value === 'cloud') cloudVerified.value = false
         browserLog.warn('auth', 'Не удалось синхронизировать профиль', {
           message: error instanceof Error ? error.message : String(error),
         })
@@ -270,10 +292,10 @@ export const useAuthStore = defineStore(
     }
 
     async function verifySessionIdentity(expectedUserId: string): Promise<boolean> {
-      const authModeAtStart = authMode.value
+      const context = captureAuthContext()
       if (
         !import.meta.client ||
-        authModeAtStart === 'local' ||
+        context.mode === 'local' ||
         !isAuthenticated.value ||
         currentUser.value?.id !== expectedUserId
       ) {
@@ -285,11 +307,7 @@ export const useAuthStore = defineStore(
           getBackendUrl('/api/auth/session'),
           getBackendFetchOptions()
         )
-        if (
-          authMode.value !== authModeAtStart ||
-          currentUser.value?.id !== expectedUserId ||
-          !isAuthenticated.value
-        ) {
+        if (!sameAuthContext(context) || currentUser.value?.id !== expectedUserId) {
           return false
         }
         if (!session.user || session.user.id !== expectedUserId) {
@@ -300,13 +318,9 @@ export const useAuthStore = defineStore(
         applyServerUser(session.user, session.subscription)
         return true
       } catch (error) {
-        if (
-          isUnauthorizedError(error) ||
-          (authMode.value === 'cloud' &&
-            isAuthenticated.value &&
-            currentUser.value?.id === expectedUserId)
-        ) {
-          clearCloudSession()
+        if (sameAuthContext(context) && currentUser.value?.id === expectedUserId) {
+          if (isUnauthorizedError(error)) clearCloudSession()
+          else cloudVerified.value = false
         }
         browserLog.warn('auth', 'Не удалось подтвердить идентичность облачной сессии', {
           error: error instanceof Error ? error.message : String(error),
@@ -368,7 +382,7 @@ export const useAuthStore = defineStore(
             }
             if (!response.user)
               return { success: false, error: 'Не удалось создать аккаунт' }
-            applyServerUser(response.user, response.subscription)
+            applyServerUser(response.user, response.subscription, true)
             authMode.value = 'cloud'
             browserLog.info('auth', 'Регистрация выполнена', {
               mode: 'cloud',
@@ -466,7 +480,7 @@ export const useAuthStore = defineStore(
               body: { email, password, turnstileToken },
               ...getBackendFetchOptions(),
             })
-            applyServerUser(response.user, response.subscription)
+            applyServerUser(response.user, response.subscription, true)
             authMode.value = 'cloud'
             browserLog.info('auth', 'Вход выполнен', {
               mode: 'cloud',
@@ -547,7 +561,7 @@ export const useAuthStore = defineStore(
           body: { email, code },
           ...getBackendFetchOptions(),
         })
-        applyServerUser(response.user, response.subscription)
+        applyServerUser(response.user, response.subscription, true)
         authMode.value = 'cloud'
         browserLog.info('auth', 'Email подтверждён', {
           mode: 'cloud',
@@ -572,6 +586,8 @@ export const useAuthStore = defineStore(
     }
 
     function logout(): void {
+      authGeneration++
+      cloudVerified.value = false
       void fetchBackend(getBackendUrl('/api/auth/logout'), {
         method: 'POST',
         ...getBackendFetchOptions(),
@@ -585,6 +601,7 @@ export const useAuthStore = defineStore(
 
     
     async function logoutEverywhere(): Promise<{ success: boolean; error?: string }> {
+      const context = captureAuthContext()
       try {
         await fetchBackend(getBackendUrl('/api/auth/logout-all'), {
           method: 'POST',
@@ -598,6 +615,9 @@ export const useAuthStore = defineStore(
           return { success: false, error: 'Не удалось выйти на всех устройствах' }
         }
       }
+      if (!sameAuthContext(context)) return { success: false, error: 'Аккаунт изменился' }
+      authGeneration++
+      cloudVerified.value = false
       currentUser.value = null
       isAuthenticated.value = false
       syncUserProfile(null)
@@ -722,6 +742,7 @@ export const useAuthStore = defineStore(
       isLoading,
       initialized,
       authMode,
+      cloudSessionStatus,
       subscription,
       userInitials,
       hasRegisteredUsers,

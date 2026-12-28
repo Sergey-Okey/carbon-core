@@ -122,6 +122,9 @@ test('real PostgreSQL billing lifecycle: duplicate invoices, verified access and
   runtime.robokassaHostedEnabled='1'
   runtime.robokassaPassword2='fixture-only-not-a-real-key'
   runtime.robokassaHostedCheckoutUrl='https://auth.robokassa.ru/RecurringSubscriptionPage/Subscription/Subscribe?SubscriptionId=a1234567-89ab-cdef-0123-456789abcdef'
+  assert.equal((await billing.checkHostedCheckoutReadiness()).available,false)
+  assert.equal((await billing.checkHostedCheckoutReadiness(free.user.id)).available,false)
+  runtime.robokassaHostedKnownPlanIds='a1234567-89ab-cdef-0123-456789abcdef'
   assert.equal((await billing.checkHostedCheckoutReadiness()).available,true)
   assert.equal((await billing.checkHostedCheckoutReadiness(free.user.id)).available,true)
   assert.equal((await billing.checkHostedCheckoutReadiness('missing-user')).available,false)

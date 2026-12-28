@@ -297,6 +297,7 @@ import { canArchiveTask, HORIZON_OPTIONS, isArchivedTask } from '~/utils/taskArc
 import { noteIsEmpty } from '~/utils/noteMarkup'
 import { computeHabitStat, habitDayCounts } from '~/utils/habitStats'
 import { getLocalDateKey } from '~/utils/analyticsMath'
+import { isHabitCompletedForOccurrence } from '~/utils/reminderSchedule'
 import { pluralRu } from '~/utils/pluralRu'
 
 const props = defineProps<{ task: Task; readOnly?: boolean; disableToggle?: boolean; compact?: boolean; restoreMode?: 'completed' | 'deleted' | 'archived' }>()
@@ -452,8 +453,7 @@ const horizonButtons = computed(() =>
 const dayKey = useDayKey()
 
 const isHabitDoneToday = computed(() => {
-  if (props.task.type !== 'HABIT' || !props.task.lastCompletedAt) return false
-  return getLocalDateKey(new Date(props.task.lastCompletedAt)) === dayKey.value
+  return props.task.type === 'HABIT' && isHabitCompletedForOccurrence(props.task, tasksStore.completionLog, dayKey.value)
 })
 
 const habitStat = computed(() =>
@@ -466,7 +466,7 @@ const isOverdue = computed(() => {
   if (isVisuallyCompleted.value) return false
   if (props.task.type === 'HABIT' && isHabitDoneToday.value) return false
   if (!props.task.targetDate) return false
-  return props.task.targetDate < new Date().toISOString().split('T')[0]
+  return props.task.targetDate < dayKey.value
 })
 
 const completeButtonTitle = computed(() => {

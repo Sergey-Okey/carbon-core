@@ -20,8 +20,15 @@ const UPLOAD_NAME = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{1
 
 async function makeAttachmentDirectory() {
   const root = await mkdtemp(join(tmpdir(), TEMP_PREFIX))
-  await writeFile(join(root, TEMP_MARKER), 'cof-timi-attachment-v1', { flag: 'wx', mode: 0o600 })
-  return root
+  try {
+    await writeFile(join(root, TEMP_MARKER), 'cof-timi-attachment-v1', { flag: 'wx', mode: 0o600 })
+    return root
+  } catch (error) {
+    // Only the newly made empty directory is ours to remove; fail closed if
+    // marker creation left content or permissions changed. Never recurse.
+    await rmdir(root).catch(() => {})
+    throw error
+  }
 }
 
 // Fail closed. Only clean directories created by this implementation, under
@@ -55,12 +62,28 @@ export class TimiAttachmentStore {
 
   constructor(private now: () => number = Date.now, private maxBytes = MAX_TIMI_ATTACHMENT_BYTES) {}
 
+  private async directory() {
+    const pending = this.root ??= makeAttachmentDirectory()
+    try {
+      return await pending
+    } catch (error) {
+      // A transient filesystem error must not poison future uploads. All
+      // concurrent waiters share this attempt, and cannot clear a newer one.
+      if (this.root === pending) this.root = undefined
+      throw error
+    }
+  }
+
   private async remove(row: Row) {
     row.state = 'deleting'
     try {
       await unlink(row.path)
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+        // Keep the row inaccessible and make the next sweep retry removal.
+        row.expiresAt = this.now()
+        throw error
+      }
     }
     this.rows.delete(row.id)
   }
@@ -78,15 +101,16 @@ export class TimiAttachmentStore {
     if (this.rows.size >= 4 || [...this.rows.values()].filter(row => row.owner === owner).length >= 2)
       fail(429, 'Too many active attachments')
     const id = randomUUID()
-    this.root ??= makeAttachmentDirectory()
-    const root = await this.root
+    const root = await this.directory()
     // Re-check after directory creation, so concurrent requests cannot exceed limits.
     if (this.rows.size >= 4 || [...this.rows.values()].filter(row => row.owner === owner).length >= 2)
       fail(429, 'Too many active attachments')
     const row: Row = { ...meta, id, owner, path: join(root, id), expiresAt: this.now() + TIMI_ATTACHMENT_TTL_MS, state: 'uploading' }
+    // Acquiring a locked/invalid reader may throw. No slot or path is
+    // reserved until a reader exists; it cannot leave a permanent busy row.
+    const reader = stream.getReader()
     this.rows.set(id, row)
     let file: Awaited<ReturnType<typeof open>> | undefined
-    const reader = stream.getReader()
     const sample = textAttachmentSample()
     let count = 0
     let magic = Buffer.alloc(0)
@@ -134,8 +158,7 @@ export class TimiAttachmentStore {
   async init(owner: string, meta: Meta) {
     if (meta.size > this.maxBytes) fail(413, 'File exceeds 300 MB')
     await this.sweep()
-    this.root ??= makeAttachmentDirectory()
-    const root = await this.root
+    const root = await this.directory()
     if (this.rows.size >= 4 || [...this.rows.values()].filter(row => row.owner === owner).length >= 2)
       fail(429, 'Too many active attachments')
     const id = randomUUID()
@@ -233,7 +256,13 @@ export class TimiAttachmentStore {
     row.state = 'analyzing'
     try {
       const result = await run(row, row.sample, row.path)
-      await this.remove(row)
+      try {
+        await this.remove(row)
+      } catch {
+        // The analysis succeeded. Removal already made the row inaccessible
+        // and due for sweep; a transient unlink must not discard the result.
+        console.warn('[cof] attachment cleanup will retry')
+      }
       return result
     } finally {
       if (row.state === 'analyzing') row.state = 'ready'

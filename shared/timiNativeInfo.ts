@@ -36,6 +36,21 @@ export function infoComparable(items:readonly TimiInfoItem[]){
  if(items.length<2||items.some(i=>i.number===undefined||i.number<0||i.unit!==items[0].unit))return null
  const max=Math.max(...items.map(i=>i.number!));return max>0?items.map(i=>i.number!/max):null
 }
+const barKinds=new Set<TimiInfoKind>(['comparison','ranking','chart','budget'])
+export function infoBarRatios(widget:TimiInfoWidget){
+ return barKinds.has(widget.kind)?infoComparable(widget.items):null
+}
+/** Display the same numeric data used by the chart, not conflicting model prose.
+ * These are supplied values, not independently verified measurements. */
+export function infoDisplayValue(widget:TimiInfoWidget,index:number):string{
+ const item=widget.items[index]
+ if(!item)return ''
+ const unit=item.unit?' '+item.unit:''
+ const numeric=item.number===undefined?'':String(item.number)+unit
+ if(widget.kind==='progress'&&infoRatio(item)!==null)return String(item.number)+' из '+String(item.total)+unit
+ if(infoBarRatios(widget)!==null)return numeric
+ return item.value??numeric
+}
 export function legacyInfoWidget(widget:{kind:string;title?:string;items:readonly {label:string;value?:string;hint?:string;icon?:string;actions?:unknown[]}[]}):TimiInfoWidget|null{
  if(widget.items.some(i=>i.actions?.length))return null
  const original=widget.title??'',title=original.toLowerCase()

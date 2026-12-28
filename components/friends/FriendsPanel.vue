@@ -3,6 +3,10 @@
     <div v-if="canUse && subscriptionPending" role="status" aria-label="Проверка подписки">
       <AppSpinner size="sm" />
     </div>
+    <div v-else-if="canUse && subscriptionFailed" class="sharing-check-error">
+      <p role="alert">Не удалось проверить подписку.</p>
+      <AppButton @click="refreshSubscription(true)">Повторить проверку</AppButton>
+    </div>
     <SubscriptionFog v-else-if="!canUse || !sharingAllowed" feature="sharing" />
 
     <div v-else class="share-grid share-grid--catalog page-enter-stack">
@@ -380,7 +384,7 @@ const branchesStore = useBranchesStore()
 const uiStore = useUIStore()
 const friendsApi = useFriends()
 const sharedSync = useSharedBoardSync()
-const { hasAccess, pending: subscriptionPending } = useSubscriptionAccess()
+const { hasAccess, pending: subscriptionPending, checkFailed: subscriptionFailed, refresh: refreshSubscription } = useSubscriptionAccess()
 const sharingAllowed = computed(() => !subscriptionPending.value && hasAccess.value)
 const { confirm } = useConfirm()
 const { warning, error: notifyError } = useNotification()
@@ -731,6 +735,12 @@ onBeforeUnmount(() => {
   max-width: 100%;
   min-width: 0;
   overflow: visible;
+}
+
+.sharing-check-error {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
 }
 
 .share-grid {

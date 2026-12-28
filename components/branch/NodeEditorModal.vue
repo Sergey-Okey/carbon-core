@@ -131,7 +131,6 @@ const emit = defineEmits<{
 
 const tasksStore = useTasksStore()
 const branchesStore = useBranchesStore()
-const { confirm } = useConfirm()
 const nameTouched = ref(false)
 const showQuickTask = ref(false)
 const quickCreateType = ref<'HABIT' | 'TASK_DAY'>('TASK_DAY')
@@ -230,11 +229,9 @@ function handleSubmit() {
   })
 }
 
-async function handleDelete() {
-  const ok = await confirm('Удалить этот этап?')
-  if (!ok) return
+function handleDelete() {
+  // The parent owns confirmation, scope validation and closing the editor.
   emit('delete')
-  emit('close')
 }
 
 function handleQuickTask(data: TaskFormData) {

@@ -7,7 +7,7 @@ description: Production-grade Vue and Nuxt implementation for COF Board. Use whe
 
 ## Before coding
 - Read the approved design specification and relevant project rules.
-- Inspect the nearest existing component and its consumers before creating a new abstraction.
+- Follow the ECC reuse check in `docs/skills/cof-agent-sources/SKILL.md`. Map the approved reference to a Vue component and its consumers. Use the Thesys OpenUI section for Timi response composition.
 - Verify installed framework/library APIs against the project's actual versions and official docs; do not code from memory.
 - Confirm the exact files and acceptance criteria. Keep the diff focused.
 
@@ -23,8 +23,7 @@ description: Production-grade Vue and Nuxt implementation for COF Board. Use whe
 
 ## Verification
 - Run only relevant checks during implementation; run the project's required final checks before handoff.
-- Open the actual screen in a browser at desktop, tablet, and mobile widths.
-- Test real interactions, not only static screenshots.
+- Test interactions via Browser Use in an open tab at desktop, tablet, and mobile widths following `docs/skills/live-browser-check.md`. Do not capture screenshots or run separate browser scripts.
 - Inspect console/network errors and overflow.
 - Report exact commands and results. A skipped check is `NOT-RUN`, not passed.
 

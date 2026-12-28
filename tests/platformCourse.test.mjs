@@ -21,6 +21,8 @@ test('real controls cover seven groups and mobile never targets unavailable boar
   assert.ok(desktop.some(s=>s.id==='branch'))
   assert.ok(mobile.every(s=>!s.desktop))
   assert.ok(mobile.some(s=>s.id==='timi-mobile'))
+  assert.ok(desktop.some(s=>s.id==='timi-open'&&s.target==='[data-tour="board-timi"]'))
+  assert.ok([...desktop,...mobile].every(s=>s.id!=='timi-menu'&&!s.target.includes('header-timi')))
 })
 test('coachmark stays outside target on desktop edges and mobile lower controls',()=>{
   const cases=[
@@ -74,7 +76,7 @@ test('tiny visual viewport explicitly refuses overlapping placement and skip mov
 
 test('a click alone cannot complete a course step; observable outcome must match',()=>{
   const base={activeNav:'board',formOpen:false,branchFormOpen:false,targetVisible:true,calendarBefore:'Декабрь',calendarNow:'Декабрь',selected:false,profileExpanded:false,profileActionVisible:false,timiVisible:false,notificationsOpen:false}
-  for(const id of ['branch','task-add','habit-add','task-cancel','calendar-next','analytics-period','timi-open','profile','timi-menu','settings','notifications'])assert.equal(courseActionVerified(id,base),false,id)
+  for(const id of ['branch','task-add','habit-add','task-cancel','calendar-next','analytics-period','timi-open','profile','settings','notifications'])assert.equal(courseActionVerified(id,base),false,id)
   assert.equal(courseActionVerified('profile',{...base,profileExpanded:true}),false)
   assert.equal(courseActionVerified('profile',{...base,profileExpanded:true,profileActionVisible:true}),true)
   assert.equal(courseActionVerified('task-add',{...base,formOpen:true}),true)

@@ -70,3 +70,27 @@ test('backup parsing preserves valid fact provenance and rejects malformed or un
   const legacy = parseServerBackup({ ...base, ai: { ...base.ai, memory: ['legacy'] } })
   assert.deepEqual(legacy.ai.facts, [])
 })
+
+test('combined ordinary clauses save canonical independent facts, never examples', () => {
+  for (const [input, expected] of [
+    ['Меня зовут Ирина и мне 28 лет', {name:'Ирина', age:'28'}],
+    ['Меня зовут Ирина, мне 28 лет', {name:'Ирина', age:'28'}],
+    ['Меня зовут Ирина и я живу в Орле', {name:'Ирина', city:'Орле'}],
+    ['Я работаю дизайнером, мне 30 лет', {profession:'дизайнером', age:'30'}],
+    ['Меня зовут Ирина и я не работаю', {name:'Ирина'}],
+    ['Например. Меня зовут Ирина. Мне 28 лет.', {}],
+    ['Например, меня зовут Ирина и мне 28 лет', {}],
+    ['Например, меня зовут Ирина. Мне 28 лет.', {}],
+    ['Представь, меня зовут Ирина и мне 28 лет', {}],
+    ['Меня зовут Ирина, телефон +79001234567', {}],
+    ['Я живу в Москве. Это пример', {}],
+    ['Я работаю над задачей', {}],
+  ]) assert.deepEqual(extractStableUserFacts(input), expected, input)
+  for (const input of [
+    'Запомни: меня зовут Ирина и мне 28 лет',
+    'Запомни: Меня зовут Ирина. Мне 28 лет.',
+    'Запомни: профессия — дизайнер, мне 30 лет',
+    'Запомни: профессия — дизайнер; возраст — 30',
+  ]) assert.equal(parseTimiUserMemoryCommand(input).kind, 'invalid', input)
+  assert.deepEqual(parseTimiUserMemoryCommand('Запомни: профессия — дизайнер'), {kind:'save',field:'profession',value:'дизайнер'})
+})

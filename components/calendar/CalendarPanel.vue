@@ -80,6 +80,7 @@
           :today-key="todayKey"
           :tasks="selectedTasks"
           :events="selectedEvents"
+          :event-open-request="eventOpenRequest"
           @add-event="openSelectedDateEventForm"
           @edit-event="editCalendarEvent"
           @delete-event="deleteCalendarEvent"
@@ -144,6 +145,7 @@ import {
   toDateKey,
 } from '~/utils/calendarMath'
 import { useNotification } from '~/composables/useNotification'
+import { browserWorkspaceOwner } from '~/shared/personalSyncPolicy'
 
 const emit = defineEmits<{
   'open-task': [id: string]
@@ -158,12 +160,33 @@ const MODE_OPTIONS = [
 
 const calendarEventsStore = useCalendarEventsStore()
 const tasksStore = useTasksStore()
+const authStore = useAuthStore()
+const accessStore = useAccessStore()
 const { warning, info, success } = useNotification()
 const { confirm } = useConfirm()
 const { scheduleCalendarReminder, cancelEventReminders } = useCalendarReminders()
 const { toggleTask, removeTask } = useTaskActions()
 const eventDateKey = ref('')
+const eventOpenRequest = ref(0)
 const editingEvent = ref<CalendarEvent>()
+let eventFormContext: string | null = null
+let eventFormSnapshot: string | null = null
+
+function captureCalendarContext(): string | null {
+  if (accessStore.isDemo) return accessStore.activatedAt ? 'demo:' + accessStore.activatedAt : null
+  const owner = authStore.currentUser?.id
+  if (!authStore.isAuthenticated || !owner) return null
+  if (authStore.authMode !== 'local') {
+    try { if (browserWorkspaceOwner() !== owner) return null } catch { return null }
+  }
+  return JSON.stringify([authStore.authMode, owner])
+}
+function calendarContextStillCurrent(context: string | null) {
+  return context !== null && captureCalendarContext() === context
+}
+watch(() => [authStore.currentUser?.id, authStore.isAuthenticated, authStore.authMode, accessStore.isDemo, accessStore.activatedAt], () => {
+  if (eventFormContext && !calendarContextStillCurrent(eventFormContext)) closeEventForm()
+}, { flush: 'sync' })
 const calendarEvents = computed(() => calendarEventsStore.events)
 
 const {
@@ -296,6 +319,7 @@ function handleSelect(key: string) {
 }
 
 function createTaskOnDay(key: string) {
+  if (!captureCalendarContext()) return
   handleSelect(key)
   emit('add-task', key)
 }
@@ -307,16 +331,25 @@ function handleNavigate(payload: { months: number }) {
 function closeEventForm() {
   eventDateKey.value = ''
   editingEvent.value = undefined
+  eventFormContext = null
+  eventFormSnapshot = null
 }
 
 function editCalendarEvent(id: string) {
+  const context = captureCalendarContext()
   const event = calendarEventsStore.events.find(item => item.id === id)
-  if (!event) return
+  if (!event || !context) return
+  eventFormContext = context
+  eventFormSnapshot = JSON.stringify(event)
   editingEvent.value = event
   eventDateKey.value = event.dateKey
 }
 
 function openCalendarEventForm(dateKey: string) {
+  const context = captureCalendarContext()
+  if (!context) return
+  eventFormContext = context
+  eventFormSnapshot = null
   editingEvent.value = undefined
   eventDateKey.value = dateKey
 }
@@ -326,7 +359,8 @@ function openSelectedDateEventForm() {
 }
 
 async function rescheduleTasks(ids: string[], dateKey: string) {
-  if (!isDateKey(dateKey)) return
+  const context = captureCalendarContext()
+  if (!context || !isDateKey(dateKey)) return
   const moved = tasksStore.tasks.filter(task =>
     ids.includes(task.id) && !task.done && canEditTask(task.id) && task.targetDate !== dateKey
   ).filter(task => tasksStore.updateTask(task.id, { targetDate: dateKey }))
@@ -335,8 +369,10 @@ async function rescheduleTasks(ids: string[], dateKey: string) {
   if (moved.length === 1) {
     success(`Задача перенесена на ${dateFromKey(dateKey).toLocaleDateString('ru-RU')}.`)
   }
-  for (const task of moved) {
-    if (!task.targetTime) continue
+  for (const id of moved.map(task => task.id)) {
+    if (!calendarContextStillCurrent(context)) return
+    const task = tasksStore.tasks.find(item => item.id === id)
+    if (!task || task.done || !canEditTask(id) || task.targetDate !== dateKey || !task.targetTime) continue
     try {
       await scheduleCalendarReminder({
         kind: 'task',
@@ -346,6 +382,7 @@ async function rescheduleTasks(ids: string[], dateKey: string) {
         time: task.targetTime,
       })
     } catch (error) {
+      if (!calendarContextStillCurrent(context)) return
       browserLog.warn('calendar', 'Task reminder scheduling failed', {
         message: error instanceof Error ? error.message : String(error),
       })
@@ -360,7 +397,10 @@ function moveCalendarTask(id: string, dateKey: string) {
 }
 
 async function moveOverdue() {
+  const context = captureCalendarContext()
+  if (!context) return
   const source = selectedKey.value
+  const today = todayKey.value
   const pending = () => movableOverdue.value.filter(task =>
     source === todayKey.value || task.targetDate === source
   )
@@ -370,7 +410,7 @@ async function moveOverdue() {
     `Перенести просроченные задачи (${ids.size}) на завтра?`,
     { confirmLabel: 'Перенести' }
   )
-  if (!ok || source !== selectedKey.value) return
+  if (!ok || !calendarContextStillCurrent(context) || source !== selectedKey.value || today !== todayKey.value) return
   await rescheduleTasks(
     pending().map(task => task.id).filter(id => ids.has(id)),
     shiftDateKey(todayKey.value, 1)
@@ -378,6 +418,7 @@ async function moveOverdue() {
 }
 
 function completeCalendarTask(id: string) {
+  if (!captureCalendarContext()) return
   const task = tasksStore.tasks.find((item) => item.id === id)
   if (!task || task.done || !canEditTask(id)) return
 
@@ -385,29 +426,40 @@ function completeCalendarTask(id: string) {
 }
 
 async function deleteCalendarTask(id: string) {
+  const context = captureCalendarContext()
   const task = tasksStore.tasks.find((item) => item.id === id)
-  if (!task) return
+  if (!task || !context) return
 
   const ok = await confirm(`Удалить задачу «${task.title}»?`)
-  if (!ok || !canEditTask(id) || !selectedTasks.value.some(item => item.id === id)) return
+  if (!ok || !calendarContextStillCurrent(context) || !canEditTask(id) || !selectedTasks.value.some(item => item.id === id)) return
 
   removeTask(id)
 }
 
 async function deleteCalendarEvent(id: string) {
+  const context = captureCalendarContext()
   const event = calendarEventsStore.events.find((item) => item.id === id)
-  if (!event) return
+  if (!event || !context) return
+  const original = JSON.stringify(event)
 
   const ok = await confirm(`Удалить событие «${event.title}»?`)
-  if (!ok) return
+  if (!ok || !calendarContextStillCurrent(context) ||
+      JSON.stringify(calendarEventsStore.events.find(item => item.id === id)) !== original) return
 
   calendarEventsStore.removeCalendarEvent(id)
-  await cancelEventReminders(id).catch(() => warning('Не удалось отменить напоминания.'))
-  info(`Событие «${event.title}» удалено`)
+  await cancelEventReminders(id).catch(() => { if (calendarContextStillCurrent(context)) warning('Не удалось отменить напоминания.') })
+  if (calendarContextStillCurrent(context)) info(`Событие «${event.title}» удалено`)
 }
 
 async function saveCalendarEvent(input: NewCalendarEvent) {
+  const context = eventFormContext
+  if (!calendarContextStillCurrent(context)) { closeEventForm(); return }
   const previous = editingEvent.value
+  if (previous && JSON.stringify(calendarEventsStore.events.find(item => item.id === previous.id)) !== eventFormSnapshot) {
+    warning('Событие изменилось. Откройте его заново.')
+    closeEventForm()
+    return
+  }
   const calendarEvent = previous
     ? calendarEventsStore.updateCalendarEvent(previous.id, input)
     : calendarEventsStore.addCalendarEvent(input)
@@ -418,6 +470,7 @@ async function saveCalendarEvent(input: NewCalendarEvent) {
 
   closeEventForm()
   handleSelect(calendarEvent.dateKey)
+  eventOpenRequest.value++
 
   try {
     if (!calendarEvent.time) {
@@ -432,6 +485,7 @@ async function saveCalendarEvent(input: NewCalendarEvent) {
       time: calendarEvent.time,
     })
   } catch (error) {
+    if (!calendarContextStillCurrent(context)) return
     browserLog.warn('calendar', 'Event reminder scheduling failed', {
       message: error instanceof Error ? error.message : String(error),
     })

@@ -1,7 +1,7 @@
 import { computed, ref, watch } from 'vue'
 import { useEventListener } from '@vueuse/core'
 
-type SubscriptionEntitlement = { active: boolean; expiresAt: string; permanent?: boolean; checkoutAvailable?: boolean; checkoutRequiresVerifiedEmail?: boolean; checkoutUrl?: string }
+type SubscriptionEntitlement = { accountId: string; active: boolean; expiresAt: string; permanent?: boolean; checkoutAvailable?: boolean; checkoutRequiresVerifiedEmail?: boolean; checkoutUrl?: string }
 type SubscriptionCheck = {
   account: string
   pending: boolean
@@ -12,6 +12,19 @@ type SubscriptionCheck = {
 
 const CHECK_TTL = 60_000
 const CHECK_FETCH_OPTIONS = { retry: 0, timeout: 8_000 }
+function validSubscriptionEntitlement(value: unknown, accountId: string): value is SubscriptionEntitlement {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+  const result = value as Partial<SubscriptionEntitlement>
+  if (result.accountId !== accountId || typeof result.active !== 'boolean' || typeof result.expiresAt !== 'string') return false
+  const expiresAt = Date.parse(result.expiresAt)
+  if (result.expiresAt && !Number.isFinite(expiresAt)) return false
+  if (result.active && result.permanent !== true && !Number.isFinite(expiresAt)) return false
+  if (result.permanent === true && !result.active) return false
+  return (result.permanent === undefined || typeof result.permanent === 'boolean') &&
+    (result.checkoutAvailable === undefined || typeof result.checkoutAvailable === 'boolean') &&
+    (result.checkoutRequiresVerifiedEmail === undefined || typeof result.checkoutRequiresVerifiedEmail === 'boolean') &&
+    (result.checkoutUrl === undefined || typeof result.checkoutUrl === 'string')
+}
 const freshState = (account = ''): SubscriptionCheck => ({
   account, pending: false, checkedAt: 0, failed: false, entitlement: null,
 })
@@ -19,12 +32,14 @@ const freshState = (account = ''): SubscriptionCheck => ({
 export function useSubscriptionAccess() {
   const auth = useAuthStore()
   const check = useState<SubscriptionCheck>('paid-feature-entitlement', freshState)
-  const publicOffer = useState('public-subscription-offer', () => ({ pending: false, checkedAt: 0, available: false }))
+  const publicOffer = useState('public-subscription-offer', () => ({ pending: false, checkedAt: 0, available: false, failed: false }))
   const account = computed(() => auth.isAuthenticated ? auth.currentUser?.id ?? '' : '')
   const matches = computed(() => Boolean(account.value && check.value.account === account.value))
   const pending = computed(() => Boolean(account.value && (!matches.value || check.value.pending)))
   const checkFailed = computed(() => matches.value && check.value.failed)
   const entitlement = computed(() => matches.value ? check.value.entitlement : null)
+  const offerPending = computed(() => !account.value && (publicOffer.value.pending || !publicOffer.value.checkedAt))
+  const offerFailed = computed(() => !account.value && !offerPending.value && publicOffer.value.failed)
   // Date.now() alone is not reactive, so an open tab otherwise keeps a
   // cached true value beyond expiry. Recheck after expiry and on focus.
   const now = ref(Date.now())
@@ -41,9 +56,12 @@ export function useSubscriptionAccess() {
       publicOffer.value.pending = true
       try {
         const result = await $fetch<{ checkoutAvailable: boolean }>('/api/subscription/offer', CHECK_FETCH_OPTIONS)
-        publicOffer.value.available = result.checkoutAvailable === true
+        if (typeof result?.checkoutAvailable !== 'boolean') throw new Error('Invalid public offer status')
+        publicOffer.value.available = result.checkoutAvailable
+        publicOffer.value.failed = false
       } catch {
         publicOffer.value.available = false
+        publicOffer.value.failed = true
       } finally {
         publicOffer.value.pending = false
         publicOffer.value.checkedAt = Date.now()
@@ -56,6 +74,7 @@ export function useSubscriptionAccess() {
     request.pending = true
     try {
       const result = await $fetch<SubscriptionEntitlement>('/api/subscription/status', CHECK_FETCH_OPTIONS)
+      if (!validSubscriptionEntitlement(result, id)) throw new Error('Invalid or mismatched subscription status')
       if (account.value === id && check.value === request) {
         request.entitlement = result
         request.failed = false
@@ -92,6 +111,6 @@ export function useSubscriptionAccess() {
     useEventListener(window, 'focus', () => { void refresh() })
   }
 
-  const checkoutAvailable = computed(() => account.value ? !pending.value && !checkFailed.value && entitlement.value?.checkoutAvailable === true && typeof entitlement.value.checkoutUrl === 'string' && Boolean(entitlement.value.checkoutUrl) : !publicOffer.value.pending && publicOffer.value.available)
-  return { hasAccess, pending, checkFailed, entitlement, checkoutAvailable, refresh }
+  const checkoutAvailable = computed(() => account.value ? !pending.value && !checkFailed.value && entitlement.value?.checkoutAvailable === true && typeof entitlement.value.checkoutUrl === 'string' && Boolean(entitlement.value.checkoutUrl) : !offerPending.value && !offerFailed.value && publicOffer.value.available)
+  return { hasAccess, pending, checkFailed, entitlement, offerPending, offerFailed, checkoutAvailable, refresh }
 }

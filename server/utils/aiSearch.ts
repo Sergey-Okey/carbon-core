@@ -50,7 +50,10 @@ const publicCountQuestion = /(?:^|[\s\p{P}])(?:сколько (?:жител\p{L}
 const privateQuestion = /(?:^|[\s\p{P}])(?:сколько (?:мне|тебе|нам|ему|ей) лет|(?:мой|моя|моё|мое|мою|мои|моей|моего|моих|моём|моем|наш|наша|наше|наши|нашей|нашего|наших)\s+(?:адрес|имя|фамили|возраст|номер|мам|пап|друг|подруг|квартир|работ|клиент|компан|данн|сотрудник)|(?:мой|моя|моё|мое|мою|мои|моей|моего|моих|моём|моем)\s+|(?:что|как|когда|где)\s+(?:мне|нам)\s+|(?:у меня|у нас)\s+|(?:я|мы)\s+(?:живу|живём|работаю|работаем|зарабатываю|зарабатываем))|\bmy\s+(?!question\b)|\bwhat should i do\b/iu
 const workspaceCommand = /^(?:тими[,:!\s]+)?(?:пожалуйста\s+)?(?:создай|добавь|запиши|обнови|измени|переименуй|перенеси|перемести|архивируй|заархивируй|удали|очисти|запомни|забудь|напомни|поставь|покажи|найди|рассчитай)\s+(?:мне\s+)?(?:задач|доск|этап|ветк|привыч|напоминани|событи|память|аналитику|статистику|цель|профил|аккаунт|календар)/iu
 const videoRequest = /(?:найди|покажи|пришли|подбери|ищи|поиск|find|show|search).{0,55}(?:видео|видеоролик|ролик|videos?)(?=$|[\s\p{P}])/iu
-const safePublicInput = (input: string) => !privateLookup.test(input) && !ownContext.test(input) && !privateQuestion.test(input) && !workspaceCommand.test(input)
+// Short calendar/task questions without a public subject refer to the current
+// workspace. Do not send them to public search or turn a local query into a 502.
+const implicitWorkspaceQuestion = /^(?:тими[,:!\s]+)?(?:(?:какие|сколько)\s+(?:(?:открыт\p{L}*|просроченн\p{L}*|выполненн\p{L}*)\s+)?(?:задач\p{L}*|привыч\p{L}*|событи\p{L}*|напоминани\p{L}*|дела?)(?:\s+(?:на\s+)?(?:сегодня|завтра|послезавтра|(?:эту|следующую)\s+неделю))?|что\s+(?:(?:нужно\s+)?(?:сделать|успеть|закрыть)\s+(?:сегодня|завтра)(?:\s+(?:первым|сначала|в первую очередь))?|(?:сегодня|завтра)\s+(?:нужно\s+)?(?:сделать|успеть|закрыть)|просрочено))[\s.!?]*$/iu
+const safePublicInput = (input: string) => !privateLookup.test(input) && !ownContext.test(input) && !privateQuestion.test(input) && !workspaceCommand.test(input) && !implicitWorkspaceQuestion.test(input.trim().replace(/\s+/gu, ' '))
 
 export function isTimiCurrentQuestion(input: string): boolean {
   return timiWebMode(input) === 'web' && (currentLookup.test(input) || publicAgeQuestion.test(input) || publicCountQuestion.test(input) || newsLookup.test(input))

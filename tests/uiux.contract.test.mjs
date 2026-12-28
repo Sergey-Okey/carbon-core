@@ -631,7 +631,9 @@ test('dialogs, notifications and standalone landing overlays share COF surfaces'
   assert.match(notifications, /\.notification-panel \{\s*@include ui-overlay-surface;/)
   assert.doesNotMatch(notifications, /class="panel-foot"|Настроить уведомления/)
   assert.match(notifications, /aria-label="Очистить уведомления"[\s\S]+?<PhBroom/)
-  assert.match(notifications, /const approved = await confirm\([\s\S]+?if \(!approved\) return\s+clearInbox\(\)/)
+  const clearHistory = notifications.match(/async function confirmClearHistory\(\) \{[\s\S]+?\n\}/)?.[0] || ''
+  assert.match(clearHistory, /const owner = notificationOwnerKey\(\)[\s\S]+?const approved = await confirm\([\s\S]+?if \(!approved \|\| notificationOwnerKey\(\) !== owner\) return\s+clearInbox\(\)/)
+  assert.equal((clearHistory.match(/\bclearInbox\(\)/g) || []).length, 1, 'clear only after approval and owner recheck')
   assert.match(notifications, /class="history-title"[\s\S]+?class="history-time"[\s\S]+?class="history-message"/)
   assert.match(landing, /\.nav__panel \{\s*@include ui-overlay-surface;/)
   assert.match(landing, /\.donate-panel \{\s*@include ui-overlay-surface;/)

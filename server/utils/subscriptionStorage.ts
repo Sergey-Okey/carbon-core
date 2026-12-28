@@ -137,6 +137,15 @@ export function getConfiguredHostedCheckoutLink() {
   return match ? { url, planId: match[1]!.toLowerCase() } : null
 }
 
+/** Keep reviewed plan identities independent of the currently displayed sales link.
+ * A malformed list blocks new sales but cannot invalidate already retained valid IDs. */
+function getKnownHostedPlans() {
+  const values = String(useRuntimeConfig().robokassaHostedKnownPlanIds || '').split(',').map(value => value.trim()).filter(Boolean)
+  const uuid = /^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$/
+  const ids = new Set([ROBOKASSA_SUBSCRIPTION_ID, ...values.filter(value => uuid.test(value)).map(value => value.toLowerCase())])
+  return { ids, invalid: values.some(value => !uuid.test(value)) }
+}
+
 function getRobokassaHashAlgorithm(config: { robokassaHashAlgorithm?: string }) {
   const algorithm = String(
     config.robokassaHashAlgorithm || process.env.ROBOKASSA_HASH_ALGORITHM || 'md5',
@@ -196,7 +205,8 @@ export async function checkHostedCheckoutReadiness(actorId?: string) {
   try {
     if (!isHostedCheckoutAvailable()) return unavailable
     const link = getConfiguredHostedCheckoutLink()
-    if (!link) return unavailable
+    const plans = getKnownHostedPlans()
+    if (!link || plans.invalid || !plans.ids.has(link.planId)) return unavailable
     const sql = getDatabase()
     if (!sql) return unavailable
     await ensureSubscriptionsTable(sql)
@@ -260,8 +270,7 @@ export function parseHostedRobokassaPayment(ip: string, query: unknown, body?: u
   // plan identifiers must match; an unsigned value cannot mask a signed one.
   const subscriptionIds = [byName.shp_subscriptionid, byName.subscriptionid].filter(Boolean)
   const subscriptionId = subscriptionIds[0] || ''
-  const configuredPlan = getConfiguredHostedCheckoutLink()?.planId
-  const allowedPlanIds = new Set([ROBOKASSA_SUBSCRIPTION_ID, ...(configuredPlan ? [configuredPlan] : [])])
+  const allowedPlanIds = getKnownHostedPlans().ids
   if (!/^[1-9][0-9]{0,18}$/.test(invoiceId) ||
       !/^250(?:\.0{1,6})?$/.test(outSum) ||
       !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 320 ||

@@ -37,6 +37,7 @@ const SKIP_DIR_PREFIXES = ['.build-temp', '.nuxt', '.output', '.tmp']
 
 const TOP_DIR_ALLOW = new Set([
   '.agents',
+  '.codex',
   '.build-temp',
   '.git',
   '.github',
@@ -53,7 +54,6 @@ const TOP_DIR_ALLOW = new Set([
   '.tasks',
   '.tmp-live',
   '.vscode',
-  '.zcode',
   'agents',
   'app',
   'assets',

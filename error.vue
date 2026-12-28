@@ -24,7 +24,7 @@ type ErrorDoc = {
   description: string
   joke: string
   primaryLabel: string
-  primaryAction: 'home' | 'reload'
+  primaryAction: 'home' | 'reload' | 'login'
 }
 
 const docs: Record<number, ErrorDoc> = {
@@ -34,8 +34,8 @@ const docs: Record<number, ErrorDoc> = {
     title: 'Да что ж такое',
     description: 'Чтобы открыть эту часть приложения, сначала войдите в профиль.',
     joke: 'Дверь не заперта. Она просто делает вид, что очень серьёзная.',
-    primaryLabel: 'На главную',
-    primaryAction: 'home',
+    primaryLabel: 'Войти',
+    primaryAction: 'login',
   },
   403: {
     code: 403,
@@ -68,7 +68,7 @@ const docs: Record<number, ErrorDoc> = {
     code: 503,
     eyebrow: 'Сервис временно недоступен',
     title: 'Да что ж такое',
-    description: 'Сервис временно недоступен. Обычно это быстро проходит — обновите страницу чуть позже.',
+    description: 'Сервис временно недоступен. Попробуйте обновить страницу чуть позже.',
     joke: 'Сервер ушёл за кофе. Без разрешения.',
     primaryLabel: 'Обновить страницу',
     primaryAction: 'reload',

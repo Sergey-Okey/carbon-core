@@ -19,8 +19,10 @@ export function habitDayCounts(
   const days = new Map<string, number>()
   for (const entry of log) {
     if (entry.taskId !== taskId) continue
+    if (!Number.isFinite(entry.at) || !Number.isFinite(new Date(entry.at).getTime())) continue
     const key = completionDateKey(entry)
-    days.set(key, (days.get(key) || 0) + 1)
+    // A habit has one completion per local calendar day, even in old imported logs.
+    days.set(key, 1)
   }
   return days
 }

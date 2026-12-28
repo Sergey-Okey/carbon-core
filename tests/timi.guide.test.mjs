@@ -270,6 +270,18 @@ test('actual Timi route: memory and learned style isolation, model-generated adv
   assert.equal(outdated.persisted,false)
   assert.deepEqual(outdated.reply.actions,[])
   assert.equal(providerBodies.length,5)
+  const exampleBefore = {...facts.get('google:synthetic-a')}
+  await send('Например. Меня зовут Ирина. Мне 28 лет.', 'a')
+  assert.deepEqual(facts.get('google:synthetic-a'),exampleBefore)
+  const rejected = await send('Запомни: меня зовут Алексей и мне 28 лет','a')
+  assert.match(rejected.reply.message,/Ничего не сохранил.*один факт/u)
+  assert.deepEqual(facts.get('google:synthetic-a'),exampleBefore)
+  assert.equal(providerBodies.length,6)
+  await send('Меня зовут Алексей и мне 28 лет','a')
+  assert.equal(facts.get('google:synthetic-a')?.name?.value,'Алексей')
+  assert.equal(facts.get('google:synthetic-a')?.age?.value,'28')
+  assert.equal(facts.get('google:synthetic-b')?.age,undefined)
+  assert.equal(providerBodies.length,7)
 })
 test('cadence requires opt-in and a named time, with valid timezone', () => {
   assert.equal(parseGuideCheckIn('Расскажи о способах отслеживать прогресс'), null)

@@ -76,7 +76,7 @@ import BoardTimiWheel, { type BoardWheelAction } from './BoardTimiWheel.vue'
 import PlusCircle from 'lucide-vue-next/dist/esm/icons/circle-plus.js'
 import type { BranchNodeData, Milestone } from '~/types/branch.types'
 import type { Task } from '~/types/task.types'
-import { getLocalDateKey } from '~/utils/analyticsMath'
+import { isHabitCompletedForOccurrence } from '~/utils/reminderSchedule'
 import { boardIconComponent, boardIconWeight } from '~/utils/boardIcons'
 import { portHandleId, type HandleSide } from '~/utils/boardPorts'
 import { computeHabitStat } from '~/utils/habitStats'
@@ -176,8 +176,7 @@ function habitStatFor(taskId: string) {
 }
 
 function isHabitDoneToday(task: Task) {
-  if (!task.lastCompletedAt) return false
-  return getLocalDateKey(new Date(task.lastCompletedAt)) === dayKey.value
+  return isHabitCompletedForOccurrence(task, tasksStore.completionLog, dayKey.value)
 }
 
 const completedHorizonTasks = computed(
@@ -201,6 +200,7 @@ watch(
   { immediate: true }
 )
 function handleClickOutside(event: MouseEvent) {
+  if (!isPinned.value) return
   const node = document.getElementById(`node-${milestone.value.id}`)
   if (node && !node.contains(event.target as Node)) {
     isPinned.value = false
@@ -208,8 +208,12 @@ function handleClickOutside(event: MouseEvent) {
   }
 }
 
-onMounted(() => document.addEventListener('click', handleClickOutside))
-onUnmounted(() => document.removeEventListener('click', handleClickOutside))
+// Only pinned cards need an outside-click listener; unpinned graph nodes do not.
+watch(isPinned, (pinned, _previous, onCleanup) => {
+  if (!pinned || !import.meta.client) return
+  document.addEventListener('click', handleClickOutside)
+  onCleanup(() => document.removeEventListener('click', handleClickOutside))
+})
 </script>
 
 <style scoped lang="scss">

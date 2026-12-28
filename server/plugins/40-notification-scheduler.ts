@@ -2,7 +2,7 @@ import { readTimiAiConfig } from '../utils/aiConfig'
 import { loadSupportApproach } from '../utils/aiMemory'
 import { isDatabaseConfigured } from '../utils/database'
 import { isLocalRuntime } from '../utils/runtimeMode'
-import { readSyncState } from '../utils/syncStorage'
+import { readSyncState, readSyncStateStrict } from '../utils/syncStorage'
 import { TIMI_CHECK_IN_KIND } from '../utils/timiGuideCheckIn'
 import { timiDailyPlan } from '../utils/timiDailyPlan'
 import { generateTimiCheckIn, timiMomentum } from '../utils/timiMomentum'
@@ -32,9 +32,10 @@ const digestWatch = new Map<string, string | null>()
 async function fireRule(rule: DueNotificationRule, now: Date) {
   // Legacy generic reminders have no useful context; retire their delivery
   // without deleting user rules or existing records.
-  if (rule.kind !== 'daily-plan') return
-  const plan = timiDailyPlan(await readSyncState(rule.userId), now, rule.timezone)
-  if (!plan) return
+  if (rule.kind !== 'daily-plan') return true
+  // An unavailable snapshot is not an empty plan. Retry on the next pass.
+  const plan = timiDailyPlan(await readSyncStateStrict(rule.userId), now, rule.timezone)
+  if (!plan) return true
   const dedupeKey = 'daily-plan:' + plan.day
   const outcome = await notifyWithPush({
     userId: rule.userId,
@@ -49,6 +50,8 @@ async function fireRule(rule: DueNotificationRule, now: Date) {
   if (outcome.action === 'digest') {
     digestWatch.set(rule.userId, rule.timezone ?? null)
   }
+  // A nonempty ID proves a durable inbox row, including a deduped retry.
+  return Boolean(outcome.id)
 }
 
 async function fireGuide(rule: DueNotificationRule, now: Date) {
@@ -86,22 +89,20 @@ async function drainDigests(now: Date) {
   }
 }
 
-async function schedulerPass(now: Date) {
+export async function schedulerPass(now: Date) {
   const rules = await listDueRules(now)
   for (const rule of rules) {
     if (rule.kind === TIMI_CHECK_IN_KIND) continue
     try {
-      await fireRule(rule, now)
+      if (await fireRule(rule, now)) await markRuleFired(rule.id, now)
     } catch (error) {
       console.warn('[cof] notification rule failed', rule.id, error)
-    } finally {
-      await markRuleFired(rule.id).catch(() => false)
     }
   }
   const reminders = await listDueReminders(now)
   for (const reminder of reminders) {
     try {
-      await notifyWithPush({
+      const outcome = await notifyWithPush({
         userId: reminder.userId,
         kind: 'personal-reminder',
         title: 'Напоминание',
@@ -109,10 +110,11 @@ async function schedulerPass(now: Date) {
         dedupeKey: `reminder:${reminder.id}`,
         priority: RULE_PRIORITY,
       })
+      // Do not advance delivered_at until the notification exists. A push
+      // failure after insert is safely deduped on the next scheduler pass.
+      if (outcome.id) await markReminderDelivered(reminder.id)
     } catch (error) {
       console.warn('[cof] personal reminder failed', reminder.id, error)
-    } finally {
-      await markReminderDelivered(reminder.id).catch(() => false)
     }
   }
   await drainDigests(now)

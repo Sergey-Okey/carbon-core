@@ -114,3 +114,19 @@ test('native search tool cannot turn a private planning request into public sear
   assert.equal(calls,0)
   assert.equal(result.search,undefined)
 })
+
+test('short implicit workspace questions never become public search, explicit public subjects still do', () => {
+  for (const q of ['Какие задачи на сегодня?', 'Какие привычки сегодня?', 'Какие события завтра?', 'Что сделать сегодня первым?', 'Что сегодня сделать?', 'Тими, сколько просроченных задач?', 'Что просрочено?']) {
+    assert.equal(timiWebMode(q),null,q)
+    assert.equal(requiresTimiWebSearch(q),false,q)
+    assert.equal(publicSearchQuery(q),null,q)
+    assert.equal(refinedPublicSearchQuery(q,'задачи сегодня'),null,q)
+  }
+  for (const q of ['Какие новости сегодня?', 'Какие задачи сегодня решает NASA?', 'Какие события завтра в Москве?', 'Погода в Москве']) {
+    assert.equal(timiWebMode(q),'web',q)
+    assert.equal(requiresTimiWebSearch(q),true,q)
+    assert.ok(publicSearchQuery(q),q)
+  }
+  assert.equal(timiWebMode('Погода у меня сегодня?'),'web')
+  assert.equal(publicSearchQuery('Погода у меня сегодня?'),null)
+})

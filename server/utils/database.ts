@@ -81,7 +81,11 @@ function resetPoolOnConnectionError(error: unknown, current: Pool) {
     typeof error === 'object' && error && 'code' in error
       ? String((error as { code?: unknown }).code || '')
       : ''
-  if (pool === current && ['ECONNREFUSED', 'ETIMEDOUT', '57P01', '57P02', '57P03'].includes(code)) {
+  // SQLSTATE class 08 denotes connection exceptions. Ordinary constraint,
+  // validation and statement errors must never retire a healthy shared pool.
+  const connectionFailure = code.startsWith('08') ||
+    ['ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'EPIPE', '57P01', '57P02', '57P03'].includes(code)
+  if (pool === current && connectionFailure) {
     resetDatabasePool()
   }
 }

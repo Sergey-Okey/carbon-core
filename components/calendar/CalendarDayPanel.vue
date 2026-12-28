@@ -132,7 +132,7 @@
       </div>
     </CalendarAgendaSection>
 
-    <CalendarAgendaSection title="События" heading="h4">
+    <CalendarAgendaSection title="События" heading="h4" :open-request="eventOpenRequest">
       <template #action>
         <AppButton type="button" variant="ghost" icon-only aria-label="Добавить событие" @click="emit('add-event')">
           <Plus :size="20" aria-hidden="true" />
@@ -203,6 +203,7 @@ const props = defineProps<{
   todayKey: string
   tasks: Task[]
   events: CalendarEvent[]
+  eventOpenRequest?: number
   habits: CalendarHabitEntry[]
   isToday: boolean
   overdueCount: number

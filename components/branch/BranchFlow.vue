@@ -188,6 +188,7 @@ import {
 import { markRaw } from 'vue'
 import { useDocumentVisibility } from '@vueuse/core'
 import { useTimiBoardActivity } from '~/composables/useTimiBoardActivity'
+import { SHARED_EXPECTED_ACCOUNT_HEADER } from '~/shared/sharedAccountBinding'
 import TimiBoardFog from './TimiBoardFog.vue'
 import type { gsap as Gsap } from 'gsap'
 import { frameMotionShot } from '~/utils/boardMotionCamera'
@@ -199,7 +200,7 @@ import Sparkles from 'lucide-vue-next/dist/esm/icons/sparkles.js'
 import Waypoints from 'lucide-vue-next/dist/esm/icons/waypoints.js'
 import type { Branch, BranchNodeData, Milestone } from '~/types/branch.types'
 import { parsePortHandle, portHandleId } from '~/utils/boardPorts'
-import { exportBoardImage } from '~/utils/exportBoardImage'
+import { BOARD_EXPORT_TOO_LARGE, exportBoardImage } from '~/utils/exportBoardImage'
 import { continuationPath, continuationItems, placeContinuation, type StageChange, type StageFrame } from '~/utils/stageContinuation'
 import StagePreview from './StagePreview.vue'
 import type { Task } from '~/types/task.types'
@@ -209,6 +210,7 @@ import BranchNode from './BranchNode.vue'
 import MilestoneNode from './MilestoneNode.vue'
 import BoardBezierEdge from './BoardBezierEdge.vue'
 import BoardContextMenu from './BoardContextMenu.vue'
+import { canHandleBoardShortcut } from '~/utils/boardKeyboardScope'
 
 import '@vue-flow/core/dist/style.css'
 import '@vue-flow/core/dist/theme-default.css'
@@ -520,6 +522,10 @@ function stageProposalError(error: unknown): string {
 }
 
 async function proposeStageBundles(stageId: string) {
+  const owner = auth.currentUser?.id
+  const cloud = auth.authMode === 'cloud' && !!owner
+  const validOwner = () => auth.currentUser?.id === owner && (!cloud || auth.cloudSessionStatus === 'verified')
+  if (!validOwner()) { warning('Подтвердите аккаунт и повторите запрос.'); return }
   dismissStageProposals()
   const context = stageContext(stageId)
   if (!context) {
@@ -539,6 +545,7 @@ async function proposeStageBundles(stageId: string) {
       reply?: { widget?: { items?: Array<{ label?: unknown; hint?: unknown }> } | null }
     }>('/api/ai/act', {
       method: 'POST',
+      headers: cloud && owner ? { [SHARED_EXPECTED_ACCOUNT_HEADER]: owner } : undefined,
       signal: controller.signal,
       timeout: 45000,
       body: {
@@ -557,6 +564,7 @@ async function proposeStageBundles(stageId: string) {
       },
     })
     if (stageProposals.value !== pending) return
+    if (!validOwner()) { dismissStageProposals(); warning('Подтвердите аккаунт и повторите запрос.'); return }
     const current = stageContext(stageId)
     if (!current || current.version !== version || current.branch.id !== branch.id) {
       dismissStageProposals()
@@ -814,6 +822,32 @@ const canEditSharedBoard = computed(() => {
   const board = branchesStore.getActiveBoard()
   return !board?.shared || board.role === 'owner' || board.role === 'editor'
 })
+function captureBoardMutation(fenceRevision = false) {
+  const board = branchesStore.getActiveBoard()
+  if (!board || !canEditSharedBoard.value) return null
+  return { id: board.id, shared: !!board.shared, role: board.role, owner: auth.currentUser?.id, fenceRevision, revision: board.revision }
+}
+
+function boardMutationStillCurrent(context: ReturnType<typeof captureBoardMutation>) {
+  const board = branchesStore.getActiveBoard()
+  return !!context && !!board && canEditSharedBoard.value && board.id === context.id &&
+    !!board.shared === context.shared && board.role === context.role && auth.currentUser?.id === context.owner &&
+    (!context.fenceRevision || !context.shared || board.revision === context.revision)
+}
+
+let boardEditorContext: ReturnType<typeof captureBoardMutation> = null
+function invalidateBoardEditors() {
+  boardEditorContext = null
+  editingMilestone.value = null
+  creatingMilestone.value = false
+  milestoneCreation = null
+  placingMilestone.value = false
+  branchModal.value = { visible: false, branch: null }
+}
+watch(() => [branchesStore.activeBoardId, branchesStore.getActiveBoard()?.role, branchesStore.getActiveBoard()?.shared, auth.currentUser?.id], () => {
+  if (boardEditorContext && !boardMutationStillCurrent(boardEditorContext)) invalidateBoardEditors()
+})
+
 const canAddBranch = computed(
   () => canEditSharedBoard.value && selectedControlType.value !== 'milestone'
 )
@@ -969,6 +1003,27 @@ function cloneState() {
   }
 }
 
+function historyHeadMatchesLiveGraph() {
+  const current = history.value[historyIndex.value]
+  return !!current && JSON.stringify([current.branches, current.edges]) ===
+    JSON.stringify([branchesStore.branches, branchesStore.edges])
+}
+
+function rebaseGraphHistory() {
+  dismissStageProposals()
+  history.value = [cloneState()]
+  historyIndex.value = 0
+}
+
+function invalidateRemoteGraphHistory() {
+  if (historyIndex.value < 0 || !isNodeDragging && historyHeadMatchesLiveGraph()) return
+  // A gesture begun on an older graph must not be committed after remote adoption.
+  isNodeDragging = false
+  dragBoardId = ''
+  rebaseGraphHistory()
+  syncNodesAndEdges()
+}
+
 function saveToHistory(createdTasks?: Task[]) {
   if (isRestoring.value) return
   if (stageProposals.value?.appliedIndex !== undefined) dismissStageProposals()
@@ -1014,11 +1069,14 @@ function resetBoardHistory() {
 
 function undo() {
   if (!canUndo.value || !canEditSharedBoard.value) return
+  if (!historyHeadMatchesLiveGraph()) {
+    warning(changedPlan)
+    rebaseGraphHistory()
+    return
+  }
   const current = history.value[historyIndex.value]
   if (current.createdTasks) {
-    if (JSON.stringify([current.branches, current.edges]) !==
-        JSON.stringify([branchesStore.branches, branchesStore.edges]) ||
-        current.createdTasks.some(task =>
+    if (current.createdTasks.some(task =>
           JSON.stringify(task) !== JSON.stringify(tasksStore.tasks.find(item => item.id === task.id)))) {
       warning(changedPlan)
       dismissStageProposals()
@@ -1036,12 +1094,14 @@ function undo() {
 
 function redo() {
   if (!canRedo.value || !canEditSharedBoard.value) return
+  if (!historyHeadMatchesLiveGraph()) {
+    warning(changedPlan)
+    rebaseGraphHistory()
+    return
+  }
   const next = history.value[historyIndex.value + 1]
   if (next.createdTasks) {
-    const current = history.value[historyIndex.value]
-    if (JSON.stringify([current.branches, current.edges]) !==
-        JSON.stringify([branchesStore.branches, branchesStore.edges]) ||
-        next.createdTasks.length > weekCapacity.value ||
+    if (next.createdTasks.length > weekCapacity.value ||
         next.createdTasks.some(task => tasksStore.tasks.some(item => item.id === task.id))) {
       warning(changedPlan)
       resetBoardHistory()
@@ -1207,16 +1267,18 @@ function flushActiveSharedBoard() {
 }
 
 async function deleteSelected() {
+  const context = captureBoardMutation(true)
+  if (!context) return
   if (selectedEdgeId.value) {
     deleteSelectedEdge()
     return
   }
 
   if (selectedNodeIds.value.length > 1) {
-    const ok = await confirm(`Удалить выбранные элементы (${selectedNodeIds.value.length})?`)
-    if (!ok) return
-
     const ids = new Set(selectedNodeIds.value)
+    const ok = await confirm(`Удалить выбранные элементы (${ids.size})?`)
+    if (!ok || !boardMutationStillCurrent(context) || selectedNodeIds.value.length !== ids.size ||
+        !selectedNodeIds.value.every(id => ids.has(id))) return
     const deletedBranchIds = new Set(
       branchesStore.branches.filter((branch) => ids.has(branch.id)).map((branch) => branch.id)
     )
@@ -1248,20 +1310,19 @@ async function deleteSelected() {
 }
 
 async function deleteSelectedEdge() {
+  const context = captureBoardMutation(true)
   const edgeId = selectedEdgeId.value
-  if (!edgeId) return
+  const original = branchesStore.edges.find(item => item.id === edgeId)
+  if (!context || !edgeId || !original) return
+  const endpoints = [original.source, original.target, original.sourceHandle, original.targetHandle]
 
   if (settingsStore.boardConfirmEdgeDelete) {
     const ok = await confirm('Разорвать связь?', { confirmLabel: 'Разорвать' })
     if (!ok) return
   }
-
-  const edge =
-    selectedEdge.value ||
-    branchesStore.edges.find((item) => item.id === edgeId) ||
-    edges.value.find((item) => item.id === edgeId) ||
-    edgeSnapshot.value.find((item) => item.id === edgeId)
-  if (!edge) return
+  if (!boardMutationStillCurrent(context) || selectedEdgeId.value !== edgeId) return
+  const edge = branchesStore.edges.find(item => item.id === edgeId)
+  if (!edge || ![edge.source, edge.target, edge.sourceHandle, edge.targetHandle].every((value, i) => value === endpoints[i])) return
 
   branchesStore.disconnectEdge(edge)
   selectedEdgeId.value = null
@@ -1271,6 +1332,9 @@ async function deleteSelectedEdge() {
 }
 
 async function deleteSelectedBranch() {
+  const context = captureBoardMutation(true)
+  if (!context) return
+  const selected = selectedNodeId.value
   const node = nodes.value.find((item) => item.id === selectedNodeId.value)
   if (!node || node.type !== 'branch-node' || !node.data) return
 
@@ -1283,6 +1347,8 @@ async function deleteSelectedBranch() {
     if (!ok) return
   }
 
+  if (!boardMutationStillCurrent(context) || selectedNodeId.value !== selected ||
+      !branchesStore.branches.some(item => item.id === branch.id)) return
   branchesStore.deleteBranch(branch.id)
   selectedNodeId.value = null
   saveToHistory()
@@ -1290,16 +1356,21 @@ async function deleteSelectedBranch() {
 }
 
 async function deleteSelectedMilestone() {
+  const context = captureBoardMutation(true)
+  if (!context) return
+  const selected = selectedNodeId.value
   const node = nodes.value.find((item) => item.id === selectedNodeId.value)
   if (!node || node.type !== 'milestone-node' || !node.data?.milestone) return
 
   const milestone = node.data.milestone
   const ok = await confirm(`Удалить этап «${milestone.name}»?`)
-  if (!ok) return
+  if (!ok || !boardMutationStillCurrent(context) || selectedNodeId.value !== selected ||
+      !branchesStore.branches.some(branch => branch.milestones.some(item => item.id === milestone.id))) return
 
   branchesStore.deleteMilestone(milestone.id)
   selectedNodeId.value = null
   saveToHistory()
+  flushActiveSharedBoard()
 }
 
 function alignLayoutSmart(selectedVariantIndex?: number) {
@@ -1494,6 +1565,8 @@ function onBoardSearchNext() {
 }
 
 function handleKeyDown(event: KeyboardEvent) {
+  if (route.path !== '/app' || uiStore.activeNav !== 'board' || isMobile.value || event.defaultPrevented || event.isComposing) return
+  // Escape still closes the board's own camera/proposal before the canvas-only gate.
   if (cameraRunning.value && event.key === 'Escape') {
     stopCamera()
     return
@@ -1502,13 +1575,21 @@ function handleKeyDown(event: KeyboardEvent) {
     dismissStageProposals()
     return
   }
-  const target = event.target as HTMLElement | null
-  const isTyping =
-    target?.closest('input, textarea, select, [contenteditable="true"], .app-modal-overlay')
-
-  if (isTyping) return
-
+  const wrapper = boardWrapper.value
+  const target = event.target instanceof Element ? event.target : null
+  const active = document.activeElement
+  const fromCanvas = (el: Element | null) => !el || el === document.body || el === document.documentElement || Boolean(wrapper?.contains(el))
+  const overlayOpen = Array.from(document.querySelectorAll('.app-modal-overlay, .profile-panel, .notification-panel, .platform-coach, .guided-tour')).some(el => el.getClientRects().length > 0)
+  const interaction = (el: Element | null) => Boolean(el?.closest('input, textarea, select, button, a[href], [contenteditable]:not([contenteditable="false"]), [role="button"], [role="tab"], [role="radio"], [role="menuitem"], [role="textbox"], [role="combobox"], [role="dialog"], [role="alertdialog"], [inert]'))
+  if (!canHandleBoardShortcut({
+    path: route.path, activeNav: uiStore.activeNav, mobile: isMobile.value,
+    hasWrapper: Boolean(wrapper), defaultPrevented: event.defaultPrevented,
+    composing: event.isComposing, fromCanvas: fromCanvas(target) && fromCanvas(active),
+    interactive: interaction(target) || interaction(active), overlayOpen,
+  })) return
   const key = event.key.toLowerCase()
+  const mutation = ((event.ctrlKey || event.metaKey) && ['z', 'y', 'v'].includes(key)) || ['delete', 'backspace'].includes(key)
+  if (mutation && !canEditSharedBoard.value) return
   if ((event.ctrlKey || event.metaKey) && key === 'z') {
     event.preventDefault()
     undo()
@@ -1520,6 +1601,7 @@ function handleKeyDown(event: KeyboardEvent) {
     return
   }
   if ((event.ctrlKey || event.metaKey) && key === 'c') {
+    if (!selectedNodeIds.value.length) return
     event.preventDefault()
     boardClipboard.copySelection(selectedNodeIds.value)
     return
@@ -1560,10 +1642,16 @@ function handleKeyDown(event: KeyboardEvent) {
 }
 
 function openMilestoneEditor(milestone: Milestone) {
+  const context = captureBoardMutation()
+  if (!context) return
+  boardEditorContext = context
   editingMilestone.value = milestone
 }
 
 function openMilestoneCreator(position?: { x: number; y: number }) {
+  const context = captureBoardMutation()
+  if (!context) return
+  boardEditorContext = context
   const sourceBranch = branchesStore.branches.find(
     (branch) =>
       branch.id === selectedNodeId.value ||
@@ -1601,7 +1689,7 @@ function addMilestoneToSelectedBranch(sourceNodeId?: string, options?: { place?:
 
 function handleCreateMilestone(data: Partial<Milestone>) {
   const creation = milestoneCreation
-  if (!creation || creation.boardId !== branchesStore.activeBoardId || !canEditSharedBoard.value) {
+  if (!creation || creation.boardId !== branchesStore.activeBoardId || !boardMutationStillCurrent(boardEditorContext)) {
     warning('Доска изменилась. Выберите этап заново.')
     creatingMilestone.value = false
     return
@@ -1630,7 +1718,8 @@ function handleCreateMilestone(data: Partial<Milestone>) {
 }
 
 function handleSaveMilestone(updates: Partial<Milestone>) {
-  if (!editingMilestone.value) return
+  if (!editingMilestone.value || !boardMutationStillCurrent(boardEditorContext) ||
+      !branchesStore.branches.some(branch => branch.milestones.some(item => item.id === editingMilestone.value?.id))) return
   branchesStore.updateMilestone(editingMilestone.value.id, updates)
   editingMilestone.value = null
   saveToHistory()
@@ -1638,14 +1727,18 @@ function handleSaveMilestone(updates: Partial<Milestone>) {
 }
 
 async function handleDeleteMilestone() {
+  if (!boardMutationStillCurrent(boardEditorContext)) return
+  const context = captureBoardMutation(true)
   const milestone = editingMilestone.value
-  if (!milestone) return
+  if (!milestone || !boardMutationStillCurrent(context)) return
 
   if (settingsStore.confirmDangerActions) {
     const ok = await confirm(`Удалить этап «${milestone.name}»?`)
     if (!ok) return
   }
 
+  if (!boardMutationStillCurrent(context) || editingMilestone.value?.id !== milestone.id ||
+      !branchesStore.branches.some(branch => branch.milestones.some(item => item.id === milestone.id))) return
   branchesStore.deleteMilestone(milestone.id)
   editingMilestone.value = null
   saveToHistory()
@@ -1653,12 +1746,18 @@ async function handleDeleteMilestone() {
 }
 
 function openBranchEditor(branchId: string) {
+  const context = captureBoardMutation()
   const branch = branchesStore.branches.find((item) => item.id === branchId)
-  if (branch) branchModal.value = { visible: true, branch }
+  if (branch && context) {
+    boardEditorContext = context
+    branchModal.value = { visible: true, branch }
+  }
 }
 
 function openAddBranchModal() {
-  if (!canAddBranch.value) return
+  const context = captureBoardMutation()
+  if (!canAddBranch.value || !context) return
+  boardEditorContext = context
 
   selectedNodeId.value = null
   selectedEdgeId.value = null
@@ -1670,6 +1769,8 @@ function openAddBranchModal() {
 }
 
 function handleSaveBranch(data: any) {
+  if (!branchModal.value.visible || !boardMutationStillCurrent(boardEditorContext)) return
+  if (branchModal.value.branch && !branchesStore.branches.some(item => item.id === branchModal.value.branch?.id)) return
   const isCreating = !branchModal.value.branch
   if (branchModal.value.branch) {
     branchesStore.updateBranch(branchModal.value.branch.id, {
@@ -1696,14 +1797,18 @@ function handleSaveBranch(data: any) {
 }
 
 async function handleDeleteBranch() {
+  if (!boardMutationStillCurrent(boardEditorContext)) return
+  const context = captureBoardMutation(true)
   const branch = branchModal.value.branch
-  if (!branch) return
+  if (!branch || !boardMutationStillCurrent(context)) return
 
   if (settingsStore.boardConfirmBranchDelete) {
     const ok = await confirm(`Удалить ветку «${branch.displayName}»?`)
     if (!ok) return
   }
 
+  if (!boardMutationStillCurrent(context) || branchModal.value.branch?.id !== branch.id ||
+      !branchesStore.branches.some(item => item.id === branch.id)) return
   branchesStore.deleteBranch(branch.id)
   branchModal.value.visible = false
   selectedNodeId.value = null
@@ -1999,8 +2104,10 @@ async function exportBoardPng() {
         ? 'Выделение экспортировано в PNG'
         : 'Доска экспортирована в PNG'
     )
-  } catch {
-    notifyError('Не удалось экспортировать доску')
+  } catch (error) {
+    notifyError(error instanceof Error && error.message === BOARD_EXPORT_TOO_LARGE
+      ? 'Доска слишком большая для PNG. Выделите часть доски и повторите экспорт.'
+      : 'Не удалось экспортировать доску')
   }
 }
 
@@ -2030,13 +2137,17 @@ watch(
   }
 )
 
+// Remote adoption is signalled synchronously, before another local graph action can append history.
+watch(() => branchesStore.remoteGraphUpdate, invalidateRemoteGraphHistory, { flush: 'sync' })
 watch(
   () => [branchesStore.branches, branchesStore.edges, defaultEdgeOptions.value],
   () => {
     if (isNodeDragging) return
+    // Local graph handlers save their snapshot synchronously. An unmatched change came from elsewhere.
+    if (historyIndex.value >= 0 && !isRestoring.value && !historyHeadMatchesLiveGraph()) rebaseGraphHistory()
     syncNodesAndEdges()
   },
-  { immediate: true, deep: true }
+  { immediate: true, deep: true, flush: 'post' }
 )
 
 watch(

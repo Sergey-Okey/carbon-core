@@ -33,7 +33,7 @@
                 <AppFormField label="Код подтверждения" for-id="auth-verification-code" hide-label
                   :error="fieldErrors.code || undefined">
                   <AppInput id="auth-verification-code" v-model="pendingVerification.code" type="text"
-                    inputmode="numeric" placeholder="000000" autocomplete="one-time-code" maxlength="6"
+                    inputmode="numeric" placeholder="000000" autocomplete="one-time-code" maxlength="6" aria-required="true"
                     :invalid="Boolean(fieldErrors.code)" @update:model-value="onCodeInput" />
                 </AppFormField>
               </div>
@@ -58,7 +58,7 @@
                   <div class="password-field">
                     <AppInput id="auth-reset-password" v-model="resetPassword"
                       :type="showResetPassword ? 'text' : 'password'"
-                      placeholder="Введите новый пароль" autocomplete="new-password" maxlength="128"
+                      placeholder="Введите новый пароль" autocomplete="new-password" maxlength="128" aria-required="true"
                       :invalid="Boolean(fieldErrors.resetPassword)" @update:model-value="onResetPasswordInput" />
                     <button type="button" class="password-toggle"
                       :aria-label="showResetPassword ? 'Скрыть пароль' : 'Показать пароль'"
@@ -74,7 +74,7 @@
                   <div class="password-field">
                     <AppInput id="auth-reset-password-confirm" v-model="resetPasswordConfirm"
                       :type="showResetPasswordConfirm ? 'text' : 'password'"
-                      placeholder="Повторите новый пароль" autocomplete="new-password" maxlength="128"
+                      placeholder="Повторите новый пароль" autocomplete="new-password" maxlength="128" aria-required="true"
                       :invalid="Boolean(fieldErrors.resetPasswordConfirm)"
                       @update:model-value="onResetPasswordConfirmInput" />
                     <button type="button" class="password-toggle"
@@ -101,7 +101,7 @@
               <div class="auth-form__fields">
                 <AppFormField label="Электронная почта" for-id="auth-reset-email" hide-label
                   :error="fieldErrors.resetEmail || undefined">
-                  <AppInput id="auth-reset-email" v-model="resetEmail" type="text" inputmode="email" name="email"
+                  <AppInput id="auth-reset-email" v-model="resetEmail" type="text" inputmode="email" name="email" aria-required="true"
                     placeholder="Электронная почта" autocomplete="username" maxlength="254" spellcheck="false"
                     autocapitalize="none" :invalid="Boolean(fieldErrors.resetEmail)"
                     @update:model-value="onResetEmailInput" />
@@ -163,13 +163,13 @@
                 <AppFormField v-if="isRegister" label="Имя" for-id="auth-name" hide-label
                   :error="fieldErrors.name || undefined">
                   <AppInput id="auth-name" v-model="form.name" placeholder="Ваше имя"
-                    autocomplete="name" maxlength="40"
+                    autocomplete="name" maxlength="40" aria-required="true"
                     :invalid="Boolean(fieldErrors.name)" @update:model-value="onNameInput" />
                 </AppFormField>
 
                 <AppFormField label="Электронная почта" for-id="auth-email" hide-label :error="fieldErrors.email || undefined">
                   <AppInput id="auth-email" :key="`email-${effectiveMode}`" v-model="form.email" type="text"
-                    inputmode="email" name="email" placeholder="Электронная почта" autocomplete="username"
+                    inputmode="email" name="email" aria-required="true" placeholder="Электронная почта" autocomplete="username"
                     maxlength="254" spellcheck="false" autocapitalize="none"
                     :invalid="Boolean(fieldErrors.email)" @update:model-value="onEmailInput" />
                 </AppFormField>
@@ -182,6 +182,7 @@
                   <div class="password-field">
                     <AppInput
                       id="auth-password"
+                      aria-required="true"
                       v-model="form.password"
                       :type="showPassword ? 'text' : 'password'"
                       placeholder="Пароль"
@@ -213,6 +214,7 @@
                   <div class="password-field">
                     <AppInput
                       id="auth-password-confirm"
+                      aria-required="true"
                       v-model="form.passwordConfirm"
                       :type="showPasswordConfirm ? 'text' : 'password'"
                       placeholder="Повторите пароль"

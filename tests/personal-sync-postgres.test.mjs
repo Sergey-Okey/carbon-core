@@ -105,8 +105,15 @@ test('real loopback HTTP + PostgreSQL: authenticated ordinary clients get CAS co
     ['get','/api/sync','../server/api/sync.get.ts'],
     ['post','/api/sync','../server/api/sync.post.ts'],
     ['post','/api/backup/restore','../server/api/backup/restore.post.ts'],
+    ['get','/api/backup','../server/api/backup.get.ts'],
+    ['post','/api/backup','../server/api/backup.post.ts'],
   ]) router[method](path,(await jiti.import(source)).default)
   const app=createApp()
+  const previousAllowedOrigin=process.env.SECURITY_ALLOWED_ORIGINS
+  const allowedOrigin='https://cof-backup-fixture.example.invalid'
+  process.env.SECURITY_ALLOWED_ORIGINS=allowedOrigin
+  t.after(()=>{if(previousAllowedOrigin===undefined)delete process.env.SECURITY_ALLOWED_ORIGINS;else process.env.SECURITY_ALLOWED_ORIGINS=previousAllowedOrigin})
+  app.use((await jiti.import('../server/middleware/cors.ts')).default)
   app.use(router)
   const server=createServer(toNodeListener(app))
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
@@ -115,10 +122,10 @@ test('real loopback HTTP + PostgreSQL: authenticated ordinary clients get CAS co
   const email='sync-fixture-'+randomUUID()+'@example.invalid',password='Test-'+randomBytes(16).toString('hex')
   const registration=await auth.createPendingRegistration(email,password,'CAS fixture','test-terms')
   const user=await auth.verifyEmailCode(email,registration.code)
-  async function call(path,cookie,body) {
+  async function call(path,cookie,body,expectedAccount=user.id) {
     const response=await fetch(origin+path,{
       method:body===undefined?'GET':'POST',
-      headers:{'content-type':'application/json',...(cookie?.startsWith('Bearer ')?{authorization:cookie}:cookie?{cookie}:{})},
+      headers:{'content-type':'application/json',...(cookie?.startsWith('Bearer ')?{authorization:cookie}:cookie?{cookie,...(path.startsWith('/api/backup')&&expectedAccount!==null?{'X-COF-Expected-Account':expectedAccount}:{})}:{})},
       ...(body===undefined?{}:{body:JSON.stringify(body)}),
     })
     return {status:response.status,data:await response.json(),cookie:response.headers.getSetCookie().map(s=>s.split(';')[0]).join('; ')}
@@ -131,6 +138,13 @@ test('real loopback HTTP + PostgreSQL: authenticated ordinary clients get CAS co
     return result.cookie
   }
   const cookieA=await login(),cookieB=await login()
+  for (const pathname of ['/api/backup','/api/backup/restore','/api/ai/act','/api/ai/landing']) {
+    const preflight=await fetch(origin+pathname,{method:'OPTIONS',headers:{origin:allowedOrigin,'access-control-request-method':'POST','access-control-request-headers':'x-cof-expected-account'}})
+    assert.equal(preflight.status,204)
+    const headers=preflight.headers.get('access-control-allow-headers')||''
+    if(pathname.startsWith('/api/backup') || pathname === '/api/ai/act') assert.match(headers,/x-cof-expected-account/)
+    else assert.doesNotMatch(headers,/x-cof-expected-account/)
+  }
   const a=await call('/api/sync?protocol=2',cookieA), b=await call('/api/sync?protocol=2',cookieB)
   assert.equal(a.status,200);assert.equal(b.status,200)
   assert.deepEqual(a.data,{state:{},baseFingerprint:workspaceFingerprint({})})
@@ -146,6 +160,34 @@ test('real loopback HTTP + PostgreSQL: authenticated ordinary clients get CAS co
   assert.equal(ack.data.baseFingerprint,workspaceFingerprint(winner))
   const observed=await call('/api/sync?protocol=2',cookieA)
   assert.deepEqual(observed.data,{state:winner,baseFingerprint:ack.data.baseFingerprint})
+  const largerBackup={tasks:{tasks:[{id:'one',title:'Fixture one'},{id:'two',title:'Fixture two'}]}}
+  const olderExport='2026-12-01T00:00:00.000Z'
+  const initialBackup=await call('/api/backup',cookieA,{workspace:largerBackup,exportedAt:olderExport})
+  assert.equal(initialBackup.status,200)
+  const laterSmaller=await call('/api/backup',cookieA,{workspace:winner,exportedAt:'2026-12-02T00:00:00.000Z'})
+  assert.equal(laterSmaller.status,200)
+  assert.equal(laterSmaller.data.kept,true)
+  assert.equal(laterSmaller.data.exportedAt,olderExport,'retained copy, not submitted snapshot date, is acknowledged')
+  assert.equal((await call('/api/backup',cookieA,undefined,null)).status,409)
+  assert.equal((await call('/api/backup?metadata=1',cookieA,undefined,'different-account')).status,409)
+  assert.equal((await call('/api/backup',cookieA,{workspace:winner},'different-account')).status,409)
+  assert.equal((await call('/api/backup/restore',cookieA,{userId:user.id,baseFingerprint:ack.data.baseFingerprint},'different-account')).status,409)
+  assert.equal((await call('/api/backup',cookieA,{userId:'different-account',workspace:winner})).status,409)
+  assert.equal((await call('/api/backup?metadata=1&userId=different-account',cookieA)).status,409)
+  assert.deepEqual((await call('/api/backup',cookieA)).data.workspace,largerBackup)
+  // Malformed explicit imports must not fall through to latest backup or empty reset.
+  for (const workspace of [null, [], {}, {unknown:{value:'fixture'}}]) {
+    const malformed=await call('/api/backup/restore',cookieA,{userId:user.id,workspace,baseFingerprint:ack.data.baseFingerprint})
+    assert.equal(malformed.status,400)
+    assert.deepEqual((await call('/api/sync?protocol=2',cookieA)).data.state,winner)
+  }
+  const calendarOnly={calendarEvents:{events:[{id:'fixture-event',title:'Synthetic calendar'}]}}
+  const calendarImport=await call('/api/backup/restore',cookieA,{userId:user.id,...calendarOnly,baseFingerprint:ack.data.baseFingerprint})
+  assert.equal(calendarImport.status,200)
+  assert.deepEqual(calendarImport.data.workspace,calendarOnly)
+  const back=await call('/api/backup/restore',cookieA,{userId:user.id,workspace:winner,baseFingerprint:calendarImport.data.baseFingerprint})
+  assert.equal(back.status,200)
+  assert.deepEqual((await call('/api/sync?protocol=2',cookieA)).data.state,winner)
   const staleRestore=await call('/api/backup/restore',cookieB,{userId:user.id,workspace:edit('stale restore'),baseFingerprint:b.data.baseFingerprint})
   assert.equal(staleRestore.status,409)
   const legacyRead=await call('/api/sync',cookieA)
@@ -165,6 +207,8 @@ test('real loopback HTTP + PostgreSQL: authenticated ordinary clients get CAS co
     return 'Bearer '+result.data.session
   }
   const nativeA=await mobileLogin(), nativeB=await mobileLogin()
+  const oldNativeBackup=await call('/api/backup',nativeA)
+  assert.equal(oldNativeBackup.status,200,'legacy signed bearer does not need browser account header')
   const raw=await call('/api/sync',nativeA)
   assert.deepEqual(raw.data,winner)
   const legacyEdit=title=>({

@@ -44,7 +44,13 @@ export function textAttachmentSample() {
     finish() {
       add(decoder.decode())
       if (!chars || !hasText) throw new Error('empty')
-      return { chars, lines: lines + 1, head, tail: chars > MAX_TIMI_ATTACHMENT_SAMPLE ? tail : '', complete: chars <= MAX_TIMI_ATTACHMENT_SAMPLE }
+      // Head and tail overlap for intermediate-size files. Reconstruct the full
+      // text without duplication, keeping the previous maximum forwarded size.
+      if (chars <= 2 * MAX_TIMI_ATTACHMENT_SAMPLE) {
+        const remainder = chars - head.length
+        return { chars, lines: lines + 1, head: head + (remainder > 0 ? tail.slice(-remainder) : ''), tail: '', complete: true }
+      }
+      return { chars, lines: lines + 1, head, tail, complete: false }
     },
   }
 }

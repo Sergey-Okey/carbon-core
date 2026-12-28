@@ -43,8 +43,9 @@ test('workspace reset warning includes calendar and preference loss', async () =
   const [settings, empty] = await Promise.all([
     read('components/settings/SettingsPanel.vue'), read('utils/emptyWorkspace.ts')
   ])
-  assert.match(empty, /useCalendarEventsStore\(\)\.\$patch\(\{ events: \[\] \}\)/)
-  assert.match(empty, /useNotificationsStore\(\)\.clearInbox\(\)/)
+  assert.match(empty, /useCalendarEventsStore\(\)\.\$patch\(\{ events: \[\], \.\.\.\(options\.foreignWorkspace \? \{ calendarReminderLinks: \[\] \} : \{\}\) \}\)/)
+  assert.match(empty, /if \(!options\.keepInbox\) useNotificationsStore\(\)\.clearLocalInbox\(\)/)
+  assert.doesNotMatch(empty, /useNotificationsStore\(\)\.clearInbox\(\)/, 'local workspace reset must never delete server notification history')
   assert.match(settings, /includePrefs: true/)
   assert.match(settings, /Удалит задачи, доски, события календаря, теги, награды, уведомления и прогресс\. Сбросит настройки\./)
   assert.match(settings, /Удалить задачи, доски, события календаря, теги, награды, уведомления и прогресс и сбросить настройки\?/)

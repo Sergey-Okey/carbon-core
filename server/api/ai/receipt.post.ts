@@ -1,3 +1,4 @@
+import { requireOptionalAccountBinding } from '../../utils/accountMutationBinding'
 import { createError, defineEventHandler, setResponseHeader, getHeader } from 'h3'
 import { readOAuthSession } from '../../utils/oauth'
 import { enforceRateLimit } from '../../utils/rateLimit'
@@ -15,6 +16,7 @@ function receiptSpeechMessage(result:TimiReceipt):string {
 export default defineEventHandler(async event=>{
   setResponseHeader(event,'Cache-Control','no-store')
   const session=readOAuthSession(event)
+  requireOptionalAccountBinding(event, session?.id)
   if(!session)throw createError({statusCode:401,message:'Authentication required'})
   enforceRateLimit(event,'timi-receipt:'+session.id,40,60_000)
   const limit=1024

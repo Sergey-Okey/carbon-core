@@ -20,7 +20,9 @@ Install dependencies with `npm ci`. If no local `.env` exists, create it from
 - PowerShell: `if (!(Test-Path .env)) { Copy-Item .env.example .env }`
 - Bash: `test -f .env || cp .env.example .env`
 
-Run `npm run dev:local` and open `http://127.0.0.1:3005`. Local development
+Run `npm run dev:local` and open `http://127.0.0.1:3005`. The launcher does not delete
+process-shared temporary sockets. Pass a different port with `npm run dev -- 3006`
+(or an explicit loopback `--host`); use `--clean` only for this project's Nuxt cache. Local development
 runs without PostgreSQL by default. To test server-backed accounts and sync,
 configure a **dedicated local** PostgreSQL database (`npm run db:up` can start
 one with Docker), set `DATABASE_URL` and `COF_LOCAL_DB=1`. Set
@@ -42,6 +44,11 @@ npm run check
 TypeScript check followed by a production build. It does not replace contract,
 unit, security or browser checks. Run `npm run test:e2e` against a local test
 server for affected user flows; browser previews are not physical-phone tests.
+
+For exact-code browser gates, Playwright starts a fresh local HTTP server on the
+configured target host/port. A busy port fails the gate rather than silently testing
+another checkout. For manual local review only, set `COF_E2E_REUSE_SERVER=1` to
+reuse an already-running local server; CI always disables reuse.
 
 ## Production
 

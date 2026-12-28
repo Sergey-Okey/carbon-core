@@ -23,6 +23,14 @@ const response = (boardId: string, requestId?: string) => ({
   persisted: false,
   ...(requestId ? {actionReceipt: {requestId, status: 'pending'}} : {}),
 })
+async function verifyCloudSession() {
+  const auth = useAuthStore()
+  Object.assign(auth, {authMode: 'cloud'})
+  vi.mocked($fetch).mockResolvedValueOnce({user: {id: owner, email: 'fixture@example.invalid', name: 'Fixture', bio: '', avatar: '', createdAt: '2026-01-01T00:00:00.000Z'}, subscription: {active: true, expiresAt: ''}} as never)
+  expect(await auth.refreshSession()).toEqual({success: true})
+  expect(auth.cloudSessionStatus).toBe('verified')
+}
+
 describe('empty board uses real Timi action executor', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
@@ -95,8 +103,20 @@ describe('empty board uses real Timi action executor', () => {
     expect(boards.boards.find(board=>board.id===selected)?.branches).toHaveLength(0)
   })
 
+  it('does not send a starter plan while the cloud session is unverified', async () => {
+    const auth = useAuthStore()
+    Object.assign(auth, {authMode: 'cloud'})
+    expect(auth.cloudSessionStatus).toBe('unverified')
+    const board = useBranchesStore()
+    vi.mocked($fetch).mockClear()
+    expect(await useTimi().sendStarterPlan('Build a plan', board.activeBoardId)).toBe(false)
+    expect(vi.mocked($fetch).mock.calls.some(row => row[0] === '/api/ai/act')).toBe(false)
+    expect(board.branches).toHaveLength(0)
+    expect(useTasksStore().tasks).toHaveLength(0)
+  })
+
   it('requires a receipt in a cloud account and reports success only after server verification', async () => {
-    Object.assign(useAuthStore(), {authMode:'cloud'})
+    await verifyCloudSession()
     const boards=useBranchesStore()
     const selected=boards.activeBoardId
     vi.mocked($fetch).mockResolvedValue(response(selected) as never)
@@ -133,7 +153,7 @@ describe('empty board uses real Timi action executor', () => {
     wrapper.unmount()
   })
   it('does not trust an internally inconsistent verified ACK and regeneration cannot repeat the plan', async () => {
-    Object.assign(useAuthStore(), {authMode:'cloud'})
+    await verifyCloudSession()
     const boards=useBranchesStore(), timi=useTimi(), boardId=boards.activeBoardId
     const publish=vi.fn(async()=> 'persisted' as const)
     const unregister=timiSyncGate.register(publish,async()=> 'a'.repeat(64))

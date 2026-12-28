@@ -1,3 +1,4 @@
+import { isTimiTaskOverdue, timiLocalMinute } from '~/utils/timiTaskDue'
 import { isMobileViewportNow } from '~/utils/mobileViewport'
 import { targetStarterBoard } from '~/utils/installStarterPlan'
 import { starterBoardRequest } from '~/utils/starterPlan'
@@ -18,6 +19,7 @@ import { useUserStore } from '~/stores/user.store'
 import { getLocalDateKey } from '~/utils/analyticsMath'
 import { buildWorkspaceSnapshot } from '~/utils/backup'
 import { getBackendFetchOptions } from '~/utils/backend'
+import { SHARED_EXPECTED_ACCOUNT_HEADER } from '~/shared/sharedAccountBinding'
 import { useAutoLayout } from '~/composables/useAutoLayout'
 import { planBranchLook, planStageLook, isBoardIcon, isHexColor } from '~/utils/planLook'
 import { avoidStageOverlap, type StageFrame } from '~/utils/stageContinuation'
@@ -247,16 +249,16 @@ const progressLabel = computed(() => {
 const progressIconId = computed(() => status.value === 'typing' && progressPresentation.value?.phase === phase.value ? progressPresentation.value.icon : undefined)
 
 // The server exposes only actual work phases, never internal reasoning or prompt text.
-function trackProgress(controller: AbortController) {
+function trackProgress(controller: AbortController, owner: string) {
   progressPresentation.value = null
   const requestId = globalThis.crypto?.randomUUID?.()
   let stopped = false
   let timer: ReturnType<typeof setTimeout> | undefined
   async function poll() {
-    if (stopped || controller.signal.aborted || abortController !== controller) return
+    if (stopped || controller.signal.aborted || abortController !== controller || !cloudContextReady(owner)) return
     try {
       const response = await $fetch<{ phase: TimiPhase | null; label?: string; icon?: string }>('/api/ai/progress', {
-        query: { requestId }, retry: 0, timeout: 5000, signal: controller.signal,
+        query: { requestId }, headers: timiAccountHeaders(owner), retry: 0, timeout: 5000, signal: controller.signal,
       })
       if (!stopped && !controller.signal.aborted && abortController === controller && response.phase &&
           ['context', 'model', 'search', 'sources', 'plan', 'tools'].includes(response.phase)) {
@@ -510,6 +512,22 @@ function currentOwner(): string {
   }
 }
 
+const TIMI_SESSION_RETRY = 'Не удалось подтвердить аккаунт. Обновите страницу для сверки с облаком и повторите запрос.'
+function cloudContextReady(owner = currentOwner()) {
+  const auth = useAuthStore()
+  return currentOwner() === owner && memoryOwner === owner && (owner === 'guest' || auth.authMode !== 'cloud' || auth.cloudSessionStatus === 'verified')
+}
+function timiAccountHeaders(owner: string) {
+  return owner !== 'guest' && useAuthStore().authMode === 'cloud' ? { [SHARED_EXPECTED_ACCOUNT_HEADER]: owner } : undefined
+}
+function warnTimiSession() {
+  useNotificationsStore().warning(TIMI_SESSION_RETRY)
+}
+function accountContextError(error: unknown) {
+  const e = error as { statusCode?: number; status?: number; data?: { reason?: string; data?: { reason?: string } } } | undefined
+  return (e?.statusCode ?? e?.status) === 401 || (e?.data?.data ?? e?.data)?.reason === 'account-mismatch'
+}
+
 function formatLocalStamp(value: number): string {
   const date = new Date(value)
   const pad = (part: number) => String(part).padStart(2, '0')
@@ -559,8 +577,7 @@ export function buildTimiSnapshot(activeBoardOnly = false, accountOnly = false, 
   const now = new Date()
   const personalTasks = accountOnly ? eligible.filter(task => task.type.startsWith('TASK_')) : []
   const personalHabits = accountOnly ? eligible.filter(task => task.type === 'HABIT') : []
-  const pad = (value: number) => String(value).padStart(2, '0')
-  const nowLocal = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`
+  const nowLocal = timiLocalMinute(now)
   let timezone: string | null
   try {
     timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || null
@@ -676,7 +693,7 @@ export function buildTimiSnapshot(activeBoardOnly = false, accountOnly = false, 
         taskIds: [...boardIdsByTask.entries()].filter(([, ids]) => ids.includes(board.id)).map(([id]) => id).slice(0, MAX_TIMI_PLAN_TASKS),
         totalTasks: boardTasks.filter(task => !task.archivedAt).length,
         openTasks: boardTasks.filter(task => !task.done && !task.archivedAt).length,
-        overdueTasks: boardTasks.filter(task => !task.done && !task.archivedAt && Boolean(task.targetDate && task.targetDate < today)).length,
+        overdueTasks: boardTasks.filter(task => !task.done && !task.archivedAt && isTimiTaskOverdue(task.targetDate, task.targetTime, nowLocal)).length,
         completedTasks: boardTasks.filter(task => task.done && !task.archivedAt).length,
         archivedTasks: boardTasks.filter(task => Boolean(task.archivedAt)).length,
         branchesPartial: graphBranches.length > 40,
@@ -813,7 +830,7 @@ function activeBoardFingerprint(branches: ReturnType<typeof useBranchesStore>, t
 
 type ReceiptStatus = NonNullable<TimiMessage['receiptStatus']>
 async function verifyActionReceipt(requestId: string, controller: AbortController, owner: string, chatId: string, expectedCount: number): Promise<ReceiptStatus> {
-  const valid = () => !controller.signal.aborted && currentOwner() === owner && activeChatId.value === chatId
+  const valid = () => !controller.signal.aborted && cloudContextReady(owner) && activeChatId.value === chatId
   for (let attempt = 0; attempt < 3 && valid(); attempt++) {
     // The existing application sync is asynchronous. Do not retry the write,
     // just ask the server whether the specific authorised effects now exist.
@@ -821,7 +838,7 @@ async function verifyActionReceipt(requestId: string, controller: AbortControlle
     if (!valid()) break
     try {
       const result = await $fetch<{ status?: ReceiptStatus; verifiedCount?: number; total?: number }>('/api/ai/receipt', {
-        method: 'POST', body: { requestId }, signal: controller.signal, retry: 0, timeout: 5000,
+        method: 'POST', body: { requestId }, headers: timiAccountHeaders(owner), signal: controller.signal, retry: 0, timeout: 5000,
       })
       if (valid() && result.status === 'verified') return result.total === expectedCount && result.verifiedCount === expectedCount && expectedCount > 0 ? 'verified' : 'unverifiable'
       if (valid() && result.status && ['unverifiable','expired'].includes(result.status)) return result.status
@@ -1913,12 +1930,17 @@ async function applyActions(
                 method: 'POST',
                 body: { text, at: due.toISOString() },
                 ...getBackendFetchOptions(),
+                headers: { [SHARED_EXPECTED_ACCOUNT_HEADER]: owner },
               })
-              return { remote: true }
-            } catch {
-              // A local reminder is the fallback when cloud scheduling is unavailable.
+              return currentOwner() === owner ? { remote: true } : null
+            } catch (error) {
+              const response = error as { statusCode?: number; status?: number; response?: { status?: number } }
+              const status = Number(response?.statusCode ?? response?.status ?? response?.response?.status)
+              if (currentOwner() !== owner || [401, 403, 409].includes(status)) return null
+              // A local reminder is the fallback when cloud scheduling is unavailable, not when identity changed.
             }
           }
+          if (currentOwner() !== owner) return null
           const local = notifications.scheduleReminder({ text, at: due.getTime() })
           return local ? { remote: false } : null
         })()
@@ -2273,6 +2295,7 @@ export const TIMI_ERROR_TOPIC = 'Не удалось получить ответ
 export function timiErrorLine(): string { return TIMI_ERROR_TEXT }
 
 function errorText(error: unknown): string {
+  if (accountContextError(error)) return TIMI_SESSION_RETRY
   const statusCode =
     (error as { statusCode?: number })?.statusCode ?? (error as { status?: number })?.status ?? 0
   const body = (error as { data?: { code?: string; data?: { code?: string } } })?.data
@@ -2300,7 +2323,7 @@ export function useTimi() {
 
   function canSend() {
     // Guests have no background queue: only the server knows whether a turn used the last request.
-    if (demo.exhausted.value) return false
+    if (!cloudContextReady() || demo.exhausted.value) return false
     if (demo.limited.value) return status.value !== 'typing'
     return currentOwner() !== 'guest'
   }
@@ -2316,6 +2339,7 @@ export function useTimi() {
 
   // One-click plan actions use the same guarded executor as chat, without opening the chat panel.
   async function continueCardPlan(card: TimiCard) {
+    if (!cloudContextReady()) { warnTimiSession(); return }
     const board = useBranchesStore().getActiveBoard()
     if (!board || board.id !== card.boardId || board.shared || (board.role && board.role !== 'owner') || status.value === 'typing' || !canSend()) return
     const object = card.kind === 'branch' ? 'ветку' : card.kind === 'task' ? 'задачу' : 'этап'
@@ -2328,6 +2352,8 @@ export function useTimi() {
   }
 
   async function send(text: string, options: SendOptions = {}) {
+    const owner = currentOwner()
+    if (!cloudContextReady(owner)) { warnTimiSession(); return }
     if (!canSend() || (demo.limited.value && options.voice)) return
     const updateQuota = demo.captureSession()
     const trimmed = text.trim().slice(0, 2000)
@@ -2423,10 +2449,10 @@ export function useTimi() {
     if (starter?.signal?.aborted) cancelStarter()
     if (!starter && useNotificationsStore().isCloudMode()) {
       // These optional lookups must not serially delay a response or outlive a cancellation.
-      const options = { ...getBackendFetchOptions(), signal: controller.signal, timeout: 5000, retry: 0 }
+      const options = { ...getBackendFetchOptions(), headers: timiAccountHeaders(owner), signal: controller.signal, timeout: 5000, retry: 0 }
       await Promise.all([
         $fetch<{ reminders: Array<{ id: string; text: string; at: string }> }>(
-          '/api/reminders', options,
+          '/api/reminders', { ...options, headers: { [SHARED_EXPECTED_ACCOUNT_HEADER]: owner } },
         ).then(remote => {
           snapshot.reminders = remote.reminders.slice(0, 20).map(reminder => ({
             id: reminder.id,
@@ -2448,11 +2474,13 @@ export function useTimi() {
 
     try {
       // Optional context lookups can outlive a session or change of board.
-      if (controller.signal.aborted || currentOwner() !== memoryOwner || !updateQuota() || !starterMatches() || !directMatches()) return
+      if (controller.signal.aborted || currentOwner() !== owner || !updateQuota() || !starterMatches() || !directMatches()) return
+      if (!cloudContextReady(owner)) throw new Error(TIMI_SESSION_RETRY)
       phase.value = 'request'
-      const progress = trackProgress(controller)
+      const progress = trackProgress(controller, owner)
       const response = await $fetch<ChatResponse>('/api/ai/act', {
         method: 'POST',
+        headers: timiAccountHeaders(owner),
         retry: 0,
         body: {
           chatId: sourceChat?.serverId ?? chatId,
@@ -2466,7 +2494,8 @@ export function useTimi() {
         signal: controller.signal,
       }).finally(progress.stop)
 
-      if (controller.signal.aborted) return
+      if (controller.signal.aborted || currentOwner() !== owner) return
+      if (!cloudContextReady(owner)) throw new Error(TIMI_SESSION_RETRY)
 
       if (!updateQuota(response.demoQuota)) return
       const target = chats.value.find((chat) => chat.id === chatId)
@@ -2662,7 +2691,7 @@ export function useTimi() {
         const detail = body?.data ?? body
         if (!updateQuota(detail?.demoQuota)) return
         if (detail?.code === 'TIMI_DEMO_LIMIT') return
-        pushMessage('agent', errorText(error), { failed: true })
+        pushMessage('agent', !cloudContextReady(owner) ? TIMI_SESSION_RETRY : errorText(error), { failed: true })
         status.value = 'error'
       }
     } finally {
@@ -2722,6 +2751,7 @@ export function useTimi() {
   }
 
   function askOption(option: string) {
+    if (!cloudContextReady()) { warnTimiSession(); return }
     if (!canSend() || !pendingOptions.value.some(choice => choice.label === option)) return
     pendingChoices.value = null
     void send(option)
@@ -2739,6 +2769,7 @@ export function useTimi() {
     const reminderId = item.value
     const owner = currentOwner()
     const chatId = activeChatId.value
+    if (!cloudContextReady(owner)) { warnTimiSession(); return }
     const requestKey = JSON.stringify([owner, reminderId])
     if (pendingWidgetReminders.has(requestKey)) return
     pendingWidgetReminders.add(requestKey)
@@ -2753,6 +2784,7 @@ export function useTimi() {
             method: 'POST',
             body: { id: reminderId, action },
             ...getBackendFetchOptions(),
+            headers: { [SHARED_EXPECTED_ACCOUNT_HEADER]: owner },
             retry: 0,
           })
         } catch {
@@ -2795,6 +2827,8 @@ export function useTimi() {
   }
 
   async function analyzePhoto(image: string, rawText = ''): Promise<string | null> {
+    const owner = currentOwner()
+    if (!cloudContextReady(owner)) return TIMI_SESSION_RETRY
     if (currentOwner() === 'guest') return 'Для анализа фото войдите в аккаунт.'
     if (demo.limited.value) return 'Анализ фото доступен по подписке.'
     if (status.value === 'typing') return 'Дождитесь текущего ответа.'
@@ -2802,11 +2836,11 @@ export function useTimi() {
     const chatId = activeChatId.value
     const controller = new AbortController()
     abortController = controller
-    const interrupted = () => controller.signal.aborted || chatId !== activeChatId.value || currentOwner() !== memoryOwner
+    const interrupted = () => controller.signal.aborted || chatId !== activeChatId.value || !cloudContextReady(owner)
     status.value = 'typing'
     phase.value = 'request'
     try {
-      const request = { signal: controller.signal, retry: 0 }
+      const request = { headers: timiAccountHeaders(owner), signal: controller.signal, retry: 0 }
       const capability = await $fetch<{ available?: boolean }>('/api/ai/vision', request)
       if (interrupted()) return 'Анализ остановлен.'
       if (!capability.available) return 'Анализ фото ещё не подключён на сервере.'
@@ -2819,7 +2853,8 @@ export function useTimi() {
       pushMessage('user', text + '\nФото', { photo: true })
       pushMessage('agent', result.message.trim(), { photo: true })
       return null
-    } catch {
+    } catch (error) {
+      if (accountContextError(error) || !cloudContextReady(owner)) return TIMI_SESSION_RETRY
       return interrupted() ? 'Анализ остановлен.' : 'Не удалось проанализировать фото. Попробуйте ещё раз.'
     } finally {
       if (abortController === controller) {
@@ -2831,6 +2866,8 @@ export function useTimi() {
   }
 
   async function regenerateReply(answerId: string) {
+    const owner = currentOwner()
+    if (!cloudContextReady(owner)) { warnTimiSession(); return }
     if (status.value === 'typing' || demo.isDemo.value || !canSend()) return
     const list = messages.value
     const index = list.findIndex(entry => entry.id === answerId && entry.role === 'agent')
@@ -2852,16 +2889,17 @@ export function useTimi() {
     abortController = controller
     status.value = 'typing'
     const updateQuota = demo.captureSession()
-    const progress = trackProgress(controller)
+    const progress = trackProgress(controller, owner)
     regeneratingId.value = answerId
     regenerationError.value = null
     phase.value = 'request'
     try {
       const response = await $fetch<ChatResponse>('/api/ai/regenerate', {
-        method: 'POST', signal: controller.signal,
+        method: 'POST', headers: timiAccountHeaders(owner), signal: controller.signal,
         body: { requestId: progress.requestId, presentation: 'cof-web-v1', text: prompt.text.slice(0, 2000), snapshot, history: conversationHistory(list.slice(0, index - 1)) },
       }).finally(progress.stop)
-      if (controller.signal.aborted || activeChatId.value !== chatId || currentOwner() !== memoryOwner) return
+      if (controller.signal.aborted || activeChatId.value !== chatId || currentOwner() !== owner) return
+      if (!cloudContextReady(owner)) { regenerationError.value = { id: answerId, text: TIMI_SESSION_RETRY }; return }
       if (boardId !== useBranchesStore().activeBoardId) {
         regenerationError.value = { id: answerId, text: 'Доска изменилась. Уточните, где продолжить работу.' }
         return
@@ -2894,7 +2932,7 @@ export function useTimi() {
       const code = (error as { statusCode?: number })?.statusCode ?? (error as { status?: number })?.status
       regenerationError.value = {
         id: answerId,
-        text: code === 404 || code === 405
+        text: accountContextError(error) || !cloudContextReady(owner) ? TIMI_SESSION_RETRY : code === 404 || code === 405
           ? 'Обновление ответа пока недоступно.' : 'Не удалось обновить ответ. Прежний сохранён.',
       }
     } finally {
@@ -2908,6 +2946,7 @@ export function useTimi() {
   }
 
   async function editUserMessage(messageId: string, text: string) {
+    if (!cloudContextReady()) { warnTimiSession(); return }
     const trimmed = text.trim()
     if (!trimmed || status.value === 'typing' || !canSend()) return
     const list = messages.value
@@ -2927,6 +2966,7 @@ export function useTimi() {
   }
 
   async function retryLast(onVoiceReply?: VoiceReply) {
+    if (!cloudContextReady()) { warnTimiSession(); return }
     if (status.value === 'typing' || !canSend()) return
     const list = messages.value
     const answer = list.filter(message => !message.queued).at(-1)
@@ -2978,6 +3018,8 @@ export function useTimi() {
   async function loadHistory() {
     if (!import.meta.client) return
     bindOwner(currentOwner())
+    const owner = currentOwner()
+    if (!cloudContextReady(owner)) return
     if (demo.isDemo.value) return
     const state = historyState
     if (state.loading || historyBlocked()) return
@@ -2992,9 +3034,9 @@ export function useTimi() {
       const response = await $fetch<{
         chats: Array<{ id: string; title: string; updatedAt: string }>
         persisted: boolean
-      }>('/api/ai/chats')
+      }>('/api/ai/chats', { headers: timiAccountHeaders(owner) })
       // The owner may have changed twice while this request was in flight.
-      if (state !== historyState || currentOwner() !== memoryOwner) return
+      if (state !== historyState || !cloudContextReady(owner)) return
       if (historyBlocked() || !Array.isArray(response.chats)) return
       if (!response.persisted) {
         state.loaded = memoryOwner === 'guest'
@@ -3025,7 +3067,7 @@ export function useTimi() {
     const state = historyState
     const owner = currentOwner()
     const chat = chats.value.find((item) => item.id === chatId)
-    if (!chat?.serverId) return
+    if (!chat?.serverId || !cloudContextReady(owner)) return
     chat.loadFailed = false
     try {
       const response = await $fetch<{
@@ -3039,8 +3081,9 @@ export function useTimi() {
           sources?: TimiSource[]
           searched?: string
         }>
-      }>(`/api/ai/chats/${chat.serverId}`)
+      }>(`/api/ai/chats/${chat.serverId}`, { headers: timiAccountHeaders(owner) })
       if (historyState !== state || currentOwner() !== owner || activeChatId.value !== chatId || chat.messages.length) return
+      if (!cloudContextReady(owner)) { chat.loadFailed = true; return }
       chat.messages = response.messages.map((row) => ({
         id: `timi-${nextId++}`,
         role: row.role === 'assistant' ? 'agent' : 'user',

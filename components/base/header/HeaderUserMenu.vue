@@ -56,9 +56,6 @@
               :aria-current="profileActive ? 'page' : undefined" @click="emit('open-profile')">
               <PhUserCircle :size="18" weight="fill" aria-hidden="true" /> Профиль
             </AppButton>
-            <AppButton type="button" variant="ghost" size="sm" data-tour="header-timi" @click="emit('open-timi')">
-              <TimiAvatar :size="18" aria-hidden="true" /> Тими
-            </AppButton>
             <AppButton type="button" variant="ghost" size="sm" data-tour="profile-settings"
               :aria-current="settingsActive ? 'page' : undefined" @click="emit('open-settings')">
               <PhGearSix :size="18" weight="fill" aria-hidden="true" /> Настройки
@@ -91,7 +88,6 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: 'toggle'): void
   (e: 'open-profile'): void
-  (e: 'open-timi'): void
   (e: 'open-settings'): void
   (e: 'logout'): void
 }>()
@@ -271,7 +267,7 @@ defineExpose({ panelRef })
   .sheet-backdrop {
     display: block;
     position: fixed;
-    inset: 0;
+    inset: var(--header-sheet-offset) 0 0;
     z-index: calc(var(--z-modal) - 1);
     margin: 0;
     padding: 0;

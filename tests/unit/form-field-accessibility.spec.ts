@@ -5,6 +5,16 @@ import AppFormField from '../../components/ui/forms/AppFormField.vue'
 import AppInput from '../../components/ui/primitives/AppInput.vue'
 
 describe('shared form accessibility contract', () => {
+  it('passes the email keyboard and aria-required without enabling browser validation', () => {
+    const wrapper = mount(AppInput, { props: { id: 'auth-email', inputmode: 'email', type: 'text', autocomplete: 'username' }, attrs: { 'aria-required': 'true' } })
+    const input = wrapper.get<HTMLInputElement>('input')
+    expect(input.attributes('inputmode')).toBe('email')
+    expect(input.attributes('aria-required')).toBe('true')
+    expect(input.attributes('autocomplete')).toBe('username')
+    expect(input.element.type).toBe('text')
+    expect(input.element.required).toBe(false)
+    wrapper.unmount()
+  })
   it('associates the hint and replaces it with an announced error', async () => {
     const wrapper = mount(AppFormField, {
       props: { label: 'Название', forId: 'target', hint: 'Подсказка' },

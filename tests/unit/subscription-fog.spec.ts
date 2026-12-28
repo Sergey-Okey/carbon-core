@@ -34,6 +34,14 @@ const stubs = {
 }
 
 describe('subscription fog', () => {
+  it('uses the parent heading for embedded appearance without duplicating it or hiding the paywall CTA', () => {
+    const w = mount(SubscriptionFog, { props: { feature: 'appearance', labelledBy: 'settings-appearance-title' }, global: { stubs } })
+    expect(w.attributes('aria-labelledby')).toBe('settings-appearance-title')
+    expect(w.classes()).toContain('is-embedded')
+    expect(w.find('h2').exists()).toBe(false)
+    expect(w.text()).toContain('Доступно по подписке')
+    expect(w.get('a').attributes('href')).toBe('/subscription')
+  })
   for (const [feature, title] of [['sharing', 'Общие доски'], ['appearance', 'Оформление'], ['timi', 'Тими']] as const) {
     it('links to the dedicated plans page for ' + feature, () => {
       const w = mount(SubscriptionFog, { props: { feature }, global: { stubs } })
@@ -46,15 +54,16 @@ describe('subscription fog', () => {
 })
 function mountPlans({
   signedIn = true, enabled = false, paid = false, permanent = false,
-  expiresAt = '', pending = false, failed = false, checkoutUrl = 'https://auth.robokassa.ru/RecurringSubscriptionPage/Subscription/Subscribe?SubscriptionId=a1234567-89ab-cdef-0123-456789abcdef',
+  expiresAt = '', pending = false, failed = false, offerPending = false, offerFailed = false, checkoutUrl = 'https://auth.robokassa.ru/RecurringSubscriptionPage/Subscription/Subscribe?SubscriptionId=a1234567-89ab-cdef-0123-456789abcdef',
 } = {}) {
   const refresh = vi.fn()
   mocks.auth.mockReturnValue({
     isAuthenticated: signedIn,
-    currentUser: signedIn ? { email: 'fixture@example.test' } : null,
+    currentUser: signedIn ? { id: 'fixture', email: 'fixture@example.test' } : null,
   })
   mocks.access.mockReturnValue({
     pending: ref(pending), checkFailed: ref(failed), hasAccess: ref(paid),
+    offerPending: ref(offerPending), offerFailed: ref(offerFailed),
     entitlement: ref({ active: paid, permanent, expiresAt, checkoutUrl }),
     checkoutAvailable: ref(enabled && !pending && !failed), refresh,
   })
@@ -70,6 +79,34 @@ describe('subscription plans', () => {
     vi.setSystemTime(new Date('2026-12-29T19:44:28+03:00'))
   })
 
+  it('shows guest offer loading and retry without treating a network failure as closed sales', async () => {
+    const loading = mountPlans({ signedIn: false, offerPending: true })
+    expect(loading.w.text()).toContain('Проверяем доступность оплаты')
+    expect(loading.w.find('.plan-unavailable').exists()).toBe(false)
+    loading.w.unmount()
+    const failed = mountPlans({ signedIn: false, offerFailed: true })
+    expect(failed.w.text()).toContain('Не удалось проверить доступность оплаты')
+    expect(failed.w.find(checkout).exists()).toBe(false)
+    await failed.w.get('button').trigger('click')
+    expect(failed.refresh).toHaveBeenCalledWith(true)
+  })
+
+  it('rechecks the same account after checkout return and suppresses repeated focus events', async () => {
+    mocks.confirmedPrice = 250
+    const {w,refresh} = mountPlans({enabled:true})
+    await nextTick()
+    window.dispatchEvent(new Event('focus'))
+    expect(refresh).not.toHaveBeenCalled()
+    await w.get(checkout).trigger('auxclick', {button:1})
+    window.dispatchEvent(new Event('focus'))
+    expect(refresh).toHaveBeenCalledWith(true)
+    window.dispatchEvent(new Event('focus'))
+    expect(refresh).toHaveBeenCalledTimes(1)
+    w.unmount()
+    window.dispatchEvent(new Event('focus'))
+    expect(refresh).toHaveBeenCalledTimes(1)
+  })
+
   it('lets a guest compare the plans without quoting an unconfirmed renewal price', async () => {
     const { w } = mountPlans({ signedIn: false, enabled: true })
     await nextTick()
@@ -80,7 +117,10 @@ describe('subscription plans', () => {
     expect(cards[0].findAll('li')).toHaveLength(4)
     expect(cards[1].findAll('li')).toHaveLength(4)
     expect(cards[1].text()).toContain('в месяц')
-    expect(cards[1].get('[title="Календарный месяц доступа с момента оплаты"]').text()).toBe('в месяц')
+    // Keep the comparison compact; subscription terms remain linked below.
+    expect(cards[1].find('.plan-features + .plan-note').exists()).toBe(false)
+    expect(cards[1].find('.plan-actions > .plan-note').exists()).toBe(false)
+    expect(cards[1].find('[title="Календарный месяц доступа с момента оплаты"]').exists()).toBe(false)
     expect(w.find('.pricing-intro p').exists()).toBe(false)
     expect(w.find('.plan-description').exists()).toBe(false)
     expect(cards[0].findAll('li').map(li => li.text())).toEqual(['Личные доски', 'Задачи и привычки', 'Календарь', 'Аналитика'])
@@ -130,7 +170,7 @@ describe('subscription plans', () => {
     await nextTick()
     expect(w.find(checkout).exists()).toBe(true)
     await vi.advanceTimersByTimeAsync(1000)
-    expect(w.text()).toContain('Акция завершилась')
+    expect(w.text()).toContain('Оформление подписки недоступно')
     expect(w.text()).toContain('Проверить оплату')
     expect(w.text()).not.toMatch(/250|450/)
     expect(w.find('[role="timer"]').exists()).toBe(false)

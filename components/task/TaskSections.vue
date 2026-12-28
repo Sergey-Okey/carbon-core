@@ -1,5 +1,8 @@
 <template>
   <div class="task-sections">
+  <EmptyState v-if="showNoFilterResults" size="sm" title="Ничего не найдено"
+    description="Измените запрос или выберите другой тег." />
+  <template v-else>
   <template v-if="showActiveSections">
     <TaskList
       task-type="HABITS"
@@ -120,6 +123,7 @@
     :loading="loading"
     @edit="emit('edit', $event)"
   />
+  </template>
   </div>
 </template>
 
@@ -127,7 +131,7 @@
 import type { Task, TaskType } from '~/types/task.types'
 import { isArchivedTask } from '~/utils/taskArchive'
 
-defineProps<{
+const props = defineProps<{
   showActiveSections: boolean
   showCompletedSection: boolean
   showArchiveSection: boolean
@@ -143,6 +147,13 @@ defineProps<{
   archivedTasks: Task[]
   deletedTasks: Task[]
 }>()
+
+const showNoFilterResults = computed(() => Boolean(props.filterActive && !props.loading && !(
+  (props.showActiveSections && [props.habits, props.dayTasks, props.weekTasks, props.monthTasks, props.yearTasks].some(list => list.length > 0))
+  || (props.showCompletedSection && props.completedTasks.length > 0)
+  || (props.showArchiveSection && props.archivedTasks.length > 0)
+  || (props.showDeletedSection && props.deletedTasks.length > 0)
+)))
 
 const emit = defineEmits<{
   (e: 'add', type: TaskType, archived?: boolean): void

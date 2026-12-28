@@ -61,7 +61,7 @@
           <p role="alert">Не удалось проверить подписку.</p>
           <AppButton @click="refreshSubscription(true)">Повторить проверку</AppButton>
         </template>
-        <SubscriptionFog v-else-if="!hasAppearanceAccess" feature="appearance" />
+        <SubscriptionFog v-else-if="!hasAppearanceAccess" feature="appearance" labelled-by="settings-appearance-title" />
         <div v-else>
           <AppSettingsRow label="Тема" layout="stack"
             :hint="settingsStore.themeMode === 'schedule' ? 'По расписанию' : 'Применяется сразу'">
@@ -173,7 +173,7 @@
       <article id="settings-prefs" v-show="showPane('prefs')" class="settings-pane"
         aria-labelledby="settings-prefs-title">
         <h2 id="settings-prefs-title" tabindex="-1">Поведение</h2>
-        <AppSettingsRow v-if="courseEnabled" label="Обучение" hint="Бесплатный интерактивный курс в учебном пространстве">
+        <AppSettingsRow v-if="courseEnabled" label="Обучение" layout="responsive" hint="Бесплатный курс в учебном пространстве">
           <AppButton type="button" variant="secondary" data-testid="platform-course-entry" @click="platformCourse.open()">{{ platformCourse.settingsLabel }}</AppButton>
         </AppSettingsRow>
         <section aria-labelledby="settings-group-feedback">
@@ -264,7 +264,10 @@
               Сбросить данные
             </AppButton>
           </AppSettingsRow>
-          <AppSettingsRow :label="profileActionLabel" layout="responsive">
+          <AppSettingsRow :label="profileActionLabel" layout="responsive"
+            :hint="authStore.isAuthenticated ? accountDeletionBillingWarning : undefined">
+            <NuxtLink v-if="authStore.isAuthenticated" class="subscription-link"
+              to="/terms#refund" target="_blank" rel="noopener noreferrer">Как отключить списания</NuxtLink>
             <AppButton type="button" variant="danger" :loading="profileActionBusy" @click="removeAccountProfile">
               <Trash2 :size="16" aria-hidden="true" />
               {{ profileActionLabel }}
@@ -293,6 +296,7 @@ import Tags from 'lucide-vue-next/dist/esm/icons/tags.js'
 import Trash2 from 'lucide-vue-next/dist/esm/icons/trash-2.js'
 import Upload from 'lucide-vue-next/dist/esm/icons/upload.js'
 import { browserPersonalSyncJournal, isSyncFingerprint, personalSyncFingerprint } from '~/shared/personalSyncPolicy'
+import { SHARED_EXPECTED_ACCOUNT_HEADER } from '~/shared/sharedAccountBinding'
 import { markDemoWorkspaceCleared } from '~/utils/accessStorage'
 import { persistWorkspaceStores } from '~/utils/emptyWorkspace'
 import { ACCENT_COLORS } from '~/utils/accentColors'
@@ -566,6 +570,7 @@ const profileActionLabel = computed(() =>
   authStore.isAuthenticated ? 'Удалить аккаунт' : 'Очистить профиль',
 )
 const profileActionBusy = ref(false)
+const accountDeletionBillingWarning = 'Удаление аккаунта не отменяет автопродление Robokassa. Если вы оформляли подписку, отключите списания отдельно.'
 
 async function removeAccountProfile() {
   if (profileActionBusy.value) return
@@ -581,7 +586,7 @@ async function removeAccountProfile() {
 
     const expectedId = authStore.currentUser?.id
     if (!expectedId) return
-    const ok = await confirm('Удалить аккаунт безвозвратно?')
+    const ok = await confirm(`Удалить аккаунт безвозвратно? ${accountDeletionBillingWarning}`)
     if (!ok) return
     const result = await authStore.deleteAccount(expectedId)
     if (!result.success) {
@@ -652,10 +657,12 @@ async function refreshBackupAvailability() {
     return
   }
   const ownerId = authStore.currentUser?.id
+  if (!ownerId) { backupAvailability.value = 'error'; return }
   try {
     const metadata = await backendFetch<{ exportedAt: string }>(getBackendUrl('/api/backup'), {
       ...getBackendFetchOptions(),
-      query: { metadata: '1' },
+      headers: { [SHARED_EXPECTED_ACCOUNT_HEADER]: ownerId },
+      query: { metadata: '1', userId: ownerId },
       retry: 0,
     })
     if (request !== backupRequest || ownerId !== authStore.currentUser?.id) return
@@ -773,8 +780,6 @@ async function applyRestoredWorkspace(
   const resumeShared = sharedSync.pauseForWorkspaceReplacement()
   try {
     if (!hydrateStoresFromWorkspace(workspace, expectedUserId)) throw new Error('Session changed during backup restore')
-    saveAutoBackup()
-    if (exportedAt) settingsStore.recordBackup()
     const normalized = buildCloudWorkspaceSnapshot()
     const raw = JSON.stringify(normalized)
     const local = await personalSyncFingerprint(normalized)
@@ -782,6 +787,8 @@ async function applyRestoredWorkspace(
     context.journal.acknowledge(expectedUserId, { cloud: baseFingerprint, local })
     context.journal.clearDraft(expectedUserId)
     context.journal.clearRestore(expectedUserId)
+    try { if (saveAutoBackup(expectedUserId) && exportedAt) settingsStore.recordBackup() }
+    catch { warning('Облачные данные восстановлены, но локальная резервная копия не записана.') }
     success('Данные восстановлены. Перезагружаем страницу…')
     window.location.reload()
   } finally { resumeShared() }
@@ -795,6 +802,7 @@ async function restoreServerWorkspace(owner: string, body: Record<string, unknow
       baseFingerprint: string
     }>(getBackendUrl('/api/backup/restore'), {
       method: 'POST',
+      headers: { [SHARED_EXPECTED_ACCOUNT_HEADER]: owner },
       ...getBackendFetchOptions(), retry: 0,
       body: { ...body, userId: owner, baseFingerprint: context.baseFingerprint },
     })
@@ -806,15 +814,41 @@ async function restoreServerWorkspace(owner: string, body: Record<string, unknow
   }
 }
 
-async function verifyBackupUserId() {
-  const expectedUserId = authStore.currentUser?.id
-  if (!expectedUserId || !(await authStore.verifySessionIdentity(expectedUserId))) {
+type WorkspaceMutationContext = {
+  owner: string | null
+  authMode: typeof authStore.authMode
+  authenticated: boolean
+  demo: boolean
+  cloud: boolean
+}
+
+function captureWorkspaceMutation(): WorkspaceMutationContext {
+  return {
+    owner: authStore.currentUser?.id || null,
+    authMode: authStore.authMode,
+    authenticated: authStore.isAuthenticated,
+    demo: accessStore.isDemo,
+    cloud: canUseServerBackup.value,
+  }
+}
+
+function sameWorkspaceMutation(context: WorkspaceMutationContext) {
+  const current = captureWorkspaceMutation()
+  return current.owner === context.owner && current.authMode === context.authMode &&
+    current.authenticated === context.authenticated && current.demo === context.demo && current.cloud === context.cloud
+}
+
+async function verifyBackupUserId(expectedUserId: string | null, context: WorkspaceMutationContext) {
+  if (!expectedUserId || !sameWorkspaceMutation(context) || authStore.currentUser?.id !== expectedUserId ||
+      !(await authStore.verifySessionIdentity(expectedUserId)) || !sameWorkspaceMutation(context)) {
     throw new Error('Unable to verify backup account')
   }
   return expectedUserId
 }
 
 function restoreLocalBackupAndReload(payload: unknown, message: string) {
+  // A local import cannot manufacture a cloud reset or bypass server CAS.
+  if (canUseServerBackup.value) throw new Error('Cloud workspace requires verified restore')
   const resumeShared = sharedSync.pauseForWorkspaceReplacement()
   try {
     if (!restoreBackupPayload(payload)) throw new Error('Restore failed')
@@ -824,27 +858,34 @@ function restoreLocalBackupAndReload(payload: unknown, message: string) {
 }
 
 function importData() {
+  if (backupBusy.value || accessStore.isDemo) return
+  const context = captureWorkspaceMutation()
   const input = document.createElement('input')
   input.type = 'file'
   input.accept = '.json,application/json'
   input.onchange = async (event: Event) => {
     const file = (event.target as HTMLInputElement).files?.[0]
-    if (!file) return
+    if (!file || backupBusy.value) return
+    if (!sameWorkspaceMutation(context)) {
+      notifyError('Аккаунт изменился. Откройте импорт заново.')
+      return
+    }
 
     busyAction.value = 'import'
     try {
       const parsed = JSON.parse(await file.text()) as BackupPayload
-      const workspace =
-        workspaceFromBackupPayload(parsed) ||
-        (parsed as { workspace?: ReturnType<typeof buildWorkspaceSnapshot> }).workspace
+      if (!sameWorkspaceMutation(context)) throw new Error('Account changed while reading backup')
+      if (!parsed || parsed.version !== 1) throw new Error('Invalid backup format')
+      const workspace = workspaceFromBackupPayload(parsed)
+      if (context.cloud && !workspace) throw new Error('No supported cloud workspace in backup')
+      const confirmed = await confirm(
+        'Импорт заменит текущие данные рабочего пространства данными из файла. Продолжить?',
+        { confirmLabel: 'Импортировать' }
+      )
+      if (!confirmed || !sameWorkspaceMutation(context)) return
 
-      if (!workspace) {
-        restoreLocalBackupAndReload(parsed, 'Данные импортированы. Перезагружаем страницу…')
-        return
-      }
-
-      if (canUseServerBackup.value) {
-        const expectedUserId = await verifyBackupUserId()
+      if (context.cloud) {
+        const expectedUserId = await verifyBackupUserId(context.owner, context)
         await restoreServerWorkspace(expectedUserId, {
           exportedAt: parsed.exportedAt || new Date().toISOString(),
           workspace,
@@ -852,6 +893,10 @@ function importData() {
         return
       }
 
+      if (!workspace) {
+        restoreLocalBackupAndReload(parsed, 'Данные импортированы. Перезагружаем страницу…')
+        return
+      }
       restoreLocalBackupAndReload({
         version: 1,
         exportedAt: parsed.exportedAt || new Date().toISOString(),
@@ -870,16 +915,16 @@ function importData() {
 
 async function restoreAutoBackup() {
   if (backupBusy.value || backupAvailability.value !== 'ready' || accessStore.isDemo) return
-  const ownerId = authStore.currentUser?.id
+  const context = captureWorkspaceMutation()
   const confirmed = await confirm(
     'Восстановить резервную копию? Текущие данные могут быть заменены данными из копии.',
     { confirmLabel: 'Восстановить' }
   )
-  if (!confirmed || ownerId !== authStore.currentUser?.id || backupBusy.value) return
+  if (!confirmed || !sameWorkspaceMutation(context) || backupBusy.value) return
   busyAction.value = 'restore'
   try {
-    if (canUseServerBackup.value) {
-      const expectedUserId = await verifyBackupUserId()
+    if (context.cloud) {
+      const expectedUserId = await verifyBackupUserId(context.owner, context)
       await restoreServerWorkspace(expectedUserId)
       return
     }
@@ -904,17 +949,19 @@ async function restoreAutoBackup() {
 }
 
 async function resetAllData() {
+  if (backupBusy.value) return
+  const context = captureWorkspaceMutation()
   const confirmed = await confirm(
     'Удалить задачи, доски, события календаря, теги, награды, уведомления и прогресс и сбросить настройки? Профиль и вход сохранятся.'
   )
-  if (!confirmed) return
+  if (!confirmed || !sameWorkspaceMutation(context) || backupBusy.value) return
 
   let resumeShared: (() => void) | undefined
   try {
+    const owner = context.cloud ? await verifyBackupUserId(context.owner, context) : context.owner
+    if (!sameWorkspaceMutation(context)) return
     resumeShared = sharedSync.pauseForWorkspaceReplacement()
-    const wasDemo = accessStore.isDemo
-    const owner = authStore.currentUser?.id
-    if (!wasDemo && owner && authStore.authMode !== 'local') {
+    if (context.cloud && owner) {
       const journal = browserPersonalSyncJournal()
       if (!journal.tab(owner) || journal.owner() !== owner || journal.blocked(owner) || journal.restoring(owner)) throw new Error('Sync requires reconciliation')
       const workspace = buildWorkspaceSnapshot()
@@ -927,11 +974,7 @@ async function resetAllData() {
       includePrefs: true,
       discardDemo: false,
     })
-    if (wasDemo) {
-      markDemoWorkspaceCleared()
-    } else {
-      sessionStorage.setItem('cof-workspace-reset', '1')
-    }
+    if (context.demo) markDemoWorkspaceCleared()
     persistWorkspaceStores()
     window.location.reload()
   } catch {

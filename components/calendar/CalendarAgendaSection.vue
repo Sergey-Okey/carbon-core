@@ -25,13 +25,14 @@
 </template>
 
 <script setup lang="ts">
-import { ref, useId } from 'vue'
+import { ref, useId, watch } from 'vue'
 import ChevronDown from 'lucide-vue-next/dist/esm/icons/chevron-down.js'
 
 const props = withDefaults(defineProps<{
   title: string
   heading?: 'h3' | 'h4'
   defaultOpen?: boolean
+  openRequest?: number
   triggerClass?: string
   bodyClass?: string
 }>(), {
@@ -43,6 +44,9 @@ const props = withDefaults(defineProps<{
 
 const sectionId = useId()
 const open = ref(props.defaultOpen)
+watch(() => props.openRequest, (request, previous) => {
+  if (typeof request === 'number' && request !== previous) open.value = true
+})
 </script>
 
 <style scoped lang="scss">

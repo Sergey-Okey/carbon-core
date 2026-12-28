@@ -12,7 +12,7 @@
       <HeaderUserMenu ref="userMenu" :open="isProfileModalOpen" :avatar="headerAvatar" @toggle="toggleProfileMenu"
         :name="headerDisplayName" :profile-active="route.path === '/profile'"
         :settings-active="route.path === '/app' && uiStore.activeNav === 'settings'"
-        @open-profile="openProfile" @open-timi="openTimi" @open-settings="openSettings" @logout="logout" />
+        @open-profile="openProfile" @open-settings="openSettings" @logout="logout" />
     </HeaderQuickActions>
     <LazyTimiAccessGate v-if="uiStore.showAiAgent && !isMobile && (route.path !== '/app' || uiStore.activeNav !== 'board')" mode="floating" @close="uiStore.closeAiAgent()" />
   </header>
@@ -107,17 +107,6 @@ async function openNotificationSettings() {
   settingsSection.value = 'notifications'
   await openSettings()
 }
-async function openTimi() {
-  activeSheet.value = 'none'
-  if (isMobile.value) {
-    uiStore.setActiveNav('board')
-    uiStore.setMobileMenuHidden(false)
-    if (route.path !== '/app') await navigateTo('/app')
-  } else {
-    uiStore.openAiAgent()
-  }
-}
-
 function openProfile() {
   activeSheet.value = 'none'
   navigateTo('/profile')

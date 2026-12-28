@@ -4,12 +4,21 @@ test('запрос на доске проходит от ввода до отв�
   test.skip(info.project.name === 'mobile', 'На телефоне сразу открыт чат')
   let release!: () => void
   const pending = new Promise<void>(resolve => { release = resolve })
+  // Keep the entire request lifecycle synthetic; the dock displays the real
+  // server phase rather than the previous hard-coded generic status.
+  await page.route('**/api/ai/demo-quota', route => route.fulfill({
+    json: { limit: 3, remaining: 3, resetAt: 0 },
+  }))
+  await page.route(/\/api\/ai\/progress(?:\?|$)/, route => route.fulfill({
+    json: { phase: 'model', label: 'Анализирую…' },
+  }))
   await page.route('**/api/ai/act', async route => {
     await pending
     await route.fulfill({
       json: {
         persisted: false,
         memory: [],
+        demoQuota: { limit: 3, remaining: 2, resetAt: Date.now() + 60_000 },
         reply: { message: 'Начните со встречи', question: null, options: [], actions: [] },
       },
     })
@@ -82,20 +91,24 @@ test('запрос на доске проходит от ввода до отв�
   await input.press('Enter')
   try {
     await expect(hub.locator('.dock-status__request')).toHaveCount(0)
-    await expect(hub.locator('.timi-panel__body').getByRole('status')).toHaveText('Готовлю ответ…')
+    const progress = hub.getByRole('region', { name: 'Ход выполнения' })
+    await expect(progress).toBeVisible()
+    await expect(progress.getByRole('status')).toHaveText('Анализирую…')
     await expect(hub.locator('.dock-status')).toHaveCount(0)
     await expect(hub.getByRole('button', { name: 'Свернуть Тими' })).toBeVisible()
     await page.emulateMedia({ reducedMotion: 'no-preference' })
     await expect(page.locator('.board-controls-drawer')).toHaveCSS('border-top-width', '1px')
-    await expect(hub.locator('.timi-avatar__pattern')).toHaveCSS('animation-name', 'timi-avatar-orbit')
-    await expect(hub.locator('.timi-avatar.is-thinking')).toBeVisible()
-    await expect.poll(() => hub.locator('.timi-avatar__twist').evaluate((el) => el.getAnimations()[0]?.effect?.getTiming().iterations)).toBe(Infinity)
+    const composerOrb = hub.getByRole('button', { name: 'Свернуть Тими' }).locator('.timi-avatar')
+    await expect(composerOrb.locator('.timi-avatar__pattern')).toHaveCSS('animation-name', /^timi-avatar-orbit(?:-[0-9a-f]{8})?$/)
+    await expect(composerOrb).toHaveClass(/is-thinking/)
+    await expect.poll(() => composerOrb.locator('.timi-avatar__twist').evaluate((el) => el.getAnimations()[0]?.effect?.getTiming().iterations)).toBe(Infinity)
     await page.emulateMedia({ reducedMotion: 'reduce' })
-    await expect(hub.locator('.timi-avatar__pattern')).toHaveCSS('animation-name', 'none')
+    await expect(composerOrb.locator('.timi-avatar__pattern')).toHaveCSS('animation-name', 'none')
   } finally {
     release()
   }
-  await expect(hub.getByRole('status')).toHaveText('Начните со встречи')
+  await expect(hub.getByRole('region', { name: 'Ход выполнения' })).toHaveCount(0)
+  await expect(hub.locator('.dock-status').getByRole('status')).toHaveText('Начните со встречи')
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await expect(hub.locator('.timi-avatar.is-thinking')).toHaveCount(0)
   await input.fill('Продолжим')

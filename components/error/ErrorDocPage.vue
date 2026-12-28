@@ -61,12 +61,13 @@
 
         <div class="actions">
           <AppButton variant="primary" @click="handlePrimaryAction">
-            <RefreshCw v-if="primaryAction === 'reload'" :size="17" />
-            <Home v-else :size="17" />
+            <RefreshCw v-if="primaryAction === 'reload'" :size="17" aria-hidden="true" />
+            <LogIn v-else-if="primaryAction === 'login'" :size="17" aria-hidden="true" />
+            <Home v-else :size="17" aria-hidden="true" />
             {{ primaryLabel }}
           </AppButton>
           <AppButton
-            v-if="primaryAction === 'reload'"
+            v-if="primaryAction !== 'home'"
             variant="secondary"
             @click="goHome"
           >
@@ -82,6 +83,7 @@
 
 <script setup lang="ts">
 import Home from 'lucide-vue-next/dist/esm/icons/house.js'
+import LogIn from 'lucide-vue-next/dist/esm/icons/log-in.js'
 import RefreshCw from 'lucide-vue-next/dist/esm/icons/refresh-cw.js'
 
 const props = withDefaults(
@@ -92,7 +94,7 @@ const props = withDefaults(
     description: string
     joke: string
     primaryLabel?: string
-    primaryAction?: 'home' | 'reload'
+    primaryAction?: 'home' | 'reload' | 'login'
   }>(),
   {
     primaryLabel: 'На главную',
@@ -110,14 +112,18 @@ const sticker = computed(() => {
   return 'face'
 })
 
-function goHome() {
+function goTo(path: '/' | '/auth?mode=login') {
   if (typeof window === 'undefined') return
   const err = useError()
   if (err.value) {
-    clearError({ redirect: '/' })
+    clearError({ redirect: path })
     return
   }
-  window.location.assign('/')
+  window.location.assign(path)
+}
+
+function goHome() {
+  goTo('/')
 }
 
 function handlePrimaryAction() {
@@ -126,6 +132,10 @@ function handlePrimaryAction() {
     return
   }
 
+  if (props.primaryAction === 'login') {
+    goTo('/auth?mode=login')
+    return
+  }
   goHome()
 }
 </script>

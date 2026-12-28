@@ -312,7 +312,7 @@ const {
   markAllRead: markAllReadHistory,
   markRead,
   isCloudMode,
-  applyUnreadSignal,
+  notificationOwnerKey,
 } = useNotification()
 const friendsApi = useFriends()
 const sharedSync = useSharedBoardSync()
@@ -341,10 +341,11 @@ function keepMobileFocus(event: KeyboardEvent) {
 
 async function confirmClearHistory() {
   if (!totalCount.value || historyLoading.value || busyId.value || confirmingClear.value) return
+  const owner = notificationOwnerKey()
   confirmingClear.value = true
   try {
     const approved = await confirm('Очистить историю уведомлений?', { confirmLabel: 'Очистить' })
-    if (!approved) return
+    if (!approved || notificationOwnerKey() !== owner) return
     clearInbox()
   } finally {
     confirmingClear.value = false
@@ -596,8 +597,8 @@ function refreshVisibleInbox() {
   if (!document.hidden && isCloudMode()) void refreshHistory()
 }
 
-function handlePushSignal(signal: PushNotificationSignal) {
-  applyUnreadSignal(signal.unread)
+function handlePushSignal(_signal: PushNotificationSignal) {
+  // The unbound browser push signal may belong to a prior session. Re-read the current account.
   void refreshHistory()
 }
 
@@ -605,6 +606,12 @@ function startPushSignal() {
   if (stopPushSignal || !pushSignalChannel || !isCloudMode()) return
   stopPushSignal = pushSignalChannel.onSignal(handlePushSignal)
 }
+
+watch(notificationOwnerKey, () => {
+  stopPushSignal?.()
+  stopPushSignal = null
+  if (isCloudMode()) { startPushSignal(); void refreshHistory(); void seedReminderRules() }
+})
 
 onMounted(() => {
   document.addEventListener('click', handleDocumentClick)
@@ -969,7 +976,7 @@ onBeforeUnmount(() => {
   .sheet-backdrop {
     display: block;
     position: fixed;
-    inset: 0;
+    inset: var(--header-sheet-offset) 0 0;
     z-index: calc(var(--z-modal) - 1);
     margin: 0;
     padding: 0;

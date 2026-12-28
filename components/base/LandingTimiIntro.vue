@@ -18,12 +18,14 @@
           <TimiAvatar ref="composerOrb" :size="30" spin :thinking="pending" />
           <AppInput :model-value="draft" class="timi-intro__input" type="text" size="md" :maxlength="240"
             @update:model-value="draft = String($event ?? '')"
-            autocomplete="off" placeholder="Спросите Тими…" aria-label="Вопрос Тими" />
+            autocomplete="off" placeholder="Спросите Тими…" aria-label="Вопрос Тими"
+            aria-describedby="landing-timi-preview-hint" />
           <AppButton type="submit" variant="primary" icon-only size="sm"
             aria-label="Спросить Тими" :disabled="pending || !draft.trim()">
             <ArrowUp :size="17" aria-hidden="true" />
           </AppButton>
         </form>
+        <p id="landing-timi-preview-hint" class="timi-intro__hint">Демо Тими. Не указывайте личные данные.</p>
       </div>
 
       <div class="timi-intro__reply" role="status" aria-atomic="true">
@@ -77,6 +79,7 @@ const smileIndex = ref(-1)
 const smilePosition = computed(() => smileSpots[smileIndex.value] ?? smileSpots[0])
 const draft = ref('')
 const pending = ref(false)
+const PREVIEW_TIMEOUT_MS = 15_000
 let previewRequest: AbortController | undefined
 const composerOrb = ref<{ playBurst: () => void } | null>(null)
 let pulsePreview: (() => void) | undefined
@@ -98,27 +101,43 @@ async function submitPreview() {
   pulsePreview?.()
 
   let message: string
+  let timedOut = false
+  let rejectCancelled = () => {}
+  const cancelled = new Promise<never>((_, reject) => {
+    rejectCancelled = () => reject(new Error('Preview cancelled'))
+    controller.signal.addEventListener('abort', rejectCancelled, { once: true })
+  })
+  // The backend model call is bounded to 9s; keep browser transport bounded too.
+  const timeout = window.setTimeout(() => {
+    timedOut = true
+    controller.abort()
+  }, PREVIEW_TIMEOUT_MS)
   try {
-    const reply = await $fetch<{ message: string }>('/api/ai/landing', {
+    const reply = await Promise.race([$fetch<{ message: string }>('/api/ai/landing', {
       method: 'POST',
       body: { text: question },
       credentials: 'omit',
       signal: controller.signal,
       retry: 0,
-    })
+    }), cancelled])
+    if (typeof reply?.message !== 'string' || !reply.message.trim()) throw new Error('Empty preview response')
     message = reply.message
   } catch (error) {
-    if (controller.signal.aborted) return
+    if (controller.signal.aborted && !timedOut) return
     const code = error && typeof error === 'object' && 'statusCode' in error ? error.statusCode : null
-    message = code === 429
+    message = timedOut ? 'Тими не успел ответить. Попробуйте ещё раз.' : code === 429
       ? 'Лимит вопросов исчерпан. Попробуйте чуть позже.'
       : code === 400 ? 'Переформулируйте вопрос без паролей и ключей.' : 'Тими пока не отвечает. Попробуйте ещё раз.'
     if (!draft.value) draft.value = question
   } finally {
-    pending.value = false
-    if (previewRequest === controller) previewRequest = undefined
+    window.clearTimeout(timeout)
+    controller.signal.removeEventListener('abort', rejectCancelled)
+    if (previewRequest === controller) {
+      previewRequest = undefined
+      pending.value = false
+    }
   }
-  if (controller.signal.aborted) return
+  if (controller.signal.aborted && !timedOut) return
   replyText.value = message
   if (!availableEmojis.length) {
     availableEmojis = emojis.map((_, index) => index)
@@ -518,6 +537,14 @@ onBeforeUnmount(() => {
   inline-size: min(100%, 32rem);
   justify-self: center;
   min-inline-size: 0;
+}
+
+.timi-intro__hint {
+  margin: var(--space-2) 0 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+  line-height: var(--leading-normal);
+  text-align: center;
 }
 
 .timi-intro__form {

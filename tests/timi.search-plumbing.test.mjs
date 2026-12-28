@@ -70,6 +70,10 @@ test('Timi searches before the model and returns exact sources; Commons image UR
       assert.match(context,/public\.example\.test\/fact/)
       return Response.json({choices:[{message:{content:JSON.stringify({message:'Подтверждённое описание: [источник](https://public.example.test/fact) и [выдумка](https://bad.example.test/guess)'})}}]})
     }
+    if (mode === 'local') {
+      assert.match(context,/Какие задачи на сегодня/iu)
+      return Response.json({choices:[{message:{content:JSON.stringify({message:'Начни с ближайшей задачи на доске.',actions:[]})}}]})
+    }
     if (mode === 'stable') {
       assert.match(context,/ничего не дал/)
       return Response.json({choices:[{message:{content:JSON.stringify({message:'По общим сведениям это понятие относится к истории.'})}}]})
@@ -114,6 +118,17 @@ test('Timi searches before the model and returns exact sources; Commons image UR
   assert.equal(caution.searched,null)
   assert.deepEqual(caution.sources,[])
   assert.match(caution.reply.message,/Не удалось проверить источник/)
+  const { resetRateLimits } = await jiti.import('../server/utils/rateLimit.ts')
+  resetRateLimits()
+  mode='local'
+  const before=calls.length
+  const local=await send('Какие задачи на сегодня?')
+  assert.equal(local.status,200)
+  const localBody=await local.json()
+  assert.equal(localBody.reply.message,'Начни с ближайшей задачи на доске.')
+  assert.equal(localBody.searched,null)
+  assert.deepEqual(localBody.sources,[])
+  assert.deepEqual(calls.slice(before),['polza.ai'])
 })
 test('actual history repository round-trips the sources next to the correct assistant response', async t => {
   const prior = globalThis.useRuntimeConfig

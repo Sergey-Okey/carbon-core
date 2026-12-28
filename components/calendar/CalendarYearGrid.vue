@@ -329,11 +329,26 @@ function activityStyle(day: YearDay) {
   }
 }
 
+@media (min-width: 768px) and (max-width: 1023px) {
+  .year-grid__months {
+    flex: 0 0 auto;
+    grid-template-rows: none;
+    grid-auto-rows: 1fr;
+  }
+
+  .year-month__grid {
+    flex: 0 0 auto;
+    grid-template-rows: repeat(6, var(--space-5));
+  }
+}
+
 @media (max-width: 767px) {
   .year-grid__months {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     grid-template-rows: none;
-    grid-auto-rows: max-content;
+    // Equal-height implicit rows use the tallest month rather than each
+    // row's individual header/content height.
+    grid-auto-rows: 1fr;
     flex: 0 0 auto;
   }
 
@@ -342,7 +357,22 @@ function activityStyle(day: YearDay) {
   }
 
   .year-month__head {
-    flex-wrap: wrap;
+    // Reserve the same two-line heading even when a month lacks a badge or
+    // count. Weekday and six-date rows then align across the complete grid.
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: var(--space-6) var(--space-5);
+    align-items: center;
+    gap: var(--space-1);
+  }
+
+  .year-month__meta { min-inline-size: 0; }
+
+  .year-month__count {
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .year-month__weekdays,

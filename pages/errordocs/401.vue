@@ -5,8 +5,8 @@
     title="Сюда пускают только после знакомства"
     description="Чтобы открыть эту часть приложения, сначала войдите в профиль."
     joke="Дверь не заперта. Она просто делает вид, что очень серьёзная."
-    primary-label="На главную"
-    primary-action="home"
+    primary-label="Войти"
+    primary-action="login"
   />
 </template>
 

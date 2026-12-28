@@ -1,9 +1,10 @@
 import type { Edge } from '@vue-flow/core'
 import { defineStore } from 'pinia'
 import { v4 as uuidv4 } from 'uuid'
-import { ref, shallowRef, watch } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 import type { BoardDoc, Branch, BranchId, Milestone } from '~/types/branch.types'
 import { MAX_BOARDS } from '~/types/branch.types'
+import type { Task } from '~/types/task.types'
 import { accessAwareStorage } from '~/utils/accessStorage'
 import { centralizePortHandle, parsePortHandle, portHandleId } from '~/utils/boardPorts'
 import { isHorizonTask } from '~/utils/taskArchive'
@@ -179,7 +180,19 @@ export const useBranchesStore = defineStore(
     const branches = ref<Branch[]>([])
     const edges = shallowRef<Edge[]>([])
     const graphRevision = ref(0)
+    // Runtime-only notification, intentionally excluded from the persisted Pinia state.
+    const remoteGraphUpdateCounter = ref(0)
+    const remoteGraphUpdate = computed(() => remoteGraphUpdateCounter.value)
     const lastTouchedBranchId = ref('')
+    // Lazily track task-array membership/IDs, retaining the first match as find did.
+    // Values are reactive task objects: status/type edits do not rebuild this index.
+    const taskById = computed(() => {
+      const indexed = new Map<string, Task>()
+      for (const task of useTasksStore().tasks) {
+        if (!indexed.has(task.id)) indexed.set(task.id, task)
+      }
+      return indexed
+    })
     let syncingBoard = false
 
     function flushActiveBoard(opts?: { touch?: boolean }) {
@@ -422,6 +435,7 @@ export const useBranchesStore = defineStore(
           branches: doc.branches,
           edges: doc.edges,
         })
+        if (doc.id === activeBoardId.value) remoteGraphUpdateCounter.value += 1
         return existing
       }
       if (!canAddBoard()) return null
@@ -497,6 +511,7 @@ export const useBranchesStore = defineStore(
           }
         }
       }
+      if (doc.id === activeBoardId.value) remoteGraphUpdateCounter.value += 1
     }
 
     function deleteBoard(boardId: string) {
@@ -698,7 +713,11 @@ export const useBranchesStore = defineStore(
     }
 
     function syncBranchTaskIds(branch: Branch) {
-      branch.taskIds = collectBranchTaskIds(branch)
+      const next = collectBranchTaskIds(branch)
+      const previous = branch.taskIds
+      if (!Array.isArray(previous) || previous.length !== next.length || next.some((id, i) => previous[i] !== id)) {
+        branch.taskIds = next
+      }
     }
 
     function syncAllBranchTaskIds() {
@@ -734,9 +753,9 @@ export const useBranchesStore = defineStore(
     }
 
     function updateMilestoneStatus(milestone: Milestone) {
-      const tasksStore = useTasksStore()
+      const indexed = taskById.value
       const linkedHorizon = milestone.taskIds
-        .map((id) => tasksStore.tasks.find((task) => task.id === id))
+        .map((id) => indexed.get(id))
         .filter(
           (task): task is NonNullable<typeof task> =>
             Boolean(task) && isHorizonTask(task!.type)
@@ -942,11 +961,11 @@ export const useBranchesStore = defineStore(
     }
 
     function getBranchHorizonTasks(branchId: string) {
-      const tasksStore = useTasksStore()
       const branch = branches.value.find((item) => item.id === branchId)
       if (!branch) return []
+      const indexed = taskById.value
       return collectBranchTaskIds(branch)
-        .map((id) => tasksStore.tasks.find((task) => task.id === id))
+        .map((id) => indexed.get(id))
         .filter(
           (task): task is NonNullable<typeof task> =>
             Boolean(task) && isHorizonTask(task!.type)
@@ -1670,6 +1689,7 @@ export const useBranchesStore = defineStore(
       branches,
       edges,
       graphRevision,
+      remoteGraphUpdate,
       lastTouchedBranchId,
       canAddBoard,
       setActiveBoard,

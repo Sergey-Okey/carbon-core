@@ -1,4 +1,5 @@
 import { createError, readBody } from 'h3'
+import { requireAccountMutationBinding } from '../utils/accountMutationBinding'
 import { isAuthDatabaseConfigured } from '../utils/authStorage'
 import {
   parseServerBackup,
@@ -17,9 +18,15 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 401, statusMessage: 'Authentication required' })
   }
 
+  requireAccountMutationBinding(event, session.id)
+  const body = await readBody(event).catch(() => {
+    throw createError({ statusCode: 400, statusMessage: 'Invalid backup payload' })
+  })
+  if (body?.userId !== undefined && body.userId !== session.id) {
+    throw createError({ statusCode: 409, statusMessage: 'Session identity mismatch' })
+  }
   let backup: ServerBackupRecord
   try {
-    const body = await readBody(event)
     if (body?.workspace) {
       backup = parseServerBackup({
         version: body.ai ? 2 : 1,
@@ -53,6 +60,7 @@ export default defineEventHandler(async (event) => {
   return {
     ok: true,
     mode: result.mode,
-    exportedAt: backup.exportedAt,
+    exportedAt: result.backup.exportedAt,
+    kept: 'kept' in result && result.kept === true,
   }
 })

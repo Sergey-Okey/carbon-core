@@ -3,11 +3,12 @@
     v-if="launchReady"
     ref="navEl"
     class="nav-island"
-    :class="{ 'is-mobile': isMobile, 'is-hidden': isMobile && uiStore.mobileMenuHidden }"
+    :class="{ 'is-mobile': isMobile, 'is-hidden': navigationHidden }"
     aria-label="Основная навигация"
+    :aria-hidden="navigationHidden ? 'true' : undefined"
     @click.capture="restoreHiddenMenu"
   >
-    <div class="nav-track">
+    <div class="nav-track" :inert="navigationHidden">
       <button
         v-for="item in navItems"
         :key="item.id"
@@ -15,6 +16,7 @@
         class="nav-item"
         :class="{ active: route.path === '/app' && uiStore.activeNav === item.id }"
         :aria-label="item.label"
+        :tabindex="navigationHidden ? -1 : undefined"
         :data-tooltip="isMobile ? undefined : item.label"
         data-tooltip-position="right"
         :aria-current="route.path === '/app' && uiStore.activeNav === item.id ? 'page' : undefined"
@@ -45,6 +47,7 @@ const router = useRouter()
 const { launchReady } = useLaunchGate()
 
 const isMobile = ref(import.meta.client ? isMobileViewportNow() : true)
+const navigationHidden = computed(() => isMobile.value && uiStore.mobileMenuHidden)
 const navEl = ref<HTMLElement | null>(null)
 let navWheelBound = false
 

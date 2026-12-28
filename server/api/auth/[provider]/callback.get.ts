@@ -53,11 +53,12 @@ export default defineEventHandler(async (event) => {
     const welcomeQuery = created ? '&welcome=1' : ''
     return sendRedirect(event, `/app?oauth=success&refresh=1${welcomeQuery}`)
   } catch (error) {
-    console.error('[auth] oauth callback failed', provider, error)
     const statusCode =
       typeof error === 'object' && error !== null && 'statusCode' in error
         ? Number((error as { statusCode?: unknown }).statusCode)
         : 0
+    // Raw upstream errors can contain credentials, request details or account data.
+    console.error('[auth] oauth callback failed', { provider, statusCode: Number.isInteger(statusCode) && statusCode > 0 ? statusCode : 500 })
     const reason =
       statusCode === 402
         ? 'subscription'

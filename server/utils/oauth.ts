@@ -14,6 +14,7 @@ export type OAuthClient = 'web' | 'mobile'
 export const MOBILE_OAUTH_REDIRECT = 'cofboard://auth-callback'
 const handoffPurpose = 'mobile-oauth'
 const handoffTtlSeconds = 120
+const oauthStageTimeoutMs = 10_000
 
 export type OAuthProfile = {
   id: string
@@ -162,6 +163,7 @@ export async function exchangeOAuthCode(
     provider === 'google' ? 'https://oauth2.googleapis.com/token' : 'https://oauth.yandex.ru/token'
   const tokenResponse = await fetch(tokenUrl, {
     method: 'POST',
+    signal: AbortSignal.timeout(oauthStageTimeoutMs),
     headers: { 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
       client_id: credentials.clientId,
@@ -178,8 +180,10 @@ export async function exchangeOAuthCode(
 
   if (provider === 'google') {
     const response = await fetch('https://openidconnect.googleapis.com/v1/userinfo', {
+      signal: AbortSignal.timeout(oauthStageTimeoutMs),
       headers: { authorization: `Bearer ${token.access_token}` },
     })
+    if (!response.ok) throw createError({ statusCode: 401, statusMessage: 'OAuth profile request failed' })
     const profile = (await response.json()) as {
       sub?: string
       email?: string
@@ -187,7 +191,7 @@ export async function exchangeOAuthCode(
       name?: string
       picture?: string
     }
-    if (!response.ok || profile.email_verified !== true) {
+    if (profile.email_verified !== true) {
       throw createError({ statusCode: 401, statusMessage: 'OAuth email must be verified' })
     }
     return normalizeProfile(
@@ -200,8 +204,10 @@ export async function exchangeOAuthCode(
   }
 
   const response = await fetch('https://login.yandex.ru/info?format=json', {
+    signal: AbortSignal.timeout(oauthStageTimeoutMs),
     headers: { authorization: `OAuth ${token.access_token}` },
   })
+  if (!response.ok) throw createError({ statusCode: 401, statusMessage: 'OAuth profile request failed' })
   const profile = (await response.json()) as {
     id?: string
     default_email?: string

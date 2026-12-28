@@ -26,14 +26,16 @@
 
     <header v-if="!isMobile" class="timi-hub__bar">
       <TimiAvatar :size="28" spin :thinking="status === 'typing'" />
-      <button
+      <AppButton
         type="button"
+        variant="ghost"
+        icon-only
         class="timi-hub__bar-close"
         aria-label="Закрыть Тими"
         @click="uiStore.closeAiAgent()"
       >
-        <X :size="16" aria-hidden="true" />
-      </button>
+        <X :size="18" aria-hidden="true" />
+      </AppButton>
     </header>
 
     <header v-if="!messages.length || voiceActive" class="timi-hub__head">
@@ -331,9 +333,10 @@ function closeDock() {
 }
 
 function onEscape(event: KeyboardEvent) {
-  if (!onBoard.value || event.isComposing || event.defaultPrevented) return
+  if (event.isComposing || event.defaultPrevented || (isMobile.value && !onBoard.value)) return
   event.stopPropagation()
-  closeDock()
+  if (onBoard.value) closeDock()
+  else uiStore.closeAiAgent()
 }
 
 watch(activeChatId, () => { showSummary.value = false })
@@ -824,7 +827,7 @@ onBeforeUnmount(() => {
   if (composerPositionFrame) cancelAnimationFrame(composerPositionFrame)
 })
 
-watch(() => auth.currentUser?.id, () => { void loadHistory() }, { flush: 'sync' })
+watch([() => auth.currentUser?.id, () => auth.cloudSessionStatus], () => { void loadHistory() }, { flush: 'sync' })
 watch(pendingCard, card => { if (!card) void loadHistory() })
 
 watch(status, (nextStatus) => {
@@ -1147,7 +1150,8 @@ watch(
       )
     );
     min-block-size: 0;
-    z-index: var(--z-dropdown);
+    // Floating chat remains below real modal dialogs.
+    z-index: calc(var(--z-modal) - 1);
     border: var(--ui-border);
     border-radius: calc(var(--radius-lg) + var(--space-2));
     @include ui-clear-glass(var(--board-toolbar-surface));
@@ -1168,33 +1172,8 @@ watch(
   }
 
   .timi-hub__bar-close {
-    display: inline-flex;
     flex: 0 0 auto;
-    align-items: center;
-    justify-content: center;
-    inline-size: var(--space-8);
-    block-size: var(--space-8);
-    padding: 0;
-    border: none;
-    border-radius: var(--radius-full);
-    background: none;
     color: var(--timi-ink-dim);
-    cursor: pointer;
-    touch-action: manipulation;
-    transition:
-      background var(--duration-fast) var(--ease-standard),
-      color var(--duration-fast) var(--ease-standard);
-
-    &:hover,
-    &:focus-visible {
-      background: color-mix(in srgb, var(--color-accent) 10%, transparent);
-      color: var(--color-text-primary);
-    }
-
-    &:focus-visible {
-      outline: 2px solid color-mix(in srgb, var(--color-accent) 40%, transparent);
-      outline-offset: 1px;
-    }
   }
 
   .timi-hub__canvas {

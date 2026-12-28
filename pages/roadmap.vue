@@ -37,6 +37,7 @@
       ref="mapRef"
       class="roadmap-map"
       aria-label="Путь развития COF Board"
+      tabindex="0"
       :class="{ 'is-ready': ready }"
       :style="{ '--progress': `${progress}%`, '--cols': items.length }"
     >
@@ -73,7 +74,7 @@
             </div>
 
             <article class="roadmap-node__card">
-              <h2 class="roadmap-node__title">
+              <h2 class="roadmap-node__title" :aria-label="`${item.title}: ${statusLabel(item)}`">
                 <span class="roadmap-node__name">{{ item.title }}</span>
                 <span
                   v-if="item.status === 'progress' || item.goal"
@@ -117,7 +118,7 @@ useSeoMeta({
 
 const mapRef = ref<HTMLElement | null>(null)
 const ready = ref(false)
-const { currentId, items, progress, flag } = useRoadmap()
+const { currentId, items, progress, flag, statusLabel } = useRoadmap()
 
 let scrollTarget = 0
 let scrollRaf = 0
@@ -136,13 +137,19 @@ function tickScroll() {
 
   const current = el.scrollLeft
   const delta = scrollTarget - current
-  if (Math.abs(delta) < 0.4) {
+  // CSS-pixel quantization can stall easing just short of the target.
+  if (Math.abs(delta) <= 2) {
     el.scrollLeft = scrollTarget
     scrollRaf = 0
     return
   }
 
   el.scrollLeft = current + delta * 0.22
+  if (Math.abs(el.scrollLeft - current) < 0.1) {
+    el.scrollLeft = scrollTarget
+    scrollRaf = 0
+    return
+  }
   scrollRaf = requestAnimationFrame(tickScroll)
 }
 
@@ -151,15 +158,27 @@ function onMapWheel(event: WheelEvent) {
   if (!el || window.matchMedia('(max-width: 767px)').matches) return
   if (el.scrollWidth <= el.clientWidth) return
   if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) {
-    scrollTarget = clampScroll(el, el.scrollLeft + event.deltaX)
+    if (scrollRaf) cancelAnimationFrame(scrollRaf)
+    scrollRaf = 0
+    scrollTarget = el.scrollLeft
     return
   }
 
-      event.preventDefault()
-  scrollTarget = clampScroll(
-    el,
-    (scrollRaf ? scrollTarget : el.scrollLeft) + event.deltaY
-  )
+  const base = scrollRaf ? scrollTarget : el.scrollLeft
+  const next = clampScroll(el, base + event.deltaY)
+  // At either end, leave the wheel to normal page scrolling.
+  const max = el.scrollWidth - el.clientWidth
+  if (Math.abs(next - base) < 0.4 || (event.deltaY < 0 && base <= 2) ||
+      (event.deltaY > 0 && max - base <= 2)) return
+
+  event.preventDefault()
+  scrollTarget = next
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (scrollRaf) cancelAnimationFrame(scrollRaf)
+    scrollRaf = 0
+    el.scrollLeft = next
+    return
+  }
   if (!scrollRaf) scrollRaf = requestAnimationFrame(tickScroll)
 }
 
@@ -705,6 +724,11 @@ onBeforeUnmount(() => {
       background: color-mix(in srgb, var(--accent) 88%, transparent);
     }
   }
+}
+
+.roadmap-map:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
 }
 
 @media (min-width: 768px) {

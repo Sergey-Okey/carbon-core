@@ -24,3 +24,22 @@ export function resolveE2ETarget(configured, allowRemote) {
   }
   return target
 }
+
+/**
+ * Return a local development launch specification for the validated target.
+ * HTTPS or deliberately authorized non-local fixtures must already be running;
+ * never create or reuse an unrelated HTTP dev process for those targets.
+ * @param {string} target
+ * @param {Record<string, string | undefined>} env
+ */
+export function resolveE2EWebServer(target, env = {}) {
+  const url = new URL(target)
+  const host = url.hostname.toLowerCase()
+  if (!LOOPBACK_HOSTS.has(host) || url.protocol !== 'http:') return undefined
+  const port = url.port || '80'
+  const loopback = host === '[::1]' ? '::1' : host
+  return {
+    command: 'npm run dev -- ' + port + ' --host ' + loopback,
+    reuseExistingServer: !env.CI && env.COF_E2E_REUSE_SERVER === '1',
+  }
+}

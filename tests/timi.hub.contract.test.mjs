@@ -343,7 +343,12 @@ test('mobile menu is controlled by the composer handle and vertical swipes, not 
   assert.match(panel, /return props\.mobileWorkspace \? 26 :/)
   assert.match(panel, /props\.mobileWorkspace && keyboardOpen\.value\) return/)
 
-  assert.match(nav, /'is-hidden': isMobile && uiStore\.mobileMenuHidden/)
+  assert.match(nav, /const navigationHidden = computed\(\(\) => isMobile\.value && uiStore\.mobileMenuHidden\)/)
+  assert.match(nav, /'is-hidden': navigationHidden/)
+  assert.match(nav, /:aria-hidden="navigationHidden \? 'true' : undefined"/)
+  assert.match(nav, /class="nav-track" :inert="navigationHidden"/)
+  assert.match(nav, /:tabindex="navigationHidden \? -1 : undefined"/)
+  assert.match(nav, /@click\.capture="restoreHiddenMenu"/)
   const hidden = nav.match(/&\.is-hidden \{([\s\S]*?)\n {4}\}/)
   assert.ok(hidden, 'нет ветки .is-hidden в мобильной стилизации навбара')
   assert.match(hidden[1], /transform: translateY\(calc\(100% - var\(--space-5\)\)\)/)

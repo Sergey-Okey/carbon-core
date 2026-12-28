@@ -1,7 +1,8 @@
+import { requireOptionalAccountBinding } from '../../utils/accountMutationBinding'
 import { MAX_TIMI_PLAN_STAGES, MAX_TIMI_STAGE_TASKS, MAX_TIMI_PLAN_TEXT, normalizeTimiPlanStages, requestedTimiPlanCounts, timiPlanCountsPossible, timiPlanMeetsCounts, wantsTimiPlanTree, hasTimiPlanBranching } from '../../../shared/timiPlanLimits'
 import { getActorSubscription } from '../../utils/subscriptionEntitlement'
 import { authorizeWorkspaceActions, workspaceBoardIntent } from '../../utils/timiWorkspaceActions'
-import { requestedTaskObject, unsupportedHabitFrequency } from '../../../shared/timiWorkspaceIntent'
+import { accountWorkspaceIntent, branchTransferIntent, requestedTaskObject, unsupportedHabitFrequency } from '../../../shared/timiWorkspaceIntent'
 import { withTimiProgress } from '../../utils/timiProgress'
 import { withTimiBudget, throwIfTimiBudgetExhausted, TimiBudgetError, configureTimiPlanningBudget } from '../../utils/timiBudget'
 import { inspectTimiActionsForAccount } from '../../utils/timiAuthority'
@@ -30,7 +31,7 @@ import { acceptsNativeTools, incompleteTimiResponse, requestTimiResult, requestT
 import type { TimiAction, TimiReply } from '../../utils/aiProtocol'
 import { bulkArchiveActions, CANCEL_ACTION, clearConfirmation, CONFIRM_ACTION, consumeConfirmation, isBulkArchiveRequest, needsActionConfirmation, prepareConfirmation, stageConfirmation } from '../../utils/timiConfirm'
 import { parseSupportFeedback, supportApproaches, type SupportApproach } from '../../utils/timiSupportFeedback'
-import { normalizeReply } from '../../utils/aiProtocol'
+import { normalizeReply, requestsTimiCode } from '../../utils/aiProtocol'
 import { hasStageTaskBundle, needsStageTaskBundle, needsTimiAnswerExpansion, removeTimiPreamble } from '../../utils/timiResponseQuality'
 import { AiProviderError, prepareTimiResult, requestChatCompletion, type ChatMessage } from '../../utils/aiProvider'
 import { collectTimiSearch, formatTimiAnswerLinks, wantsTimiInlineLinks, keepVerifiedLinks, publicSearchQuery, refinedPublicSearchQuery, requiresTimiWebSearch, isTimiCurrentQuestion, hasTimiCurrentEvidence, timiWebMode, type TimiSearchEvidence } from '../../utils/aiSearch'
@@ -134,6 +135,7 @@ function envInt(name: string, fallback: number): number {
 export async function runTimiAct(event: H3Event, regenerate = false) {
   const deadline = Date.now() + 80_000 // keep time for the response below the proxy's 90s timeout
   const session = readOAuthSession(event)
+  requireOptionalAccountBinding(event, session?.id)
   if (regenerate && !session) throw createError({ statusCode: 401, statusMessage: 'Войдите в аккаунт.' })
   const guestLimit = envInt('AI_RATE_LIMIT_GUEST', 5)
   const userLimit = envInt('AI_RATE_LIMIT_USER', 20)
@@ -247,7 +249,7 @@ async function respondToTimi(
   if (/(?:sk-[a-zA-Z0-9_-]{16,}|pza_[a-zA-Z0-9_-]{15,}|-----BEGIN [A-Z ]*PRIVATE KEY)/u.test(userText)) return local(guideReply('Не отправляй ключи и пароли в чат. Я ничего не сохранил и не передал модели.'))
   const userMemoryCommand = parseTimiUserMemoryCommand(userText)
   if (userMemoryCommand) {
-    if (userMemoryCommand.kind === 'invalid') return local(guideReply('Не удалось распознать поле. Можно сохранять имя, возраст, город, профессию, навыки, долгосрочную цель и предпочтения.'))
+    if (userMemoryCommand.kind === 'invalid') return local(guideReply('Ничего не сохранил. Укажи один факт за сообщение: имя, возраст, город, профессию, навыки, долгосрочную цель или предпочтения.'))
     if (regenerate || voiceInput) return local(guideReply('Настройку постоянной памяти можно выполнить текстом.'))
     if (!session?.id || !profileAvailable) return local(guideReply('Войди в аккаунт с подключённой базой, чтобы пользоваться постоянной памятью. Ничего не изменил.'))
     try {
@@ -494,6 +496,7 @@ async function respondToTimi(
       : 'Не удалось проверить актуальные сведения. Повтори попытку.', data: { code: 'TIMI_SEARCH_UNAVAILABLE' } })
   }
 
+  const requestedCode = !voiceInput && !planRequest && !boardRequest && !stagePreview && requestsTimiCode(userText)
   const messages: ChatMessage[] = [
     { role: 'system', content: TIMI_SYSTEM_PROMPT },
     ...(richPresentation?[{role:'system' as const,content:webPresentation?TIMI_WEB_PRESENTATION_PROMPT:TIMI_NATIVE_PRESENTATION_PROMPT}]:[]),
@@ -573,7 +576,7 @@ async function respondToTimi(
     })
   }
 
-  let reply = normalizeReply(raw)
+  let reply = normalizeReply(raw, requestedCode)
   if (!reply) {
     try {
       const repairRaw = await complete([
@@ -585,7 +588,7 @@ async function respondToTimi(
             'Ответ не разобрался как JSON. Верни тот же ответ строго одним JSON-объектом с полями message, question, options, actions, memory, widget, liveWidget. Без текста до и после.',
         },
       ])
-      reply = normalizeReply(repairRaw)
+      reply = normalizeReply(repairRaw, requestedCode)
       if (reply) raw = repairRaw
     } catch {
       // The normalizer rejects the unrepaired response below with a safe 502.
@@ -623,7 +626,7 @@ async function respondToTimi(
           ? 'Пользователь просит новый этап с задачами вместе. Верни одно действие createMilestone с title, branch при необходимости и массивом tasks. Если ветка неясна, задай один вопрос и не возвращай действий. Строго JSON.'
           : 'Выполни исходную просьбу сейчас. Сразу дай конкретный ответ или первые шаги без вступления и обещаний. Если пользователь изменил условия, учти новые ограничения и пересмотри только ту часть решения, на которую они влияют. Не выдумывай факты. Задай один точный вопрос, только если без уточнения нельзя продолжить. Верни тот же JSON-формат.' },
       ])
-      const expanded = normalizeReply(expandedRaw)
+      const expanded = normalizeReply(expandedRaw, requestedCode)
       if (expanded && (missingStageTasks ? (expanded.question || hasStageTaskBundle(expanded.actions)) : !needsExpansion(expanded))) {
         toolProposals = []
         raw = expandedRaw
@@ -648,7 +651,7 @@ async function respondToTimi(
           { role: 'assistant', content: raw },
           { role: 'system', content: found.block },
         ])
-        const second = normalizeReply(secondRaw)
+        const second = normalizeReply(secondRaw, requestedCode)
         if (second) {
           reply = { ...second, search: null }
           // No execution proposals carried over from a pre-search answer.
@@ -683,7 +686,7 @@ async function respondToTimi(
   if(planShapeIssue(reply,shapeCandidates)) {
     if(deadline-Date.now()>10_000)try {
       const retriedRaw=await complete([...context,{role:'system',content:'Предыдущий план не соответствует запросу. Сформируй заново полный план с точными зависимостями, строго '+JSON.stringify(explicitCounts)+'. Сохрани реальные ветвления, несколько независимых направлений и проверяемые задачи. Никаких пропусков.'}])
-      const retried=normalizeReply(retriedRaw)
+      const retried=normalizeReply(retriedRaw, requestedCode)
       if(retried&&!retried.search&&!planShapeIssue(retried,retried.actions)){reply=retried;raw=retriedRaw;toolProposals=[];shapeCandidates=retried.actions}
     } catch { /* Fail closed; do not write an incomplete plan. */ }
     if(planShapeIssue(reply,shapeCandidates))return local(guideReply('Не удалось получить полный план с запрошенным количеством этапов, задач и корректными зависимостями. Частичный план на доску не записан. Повтори просьбу либо раздели проект на связанные направления.'))
@@ -809,6 +812,7 @@ async function respondToTimi(
   // Read-only drafts, previews, regeneration and ordinary advice are excluded.
   const explicitNoOp = !actions.length && !stagePreview && !regenerate && !planWithoutBoard &&
     permitsImplicitPlan(userText) && Boolean(boardRequest || voiceWorkspaceKinds(userText).length ||
+      (!/[?？]\s*$/u.test(userText) && (accountWorkspaceIntent(userText) || branchTransferIntent(userText))) ||
       (planMode && (explicitDraft || stageContinuation)))
   if (explicitNoOp) {
     // Preserve a genuine clarification, but do not render model-generated

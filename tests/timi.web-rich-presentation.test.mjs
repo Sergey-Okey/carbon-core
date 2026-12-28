@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createJiti } from 'jiti'
 const jiti = createJiti(import.meta.url)
-const { TIMI_INFO_KINDS, normalizeTimiInfoWidgets, infoRatio, infoComparable } = await jiti.import('../shared/timiNativeInfo.ts')
+const { TIMI_INFO_KINDS, normalizeTimiInfoWidgets, infoRatio, infoComparable, infoBarRatios, infoDisplayValue } = await jiti.import('../shared/timiNativeInfo.ts')
 const { readTimiReplyMedia, timiTextWithoutMediaLinks } = await jiti.import('../utils/timiReplyMedia.ts')
 const { parseTimiResponse, timiHeadingIcon, timiChoiceContext } = await jiti.import('../utils/timiResponseFormat.ts')
 
@@ -61,4 +61,26 @@ test('visible structured choices replace only a complete duplicate menu, keeping
   assert.match(timiChoiceContext(advice, question, choices), /1\. Только задачи с истекшим сроком/)
   const fenced = 'Пример текста:\n~~~\n1. Только задачи\n2. Задачи и привычки\n~~~\nЧто именно очистить?'
   assert.match(timiChoiceContext(fenced, question, choices), /1\. Только задачи/)
+})
+
+test('numeric indicator and its text derive from the same supplied numbers, never contradictory prose', () => {
+  const [progress] = normalizeTimiInfoWidgets([{kind:'progress',title:'Прогресс',items:[{label:'Выполнено',value:'90%',number:2,total:10,unit:'задач'}]}])
+  assert.equal(infoRatio(progress.items[0]), 0.2)
+  assert.equal(infoDisplayValue(progress,0), '2 из 10 задач')
+  const [comparison] = normalizeTimiInfoWidgets([{kind:'comparison',title:'Сравнение',items:[
+    {label:'A',value:'100 кг',number:2,unit:'кг'},{label:'B',value:'20 г',number:4,unit:'кг'},
+  ]}])
+  assert.deepEqual(infoBarRatios(comparison),[0.5,1])
+  assert.equal(infoDisplayValue(comparison,0),'2 кг')
+  assert.equal(infoDisplayValue(comparison,1),'4 кг')
+  const [mixed] = normalizeTimiInfoWidgets([{kind:'comparison',title:'Разные единицы',items:[
+    {label:'A',value:'2 км',number:2,unit:'км'},{label:'B',value:'4 кг',number:4,unit:'кг'},
+  ]}])
+  assert.equal(infoBarRatios(mixed),null)
+  assert.equal(infoDisplayValue(mixed,0),'2 км')
+  const [unknown] = normalizeTimiInfoWidgets([{kind:'progress',title:'Неизвестный знаменатель',items:[{label:'A',value:'около половины'}]}])
+  assert.equal(infoRatio(unknown.items[0]),null)
+  assert.equal(infoDisplayValue(unknown,0),'около половины')
+  const [metric] = normalizeTimiInfoWidgets([{kind:'metric',title:'Погода',items:[{label:'Температура',value:'около +5°',number:5,unit:'°C'}]}])
+  assert.equal(infoDisplayValue(metric,0),'около +5°')
 })

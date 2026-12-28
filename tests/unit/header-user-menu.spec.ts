@@ -22,7 +22,7 @@ describe('HeaderUserMenu', () => {
       wrapper.unmount()
     }
   })
-  it('открывает настройки, профиль и Тими отдельными действиями без выхода', async () => {
+  it('открывает настройки и профиль без пункта Тими и без выхода', async () => {
     const wrapper = mount(HeaderUserMenu, { props: { open: false, name: 'Тестовый пользователь', settingsActive: true }, attachTo: document.body })
     try {
       await wrapper.setProps({ open: true })
@@ -33,10 +33,12 @@ describe('HeaderUserMenu', () => {
       expect(settings.getAttribute('aria-current')).toBe('page')
       settings.click()
       panel.querySelector<HTMLButtonElement>('[data-tour="profile-account"]')!.click()
-      panel.querySelector<HTMLButtonElement>('[data-tour="header-timi"]')!.click()
+      expect(panel.querySelector('[data-tour="header-timi"]')).toBeNull()
+      expect(Array.from(panel.querySelectorAll('.panel-actions button'), button => button.textContent?.trim())).toEqual(['Профиль', 'Настройки'])
+      expect(panel.querySelector('.profile-logout button')?.textContent?.trim()).toBe('Выйти')
       expect(wrapper.emitted('open-settings')).toHaveLength(1)
       expect(wrapper.emitted('open-profile')).toHaveLength(1)
-      expect(wrapper.emitted('open-timi')).toHaveLength(1)
+      expect(wrapper.emitted('open-timi')).toBeUndefined()
       expect(wrapper.emitted('logout')).toBeUndefined()
     } finally { wrapper.unmount() }
   })

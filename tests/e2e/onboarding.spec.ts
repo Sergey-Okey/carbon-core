@@ -189,14 +189,27 @@ test.describe('лендинг онбординга', () => {
       parameterizedHtml.match(/<link\b(?=[^>]*rel="canonical")[^>]*>/i)?.[0] ?? ''
     expect(parameterizedCanonical).toContain('href="https://cof-board.com/"')
 
-    const intro = html.match(/<section\b(?=[^>]*\bid="product")[^>]*>([\s\S]*?)<\/section>/i)?.[0]
-    expect(intro).toBeTruthy()
-    const visibleText = (intro ?? '')
-      .replace(/<[^>]+>/g, ' ')
-      .replace(/&(?:nbsp|amp|quot|#39);/g, ' ')
+    // The current public landing replaced the old #product accordion with
+    // seven product sections. Check meaningful SSR content, not client-only markup.
+    const main = html.match(/<main\b(?=[^>]*\bid="main")[^>]*>([\s\S]*?)<\/main>/i)?.[1] ?? ''
+    expect(main).not.toBe('')
+    for (const [section, heading, level] of [
+      ['top', 'hero-title', 1], ['flow', 'flow-title', 2], ['rule', 'rule-title', 2],
+      ['showcase', 'showcase-title', 2], ['timi', 'timi-intro-title', 2],
+      ['collab', 'collab-title', 2], ['cross-device', 'cross-device-title', 2],
+    ] as const) {
+      expect(main).toMatch(new RegExp('<section\\b(?=[^>]*\\bid="' + section + '")(?=[^>]*\\baria-labelledby="' + heading + '")[^>]*>'))
+      expect(main).toMatch(new RegExp('<h' + level + '\\b(?=[^>]*\\bid="' + heading + '")[^>]*>[\\s\\S]*?<\\/h' + level + '>'))
+    }
+    const visibleText = main.replace(/<[^>]+>/g, ' ').replace(/&(?:nbsp|amp|quot|#39);/g, ' ').replace(/\s+/g, ' ')
     const words = visibleText.match(/[\p{L}\p{N}]+(?:[-'][\p{L}\p{N}]+)*/gu) ?? []
     expect(words.length).toBeGreaterThanOrEqual(200)
-    expect(words.length).toBeLessThanOrEqual(300)
+    for (const content of [
+      'От цели до плана на доске', 'Тими предложит этапы и задачи',
+      'Этапы и задачи', 'Прогресс по дням', 'Познакомьтесь с Тими',
+      'Планируйте вместе на одной доске', 'Совместные доски доступны по подписке',
+      'Работайте с любого устройства',
+    ]) expect(visibleText).toContain(content)
     expect(html).not.toMatch(/<(?:a|link)\b[^>]*\brel="[^"]*\bnofollow\b/i)
 
     const legacy = await page.request.get('/onboarding', { maxRedirects: 0 })
@@ -237,12 +250,23 @@ test.describe('лендинг онбординга', () => {
     await expect(page).toHaveURL(/\/auth(?:\?|$)/)
   })
 
-  test('скрывает карточку и текст цели в блоке этапов онбординга', async ({ page }) => {
+  test('показывает доступную интерактивную цель и скрывает вспомогательный текст в блоке этапов', async ({ page }) => {
     await gotoOnboarding(page)
 
     const goal = page.locator('[data-flow-card="goal"]')
-    await expect(goal).toHaveAttribute('aria-hidden', 'true')
-    await expect(goal).toBeHidden()
+    await expect(goal).toBeVisible()
+    await expect(goal).not.toHaveAttribute('aria-hidden', 'true')
+    await expect(goal).not.toHaveAttribute('inert', '')
+    await expect(goal.getByRole('heading', { name: 'Запустить публичную бету' })).toBeVisible()
+    const details = goal.getByRole('button', { name: 'Подробности цели' })
+    await expect(details).toBeEnabled()
+    await expect(details).toHaveAttribute('aria-controls', 'flow-goal-description')
+    await expect(details).toHaveAttribute('aria-expanded', 'false')
+    await details.click()
+    await expect(details).toHaveAttribute('aria-expanded', 'true')
+    await expect(goal.getByText('На доске виден весь путь: цель, этапы и задачи.')).toBeVisible()
+    await details.click()
+    await expect(details).toHaveAttribute('aria-expanded', 'false')
 
     const goalNote = page.locator('[data-flow-note]')
     await expect(goalNote).toHaveAttribute('aria-hidden', 'true')
@@ -423,10 +447,13 @@ test.describe('мобильная раскладка', () => {
 
     const buttons = panel.locator('.app-button')
     await expect(buttons).toHaveCount(3)
-    await expect(buttons.nth(0)).toHaveText(/^(Войти|Регистрация)$/)
-    await expect(buttons.nth(1)).toHaveText('Попробовать демо')
-    await expect(buttons.nth(2)).toHaveText('Поддержать проект')
-    await expect(panel.getByRole('link')).toHaveCount(0)
+    await expect(buttons).toHaveText(['Тарифы', 'Создать аккаунт', 'Попробовать демо'])
+    await expect(panel.getByRole('link')).toHaveCount(1)
+    const tariffs = panel.getByRole('link', { name: 'Тарифы', exact: true })
+    await expect(tariffs).toHaveAttribute('href', '/subscription')
+    await expect(panel.getByRole('button')).toHaveCount(3)
+    await expect(panel.getByRole('button', { name: 'Создать аккаунт', exact: true })).toBeEnabled()
+    await expect(panel.getByRole('button', { name: 'Попробовать демо', exact: true })).toBeEnabled()
     for (let index = 0; index < 3; index += 1) {
       const box = await buttons.nth(index).boundingBox()
       expect(box, `кнопка ${index} не отрисована`).not.toBeNull()
@@ -460,6 +487,7 @@ test.describe('мобильная раскладка', () => {
     viewport,
   }) => {
     test.skip((viewport?.width ?? 0) > 767, 'мобильный сценарий')
+    await page.addInitScript(() => localStorage.setItem('cof-analytics-consent', 'denied'))
     await gotoOnboarding(page)
     await expect(page.locator('.launch-screen')).toHaveCount(0, { timeout: 30_000 })
     await waitForDocumentLayout(page)
@@ -480,7 +508,7 @@ test.describe('мобильная раскладка', () => {
     expect(pin, '#flow с pin-spacer не найден').not.toBeNull()
     expect(pin!.spacerClass).toContain('pin-spacer')
     const pinDistance = pin!.spacerHeight - pin!.sectionHeight
-    expect(pinDistance).toBeGreaterThan(500)
+    expect(Math.abs(pinDistance - (viewport?.height ?? 844) * 0.42)).toBeLessThanOrEqual(2)
 
     await page.evaluate((y) => window.scrollTo(0, y), pin!.start + pinDistance / 2)
     await page.waitForTimeout(1000)
@@ -613,16 +641,22 @@ test.describe('мобильная раскладка', () => {
     viewport,
   }) => {
     test.skip((viewport?.width ?? 0) > 767, 'мобильный сценарий')
+    await page.addInitScript(() => localStorage.setItem('cof-analytics-consent', 'denied'))
     await gotoOnboarding(page)
     await waitForDocumentLayout(page)
-    const flowTop = await page
-      .locator('.flow')
-      .evaluate((element) => element.getBoundingClientRect().top + window.scrollY)
-    const pinEnd = flowTop + Math.round((viewport?.height ?? 844) * 0.86)
+    const pin = await page.locator('.flow').evaluate((section) => {
+      const spacer = section.parentElement!
+      const spacerRect = spacer.getBoundingClientRect()
+      const sectionRect = section.getBoundingClientRect()
+      return { start: spacerRect.top + window.scrollY, distance: spacerRect.height - sectionRect.height }
+    })
+    expect(Math.abs(pin.distance - (viewport?.height ?? 844) * 0.42)).toBeLessThanOrEqual(2)
+    const pinEnd = pin.start + pin.distance - 1
     await page.evaluate((top) => window.scrollTo(0, top), pinEnd)
     await expect
       .poll(() => page.evaluate(() => Math.round(window.scrollY)), { timeout: 3000 })
       .toBe(Math.round(pinEnd))
+    await page.waitForTimeout(1000)
     await waitForChevronLayout(page)
 
     const metrics = await page.$$eval('.fnode__chev', (buttons) =>
