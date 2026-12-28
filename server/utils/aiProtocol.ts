@@ -108,11 +108,14 @@ export function looksLikeSecret(value: string): boolean {
 
 export function humanizeText(value: string): string {
   return value
+    .replace(/\r\n?/g, '\n')
     .replace(/```[\s\S]*?```/g, ' ')
-    .replace(/\s*\((?:TASK_[A-Z]+|HABIT|[A-Z]{2,}_[A-Z]+)\)/g, '')
+    .replace(/[ \t]*\((?:TASK_[A-Z]+|HABIT|[A-Z]{2,}_[A-Z]+)\)/g, '')
     .replace(/\b(?:TASK_DAY|TASK_WEEK|TASK_MONTH|TASK_YEAR|HABIT)\b/g, '')
-    .replace(/\s{2,}/g, ' ')
-    .replace(/\s+([,.!?;:])/g, '$1')
+    // Keep paragraphs, indentation and Markdown hierarchy. Only tidy horizontal gaps.
+    .replace(/(?<=\S)[ \t]{2,}(?=\S)/g, ' ')
+    .replace(/[ \t]+([,.!?;:])/g, '$1')
+    .replace(/\n{3,}/g, '\n\n')
     .trim()
 }
 

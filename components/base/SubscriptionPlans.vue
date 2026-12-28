@@ -154,10 +154,9 @@ const freeFeatures = [
   { label: 'Задачи и привычки', icon: CheckSquare },
   { label: 'Календарь', icon: CalendarDays },
   { label: 'Аналитика', icon: BarChart2 },
-  { label: 'Тими: до 3 запросов за 3 часа', icon: TimiAvatar },
 ]
 const premiumFeatures = [
-  { label: 'Тими: голос и фото, без базового лимита', icon: TimiAvatar },
+  { label: 'Умный ассистент Тими', icon: TimiAvatar },
   { label: 'Совместные доски', icon: RadioTower },
   { label: 'Кастомизация', icon: Palette },
   { label: 'Экспорт досок в PNG', icon: ImageDown },

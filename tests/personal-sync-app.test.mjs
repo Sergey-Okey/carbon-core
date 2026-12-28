@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises'
 import { runInNewContext } from 'node:vm'
 import ts from 'typescript'
 import { timiSyncFingerprintInput } from '../shared/timiSyncFingerprint.ts'
-import { createPersonalSyncJournal, decidePersonalSync, isSyncFingerprint, personalSyncFingerprint } from '../shared/personalSyncPolicy.ts'
+import { createPersonalSyncJournal, decidePersonalSync, equivalentLegacyWorkspace, isSyncFingerprint, personalSyncFingerprint } from '../shared/personalSyncPolicy.ts'
 
 const source = await readFile(new URL('../app.vue', import.meta.url), 'utf8')
 const extract = (start, end) => source.slice(source.indexOf(start), source.indexOf(end, source.indexOf(start)))
@@ -12,7 +12,8 @@ const compiled = ts.transpileModule(
   extract('type PersonalCloudRead =', 'function rememberCloudBaseline(') +
   extract('function getSyncErrorStatus(', '// Dedicated Timi publisher.') +
   extract('function rememberPendingPersonalDraft(', 'function autoBackupOnPageHide(') +
-  '\nmodule.exports = {establishPersonalSync,pushToCloud,pollCloudSync,isPersonalBlocked,recoverPersonalSyncConflict}',
+  extract('async function captureTimiBaseline(', 'async function publishTimiWorkspace(') +
+  '\nmodule.exports = {establishPersonalSync,pushToCloud,pollCloudSync,isPersonalBlocked,recoverPersonalSyncConflict,captureTimiBaseline}',
   {compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}},
 ).outputText
 
@@ -52,16 +53,17 @@ function cloud(initial) {
 }
 function app(server, initial, session=storage(), disk=storage()) {
   let local=structuredClone(initial), online=true, applyCount=0, status='local', backups=0, downloaded=0, confirmAllowed=true, sharedPaused=false, pauseCount=0, pauseFails=false, sharedStarts=0, syncAllowed=true, snapshotBuilds=0, parseCount=0, beforeVerify=async()=>{}
+  let pendingTimi
   const toasts=[]
   const journal=createPersonalSyncJournal(session,disk)
   const module={exports:{}}
   const context={
-    module, createPersonalSyncJournal,decidePersonalSync,isSyncFingerprint,personalSyncFingerprint,timiSyncFingerprintInput,
-    personalJournal:()=>journal, personalBlocked:new Set(), personalReadyOwner:undefined, personalBase:undefined,
+    module, createPersonalSyncJournal,decidePersonalSync,equivalentLegacyWorkspace,isSyncFingerprint,personalSyncFingerprint,timiSyncFingerprintInput,
+    personalJournal:()=>journal, personalBlocked:new Set(), personalReadyOwner:undefined, personalBase:undefined, personalMigrationBase:undefined,
     recoveringPersonalSync:false, lastSyncedFingerprint:'', syncBackoffUntil:0, syncInFlight:false,syncQueued:false,
     syncEndpoint:'/api/sync', backendFetch:server.fetch, getBackendFetchOptions:()=>({}),
     authStore:{currentUser:{id:owner},verifySessionIdentity:async id=>{await beforeVerify();return id===owner}},
-    accessStore:{isDemo:false}, canSyncToCloud:()=>syncAllowed, timiSyncGate:{active:()=>false},
+    accessStore:{isDemo:false}, canSyncToCloud:()=>syncAllowed, timiSyncGate:{active:()=>!!pendingTimi,requestId:()=>pendingTimi}, crypto:globalThis.crypto, TextEncoder,
     stripDemoWorkspaceIfPresent:()=>false, buildCloudWorkspaceSnapshot:()=>{snapshotBuilds++;return structuredClone(local)},buildWorkspaceSnapshot:()=>structuredClone(local),
     workspaceFingerprint:JSON.stringify, persistWorkspaceStores:()=>{},
     sharedSync:{canTrackSharedBoards:()=>true,start:()=>{sharedStarts++},pauseForWorkspaceReplacement:()=>{
@@ -89,6 +91,7 @@ function app(server, initial, session=storage(), disk=storage()) {
     get local(){return structuredClone(local)},
     set local(value){local=structuredClone(value)},
     set online(value){online=value},
+    set pendingTimi(value){pendingTimi=value},
     get status(){return status},get applyCount(){return applyCount},
     get backups(){return backups},get downloaded(){return downloaded},get toasts(){return toasts},
     set confirmAllowed(value){confirmAllowed=value},
@@ -306,4 +309,152 @@ test('watchdog freezes dirty bytes before async verification, preserving JSON se
   assert.deepEqual(server.state,frozen)
   assert.equal(await client.pollCloudSync(),true)
   assert.deepEqual(server.state,later)
+})
+
+const migrationPair = () => {
+  const remote = snapshot('kept task')
+  remote.branches.graphRevision = 1
+  remote.settings.lastBackupDate = '2026-12-25T10:00:00.000Z'
+  const local = structuredClone(remote)
+  local.branches.graphRevision = 4
+  local.settings.lastBackupDate = '2026-12-27T23:59:00.000Z'
+  return { remote, local }
+}
+
+test('safe legacy metadata migration keeps local, no POST, subsequent edit CAS', async () => {
+  const { remote, local } = migrationPair(), server = cloud(remote), client = app(server, local)
+  assert.equal(await client.establishPersonalSync(owner), true)
+  assert.equal(client.applyCount, 0)
+  assert.equal(client.status, 'synced')
+  assert.deepEqual(client.local, local)
+  assert.equal(await client.pushToCloud(), true)
+  assert.equal(server.posts, 0)
+  assert.equal(client.journal.tab(owner).cloud, await personalSyncFingerprint(remote))
+  assert.equal(client.journal.tab(owner).local, await personalSyncFingerprint(local))
+  const peer = app(server, remote)
+  assert.equal(await peer.establishPersonalSync(owner), true)
+  peer.local = snapshot('peer edit')
+  assert.equal(await peer.pushToCloud(), true)
+  client.local = snapshot('local edit')
+  assert.equal(await client.pushToCloud(), false)
+  assert.equal(client.isPersonalBlocked(owner), true)
+  assert.deepEqual(server.state, peer.local)
+  assert.deepEqual(client.local, snapshot('local edit'))
+})
+
+test('already false-blocked first upgrade recovers only equivalent original and latest', async () => {
+  const { remote, local } = migrationPair(), server = cloud(remote), client = app(server, local)
+  const older = { ...local, branches: { ...local.branches, graphRevision: 3 } }
+  client.journal.block(owner)
+  client.journal.saveDraft(owner, older)
+  assert.equal(await client.establishPersonalSync(owner), true)
+  assert.equal(client.isPersonalBlocked(owner), false)
+  assert.equal(client.journal.readDraft(owner), undefined)
+  assert.equal(client.applyCount, 0)
+  assert.equal(await client.pushToCloud(), true)
+  assert.equal(server.posts, 0)
+  assert.deepEqual(client.local, local)
+})
+
+test('first upgrade rejects business edits and a divergent original draft', async () => {
+  for (const modify of [
+    v => v.tasks.tasks[0].title = 'different',
+    v => v.tasks.tasks[0].done = true,
+    v => v.settings.theme = 'light',
+    v => v.branches.boards[0].revision = 2,
+    v => v.tasks.extra = 'unknown',
+    v => v.user = { leaguePoints: 99 },
+    v => v.tasks.deletedTasks = [{ id: 'deleted' }],
+    v => v.calendarEvents = { events: [{ id: 'event' }] },
+  ]) {
+    const { remote, local } = migrationPair()
+    modify(local)
+    const server = cloud(remote), client = app(server, local)
+    assert.equal(await client.establishPersonalSync(owner), false)
+    assert.equal(client.isPersonalBlocked(owner), true)
+    assert.equal(client.applyCount, 0)
+    assert.equal(server.posts, 0)
+    assert.deepEqual(client.local, local)
+  }
+  const { remote, local } = migrationPair(), server = cloud(remote), client = app(server, local)
+  client.journal.block(owner)
+  client.journal.saveDraft(owner, snapshot('earlier real edit'))
+  client.journal.saveDraft(owner, local)
+  assert.equal(await client.establishPersonalSync(owner), false)
+  assert.equal(server.posts, 0)
+  assert.equal(client.journal.readDraft(owner).tasks.tasks[0].title, 'earlier real edit')
+})
+
+test('foreign legacy hint never authorizes or uploads personal workspace', async () => {
+  const { remote, local } = migrationPair(), server = cloud(remote), client = app(server, local)
+  client.journal.noteLegacyOwner('previous-owner')
+  assert.equal(client.journal.owner(), null)
+  assert.equal(await client.establishPersonalSync(owner), false)
+  assert.equal(client.isPersonalBlocked(owner), true)
+  assert.equal(client.journal.readDraft(owner), undefined)
+  assert.equal(server.posts, 0)
+  assert.deepEqual(client.local, local)
+})
+
+test('storage ACK failure keeps equivalent frozen draft and block', async () => {
+  const { remote, local } = migrationPair(), server = cloud(remote), disk = storage(), set = disk.setItem
+  let fail = false
+  disk.setItem = (key, val) => { if (fail && key === 'cof-personal-sync-v2:' + owner) throw Error('fixture storage unavailable'); set(key, val) }
+  const client = app(server, local, storage(), disk)
+  client.journal.block(owner)
+  client.journal.saveDraft(owner, local)
+  fail = true
+  await assert.rejects(client.establishPersonalSync(owner), /fixture storage unavailable/)
+  assert.equal(client.isPersonalBlocked(owner), true)
+  assert.deepEqual(client.journal.readDraft(owner), local)
+  assert.equal(client.applyCount, 0)
+  assert.equal(client.sharedStarts, 0)
+  assert.equal(server.posts, 0)
+  assert.deepEqual(client.local, local)
+})
+
+test('a previously acknowledged v2 conflict is never silently unblocked', async () => {
+  const { remote, local } = migrationPair(), server = cloud(remote), client = app(server, local)
+  client.journal.acknowledge(owner, { cloud: await personalSyncFingerprint(remote), local: await personalSyncFingerprint(local) })
+  client.journal.block(owner)
+  client.journal.saveDraft(owner, local)
+  assert.equal(await client.establishPersonalSync(owner), false)
+  assert.equal(client.isPersonalBlocked(owner), true)
+  assert.equal(server.posts, 0)
+  assert.deepEqual(client.journal.readDraft(owner), local)
+})
+
+test('first-upgrade comparison does not authorize an edit during identity verification', async () => {
+  const { remote, local } = migrationPair(), server = cloud(remote), client = app(server, local)
+  client.beforeVerify = async () => { const changed = structuredClone(local); changed.tasks.tasks[0].title = 'late edit'; client.local = changed }
+  assert.equal(await client.establishPersonalSync(owner), false)
+  assert.equal(client.journal.acknowledged(owner), undefined)
+  assert.equal(server.posts, 0)
+  assert.equal(client.local.tasks.tasks[0].title, 'late edit')
+})
+
+test('unblocked equivalent old draft is cleared after durable exact cloud ACK', async () => {
+  const { remote, local } = migrationPair(), server = cloud(local), client = app(server, local)
+  client.journal.saveDraft(owner, remote)
+  assert.equal(await client.establishPersonalSync(owner), true)
+  assert.equal(client.journal.readDraft(owner), undefined)
+  assert.equal(await client.pushToCloud(), true)
+  assert.equal(server.posts, 0)
+})
+
+test('Timi receives raw verified remote baseline only for exact unchanged migrated workspace', async () => {
+  const { remote, local } = migrationPair(), server = cloud(remote), client = app(server, local)
+  assert.equal(await client.establishPersonalSync(owner), true)
+  client.pendingTimi = 'timi-fixture'
+  const baseline = await client.captureTimiBaseline(owner, 'timi-fixture')
+  assert.equal(baseline, await personalSyncFingerprint(remote))
+  assert.notEqual(baseline, await personalSyncFingerprint(local))
+  assert.equal(server.posts, 0)
+  const changed = structuredClone(local)
+  changed.tasks.tasks[0].title = 'unsynced edit'
+  client.local = changed
+  // The proof cannot be reused for a different local business snapshot.
+  assert.equal(await client.captureTimiBaseline(owner, 'timi-fixture'), await personalSyncFingerprint(changed))
+  assert.notEqual(await client.captureTimiBaseline(owner, 'timi-fixture'), baseline)
+  assert.equal(await client.captureTimiBaseline('foreign-owner', 'timi-fixture'), undefined)
 })

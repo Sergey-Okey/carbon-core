@@ -11,7 +11,7 @@
 <script setup lang="ts">
 import { useDebounceFn } from "@vueuse/core";
 import { timiSyncGate, type TimiSyncResult } from "~/shared/timiSyncGuard";
-import { browserPersonalSyncJournal, decidePersonalSync, isSyncFingerprint, personalSyncFingerprint, type PersonalSyncBase } from "~/shared/personalSyncPolicy";
+import { browserPersonalSyncJournal, decidePersonalSync, equivalentLegacyWorkspace, isSyncFingerprint, personalSyncFingerprint, type PersonalSyncBase } from "~/shared/personalSyncPolicy";
 import { timiSyncFingerprintInput } from "~/shared/timiSyncFingerprint";
 import { createWorkspaceCollapseGuard, workspaceBranchKey, type WorkspaceCollapse } from "~/utils/workspaceCollapseGuard";
 import { getBackendFetchOptions, getBackendUrl } from "~/utils/backend";
@@ -126,6 +126,8 @@ let syncInterval: number | null = null;
 const personalBlocked = new Set<string>();
 let personalReadyOwner: string | undefined;
 let personalBase: PersonalSyncBase | undefined;
+// A migration-only dual baseline is trusted only while the identical local snapshot remains current.
+let personalMigrationBase: (PersonalSyncBase & { owner: string }) | undefined;
 let recoveringPersonalSync = false;
 const personalJournal = browserPersonalSyncJournal;
 
@@ -261,13 +263,17 @@ async function readPersonalCloud(owner: string): Promise<PersonalCloudRead> {
   return result;
 }
 
+function observedWorkspaceOwner(journal = personalJournal()) {
+  return journal.owner() || journal.legacyOwnerHint();
+}
+
 function freezePersonalSync(owner: string) {
   const newlyBlocked = !personalBlocked.has(owner);
   personalBlocked.add(owner);
   try {
     const journal = personalJournal();
     journal.block(owner);
-    if (newlyBlocked && (!journal.owner() || journal.owner() === owner) && !journal.readDraft(owner)) {
+    if (newlyBlocked && (!observedWorkspaceOwner(journal) || observedWorkspaceOwner(journal) === owner) && !journal.readDraft(owner)) {
       journal.saveDraft(owner, buildWorkspaceSnapshot({ persist: false }));
     }
   } catch { /* runtime guard still blocks writes; recovery cannot replace without verified backup */ }
@@ -286,7 +292,7 @@ function notifyPersonalSyncConflict() {
       type: "warning", duration: 10000,
       message: (() => {
         try {
-          const owner = personalJournal().owner();
+          const owner = observedWorkspaceOwner();
           if (owner && owner !== authStore.currentUser?.id) return "В браузере остались локальные данные другого аккаунта. Сохраним их отдельно перед переключением.";
         } catch { /* use generic conflict text */ }
         return "Локальные данные не совпадают с облаком. Синхронизация приостановлена, чтобы ничего не потерять.";
@@ -296,12 +302,13 @@ function notifyPersonalSyncConflict() {
   } catch { /* the guard is independent of notification presentation */ }
 }
 
-function acknowledgePersonalSync(owner: string, cloud: string, local: string) {
+function acknowledgePersonalSync(owner: string, cloud: string, local: string, startShared = true) {
   const base = { cloud, local };
   personalJournal().acknowledge(owner, base);
+  personalMigrationBase = undefined;
   personalBase = base;
   personalReadyOwner = owner;
-  if (workspaceReady.value && sharedSync.canTrackSharedBoards()) sharedSync.start();
+  if (startShared && workspaceReady.value && sharedSync.canTrackSharedBoards()) sharedSync.start();
 }
 
 function localWorkspaceIsFresh() {
@@ -315,10 +322,20 @@ function localWorkspaceIsFresh() {
 
 async function establishPersonalSync(owner: string, fresh = false) {
   const journal = personalJournal();
-  if (isPersonalBlocked(owner) || journal.restoring(owner) || journal.archives(owner).length > 0) { freezePersonalSync(owner); return false; }
-  stripDemoWorkspaceIfPresent();
+  const blocked = isPersonalBlocked(owner);
+  if (journal.restoring(owner) || journal.archives(owner).length > 0) { freezePersonalSync(owner); return false; }
+  if (!blocked) stripDemoWorkspaceIfPresent();
+  const ownerAtStart = observedWorkspaceOwner(journal);
+  const draft = journal.readDraft(owner);
   const pendingDraft = journal.readDraft(owner, true);
-  if (!journal.resetPending(owner) && pendingDraft && timiSyncFingerprintInput(pendingDraft) !== timiSyncFingerprintInput(buildWorkspaceSnapshot({ persist: false }))) {
+  const fullSnapshot = buildWorkspaceSnapshot({ persist: false });
+  const fullLocal = timiSyncFingerprintInput(fullSnapshot);
+  const originalDraftRaw = draft ? timiSyncFingerprintInput(draft) : undefined;
+  const pendingDraftRaw = pendingDraft ? timiSyncFingerprintInput(pendingDraft) : undefined;
+  const equivalentDrafts = !!draft && !!pendingDraft && equivalentLegacyWorkspace(draft, fullSnapshot) && equivalentLegacyWorkspace(pendingDraft, fullSnapshot);
+  const firstUpgrade = !fresh && !journal.tab(owner) && !journal.acknowledged(owner) && !journal.resetPending(owner) && (!ownerAtStart || ownerAtStart === owner) && (blocked ? equivalentDrafts : (!draft && !pendingDraft || equivalentDrafts));
+  if (blocked && !firstUpgrade) { freezePersonalSync(owner); return false; }
+  if (!journal.resetPending(owner) && pendingDraft && pendingDraftRaw !== fullLocal && !(firstUpgrade && equivalentDrafts)) {
     freezePersonalSync(owner);
     return false;
   }
@@ -328,7 +345,7 @@ async function establishPersonalSync(owner: string, fresh = false) {
   const data = await readPersonalCloud(owner);
   if (!(await authStore.verifySessionIdentity(owner)) || authStore.currentUser?.id !== owner ||
       workspaceFingerprint(buildCloudWorkspaceSnapshot({ persist: false })) !== localRaw || timiSyncGate.active(owner)) return false;
-  const previousOwner = journal.owner();
+  const previousOwner = observedWorkspaceOwner(journal);
   // Shared browser storage may still contain another account's data.
   if (previousOwner && previousOwner !== owner && !fresh && !localWorkspaceIsFresh()) {
     freezePersonalSync(owner);
@@ -339,9 +356,16 @@ async function establishPersonalSync(owner: string, fresh = false) {
     acknowledged: journal.acknowledged(owner), fresh: fresh || localWorkspaceIsFresh() && !journal.tab(owner) && !journal.acknowledged(owner),
     reset: journal.resetPending(owner), resetBaseline: journal.resetBaseline(owner), blocked: isPersonalBlocked(owner),
   });
-  if (decision === "conflict") { freezePersonalSync(owner); return false; }
+  const stillFirstUpgrade = () => firstUpgrade && isPersonalBlocked(owner) === blocked && observedWorkspaceOwner(journal) === ownerAtStart && !journal.tab(owner) && !journal.acknowledged(owner) && !journal.resetPending(owner) && !journal.restoring(owner) && !journal.archives(owner).length && timiSyncFingerprintInput(buildWorkspaceSnapshot({ persist: false })) === fullLocal && (() => {
+    const original = journal.readDraft(owner), latest = journal.readDraft(owner, true);
+    return (original ? timiSyncFingerprintInput(original) : undefined) === originalDraftRaw && (latest ? timiSyncFingerprintInput(latest) : undefined) === pendingDraftRaw;
+  })();
+  // Equivalent migration only establishes lineage. A differing business field remains a real conflict.
+  const equivalentUpgrade = (decision === "conflict" || decision === "keep" && equivalentDrafts) && stillFirstUpgrade() && equivalentLegacyWorkspace(local, data.state);
+  if (decision === "conflict" && !equivalentUpgrade) { freezePersonalSync(owner); return false; }
   if (decision === "push") {
     // The local snapshot descends from the exact remote baseline read by this tab.
+    personalMigrationBase = undefined;
     personalBase = journal.tab(owner);
     personalReadyOwner = owner;
     lastSyncedFingerprint = "";
@@ -355,14 +379,24 @@ async function establishPersonalSync(owner: string, fresh = false) {
       emptyWorkspaceStores({ keepInbox: true });
       if (!applyCloudWorkspace(data.state, owner)) return false;
     }
-    persistWorkspaceStores();
+    if (!equivalentUpgrade) persistWorkspaceStores();
     rememberCloudBaseline(data.state, owner);
     const normalized = buildCloudWorkspaceSnapshot({ persist: false });
     const normalizedRaw = workspaceFingerprint(normalized);
     const normalizedHash = await personalSyncFingerprint(normalized);
-    if (authStore.currentUser?.id !== owner || workspaceFingerprint(buildCloudWorkspaceSnapshot({ persist: false })) !== normalizedRaw) return false;
-    acknowledgePersonalSync(owner, data.baseFingerprint, normalizedHash);
-    lastSyncedFingerprint = normalizedHash === data.baseFingerprint ? normalizedRaw : "";
+    if (authStore.currentUser?.id !== owner || workspaceFingerprint(buildCloudWorkspaceSnapshot({ persist: false })) !== normalizedRaw || timiSyncGate.active(owner)) return false;
+    if (equivalentUpgrade && (normalizedRaw !== localRaw || !stillFirstUpgrade())) { freezePersonalSync(owner); return false; }
+    try {
+      acknowledgePersonalSync(owner, data.baseFingerprint, normalizedHash, !equivalentUpgrade);
+      if (equivalentUpgrade) {
+        if (equivalentDrafts) journal.clearDraft(owner);
+        if (blocked) { journal.unblock(owner); personalBlocked.delete(owner); }
+        personalMigrationBase = { owner, cloud: data.baseFingerprint, local: normalizedHash };
+        if (workspaceReady.value && sharedSync.canTrackSharedBoards()) sharedSync.start();
+      }
+    } catch (error) { freezePersonalSync(owner); throw error; }
+    // Keep the exact remote hash for future CAS; suppress a metadata-only migration POST.
+    lastSyncedFingerprint = equivalentUpgrade || normalizedHash === data.baseFingerprint ? normalizedRaw : "";
     syncStatus.setState("synced");
     return true;
   } finally { resumeShared?.(); }
@@ -375,13 +409,13 @@ async function recoverPersonalSyncConflict() {
   let resumeShared: (() => void) | undefined;
   try {
     const journal = personalJournal();
-    const previousOwner = journal.owner();
+    const previousOwner = observedWorkspaceOwner(journal);
     const foreign = Boolean(previousOwner && previousOwner !== owner);
     if (!await confirm(foreign
       ? "Сохраним локальные данные предыдущего аккаунта в его отдельной резервной копии и загрузим текущий аккаунт. Продолжить?"
       : "Сохраним локальную резервную копию и загрузим актуальное состояние из облака. Автоматически объединять конфликтующие изменения небезопасно. Продолжить?",
       { confirmLabel: "Сохранить копию и загрузить" })) return;
-    if (authStore.currentUser?.id !== owner || journal.owner() !== previousOwner) return;
+    if (authStore.currentUser?.id !== owner || observedWorkspaceOwner(journal) !== previousOwner) return;
     const workspace = buildWorkspaceSnapshot();
     const fingerprint = workspaceFingerprint(workspace);
     const downloads: string[] = [];
@@ -414,7 +448,7 @@ async function recoverPersonalSyncConflict() {
     const data = await readPersonalCloud(owner);
     if (!(await authStore.verifySessionIdentity(owner)) || authStore.currentUser?.id !== owner ||
         timiSyncGate.active(owner) || workspaceFingerprint(buildWorkspaceSnapshot({ persist: false })) !== fingerprint) throw new Error("Workspace changed during reconciliation");
-    if (journal.owner() !== previousOwner) throw new Error("Local workspace owner changed during reconciliation");
+    if (observedWorkspaceOwner(journal) !== previousOwner) throw new Error("Local workspace owner changed during reconciliation");
     for (const [index, backup] of downloads.entries()) {
       const url = URL.createObjectURL(new Blob([backup], { type: "application/json" }));
       const link = document.createElement("a");
@@ -575,6 +609,10 @@ onMounted(() => {
 
 async function initializeApplication() {
   await settingsStore.ready;
+  try {
+    const old = JSON.parse(localStorage.getItem("carbon-auth") || "null");
+    if (old?.isAuthenticated === true && typeof old.currentUser?.id === "string") personalJournal().noteLegacyOwner(old.currentUser.id);
+  } catch { /* a missing legacy identity is not proof of lineage */ }
   await authStore.init({ force: true });
   useNotificationsStore().startReminderTicker();
   browserLog.info("app", "Application started", {
@@ -619,11 +657,10 @@ async function initializeApplication() {
       const initialSyncUserId = authStore.currentUser?.id;
       if (!initialSyncUserId) throw new Error("Cloud session has no user identity");
       if (consumeBackupImportFlag()) personalJournal().markReset(initialSyncUserId);
-      const freshWorkspace = sessionStorage.getItem("cof-workspace-fresh") === "1";
-      if (freshWorkspace) {
-        sessionStorage.removeItem("cof-workspace-fresh");
-        emptyWorkspaceStores();
-      }
+      const freshMarker = sessionStorage.getItem("cof-workspace-fresh") === "1";
+      if (freshMarker) { sessionStorage.removeItem("cof-workspace-fresh"); stripDemoWorkspaceIfPresent(); }
+      // A stale demo-exit marker is not authority to empty a real workspace.
+      const freshWorkspace = freshMarker && localWorkspaceIsFresh();
       syncStatus.setState("syncing");
       if (await establishPersonalSync(initialSyncUserId, freshWorkspace)) {
         await pushToCloud();
@@ -960,8 +997,13 @@ async function captureTimiBaseline(owner: string, requestId: string): Promise<st
   // No pre-sync to force a match; the server checks the frozen local baseline
   // against the pre-proposal canonical cloud state. Reject any local drift too.
   branchesStore.flushActiveBoard();
-  if (!valid() || canonical !== timiSyncFingerprintInput(buildCloudWorkspaceSnapshot({ persist: false }))) return undefined;
-  return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('');
+  if (!valid() || isPersonalBlocked(owner) || personalReadyOwner !== owner || canonical !== timiSyncFingerprintInput(buildCloudWorkspaceSnapshot({ persist: false }))) return undefined;
+  const localHash = [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('');
+  // The initial migration proved these exact raw snapshots equal in all business fields.
+  // The receipt still verifies the actual remote hash and CAS rejects any subsequent peer write.
+  const migration = personalMigrationBase;
+  if (migration?.owner === owner && migration.local === localHash && personalBase?.cloud === migration.cloud && personalBase.local === migration.local) return migration.cloud;
+  return localHash;
 }
 
 async function publishTimiWorkspace(owner: string, requestId: string, baseFingerprint: string): Promise<TimiSyncResult> {
