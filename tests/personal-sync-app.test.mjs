@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises'
 import { runInNewContext } from 'node:vm'
 import ts from 'typescript'
 import { timiSyncFingerprintInput } from '../shared/timiSyncFingerprint.ts'
+import { mergePersonalWorkspace, samePersonalWorkspace } from '../shared/personalSyncMerge.ts'
 import { createPersonalSyncJournal, decidePersonalSync, equivalentLegacyWorkspace, isSyncFingerprint, personalSyncFingerprint } from '../shared/personalSyncPolicy.ts'
 
 const source = await readFile(new URL('../app.vue', import.meta.url), 'utf8')
@@ -28,15 +29,19 @@ const storage = () => {
   return {get length(){return values.size},key:index=>[...values.keys()][index]??null,getItem:key=>values.get(key)??null,setItem:(key,val)=>values.set(key,val),removeItem:key=>values.delete(key)}
 }
 function cloud(initial) {
-  let state = structuredClone(initial), posts = 0, available = true
+  let state = structuredClone(initial), posts = 0, gets = 0, available = true, beforeRead = async () => {}
   return {
     get posts(){return posts},
+    get gets(){return gets},
     get state(){return structuredClone(state)},
     set available(value){available=value},
+    set beforeRead(value){beforeRead=value},
     async fetch(_url, options) {
       if(!available)throw Object.assign(Error('offline'),{statusCode:503})
       if(options.method!=='POST'){
-        assert.equal(options.query.protocol,'2')
+        gets++
+        await beforeRead()
+        assert.equal(options.query.protocol,'2'); assert.equal(options.cache,'no-store')
         return {state:structuredClone(state),baseFingerprint:await personalSyncFingerprint(state)}
       }
       posts++
@@ -54,11 +59,12 @@ function cloud(initial) {
 function app(server, initial, session=storage(), disk=storage()) {
   let local=structuredClone(initial), online=true, applyCount=0, status='local', backups=0, downloaded=0, confirmAllowed=true, sharedPaused=false, pauseCount=0, pauseFails=false, sharedStarts=0, syncAllowed=true, snapshotBuilds=0, parseCount=0, beforeVerify=async()=>{}
   let pendingTimi
+  let now=Date.now()
   const toasts=[]
   const journal=createPersonalSyncJournal(session,disk)
   const module={exports:{}}
   const context={
-    module, createPersonalSyncJournal,decidePersonalSync,equivalentLegacyWorkspace,isSyncFingerprint,personalSyncFingerprint,timiSyncFingerprintInput,
+    module, mergePersonalWorkspace,samePersonalWorkspace,createPersonalSyncJournal,decidePersonalSync,equivalentLegacyWorkspace,isSyncFingerprint,personalSyncFingerprint,timiSyncFingerprintInput,
     personalJournal:()=>journal, personalBlocked:new Set(), personalReadyOwner:undefined, personalBase:undefined, personalMigrationBase:undefined,
     recoveringPersonalSync:false, lastSyncedFingerprint:'', syncBackoffUntil:0, syncInFlight:false,syncQueued:false,
     syncEndpoint:'/api/sync', backendFetch:server.fetch, getBackendFetchOptions:()=>({}),
@@ -84,7 +90,7 @@ function app(server, initial, session=storage(), disk=storage()) {
       getItem:disk.getItem,setItem:(key,value)=>{disk.setItem(key,value);if(key.startsWith('cof-personal-conflict-backup:'))backups++}
     },
     document:{createElement:()=>({click:()=>{downloaded++}})},URL:{createObjectURL:()=> 'blob:fixture',revokeObjectURL:()=>{}},Blob,
-    setTimeout:fn=>{fn();return 0},Date,JSON:{stringify:JSON.stringify,parse:value=>{parseCount++;return JSON.parse(value)}},
+    setTimeout:fn=>{fn();return 0},Date:class extends Date { static now(){return now} },JSON:{stringify:JSON.stringify,parse:value=>{parseCount++;return JSON.parse(value)}},
   }
   runInNewContext(compiled,context)
   return {
@@ -92,6 +98,7 @@ function app(server, initial, session=storage(), disk=storage()) {
     get local(){return structuredClone(local)},
     set local(value){local=structuredClone(value)},
     set online(value){online=value},
+    advance(ms){now+=ms},
     set pendingTimi(value){pendingTimi=value},
     get status(){return status},get applyCount(){return applyCount},
     get backups(){return backups},get downloaded(){return downloaded},get toasts(){return toasts},
@@ -285,7 +292,7 @@ test('watchdog skips signed-out/local/demo sessions and clean authenticated tick
   assert.equal(server.posts,posts)
   client.local={...base,settings:{theme:'light'}}
   assert.equal(await client.pollCloudSync(),true)
-  assert.equal(client.parseCount,parses+1)
+  assert.equal(client.parseCount,parses+2, "dirty snapshot and immutable merge ancestor are each copied once")
   assert.equal(server.posts,posts+1)
   assert.equal(server.state.settings.theme,'light')
 })
@@ -492,4 +499,146 @@ test('fresh proof still allows genuinely empty workspace bootstrap', async()=>{
   assert.equal(client.applyCount,1)
   assert.deepEqual(client.local,remote)
   assert.equal(server.posts,0)
+})
+
+test('clean tab pulls a peer change automatically, with no write and bounded network polling', async () => {
+  const base=snapshot('base'), changed=snapshot('peer'), server=cloud(base)
+  const A=app(server,base), B=app(server,base,storage(),A.disk)
+  await A.establishPersonalSync(owner); await B.establishPersonalSync(owner)
+  A.local=changed
+  assert.equal(await A.pushToCloud(),true)
+  const posts=server.posts, gets=server.gets
+  B.advance(14_999)
+  assert.equal(await B.pollCloudSync(),true)
+  assert.equal(server.gets,gets)
+  B.advance(1)
+  assert.equal(await B.pollCloudSync(),true)
+  assert.deepEqual(B.local,changed)
+  assert.equal(B.status,'synced')
+  assert.equal(server.posts,posts)
+  assert.equal(B.isPersonalBlocked(owner),false)
+  for(let i=0;i<5;i++) await B.pollCloudSync()
+  assert.equal(server.gets,gets+1)
+})
+
+test('stale writer rebases independent preference and business edit, then uploads by fresh CAS', async () => {
+  const base=snapshot('base'), server=cloud(base)
+  const A=app(server,base), B=app(server,base,storage(),A.disk)
+  await A.establishPersonalSync(owner); await B.establishPersonalSync(owner)
+  A.local=snapshot('new business data')
+  B.local={...base,settings:{theme:'light'}}
+  assert.equal(await A.pushToCloud(),true)
+  assert.equal(await B.pushToCloud(),false,'pending rebase is not yet a successful write')
+  assert.equal(B.isPersonalBlocked(owner),false)
+  assert.equal(B.status,'syncing')
+  assert.deepEqual(B.local,{...A.local,settings:{theme:'light'}})
+  assert.ok(B.journal.readDraft(owner,true))
+  assert.equal(await B.pushToCloud(),true)
+  assert.deepEqual(server.state,{...A.local,settings:{theme:'light'}})
+  assert.equal(B.journal.readDraft(owner),undefined)
+  assert.equal(B.toasts.length,0)
+})
+
+test('offline reload reuses its own verified ancestor and merges after another device edits', async () => {
+  const base=snapshot('base'), server=cloud(base)
+  const A=app(server,base), B=app(server,base,storage(),A.disk)
+  await A.establishPersonalSync(owner); await B.establishPersonalSync(owner)
+  B.local={...base,settings:{theme:'light'}}
+  B.online=false; await B.pushToCloud()
+  A.local=snapshot('server edit'); await A.pushToCloud()
+  const reopened=app(server,B.local,B.session,B.disk)
+  assert.equal(await reopened.establishPersonalSync(owner),true)
+  assert.equal(reopened.isPersonalBlocked(owner),false)
+  assert.equal(await reopened.pushToCloud(),true)
+  assert.deepEqual(server.state,{...A.local,settings:{theme:'light'}})
+})
+
+test('existing task text edits on different records automatically survive both writers', async () => {
+  const base={...snapshot('base'),tasks:{tasks:[{id:'one',title:'alpha',done:false},{id:'two',title:'beta',done:false}]}}
+  const server=cloud(base), A=app(server,base), B=app(server,base,storage(),A.disk)
+  await A.establishPersonalSync(owner); await B.establishPersonalSync(owner)
+  const editA=A.local; editA.tasks.tasks[0].title='alpha A'; A.local=editA
+  const editB=B.local; editB.tasks.tasks[1].title='beta B'; B.local=editB
+  assert.equal(await A.pushToCloud(),true)
+  assert.equal(await B.pushToCloud(),false)
+  assert.equal(B.isPersonalBlocked(owner),false)
+  assert.equal(await B.pushToCloud(),true)
+  assert.deepEqual(server.state.tasks.tasks.map(t=>t.title),['alpha A','beta B'])
+})
+
+test('same-field edits remain a true conflict and both versions survive', async () => {
+  const base=snapshot('base'), server=cloud(base)
+  const A=app(server,base), B=app(server,base,storage(),A.disk)
+  await A.establishPersonalSync(owner); await B.establishPersonalSync(owner)
+  const a=A.local; a.tasks.tasks[0].title='server'; A.local=a
+  const b=B.local; b.tasks.tasks[0].title='local'; B.local=b
+  await A.pushToCloud()
+  assert.equal(await B.pushToCloud(),false)
+  assert.equal(B.isPersonalBlocked(owner),true)
+  assert.deepEqual(B.journal.readDraft(owner,true),b)
+  assert.deepEqual(server.state,a)
+})
+
+test('a redundant old conflict marker is recovered without downloading or overwriting data', async()=>{
+  const base=snapshot('same'), server=cloud(base), A=app(server,base)
+  await A.establishPersonalSync(owner)
+  A.journal.block(owner); A.journal.saveDraft(owner,base)
+  const B=app(server,base,A.session,A.disk)
+  assert.equal(await B.establishPersonalSync(owner),true)
+  assert.equal(B.isPersonalBlocked(owner),false)
+  assert.equal(B.journal.readDraft(owner),undefined)
+  assert.equal(B.downloaded,0)
+  assert.equal(server.posts,0)
+})
+
+test('transient GET failure leaves a clean local copy intact and retries a read, not a stale write', async()=>{
+  const base=snapshot('base'), server=cloud(base), A=app(server,base)
+  await A.establishPersonalSync(owner); A.advance(15_000); server.available=false
+  assert.equal(await A.pollCloudSync(),false)
+  assert.deepEqual(A.local,base); assert.equal(server.posts,0)
+  server.available=true; A.advance(30_001)
+  assert.equal(await A.pollCloudSync(),true)
+  assert.equal(A.status,'synced'); assert.equal(server.posts,0)
+})
+test('a keystroke during a background GET is not replaced; its edit later merges by fresh CAS',async()=>{
+  const base=snapshot('base'), server=cloud(base), A=app(server,base), B=app(server,base,storage(),A.disk)
+  await A.establishPersonalSync(owner); await B.establishPersonalSync(owner)
+  A.local=snapshot('peer edit'); await A.pushToCloud()
+  let enter,release
+  const started=new Promise(resolve=>{enter=resolve}), wait=new Promise(resolve=>{release=resolve})
+  server.beforeRead=async()=>{enter(); await wait}
+  B.advance(15_000)
+  const pulling=B.pollCloudSync(); await started
+  B.local={...base,settings:{theme:'light'}}
+  const pending=B.local
+  server.beforeRead=async()=>{}; release()
+  assert.equal(await pulling,false)
+  assert.deepEqual(B.local,pending)
+  assert.equal(await B.pushToCloud(),false)
+  assert.equal(await B.pushToCloud(),true)
+  assert.deepEqual(server.state,{...A.local,settings:{theme:'light'}})
+})
+test('automatic rebase refuses replacement if shared drafts cannot be durably preserved',async()=>{
+  const base=snapshot('base'), server=cloud(base), A=app(server,base), B=app(server,base,storage(),A.disk)
+  await A.establishPersonalSync(owner); await B.establishPersonalSync(owner)
+  A.local=snapshot('peer edit'); await A.pushToCloud()
+  B.local={...base,settings:{theme:'light'}}
+  const pending=B.local; B.pauseFails=true
+  assert.equal(await B.pushToCloud(),false)
+  assert.deepEqual(B.local,pending)
+  assert.equal(B.isPersonalBlocked(owner),true)
+  assert.deepEqual(B.journal.readDraft(owner,true),pending)
+  assert.deepEqual(server.state,A.local)
+})
+test('migration dual baseline verifies both snapshots and safely rebases preferences after peer updates',async()=>{
+  const {remote,local}=migrationPair(), server=cloud(remote), A=app(server,remote), B=app(server,local)
+  await A.establishPersonalSync(owner); assert.equal(await B.establishPersonalSync(owner),true)
+  const other=A.local; other.tasks.tasks.push({id:'extra',title:'peer task'}); A.local=other
+  await A.pushToCloud()
+  const draft=B.local; draft.settings.theme='light'; B.local=draft
+  assert.equal(await B.pushToCloud(),false)
+  assert.equal(B.isPersonalBlocked(owner),false)
+  assert.equal(await B.pushToCloud(),true)
+  assert.equal(server.state.tasks.tasks.some(task=>task.id==='extra'),true)
+  assert.equal(server.state.settings.theme,'light')
 })

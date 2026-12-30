@@ -1,4 +1,4 @@
-import { createError, getQuery } from 'h3'
+import { createError, getQuery, setResponseHeader } from 'h3'
 import { isValidUserId } from '../utils/syncPayload'
 import { workspaceFingerprint } from '../utils/timiSyncGuard'
 import { readSyncState, readSyncStateStrict } from '../utils/syncStorage'
@@ -8,6 +8,7 @@ import { readOAuthSession } from '../utils/oauth'
 import { enforceRateLimit } from '../utils/rateLimit'
 
 export default defineEventHandler(async (event) => {
+  setResponseHeader(event, 'Cache-Control', 'private, no-store')
   const session = readOAuthSession(event)
   if (isDatabaseConfigured() && !isAuthDatabaseConfigured()) {
     throw createError({ statusCode: 503, statusMessage: 'Cloud account security is not configured' })

@@ -131,12 +131,45 @@ export function createPersonalSyncJournal(tab: Disk, global: Disk, browsingConte
     noteLegacyOwner(owner: string) {
       if (/^[a-zA-Z0-9_.:-]{1,128}$/.test(owner) && !global.getItem(PERSONAL_WORKSPACE_OWNER_KEY) && !global.getItem(prefix + 'legacy-owner-hint')) verifyWrite(global, prefix + 'legacy-owner-hint', owner)
     },
-    acknowledge(owner: string, base: PersonalSyncBase) {
+    readMergeAncestor(owner: string): { workspace: Record<string, unknown>; remote: Record<string, unknown> } | undefined {
+      try {
+        const saved = JSON.parse(tab.getItem(key(owner) + ':base-snapshot') || 'null')
+        const base = read(tab, key(owner))
+        const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
+        if (!saved || !base || saved.cloud !== base.cloud || saved.local !== base.local || !isRecord(saved.workspace)) return undefined
+        const remote = base.cloud === base.local ? saved.workspace : saved.remote
+        if (isRecord(remote)) return { workspace: saved.workspace, remote }
+      } catch { /* a missing snapshot is not proof */ }
+      return undefined
+    },
+    draftsExactlyMatch(owner: string, workspace: unknown) {
+      try {
+        const expected = timiSyncFingerprintInput(workspace as Record<string, unknown>)
+        const name = key(owner) + ':draft'
+        const copies = [tab.getItem(name), tab.getItem(name + ':latest'), global.getItem(pendingKey(owner))]
+        return copies.every(raw => {
+          if (raw === null) return true
+          const value = JSON.parse(raw)
+          return value && typeof value === 'object' && !Array.isArray(value) && timiSyncFingerprintInput(value) === expected
+        })
+      } catch { return false }
+    },
+    acknowledge(owner: string, base: PersonalSyncBase, workspace?: Record<string, unknown>, remote?: Record<string, unknown>) {
       // Persist per-tab baseline first; global ack never authorizes dirty writes.
       const raw = JSON.stringify(base)
       verifyWrite(tab, key(owner), raw)
       verifyWrite(global, key(owner), raw)
       verifyWrite(global, PERSONAL_WORKSPACE_OWNER_KEY, owner)
+      // The base snapshot is an optional optimization, not authority to write.
+      // Keep space bounded; browser storage exhaustion cannot invalidate a
+      // verified CAS acknowledgement.
+      try {
+        const name = key(owner) + ':base-snapshot'
+        const snapshot = workspace && (base.cloud === base.local || remote && equivalentLegacyWorkspace(workspace, remote))
+          ? JSON.stringify({ ...base, workspace, ...(base.cloud === base.local ? {} : { remote }) }) : ''
+        if (snapshot && snapshot.length <= 1_000_000) verifyWrite(tab, name, snapshot)
+        else tab.removeItem(name)
+      } catch { /* the live tab can still use its verified in-memory baseline */ }
     },
     blocked(owner: string) { return tab.getItem(key(owner) + ':blocked') === '1' },
     block(owner: string) { verifyWrite(tab, key(owner) + ':blocked', '1') },
