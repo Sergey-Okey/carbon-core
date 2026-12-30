@@ -201,8 +201,9 @@ test('logout-all performs compare-and-increment using presented session version'
 
 test('cloud sync rejects insecure DB configuration before touching either state or caller-selected IDs; no-DB mode intact', async ()=> {
   let db=true,configured=false,reads=0,writes=0,schemaWrites=0,requestBody={userId:user.id},protocol,strictFailure=false,session=null
+  const responseHeaders=[]
   const base={
-    h3:{createError:error,getQuery:()=>({userId:user.id,protocol}),readBody:async()=>requestBody},
+    h3:{createError:error,getQuery:()=>({userId:user.id,protocol}),readBody:async()=>requestBody,setResponseHeader:(_event,name,value)=>responseHeaders.push([name,value])},
     '../utils/authStorage':{isAuthDatabaseConfigured:()=>configured},'../utils/database':{isDatabaseConfigured:()=>db},
     '../utils/oauth':{readOAuthSession:()=>session},'../utils/rateLimit':{enforceRateLimit:()=>{}},
     '../utils/syncPayload':{isValidUserId:()=>true,parseSyncPayload:body=>body},
@@ -243,5 +244,6 @@ test('cloud sync rejects insecure DB configuration before touching either state 
   await post({})
   assert.equal(schemaWrites,1)
   assert.equal(writes,1)
+  assert.deepEqual(responseHeaders,Array.from({length:7},()=>['Cache-Control','private, no-store']), 'every sync GET, including errors, must disable caching')
 
 })
