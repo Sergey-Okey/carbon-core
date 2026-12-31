@@ -111,7 +111,6 @@ if (import.meta.client) {
 }
 
 const syncStatus = useSyncStatus();
-const { confirm } = useConfirm();
 const friendsApi = useFriends();
 const sharedSync = useSharedBoardSync();
 const syncEndpoint = getBackendUrl("/api/sync");
@@ -285,7 +284,6 @@ function freezePersonalSync(owner: string) {
     }
   } catch { /* runtime guard still blocks writes; recovery cannot replace without verified backup */ }
   syncStatus.setState("error");
-  if (newlyBlocked) notifyPersonalSyncConflict();
 }
 
 function isPersonalBlocked(owner: string) {
@@ -293,20 +291,21 @@ function isPersonalBlocked(owner: string) {
   try { return personalJournal().blocked(owner); } catch { return true; }
 }
 
-function notifyPersonalSyncConflict() {
-  try {
-    useNotification().toast({
-      type: "warning", duration: 10000,
-      message: (() => {
-        try {
-          const owner = observedWorkspaceOwner();
-          if (owner && owner !== authStore.currentUser?.id) return "В браузере остались локальные данные другого аккаунта. Сохраним их отдельно перед переключением.";
-        } catch { /* use generic conflict text */ }
-        return "Локальные данные не совпадают с облаком. Синхронизация приостановлена, чтобы ничего не потерять.";
-      })(),
-      action: { label: "Сверить с облаком", handler: () => void recoverPersonalSyncConflict() },
-    });
-  } catch { /* the guard is independent of notification presentation */ }
+// A matching fingerprint proves transport integrity, not a usable recovery
+// source. Never replace a draft with an empty or malformed workspace.
+function assertRecoveryWorkspace(state: SyncResponse) {
+  const tasks = state.tasks?.tasks;
+  const boards = state.branches?.boards;
+  const valid = (row: unknown) => !!row && typeof row === "object" &&
+    "id" in row && typeof row.id === "string" && !!row.id;
+  if (!Array.isArray(tasks) || !Array.isArray(boards) || !boards.every(valid) ||
+      !tasks.every(valid) || state.user?.profile?.email === "demo@coreoflife.app" ||
+      state.branches?.branches?.some(branch => branch.id === "COF") ||
+      !(tasks.length || state.calendarEvents?.events?.length || state.branches?.branches?.length ||
+        boards.some(board => board.branches?.length || board.tasks?.length ||
+          board.name?.trim() && board.name !== "Доска"))) {
+    throw new Error("No usable recovery workspace");
+  }
 }
 
 function acknowledgePersonalSync(owner: string, cloud: string, local: string, startShared = true, snapshot?: SyncResponse, remote?: SyncResponse) {
@@ -553,24 +552,18 @@ async function recoverPersonalSyncConflict() {
     const journal = personalJournal();
     const previousOwner = observedWorkspaceOwner(journal);
     const foreign = Boolean(previousOwner && previousOwner !== owner);
-    if (!await confirm(foreign
-      ? "Сохраним локальные данные предыдущего аккаунта в его отдельной резервной копии и загрузим текущий аккаунт. Продолжить?"
-      : "Сохраним локальную резервную копию и загрузим актуальное состояние из облака. Автоматически объединять конфликтующие изменения небезопасно. Продолжить?",
-      { confirmLabel: "Сохранить копию и загрузить" })) return;
-    if (authStore.currentUser?.id !== owner || observedWorkspaceOwner(journal) !== previousOwner) return;
-    const workspace = buildWorkspaceSnapshot();
+    const workspace = buildWorkspaceSnapshot({ persist: false });
     const fingerprint = workspaceFingerprint(workspace);
-    const downloads: string[] = [];
-    // Only the authenticated owner receives the portable backup. Preserve
-    // foreign local data under its original owner without downloading it.
+    const data = await readPersonalCloud(owner);
+    assertRecoveryWorkspace(data.state);
+    if (!fingerprint || !(await authStore.verifySessionIdentity(owner)) || authStore.currentUser?.id !== owner ||
+        timiSyncGate.active(owner) || workspaceFingerprint(buildWorkspaceSnapshot({ persist: false })) !== fingerprint) throw new Error("Workspace changed during reconciliation");
+    if (observedWorkspaceOwner(journal) !== previousOwner) throw new Error("Local workspace owner changed during reconciliation");
+    // Reserve verified, owner-scoped copies only after a successful read.
+    // A disconnected client must not fill storage with repeated backups.
+    resumeShared = sharedSync.pauseForWorkspaceReplacement();
     if (foreign) journal.quarantine(previousOwner!, workspace);
-    else {
-      const backup = JSON.stringify({ version: 1, exportedAt: new Date().toISOString(), data: {}, workspace });
-      const key = "cof-personal-conflict-backup:" + owner + ":" + Date.now();
-      localStorage.setItem(key, backup);
-      if (localStorage.getItem(key) !== backup) throw new Error("Conflict backup could not be verified");
-      downloads.push(backup);
-    }
+    else journal.preserveBackup(owner, workspace);
     const archived = journal.archives(owner);
     const seen = new Set(foreign ? [] : [fingerprint]);
     for (const entry of archived) {
@@ -579,34 +572,24 @@ async function recoverPersonalSyncConflict() {
       if (seen.has(archivedFingerprint)) continue;
       seen.add(archivedFingerprint);
       // A pending marker is not a permanent archive until verified here.
-      downloads.push(entry.pending ? journal.preserveBackup(owner, record.workspace) : entry.backup);
+      if (entry.pending) journal.preserveBackup(owner, record.workspace);
     }
     const drafts = [journal.readDraft(owner), journal.readDraft(owner, true)];
     for (const frozenDraft of drafts) {
       if (!frozenDraft || seen.has(workspaceFingerprint(frozenDraft))) continue;
       seen.add(workspaceFingerprint(frozenDraft));
-      downloads.push(journal.preserveBackup(owner, frozenDraft));
+      journal.preserveBackup(owner, frozenDraft);
     }
-    const data = await readPersonalCloud(owner);
-    if (!(await authStore.verifySessionIdentity(owner)) || authStore.currentUser?.id !== owner ||
-        timiSyncGate.active(owner) || workspaceFingerprint(buildWorkspaceSnapshot({ persist: false })) !== fingerprint) throw new Error("Workspace changed during reconciliation");
-    if (observedWorkspaceOwner(journal) !== previousOwner) throw new Error("Local workspace owner changed during reconciliation");
-    for (const [index, backup] of downloads.entries()) {
-      const url = URL.createObjectURL(new Blob([backup], { type: "application/json" }));
-      const link = document.createElement("a");
-      link.href = url; link.download = `cof-conflict-backup-${index + 1}.json`; link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-    }
-    resumeShared = sharedSync.pauseForWorkspaceReplacement();
+    const originalCloud = JSON.parse(JSON.stringify(data.state)) as SyncResponse;
     emptyWorkspaceStores({ keepInbox: true, foreignWorkspace: foreign });
     if (!applyCloudWorkspace(data.state, owner)) throw new Error("Cloud workspace could not be loaded");
     persistWorkspaceStores();
-    rememberCloudBaseline(data.state, owner);
+    rememberCloudBaseline(originalCloud, owner);
     const normalized = buildCloudWorkspaceSnapshot({ persist: false });
     const raw = workspaceFingerprint(normalized);
     const hash = await personalSyncFingerprint(normalized);
     if (authStore.currentUser?.id !== owner || raw !== workspaceFingerprint(buildCloudWorkspaceSnapshot({ persist: false }))) throw new Error("Workspace changed during recovery");
-    acknowledgePersonalSync(owner, data.baseFingerprint, hash, true, normalized);
+    acknowledgePersonalSync(owner, data.baseFingerprint, hash, true, normalized, originalCloud);
     journal.clearReset(owner);
     journal.clearDraft(owner);
     journal.clearArchives(owner, archived);
@@ -618,7 +601,7 @@ async function recoverPersonalSyncConflict() {
     syncStatus.setState("synced");
   } catch {
     syncStatus.setState("error");
-    notifyPersonalSyncConflict();
+    syncBackoffUntil = Date.now() + 30_000;
   } finally { recoveringPersonalSync = false; resumeShared?.(); }
 }
 
@@ -788,9 +771,8 @@ async function initializeApplication() {
     syncStatus.setState("local");
     browserLog.info("sync", "Cloud sync idle: local or signed-out session");
   } else if (timiSyncPaused) {
-    // Never automatically pull over a local conflict draft on restart.
+    // The watchdog will verify the marker and preserve the draft before recovery.
     syncStatus.setState("error");
-    notifyTimiSyncConflict();
   } else {
     try {
       const initialSyncUserId = authStore.currentUser?.id;
@@ -817,12 +799,7 @@ async function initializeApplication() {
   tasksStore.reconcileCompletionStats();
   uiStore.resolveInitialNavigation(initialPath, route.fullPath, initialMobileAppRoute && isMobileViewportNow());
   workspaceReady.value = true;
-  syncStatus.setRetry(() => {
-    const owner = authStore.currentUser?.id;
-    if (owner && timiSyncGate.blocked(owner)) void recoverTimiSyncConflict();
-    else if (owner && isPersonalBlocked(owner)) void recoverPersonalSyncConflict();
-    else void pushToCloud();
-  });
+  syncStatus.setRetry(() => { void pollCloudSync(); });
   window.addEventListener("online", handleOnline);
   window.addEventListener("offline", handleOffline);
   window.addEventListener("focus", handleSyncFocus);
@@ -963,7 +940,19 @@ async function pollCloudSync(): Promise<boolean> {
   // Signed-out and demo sessions do not need a background retry. Keep the
   // authenticated watchdog even when clean: not every persisted field emits
   // a subscribed mutation (e.g. settings and shallow graph edges).
-  return canSyncToCloud() ? pushToCloud() : false;
+  if (!canSyncToCloud()) return false;
+  const owner = authStore.currentUser?.id;
+  if (owner && navigator.onLine && Date.now() >= syncBackoffUntil && !syncInFlight && !recoveringPersonalSync) {
+    if (timiSyncGate.active(owner)) {
+      if (timiSyncGate.blocked(owner)) await recoverTimiSyncConflict();
+      return false;
+    }
+    if (isPersonalBlocked(owner)) {
+      await recoverPersonalSyncConflict();
+      return false;
+    }
+  }
+  return pushToCloud();
 }
 
 async function pushToCloud(
@@ -1220,9 +1209,8 @@ async function publishTimiWorkspace(owner: string, requestId: string, baseFinger
         if (response?.persisted !== true || response.timiRequestId !== requestId) return 'unavailable';
         if (response.alreadyApplied) {
           // A replay can be successful even after another device changed state.
-          // Keep the gate paused until the user safely reconciles cloud data.
+          // Keep the gate paused until the watchdog verifies the cloud state.
           syncStatus.setState('error');
-          notifyTimiSyncConflict();
           return 'persisted-paused';
         }
         const outgoingHash = await personalSyncFingerprint(frozen);
@@ -1238,7 +1226,6 @@ async function publishTimiWorkspace(owner: string, requestId: string, baseFinger
       } catch (error) {
         if (getSyncErrorStatus(error) === 409) {
           syncStatus.setState('error');
-          notifyTimiSyncConflict();
           return 'conflict';
         }
         if (attempt || !valid() || !navigator.onLine) break;
@@ -1247,21 +1234,11 @@ async function publishTimiWorkspace(owner: string, requestId: string, baseFinger
       }
     }
     syncStatus.setState('error');
-    notifyTimiSyncConflict();
     return 'unavailable';
   } finally { syncInFlight = false; }
 }
 
 let recoveringTimiSync = false;
-function notifyTimiSyncConflict() {
-  try {
-    const { toast } = useNotification();
-    toast({ type: 'warning', duration: 10000,
-      message: 'Синхронизация приостановлена: данные могли измениться на другом устройстве.',
-      action: { label: 'Сверить с облаком', handler: () => void recoverTimiSyncConflict() },
-    });
-  } catch { /* The guard is independent of notification presentation. */ }
-}
 
 async function recoverTimiSyncConflict() {
   const owner = authStore.currentUser?.id;
@@ -1270,18 +1247,15 @@ async function recoverTimiSyncConflict() {
   recoveringTimiSync = true;
   let resumeShared: (() => void) | undefined;
   try {
-    if (!await confirm('Сначала сохраним локальную резервную копию. Затем загрузим актуальные данные из облака вместо локального состояния. Продолжить?', { confirmLabel: 'Сохранить копию и загрузить' })) return;
-    if (authStore.currentUser?.id !== owner || timiSyncGate.requestId(owner) !== requestId) return;
+    const journal = personalJournal();
+    const previousOwner = observedWorkspaceOwner(journal);
+    if (previousOwner && previousOwner !== owner || !await timiSyncGate.canRecover(owner, requestId)) return;
     branchesStore.flushActiveBoard();
-    // Only workspace data; no account or credential records in this backup.
-    const workspace = buildWorkspaceSnapshot();
+    const workspace = buildWorkspaceSnapshot({ persist: false });
     const fingerprint = workspaceFingerprint(workspace);
-    const backup = JSON.stringify({ version: 1, exportedAt: new Date().toISOString(), data: {}, workspace });
-    const backupKey = 'cof-timi-conflict-backup:' + owner + ':' + requestId + ':recovery:' + Date.now();
-    localStorage.setItem(backupKey, backup);
-    if (localStorage.getItem(backupKey) !== backup) throw new Error('Conflict backup could not be verified');
     const cloud = await readPersonalCloud(owner);
     const data = cloud.state;
+    assertRecoveryWorkspace(data);
     branchesStore.flushActiveBoard();
     if (authStore.currentUser?.id !== owner || timiSyncGate.requestId(owner) !== requestId ||
         workspaceFingerprint(buildWorkspaceSnapshot({ persist: false })) !== fingerprint ||
@@ -1289,8 +1263,9 @@ async function recoverTimiSyncConflict() {
     // Identity verification itself is asynchronous; recapture before replacing.
     branchesStore.flushActiveBoard();
     if (authStore.currentUser?.id !== owner || workspaceFingerprint(buildWorkspaceSnapshot({ persist: false })) !== fingerprint ||
-        !data || !data.tasks || !data.branches) throw new Error('Cloud workspace incomplete or local data changed');
+        !fingerprint || timiSyncGate.requestId(owner) !== requestId || observedWorkspaceOwner(journal) !== previousOwner) throw new Error('Cloud workspace incomplete or local data changed');
     resumeShared = sharedSync.pauseForWorkspaceReplacement();
+    journal.preserveBackup(owner, workspace);
     const cloudBeforeApply = JSON.parse(JSON.stringify(data));
     if (!applyCloudWorkspace(data, owner)) throw new Error('Cloud workspace was not loaded');
     persistWorkspaceStores();
@@ -1299,18 +1274,14 @@ async function recoverTimiSyncConflict() {
     const normalizedRaw = workspaceFingerprint(normalized);
     const normalizedHash = await personalSyncFingerprint(normalized);
     if (authStore.currentUser?.id !== owner || workspaceFingerprint(buildCloudWorkspaceSnapshot({ persist: false })) !== normalizedRaw) throw new Error('Workspace changed during reconciliation');
-    acknowledgePersonalSync(owner, cloud.baseFingerprint, normalizedHash, true, normalized);
+    acknowledgePersonalSync(owner, cloud.baseFingerprint, normalizedHash, true, normalized, cloudBeforeApply);
     lastSyncedFingerprint = normalizedRaw;
     if (!timiSyncGate.recover(owner, requestId)) throw new Error('Conflict marker changed');
     syncStatus.setState('synced');
-    // Give the user a portable recovery copy as well as an owner-scoped local backup.
-    const link = document.createElement('a');
-    const url = URL.createObjectURL(new Blob([backup], { type: 'application/json' }));
-    link.href = url; link.download = 'cof-conflict-backup.json'; link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    syncBackoffUntil = 0;
   } catch {
+    syncBackoffUntil = Date.now() + 30_000;
     syncStatus.setState('error');
-    notifyTimiSyncConflict();
   } finally { recoveringTimiSync = false; resumeShared?.(); }
 }
 

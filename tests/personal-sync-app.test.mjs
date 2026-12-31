@@ -3,9 +3,10 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { runInNewContext } from 'node:vm'
 import ts from 'typescript'
+import { createTimiSyncGate } from '../shared/timiSyncGuard.ts'
 import { timiSyncFingerprintInput } from '../shared/timiSyncFingerprint.ts'
 import { mergePersonalWorkspace, samePersonalWorkspace } from '../shared/personalSyncMerge.ts'
-import { createPersonalSyncJournal, decidePersonalSync, equivalentLegacyWorkspace, isSyncFingerprint, personalSyncFingerprint } from '../shared/personalSyncPolicy.ts'
+import { createPersonalSyncJournal, personalRecoveryKeys, decidePersonalSync, equivalentLegacyWorkspace, isSyncFingerprint, personalSyncFingerprint } from '../shared/personalSyncPolicy.ts'
 
 const source = await readFile(new URL('../app.vue', import.meta.url), 'utf8')
 const extract = (start, end) => source.slice(source.indexOf(start), source.indexOf(end, source.indexOf(start)))
@@ -14,7 +15,8 @@ const compiled = ts.transpileModule(
   extract('function getSyncErrorStatus(', '// Dedicated Timi publisher.') +
   extract('function rememberPendingPersonalDraft(', 'function autoBackupOnPageHide(') +
   extract('async function captureTimiBaseline(', 'async function publishTimiWorkspace(') +
-  '\nmodule.exports = {establishPersonalSync,pushToCloud,pollCloudSync,isPersonalBlocked,recoverPersonalSyncConflict,captureTimiBaseline}',
+  extract('async function recoverTimiSyncConflict(', 'const unregisterTimiPublisher') +
+  '\nmodule.exports = {establishPersonalSync,pushToCloud,pollCloudSync,isPersonalBlocked,captureTimiBaseline}',
   {compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}},
 ).outputText
 
@@ -49,6 +51,7 @@ function cloud(initial) {
       // synchronously; actual SQL atomic CAS is separately tested on PG.
       const {userId,baseFingerprint,intent,...next}=options.body
       assert.equal(userId,owner)
+      assert.ok(intent==='sync' || intent==='reset')
       const current=await personalSyncFingerprint(state)
       if(current!==baseFingerprint && JSON.stringify(next)!==JSON.stringify(state))throw Object.assign(Error('conflict'),{statusCode:409})
       state=structuredClone(next)
@@ -57,8 +60,8 @@ function cloud(initial) {
   }
 }
 function app(server, initial, session=storage(), disk=storage()) {
-  let local=structuredClone(initial), online=true, applyCount=0, status='local', backups=0, downloaded=0, confirmAllowed=true, sharedPaused=false, pauseCount=0, pauseFails=false, sharedStarts=0, syncAllowed=true, snapshotBuilds=0, parseCount=0, beforeVerify=async()=>{}
-  let pendingTimi
+  let local=structuredClone(initial), online=true, applyCount=0, status='local', downloaded=0, confirmations=0, sharedPaused=false, pauseCount=0, pauseFails=false, sharedStarts=0, syncAllowed=true, snapshotBuilds=0, parseCount=0, beforeVerify=async()=>{}
+  const timiSyncGate=createTimiSyncGate(()=>disk)
   let now=Date.now()
   const toasts=[]
   const journal=createPersonalSyncJournal(session,disk)
@@ -69,7 +72,7 @@ function app(server, initial, session=storage(), disk=storage()) {
     recoveringPersonalSync:false, lastSyncedFingerprint:'', syncBackoffUntil:0, syncInFlight:false,syncQueued:false,
     syncEndpoint:'/api/sync', backendFetch:server.fetch, getBackendFetchOptions:()=>({}),
     authStore:{currentUser:{id:owner},verifySessionIdentity:async id=>{await beforeVerify();return id===owner}},
-    accessStore:{isDemo:false}, canSyncToCloud:()=>syncAllowed, timiSyncGate:{active:()=>!!pendingTimi,requestId:()=>pendingTimi}, crypto:globalThis.crypto, TextEncoder,
+    accessStore:{isDemo:false}, canSyncToCloud:()=>syncAllowed, timiSyncGate,recoveringTimiSync:false, crypto:globalThis.crypto, TextEncoder,
     stripDemoWorkspaceIfPresent:()=>false, buildCloudWorkspaceSnapshot:()=>{snapshotBuilds++;return structuredClone(local)},buildWorkspaceSnapshot:()=>structuredClone(local),
     workspaceFingerprint:JSON.stringify, persistWorkspaceStores:()=>{},
     sharedSync:{canTrackSharedBoards:()=>true,start:()=>{sharedStarts++},pauseForWorkspaceReplacement:()=>{
@@ -86,9 +89,7 @@ function app(server, initial, session=storage(), disk=storage()) {
     navigator:{get onLine(){return online}}, mobileStartupRequired:{value:false},workspaceReady:{value:true},
     browserLog:{info:()=>{},warn:()=>{},error:()=>{}},workspaceCollapseGuard:{assess:()=>null,accept:()=>null},
     notifyWorkspaceCollapse:()=>{},syncToCloud:()=>{},useNotification:()=>({toast:value=>toasts.push(value)}),
-    confirm:async()=>confirmAllowed,localStorage:{
-      getItem:disk.getItem,setItem:(key,value)=>{disk.setItem(key,value);if(key.startsWith('cof-personal-conflict-backup:'))backups++}
-    },
+    confirm:async()=>{confirmations++;return false},localStorage:disk,
     document:{createElement:()=>({click:()=>{downloaded++}})},URL:{createObjectURL:()=> 'blob:fixture',revokeObjectURL:()=>{}},Blob,
     setTimeout:fn=>{fn();return 0},Date:class extends Date { static now(){return now} },JSON:{stringify:JSON.stringify,parse:value=>{parseCount++;return JSON.parse(value)}},
   }
@@ -99,10 +100,18 @@ function app(server, initial, session=storage(), disk=storage()) {
     set local(value){local=structuredClone(value)},
     set online(value){online=value},
     advance(ms){now+=ms},
-    set pendingTimi(value){pendingTimi=value},
+    timiSyncGate,
     get status(){return status},get applyCount(){return applyCount},
-    get backups(){return backups},get downloaded(){return downloaded},get toasts(){return toasts},
-    set confirmAllowed(value){confirmAllowed=value},
+    get downloaded(){return downloaded},
+    assertSilent(){
+      assert.deepEqual(toasts,[])
+      assert.equal(confirmations,0)
+      assert.equal(downloaded,0)
+    },
+    assertArchived(workspace){
+      const copies=personalRecoveryKeys(owner,disk)
+      assert.ok(copies.some(key=>samePersonalWorkspace(JSON.parse(disk.getItem(key)).workspace,workspace)), 'owner-scoped recovery copy is missing')
+    },
     set pauseFails(value){pauseFails=value},get pauseCount(){return pauseCount},get sharedPaused(){return sharedPaused},get sharedStarts(){return sharedStarts},set syncAllowed(value){syncAllowed=value},get snapshotBuilds(){return snapshotBuilds},get parseCount(){return parseCount},set beforeVerify(value){beforeVerify=value},
   }
 }
@@ -120,7 +129,7 @@ test('real app sync functions: offline reload resumes unsent local work against 
   assert.equal(await reloaded.pushToCloud(),true)
   assert.deepEqual(server.state,dirty)
 })
-test('real app sync functions: two dirty clients conflict, retain draft, and retry only after explicit backup',async()=>{
+test('real app sync functions: two dirty clients conflict, retain draft, and resume automatically after verified backup',async()=>{
   const base=snapshot('base'), editA=snapshot('edit A'), editB=snapshot('edit B'), server=cloud(base)
   const A=app(server,base), B=app(server,base,storage(),A.disk)
   assert.equal(await A.establishPersonalSync(owner),true)
@@ -134,12 +143,13 @@ test('real app sync functions: two dirty clients conflict, retain draft, and ret
   const count=server.posts
   assert.equal(await B.pushToCloud(),false)
   assert.equal(server.posts,count,'conflict must freeze ordinary background retries')
+  B.assertSilent()
   const reloaded=app(server,editB,B.session,B.disk)
   assert.equal(await reloaded.establishPersonalSync(owner),false)
   assert.deepEqual(reloaded.local,editB)
-  await reloaded.recoverPersonalSyncConflict()
-  assert.equal(reloaded.backups,1)
-  assert.equal(reloaded.downloaded,1)
+  await reloaded.pollCloudSync()
+  reloaded.assertSilent()
+  reloaded.assertArchived(editB)
   assert.equal(reloaded.isPersonalBlocked(owner),false)
   assert.deepEqual(reloaded.local,editA)
   assert.equal(await reloaded.pushToCloud(),true)
@@ -151,7 +161,10 @@ test('real app sync functions: ambiguous first startup cannot upload dirty unkno
   assert.equal(await client.establishPersonalSync(owner),false)
   assert.equal(client.isPersonalBlocked(owner),true)
   assert.equal(client.applyCount,0)
-  assert.equal(await client.pushToCloud(),false)
+  await client.pollCloudSync()
+  client.assertSilent()
+  client.assertArchived(snapshot('unproven local'))
+  assert.deepEqual(client.local,server.state)
   assert.equal(server.posts,0)
 })
 test('account switch quarantines the previous owner data without uploading or downloading it into the new account',async()=>{
@@ -163,7 +176,9 @@ test('account switch quarantines the previous owner data without uploading or do
   assert.equal(await client.establishPersonalSync(owner),false)
   assert.equal(server.posts,0)
   assert.equal(client.isPersonalBlocked(owner),true)
-  await client.recoverPersonalSyncConflict()
+  client.advance(60000)
+  await client.pollCloudSync()
+  client.assertSilent()
   assert.equal(client.downloaded,0,'must not expose previous owner backup to new account')
   assert.deepEqual(client.local,current)
   assert.deepEqual(JSON.parse(client.journal.quarantined('previous-owner')).workspace,old)
@@ -182,8 +197,10 @@ test('reload detects another tab overwriting local storage and retains the origi
   assert.deepEqual(B.journal.readDraft(owner),dirty)
   assert.equal(B.applyCount,0)
   assert.equal(server.posts,0)
-  await B.recoverPersonalSyncConflict()
-  assert.equal(B.downloaded,2)
+  await B.pollCloudSync()
+  B.assertSilent()
+  B.assertArchived(dirty)
+  B.assertArchived(staleDisk)
   assert.deepEqual(B.local,base)
 })
 test('an explicit reset captures its original baseline and cannot erase a later peer edit',async()=>{
@@ -210,12 +227,14 @@ test('closing a tab cannot orphan its unsent draft when another tab has replaced
   assert.equal(await reopened.establishPersonalSync(owner),false)
   assert.equal(server.posts,0)
   assert.equal(reopened.journal.archives(owner).some(entry=>JSON.parse(entry.backup).workspace.tasks.tasks[0].id==='closed tab pending'),true)
-  await reopened.recoverPersonalSyncConflict()
-  assert.equal(reopened.downloaded,2)
+  await reopened.pollCloudSync()
+  reopened.assertSilent()
+  reopened.assertArchived(dirty)
+  reopened.assertArchived(base)
   assert.deepEqual(reopened.local,base)
   assert.equal(reopened.journal.archives(owner).length,0)
 })
-test('conflict UI offers reconciliation, cancellation and full storage never replace the local workspace',async()=>{
+test('a full disk prevents automatic replacement without prompting, downloading or stale writes',async()=>{
   const base=snapshot('remote'), dirty=snapshot('unsynced'), server=cloud(base)
   const underlying=storage()
   const disk={
@@ -231,14 +250,8 @@ test('conflict UI offers reconciliation, cancellation and full storage never rep
   const client=app(server,dirty,storage(),disk)
   assert.equal(await client.establishPersonalSync(owner),false)
   assert.equal(client.status,'error')
-  assert.match(client.toasts.at(-1).message,/Синхронизация приостановлена/)
-  assert.equal(client.toasts.at(-1).action.label,'Сверить с облаком')
-  client.confirmAllowed=false
-  await client.recoverPersonalSyncConflict()
-  assert.deepEqual(client.local,dirty)
-  assert.equal(client.applyCount,0)
-  client.confirmAllowed=true
-  await client.recoverPersonalSyncConflict()
+  await client.pollCloudSync()
+  client.assertSilent()
   assert.equal(client.isPersonalBlocked(owner),true)
   assert.equal(client.status,'error')
   assert.deepEqual(client.local,dirty)
@@ -252,14 +265,18 @@ test('personal reconciliation cannot replace workspace when shared draft preserv
   const client=app(server,dirty)
   assert.equal(await client.establishPersonalSync(owner),false)
   client.pauseFails=true
-  await client.recoverPersonalSyncConflict()
+  client.advance(60000)
+  await client.pollCloudSync()
+  client.assertSilent()
   assert.equal(client.isPersonalBlocked(owner),true)
   assert.equal(client.applyCount,0)
   assert.deepEqual(client.local,dirty)
   assert.deepEqual(server.state,base)
   assert.equal(client.sharedPaused,false)
   client.pauseFails=false
-  await client.recoverPersonalSyncConflict()
+  client.advance(60000)
+  await client.pollCloudSync()
+  client.assertSilent()
   assert.deepEqual(client.local,base)
   assert.equal(client.pauseCount,1)
   assert.equal(client.sharedPaused,false)
@@ -271,7 +288,9 @@ test('shared synchronization starts only after the current personal workspace ow
   const client=app(server,old,storage(),disk)
   assert.equal(await client.establishPersonalSync(owner),false)
   assert.equal(client.sharedStarts,0)
-  await client.recoverPersonalSyncConflict()
+  client.advance(60000)
+  await client.pollCloudSync()
+  client.assertSilent()
   assert.equal(client.journal.owner(),owner)
   assert.equal(client.sharedStarts,1)
   assert.equal(client.sharedPaused,false)
@@ -453,7 +472,7 @@ test('unblocked equivalent old draft is cleared after durable exact cloud ACK', 
 test('Timi receives raw verified remote baseline only for exact unchanged migrated workspace', async () => {
   const { remote, local } = migrationPair(), server = cloud(remote), client = app(server, local)
   assert.equal(await client.establishPersonalSync(owner), true)
-  client.pendingTimi = 'timi-fixture'
+  assert.ok(client.timiSyncGate.begin(owner,'timi-fixture'))
   const baseline = await client.captureTimiBaseline(owner, 'timi-fixture')
   assert.equal(baseline, await personalSyncFingerprint(remote))
   assert.notEqual(baseline, await personalSyncFingerprint(local))
@@ -536,7 +555,7 @@ test('stale writer rebases independent preference and business edit, then upload
   assert.equal(await B.pushToCloud(),true)
   assert.deepEqual(server.state,{...A.local,settings:{theme:'light'}})
   assert.equal(B.journal.readDraft(owner),undefined)
-  assert.equal(B.toasts.length,0)
+  B.assertSilent()
 })
 
 test('offline reload reuses its own verified ancestor and merges after another device edits', async () => {
@@ -577,6 +596,17 @@ test('same-field edits remain a true conflict and both versions survive', async 
   assert.equal(B.isPersonalBlocked(owner),true)
   assert.deepEqual(B.journal.readDraft(owner,true),b)
   assert.deepEqual(server.state,a)
+  B.advance(60000)
+  await B.pollCloudSync()
+  B.assertSilent()
+  B.assertArchived(b)
+  assert.deepEqual(B.local,a)
+  assert.equal(B.isPersonalBlocked(owner),false)
+  const next=structuredClone(a)
+  next.tasks.tasks[0].title='post-recovery edit'
+  B.local=next
+  assert.equal(await B.pushToCloud(),true)
+  assert.deepEqual(server.state,next)
 })
 
 test('a redundant old conflict marker is recovered without downloading or overwriting data', async()=>{
@@ -641,4 +671,112 @@ test('migration dual baseline verifies both snapshots and safely rebases prefere
   assert.equal(await B.pushToCloud(),true)
   assert.equal(server.state.tasks.tasks.some(task=>task.id==='extra'),true)
   assert.equal(server.state.settings.theme,'light')
+})
+
+test('Timi in progress stays isolated, a persisted conflict resumes silently on a watchdog tick',async()=>{
+  const base=snapshot('remote'), dirty=snapshot('local Timi edit'), server=cloud(base)
+  const first=app(server,base)
+  assert.ok(await first.establishPersonalSync(owner))
+  const gate=first.timiSyncGate
+  gate.register(async()=> 'conflict',async()=> 'a'.repeat(64))
+  assert.ok(gate.begin(owner,'request'))
+  first.local=dirty
+  await first.pollCloudSync()
+  assert.deepEqual(first.local,dirty)
+  assert.equal(server.posts,0)
+  assert.equal(gate.active(owner),true)
+  assert.equal(await gate.publish(owner,'request',await gate.prepare(owner,'request')),'conflict')
+  const client=app(server,dirty,first.session,first.disk)
+  assert.equal(client.timiSyncGate.blocked(owner),true)
+  client.online=false
+  await client.pollCloudSync()
+  assert.equal(client.applyCount,0)
+  client.online=true
+  await client.pollCloudSync()
+  assert.equal(client.timiSyncGate.active(owner),false)
+  assert.deepEqual(client.local,base)
+  assert.equal(server.posts,0)
+  client.assertArchived(dirty)
+  client.assertSilent()
+  first.assertSilent()
+})
+
+test('an edit during background conflict recovery survives the in-flight cloud read',async()=>{
+  const base=snapshot('remote'), dirty=snapshot('pending'), late=snapshot('typing'), server=cloud(base)
+  const client=app(server,dirty)
+  assert.equal(await client.establishPersonalSync(owner),false)
+  server.beforeRead=async()=>{client.local=late}
+  await client.pollCloudSync()
+  assert.deepEqual(client.local,late)
+  assert.equal(client.applyCount,0)
+  assert.equal(server.posts,0)
+  assert.deepEqual(server.state,base)
+  client.assertSilent()
+})
+
+test('local recovery picker lists only the signed-in owner’s dated workspace backups, newest first',()=>{
+  const disk=storage()
+  const latest='cof-personal-sync-v2:'+owner+':recovery:300:uuid-3'
+  const legacy='cof-timi-conflict-backup:'+owner+':request:recovery:200'
+  const oldest='cof-personal-sync-v2:'+owner+':recovery:100:uuid-1'
+  for(const key of [
+    oldest,latest,legacy,
+    'cof-personal-sync-v2:'+owner+'-other:recovery:400:uuid-4',
+    'cof-personal-sync-v2:'+owner+':pending:tab',
+    'cof-personal-sync-v2:'+owner+':recovery:bad-date:uuid',
+    'cof-timi-conflict-backup:'+owner+':request',
+    'cof-timi-conflict-backup:other:request:recovery:500',
+  ]) disk.setItem(key,'{}')
+  assert.deepEqual(personalRecoveryKeys(owner,disk),[latest,legacy,oldest])
+  assert.deepEqual(personalRecoveryKeys('',disk),[])
+})
+
+test('unusable cloud workspaces cannot replace local edits or create a trail of redundant backups',async()=>{
+  for(const remote of [
+    {tasks:{tasks:[]},branches:{boards:[]}},
+    {...snapshot('demo'),user:{profile:{email:'demo@coreoflife.app'}}},
+    {...snapshot('malformed'),tasks:{tasks:[{title:'missing id'}]}},
+  ]){
+    const server=cloud(remote),dirty=snapshot('unsynced'),client=app(server,dirty)
+    assert.equal(await client.establishPersonalSync(owner),false)
+    await client.pollCloudSync()
+    const reads=server.gets
+    await client.pollCloudSync()
+    assert.equal(server.gets,reads,'retry immediately after failed recovery must respect backoff')
+    assert.deepEqual(client.local,dirty)
+    assert.equal(client.applyCount,0)
+    assert.equal(server.posts,0)
+    assert.deepEqual(personalRecoveryKeys(owner,client.disk),[])
+    client.assertSilent()
+  }
+})
+
+test('retry after a partial archive preserves both drafts and does not fill disk with duplicate copies',async()=>{
+  const server=cloud(snapshot('remote')), disk=storage(), write=disk.setItem
+  const local=snapshot('on disk'), pending=snapshot('original draft')
+  const client=app(server,local,storage(),disk)
+  client.journal.block(owner)
+  client.journal.saveDraft(owner,pending)
+  assert.equal(await client.establishPersonalSync(owner),false)
+  disk.setItem=(key,value)=>{
+    if(key.includes(':recovery:') && personalRecoveryKeys(owner,disk).length) throw Error('fixture storage full')
+    write(key,value)
+  }
+  for(let i=0;i<2;i++){
+    client.advance(60000)
+    await client.pollCloudSync()
+    assert.equal(personalRecoveryKeys(owner,disk).length,1)
+    assert.equal(client.applyCount,0)
+    assert.deepEqual(client.local,local)
+    assert.deepEqual(client.journal.readDraft(owner),pending)
+  }
+  disk.setItem=write
+  client.advance(60000)
+  await client.pollCloudSync()
+  assert.equal(personalRecoveryKeys(owner,disk).length,2)
+  client.assertArchived(local)
+  client.assertArchived(pending)
+  assert.deepEqual(client.local,server.state)
+  assert.equal(server.posts,0)
+  client.assertSilent()
 })

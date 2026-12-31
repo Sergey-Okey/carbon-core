@@ -239,6 +239,13 @@
             <Upload :size="16" aria-hidden="true" />
             Импорт из JSON
           </AppButton>
+          <AppSelect v-if="recoveryOptions.length > 1" v-model="recoveryKey"
+            :options="recoveryOptions" aria-label="Локальная копия по дате" :disabled="backupBusy" />
+          <AppButton v-if="recoveryOptions.length" type="button" variant="secondary"
+            :class="{ 'settings-files__single': recoveryOptions.length === 1 }"
+            :disabled="backupBusy" :loading="busyAction === 'recovery'" @click="exportRecovery">
+            Скачать локальную копию
+          </AppButton>
         </div>
 
         <AppSettingsRow v-if="accessStore.isDemo || !authStore.isAuthenticated" label="Доступ">
@@ -295,7 +302,7 @@ import SlidersHorizontal from 'lucide-vue-next/dist/esm/icons/sliders-horizontal
 import Tags from 'lucide-vue-next/dist/esm/icons/tags.js'
 import Trash2 from 'lucide-vue-next/dist/esm/icons/trash-2.js'
 import Upload from 'lucide-vue-next/dist/esm/icons/upload.js'
-import { browserPersonalSyncJournal, isSyncFingerprint, personalSyncFingerprint } from '~/shared/personalSyncPolicy'
+import { browserPersonalSyncJournal, isSyncFingerprint, personalRecoveryKeys, personalRecoveryTime, personalSyncFingerprint } from '~/shared/personalSyncPolicy'
 import { SHARED_EXPECTED_ACCOUNT_HEADER } from '~/shared/sharedAccountBinding'
 import { markDemoWorkspaceCleared } from '~/utils/accessStorage'
 import { persistWorkspaceStores } from '~/utils/emptyWorkspace'
@@ -448,7 +455,7 @@ const notificationStatus = computed(() => {
   }
   return notificationsOn.value ? 'В приложении и на этом устройстве' : 'На этом устройстве выключены'
 })
-const busyAction = ref<'import' | 'restore' | null>(null)
+const busyAction = ref<'import' | 'restore' | 'recovery' | null>(null)
 const backupBusy = computed(() => busyAction.value !== null)
 
 const pushChannel =
@@ -727,16 +734,62 @@ function resetAppearance() {
   success('Оформление сброшено')
 }
 
+const recoveryOwner = computed(() => section.value === 'data' && canUseServerBackup.value &&
+  authStore.cloudSessionStatus === 'verified' ? authStore.currentUser?.id : undefined)
+const recoveryOptions = ref<{ label: string; value: string }[]>([])
+const recoveryKey = ref('')
+
+watch(recoveryOwner, owner => {
+  recoveryOptions.value = []
+  recoveryKey.value = ''
+  if (!import.meta.client || !owner) return
+  try {
+    recoveryOptions.value = personalRecoveryKeys(owner, localStorage).flatMap((value, index) => {
+      const time = personalRecoveryTime(owner, value)
+      return time === undefined ? [] : [{ value, label: `${index + 1} · ${new Date(time).toLocaleString('ru-RU')}` }]
+    })
+    recoveryKey.value = recoveryOptions.value[0]?.value || ''
+  } catch { /* Local storage may be disabled. Server backups stay available. */ }
+}, { immediate: true })
+
+function downloadBackup(payload: BackupPayload, filename: string) {
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
+  const url = URL.createObjectURL(blob)
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = filename
+  anchor.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+async function exportRecovery() {
+  const owner = recoveryOwner.value
+  const key = recoveryKey.value
+  if (!owner || !key || backupBusy.value) return
+  busyAction.value = 'recovery'
+  try {
+    if (!await authStore.verifySessionIdentity(owner) || owner !== recoveryOwner.value ||
+        key !== recoveryKey.value || personalRecoveryTime(owner, key) === undefined) {
+      throw new Error('Recovery unavailable')
+    }
+    const payload = JSON.parse(localStorage.getItem(key) || 'null') as BackupPayload | null
+    if (payload?.version !== 1 || !payload.workspace || !workspaceFromBackupPayload(payload)) {
+      throw new Error('Invalid recovery')
+    }
+    const date = new Date(payload.exportedAt).toISOString()
+    downloadBackup({ version: 1, exportedAt: date, data: {}, workspace: payload.workspace },
+      `cof-local-${date.replaceAll(':', '-')}.json`)
+  } catch {
+    notifyError('Не получилось сохранить файл')
+  } finally {
+    busyAction.value = null
+  }
+}
+
 function exportData() {
   try {
     const payload = buildBackupPayload()
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
-    const url = URL.createObjectURL(blob)
-    const anchor = document.createElement('a')
-    anchor.href = url
-    anchor.download = `cof-backup-${new Date().toISOString().split('T')[0]}.json`
-    anchor.click()
-    URL.revokeObjectURL(url)
+    downloadBackup(payload, `cof-backup-${new Date().toISOString().split('T')[0]}.json`)
     success('Данные экспортированы')
   } catch (err) {
     console.error(err)
@@ -1253,6 +1306,8 @@ async function resetAllData() {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-3);
 }
+
+.settings-files__single { grid-column: 1 / -1; }
 
 .subscription-link {
   @include inline-link;

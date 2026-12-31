@@ -63,6 +63,32 @@ export function decidePersonalSync(input: {
 type Disk = Pick<Storage, 'getItem' | 'setItem' | 'removeItem' | 'length' | 'key'>
 type ArchivedDraft = { marker: string; value: string; backup: string; pending: boolean }
 const prefix = 'cof-personal-sync-v2:'
+
+export function personalRecoveryTime(owner: string, key: string): number | undefined {
+  if (!owner) return
+  const personal = prefix + owner + ':recovery:'
+  const timi = 'cof-timi-conflict-backup:' + owner + ':'
+  // Older Timi recoveries used a separate key per request.
+  const match = key.startsWith(personal)
+    ? /^(\d+):[a-zA-Z0-9-]+$/.exec(key.slice(personal.length))
+    : key.startsWith(timi) && /^[^:]+:recovery:(\d+)$/.exec(key.slice(timi.length))
+  if (!match) return
+  const time = Number(match[1])
+  if (Number.isFinite(new Date(time).getTime())) return time
+}
+
+export function personalRecoveryKeys(owner: string, disk: Pick<Storage, 'key' | 'length'>): string[] {
+  if (!owner) return []
+  const entries: { key: string; time: number }[] = []
+  for (let index = 0; index < disk.length; index++) {
+    const key = disk.key(index)
+    if (!key) continue
+    const time = personalRecoveryTime(owner, key)
+    if (time !== undefined) entries.push({ key, time })
+  }
+  return entries.sort((a, b) => b.time - a.time).map(entry => entry.key)
+}
+
 export const PERSONAL_WORKSPACE_OWNER_KEY = prefix + 'owner'
 export function createPersonalSyncJournal(tab: Disk, global: Disk, browsingContextId?: string) {
   function read(disk: Disk, key: string): PersonalSyncBase | undefined {
@@ -117,6 +143,19 @@ export function createPersonalSyncJournal(tab: Disk, global: Disk, browsingConte
   }
   function backup(owner: string, workspace: unknown) {
     const raw = JSON.stringify({ version: 1, exportedAt: new Date().toISOString(), data: {}, workspace })
+    // A retry can follow a partial backup (e.g. quota exhausted on a later
+    // draft). Reuse only a verified exact copy belonging to this account.
+    const expected = JSON.stringify(workspace)
+    for (const backupKey of personalRecoveryKeys(owner, global)) {
+      if (!backupKey.startsWith(key(owner) + ':recovery:')) continue
+      const existing = global.getItem(backupKey)
+      if (!existing) continue
+      try {
+        const saved = JSON.parse(existing)
+        if (saved?.version === 1 && saved.data && typeof saved.data === 'object' &&
+            JSON.stringify(saved.workspace) === expected) return { raw: existing, backupKey }
+      } catch { /* a malformed older backup is not proof */ }
+    }
     const backupKey = key(owner) + ':recovery:' + Date.now() + ':' + crypto.randomUUID()
     verifyWrite(global, backupKey, raw)
     return { raw, backupKey }
@@ -191,6 +230,7 @@ export function createPersonalSyncJournal(tab: Disk, global: Disk, browsingConte
       const { backupKey } = backup(owner, workspace)
       // Store a pointer, not a second duplicate snapshot. Older recovery
       // copies remain preserved and are never relabeled for a new account.
+      if (archives(owner).some(entry => entry.value === backupKey)) return
       verifyWrite(global, key(owner) + ':quarantined:' + crypto.randomUUID(), backupKey)
     },
     archives,

@@ -1,5 +1,5 @@
 export type TimiSyncResult = 'persisted' | 'persisted-paused' | 'conflict' | 'unavailable'
-type Marker = { requestId: string; phase: 'applying' | 'blocked' }
+type Marker = { requestId: string; phase: 'applying' | 'blocked'; lock?: boolean }
 type Publisher = (owner: string, requestId: string, baseFingerprint: string) => Promise<TimiSyncResult>
 type Baseline = (owner: string, requestId: string) => Promise<string | undefined>
 
@@ -11,16 +11,41 @@ export function createTimiSyncGate(storage: () => Storage | undefined = () => {
   try { return globalThis.localStorage } catch { return undefined }
 }) {
   const markers = new Map<string, Marker>()
+  const observing = new Set<string>()
+  const releases = new Map<string, () => void>()
+  const lockKey = (owner: string, requestId: string) => key(owner) + ':' + requestId
+  // A tab that is still publishing owns the lock until completion. Closing
+  // that tab releases the lock even if the request never settled.
+  function hold(owner: string, requestId: string) {
+    const locks = globalThis.navigator?.locks
+    if (!locks) return false
+    const name = lockKey(owner, requestId)
+    const held = new Promise<void>(resolve => releases.set(name, resolve))
+    void locks.request(name, () => held).catch(() => releases.delete(name))
+    return true
+  }
+  function release(owner: string, requestId: string) {
+    const name = lockKey(owner, requestId)
+    releases.get(name)?.()
+    releases.delete(name)
+  }
   let publisher: Publisher | undefined
   let baseline: Baseline | undefined
   function read(owner: string): Marker | undefined {
     const cached = markers.get(owner)
     try {
       const raw = storage()?.getItem(key(owner))
-      if (!raw) return cached
+      if (!raw) {
+        // A peer completed or cancelled its own live transaction. A tab
+        // which only observed it must return to normal CAS reconciliation.
+        if (observing.delete(owner)) markers.delete(owner)
+        return markers.get(owner)
+      }
       const value = JSON.parse(raw) as Marker
       if (typeof value.requestId === 'string') {
         if (cached?.requestId === value.requestId && value.phase === 'applying') return cached
+        if (value.phase === 'applying') observing.add(owner)
+        else observing.delete(owner)
         // A recovered or other-tab marker cannot reuse a lost, frozen body.
         const blocked: Marker = { requestId: value.requestId, phase: 'blocked' }
         markers.set(owner, blocked)
@@ -30,6 +55,8 @@ export function createTimiSyncGate(storage: () => Storage | undefined = () => {
     return cached
   }
   function write(owner: string, marker: Marker): boolean {
+    observing.delete(owner)
+    if (marker.phase === 'blocked') release(owner, marker.requestId)
     markers.set(owner, marker)
     try {
       const disk = storage()
@@ -41,6 +68,7 @@ export function createTimiSyncGate(storage: () => Storage | undefined = () => {
   }
   function clear(owner: string, requestId: string) {
     if (read(owner)?.requestId !== requestId) return false
+    release(owner, requestId)
     markers.delete(owner)
     try { storage()?.removeItem(key(owner)) } catch { /* fail closed on reload */ }
     return true
@@ -51,7 +79,8 @@ export function createTimiSyncGate(storage: () => Storage | undefined = () => {
     requestId(owner: string) { return read(owner)?.requestId },
     begin(owner: string, requestId: string) {
       if (!owner || !requestId || read(owner)) return false
-      if (!write(owner, { requestId, phase: 'applying' })) {
+      if (!write(owner, { requestId, phase: 'applying', lock: hold(owner, requestId) })) {
+        release(owner, requestId)
         // If a reload cannot see a durable guard, do not mutate cloud data.
         markers.delete(owner)
         return false
@@ -82,7 +111,25 @@ export function createTimiSyncGate(storage: () => Storage | undefined = () => {
       }
       return result
     },
-    // Called only after an explicitly confirmed safe recovery and cloud pull.
+    async canRecover(owner: string, requestId: string): Promise<boolean> {
+      const current = read(owner)
+      if (current?.phase !== 'blocked' || current.requestId !== requestId) return false
+      try {
+        const disk = storage()
+        if (!disk) return false
+        const raw = disk.getItem(key(owner))
+        // A peer may already have cleared its marker; this tab must still
+        // reconcile its draft before resuming untagged sync.
+        if (!raw) return true
+        const saved = JSON.parse(raw) as Marker
+        if (saved.requestId !== requestId) return false
+        if (saved.phase === 'blocked') return true
+        if (saved.phase !== 'applying' || saved.lock !== true || !globalThis.navigator?.locks) return false
+        return await navigator.locks.request(lockKey(owner, requestId), { ifAvailable: true },
+          lock => !!lock && disk.getItem(key(owner)) === raw)
+      } catch { return false }
+    },
+    // Called after verified backup and cloud pull.
     recover(owner: string, requestId: string) {
       return read(owner)?.phase === 'blocked' && clear(owner, requestId)
     },

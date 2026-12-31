@@ -63,3 +63,19 @@ test('web publisher uses canonical baseline and one immutable tagged body; ordin
   assert.ok(app.includes("if (getSyncErrorStatus(error) === 409)"))
   assert.ok(app.includes("retry: 0, timeout: 15_000, body"))
 })
+
+test('another tab cannot recover a Timi request while the original tab is still applying it', async () => {
+  const disk = storage()
+  const origin = createTimiSyncGate(() => disk)
+  const peer = createTimiSyncGate(() => disk)
+  assert.ok(origin.begin('alice', 'live'))
+  try {
+    assert.equal(peer.blocked('alice'), true)
+    assert.equal(await peer.canRecover('alice', 'live'), false)
+    origin.block('alice', 'live')
+    assert.equal(await peer.canRecover('alice', 'wrong'), false)
+    assert.equal(await peer.canRecover('alice', 'live'), true)
+  } finally {
+    origin.cancel('alice', 'live')
+  }
+})

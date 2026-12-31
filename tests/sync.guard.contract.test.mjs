@@ -202,7 +202,7 @@ test('API sync отдаёт актуальное состояние вместо
   )
 })
 
-test('app.vue: blocked-empty-overwrite and CAS errors preserve local state until explicit reconciliation', async () => {
+test('app.vue: blocked-empty-overwrite and CAS errors preserve local state until backed up for automatic reconciliation', async () => {
   const app = await read('app.vue')
   const apply = block(app, 'function applyCloudWorkspace(')
   const recovery = block(app, 'async function recoverPersonalSyncConflict(')
@@ -213,12 +213,17 @@ test('app.vue: blocked-empty-overwrite and CAS errors preserve local state until
   assert.match(push, /result\.reason === "blocked-empty-overwrite"[\s\S]{0,80}freezePersonalSync\(requestUserId\)/)
   assert.match(push, /getSyncErrorStatus\(error\) === 409[\s\S]{0,80}freezePersonalSync\(requestUserId\)/)
   assert.doesNotMatch(push, /applyCloudWorkspace\(/)
-  assert.match(recovery, /await confirm\(/)
-  assert.match(recovery, /localStorage\.getItem\(key\) !== backup/)
+  const timiRecovery = block(app, 'async function recoverTimiSyncConflict(')
+  assert.doesNotMatch(app, /Сверить с облаком|Синхронизация приостановлена/)
+  for (const handler of [recovery, timiRecovery]) {
+    assert.doesNotMatch(handler, /await confirm\(|\.click\(|useNotification\(/)
+    const backup = handler.indexOf('preserveBackup(owner, workspace)')
+    assert.ok(backup >= 0 && backup < handler.indexOf('applyCloudWorkspace('))
+  }
   assert.match(recovery, /await authStore\.verifySessionIdentity\(owner\)/)
   assert.match(recovery, /workspaceFingerprint\(buildWorkspaceSnapshot\(\{ persist: false \}\)\) !== fingerprint/)
   assert.match(recovery, /applyCloudWorkspace\(data\.state, owner\)/)
-  assert.ok(recovery.indexOf('localStorage.getItem(key) !== backup') < recovery.indexOf('applyCloudWorkspace(data.state, owner)'))
+  assert.ok(recovery.indexOf('preserveBackup(owner, workspace)') < recovery.indexOf('emptyWorkspaceStores('))
 })
 
 test('app.vue: explicit reset remains bound to its acknowledged baseline and survives reload', async () => {
