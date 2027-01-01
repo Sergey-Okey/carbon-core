@@ -16,20 +16,19 @@
 - Новые npm-зависимости запрещены: Workers AI зовём `fetch`'ом, JSON-схему валидируем своим `jsonSchema.ts`.
 - UI-библиотеки запрещены (Tailwind, shadcn, Vuetify, MUI и прочее). Только токены `assets/styles/tokens/`, миксины `assets/styles/mixins.scss`, `GlassCard`, примитивы `components/ui`.
 - Хардкод px в padding/gap/margin/radius запрещён (кроме 0 и 1px); `border-radius: 999px` запрещён — `var(--radius-full)`; `transition: all` и `will-change: all` запрещены.
-- Тексты и цифры — только из реальной логики проекта; голос продукта — раздел «Текст и голос» `AGENTS.md`. Финальные формулировки промпта и отказов — за Пером.
+- Проверяйте тексты по правилам проекта в docs/rules/09-copy.md.
 - Секреты только в `.env`; в промпт, в коммит и в клиентский бандл они не попадают.
 - Пороги и лимиты — из env (`RATE_LIMIT_AI_*`, `NUXT_AI_*`), не константы в коде.
 - IP клиента только через `getClientIp(event)` (`server/utils/clientIp.ts`); `getRequestIP(event, { xForwardedFor: true })` запрещён.
 - `user_id` во всех запросах только из сессии, никогда из тела запроса.
 - Имена инструментов — нижнее подчёркивание: провайдер принимает `^[a-z0-9_-]{1,64}$`. В спеке для читаемости точки; словарь плана — `task_create`, `board_link_tasks`, `memory_remember`.
 - Пуш в `stable` равен деплою и является остановкой: план не пушит. Коммиты — в ветку `feat/ai-agent-backend`.
-- Приёмка любой правки — только после вердикта `quality`; до работы в `server/` и перед финальным коммитом — вердикт `cerber` (ЗЕЛЕНО).
 - Потолок виджета — 60% высоты панели (`AI_VIEW_HEIGHT_MAX_PCT = 60`), дальше внутренний скролл.
 - Наружу уходят: текст сообщения, снапшот с обстриженными описаниями, активная память. Не уходят: пароли, токены, OAuth-данные, SMTP, `inviteCode`, чужие доски, содержимое `.env`.
 
 ---
 
-### Task 1: Ветка, тикет, проверка egress и пре-гейт Цербера
+### Task 1: Ветка, проверка egress и безопасности
 
 **Files:**
 - Create: `.tasks/NNNN-…` (имя даёт команда), `scripts/ai-egress-check.mjs`
@@ -39,14 +38,13 @@
 - Consumes: ничего.
 - Produces: тикет с `paths` на весь срез; факт проходимости `api.cloudflare.com` с прода; ветка `feat/ai-agent-backend`.
 
-- [ ] **Step 1: Завести ветку и сводный тикет**
+- [ ] **Step 1: Завести ветку**
 
 ```bash
 git switch -c feat/ai-agent-backend
-npm run agents:ticket -- "бекенд AI-агента Тими: Workers AI, инструменты, память, view" --zone shef
 ```
 
-Тикет один на весь срез: `npm run agents:scope` сверяет всё дерево с `paths` одного тикета, распараллеленные зоны иначе валят проверку. В `paths` записать: `types/ai.types.ts`, `server/api/ai/**`, `server/utils/ai/**`, `server/utils/ensureSchema.ts`, `nuxt.config.ts`, `.env.example`, `package.json`, `composables/useTimi.ts`, `composables/useAiOps.ts`, `components/ai/**`, `stores/focus.store.ts`, `components/focus/FocusPanel.vue`, `pages/privacy.vue`, `docs/design/DESIGN_LANGUAGE.md`, `README.md`, `tests/**`, `scripts/ai-egress-check.mjs`.
+Затронутые файлы: `types/ai.types.ts`, `server/api/ai/**`, `server/utils/ai/**`, `server/utils/ensureSchema.ts`, `nuxt.config.ts`, `.env.example`, `package.json`, `composables/useTimi.ts`, `composables/useAiOps.ts`, `components/ai/**`, `stores/focus.store.ts`, `components/focus/FocusPanel.vue`, `pages/privacy.vue`, `docs/design/DESIGN_LANGUAGE.md`, `README.md`, `tests/**`, `scripts/ai-egress-check.mjs`.
 
 - [ ] **Step 2: Написать скрипт проверки egress**
 
@@ -91,11 +89,11 @@ Run: `npm run ai:egress`
 - [ ] **Step 4: Прогон с прода**
 
 Run (SSH из `deploy/README.md`): `cd /var/www/cof-board && npm run ai:egress`
-Expected: тот же `ok:true`. Результат или текст ошибки — строкой в отчёт Шефу: это единственный открытый факт спеки, который проверяется curl'ом, а не мнением.
+Expected: тот же `ok:true`. Результат или текст ошибки — строкой в отчёт: это единственный открытый факт спеки, который проверяется curl'ом, а не мнением.
 
-- [ ] **Step 5: Пре-гейт Цербера**
+- [ ] **Step 5: Проверка безопасности**
 
-Позвать `cerber` с разделами 5, 9, 11 спеки и списком будущих файлов. Вопрос: рамки до кода — scope'ы лимитов, `appliesOn`, закрытость реестра, фильтр `user_id`, лимит тела, отсутствие файловых и сетевых инструментов. Expected: ЗЕЛЕНО или список условий, которые вносятся в этот план до первой строки `server/`.
+Проверить рамки до кода — scope'ы лимитов, `appliesOn`, закрытость реестра, фильтр `user_id`, лимит тела, отсутствие файловых и сетевых инструментов. Expected: ЗЕЛЕНО или список условий, которые вносятся в этот план до первой строки `server/`.
 
 - [ ] **Step 6: Коммит**
 
@@ -1482,7 +1480,7 @@ git commit -m "feat(ai): снапшот по белым спискам и бло
 - Consumes: ничего кроме `~/types/ai.types`.
 - Produces: `AI_SYSTEM_PROMPT`, `AI_REFUSAL_LIMITED`, `AI_REFUSAL_FAILED`, `AI_NOTE_TRUNCATED`, `AI_NOTE_MEMORY_OFF`, `buildSystemPrompt(opts: { maxIterations: number; maxOpsPerTurn: number }): string`.
 
-Правила девять — ровно по спецификации, раздел 4. Формулировки финализует Перо
+Правила девять — ровно по спецификации, раздел 4. Формулировки проверяет редактор
 в этом же тикете (зона текста — за ним), структура и обязательные строки — за
 планом: контрактный тест проверяет наличие каждого правила, поэтому текст нельзя
 случайно «сократить до вежливости».
@@ -1611,8 +1609,7 @@ git commit -m "feat(ai): системный промпт — протокол pl
 - Consumes: `getDatabase`, `isDatabaseConfigured` (`server/utils/database.ts`), `ensureSchemaOnce` (`server/utils/schemaOnce.ts`).
 - Produces: таблицы `cof_ai_chats`, `cof_ai_messages`, `cof_ai_memory`, `cof_ai_turn_log`; индексы `cof_ai_chats_user_idx`, `cof_ai_messages_chat_idx`, `cof_ai_memory_user_idx`, `cof_ai_turn_log_day_idx`; экспорт `ensureAiSchema(sql: SqlClient): Promise<void>`.
 
-Каталога миграций в проекте нет: схема поднимается кодом при старте
-(`AGENTS.md`, раздел «Структура»). Поэтому новая таблица — это правка
+Каталога миграций в проекте нет: схема поднимается кодом при старте. Поэтому новая таблица — это правка
 `ensure-функции` плюс контрактный тест, а мягкое удаление — колонка `deleted_at`,
 которая есть у чатов и памяти с первого дня.
 

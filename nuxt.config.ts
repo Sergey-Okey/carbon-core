@@ -177,7 +177,6 @@ export default defineNuxtConfig({
           '**/test-results/**',
           '**/.tasks/**',
           '**/.codex/**',
-          '**/.agents/**',
           '**/exports/**',
           '**/.git/**',
           '**/.nuxt/**',

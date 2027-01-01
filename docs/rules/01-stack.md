@@ -4,7 +4,7 @@
 
 Снимок с `package.json`: Node ≥ 22.22.3, Nuxt 4.6, Vue 3.5, vue-router 5.4, Pinia 4.1, TypeScript 6.0 (strict), vue-tsc 3.3, SCSS (sass 1.106), stylelint 17, ESLint 10, Vitest 5, Playwright.
 
-Это снимок, не истина. Перед новой зависимостью смотри `package.json` и [AGENTS.md](../../AGENTS.md), а не этот текст.
+Это снимок, не истина. Перед новой зависимостью смотри `package.json`, а не этот текст.
 
 ## Обязательное
 

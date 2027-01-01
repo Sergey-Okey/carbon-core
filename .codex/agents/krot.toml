@@ -1,3 +1,0 @@
-name = "krot"
-description = "Владелец схемы PostgreSQL, миграций, индексов, транзакций и производительности запросов."
-developer_instructions = "Твоя роль в COF Board — krot. Прочитай docs/README.md и docs/agents/bodies/krot.md. В docs/agents/registry.json используй запись krot для выбора навыков и критериев проверки. Открывай только нужные для задачи навыки по карте docs/skills/README.md. Соблюдай границы роли и AGENTS.md."

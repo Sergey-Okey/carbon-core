@@ -34,8 +34,6 @@
     "clean:repo:diff": "node scripts/clean-repo.mjs --diff-check",
     "hooks:install": "node scripts/hooks/install.mjs",
     "hooks:uninstall": "node scripts/hooks/install.mjs --unset",
-    "agents:ticket": "node scripts/agents/ticket.mjs",
-    "agents:scope": "node scripts/agents/scope-check.mjs",
     "check": "npm run typecheck && npm run build",
     "start": "node .output/server/index.mjs",
     "preview": "node node_modules/nuxt/bin/nuxt.mjs preview",
@@ -44,8 +42,7 @@
     "tests:run": "node scripts/tests-run.mjs",
     "design:generate": "node scripts/design-system.mjs --write",
     "design:check": "node scripts/design-system.mjs",
-    "design:prune": "node scripts/design-system.mjs --prune",
-    "agents:check": "node --test tests/agents.contract.test.mjs tests/agents.codex.test.mjs tests/agents.assessment.test.mjs tests/agents.workspace.contract.test.mjs"
+    "design:prune": "node scripts/design-system.mjs --prune"
   },
   "dependencies": {
     "@devmansam/device-mockup": "^1.0.2",

@@ -2,7 +2,7 @@
 
 ## Принцип
 
-Одна папка — одна ответственность. Файл кладётся туда, где его смысл, и больше нигде. Проверка перед созданием: «кто хозяин этой зоны» и «найдёт ли его следующий агент за 10 секунд».
+Одна папка — одна ответственность. Файл кладётся туда, где его смысл, и больше нигде. Проверка перед созданием: «кто хозяин этой зоны» и «найдёт ли его другой разработчик за 10 секунд».
 
 ## Карта папок
 
@@ -25,11 +25,11 @@
 | `assets/` | стили, токены, шрифты, изображения через сборщик | статика с фиксированным адресом |
 | `public/` | то, что отдаётся как есть: favicon, robots.txt, og-картинки | код, который может импортироваться |
 | `app/` | Nuxt-точки входа вне `srcDir`: `spa-loading-template.html` | компоненты и страницы |
-| `scripts/` | node-скрипты репозитория: `dev-safe.mjs`, `clean-repo.mjs`, `scripts/agents/**` | продуктовый код |
+| `scripts/` | node-скрипты репозитория: `dev-safe.mjs`, `clean-repo.mjs` | продуктовый код |
 | `tools/` | локальные утилиты и сценарии: `live-browser.mjs`, `live-scenarios` | то, что нужно в рантайме |
 | `deploy/` | systemd, nginx-конфиг, инструкции выкладки | код приложения |
 | `tests/` | контракты (`node --test`), `tests/unit` (vitest), `tests/e2e` (Playwright) | продуктовый код |
-| `docs/` | `rules/`, `design/`, `prompts/`, `agents/` (реестр ролей и тела карточек), `skills/`, `superpowers/` | правила проекта |
+| `docs/` | `rules/`, `design/`, `superpowers/` | правила проекта |
 
 Две папки `middleware` не путаются: `middleware/` — Nuxt-роутинг, `server/middleware/` — Nitro-гейты запросов.
 
@@ -49,7 +49,7 @@
 
 ## База данных
 
-Схема — `CREATE TABLE IF NOT EXISTS` в `server/utils/ensureSchema.ts`, запуск через `server/plugins/00-ensure-schema.ts`. Каталога миграций нет. Крот владеет схемой, Цербер — правами доступа ([AGENTS.md](../../AGENTS.md) §3).
+Схема — `CREATE TABLE IF NOT EXISTS` в `server/utils/ensureSchema.ts`, запуск через `server/plugins/00-ensure-schema.ts`. Каталога миграций нет.
 
 ## Запрещено
 

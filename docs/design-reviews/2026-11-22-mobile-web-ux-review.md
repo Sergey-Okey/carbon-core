@@ -2,7 +2,6 @@
 
 **Date:** 2026-11-22
 
-**Reviewer:** Brush, UX designer
 
 **Scope:** Mobile screenshots of the COF Board web experience, including onboarding, app screens, components, and overlays.
 

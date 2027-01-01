@@ -527,10 +527,10 @@ test('privacy policy names Yandex Metrika, events and a real withdrawal control'
 })
 
 test('аспект безопасности держит согласие на аналитике привязанным к нашему ключу', async () => {
-  const entry = await read('AGENTS.md')
+  const entry = await read('docs/rules/README.md')
   const rules = await read('docs/rules/08-security.md')
 
-  assert.match(entry, /docs\/rules\/08-security\.md/)
+  assert.match(entry, /08-security\.md/)
   assert.match(rules, /cof-analytics-consent/)
 })
 

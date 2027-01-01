@@ -8,7 +8,7 @@
 
 ## Коммит, пуш и выкладка
 
-По [AGENTS.md §6](../../AGENTS.md#6-остановки) commit, push и deploy требуют согласования владельца. Локальные правки проверяй до запроса на коммит. Пуш и слияние в `stable` согласуй отдельно, учитывая возможность автоматической выкладки.
+Commit, push и deploy требуют согласования владельца. Локальные правки проверяй до запроса на коммит. Пуш и слияние в `stable` согласуй отдельно, учитывая возможность автоматической выкладки.
 
 Пуш в `stable` запускает workflow `.github/workflows/deploy-production.yml`: job `quality` на точном SHA включает typecheck, контрактные, security и unit-тесты, сборку и проверку release marker. Job `deploy` зависит от `quality`, ограничен `Sergey-Okey/carbon-core` и `refs/heads/stable`, запускается только при `COF_AUTO_DEPLOY_ENABLED == 'true'` и использует environment `production`. Необходима настроенная SSH-конфигурация; пропуск, сбой или вытеснение более новым stable означают, что выкладка текущего SHA не доказана. Отдельный workflow `timi-validation.yml` проверяет PR в stable, включая тесты PostgreSQL; не подменяй их green quality одного workflow.
 
@@ -25,8 +25,7 @@
 | E2E | `npm run test:e2e` | менял поток или роут |
 | Визуальные эталоны | `npm run test:visual` | локально, если доступны; не заменяют ручную проверку UI |
 | Безопасность | `npm run test:security` | трогал `server/`, auth, лимиты |
-| Атаки и нагрузка | `npm run test:attack`, `npm run load:check` | только Цербер, локально |
-| Роли и навыки Codex | `npm run agents:check` | менял `docs/agents/**`, `.codex/agents/` или AGENTS.md |
+| Атаки и нагрузка | `npm run test:attack`, `npm run load:check` | только локально |
 | Чистота репозитория | `npm run clean:repo` | перед сдачей |
 | Релиз | `npm run release:check` | перед выкладкой: отдельная loopback PostgreSQL, локальный HTTP-стенд без БД, ни одного пропуска |
 
